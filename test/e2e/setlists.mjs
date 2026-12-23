@@ -234,6 +234,17 @@ try {
   const zat = (await A.ev(req('POST', '/api/setlists', { name: 'Zaterdag', date: ymdIn(30), place: 'Oud Café', items: [{ song: ids.Kade }, { song: ids.Zomerregen }] }))).j;
   const kelder = (await A.ev(req('POST', '/api/planner/events', { day: ymdIn(9), part: 'avond', kind: 'optreden', start: '21:00', place: 'De Kelder' }))).j;
   check(zat?.id && kelder?.id, 'S52 seed: a set with an old date and place, a gig without a set', { zat, kelder });
+  const both = async (p, name) => {
+    await shot(p, name);
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await shot(p, name + '-dark');
+    await p.send('Emulation.setEmulatedMedia', { features: [] });
+  };
+  // Before anything is linked: the set at 390 as the reader sees it.
+  await A.size(390, 844);
+  await A.go('/setlijsten/' + zat.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===2`);
+  await both(A, 'gig-start-390');
   const sheetLabels = async p => {
     await p.click('.view.active .objhead .objmore');
     const l = await p.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`);
@@ -246,7 +257,7 @@ try {
   await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===2`);
   const none = await A.ev(`const g=document.getElementById('lGig'),b=g?.querySelector('[data-a=linkgig]');return {date:!!document.getElementById('lDate'),place:!!document.getElementById('lPlace'),old:g?.textContent.includes('Oud Café'),btn:!!b&&b.offsetWidth>0&&/Aan afspraak koppelen/.test(b.textContent)}`);
   check(!none.date && !none.place && none.old && none.btn, '1440: no date or place fields; the old place stays readable with Aan afspraak koppelen', none);
-  await shot(A, 'gig-none-1440');
+  await both(A, 'gig-none-1440');
   await A.click('#lGig [data-a=linkgig]');
   const rows = await A.until(`const d=document.querySelector('dialog.choose[open]');return !!d&&[...d.querySelectorAll('[data-choice]')].map(b=>b.textContent.replace(/\\s+/g,' ').trim())`);
   check(Array.isArray(rows) && rows.some(r => /^Optreden .*21:00 · De Kelder/.test(r)), '1440: the picker lists the coming appointments in words', rows);
@@ -255,14 +266,14 @@ try {
   check(await A.until(`const a=document.querySelector('a#lGig');return !!a&&/^Optreden .* · 21:00 · De Kelder$/.test(a.textContent.trim())&&a.getAttribute('href')==='/afspraak/${kelder.id}'`), '1440: the set now links to "Optreden … · 21:00 · De Kelder"', await A.ev(`return document.getElementById('lGig')?.outerHTML`));
   check((await A.ev(req('GET', `/api/planner/events/${kelder.id}`))).j.setlist === zat.id, 'the appointment holds the set (one home: the planner)');
   check((await A.ev(req('GET', `/api/setlists/${zat.id}`))).j.place === 'Oud Café', "the set's old place is kept as data");
-  await shot(A, 'gig-linked-1440');
+  await both(A, 'gig-linked-1440');
   // 390: the link on top of the read view, a finger wide; ⋯ renames, no Naam, datum en plaats.
   await A.size(390, 844);
   await A.go('/setlijsten/' + zat.id);
   await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===2`);
   const ph = await A.ev(`const a=document.querySelector('a#lGig'),r=a?.getBoundingClientRect(),f=document.querySelector('#lItems li[data-i="0"]').getBoundingClientRect();return {shown:!!a&&r.width>0,h:Math.round(r?.height??0),above:!!r&&r.bottom<=f.top+1,text:a?.textContent.trim(),sideways:document.documentElement.scrollWidth-innerWidth,sub:document.querySelector('.view.active .objhead .objsub')?.textContent}`);
   check(ph.shown && ph.h >= 44 && ph.above && ph.sideways <= 0 && /De Kelder/.test(ph.text) && !/Oud Café/.test(ph.sub), '390: the appointment link above the running order, 44 px high', ph);
-  await shot(A, 'gig-390');
+  await both(A, 'gig-390');
   let labels = await sheetLabels(A);
   check(labels.includes('Naam wijzigen') && !labels.some(l => /datum en plaats/.test(l)) && !labels.includes('Aan afspraak koppelen'), '390 ⋯: Naam wijzigen, no Naam, datum en plaats; nothing to link (already linked)', labels);
   await A.click('a#lGig');
@@ -274,7 +285,7 @@ try {
   await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===3`);
   const ch = await A.until(`const p=document.querySelector('#lMain .lchanged');if(!p)return false;const r=p.getBoundingClientRect(),f=document.querySelector('#lItems li[data-i="0"]').getBoundingClientRect();return {text:p.textContent.replace(/\\s+/g,' ').trim(),above:r.bottom<=f.top+1,w:r.width}`);
   check(ch && /^Sinds je vorige keer: nr 3 nieuw: Lantaarn · nr 1 Kade in een andere toonsoort$/.test(ch.text) && ch.above, '390: "Sinds je vorige keer: nr 3 nieuw: Lantaarn · nr 1 Kade in een andere toonsoort" above the order', ch);
-  await shot(A, 'changed-390');
+  await both(A, 'changed-390');
   await A.go('/setlijsten/' + zat.id);
   await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===3`);
   await sleep(400);
@@ -298,7 +309,7 @@ try {
   check(await A.ev(`const b=document.querySelector('[data-a=linkgig]');return !b||!b.offsetWidth`), '390 read view: no link button in the way');
   labels = await sheetLabels(A);
   check(labels.includes('Aan afspraak koppelen'), '390 ⋯: Aan afspraak koppelen for a set without one', labels);
-  await shot(A, 'gig-none-390');
+  await both(A, 'gig-none-390');
 } catch (e) {
   check(false, 'setlists: ' + (e?.stack || e));
 }

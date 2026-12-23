@@ -276,9 +276,12 @@ try {
   await A.until(`return document.querySelector('.view.active .objhead .objmore')?.offsetWidth>0`, 10000);
   await A.click('.view.active .objhead .objmore');
   const home = await menuLabels(A);
+  await shot(A, 'song-menu-home-390');
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await shot(A, 'song-menu-home-390-dark');
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
   check(Array.isArray(home) && home.length > 0 && !home.some(l => l.startsWith('Kladblok')), '390 song ⋯ without an evening: no Kladblok', home);
   await closeMenu(A);
-  await shot(A, 'song-menu-home-390');
   await A.size(1440, 900);
   await A.click('#whoBtn');
   const acct = await menuLabels(A);
