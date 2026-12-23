@@ -410,8 +410,11 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
 /** What Ongedaan maken puts back: my own dated answer; a standing weekly or an
  *  automatic answer comes back by clearing the dated one. */
 function restoreOf(day: string, part: Part): Answer | undefined {
+  // What shows now, not the last load: quick flips (S74) come faster than a reload.
+  const k = key(me(), day, part), a = answers.get(k);
+  if (!a || autos.get(k)?.auto) return undefined;
   const row = plan.availability.find(x => x.member === me() && x.day === day && x.part === part);
-  return row && !row.weekly && !row.auto ? row.answer : undefined;
+  return row && row.answer === a && (row.weekly || row.auto) ? undefined : a;
 }
 /** My own answer, chosen on purpose (G23): save it, then one toast that says
  *  what changed with Ongedaan maken, so a wrong tap is one tap back. */

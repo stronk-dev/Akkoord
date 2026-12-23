@@ -101,6 +101,8 @@ try {
   await A.click(cell(5, 'middag'));
   check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='kan'&&!!document.querySelector(${JSON.stringify(cell(5, 'middag') + ' .me.a-kan')})&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), '1440: one tap on the middag flips my answer to kan, shows it in the part and offers Ongedaan maken');
   check(await A.until(`return !document.body.classList.contains('insp-open')`, 1500), '1440: the tap on a part does not open the day');
+  if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-flip-1440-${t ? 'dark' : 'light'}.png`) }
+  await dark(A, false);
   await sleep(500);
   check(/"kan"/.test(await mine()), '1440: the flip is saved');
   await A.click(cell(5, 'middag'));
@@ -320,7 +322,7 @@ try {
   // This month (S74; the leader: "where are the days?"): every date keeps its
   // cell, a past day greyed and hatched in its place, at the size of the others.
   const THIS = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, nDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  for (const w of [390, 1440]) {
+  for (const w of [390, 1280, 1440]) {
     await A.size(w, w < 700 ? 844 : 900);
     await A.go(`/planner/${THIS}`); await A.until(`return !!document.querySelector('#plGrid .pday')`, 9000); await sleep(300);
     const g = await A.ev(`const ds=[...document.querySelectorAll('#plGrid .pday')].filter(d=>d.dataset.day.startsWith(${JSON.stringify(THIS)})&&d.getClientRects().length);
@@ -333,6 +335,16 @@ try {
     check(g.hatch === g.past && (!g.past || Math.max(...g.ph) >= g.lh - 1), `${w}: a past day stays in its place, greyed and hatched, as tall as the others`, g);
     if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-thismonth-${w}-${t ? 'dark' : 'light'}.png`) }
     await dark(A, false);
+    // With a filter (Minstens 2) every date still has its cell; what it drops is hatched in place.
+    await A.click('#plHead [data-a=filter]'); await A.until(`return !!document.querySelector('#plFilter [data-fmin="1"]')`);
+    for (let i = 0; i < 2; i++) { await A.click('#plFilter [data-fmin="1"]'); await sleep(150) }
+    await A.click('#plFilter [data-a=fdone]'); await A.until(`return !document.getElementById('plFilter')`);
+    const gf = await A.until(`const ds=[...document.querySelectorAll('#plGrid .pday')].filter(d=>d.dataset.day.startsWith(${JSON.stringify(THIS)})&&d.getClientRects().length);const f=[...document.querySelectorAll('#plGrid .pp.s-fade')].filter(e=>e.getClientRects().length);return f.length&&{days:new Set(ds.map(d=>d.dataset.day)).size,fade:f.length,hatch:f.filter(e=>/repeating-linear-gradient/.test(getComputedStyle(e).backgroundImage)).length}`, 4000);
+    check(gf && gf.days === nDays && gf.hatch === gf.fade, `${w}: with a filter this month still shows all ${nDays} dates, every dropped part hatched`, gf);
+    if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-thismonth-filter-${w}-${t ? 'dark' : 'light'}.png`) }
+    await dark(A, false);
+    await A.click('#plHead [data-a=filter]'); await A.until(`return !!document.querySelector('#plFilter [data-a=fclear]')`);
+    await A.click('#plFilter [data-a=fclear]'); await sleep(200); await A.click('#plFilter [data-a=fdone]'); await sleep(200);
   }
   // The last row is reachable at 390 (above the bottom bar).
   await A.size(390, 844); await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(3))})`);

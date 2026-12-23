@@ -150,11 +150,13 @@ async function run() {
   await shot('planner');
   // A right click on a day part steps my answer back, a click forward again (S74).
   const mineWas = await p.ev(`return ${q(answer)}.dataset.mine`);
-  const back = { '': 'niet', niet: 'misschien', misschien: 'kan', kan: '' }[mineWas];
-  check(!await nativeMenu(answer) && await p.until(`return ${q(answer)}?.dataset.mine===${JSON.stringify(back)}`),'planner: a right click on a day part steps the answer back (S74)');
+  // On a phone the part is a bar inside the day: nothing flips there.
+  const desk = await p.ev(`return innerWidth>700`);
+  const back = desk ? { '': 'niet', niet: 'misschien', misschien: 'kan', kan: '' }[mineWas] : mineWas;
+  check(!await nativeMenu(answer) && await p.until(`return ${q(answer)}?.dataset.mine===${JSON.stringify(back)}`),`planner: a right click on a day part ${desk ? 'steps the answer back (S74)' : 'leaves the answer on a phone'}`);
   if (await p.ev(`return !!document.querySelector('.pop.ctx')`)) await key(p,'Escape');
-  await p.click(answer);
-  check(await p.until(`return ${q(answer)}?.dataset.mine===${JSON.stringify(mineWas)}`),'planner: a click on the part puts it forward again');
+  if (desk) { await p.click(answer); check(await p.until(`return ${q(answer)}?.dataset.mine===${JSON.stringify(mineWas)}`),'planner: a click on the part puts it forward again') }
+  else await p.click(answer);
   await visible(cell+' .dn');
   await p.click(cell+' .dn');
   // The day sheet opens the appointment's page (K47), where the agenda lives.
