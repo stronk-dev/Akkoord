@@ -45,6 +45,11 @@ const (
 	otherBandText = "Title: Elsewhere only"
 	trashedText   = "Title: Weggegooid"
 	leftOut       = "removed-member-ink"
+	// The second Robin's own material: it travels only because that Robin
+	// ticked *Mijn eigen opnames, grepen en pen meenemen* (V14).
+	ownTake  = "own-take-of-second-robin"
+	ownInk   = "#0wn1nk"
+	ownGrips = "Vullers van Robin"
 )
 
 func newSource(t *testing.T) source {
@@ -70,7 +75,7 @@ func newSource(t *testing.T) source {
 		return session, id
 	}
 	session, a := join(ws, "Robin")
-	_, b := join(ws, "Robin") // the same name: two seats
+	bSession, b := join(ws, "Robin") // the same name: two seats
 	_, fan := join(ws, "Kim")
 	_, gone := join(ws, "Sam")
 	_, stranger := join(other, "Noor")
@@ -128,6 +133,14 @@ func newSource(t *testing.T) source {
 	_, err = st.CreateSheet(ctx, ws, me.Account, personalGrips, []byte(gripBody), "")
 	check(t, err)
 	check(t, st.RemoveMember(ctx, ws, gone))
+	// The second Robin's private pen and personal collectie, taken by
+	// their own consent (V14); a second take of theirs is below.
+	exec(`INSERT INTO ink_private(song_id, member_id, strokes, updated_at) VALUES (?,?,?,2)`, second.ID, b, `[{"c":"`+ownInk+`","p":[[1,1]]}]`)
+	bMe, err := st.SessionMember(ctx, bSession)
+	check(t, err)
+	_, err = st.CreateSheet(ctx, ws, bMe.Account, ownGrips, []byte(gripBody), "")
+	check(t, err)
+	check(t, st.SetCarry(ctx, ws, b, true))
 
 	// A PDF on the song, then recordings: a night with chapters, a take of
 	// it, a private recording and a take cut from it, a loose backing track
@@ -151,6 +164,7 @@ func newSource(t *testing.T) source {
 		{4, b, "band", "published", "session", "repetitie", "OggS" + "take-of-private", `[{"id":"dddd4444","start":0,"end":2,"title":"Mix"}]`, `[]`, nil, nil, nil, int64(2), 1, 0, 0, 1767200150},
 		{5, b, "band", "draft", "backing", "", "fLaC" + "backing", `[]`, `[]`, nil, head.ID, fork.ID, nil, 0, 0, 0, 1767200200},
 		{6, a, "band", "published", "session", "studio", wavHead + "release-master", `[]`, `[]`, nil, nil, nil, nil, 0, 0, 1, 1767200250},
+		{7, b, "private", "draft", "home", "", wavHead + ownTake, fmt.Sprintf(`[{"id":"ffff6666","start":0,"end":3,"title":"Warm","song":%d}]`, second.ID), `[]`, nil, second.ID, nil, nil, 0, 0, 0, 1767200260},
 	} {
 		duration := 10.0
 		exec(`INSERT INTO recordings(id,workspace_id,name,day,part,uploaded_by,ext,size,received,state,visibility,shared_at,duration,chapters_json,skips_json,
@@ -160,7 +174,7 @@ func newSource(t *testing.T) source {
 			r.setlist, r.song, r.version, r.sourceID, r.sourceRev, sourceChapter(r.sourceID), r.aanhang, r.master, r.kind, r.origin, r.created, r.created)
 		check(t, os.WriteFile(filepath.Join(recDir, fmt.Sprintf("%d.%s", r.id, extOf(r.body))), []byte(r.body), 0600))
 	}
-	exec(`UPDATE recording_id_clock SET last_id = 6`)
+	exec(`UPDATE recording_id_clock SET last_id = 7`)
 
 	// Media: a shared clean photo, a shared MP4, an unshared photo (the
 	// tray) and a WebM still waiting for this server to remove its location.
@@ -345,7 +359,7 @@ func TestRoundTrip(t *testing.T) {
 		}
 		c := repA.Counts
 		if c.People != 3 || c.Songs != 2 || c.Versions != 2 || c.Revisions != 6 || c.Setlists != 1 || c.Pins != 1 || c.Grips != 2 || c.Ink != 2 ||
-			c.Attachments != 1 || c.Recordings != 4 || c.Photos != 1 || c.Videos != 1 {
+			c.Attachments != 1 || c.Recordings != 4 || c.Photos != 1 || c.Videos != 1 || c.Own != 3 {
 			t.Fatalf("counts %+v", c)
 		}
 		if c.Events != 3 || c.Answers != 2 || c.Agreements != 2 || c.Refs != 1 || c.Roles != 2 || c.Played != 1 || c.Gear != 2 || c.Comments != 3 ||
@@ -457,7 +471,9 @@ func TestRoundTrip(t *testing.T) {
 			return n
 		}
 		for what, n := range map[string]int{
-			"private recordings":       q(`SELECT count(*) FROM recordings WHERE workspace_id=? AND visibility!='band'`, wsB),
+			// The consented private take is held for its seat (V14): a
+			// private row with no uploader and no owner, seen by nobody.
+			"private recordings":       q(`SELECT count(*) FROM recordings WHERE workspace_id=? AND visibility!='band' AND (uploaded_by IS NOT NULL OR owner_account IS NOT NULL)`, wsB),
 			"unshared media":           q(`SELECT count(*) FROM media WHERE workspace_id=? AND shared_at IS NULL`, wsB),
 			"public media":             q(`SELECT count(*) FROM media WHERE workspace_id=? AND public_key IS NOT NULL`, wsB),
 			"private ink":              q(`SELECT count(*) FROM ink_private p JOIN songs s ON s.id=p.song_id WHERE s.workspace_id=?`, wsB),
@@ -485,6 +501,12 @@ func TestRoundTrip(t *testing.T) {
 			if n != 0 {
 				t.Errorf("%s: %d on the target", what, n)
 			}
+		}
+		// The second Robin's three items wait for that seat's claim.
+		if q(`SELECT count(*) FROM seat_carry c JOIN members m ON m.id=c.member_id WHERE m.workspace_id=?`, wsB) != 3 ||
+			q(`SELECT count(DISTINCT c.member_id) FROM seat_carry c JOIN members m ON m.id=c.member_id WHERE m.workspace_id=?`, wsB) != 1 ||
+			q(`SELECT count(*) FROM recordings r JOIN seat_carry c ON c.recording_id=r.id WHERE r.workspace_id=? AND r.visibility='private' AND r.uploaded_by IS NULL AND r.owner_account IS NULL`, wsB) != 1 {
+			t.Fatal("the consented material is not held for its seat")
 		}
 		// Aanhang ticks stay as they were: the published take marked for
 		// aanhang is the only one, on both sides; the aanhang seat stays one.

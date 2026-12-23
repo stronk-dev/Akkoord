@@ -2301,9 +2301,12 @@ internal/store/answerlinks_test.go   NONE
 internal/db/migrations/0206_personal_invites.sql tiers bands invaller reach
 internal/store/personal.go tiers bands invaller notify reach plekovername
 # ---- claiming a seat of an imported band (V12) ----
-internal/store/seatclaim.go plekovername tiers bands
+internal/store/seatclaim.go plekovername tiers bands meenemen
 internal/server/seatclaim.go plekovername
 web/src/app/seatclaim.ts plekovername band
+internal/store/carry.go meenemen
+internal/server/carry.go meenemen
+web/src/app/carry.ts meenemen profile
 # Basis in Server inrichten (E18): address, HTTPS, proxy test, contact, backup; Machines and Video out of sight on one box.
 test/e2e/basis.mjs                SELF
 web/src/app/serversetup.ts        basis frameworksadmin adminnoband
@@ -2603,3 +2606,4 @@ internal/server/presskitpage.go publicrelease signedout i18n buiten
 internal/store/presskit.go      publicrelease signedout
 internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten reach
 internal/server/presskit_test.go NONE
+web/src/app/profile.ts meenemen

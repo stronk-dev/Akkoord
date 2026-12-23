@@ -101,6 +101,15 @@ func (p *report) assets(g *store.BandImport, s *stager) error {
 	}
 	// Originals first: a take's source must have its new id before the take.
 	list := slices.Clone(p.m.Assets)
+	// Own private recordings (V14) are staged like the band's and arrive
+	// held for their person's seat (store.ImportRecording.Own).
+	own := map[int64]bool{}
+	for _, o := range p.m.Own {
+		if o.Kind == "recording" {
+			own[o.ID] = true
+			list = append(list, asset{ID: o.ID, Kind: o.Kind, Owner: o.Person, Song: o.Song, Name: o.Name, At: o.At, Day: o.Day, Part: o.Part, Rec: o.Rec, File: o.File})
+		}
+	}
 	slices.SortStableFunc(list, func(a, b asset) int {
 		return boolInt(a.Rec != nil && a.Rec.Take) - boolInt(b.Rec != nil && b.Rec.Take)
 	})
@@ -155,7 +164,7 @@ func (p *report) assets(g *store.BandImport, s *stager) error {
 			ir := store.ImportRecording{Key: a.ID, Event: a.Event, Owner: a.Owner, Song: a.Song, Version: r.Version, Setlist: r.Setlist, Source: r.Source, At: a.At, Size: a.File.Size,
 				Name: a.Name, Day: a.Day, Part: a.Part, Kind: r.Kind, State: r.State, Origin: r.Origin, Ext: ext, Mime: mime,
 				SourceChapter: r.SourceChapter, StemGroup: r.StemGroup, StemLabel: r.StemLabel, Duration: r.Duration, Gain: r.Gain,
-				Norm: r.Norm, Take: r.Take, OwnWork: r.OwnWork, Aanhang: r.Aanhang, Kept: r.Kept, Skips: skips}
+				Norm: r.Norm, Take: r.Take, OwnWork: r.OwnWork, Aanhang: r.Aanhang, Kept: r.Kept, Skips: skips, Own: own[a.ID]}
 			if err := json.Unmarshal(chapters, &ir.Chapters); err != nil {
 				return err
 			}

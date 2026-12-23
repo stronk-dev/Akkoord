@@ -248,6 +248,24 @@ func (p *report) graph() (store.BandImport, error) {
 		return g, err
 	}
 	g.Rest = rest
+	// Own grips and pen (V14), held for their person's seat; own recordings
+	// are staged with the assets.
+	for _, o := range m.Own {
+		var open byte
+		switch o.Kind {
+		case "grips":
+			open = '{'
+		case "ink":
+			open = '['
+		default:
+			continue
+		}
+		body, err := readJSON(o.ID, o.File, open)
+		if err != nil {
+			return g, err
+		}
+		g.Own = append(g.Own, store.ImportOwn{Person: o.Person, Song: o.Song, At: o.At, Kind: o.Kind, Name: o.Name, Body: body})
+	}
 	return g, nil
 }
 

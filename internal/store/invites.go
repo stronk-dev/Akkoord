@@ -368,6 +368,7 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 			return "", 0, err
 		}
 		s.noticed(0, 0, ws)
+		s.SettleCarry(ctx) // the first one in: own material arrives at once (carry.go)
 		return tok, seat, nil
 	}
 	if name == "" {
