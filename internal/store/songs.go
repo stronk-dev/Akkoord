@@ -81,10 +81,6 @@ type SongWork struct {
 	Makers string `json:"makers"`
 }
 
-// OwnWork: the song is marked eigen werk (songs.work, the song part of
-// takeWorkSQL). Only eigen werk may carry real lyrics to another band.
-func (w SongWork) OwnWork() bool { return w.Work == "own" }
-
 type SongInfo struct {
 	SongWork
 	ID         int64  `json:"id"`
@@ -474,20 +470,8 @@ func commitRevision(ctx context.Context, tx *sql.Tx, songID int64, h songHead, a
 		return err
 	}
 	t := now()
-	var moves []anchorMove
-	coalesce := !checkpoint && h.hasParent && h.author.Valid && h.author.Int64 == authorID && t-h.at < int64(CoalesceWindow/time.Second) &&
-		h.kind == kind && h.label == "" && label == ""
-	if coalesce {
-		// Opmerkingen anchored on the head go along to its replacement; when
-		// one cannot for certain, the head stays a revision of its own, so
-		// the remark keeps the words it was made on (G25 B4).
-		var ok bool
-		if moves, ok, err = planAnchorMoves(ctx, tx, h.id, body); err != nil {
-			return err
-		}
-		coalesce = ok
-	}
-	if coalesce {
+	if !checkpoint && h.hasParent && h.author.Valid && h.author.Int64 == authorID && t-h.at < int64(CoalesceWindow/time.Second) &&
+		h.kind == kind && h.label == "" && label == "" {
 		// Replace the head with a new row rather than updating it in place:
 		// the revision id is the version token clients save against, so it
 		// must change with every save, or a member holding the old id could
@@ -499,9 +483,6 @@ func commitRevision(ctx context.Context, tx *sql.Tx, songID int64, h songHead, a
 		}
 		rid, _ := res.LastInsertId()
 		if err := setHead(ctx, tx, songID, rid, body, t); err != nil {
-			return err
-		}
-		if err := applyAnchorMoves(ctx, tx, moves, rid); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM revisions WHERE id = ?`, h.id)

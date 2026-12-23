@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"reflect"
 	"regexp"
 	"strings"
 
@@ -304,18 +303,6 @@ func (s *server) getSetlist(w http.ResponseWriter, r *http.Request) {
 	if g := gigs[sl.ID]; len(g) > 0 {
 		out["events"] = g
 	}
-	// The Lesbrief chip (S97 P4): only for who may make lesbrieven, and only
-	// once a link of this set still works.
-	if m := member(r); memberMay(m, ruleLesbrief) {
-		n, until, err := s.st.LessonBriefsLive(r.Context(), m.Workspace.ID, sl.ID)
-		if err != nil {
-			serverErr(w, err)
-			return
-		}
-		if n > 0 {
-			out["lesbrief"] = map[string]int64{"n": int64(n), "until": until}
-		}
-	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -386,12 +373,7 @@ func (s *server) putSetlist(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	prior, _ := s.st.Setlist(r.Context(), member(r).Workspace.ID, id)
 	sl, err := s.st.UpdateSetlist(r.Context(), member(r).Workspace.ID, id, req.Rev, name, body)
-	if err == nil && setItemsChanged(prior.Body, body) {
-		// The gig's invallers hear that the set changed (S87); a rename alone is no change.
-		s.pingNotices(r, s.st.NotifySetChange(r.Context(), member(r), id, 0))
-	}
 	switch {
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": setOut(sl)})
@@ -414,20 +396,6 @@ func (s *server) deleteSetlist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// setItemsChanged: the songs, their order, keys, capo, tempos, notes or
-// breaks differ (the same rule as the migration 0264 trigger).
-func setItemsChanged(before, after []byte) bool {
-	var a, b struct {
-		Items json.RawMessage `json:"items"`
-	}
-	json.Unmarshal(before, &a)
-	json.Unmarshal(after, &b)
-	var x, y []SetItem
-	json.Unmarshal(a.Items, &x)
-	json.Unmarshal(b.Items, &y)
-	return !reflect.DeepEqual(x, y)
 }
 
 // setVersions checks the versions setlist items are pinned to: each must be a

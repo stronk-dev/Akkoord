@@ -149,13 +149,10 @@ type ImportRating struct {
 	Propose                    bool
 }
 
-// ImportNight is a night's settings, and for a losse opname (Loose) the
-// afspraak it was added to (Merged, an event key).
 type ImportNight struct {
 	Day, Part                                                                    string
 	Event, AanhangBy, AanhangAt, Cover, CoverBy, CoverAt, ArchivedBy, ArchivedAt int64
-	Aanhang, Archived, Loose                                                     bool
-	Merged                                                                       int64
+	Aanhang, Archived                                                            bool
 }
 
 // ImportShare is an intent: Detail is its settings as JSON, with a person key.
@@ -350,9 +347,6 @@ func importRest(ctx context.Context, tx *sql.Tx, ws int64, g ImportRest, seat, s
 				return err
 			}
 		}
-	}
-	if err := importNights(ctx, tx, ws, g.Nights, seat, event); err != nil {
-		return err
 	}
 	for _, s := range g.Shares {
 		var until any

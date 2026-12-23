@@ -261,7 +261,7 @@ var aanhangRoutes = []string{
 	// Opnames: store.CanSee and visibleSQL admit only takes marked for aanhang.
 	"GET /api/recordings", "GET /api/recordings/library", "GET /api/recordings/unread", "GET /api/recordings/caps",
 	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks", "POST /api/recordings/{id}/seen",
-	"GET /api/sessions/resolve", "GET /api/nights/resolve", "GET /api/sessies", "GET /api/sessies/{id}", "POST /api/sessies/{id}/seen",
+	"GET /api/sessions/resolve", "GET /api/sessies", "GET /api/sessies/{id}", "POST /api/sessies/{id}/seen",
 	// Foto's en video's: mayViewMedia admits only shared items of nights a lid
 	// marked "Ook voor aanhang"; no uploads, sharing, deleting or settings.
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file", "GET /api/video/{id}/play",
@@ -319,12 +319,10 @@ var resolveRoutes = []string{"GET /api/bands/resolve"}
 // talkGate: what a read-only band still takes so it keeps talking (leader's
 // decision, 23 Dec 2026, S47): messages (also replies to a band post and a
 // recording's comments, with the thread they open), reactions, editing and
-// deleting your own message, marking as read, and Melden; opmerkingen on a
-// song and their Klaar (G25 B4). Never during a move
+// deleting your own message, marking as read, and Melden. Never during a move
 // (server.go): the band is writable on one server at a time.
 var talkGate = gateMux([]string{"POST /api/convs/{id}/messages", "PUT /api/messages/{id}", "DELETE /api/messages/{id}",
-	"POST /api/messages/{id}/reactions", "POST /api/convs/{id}/seen", "POST /api/convs/seen", "POST /api/recordings/{id}/conv", "POST /api/reports",
-	"POST /api/songs/{id}/comments", "POST /api/comments/{id}/done"})
+	"POST /api/messages/{id}/reactions", "POST /api/convs/{id}/seen", "POST /api/convs/seen", "POST /api/recordings/{id}/conv", "POST /api/reports"})
 
 var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
 	"POST /api/band/opheffen", "DELETE /api/band/opheffen", "POST /api/pleinen/{id}/handover"})

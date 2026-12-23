@@ -13,7 +13,6 @@
 // usage: node test/e2e/recordings.mjs <baseURL> <invite1> <invite2> [screenshot dir] (or E2E_SHOTS)
 import { sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-import { oneTransport } from './onetransport.mjs';
 const [BASE, INV1, INV2, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 const DAY = '2026-12-12';
 
@@ -162,11 +161,11 @@ try {
   await A.go('/opnames/' + id);
   check(await A.until(`return document.querySelector('#rMain .reds')?.textContent.includes('1 nummer gepubliceerd')`, 20000), 'the source\'s summary: what was published');
   await A.click('#rMain [data-a=more]');
-  check(await A.until(`return document.querySelector('#rMain .rmore [data-a=srcdel]')`), 'Meer offers to free the source\'s space (Hele opname verwerken)');
+  check(await A.until(`return document.querySelector('#rMain .rmore [data-a=srcdel]')`), 'Meer offers to free the source\'s space (Sessie verwerken)');
   check(await A.until(`const r=await fetch('/api/recordings/${id}/process');return r.ok&&(await r.json()).token`, 15000),
     'the preview is ready after the source work finishes');
   await A.click('#rMain .rmore [data-a=srcdel]');
-  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return d?.textContent.includes('Hele opname verwerken?') &&
+  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return d?.textContent.includes('Sessie verwerken?') &&
     d.textContent.includes('Tweede nummer') && d.textContent.includes('favorieten en referenties') && d.textContent.includes('ongepubliceerde stukken')`),
     'the uploader sees the named take and the cost of removing the whole recording');
   await A.click('dialog.dlg[open] button[value=""]');
@@ -340,27 +339,6 @@ try {
   // J4/Q5/Q6: a comment on the take reaches its uploader; the take's talk is a topic; its card counts comments.
   const tc = await B.ev(`return (await fetch('/api/recordings/${take.id}/comments',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({at:1,body:'Mooie overgang'})})).status`);
   check(tc === 201 && await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='comment'&&n.recording===${take.id}&&n.by==='Bas')`), 'Q6: the uploader is told about a comment on her take');
-  // S81: the bell opens the take at that comment, marked; a reply or mention link to the take's
-  // conversation (/overleg/{conv}#m…, forwarded to the take) lands on it the same way.
-  const cn = await A.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='comment'&&n.recording===${take.id})`);
-  await A.go('/liedjes');
-  await A.click('#noticeBtn');
-  await A.until(`return !!document.querySelector('#inspB [data-n="${cn.id}"]')`);
-  await A.click(`#inspB [data-n="${cn.id}"]`);
-  check(await A.until(`return location.pathname.endsWith('/opnames/${take.id}')&&location.hash==='#m${cn.message}'&&!!document.querySelector('#rCms [data-cmi="${cn.message}"].on')`, 10000), 'S81: the comment notice opens the take with that comment marked', await A.ev(`return location.href+' '+(document.querySelector('#rCms')?.outerHTML.slice(0,300)??'')`));
-  for (const w of [390, 1440]) {
-    await A.size(w, w === 390 ? 844 : 900);
-    await A.go('/liedjes'); await A.go(`/opnames/${take.id}#m${cn.message}`);
-    check(await A.until(`const c=document.querySelector('#rCms [data-cmi="${cn.message}"].on');if(!c)return false;const r=c.getBoundingClientRect(),bar=document.querySelector('nav.rail')?.getBoundingClientRect();const foot=bar&&bar.top>innerHeight/2?bar.top:innerHeight;return r.top>=0&&r.bottom<=foot`, 10000), `S81 ${w}: the landed comment is whole in view`, await A.ev(`const c=document.querySelector('#rCms [data-cmi="${cn.message}"]');return c&&[c.getBoundingClientRect().top,c.getBoundingClientRect().bottom,innerHeight]`));
-  }
-  if (process.env.E2E_SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
-    await A.size(w, h); await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`); await sleep(300);
-    await A.shot(`${process.env.E2E_SHOTS}/s81-comment-${w}-${dark ? 'dark' : 'light'}.png`);
-  }
-  await A.ev(`delete document.documentElement.dataset.theme`); await A.size(1280, 900);
-  await A.go('/liedjes');
-  await A.go(`/overleg/${cn.conv}#m${cn.message}`);
-  check(await A.until(`return location.pathname.endsWith('/opnames/${take.id}')&&!!document.querySelector('#rCms [data-cmi="${cn.message}"].on')`, 10000), 'S81: a #m link to the take\'s conversation lands on that comment', await A.ev(`return location.href`));
   await A.go('/overleg/onderwerpen');
   check(await A.until(`return [...document.querySelectorAll('.tkrow')].some(r=>r.textContent.includes('Opname:')&&r.textContent.includes(${JSON.stringify(take.name)}))`), 'Q5: the take\'s conversation is listed under Onderwerpen');
   await A.go('/overleg/' + alg);
@@ -421,7 +399,7 @@ try {
     await B.go('/opnames/' + warm.id);
     check(await B.until(`const h=document.querySelector('#rMain .rhead h2');return h?.querySelector('.tname')?.textContent==='Eerste nummer'&&h.querySelector('.tsub')?.textContent==='warmup'`), 'take page: song title with subtitle "warmup"');
     const hp = await pillTexts(B, '#rMain .rpills');
-    check((hp.includes('Eerste nummer') || hp.includes('Referentie')) && hp.some(t => t.startsWith('Avond ')) && hp.includes('Repetitieset') && hp.includes('Anna'), 'take page: song, sessie, setlist and uploader pills', hp);
+    check((hp.includes('Eerste nummer') || hp.includes('Referentie')) && hp.some(t => t.startsWith('Sessie ')) && hp.includes('Repetitieset') && hp.includes('Anna'), 'take page: song, sessie, setlist and uploader pills', hp);
     // No pill reveals the source: none points at it, none names it.
     const hrefs = await B.ev(`return [...document.querySelectorAll('.tpill[data-href]')].map(p=>p.dataset.href)`);
     check(hrefs.length && !hrefs.some(h => h.startsWith('/opnames/${id}')) && !(await B.ev(`return [...document.querySelectorAll('.tpill')].some(p=>p.textContent.includes(${JSON.stringify(src.name)}+' ')||p.textContent===${JSON.stringify(src.name)})`)), 'no pill points at or names the source', hrefs);
@@ -438,7 +416,7 @@ try {
     check(await B.until(`const a=document.querySelector('#rnTakes .rl-bg.hi[data-batch="${batch}"] .rl-t[data-id="${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.querySelector('.tpill')`), 'sessie page (an old batch URL: the night page): the take with its subtitle and pills, its group highlighted', await B.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
     await B.ev(`return (await fetch('/api/convs/${alg}/messages',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({card:{kind:'recording',id:${warm.id}}})})).status`);
     await B.go('/overleg/' + alg);
-    check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Avond ')))`), 'Overleg card: name, subtitle and pills');
+    check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Sessie ')))`), 'Overleg card: name, subtitle and pills');
     // ⌘K search.
     await B.click('#srchBtn');
     await B.ev(`const i=document.querySelector('#srch input');i.value='warmup';i.dispatchEvent(new Event('input',{bubbles:true}))`);
@@ -1139,8 +1117,6 @@ try {
     await A.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(x=>x.textContent.includes('Knip aanpassen'))`);
     await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('Knip aanpassen')).click()`);
     check(await A.until(`const d=document.querySelector('dialog.knip');return d&&d.open&&d.querySelectorAll('.kn-grip').length===2&&d.querySelector('[data-k="e+"]')&&d.querySelector('#knSnap')&&d.querySelector('[data-k=pe]')`, 8000), 'K27: Knip aanpassen: the source zoomed on the take, two grips, ±1 s, Naar stilte, Overgang');
-    // Overgang plays on the one transport: it stops a take in the dock, and the dock stops it.
-    await oneTransport(A, 'Knip aanpassen → Overgang', 'dialog.knip [data-k=pe]', { playing: `const h=document.querySelector('dialog.knip .kn-head');return !!h&&!h.hidden` });
     const grip = await A.ev(`const r=document.querySelector('dialog.knip .kn-grip').getBoundingClientRect();return {w:r.width,h:r.height}`);
     check(grip.w >= 24 && grip.h >= 44, 'K27: the grips are big enough to hold', grip);
     const room = before && before.next_start ? before.next_start - before.chapter.end : 99;

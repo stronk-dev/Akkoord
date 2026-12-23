@@ -217,7 +217,7 @@ func originFor(kind, asked, current string, hasSong bool) (string, string) {
 		if !store.OriginFits(kind, asked) {
 			switch {
 			case slices.Contains(store.EveningOrigins, asked):
-				return "", "an evening (repetitie, optreden, jam, soundcheck) is a whole recording"
+				return "", "an evening (repetitie, optreden, jam, soundcheck) is a session recording"
 			case asked == store.OriginReferentie:
 				return "", "a referentie is the original"
 			default:

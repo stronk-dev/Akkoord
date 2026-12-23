@@ -60,8 +60,7 @@ try {
   await A.join(D1, 'Anna');
   await V.join(D2, 'Vera');
   await J.join(D3, 'Joris');
-  // A plain invaller is asked up to her last day (S93, G26 Q4): Vera deps for the coming months.
-  sql(`UPDATE members SET tier = 'invaller', invaller_until = date('now', '+90 days') WHERE display_name = 'Vera'`);
+  sql(`UPDATE members SET tier = 'invaller' WHERE display_name = 'Vera'`);
   sql(`UPDATE members SET tier = 'aanhang' WHERE display_name = 'Joris'`);
   const chans = (await call(B, 'GET', '/api/convs?kind=channel')).j ?? [];
   const alg = chans.find(c => c.title === 'Algemeen')?.id, kroeg = chans.find(c => c.title === 'Kroeg')?.id;
