@@ -699,6 +699,34 @@ try {
   // ----- listening: Shift-drag to pan when zoomed in, a click seeks -----
   await A.go('/opnames/' + id);
   await A.until(`return document.querySelector('[data-a=zin]')&&${au}.readyState>=1`, 8000);
+  // S78: a theme switch redraws the waveform in the new theme's ink, by
+  // Ik → Instellingen (data-theme) and by the system's preference (auto).
+  // The wave is drawn at .85 of the canvas's colour; its pixels must match it.
+  const waveInk = `await new Promise(f=>setTimeout(f,350));const c=document.getElementById('rCanvas');${au}.pause();
+    const lum=([r,g,b])=>.2126*r+.7152*g+.0722*b,ink=getComputedStyle(c).color.match(/[\\d.]+/g).slice(0,3).map(Number);
+    const d=c.getContext('2d').getImageData(0,Math.round(c.height*.35),c.width,Math.round(c.height*.3)).data,ls=[];
+    for(let i=0;i<d.length;i+=4)if(d[i+3]>=190&&d[i+3]<=235)ls.push(lum([d[i],d[i+1],d[i+2]]));
+    ls.sort((a,b)=>a-b);const wave=ls.length?ls[ls.length>>1]:null;
+    return {n:ls.length,wave:wave&&Math.round(wave),ink:Math.round(lum(ink)),ok:ls.length>50&&Math.abs(wave-lum(ink))<40}`;
+  const themed = async (how, set) => { await A.ev(set); const w = await A.ev(waveInk); check(w.ok, `S78: the waveform follows the theme (${how})`, w); return w };
+  const lightW = await themed('Instellingen: licht', `document.documentElement.dataset.theme='light'`);
+  const darkW = await themed('Instellingen: donker', `document.documentElement.dataset.theme='dark'`);
+  check(darkW.wave > lightW.wave + 60, 'S78: in the dark theme the waveform is drawn light on the dark page', { lightW, darkW });
+  await themed('Instellingen: licht again', `document.documentElement.dataset.theme='light'`);
+  await A.ev(`delete document.documentElement.dataset.theme`); await A.ev(waveInk);
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  const sysW = await A.ev(waveInk);
+  check(sysW.ok && sysW.wave > lightW.wave + 60, 'S78: the waveform follows the system turning dark (Automatisch)', sysW);
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  check((await A.ev(waveInk)).ok, 'S78: and back to light');
+  if (SHOTS) for (const [w, h] of [[390, 844], [1280, 800], [1440, 900]]) for (const t of ['light', 'dark']) {
+    await A.size(w, h); await A.ev(`document.documentElement.dataset.theme='light'`); await sleep(300);
+    await A.ev(`document.documentElement.dataset.theme='${t}'`); await sleep(400);
+    await A.ev(`document.getElementById('rCanvas').scrollIntoView({block:'center'})`); await sleep(200);
+    await A.shot(`${SHOTS}/s78-wave-${w}-${t}.png`);
+  }
+  if (SHOTS) { await A.size(1440, 900); await A.ev(`document.documentElement.dataset.theme='light'`); await sleep(300) }
+  await A.ev(`delete document.documentElement.dataset.theme`);
   for (let i = 0; i < 4; i++) await A.click('[data-a=zin]');
   await A.ev(`${au}.currentTime=50`);
   const ptr = (type, x, shift = false) => `{const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:1,shiftKey:${shift},clientX:r.left+${x},clientY:r.top+90,button:0}))}`;

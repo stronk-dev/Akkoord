@@ -305,7 +305,7 @@ try {
   const over = `const b=document.getElementById('kantPlus'),i=document.getElementById('insp');if(!b||b.hidden||!i||i.hidden)return null;
     const a=b.getBoundingClientRect(),c=i.getBoundingClientRect();return a.right>c.left&&a.left<c.right&&a.bottom>c.top&&a.top<c.bottom?{plus:[a.left,a.top,a.width],panel:[c.left,c.top,c.width,c.height]}:null`;
   const allLines = `[...document.querySelectorAll('#pages .ak-ly,#pages .ak-sh[data-hr]')]`;
-  for (const [w, hgt] of [[1440, 900], [390, 844]]) {
+  for (const [w, hgt] of [[1440, 900], [1280, 800], [390, 844]]) {
     await p.size(w, hgt); await p.go('/liedjes/' + id);
     await p.until(`return !!${lyric('Laat maar komen')}`, 6000); await sleep(300);
     check(await plusOn(lyric('Laat maar komen')), `S62 ${w}: the hover shows "+ Kanttekening" beside a line`);
@@ -358,6 +358,8 @@ try {
     // S71: on a line that already has a note beside it, "+ Kanttekening" never
     // covers that note's words, its pencil or an own note's marker, nor the
     // line's own chords and words; it stays level with the line, on the page.
+    // S78: on every line, and never over a note's brace either ("valt zacht
+    // op straat" at 390 sits inside the Couplet's brace).
     const covers = await p.ev(`const b=document.getElementById('kantPlus'),out=[];let noted=0;
       const ink=e=>{const g=document.createRange();g.selectNodeContents(e);return [...g.getClientRects()].filter(r=>r.width>0&&r.height>0)};
       const meet=(a,r)=>a.right>r.left+1&&a.left<r.right-1&&a.bottom>r.top+1&&a.top<r.bottom-1;
@@ -365,15 +367,15 @@ try {
         el.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}));
         await new Promise(f=>requestAnimationFrame(()=>f()));if(b.hidden)continue;
         const a=b.getBoundingClientRect(),sec=el.closest('.ak-b'),pg=el.closest('.ak-page').getBoundingClientRect();
-        const notes=[...sec.querySelectorAll('.ak-kt,.ak-ko')].flatMap(ink).concat([...sec.querySelectorAll('.ak-kd,.ak-kc,.ak-kom')].map(e=>e.getBoundingClientRect()));
+        const notes=[...sec.querySelectorAll('.ak-kt,.ak-ko')].flatMap(ink).concat([...sec.querySelectorAll('.ak-kd,.ak-kc,.ak-kom,.ak-kb')].map(e=>e.getBoundingClientRect()));
         const near=notes.some(n=>n.bottom>r.top-4&&n.top<r.bottom+4);if(near)noted++;
         const words=[...sec.querySelectorAll(':scope>.ak-cl,:scope>.ak-ly,:scope>.ak-sh')].flatMap(ink);
         const hit=notes.find(n=>meet(a,n)),cover=words.find(n=>meet(a,n));
         const t=el.matches('.ak-ly')&&el.previousElementSibling?.matches('.ak-cl')?el.previousElementSibling:el,tr=t.getBoundingClientRect();
         const level=a.top>=tr.top-2&&a.top<=Math.max(tr.bottom,r.bottom),inside=a.left>=pg.left&&a.right<=pg.right;
-        if(hit||(near&&(cover||!level||!inside)))out.push({line:el.textContent.slice(0,20),plus:[a.left,a.top,a.width,a.height].map(Math.round),note:hit&&[hit.left,hit.top,hit.width].map(Math.round),words:cover&&[cover.left,cover.top,cover.width].map(Math.round),level,inside})}
+        if(hit||cover||!level||!inside)out.push({line:el.textContent.slice(0,20),plus:[a.left,a.top,a.width,a.height].map(Math.round),note:hit&&[hit.left,hit.top,hit.width].map(Math.round),words:cover&&[cover.left,cover.top,cover.width].map(Math.round),level,inside})}
       return {noted,out}`);
-    check(covers.noted > 0 && !covers.out.length, `S71 ${w}: on a line with a note beside it, "+ Kanttekening" covers no note, pencil or words, level with the line and on the page`, covers);
+    check(covers.noted > 0 && !covers.out.length, `S71/S78 ${w}: on every line, "+ Kanttekening" covers no note, pencil, brace or words, level with the line and on the page`, covers);
     for (const theme of ['light', 'dark']) {
       await p.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(150);
       // S73: both forms, the labelled button on a bare line and the round + on a noted one.
@@ -392,6 +394,8 @@ try {
       await shot('plus-noted-' + (theme === 'dark' ? 'dark-' : '') + w);
       await plusOn(lyric(bare?.line || 'Laat maar komen')); await sleep(80);
       await shot('plus-bare-' + (theme === 'dark' ? 'dark-' : '') + w);
+      await plusOn(lyric('valt zacht op straat')); await sleep(80);
+      await shot('s78-brace-' + theme + '-' + w);
     }
     await p.ev("document.documentElement.dataset.theme='light'"); await sleep(100);
     // pointerleave: the button goes when the pointer leaves the sheet.
