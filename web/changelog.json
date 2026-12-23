@@ -2,11 +2,11 @@
   {
     "id": "2026-12-23-datum-prikken",
     "date": "2026-12-23",
-    "title": "Datum prikken met één link voor de groepsapp",
+    "title": "Data delen met de band: groepslink, persoonlijke link of alleen tekst",
     "items": [
-      "Agenda → Datum prikken: kies met een paar filters welke data je deelt (van–tot, middag of avond, minimaal zoveel mensen kunnen, deze rollen kunnen). Tik een datum weg als je hem niet wilt vragen.",
-      "Klaar → Naar de groepsapp zet de data met letters, ‘Graag vóór …’, ‘Geen antwoord telt niet mee.’ en één link in je groepsapp.",
-      "Met die link vult iedereen in, ook zonder in te loggen en ook voor een bandgenoot. Bij elk antwoord staat wie het invulde; wie het zelf anders wil, tikt het met één tik om.",
+      "Agenda → Delen: kies met een paar filters welke data je deelt (van–tot, middag of avond, minimaal zoveel mensen kunnen, deze rollen kunnen). Tik een datum weg als je hem niet wilt vragen.",
+      "Daarna kies je hoe het de app uit gaat: een groepslink waarop iedereen voor iedereen invult, een persoonlijke link voor één bandlid, of alleen tekst zonder link. Steeds met letters, ‘Graag vóór …’ en ‘Geen antwoord telt niet mee.’",
+      "Met de links vul je in zonder in te loggen. Bij elk antwoord staat wie het invulde; wie het zelf anders wil, tikt het met één tik om.",
       "Na de deadline zie je de stand en kies je de datum; Akkoord zet hem in de agenda en geeft je de uitslag voor de groepsapp."
     ]
   },

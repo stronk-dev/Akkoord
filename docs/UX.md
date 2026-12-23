@@ -175,7 +175,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 | 1. Beginnen | Request a band, the operator approves, the start code makes the first lid. | `/aanvragen`; the no-band start page → *Band aanvragen* |
 | 2. Erbij halen | Invite as lid, invaller or aanhang; four eyes approve; revoke links. | Band → Leden → *Uitnodigen*, *Wacht op jullie*, *Links en zoeken* |
 | 3. Wie speelt wat | Tiers, usual roles (*Vast*, *Soms*), invallers with an end date, the leerlijst, Bandregels. | Band → Leden; Ik → Instellingen → *Jij in {band}*; Oefenen (the invaller's side) |
-| 4. Plannen | Propose a date, answer availability (also for a bandmate who answered in the group chat, §4ay), nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Repetitieplan*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Agenda → *Datum prikken*, a few dates and one group link anyone fills in (§4bb); Band → Spullen |
+| 4. Plannen | Propose a date, answer availability (also for a bandmate who answered in the group chat, §4ay), nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Repetitieplan*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Agenda → *Delen*: a few dates as a group link anyone fills in, a personal link or only text (§4bb); Band → Spullen |
 | 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Agenda → the gig; Band → Podiumplan (`/band/podiumplan`); outsiders get one gig link `/optreden/{token}` (old `/podiumplan/{token}` links redirect) |
 | 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands; a dep's own jobs with fee and paid. | Band → Geld (was Pot); Ik → Geld (per band your stand, then Wie betaalde wat); Ik → Invalwerk (§4ad); the gig's *Gage en kosten*; Vandaag's *Geld* line after a gig (I09) |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
@@ -8782,9 +8782,15 @@ unsettled evening both bands get one reminder.
 
 **Who and when.** The organiser (R1) wants a few rehearsal dates out of the app and into the band's group chat; the member who does not open Akkoord (R3, R4) sees them there; everyone else fills in for whoever answered in the chat. The answers are the planner's own (*kan*, *misschien*, *kan niet*; no answer counts for nothing), so the link adds no answer model of its own (band leader's decision, 23 Dec 2026).
 
-**The form.** Agenda → *Datum prikken* (a lid's button in the planner head). Optional filters over the answers already in the planner: *Van* / *Tot en met* (default the month in view, from today), the day parts, *Minimaal zoveel mensen kunnen* (no filter at 0; only *kan* counts) and *Deze rollen kunnen* (each chosen role has someone who said *kan*). A day part with an appointment is not offered. The resulting dates show live, lettered; a tap leaves one out. *Waarvoor* (repetitie or optreden), *Begintijd* and *Plek* (default the latest rehearsal in view), *Graag antwoord vóór* (three days, or the day before the first date when sooner) and *Geen antwoord telt niet mee.* Nothing drops out by itself.
+**The form.** Agenda → *Delen* (a lid's button in the planner head, beside *Meerdere dagen*) opens *Datum prikken*. Optional filters over the answers already in the planner: *Van* / *Tot en met* (default the month in view, from today), the day parts, *Minimaal zoveel mensen kunnen* (no filter at 0; only *kan* counts) and *Deze rollen kunnen* (each chosen role has someone who said *kan*). A day part with an appointment is not offered. The resulting dates show live, lettered; a tap leaves one out. *Waarvoor* (repetitie or optreden), *Begintijd* and *Plek* (default the latest rehearsal in view), *Graag antwoord vóór* (three days, or the day before the first date when sooner) and *Geen antwoord telt niet mee.* Nothing drops out by itself.
 
-**Naar de groepsapp.** *Klaar* saves the round and shows the text as it lands in the chat, with *Naar de groepsapp* (the share sheet, else the clipboard):
+**Three ways out** (band leader's decision, 23 Dec 2026). *Klaar* saves the round and opens *Delen* with three choices over the same round, each showing the text as it lands in the chat, and *Delen* (the share sheet, else the clipboard):
+
+- *Groepslink* (the default): the link anyone fills in for anyone.
+- *Persoonlijke link*: pick one lid. The text names them ("Hey Noor, kun je op deze dagen? (Repetitie januari)", the dates, the deadline, "Vul het hier in → link"); the link opens the same page on their row only, without sign-in, and what is filled in there is their own answer (no *door* mark). One link per lid per link generation; asking again gives the same link.
+- *Alleen tekst*: no link, for the whole band or one lid ("Hey, wie kan er op deze dagen? …", ending "Antwoord gewoon hier met de letters, bijvoorbeeld ‘A en C’."). The replies come back by someone marking them in the round's grid (*Invullen*).
+
+The group text:
 
 > Repetitie januari, welke dagen kun je?
 > A zo 10 jan avond
@@ -8794,7 +8800,7 @@ unsettled evening both bands get one reminder.
 
 **The link, `/prik/{token}`.** Opens without sign-in: the title, the deadline, start time and place, *n van m ingevuld*, and a grid of the band's lids (first names) × the round's dates. A tap on a cell follows the planner's cycle (no answer → kan → misschien → kan niet → no answer); *Alles kan* fills a row. Signed in as a lid of that band: their row first, marked *(jij)*, and they fill in as themselves. Otherwise the first tap asks once *Wie vult er in?* (the lids' first names, or *Zeg ik liever niet*), remembered on that device as a label, never a lock; *Wijzigen* asks again. Each cell says who filled it: *zelf*, *door Sam*, *via link* (someone who did not say), or *vast* (a weekly answer). Overwriting someone's own answer asks *Noor vulde dit zelf in. Toch wijzigen?* first. Each tap saves at once (*Opgeslagen*); without JavaScript each tap is a form post and the page reloads. The page shows nothing else of the band: no band name, songs, lyrics, notes, sets or other dates. The preview card in a chat is the generic *Datum prikken · Akkoord*. A GET never writes.
 
-**In the app.** The round card sits on top of the planner: *n van m ingevuld · vóór …*, *Invullen* (the same grid; the signed-in lid fills in, marked with their name), *Naar de groepsapp* (the same text and link again), and ⋯ with *Kiezen*, *Verlengen*, *Nieuwe link* (the old link stops working) and *Stoppen*. Answers given through the link show in the planner as any other, a bandmate's as *via Sam* or *via de groepslink*, and the member changes them with one tap of their own (their bell tells them, as in §4ay).
+**In the app.** The round card sits on top of the planner: *n van m ingevuld · vóór …*, *Invullen* (the same grid; the signed-in lid fills in, marked with their name), *Delen* (the same three ways out), and ⋯ with *Kiezen*, *Verlengen*, *Nieuwe link* (the old group link and every personal link stop working) and *Stoppen*. Answers given through the link show in the planner as any other, a bandmate's as *via Sam* or *via de groepslink*, and the member changes them with one tap of their own (their bell tells them, as in §4ay).
 
 **At the deadline.** The link page turns read-only (*De keuze volgt*); the card shows the standing from the given answers (most *kan*, then fewest *kan niet*, then most *misschien*; silence counts nothing) and *Kiezen*: pick a date, *Optie* or *Bevestigd*, and the planner plans it as usual (asks and pings included); the round and its link end and *Uitslag voor de groepsapp* gives "Het wordt zo 10 jan, avond. 2 van 3 kunnen.".
 
@@ -8804,8 +8810,10 @@ unsettled evening both bands get one reminder.
 
 | Journey | Path | Taps |
 |---|---|---|
-| The organiser puts dates in the group chat (`leider-datum-prikken`) | Agenda → Datum prikken → filters → Klaar → Naar de groepsapp | ≤ 6 |
+| The organiser puts dates in the group chat (`leider-datum-prikken`) | Agenda → Delen → filters → Klaar → Delen | ≤ 6 |
+| The organiser sends one member their own link (`leider-persoonlijke-link`) | the round card → Delen → Persoonlijke link → the name → Delen | 4 |
 | The passive member answers from the chat (`passief-groepslink`) | the link → a cell (→ Wie vult er in? once) | 2 |
+| The member answers their personal link (`passief-persoonlijke-link`) | the link → a cell | 2 |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
