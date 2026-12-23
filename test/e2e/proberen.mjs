@@ -43,7 +43,11 @@ try {
   check(await A.until(`return document.getElementById('tryBar').hidden && !document.getElementById('vSongs').classList.contains('trying')`), 'Esc = Terug: the bar goes, nothing changed');
   await ctx(A, '.ak-c[data-c="Am"]', 'Couplet'); await pick(A, 'Deze greep in alle secties');
   await A.until(`return !document.getElementById('tryBar').hidden`);
-  if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(250); await A.shot(`${SHOTS}/proberen-bar-${w}.png`) }
+  const shots = async name => { if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await sleep(300); await A.shot(`${SHOTS}/proberen-${name}-${w}-${scheme}.png`);
+  } await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(1440, 900) };
+  await shots('bar');
   // At 390 the bar wraps to two lines: the short label on top, Terug and Toepassen side by side, 44 px.
   await A.size(390, 844); await sleep(250);
   const m = await A.ev(`const r=id=>document.getElementById(id).getBoundingClientRect();const b=r('tryBack'),a=r('tryApply'),t=r('tryT'),bar=r('tryBar');
@@ -67,6 +71,7 @@ try {
   await A.click('#tryApply');
   const st = await A.until(`const b=document.getElementById('tryBar');return b.dataset.state==='stale'&&{t:document.getElementById('tryT').textContent,a:document.getElementById('tryApply').textContent}`);
   check(st && /Intussen heeft Bas het liedje veranderd/.test(st.t) && /Opnieuw proberen/.test(st.a), 'stale: the bar says who changed it and offers it again', st);
+  await shots('stale');
   check((await doc(A, id)).body.includes('li li la li') && (await doc(A, id)).sheet.chords.some(c => c.s === 'Refrein'), 'stale: Bas\'s change stays, nothing overwritten');
   await A.click('#tryApply');
   check(await A.until(`return document.getElementById('src').value.includes('li li la li') && !document.getElementById('tryBar').hidden && !document.getElementById('tryBar').dataset.state?.startsWith('stale')`), 'Opnieuw proberen: Bas\'s version loaded, the trial on it');
@@ -164,7 +169,8 @@ try {
   await A.click('#stageFix [data-a=save]');
   check(await A.until(`return (await (await fetch('/api/songs/${s18.id}')).json()).body.includes('C        G')`), 'Podium: the fix is saved');
   check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&t.textContent.includes('Verbeterd in “Podiumlied” voor de band.')&&!!t.querySelector('.undo')`), 'Podium: the shared undo toast, on Podium itself', await toastText(A));
-  if (SHOTS) await A.shot(`${SHOTS}/proberen-stagefix-1440.png`);
+  if (SHOTS) for (const scheme of ['light', 'dark']) { await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await sleep(250); await A.shot(`${SHOTS}/proberen-stagefix-1440-${scheme}.png`) }
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
   await undo(A);
   check(await A.until(`return (await (await fetch('/api/songs/${s18.id}')).json()).body.includes('C        F')`), 'Podium: Ongedaan maken puts the chord back as a new revision');
   for (const type of ['rawKeyDown', 'keyUp']) await A.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -177,7 +183,7 @@ try {
   await A.until(`return !document.getElementById('sApply').hidden`);
   await A.click('#sApply');
   check(await A.until(`return !document.getElementById('tryBar').hidden && !document.getElementById('tryPropose').hidden`), 'transpose trial: Als voorstel aan de band is offered next to Toepassen');
-  if (SHOTS) await A.shot(`${SHOTS}/proberen-propose-1440.png`);
+  await shots('propose');
   await A.click('#tryPropose');
   check(await A.until(`const d=document.querySelector('dialog.tkChange[open]');return d&&d.querySelector('[name=kind]')?.value==='key'&&d.querySelector('[name=steps]')?.value==='1'`), 'it opens the change proposal with the key already chosen');
   check(await A.ev(`return document.getElementById('tryBar').hidden`), 'and the trial is closed, nothing saved');
