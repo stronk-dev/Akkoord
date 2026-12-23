@@ -305,6 +305,10 @@ try {
       await new Promise(f=>requestAnimationFrame(()=>f()));const o=(()=>{${over}})();if(o)out.push({line:el.textContent.slice(0,20),...o})}return out`);
     check(!hits.length, `S62 ${w}: a hover on any sheet line never puts "+ Kanttekening" over the open panel`, hits.slice(0, 3));
     await shot('history-' + w);
+    await p.ev("document.documentElement.dataset.theme='dark'"); await sleep(150);
+    check(!(await p.ev(over)), `S62 ${w}: nothing over the panel in the dark theme either`);
+    await shot('history-dark-' + w);
+    await p.ev("document.documentElement.dataset.theme='light'");
     await p.ev("document.querySelector('#insp .ovClose')?.click()");
     await p.until("return document.getElementById('insp').hidden", 3000);
     // pointerleave: the button goes when the pointer leaves the sheet.
