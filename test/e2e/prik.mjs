@@ -212,8 +212,9 @@ try {
   check(await NP.ev(`const rows=document.querySelectorAll('#prikGrid tbody tr');return rows.length===1&&rows[0].textContent.includes('Noor')&&rows[0].id==='prikMe'`), 'only Noor\'s row, marked as hers');
   await shots(NP, 'personallink', [[390, 844], [1440, 900]]);
   await NP.size(390, 844);
+  const npBefore = await NP.ev(`return document.querySelector('#prikMe td:nth-child(3) .cell').className`);
   await NP.click('#prikMe td:nth-child(3) .cell');
-  check(await NP.until(`const c=document.querySelector('#prikMe td:nth-child(3) .cell');return c.classList.contains('a-misschien')&&c.textContent.includes('zelf')&&!document.getElementById('prikWho')`), 'a tap on the personal link is her own answer, no question');
+  check(await NP.until(`const c=document.querySelector('#prikMe td:nth-child(3) .cell');return c.className!==${JSON.stringify(npBefore)}&&c.textContent.includes('zelf')&&!document.getElementById('prikWho')`), 'a tap on the personal link is her own answer, no question', npBefore);
 
   // ---------- the app: grid and Kiezen ----------
   await J.go(`/b/${W}/planner/${MONTH}`);

@@ -311,7 +311,7 @@ try {
       const last = await Kp.ev(`const b=[...document.querySelectorAll('#plGrid .plwdn')].pop();b.scrollIntoView({block:'end'});await new Promise(r=>setTimeout(r,150));const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {hit:!!hit&&b.contains(hit),bottom:Math.round(r.bottom),vh:innerHeight}`);
       check(last.hit, `week ${w}: the last day is reachable and tappable`, last);
       // On a phone Meerdere dagen, Alles klopt nog and the bevestigd line sit behind the head's ⋯ (S43).
-      const head = await Kp.ev(`scrollTo(0,0);await new Promise(r=>setTimeout(r,100));const v=s=>{const e=document.querySelector(s);return !!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible'};const d=document.querySelector('#plGrid .plwd');return {range:v('#plHead [data-a=range]'),confirm:v('#plHead [data-a=confirmAll]'),at:v('#plConfAt'),more:v('#plHead [data-a=headmore]'),share:v('#plHead [data-a=prik]'),firstDay:d?Math.round(d.getBoundingClientRect().top):-1}`);
+      const head = await Kp.ev(`for(let e=document.querySelector('#plGrid');e;e=e.parentElement)if(e.scrollTop)e.scrollTop=0;scrollTo(0,0);await new Promise(r=>setTimeout(r,150));const v=s=>{const e=document.querySelector(s);return !!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible'};const d=document.querySelector('#plGrid .plwd');return {range:v('#plHead [data-a=range]'),confirm:v('#plHead [data-a=confirmAll]'),at:v('#plConfAt'),more:v('#plHead [data-a=headmore]'),share:v('#plHead [data-a=prik]'),firstDay:d?Math.round(d.getBoundingClientRect().top):-1}`);
       if (w === 390) check(!head.range && !head.confirm && !head.at && head.more && head.share && head.firstDay > 0 && head.firstDay <= 330, 'week 390: Meerdere dagen, Alles klopt nog and the bevestigd line behind ⋯; Delen stays; the first date starts near the top', head);
       else check(head.range && head.confirm && !head.more, 'week 1440: Meerdere dagen and Alles klopt nog in the head, no ⋯', head);
     }
@@ -356,7 +356,7 @@ try {
     await Kp.until(`return !!document.querySelector('${btn}')`);
     // The date opens the day sheet.
     await Kp.click(`#plGrid .plwd[data-day="${quietDay}"] .plwdn`);
-    check(await Kp.until(`return !!document.querySelector('#inspB .plpart[data-part=avond]')&&document.querySelector('#plGrid .plwd.sel')?.dataset.day==='${quietDay}'`), 'week: the date opens the day sheet');
+    check(await Kp.until(`return !!document.querySelector('#inspB .plpart[data-part=avond]')&&document.querySelector('#plGrid .plwd.sel')?.dataset.day==='${quietDay}'`), 'week: the date opens the day sheet', await Kp.ev(`return {insp:document.getElementById('insp')?.hidden,parts:[...document.querySelectorAll('#inspB .plpart')].map(p=>p.dataset.part),sel:[...document.querySelectorAll('#plGrid .plwd.sel')].map(x=>x.dataset.day),path:location.pathname}`));
     await Kp.ev(`document.getElementById('inspX').click()`);
     // Next week, and back to this week.
     await Kp.click('#plHead [data-a=next]');
@@ -505,7 +505,9 @@ try {
 
   // Drag over three dates in reverse order, then preview both day parts.
   await L.size(1440,900);
-  await L.click(range);
+  await L.click('#plHead [data-a=headmore]');
+  await L.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(b=>b.textContent.includes('Meerdere dagen'))`);
+  await L.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Meerdere dagen')).click()`);
   await pressRange('summary');
   const xy = day => L.ev(`const r=document.querySelector('.plrange [data-date="2099-03-${day}"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`);
   const start = await xy(12), end = await xy(10);
