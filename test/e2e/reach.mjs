@@ -48,7 +48,7 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
 import { MAKE_WAV, uploadRound } from './listenshots.mjs';
 import { seedDemo } from './demo-band.mjs';
-import { JOURNEYS, countStep, overMoment, stageEffect, EXPLORE_PATHS } from './reach-journeys.mjs';
+import { JOURNEYS, countStep, overMoment, stageEffect, EXPLORE_PATHS, OWED_JOURNEYS } from './reach-journeys.mjs';
 
 const [BASE, NEW_DEMO, BIN, DB, NEW_KOPER, NEW_MED] = process.argv.slice(2);
 const OUT = process.env.REACH_OUT || process.env.E2E_SHOTS || 'bin/e2e/reach';
@@ -1376,6 +1376,14 @@ try {
   const by = Object.groupBy(exclusions, j => j.moment);
   console.log(`reach: ${exclusions.length} runtime exclusions (noPath): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
   console.log(`reach: ${gaps.length} known gaps open (GAP, O09)`);
+  // W50: a journey an item owes and the catalogue does not have yet (OWED_JOURNEYS in reach-journeys.mjs).
+  if (!ONLY.length) {
+    const have = new Set(JOURNEYS(ctx).map(j => j.id));
+    const owed = Object.entries(OWED_JOURNEYS).filter(([id]) => !have.has(id));
+    for (const [id, item] of owed) console.log(`OWED ${id} (${item})`);
+    for (const [id] of Object.entries(OWED_JOURNEYS).filter(([id]) => have.has(id))) console.log(`info: ${id} is in the catalogue: drop it from OWED_JOURNEYS`);
+    console.log(`reach: ${owed.length} owed journeys missing (OWED, W50)`);
+  }
   console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
 } catch (e) {
   console.log(shard, e.stack, e.stderr?.toString().slice(-300));
