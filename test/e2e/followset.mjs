@@ -91,6 +91,19 @@ try {
   await c.send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Document.prototype,'hidden',{get:()=>false})"});
   await c.go('/setlijsten');
   check(await a.ev("return !(await (await fetch('/api/setlists')).json()).length && !(await (await fetch('/api/songs')).json()).length"),'empty rehearsal');
+  // W42 (one word per meaning): the Samen menu offers Samen starten and never says Sessie, at 390 and 1440, light and dark.
+  {
+    const scheme=(p,on)=>p.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:on?'dark':'light'}]});
+    for(const on of [false,true])for(const [w,h] of [[1440,900],[390,844]]){
+      await scheme(a,on);await a.size(w,h);await sleep(300);
+      await a.click('#samen');
+      check(await a.until("const c=document.querySelector('.ctx');return !!c&&[...c.querySelectorAll('button .mi-l')].some(x=>x.firstChild?.textContent==='Samen starten')&&!/sessie/i.test(c.textContent)"),`Samen menu: Samen starten, no Sessie (${w}, ${on?'dark':'light'})`);
+      if(shots)await a.shot(`${shots}/w42-samen-${w}-${on?'dark':'light'}.png`);
+      await a.ev("document.querySelector('.ctx').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+      await a.until("return !document.querySelector('.ctx')");
+    }
+    await scheme(a,false);await a.size(1440,900);await sleep(200);
+  }
   await action(a,'Samen starten');
   check(await status(a,'Jij leidt · Agenda'),'starts in Agenda');
   check(await status(b,'Lars leidt')&&await at(b,'/liedjes'),'invitation leaves phone alone');
