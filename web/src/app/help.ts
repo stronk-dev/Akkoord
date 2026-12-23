@@ -20,12 +20,13 @@
 // What nobody maintains (builder rule 7): the card is derived from the page
 // itself. A place whose container is gone simply shows no card; an empty
 // state follows the list that the page draws.
-import { app, api, esc, here, nav, on, tier, toast } from './core.ts';
+import { app, api, esc, here, nav, on, tier, toast, type CtxItem } from './core.ts';
 import { t, has } from './i18n.ts';
 import { icon } from './icons.ts';
 import { firstStepCss } from './firststep.ts';
 import { row } from './settingsui.ts';
 import { placeOf, type HelpPlace } from './helppure.ts';
+import { setHelpItem } from './objectpage.ts';
 
 type Mode = 'open' | 'short' | 'closed';
 interface Action { label: string; run: () => void; icon?: string }
@@ -74,14 +75,14 @@ const SLOTS: Record<string, Slot> = {
   grepen: { at: after('.gwrap .ghead'), head: inHead('.gwrap > .ghead') },
   setlijsten: { at: after('.slist #lNew'), related: ['podium', 'samen'], empty: () => !!q('#lList > p.pad') && !q('#lList li'), // present, not shown: the card itself hides the line
     first: () => ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }) },
-  agenda: { at: either(after('#agWrap > .agseg'), top('#agWrap'), after('.plwrap > #plHead')), head: inHead('#plHead > .plnav') },
+  agenda: { at: either(after('#agWrap > .agseg'), top('#agWrap'), after('.plwrap > #plHead')), head: either(inHead('#plHead > .plnav'), inHead('#agWrap > .agseg')) },
   afspraak: { at: either(after('.afwrap[data-kind] > .objhead'), top('.afwrap[data-kind]')) },
-  opnames: { at: top('.rlib') },
+  opnames: { at: top('.rlib'), head: inHead('.rlib .rsRecActions') },
   overleg: { at: after('.tkmain > header'), head: inHead('.tkmain > header'), empty: () => shown(q('.tkmain .cvempty')),
     first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
-  bandStatistiek: { at: top('#bStats') },
-  band: { at: after('#bBand #bHeadBox') },
-  ik: { at: after('.pagewrap #ikTabs') },
+  bandStatistiek: { at: top('#bStats'), head: inHead('#vBand .secback:not([hidden])') },
+  band: { at: after('#bBand #bHeadBox'), head: either(inHead('#vBand .secback:not([hidden])'), inHead('#bHeadBox > header.bhead')) },
+  ik: { at: after('.pagewrap #ikTabs'), head: inHead('#ikBack:not([hidden])') },
   avond: { at: before('#scNight') },
   scene: { at: after('.scpage .rsSceneHead'), head: either(inHead('#scMain > header:first-child'), inHead('.scpage > #scGuide')) },
   beheer: { at: before('#admWrap #admBody') },
@@ -124,7 +125,9 @@ export function onShowMe(start: (chapter: number) => void) { startChapter = star
 
 // ---------- one visit of one place ----------
 
-interface Visit { key: string; place: Place; mode: Mode; auto: boolean; marked: boolean; userMode: boolean; showing: string }
+interface Visit { key: string; place: Place; mode: Mode; auto: boolean; marked: boolean; userMode: boolean; showing: string;
+  /** Closed: where the button stands (F22, UX §8): the head when it fits, else the place's ⋯ menu, else its own row. Decided once per width. */
+  where?: 'head' | 'menu' | 'none'; at?: number }
 let visit: Visit | null = null;
 let host: HTMLElement | null = null;
 
@@ -155,7 +158,7 @@ function cardHtml(v: Visit): string {
 }
 
 function hostHtml(v: Visit): string {
-  if (v.mode === 'closed') return `<div class="helprow"><button type="button" class="helpbtn" data-help="open" aria-expanded="false" aria-controls="helpCard">${icon('info')}<span>${esc(t('help.button'))}</span></button></div>`;
+  if (v.mode === 'closed') return `<div class="helprow"><button type="button" class="helpbtn" data-help="open" aria-expanded="false" aria-controls="helpCard" aria-label="${esc(t('help.button'))}" data-tip="${esc(t('help.button'))}">${icon('info')}<span>${esc(t('help.button'))}</span></button></div>`;
   return cardHtml(v);
 }
 
@@ -206,11 +209,52 @@ function sync() {
     host.className = 'helpbox';
     host.addEventListener('click', act);
   }
-  const head = visit.mode === 'closed' ? p.head?.() ?? null : null;
-  host.classList.toggle('inhead', !!head);
-  const [parent, ref] = head ?? at;
-  if (host.parentElement !== parent || (ref !== host && host.nextSibling !== ref)) parent.insertBefore(host, ref === host ? host.nextSibling : ref);
   draw(visit);
+  const more = menuButton();
+  if (visit.mode !== 'closed') { if (more) delete more.dataset.help; host.classList.remove('inhead'); put(at); return }
+  // Closed (F22, UX §8 "Hoe werkt dit? in a place's head"): one 44 px icon at the end of the place's own
+  // head row, only when it fits there; else an item in the place's ⋯ menu; a place with neither shows no
+  // button (never a row squeezed between the head and the content): its explanation is in Hulp.
+  if (!visit.where || visit.at !== innerWidth) {
+    visit.at = innerWidth;
+    const head = p.head?.() ?? null;
+    visit.where = head && fits(head) ? 'head' : more ? 'menu' : 'none';
+  }
+  if (more) more.toggleAttribute('data-help', visit.where === 'menu');
+  if (visit.where !== 'head') { host.remove(); return }
+  const head = p.head?.() ?? null;
+  if (!head) { visit.where = undefined; host.remove(); return }
+  host.classList.add('inhead');
+  put(head);
+}
+function put([parent, ref]: [Element, Node | null]) {
+  if (!host) return;
+  if (host.parentElement !== parent || (ref !== host && host.nextSibling !== ref)) parent.insertBefore(host, ref === host ? host.nextSibling : ref);
+}
+/** The place's own ⋯ menu (an object page's head), when the page has one on screen. */
+const menuButton = () => { const b = q<HTMLButtonElement>('.objhead .objmore'); return b && shown(b) ? b : null };
+/** Put the closed button at the end of head, and keep it only when the row still reads as before:
+ *  the title on as many lines, every control on its line, nothing overlapping it. */
+function fits([parent, ref]: [Element, Node | null]): boolean {
+  if (!host) return false;
+  const kids = () => [...parent.children].filter(e => e !== host && shown(e) && getComputedStyle(e).position !== 'absolute') as HTMLElement[];
+  const title = parent.querySelector<HTMLElement>('h1, h2, .objtitle');
+  const lines = (el: HTMLElement | null) => { if (!el) return 0; const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size };
+  const tops = () => kids().map(e => Math.round(e.getBoundingClientRect().top));
+  const before = { title: lines(title), tops: tops().join(), h: Math.round(parent.getBoundingClientRect().height) };
+  host.classList.add('inhead');
+  put([parent, ref]);
+  const b = host.getBoundingClientRect();
+  const over = kids().some(e => { const k = e.getBoundingClientRect(); return k.width > 0 && b.left < k.right - 1 && k.left < b.right - 1 && b.top < k.bottom - 1 && k.top < b.bottom - 1 });
+  const ok = !over && b.right <= innerWidth + 1 && b.width > 0 && lines(title) === before.title && tops().join() === before.tops && Math.round(parent.getBoundingClientRect().height) <= before.h + 1;
+  if (!ok) { host.classList.remove('inhead'); host.remove() }
+  return ok;
+}
+/** The ⋯ menu's item (objectpage.ts asks it when the menu opens). */
+export function helpMenuItem(): CtxItem | null {
+  const v = visit, more = menuButton();
+  if (!v || v.where !== 'menu' || !more?.hasAttribute('data-help')) return null;
+  return { label: t('help.button'), icon: 'info', run: () => { v.mode = 'open'; v.userMode = true; v.where = undefined; sync(); draw(v, true) } };
 }
 
 function act(e: MouseEvent) {
@@ -234,10 +278,12 @@ function schedule() {
 }
 
 export function initHelp() {
+  setHelpItem(helpMenuItem);
   on('me', () => { if (!app.me) { state = null; visit = null; host?.remove() } void loadState(); schedule() });
   const main = document.querySelector('main');
   if (main) new MutationObserver(muts => { if (muts.some(m => !host || !host.contains(m.target))) schedule() }).observe(main, { childList: true, subtree: true });
   addEventListener('popstate', schedule);
+  addEventListener('resize', schedule);
 }
 
 /** The four parts of a place's explanation, as on its card (Hulp → Hoe werkt …, F18). */
@@ -320,9 +366,10 @@ const CSS = `.helpbox{grid-column:1/-1;min-width:0;width:100%;box-sizing:border-
 .prwrap:has(.helpbox[data-mode]:not([data-mode=closed])) #prLijst .empty{display:none}
 /* One explanation per screen (I20 §7.2): the tip waits while the person reads this. */
 main .view:has(.helpbox[data-user]:not([data-mode=closed])) .momc{display:none}
-@media (max-width:700px){.helpcard .row>*{min-height:44px}
-.helpbox.inhead .helpbtn{padding:0;justify-content:center}
+/* In a head: the same 44 px icon at every width and on every place; its name stays for screen readers and as the tip. */
+.helpbox.inhead .helpbtn{padding:0;justify-content:center;width:44px}
 .helpbox.inhead .helpbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (max-width:700px){.helpcard .row>*{min-height:44px}
 /* Ik's Overzicht on a phone (§7.1): closed, Hoe werkt dit? stands right in the Kop as an icon with its name, not on a row of its own above it. */
 #vIk .pagewrap:has(>.helpbox[data-mode=closed]+#ikOverview:not([hidden])){position:relative}
 #vIk .helpbox[data-mode=closed]:has(+#ikOverview:not([hidden])){position:absolute;top:10px;right:10px;width:auto;z-index:2}
