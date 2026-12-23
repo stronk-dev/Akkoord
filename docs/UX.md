@@ -3695,8 +3695,9 @@ to the conversation. They do not notify people who have yet to vote.
   with its channels; the directory moved to Scene → Gids → Bands). Right: the
   open conversation or page. Under 700 px the two panes alternate with a back
   button. Beside the Inbox (from 701 px) the left list keeps only what the
-  Inbox does not show (*Nieuw kanaal*, Onderwerpen, archived channels, the
-  spaces); in a conversation it lists every channel (S48: one list at a time).
+  Inbox does not show (Onderwerpen, the spaces; ✓ *Alles gelezen* and + sit
+  in the Inbox header); in a conversation it lists every channel, archived
+  ones folded (S48: one list at a time).
 - **Inbox** (`/overleg/inbox`) opens with pending *Verzoeken* and
   the collapsible list of sent requests (§4l), then every conversation the person may
   read in one list, unread first, with filters (*Alles, Ongelezen*, then the
@@ -3711,7 +3712,8 @@ to the conversation. They do not notify people who have yet to vote.
   comes from the server's list, which holds only conversations this signed-in
   person may read. *+* in the Inbox header (every width) starts a
   conversation: about a song, date, set or take first (E70), a bandmate,
-  then *Nieuwe ruimte met een andere band* for whoever has the band's beheer.
+  *Nieuw kanaal*, then *Nieuwe ruimte met een andere band* for whoever has
+  the band's beheer; ✓ *Alles gelezen* sits beside it while something is unread.
 - **A conversation** (everywhere the same: a channel, a thread in the
   inspector, a shared item's discussion) follows the chat conventions below
   (§4f). Messages oldest to newest, grouped per author (same person, same
