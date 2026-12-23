@@ -883,15 +883,16 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   Herhalen; for a band it plans the first date in the Agenda and sets its scene side in the
   next call (taking the date back if that fails). Planning in the Agenda, then *Zichtbaarheid*
   and *Herhalen* on the event page, keeps working.
-- **Open jam.** The pool (`jam_pool`): host songs (added at once; the host may tick *eigen
-  nummer*), suggestions by accepted players (a song of their own band, or a title; the host takes
+- **Open jam.** The pool (`jam_pool`): host songs (added at once), suggestions by accepted players (a song of their own band, or a title; the host takes
   them in). Players vote (`jam_votes`, 3 each, the host may close voting). Pool, songs, line-up
   and takes are for *insiders* only: the host band and accepted players. A song is served by
   `GET …/pool/{pid}` as chords + scat seeded per pool entry (`scatSeed("jam\0"+seed)`, the seed
   never leaves the server). The real words only when the item is the host band's song, marked
-  *eigen nummer*, the event has *tekst delen met deelnemers* on, the viewer is an accepted player,
-  and it is the jam window (the day until 06:00 next morning, `JamWindow`). Covers and other
-  bands' songs never. `SuggestLineup` orders by votes and, per instrument, gives each song to the
+  *eigen werk* on the song itself (`songs.work`, read at each request; there is no per-jam tick,
+  leader's decision 23 Dec 2026), the event has *tekst delen met deelnemers* on, the viewer is an
+  accepted player, and it is the jam window (the day until 06:00 next morning, `JamWindow`).
+  Covers and other bands' songs never. The tick says so: players of other bands see the real
+  lyrics of the band's eigen werk on the night, covers stay chords and scat. `SuggestLineup` orders by votes and, per instrument, gives each song to the
   player with the fewest slots so far (voters first among equals), so nobody plays twice before
   everyone on that instrument played once. On a confirmed jam the acting host, a band or the
   person whose night it is, can open *Avondlijst* on the event page: the **jam board** (leader 22 Dec 2026, C23). On top,
@@ -2481,7 +2482,7 @@ Not everyone around a band plays in it. A band member has one tier
 | lid | Lid | everything | invites, approves, changes tiers, manages the band |
 | invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along and books the shared rehearsal room; no band name, no band calendar feed, no band management: the table *Lid and invaller* below; optionally until a date (§10.2c) |
 | (coach) | Coach | as invaller | an invaller with the coach label: reads and comments; no votes, money, roles or line-up (*Coach* below) |
-| aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang" | listens, chats, answers nothing in the planner |
+| aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang"; of the band only who plays: lids and invallers with name, picture and instruments (`GET /api/members`, the avatars, a conversation's people and presence), never the other aanhang, coaches, tiers or seats (leader's decision, 23 Dec 2026) | listens, chats, answers nothing in the planner |
 | wacht | (waiting) | nothing of the band: Ik and a "Wacht op goedkeuring" page | waits for a second lid |
 | oud-lid | Oud-lid | nothing current: Ik and an *Afscheid* page with the afscheidsmap (own recordings and photos, only if the band left it open), the takeaway, the Bandafspraken and, of a resting band, the Kroniek | may vote to wake a resting band (§10.2b); history stays attributed |
 

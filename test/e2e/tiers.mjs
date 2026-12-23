@@ -104,6 +104,19 @@ async function afscheidPath(P, who) {
     `${who}: /afscheid lands on Vandaag`, await P.ev(`return location.pathname+' '+(document.querySelector('main .active,section.active')?.innerText||'').slice(0,120)`));
 }
 
+// S90 review shots: 390 and 1440, light and dark, only with E2E_SHOTS.
+const s90shots = async (P, name, sel) => {
+  if (!process.env.E2E_SHOTS) return;
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await P.size(w, w === 390 ? 844 : 1000);
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await P.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
+    await new Promise(r => setTimeout(r, 400));
+    await P.shot(`${process.env.E2E_SHOTS}/s90-${name}-${w}-${theme}.png`);
+  }
+  await P.send('Emulation.setEmulatedMedia', { features: [] });
+  await P.send('Emulation.clearDeviceMetricsOverride');
+};
 try {
   const A = await page(), B = await page(), G = await page(), V = await page(), W = await page();
   await G.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
@@ -196,6 +209,25 @@ try {
   }
   let lk = await leak(G);
   check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang: no lyric in the DOM, the network or storage', lk);
+  // ---- aanhang see only who plays (G26 Q2): never another aanhang, a tier or a seat ----
+  {
+    const X = await page();
+    await invite(A, A, X, 'aanhang', 'Xandra');
+    check(await tierOf(X) === 'aanhang', 'second aanhang: Xandra is in');
+    const ms = await call(G, 'GET', '/api/members');
+    const raw = JSON.stringify(ms.j);
+    check(ms.status === 200 && ms.j.map(m => m.name).join(',') === 'Anna' && !/Xandra|Groupie|"tier"|"seat"|"coach"|"joined"/.test(raw),
+      'aanhang: the member list is who plays (Anna), without the other aanhang, tiers or seats', raw);
+    const all = await call(A, 'GET', '/api/members');
+    check(all.j.some(m => m.name === 'Xandra' && m.tier === 'aanhang'), 'a lid still sees the aanhang with their tier');
+    const aanPeople = await call(G, 'GET', `/api/convs/${aan.id}/people`);
+    check(!JSON.stringify(aanPeople.j).includes('Xandra'), 'aanhang: the Aanhang channel names no other aanhang', aanPeople.j);
+    await G.go('/agenda');
+    check(await G.until(`return document.getElementById('vAgenda').textContent.includes('wie er speelt')`), 'aanhang: the Agenda says they see who plays');
+    await s90shots(G, 'aanhang-agenda', '#vAgenda');
+    check((await call(X, 'POST', '/api/band/leave')).status === 200, 'second aanhang leaves again');
+    await X.closeTab?.();
+  }
 
   // ---- a second lid: a one-lid band lets the lid decide alone ----
   await invite(A, A, B, 'lid', 'Bas');
