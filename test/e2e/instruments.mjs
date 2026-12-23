@@ -78,7 +78,7 @@ try {
           await B.click('#stageMore');
           await B.until(`return !!document.getElementById('stageDesk')?.matches(':popover-open')`);
           await both(`s51-${l}-meer-${w}`);
-          await B.ev(`const t=document.getElementById('stageDesk');if(t.matches(':popover-open'))t.hidePopover()`);
+          await B.ev(`const t=document.getElementById('stageDesk');if(t?.matches(':popover-open'))t.hidePopover()`);
         } else {
           await B.click('#stageMore');
           await B.until(`return document.getElementById('stageTools').matches(':popover-open')`);
