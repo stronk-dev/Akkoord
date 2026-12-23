@@ -546,3 +546,16 @@ func TestMovedAlertSaysWhere(t *testing.T) {
 		t.Errorf("no event: %+v", a)
 	}
 }
+
+// An approval notice for "Een tweede lid keurt goed" lands on its anchor with
+// the request in the query, before the hash, so the page can reveal it.
+func TestAlertApprovalQueryBeforeHash(t *testing.T) {
+	a := alertOf(store.BandNotice{Notice: store.Notice{ID: 7, Kind: "approval", OneLid: true, Request: 42, Subject: "Mira"}, HomeSlug: "wolven"})
+	if a == nil || a.Path != "/b/wolven/band/instellingen?vraag=42#toegang" {
+		t.Fatalf("path %+v", a)
+	}
+	b := alertOf(store.BandNotice{Notice: store.Notice{ID: 8, Kind: "approval", Request: 43, Subject: "Mira", Joining: true}, HomeSlug: "wolven"})
+	if b == nil || b.Path != "/b/wolven/band/leden?vraag=43" {
+		t.Fatalf("path %+v", b)
+	}
+}

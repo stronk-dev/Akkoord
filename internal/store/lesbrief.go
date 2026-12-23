@@ -77,6 +77,9 @@ type LessonBrief struct {
 	// Mine: the member asking made it (only the maker adds recordings; set
 	// with Own from ByMember).
 	Mine bool `json:"mine,omitempty"`
+	// InboxAt: when the maker switched on Opnames van leerlingen ontvangen
+	// (S98), 0 for off.
+	InboxAt int64 `json:"inbox_at,omitempty"`
 }
 
 // LessonUpdate changes an existing link's practice list and, when SetTakes,
@@ -104,7 +107,8 @@ const lessonMaxTakes = 20
 // checkLessonTake: t is the member's own complete upload with a fitting kind.
 func checkLessonTake(ctx context.Context, tx *sql.Tx, ws int64, m Member, t LessonTake) error {
 	var origin string
-	err := tx.QueryRowContext(ctx, `SELECT origin FROM recordings WHERE workspace_id=? AND id=? AND uploaded_by=? AND state <> 'uploading'`, ws, t.Recording, m.ID).Scan(&origin)
+	err := tx.QueryRowContext(ctx, `SELECT origin FROM recordings WHERE workspace_id=? AND id=? AND uploaded_by=? AND state <> 'uploading'
+		AND NOT EXISTS (SELECT 1 FROM lesson_pupil_takes pt WHERE pt.recording_id = recordings.id)`, ws, t.Recording, m.ID).Scan(&origin)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -210,13 +214,13 @@ func (s *Store) NewLessonBrief(ctx context.Context, m Member, b LessonBrief, con
 }
 
 const lessonBriefCols = `l.ref, l.setlist_id, l.times, l.place, l.scat, l.grips_json, l.report_id, l.expires_at, coalesce(cb.display_name, ''), coalesce(l.consent_at, 0),
-	coalesce(c.display_name, ''), l.created_at, l.practice_for, l.practice_at, l.practice_rev, coalesce(l.created_by, 0) FROM lesson_brief_links l
+	coalesce(c.display_name, ''), l.created_at, l.practice_for, l.practice_at, l.practice_rev, coalesce(l.created_by, 0), coalesce(l.inbox_at, 0) FROM lesson_brief_links l
 	LEFT JOIN members c ON c.id = l.created_by LEFT JOIN members cb ON cb.id = l.consent_by`
 
 func scanLessonBrief(row interface{ Scan(...any) error }) (LessonBrief, error) {
 	var b LessonBrief
 	var grips string
-	err := row.Scan(&b.Ref, &b.Setlist, &b.Times, &b.Place, &b.Scat, &grips, &b.ReportID, &b.Expires, &b.ConsentBy, &b.ConsentAt, &b.By, &b.CreatedAt, &b.For, &b.PracticeAt, &b.PracticeRev, &b.ByMember)
+	err := row.Scan(&b.Ref, &b.Setlist, &b.Times, &b.Place, &b.Scat, &grips, &b.ReportID, &b.Expires, &b.ConsentBy, &b.ConsentAt, &b.By, &b.CreatedAt, &b.For, &b.PracticeAt, &b.PracticeRev, &b.ByMember, &b.InboxAt)
 	b.Grips = json.RawMessage(grips)
 	return b, err
 }
@@ -397,6 +401,14 @@ func wantKind(ts []LessonTake, id int64) string {
 		}
 	}
 	return ""
+}
+
+// LessonBriefsLive: how many lesbrief links of the set still work, and the
+// last day one does (unix seconds); the set page's Lesbrief chip (S97 P4).
+func (s *Store) LessonBriefsLive(ctx context.Context, ws, setlist int64) (n int, until int64, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(max(expires_at), 0) FROM lesson_brief_links WHERE workspace_id = ? AND setlist_id = ? AND expires_at > ?`,
+		ws, setlist, time.Now().Unix()).Scan(&n, &until)
+	return n, until, err
 }
 
 // LessonBriefs lists the Lesbrief links of one setlist, expired ones too.

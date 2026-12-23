@@ -23,3 +23,12 @@ test('band objects, bearer links and unknown pages fall back to Vandaag',()=>{
   for(const p of ['/liedjes/4','/overleg/9','/setlijsten/2','/opnames/13','/afspraak/8','/scene/plein/7','/i/secret','/not-found','//other/site'])
     assert.equal(switchPath(p,'?event=13'),'/vandaag');
 });
+test('Geld, Hulp and Beheer stay where they are on a switch',()=>{
+  for(const p of ['/band/geld','/band/pot','/ik/geld','/ik/wiebetaaldwat','/hulp','/beheer'])
+    assert.equal(switchPath(p,'','lid'),p);
+  assert.equal(switchPath('/ik/geld','','aanhang'),'/ik/geld');
+  assert.equal(switchPath('/hulp','','wacht'),'/hulp');
+  assert.equal(switchPath('/band/geld','','aanhang'),'/vandaag');
+  assert.equal(switchPath('/band/geld','','invaller',false,true),'/vandaag'); // a coach sees no money
+  assert.equal(switchPath('/band/geld','','invaller'),'/band/geld');
+});

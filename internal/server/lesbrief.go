@@ -602,6 +602,22 @@ func (s *server) publicLesson(w http.ResponseWriter, r *http.Request) {
 	if s.reportForm && !s.publicOff { // /melden answers 404 while public pages are off
 		v.Report = "/melden?lesbrief=" + b.ReportID
 	}
+	// Opnames van leerlingen ontvangen (S98): the send buttons while the inbox
+	// is on, and this device's own Jouw opnames (never anything of another pupil).
+	v.Inbox = s.recDir != "" && s.st.LessonInboxOpen(r.Context(), b.Ref)
+	if c, err := r.Cookie(lessonCookie); err == nil {
+		if p, err := s.st.LessonPupilByReceipt(r.Context(), b.Ref, c.Value); err == nil {
+			v.Mine = "/lesbrief/" + tok + "/jij/" + c.Value
+			if takes, err := s.st.PupilTakes(r.Context(), p.ID); err == nil {
+				v.MineTakes = len(takes)
+				for _, tk := range takes {
+					if len(s.lessonRemarks(r.Context(), ws.ID, tk.Recording)) > 0 {
+						v.MineAnswered++
+					}
+				}
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, lessonPage(lt, r, v, "/lesbrief/"+tok))
 }
@@ -907,6 +923,11 @@ type lessonView struct {
 	Takes                     []lessonTakeView // the recordings no assignment plays
 	Consent                   string           // the day the teacher confirmed the parents' consent
 	Report                    string           // Probleem melden: the signed-out report form, when this server has one
+	// S98: the teacher receives takes (Stuur je opname), and this device's
+	// own receipt page with how many takes and how many have remarks.
+	Inbox                   bool
+	Mine                    string
+	MineTakes, MineAnswered int
 }
 
 type lessonDate struct{ ISO, Day, Kind, Start, Place string }
@@ -978,7 +999,8 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 .take{margin:8px 0}.take audio{display:block;width:100%;margin-top:4px}
 .practice{border:2px solid #141210;border-radius:10px;padding:2px 14px 10px;margin:14px 0}.practice h2{margin-top:12px}
 .tasks{list-style:none;padding:0;margin:0}.task{border-top:1px solid #d8d2ca;padding:10px 0}.task:first-child{border-top:0}
-.task>b{display:block;font-size:17px}.task .meta{margin:2px 0 4px}.task a{display:inline-block;min-height:44px;line-height:44px;font-weight:700}
+.task>b{display:block;font-size:17px}.task a.send{margin-left:12px}.sendbtn{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border-radius:10px;background:#141210;color:#fff;font-weight:700;text-decoration:none;margin:4px 0 0}
+.inbox{border-top:1px solid #d8d2ca;margin-top:14px}.task .meta{margin:2px 0 4px}.task a{display:inline-block;min-height:44px;line-height:44px;font-weight:700}
 ` + langCSS + `</style></head><body>`)
 	sb.WriteString(`<h1>` + e(t.T("pub.l.title")) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(t.T("pub.l.sub", "until", v.Until)) + `</p>`)
 	var facts []string
@@ -1039,7 +1061,11 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 						sb.WriteString(`<p class="meta">` + e(t.T("pub.l.keyNote")) + `</p>`)
 					}
 				}
-				sb.WriteString(`<a href="#` + e(tk.Anchor) + `">` + e(t.T("pub.l.seeChords")) + `</a></li>`)
+				sb.WriteString(`<a href="#` + e(tk.Anchor) + `">` + e(t.T("pub.l.seeChords")) + `</a>`)
+				if v.Inbox {
+					sb.WriteString(` <a class="send" href="` + e(base) + `/stuur?taak=` + strconv.Itoa(tk.N) + `">` + e(t.T("pub.ls.sendTask")) + `</a>`)
+				}
+				sb.WriteString(`</li>`)
 			}
 			sb.WriteString(`</ol>`)
 		}
@@ -1106,6 +1132,20 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 		if v.Consent != "" {
 			sb.WriteString(`<p class="meta">` + e(t.T("pub.l.consent", "date", v.Consent)) + `</p>`)
 		}
+	}
+	if v.Inbox || v.Mine != "" {
+		sb.WriteString(`<section class="inbox" id="stuur">`)
+		if v.Inbox {
+			sb.WriteString(`<h2>` + e(t.T("pub.ls.title")) + `</h2><p class="meta">` + e(t.T("pub.ls.pageLine")) + `</p><a class="sendbtn" href="` + e(base) + `/stuur">` + e(t.T("pub.ls.sendTask")) + `</a>`)
+		}
+		if v.Mine != "" {
+			line := t.N("pub.ls.mineCount", v.MineTakes)
+			if v.MineAnswered > 0 {
+				line += " · " + t.N("pub.ls.answered", v.MineAnswered)
+			}
+			sb.WriteString(`<p><a href="` + e(v.Mine) + `">` + e(t.T("pub.ls.mine")) + `</a> <span class="meta">` + e(line) + `</span></p>`)
+		}
+		sb.WriteString(`</section>`)
 	}
 	sb.WriteString(`<p class="foot">` + e(t.T("pub.l.foot", "band", v.Band, "until", v.Until)) + `</p>`)
 	if v.Report != "" {

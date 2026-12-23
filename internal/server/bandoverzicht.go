@@ -86,6 +86,10 @@ func (s *server) bandKlaar(w http.ResponseWriter, r *http.Request) {
 	// ?event=<id>: the readiness of that rehearsal or gig (its own page, I09).
 	if id, perr := strconv.ParseInt(r.URL.Query().Get("event"), 10, 64); perr == nil && id > 0 {
 		ready, err = s.st.ReadinessFor(r.Context(), m, id)
+		if err == nil {
+			// Wie antwoordt nog (S97 P1): names only for who may manage the date.
+			err = s.st.FillWaiting(r.Context(), m, ready)
+		}
 	} else {
 		ready, err = s.st.Readiness(r.Context(), m, time.Now().Format("2006-01-02"))
 	}

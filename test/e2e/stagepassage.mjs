@@ -119,7 +119,7 @@ export async function stagePassage({a,b,add,key,action,status,settled,shots}) {
       await b.go('/liedjes');
       await opening(a);
       start('hold shared position',width);
-      await control(a,'Sessie starten');
+      await control(a,'Samen starten');
       required(await status(b,'Lars leidt'),'invitation');
       await control(b,'Stil volgen');
       required(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/2')&&stage.dataset.cur==='0'"),'first shared slot');

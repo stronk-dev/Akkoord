@@ -278,6 +278,9 @@ func (s *Store) SetJudgeProgress(ctx context.Context, m Member, night, key strin
 		ON CONFLICT(member_id,night) DO UPDATE SET take_key=excluded.take_key`, m.ID, night, key); err != nil {
 		return false, err
 	}
+	if err := syncNights(ctx, tx, m.Workspace.ID, m.ID, "judge_progress"); err != nil {
+		return false, err
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE notices SET read_at=? WHERE member_id=? AND kind='judge' AND what=? AND read_at IS NULL`,
 		nowMS(), m.ID, night)
 	if err != nil {

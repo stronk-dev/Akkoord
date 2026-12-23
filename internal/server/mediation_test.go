@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ type medWorld struct {
 	t       *testing.T
 	st      *store.Store
 	ts      string
+	srv     *httptest.Server
 	marit   *client // the mediator (her own band is not Boekbaar)
 	kees    *client // De Kraaien: fits
 	bo      *client // Bluesbus: fits
@@ -44,7 +46,7 @@ func newMedWorld(t *testing.T) *medWorld {
 	opt, skip := skipClock()
 	ts, st := setupWith(t, opt)
 	ctx := context.Background()
-	w := &medWorld{t: t, st: st, ts: ts.URL, ws: map[string]int64{}, skip: skip, day: time.Now().AddDate(0, 0, 40).Format(time.DateOnly)}
+	w := &medWorld{t: t, st: st, ts: ts.URL, srv: ts, ws: map[string]int64{}, skip: skip, day: time.Now().AddDate(0, 0, 40).Format(time.DateOnly)}
 	mk := func(n string) int64 { id, _ := st.CreateWorkspace(ctx, n); w.ws[n] = id; return id }
 	w.marit = joined(t, ts, st, mk("Bemiddelband"), "Marit")
 	w.kees = joined(t, ts, st, mk("De Kraaien"), "Kees")

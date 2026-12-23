@@ -198,6 +198,27 @@ try {
   sql1("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Nova')");
   await plain(B,pub);await B.click('button#follow');
   check(await B.until(`return document.querySelector('button#follow')?.getAttribute('aria-pressed')==='true'`),'a signed-in listener follows in one tap');
+  // S84: signed out, the account door opens a sign-in that can be closed and
+  // returns to the release; signing in there lands back on the release too.
+  check((await B.ev(req('PUT', '/api/account/password', { username: 'nova.luistert', password: 'een lang wachtwoord' }))).status === 200, 'Nova has a password');
+  await B.ev(req('POST', '/api/logout'));
+  await plain(B, pub);
+  check(await B.ev(`const a=document.querySelector('a#follow');return !!a&&a.classList.contains('pri')&&a.getAttribute('href')==='/?terug='+encodeURIComponent(${JSON.stringify(pub)})`), 'signed out without mail: Volg met je account is the release\'s own sign-in door', await B.ev(`return document.querySelector('#follow')?.outerHTML`));
+  await B.click('a#follow');
+  check(await B.until(`const d=document.getElementById('loginCard');return d?.open&&!!document.getElementById('loginClose')?.offsetWidth&&!!document.getElementById('loginReturn')?.offsetWidth`, 8000), 'the sign-in opens over the landing page, closable, saying a fan without an account goes back');
+  if (SHOTS) for (const dark of [false, true]) {
+    await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    for (const w of [1440, 390]) { await B.size(w, w === 390 ? 844 : 1000); await sleep(300); check(await B.ev(fits), `signin ${dark ? 'dark' : 'light'} fits at ${w}`); await B.shot(`${SHOTS}/publicrelease-signin-${dark ? 'dark' : 'light'}-${w}.png`) }
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900);
+  await B.click('#loginClose');
+  check(await B.until(`return location.pathname===${JSON.stringify(pub)}&&document.readyState==='complete'&&!!document.getElementById('title')`, 8000), 'Terug returns to the release');
+  await B.click('a#follow');
+  await B.until(`return document.getElementById('loginCard')?.open&&!!document.getElementById('loginPw')`, 8000);
+  await B.ev(`document.getElementById('loginPw').open=true`);
+  await B.type('#loginUser', 'nova.luistert'); await B.type('#loginPass', 'een lang wachtwoord');
+  await B.ev(`document.getElementById('loginPwForm').requestSubmit()`);
+  check(await B.until(`return location.pathname===${JSON.stringify(pub)}&&document.querySelector('button#follow')?.getAttribute('aria-pressed')==='true'`, 10000), 'signing in returns to the release, where Nova already follows', await B.ev(`return location.href`));
   await B.click('#listen button');
   check(await B.until(`return localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && listens() === 2, 'a signed-in musician of another band listening on the public page counts as a second person', listens());
   await B.go(rel.page);
@@ -389,6 +410,7 @@ try {
   check((await A.ev(req('PUT', '/api/admin/mail', { rev: relay?.rev, fans: true }))).j?.fans === true, 'the admin switches Volgen per e-mail on');
   await plain(V, pub);
   check(await V.until(`const f=document.getElementById('volgForm');return !!f&&f.getAttribute('action')===${JSON.stringify(`/p/${slug}/volgen?r=${rel?.id}`)}`), 'the release page offers Volg per e-mail');
+  check(await V.ev(`const m=document.getElementById('followMail'),a=document.getElementById('follow');return !!m&&m.classList.contains('pri')&&m.getAttribute('href')==='#volgen'&&!!a&&!a.classList.contains('pri')&&!!(m.compareDocumentPosition(a)&Node.DOCUMENT_POSITION_FOLLOWING)`), 'signed out with mail: Volg per e-mail comes first, the account door beside it (S84)');
   await shot(V, 'follow-release');
   await V.ev(`document.getElementById('volgAddr').value='luisteraar@voorbeeld.nl';document.getElementById('volgForm').requestSubmit()`);
   check(await V.until(`return location.pathname===${JSON.stringify(pub)}&&!!document.getElementById('volgSent')`, 8000), 'sent from the release page: back on the release, asked to confirm from the mail');

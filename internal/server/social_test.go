@@ -275,7 +275,7 @@ func TestSocialEventsAndJam(t *testing.T) {
 	}
 
 	// ---- the pool: chords and scat, never lyrics (unless the host shares an original) ----
-	var orig, cover struct{ ID int64 }
+	var orig, cover struct{ ID, Rev int64 }
 	lars.do("POST", "/api/songs", map[string]string{"body": "Title: Eigen Lied\nKey: C\n\n[Couplet]\nC        G\nvlinderkoorts in de stille straat\nAm\nmaanlichtdans\n"}, &orig)
 	lars.do("POST", "/api/songs", map[string]string{"body": "Title: Cover\nKey: G\n\n[Couplet]\nG\nzilverspoor over het water\n"}, &cover)
 	var kSong struct{ ID int64 }
@@ -285,9 +285,12 @@ func TestSocialEventsAndJam(t *testing.T) {
 		t.Fatalf("host adds = %d", code)
 	}
 	lars.do("POST", "/api/scene/events/"+itoa(ev.ID)+"/pool", map[string]any{"song": cover.ID}, &pc)
-	if code := lars.do("PUT", "/api/scene/events/"+itoa(ev.ID)+"/pool/"+itoa(po.ID), map[string]any{"original": true}, nil); code != 204 {
-		t.Fatal(code)
+	// Eigen werk is the song's own mark (G26 Q1): the original is marked so
+	// in the band; the pool's old "original" flag no longer decides anything.
+	if code := lars.do("PATCH", "/api/songs/"+itoa(orig.ID), map[string]any{"work": "own", "base": orig.Rev}, nil); code != 200 {
+		t.Fatalf("mark eigen werk = %d", code)
 	}
+	lars.do("PUT", "/api/scene/events/"+itoa(ev.ID)+"/pool/"+itoa(pc.ID), map[string]any{"original": true}, nil)
 	if code := kees.do("POST", "/api/scene/events/"+itoa(ev.ID)+"/pool", map[string]any{"song": kSong.ID}, &pk); code != 201 {
 		t.Fatalf("participant suggests = %d", code)
 	}
@@ -336,8 +339,8 @@ func TestSocialEventsAndJam(t *testing.T) {
 		t.Fatalf("shared original: %s", body)
 	}
 	for _, pid := range []int64{pc.ID, pk.ID} {
-		if body, _ := song(kees, pid); leak(body) != "" {
-			t.Fatalf("a cover or another band's song never shows words: %s", body)
+		if body, _ := song(kees, pid); leak(body) != "" || !strings.Contains(body, `"kind":"scat"`) {
+			t.Fatalf("a cover (even one the pool calls an original) or another band's song never shows words: %s", body)
 		}
 	}
 	if body, _ := song(lars, pc.ID); leak(body) != "" {
