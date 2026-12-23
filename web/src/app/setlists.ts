@@ -1191,7 +1191,7 @@ const PHONE_CSS = `
 .litems>li.lset .st{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-width:0}
 .litems>li.lset b{font-size:15px}
 .litems>li.lset .sdur{font-variant-numeric:tabular-nums;font-weight:600}
-.litems>li.lset .starget{min-height:28px;padding-block:0;line-height:1.2}
+.litems>li.lset .starget{min-height:28px}
 .litems>li.lset .sv{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--mut)}
 .litems>li.lset .sv.ok{color:var(--ok)}
 .litems>li.lset .sv:is(.long,.short){color:var(--maybe)}
