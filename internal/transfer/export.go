@@ -104,27 +104,34 @@ func (r *exportReport) run(args []string) error {
 		return errors.New("cannot open this server's database")
 	}
 	defer conn.Close()
+	_, err = r.export(ctx, conn, ws, recDir, mediaDir, dest)
+	return err
+}
+
+// export writes the bundle of band ws to dest from one read snapshot and
+// returns the exporter (its manifest and the row → bundle id map).
+func (r *exportReport) export(ctx context.Context, conn *sql.DB, ws int64, recDir, mediaDir, dest string) (*exporter, error) {
 	// One read snapshot: every row of the bundle comes from the same moment.
 	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return errors.New("cannot read this server's database")
+		return nil, errors.New("cannot read this server's database")
 	}
 	defer tx.Rollback()
 	e := &exporter{ctx: ctx, tx: tx, ws: ws, recDir: recDir, mediaDir: mediaDir}
 	if err := e.collect(); err != nil {
-		return err
+		return nil, err
 	}
 	r.Omitted, r.Blocked = &e.m.Omitted, &e.m.Blocked
 	if e.m.Blocked != (conflicts{}) {
-		return errors.New("source conflicts: finish open uploads, joins, departures, reclaims, closures and storage moves, bring missing files home, and export again")
+		return nil, errors.New("source conflicts: finish open uploads, joins, departures, reclaims, closures and storage moves, bring missing files home, and export again")
 	}
 	tx.Rollback()
 	digest, c, err := e.write(dest)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	r.Digest, r.Schema, r.Counts = digest, e.m.Schema, c
-	return nil
+	return e, nil
 }
 
 // exporter maps one band's rows onto the manifest. Row ids never leave it:
@@ -139,6 +146,12 @@ type exporter struct {
 	next             int64
 	text             map[string][]byte // blob path → bytes held in memory
 	files            map[string]string // blob path → a local file
+	mapped           []store.MoveMap   // row id → bundle id, kept by a move (moves.go)
+}
+
+// keep records which row became which bundle id.
+func (e *exporter) keep(kind string, row, bundle int64) {
+	e.mapped = append(e.mapped, store.MoveMap{Kind: kind, Bundle: bundle, RowID: row})
 }
 
 func (e *exporter) id() int64 { e.next++; return e.next }
@@ -210,6 +223,7 @@ func (e *exporter) collect() error {
 		}
 		p.ID = e.id()
 		people[id] = p.ID
+		e.keep("person", id, p.ID)
 		members = append(members, id)
 		m.People = append(m.People, p)
 		return nil
@@ -247,6 +261,7 @@ func (e *exporter) collect() error {
 			return err
 		}
 		songs[s.id] = e.id()
+		e.keep("song", s.id, songs[s.id])
 		rows = append(rows, s)
 		return nil
 	}, ws)
@@ -279,6 +294,7 @@ func (e *exporter) collect() error {
 			return err
 		}
 		revs[v.id], revSong[v.id] = e.id(), v.song
+		e.keep("revision", v.id, revs[v.id])
 		revRows = append(revRows, v)
 		return nil
 	}, ws)
@@ -432,6 +448,7 @@ func (e *exporter) collect() error {
 			x.Items = append(x.Items, it)
 		}
 		sets[id], items[x.ID] = x.ID, len(x.Items)
+		e.keep("setlist", id, x.ID)
 		m.Setlists = append(m.Setlists, x)
 		return nil
 	}, ws)
@@ -499,6 +516,7 @@ func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]i
 	for _, x := range recs {
 		a := asset{ID: e.id(), Kind: "recording", Owner: person(x.by), Scope: "band", Name: x.name, At: x.at, Day: x.day, Part: x.part.String}
 		recIDs[x.id] = a.ID
+		e.keep("recording", x.id, a.ID)
 		take := x.sourceRev > 0
 		d := &recDetail{Kind: x.kind, State: x.state, Duration: x.duration, Gain: x.gain, Norm: x.norm, Take: take, StemGroup: x.group.String,
 			StemLabel: x.label, OwnWork: x.own, Kept: x.kept, Aanhang: x.aanhang && take && x.state == "published", Chapters: []chapter{}, Skips: []span{}}
@@ -575,6 +593,7 @@ func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]i
 			return err
 		}
 		a.ID, a.Owner, a.At = e.id(), person(by), created/1000
+		e.keep("media", id, a.ID)
 		if src != "upload" {
 			a.Taken = taken
 		}

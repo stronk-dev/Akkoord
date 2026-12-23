@@ -192,7 +192,7 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
  SELECT q.id FROM jobs q WHERE q.state='queued' AND q.not_before<=?1
  AND (q.kind!='align-vocal' OR NOT EXISTS(SELECT 1 FROM jobs mix WHERE mix.recording_id=q.recording_id
   AND mix.kind='align' AND mix.chapter=q.chapter AND mix.state IN ('queued','leased')))
- AND `+jobPermitted("q")+` AND `+partsRoom("q")+`
+ AND `+jobPermitted("q")+` AND `+partsRoom("q")+` AND `+notFenced("q")+`
  AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2 AND lease_until>?1`+lane+`)<?4
  AND q.kind IN (`+kinds+`)`+duration+`
  ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id IS q.workspace_id),

@@ -529,8 +529,10 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.overzichtRoutes(mux)     // Ik → Overzicht (overzicht.go)
 	s.invalwerkRoutes(mux)     // Ik → Invalwerk (invalwerk.go)
 	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
+	s.moveRoutes(mux)          // a band that moved between servers: the resolver (moves.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
+	go s.sweepMoves()
 	s.opsKickCh = make(chan struct{}, 1)
 	go s.watchOps()     // the server calls its admins (opsnotices.go)
 	go s.watchVersion() // the optional version check, off by default (versioncheck.go)
@@ -540,7 +542,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		_, pat := mux.Handler(rq)
 		s.reportForm = pat != "" && pat != "/"
 	}
-	return Handler{Handler: securityHeaders(s.closedGate(bandPrefix(csrf(s.unknownPage(mux))))), hub: s.streams, jobs: s.jobs, push: s.push}
+	return Handler{Handler: securityHeaders(s.closedGate(s.movedGate(bandPrefix(csrf(s.unknownPage(mux)))))), hub: s.streams, jobs: s.jobs, push: s.push}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache
@@ -724,6 +726,14 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 			return
 		}
+		// A band that moved to another server (moves.go): its former members
+		// are told where it went, with the bundle ids of what they sent.
+		if slug := bandOf(r); slug != "" && (err == nil || errors.Is(err, store.ErrNoBand)) {
+			if mv, ok := s.st.MovedFor(r.Context(), slug, m.Account); ok {
+				s.writeMoved(w, r, mv, r.URL.Path)
+				return
+			}
+		}
 		if errors.Is(err, store.ErrNoBand) { // signed in, but not in that band: like a missing page
 			w.Header().Set("X-Akkoord-Band", "gone") // the service worker drops this band's cache
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "not a member of this band", "band": false})
@@ -776,9 +786,12 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// admin.go) refuses every change; reads, playback, export and the
 		// person's own things (sign-in, settings, leaving) still work.
 		// A resting band (lineup.go) still takes its wake votes and the directory choice.
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !home && !gateHas(wachtGate, r) && !gateHas(restGate, r) {
-			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly {
-				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note})
+		// A band moving to another server (moves.go) takes nothing at all,
+		// also no wake vote: it is writable on one server at a time.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !home {
+			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly &&
+				(bs.Reason == store.ReasonMove || !gateHas(wachtGate, r) && !gateHas(restGate, r)) {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note, "move": bs.Move})
 				return
 			}
 		}
@@ -859,6 +872,10 @@ func writeProblem(w http.ResponseWriter, status int, code, message string) {
 }
 
 func serverErr(w http.ResponseWriter, err error) {
+	if store.IsFenced(err) { // a write reached a band fenced for a move (db/fence.go)
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": store.ReasonMove})
+		return
+	}
 	slog.Error("request failed", "err", err)
 	writeErr(w, http.StatusInternalServerError, "internal error")
 }

@@ -32,6 +32,11 @@ type BandImport struct {
 	Recordings []ImportRecording // originals before the takes cut from them
 	Media      []ImportMedia
 	Install    func(kind string, key, id int64) error
+	// Then, when set, runs inside the same transaction once every row is
+	// written, with the bundle key → new row id of each kind (person, song,
+	// revision, setlist, recording, media): a received move marks the band
+	// and keeps the map with it (moves.go).
+	Then func(tx *sql.Tx, ws int64, ids map[string]map[int64]int64) error
 }
 
 // ImportFile is a PDF on a song.
@@ -316,18 +321,30 @@ func (s *Store) ImportBand(ctx context.Context, g BandImport) (int64, error) {
 		}
 		set[sl.Key] = id
 	}
-	if err := importAssets(ctx, tx, ws, g, seat, song, set); err != nil {
+	rec, media, err := importAssets(ctx, tx, ws, g, seat, song, set)
+	if err != nil {
 		return 0, err
 	}
 	if _, err := exec(`INSERT INTO band_imports(workspace_id, manifest_sha256, content_sha256, imported_at) VALUES (?,?,nullif(?,''),?)`, ws, g.Digest, g.Content, t); err != nil {
 		return 0, err
+	}
+	if g.Then != nil {
+		ids := map[string]map[int64]int64{"person": seat, "song": song, "revision": rev, "setlist": set, "recording": rec, "media": media}
+		if err := g.Then(tx, ws, ids); err != nil {
+			return 0, err
+		}
 	}
 	return ws, tx.Commit()
 }
 
 // importAssets writes the band's PDFs, recordings, photos and videos (V07)
 // and has their files installed under the new ids, all in tx.
-func importAssets(ctx context.Context, tx *sql.Tx, ws int64, g BandImport, seat, song, set map[int64]int64) error {
+func importAssets(ctx context.Context, tx *sql.Tx, ws int64, g BandImport, seat, song, set map[int64]int64) (rec, media map[int64]int64, err error) {
+	rec, media = map[int64]int64{}, map[int64]int64{}
+	return rec, media, importAssetsInto(ctx, tx, ws, g, seat, song, set, rec, media)
+}
+
+func importAssetsInto(ctx context.Context, tx *sql.Tx, ws int64, g BandImport, seat, song, set, rec, media map[int64]int64) error {
 	ref := func(m map[int64]int64, k int64) any {
 		if v, ok := m[k]; ok && k != 0 {
 			return v
@@ -346,7 +363,6 @@ func importAssets(ctx context.Context, tx *sql.Tx, ws int64, g BandImport, seat,
 			return err
 		}
 	}
-	rec := map[int64]int64{}
 	for _, r := range g.Recordings {
 		chs := make([]ImportChapter, len(r.Chapters))
 		for i, c := range r.Chapters {
@@ -399,6 +415,7 @@ func importAssets(ctx context.Context, tx *sql.Tx, ws int64, g BandImport, seat,
 			m.SHA, m.TakenAt, m.TakenSrc, m.Width, m.Height, m.Duration, m.Thumb, m.Display, m.Bytes, m.Warn, m.At*1000, m.At*1000, ref(song, m.Song)).Scan(&id); err != nil {
 			return err
 		}
+		media[m.Key] = id
 		if err := g.Install("media", m.Key, id); err != nil {
 			return err
 		}

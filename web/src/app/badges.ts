@@ -41,7 +41,8 @@ const PAUSE: Record<string, string> = uiTable(() => ({
 }));
 
 /** A band's state (grace or read-only) and why, in words. */
-export function bandStateText(s: { state: string; reason?: string; closes?: number; fallback?: string }): string {
+export function bandStateText(s: { state: string; reason?: string; closes?: number; fallback?: string; move?: { role: string; state: string; peer?: string } }): string {
+  if (s.reason === 'move') return moveText(s.move);
   if (s.reason === 'opheffen') {
     const when = s.closes ? `${uiText('uiBeheer.op')} ${new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })}` : uiText('uiIk.over30Dagen');
     const t = tier();
@@ -55,11 +56,21 @@ export function bandStateText(s: { state: string; reason?: string; closes?: numb
   return uiText('uiIk.deBeheerderVanDezeServer');
 }
 
+/** A band read-only for a move (V10, DESIGN §9f): which side, and who must act. */
+function moveText(m?: { role: string; state: string; peer?: string }): string {
+  let host = '';
+  try { host = m?.peer ? new URL(m.peer).host : '' } catch { /* no peer */ }
+  if (m?.role === 'target' && m.state === 'accepted') return uiText('moved.waitOld', { host: host || '?' });
+  if (m?.role === 'target') return uiText('moved.received', { host: host || '?' });
+  return uiText('moved.fenced');
+}
+
 /** What the server's rules said no to, in words (null: not such an answer). */
 export function refusedText(j: any): string | null {
   if (!j) return null;
   const msg = j.message ? ` ${uiText('uiIk.berichtVanDeBeheerder')}${esc(j.message)}”` : '';
   if (j.paused && PAUSE[j.paused]) return PAUSE[j.paused] + msg;
+  if ((j.readonly || j.refused === 'readonly') && j.reason === 'move') return uiText('moved.notSaved');
   if (j.readonly || j.refused === 'readonly') return bandStateText({ state: 'readonly', reason: j.reason }) + msg;
   if (j.refused === 'allowlist') return uiText('uiIk.dezeServerLaatAlleenToegestane');
   if (j.refused === 'plan') return uiText('uiIk.hetPlanVanDezeBand2');

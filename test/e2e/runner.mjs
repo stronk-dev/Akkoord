@@ -156,6 +156,8 @@ const JOBS = {
   workupgrade:    { est: 30, setup: c => { c.legacy(194, 'workupgrade'); return [c.direct(1)] } },
   publicrelease:  { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('Openband'), c.bin, c.db, c.newBand('Zandlicht'), c.db + '.mail'] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
+  // Moving a band (V10): this server is the old one; the script starts the new one at port+13 and runs `akkoord move-band` on both.
+  verhuizen:      { est: 90, setup: c => [c.newBand('De Lantaarns'), c.bin, c.db, c.addr] },
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },

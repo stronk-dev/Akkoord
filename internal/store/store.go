@@ -93,7 +93,8 @@ func (s *Store) freeSlug(ctx context.Context, name string) string {
 			v = fmt.Sprintf("%s-%d", base, i)
 		}
 		var n int
-		s.DB.QueryRowContext(ctx, `SELECT count(*) FROM workspaces WHERE slug = ?`, v).Scan(&n)
+		// A band that moved away keeps its slug for a while (moves.go).
+		s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM workspaces WHERE slug = ?1) + (SELECT count(*) FROM band_tombstones WHERE slug = ?1 AND slug_until > unixepoch())`, v).Scan(&n)
 		if n == 0 {
 			return v
 		}
@@ -214,7 +215,9 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 			return m, false, ErrNoBand
 		}
 	} else {
-		err = s.DB.QueryRowContext(ctx, cols+` ORDER BY m.workspace_id = ? DESC, m.id LIMIT 1`, m.Account, lastWS.Int64).
+		// A band that moved away is never the default (moves.go): its path answers 410.
+		err = s.DB.QueryRowContext(ctx, cols+` AND NOT EXISTS (SELECT 1 FROM band_moves bm WHERE bm.workspace_id = w.id AND bm.role = 'source' AND bm.state = 'released')
+			ORDER BY m.workspace_id = ? DESC, m.id LIMIT 1`, m.Account, lastWS.Int64).
 			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier, &opened, &m.Coach)
 		if errors.Is(err, sql.ErrNoRows) {
 			return s.bandless(ctx, m)
@@ -226,7 +229,8 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 	// An invaller whose end date passed is not served with that tier, also
 	// before the sweep gets to them (invallerend.go).
 	if m.Tier == TierInvaller && s.invallerEnded(ctx, m.ID) {
-		if _, _, err := s.expireInvaller(ctx, m.ID); err != nil {
+		// A band moving away keeps its tiers until the move ends (moves.go).
+		if _, _, err := s.expireInvaller(ctx, m.ID); err != nil && !IsFenced(err) {
 			return m, false, err
 		}
 		if err := s.DB.QueryRowContext(ctx, `SELECT tier, coach FROM members WHERE id = ?`, m.ID).Scan(&m.Tier, &m.Coach); err != nil {

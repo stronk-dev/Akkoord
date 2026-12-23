@@ -53,7 +53,7 @@ interface Held { ref: string; band: string; band_id: number; by: string; tier: s
 interface Trust { probation_until?: number; frozen_until?: number; invited_by?: string[]; actions?: number; musician_invited_by?: string; invites_paused?: boolean }
 interface PlanReq { id: number; band: number; band_name: string; current_plan: string; by: string; plan: string; plan_label: string; note: string; state: string; created: number; decided_by?: string; decision_note?: string; decided_at?: number }
 interface Req { region?: string; instruments?: string[]; known?: string; id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number; /** E95: band or solo (Solo of duo) */ kind?: 'band' | 'solo'; night?: { id: number; kind: string; host: string; day: string; instrument?: string } }
-interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; since?: number; closes?: number }
+interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown' | 'move'; note?: string; since?: number; closes?: number }
 interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
 interface Acct { email?:string; has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean; deleted?: boolean; last_lid?: string[] }
 interface Entry { category:string; id: number; at: number; actor: string; action: string; target: string; detail?: string }
@@ -995,7 +995,7 @@ async function drawBand(body:HTMLElement,id:number) {
     })]);
 }
 
-const stateLabel = (s: BandState) => s.state === 'grace' ? uiText('uiBeheer.planLooptAf') : s.state === 'readonly' ? (s.reason === 'plan' ? uiText('uiBeheer.alleenLezenPlanVerlopen') : s.reason === 'rustend' ? uiText('uiBeheer.rustendDoorDeBand') : s.reason === 'opheffen' ? `${uiText('uiBeheer.wordtOpgeheven')}${s.closes ? ' op ' + new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : ''} ${uiText('uiBeheer.actiefDraaitHetTerug')}` : uiText('uiBeheer.alleenLezenGepauzeerd')) : '';
+const stateLabel = (s: BandState) => s.state === 'grace' ? uiText('uiBeheer.planLooptAf') : s.state === 'readonly' ? (s.reason === 'move' ? uiText('moved.fenced') : s.reason === 'plan' ? uiText('uiBeheer.alleenLezenPlanVerlopen') : s.reason === 'rustend' ? uiText('uiBeheer.rustendDoorDeBand') : s.reason === 'opheffen' ? `${uiText('uiBeheer.wordtOpgeheven')}${s.closes ? ' op ' + new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : ''} ${uiText('uiBeheer.actiefDraaitHetTerug')}` : uiText('uiBeheer.alleenLezenGepauzeerd')) : '';
 
 /** A band's state: active, grace (the plan runs out; it still works) or
  *  read-only (paused by the admin, or the plan expired). One state, one reason. */

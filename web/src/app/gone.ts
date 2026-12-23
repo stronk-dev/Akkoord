@@ -50,3 +50,45 @@ async function elsewhere(seq: number, asked: string) {
   back.before(a);
   $('goneWhy').textContent = uiText('adminMsg.other', {name:other.name});
 }
+
+// ---------- a band that moved to another server (V10, DESIGN §9f) ----------
+// The old server answers a former member's band request with 410 and where
+// the band went. The page names it, sends them there and lists what is still
+// on this device (song drafts), so nothing they typed is lost. The drafts
+// stay: bandGone would drop them.
+
+export interface Moved { move: string; target?: string; resolver?: string; band?: string }
+
+const DRAFTS = 'akkoord.songs.draft.';
+const draftTitle = (body: string) => (/^\s*(?:title|titel)\s*:\s*(.+)$/im.exec(body)?.[1] ?? body.split('\n').find(l => l.trim()) ?? '').trim().slice(0, 60);
+
+/** Show where this band went (a 410 with moved), with the drafts still on this device. */
+export function showMoved(m: Moved) {
+  ++drawn;
+  for (const v of document.querySelectorAll('.view.active')) v.classList.remove('active');
+  const view = $('vGone');
+  view.classList.add('active');
+  view.dataset.kind = 'moved';
+  let host = '';
+  try { host = m.target ? new URL(m.target).host : '' } catch { /* no target named */ }
+  const name = m.band || uiText('moved.theBand');
+  const drafts: { key: string; title: string; t: number; body: string }[] = [];
+  for (const k of Object.keys(localStorage)) {
+    if (!k.startsWith(DRAFTS + band() + '.')) continue;
+    try { const d = JSON.parse(localStorage.getItem(k) ?? 'null'); if (d?.body) drafts.push({ key: k, title: draftTitle(d.body), t: d.t || 0, body: d.body }) } catch { /* not a draft */ }
+  }
+  drafts.sort((a, b) => b.t - a.t);
+  const title = host ? uiText('moved.head', { band: name, host }) : uiText('moved.headNoHost', { band: name });
+  $('goneBox').innerHTML = `<h2 id="goneH">${icon('move')} ${esc(title)}</h2>
+    <p id="goneWhy">${esc(uiText('moved.line'))}</p>
+    ${host ? `<div class="row" id="goneWays"><a class="btn pri" id="movedGo" href="${esc(m.target!)}/" rel="noopener">${icon('newtab')} ${esc(uiText('moved.go', { host }))}</a></div>` : ''}
+    ${drafts.length ? `<h3 id="movedDraftsH">${esc(uiText('moved.drafts'))}</h3>
+    <p class="small">${esc(uiText('moved.draftsLine'))}</p>
+    <ul id="movedDrafts" class="plain">${drafts.map((d, i) => `<li data-draft="${i}"><span>${esc(d.title || uiText('moved.untitled'))}${d.t ? ` · ${esc(new Date(d.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}` : ''}</span>
+      <button type="button" data-copy="${i}">${icon('copy')} ${esc(uiText('moved.copy'))}</button></li>`).join('')}</ul>` : ''}`;
+  for (const b of $('goneBox').querySelectorAll<HTMLButtonElement>('[data-copy]')) b.onclick = async () => {
+    try { await navigator.clipboard.writeText(drafts[+b.dataset.copy!].body); b.textContent = uiText('moved.copied') } catch { b.textContent = uiText('moved.copyFailed') }
+  };
+  document.title = title + ' · Akkoord';
+  if (localStorage.getItem('akkoord.band') === band()) localStorage.removeItem('akkoord.band');
+}

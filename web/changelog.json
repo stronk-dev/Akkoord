@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-23-verhuizen",
+    "date": "2026-12-23",
+    "title": "Een band verhuizen naar een andere server (proef)",
+    "items": [
+      "Een beheerder kan een band nu naar een andere Akkoord-server verhuizen. Tijdens de verhuizing is de band alleen-lezen; een balk zegt wat er gebeurt en op wie het wacht. Lezen, spelen en meespelen gaan gewoon door.",
+      "Is de band verhuisd, dan zie je op de oude server waar hij nu woont, met een knop erheen. Wijzigingen die nog op je apparaat stonden, staan erbij om te kopiëren.",
+      "Oude links van de band (uitnodigingen, deellinks, lesbrieven, podiumplannen, agenda's) werken daarna niet meer en geven niets prijs."
+    ]
+  },
+  {
     "id": "2026-12-23-rondleiding",
     "date": "2026-12-23",
     "title": "Een nieuwe rondleiding, Begin hier tot het af is, en uitleg op elke plek",

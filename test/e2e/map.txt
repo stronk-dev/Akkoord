@@ -2590,3 +2590,19 @@ internal/server/tour.go         hulp
 internal/store/tour.go          hulp
 internal/db/migrations/0245_tour_line.sql hulp rondleiding datarights
 test/e2e/hulp.mjs               SELF
+# ---- moving a band between servers (V10, DESIGN §9f) ----
+internal/transfer/**            verhuizen
+internal/transfer/*_test.go     NONE
+internal/server/moves.go        verhuizen
+internal/store/moves.go         verhuizen
+internal/store/movefence_test.go NONE
+internal/store/bandimport.go    verhuizen
+internal/store/bandclose.go     verhuizen
+internal/store/admin.go         verhuizen
+internal/store/jobs.go          verhuizen
+web/src/app/gone.ts             verhuizen
+web/src/app/badges.ts           verhuizen
+cmd/akkoord/main.go             verhuizen
+internal/db/migrations/0248_reserved_v12.sql NONE
+internal/db/migrations/0249_band_moves.sql verhuizen
+test/e2e/verhuizen.mjs          SELF
