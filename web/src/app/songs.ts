@@ -2852,7 +2852,6 @@ function pageActions(): CtxItem[] {
       case 'practice': return offered('sPractice');
       case 'train': return offered('sTrain');
       case 'toband': return !id && !!app.me;
-      case 'release': return !!id && may('beheer');
       case 'otherband': return !!id && (!!copyTargets().length || full());
       case 'tags': return !!id && full();
       case 'setlist': case 'merge': case 'versions': case 'scat': case 'link': return !!id;
@@ -2860,7 +2859,6 @@ function pageActions(): CtxItem[] {
     }
   };
   const run: Record<string, () => unknown> = {
-    release: async () => (await import('./releases.ts')).startRelease($('sInfo') as HTMLButtonElement, false, id),
     print: doPrint, setlist: () => addToSetMenu(id), tags: () => tagsFor(id),
     played: () => {
       const b = inspector(song.title || uiText('chart.this'));

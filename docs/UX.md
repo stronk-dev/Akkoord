@@ -2016,7 +2016,7 @@ keeps the author in the conversation when someone answers.
 - **Listening.** Luisteren opens with music from followed bands and musicians. *Alles afspelen* starts the list in Nu speelt, including its Media Session controls and automatic advance. Below it are *Nieuw op deze server* with region, genre and kind filters, *Jouw lijst* (private saves) and, for musicians, *Van jou*. The server checks every release and every audio request against its current audience. No listener or follower counts appear. Voor jou offers up to three recent releases. A musician without a band can select a file on Vandaag with *Iets laten horen*. It stays private until they confirm the release.
 - **Listening offline.** A listener can choose *Bewaren voor onderweg* for *Jouw lijst* or one song from its menu. *Onderweg afspelen* starts those songs in saved order, including covers. Copies last up to 30 days on this device. *Van dit apparaat halen* keeps the song on the private list. The next connection also removes copies that lost their audience. *Zuinig afspelen* in Ik → Instellingen → Luisteren applies to audio and video.
 - **Listening together.** Select *Inplannen voor later* and *Als première* on a band or musician release. Before publication the owner sees a countdown. A follower’s bell opens the release. *Meeluisteren* joins the current point, and *Vanaf het begin* restarts just that listener. The signed-in room closes when the track ends and ordinary playback stays available.
-- **Releasing music.** *Iets uitbrengen* on each Scene tab opens the same picker as Band, Opnames and the song menu. A song puts its own takes first. Pick a finished audio file, a take or a video. A take row and the screen after a stream can skip the picker. On a personal channel the middle choice opens the musician's own recordings. A musician without a band can start from Vandaag.
+- **Releasing music.** *Iets uitbrengen* on each Scene tab opens the same picker as Band and Opnames. A release starts from a take, so the song's ⋯ has no entry for it (band leader's decision, 23 Dec 2026, replacing T40's entry at the song). Pick a finished audio file, a take or a video. A take row and the screen after a stream can skip the picker. On a personal channel the middle choice opens the musician's own recordings. A musician without a band can start from Vandaag.
 - **Review and schedule.** Check the source, title and song attribution. A file uploads while the form is open. An unknown song needs an explicit original or cover choice. The audience and notice counts are visible above the fold. Public consent includes the proposed public address when the page is off. Scheduling and premières start with the next Friday at 20:00 local time. Under *Meer*, check credits, external links, the note, download and reply settings and whether to announce a scheduled release. The primary action stays visible. Closing an unfinished form saves a draft. Another band member can finish it without inheriting consent.
 - **After publishing.** The confirmation names the release, the time or the reached audience and the next actions. Open the release to correct it or withdraw it. *Van jou* remains a shortcut to existing releases. A musician can accept a credit from the bell and later withdraw it. Changing a credited role requires fresh permission. External music services remain plain links.
 - **Introducing yourself.** A musician without a band can open Café →
@@ -7246,7 +7246,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
 | Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Tekenen, Tekst importeren (opens Bewerken with the words' card, §4al) |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
-| Delen | Link naar dit liedje, Naar een andere band ▸ | Link naar dit liedje, Iets uitbrengen (lid), Naar een andere band ▸ (or Naar de band for a song only on this device), Delen zonder tekst, ChordPro |
+| Delen | Link naar dit liedje, Naar een andere band ▸ | Link naar dit liedje, Naar een andere band ▸ (or Naar de band for a song only on this device), Delen zonder tekst, ChordPro |
 | Samen | – | Overleg (phone) |
 | Versies | – | Versies en geschiedenis… |
 | Beheren | Labels, Samenvoegen met…, Versies | Labels, Samenvoegen met…, Liedje verwijderen |
@@ -7255,6 +7255,9 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
   The status word on each Liedjes row is a quiet label (S53): the status
   works itself out (P0-24), so a change is deliberate, through ⋯ (2 taps)
   or the song's status chip.
+- **No *Iets uitbrengen* on the song** (band leader's decision, 23 Dec
+  2026, replacing T40's entry at the song): a release starts from a take,
+  so it starts in Opnames, on Band and on Scene, which offer the same picker.
 - **One way to another band** (S53, persona audit 23 Dec). *Naar een
   andere band…* opens one submenu: *Een eigen kopie voor* each band where
   you are lid or invaller (BANDS §14), and on the song page *Laten zien in

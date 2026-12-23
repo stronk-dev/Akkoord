@@ -70,7 +70,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
   ] },
   { id: 'share', label: uiText('setlist.share'), acts: [
     { id: 'link', get label() { return t('terms.song') }, icon: 'link', where: ['row', 'page'] },
-    { id: 'release', lid: true, label: uiText('rs.start'), icon: 'send', where: ['page'] },
+    // No Iets uitbrengen here: a release starts from a take, in Opnames, on Band and on Scene (leader, 23 Dec 2026).
     // One way to another band (S53): a copy for a band of yours, or showing the band's version
     // in a shared space, behind one entry. A song only on this device has Naar de band instead.
     { id: 'otherband', label: uiText('uiLiedjes.naarEenAndereBand'), hint: uiText('uiLiedjes.naarEenAndereBandHint'), icon: 'copy', where: ['row', 'page'] },
@@ -124,7 +124,7 @@ export interface Shown { id: GroupId; label: string; acts: SongAct[]; more: Song
 /** Actions that change the band (S38): a read-only band's song offers none of
  *  them. Sources and versions stay: they open panels that also read. */
 export const BAND_WRITE_ACTS: ReadonlySet<string> = new Set(['st:suggestie', 'st:uitzoeken', 'st:oefenen', 'st:klaar', 'st:nietmeer',
-  'edit', 'fill', 'ink', 'mynotes', 'lyrics', 'practice', 'learn', 'setlist', 'merge', 'release', 'otherband', 'scat', 'toband', 'tags', 'del']);
+  'edit', 'fill', 'ink', 'mynotes', 'lyrics', 'practice', 'learn', 'setlist', 'merge', 'otherband', 'scat', 'toband', 'tags', 'del']);
 export function songGroups(where: Where, o: { lid: boolean; plays: Plays; status?: string; has?: (id: string) => boolean; readonly?: boolean }): Shown[] {
   const order: GroupId[] = where === 'page' ? ['play', 'prepare', 'practise', 'together', 'versions', 'share', 'manage'] : ['status', ...stepOrder(o.status), 'share', 'manage'];
   const out: Shown[] = [];
