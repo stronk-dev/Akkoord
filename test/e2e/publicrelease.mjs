@@ -213,6 +213,73 @@ try {
   check((await get(pub + '/audio')).status === 404, 'an unsigned audio address is a 404');
   await shot(V, 'page');
 
+  // The press kit (E98, C29): a lid switches it on in Band → Bandpagina and ticks
+  // Muziek and Contact; a programmer without an account opens it from the band
+  // page: the release and the booking line, nothing unticked, no names, printable.
+  check((await get(`/p/${slug}/perskit`)).status === 404 && !(await (await get(`/p/${slug}`)).text()).includes('/perskit'), 'press kit: off by default, no link on the band page');
+  await A.size(1280, 900);
+  await A.go('/band/bandpagina');
+  check(await A.until(`return !!document.querySelector('#bpKitBlk #bpKitOn:not(:checked)')&&!document.querySelector('#bpKitParts')`, 10000), 'press kit: the Perskit block in Bandpagina, off, no parts yet');
+  await A.click('#bpKitOn');
+  check(await A.until(`return document.querySelectorAll('#bpKitParts [data-kit]').length===6&&[...document.querySelectorAll('#bpKitParts [data-kit]')].every(i=>!i.checked)&&!!document.querySelector('#bpKitUrl a[href$="/perskit"]')`, 8000), 'press kit: switched on, six parts and none ticked, the link to view and copy');
+  for (const part of ['tracks', 'contact']) {
+    await A.click(`#bpKitParts [data-kit=${part}]`);
+    await A.until(`return document.querySelector('#bpKitParts [data-kit=${part}]')?.checked&&!document.querySelector('#bpKitParts [data-kit=${part}]').disabled`, 8000);
+  }
+  await A.type('#bpKitForm [name=contact_text]', 'Boekingen: bel de band, boek@lantaarn.example');
+  await A.ev(`document.getElementById('bpKitForm').requestSubmit()`);
+  check(await A.until(`return document.querySelector('#bpKitForm [name=contact_text]')?.value.includes('boek@lantaarn.example')&&!document.getElementById('bpKitForm').dataset.dirty`, 8000), 'press kit: the booking line is kept');
+  const kitState = await A.ev(req('GET', '/api/band/presskit'));
+  check(kitState.j?.kit?.on && kitState.j.kit.tracks && kitState.j.kit.contact && !kitState.j.kit.bio && !kitState.j.kit.photos && !kitState.j.kit.plot && !kitState.j.kit.live, 'press kit: only what was ticked is on', kitState.j);
+  if (SHOTS) for (const [w, h] of [[1440, 1000], [390, 844]]) for (const scheme of ['light', 'dark']) {
+    await A.send('Page.bringToFront');
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await A.size(w, h);
+    await sleep(300);
+    await A.ev(`document.getElementById('bpKitBlk').scrollIntoView({block:'start'})`);
+    await sleep(200);
+    check(await A.ev(fits), `press kit editor fits at ${w} ${scheme}`);
+    await A.shot(`${SHOTS}/perskit-editor-${w}-${scheme}.png`);
+    // The last control of the block can be reached and tapped.
+    check(await A.ev(`const b=document.querySelector('#bpKitForm button.pri');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.height>=32&&!!e&&b.contains(e)`), `press kit editor: Contact bewaren reachable and tappable at ${w} ${scheme}`);
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
+  await A.size(1280, 900);
+
+  await plain(V, `/p/${slug}`);
+  check(await V.until(`return !!document.querySelector('#kitLink[href$="/perskit"]')`), 'press kit: the band page links it');
+  await V.click('#kitLink');
+  await sleep(300);
+  await V.until(`return document.readyState==='complete'&&location.pathname.endsWith('/perskit')`);
+  const kit = await V.ev(`return document.body.innerText`);
+  check(await V.ev(`return !!document.querySelector('#kitTracks .rel a')&&document.querySelector('#kitTracks')?.textContent.includes('Lantaarn')&&!!document.querySelector('#kitTracks audio')&&document.getElementById('kitContactText')?.textContent.includes('boek@lantaarn.example')`), 'press kit: the visitor sees the release with a player and the booking line', kit.slice(0, 400));
+  check(await V.ev(`return !document.getElementById('kitBio')&&!document.getElementById('kitPhotos')&&!document.getElementById('kitPlot')&&!document.getElementById('kitLive')&&!document.getElementById('kitNights')`), 'press kit: unticked parts are not on the page');
+  check(!kit.includes('Anna') && !kit.includes(LYRIC) && !kit.includes('Cmaj7'), 'press kit: no member names, no song text, no chords');
+  check(await V.ev(`return document.querySelector('meta[property="og:title"]')?.content.startsWith('Perskit')&&performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin)&&!document.querySelector('script')`), 'press kit: a link preview title, no script, nothing from elsewhere');
+  if (SHOTS) for (const [w, h] of [[1440, 1000], [390, 844]]) for (const scheme of ['light', 'dark']) {
+    await V.send('Page.bringToFront');
+    await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await V.size(w, h);
+    await sleep(250);
+    await V.ev(`scrollTo(0,0)`);
+    check(await V.ev(fits), `press kit fits at ${w} ${scheme}`);
+    await V.shot(`${SHOTS}/perskit-page-${w}-${scheme}.png`);
+    check(await V.ev(`const a=document.getElementById('kitPage');a.scrollIntoView({block:'end'});const r=a.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.height>=44&&!!e&&a.contains(e)`), `press kit: the last link (the full band page) reachable and tappable at ${w} ${scheme}`);
+    await V.shot(`${SHOTS}/perskit-page-end-${w}-${scheme}.png`);
+  }
+  // Print: no players, no buttons, the kit's address and the links written out.
+  await V.size(1000, 1300);
+  await V.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await sleep(200);
+  check(await V.ev(`const vis=e=>!!e&&getComputedStyle(e).display!=='none';return !vis(document.querySelector('#kitTracks audio'))&&!vis(document.querySelector('.foot'))&&vis(document.querySelector('.printurl'))&&getComputedStyle(document.querySelector('#kitTracks .rel a'),'::after').content.includes('/r/')`), 'press kit print: players and footer hidden, the address and the release link written out');
+  if (SHOTS) {
+    await V.shot(`${SHOTS}/perskit-print.png`);
+    const pdf = await V.send('Page.printToPDF', { printBackground: true });
+    (await import('node:fs')).writeFileSync(`${SHOTS}/perskit-print.pdf`, Buffer.from(pdf.data, 'base64'));
+  }
+  await V.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await V.size(1280, 900);
+
   // The feed: an item with an enclosure that plays.
   const feed = await (await get(`/p/${slug}/feed.rss`)).text();
   const enc = /<enclosure url="([^"]+)"/.exec(feed)?.[1]?.replaceAll('&amp;', '&');

@@ -124,6 +124,7 @@ var tierRules = []tierRule{
 			// The band page and its public version (bandpage.go). My own name on it
 			// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
 			"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
+			"GET /api/band/presskit", "PUT /api/band/presskit", // the press kit (presskit.go): what leaves the band for venues is a lid's call
 			// The group photo next to the logo, and a visitor's question from the public page (Weghalen).
 			"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
 			// Releases (releases.go): only lids release, edit and withdraw for the band.
