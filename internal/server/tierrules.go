@@ -67,7 +67,11 @@ const (
 var tierRules = []tierRule{
 	{Key: ruleMuziek, Invaller: true, Coach: true, Dutch: "Volledige muzikale toegang: liedjes met tekst, setlijsten, plannen en voorstellen, oefenen, opnames en overleg",
 		Routes: []string{"GET /api/songs/{id}", "PUT /api/songs/{id}", "POST /api/songs", "POST /api/setlists", "PUT /api/setlists/{id}", "POST /api/planner/events",
-			"PUT /api/planner/availability", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads"}},
+			"PUT /api/planner/availability", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads",
+			// A change proposal (decision.go): an invaller or coach offers only a
+			// key change from the Proberen bar (J11, S66), sees only their own and
+			// may withdraw or mute it; every other kind and action stays a lid's.
+			"POST /api/threads/change", "POST /api/threads/{id}/decision"}},
 	{Key: ruleStemmen, Invaller: true, Dutch: "Stemmen over voorstellen en besluiten",
 		Routes: []string{"POST /api/threads/{id}/vote", "POST /api/convs/{id}/vote"}},
 	// Wie betaalde wat (wbw.go) is the person's at an evening they went to,
@@ -109,7 +113,7 @@ var tierRules = []tierRule{
 			// and sets only what they bring.
 			"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
 			"GET /api/planner/events/{id}/venue", "PUT /api/planner/events/{id}/venue", "GET /api/needs/tasks", "PUT /api/rooms/{id}/gear",
-			"POST /api/threads/part", "POST /api/threads/change", "POST /api/threads/{id}/decision",
+			"POST /api/threads/part",
 			"GET /api/crew/seats", "POST /api/crew/seats",
 			"POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 			"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",

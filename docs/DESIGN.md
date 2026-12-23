@@ -2184,6 +2184,18 @@ are resolved again before display. Status and reference changes each advance
 a guard even when the value is later restored. Only the server keeps the
 inverse and applies it against the resulting version.
 
+**A guest's proposal** (J11, S66). An invaller or coach may offer only a key
+change of a song, from a transpose trial's *Als voorstel aan de band*; every
+other kind, a setlist change and every other decision step stay a lid's (the
+server refuses them with 403). The record is marked `Guest`. It stays in the
+internal scope: the lids and its author see it, no other invaller or coach.
+The author may withdraw or mute it and never votes. Silence counts nothing
+(band leader's decision, 23 Dec 2026): at the deadline it applies only with at
+least one lid's Akkoord and no Bezwaar; without an Akkoord it closes as
+blocked with the method `unanswered` and nothing changes. A lid may still
+apply or reject it at once, and all lids' Akkoord applies it as before. A
+lid's own proposal keeps the consent rule above.
+
 ### Conversation model
 One model for every discussion: band channels, subject threads and repertoire
 proposals, a song's (or section's) threads, setlist and rehearsal agenda-item

@@ -19,8 +19,10 @@ export interface Change {
 export interface Decision {
   change?:Change;
   target:Target; deadline:number; state:'pending'|'applied'|'blocked'|'stale'|'withdrawn'|'undone';
-  review?:number; volunteers?:number[]; method?:'apply'|'reject'|'unanimous'|'deadline'; decided_by?:number; decided_at?:number;
+  review?:number; volunteers?:number[]; method?:'apply'|'reject'|'unanimous'|'deadline'|'unanswered'; decided_by?:number; decided_at?:number;
   before?:SongPart; after:SongPart; names:Record<number,string>; muted:boolean;
+  /** An invaller's or coach's proposal (S66): goes through only with a lid's Akkoord. */
+  guest?:boolean;
 }
 export interface Thread {
   decision?:Decision;
@@ -130,6 +132,7 @@ export function decisionLabel(t:Thread,now=Date.now()) {
   const d=t.decision;
   if(!d)return '';
   if(d.state==='blocked'&&d.method==='reject')return uiText('myCrew.declined');
+  if(d.state==='blocked'&&d.method==='unanswered')return uiText('guestProposal.unanswered');
   if(d.state!=='pending')return {applied:d.change?uiText('uiOverleg.voorstelToegepast'):uiText('uiOverleg.bezettingBijgewerkt'),blocked:uiText('uiOverleg.gestoptNaBezwaar'),withdrawn:'Ingetrokken',undone:'Teruggedraaid',stale:uiText('uiOverleg.nietToegepast')}[d.state];
   if(now>=d.deadline)return uiText('uiOverleg.wachtOpDeUitslag');
   return t.votes?.some(v=>v.choice==='nee')?uiText('uiOverleg.bezwaarInOverleg'):uiText('uiOverleg.bezwaarMogelijk');

@@ -34,7 +34,7 @@ import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords,
 import { queueGrips, rebaseGrips, keepTheirs, sameGrips, type GripQueue } from '../song/gripqueue.ts';
 import { barState, oneGripEverywhere, readTrial, trialChanges, type StoredTrial, type TrialKind } from '../song/trial.ts';
 import { netDown, onOfflineChange } from './offline.ts';
-import { canPropose, proposeChange } from './changeproposal.ts';
+import { canPropose, canProposeKey, proposeChange } from './changeproposal.ts';
 import { sheetStrip, ORN_LEGEND, planHead } from '../song/strip.ts';
 import { songOrn, toggleOrn, ornGrip, ornKey, ornTitle } from '../song/versiering.ts';
 import {coverQuery} from '../song/cover.ts';
@@ -1616,12 +1616,14 @@ function drawJob() {
   const btn = $<HTMLButtonElement>('tryApply');
   btn.hidden = st === 'stale' && !job.make;
   btn.disabled = !!t.saving || st === 'queued';
-  // On a phone the retry keeps its verb (the rest is hidden with .tryWat), as on the set.
-  if (st === 'stale') btn.innerHTML = `${esc(tr('setlist.tryRetry'))}<span class="tryWat">${esc(tr('setlist.tryRetryWhere'))}</span>`;
+  // The retry reads the same everywhere, on a phone too (it wraps): Opnieuw proberen op de nieuwe versie.
+  btn.classList.toggle('tryRetry', st === 'stale');
+  if (st === 'stale') btn.textContent = tr('setlist.tryRetry');
   else btn.textContent = st === 'offline' || st === 'queued' ? tr('try.applyOffline') : tr('songs.tryApplyBand');
   $('tryBar').dataset.state = st;
   const p = $('tryPropose');
-  p.hidden = job.propose === undefined || !canPropose() || st !== 'try';
+  // A guest (invaller or coach, S66) proposes the tried key only, so a trial with a real step.
+  p.hidden = job.propose === undefined || !canProposeKey() || (!canPropose() && !job.propose) || st !== 'try';
 }
 /** Toepassen voor de band (or, after a stale base, the change again on the newer song). */
 async function jobApply() {
