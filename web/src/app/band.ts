@@ -400,7 +400,7 @@ function header(me: NonNullable<typeof app.me>) {
   const land = tab === 'overzicht';
   return `<header class="bhead${land ? '' : ' bsub'}">${bandLogo(b, 88)}<div class="bhtext">
       <h2 id="bName">${esc(b.name)}</h2>
-      ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">${uiText('uiBand.nogGeenBeschrijving')} ${tab === 'bandpagina' ? '' : `<a href="/band/bandpagina#overdeband">${uiText('uiBand.schrijfErEen')}</a>`}</p>`}
+      ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">${uiText('uiBand.nogGeenBeschrijving')} ${tab === 'bandpagina' ? '' : `<a href="/band/bandpagina#overdeband" data-write>${uiText('uiBand.schrijfErEen')}</a>`}</p>`}
       <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
       ${playersLine() ? `<span class="small" id="bCount">${playersLine()}</span>` : ''}
     </div></header>

@@ -101,6 +101,8 @@ export const WRITE_CONTROLS: readonly string[] = [
   // S47: a member's quiet notice actions, the line-up editor, memoriam, the learn list, the band's agreements, a departure, my name on the band page.
   '#inspB .mquietacts', '#bLineup :is([data-lineup-band],[data-ln-edit])', '[data-mem-ok]', '[data-mem-no]', '[data-learn-rm]', '#learnMake',
   '[data-agvote]', '#agEdit', '#depPanel', '#bpMine',
+  // S47: inviting and managing crew seats (POST /api/crew/seats).
+  '.crewActions:has([data-seat-action=invite])', '[data-seat-action]:not([data-seat-action=copy])',
 ];
 
 /** Controls that also show a state (my answer, the song's status, a set's
