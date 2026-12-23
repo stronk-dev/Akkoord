@@ -3529,6 +3529,7 @@ const SWAP_CSS = `
  #stageSwap.open .swbtn{background:var(--chosen);color:var(--contrast)}
 }
 @media(max-width:1220px){
+ #stageTools #stageToolsHead{order:-2}
  #stageTools #stageSwap{order:-1}
  #stageSwap .swbtn{display:none}
  #stageSwap .swbody{display:flex;flex:1 0 100%}
