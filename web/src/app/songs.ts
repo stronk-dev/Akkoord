@@ -1203,7 +1203,6 @@ function drawFacts() {
   songHead();
 }
 
-// The phone shares every control below the title with the desktop.
 // The last take of this song (S53, proposal 9): one line under the song's buttons, for the band's
 // signed-in members. Bram at home wants last rehearsal's take of this song; one tap plays it here.
 let lastT: LastTake | null = null, lastFor = 0;
@@ -1225,6 +1224,7 @@ function paintLastTake() {
   b.setAttribute('aria-label', `${uiText(on ? 'uiLiedjes.laatsteTakePauze' : 'uiLiedjes.laatsteTakeSpelen')}: ${what}`);
 }
 
+// The phone shares every control below the title with the desktop.
 function songHead() {
   const host = document.querySelector<HTMLElement>('#vSongs .song');
   if (!host) return;
