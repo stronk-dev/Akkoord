@@ -1,4 +1,4 @@
-import { songAction } from './song-actions.mjs';
+import { songMenu } from './song-actions.mjs';
 // P55. A stylus (Apple Pencil, S Pen) is a first-class input: the browser sends it as
 // PointerEvents with pointerType 'pen', and iPadOS fires no contextmenu on a long
 // press. Journey: a guitarist on a tablet, pencil in hand, taps a chord (grips),
@@ -136,7 +136,7 @@ try {
   await hidePal();
 
   // 5. Tekenen: the pen draws, pressure sets the width, the page claims the touches (Scribble), a resting palm does nothing.
-  await songAction(p,'ink');
+  await p.click('#pInk');
   check(await p.until(`return !document.getElementById('inkBar').hidden&&document.body.classList.contains('inking')`, 2000), 'Tekenen is on');
   const layerSeg = await p.ev(`const b=document.getElementById('inkBar'),on=b.querySelector('[data-target].on');return {on:on?.dataset.target, label:on?.textContent.trim(), band:!!b.querySelector('[data-target=band]')}`);
   check(layerSeg.on === 'priv' && layerSeg.label === 'Alleen ik' && layerSeg.band, 'E85: the pen starts on Alleen ik, Band one tap away', layerSeg);
@@ -242,7 +242,7 @@ try {
   check(saved5b === total, 'every stroke shown is saved', { saved5b, total });
   await p.go('/liedjes/' + id);
   check(await p.until(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length===${total}`, 6000), 'after a reload the sheet shows the same strokes', { total, now: await p.ev(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length`) });
-  await songAction(p,'ink'); await sleep(200);
+  await p.click('#pInk'); await sleep(200);
   await p.click('#inkBar [data-a=close]'); await sleep(200);
 
   // 5d. B10, latency: while the pen is down the stroke is on the live canvas (not rewritten in the
@@ -802,7 +802,7 @@ try {
     await p.size(1440, 900); await sleep(300);
     await p.go('/liedjes/' + id);
     await p.until(`return !!${header('Refrein')}`, 6000);
-    await songAction(p, 'ink');
+    await p.click('#pInk');
     await p.until("return !document.getElementById('inkBar').hidden");
     await p.ev("document.querySelector('#inkBar details.layers summary').click()");
     await p.until("return !!document.querySelector('#inkBar [data-print]')?.offsetWidth");
@@ -863,7 +863,7 @@ try {
     const looseText = async () => {
       await p.go('/liedjes/' + id);
       await p.until(`return !!${header('Refrein')}&&document.querySelectorAll('#pages svg.ak-ink').length>0`, 6000);
-      await songAction(p, 'ink'); await sleep(200);
+      await p.click('#pInk'); await sleep(200);
       // The scribbles are on Mijn laag; the pen starts on Alleen ik (E85).
       await p.ev(`document.querySelector('#inkBar [data-target=me]')?.click()`); await sleep(150);
       await p.ev(`document.querySelector('#inkBar details.layers')?.setAttribute('open','')`);
@@ -907,6 +907,47 @@ try {
     for (let i = 0; i < 20; i++) { try { await q.go('/ik/aantekeningen'); break } catch { await sleep(300) } }
     check(await q.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('Privé-pen')&&t.includes('1 streek')`, 9000), 'E93: Ik → Eigen aantekeningen shows his pen at 390');
     check(!(await p.ev(`return (await (await fetch('/api/ink/${id}')).text()).includes('bram-adem')`)), 'E93: Noor never receives his strokes');
+  }
+
+  // S72 (leader 23 Dec: "in de render kunnen tekenen (en tools) zijn pleite??"): for a member
+  // without a stylus the sheet is the main screen, so Tekenen is a button with its word in the
+  // song's action row at a desk and on a phone, one tap, not behind Meer; the pencil means only
+  // Tekenen (UX §4ad, J99), so no other control in the song head shows one.
+  {
+    await p.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await p.send('Page.bringToFront');
+    const PENCIL = 'M4 20l1-4L16.5 4.';
+    for (const [vw, vh] of [[1440, 900], [390, 844]]) {
+      for (const dark of [false, true]) {
+        await p.size(vw, vh);
+        await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+        await p.go('/liedjes/' + id);
+        await p.until(`return !!${header('Refrein')}`, 6000);
+        const tag = `${vw}${dark ? ' dark' : ''}`;
+        await p.until(`return document.getElementById('pInk')?.checkVisibility()`, 3000);
+        const btn = await p.ev(`const b=document.getElementById('pInk');if(!b||!b.checkVisibility())return {visible:false,inMenuOnly:!!b&&!!b.closest('#sPrepare')};
+          const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return {visible:true,row:!!b.closest('#songButtons'),label:b.textContent.trim(),hit:b.contains(hit),w:Math.round(r.width),h:Math.round(r.height),inView:r.top>=0&&r.bottom<=innerHeight}`);
+        check(btn?.visible && btn.row && btn.label === 'Tekenen' && btn.hit && btn.inView && btn.h >= (vw < 700 ? 44 : 32),
+          `S72 ${tag}: Tekenen is a button with its word in the song's action row, in view and tappable`, btn);
+        const pencils = await p.ev(`return [...document.querySelectorAll('#sFacts button,#songButtons button,#songTitleRow button')].filter(b=>b.checkVisibility()&&b.innerHTML.includes(${JSON.stringify(PENCIL)})).map(b=>b.id||b.dataset.fact||b.className)`);
+        check(pencils.length === 1 && pencils[0] === 'pInk', `S72 ${tag}: the only pencil in the song head is Tekenen`, pencils);
+        await shot(`s72-${vw}-${dark ? 'dark' : 'light'}`);
+        await p.click('#pInk');
+        check(await p.until(`return !document.getElementById('inkBar').hidden&&document.body.classList.contains('inking')&&document.getElementById('pInk').classList.contains('on')`, 2000),
+          `S72 ${tag}: one tap on Tekenen turns drawing on, with the pen bar`);
+        await shot(`s72-${vw}-${dark ? 'dark' : 'light'}-on`);
+        await p.click('#pInk');
+        check(await p.until(`return document.getElementById('inkBar').hidden&&!document.body.classList.contains('inking')`, 2000), `S72 ${tag}: a second tap on Tekenen puts the pen away`);
+        if (!dark) {
+          await songMenu(p);
+          const acts = await p.ev(`return [...document.querySelectorAll('.pop [role=menuitem][data-a]')].map(e=>e.dataset.a)`);
+          check(acts.length && !acts.includes('ink'), `S72 ${tag}: Meer does not repeat Tekenen`, acts);
+          await esc();
+        }
+      }
+    }
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   }
   finish();
 } catch (e) { finish(e) }
