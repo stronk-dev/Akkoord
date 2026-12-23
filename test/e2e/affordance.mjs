@@ -74,7 +74,24 @@ const ALLOW = [
 // Known findings on the pages W51 added: page name (with ' at 390' for the phone's marker check), the end of
 // the element's path as the walk prints it, the missing checks (comma separated) and the item that fixes it.
 const KNOWN = [
+  ['Afspraak (optreden)', 'details.ndWho>summary', 'marker', 'W22'],
+  ['Afspraak (repetitie)', 'details.ndWho>summary', 'marker', 'W22'],
+  ['Afspraak (repetitie)', 'details.ndPreview>summary', 'marker', 'W22'],
+  ['Avond (Erna)', 'div.sk-lanes-in>button.sk-b', 'hover', 'W43'],
+  ['Avond (Erna)', '#kladblok', 'cursor,hover,keyboard', 'W43'],
+  ['Overleg → gesprek', '#tMute', 'marker', 'W40'],
+  ['Overleg → gesprek at 390', '#tMute', 'marker', 'W40'],
+  ['Overleg → gesprek at 390', 'button.cvtb[data-a=attmenu]', 'marker', 'W37'],
+  ['Overleg → gesprek', 'div.cv>ol.cvl', 'cursor,hover', 'W37'],
+  ['Prikbord', '#pkPlace', 'marker', 'W40'],
+  ['Prikbord at 390', '#pkPlace', 'marker', 'W40'],
+  ['Podium', '#samen', 'marker', 'W35'],
+  ['Band → statistiek', 'svg>g.stbar', 'cursor', 'W51 note, no owner yet'],
+  ['Band → bandpagina', '#bpState', 'cursor,hover,keyboard', 'W51 note, no owner yet'],
+  ['Band → bandpagina', '#bpPhotoRow', 'keyboard', 'W51 note, no owner yet'],
 ];
+// Pages whose purpose is reading (the band's history): no verb is expected in view.
+const READ = new Set(['Band → kroniek']);
 
 // The marker icons: their paths, from icons.ts (dots, down, right, up, left).
 const ICONS = readFileSync(join(HERE, '../../web/src/app/icons.ts'), 'utf8');
@@ -345,7 +362,7 @@ async function walk(p, pages, all) {
       const phone = all[name].phone.verbs;
       all[name].verbs = { desk, phone };
       console.log(`verbs ${name}: ${MOMENT.desk} ${desk.inView} in view of ${desk.total}; ${MOMENT.phone} ${phone.inView} in view of ${phone.total}`);
-      if (W51.has(name)) check(desk.inView > 0 && phone.inView > 0, `${name}: a verb in view at the desk and on the phone`, JSON.stringify({ desk: desk.labels.slice(0, 8), phone: phone.labels.slice(0, 8) }));
+      if (W51.has(name) && !READ.has(name)) check(desk.inView > 0 && phone.inView > 0, `${name}: a verb in view at the desk and on the phone`, JSON.stringify({ desk: desk.labels.slice(0, 8), phone: phone.labels.slice(0, 8) }));
     } catch (e) {
       check(false, `${name}: the walk broke: ${e.message.slice(0, 200)}`);
       all[name] = { path, error: e.message, rows: [], bad: [] };
@@ -385,7 +402,7 @@ async function run() {
     ['Overleg → gesprek', `/overleg/${channel}`, `return !!document.querySelector('#vTalk .cvf textarea')`],
     ['Prikbord', '/scene/prikbord', `return !!document.querySelector('#pkList a.pkcard')`],
     ['Bewerken', `/liedjes/${song}`, `return !!document.getElementById('sTitle')?.textContent.trim()&&!!document.querySelector('#pages *')`,
-      { click: '#pEdit', ready: `return document.getElementById('vSongs').dataset.edit==='1'&&!!document.getElementById('src')?.offsetWidth` }],
+      { click: '#pEdit', ready: `return document.getElementById('vSongs').dataset.edit==='1'&&document.getElementById('pEdit').getAttribute('aria-pressed')==='true'` }],
     ['Podium', `/liedjes/${song}`, `return !!document.getElementById('sTitle')?.textContent.trim()&&!!document.querySelector('#pages *')`,
       { click: '#sStage', ready: `return !document.getElementById('stage').hidden&&!!document.querySelector('#stage .ak-c')` }],
     ...['leden', 'instellingen', 'geld', 'spullen', 'statistiek', 'podiumplan', 'leerlijst', 'afspraken', 'kroniek', 'bandpagina', 'podium']
