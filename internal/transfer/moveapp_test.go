@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,6 +31,7 @@ type appSide struct {
 	root, origin string
 	st           *store.Store
 	srv          *httptest.Server
+	fedHits      atomic.Int64 // requests to /api/fed/ (V16: the direct hand-off)
 }
 
 func newAppSide(t *testing.T) *appSide {
@@ -40,7 +42,12 @@ func newAppSide(t *testing.T) *appSide {
 	sd.origin = "http://" + sd.srv.Listener.Addr().String()
 	h := server.New(st.DB, server.WithPublicURL(sd.origin),
 		server.WithMoves(NewAppMoves(filepath.Join(root, "akkoord.db"), "", ""), filepath.Join(root, "moves")))
-	sd.srv.Config.Handler = h
+	sd.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/fed/") {
+			sd.fedHits.Add(1)
+		}
+		h.ServeHTTP(w, r)
+	})
 	sd.srv.Start()
 	t.Cleanup(func() {
 		sd.srv.Close()
