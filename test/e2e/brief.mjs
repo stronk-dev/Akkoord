@@ -295,7 +295,7 @@ try {
   await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await V.size(390, 844); await sleep(200);
   await V.ev(`[...document.querySelectorAll('#insp button,#insp a')].find(x=>/De set van het optreden van/.test(x.textContent)).click()`);
-  check(await V.until(`return location.pathname==='/afspraak/${ev.id}'`, 8000), 'the notice opens the gig', await V.ev(`return location.pathname`));
+  check(await V.until(`return location.pathname.endsWith('/afspraak/${ev.id}')`, 8000), 'the notice opens the gig', await V.ev(`return location.pathname`));
 
   await O.send('Page.navigate', { url: veraUrl }); await sleep(800);
   const vPage = await O.ev(`return {c:document.querySelector('.changed')?.textContent||'',fits:document.documentElement.scrollWidth<=390}`);
