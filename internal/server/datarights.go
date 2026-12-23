@@ -113,6 +113,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("jamvergelijkingen.json", x.Docs["jam_comparisons"])
 	o.json("tips.json", map[string]any{"schakelaar": first(x.Docs["moment_switch"]), "getoond": x.Docs["moment_cards"], "niet_nu": x.Docs["moment_mutes"]})
 	o.json("rondleiding.json", map[string]any{"hoofdstukken": x.Docs["tour_progress"], "uitleg_gezien": x.Docs["help_seen"]})
+	o.json("uitleg.json", map[string]any{"instelling": first(x.Docs["help_setting"]), "geopend": x.Docs["help_seen"]})
 	if err := o.close(); err != nil {
 		slog.Error("my export", "account", m.Account, "err", err)
 	}
@@ -191,6 +192,9 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        stopte, en bij welke plekken de uitleg al openging.
                        De voorbeelden uit de rondleiding worden nergens
                        bewaard.
+  uitleg.json          "Uitleg bij het eerste bezoek": of het aan staat, en
+                       bij welke plekken de uitleg vanzelf openging (alleen
+                       de naam van de plek en wanneer).
   profiel/             je profielfoto per band.
 
 Niet bewaard en dus ook niet hier: e-mail, telefoonnummer, locatie, IP-

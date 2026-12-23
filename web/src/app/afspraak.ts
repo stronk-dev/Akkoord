@@ -194,7 +194,7 @@ function draw() {
   const sec = (b: Block, inner = '') => `<section class="afb ${side.includes(b) ? 'af-side' : 'af-main'}" data-b="${b}"${order(b)}>${inner}</section>`;
   const main = blocks.filter(b => !side.includes(b) && b !== 'strook' && b !== 'afronden'), aside = blocks.filter(b => side.includes(b));
   // A phase with nothing for the main column reads as one column.
-  v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}">
+  v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}" data-kind="${esc(e.kind)}">
     <header class="afhead"></header>
     <div class="row bc-event" hidden></div>
     ${agreement(e)}

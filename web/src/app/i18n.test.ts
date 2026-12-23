@@ -138,6 +138,8 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   for (const k of Object.keys(nl)) if (/^pub\.(part|r\.kind|plot|crew)\./.test(k)) used.add(k);
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
+  // Hoe werkt dit? (help.ts) reads help.{place}.w, .wn, .z1… and .d by the place's id.
+  for (const k of Object.keys(nl)) if (/^help\.\w+\.(w|wn|z\d|d)$/.test(k)) used.add(k);
   // The shell's static markup (localize()).
   for (const m of shell.matchAll(/\sdata-i18n(?:-\w+)?="([\w.]+)"/g)) used.add(m[1]);
   assert.deepEqual([...used].filter(k => !(k in nl) && !(k + '_other' in nl)), [], 'keys used but not in nl.json');

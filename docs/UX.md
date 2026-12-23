@@ -6749,6 +6749,32 @@ itself once something is there, so nobody keeps it up to date.
   missing; a title that exists in any case is skipped, so a second tap makes
   nothing twice. Afterwards they are ordinary pleinen.
 
+## 4n2. Hoe werkt dit? per place (I20, Dec 2026)
+
+Every place has one explanation in four parts from the catalogues
+(`help.{place}.*`): what it is for (bold), when you come here, three to five
+points with the real button names, and what happens next. The component grew
+from the dashed `firststep` block (`web/src/app/help.ts`; which address is
+which place: `helppure.ts`).
+
+- **First visit, new accounts only.** On a new account's first visit of a
+  place the explanation is open; the account remembers it (`help_seen`), so
+  another device does not show it again. Accounts that existed before it
+  landed have the setting off and see only the button.
+- **Then only *Hoe werkt dit?*** (44 px, right-aligned under the place's
+  head) opens it again; *Begrepen* folds it.
+- **An empty place** keeps a short card in place of the thin empty line:
+  the top line, the real first action (*+ Liedje*, *Nieuwe setlijst*, *Kies
+  een liedje*, the first message in Overleg) and *Meer uitleg*. *Laat het
+  zien* joins it when the tour registers its chapters.
+- **One explanation per screen.** A *Tip op het juiste moment* on the page
+  wins and the card waits for the next visit; a card opened by a tap sets
+  the tip aside until *Begrepen*.
+- **Off:** Ik → Instellingen → *Uitleg bij het eerste bezoek*, next to *Tips
+  op het juiste moment*: only the button, and on an empty place the short card.
+- Never on Podium or while Meespelen plays, in dialogs or on public pages.
+  Zoeken and the bell carry the same words folded under *Hoe werkt dit?*.
+
 ## 4o. Pleinen (Dec 2026)
 
 The café is for meeting people. A question worth finding again belongs
