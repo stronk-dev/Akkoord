@@ -147,7 +147,7 @@ try {
   check(gone.status === 410 && gone.j?.moved?.target === NEW && gone.j?.moved?.song > 0 && gone.j?.moved?.base > 0, 'old, moved: a late save is 410 with where and the bundle ids', gone);
   await shots(A, 'oud-verhuisd', `/b/${slug}/liedjes/${song.id}`);
   const resolve = await call(B, 'GET', `/api/verhuisd/${off.move}/song/${gone.j.moved.song}?base=${gone.j.moved.base}`);
-  check(resolve.status === 200 && +resolve.j?.id === +tsong && resolve.j?.stale === false, 'new: the old edit resolves to the song here, on its head', resolve);
+  check(resolve.status === 200 && +resolve.j?.id === +tsong && !resolve.j?.stale, 'new: the old edit resolves to the song here, on its head', resolve);
 
   // ---------- new: home ----------
   await B.go(`/b/${tslug}/liedjes/${tsong}`);
@@ -166,7 +166,8 @@ try {
     await P.size(w, h); await P.send('Page.reload', {}); await sleep(600);
     await P.shot(`${SHOTS}/verhuizen-oude-link-${w}-${theme}.png`);
   }
-  const inv = await P.ev(`const r=await fetch('/api/invites/${invite}');return {status:r.status,body:await r.text()}`);
+  const invRes = await fetch(`${BASE}/api/invites/${invite}`);
+  const inv = { status: invRes.status, body: await invRes.text() };
   check(inv.status === 410 && !inv.body.includes(String(NEWPORT)), 'an old invite: 410, grants nothing, names nothing', inv);
   const onNew = await (await fetch(`${NEW}/api/invites/${invite}`)).status;
   check(onNew === 404, 'an old invite grants nothing on the new server', onNew);

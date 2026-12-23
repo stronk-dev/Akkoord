@@ -58,8 +58,7 @@ export function bandStateText(s: { state: string; reason?: string; closes?: numb
 
 /** A band read-only for a move (V10, DESIGN §9f): which side, and who must act. */
 function moveText(m?: { role: string; state: string; peer?: string }): string {
-  let host = '';
-  try { host = m?.peer ? new URL(m.peer).host : '' } catch { /* no peer */ }
+  const host = m?.peer ?? ''; // the other server's host
   if (m?.role === 'target' && m.state === 'accepted') return uiText('moved.waitOld', { host: host || '?' });
   if (m?.role === 'target') return uiText('moved.received', { host: host || '?' });
   return uiText('moved.fenced');
