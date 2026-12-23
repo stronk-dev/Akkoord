@@ -1,0 +1,108 @@
+// Browser test of a read-only band (S38; DESIGN §6.4, UX §4ab "Refusals say why"):
+//   - Anna (lid) sees the band's create and edit controls while the band is
+//     active: + Liedje, Bewerken and Tekenen on a song, Nieuwe setlijst,
+//     adding to a set, adding to her work list.
+//   - The admin pauses the band (reason admin, with a note): the bar says why
+//     on every page, and none of those controls is offered. The song still
+//     opens, reads and goes on Podium; its text takes no typing; the song's ⋯
+//     has no change in it; a set still opens; writing in Algemeen stays (the
+//     server takes messages on a read-only band).
+//   - Reason plan: the same, with the plan's words in the bar.
+//   - Active again: the controls are back.
+// Phone (390) and desktop (1440), light and dark.
+// usage: node test/e2e/alleenlezen.mjs <baseURL> <invite> <bin> <db>   (see runner.mjs)
+import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, INV, BIN, DB] = process.argv.slice(2);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const SHOTS = process.env.E2E_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const shot = async (p, name) => { if (SHOTS) await p.shot(`${SHOTS}/alleenlezen-${name}.png`) };
+// Offered: in the layout (not display:none anywhere up the tree).
+const shown = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});return !!e&&e.getClientRects().length>0`);
+const bar = p => p.ev(`const b=document.getElementById('bandPausedBar');return b&&!b.hidden&&b.dataset.state==='readonly'?b.textContent:''`);
+const dark = (p, on) => p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+
+try {
+  const A = await newPage(BASE);
+  await A.join(INV, 'Anna');
+  const band = (await call(A, 'GET', '/api/me')).j.workspace.id;
+  const song = (await call(A, 'POST', '/api/songs', { body: 'Title: Havenlicht\nKey: C\n\n[Couplet]\nC        G\nla la la la\n' })).j;
+  const set = (await call(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: [{ song: song.id }] })).j;
+  check(song?.id && set?.id, 'setup: a song and a set', { song, set });
+
+  // One pass over the band's pages: which create and edit controls are offered.
+  const offered = async (w, ro, tag) => {
+    const say = ro ? 'not offered' : 'offered';
+    const want = v => ro ? !v : !!v;
+    await A.go('/liedjes');
+    await A.until(`return !!document.getElementById('sAdd')`);
+    check(want(await shown(A, '#sAdd')), `${tag} ${w}: + Liedje ${say}`);
+    if (ro) await shot(A, `${tag}-liedjes-${w}`);
+    await A.go(`/liedjes/${song.id}`);
+    await A.until(`return document.getElementById('sTitle')?.textContent.includes('Havenlicht')`, 9000);
+    check(await A.ev(`return document.getElementById('sTitle').textContent.includes('Havenlicht')`), `${tag} ${w}: the song opens`);
+    check(want(await shown(A, '#pEdit')), `${tag} ${w}: Bewerken ${say}`);
+    check(await shown(A, '#sStage'), `${tag} ${w}: Podium stays`);
+    check(await A.ev(`return document.getElementById('src').readOnly`) === ro, `${tag} ${w}: the song's text ${ro ? 'takes no typing' : 'is editable'}`);
+    await A.click('#sInfo');
+    const acts = await A.until(`const m=[...document.querySelectorAll('.pop.ctx [data-a]')];return m.length?m.map(b=>b.dataset.a):null`);
+    check(acts && acts.includes('link'), `${tag} ${w}: the song's ⋯ still shares a link`, acts);
+    check(acts && ro === !acts.some(a => ['del', 'tags', 'setlist', 'lyrics'].includes(a)), `${tag} ${w}: the song's ⋯ ${ro ? 'has no change in it' : 'offers changes'}`, acts);
+    if (ro) await shot(A, `${tag}-menu-${w}`);
+    await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
+    if (ro) await shot(A, `${tag}-liedje-${w}`);
+    await A.go('/setlijsten');
+    await A.until(`return !!document.getElementById('lNew')`);
+    check(want(await shown(A, '#lNew')), `${tag} ${w}: Nieuwe setlijst ${say}`);
+    await A.go('/setlijsten/' + set.id);
+    await A.until(`return document.getElementById('lName')?.value==='Zaterdag'||document.body.textContent.includes('Zaterdag')`, 9000);
+    check(await A.ev(`return document.body.textContent.includes('Havenlicht')`), `${tag} ${w}: the set opens with its song`);
+    check(want(await shown(A, '#lAdd')), `${tag} ${w}: adding to the set ${say}`);
+    if (ro) await shot(A, `${tag}-set-${w}`);
+    await A.go('/oefenen');
+    await A.until(`return !!document.getElementById('prAdd')||document.getElementById('vPrac')?.classList.contains('active')`);
+    check(want(await shown(A, '#prAdd')), `${tag} ${w}: adding to the work list ${say}`);
+    await A.go('/overleg');
+    const composer = await A.until(`const f=document.querySelector('.cvf textarea');return !!f&&f.getClientRects().length>0`, 9000);
+    check(composer, `${tag} ${w}: writing in Algemeen stays`);
+    if (ro) await shot(A, `${tag}-overleg-${w}`);
+    if (ro) check(!(await shown(A, '.cvf [data-a=attpic]')) && !(await shown(A, '.cvf [data-a=voice]')), `${tag} ${w}: no attachments or voice notes`);
+  };
+
+  for (const w of [390, 1440]) {
+    await A.size(w, w < 700 ? 844 : 900);
+    await dark(A, false);
+    await offered(w, false, 'active');
+  }
+
+  cli('band', '-id', String(band), '-status', 'readonly', '-reason', 'admin', '-note', 'Even pauze tot januari');
+  for (const w of [390, 1440]) for (const d of [false, true]) {
+    await A.size(w, w < 700 ? 844 : 900);
+    await dark(A, d);
+    await A.go('/liedjes');
+    const b = await A.until(`const b=document.getElementById('bandPausedBar');return b&&!b.hidden&&b.dataset.state==='readonly'&&b.textContent`);
+    check(b && b.includes('Even pauze tot januari'), `paused ${w}${d ? ' dark' : ''}: the bar says why`, b);
+    if (d) { await shot(A, `paused-liedjes-${w}-dark`); await A.go(`/liedjes/${song.id}`); await sleep(600); await shot(A, `paused-liedje-${w}-dark`); await A.go('/setlijsten/' + set.id); await sleep(600); await shot(A, `paused-set-${w}-dark`); continue }
+    await offered(w, true, 'paused');
+  }
+  // The server refuses anyway: the gate offers nothing it would take back.
+  const save = await call(A, 'PUT', `/api/songs/${song.id}`, { body: 'Title: Havenlicht\n\n[Couplet]\nG\nla la', base: song.rev });
+  check(save.status === 403 && save.j?.readonly, 'paused: a song save is refused (403)', save);
+
+  cli('band', '-id', String(band), '-status', 'readonly', '-reason', 'plan');
+  await A.size(390, 844); await dark(A, false);
+  await A.go('/liedjes');
+  check((await A.until(`return document.getElementById('bandPausedBar')?.textContent.includes('plan van deze band')`)) && !(await shown(A, '#sAdd')), 'plan expired: the bar names the plan and + Liedje is not offered', await bar(A));
+
+  cli('band', '-id', String(band), '-status', 'active');
+  for (const w of [390, 1440]) {
+    await A.size(w, w < 700 ? 844 : 900);
+    await A.go('/liedjes');
+    check(await A.until(`return document.getElementById('bandPausedBar')?.hidden!==false`), `active again ${w}: the bar is gone`);
+    await offered(w, false, 'again');
+  }
+  finish();
+} catch (e) { finish(e) }

@@ -224,6 +224,8 @@ const JOBS = {
   alreadygone:    { est: 25,  setup: c => [c.newBand('Dubbelband')] },
   // Band opheffen: lids agree, the 30 days, the wipe (sqlite3 moves the date); a second band shares a space;
   // a 1-on-1 (probation lifted by the CLI) that Anna keeps in no band.
+  // A read-only band offers no create or edit controls (S38): the CLI pauses it (admin, then plan) and lifts it.
+  alleenlezen:    { est: 60,  setup: c => [c.newBand('Pauzeband'), c.bin, c.db] },
   bandclose:      { est: 120, setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.newBand('Vossen'), c.bin, c.db] },
   // Recordings without a band (ownership step 5): rows detached and moved with sqlite3; Femke leaves as aanhang.
   ownrec:         { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
