@@ -129,11 +129,11 @@ try {
   check(/^Kadelicht \(De Golven\) erbij\? Stem hier → https?:\/\/\S+\/stemmen\/\d+-[A-Za-z0-9_-]{24}$/.test(vShared || ''), 'the vote line for the group app, with its link', vShared);
   check(await open(V, vlink), 'signed out, the vote link opens');
   const st = await V.ev(`return document.body.innerText`);
-  check(/Kadelicht erbij\?/.test(st) && /De Golven/.test(st) && /Open · 1 ja · 0 nee · 0 maakt niet uit/.test(st) && /1 van 3 gestemd/.test(st), 'the proposal, its tally and count (Jo proposed: ja)', st.slice(0, 300));
+  check(/Kadelicht erbij\?/.test(st) && /De Golven/.test(st) && /Open · 0 ja · 0 nee · 0 maakt niet uit/.test(st) && /0 van 3 gestemd/.test(st), 'the proposal, its tally and count', st.slice(0, 300));
   check(!/GEHEIM|WALVIS|Wolven|Lakens|Geen antwoord telt niet mee/.test(st), 'no link, message, band or surname; no silence line on a vote', st);
   check(await V.ev(`return [...${row('Noor')}.querySelectorAll('.seg .ch')].map(b=>b.textContent.trim()).join('|')==='Ja|Nee|Maakt niet uit'`), "the app's own choices");
   await V.ev(`${choice('Noor', 0)}.click()`);
-  check(await V.until(`const l=${row('Noor')};return l?.querySelectorAll('.seg .ch')[0].classList.contains('on')&&l.querySelector('.mk')?.textContent==='via de groepslink'&&/2 ja/.test(document.body.innerText)`), 'one tap: Noor ja, via de groepslink; the tally follows');
+  check(await V.until(`const l=${row('Noor')};return l?.querySelectorAll('.seg .ch')[0].classList.contains('on')&&l.querySelector('.mk')?.textContent==='via de groepslink'&&/1 ja/.test(document.body.innerText)&&/1 van 3 gestemd/.test(document.body.innerText)`), 'one tap: Noor ja, via de groepslink; the tally follows');
   await shots(V, 'vote', [[390, 844], [1440, 900]]);
   await V.size(390, 844);
   // Pim signed in votes for Noor: door Pim; Jo's open thread shows it.
