@@ -3259,7 +3259,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rsongpane{max-width:900px;padding:4px 4px 40px}.rsp-head{margin:0 0 8px}.rsp-head h2{margin:2px 0 4px;font-size:22px}
 .rsp-back{display:inline-flex;align-items:center;gap:4px;color:var(--mut);text-decoration:none;min-height:32px}.rsp-back .ic{width:14px;height:14px}
 .rsp-kick{margin:0;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;font-size:11px}
-.rform .rq{font-size:15px}.rmorek summary{cursor:pointer;color:var(--mut);min-height:28px;display:inline-flex;align-items:center}.rmorek .rkinds{margin-top:6px}
+.rform .rq{font-size:15px}.rmorek summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:inline-flex;align-items:center;gap:6px;list-style:none}.rmorek summary::-webkit-details-marker{display:none}.rmorek summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}.rmorek[open] summary::before{transform:rotate(45deg)}.rmorek summary:hover{text-decoration:underline}.rmorek .rkinds{margin-top:6px}
 .sRecs .source-line{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
 .sRecs .rl-when button.source-take{display:inline-flex;align-items:center;justify-content:center;min-height:28px;min-width:28px;padding:0}
 .sRecs .source-take .ic{width:15px;height:15px}
