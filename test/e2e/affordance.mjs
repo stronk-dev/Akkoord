@@ -126,7 +126,7 @@ const SNAP = `
   return out.join('#');
 `;
 
-async function measure(p, name) {
+async function measure(p, name, retry = false) {
   const rows = await p.ev(COLLECT);
   const { root } = await p.send('DOM.getDocument', { depth: 0 });
   const { nodeIds } = await p.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-s45i]' });
@@ -135,13 +135,18 @@ async function measure(p, name) {
   for (let k = 0; k < tagged.length && k < nodeIds.length; k++) {
     const r = tagged[k], nodeId = nodeIds[k];
     const snap = () => p.ev(`const I=${r.i};${SNAP}`);
-    const a = await snap();
-    await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
-    r.hover = (await snap()) !== a;
-    await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible'] });
-    r.ring = (await snap()) !== a;
-    await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+    // A live redraw can replace the node between the query and the force: measure the rest, then retry once.
+    try {
+      const a = await snap();
+      await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+      r.hover = (await snap()) !== a;
+      await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible'] });
+      r.ring = (await snap()) !== a;
+      await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+    } catch { r.stale = true }
   }
+  if (!retry && rows.some(r => r.stale)) { await sleep(800); return measure(p, name, true) }
+  for (const r of rows) if (r.stale) { delete r.hover; delete r.ring } // redrawn twice while measured: no verdict on hover or focus
   return rows;
 }
 
@@ -225,13 +230,18 @@ async function walk(p, pages, all) {
     const ok = await p.until(ready, 9000);
     check(ok, `${name}: the page opens at 1440`, await p.ev(`return location.pathname`));
     if (!ok) { all[name] = { path, open: false, rows: [], bad: [] }; continue }
-    await shots(p, name, path, ready); // before the probe, which may leave the page in another state
-    if (then) await then();
-    await p.ev(`if(!document.getElementById('s45still')){const s=document.createElement('style');s.id='s45still';s.textContent='*,*::before,*::after{transition:none!important;animation:none!important}';document.head.append(s)}`);
-    await sleep(300);
-    const rows = await measure(p, name);
-    if (!then) { const n = errors.length; p.block = true; await probe(p, name, path, rows, ready); p.block = false; errors.length = n } // a blocked request may log an error: not the page's
-    all[name] = { path, rows, bad: report(name, rows) };
+    try {
+      await shots(p, name, path, ready); // before the probe, which may leave the page in another state
+      if (then) await then();
+      await p.ev(`if(!document.getElementById('s45still')){const s=document.createElement('style');s.id='s45still';s.textContent='*,*::before,*::after{transition:none!important;animation:none!important}';document.head.append(s)}`);
+      await sleep(300);
+      const rows = await measure(p, name);
+      if (!then) { const n = errors.length; p.block = true; try { await probe(p, name, path, rows, ready) } finally { p.block = false; errors.length = n } } // a blocked request may log an error: not the page's
+      all[name] = { path, rows, bad: report(name, rows) };
+    } catch (e) {
+      check(false, `${name}: the walk broke: ${e.message.slice(0, 200)}`);
+      all[name] = { path, error: e.message, rows: [], bad: [] };
+    }
   }
 }
 
