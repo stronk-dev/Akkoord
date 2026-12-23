@@ -91,7 +91,8 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   check(await panel(a), 'stage swap 390: Meer opens with the swap section');
   check(await a.ev("return document.querySelector('#stageTools>:not(#stageToolsHead):not([hidden])')?.id==='stageSwap'||[...document.querySelectorAll('#stageTools>:not(#stageToolsHead)')].filter(x=>x.offsetHeight).sort((x,y)=>x.getBoundingClientRect().top-y.getBoundingClientRect().top)[0]?.id==='stageSwap'"), 'stage swap 390: the section is the first thing in Meer');
   check(await a.ev("const t=document.getElementById('stageTools'),l=[...t.querySelectorAll('button')].filter(x=>x.offsetWidth).at(-1);l.scrollIntoView({block:'end'});const r=l.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return l.contains(hit)&&r.bottom<=innerHeight"), 'stage swap 390: the last button of the Meer panel can be scrolled to and tapped');
-  await a.ev("document.getElementById('stageSwap').scrollIntoView({block:'start'})");
+  await a.ev("document.getElementById('stageTools').scrollTop=0");
+  check(await a.ev("const h=document.querySelector('#stageSwap h3').getBoundingClientRect(),hd=document.getElementById('stageToolsHead').getBoundingClientRect();return h.top>=hd.bottom-1&&h.height>0"), 'stage swap 390: the next song\'s line shows under the sheet\'s head');
   await shot(a, 'panel-390');
   await dark(a, true); await shot(a, 'panel-390-dark'); await dark(a, false);
   const swapIn = await a.ev("return document.querySelector('#stageSwap [data-sw-song]')?.dataset.swSong");
