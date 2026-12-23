@@ -322,8 +322,11 @@ try {
   await A.send('Page.bringToFront');
   await A.go('/planner/' + day.slice(0, 7));
   check(await A.until(`return document.querySelectorAll('.pday').length>=28&&document.querySelector('[data-nav=planner]').classList.contains('on')`), 'planner: month grid');
+  // A tap opens the day; the answer is a choice there (G23).
   await A.click(cell);
-  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return p.availability.length===1&&p.availability[0].answer==='kan'`), 'planner: tap = kan');
+  await A.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]')`);
+  await A.click('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');
+  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return p.availability.length===1&&p.availability[0].answer==='kan'`), 'planner: tap the day, Kan = kan');
   await B.send('Page.bringToFront');
   await B.go('/planner/' + day.slice(0, 7));
   check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='1/2'`), 'planner: B sees that A can', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.textContent`));
@@ -344,9 +347,9 @@ try {
   await B.size(1280, 900);
   const pointer = fine => B.ev(`window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(hover:hover) and (pointer:fine)'?{matches:${fine},media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q);document.querySelector('#plHead [data-a=prev]').click();document.querySelector('#plHead [data-a=next]').click()`);
   await pointer(false);
-  check(await B.until(`const l=document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'';return l.includes('tik nog eens')&&!/rechtsklik/i.test(l+document.querySelector('.dn').dataset.tip)`), 'planner, touch: "tik nog eens", no right-click hint', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')`));
+  check(await B.until(`const l=document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'';return l.includes('Tik voor de dag en je antwoord')&&!/rechtsklik/i.test(l+document.querySelector('.dn').dataset.tip)`), 'planner, touch: "Tik voor de dag en je antwoord", no right-click hint', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')`));
   await pointer(true);
-  check(await B.until(`return (document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'').includes('rechtsklik voor het vorige')`), 'planner, mouse: right-click stays a shortcut');
+  check(await B.until(`return (document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'').includes('Klik voor de dag en je antwoord')`), 'planner, mouse: a click opens the day and the answer (G23)');
   await B.ev(`window.matchMedia=window.__mm`);
   await A.send('Page.bringToFront');
   // Roles live in the profile (header name); the planner shows them read-only.
@@ -442,9 +445,10 @@ try {
   check(await A.until(`return document.getElementById('insp').hidden&&!document.querySelector('.pday.sel,.pop.ctx')`), 'planner: right-click deselects the day without leaving a menu over the grid');
   const cell2 = `.pday[data-day="${day}"] .pp[data-part=middag]`;
   await right(A, cell2);
-  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return p.availability.some(a=>a.part==='middag'&&a.answer==='niet')`), 'planner: right-click on a day part = previous answer');
-  await A.click(cell2);
-  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return !p.availability.some(a=>a.part==='middag')`), 'planner: and a tap undoes it');
+  await sleep(400);
+  check(await A.ev(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return !p.availability.some(a=>a.part==='middag')`), 'planner: right-click on a day part leaves the answer (G23)');
+  await A.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await A.until(`return !document.querySelector('.pop.ctx')`);
   await A.click(`.pday[data-day="${day}"] .dn`);
   await A.until(`return !!document.querySelector('.pday.sel')`);
   await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
@@ -452,7 +456,9 @@ try {
   await B.send('Page.bringToFront'); await B.pull();
   check(await B.until(`const c=document.querySelector(${JSON.stringify(cell)});return c.classList.contains('ok')&&c.querySelector('.evb')?.textContent.includes('Optreden 20:30')`), 'planner: B sees green and the gig', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.outerHTML.slice(0,300)`));
   await B.click(cell);
-  check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='2/2'`), 'planner: B taps, 2/2');
+  await B.until(`return !!document.querySelector('#inspB .plkom[data-part=avond] [data-ans=kan]')`);
+  await B.click('#inspB .plkom[data-part=avond] [data-ans=kan]');
+  check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='2/2'`), 'planner: B taps the day, Kan in Kom je?, 2/2');
   await B.ev(`document.querySelector('#plLegend .plexpl').open=true`); // the band's link sits under Uitleg (U80)
   await B.click('#plLegend [data-a=feed]'); await B.click('#inspB [data-f=new]');
   const feed = await B.until(`return document.getElementById('plFeedUrl')?.value`);

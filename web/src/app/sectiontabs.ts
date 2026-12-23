@@ -21,6 +21,7 @@ export function tabPath(me: Me | null, section: Section, value: unknown, phone: 
     case 'agenda':
       if (!player) return;
       if (value === 'maand') return '/planner';
+      if (value === 'week') return '/planner/week';
       if (value === 'geweest') return '/agenda/geweest';
       // Setlists have a separate rail entry on a wide screen.
       if (value === 'sets' && phone) return '/setlijsten';
