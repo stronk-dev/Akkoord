@@ -15999,5 +15999,10 @@
   "hulp.w.beheerBackup": "backup copy restore",
   "hulp.w.beheerToelaten": "admit sign up accounts",
   "hulp.w.beheerModeratie": "moderation reports abuse",
-  "hulp.w.hulp": "help explanation tour how does it work"
+  "hulp.w.hulp": "help explanation tour how does it work",
+  "mention.button": "Mention someone",
+  "mention.caption": "Mention someone · they get a notice",
+  "mention.captionEdit": "Mention someone · an edit sends no notice",
+  "mention.none": "Nobody here is called “{q}”",
+  "mention.who": "You mention {names}"
 }

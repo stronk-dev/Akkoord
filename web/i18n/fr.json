@@ -16141,5 +16141,10 @@
   "hulp.w.beheerBackup": "sauvegarde copie restauration",
   "hulp.w.beheerToelaten": "admettre inscription comptes",
   "hulp.w.beheerModeratie": "modération signalements abus",
-  "hulp.w.hulp": "aide explication visite comment ça marche"
+  "hulp.w.hulp": "aide explication visite comment ça marche",
+  "mention.button": "Mentionner quelqu’un",
+  "mention.caption": "Mentionner quelqu’un · reçoit une notification",
+  "mention.captionEdit": "Mentionner quelqu’un · une modification n’envoie pas de notification",
+  "mention.none": "Personne ici ne s’appelle « {q} »",
+  "mention.who": "Vous mentionnez {names}"
 }

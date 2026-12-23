@@ -15999,5 +15999,10 @@
   "hulp.w.beheerBackup": "backup back-up kopie herstel",
   "hulp.w.beheerToelaten": "toelaten aanmelden accounts",
   "hulp.w.beheerModeratie": "moderatie meldingen misbruik",
-  "hulp.w.hulp": "hulp uitleg rondleiding hoe werkt"
+  "hulp.w.hulp": "hulp uitleg rondleiding hoe werkt",
+  "mention.button": "Iemand noemen",
+  "mention.caption": "Iemand noemen · krijgt een melding",
+  "mention.captionEdit": "Iemand noemen · bij bewerken gaat er geen melding uit",
+  "mention.none": "Niemand hier heet „{q}”",
+  "mention.who": "Je noemt {names}"
 }

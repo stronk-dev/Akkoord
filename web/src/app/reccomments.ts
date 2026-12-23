@@ -12,6 +12,8 @@ import { icon } from './icons.ts';
 import { avatar } from './avatar.ts';
 import { onLive } from './live.ts';
 import { renderBody } from './convtext.ts';
+import { convCss } from './convcss.ts';
+import { mentionAuto, mentionButton, mentionWrap, type MentionPerson } from './mentionfield.ts';
 import { replaceCodes } from './emoji.ts';
 import type { Msg } from './conv.ts';
 import { verb, byPointer } from './touch.ts';
@@ -28,10 +30,25 @@ let timedOnly = false;
 let composer: { at?: number; parent?: number; edit?: number; draft?: string; posting?: boolean } | null = null;
 let focus = 0;
 let player: { path: string; recording: number; refresh(): void } | undefined;
+// Who a comment may tag: the people of the recording's conversation (whom the
+// server tells), or the band before anyone wrote. Also renders posted mentions.
+let people: MentionPerson[] = [];
+let peopleFor = '';
+async function recPeople(): Promise<MentionPerson[]> {
+  const key = `${forRec}:${conv}`;
+  if (peopleFor === key) return people;
+  const r = await api<MentionPerson[]>('GET', conv ? `/api/convs/${conv}/people` : '/api/members', undefined, true);
+  if (`${forRec}:${conv}` !== key) return people;
+  people = r.ok && Array.isArray(r.j) ? r.j.map(p => ({ id: p.id, name: p.name, band: p.band, avatar: p.avatar })) : [];
+  peopleFor = key;
+  return people;
+}
 
 export const comments = () => list;
 export function initComments(h: Host) {
   host = h;
+  convCss(); // posted bodies use the conversation's styles (mentions, code, links)
+  mentionAuto('#rCms .rcf textarea', ta => ({ people: recPeople, me: () => app.me?.id ?? 0, edit: ta.closest<HTMLElement>('form')?.dataset.cf === 'edit' }));
   document.addEventListener('input', e => {
     const t = e.target;
     if (composer && t instanceof HTMLTextAreaElement && t.matches('#rCms .rcf textarea')) composer.draft = t.value;
@@ -80,6 +97,8 @@ export async function loadComments(id: number) {
     if (forRec !== id || ticket !== request) return;
     conv = c.ok && c.j.length ? c.j[0].id : 0;
   }
+  await recPeople();
+  if (forRec !== id || ticket !== request) return;
   if (!conv) { list = []; return }
   // The initial waveform needs the entire time index. Thereafter merge
   // edits and tombstones, overlapping one millisecond at the boundary.
@@ -117,8 +136,8 @@ export function laneHtml(a: number, b: number): string {
 function formHtml(at: number | undefined, value = '', label = uiText('firstchannel.post'), kind = 'new') {
   return `<form class="rcf" data-cf="${kind}">
     ${kind === 'new' ? `<span class="small">${at != null ? `${uiText('uiOpnames.opmerkingBij')} <b class="rtime">${host.clock(at)}</b>` : uiText('uiOpnames.opmerkingOverDeHeleOpname')}</span>` : ''}
-    <textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? 'Reageer…' : uiText('uiOpnames.watValtJeOpBijvoorbeeld')}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(composer?.draft ?? value)}</textarea>
-    <span class="row"><button class="pri sm" type="submit" ${composer?.posting ? 'disabled' : ''}>${label}</button><button class="sm" type="button" data-a="cmcancel">${uiText('firstsub.cancel')}</button></span></form>`;
+    ${mentionWrap(`<textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? 'Reageer…' : uiText('uiOpnames.watValtJeOpBijvoorbeeld')}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(composer?.draft ?? value)}</textarea>`)}
+    <span class="row"><button class="pri sm" type="submit" ${composer?.posting ? 'disabled' : ''}>${label}</button><button class="sm" type="button" data-a="cmcancel">${uiText('firstsub.cancel')}</button>${mentionButton('sm')}</span></form>`;
 }
 
 function itemHtml(c: Cm, reply = false): string {
@@ -128,7 +147,7 @@ function itemHtml(c: Cm, reply = false): string {
     ${avatar(who(c), reply ? 22 : 28)}
     <div class="rcb">
       <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}" data-tip="${uiAttribute('uiOpnames.hierheenSpoelen')}">${host.clock(c.at)}</button>`}${edited}</div>
-      ${editing ? formHtml(c.at, c.body, uiText('firstcard.save'), 'edit') : c.deleted ? `<p class="small"><i>${uiText('uiOpnames.verwijderdeOpmerking')}</i></p>` : `<div class="cvbody">${renderBody(c.body, [], 0, replaceCodes)}</div>`}
+      ${editing ? formHtml(c.at, c.body, uiText('firstcard.save'), 'edit') : c.deleted ? `<p class="small"><i>${uiText('uiOpnames.verwijderdeOpmerking')}</i></p>` : `<div class="cvbody">${renderBody(c.body, people, app.me?.id ?? 0, replaceCodes)}</div>`}
       ${editing ? '' : `<span class="rca">${!reply && !c.deleted ? `<button class="lnk" data-a="cmreply">${uiText('uiOpnames.reageren')}</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">${uiText('firstchannel.edit')}</button><button class="lnk" data-a="cmdel">${uiText('firstday.delete')}</button>` : ''}</span>`}
       ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', 'Reageren', 'reply')}</li>` : ''}</ul>` : ''}
     </div></li>`;

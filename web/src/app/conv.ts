@@ -23,12 +23,13 @@ import { hookKeyboard } from './keyboard.ts';
 
 import { proposeChange, canPropose } from './changeproposal.ts';
 import { t as tr } from './i18n.ts';
+import { mentionField, mentionButton, mentionWrap, fieldOf } from './mentionfield.ts';
 import { esc, api, app, owner, toast, copy, onCtx, menu, nav, full, bp, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatar, picAvatar, rememberAvatars } from './avatar.ts';
 import {
-  renderBody, plainBody, mentionQuery, mentionMatches, insertMention, cardFromHref, mergeMessages, clock, wrapSel, prefixLines, codeBlock, linkSel,
+  renderBody, plainBody, cardFromHref, mergeMessages, clock, wrapSel, prefixLines, codeBlock, linkSel,
   dayKey, dayLabel, continues, firstUnread, LEGACY_REACTIONS, type CardRef, type Edit,
 } from './convtext.ts';
 import { replaceCodes, searchEmoji, shortcodeQuery, nameOf, QUICK, useEmoji, type Emoji } from './emoji.ts';
@@ -112,7 +113,7 @@ const FMT: [key: string, label: string, html: string, keys: string][] = uiTable(
 const fmtNames = (): Record<string, string> => ({ b: tr('talk.fmtBold'), i: tr('talk.fmtItalic'), s: tr('talk.fmtStrike'), code: tr('talk.fmtCode'), pre: tr('talk.fmtCodeBlock'),
   quote: tr('talk.fmtQuote'), ul: tr('talk.fmtList'), ol: tr('talk.fmtNumbered'), link: tr('talk.fmtLink') });
 
-type Ac = { kind: 'mention'; start: number; q: string; list: Person[]; i: number } | { kind: 'emoji'; start: number; q: string; list: Emoji[]; i: number };
+type Ac = { kind: 'emoji'; start: number; q: string; list: Emoji[]; i: number }; // @mentions: mentionfield.ts
 
 /** "om 17:02", "morgen om 17:02" or a date: when the next Mededeling may go. */
 export function nextAnnText(ms: number): string {
@@ -185,6 +186,8 @@ class View implements ConvView {
   messages() { return this.list }
   /** Who "me" is here: my hat in a 1-on-1 (the same in every band), else the band member. */
   meId() { return this.info?.self || app.me?.id || 0 }
+  /** The server reads mentions here (a kanaal has nobody's list of readers). */
+  mentions() { return this.info?.scope !== 'kanaal' }
   /** Did I write m? The server says so per person (a Gesprek is the person's, whatever band they wrote from). */
   isMine(m: Msg) { return m.mine ?? (!!m.author && m.author === this.meId()) }
   ta() { return this.el.querySelector<HTMLTextAreaElement>('.cvf textarea') }
@@ -230,16 +233,18 @@ class View implements ConvView {
               <span class="cvfmt">${FMT.map(([k, , h, keys]) => `<button type="button" class="cvtb" data-fmt="${k}" aria-label="${names[k]}" data-tip="${names[k]}${keys ? ` (${keys.replace('Ctrl', navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')})` : ''}">${h}</button>`).join('')}</span>
               <button type="button" class="cvtb cvaa" data-a="fmt" aria-label="${tr('talk.formatShow')}" aria-expanded="false" data-tip="${tr('talk.format')}">Aa</button>
               <button type="button" class="cvtb" data-a="emoji" aria-label="${uiAttribute('uiOverleg.emoji')}" data-tip="${tr('talk.emojiTip')}">${icon('smile')}</button>
+              ${this.mentions() ? mentionButton('cvtb') : ''}
               ${c.announce != null && !closed ? annButton(c.announce) : ''}
               ${att ? `<button type="button" class="cvtb" data-a="attpic" aria-label="${tr('talk.attachPhotoAdd')}" data-tip="${tr('talk.attachPhotoAdd')}">${icon('image')}</button>
               <button type="button" class="cvtb" data-a="attfile" aria-label="${tr('talk.attachFileAdd')}" data-tip="${tr('talk.attachFileAdd')}">${icon('file')}</button>` : ''}
               ${cards ? `<button type="button" class="cvtb cvshare" data-a="share" data-tip="${tr('talk.shareTip')}">${icon('share')}<span>${tr('talk.share')}</span></button>` : ''}
             </div>
-            <div class="cvta"><textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? tr('talk.messageTo', { name: c.title || tr('talk.theConversation') }))}" aria-label="${tr('talk.message')}" aria-describedby="cvhint${c.id}">${esc(draft)}</textarea>
+            <div class="cvta">${mentionWrap(`<textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? tr('talk.messageTo', { name: c.title || tr('talk.theConversation') }))}" aria-label="${tr('talk.message')}" aria-describedby="cvhint${c.id}">${esc(draft)}</textarea>`)}
               ${att ? `<button type="button" class="cvtb cvmic" data-a="voice" aria-label="${tr('talk.voiceRecord')}" data-tip="${tr('talk.voiceRecord')}">${icon('mic')}</button>` : ''}
               <button class="pri cvsend" aria-label="${tr('talk.send')}" data-tip="${tr('talk.send')}">${icon('send')}</button></div>
             <div class="cvac pop" role="listbox" hidden></div>
           </div>
+          <p class="mfwho small" hidden></p>
           <p class="cvhint small" id="cvhint${c.id}">${touch() ? '' : tr('talk.hint')}</p>
         </form>`}
       </div>
@@ -256,6 +261,7 @@ class View implements ConvView {
         form.ondrop = e => { form.classList.remove('drop'); const fs = [...(e.dataTransfer?.files ?? [])]; if (fs.length) { e.preventDefault(); this.pick(fs) } };
       }
       ta.onblur = () => setTimeout(() => { if (document.activeElement !== ta) { this.ac = null; this.drawAc() } }, 150);
+      if (this.mentions()) mentionField(ta, { people: () => this.loadPeople(), me: () => this.meId(), who: this.el.querySelector<HTMLElement>('.cvf .mfwho') });
       this.grow(ta);
     }
   }
@@ -340,7 +346,7 @@ class View implements ConvView {
     if (m.deleted) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>${uiText('uiOverleg.verwijderdBericht')}</i></p></div></li>`;
     if (m.moderated || m.blocked) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del${m.moderated ? ' modhid' : ' blk'}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>${m.moderated ? uiText('uiOverleg.verborgenDoorBeheerNaEen') : uiText('uiOverleg.berichtVanIemandDieJe')}</i></p></div></li>`;
     if (this.editing === m.id) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} editing">${gutter}<div class="cvmb">${head}<form class="tkedit cvedit" data-c="${m.id}">
-      <textarea name="t" rows="2" maxlength="4000" aria-label="${uiAttribute('uiOverleg.berichtBewerken')}">${esc(m.body)}</textarea>
+      ${mentionWrap(`<textarea name="t" rows="2" maxlength="4000" aria-label="${uiAttribute('uiOverleg.berichtBewerken')}">${esc(m.body)}</textarea>`)}
       <div class="row"><button class="sm pri">${uiText('firstday.save')}</button><button type="button" class="sm" data-a="ccancel">${uiText('firstsub.cancel')}</button><span class="small">${touch() ? '' : uiText('uiOverleg.enterOpslaanEscAnnuleren')}</span></div></form></div></li>`;
     const people = this.people ?? [];
     const quote = m.quote ? `<button type="button" class="cvq" data-a="jump" data-to="${m.parent}" aria-label="${uiAttribute('uiOverleg.antwoordOp')} ${esc(m.quote.author)}${uiAttribute('uiOverleg.naarDatBericht')}">${icon('reply')} <b>${esc(m.quote.author)}</b> <span>${m.quote.deleted ? '<i>verwijderd bericht</i>' : esc(plainBody(m.quote.body).slice(0, 140))}</span></button>` : '';
@@ -437,7 +443,7 @@ class View implements ConvView {
     return this.people;
   }
 
-  // ---------- autocomplete: @mentions and :shortcodes: ----------
+  // ---------- autocomplete: :shortcodes: (@mentions: the shared field, mentionfield.ts) ----------
   async autocomplete(ta: HTMLTextAreaElement) {
     const caret = ta.selectionStart ?? ta.value.length;
     const sq = shortcodeQuery(ta.value, caret);
@@ -447,12 +453,7 @@ class View implements ConvView {
       this.drawAc();
       return;
     }
-    const q = mentionQuery(ta.value, caret);
-    if (!q) { if (this.ac) { this.ac = null; this.drawAc() } return }
-    const ps = await this.loadPeople();
-    const list = mentionMatches(ps.filter(p => p.id !== this.meId()), q.q);
-    this.ac = list.length ? { kind: 'mention', ...q, list, i: 0 } : null;
-    this.drawAc();
+    if (this.ac) { this.ac = null; this.drawAc() }
   }
   drawAc() {
     const box = this.el.querySelector<HTMLElement>('.cvac');
@@ -460,22 +461,16 @@ class View implements ConvView {
     const ac = this.ac;
     box.hidden = !ac;
     if (!ac) { box.innerHTML = ''; return }
-    box.setAttribute('aria-label', ac.kind === 'emoji' ? 'Emoji' : 'Noemen');
-    box.innerHTML = ac.kind === 'emoji'
-      ? ac.list.map((e, i) => `<button type="button" role="option" class="${i === ac.i ? 'on' : ''}" aria-selected="${i === ac.i}" data-acpick="${i}"><span class="e">${e.e}</span> :${esc(e.code)}:</button>`).join('')
-      : ac.list.map((p, i) => `<button type="button" role="option" class="${i === ac.i ? 'on' : ''}" aria-selected="${i === ac.i}" data-acpick="${i}">${avatar(p, 18)} ${esc(p.name)}${p.band ? ` <span class="small">${esc(p.band)}</span>` : ''}</button>`).join('');
+    box.setAttribute('aria-label', 'Emoji');
+    box.innerHTML = ac.list.map((e, i) => `<button type="button" role="option" class="${i === ac.i ? 'on' : ''}" aria-selected="${i === ac.i}" data-acpick="${i}"><span class="e">${e.e}</span> :${esc(e.code)}:</button>`).join('');
   }
   pickAc(i: number) {
     const ta = this.ta(), ac = this.ac;
     if (!ta || !ac) return;
-    let r: { text: string; caret: number };
-    if (ac.kind === 'mention') r = insertMention(ta.value, ac, ac.list[i].name);
-    else {
-      const e = ac.list[i].e, end = ac.start + 1 + ac.q.length;
-      useEmoji(e);
-      r = { text: ta.value.slice(0, ac.start) + e + ' ' + ta.value.slice(end), caret: ac.start + e.length + 1 };
-    }
-    ta.value = r.text; ta.focus(); ta.setSelectionRange(r.caret, r.caret);
+    const e = ac.list[i].e, end = ac.start + 1 + ac.q.length;
+    useEmoji(e);
+    const r = { text: ta.value.slice(0, ac.start) + e + ' ' + ta.value.slice(end), caret: ac.start + e.length + 1 };
+    ta.value = r.text; fieldOf(ta)?.refresh(); ta.focus(); ta.setSelectionRange(r.caret, r.caret);
     this.ac = null; this.drawAc(); this.grow(ta); this.saveDraft(ta);
   }
 
@@ -641,6 +636,7 @@ class View implements ConvView {
     if (!ta) return;
     ta.style.height = Math.min(ta.scrollHeight + 2, innerHeight * 0.4) + 'px';
     ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    if (this.mentions()) mentionField(ta, { people: () => this.loadPeople(), me: () => this.meId(), edit: true });
     ta.onkeydown = e => {
       if (e.key === 'Escape') { e.preventDefault(); this.editing = 0; this.redraw(true); this.ta()?.focus() }
       else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch()) { e.preventDefault(); ta.form?.requestSubmit() }
@@ -740,7 +736,7 @@ class View implements ConvView {
       return;
     }
     if (announcing && this.info) { this.info.announce = r.j.created_at + 24 * 3600e3; this.announcing = false; this.drawAnn(); toast(uiText('uiOverleg.mededelingVerstuurdIedereenInHet'), 4000, 'nod') }
-    ta.value = ''; this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
+    ta.value = ''; fieldOf(ta)?.refresh(); this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
     try { localStorage.removeItem(this.draftKey) } catch { /* ok */ }
     this.put(r.j);
     this.scrollEnd();
@@ -806,7 +802,7 @@ class View implements ConvView {
     const c = card ? { kind: card.kind, id: card.id, ...(card.chapter ? { chapter: card.chapter } : {}) } : undefined;
     this.picked = [];
     await queue(this.id, text, items, this.replyTo?.id, c);
-    ta.value = ''; this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
+    ta.value = ''; fieldOf(ta)?.refresh(); this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
     try { localStorage.removeItem(this.draftKey) } catch { /* ok */ }
     this.scrollEnd();
   }

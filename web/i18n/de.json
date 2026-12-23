@@ -15999,5 +15999,10 @@
   "hulp.w.beheerBackup": "Backup Sicherung Kopie Wiederherstellung",
   "hulp.w.beheerToelaten": "zulassen anmelden Konten",
   "hulp.w.beheerModeratie": "Moderation Meldungen Missbrauch",
-  "hulp.w.hulp": "Hilfe Erklärung Rundgang wie funktioniert"
+  "hulp.w.hulp": "Hilfe Erklärung Rundgang wie funktioniert",
+  "mention.button": "Jemanden erwähnen",
+  "mention.caption": "Jemanden erwähnen · bekommt eine Benachrichtigung",
+  "mention.captionEdit": "Jemanden erwähnen · beim Bearbeiten geht keine Benachrichtigung raus",
+  "mention.none": "Hier heißt niemand „{q}“",
+  "mention.who": "Du erwähnst {names}"
 }
