@@ -163,6 +163,10 @@ type Member struct {
 	// coach): reads and comments, never votes, no money, no line-up. Filled
 	// by session lookups and Members; true only with tier invaller (or wacht).
 	Coach bool `json:"coach,omitempty"`
+	// Seat: nobody signs in as this member yet (an imported band's person,
+	// V06), until someone claims it with a seat claim (seatclaim.go).
+	// Filled by Members. Says nothing about which members are one person.
+	Seat bool `json:"seat,omitempty"`
 }
 
 // ErrNoBand: the session is valid but its account is not a member of the
@@ -260,7 +264,7 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier,
 		CASE WHEN m.tier IN ('invaller', 'wacht') THEN coalesce(m.invaller_until, '') ELSE '' END, m.invaller_after,
-		EXISTS(SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL), m.coach FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+		EXISTS(SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL), m.coach, m.account_id IS NULL FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -269,7 +273,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	for rows.Next() {
 		var m Member
 		m.MemberRoles = emptyRoles()
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.InvallerUntil, &m.InvallerAfter, &m.Memoriam, &m.Coach); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.InvallerUntil, &m.InvallerAfter, &m.Memoriam, &m.Coach, &m.Seat); err != nil {
 			rows.Close()
 			return nil, err
 		}

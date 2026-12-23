@@ -32,6 +32,7 @@ import { t as titleText } from './i18n.ts';
 import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim, refreshOtherSeats, redrawOtherSeats } from './reclaim.ts';
+import { startSeatClaim } from './seatclaim.ts';
 import { secListHtml, secBackHtml, setSums, secPhone, type SecRow } from './seclist.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, tierLabel, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type TierLabel, type CtxItem, may } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid, redrawJoined } from './links.ts';
@@ -61,7 +62,7 @@ import { overviewTiles, readyPointer, ledenSum, potSum, podiumSum, gearSum, pagi
 import { tile, tiles, style as tileStyle } from './tiles.ts';
 import { afspraakPath } from './afspraakpure.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean; /** the coach label on the invaller tier (DESIGN §10.2 "Coach") */ coach?: boolean }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean; /** the coach label on the invaller tier (DESIGN §10.2 "Coach") */ coach?: boolean; /** nobody signs in as this seat yet (an imported band, V12) */ seat?: boolean }
 /** The member's tier as Leden shows it: Coach for an invaller with the coach label. */
 const labelOf = (m: Member): TierLabel => tierLabel(m.tier, m.coach);
 /** The quiet mark by the name of someone in memoriam (DESIGN §10.2d). */
@@ -250,7 +251,7 @@ function gallery(id: number) {
 function memberRows(id: number) {
   const on = online();
   return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="${esc(m.name)}${m.id === id ? ` ${uiText('firstcard.me')}` : ''}: profiel en acties">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? `<span class="small">${uiText('firstcard.me')}</span>` : ''}${isNew(m) ? `<span class="badge">${uiText('plays.new')}</span>` : ''}</span>
-      <span class="small mroles">${roleText(m)}${on.has(m.id) ? ' · online' : ''}</span></span>
+      <span class="small mroles">${rolesLine(m, on)}</span></span>
     <span class="mtier" data-slot="tier">${tierWord(m)}</span>${icon('right')}</button></li>`).join('');
 }
 
@@ -259,9 +260,12 @@ function presenceRows() {
   const on = online();
   for (const li of document.querySelectorAll<HTMLElement>('#bLeden .members li[data-mid]')) {
     const m = members.find(x => x.id === +li.dataset.mid!), line = li.querySelector('.mroles');
-    if (m && line) line.innerHTML = roleText(m) + (on.has(m.id) ? ' · online' : '');
+    if (m && line) line.innerHTML = rolesLine(m, on);
   }
 }
+
+/** A row's second line: an unclaimed seat says so first (V12), then the roles and presence. */
+const rolesLine = (m: Member, on: Set<number>) => (m.seat ? `<span class="mseat" data-seat="${m.id}">${uiText('seat.label')}</span> · ` : '') + roleText(m) + (on.has(m.id) ? ' · online' : '');
 
 /** The tier as a word on the row: the pill (Lid too), an invaller's end date, a raise that waits. */
 function tierWord(m: Member) {
@@ -770,6 +774,8 @@ function bandCss() {
 #inspB .mcardp .macts{display:grid;gap:6px;margin-top:16px}
 #inspB .mcardp .macts .btn{justify-content:flex-start;gap:8px;min-height:42px}
 #inspB .mcardp .macts .mrm{color:light-dark(#a11e18,#ff9789)}
+#bLeden .mseat{font-style:italic}
+#inspB .mcardp .mseatnote{margin:8px 0 0;padding:8px 12px;border:1px dashed var(--line);border-radius:12px}
 #inspB .mcardp .mquiet{display:grid;gap:6px;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}#inspB .mcardp .mquiet h3,#inspB .mcardp .mquiet p{margin:0}
 #inspB .mcardp .mquietacts{display:grid;gap:6px}#inspB .mcardp .mquietacts .btn{justify-content:flex-start;gap:8px;min-height:42px}
 #bBand .lnblock{display:grid;gap:6px;margin:6px 0 16px}
@@ -804,15 +810,17 @@ let cardOf = 0; // the member whose card is open
 function memberActions(m: Member): CtxItem[] {
   const me = m.id === app.me?.id, lid = may('beheer');
   const out: CtxItem[] = me ? [{ label: uiText('uiBand.mijnProfielEnRollenBewerken'), icon: 'pencil', run: () => nav('/ik/profiel') }] : [];
+  // An unclaimed seat (V12): a lid hands one person its link; nobody to message or reclaim yet.
+  if (m.seat && lid && !m.memoriam) out.push({ label: uiText('seat.claimAction'), icon: 'link', hint: uiText('seat.claimHint'), run: () => void startSeatClaim(m, () => void refreshMembers(true)) });
   if (!me && lid && !m.memoriam && (m.tier??'lid')==='lid') out.push({label:uiText('set.roles'),icon:'pencil',run:async()=>{
     if(tab!=='leden') {nav('/band/leden#bezetting');return}
     const edit = document.querySelector<HTMLElement>('#bLineup [data-lineup-band]');
     if(edit){edit.dataset.focus=String(m.id);edit.click()}
   }});
   // Bericht (K50): a one-on-one with a bandmate, between lids and invallers.
-  if (!me && full() && !m.memoriam && (m.tier ?? 'lid') !== 'wacht' && (m.tier === 'lid' || m.tier === 'invaller' || !m.tier)) out.push({ label: uiText('firstcard.message'), icon: 'chat', hint: uiText('uiBand.eenGesprekMetJullieTwee'), run: () => void messageBandmate(m.id) });
+  if (!me && !m.seat && full() && !m.memoriam && (m.tier ?? 'lid') !== 'wacht' && (m.tier === 'lid' || m.tier === 'invaller' || !m.tier)) out.push({ label: uiText('firstcard.message'), icon: 'chat', hint: uiText('uiBand.eenGesprekMetJullieTwee'), run: () => void messageBandmate(m.id) });
   out.push(...memberLineupItems(m));
-  if (!me && lid && m.tier !== 'wacht') out.push({ label: uiText('uiBand.lidTerugkoppelen'), icon: 'key', hint: uiText('uiBand.toegangKwijtNa72Uur'), run: () => {
+  if (!me && !m.seat && lid && m.tier !== 'wacht') out.push({ label: uiText('uiBand.lidTerugkoppelen'), icon: 'key', hint: uiText('uiBand.toegangKwijtNa72Uur'), run: () => {
     if (tab !== 'leden') nav('/band/leden');
     startReclaim(m);
   } });
@@ -860,6 +868,7 @@ function memberPanel(m: Member, focus?: string) {
   b.innerHTML = `<div class="prof mcardp" data-card="${m.id}"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
     <span class="small">${on ? uiText('uiBand.heeftAkkoordNuOpen2') : uiText('uiBand.nuNietOnline')}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${m.memoriam ? memoriamMark : tierPill(labelOf(m), true)}</div>
     ${quietBox(m)}
+    ${m.seat ? `<p class="small mseatnote" data-seat-note>${esc(uiText(may('beheer') ? 'seat.cardNoteLid' : 'seat.cardNote', { name: m.name }))}</p>` : ''}
     <p class="small">${esc(TIER_HINT[labelOf(m)])}</p>
     <h3>${uiText('set.roles')}</h3><p>${roleText(m)}</p>
     ${tierControl(m)}
