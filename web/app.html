@@ -874,6 +874,9 @@ textarea#src:focus-visible{outline:none}
 .pday{position:relative;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:27px 5px 5px;display:flex;flex-direction:column;gap:3px;min-height:128px;transition:background .12s,box-shadow .12s,transform .08s}
 .pday .dn{position:absolute;inset:0;z-index:0;width:100%;height:100%;min-height:0;border:0;margin:0;background:none;border-radius:inherit;padding:5px 7px;display:flex;align-items:flex-start;gap:4px;font:inherit;font-weight:700;font-size:13.5px;color:inherit;cursor:pointer;text-align:start;box-shadow:none}
 .pday .dn:focus-visible{outline:none}
+.pday .dn{overflow:hidden}.pday .dno{min-width:0;white-space:nowrap}
+/* A narrow cell (the list beside the month) keeps only the › of Openen. */
+.pday{container-type:inline-size}@container (max-width:92px){.pday .dno .dnot{display:none}}
 .pday:has(.dn:focus-visible){outline:3px solid var(--sup);outline-offset:2px;z-index:1}
 .pday .dnn{line-height:19px;padding:0 3px;border-radius:6px}
 .pday .dno{margin-left:auto;display:inline-flex;align-items:center;gap:1px;font-size:11.5px;font-weight:600;color:var(--sup);opacity:0;line-height:19px}.pday .dno .ic{width:12px;height:12px}
@@ -2578,6 +2581,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   html body :is(button,a.btn,[role=button],[role=tab],summary){min-width:44px}
   /* The month's day-part bars on a phone are no target of their own: the whole day is (G24). */
   html body .plgrid .pday .pp{min-height:8px;min-width:0}
+  html body .plgrid .pday .dn{min-width:0}
   /* Components whose own rules outweigh the line above, and links that are a row's target (O22).
      The list holds id selectors, so it outweighs every class rule of a component. */
   html body :is(.litems .t,.litems button.key,.litems .slotTempo,.sRecs .sr-a .sm,#vReh .jlinks button,#vReh .jlinks .btn,
