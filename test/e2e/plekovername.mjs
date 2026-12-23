@@ -70,7 +70,7 @@ try {
   await R.ev(`document.querySelector('#bLeden [data-person="${JULES}"]').scrollIntoView({block:'center'})`);
   await shots(R, 'leden-390');
   let card = await openCard(R, JULES);
-  check(!(await R.ev(`return /Nu niet online|lid sinds/.test(document.querySelector('#inspB .mcardp .prhead').textContent)`)), 'a seat\'s card claims no presence and no joining date');
+  check(await R.ev(`const h=document.querySelector('#inspB .mcardp .prhead').textContent;return !/Nu niet online|lid sinds/.test(h)&&/Nog niet overgenomen/.test(h)`), 'a seat\'s card says Nog niet overgenomen and claims no presence or joining date');
   check(/Nog niemand logt in als Jules/.test(card?.note) && card.acts.some(a => /Plek laten overnemen/.test(a)) && !card.acts.some(a => /Bericht|terugkoppelen/i.test(a)),
     'Jules\'s card: nobody signs in as Jules yet, Plek laten overnemen…, no Bericht or Lid terugkoppelen', card);
   await shots(R, 'card-390');

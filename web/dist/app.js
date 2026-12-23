@@ -11557,7 +11557,7 @@ Repeteren
     <div class="row mquietacts"><button type="button" class="btn pri" data-quiet-ask>${k("chat")} ${n("drift.askBtn")}</button>
       <button type="button" class="btn" data-quiet-lower="${i}">${k("users")} ${n(i==="invaller"?"drift.toInvaller":"drift.toAanhang")}</button>
       <button type="button" class="btn" data-quiet-until>${k("calendar")} ${n("drift.until")}</button></div></section>`}async function w4t(e){if((e.tier??"lid")==="lid"){let t=await M("PUT",`/api/members/${e.id}/tier`,{tier:"invaller"});if(!t.ok){T(t.j?.pending?n("drift.pending"):n("firstchannel.saveError"),6e3,"shake");return}if(t.status===202){T(n("drift.pending"),6e3,"nod");return}e.tier="invaller"}Qg=e.id,ib(e,"#untilDate"),AV(!0)}function ib(e,t){let a=Qg,i=z$,r=qt(e.name,()=>{YD=0,Qg=0,z$=null});YD=e.id,Qg=a,z$=i?.id===e.id?i:null;let s=OV().has(e.id),o=Git(e),l=(d,c)=>d==="-"?"":`<button type="button" class="btn" data-ci="${c}"${d.hint?` data-tip="${p(d.hint)}"`:""}>${d.icon?k(d.icon):""} ${p(d.label)}</button>`;r.innerHTML=`<div class="prof mcardp" data-card="${e.id}"><div class="prhead">${bn(e,96,"prav")}<b>${p(e.name)}</b>
-    ${e.seat?"":`<span class="small">${s?n("uiBand.heeftAkkoordNuOpen2"):n("uiBand.nuNietOnline")}${e.joined?" · lid sinds "+XIt(e.joined):""}</span>`}${e.memoriam?JQ:K5(XD(e),!0)}</div>
+    ${e.seat?`<span class="small">${n("seat.label")}</span>`:`<span class="small">${s?n("uiBand.heeftAkkoordNuOpen2"):n("uiBand.nuNietOnline")}${e.joined?" · lid sinds "+XIt(e.joined):""}</span>`}${e.memoriam?JQ:K5(XD(e),!0)}</div>
     ${v4t(e)}
     ${e.seat?`<p class="small mseatnote" data-seat-note>${p(n(je("beheer")?"seat.cardNoteLid":"seat.cardNote",{name:e.name}))}</p>`:""}
     <p class="small">${p(nL[XD(e)])}</p>

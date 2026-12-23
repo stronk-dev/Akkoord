@@ -866,7 +866,7 @@ function memberPanel(m: Member, focus?: string) {
   const on = online().has(m.id), acts = memberActions(m);
   const btn = (it: CtxItem, i: number) => it === '-' ? '' : `<button type="button" class="btn" data-ci="${i}"${it.hint ? ` data-tip="${esc(it.hint)}"` : ''}>${it.icon ? icon(it.icon) : ''} ${esc(it.label)}</button>`;
   b.innerHTML = `<div class="prof mcardp" data-card="${m.id}"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
-    ${m.seat ? '' : `<span class="small">${on ? uiText('uiBand.heeftAkkoordNuOpen2') : uiText('uiBand.nuNietOnline')}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>`}${m.memoriam ? memoriamMark : tierPill(labelOf(m), true)}</div>
+    ${m.seat ? `<span class="small">${uiText('seat.label')}</span>` : `<span class="small">${on ? uiText('uiBand.heeftAkkoordNuOpen2') : uiText('uiBand.nuNietOnline')}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>`}${m.memoriam ? memoriamMark : tierPill(labelOf(m), true)}</div>
     ${quietBox(m)}
     ${m.seat ? `<p class="small mseatnote" data-seat-note>${esc(uiText(may('beheer') ? 'seat.cardNoteLid' : 'seat.cardNote', { name: m.name }))}</p>` : ''}
     <p class="small">${esc(TIER_HINT[labelOf(m)])}</p>
