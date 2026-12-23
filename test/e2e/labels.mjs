@@ -4,7 +4,8 @@
 // (empty when all is well), with enough sizes to see why.
 
 /** Clipped: every visible element inside `sel` whose content is wider than
- * its box (text cut off, with or without an ellipsis). An element marked
+ * its box (text cut off, with or without an ellipsis), or a button whose
+ * lines run past its bottom. An element marked
  * data-trunc holds the person's own words (a song title, a device name),
  * which may end in an ellipsis because its control names them in full. */
 export const clipped = sel => `const root=document.querySelector(${JSON.stringify(sel)});if(!root)return ['no '+${JSON.stringify(sel)}];
@@ -14,6 +15,7 @@ export const clipped = sel => `const root=document.querySelector(${JSON.stringif
     const s=getComputedStyle(e);if(s.display==='inline'||s.display==='contents'||s.visibility==='hidden')continue;
     if(!e.textContent.trim()||e.clientWidth<=1||e.closest('[data-trunc]'))continue;
     if(e.scrollWidth>e.clientWidth+1)out.push((e.id||e.className||e.tagName)+':'+e.clientWidth+'<'+e.scrollWidth);
+    else if(e.tagName==='BUTTON'&&e.scrollHeight>e.clientHeight+1)out.push((e.id||e.className)+':h'+e.clientHeight+'<'+e.scrollHeight);
   }
   return out`;
 
