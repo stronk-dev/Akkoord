@@ -29,6 +29,7 @@ type manifest struct {
 	Snapshots []snapshot `json:"snapshots"`
 	Ink       []ink      `json:"ink"`
 	Assets    []asset    `json:"assets"`
+	Own       []own      `json:"own,omitempty"`
 	Omitted   omissions  `json:"omitted"`
 	Blocked   conflicts  `json:"blocked"`
 }
@@ -139,6 +140,24 @@ type asset struct {
 	Taken int64      `json:"taken,omitempty"` // photo, video: capture time, unix ms
 	Rec   *recDetail `json:"rec,omitempty"`   // recordings only
 	File  blob       `json:"file"`
+}
+
+// own is personal material a member took along by their own consent (V14):
+// a private recording, a personal grip collectie or their private pen on a
+// song. It is the person's alone: the target holds it for their seat and
+// shows it to nobody until that seat's claim is settled. Ordered by person,
+// then kind (recording, grips, ink), then the source's order.
+type own struct {
+	ID     int64      `json:"id"`
+	Person int64      `json:"person"`
+	Kind   string     `json:"kind"`           // recording, grips, ink
+	Song   int64      `json:"song,omitempty"` // ink: the song; recording: a song root
+	Name   string     `json:"name,omitempty"` // recording, grips
+	At     int64      `json:"at"`
+	Day    string     `json:"day,omitempty"` // recording: the night
+	Part   string     `json:"part,omitempty"`
+	Rec    *recDetail `json:"rec,omitempty"` // recordings only: no set, take or aanhang
+	File   blob       `json:"file"`
 }
 
 // recDetail is a recording's own data and its edit document. Derived files

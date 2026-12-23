@@ -16,6 +16,7 @@ import { roleIcon } from './roleicon.ts';
 import { row, setOpen } from './settingsui.ts';
 import { t } from './i18n.ts';
 import { normIban } from './ibanpure.ts';
+import { carryRowHtml, loadCarry, carryChange } from './carry.ts';
 
 export const SIDE = 256; // stored picture size (px, square)
 export const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -39,7 +40,7 @@ export async function showProfile() {
   if (!app.me) return;
   // The band's member list only for who is in it: a former member or someone waiting has no roles to pick from.
   const inBand = tier() === 'lid' || tier() === 'invaller' || tier() === 'aanhang';
-  const [me, ms, rek] = await Promise.all([api('GET', '/api/me'), inBand ? api<{ id: number; avatar?: number; roles?: string[] }[]>('GET', '/api/members') : null, api<MyIban>('GET', '/api/me/rekening')]);
+  const [me, ms, rek] = await Promise.all([api('GET', '/api/me'), inBand ? api<{ id: number; avatar?: number; roles?: string[] }[]>('GET', '/api/members') : null, api<MyIban>('GET', '/api/me/rekening'), loadCarry()]);
   if(request!==profileRequest||member!==app.me?.id||writingRoles)return;
   myIban = rek.ok ? rek.j : null;
   // In place: the other groups of Instellingen compare app.me by identity while they load (account.ts).
@@ -82,6 +83,7 @@ function draw() {
         <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="${uiAttribute('uiIk.andereRol')}" aria-label="${uiAttribute('uiIk.andereRolToevoegen')}" required><button class="sm" type="submit" value="usual">${uiText('uiIk.vast')}</button><button class="sm" type="submit" value="sometimes">${uiText('uiIk.soms')}</button></form>` })
       + row({ id: 'jij-brings', label: t('set.brings'), words: 'meenemen spullen versterker', editor: '<div id="prBrings"></div>' }) : '')
     + row({ id: 'jij-iban', label: t('iban.row'), valueId: 'prIbanVal', value: ibanValue(), words: t('iban.rowWords'), editor: ibanEditor() })
+    + carryRowHtml()
     + (tier() === 'invaller' && !may('bezetting') ? `<p class="small" id="prRolesCoach">${uiText('coach.noRoles')}</p>` : '')
     + (others.length ? `<p class="small">${t('set.otherBands', { bands: others.map(b => esc(b.name)).join(', ') })} ${others.map(b => `<a href="/b/${esc(b.slug)}/ik/instellingen#jij" data-band-link>${t('set.toBand', { band: esc(b.name) })}</a>`).join(' · ')}</p>` : '');
   if (plays()) fillRoles(me);
@@ -264,6 +266,7 @@ async function click(e: MouseEvent) {
 async function change(e: Event) {
   const t = e.target as HTMLInputElement;
   if (t.id === 'prFile' || t.id === 'prCam') { const f = t.files?.[0]; t.value = ''; if (f) await upload(f); return }
+  if (await carryChange(t)) return;
   if (t.id === 'prName') {
     const r = await api('PATCH', '/api/me', { name: t.value });
     if (r.ok) { app.me = { ...app.me!, ...r.j }; emit('me'); toast(uiText('uiIk.naamOpgeslagen')) } else toast(uiText('uiIk.naamOpslaanLukteNiet'));

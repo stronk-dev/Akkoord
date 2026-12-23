@@ -499,6 +499,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.cardRecRoutes(mux)
 	s.ownRecRoutes(mux)
 	s.ownNotesLeftRoutes(mux) // Ik → Eigen aantekeningen (ownnotesleft.go, E93)
+	s.carryRoutes(mux)        // Ik → Instellingen → Als de band verhuist (carry.go, V14)
 	s.releaseRoutes(mux)      // releases (releases.go)
 	s.postRoutes(mux)         // a band's channel: posts and replies (posts.go)
 	s.publicRoutes(mux, proxy)

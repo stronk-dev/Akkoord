@@ -438,7 +438,10 @@ func (e *exporter) collect() error {
 	if err != nil {
 		return err
 	}
-	return e.assets(songs, people, sets, items)
+	if err := e.assets(songs, people, sets, items); err != nil {
+		return err
+	}
+	return e.own(songs, people, members)
 }
 
 func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]int) error {
@@ -656,6 +659,9 @@ func (e *exporter) write(dest string) (string, *counts, error) {
 	for i := range m.Assets {
 		fill(&m.Assets[i].File)
 	}
+	for i := range m.Own {
+		fill(&m.Own[i].File)
+	}
 	raw, err := json.Marshal(m)
 	if err == nil {
 		_, err = put("manifest.json", zip.Deflate, bytes.NewReader(raw))
@@ -691,4 +697,123 @@ func (e *exporter) write(dest string) (string, *counts, error) {
 		return "", nil, errors.New("cannot name the bundle")
 	}
 	return digest, p.Counts, nil
+}
+
+// own adds what members take along by their own consent (V14): for each
+// person, their private recordings, personal grip collecties made in this
+// band and private pen on its songs, when they ticked it themselves
+// (members.carry_own_at); and what an earlier bundle still holds for an
+// unclaimed seat (seat_carry), which travels on with the consent it came
+// with. Anything else personal stays behind and is counted, as before.
+func (e *exporter) own(songs, people map[int64]int64, members []int64) error {
+	m, b, ws := &e.m, &e.m.Blocked, e.ws
+	const recCols = `r.id, r.created_at, r.song_id, r.version_id, r.name, r.day, r.ext, r.state, r.kind, r.origin, r.part, r.stem_group, r.stem_label,
+		r.chapters_json, r.skips_json, r.duration, r.gain, r.norm, r.kept, r.own_work`
+	for _, member := range members {
+		person := people[member]
+		var consent bool
+		if err := e.tx.QueryRowContext(e.ctx, `SELECT carry_own_at IS NOT NULL AND account_id IS NOT NULL FROM members WHERE id = ?`, member).Scan(&consent); err != nil {
+			return err
+		}
+		// Recordings: the member's own private ones, then any held for the seat.
+		var queries []string
+		if consent {
+			queries = append(queries, `SELECT `+recCols+`, 0 FROM recordings r WHERE r.workspace_id = ?1 AND r.uploaded_by = ?2 AND r.visibility = 'private'
+				AND r.parent_id IS NULL AND r.state != 'uploading' AND r.release_master = 0 ORDER BY r.id`)
+		}
+		queries = append(queries, `SELECT `+recCols+`, 1 FROM recordings r JOIN seat_carry c ON c.recording_id = r.id
+			WHERE r.workspace_id = ?1 AND c.member_id = ?2 ORDER BY c.id`)
+		for _, q := range queries {
+			err := e.query(q, func(rows *sql.Rows) error {
+				var id, at int64
+				var song, version sql.NullInt64
+				var name, day, ext, state, kind, origin, label, chapters, skips string
+				var part, group sql.NullString
+				var duration, gain float64
+				var norm, kept, ownWork, held bool
+				if err := rows.Scan(&id, &at, &song, &version, &name, &day, &ext, &state, &kind, &origin, &part, &group, &label,
+					&chapters, &skips, &duration, &gain, &norm, &kept, &ownWork, &held); err != nil {
+					return err
+				}
+				o := own{Person: person, Kind: "recording", Name: name, At: at, Day: day, Part: part.String}
+				d := &recDetail{Kind: kind, State: state, Duration: duration, Gain: gain, Norm: norm, Kept: kept, OwnWork: ownWork,
+					StemGroup: group.String, StemLabel: label, Chapters: []chapter{}, Skips: []span{}}
+				if origin != store.DefaultOrigin(kind, song.Valid, "") {
+					d.Origin = origin
+				}
+				if song.Valid {
+					if o.Song = songs[song.Int64]; o.Song == 0 {
+						return nil // its song is in the trash: it stays behind, counted
+					}
+					if version.Valid {
+						d.Version = songs[version.Int64]
+					}
+				}
+				if json.Unmarshal([]byte(chapters), &d.Chapters) != nil || json.Unmarshal([]byte(skips), &d.Skips) != nil {
+					b.Unsupported++
+				}
+				for i := range d.Chapters {
+					c := &d.Chapters[i]
+					c.Song, c.Version, c.Item = songs[c.Song], songs[c.Version], nil // no set travels with a private recording
+					if c.Song == 0 {
+						c.Version = 0
+					}
+				}
+				path := filepath.Join(e.recDir, strconv.FormatInt(id, 10)+"."+ext)
+				if !regular(path) {
+					b.Missing++
+				}
+				o.ID = e.id()
+				o.File, o.Rec = e.fileBlob(o.ID, path), d
+				m.Own = append(m.Own, o)
+				m.Omitted.PrivateRecordings--
+				return nil
+			}, ws, member)
+			if err != nil {
+				return err
+			}
+		}
+		// Grip collecties and pen: the member's own, then the seat's held ones.
+		type text struct {
+			kind, q string
+			held    bool
+		}
+		var texts []text
+		if consent {
+			texts = append(texts, text{"grips", `SELECT 0, g.name, g.body_json, g.created_at FROM voicing_sheets g WHERE g.workspace_id = ?1 AND g.song_id IS NULL
+				AND (g.owner_id = ?2 OR g.owner_account = (SELECT account_id FROM members WHERE id = ?2)) ORDER BY g.id`, false})
+		}
+		texts = append(texts, text{"grips", `SELECT 0, name, body, at FROM seat_carry WHERE member_id = ?2 AND kind = 'grips' AND ?1 > 0 ORDER BY id`, true})
+		if consent {
+			texts = append(texts, text{"ink", `SELECT p.song_id, '', p.strokes, p.updated_at FROM ink_private p JOIN songs s ON s.id = p.song_id
+				WHERE s.workspace_id = ?1 AND s.deleted_at IS NULL AND p.member_id = ?2 ORDER BY p.song_id`, false})
+		}
+		texts = append(texts, text{"ink", `SELECT coalesce(song_id, 0), '', body, at FROM seat_carry WHERE member_id = ?2 AND kind = 'ink' AND ?1 > 0 ORDER BY id`, true})
+		for _, x := range texts {
+			err := e.query(x.q, func(rows *sql.Rows) error {
+				var song, at int64
+				var name, body string
+				if err := rows.Scan(&song, &name, &body, &at); err != nil {
+					return err
+				}
+				o := own{Person: person, Kind: x.kind, Name: name, At: max(at, 1)}
+				if x.kind == "ink" {
+					if o.Song = songs[song]; o.Song == 0 {
+						return nil
+					}
+				}
+				o.ID = e.id()
+				o.File = e.textBlob(o.ID, []byte(body))
+				m.Own = append(m.Own, o)
+				if !x.held {
+					m.Omitted.Personal--
+				}
+				return nil
+			}, ws, member)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

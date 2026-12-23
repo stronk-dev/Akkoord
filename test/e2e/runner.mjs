@@ -54,6 +54,7 @@ const JOBS = {
   eerstekeer:     { est: 150, setup: c => [c.newBand('Noorband'), c.newBand('De Wolven'), c.bin, c.db] },
   // Claiming a seat of an imported band (V12): seats by sqlite3, the operator's claim-seat, a lid's link, Toch weigeren.
   plekovername:   { est: 40, setup: c => [c.newBand('Avondrood'), c.bin, c.db] },
+  meenemen:       { est: 40, setup: c => [c.newBand('Avondrood'), c.bin, c.db] },
   beginhier:      { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.db] },
   hulp:           { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },

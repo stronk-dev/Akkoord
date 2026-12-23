@@ -80,6 +80,8 @@ var personalRoutes = []string{
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
 	// The own account number (iban.go): the person's own, shown only to whoever owes them.
 	"GET /api/me/rekening", "PUT /api/me/rekening",
+	// Als de band verhuist (carry.go, V14): the member's own consent and what waits for their seat.
+	"GET /api/me/carry", "PUT /api/me/carry",
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
 	// The tour's progress (tour.go): the account's own keys, for every tier (I20 F15).

@@ -89,6 +89,7 @@ var bandChildren = map[string]bandKey{
 	"member_avatars":        {"member_id", "members", "id"},
 	"quiet_told":            {"member_id", "members", "id"},
 	"member_roles":          {"member_id", "members", "id"},
+	"seat_carry":            {"member_id", "members", "id"},
 	"member_brings":         {"member_id", "members", "id"},
 	"notices":               {"member_id", "members", "id"},
 	"part_requests":         {"recording_id", "recordings", "id"},
