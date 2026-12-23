@@ -261,13 +261,27 @@ try {
   await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
   {
     check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.classList.contains('quiet')&&!c.querySelector('.cnt')&&!c.querySelector('.me').innerHTML`), 'planner: a part nobody answered is quiet (no 0/2, no empty circle)', await Kp.ev(`return document.querySelector('${cell(quietDay)}')?.outerHTML`));
+    // G23: a stray click or key on a day part never changes an answer; it opens the day.
+    await Kp.size(1280, 800); await sleep(300);
+    const mineOn = async () => JSON.stringify((await call(Kp, 'GET', `/api/b/${K}/planner?from=${quietDay}&to=${quietDay}`)).j.availability);
+    const was = await mineOn();
+    await Kp.click(cell(quietDay));
+    check(await Kp.until(`return document.querySelector('.pday.sel')?.dataset.day==='${quietDay}'&&!!document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]')`), 'planner 1280: a click on a day part opens that day');
+    await sleep(400);
+    check(await mineOn() === was, 'planner 1280: a single click on a day part leaves my answer as it was', await mineOn());
     await Kp.ev(`document.querySelector('${cell(quietDay)}').focus()`);
     await press(Kp, ' ');
-    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.dataset.mine==='kan'&&c.querySelector('.pn').textContent==='kan'&&c.querySelector('.cnt')?.textContent.startsWith('1/')&&document.activeElement===c`), 'planner: space on my cell answers kan, with the word, the count appears and the focus stays', await Kp.ev(`return [document.querySelector('${cell(quietDay)}')?.outerHTML, document.activeElement?.outerHTML]`));
-    await press(Kp, ' ');
-    check(await Kp.until(`return document.querySelector('${cell(quietDay)}')?.dataset.mine==='misschien'`), 'planner: space again: misschien (leeg, kan, misschien, kan niet, leeg)');
-    await press(Kp, ' '); await press(Kp, ' ');
-    check(await Kp.until(`return document.querySelector('${cell(quietDay)}')?.dataset.mine===''`), 'planner: and round to no answer');
+    await sleep(400);
+    check(await mineOn() === was && await Kp.ev(`return document.querySelector('.pday.sel')?.dataset.day==='${quietDay}'`), 'planner 1280: space on a focused part opens the day, the answer stays');
+    // The answer is an explicit choice in the day, with Ongedaan maken.
+    await Kp.click('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');
+    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.dataset.mine==='kan'&&c.querySelector('.cnt')?.textContent.startsWith('1/')`), 'planner: Kan in the day saves kan, the count appears');
+    const undo = await Kp.until(`const t=document.getElementById('toast');return !t.hidden&&[...t.querySelectorAll('button')].find(b=>/Ongedaan/.test(b.textContent))&&t.textContent`);
+    check(undo, 'planner: the answer offers Ongedaan maken', await Kp.ev(`return document.getElementById('toast').textContent`));
+    await Kp.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
+    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.dataset.mine===''`), 'planner: Ongedaan maken puts the empty answer back');
+    check(await mineOn() === was, 'planner: and the server has the old answer again', await mineOn());
+    await Kp.ev(`document.querySelector('${cell(quietDay)}').focus()`);
     await press(Kp, 'ArrowDown');
     check(await Kp.until(`const t=document.querySelector('${cell(weekOn, 'middag')}');return !t||document.activeElement===t`), 'planner: arrow down from an avond goes to the next week\'s middag');
   }
