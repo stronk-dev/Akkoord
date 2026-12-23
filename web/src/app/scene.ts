@@ -32,6 +32,7 @@ import { costsSlot, fillCosts } from './wbw.ts';
 import { samenHtml, samenClick, playedHint, type Samen } from './samen.ts';
 import { jamCallHtml, jamCall, type JamCall } from './invaller.ts';
 import { instSelect, instValue, instStyle, wireInst, showInst } from './instpick.ts';
+import { withHelpItem } from './objectpage.ts';
 
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
@@ -407,7 +408,7 @@ async function showAgenda(main: HTMLElement) {
   const drawLive=mountAgendaLive(wrap);
   const info = main.querySelector<HTMLElement>('#scInfoBtn')!, more = main.querySelector<HTMLElement>('#scMore')!;
   info.onclick = () => info.setAttribute('aria-expanded', String(info.getAttribute('aria-expanded') !== 'true'));
-  more.onclick = () => menu(more, [...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() })), liveText('landing.ss1H'), 'end', { sheet: true });
+  more.onclick = () => menu(more, withHelpItem([...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() }))), liveText('landing.ss1H'), 'end', { sheet: true });
   const filt = main.querySelector<HTMLElement>('#scFilt')!;
   filt.onclick = () => {
     const modes = [...wrap.querySelectorAll<HTMLElement>('#scViews [data-mode]')];

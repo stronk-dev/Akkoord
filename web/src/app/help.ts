@@ -103,7 +103,7 @@ const SLOTS: Record<string, Slot> = {
   // Never inside a tab strip (#scGuide) or, on a wide screen, beside the Scene tabs: a button that comes or
   // goes there moves the tabs under the pointer and changes the tab bar's edges from one Scene page to the next.
   // The page's own header; on a phone also the Scene head's second row (Voor jou has no header).
-  scene: { at: after('.scpage .rsSceneHead'), head: () => innerWidth > 700 ? inHead('#scMain > header:first-child')() : either(inHead('#scMain > header:first-child'), inHead('.scpage > .rsSceneHead'))() },
+  scene: { at: after('.scpage .rsSceneHead'), more: moreAt('#scMain > header #scMore'), head: () => innerWidth > 700 ? inHead('#scMain > header:first-child')() : either(inHead('#scMain > header:first-child'), inHead('.scpage > .rsSceneHead'))() },
   beheer: { at: before('#admWrap #admBody') },
 };
 
@@ -271,7 +271,8 @@ function fits([parent, ref]: [Element, Node | null]): string {
   const lines = (el: HTMLElement | null) => { if (!el) return 0; const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size };
   const tops = () => kids().map(e => Math.round(e.getBoundingClientRect().top));
   const before = { title: lines(title), tops: tops(), h: Math.round(parent.getBoundingClientRect().height) };
-  // A desk head's 32–36 px controls may centre a few px lower beside the 44 px button; a control on a new line moves a row.
+  // A desk head's 32–36 px controls may centre a few px lower beside the 44 px button, and the head may grow to
+  // the button's 44 px (UX §4n2); a control on a new line moves a row.
   const sameRow = (now: number[]) => now.length === before.tops.length && now.every((y, i) => Math.abs(y - before.tops[i]) <= 6);
   host.classList.add('inhead');
   put([parent, ref]);
@@ -281,7 +282,7 @@ function fits([parent, ref]: [Element, Node | null]): string {
   const beside = document.elementFromPoint(Math.min(innerWidth - 1, b.right + 10), b.top + b.height / 2)?.closest('button, a, [role=button]');
   const wedged = !!beside && !parent.contains(beside) && !host.contains(beside);
   const why = over ? 'overlaps' : wedged ? 'wedged' : b.right > innerWidth + 1 || !b.width ? 'off screen' : lines(title) !== before.title ? 'title wraps'
-    : !sameRow(tops()) ? 'a control moves' : Math.round(parent.getBoundingClientRect().height) > before.h + 10 ? 'head grows' : '';
+    : !sameRow(tops()) ? 'a control moves' : Math.round(parent.getBoundingClientRect().height) > Math.max(before.h + 10, innerWidth > 700 ? 46 : 0) ? 'head grows' : '';
   if (why) { host.classList.remove('inhead'); host.remove() }
   return why;
 }
