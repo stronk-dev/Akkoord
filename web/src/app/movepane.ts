@@ -200,6 +200,7 @@ async function drawIntents(box: HTMLElement) {
 }
 
 export const moveCSS = `
+#verhuizen .row{margin:8px 0}
 #verhuizen .mvForm{display:grid;gap:10px}
 #verhuizen .mvField{display:grid;gap:4px}
 #verhuizen .mvField input{width:100%}

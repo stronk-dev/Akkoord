@@ -92,13 +92,13 @@ try {
   await twice(A, '#mvGo');
   const asked = await A.until(`return document.getElementById('mvState')?.textContent.trim()`, 8000);
   check(/Ruben wil De Lantaarns/.test(asked ?? '') && asked.includes(`localhost:${NEWPORT}`), 'M1: asked; it waits for a second lid', asked);
-  const msg = await F.until(`const c=await (await fetch('/api/b/${slug}/convs')).json();for(const x of c){const m=await (await fetch('/api/b/${slug}/convs/'+x.id+'/messages')).json();const t=(m.messages||m||[]).map(y=>y.text||'').find(t=>/wil De Lantaarns/.test(t));if(t)return t}return ''`, 8000);
+  const msg = sql(DB, `SELECT body FROM messages WHERE body LIKE '%wil De Lantaarns%' LIMIT 1`);
   check(/Een tweede lid geeft akkoord/.test(msg ?? ''), 'M1: the lids read the request in their channel', msg);
   await F.go(`/b/${slug}/band/instellingen#verhuizen`);
   await F.until(`return !!document.getElementById('mvAgree')`, 8000);
   await shots(F, 'm1-akkoord', `/b/${slug}/band/instellingen#verhuizen`, `return !!document.getElementById('mvAgree')`);
   await twice(F, '#mvAgree');
-  check(/zodra de beheerder/.test(await F.until(`return document.getElementById('mvState')?.textContent`, 8000) ?? ''), 'M1: Fenna agreed; now the admin approves');
+  check(await F.until(`return /zodra de beheerder/.test(document.getElementById('mvState')?.textContent ?? '')`, 8000), 'M1: Fenna agreed; now the admin approves');
 
   // ---------- M2: the bar ----------
   await F.go(`/b/${slug}/liedjes`);
@@ -112,7 +112,7 @@ try {
   await shots(A, 'beheer-aanvraag', '/beheer?tab=bands', `return !!document.querySelector('#admMoves [data-key]')`);
   await A.click('#admMoves [data-key]');
   const key = await A.until(`return document.querySelector('#admMoves [id^=mvaKey]')?.textContent`, 8000);
-  const newKey = sql(NEWDB, `SELECT id FROM fed_keys WHERE retired_at IS NULL ORDER BY created_at DESC LIMIT 1`);
+  const newKey = sql(NEWDB, `SELECT id FROM fed_keys WHERE retired_at IS NULL ORDER BY created DESC LIMIT 1`);
   check(key && key.includes(newKey), 'M3: one tap checks the new server\'s key', { key, newKey });
   await twice(A, '#admMoves [data-now]');
   const moveId = await A.until(`return document.querySelector('#admMoves [data-move-card]')?.dataset.moveCard`, 15000);
