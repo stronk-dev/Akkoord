@@ -1410,8 +1410,8 @@ export const JOURNEYS = c => {
     // S97 P1 (row 3): Noor (R1), weekly between work: "who hasn't answered for Saturday?". Straks on Vandaag
     // names them for who may manage the gig; one tap opens the day sheet, whose face reminds that bandmate.
     J('leider-wie-nog-niet', 'leider', 'weekly', 'phone', 'Who has not answered for the next gig, from Vandaag (S97)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, budget: 2,
-      home: 'Vandaag → Straks: n nog geen antwoord → the day sheet: Geen antwoord, tap a face to remind', now: 'Band → Overzicht → Klaar voor → the gig → Kom je? (4–5)', act: true,
-      steps: [tap('#tStraks #tWaiting')], goal: '#inspB .plwho dt.a-geen + dd [data-face]' }),
+      home: 'Vandaag → Straks: n nog geen antwoord → the day sheet: Geen antwoord with their names (Herinneren beside it)', now: 'Band → Overzicht → Klaar voor → the gig → Kom je? (4–5)',
+      steps: [tap('#tStraks #tWaiting')], goal: '#inspB .plwho dt.a-geen + dd .pname' }),
     J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → the Klaar voor line → the gig page', act: true,
       steps: [nav('band')], goal: '#bReady a[href*="/afspraak/"]' }),
     // K24: Compleet waits for every lid, and for an invaller only on a date the band asked them for.
