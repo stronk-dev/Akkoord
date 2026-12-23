@@ -101,11 +101,14 @@ const reopened = (c: EveningCard) => !!c.rond_at && c.state !== 'rond' && !c.can
 /** The card as HTML. Buttons carry data-confirm / data-edit / data-cancel with the line id. */
 export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
   const direct = c.kind === 'direct', st = cardState(c);
+  // Who sees a hidden amount: the organiser, and the mediator only when the evening has one (a committee's programme often has none).
+  const mediated = !!c.mediator || c.lines.some(l => l.party === 'bemiddeling');
+  const hiddenFee = uiText(mediated ? 'uiAgenda.bedragAlleenVoorOrganisatorEn' : 'uiAgenda.bedragAlleenVoorOrganisator');
   const lines = c.lines.map(l => {
     const mine = o.mine?.(l) ?? false, gone = !!l.cancelled_at;
     const name = l.party === 'band' && o.links && l.public_slug ? `<a href="/p/${esc(l.public_slug)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : esc(l.label);
     const times = [l.set_start, l.set_end].filter(Boolean).join('–');
-    const fee = l.fee_hidden ? `<span class="small afhid">${uiText('uiAgenda.bedragAlleenVoorOrganisatorEn')}</span>`
+    const fee = l.fee_hidden ? `<span class="small afhid">${hiddenFee}</span>`
       : l.party === 'bemiddeling' ? `${euro(0)}<span class="small">${esc(l.fee_note || uiText('uiAgenda.nuGratis'))}</span>`
       : `${l.fee ? euro(l.fee) : l.fee_note ? '' : '–'}${l.fee_note ? `<span class="small">${esc(l.fee_note)}</span>` : ''}${l.vat ? `<span class="small">${direct ? tr('booking.vat') : uiText('booking.vat')}: ${esc(l.vat)}</span>` : ''}`;
     const status = gone ? `<span class="wait">${uiText('uiAgenda.afgezegd')}</span>` : l.confirmed_at ? `<span class="ok">${icon('check')} ${direct ? tr('firstday.firm') : uiText('venue.confirmed')}</span>` : `<span class="wait">${direct ? tr('booking.wait') : uiText('uiAgenda.wacht')}</span>`;
@@ -137,7 +140,7 @@ export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
     <div class="affoot">
       <span>${c.own_only ? `${uiText('uiAgenda.jullieGage')} <b id="afOwnFee">${euro(c.total)}</b>` : `${uiText('uiAgenda.totaal')} <b>${euro(c.total)}</b>`} · Hele avond ${esc(c.start)}–${esc(c.end)}${c.place ? ' · ' + esc(c.place) : ''}</span>
       ${c.wishes ? `<span>${uiText('uiAgenda.wensenVanDeOrganisator')} ${esc(c.wishes)}</span>` : ''}
-      ${c.own_only ? `<span class="small" id="afOwnOnly">${uiText('uiAgenda.jeZietAlleenJullieEigen')}</span>` : ''}
+      ${c.own_only ? `<span class="small" id="afOwnOnly">${uiText(mediated ? 'uiAgenda.jeZietAlleenJullieEigen' : 'uiAgenda.jeZietAlleenJullieEigenOrg')}</span>` : ''}
       <span>${uiText('uiAgenda.bumaSena')} ${esc(BUMA[c.buma] ?? c.buma)}</span>
       <span>${uiText('uiAgenda.annuleren')} ${esc(TERMS[c.cancel_terms] ?? c.cancel_terms)}</span>
       ${(c.cancel_cost ?? []).map(x => `<span>${esc(x)} ${uiText('uiAgenda.afrekenenBuitenAkkoord')}</span>`).join('')}

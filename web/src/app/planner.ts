@@ -319,7 +319,7 @@ const CSS_G24 = `
 button.plf{cursor:pointer;min-height:44px}button.plf:hover{background:var(--hover,#8881)}
 .plfp{position:relative;display:inline-flex}
 .plf .plnm{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* The word under a face wraps instead of being cut (S65): "noch / nicht". */
+/* The word under a face wraps instead of being cut (S65); each language keeps it short enough for one line (S95: German "offen"). */
 .plf .w{font-size:10.5px;color:var(--mut);max-width:56px;text-align:center;white-space:normal;overflow-wrap:break-word;hyphens:auto}
 .plf.f-niet .plfp>.av{background:light-dark(#6b645c,#5a544e)!important;filter:grayscale(1)}.plf:is(.f-niet,.f-geen) .plnm{color:var(--mut)}
 .plf.isauto .plfp>.av{outline:1.5px dashed var(--mut);outline-offset:1px}
