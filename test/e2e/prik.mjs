@@ -259,6 +259,8 @@ try {
   await J.go(`/b/${W}/planner/${MONTH}`);
   const card = `#plPrik .prikcard[data-round="${again.j.id}"]`;
   check(await J.until(`return !!document.querySelector('${card} [data-prik=again]')`), 'the round card offers Opnieuw delen while Noor\'s row is empty');
+  await shots(J, 'againcard', [[390, 844], [1440, 900]]);
+  await J.size(390, 844);
   let atap = 0;
   await J.click(`${card} [data-prik=again]`); atap++;
   check(await J.until(`return document.querySelectorAll('.prikform [data-opt]').length===3&&document.getElementById('prikAgainText')?.textContent.includes('Nog 1 te gaan: Noor.')`), 'Opnieuw delen: the round\'s three dates and the re-paste naming Noor', await J.ev(`return document.querySelector('.prikform')?.textContent.slice(0,300)`));

@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-23-opnieuw-delen",
+    "date": "2026-12-23",
+    "title": "Opnieuw delen: alleen de data die nog kunnen, en wie nog ontbreekt",
+    "items": [
+      "Staat er een datumronde open en heeft iemand nog niets ingevuld, dan staat op de kaart Opnieuw delen. Met dezelfde filters als bij Delen (minimaal zoveel mensen kunnen, deze rollen kunnen) houd je alleen de data over die nog kunnen; tik een datum weg als je hem niet meer wilt vragen.",
+      "De tekst voor de groepsapp noemt wie er nog ontbreekt, alleen met de voornaam, en de data die nog open staan, met hun eigen letter. Akkoord stuurt zelf niets."
+    ]
+  },
+  {
     "id": "2026-12-23-minder",
     "date": "2026-12-23",
     "title": "Minder vragen, minder knoppen",

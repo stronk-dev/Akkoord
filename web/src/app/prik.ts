@@ -50,6 +50,7 @@ const CSS = `
 .prikform .dates button{color:var(--ink)}.prikform .dates button[aria-pressed=false]{text-decoration:line-through;color:var(--mut)}.prikform .opt{display:flex;gap:10px;align-items:center;min-height:48px;border-bottom:1px solid var(--line)}.prikform .opt input{width:22px;height:22px;min-height:0;flex:none}.prikform .dates b{min-width:1.6em}
 .prikform input{min-height:44px}.prikform .opt+.two{margin-top:8px}.prikform .dlga{position:sticky;bottom:0;background:var(--bg);padding-block:4px}
 .prikform pre{white-space:pre-wrap;font:inherit;background:var(--card,transparent);border:1px solid var(--line);border-radius:12px;padding:10px;user-select:all}
+.prikform .dates.again{min-height:0}.prikform .dates.again button>span{display:flex;flex-direction:column;align-items:flex-start;min-width:0}.prikform .dates.again .small{white-space:normal}
 .prikgrid .wrap{overflow-x:auto}.prikgrid table{border-collapse:separate;border-spacing:4px;min-width:100%}
 .prikgrid th{font-size:13px;font-weight:600;text-align:center;line-height:1.2}.prikgrid th .l{display:block;color:var(--accent-text);font-size:15px}
 .prikgrid .n{position:sticky;left:0;background:var(--bg);text-align:left;min-width:84px;z-index:1}
@@ -351,7 +352,7 @@ export async function openAgain(r: Round, start?: StartFilter) {
     <div><b>${esc(t('prik.min'))}</b><div class="step"><button type="button" data-min="-1" aria-label="${esc(t('prik.less'))}">−</button><output data-minout aria-live="polite"></output><button type="button" data-min="1" aria-label="${esc(t('prik.moreMin'))}">+</button></div></div>
     <div data-rolesbox hidden><b>${esc(t('prik.roles'))}</b><div class="chips" data-roles></div></div>
     <h3 data-count aria-live="polite" style="margin:6px 0 2px;font-size:16px"></h3><p class="small">${esc(t('prik.tapLeaves'))}</p>
-    <ul class="dates" data-dates></ul>
+    <ul class="dates again" data-dates></ul>
     <pre id="prikAgainText" aria-live="polite"></pre>
     <p role="alert"></p>
     <div class="dlga"><button type="button" data-close>${esc(t('common.cancel'))}</button><button type="button" class="pri" data-share>${icon('share')} ${esc(t('delen.label'))}</button></div>
@@ -383,7 +384,7 @@ export async function openAgain(r: Round, start?: StartFilter) {
     q('[data-dates]').innerHTML = r.options.map(o => {
       const pass = p.has(o.id), on = pass && !left.has(o.id), s = stand.get(o.id);
       const note = pass ? t('prik.rankLine', { kan: s?.kan ?? 0, misschien: s?.misschien ?? 0, niet: s?.niet ?? 0 }) : t('prik.againDrops');
-      return `<li><button type="button" data-opt="${o.id}" aria-pressed="${on}"${pass ? '' : ' disabled'}><b>${o.letter}</b><span>${esc(shortDay(o.day))} ${esc(partWord(o.part))} <span class="small">· ${esc(note)}</span></span></button></li>`;
+      return `<li><button type="button" data-opt="${o.id}" aria-pressed="${on}"${pass ? '' : ' disabled'}><b>${o.letter}</b><span><span>${esc(shortDay(o.day))} ${esc(partWord(o.part))}</span><span class="small">${esc(note)}</span></span></button></li>`;
     }).join('');
     q('#prikAgainText').textContent = keep.length ? text() : t('prik.none');
     q<HTMLButtonElement>('[data-share]').disabled = !keep.length || busy;
