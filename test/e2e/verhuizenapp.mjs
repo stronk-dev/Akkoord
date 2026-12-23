@@ -119,12 +119,14 @@ try {
   const aw = await atWords(A);
   check(aw.lang === 'nl' && aw.words === 'zaterdag 6 februari 2027 om 20:30' && aw.beside, `S95: Verhuizen's moment in words beside the field ("${aw.words}")`, aw);
   await A.ev(`document.cookie='ak_lang=de; path=/'`);
+  await A.go(`/b/${slug}/liedjes`); // a full load (the same URL with a hash would not reload)
   await A.go(`/b/${slug}/band/instellingen#verhuizen`);
   await A.until(`return document.documentElement.lang==='de'&&!!document.getElementById('mvAt')`, 10000);
   const awDe = await atWords(A);
   check(awDe.lang === 'de' && awDe.words === 'Samstag, 6. Februar 2027 um 20:30', `S95 de: the moment in German words ("${awDe.words}")`, awDe);
   await shots(A, 'm1-vragen-de', `/b/${slug}/band/instellingen#verhuizen`, `return !!document.getElementById('mvAt')&&!!document.getElementById('mvAtWords')?.textContent`);
   await A.ev(`document.cookie='ak_lang=; path=/; max-age=0'`);
+  await A.go(`/b/${slug}/liedjes`); // a full load (the same URL with a hash would not reload)
   await A.go(`/b/${slug}/band/instellingen#verhuizen`);
   await A.until(`return document.documentElement.lang==='nl'&&!!document.getElementById('mvAsk')`, 10000);
   await A.type('#mvTarget', NEW.replace('http://', ''));
