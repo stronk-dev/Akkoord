@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -58,6 +59,10 @@ func (s *server) publishDecision(ws int64, kind string, t store.SongRoleTarget) 
 	switch kind {
 	case "setlist":
 		topic, path = "setlists", "/api/setlists/"+strconv.FormatInt(t.Set, 10)
+		// A proposal taken or undone changed the set: the gig's invallers hear it (S87).
+		if ids := s.st.NotifySetChange(context.Background(), store.Member{Workspace: store.Workspace{ID: ws}}, t.Set, 0); len(ids) > 0 {
+			s.hub.publishMembers(ids, liveEvent{Type: "changed", Topic: "notices"})
+		}
 	case "reference":
 		topic, path = "recordings", "/api/recordings/refs"
 	case "key", "tempo", "ending", "stop":

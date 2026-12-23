@@ -20,6 +20,7 @@ type BriefShow struct {
 	Plot     bool `json:"plot"`     // the band's stage plot and input list
 	Setlist  bool `json:"setlist"`  // the linked setlist's song titles
 	Catering bool `json:"catering"` // the draaiboek's catering
+	Needs    bool `json:"needs"`    // what the band needs from the room: counts and kinds, never names (S87)
 }
 
 type BriefLink struct {
@@ -113,8 +114,8 @@ func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show Br
 			return "", "", err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO event_brief_links(token_hash, ref, workspace_id, event_id, show_contact, show_plot, show_setlist, show_catering, created_by, member_id, person, role, fee)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, h, ref, m.Workspace.ID, event, show.Contact, show.Plot, show.Setlist, show.Catering, m.ID, nullable(p.Member), p.Name, p.Role, p.Fee)
+	_, err = tx.ExecContext(ctx, `INSERT INTO event_brief_links(token_hash, ref, workspace_id, event_id, show_contact, show_plot, show_setlist, show_catering, show_needs, created_by, member_id, person, role, fee)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, h, ref, m.Workspace.ID, event, show.Contact, show.Plot, show.Setlist, show.Catering, show.Needs, m.ID, nullable(p.Member), p.Name, p.Role, p.Fee)
 	if err != nil {
 		return "", "", err
 	}
@@ -123,7 +124,7 @@ func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show Br
 
 // BriefLinks lists the brief links of one event.
 func (s *Store) BriefLinks(ctx context.Context, ws, event int64) ([]BriefLink, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT l.ref, coalesce(c.display_name, ''), l.created_at, l.show_contact, l.show_plot, l.show_setlist, l.show_catering,
+	rows, err := s.DB.QueryContext(ctx, `SELECT l.ref, coalesce(c.display_name, ''), l.created_at, l.show_contact, l.show_plot, l.show_setlist, l.show_catering, l.show_needs,
 		coalesce(l.member_id, 0), l.person, l.role, l.fee, l.answer
 		FROM event_brief_links l LEFT JOIN members c ON c.id = l.created_by
 		WHERE l.workspace_id = ? AND l.event_id = ? ORDER BY l.created_at, l.ref`, ws, event)
@@ -134,7 +135,7 @@ func (s *Store) BriefLinks(ctx context.Context, ws, event int64) ([]BriefLink, e
 	out := []BriefLink{}
 	for rows.Next() {
 		var l BriefLink
-		if err := rows.Scan(&l.Ref, &l.By, &l.CreatedAt, &l.Contact, &l.Plot, &l.Setlist, &l.Catering, &l.Member, &l.Name, &l.Role, &l.Fee, &l.Answer); err != nil {
+		if err := rows.Scan(&l.Ref, &l.By, &l.CreatedAt, &l.Contact, &l.Plot, &l.Setlist, &l.Catering, &l.Needs, &l.Member, &l.Name, &l.Role, &l.Fee, &l.Answer); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -164,6 +165,7 @@ type Brief struct {
 	Answer    string
 	By        int64 // who made the link (0: gone)
 	Band      int64 // the band's workspace id
+	CreatedAt int64 // unix s: what changed after this is "gewijzigd" on the page (S87)
 }
 
 // BriefByToken resolves a brief link to its band, event and parts. It does
@@ -174,13 +176,13 @@ func (s *Store) BriefByToken(ctx context.Context, token string) (Workspace, Even
 	var ev int64
 	var b Brief
 	var gone bool
-	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, l.event_id, l.ref, l.show_contact, l.show_plot, l.show_setlist, l.show_catering,
-		coalesce(l.member_id, 0), l.person, l.role, l.fee, coalesce(f.fee, 0), l.answer, coalesce(l.created_by, 0),
+	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, l.event_id, l.ref, l.show_contact, l.show_plot, l.show_setlist, l.show_catering, l.show_needs,
+		coalesce(l.member_id, 0), l.person, l.role, l.fee, coalesce(f.fee, 0), l.answer, coalesce(l.created_by, 0), l.created_at,
 		l.member_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM members m WHERE m.id = l.member_id AND m.removed_at IS NULL)
 		FROM event_brief_links l JOIN workspaces w ON w.id = l.workspace_id
 		LEFT JOIN event_invaller_fees f ON f.event_id = l.event_id AND f.member_id = l.member_id
 		WHERE l.token_hash = ?`,
-		HashToken(token)).Scan(&w.ID, &w.Name, &ev, &b.Ref, &b.Contact, &b.Plot, &b.Setlist, &b.Catering, &b.Member, &b.Name, &b.Role, &b.Fee, &b.MemberFee, &b.Answer, &b.By, &gone)
+		HashToken(token)).Scan(&w.ID, &w.Name, &ev, &b.Ref, &b.Contact, &b.Plot, &b.Setlist, &b.Catering, &b.Needs, &b.Member, &b.Name, &b.Role, &b.Fee, &b.MemberFee, &b.Answer, &b.By, &b.CreatedAt, &gone)
 	if errors.Is(err, sql.ErrNoRows) || gone {
 		return w, Event{}, b, ErrNotFound
 	}
@@ -190,6 +192,35 @@ func (s *Store) BriefByToken(ctx context.Context, token string) (Workspace, Even
 	b.Band = w.ID
 	e, err := s.Event(ctx, w.ID, ev)
 	return w, e, b, err
+}
+
+// GigChange: what changed on a gig after a moment (S87): the last day it
+// changed and which parts ("set", "tijden"), from the event's own stamps
+// (migration 0259: triggers on the event and its setlist).
+type GigChange struct {
+	At    int64    // unix s of the newest change after since; 0: nothing changed
+	Parts []string // "set" and/or "tijden", in that order
+}
+
+// GigChanges reads what changed on a gig after since (unix s). withSet
+// false leaves the set out (a link that does not show it).
+func (s *Store) GigChanges(ctx context.Context, ws, event, since int64, withSet bool) (GigChange, error) {
+	var set, times int64
+	err := s.DB.QueryRowContext(ctx, `SELECT set_changed_at, times_changed_at FROM events WHERE workspace_id = ? AND id = ?`, ws, event).Scan(&set, &times)
+	if errors.Is(err, sql.ErrNoRows) {
+		return GigChange{}, ErrNotFound
+	}
+	if err != nil {
+		return GigChange{}, err
+	}
+	var c GigChange
+	if withSet && set > since {
+		c.Parts, c.At = append(c.Parts, "set"), set
+	}
+	if times > since {
+		c.Parts, c.At = append(c.Parts, "tijden"), max(c.At, times)
+	}
+	return c, nil
 }
 
 // ErrBriefClosed: the gig of a brief can no longer be answered (it was played).

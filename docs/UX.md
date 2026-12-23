@@ -200,7 +200,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
   `leider-direct-terms`, `lid-organiser-set`, `leider-live-mods`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
-  `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`
+  `dep-set-gewijzigd`, `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`, `lid-rekeningnummer`, `dep-ledger`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`, `lid-pad-read`
@@ -4139,8 +4139,12 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   For a lid and a confirmed gig, *Briefing zonder account* below it makes a
   read-only link for crew or the organiser: times, place, address and
   parking, plus what is ticked (contact and phone, catering, Podiumplan,
-  setlist titles). It works through the day after the gig; Intrekken stops it. An
-  optie says a link comes once the gig is confirmed.
+  setlist titles, *Wat we van de zaal nodig hebben* as counts without names:
+  one link for the room, S87). It works through the day after the gig; Intrekken stops it. An
+  optie says a link comes once the gig is confirmed. Opened after the set or
+  the times changed since the link was made, every brief page says so on
+  top, *Gewijzigd op {dag}: set, tijden*; the band's invallers on the gig get
+  a bell notice when its set changes (journey `dep-set-gewijzigd`).
   *One link per outsider.* The leader has found a guitarist for Saturday in a
   DM; Ruben has no account and plays once. On the gig page, in the *Bezetting*, every row of a confirmed gig has **Briefing** for a lid: on the open
   part it asks a name and an optional fee, on a member's row (the quiet member
