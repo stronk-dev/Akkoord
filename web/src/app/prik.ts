@@ -310,7 +310,7 @@ function sharedStep(d: HTMLDialogElement, r: Round) {
   f.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
-    if (b.dataset.way) { way = b.dataset.way as typeof way; if (way === 'tekst' && who && !r.members.some(m => m.id === who)) who = 0; if (way === 'persoon' && who === 0) who = 0; void draw() }
+    if (b.dataset.way) { way = b.dataset.way as typeof way; if (way === 'tekst') who = 0; void draw() } // only text starts for the whole band
     if (b.dataset.who !== undefined) { who = +b.dataset.who; void draw() }
     if (b.dataset.share !== undefined && text) void shareText(text, r.title);
     if (b.dataset.close !== undefined) { d.close(); d.remove() }
