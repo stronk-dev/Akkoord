@@ -15,6 +15,7 @@ import * as P from './recplayer.ts';
 import { playerRec, type Rec } from './recordings.ts';
 import { alongSpot, resumeAlong, dockOpen } from './follow.ts';
 import { readSpot, writeSpot, resumeKey, worthKeeping, type Spot } from './resumepure.ts';
+import { sweepDrafts } from './drafts.ts';
 
 let who = '';
 let offer: Spot = {}; // what is offered now (read once when the band's page starts)
@@ -36,7 +37,7 @@ function keep() {
   else if (r || recTouched) delete next.rec;
   else if (!offer.rec) delete next.rec; // dismissed or used here
   const a = alongSpot();
-  if (a && a.t >= 1) next.along = { ...a, t: Math.round(a.t * 10) / 10, at: now };
+  if (a) next.along = { ...a, t: Math.round(a.t * 10) / 10, at: now };
   else if (a || alongTouched) delete next.along;
   else if (!offer.along) delete next.along;
   write(k, next);
@@ -81,6 +82,7 @@ export function initResume() {
     who = owner();
     offer = readSpot(read(resumeKey(who)), Date.now());
     P.setResumeOffer({ html, tap: m => { void tap(m) } });
+    sweepDrafts(); // this band's drafts older than 30 days
   };
   on('me', () => { if (who && owner() !== who) { offer = {}; who = ''; P.redrawMini() } start() });
   start();

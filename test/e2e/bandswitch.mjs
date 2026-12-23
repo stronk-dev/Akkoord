@@ -118,7 +118,7 @@ try {
   await A.ev(`${field}.closest('form').querySelector('[type=submit]').click()`);
   check(await A.until(`return document.getElementById('rCms').textContent.includes(${JSON.stringify(DRAFT)})&&!${field}`, 8000), 'the comment posts');
   check(!(await A.ev(`return Object.keys(localStorage)`)).includes(`akkoord.draft.${ownerOne}.take.${take}`), 'posted: its draft is gone from the device');
-  await A.ev(`document.querySelector('#recMini [data-m=x]')?.click()`);
+  await A.ev(`document.querySelector('#recMini :is([data-m=x],[data-m=resume-x-rec])')?.click()`);
 
   // ---------- Meespelen: stops on a switch, Verder meespelen on return ----------
   await A.go(`/b/${one.slug}/liedjes/${song}`);
@@ -128,7 +128,7 @@ try {
   await A.click('#dkSrc [data-src=metro]');
   if (!await A.until(`return document.getElementById('dkPlay')?.dataset.on==='true'`, 2500)) await A.click('#dkPlay');
   check(await A.until(`return document.getElementById('dkPlay')?.dataset.on==='true'`, 8000), 'Meespelen plays (metronome)');
-  await sleep(2500);
+  await sleep(4000);
   check(await viaChip(two), 'switch to band 2 while playing along');
   check(!(await A.ev(visible)).includes(SONG), 'band 2: nothing of the song played along with');
   check(await viaChip(one), 'back to band 1');

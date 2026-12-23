@@ -51,12 +51,13 @@ export function bindDraft(ta: HTMLTextAreaElement | HTMLInputElement, kind: Kind
 
 const keys = (s: Storage) => { const out: string[] = []; for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k) out.push(k) } return out };
 
-/** At start-up: drafts older than 30 days go (Overleg's untimed ones stay). */
+/** Once this band's member is known: its drafts (and the account's own) older than 30 days go;
+ *  Overleg's untimed ones stay. Another band's drafts are never read here: they go when that band is opened. */
 export function sweepDrafts() {
-  const s = store();
-  if (!s) return;
+  const s = store(), owners = [owner(), sceneOwner()].filter(Boolean);
+  if (!s || !owners.length) return;
   try {
-    for (const k of staleKeys(keys(s).filter(k => k.startsWith('akkoord.draft.')).map(k => [k, s.getItem(k)]), Date.now())) s.removeItem(k);
+    for (const k of staleKeys(keys(s).filter(k => k.startsWith('akkoord.draft.') && owners.some(o => k.startsWith(`akkoord.draft.${o}.`))).map(k => [k, s.getItem(k)]), Date.now())) s.removeItem(k);
   } catch { /* ok */ }
 }
 
