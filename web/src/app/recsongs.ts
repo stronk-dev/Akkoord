@@ -1,4 +1,4 @@
-import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Opnames starts per song, with shortcuts to recent sessions and loose pieces.
 // Each scope has a bounded server page. Growth lines appear as rows enter view.
 // A row (or one of its dots) opens the song's one takes panel: the same as
@@ -108,6 +108,73 @@ function todoHtml(ov: Overview, q: string): string {
   if (!todo.length) return '';
   return `<section class="rs-sec rs-whole rs-todo" aria-label="${uiAttribute('uiOpnames.nogOpTeDelen2')}">${todo.map(wholeHtml).join('')}</section>`;
 }
+// ---------- Verder werken and Archief (S88, A1 proposal 1G) ----------
+// K27 made Opnames per song; the library's session mode, and with it these two lists,
+// stopped drawing. They come back here as sections, never as a mode.
+/** A library row (reclib.ts LibRow) as far as Verder werken reads it. */
+export interface DraftRow { id: number; name: string; day: string; state: string; kind?: string; visibility: string; chapters: number; group: string; take?: boolean; sample?: boolean; archived?: boolean }
+/** A night's source on the library page: what of it is not shared yet (filled in only for its uploader and helpers). */
+export interface DraftGroup { recordings?: { id: number; unpublished?: number; changed?: number }[] }
+/** Something of mine to continue: an upload that broke off, or a cut not (fully) shared. */
+export interface OvDraft { id: number; name: string; day: string; state: 'uploading' | 'draft' | 'open'; unpublished: number; changed: number }
+/** An archived night this member sees. */
+export interface OvArchived { key: string; title: string; by: string; at: number; takes: number }
+
+/**
+ * Verder werken from /api/recordings/library?kind=alles&group=sessie&flag=edit (the server lists only
+ * sources this member uploaded or helps with). Left out: takes, samples, archived nights, an uncut night
+ * (Hele opnames puts it first as Nog op te delen) and song tracks (not unfinished work).
+ */
+export function draftsOf(rows: DraftRow[], groups: Record<string, DraftGroup>): OvDraft[] {
+  const out: OvDraft[] = [];
+  for (const r of rows) {
+    if (r.take || r.sample || r.archived) continue;
+    const src = groups[r.group]?.recordings?.find(x => x.id === r.id);
+    const unpublished = src?.unpublished ?? 0, changed = src?.changed ?? 0;
+    const base = { id: r.id, name: r.name, day: r.day, unpublished, changed };
+    if (r.state === 'uploading') out.push({ ...base, state: 'uploading' });
+    else if ((r.kind ?? 'session') === 'session') {
+      if (unpublished || changed) out.push({ ...base, state: 'open' });
+      else if (r.state === 'draft' && r.chapters > 0) out.push({ ...base, state: 'draft' });
+    } else if (r.kind === 'home' && r.visibility === 'private' && r.state === 'draft') out.push({ ...base, state: 'draft' });
+  }
+  return out.sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
+}
+function draftLine(d: OvDraft): string {
+  if (d.state === 'uploading') return uiText('uiOpnames.onderbroken');
+  const parts = [d.unpublished ? tn('uiOpnames.draftUnpub', d.unpublished) : '', d.changed ? tn('uiOpnames.draftChanged', d.changed) : ''].filter(Boolean);
+  return parts.join(' · ') || uiText('uiOpnames.draftNothing');
+}
+/** Verder werken (n): folded at the top of Liedjes; nothing unfinished, no section. */
+export function draftsHtml(ds: OvDraft[]): string {
+  if (!ds.length) return '';
+  const rows = ds.map(d => {
+    const href = `/opnames/${d.id}${d.state === 'uploading' ? '' : '/bewerken'}`;
+    return `<div class="rs-xrow" data-draftrow="${d.id}">
+      <span class="rs-li"><a class="rs-ln" href="${href}">${esc(d.name || uiText('firstcard.recording'))}</a> <span class="rs-wst${d.state === 'uploading' ? ' todo' : ''}">${esc(draftLine(d))}</span><span class="small rs-lm">${esc(dayFmt(d.day))}</span></span>
+      <span class="rs-la"><a class="btn sm" href="${href}" data-draft="${d.id}">${icon(d.state === 'uploading' ? 'upload' : 'pencil')} ${uiText('uiOpnames.draftGo')}</a></span>
+    </div>`;
+  }).join('');
+  return `<details class="rs-sec rs-drafts" id="rsDrafts"><summary class="rs-h">${icon('pencil')} ${uiText('uiLiedjes.verderWerken')} <span class="rs-n">${ds.length}</span></summary>
+    <p class="small rs-lnote">${uiText('uiOpnames.draftNote')}</p>${rows}</details>`;
+}
+/** Archief (n): folded at the foot of Liedjes; open, the nights (null: still loading) with who archived them and Terughalen. */
+export function archiveHtml(n: number, open: boolean, list: OvArchived[] | null, more: boolean): string {
+  if (!n) return '';
+  const rows = !open ? '' : list === null ? `<p class="small pad">${uiText('firstguide.loading')}</p>`
+    : !list.length ? `<p class="small pad">${uiText('uiOpnames.nietsInHetArchief')}</p>`
+    : list.map(a => {
+      const when = a.at ? new Date(a.at).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      const meta = [a.by ? uiText('uiOpnames.archivedByOn', { name: a.by, day: when }) : '', a.takes ? tn('uiOpnames.archiveTakes', a.takes) : ''].filter(Boolean).join(' · ');
+      return `<div class="rs-xrow" data-archrow="${esc(a.key)}">
+        <span class="rs-li"><a class="rs-ln" href="/opnames/sessie/${esc(a.key)}?deel=opnames">${esc(a.title)}</a><span class="small rs-lm">${esc(meta)}</span></span>
+        <span class="rs-la"><button type="button" class="sm" data-ounarch="${esc(a.key)}">${icon('undo')} ${uiText('context.restore')}</button></span>
+      </div>`;
+    }).join('') + (more ? `<p class="small pad"><button type="button" class="sm" data-oarchmore>${uiText('uiOpnames.meerUitHetArchief')}</button></p>` : '');
+  return `<section class="rs-sec rs-archive" aria-labelledby="rsArchH"><h3 id="rsArchH"><button type="button" class="rs-archt" aria-expanded="${open}" data-oarch>${icon('archive')} ${uiText('uiOpnames.archiveHead')} <span class="rs-n">${n}</span>${icon('down')}</button></h3>
+    <p class="small rs-lnote">${uiText('uiOpnames.sessiesDieDeBandNiet')}</p>${rows}</section>`;
+}
+
 /** The Liedjes page. width: the room for a row's growth line; phone: rows stack. */
 export function songsTabHtml(ov: Overview, q: string, width: number, phone: boolean): string {
   const { songs, hi, month } = searchSongs(ov, q);
@@ -164,6 +231,16 @@ export function observeSongLines(el: HTMLElement, ov: Overview, q: string, phone
 }
 
 export const RECSONGS_CSS = `
+.rs-drafts>summary{cursor:pointer;list-style:none;min-height:36px}.rs-drafts>summary::-webkit-details-marker{display:none}
+.rs-drafts>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg) translate(-2px,-2px);transition:transform .16s ease}
+.rs-drafts[open]>summary::after{transform:rotate(225deg)}
+.rs-n{font-weight:400;color:var(--mut)}
+.rs-archt{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;min-height:36px;cursor:pointer;font:inherit;font-weight:700;color:var(--ink)}
+.rs-archt:focus-visible{outline:2px solid var(--sup);outline-offset:2px;border-radius:6px}
+.rs-archt>.ic:last-child{margin-left:auto;color:var(--mut);transition:transform .16s ease}.rs-archt[aria-expanded=true]>.ic:last-child{transform:rotate(180deg)}
+.rs-xrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+@media (max-width:640px){.rs-drafts .rs-lnote,.rs-archive .rs-lnote{display:block}.rs-xrow .rs-la .lbl{display:inline}}
+#vRec.has-rec .rs-xrow{grid-template-columns:minmax(0,1fr)}#vRec.has-rec .rs-xrow .rs-la{justify-content:flex-start}
 .rs-shared{list-style:none;margin:0;padding:0}.rs-srow{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 8px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}.rs-srow .small{margin-left:auto;color:var(--mut)}
 .rs-sec{margin:4px 2px 14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 .rs-sec h3,.rs-h{margin:0;font-size:15px;display:flex;align-items:center;gap:6px;color:var(--ink)}.rs-sec h3 .ic,.rs-h .ic{width:16px;height:16px}.rs-sec h3 .small{color:var(--mut);font-weight:400}

@@ -3282,6 +3282,14 @@ to the conversation. They do not notify people who have yet to vote.
     liedjes, behalve favorieten en referenties. Terughalen kan altijd."** (a block after the
     grid). Its rows say who archived it and when; *Terughalen* undoes it. Nothing archives by
     itself and nothing is deleted.
+  - **Since K27 (per song), Archief and Verder werken are sections of Opnames → Liedjes** (S88, A1
+    proposal 1G; the session mode stays gone). *Archief (n)* sits folded at the foot: the archived
+    nights the member sees a recording of (a night with only someone's private round never shows),
+    each with who archived it and when, its takes, a link to the night page and *Terughalen*.
+    *Verder werken (n)* sits folded at the top, only for the member's own and helped sources: an
+    interrupted upload (opens its upload page), a cut night with pieces not shared yet or changed
+    since, a private home recording not shared yet (open the editor). An uncut night is not in it:
+    Hele opnames already puts it first as *Nog op te delen*. Both hide while searching.
   - **Paging.** The server pages by session (40 sessions, every row of them); more as you scroll
     (an `IntersectionObserver`, plus *Meer laden*); a session's lines render when it opens.
   - **Keys**: `/` search, ↓/↑ (j/k) Home/End PgUp/PgDn over sessions and the lines of the open
