@@ -65,11 +65,8 @@ try {
   check(await A.ev(`const p=await (await fetch('/api/recordings/1/peaks')).json();return p.rate===16000&&p.levels.length===3&&p.levels[0].count>=62`), 'waveform levels are served');
   check(await A.ev(`const r=await fetch('/api/recordings/1/audio?v=proxy');return r.ok&&(r.headers.get('Content-Type')||'').includes('webm')`), 'the listening copy plays');
   await A.go('/opnames/1');
-  await A.until(`return !!document.getElementById('rCanvas')&&!!document.getElementById('rPlay')`, 15000);
-  await A.click('#rPlay');
-  check(await A.until(`return !document.querySelector('[data-a=norm]')&&/\/recordings\/1\/audio\?v=(proxy|rlow)$/.test(document.getElementById('recAudio')?.currentSrc||'')`, 15000),
-    'the recording page plays the server\'s listening copy');
-  await A.ev(`document.getElementById('recAudio').pause()`);
+  // S54: no per-listener Genormaliseerd toggle; recordings.mjs checks that the player prefers the listening copy.
+  check(await A.until(`return !!document.getElementById('rCanvas')&&!document.querySelector('[data-a=norm]')`, 15000), 'the recording page opens, without a normalising toggle');
   if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.shot(process.env.E2E_SHOTS + '/workerjobs-1440.png'); await A.size(390, 844); await A.shot(process.env.E2E_SHOTS + '/workerjobs-390.png') }
 
   // A bandmate sees nothing of a private round, live or by id.
