@@ -40,6 +40,11 @@ const queued = p => p.ev(`return Object.keys(localStorage).filter(k=>k.startsWit
 
 try {
   const A = await page(base), B = await page(base), C = await page(base);
+  // Between 02:00 and 04:00 no evening can be running by the app's rule (an evening
+  // runs until three hours after its start, and the session day ends at 04:00), so a run
+  // near that window (from 01:00) moves the browsers' clock back to 00:xx of the same session day.
+  const h = new Date().getHours(), shift = h >= 1 && h < 4 ? -h * 3600e3 : 0;
+  if (shift) for (const P of [A, B, C]) await P.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const D=Date,o=${shift};class S extends D{constructor(...a){if(a.length)super(...a);else super(D.now()+o)}static now(){return D.now()+o}}window.Date=S})()` });
   await A.join(one, 'Anna'); await B.join(two, 'Pim');
   const now = new Date(), start = `${pad2(now.getHours() < 4 ? 23 : now.getHours())}:${pad2(now.getHours() < 4 ? 0 : now.getMinutes())}`;
   const reh = (await api(A, 'POST', '/api/planner/events', { day: evening(), part: 'avond', kind: 'repetitie', state: 'bevestigd', start, place: 'De Ruif' })).j;
