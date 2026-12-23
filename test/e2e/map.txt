@@ -217,6 +217,7 @@ test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
 test/e2e/stagepassage.mjs       followset
 test/e2e/stageswap.mjs          followset
+test/e2e/labels.mjs             layout followset
 web/src/app/stageswap.ts        followset
 web/src/app/setlengths.ts       setlists
 test/e2e/songchoice.mjs         followset
