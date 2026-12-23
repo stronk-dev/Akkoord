@@ -2666,3 +2666,8 @@ web/src/app/recordings.ts         opnameslean
 web/src/app/tracks.ts             opnameslean
 web/src/app/recplayer.ts          opnameslean
 web/src/app/audioClick.ts         opnameslean
+
+# S55: songs skipped tonight on Podium reach Gespeeld
+web/src/app/stageskips.ts        followset played
+internal/store/setskips.go       followset played
+internal/server/setskips_test.go NONE

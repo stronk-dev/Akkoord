@@ -53,6 +53,7 @@ var bandChildren = map[string]bandKey{
 	"begin_hidden":          {"member_id", "members", "id"},
 	"departure_items":       {"departure_id", "departures", "id"},
 	"ink":                   {"song_id", "songs", "id"},
+	"set_skips":             {"setlist_id", "setlists", "id"},
 	"ink_private":           {"song_id", "songs", "id"},
 	"margin_notes":          {"song_id", "songs", "id"},
 	"join_requests":         {"invite_hash", "invites", "token_hash"},
