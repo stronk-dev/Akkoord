@@ -51,7 +51,7 @@ try {
   await A.go('/ik/account');
   check(await A.until(`return document.getElementById('admOffer')?.textContent.includes('Maak mij beheerder')`), 'fresh server: the first lid is offered "Maak mij beheerder"');
   // The offer is the operator's once-only act: Ik → Account holds it, Vandaag's Voor jou does not (S49).
-  await A.go('/b/de-wolven/');
+  await A.go('/vandaag');
   check(await A.until(`return !!document.querySelector('#vToday.active #jdTiles')`, 10000) && await A.ev(`return !document.querySelector('#vToday [data-kind=admin_offer]')&&!/Beheerder worden/.test(document.getElementById('vToday').textContent)`), 'fresh server: Vandaag does not offer admin', await A.ev(`return [...document.querySelectorAll('#vToday [data-kind]')].map(x=>x.dataset.kind).join()`));
   // Visual review (S49): voorjou at 390 and 1440, light and dark.
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
