@@ -3167,6 +3167,13 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   if (sm && id === null && !night) {
     if (!await flushRecording()) return;
     cur = null; nightCur = null; nightUrl = false; groupHi = 0; newForm = null; P.setViewing(0);
+    // Another band's song (a link from its chat), a deleted one or a number that never was:
+    // the gone page (UX §4an), never a Liedje panel whose Werklijst the server refuses.
+    if (full() && !songs.some(s => s.id === +sm[1])) {
+      const asked = location.href, g = await api('GET', `/api/songs/${+sm[1]}`, undefined, true);
+      if (location.href !== asked) return;
+      if (isGone(g.status)) { songCur = 0; showGone('song'); return }
+    }
     songCur = +sm[1]; songSel = q.get('take') ?? ''; markLibrarySong(songCur);
     document.title = `${songTitle(songCur) || uiText('uiLiedjes.liedje')} ${uiText('uiOpnames.opnamesAkkoord')}`;
     drawList(); drawMain(); return;

@@ -7817,7 +7817,13 @@ setlists and rehearsals.
   leerlijst a bandmate removed a moment before is not a failure: the app takes
   the 404 as already gone, says it is removed and carries on.
 
-**Old links without a band.** `/liedjes/N`, `/setlijsten/N`,
+- A song's Opnames page (`/opnames/liedje/N`, batch 68) is a song page too:
+  for another band's song, a deleted one or a number that never was it draws
+  this page (*Dit liedje kun je niet openen*, *Naar Liedjes*, *Openen in
+  {band}* when the song is in another band of yours), never the Liedje panel
+  with Werklijst, Toevoegen and Sporen, whose actions the server would refuse.
+
+**Old links without a band.** `/liedjes/N`, `/opnames/liedje/N`, `/setlijsten/N`,
 `/repetitie/N`, `/opnames/N`, `/opnames/sessie/N`, a session or album key
 with its appointment, `/overleg/N`, `/overleg/ruimte/N`,
 `/planner?event=N` and `/overleg/onderwerpen?onderwerp=N` open in the band
