@@ -38,7 +38,7 @@ export interface Me { id: number; name: string; workspace: { id: number; name: s
   musician?: boolean;
   can_coffee?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
-  admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { fallback?: string; state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
+  admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { fallback?: string; state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown' | 'move'; note?: string; /** reason move (V10): this server's side of the move and the other server's host */ move?: { role: 'source' | 'target'; state: string; peer?: string }; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:
@@ -172,6 +172,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     if (identity && identity !== owner()) return { ok:false, status:401, j:null as T };
     if (r.status === 401 && app.me) { app.me = null; emit('me') }
     if (r.status === 404 && j?.band === false && bandSlug && app.me) bandLost(bandSlug);
+    if (r.status === 410 && j?.moved && bandSlug) movedHook(j.moved);
     if (method !== 'GET' && r.ok && /^\/api\/(?:songs|songroles|setlists|ink|agenda|sheets|planner)(?:\/|$)/.test(path)) {
       // The live stream drops this tab's echoes.
       dispatchEvent(new Event('akkoord-library-changed'));
@@ -414,6 +415,9 @@ let lostHook: (slug: string) => void = () => {};
 /** Set by main.ts: this tab's band is no longer one of mine (removed, or a wrong link). */
 export const onBandLost = (f: typeof lostHook) => { lostHook = f };
 function bandLost(slug: string) { lostHook(slug) }
+/** The band moved to another server (a 410 with moved, V10): the Verhuisd page. */
+let movedHook: (m: { move: string; target?: string; resolver?: string; band?: string }) => void = () => {};
+export const onBandMoved = (f: typeof movedHook) => { movedHook = f };
 /** me: logged in/out or renamed; profile: my avatar or roles changed; band: the band's profile changed. */
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 /** My tier in this tab's band ('lid' when signed out: nothing to hide then). */

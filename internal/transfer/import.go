@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -98,7 +99,28 @@ func (r *importReport) run(args []string) (int64, error) {
 	if info, err := os.Stat(data); err != nil || !info.Mode().IsRegular() {
 		return 0, errors.New("choose this server's existing database with -data")
 	}
-	f, size, err := openBundle(args[0])
+	if recDir == "" {
+		recDir = filepath.Join(filepath.Dir(data), "recordings")
+	}
+	if mediaDir == "" {
+		mediaDir = filepath.Join(filepath.Dir(data), "media")
+	}
+	ctx := context.Background()
+	conn, err := db.Open(ctx, data)
+	if err != nil {
+		return 0, errors.New("cannot open this server's database")
+	}
+	defer conn.Close()
+	return r.load(ctx, &store.Store{DB: conn}, args[0], expected, "", recDir, mediaDir, nil)
+}
+
+// load checks the bundle at path against the manifest digest expected (and,
+// for a move, the content digest), restores it in one transaction and runs
+// then inside that transaction (a received move, transfer/move.go).
+func (r *importReport) load(ctx context.Context, st *store.Store, path, expected, content, recDir, mediaDir string,
+	then func(*sql.Tx, int64, map[string]map[int64]int64) error) (int64, error) {
+	conn := st.DB
+	f, size, err := openBundle(path)
 	if err != nil {
 		return 0, err
 	}
@@ -113,20 +135,9 @@ func (r *importReport) run(args []string) (int64, error) {
 		return 0, err
 	}
 	r.Seats = len(g.People)
-	// The server's own defaults: recordings/ and media/ next to the database.
-	if recDir == "" {
-		recDir = filepath.Join(filepath.Dir(data), "recordings")
+	if content != "" && g.Content != content {
+		return 0, errors.New("the bundle's content is not the one the offer names")
 	}
-	if mediaDir == "" {
-		mediaDir = filepath.Join(filepath.Dir(data), "media")
-	}
-	ctx := context.Background()
-	conn, err := db.Open(ctx, data)
-	if err != nil {
-		return 0, errors.New("cannot open this server's database")
-	}
-	defer conn.Close()
-	st := &store.Store{DB: conn}
 	var prior int64
 	if conn.QueryRowContext(ctx, `SELECT workspace_id FROM band_imports WHERE manifest_sha256 = ? OR content_sha256 = ?`, p.Digest, g.Content).Scan(&prior) == nil {
 		return 0, store.ErrImported{Workspace: prior}
@@ -137,7 +148,7 @@ func (r *importReport) run(args []string) (int64, error) {
 		s.undo()
 		return 0, err
 	}
-	g.Install = s.install
+	g.Install, g.Then = s.install, then
 	ws, err := st.ImportBand(ctx, g)
 	if err != nil {
 		s.undo()

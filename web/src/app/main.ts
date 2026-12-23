@@ -10,7 +10,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, onBandMoved, menu, onCtx, bar3, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin, unknownAddress } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -48,7 +48,7 @@ import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
 import { showToday, markBandWelcome } from './today.ts';
-import { showGone } from './gone.ts';
+import { showGone, showMoved } from './gone.ts';
 import { bareObject, type GoneKind } from './goneinfo.ts';
 type View = 'live' | 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'hulp' | 'gone';
 const VIEWS: Record<View, string> = { live:'vLive', vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', hulp: 'vHulp', gone: 'vGone' };
@@ -628,6 +628,8 @@ async function bandOf(to: string) {
 }
 const PUBLIC = /^\/(i|d|s|ruimte|koppel|aanhang)\/|^\/aanvragen\/?$|^\/avond(\/|$)/;
 onBandLost(slug => bandGone(slug));
+let started = false;
+onBandMoved(m => { if (started) showMoved(m) });
 
 (async () => {
   // A bare URL (the home-screen icon opens /liedjes): the band this device used
@@ -644,6 +646,8 @@ onBandLost(slug => bandGone(slug));
   $<HTMLInputElement>('inbName').placeholder = $('inbName').ariaLabel = t('invite.namePlaceholder');
   $('inbAgeT').textContent = t('invite.age16'); $('inbAgeLink').textContent = t('invite.age16Terms');
   if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }
+  started = true;
+  if (r.status === 410 && r.j?.moved && band()) { showMoved(r.j.moved); document.body.dataset.ready = '1'; return }
   if ((r.status === 0 || r.status === 503 && !navigator.onLine) && !PUBLIC.test(here()) && await resumeTravel()) {
     // No band identity offline. Expose only explicitly retained music.
     for (const el of [...Object.values(VIEWS),'vSkel']) $(el).classList.toggle('active',el==='vScene');

@@ -633,6 +633,9 @@ func (s *Store) BandLimits(ctx context.Context, ws int64) (Limits, error) {
 		return l, ErrNotFound
 	}
 	l.Status.Since = since.Int64
+	if err == nil && l.Status.Reason == ReasonMove {
+		l.Status.Move = s.bandMove(ctx, ws)
+	}
 	if err == nil {
 		s.shutdownOverlay(ctx, &l.Status)
 	}
@@ -772,12 +775,13 @@ var ErrBandStatus = errors.New("unknown band status")
 
 // BandStatus is a band's state, why, and the note it sees.
 type BandStatus struct {
-	Fallback string `json:"fallback,omitempty"`
-	State    string `json:"state"`
-	Reason   string `json:"reason,omitempty"`
-	Note     string `json:"note,omitempty"`
-	Since    int64  `json:"since,omitempty"`
-	Closes   int64  `json:"closes,omitempty"` // unix ms: the band is being closed and is deleted then (bandclose.go)
+	Fallback string    `json:"fallback,omitempty"`
+	State    string    `json:"state"`
+	Reason   string    `json:"reason,omitempty"`
+	Note     string    `json:"note,omitempty"`
+	Since    int64     `json:"since,omitempty"`
+	Closes   int64     `json:"closes,omitempty"` // unix ms: the band is being closed and is deleted then (bandclose.go)
+	Move     *BandMove `json:"move,omitempty"`   // reason move: which side and the other server (moves.go)
 }
 
 // SetBandStatus sets a band's state. Active clears the reason and note;
@@ -804,6 +808,10 @@ func (s *Store) SetBandStatus(ctx context.Context, a Actor, ws int64, st BandSta
 		name, err := s.bandName(ctx, tx, ws)
 		if err != nil {
 			return err
+		}
+		// A moving band's state belongs to the move (moves.go): one writable home.
+		if _, err := openBandMove(ctx, tx, ws); err == nil {
+			return ErrMoving
 		}
 		var at any
 		if st.State != BandActive {
@@ -848,6 +856,9 @@ func (s *Store) BandStatusOf(ctx context.Context, ws int64) BandStatus {
 		if s.DB.QueryRowContext(ctx, "SELECT plan FROM workspaces WHERE id=?", ws).Scan(&key) == nil {
 			_, st.Fallback, _ = planBelow(ctx, s.DB, key)
 		}
+	}
+	if st.Reason == ReasonMove {
+		st.Move = s.bandMove(ctx, ws) // which side of the move, and the other server (moves.go)
 	}
 	s.shutdownOverlay(ctx, &st) // the server stops: every band read-only (shutdown.go)
 	return st

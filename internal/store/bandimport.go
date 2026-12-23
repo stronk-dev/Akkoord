@@ -37,6 +37,11 @@ type BandImport struct {
 	// seat_carry for their seat until its claim is settled (carry.go). Own
 	// recordings are Recordings with Own set.
 	Own []ImportOwn
+	// Then, when set, runs inside the same transaction once every row is
+	// written, with the bundle key → new row id of each kind (person, song,
+	// revision, setlist, recording, media): a received move marks the band
+	// and keeps the map with it (moves.go).
+	Then func(tx *sql.Tx, ws int64, ids map[string]map[int64]int64) error
 }
 
 // ImportOwn is a personal grip collectie (kind grips, Body the sheet JSON)
@@ -353,6 +358,12 @@ func (s *Store) ImportBand(ctx context.Context, g BandImport) (int64, error) {
 	}
 	if _, err := exec(`INSERT INTO band_imports(workspace_id, manifest_sha256, content_sha256, imported_at) VALUES (?,?,nullif(?,''),?)`, ws, g.Digest, g.Content, t); err != nil {
 		return 0, err
+	}
+	if g.Then != nil {
+		ids := map[string]map[int64]int64{"person": seat, "song": song, "revision": rev, "setlist": set, "recording": rec, "media": media}
+		if err := g.Then(tx, ws, ids); err != nil {
+			return 0, err
+		}
 	}
 	return ws, tx.Commit()
 }

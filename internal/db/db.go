@@ -110,7 +110,10 @@ func migrations() ([]migration, error) {
 // Migrate applies every migration newer than PRAGMA user_version, each in its
 // own transaction together with the version bump.
 func Migrate(ctx context.Context, conn *sql.DB) error {
-	return migrateTo(ctx, conn, 0)
+	if err := migrateTo(ctx, conn, 0); err != nil {
+		return err
+	}
+	return installFence(ctx, conn)
 }
 
 // MigrateTo applies the migrations newer than PRAGMA user_version up to
@@ -146,6 +149,9 @@ func migrateTo(ctx context.Context, conn *sql.DB, upto int) error {
 		return err
 	}
 	defer c.Close()
+	if err := dropFence(ctx, c); err != nil {
+		return err
+	}
 	for {
 		done, err := migrateNext(ctx, c, ms)
 		if err != nil || done {
@@ -523,6 +529,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 		// A voice message and a file sent in a conversation (J08).
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"media", `CHECK (kind IN ('', 'photo', 'video'))`, `CHECK (kind IN ('', 'photo', 'video', 'voice', 'file'))`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_band_moves.sql") {
+		// A band fenced for a move to another server (DESIGN §9f, store/moves.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"workspaces", `'admin', 'plan', 'rustend', 'opheffen')`, `'admin', 'plan', 'rustend', 'opheffen', 'move')`},
 		}); err != nil {
 			return err
 		}

@@ -5,6 +5,7 @@
 //	akkoord export-band -data db -workspace-id N [-recordings DIR] [-media DIR] -out bundle.zip   write a band bundle of one band (operator-only: it holds the band's song texts)
 //	akkoord import-band -data db -sha256 HEX [-recordings DIR] [-media DIR] bundle.zip   restore a band bundle (songs, sets, seats, shared recordings and media) into a new, isolated band
 //	akkoord claim-seat -data db -workspace-id N [-member M] [-base-url https://host] [-ttl 168h]   list the seats, or print one seat's single-use claim link
+//	akkoord move-band offer|receive|accept|decline|release|settle|abort|status …   move a band to another server by hand-carried signed files (transfer/move.go)
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord -version                      print the version (set at build time, internal/version)
 //	akkoord -admin-note                   print this version's admin notes as JSON (updater.go)
@@ -51,6 +52,8 @@ func main() {
 		err = transfer.ExportBand(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "import-band" {
 		err = transfer.ImportBand(os.Args[2:], os.Stdout)
+	} else if len(os.Args) > 1 && os.Args[1] == "move-band" {
+		err = transfer.MoveBand(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "invite" {
 		err = invite(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "claim-seat" {
