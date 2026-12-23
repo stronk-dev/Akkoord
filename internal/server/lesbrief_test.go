@@ -378,3 +378,223 @@ func TestLessonBriefStableAudio(t *testing.T) {
 	want(t, a.do("POST", base, map[string]any{"takes": takes[1:], "consent": true}, &link), 201)
 	get("/opname/1", 200)
 }
+
+// The practice list on a Lesbrief (H21): for the next lesson, assignments of
+// fixed choices at a position of the setlist (also when a song is on it
+// twice), with one of the link's own recordings to play along with. The
+// setlist changing under an assignment hides it and asks the teacher to
+// check; a list for a day that passed is never shown as the next lesson's.
+// Audio slots are never reused. No lyrics, names or free text, no attendance.
+func TestLessonPractice(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Bandklas")
+	a := joined(t, ts, st, ws, "Docentnaam")
+	b := joined(t, ts, st, ws, "Collegadocent")
+	lyrics := "Title: Kadelicht\nKey: G\nTempo: 96\n\n[Couplet]\nG        D\nvlinderkoorts in de stille straat\n\n[Refrein]\nC   G\nzilverspoor zingt mee\n"
+	song := newSong(t, a, lyrics)
+	other := newSong(t, a, "Title: Tweede Liedje\nKey: C\n\n[Couplet]\nC F\nnachtvlinder danst\n")
+	items := []any{map[string]any{"song": song}, map[string]any{"song": other, "transpose": 2}, map[string]any{"song": song}}
+	var sl struct {
+		ID  int64
+		Rev int64
+	}
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Winterset", "items": items}, &sl), 201)
+	base := "/api/setlists/" + itoa(sl.ID) + "/lesbrief"
+	day := time.Now().AddDate(0, 0, 7).Format("2006-01-02")
+	want(t, a.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "middag", "kind": "repetitie", "start": "15:00", "state": "bevestigd", "setlist": sl.ID}, nil), 201)
+	own := uploadRec(t, a, "Oefentake Kadelicht", false)
+	second := uploadRec(t, a, "Tweede oefentake", false)
+	lesson := upTrack(t, a, map[string]any{"name": "Les met Mila", "kind": "home", "origin": "les", "song": song}).ID
+
+	type panel struct {
+		Rev   int64
+		Items []struct {
+			Item, N  int
+			Title    string
+			Sections []string
+		}
+		Days  []struct{ Day, Kind string }
+		Links []struct {
+			Ref      string
+			For      string
+			Check    bool
+			Practice []store.LessonTask
+			Takes    []store.LessonTake
+		}
+	}
+	var p panel
+	want(t, a.do("GET", base, nil, &p), 200)
+	if len(p.Items) != 3 || p.Items[2].Item != 2 || p.Items[2].N != 3 || strings.Join(p.Items[2].Sections, ",") != "Couplet,Refrein" || len(p.Days) != 1 || p.Days[0].Day != day {
+		t.Fatalf("panel = %+v", p)
+	}
+	task := map[string]any{"item": 2, "section": "Refrein", "instrument": "guitar", "reps": 3, "bpm": 80, "take": own}
+	mk := func(t2 map[string]any, extra map[string]any) map[string]any {
+		body := map[string]any{"times": "Dinsdag 15:00", "for": day, "rev": sl.Rev, "practice": []any{t2},
+			"takes": []any{map[string]any{"recording": own, "kind": "docent"}}}
+		for k, v := range extra {
+			body[k] = v
+		}
+		return body
+	}
+	with := func(k string, v any) map[string]any {
+		x := map[string]any{}
+		for kk, vv := range task {
+			x[kk] = vv
+		}
+		x[k] = v
+		return x
+	}
+	// Fixed choices only, checked against the setlist as it is now.
+	want(t, a.do("POST", base, mk(task, map[string]any{"rev": sl.Rev - 1}), nil), 409)
+	want(t, a.do("POST", base, mk(with("section", "vlinderkoorts"), nil), nil), 400)
+	want(t, a.do("POST", base, mk(with("item", 7), nil), nil), 400)
+	want(t, a.do("POST", base, mk(with("instrument", "kazoo-xl"), nil), nil), 400)
+	want(t, a.do("POST", base, mk(with("bpm", 900), nil), nil), 400)
+	want(t, a.do("POST", base, mk(with("take", second), nil), nil), 400) // not on the link
+	want(t, a.do("POST", base, mk(task, map[string]any{"for": "2031-02-03"}), nil), 400)
+
+	// Zo zien leerlingen het: the page before it is shared, players on the member's own route.
+	var pv struct{ HTML string }
+	want(t, a.do("POST", base+"/voorbeeld", mk(task, nil), &pv), 200)
+	if !strings.Contains(pv.HTML, "<h2>Oefenen voor "+textFor("nl").When(day)+"</h2>") || !strings.Contains(pv.HTML, `src="/api/recordings/`+itoa(own)+`/audio"`) ||
+		strings.Contains(pv.HTML, "vlinderkoorts") || strings.Contains(pv.HTML, "Oefentake") {
+		t.Fatalf("preview:\n%s", pv.HTML)
+	}
+
+	var link struct{ Ref, Path string }
+	want(t, a.do("POST", base, mk(task, nil), &link), 201)
+	get := func(path string, status int) string {
+		t.Helper()
+		res, err := http.Get(ts.URL + link.Path + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		if res.StatusCode != status {
+			t.Fatalf("%s: got %d, want %d", path, res.StatusCode, status)
+		}
+		return string(body)
+	}
+	page := get("", 200)
+	prac := page[strings.Index(page, `<section class="practice"`):]
+	prac = prac[:strings.Index(prac, "</section>")]
+	for _, w := range []string{"<h2>Oefenen voor " + textFor("nl").When(day) + "</h2>", "<b>3. Kadelicht</b>", "Gitaar · Refrein · 3 keer · 80 bpm",
+		`src="/lesbrief/` + strings.TrimPrefix(link.Path, "/lesbrief/") + `/opname/1"`, `href="#lied-2"`} {
+		if !strings.Contains(prac, w) {
+			t.Fatalf("practice lacks %q:\n%s", w, prac)
+		}
+	}
+	if !strings.Contains(page, `<section class="song" id="lied-2">`) || strings.Contains(page, "<h2>Oefenopnames</h2>") ||
+		strings.Index(page, `class="practice"`) > strings.Index(page, "<h2>Setlijst</h2>") ||
+		strings.Index(page, `class="practice"`) > strings.Index(page, `<ul class="dates">`) || !strings.Contains(page, "<h2>Komende data</h2>") {
+		t.Fatalf("anchors, order or a second player:\n%s", page)
+	}
+	for _, bad := range []string{"vlinderkoorts", "zilverspoor", "nachtvlinder", "Docentnaam", "Winterset", "Oefentake", "<script", "<form", "aanwezig", "Kom je"} {
+		if strings.Contains(page, bad) {
+			t.Fatalf("page carries %q", bad)
+		}
+	}
+
+	// The setlist changes under the assignment: hidden on the page, Controleer in the panel.
+	var cur struct {
+		Name  string
+		Rev   int64
+		Items []map[string]any
+	}
+	want(t, a.do("GET", "/api/setlists/"+itoa(sl.ID), nil, &cur), 200)
+	want(t, a.do("PUT", "/api/setlists/"+itoa(sl.ID), map[string]any{"name": cur.Name, "rev": cur.Rev, "items": []any{items[0], items[2], items[1]}}, &cur), 200)
+	page = get("", 200)
+	if strings.Contains(page, "<b>3. Kadelicht</b>") || !strings.Contains(page, "Eén opdracht staat er even niet bij") {
+		t.Fatalf("stale assignment shown:\n%s", page)
+	}
+	want(t, a.do("GET", base, nil, &p), 200)
+	if len(p.Links) != 1 || !p.Links[0].Check || p.Links[0].For != day || len(p.Links[0].Practice) != 1 {
+		t.Fatalf("check = %+v", p.Links)
+	}
+
+	// Controleer oefenlijst: saved again on the new revision. Recordings change:
+	// the old slot is never reused.
+	put := func(c *client, body map[string]any, status int) {
+		t.Helper()
+		want(t, c.do("PUT", base+"/"+link.Ref+"/oefenen", body, nil), status)
+	}
+	put(a, map[string]any{"for": day, "rev": p.Rev - 1, "practice": []any{}}, 409) // the panel looked at an older setlist
+	put(a, map[string]any{"for": day, "rev": p.Rev, "practice": []any{task}}, 400) // item 2 is another song now
+	want(t, a.do("GET", base, nil, &p), 200)
+	task["item"] = 1
+	task["take"] = second
+	put(a, map[string]any{"for": day, "rev": p.Rev, "practice": []any{task}, "takes": []any{map[string]any{"recording": second, "kind": "docent"}}}, 204)
+	page = get("", 200)
+	if !strings.Contains(page, "<b>2. Kadelicht</b>") || !strings.Contains(page, "/opname/2\"") || strings.Contains(page, "/opname/1\"") {
+		t.Fatalf("after update:\n%s", page)
+	}
+	get("/opname/1", 404)
+	get("/opname/2", 200)
+	put(a, map[string]any{"for": day, "rev": p.Rev, "practice": []any{}, "takes": []any{}}, 204)
+	put(a, map[string]any{"for": day, "rev": p.Rev, "practice": []any{}, "takes": []any{map[string]any{"recording": own, "kind": "docent"}}}, 204)
+	get("/opname/1", 404)
+	get("/opname/2", 404)
+	get("/opname/3", 200)
+
+	// A recording of the lesson needs consent again, kept per selection.
+	lesTake := []any{map[string]any{"recording": own, "kind": "docent"}, map[string]any{"recording": lesson, "kind": "les"}}
+	put(a, map[string]any{"for": day, "rev": p.Rev, "takes": lesTake}, 409)
+	put(a, map[string]any{"for": day, "rev": p.Rev, "takes": []any{map[string]any{"recording": own, "kind": "docent"}, map[string]any{"recording": lesson, "kind": "docent"}}, "consent": true}, 409)
+	put(a, map[string]any{"for": day, "rev": p.Rev, "takes": lesTake, "consent": true}, 204)
+	want(t, a.do("GET", base, nil, &p), 200)
+	if tk := p.Links[0].Takes; len(tk) != 2 || tk[1].Kind != "les" || tk[1].ConsentBy != "Docentnaam" || tk[1].ConsentAt == 0 {
+		t.Fatalf("takes = %+v", tk)
+	}
+	get("/opname/4", 200)
+
+	// Another lid may change the list, not take the maker's recordings off.
+	put(b, map[string]any{"for": day, "rev": p.Rev, "practice": []any{task}, "takes": []any{}}, 400)
+	task["take"] = own
+	put(b, map[string]any{"for": "", "rev": p.Rev, "practice": []any{task}}, 204)
+	page = get("", 200)
+	if !strings.Contains(page, "<h2>Oefenen voor de volgende les</h2>") || !strings.Contains(page, "Gezet op ") {
+		t.Fatalf("no day:\n%s", page)
+	}
+
+	// Nobody set a list after the lesson day: never shown as the next lesson's.
+	yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+	st.DB.Exec(`UPDATE lesson_brief_links SET practice_for = ? WHERE ref = ?`, yesterday, link.Ref)
+	page = get("", 200)
+	if strings.Contains(page, "Oefenen voor") || !strings.Contains(page, "<h2>Oefenlijst van de les van "+textFor("nl").When(yesterday)+"</h2>") || !strings.Contains(page, "Die les is geweest") {
+		t.Fatalf("past list:\n%s", page)
+	}
+
+	// A link made before has no list until the teacher chooses one.
+	var bare struct{ Path string }
+	want(t, a.do("POST", base, map[string]any{}, &bare), 201)
+	if res, _ := http.Get(ts.URL + bare.Path); res != nil {
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if strings.Contains(string(body), `class="practice"`) || strings.Contains(string(body), "Oefenen voor") {
+			t.Fatalf("bare link has a list:\n%s", body)
+		}
+	}
+}
+
+// The practice list on the public page speaks the visitor's language (E62):
+// its heading, the hidden-task line, the take and the jump to the chords.
+func TestLessonPracticeInTheVisitorsLanguage(t *testing.T) {
+	take := lessonTakeView{N: 1, Kind: "docent", Day: "x", Src: "/lesbrief/tok/opname/1"}
+	v := lessonView{Band: "B", Until: "x", Dates: []lessonDate{{ISO: "2027-01-05", Day: "x", Kind: "repetitie"}},
+		Practice: &lessonPracticeView{Heading: textFor("en").T("pub.l.practiceNext"), Hidden: 2,
+			Tasks: []lessonTaskView{{N: 1, Title: "Kadelicht", Anchor: "lied-0", Take: &take, KeyNote: true}}}}
+	page := lessonPage(textFor("en"), nil, v, "/lesbrief/tok")
+	for _, w := range []string{"<h2>Practice for the next lesson</h2>", "Practice recording by the teacher", "See the chords", "2 tasks are left out for now",
+		"<h2>Coming dates</h2>", "may be in a different key", `src="/lesbrief/tok/opname/1"`} {
+		if !strings.Contains(page, w) {
+			t.Errorf("English page lacks %q", w)
+		}
+	}
+	for _, nl := range []string{"Oefen", "Bekijk akkoorden", "Komende data", "opdracht"} {
+		if strings.Contains(page, nl) {
+			t.Errorf("English page still says %q", nl)
+		}
+	}
+}

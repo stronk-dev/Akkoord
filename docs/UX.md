@@ -133,7 +133,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
   `lid-print`, `leider-setbinder`, `leider-print-stil-lid`, `leider-set-flow`, `leider-welke-set`, `cover-medley`, `cover-sets`, `cover-swap`, `inv-chart`,
-  `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
+  `leider-lesbrief`, `leider-oefenlijst`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`
@@ -4100,6 +4100,26 @@ For bands that play out. The set, clock and page controls work locally. Live fol
      sends them again.
   7. At the end of term it stops by itself; earlier, *Intrekken* stops the
      page and its audio at once ("Deze link werkt niet meer").
+  8. *Oefenen voor de volgende les* (H21). In the same panel he picks the
+     lesson (the set's next confirmed date, or *de volgende les* without
+     one) and adds assignments: a song by its place in the set (the closer
+     that is also the opener is its own choice), optionally a section of
+     its chart, an instrument, how often and a practice tempo, and his own
+     take to play along. Picking a take shows *Je deelt de hele opname*
+     with its length and a player to listen to it first. *Zo zien
+     leerlingen het* shows the page before it is shared. For a link he
+     already shared, *Oefenlijst* at the link opens the list on its own.
+     Tap budget from the panel: Opdracht toevoegen, song, take, Zo zien
+     leerlingen het (4), consent a separate step.
+  9. Mila opens the link from the school's WhatsApp: *Oefenen voor dinsdag
+     5 januari* is on the first screen (0 taps), each assignment with the
+     song's number, the choices, the teacher's take to play along (1 tap,
+     never automatic) and *Bekijk akkoorden*, which jumps to that place in
+     the set (1 tap). No attendance, no form, no names, no lyrics.
+  10. When the set changes under an assignment, the page hides it rather
+     than point at the wrong song, and the link shows *Controleer
+     oefenlijst* in the panel. After the lesson day the page says the list
+     was for that lesson and that none is set for the next one yet.
 - **Samen.** Open Agenda and choose *Samen → Sessie starten*. On Podium,
   with nobody leading, the button reads *Samen leiden* and its first tap
   starts the session (J40). Even

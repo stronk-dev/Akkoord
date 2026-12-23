@@ -567,7 +567,11 @@ try {
     'the invaller\'s own brief has scat in place of every lyric line (rule 1)', leaks(oText, LYRIC));
   check(/href="[^"]*\/agenda\.ics"/.test(o.text), 'the invaller\'s own brief offers the gig as a calendar entry');
   await previews('the invaller\'s own brief', own?.path || '/optreden/none');
-  const les = (await call(A, 'POST', `/api/setlists/${set.id}/lesbrief`, { times: 'di 19:00', place: 'Muziekschool', scat: true, days: 14 })).j;
+  // H21: the teacher's practice list for the next lesson, with his own take to play along.
+  const panel = (await call(A, 'GET', `/api/setlists/${set.id}/lesbrief`)).j;
+  const ownTake = panel?.takes?.find(t => !t.lesson);
+  const les = (await call(A, 'POST', `/api/setlists/${set.id}/lesbrief`, { times: 'di 19:00', place: 'Muziekschool', scat: true, days: 14, rev: panel?.rev,
+    takes: ownTake ? [{ recording: ownTake.id, kind: 'docent' }] : [], practice: [{ item: 0, section: 'Couplet', reps: 2, take: ownTake?.id || 0 }] })).j;
   const l = await fetchAs(BASE, les?.path || '/lesbrief/none', 'Mozilla/5.0');
   const lText = visibleText(l.text);
   check(l.status === 200 && /Kadelicht/.test(lText) && /\bEm C\b/.test(lText), 'the lesson link shows the song with its chords', l.status);
@@ -840,7 +844,10 @@ try {
       const r = await fetchAs(BASE, les.path, ua);
       check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE]).length, `the lesson link: the ${app} crawler gets no lyrics or names`, leaks(previewText(r.text), [...LYRIC, ...PRIVATE]));
     }
-    G(/Oefenen voor/.test(lText), 'the lesson link has the practice list for the next lesson, with the take to play along', 'H21');
+    const prac = (l.text.match(/<section class="practice"[\s\S]*?<\/section>/) || [''])[0];
+    check(/<h2>Oefenen voor /.test(prac) && /Couplet · 2 keer/.test(prac) && /<audio [^>]*src="\/lesbrief\/[^"]+\/opname\/1"/.test(prac), 'the lesson link has the practice list for the next lesson, with the take to play along', prac.slice(0, 300));
+    const tk = await fetchAs(BASE, les.path + '/opname/1', 'Mozilla/5.0');
+    check(tk.status === 200, 'the play-along take plays without an account', tk.status);
   }
 
   {

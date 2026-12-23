@@ -420,6 +420,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/setlists/{id}/lesbrief", s.auth(s.lessonBriefs))
 	mux.Handle("POST /api/setlists/{id}/lesbrief", s.auth(s.createLessonBrief))
 	mux.Handle("PUT /api/setlists/{id}/lesbrief/{ref}", s.auth(s.putLessonGrips))
+	mux.Handle("PUT /api/setlists/{id}/lesbrief/{ref}/oefenen", s.auth(s.putLessonPractice))
+	mux.Handle("POST /api/setlists/{id}/lesbrief/voorbeeld", s.auth(s.previewLesson))
 	mux.Handle("DELETE /api/setlists/{id}/lesbrief/{ref}", s.auth(s.revokeLessonBrief))
 	mux.Handle("GET /api/stageplot", s.auth(s.getStagePlot))
 	mux.Handle("PUT /api/stageplot", s.auth(s.putStagePlot))

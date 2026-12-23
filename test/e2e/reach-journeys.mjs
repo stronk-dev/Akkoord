@@ -1440,6 +1440,11 @@ export const JOURNEYS = c => {
     J('leider-lesbrief', 'leider', 'rare', 'desk', 'Make a Lesbrief link for pupils', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Setlijst → Meer → Lesbrief… (phone: ⋯ → Lesbrief, U89)', act: true,
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore],
       goal: { t: '^Lesbrief', sel: '[data-a=lesbrief],.pop [role=menuitem]' } }),
+    // H21: from the panel, an assignment for the next lesson and the page as pupils see it (H20 budget: four from the panel, the take a pick).
+    J('leider-oefenlijst', 'leider', 'weekly', 'desk', 'Set what the pupils practise for the next lesson and see the page as they will', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 8,
+      home: 'Setlijst → Meer → Lesbrief… → Opdracht toevoegen → Zo zien leerlingen het', act: true,
+      steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore, T('^Lesbrief', { sel: '[data-a=lesbrief],.pop [role=menuitem]' }), tap('#lbPanel [data-b=addtask]'), tap('#lbPanel [data-b=preview]')],
+      goal: '#lbPreview:not([hidden])' }),
     J('leider-welke-set', 'leider', 'weekly', 'desk', 'Which set fits the next show? Compare its tempo outline with the others', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Setlijsten → Eerstvolgende setlijst',
       steps: [nav('setlijsten', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=sets]', { vp: 390 })],
@@ -2065,7 +2070,6 @@ export const JOURNEYS = c => {
     J('docent-binnen', 'leerling', 'weekly', 'phone', "The teacher's link from WhatsApp: what to practise for the next lesson, with the take to play along (H21)", {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, who: 'R16',
       home: '/lesbrief/{token} → Oefenen voor de volgende les (the teacher\'s practice list and play-along takes)',
-      gap: 'H21: the lesbrief link has the set and times, no practice list for the next lesson',
       start: c.lesbrief || '/lesbrief/none', steps: [], goal: see('^Oefenen voor', { sel: 'h2,h3,h4,summary,b,strong,dt' }) }),
 
     // ---------------- while playing: hands-free (K20) ----------------

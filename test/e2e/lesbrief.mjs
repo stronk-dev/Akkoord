@@ -10,6 +10,14 @@
 // grips as diagrams. A transposed song shows its
 // grips in the lesson key; after the key changes, Bijwerken updates them.
 // Revoking stops the page.
+// The practice list (H21): the teacher picks what to practise for the next
+// lesson (a position of the set, also a song that is on it twice, a section,
+// instrument, how often and a tempo) and his take to play along with, sees
+// "Zo zien leerlingen het" first and shares it on a new link. The pupil sees
+// "Oefenen voor <dag>" at the top without a tap, plays the take inside the
+// assignment and jumps to the right chords. When the set changes under an
+// assignment, the page hides it and the panel says Controleer oefenlijst.
+// No attendance, no names, no lyrics.
 // usage: node test/e2e/lesbrief.mjs <baseURL> <invite> [screenshot dir]
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkPublicLanguage } from './publang.mjs';
@@ -126,5 +134,73 @@ try {
   await O.send('Page.navigate', { url }); await sleep(800);
   check(/werkt niet meer/.test(await O.ev(`return document.body.innerText`)), 'the revoked Lesbrief no longer works');
   check(await A.ev(`return (await fetch(${JSON.stringify(audio)},{credentials:'omit'})).status===404`), 'nor does its audio');
+
+  // ---------- the practice list for the next lesson (H21) ----------
+  const pick = (sel, v) => A.ev(`const s=document.querySelector(${JSON.stringify(sel)});s.value=${JSON.stringify(String(v))};s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  const twice = (await A.ev(req('GET', `/api/setlists/${set.id}`))).j;
+  check((await A.ev(req('PUT', `/api/setlists/${set.id}`, { name: twice.name, place: twice.place, items: [...twice.items, { song }], rev: twice.rev }))).status === 200, 'Kadelicht goes on the set a second time, as the closer');
+  const openPanel = async () => {
+    await A.go('/setlijsten/' + set.id);
+    await A.until(`return document.querySelector('[data-a=options]')`);
+    if (!(await A.ev(`return !!document.querySelector('[data-a=lesbrief]')&&!document.getElementById('lOptions').hidden`))) await A.click('[data-a=options]');
+    await A.click('[data-a=lesbrief]');
+    return A.until(`return document.querySelector('#lbPanel [data-b=make]')`, 8000);
+  };
+  await openPanel();
+  check(await A.until(`return document.querySelector('#lbPanel .lbpractice select[name=for]')?.value===${JSON.stringify(day(3))}`, 4000), 'Oefenen voor de volgende les: the next confirmed lesson of the set is picked', await A.ev(`return document.querySelector('#lbPanel select[name=for]')?.outerHTML.slice(0,300)`));
+  await A.ev(`const t=document.querySelector('#lbPanel input[name=times]');t.value='Dinsdag 15:00-16:00'`);
+  await pick(`#lbPanel select[name="take-${own}"]`, 'docent');
+  check(await A.ev(`const w=document.querySelector('#lbPanel .lbtake[data-id="${own}"] .lbwhole');return !!w&&!w.hidden&&/hele opname/.test(w.textContent)&&!!w.querySelector('audio[src="/api/recordings/${own}/audio"]')`), 'Je deelt de hele opname, with its length and a player to listen first');
+  await A.click('#lbPanel [data-b=addtask]');
+  check(await A.until(`return document.querySelectorAll('#lbPanel .lbtask').length===1`), 'Opdracht toevoegen adds an assignment of fixed choices');
+  check(await A.ev(`const r=document.querySelector('#lbPanel .lbtask');return !r.querySelector('input[type=text],textarea')&&[...r.querySelector('[data-f=item]').options].map(o=>o.textContent).join('|')`) === '1. Kadelicht · G|2. Tweede Liedje · Eb|3. Kadelicht · G', 'the positions of the set, the same song twice by its place', await A.ev(`return [...document.querySelector('#lbPanel .lbtask [data-f=item]').options].map(o=>o.textContent).join('|')`));
+  await pick('#lbPanel .lbtask [data-f=item]', 2);
+  await pick('#lbPanel .lbtask [data-f=section]', 'Couplet');
+  await pick('#lbPanel .lbtask [data-f=inst]', 'guitar');
+  await pick('#lbPanel .lbtask [data-f=reps]', 3);
+  await pick('#lbPanel .lbtask [data-f=bpm]', 80);
+  await pick('#lbPanel .lbtask [data-f=take]', own);
+  check(await A.ev(`return document.querySelector('#lbPanel .lbtask [data-f=take]').value==='${own}'`), 'his own take to play along with');
+  await A.click('#lbPanel [data-b=preview]');
+  const pv = await A.until(`const f=document.getElementById('lbPreview');return f&&!f.hidden&&f.contentDocument?.querySelector('#oefenen h2')?.textContent`, 8000);
+  check(/^Oefenen voor /.test(pv || '') && !(await A.ev(`return /vlinderkoorts|maanlicht|Mila|Joost|Oefentake/.test(document.getElementById('lbPreview').contentDocument.body.innerText)`)), 'Zo zien leerlingen het shows the page before sharing, without names or lyrics', pv);
+  if (SHOTS) await A.shot(SHOTS + '/lesbrief-practice-panel-1440.png');
+  await A.click('#lbPanel [data-b=make]');
+  const url2 = await A.until(`return document.getElementById('lbUrl')?.value`, 8000);
+  check(/\/lesbrief\//.test(url2 || '') && /oefenlijst voor .*1 opdracht/.test(await A.text('#lbLinks')), 'the link is made; the list names the practice list', await A.text('#lbLinks'));
+  await A.size(390, 844); await sleep(250);
+  if (SHOTS) await A.shot(SHOTS + '/lesbrief-practice-panel-390.png');
+  check(await A.ev(`const p=document.getElementById('lbPanel');return p.scrollWidth<=p.clientWidth+1&&[...p.querySelectorAll('.lbtask select')].every(s=>s.getBoundingClientRect().height>=44)`), 'the assignment fits a phone, with 44 px choices');
+  await A.size(1440, 900);
+
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url: url2 }); await sleep(900);
+  const top = await O.ev(`const h=document.querySelector('#oefenen h2');return h?{t:h.textContent,y:h.getBoundingClientRect().top}:null`);
+  check(top && /^Oefenen voor \w+ \d+ \w+$/.test(top.t) && top.y < 844, 'the pupil sees Oefenen voor <dag> on the first screen, no tap', top);
+  const tsk = await O.ev(`const t=document.querySelector('#oefenen .task');return t?{b:t.querySelector('b').textContent,m:t.querySelector('.meta').textContent,a:t.querySelector('audio')?.getAttribute('src')||'',h:t.querySelector('a').getAttribute('href')}:null`);
+  check(tsk && tsk.b === '3. Kadelicht' && tsk.m === 'Gitaar · Couplet · 3 keer · 80 bpm' && /\/opname\/1$/.test(tsk.a) && tsk.h === '#lied-2', 'the assignment: position, instrument, section, how often, tempo, and the take inside it', tsk);
+  check(await A.ev(`const r=await fetch(${JSON.stringify(new URL(url2).pathname + '/opname/1')},{credentials:'omit'});return r.status===200`), 'the play-along take plays without an account');
+  await O.ev(`document.querySelector('#oefenen .task a').click()`); await sleep(300);
+  check(await O.ev(`const s=document.getElementById('lied-2');const y=s.getBoundingClientRect().top;return location.hash==='#lied-2'&&s.querySelector('h3').textContent.startsWith('3.')&&y>=-1&&y<innerHeight/2`), 'Bekijk akkoorden jumps to the third song, not the first Kadelicht');
+  const pupil = await O.ev(`return document.body.innerText`);
+  check(!/vlinderkoorts|stille straat|maanlicht|nachtvlinder|Mila|Daan|Joost|Winterset|Oefentake|Kom je|aanwezig/i.test(pupil) && !(await O.ev(`return !!document.querySelector('form,input,script')`)), 'no lyrics, names, attendance or form on the link', pupil);
+  if (SHOTS) { await O.ev(`scrollTo(0,0)`); await O.shot(SHOTS + '/lesbrief-practice-390.png'); await O.size(1440, 900); await sleep(200); await O.shot(SHOTS + '/lesbrief-practice-1440.png'); await O.size(390, 844) }
+
+  // The set changes under the assignment: hidden, and the teacher is asked to check.
+  const shrunk = (await A.ev(req("GET", `/api/setlists/${set.id}`))).j;
+  check((await A.ev(req('PUT', `/api/setlists/${set.id}`, { name: shrunk.name, place: shrunk.place, items: shrunk.items.slice(0, 2), rev: shrunk.rev }))).status === 200, 'the closer comes off the set');
+  await O.send('Page.navigate', { url: url2 }); await sleep(800);
+  check(!(await O.ev(`return !!document.querySelector('#oefenen .task')`)) && /Eén opdracht staat er even niet bij/.test(await O.ev(`return document.body.innerText`)), 'the page hides the assignment instead of pointing at the wrong song');
+  await openPanel();
+  const warn = await A.until(`return document.querySelector('#lbLinks [data-b=practice].warn')?.textContent`, 4000);
+  check(/Controleer oefenlijst/.test(warn || ''), 'the panel asks Controleer oefenlijst', warn);
+  await A.click('#lbLinks [data-b=practice].warn');
+  check(await A.until(`return document.querySelector('#lbPanel [data-b=save]')&&document.querySelectorAll('#lbPanel .lbtask').length===1`), 'the list opens for this link');
+  await pick('#lbPanel .lbtask [data-f=item]', 0);
+  await pick('#lbPanel .lbtask [data-f=take]', own);
+  await A.click('#lbPanel [data-b=save]');
+  check(await A.until(`return !document.querySelector('#lbPanel [data-b=save]')&&!document.querySelector('#lbLinks [data-b=practice].warn')`, 6000), 'saved: the warning is gone');
+  await O.send('Page.navigate', { url: url2 }); await sleep(800);
+  check(await O.ev(`return document.querySelector('#oefenen .task b')?.textContent==='1. Kadelicht'&&(document.querySelector('#oefenen .task audio')?.getAttribute('src')||'').endsWith('/opname/1')`), 'the pupil sees the checked assignment again, with the same take');
   finish();
 } catch (e) { finish(e) }
