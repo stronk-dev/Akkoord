@@ -19,7 +19,7 @@ anchors['coach-set'] = () => { const own = els(`#vSets.active #lList [data-id="$
 // The remarks of the take; Opmerking hier is what the person taps.
 anchors['coach-remarks'] = () => els('#vRec.active #rCms');
 anchors['coach-remark'] = () => els('#vRec.active #rCms [data-a=cmnew]');
-// Lesbrief itself where this person may make one (a lid), else the set's Meer where a lid finds it.
+// Lesbrief itself when Meer is open, else the set's Meer that holds it (a lid's and a coach's).
 anchors['coach-lesbrief'] = () => {
   const own = els('#vSets.active #lOptions [data-a=lesbrief]');
   return own.length ? own : els('#vSets.active .objhead .objmore', '#vSets.active [data-a=options]').slice(0, 1);
@@ -40,8 +40,8 @@ register({
       // The remark opened on the screen closes with the step; nothing was sent.
       after: () => { document.querySelector<HTMLElement>('#vRec #rCms [data-a=cmcancel]')?.click(); forget() } },
     { anchor: 'coach-lesbrief', route: set, kind: 'kijk', title: 'tour.coach4Title', lead: 'tour.coach4Lead', text: 'tour.coach4Text', skipIf: () => !pick.set,
-      // A coach makes no lesbrief (tierrules.go: a lid's); the card says who does and where.
-      vars: () => { const w = { meer: t('rail.more'), lesbrief: t('setlist.lesson') }; return { wie: t(may('beheer') ? 'tour.coach4You' : 'tour.coach4Lid', w) } } },
+      // A coach makes the lesbrief (tierrules.go lesbrief: a lid's and a coach's); without the rule the card says who does.
+      vars: () => { const w = { meer: t('rail.more'), lesbrief: t('setlist.lesson') }; return { wie: t(may('lesbrief') ? 'tour.coach4You' : 'tour.coach4Lid', w) } } },
   ],
   // Nu echt: his bands on Vandaag, the tile Coaching.
   end: { label: 'tour.coachReal', run: () => nav('/vandaag') },

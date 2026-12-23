@@ -102,11 +102,11 @@ type BeginTake struct {
 func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string) (BeginFacts, error) {
 	var f BeginFacts
 	var joined, created, by int64
-	err := s.DB.QueryRowContext(ctx, `SELECT m.created_at, m.tier, EXISTS(SELECT 1 FROM member_roles x WHERE x.member_id = m.id),
+	err := s.DB.QueryRowContext(ctx, `SELECT m.created_at, m.tier, m.coach, EXISTS(SELECT 1 FROM member_roles x WHERE x.member_id = m.id),
 		w.created_at, coalesce(w.created_by_account, 0),
 		NOT EXISTS(SELECT 1 FROM members o WHERE o.workspace_id = m.workspace_id AND o.id != m.id AND (o.created_at < m.created_at OR o.created_at = m.created_at AND o.id < m.id))
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.id = ? AND m.workspace_id = ? AND m.removed_at IS NULL`, member, ws).
-		Scan(&joined, &f.Tier, &f.HasRoles, &created, &by, &f.Founder)
+		Scan(&joined, &f.Tier, &f.Coach, &f.HasRoles, &created, &by, &f.Founder)
 	if err != nil {
 		return f, err
 	}
@@ -184,6 +184,27 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 	}
 	for _, m := range more {
 		if err := s.DB.QueryRowContext(ctx, m.q, m.args...).Scan(m.dst); err != nil {
+			return f, err
+		}
+	}
+	if f.Coach {
+		// Coach (design I20 §8.8): the bands coached and opened, the next
+		// rehearsal's set, a remark on a take or a Lesbrief made.
+		s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(opened_at IS NOT NULL), 0) FROM members
+			WHERE account_id = ? AND coach = 1 AND tier = 'invaller' AND removed_at IS NULL`, acct).Scan(&f.CoachBands, &f.CoachOpened)
+		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages x JOIN conversations c ON c.id = x.conversation_id
+			WHERE c.workspace_id = ?1 AND c.recording_id IS NOT NULL AND x.author_id = ?2)
+			OR EXISTS(SELECT 1 FROM lesson_brief_links WHERE workspace_id = ?1 AND created_by = ?2)`, ws, member).Scan(&f.Reacted)
+		var rh BeginGig
+		switch err := s.DB.QueryRowContext(ctx, `SELECT e.id, e.day, coalesce(e.start, ''), e.place, l.id, l.name,
+			(SELECT count(*) FROM json_each(l.body_json, '$.items') i WHERE json_extract(i.value, '$.song') IS NOT NULL),
+			EXISTS(SELECT 1 FROM setlist_seen v WHERE v.member_id = ? AND v.setlist_id = l.id)
+			FROM events e JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
+			WHERE e.workspace_id = ? AND e.kind = 'repetitie' AND e.state != 'geschrapt' AND e.day >= ?
+			ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, member, ws, today).Scan(&rh.Event, &rh.Day, &rh.Start, &rh.Place, &rh.Setlist, &rh.Name, &rh.Songs, &rh.Seen); {
+		case err == nil:
+			f.Rehearsal = &rh
+		case !errors.Is(err, sql.ErrNoRows):
 			return f, err
 		}
 	}

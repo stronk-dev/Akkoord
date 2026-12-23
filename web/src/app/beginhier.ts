@@ -36,7 +36,7 @@ function howTo(chapter: number, place: string, href: string) {
 
 // ---- the words (one key each, so every language says the same) ----
 const ROLE: Record<string, string> = {
-  founder: 'begin.roleFounder', lid: 'begin.roleLid', lid_few: 'begin.roleLid', invaller: 'begin.roleInvaller',
+  founder: 'begin.roleFounder', lid: 'begin.roleLid', lid_few: 'begin.roleLid', invaller: 'begin.roleInvaller', coach: 'begin.roleCoach',
   aanhang: 'begin.roleAanhang', host: 'begin.roleHost', noband: 'begin.roleNoband',
 };
 /** Title and hint per kind of row that has no facts of its own. */
@@ -51,6 +51,7 @@ const ROW: Record<string, [string, string]> = {
   host_share: ['begin.hostShare', 'begin.hostShareHint'], host_list: ['begin.hostList', 'begin.hostListHint'],
   noband_card: ['begin.card', 'begin.cardHint'], noband_scene: ['begin.scene', 'begin.sceneHint'],
   noband_join: ['begin.join', 'begin.joinHint'],
+  coach_bands: ['begin.coachBands', 'begin.coachBandsHint'], coach_react: ['begin.coachReact', 'begin.coachReactHint'],
 };
 /** The row's title and hint in the person's language, from its kind and
  *  facts (never from the server's Dutch); list: the list's kind. */
@@ -68,6 +69,9 @@ export function beginText(r: BeginRow, list = ''): { title: string; hint: string
     case 'begin_take':
       if (!d.day) return { title: t('begin.take'), hint: t('rail.opnames') };
       return { title: t(d.kind === 'repetitie' ? 'begin.takeReh' : gig ? 'begin.takeGig' : 'begin.takeOther', { day }), hint: t('rail.opnames') + ' · ' + day };
+    case 'coach_set':
+      if (!d.day) return { title: t('begin.coachSet'), hint: t('rail.setlijsten') };
+      return { title: t('begin.coachSetFor', { day }), hint: [d.name ?? '', d.n ? tn('firstday.song', d.n) : ''].filter(Boolean).join(' · ') };
     case 'begin_add': return { title: t('begin.add'), hint: d.n ? tn('begin.addHint', d.n) : t('begin.addEmpty') };
     case 'begin_learn': return { title: t('begin.learn'), hint: d.n ? tn('begin.learnHint', d.n) : t('begin.learnKey') };
     case 'begin_rsvp': return { title: day ? t('begin.rsvpOn', { day }) : t('begin.answer'), hint: t('begin.rsvpHint') };

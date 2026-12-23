@@ -4848,7 +4848,7 @@ opened once.
   route is Band → Leden → Bandregels.
 - *Begin hier per role* (F16, built 22 Dec 2026; replaces the first-week
   and first-30-days lists of U79 and E57). One tile per band on Vandaag,
-  headed *Begin hier · oprichter*, *· lid*, *· invaller* or *· aanhang*, with
+  headed *Begin hier · oprichter*, *· lid*, *· invaller*, *· coach* or *· aanhang*, with
   "3 van 6" and a thin bar under it. There is no term: the list stays until
   every row is done or the person hides it. Every row is derived from the
   band's own state and ticks itself off when the thing is done, wherever it
@@ -4871,6 +4871,11 @@ opened once.
   - invaller: *Zeg of je komt*, *Bekijk wat je moet leren* (with a
     leerlijst), *Bekijk het draaiboek* (the next gig's page), *Zorg dat je er
     weer in komt*;
+  - coach (F21): *Open de bands die je coacht* (done once every coached band
+    was opened), *Lees de set voor di 22 dec* (the next rehearsal's set,
+    while there is one), *Reageer op een take of stuur een lesbrief* (a
+    remark on a recording, or a Lesbrief made); *Hoe?* starts Coachen
+    (chapter 19);
   - aanhang: *Zeg of je komt: optreden …* (a public or aanhang gig), *Luister
     wat de band met je deelt* (when it shares), *Krijg een seintje bij een
     nieuw optreden*.

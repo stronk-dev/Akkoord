@@ -49,8 +49,8 @@ func TestCoachTier(t *testing.T) {
 		May   []string
 	}
 	want(t, d.do("GET", "/api/me", nil, &me), 200)
-	if me.Tier != store.TierInvaller || !me.Coach || strings.Join(me.May, ",") != ruleMuziek {
-		t.Fatalf("/api/me = tier %q coach %v may %v; want invaller, coach, only muziek", me.Tier, me.Coach, me.May)
+	if me.Tier != store.TierInvaller || !me.Coach || strings.Join(me.May, ",") != ruleMuziek+","+ruleLesbrief {
+		t.Fatalf("/api/me = tier %q coach %v may %v; want invaller, coach, muziek and lesbrief", me.Tier, me.Coach, me.May)
 	}
 
 	// Reads and comments like an invaller.
@@ -182,8 +182,9 @@ func TestCoachRulesOneList(t *testing.T) {
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	lacks := 0
 	for _, rule := range tierRules {
-		if rule.Coach && !rule.Invaller {
-			t.Fatalf("rule %s: a coach is an invaller, so cannot have a lid-only rule", rule.Key)
+		// Lid-only rules a coach has (lesbrief): refused to a plain invaller.
+		if rule.Coach && !rule.Invaller && rule.Key != ruleLesbrief {
+			t.Fatalf("rule %s: a lid-only rule a coach has needs the leader's decision", rule.Key)
 		}
 		for _, rt := range rule.Routes {
 			method, path, _ := strings.Cut(rt, " ")
