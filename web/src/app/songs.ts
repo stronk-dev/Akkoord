@@ -2905,7 +2905,7 @@ function pageActions(): CtxItem[] {
     items.push(...g.acts.map(item));
     if (g.more.length) items.push({ label: uiText('firstday.more'), icon: 'dots', sub: g.more.map(item) });
   }
-  const share = phone && id ? shareItem?.() : undefined;
+  const share = phone && id && !bandReadonly() ? shareItem?.() : undefined; // read-only band: no Samen, and no empty Samen heading (S47)
   if (share) items.unshift({ label: tr('object.together') }, share, '-');
   return items;
 }

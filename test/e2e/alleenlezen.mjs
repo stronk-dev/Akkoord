@@ -103,7 +103,7 @@ try {
     const picked = await A.until(`const o=[...document.querySelectorAll('#gSets option')].find(o=>o.textContent.startsWith('Basis'));if(!o)return false;const s=document.getElementById('gSets');if(s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('change'))}return document.querySelectorAll('#gCards .cd').length===2`, 9000);
     check(picked, `${tag} ${w}: the band's collectie opens with its grips`);
     check(want(await shown(A, '#gNew')) && want(await shown(A, '#gDel')) && want(await shown(A, '#gCards .cd .row')), `${tag} ${w}: Nieuw, Verwijderen and moving a grip ${say}`);
-    check(await A.ev(`return document.getElementById('gName').readOnly`) === ro, `${tag} ${w}: the collectie's name ${ro ? 'reads' : 'is editable'}`);
+    check(want(await shown(A, '#gName')) && await A.ev(`return document.getElementById('gSets').selectedOptions[0]?.textContent.startsWith('Basis')`), `${tag} ${w}: the collectie's name field ${ro ? 'is not offered (the picker names it)' : 'is offered'}`);
     const cardMenu = await ctxLabels(A, '#gCards .cd .cdb');
     check(cardMenu && has(cardMenu, 'Openen') && ro === !has(cardMenu, 'Dupliceren'), `${tag} ${w}: a grip's menu ${ro ? 'only opens it' : 'duplicates and moves'}`, cardMenu);
     if (ro) await shot(A, `${tag}-grepen-${w}`);

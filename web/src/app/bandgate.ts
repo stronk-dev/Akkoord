@@ -91,7 +91,7 @@ export const WRITE_CONTROLS: readonly string[] = [
   '.padF', '.padActs', '.padEdit',
   // Grepen (S47): a new collectie, a new song from one, sharing with the band; a collectie the server keeps
   // (the band's or your own) takes no change, one kept only on this device does. Using a collectie's grips in songs.
-  '#gNew', '#gSeed', '#gOwn :is(#gMine,#gUp)', '#gColl[data-sync] :is(#gUndo,#gDel,#gCards .cd .row)',
+  '#gNew', '#gSeed', '#gOwn :is(#gMine,#gUp)', '#gColl[data-sync] :is(#gName,#gUndo,#gDel,#gCards .cd .row)', // the picker above already names the collectie
   '#inspB :is([data-rk=use],[data-rk=undo],.rkseed)', '#rkMake',
   // Band: the band page editor, the invite link, approvals, members' tiers and the band's settings.
   '#bEdit', '#bpLinks', '#bpKitForm', '.bpedit', '.bplinkadd', '.bpvis [data-show]',
@@ -108,7 +108,7 @@ export const WRITE_CONTROLS: readonly string[] = [
  *  not one: its tap only opens the day (G23). */
 export const INERT_CONTROLS: readonly string[] = [
   '#sState', '#sList .stw', '#plGrid .plwans [data-ans]', '.plday .plmine [data-ans]', '.plday [data-all]', '.plday .plold [data-ans]', '.plautome [data-ans]',
-  '.plkom [data-ans]', '.cvrsvp [data-rsvp]', '#vPrac [data-done]', '#gColl[data-sync] #gName',
+  '.plkom [data-ans]', '.cvrsvp [data-rsvp]', '#vPrac [data-done]',
   // S47: a take's favourite count and judging tally, what I bring along, the band's settings, Kom je? on Vandaag.
   '.sr-t [data-rf]', '[data-judge-key]', '#prBrings .ndBring input', 'label:has(>input[name=secondLid])', 'label:has(>input[name=bandKind])', '#bNameIn',
   '.trow[data-rsvp]:not([data-switch]) [data-r]',
