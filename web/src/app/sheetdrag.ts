@@ -40,6 +40,8 @@ export interface SheetDragHooks {
   native?(): boolean;
   /** Undo (or redo) one step of the editor's own history; false when it cannot. */
   history?(redo: boolean): boolean;
+  /** The shared undo toast (J11): `what` names the edit ("Akkoord verschoven"); the hook adds for whom. Without it the sheet keeps its own button. */
+  toast?(what: string, undo: () => void): void;
 }
 
 const CSS = `
@@ -113,7 +115,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   // With the editor shown, a sheet edit goes into the editor's own undo history (one stack for
   // the sheet, the editor's chord and bar drags and typing): Ctrl+Z here or in the text undoes it.
   // With the editor hidden, the sheet keeps the steps itself.
-  type Step = { before: string; after: string; focus?: string; native?: boolean };
+  type Step = { before: string; after: string; focus?: string; native?: boolean; what?: string };
   const undo: Step[] = [], redo: Step[] = [];
   let undoT = 0;
   const undoBtn = document.createElement('button');
@@ -122,22 +124,23 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   undoBtn.onclick = () => back();
   document.body.append(undoBtn);
   bottomTool(undoBtn);
-  const showUndo = () => {
+  const showUndo = (what = uiText('bandEdit.chordMoved')) => {
+    if (h.toast) { h.toast(what, back); return }
     undoBtn.hidden = false;
     clearTimeout(undoT); undoT = window.setTimeout(() => { undoBtn.hidden = true }, 8000);
   };
   /** One sheet edit: apply it, remember it, keep the focus on what moved. */
-  const edit = (next: string | null | undefined, focus?: string, quiet = false) => {
+  const edit = (next: string | null | undefined, focus?: string, quiet = false, what?: string) => {
     const before = h.text();
     if (next == null || next === before) return false;
     editing = true;
     try { h.apply(next) } finally { editing = false }
     const after = h.text();
     if (after === before) return false;
-    undo.push({ before, after, focus, native: h.native?.() }); redo.length = 0;
+    undo.push({ before, after, focus, native: h.native?.(), what }); redo.length = 0;
     if (undo.length > 50) undo.shift();
     if (focus) refocus(focus);
-    if (!quiet) showUndo();
+    if (!quiet) showUndo(what);
     return true;
   };
   /** Undo (or redo) one step: through the editor's history when it went there, else by text. The focus stays put. */
@@ -160,7 +163,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     const s = redo.pop();
     if (!s || h.text() !== s.before) { redo.length = 0; return }
     stepBack(s, true);
-    undo.push(s); showUndo();
+    undo.push(s); showUndo(s.what);
     if (s.focus) refocus(s.focus);
   };
   // Keyboard focus on a bar or header survives re-renders (after an edit, a save, a resize): kf
@@ -384,20 +387,20 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     if (x.kind === 'sec') {
       if (x.to === x.k0) return;
       const m = moveBoundary(h.text(), x.row, x.to - x.k0!);
-      if (m) edit(m.text, headSel(m.row));
+      if (m) edit(m.text, headSel(m.row), false, uiText('bandEdit.boundaryMoved'));
       return;
     }
     if (x.ly) {
       if (x.to === sourceCol(x.shown, x.col0)) return;
       const offset = Number(x.ly.previousElementSibling?.getAttribute('data-offset') || 0); // a wrapped lyric row starts later in the line
-      if (x.kind === 'chord') { const before = h.text(); h.move(x.row, x.tok, offset + x.to); const after = h.text(); if (after !== before) { undo.push({ before, after, native: h.native?.() }); redo.length = 0; showUndo() } return }
+      if (x.kind === 'chord') { const before = h.text(); h.move(x.row, x.tok, offset + x.to); const after = h.text(); if (after !== before) { const what = uiText('bandEdit.chordMoved'); undo.push({ before, after, native: h.native?.(), what }); redo.length = 0; showUndo(what) } return }
       const m = moveBarAt(h.text(), x.row, x.tok, offset + x.to);
-      if (m) edit(m.text, barSel(m.row, m.tok)); else toast(uiText('uiLiedjes.daarPastDeMaatstreepNiet'), 4000);
+      if (m) edit(m.text, barSel(m.row, m.tok), false, uiText('bandEdit.barMoved')); else toast(uiText('uiLiedjes.daarPastDeMaatstreepNiet'), 4000);
       return;
     }
     if (x.to === x.col0) return;
     const m = moveBarAt(h.text(), x.row, x.tok, x.to);
-    if (m) edit(m.text, barSel(m.row, m.tok));
+    if (m) edit(m.text, barSel(m.row, m.tok), false, uiText('bandEdit.barMoved'));
   });
   box.addEventListener('pointercancel', e => { if (d && e.pointerId === d.pid) reset() });
   // Once something is being dragged (or a finger has picked it up) the browser must not take the gesture over.
@@ -419,7 +422,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
         const m = stepBarAt(h.text(), +r, tok, e.key === 'ArrowLeft' ? -1 : 1, e.altKey ? 'char' : 'syl');
         if (!m || !edit(m.text, barSel(m.row, m.tok), true)) toast(e.key === 'ArrowLeft' ? uiText('uiLiedjes.verderNaarLinksKanNiet') : uiText('uiLiedjes.hierIsGeenPlekDe'), 2500);
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault(); edit(removeBarAt(h.text(), +r, tok)); toast('Maatstreep weggehaald.', 2500);
+        e.preventDefault(); edit(removeBarAt(h.text(), +r, tok), undefined, false, uiText('bandEdit.barChanged'));
       } else if (e.key === 'Escape') el.blur();
       return;
     }
@@ -451,7 +454,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   /** Bar and section-boundary actions for what was right-clicked (or long-pressed); [] when none apply. */
   function items(t: HTMLElement, at: { x: number; y: number }): CtxItem[] {
     if (!can()) return [];
-    const go = (target: DivTarget) => dividerItems(h.text, target, (next, a) => edit(next, a && toSel(a)));
+    const go = (target: DivTarget) => dividerItems(h.text, target, (next, a) => edit(next, a && toSel(a), false, uiText(target.kind === 'head' ? 'bandEdit.boundaryMoved' : 'bandEdit.barChanged')));
     const sec = t.closest<HTMLElement>('.ak-sh[data-hr]');
     if (sec) return go({ kind: 'head', row: +sec.dataset.hr! });
     const row = t.closest<HTMLElement>('.ak-cl'), r = row && rowAttr(row);
@@ -472,7 +475,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
    * One sheet edit from elsewhere (a kanttekening): applied, undoable with Ongedaan maken.
    * `quiet`: the caller shows its own undo toast, so the sheet's undo button stays hidden.
    */
-  return { items, edit: (next: string, quiet = false) => edit(next, undefined, quiet) };
+  return { items, edit: (next: string, quiet = false, what?: string) => edit(next, undefined, quiet, what) };
 }
 
 /** Where a bar or section edit leaves the focus: a bar (chord-line row, token) or a header row. */

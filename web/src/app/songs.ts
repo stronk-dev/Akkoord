@@ -10,7 +10,7 @@ import { speechOf } from './language.ts';
 import { plan as setPlan, dayLines, localClock } from './settimes.ts';
 import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Section, type Song } from '../song/parse.ts';
 import { sectionPlan, placeAt, cueAt, startClock, songTime, withRate, correct, basisText, BETWEEN, type Plan, type Clock } from '../song/autoscroll.ts';
-import { kantByRow, removeKant, onlyKantChanged, sectionRange, sheetLineCount } from '../song/kant.ts';
+import { kantByRow, kantSpans, removeKant, onlyKantChanged, sectionRange, sheetLineCount } from '../song/kant.ts';
 import { bindKant } from './kantbar.ts';
 import { openSecBar, closeSecBar, secBarJustClosed, secMenu, type SecModel, type SecItem } from './secbar.ts';
 import { renameSection, repeatSection, moveSection, duplicateSection } from '../song/sectionedit.ts';
@@ -32,6 +32,9 @@ export { STATUSES, statusLabel, statusFromText };
 import { FILL } from '../song/anchor.ts';
 import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, withOrn, type Grip, type StripItem } from '../song/resolve.ts';
 import { queueGrips, rebaseGrips, keepTheirs, sameGrips, type GripQueue } from '../song/gripqueue.ts';
+import { barState, oneGripEverywhere, readTrial, trialChanges, type StoredTrial, type TrialKind } from '../song/trial.ts';
+import { netDown, onOfflineChange } from './offline.ts';
+import { canPropose, proposeChange } from './changeproposal.ts';
 import { sheetStrip, ORN_LEGEND, planHead } from '../song/strip.ts';
 import { songOrn, toggleOrn, ornGrip, ornKey, ornTitle } from '../song/versiering.ts';
 import {coverQuery} from '../song/cover.ts';
@@ -141,12 +144,14 @@ function statusMenu(b = $('sState')) {
 }
 /** Automatisch: hand a song's status back to the facts (DESIGN §4e). */
 async function statusAuto(id: number) {
+  const prev = band.find(b => b.id === id)?.status;
   const r = await api<Doc>('PATCH', `/api/songs/${id}`, { status: 'auto' });
   if (!r.ok) { toast(uiText('uiLiedjes.statusOpslaanLukteNiet'), 5000, 'shake'); return }
   const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = { ...band[i], ...r.j };
   // The open song keeps its own text (its next save compares the Status: line with its base).
   drawList(); if (cur?.kind === 'band' && cur.id === id) drawHead(); else void syncStatusLine(id, r.j.status);
-  toast(tr('songStatus.autoDone', { status: statusName(r.j.status) }), 4000, 'nod');
+  // Automatisch is a band choice like any status: one tap back to the chosen one (J11 row 27).
+  undoToast(tr('bandEdit.forBand', { what: tr('bandEdit.statusAuto', { status: statusName(r.j.status) }) }), () => { if (prev) void setSongStatus(id, prev, false) });
 }
 
 const LS_LOCAL = 'akkoord.songs.v1', LS_VIEW = 'akkoord.songs.view';
@@ -159,9 +164,12 @@ const LS_DRAFT = () => `${DRAFTS}${bandSlug()}.${owner()}.`;
 // text draft never overwrites them: akkoord.songs.grips.{band}.{owner}.{id}.
 const GRIPQ = 'akkoord.songs.grips.';
 const LS_GRIPS = () => `${GRIPQ}${bandSlug()}.${owner()}.`;
+// A trial kept on the device after Toepassen offline (J11): akkoord.songs.try.{band}.{owner}.{id}.
+const TRIALS = 'akkoord.songs.try.';
+const LS_TRY = () => `${TRIALS}${bandSlug()}.${owner()}.`;
 /** Leaving (or removed from) a band: its drafts go. */
 export function dropDrafts(slug: string) {
-  for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFTS + slug + '.') || k.startsWith(GRIPQ + slug + '.')) removeStored(k);
+  for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFTS + slug + '.') || k.startsWith(GRIPQ + slug + '.') || k.startsWith(TRIALS + slug + '.')) removeStored(k);
 }
 /** Drafts from before bands move to their song's band: akkoord.songs.draft.{id}
  *  (asked the server), and akkoord.songs.draft.{owner}.{id} (this member's). */
@@ -274,7 +282,29 @@ let mine: MyView = { semis: 0, capo: null };
 const mineOn = () => !!mine.semis || mine.capo !== null;
 /** Proberen: a band transpose being tried. The editor shows `after` (read-only) until Terug or Toepassen. */
 // fill: the trial is an Aanvullen proposal (aanvullen.ts), saved with Selectie opslaan.
-let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab }; fill?: FillCtl; selection?: { n: number; editing: boolean; blocked: boolean; available: boolean }; saving?: boolean } | null = null;
+// job: any other band transformation (J11): what it is, how to make it again on a newer song, and whether it waits on this device.
+let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab }; fill?: FillCtl; selection?: { n: number; editing: boolean; blocked: boolean; available: boolean }; saving?: boolean; job?: TryJob } | null = null;
+/**
+ * A transformation tried before the band gets it (J11, docs/UX.md §4b3): the
+ * same Proberen bar for every one. make: the change again on a newer text and
+ * grepenset (after a stale Toepassen); absent for a trial read back from this
+ * device, which then only offers Terug. stale: who saved the song meanwhile.
+ * stored: Toepassen was tapped offline; the trial waits on this device and is
+ * asked again online, never applied by itself (leader 23 Dec, J11 question 2).
+ */
+interface TryJob {
+  kind: TrialKind; wat: string; label: string; base: number;
+  chordsBefore: Grip[];
+  make?: (body: string, chords: Grip[]) => { after: string; chords: Grip[] } | null;
+  stale?: { name: string; current?: Doc };
+  stored?: boolean;
+  /** The bar's own sentence instead of Proberen: wat · n wijzigingen (transpose keeps its own). */
+  text?: () => string;
+  /** After Toepassen and after its undo (transpose: my view back to 0, and back). */
+  done?: () => void; undone?: () => void;
+  /** Als voorstel aan de band (transpose): the steps the proposal starts with. */
+  propose?: number;
+}
 const fmtSemis = (n: number) => fmtSteps(n) || '±0';
 const bandKind = () => cur?.kind === 'band' && !!app.me;
 
@@ -1144,8 +1174,18 @@ function editData() {
     // The modal releases keyboard focus before the native undoable edit.
     const apply=()=>{if(next!==original&&target===cur&&original===src().value)applySource(next)};
     if(a)return commitBand({body:next,kind:'text',base,attribution:a}).then(r=>{
-      if(r.ok)setTimeout(apply,0);
-      return r.ok;
+      if(!r.ok)return false;
+      setTimeout(apply,0);
+      // Makers are the band's too: one tap back, text and makers as they were (J11 row 9).
+      const c=target!, prev:Attribution={work:song?.work??'',makers:song?.makers??''}, rev=r.doc.rev;
+      bandToast(uiText('bandEdit.data'),async()=>{
+        if(cur!==c||c.kind!=='band'||dirty||saving||trying||c.rev!==rev){toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'),6000,'shake');return}
+        const u=await commitBand({body:original,kind:'text',attribution:prev,label:uiText('copy.undone',{label:uiText('bandEdit.data')})});
+        if(!u.ok){if(u.status===409&&u.current)showConflict(u.current);else toast(uiText('firstday.undoFail'),5000,'shake');return}
+        if(cur===c&&src().value!==original)applySource(original);
+        toast(uiText('uiLiedjes.ongedaanGemaaktAlsNieuweVersie'),4000);
+      });
+      return true;
     });
     queueMicrotask(apply);
     return true;
@@ -1274,7 +1314,9 @@ function drawMine() {
   $('sApply').textContent = tr(cur?.kind === 'band' ? 'songs.applyBand' : 'songs.applySong');
   $('tryBar').hidden = !trying;
   $('vSongs').classList.toggle('trying', !!trying);
+  if (!trying?.job) $('tryPropose').hidden = true;
   if (trying?.selection) drawSelection();
+  else if (trying?.job) drawJob();
   else if (trying) {
     $('tryApply').hidden = false;
     $<HTMLButtonElement>('tryApply').disabled = false;
@@ -1329,6 +1371,17 @@ async function loadMine(id: number): Promise<MyView> {
 /** Toepassen voor de band…: show the transposed text in the editor, changed chords marked. */
 async function tryStart() {
   if (!cur || !mine.semis || viewing || trying) return;
+  if (cur.kind === 'band') {
+    const semis = mine.semis, keep = mine.capo, key = song.meta.key || '';
+    const warn: string[] = [];
+    transposeSource(src().value, semis, warn);
+    if (warn.length) toast(warn.join(' · '), 8000);
+    await jobStart({ kind: 'transpose', wat: uiText('copy.transposedBy', { amount: fmtSemis(semis) }), label: uiText('copy.transposedBy', { amount: fmtSemis(semis) }), propose: semis,
+      make: transposeMake(semis),
+      text: () => `${uiText('uiLiedjes.jeProbeert')} ${fmtSemis(semis)}${key ? ` (${transposeKey(key, -semis)} → ${key})` : ''}${uiText('uiLiedjes.grepenSchuivenMeeNogNiets')}`,
+      done: () => setMine({ semis: 0, capo: keep }, true, false), undone: () => setMine({ semis, capo: keep }) });
+    return;
+  }
   if (!await flush() || dirty || conflict) return;
   const before = src().value, warn: string[] = [];
   const after = transposeSource(before, mine.semis, warn);
@@ -1342,6 +1395,7 @@ async function tryStart() {
   $('tryApply').focus({ preventScroll: true });
 }
 function tryEnd() {
+  if (trying?.job) { jobEnd(); return }
   if (!trying || trying.saving) return;
   trying.fill?.close();
   const panes = trying.panes;
@@ -1353,6 +1407,7 @@ function tryEnd() {
 async function tryApply() {
   const t = trying, c = cur;
   if (!t || !c) return;
+  if (t.job) return jobApply();
   if (t.fill) return fillApply();
   const label = uiText('copy.transposedBy', {amount: fmtSemis(t.semis)}), beforeChords = sheet.chords;
   trying = null; setDiff(null);
@@ -1469,6 +1524,9 @@ async function fillApply() {
     undoToast(`${label} ${uiText('uiLiedjes.opDitApparaat')}`, () => { if (cur !== c || src().value !== after) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje')); return } src().value = t.before; dirty = true; void save(); rerender() });
     return;
   }
+  // Offline (J11 Q2): the proposal becomes a kept trial, asked again online.
+  const later = async () => { done(); src().value = t.before; if (await jobStart({ kind: 'text', wat: label, label, make: (_, chords) => ({ after, chords }) })) jobKeep() };
+  if (netDown()) { await later(); return }
   t.saving = true;
   drawSelection();
   const pane = $('fillPane');
@@ -1481,6 +1539,7 @@ async function fillApply() {
   if (trying !== t) return;
   if (!r.ok) {
     if (r.status === 409 && r.current) { const current = r.current; t.fill.stale(() => fillRetry(current)) }
+    else if (r.status === 0 || r.status >= 502) await later();
     else toast(uiText('uiLiedjes.opslaanLukteNietOfflineHet'), 5000, 'shake');
     return;
   }
@@ -1488,7 +1547,7 @@ async function fillApply() {
   if (cur !== c) return;
   status(uiText('setlist.saved'));
   mascot('nod');
-  undoToast(`${label}.`, async () => {
+  undoToast(tr('bandEdit.forBand', { what: label }), async () => {
     if (cur !== c || dirty || src().value !== after) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'), 6000, 'shake'); return }
     src().value = t.before;
     const u = await commitBand({ body: t.before, kind: 'text', label: uiText('copy.undone', {label}) });
@@ -1508,6 +1567,193 @@ function fillRetry(current: Doc) {
   // A source row can name a different line after another member's edit.
   if (oneSpot) { toast(uiText('uiLiedjes.nieuwsteVersieGeladenKiesOpnieuw'), 5000); return }
   void fillStart(scope, sources);
+}
+
+// ---------- Proberen for every band transformation (J11) ----------
+// Akkoorden in de tekst, Greep X in alle secties, Grepen terugzetten, Grepen van
+// een collectie and a band transpose: the result shows on this device only (the
+// editor read-only, the sheet with the amber edge, changed lines marked), nothing
+// is saved, drafted or sent until Toepassen voor de band. A stale base never
+// overwrites (AGENTS.md rule 4): the bar says who changed the song and offers the
+// change again on their version. Offline, Toepassen keeps the trial on this device
+// (akkoord.songs.try.{band}.{owner}.{id}) and asks again once online.
+function storedTrial(id: number) { return readTrial(load<unknown>(LS_TRY() + id, null)) }
+/** Start a trial of `make` on the open band song. */
+async function jobStart(o: Omit<TryJob, 'base' | 'chordsBefore'> & { make: NonNullable<TryJob['make']> }) {
+  if (!cur || cur.kind !== 'band' || trying || viewing || sheetGig()) return false;
+  if (!await flush() || dirty || conflict || trying || cur?.kind !== 'band') return false;
+  const before = src().value, chordsBefore = sheet.chords;
+  const made = o.make(before, chordsBefore);
+  if (!made) return false;
+  if (made.after === before && sameGrips(made.chords, chordsBefore)) { toast(tr('try.nothing'), 4000); return false }
+  const job: TryJob = { ...o, base: cur.rev, chordsBefore };
+  trying = { semis: o.kind === 'transpose' ? o.propose ?? 0 : 0, before, after: made.after, chords: made.chords, job };
+  jobShow(made.after !== before);
+  $('tryApply').focus({ preventScroll: true });
+  return true;
+}
+/** The trial on screen: the text in the editor (opened when the text changes), the grips on the sheet. */
+function jobShow(textChanged: boolean) {
+  const t = trying;
+  if (!t?.job) return;
+  src().value = t.after;
+  sheet = { ...sheet, chords: t.chords };
+  if (textChanged && (!view.edit || view.tab !== 'text') && !t.panes) { t.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
+  closeInspector();
+  setDiff(textChanged ? t.before : null); rerender(); drawMine(); chordRedraw?.(); drawMatrix();
+}
+/** The bar of a job: Proberen: wat · n wijzigingen, and what Toepassen does now. */
+function drawJob() {
+  const t = trying, job = t?.job;
+  if (!t || !job) return;
+  const n = trialChanges({ before: t.before, after: t.after, chordsBefore: job.chordsBefore, chordsAfter: t.chords });
+  const st = barState({ stored: !!job.stored, offline: netDown(), stale: !!job.stale });
+  const changes = `<span class="tryN">${esc(tn('try.changes', n))}</span>`;
+  const what = job.text ? esc(job.text()) : `<b>${esc(tr('sheetUI.try'))}</b><span class="tryWat">: ${esc(job.wat)}</span> · ${changes}`;
+  $('tryT').innerHTML = st === 'stale' ? esc(tr('try.stale', { name: job.stale!.name }))
+    : st === 'queued' ? esc(tr('try.queued', { what: job.wat }))
+    : st === 'ask' ? `<b>${esc(tr('try.ask'))}</b> <span class="tryWat">${esc(job.wat)} · </span>${changes}`
+    : what;
+  const btn = $<HTMLButtonElement>('tryApply');
+  btn.hidden = st === 'stale' && !job.make;
+  btn.disabled = !!t.saving || st === 'queued';
+  btn.textContent = st === 'stale' ? tr('try.retry') : st === 'offline' || st === 'queued' ? tr('try.applyOffline') : tr('songs.tryApplyBand');
+  $('tryBar').dataset.state = st;
+  const p = $('tryPropose');
+  p.hidden = job.propose === undefined || !canPropose() || st === 'stale';
+}
+/** Toepassen voor de band (or, after a stale base, the change again on the newer song). */
+async function jobApply() {
+  const t = trying, c = cur, job = t?.job;
+  if (!t || !job || c?.kind !== 'band' || t.saving) return;
+  if (job.stale) { jobRetry(); return }
+  if (netDown()) { jobKeep(); return }
+  t.saving = true; drawJob();
+  const grips = job.kind !== 'text' || !sameGrips(t.chords, job.chordsBefore);
+  const r = await commitBand({ body: t.after, ...(grips ? { chords: t.chords } : {}), kind: job.kind, label: job.label, base: job.base });
+  t.saving = false;
+  if (trying !== t || cur !== c) return;
+  if (!r.ok) {
+    if (r.status === 409 && r.current) { job.stale = { name: r.current.updated_by || uiText('uiLiedjes.eenBandlid'), current: r.current }; drawJob(); mascot('shake'); return }
+    if (offlineStatus(r.status)) { jobKeep(); return }
+    drawJob(); toast(uiText('uiLiedjes.opslaanLukteNietOffline'), 5000, 'shake'); return;
+  }
+  removeStored(LS_TRY() + docId(c));
+  const before = t.before, beforeChords = job.chordsBefore, after = r.doc.body, rev = r.doc.rev;
+  jobClose();
+  job.done?.();
+  status(uiText('setlist.saved')); mascot('nod');
+  undoToast(tr('bandEdit.forBand', { what: job.label }), async () => {
+    if (cur !== c || dirty || trying || c.rev !== rev || src().value !== after) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'), 6000, 'shake'); return }
+    src().value = before;
+    const u = await commitBand({ body: before, chords: beforeChords, kind: job.kind, label: uiText('copy.undone', { label: job.label }) });
+    if (!u.ok) { if (cur === c) src().value = after; if (u.status === 409 && u.current) showConflict(u.current); else toast(uiText('firstday.undoFail'), 5000, 'shake'); return }
+    job.undone?.();
+    toast(uiText('uiLiedjes.ongedaanGemaaktAlsNieuweVersie'), 4000);
+  });
+}
+/** Offline: the trial waits on this device with its base; online again, the bar asks once more. */
+function jobKeep() {
+  const t = trying, c = cur, job = t?.job;
+  if (!t || !job || c?.kind !== 'band') return;
+  const kept: StoredTrial = { v: 1, doc: docId(c), base: job.base, kind: job.kind, wat: job.wat, label: job.label, before: t.before, after: t.after, chordsBefore: job.chordsBefore, chordsAfter: t.chords, ...(job.kind === 'transpose' ? { semis: job.propose } : {}), t: Date.now() };
+  if (!store(LS_TRY() + kept.doc, kept)) { toast(uiText('uiLiedjes.lokaleOpslagVolKopieerJe'), 5000, 'shake'); return }
+  job.stored = true;
+  drawJob();
+  toast(tr('try.kept'), 6000, 'nod');
+}
+/** Terug: the band's song as it was; a kept trial is dropped. */
+function jobEnd() {
+  const t = trying, job = t?.job;
+  if (!t || !job || t.saving) return;
+  if (job.stored && cur?.kind === 'band') removeStored(LS_TRY() + docId(cur));
+  const stale = job.stale?.current;
+  src().value = t.before; sheet = { ...sheet, chords: job.chordsBefore };
+  jobClose();
+  if (stale) adoptDoc(stale);
+}
+function jobClose() {
+  const t = trying;
+  if (!t) return;
+  trying = null;
+  delete $('tryBar').dataset.state;
+  setDiff(null);
+  if (t.panes) setPanes(t.panes);
+  rerender(); drawMine(); chordRedraw?.(); drawMatrix();
+}
+/** Load a newer band version into the open song (nothing of mine is unsaved here). */
+function adoptDoc(d: Doc) {
+  if (cur?.kind !== 'band') return;
+  sheet = d.sheet ? { id: d.sheet.id, rev: d.sheet.rev, chords: d.sheet.chords } : { id: null, rev: 0, chords: [] };
+  cur.rev = d.rev; savedAt = d.updated_at; setText(d.body); savedChip();
+  const i = cur.v ? -1 : band.findIndex(x => x.id === d.id); if (i >= 0) band[i] = d;
+  drawList(); drawHead(); chordRedraw?.();
+}
+/** Opnieuw proberen: their version loaded, the same change made on it, the bar up again. */
+function jobRetry() {
+  const t = trying, job = t?.job;
+  if (!t || !job?.stale || !job.make || cur?.kind !== 'band') return;
+  const current = job.stale.current, make = job.make, panes = t.panes;
+  if (job.stored) removeStored(LS_TRY() + docId(cur));
+  // Their version: loaded now, or (a trial read back) already on screen under the trial.
+  trying = null; setDiff(null);
+  if (current) adoptDoc(current); else sheet = { ...sheet, chords: job.chordsBefore };
+  const body = saved, made = make(body, sheet.chords);
+  if (!made || (made.after === body && sameGrips(made.chords, sheet.chords))) { src().value = body; if (panes) setPanes(panes); rerender(); drawMine(); toast(tr('try.nothing'), 4000); return }
+  trying = { semis: t.semis, before: body, after: made.after, chords: made.chords, panes, job: { ...job, stale: undefined, stored: false, base: cur.rev, chordsBefore: sheet.chords } };
+  jobShow(made.after !== body);
+  $('tryApply').focus({ preventScroll: true });
+}
+/** A trial kept on this device for the song that just opened: back on screen, asked again. */
+function jobReopen() {
+  const c = cur;
+  if (c?.kind !== 'band' || trying || viewing) return;
+  const k = storedTrial(docId(c));
+  if (!k) return;
+  // Saved by someone since it was tried: the song on screen is theirs, the trial only goes back.
+  const name = band.find(x => x.id === c.id)?.updated_by || uiText('uiLiedjes.eenBandlid');
+  const make = k.kind === 'transpose' && k.semis ? transposeMake(k.semis) : undefined;
+  trying = { semis: k.semis ?? 0, before: saved, after: k.after, chords: k.chordsAfter, job: {
+    kind: k.kind, wat: k.wat, label: k.label, base: k.base, chordsBefore: sheet.chords, stored: true, make,
+    ...(k.base !== c.rev ? { stale: { name } } : {}),
+    ...(k.kind === 'transpose' ? { propose: k.semis, done: () => setMine({ semis: 0, capo: mine.capo }, true, false), undone: () => setMine({ semis: k.semis ?? 0, capo: mine.capo }) } : {}),
+  } };
+  jobShow(k.after !== saved);
+}
+/** Online again: the open song's kept trial asks (or says who changed the song meanwhile); others say so with a way to them. */
+async function jobsOnline() {
+  const t = trying, c = cur;
+  if (t?.job?.stored && c?.kind === 'band') {
+    // One look at the band's song: it settles whether the network is back and whether the base still holds.
+    const r = await api<Doc>('GET', `/api/songs/${docId(c)}`, undefined, true);
+    if (trying !== t || cur !== c || !t.job) return;
+    if (r.ok && r.status === 200 && r.j.rev !== t.job.base && !t.job.stale) t.job.stale = { name: r.j.updated_by || uiText('uiLiedjes.eenBandlid'), current: r.j };
+    drawJob();
+  }
+  if (netDown() || !app.me || !bandSlug()) return;
+  const prefix = LS_TRY();
+  for (const k of Object.keys(localStorage)) {
+    if (!k.startsWith(prefix)) continue;
+    const id = +k.slice(prefix.length), t = storedTrial(id);
+    if (!t || (cur?.kind === 'band' && docId(cur) === id)) continue;
+    const title = band.find(x => x.id === id)?.title || uiText('setlist.song');
+    actToast(tr('try.askOther', { what: t.wat, title }), [{ label: tr('try.open'), icon: 'right', run: () => nav(`/liedjes/${id}`) }], 12000);
+    return;
+  }
+}
+/** A band transpose as a trial: text and grips moved by `semis`. */
+const transposeMake = (semis: number) => (body: string, chords: Grip[]) => {
+  const after = transposeSource(body, semis, []);
+  return { after, chords: chords.length ? transposeSheet(chords, parseSong(body).chords, parseSong(after).chords, semis) : chords };
+};
+/** A grip change of many places at once tried first (J11 rows 21, 23, 24). */
+function gripTrial(wat: string, label: string, change: (chords: Grip[]) => Grip[]) {
+  if (cur?.kind !== 'band') { void saveSheet(change, label); return }
+  void jobStart({ kind: 'grips', wat, label, make: (body, chords) => ({ after: body, chords: change(chords) }) });
+}
+/** A text transformation tried first (J11 row 16: chords into the text). */
+function textTrial(wat: string, label: string, change: (body: string) => string) {
+  return jobStart({ kind: 'text', wat, label, make: (body, chords) => ({ after: change(body), chords }) });
 }
 
 // ---------- list ----------
@@ -1742,6 +1988,8 @@ async function loadSelectedSong(seq: number, id: number, push: boolean, v?: numb
   }
   drawVersions();
   closeInspector(); showSong(true); drawList();
+  // A trial kept here while offline (J11): back on screen, asked again.
+  if (!dirty && !conflict) jobReopen();
   practiceSong(id, () => song.sections.map(s => s.name));
   void showSongFiles(id);
 }
@@ -1799,7 +2047,10 @@ function offerKey(c: Cur, body: string) {
     applySource(next);
     // Accepting the suggestion is a separate decision. A plain autosave
     // could coalesce with the typing that triggered the suggestion.
-    if (cur === c && src().value === next) void save({ label: `${tr('chart.key')} ${key}` });
+    if (cur === c && src().value === next) void save({ label: `${tr('chart.key')} ${key}` }).then(() => {
+      // Only the header line changed, but it is the band's: one tap back (J11 row 10).
+      if (cur === c && c.kind === 'band' && !dirty && saved === next) bandToast(tr('bandEdit.key', { key }), textUndo(c, body, next, `${tr('chart.key')} ${key}`));
+    });
   } }]);
 }
 function queueSave() {
@@ -1884,6 +2135,7 @@ async function createFromTyping() {
  */
 async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string) {
   if (viewing) { toast(uiText('uiLiedjes.gaEerstTerugNaarDe')); return }
+  if (trying) { toast(tr('try.finishFirst'), 4000); return }
   const before = sheet.chords, c0 = cur;
   sheet.chords = change(sheet.chords);
   rerender();
@@ -2029,6 +2281,22 @@ export async function commitBand(o: { attribution?: Attribution; body: string; c
   drawList(); drawHead();
   return { ok: true, doc: r.j };
 }
+/** The shared undo toast for a change to the open song (J11): "… voor de band." on a band song (offline: once online), "…." on this device's own. */
+function bandToast(what: string, undo: () => unknown, stage = false) {
+  const label = cur?.kind === 'band' ? tr(netDown() ? 'bandEdit.forBandOffline' : 'bandEdit.forBand', { what }) : `${what}.`;
+  undoToast(label, undo, 8000, 'nod', stage);
+}
+/** Undo of a saved text change as a new revision on the current state; "Kan niet meer" when the song moved on. */
+function textUndo(c: Cur, before: string, after: string, label: string) {
+  return async () => {
+    if (cur !== c || c.kind !== 'band' || dirty || saving || trying || viewing || src().value !== after) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'), 6000, 'shake'); return }
+    src().value = before;
+    const u = await commitBand({ body: before, kind: 'text', label: uiText('copy.undone', { label }) });
+    if (!u.ok) { if (cur === c && src().value === before) src().value = after; if (u.status === 409 && u.current) showConflict(u.current); else toast(uiText('firstday.undoFail'), 5000, 'shake'); rerender(); return }
+    rerender();
+    toast(uiText('uiLiedjes.ongedaanGemaaktAlsNieuweVersie'), 4000);
+  };
+}
 /** A song's grepenset saved through the sheet API made a "grips" revision: the open song moves along. */
 function followSongRev(id: number, j: { song_base?: number; song_rev?: number } | null) {
   if (cur?.kind === 'band' && cur.id === id && j?.song_rev && cur.rev === j.song_base) {
@@ -2116,7 +2384,11 @@ function gmApply(a: string) {
     return;
   }
   if (a === 'reset') {
-    saveSheet(chords => rows.reduce((ch, sym) => cols.filter(c => c > 0).reduce((c2, c) => pick(c2, sym, null, gmSec(c)), ch), chords), uiText('uiLiedjes.terugNaarDeGrepenVan'));
+    const change = (chords: Grip[]) => rows.reduce((ch, sym) => cols.filter(c => c > 0).reduce((c2, c) => pick(c2, sym, null, gmSec(c)), ch), chords);
+    // More than one chord or section at once is tried first (J11 row 23); one cell saves with its undo.
+    const n = diffGrips(sheet.chords, change(sheet.chords))?.length ?? 0;
+    if (n > 1 && cur?.kind === 'band') { gmSel = null; gripTrial(tr('try.watReset', { n }), uiText('uiLiedjes.terugNaarDeGrepenVan').replace(/\.$/, ''), change); return }
+    saveSheet(change, uiText('uiLiedjes.terugNaarDeGrepenVan'));
   }
   if (a === 'fix') {
     const fix = rows.map(sym => [sym, resolve(sym, null, sheet.chords, song)] as const).filter(([, r]) => r.source === 'library' && r.grip);
@@ -2614,10 +2886,23 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
       } else {
         if (!target || target !== cur || viewing || src().value !== original || (target.kind==='band' && target.rev !== revision)) throw new Error(uiText('uiLiedjes.hetLiedjeIsGewijzigdOpen2'));
         if (target.kind === 'band') {
+          const picks = sheet.chords;
           const r = await api<Doc>('PUT','/api/songs/'+target.id,{ body, base: revision, checkpoint: true, sheet: sheetForEdit(original,body) });
           if (r.status===409) throw new Error(uiText('uiLiedjes.iemandHeeftHetLiedjeGewijzigd'));
           if (!r.ok) throw new Error(uiText('uiLiedjes.bewarenLukteNietControleerJe'));
           await openBand(target.id,false);
+          setPanes({edit:true,tab:'text'});
+          // The import's own review came first; the save gets the band's one tap back (J11 row 17).
+          const label = uiText('bandEdit.imported'), now = r.j.rev;
+          bandToast(label, async () => {
+            const c = cur;
+            if (c?.kind !== 'band' || c.id !== target.id || c.rev !== now || dirty || saving || trying || viewing) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'), 6000, 'shake'); return }
+            src().value = original;
+            const u = await commitBand({ body: original, chords: picks, kind: 'text', label: uiText('copy.undone', { label }) });
+            if (!u.ok) { if (cur === c) src().value = r.j.body; if (u.status === 409 && u.current) showConflict(u.current); else toast(uiText('firstday.undoFail'), 5000, 'shake'); rerender(); return }
+            rerender(); toast(uiText('uiLiedjes.ongedaanGemaaktAlsNieuweVersie'), 4000);
+          });
+          return;
         } else {
           const s = local.find(x=>x.lid===target.lid);
           if (!s) throw new Error(uiText('uiLiedjes.ditLiedjeIsVerwijderd'));
@@ -2740,6 +3025,10 @@ function sourcesCard(into: HTMLElement) {
         return uiText('uiLiedjes.iemandHeeftHetLiedjeIntussen');
       }
       return uiText('uiLiedjes.bewarenLukteNietControleerJe');
+    },
+    async tryText(change, wat, label) {
+      if (cur !== c || owner() !== who || viewing) return false;
+      return textTrial(wat, label, change);
     },
     async revisions() {
       const r = await api<RevInfo[]>('GET', `/api/songs/${docId(c)}/revisions`, undefined, true);
@@ -2993,19 +3282,27 @@ function tryRestore() {
   note.classList.add('trybar');
   note.innerHTML = `<button class="sm" data-h="back">${icon('undo')} ${uiText('venue.back')}</button>
     <span class="tryt"><b>${uiText('uiLiedjes.proberen')}</b> ${uiText('uiLiedjes.deVersieVan')} ${esc(viewing.label)}${viewing.chords ? uiText('uiLiedjes.metDeGrepenVanToen') : uiText('uiLiedjes.deGrepenVanToenZijn')}.</span>
-    <button class="pri sm" data-h="apply">${uiText('uiLiedjes.terugzettenVoorDeBand')}</button>`;
+    <button class="pri sm" data-h="apply">${netDown() ? esc(tr('try.applyOffline')) : uiText('uiLiedjes.terugzettenVoorDeBand')}</button>`;
   note.hidden = false;
   closeInspector();
   rerender();
+}
+
+/** Offline, Terugzetten voor de band becomes a kept trial of that text and its grips (J11 Q2): asked again online, never applied by itself. */
+async function restoreLater(v: NonNullable<typeof viewing>, label: string) {
+  const keep = v.trying?.keep.chords ?? sheet.chords;
+  leaveViewing();
+  if (await jobStart({ kind: 'restore', wat: label, label, make: () => ({ after: v.body, chords: v.chords ?? keep }) })) jobKeep();
 }
 
 /** Save the old version as a new revision ("Teruggezet naar …"), with an undo toast. */
 async function applyRestore() {
   const v = viewing, c = cur;
   if (!v?.trying || c?.kind !== 'band') return;
+  const label = `${uiText('uiLiedjes.teruggezetNaar')} ${v.label}`;
+  if (netDown()) { await restoreLater(v, label); return }
   if (!await flush() || cur !== c || viewing !== v) return;
   const prev = { body: saved, chords: v.trying.keep.chords };
-  const label = `${uiText('uiLiedjes.teruggezetNaar')} ${v.label}`;
   const r = await api<Doc & { grips_known: boolean }>('POST', `/api/songs/${docId(c)}/revisions/${v.id}/restore`, { base: c.rev, label });
   if (cur !== c) return;
   if (r.status === 409) {
@@ -3014,7 +3311,10 @@ async function applyRestore() {
     void openBand(c.id, false, c.v);
     return;
   }
-  if (!r.ok) { toast(uiText('uiAgenda.terugzettenLukteNietOffline'), 5000, 'shake'); return }
+  if (!r.ok) {
+    if (r.status === 0 || r.status >= 502) { await restoreLater(v, label); return }
+    toast(uiText('uiAgenda.terugzettenLukteNietOffline'), 5000, 'shake'); return
+  }
   viewing = null;
   $('histNote').classList.remove('trybar');
   c.rev = r.j.rev;
@@ -4637,7 +4937,8 @@ function gripCtx(sym: string, sec: string | null): CtxItem[] {
   if (sec) items.push({ label: `${uiText('uiLiedjes.andereGreepAlleenIn')} ${sec}`, icon: 'pencil', run: () => chordPanel(sym, sec, true) });
   if (own) items.push({ label: `${uiText('uiLiedjes.terugNaarHeleLiedje')}`, icon: 'undo', run: () => { saveSheet(c => pick(c, sym, null, sec), `${sym} in ${sec}${uiText('uiLiedjes.weerZoalsInHetHele')}`) } });
   if (r.source === 'library' && r.grip) items.push({ label: uiText('copy.pin'), icon: 'check', run: () => { saveSheet(c => pick(c, sym, r.grip!, null), `${sym}: vastgezet.`) } });
-  if (r.grip && sec && !own) items.push({ label: `${uiText('uiLiedjes.dezeGreepInAlleSecties')}`, hint: uiText('copy.clearSections'), icon: 'repeat', run: () => { saveSheet(c => c.filter(g => !(g.n === sym && g.s)), `${sym}${uiText('uiLiedjes.overalDezelfdeGreep')}`) } });
+  // One tap, every section of this chord: tried first (J11 row 21).
+  if (r.grip && sec && !own) items.push({ label: `${uiText('uiLiedjes.dezeGreepInAlleSecties')}`, hint: uiText('copy.clearSections'), icon: 'repeat', run: () => gripTrial(tr('try.watEverywhere', { chord: showChord(sym, notation()) }), `${sym}${uiText('uiLiedjes.overalDezelfdeGreep')}`.replace(/\.$/, ''), c => oneGripEverywhere(c, sym)) });
   if (sec) items.push('-', { label: `${sec} ${uiText('uiLiedjes.inDeGrepenTabel')}`, icon: 'layout', run: () => { view.focus = sec; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } });
   return items;
 }
@@ -4762,7 +5063,7 @@ function bind() {
       const song = cur;
       return await songPartsReady() && song === cur && $('vSongs').matches('.active.has-song');
     },
-    tabEdit: next => sheetEdit(next),
+    tabEdit: next => sheetEdit(next, uiText('bandEdit.tabChanged')),
     tabGrip: (sym,sec) => resolve(sym,sec||null,sheet.chords,song).grip?.f ?? null,
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
@@ -4780,7 +5081,7 @@ function bind() {
       if (!name || kant.open) return false;
       if (secBarJustClosed(`ed|${row}`)) return true; // the second click closes it
       const find = () => document.querySelector<HTMLElement>(`#pages .ak-sh[data-hr="${row}"]`)?.closest<HTMLElement>('[data-sec]') ?? null;
-      openSecBar(editingSections() ? editModel(row, name, dividerItems(() => src().value, { kind: 'head', row }, next => sheetEdit(next))) : readModel(row,name), find, `ed|${row}`, rect);
+      openSecBar(editingSections() ? editModel(row, name, dividerItems(() => src().value, { kind: 'head', row }, next => sheetEdit(next, uiText('bandEdit.boundaryMoved')))) : readModel(row,name), find, `ed|${row}`, rect);
       return true;
     },
     toolTap: (row, end) => { tools?.tap(row, end) },
@@ -4856,6 +5157,8 @@ function bind() {
   $('sApply').onclick = () => void tryStart();
   $('tryBack').onclick = tryEnd;
   $('tryApply').onclick = () => void tryApply();
+  // Als voorstel aan de band (J11): the polite route, the change proposal with this trial in it.
+  $('tryPropose').onclick = () => { const job = trying?.job, c = cur; if (!job || c?.kind !== 'band') return; const steps = job.propose; jobEnd(); void proposeChange({ song: c.id, ...(steps ? { steps } : {}) }) };
   $('mineNote').addEventListener('click', e => {
     const m = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m;
     if(m==='band'){stageMoved();followGig();return}
@@ -4890,12 +5193,12 @@ function bind() {
   onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
   // Bars and section boundaries (sheetdrag.ts) add their own items; a long press on them opens the same menu.
   let sheetItems: (t: HTMLElement, at: { x: number; y: number }) => CtxItem[] = () => [];
-  let sheetEdit: (next: string) => void = next => applySource(next);
+  let sheetEdit: (next: string, what?: string) => void = next => applySource(next);
   // Kanttekeningen (kantbar.ts): "+ Kanttekening" in the margin, the section menu, a line's
   // menu or a tap on one. They write the band's text even in a
   // transposed, capo or notation view: a note never touches chords or lyrics.
   const canFix=()=>!kantLock()&&!followedPane&&!conflict&&edHost.editable()&&!document.body.matches('.inking,.tooling');
-  const kant = kantApi = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages'), own: pageOwnCtx,
+  const kant = kantApi = bindKant({ text: () => src().value, edit: next => sheetEdit(next, uiText(kantSpans(next).length < kantSpans(src().value).length ? 'bandEdit.noteRemoved' : 'bandEdit.noteSaved')), lock: kantLock, box: $('pages'), own: pageOwnCtx,
     canFix, documentKey:docKey, fix:t=>{
       const line=fixLine(t);
       if(!line||!canFix())return;
@@ -4923,7 +5226,7 @@ function bind() {
     const why = kantLock(), has = head ? kant.ofHead(row) : kant.ofLine(row);
     if (why) return [{ label: uiText('uiLiedjes.kanttekening'), icon: 'pencil', hint: why, off: true }];
     if (has) return [{ label: uiText('uiLiedjes.kanttekeningBewerken'), icon: 'pencil', hint: has.text, run: () => kant.edit(has.row) },
-      { label: uiText('copy.removeNote'), icon: 'x', danger: true, run: () => sheetEdit(removeKant(src().value, has.row)) }];
+      { label: uiText('copy.removeNote'), icon: 'x', danger: true, run: () => sheetEdit(removeKant(src().value, has.row), uiText('bandEdit.noteRemoved')) }];
     return [{ label: uiText('uiLiedjes.kanttekening'), icon: 'pencil', hint: head ? uiText('uiLiedjes.eenNotitieInDeKantlijn2') : uiText('uiLiedjes.eenNotitieInDeKantlijn3'), run: () => kant.start(row) }];
   };
   const titleAt = (name:string, row:number) => ({
@@ -4949,15 +5252,15 @@ function bind() {
   const editModel = (hr:number, s:string, extra:CtxItem[]): SecModel => {
     const own: SecItem[] = [
         tabItem(hr),
-        { label: uiText('uiLiedjes.herhalen'), icon: 'repeat', hint: uiText('uiLiedjes.directErnaNogEenKeer'), run: () => { const n = repeatSection(src().value, hr); if (n) sheetEdit(n); else toast(uiText('uiLiedjes.dezeSectieKanHierNiet'), 4000) } },
-        { label: uiText('copy.duplicate'), icon: 'copy', hint: uiText('uiLiedjes.eenKopieEronderOmAan'), run: () => { const n = duplicateSection(src().value, hr); if (n) sheetEdit(n) } },
+        { label: uiText('uiLiedjes.herhalen'), icon: 'repeat', hint: uiText('uiLiedjes.directErnaNogEenKeer'), run: () => { const n = repeatSection(src().value, hr); if (n) sheetEdit(n, tr('bandEdit.sectionRepeated', { name: s })); else toast(uiText('uiLiedjes.dezeSectieKanHierNiet'), 4000) } },
+        { label: uiText('copy.duplicate'), icon: 'copy', hint: uiText('uiLiedjes.eenKopieEronderOmAan'), run: () => { const n = duplicateSection(src().value, hr); if (n) sheetEdit(n, tr('bandEdit.sectionDuplicated', { name: s })) } },
     ];
     const move = (dir: -1 | 1): SecItem[] => moveSection(src().value, hr, dir) !== null
-      ? [{ label: dir < 0 ? uiText('uiLiedjes.sectieOmhoog') : uiText('uiLiedjes.sectieOmlaag'), icon: dir < 0 ? 'up' : 'down', hint: dir < 0 ? uiText('uiLiedjes.dezeSectieVoorDeVorige') : uiText('uiLiedjes.dezeSectieNaDeVolgende'), run: () => { const n = moveSection(src().value, hr, dir); if (n) sheetEdit(n) } }] : [];
+      ? [{ label: dir < 0 ? uiText('uiLiedjes.sectieOmhoog') : uiText('uiLiedjes.sectieOmlaag'), icon: dir < 0 ? 'up' : 'down', hint: dir < 0 ? uiText('uiLiedjes.dezeSectieVoorDeVorige') : uiText('uiLiedjes.dezeSectieNaDeVolgende'), run: () => { const n = moveSection(src().value, hr, dir); if (n) sheetEdit(n, tr(dir < 0 ? 'bandEdit.sectionUp' : 'bandEdit.sectionDown', { name: s })) } }] : [];
     return {
       ...titleAt(s,hr),
       groups:[{label:'',items:own},{label:uiText('setlist.move'),items:[...move(-1),...move(1),...extra.filter((x):x is SecItem=>x!=='-'&&!!x.run)]}],
-      rename:(name,remark)=>{const n=renameSection(src().value,hr,name,remark);if(n)sheetEdit(n)},
+      rename:(name,remark)=>{const n=renameSection(src().value,hr,name,remark);if(n)sheetEdit(n,tr('bandEdit.sectionRenamed',{name}))},
     };
   };
   const editingSections = () => view.edit && !followedPane && edHost.editable();
@@ -4976,7 +5279,9 @@ function bind() {
   const lineMenu = (s:string, extra:CtxItem[], kt:CtxItem[]):CtxItem[] => {
     const grips: SecItem[] = [
       { label: uiText('uiLiedjes.grepenInDeTabel'), icon: 'layout', hint: uiText('uiLiedjes.perAkkoordEenAndereGreep'), run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } },
-      { label: uiText('uiLiedjes.grepenUitCollectie'), icon: 'layers', hint: uiText('uiLiedjes.grepenUitEenEigenCollectie'), run: () => sectionPanel({ title: song.title, song, section: s, write: openSheetWrite() }) },
+      { label: uiText('uiLiedjes.grepenUitCollectie'), icon: 'layers', hint: uiText('uiLiedjes.grepenUitEenEigenCollectie'), run: () => sectionPanel({ title: song.title, song, section: s, write: openSheetWrite(),
+        // The band's song: a collection's grips for a whole section are tried first (J11 row 24).
+        ...(cur?.kind === 'band' ? { tryIt: (change: (c: Grip[]) => Grip[], name: string, section: string) => gripTrial(tr('try.watFrom', { name }), `${uiText('uiAgenda.grepenGebruiktIn')} ${section}`, change) } : {}) }) },
     ];
     const fold = folded({ needs: 'chords' }, myPlays());
     return [{label:s},...kt,...practiceCtx(s),'-',{label:uiText('rail.grepen')},
@@ -5116,8 +5421,10 @@ function bind() {
     // One undo history with the editor when it is shown: Ctrl+Z on the sheet or in the text undoes either.
     native: editorNative,
     history: editorHistory,
+    // One undo toast for every band change, naming for whom (J11 rows 2-4).
+    toast: (what, undo) => bandToast(what, undo),
   });
-  sheetItems = drag.items; sheetEdit = next => drag.edit(next); textEdit = next => drag.edit(next, true);
+  sheetItems = drag.items; sheetEdit = (next, what) => drag.edit(next, false, what); textEdit = next => drag.edit(next, true);
   bindChordProPaste(src());
   onPresence(drawCoEdit);
   src().addEventListener('input', () => {
@@ -5211,6 +5518,7 @@ function bind() {
     const r = await api<Doc>('GET', `/api/songs/${sid}`, undefined, true);
     if (!r.ok) { toast(uiText('uiLiedjes.hetLiedjeLadenLukteNiet'), 5000, 'shake'); return }
     let base = r.j.rev;
+    const before = r.j.body;
     const ok = await stageFix({ title: song0.title, text: r.j.body, row, col, note, save: async next => {
       const u = await api<Doc>('PUT', `/api/songs/${sid}`, { body: next, base }, true);
       if (u.status === 409) return uiText('uiLiedjes.iemandAndersHeeftDitLiedje2');
@@ -5220,6 +5528,18 @@ function bind() {
       return '';
     } });
     if (ok && !$('stage').hidden) stageRender();
+    // A gig-night fix: one tap back on Podium itself, never only through Geschiedenis (J11 row 18).
+    if (ok && base !== r.j.rev) {
+      const fixed = base, label = tr('bandEdit.stageFix', { title: song0.title || uiText('uiLiedjes.liedje') });
+      undoToast(tr('bandEdit.forBand', { what: label }), async () => {
+        const u = await api<Doc>('PUT', `/api/songs/${sid}`, { body: before, base: fixed, label: uiText('copy.undone', { label }) }, true);
+        if (u.status === 409) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'), 6000, 'shake'); return }
+        if (!u.ok) { toast(uiText('firstday.undoFail'), 5000, 'shake'); return }
+        song0.body = u.j.body; song0.rev = u.j.rev; base = u.j.rev;
+        const i = band.findIndex(b => b.id === song0.id); if (i >= 0 && !song0.version) band[i] = u.j;
+        if (!$('stage').hidden) stageRender();
+      }, 8000, 'nod', true);
+    }
   };
   const stageCtx = (t0: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
     // What is under the tip when the hold fires (the strip may still have been gliding when it began).
@@ -5371,7 +5691,9 @@ function bind() {
     }
     identity = owner(); refreshList(); adoptOldDrafts();
   });
-  addEventListener('online', () => { save(); void replayGrips(); flushDrafts() });
+  addEventListener('online', () => { save(); void replayGrips(); flushDrafts(); void jobsOnline() });
+  let wasDown = false;
+  onOfflineChange(() => { const down = netDown(); if (wasDown && !down) void jobsOnline(); else if (trying?.job) drawJob(); wasDown = down });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'songs' || e.topic === 'sheets')) poll() });
 }
 
@@ -5583,17 +5905,28 @@ function openSheetWrite(): SheetWrite {
     return (await changeSongSheet(cur.id, sheet, change, ok)).status;
   };
 }
-export async function addGripToSong(id: number, g: Grip) {
+/** One grip into a band song (Grepen → Aan liedje). On success, its undo: the grip from before, unless someone changed that chord since (J11 row 24). */
+export async function addGripToSong(id: number, g: Grip): Promise<(() => Promise<boolean>) | null> {
   const r = await api<Doc>('GET', `/api/songs/${id}`);
-  if (!r.ok) return false;
-  const change = (c: Grip[]) => pick(c, g.n, g, null);
-  let sh = r.j.sheet;
-  for (let i = 0; i < 3; i++) {
-    const res = sh ? await api<any>('PUT', `/api/sheets/${sh.id}`, { name: '', chords: change(sh.chords), rev: sh.rev })
-      : await api<any>('POST', `/api/songs/${id}/sheet`, { name: '', chords: change([]) });
-    if (res.ok) { followSongRev(id, res.j); if (cur?.kind === 'band' && cur.id === id) { sheet = { id: res.j.id, rev: res.j.rev, chords: res.j.chords }; rerender() } return true }
-    if (res.status !== 409) return false;
-    sh = res.j.current;
-  }
-  return false;
+  if (!r.ok) return null;
+  const whole = (c: Grip[]) => c.find(x => x.n === g.n && !x.s && !x.i) ?? null;
+  const put = async (change: (c: Grip[]) => Grip[], sh: SheetDoc | null): Promise<{ j: any } | null> => {
+    for (let i = 0; i < 3; i++) {
+      const res = sh ? await api<any>('PUT', `/api/sheets/${sh.id}`, { name: '', chords: change(sh.chords), rev: sh.rev })
+        : await api<any>('POST', `/api/songs/${id}/sheet`, { name: '', chords: change([]) });
+      if (res.ok) { followSongRev(id, res.j); if (cur?.kind === 'band' && cur.id === id) { sheet = { id: res.j.id, rev: res.j.rev, chords: res.j.chords }; rerender() } return res }
+      if (res.status !== 409) return null;
+      sh = res.j.current;
+    }
+    return null;
+  };
+  const prev = whole(r.j.sheet?.chords ?? []);
+  const done = await put(c => pick(c, g.n, g, null), r.j.sheet);
+  if (!done) return null;
+  const mine = whole(done.j.chords);
+  return async () => {
+    const now = await api<Doc>('GET', `/api/songs/${id}`);
+    if (!now.ok || !now.j.sheet || JSON.stringify(whole(now.j.sheet.chords)) !== JSON.stringify(mine)) return false;
+    return !!await put(c => pick(c, g.n, prev, null), now.j.sheet);
+  };
 }
