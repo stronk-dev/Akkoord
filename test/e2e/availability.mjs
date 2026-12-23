@@ -339,8 +339,8 @@ try {
   const sFace = await Kp.until(`const f=[...document.querySelectorAll('${sRow} .plf')].find(x=>x.textContent.includes('Sanne'));return f&&{tag:f.tagName,cls:f.className,text:f.textContent}`);
   check(sFace && sFace.tag === 'BUTTON' && sFace.cls.includes('f-geen') && sFace.text.includes('nog niet'), 'list: on the rehearsal Sanne\'s face says nog niet, and is a button', sFace);
   await Kp.ev(`[...document.querySelectorAll('${sRow} .plf')].find(x=>x.textContent.includes('Sanne')).click()`);
-  const fm = await Kp.until(`const m=document.querySelector('.pop.ctx');return m&&{head:m.textContent.includes('Wat zei Sanne?'),items:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())}`);
-  check(fm && fm.head && ['Kan', 'Misschien', 'Kan niet'].every(x => fm.items.some(i => i.startsWith(x))) && fm.items.some(i => i.startsWith('Herinner')), 'list: her face offers Wat zei Sanne? Kan, Misschien, Kan niet, and Herinner', fm);
+  const fm = await Kp.until(`const m=document.querySelector('.pop.ctx');return m&&{items:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())}`);
+  check(fm && fm.items.some(i => i.startsWith('Invullen voor Sanne')) && fm.items.some(i => i.startsWith('Herinner')), 'list: her face offers Invullen voor Sanne and Herinner', fm);
   await Kp.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await Kp.until(`return !document.querySelector('.pop.ctx')`);
   await openDay(Kp, quietDay);

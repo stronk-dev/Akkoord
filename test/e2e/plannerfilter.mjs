@@ -106,14 +106,22 @@ try {
   check(await A.until(`return document.querySelector(${JSON.stringify(row(5) + ' [data-ans=misschien]')})?.getAttribute('aria-pressed')==='true'&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), 'list: Misschien in the row, with Ongedaan maken');
   await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
   check(await A.until(`return document.querySelector(${JSON.stringify(row(5) + ' [data-ans=kan]')})?.getAttribute('aria-pressed')==='true'`), 'list: Ongedaan maken puts kan back');
-  // A face fills in for that person (E12).
+  // A face: Invullen voor Cas (E12; G23's mode, entered from the face). The list's buttons become his until Klaar.
   await A.ev(`[...document.querySelectorAll(${JSON.stringify(row(8) + ' [data-face]')})].find(f=>f.textContent.includes('Cas')).click()`);
   const fm = await A.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
-  check(fm && fm.some(x => x.startsWith('Kan niet')), 'list: Cas\'s face offers what he said', fm);
-  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Kan niet')).click()`);
-  check(await A.until(`const f=[...document.querySelectorAll(${JSON.stringify(row(8) + ' .plf')})].find(f=>f.textContent.includes('Cas'));return f&&f.classList.contains('f-niet')&&/via Anna/.test(f.textContent)`), 'list: Cas now kan niet, via Anna');
+  check(fm && fm.some(x => x.startsWith('Invullen voor Cas')), 'list: Cas\'s face offers Invullen voor Cas', fm);
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Invullen voor Cas')).click()`);
+  const strip = await A.until(`const s=document.querySelector('#plList .plforstrip');return s&&s.textContent.trim()`);
+  check(/Je vult in voor Cas/.test(strip || '') && /Klaar/.test(strip || ''), 'list: a strip "Je vult in voor Cas · Klaar"', strip);
+  check(await A.ev(`return !!document.querySelector(${JSON.stringify(row(8) + ' .plans[data-for]')})&&document.querySelector(${JSON.stringify(row(8) + ' .plans [data-ans=kan]')}).getAttribute('aria-pressed')==='false'`), 'list: row 8 shows Cas\'s (empty) answer, not mine');
+  await A.click(`${row(8)} .plans [data-ans=niet]`);
+  check(await A.until(`const f=[...document.querySelectorAll(${JSON.stringify(row(8) + ' .plf')})].find(f=>f.textContent.includes('Cas'));return f&&f.classList.contains('f-niet')&&/via Anna/.test(f.textContent)&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), 'list: Kan niet for Cas, via Anna, with Ongedaan maken');
+  check(await A.ev(`const p=document.querySelector(${JSON.stringify(row(3))} + ' .plself');return p&&p.textContent.replace(/\\s+/g,' ').trim()`) === 'Cas zelf: kan', 'list: where Cas answered himself it reads "Cas zelf: kan", without buttons');
+  if (SHOTS) { await A.ev(`document.querySelector(${JSON.stringify(row(8))}).scrollIntoView({block:'center'})`); await sleep(250); await A.shot(`${SHOTS}/g24-forwho-1440-light.png`) }
+  await A.click('#plList [data-a=fordone]');
+  check(await A.until(`return !document.querySelector('#plList .plforstrip')&&document.querySelector(${JSON.stringify(row(8) + ' .plans [data-ans=kan]')})?.getAttribute('aria-pressed')==='true'`), 'list: Klaar: the buttons are mine again');
   // His own answer still wins.
-  await say(C, 5, 'avond', 'kan');
+  await say(C, 8, 'avond', 'kan');
   await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(8))})`);
   check(await A.ev(`const f=[...document.querySelectorAll(${JSON.stringify(row(8) + ' .plf')})].find(f=>f.textContent.includes('Cas'));return f.classList.contains('f-kan')&&!/via/.test(f.textContent)`), 'list: Cas\'s own answer replaces what Anna filled in');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-maand-1440-${t ? 'dark' : 'light'}.png`) }
