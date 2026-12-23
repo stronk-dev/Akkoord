@@ -2018,6 +2018,13 @@ export const JOURNEYS = c => {
     J('vis-instagram','bezoeker','rare','phone','Play a release from a story and ask the band a question',{
       moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:6,act:true,home:'Public release → Luisteren → Vraag de band',
       start:`/p/${c.slug}/r/${c.secretID}`,steps:[tap({sel:'#listen button',trusted:true}),tap('#ask')],goal:'#vraag textarea' }),
+    // S84 (A1 F5): a fan on a release from a story follows the band by mail; the account door is
+    // only for people who have one (fans cannot make an account).
+    J('fan-volg-release','bezoeker','rare','phone','From a release link in WhatsApp, follow the band (no account)',{
+      moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:2,act:true,home:'Public release → Volg per e-mail → address → Volgen',
+      prep:c.mailFollowOn,cleanup:c.mailFollowOff,
+      start:`/p/${c.slug}/r/${c.secretID}`,steps:[tap('#followMail')],goal:'#volgForm button[type=submit]',
+      trigger:{ kind:'a release link shared in WhatsApp', path:`/p/${c.slug}/r/${c.secretID}`, steps:[tap('#followMail')] } }),
     J('vis-geheime-link','bezoeker','rare','desk','Listen to a private preview without an account',{moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:6,act:true,home:'Geheime link → afspelen',
       start:c.secretPath,steps:[],goal:'audio[controls][preload=none]' }),
     J('vis-gig', 'bezoeker', 'rare', 'phone', "When does the band play next? (from the poster's QR)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug}',
