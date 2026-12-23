@@ -311,17 +311,42 @@ export function bindKant(h: KantHost) {
   new MutationObserver(ms => {
     if (!plus.hidden && fix.hidden && ms.some(m => /\binsp-open\b/.test(m.oldValue ?? '') !== document.body.classList.contains('insp-open'))) hidePlus();
   }).observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
-  let boxW = 0;
-  new ResizeObserver(() => { const w = box.clientWidth; if (w !== boxW) { boxW = w; if (!plus.hidden && fix.hidden) hidePlus() } }).observe(box);
-  const later = (ms: number) => { clearTimeout(hideT); hideT = window.setTimeout(hidePlus, ms) };
-  box.addEventListener('pointerover', e => {
-    if (e.pointerType !== 'mouse' || sel) return;
-    const t = e.target as HTMLElement;
-    if (t.closest('.ak-kt,.ak-kd,.ak-kc')) return;
+  // Where the mouse rests over the sheet (null once it left), so the button
+  // can come back after a resize without the pointer moving (S67).
+  let ptr: { x: number; y: number } | null = null, settleT = 0;
+  const hoverAt = (t: HTMLElement) => {
+    if (sel || t.closest('.ak-kt,.ak-kd,.ak-kc')) return;
     const el = t.closest<HTMLElement>('.ak-b > div'), r = lineRow(el);
     if (el && r !== undefined) place(el.matches('.ak-ly') ? el.previousElementSibling as HTMLElement ?? el : el, r);
+  };
+  // A panel closing widens the sheet back and redraws it: once that settles,
+  // a pointer still over a line gets the button beside that line again.
+  const settle = () => {
+    clearTimeout(settleT); settleT = 0;
+    if (!ptr) return;
+    settleT = window.setTimeout(() => {
+      settleT = 0;
+      if (!ptr || sel || pressed || !fix.hidden || !plus.hidden) return;
+      const t = document.elementFromPoint(ptr.x, ptr.y) as HTMLElement | null;
+      if (t && box.contains(t)) hoverAt(t);
+    }, 250);
+  };
+  // A redraw replaces the line the hover button stood beside, and may move it:
+  // the button waits for the sheet to settle and comes back under the pointer.
+  new MutationObserver(() => {
+    if (!plus.hidden && fix.hidden && !pressed && !sel) hidePlus();
+    if (settleT || (plus.hidden && ptr)) settle();
+  }).observe(box, { childList: true });
+  let boxW = 0;
+  new ResizeObserver(() => { const w = box.clientWidth; if (w !== boxW) { boxW = w; if (!plus.hidden && fix.hidden) hidePlus(); settle() } }).observe(box);
+  const later = (ms: number) => { clearTimeout(hideT); hideT = window.setTimeout(hidePlus, ms) };
+  box.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'mouse') return;
+    ptr = { x: e.clientX, y: e.clientY };
+    hoverAt(e.target as HTMLElement);
   });
-  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse'&&fix.hidden) later(500) });
+  box.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') ptr = { x: e.clientX, y: e.clientY } }, { passive: true });
+  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { ptr = null; clearTimeout(settleT); settleT = 0; if (fix.hidden) later(500) } });
   plus.addEventListener('pointerenter', () => clearTimeout(hideT));
   plus.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !pressed) later(500) });
   fix.addEventListener('pointerenter',()=>clearTimeout(hideT));

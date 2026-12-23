@@ -325,9 +325,20 @@ try {
     await p.ev("document.documentElement.dataset.theme='light'");
     await p.ev("document.querySelector('#insp .ovClose')?.click()");
     await p.until("return document.getElementById('insp').hidden", 3000);
-    await sleep(300); // the sheet widens back first; its resize hides a stale hover button (S62)
+    // S67: the pointer comes over a line at once, while the sheet still widens
+    // back, and then stays still. Once the resize settles the button stands
+    // beside the line under the pointer, with no move needed.
+    const pt = await p.ev(`const e=${lyric('Laat maar komen')};const r=e.getBoundingClientRect(),x=r.left+8,y=r.top+4;
+      e.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:x,clientY:y}));return {x,y}`);
+    check(await p.until("const b=document.getElementById('kantPlus');return b&&!b.hidden", 3000), `S62 ${w}: the hover shows it again once the panel is closed`);
+    await sleep(1200);
+    const still = await p.ev(`const b=document.getElementById('kantPlus');if(!b||b.hidden)return {shown:false};
+      const el=document.elementFromPoint(${pt.x},${pt.y})?.closest('#pages .ak-b > div');if(!el)return {shown:true,line:null};
+      const t=el.matches('.ak-ly')&&el.previousElementSibling?.matches('.ak-cl')?el.previousElementSibling:el;
+      const a=b.getBoundingClientRect(),r=t.getBoundingClientRect();return {shown:true,line:el.textContent.slice(0,24),level:a.top>=r.top-2&&a.top<=r.bottom,plus:Math.round(a.top),top:Math.round(r.top),bottom:Math.round(r.bottom)}`);
+    check(still?.shown && still.line && still.level, `S67 ${w}: once the sheet has widened back, "+ Kanttekening" stays beside the line under the still pointer`, still);
+    await shot('hover-back-' + w);
     // pointerleave: the button goes when the pointer leaves the sheet.
-    check(await plusOn(lyric('Laat maar komen')), `S62 ${w}: the hover shows it again once the panel is closed`);
     await p.ev("document.getElementById('pages').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
     check(await p.until("return document.getElementById('kantPlus').hidden", 2000), `S62 ${w}: it leaves with the pointer`);
   }
