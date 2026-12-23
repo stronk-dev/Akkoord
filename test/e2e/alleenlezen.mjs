@@ -75,6 +75,7 @@ try {
     check(composer, `${tag} ${w}: writing in Algemeen stays`);
     if (ro) await shot(A, `${tag}-overleg-${w}`);
     if (ro) check(!(await shown(A, '#tConv .cvf [data-a=attpic]')) && !(await shown(A, '#tConv .cvf [data-a=voice]')), `${tag} ${w}: no attachments or voice notes`);
+    if (ro) check(!(await shown(A, '#tNewSpace')), `${tag} ${w}: no new space with another band`);
   };
 
   for (const w of [390, 1440]) {

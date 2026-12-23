@@ -50,7 +50,7 @@ export const WRITE_CONTROLS: readonly string[] = [
   '#rNew', ':is(#vRec,#vBand) [data-release-start]', '#rForm', '#rResume', '.rl-arch[data-sa=arch]',
   '#rMain :is([data-a=publish],[data-a=unpublish],[data-a=del],[data-a=keep],[data-a=share],[data-a=unshare],[data-a=xshare],[data-a=lshare],[data-a=ltrack],[data-a=ref],[data-a=fav],[data-a=helpers],[data-a=ladder],[data-a=mark],[data-a=edit],[data-a=bppub],[data-a=bpdel],[data-a=jobretry],[data-a=srcdel],[data-a=export],[data-lad])',
   // Overleg: new channels, attachments, channel settings, topics and votes, the band's posts. Writing a message stays (the server takes it).
-  '#tNew', '#vTalk a[href^="/overleg/nieuw"]', '#tkInboxAdd', '#tMute', '.cvf :is([data-a=attpic],[data-a=attfile],[data-a=voice])',
+  '#tNew', '#tNewSpace', '#vTalk a[href^="/overleg/nieuw"]', '#tkInboxAdd', '#tMute', '.cvf :is([data-a=attpic],[data-a=attfile],[data-a=voice])',
   '#vTalk :is([data-a=chmore],[data-a=thing],[data-a=newspace],[data-a=srename],[data-a=connect],[data-a=decide])',
   '[data-vote] [data-v]:not([data-switch] *)', '#vTalk [data-new]', '#inspB [data-new]', '#inspB .tk :is([data-a=apply],[data-a=pclose],[data-a=tdel],[data-a=rename],[data-a=remind])', '.tkquick',
   '#knCompose', '#knReplies', '#knPost :is([data-a=edit],[data-a=delete])', '#knReplyList :is([data-a=hide],[data-a=unhide])',
