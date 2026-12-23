@@ -261,6 +261,8 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			a.Body = l.line(n.What, a.Body)
 		case "changed":
 			a.Body = l.line("change", a.Body)
+		case "set": // the gig's set changed, told to its invallers (S87); never a title
+			a.Body = l.line("setChanged", a.Body)
 		case "playing", "notplaying": // a personal brief's answer (E14)
 			a.Body = l.line(n.What, n.Subject, a.Body)
 		default:

@@ -610,6 +610,9 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 		if (old.Kind == "optreden" && old.State == "bevestigd") || (cur.Kind == "optreden" && cur.State == "bevestigd") {
 			s.pingCrewDates(r)
 		}
+		if old.Setlist != cur.Setlist {
+			s.pingNotices(r, s.st.NotifySetChange(r.Context(), member(r), 0, id)) // another set: the gig's invallers (S87)
+		}
 		if old.Day != cur.Day || old.Part != cur.Part || old.Start != cur.Start || old.Place != cur.Place {
 			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "moved")) // the band's bell (and push)
 			if old.Kind == "optreden" && old.State == "bevestigd" {
