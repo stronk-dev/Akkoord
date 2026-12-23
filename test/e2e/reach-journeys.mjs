@@ -256,6 +256,11 @@ export const JOURNEYS = c => {
     // E13 (leader 22 Dec, "Kan en Kan niet in de melding"): the ask answers where it arrives, outside the app.
     J('passief-antwoord-push', 'lid', 'weekly', 'phone', 'Answer a date ask from the notification itself, without opening the app (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the notification → Kan or Kan niet (Misschien: a tap on it opens the day sheet)',
       noPath: 'a notification button is outside any page; covered by notify.mjs: 1 tap (Kan in the pushed notification), the service worker answers with the device\'s session' }),
+    // G22 (leader 23 Dec, I21): the date and the vote answer from the group chat's link, signed out.
+    J('passief-kom-je-groepslink', 'lid', 'weekly', 'phone', 'Say whether I come from the link in the group chat, signed out (G22)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the group chat → the date\'s link → Kan, Misschien or Kan niet on my row',
+      noPath: 'the link is opened from the group chat, outside the app shell; covered by groepslink.mjs: 1 tap from the chat to the page, 1 tap on the answer, no sign-in or name question' }),
+    J('passief-stemmen-groepslink', 'lid', 'monthly', 'phone', 'Vote on a song proposal from the link in the group chat, signed out (G22)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the group chat → the proposal\'s link → Ja, Nee or Maakt niet uit on my row',
+      noPath: 'the link is opened from the group chat, outside the app shell; covered by groepslink.mjs: 1 tap from the chat to the page, 1 tap on the vote' }),
     J('stil-antwoord-mail', 'lid', 'weekly', 'phone', 'Answer a date ask from the mail, signed out (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the mail → Kan or Kan niet → the question → the button (Toch anders on the confirmation)',
       noPath: 'e-mail is off on this server (no relay configured); covered by buiten.mjs: the link in the mail, then 1 tap on the question page (a link scanner never answers)' }),
     // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie komt er?.

@@ -1,6 +1,6 @@
 import { billLabel } from './doublebill.ts';
 import { delen, shareButton } from './delen.ts';
-import { dateLine } from './delenpure.ts';
+import { shareDate as shareGroupDate } from './groepslink.ts';
 import { t as uiText } from './i18n.ts';
 import { elapsed as ago, eventName, eventState, partName } from './firstday.ts';
 import { openAvailabilityRange } from './availabilityrange.ts';
@@ -1656,8 +1656,8 @@ function dayClick(e: MouseEvent) {
 }
 /** Delen for a date to come that still goes ahead, in view on every card (leader 22 Dec: open on a gig too); a gig's Taken moves under Meer, so the card keeps three actions in view (U59). */
 const shares = (e: Ev) => e.state !== 'geschrapt' && e.day >= today();
-/** Naar de groepsapp (E11): the date's line, and a link to its page with Kom je? on top. */
-const shareDate = (e: Ev) => delen(dateLine(e, today()), afspraakPath(e.id) + '?kom=1', `${eventName(e.kind)} · Akkoord`);
+/** Naar de groepsapp (E11): the date's line with its group link, answered signed out (G22). */
+const shareDate = (e: Ev) => shareGroupDate(e, today(), `${eventName(e.kind)} · Akkoord`);
 /** Remove an event after 10 seconds, with Ongedaan maken in its place meanwhile. */
 function startDelete(ev: Ev) {
   deleting = { id: ev.id, timer: window.setTimeout(async () => {

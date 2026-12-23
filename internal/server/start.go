@@ -1240,7 +1240,9 @@ func (t startThread) open() bool {
 	case t.Kind == "topic", t.Closed != 0:
 		return false
 	}
-	return t.Result != "aangenomen" && t.Result != "verworpen"
+	// Silence counts nothing (23 Dec 2026): a song proposal takes votes
+	// until someone carries it out or closes it, whatever its standing.
+	return true
 }
 
 func (t startThread) voted(member int64) bool {

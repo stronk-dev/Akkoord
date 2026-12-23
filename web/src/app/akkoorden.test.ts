@@ -28,12 +28,20 @@ test('ordinary topics, muted decisions and expired results do not reappear', () 
 });
 
 test('the decision timestamp takes precedence over new replies', () => {
-  const {recent} = openChords([item(1, {closed_at:now - 14 * day}), item(2, {result:'aangenomen'}),
+  const {recent} = openChords([item(1, {closed_at:now - 14 * day}), item(2, {closed_at:now - 2 * day, outcome:'applied', result:'aangenomen'}),
     item(3, {decision:{...decision(now), decided_at: now - 15*day, state:'applied'}}),
     item(4, {decision:{...decision(now), decided_at: now - day, state:'blocked'}})], 2, now);
-  assert.deepEqual(recent.map(c => [c.thread.id, c.status]), [[2,'yes'], [4,'no'], [1,'no']]);
-  assert.match(chordSign(recent[0]), /ellipse/);
-  assert.doesNotMatch(chordSign(recent[1]), /ellipse/);
+  assert.deepEqual(recent.map(c => [c.thread.id, c.status]), [[4,'no'], [2,'yes'], [1,'no']]);
+  assert.match(chordSign(recent[1]), /ellipse/);
+  assert.doesNotMatch(chordSign(recent[0]), /ellipse/);
+});
+
+test('silence counts nothing: a song proposal whose standing turned still asks who has not voted', () => {
+  const {open, recent} = openChords([item(1, {result:'aangenomen', votes:[{member:2,name:'B',choice:'ja'}]}),
+    item(2, {result:'verworpen', votes:[{member:2,name:'B',choice:'nee'}]})], 1, now);
+  assert.deepEqual(open.map(c => [c.thread.id, c.waiting]), [[1,true],[2,true]]);
+  assert.deepEqual(recent, []);
+  assert.equal(openChords([item(1, {result:'aangenomen', votes:[{member:2,name:'B',choice:'ja'}]})], 2, now).open[0].waiting, false);
 });
 
 test('an expired or ineligible vote is not requested', () => {
