@@ -145,8 +145,7 @@ const CSS = `
 @media(max-width:700px){
   #scAgenda .scph,.tkmain>header .scph{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px}
   #scFilt[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-  #scInfoBtn[aria-expanded=true]{background:var(--sel,var(--line))}
-  .tkmain:has(#scInfoBtn[aria-expanded=false]) #scIntro,#scLinks,#scRegionL,#scAgenda #scViews .rmtools{display:none}
+  #scLinks,#scRegionL,#scAgenda #scViews .rmtools{display:none}
 }
 @media(max-width:560px){.sclist li{grid-template-columns:1fr}.sctacts{flex-direction:row;justify-content:flex-end;padding:0 12px 10px}}
 .scpill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;white-space:nowrap}
@@ -384,9 +383,9 @@ async function showAgenda(main: HTMLElement) {
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-period]')) b.setAttribute('aria-pressed', String(b.dataset.period === period));
     wrap.querySelector('[data-gap]')?.setAttribute('aria-pressed', String(matchOnly));
   };
-  main.innerHTML = `<header>${icon('calendar')}<h2>${liveText('landing.ss1H')}</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.filterWeergaveEnRegio')}" data-tip="${uiAttribute('uiScene.filterLijstOfKaartEn')}">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="${liveText('publish.how')}" data-tip="${liveText('publish.how')}">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.meerMijnAgendaOpenbareUitagenda')}">${icon('dots')}</button></header>
+  main.innerHTML = `<header>${icon('calendar')}<h2>${liveText('landing.ss1H')}</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.filterWeergaveEnRegio')}" data-tip="${uiAttribute('uiScene.filterLijstOfKaartEn')}">${icon('sliders')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.meerMijnAgendaOpenbareUitagenda')}">${icon('dots')}</button></header>
     <div class="tkpanel scwrap" id="scAgenda">
-      <div class="scOptions"><p class="small" id="scIntro">${uiText('uiScene.ontdekOptredensOpenJamsEn')}</p>
+      <div class="scOptions">
       <nav class="jlinks" id="scLinks"><a href="/ik/agenda">${uiText('agenda.mine')}</a>${musician() ? `<a href="/scene/spelen/wil-spelen/nieuw">${uiText('uiScene.wilSpelenPlaatsen')}</a>` : ''}<a href="/uitagenda" target="_blank" rel="noopener">${uiText('uiScene.openbareUitagenda')}</a></nav>
       <div id="scPeriods" role="group" aria-label="${uiAttribute('firstcard.when')}">
         <button data-period="tonight">${uiText('uiScene.vanavond')}</button><button data-period="week">${uiText('agenda.thisWeek')}</button><button data-period="series">${uiText('uiScene.vasteAvonden')}</button>
@@ -406,8 +405,8 @@ async function showAgenda(main: HTMLElement) {
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scAgenda')!;
   const drawLive=mountAgendaLive(wrap);
-  const info = main.querySelector<HTMLElement>('#scInfoBtn')!, more = main.querySelector<HTMLElement>('#scMore')!;
-  info.onclick = () => info.setAttribute('aria-expanded', String(info.getAttribute('aria-expanded') !== 'true'));
+  // One way to the explanation (F24, UX §4n2): Hoe werkt dit? in the head when it fits, else in this ⋯.
+  const more = main.querySelector<HTMLElement>('#scMore')!;
   more.onclick = () => menu(more, withHelpItem([...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() }))), liveText('landing.ss1H'), 'end', { sheet: true });
   const filt = main.querySelector<HTMLElement>('#scFilt')!;
   filt.onclick = () => {

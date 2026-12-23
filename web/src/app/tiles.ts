@@ -219,7 +219,9 @@ const CSS = `
 .tiled .tile .tmenu{position:absolute;top:4px;right:4px;width:36px;height:36px;min-height:0;padding:0;display:grid;place-items:center;border:0;background:none;color:var(--mut);border-radius:8px;z-index:1}
 .tiled .tile .tmenu:hover,.tiled .tile .tmenu:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
 .tile .tmenu svg{width:18px;height:18px}.tile:has(>.tmenu) .tq{padding-right:30px}
-@media(max-width:700px){.tiled .tile .tmenu{width:44px;height:44px;top:0;right:0}}
+.tile:has(>.tmenu) .jhead{padding-right:34px}.tile:has(>.tmenu) .tgo{top:auto;bottom:0}.tquick:has(>.tmenu){padding-right:44px}
+.twasoff{display:flex;align-items:center;gap:6px;margin:4px 0 0;color:var(--mut)}.twasoff svg{width:14px;height:14px;flex:none}
+@media(max-width:700px){.tiled .tile .tmenu{width:44px;height:44px;top:0;right:0}.tile:has(>.tmenu) .jhead{padding-right:40px}.tquick:has(>.tmenu){padding-right:48px}}
 .jdoff{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:18px 0 88px;color:var(--mut)}.jdoff svg{width:16px;height:16px;flex:none}.jdoff button{min-height:36px}
 @media(min-width:701px){.tile .tnext .rib14,.tile .tnext.rib14{display:none}}
 /* Colour, "rustig": one solid tile (the most urgent), the rest in calm fields. */

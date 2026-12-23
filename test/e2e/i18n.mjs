@@ -663,6 +663,9 @@ async function measure(page, lang, name, selector) {
   if (name === 'today') {
     // Begin hier's heading names the role: "Begin hier · lid" (F16).
     for (const r of ['roleFounder', 'roleLid', 'roleInvaller', 'roleAanhang']) translated['begin_' + r] = c['begin.title'].replace('{role}', c['begin.' + r]);
+    // Each hideable tile's ⋯ names its tile: "Mehr zu Als Nächstes" (F24).
+    for (const k of ['firstday.live', 'firstday.learn', 'firstday.next', 'firstday.gigs', 'firstday.whoWrote', 'rail.oefenen', 'firstday.listen', 'firstday.bye', 'coach.title', 'firstday.missed', 'firstday.music', 'firstday.musician', 'firstday.forYou', 'firstday.quick', 'firstday.jubilee'])
+      translated['tmenu_' + k] = c['firstday.tileMenu'].replace('{name}', c[k]);
   }
   if (name === 'band') {
     // Muziek maken sits on Band → Overzicht (P0-24). The test band has exactly one song, still in Arranging. The zero

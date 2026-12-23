@@ -72,6 +72,9 @@ try {
           if (s.inhead) check(!s.over.length && !s.off && s.titleLines <= 1 && s.moved === 0 && s.between === 0,
             `${theme} ${w} ${path}: it wraps no title, pushes nothing to a new line, overlaps nothing and is the last control of its row`, s);
         }
+        // One way in (F24, UX §4n2): no second "Hoe werkt …" control of the page's own beside Hoe werkt dit?.
+        const twin = await A.ev(`return [...document.querySelectorAll('main .view.active button, main .view.active a')].filter(e=>e.getClientRects().length&&!e.closest('.helpbox,#helpCard')&&/^Hoe werkt/.test((e.getAttribute('aria-label')||e.textContent||'').trim())).map(e=>e.id||e.className)`);
+        check(!twin.length, `${theme} ${w} ${path}: one way to the explanation, no second Hoe werkt … control`, twin);
         // In the ⋯ menu: the menu shows Hoe werkt dit? as an item, and it opens the explanation (F23).
         if (s.none && s.menu) {
           await A.ev(`document.querySelector('[data-kijk-menu]').click()`);
@@ -89,6 +92,24 @@ try {
         if (shots) await A.shot(`${shots}/kijk-${name}-${w}-${theme}.png`);
       }
     }
+  }
+  // The Uitagenda (F24): its own ⓘ and intro are gone; their words are in its one explanation, opened from
+  // the head or the ⋯ menu, whichever UX §4n2 picks at that width.
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/scene/spelen'); await sleep(900);
+    check(await A.ev(`return !document.getElementById('scInfoBtn')&&!document.getElementById('scIntro')`), `${w} Uitagenda: no ⓘ and no intro line of its own`);
+    const s = await probe(A);
+    if (!s.none && s.mode === 'closed') await A.ev(`(document.querySelector('main .view.active .helpbox .helpbtn')||document.querySelector('main .view.active .helpbox')).click()`);
+    else if (s.none && s.menu) {
+      await A.ev(`document.querySelector('[data-kijk-menu]').click()`);
+      await A.until(`return [...document.querySelectorAll('[role=menuitem]')].some(b=>b.textContent.trim()==='Hoe werkt dit?')`, 4000);
+      await A.ev(`[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent.trim()==='Hoe werkt dit?').click()`);
+    }
+    check(!!await A.until(`const c=document.querySelector('main .view.active #helpCard');return c&&/Ik kom/.test(c.textContent)&&/volgt/.test(c.textContent)?'1':''`, 4000), `${w} Uitagenda: Hoe werkt dit? (${s.none ? 'menu' : 'head'}) explains Ik kom and the bands you follow first`);
+    if (shots) await A.shot(`${shots}/f24-uitagenda-help-${w}.png`);
+    await A.ev(`document.querySelector('main .view.active #helpCard [data-help=got]')?.click()`); await sleep(300);
   }
 } catch (e) { finish(e); process.exit(1) }
 finish();

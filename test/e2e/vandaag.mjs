@@ -285,6 +285,86 @@ try {
   await B.click('#jdHidden [data-unhide=chat]');
   check(await B.until(`return !!document.querySelector('#jdChat')&&!document.getElementById('jdHidden')`), 'chat tile: Weer aanzetten shows it again with the new message');
   check(await B.until(`const r=await (await fetch('/api/me/start')).json();return (r.widgets||[]).some(w=>w.id==='chat')`, 8000), 'chat tile: the server has it back too');
+  // F24: every hideable tile carries the same ⋯ in its corner (Wie schreef me's pattern); the others none.
+  const startNow = async () => (await call(B, 'GET', '/api/me/start')).j?.widgets ?? [];
+  const tileMenus = () => B.ev(`return [...document.querySelectorAll('#jdTiles>[data-w]')].map(t=>{const b=t.querySelector(':scope>.tmenu');const a=t.getBoundingClientRect(),r=b?.getBoundingClientRect();
+    return {w:t.dataset.w,menu:!!b,shown:!!t.getClientRects().length,label:b?.getAttribute('aria-label')||'',popup:b?.getAttribute('aria-haspopup')||'',inside:!r||(r.width>=24&&r.height>=24&&r.right<=a.right+1&&r.top>=a.top-1&&r.left>=a.left&&r.bottom<=a.bottom+1)}})`);
+  {
+    const ws = await startNow(), hide = new Set(ws.filter(w => w.hideable).map(w => w.id));
+    check(hide.size >= 3, 'tiles: Bram sees several hideable tiles', ws.map(w => w.id + (w.hideable ? '*' : '')));
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+      await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+      const ms = await tileMenus();
+      check(ms.length >= 3 && ms.every(m => m.menu === hide.has(m.w)), `tiles: a ⋯ on every hideable tile and on no other at ${w}`, ms.map(m => m.w + (m.menu ? '⋯' : '')));
+      check(ms.filter(m => m.menu).every(m => m.popup === 'menu' && /^Meer bij /.test(m.label) && (m.inside || !m.shown)), `tiles: each ⋯ names its tile, opens a menu and sits inside the tile at ${w} ${dark ? 'dark' : 'light'}`, ms.filter(m => m.menu));
+      // Two views: the first tile with a ⋯ at the top, then the last one (Snel or Voor jou near the page's end).
+      if (SHOTS) for (const [k, sel] of [['a', 'first'], ['b', 'last']]) {
+        await B.ev(`const ts=[...document.querySelectorAll('#jdTiles>[data-w]>.tmenu')].filter(b=>b.getClientRects().length);const t=ts${sel === 'first' ? '[0]' : '.at(-1)'}?.parentElement;if(t){t.scrollIntoView({block:'start'});scrollBy(0,-80)}`);
+        await sleep(150); await B.shot(`${SHOTS}/f24-tiles-${w}-${dark ? 'dark' : 'light'}-${k}.png`);
+      }
+    }
+    await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
+    // Two calm tiles off, one after the other: each leaves at once; the foot counts them and gives each back.
+    const seen = new Set((await tileMenus()).filter(m => m.shown).map(m => m.w));
+    const calm = ws.filter(w => w.hideable && w.u !== 1 && w.id !== 'chat' && seen.has(w.id)).map(w => w.id);
+    const pick = [...(calm.includes('quick') ? ['quick'] : []), ...calm.filter(x => x !== 'quick')].slice(0, 2);
+    check(pick.length === 2, 'tiles: two calm hideable tiles to switch off', calm);
+    const names = [];
+    for (const id of pick) {
+      names.push(await B.ev(`return document.querySelector('#jdTiles>[data-w=${id}]>.tmenu').getAttribute('aria-label').replace(/^Meer bij /,'')`));
+      await B.ev(`document.querySelector('#jdTiles>[data-w=${id}]>.tmenu').click()`);
+      check(await B.until(`return !!${menuItem('/Uitzetten op Vandaag/')}`), `tiles: ${id}'s ⋯ offers Uitzetten op Vandaag`);
+      await B.ev(`${menuItem('/Uitzetten op Vandaag/')}.click()`);
+      check(await B.until(`return !document.querySelector('#jdTiles>[data-w=${id}]')`), `tiles: ${id} leaves at once`);
+    }
+    check(await B.until(`return /2 tegels staan uit/.test(document.getElementById('jdHidden')?.textContent||'')&&!!document.querySelector('#jdHidden [data-unhide-menu]')`), 'tiles: the foot says two tiles are off, with Weer aanzetten');
+    check(await B.until(`const r=await (await fetch('/api/me/start')).json();return !(r.widgets||[]).some(w=>${JSON.stringify(pick)}.includes(w.id))`, 8000), 'tiles: the server leaves both out too');
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+      await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+      check(await B.ev(`const b=document.querySelector('#jdHidden [data-unhide-menu]');for(let a=b.parentElement;a;a=a.parentElement)a.scrollTop=a.scrollHeight;scrollTo(0,document.documentElement.scrollHeight);const r=b.getBoundingClientRect();const t=document.getElementById('toast'),ts=t&&getComputedStyle(t),tb=t&&t.getClientRects().length&&ts.visibility!=='hidden'&&+ts.opacity>0?t.getBoundingClientRect():null;const clear=!tb||tb.bottom<=r.top||tb.top>=r.bottom||tb.right<=r.left||tb.left>=r.right;const bar=[...document.querySelectorAll('nav.rail')].find(n=>getComputedStyle(n).position==='fixed'&&n.getBoundingClientRect().top>innerHeight/2);const lim=bar?bar.getBoundingClientRect().top:innerHeight;const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>=24&&r.top>=0&&r.bottom<=lim+1&&clear&&(hit===b||b.contains(hit))`), `tiles off: Weer aanzetten in reach at the page's end, clear of the toast and tappable at ${w} ${dark ? 'dark' : 'light'}`);
+      if (SHOTS) { await sleep(150); await B.shot(`${SHOTS}/f24-off-${w}-${dark ? 'dark' : 'light'}.png`) }
+      await B.click('#jdHidden [data-unhide-menu]');
+      // The menu lists each tile and Alles weer aanzetten; its last item is in reach and tappable.
+      check(await B.until(`const its=[...document.querySelectorAll('.pop [role=menuitem]')];return its.length===3&&${JSON.stringify(names)}.every(n=>its.some(b=>b.textContent.includes(n)))&&/Alles weer aanzetten/.test(its.at(-1).textContent)`), `tiles off: the foot's menu lists both tiles and Alles weer aanzetten at ${w}`);
+      check(await B.ev(`const b=[...document.querySelectorAll('.pop [role=menuitem]')].at(-1);b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight+1&&(hit===b||b.contains(hit))`), `tiles off: the menu's last item is in reach and tappable at ${w} ${dark ? 'dark' : 'light'}`);
+      if (SHOTS) { await sleep(150); await B.shot(`${SHOTS}/f24-offmenu-${w}-${dark ? 'dark' : 'light'}.png`) }
+      await B.ev(`document.querySelector('.pop [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      check(await B.until(`return !document.querySelector('.pop [role=menuitem]')`), `tiles off: Escape closes the foot's menu at ${w}`);
+    }
+    await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
+    await B.click('#jdHidden [data-unhide-menu]');
+    const first = menuItem('/' + names[0].replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&') + '/');
+    await B.until(`return !!${first}`);
+    await B.ev(`${first}.click()`);
+    check(await B.until(`return !!document.querySelector('#jdTiles>[data-w=${pick[0]}]')&&new RegExp(${JSON.stringify(names[1] + ' staat uit')}).test(document.getElementById('jdHidden')?.textContent||'')&&!!document.querySelector('#jdHidden [data-unhide=${pick[1]}]')`), 'tiles: one back from the foot menu; the foot names the other');
+    await B.click(`#jdHidden [data-unhide=${pick[1]}]`);
+    check(await B.until(`return !!document.querySelector('#jdTiles>[data-w=${pick[1]}]')&&!document.getElementById('jdHidden')`), 'tiles: Weer aanzetten brings the last one back, the foot line goes');
+    check(await B.until(`const r=await (await fetch('/api/me/start')).json();return ${JSON.stringify(pick)}.every(id=>(r.widgets||[]).some(w=>w.id===id))`, 8000), 'tiles: the server has both back');
+    // A hidden tile that is Nu still shows, says so, and its ⋯ gives it back: a rehearsal tomorrow makes Straks Nu
+    // (removed again right after).
+    const tomorrow = (await call(B, 'POST', '/api/b/de-wolven/planner/events', { day: DAY(1), part: 'avond', kind: 'repetitie', state: 'bevestigd', place: 'Het Hok', start: '20:00' })).j;
+    check(!!tomorrow?.id, 'setup: a rehearsal tomorrow', tomorrow);
+    await B.go('/b/de-wolven/vandaag'); await ready(B);
+    const nu = (await startNow()).find(w => w.hideable && w.u === 1);
+    check(!!nu, 'tiles: a hideable tile at Nu (Straks, a rehearsal tomorrow)', (await startNow()).map(w => w.id + ':' + w.u));
+    if (nu) {
+      await B.ev(`document.querySelector('#jdTiles>[data-w=${nu.id}]>.tmenu').click()`);
+      await B.until(`return !!${menuItem('/Uitzetten op Vandaag/')}`); await B.ev(`${menuItem('/Uitzetten op Vandaag/')}.click()`);
+      check(await B.until(`const t=document.querySelector('#jdTiles>[data-w=${nu.id}]');return !!t&&/Je had dit uitgezet/.test(t.textContent)&&!!document.querySelector('#jdHidden')`, 8000), `tiles: ${nu.id} hidden but Nu still shows and says so`);
+      check(await toast(B, /blijft staan zolang het dringend is/), `tiles: switching off ${nu.id} at Nu says it stays while urgent`);
+      if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+        await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+        await B.ev(`const t=document.querySelector('#jdTiles>[data-w=${nu.id}]');t.scrollIntoView({block:'start'});scrollBy(0,-80)`); await sleep(150);
+        await B.shot(`${SHOTS}/f24-nu-${w}-${dark ? 'dark' : 'light'}.png`);
+      }
+      if (SHOTS) { await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200) }
+      await B.ev(`document.querySelector('#jdTiles>[data-w=${nu.id}]>.tmenu').click()`);
+      check(await B.until(`return !!${menuItem('/Weer aanzetten/')}&&!${menuItem('/Uitzetten op Vandaag/')}`), `tiles: ${nu.id}'s ⋯ then offers Weer aanzetten`);
+      await B.ev(`${menuItem('/Weer aanzetten/')}.click()`);
+      check(await B.until(`const t=document.querySelector('#jdTiles>[data-w=${nu.id}]');return !!t&&!/Je had dit uitgezet/.test(t.textContent)&&!document.getElementById('jdHidden')`), `tiles: ${nu.id} back on`);
+    }
+    if (tomorrow?.id) check((await call(B, 'DELETE', `/api/b/de-wolven/planner/events/${tomorrow.id}`)).status < 300, 'setup: the rehearsal tomorrow removed again');
+  }
   // Reduced motion: no flips, no spring.
   await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await B.go('/b/de-wolven/'); await ready(B);
