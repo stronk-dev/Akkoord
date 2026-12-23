@@ -58,7 +58,7 @@ const CSS = `
 .medslotopen{color:var(--mut);font-weight:600}
 .medfacts{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}
 .medfacts dt{color:var(--mut)}.medfacts dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.medtel{display:inline-block;padding-block:10px;margin-block:-10px;font-weight:600}.medcontact{display:block}
+.medtel{display:inline-block;padding-block:10px;margin-block:-10px;font-weight:600;color:var(--accent-text)}.medcontact{display:block}
 @media(max-width:900px){.medwrap{grid-template-columns:1fr;padding:8px}.medcols{grid-template-columns:1fr}}
 ${CARD_CSS}`;
 let styled = false;
