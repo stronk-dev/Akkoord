@@ -7575,7 +7575,7 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
   #plHead .plnav .plconf button{flex:1;padding:0 4px;white-space:normal}
   /* G24: Filter on its own line with its summary under it, then Delen and the rest. */
   #plHead .plnav .plconf{flex-wrap:wrap}
-  #plHead .plnav .plconf .plfwrap{flex-basis:100%;gap:4px 8px}
+  #plHead .plnav .plconf .plfwrap{flex:none;gap:4px 8px}#plHead .plnav .plconf .plfwrap:has(.plfsum){flex-basis:100%}
   #plHead .plnav .plconf .plfwrap .plfbtn{flex:none;padding:0 14px}
   #plHead .plnav .plconf .plfsum{flex-basis:100%}
   #plHead .plnav .plconf .plflink{flex:none;min-height:32px;min-width:0;padding:0 2px}
