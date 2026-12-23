@@ -98,9 +98,9 @@ const answerWord = (a: string) => t(ANSWERS.find(x => x[0] === a)?.[1] ?? 'agend
  *  Planner), Geweest (the past evenings, K27) and Setlijsten. The views keep
  *  their own URLs; this strip switches between them on a phone, and on the
  *  wide screen in Agenda and Maand (without Setlijsten, which the rail has). */
-export function agendaTabs(active: 'komend' | 'week' | 'maand' | 'geweest' | 'sets') {
+export function agendaTabs(active: 'komend' | 'maand' | 'geweest' | 'sets') {
   const tab = (k: typeof active, href: string, label: string) => `<a href="${href}" data-agseg="${k}" role="tab" aria-selected="${k === active}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
-  return `<nav class="agseg" role="tablist" aria-label="${esc(t('rail.agenda'))}">${tab('komend', '/agenda', t('agenda.upcoming'))}${tab('week', '/planner/week', t('agenda.week'))}${tab('maand', '/planner', t('agenda.month'))}${tab('geweest', '/agenda/geweest', t('agenda.past'))}${tab('sets', '/setlijsten', t('rail.setlijsten'))}</nav>`;
+  return `<nav class="agseg" role="tablist" aria-label="${esc(t('rail.agenda'))}">${tab('komend', '/agenda', t('agenda.upcoming'))}${tab('maand', '/planner', t('agenda.month'))}${tab('geweest', '/agenda/geweest', t('agenda.past'))}${tab('sets', '/setlijsten', t('rail.setlijsten'))}</nav>`;
 }
 
 /** Fill `box` with the agenda tab strip and `rest`. An unchanged strip
