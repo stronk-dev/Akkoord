@@ -148,7 +148,7 @@ function wireConsent() {
 
 const progEntry = () => `<section id="avProg"><p>${uiText('prog.entry')}</p><div class="avrow"><button type="button" id="avProgramma">${icon('calendar')} ${uiText('prog.make')}</button></div></section>`;
 function bindEntry(root: HTMLElement, code = '') {
-  root.querySelector('#avProgramma')?.addEventListener('click', () => void drawProgrammeForm(root, code, c => { keep(c); drawSent(root, c, false, uiText('prog.made'), uiText('prog.keepCode')) }, () => void showAvond()));
+  root.querySelector('#avProgramma')?.addEventListener('click', () => void drawProgrammeForm(root, code, c => { keep(c); drawSent(root, c, false, uiText('prog.made'), uiText('prog.keepCode'), uiText('prog.toOpen')) }, () => void showAvond()));
 }
 
 async function drawForm(root: HTMLElement, code = '') {
@@ -289,13 +289,13 @@ async function send(root: HTMLElement, code:string, retry = true) {
   } finally { if (btn.isConnected) btn.disabled = false }
 }
 
-function drawSent(root: HTMLElement, code: string, pending=false, title=uiText('avond.takenOver'), lead=uiText('uiAgenda.bewaarJeCodeVeiligHiermee')) {
+function drawSent(root: HTMLElement, code: string, pending=false, title=uiText('avond.takenOver'), lead=uiText('uiAgenda.bewaarJeCodeVeiligHiermee'), after=uiText('uiAgenda.omTeKijkenDeBemiddelaar')) {
   root.innerHTML = `<section><h2 id="avH">${icon('check')} ${title}</h2>
     <p>${lead}</p>
     ${pending ? `<p>${uiText('uiAgenda.bevestigJeAdresViaDe')}</p>` : ''}
     <div class="avcode" id="avCode">${esc(code)}</div>
     <div class="avrow"><button data-q="copy">${icon('copy')} ${uiText('gigsub.copy')}</button><button class="pri" data-q="status">${uiText('uiAgenda.verder')}</button></div>
-    <p class="small">${uiText('uiAgenda.ditApparaatOnthoudtDeCode')} <b>${esc(location.host)}/avond</b> ${uiText('uiAgenda.omTeKijkenDeBemiddelaar')}</p></section>`;
+    <p class="small">${uiText('uiAgenda.ditApparaatOnthoudtDeCode')} <b>${esc(location.host)}/avond</b> ${after}</p></section>`;
   root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(code) ? uiText('copy.codeDone') : uiText('copy.codeAbove')));
   root.querySelector('[data-q=status]')!.addEventListener('click', () => drawStatus(root, code));
 }

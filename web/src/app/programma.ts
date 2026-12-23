@@ -40,6 +40,8 @@ export const PROG_CSS = `
 .prcols{display:grid;gap:12px}
 .prcol.off{display:none}
 #avWrap:has(.prwrap){max-width:none;padding:0;display:block}
+#prMake{max-width:760px;margin:0 auto}
+.prtick{display:flex!important;gap:8px;align-items:flex-start;min-height:44px}.prtick input{margin-top:3px;flex:none}
 @media(min-width:1000px){.prwrap{max-width:1500px}.prtabs{display:none}.prcols{grid-template-columns:5fr 4fr 4fr;align-items:start}.prcol.off{display:grid}}
 .prrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .prrows{list-style:none;margin:0;padding:0;display:grid;gap:4px}
@@ -125,8 +127,8 @@ export async function drawProgrammeForm(root: HTMLElement, code: string, done: (
         <div class="avgrid"><label for="avName">${tr('set.name')}</label><input id="avName" name="name" maxlength="60" required autocomplete="name">
           <label for="avOrg">${tr('prog.org')}</label><input id="avOrg" name="org" maxlength="80" autocomplete="organization"></div>
         <label for="avPhone">${tr('uiAgenda.telefoon')}</label><input id="avPhone" name="phone" type="tel" maxlength="20" required autocomplete="tel">
-        <label><input type="checkbox" name="share_contact" id="avShare"> ${tr('prog.shareTick')}</label>
-        <label><input type="checkbox" name="adult" id="avAdult"> ${tr('uiAgenda.ikBen18OfOuder')}</label>
+        <label class="prtick"><input type="checkbox" name="share_contact" id="avShare"> ${tr('prog.shareTick')}</label>
+        <label class="prtick"><input type="checkbox" name="adult" id="avAdult"> ${tr('uiAgenda.ikBen18OfOuder')}</label>
       </fieldset>
       <div class="hp" aria-hidden="true"><label for="avSite">${tr('uiAgenda.website')}</label><input id="avSite" name="website" tabindex="-1" autocomplete="off"></div>
       <div class="prrow"><button class="pri" id="avSend">${icon('check')} ${tr('prog.make')}</button><button type="button" id="prBack">${tr('context.back')}</button></div>
