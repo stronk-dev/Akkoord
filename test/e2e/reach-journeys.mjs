@@ -2336,7 +2336,5 @@ export const JOURNEYS = c => {
 // W50: the journeys the consolidation owes, with the item that brings each (A1 synthesis §4, product/A1/waves.md).
 // reach prints OWED for each one missing from the catalogue on a full run, so a C-wave or in-flight A1 item that
 // lands without its journey stays visible. Drop a line once its journey is in the catalogue on master.
-export const OWED_JOURNEYS = {
-  'lid-take-comment': 'S82', 'lid-eigen-partij-sax': 'S77', 'fan-volg-release': 'S84', 'fan-optreden-agenda': 'S83',
-  'bem-band-gevraagd': 'S85', 'dep-set-gewijzigd': 'S87',
-};
+// All six first owed (S77, S82, S83, S84, S85, S87) are in the catalogue since integ-87.
+export const OWED_JOURNEYS = {};
