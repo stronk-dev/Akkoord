@@ -218,12 +218,12 @@ func TestGroupLinkVote(t *testing.T) {
 	anon := newClient(t, ts.URL)
 	code, _, page := prikGet(t, anon, l.Link)
 	want(t, code, 200)
-	for _, bad := range []string{"OEHOE", "GEHEIM", "WALVIS", "Lakens", "de Vries", "Geen antwoord telt niet mee."} {
+	for _, bad := range []string{"OEHOE", "GEHEIM", "WALVIS", "Lakens", "de Vries"} {
 		if strings.Contains(page, bad) {
 			t.Fatalf("the vote link shows %q", bad)
 		}
 	}
-	for _, good := range []string{"Kadelicht", "De Golven", "erbij?", ">Jo<", ">Pim<", ">Noor<", ">Ja<", ">Nee<", ">Maakt niet uit<", "Open", `og:title" content="Een stemming van je band · Akkoord"`} {
+	for _, good := range []string{"Kadelicht", "De Golven", "erbij?", ">Jo<", ">Pim<", ">Noor<", ">Ja<", ">Nee<", ">Maakt niet uit<", "Open", "Geen antwoord telt niet mee.", `og:title" content="Een stemming van je band · Akkoord"`} {
 		if !strings.Contains(page, good) {
 			t.Fatalf("the vote link lacks %q", good)
 		}
@@ -244,6 +244,11 @@ func TestGroupLinkVote(t *testing.T) {
 	}
 	if c, by := vote(noorID); c != "ja" || by != -1 {
 		t.Fatalf("Noor's vote = %q by %d", c, by)
+	}
+	// Silence counts nothing (band leader, 23 Dec 2026): one ja of three is
+	// the standing, and the link stays open for the others.
+	if _, _, page = prikGet(t, anon, l.Link); !strings.Contains(page, "Aangenomen · 1 ja · 0 nee") || !strings.Contains(page, "1 van 3 gestemd") || !strings.Contains(page, `name="cel"`) {
+		t.Fatalf("after one ja the page reads %q", page)
 	}
 	// Pim signed in, for Noor: door Pim; the app shows the mark.
 	prikForm(t, pim, l.Link, url.Values{"cel": {noorS + ":0:nee"}}, true)

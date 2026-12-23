@@ -130,10 +130,12 @@ try {
   check(await open(V, vlink), 'signed out, the vote link opens');
   const st = await V.ev(`return document.body.innerText`);
   check(/Kadelicht erbij\?/.test(st) && /De Golven/.test(st) && /Open · 0 ja · 0 nee · 0 maakt niet uit/.test(st) && /0 van 3 gestemd/.test(st), 'the proposal, its tally and count', st.slice(0, 300));
-  check(!/GEHEIM|WALVIS|Wolven|Lakens|Geen antwoord telt niet mee/.test(st), 'no link, message, band or surname; no silence line on a vote', st);
+  check(!/GEHEIM|WALVIS|Wolven|Lakens/.test(st), 'no link, message, band or surname', st);
+  check(/Geen antwoord telt niet mee\./.test(st), 'silence counts nothing on a vote too (band leader, 23 Dec)', st);
   check(await V.ev(`return [...${row('Noor')}.querySelectorAll('.seg .ch')].map(b=>b.textContent.trim()).join('|')==='Ja|Nee|Maakt niet uit'`), "the app's own choices");
   await V.ev(`${choice('Noor', 0)}.click()`);
-  check(await V.until(`const l=${row('Noor')};return l?.querySelectorAll('.seg .ch')[0].classList.contains('on')&&l.querySelector('.mk')?.textContent==='via de groepslink'&&/1 ja/.test(document.body.innerText)&&/1 van 3 gestemd/.test(document.body.innerText)`), 'one tap: Noor ja, via de groepslink; the tally follows');
+  check(await V.until(`const l=${row('Noor')};return l?.querySelectorAll('.seg .ch')[0].classList.contains('on')&&l.querySelector('.mk')?.textContent==='via de groepslink'&&/Aangenomen · 1 ja · 0 nee/.test(document.body.innerText)&&/1 van 3 gestemd/.test(document.body.innerText)`), 'one tap: Noor ja, via de groepslink; one ja of three carries, as silence counts nothing');
+  check(await V.ev(`return ${row('Pim')}.querySelectorAll('button.ch').length===3`), 'the link stays open for the others after the standing turns');
   await shots(V, 'vote', [[390, 844], [1440, 900]]);
   await V.size(390, 844);
   // Pim signed in votes for Noor: door Pim; Jo's open thread shows it.
@@ -142,6 +144,7 @@ try {
   check(await P.until(`return ${row('Noor')}?.querySelector('.mk')?.textContent==='door Pim'`), "Pim's vote for Noor: door Pim");
   await J.send('Page.bringToFront');
   check(await J.until(`return [...document.querySelectorAll('#inspB .tkp .tkav')].some(a=>a.textContent.includes('Noor')&&a.textContent.includes('(door Pim)'))`, 10000), 'the app\'s vote list: Noor (door Pim), live');
+  check(await J.until(`const p=document.querySelector('#inspB .tkp');return p?.querySelector('.tkst')?.textContent==='Verworpen'&&/Geen antwoord telt niet mee/.test(p.textContent)&&!!p.querySelector('[data-a=stemdelen]')&&!!p.querySelector('[data-remind]')&&!p.querySelector('[data-vote=ja]').disabled`), 'in the app one nee of three is the standing, the silence line says why, and voting, Herinner and Delen stay');
   await shots(J, 'vote-app', [[390, 844], [1440, 900]]);
   await J.size(390, 844);
   // Noor's own vote in the app replaces the mark.
