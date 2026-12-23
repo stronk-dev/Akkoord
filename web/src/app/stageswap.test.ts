@@ -30,13 +30,6 @@ test('later: the next slot moves one slot on (a medley whole, past a break too);
   assert.equal(applyOp(med, 2, { kind: 'later' }), null, 'the last song of a medley stays inside it');
 });
 
-test('skip: the next song leaves the set; a medley it starts goes whole', () => {
-  const items: It[] = [{ song: 1 }, { song: 2 }, { song: 3, join: true }, { song: 4 }];
-  assert.deepEqual(ids(applyOp(items, 1, { kind: 'skip' })), ['1', '4']);
-  assert.deepEqual(ids(applyOp(items, 2, { kind: 'skip' })), ['1', '2', '4']);
-  assert.deepEqual(ids(applyOp(items, 3, { kind: 'skip' })), ['1', '2', '3+']);
-});
-
 test('keys apart on the circle of fifths, a minor key with its relative major', () => {
   assert.equal(keySteps('G', 'G'), 0);
   assert.equal(keySteps('G', 'D'), 1);

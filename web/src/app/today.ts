@@ -387,15 +387,7 @@ export function tiled(ws: Widget[], s: Start): string {
   // Straks and Optredens: a headline, a line and a link (about 150 px), plus the Daarna rows.
   // Daarna counts only the rows that show at 1440 (the ribbon has the first two weeks).
   const after = (xs: { day: string }[] | undefined) => { const k = deskRows((xs ?? []).slice(1).map(x => x.day), !!s.ribbon); return k ? 35 + 62 * k : 0 };
-  // Under the headline Straks may also hold its setlist button (40 px), the
-  // band's readiness line and one line per pointer (Kom je?, Net geweest, Geld; 44 px each).
-  const extra = (d: Record<string, unknown> | undefined) => {
-    const next = (d?.next ?? []) as Commitment[];
-    if (!next.length) return 0;
-    const lines = [next.find(e => e.waits && !e.source && e.tier !== 'aanhang'), d?.night, d?.money, readyLink(d?.ready as Readiness | undefined)].filter(Boolean).length;
-    return (next[0].setlist ? 40 : 0) + 44 * lines;
-  };
-  const px = (w: Widget) => w.id === 'straks' ? 150 + extra(w.data) + after(w.data?.next)
+  const px = (w: Widget) => w.id === 'straks' ? 150 + after(w.data?.next)
     : w.id === 'gigs' && !w.fill ? 150 + after(w.data?.gigs) : undefined;
   const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, mine: !!w.mine, r: w.r, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
@@ -446,13 +438,13 @@ function offFoot(): string {
 /** The widgets of an older response (before the composer): none, so the page draws nothing but the Kop.
  *  A widget switched off here leaves at once, before the server has the setting (it drops it too, unless Nu). */
 const widgetsOf = (s: Start): Widget[] => (s.widgets ?? []).filter(w => !(w.hideable && w.u !== 1 && offList().includes(w.id)));
-/** Switch a widget off or back on ('' = all back on), for this person on every device; the page draws again once
- *  the server has it. */
+/** Switch a widget off or back on, for this person on every device; the page draws again once the server has it.
+ *  One tile at a time (S43: no Alles weer aanzetten; nobody asked for it). */
 async function switchWidget(id: string, off: boolean, nu = false) {
-  const now = id ? offList().filter(x => x !== id) : [];
+  const now = offList().filter(x => x !== id);
   setSetting('start', { ...settings.start, hidden: off ? [...now, id] : now });
   // A tile at Nu stays until it is past (the composer's rule), so the toast says that instead of where it went.
-  toast(id ? tr(off ? (nu ? 'firstday.tileOffNuToast' : 'firstday.tileOffToast') : 'firstday.tileOnToast', { name: tileName(id) }) : tr('firstday.allOnToast'), 5000, 'nod');
+  toast(tr(off ? (nu ? 'firstday.tileOffNuToast' : 'firstday.tileOffToast') : 'firstday.tileOnToast', { name: tileName(id) }), 5000, 'nod');
   await syncSettings();
   void showToday();
 }
@@ -657,7 +649,6 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
   root.querySelector<HTMLButtonElement>('#jdHidden [data-unhide]')?.addEventListener('click', e => void switchWidget((e.currentTarget as HTMLElement).dataset.unhide!, false));
   root.querySelector<HTMLButtonElement>('#jdHidden [data-unhide-menu]')?.addEventListener('click', e => menu(e.currentTarget as HTMLElement, [
     ...offList().filter(id => TILE_NAME[id]).map(id => ({ label: tileName(id), icon: 'bell', run: () => void switchWidget(id, false) })),
-    '-', { label: tr('firstday.allOn'), icon: 'check', run: () => void switchWidget('', false) },
   ], tr('firstday.offMenu')));
   // Kom je? (I09): the day sheet over Vandaag, in this band; another band's question opens there.
   root.querySelector<HTMLButtonElement>('#tKom')?.addEventListener('click', e => {

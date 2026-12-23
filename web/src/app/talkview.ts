@@ -20,7 +20,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, may, bp, tier, menu, modal, settings, setSetting, nav, onCtx, load, store, TIER_NAME, type Tier, type CtxItem } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, may, bp, tier, menu, modal, settings, setSetting, nav, onCtx, load, TIER_NAME, type Tier, type CtxItem } from './core.ts';
 import { partName } from './firstday.ts';
 import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
@@ -414,12 +414,17 @@ async function showConv(main: HTMLElement, id: number) {
 
 /** Algemeen reads as optional (E70): in the band's first channel one quiet line
  *  says that talk about a song, date, set or take starts there, with Waarover?
- *  (the same chooser as Nieuw onderwerp). Closed once, it stays closed on this device. */
-const THING_OFF = 'akkoord.talk.thingLine';
+ *  (the same chooser as Nieuw onderwerp). Once per person (S43): the first visit
+ *  that shows it marks it seen in the account's settings, so it does not stand
+ *  under the header again on any device; × closes it at once. */
+const THING_OFF = 'akkoord.talk.thingLine'; // the device-only flag before S43, still honoured
+let thingNow = 0; // the channel showing the line during this visit
 function thingLine(c: Chan) {
-  if (!full() || c.scope !== 'band' || c.space || c.archived_at || load(THING_OFF, false)) return '';
+  if (thingNow !== c.id) thingNow = 0;
+  if (!full() || c.scope !== 'band' || c.space || c.archived_at || load(THING_OFF, false) || (settings.talkThingSeen && !thingNow)) return '';
   const first = chans.filter(x => x.scope === 'band' && !x.space).sort((a, b) => a.id - b.id)[0];
   if (first?.id !== c.id) return '';
+  if (!settings.talkThingSeen) { thingNow = c.id; setSetting('talkThingSeen', true) }
   return `<p class="tkthing" id="tkThing">${icon('chat')}<span>${tr('talk.thingLine')}</span><button type="button" class="sm" data-a="thing">${tr('talk.aboutWhat')}</button><button type="button" class="sm" data-a="thingoff" aria-label="${uiAttribute('common.close')}">${icon('x')}</button></p>`;
 }
 
@@ -756,7 +761,7 @@ async function click(e: MouseEvent) {
     }
     case 'people': if (route.kind === 'conv') showPeople(route.id); return;
     case 'thing': void startTopic(); return;
-    case 'thingoff': store(THING_OFF, true); document.getElementById('tkThing')?.remove(); return;
+    case 'thingoff': thingNow = 0; setSetting('talkThingSeen', true); document.getElementById('tkThing')?.remove(); return;
     case 'tobands': arm(b, 'Ruimte met jullie bands openen?', async () => {
       const r = await api<{ space: number; mode: string }>('POST', `/api/gesprekken/${id}/bands`);
       if (!r.ok) { toast(serverProblem(r.j) ?? uiText('firstsub.failed'), 5000, 'shake'); return }

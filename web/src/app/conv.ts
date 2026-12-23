@@ -23,7 +23,7 @@ import { hookKeyboard } from './keyboard.ts';
 
 import { proposeChange, canPropose } from './changeproposal.ts';
 import { t as tr } from './i18n.ts';
-import { mentionField, mentionButton, mentionWrap, fieldOf } from './mentionfield.ts';
+import { mentionField, mentionWrap, fieldOf } from './mentionfield.ts';
 import { esc, api, app, owner, toast, copy, onCtx, menu, nav, full, bp, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -233,7 +233,6 @@ class View implements ConvView {
               <span class="cvfmt">${FMT.map(([k, , h, keys]) => `<button type="button" class="cvtb" data-fmt="${k}" aria-label="${names[k]}" data-tip="${names[k]}${keys ? ` (${keys.replace('Ctrl', navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')})` : ''}">${h}</button>`).join('')}</span>
               <button type="button" class="cvtb cvaa" data-a="fmt" aria-label="${tr('talk.formatShow')}" aria-expanded="false" data-tip="${tr('talk.format')}">Aa</button>
               <button type="button" class="cvtb" data-a="emoji" aria-label="${uiAttribute('uiOverleg.emoji')}" data-tip="${tr('talk.emojiTip')}">${icon('smile')}</button>
-              ${this.mentions() ? mentionButton('cvtb') : ''}
               ${c.announce != null && !closed ? annButton(c.announce) : ''}
               ${att ? `<button type="button" class="cvtb" data-a="attpic" aria-label="${tr('talk.attachPhotoAdd')}" data-tip="${tr('talk.attachPhotoAdd')}">${icon('image')}</button>
               <button type="button" class="cvtb" data-a="attfile" aria-label="${tr('talk.attachFileAdd')}" data-tip="${tr('talk.attachFileAdd')}">${icon('file')}</button>` : ''}
@@ -244,7 +243,6 @@ class View implements ConvView {
               <button class="pri cvsend" aria-label="${tr('talk.send')}" data-tip="${tr('talk.send')}">${icon('send')}</button></div>
             <div class="cvac pop" role="listbox" hidden></div>
           </div>
-          <p class="mfwho small" hidden></p>
           <p class="cvhint small" id="cvhint${c.id}">${touch() ? '' : tr('talk.hint')}</p>
         </form>`}
       </div>
@@ -261,7 +259,7 @@ class View implements ConvView {
         form.ondrop = e => { form.classList.remove('drop'); const fs = [...(e.dataTransfer?.files ?? [])]; if (fs.length) { e.preventDefault(); this.pick(fs) } };
       }
       ta.onblur = () => setTimeout(() => { if (document.activeElement !== ta) { this.ac = null; this.drawAc() } }, 150);
-      if (this.mentions()) mentionField(ta, { people: () => this.loadPeople(), me: () => this.meId(), who: this.el.querySelector<HTMLElement>('.cvf .mfwho'), anchor: this.el.querySelector<HTMLElement>('.cvf .cvbox') });
+      if (this.mentions()) mentionField(ta, { people: () => this.loadPeople(), me: () => this.meId(), anchor: this.el.querySelector<HTMLElement>('.cvf .cvbox') });
       this.grow(ta);
     }
   }

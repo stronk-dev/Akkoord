@@ -1,5 +1,4 @@
 import { t as msg, tn, locale } from './i18n.ts';
-import { bandReadonly, bandWritable, gated } from './bandgate.ts';
 import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared, spotifyStatus, playGranted } from './spotify.ts';
 import { listenOptions, type ListenFrom, type ListenOption } from './listenrun.ts';
 import { showGone, isGone } from './gone.ts';
@@ -365,12 +364,13 @@ function summaryText(ev: L.Evening, count: number) {
   if (ev.sets.length > 1) return [tn('setlist.songs', count), tn('setlist.nSets', ev.sets.length), msg('setlist.music', { len: lenText(ev.music, ev.guessed) }), msg('setlist.evening', { len: lenText(ev.total, ev.guessed) }), est].filter(Boolean).join(' · ');
   return [tn('setlist.songs', count), lenText(ev.music, ev.guessed), est].filter(Boolean).join(' · ');
 }
-/** The line above a set's first song when the breaks split the evening (E89): its length against its own target, the target one tap away. */
+/** The line above a set's first song when the breaks split the evening (E89): its length against its own target, the target one tap away.
+ *  On a phone the read view shows the target as text; it changes in Volgorde aanpassen (S43: a stray tap in the van starts no band edit). */
 function setLineHtml(s: L.SetLen) {
   const v = L.verdict(s), len = lenText(s.sec, s.guessed);
   const word = v.state === 'ok' ? msg('setlist.onTarget') : msg(v.state === 'long' ? 'setlist.tooLong' : 'setlist.tooShort', { n: Math.round(v.diff / 60) });
   const est = s.guessed ? msg('chart.estimated', { n: s.guessed }) : '';
-  return `<li class="lset" data-set="${s.n}" aria-label="${esc([msg('setlist.setN', { n: s.n }), len, msg('setlist.targetOf', { n: s.target }), word, est].filter(Boolean).join(', '))}"><span class="st"><b>${msg('setlist.setN', { n: s.n })}</b><span class="sdur">${esc(len)}</span><button type="button" class="sm starget" data-a="target" data-tip="${esc(msg('setlist.targetHint'))}">${msg('setlist.targetOf', { n: s.target })}</button><span class="sv ${v.state}">${v.state === 'ok' ? icon('check') : ''}${esc(word)}</span>${s.guessed ? `<span class="sg" data-tip="${esc(est)}">${msg('setlist.guessed', { n: s.guessed })}</span>` : ''}</span></li>`;
+  return `<li class="lset" data-set="${s.n}" aria-label="${esc([msg('setlist.setN', { n: s.n }), len, msg('setlist.targetOf', { n: s.target }), word, est].filter(Boolean).join(', '))}"><span class="st"><b>${msg('setlist.setN', { n: s.n })}</b><span class="sdur">${esc(len)}</span><button type="button" class="sm starget" data-a="target" data-tip="${esc(msg('setlist.targetHint'))}">${msg('setlist.targetOf', { n: s.target })}</button><span class="stargt">${msg('setlist.targetOf', { n: s.target })}</span><span class="sv ${v.state}">${v.state === 'ok' ? icon('check') : ''}${esc(word)}</span>${s.guessed ? `<span class="sg" data-tip="${esc(est)}">${msg('setlist.guessed', { n: s.guessed })}</span>` : ''}</span></li>`;
 }
 /** The line above a medley's songs (E88): its number, name, how many songs and the sum of their lengths; rename, move it whole, dissolve. */
 function medleyHtml(c: SetDoc, p: M.Place, n: number) {
@@ -453,14 +453,13 @@ function drawMain() {
   const count = c.items.filter(i => i.song).length, ev = evOf(c), setAt = new Map(ev.sets.length > 1 ? ev.sets.map(s => [s.start, s] as const) : []);
   const last = ev.sets[ev.sets.length - 1];
   fillMin = L.targetOf(c.targets, last?.n ?? 1);
-  const ro = bandReadonly(); // read-only band (S38): the fields read, an empty one is not shown
   m.innerHTML = `
     ${conflict ? `<div class="banner"><span>${msg('setlist.conflict')}</span>${compareTempos(c,conflict)}<span class="row"><button data-a="theirs">${msg('setlist.load')}</button><button data-a="mine">${msg('setlist.replace')}</button></span></div>` : ''}
     <div class="lhead">
-      <input id="lName" class="lname"${ro ? ' readonly' : ''} value="${esc(c.name)}" placeholder="${esc(msg('setlist.nameHint'))}" aria-label="${esc(msg('setlist.name'))}">
+      <input id="lName" class="lname" value="${esc(c.name)}" placeholder="${esc(msg('setlist.nameHint'))}" aria-label="${esc(msg('setlist.name'))}">
       <div class="row">
-        <input type="date" id="lDate"${ro ? ` readonly${c.date ? '' : ' hidden'}` : ''} value="${esc(c.date)}" aria-label="${esc(msg('setlist.date'))}" data-tip="${esc(msg('setlist.dateHint'))}">
-        <input id="lPlace"${ro ? ` readonly${c.place ? '' : ' hidden'}` : ''} value="${esc(c.place)}" placeholder="${esc(msg('setlist.place'))}" aria-label="${esc(msg('setlist.place'))}">
+        <input type="date" id="lDate" value="${esc(c.date)}" aria-label="${esc(msg('setlist.date'))}" data-tip="${esc(msg('setlist.dateHint'))}">
+        <input id="lPlace" value="${esc(c.place)}" placeholder="${esc(msg('setlist.place'))}" aria-label="${esc(msg('setlist.place'))}">
         <div class="lplay">
         <button class="pri" data-a="playall" data-tip="${esc(msg('setlist.stageHint'))}">${icon('play')} ${msg('songs.stage')}</button>
         ${app.me ? `<button data-a="listen" aria-label="${esc(msg('setlist.listen'))}" data-tip="${esc(msg('setlist.listenHint'))}">${icon('listen')} <span>${msg('set.listen')}<span class="listen-label">${msg('setlist.takes')}</span></span></button>` : ''}
@@ -529,14 +528,14 @@ function sheetItems(): CtxItem[] {
   // Gespeeld sits in the bottom bar on the day itself (or opened from the appointment); else here.
   const px = (a: string, ic: string, label?: string): CtxItem | null => {
     const el = document.querySelector<HTMLElement>(`#lMain ${a === 'played' ? '#lOptions ' : ''}[data-a=${a}]`);
-    if (!el || gated(el)) return null;
+    if (!el) return null;
     const it = proxyItem(el, label) as Exclude<CtxItem, '-'>;
     return it.lead ? it : { ...it, lead: undefined, icon: ic };
   };
   const group = (label: string, items: (CtxItem | null)[]) => { const xs = items.filter((x): x is CtxItem => !!x); if (xs.length) out.push({ label }, ...xs) };
   group(msg('setlist.play'), [px('played', 'check', msg('setlist.played'))]);
   group(msg('setlist.prepare'), [px('train', 'repeat', msg('rail.oefenen')), px('sources', 'link', msg('setlist.sources'))]);
-  if (bandWritable()) group(msg('setlist.edit'), [
+  group(msg('setlist.edit'), [
     px('proposal','calendar',msg('setlist.proposal')),
     { label: msg('setlist.arrange'), icon: 'move', hint: msg('setlist.arrangeHint'), on: arrange, run: () => setArrange(!arrange) },
     { label: msg('songs.addLabel'), icon: 'plus', run: () => { setArrange(true); const a = $<HTMLInputElement>('lAdd'); a.scrollIntoView({ block: 'center' }); a.focus() } },
@@ -545,7 +544,7 @@ function sheetItems(): CtxItem[] {
   ]);
   group(msg('setlist.share'), [px('delen', 'share', msg('delen.toGroup')), px('lesbrief', 'link', msg('setlist.lesson')), px('space', 'space', msg('setlist.shareBand')), px('spotify', 'listen', msg('setlist.spotify')), px('print', 'page', msg('songs.print'))]);
   group(msg('setlist.together'), [px('discuss', 'chat', msg('rail.overleg'))]);
-  if (app.me && bandWritable()) group(msg('setlist.manage'), [{ label: msg('setlist.delete'), icon: 'x', hint: msg('setlist.keep'), danger: true, run: () => void confirmRemove(c) }]);
+  if (app.me) group(msg('setlist.manage'), [{ label: msg('setlist.delete'), icon: 'x', hint: msg('setlist.keep'), danger: true, run: () => void confirmRemove(c) }]);
   return out;
 }
 async function removeSet(c: SetDoc) {
@@ -1097,11 +1096,9 @@ function bind() {
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: msg('setlist.playHere'), icon: 'play', run: () => act(i, 'play') },
       { label: msg('context.song'), icon: 'open', run: () => { nav(setSongPath(it.song!, it.version, c.id, setEvent())) } },
-      ...(bandReadonly() ? [] : [
       ...(may('beheer') ? [{ label: msg('context.assign'), icon: 'people', hint: learnOwners[it.song!]?.length ? msg('setlist.current', {names: learnOwners[it.song!].join(', ')}) : undefined,
         run: () => void assignSong(it.song!, titleOf(it)).then(async () => { await loadLearnOwners(); drawMain() }) }] : []),
-      { label: msg('setlist.raise'), icon: 'up', run: () => act(i, 'up') }, { label: msg('setlist.lower'), icon: 'down', run: () => act(i, 'dn') }, '-' as const]));
-    if (bandReadonly()) return items.length ? items : null; // read-only band (S38): only playing and opening
+      { label: msg('setlist.raise'), icon: 'up', run: () => act(i, 'up') }, { label: msg('setlist.lower'), icon: 'down', run: () => act(i, 'dn') }, '-');
     // A medley moves whole; a break or a repeat goes after it, never inside (E88).
     if (it.song && M.canJoin(c.items, i)) items.push({ label: msg(it.join ? 'setlist.medleyUnjoin' : 'setlist.medleyJoin'), icon: 'merge', hint: msg(it.join ? 'setlist.joinOffHint' : 'setlist.joinHint'), run: () => act(i, 'join') }, '-');
     items.push({ label: msg('setlist.moveUp'), icon: 'up', off: first, run: () => move(true) },
@@ -1201,6 +1198,7 @@ const PHONE_CSS = `
 .litems>li.lset .sv:is(.long,.short){color:var(--maybe)}
 .litems>li.lset .sv .ic{width:14px;height:14px}
 .litems>li.lset .sg{font-size:12.5px;color:var(--mut);font-style:italic}
+.litems>li.lset .stargt{display:none;font-size:13px;color:var(--mut)}
 .litems .ljoin[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 .lhead:has(.vlwrap){grid-template-columns:minmax(0,1fr)}
 @media(max-width:700px){
@@ -1237,6 +1235,8 @@ const PHONE_CSS = `
   .setl:not(.arrange) .litems>li.lmed .medact{display:none}
   .litems>li.lmed{min-height:44px;padding:6px 8px}
   .litems>li.lset .starget{min-height:40px;padding-inline:10px}
+  .setl:not(.arrange) .litems>li.lset .starget{display:none}
+  .setl:not(.arrange) .litems>li.lset .stargt{display:inline}
   .setl:not(.arrange) .litems>li[data-i]{min-height:52px;padding:6px 8px}
   .setl:not(.arrange) .litems .n{font-size:16px}
   .setl:not(.arrange) .litems .t b{font-size:17px;line-height:22px}

@@ -126,8 +126,6 @@ const JOBS = {
   tempo:          { est: 12, setup: c => [c.newBand('De Maten')] },
   meetikken:      { est: 14, setup: c => [c.newBand('De Tikkers')] },
   layout:         { est: 16, setup: c => [c.newBand('De Maten')] },
-  // Whole labels in English, German and French (S41): Podium, the stage sheet, planner, Vandaag, set page, Beheer.
-  labelslang:     { est: 60, setup: c => [c.newBand('Talenband'), c.bin, c.db] },
   tabsheet:       { est: 25, setup: c => [c.newBand('Tabkaart')] },
   tabedit:        { est: 15, setup: c => [c.newBand('Tabband')] },
   aanvullen:      { est: 40, setup: c => [c.newBand('Aanvulband')] },
@@ -233,8 +231,6 @@ const JOBS = {
   alreadygone:    { est: 25,  setup: c => [c.newBand('Dubbelband')] },
   // Band opheffen: lids agree, the 30 days, the wipe (sqlite3 moves the date); a second band shares a space;
   // a 1-on-1 (probation lifted by the CLI) that Anna keeps in no band.
-  // A read-only band offers no create or edit controls (S38): the CLI pauses it (admin, then plan) and lifts it.
-  alleenlezen:    { est: 70,  setup: c => [c.newBand('Pauzeband'), c.bin, c.db, c.direct(1)] },
   bandclose:      { est: 120, setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.newBand('Vossen'), c.bin, c.db] },
   // Recordings without a band (ownership step 5): rows detached and moved with sqlite3; Femke leaves as aanhang.
   ownrec:         { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },

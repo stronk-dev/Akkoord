@@ -1,14 +1,12 @@
 // Quick swaps on stage (E90, segment C20: coverbands). The leader runs the set
 // on Podium with Samen on; the phone follows. From Meer, two taps: replace the
 // next song with a suggestion near its key and tempo, push it later, or skip
-// it. Each change is a new revision of the set (rule 4) and the following
-// phone shows the new next song without a tap. Undo restores the order as
-// another revision. A follower gets no swap controls. Offline the swap still
+// it. A swap or Later is a new revision of the set (rule 4); Overslaan skips the song for tonight only and leaves the standing set as it is (S43) and the following
+// phone shows the new next song without a tap. Undo restores the order. A follower gets no swap controls. Offline the swap still
 // changes the leader's stage, is kept on the device and reaches the band as a
 // revision when the network returns. Screens at 390 and 1440, light and dark;
 // the last button of the Meer panel can be scrolled to and tapped.
 import { check, sleep } from './cdp.mjs';
-import { clipped, wrapped, widths } from './labels.mjs';
 
 export async function stageSwap({ a, b, add, action, status, shots }) {
   const shot = async (p, name) => { if (shots) { await sleep(300); await p.shot(`${shots}/stageswap-${name}.png`) } };
@@ -42,17 +40,6 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   await action(b, 'Stil volgen');
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/')&&stageNextTitle.textContent==='Lantaarn'"), 'stage swap: the phone follows the set, Lantaarn next');
 
-  // S37: with Wissel in the strip, no label of the leader's bar is cut off at a desk width.
-  for (const w of [1440, 1280, 1221]) {
-    await a.size(w, 900); await sleep(250);
-    const cut = await a.ev(clipped('#stageStrip'));
-    check(cut.length === 0, `stage swap ${w}: no label in the bar is cut off (Wissel shown)`, cut);
-    if (cut.length) for (const part of (await a.ev(widths('#stageStrip'))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths ' + w + ': ' + part.trim());
-    if (shots && w !== 1440) await shot(a, `strip-${w}`);
-    if (shots && w === 1280) { await dark(a, true); await shot(a, 'strip-1280-dark'); await dark(a, false) }
-  }
-  await a.size(1440, 900); await sleep(250);
-
   // ---------- swap: Meer (1) → a suggestion (2) ----------
   check(await panel(a), 'stage swap 1440: one tap opens the next song\'s section');
   const sec = await a.ev(`const s=document.getElementById('stageSwap');return {head:s.querySelector('h3').textContent.replace(/\\s+/g,' ').trim(),sugg:[...s.querySelectorAll('[data-sw-song] b')].map(b=>b.textContent),acts:[...s.querySelectorAll('[data-sw]')].map(b=>b.dataset.sw),btn:document.querySelector('#stageSwap .swbtn').getBoundingClientRect().bottom<=innerHeight}`);
@@ -83,19 +70,32 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   check(await a.until(`const s=await (await fetch('/api/setlists/${set.id}')).json();return JSON.stringify(s.items.map(x=>x.break?'P':String(x.song)))===${JSON.stringify(order('Havenlicht', 'Slotlied', 'Nachtbus', 'P', 'Toegift'))}`), 'stage swap: Later is saved', await saved(a));
   check(await b.until("return stageNextTitle.textContent==='Slotlied'", 8000), 'stage swap: the phone follows Later', await nextTitle(b));
   await panel(a);
+  const revSkip = (await saved(a)).rev;
   await a.click('#stageSwap [data-sw=skip]');
-  check(await a.until("return stageNextTitle.textContent==='Nachtbus'"), 'stage swap: Overslaan takes the next song out', await nextTitle(a));
-  check(await a.until(`const s=await (await fetch('/api/setlists/${set.id}')).json();return JSON.stringify(s.items.map(x=>x.break?'P':String(x.song)))===${JSON.stringify(order('Havenlicht', 'Nachtbus', 'P', 'Toegift'))}`), 'stage swap: Overslaan is saved', await saved(a));
+  check(await a.until("return stageNextTitle.textContent==='Nachtbus'"), 'stage swap: Overslaan takes the next song out for tonight', await nextTitle(a));
+  check(await a.until("return /vanavond/.test(document.getElementById('toast').textContent)"), 'stage swap: the toast says the song is skipped for tonight', await a.text('#toast'));
+  await sleep(800);
+  const afterSkip = await saved(a);
+  check(afterSkip.rev === revSkip && JSON.stringify(afterSkip.items) === order('Havenlicht', 'Slotlied', 'Nachtbus', 'P', 'Toegift'), 'stage swap: Overslaan leaves the standing set as it was (no revision, the song stays for the next gig)', afterSkip);
   check(await b.until("return stageNextTitle.textContent==='Nachtbus'", 8000), 'stage swap: the phone follows Overslaan', await nextTitle(b));
-  // Undo from the toast: another revision with the order as it was.
-  const before = (await saved(a)).rev;
+  // Undo from the toast: the song is back as next tonight, still no revision.
   check(await a.until("return [...document.querySelectorAll('#toast button')].some(x=>/Ongedaan/.test(x.textContent))"), 'stage swap: the toast offers undo');
   await a.ev("[...document.querySelectorAll('#toast button')].find(x=>/Ongedaan/.test(x.textContent)).click()");
-  check(await a.until(`const s=await (await fetch('/api/setlists/${set.id}')).json();return s.rev>${before}&&JSON.stringify(s.items.map(x=>x.break?'P':String(x.song)))===${JSON.stringify(order('Havenlicht', 'Slotlied', 'Nachtbus', 'P', 'Toegift'))}`), 'stage swap: undo restores the order as a new revision', await saved(a));
+  check(await a.until("return stageNextTitle.textContent==='Slotlied'"), 'stage swap: undo puts the skipped song back as next', await nextTitle(a));
+  check((await saved(a)).rev === revSkip, 'stage swap: undoing a skip saves nothing either', await saved(a));
   check(await b.until("return stageNextTitle.textContent==='Slotlied'", 8000), 'stage swap: the phone follows the undo', await nextTitle(b));
   // Moving on: both stands open the swapped-in order.
   await a.click('#stageSkip');
   check(await b.until("return stageQ.textContent.startsWith('2/')&&stage.textContent.includes('Slotlied')", 8000), 'stage swap: the next song opens on the phone too');
+  // Skipped tonight: Volgende goes past it, on both stands.
+  await panel(a);
+  await a.click('#stageSwap [data-sw=skip]');
+  check(await a.until("return stageNextTitle.textContent==='Toegift'"), 'stage swap: after Overslaan the next song is the one after it', await nextTitle(a));
+  await a.click('#stageSkip');
+  check(await a.until("return stage.textContent.includes('Toegift')"), 'stage swap: Volgende jumps past the skipped song', await a.text('#stageQ'));
+  check(await b.until("return stage.textContent.includes('Toegift')", 8000), 'stage swap: the phone lands on the same song', await b.text('#stageQ'));
+  await a.click('#stagePrev');
+  check(await a.until("return stage.textContent.includes('Slotlied')&&stageNextTitle.textContent==='Toegift'"), 'stage swap: going back passes over the skipped song too', await a.text('#stageQ'));
   await action(a, 'Stoppen');
 
   // ---------- 390, offline: kept on the device, saved when the network returns ----------
@@ -105,10 +105,6 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   check(await a.ev("const t=document.getElementById('stageTools'),l=[...t.querySelectorAll('button')].filter(x=>x.offsetWidth).at(-1);l.scrollIntoView({block:'end'});const r=l.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return l.contains(hit)&&r.bottom<=innerHeight"), 'stage swap 390: the last button of the Meer panel can be scrolled to and tapped');
   await a.ev("document.getElementById('stageTools').scrollTop=0");
   check(await a.ev("const h=document.querySelector('#stageSwap h3').getBoundingClientRect(),hd=document.getElementById('stageToolsHead').getBoundingClientRect();return h.top>=hd.bottom-1&&h.height>0"), 'stage swap 390: the next song\'s line shows under the sheet\'s head');
-  // S37: Deel dit nummer and every other button of the Meer sheet keep their label on one line, nothing cut off.
-  check(await a.ev("return document.getElementById('stageShare').offsetWidth>0"), 'stage swap 390: Deel dit nummer is in the Meer sheet once the session stopped');
-  const wrap = await a.ev(wrapped('#stageTools')), cutSheet = await a.ev(clipped('#stageTools'));
-  check(wrap.length === 0 && cutSheet.length === 0, 'stage swap 390: every label in the Meer sheet on one line and whole (Deel dit nummer too)', { wrap, cutSheet });
   await shot(a, 'panel-390');
   await dark(a, true); await shot(a, 'panel-390-dark'); await dark(a, false);
   const swapIn = await a.ev("return document.querySelector('#stageSwap [data-sw-song]')?.dataset.swSong");

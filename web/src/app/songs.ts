@@ -1,5 +1,4 @@
 import { editShapesHint } from './settingsui.ts';
-import { bandReadonly, bandWritable } from './bandgate.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Liedjes: list + one song. A song is its text (source of truth) plus its own
 // grepenset (chord -> grip, optionally per section). Read mode shows the chord
@@ -246,14 +245,12 @@ function savedChip() {
   const b=$<HTMLButtonElement>('edSaved');
   // Grip picks that wait for the network (S35) are not saved for the band yet either.
   const waiting=!conflict&&!dirty&&gripsWaiting();
-  // Back online with a clash (S35): the pick waits for the musician, not the network.
-  const asking=waiting&&!!cur&&gripAsk?.doc===docId(cur);
-  const label=conflict?tr('sheetUI.conflict'):asking?tr('gripQueue.waitChoice'):waiting?uiText('uiLiedjes.nietBewaardOffline'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
+  const label=conflict?tr('sheetUI.conflict'):waiting?uiText('uiLiedjes.nietBewaardOffline'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
     cur?.kind==='local'?uiText('songs.onDevice'):cur?tr('sheetUI.saved')+(savedAt?' '+editTime(savedAt):''):uiText('uiLiedjes.nieuw2');
   if(b.textContent!==label)b.textContent=label;
   b.classList.toggle('warn',!!conflict||waiting||dirty&&saveFailed);
   b.disabled=cur?.kind!=='band';
-  b.dataset.tip=conflict?uiText('uiLiedjes.conflictOplossen'):asking?tr('gripQueue.chooseTip'):b.disabled?uiText('set.deviceOnly'):uiText('uiLiedjes.geschiedenisBekijken');
+  b.dataset.tip=conflict?uiText('uiLiedjes.conflictOplossen'):b.disabled?uiText('set.deviceOnly'):uiText('uiLiedjes.geschiedenisBekijken');
   paintQuickSave();
 }
 function status(t: string, warn = false) {
@@ -1286,9 +1283,7 @@ function drawMine() {
   $('mineNote').hidden = !paused;
   if (gig) $('mineNote').innerHTML = `${icon('lock')} ${uiText('uiLiedjes.jeLeestDitLiedjeIn')} <button class="sm" data-m="band">${uiText('uiLiedjes.bandbladBewerken')}</button>`;
   else if (paused) $('mineNote').innerHTML = `${icon('lock')} ${uiText('uiLiedjes.deTekstStaatInDe')} ${esc(fmtSemis(mine.semis))} bekijkt. <button class="sm" data-m="reset">${uiText('uiLiedjes.terugNaarDeBand')}</button>${mine.semis ? ` <button class="sm" data-m="apply">${uiText('songs.applyBand')}</button>` : ''}`;
-  // A read-only band (S38): its song reads, the gate (bandgate.ts) hides the band's edit controls.
-  $('vSongs').dataset.src = cur?.kind ?? '';
-  src().readOnly = !!viewing || !!trying || paused || bandLocked();
+  src().readOnly = !!viewing || !!trying || paused;
   drawFacts();
 }
 
@@ -1304,7 +1299,7 @@ function setMine(v: MyView, remember = true, say = true, immediate = false) {
   mine = v;
   rerender(); drawMine();
   if (!remember) return;
-  if (!bandKind() || bandReadonly()) { status(cur?.kind === 'local' ? uiText('uiLiedjes.alleenOpDitApparaat') : ''); return } // read-only band: this screen only
+  if (!bandKind()) { status(cur?.kind === 'local' ? uiText('uiLiedjes.alleenOpDitApparaat') : ''); return }
   const id = (cur as { id: number }).id, body = { semis: v.semis, capo: v.capo };
   clearTimeout(mineT);
   const saveKey = () => {
@@ -1634,9 +1629,7 @@ async function flush() {
   if (dirty && !checkpoint()) { toast(uiText('uiLiedjes.opslaanMisluktHoudDitLiedje'), 8000, 'shake'); return false }
   return true;
 }
-/** A band song while the band is read-only (S38): its text reads, nothing types. */
-const bandLocked = () => cur?.kind === 'band' && bandReadonly();
-function setText(t: string) { revealedParts.clear(); src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = bandLocked(); rerender(); caretBack() }
+function setText(t: string) { revealedParts.clear(); src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender(); caretBack() }
 // Akkoord/Regel aanpassen (P58 B12) opened the editor at a line. A load that lands after it (a slow
 // GET of the song, a live reload) replaces the text and would put the caret at the top: the target
 // line is kept until the person types or moves the caret themselves, and put back after each load
@@ -1941,8 +1934,6 @@ function parkGrips(base: Grip[], undoAgain?: (more: string) => void) {
 }
 function gripsWaiting() { return cur?.kind === 'band' && !!load<GripQueue | null>(LS_GRIPS() + docId(cur), null) }
 let replaying: Promise<void> | null = null;
-/** The open clash of waiting grips (S35), asked and not yet answered. */
-let gripAsk: { doc: number; clash: string[] } | null = null;
 /**
  * Send the open song's waiting grips (S35), on the band's current grips:
  * chords nobody else touched move along; a chord someone else changed
@@ -1956,7 +1947,6 @@ function replayGrips(from?: SheetDoc | null, choice?: 'mine' | string[]): Promis
     const c = cur;
     if (c?.kind !== 'band' || !app.me || viewing || trying) return;
     const key = LS_GRIPS() + docId(c), q = load<GripQueue | null>(key, null);
-    if (choice || !q) { gripAsk = null; savedChip() }
     if (!q) return;
     let ref = from ? { id: from.id, rev: from.rev } : q.sheet, theirs = from ? from.chords : q.before;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -1991,7 +1981,6 @@ function replayGrips(from?: SheetDoc | null, choice?: 'mine' | string[]): Promis
 }
 /** A waiting pick meets a different grip of the band for the same chord: the musician chooses. */
 function askGrips(clash: string[]) {
-  if (cur) gripAsk = { doc: docId(cur), clash };
   const chords = clash.map(n => showChord(n, notation())).join(', ');
   status(tr('gripQueue.clash', { chords }), true);
   actToast(tr('gripQueue.clash', { chords }), [
@@ -2896,7 +2885,7 @@ function pageActions(): CtxItem[] {
       ...(a.id === 'copyto' ? { sub: copyItems(id) } : { run: () => { if (cur === c) void run[a.id]() } }) };
   };
   const items: CtxItem[] = [];
-  for (const g of songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has, readonly: !!id && bandReadonly() })) {
+  for (const g of songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has })) {
     if (items.length) items.push('-');
     if (g.id !== 'manage') items.push({ label: g.label });
     items.push(...g.acts.map(item));
@@ -2918,7 +2907,7 @@ const revWhat = (v: RevInfo) => v.label || KIND_NL[v.kind] || uiText('songs.text
 function leaveViewing() {
   if (!viewing) return;
   if (viewing.trying) sheet = viewing.trying.keep;
-  viewing = null; src().readOnly = bandLocked(); src().value = saved;
+  viewing = null; src().readOnly = false; src().value = saved;
   $('histNote').hidden = true; $('histNote').classList.remove('trybar');
   rerender();
 }
@@ -3142,6 +3131,16 @@ export function entrySlot(entries: SetEntry[], i: number) {
   return { slot, total, pos: i - start + 1, size: end - start, runsOn: runs(i), lastInMedley: end - start > 1 && i === end - 1 };
 }
 let queue: SetEntry[] | null = null, qi = 0;
+/** Songs skipped for tonight (E90, S43): indices in queue that Overslaan took out of this run only. The set
+ *  itself is not changed, so the song is still there for the next gig. Samen carries them to followers. */
+let skipped = new Set<number>();
+const live = (i: number) => !skipped.has(i);
+/** The next entry after i that plays tonight (a break or a song not skipped). */
+function nextLive(i: number, songOnly = false) {
+  if (queue) for (let k = i + 1; k < queue.length; k++) if (live(k) && (!songOnly || queue[k].kind === 'song')) return k;
+  return -1;
+}
+const skipCode = () => [...skipped].sort((a, b) => a - b).join(',');
 let soloEntry:Extract<SetEntry,{kind:'song'}>|null=null;
 const parsed = new Map<string, Song>();
 /** A set entry supplies the sounding key even at zero. A standalone live
@@ -3168,7 +3167,7 @@ const curEntry = () => (queue ? queue[qi] : soloEntry);
 // follow the running order, including each break and repeated occurrence.
 function songDistance(step: number) {
   if (queue) for (let i = qi + step; queue[i]; i += step) {
-    if (queue[i].kind === 'song') return i - qi;
+    if (queue[i].kind === 'song' && live(i)) return i - qi;
   }
   return 0;
 }
@@ -3176,7 +3175,7 @@ function stageQueueInfo() {
   const prev = $('stagePrev') as HTMLButtonElement, skip = $('stageSkip') as HTMLButtonElement;
   prev.hidden = skip.hidden = !queue;
   if (!queue) { $('stageQ').textContent = ''; nextCard(null); return }
-  const next = queue.slice(qi + 1).find(e => e.kind === 'song');
+  const next = queue[nextLive(qi, true)] as Extract<SetEntry, { kind: 'song' }> | undefined;
   prev.disabled = !songDistance(-1);
   skip.disabled = !next;
   // Slots, not entries: a medley counts once, and says where in it we are (E88).
@@ -3192,7 +3191,7 @@ function stageQueueInfo() {
 /** The "volgende" card: the next song's title, key and first chord, on the last page (or a break, or scrolling). */
 function nextShow() {
   const e = curEntry();
-  const n = queue?.slice(qi + 1).find(x => x.kind === 'song') as Extract<SetEntry, { kind: 'song' }> | undefined;
+  const n = queue?.[nextLive(qi, true)] as Extract<SetEntry, { kind: 'song' }> | undefined;
   if (!queue || !n || $('stage').hidden || !(e?.kind === 'break' || scrolling || stagePage >= stagePages - 1)) { nextCard(null); return }
   const base = parsed.get(n.body) ?? parseSong(n.body), capo = Math.max(0, Math.min(12, parseInt(base.meta.capo || '0', 10) || 0));
   const g = n.capo ?? capo, t = parseTuning(base.meta.tuning || '');
@@ -3499,17 +3498,23 @@ function stagePosition() {
   if (chunkMode()==='lead' && chunkSet) {
     const env=chunkEnv(curView()), u=chunkSet.chunks[chunkCur]?.[0] ?? 0, seq=(env.us[u]?.seq ?? 0)+(env.seqOff ?? 0);
     const playing=auto && autoPlan && autoCue>=0 ? autoPlan.cues[autoCue].seq : seq; // Bladeren: a follower on the sheet gets the section that plays
-    return {index:qi, page:chunkCur, section:playing, chunk:chunkCur, chunks:chunkSet.code};
+    return {index:qi, page:chunkCur, section:playing, chunk:chunkCur, chunks:chunkSet.code, ...skipOut()};
   }
   const st=$('stage');
   const page=scrolling ? st : st.querySelector<HTMLElement>(`.ak-page[data-page="${stagePage+1}"]`);
   const sections=[...(page?.querySelectorAll<HTMLElement>('[data-seq]') ?? [])];
   const anchor=scrolling ? sections.find(el=>el.getBoundingClientRect().bottom>st.getBoundingClientRect().top+12) : sections[0];
-  if (auto && autoPlan && autoCue >= 0 && !scrolling) return {index:qi, page:stagePage, section:autoPlan.cues[autoCue].seq}; // Bladeren: the section that plays
-  return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1),scroll:scrolling?sectionScroll(st,anchor):undefined};
+  if (auto && autoPlan && autoCue >= 0 && !scrolling) return {index:qi, page:stagePage, section:autoPlan.cues[autoCue].seq, ...skipOut()}; // Bladeren: the section that plays
+  return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1),scroll:scrolling?sectionScroll(st,anchor):undefined, ...skipOut()};
 }
-function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chunk?:number;chunks?:string}) {
+/** Tonight's skips travel with the cue (E90, S43), so a follower's Volgende skips them too. */
+function skipOut(): { skip?: string } { return queue && skipped.size ? { skip: skipCode() } : {} }
+function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chunk?:number;chunks?:string;skip?:string}) {
   if ((queue && !queue[p.index]) || $('stage').hidden) return;
+  if (queue && samenRole() === 'follow' && (p.skip ?? '') !== skipCode()) {
+    skipped = new Set((p.skip ?? '').split(',').filter(Boolean).map(Number).filter(i => Number.isInteger(i) && queue![i]?.kind === 'song'));
+    stageQueueInfo();
+  }
   remoteTurn=true;
   try {
     autoStop();
@@ -3584,7 +3589,7 @@ function swapNext() {
   if (!queue) return;
   for (let i = qi + 1; i < queue.length; i++) {
     const e = queue[i];
-    if (e.kind !== 'song') continue;
+    if (e.kind !== 'song' || !live(i)) continue;
     const at = swapOcc(e);
     return Number.isInteger(at) ? { e, at, i } : undefined;
   }
@@ -3606,7 +3611,8 @@ function swapSection(): HTMLElement {
     const song = t.closest<HTMLElement>('[data-sw-song]')?.dataset.swSong;
     if (song) { void stageOp({ kind: 'swap', song: +song }); return }
     const a = t.closest<HTMLElement>('[data-sw]')?.dataset.sw;
-    if (a === 'later' || a === 'skip') void stageOp({ kind: a });
+    if (a === 'later') void stageOp({ kind: a });
+    if (a === 'skip') skipTonight();
   });
   sec.querySelector('#swFind')!.addEventListener('input', () => drawSwap(true));
   document.addEventListener('pointerdown', e => { if (sec!.classList.contains('open') && !sec!.contains(e.target as Node)) swapOpen(false) }, true);
@@ -3631,7 +3637,6 @@ const SWAP_CSS = `
  #stageSwap{position:relative}
  #stageSwap.open .swbody{display:flex;position:fixed;right:12px;bottom:calc(var(--safe-end,0px) + 60px);width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;padding:12px 14px 14px;background:var(--paper);color:var(--type);border:1px solid var(--border);border-radius:16px;box-shadow:0 10px 36px #0004;font-size:14px;z-index:30}
  #stageSwap.open .swbtn{background:var(--chosen);color:var(--contrast)}
- #stageSwap .swbtn{flex-direction:column;gap:1px;padding-inline:6px}
 }
 @media(max-width:1220px){
  #stageTools #stageToolsHead{order:-2}
@@ -3690,6 +3695,30 @@ function queueItemsForSwap() {
   }
   return out;
 }
+/** Overslaan (E90, changed by S43): the next song (the whole medley when it starts one) is skipped for tonight
+ *  only. Nothing is saved to the set, which a band reuses for many gigs; the toast undoes it. Works offline. */
+function skipTonight(undo?: number[]) {
+  const n = swapNext();
+  if (!queue || (!undo && !n)) return;
+  swapClose();
+  let idx = undo ?? [];
+  if (!undo && n) {
+    const at = entrySlot(queue, n.i);
+    idx = at.pos === 1 && at.size > 1 ? Array.from({ length: at.size }, (_, k) => n.i + k) : [n.i];
+    idx.forEach(i => skipped.add(i));
+  } else idx.forEach(i => skipped.delete(i));
+  stageQueueInfo();
+  stageMoved(false); // followers get the skips with the next cue
+  if (undo) { actToast(tr('stageSwap.undone'), [], 4000, undefined, true); return }
+  actToast(tr('stageSwap.skipped', { title: n!.e.title }), [{ label: tr('firstday.undo'), icon: 'undo', run: () => skipTonight(idx) }], 10000, undefined, true);
+}
+/** After a swap or Later the stage plays a new revision: tonight's skips follow their songs there. */
+function carrySkips(from: SetEntry[], to: SetEntry[]) {
+  if (!skipped.size) return;
+  const ids = [...skipped].map(i => (from[i] as { id?: number })?.id).filter((x): x is number => !!x), next = new Set<number>();
+  for (const id of ids) { const k = to.findIndex((e, j) => e.kind === 'song' && e.id === id && !next.has(j)); if (k >= 0) next.add(k) }
+  skipped = next;
+}
 type SwapItems = Parameters<typeof applyOp>[0];
 async function stageOp(op: StageOp | { kind: 'undo'; items: SwapItems; label: string }) {
   const src = stageSrc, n = swapNext(), entries = queue;
@@ -3710,6 +3739,7 @@ async function stageOp(op: StageOp | { kind: 'undo'; items: SwapItems; label: st
     if (stageSrc !== src || queue !== entries) return;
     if ('error' in res) { stageToast(tr(res.error === 'conflict' ? 'stageSwap.conflict' : res.error === 'song' ? 'stageSwap.noSong' : 'stageSwap.fail'), 6000); return }
     const i = Number.isInteger(keep) ? res.entries.findIndex(e => swapOcc(e) === keep) : -1;
+    carrySkips(entries, res.entries);
     queue = res.entries; qi = i >= 0 ? i : Math.min(qi, queue.length - 1);
     stageSrc = { id: src.id, rev: res.rev };
     // Samen carries the new revision; everyone following loads it.
@@ -3732,7 +3762,7 @@ addEventListener('akkoord-stage-saved', e => {
 /** Play a set on stage, starting at entry i. */
 export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }, remote=false) {
   if (!entries.length) return;
-  soloEntry=null;queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i)); stageSrc = source ? { id: source.id, rev: source.rev } : undefined; // a copy: the set page's own object moves on with its saves
+  soloEntry=null;skipped=new Set();queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i)); stageSrc = source ? { id: source.id, rev: source.rev } : undefined; // a copy: the set page's own object moves on with its saves
   // The set: its source, else the occurrence of its songs ("set:rev:index").
   const occ = entries.find((x): x is Extract<SetEntry, { kind: 'song' }> => x.kind === 'song' && !!x.occurrence)?.occurrence;
   void loadSetParts(source?.id ?? (occ ? +occ.split(':')[0] || undefined : undefined));
@@ -4381,7 +4411,7 @@ export function presentSong(entry:Extract<SetEntry,{kind:'song'}>, remote:boolea
 /** This stage as Samen reads it: the set and revision it plays (or the one song), its position. */
 function stageReader(source?:{id:number;rev:number}, solo?:{id:number;version?:number}) {
   return {id:source?.id, rev:source?.rev,next:()=>{
-    const e=queue?.[qi+1];
+    const e=queue?.[nextLive(qi)];
     return e?.kind==='break'?uiText('uiLiedjes.pauze'):e?.title;
   },song:source?undefined:solo,position:stagePosition,jump:jumpToCue};
 }
@@ -4454,8 +4484,11 @@ function stageGo(d: number) {
     const lead = chunkMode() === 'lead' && !!chunkSet; // chunkGo declined: the leader is past the first or last chunk
     const atEnd = lead || (scrolling ? st.scrollTop >= st.scrollHeight - st.clientHeight - 2 : stagePage >= stagePages - 1);
     const atStart = lead || (scrolling ? st.scrollTop <= 2 : stagePage === 0);
-    if ((d > 0 && atEnd && qi < queue.length - 1) || (d < 0 && atStart && qi > 0)) {
-      qi += d; viewSemis = 0; autoStop(); autoP = 0; stagePage = d > 0 ? 0 : 999; st.scrollTop = d > 0 ? 0 : 1e6;
+    let to = qi + d;
+    while (to > 0 && to < queue.length - 1 && skipped.has(to)) to += d; // a song skipped tonight is passed over
+    if (skipped.has(to)) to = qi;
+    if (to !== qi && ((d > 0 && atEnd && to < queue.length) || (d < 0 && atStart && to >= 0))) {
+      qi = to; viewSemis = 0; autoStop(); autoP = 0; stagePage = d > 0 ? 0 : 999; st.scrollTop = d > 0 ? 0 : 1e6;
       stageRender(); drawAuto(); autoResume();
       if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() } // the next song slides in
       return;
@@ -4549,7 +4582,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     const now = a.id === 'learn' && learnOwners?.[id]?.length ? `${uiText('uiLiedjes.nu')} ` + learnOwners[id].join(', ') : '';
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
-  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, readonly: bandReadonly(), has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags') || full()) })) {
+  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags') || full()) })) {
     if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });
@@ -4652,7 +4685,7 @@ function bind() {
     // The status word on a row: a tap changes it in place (the row's ⋯ has the same four, for the keyboard).
     // On a phone it is the song page's status sheet (U86, U93).
     const stw = (e.target as Element).closest<HTMLElement>('.stw'), sk = stw?.closest<HTMLElement>('[data-k]')?.dataset.k;
-    if (stw && sk?.[0] === 'b' && full() && bandWritable()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status'), 'start', { sheet: phoneWidth() }); return }
+    if (stw && sk?.[0] === 'b' && full()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status'), 'start', { sheet: phoneWidth() }); return }
     // The row's takes: a tap opens the song with its takes in Bronnen (listen, pick the one to learn from).
     const tk = (e.target as Element).closest<HTMLElement>('.sl-takes'), tkk = tk?.closest<HTMLElement>('[data-k]')?.dataset.k;
     if (tk && tkk?.[0] === 'b') { e.preventDefault(); e.stopPropagation(); const id = +tkk.slice(1); void openBand(id).then(() => { if (cur?.kind === 'band' && cur.id === id) { renderNow(); bronnenPanel() } }); return }
@@ -5078,7 +5111,7 @@ function bind() {
     status(dirty ? uiText('setlist.pending') : uiText('livepub.saved'));
     rerender(); queueSave();
   });
-  $('fixSaved').onclick=$('edSaved').onclick=$('resolveSong').onclick=()=>conflict?showConflict(conflict,laneConflict):gripAsk&&cur&&gripAsk.doc===docId(cur)&&gripsWaiting()?askGrips(gripAsk.clash):void historyPanel();
+  $('fixSaved').onclick=$('edSaved').onclick=$('resolveSong').onclick=()=>conflict?showConflict(conflict,laneConflict):void historyPanel();
   $('cMine').onclick = async () => {
     if (!conflict || cur?.kind !== 'band') return;
     if(laneConflict)return applyLaneMerge(conflict,laneConflict.mine);

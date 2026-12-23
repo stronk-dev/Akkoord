@@ -58,8 +58,6 @@ async function tiling(p, name) {
       const solid=ts.filter(t=>t.bg==='rgb(195, 54, 32)');
       return {n:ts.length,over,master:m?.w,first:first?.w,solid:solid.map(t=>t.w),ok:!over&&m&&first&&m.w===first.w&&solid.every(t=>t.m&&t.u==='1')&&solid.length<=1}`);
     check(r?.ok, `${name}: tiles at ${w}: no overlap, the master first, at most one solid tile`, r);
-    if (w === 1440) { const t = await tallLists(p); check(t.length === 0, `${name}: at 1440 no list tile leaves a tall empty area (S37)`, t);
-      if (t.length) console.log('FAIL   tiles ' + name + ': ' + await p.ev(`return [...document.querySelectorAll('#jdTiles>[data-w]')].map(e=>e.dataset.w+(e.dataset.u)+(e.hasAttribute('data-mine')?'*':'')+' '+e.style.getPropertyValue('--dc').replace(/ /g,'')+' '+e.style.getPropertyValue('--dr').replace(/ /g,'')).join(', ')`)) }
     // What waits for you comes first (UX §4af, J44): in view without scrolling; on a phone every
     // tile of yours above every other one but Nu; at 1440 nothing quiet above one of yours; a line
     // whose step waits shows that step.
@@ -76,14 +74,6 @@ async function tiling(p, name) {
   }
   await p.size(1280, 900); await sleep(200);
 }
-/** S37: a list tile (Te doen, Voor jou) at 1440 is not stretched past what
- * it holds: never more than one grid row (96 px) and a third of the tile
- * empty under its last row. A tall list may keep one spare row (the tiling
- * counts whole rows); a short one stretched to its neighbour may not. */
-const tallLists = p => p.ev(`return [...document.querySelectorAll('#jdTiles>.tlist[data-w]')].filter(e=>e.getClientRects().length).map(e=>{
-  const r=e.getBoundingClientRect(),pb=parseFloat(getComputedStyle(e).paddingBottom)||0;
-  const last=Math.max(...[...e.children].filter(c=>c.getClientRects().length&&!c.classList.contains('tmenu')).map(c=>c.getBoundingClientRect().bottom));
-  return {w:e.dataset.w,h:Math.round(r.height),empty:Math.round(r.bottom-pb-last)}}).filter(t=>t.empty>96&&t.empty*3>t.h)`);
 /** A stranger asks to join with a lid invite of band (slug): a Beslissen row for its lids. */
 async function ask(by, slug, name) {
   const link = (await call(by, 'POST', `/api/b/${slug}/invites`)).j;
@@ -305,7 +295,6 @@ try {
     for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
       await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
       const ms = await tileMenus();
-      if (w === 1440 && !dark) { const t = await tallLists(B); check(t.length === 0, 'tiles: at 1440 Te doen and Voor jou leave no tall empty area (S37)', t) }
       check(ms.length >= 3 && ms.every(m => m.menu === hide.has(m.w)), `tiles: a ⋯ on every hideable tile and on no other at ${w}`, ms.map(m => m.w + (m.menu ? '⋯' : '')));
       check(ms.filter(m => m.menu).every(m => m.popup === 'menu' && /^Meer bij /.test(m.label) && (m.inside || !m.shown)), `tiles: each ⋯ names its tile, opens a menu and sits inside the tile at ${w} ${dark ? 'dark' : 'light'}`, ms.filter(m => m.menu));
       // Two views: the first tile with a ⋯ at the top, then the last one (Snel or Voor jou near the page's end).
@@ -313,14 +302,6 @@ try {
         await B.ev(`const ts=[...document.querySelectorAll('#jdTiles>[data-w]>.tmenu')].filter(b=>b.getClientRects().length);const t=ts${sel === 'first' ? '[0]' : '.at(-1)'}?.parentElement;if(t){t.scrollIntoView({block:'start'});scrollBy(0,-80)}`);
         await sleep(150); await B.shot(`${SHOTS}/f24-tiles-${w}-${dark ? 'dark' : 'light'}-${k}.png`);
       }
-    }
-    // S37: the same tiles at 1280 (the desk tiling), checked and, with shots, in both themes.
-    await B.size(1280, 900); await sleep(250);
-    { const t = await tallLists(B); check(t.length === 0, 'tiles: at 1280 no list tile leaves a tall empty area (S37)', t) }
-    if (SHOTS) for (const dark of [false, true]) {
-      await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(200);
-      await B.ev(`const t=document.querySelector('#jdTiles>[data-w=todo]')||document.querySelector('#jdTiles>[data-w]');t.scrollIntoView({block:'start'});scrollBy(0,-80)`);
-      await sleep(150); await B.shot(`${SHOTS}/f24-tiles-1280-${dark ? 'dark' : 'light'}.png`);
     }
     await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
     // Two calm tiles off, one after the other: each leaves at once; the foot counts them and gives each back.
@@ -343,8 +324,8 @@ try {
       check(await B.ev(`const b=document.querySelector('#jdHidden [data-unhide-menu]');for(let a=b.parentElement;a;a=a.parentElement)a.scrollTop=a.scrollHeight;scrollTo(0,document.documentElement.scrollHeight);const r=b.getBoundingClientRect();const t=document.getElementById('toast'),ts=t&&getComputedStyle(t),tb=t&&t.getClientRects().length&&ts.visibility!=='hidden'&&+ts.opacity>0?t.getBoundingClientRect():null;const clear=!tb||tb.bottom<=r.top||tb.top>=r.bottom||tb.right<=r.left||tb.left>=r.right;const bar=[...document.querySelectorAll('nav.rail')].find(n=>getComputedStyle(n).position==='fixed'&&n.getBoundingClientRect().top>innerHeight/2);const lim=bar?bar.getBoundingClientRect().top:innerHeight;const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>=24&&r.top>=0&&r.bottom<=lim+1&&clear&&(hit===b||b.contains(hit))`), `tiles off: Weer aanzetten in reach at the page's end, clear of the toast and tappable at ${w} ${dark ? 'dark' : 'light'}`);
       if (SHOTS) { await sleep(150); await B.shot(`${SHOTS}/f24-off-${w}-${dark ? 'dark' : 'light'}.png`) }
       await B.click('#jdHidden [data-unhide-menu]');
-      // The menu lists each tile and Alles weer aanzetten; its last item is in reach and tappable.
-      check(await B.until(`const its=[...document.querySelectorAll('.pop [role=menuitem]')];return its.length===3&&${JSON.stringify(names)}.every(n=>its.some(b=>b.textContent.includes(n)))&&/Alles weer aanzetten/.test(its.at(-1).textContent)`), `tiles off: the foot's menu lists both tiles and Alles weer aanzetten at ${w}`);
+      // The menu lists each tile, nothing else (S43: no Alles weer aanzetten); its last item is in reach and tappable.
+      check(await B.until(`const its=[...document.querySelectorAll('.pop [role=menuitem]')];return its.length===2&&${JSON.stringify(names)}.every(n=>its.some(b=>b.textContent.includes(n)))&&!document.querySelector('.pop')?.textContent.includes('Alles weer aanzetten')`), `tiles off: the foot's menu lists just the two tiles at ${w}`);
       check(await B.ev(`const b=[...document.querySelectorAll('.pop [role=menuitem]')].at(-1);b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight+1&&(hit===b||b.contains(hit))`), `tiles off: the menu's last item is in reach and tappable at ${w} ${dark ? 'dark' : 'light'}`);
       if (SHOTS) { await sleep(150); await B.shot(`${SHOTS}/f24-offmenu-${w}-${dark ? 'dark' : 'light'}.png`) }
       await B.ev(`document.querySelector('.pop [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);

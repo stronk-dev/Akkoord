@@ -341,3 +341,13 @@ func TestDrawingCue(t *testing.T) {
 	point["song"] = song.ID
 	want(t, a.do("POST", path, body, nil), 204)
 }
+
+// Overslaan on Podium skips a song for tonight only (E90, S43): the cue carries
+// the skipped entries; only ascending indices inside the set pass.
+func TestSessionSkipList(t *testing.T) {
+	for s, ok := range map[string]bool{"": true, "1": true, "1,4": true, "4,1": false, "1,1": false, "-1": false, "+1": false, "9": false, "a": false, "1,": false} {
+		if got := validSkip(s, 5); got != ok {
+			t.Errorf("validSkip(%q, 5) = %v, want %v", s, got, ok)
+		}
+	}
+}
