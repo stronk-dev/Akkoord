@@ -7,9 +7,11 @@
 //     opens, reads and goes on Podium; its text takes no typing; the song's ⋯
 //     has no change in it; a set still opens; writing in Algemeen stays (the
 //     server takes messages on a read-only band).
-//   - The planner (G23, G18): Delen in the head, a round card's actions and
-//     filling in Week for a bandmate are not offered; Anna's own answers stay
-//     as a display that takes no tap; a month cell still opens the day.
+//   - The planner (G24, G18): Delen in the head, a round card's actions, the
+//     answer buttons in the list beside the month and filling in for a
+//     bandmate from a face are not offered; Anna's own answer stays as a
+//     display that takes no tap; the Filter stays (a way of looking); a month
+//     cell still opens the day.
 //   - Reason plan: the same, with the plan's words in the bar.
 //   (Reason move, V10, is covered in verhuizen: the fenced band offers no + Liedje.)
 //   - Active again: the controls are back.
@@ -37,7 +39,7 @@ try {
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: [{ song: song.id }] })).j;
   const alg = (await call(A, 'GET', '/api/convs')).j.find(c => c.title === 'Algemeen')?.id;
   check(song?.id && set?.id && alg, 'setup: a song, a set and Algemeen', { song, set, alg });
-  // A bandmate (so Week offers filling in for someone) and a date round on next week.
+  // A bandmate (so a face in the list offers filling in for someone) and a date round on next week.
   const B = await newPage(BASE);
   await B.join(INV2, 'Bram');
   const pad = n => String(n).padStart(2, '0'), iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -46,6 +48,8 @@ try {
   const round = await call(A, 'POST', '/api/planner/rounds', { kind: 'repetitie', title: 'Repetitie', deadline: day(0), options: [{ day: day(1), part: 'avond' }, { day: day(3), part: 'avond' }] });
   check(round.status === 201, 'setup: a bandmate and a date round', round);
   await call(A, 'PUT', '/api/planner/availability', { day: day(2), part: 'avond', answer: 'kan' });
+  // Bram answered day 4: a row in the list that still waits for Anna's answer.
+  await call(B, 'PUT', '/api/planner/availability', { day: day(4), part: 'avond', answer: 'kan' });
 
   // One pass over the band's pages: which create and edit controls are offered.
   const offered = async (w, ro, tag) => {
@@ -90,20 +94,26 @@ try {
     if (ro) await shot(A, `${tag}-overleg-${w}`);
     if (ro) check(!(await shown(A, '#tConv .cvf [data-a=attpic]')) && !(await shown(A, '#tConv .cvf [data-a=voice]')), `${tag} ${w}: no attachments or voice notes`);
     if (ro) check(!(await shown(A, '#tNewSpace')), `${tag} ${w}: no new space with another band`);
-    // The planner: Week of next week, with the round card in the head.
-    await A.go(`/planner/week/${day(0)}`);
-    await A.until(`return document.querySelectorAll('#plGrid .plwd').length===7&&!!document.querySelector('#plPrik .prikcard')`, 9000);
+    // The planner (G24): Maand with the list of answered day parts, the round card in the head.
+    const row = n => `#plList .plrow[data-day="${day(n)}"][data-part=avond]`;
+    await A.go(`/planner/${day(2).slice(0, 7)}`);
+    await A.until(`return !!document.querySelector(${JSON.stringify(row(2))})&&!!document.querySelector('#plPrik .prikcard')`, 9000);
     check(await shown(A, '#plPrik .prikcard'), `${tag} ${w}: the date round still shows its count`);
     check(want(await shown(A, '#plPrik [data-prik=grid]')), `${tag} ${w}: the round's Invullen ${say}`);
     check(want(await shown(A, '#plPrik [data-prik=more]')), `${tag} ${w}: the round's ⋯ ${say}`);
     if (ro || w > 700) check(want(await shown(A, '#plHead [data-a=prik]')), `${tag} ${w}: Delen (a new round) ${say}`);
-    check(want(await shown(A, '#plGrid .plwfor')), `${tag} ${w}: filling in for a bandmate ${say}`);
-    const own = `#plGrid .plwd[data-day="${day(2)}"] .plwp[data-part=avond] .plwans [data-ans=kan]`;
-    check(await A.ev(`return document.querySelector(${JSON.stringify(own)})?.getAttribute('aria-pressed')==='true'`), `${tag} ${w}: my own answer shows in Week`);
+    check(await shown(A, '#plHead [data-a=filter]'), `${tag} ${w}: Filter stays (a way of looking)`);
+    const own = `${row(2)} .plans [data-ans=kan]`;
+    check(await A.ev(`return document.querySelector(${JSON.stringify(own)})?.getAttribute('aria-pressed')==='true'`), `${tag} ${w}: my own answer shows in the list`);
     check(await A.ev(`return getComputedStyle(document.querySelector(${JSON.stringify(own)})).pointerEvents`) === (ro ? 'none' : 'auto'), `${tag} ${w}: my own answer ${ro ? 'is a display (no tap)' : 'takes a tap'}`);
-    const open = `#plGrid .plwd[data-day="${day(4)}"] .plwp[data-part=avond] .plwans [data-ans]`;
-    check(want(await shown(A, open)), `${tag} ${w}: answer buttons on a part I left open ${say}`);
-    if (ro) check(await shown(A, own) && !(await shown(A, own.replace('[data-ans=kan]', '[data-ans=niet]'))), `${tag} ${w}: Week shows my answer, not the other choices`);
+    const face = `${row(2)} [data-face]`;
+    check(await A.ev(`const f=document.querySelector(${JSON.stringify(face)});return !!f&&f.textContent.includes('Bram')&&getComputedStyle(f).pointerEvents`) === (ro ? 'none' : 'auto'), `${tag} ${w}: Bram's face ${ro ? 'shows, but fills in nothing' : 'fills in for him'}`);
+    if (day(4).slice(0, 7) !== day(2).slice(0, 7)) { await A.go(`/planner/${day(4).slice(0, 7)}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(4))})`, 9000) }
+    check(want(await shown(A, `${row(4)} .plans [data-ans]`)), `${tag} ${w}: answer buttons on a part I left open ${say}`);
+    check(want(await shown(A, `${row(4)} .plask2`)), `${tag} ${w}: "Jouw antwoord ontbreekt nog" ${say}`);
+    if (day(4).slice(0, 7) !== day(2).slice(0, 7)) { await A.go(`/planner/${day(2).slice(0, 7)}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(2))})`, 9000) }
+    if (ro) check(await shown(A, own) && !(await shown(A, own.replace('[data-ans=kan]', '[data-ans=niet]'))), `${tag} ${w}: the list shows my answer, not the other choices`);
+    if (ro) await A.ev(`document.querySelector(${JSON.stringify(row(2))}).scrollIntoView({block:'center'})`);
     if (ro) await shot(A, `${tag}-planner-${w}`);
     if (ro) {
       await A.go(`/planner/${day(0).slice(0, 7)}`);
@@ -131,7 +141,7 @@ try {
     await A.go('/liedjes');
     const b = await A.until(`const b=document.getElementById('bandPausedBar');return b&&!b.hidden&&b.dataset.state==='readonly'&&b.textContent`);
     check(b && b.includes('Even pauze tot januari'), `paused ${w}${d ? ' dark' : ''}: the bar says why`, b);
-    if (d) { await shot(A, `paused-liedjes-${w}-dark`); await A.go(`/liedjes/${song.id}`); await sleep(900); await shot(A, `paused-liedje-${w}-dark`); await A.go('/setlijsten/' + set.id); await sleep(600); await shot(A, `paused-set-${w}-dark`); await A.go(`/planner/week/${day(0)}`); await sleep(900); await shot(A, `paused-planner-${w}-dark`); continue }
+    if (d) { await shot(A, `paused-liedjes-${w}-dark`); await A.go(`/liedjes/${song.id}`); await sleep(900); await shot(A, `paused-liedje-${w}-dark`); await A.go('/setlijsten/' + set.id); await sleep(600); await shot(A, `paused-set-${w}-dark`); await A.go(`/planner/${day(2).slice(0, 7)}`); await sleep(900); await shot(A, `paused-planner-${w}-dark`); continue }
     await offered(w, true, 'paused');
   }
   // The server refuses anyway: the gate offers nothing it would take back.

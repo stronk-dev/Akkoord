@@ -1655,11 +1655,12 @@ export const JOURNEYS = c => {
       noPath: 'the install row appears only when the browser offers installation, which a headless browser never does (not measured)' }),
     J('new-start', 'nieuw', 'once', 'phone', 'Open Vandaag when I start the app', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '`/` is Vandaag (designed, no setting)',
       steps: [], goal: '#vToday' }),
-    // U80: the first planner visit opens on the month and "Nog jouw antwoord",
-    // not on a change list or the roles block (both start folded or absent).
-    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Agenda (Maand on a phone) → Nog jouw antwoord (no change list on a first visit)',
+    // U80, G24: the first planner visit opens on the month and the list beside
+    // it, where a row that waits for my answer is outlined and says so; no
+    // change list on a first visit.
+    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Agenda (Maand on a phone) → the list: the row marked Jouw antwoord ontbreekt (no change list on a first visit)',
       // On a phone the Planner is Agenda → Maand (U85).
-      steps: [...month], goal: '#plAsk [data-askday]' }),
+      steps: [...month], goal: '#plList .plrow.asks .plans [data-ans=kan]' }),
 
     // ---------------- a newcomer from the invite link (Mila, U79) ----------------
     // The fixture follows a fresh invite link and checks that it lands on

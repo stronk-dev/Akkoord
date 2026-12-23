@@ -321,7 +321,7 @@ try {
   const cell = `.pday[data-day="${day}"] .pp[data-part=avond]`;
   await A.send('Page.bringToFront');
   await A.go('/planner/' + day.slice(0, 7));
-  check(await A.until(`return document.querySelectorAll('.pday').length>=28&&document.querySelector('[data-nav=planner]').classList.contains('on')`), 'planner: month grid');
+  check(await A.until(`return document.querySelectorAll('.pday').length>=7&&document.querySelector('[data-nav=planner]').classList.contains('on')`), 'planner: month grid');
   // A tap opens the day; the answer is a choice there (G23).
   await A.click(cell);
   await A.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]')`);
@@ -333,7 +333,7 @@ try {
   check(!(await B.ev(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`)), 'planner: not everyone can, not green');
   // U80: Bas's first planner visit. Anna's tap is history from before it, so
   // there is no change list and no highlight; the header is the month, its
-  // arrows and one folded Rollen en beschikbaarheid line (Statistiek lives in Band,
+  // arrows and the Filter button (G24; Statistiek lives in Band,
   // the agenda link in Ik → Agenda). Hints follow the pointer. On a phone the
   // Agenda strip (Komend · Maand · Setlijsten, U85) sits above it: navigation
   // between places, not a planner control, so it is not counted. A lid also
@@ -343,7 +343,7 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await B.size(w, h); await sleep(250);
     const c = await B.ev(plCount);
-    check(c.length === 7 && c.includes('Meerdere dagen') && c.includes('Delen') && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
+    check(c.length === 7 && c.includes('Meerdere dagen') && c.includes('Delen') && c.some(x => x.startsWith('Filter')) && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed],.plrolesd)')`)), `planner ${w}: ${c.length} controls above the grid, Filter beside Delen, no roles block, Statistiek or Agenda`, c.join(' | '));
   }
   await B.size(1280, 900);
   const pointer = fine => B.ev(`window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(hover:hover) and (pointer:fine)'?{matches:${fine},media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q);document.querySelector('#plHead [data-a=prev]').click();document.querySelector('#plHead [data-a=next]').click()`);
