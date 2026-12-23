@@ -548,3 +548,102 @@ func (s *Store) NotifyEventChange(ctx context.Context, m Member, before Event, w
 	}
 	return out
 }
+
+// NotifySetChange tells the invallers of a gig that its set changed (S87,
+// A1 proposal 1F): the band's invaller-tier members on that gig's line-up
+// or with a personal brief for it, never the lids (they see the set in the
+// app) and never the one who changed it. A kind "event" notice with what
+// "set", so it follows the person's existing Afspraken choice for push and
+// mail. Only a confirmed or optioned gig from today on. setlist 0 with an
+// event: that gig only (another set linked); else every such gig that has
+// the setlist. An unread notice for the same gig is refreshed, not repeated,
+// so ten edits in a row ring once. Returns the members newly told.
+func (s *Store) NotifySetChange(ctx context.Context, m Member, setlist, event int64) []int64 {
+	ws := m.Workspace.ID
+	q := `SELECT id, day FROM events WHERE workspace_id = ? AND kind = 'optreden' AND state IN ('optie', 'bevestigd') AND day >= ? AND `
+	args := []any{ws, time.Now().Format(time.DateOnly)}
+	if event != 0 {
+		q += `id = ?`
+		args = append(args, event)
+	} else {
+		q += `setlist_id = ?`
+		args = append(args, setlist)
+	}
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil
+	}
+	type gig struct {
+		id  int64
+		day string
+	}
+	var gigs []gig
+	for rows.Next() {
+		var g gig
+		if rows.Scan(&g.id, &g.day) == nil {
+			gigs = append(gigs, g)
+		}
+	}
+	rows.Close()
+	var out []int64
+	for _, g := range gigs {
+		for _, id := range s.gigInvallers(ctx, ws, g.id) {
+			if id == m.ID {
+				continue
+			}
+			res, err := s.DB.ExecContext(ctx, `UPDATE notices SET created_at = ?, by_member = ? WHERE member_id = ? AND kind = 'event' AND event_id = ? AND what = 'set:optreden' AND read_at IS NULL`,
+				nowMS(), nullable(m.ID), id, g.id)
+			if err != nil {
+				continue
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				continue
+			}
+			if _, err := s.DB.ExecContext(ctx, `INSERT INTO notices(member_id, kind, by_member, event_id, day, what, created_at) VALUES (?, 'event', ?, ?, ?, 'set:optreden', ?)`,
+				id, nullable(m.ID), g.id, g.day, nowMS()); err == nil {
+				s.noticed(0, id, 0)
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
+
+// gigInvallers: the band's current invallers playing a gig: on its line-up,
+// or holding a personal brief for it.
+func (s *Store) gigInvallers(ctx context.Context, ws, event int64) []int64 {
+	on := map[int64]bool{}
+	if slots, _, err := s.EventLineup(ctx, ws, event); err == nil {
+		for _, x := range slots {
+			if x.Member != 0 {
+				on[x.Member] = true
+			}
+		}
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT member_id FROM event_brief_links WHERE workspace_id = ? AND event_id = ? AND member_id IS NOT NULL AND answer != 'nee'`, ws, event)
+	if err == nil {
+		for rows.Next() {
+			var id int64
+			if rows.Scan(&id) == nil {
+				on[id] = true
+			}
+		}
+		rows.Close()
+	}
+	if len(on) == 0 {
+		return nil
+	}
+	rows, err = s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND tier = 'invaller' AND removed_at IS NULL ORDER BY id`, ws)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil && on[id] {
+			out = append(out, id)
+		}
+	}
+	return out
+}

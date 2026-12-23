@@ -380,6 +380,11 @@ export function editTabAt(row: number, column?: number): boolean {
   return true;
 }
 
+/** The chords over each insertion point as the sheet shows them (S92): the preview reads like her sheet. */
+function viewTargets<T extends {targets:{chord?:string}[]}>(t: T, pitch: {view:LaneView} | null): T {
+  if (!pitch) return t;
+  return {...t, targets:t.targets.map(x => x.chord ? {...x, chord:laneToView([x.chord], pitch.view)[0]} : x)};
+}
 /** All insertion points resolve to a row of the same original source. */
 let tabRequest = 0;
 export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:string, part?:string) {
@@ -391,7 +396,7 @@ export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:st
   const {base,parts,time,names,apply,pitch,opts} = tabContext();
   openTabEditor({
     parts, names, time, lines:[], kinds:[], chord:null, grip:hooks.tabGrip, paste, ...(part ? {part} : {}),
-    ...tabTargets(base,row,parts.names), ...(pitch ? {note:pitch.note} : {}),
+    ...viewTargets(tabTargets(base,row,parts.names), pitch), ...(pitch ? {note:pitch.note} : {}),
     done:(out,part,target) => {
       if (pitch) out = laneToBand(out, pitch.view, opts);
       if (target) apply(placeTab(base,target,part ? [part+':',...out] : out));

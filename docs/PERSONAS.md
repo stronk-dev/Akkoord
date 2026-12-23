@@ -457,7 +457,7 @@ outside services, and outside contributors.
    - No venue account or role, by design.
 6. **Gaps.**
    1. The link in the visitor's language. Missing.
-   2. "Changed since you opened it" for the engineer. Missing.
+   2. "Changed since you opened it" for the engineer. The link says what changed since it was made (*Gewijzigd op {dag}: set, tijden*, S87); per visit still missing.
    3. A listing of consenting venues. Designed, on hold until a venue consents.
 7. **Entry points.** A link or a copied list from a band member. No account.
 8. **Rights and limits.** Exactly what the band ticked on that link, read only, until revoked or the day after the gig. A room record holds nothing about the venue beyond what bands type.

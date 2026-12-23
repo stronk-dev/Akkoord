@@ -108,6 +108,15 @@ let unknownPath = '';
 export function unknownAddress(path: string | null) { unknownPath = path ?? '' }
 /** The landing page's "Ik heb een uitnodiging" (or Ik → Inloggen) asked for the dialog. */
 let asked = false;
+/** A public page's account door (S84): `/?terug=/p/…`, `/muzikant/…` or `/kijken/…` opens the
+ *  dialog over the landing page (also under a remembered /b/{band}/ prefix); Terug, Esc and signing in
+ *  all go back to that page. Only
+ *  Akkoord's own public pages, never another site. */
+export function loginReturn(): string {
+  const v = new URLSearchParams(location.search).get('terug') ?? '';
+  return here() === '/' && /^\/(?:p|muzikant|kijken)\/[a-z0-9\-/]+$/i.test(v) ? v : '';
+}
+function closeAsked() { const to = loginReturn(); if (to) { location.assign(to); return } asked = false; drawLogin() }
 const onInvitation = () => /^\/i\//.test(here()) && !!document.getElementById('inbLogin');
 let restoreInvite = '';
 /** The twelve-word recovery form lives in Ik. Keep the unfinished invitation
@@ -128,7 +137,8 @@ export function drawLogin() {
   if (restoreInvite && here() === restoreInvite && !app.me) $('inbox').hidden = false;
   if (here() !== '/ik/account') restoreInvite = '';
   const invitation = !app.me && onInvitation();
-  if (!landing() && !sceneDoor() && !invitation) asked = false; // the landing page and the Scene's door open it on request
+  if (!landing() && !sceneDoor() && !invitation) asked = false;
+  else if (!app.me && loginReturn()) asked = true; // the landing page and the Scene's door open it on request
   // Signed out with a join request waiting (main.ts waitForApproval): its strip
   // stays usable above the dialog, so the dialog is not modal then.
   const strip = !app.me && !$('inbox').hidden && $('inbox').dataset.wait === '1';
@@ -153,7 +163,7 @@ export function drawLogin() {
       if (a === 'passkey') passkeyLogin();
       if (a === 'form') { showForm = true; drawForm() }
       if (a === 'forget') { forgetReclaim(); drawForm() }
-      if (a === 'close') { asked = false; drawLogin() }
+      if (a === 'close') closeAsked();
     });
     // Not dismissable: there is nothing behind it to use. Esc only steps back.
     el.addEventListener('cancel', e => { e.preventDefault(); back() });
@@ -189,7 +199,7 @@ function back() {
   const pw = document.getElementById('loginPw') as HTMLDetailsElement | null;
   if (pw?.open) { pw.open = false; $<HTMLInputElement>('loginCode')?.focus(); return }
   if (showForm && waiting()) { showForm = false; drawWait(); return }
-  if (!gated() && asked) { asked = false; drawLogin() } // over the landing page: Esc closes it
+  if (!gated() && asked) closeAsked(); // over the landing page: Esc closes it
 }
 let showForm = false;
 /** Show the dialog again (from the Ik menu when signed out). */
@@ -205,6 +215,7 @@ function drawForm() {
   el.innerHTML = `<div class="lc">
     <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> ${t(ev ? 'login.titleEvent' : 'login.title')}</h2>${gated() ? '' : `<button type="button" data-l="close" id="loginClose">${t('login.back')}</button>`}</div>
     ${ev ? `<div id="loginScene">${icon('calendar')}<p>${t('login.eventNote')}</p></div>` : ''}
+    ${loginReturn() ? `<p class="small" id="loginReturn">${t('login.returnHint')}</p>` : ''}
     ${crewInvite()?`<div id="loginScene">${icon('people')}<p>${t('login.crewNote')}</p></div>`:''}
     <p class="small">${onInvitation() ? t('invite.return') + ' ' : crewInvite() ? '' : t('login.codeHint') + ' '}${t('login.otherDevice', { path: esc(pairPath('dev')) })}</p>
     <form id="loginForm"><input id="loginCode" aria-label="${t('login.code')}" placeholder="${t('login.code')}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
@@ -389,6 +400,8 @@ async function submit(form?: HTMLFormElement) {
  *  A bare deep link (/opnames/sessie/…) opens in the band that has it (main.ts);
  *  a band in the URL that is not one of theirs falls back to their own band. */
 function signedIn(me: Me) {
+  const to = loginReturn(); // back to the public page that asked (S84)
+  if (to) { location.assign(to); return }
   if (!me?.workspace) { location.reload(); return }
   sessionStorage.setItem('akkoord.hello', t('login.hello', { name: me.name }));
   // Assigning the same fragment may only scroll the document, skipping startup.

@@ -297,12 +297,25 @@ try {
     await press(Kp, 'ArrowDown');
     check(await Kp.until(`const t=document.querySelector('${cell(weekOn, 'middag')}');return !t||document.activeElement===t`), 'planner: arrow down from an avond goes to the next week\'s middag');
   }
-  // ---------- G24: Week is gone; an old Week link opens Maand on that week ----------
+  // ---------- S79: Week is back; a Week link opens that week ----------
   {
     await Kp.go(`/b/${K}/planner/week/${quietDay}`);
-    const at = await Kp.until(`return location.pathname.endsWith('/planner/${quietDay.slice(0, 7)}')&&document.querySelector('#vPlan [aria-selected=true]')?.dataset.agseg`);
-    check(at === 'maand', 'an old /planner/week link opens Maand of that month', at);
-    check(await Kp.ev(`return !document.querySelector('[data-agseg=week]')&&[...document.querySelectorAll('#vPlan .agseg a')].map(a=>a.textContent).slice(0,3).join('|')`) === 'Komend|Maand|Geweest', 'the Agenda tabs: Komend · Maand · Geweest, no Week');
+    const at = await Kp.until(`return location.pathname.includes('/planner/week/')&&!!document.querySelector('#plGrid .plwd[data-day="${quietDay}"]')&&document.querySelector('#vPlan [aria-selected=true]')?.dataset.agseg`);
+    check(at === 'week', 'a /planner/week link opens Week on that week', at);
+    check(await Kp.ev(`return [...document.querySelectorAll('#vPlan .agseg a')].map(a=>a.textContent).slice(0,4).join('|')`) === 'Komend|Week|Maand|Geweest', 'the Agenda tabs: Komend · Week · Maand · Geweest');
+    // One click on my answer in the week flips it, with Ongedaan maken (S74's code).
+    const fl = `#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=avond] [data-a=flip]`;
+    const mineOn = async () => JSON.stringify((await call(Kp, 'GET', `/api/b/${K}/planner?from=${quietDay}&to=${quietDay}`)).j.availability);
+    const was = await mineOn();
+    await Kp.click(fl);
+    check(await Kp.until(`return document.querySelector('${fl}')?.dataset.mine==='kan'&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), 'week: one click flips my answer to kan, with Ongedaan maken');
+    await Kp.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
+    check(await Kp.until(`return document.querySelector('${fl}')?.dataset.mine===''`), 'week: Ongedaan maken clears it');
+    let wb = await mineOn();
+    for (let i = 0; i < 20 && wb !== was; i++) { await sleep(250); wb = await mineOn() }
+    check(wb === was, 'week: and the server has the old answer again', wb);
+    await Kp.click('#vPlan .agseg [data-agseg=maand]');
+    check(await Kp.until(`return document.querySelector('#vPlan [aria-selected=true]')?.dataset.agseg==='maand'&&!!document.querySelector('#plGrid .pday')&&!document.querySelector('#plGrid .plwd')`), 'the Maand tab leaves Week for the month');
     if (SHOTS) {
       for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
         await Kp.size(w, h); await Kp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });

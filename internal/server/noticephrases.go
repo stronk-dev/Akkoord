@@ -109,6 +109,7 @@ var noticePhrases = map[string][4]string{
 	"session":    {"De studiodag van %s", "The studio session on %s", "Der Studiotag am %s", "La séance studio du %s"},
 	"event":      {"De afspraak van %s", "The event on %s", "Der Termin am %s", "Le rendez-vous du %s"},
 	"change":     {"%s is gewijzigd", "%s has changed", "%s wurde geändert", "%s a changé"},
+	"setChanged": {"%s: de set is gewijzigd", "%s: the set has changed", "%s: das Set wurde geändert", "%s : le set a changé"},
 	"playing":    {"%s speelt mee: %s", "%s will play: %s", "%s spielt mit: %s", "%s jouera : %s"},
 	"notplaying": {"%s speelt niet mee: %s", "%s won’t play: %s", "%s spielt nicht mit: %s", "%s ne jouera pas : %s"},
 	"who":        {" (door %s)", " (by %s)", " (von %s)", " (par %s)"},

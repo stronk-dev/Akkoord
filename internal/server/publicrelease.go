@@ -563,7 +563,7 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 {{if .Links}}<h2>{{t "pub.r.alsoOn"}}</h2><p class="acts">{{range .Links}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Kind}}</a>{{end}}</p>{{end}}
 {{if .Note}}<p class="note" id="note">{{.Note}}</p>{{end}}
 <p class="acts">
-{{if .Login}}<a id="follow" class="btn pri" href="{{.Login}}">{{t "pub.r.followLogin"}}</a>{{else if .FollowPath}}<button id="follow" class="btn pri" type="button" aria-pressed="{{.Following}}" data-label="{{t "pub.r.follow" "name" .Band}}" data-on="{{t "pub.r.following"}}" data-fail="{{t "pub.r.followFail"}}" data-follow-path="{{.FollowPath}}">{{if .Following}}{{t "pub.r.following"}}{{else}}{{t "pub.r.follow" "name" .Band}}{{end}}</button><span id="follow-status" role="status"></span>{{end}}
+{{if .Login}}{{with .Follow}}<a id="followMail" class="btn pri" href="#volgen">{{.L.jump}}</a>{{end}}<a id="follow" class="btn{{if not .Follow}} pri{{end}}" href="{{.Login}}">{{t "pub.r.followLogin"}}</a>{{else if .FollowPath}}<button id="follow" class="btn pri" type="button" aria-pressed="{{.Following}}" data-label="{{t "pub.r.follow" "name" .Band}}" data-on="{{t "pub.r.following"}}" data-fail="{{t "pub.r.followFail"}}" data-follow-path="{{.FollowPath}}">{{if .Following}}{{t "pub.r.following"}}{{else}}{{t "pub.r.follow" "name" .Band}}{{end}}</button><span id="follow-status" role="status"></span>{{end}}
 {{if .Ask}}<a id="ask" class="btn" href="{{.OwnerURL}}#vraag">{{t "pub.r.ask"}}</a>{{end}}
 {{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>{{t "pub.r.download"}}</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">{{t "pub.p.followPodcast"}}</a></p>
 {{with .Follow}}{{template "follow" .}}{{end}}

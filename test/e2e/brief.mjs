@@ -11,6 +11,9 @@
 // person gets their part, the set as scat, the fee and an agenda entry
 // (briefbuiten.mjs, O08's family); their own row then says so; a member's
 // row gets their own link; Intrekken in the same sheet stops it.
+// What changed (S87): the room link ticks what the band needs from the room;
+// a set change tells Vera, the invaller on the gig, in her bell, and her
+// page and the room's say "Gewijzigd op {dag}: set, tijden" on top.
 // usage: node test/e2e/brief.mjs <baseURL> <invite> <db> (screenshots: E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkOrganiserSet } from './organiser-set.mjs';
@@ -228,5 +231,87 @@ try {
   check(/werkt niet meer/.test(await O.ev(`return document.body.innerText`)), "the withdrawn personal link no longer works");
   check(await A.until(`return !/Ruben/.test(document.querySelector('${open}')?.textContent||'x')`), 'the row drops the name once withdrawn');
   check(await A.until(`return document.querySelector('${row}')?.dataset.state==='open'`), 'revoking the confirmed link opens the part again', await A.ev(`return document.querySelector('${row}')?.outerHTML`));
+
+  // ---------- what changed (S87, A1 proposal 1F) ----------
+  // Vera, the band's invaller, plays bass on this gig; the room gets one link
+  // with the times, the set, the stage plot and what the band needs from it.
+  const vInv = (await A.ev(req('POST', '/api/invites', { tier: 'invaller', for: 'Vera' }))).j;
+  const V = await newPage(BASE);
+  await V.join(vInv.path, 'Vera');
+  const veraId = await V.ev(`return (await (await fetch('/api/me')).json()).id`);
+  check((await A.ev(req('PUT', `/api/planner/events/${ev.id}/lineup`, { slots: [{ role: 'zang', member: annaId }, { role: 'bas', member: veraId }] }))).status === 200, 'Vera plays bass on the gig');
+  let nv = (await A.ev(req('GET', `/api/planner/events/${ev.id}/needs`))).j;
+  nv = (await A.ev(req('PUT', `/api/planner/events/${ev.id}/needs`, { rev: nv.rev, op: { op: 'extra', item: { k: 'monitor', n: 2 } } }))).j;
+  await A.ev(req('PUT', `/api/planner/events/${ev.id}/needs`, { rev: nv.rev, op: { op: 'extra', item: { k: 'stroom', n: 1 }, member: annaId } }));
+  await A.size(1440, 900);
+  await A.go(`/afspraak/${ev.id}?fase=voor`);
+  await A.until(`return document.querySelector('#vAfspraak [data-b=draaiboek] [data-g=brief]')`, 8000);
+  await A.click('#vAfspraak [data-b=draaiboek] [data-g=brief]');
+  check(await A.until(`const n=document.querySelector('#gsBrief input[name=needs]');return !!n&&!n.checked&&/nodig/.test(n.labels[0].textContent)&&/geen namen/.test(n.labels[0].textContent)`, 8000), 'the room link offers what we need from the room, unticked, counts without names', await A.text('#gsBrief'));
+  await A.ev(`for (const n of ['setlist','plot','needs']) document.querySelector('#gsBrief input[name='+n+']').click()`);
+  await A.click('#gsBrief [data-b=make]');
+  const roomUrl = await A.until(`const v=document.getElementById('gbUrl')?.value;return v&&v!==${JSON.stringify(url2)}&&v`);
+  check(/podiumplan, setlijst, spullen/.test(await A.text('#gbLinks')), 'the list says the room link carries the plot, the set and the gear', await A.text('#gbLinks'));
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const theme of ['light', 'dark']) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(250);
+    await A.ev(`document.querySelector('#gsBrief input[name=needs]').scrollIntoView({block:'center'})`);
+    check(await A.ev(`const l=document.querySelector('#gsBrief input[name=needs]').labels[0].getBoundingClientRect();return l.right<=innerWidth+1&&l.height>=20`), `${w} ${theme}: the needs tick is whole`);
+    if (SHOTS) await A.shot(`${SHOTS}/brief-needs-tick-${w}-${theme}.png`);
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await A.ev(`document.getElementById('gigSheet')?.close()`);
+  // Vera's own link went out an hour ago; the room's too.
+  // The page was reloaded above: the share sheet stand-in goes back in.
+  await A.ev(`window.__shared=null;Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.__shared=d}})`);
+  await A.until(`return !!document.querySelector('.plslot [data-a=brief][data-member="${veraId}"]')`, 8000);
+  await A.ev(`document.querySelector('.plslot [data-a=brief][data-member="${veraId}"]').scrollIntoView({block:'center'})`);
+  await A.click(`.plslot [data-a=brief][data-member="${veraId}"]`);
+  await A.until(`return !!document.querySelector('#pbDlg[open] [data-b=share]')`);
+  await A.click('#pbDlg [data-b=share]');
+  const veraUrl = await A.until(`return window.__shared?.url`);
+  check(/\/optreden\//.test(veraUrl || ''), "Vera's own link went out", veraUrl);
+  await A.ev(`document.getElementById('pbDlg').close()`);
+  sql(`UPDATE event_brief_links SET created_at = created_at - 3600 WHERE event_id = ${ev.id}`);
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url: veraUrl }); await sleep(800);
+  check(!(await O.ev(`return !!document.querySelector('.changed')`)), 'before any change the page says nothing changed');
+
+  // Two days before the gig the set changes: Vera hears it, the links say it.
+  const cur = (await A.ev(req('GET', `/api/setlists/${set.id}`))).j;
+  const song2 = (await A.ev(req('POST', '/api/songs', { body: 'Title: Havenlicht\nKey: D\n\n[Intro]\nD\n' }))).j.id;
+  check((await A.ev(req('PUT', `/api/setlists/${set.id}`, { name: cur.name, rev: cur.rev, items: [{ song: song2 }, ...cur.items] }))).status === 200, 'Anna adds an opener to the set');
+  await V.size(390, 844);
+  await V.go('/liedjes');
+  await V.until(`return !!document.getElementById('noticeBtn')`);
+  check(await V.until(`const n=(await (await fetch('/api/notices')).json()).filter(n=>n.kind==='event'&&n.what==='set'&&n.event===${ev.id});return n.length===1`, 8000), 'Vera, the invaller on the gig, gets one notice that the set changed');
+  check(await A.ev(`return !(await (await fetch('/api/notices')).json()).some(n=>n.what==='set')`), 'Anna, who changed it, gets none');
+  await V.click('#noticeBtn');
+  const setLine = await V.until(`const b=[...document.querySelectorAll('#insp button,#insp a')].find(x=>/De set van het optreden van .* is gewijzigd door Anna/.test(x.textContent));return b&&b.textContent`, 8000);
+  check(!!setLine && !/Havenlicht|Kadelicht/.test(setLine), 'the bell says the gig\'s set changed and who, never a title', setLine);
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const theme of ['light', 'dark']) {
+    await V.size(w, h); await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(250);
+    if (SHOTS) await V.shot(`${SHOTS}/brief-set-notice-${w}-${theme}.png`);
+  }
+  await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await V.size(390, 844); await sleep(200);
+  await V.ev(`[...document.querySelectorAll('#insp button,#insp a')].find(x=>/De set van het optreden van/.test(x.textContent)).click()`);
+  check(await V.until(`return location.pathname.endsWith('/afspraak/${ev.id}')`, 8000), 'the notice opens the gig', await V.ev(`return location.pathname`));
+
+  await O.send('Page.navigate', { url: veraUrl }); await sleep(800);
+  const vPage = await O.ev(`return {c:document.querySelector('.changed')?.textContent||'',fits:document.documentElement.scrollWidth<=390}`);
+  check(/^Gewijzigd op .*: set$/.test(vPage.c) && vPage.fits, "Vera's page says the set changed today, on top, and fits a phone", vPage);
+  if (SHOTS) { await O.shot(`${SHOTS}/brief-changed-dep-390.png`); await O.size(1440, 900); await sleep(200); await O.shot(`${SHOTS}/brief-changed-dep-1440.png`); await O.size(390, 844) }
+  // The times move: the room's link says set and times, with the needs and no names.
+  const e1 = (await A.ev(req('GET', `/api/planner/events/${ev.id}`))).j;
+  check((await A.ev(req('PUT', `/api/planner/events/${ev.id}`, { ...e1, start: '21:00', details: { ...e1.details, load_in: '18:00' }, rev: e1.rev }))).status === 200, 'Anna moves the load-in and the start');
+  await O.send('Page.navigate', { url: roomUrl }); await sleep(800);
+  const rPage = await O.ev(`return {c:document.querySelector('.changed')?.textContent||'',ask:document.querySelector('.needs .ask')?.textContent||'',bring:document.querySelector('.needs .bring')?.textContent||'',all:document.body.innerText,fits:document.documentElement.scrollWidth<=390}`);
+  check(/^Gewijzigd op .+: set, tijden$/.test(rPage.c), 'the room link says set and times changed', rPage.c);
+  check(/2 monitors/.test(rPage.ask) && /stekkerdoos/.test(rPage.bring) && !/Anna|Vera/.test(rPage.all) && rPage.fits, 'the room link carries what the band needs from the room, counts only, and fits a phone', rPage);
+  check(/Havenlicht/.test(rPage.all) && /Beta 52/.test(rPage.all), 'beside the set titles and the stage plot', rPage.all);
+  if (SHOTS) { await O.shot(`${SHOTS}/brief-changed-room-390.png`); await O.size(1440, 900); await sleep(200); await O.shot(`${SHOTS}/brief-changed-room-1440.png`); await O.size(390, 844) }
+  await O.send('Page.navigate', { url: url2 }); await sleep(800);
+  const cPage = await O.ev(`return document.querySelector('.changed')?.textContent||''`);
+  check(/: tijden$/.test(cPage), 'a link without the set says only that the times changed', cPage);
   finish();
 } catch (e) { finish(e) }

@@ -122,6 +122,8 @@ try {
   check(editor === 'Altsaxofoon', 'the tab editor opens on her part, Altsaxofoon', editor);
   const pitchNote = await lies.ev(`return document.querySelector('#tabEdit .tgpitch')?.textContent`);
   check(pitchNote === 'Zoals op je blad, in E. De band krijgt het in G.', 'the tab editor says she types as on her sheet (in E) and the band gets it in G', pitchNote);
+  const preview = await lies.ev(`return document.querySelector('#tabEdit .tgpreview pre')?.textContent.split('\\n')[0]`);
+  check(/C#m/.test(preview || '') && !/\bEm\b/.test(preview || ''), 'the preview shows the Brug\'s chords as her sheet does (C#m, not Em)', preview);
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await lies.size(w, h); await sleep(250);
     const cut = await lies.ev(clipped('#tabEdit .tgpitch'));

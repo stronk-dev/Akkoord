@@ -2,17 +2,19 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Event brief links (docs/DESIGN.md §13, docs/UX.md Draaiboek): on the day
 // sheet of a confirmed gig a lid makes a read-only link for crew or an
 // organiser without an account. Times, place, address and parking always; the
-// contact, the catering, the Podiumplan and the setlist titles only when ticked. The server
-// builds the page from that list; it stops the day after the gig.
+// contact, the catering, the Podiumplan, the setlist titles and what the band
+// needs from the room (counts and kinds, never names; S87) only when ticked:
+// one link for the room. The server builds the page from that list, says on
+// top what changed since the link was made, and stops the day after the gig.
 
 import { esc, api, app, arm, copy, toast, may, formDialog } from './core.ts';
 import { icon } from './icons.ts';
 import { fmtDay } from './played.ts';
 
-interface Brief { ref: string; by: string; created_at: number; contact: boolean; catering: boolean; plot: boolean; setlist: boolean }
+interface Brief { ref: string; by: string; created_at: number; contact: boolean; catering: boolean; plot: boolean; setlist: boolean; needs?: boolean }
 interface Ev { id: number; kind: string; state?: string; setlist?: number }
 
-const parts = (l: Brief) => [l.contact && 'contact', l.catering && 'catering', l.plot && 'podiumplan', l.setlist && 'setlijst'].filter(Boolean).join(', ') || uiText('uiAgenda.alleenTijdenEnPlaats');
+const parts = (l: Brief) => [l.contact && 'contact', l.catering && 'catering', l.plot && 'podiumplan', l.setlist && 'setlijst', l.needs && uiText('uiAgenda.spullen')].filter(Boolean).join(', ') || uiText('uiAgenda.alleenTijdenEnPlaats');
 const until = (d: string) => d ? fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }) : '';
 
 /** Fills host with the brief links of a gig (a lid, a confirmed gig only). */
@@ -34,6 +36,7 @@ export async function briefSection(host: HTMLElement, ev: Ev) {
         <label><input type="checkbox" name="catering"> ${uiText('uiAgenda.catering')}</label>
         <label><input type="checkbox" name="plot"> ${uiText('uiAgenda.podiumplanVanDezeAvondMet')}</label>
         ${ev.setlist ? `<label><input type="checkbox" name="setlist"> ${uiText('uiAgenda.titelsVanDeSetlijst')}</label>` : ''}
+        <label><input type="checkbox" name="needs"> ${uiText('uiAgenda.watWeVanDeZaalNodig')}</label>
       </fieldset>
       <button data-b="make">${icon('link')} ${uiText('uiAgenda.linkMaken')}</button>
       ${fresh ? `<p class="row"><input id="gbUrl" readonly value="${esc(fresh)}" aria-label="${uiAttribute('uiAgenda.nieuweLink')}"><button class="sm" data-b="copy">${icon('copy')} ${uiText('gigsub.copy')}</button></p><p class="small">${uiText('uiAgenda.dezeLinkZieJeMaar')}</p>` : ''}
@@ -45,7 +48,7 @@ export async function briefSection(host: HTMLElement, ev: Ev) {
     if (!b) return;
     if (b.dataset.b === 'make') {
       const on = (n: string) => !!host.querySelector<HTMLInputElement>(`input[name=${n}]`)?.checked;
-      const show = { contact: on('contact'), catering: on('catering'), plot: on('plot'), setlist: on('setlist') };
+      const show = { contact: on('contact'), catering: on('catering'), plot: on('plot'), setlist: on('setlist'), needs: on('needs') };
       const m = await api<{ url: string; ref: string }>('POST', base, show);
       if (!m.ok) { toast(m.status === 409 ? uiText('uiAgenda.alleenEenBevestigdOptredenKrijgt') : uiText('firstday.noLink')); return }
       fresh = m.j.url;

@@ -38,6 +38,7 @@ func (s *server) overlegRoutes(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/threads/{id}", s.auth(s.deleteConv))
 	mux.Handle("POST /api/threads/{id}/messages", s.auth(s.postMessage))
 	mux.Handle("POST /api/threads/{id}/vote", s.auth(s.vote))
+	mux.Handle("DELETE /api/threads/{id}/vote/{member}", s.auth(s.undoLinkVote))
 	mux.Handle("POST /api/threads/{id}/apply", s.auth(s.applyProposal))
 	mux.Handle("POST /api/threads/{id}/close", s.auth(s.closeProposal))
 	mux.Handle("PUT /api/comments/{id}", s.auth(s.editMessage))

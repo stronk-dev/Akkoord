@@ -51,7 +51,7 @@ interface Destination {
 export function opsPath(what?: string, label?: string): string {
   switch (what) {
     case 'spotify': return '/beheer?tab=inrichten&view=spotify&focus=admSpotify';
-    case 'requests': return '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs';
+    case 'musicians': case 'requests': return '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs';
     case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports';
     case 'backup_none': case 'backup_stale': return '/beheer?tab=bewaken&focus=admBackup';
     case 'backup_sheet': return '/beheer?tab=bewaken&focus=admBackup&row=recovery';
@@ -113,7 +113,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;
   if (n.kind === 'judge' && n.night) return '/opnames/sessie/' + encodeURIComponent(n.night) + '?beoordelen=1';
   if (n.kind === 'takes' && n.batch) return '/opnames/sessie/' + n.batch;
-  if (n.kind === 'comment' && n.recording) return '/opnames/' + n.recording + (n.t != null ? '?t=' + n.t : '');
+  if (n.kind === 'comment' && n.recording) return '/opnames/' + n.recording + (n.t != null ? '?t=' + n.t : '') + (n.message ? '#m' + n.message : '');
   if (n.conv) return '/overleg/' + n.conv + (n.message ? '#m' + n.message : '');
   return '/overleg';
 }
