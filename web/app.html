@@ -964,6 +964,8 @@ textarea#src:focus-visible{outline:none}
 .plnav .plconf{display:flex;align-items:center;gap:8px;min-width:0}
 .plnav .plconf button{min-height:44px;flex:none}
 @media(max-width:980px){.plnav #plConfAt{display:none}}
+/* The day panel beside the month leaves the head less room (Delen joined it, G18): the date of Alles klopt nog goes as below 980 px. */
+@media(min-width:701px){body.insp-open .plnav #plConfAt{display:none}}
 @media(max-width:700px){#plHead .plnav{flex-wrap:wrap}#plHead .plnav .plconf{order:1;flex-basis:100%}#plHead .plnav #plConfAt{display:inline;white-space:normal}}
 .plnow{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;margin:0 0 10px}.plnow.ev-optreden{border-left-color:var(--acc)}.plnow .grow{flex:1 1 160px;min-width:0}
 .plev{background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;display:grid;gap:4px}
