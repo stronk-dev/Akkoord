@@ -749,7 +749,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 		}
 		gig[e.Day+" "+e.Part] = true
 		e.Note, e.CreatedBy, e.Creator, e.Asked, e.Subs = "", "", 0, nil, nil
-		e.Mediated, e.Agreement, e.AgreementRev = 0, "", 0
+		e.Mediated, e.Agreement, e.AgreementRev, e.Programme = 0, "", 0, ""
 		e.Lineup, e.LineupOwn = nil, false // the line-up names members
 		if e.Details != nil {              // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {

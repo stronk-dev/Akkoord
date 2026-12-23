@@ -27,7 +27,10 @@ let through = 0, request = 0;
 let forRec = 0;
 let conv = 0; // the recording's conversation, 0 until someone writes
 let timedOnly = false;
-let composer: { at?: number; parent?: number; edit?: number; draft?: string; posting?: boolean } | null = null;
+// lane: a new comment opened from the strip (or C) shows its field right under
+// the strip, where the member is (#rCf); one opened from the list stays in the list.
+let composer: { at?: number; parent?: number; edit?: number; draft?: string; posting?: boolean; lane?: boolean } | null = null;
+const FIELD = ':is(#rCms,#rCf) .rcf textarea';
 let focus = 0;
 let player: { path: string; recording: number; refresh(): void } | undefined;
 // Who a comment may tag: the people of the recording's conversation (whom the
@@ -48,10 +51,10 @@ export const comments = () => list;
 export function initComments(h: Host) {
   host = h;
   convCss(); // posted bodies use the conversation's styles (mentions, code, links)
-  mentionAuto('#rCms .rcf textarea', ta => ({ people: recPeople, me: () => app.me?.id ?? 0, edit: ta.closest<HTMLElement>('form')?.dataset.cf === 'edit' }));
+  mentionAuto(FIELD, ta => ({ people: recPeople, me: () => app.me?.id ?? 0, edit: ta.closest<HTMLElement>('form')?.dataset.cf === 'edit' }));
   document.addEventListener('input', e => {
     const t = e.target;
-    if (composer && t instanceof HTMLTextAreaElement && t.matches('#rCms .rcf textarea')) composer.draft = t.value;
+    if (composer && t instanceof HTMLTextAreaElement && t.matches(FIELD)) composer.draft = t.value;
   });
   onLive(e => {
     if (e.type !== 'changed') return;
@@ -114,12 +117,15 @@ export async function loadComments(id: number) {
     through = Math.max(through, m.updated_at);
     byId.set(m.id, toCm(m));
   }
+  // Replies read in posting order; top-level comments sit in time order (byTime).
   const rows = [...byId.values()].sort((a,b) => a.id - b.id);
   const parents = new Set(rows.filter(c => !c.deleted).map(c => c.parent));
   list = rows.filter(c => !c.deleted || parents.has(c.id));
 }
 
-const top = () => list.filter(c => !c.parent && (!timedOnly || c.at != null));
+// Time order, so a new comment sits at its moment; general remarks after the timed ones.
+const byTime = (a: Cm, b: Cm) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.id - b.id;
+const top = () => list.filter(c => !c.parent && (!timedOnly || c.at != null)).sort(byTime);
 const replies = (id: number) => list.filter(c => c.parent === id);
 const who = (c: Cm) => ({ id: c.member, name: c.name || 'Oud lid' });
 
@@ -160,25 +166,37 @@ export function listHtml(): string {
   if (!general || !timed) timedOnly = false;
   const t = top();
   return `<h3>${icon('chat')} ${uiText('uiOpnames.opmerkingen')} <span class="small">${t.length || ''}</span></h3>
-    ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="${uiAttribute('uiOpnames.eenOpmerkingBijDeAfspeelpositie')} ${verb('clickLow')} in de strook onder de golfvorm.">${icon('chat')} ${uiText('uiOpnames.opmerkingHier')}</button>
+    ${composer && !composer.parent && !composer.edit && !composer.lane ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="${uiAttribute('uiOpnames.eenOpmerkingBijDeAfspeelpositie')} ${verb('clickLow')} in de strook onder de golfvorm.">${icon('chat')} ${uiText('uiOpnames.opmerkingHier')}</button>
       <button class="sm" data-a="cmgeneral" data-tip="${uiAttribute('uiOpnames.eenOpmerkingOverDeHele')}">${uiText('uiOpnames.algemeneOpmerking')}</button>
       ${general && timed ? `<button class="sm${timedOnly ? ' on' : ''}" data-a="cmtimed" aria-pressed="${timedOnly}">${uiText('uiOpnames.alleenOpTijd')}</button>` : ''}</span>`}
     <ul class="rcms">${t.map(c => itemHtml(c)).join('') || `<li class="small pad">${uiText('uiOpnames.nogGeenOpmerkingen')} ${byPointer(uiText('uiOpnames.klikInDeStrookOnder'), uiText('uiOpnames.tikInDeStrookOnder'))}</li>`}</ul>`;
 }
 
+/** The field of a new comment opened from the strip, right under it (S76). */
+export const laneFormHtml = () => composer?.lane && !composer.parent && !composer.edit ? formHtml(composer.at) : '';
+
+// Commenting never moves the member's place (S76, G25 §4.4): the field takes
+// the focus without scrolling, and nothing here scrolls the page.
 function redrawList() {
   const el = document.getElementById('rCms');
   if (el) el.innerHTML = listHtml();
+  const slot = document.getElementById('rCf');
+  if (slot) slot.innerHTML = laneFormHtml();
   host.redraw();
-  const ta = document.querySelector<HTMLTextAreaElement>('#rCms .rcf textarea');
-  if (ta && composer) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length) }
+  const ta = document.querySelector<HTMLTextAreaElement>(FIELD);
+  if (ta && composer) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length) }
 }
 
-/** Start a new comment at t. */
-export function compose(t: number) {
-  composer = { at: Math.max(0, Math.round(t * 10) / 10) };
+function inView(el: Element | null) {
+  const r = el?.getBoundingClientRect();
+  return !!r && r.height > 0 && r.bottom > 0 && r.top < innerHeight;
+}
+
+/** Start a new comment at t: under the strip when it is in view (a click in
+ * it, or C), else in the list (Opmerking hier, or C with the strip scrolled away). */
+export function compose(t: number, fromList = false) {
+  composer = { at: Math.max(0, Math.round(t * 10) / 10), lane: !fromList && inView(document.getElementById('rCl')) };
   redrawList();
-  document.getElementById('rCms')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 /** Jump to a comment and highlight it. */
@@ -196,7 +214,7 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
   const a = b.dataset.a, li = b.closest<HTMLElement>('[data-cmi]'), id = li ? +li.dataset.cmi! : 0;
   if (b.dataset.cm) { show(+b.dataset.cm); return true }
   switch (a) {
-    case 'cmnew': compose(host.now()); return true;
+    case 'cmnew': compose(host.now(), true); return true;
     case 'cmgeneral': composer = {}; redrawList(); return true;
     case 'cmtimed': timedOnly = !timedOnly; redrawList(); return true;
     case 'cmcancel': composer = null; redrawList(); return true;
@@ -237,7 +255,7 @@ export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
   c.posting = false;
   if (!r.ok) {
     if (c === composer) {
-      const btn = document.querySelector<HTMLButtonElement>('#rCms .rcf [type=submit]');
+      const btn = document.querySelector<HTMLButtonElement>(':is(#rCms,#rCf) .rcf [type=submit]');
       if (btn) btn.disabled = false;
     }
     toast(r.status === 0 ? uiText('uiOpnames.geenVerbindingPlaatsenLukteNiet') : uiText('uiOpnames.plaatsenLukteNiet'), 6000, 'shake');
@@ -253,7 +271,7 @@ export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
   if (current()) {
     if (!composer) redrawList();
     else {
-      const btn = document.querySelector<HTMLButtonElement>('#rCms .rcf [type=submit]');
+      const btn = document.querySelector<HTMLButtonElement>(':is(#rCms,#rCf) .rcf [type=submit]');
       if (btn && composer === c) btn.disabled = false;
       host.redraw();
     }
@@ -266,7 +284,7 @@ export async function commentsChanged(id: number) {
   if (id !== forRec) return;
   await loadComments(id);
   if (forRec !== id) return;
-  const typing = document.activeElement?.closest('#rCms .rcf');
+  const typing = document.activeElement?.closest(':is(#rCms,#rCf) .rcf');
   if (!typing) redrawList(); else host.redraw();
 }
 
@@ -281,4 +299,4 @@ export const COMMENT_CSS = `
 .rcb{flex:1;display:grid;gap:2px}.rcb p{margin:0;overflow-wrap:anywhere}
 .rch{display:flex;gap:8px;align-items:baseline}
 .rca{display:flex;gap:10px}.lnk{border:0;background:none;padding:0;min-height:0;color:var(--sup);font-size:13px;cursor:pointer}
-.rcf{display:grid;gap:6px;max-width:820px}.rcf textarea{width:100%;min-height:54px;resize:vertical;border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:var(--bg)}`;
+.rcf{display:grid;gap:6px;max-width:820px}#rCf{color:var(--ink)}#rCf:empty{display:none}#rCf>.rcf{margin:2px 0 8px}.rcf textarea{width:100%;min-height:54px;resize:vertical;border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:var(--bg)}`;

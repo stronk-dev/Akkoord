@@ -2181,7 +2181,7 @@ A band bundle (format `akkoord-band-bundle`, version 5) is a closed ZIP: one com
 
 ### Moving a band (built Dec 2026, rehearsal by command line)
 
-A band moves from one Akkoord server to another as a band bundle plus three small signed files that the two operators carry by hand (scp, a USB stick). No server ever sends a request to the other. `akkoord move-band` runs every step; the app offers the move to lids later (V15). State lives in `band_moves` (one row per move and side), `band_move_map` (bundle id ↔ row id per kind, so links and offline edits from the old server find their object here) and `band_tombstones` (what the old server still answers about a band that left). These three tables are global: they outlive the band's own rows.
+A band moves from one Akkoord server to another as a band bundle plus three small signed files that the two operators carry by hand (scp, a USB stick). No server sends a request to the other, except the one key check an admin taps for in the app (below, rule 5). `akkoord move-band` runs every step; the app offers the same steps to lids and admins (below). State lives in `band_moves` (one row per move and side), `band_move_map` (bundle id ↔ row id per kind, so links and offline edits from the old server find their object here) and `band_tombstones` (what the old server still answers about a band that left). These three tables are global: they outlive the band's own rows.
 
 - **Signed by each server's own key.** Each file is a statement (`akkoord-move`, version 1, one `kind`) signed with the server's federation key (§7.0a, `fed_keys`); `backup.key` is never used. A file carries the statement, the signature, the key id and, after a rotation, the succession chain. Each file has a code: the first 120 bits of the SHA-256 of the statement, as 24 Crockford base32 symbols in groups of four. The operators compare a code by voice or chat; it is shown once, to the operator, and never logged or stored.
 - **1. Offer** (old server, `move-band offer -workspace-id N -target ORIGIN -out DIR`, optional `-public-redirect`): fences the band (below), writes `bundle.zip` (mode 0600, as `export-band`) and `verhuisbrief.json`, which names the move id, both origins, the source key, the manifest and content digests and `accept_until` (72 hours). Its code is the **verhuiscode**. A rerun returns the same move and the same bytes.
@@ -2195,6 +2195,32 @@ A band moves from one Akkoord server to another as a band bundle plus three smal
 - **What the command line shows.** Each step prints a JSON report: status, move id, state, the band id, the code once where one is made, and the files it wrote by name. Never song text, names, paths, keys, signatures or tokens.
 
 Tests: `TestMoveBand`, `TestMoveRefusals`, `TestMoveKillRerun` (a kill at each step, then a rerun, ends with one writable home), `TestMoveRollback`, `TestMoveExpiry` (injected clock), `TestMoveFenceCoversPartition`, `TestMoveFenceRefuses`, `TestWorkersLeaveFencedBand`; e2e `verhuizen` (two server processes).
+
+### Moving a band in the app (built Dec 2026, V15)
+
+The same five steps, started by the band and carried by the two admins in the app (band leader's decisions, 23 Dec 2026). The command line keeps working; both use the same steps (`internal/transfer`, injected into the server as `server.MoveRunner` with `server.WithMoves`, because the server cannot import the transfer package). Bundles the app packs and uploads it takes in live in `moves/` next to the database (mode 0700); a packed bundle is removed once the move is released or stopped.
+
+- **The band asks** (Band → Instellingen → Verhuizen (`/band/instellingen#verhuizen`), lids only). A lid enters the new server's address (a bare host is https; a loopback host is http, for rehearsals), a moment, whether public pages point on for 90 days, and whether this server deletes the band at once after the move instead of after 30 days. The page shows what goes along, what stays behind and what must finish first (the bundle's preflight, a read-only snapshot). With another lid who has claimed a seat, a second lid agrees (*Akkoord* / *Niet nu*); the lids read the request in their channel. Any lid stops it before the moment. The request lives in `band_move_requests` (migration 0259, global so it can be updated while the band is fenced: `asked`, `agreed`, `approved`, `fenced`, `done`, `cancelled`; one open request per band). Every member sees the moment and the target in the band's bar (`/api/me` `move_planned`).
+- **The old admin** (Beheer → Bands (`/beheer?tab=bands`), *Verhuizen en ontvangen*) sees each agreed request, checks the new server's key with one tap and approves for the moment or moves now. The key check is the one server-to-server request rule 5 allows here: a fixed GET of `/.well-known/akkoord` at the address entered for that move, only on that tap (`fed.FetchDocument`: https only, http only for a loopback host, no redirects, no cookies, 10 s, 64 KiB, a fixed User-Agent); the key it returns is pinned in the offer (`target_key`) and shown to the admin. At the moment a sweep (every minute, one at a time) checks the preflight again, posts the line to the band before the fence, then fences and packs (step 1); the lid's pane and the admin's card show the **verhuiscode**, and the admin downloads `bundle.zip` and `verhuisbrief.json`. A lid may ask the admin to stop a fenced move (`stop_asked_by`); the admin aborts (*Verhuizing afbreken*), which writes `afbreking.json`.
+- **The new admin** uploads the bundle (`PUT /api/admin/moves/upload`, streamed to `moves/uploads/`), picks the verhuisbrief, may check the old server's key against the one the verhuisbrief names (the same one GET), types the verhuiscode and receives (step 2). The admin then makes the first seat link for the band leader (V12 claim, *Plek-link voor het eerste lid*); once a lid has claimed a seat the admin makes no more: the band hands out the other seats.
+- **The band checks** on the new server: a lid's bar leads to *Klopt alles?* (*Klopt, hier verder* accepts, step 3, and shows the **ontvangstcode**; *Klopt niet, terug* asks what is wrong, deletes the copy and makes the weigering with its code for the admin). The admins exchange the receipt (or the refusal), and then the release, through Beheer's *Bestand van de andere server laden*, which takes any statement and dispatches by its kind (with the code a lid read out where one belongs).
+- **After the release**, the old server deletes the band's rows after 30 days, or at once when the lids ticked it (`band_moves.wipe_now`); the tombstone, the map and the 410 for former members stay (signed-in former members: 12 months; the slug stays reserved for 12 months, `MoveSlugFor`). A former member's Verhuisd page lists the drafts on the device with **Meenemen** (the old page asks its own server for the move's ids of the song and base, opens `/verhuisd/{move}/song/{id}?concept=1` on the new server, which says it is ready to its opener; the draft goes by `postMessage` only to that origin, and the new page takes it only from the move's old origin and only for a member of the band; it becomes an ordinary local draft on the mapped base, so the editor saves it normally on the head or opens the line comparison, with *Wijziging van {oud} ({datum})*), **Kopiëren** and **Bewaren als bestand**, and the person's own private recordings that stay until the wipe.
+- **Old secret links** answer *Deze link werkt niet meer, vraag de band om een nieuwe.*; a lesbrief says *Vraag je docent om de nieuwe link* and never names the new server. On the new server the carried share intents (V13: kind, object, audience, settings, never a token) wait in *Links opnieuw maken*: one tap per link (*Opnieuw delen*) makes a new one with the same settings, under this server's rules and the member's own rights; *Niet meer nodig* drops it. A lid's bar says how many wait.
+- **Terms** (constants in `internal/store/moves.go`): public paths 90 days, former members 12 months, the slug 12 months, the band's rows 30 days (or at once).
+
+Routes: `GET/POST/DELETE /api/band/verhuizen`, `POST /api/band/verhuizen/akkoord|klopt|klopt-niet`, `GET /api/band/opnieuw-delen`, `POST/DELETE /api/band/opnieuw-delen/{id}` (lids; the GET also for other members, without codes or preview); `GET /api/admin/moves`, `POST /api/admin/move-requests/{id}/approve|key`, `POST /api/admin/moves/key`, `GET /api/admin/moves/{move}/files/{name}`, `POST /api/admin/moves/{move}/abort|decline`, `GET /api/admin/moves/{move}/seats`, `POST /api/admin/moves/{move}/seats/{member}`, `POST /api/admin/moves/statement`, `PUT /api/admin/moves/upload`, `POST /api/admin/moves/receive` (admins, a fresh session). A band fenced for a move still takes a lid's stop and the new side's *Klopt* through `moveGate`. Tests: `TestMoveInTheApp`, `TestMoveInTheAppDeclineStopWipe`; e2e `verhuizenapp` (two server processes, one browser signed in on both).
+
+- **Followers by e-mail** (band leader's decision, 23 Dec 2026; rule 5, e-mail): at the release every confirmed follower moves from `mail_follows` into `mail_follow_moved` (global, so it outlives *Meteen wissen*; unconfirmed addresses are deleted at once). The mail loop sends each one last mail in the follower's language with the fixed template and the one-click unsubscribe (`/m/volg-weg/{id36}.{mac}`): *{band} is verhuisd · volg ze opnieuw op het nieuwe adres*, with the band's public page on the new server when the band chose public redirects: the link is the new server's resolver `{target}/verhuisd/{move}/page/0`, which opens the public page once the band switched it on there (an imported band starts with it off) and otherwise says it is not public yet. Without public redirects the mail says the band moved and names no server (T9). The row, with the address, is deleted once the mail went or was refused for good, and after 30 days in any case. Addresses never travel. Test: `TestMovedFollowersLastMail`.
+
+### Direct hand-off between two servers (built Dec 2026, V16)
+
+Rule 5 (*Band moves*) allows one more kind of request, only on an admin's tap: when both admins entered each other's address for that move, a server sends that move's statements and the bundle to that one origin as signed requests. Files stay the fallback for every step.
+
+- **Entering the address pins the key.** The old admin enters the new server's address in the move's card (*Rechtstreeks versturen*; it must be the move's own target) and the new admin enters the old server's address under *Rechtstreeks ontvangen* (one waiting link per address, 72 hours) or in a received move's card. Each entry makes the one key GET of §9f above and pins the key in `band_move_links` (migration 0260, global); a move that already pinned a key (the offer's `target_key`, or the source key of a received offer) must find the same key there.
+- **Versturen** (`POST /api/admin/moves/{move}/send`) makes one attempt in the background of that tap and shows how far it got: the old server sends the verhuisbrief and the bundle while fenced, the vrijgave after the release, the afbreking after a stop; the new server sends the ontvangstbewijs or the weigering. Each is a `POST /api/fed/move/{move}/{kind}` through `fed.PostSigned` (RFC 9421 with the server's identity key; https, http only for loopback; no cookies, no redirects, 60 s, a 64 KiB answer, a fixed User-Agent). The bundle goes in chunks of at most 4 MiB (`?at=&size=&sha256=`), in order: the receiver answers how much it has, so a new tap resumes; the whole file's SHA-256 is checked at the end. A failed attempt says why (*not expected there*, *refused*, *unreachable*) and is never retried without a tap.
+- **The receiver** verifies the signature only against keys its own admin pinned for a move that is still open, refuses replays (nonces), takes a verhuisbrief only from the waiting address, for this server's origin, with the pinned source key and before it expires; a chunk only after that verhuisbrief; an ontvangstbewijs or weigering only for its fenced move; a vrijgave or afbreking only for its received move. Statements are capped at 64 KiB, a bundle at 64 GiB (`MoveDirectBundleMax`; larger goes as a file). What arrives waits in `band_move_inbox`; the admin still confirms: the verhuiscode to receive, the ontvangstcode to release, the weigeringscode for a refusal, a tap for a vrijgave or afbreking. Responses and the audit log carry host names, key ids and kinds, never keys, codes or credentials.
+
+Routes: `POST /api/fed/move/{move}/{kind}` (signed, no session); `POST/DELETE /api/admin/moves/{move}/link`, `POST /api/admin/moves/{move}/send`, `POST /api/admin/moves/{move}/inbox/{kind}`, `POST /api/admin/move-expected`, `DELETE /api/admin/move-expected/{id}`, `POST /api/admin/move-expected/{id}/receive`. Tests: `TestMoveDirect`, `TestMoveDirectAbortDecline`; e2e `verhuizenapp` (a second band moved directly).
 
 ## 10. Conversations, spaces and notices
 
@@ -2227,6 +2253,18 @@ exact shared recording revision and chapter of that song. Recording details
 are resolved again before display. Status and reference changes each advance
 a guard even when the value is later restored. Only the server keeps the
 inverse and applies it against the resulting version.
+
+**A guest's proposal** (J11, S66). An invaller or coach may offer only a key
+change of a song, from a transpose trial's *Als voorstel aan de band*; every
+other kind, a setlist change and every other decision step stay a lid's (the
+server refuses them with 403). The record is marked `Guest`. It stays in the
+internal scope: the lids and its author see it, no other invaller or coach.
+The author may withdraw or mute it and never votes. Silence counts nothing
+(band leader's decision, 23 Dec 2026): at the deadline it applies only with at
+least one lid's Akkoord and no Bezwaar; without an Akkoord it closes as
+blocked with the method `unanswered` and nothing changes. A lid may still
+apply or reject it at once, and all lids' Akkoord applies it as before. A
+lid's own proposal keeps the consent rule above.
 
 ### Conversation model
 One model for every discussion: band channels, subject threads and repertoire
@@ -4190,6 +4228,74 @@ Routes: `GET/POST /api/samen`, `GET /api/samen/options`, `GET/POST
 Tests: Go `TestDoubleBillJourney`, `TestDoubleBillGuestCancels`,
 `TestDoubleBillStream`; browser `avondsamen.mjs`; outside the app in
 `buiten.mjs` (venue preview and calendar entry).
+
+### 10.14c A committee's programme (S39, built Dec 2026)
+
+Band leader's decision, 23 Dec 2026 (J16): a committee, studentenvereniging
+or café runs an afternoon or evening with several bands, a time schedule and
+volunteers itself, on every server, also one without a Bemiddelaar; *Zoek
+een band voor ons* is offered only when the server has one. *Programma
+maken* has the same proof of work, honeypot, per-client and server-wide
+limits as a request (§10.14). The design and its personas are in the
+private J16 notes; every element traces to a persona's moment.
+
+**Model.** A programme is an `evening_requests` row with `mode =
+'programma'` (migration 0261): the same code group, card, *Rond*, Pot
+proposal, deletion and 90-day purge as a mediated request, but it never
+enters a mediator's queue and starts in *afspraken* with the committee's
+own line on the card. Its rows are `evening_slots` (`optreden`,
+`onderdeel`, `soundcheck`, with a performance's fee, band name and state:
+uitgenodigd, ja, naam, kanniet, gezocht; *bevestigd* and *geenantwoord* are
+derived), its volunteer tasks `evening_tasks` with `evening_task_names`
+(a first name, *via de link* or *via de commissie*, a browser hash for
+*Jij*), and its shared links `evening_links` (`plek` per slot, `helpen`,
+`draaiboek`, `commissie`): tokens derived from the mail MAC and a
+generation, stored as hashes; *Nieuwe link* bumps the generation. Every
+edit is on `programme_rev` with 409 when stale (rule 4); a time change on
+a band's line clears only that line's confirmation and tells its members
+without the fee; after *Rond* the gig stays bevestigd. *Uitloop* is a
+value for the day only (`uitloop_day`), not a revision of the agreed times.
+
+**Bands.** The slot link `/avond/plek/{token}` (server page, plain forms,
+Open Graph card with the programme, day and slot time) shows the day, the
+slot, the town, *Wat is er al*, the order ("Optreden 2 van 4"), the slot's
+fee, other bands' names only after their yes, and the committee's address
+and phone only after this band's yes and with the tick. A band without
+Akkoord answers *Ja, wij spelen* with a band name and a first name ("Ja
+(via de link, Henk)", never *bevestigd*), *Kunnen niet* (the link dies) or
+later *Toch niet*. A lid signed in answers *Ja, voor {band}*: the gig is a
+voorstel in the planner marked *Programma*, the band gets a line on the
+card (`evening_asks` gekozen), and the afspraak shows *Programma van de
+middag* (`ForBand`: every row, its own fee only, *Neemt mee* chips from
+the E80 list, the stage-plot tick for the draaiboek). Confirming works as
+K58. *Zoek een band voor ons* makes a mediated request in the same code
+group with only that slot's time and the programme's what and where.
+
+**Volunteers and the day.** One helpers link `/avond/helpen/{token}`
+(no script, no account): tasks by time with places, *Ik doe dit*,
+*Iemand anders opgeven*, *Weghalen* with *Ongedaan maken*, a reserve when
+full; after signing up the address, the contact (tick) and an .ics for that
+shift. The read-only draaiboek link `/avond/draaiboek/{token}` has every
+row, *Neemt mee*, who helps, the address and the committee's name (never
+money or a phone), ticked stage plots, *Afdrukken* and one calendar entry.
+*Uitloop* (+5/+10/+15 from two hours before Begin) shows on every page.
+The helpers, slot and draaiboek links die at noon the day after (the
+crew-link rule) and the volunteer names are erased then; the commissielink
+(co-organisers: all three tabs and the fees; never the phone, the tick,
+deletion, handover or another commissielink) dies when revoked or with the
+programme. *Programma verwijderen* erases the contact, the address, the
+volunteer names, non-Akkoord band names and every link at once.
+
+Routes: `POST /api/avond/programma`, `POST
+/api/avond/programma/{view|slot|slot-remove|verdelen|opschuiven|soundcheck|band|seek|contact|task|task-remove|name|name-remove|link|link-revoke|uitloop|confirm|line|volgend-jaar}`,
+`GET /avond/commissie/{token}` (the app), `GET/POST /avond/plek/{token}`,
+`GET/POST /avond/helpen/{token}`, `GET /avond/helpen/{token}/agenda.ics`,
+`GET /avond/draaiboek/{token}` and `/agenda.ics`, `POST
+/api/band/bemiddeling/{id}/brings`. No external request (rule 5): every
+link travels because a person shares it. Tests: Go `TestCommitteeProgramme`,
+`TestProgrammeSlotLink`, `TestProgrammeHelpers`, `TestProgrammeCommitteeLink`,
+`TestProgrammeErase`, `TestProgrammeSeekBand`; browser `programma.mjs`;
+outside the app `programmabuiten.mjs` in `buiten.mjs`.
 
 ### 10.15 E-mail (built Dec 2026)
 

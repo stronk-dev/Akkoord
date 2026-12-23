@@ -1,6 +1,6 @@
 -- Opmerkingen (G25 B4, DESIGN §4f). A song's remarks are one layer, read as
 -- the union of the song's own conversation, its takes' conversations and its
--- section threads; no data moves. Provisional number (integ-84 holds 0259-0261): renumber at landing.
+-- section threads; no data moves. Renumbered from 0259 (master holds 0259-0261).
 --
 -- anchor_json  where a message points (internal/remark.Anchor, web/src/song/
 --              remarkanchor.ts): text rows and columns or a point, bars of a

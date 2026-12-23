@@ -825,5 +825,25 @@ var noticePhrases = map[string][4]string{
 		"Du bekommst diese E-Mail, weil du %s per E-Mail folgst.",
 		"Tu reçois cet e-mail parce que tu suis %s par e-mail.",
 	},
-	"follow.stopLink": {"Geen mail meer van %s", "No more email from %s", "Keine E-Mails mehr von %s", "Ne plus recevoir d’e-mails de %s"},
+	"follow.movedSubject": {"%s is verhuisd", "%s has moved", "%s ist umgezogen", "%s a déménagé"},
+	"follow.movedLine": {
+		"%s is verhuisd · volg ze opnieuw op het nieuwe adres",
+		"%s has moved · follow them again at the new address",
+		"%s ist umgezogen · folge ihnen erneut unter der neuen Adresse",
+		"%s a déménagé · suis-les à nouveau à la nouvelle adresse",
+	},
+	"follow.movedNoPage": {
+		"%s is verhuisd naar een andere server. Daar hebben ze (nog) geen openbare pagina.",
+		"%s has moved to another server. They have no public page there (yet).",
+		"%s ist auf einen anderen Server umgezogen. Dort gibt es (noch) keine öffentliche Seite.",
+		"%s a déménagé sur un autre serveur. Il n’y a pas (encore) de page publique là-bas.",
+	},
+	"follow.movedErased": {
+		"Dit is de laatste mail: je adres is hier gewist en gaat niet mee naar de nieuwe server.",
+		"This is the last email: your address has been deleted here and does not go to the new server.",
+		"Das ist die letzte E-Mail: Deine Adresse wurde hier gelöscht und geht nicht mit auf den neuen Server.",
+		"C’est le dernier e-mail : ton adresse a été effacée ici et ne part pas vers le nouveau serveur.",
+	},
+	"follow.movedButton": {"Naar het nieuwe adres", "Go to the new address", "Zur neuen Adresse", "Aller à la nouvelle adresse"},
+	"follow.stopLink":    {"Geen mail meer van %s", "No more email from %s", "Keine E-Mails mehr von %s", "Ne plus recevoir d’e-mails de %s"},
 }

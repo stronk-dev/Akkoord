@@ -933,8 +933,8 @@ internal/mail/**                mail mailrecover
 test/e2e/eml.mjs                mail mailrecover
 web/brand/akkoord-logo-mail.png mail mailrecover
 # Volgen per e-mail (E64): fans follow a band's public page by mail.
-internal/server/mailfollow.go   mail publicrelease signedout buiten profile
-internal/store/mailfollow.go    mail publicrelease buiten
+internal/server/mailfollow.go   mail publicrelease signedout buiten profile verhuizenapp
+internal/store/mailfollow.go    mail publicrelease buiten verhuizenapp
 internal/db/migrations/0213_mail_follows.sql mail publicrelease buiten
 # FrameWorks: only the isolated test transport
 internal/frameworks/*.go       frameworksadmin
@@ -2651,12 +2651,45 @@ cmd/akkoord/main.go             verhuizen
 internal/db/migrations/0253_band_moves.sql verhuizen
 test/e2e/verhuizen.mjs          SELF
 
+# ---- Verhuizen in the app (V15, product V09 §10) ----
+internal/transfer/**            verhuizenapp
+internal/server/moves.go        verhuizenapp
+internal/server/moveapp.go      verhuizen verhuizenapp
+internal/store/moves.go         verhuizenapp
+internal/store/moverequests.go  verhuizenapp
+internal/store/moveintents.go   verhuizenapp
+internal/fed/fetch.go           verhuizenapp
+web/src/app/movepane.ts         verhuizenapp
+web/src/app/movebar.ts          verhuizenapp alleenlezen
+web/src/app/adminmoves.ts       verhuizenapp admin
+web/src/app/conceptin.ts        verhuizenapp
+web/src/app/gone.ts             verhuizenapp
+internal/db/migrations/0259_band_move_requests.sql verhuizen verhuizenapp
+test/e2e/verhuizenapp.mjs       SELF
+
+# ---- Direct hand-off between two servers, followers' last mail (V16) ----
+internal/server/movedirect.go   verhuizenapp
+internal/store/movelinks.go     verhuizenapp
+internal/db/migrations/0260_band_move_links.sql verhuizen verhuizenapp
+
 # S41: whole labels in English, German and French on the densest screens.
 web/src/app/planner.ts           labelslang
 web/src/app/today.ts             labelslang
 web/src/app/tiling.ts            labelslang
 web/src/app/setlists.ts          labelslang
 web/src/app/songs.ts             labelslang
+# ---- a committee's programme: /avond Programma maken, slot, helpers and draaiboek links (S39, J16) ----
+web/src/app/programma.ts        programma
+web/src/app/programmaplan.ts    programma bemiddeling
+web/src/app/programmaplan.test.ts NONE
+internal/server/programme.go    programma bemiddeling
+internal/server/programmepages.go programma buiten
+internal/store/programme.go     programma bemiddeling buiten
+internal/server/programme_test.go NONE
+internal/db/migrations/0261_programme.sql programma bemiddeling buiten
+test/e2e/programma.mjs          SELF
+test/e2e/programmabuiten.mjs    programma buiten
+
 
 # S53: the song ⋯ menu, the last take in the song head, the Liedjes rows, the grip panel.
 test/e2e/songmenu.mjs           SELF
