@@ -237,6 +237,7 @@ try {
 
   // ----- the planner day -----
   await B.go('/planner/' + DAY.slice(0, 7));
+  await B.until(`return !!document.querySelector('#plGrid .pday')`); await B.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   await B.until(`return document.querySelector('#plRecs a.rday[href*="groep=${a.batch}"]')`);
   await B.click(`#plRecs a.rday[href*="groep=${a.batch}"]`);
