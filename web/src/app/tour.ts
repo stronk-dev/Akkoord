@@ -375,6 +375,13 @@ async function show(i: number, d: 1 | -1 = 1) {
         r.root.classList.remove('trying', 'aside');
         inert(true);
         r.card.querySelector<HTMLElement>('#tourTitle')!.focus({ preventScroll: true });
+        // The control may still settle (its data arrives, a line grows): the ring follows it.
+        let at = '';
+        r.poll = window.setInterval(() => {
+          if (run !== r) return;
+          const b = boxOf(resolve(s.anchor)), now = b ? [b.left, b.top, b.width, b.height].map(Math.round).join() : '-';
+          if (now !== at) { if (at) place(); at = now }
+        }, 250);
       }
       place();
       if (s.then) r.timers.push(window.setTimeout(() => { if (run === r && r.i === j) { r.ring = 1; place() } }, 2000));

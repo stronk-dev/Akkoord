@@ -308,7 +308,12 @@ const CSS = `.helpbox{grid-column:1/-1;min-width:0;width:100%;box-sizing:border-
 .prwrap:has(.helpbox[data-mode]:not([data-mode=closed])) #prLijst .empty{display:none}
 /* One explanation per screen (I20 §7.2): the tip waits while the person reads this. */
 main .view:has(.helpbox[data-user]:not([data-mode=closed])) .momc{display:none}
-@media (max-width:700px){.helpcard .row>*{min-height:44px}}`;
+@media (max-width:700px){.helpcard .row>*{min-height:44px}
+/* Ik's Overzicht on a phone (§7.1): closed, Hoe werkt dit? stands right in the Kop as an icon with its name, not on a row of its own above it. */
+#vIk .pagewrap:has(>.helpbox[data-mode=closed]+#ikOverview:not([hidden])){position:relative}
+#vIk .helpbox[data-mode=closed]:has(+#ikOverview:not([hidden])){position:absolute;top:10px;right:10px;width:auto;z-index:2}
+#vIk .helpbox[data-mode=closed]:has(+#ikOverview:not([hidden])) .helpbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#vIk .helpbox[data-mode=closed]+#ikOverview:not([hidden]) .tkoptext{padding-right:44px}}`;
 function css() {
   if (!document.getElementById('helpCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'helpCss', textContent: CSS }));
 }
