@@ -6292,8 +6292,9 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
   Messages leave the task total on both Vandaag and Ik unchanged. Votes
   and membership approvals remain actionable. Push and e-mail omit chat text.
   It is on for everyone while something is unread and each person's own
-  choice (E70): its ⋯ menu has *Uitzetten op Vandaag*; the page foot then
-  says *Wie schreef me staat uit · Weer aanzetten*. The choice is the
+  choice (E70), like every hideable tile (Personalisation below): its ⋯
+  menu has *Uitzetten op Vandaag*; the page foot then says *Wie schreef me
+  staat uit · Weer aanzetten*. The choice is the
   synced `start.hidden` list, so every device agrees; the tile is never
   *Nu*, so it does not come back by itself. The bell, push and Overleg
   still tell what is new.
@@ -6311,15 +6312,23 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 ### Personalisation
 
 **Recommended: hide and pin, per account, no learning.**
-- Each hideable widget has a quiet menu (⋯): *Verbergen* and *Bovenaan
-  vastzetten*. Built so far: *Wie schreef me* with *Uitzetten op Vandaag*
-  and its foot line (E70); the composer already honours the list for every
-  hideable widget. Hidden widgets are listed at the page foot ("2 verborgen ·
-  Tonen") so nothing is lost.
+- Each hideable widget (the catalogue's `Hideable`: Nu live, Mijn
+  leerlijst, Straks, Optredens, Wie schreef me, Oefenen, Nieuw om te horen,
+  Afscheid, Coaching, Gemist, Muziek delen, Muzikantkaart, Voor jou, Snel,
+  Jubileum) has the same quiet menu (⋯) in its top right corner (36 px at a
+  desk, 44 px on a phone; *Meer bij {tile}*), built by E70 for *Wie schreef
+  me* and by F24 for the rest: *Uitzetten op Vandaag*, with a hint where the
+  content still lives (Agenda, Oefenen, Opnames, Overleg and the bell). The
+  tile leaves at once and a toast says where to get it back. *Bovenaan
+  vastzetten* is not built yet.
+- The page foot keeps the way back: one tile off, "Straks staat uit ·
+  Weer aanzetten" (one tap); several, "3 tegels staan uit · Weer
+  aanzetten", which opens a menu of those tiles and *Alles weer aanzetten*.
 - A hidden widget still appears when it reaches **Nu** (a gig tomorrow,
-  a vote that closes tonight), with one line "Je had dit verborgen;
-  het is nu dringend". *Te doen*, *Beslissen*, *Klaar voor*, *Erbij
-  komen*, *Beheer* and *Bemiddeling* cannot be hidden.
+  a vote that closes tonight), with one line "Je had dit uitgezet;
+  het is nu dringend", and its ⋯ then offers *Weer aanzetten*. *Te doen*,
+  *Beslissen*, *Klaar voor*, *Erbij komen*, *Begin hier*, *Beheer* and
+  *Bemiddeling* cannot be hidden and have no ⋯.
 - A pin only orders inside *Rustig*. Nothing a person sets can push an
   urgent item down.
 - Stored per account in the synced settings (`/api/me/settings`, as the
@@ -6879,6 +6888,11 @@ which place: `helppure.ts`).
   The open explanation (first visit, or after the tap) is the full card under
   the head, as before. `uitlegkijk.mjs` checks the rule at 390 and 1440 in
   light and dark for every place.
+- **One way in.** A place has no second explanation control of its own
+  beside *Hoe werkt dit?* (no ⓘ intro, no "Hoe werkt …" link); its words
+  join the place's explanation instead (F24: the Uitagenda's ⓘ *Hoe werkt de
+  Uitagenda?* and its intro line became two points of `help.sceneUitagenda`).
+  `uitlegkijk.mjs` checks it on every place.
 - **An empty place** keeps a short card in place of the thin empty line:
   the top line, the real first action (*+ Liedje*, *Nieuwe setlijst*, *Kies
   een liedje*, the first message in Overleg) and *Meer uitleg*. *Laat het
@@ -7483,8 +7497,9 @@ chips with a Filter chip for *Lang niet gespeeld* and *Zonder bronnen*; the
 status word on a row is a chip that opens the song page's status sheet
 without opening the song. Overleg lands on the Inbox at every width
 (U99c, below); on a phone the inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Uitagenda
-on a phone: Filter (Lijst/Kaart, Regio), ⓘ (the intro) and ⋯ (Mijn
-agenda, Openbare uitagenda) in the header, so the tabs and one row of kinds
+on a phone: Filter (Lijst/Kaart, Regio) and ⋯ (Mijn
+agenda, Openbare uitagenda) in the header, with *Hoe werkt dit?* as the one
+way to its explanation (F24: the former ⓘ intro joined `help.sceneUitagenda`), so the tabs and one row of kinds
 come before the list. Grepen, a tool of Oefenen, has the object header
 with back to Oefenen.
 
