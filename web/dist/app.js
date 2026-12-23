@@ -14759,7 +14759,7 @@ a.sdCard:hover{border-color:var(--at)}
 .prcol.off{display:none}
 #avWrap:has(.prwrap){max-width:none;padding:0;display:block}
 #prMake{max-width:760px;margin:0 auto}
-.prtick{display:flex!important;gap:8px;align-items:flex-start;min-height:44px;width:100%;box-sizing:border-box;grid-column:1/-1}.prtick input{margin-top:3px;flex:none}.prtick span{flex:1;min-width:0}
+.prtick{display:flex!important;gap:8px;align-items:center;min-height:44px;width:100%;box-sizing:border-box;grid-column:1/-1}.prtick input{margin:0;flex:none}.prtick span{flex:1;min-width:0}
 @media(min-width:1000px){.prwrap{max-width:1500px}.prtabs{display:none}.prcols{grid-template-columns:5fr 4fr 4fr;align-items:start}.prcol.off{display:grid}}
 .prrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .prrows{list-style:none;margin:0;padding:0;display:grid;gap:4px}
