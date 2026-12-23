@@ -2024,6 +2024,11 @@ export const JOURNEYS = c => {
       start: `/p/${c.slug}`, steps: [], goal: '#gigs li.show' }),
     J('vis-ics', 'bezoeker', 'rare', 'phone', "Put the band's gigs in my calendar", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug} → agenda (.ics)', act: true,
       start: `/p/${c.slug}`, steps: [], goal: 'a[href$="/agenda.ics"]' }),
+    // S83 (A1 1B): the fan from the group chat puts one gig in their calendar from its own row.
+    J('fan-optreden-agenda', 'bezoeker', 'rare', 'phone', 'From the band link in WhatsApp: when do they play, put that gig in my calendar', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, who: 'R9',
+      home: '/p/{slug} → the gig row → In je agenda zetten (that gig alone)', act: true,
+      start: `/p/${c.slug}`, steps: [], goal: '#gigs li.show .gigacts a[href*="/agenda.ics?id="]',
+      trigger: { kind: 'a link shared in WhatsApp', path: `/p/${c.slug}`, steps: [] } }),
     J('vis-fan', 'bezoeker', 'rare', 'phone', 'Ask to become aanhang', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug} → Aanhang worden', act: true,
       start: `/p/${c.slug}`, steps: [], goal: '#fanJoin' }),
     J('vis-uitagenda', 'bezoeker', 'rare', 'desk', "What's on at this server's bands?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: '/uitagenda',

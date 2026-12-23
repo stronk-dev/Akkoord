@@ -87,7 +87,7 @@ h2{font-size:clamp(24px,2.4vw,32px);letter-spacing:-.045em;line-height:1.18}
 .live h2,.players h2,.names h2{margin-bottom:20px}
 .timeline{list-style:none;padding:0;margin:0;position:relative}
 .timeline:before{content:"";position:absolute;left:31px;top:12px;bottom:12px;border-left:2px dashed var(--line)}
-.show{position:relative;display:grid;grid-template-columns:64px 1fr;gap:16px;align-items:center;padding-block:10px}
+.show{position:relative;display:grid;grid-template-columns:64px 1fr;gap:16px;align-items:start;padding-block:10px}
 .show>div{display:grid;gap:2px;min-width:0}
 .when{display:grid;justify-items:center;width:64px;padding:6px 0;border-radius:12px;background:var(--ink);color:var(--cream);line-height:1.1;position:relative}
 .show:first-child .when{background:var(--orange);color:#151c19}
@@ -95,6 +95,11 @@ h2{font-size:clamp(24px,2.4vw,32px);letter-spacing:-.045em;line-height:1.18}
 .show>div b{font-size:20px;letter-spacing:-.03em}
 .show span,.muted{color:#4d5e59}
 .calendar{display:inline-flex;gap:9px;align-items:center;font-weight:650;min-height:44px}
+.gigacts{display:flex;flex-wrap:wrap;gap:4px 8px;margin:4px 0 0}
+.gigacts a{display:inline-flex;gap:6px;align-items:center;min-height:44px;padding:0 14px 0 10px;border:1px solid var(--line);border-radius:22px;background:#fffdf6;font-weight:650;font-size:15px;text-decoration:none}
+.gigacts a:hover,.gigacts a:focus-visible{border-color:var(--ink)}
+.gigacts svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.show>div b a{text-decoration:underline;text-decoration-thickness:1px}
 .recording{padding:16px 0;border-top:1px solid var(--line)}
 .recording:first-child{padding:20px;background:#1a3834;color:var(--cream);border-radius:16px;color-scheme:dark;margin-bottom:12px;border:0}
 .recording:first-child .stamp{color:var(--mint)}
@@ -179,8 +184,9 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <audio controls preload="none" aria-label="{{t "pub.listenTo" "name" .Name}}" src="{{.Src}}"></audio></li>{{end}}</ul></section>{{end}}
 {{if .Gigs}}<section id="gigs" class="live"><h2>{{t "pub.p.gigs"}}</h2><ol class="timeline">{{range .Gigs}}<li class="show">
 <time class="when" aria-hidden="true"><small>{{.Weekday}}</small><b>{{.Day}}</b><small>{{.Month}}</small></time>
-<div><b>{{if .Place}}{{.Place}}{{else}}{{t "pub.p.gig"}}{{end}}</b>
-<span>{{.Date}} · {{.Time}}{{if .With}} · {{t "pub.p.with" "with" .With}}{{end}}</span></div></li>{{end}}</ol>
+<div><b>{{if .Night}}<a href="{{.Night}}">{{if .Place}}{{.Place}}{{else}}{{t "pub.p.gig"}}{{end}}</a>{{else if .Place}}{{.Place}}{{else}}{{t "pub.p.gig"}}{{end}}</b>
+<span>{{.Date}} · {{.Time}}{{if .With}} · {{t "pub.p.with" "with" .With}}{{end}}</span>
+<p class="gigacts"><a href="{{.ICS}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v5m8-5v5"/></svg>{{t "pub.g.ics"}}</a>{{if .Watch}}<a href="{{.Watch}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></svg>{{.WatchLabel}}</a>{{end}}</p></div></li>{{end}}</ol>
 <a class="calendar" href="/p/{{.Slug}}/agenda.ics"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>{{t "pub.p.ics"}}</a></section>{{end}}
 </div>{{end}}
 {{if .Nights}}<section class="nights program-full" id="fotos" aria-labelledby="fotosH" style="margin-top:clamp(28px,4vw,48px)"><h2 id="fotosH">{{t "pub.p.nightPhotos"}}</h2>
