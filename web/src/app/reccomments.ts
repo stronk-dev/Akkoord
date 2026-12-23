@@ -499,8 +499,8 @@ export const COMMENT_CSS = `
 .rcd .rgh{position:absolute;top:50%;transform:translate(-50%,-50%);font:600 11px Inter,system-ui,sans-serif;color:var(--mut);border:1px dashed var(--mut);border-radius:9px;padding:2px 6px;background:var(--bg);white-space:nowrap;font-variant-numeric:tabular-nums}
 .rcd .rcdp{position:absolute;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);border:2px dashed var(--acc);border-radius:50%;background:color-mix(in srgb,var(--acc) 14%,var(--bg))}
 .rcd .rcdr{position:absolute;top:2px;bottom:2px;border:2px dashed var(--acc);border-radius:8px;background:color-mix(in srgb,var(--acc) 16%,transparent)}
-.rcd .rgrip{display:none;position:absolute;top:50%;width:30px;height:48px;transform:translate(-50%,-50%);pointer-events:auto;cursor:ew-resize;touch-action:none;border-radius:9px;background:var(--acc);box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.rcd .rgrip::before{content:"";position:absolute;inset:14px 11px;border-inline:2px solid color-mix(in srgb,var(--bg) 85%,transparent)}
+.rcd .rgrip{display:none;position:absolute;top:50%;width:30px;height:48px;transform:translate(-50%,-50%);pointer-events:auto;cursor:ew-resize;touch-action:none}
+.rcd .rgrip::before{content:"";position:absolute;left:50%;top:50%;width:10px;height:32px;transform:translate(-50%,-50%);border-radius:5px;background:var(--acc);box-shadow:0 0 0 2px var(--bg),0 1px 4px rgba(0,0,0,.35)}
 .rcd .rcdr.grips .rgrip{display:block}.rcd .rgrip[data-grip=at]{left:0}.rcd .rgrip[data-grip=end]{left:100%}
 .rcf.rcbar{display:grid;gap:4px;max-width:1400px;margin:2px 0 8px;border:1px solid var(--line);border-radius:10px;padding:4px 6px;background:var(--bg);color:var(--ink)}
 .rcbar:focus-within{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 25%,transparent)}
@@ -512,6 +512,7 @@ export const COMMENT_CSS = `
 .rcst{display:inline-flex;align-items:center;gap:2px}.rcst b{padding:0 2px}
 .rcst .rcstep{min-width:36px;padding:0}.rcst .rcstep[data-d="-1"]::before{content:"−"}.rcst .rcstep[data-d="1"]::before{content:"+"}
 @media (hover:none){.rcd .rgh{display:none}}
+@media (max-width:600px){.rcb2>.rcst{flex:1 1 100%;justify-content:space-between}}
 .rcms,.rcr{list-style:none;padding:0;margin:6px 0;display:grid;gap:8px;max-width:820px}
 .rcr{margin:4px 0 0;gap:6px}
 .rcms>li,.rcr>li{display:flex;gap:8px;align-items:flex-start}
