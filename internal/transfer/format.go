@@ -83,7 +83,8 @@ type setlist struct {
 	Items []slot `json:"items"`
 }
 
-// A slot names a song root, or is a break (no song).
+// A slot names a song root, or is a break (no song). Capo and BPM keep the
+// set body's distinction between "not set" and an explicit value (V08).
 type slot struct {
 	Song      int64  `json:"song,omitempty"`
 	Version   int64  `json:"version,omitempty"`
@@ -92,8 +93,8 @@ type slot struct {
 	Medley    string `json:"medley,omitempty"`
 	Note      string `json:"note,omitempty"`
 	Transpose int    `json:"transpose,omitempty"`
-	Capo      int    `json:"capo,omitempty"`
-	BPM       int    `json:"bpm,omitempty"`
+	Capo      *int   `json:"capo,omitempty"` // nil: the song's own capo; 0: none (the set body's own rule)
+	BPM       *int   `json:"bpm,omitempty"`  // nil: the version's tempo
 }
 
 // Band grips of one arrangement (Song) or of the band (Song 0). Personal
