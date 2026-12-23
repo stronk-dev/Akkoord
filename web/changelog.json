@@ -9,6 +9,55 @@
     ]
   },
   {
+    "id": "2026-12-23-tekenen-blad",
+    "date": "2026-12-23",
+    "title": "Tekenen en het blad verbergen: weer één tik",
+    "items": [
+      "Tekenen staat weer als knop naast Opmaak bij elk liedje, ook op de telefoon. Eén tik en je tekent met je vinger of muis op het blad; nog een tik en de pen gaat weg. Met een stylus teken je zoals altijd meteen.",
+      "Bewerk je aan een groot scherm, dan staat Blad naast Bewerken: één tik verbergt het blad rechts en de tekst krijgt de hele breedte, nog een tik en het blad is terug.",
+      "Het potlood betekent alleen nog Tekenen. Gegevens van een liedje open je met de i (of de duur) naast Bezetting."
+    ]
+  },
+  {
+    "id": "2026-12-23-voorstel-invaller",
+    "date": "2026-12-23",
+    "title": "Een voorstel van een invaller of coach",
+    "items": [
+      "Val je in of ben je coach? Een andere toonsoort die je in Proberen hebt geprobeerd, geef je met Als voorstel aan de band aan de leden. Alleen de leden en jij zien het.",
+      "Het gaat alleen door als een lid akkoord geeft en niemand bezwaar maakt. Geen antwoord telt niet mee."
+    ]
+  },
+  {
+    "id": "2026-12-23-programma",
+    "date": "2026-12-23",
+    "title": "Een middag met meerdere bands: een programma voor de commissie",
+    "items": [
+      "Op /avond staat nu Programma maken: een buurtcommissie, studentenvereniging of café zet zelf een middag of avond met meerdere bands neer, zonder account en op elke server, ook zonder bemiddelaar.",
+      "Tijdschema: tijden verdelen met een ombouw naar keuze, eigen onderdelen zoals de loterij, soundchecks (laatste band eerst) en een waarschuwing als iets overlapt. Per optreden maak je een uitnodiging met de tekst voor een DM.",
+      "Een band zonder Akkoord zegt ja met twee namen. Een lid van een band op Akkoord zegt ja voor de band: het optreden staat meteen als voorstel in de planner, met het hele programma bij de afspraak en alleen jullie eigen gage.",
+      "Vrijwilligers zetten hun naam bij een taak via één groepslink, ook voor een ander, met reserve als het vol is. De namen gaan de dag erna om 12:00 weg.",
+      "Een draaiboek-link voor wie het geluid doet of het café, Uitloop op de dag zelf op elke pagina, een commissielink voor medeorganisatoren en Volgend jaar opnieuw. Zoek een band voor ons kan alleen als de server een bemiddelaar heeft."
+    ]
+  },
+  {
+    "id": "2026-12-23-rechtstreeks-verhuizen",
+    "date": "2026-12-23",
+    "title": "Verhuizen zonder bestanden heen en weer",
+    "items": [
+      "Beheer je een server en verhuist er een band van of naar je toe? Vul allebei het adres van de andere server in, dan gaat elke stap met één tik rechtstreeks: de verhuisbrief, de bundel en de bewijzen terug. De codes die een lid voorleest blijven nodig, en lukt het niet, dan werken de bestanden zoals eerst.",
+      "Volgt iemand jullie band per e-mail en verhuist de band? Dan krijgt die nog één laatste mail met jullie openbare pagina op de nieuwe server, en daarna is het adres hier gewist. Adressen gaan nooit mee."
+    ]
+  },
+  {
+    "id": "2026-12-23-verhuizen-in-de-app",
+    "date": "2026-12-23",
+    "title": "Je band verhuizen naar een andere Akkoord-server",
+    "items": [
+      "Gaat je band naar een andere server, bijvoorbeeld die van een bandlid? Vraag het aan via Band → Instellingen → Verhuizen. Je ziet wat er meegaat en wat hier blijft, een tweede lid geeft akkoord en iedereen ziet in de balk wanneer het gebeurt.",
+      "Op de nieuwe server kijkt een lid of alles er is: Klopt, hier verder of Klopt niet, terug. Een wijziging die nog op je apparaat stond neem je mee met Meenemen, en oude links maak je met één tik opnieuw."
+    ]
+  },
+  {
     "id": "2026-12-23-proberen",
     "date": "2026-12-23",
     "title": "Eerst proberen, dan voor de band",

@@ -112,6 +112,7 @@ type Event struct {
 	Details *GigDetails `json:"details,omitempty"`
 	// Mediated: the mediated evening (mediation.go) this gig came from.
 	Mediated     int64  `json:"mediated,omitempty"`
+	Programme    string `json:"programme,omitempty"` // the committee programme's name (programme.go), when Mediated is one
 	Agreement    string `json:"agreement,omitempty"` // a direct gig or a chosen band gets its own card
 	AgreementRev int64  `json:"agreement_rev,omitempty"`
 
@@ -659,7 +660,8 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
         coalesce((SELECT l.set_end FROM evening_lines l WHERE a.role='gekozen' AND l.request_id=a.request_id
           AND l.workspace_id=e.workspace_id AND l.party='band' AND l.cancelled_at IS NULL LIMIT 1),''),
          coalesce(sb.display_name, ''),coalesce((SELECT hub_kind FROM social_events WHERE event_id=e.id),''),
-        coalesce((SELECT s.id FROM event_series s WHERE s.id=e.series_id AND s.cadence='weekly' AND s.workspace_id=e.workspace_id),0)
+        coalesce((SELECT s.id FROM event_series s WHERE s.id=e.series_id AND s.cadence='weekly' AND s.workspace_id=e.workspace_id),0),
+        CASE WHEN r.mode='programma' THEN coalesce(nullif(r.title,''),r.town,'') ELSE '' END
         FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
 		LEFT JOIN evening_asks a ON a.event_id=e.id AND a.workspace_id=e.workspace_id
         LEFT JOIN evening_requests r ON r.id=a.request_id
@@ -673,7 +675,7 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 	for rows.Next() {
 		var e Event
 		var details, setEnd string
-		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated, &e.Agreement, &e.AgreementRev, &setEnd, &e.StateBy, &e.SceneKind, &e.WeeklySeries); err != nil {
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated, &e.Agreement, &e.AgreementRev, &setEnd, &e.StateBy, &e.SceneKind, &e.WeeklySeries, &e.Programme); err != nil {
 			return nil, err
 		}
 		e.Details = parseDetails(details)

@@ -375,7 +375,7 @@ function tryHtml(): string {
     : t.kept && !online ? `${msg('setlist.tryWaiting')}${what} · ${esc(n)}`
     : t.kept ? `${msg('setlist.tryAsk')} <span class="trywhat">${msg('setlist.tryWhatPlain')} · </span>${esc(n)}`
     : `${msg('setlist.try')}${what} · ${esc(n)}`;
-  const go = t.stale ? `<button class="pri" data-a="tryretry">${msg('setlist.tryRetry')}<span class="trywhat">${msg('setlist.tryRetryWhere')}</span></button>`
+  const go = t.stale ? `<button class="pri tryRetry" data-a="tryretry">${msg('setlist.tryRetry')}</button>`
     : t.kept && !online ? ''
     : `<button class="pri" id="lTryApply" data-a="tryapply"${t.saving ? ' disabled' : ''}>${msg(online ? 'setlist.tryApply' : 'setlist.tryApplyOffline')}</button>`;
   return `<div class="trybar" id="lTry" role="region" aria-label="${esc(msg('setlist.tryRegion'))}"><span class="tryt" role="status">${label}</span><button id="lTryBack" data-a="tryback">${icon('back')} ${msg('login.back')}</button>${go}</div>`;
@@ -434,7 +434,8 @@ const whenPick = (s: SetDoc) => { const w = whenOfSet(s, today(), cur === s ? se
 const whenLine = (s: SetDoc) => { const w = whenPick(s); return [fmtDate(w.date), w.place] };
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== today().slice(0, 4) ? { year: 'numeric' as const } : {}) });
 /** "Optreden za 26 dec · 20:30 · De Kelder" */
-const gigLabel = (g: SetGig) => [`${eventName(g.kind) ?? g.kind} ${shortDay(g.day)}`, g.start, g.place].filter(Boolean).join(' · ');
+const gigParts = (g: SetGig) => [`${eventName(g.kind) ?? g.kind} ${shortDay(g.day)}`, g.start, g.place].filter(Boolean) as string[];
+const gigLabel = (g: SetGig) => gigParts(g).join(' · ');
 /** The phone header's line: the appointment's day, time and place (the link itself sits under the order), else the set's own. */
 const gigSub = (c: SetDoc) => { const g = gigOfSet(c.events, today(), cur === c ? setEvent() : 0); return g ? [shortDay(g.day), g.start ?? '', g.place ?? ''] : whenLine(c) };
 /** A lid links a set to an appointment (the planner's own setlist field, on the appointment). */
@@ -447,7 +448,7 @@ const mayLink = (c: SetDoc) => !!app.me && !!c.id && may('beheer');
  */
 function gigHtml(c: SetDoc, fromEvent: number) {
   const g = gigOfSet(c.events, today(), fromEvent);
-  if (g) return `<a id="lGig" class="lgig" href="${esc(afspraakPath(g.id))}" data-tip="${esc(msg('setlist.gigOpen'))}">${icon('calendar')}<span>${esc(gigLabel(g))}</span>${icon('right')}</a>`;
+  if (g) return `<a id="lGig" class="lgig" href="${esc(afspraakPath(g.id))}" data-tip="${esc(msg('setlist.gigOpen'))}">${icon('calendar')}<span>${gigParts(g).map(x => `<span class="lgp">${esc(x)}</span>`).join(' · ')}</span>${icon('right')}</a>`;
   const old = [fmtDate(c.date), c.place].filter(Boolean).join(' · ');
   const link = mayLink(c) ? `<button type="button" class="sm lgigadd" data-a="linkgig" data-tip="${esc(msg('setlist.linkGigHint'))}">${icon('calendar')} ${msg('setlist.linkGig')}</button>` : '';
   return old || link ? `<div id="lGig" class="lgig none">${old ? `<span class="small">${esc(old)}</span>` : ''}${link}</div>` : '';
@@ -1391,7 +1392,7 @@ const PHONE_CSS = `
 #lTry button{min-height:40px}
 .setl.trying #lItems{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:2px;border-radius:10px}
 .litems>li.tryadd{background:color-mix(in srgb,#d9a400 14%,var(--card));box-shadow:inset 4px 0 0 #d9a400}
-@media(max-width:600px){#lTry{gap:6px;padding:6px}#lTry .tryt{order:0;flex-basis:100%;font-size:13px;line-height:1.3}#lTry .trywhat{display:none}#lTry button{min-height:44px;padding-inline:10px;white-space:nowrap}#lTryBack{flex:0 0 auto}#lTry .pri{flex:1 1 auto}}
+@media(max-width:600px){#lTry{gap:6px;padding:6px}#lTry .tryt{order:0;flex-basis:100%;font-size:13px;line-height:1.3}#lTry .trywhat{display:none}#lTry button{min-height:44px;padding-inline:10px;white-space:nowrap}#lTryBack{flex:0 0 auto}#lTry .pri{flex:1 1 auto}#lTry .tryRetry{white-space:normal;line-height:1.2}}
 .lplay .lklaar{display:none}
 /* A medley (E88): one numbered line above its songs, which hang under it on one accent bar. */
 .litems>li.lmed{display:grid;grid-template-columns:subgrid;align-items:center;column-gap:8px;background:color-mix(in srgb,var(--acc) 7%,var(--card));border-left:4px solid var(--acc);border-bottom-left-radius:0}
@@ -1421,6 +1422,8 @@ const PHONE_CSS = `
 a.lgig{flex-wrap:nowrap;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;text-decoration:none;font-weight:600;cursor:pointer;flex:0 1 auto}
 a.lgig:hover{border-color:var(--acc)}
 a.lgig span{min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
+/* Day, time and place each stay whole: a narrow link wraps between them, never inside one (S69). */
+a.lgig .lgp{display:inline-block;max-width:100%}
 a.lgig>.ic:first-child{color:var(--acc)}
 a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
 .lchanged{display:flex;align-items:flex-start;gap:8px;margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--acc) 9%,var(--card));max-width:1200px}

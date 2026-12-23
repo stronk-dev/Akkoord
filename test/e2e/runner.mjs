@@ -64,7 +64,8 @@ const JOBS = {
   // A short "net nog hier" grace and away limit, so the script can wait them out.
   presence:       { est: 75, server: ['-presence-grace', '8s', '-presence-away', '14s'], setup: c => [c.newBand('Hierband'), c.direct(1)] },
   editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
-  proberen:       { est: 25, setup: c => [c.newBand('Proberband'), c.direct(1)] },
+  // Vera and Dirk join too and become invaller and coach (by sqlite3) for Als voorstel aan de band (S66).
+  proberen:       { est: 40, setup: c => [c.newBand('Proberband'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   play:           { est: 10,  setup: c => [c.newBand('Speelband')] },
   // The machine link on a loopback port; the script links a machine identity (fakemachine.mjs).
   jobs:           { est: 12, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Testband'), c.bin, c.db, c.addr, c.newBand('Tweede band')] },
@@ -175,6 +176,8 @@ const JOBS = {
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   // Moving a band (V10): this server is the old one; the script starts the new one at port+13 and runs `akkoord move-band` on both.
   verhuizen:      { est: 90, setup: c => [c.newBand('De Lantaarns'), c.bin, c.db, c.addr] },
+  // A move needs each server's own origin (-public-url).
+  verhuizenapp:   { est: 150, server: c => ['-public-url', c.base, '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Lantaarns'), c.bin, c.db, c.addr, c.db + '.mail'] },
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
@@ -207,6 +210,7 @@ const JOBS = {
   i18n:           { est: 75, server: ['-fake-frameworks'], setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   jam:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
   bemiddeling:    { est: 45,  setup: c => [c.newBand('De Kraaien'), c.newBand('Bluesbus'), c.newBand('Bemiddelband'), c.bin, c.db] },
+  programma:      { est: 90,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
   invaller:       { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.direct(4), c.bin, c.db] } },
   repertoire:     { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
   // Hoe werkt dit? per place (help.ts): Anna's and Ada's new bands, Bas by a direct link into Anna's.

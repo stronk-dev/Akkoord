@@ -196,3 +196,54 @@ func (s *Store) MailFollowDelivered(ctx context.Context, id int64, refused bool)
 	}
 	s.DB.ExecContext(ctx, `UPDATE mail_follows SET failures = 0 WHERE id = ? AND failures != 0`, id)
 }
+
+// MovedFollow is a follower of a band that moved, waiting for its last mail.
+type MovedFollow struct {
+	ID            int64
+	Move, Band    string
+	Address, Lang string
+	Lookup        []byte
+	Link          string
+	Queued        int64
+}
+
+// MovedFollowKeep: a last mail that cannot go (no mail relay, refused for
+// now) is given up after this; the address goes either way.
+const MovedFollowKeep = 30 * 24 * time.Hour
+
+// MovedFollows: the last mails still to send (expired ones deleted first).
+func (s *Store) MovedFollows(ctx context.Context) ([]MovedFollow, error) {
+	s.SweepMovedFollows(ctx)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, move, band, address, lang, lookup, link, queued_at FROM mail_follow_moved ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MovedFollow
+	for rows.Next() {
+		var f MovedFollow
+		if err := rows.Scan(&f.ID, &f.Move, &f.Band, &f.Address, &f.Lang, &f.Lookup, &f.Link, &f.Queued); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// MovedFollowOf is one queued last mail.
+func (s *Store) MovedFollowOf(ctx context.Context, id int64) (MovedFollow, bool) {
+	var f MovedFollow
+	err := s.DB.QueryRowContext(ctx, `SELECT id, move, band, address, lang, lookup, link, queued_at FROM mail_follow_moved WHERE id = ?`, id).
+		Scan(&f.ID, &f.Move, &f.Band, &f.Address, &f.Lang, &f.Lookup, &f.Link, &f.Queued)
+	return f, err == nil
+}
+
+// DropMovedFollow deletes a follower's address after the last mail.
+func (s *Store) DropMovedFollow(ctx context.Context, id int64) {
+	s.DB.ExecContext(ctx, `DELETE FROM mail_follow_moved WHERE id = ?`, id)
+}
+
+// SweepMovedFollows deletes the addresses whose last mail could not go in time.
+func (s *Store) SweepMovedFollows(ctx context.Context) {
+	s.DB.ExecContext(ctx, `DELETE FROM mail_follow_moved WHERE queued_at < ?`, now()-int64(MovedFollowKeep/time.Second))
+}

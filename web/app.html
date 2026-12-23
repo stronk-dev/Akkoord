@@ -18,7 +18,7 @@
 /* Self-hosted (web/fonts, SIL OFL 1.1): no font request leaves this server. */
 @font-face{font-family:Inter;font-style:normal;font-weight:400 800;font-display:swap;src:url("/assets/inter.woff2") format("woff2")}
 @font-face{font-family:Archivo;font-style:normal;font-weight:500 800;font-display:swap;src:url("/assets/archivo.woff2") format("woff2")}
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#e4dfd8,#2e2b28);--card:light-dark(#f6f3ef,#1c1a18);--acc:#e2462c;--accent-text:light-dark(#ae301c,#ff8e78);--action:#c33620;--sup:light-dark(#1f45c7,#7f9cff);--sup-fill:#1f45c7;--wood:#2a1d16;--desk:light-dark(#ebe6df,#0b0a09);--ok:light-dark(#2a7346,#5cc27a);--ok-fill:#2a7346;--maybe:light-dark(#8a6700,#e0b840);--warn:light-dark(#a8481a,#f08a5d)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#e4dfd8,#2e2b28);--card:light-dark(#f6f3ef,#1c1a18);--acc:#e2462c;--accent-text:light-dark(#ae301c,#ff8e78);--action:#c33620;--sup:light-dark(#1f45c7,#7f9cff);--note:light-dark(#2f5fa7,#93baff);--sup-fill:#1f45c7;--wood:#2a1d16;--desk:light-dark(#ebe6df,#0b0a09);--ok:light-dark(#2a7346,#5cc27a);--ok-fill:#2a7346;--maybe:light-dark(#8a6700,#e0b840);--warn:light-dark(#a8481a,#f08a5d)}
 /* Keep fixed controls inside the visible glass, including in standalone mode.
    --vv-* is zero unless a software keyboard shifts the visual viewport. */
 :root{
@@ -259,7 +259,6 @@ svg.ak-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
 .inking .ak-page{touch-action:none;cursor:crosshair}
 .inking .ak-b{outline:1.5px dashed #2f5fa766;outline-offset:3px;border-radius:2px}
 .inking .ak-c[data-c],.inking .ak-dg{pointer-events:none}
-#pInk{min-height:32px;min-width:32px;padding:0 6px}
 #pInk.on,#stageInk.on{background:var(--action);color:#fff}
 #inkBar{position:fixed;left:var(--safe-center);width:max-content;transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:8px 10px;box-shadow:0 8px 28px #0003;max-width:calc(var(--safe-w) - 20px)}
 #inkBar[hidden]{display:none}
@@ -540,7 +539,7 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
 .stitle{display:flex;flex-direction:column;flex:1;min-width:0}
 #vReh .rwrap>:empty{display:none}
-#pEdit[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#pEdit[aria-pressed=true],#pPrev[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 
 #sFiles:empty{display:none}
 #sFiles,#sFiles button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
@@ -722,7 +721,7 @@ textarea#src.tooling{cursor:crosshair;caret-color:transparent}
 .fillpane .fpair .fnew{display:block;color:var(--accent-text);font-weight:700}
 .fillpane .fpair [data-adjust]{padding:4px;min-width:40px;min-height:44px;background:transparent;border:0}
 #vSongs.trying #edSaved{display:none}
-@media(max-width:600px){#tryBar{gap:6px;padding:6px;flex-wrap:wrap}#tryBar #tryT{font-size:12px;line-height:1.25;order:-3;flex:1 1 0}#tryBar #tryPropose{order:-2;flex:0 0 auto;min-height:44px}#tryBar::after{content:'';order:-1;flex:0 0 100%;height:0;margin-top:-6px}#tryBar button{padding-inline:8px;min-height:44px}#tryBar #tryBack,#tryBar #tryApply{flex:1 1 40%}#tryBar .tryWat{display:none}}
+@media(max-width:600px){#tryBar{gap:6px;padding:6px;flex-wrap:wrap}#tryBar #tryT{font-size:12px;line-height:1.25;order:-3;flex:1 1 0}#tryBar #tryPropose{order:-2;flex:0 0 auto;min-height:44px}#tryBar::after{content:'';order:-1;flex:0 0 100%;height:0;margin-top:-6px}#tryBar button{padding-inline:8px;min-height:44px}#tryBar #tryBack,#tryBar #tryApply{flex:1 1 40%}#tryBar .tryWat{display:none}#tryBar #tryApply.tryRetry{white-space:normal;line-height:1.2}}
 .fillpane .fnone{display:flex;gap:6px;align-items:center;color:var(--mut)}
 .fillpane .fkept{padding:0 12px 12px;color:var(--mut)}.fillpane .fkept ul{margin:4px 0;padding-left:18px}
 .fillpane .fstale{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -877,7 +876,6 @@ textarea#src:focus-visible{outline:none}
 /* A tall screen: the weeks take the height (J68), up to about one screen, so a long list beside never stretches them. */
 .plmonth{align-self:stretch;display:flex;flex-direction:column}
 .plmonth>.plgrid{flex:1 0 auto;grid-template-rows:min-content;grid-auto-rows:auto;align-content:stretch;max-height:max(900px,calc(100dvh - 180px))}
-.plmonth>.plgrid.hasgone{grid-template-rows:min-content min-content}
 @media(min-width:1180px){.plbody{grid-template-columns:minmax(0,1fr) minmax(400px,560px);gap:22px;align-content:stretch}}
 @media(min-width:1280px){body.insp-open .plbody{grid-template-columns:minmax(0,1fr)}body.insp-open #plList{display:none}}
 .plhead{display:grid;gap:8px;margin-bottom:10px}.plhead .agseg{margin:0}
@@ -910,25 +908,29 @@ textarea#src:focus-visible{outline:none}
 .pday:has(.dn:focus-visible){outline:3px solid var(--sup);outline-offset:2px;z-index:1}
 .pday .dnn{line-height:19px;padding:0 3px;border-radius:6px}
 .pday .dno{margin-left:auto;display:inline-flex;align-items:center;gap:1px;font-size:11.5px;font-weight:600;color:var(--sup);opacity:0;line-height:19px}.pday .dno .ic{width:12px;height:12px}
-@media(hover:hover){.pday:hover{background:color-mix(in srgb,var(--sup) 7%,var(--card));box-shadow:inset 0 0 0 2px var(--sup)}.pday:hover .dno{opacity:1}}
-.pday:has(:is(.dn,.pp):active){background:color-mix(in srgb,var(--ink) 9%,var(--card));transform:scale(.97)}
-@media(prefers-reduced-motion:reduce){.pday{transition:none}.pday:has(:is(.dn,.pp):active){transform:none}}
+/* The day opens from its date and the space around the parts; a part is a button of its own that flips my answer (S74). */
+@media(hover:hover){.pday:hover:not(:has(.pp:hover)){background:color-mix(in srgb,var(--sup) 7%,var(--card));box-shadow:inset 0 0 0 2px var(--sup)}.pday:hover:not(:has(.pp:hover)) .dno{opacity:1}}
+.pday:has(.dn:active){background:color-mix(in srgb,var(--ink) 9%,var(--card));transform:scale(.97)}
+@media(max-width:700px){.pday:has(.pp:active){background:color-mix(in srgb,var(--ink) 9%,var(--card));transform:scale(.97)}}
+@media(prefers-reduced-motion:reduce){.pday{transition:none}.pday:has(:is(.dn,.pp):active){transform:none}#plGrid .pp:active{transform:none}}
 .pday.today .dnn{background:#b3321f;color:#fff}
 .pday.out{background:transparent;border-style:dashed}.pday.out .dnn{color:var(--mut)}
-.pday.past{background:transparent;border-style:dashed;min-height:46px}.pday.past .dnn{color:var(--mut);font-weight:500}
+.pday.past{border-style:dashed;background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--mut) 16%,transparent) 6px 7.5px),color-mix(in srgb,var(--line) 28%,transparent)}.pday.past .dnn{color:var(--mut);font-weight:500}
 .pday.sel{outline:3px solid var(--sup);outline-offset:1px}
 /* A part: its name and appointment on one line, the faces of who can (and, grey with a red ×, who cannot) on the next. */
 .pp{--lv:0%;position:relative;z-index:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:3px;min-height:44px;padding:3px 5px;border-radius:7px;border:1px solid transparent;font:inherit;font-size:11.5px;line-height:1.3;color:var(--mut);text-align:start;cursor:pointer;
   background:color-mix(in srgb,var(--ok-fill) calc(var(--lv) * .22),color-mix(in srgb,var(--line) 45%,var(--card)))}
 .pp:not(.ok){--mut:light-dark(#4f4943,#c9c1b7)}
-.pp:hover{border-color:var(--ink)}
+#plGrid .pp:hover{border-color:var(--ink);background-image:linear-gradient(color-mix(in srgb,var(--sup) 13%,transparent),color-mix(in srgb,var(--sup) 13%,transparent))}
+#plGrid .pp:active{background-image:linear-gradient(color-mix(in srgb,var(--ink) 20%,transparent),color-mix(in srgb,var(--ink) 20%,transparent));transform:scale(.96)}
+.pp .me{display:inline-flex;flex:none}.pp .me .ic{width:14px;height:14px}.pp .me.auto{outline:1.5px dashed currentColor;outline-offset:1px;border-radius:50%}
 .pp:focus-visible{outline:2px solid var(--sup);outline-offset:1px;z-index:2}
 .pp .pl{flex:none;min-width:20px}
 .pp :is(.plcf,.why){flex-basis:100%;min-width:0}
 .pp.ok{background:color-mix(in srgb,var(--ok-fill) 16%,var(--card));color:var(--ok);font-weight:600}
 .pp.has-ev{background:color-mix(in srgb,var(--sup-fill) 12%,var(--card));color:var(--sup);font-weight:600}
 /* The reason is short and whole (S61): beside the part on one line where it fits, on its own line under it where it does not; never cut. */
-.pp.s-fade{background:transparent;border:1px dashed var(--line);min-height:24px;row-gap:0;font-weight:400}
+.pp.s-fade{background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--mut) 18%,transparent) 6px 7.5px),color-mix(in srgb,var(--line) 30%,transparent);border:1px dashed var(--line);row-gap:0;font-weight:400}
 .pp.s-fade .why{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;hyphens:auto;font-size:10.5px}
 .pp .cnt{display:none;margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}.pp .cnt.show{display:inline}
 .plcf{display:inline-flex;align-items:center;flex-wrap:nowrap;overflow:hidden}
@@ -1031,8 +1033,8 @@ textarea#src:focus-visible{outline:none}
 .plform .seg button{flex:1;min-width:0;padding-inline:4px;white-space:normal}
 .plform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 @media (max-width:700px){:is(#vAgenda,#vPlan)>:is(.agwrap,.plwrap){padding:10px 6px 30px}#vAgenda>.agwrap{padding-inline:12px}.plgrid{gap:3px}
-  .pday{min-height:58px;padding:23px 3px 3px;gap:3px;border-radius:8px}.pday .dn{justify-content:center;padding:4px 2px;font-size:13px}.pday .dno{display:none}.pday.past{min-height:40px}
-  .plgrid .pp{min-height:8px;height:8px;padding:0;border-radius:4px;border:1px solid transparent;background:color-mix(in srgb,var(--ok-fill) var(--lv),light-dark(#e2dcd3,#34302c))}.plgrid .pp>*{display:none!important}.plgrid .pp.ok{background:var(--ok-fill)}.plgrid .pp.has-ev{background:var(--sup-fill)}.plgrid .pp.s-fade{background:transparent;border:1px dashed var(--mut);min-height:8px}.plhide{display:none}
+  .pday{min-height:58px;padding:23px 3px 3px;gap:3px;border-radius:8px}.pday .dn{justify-content:center;padding:4px 2px;font-size:13px}.pday .dno{display:none}
+  .plgrid .pp{min-height:8px;height:8px;padding:0;border-radius:4px;border:1px solid transparent;background:color-mix(in srgb,var(--ok-fill) var(--lv),light-dark(#e2dcd3,#34302c))}.plgrid .pp>*{display:none!important}.plgrid .pp.ok{background:var(--ok-fill)}.plgrid .pp.has-ev{background:var(--sup-fill)}.plgrid .pp.s-fade{background:repeating-linear-gradient(45deg,transparent 0 3px,color-mix(in srgb,var(--mut) 45%,transparent) 3px 4.5px);border:1px dashed var(--mut);min-height:8px}.plhide{display:none}
   .pday .kc{display:block;font-size:10px;line-height:1;color:var(--mut);text-align:center;pointer-events:none;min-height:10px}.pday .nd{display:block;position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#c33620;pointer-events:none;z-index:1}.pwd{font-size:11px}.plk{width:auto}
   .plnav{flex-wrap:nowrap;gap:4px}.plnav h2{font-size:18px;white-space:nowrap}.plnav button{padding:0 9px}.plroles .chips button{min-height:28px;padding:0 7px;font-size:13px}#plRoleAdd input{width:110px}}
 
@@ -1235,7 +1237,7 @@ a.btn{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 1
 a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:var(--mut)}
 a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 #vGone{overflow:auto}#goneBox h2{display:flex;gap:8px;align-items:center;margin:0}#goneBox code{overflow-wrap:anywhere}
-#goneBox h3{margin:20px 0 4px;font-size:1em}#goneBox h3+p{margin:0 0 8px}#movedDrafts{list-style:none;margin:0;padding:0}#movedDrafts li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}#movedDrafts li span{min-width:0;overflow-wrap:anywhere}
+#goneBox h3{margin:20px 0 4px;font-size:1em}#goneBox h3+p{margin:0 0 8px}#movedDrafts{list-style:none;margin:0;padding:0}#movedDrafts li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}#movedDrafts li{flex-wrap:wrap}#movedDrafts li>span:first-child{flex:1 1 180px;min-width:0;overflow-wrap:break-word}#movedDrafts li>.row{gap:6px;flex-wrap:wrap}
 .ikpane h2{margin-bottom:2px}
 #jdBegin [data-tour-start]{min-height:44px;margin-block:-5px;color:var(--accent-text)}
 /* The tour (I20, tour.ts): a shade with a hole per ring, the ring, the card;
@@ -2342,7 +2344,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #pLpScreen .panes button{min-height:36px}
 @container song (max-width:1120px){
   #songButtons button,#sFacts .fchip,#sFacts #sRoles{font-size:13px;padding:0 6px}
-  #songButtons :is(#pEdit,#pLay,#sLinks,#sTalk) .ic,#sRoles .ic:not(:last-child),.bpm-unit{display:none}
+  #songButtons :is(#pEdit,#pPrev,#pLay,#pInk,#sLinks,#sTalk) .ic,#sRoles .ic:not(:last-child),.bpm-unit{display:none}
   #songButtons,#sFacts,#scoreTime{gap:4px}
 }
 @container song (max-width:890px){
@@ -2362,12 +2364,12 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs #songTitleRow :is(#sBack,.strow,#sSub,#sState,#sInfo,.sp),#songButtons #sTalk{display:none}
   #vSongs:not([data-edit="1"]) #songTitleRow:not(:has(.warn)){display:none}
   #vSongs .sbar{flex:none;padding:4px 6px;gap:4px}
-  #vSongs #songButtons{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));width:100%;gap:4px}
+  #vSongs #songButtons{display:grid;grid-auto-flow:column;grid-template-columns:auto;grid-auto-columns:minmax(0,1fr);width:100%;gap:4px}
   #vSongs #songButtons :is(#sPrint,#sTalk){display:none}
   #vSongs #songButtons button,#vSongs #sFacts button{min-height:44px;padding-inline:3px;min-width:0}
   #vSongs #songButtons button{width:100%;font-size:clamp(12px,3.3vw,15px);gap:4px}
   #vSongs #songButtons #sStage{padding-inline:8px}
-  #vSongs #songButtons :is(#pEdit,#pLay,#sLinks) .ic{display:inline-block;width:15px;height:15px;margin:0}
+  #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:inline-block;width:15px;height:15px;margin:0}
   #vSongs #sFacts{flex:1 1 100%;justify-content:space-between}
   #vSongs #sFacts .score-key{height:24px}
   #vSongs #sFacts :is(#sTranspose,#scoreTime) button{min-width:44px}
@@ -2389,8 +2391,12 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 @media(max-width:390px){
   #vSongs #sFacts .score-key{display:none}
 }
+/* S72: with Tekenen the phone row has four equal buttons beside Podium; words before icons. */
+@media(max-width:480px){
+  #vSongs #songButtons:has(#pInk:not([hidden])) :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
+}
 @media(max-width:375px){
-  #vSongs #songButtons :is(#pEdit,#pLay,#sLinks) .ic{display:none}
+  #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
   #vSongs #songButtons #sStage{padding-inline:4px}
   #vSongs #songButtons{gap:2px}
 }
@@ -2768,7 +2774,9 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div id="songButtons">
             <button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch" data-i18n="songs.stage" data-i18n-tip="songs.stageTip">Podium</button><span id="sLinks"></span>
             <button id="pEdit" data-i18n="songs.editLabel" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)" data-i18n-tip="songs.editTip" data-i18n-label="songs.editLabel"><span data-ic="editor"></span> Bewerken</button>
+            <button id="pPrev" hidden aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.sheetTip" data-i18n-label="songs.sheetLabel" data-i18n="songs.sheetLabel"><span data-ic="page"></span> Blad</button>
             <button class="sm" id="pLay" data-i18n="songs.layoutShort" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)" data-i18n-tip="sheetUI.layoutTip"><span data-ic="layout"></span> Opmaak</button>
+            <button class="sm" id="pInk" hidden data-i18n="chart.draw" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling." data-i18n-tip="sheetUI.inkTip" data-i18n-label="chart.draw"><span data-ic="pencil"></span> Tekenen</button>
             <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip"><span data-ic="printer"></span> Afdrukken</button>
           </div>
         </div>
@@ -2777,7 +2785,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         <div id="sPrepare" hidden><small id="sMineParts" hidden></small>
           <button id="sRecBtn" class="sm" aria-label="Bronnen van dit liedje" data-tip="Bronnen · luisteren en koppelen" data-i18n-tip="songs.sourcesTip" data-i18n-label="songs.sourcesLabel"><span data-ic="wave"></span><span class="tkl" data-i18n="songs.sources"> Bronnen</span></button><div id="sourceChips" class="row"><span id="sourceLinks"></span><span id="sFiles"></span></div>
           <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Kies hier om het op een leerlijst te zetten" data-i18n-tip="sheetUI.assign"></button>
-          <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling." data-i18n-tip="sheetUI.inkTip" data-i18n-label="chart.draw"></button>
         </div>
       </div>
       <dialog id="conflict" hidden>
@@ -2851,7 +2858,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div class="seg panes" role="group" aria-label="Panelen" data-i18n-label="sheetUI.panels">
             <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.stripTip" data-i18n-label="songs.stripLabel" data-i18n="songs.stripLabel"><span data-ic="chords"></span> Grepenbalk</button>
             <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen" data-i18n-tip="songs.listTip" data-i18n-label="songs.listLabel" data-i18n="songs.listLabel"><span data-ic="sidebar"></span> Liedjeslijst</button>
-            <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.sheetTip" data-i18n-label="songs.sheetLabel" data-i18n="songs.sheetLabel"><span data-ic="page"></span> Blad</button>
           </div>
           </div>
           <div class="lpane" id="pLpSong" role="tabpanel" aria-labelledby="pTabSong" data-lpane="song">

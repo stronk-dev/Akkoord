@@ -163,7 +163,9 @@ try {
 
   // ---------- new: home ----------
   await B.go(`/b/${tslug}/liedjes/${tsong}`);
-  check(await bar(B) === '', 'new, home: no read-only bar');
+  // No read-only bar; a lid may see the calm line about old links to make again (V15).
+  const home = await B.ev(`const b=document.getElementById('bandPausedBar');return !b||b.hidden?'':b.dataset.state+' '+b.textContent.trim()`);
+  check(home === '' || /^move .*opnieuw gedeeld/.test(home), 'new, home: no read-only bar', home);
   const saved = await call(B, 'PUT', `/api/b/${tslug}/songs/${tsong}`, { body: tdoc.body + '\nhier verder\n', base: tdoc.rev });
   check(saved.status === 200, 'new, home: saving works', saved.status);
   await shots(B, 'nieuw-thuis', `/b/${tslug}/liedjes/${tsong}`);
