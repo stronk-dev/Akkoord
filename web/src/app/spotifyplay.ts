@@ -149,3 +149,24 @@ export function orderDevices(list: SpDevice[]): SpDevice[] {
 export function keepPick(pick: { id: string; name: string } | null, poll: { active: boolean; device?: string }): boolean {
   return !!pick && (!poll.active || !poll.device || poll.device === pick.name);
 }
+
+/** How close to its end a whole song must have been when it stopped to count as ended (s). */
+export const END_SLACK = 3;
+/**
+ * A whole Spotify song in a set run that stopped by itself at its end (E41):
+ * the run goes on with the next song. Fed every tick with the source's time,
+ * length and state; true once, on the tick it stopped within END_SLACK of its
+ * end. A pause the member makes calls reset() first, so it never counts;
+ * Spotify reporting position 0 after the end (as it does) still counts,
+ * because the last time seen while playing is what is compared.
+ */
+export class EndWatch {
+  private last = -1; private len = 0;
+  see(time: number, length: number | null, playing: boolean): boolean {
+    if (playing) { this.last = time; this.len = length ?? 0; return false }
+    const ended = this.last >= 0 && this.len > END_SLACK && this.last >= this.len - END_SLACK;
+    this.last = -1;
+    return ended;
+  }
+  reset() { this.last = -1 }
+}
