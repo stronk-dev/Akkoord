@@ -54,6 +54,8 @@ test/dutchleft.mjs              i18n
 test/dutchleft.json             NONE
 test/goshard.sh                 NONE
 test/e2e/sectiontabs.mjs        SELF
+test/e2e/noemen.mjs             SELF
+web/src/app/mentionfield.ts     noemen overleg recordings songrecs pleinen gesprek
 web/src/app/sectiontabs.ts      sectiontabs phonebar recfind
 web/src/app/sectionlinks.ts     sectiontabs phonebar recfind
 web/src/app/ik.ts               sectiontabs
@@ -618,7 +620,7 @@ web/src/app/recdecode.ts        recordings recedit recformats recnoff import son
 web/src/app/recpeaks.ts         recordings recedit recformats recnoff songrecs player playerfull nightpage
 web/src/app/recexport.ts        recordings recedit songrecs nightpage
 web/src/app/edition.ts          recordings recedit songrecs nightpage partijen recnoff
-web/src/app/reccomments.ts      recordings songrecs nightpage
+web/src/app/reccomments.ts      recordings songrecs nightpage noemen
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
 web/src/app/media.ts            photos recordings songrecs nightpage procview publicphotos
 web/src/app/mediapure.ts        photos nightpage videozuinig
@@ -770,11 +772,11 @@ web/src/app/akkoorden.ts        overleg gesprek tiers reach
 web/src/app/threads.ts          overleg social
 web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge
 web/src/app/talkcss.ts          overleg social
-web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek walkthrough
+web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek walkthrough noemen
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
 web/src/app/convcss.ts          social review pleinen overleg gesprek widescreen
 web/src/app/convpop.ts          social review pleinen
-web/src/app/convtext.ts         social review recordings songrecs pleinen
+web/src/app/convtext.ts         social review recordings songrecs pleinen noemen
 web/src/app/emoji.ts            social review
 web/src/app/emojidata.ts        social
 internal/server/planner.go      availability overleg played band tiers social practice recordings search songrecs nightpage jam gig notify

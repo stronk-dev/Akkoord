@@ -3727,11 +3727,25 @@ to the conversation. They do not notify people who have yet to vote.
   sends, Shift+Enter is a new line; on a touch screen Enter is a new line and
   the send button sends. A light toolbar (on a phone folded behind *Aa*):
   bold, italic, strike, code, code block, quote, list, numbered list, link,
-  emoji, and *Delen…*; Ctrl/⌘+B, I, E, K and Ctrl/⌘+Shift+X. ↑ in an empty
-  composer edits your last message; Esc drops the reply or card. `@` opens
-  the name list, `:` plus two letters the emoji list (arrows, Enter/Tab,
-  Esc). Pasting a link over selected text links it; pasting an app link
-  attaches its card. The unsent text is kept per conversation on this device.
+  emoji, *@* (Iemand noemen) and *Delen…*; Ctrl/⌘+B, I, E, K and Ctrl/⌘+Shift+X. ↑ in an empty
+  composer edits your last message; Esc drops the reply or card. `:` plus two
+  letters opens the emoji list (arrows, Enter/Tab, Esc). Pasting a link over
+  selected text links it; pasting an app link attaches its card. The unsent
+  text is kept per conversation on this device.
+- **Iemand noemen** (F25): one mention field serves every band composer whose
+  text the server reads for mentions: this composer and its edit box, and
+  recording and take comments (new, reply, edit). Typing `@` or tapping *@*
+  opens a list of exactly the people the server would tell (the
+  conversation's readers; for a recording nobody wrote on yet, the band),
+  captioned *Iemand noemen · krijgt een melding* (in the edit box: *bij
+  bewerken gaat er geen melding uit*, as an edit tells nobody); letters
+  filter, arrows and Enter or Tab pick, Esc closes, a tap picks, and a name
+  nobody has says so. The chosen name is highlighted inside the field before
+  saving, the same accent as a posted mention, and a line under the field
+  says *Je noemt Bas* (several names joined in the reader's language). The
+  text stays plain; the highlight follows the text, so deleting a letter of
+  the name removes it. Kanaal, release comments and live chat have no list:
+  the server reads no mentions there.
 - **Delen…** (was *Kaart*) opens a search over the band's songs, setlists,
   upcoming events and recordings, filterable by kind: of recordings only
   what the band sees (a take once, as *take*; a whole recording shared with

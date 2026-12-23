@@ -121,8 +121,8 @@ async function run() {
     await focus(input);
     check(await nativeMenu(input),'composer keeps the native edit menu');
     await p.type(input,'Hoi @Ju');
-    await visible('#tConv .cvac:not([hidden]) [data-acpick]');
-    if (width===390) await p.click('#tConv .cvac [data-acpick]');
+    await visible('#tConv .mfpick:not([hidden]) [data-mfpick]');
+    if (width===390) await p.click('#tConv .mfpick [data-mfpick]');
     else await enter();
     check(await p.ev(`return ${q(input)}.value.trim()==='Hoi @Jules'`),'chat mention picks Jules');
     await p.type(input,'');

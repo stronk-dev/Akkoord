@@ -16136,5 +16136,10 @@
   "uiBand.kitSaved": "Perskit bijgewerkt.",
   "uiBand.kitIsOn": "De perskit staat aan. Vink aan wat erin mag.",
   "uiBand.kitIsOff": "De perskit staat uit.",
-  "uiBand.kitSaveContact": "Contact bewaren"
+  "uiBand.kitSaveContact": "Contact bewaren",
+  "mention.button": "Iemand noemen",
+  "mention.caption": "Iemand noemen · krijgt een melding",
+  "mention.captionEdit": "Iemand noemen · bij bewerken gaat er geen melding uit",
+  "mention.none": "Niemand hier heet „{q}”",
+  "mention.who": "Je noemt {names}"
 }

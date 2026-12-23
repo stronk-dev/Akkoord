@@ -16136,5 +16136,10 @@
   "uiBand.kitSaved": "Pressemappe aktualisiert.",
   "uiBand.kitIsOn": "Die Pressemappe ist an. Kreuze an, was hinein darf.",
   "uiBand.kitIsOff": "Die Pressemappe ist aus.",
-  "uiBand.kitSaveContact": "Kontakt sichern"
+  "uiBand.kitSaveContact": "Kontakt sichern",
+  "mention.button": "Jemanden erwähnen",
+  "mention.caption": "Jemanden erwähnen · bekommt eine Benachrichtigung",
+  "mention.captionEdit": "Jemanden erwähnen · beim Bearbeiten geht keine Benachrichtigung raus",
+  "mention.none": "Hier heißt niemand „{q}“",
+  "mention.who": "Du erwähnst {names}"
 }
