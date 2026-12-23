@@ -253,6 +253,12 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
   #plHead .plnav button{min-height:44px;min-width:44px}
   #plHead .plnav .plconf #plConfAt{display:none}
   #plHead .plnav .plconf button{flex:1;padding:0 4px;white-space:normal}
+  /* G24: Filter on its own line with its summary under it, then Delen and the rest. */
+  #plHead .plnav .plconf{flex-wrap:wrap}
+  #plHead .plnav .plconf .plfwrap{flex-basis:100%;gap:4px 8px}
+  #plHead .plnav .plconf .plfwrap .plfbtn{flex:none;padding:0 14px}
+  #plHead .plnav .plconf .plfsum{flex-basis:100%}
+  #plHead .plnav .plconf .plflink{flex:none;min-height:32px;min-width:0;padding:0 2px}
   .plask :is(button,.btn),.plchg summary{min-height:44px}
 }`;
 
@@ -300,9 +306,9 @@ const CSS_G24 = `
 .plf{display:flex;flex-direction:column;align-items:center;gap:3px;width:56px;font-size:11.5px;line-height:1.2;border:0;background:none;padding:2px 0;border-radius:8px;color:inherit;font-family:inherit}
 button.plf{cursor:pointer;min-height:44px}button.plf:hover{background:var(--hover,#8881)}
 .plfp{position:relative;display:inline-flex}
-.plf .nm{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plf .plnm{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plf .w{font-size:10.5px;color:var(--mut);max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.plf.f-niet .plfp>.av{background:light-dark(#6b645c,#5a544e)!important;filter:grayscale(1)}.plf:is(.f-niet,.f-geen) .nm{color:var(--mut)}
+.plf.f-niet .plfp>.av{background:light-dark(#6b645c,#5a544e)!important;filter:grayscale(1)}.plf:is(.f-niet,.f-geen) .plnm{color:var(--mut)}
 .plf.isauto .plfp>.av{outline:1.5px dashed var(--mut);outline-offset:1px}
 .plbd{position:absolute;right:-4px;bottom:-4px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:0 0 0 1.5px var(--card)}.plbd .ic{width:10px;height:10px;stroke-width:3}
 .plbd.b-kan{background:var(--ok-fill)}.plbd.b-misschien{background:#8a6700}.plbd.b-niet{background:#c33620}
@@ -323,7 +329,7 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
 @media (min-width:701px){
   .plrow{grid-template-columns:minmax(0,1fr) auto;align-items:center}
   .plrow>:is(.plrh,.plask2){grid-column:1/-1}
-  .plf{width:48px}.plf .nm,.plf .w{max-width:48px}
+  .plf{width:48px}.plf .plnm,.plf .w{max-width:48px}
   .plans{display:flex;gap:4px;margin:0}.plans button{min-height:36px;font-size:13px;padding:0 9px;gap:4px}
 }
 @media (max-width:700px){
@@ -469,7 +475,7 @@ function filterClick(t: HTMLElement): boolean {
   const step = t.closest<HTMLElement>('[data-fmin]');
   if (step) { saveFilter({ ...f, min: Math.max(0, Math.min(plan.members.length, f.min + Number(step.dataset.fmin))) }); refocus('[data-fmin="' + step.dataset.fmin + '"]'); return true }
   const role = t.closest<HTMLElement>('[data-frole]')?.dataset.frole;
-  if (role) { const k = role.toLocaleLowerCase('nl'); const roles = f.roles.some(r => r.toLocaleLowerCase('nl') === k) ? f.roles.filter(r => r.toLocaleLowerCase('nl') !== k) : [...f.roles, role]; saveFilter({ ...f, roles }); refocus(`[data-frole="${CSS.escape(role)}"]`); return true }
+  if (role) { const k = role.toLocaleLowerCase('nl'); const roles = f.roles.some(r => r.toLocaleLowerCase('nl') === k) ? f.roles.filter(r => r.toLocaleLowerCase('nl') !== k) : [...f.roles, role]; saveFilter({ ...f, roles }); refocus(`[data-frole="${globalThis.CSS.escape(role)}"]`); return true }
   const part = t.closest<HTMLElement>('[data-fpart]')?.dataset.fpart as Part | undefined;
   if (part) {
     // One part always stays on: no part at all would show nothing.
@@ -687,7 +693,7 @@ function faceHtml(day: string, part: Part, m: PMember, a: FaceAnswer) {
   const tag = fill || nudge ? `button type="button" data-face="${m.id}" aria-haspopup="menu" aria-label="${esc(fill ? tr('avfor.fillFor', { name: m.name }) : `${m.name}: ${tr('firstday.remind')}`)}"` : 'span';
   const pic = a === 'geen' ? `<span class="av plopen" aria-hidden="true" style="--s:30px">${esc(initials(m.name))}</span>` : avatar(m, 30);
   const name = mine ? tr('plf.you') : m.name;
-  return `<${tag} class="plf f-${a}${autos.get(k)?.auto ? ' isauto' : ''}"><span class="plfp">${pic}${a !== 'geen' ? `<span class="plbd b-${a}">${icon(ANSWER_IC[a])}</span>` : ''}</span><span class="nm">${esc(name)}</span><span class="w">${esc(via && a !== 'geen' ? tr('avfor.via', { name: via }) : faceWords()[a])}</span></${tag === 'span' ? 'span' : 'button'}>`;
+  return `<${tag} class="plf f-${a}${autos.get(k)?.auto ? ' isauto' : ''}"><span class="plfp">${pic}${a !== 'geen' ? `<span class="plbd b-${a}">${icon(ANSWER_IC[a])}</span>` : ''}</span><span class="plnm">${esc(name)}</span><span class="w">${esc(via && a !== 'geen' ? tr('avfor.via', { name: via }) : faceWords()[a])}</span></${tag === 'span' ? 'span' : 'button'}>`;
 }
 function rowHtml(i: PInfo) {
   const { day, part, c } = i, e = liveEvent(day, part), mine = answers.get(key(me(), day, part));

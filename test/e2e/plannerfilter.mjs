@@ -1,4 +1,4 @@
-// The planner's month and list (G24; UX §4au). A band of four plans the
+// The planner's month and list (G24; UX §4ay, Maand and the list). A band of four plans the
 // coming month: Anna (zang, the founder), Bram (bas), Cas (gitaar) and Jules
 // (gitaar, and drums when needed). Next month:
 //   - day 3 avond: everyone can            → green, "Iedereen kan"
@@ -7,6 +7,7 @@
 //   - day 5 avond: two can
 //   - day 6: a rehearsal on the avond, Bram can on the middag → the middag stays a normal candidate
 //   - day 7 middag: only Jules can (drums covered through his other role)
+//   - day 8 avond: two can; Anna fills in for Cas from a face, then Cas answers himself
 // The whole day cell is one target: a pointer, a hover outline with
 // "Openen ›", a focus ring; a tap on a part opens the day on that part and
 // never changes an answer. Filter opens a bar (Minstens, Gedekt, Dagdelen);
@@ -46,6 +47,7 @@ try {
   for (const p of [A, B]) await say(p, 5, 'avond', 'kan');
   await say(B, 6, 'middag', 'kan');
   await say(J, 7, 'middag', 'kan');
+  for (const p of [A, B]) await say(p, 8, 'avond', 'kan');
   const ev = await call(A, 'POST', '/api/planner/events', { day: D(6), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '20:00' });
   check(ev.status === 201, 'setup: four members, answers next month and a rehearsal', ev);
 
@@ -63,8 +65,8 @@ try {
   check(dn.cover && dn.cur === 'pointer' && dn.pp === 'pointer', '1440: the date button covers the whole cell; the pointer shows on it and on the parts', dn);
   const c5 = await box(A, `.pday[data-day="${D(5)}"] .dnn`);
   await A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c5.cx + 30, y: c5.cy + 2, button: 'none', buttons: 0 });
-  await sleep(250);
-  const hov = await A.ev(`const d=document.querySelector('.pday[data-day="${D(5)}"]');return {o:getComputedStyle(d.querySelector('.dno')).opacity,text:d.querySelector('.dno').textContent.trim(),ring:getComputedStyle(d).boxShadow}`);
+  await sleep(350);
+  const hov = await A.ev(`const d=document.querySelector('.pday[data-day="${D(5)}"]');return {o:getComputedStyle(d.querySelector('.dno')).opacity,text:d.querySelector('.dno').textContent.trim(),ring:getComputedStyle(d).boxShadow,hover:matchMedia('(hover:hover)').matches,on:d.matches(':hover'),at:document.elementFromPoint(${c5.cx + 30},${c5.cy + 2})?.className}`);
   check(hov.o === '1' && /Openen/.test(hov.text) && hov.ring !== 'none', '1440: hovering a day outlines it and says Openen ›', hov);
   if (SHOTS) { await A.shot(`${SHOTS}/g24-hover-1440-light.png`) }
   await A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5, button: 'none', buttons: 0 });
@@ -93,7 +95,7 @@ try {
   await A.until(`return !document.body.classList.contains('insp-open')`);
 
   // ---------- the list ----------
-  const r3 = await A.ev(`const r=document.querySelector(${JSON.stringify(row(3))});return {tag:r.querySelector('.pltag.ok')?.textContent,faces:[...r.querySelectorAll('.plf')].map(f=>f.querySelector('.nm').textContent+':'+f.querySelector('.w').textContent)}`);
+  const r3 = await A.ev(`const r=document.querySelector(${JSON.stringify(row(3))});return {tag:r.querySelector('.pltag.ok')?.textContent,faces:[...r.querySelectorAll('.plf')].map(f=>f.querySelector('.plnm').textContent+':'+f.querySelector('.w').textContent)}`);
   check(r3.tag === 'Iedereen kan' && r3.faces.length === 4 && r3.faces.includes('Jij:kan'), 'list: day 3 says Iedereen kan with four faces, names and words', r3);
   const r4 = await A.ev(`const r=document.querySelector(${JSON.stringify(row(4))});return {no:r.querySelector('.pltag.no')?.textContent.trim(),st:r.querySelector('.plst2').textContent,jules:[...r.querySelectorAll('.plf')].find(f=>f.textContent.includes('Jules'))?.className}`);
   check(r4.no === 'Jules kan niet' && /3 van 4/.test(r4.st) && /f-niet/.test(r4.jules), 'list: day 4 says "Jules kan niet" in red, 3 van 4 kunnen', r4);
@@ -105,15 +107,15 @@ try {
   await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
   check(await A.until(`return document.querySelector(${JSON.stringify(row(5) + ' [data-ans=kan]')})?.getAttribute('aria-pressed')==='true'`), 'list: Ongedaan maken puts kan back');
   // A face fills in for that person (E12).
-  await A.ev(`[...document.querySelectorAll(${JSON.stringify(row(5) + ' [data-face]')})].find(f=>f.textContent.includes('Cas')).click()`);
+  await A.ev(`[...document.querySelectorAll(${JSON.stringify(row(8) + ' [data-face]')})].find(f=>f.textContent.includes('Cas')).click()`);
   const fm = await A.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
   check(fm && fm.some(x => x.startsWith('Kan niet')), 'list: Cas\'s face offers what he said', fm);
   await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Kan niet')).click()`);
-  check(await A.until(`const f=[...document.querySelectorAll(${JSON.stringify(row(5) + ' .plf')})].find(f=>f.textContent.includes('Cas'));return f&&f.classList.contains('f-niet')&&/via Anna/.test(f.textContent)`), 'list: Cas now kan niet, via Anna');
+  check(await A.until(`const f=[...document.querySelectorAll(${JSON.stringify(row(8) + ' .plf')})].find(f=>f.textContent.includes('Cas'));return f&&f.classList.contains('f-niet')&&/via Anna/.test(f.textContent)`), 'list: Cas now kan niet, via Anna');
   // His own answer still wins.
   await say(C, 5, 'avond', 'kan');
-  await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(5))})`);
-  check(await A.ev(`const f=[...document.querySelectorAll(${JSON.stringify(row(5) + ' .plf')})].find(f=>f.textContent.includes('Cas'));return f.classList.contains('f-kan')&&!/via/.test(f.textContent)`), 'list: Cas\'s own answer replaces what Anna filled in');
+  await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(8))})`);
+  check(await A.ev(`const f=[...document.querySelectorAll(${JSON.stringify(row(8) + ' .plf')})].find(f=>f.textContent.includes('Cas'));return f.classList.contains('f-kan')&&!/via/.test(f.textContent)`), 'list: Cas\'s own answer replaces what Anna filled in');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-maand-1440-${t ? 'dark' : 'light'}.png`) }
   await dark(A, false);
 
@@ -155,26 +157,10 @@ try {
   await A.ev(`document.querySelector('.prikform [data-close]').click()`);
   await sleep(300);
 
-  // ---------- phone ----------
-  check(await open(A, 390), '390: Maand opens');
-  const ph = await A.ev(`const d=document.querySelector('.pday[data-day="${D(4)}"]');const p=d.querySelector('.pp[data-part=avond]');return {bar:Math.round(p.getBoundingClientRect().height),kc:d.querySelector('.kc').textContent,dot:!!d.querySelector('.nd')&&getComputedStyle(d.querySelector('.nd')).display!=='none',wide:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1}`);
-  check(ph.bar <= 12 && ph.dot && ph.wide, '390: a heat bar per part, a red dot where someone cannot, no sideways scroll', ph);
-  check(await A.ev(`return document.querySelector('.pday[data-day="${D(3)}"] .kc').textContent`) === '4/4', '390: "4/4" under day 3');
+  // The filter bar on a phone, and Wissen.
+  check(await open(A, 390), '390: Maand opens with the filter set');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-filterset-390-${t ? 'dark' : 'light'}.png`) }
   await dark(A, false);
-  // Pressed: the cell gives way under the finger.
-  const t3 = await box(A, `.pday[data-day="${D(3)}"] .dn`);
-  await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: t3.cx, y: t3.cy, id: 1 }] });
-  await sleep(120);
-  const pressed = await A.ev(`return getComputedStyle(document.querySelector('.pday[data-day="${D(3)}"]')).transform`);
-  if (SHOTS) await A.shot(`${SHOTS}/g24-pressed-390-light.png`);
-  await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  check(pressed && pressed !== 'none', '390: a pressed day gives way (scale)', pressed);
-  check(await A.until(`return document.querySelector('.pday.sel')?.dataset.day==='${D(3)}'&&!!document.querySelector('#inspB .plpart')`), '390: the tap opens day 3');
-  if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-day-390-${t ? 'dark' : 'light'}.png`) }
-  await dark(A, false);
-  await A.ev(`document.getElementById('inspX').click()`); await sleep(300);
-  // The filter bar on a phone, and Wissen.
   await A.click('#plHead [data-a=filter]');
   check(await A.until(`return !!document.getElementById('plFilter')`), '390: the bar opens');
   check(await A.ev(`const w=document.documentElement.clientWidth;return [...document.querySelectorAll('#plFilter button')].every(b=>{const r=b.getBoundingClientRect();return r.right<=w+1&&r.left>=-1&&r.height>=36})`), '390: the bar fits the width, its buttons large enough');
@@ -184,6 +170,27 @@ try {
   check(await A.until(`return !document.querySelector(${JSON.stringify(cell(5))}).classList.contains('s-fade')&&!document.querySelector('#plHead [data-a=filter] .plfn')`), 'Wissen: nothing fades, the count goes');
   check(await A.until(`const r=await (await fetch('/api/me/settings')).json();const f=r.settings.planFilter?.[${JSON.stringify(String(band))}];return !f||(f.min===0&&!f.roles.length&&f.parts.length===2)`), 'Wissen: the account forgets the filter');
   await A.click('#plFilter [data-a=fdone]');
+  // ---------- phone ----------
+  check(await open(A, 390), '390: Maand opens (no filter)');
+  const ph = await A.ev(`const d=document.querySelector('.pday[data-day="${D(4)}"]');const p=d.querySelector('.pp[data-part=avond]');return {bar:Math.round(p.getBoundingClientRect().height),kc:d.querySelector('.kc').textContent,dot:!!d.querySelector('.nd')&&getComputedStyle(d.querySelector('.nd')).display!=='none',wide:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1}`);
+  // Which rules size the bar (so a failure names its culprit).
+  if (ph.bar > 12) ph.rules = await A.ev(`const el=document.querySelector('.pday[data-day="${D(4)}"] .pp[data-part=avond]');const out=[];const walk=(rules,m)=>{for(const r of rules){if(r.cssRules&&!r.selectorText)walk(r.cssRules,(r.conditionText||r.media?.mediaText||'')+' '+m);else if(r.selectorText){try{if(el.matches(r.selectorText)&&(r.style.minHeight||r.style.height))out.push(m+' '+r.selectorText+' '+r.style.minHeight+'/'+r.style.height)}catch{}}}};for(const sh of document.styleSheets){try{walk(sh.cssRules,'')}catch{}}return out.join(' | ')+' :: '+getComputedStyle(el).minHeight+'/'+getComputedStyle(el).height`);
+  check(ph.bar <= 12 && ph.dot && ph.wide, '390: a heat bar per part, a red dot where someone cannot, no sideways scroll', ph);
+  check(await A.ev(`return document.querySelector('.pday[data-day="${D(3)}"] .kc').textContent`) === '4/4', '390: "4/4" under day 3');
+  if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-maand-cells-390-${t ? 'dark' : 'light'}.png`) }
+  await dark(A, false);
+  // Pressed: the cell gives way under the finger.
+  const t3 = await box(A, `.pday[data-day="${D(3)}"] .dn`);
+  await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: t3.cx, y: t3.cy, button: 'left', buttons: 1, clickCount: 1 });
+  await sleep(300);
+  const pressed = await A.ev(`return getComputedStyle(document.querySelector('.pday[data-day="${D(3)}"]')).transform`);
+  if (SHOTS) await A.shot(`${SHOTS}/g24-pressed-390-light.png`);
+  await A.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: t3.cx, y: t3.cy, button: 'left', buttons: 0, clickCount: 1 });
+  check(pressed && pressed !== 'none', '390: a pressed day gives way (scale)', pressed);
+  check(await A.until(`return document.querySelector('.pday.sel')?.dataset.day==='${D(3)}'&&!!document.querySelector('#inspB .plpart')`), '390: the tap opens day 3');
+  if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-day-390-${t ? 'dark' : 'light'}.png`) }
+  await dark(A, false);
+  await A.ev(`document.getElementById('inspX').click()`); await sleep(300);
   if (SHOTS) {
     for (const [w, h] of [[390, 844], [1440, 900]]) for (const t of [false, true]) {
       await A.size(w, h); await dark(A, t);

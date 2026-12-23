@@ -364,8 +364,12 @@ try {
   await A.click('[data-prole="zang"]');
   await A.until(`return document.querySelector('[data-prole="zang"]')?.classList.contains('on')`);
   await A.go('/planner/' + day.slice(0, 7));
-  check(await A.until(`return document.querySelector('.plmyroles')?.textContent.includes('zang')`), 'profile: role edit shows in planner',
-    await A.ev(`return document.querySelector('.plmyroles')?.textContent`));
+  // G24: a role someone plays is a Gedekt chip in the planner's filter.
+  await A.until(`return !!document.querySelector('#plHead [data-a=filter]')`);
+  await A.click('#plHead [data-a=filter]');
+  check(await A.until(`return !!document.querySelector('#plFilter [data-frole="zang"]')`), 'profile: role edit shows in the planner\'s filter (Gedekt: zang)',
+    await A.ev(`return [...document.querySelectorAll('#plFilter [data-frole]')].map(b=>b.dataset.frole).join()`));
+  await A.click('#plFilter [data-a=fdone]');
   await A.go('/ik/profiel');
   // Avatar: no picture yet = initials; upload one (downscaled in the page) = an <img> everywhere.
   check(await A.ev(`return document.querySelector('#whoBtn span.av')?.textContent==='A'`), 'avatar: initials before upload');
@@ -420,7 +424,7 @@ try {
   await A.ev(NO_TOUCH); await A.ev(PICK_REAL);
   await shots(A, 'camera-profile');
   await A.go('/planner/' + day.slice(0, 7));
-  check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .avs img.av')})`), 'avatar: planner cell shows who can',
+  check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .plcf img.av')})`), 'avatar: planner cell shows who can',
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
   // One button confirms the whole schedule, any time.
   check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Alles klopt nog')&&document.querySelector('#plHead [data-a=confirmAll]')?.dataset.tip.includes('Beschikbaarheid bevestigen')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
