@@ -86,7 +86,7 @@ import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.
 import { clearSight, readSight, showSight } from './stagesight.ts';
 import { stageView, stopStageSession, holdCues, stageMoved, stageReflow, sheetRendered, samenRole, sharedViews, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
 import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, screens as chunkScreens, screenAt, fitScreen, head as chunkHead, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, floorOf, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
-import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, lockHint, showStageBar, toggleStageBar, openPedal, nextCard, clockStart, clockEnter, clockStop, clockReplan } from './stagepack.ts';
+import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, lockHint, showStageBar, toggleStageBar, stageMenuOpen, openPedal, nextCard, clockStart, clockEnter, clockStop, clockReplan } from './stagepack.ts';
 import { suggestions as swapSuggest, findSongs, applyOp, type StageOp } from './stageswap.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
@@ -536,7 +536,8 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   const head = headInfo(v.song, { key: tr('chart.key'), capo: tr('musicMsg.capo'), tuning: tr('uiLiedjes.tuning') });
   head.title ||= tr('songs.untitled');
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
-  if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [head.sub, v.part].filter(Boolean).join(' · ');
+  // On stage my part leads the line: if a narrow screen must cut it, the key goes first (S51).
+  if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [v.part, head.sub].filter(Boolean).join(' · ');
   // The leader may start Samen on an already mounted sheet.
   const units = cur?.kind === 'band' || samenRole() === 'follow' ? sightUnits(nsec ? [nsec, ...body] : body, nsec ? -1 : 0) : undefined;
   return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, units, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
@@ -3885,7 +3886,7 @@ function stageRender() {
   // cue must never obscure a chord even when the last page is full.
   $('stage').classList.toggle('in-set', !!queue);
   $('stage').classList.toggle('has-next', !!queue?.slice(qi + 1).some(x => x.kind === 'song'));
-  $('stageSongTools').hidden = e?.kind === 'break';
+  for (const id of ['stageSongTools', 'stageDeskSong']) { const g = document.getElementById(id); if (g) g.hidden = e?.kind === 'break' }
   $('stageNow').hidden = true;
   $('stagePlay').hidden = false;
   $('stageScale').textContent = Math.round(settings.stageScale * 100) + '%';
@@ -3934,9 +3935,35 @@ function stageRender() {
   stagePages = f.pages;
   if (!scrolling) showStagePage();
   else { $('stageP').textContent = tr('set.scroll'); drawDots() }
+  fitStageHead(st);
   stageQueueInfo(); stageSource();
   if (!remoteTurn) stageReflow();
   return f.pages;
+}
+/**
+ * The stage head is one line of title and one of facts ("Jij: Bas · Toonsoort C").
+ * On a narrow screen each line shrinks to its width rather than cut a word off,
+ * so a stand-in reads the whole title and her part at a glance (S51). Below about
+ * half its size a line keeps the ellipsis and names itself in full in its tooltip.
+ */
+function fitStageHead(root: HTMLElement) {
+  const lines = root.querySelectorAll<HTMLElement>('.ak-head>.ak-t,.ak-head>.ak-s');
+  const fit = () => {
+    for (const el of lines) {
+      if (!el.isConnected) return;
+      const base = parseFloat(el.dataset.fs ??= el.style.fontSize);
+      if (!base) continue;
+      el.style.fontSize = base + 'px';
+      el.removeAttribute('title');
+      if (el.scrollWidth <= el.clientWidth + 1 || !el.clientWidth) continue;
+      const floor = el.classList.contains('ak-t') ? .5 : .6;
+      const k = Math.max(floor, Math.floor(el.clientWidth / el.scrollWidth * 100) / 100 - .01);
+      el.style.fontSize = (base * k).toFixed(2) + 'px';
+      if (el.scrollWidth > el.clientWidth + 1) el.title = el.textContent ?? '';
+    }
+  };
+  fit();
+  void document.fonts?.ready.then(fit);
 }
 // ---------- stage page carousel ----------
 // Every page of the song stays in #stage, stacked in one grid cell (off-screen ones
@@ -5305,7 +5332,7 @@ function bind() {
     if ($('stage').hidden || e.defaultPrevented || document.querySelector('dialog[open]')) return;
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]') || (e.key === ' ' && (e.target as HTMLElement)?.closest?.('button,a'))) return;
     if (stageKey(e)) return; // the pedal's mapping and the lock (stagepack.ts)
-    if (e.key === 'Escape') { if (!$('stageTools').matches(':popover-open')) requestStageClose() }
+    if (e.key === 'Escape') { if (!stageMenuOpen()) requestStageClose() }
     else if (e.key === 'p' || e.key === 'P') autoToggle();
     else if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); stageGo(1) }
     else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); stageGo(-1) }

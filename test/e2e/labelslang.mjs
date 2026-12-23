@@ -95,9 +95,8 @@ try {
       await p.click('#stageX');
       await p.until("return document.getElementById('stage').hidden");
     }
-    if (l === 'nl') continue;
 
-    // ---------- Podium: alone, Wissel open, leading ----------
+    // ---------- Podium: alone, Wissel open, leading (Dutch: alone, with the desk Meer, S51) ----------
     await resize(1440);
     await p.go('/setlijsten/' + set.id);
     await p.until("return !!document.querySelector('#lMain [data-a=playall]')", 12000);
@@ -108,6 +107,17 @@ try {
       await resize(w);
       await labels('#stageStrip', `Podium bar alone at ${w}`);
       await shot(`stage-${w}`);
+      // S51: the desk Meer holds Toon, Delen, Pagina's, Licht, Tekenen and Pedaal; their words whole too.
+      await p.click('#stageMore');
+      check(await p.until("return !!document.getElementById('stageDesk')?.matches(':popover-open')"), `${l}: Meer opens the desk menu at ${w}`);
+      await labels('#stageDesk', `desk stage menu (Meer) at ${w}`);
+      if (w === 1440 || w === 1221) await shot(`desk-meer-${w}`);
+      await p.ev("const t=document.getElementById('stageDesk');if(t?.matches(':popover-open'))t.hidePopover()");
+    }
+    if (l === 'nl') {
+      await p.click('#stageX');
+      await p.until("return document.getElementById('stage').hidden");
+      continue;
     }
     for (const w of WIDE) {
       await resize(w);
