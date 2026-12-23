@@ -847,8 +847,12 @@ textarea#src:focus-visible{outline:none}
 /* Maand: the weeks share the height that is left, so a tall screen shows a full month without a gap below. */
 .plwrap{display:flex;flex-direction:column}
 /* Maand (G24): the month and, beside it from 1180 px, the list of what is still in play; the day panel takes the list's place. */
-.plbody{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start;min-width:0}.plmonth{min-width:0}
-@media(min-width:1180px){.plbody{grid-template-columns:minmax(0,1fr) minmax(400px,560px);gap:22px}}
+.plbody{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start;align-content:start;min-width:0;flex:1 0 auto}.plmonth{min-width:0}
+/* A tall screen: the weeks take the height (J68), up to about one screen, so a long list beside never stretches them. */
+.plmonth{align-self:stretch;display:flex;flex-direction:column}
+.plmonth>.plgrid{flex:1 0 auto;grid-template-rows:min-content;grid-auto-rows:auto;align-content:stretch;max-height:max(900px,calc(100dvh - 180px))}
+.plmonth>.plgrid.hasgone{grid-template-rows:min-content min-content}
+@media(min-width:1180px){.plbody{grid-template-columns:minmax(0,1fr) minmax(400px,560px);gap:22px;align-content:stretch}}
 @media(min-width:1280px){body.insp-open .plbody{grid-template-columns:minmax(0,1fr)}body.insp-open #plList{display:none}}
 .plhead{display:grid;gap:8px;margin-bottom:10px}.plhead .agseg{margin:0}
 .plnav h2{text-transform:capitalize;margin-right:8px}

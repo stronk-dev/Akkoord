@@ -651,6 +651,7 @@ function drawGrid() {
   const gone = fold ? `<div class="plgone"><button type="button" data-a="gone" aria-expanded="${goneOpen}">${icon(goneOpen ? 'down' : 'right')} <span>${esc(range)} · ${tr('plf.gone')}</span></button><a href="/agenda/geweest">${tr('agenda.past')}</a></div>` : '';
   const heads = days.slice(0, 7).map(d => `<div class="pwd">${esc(fmtDay(d, { weekday: 'short' }))}</div>`).join('');
   $('plGrid').innerHTML = heads + gone + shown.map(d => dayCell(d, f)).join('');
+  $('plGrid').classList.toggle('hasgone', !!fold);
   markRecordingDays($('plGrid'));
   drawConfirm(); drawLegend(f); drawList(f);
   if (back) $('plGrid').querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
