@@ -6277,7 +6277,9 @@ view; the ribbon keeps the coming days above them all.
 (a lid or invaller of that band; not cancelled), from three hours before
 its start until it ends, Straks with its Setlijst (and so Podium, one tap
 on) is the most urgent thing for you: it ranks first, above Nu, Beslissen
-and the Spoor. An event has no end time: it ends four hours after its start,
+and the Spoor. Only *Nu live* goes above it: while a band you may watch
+streams, what happens now comes before what comes later that evening, so
+its *Kijken* is in view at 390 and Straks follows right under it. An event has no end time: it ends four hours after its start,
 its own or its day part's (middag 14:00, avond 20:00). Outside that window
 the rule above holds, so a vote is not pushed down by a gig that is days
 away. Measured by the set journeys in reach on the gig's day (`lid-setlist`,

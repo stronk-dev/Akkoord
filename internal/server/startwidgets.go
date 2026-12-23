@@ -474,11 +474,13 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	return arrange(ws, f.prefs)
 }
 
-// rank: an appointment under way first (Straks from three hours before);
-// then Nu; then a newcomer's week (Begin hier, their leerlijst and the line
+// rank: Nu live first, while the band's stream runs; then an appointment
+// under way (Straks from three hours before); then Nu; then a newcomer's week (Begin hier, their leerlijst and the line
 // that explains the band); then what is yours; then the rest (UX §4af).
 func rank(w startWidget) int {
 	switch {
+	case w.ID == "live": // what happens right now, above even the evening it is part of (S58)
+		return -1
 	case w.ID == "demo": // first action for a musician without a band
 		return 0
 	case w.appt:

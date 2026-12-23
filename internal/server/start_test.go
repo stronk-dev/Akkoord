@@ -488,6 +488,23 @@ func TestStartArrange(t *testing.T) {
 	}
 }
 
+// Nu live goes above the appointment it is part of: what happens now comes
+// before what comes later that evening, and Straks follows right under it (S58).
+func TestStartLiveAboveAppointment(t *testing.T) {
+	ws := []startWidget{
+		{ID: "straks", U: uNu, B: 2, D: 0, Hideable: true, Mine: true, appt: true, order: 7},
+		{ID: "decide", U: uSoon, B: 2, D: 99, Mine: true, order: 9},
+		{ID: "live", U: uNu, B: 1, D: 0, Hideable: true, order: 0},
+	}
+	var ids []string
+	for _, w := range arrange(append([]startWidget{}, ws...), startPrefs{}) {
+		ids = append(ids, w.ID)
+	}
+	if strings.Join(ids, ",") != "live,straks,decide" {
+		t.Fatalf("order = %v", ids)
+	}
+}
+
 // Late providers add nothing and are named; the page still answers.
 func TestStartDeadline(t *testing.T) {
 	ts, st := setup(t)
