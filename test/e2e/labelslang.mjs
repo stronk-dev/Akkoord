@@ -35,6 +35,7 @@ async function labels(sel, what, one = true) {
   const cut = await p.ev(clipped(sel)), wrap = one ? await p.ev(wrapped(sel)) : [];
   check(!cut.length && !wrap.length, `${lang} ${what}: every label whole${one ? ' and on one line' : ''}`, { cut, wrap });
   if (cut.some(c => c.startsWith(sel.slice(1) + ':'))) console.log('FAIL   wider than ' + sel + ': ' + await p.ev(`const r=document.querySelector(${JSON.stringify(sel)}),R=r.getBoundingClientRect().left+r.clientWidth;return [...r.querySelectorAll('*')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>R+1).slice(0,6).map(e=>(e.id||e.className||e.tagName)+'@'+Math.round(e.getBoundingClientRect().right)).join(' ')`));
+  for (const c of cut.filter(c => c.includes(':h'))) console.log('FAIL   tall ' + c + ': ' + await p.ev(`const e=[...document.querySelectorAll(${JSON.stringify(sel)}+' button')].find(b=>b.getClientRects().length&&b.scrollHeight>b.clientHeight+1);if(!e)return '';const s=getComputedStyle(e);return [s.display,s.height,s.lineHeight,s.fontSize,s.paddingTop,s.paddingBottom,s.boxSizing,e.innerHTML.slice(0,120)].join(' | ')`));
   if (cut.length && sel.startsWith('#stage')) for (const part of (await p.ev(widths(sel === '#stageTools' ? '#stageStrip' : sel))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths: ' + part.trim());
 }
 // The admin grant notice from the CLI: seen, so it covers no bar in the screens.
@@ -113,7 +114,9 @@ try {
 
     // ---------- the set page, the planner head, Vandaag, Beheer overzicht ----------
     const screens = [
-      ['set page', '/setlijsten/' + set.id, '#lMain', "!!document.querySelector('#lMain [data-a=playall]')", 'set'],
+      // The set page's list and its action bar (on a phone the bar bleeds to the screen's edges by design).
+      ['set page list', '/setlijsten/' + set.id, '#lItems', "!!document.querySelector('#lMain [data-a=playall]')", 'set'],
+      ['set page actions', '/setlijsten/' + set.id, '#lMain .lplay', "!!document.querySelector('#lMain [data-a=playall]')", null],
       ['planner head', '/planner', '#plHead', "!!document.querySelector('#plHead .plnav')", 'planner'],
       ['Vandaag tiles', '/vandaag', '#jdTiles', "document.querySelectorAll('#jdTiles>[data-w]').length>0", 'vandaag'],
       ['Beheer overzicht', '/beheer', '#admWrap', "!!document.querySelector('#admWrap [data-tab]')", 'beheer'],
@@ -127,7 +130,7 @@ try {
         await resize(w);
         await labels(sel, `${what} at ${w}`);
         if (name === 'planner') await labels('nav.rail', `${w < 701 ? 'bottom bar' : 'side rail'} at ${w}`);
-        await shot(`${name}-${w}`);
+        if (name) await shot(`${name}-${w}`);
       }
     }
   }
