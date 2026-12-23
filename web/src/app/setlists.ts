@@ -1281,9 +1281,9 @@ const PHONE_CSS = `
 .lhead:has(.vlwrap){grid-template-columns:minmax(0,1fr)}
 /* The set's appointment (S52): one link, the gig's one home. */
 .lgig{display:inline-flex;align-items:center;gap:8px;min-height:40px;flex:1 1 260px;min-width:0;flex-wrap:wrap}
-a.lgig{padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;text-decoration:none;font-weight:600;cursor:pointer;flex:0 1 auto}
+a.lgig{flex-wrap:nowrap;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;text-decoration:none;font-weight:600;cursor:pointer;flex:0 1 auto}
 a.lgig:hover{border-color:var(--acc)}
-a.lgig span{min-width:0;overflow-wrap:anywhere}
+a.lgig span{min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
 a.lgig>.ic:first-child{color:var(--acc)}
 a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
 .lchanged{display:flex;align-items:flex-start;gap:8px;margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--acc) 9%,var(--card));max-width:1200px}
@@ -1298,7 +1298,7 @@ a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
   .setl:has(>.objhead) .banner{order:0}
   /* The appointment's day, time and place stand in the header; its link sits under the order, so the
      running order keeps its five rows at 360 (U89). The changes line, when there is one, stays on top. */
-  .setl:has(>.objhead) .lchanged{order:1;margin-bottom:6px}
+  .setl:has(>.objhead) #lMain>.lchanged{order:1;margin-bottom:6px}
   .setl:has(>.objhead) #lGig{order:5;margin:8px 0}
   .setl:has(>.objhead).arrange #lGig{order:1;margin:0 0 6px}
   .setl:has(>.objhead) a.lgig{min-height:44px;width:100%;justify-content:flex-start}
