@@ -289,8 +289,8 @@ try {
   const allLines = `[...document.querySelectorAll('#pages .ak-ly,#pages .ak-sh[data-hr]')]`;
   for (const [w, hgt] of [[1440, 900], [390, 844]]) {
     await p.size(w, hgt); await p.go('/liedjes/' + id);
-    await p.until(`return !!${lyric('onder de lamp')}`, 6000); await sleep(300);
-    check(await plusOn(lyric('onder de lamp')), `S62 ${w}: the hover shows "+ Kanttekening" beside a line`);
+    await p.until(`return !!${lyric('Laat maar komen')}`, 6000); await sleep(300);
+    check(await plusOn(lyric('Laat maar komen')), `S62 ${w}: the hover shows "+ Kanttekening" beside a line`);
     await p.click('#sInfo'); await p.until("return !!document.querySelector('.pop [data-a=versions]')", 3000);
     await p.click('.pop [data-a=versions]');
     await p.until("return !!document.querySelector('#inspB [data-va=history]')", 6000);
@@ -308,7 +308,7 @@ try {
     await p.ev("document.querySelector('#insp .ovClose')?.click()");
     await p.until("return document.getElementById('insp').hidden", 3000);
     // pointerleave: the button goes when the pointer leaves the sheet.
-    check(await plusOn(lyric('onder de lamp')), `S62 ${w}: the hover shows it again once the panel is closed`);
+    check(await plusOn(lyric('Laat maar komen')), `S62 ${w}: the hover shows it again once the panel is closed`);
     await p.ev("document.getElementById('pages').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
     check(await p.until("return document.getElementById('kantPlus').hidden", 2000), `S62 ${w}: it leaves with the pointer`);
   }
