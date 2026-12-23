@@ -8369,6 +8369,7 @@
   "uiOpnames.verlopen": "Expired",
   "uiOpnames.koppelJeEigenSpotifyOm": "Connect your own Spotify to store setlists and worklist as playlist in your Spotify, not on your profile. Akkoord you can only access what you're using here.",
   "uiOpnames.opnieuwKoppelen": "Reconnect",
+  "uiOpnames.toestemmingGeven": "Give permission",
   "uiOpnames.spotifyKoppelen": "Link Spotify",
   "uiOpnames.spotifyAfspeellijstPlaylistKoppelenDiensten": "spotify playlist playlist linking services",
   "uiOpnames.ontkoppelenLukteNietProbeerHet": "Failed to disconnect. Please try again.",

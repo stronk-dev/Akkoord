@@ -900,7 +900,7 @@ label{font-weight:700}input:not([type]),input[type=file],.url{font:inherit;color
 fieldset{border:0;padding:0;margin:6px 0 0;display:grid;gap:4px}legend{font-weight:700;padding:0;margin-bottom:4px}
 .opt,.tick{font-weight:500;display:flex;gap:10px;align-items:center;min-height:44px}.tick{align-items:flex-start;padding-top:10px}.opt input,.tick input{width:22px;height:22px;flex:none;margin:0}
 button,.btn{font:700 16px Inter,system-ui,sans-serif;min-height:48px;border-radius:10px;border:0;background:var(--ink);color:var(--bg);padding:0 18px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
-button.alt{background:transparent;color:var(--ink);border:1px solid var(--line);min-height:44px;font-size:14px}button.danger{background:var(--err);color:#fff}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line);min-height:44px;font-size:14px}button.danger{background:var(--err);color:var(--bg)}
 .facts{margin:0;padding-left:20px;display:grid;gap:6px}.links{margin:16px 0;display:flex;flex-wrap:wrap;gap:0 24px}.links a,.card a{display:inline-flex;align-items:center;min-height:44px}
 .err{background:var(--errbg);color:var(--err);border-radius:10px;padding:10px 12px;font-weight:650}
 .ok{background:var(--okbg);color:var(--ok);border-radius:10px;padding:10px 12px;margin:0 0 14px}.ok p{margin:4px 0 0}
