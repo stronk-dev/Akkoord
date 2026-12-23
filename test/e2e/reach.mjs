@@ -1071,7 +1071,13 @@ async function fixture() {
     INSERT OR REPLACE INTO server_settings(key,value) VALUES('machine_status:owner-test','${jules}')`);
   const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
   // The line on Vandaag (I20 F18) as a new member first sees it: no chapter paused (its button would say Verder), not wiped away.
-  const tourFresh = async () => { sql(`UPDATE tour_progress SET step = NULL, shown = NULL; DELETE FROM tour_line`) };
+  // A chapter still open from the last measurement first ends (its pause would land after the reset).
+  const tourFresh = async p => {
+    await p.ev(`const b=document.querySelector('#appTour .tourCard [data-later],#appTour .tourStrip [data-later]');if(b)b.click()`).catch(() => {});
+    await p.until(`return !document.querySelector('#appTour')`, 5000).catch(() => {});
+    await new Promise(r => setTimeout(r, 300));
+    sql(`UPDATE tour_progress SET step = NULL, shown = NULL; DELETE FROM tour_line`);
+  };
   // The day of a gig (UX §4af): the jam at De Muziekkamer, with the set, starts within the hour, so
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
