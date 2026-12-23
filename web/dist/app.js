@@ -7667,13 +7667,12 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
 .plst2{margin-left:auto}
 .plask2{margin:0;color:var(--accent-text);font-weight:600;display:flex;align-items:center;gap:4px}.plask2 .ic{width:14px;height:14px}
 .plfaces2{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0;min-width:0}
-.plf{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:56px;max-width:80px;font-size:11.5px;line-height:1.2;border:0;background:none;padding:2px 0;border-radius:8px;color:inherit;font-family:inherit}
+.plf{display:flex;flex-direction:column;align-items:center;gap:3px;width:56px;font-size:11.5px;line-height:1.2;border:0;background:none;padding:2px 0;border-radius:8px;color:inherit;font-family:inherit}
 button.plf{cursor:pointer;min-height:44px}button.plf:hover{background:var(--hover,#8881)}
 .plfp{position:relative;display:inline-flex}
 .plf .plnm{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* The word under a face is never cut (S65) and reads on one line (S95): the face widens up to 80 px for
-   "noch nicht"; only a longer "via …" wraps, balanced. */
-.plf .w{font-size:10.5px;color:var(--mut);max-width:80px;text-align:center;white-space:normal;text-wrap:balance;overflow-wrap:break-word}
+/* The word under a face wraps instead of being cut (S65); each language keeps it short enough for one line (S95: German "offen"). */
+.plf .w{font-size:10.5px;color:var(--mut);max-width:56px;text-align:center;white-space:normal;overflow-wrap:break-word;hyphens:auto}
 .plf.f-niet .plfp>.av{background:light-dark(#6b645c,#5a544e)!important;filter:grayscale(1)}.plf:is(.f-niet,.f-geen) .plnm{color:var(--mut)}
 .plf.isauto .plfp>.av{outline:1.5px dashed var(--mut);outline-offset:1px}
 .plbd{position:absolute;right:-4px;bottom:-4px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:0 0 0 1.5px var(--card)}.plbd .ic{width:10px;height:10px;stroke-width:3}
@@ -7701,7 +7700,7 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
 @media (min-width:701px){
   .plrow{grid-template-columns:minmax(0,1fr) auto;align-items:center}
   .plrow>:is(.plrh,.plask2){grid-column:1/-1}
-  .plf{min-width:48px}.plf .plnm{max-width:48px}
+  .plf{width:48px}.plf .plnm,.plf .w{max-width:48px}
   /* Four faces fit on one line beside the answer buttons, also in German (S70):
      the 48 px a face takes already leaves room around each picture. */
   .plfaces2{column-gap:0}
