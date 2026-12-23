@@ -126,6 +126,8 @@ const JOBS = {
   tempo:          { est: 12, setup: c => [c.newBand('De Maten')] },
   meetikken:      { est: 14, setup: c => [c.newBand('De Tikkers')] },
   layout:         { est: 16, setup: c => [c.newBand('De Maten')] },
+  // Whole labels in English, German and French (S41): Podium, the stage sheet, planner, Vandaag, set page, Beheer.
+  labelslang:     { est: 60, setup: c => [c.newBand('Talenband'), c.bin, c.db] },
   tabsheet:       { est: 25, setup: c => [c.newBand('Tabkaart')] },
   tabedit:        { est: 15, setup: c => [c.newBand('Tabband')] },
   aanvullen:      { est: 40, setup: c => [c.newBand('Aanvulband')] },

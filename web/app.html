@@ -145,8 +145,8 @@ akkoord-mascot{display:inline-block;width:64px}
 #ikProfile .prof{max-width:520px}
 .prof #prName{width:100%;margin-bottom:4px}
 .prof #prRoleAdd{margin-top:8px}
-nav.rail{overflow-y:auto;overscroll-behavior:contain;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:10px 8px;grid-row:2}
-nav.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;border-radius:12px;color:var(--mut);text-decoration:none;font-size:12.5px;font-weight:600}
+nav.rail{overflow-y:auto;overscroll-behavior:contain;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:10px 4px;grid-row:2}
+nav.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0;border-radius:12px;color:var(--mut);text-decoration:none;font-size:12.5px;font-weight:600;text-align:center;hyphens:auto;overflow-wrap:break-word}
 nav.rail a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 @media(min-width:701px){
   nav.rail{gap:clamp(2px,calc(2dvh - 14px),4px)}
@@ -1410,6 +1410,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageTools small{display:block;font-size:12px;font-weight:500}
 #stageTools #stageParts{max-width:75px;white-space:normal}
 #stageTools #stageShare{max-width:80px;white-space:normal}
+#stageShare .lbl-short{display:none}
 #stageTransport{max-width:100%;overflow:hidden}
 #stageAudio{min-width:0}
 #stageAudio .np-speed{width:auto;min-width:0;min-height:38px;max-width:145px;color:var(--type);background:var(--paper)}
@@ -1444,7 +1445,10 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stageStrip button{padding-inline:4px}
  #stageNav #stageStrip .grp>button{min-width:24px;padding-inline:2px}
  #stageNav #stageShare{max-width:64px}
- #stageTools #samenGroup{max-width:56px}
+ #stageNav #stageShare .lbl-long{display:none}
+ #stageNav #stageShare .lbl-short{display:inline}
+ #stageTools #samenGroup{max-width:64px}
+ #stageTools #samenGroup button{hyphens:auto;line-height:1.15;padding-inline:3px;font-size:11px}
  #stageNav #stagePosition{flex-shrink:0}
  #stageTools .grp>span{flex-shrink:0}
  #stageTools #stageKeyName{max-width:none;white-space:normal;text-overflow:clip;line-height:1.1}
@@ -1457,7 +1461,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageTools .stageSpeedName{display:block;max-width:60px;white-space:normal;overflow-wrap:anywhere;hyphens:auto;line-height:1}
  #stageTools #stageKeyName{max-width:76px;font-size:10px}
  #stageNav #stageSkip{min-width:60px}
- #stageTools #samenGroup{max-width:52px}
+ #stageTools #samenGroup{max-width:62px}
  #stageNav #stageStrip #samen{font-size:11px}
  #stageTools #stageLockBtn{font-size:10px}
  #stageNav #stageParts,#stageNav #stageShare{max-width:64px}
@@ -2604,7 +2608,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="akRed" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><filter id="akAmber" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  .18 .35 .07 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
-<header class="top"><div id="logo" title="Akkoord!" role="link" tabindex="0" aria-label="Akkoord: naar Vandaag" data-i18n-label="shell.logoLabel"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen" data-i18n-label="object.together"><button id="samenResume" hidden data-i18n="object.resume">Weer volgen</button><button id="samen" aria-haspopup="menu" hidden data-i18n="object.together">Samen</button></div><button type="button" id="here" hidden aria-haspopup="menu" aria-label="Nu in Akkoord" data-i18n-label="sheetUI.peopleHere"></button><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
+<header class="top"><div id="logo" title="Akkoord!" role="link" tabindex="0" aria-label="Akkoord: naar Vandaag" data-i18n-label="shell.logoLabel"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen" data-i18n-label="object.together"><button id="samenResume" hidden data-i18n="object.resume">Weer volgen</button><button id="samen" aria-haspopup="menu" hidden data-lines="2" data-i18n="object.together">Samen</button></div><button type="button" id="here" hidden aria-haspopup="menu" aria-label="Nu in Akkoord" data-i18n-label="sheetUI.peopleHere"></button><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
 <div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name" data-i18n-label="invite.namePlaceholder" data-i18n-ph="invite.namePlaceholder"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT" data-i18n="invite.age16">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" data-i18n="invite.age16Terms" href="/afspraken" target="_blank" rel="noopener">Huisregels van de server</a></label><span class="row" id="inbA"></span></div></div>
 
 <nav class="rail" data-tour="nav" aria-label="Hoofdmenu" data-i18n-label="rail.main">
@@ -2866,7 +2870,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <section id="stageSongTools"><h3 data-i18n="chart.this">Dit liedje</h3>
         <div class="grp" data-tip="Alleen op dit scherm" data-i18n-tip="chart.here"><button id="stageDn" aria-label="Halve toon omlaag" data-i18n-label="setlist.lower">−½</button><span><b data-i18n="chart.pitch">Toon <span id="stageT">±0</span></b><small id="stageKeyName"></small></span><button id="stageUp" aria-label="Halve toon omhoog" data-i18n-label="setlist.raise">+½</button></div>
         <button id="stageParts" hidden aria-pressed="false" data-i18n="chart.show">Andere partijen tonen</button>
-        <button id="stageShare" hidden data-tip="Opent het bij de band; ieder leest zelf" data-i18n-tip="uiBand.deelDitNummerHint" data-i18n="uiBand.deelDitNummer"><span data-ic="share"></span>Deel dit nummer</button>
+        <button id="stageShare" hidden aria-label="Deel dit nummer" data-i18n-label="uiBand.deelDitNummer" data-tip="Opent het bij de band; ieder leest zelf" data-i18n-tip="uiBand.deelDitNummerHint"><span data-ic="share"></span><span class="lbl-long" data-i18n="uiBand.deelDitNummer">Deel dit nummer</span><span class="lbl-short" data-i18n="setlist.share">Delen</span></button>
       </section>
       <section id="stageSheetTools"><h3 data-i18n="songs.sheetLabel">Blad</h3>
         <div class="grp"><button id="stageSmaller" aria-label="Kleinere letters" data-i18n-label="chart.smaller">−</button><span data-i18n="chart.text">Letters<small id="stageScale"></small></span><button id="stageBigger" aria-label="Grotere letters" data-i18n-label="chart.larger">+</button></div>
