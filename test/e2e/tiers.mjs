@@ -95,6 +95,19 @@ async function afscheidPath(P, who) {
     `${who}: /afscheid lands on Vandaag`, await P.ev(`return location.pathname+' '+(document.querySelector('main .active,section.active')?.innerText||'').slice(0,120)`));
 }
 
+// S90 review shots: 390 and 1440, light and dark, only with E2E_SHOTS.
+const s90shots = async (P, name, sel) => {
+  if (!process.env.E2E_SHOTS) return;
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await P.size(w, w === 390 ? 844 : 1000);
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await P.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
+    await new Promise(r => setTimeout(r, 400));
+    await P.shot(`${process.env.E2E_SHOTS}/s90-${name}-${w}-${theme}.png`);
+  }
+  await P.send('Emulation.setEmulatedMedia', { features: [] });
+  await P.send('Emulation.clearDeviceMetricsOverride');
+};
 try {
   const A = await page(), B = await page(), G = await page(), V = await page(), W = await page();
   await G.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
@@ -202,6 +215,7 @@ try {
     check(!JSON.stringify(aanPeople.j).includes('Xandra'), 'aanhang: the Aanhang channel names no other aanhang', aanPeople.j);
     await G.go('/agenda');
     check(await G.until(`return document.getElementById('vAgenda').textContent.includes('wie er speelt')`), 'aanhang: the Agenda says they see who plays');
+    await s90shots(G, 'aanhang-agenda', '#vAgenda');
     check((await call(X, 'POST', '/api/band/leave')).status === 200, 'second aanhang leaves again');
     await X.closeTab?.();
   }

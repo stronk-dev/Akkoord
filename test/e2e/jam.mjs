@@ -28,6 +28,19 @@ const leak = (p, words) => p.ev(`const w=${JSON.stringify(words)};const hit=s=>w
   return {dom:hit(document.documentElement.outerHTML)||'',net:(window.__net||[]).filter(n=>hit(n[2])).map(n=>n[0])}`);
 const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
 
+// S90 review shots: 390 and 1440, light and dark, only with E2E_SHOTS.
+const s90shots = async (P, name, sel) => {
+  if (!process.env.E2E_SHOTS) return;
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await P.size(w, w === 390 ? 844 : 1000);
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await P.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
+    await new Promise(r => setTimeout(r, 400));
+    await P.shot(`${process.env.E2E_SHOTS}/s90-${name}-${w}-${theme}.png`);
+  }
+  await P.send('Emulation.setEmulatedMedia', { features: [] });
+  await P.send('Emulation.clearDeviceMetricsOverride');
+};
 try {
   const L = await page(), S = await page(), G = await page(), Kp = await page();
   for (const p of [L, S, G, Kp]) await visible(p);
@@ -88,6 +101,8 @@ try {
   check(await L.until(`const li=document.querySelectorAll('#scPool [data-pool]');return li.length===2&&li[0].textContent.includes('eigen werk van de host')&&!li[1].textContent.includes('eigen werk')`), 'host: the pool reads eigen werk from the song, the cover stays repertoire',
     await L.ev(`return document.getElementById('scPool')?.textContent`));
   check(await L.until(`return document.getElementById('scShareLyricsHint')?.textContent.includes('echte tekst')&&document.getElementById('scShareLyricsHint').textContent.includes('Covers blijven akkoorden en scat')`), 'host: Tekst delen says plainly that other bands see the real lyrics of eigen werk only');
+  await s90shots(L, 'jam-host-pool', '#scPool');
+  await s90shots(L, 'jam-share-lyrics', '#scShareLyricsHint');
 
   // ---------- a musician of another band signs up on guitar ----------
   check((await call(S, 'PUT', '/api/planner/roles', { roles: ['gitaar'], usual: ['gitaar'] })).status === 200, 'Sanne plays guitar');
