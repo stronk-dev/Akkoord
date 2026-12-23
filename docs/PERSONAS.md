@@ -695,7 +695,7 @@ outside services, and outside contributors.
 *Event. Replaces 2.25 After a death, or an abandoned account. A leaving event of R7.*
 
 - **Built.** *In memoriam* (DESIGN §10.2d, `memoriam.go`): a lid asks from the member's row in Band → Leden, a second lid confirms (one is enough without another lid). The member becomes oud-lid with name, recordings, songs, messages and parts kept, a quiet *in memoriam* by the name, and nothing asks them anything any more. The person's own devices get an alert and can undo it for 30 days. Next of kin ask the admin, who deletes the account in Beheer with a note in the audit log. A lid can still remove a member or start an Overdracht on their behalf.
-- **When the only lid is gone.** The admin gives lid again with an invite printed by `akkoord invite`, which grants lid whatever the band's setting (DESIGN §10.2). *Lid aanwijzen* in Beheer is missing (R20).
+- **When the only lid is gone.** Beheer → Bands → the band shows *Geen lid meer*, and *Lid aanwijzen* makes one of its remaining signed-up members lid, after a fresh sign-in and with a line in the log; a band that went read-only for it opens again (S86, DESIGN §6.4). An invite printed by `akkoord invite` still grants lid to someone new (DESIGN §10.2).
 
 ### Not personas
 
