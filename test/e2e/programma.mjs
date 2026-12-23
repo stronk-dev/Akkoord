@@ -74,6 +74,8 @@ try {
   await I.click('#avProgramma');
   check(await I.until(`return !!document.querySelector('#prMake #avForm')`, 8000), 'Programma maken: one form');
   await both(I, 'form', '#prMake', 'Programma maken');
+  await I.size(1440, 1000); await sleep(200);
+  check(await I.ev(`return [...document.querySelectorAll('#prMake .prtick')].every(l=>l.getBoundingClientRect().height<60&&l.getBoundingClientRect().width>500)`), 'the tick lines read whole at 1440', await I.ev(`return [...document.querySelectorAll('#prMake .prtick')].map(l=>{const r=l.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]})`));
   await I.ev(`const f=document.getElementById('avForm');f.elements.day.value='${DAY}';f.elements.start.value='14:00';f.elements.end.value='18:00';f.elements.place.value='Speeltuin De Eik';
     f.elements.town.value='Utrecht';f.elements.region.value='utrecht';f.elements.kind.value='buurtfeest';f.elements.title.value='Buurtfeest Oosterpark';f.elements.slots.value='4';
     f.querySelector('[name=present][value=pa]').checked=true;f.querySelector('[name=present][value=stroom]').checked=true;
