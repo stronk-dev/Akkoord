@@ -468,6 +468,8 @@ func TestDateRoundLinkReadOnly(t *testing.T) {
 	}
 	code, _, _ = prikForm(t, anon, r.Link, url.Values{"cel": {noorS + ":" + optA + ":kan"}}, false)
 	want(t, code, http.StatusSeeOther)
+}
+
 // Opnieuw delen (G19): the organiser re-shares only the dates that still
 // pass their filter. The others leave the round: the link page, the grid,
 // a tap and Kiezen no longer know them; the letters stay with their dates
