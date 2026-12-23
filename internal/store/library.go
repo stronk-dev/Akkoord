@@ -54,7 +54,7 @@ type LibQuery struct {
 	Event    int64   // planner event
 	EvKind   string  // repetitie | optreden: recordings of that kind of event
 	Setlist  int64   // setlist (own, or the event's)
-	Flag     string  // kept | ref | fav (anyone's favourite) | mine (my favourite)
+	Flag     string  // kept | ref | fav (anyone's favourite) | mine (my favourite) | edit (sources the viewer uploaded or helps with)
 	Uploader int64   // member
 	Archived string  // "" hides the archive (grouped: counts it), "only" shows only it, "all" both
 	Batch    int64   // one publish batch
@@ -247,6 +247,9 @@ func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibP
 		where = append(where, `EXISTS (SELECT 1 FROM recording_takes f WHERE f.recording_id = r.id)`)
 	case "mine":
 		where = append(where, `EXISTS (SELECT 1 FROM recording_takes f WHERE f.recording_id = r.id AND f.member_id = ?2)`)
+	case "edit":
+		// Verder werken (S88): the sources the viewer uploaded or helps with, never a take.
+		where = append(where, `r.source_rev = 0 AND (r.uploaded_by = ?2 OR EXISTS (SELECT 1 FROM recording_helpers h WHERE h.recording_id = r.id AND h.member_id = ?2))`)
 	}
 	if q.Uploader != 0 {
 		where = append(where, `r.uploaded_by = `+p(q.Uploader))

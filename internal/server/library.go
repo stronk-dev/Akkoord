@@ -13,7 +13,7 @@ import (
 // the member sees, filtered, sorted and grouped on the server.
 //
 //	GET /api/recordings/library?kind=band|takes|bronnen|alles&group=sessie|song|flat&sort=day|name|length|who&dir=asc|desc
-//	    &song=&from=&to=&event=&eventkind=&setlist=&flag=kept|ref|fav|mine&uploader=&archived=only|all&batch=&night=&q=&offset=&limit=
+//	    &song=&from=&to=&event=&eventkind=&setlist=&flag=kept|ref|fav|mine|edit&uploader=&archived=only|all&batch=&night=&q=&offset=&limit=
 //	    &rkind=session|home|original|backing|karaoke|stem|loose|track (what it is, migration 0040)
 //	  -> {rows, total, count, next, archived, groups, hits}
 //
