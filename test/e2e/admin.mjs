@@ -829,8 +829,10 @@ try {
   await A.size(390,844);
   await A.go('/beheer?tab=beheerders');
   check(await A.until(`return !!document.querySelector('#admAcctQ')`),'legacy accounts link still opens');
-  if (process.env.E2E_SHOTS) {
-    mkdirSync(process.env.E2E_SHOTS,{recursive:true});
+  // Every Beheer screen must fit 1440, 1024 and 390 in every run, not only
+  // when screenshots are taken, so a layout overflow cannot hide.
+  {
+    if (process.env.E2E_SHOTS) mkdirSync(process.env.E2E_SHOTS,{recursive:true});
     // The test administrator has received the grant notices exercised
     // above. Acknowledge them through the UI before capturing the pages.
     await A.ev(`for(let i=0;i<10;i++){
@@ -856,9 +858,10 @@ try {
       for(const width of [1440,1024,390]) {
         await A.size(width,width===390?844:920);
         await sleep(110);
-        check(await A.ev(`return vAdmin.scrollWidth<=vAdmin.clientWidth+1 && [...document.querySelectorAll('#admWrap form,#admWrap button')].every(f=>!f.offsetWidth||f.scrollWidth<=f.clientWidth+1)`),'Beheer '+name+' fits '+width);
+        const over=await A.ev(`const bad=[...document.querySelectorAll('#admWrap form,#admWrap button')].filter(f=>f.offsetWidth&&f.scrollWidth>f.clientWidth+1).map(f=>(f.id||f.className||f.tagName)+' '+f.scrollWidth+'>'+f.clientWidth+' '+f.textContent.trim().slice(0,40));if(vAdmin.scrollWidth>vAdmin.clientWidth+1)bad.unshift('vAdmin '+vAdmin.scrollWidth+'>'+vAdmin.clientWidth);return bad`);
+        check(!over.length,'Beheer '+name+' fits '+width,over);
         if(name==='band')check(await A.ev(`return document.querySelector('#admBand [data-statebtn]').offsetTop===document.querySelector('#admBand [data-badges]').offsetTop`),'band actions stay together at '+width);
-        await A.shot(process.env.E2E_SHOTS+'/beheer-'+name+'-'+width+'.png');
+        if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS+'/beheer-'+name+'-'+width+'.png');
       }
     }
   }
