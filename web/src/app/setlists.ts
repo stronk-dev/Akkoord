@@ -641,6 +641,106 @@ export async function liveEntries(id: number, rev: number, current: () => boolea
   return stageEntries(r.j, 0, sheets, my.j ?? [], key => sheets.get(key)?.title);
 }
 
+// ---------- quick swaps on stage (E90) ----------
+// Podium changes the set it plays: the next song swapped, pushed later or
+// skipped. Each change is a save on the set's own revision (rule 4: base rev,
+// a 409 is a conflict, never overwritten). Without a network the changed set
+// waits on this device (one copy per set, on top of the revision Podium
+// played) and goes to the band when the network returns; a conflict then
+// becomes the set page's own draft with its usual choice.
+export type StageSave = { rev: number; entries: SetEntry[]; queued: boolean } | { error: 'conflict' | 'song' | 'fail' };
+interface StagePending { id: number; base: number; items: Item[]; name: string; date: string; place: string; targets?: number[] }
+const stageKey = (id: number) => `akkoord.set.stage.${owner()}.${id}`;
+/** Song documents for swaps, kept for this page (the suggestions are fetched ahead so a swap works offline). */
+const swapDocs = new Map<number, SongDoc>();
+export async function prefetchSwap(ids: number[]) {
+  await batch(ids.filter(id => !swapDocs.has(id)), async id => {
+    const r = await api<SongDoc>('GET', '/api/songs/' + id, undefined, true);
+    if (r.ok && r.j?.id === id) swapDocs.set(id, r.j);
+  }, () => true);
+}
+/** The set Podium plays, as saved (or as changed on this device while offline) at revision rev. */
+async function stageBase(id: number, rev: number): Promise<StagePending | 'conflict' | null> {
+  const pending = load<StagePending | null>(stageKey(id), null);
+  if (pending?.id === id && pending.base === rev) return pending;
+  // A copy this page already has at that revision is enough: the save names its base, so a newer set is a 409, never overwritten.
+  const known = (cur?.id === id && cur.rev === rev && !dirty ? cur : undefined) ?? sets.find(x => x.id === id && x.rev === rev);
+  if (known) return { id, base: rev, items: known.items, name: known.name, date: known.date, place: known.place, targets: known.targets };
+  const r = await api<SetDoc>('GET', '/api/setlists/' + id, undefined, true);
+  if (r.ok && r.j?.id === id && r.j.rev === rev) return { id, base: rev, items: r.j.items, name: r.j.name, date: r.j.date, place: r.j.place, targets: r.j.targets };
+  // Online and newer: someone changed the set. Offline the service worker's copy may be older: no decision then.
+  return r.ok && r.j?.id === id && navigator.onLine && r.j.rev > rev ? 'conflict' : null;
+}
+/** Write the changed set; a network failure keeps it on this device. */
+async function stagePut(p: StagePending): Promise<{ rev: number } | 'conflict' | 'queued'> {
+  const r = await api<SetDoc>('PUT', '/api/setlists/' + p.id, { name: p.name, date: p.date, place: p.place, items: p.items, targets: p.targets ?? [], rev: p.base }, true);
+  if (r.ok) {
+    removeStored(stageKey(p.id));
+    const doc: SetDoc = { ...r.j, items: p.items };
+    sets = sets.map(x => x.id === p.id ? { ...x, ...doc } : x);
+    if (cur?.id === p.id && !dirty && !saving) { Object.assign(cur, doc); if ($('vSets').classList.contains('active')) { drawMain(); drawList() } }
+    return { rev: r.j.rev };
+  }
+  if (r.status === 409) return 'conflict';
+  store(stageKey(p.id), p);
+  return 'queued';
+}
+/**
+ * Change the set Podium plays (id at revision rev) with `change` on its items,
+ * and rebuild the stage's entries from the ones it has (only a swapped-in song
+ * needs its document). Returns the new revision and entries, or why not.
+ */
+export async function stageChange(id: number, rev: number, entries: SetEntry[], change: (items: Item[]) => Item[] | null): Promise<StageSave> {
+  if (flushing) await flushing;
+  const base = await stageBase(id, rev);
+  if (base === 'conflict') return { error: 'conflict' };
+  if (!base) return { error: 'fail' };
+  const items = change(base.items.map(x => ({ ...x })));
+  if (!items) return { error: 'fail' };
+  // The documents Podium already has, keyed like stageEntries wants them.
+  const sheets = new Map<number, SongDoc>(), views: MyView[] = [];
+  for (const e of entries) if (e.kind === 'song' && e.id) {
+    sheets.set(e.version || e.id, { id: e.version || e.id, rev: e.rev ?? 0, title: e.title, body: e.body, sheet: { chords: e.chords } });
+    if (e.mine) views.push({ song: e.id, semis: e.mine.semis, capo: e.mine.capo });
+  }
+  for (const it of items) if (it.song && !sheets.has(it.version || it.song)) {
+    const d = swapDocs.get(it.version || it.song) ?? (await api<SongDoc>('GET', '/api/songs/' + (it.version || it.song), undefined, true)).j;
+    if (!d || d.id !== (it.version || it.song)) return { error: 'song' };
+    sheets.set(d.id, d);
+  }
+  const next: StagePending = { ...base, items };
+  const put = await stagePut(next);
+  if (put === 'conflict') return { error: 'conflict' };
+  const newRev = put === 'queued' ? rev : put.rev;
+  const doc = { id, rev: newRev, name: base.name, date: base.date, place: base.place, items, updated_at: 0 } as SetDoc;
+  return { rev: newRev, entries: stageEntries(doc, 0, sheets, views, key => sheets.get(key)?.title), queued: put === 'queued' };
+}
+/** Back online: every set changed on this device goes to the band; tells Podium the new revision. */
+let flushing: Promise<void> | null = null;
+export function flushStageChanges() {
+  flushing ??= flushNow().finally(() => { flushing = null });
+  return flushing;
+}
+async function flushNow() {
+  if (!app.me || !navigator.onLine) return;
+  const prefix = `akkoord.set.stage.${owner()}.`;
+  for (const k of Object.keys(localStorage).filter(k => k.startsWith(prefix))) {
+    const p = load<StagePending | null>(k, null);
+    if (!p) { removeStored(k); continue }
+    const put = await stagePut(p);
+    if (put === 'queued') return;
+    if (put === 'conflict') {
+      // Someone changed the set meanwhile: the set page shows the usual choice (rule 4).
+      removeStored(k);
+      const known = sets.find(x => x.id === p.id);
+      store(draftKey(p.id), { ...(known ?? {}), id: p.id, rev: p.base, name: p.name, date: p.date, place: p.place, items: p.items, targets: p.targets, updated_at: 0 });
+      toast(msg('setlist.stageConflict'), 8000);
+      continue;
+    }
+    dispatchEvent(new CustomEvent('akkoord-stage-saved', { detail: { id: p.id, base: p.base, rev: put.rev } }));
+  }
+}
+
 export async function openSet(id: number | null, push = true) {
   listening.clear(); ++listenRequest;localRow=sharedRow=listenPlan=linkCue=undefined;
   const seq = ++opening;
@@ -1054,7 +1154,8 @@ export function initSets() {
   bind();
   onPlayer(e=>{if(e==='state'&&(listenPlan||linkCue))queueMicrotask(listenStep)});
   on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=linkCue=undefined; cur = null; sets = []; songs = []; songIndex.clear(); docs.clear(); vers.clear(); drawList(); drawMain() });
-  addEventListener('online', () => { if (dirty) void save() });
+  addEventListener('online', () => { if (dirty) void save(); void flushStageChanges() });
+  on('me', () => { if (app.me) void flushStageChanges() });
   addEventListener('beforeunload', e => { if (dirty && cur && !checkpoint(cur)) e.preventDefault() });
   const pull = async (changed?:Event|string) => {
     if (document.hidden || !app.me || !$('vSets').classList.contains('active')) return;
