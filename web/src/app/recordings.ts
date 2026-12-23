@@ -3246,7 +3246,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .roll-track button.gl-dot:is(:hover,:focus-visible,[aria-pressed=true],[aria-current=true]){background:var(--card);outline:2px solid var(--sup);outline-offset:-2px}
 .gl-wrap .gl-legend,.roll-compare{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;color:var(--mut)}
 .roll-compare{margin-top:8px}.roll-compare button{min-height:44px;white-space:normal}
-.gl-dot{cursor:pointer}.gl-dot:focus-visible{outline:none}.gl-dot:hover circle:not([fill=transparent]){filter:brightness(1.1)}
+.gl-dot{cursor:pointer}.gl-dot:focus-visible{outline:none}.gl-dot:hover circle:not([fill=transparent]){filter:brightness(1.1)}.gl-dot:hover>circle[fill=transparent]{fill:color-mix(in srgb,var(--ink) 12%,transparent)}
 .gl-tip{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card);margin:6px 0 4px;font-size:13.5px}
 .gl-tip .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.gl-tip .sm,.gl-tip .btn{min-height:36px}
 .gl-hint{margin:4px 0 0;color:var(--mut)}
