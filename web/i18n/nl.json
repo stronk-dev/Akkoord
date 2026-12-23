@@ -3280,7 +3280,7 @@
   "bandEdit.imported": "Geïmporteerd in het liedje",
   "bandEdit.stageFix": "Verbeterd in “{title}”",
   "bandEdit.gripAdded": "{chord} gekozen in “{title}”",
-  "bandEdit.statusAuto": "Status weer automatisch: {status}",
+  "bandEdit.statusAuto": "Status gaat weer vanzelf: {status}",
   "bandEdit.renamed": "Versie hernoemd naar {name}",
   "songs.statusBand": "Status: {status}, voor de band.",
   "songs.statusSet": "Status: {status}.",
