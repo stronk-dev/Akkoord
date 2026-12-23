@@ -4954,6 +4954,31 @@ UX in docs/UX.md §4k.
   is set; a list without a day shows when it was set. A stale list is
   never shown as this week's. Existing links carry no list until a lid
   opens *Oefenlijst* at the link.
+- `lesson_pupils`, `lesson_pupil_takes` (migration 0262, S98): a pupil
+  sends a take to the teacher. Off per link until its maker switches
+  *Opnames van leerlingen ontvangen* on (`inbox_at`); then the page links
+  every assignment and one block to `/lesbrief/{token}/stuur`, a page
+  without script. First send from a device: the name the teacher knows
+  the pupil by (at most 30 characters), *16 or older?* (never a date of
+  birth), then the pupil's own tick, or under 16 a parent's tick on the
+  same device; nothing is kept before it. The consent record holds the
+  label, the age answer, who consented, when and the text's version, and a
+  hashed receipt token that lives in an HttpOnly cookie for this link's
+  path and in the pupil's own link *Jouw opnames* (`…/jij/{receipt}`),
+  which plays their takes (listening copy, or an mp3 or wav with its tags
+  cut out; the original is served to nobody), shows the teacher's timed
+  remarks read only, erases one take or withdraws everything. A take is a
+  recording of the link's maker (`origin` les), private, with its pupil
+  row: visible to the maker alone and in no list, never shared, helped,
+  published, carried by an export, Overdracht, Verhuizen or a leaving
+  member, and every recordings route outside open, hear, waveform,
+  remarks, seen and delete answers 403. Limits: 64 MiB and 15 minutes a
+  take, 5 a day and 10 kept per pupil, 60 and 1 GiB per link,
+  `lesson_inbox_mb` per server, 10 new pupils per link a day; a blocked
+  device hears that the teacher cannot receive now. **When nobody
+  maintains it:** a take goes 4 months after it was sent or with its link
+  (revoked, expired, hidden, the band read-only, the maker gone), at the
+  latest at the hourly sweep; a consent without a take goes after a week.
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.

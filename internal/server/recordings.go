@@ -536,6 +536,9 @@ func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Record
 		serverErr(w, err)
 		return rec, false
 	}
+	if !pupilWall(w, r, rec) { // a pupil's take: only its own routes (lessoninbox.go)
+		return rec, false
+	}
 	return rec, s.checkCapture(w, r, rec)
 }
 
@@ -1346,6 +1349,10 @@ func (s *server) recordingAudio(w http.ResponseWriter, r *http.Request) {
 	}
 	if rec.State == "uploading" {
 		writeErr(w, http.StatusNotFound, "upload not complete")
+		return
+	}
+	if rec.Pupil { // never the original (lessoninbox.go)
+		s.servePupilAudio(w, r, rec)
 		return
 	}
 	if name, ok := strings.CutPrefix(r.URL.Query().Get("v"), "part:"); ok {

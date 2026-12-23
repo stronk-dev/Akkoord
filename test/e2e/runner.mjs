@@ -269,6 +269,7 @@ const JOBS = {
   gig:            { est: 50,  setup: c => [c.newBand('Gigband'), c.direct(1), c.direct(1), c.direct(1), c.direct(1)] },
   brief:          { est: 20,  setup: c => [c.newBand('Gigband'), c.db] },
   lesbrief:       { est: 20,  setup: c => [c.newBand('Bandklas')] },
+  lesinbox:       { est: 20,  setup: c => [c.newBand('Bandklas')] },
   // Passkeys need a domain: localhost and -public-url.
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
   // Beheer → Machines: the machine link (a linked machine identity) plus the stand-in catalogue worker.

@@ -545,8 +545,10 @@ web/src/app/lesbrief.ts         lesbrief
 web/src/song/lessongrips.ts     lesbrief
 web/src/song/lessongrips.test.ts NONE
 web/src/app/setlists.ts         lesbrief
-internal/server/lesbrief.go     lesbrief
-internal/store/lesbrief.go      lesbrief publicrelease
+internal/server/lesbrief.go     lesbrief lesinbox
+internal/store/lesbrief.go      lesbrief publicrelease lesinbox
+internal/server/lessoninbox.go  lesinbox lesbrief
+internal/store/lessoninbox.go   lesinbox
 internal/scat/chart.go          lesbrief
 internal/scat/chart_test.go     NONE
 web/src/app/settimes.ts         gig afspraak printfor
