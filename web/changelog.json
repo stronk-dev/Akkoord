@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-23-minder",
+    "date": "2026-12-23",
+    "title": "Minder vragen, minder knoppen",
+    "items": [
+      "De groepslink vraagt niet meer wie je bent: tik een vakje en het antwoord staat. Bij Delen hoeft geen deadline meer, en begintijd en plek vul je pas in bij Kiezen.",
+      "Overslaan op het podium geldt alleen voor vanavond; de set blijft voor het volgende optreden zoals hij was.",
+      "Op de telefoon tik je de setduur niet meer per ongeluk aan (aanpassen bij Volgorde aanpassen), de tip onder een kanaal zie je één keer, en bij een perskit staat wat al openbaar is meteen aangevinkt."
+    ]
+  },
+  {
     "id": "2026-12-23-verhuizen",
     "date": "2026-12-23",
     "title": "Een band verhuizen naar een andere server (proef)",
@@ -15,9 +25,9 @@
     "title": "Data delen met de band: groepslink, persoonlijke link of alleen tekst",
     "items": [
       "Agenda → Delen: kies met een paar filters welke data je deelt (van–tot, middag of avond, minimaal zoveel mensen kunnen, deze rollen kunnen). Tik een datum weg als je hem niet wilt vragen.",
-      "Daarna kies je hoe het de app uit gaat: een groepslink waarop iedereen voor iedereen invult, een persoonlijke link voor één bandlid, of alleen tekst zonder link. Steeds met letters, ‘Graag vóór …’ en ‘Geen antwoord telt niet mee.’",
-      "Met de links vul je in zonder in te loggen. Bij elk antwoord staat wie het invulde; wie het zelf anders wil, tikt het met één tik om.",
-      "Na de deadline zie je de stand en kies je de datum; Akkoord zet hem in de agenda en geeft je de uitslag voor de groepsapp."
+      "Daarna kies je hoe het de app uit gaat: een groepslink waarop iedereen voor iedereen invult, een persoonlijke link voor één bandlid, of alleen tekst zonder link. Steeds met letters; een ‘Graag vóór …’ alleen als je dat wilt.",
+      "Met de links vul je in zonder in te loggen of je naam te geven: één tik is het antwoord. Bij elk antwoord staat wie het invulde (‘door Sam’, of ‘via de groepslink’); wie het zelf anders wil, tikt het met één tik om.",
+      "Bij Kiezen zie je de stand, kies je de datum en geef je begintijd en plek op; Akkoord zet hem in de agenda en geeft je de uitslag voor de groepsapp."
     ]
   },
   {
@@ -35,7 +45,7 @@
     "date": "2026-12-23",
     "title": "Iemand noemen zie je al tijdens het typen",
     "items": [
-      "Typ @ of tik op @ (in Overleg in de balk boven het tekstvak, bij een opmerking op een opname ‘Iemand noemen’): je kiest uit wie het kan lezen. De naam licht meteen op in het tekstvak en eronder staat ‘Je noemt Bas’. Wie je noemt krijgt een melding.",
+      "Typ @ in het tekstvak: je kiest uit wie het kan lezen. De naam licht meteen op in het tekstvak. Wie je noemt krijgt een melding.",
       "Dat werkt overal hetzelfde: in kanalen, onderwerpen, gesprekken, bij een opmerking op een opname of take, en als je een bericht bewerkt (bewerken stuurt geen nieuwe melding). Een opmerking op een opname laat de genoemde naam nu ook na het plaatsen zien."
     ]
   },
@@ -85,8 +95,8 @@
     "date": "2026-12-23",
     "title": "Een avond van drie sets, en wisselen op het podium",
     "items": [
-      "Pauzes in een setlijst verdelen de avond in sets. Boven elke set staat hoe lang hij duurt tegenover hoe lang hij mag duren (standaard 45 minuten, met één tik aan te passen), en bovenaan de muziek en de hele avond met pauzes. Een liedje zonder Duur: telt als 4 minuten en dat staat er dan bij.",
-      "Op het podium wissel je het volgende liedje in twee tikken: Meer (op een breed scherm Wissel) geeft liedjes in de buurt van zijn toon en tempo, Later en Overslaan. Wie volgt in Samen ziet het meteen, de set wordt bewaard als nieuwe versie en Ongedaan maken zet hem terug. Zonder verbinding werkt het ook; de wissel gaat naar de band zodra er weer verbinding is."
+      "Pauzes in een setlijst verdelen de avond in sets. Boven elke set staat hoe lang hij duurt tegenover hoe lang hij mag duren (standaard 45 minuten, aan te passen bij Volgorde aanpassen), en bovenaan de muziek en de hele avond met pauzes. Een liedje zonder Duur: telt als 4 minuten en dat staat er dan bij.",
+      "Op het podium wissel je het volgende liedje in twee tikken: Meer (op een breed scherm Wissel) geeft liedjes in de buurt van zijn toon en tempo, Later en Overslaan. Wie volgt in Samen ziet het meteen. Een wissel wordt bewaard als nieuwe versie; Overslaan geldt alleen voor vanavond, de set blijft zoals hij was. Zonder verbinding werkt het ook."
     ]
   },
   {
