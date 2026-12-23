@@ -776,9 +776,9 @@ function drawMini() {
   const q = qi >= 0 && queue.length > 1;
   el.setAttribute('aria-label', follow ? uiText('uiOpnames.meespelen') : preview ? 'Fragment' : uiText('uiOpnames.opnameSpeelt'));
   const focus = el.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.m : '';
-  el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="${uiAttribute('firstmovie.prev')}" data-tip="${uiAttribute('uiOpnames.vorigeInDeRij')}"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="${uiAttribute('uiOpnames.n5SecondenTerug2')}" data-tip="${uiAttribute('uiOpnames.n5SecondenTerug2')}">${icon('back5')}</button>`}
+  el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="${uiAttribute('firstmovie.prev')}" data-tip="${uiAttribute('uiOpnames.vorigeInDeRij')}"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="${uiAttribute('uiOpnames.n15SecondenTerug')}" data-tip="${uiAttribute('uiOpnames.n15SecondenTerug')}">${icon('back15')}</button>`}
     <button class="sm pri" data-m="play" aria-label="${uiAttribute('uiOpnames.afspelenOfPauzeren')}">${icon(isPlaying() ? 'pause' : 'play')}</button>
-    ${q ? `<button class="sm" data-m="qnext" aria-label="${uiAttribute('firstmovie.next')}" data-tip="${uiAttribute('uiOpnames.volgendeInDeRij')}"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
+    ${q ? `<button class="sm" data-m="qnext" aria-label="${uiAttribute('firstmovie.next')}" data-tip="${uiAttribute('uiOpnames.volgendeInDeRij')}"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="${uiAttribute('uiOpnames.n15SecondenVooruit')}" data-tip="${uiAttribute('uiOpnames.n15SecondenVooruit')}">${icon('fwd15')}</button>`}
     ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="${uiAttribute('uiOpnames.naarDeOpname')}">` : '<span class="rmt">'}${follow ? `<span class="rmvia small">${esc(follow.source())}</span>` : preview ? `<span class="rmvia small">${esc(preview.context)}</span>` : qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || uiText('firstcard.recording'))}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
     ${qi >= 0 || follow ? pitchSlot() : ''}
     ${follow ? follow.volume() : volHtml({ kind: 'pop' })}
@@ -842,8 +842,8 @@ export function initPlayer() {
     const m = b.dataset.m;
     if (m === 'open') return; // an in-app link: the router opens the recording, the player keeps playing
     if (m === 'play') toggle();
-    if (m === 'back') skipBy(-5);
-    if (m === 'fwd') skipBy(5);
+    if (m === 'back') skipBy(-15); // one skip size in every recording player (±15)
+    if (m === 'fwd') skipBy(15);
     if (m === 'x') closePlayer();
     if (m === 'qprev') queueStep(-1);
     if (m === 'qnext') queueStep(1);
