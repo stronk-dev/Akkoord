@@ -351,6 +351,20 @@ func TestMoveBand(t *testing.T) {
 	if public != 0 {
 		t.Fatal("a received band is hidden: no public page")
 	}
+	// V08 manifests of source and target are equal after normalisation, as
+	// received: what members do on the new home afterwards (a seat claimed,
+	// which hands a lid's band gear back to the band; the start-up sweeps
+	// once the band is writable) is the new home's own life, not the move.
+	_, _, filesA := unzip(t, bundleA)
+	mA, _, _ := unzip(t, bundleA)
+	bundleB, _, _ := exportBand(t, p.new.root, target, "")
+	mB, _, filesB := unzip(t, bundleB)
+	if !bytes.Equal(normalized(t, mA), normalized(t, mB)) {
+		t.Fatalf("manifests differ after the move:\n%s\n%s", normalized(t, mA), normalized(t, mB))
+	}
+	if len(filesA) != len(filesB) {
+		t.Fatal("blob count differs")
+	}
 	// The band lead claims their seat (V12's binding) and reads; writes wait.
 	robinSeat := p.new.st.MoveMapped(ctx, off.Move, "person", p.old.st.MoveBundleID(ctx, off.Move, "person", memberOf(t, p.old, robin)))
 	ruben := joinAs(t, p.new, robinSeat, "Robin")
@@ -389,18 +403,6 @@ func TestMoveBand(t *testing.T) {
 	set := p.settle(t)
 	if set.State != store.MoveHome || p.homes(t, target) != 1 || !p.new.writable(target) || p.old.writable(p.ws) {
 		t.Fatalf("settle %+v: one writable home on the target", set)
-	}
-
-	// V08 manifests of source and target are equal after normalisation.
-	_, _, filesA := unzip(t, bundleA)
-	mA, _, _ := unzip(t, bundleA)
-	bundleB, _, _ := exportBand(t, p.new.root, target, "")
-	mB, _, filesB := unzip(t, bundleB)
-	if !bytes.Equal(normalized(t, mA), normalized(t, mB)) {
-		t.Fatalf("manifests differ after the move:\n%s\n%s", normalized(t, mA), normalized(t, mB))
-	}
-	if len(filesA) != len(filesB) {
-		t.Fatal("blob count differs")
 	}
 
 	// Old server, after the release: a former member gets 410 with where
@@ -503,7 +505,8 @@ func TestMoveBand(t *testing.T) {
 	if code, body, _ := p.new.call(t, "GET", "/verhuisd/"+off.Move+"/page/0", "", nil); code != 200 || !strings.Contains(fmt.Sprint(body["_raw"]), "openbaar") {
 		t.Fatalf("the public page is off here: %d %v", code, body)
 	}
-	_, err = p.new.conn.Exec(`INSERT INTO band_pages(workspace_id, public_on, public_slug, updated_at) VALUES (?, 1, 'lantaarns', 1)`, target)
+	_, err = p.new.conn.Exec(`INSERT INTO band_pages(workspace_id, public_on, public_slug, updated_at) VALUES (?, 1, 'lantaarns', 1)
+		ON CONFLICT(workspace_id) DO UPDATE SET public_on = 1, public_slug = 'lantaarns'`, target)
 	check(t, err)
 	if code, _, hdr := p.new.call(t, "GET", "/verhuisd/"+off.Move+"/page/0", "", nil); code != 302 || hdr.Get("Location") != "/p/lantaarns" {
 		t.Fatalf("public here now: %d %s", code, hdr.Get("Location"))
@@ -526,11 +529,14 @@ func memberOf(t *testing.T, sd *side, session string) int64 {
 func TestMoveExpiry(t *testing.T) {
 	p := newPair(t)
 	ctx := t.Context()
-	_, err := p.old.conn.Exec(`INSERT INTO band_pages(workspace_id, public_on, public_slug, updated_at) VALUES (?, 1, 'rivier', 1)`, p.ws)
+	_, err := p.old.conn.Exec(`INSERT INTO band_pages(workspace_id, public_on, public_slug, updated_at) VALUES (?, 1, 'rivier', 1)
+		ON CONFLICT(workspace_id) DO UPDATE SET public_on = 1, public_slug = 'rivier'`, p.ws)
 	check(t, err)
 	off := p.offer(t, "-public-redirect")
 	rec := p.receive(t, off.Code)
-	_, err = p.new.conn.Exec(`INSERT INTO band_pages(workspace_id, public_on, public_slug, updated_at) VALUES (?, 1, 'rivier', 1)`, rec.Workspace)
+	// The bundle brings the band page switched off (V13); the new home turns it on.
+	_, err = p.new.conn.Exec(`INSERT INTO band_pages(workspace_id, public_on, public_slug, updated_at) VALUES (?, 1, 'rivier', 1)
+		ON CONFLICT(workspace_id) DO UPDATE SET public_on = 1, public_slug = 'rivier'`, rec.Workspace)
 	check(t, err)
 	acc := p.accept(t, off.Move)
 	p.release(t, acc.Code)
