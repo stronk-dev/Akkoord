@@ -389,9 +389,11 @@ function drawPages(root: HTMLElement, c: RemarkCtx, list: Placed[]) {
       btn.setAttribute('aria-label', uiText('remark.markLabel', { name: it.r.author_name, text: it.r.body }) + (n ? ' · ' + tn('remark.replies', n) : ''));
     } else btn.dataset.remark = 'draft';
     const ini = `<span class="ini" aria-hidden="true">${initial(it.r?.author_name ?? app.me?.name ?? '?')}</span>`;
-    const words = it.r ? lineText(it.r) : '…';
-    btn.innerHTML = `${ini}<span class="rt"></span>${n ? `<span class="rc">· ${n}</span>` : ''}`;
-    btn.querySelector('.rt')!.textContent = words;
+    // The draft has no words yet: its initial alone, the field in the popover holds the text.
+    if (it.r) {
+      btn.innerHTML = `${ini}<span class="rt"></span>${n ? `<span class="rc">· ${n}</span>` : ''}`;
+      btn.querySelector('.rt')!.textContent = lineText(it.r);
+    } else { btn.innerHTML = ini; btn.classList.add('only') }
     o.box.append(btn);
     if (!o.box.isConnected) last.pg.append(o.box);
     // Fit: as much as the room holds ending in …, or the initial alone.
