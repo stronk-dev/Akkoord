@@ -71,6 +71,43 @@ try {
     check(await fits(A, w), `${w}: the section fits`);
     await shot(A, `before-${w}`);
   }
+  // ---- a live redraw keeps what Anna opened, focused and scrolled to (S36) ----
+  // Someone joins through a link while Anna reads the section ("Nieuwe aanvraag"):
+  // the band's lists redraw live, and the open part, the focus and the place stay.
+  const where = `const v=document.getElementById('vBand'),s=document.scrollingElement;return {view:Math.round(v.scrollTop),doc:Math.round(s.scrollTop)}`;
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await settings(A);
+    await A.until(`return !!document.getElementById('closeWhat')`);
+    await A.ev(`document.getElementById('closeWhat').open=false`);
+    await A.click('#closeWhat summary');
+    check(await A.until(`return document.getElementById('closeWhat').open`), `${w}: Anna opens Wat er gebeurt`);
+    await A.ev(`const e=document.getElementById('closeExport');e.scrollIntoView({block:'center'});e.focus({preventScroll:true});document.getElementById('closeWhat').dataset.before='1'`);
+    await sleep(300);
+    const at = await A.ev(where), group = await A.ev(`return document.getElementById('bSet').dataset.at`);
+    const link = await call(A, 'POST', '/api/invites', { tier: 'aanhang' });
+    check(link.status === 200 && !!link.j?.path, `setup ${w}: an invite link`, link);
+    const N = await page();
+    await N.join(link.j.path, w === 390 ? 'Noor' : 'Nout');
+    const redrawn = await A.until(`return !!document.getElementById('closeWhat')&&!document.getElementById('closeWhat').dataset.before`, 9000);
+    check(redrawn, `${w}: the newcomer redraws Anna's Bandinstellingen live`);
+    await sleep(400);
+    check(await A.ev(`return document.getElementById('closeWhat').open`), `${w}: Wat er gebeurt stays open through the live redraw`);
+    check(await A.ev(`return document.activeElement?.id==='closeExport'`), `${w}: the focus stays on Export downloaden`, await A.ev(`return document.activeElement?.id||document.activeElement?.tagName`));
+    const after = await A.ev(where);
+    check(Math.abs(after.view - at.view) <= 4 && Math.abs(after.doc - at.doc) <= 4, `${w}: the scroll position stays`, { at, after });
+    check(await A.ev(`return document.getElementById('bSet').dataset.at`) === group, `${w}: the open group stays`);
+    // A second live redraw (the newcomer leaves again) keeps it too.
+    await A.ev(`document.getElementById('closeWhat').dataset.before='1'`);
+    check((await call(N, 'POST', '/api/band/leave')).status === 200, `setup ${w}: the newcomer leaves`);
+    await A.until(`return !!document.getElementById('closeWhat')&&!document.getElementById('closeWhat').dataset.before`, 9000);
+    await sleep(400);
+    check(await A.ev(`return document.getElementById('closeWhat').open&&document.activeElement?.id==='closeExport'`), `${w}: a second redraw keeps it open and focused`);
+    // What Anna closes herself stays closed.
+    await A.click('#closeWhat summary');
+    check(await A.until(`return !document.getElementById('closeWhat').open`), `${w}: Anna closes it herself`);
+    if (w === 390) await shot(A, 'live-kept-390');
+  }
   await A.size(1440, 900);
   check(await A.ev(`const r=await fetch(document.getElementById('closeExport').getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());return r.status===200&&b[0]===0x50&&b[1]===0x4b`), 'the export downloads');
   await settings(A);
