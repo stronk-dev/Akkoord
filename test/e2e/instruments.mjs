@@ -149,6 +149,7 @@ try {
   await A.go('/liedjes/' + s1);
   await A.until(`return !!document.getElementById('sRoles')&&!sRoles.hidden`, 8000);
   await A.ev(`sRoles.click()`);
+  await A.until(`return !!document.querySelector('#ownPart[open] [data-own=lineup]')`); await A.click('#ownPart[open] [data-own=lineup]'); // the chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on
   await A.until(`return !!document.querySelector('.songRoles[open] [data-role=add]')`);
   await A.ev(`document.querySelector('.songRoles[open] [data-role=add]').click()`);
   await A.click('.songRoles[open] .srExtra summary');
