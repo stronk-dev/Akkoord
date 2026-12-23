@@ -1172,12 +1172,13 @@ export const plannerDay=()=>openDay;
 function openDayPanel(d: string) {
   const caption = matchMedia('(max-width:420px)').matches ? fmtDay(d,{ weekday:'short', day:'numeric', month:'short', year:'numeric' }) : fmtDay(d);
   // inspector() first: it runs the close handler of the day open before (which clears openDay).
-  const b = inspector(caption, () => { keepEvent(); openDay = null; editing = null; emit('destination'); document.querySelector('.pday.sel')?.classList.remove('sel') });
+  const b = inspector(caption, () => { keepEvent(); openDay = null; editing = null; emit('destination'); document.querySelectorAll('.pday.sel, .plwd.sel').forEach(x => x.classList.remove('sel')) });
   openDay = d; editing = null; emit('destination');
   // The inspector body is shared: replace whatever handlers the last panel set.
   b.onclick = dayClick; b.onsubmit = daySubmit; b.onchange = null; b.oninput = null;
-  document.querySelectorAll('.pday.sel').forEach(x => x.classList.remove('sel'));
+  document.querySelectorAll('.pday.sel, .plwd.sel').forEach(x => x.classList.remove('sel'));
   document.querySelector(`.pday[data-day="${d}"]`)?.classList.add('sel');
+  document.querySelectorAll(`.plwd[data-day="${d}"]`).forEach(x => x.classList.add('sel')); // the week: a day can sit in both groups
   drawDay();
 }
 /** The part that was clicked in Maand, in view in the day sheet with its answer under the hand. */
