@@ -623,6 +623,36 @@ map replaces).
   From 701 px up the controls keep their desktop size. `targets` and the
   audit crawler measure it the same way, so a new control that is too small
   shows up in the next crawl without anyone keeping a list.
+- **Everything you can tap looks tappable** (S45, band leader 23 Dec 2026).
+  A member at a desk moves the mouse over a day, a row, a card or a small
+  button and sees at once that it does something; a member on a phone sees
+  the press land. Every link, button, fold (`summary`), tab, option,
+  `[data-act]`, check-box or radio label and anything with a click handler
+  of its own:
+  - shows the pointer cursor (a handle may show grab or a resize cursor);
+  - answers the mouse (`@media (hover:hover)`): one shared rule in
+    `web/app.html` tints it in its own text colour (8 %, an inset shadow, so
+    it suits every background and both themes); a link inside a sentence
+    underlines instead. A control that draws its own hover keeps it: the
+    rule has zero specificity;
+  - shows the pressed state while held, on touch too (the same tint, 14 %);
+  - can take the keyboard's focus and shows the focus ring (`:focus-visible`);
+    a check-box label lends this to its box;
+  - when it opens a menu, carries a marker: ⋯ (`icon('dots')`) for a menu of
+    actions on a thing; a chevron down for a chooser or a fold that unfolds
+    in place (`icon('down')` in a button, or the shared `.caret` class,
+    which turns when open; the folds of Hulp, the tour book and the planner's
+    Uitleg have it without markup); › (`icon('right')`) at the end of a row
+    that opens another screen or sheet (the *Rij* below). A phone's top bar
+    next to *Samen* has no room for the chevron, as the band chip's.
+  The current tab or the chosen segment needs no hover: tapping it again
+  changes nothing. The browser script `affordance` walks every page at 1440
+  (Vandaag, Liedjes, a song, Oefenen, Setlijsten, a set, Agenda, the planner,
+  Opnames, a take, Overleg, Scene, Band, Ik, Instellingen, Hulp, Beheer;
+  signed out the landing page, a band page, the Uitagenda and Privacy) and
+  fails on any element without the pointer, the hover, the focus or the menu
+  marker; its short allowlist names a reason per entry. The public pages
+  share the same rule (`tapCSS` in `internal/server/publiclang.go`).
 
 ### Where each place serves
 

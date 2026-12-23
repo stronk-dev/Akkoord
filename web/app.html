@@ -66,7 +66,7 @@ button:disabled{opacity:.5;cursor:default}
 /* A link inside a sentence underlines instead of a tint. */
 @media (hover:hover){:where(p,li,td,dd,span,.small)>a[href]:where(:not([class]):hover){box-shadow:none;text-decoration-line:underline}}
 /* One marker for "this unfolds or opens a menu": a small chevron after the label that turns when open.
-   ⋯ stays the marker of an actions menu and › of a row that opens a screen (icons.ts dots, right). */
+   ⋯ stays the marker of an actions menu and › of a row that opens a screen (icons.ts dots, right).
    The folds that unfold in place (Hulp, the tour book, the planner's Uitleg) carry it without markup.
    A phone's top bar next to Samen has no room for it, as the band chip's chevron (below). */
 :is(.caret,.hulpplace>summary,.tbDomain>summary,.pllegend .plexpl>summary)::after{content:'';display:inline-block;flex:none;width:.42em;height:.42em;margin:0 .2em 0 .55em;border:solid currentColor;border-width:0 1.8px 1.8px 0;border-radius:1px;transform:translateY(-.2em) rotate(45deg);opacity:.75}

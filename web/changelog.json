@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-23-tikbaar",
+    "date": "2026-12-23",
+    "title": "Je ziet wat je kunt aantikken",
+    "items": [
+      "Alles wat je kunt aantikken reageert nu als je er met de muis overheen gaat: de cursor wordt een handje en het knopje, de rij of de link kleurt mee. Op je telefoon zie je je tik landen.",
+      "Een knop die een menu opent, heeft een pijltje (of de drie puntjes), net als de uitklaplijsten in Hulp."
+    ]
+  },
+  {
     "id": "2026-12-23-verhuizen",
     "date": "2026-12-23",
     "title": "Een band verhuizen naar een andere server (proef)",
