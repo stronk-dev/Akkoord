@@ -4826,7 +4826,7 @@ line or a link to the home, never a second copy.
 | lid, invaller | What changed since I was last here? | **Vandaag** → *Wat heb ik gemist?* | — |
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
 | lid, invaller | Is the band ready for the gig? | **the gig's page** → *Klaar voor …?* (the first block on Vóór: set learnt, who comes, crew, gear; I09) | Vandaag → *Straks*: one line "Klaar voor vrijdag? 12 van 14 ›" for a gig this week; Band → Overzicht: one line "Volgende optreden: za 26 · 9 van 12 klaar ›". Both open the gig's page. Oefenen's ring answers another question ("Jij: 2 van 7 afgevinkt") |
-| lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer; *Meer dagen tegelijk* at its foot) | the bar badge (count); Vandaag → *Straks*: one question line "Kom je? do 24 · Repetitie ›" that opens the day sheet over Vandaag (Begin hier no longer asks it); the appointment page: one line "Jij: kan · 4 van 5 komen ›"; Agenda → *Komend*: one line *Nog jouw antwoord: do 24, za 26* (*Alles klopt nog* once, on top of Komend); *Maand*: the outlined row in the list with the three answers (G24); notices open the day sheet, a push has *Kan* and *Kan niet*; a chat card answers in place and has *Wie komt ›* (I09) |
+| lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer; *Meer dagen tegelijk* at its foot) | the bar badge (count); Vandaag → *Straks*: one question line "Kom je? do 24 · Repetitie ›" that opens the day sheet over Vandaag, and carries *Kan* and *Kan niet* that answer in place with *Ongedaan maken*, as the push does; while it asks a date, Begin hier leaves its *Zeg of je komt* row for that date out, so a date is asked once on Vandaag; with Straks off, that row carries the same two buttons (leader's decision 23 Dec 2026, S49: two more exceptions to I09 §2); the appointment page: one line "Jij: kan · 4 van 5 komen ›"; Agenda → *Komend*: one line *Nog jouw antwoord: do 24, za 26* (*Alles klopt nog* once, on top of Komend); *Maand*: the outlined row in the list with the three answers (G24); notices open the day sheet, a push has *Kan* and *Kan niet*; a chat card answers in place and has *Wie komt ›* (I09) |
 | band leader (lid) | Who still has to answer for that day? | **Agenda** (the day part) | Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
 | band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
@@ -4944,9 +4944,15 @@ opened once.
   - founder: *Zet jullie liedjes erin* (five songs), *Nodig je band uit*
     (someone joined), *Zet je eigen instrumenten*, *Plan de eerste
     repetitie*, *Maak de eerste setlijst*, *Neem een repetitie op*;
-  - lid: *Zeg of je komt: repetitie wo 23 dec* (a tap opens the day sheet
-    over Vandaag, on that date, as Straks's *Kom je?* line does: Kom je? is
-    answered only there, I09; another band's row opens it in that band), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
+  - lid: *Zeg of je komt: repetitie wo 23 dec* with *Kan* and *Kan niet*
+    on the row itself, as the push carries them (leader's decision 23 Dec
+    2026, S49; left out while Straks's *Kom je?* line asks the same date,
+    so it is asked once): one tap answers that
+    day part with the answer the day sheet writes, a toast says it with
+    *Ongedaan maken*, and the row ticks itself off; on a read-only band the
+    buttons are left out. The title opens the day sheet over Vandaag on
+    that date for *Misschien* and who comes, as Straks's *Kom je?* line
+    does; another band's row opens it in that band), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
     dec terug*, *Zet je eigen instrumenten*, *Zet een liedje op je
     werklijst*, *Zorg dat je er altijd in komt* (a second way in);
   - lid in a band with fewer than five songs when they joined: *Zet er een
@@ -5801,7 +5807,7 @@ today.
 | Push devices list | `/ik/privacy` | all | rare | **I· Meldingen instellen** (moved) |
 | Herstelcode, e-mail address, passkeys, password, account alerts | `/ik/account` | all | once | **I· Account**; I · *Je account* tile; V · D while one is missing |
 | Naar Beheer | `/ik/account` | admin | — | **dropped** (the header lock is home) |
-| Maak mij beheerder, claim code | `/ik/account` | first lid; folded | once | **I· Account** (folded); V · D for the one-time offer |
+| Maak mij beheerder, claim code | `/ik/account` | first lid; folded | once | **I· Account** (folded, open for the one-time offer). Not on Vandaag (S49): the server's operator, not the band's day; BEHEER.md step 1 sends them to Ik → Account |
 | My devices, pairing, *Uitloggen op dit apparaat* | `/ik/instellingen#apparaten` | all | rare | **I· Apparaten**; the avatar menu keeps *Uitloggen* |
 | Accounts koppelen | `/ik/account` | all | once | **I· Account** (folded) |
 | Mijn gegevens downloaden, Probleem melden, policies | `/ik/account` | all | rare | **I· Je gegevens en hulp**; the avatar menu keeps *Probleem melden* |
@@ -6717,8 +6723,10 @@ ribbon**, so "when" is always answered.
   the kind's word shows below only where it fits whole (never cut,
   hyphenated or broken), and the full event is in the accessible name and
   the tooltip (decided 19 Dec 2026). At 390 a one-line
-  summary follows ("vandaag … · morgen …"). It replaces the *Deze week*
-  widget. Tier gates as *Straks*.
+  summary follows with when and where, one line per date ("za optreden
+  20:00 · De Kelder", "ma repetitie 20:00 · Oefenhok"; the band too with
+  more than one, S49). It replaces the
+  *Deze week* widget. Tier gates as *Straks*.
 - **Master tile.** The first widget in order. 5 to 8 of 12 columns at
   1440, by weight; full width and 2 to 4 rows at 390, by urgency.
 - **Stack.** Up to three next widgets beside the master at 1440, heights

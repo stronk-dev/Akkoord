@@ -757,9 +757,9 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 			todo(startTodo{Kind: "spotify", Icon: "link", Title: "Spotify opnieuw koppelen", Hint: "Je koppeling loopt af op " + dayNL(exp.Format("2006-01-02"), now) + ".", Href: "/ik/instellingen#diensten"})
 		}
 	}
-	if s.st.AdminOffer(r.Context(), me.Account) {
-		todo(startTodo{Kind: "admin_offer", Icon: "lock", Title: "Beheerder worden van deze server", Hint: "Eenmalig aanbod · Ik → Instellingen → Account", Href: "/ik/instellingen#aAdmin"})
-	}
+	// The first lid's one-time admin offer (a fresh server's setup link) is the
+	// operator's once-only act, not band life: Ik → Account holds it (DESIGN §6.4
+	// Bootstrap), and Vandaag no longer asks it of the band's founder.
 	var contacts struct {
 		Incoming []json.RawMessage `json:"incoming"`
 	}

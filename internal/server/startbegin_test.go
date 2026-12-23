@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -318,6 +319,10 @@ func TestStartBegin(t *testing.T) {
 	v, raw = startOf(t, kees, slug)
 	if got := beginOf(t, v); got != "lid_few 0/4:begin_add,begin_planner,roles,recovery" {
 		t.Fatalf("new lid rows = %s (%s)", got, raw)
+	}
+	// Zeg of je komt carries the day part, so Kan and Kan niet answer on the row itself (S49).
+	if !regexp.MustCompile(`"details":\{"day":"` + gigDay + `","kind":"optreden"[^}]*"part":"avond"[^}]*\},"kind":"begin_planner"`).MatchString(raw) {
+		t.Fatalf("begin_planner without its day part: %s", raw)
 	}
 	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vier dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", v.Kop)
