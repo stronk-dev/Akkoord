@@ -2646,3 +2646,8 @@ web/src/app/today.ts             labelslang
 web/src/app/tiling.ts            labelslang
 web/src/app/setlists.ts          labelslang
 web/src/app/songs.ts             labelslang
+
+# S55: songs skipped tonight on Podium reach Gespeeld
+web/src/app/stageskips.ts        followset played
+internal/store/setskips.go       followset played
+internal/server/setskips_test.go NONE

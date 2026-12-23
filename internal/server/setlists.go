@@ -397,3 +397,57 @@ func (s *server) setVersions(ctx context.Context, ws int64, body []byte) ([]byte
 	}
 	return body, ""
 }
+
+// Songs skipped tonight on Podium (S55; store/setskips.go). The stage that
+// leads the set (alone, or leading Samen) reports Overslaan and its undo;
+// Gespeeld reads them for the night it reviews. Band members only: the
+// aanhang allow-list in tiers.go does not hold these routes.
+//
+//	GET  /api/setlists/{id}/skips?day=YYYY-MM-DD → {day, songs}
+//	POST /api/setlists/{id}/skips {day, skip, unskip} → 204
+func (s *server) setSkips(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	day := r.URL.Query().Get("day")
+	if !validDay(day) {
+		writeErr(w, http.StatusBadRequest, "day required (YYYY-MM-DD)")
+		return
+	}
+	songs, err := s.st.SetSkips(r.Context(), member(r).Workspace.ID, id, day)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"day": day, "songs": songs})
+}
+
+func (s *server) postSetSkips(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Day    string  `json:"day"`
+		Skip   []int64 `json:"skip"`
+		Unskip []int64 `json:"unskip"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if !validDay(req.Day) || len(req.Skip)+len(req.Unskip) == 0 || len(req.Skip)+len(req.Unskip) > 200 {
+		writeErr(w, http.StatusBadRequest, "day and the songs to skip or unskip required")
+		return
+	}
+	err := s.st.SkipSongs(r.Context(), member(r).Workspace.ID, id, req.Day, req.Skip, req.Unskip)
+	if errors.Is(err, store.ErrBadChoice) {
+		writeErr(w, http.StatusBadRequest, "only a song on the set can be skipped")
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

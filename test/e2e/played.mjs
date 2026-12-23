@@ -309,7 +309,7 @@ try {
   await B.click('#vAfspraak #rnPlayed [data-a=asset]');
   const logged = await B.until(`const l=await (await fetch('/api/played?event=${gig.id}')).json();return l[0]&&l[0].items.map(i=>i.title).join('|')`);
   check(logged === 'Opener|Afsluiter', 'S55: Zoals de setlijst logs the set without the song skipped tonight', logged);
-  check(await B.until(`return /overgeslagen/.test(document.getElementById('toast')?.textContent||'')`), 'S55: the toast says what was skipped', await B.text('#toast'));
+  check(await B.until(`return /overgeslagen/i.test(document.getElementById('toast')?.textContent||'')`), 'S55: the toast says what was skipped', await B.text('#toast'));
   // Gespeeld: Overslag under the set's songs not played, marked as skipped, one tap to add back.
   await B.until(`return !!document.querySelector('#vAfspraak [data-a=played][data-id="${gig.id}"]')`);
   await B.click(`#vAfspraak [data-a=played][data-id="${gig.id}"]`);

@@ -268,7 +268,7 @@ readers.
   them on this device.
 ### 4e. Derived song status (22 Dec 2026, migration 0231)
 A band need not keep Akkoord up to date to play. A song's status in the loop works itself out from what the band did (`store/songstatus.go`):
-- **Klaar** once the band played it at a gig: an *optreden* entry in the Gespeeld log (§9, *Played log*), or a confirmed gig in the past whose setlist holds the song and that has no log entry (an entry, when there is one, says what was played).
+- **Klaar** once the band played it at a gig: an *optreden* entry in the Gespeeld log (§9, *Played log*), or a confirmed gig in the past whose setlist holds the song and that has no log entry (an entry, when there is one, says what was played); a song skipped at that gig on Podium (`set_skips`, S55) does not count.
 - **Instuderen** (code `oefenen`) while it is on a set and not played at a gig: the setlist of a date to come that is not cancelled, or of a rehearsal or studio day that took place.
 - **Uitzoeken** otherwise.
 - **Suggestie** (an open proposal, §10) and **Niet meer** (the band stopped) are decisions: never derived, and derivation never touches them. Versions count for their song.

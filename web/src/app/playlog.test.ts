@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   rhythm, rhythms, monthsBetween, durationOf, songHistory, lastPlayed, staleSongs, playSummary, longAgo, mostPlayed, leastPlayed, neverLive,
-  performanceText, changedTransitions, unplayed, gigsPerMonth, averageSet, repertoire, yearSummary, achievements, type Played,
+  performanceText, changedTransitions, unplayed, playedProposal, gigsPerMonth, averageSet, repertoire, yearSummary, achievements, type Played,
 } from './playlog.ts';
 import { facts, transitions, fillTo, type SongFacts } from './sethints.ts';
 
@@ -164,4 +164,12 @@ test('play rhythm reads the last eight evenings in order, counting repeats and s
   assert.deepEqual(rhythm(source,77), [{kind:'rest',count:8}]);
   assert.deepEqual(rhythm(source,1,1), [{kind:'rest',count:1}]);
   assert.deepEqual(rhythm([],1), []);
+});
+
+test('the proposal of a night leaves out the songs skipped tonight (S55)', () => {
+  const plan = [it(1, 'Opener'), it(2, 'Overslag'), it(3, 'Afsluiter'), it(2, 'Overslag')];
+  assert.deepEqual(playedProposal(plan, [2]).map(p => p.title), ['Opener', 'Afsluiter']);
+  assert.deepEqual(playedProposal(plan, []), plan);
+  // Skipped but still under not played, so one tap adds it back.
+  assert.deepEqual(unplayed(plan, playedProposal(plan, [2])).map(p => p.title), ['Overslag', 'Overslag']);
 });

@@ -74,6 +74,7 @@ import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { objectHead, dropObjectHead, phoneWidth, withHelpItem } from './objectpage.ts';
 import { lessonFrom, practicePart } from '../music/workplay.ts';
+import { reportSkips } from './stageskips.ts';
 import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
@@ -3724,6 +3725,8 @@ function skipTonight(undo?: number[]) {
     idx = at.pos === 1 && at.size > 1 ? Array.from({ length: at.size }, (_, k) => n.i + k) : [n.i];
     idx.forEach(i => skipped.add(i));
   } else idx.forEach(i => skipped.delete(i));
+  // S55: the band learns the night's skips (and their undo), so Gespeeld afterwards does not propose them as played.
+  if (stageSrc) reportSkips(stageSrc.id, idx.flatMap(i => { const e = queue![i]; return e?.kind === 'song' && e.id ? [e.id] : [] }), !!undo);
   clockReplan(clockPlan());
   stageQueueInfo();
   stageMoved(false); // followers get the skips with the next cue
