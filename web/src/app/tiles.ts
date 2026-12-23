@@ -156,7 +156,7 @@ const CSS = `
 .tile .tlines{display:grid;gap:0;border-top:1px solid var(--line)}.tile .tline{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:14.5px;text-align:left;text-decoration:none;cursor:pointer;width:100%}.tile .tline span{flex:1;min-width:0;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile .tline svg{width:16px;height:16px;flex:none;color:var(--accent-text)}.tile .tline:hover b{text-decoration:underline}
 .tile .tkomrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}.tile .tkomrow .tline{border-bottom:0;flex:1;min-width:0}.tile .tkans{display:flex;gap:8px;flex:none}.tile .tkans button{min-height:44px;min-width:44px}
 @media(max-width:700px){.tile .tkomrow.ans{flex-wrap:wrap;padding-bottom:8px}.tile .tkomrow.ans .tkans{flex-basis:100%}.tile .tkomrow.ans .tkans button{flex:1}
-  .tile .tkomrow.ans.same{padding-block:6px}.tile .tkomrow.ans.same .tkom{flex:none}.tile .tkomrow.ans.same .tkom>span{display:none}.tile .tkomrow.ans.same .tkans{flex:1 1 200px}}
+  .tile .tkomrow.ans.same{padding-block:6px}.tile .tkomrow.ans.same .tkom{flex:none;width:auto}.tile .tkomrow.ans.same .tkom>span{display:none}.tile .tkomrow.ans.same .tkans{flex:1 1 200px}}
 .tile .tready{display:inline-flex;align-items:center;gap:4px;min-height:44px;justify-self:start;font-size:14.5px;font-weight:600;color:var(--accent-text);text-decoration:none}.tile .tready:hover{text-decoration:underline}.tile .tready svg{width:16px;height:16px}
 .tile .row{gap:6px;flex-wrap:wrap}
 #tLive .row .btn{min-height:44px;padding:0 16px}
