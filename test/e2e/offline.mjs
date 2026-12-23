@@ -1,5 +1,8 @@
 // Browser test of offline use: the service worker serves the app and the band's
 // songs with the server down, and an edit made offline is sent once it is back.
+// A grip picked offline waits on the device, survives a reload and goes to the
+// band when the connection returns; a grip the band changed meanwhile is asked,
+// never overwritten (S35, AGENTS.md rule 4).
 // usage: node test/e2e/offline.mjs <baseURL> <invite> <binary> <dataDir> <addr>
 import { spawn } from 'node:child_process';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
@@ -15,6 +18,31 @@ try {
   await A.join(INV, 'Olga');
   const body = 'Title: Offline proef\n\n[Verse]\nC       G\nla la la\n';
   const id = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify(body)}})})).json()).id`);
+  const gbody = 'Title: Greep proef\n\n[Verse]\nC       G\nla la la\n';
+  const gid = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify(gbody)}})})).json()).id`);
+  // The grip of C on the server, and the one waiting on this device.
+  const serverC = () => A.ev(`const d=await (await fetch('/api/songs/${gid}')).json();return JSON.stringify(d.sheet?.chords?.find(g=>g.n==='C')?.f??null)`);
+  const queuedC = () => A.ev(`const k=Object.keys(localStorage).find(k=>k.startsWith('akkoord.songs.grips.')&&k.endsWith('.${gid}'));
+    return k?JSON.stringify(JSON.parse(localStorage.getItem(k)).after.find(g=>g.n==='C')?.f??null):''`);
+  const openC = async () => {
+    await A.go(`/liedjes/${gid}`);
+    await A.until(`return document.getElementById('src').value.includes('Greep proef')`);
+    if (await A.ev("return vSongs.dataset.edit!=='1'")) await A.click('#pEdit');
+    await A.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
+    await A.until(`return !!document.querySelector('#strip [data-sym="C"]')`);
+    await A.click('#strip [data-sym="C"]');
+    return A.until(`return document.getElementById('inspT').textContent==='C' && document.querySelectorAll('#inspB .gb').length>2`);
+  };
+  // The S35 states at 390 and 1440, light and dark (E2E_SHOTS only).
+  const shots = async (name, sizes = [[390, 844], [1440, 900]]) => {
+    if (!process.env.E2E_SHOTS) return;
+    for (const scheme of ['light', 'dark']) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      for (const [w, h] of sizes) { await A.size(w, h); await sleep(1200); await A.shot(`${process.env.E2E_SHOTS}/${name}-${w}-${scheme}.png`) }
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [] });
+  };
+  const pickC = async i => { await A.ev(`document.querySelectorAll('#inspB .gb')[${i}].click()`) };
   // A rehearsal in three days: the offline planner copy carries it to the start page.
   const day = new Date(Date.now() + 3 * 864e5), DAY = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   check(await A.ev(`return (await fetch('/api/planner/events',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({day:'${DAY}',part:'avond',kind:'repetitie',state:'bevestigd',place:'Oefenhok Noord'})})).status`) === 201, 'offline: a rehearsal planned');
@@ -56,6 +84,29 @@ try {
 
   check(await A.until(`return edSaved.offsetWidth>0 && edSaved.textContent==='Niet bewaard (offline)'`),'offline: visible save chip distinguishes the draft from a completed revision');
 
+  // A grip picked in the basement (S35): kept on the device, not lost.
+  check(await openC(), 'offline: the grip library opens for C');
+  await pickC(1);
+  check(await A.until(`return document.getElementById('sStatus').textContent.includes('zodra je weer online bent')`, 5000), 'offline: the grip pick waits on the device',
+    await A.ev(`return [document.getElementById('sStatus').textContent, document.getElementById('toast').textContent]`));
+  check(await A.until(`return document.getElementById('toast').textContent.includes('voor de band zodra je weer online bent')&&!!document.querySelector('#toast button.undo')`), 'offline: the undo toast says when it reaches the band',
+    await A.ev(`return document.getElementById('toast').textContent`));
+  check(await A.until(`return edSaved.textContent==='Niet bewaard (offline)'`), 'offline: the save chip says the pick is not with the band yet', await A.ev('return edSaved.textContent'));
+  const mine = await queuedC();
+  check(mine && mine !== 'null', 'offline: the pick is queued with its grip', mine);
+  await shots('offline-grip');
+  check(await openC(), 'offline: after a reload the song opens again');
+  check(await A.until(`return !!document.querySelector('#inspB [data-a=clear]') && [...document.querySelectorAll('#inspB .gb')].findIndex(b=>b.classList.contains('cur'))===1`),
+    'offline: after a reload the picked grip is still on the sheet', await A.ev(`return [...document.querySelectorAll('#inspB .gb')].map(b=>b.className)`));
+  check(await A.ev(`return document.getElementById('sStatus').textContent.includes('zodra je weer online bent')`), 'offline: after a reload it still says it waits');
+  // The phone in the basement: the song opened at 390 after the reload.
+  if (process.env.E2E_SHOTS) {
+    await A.size(390, 844); await A.go(`/liedjes/${gid}`);
+    await A.until(`return document.getElementById('src').value.includes('Greep proef')`);
+    await shots('offline-grip-reload', [[390, 844]]);
+    await A.size(1440, 900);
+  }
+
   // A setting changed offline waits on the device and goes to the account later.
   await A.go('/ik/instellingen');
   await A.click('[data-set=chordColor][data-v=blue]');
@@ -69,9 +120,35 @@ try {
   check(await A.until(`return document.getElementById('ikSync')?.textContent.includes('Bewaard in je account')`), 'offline: settings say saved again');
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('laatste')`, 9000), 'offline: edit sent when back online');
+  await A.go(`/liedjes/${gid}`);
+  check(await A.until(`return (await (await fetch('/api/songs/${gid}')).json()).sheet?.chords?.find(g=>g.n==='C')?.f?.join(',')===${JSON.stringify(JSON.parse(mine || 'null')?.join(','))}`, 9000), 'offline: the grip pick reaches the band when back online',
+    await serverC());
+  check(await A.until(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.songs.grips.'))`), 'offline: nothing waits any more');
   check(await A.until(`return document.getElementById('net').hidden`), 'offline: badge gone');
   await A.size(390,844);
   check(await A.until(`const s=document.querySelector('#vSongs.active .objoffline');return s&&!s.checkVisibility()`),'object no longer shows Offline');
+
+  // Offline again; meanwhile a bandmate picks another C (S35, rule 4).
+  server.kill(); await sleep(400);
+  check(await openC(), 'offline again: the grip library opens');
+  await pickC(2);
+  check(await A.until(`return document.getElementById('sStatus').textContent.includes('zodra je weer online bent')`, 5000), 'offline again: the second pick waits');
+  const mine2 = await queuedC();
+  await start();
+  const theirs = [[-1, 3, 5, 5, 5, 3], [8, 10, 10, 9, 8, 8], [-1, 3, 2, 0, 1, 0]].map(f => JSON.stringify(f)).find(f => f !== mine2 && f !== mine);
+  check(await A.ev(`const d=await (await fetch('/api/songs/${gid}')).json();
+    const chords=d.sheet.chords.map(g=>g.n==='C'&&!g.s?{...g,f:${theirs}}:g);
+    return (await fetch('/api/songs/${gid}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:d.body,base:d.rev,sheet:{id:d.sheet.id,rev:d.sheet.rev,chords},kind:'grips'})})).status`) === 200, 'a bandmate picks another C meanwhile');
+  await A.ev(`dispatchEvent(new Event('online'))`);
+  check(await A.until(`return !!document.querySelector('#toast:not([hidden]) .grip-mine')&&document.getElementById('toast').textContent.includes('Welke blijft')`, 9000), 'back online: the clash is asked',
+    await A.ev(`return document.getElementById('toast').textContent`));
+  check(await serverC() === theirs, 'back online: the bandmate\'s grip is not overwritten', await serverC());
+  await shots('offline-grip-clash');
+  await A.click('#toast .grip-mine');
+  check(await A.until(`return (await (await fetch('/api/songs/${gid}')).json()).sheet.chords.find(g=>g.n==='C'&&!g.s)?.f?.join(',')===${JSON.stringify(JSON.parse(mine2 || 'null')?.join(','))}`, 9000), 'Mijn greep: my pick becomes the band\'s, by choice',
+    await serverC());
+  check(await A.until(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.songs.grips.'))`), 'the choice empties the queue');
+
   await A.go('/ik/instellingen');
   await A.click('[data-ik=clearOffline]');
   check(await A.until(`return !(await caches.keys()).some(k=>k.startsWith('akkoord-data-member-'))`),'offline copies can be removed');

@@ -5,10 +5,11 @@
 // version; Maak dit de bandversie changes what a setlist puts on stage (Podium,
 // Meespelen) and its undo puts it back; undo of the merge splits the songs
 // exactly; Nieuwe versie from the editor; a setlist item pinned to a version.
-// usage: node test/e2e/versions.mjs <baseURL> <invite> [screenshot dir]  (or E2E_SHOTS=dir)
+// A second member's open list follows the split live (S35).
+// usage: node test/e2e/versions.mjs <baseURL> <invite> <invite2> [screenshot dir]  (or E2E_SHOTS=dir)
 import { songAction } from './song-actions.mjs';
 import { page, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
+const [BASE, INV, INV2, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();return {status:r.status,j:t?JSON.parse(t):null}})()`;
 const BAND = 'Title: Maybe in Time\nArtist: Rose Merrie\nKey: G\n\n[Couplet]\nG        D\nhet eerste licht op straat\nEm       C\nwe lopen langzaam door\n';
@@ -141,10 +142,18 @@ try {
   check(back?.band === vs.versions[0].id && !back.versions.find(v => v.name === 'Elektrisch')?.old, 'the band version back (undo)', back);
   await A.go(`/liedjes/${a.id}`);
   await A.until(`return document.getElementById('src').value.includes('eerste licht')`);
+  // Bas has the Liedjes list open while Anna splits it back (S35).
+  const B = await page(BASE);
+  await B.join(INV2, 'Bas');
+  await B.size(1440, 900);
+  await B.go('/liedjes');
+  const rows = `return document.querySelectorAll('#sList button[data-k^="b"]').length`;
+  check(await B.until(`${rows}===1`), 'a second member sees the merged song once', await B.ev(rows));
   await A.click('#sVer');
   await A.until(`return !!document.querySelector('#inspB [data-va=split]')`);
   await A.click('#inspB [data-va=split]');
   check(await A.until(`return (await (await fetch('/api/songs')).json()).length===2`), 'undo splits it back into two songs');
+  check(await B.until(`${rows}===2`, 4000), 'the second member sees both songs again without reloading', await B.ev(rows));
   const ra = (await A.ev(req('GET', `/api/songs/${a.id}`))).j, rb = (await A.ev(req('GET', `/api/songs/${b.id}`))).j;
   check(ra.body === BAND && rb.body === ACOU && !rb.version_of && !(ra.versions > 1), 'each song has its own text again', { a: ra.versions, b: rb.version_of });
   const conv2 = (await A.ev(req('GET', `/api/convs/${thread.id}`))).j?.conv;

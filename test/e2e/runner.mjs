@@ -204,7 +204,7 @@ const JOBS = {
   buiten:         { est: 60, server: c => ['-fake-smtp-dir', c.db + '.mail', '-fake-frameworks', '-fake-spotify'], setup: c => [c.newBand('Wolvenband'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
-  versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
+  versions:       { est: 40,  setup: c => [c.newBand('Versieband'), c.direct(1)] },
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS R8, R10, M2).
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
   sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
