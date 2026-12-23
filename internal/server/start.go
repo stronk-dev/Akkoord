@@ -374,6 +374,13 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				if len(o.Next) < 3 {
+					if e.Waits {
+						for _, b := range bands {
+							if b.Slug == e.Slug {
+								e.ReadOnly = s.st.BandStatusOf(ctx, b.ID).State == "readonly"
+							}
+						}
+					}
 					o.Next = append(o.Next, e)
 				}
 				o.agenda = append(o.agenda, e)

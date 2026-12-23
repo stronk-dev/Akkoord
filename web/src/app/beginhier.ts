@@ -7,7 +7,8 @@
 // (Zeg of je komt carries Kan and Kan niet instead, as the push does, S49),
 // and Niet meer tonen in the tile's ⋯ menu, with Ongedaan maken. Hulp shows
 // what was hidden (beginHidden) and brings it back.
-import { api, app, band as tabBand, esc, menu, undoToast, toast } from './core.ts';
+import { api, band as tabBand, esc, menu, undoToast, toast } from './core.ts';
+import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
 import { t, tn } from './i18n.ts';
 import { dayText, eventName } from './firstday.ts';
@@ -19,6 +20,8 @@ export interface BeginRow {
 }
 export interface BeginList {
   kind: string; band?: string; slug?: string; rows: BeginRow[];
+  /** The band takes no changes now (the server's band status, any band; S49). */
+  readonly?: boolean;
   total: number; done: number; open: number; klaar?: boolean; new?: boolean;
 }
 
@@ -91,16 +94,17 @@ export function progress(done: number, total: number, id = ''): string {
 /** The tile's id per kind of list (the band's own list keeps #jdBegin). */
 export const beginId = (kind: string) => kind === 'host' ? 'jdBeginHost' : kind === 'noband' ? 'jdBeginNoband' : 'jdBegin';
 
-/** Whether this band takes no changes now (read-only: paused, resting, closing, plan ended). */
-export const readOnly = (slug: string) => (!slug || slug === tabBand()) && app.me?.band_status?.state === 'readonly';
+/** Whether this band takes no changes now (read-only: paused, resting, closing, plan ended, moving):
+ *  the server's flag for any band, and the tab band's gate (bandgate) as it changes live. */
+export const readOnly = (slug: string, flag?: boolean) => !!flag || ((!slug || slug === tabBand()) && bandReadonly());
 
-function rowHtml(r: BeginRow, list: string, slug = ''): string {
+function rowHtml(r: BeginRow, list: string, slug = '', ro = false): string {
   const { title, hint } = beginText(r, list);
   // Zeg of je komt: the row is the question, so it carries Kan and Kan niet, as the push
   // does (S49, the same answer the day sheet writes); its title opens the day sheet on that
   // date for Misschien and who comes (bindBegin). Without a day part it only points there.
   const d = r.details, ev = r.kind === 'begin_planner' && !r.done && d?.day ? +(/[?&]event=(\d+)/.exec(r.href)?.[1] ?? 0) : 0;
-  const ans = ev && d?.part && !readOnly(slug)
+  const ans = ev && d?.part && !readOnly(slug, ro)
     ? `<span class="bgans" role="group" aria-label="${esc(title)}">${([['kan', 'agenda.can', ' pri'], ['niet', 'agenda.cannot', '']] as const).map(([a, k, c]) =>
       `<button type="button" class="sm${c}" data-begin-ans="${a}" data-day="${esc(d.day!)}" data-part="${esc(d.part!)}">${esc(t(k))}</button>`).join('')}</span>` : '';
   const how = !ans && !r.done && r.chapter && hasHowTo()
@@ -119,7 +123,7 @@ export function beginTile(d: BeginList, attrs = '', multi = false, extra = ''): 
   const head = t('begin.title', { role: t(ROLE[d.kind] ?? 'begin.roleLid') }) + (multi && d.band ? ' · ' + d.band : '');
   const body = d.klaar
     ? `<p class="bgklaar" role="status"><b>${esc(t('begin.klaar'))}</b> ${esc(t('begin.klaarText'))}</p>`
-    : d.rows.map(r => rowHtml(r, d.kind, d.slug)).join('');
+    : d.rows.map(r => rowHtml(r, d.kind, d.slug, d.readonly)).join('');
   return `<section class="jcard tlist tile bghier${d.new ? ' firstweek' : ''}" id="${id}" data-list="${esc(d.kind)}"${d.slug ? ` data-slug="${esc(d.slug)}" data-band="${esc(d.band ?? '')}"` : ''} data-total="${d.total}" data-done="${d.done}"${attrs ? ' ' + attrs : ''}>
     <div class="jhead"><h3>${esc(head)}</h3>${extra}<button type="button" class="sm bgmore" data-begin-menu aria-haspopup="menu" aria-label="${esc(t('begin.menu'))}">${icon('dots')}</button></div>
     ${progress(d.done, d.total)}${body}</section>`;

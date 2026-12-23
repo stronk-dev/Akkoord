@@ -138,7 +138,7 @@ export function straksPointers(next: Commitment[], night?: Night, money?: Money)
   // Kom je?: the line opens the day sheet (Misschien, who comes); Kan and Kan niet answer in place,
   // as the push does (leader 23 Dec, S49). Left out on a read-only band.
   const label = ask ? [dayText(ask.day), capital(commitmentLabel(ask)) + (ask.start ? ' ' + ask.start : '')].join(' · ') : '';
-  const ans = ask && ask.part && !readOnly(ask.slug) ? `<span class="tkans" role="group" aria-label="${esc(tr('agenda.answerLink') + ' ' + label)}">${([['kan', 'agenda.can', ' pri'], ['niet', 'agenda.cannot', '']] as const).map(([a, k, c]) =>
+  const ans = ask && ask.part && !readOnly(ask.slug, ask.readonly) ? `<span class="tkans" role="group" aria-label="${esc(tr('agenda.answerLink') + ' ' + label)}">${([['kan', 'agenda.can', ' pri'], ['niet', 'agenda.cannot', '']] as const).map(([a, k, c]) =>
     `<button type="button" class="sm${c}" data-kom-ans="${a}" data-day="${esc(ask.day)}" data-part="${esc(ask.part)}" data-slug="${esc(ask.slug)}">${esc(tr(k))}</button>`).join('')}</span>` : '';
   if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog">
     <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}</div>`);
