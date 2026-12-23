@@ -197,7 +197,10 @@ test/e2e/release.test.mjs       NONE
 test/e2e/imagetags.test.mjs     NONE
 
 # ---- the scripts and their helpers -------------------------------------------
-test/e2e/demo-band.mjs          walkthrough reach targets contrast screenshots
+test/e2e/demo-band.mjs          walkthrough reach targets contrast screenshots affordance
+test/e2e/audit-checks.mjs       affordance
+# Every page's tappable things (S45): a change to any app module can add one.
+web/src/app/*.ts                affordance
 test/e2e/reach-journeys.mjs     reach
 test/e2e/auditcrawl.mjs         SELF
 test/e2e/alreadygone.mjs        SELF

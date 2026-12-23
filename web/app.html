@@ -56,6 +56,22 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button.on .small{color:inherit}
 button:disabled{opacity:.5;cursor:default}
 [data-tipoff],label:has(>input[data-tipoff]){opacity:.5;cursor:default}
+/* Everything you can tap looks tappable (UX "Everything you can tap looks tappable", S45):
+   the pointer, a tint under the mouse and a deeper one while pressed (also on touch), in the
+   element's own text colour so it suits every background and theme. Zero specificity: a
+   control that draws its own hover or shadow keeps it. Plain :hover, as every hover in the app: on
+   touch it lasts only until the next tap. The affordance script checks every page. */
+:where(.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:not(:disabled,[aria-disabled=true],[data-tipoff])){cursor:pointer}
+:where(a[href],button:not(:disabled),summary,.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:hover){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 8%,transparent)}
+:where(a[href],button:not(:disabled),summary,.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:active){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 14%,transparent)}
+/* A link inside a sentence also underlines (a heavier line when it already is). */
+:where(p,li,td,dd,span,.small)>a[href]:where(:not([class]):hover){text-decoration-line:underline;text-decoration-thickness:.14em}
+/* One marker for "this unfolds or opens a menu": a small chevron after the label that turns when open.
+   ⋯ stays the marker of an actions menu and › of a row that opens a screen (icons.ts dots, right).
+   The folds that unfold in place (Hulp, the tour book, the planner's Uitleg) carry it without markup.
+   A phone's top bar next to Samen has no room for it, as the band chip's chevron (below). */
+:is(.caret,.hulpplace>summary,.tbDomain>summary,.pllegend .plexpl>summary)::after{content:'';display:inline-block;flex:none;width:.42em;height:.42em;margin:0 .2em 0 .55em;border:solid currentColor;border-width:0 1.8px 1.8px 0;border-radius:1px;transform:translateY(-.2em) rotate(45deg);opacity:.75}
+:is(details[open]>:is(summary.caret,.hulpplace>summary,.tbDomain>summary,.pllegend .plexpl>summary),.caret[aria-expanded=true])::after{transform:translateY(.1em) rotate(-135deg)}
 button.sm{min-height:32px;padding:0 9px;font-size:13px}
 select,input{min-height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px}
 :focus-visible{outline:3px solid var(--sup);outline-offset:2px}
@@ -509,6 +525,7 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
   #vSongs .slist>.song-create{order:-1;flex:none}
   #vSongs .song-create #sAdd{width:44px;min-height:44px;padding:0;font-size:0;gap:0}
   #vSongs .song-create #sAdd .ic{width:22px;height:22px}
+  #vSongs .song-create #sAdd.caret::after{width:6px;height:6px;margin:0 0 4px 3px} /* font-size 0 here: the chevron in px (S45) */
   #sFilter [data-f=rust],#sFilter [data-f=bronnen]{display:none}
 }
 .dot{position:absolute;left:8px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--line)}
@@ -1268,6 +1285,8 @@ dialog#tourBook.dlg[data-overlay][open]{--ov-width:420px}
 #tourBook .tbResume{width:100%;justify-content:flex-start;text-align:left}
 #tourBook .tbList{display:grid;gap:6px}
 #tourBook .tbRow{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;text-align:left;justify-content:flex-start}
+/* A chapter row opens the tour: › at its end, as a Rij that opens another screen (UX, S45). */
+.tbRow .tbGo{display:inline-flex;margin-left:auto;color:var(--mut)}.tbRow .tbGo .ic{width:16px;height:16px}#hulpTour .tbRow .tbGo{margin-left:0}
 #tourBook .tbName{flex:1;font-weight:600}
 #tourBook .tbDone{color:var(--ok);display:inline-flex}
 #tourBook .tbDomain summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600}
@@ -2253,7 +2272,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   .top:has(#samen:not([hidden])) #here,.top:has(#samen:not([hidden])) #net{display:none}
   #samenGroup button{padding-inline:7px;max-width:28vw;font-size:12px}
   .top:has(#samen:not([hidden])) #bandBtn{min-width:35px;padding-right:4px}
-  .top:has(#samen:not([hidden])) #bandBtn .ic{display:none}
+  .top:has(#samen:not([hidden])) #bandBtn .ic,.top:has(#samen:not([hidden])) .caret::after{display:none}
 
 }
 @media(max-width:365px){.top:has(#samen:not([hidden])):has(#admBtn:not([hidden])) #logo{display:none}} /* the mascot stays; only next to Samen and Beheer at the narrowest is there no room */
@@ -2543,15 +2562,15 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
    Every control takes a tap in a 44×44 square around its centre. The look stays: a transparent
    ::after grows the hit area of a smaller control (the position rule has no weight, so a control
    that is already positioned keeps its own). Rows and the top bar, where neighbours sit closer
-   than 44 px, grow the control itself. Controls with their own ::after use ::before. */
+   than 44 px, grow the control itself. Controls with their own ::after (the .caret chevron, S45) use ::before. */
 @media (max-width:700px){
   :where(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,button.fchip,.seg>button,#sFilter button,summary,
     #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#sAdd,#prFilter,
     #rSpeed,#rlFiltBtn,#rNew,#pEdit,#sTalk,#ovWait>a,.bhtext a,.tribbon .rev:only-of-type){position:relative}
   :is(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,button.fchip,.seg>button,#sFilter button,summary,
     #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#sAdd,#prFilter,
-    #rSpeed,#rlFiltBtn,#rNew,#ovWait>a,.bhtext a):not(#pEdit,#sTalk,#sInfo,#sPractice,#sTrain,.alChip,#bGear summary,#stageDots button,#stageX,#inspB,#railMore,#samenGroup button)::after,
-  :is(#pEdit,#sTalk)::before{
+    #rSpeed,#rlFiltBtn,#rNew,#ovWait>a,.bhtext a):not(#pEdit,#sTalk,#sInfo,#sPractice,#sTrain,.alChip,#bGear summary,#stageDots button,#stageX,#inspB,#railMore,#samenGroup button,.caret,.hulpplace>summary,.tbDomain>summary,.plexpl>summary)::after,
+  :is(#pEdit,#sTalk,#sAdd,#tkInboxAdd,.hulpplace>summary,.tbDomain>summary,.plexpl>summary)::before{
     content:"";position:absolute;top:min(0px,calc(50% - 22px));bottom:min(0px,calc(50% - 22px));left:min(0px,calc(50% - 22px));right:min(0px,calc(50% - 22px))}
   /* A day in the ribbon is the link to its one event. */
   html .tribbon .rd:has(.rev:only-of-type){position:relative}
@@ -2637,7 +2656,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="akRed" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><filter id="akAmber" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  .18 .35 .07 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
-<header class="top"><div id="logo" title="Akkoord!" role="link" tabindex="0" aria-label="Akkoord: naar Vandaag" data-i18n-label="shell.logoLabel"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen" data-i18n-label="object.together"><button id="samenResume" hidden data-i18n="object.resume">Weer volgen</button><button id="samen" aria-haspopup="menu" hidden data-lines="2" data-i18n="object.together">Samen</button></div><button type="button" id="here" hidden aria-haspopup="menu" aria-label="Nu in Akkoord" data-i18n-label="sheetUI.peopleHere"></button><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
+<header class="top"><div id="logo" title="Akkoord!" role="link" tabindex="0" aria-label="Akkoord: naar Vandaag" data-i18n-label="shell.logoLabel"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen" data-i18n-label="object.together"><button id="samenResume" hidden data-i18n="object.resume">Weer volgen</button><button id="samen" class="caret" aria-haspopup="menu" hidden data-lines="2" data-i18n="object.together">Samen</button></div><button type="button" id="here" class="caret" hidden aria-haspopup="menu" aria-label="Nu in Akkoord" data-i18n-label="sheetUI.peopleHere"></button><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
 <div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name" data-i18n-label="invite.namePlaceholder" data-i18n-ph="invite.namePlaceholder"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT" data-i18n="invite.age16">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" data-i18n="invite.age16Terms" href="/afspraken" target="_blank" rel="noopener">Huisregels van de server</a></label><span class="row" id="inbA"></span></div></div>
 
 <nav class="rail" data-tour="nav" aria-label="Hoofdmenu" data-i18n-label="rail.main">
@@ -2666,7 +2685,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         <button id="sInstallHide" aria-label="Installatietip verbergen" data-i18n-label="songs.installHide"><span data-ic="x"></span></button>
       </div>
       <div class="song-create">
-      <button class="pri" id="sAdd" data-tour="add" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map" data-i18n="songs.add" data-i18n-tip="songs.addTip" data-i18n-label="songs.addLabel"><span data-ic="plus"></span> Liedje</button>
+      <button class="pri caret" id="sAdd" data-tour="add" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map" data-i18n="songs.add" data-i18n-tip="songs.addTip" data-i18n-label="songs.addLabel"><span data-ic="plus"></span> Liedje</button>
       <!-- The four ways in, picked from the + Liedje menu (songs.ts). Kept as buttons: their hidden state says what is available, and drops and tests use them. -->
       <span hidden>
       <button class="pri" id="sLookup" hidden data-tip="Begin met artiest en titel. Bekijk het voorbeeld voordat je iets bewaart." data-i18n="songs.lookup" data-i18n-tip="songs.lookupTip"><span data-ic="search"></span> Liedje zoeken</button>
