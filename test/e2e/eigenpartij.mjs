@@ -115,9 +115,11 @@ try {
   await lies.ev(`document.querySelectorAll('${own}[data-own=write]')[${at}].click()`);
   const editor = await lies.until(`const d=document.getElementById('tabEdit');return d?.open&&document.getElementById('tgPart')?.value`, 6000);
   check(editor === 'Altsaxofoon', 'the tab editor opens on her part, Altsaxofoon', editor);
+  // One note on the pad (a note grid for a wind part), then Klaar.
+  check(await lies.ev(`const k=document.querySelector('#tabEdit .tgpad [data-k="F"]');if(!k)return false;k.click();return true`), 'her part opens as a note grid with a pad', await lies.ev(`return [...document.querySelectorAll('#tabEdit .tgpad [data-k]')].map(b=>b.dataset.k).slice(0,12)`));
   await lies.click('#tabEdit [data-a=ok]');
   const body = await lies.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;const brug=b.slice(b.indexOf('[Brug]'));return brug.includes('\\nAltsaxofoon:\\n')&&b`, 8000);
-  check(!!body, 'an Altsaxofoon: lane is in the song text under [Brug]', body);
+  check(!!body, 'an Altsaxofoon: lane is in the song text under [Brug]', body || await lies.ev(`return [document.querySelector('.toast,#toast')?.textContent, document.getElementById('tabEdit')?.open]`));
 
   // The sheet lists her lane to open; the section panel and the editor offer the same entry.
   await lies.click('#sRoles');
