@@ -14,6 +14,9 @@
 //   for a round with a deadline;
 // - Jo chooses at the card with a start time and place: the date is
 //   planned with them, the result line for the chat, the link ends.
+// - G21: tonight's rehearsal page (De dag) shows the open round with
+//   QR-code tonen, one tap to a large QR of the group link; a gig shows
+//   none; the round's Delen sheet has the same QR as a fourth way.
 // usage: node test/e2e/prik.mjs <baseURL> <newBand> <direct> <direct>   (see run.sh)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW, DIR1, DIR2] = process.argv.slice(2);
@@ -215,6 +218,45 @@ try {
   const npBefore = await NP.ev(`return document.querySelector('#prikMe td:nth-child(3) .cell').className`);
   await NP.click('#prikMe td:nth-child(3) .cell');
   check(await NP.until(`const c=document.querySelector('#prikMe td:nth-child(3) .cell');return c.className!==${JSON.stringify(npBefore)}&&c.textContent.includes('zelf')&&!document.getElementById('prikWho')`), 'a tap on the personal link is her own answer, no question', npBefore);
+
+  // ---------- at the rehearsal: the round's QR (G21) ----------
+  // Tonight's rehearsal page opens on De dag; while a round is open it shows
+  // the round with QR-code tonen, and the QR holds the group link.
+  const td = new Date(), today = `${td.getFullYear()}-${pad(td.getMonth() + 1)}-${pad(td.getDate())}`;
+  const reh = (await call(J, 'POST', '/api/planner/events', { day: today, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenhok Noord' })).j;
+  await J.size(390, 844);
+  await J.go(`/afspraak/${reh.id}`);
+  check(await J.until(`const c=document.getElementById('afPrik');return !!c&&!c.closest('[hidden]')&&c.textContent.includes('Repetitie')&&c.textContent.includes('ingevuld')&&!!c.querySelector('[data-prik=qr]')`, 8000), 'the rehearsal page (De dag) shows the open round with QR-code tonen', await J.ev(`return document.getElementById('afPrik')?.textContent ?? 'no card'`));
+  check(await J.ev(`return document.querySelectorAll('#afPrik [data-prik]').length===1`), 'the card has one action: QR-code tonen');
+  await shots(J, 'rehearsalcard', [[390, 844], [1440, 900]]);
+  await J.size(390, 844);
+  await J.click('#afPrik [data-prik=qr]');
+  check(await J.until(`const q=document.querySelector('dialog[open] .prikqr');return !!q&&!!q.querySelector('svg path')&&q.dataset.url===location.origin+${JSON.stringify(link)}`), 'one tap: a large QR of the group link', await J.ev(`return document.querySelector('dialog[open] .prikqr')?.dataset.url`));
+  check(await J.ev(`const s=document.querySelector('dialog[open] .prikqr svg').getBoundingClientRect();return s.width>=300&&s.right<=innerWidth&&document.querySelector('dialog[open]').textContent.includes('Geen app of inloggen nodig')`), '390: the QR is at least 300 px wide, inside the screen, with the no-app line', await J.ev(`return document.querySelector('dialog[open] .prikqr svg')?.getBoundingClientRect().width`));
+  await shots(J, 'qr', [[390, 844], [1440, 900]]);
+  await J.size(390, 844);
+  check(await reachable(J, 'dialog[open] .dlga button'), '390: Klaar under the QR is reachable');
+  await J.ev(`document.querySelector('dialog[open] .dlga button').click()`);
+  check(await J.until(`return !document.querySelector('dialog[open] .prikqr')`), 'Klaar closes the QR');
+  // A gig tonight shows no round card.
+  const gigT = (await call(J, 'POST', '/api/planner/events', { day: today, part: 'middag', kind: 'optreden', state: 'bevestigd', start: '15:00', place: 'Zaal OLIFANT' })).j;
+  await J.go(`/afspraak/${gigT.id}`);
+  await J.until(`return document.getElementById('vAfspraak')?.classList.contains('active')&&!!document.querySelector('#vAfspraak .afcols')`);
+  await sleep(800);
+  check(await J.ev(`return !document.getElementById('afPrik')||!!document.getElementById('afPrik').closest('[hidden]')`), 'a gig\'s page shows no round card');
+  // The round's Delen sheet: a fourth way, QR-code, with the same QR and no Delen button.
+  await J.go(`/b/${W}/planner/${MONTH}`);
+  await J.until(`return !!document.querySelector('#plPrik .prikcard [data-prik=share]')`);
+  await J.click('#plPrik .prikcard [data-prik=share]');
+  await J.until(`return !!document.querySelector('.prikform [data-way=qr]')`);
+  await J.click('.prikform [data-way=qr]');
+  check(await J.until(`const f=document.querySelector('.prikform');const q=f.querySelector('.prikqr');return !!q&&q.dataset.url===location.origin+${JSON.stringify(link)}&&f.querySelector('#prikText').hidden&&f.querySelector('[data-share]').hidden`), 'Delen → QR-code: the group link\'s QR, no text and no Delen button');
+  await shots(J, 'shareqr', [[390, 844], [1440, 900]]);
+  await J.size(390, 844);
+  await J.click('.prikform [data-way=groep]');
+  check(await J.until(`const f=document.querySelector('.prikform');return !f.querySelector('.prikqr')&&!f.querySelector('#prikText').hidden&&!f.querySelector('[data-share]').hidden`), 'back to Groepslink: the text and Delen again');
+  await J.ev(`document.querySelector('.prikform [data-close]')?.click()`);
+  await sleep(300);
 
   // ---------- the app: grid and Kiezen ----------
   await J.go(`/b/${W}/planner/${MONTH}`);
