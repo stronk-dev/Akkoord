@@ -21,6 +21,9 @@ const click = async (p, sel) => {
   await p.click(sel);
 };
 const tourState = p => p.ev(`return (await fetch('/api/me/tour')).json()`);
+// A chapter has ended: clearing its examples may load the page anew (F11), and the
+// app marks the page while it ends (html[data-tour-ending]) and after that load until it is done.
+const ended = p => p.until(`return document.readyState==='complete'&&document.body.dataset.ready==='1'&&!document.querySelector('#appTour')&&!document.documentElement.dataset.tourEnding&&!sessionStorage.getItem('akkoord.tourAfter')`, 15000);
 const key = async (p, k, code, vk, shift = false) => {
   const mod = shift ? 8 : 0;
   await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: mod });
@@ -104,7 +107,7 @@ try {
   await step(a, 2, 3, 3, 'nl', 390);
   const bar = await a.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(x=>x.offsetWidth).map(x=>[...x.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim())`);
   check(await a.ev(`const t=document.querySelector('#tourText').textContent;return ${JSON.stringify(bar)}.every(n=>t.includes(n))&&t.includes('Meer')&&document.querySelector('#appTour [data-next]').textContent===${JSON.stringify(nl['tour.cardDone'])}`),
-    '390 step 2: the text names the real tabs of the phone bar and what sits under Meer; the last step says Klaar', { bar, text: await a.text('#tourText') });
+    '390 step 3: the text names the real tabs of the phone bar and what sits under Meer; the last step says Klaar', { bar, text: await a.text('#tourText') });
   check(await ringAround(a, 'nav.rail'), '390: the ring is around the phone bar first');
   check(await ringAround(a, '#whoBtn'), '390: then the ring moves to the avatar');
   check(await a.ev(`const c=document.querySelector('#appTour .tourCard').getBoundingClientRect(),r=document.querySelector('#appTour .tourRing').getBoundingClientRect();return !(c.left<r.right&&r.left<c.right&&c.top<r.bottom&&r.top<c.bottom)`),

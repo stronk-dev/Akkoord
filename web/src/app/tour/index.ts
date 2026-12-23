@@ -10,3 +10,6 @@ import './plannen.ts';
 import './optreden.ts';
 import './geld.ts';
 import './band.ts';
+import './overleg.ts';
+import './buiten.ts';
+import './account.ts';

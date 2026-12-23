@@ -179,8 +179,11 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
     created_at: ms - 86_400_000, last_at: ms - 3_600_000, last_by: w('tourmock.drummer'), messages: 2, unread: 0, ...extra });
   // Two votes for, two to come (§6.2: "stemmen tot {vrijdag}, 2 voor").
   const votes = [{ member: EX.guitarist, name: w('tourmock.guitarist'), choice: 'ja' }, { member: EX.singer, name: w('tourmock.singer'), choice: 'ja' }];
+  // As the app keeps it (Voorstel met deadline): a change of key that holds unless someone objects before Friday 20:00.
+  const deadline = new Date(d.friday + 'T20:00').getTime();
   const topic = thread(EX.topic, 'topic', w('tourmock.topic'), { song: EX.nachtbus, song_title: SONGS[3].title, vote_until: d.friday, votes, members: 4,
-    waiting: [{ member: EX.bassist, name: w('tourmock.bassist') }, { member: EX.drummer, name: w('tourmock.drummer') }] });
+    waiting: [{ member: EX.bassist, name: w('tourmock.bassist') }, { member: EX.drummer, name: w('tourmock.drummer') }],
+    decision: { change: { kind: 'key', before: 'Em', after: 'Dm' }, target: { scope: 'song', song: EX.nachtbus }, deadline, state: 'pending', after: {}, names: {}, muted: false } });
   const lantaarn = SONGS[5].title; // a song title, the same in every language
   const suggestion = thread(EX.suggestion, 'add', lantaarn, { song: EX.lantaarn, song_title: lantaarn, song_status: 'suggestie', artist: w('tourmock.artist'), vote_until: d.friday, messages: 2, votes, members: 4 });
   const notice = { ...msg(5, EX.bassist, w('tourmock.notice'), 30), announce: true }; // the one mededeling (§6.2)

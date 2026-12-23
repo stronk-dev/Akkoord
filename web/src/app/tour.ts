@@ -107,7 +107,7 @@ export async function openBook(opener?: HTMLElement | null) {
 interface Run {
   ch: Chapter; member: string; opener: HTMLElement | null;
   present: boolean[]; i: number; tried: boolean; busy: boolean;
-  leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string; ended?: Promise<unknown>; keep?: () => void;
+  leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string;
   root: HTMLElement; card: HTMLElement; ring: number; timers: number[]; poll: number;
   inerted: HTMLElement[]; described: HTMLElement | null;
 }
@@ -440,11 +440,7 @@ function leave(how: Run['leaving']) {
   clearStep();
   if (how === 'pause') void save(pauseAt(r));
   else void save({ chapter: r.ch.id, done: true });
-  // Storage writes go to the examples' shadow until they are cleared: the key is written when the page reloads.
-  if (how === 'real') { r.keep = () => { try { sessionStorage.setItem(REAL_KEY, r.ch.id) } catch { /* private mode */ } }; addEventListener('akkoord-tour-reload', r.keep, { once: true }) }
-  // Nu echt waits until the examples are gone, so the real action opens on the band's own screen.
-  r.ended = Promise.allSettled(hooks.end.map(f => f(r.ch)));
-  if (how === 'next') { void startTour(r.next, 0, r.opener, true); return }
+  if (how === 'next') { for (const f of hooks.end) void f(r.ch); void startTour(r.next, 0, r.opener, true); return }
   // Pop our history entry: the app routes back to where the chapter began.
   history.back();
 }
@@ -461,21 +457,46 @@ function teardown(r: Run) {
 
 async function after(r: Run) {
   teardown(r);
+  // The end hooks (the examples, F11) run once the chapter has left. Clearing the
+  // examples may load the page anew; Nu echt then runs after that load (initTour).
+  const o = r.opener;
+  // Written only as the page unloads: until the examples are gone their storage is a shadow (tourmock.ts).
+  document.documentElement.dataset.tourEnding = '1'; // the chapter is still ending (tests wait for it)
+  ending = { how: r.leaving, chapter: r.ch.id, n: counter(r.present, r.i).n, focus: o?.id || (o?.hasAttribute('data-tour-start') ? 'data-tour-start' : '') };
+  // A hook that answers true loads the page anew: the rest happens after that load (afterReload).
+  let reloading = false;
+  for (const f of hooks.end) reloading = (await f(r.ch)) === true || reloading;
+  if (reloading) return;
+  ending = null;
+  delete document.documentElement.dataset.tourEnding;
   if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   if (r.leaving === 'real' && r.ch.end) {
-    // The page loads anew to clear an example: the action runs after the reload (realAfterReload).
-    const ended = await r.ended as PromiseSettledResult<unknown>[];
-    if (ended.some(x => x.status === 'fulfilled' && x.value === true)) return;
-    if (r.keep) removeEventListener('akkoord-tour-reload', r.keep);
     await routeFn();
     await r.ch.end.run();
     return;
   }
   await frame();
   // The page may have been drawn anew: the same control, by id or as Begin hier.
-  const o = r.opener;
   const back = o?.isConnected ? o : o?.id ? document.getElementById(o.id) : o?.hasAttribute('data-tour-start') ? document.querySelector<HTMLElement>('[data-tour-start]') : null;
   back?.focus({ preventScroll: true });
+}
+
+/** After the page loaded anew while a chapter ended (see after): its pause line, Nu echt, or focus back on the opener. */
+async function afterReload(a: { how: Run['leaving']; chapter: string; n: number; focus: string }) {
+  document.documentElement.dataset.tourEnding = '1';
+  try { await finishReload(a) } finally { delete document.documentElement.dataset.tourEnding }
+}
+async function finishReload(a: { how: Run['leaving']; chapter: string; n: number; focus: string }) {
+  // The app first draws the page it loaded (main.ts sets data-ready), then the chapter's end follows.
+  for (let k = 0; k < 150 && document.body.dataset.ready !== '1'; k++) await new Promise(f => setTimeout(f, 100));
+  if (a.how === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(a.chapter), n: a.n }), 5000);
+  const end = chapter(a.chapter)?.end;
+  if (a.how === 'real' && end) { await end.run(); return }
+  for (let k = 0; k < 40 && a.focus; k++) {
+    const back = a.focus === 'data-tour-start' ? document.querySelector<HTMLElement>('[data-tour-start]') : document.getElementById(a.focus);
+    if (back && visible(back)) { back.focus({ preventScroll: true }); return }
+    await new Promise(f => setTimeout(f, 100));
+  }
 }
 
 /** An old device finished the six-step tour (akkoord.tour.<owner>): that is chapter 1 done, once. */
@@ -487,28 +508,19 @@ function migrate() {
   if (seen) void save({ chapter: 'akkoord', done: true });
 }
 
-// Nu echt across the reload that clears a screen holding an example (tourmock.ts endExamples).
-const REAL_KEY = 'akkoord.tour.real';
-let realChecked = false;
-function realAfterReload() {
-  if (realChecked) return;
-  realChecked = true;
-  let id: string | null = null;
-  try { id = sessionStorage.getItem(REAL_KEY); sessionStorage.removeItem(REAL_KEY) } catch { return }
-  const end = id ? chapter(id)?.end : undefined;
-  // After the app drew its first screen, so the action is not drawn over.
-  if (end) void (async () => {
-    for (let k = 0; k < 100 && document.body.dataset.ready !== '1'; k++) await wait(100);
-    await frame(); await end.run();
-  })();
-}
+/** How a chapter ended, kept over the page load that clearing its examples may need (see after). */
+const AFTER = 'akkoord.tourAfter';
+let ending: Parameters<typeof afterReload>[0] | null = null;
 
 export function initTour(route: Route) {
   routeFn = route;
+  let pending: Parameters<typeof afterReload>[0] | null = null;
+  try { pending = JSON.parse(sessionStorage.getItem(AFTER) || 'null'); sessionStorage.removeItem(AFTER) } catch { /* nothing kept */ }
+  if (pending) on('me', () => { const a = pending; pending = null; if (a && app.me) void afterReload(a) });
   const replay = document.getElementById('ikTour') as HTMLButtonElement | null;
   on('me', () => {
     if (replay) replay.hidden = !eligible();
-    if (app.me) { migrate(); realAfterReload() }
+    if (app.me) migrate();
     if (run && run.member !== owner()) { const r = run; r.leaving ||= 'pause'; void save(pauseAt(r)); teardown(r) }
   });
   document.addEventListener('click', e => {
@@ -536,10 +548,11 @@ export function initTour(route: Route) {
   addEventListener('popstate', () => {
     const r = run;
     if (!r) return;
-    if (!r.leaving) { r.leaving = 'pause'; for (const f of hooks.end) f(r.ch); void save(pauseAt(r)) }
+    if (!r.leaving) { r.leaving = 'pause'; void save(pauseAt(r)) }
     void after(r);
   });
   // A link or the address bar: the step is kept as Later verder.
+  addEventListener('pagehide', () => { if (ending) try { sessionStorage.setItem(AFTER, JSON.stringify(ending)) } catch { /* private mode */ } });
   addEventListener('pagehide', () => { if (run && !run.leaving) void PUT(pauseAt(run), true).catch(() => {}) });
   addEventListener('resize', () => place());
   addEventListener('scroll', () => { if (run && !run.busy) place() }, true);

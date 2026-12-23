@@ -31,7 +31,7 @@ export type Frame = 'suggestie';
 
 const layer = new Map<string, unknown>(); // the only place examples live
 let needs = new Set<MockNeed>(), active = false, gen = 0;
-const served = new Set<MockNeed>(), real = new Set<MockNeed>(), frames = new Set<Frame>();
+const served = new Set<string>(), real = new Set<string>(), frames = new Set<Frame>(); // a need, or need:place
 let who = '', redraw: (() => Promise<void> | void) | null = null, blockedAt = 0, realAt = 0;
 /** Writes a chapter holds instead of refusing (holdWrites): answered here, kept for its Nu echt. */
 let holding: RegExp[] = [];
@@ -134,11 +134,13 @@ function refuse(path: string) {
 /** A list the layer fills: true when the real answer counts as empty for this place. */
 function overlay(path: string, q: URLSearchParams, j: any): any {
   const m = mock()!;
-  const want = (n: MockNeed) => needs.has(n) && !real.has(n);
-  const take = (n: MockNeed, empty: boolean, filled: () => any) => {
-    if (!want(n)) return j;
-    if (!empty) { if (served.has(n)) becameReal(n); return j }
-    served.add(n); return filled();
+  const want = (n: MockNeed, key: string = n) => needs.has(n) && !real.has(key);
+  // One need may fill several places (talk: the channel and the topics): each place turns real on its own.
+  const take = (n: MockNeed, empty: boolean, filled: () => any, sub = '') => {
+    const key = sub ? `${n}:${sub}` : n;
+    if (!want(n, key)) return j;
+    if (!empty) { if (served.has(key)) becameReal(key); return j }
+    served.add(key); return filled();
   };
   const songsShown = () => served.has('songs');
   if (path === '/api/songs' && !q.has('archived') && Array.isArray(j)) {
@@ -170,9 +172,9 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
   if (path === '/api/recordings' && Array.isArray(j)) return take(needs.has('session') ? 'session' : 'fan', !j.length, () => needs.has('session') ? [m.session, ...m.takes] : [m.fanTake]);
   if (path === '/api/recordings/library' && j && Array.isArray(j.rows) && !q.get('q') && q.get('archived') !== 'only' && !+(q.get('offset') ?? 0))
     return take(needs.has('session') ? 'session' : 'fan', !j.rows.length && !j.total, () => needs.has('session') ? { ...j, ...m.library } : j);
-  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.topic]);
+  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.topic], 'threads');
   if (/^\/api\/convs\/\d+$/.test(path) && j?.conv?.kind === 'channel' && j.conv.scope === 'band' && Array.isArray(j.messages)) {
-    return take('talk', !j.messages.length, () => ({ ...j, messages: [...m.messages, m.notice].sort((a, b) => a.created_at - b.created_at).map(x => ({ ...x, conv: j.conv.id })), more: false }));
+    return take('talk', !j.messages.length, () => ({ ...j, messages: [...m.messages, m.notice].sort((a, b) => a.created_at - b.created_at).map(x => ({ ...x, conv: j.conv.id })), more: false }), 'channel');
   }
   if (path === '/api/pot' && j && Array.isArray(j.entries)) return take('pot', !j.entries.length, () => {
     const names = { ...(j.names ?? {}), ...Object.fromEntries(m.people.map(p => [p.id, p.name])) };
@@ -212,6 +214,9 @@ function local(path: string, q: URLSearchParams): Response {
   if (path === `/api/planner/events/${EX.gig}/invaller`) return json(m.inval);
   if ((r = /^\/api\/recordings\/(\d+)$/.exec(path))) { const x = [m.session, ...m.takes, m.fanTake, m.susannaTake].find(y => y.id === +r![1]); if (x) return json(x) }
   if (path === `/api/convs/${EX.topic}` || path === `/api/threads/${EX.topic}`) return json({ thread: m.topic, conv: m.topic, messages: [], more: false });
+  // The example gig's live controls (chapter 13.5, only while live is on at this server): set up, never started.
+  if (path === '/api/live/options' && id === EX.gig) return json({ settings: { enabled: false, audience: 'band' }, budget: { live: true, hours: 0, seconds: 0 }, audiences: {}, window: false, is_cohost: false });
+  if (new RegExp(`^/api/live/events/${EX.gig}/replays$`).test(path)) return json([]);
   // Anything else about an example: nothing to show, and nothing was asked of the server.
   return json({ error: t('tourmock.blocked'), example: true }, 404);
 }
@@ -274,9 +279,9 @@ async function localVote(realFetch: typeof fetch, url: URL, body: BodyInit | nul
   return json(th);
 }
 
-function becameReal(n: MockNeed) {
-  real.add(n); served.delete(n); realAt = Date.now();
-  dispatchEvent(new CustomEvent('akkoord-tour-real', { detail: { need: n } }));
+function becameReal(key: string) {
+  real.add(key); served.delete(key); realAt = Date.now();
+  dispatchEvent(new CustomEvent('akkoord-tour-real', { detail: { need: key.split(':')[0], place: key } }));
   strip();
 }
 
@@ -356,7 +361,7 @@ function decorate() {
       }
       // A whole page about an example (its sheet, its date, its session), or a place whose
       // examples carry no id of their own (the stage plot): the chip beside the page's title.
-      const place = [...served].some(n => PLACE[n]?.test(here()));
+      const place = [...served].some(n => PLACE[n.split(':')[0] as MockNeed]?.test(here()));
       // A chip in a hidden pane of the same view (Band's Pot while Podiumplan shows) does not count.
       const seen = [...root.querySelectorAll<HTMLElement>('[data-vb-chip]')].some(c => c.getClientRects().length);
       if (root.matches('.view.active') && (EXAMPLE_ID.test(location.pathname) && !seen || place && !seen)) {
