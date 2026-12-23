@@ -37,7 +37,9 @@ function kindLabel(m: Match): string {
 }
 
 // ---------- one match: preview, use, undo ----------
-interface Card { key: string; title: string; href?: string; m: Match; write: SheetWrite; done?: { before: ReturnType<typeof matchBefore> }; note?: string; check?: () => Promise<Match | null> }
+interface Card { key: string; title: string; href?: string; m: Match; write: SheetWrite; done?: { before: ReturnType<typeof matchBefore> }; note?: string; check?: () => Promise<Match | null>;
+  /** The open band song (J11 row 24): Gebruiken opens Proberen on the sheet instead of saving. */
+  tryIt?: () => void }
 
 function cardHtml(c: Card, i: number): string {
   const m = c.m, lk = look();
@@ -63,6 +65,7 @@ async function onCard(cards: Card[], t: HTMLElement, redraw: () => void) {
   (b as HTMLButtonElement).disabled = true;
   c.note = '';
   if (b.dataset.rk === 'use') {
+    if (c.tryIt) { (b as HTMLButtonElement).disabled = false; c.tryIt(); return }
     if (c.check) { // the song text may have changed since the preview
       const now = await c.check();
       const same = (a: Match | null) => !!a && a.writes.map(w => w.sym + ':' + w.grip.f.join('.')).join() === c.m.writes.map(w => w.sym + ':' + w.grip.f.join('.')).join();
@@ -138,7 +141,9 @@ export async function findPanel(c: Coll) {
 }
 
 // ---------- B from a song's section ----------
-export interface SectionHost { title: string; song: Song; section: string; write: SheetWrite }
+export interface SectionHost { title: string; song: Song; section: string; write: SheetWrite;
+  /** Try the grips on the sheet first (Proberen, J11): the change, the collectie's name, the section. */
+  tryIt?: (change: (c: Grip[]) => Grip[], name: string, section: string) => void }
 export function sectionPanel(h: SectionHost) {
   const b = inspector(`${uiText('uiAgenda.grepenUitCollectie')} ${h.section}`);
   const seq = sectionSeq(h.song, h.section);
@@ -147,7 +152,8 @@ export function sectionPanel(h: SectionHost) {
   for (const c of collecties()) {
     const { reeks } = reeksOf(c);
     const m = reeks.length >= 2 ? matchSection(seq, reeks, h.section) : null;
-    if (m) cards.push({ key: c.id, title: c.name || uiText('firstday.untitled'), m, write: h.write });
+    if (m) cards.push({ key: c.id, title: c.name || uiText('firstday.untitled'), m, write: h.write,
+      ...(h.tryIt ? { tryIt: () => h.tryIt!(sheet => applyMatch(sheet, m), c.name || uiText('firstday.untitled'), h.section) } : {}) });
     else none++;
   }
   const order = { exact: 0, transposed: 1, partial: 2 };
