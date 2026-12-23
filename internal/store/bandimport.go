@@ -24,6 +24,61 @@ type BandImport struct {
 	Grips     []ImportGrips
 	Ink       []ImportInk
 	Setlists  []ImportSetlist
+	// Assets (V07). Install moves an asset's verified, prepared files to
+	// their final names for row id; it runs inside the transaction, so the
+	// rows and their files appear together. kind: recording | media.
+	Files      []ImportFile
+	Recordings []ImportRecording // originals before the takes cut from them
+	Media      []ImportMedia
+	Install    func(kind string, key, id int64) error
+}
+
+// ImportFile is a PDF on a song.
+type ImportFile struct {
+	Song, Owner, At int64
+	Name            string
+	Data            []byte
+}
+
+// ImportRecording is a recording the band shared on the source: it arrives
+// shared with the band (never wider), with its uploader's seat, its night,
+// links and edit document. Derived files are not part of it.
+type ImportRecording struct {
+	Key, Owner, Song, Version, Setlist, Source, At, Size int64
+	Name, Day, Part, Kind, State, Origin, Ext, Mime      string
+	SourceChapter, StemGroup, StemLabel                  string
+	Duration, Gain                                       float64
+	Norm, Take, OwnWork, Aanhang, Kept                   bool
+	Chapters                                             []ImportChapter
+	Skips                                                json.RawMessage
+}
+
+// ImportChapter is a chapter in the app's own JSON shape (server.recChapter),
+// with bundle song keys until written.
+type ImportChapter struct {
+	ID      string          `json:"id,omitempty"`
+	Start   float64         `json:"start"`
+	End     float64         `json:"end"`
+	Title   string          `json:"title"`
+	Song    int64           `json:"song,omitempty"`
+	Version int64           `json:"version,omitempty"`
+	Item    *int            `json:"item,omitempty"`
+	Marks   json.RawMessage `json:"marks,omitempty"`
+	Gain    float64         `json:"gain,omitempty"`
+	Omit    bool            `json:"omit,omitempty"`
+	Keep    bool            `json:"keep,omitempty"`
+}
+
+// ImportMedia is a shared photo or video. State and Warn come from the
+// offline preparation: an item that may still hold its location arrives
+// hidden (processing, warn meta) until this server's mclean removes it.
+type ImportMedia struct {
+	Key, Owner, Song, At, TakenAt, Size, Bytes int64
+	Day, Part, Kind, State, Warn, Name, Ext    string
+	Mime, SHA, TakenSrc                        string
+	Width, Height                              int
+	Duration                                   float64
+	Thumb, Display                             bool
 }
 
 type ImportPerson struct {
@@ -63,6 +118,7 @@ type ImportInk struct {
 }
 
 type ImportSetlist struct {
+	Key               int64
 	Name, Date, Place string
 	Items             []ImportSlot
 }
@@ -97,6 +153,9 @@ func (s *Store) ImportBand(ctx context.Context, g BandImport) (int64, error) {
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
+	}
+	if g.Install == nil && len(g.Recordings)+len(g.Media) > 0 {
+		return 0, errors.New("assets need their files installed")
 	}
 	slug := s.freeSlug(ctx, g.Band) // before the transaction: it reads through s.DB
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -235,6 +294,7 @@ func (s *Store) ImportBand(ctx context.Context, g BandImport) (int64, error) {
 			return 0, err
 		}
 	}
+	set := map[int64]int64{}
 	for _, sl := range g.Setlists {
 		items := make([]ImportSlot, len(sl.Items))
 		for i, it := range sl.Items {
@@ -249,12 +309,98 @@ func (s *Store) ImportBand(ctx context.Context, g BandImport) (int64, error) {
 		if err != nil {
 			return 0, err
 		}
-		if _, err := exec(`INSERT INTO setlists(workspace_id, name, body_json, created_at, updated_at) VALUES (?,?,?,?,?)`, ws, sl.Name, string(body), t, t); err != nil {
+		id, err := exec(`INSERT INTO setlists(workspace_id, name, body_json, created_at, updated_at) VALUES (?,?,?,?,?)`, ws, sl.Name, string(body), t, t)
+		if err != nil {
 			return 0, err
 		}
+		set[sl.Key] = id
+	}
+	if err := importAssets(ctx, tx, ws, g, seat, song, set); err != nil {
+		return 0, err
 	}
 	if _, err := exec(`INSERT INTO band_imports(workspace_id, manifest_sha256, imported_at) VALUES (?,?,?)`, ws, g.Digest, t); err != nil {
 		return 0, err
 	}
 	return ws, tx.Commit()
+}
+
+// importAssets writes the band's PDFs, recordings, photos and videos (V07)
+// and has their files installed under the new ids, all in tx.
+func importAssets(ctx context.Context, tx *sql.Tx, ws int64, g BandImport, seat, song, set map[int64]int64) error {
+	ref := func(m map[int64]int64, k int64) any {
+		if v, ok := m[k]; ok && k != 0 {
+			return v
+		}
+		return nil
+	}
+	text := func(s string) any {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	for _, f := range g.Files {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO song_files(workspace_id, song_id, name, mime, size, data, created_by, created_at) VALUES (?,?,?,'application/pdf',?,?,?,?)`,
+			ws, song[f.Song], f.Name, len(f.Data), f.Data, ref(seat, f.Owner), f.At); err != nil {
+			return err
+		}
+	}
+	rec := map[int64]int64{}
+	for _, r := range g.Recordings {
+		chs := make([]ImportChapter, len(r.Chapters))
+		for i, c := range r.Chapters {
+			if c.Song != 0 {
+				c.Song = song[c.Song]
+			}
+			if c.Version != 0 {
+				c.Version = song[c.Version]
+			}
+			chs[i] = c
+		}
+		chapters, err := json.Marshal(chs)
+		if err != nil {
+			return err
+		}
+		origin := r.Origin
+		if origin == "" {
+			origin = DefaultOrigin(r.Kind, r.Song != 0, "")
+		}
+		sourceRev := 0
+		if r.Take {
+			sourceRev = 1 // in step with its source, which starts at rev 1 too
+		}
+		var id int64
+		// Shared with the band since it was shared on the source; never an
+		// event link (events stay behind), never a release or a helper.
+		if err := tx.QueryRowContext(ctx, `INSERT INTO recordings(id, workspace_id, name, day, part, setlist_id, uploaded_by, ext, mime, size, received, state, duration,
+			chapters_json, skips_json, created_at, updated_at, visibility, shared_at, gain, norm, source_id, source_chapter, source_rev, kept, for_aanhang,
+			kind, song_id, stem_group, stem_label, own_work, version_id, origin)
+			VALUES ((SELECT last_id+1 FROM recording_id_clock),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'band',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+			ws, r.Name, r.Day, text(r.Part), ref(set, r.Setlist), ref(seat, r.Owner), r.Ext, r.Mime, r.Size, r.Size, r.State, r.Duration,
+			string(chapters), string(r.Skips), r.At, r.At, r.At, r.Gain, r.Norm, ref(rec, r.Source), r.SourceChapter, sourceRev, r.Kept, r.Aanhang,
+			r.Kind, ref(song, r.Song), text(r.StemGroup), r.StemLabel, r.OwnWork, ref(song, r.Version), origin).Scan(&id); err != nil {
+			return err
+		}
+		if r.Source != 0 && rec[r.Source] == 0 {
+			return errors.New("a take came before its source") // ordered by the caller; never guess
+		}
+		rec[r.Key] = id
+		if err := g.Install("recording", r.Key, id); err != nil {
+			return err
+		}
+	}
+	for _, m := range g.Media {
+		var id int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(workspace_id, day, part, uploader_id, kind, state, shared_at, name, ext, mime, size, received,
+			sha256, taken_at, taken_src, width, height, duration, thumb, display, bytes, warn, created_at, updated_at, song_id)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+			ws, m.Day, m.Part, ref(seat, m.Owner), m.Kind, m.State, m.At*1000, m.Name, m.Ext, m.Mime, m.Size, m.Size,
+			m.SHA, m.TakenAt, m.TakenSrc, m.Width, m.Height, m.Duration, m.Thumb, m.Display, m.Bytes, m.Warn, m.At*1000, m.At*1000, ref(song, m.Song)).Scan(&id); err != nil {
+			return err
+		}
+		if err := g.Install("media", m.Key, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

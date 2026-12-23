@@ -13,6 +13,8 @@ import (
 	"unicode"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/server"
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 type counts struct {
@@ -136,7 +138,10 @@ func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
 		return errors.New("invalid manifest.json: check JSON types and required fields")
 	}
 	if m.Format == format && m.Version == 2 {
-		return errors.New("unsupported format: version 2 has no grips, ink or roles; ask the source for a version 3 bundle")
+		return errors.New("unsupported format: version 2 has no grips, ink or roles; ask the source for a version 4 bundle")
+	}
+	if m.Format == format && m.Version == 3 {
+		return errors.New("unsupported format: version 3 has no recording, photo or video details; ask the source for a version 4 bundle")
 	}
 	if m.Format != format || m.Version != version {
 		return fmt.Errorf("unsupported format: supply %s version %d", format, version)
@@ -426,6 +431,24 @@ func (m manifest) validate(c *counts) error {
 		}
 		layers[k] = true
 	}
+	return m.validateAssets(c, add, people, songs)
+}
+
+// validateAssets checks what each asset is and where it belongs (V07). Only
+// shared band material exists; every link names an object of this bundle.
+func (m manifest) validateAssets(c *counts, add func(int64) error, people map[int64]bool, songs map[int64]song) error {
+	items := map[int64]int{}
+	for _, l := range m.Setlists {
+		items[l.ID] = len(l.Items)
+	}
+	songKeys := map[int64]bool{}
+	for id, s := range songs {
+		if s.VersionOf == 0 {
+			songKeys[id] = true
+		}
+	}
+	recs := map[int64]asset{}
+	perSong := map[int64]int{}
 	for _, a := range m.Assets {
 		if err := add(a.ID); err != nil {
 			return err
@@ -433,24 +456,133 @@ func (m manifest) validate(c *counts) error {
 		if !people[a.Owner] || a.Scope != "band" {
 			return fmt.Errorf("asset %d: remove private material or supply the band owner reference", a.ID)
 		}
-		if a.Kind != "attachment" && a.Song != 0 {
-			return fmt.Errorf("asset %d: unexpected song reference", a.ID)
+		if a.At <= 0 || a.Taken < 0 || !validOptional(a.Name, 200) {
+			return fmt.Errorf("asset %d: supply its upload time and a plain name", a.ID)
 		}
+		if !assetKinds[a.Kind] {
+			return fmt.Errorf("asset %d: unsupported kind", a.ID)
+		}
+		if a.Kind != "recording" && a.Rec != nil {
+			return fmt.Errorf("asset %d: recording details on another kind", a.ID)
+		}
+		night := func(required bool) error {
+			if a.Day == "" && !required && a.Part == "" {
+				return nil
+			}
+			if !validDay(a.Day) || (a.Part != "" && a.Part != "middag" && a.Part != "avond") {
+				return fmt.Errorf("asset %d: day must be YYYY-MM-DD, part middag or avond", a.ID)
+			}
+			return nil
+		}
+		root := func(id int64) bool { s, ok := songs[id]; return ok && s.VersionOf == 0 }
 		switch a.Kind {
 		case "attachment":
 			if _, ok := songs[a.Song]; !ok {
 				return fmt.Errorf("attachment %d: missing owning song", a.ID)
 			}
+			if a.Day != "" || a.Part != "" || a.Taken != 0 || a.File.Size > server.MaxSongFile {
+				return fmt.Errorf("attachment %d: a PDF of at most 25 MB without a night", a.ID)
+			}
+			if perSong[a.Song]++; perSong[a.Song] > store.MaxSongFiles {
+				return fmt.Errorf("attachment %d: at most %d files per song", a.ID, store.MaxSongFiles)
+			}
 			c.Attachments++
 		case "recording":
+			if err := night(true); err != nil {
+				return err
+			}
+			if err := validRecording(a, root, songs, items, songKeys); err != nil {
+				return err
+			}
+			recs[a.ID] = a
 			c.Recordings++
 		case "photo":
+			if err := night(true); err != nil {
+				return err
+			}
+			if a.Song != 0 {
+				return fmt.Errorf("asset %d: unexpected song reference", a.ID)
+			}
 			c.Photos++
 		case "video":
+			if err := night(false); err != nil {
+				return err
+			}
+			if a.Song != 0 && !root(a.Song) {
+				return fmt.Errorf("asset %d: a video names a song root", a.ID)
+			}
 			c.Videos++
 		default:
 			return fmt.Errorf("asset %d: unsupported kind", a.ID)
 		}
+	}
+	// A take names the original it was cut from, or nothing when that stayed
+	// behind. An original is never itself a take, so take chains end at once.
+	for _, a := range recs {
+		r := a.Rec
+		if r.Source == 0 {
+			continue
+		}
+		src, ok := recs[r.Source]
+		if !ok || src.Rec.Take {
+			return fmt.Errorf("recording %d: its source must be an original recording of this bundle", a.ID)
+		}
+		found := false
+		for _, ch := range src.Rec.Chapters {
+			found = found || ch.ID == r.SourceChapter
+		}
+		if !found {
+			return fmt.Errorf("recording %d: its source chapter is missing", a.ID)
+		}
+	}
+	return nil
+}
+
+var assetKinds = map[string]bool{"attachment": true, "recording": true, "photo": true, "video": true}
+
+// validRecording checks one recording's own fields and its edit document by
+// the app's own edit rule (server.RestoredEdit).
+func validRecording(a asset, root func(int64) bool, songs map[int64]song, items map[int64]int, songKeys map[int64]bool) error {
+	r := a.Rec
+	if r == nil || !store.ValidKind(r.Kind) || r.Chapters == nil || r.Skips == nil {
+		return fmt.Errorf("recording %d: supply its kind, chapters and skips", a.ID)
+	}
+	if r.Origin == store.OriginLes || (r.Origin != "" && !store.OriginFits(r.Kind, r.Origin)) {
+		return fmt.Errorf("recording %d: origin does not fit its kind", a.ID)
+	}
+	if a.Taken != 0 || (a.Song != 0 && (r.Kind == store.KindSession || !root(a.Song))) || (r.Version != 0 && songs[r.Version].VersionOf != a.Song) {
+		return fmt.Errorf("recording %d: a loose recording names a song root and one of its versions", a.ID)
+	}
+	if r.Setlist != 0 {
+		if _, ok := items[r.Setlist]; !ok {
+			return fmt.Errorf("recording %d: missing setlist", a.ID)
+		}
+	}
+	if !validOptional(r.StemGroup, 80) || !validOptional(r.StemLabel, 80) || (r.Kind != store.KindStem && (r.StemGroup != "" || r.StemLabel != "")) {
+		return fmt.Errorf("recording %d: stem fields belong to a stem", a.ID)
+	}
+	if !r.Take && (r.Source != 0 || r.SourceChapter != "" || r.Aanhang) || r.Take && r.Kind != store.KindSession ||
+		r.Source == 0 && r.SourceChapter != "" || r.Aanhang && r.State != "published" {
+		return fmt.Errorf("recording %d: take fields belong to a published take", a.ID)
+	}
+	for _, ch := range r.Chapters {
+		if (ch.Song != 0 && !root(ch.Song)) || (ch.Version != 0 && (ch.Song == 0 || songs[ch.Version].VersionOf != ch.Song)) {
+			return fmt.Errorf("recording %d: a chapter names a song root and one of its versions", a.ID)
+		}
+		if ch.Item != nil && (r.Setlist == 0 || *ch.Item < 0 || *ch.Item >= items[r.Setlist]) {
+			return fmt.Errorf("recording %d: a chapter's set item is missing", a.ID)
+		}
+	}
+	chs, err := json.Marshal(r.Chapters)
+	if err != nil {
+		return err
+	}
+	sks, err := json.Marshal(r.Skips)
+	if err != nil {
+		return err
+	}
+	if _, _, err := server.RestoredEdit(a.Name, a.Day, a.Part, r.State, r.Duration, r.Gain, chs, sks, songKeys); err != nil {
+		return fmt.Errorf("recording %d: %v", a.ID, err)
 	}
 	return nil
 }

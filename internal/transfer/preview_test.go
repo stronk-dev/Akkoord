@@ -58,7 +58,7 @@ func TestPreviewBand(t *testing.T) {
 	for _, b := range f.files {
 		size += int64(len(b))
 	}
-	want := counts{People: 2, Songs: 1, Versions: 2, Revisions: 3, Setlists: 1, Slots: 3, Pins: 1, Grips: 1, Snapshots: 1, Ink: 2, Attachments: 1, Recordings: 1, Photos: 1, Files: 10, Bytes: size}
+	want := counts{People: 2, Songs: 1, Versions: 2, Revisions: 3, Setlists: 1, Slots: 3, Pins: 1, Grips: 1, Snapshots: 1, Ink: 2, Attachments: 1, Recordings: 4, Photos: 1, Videos: 2, Files: 15, Bytes: size}
 	if valid.Verification != "unverified" || valid.Digest != digest || valid.Counts == nil || *valid.Counts != want || valid.Omitted == nil || *valid.Omitted != f.m.Omitted || valid.Blocked == nil || *valid.Blocked != (conflicts{}) {
 		t.Fatalf("unexpected report: %+v counts %+v", valid, valid.Counts)
 	}
@@ -131,6 +131,26 @@ func TestPreviewBand(t *testing.T) {
 		{"revision hash", "SHA-256 mismatch", func(m *manifest) { m.Revisions[0].File.SHA256 = strings.Repeat("0", 64) }},
 		{"private recording", "private material", func(m *manifest) { m.Assets[1].Scope = "private" }},
 		{"unknown asset", "unsupported kind", func(m *manifest) { m.Assets[1].Kind = "session" }},
+		{"recording night", "day must be", func(m *manifest) { m.Assets[1].Day = "" }},
+		{"recording details missing", "supply its kind", func(m *manifest) { m.Assets[1].Rec = nil }},
+		{"details on a photo", "recording details on another kind", func(m *manifest) { m.Assets[2].Rec = m.Assets[1].Rec }},
+		{"photo song", "unexpected song", func(m *manifest) { m.Assets[2].Song = 21 }},
+		{"lesson origin", "origin does not fit", func(m *manifest) { m.Assets[1].Rec.Origin = "les" }},
+		{"origin kind", "origin does not fit", func(m *manifest) { m.Assets[4].Rec.Origin = "repetitie" }},
+		{"loose version", "loose recording names", func(m *manifest) { m.Assets[4].Rec.Version = 22; m.Assets[4].Song = 23 }},
+		{"session song", "loose recording names", func(m *manifest) { m.Assets[1].Song = 21 }},
+		{"chapter version", "chapter names a song root", func(m *manifest) { m.Assets[1].Rec.Chapters[0].Song = 0 }},
+		{"chapter item", "set item is missing", func(m *manifest) { m.Assets[1].Rec.Setlist = 0 }},
+		{"chapter overlap", "sorted, not overlapping", func(m *manifest) { m.Assets[1].Rec.Chapters[1].Start = 3 }},
+		{"marker outside", "inside their chapter", func(m *manifest) { m.Assets[1].Rec.Chapters[0].Marks[0].T = 4.5 }},
+		{"chapter id", "chapter ids", func(m *manifest) { m.Assets[1].Rec.Chapters[1].ID = "aaaa1111" }},
+		{"take source", "source must be an original", func(m *manifest) { m.Assets[3].Rec.Source = 56 }},
+		{"take chapter", "source chapter is missing", func(m *manifest) { m.Assets[3].Rec.SourceChapter = "bbbb9999" }},
+		{"aanhang draft", "published take", func(m *manifest) { m.Assets[3].Rec.State = "draft" }},
+		{"aanhang original", "published take", func(m *manifest) { m.Assets[1].Rec.Aanhang = true }},
+		{"setlist link", "missing setlist", func(m *manifest) { m.Assets[1].Rec.Setlist = 99 }},
+		{"video part", "day must be", func(m *manifest) { m.Assets[6].Day = ""; m.Assets[6].Part = "avond" }},
+		{"no upload time", "upload time", func(m *manifest) { m.Assets[6].At = 0 }},
 		{"negative counts", "cannot be negative", func(m *manifest) { m.Omitted.PrivateRecordings = -1 }},
 		{"in flight", "source conflicts", func(m *manifest) { m.Blocked = conflicts{1, 1, 1, 1, 1, 1, 1, 1} }},
 	} {

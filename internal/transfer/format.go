@@ -5,12 +5,13 @@
 // encoding check rejects any unknown key.
 package transfer
 
-// Version 3 adds grips, grip snapshots, ink, roles, revision kinds and set
-// details (V06). Version 2 lacked them, so an import from it would lose band
-// data silently; it is rejected like v1.
+// Version 3 added grips, grip snapshots, ink, roles, revision kinds and set
+// details (V06). Version 4 adds what a recording, photo or video is: its
+// night, name, times, links and a recording's edit document (V07). Older
+// versions would lose band data silently; they are rejected like v1.
 const (
 	format  = "akkoord-band-bundle"
-	version = 3
+	version = 4
 )
 
 // IDs are local to this one band graph. Zero is reserved for absent optional
@@ -120,14 +121,74 @@ type ink struct {
 	At        int64 `json:"at"`
 	File      blob  `json:"file"`
 }
+
+// An asset is something the band shared: a PDF on a song (attachment), a
+// recording, a photo or a video. Only scope "band" exists: private rounds,
+// unshared media and personal material stay with their owner (V05).
 type asset struct {
-	ID    int64  `json:"id"`
-	Kind  string `json:"kind"` // attachment, recording, photo, video
-	Owner int64  `json:"owner"`
-	Scope string `json:"scope"`          // band only
-	Song  int64  `json:"song,omitempty"` // required for attachments
-	File  blob   `json:"file"`
+	ID    int64      `json:"id"`
+	Kind  string     `json:"kind"`  // attachment, recording, photo, video
+	Owner int64      `json:"owner"` // the person who uploaded it
+	Scope string     `json:"scope"` // band only
+	Song  int64      `json:"song,omitempty"`
+	Name  string     `json:"name,omitempty"`
+	At    int64      `json:"at"`              // unix s: uploaded, and shared with the band
+	Day   string     `json:"day,omitempty"`   // the night: recording, photo (required), video
+	Part  string     `json:"part,omitempty"`  // middag, avond
+	Taken int64      `json:"taken,omitempty"` // photo, video: capture time, unix ms
+	Rec   *recDetail `json:"rec,omitempty"`   // recordings only
+	File  blob       `json:"file"`
 }
+
+// recDetail is a recording's own data and its edit document. Derived files
+// (peaks, proxies, listening copies, parts) never travel.
+type recDetail struct {
+	Kind          string    `json:"kind"`  // session, home, original, backing, karaoke, stem
+	State         string    `json:"state"` // draft, published
+	Origin        string    `json:"origin,omitempty"`
+	Version       int64     `json:"version,omitempty"` // with the asset's song
+	Setlist       int64     `json:"setlist,omitempty"`
+	Duration      float64   `json:"duration"`
+	Gain          float64   `json:"gain,omitempty"`
+	Norm          bool      `json:"norm,omitempty"`
+	Chapters      []chapter `json:"chapters"`
+	Skips         []span    `json:"skips"`
+	Take          bool      `json:"take,omitempty"`           // a published take
+	Source        int64     `json:"source,omitempty"`         // the recording it was cut from (0: stayed behind)
+	SourceChapter string    `json:"source_chapter,omitempty"` // and that chapter's id
+	StemGroup     string    `json:"stem_group,omitempty"`
+	StemLabel     string    `json:"stem_label,omitempty"`
+	OwnWork       bool      `json:"own_work,omitempty"`
+	Aanhang       bool      `json:"aanhang,omitempty"` // a published take marked for aanhang
+	Kept          bool      `json:"kept,omitempty"`
+}
+
+// A chapter of a recording, with its markers. Song is a song root of the
+// bundle, Version one of its versions, Item an index into the recording's set.
+type chapter struct {
+	ID      string  `json:"id"`
+	Start   float64 `json:"start"`
+	End     float64 `json:"end"`
+	Title   string  `json:"title"`
+	Song    int64   `json:"song,omitempty"`
+	Version int64   `json:"version,omitempty"`
+	Item    *int    `json:"item,omitempty"`
+	Marks   []mark  `json:"marks,omitempty"`
+	Gain    float64 `json:"gain,omitempty"`
+	Omit    bool    `json:"omit,omitempty"`
+	Keep    bool    `json:"keep,omitempty"`
+}
+
+type mark struct {
+	T     float64 `json:"t"`
+	Label string  `json:"label"`
+}
+
+type span struct {
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+}
+
 type blob struct {
 	Path   string `json:"path"`
 	Size   int64  `json:"size"`

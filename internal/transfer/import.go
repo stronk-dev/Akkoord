@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -20,16 +21,29 @@ import (
 // importReport is all import-band prints: counts and ids of the target, never
 // names, song text, paths, tokens or codes.
 type importReport struct {
-	Status        string     `json:"status"` // imported | rejected
-	Workspace     int64      `json:"workspace,omitempty"`
-	Digest        string     `json:"manifest_sha256,omitempty"`
-	Schema        int        `json:"schema,omitempty"`
-	Counts        *counts    `json:"counts,omitempty"`
-	Seats         int        `json:"seats_to_claim,omitempty"`
-	AssetsWaiting int        `json:"assets_waiting,omitempty"` // attachments, recordings, photos, videos: V07
-	Omitted       *omissions `json:"source_omissions,omitempty"`
-	Policy        []string   `json:"policy"`
-	Error         string     `json:"error,omitempty"`
+	Status    string     `json:"status"` // imported | rejected
+	Workspace int64      `json:"workspace,omitempty"`
+	Digest    string     `json:"manifest_sha256,omitempty"`
+	Schema    int        `json:"schema,omitempty"`
+	Counts    *counts    `json:"counts,omitempty"`
+	Seats     int        `json:"seats_to_claim,omitempty"`
+	Restored  *restored  `json:"restored,omitempty"`
+	Omitted   *omissions `json:"source_omissions,omitempty"`
+	Policy    []string   `json:"policy"`
+	Error     string     `json:"error,omitempty"`
+}
+
+// restored counts the assets written (V07) and what the server still does
+// with them: derive files, remove a location it could not remove here, and
+// move originals to where the placement table keeps them.
+type restored struct {
+	Attachments     int `json:"attachments"`
+	Recordings      int `json:"recordings"`
+	Photos          int `json:"photos"`
+	Videos          int `json:"videos"`
+	DerivePending   int `json:"derive_pending"`
+	LocationPending int `json:"location_pending"`
+	PlacementQueued int `json:"placement_queued"`
 }
 
 // ImportBand restores a band bundle into a new, isolated band on this
@@ -41,7 +55,8 @@ func ImportBand(args []string, out io.Writer) error {
 	r := importReport{Status: "rejected", Policy: append([]string{
 		"Import into a new band only. Never merged into an existing band.",
 		"Seats stay unclaimed. No account, session, passkey, invite, share link or key is imported or created.",
-		"Recordings, photos, videos and attachments are not restored yet (V07).",
+		"Only shared band material is restored, shared with the band and never wider. Locations are removed as at upload; what this server cannot clean here stays hidden until its media processing does.",
+		"Derived files are never imported: this server makes them again.",
 	}, transferPolicy...)}
 	ws, err := r.run(args)
 	if err != nil {
@@ -56,14 +71,18 @@ func ImportBand(args []string, out io.Writer) error {
 }
 
 func (r *importReport) run(args []string) (int64, error) {
-	const usage = "usage: akkoord import-band -data akkoord.db -sha256 HEX bundle.zip"
-	var data, expected string
+	const usage = "usage: akkoord import-band -data akkoord.db -sha256 HEX [-recordings DIR] [-media DIR] bundle.zip"
+	var data, expected, recDir, mediaDir string
 	for len(args) > 1 && strings.HasPrefix(args[0], "-") {
 		switch args[0] {
 		case "-data":
 			data = args[1]
 		case "-sha256":
 			expected = strings.ToLower(args[1])
+		case "-recordings":
+			recDir = args[1]
+		case "-media":
+			mediaDir = args[1]
 		default:
 			return 0, errors.New(usage)
 		}
@@ -93,7 +112,13 @@ func (r *importReport) run(args []string) (int64, error) {
 		return 0, err
 	}
 	r.Seats = len(g.People)
-	r.AssetsWaiting = len(p.m.Assets)
+	// The server's own defaults: recordings/ and media/ next to the database.
+	if recDir == "" {
+		recDir = filepath.Join(filepath.Dir(data), "recordings")
+	}
+	if mediaDir == "" {
+		mediaDir = filepath.Join(filepath.Dir(data), "media")
+	}
 	ctx := context.Background()
 	conn, err := db.Open(ctx, data)
 	if err != nil {
@@ -101,15 +126,39 @@ func (r *importReport) run(args []string) (int64, error) {
 	}
 	defer conn.Close()
 	st := &store.Store{DB: conn}
-	ws, err := st.ImportBand(ctx, g)
-	var already store.ErrImported
-	if errors.As(err, &already) {
+	var prior int64
+	if conn.QueryRowContext(ctx, `SELECT workspace_id FROM band_imports WHERE manifest_sha256 = ?`, p.Digest).Scan(&prior) == nil {
+		return 0, store.ErrImported{Workspace: prior}
+	}
+	s := newStager(p.Digest, recDir, mediaDir)
+	s.sweep()
+	if err := p.assets(&g, s); err != nil {
+		s.undo()
 		return 0, err
 	}
+	g.Install = s.install
+	ws, err := st.ImportBand(ctx, g)
 	if err != nil {
+		s.undo()
+		var already store.ErrImported
+		if errors.As(err, &already) {
+			return 0, err
+		}
 		// Database errors may quote values; say only that nothing was written.
 		return 0, errors.New("import failed and was rolled back: nothing was written")
 	}
+	s.sweep()
+	r.Restored = &restored{Attachments: len(g.Files), Recordings: s.recordings, Photos: s.photos, Videos: s.videos,
+		DerivePending: s.derive, LocationPending: s.waiting}
+	// Placement follows the table, as for an upload; the server's periodic
+	// reconcile does the same if this process stops here.
+	for _, id := range s.rows["recording"] {
+		st.ScheduleStorage(ctx, id)
+	}
+	for _, id := range s.rows["media"] {
+		st.ScheduleMediaStorage(ctx, id)
+	}
+	conn.QueryRowContext(ctx, `SELECT count(*) FROM jobs WHERE workspace_id = ? AND kind = 'storage'`, ws).Scan(&r.Restored.PlacementQueued)
 	return ws, nil
 }
 
@@ -186,7 +235,7 @@ func (p *report) graph() (store.BandImport, error) {
 		g.Ink = append(g.Ink, store.ImportInk{Song: l.Song, Layer: l.Layer, UpdatedBy: l.UpdatedBy, Strokes: strokes, At: l.At})
 	}
 	for _, sl := range m.Setlists {
-		set := store.ImportSetlist{Name: sl.Name, Date: sl.Date, Place: sl.Place, Items: []store.ImportSlot{}}
+		set := store.ImportSetlist{Key: sl.ID, Name: sl.Name, Date: sl.Date, Place: sl.Place, Items: []store.ImportSlot{}}
 		for _, it := range sl.Items {
 			set.Items = append(set.Items, store.ImportSlot{Song: it.Song, Version: it.Version, Break: it.Break, Join: it.Join,
 				Medley: it.Medley, Note: it.Note, Transpose: it.Transpose, Capo: it.Capo, BPM: it.BPM})

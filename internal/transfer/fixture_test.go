@@ -4,8 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
+	"image"
+	"image/png"
 	"io"
 	"io/fs"
 	"net/http"
@@ -173,7 +177,7 @@ func instances(t *testing.T) fixture {
 	exec("INSERT INTO band_connections(from_ws,to_ws,requested_by,note,state,created_at) VALUES(?,?,?,'other-band-history','accepted',1)", ws, other, b)
 	exec("INSERT INTO song_files(workspace_id,song_id,name,mime,size,data,created_by) VALUES(?,?,'score.pdf','application/pdf',?,?,?)", ws, head.ID, len(score), []byte(score), b)
 	rec, media := filepath.Join(source, "recordings"), filepath.Join(source, "media")
-	for i, v := range []struct{ visibility, state, body string }{{"band", "published", "audio-original"}, {"private", "draft", "private-mix"}} {
+	for i, v := range []struct{ visibility, state, body string }{{"band", "published", wavHead + "audio-original"}, {"private", "draft", "private-mix"}} {
 		exec(`INSERT INTO recordings(id,workspace_id,day,uploaded_by,ext,size,received,state,visibility) VALUES(?,?,'2026-01-03',?,'wav',?,?,?,?)`, i+1, ws, a, len(v.body), len(v.body), v.state, v.visibility)
 		check(t, os.WriteFile(filepath.Join(rec, fmt.Sprintf("%d.wav", i+1)), []byte(v.body), 0600))
 	}
@@ -210,10 +214,35 @@ func instances(t *testing.T) fixture {
 	}
 	var att []byte
 	check(t, st.DB.QueryRow("SELECT data FROM song_files WHERE workspace_id=? AND song_id=?", ws, head.ID).Scan(&att))
+	// Assets: a PDF, a night's recording with chapters, markers and a skip,
+	// a take of it, a loose backing track of the quiet version, a take whose
+	// source stayed behind (a private round), a photo and two videos. The
+	// photo and the MP4 still carry a location; the WebM cannot be cleaned
+	// without ffmpeg.
+	item0 := 0
 	f.m.Assets = []asset{
-		{51, "attachment", 12, "band", 21, f.blob(51, att)},
-		{52, "recording", 11, "band", 0, f.blob(52, readFile(t, filepath.Join(rec, "1.wav")))},
-		{53, "photo", 12, "band", 0, f.blob(53, readFile(t, filepath.Join(media, "1.o.jpg")))},
+		{ID: 51, Kind: "attachment", Owner: 12, Scope: "band", Song: 21, Name: "score.pdf", At: 1767100000, File: f.blob(51, att)},
+		{ID: 52, Kind: "recording", Owner: 11, Scope: "band", Name: "Repetitie", At: 1767200000, Day: "2026-01-03", Part: "avond",
+			Rec: &recDetail{Kind: "session", State: "published", Origin: "repetitie", Setlist: 41, Duration: 10, Gain: -1.5, Norm: true,
+				Chapters: []chapter{
+					{ID: "aaaa1111", Start: 0, End: 4, Title: "Light", Song: 21, Version: 23, Item: &item0, Marks: []mark{{1.5, "solo"}}, Keep: true},
+					{ID: "bbbb2222", Start: 5, End: 9, Title: "Warm"},
+				},
+				Skips: []span{{4, 5}}},
+			File: f.blob(52, readFile(t, filepath.Join(rec, "1.wav")))},
+		{ID: 53, Kind: "photo", Owner: 12, Scope: "band", Name: "image", At: 1767200100, Day: "2026-01-03", Part: "avond", Taken: 1767199000000, File: f.blob(53, locatedPNG(t))},
+		{ID: 54, Kind: "recording", Owner: 12, Scope: "band", Name: "Light", At: 1767200200, Day: "2026-01-03", Part: "avond",
+			Rec: &recDetail{Kind: "session", State: "published", Duration: 4, Chapters: []chapter{{ID: "cccc3333", Start: 0, End: 4, Title: "Light", Song: 21}}, Skips: []span{},
+				Take: true, Source: 52, SourceChapter: "aaaa1111", Aanhang: true},
+			File: f.blob(54, []byte(wavHead+"take-light"))},
+		{ID: 55, Kind: "recording", Owner: 12, Scope: "band", Song: 21, Name: "Backing", At: 1767200300, Day: "2026-01-04",
+			Rec:  &recDetail{Kind: "backing", State: "draft", Version: 23, Duration: 3, Chapters: []chapter{}, Skips: []span{}, StemGroup: "", OwnWork: true},
+			File: f.blob(55, []byte("fLaC"+"backing-track"))},
+		{ID: 56, Kind: "recording", Owner: 11, Scope: "band", Name: "Warm", At: 1767200400, Day: "2026-01-03",
+			Rec:  &recDetail{Kind: "session", State: "published", Duration: 2, Chapters: []chapter{{ID: "dddd4444", Start: 0, End: 2, Title: "Warm"}}, Skips: []span{}, Take: true},
+			File: f.blob(56, []byte("OggS"+"orphan-take"))},
+		{ID: 57, Kind: "video", Owner: 11, Scope: "band", Name: "clip", At: 1767200500, Day: "2026-01-03", Part: "avond", Taken: 1767199500000, File: f.blob(57, locatedMP4())},
+		{ID: 58, Kind: "video", Owner: 12, Scope: "band", Name: "phone", At: 1767200600, Day: "2026-01-03", File: f.blob(58, []byte("\x1a\x45\xdf\xa3webm-with-location"))},
 	}
 	people := map[int64]int64{a: 11, b: 12}
 	songs := map[int64]int64{versions[0].ID: 22, fork.ID: 23}
@@ -250,6 +279,56 @@ func instances(t *testing.T) fixture {
 
 const score = "%PDF-1.4\n% synthetic chart\n%%EOF\n"
 
+// wavHead is enough of a WAV header for the container sniffer.
+const wavHead = "RIFF\x24\x00\x00\x00WAVE"
+
+// The location planted in the photo and the video: it must never reach the target.
+const location = "GPS+52.3731+004.8922"
+
+// locatedPNG is a 4×3 PNG with an eXIf chunk that carries a location.
+func locatedPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 4, 3))
+	for i := range img.Pix {
+		img.Pix[i] = byte(i * 7)
+	}
+	var b bytes.Buffer
+	check(t, png.Encode(&b, img))
+	raw := b.Bytes()
+	chunk := func(typ string, data []byte) []byte {
+		out := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+		out = append(out, typ...)
+		out = append(out, data...)
+		return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(append([]byte(typ), data...)))
+	}
+	ihdrEnd := 8 + 8 + 13 + 4
+	out := append([]byte{}, raw[:ihdrEnd]...)
+	out = append(out, chunk("eXIf", []byte("MM\x00\x2a"+location))...)
+	return append(out, raw[ihdrEnd:]...)
+}
+
+// locatedMP4 is a minimal MP4 whose moov carries a udta box with ©xyz.
+func locatedMP4() []byte {
+	box := func(typ string, body ...[]byte) []byte {
+		n := 8
+		for _, b := range body {
+			n += len(b)
+		}
+		out := binary.BigEndian.AppendUint32(nil, uint32(n))
+		out = append(out, typ...)
+		for _, b := range body {
+			out = append(out, b...)
+		}
+		return out
+	}
+	mvhd := make([]byte, 100)
+	binary.BigEndian.PutUint32(mvhd[12:], 1000) // time scale
+	binary.BigEndian.PutUint32(mvhd[16:], 4000) // 4 s
+	ftyp := box("ftyp", []byte("isom\x00\x00\x02\x00isommp41"))
+	moov := box("moov", box("mvhd", mvhd), box("udta", box("\xa9xyz", []byte("\x00\x14\x15\xc7"+location))))
+	return append(append(ftyp, moov...), box("mdat", []byte("frames"))...)
+}
+
 const gripBody = `{"chords":[{"name":"G","frets":"320003"}]}`
 
 func TestOfflineInstances(t *testing.T) {
@@ -277,7 +356,7 @@ func TestOfflineInstances(t *testing.T) {
 			files[entry.Name] = v
 		}
 		if files["manifest.json"] != "" {
-			if files["blobs/51"] != score || files["blobs/52"] != "audio-original" || files["blobs/53"] != "cleaned-picture" || len(files) != 11 {
+			if files["blobs/51"] != score || files["blobs/52"] != wavHead+"audio-original" || !strings.Contains(files["blobs/53"], location) || len(files) != 16 {
 				t.Fatal("wrong preview inventory")
 			}
 			continue
@@ -296,7 +375,7 @@ func TestOfflineInstances(t *testing.T) {
 		if len(items) != 2 || items[0].Song <= 0 || items[0].Song != items[1].Song || items[0].Version != 0 || items[1].Version <= 0 {
 			t.Fatal("v1 lost repeated song or pin")
 		}
-		if files[fmt.Sprint(idx.Media[0]["file"])] != "cleaned-picture" || files[fmt.Sprint(idx.Recordings[0]["file"])] != "audio-original" || idx.Media[0]["size"] != float64(99) {
+		if files[fmt.Sprint(idx.Media[0]["file"])] != "cleaned-picture" || files[fmt.Sprint(idx.Recordings[0]["file"])] != wavHead+"audio-original" || idx.Media[0]["size"] != float64(99) {
 			t.Fatal("v1 original byte projection changed")
 		}
 		for _, v := range files {
