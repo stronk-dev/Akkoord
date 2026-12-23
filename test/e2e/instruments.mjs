@@ -11,6 +11,9 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const key = (p, k) => p.ev(`document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:'${k}',bubbles:true}))`);
 const shotDir = process.env.E2E_SHOTS;
 // What the stage shows: the head's sub line and the grip strip's diagrams.
+const HEAD_LINES = `const h=[...document.querySelectorAll('#stage .ak-head')].find(e=>e.getBoundingClientRect().width>0);const l=h?[...h.querySelectorAll('.ak-t,.ak-s')]:[];`;
+const HEAD_WHOLE = HEAD_LINES + `return l.length===2&&l.every(e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1)&&/Jij: Bas/.test(l[1].textContent)`;
+const HEAD_SIZES = HEAD_LINES + `return l.map(e=>[e.className,e.textContent,e.scrollWidth,e.clientWidth,e.style.fontSize])`;
 const stageNow = p => p.ev(`return {q:stageQ.textContent,sub:[...document.querySelectorAll('#stage .ak-s')].map(e=>e.textContent).join('|'),grips:document.querySelectorAll('#stage .ak-grips svg').length,box:document.querySelector('#stage .ak-grips svg')?.getAttribute('viewBox')||''}`);
 try {
   const A = await page(base), B = await page(base), L = await page(base);
@@ -31,12 +34,14 @@ try {
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Vrijdag', items: [{ song: s1 }, { song: s2 }] })).j.id;
 
   // 1. Bram on stage: each song shows his part and its grips, nothing to switch.
-  for (const [w, h] of [[390, 844], [1440, 900]]) {
+  for (const [w, h] of [[390, 844], [360, 780], [1440, 900]]) {
     await B.size(w, h);
     await B.go('/setlijsten/' + set);
     await B.until(`return !!document.querySelector('[data-a=playall]')`, 8000);
     await B.ev(`document.querySelector('[data-a=playall]').click()`);
     check(await B.until(`return !stage.hidden&&stageQ.textContent.startsWith('1/2')&&[...document.querySelectorAll('#stage .ak-s')].some(e=>e.textContent.includes('Jij: Bas'))`, 8000), `stage ${w}: song 1 says "Jij: Bas"`, await stageNow(B));
+    // S51: the stand-in reads the whole title and her part at a glance; nothing in the head ends in "…".
+    check(await B.until(HEAD_WHOLE, 4000), `stage ${w}: the title and "Jij: Bas" are whole in the head, not cut off (S51)`, await B.ev(HEAD_SIZES));
     let st = await stageNow(B);
     check(st.grips > 0, `stage ${w}: song 1 has grips (the bass's)`, st);
     if (shotDir) await B.shot(`${shotDir}/instruments-stage-bas-${w}.png`);
@@ -50,6 +55,44 @@ try {
     check(await B.until(`return stageQ.textContent.startsWith('1/2')&&document.querySelectorAll('#stage .ak-grips svg').length>0`, 6000), `stage ${w}: back to song 1, the bass grips return`, await stageNow(B));
     await B.ev(`document.getElementById('stageX')?.click()`); await sleep(200);
     if (!(await B.ev(`return stage.hidden`))) await key(B, 'Escape');
+  }
+  // S51 visual review: the stage head and bar at 390, 1280 and 1440 in Dutch and German, light and dark,
+  // with the desk Meer open at the wide widths. The head check holds in German too ("Sie: …").
+  if (shotDir) {
+    const dark = on => B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+    const both = async name => { await sleep(300); await B.shot(`${shotDir}/${name}.png`); await dark(true); await sleep(400); await B.shot(`${shotDir}/${name}-dark.png`); await dark(false); await sleep(200) };
+    for (const l of ['nl', 'de']) {
+      await B.go('/ik/instellingen#weergave');
+      await B.until(`return !!document.querySelector('[data-lang="${l}"]')`, 12000);
+      await B.click(`[data-lang="${l}"]`);
+      check(await B.until(`return document.documentElement.lang==='${l}'&&document.body.dataset.ready==='1'`, 15000), `${l}: the interface is in ${l}`);
+      for (const [w, h] of [[390, 844], [1280, 900], [1440, 900]]) {
+        await B.size(w, h);
+        await B.go('/setlijsten/' + set);
+        await B.until(`return !!document.querySelector('[data-a=playall]')`, 8000);
+        await B.ev(`document.querySelector('[data-a=playall]').click()`);
+        check(await B.until(HEAD_LINES + `return !stage.hidden&&l.length===2&&l.every(e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1)&&/${l === 'de' ? 'Sie: ' : 'Jij: Bas'}/.test(l[1].textContent)`, 8000),
+          `${l} stage ${w}: title and part whole (S51)`, await B.ev(HEAD_SIZES));
+        await both(`s51-${l}-stage-${w}`);
+        if (w > 1220) {
+          await B.click('#stageMore');
+          await B.until(`return !!document.getElementById('stageDesk')?.matches(':popover-open')`);
+          await both(`s51-${l}-meer-${w}`);
+          await B.ev(`const t=document.getElementById('stageDesk');if(t.matches(':popover-open'))t.hidePopover()`);
+        } else {
+          await B.click('#stageMore');
+          await B.until(`return document.getElementById('stageTools').matches(':popover-open')`);
+          await both(`s51-${l}-meer-${w}`);
+          await B.ev(`const t=document.getElementById('stageTools');if(t.matches(':popover-open'))t.hidePopover()`);
+        }
+        await B.ev(`document.getElementById('stageX')?.click()`); await sleep(200);
+        if (!(await B.ev(`return stage.hidden`))) await key(B, 'Escape');
+      }
+    }
+    await B.go('/ik/instellingen#weergave');
+    await B.until(`return !!document.querySelector('[data-lang="nl"]')`, 12000);
+    await B.click('[data-lang="nl"]');
+    await B.until(`return document.documentElement.lang==='nl'&&document.body.dataset.ready==='1'`, 15000);
   }
   // The song page follows the same rule; Grepen keeps my band's instrument.
   await B.go('/liedjes/' + s2);

@@ -816,11 +816,36 @@ try {
       const fits=rects.every((r,i)=>r.left>=0 && r.right<=innerWidth+1 && r.height>=36 && rects.every((b,j)=>i===j||b.right<=r.left+1||b.left>=r.right-1));
       return stageStrip.scrollWidth<=stageStrip.clientWidth+1 && fits && stagePrev.disabled && !stageSkip.disabled &&
         (innerWidth<=1220 ? controls.map(e=>e.id).filter(id=>id!=='stagePad').join()==='stagePrev,stageSkip,stagePlay,stageMore,stageX' && rects.every(r=>r.height===48)
-                         : !stageMore.offsetWidth&&stageBigger.offsetWidth>0&&stageLockBtn.offsetWidth>0&&stageTune.offsetWidth>0)`),
+                         : stageMore.offsetWidth>0&&stageBigger.offsetWidth>0&&stageLockBtn.offsetWidth>0&&stageTune.offsetWidth>0&&stagePlayAlong.offsetWidth>0)`),
       'set bar shows complete, distinct buttons at '+w);
     { const cut=await p.ev(clipped('#stageStrip')); check(cut.length===0,'set bar at '+w+': no label cut off (S37)',cut);
       if(cut.length) for(const part of (await p.ev(widths('#stageStrip'))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths '+w+': '+part.trim()); }
     await shot('set-'+w);
+    if(w>1220) {
+      // S51: between two songs the desk bar shows what a glance needs; Toon, Delen, Pagina's,
+      // Licht, Tekenen and Pedaal wait behind Meer, in the phone sheet's groups.
+      const RARE="['stageUp','stageDn','stageShare','stageLay','stageLight','stageInk','stagePedal']";
+      check(await p.ev(`return ${RARE}.every(id=>!document.getElementById(id).offsetWidth) && stageMore.compareDocumentPosition(stageLockBtn)&Node.DOCUMENT_POSITION_FOLLOWING`),
+        'desk bar at '+w+': the rare controls are not in the bar, Meer sits before Vergrendelen (S51)',
+        await p.ev(`return ${RARE}.filter(id=>document.getElementById(id).offsetWidth)`));
+      await p.click('#stageMore');
+      check(await p.until(`const m=document.getElementById('stageDesk');if(!m?.matches(':popover-open'))return false;const r=m.getBoundingClientRect(),bar=stageStrip.getBoundingClientRect();
+        return stageMore.getAttribute('aria-expanded')==='true' && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=bar.top+1 &&
+          [...m.querySelectorAll('section h3')].filter(h=>h.offsetWidth).map(h=>h.textContent).join()==='Dit liedje,Blad,Licht,Gereedschap' &&
+          stageUp.offsetWidth>0 && stageLay.offsetWidth>0 && stagePedal.offsetWidth>0 && document.querySelectorAll('#stageDesk #stageLights [data-light]').length===4 &&
+          [...document.querySelectorAll('#stageDesk #stageLights [data-light]')].every(b=>b.offsetWidth>0) && !stageLight.offsetWidth`),
+        'desk Meer at '+w+': Toon, Pagina\'s, the four lights and Pedaal in the phone sheet\'s groups, above the bar (S51)',
+        await p.ev(`const m=document.getElementById('stageDesk');return {open:m?.matches(':popover-open'),h:[...(m?.querySelectorAll('section h3')||[])].map(h=>h.textContent+':'+h.offsetWidth),r:m&&JSON.stringify(m.getBoundingClientRect())}`));
+      { const wrap=await p.ev(wrapped('#stageDesk')),cut=await p.ev(clipped('#stageDesk')); check(!wrap.length&&!cut.length,'desk Meer at '+w+': every label on one line and whole (S51)',{wrap,cut}); }
+      await shot('desk-meer-'+w);
+      const before=await p.text('#stageT');
+      await p.click('#stageUp');
+      check(await p.until(`return stageT.textContent!==${JSON.stringify(before)} && document.getElementById('stageDesk').matches(':popover-open')`),'desk Meer at '+w+': +½ changes the key and the menu stays open');
+      await p.click('#stageDn');
+      await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      await p.click('#stageMore');
+      check(await p.until(`return !document.getElementById('stageDesk').matches(':popover-open') && !stage.hidden`),'desk Meer at '+w+': Meer again closes the menu, Podium stays open');
+    }
     if(w<=1220) {
       check(await p.ev("return !!stageMore.offsetWidth && !stageTune.offsetWidth"),'secondary controls use More at '+w);
       await p.click('#stageMore');
