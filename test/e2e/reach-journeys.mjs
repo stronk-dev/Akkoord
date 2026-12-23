@@ -190,8 +190,7 @@ export const JOURNEYS = c => {
   const cutMenu = tap('.sRecs .sr-t[data-take] [data-rm]', { opener: true });
   const chooseInstrument = [tap('.songRoles [data-role=add]'), tap('.songRoles .srExtra summary'),
     pick('.songRoles .srExtra[open] select[name=instrument]', 'zang')];
-  // The chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on.
-  const addPart = [tap('#sRoles'), tap('#ownPart[open] [data-own=lineup]'), ...chooseInstrument];
+  const addPart = [tap('#sRoles'), ...chooseInstrument];
   const importLyrics = [...songMore, tap('.pop [data-a=lyrics]'), tap('#fillPane [data-card=lyrics] [data-card-tab=paste]')];
   const startStage = tap('[data-a=playall]', { pre: true, wait: 8000 });
   const nextSong = [startStage, tap('#stagePlay', { pre: true, opt: true }),
@@ -523,6 +522,12 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('.cvf [data-a=announce]')], goal: '.cvf.ann .cvsend' }),
     J('lid-mute-channel', 'lid', 'rare', 'desk', 'Silence a noisy channel; @mentions and Mededelingen still reach me', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Overleg → the channel → Meldingen → Stil or Ook vermeldingen stil (per band: Ik → Instellingen → Meldingen instellen → Bandgesprekken stil)', act: true,
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('#tMute')], goal: { t: '^Stil', in: '.pop', sel: '[role=menuitem]' } }),
+    // S82 (G25 B2): listening back to Thursday's take on a phone, a lid marks "deze 2e stem hier": the composer under the
+    // take's lane is there on arrival, labelled with the playhead time, with Van and Tot for a stretch.
+    J('lid-take-comment', 'lid', 'weekly', 'phone', 'Say something about a stretch of a take while it plays ("deze 2e stem hier")', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3,
+      home: 'The take → the composer under its lane (Opmerking bij 1:12…, Van and Tot)',
+      steps: [...songTakes(), takePage], goal: '#rCf > form.rcbar textarea[placeholder^="Opmerking bij"]',
+      trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
@@ -1232,17 +1237,10 @@ export const JOURNEYS = c => {
     J('lid-song-rhythm', 'lid', 'weekly', 'phone', 'See which songs the band played recently while preparing a set', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'Liedjes → played rhythm on each row',
       steps: [...songs], goal: '#sList [data-k] .sl-rhythm', trigger: { kind: 'song list', path: '/liedjes', steps: [] } }),
-    // G25 B9: the chip opens Jouw partij in {song}: what I play there and my own lines, per section.
     J('lid-mijn-partij-tik', 'lid', 'weekly', 'phone', 'Open my assigned part from the song', {
-      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → Jij: … → Jouw partij',
-      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), T('Jij: Drums', {sel:'#sRoles'})], goal: '#ownPart[open] [data-own=write]',
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → Jij → Bezetting',
+      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), T('Jij: Drums', {sel:'#sRoles'})], goal: '.songRoles .srLine [data-role=more]',
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [T('Jij: Drums', {sel:'#sRoles'})] } }),
-    // G25 B9 (leader 23 Dec: someone tried to add a part for sax and could not find it): an
-    // instrument the band never had is in Jouw partij's one list, two taps from the song.
-    J('lid-eigen-partij-sax', 'lid', 'monthly', 'desk', 'Add my own part on an instrument the band never had (sax) to a song', {
-      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → Jij: … → Wat je speelt',
-      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), tap('#sRoles'), pick('#ownPart[open] #opInst', 'altsaxofoon')], goal: '#ownPart[open] [data-own=join]',
-      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [tap('#sRoles'), pick('#ownPart[open] #opInst', 'altsaxofoon')] } }),
     // After finding the song, the member opens Meespelen and chooses the external source. Opening a chart cannot consent to playback.
     J('lid-luister-youtube-telefoon', 'lid', 'weekly', 'phone', 'Choose the YouTube source from the open song', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Luisteren → YouTube', act: true,
@@ -1336,14 +1334,13 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], alts: [[nav('band'), T('Jules', { in: '#bGallery', sel: '.mcard' })]], goal: '[data-tier-seg] [data-tier]' }),
     // J49: setting the band up once at the desk: per part who normally plays it, each part's role
     // chosen from what the members play (no free text), the people who play it offered first.
-    // J57: the leader gives a song's part its instrument from the one list (Bezetting: Iemand of een rol toevoegen → Instrument).
-    // G25 B9: the song's chip opens Jouw partij first; the whole Bezetting is one tap on (one more tap than before).
+    // J57: the leader gives a song's part its instrument from the one list (Bezetting: Partij toevoegen → Instrument).
     // Arrange from the chart, independent of the previous task's saved
     // editor mode. On phones the full-screen editor hides the chart header.
     // The leader is arranging at a desk. Count choosing the instrument
     // separately from the decision to add another part to this song.
     // Instrument and cue are optional under Meer. Count that disclosure and both taps of the instrument picker. A singer must really be selected.
-    J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Song → Jij: … → Hele bezetting → Iemand of een rol toevoegen → Meer → Instrument',
+    J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bezetting → Partij toevoegen → Meer → Instrument',
       prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...addPart], goal: '.songRoles .srExtra[open] select[name=instrument]:has(option[value=zang]:checked)',
       alts: [[...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`), menu('^Bezetting'), ...chooseInstrument]],
       trigger: { kind: 'arranging from the open chart', path: `/liedjes/${c.ids.zomerregen}`, steps: addPart } }),
@@ -2018,24 +2015,12 @@ export const JOURNEYS = c => {
     J('vis-instagram','bezoeker','rare','phone','Play a release from a story and ask the band a question',{
       moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:6,act:true,home:'Public release → Luisteren → Vraag de band',
       start:`/p/${c.slug}/r/${c.secretID}`,steps:[tap({sel:'#listen button',trusted:true}),tap('#ask')],goal:'#vraag textarea' }),
-    // S84 (A1 F5): a fan on a release from a story follows the band by mail; the account door is
-    // only for people who have one (fans cannot make an account).
-    J('fan-volg-release','bezoeker','rare','phone','From a release link in WhatsApp, follow the band (no account)',{
-      moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:2,act:true,home:'Public release → Volg per e-mail → address → Volgen',
-      prep:c.mailFollowOn,cleanup:c.mailFollowOff,
-      start:`/p/${c.slug}/r/${c.secretID}`,steps:[tap('#followMail')],goal:'#volgForm button[type=submit]',
-      trigger:{ kind:'a release link shared in WhatsApp', path:`/p/${c.slug}/r/${c.secretID}`, steps:[tap('#followMail')] } }),
     J('vis-geheime-link','bezoeker','rare','desk','Listen to a private preview without an account',{moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:6,act:true,home:'Geheime link → afspelen',
       start:c.secretPath,steps:[],goal:'audio[controls][preload=none]' }),
     J('vis-gig', 'bezoeker', 'rare', 'phone', "When does the band play next? (from the poster's QR)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug}',
       start: `/p/${c.slug}`, steps: [], goal: '#gigs li.show' }),
     J('vis-ics', 'bezoeker', 'rare', 'phone', "Put the band's gigs in my calendar", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug} → agenda (.ics)', act: true,
       start: `/p/${c.slug}`, steps: [], goal: 'a[href$="/agenda.ics"]' }),
-    // S83 (A1 1B): the fan from the group chat puts one gig in their calendar from its own row.
-    J('fan-optreden-agenda', 'bezoeker', 'rare', 'phone', 'From the band link in WhatsApp: when do they play, put that gig in my calendar', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, who: 'R9',
-      home: '/p/{slug} → the gig row → In je agenda zetten (that gig alone)', act: true,
-      start: `/p/${c.slug}`, steps: [], goal: '#gigs li.show .gigacts a[href*="/agenda.ics?id="]',
-      trigger: { kind: 'a link shared in WhatsApp', path: `/p/${c.slug}`, steps: [] } }),
     J('vis-fan', 'bezoeker', 'rare', 'phone', 'Ask to become aanhang', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug} → Aanhang worden', act: true,
       start: `/p/${c.slug}`, steps: [], goal: '#fanJoin' }),
     J('vis-uitagenda', 'bezoeker', 'rare', 'desk', "What's on at this server's bands?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: '/uitagenda',
@@ -2239,10 +2224,6 @@ export const JOURNEYS = c => {
     // in the group chat: their part, times, place, the fee and the set as scat, without an account.
     J('inv-one-gig', 'invaller', 'rare', 'phone', 'Asked for one gig: from "kun je op 14 maart?" to knowing what to play, when, where and for what fee', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 6, home: 'the personal brief link in the chat (/optreden/{token})',
       start: c.playerBrief || '/optreden/none', steps: [], goal: 'body:has(.fee) .song .sec .bar' }),
-    // S87 (A1 proposal 1F, R5): the week before the gig the stand-in opens the same link again; the page
-    // itself says on top what changed since the band sent it, with the day: no one has to tell them.
-    J('dep-set-gewijzigd', 'invaller', 'weekly', 'phone', 'The week before the gig: did the set or the times change since the band sent my link?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the personal brief link → Gewijzigd op {dag}: set, tijden on top',
-      start: c.playerBrief || '/optreden/none', steps: [], goal: see('Gewijzigd op', { sel: 'p.changed b' }) }),
     J('leider-player-brief', 'leider', 'monthly', 'phone', 'Send the stand-in for one gig everything they need: Briefing on the open part, then Delen', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2, home: 'the gig → Bezetting → Briefing → Delen',
       start: `/afspraak/${c.playerGig}`, steps: [tap('.plslot [data-a=brief][data-member="0"]')], goal: '#pbDlg[open] [data-b=share]' }),
     J('inv-confirm-gig', 'invaller', 'rare', 'phone', 'Tell the band I play that gig, from the link they sent (no account)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the personal brief link → Ik speel mee',
@@ -2253,13 +2234,6 @@ export const JOURNEYS = c => {
     J('leider-stil', 'leider', 'rare', 'phone', 'A bandmate went quiet: ask how it goes, lower the tier or give an end date', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: "the bell → Stil geworden → the member's card in Band → Leden", act: true,
       steps: [tap('#noticeBtn'), T('stil geworden', { in: '#insp' })], goal: '#inspB [data-quiet] [data-quiet-ask]',
       trigger: { kind: 'bell (Stil geworden)', path: '/liedjes', steps: [tap('#noticeBtn'), T('stil geworden', { in: '#insp' })] } }),
-    // S85 (A1 1D): a mediator asks the band for an evening; the lid hears it in the bell and answers on the card.
-    J('bem-band-gevraagd', 'leider', 'monthly', 'phone', 'A mediator asked the band for an evening: am I told, and can I answer?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, who: 'R1', home: 'the bell → Een bemiddelaar vraagt … → the card on Vandaag', act: true,
-      steps: [tap('#noticeBtn'), T('bemiddelaar vraagt', { in: '#insp' })], goal: '#jdTodo .bkreq [data-answer=interesse]',
-      trigger: { kind: 'bell (a mediator asked the band)', path: '/liedjes', steps: [tap('#noticeBtn'), T('bemiddelaar vraagt', { in: '#insp' })] } }),
-    // S85: chosen for that evening, Vandaag asks a lid to confirm the band's line on the gig's card.
-    J('bem-regel-bevestigen', 'leider', 'monthly', 'phone', 'We were chosen for a mediated evening: confirm our line', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, who: 'R1', home: 'Vandaag → Bevestig jullie regel → the gig\'s card', act: true,
-      steps: [tap('a[data-kind=regel]'), tap('#afAgreement summary')], goal: '#afAgreement .afline.mine [data-confirm]' }),
     J('leider-remind-waiting', 'leider', 'monthly', 'phone', 'Someone waits for our yes: remind the other lids', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Band → Leden → Wacht op jullie',
       noPath: 'Approval is available in Wacht op jullie. There is no separate action there for reminding the other members.' }),
     J('lid-ask-bandmate', 'lid', 'weekly', 'phone', 'Ask one bandmate privately ("neem jij de DI-box mee?")', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Sanne → Bericht',

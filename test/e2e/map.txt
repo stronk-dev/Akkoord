@@ -413,13 +413,6 @@ internal/server/samples.go      samples
 internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor kant pen
 web/src/app/kantbar.ts          kant songs editview
-test/e2e/eigenpartij.mjs        SELF
-web/src/app/ownpart.ts          eigenpartij songroles
-web/src/app/ownpartpure.ts      eigenpartij songroles
-web/src/app/songroles.ts        eigenpartij instruments
-web/src/app/songs.ts            eigenpartij
-web/src/app/editor.ts           eigenpartij
-web/src/app/secbar.ts           eigenpartij
 web/src/app/secbar.ts           kant songs editview aanvullen aanvullentools practice reeks align pen reach
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
@@ -2749,31 +2742,3 @@ web/src/app/grepen.ts           proberen
 web/src/app/bronnen.ts          proberen
 web/src/app/versions.ts         proberen
 web/src/app/changeproposal.ts   proberen
-# S84: public → app bridges (release sign-in and mail follow first, the live link's sign-in, kijklink after the night, scat names the band)
-internal/server/publicbridges_test.go NONE
-web/src/app/login.ts             publicrelease kijklink
-web/src/app/scat.ts              signedout
-internal/server/scat.go          signedout
-internal/server/kijklink.go      kijklink
-internal/server/releasepreview.go publicrelease
-
-# Admin calls arrive and get answered (S86).
-test/e2e/admincalls.mjs SELF
-internal/server/opsnotices.go admincalls admin
-internal/store/admincalls.go admincalls admin
-internal/server/admincalls_test.go NONE
-internal/server/datarights.go admincalls
-internal/store/datarights.go admincalls
-internal/store/shutdown.go admincalls shutdown
-internal/server/update.go admincalls updates
-internal/store/update.go admincalls updates
-internal/server/start.go admincalls
-internal/server/jobrunner.go admincalls jobs
-internal/server/push.go admincalls notify
-internal/store/social.go admincalls notify
-web/src/app/beheer.ts admincalls
-web/src/app/hulp.ts admincalls
-web/src/app/talkview.ts admincalls
-web/src/app/destinations.ts admincalls
-web/src/app/adminupdate.ts admincalls
-internal/db/migrations/*_problem_reply.sql admincalls datarights
