@@ -257,7 +257,8 @@ try {
   await A.go('/b/de-wolven/ik');
   // A new account's first stay on Ik opens its Hoe werkt dit? (I20 F17; the 1440 visit above was too short to count): Begrepen.
   if (await A.until(`return document.querySelector('#vIk.active .helpbox')?.dataset.mode==='open'`, 3000)) await A.click('#vIk.active .helpbox [data-help=got]');
-  check(await A.until(`return !!document.querySelector('#ovBands .ovband')&&document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight`), '390: Mijn bands above the fold');
+  check(await A.until(`return !!document.querySelector('#ovBands .ovband')&&document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight`), '390: Mijn bands above the fold',
+    await A.ev(`const v=document.querySelector('#vIk.active');return {h:innerHeight,bands:document.getElementById('ovBands')?.getBoundingClientRect().bottom,above:[...(v?.querySelectorAll(':scope > *, #ikOverview > *, .tkop > *')??[])].filter(e=>e.getClientRects().length).map(e=>(e.id||e.className||e.tagName).toString().slice(0,30)+':'+Math.round(e.getBoundingClientRect().top)+'+'+Math.round(e.getBoundingClientRect().height))}`));
   check(await fits(A), '390: Overzicht fits');
   await shot(A, 'overzicht-390');
   // U92 (U78 M8): on a phone no tab strip; Overzicht lists the sections under the Kop, a line each.

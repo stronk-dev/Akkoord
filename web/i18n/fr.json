@@ -1718,6 +1718,8 @@
   "tour.cardTry": "Essaie :",
   "tour.cardReal": "Pour de vrai : {action}",
   "tour.cardNextChapter": "Chapitre suivant : {chapter}",
+  "tour.cardStopText": "Ou arrête-toi ici : tu sais maintenant quand et quoi. Le reste se trouve dans {help}.",
+  "tour.cardStop": "Arrêter ici",
   "tour.cardLooking": "Un instant, on regarde ce qu’il y a dans ton groupe…",
   "tour.cardNothing": "{chapter} n’a rien à montrer ici pour l’instant.",
   "tour.cardPaused": "Tu reprendras plus tard à {chapter}, étape {n}.",

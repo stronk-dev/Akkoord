@@ -1709,6 +1709,8 @@
   "tour.cardTry": "Try it:",
   "tour.cardReal": "For real: {action}",
   "tour.cardNextChapter": "Next chapter: {chapter}",
+  "tour.cardStopText": "Or stop here: you know when and what now. The rest is under {help}.",
+  "tour.cardStop": "Stop here",
   "tour.cardLooking": "Looking at what is in your band…",
   "tour.cardNothing": "{chapter} has nothing to show here right now.",
   "tour.cardPaused": "You can continue later at {chapter}, step {n}.",

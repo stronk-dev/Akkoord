@@ -1709,6 +1709,8 @@
   "tour.cardTry": "Probier es:",
   "tour.cardReal": "Jetzt echt: {action}",
   "tour.cardNextChapter": "Nächstes Kapitel: {chapter}",
+  "tour.cardStopText": "Oder hör hier auf: Wann und was, das weißt du jetzt. Den Rest findest du unter {help}.",
+  "tour.cardStop": "Hier aufhören",
   "tour.cardLooking": "Einen Moment, wir schauen, was in deiner Band steht…",
   "tour.cardNothing": "{chapter} hat hier gerade nichts zu zeigen.",
   "tour.cardPaused": "Du machst später bei {chapter}, Schritt {n} weiter.",

@@ -126,7 +126,7 @@ try {
   });
 
   // ======== P3 Sanne: a week later Noor has three songs and sends her link ========
-  for (const t of ['Zomerregen', 'Nachtbus naar huis', 'Haven bij nacht']) check((await call(N, 'POST', '/api/songs', { body: song(t) })).status === 200, 'setup: Noor adds a song');
+  for (const t of ['Zomerregen', 'Nachtbus naar huis', 'Haven bij nacht']) check((await call(N, 'POST', '/api/songs', { body: song(t) })).status < 300, 'setup: Noor adds a song');
   const sanneLink = (await call(N, 'POST', '/api/invites', { tier: 'lid', for: 'Sanne' })).j?.path;
   await walk('Sanne', BASE + sanneLink, {
     tag: 'p3-sanne', sentence: 'tour.lineLidFew', band: 'Noorband', buttons: [nl['tour.start'], nl['tour.lineEssentials']],
@@ -146,10 +146,29 @@ try {
   const invite = async (body) => BASE + (await call(A, 'POST', '/api/invites', body)).j?.path;
 
   // ======== P2 Kees, new lid in a full band ========
-  await walk('Kees', await invite({ tier: 'lid', for: 'Kees' }), {
+  const K = await walk('Kees', await invite({ tier: 'lid', for: 'Kees' }), {
     tag: 'p2-kees', sentence: 'tour.lineLid', band: 'De Wolven', buttons: [nl['tour.start'], nl['tour.lineEssentials']],
     forYou: ['plannen', 'set', 'opnemen', 'liedblad', 'oefenen', 'overleg', 'account'], first: 'plannen', name: 'tour.chPlannen', real: true,
   });
+
+  // R3, the passive member (design §4 P2): after De set en het podium the card offers to stop here;
+  // one tap ends it, the line on Vandaag goes, the chapters stay under Hulp.
+  await K.go('/hulp');
+  await K.until(`return !!document.querySelector('#hulpTour [data-chapter=set]')`, 8000);
+  await K.ev(`const b=document.querySelector('#hulpTour [data-chapter=set]');b.closest('details')&&(b.closest('details').open=true);b.click()`);
+  let end = null;
+  for (let i = 0; i < 10 && !end; i++) {
+    await K.until(`return !!document.querySelector('#appTour[data-chapter=set][data-ready]')`, 12000);
+    end = await K.ev(`const e=document.querySelector('#appTour .tcEnd');return e&&!e.hidden&&{stop:document.querySelector('#appTour .tcStop')?.textContent,btn:document.querySelector('#appTour [data-stop]:not([hidden])')?.textContent}`);
+    if (!end) { await K.ev(`delete document.querySelector('#appTour').dataset.ready;document.querySelector('#appTour [data-next]').click()`); }
+  }
+  check(end?.stop === fill(nl['tour.cardStopText'], { help: nl['menu.help'] }) && end.btn === nl['tour.cardStop'], 'Kees 1440: the last step of De set en het podium offers Stop hier', end);
+  await shot(K, 'p2-kees-1440-dark-stop');
+  await K.click('#appTour [data-stop]');
+  check(await K.until(`return !document.querySelector('#appTour')&&!document.documentElement.dataset.tourEnding`, 15000), 'Kees: Stop hier ends the chapter');
+  check(await K.until(`const s=await (await fetch('/api/me/tour')).json();return s.line?.show===false&&s.chapters.some(c=>c.chapter==='set'&&c.done_at)`, 6000), 'Kees: the chapter is done and the line is gone for this membership');
+  await K.go('/vandaag');
+  check(await K.until(`return !!document.querySelector('#vToday.active [data-w]')`, 8000) && await K.ev(`return !document.querySelector('#tourLine')`), 'Kees: Vandaag without the line; Hulp keeps the chapters');
 
   // ======== P7 Henk, the quiet member: Alleen het hoognodige, one tap ========
   await walk('Henk', await invite({ tier: 'lid', for: 'Henk' }), {
@@ -175,23 +194,23 @@ try {
     forYou: ['aanhang'], first: 'aanhang', name: 'tour.chAanhang',
   });
 
-  // ======== Without a band: they came in by a link and left again (P9 Lina), or never meant to stay ========
+  // ======== Without a band: they came in by a link as aanhang and stopped following (Niet meer volgen) ========
   const leave = async p => {
     check((await call(p, 'POST', '/api/band/leave')).status === 200, 'setup: left the band');
     await p.go('/vandaag');
   };
   // P9 Lina
-  await walk('Lina', await invite({ tier: 'lid', for: 'Lina' }), {
+  await walk('Lina', await invite({ tier: 'aanhang', for: 'Lina' }), {
     tag: 'p9-lina', sentence: 'tour.lineNoband', leave, buttons: [nl['tour.chZonderBand'], nl['tour.chAvond']],
     tap: '#tourLine-zonder-band', first: 'zonder-band', name: 'tour.chZonderBand',
   });
   // P5 Jaap wants to put his monthly jam on: Een avond organiseren, from the line
-  await walk('Jaap', await invite({ tier: 'lid', for: 'Jaap' }), {
+  await walk('Jaap', await invite({ tier: 'aanhang', for: 'Jaap' }), {
     tag: 'p5-jaap', sentence: 'tour.lineNoband', leave, buttons: [nl['tour.chZonderBand'], nl['tour.chAvond']],
     tap: '#tourLine-avond', first: 'avond', name: 'tour.chAvond',
   });
   // P8 Joost runs the server and plays in no band
-  await walk('Joost', await invite({ tier: 'lid', for: 'Joost' }), {
+  await walk('Joost', await invite({ tier: 'aanhang', for: 'Joost' }), {
     tag: 'p8-joost', sentence: 'tour.lineAdmin', buttons: [nl['tour.start']],
     leave: async p => {
       await leave(p);

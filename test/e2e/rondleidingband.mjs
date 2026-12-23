@@ -276,8 +276,8 @@ try {
   check(await vb(b) === 0, 'the full band never shows an example');
   silent('full band, 8');
   await leaving(b, () => click(b, '#appTour [data-real]'));
-  check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/afspraak/${reh.id}')&&!!document.querySelector('#vAfspraak [data-b=kom] [data-ans=kan]')?.getClientRects().length`, 15000), 'Nu echt opens Kom je? on the real rehearsal');
-  await click(b, '#vAfspraak [data-b=kom] [data-ans=kan]');
+  check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/afspraak/${reh.id}')&&!!document.querySelector('#insp:not([hidden]) #inspB .plkom [data-ans=kan]')?.getClientRects().length`, 15000), 'Nu echt opens Kom je? on the real rehearsal: its day sheet over the page (I09)');
+  await click(b, '#inspB .plkom [data-ans=kan]');
   check(await b.until(`const r=await (await fetch('/api/planner?from=${inDays(0)}&to=${inDays(30)}')).json();return (r.availability||[]).some(x=>x.member===${meB}&&x.day==='${inDays(5)}'&&x.answer==='kan')`, 8000),
     'after Nu echt, Kan is saved for real');
   muts = []; foreign = [];
