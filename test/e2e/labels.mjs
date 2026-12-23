@@ -90,3 +90,24 @@ export const brokenWords = sel => `const root=document.querySelector(${JSON.stri
     }
   }
   return out`;
+
+/** Joined (S64): two words from neighbouring boxes never run into each other.
+ * In every visible flex or grid row inside `sel` (a history row's date and its
+ * author), each pair of children with text that sits on the same line keeps
+ * at least `min` px between the end of the one's text and the start of the
+ * next's, so "(huidig)" never reads as one word with "Noor · Tekst". */
+export const joined = (sel, min = 4) => `const root=document.querySelector(${JSON.stringify(sel)});if(!root)return ['no '+${JSON.stringify(sel)}];
+  const out=[],text=e=>{const r=document.createRange();r.selectNodeContents(e);return [...r.getClientRects()].filter(x=>x.width>0)};
+  for(const e of [root,...root.querySelectorAll('*')]){
+    if(!e.getClientRects().length||e.closest('[hidden]')||e.closest('svg'))continue;
+    const d=getComputedStyle(e).display;if(!/flex|grid/.test(d))continue;
+    const kids=[...e.children].filter(k=>k.getClientRects().length&&k.textContent.trim());
+    for(let i=1;i<kids.length;i++){
+      const a=text(kids[i-1]),b=text(kids[i]);if(!a.length||!b.length)continue;
+      const l=a[a.length-1],f=b[0];
+      if(f.top>=l.bottom-1||l.top>=f.bottom-1)continue; // not on the same line
+      const gap=f.left>=l.left?f.left-l.right:l.left-f.right;
+      if(gap<${min})out.push(kids[i-1].textContent.trim()+' | '+kids[i].textContent.trim()+': '+Math.round(gap)+' px');
+    }
+  }
+  return out`;
