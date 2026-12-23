@@ -3405,7 +3405,7 @@ to the conversation. They do not notify people who have yet to vote.
   L again for 1,5×, 2×, 3×). The level the band hears is the editor's *Niveau*.
 - **Mini player.** Leaving the recording keeps it playing in a small bar (bottom right, above the
   tab bar on a phone, at the top when the play-along dock is open): title (back to the recording),
-  chapter, time, ±5 s, play/pause, a chevron that opens *Nu speelt*, close. Along its bottom edge a
+  chapter, time, ±15 s (the same skip size as every recording player, band leader's decision, 23 Dec 2026), play/pause, a chevron that opens *Nu speelt*, close. Along its bottom edge a
   thin bar is a real scrubber (a 16 px hit area, a time bubble while dragging, the audio follows on
   release; a slider for the keyboard) over the same context line as *Nu speelt*; the time is line
   time too. Lock screen and headphones controls via Media Session.
