@@ -313,7 +313,8 @@ const CSS_G24 = `
 button.plf{cursor:pointer;min-height:44px}button.plf:hover{background:var(--hover,#8881)}
 .plfp{position:relative;display:inline-flex}
 .plf .plnm{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.plf .w{font-size:10.5px;color:var(--mut);max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The word under a face wraps instead of being cut (S65): "noch / nicht". */
+.plf .w{font-size:10.5px;color:var(--mut);max-width:56px;text-align:center;white-space:normal;overflow-wrap:break-word;hyphens:auto}
 .plf.f-niet .plfp>.av{background:light-dark(#6b645c,#5a544e)!important;filter:grayscale(1)}.plf:is(.f-niet,.f-geen) .plnm{color:var(--mut)}
 .plf.isauto .plfp>.av{outline:1.5px dashed var(--mut);outline-offset:1px}
 .plbd{position:absolute;right:-4px;bottom:-4px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:0 0 0 1.5px var(--card)}.plbd .ic{width:10px;height:10px;stroke-width:3}
@@ -335,6 +336,7 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
 .plfrow{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;width:100%;min-height:40px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-size:13.5px;color:inherit;text-align:start;cursor:pointer}
 .plfrow:hover .go{text-decoration:underline}
 .plfrow .d{color:var(--mut)}.plfrow .r{color:var(--mut);min-width:0;white-space:normal;overflow-wrap:anywhere}
+.plfrow.plfoff .r{grid-column:1/3}
 .plfrow .go{justify-self:end;color:var(--sup);font-size:12.5px;display:inline-flex;align-items:center;white-space:nowrap}.plfrow .go .ic{width:13px;height:13px}
 .pllegend .plchips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;line-height:1.6}.pllegend .plchips>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 @media (min-width:701px){
@@ -606,6 +608,11 @@ function whyText(w: FadeWhy, full = false) {
   const [k, vars] = full ? said.full : said.short;
   return tr(k, vars);
 }
+/** A day part that is off in the filter as a whole folds into one line (S65),
+ *  "Middagen staan uit in je filter", which opens the filter bar to switch it back on. */
+function offRows(faded: PInfo[]) {
+  return PARTS.filter(p => faded.some(x => x.part === p && x.why!.kind === 'part')).map(p => `<button type="button" class="plfrow plfoff" data-a="filteropen" data-off="${p}"><span class="r">${tr(p === 'middag' ? 'plf.offAft' : 'plf.offEve')}</span><span class="go">${tr('plf.changeFilter')} ${icon('right')}</span></button>`).join('');
+}
 /** Faces of who can, then who cannot (grey, a red ×), up to five; more as +n. */
 function cellFaces(c: PInfo['c'], size: number) {
   const can = c.by.kan as PMember[], no = c.by.niet as PMember[], all = [...can.map(m => ({ m, no: false })), ...no.map(m => ({ m, no: true }))];
@@ -625,9 +632,11 @@ function partCell(i: PInfo) {
   const phone = phoneWidth();
   const lv = green ? 1 : c.level;
   const short = part === 'middag' ? tr('firstday.aft') : tr('firstday.eve');
-  const evb = ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ' ' + esc(ev.start) : ''}${ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : '';
+  const evb = ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ` <span>${esc(ev.start)}</span>` : ''}${ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` <span>+${evs.length - 1}</span>` : ''}</span>` : '';
   const cnt = counted ? `<span class="cnt${green || (c.by.kan.length + c.by.niet.length) > 5 ? ' show' : ''}">${c.can ? `${c.can}/${c.total}` : ''}${c.maybe ? ` <span>${c.can ? '+' : ''}${c.maybe}?</span>` : ''}</span>` : '';
-  const body = state === 'fade' ? `<span class="why">${esc(whyText(why!))}</span>` : `${cellFaces(c, 19)}${cnt}`;
+  // A part that is off as a whole shows only the dashed fade (S65): the filter's
+  // summary and the fold's one line say it once, not in every cell of the month.
+  const body = state === 'fade' ? (why!.kind === 'part' ? '' : `<span class="why">${esc(whyText(why!))}</span>`) : `${cellFaces(c, 19)}${cnt}`;
   return `<button class="pp s-${state}${green ? ' ok' : ''}${counted ? '' : ' quiet'}${ev ? ' has-ev ev-' + ev.kind + ' st-' + ev.state : ''}${old ? ' stale' : ''}${isNew ? ' new' : recent ? ' chg' : ''}" data-part="${part}" data-mine="${mine ?? ''}" style="--lv:${Math.round(lv * 100)}%"${state === 'fade' && !phone ? ` data-tip="${esc(whyText(why, true))}"` : ''} ${phone ? 'tabindex="-1" aria-hidden="true"' : `aria-label="${esc(label)}"`}>
     <span class="pl">${esc(short)}</span>${evb}${body}</button>`;
 }
@@ -690,7 +699,7 @@ function drawList(f = currentFilter()) {
     <h2 class="plh">${on ? tr('plf.fits') : tr('plf.answered')} <span class="small">${esc(tn('plf.nParts', l.rows.length))}${on ? '' : ' ' + tr('plf.withAnswers')}</span></h2>
     ${l.rows.map(rowHtml).join('') || `<p class="small plempty">${on ? tr('plf.noneFit') : tr('plf.noneAnswered')}</p>`}
     ${l.none.length ? fold('none', tr('plf.none'), esc(tn('plf.nParts', l.none.length)), l.none.map(x => frow(x, tr('plf.noneRow'), tr('plf.fillIn'))).join('')) : ''}
-    ${on && l.faded.length ? fold('faded', tr('plf.faded'), `${esc(tn('plf.nParts', l.faded.length))} · ${tr('plf.fadedSub')}`, l.faded.map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
+    ${on && l.faded.length ? fold('faded', tr('plf.faded'), `${esc(tn('plf.nParts', l.faded.length))} · ${tr('plf.fadedSub')}`, offRows(l.faded) + l.faded.filter(x => x.why!.kind !== 'part').map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
   if (back) el.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
   if (listFrom) {
     // An old Week link: the list from that week's first row.
@@ -1551,6 +1560,7 @@ export function initPlanner() {
   $('plList').addEventListener('click', e => {
     const t = e.target as HTMLElement, row = t.closest<HTMLElement>('[data-day][data-part]');
     if (t.closest('[data-a=fordone]')) { forWho = 0; drawList(); document.querySelector<HTMLElement>('#plList .plrow .plans [data-ans]')?.focus({ preventScroll: true }); return }
+    if (t.closest('[data-a=filteropen]')) { filterOpen = true; drawHead(); const f = $('plHead').querySelector<HTMLElement>('#plFilter [data-fpart]'); f?.scrollIntoView({ block: 'nearest' }); f?.focus({ preventScroll: true }); return }
     if (!row) return;
     const day = row.dataset.day!, part = row.dataset.part as Part;
     const ans = t.closest<HTMLElement>('.plans [data-ans]');
