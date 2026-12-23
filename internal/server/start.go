@@ -154,9 +154,10 @@ type startLearnItem struct {
 	Reference int64  `json:"reference,omitempty"`
 }
 type startBand struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-	Tier string `json:"tier"`
+	Slug  string `json:"slug"`
+	Name  string `json:"name"`
+	Tier  string `json:"tier"`
+	Coach bool   `json:"coach,omitempty"` // the coach label on the invaller tier: the head says Coach, not Invaller
 }
 type startMissed struct {
 	Slug  string `json:"slug"`
@@ -319,7 +320,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			oudLid = true
 		}
 		if b.Tier != store.TierOudLid {
-			out.Bands = append(out.Bands, startBand{b.Slug, b.Name, b.Tier})
+			out.Bands = append(out.Bands, startBand{b.Slug, b.Name, b.Tier, b.Coach})
 		}
 	}
 	switch {
@@ -501,6 +502,9 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	default:
 		if len(full) == 1 && full[0].Tier == store.TierInvaller && len(fans) == 0 {
 			out.Context = "Invaller in " + full[0].Name
+			if full[0].Coach { // a coach is an invaller with the coach label (tierLabel): never called an invaller
+				out.Context = "Coach bij " + full[0].Name
+			}
 			if until, after := s.invallerUntil(r, full[0].Slug, full[0].Member); until != "" {
 				out.Context += " t/m " + dayNL(until, now) + ", daarna " + after
 			}
