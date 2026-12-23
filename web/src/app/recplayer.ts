@@ -8,8 +8,8 @@ import { t as pubText } from './i18n.ts';
 // Times are always on the recording's own timeline. When the band made a
 // condensed version ("ingekorte versie") and "Alles afspelen" is off, the
 // element plays that smaller file and positions are mapped through its cuts.
-// Otherwise, with "Genormaliseerd" on (the default), it plays the server's
-// light loudness-normalised proxy when there is one; "Origineel" plays the
+// Otherwise it plays the server's light loudness-normalised proxy when there
+// is one and the recording is normalised (Bewerken → Niveau), else the
 // uploaded file. Skips are jumped over (also skips made after the condensed
 // version), a loop (A–B) wraps around, and "until" stops at the end of a
 // chapter. An audition plan plays a few seconds before and after a cut.
@@ -166,7 +166,8 @@ let speed = 1;
 let practice: ReturnType<typeof playbackPrefs> | undefined;
 let speedScope = '';
 let playingSet = false;
-let norm = load('akkoord.rec.norm', true);
+// Listening always follows the recording's own level (Bewerken → Niveau); the per-listener toggle is gone (S54).
+const norm = true;
 let loop: Range | null = null;
 let bound: Span | null = null; // one chapter (or a song's span) is the context: playback stops at its end
 let plan: Span[] | null = null, planIdx = 0; // audition: play these in turn, then stop
@@ -251,7 +252,6 @@ export const recordingSpeed = () => speed;
 export const playSpeed = () => follow ? follow.speed() : recordingSpeed();
 export const currentLoop = () => follow ? follow.loop() : loop;
 export const usesShort = () => shortOn;
-export const normOn = () => norm;
 /** What the element plays: the condensed version, the server's proxy or the original. */
 export const source = () => src;
 export const auditioning = () => !!plan;
@@ -469,13 +469,6 @@ export function setEditMode(m: 'all' | 'band' | null) {
   emit('state');
 }
 export const editMode = () => edit;
-/** Normalise for listening (the listener's choice; the recording's own setting still decides). Off: the original as it is. */
-export function setNorm(v: boolean) {
-  norm = v; store('akkoord.rec.norm', v);
-  if (rec && wantSrc(rec)) setSrc(pos());
-  graph(); applyGain();
-  emit('state');
-}
 /** J/K/L: play at rate until K (null) or a pause; does not change the chosen speed. */
 export function shuttleTo(rate: number | null) {
   shuttleRate = rate && rate !== 1 ? rate : null;

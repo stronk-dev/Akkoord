@@ -81,8 +81,14 @@ try {
     check(lm >= 3, `${tag}: growth marks contrast ≥ 3`, await a.ev(LOW(MARKS)));
     check(await a.ev(`const s=document.querySelector('.rs-st');return !!s&&getComputedStyle(s).backgroundColor==='rgba(0, 0, 0, 0)'`), `${tag}: the song state is words with a dot, not a filled blob`);
     check(lt >= 4.5 && await low('#vRec .rlib .gl-ax') >= 4.5, `${tag}: the axis labels read at AA`, await a.ev(LOW('#vRec .rlib .gl-ax')));
+    // S54: Per liedje lists songs; the jam waits under its own tab.
+    check(await a.ev(`return !document.querySelector('#rList [data-loose]')`), `${tag}: Per liedje shows no jams`);
+    await a.click('[data-oscope="loose"]');
+    await a.until(`return document.querySelector('.rs-loose [data-loose="${jam}"]')`, 8000);
     // The jam: a named piece under Jams en losse stukken, with its evening; no to-do wording.
     check(await a.ev(`const r=document.querySelector('.rs-loose [data-loose="${jam}"]');return !!r&&r.querySelector('.rs-ln')?.textContent==='Jam in E'&&!!r.querySelector('a[href*="/afspraak/${oev}"]')&&!/Nog zonder liedje/.test(document.getElementById('vRec').textContent)`), `${tag}: the jam is kept by its name under Jams en losse stukken, with its evening`);
+    await a.click('[data-oscope="songs"]');
+    await a.until(`return document.querySelector('#vRec.active .rs-row')`, 8000);
     await shot(a, `opnames-${t}-${w}`);
     // The song's own panel: the big growth line with its axis and legend.
     await a.go(`/opnames/liedje/${songs.Zomerregen}`);
@@ -218,9 +224,11 @@ try {
     await a.click(`[data-wedit="${yrec}"]`);
     check(await a.until(`return location.pathname.endsWith('/opnames/${yrec}/bewerken')&&!document.getElementById('recEd').hidden`),`${w}: cut the latest session in one tap from Opnames`);
     await a.go('/opnames');
+    await a.click('[data-oscope="loose"]');
     await a.until(`return document.querySelector('[data-lplay="${tone.id}"]')`);
     await a.click(`[data-lplay="${tone.id}"]`);
-    check(await a.until(`const el=document.querySelector('#recAudio');return el&&!el.paused&&el.currentTime>0&&el.currentSrc.includes('/recordings/${tone.id}/')`),`${w}: play the loose jam in one tap from Opnames`);
+    check(await a.until(`const el=document.querySelector('#recAudio');return el&&!el.paused&&el.currentTime>0&&el.currentSrc.includes('/recordings/${tone.id}/')`),`${w}: play the loose jam in one tap from Jams en losse stukken`);
+    await a.click('[data-oscope="songs"]');
     await a.ev("document.querySelector('#recAudio').pause()");
     for (const [scope,query,row] of [['whole','Avond','[data-whole]'],['loose','Idee','[data-loose]'],['songs','Sein','.rs-row']]) {
       await a.click(`[data-oscope="${scope}"]`);
@@ -244,7 +252,7 @@ try {
       }
     }
     const before = await a.ev(`const el=document.querySelector('#rList');el.scrollTop=420;return el.scrollTop`);
-    await a.click('#rList .rs-row:nth-child(8)');
+    await a.click('#rList .rs-card:nth-child(8) .rs-row');
     await a.until("return location.pathname.includes('/opnames/liedje/')&&document.querySelector('.rsp-back')");
     await a.ev("history.back()");
     check(await a.until(`return location.pathname.endsWith('/opnames')&&document.querySelector('#rlQ')?.value==='Sein'&&document.querySelector('.rs-pages')?.textContent.includes('21–40')&&${before}>0&&Math.abs(document.querySelector('#rList').scrollTop-${before})<3`),`${w}: Back restores page, search and scroll`);

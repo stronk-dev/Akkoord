@@ -135,6 +135,10 @@ export function practiceClick(audio: HTMLAudioElement, bpm: number, anchor: numb
 }
 
 export const hasAudioClick = () => current != null;
+/** The click's state for a menu entry (the session player's ⋯, S54): its caption and whether it ticks. */
+export const audioClickState = () => current ? { label: caption(current), on: current.active } : null;
+/** Open the click's panel from a menu (the session player's ⋯). */
+export function openAudioClick() { if (current && !dialog) openDialog(current) }
 export function audioClickSlot(recording?: number) {
   const s = !recording || recording === current?.src.recording ? current : null;
   return `<button type="button" class="sm" data-audio-click="${recording ?? ''}" aria-haspopup="dialog" aria-label="${uiAttribute('uiOpnames.klikBijDeOpname')}"${s ? '' : ' hidden'}>${s ? caption(s) : ''}</button>`;

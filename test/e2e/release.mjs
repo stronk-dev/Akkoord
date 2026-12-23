@@ -107,7 +107,10 @@ try {
   check(take?.id > 0, 'the take exists', take);
 
   // Source entry points stay on the page where the musician starts.
-  for(const [route,button] of [['/band','#bProf [data-release-start]'],['/opnames','#vRec [data-release-start]'],['/liedjes/'+song.j.id,'.pop [data-a=release]']]){
+  // S54: not in the Opnames head (a release starts from a take there, through the take itself).
+  await A.go('/opnames');
+  check(await A.until(`return !!document.querySelector('#vRec.active #rNew')&&!document.querySelector('#vRec [data-release-start]')`),'Opnames head carries no Iets uitbrengen');
+  for(const [route,button] of [['/band','#bProf [data-release-start]'],['/liedjes/'+song.j.id,'.pop [data-a=release]']]){
     await A.go(route);
     if(route.startsWith('/liedjes/')){await A.until(`return !!document.querySelector('#sInfo')?.offsetWidth`);await A.click('#sInfo')}
     check(await A.until(`return !!document.querySelector('${button}')?.offsetWidth`),'release entry is visible on '+route);

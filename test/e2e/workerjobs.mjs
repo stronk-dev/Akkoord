@@ -65,8 +65,8 @@ try {
   check(await A.ev(`const p=await (await fetch('/api/recordings/1/peaks')).json();return p.rate===16000&&p.levels.length===3&&p.levels[0].count>=62`), 'waveform levels are served');
   check(await A.ev(`const r=await fetch('/api/recordings/1/audio?v=proxy');return r.ok&&(r.headers.get('Content-Type')||'').includes('webm')`), 'the listening copy plays');
   await A.go('/opnames/1');
-  check(await A.until(`return !!document.getElementById('rCanvas')&&[...document.querySelectorAll('[data-a=norm][data-v="1"]')].some(b=>b.dataset.tip.includes('lichte versie van de server'))`),
-    'the recording page offers Genormaliseerd from the server copy');
+  check(await A.until(`return !!document.getElementById('rCanvas')&&/\/recordings\/1\/audio\?v=(proxy|rlow)$/.test(document.getElementById('recAudio')?.src||'')`, 15000),
+    'the recording page plays the server\'s listening copy');
   if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.shot(process.env.E2E_SHOTS + '/workerjobs-1440.png'); await A.size(390, 844); await A.shot(process.env.E2E_SHOTS + '/workerjobs-390.png') }
 
   // A bandmate sees nothing of a private round, live or by id.
