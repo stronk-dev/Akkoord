@@ -1,4 +1,5 @@
 import { mountLive } from './broadcast.ts';
+import { rehearsalRound } from './prik.ts';
 import { beginMark } from './beginhier.ts';
 import { eventName, eventState } from './firstday.ts';
 import { t as tr, locale, tn } from './i18n.ts';
@@ -280,6 +281,7 @@ function draw() {
       if (location.hash === '#kladblok') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
     }
     if (b === 'overleg') void eventTopics(el, e.id, label(e));
+    if (b === 'prik') { el.hidden = true; if (e.day === today() && e.state !== 'geschrapt') void rehearsalRound(el) }
   }
   redrawCues = undefined;
   const strip = v.querySelector<HTMLElement>('.afcues');
