@@ -7659,7 +7659,7 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
     <div>${o}</div>
     <div class="tkvotes" role="group" aria-label="${z("uiOverleg.stemmen")}">${WM.map(([c,u])=>`<div class="tkvote"><button data-vote="${c}" class="${i===c?"on":""}" aria-pressed="${i===c}" ${r||!je("stemmen")?"disabled":""}>${u} <span class="cnt">${a[c].length}</span></button>
       <span class="tkwho">${a[c].map(m=>`<span class="tkav">${kn({id:m.member,name:m.name},20)}${p(m.name)}${ZAt(m)}</span>`).join("")}</span></div>`).join("")}</div>
-    <p class="small"><b class="tkst st-${t}">${Rbe[t]}</b> · ${_be(e)}${r?"":` · ${n("prik.silence")}`}${!r&&!i&&je("stemmen")?` · <b>${n("uiOverleg.jijHebtNogNietGestemd")}</b>`:""}${je("stemmen")?"":` · <span data-novote>${n("coach.noVote")}</span>`}</p>
+    <p class="small"><b class="tkst st-${t}">${Rbe[t]}</b> · ${_be(e)}${!r&&!i&&je("stemmen")?` · <b>${n("uiOverleg.jijHebtNogNietGestemd")}</b>`:""}${je("stemmen")?"":` · <span data-novote>${n("coach.noVote")}</span>`}${r?"":` · ${n("prik.silence")}`}</p>
     ${cve(e)}
     ${r?`<p class="small">${e.outcome==="applied"?`${k("check")} ${n("uiOverleg.uitgevoerdDoor")} ${p(e.closer||"?")}${e.kind==="add"&&e.song?` · <a href="/liedjes/${e.song}">${n("uiOverleg.naarHetLiedje")}</a>`:""}`:`${n("uiOverleg.afgeslotenDoor")} ${p(e.closer||"?")}`}</p>`:`<div class="row">${d?`<button class="pri sm" data-a="apply">${k("check")} ${d}</button>`:""}${l?bH(e.id,!0):""}${je("beheer")&&!e.recording?_g('data-a="stemdelen"'):""}<button class="sm" data-a="pclose" data-tip="${z("uiOverleg.sluitHetVoorstelZonderEr")}">${n("uiOverleg.afsluiten")}</button></div>
       <p class="small">${n("uiOverleg.deStemmingDoetNietsVanzelf")}</p>`}
