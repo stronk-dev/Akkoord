@@ -8998,8 +8998,10 @@ for the section in view, or another, which opens the tab editor on my part
 there (a note grid for a wind player, a staff for strings) and writes a
 `{part}:` lane like any part lane (J60): folded for the others, open for me.
 This also works while my sheet shows my own view (an alto part read in E♭,
-my own transposition): the lane goes into the band's text in the band's key
-(klinkend), and the sheet says so.
+my own transposition): I type the lane as I read it, the tab editor shows it
+so (*Zoals op je blad, in E. De band krijgt het in G.*), and Akkoord converts
+it to the band's concert pitch on save (S92, `song/ownpitch.ts`), so every
+other player reads it in their own transposition.
 *Hele bezetting* opens who plays what. The same entry is *Mijn partij hier*
 in the section panel and *+ Regel voor {part}* first in the editor's
 *Partijen ▾*. The Bezetting's add button reads *Iemand of een rol
