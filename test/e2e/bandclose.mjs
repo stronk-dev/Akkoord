@@ -90,7 +90,7 @@ try {
     const N = await page();
     await N.join(link.j.path, w === 390 ? 'Noor' : 'Nout');
     const redrawn = await A.until(`return !!document.getElementById('closeWhat')&&!document.getElementById('closeWhat').dataset.before`, 9000);
-    check(redrawn, `${w}: the newcomer redraws Anna's Bandinstellingen live`);
+    check(redrawn, `${w}: the newcomer redraws Anna's Bandinstellingen live`, redrawn || { newcomer: await call(N, 'GET', '/api/me').then(r => [r.status, r.j?.tier]), path: await N.ev('return location.pathname'), live: await A.ev(`return document.getElementById('net')?.hidden`) });
     await sleep(400);
     check(await A.ev(`return document.getElementById('closeWhat').open`), `${w}: Wat er gebeurt stays open through the live redraw`);
     check(await A.ev(`return document.activeElement?.id==='closeExport'`), `${w}: the focus stays on Export downloaden`, await A.ev(`return document.activeElement?.id||document.activeElement?.tagName`));
@@ -99,7 +99,8 @@ try {
     check(await A.ev(`return document.getElementById('bSet').dataset.at`) === group, `${w}: the open group stays`);
     // A second live redraw (the newcomer leaves again) keeps it too.
     await A.ev(`document.getElementById('closeWhat').dataset.before='1'`);
-    check((await call(N, 'POST', '/api/band/leave')).status === 200, `setup ${w}: the newcomer leaves`);
+    const left = await call(N, 'POST', '/api/band/leave');
+    check(left.status === 200, `setup ${w}: the newcomer leaves`, left);
     await A.until(`return !!document.getElementById('closeWhat')&&!document.getElementById('closeWhat').dataset.before`, 9000);
     await sleep(400);
     check(await A.ev(`return document.getElementById('closeWhat').open&&document.activeElement?.id==='closeExport'`), `${w}: a second redraw keeps it open and focused`);
