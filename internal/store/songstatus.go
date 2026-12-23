@@ -44,6 +44,16 @@ type StatusWhy struct {
 	From      string `json:"from,omitempty"`
 	FromDay   string `json:"from_day,omitempty"`
 	FromEvent int64  `json:"from_event,omitempty"`
+	// Next: the first confirmed date to come whose set has the song, whatever
+	// its status (the Liedjes row's "Optreden za 26 dec", S53).
+	Next *NextDate `json:"next,omitempty"`
+}
+
+// NextDate is a confirmed date to come: its day, event and kind (optreden, repetitie, …).
+type NextDate struct {
+	Day   string `json:"day"`
+	Event int64  `json:"event"`
+	Kind  string `json:"kind"`
 }
 
 // derivable: the statuses derivation moves a song between.
@@ -55,6 +65,7 @@ type songFact struct {
 	gigDay, setDay string
 	setEvent       int64
 	gigEvent       int64
+	next           *NextDate
 }
 
 // statusFacts reads, per band song (versions folded onto their song), the
@@ -96,7 +107,7 @@ func statusFacts(ctx context.Context, q queryer, ws int64, today string) (map[in
 	rows.Close()
 	// Sets: a gig in the past (no log entry) counts as played; a date to come,
 	// or a rehearsal that took place, puts the song on Instuderen.
-	rows, err = q.QueryContext(ctx, `SELECT `+fmt.Sprintf(row, "json_extract(i.value, '$.song')")+` AS song, e.id, e.day, e.kind,
+	rows, err = q.QueryContext(ctx, `SELECT `+fmt.Sprintf(row, "json_extract(i.value, '$.song')")+` AS song, e.id, e.day, e.kind, e.state,
 		e.day < ? AND e.kind = 'optreden' AND e.state = 'bevestigd' AND NOT EXISTS (SELECT 1 FROM played p WHERE p.event_id = e.id) AS played
 		FROM events e JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id, json_each(l.body_json, '$.items') i
 		WHERE e.workspace_id = ? AND e.state != 'geschrapt' AND json_extract(i.value, '$.song') > 0
@@ -109,15 +120,18 @@ func statusFacts(ctx context.Context, q queryer, ws int64, today string) (map[in
 	for rows.Next() {
 		var id sql.NullInt64
 		var ev int64
-		var day, kind string
+		var day, kind, state string
 		var played bool
-		if err := rows.Scan(&id, &ev, &day, &kind, &played); err != nil {
+		if err := rows.Scan(&id, &ev, &day, &kind, &state, &played); err != nil {
 			return nil, err
 		}
 		if !id.Valid {
 			continue
 		}
 		f := of(id.Int64)
+		if day >= today && state == "bevestigd" && (f.next == nil || day < f.next.Day) {
+			f.next = &NextDate{Day: day, Event: ev, Kind: kind}
+		}
 		switch {
 		case played:
 			if day > f.gigDay {
@@ -136,8 +150,16 @@ func statusFacts(ctx context.Context, q queryer, ws int64, today string) (map[in
 	return facts, rows.Err()
 }
 
-// derive: the status the facts give, and why.
+// derive: the status the facts give, and why (with the next date the song is on).
 func derive(f *songFact) (string, StatusWhy) {
+	st, why := deriveStatus(f)
+	if f != nil {
+		why.Next = f.next
+	}
+	return st, why
+}
+
+func deriveStatus(f *songFact) (string, StatusWhy) {
 	switch {
 	case f != nil && f.gigDay != "":
 		return "klaar", StatusWhy{Kind: "gig", Day: f.gigDay, Event: f.gigEvent}
@@ -198,7 +220,7 @@ func (s *Store) SyncSongStatus(ctx context.Context, ws int64, today string) (map
 				out[x.id] = why
 				continue
 			}
-			out[x.id] = StatusWhy{Kind: "manual", By: x.by, At: x.manual, Auto: auto, From: why.Kind, FromDay: why.Day, FromEvent: why.Event}
+			out[x.id] = StatusWhy{Kind: "manual", By: x.by, At: x.manual, Auto: auto, From: why.Kind, FromDay: why.Day, FromEvent: why.Event, Next: why.Next}
 			continue
 		}
 		if auto != x.status {

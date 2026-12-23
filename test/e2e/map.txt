@@ -2648,3 +2648,12 @@ web/src/app/today.ts             labelslang
 web/src/app/tiling.ts            labelslang
 web/src/app/setlists.ts          labelslang
 web/src/app/songs.ts             labelslang
+
+# S53: the song ⋯ menu, the last take in the song head, the Liedjes rows, the grip panel.
+test/e2e/songmenu.mjs           SELF
+web/src/app/songactions.ts      songmenu
+web/src/app/songs.ts            songmenu
+web/src/app/bands.ts            songmenu
+web/src/app/recordings.ts       songmenu
+internal/store/songstatus.go    songmenu kiezen played
+internal/server/songs.go        songmenu

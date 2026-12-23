@@ -14,6 +14,8 @@ export interface StatusFrom {
   by?: string;
   at?: number; // unix ms
   auto?: string; // with manual: what Automatisch would give
+  /** The first confirmed date to come whose set has the song, whatever the status (S53). */
+  next?: { day: string; event: number; kind: string };
   from?: 'gig' | 'set' | 'none';
   from_day?: string;
 }

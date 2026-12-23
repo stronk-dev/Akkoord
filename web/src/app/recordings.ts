@@ -90,7 +90,7 @@ import { fermata, installStaffCss } from './staff.ts';
 import { parseQuery, layout as growthLayout, growthSvg, ratingLevel, songColour } from './growth.ts';
 import { strookLayout, strookHtml, STROOK_CSS, type Strook, type StrookSeg, type StrookLane } from './strook.ts';
 import { parseSong, arranged } from '../song/parse.ts';
-import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, type Origin } from './tracks.ts';
+import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, AVOND, type Origin } from './tracks.ts';
 import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
 import { t as translate } from './i18n.ts';
@@ -3062,6 +3062,34 @@ export async function songTakeCounts(): Promise<Map<number, number>> {
   }
   return m;
 }
+/** The band's last take of a song (S53, one line in the song head, Bram at home: "last rehearsal's take").
+ *  The newest recording of a band evening (repetitie, optreden, jam, soundcheck) that the band can hear
+ *  (shared or published) with a chapter on this song; a published take wins over its own evening on the same
+ *  day. Private rounds, home takes, stems and originals are not a take of the band. null when there is none. */
+export interface LastTake { origin: string; day: string; rec: number; start: number; end: number }
+export async function lastTake(songId: number): Promise<LastTake | null> {
+  if (!app.me || !full()) return null;
+  const hits = (await listCached()).flatMap(r => r.state === 'uploading' || r.visibility !== 'band' || !AVOND.includes(originOf(r)) ? []
+    : r.chapters.filter(c => c.song === songId).map(c => ({ r, c })));
+  const h = hits.sort((a, b) => b.r.day.localeCompare(a.r.day) || Number(!!b.r.take) - Number(!!a.r.take) || b.r.id - a.r.id)[0];
+  return h ? { origin: ORIGIN_NL[originOf(h.r)], day: fmtDay(h.r.day, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\.$/, ''), rec: h.r.id, start: h.c.start, end: h.c.end } : null;
+}
+/** Is this take what the player plays now? */
+export function lastTakeOn(t: LastTake): boolean {
+  const p = P.playing();
+  return p?.id === t.rec && P.isPlaying() && P.pos() >= t.start - 0.5 && P.pos() <= t.end;
+}
+/** One tap plays the take from its start (or goes on where it paused); a second tap pauses it. */
+export async function playLastTake(t: LastTake) {
+  if (lastTakeOn(t)) { P.pause(); return }
+  const p = P.playing();
+  if (p?.id === t.rec && P.pos() > t.start && P.pos() < t.end - 0.5) { P.play(); return }
+  const g = await api<Rec>('GET', `/api/recordings/${t.rec}`);
+  if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return }
+  P.loadRec(toP(g.j)); P.setLoop(null); P.seek(t.start); P.setUntil(t.end); P.play();
+}
+/** Redraw when the player starts or stops. */
+export const onPlayerState = (f: () => void) => P.onPlayer(e => { if (e === 'state') f() });
 /** Bronnen's Luisteren part for the song in the bar (songs.ts composes the panel): links, takes, tracks. */
 export function listenInto(box: HTMLElement) {
   return barSong ? songRecordings(box, barSong, 0, sourceContext) : Promise.resolve();
