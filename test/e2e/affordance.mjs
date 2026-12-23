@@ -1,0 +1,269 @@
+// Browser test: everything you can tap looks tappable (S45).
+//
+// A band member at a desk moves the mouse over a day, a row, a card or a small
+// button and must see at once that it does something: the pointer changes, the
+// thing answers on hover, and a keyboard user sees where focus is. A control that
+// opens a menu carries a marker (⋯, a chevron or a caret), so nobody has to try
+// it to find out (docs/UX.md, "Everything you can tap looks tappable").
+//
+// The walk, as a lid of the demo band at 1440×900 with a mouse (hover:hover):
+// Vandaag, Liedjes, a song, Oefenen, Setlijsten and a set, Agenda, the planner,
+// Opnames and a take, Overleg, Scene, Band, Ik and Ik → Instellingen, Beheer,
+// Hulp; signed out the landing page, the public band page, the Uitagenda and
+// the privacy page. On each page every visible tappable thing is measured:
+//   - candidates: button, a[href], summary, [role=button|tab|link|menuitem|
+//     option|switch], [data-act], [tabindex≥0], a label around a checkbox or
+//     radio, and any element with a click, pointer or mouse handler of its own
+//     (addEventListener is watched from the first script, plus the onclick
+//     properties). A handler on a large container that holds other controls is
+//     a delegate (a list reading e.target.closest(...)) and not a target itself;
+//   - cursor: the computed cursor is pointer (or grab or a resize cursor for a
+//     handle), never auto, default or text;
+//   - hover: with :hover forced over CDP (transitions off) something visible
+//     changes on the element, its pseudo elements or its children;
+//   - keyboard: the element can take focus (native, or tabindex ≥ 0) and with
+//     :focus-visible forced it shows a ring or another visible change;
+//   - marker: a control that opens a menu (aria-haspopup, or a click opens the
+//     shared menu .pop.ctx: probed with every mutating request blocked and
+//     destructive labels skipped) shows ⋯, a chevron (› ▾) or a caret.
+//
+// Allowlist (documented, kept small): ALLOW below, a selector and a reason each.
+// AFFORD_REPORT=1 prints every finding as `info` instead of FAIL (the scan).
+// AFFORD_OUT=<dir> (else E2E_SHOTS) writes affordance.json; with E2E_SHOTS (or
+// AFFORD_SHOTS=1) every page is also captured at 390 and 1440, light and dark.
+// usage: node test/e2e/affordance.mjs <baseURL> <newDemoband> <bin> <db>
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { page, check, finish, sleep, listeners, errors } from './cdp.mjs';
+import { seedDemo } from './demo-band.mjs';
+import { DESTRUCTIVE } from './audit-checks.mjs';
+
+const [base, invite, bin, db] = process.argv.slice(2);
+const REPORT = process.env.AFFORD_REPORT === '1';
+const OUT = process.env.AFFORD_OUT || process.env.E2E_SHOTS;
+const SHOTS = process.env.E2E_SHOTS || (process.env.AFFORD_SHOTS === '1' ? OUT : '');
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+// Each entry: a selector, which checks it skips, and why.
+const ALLOW = [
+  ['.pmonth .pday, .pmonth [data-day], #vPlan .pmgrid [data-day]', 'all', 'the planner month grid is redesigned in G24 (S45 lists it as a finding; G24 owns its affordance)'],
+  ['.verloop .vlb', 'hover', 'a block of the set\'s tempo curve: its width is the song\'s length; it answers with a tip, not a tint'],
+];
+
+// The marker icons: their paths, from icons.ts (dots, down, right, up, left).
+const ICONS = readFileSync(join(HERE, '../../web/src/app/icons.ts'), 'utf8');
+const MARKS = ['dots', 'down', 'right', 'up'].map(n => (new RegExp(`\\n  ${n}: *'([^']*)'`).exec(ICONS) || [])[1]).filter(Boolean);
+
+const WATCH = `(()=>{const W=new WeakSet();Object.defineProperty(window,'__akTap',{value:W});const o=EventTarget.prototype.addEventListener;
+EventTarget.prototype.addEventListener=function(t,f,x){if(this instanceof Element&&/^(click|pointerup|pointerdown|mousedown|mouseup|dblclick)$/.test(t))W.add(this);return o.call(this,t,f,x)}})()`;
+
+// Tag every visible candidate in document order with data-s45i and return what is known without CDP.
+const COLLECT = `
+  const ALLOW = ${JSON.stringify(ALLOW.map(a => [a[0], a[1]]))};
+  const MARKS = ${JSON.stringify(MARKS)};
+  const SEL = 'button,a[href],summary,[role=button],[role=tab],[role=link],[role=menuitem],[role=option],[role=switch],[data-act],[tabindex]:not([tabindex="-1"]),label:has(input[type=checkbox],input[type=radio])';
+  const NOT = 'input,textarea,select,option,html,body,dialog,main,.view,[contenteditable=true],[contenteditable=""]';
+  for (const e of document.querySelectorAll('[data-s45i]')) e.removeAttribute('data-s45i');
+  document.getElementById('tip')?.setAttribute('hidden','');
+  const shown = el => {
+    if (!el.getClientRects().length || el.closest('[inert],[hidden],[aria-hidden=true]')) return false;
+    const cs = getComputedStyle(el);
+    if (cs.visibility==='hidden' || cs.pointerEvents==='none' || +cs.opacity===0) return false;
+    const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
+    return true;
+  };
+  const handler = el => !!(el.onclick||el.onpointerdown||el.onpointerup||el.onmousedown||el.onmouseup||window.__akTap?.has(el));
+  const area = innerWidth*innerHeight;
+  const set = new Set();
+  for (const el of document.querySelectorAll(SEL)) set.add(el);
+  for (const el of document.querySelectorAll('body *')) if (handler(el)) set.add(el);
+  const label = el => (el.getAttribute('aria-label') || el.innerText || el.title || el.id || el.localName).replace(/\\s+/g,' ').trim().slice(0,48);
+  const path = el => { const p=[]; for(let e=el;e&&e!==document.body&&p.length<4;e=e.parentElement){ p.unshift(e.id?'#'+e.id:e.localName+(e.classList[0]?'.'+e.classList[0]:'')+(e.dataset.a?'[data-a='+e.dataset.a+']':'')); if(e.id)break } return p.join('>') };
+  const rows = [];
+  const list = [...set].filter(el => el.isConnected && !el.matches(NOT) && shown(el)).sort((a,b) => a===b?0:(a.compareDocumentPosition(b)&4?-1:1));
+  for (const el of list) {
+    if (el.disabled || el.getAttribute('aria-disabled')==='true') continue;
+    const own = el.matches(SEL);
+    const r = el.getBoundingClientRect();
+    // A delegate: a handler on a container that holds other controls and is no control itself.
+    if (!own && el.querySelector(SEL) && (r.width*r.height > area*0.12 || el.querySelectorAll(SEL).length > 2)) continue;
+    // A link inside a sentence answers as a link (underline, colour): the browser's own affordance.
+    const cs = getComputedStyle(el);
+    const allow = ALLOW.find(a => el.matches(a[0]));
+    if (allow?.[1] === 'all') { rows.push({ path: path(el), label: label(el), allowed: allow[0] }); continue }
+    const svgs = [...el.querySelectorAll('svg')].map(s => s.innerHTML);
+    const txt = (el.innerText||'').trim();
+    const after = getComputedStyle(el,'::after'), before = getComputedStyle(el,'::before');
+    const pseudo = s => s.content && s.content!=='none' && s.content!=='normal' && s.display!=='none';
+    const marker = svgs.some(h => MARKS.some(m => h.includes(m))) || /[⋯…›▾▸⌄⌃❯]/.test(txt) || (el.matches('summary') && getComputedStyle(el).display==='list-item') || pseudo(after) || pseudo(before);
+    const hp = el.getAttribute('aria-haspopup');
+    const menu = (hp && hp!=='false' && hp!=='dialog') || el.matches('summary');
+    const i = rows.length;
+    el.dataset.s45i = String(i);
+    rows.push({ i, path: path(el), label: label(el), tag: el.localName, own, cursor: cs.cursor, focusable: el.tabIndex >= 0 || el.matches('summary,a[href],button'), menu, marker, allowed: allow?.[0] ?? '', allowSkip: allow?.[1] ?? '', w: Math.round(r.width), h: Math.round(r.height) });
+  }
+  return rows.filter(r => r.i !== undefined);
+`;
+
+// What is visible about an element, its pseudo elements and its first children.
+const SNAP = `
+  const el = document.querySelector('[data-s45i="'+I+'"]'); if (!el) return '';
+  const P = ['background-color','background-image','color','box-shadow','text-decoration-line','text-decoration-color','opacity','filter','transform','outline-style','outline-color','outline-width','fill','stroke','scale','translate'];
+  const one = (s) => { const o = P.map(p => s.getPropertyValue(p)); for (const side of ['top','right','bottom','left']) if (parseFloat(s.getPropertyValue('border-'+side+'-width'))>0) o.push(s.getPropertyValue('border-'+side+'-color')); return o.join('|') };
+  const out = [one(getComputedStyle(el)), one(getComputedStyle(el,'::before')), one(getComputedStyle(el,'::after'))];
+  const kids = el.querySelectorAll('*'); for (let k = 0; k < kids.length && k < 40; k++) { const s = getComputedStyle(kids[k]); out.push(one(s)+'|'+s.visibility+'|'+s.display) }
+  return out.join('#');
+`;
+
+async function measure(p, name) {
+  const rows = await p.ev(COLLECT);
+  const { root } = await p.send('DOM.getDocument', { depth: 0 });
+  const { nodeIds } = await p.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-s45i]' });
+  const tagged = rows.filter(r => r.i !== undefined);
+  if (nodeIds.length !== tagged.length) check(false, `${name}: tagged ${tagged.length} candidates, CDP found ${nodeIds.length}`);
+  for (let k = 0; k < tagged.length && k < nodeIds.length; k++) {
+    const r = tagged[k], nodeId = nodeIds[k];
+    const snap = () => p.ev(`const I=${r.i};${SNAP}`);
+    const a = await snap();
+    await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+    r.hover = (await snap()) !== a;
+    await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible'] });
+    r.ring = (await snap()) !== a;
+    await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+  }
+  return rows;
+}
+
+// Click each remaining button once, mutating requests blocked, and see whether the shared menu opens.
+async function probe(p, name, path, rows, ready) {
+  const cands = rows.filter(r => r.i !== undefined && !r.menu && !r.allowed && r.tag !== 'a' && !new RegExp(DESTRUCTIVE, 'i').test(r.label + ' ' + r.path));
+  for (const r of cands) {
+    const res = await p.ev(`const el=document.querySelector('[data-s45i="${r.i}"]');if(!el||!el.isConnected)return 'gone';
+      const before=location.pathname+location.search, had=new Set(document.querySelectorAll('dialog[open]'));
+      el.click(); await new Promise(f=>setTimeout(f,260));
+      const m=document.querySelector('.pop.ctx');
+      const fresh=[...document.querySelectorAll('dialog[open]')].filter(x=>!had.has(x));
+      const out=m?'menu':location.pathname+location.search!==before?'screen':fresh.length?'sheet':'';
+      if(m){(document.activeElement||m).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));m.isConnected&&m.remove()}
+      for(const x of fresh)try{x.close()}catch{}
+      return out`).catch(() => 'error');
+    r.opens = res;
+    if (res === 'screen' || res === 'error' || res === 'sheet') {
+      await p.go(path); await p.until(ready, 9000); await sleep(200);
+      const again = await p.ev(COLLECT); // the same page, tagged again in the same order
+      if (again.length !== rows.length) break;
+    }
+  }
+}
+
+function report(name, rows) {
+  const skip = (r, c) => r.allowed && (r.allowSkip === 'all' || r.allowSkip === c);
+  const bad = [];
+  for (const r of rows) {
+    if (r.allowSkip === 'all') continue;
+    const miss = [];
+    if (!skip(r, 'cursor') && /^(auto|default|text)$/.test(r.cursor)) miss.push('cursor');
+    if (!skip(r, 'hover') && r.hover === false) miss.push('hover');
+    if (!skip(r, 'focus') && !r.focusable) miss.push('keyboard');
+    else if (!skip(r, 'focus') && r.ring === false) miss.push('focus');
+    if (!skip(r, 'marker') && (r.menu || r.opens === 'menu') && !r.marker) miss.push('marker');
+    if (miss.length) bad.push({ ...r, miss });
+  }
+  for (const r of bad) {
+    const line = `${name}: ${r.path} “${r.label}” ${r.w}×${r.h} lacks ${r.miss.join(', ')}${r.opens ? ` (opens a ${r.opens})` : ''}`;
+    if (REPORT) console.log('info ' + line); else check(false, line);
+  }
+  check(rows.length > 2 && (REPORT || bad.length === 0), `${name}: everything tappable looks tappable (${rows.length} measured, ${rows.filter(r => r.allowed).length} allowed, ${bad.length} without an affordance)`);
+  return bad;
+}
+
+async function shots(p, name, path, ready) {
+  if (!SHOTS) return;
+  const dir = join(SHOTS, 'affordance'); mkdirSync(dir, { recursive: true });
+  const file = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+  for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
+    await p.size(w, h);
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await p.go(path); await p.until(ready, 9000); await sleep(400);
+    await p.shot(join(dir, `${file}-${w}-${theme}.png`));
+  }
+  await p.size(1440, 900);
+  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+}
+
+// Mutating requests are blocked while the probe clicks buttons (p.block).
+const blockers = new Map();
+listeners.add(m => {
+  if (m.method !== 'Fetch.requestPaused') return;
+  const p = blockers.get(m.sessionId); if (!p) return;
+  const { requestId, request } = m.params;
+  if (p.block && request.method !== 'GET' && request.method !== 'HEAD') p.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => {});
+  else p.send('Fetch.continueRequest', { requestId }).catch(() => {});
+});
+
+async function walk(p, pages, all) {
+  blockers.set(p.sessionId, p); p.block = false;
+  await p.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/*', requestStage: 'Request' }] });
+  await p.send('DOM.enable'); await p.send('CSS.enable');
+  await p.size(1440, 900);
+  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] });
+  for (const [name, path, ready, then] of pages) {
+    await p.go(path);
+    const ok = await p.until(ready, 9000);
+    check(ok, `${name}: the page opens at 1440`, await p.ev(`return location.pathname`));
+    if (!ok) continue;
+    if (then) await then();
+    await p.ev(`if(!document.getElementById('s45still')){const s=document.createElement('style');s.id='s45still';s.textContent='*,*::before,*::after{transition:none!important;animation:none!important}';document.head.append(s)}`);
+    await sleep(300);
+    const rows = await measure(p, name);
+    if (!then) { const n = errors.length; p.block = true; await probe(p, name, path, rows, ready); p.block = false; errors.length = n } // a blocked request may log an error: not the page's
+    all[name] = { path, rows, bad: report(name, rows) };
+    await shots(p, name, path, ready);
+  }
+}
+
+async function run() {
+  const p = await page(base);
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
+  const { song, set } = await seedDemo(p, base, invite, bin, db);
+  const take = (await p.ev(`return (await (await fetch('/api/recordings')).json())`)).find(r => r.take)?.id;
+  const active = `return (document.querySelector('.view.active')?.innerText.trim().length ?? 0)>20`;
+  const pages = [
+    ['Vandaag', '/', `return document.getElementById('vToday').classList.contains('active')&&!!document.querySelector('#vToday .tkop')`],
+    ['Liedjes', '/liedjes', `return document.getElementById('vSongs').classList.contains('active')&&!!document.querySelector('#vSongs .song, #vSongs [data-id]')`],
+    ['Liedje', `/liedjes/${song}`, `return !!document.getElementById('sTitle')?.textContent.trim()&&!!document.querySelector('#pages *')`],
+    ['Oefenen', '/oefenen', `return !!document.getElementById('prGrips')`],
+    ['Setlijsten', '/setlijsten', active],
+    ['Setlijst', `/setlijsten/${set}`, active],
+    ['Agenda', '/agenda', `return !!document.querySelector('#agList')`],
+    ['Planner', '/planner', `return !!document.querySelector('.view.active .pp, .view.active .pday')`],
+    ['Opnames', '/opnames', `return !!document.querySelector('#rList .rl-sh, #rList li, #rList .rs-row, #rList .rl-empty')`],
+    ...(take ? [['Take', `/opnames/${take}`, `return document.getElementById('vRec')?.classList.contains('active')&&!!document.querySelector('#vRec button')`]] : []),
+    ['Overleg', '/overleg', `return !!document.querySelector('#tConv li[data-c], #vTalk .tkside .tch')`],
+    ['Scene', '/scene', active],
+    ['Band', '/band', `return !!document.querySelector('#vBand button, #vBand a')`],
+    ['Ik', '/ik', `return !!document.querySelector('#vIk button, #vIk a')`],
+    ['Ik → Instellingen', '/ik/instellingen', `return !!document.querySelector('.view.active .srbtn')`],
+    ['Beheer', '/beheer', `return !!document.querySelector('#admWrap [data-tab]')`],
+    ['Hulp', '/hulp', active],
+  ];
+  const all = {};
+  await walk(p, pages, all);
+
+  await p.ev(`await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:true,bio:true,takes:true,gigs:true}})})`).catch(() => {});
+  const slug = await p.ev(`return (await (await fetch('/api/band/page')).json())?.page?.public?.slug||''`).catch(() => '');
+  const out = await page(base);
+  await out.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
+  const text = `return document.body.innerText.trim().length>40`;
+  await walk(out, [
+    ['Landing', '/', `return !!document.querySelector('.lnd')&&document.body.innerText.trim().length>40`],
+    ...(slug ? [['Bandpagina', `/p/${slug}`, text]] : []),
+    ['Uitagenda', '/uitagenda', text],
+    ['Privacy', '/privacy', `return !!document.getElementById('policy')`],
+  ], all);
+  const pageCount = Object.values(all).map(v => v.bad.length);
+  check(true, `walked ${Object.keys(all).length} pages, ${pageCount.reduce((a, b) => a + b, 0)} elements without an affordance`);
+  if (OUT) { mkdirSync(OUT, { recursive: true }); writeFileSync(join(OUT, 'affordance.json'), JSON.stringify(all, null, 1)) }
+}
+try { await run(); finish() } catch (e) { finish(e) }
