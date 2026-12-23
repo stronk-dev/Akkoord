@@ -357,7 +357,7 @@ publicly*, *Muzikant in meerdere bands* 1–2, *Vertrekkend lid* 2,
 |---|---|---|
 | 1. Aanvragen | An organiser requests an evening with a private code. A band link prefills an editable wish. A second request can share the code. A new committee can take over with a one-use invitation. | `/avond` (linked from `/uitagenda` and band pages). Without a Bemiddelaar on the server the same door lists the bands and musicians to ask on their own page (*Vraag het de band*, *Vraag deze muzikant* on `/muzikant/{slug}`); a band that agrees sends the direct agreement card (E59) |
 | 1b. Een programma maken | A committee runs an afternoon with several bands itself, on every server: a time schedule, an invitation link per set, one helpers link, a read-only draaiboek with *Uitloop* on the day, a commissielink and *Volgend jaar opnieuw*. *Zoek een band voor ons* only with a Bemiddelaar. | `/avond` → *Programma maken*; bands on `/avond/plek/{token}`, volunteers on `/avond/helpen/{token}`, the sound person on `/avond/draaiboek/{token}`; a lid's yes lands on the gig (`/afspraak/{id}`, *Programma van de middag*) |
-| 2. Bemiddelen | The mediator calls, asks available bands that are Boekbaar and composes one proposal. An organiser can confirm an address for read-only updates on this request. | Bemiddeling (`/bemiddeling`); the band sets *Boekbaar* on Bandpagina and answers requests on Vandaag |
+| 2. Bemiddelen | The mediator calls, asks available bands that are Boekbaar and composes one proposal. An organiser can confirm an address for read-only updates on this request. | Bemiddeling (`/bemiddeling`); the band sets *Boekbaar* on Bandpagina and answers requests on Vandaag. The asked band's lids and the mediator hear of each step in the bell (S85) |
 | 3. Afspreken | Each side confirms its line. The organiser can read the run sheet for 30 days after the evening. The selected band's gig shows its slot, venue and Draaiboek. | `/avond` status page and the gig under Agenda → *Afspraken van de avond* (`/afspraak/{id}`) |
 | 4. Een ruimte delen | A room joined by code, slots, rent split and *Wat staat er*. | Agenda → Repetitie, Band → Pot for rent and membership |
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
@@ -366,8 +366,8 @@ publicly*, *Muzikant in meerdere bands* 1–2, *Vertrekkend lid* 2,
 
 - **6.1 Aanvragen** · `org-request`, `org-geen-bemiddelaar`, `org-status`, `org-next`, `org-transfer`, `org-delete`
 - **6.2 Bemiddelen** · `med-queue`, `med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`,
-  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`
-- **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`
+  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`, `bem-band-gevraagd`
+- **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`, `bem-regel-bevestigen`
 - **6.4 Een ruimte delen** · `ruimte-first`, `ruimte-often`
 - **6.5 De ruimte vragen** · `zaal-first`
 

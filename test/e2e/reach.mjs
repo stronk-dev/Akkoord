@@ -883,6 +883,13 @@ async function fixture() {
     return event;
   };
   const mediatedGig = booking(false), expiredGig = booking(true);
+  // S85 (bem-band-gevraagd): a mediator asked the band for another evening (store/mediation.go
+  // AskBands): the open ask, and the notice NotifyAsked puts in each lid's bell, opening Vandaag.
+  const askedDay = day(70);
+  const askedRequest = +sql(`INSERT INTO evening_requests(status_hash,state,kind,day,start,end_time,town,region,name,phone,created_at,expires_at,called_at,mediator_name)
+    VALUES(randomblob(32),'gebeld','cafe','${askedDay}','20:00','23:00','Bunnik','utrecht','','',1,2,1,'Marit') RETURNING id`);
+  sql(`INSERT INTO evening_asks(request_id,workspace_id,asked_at,asked_by,deadline,fee_low,fee_high) VALUES(${askedRequest},${ws},unixepoch(),'Marit',unixepoch()+5*86400,30000,40000);
+    INSERT INTO notices(member_id,kind,day,what,created_at) SELECT id,'bemiddeling','${askedDay}','ask:${askedRequest}',unixepoch()*1000 FROM members WHERE workspace_id=${ws} AND tier='lid' AND removed_at IS NULL`);
   // An organiser's request through /avond, with its private code.
   // One real, playable release outside the listener's band. Set follows
   // before each trip so following from the player remains repeatable.

@@ -1143,11 +1143,23 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 	if s.sub(r, b.Slug, "/api/band/bemiddeling", &med) == http.StatusOK {
 		for _, raw := range med.Asks {
 			var a struct {
-				State string `json:"state"`
-				Again bool   `json:"again"`
+				State   string `json:"state"`
+				Again   bool   `json:"again"`
+				Confirm bool   `json:"confirm"`
+				Event   int64  `json:"event"`
+				Day     string `json:"day"`
 			}
-			if json.Unmarshal(raw, &a) == nil && (a.State == "open" || a.Again) {
+			if json.Unmarshal(raw, &a) != nil {
+				continue
+			}
+			if a.State == "open" || a.Again {
 				add(startTodo{Kind: "ask", Decide: med.May, Icon: "calendar", Title: "Bemiddeling: een avond", Href: "/vandaag", Ask: &startAsk{raw, med.May}})
+			}
+			// Chosen: the band's own line on the card waits for a lid
+			// (A1 1D), confirmed on the gig's page where the card is.
+			if a.Confirm && med.May {
+				add(startTodo{Kind: "regel", Decide: true, Icon: "check", Details: &startDetails{Day: a.Day}, Title: "Bevestig jullie regel",
+					Hint: "Bemiddeling · " + dayNL(a.Day, now), Href: fmt.Sprintf("/afspraak/%d", a.Event)})
 			}
 		}
 	}

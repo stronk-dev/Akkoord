@@ -1116,7 +1116,9 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 // sceneNoticeShown: a follow notice is shown while its (latest) release is
 // live and not hidden: a withdrawn release is never announced (nor pushed or
 // mailed, which read this list). An operator notice (opsnotices.go) only
-// while the person is still an admin.
+// while the person is still an admin. A mediation notice (mediation.go)
+// only while the person is still a mediator; a new request only while
+// nobody has called it yet.
 const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
  SELECT 1 FROM band_follows f WHERE f.workspace_id=n.workspace_id AND f.account_id=n.account_id AND f.via='aanhang')))
  AND (n.kind <> 'crew' OR EXISTS (
@@ -1159,7 +1161,9 @@ const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
             AND EXISTS (SELECT 1 FROM reports r WHERE r.plein_id=p.id AND ` + pleinWaitingSQL + ` AND coalesce(r.target_account, 0)!=n.account_id))
         ))
       )))
-    AND (n.kind <> 'server' OR EXISTS (SELECT 1 FROM accounts adm WHERE adm.id = n.account_id AND adm.admin_at IS NOT NULL))`
+    AND (n.kind <> 'server' OR EXISTS (SELECT 1 FROM accounts adm WHERE adm.id = n.account_id AND adm.admin_at IS NOT NULL))
+    AND (n.kind <> 'bemiddeling' OR (EXISTS (SELECT 1 FROM accounts med WHERE med.id = n.account_id AND med.mediator_at IS NOT NULL)
+      AND EXISTS (SELECT 1 FROM evening_requests er WHERE er.id = CAST(n.detail AS INTEGER) AND (n.what <> 'nieuw' OR (er.state = 'nieuw' AND er.deleted_at IS NULL)))))`
 
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
@@ -1227,6 +1231,8 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			continue
 		case "aanhang", "live", "release", "post", "rec", "release_comment": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
 			n.Following, n.Release, n.detail, n.OwnBand = following, release, detail, ownBand
+		case "bemiddeling":
+			n.detail = detail
 		case "digest":
 			if detail != "" {
 				json.Unmarshal([]byte(detail), &n.Lines)
@@ -1245,7 +1251,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				b.Home, b.HomeSlug = home, slug
 			}
 		}
-		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server | scene-vraag
+		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server | scene-vraag | scene-bemiddeling
 		b.Notice = n
 		out = append(out, b)
 	}
@@ -1257,6 +1263,12 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	visible := out[:0]
 	for i := range out {
 		n := &out[i].Notice
+		if n.Kind == "scene-bemiddeling" { // mediation.go: the request it is about, opened in Bemiddeling
+			n.Request, _ = strconv.ParseInt(n.detail, 10, 64)
+			n.Page, n.detail = "/bemiddeling?aanvraag="+n.detail, ""
+			visible = append(visible, out[i])
+			continue
+		}
 		if n.Kind == "scene-vraag" { // Vraag deze muzikant (musicianquestions.go): only that one came in
 			n.Page = "/ik/muzikantkaart#mkVragen"
 			visible = append(visible, out[i])

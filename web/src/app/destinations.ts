@@ -87,6 +87,8 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'scene-spotify') return '/ik/instellingen#diensten';
   if (n.kind === 'scene-server') return opsPath(n.what, n.band);
   if (n.kind === 'scene-vraag') return '/ik/muzikantkaart#mkVragen';
+  // Mediation (store/mediation.go): the mediator's request in Bemiddeling; the asked band's card on Vandaag.
+  if (n.kind === 'scene-bemiddeling') return n.request ? '/bemiddeling?aanvraag=' + n.request : '/bemiddeling';
   if (n.kind === 'scene-digest') return '/ik#week';
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   // Moved or cancelled: the day itself; a deleted event (no id) opens the day it was on.
@@ -102,6 +104,7 @@ export function noticePath(n: Destination): string {
   if (n.page && /^\/scene\/(?:plein|onderwerp)\/\d+$/.test(n.page)) return n.page + (n.message ? '#m' + n.message : '');
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';
   if (n.kind === 'opheffen') return '/band/instellingen#opheffen';
+  if (n.kind === 'bemiddeling') return '/vandaag';
   if (n.kind === 'leerlijst') return '/oefenen';
   // A bandmate filled in your answer (E12): your Kom je? on that day sheet.
   if (n.kind === 'invullen' && n.day) return eventPath(n.day, n.event);

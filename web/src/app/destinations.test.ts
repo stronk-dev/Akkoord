@@ -16,6 +16,10 @@ test('pick the exact destination before switching bands', () => {
   // Stil geworden: that member's card in Leden, with the day they were last seen.
   assert.equal(noticePath({kind:'stil', subject_id:12, day:'2027-01-02'}), '/band/leden?lid=12&stil=2027-01-02');
   assert.equal(noticePath({kind:'stil'}), '/band/leden');
+  // Mediation (A1 1D): the asked band answers on Vandaag; the mediator opens the request in Bemiddeling.
+  assert.equal(noticePath({kind:'bemiddeling', what:'ask', request:4, day:'2027-02-06'}), '/vandaag');
+  assert.equal(noticePath({kind:'scene-bemiddeling', what:'afgezegd', request:4}), '/bemiddeling?aanvraag=4');
+  assert.equal(noticePath({kind:'scene-bemiddeling', what:'nieuw'}), '/bemiddeling');
   assert.equal(noticePath({kind:'release', what:'aanhang', page:'/scene/bands/2/r/9'}), '/scene/bands/2/r/9');
   assert.equal(noticePath({kind:'release', what:'aanhang'}), '/band/bandpagina#uitgaven');
   assert.equal(noticePath({kind:'scene-credit', page:'/scene/bands/4/r/5'}), '/scene/bands/4/r/5');
