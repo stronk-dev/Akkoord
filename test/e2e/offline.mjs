@@ -171,11 +171,19 @@ try {
   check(await A.until(`return !!document.querySelector('#toast:not([hidden]) .grip-mine')&&document.getElementById('toast').textContent.includes('Welke blijft')`, 9000), 'back online: the clash is asked',
     await A.ev(`return document.getElementById('toast').textContent`));
   check(await serverC() === theirs, 'back online: the bandmate\'s grip is not overwritten', await serverC());
+  // Online now: the save chip says the pick waits for a choice, not for the network.
+  check(await A.until(`return edSaved.textContent==='Wacht op je keuze'&&edSaved.classList.contains('warn')`, 5000), 'back online: the save chip waits for your choice, not for a connection',
+    await A.ev(`return edSaved.textContent`));
   await shots('offline-grip-clash');
+  // The toast may be gone by now: the chip asks again.
+  await A.ev(`document.getElementById('toast').hidden=true`);
+  await A.click('#edSaved');
+  check(await A.until(`return !!document.querySelector('#toast:not([hidden]) .grip-mine')`, 5000), 'the save chip asks the clash again');
   await A.click('#toast .grip-mine');
   check(await A.until(`return (await (await fetch('/api/songs/${gid}')).json()).sheet.chords.find(g=>g.n==='C'&&!g.s)?.f?.join(',')===${JSON.stringify(JSON.parse(mine2 || 'null')?.join(','))}`, 9000), 'Mijn greep: my pick becomes the band\'s, by choice',
     await serverC());
   check(await A.until(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.songs.grips.'))`), 'the choice empties the queue');
+  check(await A.until(`return edSaved.textContent!=='Wacht op je keuze'&&!edSaved.classList.contains('warn')`, 5000), 'after the choice the save chip no longer waits', await A.ev(`return edSaved.textContent`));
 
   await A.go('/ik/instellingen');
   await A.click('[data-ik=clearOffline]');

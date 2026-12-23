@@ -215,6 +215,8 @@ export const dashboardStyle=netCheckStyle+`
 #admSetup>details>h4{margin:16px 0 0;font-size:15px}
 #admSetup [data-advanced-line]{margin-top:12px}
 #admSetup [data-basis] .admcard{border-width:2px}
+#admSetup .bgmore{flex:none;min-width:44px;min-height:44px;display:inline-grid;place-items:center;padding:0}
+#admSetup .bgmore svg{width:20px;height:20px}
 #admSetup [data-proxy-status]:empty{display:none}
 #admSetup li [data-setup-action]{margin-top:6px;display:inline-flex;align-items:center;gap:6px;min-height:40px;max-width:100%}
 .admsetup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
