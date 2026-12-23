@@ -45,7 +45,21 @@ const look = p => p.ev(`const d=document.querySelector('#appTour');if(!d)return 
   return {step:d.dataset.step,path:location.pathname+location.search,title:d.querySelector('#tourTitle')?.textContent,anchor:d.dataset.anchor,
     ring:!!r,box:r?[r.left,r.top,r.width,r.height].map(Math.round).join():'',hit:desc(hit),view:hit?.closest('.view')?.id||'',
     real:!hit||!!hit.closest(${JSON.stringify(REAL)}),inOwn:!!hit?.closest('[data-vb-frame],.vbframe'),
-    own:own.map(desc),last:d.querySelector('[data-next]')?.dataset.fw==='done'}`);
+    own:own.map(desc),last:d.querySelector('[data-next]')?.dataset.fw==='done',
+    // F23: the ring never runs into the app's header (a control under the header keeps its ring below it).
+    head:(()=>{const h=document.querySelector('header.top')?.getBoundingClientRect();return h&&h.height&&h.bottom>0?Math.round(h.bottom):0})(),
+    // A ringed control of the app bar or the rail itself (kijk steps make the page inert, so hit testing finds
+    // nothing there): the ring's centre lies in the header or the rail.
+    ringTop:r?Math.round(r.top):null,chrome:!!r&&[...document.querySelectorAll('header.top,nav.rail')].some(e=>{const k=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return k.width&&x>=k.left&&x<=k.right&&y>=k.top&&y<=k.bottom}),
+    // F23: nothing of the card is cut off: every button it shows is inside the card, its scroll box and the screen.
+    cut:[...d.querySelectorAll('.tourCard button')].filter(b=>b.getClientRects().length&&!b.closest('[hidden]')&&getComputedStyle(b).visibility!=='hidden').filter(b=>{
+      const k=b.getBoundingClientRect(),box=[b.closest('.tcBody'),b.closest('.tourCard')].filter(Boolean).map(e=>e.getBoundingClientRect());
+      return [...box,{left:0,top:0,right:innerWidth,bottom:innerHeight}].some(c=>k.top<c.top-1||k.bottom>c.bottom+1||k.left<c.left-1||k.right>c.right+1)}).map(b=>b.textContent.trim()),
+    // F23: Wat komt waar on a phone: the column's name on one line, not squeezed over three.
+    ntHead:(()=>{const th=document.querySelector('.view.active #ntGrid thead th:nth-child(2)');if(!th)return null;const n=th.firstChild;if(!n||n.nodeType!==3)return null;
+      const rg=document.createRange();rg.selectNodeContents(n);return new Set([...rg.getClientRects()].filter(x=>x.width>1).map(x=>Math.round(x.top))).size})(),
+    inAdd:(()=>{const a=document.querySelector('.view.active #sAdd')?.getBoundingClientRect();if(!r||!a||!a.width)return false;const x=a.left+a.width/2,y=a.top+a.height/2;
+      return x>r.left&&x<r.right&&y>r.top&&y<r.bottom&&r.width*r.height<4*(a.width+12)*(a.height+12)})()}`);
 
 async function open(p, id) {
   await p.go('/hulp');
@@ -74,6 +88,11 @@ async function walk(p, w, id, label) {
     if (shots) appendFileSync(`${shots}/echt-steps.jsonl`, JSON.stringify({ label, w, ...s }) + '\n');
     check(s.ring && s.real && !s.inOwn, `${label} ${w} ${s.step} (${s.title}): the ring stands on the real page (${s.hit} in ${s.view || 'shell'})`, s);
     check(s.own.length === 0, `${label} ${w} ${s.step}: the example layer drew nothing of its own (only the Voorbeeld label and the strip)`, s.own);
+    if (s.ring && s.head && !s.chrome) check(s.ringTop >= s.head - 1, `${label} ${w} ${s.step}: the ring stays below the app header`, [s.ringTop, s.head, s.hit]);
+    check(!s.cut.length, `${label} ${w} ${s.step}: no button of the step card is cut off`, s.cut);
+    if (s.anchor === 'account-meldingen' && w === 390) check(s.ntHead === 1, `${label} ${w} ${s.step}: Wat komt waar keeps its column name on one line`, s.ntHead);
+    // The text says + Liedje → Voorstellen: on a phone the ring stands on + Liedje at the top of the list, not on a row scrolled half under the header.
+    if (s.step === 'kiezen.0' && w === 390) check(s.inAdd, `${label} ${w} kiezen.0: the ring stands on + Liedje, as the text says`, s.hit);
     if (shots) await p.shot(`${shots}/echt-${label}-${w}-${s.step.replace('.', '-')}.png`);
     await p.ev(`document.querySelector('#appTour [data-next]')?.click()`);
     if (s.last) break;
@@ -175,6 +194,15 @@ try {
     for (const id of LID) if (!ONLYCH.length || ONLYCH.includes(id)) await walk(A, w, id, 'leeg');
     await B.size(w, w === 390 ? 844 : 900);
     for (const id of ['kiezen', 'liedblad', 'set', 'opnemen', 'plannen', 'optreden', 'hoognodige']) if (!ONLYCH.length || ONLYCH.includes(id)) await walk(B, w, id, 'vol');
+  }
+  // The visual review (F23): the chapters whose screens changed, again in the dark theme.
+  if (shots) for (const w of [390, 1440]) {
+    for (const p of [A, B]) {
+      await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+      await p.size(w, w === 390 ? 844 : 900);
+    }
+    for (const id of ['kiezen', 'liedblad', 'avond', 'account']) await walk(A, w, id, 'leegdark');
+    for (const id of ['kiezen', 'liedblad']) await walk(B, w, id, 'voldark');
   }
 } catch (e) { finish(e); process.exit(1) }
 finish();

@@ -333,7 +333,8 @@ export function wireNotify(root: HTMLElement, redraw: () => void, refreshDevices
 .ntgrid[data-devoff] td:nth-child(2) input{opacity:.45}
 .ntgrid thead button{margin-top:4px}
 .ntfoot{display:flex;gap:6px;align-items:flex-start;margin:8px 0 0}
-@media(max-width:480px){.ntgrid thead th{width:82px;font-size:13px}.ntgrid{font-size:13px}}`;
+/* A phone: the column's name on one line, its state below it and Aanzetten under that (F23: at 82 px "Dit apparaat" broke over two lines beside a squeezed button). */
+@media(max-width:480px){.ntgrid thead th{width:100px;font-size:13px}.ntgrid thead th:not(.ntk){white-space:nowrap}.ntgrid thead th .sm{display:block;margin:4px auto 0;white-space:normal}.ntgrid{font-size:13px}}`;
     document.head.append(s);
   }
   root.addEventListener('change', async e => {
