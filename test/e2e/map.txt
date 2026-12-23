@@ -2749,3 +2749,9 @@ web/src/app/grepen.ts           proberen
 web/src/app/bronnen.ts          proberen
 web/src/app/versions.ts         proberen
 web/src/app/changeproposal.ts   proberen
+test/e2e/opmerking.mjs          SELF
+web/src/app/remarkmarks.ts      opmerking songs pen kant editview reach
+web/src/app/remarkpop.ts        opmerking songs kant reach
+web/src/song/remarkanchor.ts    opmerking
+web/src/app/songs.ts            opmerking
+web/src/app/recordings.ts       opmerking
