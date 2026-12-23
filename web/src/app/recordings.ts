@@ -3094,6 +3094,17 @@ export async function playLastTake(t: LastTake) {
   if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return }
   P.loadRec(toP(g.j)); P.setLoop(null); P.seek(t.start); P.setUntil(t.end); P.play();
 }
+/** Speel hier (G25 B5, Q4): a remark's stretch of a take in the dock: a range loops until
+ *  stopped, a moment plays from just before it. false: the take could not be loaded. */
+export async function loopTake(rec: number, at: number, end?: number): Promise<boolean> {
+  const g = await api<Rec>('GET', `/api/recordings/${rec}`);
+  if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return false }
+  P.loadRec(toP(g.j));
+  if (end !== undefined && end > at + 0.2) { P.setLoop({ start: at, end }); P.seek(at) }
+  else { P.setLoop(null); P.seek(Math.max(0, at - 2)) }
+  P.setUntil(null); P.play();
+  return true;
+}
 /** Redraw when the player starts or stops. */
 export const onPlayerState = (f: () => void) => P.onPlayer(e => { if (e === 'state') f() });
 /** Bronnen's Luisteren part for the song in the bar (songs.ts composes the panel): links, takes, tracks. */
