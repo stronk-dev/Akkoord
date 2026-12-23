@@ -17,7 +17,9 @@ export function openChords(threads: Thread[], me: number, now: number) {
     const s = state(thread);
     if (!s || thread.decision?.muted) continue;
     const deadline = thread.decision?.deadline || 0;
-    if (s === 'open') {
+    // Silence counts nothing (23 Dec 2026): a song proposal takes votes until
+    // someone carries it out or closes it, whatever its standing.
+    if (s === 'open' || (!thread.decision && !thread.closed_at)) {
       const waiting = (!deadline || deadline > now) && !thread.votes?.some(v => v.member === me)
         && (!thread.waiting || thread.waiting.some(v => v.member === me));
       open.push({ thread, waiting, deadline, decided: 0, status: 'open' });

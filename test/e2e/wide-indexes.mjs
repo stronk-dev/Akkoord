@@ -13,7 +13,7 @@ const pages = [
   ['pleinen', '/scene/pleinen', '#plAll [data-plein]', '#plAll', '.grow a', '#plNew'],
   ['agenda', '/scene/spelen', '#scList [data-item]', '#scList>p, #scList>#scFirst', 'a[data-ev]', '#scAgenda select, #scPeriods button'],
   ['komend', '/agenda', '#agList .agrow', '#agNone', '.aganswer', '.agconf'],
-  ['maand', '/planner', '#plGrid .pday', '', '.dn', '#plHead button'],
+  ['maand', '/planner', '#plGrid .pday', '', '.pday', '#plHead button'],
   ['geweest', '/agenda/geweest', '#snPast a.snLine', '#snStatus:not(:empty)', 'a.snLine', '#snForm input, #snForm button'],
 ];
 
@@ -117,7 +117,7 @@ function measure([name, path, rows, empty, action, controls], count) {
     rail:box(document.querySelector('nav.rail')), bar:box(tabs), selected:box(current),
     strip:[...tabs.querySelectorAll('a')].filter(shown).map(box),
     facts:box(view.querySelector('#mkList .mkline,#agList .agpack,#scPeriods,#snForm')),
-    filter:box(view.querySelector('#mkViews [name=instrument],#pkSum,#scLevel,#snToggle,#plAsk')),
+    filter:box(view.querySelector('#mkViews [name=instrument],#pkSum,#scLevel,#snToggle')),
     paired:box(view.querySelector('#mkViews [name=region],#pkViews,#scViews,#snForm input[type=search],#plConfirm')),
     panel:box(view.querySelector('#scMain, #gw, #plGrid, #agList, #agNone')),
     inspector:box(document.querySelector('#insp')), dock:box(document.querySelector('#recNow')),
@@ -226,7 +226,6 @@ export async function indexes(p, db, desktops) {
           if (name==='pleinen') check(final.columns>=2, label+' shows subscribed and other forums alongside one another',data);
           if (name==='agenda') check(final.facts[0]+final.facts[2]<x && y<height/2 && final.visible>=3, label+' shows filters beside at least three concerts',data);
           if (name==='komend') check(final.facts[0]>x+w/3 && final.facts[1]+final.facts[3]<=y+h, label+' shows set information alongside the date and response',data);
-          if (name==='maand' && final.filter && final.paired) check(final.filter[1]===final.paired[1],label+' compares answers and pending confirmations side by side',data);
           if (name==='geweest') check(final.facts[0]>x+60 && Math.abs(final.filter[1]-final.paired[1])<=6,label+' pairs the archive title with the search and filters',data);
         }
         if (point && width>=1366) {

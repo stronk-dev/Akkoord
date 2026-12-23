@@ -153,7 +153,7 @@ export async function openBook(opener?: HTMLElement | null) {
     const c = CATALOGUE.find(x => x.id === id)!, ch = chapter(id)!, ok = done.has(id);
     return `<button type="button" class="tbRow${ok ? ' done' : ''}" data-chapter="${id}">${icon(c.icon)}<span class="tbName">${esc(nameOf(id))}</span>`
       + `<span class="tbSteps small">${esc(tn('tour.bookSteps', ch.steps.length))}</span>`
-      + `${ok ? `<span class="tbDone">${icon('check')}<span class="vh">${esc(t('tour.bookDone'))}</span></span>` : ''}</button>`;
+      + `${ok ? `<span class="tbDone">${icon('check')}<span class="vh">${esc(t('tour.bookDone'))}</span></span>` : ''}<span class="tbGo" aria-hidden="true">${icon('right')}</span></button>`;
   };
   const { dialog: d, show } = formDialog('panel');
   d.id = 'tourBook';
