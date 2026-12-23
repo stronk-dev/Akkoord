@@ -98,13 +98,31 @@ try{
     // "events") and finds Nu live on Vandaag: one tap Kijken opens the player.
     const told=(await (await b.ev(`return fetch('/api/notices').then(r=>r.json())`))).filter(n=>n.kind==='scene-live'&&n.what==='broadcast');
     check(told.length===1&&told[0].page==='/live/'+id&&told[0].alert?.kind==='events'&&told[0].alert?.body==='Avondband is nu live'&&!told[0].following,w+' own band notice for a lid without a follow, once, under events',told);
-    await b.go('/');
     const watch=`#tLive #tLiveWatch[href="/live/${id}"]`;
-    check(await visible(b,watch),w+' Vandaag shows Nu live with Kijken');
-    await shot(b,'vandaag-nulive',w);
-    const tileBox=await b.ev(`const t=document.querySelector('#tLive'),a=t.querySelector('#tLiveWatch'),r=a.getBoundingClientRect();
-      return {text:t.textContent.replace(/\\s+/g,' ').trim(),h:r.height,top:r.top,bottom:r.bottom,vh:innerHeight,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fit:document.documentElement.scrollWidth<=innerWidth+1}`);
-    check(/Nu live/.test(tileBox.text)&&/Avondband/.test(tileBox.text)&&/Begonnen/.test(tileBox.text)&&tileBox.h>=44&&tileBox.top>=0&&tileBox.bottom<=tileBox.vh&&tileBox.hit&&tileBox.fit,w+' Nu live is in view, its Kijken a full target',tileBox);
+    // S58: the rehearsal's own appointment window (three hours before its
+    // start until four after, UX §4af) must not push Nu live below the first
+    // screen. Pin the start both ways, so the check does not depend on the
+    // hour the runner happens to run at.
+    const inside=sql("SELECT strftime('%H:%M','now','localtime')");
+    const outside=sql("SELECT CASE WHEN strftime('%H:%M','now','localtime')>='04:10' THEN strftime('%H:%M','now','localtime','-245 minutes') ELSE strftime('%H:%M','now','localtime','+185 minutes') END");
+    for(const [when,start] of [['inside the window',inside],['outside the window',outside]]){
+      sql(`UPDATE events SET start='${start}' WHERE id=${event}`);
+      await b.go('/');
+      const st=await b.ev(`const s=await (await fetch('/api/me/start')).json();return {appt:s.widgets.some(x=>x.id==='straks'&&x.r===0),first:s.widgets[0]?.id}`);
+      check(st.appt===when.startsWith('inside'),w+' rehearsal pinned '+when,st);
+      check(st.first==='live',w+' Nu live leads Vandaag '+when,st);
+      check(await visible(b,watch),w+' Vandaag shows Nu live with Kijken '+when);
+      await shot(b,'vandaag-nulive-'+when.split(' ')[0],w);
+      const tileBox=await b.ev(`const t=document.querySelector('#tLive'),a=t.querySelector('#tLiveWatch'),r=a.getBoundingClientRect();
+        return {text:t.textContent.replace(/\\s+/g,' ').trim(),h:r.height,top:r.top,bottom:r.bottom,vh:innerHeight,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fit:document.documentElement.scrollWidth<=innerWidth+1}`);
+      check(/Nu live/.test(tileBox.text)&&/Avondband/.test(tileBox.text)&&/Begonnen/.test(tileBox.text)&&tileBox.h>=44&&tileBox.top>=0&&tileBox.bottom<=tileBox.vh&&tileBox.hit&&tileBox.fit,w+' Nu live is in view, its Kijken a full target, '+when,tileBox);
+      if(when.startsWith('inside')){
+        // Straks stays right under it.
+        const order=await b.ev(`const ids=[...document.querySelectorAll('[data-w]')].filter(e=>e.offsetWidth).sort((x,y)=>{const a=x.getBoundingClientRect(),b=y.getBoundingClientRect();return a.top-b.top||a.left-b.left}).map(e=>e.dataset.w);return ids.slice(0,2).join(',')`);
+        check(order==='live,straks',w+' Straks follows Nu live in its window',order);
+      }
+    }
+    sql(`UPDATE events SET start=NULL WHERE id=${event}`);
     await shot(b,'vandaag',w);
     await b.click(watch);
     check(await b.until(`return location.pathname.endsWith('/live/${id}')&&!!document.querySelector('#vLive')`,9000),w+' one tap from Vandaag opens the player');
