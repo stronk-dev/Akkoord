@@ -4,8 +4,9 @@ import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n
 //   /band                    Overzicht    tiles (bandoverzicht.ts): Klaar voor {dag}?, Leden (the faces), Dit jaar,
 //                                         Releases and Plan en opslag; then #kroniek: the band's timeline (lineup.ts)
 //   /band/leden              Leden        #wacht (departures, In memoriam, requests, approvals, reclaims),
-//                                         #ledenlijst, #uitnodigen (invite, active links, Iemand zoeken),
-//                                         #afspraken (Bandregels) and #leerlijst (lineup.ts)
+//                                         #ledenlijst with #uitnodigen, #links (active links, Iemand zoeken),
+//                                         #bezetting (Wie speelt wat), #vastecrew, #afspraken (Bandregels)
+//                                         and #leerlijst (lineup.ts)
 //   /band/bandpagina         Bandpagina   everything others see: #kanaal (the way to the band's channel,
 //                                         kanaal.ts), #uitgaven (releases.ts), the band page edited in
 //                                         place (bandpage.ts; #overdeband is its hero: logo, photo, bio) and #gevonden (bandgids, repertoire overlap,
@@ -463,7 +464,8 @@ function overviewPane(me: NonNullable<typeof app.me>) {
 }
 
 /** Bandpagina → Over de band: logo and bio, and the form to change them. */
-/** Leden: what waits, the members, inviting and finding, then Afspraken and Leerlijst (own sections). */
+/** Leden (UX §4ad, persona audit 23 Dec): what waits, the members with inviting, links and finding, then who plays
+ *  what and the standing crew, then Afspraken and Leerlijst (own sections). R1 opens it to see or invite people. */
 function ledenPane(me: NonNullable<typeof app.me>) {
   const lid = may('beheer');
   // Solo of duo (E95): the invite opens on Invaller, for someone hired for a gig.
@@ -471,8 +473,8 @@ function ledenPane(me: NonNullable<typeof app.me>) {
   return `<nav class="jlinks lnjump" aria-label="${uiAttribute('uiBand.naarEenDeelVanLeden')}">
       <a class="btn sm" href="/band/leden#wacht">${uiText('bandset.waiting')}</a>
       <a class="btn sm" href="/band/leden#ledenlijst">${uiText('bandtab.leden')}</a>
-      <a class="btn sm" href="/band/leden#bezetting">${uiText('firstday.standing')}</a>
       <a class="btn sm" href="/band/leden#links">${lid ? uiText('uiBand.linksEnZoeken') : uiText('uiBand.iemandZoeken')}</a>
+      <a class="btn sm" href="/band/leden#bezetting">${uiText('firstday.standing')}</a>
       <a class="btn sm" href="/band/leden#afspraken">${uiText('search.events')}</a>
       <a class="btn sm" href="/band/leden#leerlijst">${uiText('bandset.learn')}</a>
     </nav>
@@ -483,8 +485,6 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       <div id="approvals" aria-live="polite" hidden></div>
       <div id="reclaims" aria-live="polite" hidden></div>
     </section>
-    <section id="bezetting" aria-labelledby="bezettingH"><h3 id="bezettingH">${icon('people')} ${uiText('firstday.fixedLine')}</h3><div id="bLineup"></div></section>
-    ${lid?`<section id="vastecrew" aria-labelledby="crewSeatsHead"><h3 id="crewSeatsHead">${icon('people')} ${uiText('crewSeat.title')}</h3><div id="bCrewSeats"></div></section>`:''}
     <section id="ledenlijst"  aria-labelledby="ledenlijstH"><h3 id="ledenlijstH">${icon('people')} ${uiText('bandtab.leden')}</h3>
     <p class="small">${uiText('uiBand.tikOpIemandVoorHet')}${lid ? uiText('uiBand.soortLidEinddatumVertrekOf') : ''}.</p>
     ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite" data-tour="uitnodigen">
@@ -519,7 +519,9 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     ${lid ? `<div class="lnblock" id="lnLinks"><h4>${uiText('bandset.links')}</h4>
     <p class="small">${uiText('uiBand.uitnodigingenDeellinksEnApparaatcodesDie')}</p>
     <div id="activeLinks"></div></div>` : ''}
-    <section id="lnPrikbord" class="lnprik" hidden></section></section>`;
+    <section id="lnPrikbord" class="lnprik" hidden></section></section>
+    <section id="bezetting" aria-labelledby="bezettingH"><h3 id="bezettingH">${icon('people')} ${uiText('firstday.fixedLine')}</h3><div id="bLineup"></div></section>
+    ${lid?`<section id="vastecrew" aria-labelledby="crewSeatsHead"><h3 id="crewSeatsHead">${icon('people')} ${uiText('crewSeat.title')}</h3><div id="bCrewSeats"></div></section>`:''}`;
 }
 
 /** Instellingen → Toegang: who decides (store/tiers.go). */
@@ -749,7 +751,7 @@ function bandCss() {
 #bBand:not(:has(#wacht > div:not([hidden]))) #wacht,#bBand:not(:has(#wacht > div:not([hidden]))) .lnjump a[href$="#wacht"]{display:none}
 #bBand .lnwacht{border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;margin-bottom:14px;background:color-mix(in srgb,var(--sup) 6%,transparent)}
 #bBand .lnwacht > div > h3{font-size:15px;margin:12px 0 4px}
-#bBand #ledenlijst,#bBand #uitnodigen,#bBand #links{scroll-margin-top:8px}
+#bBand #ledenlijst,#bBand #uitnodigen,#bBand #links,#bBand #bezetting,#bBand #vastecrew{scroll-margin-top:8px}
 #bBand .lninv{border:1px dashed var(--line);border-radius:12px;padding:8px 10px;margin:4px 0 8px;display:grid;gap:4px}
 #bBand .lninvrow{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
 #bBand .lnplus{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--card);color:var(--accent-text,var(--acc));flex:none}

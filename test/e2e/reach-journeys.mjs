@@ -761,7 +761,7 @@ export const JOURNEYS = c => {
     J('lid-offline', 'lid', 'rare', 'phone', 'Keep the songs on this phone for offline', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Dit apparaat',
       steps: inst('dit-apparaat'), goal: '[data-row=offline]' }),
     // P58: the pen draws on the sheet with 0 taps (pen.mjs); switching that off, or the two-finger undo, is a rare setting.
-    J('lid-pen', 'lid', 'rare', 'desk', 'Stop the pen drawing right away (Pen settings)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Weergave → Pen', act: true,
+    J('lid-pen', 'lid', 'rare', 'desk', 'Stop the pen drawing right away (Pen settings)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Weergave → Pen (once a pen touched this device)', act: true, prep: c.penSeen,
       steps: inst('weergave', 'f-penDraw'), goal: '[data-set=penDraw]' }),
     J('lid-video-zuinig', 'lid', 'rare', 'phone', 'Prefer smaller session videos on this phone', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Luisteren → Zuinig afspelen', act: true,
