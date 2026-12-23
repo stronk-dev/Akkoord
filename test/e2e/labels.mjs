@@ -21,17 +21,18 @@ export const clipped = sel => `const root=document.querySelector(${JSON.stringif
 
 /** Wrapped: every visible button inside `sel` whose own text runs over more
  * than one line (each text node is measured on its own, so a title above a
- * small hint is fine). */
+ * small hint is fine). A button marked data-lines="2" was made for a label
+ * of two lines (a text-only button in the two-row desk bar, S41). */
 export const wrapped = sel => `const root=document.querySelector(${JSON.stringify(sel)});if(!root)return ['no '+${JSON.stringify(sel)}];
   const out=[];
   for(const b of root.querySelectorAll('button')){
     if(!b.getClientRects().length||b.closest('[hidden]'))continue;
-    const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);let n;
+    const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT),max=+(b.dataset.lines||1);let n;
     while((n=w.nextNode())){
       if(!n.textContent.trim())continue;
       const r=document.createRange();r.selectNodeContents(n);
       const tops=new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top)));
-      if(tops.size>1){out.push((b.id||b.className||b.dataset.a||'')+':'+n.textContent.trim()+':'+tops.size+' lines in '+Math.round(b.getBoundingClientRect().width));break}
+      if(tops.size>max){out.push((b.id||b.className||b.dataset.a||'')+':'+n.textContent.trim()+':'+tops.size+' lines in '+Math.round(b.getBoundingClientRect().width));break}
     }
   }
   return out`;

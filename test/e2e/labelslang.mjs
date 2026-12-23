@@ -4,8 +4,8 @@
 // off by its box, no one-line button label broken over two lines. Screens:
 // the Podium desk bar (alone, leading Samen, Wissel open) at 1221, 1280 and
 // 1440; the phone stage sheet (Meer) at 390, alone and leading; the planner
-// head, the Vandaag tiles, the set page and Beheer overzicht at 390, 1221,
-// 1280 and 1440. Every control stays where it is (no control moves into a
+// head, the Vandaag tiles, the set page, Beheer overzicht and the side rail
+// (the bottom bar on a phone) at 390, 1221, 1280 and 1440. Every control stays where it is (no control moves into a
 // menu); a long word may break with a hyphen or a label may take two lines
 // only where its box was made for that. Screens in each language at those
 // widths, light and dark, when E2E_SHOTS is set.
@@ -34,8 +34,11 @@ async function shot(name) {
 async function labels(sel, what, one = true) {
   const cut = await p.ev(clipped(sel)), wrap = one ? await p.ev(wrapped(sel)) : [];
   check(!cut.length && !wrap.length, `${lang} ${what}: every label whole${one ? ' and on one line' : ''}`, { cut, wrap });
+  if (cut.some(c => c.startsWith(sel.slice(1) + ':'))) console.log('FAIL   wider than ' + sel + ': ' + await p.ev(`const r=document.querySelector(${JSON.stringify(sel)}),R=r.getBoundingClientRect().left+r.clientWidth;return [...r.querySelectorAll('*')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>R+1).slice(0,6).map(e=>(e.id||e.className||e.tagName)+'@'+Math.round(e.getBoundingClientRect().right)).join(' ')`));
   if (cut.length && sel.startsWith('#stage')) for (const part of (await p.ev(widths(sel === '#stageTools' ? '#stageStrip' : sel))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths: ' + part.trim());
 }
+// The admin grant notice from the CLI: seen, so it covers no bar in the screens.
+const seen = () => p.ev(`for(let i=0;i<10;i++){const b=document.querySelector('#secAlerts [data-all]')||document.querySelector('#secAlerts [data-seen]:not([data-go]):not([data-second-way])');if(!b)break;b.click()}`);
 async function resize(w) { await p.size(w, height(w)); await sleep(300) }
 async function choose(l) {
   await p.go('/ik/instellingen#weergave');
@@ -66,6 +69,7 @@ try {
     await resize(1440);
     await p.go('/setlijsten/' + set.id);
     await p.until("return !!document.querySelector('#lMain [data-a=playall]')", 12000);
+    await seen();
     await p.click('#lMain [data-a=playall]');
     check(await p.until("return !stage.hidden&&stageQ.textContent.startsWith('1/')"), `${l}: the set runs on Podium`);
     for (const w of WIDE) {
@@ -118,9 +122,11 @@ try {
       await resize(1440);
       await p.go(path);
       check(await p.until(`return ${ready}`, 12000), `${l}: ${what} drawn`);
+      await seen();
       for (const w of ALL) {
         await resize(w);
         await labels(sel, `${what} at ${w}`);
+        if (name === 'planner') await labels('nav.rail', `${w < 701 ? 'bottom bar' : 'side rail'} at ${w}`);
         await shot(`${name}-${w}`);
       }
     }
