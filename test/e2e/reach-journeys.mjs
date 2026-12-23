@@ -522,6 +522,12 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('.cvf [data-a=announce]')], goal: '.cvf.ann .cvsend' }),
     J('lid-mute-channel', 'lid', 'rare', 'desk', 'Silence a noisy channel; @mentions and Mededelingen still reach me', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Overleg → the channel → Meldingen → Stil or Ook vermeldingen stil (per band: Ik → Instellingen → Meldingen instellen → Bandgesprekken stil)', act: true,
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('#tMute')], goal: { t: '^Stil', in: '.pop', sel: '[role=menuitem]' } }),
+    // S82 (G25 B2): listening back to Thursday's take on a phone, a lid marks "deze 2e stem hier": the composer under the
+    // take's lane is there on arrival, labelled with the playhead time, with Van and Tot for a stretch.
+    J('lid-take-comment', 'lid', 'weekly', 'phone', 'Say something about a stretch of a take while it plays ("deze 2e stem hier")', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3,
+      home: 'The take → the composer under its lane (Opmerking bij 1:12…, Van and Tot)',
+      steps: [...songTakes(), takePage], goal: '#rCf > form.rcbar textarea[placeholder^="Opmerking bij"]',
+      trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {

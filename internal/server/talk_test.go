@@ -23,6 +23,7 @@ type msgRes struct {
 	Band      string
 	Parent    int64
 	At        *float64
+	End       *float64
 	Deleted   bool
 	Quote     *store.Quote
 	Reactions []store.Reaction
@@ -327,6 +328,21 @@ func TestCardsFollowDataAndVisibility(t *testing.T) {
 	a.do("GET", "/api/recordings/"+itoa(rec.ID)+"/comments", nil, &cms)
 	if len(cms) != 1 || cms[0].At != 31.5 {
 		t.Fatalf("old comments endpoint over the conversation = %+v", cms)
+	}
+	// A range on the take's lane (S82, "deze 2e stem hier"): at and end in seconds, the end
+	// after the start; a reply sits at its comment's range.
+	code, rg := post(t, b, rc.ID, map[string]any{"text": "deze 2e stem hier", "at": 48, "end": 64.25})
+	if code != 201 || rg.At == nil || *rg.At != 48 || rg.End == nil || *rg.End != 64.25 {
+		t.Fatalf("range = %d %+v", code, rg)
+	}
+	if code, rr := post(t, b, rc.ID, map[string]any{"text": "een terts lager", "parent": rg.ID}); code != 201 || rr.End == nil || *rr.End != 64.25 || *rr.At != 48 {
+		t.Fatalf("reply to a range = %d %+v", code, rr)
+	}
+	if code, _ := post(t, b, rc.ID, map[string]any{"text": "achterstevoren", "at": 30, "end": 20}); code != 400 {
+		t.Fatalf("end before the start = %d", code)
+	}
+	if code, _ := post(t, b, rc.ID, map[string]any{"text": "alleen een eind", "end": 20}); code != 400 {
+		t.Fatalf("end without a start = %d", code)
 	}
 	if code := x.do("POST", "/api/recordings/"+itoa(rec.ID)+"/conv", nil, nil); code != 404 {
 		t.Fatalf("other band opens recording discussion = %d", code)
