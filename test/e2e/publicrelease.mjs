@@ -279,6 +279,41 @@ try {
   }
   await V.send('Emulation.setEmulatedMedia', { media: '', features: [] });
   await V.size(1280, 900);
+  // Every part ticked, with a bio, a group photo, a logo and a stage plot: the full kit, reachable to its end.
+  await A.ev(`const H={'Content-Type':'application/json','X-Akkoord':'1'};
+    await fetch('/api/band',{method:'PATCH',headers:H,body:JSON.stringify({bio:'Wij spelen eigen liedjes over de nacht en de stad.\nVier mensen, akoestisch en elektrisch.'})});
+    const c=document.createElement('canvas');c.width=640;c.height=480;const g=c.getContext('2d');g.fillStyle='#3a6b5e';g.fillRect(0,0,640,480);g.fillStyle='#ffc071';g.beginPath();g.arc(320,240,150,0,7);g.fill();
+    const jpg=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+    await fetch('/api/band/photo',{method:'PUT',headers:{'Content-Type':'image/jpeg','X-Akkoord':'1'},body:jpg});
+    const l=document.createElement('canvas');l.width=l.height=256;const lg=l.getContext('2d');lg.fillStyle='#172523';lg.fillRect(0,0,256,256);lg.fillStyle='#ff744e';lg.font='bold 120px sans-serif';lg.fillText('L',90,170);
+    await fetch('/api/band/logo',{method:'PUT',headers:{'Content-Type':'image/png','X-Akkoord':'1'},body:await new Promise(r=>l.toBlob(r,'image/png'))});
+    await fetch('/api/planner/roles',{method:'PUT',headers:H,body:JSON.stringify({roles:['zang','gitaar']})});
+    await fetch('/api/stageplot',{method:'PUT',headers:H,body:JSON.stringify({rev:0,body:{auto:true,items:[{k:'drums',x:50,y:20}],inputs:[{ch:1,src:'Zang',mic:'SM58'},{ch:2,src:'Akoestische gitaar',mic:'DI'}],note:'Twee monitoren, één voor zang.'}})});
+    return 1`);
+  await A.ev(req('PUT', '/api/band/presskit', { on: true, bio: true, photos: true, tracks: true, live: true, plot: true, contact: true, contact_text: 'Boekingen: bel de band, boek@lantaarn.example' }));
+  await plain(V, `/p/${slug}/perskit`);
+  check(await V.until(`return !!document.querySelector('#kitBio')&&!!document.querySelector('#kitPhotos img')&&!!document.querySelector('#kitPlot .stage')&&!!document.querySelector('#kitDownloads a[download]')`), 'press kit with every part: bio, photo and logo with downloads, the stage plot');
+  check(!(await V.ev(`return document.getElementById('kitPlot').innerText`)).includes('Anna'), 'press kit: the stage plot names roles, not Anna');
+  if (SHOTS) for (const [w, h] of [[1440, 1000], [390, 844]]) {
+    await V.send('Page.bringToFront');
+    await V.size(w, h);
+    await sleep(300);
+    await V.ev(`scrollTo(0,0)`);
+    check(await V.ev(fits), `full press kit fits at ${w}`);
+    await V.shot(`${SHOTS}/perskit-full-${w}.png`);
+    const full = await V.send('Page.getLayoutMetrics');
+    await V.size(w, Math.min(6000, Math.ceil(full.cssContentSize?.height ?? h)));
+    await sleep(300);
+    await V.shot(`${SHOTS}/perskit-full-long-${w}.png`);
+    await V.size(w, h);
+    check(await V.ev(`const a=document.getElementById('kitPage');a.scrollIntoView({block:'end'});const r=a.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.height>=44&&!!e&&a.contains(e)`), `full press kit: the last link reachable and tappable at ${w}`);
+  }
+  await V.size(1000, 1300);
+  await V.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await sleep(200);
+  if (SHOTS) { const pdf = await V.send('Page.printToPDF', { printBackground: false }); (await import('node:fs')).writeFileSync(`${SHOTS}/perskit-full-print.pdf`, Buffer.from(pdf.data, 'base64')) }
+  await V.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await V.size(1280, 900);
 
   // The feed: an item with an enclosure that plays.
   const feed = await (await get(`/p/${slug}/feed.rss`)).text();

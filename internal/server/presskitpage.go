@@ -97,7 +97,9 @@ svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stro
  .hero .lg{box-shadow:none}
  audio,.dl,.foot,.noprint,.langs{display:none!important}
  .printurl{display:block;margin-top:8pt;font-size:10pt}
- .rel a:after,.lives a:after,.contact a:after{content:" " attr(href);font-weight:400;font-size:9pt;color:#333;overflow-wrap:anywhere}
+ .rel a,.lives a,.contact a{display:block;min-height:0;text-decoration:none}
+ .rel a:after,.lives a:after,.contact a:after{content:attr(href);display:block;font-weight:400;font-size:9pt;color:#333;overflow-wrap:anywhere}
+ .btn.pri{background:none;color:#000;font-weight:700}
  .grid{display:block}.grid>section+section{margin-top:16pt}
  section{page-break-inside:avoid}
  .plotsec{page-break-before:auto}
@@ -130,7 +132,7 @@ svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 {{if .Plot}}<section class="plotsec" id="kitPlot" aria-labelledby="kitPlotH"><h2 id="kitPlotH">{{t "pub.g.plot"}}</h2><p class="muted">{{t "pub.kit.rolesOnly"}}</p>{{.Plot}}</section>{{end}}
 {{if or .Contact .Ask}}<section class="contact" id="kitContact" aria-labelledby="kitContactH"><h2 id="kitContactH">{{t "pub.kit.contact"}}</h2>
 {{if .Contact}}<p id="kitContactText">{{.Contact}}</p>{{if .ContactDate}}<p class="muted">{{t "pub.kit.contactUpdated" "date" .ContactDate}}</p>{{end}}{{end}}
-{{if .Ask}}<p class="row" style="margin-top:12px"><a class="btn pri" id="kitAsk" href="/p/{{.Slug}}#vraag">{{t "pub.p.ask"}}</a></p>{{end}}</section>{{end}}
+{{if .Ask}}<p class="row" style="margin-top:12px"><a class="btn pri" id="kitAsk" href="{{.PageURL}}#vraag">{{t "pub.p.ask"}}</a></p>{{end}}</section>{{end}}
 <p class="muted noprint" style="margin-top:28px">{{t "pub.kit.print"}}</p>
 </main>
 <footer class="wrap foot"><span class="brand"><img src="/brand/akkoord-logo.svg" alt="">Akkoord</span>
