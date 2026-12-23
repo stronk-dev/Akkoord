@@ -109,11 +109,12 @@ const settledSeat = `m.account_id IS NOT NULL AND m.claimed_at IS NOT NULL AND m
 // SettleCarry gives every settled seat what a bundle held for it: the
 // recordings become the member's private rounds, the grips their personal
 // collecties, the pen their private layer (added to strokes they drew
-// since). Returns how many seats got their material.
+// since). Returns how many seats got their material. A band fenced for a
+// move to another server is skipped (moves.go): its seats settle there.
 func (s *Store) SettleCarry(ctx context.Context) (int, error) {
 	type seat struct{ id, ws, acct int64 }
 	var seats []seat
-	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT m.id, m.workspace_id, m.account_id FROM seat_carry c JOIN members m ON m.id = c.member_id WHERE `+settledSeat, now())
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT m.id, m.workspace_id, m.account_id FROM seat_carry c JOIN members m ON m.id = c.member_id WHERE `+settledSeat+` AND `+notFenced("m"), now())
 	if err != nil {
 		return 0, err
 	}
