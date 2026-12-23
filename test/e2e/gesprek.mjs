@@ -170,8 +170,8 @@ try {
   await B.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('stuurde je'))?.click()`);
   check(await B.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/overleg/${dm}'&&document.body.textContent.includes('DI-box')`), 'Bas: the notice opens the Gesprek', await path(B));
 
-  // ---- J40: the same one-on-one from Overleg, where messages are read: + on a phone, Bericht aan een bandlid from 701 px ----
-  for (const [w, h, opener] of [[390, 844, '#tkInboxAdd'], [1280, 900, '#talkIndex [data-dmpick]']]) {
+  // ---- J40: the same one-on-one from Overleg, where messages are read: + at every width (S48) ----
+  for (const [w, h, opener] of [[390, 844, '#tkInboxAdd'], [1280, 900, '#tkInboxAdd']]) {
     await A.size(w, h); await sleep(250);
     await A.go('/overleg');
     await A.until(`const b=document.querySelector('${opener}');return !!b&&b.checkVisibility()`);

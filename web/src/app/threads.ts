@@ -8,8 +8,7 @@ import { afspraakPath } from './afspraakpure.ts';
 export type Kind = 'topic' | 'add' | 'drop';
 export type Choice = 'ja' | 'nee' | 'neutraal';
 export type Result = 'open' | 'aangenomen' | 'verworpen';
-/** by: given for the member through the group link (G22): a lid's id with by_name, -1 someone who did not say; absent: their own. */
-export interface Vote { member: number; name: string; choice: Choice; by?: number; by_name?: string }
+export interface Vote { member: number; name: string; choice: Choice }
 /** A lid who has not voted yet on an open proposal (the server's list). */
 export interface Voter { member: number; name: string }
 export interface Change {

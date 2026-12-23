@@ -1,5 +1,4 @@
 import { serverProblem } from './serverproblem.ts';
-import { bandMoving, bandWritable } from './bandgate.ts';
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { hookKeyboard } from './keyboard.ts';
 // The conversation component: one implementation for every discussion (a band
@@ -30,7 +29,7 @@ import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { avatar, picAvatar, rememberAvatars } from './avatar.ts';
 import {
-  renderBody, plainBody, cardFromHref, mergeMessages, clock, wrapSel, prefixLines, codeBlock, linkSel,
+  renderBody, plainBody, cardFromHref, mergeMessages, clock, wrapSel, prefixLines, linkSel,
   dayKey, dayLabel, continues, firstUnread, LEGACY_REACTIONS, type CardRef, type Edit,
 } from './convtext.ts';
 import { replaceCodes, searchEmoji, shortcodeQuery, nameOf, QUICK, useEmoji, type Emoji } from './emoji.ts';
@@ -41,6 +40,7 @@ import { reportItem, blockItem } from './report.ts';
 import { attachmentsHtml, pickedHtml, outboxHtml, outbox, onOutbox, queue, retry as retryOut, discard as discardOut, hookOutbox, record, fmtDur, MAX_ITEMS,
   type Att, type OutItem, type OutEntry, type Rec } from './convattach.ts';
 import { openLightbox, type MItem } from './media.ts';
+import { gated } from './bandgate.ts';
 
 export { cardHtml, playCard, viewCard, type Card } from './convcards.ts';
 
@@ -106,13 +106,14 @@ const touch = () => matchMedia('(pointer:coarse)').matches && !matchMedia('(poin
 
 const reactKey = (k: string) => LEGACY_REACTIONS[k] ?? k;
 const FMT: [key: string, label: string, html: string, keys: string][] = uiTable(() => ([
-  ['b', uiText('talk.fmtBold'), '<b>B</b>', 'Ctrl+B'], ['i', uiText('talk.fmtItalic'), '<i>I</i>', 'Ctrl+I'], ['s', uiText('talk.fmtStrike'), '<s>S</s>', 'Ctrl+Shift+X'],
-  ['code', uiText('talk.fmtCode'), '<code>&lt;/&gt;</code>', 'Ctrl+E'], ['pre', uiText('talk.fmtCodeBlock'), '<code>{ }</code>', ''], ['quote', uiText('talk.fmtQuote'), '<span class="q">❝</span>', ''],
-  ['ul', uiText('talk.fmtList'), icon('list'), ''], ['ol', uiText('talk.fmtNumbered'), '<span class="ol">1.</span>', ''], ['link', uiText('talk.fmtLink'), icon('link'), 'Ctrl+K'],
+  // A band chat, not an editor (S48): bold, italic, a list (what to bring) and a link.
+  // Code, code block, strike, quote and numbered list have no persona moment;
+  // messages that already carry them still render (convtext.ts).
+  ['b', uiText('talk.fmtBold'), '<b>B</b>', 'Ctrl+B'], ['i', uiText('talk.fmtItalic'), '<i>I</i>', 'Ctrl+I'],
+  ['ul', uiText('talk.fmtList'), icon('list'), ''], ['link', uiText('talk.fmtLink'), icon('link'), 'Ctrl+K'],
 ]));
 /** The format buttons' names in the interface language (FMT keeps the Dutch for reference). */
-const fmtNames = (): Record<string, string> => ({ b: tr('talk.fmtBold'), i: tr('talk.fmtItalic'), s: tr('talk.fmtStrike'), code: tr('talk.fmtCode'), pre: tr('talk.fmtCodeBlock'),
-  quote: tr('talk.fmtQuote'), ul: tr('talk.fmtList'), ol: tr('talk.fmtNumbered'), link: tr('talk.fmtLink') });
+const fmtNames = (): Record<string, string> => ({ b: tr('talk.fmtBold'), i: tr('talk.fmtItalic'), ul: tr('talk.fmtList'), link: tr('talk.fmtLink') });
 
 type Ac = { kind: 'emoji'; start: number; q: string; list: Emoji[]; i: number }; // @mentions: mentionfield.ts
 
@@ -232,19 +233,18 @@ class View implements ConvView {
           <div class="cvbox">
             <div class="cvtools" role="toolbar" aria-label="${tr('talk.format')}">
               <span class="cvfmt">${FMT.map(([k, , h, keys]) => `<button type="button" class="cvtb" data-fmt="${k}" aria-label="${names[k]}" data-tip="${names[k]}${keys ? ` (${keys.replace('Ctrl', navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')})` : ''}">${h}</button>`).join('')}</span>
-              <button type="button" class="cvtb cvaa" data-a="fmt" aria-label="${tr('talk.formatShow')}" aria-expanded="false" data-tip="${tr('talk.format')}">Aa</button>
+              <button type="button" class="cvtb cvplus" data-a="attmenu" aria-haspopup="menu" aria-label="${tr('talk.composerMore')}" data-tip="${tr('talk.composerMore')}">${icon('plus')}</button>
               <button type="button" class="cvtb" data-a="emoji" aria-label="${uiAttribute('uiOverleg.emoji')}" data-tip="${tr('talk.emojiTip')}">${icon('smile')}</button>
               ${c.announce != null && !closed ? annButton(c.announce) : ''}
               ${att ? `<button type="button" class="cvtb" data-a="attpic" aria-label="${tr('talk.attachPhotoAdd')}" data-tip="${tr('talk.attachPhotoAdd')}">${icon('image')}</button>
               <button type="button" class="cvtb" data-a="attfile" aria-label="${tr('talk.attachFileAdd')}" data-tip="${tr('talk.attachFileAdd')}">${icon('file')}</button>` : ''}
               ${cards ? `<button type="button" class="cvtb cvshare" data-a="share" data-tip="${tr('talk.shareTip')}">${icon('share')}<span>${tr('talk.share')}</span></button>` : ''}
             </div>
-            <div class="cvta">${mentionWrap(`<textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? tr('talk.messageTo', { name: c.title || tr('talk.theConversation') }))}" aria-label="${tr('talk.message')}" aria-describedby="cvhint${c.id}">${esc(draft)}</textarea>`)}
+            <div class="cvta">${mentionWrap(`<textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? tr('talk.messageTo', { name: c.title || tr('talk.theConversation') }))}" aria-label="${tr('talk.message')}">${esc(draft)}</textarea>`)}
               ${att ? `<button type="button" class="cvtb cvmic" data-a="voice" aria-label="${tr('talk.voiceRecord')}" data-tip="${tr('talk.voiceRecord')}">${icon('mic')}</button>` : ''}
               <button class="pri cvsend" aria-label="${tr('talk.send')}" data-tip="${tr('talk.send')}">${icon('send')}</button></div>
             <div class="cvac pop" role="listbox" hidden></div>
           </div>
-          <p class="cvhint small" id="cvhint${c.id}">${touch() ? '' : tr('talk.hint')}</p>
         </form>`}
       </div>
     </div>`;
@@ -485,10 +485,9 @@ class View implements ConvView {
 
   format(k: string, ta: HTMLTextAreaElement) {
     const s = ta.selectionStart ?? 0, e = ta.selectionEnd ?? s, v = ta.value;
-    const marks: Record<string, string> = { b: '**', i: '_', s: '~~', code: '`' };
+    const marks: Record<string, string> = { b: '**', i: '_' };
     if (marks[k]) return this.apply(ta, wrapSel(v, s, e, marks[k]));
-    if (k === 'pre') return this.apply(ta, codeBlock(v, s, e));
-    if (k === 'quote' || k === 'ul' || k === 'ol') return this.apply(ta, prefixLines(v, s, e, k));
+    if (k === 'ul') return this.apply(ta, prefixLines(v, s, e, k));
     if (k === 'link') {
       const sel = v.slice(s, e);
       if (/^https?:\/\/\S+$/i.test(sel)) return this.apply(ta, linkSel(v, s, e, sel));
@@ -532,7 +531,7 @@ class View implements ConvView {
     const mod = e.metaKey || e.ctrlKey;
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
-      const f = k === 'b' ? 'b' : k === 'i' ? 'i' : k === 'e' ? 'code' : k === 'k' ? 'link' : k === 'x' && e.shiftKey ? 's' : '';
+      const f = k === 'b' ? 'b' : k === 'i' ? 'i' : k === 'k' ? 'link' : '';
       if (f) { e.preventDefault(); this.format(f, ta); return }
     }
     if (e.key === 'Escape' && (this.replyTo || this.card)) { e.preventDefault(); this.replyTo = null; this.card = null; this.drawCtx(); return }
@@ -575,7 +574,7 @@ class View implements ConvView {
         emojiPicker(b, em => { if (ta) this.apply(ta, { text: ta.value.slice(0, s) + em + ta.value.slice(en), start: s + em.length, end: s + em.length }) });
         return;
       }
-      case 'fmt': { const box = this.el.querySelector<HTMLElement>('.cvtools')!; const on = box.classList.toggle('show'); b.setAttribute('aria-expanded', String(on)); return }
+      case 'attmenu': menu(b, this.plusItems(b), tr('talk.composerMore'), 'start'); return;
       case 'nocard': this.card = null; this.drawCtx(); return;
       case 'announce': {
         const next = this.info?.announce ?? 0;
@@ -623,7 +622,7 @@ class View implements ConvView {
     if (e.key === 'Home') return go(0);
     if (e.key === 'End') return go(items.length - 1);
     if (e.key === 'Escape') { e.preventDefault(); this.ta()?.focus(); return }
-    if (!m || t !== cur || bandMoving()) return;
+    if (!m || t !== cur) return;
     if (e.key === 'r' || e.key === 'Enter') { e.preventDefault(); this.reply(m) }
     else if (e.key === 'e' && this.isMine(m) && !m.deleted) { e.preventDefault(); this.edit(m) }
   }
@@ -755,6 +754,25 @@ class View implements ConvView {
     for (const p of this.picked) if (p.url) URL.revokeObjectURL(p.url);
   }
 
+  /** On a phone the composer is one row (S48): + holds what the desk shows as
+   *  buttons, a photo or video, a file and Delen… first (what R3 and R2 send),
+   *  then @ and the format row. Each runs the desk button's own action. */
+  plusItems(anchor: HTMLElement): CtxItem[] {
+    const box = this.el.querySelector<HTMLElement>('.cvtools');
+    const has = (a: string) => { const el = box?.querySelector(`[data-a=${a}]`); return !!el && !gated(el) }; // a read-only band: what its gate hides is not offered here either
+    const send: CtxItem[] = [
+      ...(has('attpic') ? [{ label: tr('talk.attachPhotoAdd'), icon: 'image', run: () => this.choose('image/*,video/*') }] : []),
+      ...(has('attfile') ? [{ label: tr('talk.attachFileAdd'), icon: 'file', run: () => this.choose('') }] : []),
+      ...(has('share') ? [{ label: tr('talk.share'), icon: 'share', hint: tr('talk.shareTip'), run: () => sharePicker(anchor, (ref, label) => { this.attach(ref, label); this.ta()?.focus() }, this.o.share ?? this.info?.scope === 'space') }] : []),
+    ];
+    const at = box?.querySelector<HTMLElement>('[data-mfat]') ?? undefined;
+    const write: CtxItem[] = [
+      ...(at ? [{ label: at.getAttribute('aria-label') ?? '@', icon: 'people', run: () => at.click() }] : []),
+      { label: tr('talk.format'), icon: 'list', on: !!box?.classList.contains('show'), run: () => { box?.classList.toggle('show'); this.ta()?.focus({ preventScroll: true }) } },
+    ];
+    return [...send, ...(send.length ? ['-' as const] : []), ...write];
+  }
+
   // ---------- attachments (convattach.ts) ----------
   /** Photos, files and voice messages: a band's own conversation, for lids and invallers (the server checks the same). */
   canAttach() {
@@ -817,19 +835,18 @@ class View implements ConvView {
 function items(v: View, m: Msg): CtxItem[] {
   const mine = v.isMine(m);
   const link = `${location.origin}${v.info?.recording ? `/opnames/${v.info.recording}` : `/overleg/${m.conv}`}#m${m.id}`;
-  const fenced = bandMoving(); // a band that moves takes no message at all (S47); any other read-only band keeps talking
-  const react = !v.lockedTopic && !fenced && (app.me?.tier !== 'geen' || !!app.me.home); // in no band without a home: read and write, no reactions
+  const react = !v.lockedTopic && (app.me?.tier !== 'geen' || !!app.me.home); // in no band without a home: read and write, no reactions
   const out: CtxItem[] = [
     ...(react ? [{ label: uiText('uiOpnames.reageren'), icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), uiText('uiOverleg.reagerenMetEenEmoji')) } } as CtxItem,
       ...QUICK.map((e): CtxItem => ({ label: `${e}  ${nameOf(e)}`, on: !!m.reactions?.some(r => reactKey(r.key) === e && r.mine), run: () => { v.react(m, e) } })),
       '-' as CtxItem] : []),
-    ...(!v.lockedTopic && !fenced ? [{ label: uiText('uiOpnames.antwoorden'), icon: 'reply', run: () => v.reply(m) } as CtxItem] : []),
+    ...(!v.lockedTopic ? [{ label: uiText('uiOpnames.antwoorden'), icon: 'reply', run: () => v.reply(m) } as CtxItem] : []),
     { label: uiText('uiOverleg.tekstKopieren'), icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? uiText('firstday.copied') : uiText('uiBand.kopierenLukteNiet'), 2000)) } },
     { label: uiText('uiOverleg.linkNaarBerichtKopieren'), icon: 'link', run: () => { copy(link).then(ok => toast(ok ? uiText('context.copied') : uiText('uiBand.kopierenLukteNiet'), 2000)) } },
   ];
   // Start a separate members-only proposal. The message, its replies
   // and its audience stay in their own conversation.
-  if (v.info && ['band','internal'].includes(v.info.scope) && !v.info.recording && !v.info.archived_at && !v.lockedTopic && canPropose() && bandWritable())
+  if (v.info && ['band','internal'].includes(v.info.scope) && !v.info.recording && !v.info.archived_at && !v.lockedTopic && canPropose())
     out.push({ label:uiText('setlist.proposal'), icon:'calendar', run:()=>void proposeChange(v.info??{}) });
   if (m.card && !m.card.gone) {
     out.push('-');
@@ -837,8 +854,8 @@ function items(v: View, m: Msg): CtxItem[] {
     else if (m.card.kind === 'song' || m.card.kind === 'setlist') out.push({ label: `${KIND_LABEL[m.card.kind]} bekijken`, icon: 'eye', run: () => viewCard(m.card!) });
     if (m.card.kind === 'recording') out.push({ label: uiText('context.play'), icon: 'play', run: () => playCard(m.card!) });
   }
-  if (mine && !v.lockedTopic && !fenced) out.push('-', { label: uiText('firstchannel.edit'), icon: 'pencil', run: () => v.edit(m) }, { label: uiText('firstmovie.delete'), icon: 'x', danger: true, run: () => v.askDelete(m) });
-  else if (!mine && !fenced && (m.author || m.as_band)) {
+  if (mine && !v.lockedTopic) out.push('-', { label: uiText('firstchannel.edit'), icon: 'pencil', run: () => v.edit(m) }, { label: uiText('firstmovie.delete'), icon: 'x', danger: true, run: () => v.askDelete(m) });
+  else if (!mine && (m.author || m.as_band)) {
     // Melden with the messages just before it to pick from; Blokkeren in places other bands share.
     const list = v.messages(), at = list.findIndex(x => x.id === m.id);
     const earlier = list.slice(Math.max(0, at - 10), Math.max(0, at)).filter(x => !x.deleted && !x.hidden && !x.blocked)
