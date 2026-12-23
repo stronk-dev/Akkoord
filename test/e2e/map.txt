@@ -214,7 +214,7 @@ test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
 test/e2e/stagepassage.mjs       followset
 test/e2e/stageswap.mjs          followset
-test/e2e/labels.mjs             layout followset
+test/e2e/labels.mjs             layout followset labelslang
 web/src/app/stageswap.ts        followset
 web/src/app/setlengths.ts       setlists
 test/e2e/songchoice.mjs         followset
@@ -282,7 +282,7 @@ test/e2e/install.mjs            SELF
 web/src/app/beheer.ts           updates machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden backups
 web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
 web/src/app/adminroute.ts       admin adminnoband jobs machines machinelink workerjobs about trust pleinen datarights plans bemiddeling spotify catworker mail backups shutdown bestanden reach
-web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
+web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans labelslang
 web/src/app/adminhosting.ts     plans
 internal/server/hosting.go      plans
 internal/server/hosting_text.go plans
@@ -1471,7 +1471,7 @@ web/src/app/stagepack.ts        i18n
 web/src/app/language.ts         i18n signedout band
 web/src/app/recoverywords.ts    i18n signin bands
 web/i18n/nl.json                ALL
-web/i18n/*.json                 i18n signedout
+web/i18n/*.json                 i18n signedout labelslang
 web/i18n/glossary/*.json        NONE
 test/e2e/i18n.mjs               SELF
 test/e2e/tab-locale.mjs         i18n tabedit
@@ -2604,3 +2604,10 @@ internal/server/presskitpage.go publicrelease signedout i18n buiten
 internal/store/presskit.go      publicrelease signedout
 internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten reach
 internal/server/presskit_test.go NONE
+
+# S41: whole labels in English, German and French on the densest screens.
+web/src/app/planner.ts           labelslang
+web/src/app/today.ts             labelslang
+web/src/app/tiling.ts            labelslang
+web/src/app/setlists.ts          labelslang
+web/src/app/songs.ts             labelslang

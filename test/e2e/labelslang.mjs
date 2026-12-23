@@ -1,0 +1,129 @@
+// Whole labels in every language (S41). German and French words are longer
+// than Dutch ones, so the densest bars and rows are measured in English,
+// German and French with the label checks of labels.mjs (S37): no label cut
+// off by its box, no one-line button label broken over two lines. Screens:
+// the Podium desk bar (alone, leading Samen, Wissel open) at 1221, 1280 and
+// 1440; the phone stage sheet (Meer) at 390, alone and leading; the planner
+// head, the Vandaag tiles, the set page and Beheer overzicht at 390, 1221,
+// 1280 and 1440. Every control stays where it is (no control moves into a
+// menu); a long word may break with a hyphen or a label may take two lines
+// only where its box was made for that. Screens in each language at those
+// widths, light and dark, when E2E_SHOTS is set.
+// usage: node test/e2e/labelslang.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
+import { mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { page, check, finish, sleep } from './cdp.mjs';
+import { clipped, wrapped, widths } from './labels.mjs';
+const [BASE, INV, BIN, DB] = process.argv.slice(2);
+const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const WIDE = [1221, 1280, 1440], ALL = [390, ...WIDE];
+const height = w => w === 390 ? 844 : 900;
+
+const p = await page(BASE);
+const add = (url, body) => p.ev(`const r=await fetch('${url}',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}});if(!r.ok)throw Error('fixture '+r.status);return r.json()`);
+const dark = on => p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+let lang = 'nl';
+async function shot(name) {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  await sleep(250); await p.shot(`${SHOTS}/labelslang-${lang}-${name}.png`);
+  await dark(true); await sleep(250); await p.shot(`${SHOTS}/labelslang-${lang}-${name}-dark.png`); await dark(false);
+}
+/** Both label checks on sel; `one` = also no wrapped button label. */
+async function labels(sel, what, one = true) {
+  const cut = await p.ev(clipped(sel)), wrap = one ? await p.ev(wrapped(sel)) : [];
+  check(!cut.length && !wrap.length, `${lang} ${what}: every label whole${one ? ' and on one line' : ''}`, { cut, wrap });
+  if (cut.length && sel.startsWith('#stage')) for (const part of (await p.ev(widths(sel === '#stageTools' ? '#stageStrip' : sel))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths: ' + part.trim());
+}
+async function resize(w) { await p.size(w, height(w)); await sleep(300) }
+async function choose(l) {
+  await p.go('/ik/instellingen#weergave');
+  await p.until(`return !!document.querySelector('[data-lang="${l}"]')`, 12000);
+  await p.click(`[data-lang="${l}"]`);
+  return p.until(`return document.documentElement.lang===${JSON.stringify(l)}&&document.body.dataset.ready==='1'&&document.querySelector('[data-lang="${l}"]')?.classList.contains('on')`, 15000);
+}
+
+try {
+  await p.join(INV, 'Anouk');
+  const id = /^(\d+)\s/m.exec(cli('list', '-q', 'Anouk').split('\n').slice(1).find(l => l.includes('Anouk')) ?? '')?.[1];
+  cli('grant', '-account', id);
+
+  // A set of five songs with a break, so the bar shows its next song and Wissel has suggestions.
+  const body = (t, key, bpm) => `Title: ${t}\nArtist: Voorbeeld\nKey: ${key}\nTempo: ${bpm}\nDuur: 3:00\n\n[Couplet]\n${key} ${key}\nla la\n`;
+  const ids = {};
+  for (const [t, k, bpm] of [['Havenlicht', 'G', 120], ['Lantaarn', 'D', 104], ['Nachtbus', 'D', 100], ['Slotlied', 'C', 110], ['Toegift', 'E', 120], ['Ver weg', 'A', 106]]) {
+    ids[t] = (await add('/api/songs', { body: body(t, k, bpm) })).id;
+    await p.ev(`await fetch('/api/songs/${ids[t]}',{method:'PATCH',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({status:'klaar'})})`);
+  }
+  const set = await add('/api/setlists', { name: 'Kroeg zaterdag', items: [{ song: ids.Havenlicht }, { song: ids.Lantaarn }, { song: ids.Slotlied }, { break: true }, { song: ids.Toegift }] });
+
+  for (const l of ['en', 'de', 'fr']) {
+    lang = l;
+    check(await choose(l), `${l}: the interface is in ${l}`, await p.ev('return document.documentElement.lang'));
+
+    // ---------- Podium: alone, Wissel open, leading ----------
+    await resize(1440);
+    await p.go('/setlijsten/' + set.id);
+    await p.until("return !!document.querySelector('#lMain [data-a=playall]')", 12000);
+    await p.click('#lMain [data-a=playall]');
+    check(await p.until("return !stage.hidden&&stageQ.textContent.startsWith('1/')"), `${l}: the set runs on Podium`);
+    for (const w of WIDE) {
+      await resize(w);
+      await labels('#stageStrip', `Podium bar alone at ${w}`);
+      await shot(`stage-${w}`);
+    }
+    for (const w of WIDE) {
+      await resize(w);
+      if (!await p.ev("return document.getElementById('stageSwap')?.classList.contains('open')")) await p.click('#stageSwap .swbtn');
+      await p.until("const s=document.querySelector('#stageSwap .swbody');return !!s&&s.offsetHeight>0");
+      await labels('#stageStrip', `Podium bar with Wissel open at ${w}`);
+      await labels('#stageSwap .swbody', `Wissel panel at ${w}`, false);
+      if (w === 1280) await shot(`swap-${w}`);
+    }
+    await p.click('#stageSwap .swbtn');
+    await resize(390);
+    await p.click('#stageMore');
+    await p.until("return document.getElementById('stageTools').matches(':popover-open')");
+    await labels('#stageTools', 'phone stage sheet (Meer) at 390');
+    await shot('sheet-390');
+    await p.ev("const t=document.getElementById('stageTools');if(t.matches(':popover-open'))t.hidePopover()");
+    // Leading Samen: on Podium with nobody leading, the first tap on Samen starts leading.
+    await resize(1440);
+    await p.until("return !samen.hidden&&!!samen.dataset.mode");
+    if (await p.ev("return samen.dataset.mode==='start'")) await p.click('#samen');
+    check(await p.until("return samen.dataset.mode==='lead'", 9000), `${l}: leading Samen`, await p.ev('return samen.dataset.mode'));
+    for (const w of WIDE) {
+      await resize(w);
+      await labels('#stageStrip', `Podium bar leading at ${w}`);
+      if (w === 1221) await shot(`lead-${w}`);
+    }
+    await resize(390);
+    await p.click('#stageMore');
+    await p.until("return document.getElementById('stageTools').matches(':popover-open')");
+    await labels('#stageTools', 'phone stage sheet (Meer) leading at 390');
+    await shot('sheet-lead-390');
+    await p.ev("const t=document.getElementById('stageTools');if(t.matches(':popover-open'))t.hidePopover()");
+    await p.click('#stageX');
+    await p.until("return document.getElementById('stage').hidden");
+
+    // ---------- the set page, the planner head, Vandaag, Beheer overzicht ----------
+    const screens = [
+      ['set page', '/setlijsten/' + set.id, '#lMain', "!!document.querySelector('#lMain [data-a=playall]')", 'set'],
+      ['planner head', '/planner', '#plHead', "!!document.querySelector('#plHead .plnav')", 'planner'],
+      ['Vandaag tiles', '/vandaag', '#jdTiles', "document.querySelectorAll('#jdTiles>[data-w]').length>0", 'vandaag'],
+      ['Beheer overzicht', '/beheer', '#admWrap', "!!document.querySelector('#admWrap [data-tab]')", 'beheer'],
+    ];
+    for (const [what, path, sel, ready, name] of screens) {
+      await resize(1440);
+      await p.go(path);
+      check(await p.until(`return ${ready}`, 12000), `${l}: ${what} drawn`);
+      for (const w of ALL) {
+        await resize(w);
+        await labels(sel, `${what} at ${w}`);
+        await shot(`${name}-${w}`);
+      }
+    }
+  }
+  finish();
+} catch (e) { finish(e) }
