@@ -362,3 +362,95 @@ func TestTourRoles(t *testing.T) {
 		t.Fatalf("no band: done = %+v", r.Chapters)
 	}
 }
+
+// TestTourLine (I20 F18, design §5.1; leader 22 Dec: existing members get the
+// line once): the line on top of Vandaag per membership. A new account sees
+// it with the sentence for its role; × hides it for that membership on every
+// device; a membership that was there before the tour reads "Nieuw: …"; a new
+// membership on an existing account gets the line for that band; an account
+// without a band has its own line.
+func TestTourLine(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Voorbeeldband")
+	a := joined(t, ts, st, ws, "Noor")
+	type lineRes struct {
+		Line *struct {
+			Show     bool   `json:"show"`
+			Existing bool   `json:"existing"`
+			Persona  string `json:"persona"`
+		} `json:"line"`
+	}
+	read := func(c *client) lineRes {
+		var r lineRes
+		want(t, c.do("GET", "/api/me/tour", nil, &r), 200)
+		if r.Line == nil {
+			t.Fatal("no line in the tour state")
+		}
+		return r
+	}
+	if r := read(a); !r.Line.Show || r.Line.Existing || !slices.Contains([]string{"founder_empty", "lid_few"}, r.Line.Persona) {
+		t.Fatalf("a new account in a nearly empty band: %+v", *r.Line)
+	}
+	// × on the line: gone for this membership, also on a second device.
+	want(t, a.do("PUT", "/api/me/tour", map[string]any{"line": "hide"}, nil), 200)
+	if r := read(secondDevice(t, a)); r.Line.Show {
+		t.Fatalf("after ×: %+v", *r.Line)
+	}
+	if code := a.do("PUT", "/api/me/tour", map[string]any{"line": "later"}, nil); code != 400 {
+		t.Fatalf("an unknown line choice = %d", code)
+	}
+
+	// A member who was there before the tour (the migration marks them existing): "Nieuw: …", once.
+	b := joined(t, ts, st, ws, "Sanne")
+	var acct, mid int64
+	st.DB.QueryRow(`SELECT account_id, id FROM members WHERE display_name = 'Sanne'`).Scan(&acct, &mid)
+	if _, err := st.DB.Exec(`INSERT INTO tour_line(account_id, member, existing) VALUES (?, ?, 1)`, acct, mid); err != nil {
+		t.Fatal(err)
+	}
+	if r := read(b); !r.Line.Show || !r.Line.Existing {
+		t.Fatalf("an existing member: %+v", *r.Line)
+	}
+	// The same account in a new band: that membership is new, its line has the role's sentence.
+	ws2, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	var mid2 int64
+	st.DB.QueryRow(`INSERT INTO members(workspace_id, display_name, account_id, tier) VALUES (?, 'Sanne', ?, 'invaller') RETURNING id`, ws2, acct).Scan(&mid2)
+	if l := st.TourLine(ctx, acct, mid2); l.Existing || l.Hidden {
+		t.Fatalf("a new membership on an existing account: %+v", l)
+	}
+	if l := st.TourLine(ctx, acct, mid); !l.Existing || l.Hidden {
+		t.Fatalf("the old membership keeps its own: %+v", l)
+	}
+	// Account deletion and a membership that goes take their rows.
+	if _, err := st.DB.Exec(`DELETE FROM members WHERE id = ?`, mid2); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	st.DB.QueryRow(`SELECT count(*) FROM tour_line WHERE member = ?`, mid2).Scan(&n)
+	if n != 0 {
+		t.Fatalf("a gone membership keeps %d line rows", n)
+	}
+
+	// Without a band: the account's own line (member 0), with its sentence.
+	c := joined(t, ts, st, ws, "Merel")
+	setTierDB(t, st, c, store.TierAanhang)
+	want(t, c.do("POST", "/api/band/leave", nil, nil), 200)
+	if r := read(c); !r.Line.Show || r.Line.Persona != "noband" {
+		t.Fatalf("without a band: %+v", *r.Line)
+	}
+}
+
+// TestTourLineMigration: the accounts and memberships that exist when the
+// line comes are marked existing (leader, 22 Dec: the line once for them).
+func TestTourLineMigration(t *testing.T) {
+	b, err := os.ReadFile("../db/migrations/0245_tour_line.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, want := range []string{"SELECT id, 0, 1 FROM accounts", "SELECT account_id, id, 1 FROM members"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("the migration does not mark existing ones: %q missing", want)
+		}
+	}
+}

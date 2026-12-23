@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-23-rondleiding",
+    "date": "2026-12-23",
+    "title": "Een nieuwe rondleiding, Begin hier tot het af is, en uitleg op elke plek",
+    "items": [
+      "De rondleiding is nu een boek van korte hoofdstukken op je eigen schermen: liedjes, de set, plannen, geld, overleg, je account, en een hoofdstuk voor je rol (invaller, aanhang, een avond organiseren, zonder band, de server). Bovenaan Vandaag staat een regel die zegt wat er voor jou is; met × gaat hij weg.",
+      "Stop je halverwege, dan ga je later verder bij dezelfde stap, ook op een ander apparaat. Is een plek nog leeg, dan zie je voorbeelden met het label Voorbeeld. Die blijven in je browser en verdwijnen als het hoofdstuk stopt.",
+      "Begin hier op Vandaag past bij je rol en blijft staan tot alles gedaan is (‘3 van 6’). Wat je gedaan hebt, vinkt vanzelf af. ‘Hoe?’ bij een regel laat zien hoe het moet.",
+      "Elke plek heeft ‘Hoe werkt dit?’: waarvoor het is, wanneer je het gebruikt en hoe. Bij je eerste bezoek staat de uitleg open; dat kun je uitzetten.",
+      "Alles staat bij Hulp, achter je avatar: de hoofdstukken, de uitleg van elke plek met een zoekveld, Begin hier terugzetten, Wat is nieuw en Probleem melden. Zoeken vindt ze ook, bijvoorbeeld ‘pot’."
+    ]
+  },
+  {
     "id": "2026-12-22-eigen-aantekeningen",
     "date": "2026-12-22",
     "title": "Je eigen aantekeningen blijven van jou",
@@ -104,17 +116,7 @@
     "items": [
       "Liedjes heeft één knop Filters: toonsoort, tempo, duur en labels, ook samen. ‘Iets snels in E dat de vloer vult’ is zo een paar tikken. Je filters blijven op dit apparaat staan en zijn alleen van jou.",
       "Geef liedjes labels als vloervuller, rustig of jaren 80, via ⋯ → Labels of voor veel liedjes tegelijk in Labels beheren. De hele band ziet ze; het blad verandert niet.",
-      "Tempo en duur komen uit het liedje zelf. Heeft een liedje ze niet, dan zegt het filter hoeveel er buiten vallen.",
-      "Drie nieuwe hoofdstukken in Ik → Rondleiding. Overleg laat de kanalen zien, een Mededeling, een voorstel met deadline en hoe je een kanaal stil zet.",
-      "Naar buiten gaat langs de bandpagina en hoe een bezoeker die ziet, Uitbrengen bij een take, de aanhang uitnodigen en, als live aan staat, Live instellen bij een optreden.",
-      "Jij en je account wijst je tweede manier om in te loggen en je herstelcode aan, waar meldingen komen, Akkoord op dit apparaat en Weergave. Dit hoofdstuk werkt ook zonder band.",
-      "Is een plek nog leeg, dan staan er voorbeelden met het label Voorbeeld. Die blijven in je browser en verdwijnen als het hoofdstuk stopt.",
-      "Val je in, hoor je bij de aanhang, organiseer je een avond, speel je (nog) zonder band of beheer je de server? De rondleiding heeft nu een hoofdstuk voor jou, en het staat bovenaan bij Voor jou.",
-      "Invallen loopt langs je echte leerlijst, het optreden, hun versie en de set, zonder voorbeelden.",
-      "Wil je het simpel houden: Het hoognodige laat in drie stappen met grote letters zien hoe je zegt of je komt, de set afdrukt en de afspraken in je eigen agenda zet.",
-      "Begin hier op Vandaag past nu bij je rol: oprichter, lid, invaller of aanhang, en ook zonder band of als organisator van een avond. Bovenaan zie je hoe ver je bent (‘3 van 6’). Wat je gedaan hebt, vinkt vanzelf af en zakt grijs naar onderen.",
-      "Het lijstje blijft staan tot alles gedaan is, ook na de eerste weken. Wil je het niet meer zien, kies dan ‘Niet meer tonen’ in het menu van de tegel. Dat geldt op al je apparaten, en terugzetten kan bij Hulp.",
-      "Voor beheerders: Basis in Server inrichten toont hoe ver de server is (‘3 van 5’) en kan ook weg met ‘Niet meer tonen’."
+      "Tempo en duur komen uit het liedje zelf. Heeft een liedje ze niet, dan zegt het filter hoeveel er buiten vallen."
     ]
   },
   {

@@ -2570,3 +2570,19 @@ internal/store/help.go          uitleg datarights
 internal/db/migrations/0244_help_seen.sql uitleg datarights
 web/src/app/firststep.ts        uitleg
 test/e2e/uitleg.mjs             SELF
+# ---- Ingangen: the line on Vandaag, Hulp, /hulp (F18, I20 design §5) ----------
+web/src/app/hulp.ts             hulp beginhier search reach
+web/src/app/hulppure.ts         hulp
+web/src/app/tourline.ts         hulp vandaag rondleiding reach
+web/src/app/tourlinepure.ts     hulp vandaag
+web/src/app/today.ts            hulp
+web/src/app/ik.ts               hulp
+web/src/app/places.ts           hulp
+web/src/app/help.ts             hulp
+web/src/app/helppure.ts         hulp
+web/src/app/tour.ts             hulp
+web/src/app/ikoverzicht.ts      hulp
+internal/server/tour.go         hulp
+internal/store/tour.go          hulp
+internal/db/migrations/0245_tour_line.sql hulp rondleiding datarights
+test/e2e/hulp.mjs               SELF

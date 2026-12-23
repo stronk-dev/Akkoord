@@ -47,6 +47,7 @@ const JOBS = {
   rondleidingrollen: { est: 90, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   // Begin hier per role (UX §4ad): Anna founds, Kees joins as lid, Ivo becomes invaller then aanhang (by sqlite3).
   beginhier:      { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.db] },
+  hulp:           { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },

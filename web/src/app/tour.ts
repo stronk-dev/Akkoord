@@ -1,6 +1,7 @@
 // The tour engine (I20, UX §8 *Optional first visit*): a book of short chapters
-// (tourbook.ts, tour/*.ts). The chapter list opens from Begin hier and Ik
-// (and from Vandaag and Hulp, F18); a chapter stands on the real screens,
+// (tourbook.ts, tour/*.ts). The chapter list opens from the line on Vandaag
+// (tourline.ts) and from Hulp (hulp.ts, F18), and Hoe? in Begin hier starts
+// one chapter; a chapter stands on the real screens,
 // one step at a time, with a ring around the real control and a card that
 // explains it. Later verder (the button, Esc, the back button or leaving
 // the page) keeps the step in the account (GET/PUT /api/me/tour), so it
@@ -17,7 +18,9 @@ import './tour/index.ts';
 
 type Route = (active?: () => boolean) => Promise<void>;
 interface Progress { chapter: string; step?: number; done_at?: number }
-interface TourState { chapters: Progress[]; resume: { chapter: string; step: number; shown: number } | null; help_seen: string[]; for_you: string[]; host_event?: number }
+/** The line on Vandaag for this membership (F18, design §5.1; server tour.go tourLine). */
+export interface TourLineState { show: boolean; existing: boolean; persona: string }
+interface TourState { chapters: Progress[]; resume: { chapter: string; step: number; shown: number } | null; help_seen: string[]; for_you: string[]; host_event?: number; line?: TourLineState }
 
 let routeFn: Route = async () => {};
 let state: TourState | null = null;
@@ -57,29 +60,47 @@ function role(): Role {
  *  chapter for an admin who also plays in a band (F15). */
 const mine = () => chapters().filter(c => c.chapter.roles.includes(role()) || !!app.me?.admin && c.chapter.roles.includes('beheerder'));
 const eligible = () => !!app.me && mine().length > 0;
+/** Whether this person has any chapter (the line on Vandaag and Hulp show the book only then). */
+export const tourEligible = () => eligible();
 
-/** The Begin hier tile's button (today.ts). */
-export function tourOffer() {
-  if (!eligible()) return '';
-  return `<button type="button" class="sm" data-tour-start>${esc(t('tour.start'))}</button>`;
+/** The ids of the chapters this person may open, in book order (the line on Vandaag and Hulp, F18). */
+export const myChapters = () => mine().map(c => c.id);
+/** Read the progress anew (the line on Vandaag and Hulp, F18). */
+export const loadTour = () => load();
+/** Start chapter number n of the book (Hoe? in Begin hier, Laat het zien in Hoe werkt dit?);
+ *  false when this person has no such chapter, so the caller can show the place instead. */
+export function startNumber(n: number, opener: HTMLElement | null = null): boolean {
+  const c = mine().find(x => x.n === n);
+  if (!c || run) return false;
+  void startTour(c.id, 0, opener);
+  return true;
 }
+/** A chapter's name in the person's language. */
+export const chapterName = (id: string) => nameOf(id);
+/** The book as the person sees it (the chapter list, the line on Vandaag, Hulp): where they
+ *  paused, the chapters Voor jou, the others and which are done. */
+export async function tourParts() {
+  const st = await load();
+  const list = mine(), have = new Set(list.map(c => c.id));
+  const done = new Set(st.chapters.filter(c => c.done_at).map(c => c.chapter));
+  const top = forYou(st.for_you, have);
+  const resume = st.resume && have.has(st.resume.chapter) ? st.resume : null;
+  return { st, list, top, rest: list.filter(c => !top.includes(c.id)), done, resume };
+}
+/** × on the line on Vandaag (or an existing member's tour opened from it). */
+export async function hideLine() { await save({ line: 'hide' }) }
 
 // ---------- the chapter list (§2.1) ----------
 
 export async function openBook(opener?: HTMLElement | null) {
   if (!eligible() || run || document.getElementById('tourBook')) return;
-  const st = await load();
-  const list = mine(), have = new Set(list.map(c => c.id));
-  const done = new Set(st.chapters.filter(c => c.done_at).map(c => c.chapter));
-  const top = forYou(st.for_you, have);
+  const { top, rest, done, resume } = await tourParts();
   const row = (id: string) => {
     const c = CATALOGUE.find(x => x.id === id)!, ch = chapter(id)!, ok = done.has(id);
     return `<button type="button" class="tbRow${ok ? ' done' : ''}" data-chapter="${id}">${icon(c.icon)}<span class="tbName">${esc(nameOf(id))}</span>`
       + `<span class="tbSteps small">${esc(tn('tour.bookSteps', ch.steps.length))}</span>`
       + `${ok ? `<span class="tbDone">${icon('check')}<span class="vh">${esc(t('tour.bookDone'))}</span></span>` : ''}</button>`;
   };
-  const resume = st.resume && have.has(st.resume.chapter) ? st.resume : null;
-  const rest = list.filter(c => !top.includes(c.id));
   const { dialog: d, show } = formDialog('panel');
   d.id = 'tourBook';
   d.className = 'dlg';
@@ -475,7 +496,6 @@ async function after(r: Run) {
   if (reloading) return;
   ending = null;
   delete document.documentElement.dataset.tourEnding;
-  if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   if (r.leaving === 'real' && r.ch.end) {
     await routeFn();
     await r.ch.end.run();
@@ -484,7 +504,9 @@ async function after(r: Run) {
   if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   await frame();
   // The page may have been drawn anew: the same control, by id or as Begin hier.
-  const back = o?.isConnected ? o : o?.id ? document.getElementById(o.id) : o?.hasAttribute('data-tour-start') ? document.querySelector<HTMLElement>('[data-tour-start]') : null;
+  // On Hulp a chapter's row (its Verder button is gone once the chapter is done).
+  const back = o?.isConnected ? o : (o?.id ? document.getElementById(o.id) : o?.hasAttribute('data-tour-start') ? document.querySelector<HTMLElement>('[data-tour-start]') : null)
+    ?? document.querySelector<HTMLElement>(`#hulpTour [data-chapter="${r.ch.id}"]`);
   back?.focus({ preventScroll: true });
 }
 
@@ -500,7 +522,8 @@ async function finishReload(a: { how: Run['leaving']; chapter: string; n: number
   const end = chapter(a.chapter)?.end;
   if (a.how === 'real' && end) { await end.run(); return }
   for (let k = 0; k < 40 && a.focus; k++) {
-    const back = a.focus === 'data-tour-start' ? document.querySelector<HTMLElement>('[data-tour-start]') : document.getElementById(a.focus);
+    const back = (a.focus === 'data-tour-start' ? document.querySelector<HTMLElement>('[data-tour-start]') : document.getElementById(a.focus))
+      ?? document.querySelector<HTMLElement>(`#hulpTour [data-chapter="${a.chapter}"]`);
     if (back && visible(back)) { back.focus({ preventScroll: true }); return }
     await new Promise(f => setTimeout(f, 100));
   }
@@ -524,9 +547,7 @@ export function initTour(route: Route) {
   let pending: Parameters<typeof afterReload>[0] | null = null;
   try { pending = JSON.parse(sessionStorage.getItem(AFTER) || 'null'); sessionStorage.removeItem(AFTER) } catch { /* nothing kept */ }
   if (pending) on('me', () => { const a = pending; pending = null; if (a && app.me) void afterReload(a) });
-  const replay = document.getElementById('ikTour') as HTMLButtonElement | null;
   on('me', () => {
-    if (replay) replay.hidden = !eligible();
     if (app.me) migrate();
     if (run && run.member !== owner()) { const r = run; r.leaving ||= 'pause'; void save(pauseAt(r)); teardown(r) }
   });

@@ -85,14 +85,16 @@ try {
     await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0, ...(k === 'Enter' ? { text: '\r' } : {}) });
     await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 });
   };
+  // Hulp en rondleiding in the footer of Ik opens Hulp (F18), with the chapters on the page.
   await M.go('/ik');
-  await M.until(`return !!document.querySelector('#ikTour:not([hidden])')`, 10000);
+  await M.until(`return !!document.querySelector('#vIk.active #ikTour')`, 10000);
   await M.ev(`document.getElementById('ikTour').focus()`);
   await press(M, 'Enter', 'Enter', 13);
-  check(await M.until(`return !!document.querySelector('dialog#tourBook[open] [data-chapter=akkoord]')`, 10000), 'Rondleiding: Enter on Rondleiding starten opens the chapter list');
+  check(await M.until(`return location.pathname==='/hulp'&&!!document.querySelector('#vHulp.active #hulpTour [data-chapter=akkoord]')`, 10000), 'Rondleiding: Enter on Hulp en rondleiding opens Hulp with the chapters');
+  await M.ev(`document.getElementById('hulpH').setAttribute('tabindex','-1');document.getElementById('hulpH').focus()`);
   let onRow = false;
   for (let i = 0; i < 12 && !onRow; i++) { await press(M, 'Tab', 'Tab', 9); onRow = await M.ev(`return document.activeElement?.dataset.chapter==='akkoord'`) }
-  check(onRow, 'Rondleiding: Tab reaches the chapter in the list');
+  check(onRow, 'Rondleiding: Tab reaches the chapter on Hulp');
   await press(M, 'Enter', 'Enter', 13);
   check(await M.until(`return !!document.querySelector('#appTour[data-step="akkoord.0"][data-ready]')&&document.activeElement?.id==='tourTitle'`, 15000), 'Rondleiding: Enter starts the chapter, focus on the step title');
   const stops = [];

@@ -9,7 +9,8 @@
 //     in, of stel er een voor; Stel een datum voor is left out (Anna planned
 //     one) and does not count.
 //   - Niet meer tonen with Ongedaan maken; hidden again, and on his second
-//     device the list stays away. Hulp (for now on Ik) brings it back.
+//     device the list stays away. Hulp (/hulp, F18) brings it back.
+//   - Hoe? on a row starts that row's chapter of the tour (F18 wires it).
 //   - Ivo, invaller: Zorg dat je er weer in komt. As aanhang: Krijg een seintje.
 // usage: node test/e2e/beginhier.mjs <baseURL> <founder invite> <member invite> <member invite> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
@@ -64,7 +65,9 @@ try {
   check(await A.ev(`const d=document.querySelector('#jdBegin a[data-kind=roles] b'),o=document.querySelector('#jdBegin a[data-kind=begin_songs] b');
     const s=getComputedStyle(d);return s.textDecorationLine.includes('line-through')&&s.color!==getComputedStyle(o).color&&!getComputedStyle(o).textDecorationLine.includes('line-through')`),
     'a done row is grey and struck through, an open one is not');
-  check(await A.ev(`return !document.querySelector('#jdBegin [data-how]')`), 'without the tour or the place help, no Hoe? button');
+  // Hoe? (F18): the row's chapter of the tour; the line on Vandaag is about learning, the tile about doing.
+  check(await A.ev(`return !document.querySelector('#jdBegin [data-tour-start]')&&!!document.querySelector('#jdBegin a[data-kind=begin_songs]')?.parentElement.querySelector('[data-how]')`),
+    'Begin hier has no Rondleiding button of its own; an open row has Hoe?', await A.ev(`return document.querySelector('#jdBegin')?.outerHTML.slice(0,400)`));
   if (SHOTS) await A.shot(`${SHOTS}/beginhier-founder-1440.png`);
 
   // ---- Kees joins a band with one song (390) ----
@@ -101,12 +104,13 @@ try {
   await today(D);
   check(await D.until(`return !!document.querySelector('#vToday.active [data-w]')`, 10000) && await D.ev(`return !document.querySelector('#jdBegin')`),
     'Niet meer tonen holds on a second device');
-  // Hulp brings it back (for now on Ik, until /hulp).
-  await D.go('/ik');
-  check(await D.until(`const b=document.querySelector('#ikBeginAgain:not([hidden]) [data-begin-again]');return b&&b.textContent.includes('De Wolven')&&b.offsetHeight>=44`, 10000),
-    'Hulp offers Begin hier weer tonen for De Wolven', await D.ev(`return document.getElementById('ikBeginAgain')?.outerHTML.slice(0,300)`));
-  await D.click('#ikBeginAgain [data-begin-again]');
-  check(await D.until(`return document.getElementById('ikBeginAgain')?.hidden`, 6000), 'nothing hidden any more: the Hulp line goes');
+  // Hulp brings it back (/hulp, F18).
+  await D.go('/hulp');
+  check(await D.until(`const b=document.querySelector('#vHulp.active #hulpBegin:not([hidden]) [data-begin-again]');return b&&b.textContent.includes('De Wolven')&&b.offsetHeight>=44`, 10000),
+    'Hulp offers Begin hier weer tonen for De Wolven', await D.ev(`return document.getElementById('hulpBegin')?.outerHTML.slice(0,300)`));
+  check(await D.ev(`return !document.getElementById('ikBeginAgain')`), 'Ik no longer carries it: it moved to Hulp');
+  await D.click('#hulpBegin [data-begin-again]');
+  check(await D.until(`return document.getElementById('hulpBegin')?.hidden`, 6000), 'nothing hidden any more: the Hulp line goes');
   await today(K);
   check(await K.until(`return !!document.querySelector('#vToday.active #jdBegin .bgcount')`, 8000), 'Hulp brought the list back, also on the first device');
 

@@ -257,6 +257,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// their explanation. Keys and dates only.
 	q("tour_progress", `SELECT chapter AS hoofdstuk, shown AS gestopt_bij_stap, done_at AS af_op, updated_at AS bijgewerkt FROM tour_progress WHERE account_id = ? ORDER BY updated_at`, acct)
 	q("help_seen", `SELECT place AS plek, seen_at AS gezien_op FROM help_seen WHERE account_id = ? ORDER BY seen_at`, acct)
+	q("tour_line", `SELECT CASE WHEN l.member = 0 THEN '' ELSE coalesce(w.name, '') END AS band, l.existing AS al_lid_voor_de_rondleiding, l.hidden_at AS weggeklikt_op
+		FROM tour_line l LEFT JOIN members m ON m.id = l.member LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE l.account_id = ? ORDER BY l.member`, acct)
 	// Hoe werkt dit? (help.go): the setting and the places whose explanation opened by itself.
 	q("help_setting", `SELECT CASE WHEN coalesce((SELECT auto FROM help_pref WHERE account_id = ?1), 1) = 1 THEN 'aan' ELSE 'uit' END AS uitleg_bij_het_eerste_bezoek,
 		(SELECT at FROM help_pref WHERE account_id = ?1) AS chosen_at`, acct)
@@ -726,7 +728,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			// Moment cards (moments.go): what was shown, the mutes, the switch.
 			momentsGone[0], momentsGone[1], momentsGone[2],
 			// The tour (tour.go): progress and the places seen.
-			tourGone[0], tourGone[1],
+			tourGone[0], tourGone[1], tourGone[2],
 		} {
 			args := []any{acct}
 			if strings.Count(q, "?") == 2 {

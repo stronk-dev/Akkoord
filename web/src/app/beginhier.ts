@@ -95,7 +95,8 @@ function rowHtml(r: BeginRow, list: string): string {
     ${r.done ? `<span class="sr">${esc(t('begin.doneRow'))}</span>` : ''}</a>${how}</div>`;
 }
 
-/** One Begin hier tile. extra: more buttons in the head (the tour's Rondleiding, until F18). */
+/** One Begin hier tile. extra: more buttons in the head. The tour itself is offered by the line
+ *  on Vandaag and Hulp (F18): Begin hier is about doing, each row's Hoe? starts its chapter. */
 export function beginTile(d: BeginList, attrs = '', multi = false, extra = ''): string {
   beginStyle();
   const id = beginId(d.kind);
@@ -200,10 +201,5 @@ const BEGIN_CSS = `
 .bghier .bgrow.done .ri{color:var(--ok,#2f7d4a)}
 .bghier .bghow{flex:none;min-height:44px;min-width:44px}
 .bghier .bgklaar{margin:6px 0 0;font-size:15px}
-#ikBeginAgain{display:grid;gap:6px;justify-items:start}
-#ikBeginAgain h3{margin:0;font-size:15px}
-#ikBeginAgain p{margin:0}
-#ikBeginAgain .row{display:flex;flex-wrap:wrap;gap:8px}
-#ikBeginAgain button{min-height:44px}
 @media(min-width:701px){.bghier .bghow{background:none;border:0;color:var(--accent-text);font-weight:600;text-decoration:underline}}
 `;

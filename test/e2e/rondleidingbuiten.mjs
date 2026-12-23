@@ -46,10 +46,12 @@ async function watch(p) {
   });
 }
 
-/** Open the chapter list (Ik → Rondleiding) and start a chapter, unfolding its domain when it is not Voor jou. */
+/** Open the chapter list (on Ik) and start a chapter, unfolding its domain when it is not Voor jou. */
 async function begin(p, id) {
   await p.go('/ik');
-  await click(p, '#ikTour');
+  await p.until(present('#vIk.active'), 10000);
+  // The book as a dialog: the line on Vandaag or [data-tour-start] opens it (Hulp shows the same list on its page, F18).
+  await p.ev(`document.getElementById('probeStart')?.remove();const b=document.createElement('button');b.type='button';b.dataset.tourStart='';b.id='probeStart';b.textContent='Rondleiding';document.body.append(b);b.click()`);
   await p.until(present('dialog#tourBook[open]'));
   const folded = await p.ev(`const r=document.querySelector('#tourBook [data-chapter=${id}]');const d=r?.closest('details');if(d&&!d.open){d.querySelector('summary').click();return true}return !!r`);
   check(!!folded, `the chapter list offers ${id}`);
@@ -252,7 +254,9 @@ try {
   check(await b.ev(`return (await fetch('/api/band/leave',{method:'POST',headers:{'X-Akkoord':'1'}})).status===200`), 'setup: Sam left his last band');
   await b.go('/ik');
   check(await b.until(`return (await (await fetch('/api/me')).json()).tier==='geen'`), 'Sam follows no band');
-  await click(b, '#ikTour');
+  await (async p => { await p.until(present('#vIk.active'), 10000);
+  // The book as a dialog: the line on Vandaag or [data-tour-start] opens it (Hulp shows the same list on its page, F18).
+  await p.ev(`document.getElementById('probeStart')?.remove();const b=document.createElement('button');b.type='button';b.dataset.tourStart='';b.id='probeStart';b.textContent='Rondleiding';document.body.append(b);b.click()`); })(b);
   check(await b.until(`const l=document.querySelector('#tourBook [data-list=voor-jou]');return !!l?.querySelector('[data-chapter=account]')&&!document.querySelector('#tourBook [data-chapter=overleg],#tourBook [data-chapter=buiten]')`),
     'without a band: Jij en je account is Voor jou, and no band chapter is offered', await b.ev(`return [location.pathname, [...document.querySelectorAll('#tourBook [data-list]')].map(l=>l.dataset.list+':'+[...l.querySelectorAll('[data-chapter]')].map(c=>c.dataset.chapter)).join(' '), [...document.querySelectorAll('#tourBook [data-chapter]')].map(c=>c.dataset.chapter).join(','), (await (await fetch('/api/me/tour')).json()).for_you, (await (await fetch('/api/me')).json()).tier]`));
   // Without a band he had paused nowhere in this chapter's numbering that still applies: start it from the list.
