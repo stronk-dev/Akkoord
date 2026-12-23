@@ -57,8 +57,10 @@ try {
     const tag = `${w}-${scheme}`, first = i === 0;
     const b1 = `b1r${i}`, b2 = `b2r${i}`, n1 = `n1r${i}`;
     // Bram's two marks and Noor's own on the band layer.
+    // Each round starts from a clean band layer: Bram wipes his own marks of the last round (nothing kept).
     let l = await band(q, id);
-    check((await call(q, 'PUT', `/api/ink/${id}/0`, { base: l.rev, strokes: [...l.strokes, stroke(b1, 0.5), stroke(b2, 2)] })).status === 200, `${tag}: Bram draws two marks on the band layer`);
+    check((await call(q, 'PUT', `/api/ink/${id}/0`, { base: l.rev, strokes: [stroke(b1, 0.5), stroke(b2, 2)] })).status === 200, `${tag}: Bram draws two marks on the band layer`);
+    if (!first) check((await call(q, 'GET', `/api/ink/${id}/erased`)).j?.length === 0, `${tag}: Bram wiping his own marks kept nothing`);
     l = await band(p, id);
     check((await call(p, 'PUT', `/api/ink/${id}/0`, { base: l.rev, strokes: [...l.strokes, stroke(n1, 3.5)] })).status === 200, `${tag}: Noor draws her own`);
     l = await band(p, id);
@@ -116,7 +118,7 @@ try {
     const row = await p.until(`const g=document.querySelector('#inspB .inkgone');if(!g)return;const li=[...g.querySelectorAll('li')];return {h:g.querySelector('h3')?.textContent,n:li.length,t:li[0]?.textContent,btn:li[0]?.querySelector('[data-inkback]')?.textContent.trim()}`, 5000);
     check(row && row.h === 'Weggegumd op de bandlaag' && row.n === 1 && row.t.includes('2 krabbels van Bram') && row.t.includes('weggegumd door Noor') && row.btn === 'Terugzetten',
       `${tag}: Geschiedenis lists 2 krabbels van Bram, weggegumd door Noor, with Terugzetten`, row);
-    const panelFit = await p.ev(`const g=document.querySelector('#inspB .inkgone');const over=[...g.querySelectorAll('*')].filter(e=>e.getClientRects().length&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflow!=='visible').map(e=>e.className||e.tagName);const r=g.getBoundingClientRect();return {over,in:r.left>=0&&r.right<=innerWidth+0.5}`);
+    const panelFit = await p.ev(`const g=document.querySelector('#inspB .inkgone');if(!g)return {in:false,over:['missing']};const over=[...g.querySelectorAll('*')].filter(e=>e.getClientRects().length&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflow!=='visible').map(e=>e.className||e.tagName);const r=g.getBoundingClientRect();return {over,in:r.left>=0&&r.right<=innerWidth+0.5}`);
     check(panelFit.in && !panelFit.over.length, `${tag}: the history block fits`, panelFit);
     await shot(p, `history-${tag}`);
     await p.click('#inspB .inkgone [data-inkback]');
