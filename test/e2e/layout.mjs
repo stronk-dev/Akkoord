@@ -2,6 +2,7 @@
 // print tree, including off-screen pages that a screenshot would miss.
 import { readFileSync } from 'node:fs';
 import { page, check, finish, sleep } from './cdp.mjs';
+import { clipped, wrapped, widths } from './labels.mjs';
 const [base, invite] = process.argv.slice(2);
 const sizes = [[1440,900], [1024,768], [390,844]];
 const staff = Array.from('eBGDAE', (s,i) => s+'|'+('--'+i+'--3--5---').repeat(6)+'|').join('\n');
@@ -817,6 +818,8 @@ try {
         (innerWidth<=1220 ? controls.map(e=>e.id).filter(id=>id!=='stagePad').join()==='stagePrev,stageSkip,stagePlay,stageMore,stageX' && rects.every(r=>r.height===48)
                          : !stageMore.offsetWidth&&stageBigger.offsetWidth>0&&stageLockBtn.offsetWidth>0&&stageTune.offsetWidth>0)`),
       'set bar shows complete, distinct buttons at '+w);
+    { const cut=await p.ev(clipped('#stageStrip')); check(cut.length===0,'set bar at '+w+': no label cut off (S37)',cut);
+      if(cut.length) for(const part of (await p.ev(widths('#stageStrip'))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths '+w+': '+part.trim()); }
     await shot('set-'+w);
     if(w<=1220) {
       check(await p.ev("return !!stageMore.offsetWidth && !stageTune.offsetWidth"),'secondary controls use More at '+w);
@@ -827,6 +830,7 @@ try {
         [...stageTools.querySelectorAll('section:not(#stageSwap) h3')].map(e=>e.textContent).join()==='Dit liedje,Blad,Licht,Gereedschap' &&
         (stageSwap.hidden || stageSwap.getBoundingClientRect().bottom<=stageLockBtn.getBoundingClientRect().top+1)`),
         'More groups all tools above the fixed bar at '+w);
+      { const wrap=await p.ev(wrapped('#stageTools')),cut=await p.ev(clipped('#stageTools')); check(!wrap.length&&!cut.length,'More: every label on one line and whole at '+w+' (S37)',{wrap,cut}); }
       if(w===390) {
         const before=await p.text('#stageScale');
         const account=await p.ev(`const {stageScale,stageLayout}=JSON.parse(localStorage.getItem('akkoord.settings')||'{}');return JSON.stringify([stageScale,stageLayout])`);

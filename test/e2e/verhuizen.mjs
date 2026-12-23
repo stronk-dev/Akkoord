@@ -86,6 +86,7 @@ try {
   await A.go(`/b/${slug}/liedjes/${song.id}`);
   let b = await A.until(`const b=document.getElementById('bandPausedBar');return b&&!b.hidden?b.textContent.trim():''`, 8000);
   check(/Verhuizing bezig/.test(b), 'old, fenced: the bar says a move is under way', b);
+  check(await A.until(`const e=document.getElementById('pEdit');return !!document.querySelector('html[data-band-ro]')&&(!e||!e.getClientRects().length)`, 4000), 'old, fenced: the read-only gate offers no Bewerken (S38, reason move)');
   const doc = (await call(A, 'GET', `/api/b/${slug}/songs/${song.id}`)).j;
   const refused = await call(A, 'PUT', `/api/b/${slug}/songs/${song.id}`, { body: 'Title: Lantaarnlicht\n\n[Couplet]\nC G\nmijn versie van de trein\n', base: doc.rev });
   check(refused.status === 403 && refused.j?.reason === 'move' && refused.j?.readonly, 'old, fenced: a save is 403 readonly move', refused);

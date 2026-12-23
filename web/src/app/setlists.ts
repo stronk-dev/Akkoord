@@ -1,4 +1,5 @@
 import { t as msg, tn, locale } from './i18n.ts';
+import { bandReadonly, bandWritable, gated } from './bandgate.ts';
 import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared, spotifyStatus, playGranted } from './spotify.ts';
 import { listenOptions, type ListenFrom, type ListenOption } from './listenrun.ts';
 import { showGone, isGone } from './gone.ts';
@@ -453,13 +454,14 @@ function drawMain() {
   const count = c.items.filter(i => i.song).length, ev = evOf(c), setAt = new Map(ev.sets.length > 1 ? ev.sets.map(s => [s.start, s] as const) : []);
   const last = ev.sets[ev.sets.length - 1];
   fillMin = L.targetOf(c.targets, last?.n ?? 1);
+  const ro = bandReadonly(); // read-only band (S38): the fields read, an empty one is not shown
   m.innerHTML = `
     ${conflict ? `<div class="banner"><span>${msg('setlist.conflict')}</span>${compareTempos(c,conflict)}<span class="row"><button data-a="theirs">${msg('setlist.load')}</button><button data-a="mine">${msg('setlist.replace')}</button></span></div>` : ''}
     <div class="lhead">
-      <input id="lName" class="lname" value="${esc(c.name)}" placeholder="${esc(msg('setlist.nameHint'))}" aria-label="${esc(msg('setlist.name'))}">
+      <input id="lName" class="lname"${ro ? ' readonly' : ''} value="${esc(c.name)}" placeholder="${esc(msg('setlist.nameHint'))}" aria-label="${esc(msg('setlist.name'))}">
       <div class="row">
-        <input type="date" id="lDate" value="${esc(c.date)}" aria-label="${esc(msg('setlist.date'))}" data-tip="${esc(msg('setlist.dateHint'))}">
-        <input id="lPlace" value="${esc(c.place)}" placeholder="${esc(msg('setlist.place'))}" aria-label="${esc(msg('setlist.place'))}">
+        <input type="date" id="lDate"${ro ? ` readonly${c.date ? '' : ' hidden'}` : ''} value="${esc(c.date)}" aria-label="${esc(msg('setlist.date'))}" data-tip="${esc(msg('setlist.dateHint'))}">
+        <input id="lPlace"${ro ? ` readonly${c.place ? '' : ' hidden'}` : ''} value="${esc(c.place)}" placeholder="${esc(msg('setlist.place'))}" aria-label="${esc(msg('setlist.place'))}">
         <div class="lplay">
         <button class="pri" data-a="playall" data-tip="${esc(msg('setlist.stageHint'))}">${icon('play')} ${msg('songs.stage')}</button>
         ${app.me ? `<button data-a="listen" aria-label="${esc(msg('setlist.listen'))}" data-tip="${esc(msg('setlist.listenHint'))}">${icon('listen')} <span>${msg('set.listen')}<span class="listen-label">${msg('setlist.takes')}</span></span></button>` : ''}
@@ -528,14 +530,14 @@ function sheetItems(): CtxItem[] {
   // Gespeeld sits in the bottom bar on the day itself (or opened from the appointment); else here.
   const px = (a: string, ic: string, label?: string): CtxItem | null => {
     const el = document.querySelector<HTMLElement>(`#lMain ${a === 'played' ? '#lOptions ' : ''}[data-a=${a}]`);
-    if (!el) return null;
+    if (!el || gated(el)) return null;
     const it = proxyItem(el, label) as Exclude<CtxItem, '-'>;
     return it.lead ? it : { ...it, lead: undefined, icon: ic };
   };
   const group = (label: string, items: (CtxItem | null)[]) => { const xs = items.filter((x): x is CtxItem => !!x); if (xs.length) out.push({ label }, ...xs) };
   group(msg('setlist.play'), [px('played', 'check', msg('setlist.played'))]);
   group(msg('setlist.prepare'), [px('train', 'repeat', msg('rail.oefenen')), px('sources', 'link', msg('setlist.sources'))]);
-  group(msg('setlist.edit'), [
+  if (bandWritable()) group(msg('setlist.edit'), [
     px('proposal','calendar',msg('setlist.proposal')),
     { label: msg('setlist.arrange'), icon: 'move', hint: msg('setlist.arrangeHint'), on: arrange, run: () => setArrange(!arrange) },
     { label: msg('songs.addLabel'), icon: 'plus', run: () => { setArrange(true); const a = $<HTMLInputElement>('lAdd'); a.scrollIntoView({ block: 'center' }); a.focus() } },
@@ -544,7 +546,7 @@ function sheetItems(): CtxItem[] {
   ]);
   group(msg('setlist.share'), [px('delen', 'share', msg('delen.toGroup')), px('lesbrief', 'link', msg('setlist.lesson')), px('space', 'space', msg('setlist.shareBand')), px('spotify', 'listen', msg('setlist.spotify')), px('print', 'page', msg('songs.print'))]);
   group(msg('setlist.together'), [px('discuss', 'chat', msg('rail.overleg'))]);
-  if (app.me) group(msg('setlist.manage'), [{ label: msg('setlist.delete'), icon: 'x', hint: msg('setlist.keep'), danger: true, run: () => void confirmRemove(c) }]);
+  if (app.me && bandWritable()) group(msg('setlist.manage'), [{ label: msg('setlist.delete'), icon: 'x', hint: msg('setlist.keep'), danger: true, run: () => void confirmRemove(c) }]);
   return out;
 }
 async function removeSet(c: SetDoc) {
@@ -1096,9 +1098,11 @@ function bind() {
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: msg('setlist.playHere'), icon: 'play', run: () => act(i, 'play') },
       { label: msg('context.song'), icon: 'open', run: () => { nav(setSongPath(it.song!, it.version, c.id, setEvent())) } },
+      ...(bandReadonly() ? [] : [
       ...(may('beheer') ? [{ label: msg('context.assign'), icon: 'people', hint: learnOwners[it.song!]?.length ? msg('setlist.current', {names: learnOwners[it.song!].join(', ')}) : undefined,
         run: () => void assignSong(it.song!, titleOf(it)).then(async () => { await loadLearnOwners(); drawMain() }) }] : []),
-      { label: msg('setlist.raise'), icon: 'up', run: () => act(i, 'up') }, { label: msg('setlist.lower'), icon: 'down', run: () => act(i, 'dn') }, '-');
+      { label: msg('setlist.raise'), icon: 'up', run: () => act(i, 'up') }, { label: msg('setlist.lower'), icon: 'down', run: () => act(i, 'dn') }, '-' as const]));
+    if (bandReadonly()) return items.length ? items : null; // read-only band (S38): only playing and opening
     // A medley moves whole; a break or a repeat goes after it, never inside (E88).
     if (it.song && M.canJoin(c.items, i)) items.push({ label: msg(it.join ? 'setlist.medleyUnjoin' : 'setlist.medleyJoin'), icon: 'merge', hint: msg(it.join ? 'setlist.joinOffHint' : 'setlist.joinHint'), run: () => act(i, 'join') }, '-');
     items.push({ label: msg('setlist.moveUp'), icon: 'up', off: first, run: () => move(true) },
