@@ -161,11 +161,11 @@ try {
   await A.go('/opnames/' + id);
   check(await A.until(`return document.querySelector('#rMain .reds')?.textContent.includes('1 nummer gepubliceerd')`, 20000), 'the source\'s summary: what was published');
   await A.click('#rMain [data-a=more]');
-  check(await A.until(`return document.querySelector('#rMain .rmore [data-a=srcdel]')`), 'Meer offers to free the source\'s space (Sessie verwerken)');
+  check(await A.until(`return document.querySelector('#rMain .rmore [data-a=srcdel]')`), 'Meer offers to free the source\'s space (Hele opname verwerken)');
   check(await A.until(`const r=await fetch('/api/recordings/${id}/process');return r.ok&&(await r.json()).token`, 15000),
     'the preview is ready after the source work finishes');
   await A.click('#rMain .rmore [data-a=srcdel]');
-  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return d?.textContent.includes('Sessie verwerken?') &&
+  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return d?.textContent.includes('Hele opname verwerken?') &&
     d.textContent.includes('Tweede nummer') && d.textContent.includes('favorieten en referenties') && d.textContent.includes('ongepubliceerde stukken')`),
     'the uploader sees the named take and the cost of removing the whole recording');
   await A.click('dialog.dlg[open] button[value=""]');
@@ -420,7 +420,7 @@ try {
     await B.go('/opnames/' + warm.id);
     check(await B.until(`const h=document.querySelector('#rMain .rhead h2');return h?.querySelector('.tname')?.textContent==='Eerste nummer'&&h.querySelector('.tsub')?.textContent==='warmup'`), 'take page: song title with subtitle "warmup"');
     const hp = await pillTexts(B, '#rMain .rpills');
-    check((hp.includes('Eerste nummer') || hp.includes('Referentie')) && hp.some(t => t.startsWith('Sessie ')) && hp.includes('Repetitieset') && hp.includes('Anna'), 'take page: song, sessie, setlist and uploader pills', hp);
+    check((hp.includes('Eerste nummer') || hp.includes('Referentie')) && hp.some(t => t.startsWith('Avond ')) && hp.includes('Repetitieset') && hp.includes('Anna'), 'take page: song, sessie, setlist and uploader pills', hp);
     // No pill reveals the source: none points at it, none names it.
     const hrefs = await B.ev(`return [...document.querySelectorAll('.tpill[data-href]')].map(p=>p.dataset.href)`);
     check(hrefs.length && !hrefs.some(h => h.startsWith('/opnames/${id}')) && !(await B.ev(`return [...document.querySelectorAll('.tpill')].some(p=>p.textContent.includes(${JSON.stringify(src.name)}+' ')||p.textContent===${JSON.stringify(src.name)})`)), 'no pill points at or names the source', hrefs);
@@ -437,7 +437,7 @@ try {
     check(await B.until(`const a=document.querySelector('#rnTakes .rl-bg.hi[data-batch="${batch}"] .rl-t[data-id="${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.querySelector('.tpill')`), 'sessie page (an old batch URL: the night page): the take with its subtitle and pills, its group highlighted', await B.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
     await B.ev(`return (await fetch('/api/convs/${alg}/messages',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({card:{kind:'recording',id:${warm.id}}})})).status`);
     await B.go('/overleg/' + alg);
-    check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Sessie ')))`), 'Overleg card: name, subtitle and pills');
+    check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Avond ')))`), 'Overleg card: name, subtitle and pills');
     // ⌘K search.
     await B.click('#srchBtn');
     await B.ev(`const i=document.querySelector('#srch input');i.value='warmup';i.dispatchEvent(new Event('input',{bubbles:true}))`);

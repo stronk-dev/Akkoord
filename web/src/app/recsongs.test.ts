@@ -87,7 +87,7 @@ test('S88: Archief (n) folded at the foot, each night with who archived it and T
   assert.equal(archiveHtml(0, false, null, false), '', 'an empty archive draws nothing');
   const shut = archiveHtml(3, false, null, false);
   assert.match(shut, /aria-expanded="false"[^>]*data-oarch/); assert.match(shut, /Archief/); assert.match(shut, /<span class="rs-n">3<\/span>/);
-  assert.match(shut, /sessies die de band niet meer nodig heeft/); assert.doesNotMatch(shut, /data-ounarch/);
+  assert.match(shut, /avonden die de band niet meer nodig heeft/); assert.doesNotMatch(shut, /data-ounarch/);
   const open = archiveHtml(1, true, a, false);
   assert.match(open, /aria-expanded="true"/);
   assert.match(open, /href="\/opnames\/sessie\/n2026-11-12_avond_4\?deel=opnames"/);

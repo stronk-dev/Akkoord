@@ -189,6 +189,7 @@ export const STROOK_CSS = `
 .sk-b{position:absolute;display:flex;align-items:center;gap:4px;padding:0 6px;border:0;border-radius:6px;background:var(--sk,#888);color:#fff;font:inherit;font-size:12px;overflow:hidden;cursor:pointer;min-width:0;min-height:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
 .sk-b b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;text-shadow:0 1px 1px rgba(0,0,0,.25)}
 .sk-v .sk-b{flex-direction:column;align-items:flex-start;justify-content:center;padding:4px 8px}
+.sk-b:not(.off):hover{filter:brightness(1.12);box-shadow:0 0 0 2px var(--card,#fff),0 0 0 3px var(--sk,#888)}
 .sk-b.off{cursor:default;opacity:.55}
 .sk-b.sk-on{outline:2px solid var(--ink);outline-offset:1px}
 .sk-b:focus-visible{outline:2px solid var(--acc,var(--ink));outline-offset:2px}

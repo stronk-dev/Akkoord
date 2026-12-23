@@ -303,7 +303,7 @@ try {
   await A.ev(`document.getElementById('classicSb').remove()`); await A.size(1440, 900); await sleep(200);
   const sess = await A.ev(`return {ctx:document.querySelector('#recNow .np-ctx').textContent,marks:[...document.querySelectorAll('#recNow .np-mk')].map(m=>[m.textContent,parseFloat(m.style.left)]),ov:!!document.querySelector('#recNow .np-ov')}`);
   w = await npv(A);
-  check(sess.ctx.startsWith('Hele sessie, zonder overgeslagen stukken') && !sess.ov, 'whole session: "Hele sessie, zonder overgeslagen stukken"', sess);
+  check(sess.ctx.startsWith('Hele opname, zonder overgeslagen stukken') && !sess.ov, 'whole recording: "Hele opname, zonder overgeslagen stukken"', sess);
   check(w.max === 46, 'the line is the session as played: 60 s minus 14 s of skips', w);
   check(sess.marks.length === 3 && sess.marks.map(m => m[0]).join() === 'Eerste lied,Tweede lied,Derde lied' && near(sess.marks[1][1], 16 / 46 * 100, 0.5), 'chapter marks with names at their place on the line', sess.marks);
   check(!!(await A.ev(`return document.querySelector('#recNow .np-pos').dataset.tip`)).match(/^In de opname: \d/), 'the recording time in the tooltip');
@@ -477,7 +477,7 @@ try {
   await B.click('#recMini .rmt');
   await B.until(`return !document.getElementById('recNow').hidden`);
   await B.ev(`${au}.pause()`);
-  check(await B.ev(`return document.querySelector('#recNow .np-ctx').textContent.startsWith('Hele sessie')`), 'phone: the whole session');
+  check(await B.ev(`return document.querySelector('#recNow .np-ctx').textContent.startsWith('Hele opname, zonder')`), 'phone: the whole session');
   await shot(B, 'phone-session');
   await B.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await B.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });

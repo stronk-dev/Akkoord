@@ -158,6 +158,18 @@ try {
   await B.click(`#vAfspraak .af-strook .sk-b[data-strook-play^="take:"]`);
   check(await B.until(`const au=[...document.querySelectorAll('audio')].find(a=>!a.paused);return !!au&&!!document.querySelector('#vAfspraak .sk-b.sk-on')&&!document.querySelector('#vAfspraak .sk-head').hidden`, 8000), 'a tap on a block plays that take, the play head runs over the strip');
   if (SHOTS) await B.shot(`${SHOTS}/strook-1440.png`);
+  // W43 (W51 affordance walk): a song block answers the mouse, and the Kladblok card is no control of its own.
+  {
+    const c = await B.ev(`const b=document.querySelector('#vAfspraak .af-strook .sk-b[data-strook-play]:not(.sk-on)');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,before:getComputedStyle(b).filter}`);
+    await B.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c.x, y: c.y });
+    await sleep(150);
+    const after = await B.ev(`const b=document.querySelector('#vAfspraak .af-strook .sk-b[data-strook-play]:not(.sk-on)');return {filter:getComputedStyle(b).filter,shadow:getComputedStyle(b).boxShadow,hover:b.matches(':hover')}`);
+    check(after.hover && after.filter !== c.before && /brightness/.test(after.filter), 'W43: a song block on the strip answers on hover', { c, after });
+    if (SHOTS) await B.shot(`${SHOTS}/w43-strook-hover-1440.png`);
+    await B.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+    const pad = await B.ev(`const k=document.querySelector('#vAfspraak #kladblok');return k&&{onclick:k.onclick===null,cursor:getComputedStyle(k).cursor,tab:k.tabIndex,role:k.getAttribute('role')}`);
+    check(pad && pad.onclick && pad.cursor !== 'pointer' && pad.tab < 0 && !pad.role, 'W43: the Kladblok card is no control of its own (its lines and Schrijven are the buttons)', pad);
+  }
   // Section chips of the aligned take, inside its block on the wide strip; a chip plays from that section.
   const chipsOf = `[...document.querySelectorAll('#vAfspraak .af-strook .sk-chip')].filter(c=>c.closest('.sk-b')?.dataset.strookPlay==='take:${bTake.id}').map(c=>c.textContent)`;
   check(await B.until(`return ${chipsOf}.join('|')==='Couplet|Refrein'`, 10000), '1440: the aligned take shows its section chips in its block', await B.ev(`return ${chipsOf}`));
@@ -213,6 +225,29 @@ try {
   // "Alle opnames van de avond". -----
   await B.go(`/opnames/sessie/${NIGHT}?deel=opnames`);
   check(await onNight(B), 'the night page opens directly', await why(B));
+  // W43 (one word per meaning, leader 23 Dec): the night is named for its afspraak, kind first and the short day
+  // (*Repetitie za 5 dec*), its tab title too; nothing on the page says Sessie; Meer reads *Meer van deze avond*.
+  const NAME = /^Repetitie za 5 dec( 2026)?$/;
+  const w43 = `const v=document.getElementById('vRec'),h=document.querySelector('#rnHead .rl-night h2')?.textContent.trim()??'';
+    return {h,title:document.title,old:(v.innerText.match(/\\bsessies?\\b/i)||[''])[0],tips:[...v.querySelectorAll('[data-tip],[aria-label]')].filter(e=>e.offsetWidth).map(e=>(e.dataset.tip||'')+' '+(e.getAttribute('aria-label')||'')).filter(t=>/\\bsessies?\\b/i.test(t)),
+      back:document.querySelector('#rnSession .sessBack')?.textContent.trim(),more:document.querySelector('.view.active .objhead .objmore')?.dataset.label??''}`;
+  {
+    const r = await B.until(`const r=(()=>{${w43}})();return r.h&&r`, 8000);
+    check(/^Repetitie za 5 dec( 2026)? · Avondset$/.test(r.h) && /^Repetitie za 5 dec( 2026)? · Avondset · Akkoord$/.test(r.title), 'W43: the night page is named for its afspraak (Repetitie za 5 dec · Avondset), its tab title too', r);
+    check(!r.old && !r.tips.length && r.back === 'De avond', 'W43: no Sessie on the night page, in its text or its tips; back reads De avond', r);
+  }
+  await B.size(390, 844); await sleep(300);
+  {
+    const r = await B.until(`const r=(()=>{${w43}})();return r.more&&r`, 8000);
+    const head = await B.ev(`return {t:document.querySelector('.view.active .objhead .objtitle')?.textContent.trim(),b:document.querySelector('.view.active .objhead .objback')?.dataset.tip??''}`);
+    check(r.more === 'Meer van deze avond' && NAME.test(head.t) && !r.old, '390 W43: the object header names the afspraak, ⋯ is Meer van deze avond', { r, head });
+    if (SHOTS) for (const on of [false, true]) {
+      await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+      for (const [w, h] of [[390, 844], [1440, 900]]) { await B.size(w, h); await sleep(350); await B.ev(`scrollTo(0,0);document.querySelector('#vRec')?.scrollTo?.(0,0)`); await B.shot(`${SHOTS}/w43-night-${w}-${on ? 'dark' : 'light'}.png`) }
+    }
+    if (SHOTS) await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  }
+  await B.size(1440, 900); await sleep(200);
   // A take line on the night page: plays in the mini player (▶) and is highlighted.
   await B.until(`return document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"] .rl-play')`);
   await B.send('Runtime.evaluate', { expression: `document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"] .rl-play').click()`, userGesture: true });

@@ -3477,7 +3477,7 @@ to the conversation. They do not notify people who have yet to vote.
   picked it and when) and *Delen met andere band…* (a space channel; only takes cross).
 - **The source's listening view is minimal**: the player, one summary line (*5 nummers
   gepubliceerd · neemt 120 MB in*), *Bewerken* (primary) and *Downloaden*; *Meekijken*, *Hele bron
-  delen* and *Sessie verwerken…* under *Meer*. Only the uploader can process a source
+  delen* and *Hele opname verwerken…* under *Meer*. Only the uploader can process a source
   with published takes. The confirmation lists the retained recordings and their
   favourites and references. It explains which audio, edits, comments and unpublished
   parts will disappear. *Annuleren* keeps the source. *Bron definitief wissen* opens
@@ -3579,7 +3579,7 @@ to the conversation. They do not notify people who have yet to vote.
     The inspector stays alongside. On phones swipe down from the header to collapse.
     Page height and sheet scale stay fixed. Scroll the last controls clear of the overlay.
   - **Header.** A context line saying what this is: *Take · za 12 dec*, *Hoofdstuk 2 van Repetitie
-    vr 12 dec*, *Hele sessie, zonder overgeslagen stukken*, *Ingekorte versie*, *Hele opname* (with
+    vr 12 dec*, *Hele opname, zonder overgeslagen stukken*, *Ingekorte versie*, *Hele opname* (with
     *n van m in de rij* in a queue); the title (the chapter, following the playhead in a session);
     links *Naar de take/opname*, *Sessie* (the night page) and *Liedje*.
   - **Waveform** (104 px, 120 on a phone): the context's line only, chapters as tinted bands with
@@ -8875,6 +8875,7 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 
 - *Agenda → Geweest* (`/agenda/geweest`, a tab next to Komend and Maand at every width; `/sessies` and `/opnames?tab=momenten` land here): every past evening newest first, under a month heading, in the Sessies timeline row (faces of who said *kan*, songs played as chips, a small wave when recorded). Each row says what was captured: "2 liedjes gespeeld · 1 opname · 3 foto’s · Kosten verrekend", or *Niets vastgelegd*. Every evening is a normal row, also one without a recording, and opens its date page (K47) on *Erna*. A recording without an appointment is a *Losse opname* row with *Afspraak van maken*. Search and Filters (liedje, plek, wie zei kan) work there. No *Open punten* filter and no labels of what is left to do per evening (leader 22 Dec 2026, with C16): a row shows only the facts and the date's own state (Voorstel, Optie, Geschrapt). *Avond vastleggen* sits on top (and stays in Vandaag → Snel): it logs an evening the planner did not have (a jam) and opens its page. An invaller sees only her own dates (the index is per viewer).
 - *The night page* (`/opnames/sessie/{key}`) is only *Alle opnames van de avond*: the recordings of that evening, with *De avond* back to Erna. Its plan, notes, Gespeeld and costs are on the date page; old `?deel=` links go there.
+- *Its name* (W43, leader 23 Dec, G26 Q6, one word per meaning): the night page, its tab and its batch are named for the afspraak, kind first and the short day (*Repetitie do 17 dec*, `nightname.ts`), a night without an afspraak for its day part (*Avond do 17 dec*); the recorder's file is *Hele opname*; a take's back label names the night, the phone's ⋯ reads *Meer van deze avond*, and a loose night's back reads *Geweest*. No screen says *Sessie*.
 - *Vorige keer*, `/repetitie/{id}`, *Wie betaalde wat* and a song's *Alle keren* open the date page on Erna (costs and Gespeeld at `#afronden`).
 - *A studio day is an appointment*, a third kind next to Repetitie and Optreden (Plannen → *Studiodag*). It is planned like a rehearsal: Kom je?, its programme, the set, the line-up and an invaller; no Wat we nodig hebben. Afterwards Erna shows the *studio card*: that day's mixes and stems (its own and those with origin studio of that date), each with play and its page, and "N liedjes · N mixen · N stems". Ideas and home demos are no appointment: they stay in Opnames → *Nog zonder liedje*.
 - *Gespeeld without a recording*: Afronden on Erna offers *Zoals de setlijst* while nothing is logged and the date has a set, one tap that logs the set as played. *Gespeeld bijwerken* then takes out what was skipped; the inspector offers the same button on top of the set's songs. A song skipped that night on Podium (*Overslaan*, S55) is left out already and shows under the set's songs not played as *overgeslagen*, one + away.
