@@ -338,6 +338,31 @@ try {
       const a=b.getBoundingClientRect(),r=t.getBoundingClientRect();return {shown:true,line:el.textContent.slice(0,24),level:a.top>=r.top-2&&a.top<=r.bottom,plus:Math.round(a.top),top:Math.round(r.top),bottom:Math.round(r.bottom)}`);
     check(still?.shown && still.line && still.level, `S67 ${w}: once the sheet has widened back, "+ Kanttekening" stays beside the line under the still pointer`, still);
     await shot('hover-back-' + w);
+    // S71: on a line that already has a note beside it, "+ Kanttekening" never
+    // covers that note's words, its pencil or an own note's marker, nor the
+    // line's own chords and words; it stays level with the line, on the page.
+    const covers = await p.ev(`const b=document.getElementById('kantPlus'),out=[];let noted=0;
+      const ink=e=>{const g=document.createRange();g.selectNodeContents(e);return [...g.getClientRects()].filter(r=>r.width>0&&r.height>0)};
+      const meet=(a,r)=>a.right>r.left+1&&a.left<r.right-1&&a.bottom>r.top+1&&a.top<r.bottom-1;
+      for(const el of ${allLines}){const r=el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)continue;
+        el.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}));
+        await new Promise(f=>requestAnimationFrame(()=>f()));if(b.hidden)continue;
+        const a=b.getBoundingClientRect(),sec=el.closest('.ak-b'),pg=el.closest('.ak-page').getBoundingClientRect();
+        const notes=[...sec.querySelectorAll('.ak-kt,.ak-ko')].flatMap(ink).concat([...sec.querySelectorAll('.ak-kd,.ak-kc,.ak-kom')].map(e=>e.getBoundingClientRect()));
+        const near=notes.some(n=>n.bottom>r.top-4&&n.top<r.bottom+4);if(near)noted++;
+        const words=[...sec.querySelectorAll(':scope>.ak-cl,:scope>.ak-ly,:scope>.ak-sh')].flatMap(ink);
+        const hit=notes.find(n=>meet(a,n)),cover=words.find(n=>meet(a,n));
+        const t=el.matches('.ak-ly')&&el.previousElementSibling?.matches('.ak-cl')?el.previousElementSibling:el,tr=t.getBoundingClientRect();
+        const level=a.top>=tr.top-2&&a.top<=Math.max(tr.bottom,r.bottom),inside=a.left>=pg.left&&a.right<=pg.right;
+        if(hit||(near&&(cover||!level||!inside)))out.push({line:el.textContent.slice(0,20),plus:[a.left,a.top,a.width,a.height].map(Math.round),note:hit&&[hit.left,hit.top,hit.width].map(Math.round),words:cover&&[cover.left,cover.top,cover.width].map(Math.round),level,inside})}
+      return {noted,out}`);
+    check(covers.noted > 0 && !covers.out.length, `S71 ${w}: on a line with a note beside it, "+ Kanttekening" covers no note, pencil or words, level with the line and on the page`, covers);
+    await plusOn(lyric('alles wat er komt'));
+    await shot('plus-noted-' + w);
+    await p.ev("document.documentElement.dataset.theme='dark'"); await sleep(150);
+    await plusOn(lyric('alles wat er komt'));
+    await shot('plus-noted-dark-' + w);
+    await p.ev("document.documentElement.dataset.theme='light'"); await sleep(100);
     // pointerleave: the button goes when the pointer leaves the sheet.
     await p.ev("document.getElementById('pages').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
     check(await p.until("return document.getElementById('kantPlus').hidden", 2000), `S62 ${w}: it leaves with the pointer`);
