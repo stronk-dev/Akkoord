@@ -1,5 +1,6 @@
 import { t as uiText, uiTable } from './i18n.ts';
-import { esc, type ApiRes } from './core.ts';
+import { api, esc, menu, toast, undoToast, type ApiRes } from './core.ts';
+import { beginStyle, bindHow, hasHowTo, progress } from './beginhier.ts';
 import { basis, journeys, publicLine, MANUAL_ADVANCED, PROXY_TEST, type Basics, type Journey, type PublicFacts, type SetupFacts, type SetupState } from './serversetup.ts';
 import { icon } from './icons.ts';
 import { link, path, type Tab } from './adminlists.ts';
@@ -64,27 +65,33 @@ const NEED:Record<string,string>=uiTable(() => ({sleutel:uiText('journeyAdmin.sl
 const external=(to:string)=>/^https?:/.test(to)&&!to.startsWith(location.origin+'/');
 const go=(to:string,label:string,attrs='')=>`<a class="btn sm" data-setup-action${attrs} href="${esc(to)}"${external(to)?' target="_blank" rel="noopener noreferrer"':''}>${esc(label)} ${icon('right')}</a>`;
 function card(j:Journey, required:boolean) {
+  if(required)beginStyle();
   // Uitbreidingen are optional: Uit is a plain fact, only Deels (set up but
   // something it needs is missing) asks for attention. Basis gives every
   // missing item its own step, so they can be done in any order.
   const warn = required ? j.state!=='aan' : j.state==='deels';
   const step=(i:Journey['items'][number])=>!required?'':i.to===PROXY_TEST
     ?`<button type="button" class="sm" data-setup-action data-proxy-test>${esc(i.action)}</button><p class="small" role="status" data-proxy-status hidden></p>`
-    :i.on?'':go(i.to,i.action,' data-item-action');
+    :i.on?'':go(i.to,i.action,' data-item-action')+(hasHowTo()?` <button type="button" class="sm bghow" data-how="21" data-place="basis" data-href="${esc(i.to)}" aria-label="${esc(uiText('begin.how')+': '+i.label)}">${uiText('begin.how')}</button>`:'');
+  // Basis has the shape of Begin hier (UX §4ad): "3 van 5", the bar, Hoe? per step, and Niet meer tonen.
+  const on=j.items.filter(i=>i.on).length;
   return `<article class="admcard" data-journey="${j.id}" data-state="${j.state}">
-      <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${warn?' warn':''}">${STATE[j.state]}</span></div>
+      <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${warn?' warn':''}">${STATE[j.state]}</span>${required?`<button type="button" class="sm bgmore" data-basis-menu aria-haspopup="menu" aria-label="${esc(uiText('begin.menu'))}">${icon('dots')}</button>`:''}</div>
+      ${required?progress(on,j.items.length):''}
       <ul>${j.items.map(i=>`<li data-item="${esc(i.label)}" data-on="${i.on}"${i.optional?' data-optional':''}>${icon(i.on?'check':i.optional?'info':'warn')}
         <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· ${NEED[i.need]}</span>`:''}${!i.on&&i.optional?` <span class="small">· ${uiText('journeyAdmin.optional')}</span>`:''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}${step(i)}</div></li>`).join('')}</ul>
       ${required?'':go(j.action.to,j.action.label)}</article>`;
 }
 // Basis first; the card closes once every Basis item is on. Uitbreidingen
 // never keep it open: they are optional and say so.
-function setup(list:HTMLElement, base:Journey, all:Journey[], open?:boolean, pub?:PublicFacts) {
+function setup(list:HTMLElement, base:Journey, all:Journey[], open?:boolean, pub?:PublicFacts, hidden=false) {
   const done=base.items.filter(i=>i.on).length, green=base.state==='aan';
   list.dataset.basis=base.state;
+  // Niet meer tonen hides only the card: the items stay in Bewaken, and one line brings it back.
+  const basisCard=hidden?`<p class="small" data-basis-hidden>${uiText('begin.basisHide')} <button type="button" class="sm" data-basis-again>${icon('undo')} ${uiText('begin.basisAgain')}</button></p>`:card(base,true);
   list.innerHTML=`<details${(open??!green)?' open':''}><summary><h3>${uiText('uiBeheer.serverInrichten')} <span class="small" data-basis-summary>· ${green?uiText('basis.summaryDone'):uiText('basis.summary',{on:done,all:base.items.length})}</span></h3></summary>
     <p class="small">${uiText('basis.intro')}</p>
-    <div class="admsetup" data-basis>${card(base,true)}</div>
+    <div class="admsetup" data-basis>${basisCard}</div>
     ${pub?`<p class="small" data-public-line>${esc(publicLine(pub))} ${link(uiText('modr.publicLink'),'publiek',{focus:'admAbout'})}</p>`:''}
     <h4 id="admExtH">${uiText('basis.extensions')}</h4>
     <p class="small"><span>${uiText('basis.extensionsIntro')}</span> <span>${uiText('uiBeheer.perOnderdeelWatAanStaat')}</span></p>
@@ -123,9 +130,11 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     <section class="admcard" id="admNetCheck"><h4>${uiText('uiBeheer.verbindingTesten')}</h4>
       <p class="small">${uiText('uiBeheer.probeertEenKeerElkeVaste')}</p>
       <div data-netcheck-box></div></section>`;
+  const hiddenP=api<{hidden:{kind:string}[]}>('GET','/api/me/begin/hidden',undefined,true);
   const [health,info,storage,lookup,catalogue,mail,machines,frameworks,basics]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
     adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue'),adm<SetupFacts['mail']>('GET','/api/admin/mail'),
     adm<MachinesOverview>('GET','/api/admin/machines/overview'),adm<SetupFacts['frameworks']>('GET','/api/admin/frameworks'),adm<Basics>('GET','/api/admin/basics')]);
+  const hiddenNow=await hiddenP;
   if(!el.isConnected)return;
   const summary=el.querySelector('#admSummary')!;
   const notice = info.ok ? info.j.notice?.message || uiText('uiBeheer.geenMededelingActief') : uiText('uiBeheer.mededelingNietBeschikbaar');
@@ -140,8 +149,19 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     parts:{available:o.ceilings.parts,online:o.ceilings.parts_online}, origin:location.origin,
     basics:basics.ok?basics.j:undefined, advanced:o.advanced, parts_ready:o.ceilings.parts,
   };
+  let basisHidden=hiddenNow.ok&&hiddenNow.j.hidden.some(h=>h.kind==='basis');
+  const hideBasis=async(hide:boolean)=>{
+    const r=await api('PUT','/api/me/begin/hidden',{kind:'basis',hidden:hide},true);
+    if(!r.ok){toast(uiText('begin.hideFail'),6000,'shake');return false}
+    basisHidden=hide;draw(facts,true);return true;
+  };
   const draw=(f:SetupFacts,open?:boolean)=>{
-    setup(list,basis(f),journeys(f),open,o.public);
+    setup(list,basis(f),journeys(f),open,o.public,basisHidden);
+    const more=list.querySelector<HTMLButtonElement>('[data-basis-menu]');
+    if(more)more.onclick=()=>menu(more,[{label:uiText('begin.hide'),icon:'x',run:()=>void hideBasis(true).then(ok=>{if(ok)undoToast(uiText('begin.basisHide'),async()=>{if(!await hideBasis(false))throw Error('basis')},15000)})}],uiText('begin.menu'),'end');
+    const again=list.querySelector<HTMLButtonElement>('[data-basis-again]');
+    if(again)again.onclick=()=>void hideBasis(false);
+    bindHow(list);
     const button=list.querySelector<HTMLButtonElement>('[data-proxy-test]');
     if(button)button.onclick=async()=>{
       const line=button.nextElementSibling as HTMLElement;

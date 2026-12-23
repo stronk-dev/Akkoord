@@ -18,6 +18,7 @@ What bands see in the app is not listed here.
   `rondleidingband`.
 - The tour becomes a book of chapters (I20 F10). Migration `tour_progress` (account, chapter, step,
   shown, done_at) and `help_seen` (account, place), provisionally 0236; `GET /api/me/tour` (progress,
+- Migration 0236 `begin_hidden` (number provisional; the integrator renumbers): `begin_hidden` per membership and `begin_hidden_account` per account (kinds `host`, `noband`, `basis`) keep when Begin hier was hidden, first shown, finished, and the marks the app reports. New routes: `PUT /api/b/{slug}/begin/hidden`, `GET` and `PUT /api/me/begin/hidden`, `POST /api/me/begin/mark`. New browser test `beginhier`; reach journeys `oprichter-begin-hier` and `lid-begin-hier-voortgang`.
 - The landing's Vragen names the groups Akkoord does not really serve yet and invites them to talk
   with the operator, only when Beheer → Server en steun has a contact (`/api/about` `operator.contact`,
   linked as on Over Akkoord). Keys `landing.qGroups`, `landing.aGroups`, `landing.groupsTalk`.

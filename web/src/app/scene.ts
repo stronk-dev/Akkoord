@@ -1,4 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
+import { beginMark } from './beginhier.ts';
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { mountAgendaLive, mountEventLive } from './scenelive.ts';
 import { mountLive } from './broadcast.ts';
@@ -553,6 +554,7 @@ async function showEvent(main: HTMLElement, id: number) {
   const shareNight = wrap.querySelector<HTMLButtonElement>('[data-share-night]');
   if (shareNight) shareNight.onclick = async () => {
     const url = location.origin + '/uitagenda/' + e.id;
+    if (p.acting && !e.band) beginMark('share'); // Begin hier for an organiser: Deel de link
     if (navigator.share) { try { await navigator.share({ url }); return } catch (err) { if ((err as Error).name === 'AbortError') return } }
     toast(await copy(url) ? uiText('context.copied') : url);
   };
@@ -768,6 +770,7 @@ async function click(e: MouseEvent) {
   switch (b.dataset.sc) {
     case 'share': {
       const url = `${location.origin}/scene/${p.event.id}`;
+      if (p.acting && !p.event.band) beginMark('share');
       if (await copy(url)) toast(uiText('context.copied'));
       else await modal({title:uiText('uiScene.kopieerDezeLink'),field:{label:uiText('uiScene.linkVoorWieIsIngelogd'),value:url},ok:uiText('firstcard.close')});
       return;

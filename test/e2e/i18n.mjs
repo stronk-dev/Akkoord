@@ -645,6 +645,10 @@ async function measure(page, lang, name, selector) {
     composed.ntDefault = `${c['uiIk.apparaatAllesBehalve']} ${c['set.ntReminders']} ${c['uiBeheer.en']} ${c['set.ntFollow']}.`;
     composed.ntFoot = `${c['uiIk.deBelInAkkoordToont']} ${c['uiIk.ditApparaatStaatUitJe']}`;
   }
+  if (name === 'today') {
+    // Begin hier's heading names the role: "Begin hier · lid" (F16).
+    for (const r of ['roleFounder', 'roleLid', 'roleInvaller', 'roleAanhang']) translated['begin_' + r] = c['begin.title'].replace('{role}', c['begin.' + r]);
+  }
   if (name === 'band') {
     // Muziek maken sits on Band → Overzicht (P0-24). The test band has exactly one song, still in Arranging. The zero
     // learning count uses the singular form in French.

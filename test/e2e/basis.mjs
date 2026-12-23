@@ -70,6 +70,16 @@ try {
       ext:[...s.querySelectorAll('[data-extensions] [data-journey]')].map(j=>j.dataset.journey)}`);
   check(fresh.open && fresh.state === 'uit' && fresh.items.join() === 'Adres:false,HTTPS:false,Proxy:false,Naam en contact:false,Back-up:false' && fresh.steps === 5
     && /Basis 0 van 5 in orde/.test(fresh.summary), 'fresh server: five Basis items, each missing with its own step, the card open', fresh);
+  // Basis in the shape of Begin hier (F16, UX §4ad): "0 van 5", the bar, Niet meer tonen hides only the card.
+  check(await A.ev(`const b=document.querySelector('#admSetup [data-journey=basis]');return b.querySelector('.bgcount')?.textContent==='0 van 5'&&!!b.querySelector('.bgbar i')`),
+    'Basis shows 0 van 5 with a bar', await A.ev(`return document.querySelector('#admSetup [data-journey=basis] .bgprog')?.textContent`));
+  await A.click('#admSetup [data-basis-menu]');
+  await A.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(b=>b.textContent.includes('Niet meer tonen'))`, 4000);
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Niet meer tonen')).click()`);
+  check(await A.until(`return !document.querySelector('#admSetup [data-journey=basis]')&&!!document.querySelector('#admSetup [data-basis-again]')&&!!document.querySelector('#admSetup [data-extensions] [data-journey]')`, 6000),
+    'Niet meer tonen hides only the Basis card; the Uitbreidingen stay and one line brings it back');
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Ongedaan maken')).click()`);
+  check(await A.until(`return !!document.querySelector('#admSetup [data-journey=basis] .bgcount')`, 6000), 'Ongedaan maken brings the Basis card back');
   check(await A.ev(itemText('Adres')).then(t => /AKKOORD_PUBLIC_URL/.test(t)), 'Adres names the setting it needs', await A.ev(itemText('Adres')));
   check(await A.ev(itemText('HTTPS')).then(t => /Alleen op deze computer bereikbaar/.test(t)), 'HTTPS says the server is only reachable on this computer');
   check(await A.ev(itemText('Proxy')).then(t => /Geen proxy gezien/.test(t)), 'Proxy says no proxy was seen');
