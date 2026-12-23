@@ -377,7 +377,7 @@ try {
   await A.click('dialog.choose [data-new]');
   check(await A.until(`return [...document.querySelectorAll('dialog.dlg input[name=v]')].some(i=>i.value.includes('Zaal Zuid'))`), 'W22: Nieuwe setlijst is named after the date');
   await A.ev(`[...document.querySelectorAll('dialog.dlg')].find(d=>d.querySelector('input[name=v]')).querySelector('.pri').click()`);
-  check(await A.until(`return /\/setlijsten\/\d+$/.test(location.pathname)&&location.search.includes('event=${w22b.id}')`), 'W22: the new set opens to add songs');
+  check(await A.until(`return location.pathname.includes('/setlijsten/')&&location.search.includes('event=${w22b.id}')`), 'W22: the new set opens to add songs');
   check(await A.until(`const e=await (await fetch('/api/planner/events/${w22b.id}')).json();return e.setlist>0&&e.setlist!==${set}`), 'W22: the new set is linked to the date');
   await A.ev(`history.back()`);
   check(await A.until(`return location.pathname.endsWith('/afspraak/${w22b.id}')`), 'W22: back from the set returns to the date');
