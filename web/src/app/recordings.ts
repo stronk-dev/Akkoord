@@ -3248,7 +3248,11 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   // A comment's notice, or a reply or mention in the take's conversation
   // (Overleg forwards #m…), lands on that comment: seeked to and marked.
   const mark = /^#m(\d+)$/.exec(location.hash);
-  if (mark && id && cur?.id === id) showComment(+mark[1]);
+  if (mark && id && cur?.id === id) {
+    showComment(+mark[1]);
+    // Centred, so a phone's tab bar never covers the comment it came for.
+    document.querySelector(`#rCms [data-cmi="${+mark[1]}"]`)?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }
   // openRec owns a newer nightRequest. Check the live route and account
   // after it returns, then consume the request before opening any dialog.
   if (q.get('uitbrengen') === '1' && id && active() && owner() === who) {

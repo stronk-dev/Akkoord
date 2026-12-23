@@ -49,7 +49,7 @@ try {
   // S81: a hit in the song text (and a thread's section chip, Oefenen's way back) opens the sheet at its section, marked.
   const textHit = (await A.ev(`return await (await fetch('/api/search?q=glimmen')).json()`)).groups?.find(g => g.kind === 'song')?.hits?.[0];
   check(/^\/liedjes\/\d+\?sectie=Couplet(\+|%20)2$/.test(textHit?.href ?? ''), 'S81: a song-text search hit links to its section', textHit);
-  const landedIn = `const s=document.querySelector('#pages section.ak-b[data-landed]'),p=document.getElementById('pages');if(!s||s.dataset.sec!=='Couplet 2')return false;const r=s.getBoundingClientRect(),q=p.getBoundingClientRect();return r.top>=q.top-2&&r.top<q.bottom-20&&!location.search.includes('sectie')`;
+  const landedIn = `const s=document.querySelector('#pages section.ak-b[data-landed]');if(!s||s.dataset.sec!=='Couplet 2')return false;const r=s.getBoundingClientRect();return r.top>=0&&r.bottom>0&&r.top<innerHeight-60&&!location.search.includes('sectie')`;
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h);
     await A.go('/liedjes');

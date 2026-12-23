@@ -347,6 +347,11 @@ try {
   await A.until(`return !!document.querySelector('#inspB [data-n="${cn.id}"]')`);
   await A.click(`#inspB [data-n="${cn.id}"]`);
   check(await A.until(`return location.pathname.endsWith('/opnames/${take.id}')&&location.hash==='#m${cn.message}'&&!!document.querySelector('#rCms [data-cmi="${cn.message}"].on')`, 10000), 'S81: the comment notice opens the take with that comment marked', await A.ev(`return location.href+' '+(document.querySelector('#rCms')?.outerHTML.slice(0,300)??'')`));
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/liedjes'); await A.go(`/opnames/${take.id}#m${cn.message}`);
+    check(await A.until(`const c=document.querySelector('#rCms [data-cmi="${cn.message}"].on');if(!c)return false;const r=c.getBoundingClientRect(),bar=document.querySelector('nav.rail')?.getBoundingClientRect();const foot=bar&&bar.top>innerHeight/2?bar.top:innerHeight;return r.top>=0&&r.bottom<=foot`, 10000), `S81 ${w}: the landed comment is whole in view`, await A.ev(`const c=document.querySelector('#rCms [data-cmi="${cn.message}"]');return c&&[c.getBoundingClientRect().top,c.getBoundingClientRect().bottom,innerHeight]`));
+  }
   if (process.env.E2E_SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
     await A.size(w, h); await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`); await sleep(300);
     await A.shot(`${process.env.E2E_SHOTS}/s81-comment-${w}-${dark ? 'dark' : 'light'}.png`);
