@@ -460,7 +460,10 @@ async function wayfind(nav: string) {
   const r = run!;
   const link = document.querySelector<HTMLAnchorElement>(`nav.rail a[data-nav="${nav}"]`), more = $('railMore');
   if (!phone() || !link || link.offsetWidth || !more?.offsetWidth || !moreTabs().includes(link)) return;
-  const label = link.textContent?.trim() || t('rail.' + nav);
+  // The place's own name, without the badge count the rail adds ("Opnames0").
+  const bare = link.cloneNode(true) as HTMLElement;
+  bare.querySelectorAll('[hidden], [id$="Badge"], .tabn, svg').forEach(e => e.remove());
+  const label = (bare.textContent ?? '').trim() || t('rail.' + nav);
   r.root.dataset.step = 'wayfinder';
   r.card.querySelector('#tourTitle')!.textContent = nameOf(r.ch.id);
   r.card.querySelector('#tourText')!.textContent = t('tour.wayfinder', { name: label });

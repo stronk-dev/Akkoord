@@ -33,7 +33,7 @@ const line = p => p.ev(`const l=document.querySelector('#vToday.active .tkop #to
 // cannot scroll by hand (overflow hidden) fails here, where scrollIntoView would still move it.
 const reach = async (p, sel) => {
   for (let k = 0; k < 40; k++) {
-    const at = await p.ev(`const all=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.getClientRects().length);const e=all[all.length-1];if(!e)return null;
+    const at = await p.ev(`const all=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>{if(!e.getClientRects().length)return false;const d=e.closest('details:not([open])');return !d||e.closest('summary')?.parentElement===d});const e=all[all.length-1];if(!e)return null;
       const r=e.getBoundingClientRect(), nav=document.querySelector('nav.rail')?.getBoundingClientRect(), bottom=nav&&innerWidth<=700&&nav.top>innerHeight/2?nav.top:innerHeight;
       return r.bottom<=bottom-2?null:{x:Math.round(innerWidth/2),y:Math.round(Math.min(bottom,innerHeight)/2)}`);
     if (!at) break;
@@ -42,7 +42,7 @@ const reach = async (p, sel) => {
   }
   return reachNow(p, sel);
 };
-const reachNow = (p, sel) => p.ev(`const all=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.getClientRects().length);const e=all[all.length-1];if(!e)return {none:true};
+const reachNow = (p, sel) => p.ev(`const all=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>{if(!e.getClientRects().length)return false;const d=e.closest('details:not([open])');return !d||e.closest('summary')?.parentElement===d});const e=all[all.length-1];if(!e)return {none:true};
   await new Promise(r=>setTimeout(r,250));
   const r=e.getBoundingClientRect(), x=r.left+Math.min(r.width/2,20), y=r.top+r.height/2, top=document.elementFromPoint(x,y);
   const nav=document.querySelector('nav.rail')?.getBoundingClientRect(), under=!!nav&&innerWidth<=700&&nav.top>innerHeight/2&&r.bottom>nav.top+1;
