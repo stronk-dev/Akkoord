@@ -3688,6 +3688,7 @@
   "firstday.live": "Nu live",
   "firstday.liveWatch": "Kijken",
   "firstday.liveStarted": "Begonnen {ago}",
+  "firstday.underWay": "Bezig sinds {time}",
   "firstday.loginIssue": "Het overzicht is nu niet bereikbaar.",
   "firstday.standing": "Bezetting",
   "firstday.showMore": "Nog {n} tonen",

@@ -6286,6 +6286,24 @@ away. Measured by the set journeys in reach on the gig's day (`lid-setlist`,
 `lid-stage`, `lid-set-podium`, `lid-setkey`, `lid-setgigkey`,
 `lid-stage-turn`).
 
+*Once it has begun* (S60) nobody is asked *Kom je?* about it any more: the
+people in the room are playing, and for anyone else the band has already
+started without their answer. From its start until the end of its window
+Straks heads *Bezig sinds 20:00* in place of the day and time, the line
+under it drops *nog jouw antwoord*, the *Kom je?* line with *Kan* / *Kan
+niet* goes (it may still ask a later date), Begin hier's *Zeg of je komt*
+does not ask it, and the Kop reads *Sinds 20:00 repeteer je met …*. The
+tile still opens the appointment's page on *De dag*; the day sheet still
+takes an answer for the record. After the window it leaves Straks, which
+moves on to the next date; the evening stays on the ribbon and, with
+recordings or photos, behind *Net geweest*. An event with no start time and
+no afternoon or evening part has nothing to go by and asks all day.
+
+On a phone *Nu live* as the first tile is only as tall as its name, line
+and *Kijken* (its two minimum rows, grown to the content; `snug` in
+`tiling.ts`), not the four rows of Nu, so Straks's *Kom je?* with *Kan* /
+*Kan niet* stays on the first screen under it.
+
 **Sizes.**
 - `lead`: full width at the top. Only the first widget may use it.
 - `wide`: two columns at 1440, full width at 390.

@@ -524,6 +524,37 @@ func inAppointment(next []store.MyEvent, now time.Time) bool {
 	return false
 }
 
+// begunAt: when an appointment of today began, for one with a known start
+// (its own, or its day part's usual one); false for another day or without one.
+func begunAt(day, part, start string, now time.Time) (time.Time, bool) {
+	if startDays(day, now) != 0 {
+		return time.Time{}, false
+	}
+	at := store.EventStart(day, part, start)
+	if start == "" && at.Hour() == 0 && at.Minute() == 0 {
+		return time.Time{}, false // no time to go by: it asks all day
+	}
+	return at, !now.Before(at)
+}
+
+// nextNow fits an event to the moment for Straks (S60). Once it has begun
+// nobody is asked Kom je? any more (the day sheet still takes an answer):
+// Waits goes and Since says when it began, until the end of its window
+// (apptLength). After that it is over and leaves Straks (keep false); the
+// evening itself is one tap on via Net geweest or the ribbon.
+func nextNow(e *store.MyEvent, now time.Time) (keep bool) {
+	at, ok := begunAt(e.Day, e.Part, e.Start, now)
+	if !ok {
+		return true
+	}
+	e.Waits = false
+	if !now.Before(at.Add(apptLength)) {
+		return false
+	}
+	e.Since = at.Format("15:04")
+	return true
+}
+
 // accountKind: the rows of Voor jou (the account's own chores).
 var accountKind = map[string]bool{"recovery": true, "signin": true, "mail": true, "spotify": true}
 

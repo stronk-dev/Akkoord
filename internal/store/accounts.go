@@ -188,6 +188,9 @@ type MyEvent struct {
 	// ReadOnly: that band takes no changes now (set by the start page for a
 	// date that waits): Straks's Kom je? draws no Kan / Kan niet (S49).
 	ReadOnly bool `json:"readonly,omitempty"`
+	// Since: set by the start page while an appointment of today is under
+	// way (from its start for its window): the clock time it began (S60).
+	Since string `json:"since,omitempty"`
 }
 
 func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to, today string) ([]MyEvent, error) {

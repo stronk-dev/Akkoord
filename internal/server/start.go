@@ -373,6 +373,14 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 				if e.State == "geschrapt" {
 					continue
 				}
+				// Begun: no Kom je? any more; past its window it leaves Straks (S60).
+				if !nextNow(&e, now) {
+					o.agenda = append(o.agenda, e)
+					if d := startDays(e.Day, now); d < ribbonDays {
+						o.Ribbon = append(o.Ribbon, startDay{MyEvent: e, Mark: ribbonMark(e)})
+					}
+					continue
+				}
 				if len(o.Next) < 3 {
 					if e.Waits {
 						for _, b := range bands {
@@ -1589,7 +1597,9 @@ func (s *server) startSummary(out *startOut, now time.Time, nameOf func(string) 
 		d := dayNL(e.Day, now)
 		if d == "vandaag" || d == "morgen" {
 			lead = strings.ToUpper(d[:1]) + d[1:]
-			if e.Start != "" {
+			if e.Since != "" {
+				lead = "Sinds " + e.Since // under way (S60)
+			} else if e.Start != "" {
 				lead += " " + e.Start
 			}
 			switch e.Kind {
