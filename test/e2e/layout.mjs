@@ -824,7 +824,8 @@ try {
       check(await p.ev(`return !!stageTune.offsetWidth && !!stageLay.offsetWidth && stageTools.scrollWidth<=stageTools.clientWidth+1 &&
         stageTools.getBoundingClientRect().bottom<=stageX.getBoundingClientRect().top+1 &&
         stageTools.dataset.overlay==='menu' && stageLockBtn.getBoundingClientRect().bottom<=stageSongTools.getBoundingClientRect().top &&
-        [...stageTools.querySelectorAll('h3')].map(e=>e.textContent).join()==='Dit liedje,Blad,Licht,Gereedschap'`),
+        [...stageTools.querySelectorAll('section:not(#stageSwap) h3')].map(e=>e.textContent).join()==='Dit liedje,Blad,Licht,Gereedschap' &&
+        (stageSwap.hidden || stageSwap.getBoundingClientRect().bottom<=stageLockBtn.getBoundingClientRect().top+1)`),
         'More groups all tools above the fixed bar at '+w);
       if(w===390) {
         const before=await p.text('#stageScale');
