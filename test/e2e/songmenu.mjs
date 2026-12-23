@@ -62,7 +62,8 @@ try {
   check(!!gig?.id, 'setup: a confirmed gig with the set', gig);
 
   const shoot = async name => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await sleep(350); await A.shot(`${SHOTS}/songmenu-${name}.png`) } };
-  const theme = t => A.ev(`document.documentElement.dataset.theme=${JSON.stringify(t)}`);
+  // The colour scheme of the device (kept across page loads; the app follows it by default).
+  const theme = t => A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] });
   const closeMenus = () => A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.querySelectorAll('.pop.ctx').forEach(p=>p.remove())`);
   const menuIds = `return [...document.querySelectorAll('.pop.ctx:not([hidden]) [role=menuitem]')].map(b=>b.dataset.a||b.textContent.trim())`;
 
