@@ -192,6 +192,8 @@ func newSource(t *testing.T) source {
 	// A recovery secret on a seat: it stays with the source.
 	exec(`UPDATE members SET recovery_hash = ? WHERE id = ?`, []byte("recovery-secret-of-robin"), a)
 	exec("INSERT INTO band_connections(from_ws,to_ws,requested_by,note,state,created_at) VALUES(?,?,?,'other-band-history','accepted',1)", ws, other, b)
+	rest := addRest(t, st, restIDs{ws: ws, a: a, b: b, gone: gone, account: me.Account, head: head.ID, fork: fork.ID, second: second.ID, trashed: trashed.ID, set: set.ID})
+	codes = append(codes, rest...)
 	return source{root: root, st: st, ws: ws, session: session,
 		planted: append(codes, privateMix, privateInk, personalGrips, trayPhoto, otherBandText, trashedText, leftOut, "release-master", "other-band-history", "recovery-secret-of-robin", session)}
 }
@@ -346,7 +348,18 @@ func TestRoundTrip(t *testing.T) {
 			c.Attachments != 1 || c.Recordings != 4 || c.Photos != 1 || c.Videos != 1 {
 			t.Fatalf("counts %+v", c)
 		}
+		if c.Events != 3 || c.Answers != 2 || c.Agreements != 2 || c.Refs != 1 || c.Roles != 2 || c.Played != 1 || c.Gear != 2 || c.Comments != 3 ||
+			c.Ratings != 3 || c.Nights != 1 || c.Shares != 6 {
+			t.Fatalf("counts of the rest %+v", c)
+		}
 		o := mA.Omitted
+		// left out: lineup, availability, vote, ref, two role players (one per
+		// snapshot is someone who left), history song, played song, thread,
+		// two ratings, a cover; public: the page, a public night.
+		if o.Unlinked < 10 || o.PublicSurfaces != 2 {
+			t.Fatalf("omissions of the rest %+v", o)
+		}
+		o = mA.Omitted
 		if o.PrivateRecordings != 1 || o.UnsharedMedia != 2 || o.Personal < 4 || o.CrossBand != 1 || o.ActiveLinks != 1 {
 			t.Fatalf("omissions %+v", o)
 		}
@@ -450,7 +463,18 @@ func TestRoundTrip(t *testing.T) {
 			"private ink":              q(`SELECT count(*) FROM ink_private p JOIN songs s ON s.id=p.song_id WHERE s.workspace_id=?`, wsB),
 			"personal grip sets":       q(`SELECT count(*) FROM voicing_sheets WHERE workspace_id=? AND (owner_id IS NOT NULL OR owner_account IS NOT NULL)`, wsB),
 			"seats with an account":    q(`SELECT count(*) FROM members WHERE workspace_id=? AND account_id IS NOT NULL`, wsB),
-			"aanhang nights":           q(`SELECT count(*) FROM media_nights WHERE workspace_id=?`, wsB),
+			"public band page":         q(`SELECT count(*) FROM band_pages WHERE workspace_id=? AND (public_on=1 OR public_slug IS NOT NULL OR public_by IS NOT NULL)`, wsB),
+			"public nights":            q(`SELECT count(*) FROM public_nights WHERE workspace_id=?`, wsB),
+			"lesbrief links":           q(`SELECT count(*) FROM lesson_brief_links WHERE workspace_id=?`, wsB),
+			"gig brief links":          q(`SELECT count(*) FROM event_brief_links WHERE workspace_id=?`, wsB),
+			"stage plan links":         q(`SELECT count(*) FROM stage_plot_links WHERE workspace_id=?`, wsB),
+			"kijklinks":                q(`SELECT count(*) FROM kijklinks k JOIN events e ON e.id=k.event_id WHERE e.workspace_id=?`, wsB),
+			"watch keys":               q(`SELECT count(*) FROM watch_links w JOIN events e ON e.id=w.event_id WHERE e.workspace_id=?`, wsB),
+			"live settings":            q(`SELECT count(*) FROM live_settings l JOIN events e ON e.id=l.event_id WHERE e.workspace_id=?`, wsB),
+			"venue agreements":         q(`SELECT count(*) FROM direct_agreements WHERE workspace_id=?`, wsB),
+			"personal nights":          q(`SELECT count(*) FROM events WHERE owner_account IS NOT NULL`),
+			"private draft edits":      q(`SELECT count(*) FROM recording_revisions h JOIN recordings r ON r.id=h.recording_id WHERE r.workspace_id=? AND h.band=0`, wsB),
+			"private conversations":    q(`SELECT count(*) FROM conversations WHERE workspace_id=? AND scope='private'`, wsB),
 			"helpers":                  q(`SELECT count(*) FROM recording_helpers h JOIN recordings r ON r.id=h.recording_id WHERE r.workspace_id=?`, wsB),
 			"releases":                 q(`SELECT count(*) FROM recordings WHERE workspace_id=? AND release_master=1`, wsB),
 			"share links":              q(`SELECT count(*) FROM share_links WHERE workspace_id=?`, wsB),
@@ -495,6 +519,43 @@ func TestRoundTrip(t *testing.T) {
 		// The other band on the target is untouched.
 		if q(`SELECT count(*) FROM members WHERE workspace_id=?`, other) != 0 || q(`SELECT count(*) FROM songs WHERE workspace_id=?`, other) != 0 {
 			t.Fatal("the other band changed")
+		}
+	})
+
+	t.Run("the rest of the band", func(t *testing.T) {
+		a, b := carried(t, src.st.DB, src.ws), carried(t, conn, wsB)
+		for k, n := range a {
+			if b[k] != n || n == 0 {
+				t.Errorf("%s: %d on the source, %d on the target", k, n, b[k])
+			}
+		}
+		q := func(query string, args ...any) int64 {
+			var n int64
+			check(t, conn.QueryRow(query, args...).Scan(&n))
+			return n
+		}
+		// The night's recording continues its history after the newest edit
+		// the band saw; its take stays in step.
+		if q(`SELECT rev FROM recordings WHERE workspace_id=? AND name='Opname 1'`, wsB) != 2 || q(`SELECT source_rev FROM recordings WHERE workspace_id=? AND name='Opname 3'`, wsB) != 2 {
+			t.Fatal("recording revision after its history")
+		}
+		// Ratings are keyed by the target recording's own judge origin.
+		var origin string
+		check(t, conn.QueryRow(`SELECT judge_origin FROM recordings WHERE workspace_id=? AND name='Opname 1'`, wsB).Scan(&origin))
+		if q(`SELECT count(*) FROM take_ratings WHERE workspace_id=? AND take_key=?`, wsB, store.JudgeKey(origin, "aaaa1111")) != 3 {
+			t.Fatal("ratings not under the target's take key")
+		}
+		// What was shared arrives as intents that grant nothing; the
+		// outsider's name and fee never travel.
+		if q(`SELECT count(*) FROM share_intents WHERE workspace_id=?`, wsB) != 6 || q(`SELECT count(*) FROM share_intents WHERE workspace_id=? AND detail LIKE '%Bea%'`, wsB) != 0 {
+			t.Fatal("share intents")
+		}
+		if q(`SELECT count(*) FROM share_intents i JOIN members m ON m.id=json_extract(i.detail,'$.person') WHERE i.workspace_id=? AND m.workspace_id=? AND i.kind='gigbrief'`, wsB, wsB) != 1 {
+			t.Fatal("a member's gig brief keeps its seat")
+		}
+		// The archive mark names the target's own event.
+		if q(`SELECT count(*) FROM archived_nights n JOIN events e ON n.night='n'||e.day||'_'||e.part||'_'||e.id WHERE n.workspace_id=? AND e.workspace_id=?`, wsB, wsB) != 1 {
+			t.Fatal("archived night key")
 		}
 	})
 
@@ -621,7 +682,37 @@ func orphans(t *testing.T, conn *sql.DB, root string) {
 		(SELECT count(*) FROM songs s JOIN revisions v ON v.id IN (s.head_revision_id, s.fork_rev) JOIN songs o ON o.id=v.song_id WHERE o.workspace_id!=s.workspace_id) +
 		(SELECT count(*) FROM songs s JOIN voicing_sheets g ON g.id=s.voicing_sheet_id WHERE g.workspace_id!=s.workspace_id) +
 		(SELECT count(*) FROM ink i JOIN songs s ON s.id=i.song_id JOIN members m ON m.id=i.layer WHERE i.layer!=0 AND m.workspace_id!=s.workspace_id) +
-		(SELECT count(*) FROM song_files f JOIN songs s ON s.id=f.song_id WHERE s.workspace_id!=f.workspace_id)`).Scan(&cross))
+		(SELECT count(*) FROM song_files f JOIN songs s ON s.id=f.song_id WHERE s.workspace_id!=f.workspace_id) +
+		(SELECT count(*) FROM recordings r JOIN events e ON e.id=r.event_id WHERE e.workspace_id IS NOT r.workspace_id) +
+		(SELECT count(*) FROM media x JOIN events e ON e.id=x.event_id WHERE e.workspace_id IS NOT x.workspace_id) +
+		(SELECT count(*) FROM events e JOIN members m ON m.id IN (e.created_by, e.updated_by, e.state_by) WHERE m.workspace_id IS NOT e.workspace_id) +
+		(SELECT count(*) FROM events e JOIN setlists s ON s.id=e.setlist_id WHERE s.workspace_id IS NOT e.workspace_id) +
+		(SELECT count(*) FROM events e JOIN event_series x ON x.id=e.series_id WHERE x.workspace_id IS NOT e.workspace_id) +
+		(SELECT count(*) FROM event_lineup l JOIN events e ON e.id=l.event_id WHERE e.workspace_id IS NOT l.workspace_id) +
+		(SELECT count(*) FROM event_lineup l JOIN members m ON m.id=l.member_id WHERE m.workspace_id!=l.workspace_id) +
+		(SELECT count(*) FROM availability a JOIN members m ON m.id=a.member_id WHERE m.workspace_id!=a.workspace_id) +
+		(SELECT count(*) FROM agreement_votes v JOIN band_agreements a ON a.id=v.agreement_id JOIN members m ON m.id=v.member_id WHERE m.workspace_id!=a.workspace_id) +
+		(SELECT count(*) FROM song_refs f JOIN recordings r ON r.id=f.recording_id WHERE r.workspace_id IS NOT f.workspace_id) +
+		(SELECT count(*) FROM song_refs f JOIN songs s ON s.id=f.song_id WHERE s.workspace_id!=f.workspace_id) +
+		(SELECT count(*) FROM song_role_revisions v JOIN songs s ON s.id IN (v.song_id, v.version_id) WHERE s.workspace_id!=v.workspace_id) +
+		(SELECT count(*) FROM song_role_revisions v JOIN events e ON e.id=v.event_id WHERE e.workspace_id IS NOT v.workspace_id) +
+		(SELECT count(*) FROM song_role_revisions v, json_each(v.body) p, json_each(json_extract(p.value,'$.players')) pl
+			LEFT JOIN members m ON m.id=json_extract(pl.value,'$.id') WHERE m.workspace_id IS NOT v.workspace_id) +
+		(SELECT count(*) FROM played p JOIN events e ON e.id=p.event_id WHERE e.workspace_id IS NOT p.workspace_id) +
+		(SELECT count(*) FROM played_songs x JOIN played p ON p.id=x.played_id JOIN songs s ON s.id=x.song_id WHERE s.workspace_id!=p.workspace_id) +
+		(SELECT count(*) FROM played_songs x JOIN played p ON p.id=x.played_id WHERE x.song_id!=0 AND NOT EXISTS (SELECT 1 FROM songs WHERE id=x.song_id)) +
+		(SELECT count(*) FROM gear_items g JOIN members m ON m.id=g.keeper WHERE m.workspace_id!=g.workspace_id) +
+		(SELECT count(*) FROM gear_loans l JOIN gear_items g ON g.id=l.item_id JOIN members m ON m.id=l.borrower WHERE m.workspace_id!=g.workspace_id) +
+		(SELECT count(*) FROM recording_revisions h JOIN recordings r ON r.id=h.recording_id JOIN members m ON m.id=h.author_id WHERE m.workspace_id IS NOT r.workspace_id) +
+		(SELECT count(*) FROM conversations c JOIN recordings r ON r.id=c.recording_id WHERE r.workspace_id IS NOT c.workspace_id) +
+		(SELECT count(*) FROM messages x JOIN conversations c ON c.id=x.conversation_id JOIN members m ON m.id=x.author_id WHERE c.recording_id IS NOT NULL AND m.workspace_id IS NOT c.workspace_id) +
+		(SELECT count(*) FROM take_ratings t JOIN members m ON m.id=t.member_id WHERE m.workspace_id!=t.workspace_id) +
+		(SELECT count(*) FROM take_ratings t WHERE NOT EXISTS (SELECT 1 FROM recordings r WHERE r.workspace_id=t.workspace_id AND r.judge_origin=t.origin)) +
+		(SELECT count(*) FROM media_nights n JOIN media x ON x.id=n.cover_id WHERE x.workspace_id IS NOT n.workspace_id) +
+		(SELECT count(*) FROM media_nights n WHERE n.event_id!=0 AND NOT EXISTS (SELECT 1 FROM events e WHERE e.id=n.event_id AND e.workspace_id=n.workspace_id)) +
+		(SELECT count(*) FROM share_intents i JOIN songs s ON s.id IN (i.song_id, i.version_id) WHERE s.workspace_id!=i.workspace_id) +
+		(SELECT count(*) FROM share_intents i JOIN setlists s ON s.id=i.setlist_id WHERE s.workspace_id!=i.workspace_id) +
+		(SELECT count(*) FROM share_intents i JOIN events e ON e.id=i.event_id WHERE e.workspace_id IS NOT i.workspace_id)`).Scan(&cross))
 	if cross != 0 {
 		t.Fatalf("%d rows point into another band", cross)
 	}

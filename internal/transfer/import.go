@@ -57,6 +57,7 @@ func ImportBand(args []string, out io.Writer) error {
 		"Seats stay unclaimed. No account, session, passkey, invite, share link or key is imported or created.",
 		"Only shared band material is restored, shared with the band and never wider. Locations are removed as at upload; what this server cannot clean here stays hidden until its media processing does.",
 		"Derived files are never imported: this server makes them again.",
+		"Shared links arrive as intents a lid may share again; they grant nothing. The band page arrives switched off.",
 	}, transferPolicy...)}
 	ws, err := r.run(args)
 	if err != nil {
@@ -242,6 +243,11 @@ func (p *report) graph() (store.BandImport, error) {
 		}
 		g.Setlists = append(g.Setlists, set)
 	}
+	rest, err := restGraph(m)
+	if err != nil {
+		return g, err
+	}
+	g.Rest = rest
 	return g, nil
 }
 

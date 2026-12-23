@@ -32,6 +32,17 @@ type counts struct {
 	Recordings  int   `json:"recordings"`
 	Photos      int   `json:"photos"`
 	Videos      int   `json:"videos"`
+	Events      int   `json:"events"`
+	Answers     int   `json:"availability"`
+	Agreements  int   `json:"agreements"`
+	Refs        int   `json:"song_refs"`
+	Roles       int   `json:"song_roles"`
+	Played      int   `json:"played"`
+	Gear        int   `json:"gear"`
+	Comments    int   `json:"comment_messages"`
+	Ratings     int   `json:"ratings"`
+	Nights      int   `json:"nights"`
+	Shares      int   `json:"shares_to_make_again"`
 	Files       int   `json:"files_checked"`
 	Bytes       int64 `json:"bytes_checked"`
 }
@@ -120,7 +131,7 @@ func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
 	var raw bytes.Buffer
 	entry := files["manifest.json"]
 	if entry.UncompressedSize64 > maxManifest {
-		return errors.New("manifest.json exceeds the 2 MiB limit")
+		return errors.New("manifest.json exceeds the 16 MiB limit")
 	}
 	if err := readEntry(entry, &raw); err != nil {
 		return errors.New("cannot verify manifest.json length and CRC")
@@ -138,10 +149,13 @@ func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
 		return errors.New("invalid manifest.json: check JSON types and required fields")
 	}
 	if m.Format == format && m.Version == 2 {
-		return errors.New("unsupported format: version 2 has no grips, ink or roles; ask the source for a version 4 bundle")
+		return errors.New("unsupported format: version 2 has no grips, ink or roles; ask the source for a version 5 bundle")
 	}
 	if m.Format == format && m.Version == 3 {
-		return errors.New("unsupported format: version 3 has no recording, photo or video details; ask the source for a version 4 bundle")
+		return errors.New("unsupported format: version 3 has no recording, photo or video details; ask the source for a version 5 bundle")
+	}
+	if m.Format == format && m.Version == 4 {
+		return errors.New("unsupported format: version 4 has no events, availability, agreements, gear, history or comments; ask the source for a version 5 bundle")
 	}
 	if m.Format != format || m.Version != version {
 		return fmt.Errorf("unsupported format: supply %s version %d", format, version)
@@ -162,7 +176,7 @@ func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
 		return errors.New("supply one band, its people and all object arrays")
 	}
 	o, b := m.Omitted, m.Blocked
-	for _, n := range []int64{o.PrivateRecordings, o.UnsharedMedia, o.Personal, o.CrossBand, o.ActiveLinks, o.KnownRevoked, o.Derived, o.ReadState,
+	for _, n := range []int64{o.PrivateRecordings, o.UnsharedMedia, o.Personal, o.CrossBand, o.ActiveLinks, o.KnownRevoked, o.Derived, o.ReadState, o.Unlinked, o.PublicSurfaces,
 		b.Missing, b.Unsupported, b.Departures, b.Reclaims, b.Closures, b.TierChanges, b.Uploads, b.Jobs} {
 		if n < 0 {
 			return errors.New("omission and conflict counts cannot be negative")
@@ -433,7 +447,18 @@ func (m manifest) validate(c *counts) error {
 		}
 		layers[k] = true
 	}
-	return m.validateAssets(c, add, people, songs)
+	if err := m.validateAssets(c, add, people, songs); err != nil {
+		return err
+	}
+	if err := m.validateRest(add, people, songs); err != nil {
+		return err
+	}
+	c.Events, c.Answers, c.Agreements, c.Refs, c.Roles = len(m.Events), len(m.Available), len(m.Agreements), len(m.Refs), len(m.Roles)
+	c.Played, c.Gear, c.Ratings, c.Nights, c.Shares = len(m.Played), len(m.Gear), len(m.Ratings), len(m.Nights), len(m.Shares)
+	for _, t := range m.Comments {
+		c.Comments += len(t.Messages)
+	}
+	return nil
 }
 
 // validateAssets checks what each asset is and where it belongs (V07). Only
