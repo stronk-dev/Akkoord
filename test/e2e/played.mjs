@@ -80,6 +80,13 @@ try {
   // S56: a mouse click opens Gespeeld: focus moves to its title (for screen readers) without a ring;
   // opened with the keyboard, the ring shows.
   const ring = `const t=document.getElementById('inspT'),s=getComputedStyle(t);return {focus:document.activeElement===t,ring:s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0}`;
+  const s56shots = async tag => { if (!process.env.E2E_SHOTS) return;
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const theme of ['light', 'dark']) {
+      await B.size(w, h); await B.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(350);
+      await B.ev(`document.querySelector('#afronden [data-wrap=kosten]')?.scrollIntoView({block:'center'})`); await sleep(150);
+      await B.shot(`${process.env.E2E_SHOTS}/s56-${tag}-${w}-${theme}.png`);
+    }
+    await B.ev(`document.documentElement.dataset.theme='light'`); await B.size(1440, 900); await sleep(300) };
   const openBtn = `[data-a=played][data-id="${ev.id}"]`;
   // Opened without any pointer or key first (a script, as a link that opens the panel on load does): no ring.
   await B.click(openBtn);
@@ -93,8 +100,10 @@ try {
   const byMouse = await B.until(`const r=(()=>{${ring}})();return r.focus&&r`);
   check(byMouse && !byMouse.ring, 'Gespeeld opened by mouse: focus on its title, no focus ring', byMouse || await B.ev(ring));
   await whole(true);
+  await s56shots('open');
   await B.click('#inspX');
   await B.until(`return document.getElementById('insp').hidden`);
+  await s56shots('card');
   await B.ev(`document.querySelector('${openBtn}').focus()`);
   for (const type of ['keyDown', 'keyUp']) await B.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
   const byKey = await B.until(`const r=(()=>{${ring}})();return r.focus&&r`);
