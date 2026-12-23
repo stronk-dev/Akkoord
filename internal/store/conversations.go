@@ -245,11 +245,31 @@ type Thread = Conv
 // Band is the band of a band or private conversation (0 in a space).
 func (c Conv) Band() int64 { return c.ws }
 
-// ProposalResult: aangenomen once ja beats nee even if everyone who has not
-// voted yet says nee; verworpen once ja can no longer beat nee. Neutral votes
-// count as having voted, for neither side.
+// ProposalResult is the standing of a song proposal (add or drop). Silence
+// counts nothing (band leader's decision, 23 Dec 2026, as for dates): only the
+// votes given decide it, so a member who never votes does not block it.
+// aangenomen when more said ja than nee, verworpen when more said nee; a tie
+// (or only maakt niet uit) stays open while someone may still vote and is
+// verworpen once everyone did. The standing is not final: voting stays open
+// until someone carries the proposal out or closes it.
 func ProposalResult(ja, nee, neutraal, members int) string {
-	left := max(0, members-ja-nee-neutraal)
+	switch {
+	case ja > nee:
+		return ResultAccepted
+	case nee > ja:
+		return ResultRejected
+	case ja+nee+neutraal >= members:
+		return ResultRejected
+	}
+	return ResultOpen
+}
+
+// agreementResult keeps the stricter rule for the band's agreements
+// (Bandafspraken), which are adopted for good the moment they carry:
+// aangenomen once ja beats nee even if everyone who has not voted yet says
+// nee; verworpen once ja can no longer beat nee.
+func agreementResult(ja, nee, members int) string {
+	left := max(0, members-ja-nee)
 	switch {
 	case ja > nee+left:
 		return ResultAccepted

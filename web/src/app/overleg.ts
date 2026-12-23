@@ -200,14 +200,14 @@ function proposalHtml(t: Thread) {
     ? `<b>${esc(t.title)}</b>${t.artist ? ` · ${esc(t.artist)}` : ''}${t.song ? ` · ${songLink} <span class="small">(${esc(statusName(t.song_status ?? ''))})</span>` : ''}
       ${t.link ? `<div class="row">${t.song && !closed ? `<a class="btn sm pri" href="/liedjes/${t.song}?luister=1">${icon('listen')} ${uiText('firstchannel.listen')}</a>` : `<a href="${esc(t.link)}" target="_blank" rel="noopener noreferrer">${icon('listen')} ${uiText('uiOverleg.luisteren')}</a>`}</div>` : ''}`
     : `${uiText('uiOverleg.uitHetRepertoire')} ${t.song ? `${songLink}${t.song_archived ? ` <span class="small">${uiText('uiOverleg.staatOpNietMeer')}</span>` : ''}` : `<i>${uiText('uiOverleg.ditLiedjeBestaatNietMeer')}</i>`}`;
-  const waiting = st === 'open' && !t.recording && (t.kind !== 'drop' || t.song && !t.song_archived)
+  const waiting = !closed && !t.recording && (t.kind !== 'drop' || t.song && !t.song_archived)
     && (t.members ?? 0) > (t.votes?.length ?? 0) + (mine ? 0 : 1);
   const act = applyLabel(t);
   return `<div class="tkp st-${st}">
     <div>${what}</div>
     <div class="tkvotes" role="group" aria-label="${uiAttribute('uiOverleg.stemmen')}">${CHOICES.map(([c, l]) => `<div class="tkvote"><button data-vote="${c}" class="${mine === c ? 'on' : ''}" aria-pressed="${mine === c}" ${closed || !may('stemmen') ? 'disabled' : ''}>${l} <span class="cnt">${g[c].length}</span></button>
       <span class="tkwho">${g[c].map(v => `<span class="tkav">${avatar({ id: v.member, name: v.name }, 20)}${esc(v.name)}${voteMark(v)}</span>`).join('')}</span></div>`).join('')}</div>
-    <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${!closed && !mine && may('stemmen') ? ` · <b>${uiText('uiOverleg.jijHebtNogNietGestemd')}</b>` : ''}${!may('stemmen') ? ` · <span data-novote>${uiText('coach.noVote')}</span>` : ''}</p>
+    <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${closed ? '' : ` · ${tr('prik.silence')}`}${!closed && !mine && may('stemmen') ? ` · <b>${uiText('uiOverleg.jijHebtNogNietGestemd')}</b>` : ''}${!may('stemmen') ? ` · <span data-novote>${uiText('coach.noVote')}</span>` : ''}</p>
     ${waitingHtml(t)}
     ${closed ? `<p class="small">${t.outcome === 'applied' ? `${icon('check')} ${uiText('uiOverleg.uitgevoerdDoor')} ${esc(t.closer || '?')}${t.kind === 'add' && t.song ? ` · <a href="/liedjes/${t.song}">${uiText('uiOverleg.naarHetLiedje')}</a>` : ''}` : `${uiText('uiOverleg.afgeslotenDoor')} ${esc(t.closer || '?')}`}</p>`
       : `<div class="row">${act ? `<button class="pri sm" data-a="apply">${icon('check')} ${act}</button>` : ''}${waiting ? reminderButton(t.id, true) : ''}${may('beheer') && !t.recording ? shareButton('data-a="stemdelen"') : ''}<button class="sm" data-a="pclose" data-tip="${uiAttribute('uiOverleg.sluitHetVoorstelZonderEr')}">${uiText('uiOverleg.afsluiten')}</button></div>

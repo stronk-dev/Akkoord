@@ -4430,8 +4430,9 @@ agreements, rest and wake.
 naam, opnames, geld, vertrekken, repeteren). `PUT /api/afspraken {base,
 body}` proposes a new version: a stale `base` gives 409 and the proposer
 votes ja. Lids vote ja/nee on the latest open version (`POST
-/api/afspraken/{id}/vote`). A version is accepted by the same rule as a
-proposal (`ProposalResult` over the lids), and the accepted one is shown in
+/api/afspraken/{id}/vote`). A version is accepted once ja beats nee plus every
+lid who has not voted (`agreementResult`; a song proposal counts only the votes
+given since 23 Dec 2026, `ProposalResult`), and the accepted one is shown in
 the Vertrek.
 
 Tests: `TestOverdrachtAndOudLid`, `TestOudLidGate`, `TestLeerlijst`,

@@ -15807,7 +15807,7 @@
   "tour.overleg2Text": "la répétition est annulée, l’adresse a changé. Elle se remarque dans le canal et arrive chez tout le monde comme notification, même chez qui a mis le canal en sourdine. C’est pourquoi c’est possible une fois par jour.",
   "tour.overleg3Title": "Sujets et propositions",
   "tour.overleg3Lead": "Le groupe doit-il décider quelque chose ?",
-  "tour.overleg3Text": "Sur un morceau proposé, chacun dit Oui, Non ou Sans préférence, et tu vois le score et qui doit encore répondre. Un changement, comme un ton plus bas, se fait avec {voorstel} : si personne ne dit non avant l’échéance, Akkoord l’applique. Un vote dans la messagerie de groupe ne compte pas.",
+  "tour.overleg3Text": "Sur un morceau proposé, chacun dit Oui, Non ou Sans préférence, et tu vois le score et qui doit encore répondre. Un changement, comme un ton plus bas, se fait avec {voorstel} : si personne ne dit non avant l’échéance, Akkoord l’applique. On peut aussi voter via le lien de groupe ; sans réponse, ça ne compte pas.",
   "tour.overleg3Try": "Touche Oui sur le morceau proposé.",
   "tour.overleg3Done": "Bravo : ton vote est là, seulement sur cet écran.",
   "tour.overleg4Title": "Suivre sans bruit",

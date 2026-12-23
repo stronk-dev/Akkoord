@@ -3664,9 +3664,17 @@ to the conversation. They do not notify people who have yet to vote.
     and opens the song with `?luister=1`, which starts the music; it carries no
     inline Ja/Nee. Without a link the row keeps its inline vote. The Overleg
     list puts *Luisteren* before the vote buttons too.
-  - **The status is the decision.** *Aangenomen* once ja beats nee even if
-    everyone who has not voted says nee; *Verworpen* once ja can no longer beat
-    nee. Nothing happens by itself: *Naar Uitzoeken* on the card (or any status
+  - **The status is the decision.** Silence counts nothing (band leader's
+    decision, 23 Dec 2026, as for dates): only the votes given count, so a
+    member who never votes does not block a proposal. *Aangenomen* while more
+    said ja than nee, *Verworpen* while more said nee; a tie (or only *Maakt
+    niet uit*) stays *Stemmen* until everyone voted, then *Verworpen*. The
+    standing is not final: the vote, *Herinner*, *Delen* and Vandaag's ask stay
+    for whoever has not voted until someone carries it out or closes it, and
+    the tally says *Geen antwoord telt niet mee.* There is no minimum number of
+    voters: one ja of five, with nobody against, already offers *Naar
+    Uitzoeken*. Bandafspraken keep the stricter rule (adopted for good once ja
+    beats nee plus everyone who has not voted). Nothing happens by itself: *Naar Uitzoeken* on the card (or any status
     change on the chip) applies it; *Niet meer* on a rejected song closes it.
     Leaving *Suggestie* closes the open proposal.
   - **Taps.** Propose from `/`: Liedjes, + Liedje, Voorstellen aan de band (3 to
@@ -8857,7 +8865,7 @@ The group text (with a deadline the line reads "Graag vóór za 26 dec. Geen ant
 
 - *A date.* A date's *Delen* (§4ax: on its page, on its card in the day sheet and in ⋯) shares the same line as before, now with the date's group link `/prik/a{id}-…` instead of the app page. It opens without sign-in on one date: the kind and the question (*Kom je?* for a confirmed date, *Kun je?* for a voorstel or optie), day, time and place, *n van m ingevuld · Geen antwoord telt niet mee.*, and one row per lid with three buttons, *Kan*, *Misschien*, *Kan niet* (the planner's own answers; the lit one again takes it back; on one date a cycling cell would take three taps for *Kan niet*). The same marks, own row first, *Toch wijzigen?* and no name question as the round's link. The answers are the date's availability, so *Kom je?*, *Wie komt er?* and the decide-first block count them.
 - *A gig offer.* An optie's page adds *Optie: nog niet bevestigd* (a voorstel: *Voorstel: …*); the band decides where it already does, with *Bevestigen* or *Vrijgeven* in the day's decision block. Confirmed, the same link asks *Kom je?*.
-- *A vote.* An open song proposal (Kiezen: *erbij* or *eruit*) has *Delen* in its thread beside *Herinner* and *Afsluiten*, sharing "Kadelicht (De Golven) erbij? Stem hier → …/stemmen/…". The page shows the proposal's title and artist, the tally with the app's result word (*Open · 2 ja · 1 nee · 0 maakt niet uit*) and one row per lid with *Ja*, *Nee*, *Maakt niet uit*, the same marks and own-vote question (*Noor stemde zelf. Toch wijzigen?*). In the app the vote list names *(door Pim)* or *(via de groepslink)*; a vote of the member's own replaces it. No silence line: a proposal is *Aangenomen* only once *ja* outweighs *nee* plus everyone who has not voted (the existing rule).
+- *A vote.* An open song proposal (Kiezen: *erbij* or *eruit*) has *Delen* in its thread beside *Herinner* and *Afsluiten*, sharing "Kadelicht (De Golven) erbij? Stem hier → …/stemmen/…". The page shows the proposal's title and artist, the tally with the app's result word (*Aangenomen · 2 ja · 1 nee · 0 maakt niet uit*) and one row per lid with *Ja*, *Nee*, *Maakt niet uit*, the same marks and own-vote question (*Noor stemde zelf. Toch wijzigen?*). In the app the vote list names *(door Pim)* or *(via de groepslink)*; a vote of the member's own replaces it. *Geen antwoord telt niet mee.* stands under the tally, as on a date (band leader's decision, 23 Dec 2026: silence counts nothing on a vote either; the rule is under Kiezen, *The status is the decision*). The link stays open for votes until the proposal is carried out or closed, also once its standing turned.
 - *Not through a link.* Consent decisions (*Bezetting*, change proposals) and Bandafspraken: judging them means seeing a part, a song or the band's text, which stays behind sign-in, like takes, sets, werklijsten and money.
 - *When nobody keeps it up.* Nothing is stored for either link (the id with a MAC from the server's link secret); a moved date shows its new day, a past or *geschrapt* date ends its link with that reason, a closed proposal ends its link. A read-only band reads without answering (S46).
 

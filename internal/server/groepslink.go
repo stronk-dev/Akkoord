@@ -150,7 +150,8 @@ func (s *server) stemView(r *http.Request, g store.VoteGrid, confirm, pending, s
 		}
 	}
 	d.Count = l.line("stem.count", len(g.Votes), len(g.Members))
-	d.Silence = l.line("stem.tally", l.line("stem."+g.Result), cnt["ja"], cnt["nee"], cnt["neutraal"])
+	// Silence counts nothing on a vote too (band leader's decision, 23 Dec 2026).
+	d.Silence = l.line("stem.tally", l.line("stem."+g.Result), cnt["ja"], cnt["nee"], cnt["neutraal"]) + " · " + l.line("prik.silence")
 	return d
 }
 

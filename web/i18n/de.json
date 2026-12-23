@@ -15663,7 +15663,7 @@
   "tour.overleg2Text": "Die Probe fällt aus, die Adresse ist anders. Sie fällt im Kanal auf und erreicht alle als Benachrichtigung, auch wer den Kanal stummgeschaltet hat. Darum geht das einmal am Tag.",
   "tour.overleg3Title": "Themen und Vorschläge",
   "tour.overleg3Lead": "Muss die Band etwas entscheiden?",
-  "tour.overleg3Text": "Zu einem vorgeschlagenen Lied sagt jeder Ja, Nein oder Egal, und du siehst den Stand und wer noch fehlt. Eine Änderung, etwa einen Ton tiefer, machst du mit {voorstel}: Sagt niemand vor der Frist nein, setzt Akkoord sie um. Eine Stimme im Gruppenchat zählt nicht.",
+  "tour.overleg3Text": "Zu einem vorgeschlagenen Lied sagt jeder Ja, Nein oder Egal, und du siehst den Stand und wer noch fehlt. Eine Änderung, etwa einen Ton tiefer, machst du mit {voorstel}: Sagt niemand vor der Frist nein, setzt Akkoord sie um. Abstimmen geht auch über den Gruppenlink; keine Antwort zählt nicht.",
   "tour.overleg3Try": "Tippe beim vorgeschlagenen Lied auf Ja.",
   "tour.overleg3Done": "Gut so: Deine Stimme steht dabei, nur auf diesem Bildschirm.",
   "tour.overleg4Title": "Auf dem Laufenden ohne Lärm",
