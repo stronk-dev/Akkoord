@@ -37,6 +37,7 @@ const box = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(se
 
 try {
   const A = await page(base), B = await page(base), C = await page(base), J = await page(base);
+  for (const k of ['ev', 'until']) { const f = A[k].bind(A); A[k] = async (c, ...r) => { try { return await f(c, ...r) } catch (e) { console.log('FAIL DEBUG ' + k + ': ' + String(c).replace(/\s+/g, ' ').slice(0, 300)); throw e } } }
   await A.join(one, 'Anna'); await B.join(two, 'Bram'); await C.join(three, 'Cas'); await J.join(four, 'Jules');
   const band = (await call(A, 'GET', '/api/me')).j.workspace.id;
   await call(A, 'PUT', '/api/planner/roles', { roles: ['zang'], usual: ['zang'] });
