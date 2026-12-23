@@ -148,10 +148,13 @@ async function run() {
   await key(p,'Escape');
   await focus(answer);
   await shot('planner');
+  // A right click on a day part steps my answer back, a click forward again (S74).
   const mineWas = await p.ev(`return ${q(answer)}.dataset.mine`);
-  check(!await nativeMenu(answer) && await p.ev(`return ${q(answer)}.dataset.mine`) === mineWas,'planner: a right click on a day part never changes the answer (G23)');
+  const back = { '': 'niet', niet: 'misschien', misschien: 'kan', kan: '' }[mineWas];
+  check(!await nativeMenu(answer) && await p.until(`return ${q(answer)}?.dataset.mine===${JSON.stringify(back)}`),'planner: a right click on a day part steps the answer back (S74)');
   if (await p.ev(`return !!document.querySelector('.pop.ctx')`)) await key(p,'Escape');
   await p.click(answer);
+  check(await p.until(`return ${q(answer)}?.dataset.mine===${JSON.stringify(mineWas)}`),'planner: a click on the part puts it forward again');
   await visible(cell+' .dn');
   await p.click(cell+' .dn');
   // The day sheet opens the appointment's page (K47), where the agenda lives.
