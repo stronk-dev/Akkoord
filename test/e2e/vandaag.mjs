@@ -500,7 +500,7 @@ try {
   const over = clock >= '04:10' ? sql(`SELECT strftime('%H:%M','now','localtime','-245 minutes')`) : null;
   const straksNow = () => B.ev(`const s=await (await fetch('/api/me/start')).json(),w=s.widgets.find(x=>x.id==='straks'),t=document.querySelector('#tStraks');
     return {r:w?.r,ids:(w?.data?.next??[]).map(e=>e.id),waits:!!(w?.data?.next??[]).find(e=>e.id===${gig.id})?.waits,kop:s.summary?.text,
-      text:(t?.textContent??'').replace(/\\s+/g,' ').trim(),kom:!!t?.querySelector('#tKom[data-kom="${gig.id}"]'),ans:t?.querySelectorAll('[data-kom-ans][data-day="'+${JSON.stringify(today)}+'"]').length??0,
+      text:(t?.textContent??'').replace(/\\s+/g,' ').trim(),line:t?.querySelector('.tl')?.textContent??'',kom:!!t?.querySelector('#tKom[data-kom="${gig.id}"]'),ans:t?.querySelectorAll('[data-kom-ans][data-day="'+${JSON.stringify(today)}+'"]').length??0,
       begin:[...document.querySelectorAll('#vToday [data-kind=begin_planner]')].length}`);
   if (begun) {
     check(sql(`SELECT count(*) FROM availability a JOIN members m ON m.id=a.member_id JOIN workspaces w ON w.id=m.workspace_id WHERE w.slug='de-wolven' AND m.display_name='Bram' AND a.day='${today}' AND a.part='avond'`) === '0', 'gig under way: Bram has not answered the gig (the date would ask him)');
@@ -509,7 +509,7 @@ try {
     for (const [w, h] of [[390, 844], [1440, 900]]) {
       await B.size(w, h); await sleep(300);
       const s = await straksNow();
-      check(s.r === 0 && s.ids[0] === gig.id && s.waits === false && new RegExp('Bezig sinds ' + begun).test(s.text) && !s.kom && !s.ans && !s.begin && !/nog jouw antwoord/.test(s.text),
+      check(s.r === 0 && s.ids[0] === gig.id && s.waits === false && new RegExp('Bezig sinds ' + begun).test(s.text) && !s.kom && !s.ans && !s.begin && !/nog jouw antwoord/.test(s.line),
         `gig under way: at ${w} Straks leads with Bezig sinds ${begun}, without Kom je? or Kan / Kan niet`, s);
       check(new RegExp('^Sinds ' + begun + ' speel je met De Wolven').test(s.kop || ''), `gig under way: at ${w} the Kop says since when`, s.kop);
       if (SHOTS) for (const dark of [false, true]) {

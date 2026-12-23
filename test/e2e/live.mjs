@@ -143,11 +143,11 @@ try{
       }
       const straks=await b.ev(`const t=document.querySelector('#tStraks');const ans=[...(t?.querySelectorAll('[data-kom-ans][data-day="${vdag}"]')??[])];
         const fold=innerHeight-(innerWidth<701?70:0);
-        return {text:(t?.textContent??'').replace(/\\s+/g,' ').trim(),kom:!!t?.querySelector('#tKom[data-kom="${event}"]'),ans:ans.map(x=>{const r=x.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {a:x.dataset.komAns,top:Math.round(r.top),bottom:Math.round(r.bottom),fold,hit:x===h||x.contains(h)}})}`);
+        return {text:(t?.textContent??'').replace(/\\s+/g,' ').trim(),line:t?.querySelector('.tl')?.textContent??'',kom:!!t?.querySelector('#tKom[data-kom="${event}"]'),ans:ans.map(x=>{const r=x.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {a:x.dataset.komAns,top:Math.round(r.top),bottom:Math.round(r.bottom),fold,hit:x===h||x.contains(h)}})}`);
       if(when==='before the start'){
         check(straks.kom&&straks.ans.length===2&&straks.ans.every(x=>x.top>=0&&x.bottom<=x.fold&&x.hit),w+' before the start: Kom je? with Kan and Kan niet in view under Nu live',straks);
       }else if(when==='under way'){
-        check(new RegExp('Bezig sinds '+start).test(straks.text)&&!straks.kom&&!straks.ans.length&&!/nog jouw antwoord/.test(straks.text),w+' under way: Straks says Bezig sinds '+start+' and asks no Kom je?',straks);
+        check(new RegExp('Bezig sinds '+start).test(straks.text)&&!straks.kom&&!straks.ans.length&&!/nog jouw antwoord/.test(straks.line),w+' under way: Straks says Bezig sinds '+start+' and asks no Kom je?',straks);
       }else if(clock>='04:10'){
         const nx=await b.ev(`const s=await (await fetch('/api/me/start')).json();return (s.widgets.find(x=>x.id==='straks')?.data?.next??[]).map(e=>e.id)`);
         check(!nx.includes(event)&&!straks.kom&&!straks.ans.length&&!/Bezig/.test(straks.text),w+' after its window the rehearsal leaves Straks',{nx,straks});
