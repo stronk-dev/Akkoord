@@ -39,7 +39,8 @@ export interface OwnPartCtx {
 
 const CSS = `
 dialog.dlg.ownPart{--ov-width:460px;overflow-wrap:anywhere}
-.ownPart .opBody{padding:14px 18px calc(18px + var(--safe-b,0px));display:grid;gap:16px}
+.ownPart .opBody{padding:14px 18px calc(18px + var(--safe-b,0px));display:grid;gap:16px;align-content:start}
+.ownPart .opBody>*{align-content:start}
 .ownPart .opK{display:block;font-size:12.5px;font-weight:650;color:var(--mut);margin:0 0 6px}
 .ownPart .opWhat{display:grid;gap:8px}
 .ownPart .opWhat select{min-height:44px;font-size:16px}

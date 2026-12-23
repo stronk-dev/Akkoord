@@ -51,7 +51,7 @@ try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await lies.size(w, h); await sleep(250);
     const chip = await lies.until(`const b=document.getElementById('sRoles');if(!b||!b.offsetWidth)return;const r=b.getBoundingClientRect();
-      return {text:b.textContent.trim(),inside:r.left>=0&&r.right<=innerWidth,hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),h:r.height,chev:b.querySelectorAll('.ic').length===2&&b.lastElementChild?.matches('.ic')}`, 8000);
+      return {text:b.textContent.trim(),inside:r.left>=0&&r.right<=innerWidth,hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),h:r.height,chev:b.querySelectorAll('.ic').length===2&&b.lastElementChild?.matches('.ic')&&b.lastElementChild.getBoundingClientRect().width>0}`, 8000);
     check(chip?.text === 'Jij: kies je partij' && chip.inside && chip.hit && chip.chev, `${w}: the head chip reads "Jij: kies je partij ▾" and can be tapped`, chip);
     const cut = await lies.ev(clipped('#sRoles'));
     check(!cut.length, `${w}: the chip's words are whole`, cut);
@@ -104,7 +104,7 @@ try {
   await lies.click('#sRoles');
   await lies.until(`return !!document.querySelector('${own}[data-own=write]')`);
   check(await lies.ev(`return document.querySelector('${own}').textContent.includes('Je staat in de bezetting')&&!document.querySelector('${own}[data-own=join]')`), 'in the Bezetting: no Toevoegen');
-  await lies.ev(`[...document.querySelectorAll('${own}[data-own=write]')].find(b=>b.textContent.trim()==='Brug').click()`);
+  await lies.ev(`[...document.querySelectorAll('${own}[data-own=write]')].find(b=>/(^| )Brug$/.test(b.textContent.trim())).click()`);
   const editor = await lies.until(`const d=document.getElementById('tabEdit');return d?.open&&document.getElementById('tgPart')?.value`, 6000);
   check(editor === 'Altsaxofoon', 'the tab editor opens on her part, Altsaxofoon', editor);
   await lies.click('#tabEdit [data-a=ok]');
