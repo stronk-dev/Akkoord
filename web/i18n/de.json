@@ -7109,7 +7109,6 @@
   "uiOpnames.bewarenDezeOpnameGaatNooit": "Save: Diese Aufzeichnung geht nie ins Archiv",
   "uiOpnames.eenIngekorteVersieZonderDe2": "Laden Sie eine verkürzte Version (ohne die übersprungenen Teile) von allem oder einem Kapitel herunter",
   "uiOpnames.golfvorm": "Wellenform.",
-  "uiOpnames.hierOmEenOpmerkingOp": "hier, um die Stelle zu kommentieren",
   "uiOpnames.priveBron": "Private Quelle",
   "uiOpnames.voorAanhang": "Für das Umfeld",
   "uiOpnames.staatOpDeBandpaginaBand": "Ist auf der Bandseite (Band, Profil)",
@@ -16889,5 +16888,19 @@
   "inkErase.rowUnknown_other": "{n} Notizen",
   "inkErase.by": "radiert von {by}",
   "inkErase.restore": "Zurückholen",
-  "inkErase.restored": "Wieder auf der Bandebene."
+  "inkErase.restored": "Wieder auf der Bandebene.",
+"rcbar.at": "Anmerkung bei {t}…",
+  "rcbar.vanOpen": "Von {t}, weiterspielen und Bis tippen",
+  "rcbar.van": "Von",
+  "rcbar.tot": "Bis",
+  "rcbar.vanTip": "Tippen, wo die Stelle beginnt, während sie läuft",
+  "rcbar.totTip": "Tippen, wo die Stelle endet",
+  "rcbar.atEarlier": "Anfang 0,5 s früher",
+  "rcbar.atLater": "Anfang 0,5 s später",
+  "rcbar.endEarlier": "Ende 0,5 s früher",
+  "rcbar.endLater": "Ende 0,5 s später",
+  "rcbar.repeat": "wiederholt diese Stelle, bis du stoppst",
+  "rcbar.repeating": "Wiederholt {t}, bis du stoppst",
+  "rcbar.posted": "Gepostet · {t}",
+  "rcbar.view": "Ansehen"
 }
