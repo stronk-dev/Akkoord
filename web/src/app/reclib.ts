@@ -44,7 +44,7 @@ import type { TakeName } from '../music/takename.ts';
 import { kindChip, isLoose, KIND_SHORT, originOf, type Kind } from './tracks.ts';
 import { avatar } from './avatar.ts';
 import { practiceLater } from './prepare.ts';
-import { songsTabHtml, observeSongLines, RECSONGS_CSS, type Overview, type OverviewScope, type OverviewRequest } from './recsongs.ts';
+import { songsTabHtml, observeSongLines, RECSONGS_CSS, draftsOf, draftsHtml, archiveHtml, type Overview, type OverviewScope, type OverviewRequest, type OvDraft, type OvArchived } from './recsongs.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { parseNight } from './mediapure.ts';
 import { thumbSvg } from './thumbwave.ts';
@@ -135,6 +135,8 @@ let o: Opts = (() => {
   return { ...DEF, ...s, mode: 'liedjes', group: 'sessie', view: 'rows' };
 })();
 let ov: Overview | null = null, ovAsk = false;
+// Verder werken and Archief in Liedjes (S88): my unfinished sources, and the archived nights I see (the server's visibility rule).
+let ovDrafts: OvDraft[] = [], ovDraftsOpen = false, ovArchN = 0, ovArch: OvArchived[] | null = null, ovArchNext = 0, ovArchOpen = false;
 let q = '';
 const scopeNames = uiTable(() => ({ songs: uiText('uiLiedjes.perLiedje'), whole: uiText('uiOpnames.heleOpnames'), loose: uiText('uiOpnames.jamsEnLosseStukken') }));
 const pageSize = 20;
@@ -279,6 +281,7 @@ export async function reloadLibrary(keep = false): Promise<void> {
     list?.setAttribute('aria-busy', 'true');
     const got = await host.overview({ scope, q, offset, limit: pageSize, current: () => my === seq });
     if (my !== seq) return;
+    void loadExtras(my); // asked after the list, drawn into their places when they arrive
     list?.removeAttribute('aria-busy');
     if (!got) {
       pendingOpen = false;
@@ -359,6 +362,43 @@ async function loadArchive(more = false) {
   take(r.j, archKeys); archNext = r.j.next ?? 0; archLoaded = true;
   drawArchive();
 }
+
+/** Verder werken and the size of the Archief (S88), beside the overview; a lid or invaller only. */
+async function loadExtras(my: number) {
+  if (!full()) { ovDrafts = []; ovArchN = 0; return }
+  const [d, a] = await Promise.all([
+    api<Page>('GET', '/api/recordings/library?kind=alles&group=sessie&flag=edit&limit=40', undefined, true),
+    api<Page>('GET', '/api/recordings/library?kind=alles&group=sessie&archived=only&limit=1', undefined, true),
+  ]);
+  if (my !== seq) return;
+  ovDrafts = d.ok ? draftsOf(d.j.rows, d.j.groups ?? {}) : [];
+  ovArchN = a.ok ? a.j.total : 0;
+  if (ovArchOpen && ovArchN) void loadOvArchive();
+  else ovArch = null;
+  drawExtras();
+}
+/** Fill Verder werken and Archief in the drawn Liedjes page; an empty page decides its words by them, so it redraws. */
+function drawExtras() {
+  if (!root || o.mode !== 'liedjes' || !ov || ov.shared || videosOn()) return;
+  if (!ov.total && !q) { drawBody(); return }
+  const extra = !q.trim() && full();
+  const d = root.querySelector<HTMLElement>('#rsDraftsBox');
+  if (d) d.innerHTML = extra ? draftsHtml(ovDrafts, ovDraftsOpen) : '';
+  const a = root.querySelector<HTMLElement>('#rsArchive');
+  if (a) a.innerHTML = extra ? archiveHtml(ovArchN, ovArchOpen, ovArch, !!ovArchNext) : '';
+}
+/** The archived nights, newest first, a page at a time. */
+async function loadOvArchive(more = false) {
+  const my = seq;
+  const r = await api<Page>('GET', `/api/recordings/library?kind=alles&group=sessie&archived=only&offset=${more ? ovArchNext : 0}&limit=40`, undefined, true);
+  if (my !== seq || !r.ok) return;
+  const keys: string[] = [];
+  for (const row of r.j.rows) if (!keys.includes(row.group)) keys.push(row.group);
+  const list = keys.map(k => { const g = r.j.groups?.[k]; return g ? { key: k, title: nightTitle(g), by: g.archived_by ?? '', at: g.archived_at ?? 0, takes: g.takes } : null }).filter((x): x is OvArchived => !!x);
+  ovArch = more ? [...(ovArch ?? []), ...list] : list; ovArchNext = r.j.next ?? 0;
+  drawOvArchive();
+}
+function drawOvArchive() { drawExtras() }
 
 // ---------- drawing ----------
 function topHtml() {
@@ -472,8 +512,16 @@ function drawSongs(el: HTMLElement) {
     return;
   }
   // Nothing at all yet: no search or tabs over nothing, the first step in words (U83).
-  const bare = !ov.total && !q;
+  const extra = !q.trim() && full(), draftsIn = extra ? draftsHtml(ovDrafts, ovDraftsOpen) : '', archIn = extra ? archiveHtml(ovArchN, ovArchOpen, ovArch, !!ovArchNext) : '';
+  // Their places are always there, so they fill in when they arrive without redrawing the list.
+  const drafts = `<div id="rsDraftsBox">${draftsIn}</div>`, arch = `<div id="rsArchive">${archIn}</div>`;
+  const bare = !ov.total && !q && !draftsIn && !archIn;
   root.classList.toggle('rl-bare', bare);
+  if (!ov.total && !q && !bare) {
+    // Nothing in the lists, but something unfinished or archived: those, said in words (S88).
+    el.innerHTML = `${drafts}<div class="rl-empty"><p>${ovArchN ? uiText('uiOpnames.allesStaatInHetArchief') : uiText('uiOpnames.nogGeenOpnamesVanDe')}</p></div>${arch}`;
+    return;
+  }
   if (bare) {
     el.innerHTML = `<div class="rl-empty"><p>${full() ? `${uiText('uiOpnames.nogGeenOpnamesNeemDe')} <b>${uiText('firstbook.add')}</b>${uiText('uiOpnames.eenOpnameBlijftPriveTot')}`
       : uiText('uiOpnames.deBandHeeftNogGeen')}</p></div>`;
@@ -492,8 +540,8 @@ function drawSongs(el: HTMLElement) {
     <button data-opage="${offset - pageSize}" ${offset ? '' : 'disabled'}>${uiText('firstmovie.prev')}</button>
     <span class="small" role="status">${offset + 1}–${Math.min(n, offset + pageSize)} ${uiText('uiAgenda.van')} ${n}</span>
     <button data-opage="${offset + pageSize}" ${offset + pageSize < n ? '' : 'disabled'}>${uiText('firstmovie.next')}</button></div>` : '';
-  el.innerHTML = `<div class="rs-scope" role="group" aria-label="${uiAttribute('uiOpnames.opnamesWeergeven')}">${buttons}</div>` +
-    songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow) + pages;
+  el.innerHTML = drafts + `<div class="rs-scope" role="group" aria-label="${uiAttribute('uiOpnames.opnamesWeergeven')}">${buttons}</div>` +
+    songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow) + pages + arch;
   if (ov.songs.length) lines = observeSongLines(el, ov, q, narrow);
   const curSong = host.currentSong();
   if (curSong) el.querySelector(`.rs-row[data-song="${curSong}"]`)?.classList.add('cur');
@@ -948,6 +996,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       run: () => { if (usable(b)) b.click() },
     })) : null;
   }, () => tr('rail.opnames'), { sheet: true });
+  el.addEventListener('toggle', e => { if ((e.target as HTMLElement).id === 'rsDrafts') ovDraftsOpen = (e.target as HTMLDetailsElement).open }, true);
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     // Video's (I09): the band's videos as a view of the library, in every mode.
@@ -967,6 +1016,11 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
         void reloadLibrary().then(() => root.querySelector<HTMLElement>(`[data-oscope="${scope}"]`)?.focus({ preventScroll: true }));
         return;
       }
+      // Archief (S88): open or fold it, more of it, Terughalen.
+      if (t.closest('[data-oarch]')) { ovArchOpen = !ovArchOpen; if (ovArchOpen && !ovArch) void loadOvArchive(); drawOvArchive(); root.querySelector<HTMLElement>('[data-oarch]')?.focus({ preventScroll: true }); return }
+      if (t.closest('[data-oarchmore]')) { void loadOvArchive(true); return }
+      const back = t.closest<HTMLElement>('[data-ounarch]');
+      if (back) { const b = back as HTMLButtonElement; b.disabled = true; void archiveSession(b.dataset.ounarch!, false).finally(() => { b.disabled = false }); return }
       const lp = t.closest<HTMLElement>('[data-lplay],[data-lsong],[data-lprop],[data-lrename]');
       if (lp) {
         if (lp.dataset.lplay) host.play([+lp.dataset.lplay], 0);

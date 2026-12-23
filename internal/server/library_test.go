@@ -24,6 +24,7 @@ type libDoc struct {
 		Reference  bool
 		Kept       bool
 		Archived   bool
+		State      string
 		UploadedBy string `json:"uploaded_by"`
 		Duration   float64
 	}
@@ -494,6 +495,77 @@ func TestNightArchive(t *testing.T) {
 	if l := listed(b); len(l) != 2 || l[t1] || l[t2] {
 		t.Fatalf("back: %+v", l)
 	}
+}
+
+// Verder werken and Archief in Opnames → Liedjes (S88): flag=edit lists only
+// the sources the viewer uploaded or helps with (an upload in progress only
+// for its uploader), with what of them is not shared yet; archived=only lists
+// a night only to someone who sees one of its recordings.
+func TestLibraryUnfinishedAndArchive(t *testing.T) {
+	f := newTakeFixture(t)
+	a, b, c := f.a, f.b, f.c
+	// Anna's cut: one piece for a song, not published yet.
+	d, _ := lib(t, a, "kind=alles&group=sessie&flag=edit")
+	if len(d.Rows) != 1 || d.Rows[0].ID != f.src.ID || d.Rows[0].State != "draft" {
+		t.Fatalf("Anna's own unfinished source: %+v", d.Rows)
+	}
+	night := d.Rows[0].Group
+	g := d.Groups[night]
+	if len(g.Recordings) != 1 || !g.Recordings[0].Edit || g.Recordings[0].Unpublished != 1 {
+		t.Fatalf("what of it is not shared yet: %+v", g.Recordings)
+	}
+	// Her helper sees it too; a bandmate sees none of it.
+	if d, _ := lib(t, c, "kind=alles&group=sessie&flag=edit"); len(d.Rows) != 1 || d.Rows[0].ID != f.src.ID {
+		t.Fatalf("the helper's list: %+v", d.Rows)
+	}
+	if d, raw := lib(t, b, "kind=alles&group=sessie&flag=edit"); d.Total != 0 || len(d.Rows) != 0 || strings.Contains(raw, "Repetitie") {
+		t.Fatalf("a bandmate sees someone's draft: %s", raw)
+	}
+	// An upload that broke off: only its uploader's.
+	var up struct{ ID int64 }
+	a.do("POST", "/api/recordings", map[string]any{"name": "Onderweg", "day": "2026-12-20", "size": 4000}, &up)
+	d, _ = lib(t, a, "kind=alles&group=sessie&flag=edit")
+	found := false
+	for _, r := range d.Rows {
+		found = found || r.ID == up.ID && r.State == "uploading"
+	}
+	if !found {
+		t.Fatalf("Anna's interrupted upload is not listed: %+v", d.Rows)
+	}
+	for _, cl := range []*client{b, c} {
+		if d, _ := lib(t, cl, "kind=alles&group=sessie&flag=edit"); slicesContain(ids(d), up.ID) {
+			t.Fatalf("someone else's upload in progress leaked: %+v", d.Rows)
+		}
+	}
+	// A take is never a draft to continue.
+	f.publish(t)
+	if d, _ := lib(t, a, "kind=alles&group=flat&flag=edit"); len(d.Rows) != 2 {
+		t.Fatalf("flag=edit holds only sources: %+v", d.Rows)
+	}
+	// Archief: a night that holds only Anna's private round never reaches Bas.
+	f.st.DB.Exec(`DELETE FROM recordings WHERE source_rev > 0`)
+	if code := a.do("PUT", "/api/recordings/archive", map[string]any{"night": night, "archived": true}, nil); code != 200 {
+		t.Fatalf("archive = %d", code)
+	}
+	if d, _ := lib(t, a, "kind=alles&group=sessie&archived=only"); d.Total != 1 || !d.Groups[night].Archived || d.Groups[night].ArchivedBy != "Anna" {
+		t.Fatalf("Anna's archive: %+v", d)
+	}
+	if d, raw := lib(t, b, "kind=alles&group=sessie&archived=only"); d.Total != 0 || strings.Contains(raw, night) {
+		t.Fatalf("Bas sees an archived night with only a private round: %s", raw)
+	}
+	// An archived night's draft is not a draft to continue.
+	if d, _ := lib(t, a, "kind=alles&group=sessie&flag=edit"); slicesContain(ids(d), f.src.ID) {
+		t.Fatalf("an archived night's source in Verder werken: %+v", d.Rows)
+	}
+}
+
+func slicesContain(l []int64, id int64) bool {
+	for _, x := range l {
+		if x == id {
+			return true
+		}
+	}
+	return false
 }
 
 // Take strips draw a waveform thumbnail from the take's stored peaks; the
