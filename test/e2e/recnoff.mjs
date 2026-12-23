@@ -102,14 +102,14 @@ try {
   check(await A.until(`const r=await fetch('/api/recordings/${id}/process');return r.ok && (await r.json()).token &&
     document.querySelector('.view.active .objhead .objmore')?.offsetWidth>0`, 15000), '390: ready to process this session');
   await A.click('.view.active .objhead .objmore');
-  check(await A.until(`const b=[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(x=>x.textContent.includes('Sessie verwerken'));
+  check(await A.until(`const b=[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(x=>x.textContent.includes('Hele opname verwerken'));
     if(!b?.offsetWidth || b.disabled)return false;b.click();return true`), '390: the uploader can open the preview from the session menu');
   check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return d?.textContent.includes('Blijft bewaard') &&
     d.textContent.includes('Gaat definitief weg') && d.textContent.includes('Eén hoofdstuk heeft geen take') && d.scrollWidth<=d.clientWidth+1 && d.querySelector('button[value=ok]').textContent==='Bron definitief wissen'`),
     '390: the irreversible action is separate from the preview and fits the phone');
   await A.click('dialog.dlg[open] button[value=ok]');
   check(await A.until(`return location.pathname.endsWith('/opnames/${tid}') &&
-    document.querySelector('#rMain .rsrc')?.textContent.includes('Sessie verwerkt') &&
+    document.querySelector('#rMain .rsrc')?.textContent.includes('Hele opname verwerkt') &&
     (await fetch('/api/recordings/${id}/audio')).status===404`, 15000), 'processing opens the retained take, with no source audio left');
   const kept = await wavOf(tid);
   check(kept.id===tid && kept.chid===upd.chid && kept.seconds===upd.seconds, 'the same independent take still plays', kept);

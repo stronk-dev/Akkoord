@@ -433,6 +433,7 @@ function redraw() { if (isOpen) drawLines(false); drawPages() }
 // ---------- the evening's page: Band and Mijn kladblok, apart ----------
 interface Page { el: HTMLElement; key: string; lines: Line[] }
 const pages = new Set<Page>();
+const padClicks = new WeakMap<HTMLElement, (e: MouseEvent) => void>();
 const pageLine = (id: number) => { for (const p of pages) { const l = p.lines.find(x => x.id === id); if (l) return l } };
 const pageReplace = (x: Line) => { for (const p of pages) p.lines = p.lines.map(l => l.id === x.id ? x : l) };
 const dropPage = (id: number) => { for (const p of pages) p.lines = p.lines.filter(l => l.id !== id) };
@@ -444,7 +445,10 @@ export function mountPad(el: HTMLElement, key: string) {
   pages.add(page);
   el.classList.add('padPage');
   el.innerHTML = `<h3>${icon('pad')} ${esc(t('pad.title'))}</h3><p class="small">${esc(t('common.loading'))}</p>`;
-  el.onclick = e => {
+  // A delegate, not a control: the card itself does nothing on a click (no cursor, hover or
+  // keyboard of its own); its line buttons and Schrijven do, each a real button (W51 walk).
+  if (padClicks.has(el)) el.removeEventListener('click', padClicks.get(el)!);
+  const onClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
     if (target.closest('[data-pad-open]')) { void openPad(); return }
     const li = target.closest<HTMLElement>('li[data-id]');
@@ -453,6 +457,8 @@ export function mountPad(el: HTMLElement, key: string) {
     if (!act) { if (target.closest('.padT')) { selected = selected === id ? 0 : id; drawPage(page) } return }
     void lineAction(id, act, li);
   };
+  padClicks.set(el, onClick);
+  el.addEventListener('click', onClick);
   void fillPage(page);
 }
 async function fillPage(page: Page) {
@@ -621,6 +627,7 @@ const CSS = `
 .padLines li.me>.ic{color:var(--sup,#1f45c7)}.padLines li.bd>.ic{color:var(--accent-text)}
 .padLines .padTm{font-size:12px;color:var(--mut);width:40px;flex:none;padding-top:7px;font-variant-numeric:tabular-nums}
 .padLines .padT{all:unset;flex:1;min-width:0;min-height:32px;padding:5px 0;box-sizing:border-box;cursor:pointer;overflow-wrap:anywhere;white-space:pre-wrap}
+.padLines .padT:hover{text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:3px}
 .padLines .padT:focus-visible{outline:2px solid var(--sup,#1f45c7);outline-offset:2px}
 .padLines .padW{font-size:12px;color:var(--mut);font-weight:600}
 .padLines .padQ{font-size:11px;color:var(--accent-text);font-weight:700}

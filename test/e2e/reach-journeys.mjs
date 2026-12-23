@@ -186,7 +186,7 @@ export const JOURNEYS = c => {
   const releaseGoal=see('Zomerregen',{sel:'#relDone[open] h3'});
   const releaseRoute={moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:6,prep:c.prepareRelease,cleanup:c.clearRelease,goal:releaseGoal};
   const reviewSource = [tap('#rMain [data-a=more]', { vp: 1440 }), tap('#rMain [data-a=srcdel]', { vp: 1440 }),
-    objMore, sheetItem('^Sessie verwerken', { vp: 390 })];
+    objMore, sheetItem('^Hele opname verwerken', { vp: 390 })];
   const cutMenu = tap('.sRecs .sr-t[data-take] [data-rm]', { opener: true });
   const chooseInstrument = [tap('.songRoles [data-role=add]'), tap('.songRoles .srExtra summary'),
     pick('.songRoles .srExtra[open] select[name=instrument]', 'zang')];
@@ -633,7 +633,7 @@ export const JOURNEYS = c => {
     // permanent loss. Count the explicit confirmation without ever performing it.
     J('lid-process-session', 'lid', 'monthly', 'desk', 'Check whether I can remove the whole recording and keep its takes', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, act: true,
-      home: 'Opnames → search name and month → Meer → Sessie verwerken',
+      home: 'Opnames → search name and month → Meer → Hele opname verwerken',
       steps: [nav('opnames'), type('#rlQ', `repetitie ${c.oldMonth}`, { enter: true }), ...reviewSource],
       trigger: { kind: 'reviewing the original recording after publishing its takes', path: `/opnames/${c.wholeOld}`, steps: reviewSource },
       goal: { t: '^Bron definitief wissen', sel: 'dialog.dlg[open]:has([aria-labelledby=keptTakes] [role=listitem]):has(strong) button[value=ok]:enabled' } }),

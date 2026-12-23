@@ -321,7 +321,7 @@ export function makeAppointment(key='') {
   d.setAttribute('aria-labelledby','sessionTitle');
   d.innerHTML=`<form id="sessionForm">
     <h2 id="sessionTitle">${icon('calendar')} ${label}</h2>
-    <p class="small">${key?uiText('uiAgenda.maakVoorDezeSessieEen'):uiText('uiAgenda.legEenSpontaneJamVast')}</p>
+    <p class="small">${key?uiText('uiAgenda.maakVoorDezeAvondEen'):uiText('uiAgenda.legEenSpontaneJamVast')}</p>
     <div class="snPair">
       <label class="dlgf">${uiText('setlist.date')}<input type="date" name="day" min="2000-01-01" max="2100-12-31" required value="${day}" ${fixed?'disabled':''}></label>
       <label class="dlgf">${uiText('firstday.part')}<select name="part" ${fixed?.part?'disabled':''}>
@@ -362,11 +362,11 @@ export function makeAppointment(key='') {
     form.removeAttribute('aria-busy');
     if(!response.ok){
       if(response.status===409&&key){
-        alert.textContent=`${uiText('uiAgenda.dezeSessieIsAlGekoppeld')} `;
+        alert.textContent=`${uiText('uiAgenda.dezeAvondIsAlGekoppeld')} `;
         const a=document.createElement('a');
         a.href=page0(response.j&&'key' in response.j?response.j.key:key);a.textContent='Avond openen';a.onclick=()=>d.close();
         alert.append(a);
-      }else alert.textContent=response.status===404?uiText('uiAgenda.dezeSessieIsNietMeer'):
+      }else alert.textContent=response.status===404?uiText('uiAgenda.dezeAvondIsNietMeer'):
         response.status===403?uiText('uiAgenda.jeMagHierGeenAfspraak'):
         response.status===0?uiText('uiAgenda.geenVerbindingControleerInDe'):
         uiText('uiAgenda.opslaanIsNietGeluktControleer');
