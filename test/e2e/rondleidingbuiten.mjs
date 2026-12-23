@@ -109,7 +109,10 @@ try {
   await step(a, 'overleg', 1, 2, 4, nl, 390);
   check(await ringAround(a, '#vTalk .cvf .cvtb[data-a=announce]'), '390 12.2: the ring around Mededeling beside the text box');
   check(await exampleShown(a, nl['tourmock.msg1']), '12.2: Algemeen of an empty band shows the example messages, marked Voorbeeld');
-  check(await ringAround(a, '#vTalk .cvm.ann'), '12.2: then the ring moves to the example Mededeling in the channel');
+  // Both rings come up at once (no timer, F22); the message's ring only while the message is in view.
+  const annSeen = await a.ev(`const m=document.querySelector('#vTalk .cvm.ann'),h=document.querySelector('header.top')?.getBoundingClientRect(),n=document.querySelector('nav.rail')?.getBoundingClientRect();if(!m)return false;const r=m.getBoundingClientRect();return r.top>=(h?.bottom??0)-1&&r.bottom<=(n&&n.top>innerHeight/2?n.top:innerHeight)+1`);
+  check(annSeen ? await ringAround(a, '#vTalk .cvm.ann') : !(await a.ev(`const t=document.querySelector('#appTour .tourRing2');return !!t&&!t.hidden&&t.getBoundingClientRect().top<(document.querySelector('header.top')?.getBoundingClientRect().bottom??0)`)),
+    '12.2: the example Mededeling in the channel has its own ring while in view, never a ring on the app bar');
   check(!(await textHas(a, [nl['uiOverleg.mededeling']])).length, '12.2 says Mededeling by the name on the button');
   await next(a);
   await step(a, 'overleg', 2, 3, 4, nl, 390);

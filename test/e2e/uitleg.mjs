@@ -32,7 +32,7 @@ const until = (p, mode, place, ms = 8000) => p.until(`const h=document.querySele
 const seen = async p => (await call(p, 'GET', '/api/me/help')).j;
 // Nothing overlaps the box or leaves the screen; on a phone every control is 44 px, on a wide screen the card stays at reading width.
 const layout = p => p.ev(`const h=document.querySelector('main .view.active .helpbox');if(!h)return 'no box';const r=h.getBoundingClientRect(),phone=innerWidth<700;
-  if(r.left<-1||r.right>innerWidth+1)return 'box outside the screen '+Math.round(r.left)+'..'+Math.round(r.right);
+  if(r.left<-1||r.right>innerWidth+1)return 'box outside the screen '+Math.round(r.left)+'..'+Math.round(r.right)+' in '+[h.parentElement,h.parentElement?.parentElement].map(e=>e?(e.id||e.className||e.tagName):'').join(' < ')+' w'+innerWidth;
   if(document.scrollingElement.scrollWidth>innerWidth+1)return 'the page scrolls sideways';
   const card=h.querySelector('.helpcard');if(card&&card.getBoundingClientRect().width>721)return 'card wider than 720: '+card.getBoundingClientRect().width;
   for(const b of h.querySelectorAll('button')){if(!b.getClientRects().length)continue;const q=b.getBoundingClientRect();
