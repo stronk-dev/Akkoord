@@ -279,6 +279,8 @@ try {
   check(await A.ev(`const b=recMini.querySelector('[data-m=back]'),f=recMini.querySelector('[data-m=fwd]');return /15/.test(b?.getAttribute('aria-label')||'')&&/15/.test(f?.getAttribute('aria-label')||'')`),'mini: its skip pair is ±15');
   await A.click('#recMini [data-m=fwd]');
   check(await A.until(`return Math.abs(plAudio.currentTime-Math.min(${t0}+15,plAudio.duration))<0.6`),'mini seeks the same clock, 15 s',[t0,await A.ev('return plAudio.currentTime')]);
+  await A.click('#recMini [data-m=back]');
+  check(await A.until(`return Math.abs(plAudio.currentTime-${t0})<0.6`),'mini −15 s returns to the same place',[t0,await A.ev('return plAudio.currentTime')]);
   const views=[[1440,900],[1024,768],[390,844]];
   for(const [w,h] of views){
     await A.size(w,h); await sleep(120);
