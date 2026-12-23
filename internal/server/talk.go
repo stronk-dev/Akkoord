@@ -469,6 +469,17 @@ func (s *server) convPeople(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	if m.Tier == store.TierAanhang && c.Scope != store.ScopeDirect && c.Scope != store.ScopePlein {
+		// Aanhang see only who plays in their band (G26 Q2): not the other aanhang reading along.
+		shown := s.shownToAanhang(r)
+		kept := ps[:0]
+		for _, p := range ps {
+			if shown[p.ID] {
+				kept = append(kept, p)
+			}
+		}
+		ps = kept
+	}
 	writeJSON(w, http.StatusOK, ps)
 }
 

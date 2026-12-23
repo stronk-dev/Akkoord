@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Aanhang see only who plays (leader 23 Dec, G26 Q2): the band's lids and
@@ -67,9 +68,18 @@ func TestAanhangSeeOnlyWhoPlays(t *testing.T) {
 	}
 
 	// A conversation open to aanhang: its people for an aanhang reader are the players.
-	var conv struct{ ID int64 }
-	want(t, anna.do("POST", "/api/convs", map[string]any{"title": "Na het optreden", "audience": "aanhang"}, &conv), 201)
-	_, people := raw(t, pim, "/api/convs/"+itoa(conv.ID)+"/people")
+	var convs []struct {
+		ID    int64
+		Title string
+	}
+	pim.do("GET", "/api/convs", nil, &convs)
+	var conv int64
+	for _, c := range convs {
+		if c.Title == "Aanhang" {
+			conv = c.ID
+		}
+	}
+	_, people := raw(t, pim, "/api/convs/"+itoa(conv)+"/people")
 	if strings.Contains(people, "Fleur") || strings.Contains(people, "Cora") || !strings.Contains(people, "Anna") {
 		t.Fatalf("aanhang conversation people: %s", people)
 	}
@@ -80,4 +90,46 @@ func TestAanhangSeeOnlyWhoPlays(t *testing.T) {
 	}
 	want(t, anna.do("GET", "/api/members/"+itoa(fleurID)+"/avatar", nil, nil), 200)
 	want(t, pim.do("GET", "/api/members/"+itoa(fleurID)+"/avatar", nil, nil), 404)
+
+	// Presence: Anna, Cora and Fleur have the app open; Pim sees only Anna (and himself).
+	for _, c := range []*client{anna, cora, fleur} {
+		_, done := stream(t, c, "p-"+itoa(memberID(t, c)))
+		defer done()
+	}
+	pch, pdone := stream(t, pim, "p-pim")
+	defer pdone()
+	var seen []string
+	end := time.After(2 * time.Second)
+	for len(seen) < 2 {
+		select {
+		case ev := <-pch:
+			if ev.Type == "presence" {
+				seen = seen[:0]
+				for _, h := range ev.Here {
+					seen = append(seen, h.Name)
+				}
+			}
+		case <-end:
+			t.Fatalf("aanhang presence: %v", seen)
+		}
+	}
+	if strings.Contains(strings.Join(seen, ","), "Fleur") || strings.Contains(strings.Join(seen, ","), "Cora") {
+		t.Fatalf("aanhang presence shows other aanhang or a coach: %v", seen)
+	}
+	time.Sleep(200 * time.Millisecond)
+	for {
+		select {
+		case ev := <-pch:
+			if ev.Type == "presence" {
+				for _, h := range ev.Here {
+					if h.Name == "Fleur" || h.Name == "Cora" {
+						t.Fatalf("aanhang presence shows %s", h.Name)
+					}
+				}
+			}
+			continue
+		default:
+		}
+		break
+	}
 }

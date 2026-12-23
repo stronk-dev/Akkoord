@@ -65,7 +65,7 @@ its exit, and the old numbers (§5).
 
 - **No open sign-up** (DESIGN §6.4). An account comes only from an invite, a device code, sign-in or reclaim, an approved *Band aanvragen* or an approved *Erbij vragen*. Akkoord is for people of 16 and older (DESIGN §10.5a).
 - **The tier is per band** (`members.tier`, DESIGN §10.2, BANDS §17). One person can be *lid* in one band, *invaller* in another and *aanhang* in a third. The server denies by default (`internal/server/tiers.go`: `personalRoutes`, `aanhangRoutes`, `oudLidRoutes`, `lidOnly`; `homeRoutes` for the account's own home).
-- **Lyrics never leave a band unauthenticated** (AGENTS rule 1). Every public, cross-band or account-free surface gets scat or titles only.
+- **Lyrics never leave a band unauthenticated** (AGENTS rule 1). Every public, cross-band or account-free surface gets scat or titles only; the one exception is a band's own *eigen werk* where it ticks so for another band (R15 §8).
 - **Links serve the people outside.** Everyone who should not need an account gets a link that needs none: the band page, the gig link, the lesson link, a watch link, a share link. Each shows only what its maker ticked, and the maker can revoke it.
 - **Everything stays, only the login goes** (DESIGN §6.7). Leaving or deleting keeps the band's history attributed. Personal and band exports exist.
 - **Four languages.** The whole app speaks Dutch, English, German and French; Dutch is the fallback (DESIGN §14; see M1).
@@ -351,7 +351,7 @@ outside services, and outside contributors.
    - Their own home as themselves: Muzikantkaart, Prikbord, invallerlijst, Gesprekken (`homeRoutes`); the pleinen only with the Muzikantkaart on.
 6. **Gaps.** None open for this persona; following without an account is R9's.
 7. **Entry points.** An aanhang invite from a lid, or *Aanhang worden* on `/p/{slug}`.
-8. **Rights and limits.** Never lyrics, rehearsals, notes or other members' answers; the server filters each allowed route. Can start a band of their own.
+8. **Rights and limits.** Never lyrics, rehearsals, notes or other members' answers; the server filters each allowed route. Of the band they see only who plays: the lids and invallers, with name, picture and instruments; never the other aanhang, coaches, tiers or seats (leader's decision, 23 Dec 2026). Can start a band of their own.
 9. **Interactions.** The band (channel, gigs, takes); the scene (agenda, jams); hosts and the regelaar when they help (R11).
 10. **Exit.** *Niet meer volgen*: out of that band only. A lid can remove them; they can delete the account. With no band left they keep an empty home (Ik) and a way back.
 11. **Open questions.** Should following a band ever be public?
@@ -538,7 +538,7 @@ outside services, and outside contributors.
    2. One page per band pair with the space, costs, room and Gesprekken together. Missing.
    3. A double bill as one shared evening (R14). Designed.
 7. **Entry points.** A room code from a lid of the other band; a directory listing (opt-in), a connection request, a space invite.
-8. **Rights and limits.** Never each other's lyrics (scat only), pot or member list beyond shared contexts. A block hides both ways. Lids manage the room; invallers book slots.
+8. **Rights and limits.** Never each other's lyrics: scat, chords and titles only, with two opt-ins a band ticks itself and only for songs marked *eigen werk* (leader's decision, 23 Dec 2026): *Tekst delen* at a jam it hosts shows the players of other bands the real lyrics of its eigen werk on the night, and a song in a shared space ticked *Mag gekopieerd worden* goes with its lyrics only when it is eigen werk. A cover always goes as chords and scat, also in a copy. Both ticks say so where they are set, and the server reads eigen werk from the song itself (`songs.work`). Never each other's pot or member list beyond shared contexts. A block hides both ways. Lids manage the room; invallers book slots.
 9. **Interactions.** Lids of the other bands: rent, slots, the room list, spaces; members: pleinen, Gesprekken.
 10. **Exit.** Leave the room (accepted shares stay in each pot) or the space; block; unlist. A resting band leaves the directory unless it opts to stay.
 11. **Open questions.** What happens to the room when its last band leaves?

@@ -411,6 +411,10 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	if member(r).Tier == store.TierAanhang {
+		writeJSON(w, http.StatusOK, whoPlays(ms))
+		return
+	}
 	// An invaller's end date is for the lids and the invaller (invallerend.go).
 	if me := member(r); !tierMay(me.Tier, ruleBeheer) {
 		for i := range ms {
@@ -420,6 +424,47 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, ms)
+}
+
+// playerOut: one person who plays, as aanhang see them.
+type playerOut struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Avatar int64  `json:"avatar,omitempty"`
+	store.MemberRoles
+}
+
+// plays: the member plays in the band (a lid or an invaller, not a coach and
+// not in memoriam).
+func plays(m store.Member) bool {
+	return (m.Tier == store.TierLid || m.Tier == store.TierInvaller) && !m.Coach && !m.Memoriam
+}
+
+// whoPlays: what aanhang see of the band (leader 23 Dec, G26 Q2): who plays,
+// with name, picture and instruments. Never other aanhang, coaches, tiers,
+// seats, end dates or join dates.
+func whoPlays(ms []store.Member) []playerOut {
+	out := []playerOut{}
+	for _, m := range ms {
+		if plays(m) {
+			out = append(out, playerOut{ID: m.ID, Name: m.DisplayName, Avatar: m.Avatar, MemberRoles: m.MemberRoles})
+		}
+	}
+	return out
+}
+
+// shownToAanhang: the members of the band an aanhang viewer may see (who
+// plays, and themselves).
+func (s *server) shownToAanhang(r *http.Request) map[int64]bool {
+	me := member(r)
+	ok := map[int64]bool{me.ID: true}
+	ms, _ := s.st.Members(r.Context(), me.Workspace.ID)
+	for _, m := range ms {
+		if plays(m) {
+			ok[m.ID] = true
+		}
+	}
+	return ok
 }
 
 func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
@@ -608,6 +653,10 @@ func (s *server) deleteAvatar(w http.ResponseWriter, r *http.Request) {
 func (s *server) getAvatar(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	if member(r).Tier == store.TierAanhang && !s.shownToAanhang(r)[id] {
+		writeErr(w, http.StatusNotFound, "no avatar") // another aanhang's picture: G26 Q2
 		return
 	}
 	mime, b, v, err := s.st.Avatar(r.Context(), member(r).Workspace.ID, id)

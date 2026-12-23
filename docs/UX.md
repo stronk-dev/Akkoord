@@ -2147,8 +2147,8 @@ keeps the author in the conversation when someone answers.
   *Begint*: the planner event itself; everyone who answered gets "is verplaatst"), who sees it
   (*Scene* only once confirmed), kind, region (a select from the one list), address, text, places for publiek, places to play (open repetitie),
   instruments with places (jam, "drums:2, gitaar:4"), house rules, *Aanmeldingen goedkeuren*,
-  *Tekst delen met deelnemers* and *Stemmen sluiten* (jam). Below: every answer with
-  *Goedkeuren* / *Afmelden*, the pool controls (*In de pool*, *eigen nummer*, remove) and the
+  *Tekst delen met deelnemers* (its line: players of other bands then see the real lyrics of the band's songs marked eigen werk on the night; covers stay chords and scat; eigen werk is set on the song) and *Stemmen sluiten* (jam). Below: every answer with
+  *Goedkeuren* / *Afmelden*, the pool controls (*In de pool*, remove; a host song marked eigen werk reads *eigen werk van de host*) and the
   night's takes to share. Viewing from another band of yours: *Beheren als <band>*.
 - **Openbaar** (DESIGN §7.0.3). A confirmed gig has one audience line linking to *Laten weten*.
   For a jam or open rehearsal, *Organiseren* shows an indented box with a red edge

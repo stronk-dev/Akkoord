@@ -187,6 +187,24 @@ try {
   }
   let lk = await leak(G);
   check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang: no lyric in the DOM, the network or storage', lk);
+  // ---- aanhang see only who plays (G26 Q2): never another aanhang, a tier or a seat ----
+  {
+    const X = await page();
+    await invite(A, A, X, 'aanhang', 'Xandra');
+    check(await tierOf(X) === 'aanhang', 'second aanhang: Xandra is in');
+    const ms = await call(G, 'GET', '/api/members');
+    const raw = JSON.stringify(ms.j);
+    check(ms.status === 200 && ms.j.map(m => m.name).join(',') === 'Anna' && !/Xandra|Groupie|"tier"|"seat"|"coach"|"joined"/.test(raw),
+      'aanhang: the member list is who plays (Anna), without the other aanhang, tiers or seats', raw);
+    const all = await call(A, 'GET', '/api/members');
+    check(all.j.some(m => m.name === 'Xandra' && m.tier === 'aanhang'), 'a lid still sees the aanhang with their tier');
+    const aanPeople = await call(G, 'GET', `/api/convs/${aan.id}/people`);
+    check(!JSON.stringify(aanPeople.j).includes('Xandra'), 'aanhang: the Aanhang channel names no other aanhang', aanPeople.j);
+    await G.go('/agenda');
+    check(await G.until(`return document.getElementById('vAgenda').textContent.includes('wie er speelt')`), 'aanhang: the Agenda says they see who plays');
+    check((await call(X, 'POST', '/api/band/leave')).status === 200, 'second aanhang leaves again');
+    await X.closeTab?.();
+  }
 
   // ---- a second lid: a one-lid band lets the lid decide alone ----
   await invite(A, A, B, 'lid', 'Bas');

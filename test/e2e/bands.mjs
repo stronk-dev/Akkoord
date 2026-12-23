@@ -176,12 +176,18 @@ try {
   await call(A, 'POST', `/api/b/wolven/convs/${sAlg}/messages`, { card: { kind: 'song', id: s1.id } });
   await A.go(`/b/wolven/overleg/ruimte/${sp.id}`);
   await A.until(`return !!document.querySelector('[data-a=copyable]')`);
+  // Not marked eigen werk (G26 Q1): the tick says the copy carries chords and scat, no lyrics.
+  check(await A.ev(`const l=document.querySelector('[data-a=copyable]').closest('label');return l.dataset.copyLyrics==='no'&&l.textContent.includes('akkoorden en scat, zonder tekst')`), 'space: the tick says a cover goes without lyrics',
+    await A.ev(`return document.querySelector('[data-a=copyable]').closest('label').textContent`));
   await A.click('[data-a=copyable]');
   check(await A.until(`const r=await (await fetch('/api/spaces/${sp.id}')).json();return r.items.some(i=>i.copyable)`), 'space: the sharing band allows a copy');
   await A.go(`/b/koperkapel/overleg/ruimte/${sp.id}`);
   check(await A.until(`return !!document.querySelector('[data-a=takecopy]')`), 'space: the other band sees "Kopie nemen"');
+  check(await A.ev(`return document.querySelector('[data-a=takecopy] + [data-copy-lyrics=no]')?.textContent.includes('akkoorden en scat')`), 'space: Kopie nemen says it brings chords and scat');
   await A.click('[data-a=takecopy]');
   check(await A.until(`const l=await (await fetch('/api/songs')).json();return l.filter(s=>s.title==='Huilen naar de maan').length===3`), 'space: the copy lands in Koperkapel');
+  const spaceCopy = await A.ev(`const l=await (await fetch('/api/songs')).json();const ids=l.filter(s=>s.title==='Huilen naar de maan').map(s=>s.id).sort((a,b)=>b-a);return (await (await fetch('/api/songs/'+ids[0])).json()).body`);
+  check(!spaceCopy.includes('het bos is stil') && spaceCopy.includes('Am'), 'space: a song not marked eigen werk is copied as chords and scat, never its words', spaceCopy);
 
   // ---------- two bands in two tabs ----------
   const A2 = await page({ with: A });
