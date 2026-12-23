@@ -116,11 +116,11 @@ function paint(){
   const leader=s||sessions[0];
   const subject=leader?name(leader.leader):'';
   const detail=mode==='lead'&&(privateLook||!local()||unavailable);
-  const label=!online()?uiText('shell.offline'):joining?uiText('object.joining'):startHere()?'Samen leiden':
+  const label=!online()?uiText('shell.offline'):joining?uiText('object.joining'):startHere()?uiText('object.leadTogether'):
     mode==='lead'?(detail?uiText('object.private'):`${uiText('uiBand.jijLeidt')} `+describe(s?.target)):
     mode==='paused'?uiText('object.resume'):
-    mode==='follow'?(unavailable?uiText('object.missing'):'Volgt '+subject):
-    sessions.length>1?sessions.length+' sessies':leader?subject+' leidt':uiText('setlist.together');
+    mode==='follow'?(unavailable?uiText('object.missing'):uiText('object.following',{name:subject})):
+    sessions.length>1?uiText('object.sessions',{n:sessions.length}):leader?uiText('object.leads',{name:subject}):uiText('setlist.together');
   const resume=mode==='paused'&&online();
   if(mode==='watch'||!online())objectSession();
   else objectSession({
@@ -131,7 +131,7 @@ function paint(){
     run:resume?()=>$('samenResume').click():openControl,
   });
   b.textContent=label;
-  b.setAttribute('aria-label','Samen · '+label);
+  b.setAttribute('aria-label',uiText('setlist.together')+' · '+label);
   b.dataset.mode=mode==='watch'&&leader?'invite':startHere()?'start':mode;
   if(startHere())b.dataset.tip=uiText('uiBand.deBandVolgtJouwBlad');else delete b.dataset.tip;
   b.dataset.private=String(!!detail);
@@ -191,7 +191,7 @@ function openControl(anchor:HTMLElement){
   if(mode!=='lead'&&online()){
     for(const l of sessions){
       const who=name(l.leader);
-      if(l!==s)items.push({label:who+' leidt'},{label:uiText('roomPlay.silent'),hint: uiText('copy.follow') + ' '+who,run:()=>join(l)});
+      if(l!==s)items.push({label:uiText('object.leads',{name:who})},{label:uiText('roomPlay.silent'),hint: uiText('copy.follow') + ' '+who,run:()=>join(l)});
       if(d)items.push({label:uiText('songKey.use'),hint:`${uiText('uiBand.neemHetOverVan')} `+who+' bij '+describe(d),run:()=>void takeOver(l,d)});
     }
     if(!sessions.some(x=>x.leader===app.me?.id))items.push(d?

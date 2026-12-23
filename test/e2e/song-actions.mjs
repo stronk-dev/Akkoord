@@ -25,6 +25,10 @@ export async function songAction(p, action) {
 export async function sources(p) {
   if (!await p.ev(`return !!document.querySelector('#inspB #sRecs')?.offsetWidth`))
     await songAction(p,'sources');
+  // A route that is still settling may close the inspector right after the tap
+  // (a person taps after the page drew); open it once more before failing.
+  if (!await p.until(`return !!document.querySelector('#inspB #sRecs')?.offsetWidth`, 3000))
+    await songAction(p,'sources');
   if (!await p.until(`return !!document.querySelector('#inspB #sRecs')?.offsetWidth`))
     throw Error('The song sources did not open');
 }
