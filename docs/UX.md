@@ -287,7 +287,7 @@ zonder account (R9), the host of a jam or scene evening (R14).
 - **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-binnenkort`, `aan-niet-volgen`, `aan-onderweg`, `aan-event-nonames`,
   `aan-rsvp`, `aan-unfollow`, `vis-fan`, `lid-kijklink-maken`, `fam-kijklink`
 - **4.4 Volgen** · `lid-nu-live`, `lid-band-live`, `lid-terugkijken`, `fam-kijken`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
-  `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`, `leider-live-delen`, `fan-kijklink-vooraf`
+  `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`, `leider-live-delen`, `fan-kijklink-vooraf`, `fan-volg-release`, `fan-optreden-agenda`
 - **4.5 De scene** · `host-jam-night`, `host-binnenloper`, `host-bord`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
   `host-person-jam`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`,
