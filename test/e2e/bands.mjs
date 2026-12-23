@@ -55,6 +55,36 @@ try {
     check(await inMonth('wolven', 'Wolven'), `${w}: keyboard switch keeps the same month too`, await path(A));
   }
   await A.size(1280, 900);
+  // S81: Geld (both forms) and Hulp keep their page on a switch; the menu names a coach a coach.
+  const switchTo = async name => {
+    await A.click('#bandBtn');
+    await A.until(`return !!document.querySelector('.pop.ctx')`);
+    await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes(${JSON.stringify(name)})).click()`);
+  };
+  for (const p of ['/band/geld', '/ik/geld', '/hulp']) {
+    await A.go('/b/wolven' + p);
+    await A.until(`return document.body.dataset.ready==='1'&&location.pathname==='/b/wolven${p}'`);
+    await switchTo('Koperkapel');
+    check(await A.until(`return document.body.dataset.ready==='1'&&location.pathname==='/b/koperkapel${p}'&&document.querySelector('#bandBtn .bn')?.textContent==='Koperkapel'`, 10000), `S81: switching on ${p} stays on ${p}`, await path(A));
+  }
+  sql(`UPDATE members SET tier='invaller', coach=1 WHERE id=${me2.id}`);
+  await A.go('/b/wolven/band/geld');
+  await A.until(`return document.body.dataset.ready==='1'`);
+  await A.click('#bandBtn');
+  const coachItem = `[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Koperkapel'))`;
+  check(await A.until(`const b=${coachItem};return !!b&&b.textContent.includes('Coach')&&!b.textContent.includes('Invaller')`), 'S81: the band menu names a coach Coach', await A.ev(`return ${coachItem}?.textContent`));
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await A.ev(`document.querySelector('.pop.ctx')?.remove()`);
+    await A.size(w, h); await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`);
+    await A.click('#bandBtn'); await A.until(`return !!${coachItem}`); await sleep(300);
+    await A.shot(`${process.env.E2E_SHOTS}/s81-switcher-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Koperkapel')).click()`);
+  check(await A.until(`return document.body.dataset.ready==='1'&&location.pathname==='/b/koperkapel/vandaag'`, 10000), 'S81: a coach switching from Band → Geld lands on Vandaag, never the money', await path(A));
+  await A.ev(`delete document.documentElement.dataset.theme`); await A.size(1280, 900);
+  sql(`UPDATE members SET tier='lid', coach=0 WHERE id=${me2.id}`);
+  await A.go('/b/wolven/liedjes');
+  await A.until(`return document.body.dataset.ready==='1'`);
 
   // ---------- song copy between my bands ----------
   const s1 = (await call(A, 'POST', '/api/b/wolven/songs', { body: 'Title: Huilen naar de maan\nKey: Am\n\n[Couplet]\nAm      F\nhet bos is stil vannacht\n' })).j;
