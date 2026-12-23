@@ -34,11 +34,11 @@ try {
     return A.until(`return document.getElementById('inspT').textContent==='C' && document.querySelectorAll('#inspB .gb').length>2`);
   };
   // The S35 states at 390 and 1440, light and dark (E2E_SHOTS only).
-  const shots = async name => {
+  const shots = async (name, sizes = [[390, 844], [1440, 900]]) => {
     if (!process.env.E2E_SHOTS) return;
     for (const scheme of ['light', 'dark']) {
       await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-      for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(1200); await A.shot(`${process.env.E2E_SHOTS}/${name}-${w}-${scheme}.png`) }
+      for (const [w, h] of sizes) { await A.size(w, h); await sleep(1200); await A.shot(`${process.env.E2E_SHOTS}/${name}-${w}-${scheme}.png`) }
     }
     await A.send('Emulation.setEmulatedMedia', { features: [] });
   };
@@ -99,6 +99,13 @@ try {
   check(await A.until(`return !!document.querySelector('#inspB [data-a=clear]') && [...document.querySelectorAll('#inspB .gb')].findIndex(b=>b.classList.contains('cur'))===1`),
     'offline: after a reload the picked grip is still on the sheet', await A.ev(`return [...document.querySelectorAll('#inspB .gb')].map(b=>b.className)`));
   check(await A.ev(`return document.getElementById('sStatus').textContent.includes('zodra je weer online bent')`), 'offline: after a reload it still says it waits');
+  // The phone in the basement: the song opened at 390 after the reload.
+  if (process.env.E2E_SHOTS) {
+    await A.size(390, 844); await A.go(`/liedjes/${gid}`);
+    await A.until(`return document.getElementById('src').value.includes('Greep proef')`);
+    await shots('offline-grip-reload', [[390, 844]]);
+    await A.size(1440, 900);
+  }
 
   // A setting changed offline waits on the device and goes to the account later.
   await A.go('/ik/instellingen');
