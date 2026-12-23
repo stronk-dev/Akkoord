@@ -8041,6 +8041,8 @@
   "gripQueue.clash": "Meanwhile the band chose another shape for {chords}. Which one stays?",
   "gripQueue.mine": "My shape",
   "gripQueue.theirs": "The band's",
+  "gripQueue.waitChoice": "Waiting for your choice",
+  "gripQueue.chooseTip": "Choose which shape stays",
   "uiLiedjes.nogGeenAkkoordenInDit2": "No chords in this song yet. Write them in the Text.",
   "uiLiedjes.alleenHier2": "only here",
   "uiLiedjes.wordtIn": "is in",

@@ -8041,6 +8041,8 @@
   "gripQueue.clash": "Intussen koos de band een andere greep voor {chords}. Welke blijft?",
   "gripQueue.mine": "Mijn greep",
   "gripQueue.theirs": "Die van de band",
+  "gripQueue.waitChoice": "Wacht op je keuze",
+  "gripQueue.chooseTip": "Kies welke greep blijft",
   "uiLiedjes.nogGeenAkkoordenInDit2": "Nog geen akkoorden in dit liedje. Schrijf ze in de Tekst.",
   "uiLiedjes.alleenHier2": "alleen hier",
   "uiLiedjes.wordtIn": "wordt in",

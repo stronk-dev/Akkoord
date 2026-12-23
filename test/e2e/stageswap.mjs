@@ -7,6 +7,7 @@
 // revision when the network returns. Screens at 390 and 1440, light and dark;
 // the last button of the Meer panel can be scrolled to and tapped.
 import { check, sleep } from './cdp.mjs';
+import { clipped, wrapped, widths } from './labels.mjs';
 
 export async function stageSwap({ a, b, add, action, status, shots }) {
   const shot = async (p, name) => { if (shots) { await sleep(300); await p.shot(`${shots}/stageswap-${name}.png`) } };
@@ -39,6 +40,17 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   check(await status(b, 'Lars leidt'), 'stage swap: the phone is invited');
   await action(b, 'Stil volgen');
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/')&&stageNextTitle.textContent==='Lantaarn'"), 'stage swap: the phone follows the set, Lantaarn next');
+
+  // S37: with Wissel in the strip, no label of the leader's bar is cut off at a desk width.
+  for (const w of [1440, 1280, 1221]) {
+    await a.size(w, 900); await sleep(250);
+    const cut = await a.ev(clipped('#stageStrip'));
+    check(cut.length === 0, `stage swap ${w}: no label in the bar is cut off (Wissel shown)`, cut);
+    if (cut.length) for (const part of (await a.ev(widths('#stageStrip'))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths ' + w + ': ' + part.trim());
+    if (shots && w !== 1440) await shot(a, `strip-${w}`);
+    if (shots && w === 1280) { await dark(a, true); await shot(a, 'strip-1280-dark'); await dark(a, false) }
+  }
+  await a.size(1440, 900); await sleep(250);
 
   // ---------- swap: Meer (1) → a suggestion (2) ----------
   check(await panel(a), 'stage swap 1440: one tap opens the next song\'s section');
@@ -105,6 +117,10 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   check(await a.ev("const t=document.getElementById('stageTools'),l=[...t.querySelectorAll('button')].filter(x=>x.offsetWidth).at(-1);l.scrollIntoView({block:'end'});const r=l.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return l.contains(hit)&&r.bottom<=innerHeight"), 'stage swap 390: the last button of the Meer panel can be scrolled to and tapped');
   await a.ev("document.getElementById('stageTools').scrollTop=0");
   check(await a.ev("const h=document.querySelector('#stageSwap h3').getBoundingClientRect(),hd=document.getElementById('stageToolsHead').getBoundingClientRect();return h.top>=hd.bottom-1&&h.height>0"), 'stage swap 390: the next song\'s line shows under the sheet\'s head');
+  // S37: Deel dit nummer and every other button of the Meer sheet keep their label on one line, nothing cut off.
+  check(await a.ev("return document.getElementById('stageShare').offsetWidth>0"), 'stage swap 390: Deel dit nummer is in the Meer sheet once the session stopped');
+  const wrap = await a.ev(wrapped('#stageTools')), cutSheet = await a.ev(clipped('#stageTools'));
+  check(wrap.length === 0 && cutSheet.length === 0, 'stage swap 390: every label in the Meer sheet on one line and whole (Deel dit nummer too)', { wrap, cutSheet });
   await shot(a, 'panel-390');
   await dark(a, true); await shot(a, 'panel-390-dark'); await dark(a, false);
   const swapIn = await a.ev("return document.querySelector('#stageSwap [data-sw-song]')?.dataset.swSong");

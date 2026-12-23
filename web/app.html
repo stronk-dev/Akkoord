@@ -1430,26 +1430,43 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stagePosition{display:flex;flex-direction:column;align-items:center}
  #stageDots{max-width:100%}
  #stageStrip{padding-inline:4px}
- #stageStrip>*,#stageTools section{min-width:0}
+ #stageStrip>:is(#stageSkip,#stagePosition){min-width:0}
  #stageNav #stageSkip{flex:1}
  #stageNav #stageT{white-space:nowrap}
  #stageNav #stageKeyName{max-width:100px}
  #stageTools .grp>span{white-space:nowrap}
  #stageNav #stageLockBtn{border-color:currentColor}
  #stageTools #stageShare{flex-direction:column;gap:1px}
+ #stageNav #stageNextTitle{display:block;font:500 10.5px/1.1 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #stageNav #stageSkip{gap:0;padding-block:0;line-height:1.1}
+ #stageNextTitle:not(:empty):before{content:none}
+ #stageNav #stageP{white-space:normal;line-height:1.15;font-size:11px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+ #stageNav #stageStrip button{padding-inline:4px}
+ #stageNav #stageStrip .grp>button{min-width:24px;padding-inline:2px}
+ #stageNav #stageShare{max-width:64px}
+ #stageTools #samenGroup{max-width:56px}
+ #stageNav #stagePosition{flex-shrink:0}
+ #stageTools .grp>span{flex-shrink:0}
+ #stageTools #stageKeyName{max-width:none;white-space:normal;text-overflow:clip;line-height:1.1}
 }
 @media(min-width:1221px) and (max-width:1439px){
  #stageNav{font-size:11px}
  #stageNav #stageStrip button{padding-inline:3px}
  #stageNav #stageStrip :is(.grp,section),#stageStrip{gap:2px}
  #stageNav #stagePosition{max-width:58px}
- #stageTools .stageSpeedName{display:block;max-width:60px;white-space:normal;overflow-wrap:anywhere;line-height:1}
+ #stageTools .stageSpeedName{display:block;max-width:60px;white-space:normal;overflow-wrap:anywhere;hyphens:auto;line-height:1}
  #stageTools #stageKeyName{max-width:76px;font-size:10px}
  #stageNav #stageSkip{min-width:60px}
  #stageTools #samenGroup{max-width:52px}
  #stageNav #stageStrip #samen{font-size:11px}
  #stageTools #stageLockBtn{font-size:10px}
  #stageNav #stageParts,#stageNav #stageShare{max-width:64px}
+ #stageNav #stageStrip .grp>button{min-width:20px}
+ #stageNav #stageSkip{min-width:58px}
+ #stageTools section{padding-left:2px}
+ #stageNav #stageStrip .grp{gap:0}
+ #stageNav #stageStrip,#stageNav #stageStrip section{gap:1px}
+ #stageNav #stageStrip{padding-inline:2px}
 }
 @media(max-width:1220px){
  #stageStrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:3px;padding-inline:3px}
@@ -1470,6 +1487,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageTools h3{display:block;flex-basis:100%;margin:0;font:700 14px/1.2 Archivo,Inter,system-ui,sans-serif}
  #stageTools section{border:0;border-top:1px solid var(--border);padding:9px 0 0;gap:6px;flex-wrap:wrap;justify-content:start}
  #stageTools section button,#stageTools #stageParts,#stageTools #samenGroup{min-height:44px;max-width:none;flex:auto}
+ #stageTools #stageParts,#stageTools #stageShare{max-width:none;white-space:nowrap;flex-direction:row;gap:8px}
  #stageTools section .grp{flex:1 0 100%;justify-content:space-between}
  #stageTools .grp>span{display:flex;align-items:center;gap:8px}
  #stageTools .grp button{min-width:44px;flex:none}
@@ -2837,8 +2855,8 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   <div id="stageTransport"></div>
   <div id="stageStrip">
     <button id="stagePrev" aria-label="Vorige liedje" data-i18n-label="chart.previous" data-i18n="learn.previous"><span data-ic="left"></span>Vorige</button>
-    <button id="stageSkip"><span><span id="stageQ"></span><span data-ic="right"></span></span><span class="stage-forward" data-i18n="tour.next">Volgende<span id="stageNextTitle"></span></span></button>
-    <div id="stagePosition"><span id="stageP"></span><div id="stageDots" hidden></div></div>
+    <button id="stageSkip"><span><span id="stageQ"></span><span data-ic="right"></span></span><span class="stage-forward" data-i18n="tour.next">Volgende<span id="stageNextTitle" data-trunc></span></span></button>
+    <div id="stagePosition"><span id="stageP" data-trunc></span><div id="stageDots" hidden></div></div>
     <button id="stagePlay" aria-label="Automatisch doorbladeren" data-i18n-label="chart.automatic" data-tip="Het blad vanzelf laten doorlopen" data-i18n-tip="chart.autoTip" data-i18n="chart.turn">Bladeren</button>
     <button id="stageNow" hidden data-tip="Terug naar het stuk dat de band speelt" data-i18n-tip="chart.back" data-i18n="chart.now"><span data-ic="right"></span>Naar nu</button>
     <button id="stageMore" aria-controls="stageTools" aria-expanded="false" aria-label="Meer podiumknoppen" data-i18n-label="chart.more" data-i18n="rail.more"><span data-ic="dots"></span>Meer</button>

@@ -96,8 +96,9 @@ function desk(all: TileIn[]): Raw[] {
     // The master never grows past what it holds: the spare rows under it go to
     // the next widgets that fit (dwindle), then to Snel. Of the stack sizes
     // that fit, the one leaving the fewest empty rows wins; ties to the larger.
-    // A master with an estimated height sets the base itself (Nu stays at 4).
-    const m = o[0], base = m.u === 1 ? 4 : m.px ? Math.max(2, minDesk(m)[1]) : 3;
+    // A master with an estimated height, or a list that says how many rows it
+    // shows, sets the base itself and keeps only those rows (Nu stays at 4).
+    const m = o[0], fits = !!m.px || (m.fill === 'rows' && !!m.n), base = m.u === 1 ? 4 : fits ? Math.max(2, minDesk(m)[1]) : 3;
     const maxRows = m.fill === 'checks' ? 5 : m.fill === 'faces' && m.bar ? 4 : 3;
     // The line (track) is never in the narrow stack: the stack takes the next
     // tiles after it and the line keeps its full-width row right under the
@@ -114,7 +115,7 @@ function desk(all: TileIn[]): Raw[] {
       const H = k ? Math.max(base, need, minDesk(m)[1]) : base;
       const hero = [m, ...stack], sumW = hero.reduce((s, w) => s + weight(w), 0);
       const mcols = k ? clamp(Math.round(12 * weight(m) / sumW), 5, 8) : 12;
-      const mrows = k ? Math.min(H, m.px ? minDesk(m)[1] : Math.max(maxRows, minDesk(m)[1])) : Math.max(3, minDesk(m)[1]);
+      const mrows = k ? Math.min(H, fits ? minDesk(m)[1] : Math.max(maxRows, minDesk(m)[1])) : Math.max(3, minDesk(m)[1]);
       let left = k ? H - mrows : 0, pool = o.slice(1).filter(w => !stack.includes(w)), q = quick.length > 0 && !(line && !quiet(line));
       const under: { w: TileIn; rs: number }[] = [];
       // A quiet tile fills the space under the master only when nothing that
@@ -169,8 +170,18 @@ function desk(all: TileIn[]): Raw[] {
       const extra = share(12 - used, row.map(x => weight(x.w)), row.map(() => 0));
       const orphan = row.length === 1 && row[0].w.u === 4 && row[0].w.fill !== 'track';
       const rs = orphan ? 1 : Math.max(2, ...row.map(x => minDesk(x.w)[1]));
+      // A tile that says how much it holds (a list's rows, an estimate) and
+      // fills one row less than its neighbour keeps its own rows; Snel takes
+      // the row under it rather than leave the tile a row of empty card.
+      const short = quick.length && !(line && !quiet(line)) && row.length > 1
+        ? row.find(x => (x.w.n || x.w.px) && rs - Math.max(2, minDesk(x.w)[1]) === 1) : undefined;
       let c = 1;
-      row.forEach((x, i) => { const cs = x.cs + extra[i]; out.push({ id: x.w.id, c, cs, r: r0, rs }); c += cs });
+      row.forEach((x, i) => {
+        const cs = x.cs + extra[i];
+        if (x === short) { out.push({ id: x.w.id, c, cs, r: r0, rs: rs - 1 }, { id: quick[0].id, c, cs, r: r0 + rs - 1, rs: 1 }); quick.splice(0, 1) }
+        else out.push({ id: x.w.id, c, cs, r: r0, rs });
+        c += cs;
+      });
       r0 += rs; row = []; used = 0;
     };
     for (const w of rest) { const cs = want(w); if (used + cs > 12) flush(); row.push({ w, cs }); used += cs }

@@ -1216,6 +1216,10 @@ try {
       const p = j.noPath ? null : last;
       if (p) {
         people[n] = p;
+        // Beheer asks for a credential from the last ten minutes (store.FreshFor).
+        // The admin signed in at fixture time; on a slow run that is long ago.
+        // An admin at the desk has just signed in: stand in for that.
+        if (who === 'admin' || who === 'beheerzonderband') sql(`UPDATE sessions SET auth_at = unixepoch()`);
         if (j.prep === fx.sheetShown || j.prep === fx.foldedStaff || j.prep === fx.stageFresh || j.prep === fx.waitingPhone) await open(p, '/healthz');
       }
       // Isolate the language of a signed-in member using the automatic

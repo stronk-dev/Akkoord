@@ -387,7 +387,15 @@ export function tiled(ws: Widget[], s: Start): string {
   // Straks and Optredens: a headline, a line and a link (about 150 px), plus the Daarna rows.
   // Daarna counts only the rows that show at 1440 (the ribbon has the first two weeks).
   const after = (xs: { day: string }[] | undefined) => { const k = deskRows((xs ?? []).slice(1).map(x => x.day), !!s.ribbon); return k ? 35 + 62 * k : 0 };
-  const px = (w: Widget) => w.id === 'straks' ? 150 + after(w.data?.next)
+  // Under the headline Straks may also hold its setlist button (40 px), the
+  // band's readiness line and one line per pointer (Kom je?, Net geweest, Geld; 44 px each).
+  const extra = (d: Record<string, unknown> | undefined) => {
+    const next = (d?.next ?? []) as Commitment[];
+    if (!next.length) return 0;
+    const lines = [next.find(e => e.waits && !e.source && e.tier !== 'aanhang'), d?.night, d?.money, readyLink(d?.ready as Readiness | undefined)].filter(Boolean).length;
+    return (next[0].setlist ? 40 : 0) + 44 * lines;
+  };
+  const px = (w: Widget) => w.id === 'straks' ? 150 + extra(w.data) + after(w.data?.next)
     : w.id === 'gigs' && !w.fill ? 150 + after(w.data?.gigs) : undefined;
   const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, mine: !!w.mine, r: w.r, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));

@@ -217,6 +217,7 @@ test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
 test/e2e/stagepassage.mjs       followset
 test/e2e/stageswap.mjs          followset
+test/e2e/labels.mjs             layout followset
 web/src/app/stageswap.ts        followset
 web/src/app/setlengths.ts       setlists
 test/e2e/songchoice.mjs         followset
@@ -1683,9 +1684,10 @@ internal/store/bandclose.go     bandclose lineup
 internal/server/bandclose.go    bandclose
 internal/server/bandclose_test.go NONE
 web/src/app/bandclose.ts        bandclose
+web/src/app/bandgate.ts         alleenlezen bandclose admin lineup plans shutdown setlists songs verhuizen prik
 web/src/app/badges.ts           bandclose
 web/src/app/band.ts             bandclose
-web/src/app/beheer.ts           bandclose
+web/src/app/beheer.ts           bandclose alleenlezen
 internal/store/admin.go         bandclose
 internal/store/admin_pages.go   bandclose
 internal/store/transitions.go   bandclose
