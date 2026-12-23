@@ -280,7 +280,10 @@ try {
     check(undo, 'planner: the answer offers Ongedaan maken', await Kp.ev(`return document.getElementById('toast').textContent`));
     await Kp.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
     check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.dataset.mine===''`), 'planner: Ongedaan maken puts the empty answer back');
-    check(await mineOn() === was, 'planner: and the server has the old answer again', await mineOn());
+    // The cell turns back at once; the server's write follows: poll for it.
+    let back = await mineOn();
+    for (let i = 0; i < 20 && back !== was; i++) { await sleep(250); back = await mineOn() }
+    check(back === was, 'planner: and the server has the old answer again', back);
     await Kp.ev(`document.querySelector('${cell(quietDay)}').focus()`);
     await press(Kp, 'ArrowDown');
     check(await Kp.until(`const t=document.querySelector('${cell(weekOn, 'middag')}');return !t||document.activeElement===t`), 'planner: arrow down from an avond goes to the next week\'s middag');
