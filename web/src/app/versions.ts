@@ -80,7 +80,7 @@ export function drawVersions() {
 
 export function versionTabs(panel: HTMLElement, active: 'versions' | 'history') {
   const tabs = document.createElement('div');
-  tabs.className = 'seg';
+  tabs.className = 'seg vtabs';
   tabs.setAttribute('role', 'group');
   tabs.setAttribute('aria-label', uiText('musicMsg.versions'));
   tabs.innerHTML = `<button data-va="versions" aria-pressed="${active === 'versions'}">${uiText('uiLiedjes.versies')}</button>

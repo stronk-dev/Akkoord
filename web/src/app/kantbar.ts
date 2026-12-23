@@ -292,8 +292,27 @@ export function bindKant(h: KantHost) {
     if (x + w > pr.right - 2) x = Math.max(br.left, pr.right - w - 4);
     plus.style.left = `${Math.round(x)}px`;
     plus.style.top = `${Math.round(er.top + Math.max(0, (Math.min(er.height, 40) - hgt) / 2))}px`;
+    if (covered()) { hidePlus(); return }
     clearTimeout(hideT);
   };
+  // A panel or sheet over the sheet (Versies en geschiedenis, a bottom sheet,
+  // a menu) wins: the button is fixed and drawn last, so it would sit on top
+  // of the panel's text. It shows only where the sheet itself is uppermost.
+  const covered = () => {
+    const r = plus.getBoundingClientRect();
+    for (const [px, py] of [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]]) {
+      const top = document.elementsFromPoint(px, py).find(e => e !== plus && !plus.contains(e) && e !== fix && !fix.contains(e));
+      if (!top || !(box.contains(top) || top.contains(box))) return true;
+    }
+    return false;
+  };
+  // The inspector opening or the layout moving leaves the fixed button at its
+  // old spot, over whatever now lies there: hide it until the next hover.
+  new MutationObserver(ms => {
+    if (!plus.hidden && fix.hidden && ms.some(m => /\binsp-open\b/.test(m.oldValue ?? '') !== document.body.classList.contains('insp-open'))) hidePlus();
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+  let boxW = 0;
+  new ResizeObserver(() => { const w = box.clientWidth; if (w !== boxW) { boxW = w; if (!plus.hidden && fix.hidden) hidePlus() } }).observe(box);
   const later = (ms: number) => { clearTimeout(hideT); hideT = window.setTimeout(hidePlus, ms) };
   box.addEventListener('pointerover', e => {
     if (e.pointerType !== 'mouse' || sel) return;
