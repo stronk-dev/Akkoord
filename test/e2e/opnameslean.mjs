@@ -119,6 +119,8 @@ try {
       `${tag}: no Genormaliseerd/Origineel, no unlabelled − / +, no Klik or Alles afspelen on the bar`);
     check(await a.ev(`const tr=document.querySelector('.rtrans');return ['play','b5','f5','b15','f15','loop','mark','cmnew'].every(k=>tr.querySelector('[data-a='+k+']'))&&!!tr.querySelector('#rSpeed')`),
       `${tag}: play, both skip pairs, speed, Herhalen, Markering and a comment stay`);
+    if (w === 1440) check(await a.ev(`const l=document.querySelector('#vRec .rl-table')||document.getElementById('rList');return !!document.querySelector('#rList .rs-card')&&l.scrollWidth<=l.clientWidth+1`), `${tag}: the song cards fit the library pane beside the recording`,
+      await a.ev(`const l=document.querySelector('#vRec .rl-table');return l&&[l.scrollWidth,l.clientWidth]`));
     await a.ev(`document.querySelector('.rtrans').scrollIntoView({block:'center',behavior:'instant'})`);
     await shot(a, `player-${t}-${w}`);
     if (t === 'light') {
