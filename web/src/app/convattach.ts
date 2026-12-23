@@ -9,6 +9,7 @@
 // readers); nothing here hides anything.
 
 import { api, owner, clientId, esc, bp } from './core.ts';
+import { previewHtml } from './preview.ts';
 import { icon } from './icons.ts';
 import { t as tr, tn, locale } from './i18n.ts';
 
@@ -247,7 +248,7 @@ export function attachmentsHtml(list: Att[]): string {
       : `<span class="cvatt-t wait" role="img" aria-label="${esc(tr('talk.attachProcessing'))}">${icon(a.kind === 'video' ? 'video' : 'image')}<span class="small">${esc(tr('talk.attachProcessing'))}</span></span>`;
   }).join('')}</div>` : '';
   const rest = list.filter(a => a.kind === 'voice' || a.kind === 'file').map(a => a.kind === 'voice'
-    ? `<div class="cvvoice" role="group" aria-label="${esc(tr('talk.voiceMessage'))}">${icon('mic')}<audio controls preload="metadata" src="${esc(attSrc(a.src.o))}"></audio><span class="small">${fmtDur(a.duration ?? 0)}</span></div>`
+    ? `<div class="cvvoice" role="group" aria-label="${esc(tr('talk.voiceMessage'))}">${icon('mic')}${previewHtml(attSrc(a.src.o), tr('talk.voiceMessage'), tr('talk.voiceMessage'), a.duration ?? 0, true)}<span class="small">${fmtDur(a.duration ?? 0)}</span></div>`
     : `<a class="cvfile" href="${esc(attSrc(a.src.o))}" download="${esc(a.name)}">${icon('file')}<span class="cvfn">${esc(a.name || tr('talk.attachFile'))}</span><span class="small">${fmtSize(a.size)}</span>${icon('download')}</a>`).join('');
   return grid || rest ? `<div class="cvatt">${grid}${rest}</div>` : '';
 }
@@ -258,7 +259,7 @@ export function pickedHtml(items: (OutItem & { url?: string })[]): string {
     const what = it.voice ? `${icon('mic')} <span>${tr('talk.voiceMessage')} · ${fmtDur(it.duration ?? 0)}</span>`
       : it.type.startsWith('image/') && it.url ? `<img src="${esc(it.url)}" alt=""> <span>${esc(it.name)}</span>`
       : `${icon(it.type.startsWith('video/') ? 'video' : 'file')} <span>${esc(it.name)} · ${fmtSize(it.size)}</span>`;
-    const play = it.voice && it.url ? `<audio controls src="${esc(it.url)}"></audio>` : '';
+    const play = it.voice && it.url ? previewHtml(it.url, tr('talk.voiceMessage'), tr('talk.voiceMessage'), it.duration ?? 0) : '';
     return `<span class="cvchip cvpick" data-pick="${i}">${what}${play} <button type="button" class="lnk" data-a="unpick" data-i="${i}" aria-label="${esc(tr('talk.attachRemove', { name: it.name }))}">${icon('x')}</button></span>`;
   }).join('');
 }

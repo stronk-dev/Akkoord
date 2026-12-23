@@ -19,6 +19,7 @@
 // assignment, the page hides it and the panel says Controleer oefenlijst.
 // No attendance, no names, no lyrics.
 // usage: node test/e2e/lesbrief.mjs <baseURL> <invite> [screenshot dir]
+import { oneTransport } from './onetransport.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkPublicLanguage } from './publang.mjs';
 const [BASE, INV] = process.argv.slice(2), SHOTS = process.argv[4] || process.env.E2E_SHOTS;
@@ -150,7 +151,8 @@ try {
   check(await A.until(`return document.querySelector('#lbPanel .lbpractice select[name=for]')?.value===${JSON.stringify(day(3))}`, 4000), 'Oefenen voor de volgende les: the next confirmed lesson of the set is picked', await A.ev(`return document.querySelector('#lbPanel select[name=for]')?.outerHTML.slice(0,300)`));
   await A.ev(`const t=document.querySelector('#lbPanel input[name=times]');t.value='Dinsdag 15:00-16:00'`);
   await pick(`#lbPanel select[name="take-${own}"]`, 'docent');
-  check(await A.ev(`const w=document.querySelector('#lbPanel .lbtake[data-id="${own}"] .lbwhole');return !!w&&!w.hidden&&/hele opname/.test(w.textContent)&&!!w.querySelector('audio[src="/api/recordings/${own}/audio"]')`), 'Je deelt de hele opname, with its length and a player to listen first');
+  check(await A.ev(`const w=document.querySelector('#lbPanel .lbtake[data-id="${own}"] .lbwhole');return !!w&&!w.hidden&&/hele opname/.test(w.textContent)&&(w.querySelector('ak-preview')?.dataset.url||'').endsWith('/recordings/${own}/audio')`), 'Je deelt de hele opname, with its length and a player to listen first');
+  await oneTransport(A, 'lesbrief', `#lbPanel .lbtake[data-id="${own}"] .lbwhole`);
   await A.click('#lbPanel [data-b=addtask]');
   check(await A.until(`return document.querySelectorAll('#lbPanel .lbtask').length===1`), 'Opdracht toevoegen adds an assignment of fixed choices');
   check(await A.ev(`const r=document.querySelector('#lbPanel .lbtask');return !r.querySelector('input[type=text],textarea')&&[...r.querySelector('[data-f=item]').options].map(o=>o.textContent).join('|')`) === '1. Kadelicht · G|2. Tweede Liedje · Eb|3. Kadelicht · G', 'the positions of the set, the same song twice by its place', await A.ev(`return [...document.querySelector('#lbPanel .lbtask [data-f=item]').options].map(o=>o.textContent).join('|')`));
