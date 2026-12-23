@@ -123,7 +123,8 @@ interface Visit { key: string; place: Place; mode: Mode; auto: boolean; marked: 
 let visit: Visit | null = null;
 let host: HTMLElement | null = null;
 
-const tipShown = () => [...document.querySelectorAll('main .view.active .momc')].some(shown);
+/** A tip (§4z) on the page, or the tour's line on Vandaag (I20 §5.1, F19): one explanation per screen, the card waits. */
+const tipShown = () => [...document.querySelectorAll('main .view.active .momc, main .view.active #tourLine')].some(shown);
 
 function text(id: string) {
   const z: string[] = [];

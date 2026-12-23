@@ -97,7 +97,16 @@ try {
     check(await layout(A) === 'ok', `${w}: Overleg card layout`, await layout(A));
 
     // Each place of the band, Ik and Agenda: open once with its own words, within the screen.
+    // Vandaag first shows the tour's line (I20 §5.1): one explanation per screen, so its card waits;
+    // once the line is wiped away, the next visit opens it.
+    await A.go('/vandaag');
+    if (await A.until(`return !!document.querySelector('#vToday.active #tourLine')`, 8000)) {
+      check(await A.until(`const h=document.querySelector('#vToday.active .helpbox');return !!h&&h.dataset.mode==='closed'`, 6000), `${w}: with the tour's line on Vandaag its explanation waits, closed`, await box(A));
+      await A.click('#vToday.active #tourLine .tlX');
+      await A.until(`return !document.querySelector('#tourLine')`, 6000);
+    }
     for (const [path, id] of [['/vandaag', 'vandaag'], ['/oefenen', 'oefenen'], ['/agenda', 'agenda'], ['/band/leden', 'bandLeden'], ['/band/pot', 'bandPot'], ['/ik/agenda', 'ikAgenda']]) {
+      if (path === '/vandaag') await A.go('/liedjes'); // a new visit of Vandaag
       await A.go(path);
       const ok = await until(A, 'open', id, 10000);
       check(ok, `${w}: ${path} opens "${plain(nl[`help.${id}.w`])}"`, await box(A));

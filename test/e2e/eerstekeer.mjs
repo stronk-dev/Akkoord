@@ -75,6 +75,7 @@ async function arrive(who, link, want) {
   check(l && l.buttons.length && l.buttons.every(b => b.h >= 44) && !l.wide && l.contrast >= 4.5, `${who} 390: its buttons are 44 px, nothing wider than the phone, the text readable (light)`, l);
   check(l && JSON.stringify(l.buttons.map(b => b.text)) === JSON.stringify(want.buttons), `${who} 390: the line offers ${want.buttons.join(' · ')}`, l?.buttons.map(b => b.text));
   check(await p.ev(`return !document.querySelector('#appTour')`), `${who} 390: the line starts nothing by itself`);
+  check(await p.until(`const h=document.querySelector('#vToday.active .helpbox');return !h||h.dataset.mode!=='open'`, 4000), `${who} 390: one explanation on Vandaag: with the line there, Hoe werkt dit? waits closed`);
   await shot(p, `${want.tag}-390-light-line`);
   // From the line: one tap to the chapter (a chosen chapter), or one to the list and one to the chapter.
   if (want.tap) await p.click(want.tap);
