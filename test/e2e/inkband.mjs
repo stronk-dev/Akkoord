@@ -45,7 +45,9 @@ const gum = async (p, sid) => {
   await m('mouseMoved', pt.x - 4, 0); await m('mousePressed', pt.x - 4, 1);
   for (let i = 0; i <= 4; i++) await m('mouseMoved', pt.x - 4 + i * 2, 1);
   await m('mouseReleased', pt.x + 4, 0);
-  await sleep(650); // past the gum's double tap, so the next tap is one-shot again
+  await sleep(650);
+  if (await p.ev(`return !!document.querySelector('#pages svg.ak-ink [data-id="${sid}"]')`))
+    console.log('gum missed', sid, JSON.stringify(pt), await p.ev(`const h=document.elementFromPoint(${pt.x},${pt.y});return [h?.className?.baseVal??h?.className,h?.closest('[id]')?.id,document.querySelector('#inkBar [data-tool].on')?.dataset.tool,document.body.classList.contains('inking'),[...document.querySelectorAll('.ctx,.pop')].length,document.getElementById('insp')?.hidden]`)); // past the gum's double tap, so the next tap is one-shot again
   return true;
 };
 const shot = async (p, name) => { if (SHOTS) await p.shot(`${SHOTS}/inkband-${name}.png`) };
