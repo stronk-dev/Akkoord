@@ -1,5 +1,23 @@
 [
   {
+    "id": "2026-12-23-rechtstreeks-verhuizen",
+    "date": "2026-12-23",
+    "title": "Verhuizen zonder bestanden heen en weer",
+    "items": [
+      "Beheer je een server en verhuist er een band van of naar je toe? Vul allebei het adres van de andere server in, dan gaat elke stap met één tik rechtstreeks: de verhuisbrief, de bundel en de bewijzen terug. De codes die een lid voorleest blijven nodig, en lukt het niet, dan werken de bestanden zoals eerst.",
+      "Volgt iemand jullie band per e-mail en verhuist de band? Dan krijgt die nog één laatste mail met jullie openbare pagina op de nieuwe server, en daarna is het adres hier gewist. Adressen gaan nooit mee."
+    ]
+  },
+  {
+    "id": "2026-12-23-verhuizen-in-de-app",
+    "date": "2026-12-23",
+    "title": "Je band verhuizen naar een andere Akkoord-server",
+    "items": [
+      "Gaat je band naar een andere server, bijvoorbeeld die van een bandlid? Vraag het aan via Band → Instellingen → Verhuizen. Je ziet wat er meegaat en wat hier blijft, een tweede lid geeft akkoord en iedereen ziet in de balk wanneer het gebeurt.",
+      "Op de nieuwe server kijkt een lid of alles er is: Klopt, hier verder of Klopt niet, terug. Een wijziging die nog op je apparaat stond neem je mee met Meenemen, en oude links maak je met één tik opnieuw."
+    ]
+  },
+  {
     "id": "2026-12-23-proberen",
     "date": "2026-12-23",
     "title": "Eerst proberen, dan voor de band",

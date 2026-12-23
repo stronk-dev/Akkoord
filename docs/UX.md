@@ -2292,6 +2292,26 @@ Rules in DESIGN §10.2b. In the app:
   proposal shows who agreed and who did not yet, with *Ik ga akkoord* and
   *Niet opheffen*. During the 30 days: the date and *Opheffen terugdraaien*.
   Every tier sees the read-only bar with the date in words for their tier.
+- **Verhuizen** (DESIGN §9f *Moving a band in the app*, V15), lids only, in
+  *Je gegevens* under Exporteren (`#verhuizen`). One state at a time: the ask
+  form (*Naar*, *Gaat mee* / *Blijft hier* from the preflight, what must finish
+  first, *Wanneer*, *Openbare pagina's 90 dagen laten doorverwijzen*, *Meteen
+  wissen*, "Een tweede lid moet ook akkoord geven", *Verhuizing aanvragen*
+  armed); an asked request with *Ik ga akkoord* / *Niet nu* for the other lids
+  (*Toch niet* for the asker); an agreed or approved one with *Verhuizing
+  stoppen*; while fenced the verhuiscode and *Beheerder vragen te stoppen*. On
+  the new server: *Klopt alles?* (*Klopt, hier verder* / *Klopt niet, terug*,
+  which asks what is wrong and says the band stays on the old server), then
+  the ontvangstcode, then *Links opnieuw maken* (one *Opnieuw delen* per old
+  link, the new address with *Kopiëren*) and *Wat er achterbleef*. The band's
+  bar carries the move: the moment for every member before it, *Klopt alles?*
+  or *Code bekijken* for a lid during it, and how many links wait after it.
+  Beheer → Bands opens with *Verhuizen en ontvangen* (requests with *Sleutel
+  controleren*, *Goedkeuren voor …*, *Nu verhuizen*; moves with their code,
+  files and next step; *Een band ontvangen*; *Bestand van de andere server
+  laden*). The Verhuisd page lists each draft with *Meenemen*, *Kopiëren* and
+  *Bewaren als bestand*, and the person's own recordings that stay until the
+  old server deletes the band (*Mijn gegevens*).
 
 ## 4q2. Opnames en foto's zonder band (U36 and U37, ownership steps 5 and 6)
 

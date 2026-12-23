@@ -159,6 +159,11 @@ var tierRules = []tierRule{
 			"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",
 			// Band opheffen (bandclose.go): every lid agrees; any lid says no or undoes it.
 			"GET /api/band/opheffen", "POST /api/band/opheffen", "DELETE /api/band/opheffen",
+			// Verhuizen (moveapp.go): a lid asks, a second lid confirms, any lid stops; on the
+			// new server a lid says Klopt and makes the old links again.
+			"POST /api/band/verhuizen", "POST /api/band/verhuizen/akkoord", "DELETE /api/band/verhuizen",
+			"POST /api/band/verhuizen/klopt", "POST /api/band/verhuizen/klopt-niet",
+			"GET /api/band/opnieuw-delen", "POST /api/band/opnieuw-delen/{id}", "DELETE /api/band/opnieuw-delen/{id}",
 			"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
 			// Plan en gebruik (plans.go): the band's plan, use and a request for more.
 			"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
