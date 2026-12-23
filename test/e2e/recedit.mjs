@@ -347,6 +347,7 @@ try {
     await B.go(`/opnames/liedje/${song.id}`);
     if (!await B.until("return !!document.querySelector('.sr-t .sr-wave svg rect')",15000)) throw Error('Take waveform missing: '+await B.ev("return JSON.stringify(document.querySelector('#rSongPane')?.innerText.slice(0,320))"));
     // The side list fills from its own request, after the take's waveform.
+    if (width === 1440 && await B.until("return !!document.querySelector('#vRec.active [data-oscope=loose]')?.offsetWidth",15000)) await B.click('#vRec.active [data-oscope=loose]'); // S54: jams have their own tab
     if (width === 1440) check(await B.until(`const row=document.querySelector('${row}');const p=row?.querySelector('.rl-play'),l=row?.querySelector('.rs-ln');return !!p&&!!l&&p.getBoundingClientRect().right<=l.getBoundingClientRect().left`,15000),'the jam title clears the play button beside a take');
     await B.click('.sr-t [data-rp]');
     await B.until("return !document.querySelector('#recAudio').paused && document.querySelector('#recAudio').duration>10");
