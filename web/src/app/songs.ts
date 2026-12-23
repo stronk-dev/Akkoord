@@ -3627,7 +3627,7 @@ addEventListener('akkoord-stage-saved', e => {
 /** Play a set on stage, starting at entry i. */
 export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }, remote=false) {
   if (!entries.length) return;
-  soloEntry=null;queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i)); stageSrc = source;
+  soloEntry=null;queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i)); stageSrc = source ? { id: source.id, rev: source.rev } : undefined; // a copy: the set page's own object moves on with its saves
   // The set: its source, else the occurrence of its songs ("set:rev:index").
   const occ = entries.find((x): x is Extract<SetEntry, { kind: 'song' }> => x.kind === 'song' && !!x.occurrence)?.occurrence;
   void loadSetParts(source?.id ?? (occ ? +occ.split(':')[0] || undefined : undefined));
