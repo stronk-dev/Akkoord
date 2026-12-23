@@ -17,7 +17,8 @@ import (
 // steps and the examples live in the client (web/src/app/tourbook.ts,
 // tour/*.ts); the server never sees an example.
 //
-//	GET /api/me/tour   {chapters, resume, help_seen, for_you}
+//	GET /api/me/tour   {chapters, resume, help_seen, for_you, host_event}
+//	                   ?place=scene: the list opened in Scene (no band: Een avond organiseren first)
 //	PUT /api/me/tour   {chapter, step, shown}   Later verder: paused at step (its index), shown as
 //	                                    number shown on the card (one resume point)
 //	                   {chapter, done}   Klaar or Nu echt
@@ -66,7 +67,9 @@ func (s *server) tourAudio(w http.ResponseWriter, r *http.Request) {
 }
 
 // tourFacts: what decides Voor jou. Essentials: the person chose Alleen het
-// hoognodige (the line on Vandaag, I20 F18).
+// hoognodige (the line on Vandaag, I20 F18): derived from the progress, the
+// only chapter begun is Het hoognodige. Host: an evening of their own to come
+// (F15). Scene: the list was opened in Scene by someone without a band.
 type tourFacts struct {
 	Tier       string
 	Founder    bool
@@ -74,6 +77,8 @@ type tourFacts struct {
 	Admin      bool
 	SecondWay  bool
 	Essentials bool
+	Host       bool
+	Scene      bool
 }
 
 // tourOrder is design §4.11: the chapters Voor jou in their order. The client
@@ -82,14 +87,21 @@ func tourOrder(f tourFacts) []string {
 	if f.Essentials {
 		return []string{"hoognodige"}
 	}
+	// A host finds Een avond organiseren on top, whatever else they are (§4, P5).
+	host := func(list ...string) []string {
+		if f.Host {
+			return append([]string{"avond"}, list...)
+		}
+		return list
+	}
 	var out []string
 	switch f.Tier {
 	case "invaller":
-		return []string{"invallen"}
+		return host("invallen")
 	case "aanhang":
-		return []string{"aanhang"}
+		return host("aanhang")
 	case "coach":
-		return []string{"coachen", "set", "opnemen"}
+		return host("coachen", "set", "opnemen")
 	case "lid":
 		few := f.Songs < 5
 		switch {
@@ -106,18 +118,45 @@ func tourOrder(f tourFacts) []string {
 		if !f.SecondWay {
 			out = append(out, "account")
 		}
-		return out
+		return host(out...)
 	}
 	if f.Admin {
-		return []string{"server", "account"}
+		return host("server", "account")
+	}
+	if f.Host || f.Scene {
+		return []string{"avond", "zonder-band"}
 	}
 	return []string{"zonder-band", "account"}
 }
 
-func (s *server) tourFacts(r *http.Request) tourFacts {
+// hostEvent: the account's next evening of its own (a personal night, not
+// cancelled, today or later), 0 when none. Chapter 18 shows it instead of
+// the example evening (real wins, design §6.5).
+func (s *server) hostEvent(r *http.Request, acct int64) int64 {
+	var id int64
+	s.st.DB.QueryRowContext(r.Context(), `SELECT id FROM events WHERE owner_account = ? AND state != 'geschrapt' AND day >= ? ORDER BY day, id LIMIT 1`,
+		acct, time.Now().Format("2006-01-02")).Scan(&id)
+	return id
+}
+
+// essentials: Alleen het hoognodige, read from the progress (rule 7: derived,
+// never a stored choice): Het hoognodige begun or done, and no other chapter.
+func essentials(t store.TourState) bool {
+	seen := false
+	for _, c := range t.Chapters {
+		if c.Chapter != "hoognodige" {
+			return false
+		}
+		seen = true
+	}
+	return seen
+}
+
+func (s *server) tourFacts(r *http.Request, t store.TourState, hostEv int64) tourFacts {
 	ctx, m := r.Context(), member(r)
 	f := tourFacts{Tier: "geen", Admin: s.st.IsAdmin(ctx, m.Account),
-		SecondWay: s.st.SecondWay(ctx, m.Account, sessionToken(r), s.mail.use(ctx, "recovery")).OK}
+		SecondWay:  s.st.SecondWay(ctx, m.Account, sessionToken(r), s.mail.use(ctx, "recovery")).OK,
+		Essentials: essentials(t), Host: hostEv > 0, Scene: r.URL.Query().Get("place") == "scene"}
 	if m.Workspace.ID == 0 || !slices.Contains([]string{"lid", "invaller", "aanhang"}, m.Tier) {
 		return f
 	}
@@ -134,10 +173,12 @@ func (s *server) writeTour(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	hostEv := s.hostEvent(r, member(r).Account)
 	writeJSON(w, http.StatusOK, struct {
 		store.TourState
-		ForYou []string `json:"for_you"`
-	}{t, tourOrder(s.tourFacts(r))})
+		ForYou    []string `json:"for_you"`
+		HostEvent int64    `json:"host_event,omitempty"`
+	}{t, tourOrder(s.tourFacts(r, t, hostEv)), hostEv})
 }
 
 func (s *server) getTour(w http.ResponseWriter, r *http.Request) { s.writeTour(w, r) }

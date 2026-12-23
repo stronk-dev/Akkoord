@@ -43,6 +43,8 @@ const JOBS = {
   rondleidingmuziek: { est: 300, setup: c => [c.newBand('Leegmuziek'), c.newBand('Volmuziek')] },
   rondleidingband: { est: 60, setup: c => [c.newBand('Leegband'), c.newBand('Volband')] },
   rondleidingbuiten: { est: 60, setup: c => [c.newBand('Polderband'), c.direct(1)] },
+  // The tour per role (F15): a founder and five others (stand-in, lid, aanhang, one without a band, an admin without a band).
+  rondleidingrollen: { est: 90, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },

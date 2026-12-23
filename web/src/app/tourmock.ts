@@ -213,6 +213,8 @@ function local(path: string, q: URLSearchParams): Response {
   if ((r = /^\/api\/planner\/events\/(\d+)\/needs$/.exec(path))) { const e = [m.rehearsal, m.gig].find(x => x.id === +r![1]); if (e) return json({ ...m.needs, event: e.id, gig: e.kind === 'optreden', day: e.day }) }
   if (path === `/api/planner/events/${EX.gig}/invaller`) return json(m.inval);
   if ((r = /^\/api\/recordings\/(\d+)$/.exec(path))) { const x = [m.session, ...m.takes, m.fanTake, m.susannaTake].find(y => y.id === +r![1]); if (x) return json(x) }
+  // The example evening's own page (chapter 18): its host's view, answered here.
+  if (path === `/api/scene/events/${EX.jam}`) return json(m.jamPage);
   if (path === `/api/convs/${EX.topic}` || path === `/api/threads/${EX.topic}`) return json({ thread: m.topic, conv: m.topic, messages: [], more: false });
   // The example gig's live controls (chapter 13.5, only while live is on at this server): set up, never started.
   if (path === '/api/live/options' && id === EX.gig) return json({ settings: { enabled: false, audience: 'band' }, budget: { live: true, hours: 0, seconds: 0 }, audiences: {}, window: false, is_cohost: false });

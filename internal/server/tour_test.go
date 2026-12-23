@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -169,6 +170,13 @@ func TestTourOrder(t *testing.T) {
 		{"no band", tourFacts{Tier: "geen"}, []string{"zonder-band", "account"}},
 		{"admin without a band", tourFacts{Tier: "geen", Admin: true}, []string{"server", "account"}},
 		{"only the essentials", tourFacts{Tier: "lid", Songs: 40, Essentials: true}, []string{"hoognodige"}},
+		// F15: a host (an evening of their own) or someone without a band who opens Scene.
+		{"host without a band", tourFacts{Tier: "geen", Host: true}, []string{"avond", "zonder-band"}},
+		{"no band, the list opened in Scene", tourFacts{Tier: "geen", Scene: true}, []string{"avond", "zonder-band"}},
+		{"admin without a band who hosts", tourFacts{Tier: "geen", Admin: true, Host: true}, []string{"avond", "server", "account"}},
+		{"member who hosts", tourFacts{Tier: "lid", Songs: 40, SecondWay: true, Host: true}, []string{"avond", "plannen", "set", "opnemen", "liedblad", "oefenen", "overleg"}},
+		{"stand-in who hosts", tourFacts{Tier: "invaller", Host: true}, []string{"avond", "invallen"}},
+		{"essentials win over hosting", tourFacts{Tier: "lid", Essentials: true, Host: true}, []string{"hoognodige"}},
 	} {
 		if got := tourOrder(c.f); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
@@ -272,5 +280,85 @@ func TestTourWithoutBand(t *testing.T) {
 	want(t, b.do("PUT", "/api/me/tour", map[string]any{"chapter": "account", "done": true}, &r), 200)
 	if !r.done("account") {
 		t.Fatalf("Klaar without a band: %+v", r.Chapters)
+	}
+}
+
+// TestTourRoles (I20 F15, design §4.11): the facts behind Voor jou come from
+// the account's state, never from a question. A personal evening makes a
+// host (and the response names it, so chapter 18 shows the real evening);
+// a list opened in Scene puts the evening first for someone without a band;
+// starting only Het hoognodige keeps Voor jou at that one chapter until
+// another chapter is begun.
+func TestTourRoles(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Voorbeeldband")
+	a := joined(t, ts, st, ws, "Noor")
+	var r struct {
+		tourRes
+		HostEvent int64 `json:"host_event"`
+	}
+	want(t, a.do("GET", "/api/me/tour", nil, &r), 200)
+	if slices.Contains(r.ForYou, "avond") || r.HostEvent != 0 {
+		t.Fatalf("not a host yet: %+v", r)
+	}
+	// Het hoognodige alone: Voor jou is that chapter.
+	want(t, a.do("PUT", "/api/me/tour", map[string]any{"chapter": "hoognodige", "step": 1}, nil), 200)
+	want(t, a.do("GET", "/api/me/tour", nil, &r), 200)
+	if !slices.Equal(r.ForYou, []string{"hoognodige"}) {
+		t.Fatalf("essentials: for you = %v", r.ForYou)
+	}
+	// Another chapter begun: the full list again.
+	want(t, a.do("PUT", "/api/me/tour", map[string]any{"chapter": "plannen", "done": true}, nil), 200)
+	want(t, a.do("GET", "/api/me/tour", nil, &r), 200)
+	if slices.Equal(r.ForYou, []string{"hoognodige"}) {
+		t.Fatalf("after another chapter: for you = %v", r.ForYou)
+	}
+
+	// A personal evening (no band, an organiser): host.
+	acct := accountOf(t, a)
+	day := time.Now().AddDate(0, 0, 9).Format("2006-01-02")
+	res, err := st.DB.Exec(`INSERT INTO events(owner_account,host_name,venue,city,day,part,kind,state_at) VALUES (?,?,?,?,?,'avond','repetitie',?)`, acct, "Noor", "Zaal", "Stad", day, time.Now().UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	want(t, a.do("GET", "/api/me/tour", nil, &r), 200)
+	if r.ForYou[0] != "avond" || r.HostEvent != id {
+		t.Fatalf("host: for you = %v, host_event = %d (want %d)", r.ForYou, r.HostEvent, id)
+	}
+	// A cancelled or past evening makes no host.
+	st.DB.Exec(`UPDATE events SET state = 'geschrapt' WHERE id = ?`, id)
+	r.HostEvent = 0
+	want(t, a.do("GET", "/api/me/tour", nil, &r), 200)
+	if r.HostEvent != 0 || slices.Contains(r.ForYou, "avond") {
+		t.Fatalf("cancelled: %+v", r)
+	}
+
+	// A stand-in and aanhang read their own chapter (the route is open to every tier).
+	for _, tier := range []string{"invaller", "aanhang"} {
+		c := joined(t, ts, st, ws, "Vera "+tier)
+		st.DB.Exec(`UPDATE members SET tier = ? WHERE account_id = ? AND workspace_id = ?`, tier, accountOf(t, c), ws)
+		want(t, c.do("GET", "/api/me/tour", nil, &r), 200)
+		if w := map[string]string{"invaller": "invallen", "aanhang": "aanhang"}[tier]; !slices.Equal(r.ForYou, []string{w}) {
+			t.Fatalf("%s: for you = %v", tier, r.ForYou)
+		}
+		want(t, c.do("PUT", "/api/me/tour", map[string]any{"chapter": r.ForYou[0], "step": 1}, nil), 200)
+	}
+
+	// Without a band, the list opened in Scene: the evening first.
+	trusted(t, st, a)
+	b := signUpMusician(t, ts.URL, makeMusicianInvite(t, a, "Lina").Token, "Lina")
+	want(t, b.do("GET", "/api/me/tour", nil, &r), 200)
+	if !slices.Equal(r.ForYou, []string{"zonder-band", "account"}) {
+		t.Fatalf("no band: %v", r.ForYou)
+	}
+	want(t, b.do("GET", "/api/me/tour?place=scene", nil, &r), 200)
+	if !slices.Equal(r.ForYou, []string{"avond", "zonder-band"}) {
+		t.Fatalf("no band in Scene: %v", r.ForYou)
+	}
+	want(t, b.do("PUT", "/api/me/tour", map[string]any{"chapter": "zonder-band", "done": true}, &r), 200)
+	if !r.done("zonder-band") {
+		t.Fatalf("no band: done = %+v", r.Chapters)
 	}
 }
