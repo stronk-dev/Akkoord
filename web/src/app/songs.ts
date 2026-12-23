@@ -2923,7 +2923,7 @@ function leaveViewing() {
   rerender();
 }
 
-/** Geschiedenis: the band layer's gummed strokes of others, with Terugzetten (S58). */
+/** Geschiedenis: the band layer's gummed strokes of others, with Terugzetten (S59). */
 function inkGoneHtml(gone: InkErased[]): string {
   if (!gone.length) return '';
   const row = (g: InkErased, i: number) => `<li><span class="vn">${icon('eraser')}<span>${esc(g.name ? tn('inkErase.row', g.n, { name: g.name }) : tn('inkErase.rowUnknown', g.n))}</span></span>` +
@@ -2936,7 +2936,7 @@ async function historyPanel() {
   if (cur?.kind !== 'band') { toast(uiText('uiLiedjes.geschiedenisIsErAlleenVoor')); return }
   if (!await flush()) return;
   const c = cur;
-  // Gummed band strokes of others, kept 30 days (S58): Henk's paper needs Bram's marks back.
+  // Gummed band strokes of others, kept 30 days (S59): Henk's paper needs Bram's marks back.
   const [r, gone] = await Promise.all([api<RevInfo[]>('GET', `/api/songs/${docId(c)}/revisions`), erasedList(c.id)]);
   if (!r.ok) return;
   const revs = r.j, docs = new Map<number, RevDoc>();

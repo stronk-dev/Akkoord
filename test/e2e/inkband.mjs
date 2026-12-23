@@ -1,4 +1,4 @@
-// S58 (J11 decision 3): the band ink layer keeps a history. Noor gums Bram's
+// S59 (J11 decision 3): the band ink layer keeps a history. Noor gums Bram's
 // marks on the band layer by mistake; the toast names whose and how many with
 // Ongedaan maken, which puts them back. Gummed band marks of someone else stay
 // 30 days in the song's Geschiedenis with Terugzetten, so Henk's printed sheet

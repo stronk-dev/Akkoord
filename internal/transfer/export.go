@@ -416,7 +416,7 @@ func (e *exporter) collect() error {
 			}
 		}
 		if layer == 0 {
-			strokes = store.MapInkAuthors(strokes, func(a int64) int64 { return people[a] }) // drawers as person keys (S58)
+			strokes = store.MapInkAuthors(strokes, func(a int64) int64 { return people[a] }) // drawers as person keys (S59)
 		}
 		x.ID = e.id()
 		x.File = e.textBlob(x.ID, []byte(strokes))

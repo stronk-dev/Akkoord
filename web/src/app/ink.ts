@@ -24,7 +24,7 @@ import * as P from './inkpen.ts';
 export interface Stroke {
   id: string; tool: 'pen' | 'hl'; color?: string; w: number;
   s: string; o: number; k: string; p: number[][]; t?: number;
-  /** Who drew it, on the band layer (stamped by the server, S58). */
+  /** Who drew it, on the band layer (stamped by the server, S59). */
   a?: number;
 }
 /** One save's gummed band strokes of one drawer (store/inkerased.go). */
@@ -181,7 +181,7 @@ function redoInk(id: number): boolean {
   return true;
 }
 
-// ---------- the band layer's history (S58) ----------
+// ---------- the band layer's history (S59) ----------
 /** "3 krabbels van Bram weggegumd op de bandlaag." for one save's gummed strokes of others. */
 export function erasedText(gs: InkErased[]): string {
   const n = gs.reduce((t, g) => t + g.n, 0);

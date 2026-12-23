@@ -8,7 +8,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// S58 (J11 decision 3): gumming someone else's strokes on the band layer
+// S59 (J11 decision 3): gumming someone else's strokes on the band layer
 // keeps them 30 days; the save names whose and how many, Ongedaan maken and
 // Geschiedenis bring them back, the sweep purges them after 30 days. Your own
 // strokes go as before.

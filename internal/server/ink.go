@@ -172,7 +172,7 @@ func (s *server) putInk(w http.ResponseWriter, r *http.Request) {
 }
 
 // getInkErased lists the song's gummed band strokes of the last 30 days
-// (S58): Geschiedenis shows them with Terugzetten.
+// (S59): Geschiedenis shows them with Terugzetten.
 func (s *server) getInkErased(w http.ResponseWriter, r *http.Request) {
 	song, err := strconv.ParseInt(r.PathValue("song"), 10, 64)
 	if err != nil || song <= 0 {

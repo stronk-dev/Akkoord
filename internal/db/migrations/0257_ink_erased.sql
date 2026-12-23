@@ -1,4 +1,4 @@
--- Band ink history (S58, J11 decision 3): a stroke on the band layer that a
+-- Band ink history (S59, J11 decision 3): a stroke on the band layer that a
 -- member gums away while someone else drew it is kept here for 30 days, so
 -- the toast's Ongedaan maken and the song's Geschiedenis can bring it back.
 -- Strokes on the band layer carry their drawer as "a" (a member id, stamped

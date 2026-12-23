@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Band ink history (S58, J11 decision 3, DESIGN §4c). A stroke on the band
+// Band ink history (S59, J11 decision 3, DESIGN §4c). A stroke on the band
 // layer carries who drew it ("a", a member id the server stamps; a stroke
 // from before has none). When a save gums away strokes someone else drew,
 // they go to ink_erased for InkErasedKeep: the saver's toast offers

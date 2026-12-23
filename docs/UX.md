@@ -2894,6 +2894,14 @@ The first part (E1) as built. Each change says for whom it is.
   live pointer that fades after a few seconds and is never saved.
 - **Layers.** One layer per member plus a shared band layer; each viewer switches
   layers on/off per device.
+- **Band layer history (S59, J11 decision 3).** The band layer knows who drew
+  each mark. Gumming marks someone else drew there shows *3 krabbels van Bram
+  weggegumd op de bandlaag.* with *Ongedaan maken* (on Podium too), and keeps
+  them 30 days: the song's Geschiedenis lists them under *Weggegumd op de
+  bandlaag* (*2 krabbels van Bram · weggegumd door Noor · date*) with
+  *Terugzetten*, so a sheet printed later carries them again. Marks back from
+  either way are still the drawer's. Gumming your own marks goes as before (the
+  pen's own undo), with no toast and nothing kept.
 - **Print.** Optional, off by default: one choice per device, *Meeprinten* under
   Lagen in the pen bar and *Pen* in Opmaak → Papier and the set print dialog. It
   prints the layers shown on this device, at their anchors in the paper frame
