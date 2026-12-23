@@ -29,10 +29,7 @@ const band = async (p, id) => (await call(p, 'GET', `/api/ink/${id}`)).j?.find(l
 const onSheet = (sid) => `return !!document.querySelector('#pages svg.ak-ink [data-id="${sid}"]')`;
 // The bar's gum (one tap: one stroke), then a real mouse contact on the stroke's middle.
 const gum = async (p, sid) => {
-  const pt = await p.ev(`const e=document.querySelector('#pages svg.ak-ink [data-id="${sid}"]');if(!e)return null;
-    e.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-    const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
-  if (!pt) return false;
+  if (!await p.ev(`return !!document.querySelector('#pages svg.ak-ink [data-id="${sid}"]')`)) return false;
   // One tap picks the gum for one stroke; a tap that landed on a bar being redrawn is tapped again.
   let on = false;
   for (let k = 0; k < 3 && !on; k++) {
@@ -41,6 +38,19 @@ const gum = async (p, sid) => {
     if (!on) await sleep(400);
   }
   if (!on) { console.log('gum not picked', await p.ev(`return document.getElementById('inkBar').innerHTML.slice(0,400)`)); return false }
+  // Measured after the pick: picking the gum may refit the sheet above the bar.
+  let pt = await p.ev(`const e=document.querySelector('#pages svg.ak-ink [data-id="${sid}"]');if(!e)return null;
+    e.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+  if (!pt) return false;
+  // Wait until the sheet stands still (a smooth scroll or a refit), then aim.
+  for (let k = 0; k < 10; k++) {
+    await sleep(150);
+    const again = await p.ev(`const r=document.querySelector('#pages svg.ak-ink [data-id="${sid}"]')?.getBoundingClientRect();return r&&{x:r.left+r.width/2,y:r.top+r.height/2}`);
+    if (!again) return false;
+    if (Math.abs(again.x - pt.x) < 0.5 && Math.abs(again.y - pt.y) < 0.5) break;
+    pt.x = again.x; pt.y = again.y;
+  }
   const m = (type, x, buttons) => p.send('Input.dispatchMouseEvent', { type, x, y: pt.y, button: 'left', buttons, clickCount: 1 });
   await m('mouseMoved', pt.x - 4, 0); await m('mousePressed', pt.x - 4, 1);
   for (let i = 0; i <= 4; i++) await m('mouseMoved', pt.x - 4 + i * 2, 1);
