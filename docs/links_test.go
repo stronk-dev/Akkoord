@@ -166,7 +166,7 @@ func TestGuideScreenPaths(t *testing.T) {
 			paths["Ik → Instellingen → "+label] = paths["Ik → Instellingen"] + "#" + id
 		}
 	}
-	for id, label := range map[string]string{"opheffen": "Band opheffen", "exporteren": "Gegevens", "plan": "Plan en gebruik"} {
+	for id, label := range map[string]string{"opheffen": "Band opheffen", "exporteren": "Gegevens", "plan": "Plan en gebruik", "verhuizen": "Verhuizen"} {
 		if strings.Contains(band, id+": [") {
 			paths["Band → Instellingen → "+label] = paths["Band → Instellingen"] + "#" + id
 		}
