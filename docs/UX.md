@@ -633,7 +633,7 @@ map replaces).
   - answers the mouse: one shared rule in
     `web/app.html` tints it in its own text colour (8 %, an inset shadow, so
     it suits every background and both themes); a link inside a sentence
-    underlines instead. A control that draws its own hover keeps it: the
+    also underlines (a heavier line when it already is). A control that draws its own hover keeps it: the
     rule has zero specificity. It is plain `:hover`, as every hover in the
     app, so on touch the tint lasts only until the next tap;
   - shows the pressed state while held, on touch too (the same tint, 14 %);
