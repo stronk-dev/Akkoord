@@ -629,3 +629,21 @@ func TestStartAppointmentBegun(t *testing.T) {
 		t.Fatalf("Kop = %q", got)
 	}
 }
+
+// A gig under way no longer asks Klaar voor vandaag? on Straks (S63): once
+// it has begun the readiness of its set is moot; before, it shows.
+func TestStartReadyStopsOnceBegun(t *testing.T) {
+	now, err := time.ParseInLocation("2006-01-02 15:04", "2026-12-23 21:00", time.Local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gig := store.MyEvent{ID: 7, Day: "2026-12-23", Part: "avond", Kind: "optreden", Start: "22:00", Slug: "de-wolven", State: "bevestigd", Tier: store.TierLid}
+	if !startReadyFor(gig, now) {
+		t.Fatal("before its start the gig shows Klaar voor")
+	}
+	gig.Start = "20:00"
+	nextNow(&gig, now)
+	if startReadyFor(gig, now) {
+		t.Fatal("a gig under way still shows Klaar voor vandaag?")
+	}
+}
