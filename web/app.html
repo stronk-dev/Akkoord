@@ -1437,13 +1437,16 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stageNextTitle{display:block;font:500 10.5px/1.15 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  #stageNextTitle:not(:empty):before{content:none}
  #stageNav #stageP{white-space:normal;line-height:1.15;font-size:11px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+ #stageNav #stageStrip button{padding-inline:4px}
+ #stageNav #stageStrip .grp>button{min-width:26px;padding-inline:2px}
+ #stageTools #stageKeyName{max-width:none;white-space:normal;text-overflow:clip;line-height:1.1}
 }
 @media(min-width:1221px) and (max-width:1439px){
  #stageNav{font-size:11px}
  #stageNav #stageStrip button{padding-inline:3px}
  #stageNav #stageStrip :is(.grp,section),#stageStrip{gap:2px}
  #stageNav #stagePosition{max-width:58px}
- #stageTools .stageSpeedName{display:block;max-width:60px;white-space:normal;overflow-wrap:anywhere;line-height:1}
+ #stageTools .stageSpeedName{display:block;max-width:60px;white-space:normal;overflow-wrap:anywhere;hyphens:auto;line-height:1}
  #stageTools #stageKeyName{max-width:76px;font-size:10px}
  #stageNav #stageSkip{min-width:60px}
  #stageTools #samenGroup{max-width:52px}

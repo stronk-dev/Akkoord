@@ -58,7 +58,8 @@ async function tiling(p, name) {
       const solid=ts.filter(t=>t.bg==='rgb(195, 54, 32)');
       return {n:ts.length,over,master:m?.w,first:first?.w,solid:solid.map(t=>t.w),ok:!over&&m&&first&&m.w===first.w&&solid.every(t=>t.m&&t.u==='1')&&solid.length<=1}`);
     check(r?.ok, `${name}: tiles at ${w}: no overlap, the master first, at most one solid tile`, r);
-    if (w === 1440) { const t = await tallLists(p); check(t.length === 0, `${name}: at 1440 no list tile leaves a tall empty area (S37)`, t) }
+    if (w === 1440) { const t = await tallLists(p); check(t.length === 0, `${name}: at 1440 no list tile leaves a tall empty area (S37)`, t);
+      if (t.length) console.log('FAIL   tiles ' + name + ': ' + await p.ev(`return [...document.querySelectorAll('#jdTiles>[data-w]')].map(e=>e.dataset.w+(e.dataset.u)+(e.hasAttribute('data-mine')?'*':'')+' '+e.style.getPropertyValue('--dc').replace(/ /g,'')+' '+e.style.getPropertyValue('--dr').replace(/ /g,'')).join(', ')`)) }
     // What waits for you comes first (UX §4af, J44): in view without scrolling; on a phone every
     // tile of yours above every other one but Nu; at 1440 nothing quiet above one of yours; a line
     // whose step waits shows that step.
