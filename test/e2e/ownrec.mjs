@@ -200,7 +200,8 @@ try {
     await F.click('#ikOpnames .otop a');
     check(await F.until(`return location.pathname.endsWith('/ik/muzikantkaart')&&!!document.querySelector('#mkLibrary')`), `${w}: visit the card selector`);
     await F.click('#mkLibrary');
-    check(await F.until(`return location.pathname.endsWith('/ik/opnames')&&!window.oldList.isConnected&&${kept}`), `${w}: reopening from the card restores the same private results`);
+    check(await F.until(`return location.pathname.endsWith('/ik/opnames')&&!window.oldList.isConnected&&${kept}`), `${w}: reopening from the card restores the same private results`,
+      await F.ev(`return {scroll:document.querySelector('#vIk').scrollTop,before:${before},find:document.querySelector('#ownFind')?.value,page:document.querySelector('#ownResults select')?.value}`));
   }
   await sleep(50);
 } catch (e) {
