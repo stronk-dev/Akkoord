@@ -370,8 +370,8 @@ async function runStep(p, s, vp) {
     // Select one word of the rendered sheet as a person does: a double click on it (G25 B5).
     const pt = await p.until(`const frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       const w=document.createTreeWalker(document.querySelector(${JSON.stringify(s.in || '#pages')}),NodeFilter.SHOW_TEXT);
-      for(let n=w.nextNode();n;n=w.nextNode()){const i=n.data.search(new RegExp('(^|\\s)'+${JSON.stringify(s.word)}+'(\\s|$)'));if(i<0||!n.parentElement.closest('.ak-page'))continue;
-        const a=n.data.indexOf(${JSON.stringify(s.word)},i),rg=document.createRange();rg.setStart(n,a);rg.setEnd(n,a+${s.word.length});
+      for(let n=w.nextNode();n;n=w.nextNode()){const a=(' '+n.data.replace(/\u00a0/g,' ')+' ').indexOf(' '+${JSON.stringify(s.word)}+' ');if(a<0||!n.parentElement.closest('.ak-page .ak-ly'))continue;
+        const rg=document.createRange();rg.setStart(n,a);rg.setEnd(n,a+${s.word.length});
         let r=rg.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight){n.parentElement.scrollIntoView({block:'center'});await frames();r=rg.getBoundingClientRect()}
         return {x:r.left+r.width/2,y:r.top+r.height/2,inView:r.top>=0&&r.bottom<=innerHeight}}`, s.wait ?? STEP_WAIT).catch(() => null);
     if (!pt) { rec.error = 'word not on the sheet: ' + s.word; return rec }

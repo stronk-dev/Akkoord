@@ -259,11 +259,11 @@ const CSS = `
 .ak-rmk svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
 .ak-rmk path{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .ak-rmk path.draft{stroke-dasharray:4 4}
-.ak-rmk .ak-rmn{position:absolute;pointer-events:auto;display:flex;align-items:center;gap:.25em;padding:0;margin:0;border:0;background:none;cursor:pointer;white-space:nowrap;overflow:hidden;font-family:Inter,system-ui,sans-serif;font-style:italic;font-weight:600;transform:rotate(-1.5deg);transform-origin:left center;color:var(--rmc);text-align:left;min-height:0;line-height:1.2}
+.ak-rmk .ak-rmn{position:absolute;pointer-events:auto;display:flex;align-items:center;gap:.25em;padding:0 .2em 0 0;margin:0;border:0;background:none;cursor:pointer;white-space:nowrap;font-family:Inter,system-ui,sans-serif;font-style:italic;font-weight:600;transform:rotate(-1.5deg);transform-origin:left center;color:var(--rmc);text-align:left;min-height:0;line-height:1.2}
 .ak-rmk .ak-rmn::before{content:"";position:absolute;inset:-10px -4px}
 .ak-rmk .ak-rmn.only{transform:none}
 .ak-rmk .ak-rmn .ini{flex:none;display:inline-grid;place-items:center;width:1.45em;height:1.45em;border:1.5px solid currentColor;border-radius:50%;font-style:normal;font-weight:700;font-size:.8em}
-.ak-rmk .ak-rmn .rt{overflow:hidden;text-overflow:ellipsis}
+.ak-rmk .ak-rmn .rt{overflow:hidden;text-overflow:ellipsis;min-width:0;padding-right:.15em}
 .ak-rmk .ak-rmn .rc{font-style:normal;opacity:.8;flex:none}
 .ak-rmk .ak-rmn.lit .rt{text-decoration:underline;text-underline-offset:3px}
 .ak-rmk .ak-rmn:focus-visible{outline:2px solid var(--rmc);outline-offset:2px;border-radius:4px}
@@ -281,9 +281,9 @@ export function remarkInk(role?: string): { paint: string; stored: string } {
 }
 function seed(id: number) { let h = (id * 2654435761) >>> 0 || 7; return () => ((h = (h * 1103515245 + 12345) >>> 0) / 2 ** 32) }
 const f1 = (n: number) => n.toFixed(1);
-function ringD(x: number, y: number, w: number, h: number, rnd: () => number) {
-  const cx = x + w / 2, cy = y + h / 2, rx = w / 2 + Math.max(4, h * 0.35), ry = h / 2 + Math.max(2, h * 0.18), a0 = -2.4 + rnd() * 0.3, pts: string[] = [];
-  for (let i = 0; i <= 30; i++) { const a = a0 + i / 30 * (Math.PI * 2 + 0.45), j = 1 + (rnd() - 0.5) * 0.06; pts.push(`${f1(cx + Math.cos(a) * rx * j)} ${f1(cy + Math.sin(a) * ry * j)}`) }
+function ringD(x: number, y: number, w: number, h: number, rnd: () => number, maxX = Infinity) {
+  const cx = x + w / 2, cy = y + h / 2, rx = w / 2 + Math.max(3, h * 0.18), ry = h / 2 + Math.max(2, h * 0.14), a0 = -2.4 + rnd() * 0.3, pts: string[] = [];
+  for (let i = 0; i <= 30; i++) { const a = a0 + i / 30 * (Math.PI * 2 + 0.45), j = 1 + (rnd() - 0.5) * 0.06; pts.push(`${f1(Math.max(1, Math.min(maxX - 1, cx + Math.cos(a) * rx * j)))} ${f1(cy + Math.sin(a) * ry * j)}`) }
   return 'M' + pts.join(' L');
 }
 function underD(x: number, y: number, w: number, rnd: () => number, amp: number) {
@@ -362,7 +362,7 @@ function drawPages(root: HTMLElement, c: RemarkCtx, list: Placed[]) {
     for (const [i, { pg, b }] of rects.entries()) {
       const o = per.get(pg)!, h = b.b - b.t, w = b.r - b.l;
       const p = (dd: string, dash = '') => `<path${cls}${id} d="${dd}" stroke="${ink.stored}" stroke-width="${sw(h)}" style="${style}"${dash}/>`;
-      if (shape === 'ring') o.svg += p(ringD(b.l, b.t, w, h, rnd));
+      if (shape === 'ring') o.svg += p(ringD(b.l, b.t, w, h, rnd, pg.offsetWidth));
       else if (shape === 'wavy' || shape === 'section') o.svg += p(underD(b.l, b.b - h * 0.08, w, rnd, Math.max(1.6, h * 0.12)));
       else if (shape === 'dotted') o.svg += p(underD(b.l, b.b - h * 0.08, w, rnd, Math.max(1.6, h * 0.12)), ' stroke-dasharray="1 4"');
       else if (shape === 'caret') o.svg += p(caretD(b.l, b.b - h * 0.12, Math.max(3, h * 0.22)));
@@ -370,7 +370,8 @@ function drawPages(root: HTMLElement, c: RemarkCtx, list: Placed[]) {
     }
     // The written line: beside the last mark, past the words of its line; else only the initial.
     const last = rects[rects.length - 1], o = per.get(last.pg)!, row = last.b.b - last.b.t;
-    const fs = Math.max(9, row * 0.8), y = last.b.t + (row - fs * 1.3) / 2;
+    // About 0.8 of a row, at most 18 px on screen: a sheet scaled up to fill a desk keeps a handwriting size.
+    const fs = Math.max(9, Math.min(row * 0.8, 18 / o.s)), y = last.b.t + (row - fs * 1.3) / 2;
     const band = (bx: Box) => bx.b > last.b.t + 1 && bx.t < last.b.b - 1;
     const pageW = last.pg.offsetWidth;
     // The free run right of the line's words, up to the next thing written on the row (a margin note) or the page edge.
