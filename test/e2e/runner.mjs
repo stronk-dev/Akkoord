@@ -88,6 +88,8 @@ const JOBS = {
   sessies:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   recfind:         { est: 12,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
+  // S88: Opnames → Liedjes finds archived nights (Archief, Terughalen) and unfinished drafts (Verder werken) again; two members.
+  reclib:          { est: 8,   setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   // S54: Opnames' head, Per liedje's song cards, Toevoegen as an evening, the session player's ⋯.
   opnameslean:     { est: 10,  setup: c => [c.newBand('Trio'), c.db] },
   // The afspraak page (K47): two members of one band.
