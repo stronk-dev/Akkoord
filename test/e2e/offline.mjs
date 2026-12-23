@@ -15,6 +15,27 @@ try {
   await A.join(INV, 'Olga');
   const body = 'Title: Offline proef\n\n[Verse]\nC       G\nla la la\n';
   const id = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify(body)}})})).json()).id`);
+  // The grip panel docked over the sheet at 1440, then the window narrows to a
+  // phone: the panel leaves the dock and the editor keeps the width (S36).
+  const dockResize = async label => {
+    await A.size(1440, 900);
+    await A.go(`/liedjes/${id}`);
+    await A.until(`return document.getElementById('src').value.includes('Offline proef')`);
+    if (await A.ev("return vSongs.dataset.edit!=='1'")) await A.click('#pEdit');
+    await A.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
+    await A.until(`return !!document.querySelector('#strip [data-sym="C"]')`);
+    await A.click('#strip [data-sym="C"]');
+    check(await A.until(`return document.getElementById('inspT').textContent==='C'&&document.getElementById('insp').classList.contains('dock')`), `${label}: the grip panel docks over the sheet at 1440`);
+    await A.size(390, 844); await sleep(800);
+    const lay = () => A.ev(`const m=document.querySelector('body>main').getBoundingClientRect(),i=document.getElementById('insp');return {main:Math.round(m.width),dock:i.classList.contains('dock'),body:document.body.classList.contains('insp-dock'),src:Math.round(document.getElementById('src').getBoundingClientRect().width)}`);
+    const narrow = await lay();
+    check(narrow.main >= 380 && !narrow.dock && !narrow.body, `${label}: resized to 390 the page keeps its width and the panel leaves the dock`, narrow);
+    await A.size(1440, 900); await sleep(800);
+    const wide = await lay();
+    check(wide.dock && wide.main > 1000, `${label}: back at 1440 the panel docks over the sheet again`, wide);
+    await A.ev(`document.getElementById('inspX')?.click()`);
+  };
+  await dockResize('online');
   // A rehearsal in three days: the offline planner copy carries it to the start page.
   const day = new Date(Date.now() + 3 * 864e5), DAY = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   check(await A.ev(`return (await fetch('/api/planner/events',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({day:'${DAY}',part:'avond',kind:'repetitie',state:'bevestigd',place:'Oefenhok Noord'})})).status`) === 201, 'offline: a rehearsal planned');
@@ -55,6 +76,7 @@ try {
   check(await A.until(`return document.getElementById('sStatus').textContent.includes('veilig')`, 5000), 'offline: edit kept on the device');
 
   check(await A.until(`return edSaved.offsetWidth>0 && edSaved.textContent==='Niet bewaard (offline)'`),'offline: visible save chip distinguishes the draft from a completed revision');
+  await dockResize('offline');
 
   // A setting changed offline waits on the device and goes to the account later.
   await A.go('/ik/instellingen');
