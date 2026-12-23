@@ -74,9 +74,6 @@ const ALLOW = [
 // Known findings on the pages W51 added: page name (with ' at 390' for the phone's marker check), the end of
 // the element's path as the walk prints it, the missing checks (comma separated) and the item that fixes it.
 const KNOWN = [
-  ['Afspraak (optreden)', 'details.ndWho>summary', 'marker', 'W22'],
-  ['Afspraak (repetitie)', 'details.ndWho>summary', 'marker', 'W22'],
-  ['Afspraak (repetitie)', 'details.ndPreview>summary', 'marker', 'W22'],
   ['Avond (Erna)', 'div.sk-lanes-in>button.sk-b', 'hover', 'W43'],
   ['Avond (Erna)', '#kladblok', 'cursor,hover,keyboard', 'W43'],
   ['Overleg → gesprek', '#tMute', 'marker', 'W40'],

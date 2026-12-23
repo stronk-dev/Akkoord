@@ -80,8 +80,9 @@ async function loadSet(id: number): Promise<Loaded | null> {
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 
-/** The sheet's content: timeline, set times per song, the practical bits. */
-async function sheetBody(ev: Ev) {
+/** The sheet's content: timeline, set times per song, the practical bits. On the afspraak page (inline)
+ *  an empty timeline only says so: Tijden invullen sits beside it (W22). */
+async function sheetBody(ev: Ev, inline = false) {
   const d = ev.details ?? {}, start = d.set_start || ev.start || '';
   const set = ev.setlist ? await loadSet(ev.setlist) : null;
   const p = set ? mkPlan(set.ins) : null;
@@ -97,7 +98,7 @@ async function sheetBody(ev: Ev) {
   const facts: [string, string][] = [[uiText('firstday.place'), ev.place], ['Adres', d.address ?? ''], ['Parkeren', d.parking ?? ''], ['Catering', d.catering ?? '']];
   const body = `
     <p class="small">${esc(fmtDay(ev.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${ev.setlist_name ? ` ${uiText('uiAgenda.setlijst')} ${esc(ev.setlist_name)}` : ''}</p>
-    ${lines.length ? `<dl class="gs-time">${lines.map(l => `<dt${l.cue ? ` data-cue="${l.cue}" tabindex="-1"` : ''}>${esc(l.at)}</dt><dd><b>${esc(l.what)}</b>${l.sub ? ` <span class="small">${esc(l.sub)}</span>` : ''}</dd>`).join('')}</dl>` : `<p class="small">${uiText('uiAgenda.nogGeenTijdenVulHet')}</p>`}
+    ${lines.length ? `<dl class="gs-time">${lines.map(l => `<dt${l.cue ? ` data-cue="${l.cue}" tabindex="-1"` : ''}>${esc(l.at)}</dt><dd><b>${esc(l.what)}</b>${l.sub ? ` <span class="small">${esc(l.sub)}</span>` : ''}</dd>`).join('')}</dl>` : `<p class="small">${uiText(inline ? 'firstday.noTimes' : 'uiAgenda.nogGeenTijdenVulHet')}</p>`}
     ${over !== null && over > 0 ? `<p class="gs-warn">${icon('warn')} ${uiText('uiAgenda.deSetLoopt')} ${mins(over)} ${uiText('uiAgenda.overHetEinde')}${esc(d.curfew!)}).</p>` : ''}
     <dl class="gs-grid">${facts.filter(f => f[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}
       ${d.contact || d.phone ? `<dt>${uiText('firstcard.contactButton')}</dt><dd>${esc(d.contact ?? '')}${d.phone ? ` <a href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}">${esc(d.phone)}</a>` : ''}</dd>` : ''}
@@ -121,22 +122,51 @@ function stageSet(ev: Ev, set: Loaded, start: string) {
   playSet(set.entries, 0, anchor, set.source);
 }
 
-/** The Draaiboek inline on the afspraak page (K47): the same sheet, with Afdrukken and the set on stage. */
-export async function mountDraaiboek(host: HTMLElement, ev: Ev) {
+/** The Draaiboek inline on the afspraak page (K47): the same sheet, with Afdrukken and the set on stage.
+ *  edit: whoever may manage the date fills in the times there (W22), in the planner form's own fields. */
+export async function mountDraaiboek(host: HTMLElement, ev: Ev, edit?: () => void) {
   const who = owner();
   host.innerHTML = '<h3>' + icon('list') + ` ${uiText('firstday.run')}</h3><p class="small">${uiText('firstguide.loading')}</p>`;
-  const { body, set, start, band, plan } = await sheetBody(ev);
+  const { body, set, start, band, plan } = await sheetBody(ev, true);
   if (!host.isConnected || owner() !== who) return;
+  const filled = Object.values(ev.details ?? {}).some(Boolean);
   host.innerHTML = `<h3>${icon('list')} ${uiText('firstday.run')}</h3>${body}
-    <div class="row"><button class="sm" data-g="print">${icon('page')} ${uiText('songs.print')}</button>${ev.kind === 'optreden' ? `<button class="sm" data-g="brief" aria-haspopup="dialog" data-tip="${uiAttribute('onehome.briefTip')}">${icon('link')} ${uiText('onehome.brief')}</button>` : ''}${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}</div>`;
+    <div class="row">${edit ? `<button class="sm${filled ? '' : ' pri'}" data-g="edit" aria-haspopup="dialog">${icon('edit')} ${uiText(filled ? 'firstday.editRun' : 'firstday.fillTimes')}</button>` : ''}<button class="sm" data-g="print">${icon('page')} ${uiText('songs.print')}</button>${ev.kind === 'optreden' ? `<button class="sm" data-g="brief" aria-haspopup="dialog" data-tip="${uiAttribute('onehome.briefTip')}">${icon('link')} ${uiText('onehome.brief')}</button>` : ''}${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}</div>`;
   host.onclick = e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
+    if (a === 'edit') edit?.();
     if (a === 'print') printSheet(ev, band, body);
     // Brief (I09): the crew's read-only link, in the same sheet the day sheet's ⋯ used to open.
     if (a === 'brief') void openDaySheet(ev).then(() => document.getElementById('gsBrief')?.scrollIntoView({ block: 'start' }));
     if (a === 'stage' && set) stageSet(ev, set, start);
   };
   return set?.entries.map((item, i) => ({ song: item.kind === 'song' ? item.id : undefined, seconds: plan?.items[i].dur ?? 0 }));
+}
+
+/** Tijden invullen on the afspraak page (W22): the planner form's draaiboek fieldset in a sheet. Saves the
+ *  appointment as it stands with only its details changed; a stale base is refused (409), never overwritten. */
+export function editDetails(ev: Ev & { rev: number }, title: string, saved: () => void) {
+  const { dialog: d, show } = formDialog('ask');
+  d.className = 'dlg dbedit'; d.id = 'dbEdit'; d.setAttribute('aria-labelledby', 'dbEditT');
+  d.innerHTML = `<form class="plform"><h2 id="dbEditT">${esc(title)}</h2>
+    ${detailsForm(ev.details ?? {}, false, ev.start)}
+    <div class="dlga"><button type="button" data-cancel>${uiText('common.cancel')}</button><button class="pri" type="submit">${uiText('firstday.save')}</button></div></form>`;
+  document.body.append(d);
+  const form = d.querySelector('form')!, submit = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+  d.onclose = () => d.remove();
+  form.querySelector<HTMLElement>('[data-cancel]')!.onclick = () => d.close();
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    const r = await api<unknown>('PUT', `/api/planner/events/${ev.id}`, { day: ev.day, part: ev.part, kind: ev.kind, start: ev.start, place: ev.place, note: ev.note, setlist: ev.setlist ?? 0, rev: ev.rev, details: detailsOf(new FormData(form)) });
+    submit.disabled = false;
+    if (r.status === 409) { d.close(); toast(uiText('firstday.lost'), 6000, 'shake'); saved(); return }
+    if (!r.ok) { toast(uiText('firstday.failedSave'), 5000, 'shake'); return }
+    d.close(); toast(uiText('firstday.runSaved'), 3000, 'nod'); saved();
+  };
+  show();
+  form.querySelector<HTMLInputElement>('input')?.focus();
 }
 
 /** The day sheet: timeline, set times per song, the practical bits; print or play the set. */

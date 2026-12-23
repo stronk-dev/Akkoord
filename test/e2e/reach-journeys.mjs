@@ -2267,21 +2267,19 @@ export const JOURNEYS = c => {
       goal: '#plGrid .pday:not(.past):not(.out) .pp[aria-label], #plGrid .plwd .plwp [data-a=flip]',
       gap: 'S79: on a phone neither Maand nor a Week list answers a part in one tap; the part opens the day sheet' }),
     // L2/L6 (R1 the setlist maker, per gig): the gig is confirmed, now its set. Linking it from the gig page
-    // itself, not through the planner's day sheet (F7: 5 to 6 taps and a context switch today).
+    // itself, not through the planner's day sheet (F7: 5 to 6 taps and a context switch before W22).
     J('leider-set-van-optreden', 'leider', 'monthly', 'phone', 'Attach the set to a confirmed gig from the gig\'s own page', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 4, maxTaps: 4, act: true,
       home: 'the gig page → Setlijst → Setlijst kiezen of maken',
       steps: [...upcoming, tap(`#agList [data-gig="${c.announcedGig}"] a.agwhen`)],
       goal: { t: '^Setlijst (kiezen|maken)', in: '#vAfspraak [data-b=set]', sel: 'button,a' },
-      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] },
-      gap: 'W22: the set block only points to the planner (Koppel er een via In de Agenda → Bewerken); no Setlijst kiezen or maken on the gig page' }),
-    // L7 (R1, per gig): the run sheet's times, address and contact. The block says "vul het draaiboek in bij
-    // het optreden" on the gig page, which has no edit; writing is in the planner form behind ⋯ → Bewerken.
+      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] } }),
+    // L7 (R1, per gig): the run sheet's times, address and contact, on the gig page itself (W22: Tijden
+    // invullen opens the planner form's draaiboek fields; before, only the planner form behind ⋯ → Bewerken).
     J('leider-draaiboek', 'leider', 'monthly', 'desk', 'Fill in the gig\'s run sheet (load-in, set start, address, contact) on the gig page', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, maxTaps: 4, act: true,
       home: 'the gig page → Draaiboek → Tijden invullen (the same details form)',
       steps: [...upcoming, tap(`#agList [data-gig="${c.announcedGig}"] a.agwhen`)],
       goal: { t: '^Tijden invullen', in: '#vAfspraak [data-b=draaiboek]', sel: 'button,a' },
-      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] },
-      gap: 'W22: the Draaiboek block says Nog geen tijden: vul het draaiboek in bij het optreden, with no edit on that page' }),
+      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] } }),
   ];
 };
 // W50: the journeys the consolidation owes, with the item that brings each (A1 synthesis §4, product/A1/waves.md).
