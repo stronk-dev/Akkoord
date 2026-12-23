@@ -6,13 +6,16 @@
 // keepThroughLive() is called by live.ts before the page's live handlers run.
 // It notes the state and watches the document for a few seconds (handlers
 // fetch first, some wait). Restoring applies only to nodes that were drawn
-// anew, so a section the person closes themselves stays closed; any tap, key
-// or wheel by the person ends the watch, so their own next step decides.
+// anew, so a section the person closes themselves stays closed; any tap,
+// click (also one from assistive technology, which fires no pointer event),
+// key or wheel by the person ends the watch, and so does leaving the page,
+// so their own next step decides.
 
 const WATCH_MS = 8000;
 
 interface Spot { el: Element; top: number; bottom: boolean }
 interface Watch {
+  href: string;
   open: Set<string>;
   focus: string | null;
   sel: [number, number] | null;
@@ -66,7 +69,7 @@ function end() {
   removeEventListener('toggle', toggled, true);
   watch = null;
 }
-const USER = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+const USER = ['pointerdown', 'click', 'keydown', 'wheel', 'touchstart'] as const;
 
 // The person toggles a section during the watch (by keyboard before a key ends it, or by script for them): follow it.
 function toggled(e: Event) {
@@ -78,6 +81,7 @@ function toggled(e: Event) {
 function restore(added: Element[]) {
   const w = watch;
   if (!w) return;
+  if (location.href !== w.href) { end(); return } // another page: its own scroll and focus
   for (const n of added) {
     const list = n.matches('details') ? [n, ...n.querySelectorAll('details')] : [...n.querySelectorAll('details')];
     for (const d of list as HTMLDetailsElement[]) if (!d.open && w.open.has(detailsKey(d))) d.open = true;
@@ -92,6 +96,7 @@ function restore(added: Element[]) {
   }
   requestAnimationFrame(() => {
     if (watch !== w) return;
+    if (location.href !== w.href) { end(); return }
     for (const s of w.spots) {
       if (!s.el.isConnected || s.bottom) continue; // a list kept at its end follows its own end
       if (Math.abs(s.el.scrollTop - s.top) > 1) s.el.scrollTop = s.top;
@@ -124,7 +129,7 @@ export function keepThroughLive() {
     if (added.length || removed) restore(added);
   });
   mo.observe(document.body, { childList: true, subtree: true });
-  watch = { open, focus, sel, spots, until: Date.now() + WATCH_MS, mo, timer: window.setTimeout(end, WATCH_MS) };
+  watch = { href: location.href, open, focus, sel, spots, until: Date.now() + WATCH_MS, mo, timer: window.setTimeout(end, WATCH_MS) };
   for (const t of USER) addEventListener(t, end, { capture: true, passive: true });
   addEventListener('toggle', toggled, true);
 }
