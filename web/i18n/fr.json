@@ -16205,6 +16205,17 @@
   "prik.textLink": "Tu peux aussi répondre ici",
   "prik.result": "Ce sera le {when}.",
   "prik.resultCount": "{n} sur {of} peuvent venir.",
-  "prik.button": "Choisir une date",
-  "prik.buttonTip": "Quelques dates dans le groupe, avec un lien où chacun répond pour tous"
+  "prik.button": "Partager",
+  "prik.buttonTip": "Des dates au groupe : un lien de groupe, un lien personnel ou juste du texte",
+  "prik.wayGroup": "Lien de groupe",
+  "prik.wayPersonal": "Lien personnel",
+  "prik.wayText": "Juste du texte",
+  "prik.forWho": "Pour qui",
+  "prik.wholeBand": "Tout le groupe",
+  "prik.personalNote": "Un lien pour un membre, même sans connexion : seulement sa ligne, et ce qu’il remplit est sa propre réponse.",
+  "prik.textNote": "Sans lien. Les réponses du groupe, tu les reportes toi-même avec Répondre sur le tour.",
+  "prik.textPersonal": "Salut {name}, tu peux ces jours-là ? ({title})",
+  "prik.textPersonalLink": "Réponds ici",
+  "prik.textPlain": "Salut, qui peut ces jours-là ? ({title})",
+  "prik.textReply": "Réponds simplement ici avec les lettres, par exemple « A et C »."
 }

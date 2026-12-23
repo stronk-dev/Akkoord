@@ -16062,6 +16062,17 @@
   "prik.textLink": "Invullen kan ook hier",
   "prik.result": "Het wordt {when}.",
   "prik.resultCount": "{n} van {of} kunnen.",
-  "prik.button": "Datum prikken",
-  "prik.buttonTip": "Een paar data naar de groepsapp, met één link waarop iedereen voor iedereen invult"
+  "prik.button": "Delen",
+  "prik.buttonTip": "Data naar de band: een groepslink, een persoonlijke link of alleen tekst",
+  "prik.wayGroup": "Groepslink",
+  "prik.wayPersonal": "Persoonlijke link",
+  "prik.wayText": "Alleen tekst",
+  "prik.forWho": "Voor wie",
+  "prik.wholeBand": "Hele band",
+  "prik.personalNote": "Een link voor één bandlid, ook zonder inloggen: alleen hun eigen rij, en wat ze invullen is hun eigen antwoord.",
+  "prik.textNote": "Zonder link. Wie antwoordt in de chat, vul je zelf in via Invullen op de ronde.",
+  "prik.textPersonal": "Hey {name}, kun je op deze dagen? ({title})",
+  "prik.textPersonalLink": "Vul het hier in",
+  "prik.textPlain": "Hey, wie kan er op deze dagen? ({title})",
+  "prik.textReply": "Antwoord gewoon hier met de letters, bijvoorbeeld ‘A en C’."
 }

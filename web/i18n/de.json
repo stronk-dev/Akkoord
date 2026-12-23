@@ -16062,6 +16062,17 @@
   "prik.textLink": "Eintragen geht auch hier",
   "prik.result": "Es wird {when}.",
   "prik.resultCount": "{n} von {of} können.",
-  "prik.button": "Termin finden",
-  "prik.buttonTip": "Ein paar Termine in den Gruppenchat, mit einem Link, auf dem alle für alle eintragen"
+  "prik.button": "Teilen",
+  "prik.buttonTip": "Termine an die Band: ein Gruppenlink, ein persönlicher Link oder nur Text",
+  "prik.wayGroup": "Gruppenlink",
+  "prik.wayPersonal": "Persönlicher Link",
+  "prik.wayText": "Nur Text",
+  "prik.forWho": "Für wen",
+  "prik.wholeBand": "Ganze Band",
+  "prik.personalNote": "Ein Link für eine Person aus der Band, auch ohne Anmeldung: nur ihre eigene Zeile, und was sie einträgt, ist ihre eigene Antwort.",
+  "prik.textNote": "Ohne Link. Wer im Chat antwortet, trägst du selbst über Eintragen in der Runde ein.",
+  "prik.textPersonal": "Hey {name}, kannst du an diesen Tagen? ({title})",
+  "prik.textPersonalLink": "Trag es hier ein",
+  "prik.textPlain": "Hey, wer kann an diesen Tagen? ({title})",
+  "prik.textReply": "Antworte einfach hier mit den Buchstaben, zum Beispiel ‚A und C‘."
 }

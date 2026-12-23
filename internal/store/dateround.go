@@ -79,6 +79,9 @@ type RoundGrid struct {
 	Round
 	Members []RoundMember `json:"members"`
 	Cells   []RoundCell   `json:"cells"`
+	// Person: the member a personal link opens on (their row only, their
+	// own answers); 0 for the group link and in the app.
+	Person int64 `json:"-"`
 }
 
 func roundToday() string { return time.Now().Format(time.DateOnly) }
@@ -318,7 +321,16 @@ func (s *Store) RoundByToken(ctx context.Context, token string) (RoundGrid, int6
 	if token == "" || len(token) > 64 {
 		return RoundGrid{}, 0, ErrNotFound
 	}
-	r, err := s.round(ctx, `r.token_hash = ?`, HashToken(token))
+	h := HashToken(token)
+	var person int64
+	r, err := s.round(ctx, `r.token_hash = ?`, h)
+	if errors.Is(err, ErrNotFound) {
+		// A personal link: the same round on one member's row.
+		if s.DB.QueryRowContext(ctx, `SELECT member_id FROM date_round_people WHERE token_hash = ?`, h).Scan(&person) != nil {
+			return RoundGrid{}, 0, ErrNotFound
+		}
+		r, err = s.round(ctx, `r.id = (SELECT round_id FROM date_round_people WHERE token_hash = ?)`, h)
+	}
 	if err != nil {
 		return RoundGrid{}, 0, err
 	}
@@ -326,7 +338,52 @@ func (s *Store) RoundByToken(ctx context.Context, token string) (RoundGrid, int6
 		return RoundGrid{}, 0, ErrNotFound
 	}
 	g, err := s.roundGrid(ctx, r)
+	if err == nil && person != 0 {
+		if !g.IsRoundLid(person) {
+			return RoundGrid{}, 0, ErrNotFound // no longer a lid of the band
+		}
+		g.Person = person
+		for _, m := range g.Members {
+			if m.ID == person {
+				g.Members = []RoundMember{m}
+				break
+			}
+		}
+		cells := g.Cells[:0]
+		for _, c := range g.Cells {
+			if c.Member == person {
+				cells = append(cells, c)
+			}
+		}
+		g.Cells = cells
+	}
 	return g, r.workspace, err
+}
+
+// PersonalLink: the personal link of a lid of m's band on an open round
+// (made once per link generation; asking again gives the same link).
+func (s *Store) PersonalLink(ctx context.Context, m Member, id, member int64) (string, error) {
+	r, err := s.round(ctx, `r.id = ? AND r.workspace_id = ?`, id, m.Workspace.ID)
+	if err != nil {
+		return "", err
+	}
+	if m.Tier != TierLid || !r.linkAlive() {
+		return "", ErrNotFound
+	}
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL AND tier = 'lid')`, member, m.Workspace.ID).Scan(&ok)
+	if !ok {
+		return "", ErrNotFound
+	}
+	tok := s.personalToken(ctx, r.ID, r.gen, member)
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO date_round_people(round_id, member_id, token_hash) VALUES (?,?,?)
+		ON CONFLICT(round_id, member_id) DO UPDATE SET token_hash = excluded.token_hash`, r.ID, member, HashToken(tok))
+	return tok, err
+}
+
+func (s *Store) personalToken(ctx context.Context, id, gen, member int64) string {
+	mac := s.MailMAC(ctx, "prik:"+strconv.FormatInt(id, 10)+":"+strconv.FormatInt(gen, 10)+":p:"+strconv.FormatInt(member, 10))
+	return base64.RawURLEncoding.EncodeToString(mac[:18])
 }
 
 // RoundSessionLid: the lid of band ws behind a session token, or 0. Reads
@@ -453,7 +510,9 @@ func (s *Store) NewRoundLink(ctx context.Context, m Member, id int64) (string, e
 	if err := s.roundAct(ctx, m, id, `UPDATE date_rounds SET gen = ?, token_hash = ?`, r.gen+1, HashToken(tok)); err != nil {
 		return "", err
 	}
-	return tok, nil
+	// Personal links of the old generation stop working too.
+	_, err = s.DB.ExecContext(ctx, `DELETE FROM date_round_people WHERE round_id = ?`, id)
+	return tok, err
 }
 
 // StopRound: Stoppen. The link ends; answers stay in the planner.

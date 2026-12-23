@@ -281,3 +281,54 @@ func TestDateRoundCrossSite(t *testing.T) {
 		t.Fatal("a cross-site post answered")
 	}
 }
+
+// A personal link: the same round on one member's row, without sign-in;
+// what is filled in there is that member's own answer; other rows cannot be
+// touched through it; Nieuwe link ends it with the group link.
+func TestDateRoundPersonalLink(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Wolven")
+	jo := joined(t, ts, st, ws, "Jo")
+	noor := joined(t, ts, st, ws, "Noor")
+	noorID, joID := meID(noor), meID(jo)
+	var r roundJSON
+	want(t, jo.do("POST", "/api/planner/rounds", map[string]any{"deadline": dayAhead(3), "options": []map[string]string{{"day": dayAhead(5), "part": "avond"}, {"day": dayAhead(6), "part": "avond"}}}, &r), 201)
+	id := strconv.FormatInt(r.ID, 10)
+	var pl struct{ Link string }
+	want(t, jo.do("POST", "/api/planner/rounds/"+id+"/personal", map[string]int64{"member": noorID}, &pl), 200)
+	var again struct{ Link string }
+	want(t, jo.do("POST", "/api/planner/rounds/"+id+"/personal", map[string]int64{"member": noorID}, &again), 200)
+	if pl.Link == r.Link || again.Link != pl.Link {
+		t.Fatalf("personal link %q, again %q, group %q", pl.Link, again.Link, r.Link)
+	}
+	want(t, jo.do("POST", "/api/planner/rounds/"+id+"/personal", map[string]int64{"member": 999999}, nil), 404)
+	anon := newClient(t, ts.URL)
+	code, _, page := prikGet(t, anon, pl.Link)
+	if code != 200 || !strings.Contains(page, ">Noor<") || strings.Contains(page, ">Jo<") || strings.Contains(page, "Wie vult er in?") {
+		t.Fatalf("personal page: %d", code)
+	}
+	opt := strconv.FormatInt(r.Options[0].ID, 10)
+	// Her own answer, no question asked.
+	code, loc, _ := prikForm(t, anon, pl.Link, url.Values{"cel": {strconv.FormatInt(noorID, 10) + ":" + opt + ":kan"}}, false)
+	if code != 303 || loc != pl.Link {
+		t.Fatalf("tap: %d %q", code, loc)
+	}
+	var ans string
+	var by int64
+	st.DB.QueryRow(`SELECT answer, coalesce(answered_by, 0) FROM availability WHERE member_id = ?`, noorID).Scan(&ans, &by)
+	if ans != "kan" || by != 0 {
+		t.Fatalf("Noor = %q by %d", ans, by)
+	}
+	// Jo's row is not reachable through Noor's link.
+	prikForm(t, anon, pl.Link, url.Values{"cel": {strconv.FormatInt(joID, 10) + ":" + opt + ":kan"}}, false)
+	var n int
+	st.DB.QueryRow(`SELECT count(*) FROM availability WHERE member_id = ?`, joID).Scan(&n)
+	if n != 0 {
+		t.Fatal("a personal link answered for someone else")
+	}
+	// Nieuwe link ends personal links too.
+	want(t, jo.do("POST", "/api/planner/rounds/"+id+"/link", nil, nil), 200)
+	if code, _, _ := prikGet(t, anon, pl.Link); code != 404 {
+		t.Fatalf("personal link after Nieuwe link = %d", code)
+	}
+}

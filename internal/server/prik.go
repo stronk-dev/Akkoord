@@ -32,6 +32,7 @@ func (s *server) prikRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("PUT /api/planner/rounds/{id}/cells", s.auth(s.putRoundCell))
 	mux.Handle("POST /api/planner/rounds/{id}/extend", s.auth(s.extendRound))
 	mux.Handle("POST /api/planner/rounds/{id}/link", s.auth(s.newRoundLink))
+	mux.Handle("POST /api/planner/rounds/{id}/personal", s.auth(s.personalRoundLink))
 	mux.Handle("POST /api/planner/rounds/{id}/stop", s.auth(s.stopRound))
 	mux.Handle("POST /api/planner/rounds/{id}/choose", s.auth(s.chooseRound))
 	mux.HandleFunc("GET /prik/{token}", limits.limit(s.prikPage))
@@ -191,6 +192,27 @@ func (s *server) newRoundLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tok, err := s.st.NewRoundLink(r.Context(), member(r), id)
+	if err != nil {
+		roundErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"link": "/prik/" + tok})
+}
+
+// personalRoundLink: a personal link for one lid (the same round on their
+// row; what they fill in there is their own answer).
+func (s *server) personalRoundLink(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Member int64 `json:"member"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	tok, err := s.st.PersonalLink(r.Context(), member(r), id, in.Member)
 	if err != nil {
 		roundErr(w, err)
 		return
@@ -401,6 +423,9 @@ func prikCookie(id int64) string { return "ak_prik_" + strconv.FormatInt(id, 10)
 // themselves; otherwise the device's remembered choice (-1: without a
 // name). known false: nobody said yet.
 func (s *server) prikFiller(r *http.Request, g store.RoundGrid, ws int64) (filler int64, signedIn, known bool) {
+	if g.Person != 0 { // a personal link: that member fills in their own row
+		return g.Person, true, true
+	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		if id := s.st.RoundSessionLid(r.Context(), c.Value, ws); id != 0 && g.IsRoundLid(id) {
 			return id, true, true

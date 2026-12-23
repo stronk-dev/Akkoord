@@ -58,7 +58,7 @@ try {
   await J.size(390, 844);
   await J.go(`/b/${W}/planner/${MONTH}`);
   let taps = 0;
-  check(await J.until(`return !!document.querySelector('#plHead [data-a=prik]')`), 'Agenda: Datum prikken in the planner head');
+  check(await J.until(`return !!document.querySelector('#plHead [data-a=prik]')`), 'Agenda: Delen in the planner head');
   await J.click('#plHead [data-a=prik]'); taps++;
   check(await J.until(`return document.querySelector('.prikform [data-count]')?.textContent.includes('data')`), 'the share form opens and counts the dates', await J.ev(`return document.querySelector('.prikform')?.textContent.slice(0,200)`));
   await shots(J, 'form', [[390, 844], [1440, 900]]);
@@ -86,6 +86,25 @@ try {
   check(taps <= 6, `leider-datum-prikken: ${taps} taps from the Agenda to shared`, taps);
   console.log('---- shared text ----\n' + text + '\n---------------------');
   if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}/prik-shared-text.txt`, text);
+  // (b) A personal link for one member: names them, its own link.
+  await J.click('.prikform [data-way=persoon]');
+  await J.until(`return !!document.querySelector('.prikform [data-who]:not([hidden]) button')`);
+  await J.ev(`[...document.querySelectorAll('.prikform [data-who] button')].find(b=>b.textContent.trim()==='Noor').click()`);
+  const ptext = await J.until(`const t=document.getElementById('prikText').textContent;return t.startsWith('Hey Noor')&&t.includes('/prik/')&&t`);
+  const plink = ((ptext || '').match(/\/prik\/[A-Za-z0-9_-]+/) || [''])[0];
+  check(plink && plink !== link && /\nA \S+ 10 \S+ avond\n/.test(ptext), 'Persoonlijke link: a text that names Noor, with her own link', ptext);
+  await shots(J, 'personal', [[390, 844], [1440, 900]]);
+  await J.size(390, 844);
+  // (c) Only text: no link, the whole band, replies with the letters.
+  await J.click('.prikform [data-way=tekst]');
+  const ttext = await J.until(`const t=document.getElementById('prikText').textContent;return t.startsWith('Hey, wie kan er op deze dagen?')&&t`);
+  check(ttext && !/https?:|\/prik\//.test(ttext) && ttext.includes('Geen antwoord telt niet mee.') && /letters/.test(ttext), 'Alleen tekst: the dates and the deadline without a link', ttext);
+  await J.ev(`window.__shared=null`);
+  await J.click('.prikform [data-share]');
+  check((await J.until(`return window.__shared?.text`)) === ttext, 'Delen hands the plain text to the share sheet');
+  await shots(J, 'plain', [[390, 844], [1440, 900]]);
+  await J.size(390, 844);
+  if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}/prik-other-texts.txt`, ptext + '\n\n' + ttext);
   await J.ev(`document.querySelector('.prikform [data-close]')?.click()`);
   check(await J.until(`return document.querySelector('#plPrik .prikcard')?.textContent.includes('1 van 3 ingevuld')`), 'the round card on the planner: 1 van 3 ingevuld (Jo\'s answers were already in the planner)');
 
@@ -166,6 +185,15 @@ try {
   check(await V.until(`return document.getElementById('prikConfirm')?.textContent.includes('Pim vulde dit zelf in. Toch wijzigen?')`), 'another device: Toch wijzigen? before overwriting Pim\'s own answer');
   await V.click('#prikNo');
   await sleep(400);
+
+  // ---------- Noor's personal link, signed out ----------
+  const NP = await page(); await visible(NP); await NP.size(390, 844);
+  check(await open(NP, plink), 'the personal link opens without sign-in');
+  check(await NP.ev(`const rows=document.querySelectorAll('#prikGrid tbody tr');return rows.length===1&&rows[0].textContent.includes('Noor')&&rows[0].id==='prikMe'`), 'only Noor\'s row, marked as hers');
+  await shots(NP, 'personallink', [[390, 844], [1440, 900]]);
+  await NP.size(390, 844);
+  await NP.click('#prikMe td:nth-child(3) .cell');
+  check(await NP.until(`const c=document.querySelector('#prikMe td:nth-child(3) .cell');return c.classList.contains('a-misschien')&&c.textContent.includes('zelf')&&!document.getElementById('prikWho')`), 'a tap on the personal link is her own answer, no question');
 
   // ---------- the app: grid and Kiezen ----------
   await J.go(`/b/${W}/planner/${MONTH}`);

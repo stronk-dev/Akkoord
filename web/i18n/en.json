@@ -16062,6 +16062,17 @@
   "prik.textLink": "You can also fill it in here",
   "prik.result": "It’s {when}.",
   "prik.resultCount": "{n} of {of} can make it.",
-  "prik.button": "Pick a date",
-  "prik.buttonTip": "A few dates to the group chat, with one link where anyone fills in for anyone"
+  "prik.button": "Share",
+  "prik.buttonTip": "Dates to the band: a group link, a personal link or only text",
+  "prik.wayGroup": "Group link",
+  "prik.wayPersonal": "Personal link",
+  "prik.wayText": "Only text",
+  "prik.forWho": "For whom",
+  "prik.wholeBand": "Whole band",
+  "prik.personalNote": "A link for one bandmate, also without signing in: only their own row, and what they fill in is their own answer.",
+  "prik.textNote": "No link. Whoever replies in the chat, you mark yourself with Fill in on the round.",
+  "prik.textPersonal": "Hey {name}, can you make these days? ({title})",
+  "prik.textPersonalLink": "Fill it in here",
+  "prik.textPlain": "Hey, who can make these days? ({title})",
+  "prik.textReply": "Just reply here with the letters, for example ‘A and C’."
 }

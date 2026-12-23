@@ -2,7 +2,7 @@ import { formDialog, api, esc, copy, toast, modal, menu, app, type CtxItem } fro
 import { icon } from './icons.ts';
 import { locale, t, tn } from './i18n.ts';
 import { isoLocal, nextAnswer, type Answer, type Part } from './quorum.ts';
-import { roundText, roundResult, roundDateLine, shortDay } from './delenpure.ts';
+import { roundText, roundResult, roundDateLine, shortDay, personalText, plainText } from './delenpure.ts';
 import { prikDates, defaultDeadline, roundTitle, ranking, answeredRows, addDays, type PrikFilter } from './prikpure.ts';
 // Datum prikken with one group link (G18, UX §4bb). The share form: a few
 // optional filters over the planner's own answers (a date range, day parts,
@@ -75,7 +75,7 @@ export function roundsHtml() {
       ${r.closed ? `<p class="small">${esc(t('prik.closedApp'))}</p>` : ''}
       ${r.closed && top.length ? `<ol>${top.map(o => `<li>${esc(roundDateLine(o))}: ${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</li>`).join('')}</ol>` : ''}
       <div class="row acts">${r.closed ? `<button class="sm pri" data-prik="choose">${icon('check')} ${esc(t('prik.choose'))}</button>` : `<button class="sm pri" data-prik="grid">${icon('people')} ${esc(t('prik.fill'))}</button>`}
-        <button class="sm" data-prik="share">${icon('share')} ${esc(t('delen.toGroup'))}</button>
+        <button class="sm" data-prik="share">${icon('share')} ${esc(t('delen.label'))}</button>
         <button class="sm" data-prik="more" aria-label="${esc(t('prik.more'))}">${icon('dots')}</button></div></section>`;
   }).join('');
 }
@@ -90,7 +90,7 @@ export function bindRounds(host: HTMLElement, refresh: () => void) {
     if (!b || !r) return;
     const a = b.dataset.prik;
     if (a === 'grid') void openGrid(r.id);
-    if (a === 'share') void shareText(roundText(r, linkUrl(r)), r.title);
+    if (a === 'share') openShare(r);
     if (a === 'choose') void openChoose(r);
     if (a === 'more') menu(b, moreItems(r), t('prik.more'), 'end', { sheet: true });
   });
@@ -264,22 +264,71 @@ export async function openPrik(month: string, refresh: () => void) {
   await fetchPlan();
 }
 
-/** After Klaar: Naar de groepsapp, with the text as it lands in the chat. */
+/** The three ways out of one round (band leader's decision, 23 Dec 2026):
+ *  the group link anyone fills in, a personal link for one member (their
+ *  row only, their own answers), or only text with no link (the replies are
+ *  marked by someone in the round's grid). The text shows as it lands in the
+ *  chat; Delen hands it to the share sheet. */
 function sharedStep(d: HTMLDialogElement, r: Round) {
-  const text = roundText(r, linkUrl(r));
-  d.querySelector('form')!.innerHTML = `<p class="small">${esc(t('prik.savedNote'))}</p><pre id="prikText">${esc(text)}</pre>
-    <div class="dlga"><button type="button" data-close>${esc(t('delen.done'))}</button><button type="button" class="pri" data-share>${icon('share')} ${esc(t('delen.toGroup'))}</button></div>`;
-  const h = d.querySelector('.ovHead h2');
-  if (h) h.textContent = t('delen.toGroup');
+  let way: 'groep' | 'persoon' | 'tekst' = 'groep', who = 0, text = '';
+  const links = new Map<number, string>();
   const f = d.querySelector('form')!;
+  f.innerHTML = `<p class="small" data-note></p>
+    <div class="chips" role="group" aria-label="${esc(t('prik.how'))}" data-ways>
+      <button type="button" data-way="groep" aria-pressed="true">${esc(t('prik.wayGroup'))}</button>
+      <button type="button" data-way="persoon" aria-pressed="false">${esc(t('prik.wayPersonal'))}</button>
+      <button type="button" data-way="tekst" aria-pressed="false">${esc(t('prik.wayText'))}</button></div>
+    <div class="chips" role="group" aria-label="${esc(t('prik.forWho'))}" data-who hidden></div>
+    <pre id="prikText" aria-live="polite"></pre>
+    <div class="dlga"><button type="button" data-close>${esc(t('delen.done'))}</button><button type="button" class="pri" data-share>${icon('share')} ${esc(t('delen.label'))}</button></div>`;
+  const h = d.querySelector('.ovHead h2');
+  if (h) h.textContent = t('delen.label');
+  const name = (id: number) => r.members.find(m => m.id === id)?.name ?? '';
+  async function draw() {
+    for (const b of f.querySelectorAll<HTMLButtonElement>('[data-way]')) b.setAttribute('aria-pressed', String(b.dataset.way === way));
+    const box = f.querySelector<HTMLElement>('[data-who]')!;
+    box.hidden = way === 'groep';
+    if (way === 'persoon' && !who) who = r.members.find(m => m.id !== app.me?.id)?.id ?? r.members[0]?.id ?? 0;
+    box.innerHTML = (way === 'tekst' ? `<button type="button" data-who="0" aria-pressed="${who === 0}">${esc(t('prik.wholeBand'))}</button>` : '') +
+      r.members.map(m => `<button type="button" data-who="${m.id}" aria-pressed="${who === m.id}">${esc(m.name)}</button>`).join('');
+    f.querySelector('[data-note]')!.textContent = t(way === 'groep' ? 'prik.savedNote' : way === 'persoon' ? 'prik.personalNote' : 'prik.textNote');
+    if (way === 'groep') text = roundText(r, linkUrl(r));
+    else if (way === 'tekst') text = plainText(r, who ? name(who) : '');
+    else {
+      if (!links.has(who)) {
+        f.querySelector('#prikText')!.textContent = t('prik.loading');
+        const res = await api<{ link: string }>('POST', `/api/planner/rounds/${r.id}/personal`, { member: who }, true);
+        if (!res.ok) { f.querySelector('#prikText')!.textContent = t('prik.failed'); return }
+        links.set(who, location.origin + res.j.link);
+      }
+      text = personalText(r, name(who), links.get(who)!);
+    }
+    f.querySelector('#prikText')!.textContent = text;
+  }
   f.onsubmit = e => e.preventDefault();
   f.oninput = null;
   f.onclick = e => {
-    const b = (e.target as HTMLElement).closest('button');
-    if (b?.dataset.share !== undefined) void shareText(text, r.title);
-    if (b?.dataset.close !== undefined) { d.close(); d.remove() }
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    if (b.dataset.way) { way = b.dataset.way as typeof way; if (way === 'tekst' && who && !r.members.some(m => m.id === who)) who = 0; if (way === 'persoon' && who === 0) who = 0; void draw() }
+    if (b.dataset.who !== undefined) { who = +b.dataset.who; void draw() }
+    if (b.dataset.share !== undefined && text) void shareText(text, r.title);
+    if (b.dataset.close !== undefined) { d.close(); d.remove() }
   };
+  void draw();
   d.querySelector<HTMLElement>('[data-share]')?.focus();
+}
+
+/** Delen on an existing round: the same three ways out. */
+export function openShare(r: Round) {
+  style();
+  const { dialog: d, show } = formDialog('ask');
+  d.className = 'dlg prikform';
+  d.setAttribute('aria-labelledby', 'prikShareTitle');
+  d.innerHTML = `<form><h2 id="prikShareTitle">${icon('share')} ${esc(t('delen.label'))}</h2></form>`;
+  document.body.append(d);
+  show({});
+  sharedStep(d, r);
 }
 
 // ---------- the grid in the app ----------
@@ -309,7 +358,7 @@ export async function openGrid(id: number) {
   d.className = 'dlg prikgrid';
   d.setAttribute('aria-labelledby', 'prikGridTitle');
   d.innerHTML = `<form><h2 id="prikGridTitle">${esc(r.title)}</h2><div data-body></div><p role="status" class="small"></p>
-    <div class="dlga"><button type="button" data-share>${icon('share')} ${esc(t('delen.toGroup'))}</button><button type="button" class="pri" data-close>${esc(t('delen.done'))}</button></div></form>`;
+    <div class="dlga"><button type="button" data-share>${icon('share')} ${esc(t('delen.label'))}</button><button type="button" class="pri" data-close>${esc(t('delen.done'))}</button></div></form>`;
   d.querySelector('form')!.onsubmit = e => e.preventDefault();
   document.body.append(d);
   const surface = show({});
@@ -338,7 +387,7 @@ export async function openGrid(id: number) {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
     if (b.dataset.close !== undefined) { void surface.dismiss(); return }
-    if (b.dataset.share !== undefined) { void shareText(roundText(r!, linkUrl(r!)), r!.title); return }
+    if (b.dataset.share !== undefined) { openShare(r!); return }
     if (b.dataset.all) { void put({ member: +b.dataset.all, all: true }, b.dataset.all); return }
     if (b.dataset.cell) {
       const [mem, opt] = b.dataset.cell.split(' ').map(Number);

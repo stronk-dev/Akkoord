@@ -78,3 +78,15 @@ export function roundResult(o: { day: string; part: string }, can: number, of: n
   const part = o.part === 'middag' ? t('agenda.afternoon').toLowerCase() : t('agenda.evening').toLowerCase();
   return `${t('prik.result', { when: `${shortDay(o.day, loc)}, ${part}` })} ${t('prik.resultCount', { n: can, of })}`;
 }
+
+/** A personal link's message for one member (a direct message). */
+export function personalText(r: RoundLike, name: string, url: string, loc = locale()) {
+  return [t('prik.textPersonal', { name, title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
+    `${t('prik.textBefore', { day: shortDay(r.deadline, loc) })} ${t('prik.silence')}`, `${t('prik.textPersonalLink')} → ${url}`].join('\n');
+}
+
+/** Alleen tekst: no link; the replies come back by someone marking them. */
+export function plainText(r: RoundLike, name = '', loc = locale()) {
+  return [name ? t('prik.textPersonal', { name, title: r.title }) : t('prik.textPlain', { title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
+    `${t('prik.textBefore', { day: shortDay(r.deadline, loc) })} ${t('prik.silence')}`, t('prik.textReply')].join('\n');
+}

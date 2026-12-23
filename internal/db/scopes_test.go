@@ -64,6 +64,7 @@ type bandKey struct{ column, parent, target string }
 var bandChildren = map[string]bandKey{
 	"event_invaller_fees":   {"event_id", "events", "id"},
 	"date_round_options":    {"round_id", "date_rounds", "id"},
+	"date_round_people":     {"round_id", "date_rounds", "id"},
 	"invaller_spells":       {"member_id", "members", "id"},
 	"venue_choices":         {"event_id", "events", "id"},
 	"gear_revisions":        {"item_id", "gear_items", "id"},

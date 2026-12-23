@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage, type Dict } from './i18n.ts';
-import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime, roundText, roundResult } from './delenpure.ts';
+import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime, roundText, roundResult, personalText, plainText } from './delenpure.ts';
 
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(`../../i18n/${l}.json`, import.meta.url), 'utf8'));
 const LOC = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', fr: 'fr-FR' } as const;
@@ -74,4 +74,17 @@ test('Datum prikken: the round text in en, de and fr carries the letters, the si
     assert.ok(!/\d{4}-\d{2}-\d{2}/.test(text), text);
   }
   useLanguage('nl', null);
+});
+
+test('Datum prikken: a personal link names the member; only text has no link and asks for the letters', () => {
+  useLanguage('nl', null);
+  const two = { ...ROUND, options: ROUND.options.slice(0, 2) };
+  assert.equal(personalText(two, 'Noor', 'https://akkoord.example/prik/xyz', 'nl-NL'), [
+    'Hey Noor, kun je op deze dagen? (Repetitie januari)', 'A zo 10 jan middag', 'B ma 11 jan avond',
+    'Graag vóór zo 27 dec. Geen antwoord telt niet mee.', 'Vul het hier in → https://akkoord.example/prik/xyz'].join('\n'));
+  const plain = plainText(two, '', 'nl-NL');
+  assert.equal(plain, ['Hey, wie kan er op deze dagen? (Repetitie januari)', 'A zo 10 jan middag', 'B ma 11 jan avond',
+    'Graag vóór zo 27 dec. Geen antwoord telt niet mee.', 'Antwoord gewoon hier met de letters, bijvoorbeeld ‘A en C’.'].join('\n'));
+  assert.ok(!/https?:/.test(plain), 'only text carries no link');
+  assert.ok(plainText(two, 'Pim', 'nl-NL').startsWith('Hey Pim, kun je op deze dagen?'));
 });

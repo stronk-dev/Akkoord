@@ -33,3 +33,14 @@ CREATE TABLE date_round_options (
   pos      INTEGER NOT NULL,
   UNIQUE (round_id, day, part)
 );
+
+-- Personal links: the same round, opened on one member's row; answers given
+-- there are that member's own. Made when a lid asks for one; the token is
+-- derived like the group link's (round, gen, member) and stored hashed.
+-- Nieuwe link deletes them with the old generation.
+CREATE TABLE date_round_people (
+  round_id   INTEGER NOT NULL REFERENCES date_rounds(id) ON DELETE CASCADE,
+  member_id  INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  token_hash BLOB    NOT NULL UNIQUE,
+  PRIMARY KEY (round_id, member_id)
+) WITHOUT ROWID;
