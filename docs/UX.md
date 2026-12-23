@@ -4154,7 +4154,14 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   Bladeren, Meer and Sluiten within thumb reach. A song outside a set shows
   page dots instead of song arrows. Naar nu replaces Bladeren when following
   from a different page. Meer groups the song, sheet, light and tools behind
-  the lock control. A middle tap toggles the bar. Automatic turning or a
+  the lock control. From 1221 px one bar keeps what a glance between songs
+  needs (Vorige, Volgende, the place in the set, Bladeren, Kladblok, Wissel,
+  Letters, Bladersnelheid, Andere partijen, Stemapparaat, Meespelen, Samen,
+  Vergrendelen, Sluiten) and its Meer opens the same groups for the rare
+  controls: Toon and Deel dit nummer, Pagina's, the four lights, Tekenen and
+  Pedaal (S51). The sheet's head names the song and, on stage, my part first
+  (*Jij: Bas · Toonsoort C*); on a phone both lines shrink to their width
+  rather than end in an ellipsis. A middle tap toggles the bar. Automatic turning or a
   mapped pedal dims it after four seconds. The position stays visible.
   Closing as leader offers staying on stage, continuing to lead on the sheet
   or ending the session. Leaving browser fullscreen respects the same lock.

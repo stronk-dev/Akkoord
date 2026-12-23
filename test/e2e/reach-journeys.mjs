@@ -2092,7 +2092,7 @@ export const JOURNEYS = c => {
       goal: '#stageSrc:not([hidden]) [data-ss=play][data-on=true]' }),
     // E35 (22 Dec): someone picks the next song and wants everyone on it, then each reads on their own (no session).
     // From the song: Samen → Deel dit nummer (a phone's song header has no Samen without a session: ⋯ → Deel dit nummer);
-    // on Podium: Dit liedje → Deel dit nummer (Meer first on a phone).
+    // on Podium: Meer → Dit liedje → Deel dit nummer (S51: Meer at every width).
     // followset.mjs (songchoice.mjs) checks that it opens on the other device and that nobody follows afterwards.
     J('leider-deel-nummer', 'leider', 'weekly', 'desk', 'Get the band on the song I picked, then let everyone read on their own (Deel dit nummer)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2,
       home: 'the song → Samen → Deel dit nummer (phone: ⋯ → Deel dit nummer); Podium → Dit liedje → Deel dit nummer', act: true,
