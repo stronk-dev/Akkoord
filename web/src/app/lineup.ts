@@ -1,4 +1,5 @@
 import { delen, shareButton } from './delen.ts';
+import { bandReadonly } from './bandgate.ts';
 import { listLine } from './delenpure.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t, locale } from './i18n.ts';
@@ -473,6 +474,7 @@ export async function showAfscheid() {
 export function memberLineupItems(m: { id: number; name: string; tier?: string; memoriam?: boolean }) {
   const mine = m.id === app.me?.id, lid = may('beheer'), playing = !m.tier || m.tier === 'lid' || m.tier === 'invaller';
   const out = [];
+  if (bandReadonly()) return out; // read-only band (S47): departures and memoriam are refused
   if (playing && (mine || lid)) out.push({ label: (mine ? t('terms.leaveSelf') : t('terms.leaveMember', {name:m.name})) + '…', icon: 'leave', hint: t('terms.leaveHint'), run: () => startDeparture(m.id, m.name) });
   if (playing && lid) out.push({ label: uiText('uiAgenda.leerlijstMaken2'), icon: 'list', hint: uiText('uiAgenda.deLiedjesVanHetVolgende'), run: () => nav(`/band/leden?voor=${m.id}#leerlijst`) });
   if (lid && !mine && m.tier !== 'wacht' && !m.memoriam) out.push({ label: uiText('uiAgenda.inMemoriam'), icon: 'heart', hint: uiText('uiAgenda.alsIemandIsOverledenTwee'), run: () => memoriamDialog(m) });

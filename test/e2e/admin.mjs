@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV, INV2, BIN, DB] = process.argv.slice(2);
 const page = () => newPage(BASE);
+const SHOTS = process.env.E2E_SHOTS;
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
@@ -49,6 +50,17 @@ try {
   // ---- the first lid of a fresh server is offered admin (once) ----
   await A.go('/ik/account');
   check(await A.until(`return document.getElementById('admOffer')?.textContent.includes('Maak mij beheerder')`), 'fresh server: the first lid is offered "Maak mij beheerder"');
+  // The offer is the operator's once-only act: Ik → Account holds it, Vandaag's Voor jou does not (S49).
+  await A.go('/vandaag');
+  check(await A.until(`return !!document.querySelector('#vToday.active #jdTiles')`, 10000) && await A.ev(`return !document.querySelector('#vToday [data-kind=admin_offer]')&&!/Beheerder worden/.test(document.getElementById('vToday').textContent)`), 'fresh server: Vandaag does not offer admin', await A.ev(`return [...document.querySelectorAll('#vToday [data-kind]')].map(x=>x.dataset.kind).join()`));
+  // Visual review (S49): voorjou at 390 and 1440, light and dark.
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await A.ev(`document.querySelector('#jdAccount')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await A.shot(`${SHOTS}/s49-voorjou-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  if (SHOTS) { await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await A.size(390, 844); await sleep(300) }
   await B.go('/ik/account');
   check(await B.until(`return !!document.getElementById('admClaim')`) && !(await B.ev(`return !!document.getElementById('admOffer')`)), 'fresh server: a later member is not offered it (only "Beheerder worden" with a code)');
 
@@ -694,8 +706,12 @@ try {
   check(save.status === 403 && save.j?.readonly && save.j?.reason === 'plan', 'read-only: a song save is refused (403, reason plan)', save);
   const up = await call(B, 'POST', '/api/recordings', { name: 'Repetitie', day: '2026-12-12', part: 'avond', size: 1000, type: 'audio/mpeg' });
   check(up.status === 403 && up.j?.readonly, 'read-only: an upload is refused', up);
-  const inv = await makeInvite(B);
-  check(/alleen-lezen/.test(inv), 'read-only: inviting says the band is read-only', inv);
+  // Leden offers no Uitnodigen on a read-only band (S38, S47); the server refuses an invite anyway.
+  await B.go('/band/leden');
+  await B.until(`return !!document.querySelector('#vBand.active #bMembers, #vBand.active .bmembers, #vBand.active [data-b]')`); await sleep(600);
+  const invBtn = await B.ev(`const b=document.querySelector('#vBand.active [data-b=inv]');return !b?'none':b.offsetParent===null?'hidden':'shown'`);
+  const inv = await call(B, 'POST', '/api/invites', { tier: 'lid' });
+  check(invBtn !== 'shown' && inv.status === 403 && inv.j?.readonly, 'read-only: Leden offers no invite and the server refuses one', { invBtn, inv });
   check((await call(B, 'GET', `/api/songs/${song.id}`)).status === 200 && (await call(B, 'GET', `/api/songs/${song.id}/revisions`)).status === 200, 'read-only: songs still read');
   check(await status(B, feed.path) === 200, 'read-only: the calendar export still works');
   await call(A, 'PUT', `/api/admin/bands/1`, { status: { state: 'active' } });

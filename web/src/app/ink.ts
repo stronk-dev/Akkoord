@@ -17,6 +17,7 @@ import { t as labelText } from './i18n.ts';
 import { bottomTool } from './bottom.ts';
 import { $, api, app, esc, toast, actToast, on, settings } from './core.ts';
 import { avatar } from './avatar.ts';
+import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
 import { onLive, relay } from './live.ts';
 import * as P from './inkpen.ts';
@@ -440,7 +441,7 @@ function rootOf(page: HTMLElement): HTMLElement | null {
 }
 /** May the pen draw on this page without a mode? Signed in, a band song, the setting on, Podium not locked. */
 function penFree(page: HTMLElement, t?: Element | null): boolean {
-  if (on_ || !settings.penDraw || !app.me || !rootOf(page) || songOf(page) == null) return false;
+  if (on_ || !settings.penDraw || !app.me || bandReadonly() || !rootOf(page) || songOf(page) == null) return false; // read-only band: ink is refused (S47)
   if (page.closest('#stage') && document.body.classList.contains('stage-locked')) return false;
   return !t?.closest('button,a,input,textarea,select,[contenteditable]');
 }
@@ -1105,7 +1106,7 @@ export function initInk() {
   // Cmd/Ctrl+Z takes back ink in Tekenen, while the palette is up, or right after drawing;
   // Shift+Cmd/Ctrl+Z and Ctrl+Y put it back.
   addEventListener('keydown', e => {
-    if (!(e.metaKey || e.ctrlKey) || songId == null) return;
+    if (!(e.metaKey || e.ctrlKey) || songId == null || bandReadonly()) return;
     const k = e.key.toLowerCase();
     if (k !== 'z' && k !== 'y') return;
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]')) return;

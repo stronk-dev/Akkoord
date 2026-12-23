@@ -170,7 +170,8 @@ web/src/app/stagepack.ts        screenshots
 web/src/app/grepen.ts           screenshots
 web/src/app/setlists.ts         screenshots
 web/src/app/planner.ts          screenshots
-web/src/app/weekpure.ts         availability
+web/src/app/weekpure.ts         availability prik
+web/src/app/plannerpure.ts      plannerfilter availability alleenlezen band
 web/src/app/practice.ts         screenshots
 web/src/app/today.ts            screenshots
 web/src/app/recordings.ts       screenshots
@@ -196,7 +197,10 @@ test/e2e/release.test.mjs       NONE
 test/e2e/imagetags.test.mjs     NONE
 
 # ---- the scripts and their helpers -------------------------------------------
-test/e2e/demo-band.mjs          walkthrough reach targets contrast screenshots
+test/e2e/demo-band.mjs          walkthrough reach targets contrast screenshots affordance
+test/e2e/audit-checks.mjs       affordance
+# Every page's tappable things (S45): a change to any app module can add one.
+web/src/app/*.ts                affordance
 test/e2e/reach-journeys.mjs     reach
 test/e2e/auditcrawl.mjs         SELF
 test/e2e/alreadygone.mjs        SELF
@@ -2000,6 +2004,9 @@ web/src/app/band.ts                      compleet
 web/src/app/planner.ts                   compleet
 internal/store/planner.go                compleet
 test/e2e/compleet.mjs                    compleet
+web/src/app/planner.ts                   plannerfilter
+web/src/app/prik.ts                      plannerfilter
+test/e2e/plannerfilter.mjs               plannerfilter
 # The whole home in no band (U35, ownership step 4): let_in_at, reactions per account, account-only pairs.
 internal/db/migrations/0130_home_let_in.sql thuis bandclose gesprek pleinen prikbord invaller
 # ---- the gone page and old links without a band (UX §4an) ----
@@ -2648,4 +2655,20 @@ web/src/app/today.ts             labelslang
 web/src/app/tiling.ts            labelslang
 web/src/app/setlists.ts          labelslang
 web/src/app/songs.ts             labelslang
+# ---- The same group link for a date, a gig offer and a vote (G22) ----
+web/src/app/groepslink.ts           groepslink buiten
+web/src/app/delen.ts                groepslink
+web/src/app/delenpure.ts            groepslink
+web/src/app/afspraak.ts             groepslink
+web/src/app/planner.ts              groepslink
+web/src/app/overleg.ts              groepslink
+web/src/app/threads.ts              groepslink
+internal/server/groepslink.go       groepslink buiten
+internal/server/prik.go             groepslink
+internal/server/appcard.go          groepslink buiten
+internal/store/grouplink.go         groepslink buiten
+internal/store/dateround.go         groepslink
+internal/store/conversations.go     groepslink overleg kiezen
+test/e2e/groepslink.mjs             SELF
+internal/db/migrations/0255_vote_via.sql groepslink overleg kiezen
 test/e2e/inkband.mjs            SELF

@@ -1621,6 +1621,7 @@ Display and music settings (instrument, hand, dot labels, sheet, chords, stage, 
 - **First contact** for a login (base unknown): an account without settings (rev 0) is seeded from this device's cache (the migration from per-device settings); an account that has settings wins and the device adopts them. Another login on the device starts over.
 - **Other devices.** A save publishes live topic `settings`; the member's other open pages pull at once, hidden pages pull when they become visible.
 - **Device overrides.** Screen-dependent settings (diagram size, text size, max pages, columns, stage layout and letters, theme) and the embedded players switch can be marked *alleen op dit apparaat*: the value then lives in `akkoord.settings.device` only and wins over the account's; unmarking falls back to the account. Panel widths (`akkoord.widths`) are always per device.
+- **The planner's filter** (G24) is one account key, `planFilter`: per band id `{min, roles, parts}`, the person's own view of Maand (never seen by others). The page cleans it against the band on read (unknown roles dropped, `min` clamped, at least one day part), so a left member or a renamed role never breaks it.
 
 ### Shared band session
 
@@ -4460,8 +4461,9 @@ agreements, rest and wake.
 naam, opnames, geld, vertrekken, repeteren). `PUT /api/afspraken {base,
 body}` proposes a new version: a stale `base` gives 409 and the proposer
 votes ja. Lids vote ja/nee on the latest open version (`POST
-/api/afspraken/{id}/vote`). A version is accepted by the same rule as a
-proposal (`ProposalResult` over the lids), and the accepted one is shown in
+/api/afspraken/{id}/vote`). A version is accepted once ja beats nee plus every
+lid who has not voted (`agreementResult`; a song proposal counts only the votes
+given since 23 Dec 2026, `ProposalResult`), and the accepted one is shown in
 the Vertrek.
 
 Tests: `TestOverdrachtAndOudLid`, `TestOudLidGate`, `TestLeerlijst`,
@@ -4810,6 +4812,37 @@ UX in docs/UX.md §4k.
   `/lesbrief/{token}/opname/{n}` streams the original. Never lyrics, member
   or pupil names, the setlist's name or item notes, event notes, recording
   names or photos. No column holds pupil data. 404 once revoked or expired.
+- `lesson_brief_practice` (migration 0256, H21): the Lesbrief's *practice
+  list* for the next lesson. Per link, assignments of fixed choices only: a
+  position of the setlist (`item`, so a song that is on the set twice is
+  told apart) stored with the song, version and transpose it had when
+  saved, a section the public chart shows, an instrument from the one list,
+  repetitions (0-20) and a practice tempo (30-300 bpm), and the slot of one
+  of the link's own recordings to play along with. Never free text, pupil
+  data or attendance (leader, 22 Dec 2026: no attendance at all). On the
+  link: `practice_for` (a confirmed planner date of the setlist, or '' for
+  the next lesson), `practice_at`, `practice_rev` (a save on an older
+  setlist revision answers 409) and `take_slots`, the next audio slot: a
+  slot is never reused, so `/opname/{n}` of a removed recording stays 404.
+  Consent for a recording of the lesson is kept per selection
+  (`lesson_brief_takes.consent_by/at`) and asked again for each one added.
+  Only the link's maker adds recordings, from their own complete uploads;
+  the maker or the uploader may take one off; any lid may change the list
+  or revoke the link. `POST …/lesbrief/voorbeeld` renders the same page
+  for the panel (*Zo zien leerlingen het*, a sandboxed frame without
+  script, players on the member's own audio route). The page shows the
+  list first after when and where: *Oefenen voor dinsdag 5 januari* with
+  per assignment the song's number and title, the choices, the take's
+  player inside it (with a note when the setlist transposes the song, as
+  the take may sound in another key) and a page link to that position's
+  chords. **When nobody maintains it:** an assignment whose position no
+  longer holds the same song, version and key, or whose section is gone,
+  is hidden (the page says one is being checked) and the panel shows
+  *Controleer oefenlijst*; after the lesson day the heading reads
+  *Oefenlijst van de les van …* and says that no list for the next lesson
+  is set; a list without a day shows when it was set. A stale list is
+  never shown as this week's. Existing links carry no list until a lid
+  opens *Oefenlijst* at the link.
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.

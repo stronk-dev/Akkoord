@@ -21,7 +21,7 @@
 // usage: node test/e2e/beginhier.mjs <baseURL> <founder invite> <member invite> <member invite> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { page, check, finish, browserSend } from './cdp.mjs';
+import { page, check, finish, browserSend, sleep } from './cdp.mjs';
 
 const [BASE, FOUNDER, KEES, IVO, DB] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS;
@@ -87,16 +87,44 @@ try {
   check(k && !k.rows.includes('begin_date') && k.count === `0 van ${k.rows.length}` && k.rows.includes('recovery') && k.rows.includes('roles'),
     'Stel een datum voor is left out once Anna planned one, and does not count', k);
   if (SHOTS) await K.shot(`${SHOTS}/beginhier-lid-390.png`);
-  // Zeg of je komt: Anna's rehearsal asks his answer. Kom je? has one home, the day sheet (I09):
-  // the row opens it over Vandaag, on that rehearsal, and asks nothing itself.
-  check(k?.rows.includes('begin_planner') && /Zeg of je komt/.test(k.text), 'Kees: the row Zeg of je komt for Anna’s rehearsal', k?.rows);
-  check(await K.ev(`const r=document.querySelector('#jdBegin a[data-kind=begin_planner]')?.closest('.bgrow');return !!r&&!r.querySelector('[data-ans],[data-kom-ans]')`), 'the row has no answer buttons of its own');
+  // Zeg of je komt: Anna's rehearsal asks his answer. Asked once on Vandaag (leader 23 Dec, S49): while Straks's
+  // Kom je? line asks the same date, with Kan and Kan niet, Begin hier leaves its row out.
+  check(!k?.rows.includes('begin_planner') && await K.ev(`return !!document.querySelector('#tStraks [data-kom-ans=kan][data-day="${day(5)}"]')`),
+    'Kees: Straks asks Anna’s rehearsal with Kan and Kan niet, and Begin hier not a second time', k?.rows);
+  // With Straks switched off, the row carries Kan and Kan niet, as the push does; the title still opens the day sheet.
+  await K.click('#tStraks [data-tmenu]');
+  await K.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(b=>/Uitzetten op Vandaag/.test(b.textContent))`, 4000);
+  await K.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>/Uitzetten op Vandaag/.test(b.textContent)).click()`);
+  await K.until(`return !document.querySelector('#tStraks')&&!!document.querySelector('#jdBegin a[data-kind=begin_planner]')`, 8000);
+  k = await list(K);
+  check(k?.rows.includes('begin_planner') && /Zeg of je komt/.test(k.text), 'Kees: without Straks, the row Zeg of je komt for Anna’s rehearsal', k?.rows);
+  const kanRow = await K.ev(`const r=document.querySelector('#jdBegin a[data-kind=begin_planner]')?.closest('.bgrow');if(!r)return null;const b=[...r.querySelectorAll('button[data-begin-ans]')];return {ans:b.map(x=>x.dataset.beginAns+':'+x.textContent.trim()),how:!!r.querySelector('[data-how]'),tall:b.every(x=>x.getBoundingClientRect().height>=44)}`);
+  check(kanRow?.ans.join() === 'kan:Kan,niet:Kan niet' && !kanRow.how && kanRow.tall, 'the row carries Kan and Kan niet (44 px), no Hoe?', kanRow);
+  // Visual review (S49): begin-kan at 390 and 1440, light and dark.
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await K.size(w, h); await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await K.ev(`document.querySelector('#jdBegin')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await K.shot(`${SHOTS}/s49-begin-kan-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  if (SHOTS) { await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await K.size(390, 844); await sleep(300) }
+  check(await K.ev(`const b=document.querySelector('#jdBegin button[data-begin-ans=niet]');if(!b)return false;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return (hit===b||b.contains(hit))&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth+1`), 'Kan niet is in reach and tappable at 390, nothing runs off the page');
+  await K.click('#jdBegin button[data-begin-ans=kan]');
+  check(await K.until(`const r=document.querySelector('#jdBegin a[data-kind=begin_planner]')?.closest('.bgrow');return !!r&&r.classList.contains('done')&&!r.querySelector('[data-begin-ans]')`, 6000), 'Kan: the row is ticked off in place, without leaving Vandaag', await K.ev(`return [location.pathname, document.querySelector('#jdBegin a[data-kind=begin_planner]')?.closest('.bgrow')?.outerHTML]`));
+  const mine = sql(`SELECT a.answer||' '||a.part FROM availability a JOIN members m ON m.id=a.member_id WHERE m.display_name='Kees' AND a.day='${day(5)}'`);
+  check(mine === 'kan avond', 'Kan: the answer is in the planner, the same as the day sheet writes', mine);
+  check(await K.ev(`return /Ongedaan/.test(document.getElementById('toast')?.textContent||'')`), 'Kan: a toast says it, with Ongedaan maken');
+  await K.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
+  check(await K.until(`return !!document.querySelector('#jdBegin button[data-begin-ans=kan]')`, 6000), 'Ongedaan maken: the question is open again');
   await K.click('#jdBegin a[data-kind=begin_planner]');
   check(await K.until(`return !!document.querySelector('#insp:not([hidden]) #inspB .plkom [data-ans="kan"]')&&location.pathname.endsWith('/vandaag')&&!!document.querySelector('#vToday.active')`, 8000),
     'Zeg of je komt opens the day sheet over Vandaag, with Kom je? on top', await K.ev(`return [location.pathname, !!document.querySelector('#inspB .plkom')]`));
   if (SHOTS) await K.shot(`${SHOTS}/beginhier-kom-390.png`);
   await K.click('#inspX');
   await K.until(`return !!document.querySelector('#insp[hidden]')||!document.querySelector('#insp')`, 4000);
+  // Straks back on: the date is asked there again, and the row leaves Begin hier.
+  await K.click('#jdHidden [data-unhide]');
+  check(await K.until(`return !!document.querySelector('#tStraks [data-kom-ans]')&&!document.querySelector('#jdBegin a[data-kind=begin_planner]')`, 8000), 'Straks back on: Kom je? there, not in Begin hier');
 
   // Niet meer tonen, Ongedaan maken.
   const hide = async p => {
