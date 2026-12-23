@@ -63,10 +63,12 @@ const either = (...ats: At[]): At => () => { for (const at of ats) { const r = a
 /** At the end of a head that is on screen. */
 const inHead = (sel: string): At => () => { const el = q(sel), r = el?.getBoundingClientRect(); return el && r && r.width > 2 && r.height > 2 ? [el, null] : null };
 const click = (sel: string) => () => { document.querySelector<HTMLElement>(sel)?.click() };
+/** A day head (.tkop): the button right after the mascot, on its first row, before a line Vandaag adds below. */
+const inKop = (sel: string): At => () => { const k = q(sel), r = k?.getBoundingClientRect(); if (!k || !r || r.width < 3) return null; const m = k.querySelector(':scope > akkoord-mascot'); return [k, m ? m.nextSibling : null] };
 
 // Each slot is one container of the page (helppure.ts names the words).
 const SLOTS: Record<string, Slot> = {
-  vandaag: { at: either(after('.jdwrap > .tkop'), top('.jdwrap')), head: inHead('#vToday .jdwrap > .tkop') },
+  vandaag: { at: either(after('.jdwrap > .tkop'), top('.jdwrap')), head: inKop('#vToday .jdwrap > .tkop') },
   liedjes: { at: before('.slist .song-create'), head: inHead('#vSongs .slist > .song-create'), empty: () => shown(q('#sList .emptyl')),
     first: () => ({ label: '+ ' + t('songs.add'), run: click('#sAdd'), icon: 'plus' }) },
   liedje: { at: after('.song .sbar'), head: either(inHead('.song > .objhead .objrow'), inHead('.song .sbar')), quiet: () => document.body.classList.contains('np-open') || shown(document.getElementById('stage')) },
@@ -84,7 +86,7 @@ const SLOTS: Record<string, Slot> = {
     first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
   bandStatistiek: { at: top('#bStats'), head: inHead('#vBand .secback:not([hidden])') },
   band: { at: after('#bBand #bHeadBox'), head: either(inHead('#vBand .secback:not([hidden])'), inHead('#bHeadBox > header.bhead')) },
-  ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), inHead('#ikOverview:not([hidden]) > .tkop'), inHead('.pagewrap #ikTabs')) },
+  ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), inKop('#ikOverview:not([hidden]) > .tkop'), inHead('.pagewrap #ikTabs')) },
   avond: { at: before('#scNight') },
   scene: { at: after('.scpage .rsSceneHead'), head: either(inHead('#scMain > header:first-child'), inHead('.scpage > #scGuide'), inHead('.scpage > .rsSceneHead')) },
   beheer: { at: before('#admWrap #admBody') },
@@ -257,7 +259,10 @@ function fits([parent, ref]: [Element, Node | null]): boolean {
   put([parent, ref]);
   const b = host.getBoundingClientRect();
   const over = kids().some(e => { const k = e.getBoundingClientRect(); return k.width > 0 && b.left < k.right - 1 && k.left < b.right - 1 && b.top < k.bottom - 1 && k.top < b.bottom - 1 });
-  const ok = !over && b.right <= innerWidth + 1 && b.width > 0 && lines(title) === before.title && sameRow(tops()) && Math.round(parent.getBoundingClientRect().height) <= before.h + 10;
+  // Never wedged before another control on its row that belongs elsewhere (a page's send button beside the head).
+  const beside = document.elementFromPoint(Math.min(innerWidth - 1, b.right + 10), b.top + b.height / 2)?.closest('button, a, [role=button]');
+  const wedged = !!beside && !parent.contains(beside) && !host.contains(beside);
+  const ok = !over && !wedged && b.right <= innerWidth + 1 && b.width > 0 && lines(title) === before.title && sameRow(tops()) && Math.round(parent.getBoundingClientRect().height) <= before.h + 10;
   if (!ok) { host.classList.remove('inhead'); host.remove() }
   return ok;
 }
@@ -272,13 +277,15 @@ function act(e: MouseEvent) {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-help],[data-help-rel]');
   const v = visit;
   if (!b || !v) return;
-  if (b.dataset.helpRel) { v.showing = b.dataset.helpRel; v.mode = 'open'; v.userMode = true; draw(v, true); return }
+  // Opening moves the card out of the head to its own place, closing back into the head: sync places it.
+  if (b.dataset.helpRel) { v.showing = b.dataset.helpRel; v.mode = 'open'; v.userMode = true; draw(v, true); sync(); return }
   switch (b.dataset.help) {
     case 'open': case 'more': v.mode = 'open'; v.userMode = true; draw(v, true); break;
     case 'got': host?.removeAttribute('data-user'); mark(v); v.showing = v.place.id; v.mode = v.place.empty?.() && !tipShown() ? 'short' : 'closed'; v.userMode = false; draw(v, true); break;
     case 'first': v.place.first?.()?.run(); break;
     case 'show': if (startChapter && v.place.chapter) startChapter(v.place.chapter); break;
   }
+  if (b.dataset.help === 'open' || b.dataset.help === 'more' || b.dataset.help === 'got') sync();
 }
 
 let queued = false;
