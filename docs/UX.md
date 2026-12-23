@@ -8962,6 +8962,9 @@ lanes (*{section} · bewerken*) and *{part}-regel schrijven bij {section}*
 for the section in view, or another, which opens the tab editor on my part
 there (a note grid for a wind player, a staff for strings) and writes a
 `{part}:` lane like any part lane (J60): folded for the others, open for me.
+This also works while my sheet shows my own view (an alto part read in E♭,
+my own transposition): the lane goes into the band's text in the band's key
+(klinkend), and the sheet says so.
 *Hele bezetting* opens who plays what. The same entry is *Mijn partij hier*
 in the section panel and *+ Regel voor {part}* first in the editor's
 *Partijen ▾*. The Bezetting's add button reads *Iemand of een rol
