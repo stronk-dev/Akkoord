@@ -16,14 +16,21 @@
 //       on the device goes along with Meenemen and is saved on the new server as an ordinary revision;
 //   M9  the new admin loads the vrijgave: the band lives there; Links opnieuw maken: the old scat
 //       link is made again with one tap; the old token gives the calm page there and nothing here.
+// V16, direct hand-off: De Vuurvliegjes move with nothing carried by hand.
+//   The new admin enters the old server's address (Rechtstreeks ontvangen: its key is pinned), the old
+//   admin enters the new server's address in the move's card (Rechtstreeks versturen) and taps Versturen:
+//   the verhuisbrief and the bundle arrive; the new admin still types the verhuiscode. Back: the
+//   ontvangstbewijs (the old admin types the ontvangstcode), then the vrijgave (Vrijgave toepassen).
+//   The band's follower by e-mail gets one last mail with the new public page; the address is deleted.
 // Shots of every new screen at 390 and 1440, light and dark.
-// usage: node test/e2e/verhuizenapp.mjs <base> <invite> <akkoord binary> <db> <addr>   (see runner.mjs)
+// usage: node test/e2e/verhuizenapp.mjs <base> <invite> <akkoord binary> <db> <addr> <mail dir>   (see runner.mjs)
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { page, check, finish, sleep } from './cdp.mjs';
+import { parseEml } from './eml.mjs';
 
-const [BASE, INV, BIN, DB, ADDR] = process.argv.slice(2);
+const [BASE, INV, BIN, DB, ADDR, MAILDIR] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const [host, port] = ADDR.split(':');
@@ -56,6 +63,25 @@ async function shots(p, name, path, wait) {
   await p.size(1440, 900);
 }
 const pane = `return !!document.querySelector('#verhuizen #mvH')`;
+// Wait on the node side (a database) until fn() is truthy.
+async function poll(fn, ms) {
+  const end = Date.now() + ms;
+  for (;;) { const v = fn(); if (v || Date.now() > end) return v; await sleep(200) }
+}
+function mails() {
+  let names = [];
+  try { names = readdirSync(MAILDIR).filter(n => n.endsWith('.eml') && !n.startsWith('.')).sort() } catch { }
+  return names.map(n => ({ name: n, ...parseEml(readFileSync(join(MAILDIR, n), 'utf8')) }));
+}
+async function mailTo(addr, has, ms = 30000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const m = mails().filter(m => m.to.toLowerCase().includes(addr) && has(m));
+    if (m.length) return m[m.length - 1];
+    await sleep(250);
+  }
+  return null;
+}
 
 let newServer;
 try {
@@ -236,6 +262,109 @@ try {
     await P.size(w, h); await P.send('Page.reload', {}); await sleep(700);
     await P.shot(`${SHOTS}/verhuizenapp-oude-link-${w}-${theme}.png`);
   }
+
+  // ---------- V16: De Vuurvliegjes move directly ----------
+  // The old server's mail (as mail.mjs does it in Beheer), for the followers' last mail.
+  let mst = (await call(A, 'GET', '/api/admin/mail')).j;
+  await call(A, 'PUT', '/api/admin/mail', { rev: mst.rev, host: 'smtp.voorbeeld.nl', port: 587, mode: 'starttls', user: 'akkoord', password: 'e2e-geheim', from: 'akkoord@voorbeeld.nl', from_name: 'Akkoord' });
+  check((await call(A, 'POST', '/api/admin/mail/test', { to: 'beheer@voorbeeld.nl' })).j?.ok, 'V16: the old server sends mail (a fake sink)');
+  const vinv = execFileSync(BIN, ['invite', '-new-workspace', 'De Vuurvliegjes', '-data', DB, '-base-url', BASE], { encoding: 'utf8' }).trim();
+  const V = await page(BASE);
+  await V.join(vinv, 'Vera');
+  const vme = await V.ev(`return await (await fetch('/api/me')).json()`);
+  const vslug = vme.workspace.slug, vws = vme.workspace.id;
+  sql(DB, `UPDATE accounts SET probation_off=unixepoch() WHERE id=${vme.account}`);
+  const pub = await call(V, 'PUT', `/api/b/${vslug}/band/page`, { public: { on: true, bio: true, gigs: true } });
+  check(pub.status === 200, 'V16: De Vuurvliegjes have a public page', pub.status);
+  sql(DB, `INSERT INTO mail_follows(workspace_id,address,lookup,lang,added_at,asked_at,verified_at) VALUES (${vws},'fan@voorbeeld.nl',randomblob(32),'nl',unixepoch(),unixepoch(),unixepoch())`);
+  const vask = await call(V, 'POST', `/api/b/${vslug}/band/verhuizen`, { target: NEW.replace('http://', ''), at: Math.floor(Date.now() / 1000), public_redirect: true });
+  check(vask.status === 200, 'V16: Vera (the one lid) asks to move', vask.status);
+
+  // The new admin expects a band from the old server: the key is pinned.
+  await M.go('/beheer?tab=bands');
+  await M.until(`return !!document.getElementById('mvdExpect')`, 10000);
+  await M.ev(`document.getElementById('mvaIn').open=true`);
+  await M.type('#mvdOrigin', BASE.replace('http://', ''));
+  await M.click('#mvdExpect button');
+  const oldKey = sql(DB, `SELECT id FROM fed_keys WHERE retired_at IS NULL ORDER BY created DESC LIMIT 1`);
+  const waiting = await M.until(`return document.querySelector('[data-expected]')?.textContent`, 8000);
+  check(waiting && waiting.includes(oldKey) && /Wacht op de verhuisbrief/.test(waiting), 'V16: the new admin waits for the old server, its key pinned', waiting);
+  await shots(M, 'direct-verwacht', '/beheer?tab=bands', `return !!document.querySelector('[data-expected]')`);
+
+  // The old admin moves now and enters the new server's address in the move's card.
+  await A.go('/beheer?tab=bands');
+  await A.until(`return !!document.querySelector('#admMoves [data-req] [data-now]')`, 10000);
+  await twice(A, '#admMoves [data-req] [data-now]');
+  const vmove = await poll(() => sql(DB, `SELECT coalesce(move,'') FROM band_move_requests WHERE workspace_id=${vws}`), 15000);
+  const vcard = `[data-move-card="${vmove}"]`;
+  await A.until(`return !!document.querySelector('${vcard} .mvdLink')`, 15000);
+  const vcode = await A.ev(`return document.querySelector('${vcard} .mvaCode b')?.textContent`);
+  check(vmove && vcode, 'V16: fenced and packed; the card offers Rechtstreeks versturen', { vmove, vcode: !!vcode });
+  await A.ev(`document.querySelector('${vcard} .mvdLink').open=true`);
+  await shots(A, 'direct-adres', null);
+  await A.ev(`document.querySelector('${vcard} .mvdLink').open=true`);
+  await A.type(`[data-link-origin="${vmove}"]`, NEW.replace('http://', ''));
+  await A.click(`[data-link="${vmove}"]`);
+  const linked = await A.until(`return document.querySelector('${vcard} .mvdLinked')?.textContent`, 8000);
+  check(linked && linked.includes(newKey), 'V16: the old admin\'s link pins the new server\'s key', linked);
+  await A.click(`[data-send="${vmove}"]`);
+  const sent = await A.until(`const s=document.querySelector('${vcard} [data-send-state]');return s&&s.dataset.sendState!=='sending'&&s.textContent`, 30000);
+  check(/Verstuurd naar .*verhuisbrief, bundel/.test(sent ?? ''), 'V16: Versturen: the verhuisbrief and the bundle went directly', sent);
+  await shots(A, 'direct-verstuurd', '/beheer?tab=bands', `return !!document.querySelector('${vcard} [data-send-state=sent]')||!!document.querySelector('${vcard} .mvdLinked')`);
+  check(sql(NEWDB, `SELECT count(*) FROM band_moves WHERE move='${vmove}'`) === '0', 'V16: nothing is received before the new admin types the code');
+
+  // The new admin types the verhuiscode.
+  await M.go('/beheer?tab=bands');
+  await M.until(`return !!document.querySelector('[data-exp-receive]')`, 10000);
+  await shots(M, 'direct-binnen', '/beheer?tab=bands', `return !!document.querySelector('[data-exp-receive]')`);
+  await M.type('[data-exp-code]', vcode);
+  await M.click('[data-exp-receive]');
+  const vseat = await M.until(`return [...document.querySelectorAll('${vcard} .mvaSeatList li')].find(l=>l.textContent.includes('Vera'))?.querySelector('[data-seat]')?.dataset.seat`, 20000);
+  check(vseat && sql(NEWDB, `SELECT state FROM band_moves WHERE move='${vmove}'`) === 'received', 'V16: received with the verhuiscode, from what arrived directly');
+  await M.click(`[data-seat="${vseat}"]`);
+  const vclaim = await M.until(`return document.querySelector('${vcard} .mvaLink')?.textContent`, 8000);
+  const VR = await page(NEW, { browserContextId: V.ctx });
+  await VR.join(vclaim, '');
+  const vtslug = await VR.ev(`return (await (await fetch('/api/me')).json()).workspace.slug`);
+  const klopt = await call(VR, 'POST', `/api/b/${vtslug}/band/verhuizen/klopt`, {});
+  const vrcode = klopt.j?.code;
+  check(vrcode, 'V16: Vera says Klopt; the ontvangstcode', klopt.status);
+
+  // The new admin sends the ontvangstbewijs; the old admin types the ontvangstcode.
+  await M.go('/beheer?tab=bands');
+  await M.until(`return !!document.querySelector('[data-send="${vmove}"]')`, 10000);
+  await M.click(`[data-send="${vmove}"]`);
+  check(await M.until(`return document.querySelector('${vcard} [data-send-state=sent]')?.textContent`, 20000), 'V16: the ontvangstbewijs went directly');
+  await A.go('/beheer?tab=bands');
+  await A.until(`return !!document.querySelector('${vcard} [data-inbox=ontvangstbewijs]')`, 10000);
+  await shots(A, 'direct-ontvangstbewijs', '/beheer?tab=bands', `return !!document.querySelector('${vcard} [data-inbox=ontvangstbewijs]')`);
+  await A.type(`${vcard} [data-inbox-code=ontvangstbewijs]`, vcode); // the wrong code first
+  await A.click(`${vcard} [data-apply=ontvangstbewijs]`);
+  await sleep(800);
+  check(sql(DB, `SELECT state FROM band_moves WHERE move='${vmove}'`) === 'fenced', 'V16: the verhuiscode is not the ontvangstcode; nothing changed');
+  await A.type(`${vcard} [data-inbox-code=ontvangstbewijs]`, vrcode);
+  await A.click(`${vcard} [data-apply=ontvangstbewijs]`);
+  check(await poll(() => sql(DB, `SELECT state FROM band_moves WHERE move='${vmove}'`) === 'released', 8000), 'V16: released with the ontvangstcode');
+
+  // The follower's last mail, then the address is gone.
+  const lastMail = await mailTo('fan@voorbeeld.nl', m => /is verhuisd/.test(m.subject || ''), 30000);
+  const want = `${NEW}/verhuisd/${vmove}/page/0`;
+  check(lastMail && lastMail.subject === 'De Vuurvliegjes is verhuisd' && lastMail.text.includes('De Vuurvliegjes is verhuisd · volg ze opnieuw op het nieuwe adres') && lastMail.text.includes(want) && /volg-weg/.test(lastMail.text),
+    'V16: the follower gets one last mail with the new public page and the unsubscribe', lastMail?.subject);
+  check(sql(DB, `SELECT count(*) FROM mail_follows WHERE address='fan@voorbeeld.nl'`) === '0' && sql(DB, `SELECT count(*) FROM mail_follow_moved`) === '0', 'V16: the address is deleted on the old server');
+  check(sql(NEWDB, `SELECT count(*) FROM mail_follows`) === '0', 'V16: addresses never travel');
+
+  // The old admin sends the vrijgave; the new admin applies it.
+  await A.go('/beheer?tab=bands');
+  await A.until(`return !!document.querySelector('[data-send="${vmove}"]')`, 10000);
+  await A.click(`[data-send="${vmove}"]`);
+  check(await A.until(`return document.querySelector('${vcard} [data-send-state=sent]')?.textContent.includes('vrijgave')`, 20000), 'V16: the vrijgave went directly');
+  await M.go('/beheer?tab=bands');
+  await M.until(`return !!document.querySelector('${vcard} [data-apply=vrijgave]')`, 10000);
+  await shots(M, 'direct-vrijgave', '/beheer?tab=bands', `return !!document.querySelector('${vcard} [data-apply=vrijgave]')`);
+  await M.click(`${vcard} [data-apply=vrijgave]`);
+  await sleep(800);
+  check(sql(NEWDB, `SELECT state FROM band_moves WHERE move='${vmove}'`) === 'home', 'V16: Vrijgave toepassen: De Vuurvliegjes live on the new server');
 } catch (e) {
   check(false, 'script error', String(e?.stack || e));
 } finally {

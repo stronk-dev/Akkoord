@@ -168,7 +168,7 @@ const JOBS = {
   // Moving a band (V10): this server is the old one; the script starts the new one at port+13 and runs `akkoord move-band` on both.
   verhuizen:      { est: 90, setup: c => [c.newBand('De Lantaarns'), c.bin, c.db, c.addr] },
   // A move needs each server's own origin (-public-url).
-  verhuizenapp:   { est: 120, server: c => ['-public-url', c.base], setup: c => [c.newBand('De Lantaarns'), c.bin, c.db, c.addr] },
+  verhuizenapp:   { est: 150, server: c => ['-public-url', c.base, '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Lantaarns'), c.bin, c.db, c.addr, c.db + '.mail'] },
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
