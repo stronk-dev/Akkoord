@@ -310,16 +310,18 @@ export function bindKant(h: KantHost) {
     // marker) stays readable and tappable: the button folds to a round "+" in
     // a free spot level with the line, after the note's words or before its
     // pencil (else just under the note), never over the line's own chords and words (S71).
-    const notes = noteRects(b);
-    if (notes.some(n => meets(p.x, p.y, w, hgt, n))) {
+    // On every line, not only a noted one: a note's brace spanning the line, or
+    // the section's words, fold it the same way (S78).
+    const notes = noteRects(b), braces = [...b.querySelectorAll<HTMLElement>(':scope>.ak-kb')].map(e => e.getBoundingClientRect());
+    const words = inkRects(b, ':scope>.ak-cl,:scope>.ak-ly,:scope>.ak-sh'), marks = [...notes, ...braces];
+    if ([...marks, ...words].some(n => meets(p.x, p.y, w, hgt, n))) {
       plus.classList.add('lone'); plus.setAttribute('aria-label', uiText('uiLiedjes.kanttekening'));
       plus.style.width = ''; const s = plus.offsetHeight; plus.style.width = `${s}px`;
-      const words = inkRects(b, ':scope>.ak-cl,:scope>.ak-ly,:scope>.ak-sh');
-      const free = (x: number, y: number) => x >= pr.left + 2 && x + s <= pr.right - 2 && ![...notes, ...words].some(n => meets(x, y, s, s, n));
+      const free = (x: number, y: number) => x >= pr.left + 2 && x + s <= pr.right - 2 && ![...marks, ...words].some(n => meets(x, y, s, s, n));
       const level = spot(s, s), y = level.y;
-      const beside = notes.filter(n => n.bottom > y - 2 && n.top < y + s + 2);
-      const tries = [level, ...beside.map(n => ({ x: n.right + 6, y })), { x: Math.min(...beside.map(n => n.left)) - s - 6, y },
-        { x: level.x, y: Math.max(...beside.map(n => n.bottom)) + 4 }];
+      const beside = marks.filter(n => n.bottom > y - 2 && n.top < y + s + 2), near = notes.filter(n => n.bottom > y - 2 && n.top < y + s + 2);
+      const tries = [level, ...beside.map(n => ({ x: n.right + 6, y })), ...beside.map(n => ({ x: n.left - s - 6, y })),
+        ...(near.length ? [{ x: level.x, y: Math.max(...near.map(n => n.bottom)) + 4 }] : [])];
       const ok = tries.find(t => free(t.x, t.y));
       if (!ok) { hidePlus(); return }
       p = ok;

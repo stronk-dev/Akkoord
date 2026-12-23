@@ -346,6 +346,18 @@ try {
     }
     await dark(A, false);
   }
+  // S78: in a desk month cell every face is whole, the fourth too (and the
+  // red × of who cannot): at 1221, 1280 and 1440 none ends past its part.
+  for (const w of [1221, 1280, 1440]) {
+    await A.size(w, 900); await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(cell(3))})`, 9000); await sleep(300);
+    const f = await A.ev(`const out=[];let n=0;for(const fc of document.querySelectorAll('#plGrid .plcf')){if(!fc.getClientRects().length)continue;n++;
+        const b=fc.getBoundingClientRect(),pp=fc.closest('.pp').getBoundingClientRect(),clip=getComputedStyle(fc).overflowX!=='visible';
+        for(const a of fc.querySelectorAll('.av,.plx')){const r=a.getBoundingClientRect();if((clip&&(r.right>b.right+.5||r.left<b.left-.5))||r.right>pp.right-1)out.push({day:fc.closest('.pday').dataset.day,face:a.textContent,right:Math.round(r.right),box:Math.round(b.right),pp:Math.round(pp.right)})}}
+      const c3=document.querySelector(${JSON.stringify(cell(3))});return {n,out,four:c3.querySelectorAll('.plcf>.av').length,w:Math.round(c3.getBoundingClientRect().width)}`);
+    check(f.n >= 3 && f.four === 4 && !f.out.length, `S78 ${w}: every face in a desk month cell is whole, the fourth and the red × too`, f);
+    if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s78-faces-${w}-${t ? 'dark' : 'light'}.png`) }
+    await dark(A, false);
+  }
   // This month (S74; the leader: "where are the days?"): every date keeps its
   // cell, a past day greyed and hatched in its place, at the size of the others.
   const THIS = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, nDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();

@@ -21,7 +21,7 @@ import { partsSlot } from './recparts.ts';
 // expanded waveform.
 
 import { followButton } from './volgen.ts';
-import { $, esc, inspectorOpen, tipHide, toast, full as playerTier } from './core.ts';
+import { $, esc, inspectorOpen, tipHide, toast, onTheme, full as playerTier } from './core.ts';
 import { pedalPractice } from './stagepack.ts';
 import { slowerRate } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
@@ -569,6 +569,8 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
 }
 function bindWave() { if (wave) scrubber(wave, 'wave') }
 const sizeWatch = new ResizeObserver(() => drawWave());
+// The waveform takes the theme's ink when it draws: a theme switch draws it again (S78).
+onTheme(() => { waveKey = ''; drawWave() });
 
 function closeFull() {
   if (!full) return;
