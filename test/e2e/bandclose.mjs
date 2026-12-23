@@ -71,6 +71,57 @@ try {
     check(await fits(A, w), `${w}: the section fits`);
     await shot(A, `before-${w}`);
   }
+  // ---- a live redraw keeps what Anna opened, focused and scrolled to (S36) ----
+  // Someone asks to join through a link and Bas lets them in while Anna reads the
+  // section: the band's lists redraw live, and the open part, the focus and the place stay.
+  const where = `const v=document.getElementById('vBand'),s=document.scrollingElement;return {view:Math.round(v.scrollTop),doc:Math.round(s.scrollTop)}`;
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await settings(A);
+    await A.until(`return !!document.getElementById('closeWhat')`);
+    await A.ev(`document.getElementById('closeWhat').open=false`);
+    await A.click('#closeWhat summary');
+    check(await A.until(`return document.getElementById('closeWhat').open`), `${w}: Anna opens Wat er gebeurt`);
+    await A.ev(`const e=document.getElementById('closeExport');e.scrollIntoView({block:'center'});e.focus({preventScroll:true});document.getElementById('closeWhat').dataset.before='1'`);
+    await sleep(300);
+    const at = await A.ev(where), group = await A.ev(`return document.getElementById('bSet').dataset.at`);
+    const link = await call(A, 'POST', '/api/invites', { tier: 'aanhang' });
+    check(link.status === 200 && !!link.j?.path, `setup ${w}: an invite link`, link);
+    // An invite from a member asks first: the newcomer's request waits, Bas lets them in.
+    const N = await page(), who = w === 390 ? 'Noor' : 'Nout';
+    await N.go(link.j.path);
+    await N.until(`return !!document.querySelector('#inbA .pri')`, 15000);
+    await N.type('#inbName', who); await N.age16(); await N.click('#inbA .pri');
+    for (let i = 0; i < 40 && (await call(N, 'GET', '/api/me')).status !== 200; i++) {
+      const rq = (await call(B, 'GET', '/api/requests')).j;
+      const x = Array.isArray(rq) && rq.find(r => r.name === who);
+      if (x) await call(B, 'POST', `/api/requests/${x.id}`, { approve: true });
+      await sleep(400);
+    }
+    const redrawn = await A.until(`return !!document.getElementById('closeWhat')&&!document.getElementById('closeWhat').dataset.before`, 9000);
+    check(redrawn, `${w}: the newcomer redraws Anna's Bandinstellingen live`, redrawn || { newcomer: await call(N, 'GET', '/api/me').then(r => [r.status, r.j?.tier]), path: await N.ev('return location.pathname'), live: await A.ev(`return document.getElementById('net')?.hidden`) });
+    await sleep(400);
+    check(await A.ev(`return document.getElementById('closeWhat').open`), `${w}: Wat er gebeurt stays open through the live redraw`);
+    check(await A.ev(`return document.activeElement?.id==='closeExport'`), `${w}: the focus stays on Export downloaden`, await A.ev(`return document.activeElement?.id||document.activeElement?.tagName`));
+    const after = await A.ev(where);
+    check(Math.abs(after.view - at.view) <= 4 && Math.abs(after.doc - at.doc) <= 4, `${w}: the scroll position stays`, { at, after });
+    check(await A.ev(`return document.getElementById('bSet').dataset.at`) === group, `${w}: the open group stays`);
+    if (SHOTS) for (const scheme of ['light', 'dark']) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await sleep(300); await shot(A, `live-kept-${w}-${scheme}`);
+    }
+    if (SHOTS) await A.send('Emulation.setEmulatedMedia', { features: [] });
+    // A second live redraw (the newcomer leaves again) keeps it too.
+    await A.ev(`document.getElementById('closeWhat').dataset.before='1'`);
+    const left = await call(N, 'POST', '/api/band/leave');
+    check(left.status === 200, `setup ${w}: the newcomer leaves`, left);
+    await A.until(`return !!document.getElementById('closeWhat')&&!document.getElementById('closeWhat').dataset.before`, 9000);
+    await sleep(400);
+    check(await A.ev(`return document.getElementById('closeWhat').open&&document.activeElement?.id==='closeExport'`), `${w}: a second redraw keeps it open and focused`);
+    // What Anna closes herself stays closed.
+    await A.click('#closeWhat summary');
+    check(await A.until(`return !document.getElementById('closeWhat').open`), `${w}: Anna closes it herself`);
+  }
   await A.size(1440, 900);
   check(await A.ev(`const r=await fetch(document.getElementById('closeExport').getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());return r.status===200&&b[0]===0x50&&b[1]===0x4b`), 'the export downloads');
   await settings(A);

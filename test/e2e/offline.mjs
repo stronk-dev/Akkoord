@@ -18,6 +18,32 @@ try {
   await A.join(INV, 'Olga');
   const body = 'Title: Offline proef\n\n[Verse]\nC       G\nla la la\n';
   const id = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify(body)}})})).json()).id`);
+  // The grip panel docked over the sheet at 1440, then the window narrows to a
+  // phone: the panel leaves the dock and the editor keeps the width (S36).
+  const dockResize = async label => {
+    await A.size(1440, 900);
+    await A.go(`/liedjes/${id}`);
+    await A.until(`return document.getElementById('src').value.includes('Offline proef')`);
+    if (await A.ev("return vSongs.dataset.edit!=='1'")) await A.click('#pEdit');
+    await A.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
+    await A.until(`return !!document.querySelector('#strip [data-sym="C"]')`);
+    await A.click('#strip [data-sym="C"]');
+    check(await A.until(`return document.getElementById('inspT').textContent==='C'&&document.getElementById('insp').classList.contains('dock')`), `${label}: the grip panel docks over the sheet at 1440`);
+    await A.size(390, 844); await sleep(800);
+    const lay = () => A.ev(`const m=document.querySelector('body>main').getBoundingClientRect(),i=document.getElementById('insp');return {main:Math.round(m.width),dock:i.classList.contains('dock'),body:document.body.classList.contains('insp-dock'),src:Math.round(document.getElementById('src').getBoundingClientRect().width)}`);
+    const narrow = await lay();
+    check(narrow.main >= 380 && !narrow.dock && !narrow.body, `${label}: resized to 390 the page keeps its width and the panel leaves the dock`, narrow);
+    const shots = async w => { if (process.env.E2E_SHOTS) for (const scheme of ['light', 'dark']) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await sleep(400); await A.shot(`${process.env.E2E_SHOTS}/offline-dock-${label}-${w}-${scheme}.png`);
+    } await A.send('Emulation.setEmulatedMedia', { features: [] }) };
+    await shots(390);
+    await A.size(1440, 900); await sleep(800);
+    const wide = await lay();
+    await shots(1440);
+    check(wide.dock && wide.main > 1000, `${label}: back at 1440 the panel docks over the sheet again`, wide);
+    await A.ev(`document.getElementById('inspX')?.click()`);
+  };
   const gbody = 'Title: Greep proef\n\n[Verse]\nC       G\nla la la\n';
   const gid = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify(gbody)}})})).json()).id`);
   // The grip of C on the server, and the one waiting on this device.
@@ -83,6 +109,7 @@ try {
   check(await A.until(`return document.getElementById('sStatus').textContent.includes('veilig')`, 5000), 'offline: edit kept on the device');
 
   check(await A.until(`return edSaved.offsetWidth>0 && edSaved.textContent==='Niet bewaard (offline)'`),'offline: visible save chip distinguishes the draft from a completed revision');
+  await dockResize('offline');
 
   // A grip picked in the basement (S35): kept on the device, not lost.
   check(await openC(), 'offline: the grip library opens for C');
@@ -127,6 +154,7 @@ try {
   check(await A.until(`return document.getElementById('net').hidden`), 'offline: badge gone');
   await A.size(390,844);
   check(await A.until(`const s=document.querySelector('#vSongs.active .objoffline');return s&&!s.checkVisibility()`),'object no longer shows Offline');
+  await dockResize('online');
 
   // Offline again; meanwhile a bandmate picks another C (S35, rule 4).
   server.kill(); await sleep(400);

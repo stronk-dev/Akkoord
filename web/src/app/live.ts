@@ -1,4 +1,5 @@
 import { t as uiText } from './i18n.ts';
+import { keepThroughLive } from './keepview.ts';
 // Live channel: one EventSource per device and band, shared by its tabs
 // (below: the leader tab holds it). A hidden device stays connected for
 // presence ("away": the band sees a dimmed avatar, never where or doing) until
@@ -191,6 +192,7 @@ function handle(raw: string) {
   if (e.type === 'changed' && e.topic && TOPIC_KIND[e.topic]) forget(TOPIC_KIND[e.topic]);
   if (e.client === clientId) return;
   if (e.type === 'changed' && e.topic === 'members') loadMembers();
+  if (e.type === 'changed') keepThroughLive(); // what the person opened, focused and scrolled to survives the redraw (keepview.ts)
   for (const f of subs) f(e);
 }
 
