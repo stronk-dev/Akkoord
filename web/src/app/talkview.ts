@@ -1,4 +1,5 @@
 import { lastAttachText } from './convattach.ts';
+import { bandReadonly } from './bandgate.ts';
 import { serverProblem } from './serverproblem.ts';
 import { helpDetails } from './help.ts';
 import { t as uiText, uiAttribute, uiTable, tn } from './i18n.ts';
@@ -265,10 +266,10 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
   // On a phone Nieuwe ruimte sits under + in the header (U93), so the list starts higher.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd caret" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
-      ${full() ? `<div class="jlinks tkinlinks"><a href="/overleg/onderwerpen" data-thing>${tr('talk.aboutThing')}</a><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a>${may('beheer') ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>` : ''}
+      ${full() ? `<div class="jlinks tkinlinks"><a href="/overleg/onderwerpen" data-thing>${tr('talk.aboutThing')}</a><a href="/band/leden" class="caret" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a>${may('beheer') ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>` : ''}
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <section id="inboxChords" hidden></section>
@@ -1141,7 +1142,7 @@ export function initTalk() {
     const items = contextLink(row, tr('context.openChat'), 'chat');
     const id = /\/overleg\/(\d+)$/.exec(row.pathname)?.[1];
     const channel = id && byChannel(+id);
-    if (channel && !channel.archived_at) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
+    if (channel && !channel.archived_at && !bandReadonly()) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
     return items;
   }, () => tr('context.chat'), { sheet: true, pressWhen: t => !!t.closest(link) });
   onCounts(c => {

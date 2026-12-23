@@ -32,7 +32,7 @@ export function phaseOf(day: string, today: string, asked?: string | null): Phas
 /** The blocks of the page. Each reads what the band already keeps (the day
  *  sheet's answers, the session's plan, the Draaiboek, the stage plot, the crew
  *  tasks, Opnames, Overleg); the page is their one home for this date (I09). */
-export type Block = 'geld' | 'album' | 'klaar' | 'kom' | 'draaiboek' | 'podium' | 'crew' | 'set' | 'agenda' | 'needs' | 'opnemen' | 'strook' | 'studio' | 'takes' | 'afronden' | 'kladblok' | 'overleg';
+export type Block = 'geld' | 'album' | 'klaar' | 'kom' | 'draaiboek' | 'podium' | 'crew' | 'set' | 'agenda' | 'needs' | 'opnemen' | 'strook' | 'studio' | 'takes' | 'afronden' | 'kladblok' | 'overleg' | 'prik';
 
 /** Which blocks a phase shows, in reading order, for a rehearsal, a gig or a
  *  studio day. A studio day is planned like a rehearsal (who comes, its
@@ -53,7 +53,9 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
     else out.push('agenda', 'needs', 'set');
   } else if (phase === 'dag') {
     if (gig) out.push('draaiboek', 'opnemen', 'kom', 'podium', 'crew');
-    else out.push('agenda', 'opnemen', 'kom');
+    // A rehearsal's evening: an open date round with its QR (G21), right
+    // under the agenda, while the band is in the room.
+    else out.push('agenda', ...(kind === 'repetitie' ? ['prik' as const] : []), 'opnemen', 'kom');
     if (gig || kind === 'repetitie') out.push('needs');
     // The evening's kladblok (kladblok.ts): its lines so far, and the way in.
     out.push('takes', 'kladblok');
@@ -103,4 +105,4 @@ export function cueLayout(cues: { cue: string; at: string; what: string }[], wid
 /** The blocks beside the main column at 1440: for a gig the set and its plan
  *  are the main column; Kom je?, the crew and the gear sit beside it (I09). */
 export const sideBlocks = (kind: string): Block[] => kind === 'optreden'
-  ? ['kom', 'crew', 'needs', 'opnemen', 'overleg'] : ['kom', 'set', 'needs', 'opnemen', 'overleg'];
+  ? ['kom', 'crew', 'needs', 'opnemen', 'overleg'] : ['prik', 'kom', 'set', 'needs', 'opnemen', 'overleg'];

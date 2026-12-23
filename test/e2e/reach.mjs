@@ -857,6 +857,10 @@ async function fixture() {
     await S.click('[data-a=lesbrief]');
     await S.until(`return document.querySelector('#lbPanel [data-b=make]')`, 8000);
     await S.ev(`const t=document.querySelector('#lbPanel input[name=times]');t.value='Dinsdag 15:00-16:00';t.dispatchEvent(new Event('input',{bubbles:true}))`);
+    // H21: the practice list for the next lesson, with the teacher's own take to play along when there is one.
+    await S.ev(`const s=[...document.querySelectorAll('#lbPanel .lbtake select')].find(s=>s.querySelector('option[value=docent]'));if(s){s.value='docent';s.dispatchEvent(new Event('change',{bubbles:true}))}`);
+    await S.click('#lbPanel [data-b=addtask]');
+    await S.ev(`const s=document.querySelector('#lbPanel .lbtask [data-f=take]');if(s&&s.options.length>1){s.value=s.options[1].value}`);
     await S.click('#lbPanel [data-b=make]');
     lesbrief = new URL(await S.until(`return document.getElementById('lbUrl')?.value`, 8000)).pathname;
   } catch (e) { console.log('note: no Lesbrief link', e.message) }

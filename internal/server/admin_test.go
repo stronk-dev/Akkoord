@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -701,6 +702,10 @@ func TestAdminOffer(t *testing.T) {
 	want(t, a.do("GET", "/api/me", nil, &me), 200)
 	if me["admin_offer"] != true {
 		t.Fatalf("Anna: %v", me)
+	}
+	// The offer lives in Ik → Account, not on Vandaag: it is the operator's once-only act, not band life (S49).
+	if _, raw := startOf(t, a, ""); strings.Contains(raw, "admin_offer") || strings.Contains(raw, "Beheerder worden") {
+		t.Fatalf("Vandaag offers admin: %s", raw)
 	}
 	want(t, a.do("POST", "/api/account/admin-offer", map[string]bool{"accept": true}, nil), 200)
 	if !st.IsAdmin(ctx, accountOf(t, a)) {
