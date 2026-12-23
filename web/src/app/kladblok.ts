@@ -6,8 +6,9 @@
 // Open in one tap from wherever you are: the Kladblok button in the header
 // (during an evening, while Samen or Podium is on, or while it is open),
 // in a phone's object header beside Samen, in the Podium bar, at the top of
-// the Samen menu, under the account menu and the object header's ⋯ (outside an
-// evening: a loose evening of today), and K on a keyboard. It slides over the
+// the Samen menu, under the account menu (outside an evening: a loose evening
+// of today), under the object header's ⋯ only during an evening (S52: on a
+// song or a set at home nobody starts a loose evening), and K on a keyboard. It slides over the
 // lower half on a phone (the sheet stays visible above, a tap there folds it
 // away) and stands as a narrow panel on the right from 701 px, the page
 // shrinking beside it. Samen keeps following and Podium keeps its place.
@@ -518,7 +519,7 @@ export function initKladblok() {
     b.addEventListener('click', togglePad);
     document.getElementById('stageMore')?.before(b);
   }
-  setPadHooks(togglePad, padMenuItem);
+  setPadHooks(togglePad, () => running ? padMenuItem() : null);
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   const refresh = async (force = false) => {
     if (!app.me || !full()) { if (isOpen) close(); paint(); return }

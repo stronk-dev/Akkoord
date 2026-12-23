@@ -1305,6 +1305,7 @@ web/src/app/reclib.ts                    objectpage
 test/e2e/objectpage.mjs                  SELF
 web/src/app/setlists.ts                  setphone reach setlists
 web/src/app/objectpage.ts                setphone
+web/src/app/setgig.ts                    setlists setphone
 test/e2e/setphone.mjs                    SELF
 test/e2e/setlists.mjs                    SELF
 web/src/app/medley.ts                    setlists setphone followset

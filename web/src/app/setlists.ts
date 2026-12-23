@@ -4,7 +4,7 @@ import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared, spotifyStatus, pl
 import { listenOptions, type ListenFrom, type ListenOption } from './listenrun.ts';
 import { showGone, isGone } from './gone.ts';
 import { shareCard } from './spaceshare.ts';
-import { setSongPath, setPracticePath } from './afspraakpure.ts';
+import { setSongPath, setPracticePath, afspraakPath } from './afspraakpure.ts';
 import { roleSummary } from './songroles.ts';
 import { canPropose, proposeChange } from './changeproposal.ts';
 import { discuss } from './overleg.ts';
@@ -41,11 +41,17 @@ import { installStaffCss, motion } from './staff.ts';
 import type { Candidate } from './sethints.ts';
 import * as M from './medley.ts';
 import * as L from './setlengths.ts';
+import { gigOfSet, whenOfSet, seenItems, setChanges, type SetGig, type SeenItem, type SetChange } from './setgig.ts';
+import { choose } from './choose.ts';
+import { eventName } from './firstday.ts';
+import { addDays } from './weekpure.ts';
 
 /** join: runs on from the song before it (one medley slot, E88); medley: that medley's name, on its first song. */
 interface Item { bpm?:number; song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string; join?: boolean; medley?: string }
 /** targets: minutes per set of the evening (sets split by breaks), 0 or missing = 45 (E89). */
-interface SetDoc { timing?: Record<number, {tempo?: string; duration?: string}>; id: number; name: string; rev: number; date: string; place: string; items: Item[]; targets?: number[]; updated_at: number }
+interface SetDoc { timing?: Record<number, {tempo?: string; duration?: string}>; id: number; name: string; rev: number; date: string; place: string; items: Item[]; targets?: number[]; updated_at: number;
+  /** The appointments this set belongs to (S52, derived on read; never sent back). */
+  events?: SetGig[] }
 interface SongInfo { rev:number; id: number; title: string; artist: string; key: string; status: string; versions?: number }
 type VerName = { id: number; name: string; band: boolean; old?: number }
 interface SongDoc { title?: string; id: number; rev:number; body: string; sheet: { chords: Grip[] } | null }
@@ -249,6 +255,8 @@ async function save() {
     if (version !== serial) { queueSave(0); return }
     if (JSON.stringify(load(key, null)) === snapshot) removeStored(key);
     dirty = false; $('lState').textContent = msg('setlist.saved'); drawList();
+    if (changesFor?.id === c.id) changesFor.base = null;
+    markSeen(c, false);
     roleSummary($('lRoles'),c.id,setEvent()||undefined);
   } else if (r.status === 409) { conflict = r.j.current; drawMain() }
   else {
@@ -277,7 +285,7 @@ function drawList() {
   // A bandmate's save redraws the list: keyboard focus on a set stays on that set.
   const list = $('lList'), had = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id : undefined;
   list.innerHTML = app.me
-    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || msg('songs.untitled'))}${offBadge('set', s.id, true)}</b><span class="small">${esc([fmtDate(s.date), s.place, tn('setlist.songs', s.items.filter(i => i.song).length)].filter(Boolean).join(' · '))}</span>${silhouette(curveItems(s, true))}</button></li>`).join('')}</ul>`
+    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || msg('songs.untitled'))}${offBadge('set', s.id, true)}</b><span class="small">${esc([...whenLine(s), tn('setlist.songs', s.items.filter(i => i.song).length)].filter(Boolean).join(' · '))}</span>${silhouette(curveItems(s, true))}</button></li>`).join('')}</ul>`
       : `<p class="small pad">${msg('setlist.empty')}</p>`)
     : `<p class="small pad">${msg('setlist.join')}</p>`;
   $('lNew').hidden = !app.me;
@@ -302,7 +310,7 @@ type GigEv = GigTimes & { id: number; day: string; kind: string; state?: string;
  */
 async function gigOf(c: SetDoc): Promise<GigTimes | null> {
   if (!c.id) return null;
-  const id = setEvent();
+  const id = setEvent() || gigOfSet(c.events, today())?.id || 0;
   if (id > 0) {
     const r = await api<GigEv>('GET', '/api/planner/events/' + id, undefined, true);
     if (r.ok && r.j.setlist === c.id) return r.j;
@@ -312,6 +320,73 @@ async function gigOf(c: SetDoc): Promise<GigTimes | null> {
   const evs = (r.ok ? r.j.events ?? [] : []).filter(e => e.setlist === c.id && e.state !== 'geschrapt');
   return evs.find(e => e.kind === 'optreden') ?? evs[0] ?? null;
 }
+// ---------- the appointment (S52) ----------
+/** The day and place a set is for, as words: its appointment's, else its own (a set from before S52). */
+const whenPick = (s: SetDoc) => { const w = whenOfSet(s, today(), cur === s ? setEvent() : 0); return { date: w.day, place: w.place } };
+const whenLine = (s: SetDoc) => { const w = whenPick(s); return [fmtDate(w.date), w.place] };
+const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== today().slice(0, 4) ? { year: 'numeric' as const } : {}) });
+/** "Optreden za 26 dec · 20:30 · De Kelder" */
+const gigLabel = (g: SetGig) => [`${eventName(g.kind) ?? g.kind} ${shortDay(g.day)}`, g.start, g.place].filter(Boolean).join(' · ');
+/** The phone header's line: the appointment's day, time and place (the link itself sits under the order), else the set's own. */
+const gigSub = (c: SetDoc) => { const g = gigOfSet(c.events, today(), cur === c ? setEvent() : 0); return g ? [shortDay(g.day), g.start ?? '', g.place ?? ''] : whenLine(c) };
+/** A lid links a set to an appointment (the planner's own setlist field, on the appointment). */
+const mayLink = (c: SetDoc) => !!app.me && !!c.id && may('beheer');
+/**
+ * Where the set is played: one link to the appointment, at every width (on a phone under the order,
+ * with its day, time and place in the header line). A set without one shows its
+ * own old date and place (sets from before S52) and, for a lid at the desk or in Volgorde aanpassen,
+ * Aan afspraak koppelen; on a phone's read view that offer is in ⋯ (reading never edits).
+ */
+function gigHtml(c: SetDoc, fromEvent: number) {
+  const g = gigOfSet(c.events, today(), fromEvent);
+  if (g) return `<a id="lGig" class="lgig" href="${esc(afspraakPath(g.id))}" data-tip="${esc(msg('setlist.gigOpen'))}">${icon('calendar')}<span>${esc(gigLabel(g))}</span>${icon('right')}</a>`;
+  const old = [fmtDate(c.date), c.place].filter(Boolean).join(' · ');
+  const link = mayLink(c) ? `<button type="button" class="sm lgigadd" data-a="linkgig" data-tip="${esc(msg('setlist.linkGigHint'))}">${icon('calendar')} ${msg('setlist.linkGig')}</button>` : '';
+  return old || link ? `<div id="lGig" class="lgig none">${old ? `<span class="small">${esc(old)}</span>` : ''}${link}</div>` : '';
+}
+type PlanEv = SetGig & { rev: number; note?: string; setlist?: number; setlist_name?: string };
+/** Aan afspraak koppelen: the band's coming appointments; the pick gets this set as its setlist. */
+async function linkGig(c: SetDoc) {
+  const from = today();
+  const r = await api<{ events?: PlanEv[] }>('GET', `/api/planner?from=${from}&to=${addDays(from, 366)}`, undefined, true);
+  if (!r.ok) { toast(msg('setlist.linkGigFail'), 5000, 'shake'); return }
+  const evs = (r.j.events ?? []).filter(e => e.state !== 'geschrapt' && e.setlist !== c.id && ['optreden', 'repetitie', 'studio'].includes(e.kind));
+  if (!evs.length) { toast(msg('setlist.linkGigNone'), 6000); return }
+  const pick = await choose(msg('setlist.linkGigPick'), evs.map(e => ({ id: e.id, name: gigLabel(e), detail: e.setlist ? msg('setlist.linkGigHas', { name: e.setlist_name || msg('agenda.setlist') }) : undefined })));
+  if (!pick || cur !== c) return;
+  const g = await api<PlanEv>('GET', '/api/planner/events/' + pick.id, undefined, true);
+  const e = g.ok ? g.j : null;
+  const put = e && await api<PlanEv>('PUT', `/api/planner/events/${e.id}`, { day: e.day, part: e.part, kind: e.kind, start: e.start || '', place: e.place ?? '', note: e.note ?? '', setlist: c.id, rev: e.rev }, true);
+  if (!put?.ok) { toast(msg('setlist.linkGigFail'), 5000, 'shake'); return }
+  const d = put.j;
+  c.events = [...(c.events ?? []), { id: d.id, day: d.day, part: d.part, kind: d.kind, start: d.start, place: d.place, state: d.state }];
+  if (cur === c) { drawMain(); drawList() }
+  toast(msg('setlist.linkGigDone', { what: gigLabel(d) }), 4000, 'nod');
+}
+
+// ---------- changed since your last look (S52) ----------
+/** What this device last showed of a set: its rev and songs. Own saves count as seen. */
+const seenKey = (id: number) => `akkoord.set.seen.${owner()}.${id}`;
+let changesFor: { id: number; base: SeenItem[] | null } | null = null;
+function markSeen(c: SetDoc, opening: boolean) {
+  if (!app.me || !c.id) return;
+  const k = seenKey(c.id), was = load<{ rev: number; items: SeenItem[] } | null>(k, null);
+  if (opening && changesFor?.id !== c.id) changesFor = { id: c.id, base: was && was.rev !== c.rev ? was.items : null };
+  else if (!opening && changesFor?.id === c.id && !changesFor.base && was && was.rev !== c.rev) changesFor.base = was.items;
+  store(k, { rev: c.rev, items: seenItems(c.items) });
+}
+function changesHtml(c: SetDoc) {
+  const base = changesFor?.id === c.id ? changesFor.base : null;
+  if (!base) return '';
+  const list = setChanges(base, seenItems(c.items));
+  if (!list.length) return '';
+  const name = (id: number) => songOf(id)?.title || msg('songs.untitled');
+  const word = (x: SetChange) => x.kind === 'order' ? msg('setlist.chOrder') : x.kind === 'gone' ? msg('setlist.chGone', { title: name(x.song) })
+    : msg(x.kind === 'new' ? 'setlist.chNew' : x.kind === 'key' ? 'setlist.chKey' : 'setlist.chVersion', { n: x.n, title: name(x.song) });
+  const shown = list.slice(0, 4).map(word), more = list.length - shown.length;
+  return `<p class="lchanged" role="status">${icon('info')}<span><b>${msg('setlist.changedSince')}</b> ${esc(shown.join(' · '))}${more > 0 ? ' ' + esc(msg('setlist.chMore', { n: more })) : ''}</span></p>`;
+}
+
 /** Rows whose controls are open, by position. A reorder or another setlist closes them. */
 const openRows = new Set<number>();
 /** One row of the running order: read first (number, title, key, tempo,
@@ -426,13 +501,13 @@ function fitCurve() {
   if (w && Math.abs(w - Number(drawn.dataset.w)) > Math.max(24, w * .06)) box.innerHTML = curveHtml(cur, w);
 }
 function nextPreview() {
-  const next = nextDated(sets, today());
+  const next = nextDated(sets.map(s => ({ s, date: whenOfSet(s, today()).day })), today())?.s;
   if (!next || !app.me || !matchMedia('(min-width:1100px)').matches) return '';
   const items = curveItems(next, true);
   const c = curveLayout(items, Math.max($('lMain').clientWidth, 56 * items.length + 20));
   const jump = biggestChange(items);
   return `<section id="lNext" data-next="${next.id}">
-    <div class="small">${msg('setpreview.next')} · ${esc([fmtDate(next.date), next.place].filter(Boolean).join(' · '))}</div>
+    <div class="small">${msg('setpreview.next')} · ${esc(whenLine(next).filter(Boolean).join(' · '))}</div>
     <h2>${esc(next.name || msg('songs.untitled'))}</h2>
     ${c.blocks.length ? `<div class="vlwrap">${curveLegend(c)}${curveDraw(c, 'off', next.id)}</div>` : ''}
     ${jump ? `<p>${esc(msg('setpreview.change', {song:jump.a, from:jump.from, to:jump.to}))}</p>` : ''}
@@ -449,7 +524,7 @@ function drawMain() {
   const c = cur;
   let n = 0;
   const fromEvent = setEvent();
-  const logNow = !!app.me && (fromEvent > 0 || !!c.date && c.date <= today());
+  const day = whenOfSet(c, today(), fromEvent).day, logNow = !!app.me && (fromEvent > 0 || !!day && day <= today());
   const logButton = `<button data-a="played" data-tip="${esc(msg('setlist.playedHint'))}">${icon('check')} ${msg('setlist.played')}</button>`;
   const count = c.items.filter(i => i.song).length, ev = evOf(c), setAt = new Map(ev.sets.length > 1 ? ev.sets.map(s => [s.start, s] as const) : []);
   const last = ev.sets[ev.sets.length - 1];
@@ -460,8 +535,7 @@ function drawMain() {
     <div class="lhead">
       <input id="lName" class="lname"${ro ? ' readonly' : ''} value="${esc(c.name)}" placeholder="${esc(msg('setlist.nameHint'))}" aria-label="${esc(msg('setlist.name'))}">
       <div class="row">
-        <input type="date" id="lDate"${ro ? ` readonly${c.date ? '' : ' hidden'}` : ''} value="${esc(c.date)}" aria-label="${esc(msg('setlist.date'))}" data-tip="${esc(msg('setlist.dateHint'))}">
-        <input id="lPlace"${ro ? ` readonly${c.place ? '' : ' hidden'}` : ''} value="${esc(c.place)}" placeholder="${esc(msg('setlist.place'))}" aria-label="${esc(msg('setlist.place'))}">
+        ${gigHtml(c, fromEvent)}
         <div class="lplay">
         <button class="pri" data-a="playall" data-tip="${esc(msg('setlist.stageHint'))}">${icon('play')} ${msg('songs.stage')}</button>
         ${app.me ? `<button data-a="listen" aria-label="${esc(msg('setlist.listen'))}" data-tip="${esc(msg('setlist.listenHint'))}">${icon('listen')} <span>${msg('set.listen')}<span class="listen-label">${msg('setlist.takes')}</span></span></button>` : ''}
@@ -485,6 +559,7 @@ function drawMain() {
       <p class="small">${esc(summaryText(ev, count))} · <span id="lState">${dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
       ${c.id ? sharedPlaylistsHtml(c.id, c.rev) : ''}
     </div>
+    ${changesHtml(c)}
     <div id="lRoles"></div>
     <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf), ps = M.places(c.items); return c.items.map((it, i) => { const p = ps[i]; n = p.n; const sl = setAt.get(i); return (sl ? setLineHtml(sl) : '') + hintHtml(hs[i], p.pos > 0) + (p.size > 1 && p.pos === 0 ? medleyHtml(c, p, n) : '') + rowHtml(it, i, n, fromEvent, p) }).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
     <div class="ladd">
@@ -514,7 +589,7 @@ function head() {
   host.classList.toggle('can-done', arrange && !!c.items.length);
   objectHead(host, {
     title: c.name || msg('agenda.setlist'), back: '/setlijsten', backLabel: msg('rail.setlijsten'), more: sheetItems, moreLabel: msg('setlist.more'),
-    sub: [fmtDate(c.date), c.place, tn('setlist.songs', count), count ? lenText(ev.music, ev.guessed) : ''].filter(Boolean).join(' · '),
+    sub: [...gigSub(c), tn('setlist.songs', count), count ? lenText(ev.music, ev.guessed) : ''].filter(Boolean).join(' · '),
   });
 }
 function setArrange(on: boolean) {
@@ -542,7 +617,8 @@ function sheetItems(): CtxItem[] {
     { label: msg('setlist.arrange'), icon: 'move', hint: msg('setlist.arrangeHint'), on: arrange, run: () => setArrange(!arrange) },
     { label: msg('songs.addLabel'), icon: 'plus', run: () => { setArrange(true); const a = $<HTMLInputElement>('lAdd'); a.scrollIntoView({ block: 'center' }); a.focus() } },
     { label: msg('setlist.addBreak'), icon: 'pause', run: () => { setArrange(true); document.querySelector<HTMLElement>('#lMain [data-a=brk]')?.click() } },
-    { label: msg('setlist.fields'), icon: 'pencil', run: () => { setArrange(true); const n = $<HTMLInputElement>('lName'); n.scrollIntoView({ block: 'center' }); n.focus() } },
+    { label: msg('setlist.rename'), icon: 'pencil', run: () => { setArrange(true); const n = $<HTMLInputElement>('lName'); n.scrollIntoView({ block: 'center' }); n.focus() } },
+    mayLink(c) && !gigOfSet(c.events, today()) ? { label: msg('setlist.linkGig'), icon: 'calendar', hint: msg('setlist.linkGigHint'), run: () => void linkGig(c) } : null,
   ]);
   group(msg('setlist.share'), [px('delen', 'share', msg('delen.toGroup')), px('lesbrief', 'link', msg('setlist.lesson')), px('space', 'space', msg('setlist.shareBand')), px('spotify', 'listen', msg('setlist.spotify')), px('print', 'page', msg('songs.print'))]);
   group(msg('setlist.together'), [px('discuss', 'chat', msg('rail.overleg'))]);
@@ -760,6 +836,7 @@ export async function openSet(id: number | null, push = true) {
     if (r.ok) cur = r.j;
     else if (isGone(r.status)) { if (push) history.pushState(null, '', `/setlijsten/${id}`); $('vSets').classList.remove('has-set'); drawList(); drawMain(); showGone('setlist'); return }
   }
+  if (cur) markSeen(cur, true);
   if (cur && app.me) {
     const draft = load<SetDoc | null>(draftKey(cur.id), null);
     if (draft) {
@@ -827,8 +904,6 @@ function bind() {
     const t = e.target as HTMLInputElement;
     if (!cur) return;
     if (t.id === 'lName') { cur.name = t.value; queueSave() }
-    if (t.id === 'lDate') { cur.date = t.value; queueSave() }
-    if (t.id === 'lPlace') { cur.place = t.value; queueSave() }
     if (t.id === 'lFillMin') fillMin = Math.max(5, Math.min(300, +t.value || 45));
     if (t.id === 'lAdd') drawResults();
     if (t.dataset.a === 'note') { cur.items[+t.closest<HTMLElement>('[data-i]')!.dataset.i!].note = t.value; queueSave() }
@@ -1057,13 +1132,14 @@ function bind() {
         break;
       }
       case 'lesbrief': void openLesbrief(c); break;
+      case 'linkgig': void linkGig(c); break;
       case 'delen': if (c.id) {
         // Naar de groepsapp (E11): the set's name, date, place and size, and a link to it.
         const total = c.items.reduce((a, it) => a + duration(it.song), 0);
-        void delen(setLine({ name: c.name, date: c.date, place: c.place, songs: c.items.filter(i => i.song).length, minutes: total ? Math.round(total / 60) : 0 }), `/setlijsten/${c.id}`, `${c.name || msg('agenda.setlist')} · Akkoord`);
+        void delen(setLine({ name: c.name, ...whenPick(c), songs: c.items.filter(i => i.song).length, minutes: total ? Math.round(total / 60) : 0 }), `/setlijsten/${c.id}`, `${c.name || msg('agenda.setlist')} · Akkoord`);
       } break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
-      case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, () => [fmtDate(c.date), c.place].filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }
+      case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, () => whenLine(c).filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }
       case 'del': arm(b, msg('setlist.really'), () => void removeSet(c)); break;
       case 'arrangedone': setArrange(false); break;
       case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;
@@ -1166,19 +1242,21 @@ export function initSets() {
     if (document.hidden || !app.me || !$('vSets').classList.contains('active')) return;
     await refresh(); drawList();
     if (!cur) { drawMain(); return }
+    const fresh = sets.find(s => s.id === cur!.id);
+    if (fresh && fresh !== cur && JSON.stringify(fresh.events ?? []) !== JSON.stringify(cur.events ?? [])) { cur.events = fresh.events; if (!dirty) drawMain() }
     if (cur && changed!=='setlists' && !dirty && !saving && !$('lMain').contains(document.activeElement)) { await loadDocs(itemDocs(cur.items)); drawMain() }
     if (dirty || saving || !cur) return;
     const r = await api<SetDoc>('GET', `/api/setlists/${cur.id}`);
-    if (r.ok && cur && r.j.id === cur.id && r.j.rev > cur.rev && !dirty && !saving) { Object.assign(cur, r.j); await loadDocs(itemDocs(cur.items)); drawMain(); drawList() }
+    if (r.ok && cur && r.j.id === cur.id && r.j.rev > cur.rev && !dirty && !saving) { Object.assign(cur, r.j); markSeen(cur, false); await loadDocs(itemDocs(cur.items)); drawMain(); drawList() }
   };
   addEventListener('visibilitychange', pull);
-  onLive(e => { if (e.type === 'changed' && (e.topic === 'setlists' || e.topic === 'songs')) pull(e.topic) });
+  onLive(e => { if (e.type === 'changed' && (e.topic === 'setlists' || e.topic === 'songs' || e.topic === 'planner')) pull(e.topic) });
 }
 
 /* The setlist on a phone (U89, UX "Object pages on a phone"): the object header replaces the top bar, the back
-   button and the name, date and place fields; the running order comes first, readable at arm's length, with the
+   button and the name field; the set's appointment (S52) is in the header line and, as a link, under the order; the running order comes first, readable at arm's length, with the
    duration strip and the save state under it; Podium and Luisteren (and Gespeeld on the day) stick to the bottom. Everything else is in ⋯.
-   "Volgorde aanpassen" (.arrange, also for an empty set) shows the fields, the handles, the add row and the row's
+   "Volgorde aanpassen" (.arrange, also for an empty set) shows the name field, the handles, the add row and the row's
    move and remove, with Klaar at the bottom. From 701 px nothing here applies. */
 const PHONE_CSS = `
 .lplay .lklaar{display:none}
@@ -1205,6 +1283,15 @@ const PHONE_CSS = `
 .litems>li.lset .stargt{display:none;font-size:13px;color:var(--mut)}
 .litems .ljoin[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 .lhead:has(.vlwrap){grid-template-columns:minmax(0,1fr)}
+/* The set's appointment (S52): one link, the gig's one home. */
+.lgig{display:inline-flex;align-items:center;gap:8px;min-height:40px;flex:1 1 260px;min-width:0;flex-wrap:wrap}
+a.lgig{flex-wrap:nowrap;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;text-decoration:none;font-weight:600;cursor:pointer;flex:0 1 auto}
+a.lgig:hover{border-color:var(--acc)}
+a.lgig span{min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
+a.lgig>.ic:first-child{color:var(--acc)}
+a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
+.lchanged{display:flex;align-items:flex-start;gap:8px;margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--acc) 9%,var(--card));max-width:1200px}
+.lchanged>.ic{flex:none;margin-top:2px;color:var(--acc)}
 @media(max-width:700px){
   #vSets:has(.setl>.objhead) #lBack{display:none}
   .setl:has(>.objhead){display:flex;flex-direction:column;padding-bottom:0}
@@ -1213,7 +1300,15 @@ const PHONE_CSS = `
   .setl:has(>.objhead) #lMain>*{order:3}
   .setl:has(>.objhead) :is(.lhead,.lhead>.row){display:contents}
   .setl:has(>.objhead) .banner{order:0}
-  .setl:has(>.objhead) :is(#lName,#lDate,#lPlace){order:1;margin-bottom:6px;flex:none;min-height:44px}
+  /* The appointment's day, time and place stand in the header; its link sits under the order, so the
+     running order keeps its five rows at 360 (U89). The changes line, when there is one, stays on top. */
+  .setl:has(>.objhead) #lMain>.lchanged{order:1;margin-bottom:6px}
+  .setl:has(>.objhead) #lGig{order:5;margin:8px 0}
+  .setl:has(>.objhead).arrange #lGig{order:1;margin:0 0 6px}
+  .setl:has(>.objhead) a.lgig{min-height:44px;width:100%;justify-content:flex-start}
+  .setl:has(>.objhead) a.lgig>.ic:last-child{margin-left:auto}
+  .setl:not(.arrange) .lgig.none .lgigadd{display:none}
+  .setl:has(>.objhead) #lName{order:1;margin-bottom:6px;flex:none;min-height:44px}
   .setl:has(>.objhead) #lItems{order:2}
   .setl:has(>.objhead) :is(.ladd,.lfill,.lsugg){order:4;margin-bottom:8px}
   .setl:has(>.objhead) .vlwrap{order:5}
@@ -1232,7 +1327,7 @@ const PHONE_CSS = `
   .setl.can-done .lplay>:not(.lklaar){display:none}
   .setl.can-done .lplay .lklaar{display:inline-flex}
   /* Read mode: number, title, key, tempo and length; notes under the title. */
-  .setl:not(.arrange) :is(#lName,#lDate,#lPlace,.ladd,.lfill,.lsugg){display:none}
+  .setl:not(.arrange) :is(#lName,.ladd,.lfill,.lsugg){display:none}
   .setl:not(.arrange) .litems{grid-template-columns:1.4em minmax(0,1fr) auto;column-gap:8px}
   .setl:not(.arrange) .litems :is(.hd,.lx){display:none}
   .setl:not(.arrange) .litems .led :is(.mv,.rm){display:none}

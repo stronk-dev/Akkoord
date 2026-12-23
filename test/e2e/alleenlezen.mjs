@@ -80,6 +80,7 @@ try {
     const tw = await A.ev(`const t=document.querySelector('#lItems li[data-i] .t');return t?Math.round(t.getBoundingClientRect().width):0`);
     check(tw > 60, `${tag} ${w}: the set row keeps its song title whole (${tw}px)`);
     if (ro) check(!(await shown(A, '#lDate')) && !(await shown(A, '#lPlace')), `${tag} ${w}: no empty date or place field to type in`);
+    if (ro) check(!(await shown(A, '#vSets [data-a=linkgig]')), `${tag} ${w}: no Aan afspraak koppelen`);
     if (ro) await shot(A, `${tag}-set-${w}`);
     await A.go('/oefenen');
     await A.until(`return !!document.getElementById('prAdd')||document.getElementById('vPrac')?.classList.contains('active')`);
