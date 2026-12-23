@@ -3228,7 +3228,6 @@
   "try.askOther": "Apply for the band now? {what} in “{title}” is still waiting.",
   "try.open": "Open",
   "try.stale": "Meanwhile {name} changed the song.",
-  "try.retry": "Try again on the newest version",
   "try.nothing": "This changes nothing here.",
   "try.finishFirst": "Finish the trial first: Back or Apply for the band.",
   "try.watChords": "Chords into the lyrics",

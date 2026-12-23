@@ -1616,7 +1616,9 @@ function drawJob() {
   const btn = $<HTMLButtonElement>('tryApply');
   btn.hidden = st === 'stale' && !job.make;
   btn.disabled = !!t.saving || st === 'queued';
-  btn.textContent = st === 'stale' ? tr('try.retry') : st === 'offline' || st === 'queued' ? tr('try.applyOffline') : tr('songs.tryApplyBand');
+  // On a phone the retry keeps its verb (the rest is hidden with .tryWat), as on the set.
+  if (st === 'stale') btn.innerHTML = `${esc(tr('setlist.tryRetry'))}<span class="tryWat">${esc(tr('setlist.tryRetryWhere'))}</span>`;
+  else btn.textContent = st === 'offline' || st === 'queued' ? tr('try.applyOffline') : tr('songs.tryApplyBand');
   $('tryBar').dataset.state = st;
   const p = $('tryPropose');
   p.hidden = job.propose === undefined || !canPropose() || st !== 'try';

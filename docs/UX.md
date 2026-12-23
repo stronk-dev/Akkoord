@@ -2943,7 +2943,7 @@ toast. Never both a confirmation and a Proberen bar.
   propose.
 - **Stale.** When the band changed the song meanwhile, Toepassen never
   overwrites: the bar says *Intussen heeft ‹naam› het liedje veranderd.* with
-  *Opnieuw proberen op de nieuwste versie* (the same change on the new text)
+  *Opnieuw proberen op de nieuwe versie* (the same change on the new text)
   and Terug (the band's newer song).
 - **Offline** (leader's decision, 23 Dec 2026): the button reads *Toepassen
   zodra je online bent*. The trial is kept on this device with its base and

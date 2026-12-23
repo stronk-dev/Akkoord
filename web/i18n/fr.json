@@ -3265,7 +3265,6 @@
   "try.askOther": "Appliquer pour le groupe maintenant ? {what} dans « {title} » attend encore.",
   "try.open": "Ouvrir",
   "try.stale": "Entre-temps, {name} a modifié le morceau.",
-  "try.retry": "Réessayer sur la version la plus récente",
   "try.nothing": "Cela ne change rien ici.",
   "try.finishFirst": "Termine d’abord l’essai : Retour ou Appliquer pour le groupe.",
   "try.watChords": "Accords dans le texte",
