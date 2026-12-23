@@ -33,6 +33,15 @@ try {
     await A.click('#strip [data-sym="C"]');
     return A.until(`return document.getElementById('inspT').textContent==='C' && document.querySelectorAll('#inspB .gb').length>2`);
   };
+  // The S35 states at 390 and 1440, light and dark (E2E_SHOTS only).
+  const shots = async name => {
+    if (!process.env.E2E_SHOTS) return;
+    for (const scheme of ['light', 'dark']) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(300); await A.shot(`${process.env.E2E_SHOTS}/${name}-${w}-${scheme}.png`) }
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [] });
+  };
   const pickC = async i => { await A.ev(`document.querySelectorAll('#inspB .gb')[${i}].click()`) };
   // A rehearsal in three days: the offline planner copy carries it to the start page.
   const day = new Date(Date.now() + 3 * 864e5), DAY = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
@@ -84,7 +93,7 @@ try {
     await A.ev(`return document.getElementById('toast').textContent`));
   const mine = await queuedC();
   check(mine && mine !== 'null', 'offline: the pick is queued with its grip', mine);
-  if (process.env.E2E_SHOTS) { await A.size(390, 844); await A.shot(`${process.env.E2E_SHOTS}/offline-grip-390.png`); await A.size(1440, 900); await A.shot(`${process.env.E2E_SHOTS}/offline-grip-1440.png`) }
+  await shots('offline-grip');
   check(await openC(), 'offline: after a reload the song opens again');
   check(await A.until(`return !!document.querySelector('#inspB [data-a=clear]') && [...document.querySelectorAll('#inspB .gb')].findIndex(b=>b.classList.contains('cur'))===1`),
     'offline: after a reload the picked grip is still on the sheet', await A.ev(`return [...document.querySelectorAll('#inspB .gb')].map(b=>b.className)`));
@@ -126,7 +135,7 @@ try {
   check(await A.until(`return !!document.querySelector('#toast:not([hidden]) .grip-mine')&&document.getElementById('toast').textContent.includes('Welke blijft')`, 9000), 'back online: the clash is asked',
     await A.ev(`return document.getElementById('toast').textContent`));
   check(await serverC() === theirs, 'back online: the bandmate\'s grip is not overwritten', await serverC());
-  if (process.env.E2E_SHOTS) { await A.size(390, 844); await A.shot(`${process.env.E2E_SHOTS}/offline-grip-clash-390.png`); await A.size(1440, 900); await A.shot(`${process.env.E2E_SHOTS}/offline-grip-clash-1440.png`) }
+  await shots('offline-grip-clash');
   await A.click('#toast .grip-mine');
   check(await A.until(`return (await (await fetch('/api/songs/${gid}')).json()).sheet.chords.find(g=>g.n==='C'&&!g.s)?.f?.join(',')===${JSON.stringify(JSON.parse(mine2 || 'null')?.join(','))}`, 9000), 'Mijn greep: my pick becomes the band\'s, by choice',
     await serverC());

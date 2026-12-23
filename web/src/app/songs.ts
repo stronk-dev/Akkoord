@@ -30,6 +30,7 @@ import { transposeSource, NEW_SONG, STATUSES, statusLabel, statusFromText } from
 export { STATUSES, statusLabel, statusFromText };
 import { FILL } from '../song/anchor.ts';
 import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, withOrn, type Grip, type StripItem } from '../song/resolve.ts';
+import { queueGrips, rebaseGrips, keepTheirs, sameGrips, type GripQueue } from '../song/gripqueue.ts';
 import { sheetStrip, ORN_LEGEND, planHead } from '../song/strip.ts';
 import { songOrn, toggleOrn, ornGrip, ornKey, ornTitle } from '../song/versiering.ts';
 import {coverQuery} from '../song/cover.ts';
@@ -152,9 +153,13 @@ const LS_LOCAL = 'akkoord.songs.v1', LS_VIEW = 'akkoord.songs.view';
 // leave takes its drafts along and another member's drafts never mix in.
 const DRAFTS = 'akkoord.songs.draft.';
 const LS_DRAFT = () => `${DRAFTS}${bandSlug()}.${owner()}.`;
+// Grip picks made offline wait the same way (S35), in a key of their own so a
+// text draft never overwrites them: akkoord.songs.grips.{band}.{owner}.{id}.
+const GRIPQ = 'akkoord.songs.grips.';
+const LS_GRIPS = () => `${GRIPQ}${bandSlug()}.${owner()}.`;
 /** Leaving (or removed from) a band: its drafts go. */
 export function dropDrafts(slug: string) {
-  for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFTS + slug + '.')) removeStored(k);
+  for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFTS + slug + '.') || k.startsWith(GRIPQ + slug + '.')) removeStored(k);
 }
 /** Drafts from before bands move to their song's band: akkoord.songs.draft.{id}
  *  (asked the server), and akkoord.songs.draft.{owner}.{id} (this member's). */
@@ -1717,6 +1722,14 @@ async function loadSelectedSong(seq: number, id: number, push: boolean, v?: numb
     if (d.base === r.j.rev) { status(uiText('uiLiedjes.nietOpgeslagenWijzigingenHersteld')); queueSave() }
     else showConflict(r.j);
   } else { removeStored(LS_DRAFT() + (v || id)); status(`${uiText('uiLiedjes.opgeslagen')} ${v ? `in ${shownVersion()?.name || uiText('uiLiedjes.dezeVersie')}` : uiText('uiLiedjes.voorDeBand2')} ${uiText('uiAgenda.door')} ${r.j.updated_by || 'onbekend'}.`) }
+  // Grip picks that wait for the network (S35) stay on the sheet and go when they can.
+  const gq = load<GripQueue | null>(LS_GRIPS() + (v || id), null);
+  if (gq) {
+    const { chords, clash } = rebaseGrips(sheet.chords, gq);
+    sheet = { ...sheet, chords: clash.length ? keepTheirs(sheet.chords, gq, clash) : chords }; rerender();
+    status(uiText('uiLiedjes.greepWachtOpVerbinding'));
+    void replayGrips(r.j.sheet);
+  }
   drawVersions();
   closeInspector(); showSong(true); drawList();
   practiceSong(id, () => song.sections.map(s => s.name));
@@ -1865,15 +1878,19 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
   sheet.chords = change(sheet.chords);
   rerender();
   if (!cur) return;
+  let undoAgain: ((label: string) => void) | undefined;
   if (undoLabel) {
     const of = (cs: Grip[], n: string) => JSON.stringify(cs.filter(g => g.n === n));
     const touched = new Set([...before, ...sheet.chords].map(g => g.n).filter(n => of(before, n) !== of(sheet.chords, n)));
     const scope = cur.kind === 'band' ? ` ${uiText('uiLiedjes.voorDeBand2')}` : '';
-    undoToast(undoLabel.replace(/\.$/, '') + scope + '.', () => {
+    const undo = () => {
       if (cur !== c0) { toast(uiText('uiLiedjes.kanNietMeerEenAnder')); return }
       void saveSheet(cs => [...cs.filter(g => !touched.has(g.n)), ...before.filter(g => touched.has(g.n))]);
       toast(uiText('setlist.undone'), 2500); chordRedraw?.();
-    });
+    };
+    const label = undoLabel.replace(/\.$/, '') + scope;
+    undoToast(label + '.', undo);
+    undoAgain = more => undoToast(`${label} ${more}.`, undo);
   }
   if (cur.kind === 'local') {
     const s = local.find(x => x.lid === (cur as any).lid);
@@ -1881,7 +1898,10 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
     return;
   }
   // A grip change is a band revision too (kind "grips"), on the saved text.
-  const id = cur.id;
+  const id = cur.id, key = LS_GRIPS() + docId(cur);
+  // Picks already wait for the network: this one joins them and they go together.
+  if (load<GripQueue | null>(key, null)) { parkGrips(before, undoAgain); void replayGrips(); return }
+  let base = before;
   for (let attempt = 0; attempt < 3; attempt++) {
     const r = await commitBand({ body: saved, chords: sheet.chords, kind: 'grips' });
     if (cur?.kind !== 'band' || cur.id !== id) return;
@@ -1889,12 +1909,81 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
     if (r.status === 409 && r.current) { // someone else changed the song: apply my change on top of theirs
       const t = r.current;
       if (t.body !== saved) { if (dirty) { showConflict(t); return } setText(t.body) }
-      cur.rev = t.rev;
-      sheet = { id: t.sheet?.id ?? null, rev: t.sheet?.rev ?? 0, chords: change(t.sheet?.chords ?? []) }; rerender();
+      cur.rev = t.rev; base = t.sheet?.chords ?? [];
+      sheet = { id: t.sheet?.id ?? null, rev: t.sheet?.rev ?? 0, chords: change(base) }; rerender();
       continue;
     }
+    // No connection: the pick waits on this device and goes to the band when it returns.
+    if (offlineStatus(r.status) && parkGrips(base, undoAgain)) return;
     toast(uiText('uiLiedjes.greepOpslaanLukteNietOffline'), 5000, 'shake'); return;
   }
+}
+/** No answer, or the proxy in front of the server answers for it. */
+const offlineStatus = (status: number) => !status || status >= 502;
+/** Keep the open song's grips on this device until the network returns (S35). */
+function parkGrips(base: Grip[], undoAgain?: (more: string) => void) {
+  if (cur?.kind !== 'band') return false;
+  const key = LS_GRIPS() + docId(cur);
+  if (!store(key, queueGrips(load<GripQueue | null>(key, null), base, sheet.chords, { id: sheet.id ?? 0, rev: sheet.rev }))) return false;
+  status(uiText('uiLiedjes.greepWachtOpVerbinding'));
+  if (undoAgain) undoAgain(uiText('uiLiedjes.zodraJeOnlineBent')); else toast(uiText('uiLiedjes.greepWachtOpVerbinding'), 5000);
+  return true;
+}
+const gripsWaiting = () => cur?.kind === 'band' && !!load<GripQueue | null>(LS_GRIPS() + docId(cur), null);
+let replaying: Promise<void> | null = null;
+/**
+ * Send the open song's waiting grips (S35), on the band's current grips:
+ * chords nobody else touched move along; a chord someone else changed
+ * meanwhile is asked, never overwritten (AGENTS.md rule 4). from: the band's
+ * grepenset as last loaded, when newer than the one the picks were made on.
+ * choice: after a clash, 'mine' or the chords to keep as the band has them.
+ */
+function replayGrips(from?: SheetDoc | null, choice?: 'mine' | string[]): Promise<void> {
+  if (replaying) return replaying;
+  replaying = (async () => {
+    const c = cur;
+    if (c?.kind !== 'band' || !app.me || viewing || trying) return;
+    const key = LS_GRIPS() + docId(c), q = load<GripQueue | null>(key, null);
+    if (!q) return;
+    let ref = from ? { id: from.id, rev: from.rev } : q.sheet, theirs = from ? from.chords : q.before;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { chords, clash } = rebaseGrips(theirs, q);
+      if (clash.length && !choice) {
+        sheet = { id: ref.id || null, rev: ref.rev, chords: keepTheirs(theirs, q, clash) }; rerender(); chordRedraw?.();
+        askGrips(clash);
+        return;
+      }
+      const next = choice && choice !== 'mine' ? keepTheirs(theirs, q, choice) : chords;
+      sheet = { id: ref.id || null, rev: ref.rev, chords: next }; rerender(); chordRedraw?.();
+      if (sameGrips(next, theirs)) { removeStored(key); status(uiText('setlist.saved')); return }
+      const r = await commitBand({ body: saved, chords: next, kind: 'grips' });
+      if (cur !== c) return;
+      if (r.ok) {
+        if (load<GripQueue | null>(key, null)?.t === q.t) removeStored(key);
+        status(uiText('setlist.saved'));
+        toast(uiText('copy.offlineSent', { title: song.title || uiText('setlist.song') }), 4000, 'nod');
+        return;
+      }
+      if (r.status === 409 && r.current) {
+        const t = r.current;
+        if (t.body !== saved) { if (dirty) { showConflict(t); return } setText(t.body) }
+        c.rev = t.rev; ref = { id: t.sheet?.id ?? 0, rev: t.sheet?.rev ?? 0 }; theirs = t.sheet?.chords ?? [];
+        continue;
+      }
+      if (offlineStatus(r.status)) { status(uiText('uiLiedjes.greepWachtOpVerbinding')); return }
+      toast(uiText('uiLiedjes.greepOpslaanLukteNietOffline'), 5000, 'shake'); return;
+    }
+  })().finally(() => { replaying = null });
+  return replaying;
+}
+/** A waiting pick meets a different grip of the band for the same chord: the musician chooses. */
+function askGrips(clash: string[]) {
+  const chords = clash.map(n => showChord(n, notation())).join(', ');
+  status(tr('gripQueue.clash', { chords }), true);
+  actToast(tr('gripQueue.clash', { chords }), [
+    { label: tr('gripQueue.mine'), cls: 'grip-mine', run: () => replayGrips(null, 'mine') },
+    { label: tr('gripQueue.theirs'), cls: 'grip-theirs', run: () => replayGrips(null, clash) },
+  ], 30000, 'shake');
 }
 
 /**
@@ -2455,7 +2544,7 @@ function showConflict(current: Doc, lanes:LaneMerge|null=null) {
 export async function poll() {
   if (document.hidden || !app.me || !$('vSongs').classList.contains('active')) return;
   refreshList();
-  if (cur?.kind !== 'band' || dirty || saving || conflict || viewing || trying) return;
+  if (cur?.kind !== 'band' || dirty || saving || conflict || viewing || trying || replaying || gripsWaiting()) return;
   const c = cur, rev = c.rev, sheetRev = sheet.rev;
   const r = await api<Doc>('GET', `/api/songs/${docId(c)}`);
   if (!r.ok || cur !== c || dirty || saving || viewing || trying || c.rev !== rev || sheet.rev !== sheetRev) return;
@@ -5053,7 +5142,7 @@ function bind() {
     }
     identity = owner(); refreshList(); adoptOldDrafts();
   });
-  addEventListener('online', () => { save(); flushDrafts() });
+  addEventListener('online', () => { save(); void replayGrips(); flushDrafts() });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'songs' || e.topic === 'sheets')) poll() });
 }
 
@@ -5077,7 +5166,31 @@ async function flushDrafts() {
       toast(uiText('copy.offlineSent', {title: r.j.title || uiText('setlist.song')}));
     } else if (r.status === 409) toast(uiText('uiLiedjes.eenOfflineWijzigingBotstMet'), 7000, 'shake');
   }
+  await flushGrips();
   drawList();
+}
+/** Back online: grip picks of songs that are not open (S35), each on the band's
+ *  current grips. A chord someone else changed meanwhile waits; opening the song asks. */
+async function flushGrips() {
+  const prefix = LS_GRIPS();
+  const keys = Object.keys(localStorage).filter(k => k.startsWith(prefix));
+  for (const k of keys) {
+    const id = +k.slice(prefix.length);
+    if (!id || (cur?.kind === 'band' && docId(cur) === id) || prefix !== LS_GRIPS()) continue;
+    const q = load<GripQueue | null>(k, null);
+    if (!q) continue;
+    const g = await api<Doc>('GET', `/api/songs/${id}`, undefined, true);
+    if (!g.ok || g.status !== 200) continue;
+    const theirs = g.j.sheet?.chords ?? [], { chords, clash } = rebaseGrips(theirs, q);
+    if (clash.length) { toast(uiText('uiLiedjes.eenOfflineWijzigingBotstMet'), 7000, 'shake'); continue }
+    if (sameGrips(chords, theirs)) { removeStored(k); continue }
+    const r = await api<Doc>('PUT', `/api/songs/${id}`, { body: g.j.body, base: g.j.rev, sheet: { id: g.j.sheet?.id ?? 0, rev: g.j.sheet?.rev ?? 0, chords }, kind: 'grips' }, true);
+    if (r.ok) {
+      if (load<GripQueue | null>(k, null)?.t === q.t) removeStored(k);
+      const j = band.findIndex(s => s.id === id); if (j >= 0) band[j] = r.j;
+      toast(uiText('copy.offlineSent', { title: r.j.title || uiText('setlist.song') }));
+    } else if (r.status === 409) toast(uiText('uiLiedjes.eenOfflineWijzigingBotstMet'), 7000, 'shake');
+  }
 }
 
 function openFirst(forLayout = false) {
@@ -5113,7 +5226,7 @@ function drawCoEdit() {
 }
 
 export function songBusy(id?:number){
-  return !!(dirty || saving || conflict || trying || viewing || (id && load<Draft|null>(LS_DRAFT()+id,null)));
+  return !!(dirty || saving || conflict || trying || viewing || (id && (load<Draft|null>(LS_DRAFT()+id,null) || load<GripQueue|null>(LS_GRIPS()+id,null))));
 }
 export async function showSongs(id: number | null, following?:()=>boolean) {
   const q0 = new URL(location.href);

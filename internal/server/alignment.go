@@ -49,8 +49,9 @@ func (s *server) alignments(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, list)
 		return
 	}
-	// No general songs event for a timing change. Even the existence of
-	// someone's private recording or draft belongs to that person.
+	// Nobody hears of a failed save. A saved one is announced to those who
+	// can see that timing (alignmentAudience): even the existence of someone's
+	// private recording or draft belongs to that person.
 	liveAudience(w, func(int64) bool { return false })
 	var req struct {
 		Source    string `json:"source"`
@@ -101,7 +102,28 @@ func (s *server) alignments(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		storeErr(w, err)
 	default:
+		s.alignmentAudience(w, r, out)
 		writeJSON(w, 200, out)
+	}
+}
+
+// alignmentAudience announces a saved timing to the members who can see it,
+// so a follower's Meespelen moves to the new clock without a reload: a link
+// on the band's sheet to the band, a take's timing to those who may hear the
+// take, a private round's own draft only to the author's other pages.
+func (s *server) alignmentAudience(w http.ResponseWriter, r *http.Request, a store.Alignment) {
+	m := member(r)
+	switch {
+	case a.Private:
+		liveAudience(w, func(id int64) bool { return id == m.ID })
+	case a.Recording != 0:
+		rec, err := s.st.Recording(r.Context(), m.Workspace.ID, a.Recording)
+		if err != nil {
+			return // keep the default: nobody
+		}
+		liveAudience(w, s.audienceOf(r.Context(), m.Workspace.ID, rec))
+	default:
+		liveAudience(w, nil)
 	}
 }
 
