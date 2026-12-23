@@ -129,7 +129,7 @@ export async function exportAction(b: HTMLElement, r: ExRec, onShort: (r: { id: 
     case 'excancel': if (job) job.cancel = true; return true;
     case 'exshortdel': {
       if (!r.short) return true;
-      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Echt weghalen?'; return true }
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = uiText('uiBand.echtWeghalen'); return true }
       const res = await api('DELETE', `/api/recordings/${r.short.id}`);
       if (!res.ok && res.status !== 404) { toast(uiText('uiOpnames.weghalenLukteNiet')); return true }
       onShort({ id: r.id, short: null }); toast(uiText('uiOpnames.deBandLuistertWeerNaar'));

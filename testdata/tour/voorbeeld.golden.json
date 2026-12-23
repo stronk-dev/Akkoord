@@ -1,0 +1,124 @@
+[
+ {
+  "title": "Zomerregen",
+  "artist": "Voorbeeld",
+  "key": "Am",
+  "tempo": "92",
+  "status": "klaar",
+  "sections": [
+   "Intro",
+   "Couplet 1",
+   "Refrein",
+   "Couplet 2",
+   "Outro"
+  ],
+  "chords": [
+   "Am7",
+   "Dmaj7",
+   "E7sus4",
+   "C",
+   "G/B",
+   "F",
+   "E"
+  ],
+  "warnings": []
+ },
+ {
+  "title": "Kortjakje",
+  "artist": "Traditioneel",
+  "key": "C",
+  "tempo": "160",
+  "status": "klaar",
+  "sections": [
+   "Intro",
+   "Couplet"
+  ],
+  "chords": [
+   "C",
+   "F",
+   "G"
+  ],
+  "warnings": []
+ },
+ {
+  "title": "Oh Susanna",
+  "artist": "Traditioneel",
+  "key": "G",
+  "tempo": "120",
+  "status": "klaar",
+  "sections": [
+   "Intro",
+   "Verse",
+   "Chorus"
+  ],
+  "chords": [
+   "G",
+   "C",
+   "D"
+  ],
+  "warnings": []
+ },
+ {
+  "title": "Nachtbus",
+  "artist": "Voorbeeld",
+  "key": "Em",
+  "tempo": "104",
+  "status": "oefenen",
+  "sections": [
+   "Couplet",
+   "Refrein",
+   "Brug"
+  ],
+  "chords": [
+   "Em",
+   "C",
+   "G",
+   "D",
+   "G/B",
+   "Am7",
+   "Am"
+  ],
+  "warnings": []
+ },
+ {
+  "title": "Fietsen",
+  "artist": "Voorbeeld",
+  "key": "Am",
+  "tempo": "",
+  "status": "uitzoeken",
+  "sections": [
+   "Couplet 1",
+   "Couplet 2",
+   "Refrein"
+  ],
+  "chords": [
+   "Am",
+   "F",
+   "C",
+   "G",
+   "E",
+   "Dm"
+  ],
+  "warnings": []
+ },
+ {
+  "title": "Lantaarn",
+  "artist": "Voorbeeld",
+  "key": "G",
+  "tempo": "",
+  "status": "suggestie",
+  "sections": [
+   "Couplet 1",
+   "Couplet 2",
+   "Refrein"
+  ],
+  "chords": [
+   "G",
+   "C",
+   "Em",
+   "D",
+   "Am"
+  ],
+  "warnings": []
+ }
+]

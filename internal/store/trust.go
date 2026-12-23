@@ -697,6 +697,12 @@ type Report struct {
 	// Notice: sent without an account through /melden (for admins only:
 	// the notifier's name and contact never reach the owner).
 	Notice *PublicNotice `json:"notice,omitempty"`
+	// Plein: said in a plein (the Café included); PleinTitle its name.
+	// Moderators: its moderators answer it (pleinreports.go), so Beheer's
+	// count leaves it out; Beheer may still act on it.
+	Plein      int64  `json:"plein,omitempty"`
+	PleinTitle string `json:"plein_title,omitempty"`
+	Moderators bool   `json:"moderators,omitempty"`
 
 	TargetAccount int64 `json:"-"`
 	TargetMember  int64 `json:"-"`
@@ -713,9 +719,9 @@ func (s *Store) AddReport(ctx context.Context, r Report) (int64, error) {
 		r.Snapshot = []SnapItem{}
 	}
 	snap, _ := json.Marshal(r.Snapshot)
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO reports(reporter_account, reporter_label, kind, target_id, target_account, target_member, target_band, target_label, category, note, snapshot_json, created_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, nullable(r.ReporterAcct), r.Reporter, r.Kind, r.Target, nullable(r.TargetAccount), nullable(r.TargetMember), nullable(r.TargetWS),
-		r.TargetLabel, r.Category, r.Note, string(snap), s.clock())
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO reports(reporter_account, reporter_label, kind, target_id, target_account, target_member, target_band, target_label, category, note, snapshot_json, created_at, plein_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, nullable(r.ReporterAcct), r.Reporter, r.Kind, r.Target, nullable(r.TargetAccount), nullable(r.TargetMember), nullable(r.TargetWS),
+		r.TargetLabel, r.Category, r.Note, string(snap), s.clock(), nullable(r.Plein))
 	if err != nil {
 		return 0, err
 	}
@@ -723,13 +729,14 @@ func (s *Store) AddReport(ctx context.Context, r Report) (int64, error) {
 }
 
 const reportCols = `r.id, r.kind, r.target_id, r.target_label, coalesce(w.name, ''), r.reporter_label, r.category, r.note, r.snapshot_json, r.state, r.decided_by,
-	coalesce(r.decided_at, 0), r.created_at, coalesce(r.target_account, 0), coalesce(r.target_member, 0), coalesce(r.target_band, 0), coalesce(r.reporter_account, 0)`
+	coalesce(r.decided_at, 0), r.created_at, coalesce(r.target_account, 0), coalesce(r.target_member, 0), coalesce(r.target_band, 0), coalesce(r.reporter_account, 0),
+	coalesce(r.plein_id, 0), coalesce((SELECT CASE WHEN p.id = (SELECT plein_id FROM cafe) THEN 'Café' ELSE p.title END FROM pleinen p WHERE p.id = r.plein_id), ''), ` + pleinHandledSQL
 
 func (s *Store) scanReport(ctx context.Context, row interface{ Scan(...any) error }) (Report, error) {
 	var r Report
 	var snap string
 	if err := row.Scan(&r.ID, &r.Kind, &r.Target, &r.TargetLabel, &r.TargetBand, &r.Reporter, &r.Category, &r.Note, &snap, &r.State, &r.DecidedBy,
-		&r.DecidedAt, &r.At, &r.TargetAccount, &r.TargetMember, &r.TargetWS, &r.ReporterAcct); err != nil {
+		&r.DecidedAt, &r.At, &r.TargetAccount, &r.TargetMember, &r.TargetWS, &r.ReporterAcct, &r.Plein, &r.PleinTitle, &r.Moderators); err != nil {
 		return r, err
 	}
 	json.Unmarshal([]byte(snap), &r.Snapshot)
@@ -741,6 +748,9 @@ func (s *Store) scanReport(ctx context.Context, row interface{ Scan(...any) erro
 		r.FrozenUntil = s.FrozenUntil(ctx, r.TargetAccount)
 	}
 	r.Hidden = s.ModHidden(ctx, r.Kind, r.Target)
+	if r.Plein != 0 && !r.Hidden { // a moderator's hide in the plein
+		s.DB.QueryRowContext(ctx, `SELECT hidden_at IS NOT NULL FROM messages WHERE id = ?`, r.Target).Scan(&r.Hidden)
+	}
 	if r.TargetWS != 0 {
 		r.BandState = s.BandStatusOf(ctx, r.TargetWS).State
 	}
@@ -784,10 +794,10 @@ func (s *Store) ReportByID(ctx context.Context, id int64) (Report, error) {
 	return r, err
 }
 
-// OpenReports counts the queue.
+// OpenReports counts beheer's queue: open, and not answered by a plein's moderators.
 func (s *Store) OpenReports(ctx context.Context) int {
 	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM reports WHERE state = 'open'`).Scan(&n)
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM reports r WHERE r.state = 'open' AND NOT `+pleinHandledSQL).Scan(&n)
 	return n
 }
 

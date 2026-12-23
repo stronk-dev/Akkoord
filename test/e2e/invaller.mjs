@@ -112,6 +112,14 @@ try {
   const bandView = JSON.stringify((await call(L, 'GET', `/api/planner/events/${ev.id}/invaller`)).j.requests);
   check(!/bezet|Uilen|Koperkapel|Sanne|Kees/.test(bandView), 'the band: no "bezet", no band, no names before a Kan', bandView);
 
+  // Gevraagd worden has its own place (Scene → Voor jou): the card page only points there (P0-30).
+  for (const w of [1440, 390]) {
+    await K.size(w, w === 390 ? 844 : 900);
+    await K.go('/ik/muzikantkaart');
+    check(await K.until(`const p=document.getElementById('mkAsked');return !!p&&!p.hidden&&p.textContent.includes('Een band vraagt of je kunt invallen')&&!!p.querySelector('a[href="/scene"]')&&p.querySelector('a').offsetHeight>=44`, 8000),
+      `${w}: Muzikantkaart points to the waiting question in Voor jou`, await K.ev(`return document.getElementById('mkAsked')?.outerHTML.slice(0,300)`));
+  }
+  await shots(K, 'asked', '#mkAsked');
   // ---------- Kees: the question ----------
   await K.size(390, 844);
   await K.click('#noticeBtn');
@@ -163,7 +171,7 @@ try {
   await shots(L, 'jamcall', '#scCall');
   await L.ev(`document.querySelector('#scCall [data-sc=call][data-inst=drums]').click()`);
   check(await toast(L, /Oproep verstuurd: drums/), 'Oproep sent');
-  check(await L.until(`return !!document.querySelector('#scCall button[disabled]')&&document.querySelector('#scCall').textContent.includes('drums gedaan')`), 'one call per instrument: "Oproep: drums gedaan"');
+  check(await L.until(`return !!document.querySelector('#scCall button[aria-disabled=true][data-tip]:not([disabled])')&&document.querySelector('#scCall').textContent.includes('drums gedaan')`), 'one call per instrument: "Oproep: drums gedaan"');
   await D.go('/scene');
   check(await D.until(`const q=document.querySelector('#ivQs .ivq');return q&&q.textContent.includes('Jam-oproep')&&q.querySelector('h3').textContent.startsWith('Speel je mee')&&q.textContent.includes('Eén nummer per keer.')`), 'Dirk: the jam card, with the house rules');
   await shots(D, 'jamquestion', '#ivQuestions');
@@ -207,6 +215,57 @@ try {
   await L.ev(`document.querySelector('${post}').click()`);
   check(await L.until(`const p=document.querySelector('#pkPost');return location.pathname.includes('/scene/prikbord/')&&p?.textContent.includes('Invaller gezocht')&&!p.textContent.includes('Het Hok')`), 'one tap opens the Gezocht without the private venue');
 
+  // ---------- Vrij voor invalwerk (E94): Kees marks days, Lars finds him by date ----------
+  // Journey (Kees, 390): avatar → Ik → Muzikantkaart → Van/Tot → Toevoegen. Lars (1440): Scene → Muzikanten → Vrij op.
+  const F1 = date(4), F2 = date(5), F3 = date(6);
+  const cardOf = async p => (await call(p, 'GET', '/api/muzikanten')).j.find(c => c.id === kc);
+  check(!(await cardOf(L)).free, 'off by default: no free days on Kees\'s card');
+  await K.size(390, 844);
+  await K.go('/ik/muzikantkaart');
+  check(await K.until(`return !!document.getElementById('ivFreeForm')&&!document.getElementById('ivFreeAdd').disabled&&!!document.getElementById('ivFreeEmpty')`), 'Kees (390): Vrij voor invalwerk under the list, empty, ready');
+  await K.ev(`document.getElementById('ivFree').scrollIntoView({block:'center'})`);
+  await sleep(200);
+  check(await K.ev(`const f=document.getElementById('ivFreeForm');return [...f.querySelectorAll('input,button')].every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.height>=44})&&document.documentElement.scrollWidth<=innerWidth+1`), '390: the date fields and Toevoegen fit, 44 px high');
+  await K.ev(`const f=document.getElementById('ivFreeForm');f.elements.from.value='${F1}';f.elements.to.value='${F3}';f.requestSubmit()`);
+  check(await toast(K, /Bewaard/), 'Toevoegen: saved');
+  check(await K.until(`return document.querySelectorAll('#ivFreeList li').length===1`), 'one row: the range');
+  check((await call(K, 'POST', '/api/planner/events', { day: F2, part: 'avond', kind: 'repetitie', state: 'optie' })).status === 201, 'Koperkapel plans something on the middle day');
+  await K.go('/ik/muzikantkaart');
+  check(await K.until(`const r=document.querySelector('#ivFreeList li');return r&&r.textContent.includes('1 dag bezet')&&!r.textContent.includes('Koperkapel')`), 'Kees: "1 dag bezet: die zien bands niet", never the band',
+    await K.ev(`return document.getElementById('ivFree')?.textContent.replace(/\\s+/g,' ')`));
+  await shots(K, 'vrij', '#ivFree');
+  const seen = (await cardOf(L)).free ?? [];
+  check(seen.join() === [F1, F3].join(), 'Lars gets only the marked days still free', seen);
+  for (const w of [1440, 390]) {
+    await L.size(w, w === 390 ? 844 : 1000);
+    await L.go('/scene/muzikanten');
+    check(await L.until(`const c=document.querySelector('#mkList .mkcard[data-card="${kc}"] .mkfree');return c&&c.dataset.free==='${F1},${F3}'&&c.textContent.includes('Vrij voor invalwerk')`), `${w}: Kees\'s card says when he is free for dep work`);
+    check(!(await L.ev(`return /bezet|Koperkapel/.test(document.querySelector('#mkList .mkcard[data-card="${kc}"]').textContent)`)), `${w}: never bezet or his band`);
+    const pickDay = d => L.ev(`const i=document.querySelector('#mkViews [name=free]');i.value='${d}';i.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await L.until(`const i=document.querySelector('#mkViews [name=free]'),r=i?.getBoundingClientRect();return r&&r.right<=innerWidth+1&&r.height>=44&&document.documentElement.scrollWidth<=innerWidth+1`), `${w}: the Vrij op filter fits`);
+    await pickDay(F1);
+    check(await L.until(`return !!document.querySelector('#mkList .mkcard[data-card="${kc}"]')`), `${w}: Vrij op the first day: Kees is there`);
+    if (w === 1440) await shots(L, 'vrijop', '#mkViews');
+    await pickDay(F2);
+    check(await L.until(`return !document.querySelector('#mkList .mkcard[data-card="${kc}"]')`), `${w}: Vrij op the booked day: Kees is not`);
+  }
+  await L.go('/scene/muzikanten');
+  check(await L.until(`const i=document.querySelector('#mkViews [name=free]');return i&&i.value===''&&!!document.querySelector('#mkList .mkcard[data-card="${kc}"]')`), 'the date is not kept as a saved filter');
+  // Asking from his page: the gig on a free day is picked and marked.
+  const evF = (await call(L, 'POST', '/api/planner/events', { day: F3, part: 'avond', kind: 'optreden', start: '21:00', state: 'bevestigd' })).j;
+  await L.size(1440, 1000);
+  await L.go(`/scene/muzikanten/${kc}`);
+  check(await L.until(`return document.querySelector('#mpPage .mkfree')?.dataset.free==='${F1},${F3}'`), 'his page shows the same days');
+  await L.click('#mpInval');
+  check(await L.until(`const s=document.querySelector('#mpInvalForm [name=event]');return s&&s.value==='${evF.id}'&&s.selectedOptions[0].textContent.includes('vrij voor invalwerk')`), 'Vragen om in te vallen: the gig on his free day is picked and marked',
+    await L.ev(`return document.querySelector('#mpInvalForm [name=event]')?.textContent`));
+  await L.ev(`document.querySelector('#mpInvalForm [type=button]').click()`);
+  // Removable at once.
+  await K.ev(`document.querySelector('#ivFreeList [data-free-del]').click()`);
+  check(await toast(K, /Weggehaald/), 'Kees removes the range at once');
+  check(await K.until(`return !!document.getElementById('ivFreeEmpty')`), 'the list is empty again');
+  check(!(await cardOf(L)).free, 'Lars no longer sees any day');
+
   // Accept the first, paid offer: the personal date link admits Kees at once (DESIGN §6.1, E16),
   // no request and no number check; the band's lids may still refuse for 24 hours.
   const info = (await call(K, 'GET', '/api/invites/'+link.split('/i/')[1])).j;
@@ -222,5 +281,50 @@ try {
   await shots(L, 'proposal', '#potForm');
   check(await L.ev(`const f=document.querySelector('#potForm');f.elements.event.value='${ev2.id}';f.elements.event.dispatchEvent(new Event('change',{bubbles:true}));
     return f.elements.event.value==='${ev2.id}'&&f.elements.split.value==='equal'&&[...f.querySelectorAll('[data-fee]')].every(el=>!el.value)`), 'changing to an unpaid date leaves no fee filled in');
+
+  // ---------- Invalwerk (E92): Kees's own jobs, fee and paid; nobody else sees them ----------
+  // Journey 1440: Ik (1) → the Invalwerk row of Overzicht (2) → Betaald (3). The gig came by itself, with the offered fee.
+  const fits = p => p.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('ikDeps').scrollWidth<=document.getElementById('ikDeps').clientWidth+1`);
+  await K.size(1440, 900);
+  await K.go('/ik');
+  check(await K.until(`const d=document.getElementById('ovDeps');return d&&d.textContent.includes('Invalwerk')&&d.textContent.includes('nog één klus te gaan')`, 10000), 'Ik → Overzicht: the Invalwerk row, one job to come',
+    await K.ev(`return document.getElementById('ovDeps')?.textContent.replace(/\\s+/g,' ')`));
+  await K.click('#ovDeps');
+  const kRow = `#dpComing .dprow`;
+  check(await K.until(`const r=document.querySelector('${kRow}');return location.pathname.endsWith('/ik/invalwerk')&&r&&r.textContent.includes('De Wolven')&&r.textContent.includes('De Vorst')&&r.textContent.includes('€ 125,50')&&r.textContent.includes('via Akkoord')`, 10000),
+    'the gig of De Wolven is there by itself: date, band, place, the offered € 125,50, via Akkoord', await K.ev(`return document.getElementById('ikDeps')?.textContent.replace(/\\s+/g,' ').slice(0,400)`));
+  check(await K.ev(`return !document.querySelector('#ikDeps a[href^="http"]')&&!/iban|tikkie|betaalverzoek/i.test(document.getElementById('ikDeps').textContent)&&document.getElementById('ikDeps').textContent.includes('geen band of beheerder ziet dit')`), 'no payment link; it says only Kees sees it');
+  check(await fits(K), '1440: Invalwerk fits');
+  await shots(K, 'invalwerk', '#ikDeps');
+  await K.click(`${kRow} [data-dp=paid]`);
+  check(await K.until(`return !!document.querySelector('#dpPaid .dprow [data-dp=paid][aria-pressed=true]')&&!document.querySelector('#dpComing')`), 'Betaald: one tap, the job moves under Betaald');
+  // His own amount: the band's figure stays as a hint.
+  await K.click('#dpPaid .dprow [data-dp=edit]');
+  await K.until(`return !!document.querySelector('#dpForm [name=fee]')`);
+  await K.ev(`const f=document.getElementById('dpForm');f.elements.fee.value='140';f.elements.note.value='Plus reiskosten';f.requestSubmit()`);
+  check(await K.until(`const r=document.querySelector('#dpPaid .dprow');return r&&r.textContent.includes('€ 140,00')&&r.textContent.includes('de band noteerde € 125,50')&&r.textContent.includes('Plus reiskosten')`), 'his own amount and note; the band\'s figure as a hint');
+
+  // Journey 390: avatar (1) → Ik (2) → the Invalwerk row (3) → Klus toevoegen (4) → Opslaan (5): a job of a band off Akkoord.
+  await K.size(390, 844);
+  await K.go('/ik');
+  check(await K.until(`const r=document.querySelector('#ikSecs a[data-tab=invalwerk]');return r?.offsetWidth>0&&r`), '390: Invalwerk is a row of the section list');
+  check(await K.ev(`return !document.getElementById('ovDeps')?.offsetWidth`), '390: no second Invalwerk row under the list');
+  await K.ev(`document.querySelector('#ikSecs a[data-tab=invalwerk]').click()`);
+  check(await K.until(`return location.pathname.endsWith('/ik/invalwerk')&&document.getElementById('ikBack').offsetWidth>0&&!!document.querySelector('#ikDeps [data-dp=new]')`), '390: the row opens Invalwerk with "‹ Ik"');
+  await K.click('#ikDeps [data-dp=new]');
+  await K.until(`return !!document.querySelector('#dpForm [name=day]')`);
+  await K.ev(`const f=document.getElementById('dpForm');f.elements.day.value='${date(-40)}';f.elements.band.value='Partyband Polder';f.elements.place.value='Zeist';f.elements.fee.value='180';f.requestSubmit()`);
+  check(await K.until(`const r=document.querySelector('#dpOpen .dprow');return r&&r.textContent.includes('Partyband Polder')&&r.textContent.includes('€ 180,00')&&r.textContent.includes('zelf toegevoegd')
+    &&document.getElementById('dpOpenSum').textContent.includes('€ 180,00')&&document.getElementById('dpOpenSum').textContent.includes('Partyband Polder')`), '390: the job off Akkoord, still to receive, in the summary');
+  check(await fits(K), '390: Invalwerk fits');
+  await shots(K, 'invalwerk-own', '#ikDeps');
+  await K.size(1280, 900);
+
+  // Nobody else: Lars (a lid of De Wolven) has no Invalwerk and nothing of Kees's.
+  check(((await call(L, 'GET', '/api/me/invalwerk')).j?.jobs ?? [1]).length === 0, 'Lars: his own Invalwerk is empty; he never sees Kees\'s');
+  const keesJob = (await call(K, 'GET', '/api/me/invalwerk')).j.jobs.find(j => j.band === 'Partyband Polder');
+  check((await call(L, 'PUT', `/api/me/invalwerk/${keesJob.id}`, { paid: true })).status === 404, 'Lars cannot change Kees\'s job');
+  const pot = JSON.stringify((await call(L, 'GET', `/api/pot?year=${DAY.slice(0,4)}`)).j);
+  check(!pot.includes('Partyband') && !pot.includes('reiskosten'), 'the band\'s Pot holds nothing of Kees\'s ledger');
   finish();
 } catch (e) { finish(e) }

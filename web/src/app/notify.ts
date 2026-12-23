@@ -24,7 +24,7 @@ export const NOTIFY_KINDS: [string, string, string][] = uiTable(() => ([
   ['talk', uiText('uiIk.berichtenAanJou'), uiText('uiIk.eenBerichtInEenGesprek')],
   ['mededeling', uiText('uiIk.mededelingenVanJeBand'), uiText('uiIk.eenBandlidWilDatIedereen')],
   ['requests', uiText('uiIk.invalverzoekenEnBeschikbaarheidsvragen'), uiText('uiIk.ookLiedjesOpJeLeerlijst')],
-  ['events', uiText('uiIk.optredenOfRepetitieVerplaatstOf'), ''],
+  ['events', uiText('uiIk.optredenOfRepetitieVerplaatstOf'), uiText('uiIk.ookAlsJeBandLiveGaat')],
   // A date ask, Kun je? (E13, band leader 22 Dec 2026: on by default), with Kan and Kan niet in the notice.
   ['datum', uiText('uiIk.kunJeOpEenDatum'), uiText('uiIk.eenNieuweRepetitieOfAfspraak')],
   ['reminders', uiText('uiIk.herinneringenVanJeBand'), uiText('uiIk.alsJeNogNietHebt')],
@@ -264,14 +264,15 @@ export function notifyHtml(): string {
 // (this device: open tab and push share one choice; e-mail per account),
 // with "Zoals standaard" on top. The bell itself always lists everything.
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(k => b.includes(k));
-const short: Record<string, string> = uiTable(() => ({ talk: 'vermeldingen', mededeling: 'mededelingen', requests: 'verzoeken', events: 'verplaatst', datum: 'datumvragen', reminders: 'herinneringen', wbw: uiText('uiIk.wieBetaaldeWat'), volgen: 'volgen', beheer: 'serverpunten' }));
+// The two kinds the device column leaves out by default, in the reader's language.
+const short = { get reminders() { return uiText('set.ntReminders') }, get volgen() { return uiText('set.ntFollow') } };
 
 /** The value of the Wat komt waar row: "Dit apparaat 4 · e-mail 2". */
 export function gridSummary(): string {
   if (!app.me) return '';
   const p = pref(), m = mailColumn();
   const dev = !supported() ? uiText('uiIk.apparaatKanNiet') : p.on && permission() === 'granted' ? `${uiText('set.deviceTag')} ${visible(p.kinds).length}` : uiText('uiIk.ditApparaatUit');
-  const mail = !m ? '' : !m.verified ? uiText('uiIk.eMailGeenAdres') : `e-mail ${visible(m.kinds).length}`;
+  const mail = !m ? '' : !m.verified ? uiText('uiIk.eMailGeenAdres') : `${uiText('tune.mail')} ${visible(m.kinds).length}`;
   return [dev, mail].filter(Boolean).join(' · ');
 }
 
@@ -284,16 +285,16 @@ export function notifyGridHtml(): string {
     : devOn ? `<span class="small">${uiText('uiBeheer.aan')}</span>`
     : `<span class="small">${uiText('uiShell.uit')}</span> <button type="button" class="sm" data-ntgo>${uiText('uiIk.aanzetten')}</button>`;
   const mailHead = !m ? '' : m.verified ? `<span class="small ntaddr" title="${esc(m.address)}">${esc(m.address)}</span>` : `<a class="small" href="/ik/account#aMail">${uiText('uiIk.adresToevoegen')}</a>`;
-  const std = (col: 'device' | 'mail', ok: boolean, can: boolean) => ok ? `<span class="ntstd">${icon('check')} ja</span>`
-    : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="${uiAttribute('uiIk.terugNaarStandaard')} ${col === 'device' ? uiText('uiIk.opDitApparaat') : 'per e-mail'}">${uiText('uiIk.herstel')}</button>`;
+  const std = (col: 'device' | 'mail', ok: boolean, can: boolean) => ok ? `<span class="ntstd">${icon('check')} ${uiText('common.yes').toLowerCase()}</span>`
+    : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="${uiAttribute('uiIk.terugNaarStandaard')} ${col === 'device' ? uiText('uiIk.opDitApparaat') : uiText('set.mailRow').toLowerCase()}">${uiText('uiIk.herstel')}</button>`;
   const cell = (attr: string, k: string, l: string, on: boolean, can: boolean, where: string) =>
-    `<td><input type="checkbox" ${attr}="${k}"${on ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(l)} ${where}"></td>`;
+    `<td><label class="ntcell"><input type="checkbox" ${attr}="${k}"${on ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(l)} ${where}"></label></td>`;
   return `<table class="ntgrid" id="ntGrid"${devOn ? '' : ' data-devoff="1"'}>
     <thead><tr><th scope="col" class="ntk"><span class="small">${uiText('firstday.type')}</span></th><th scope="col">${uiText('set.device')}<br>${devHead}</th>${m ? `<th scope="col">E-mail<br>${mailHead}</th>` : ''}</tr></thead>
     <tbody><tr class="ntdef"><th scope="row" class="ntk">${uiText('uiIk.zoalsStandaard')}<span class="small">${uiText('uiIk.apparaatAllesBehalve')} ${short.reminders} ${uiText('uiBeheer.en')} ${short.volgen}.${m ? ` ${uiText('uiIk.eMailVerplaatstEnVragen')}` : ''}</span></th>
       <td>${std('device', sameSet(visible(p.kinds), visible(DEVICE_DEFAULT)), supported())}</td>${m ? `<td>${std('mail', sameSet(visible(m.kinds), MAIL_DEFAULT), m.verified)}</td>` : ''}</tr>
     ${shownKinds().map(([k, l, h]) => `<tr data-ntrow="${k}"><th scope="row" class="ntk">${esc(l)}${h ? `<span class="small">${esc(h)}</span>` : ''}</th>
-      ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), uiText('uiIk.opDitApparaat'))}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, 'per e-mail') : ''}</tr>`).join('')}</tbody></table>
+      ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), uiText('uiIk.opDitApparaat'))}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, uiText('set.mailRow').toLowerCase()) : ''}</tr>`).join('')}</tbody></table>
     <p class="small ntfoot">${icon('bell')} ${uiText('uiIk.deBelInAkkoordToont')} ${devOn ? '' : uiText('uiIk.ditApparaatStaatUitJe')}</p>`;
 }
 
@@ -325,13 +326,15 @@ export function wireNotify(root: HTMLElement, redraw: () => void, refreshDevices
 .ntgrid .ntk{text-align:left;font-weight:500;width:auto;padding-left:0}
 .ntgrid .ntk .small{display:block;font-weight:400;margin-top:2px}
 .ntgrid input{width:22px;height:22px;margin:0}
+.ntgrid .ntcell{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;cursor:pointer}
 .ntgrid .ntdef{background:color-mix(in srgb,var(--line) 35%,transparent)}.ntgrid .ntdef .ntk{padding-left:6px}
 .ntgrid .ntstd{display:inline-flex;gap:3px;align-items:center;color:var(--mut);font-size:13px}
 .ntgrid .ntaddr{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
 .ntgrid[data-devoff] td:nth-child(2) input{opacity:.45}
 .ntgrid thead button{margin-top:4px}
 .ntfoot{display:flex;gap:6px;align-items:flex-start;margin:8px 0 0}
-@media(max-width:480px){.ntgrid thead th{width:82px;font-size:13px}.ntgrid{font-size:13px}}`;
+/* A phone: the column's name on one line, its state below it and Aanzetten under that (F23: at 82 px "Dit apparaat" broke over two lines beside a squeezed button). */
+@media(max-width:480px){.ntgrid thead th{width:100px;font-size:13px}.ntgrid thead th:not(.ntk){white-space:nowrap}.ntgrid thead th .sm{display:block;margin:4px auto 0;white-space:normal}.ntgrid{font-size:13px}}`;
     document.head.append(s);
   }
   root.addEventListener('change', async e => {

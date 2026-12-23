@@ -186,11 +186,11 @@ func TestLessonBriefLink(t *testing.T) {
 // id, never the token or the ref (which seeds the scat); left out when the
 // server has no report form.
 func TestLessonBriefReportLink(t *testing.T) {
-	page := lessonPage(lessonView{Band: "B", Until: "x", Report: "/melden?lesbrief=abc123"})
+	page := lessonPage(textFor("nl"), nil, lessonView{Band: "B", Until: "x", Report: "/melden?lesbrief=abc123"}, "/lesbrief/tok")
 	if !strings.Contains(page, `<a href="/melden?lesbrief=abc123">Probleem melden</a>`) {
 		t.Fatalf("report link missing:\n%s", page)
 	}
-	if page := lessonPage(lessonView{Band: "B", Until: "x"}); strings.Contains(page, "melden") {
+	if page := lessonPage(textFor("nl"), nil, lessonView{Band: "B", Until: "x"}, "/lesbrief/tok"); strings.Contains(page, "melden") {
 		t.Fatalf("report link without a form:\n%s", page)
 	}
 	ts, st := setup(t)
@@ -457,7 +457,7 @@ func TestLessonPractice(t *testing.T) {
 	// Zo zien leerlingen het: the page before it is shared, players on the member's own route.
 	var pv struct{ HTML string }
 	want(t, a.do("POST", base+"/voorbeeld", mk(task, nil), &pv), 200)
-	if !strings.Contains(pv.HTML, "<h2>Oefenen voor "+nlLongDay(day)+"</h2>") || !strings.Contains(pv.HTML, `src="/api/recordings/`+itoa(own)+`/audio"`) ||
+	if !strings.Contains(pv.HTML, "<h2>Oefenen voor "+textFor("nl").When(day)+"</h2>") || !strings.Contains(pv.HTML, `src="/api/recordings/`+itoa(own)+`/audio"`) ||
 		strings.Contains(pv.HTML, "vlinderkoorts") || strings.Contains(pv.HTML, "Oefentake") {
 		t.Fatalf("preview:\n%s", pv.HTML)
 	}
@@ -480,7 +480,7 @@ func TestLessonPractice(t *testing.T) {
 	page := get("", 200)
 	prac := page[strings.Index(page, `<section class="practice"`):]
 	prac = prac[:strings.Index(prac, "</section>")]
-	for _, w := range []string{"<h2>Oefenen voor " + nlLongDay(day) + "</h2>", "<b>3. Kadelicht</b>", "Gitaar · Refrein · 3 keer · 80 bpm",
+	for _, w := range []string{"<h2>Oefenen voor " + textFor("nl").When(day) + "</h2>", "<b>3. Kadelicht</b>", "Gitaar · Refrein · 3 keer · 80 bpm",
 		`src="/lesbrief/` + strings.TrimPrefix(link.Path, "/lesbrief/") + `/opname/1"`, `href="#lied-2"`} {
 		if !strings.Contains(prac, w) {
 			t.Fatalf("practice lacks %q:\n%s", w, prac)
@@ -521,7 +521,7 @@ func TestLessonPractice(t *testing.T) {
 		want(t, c.do("PUT", base+"/"+link.Ref+"/oefenen", body, nil), status)
 	}
 	put(a, map[string]any{"for": day, "rev": p.Rev - 1, "practice": []any{}}, 409) // the panel looked at an older setlist
-	put(a, map[string]any{"for": day, "rev": p.Rev, "practice": []any{task}}, 400)  // item 2 is another song now
+	put(a, map[string]any{"for": day, "rev": p.Rev, "practice": []any{task}}, 400) // item 2 is another song now
 	want(t, a.do("GET", base, nil, &p), 200)
 	task["item"] = 1
 	task["take"] = second
@@ -562,7 +562,7 @@ func TestLessonPractice(t *testing.T) {
 	yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
 	st.DB.Exec(`UPDATE lesson_brief_links SET practice_for = ? WHERE ref = ?`, yesterday, link.Ref)
 	page = get("", 200)
-	if strings.Contains(page, "Oefenen voor") || !strings.Contains(page, "<h2>Oefenlijst van de les van "+nlLongDay(yesterday)+"</h2>") || !strings.Contains(page, "Die les is geweest") {
+	if strings.Contains(page, "Oefenen voor") || !strings.Contains(page, "<h2>Oefenlijst van de les van "+textFor("nl").When(yesterday)+"</h2>") || !strings.Contains(page, "Die les is geweest") {
 		t.Fatalf("past list:\n%s", page)
 	}
 

@@ -1,6 +1,6 @@
 import { t as uiText } from './i18n.ts';
 import { api, band, full, load, owner, removeStored, store, toast } from './core.ts';
-import { changeFor, localOverlay, replaceLocal, sameSource, type PendingWork } from '../music/workedits.ts';
+import { changeFor, dropFirst, localOverlay, replayWork, sameSource, type PendingWork } from '../music/workedits.ts';
 import type { WorkItem } from '../music/practice.ts';
 
 const queueKey=()=> 'akkoord.work.'+band()+'.'+owner();
@@ -22,37 +22,29 @@ function persist(q:PendingWork[]) {
   return store(queueKey(),q);
 }
 
+/** Replay the queue. A song or sheet that left the band drops its edits and
+ * tells the member once; the rest of the queue still goes. Returns the last
+ * item back (or true) when the queue emptied, otherwise null, and the tokens
+ * of the dropped edits. */
 async function flush(current:string, q:PendingWork[]) {
-  let last:WorkItem|true|null=null;
-  while(q.length&&permitted()&&current===queueKey()){
-    const op=q[0];
-    const r=await api<{item:WorkItem|null;band?:boolean}>('POST','/api/practice/work/sync',op.edit,true);
-    if(!permitted()||current!==queueKey())return null;
-    if(!r.ok){
-      if(r.status===0||r.status>=500)break;
-      if(r.status===401||r.status===403||r.status===404&&r.j?.band===false) {
-        removeStored(current);
-        return null;
-      }
-      blocked=op.edit.token;
-      break;
-    }
-    blocked='';
-    q.shift();
-    last=r.j.item??true;
-    if(op.edit.action==='add'&&r.j.item)replaceLocal(q,op.local,r.j.item.id);
-    if(!persist(q)){toast(uiText('uiLiedjes.opslagVolProbeerHetOpnieuw'));return null}
-  }
-  return q.length?null:last;
+  const alive=()=>permitted()&&current===queueKey();
+  const r=await replayWork(q,e=>api<{item:WorkItem|null;band?:boolean}>('POST','/api/practice/work/sync',e,true),alive,persist);
+  if(r.gone.length&&alive())toast(uiText(r.gone.some(g=>g.kind==='song')?'uiLiedjes.werklijstLiedjeWeg':'uiLiedjes.werklijstGrepenWeg'));
+  const gone=new Set(r.gone.map(g=>g.token));
+  if(r.stop==='forget'){removeStored(current);return {result:null,gone}}
+  if(r.stop==='full')toast(uiText('uiLiedjes.opslagVolProbeerHetOpnieuw'));
+  if(r.stop==='conflict')blocked=q[0].edit.token;
+  else if(r.stop==='done')blocked='';
+  return {result:r.stop==='done'?r.last:null,gone};
 }
 
 export const syncWork=(discard=false)=>locked(async()=>{
   const q=pending();
   if(discard&&q.length&&q[0].edit.token===blocked) {
-    q.shift();blocked='';
+    dropFirst(q);blocked=''; // with the edits that only made sense after it
     if(!persist(q))return null;
   }
-  const result=await flush(queueKey(),q);
+  const {result}=await flush(queueKey(),q);
   if(result||discard)await api('GET','/api/practice',undefined,true);
   return result;
 });
@@ -67,8 +59,9 @@ export function changeWork(items:WorkItem[],method:string,path:string,body?:unkn
     const op={edit,created,local:-(Date.now()*1024+(bytes[0]%1024)),collection};
     q.push(op);
     if(!persist(q)){toast(uiText('uiLiedjes.opslagVolDeWijzigingIs'));return null}
-    const result=await flush(key,q);
+    const {result,gone}=await flush(key,q);
     if(!permitted()||queueKey()!==key)return null;
+    if(gone.has(token))return false; // told in flush: the song or sheet left the band
     if(result){
       // Refresh the member-scoped offline copy after a successful write.
       void api('GET','/api/practice',undefined,true);

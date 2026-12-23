@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // Data rights and operator pages (DESIGN §6.5 decisions, §6.7).
@@ -87,6 +88,8 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 		"spotify": first(x.Docs["spotify"]), "spotify_playlists": x.Docs["spotify_playlists"],
 		// The personal agenda feed: when the link was made; never the link.
 		"agenda_feed": first(x.Docs["agenda_feed"]),
+		// The own account number (E53), when the person added one; only here, never in a band export.
+		"rekeningnummer": first(x.Docs["bank_account"]),
 	})
 	o.json("bands.json", x.Docs["memberships"])
 	o.json("liedjes.json", songs)
@@ -95,18 +98,22 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("beschikbaarheid.json", x.Docs["availability"])
 	o.json("collecties.json", x.Docs["collecties"])
 	o.json("inkt.json", x.Docs["ink"])
+	o.json("eigen-aantekeningen.json", map[string]any{"inkt": x.Docs["ink_private"], "kanttekeningen": x.Docs["margin_notes"], "na_vertrek": x.Docs["own_notes_left"]})
 	o.json("opnames.json", x.Docs["recordings"])
 	o.json("spullen.json", map[string]any{"beheer": x.Docs["gear"], "geleend": x.Docs["gear_loans"]})
 	o.json("beoordelingen.json", x.Docs["take_ratings"])
 	o.json("fotos-en-videos.json", x.Docs["media"])
 	o.json("eigen-opnames.json", x.Docs["card_recordings"])
 	o.json("muzikantkaart.json", x.Docs["musician_card"])
-	o.json("muzikantpagina.json", map[string]any{"instellingen": first(x.Docs["musician_page"]), "uitgaven": x.Docs["card_releases"], "berichten": x.Docs["card_posts"], "gevolgd": x.Docs["card_follows"], "bewaard": x.Docs["release_saves"], "vermeldingen": x.Docs["release_credits"]})
+	o.json("muzikantpagina.json", map[string]any{"instellingen": first(x.Docs["musician_page"]), "uitgaven": x.Docs["card_releases"], "berichten": x.Docs["card_posts"], "gevolgd": x.Docs["card_follows"], "bewaard": x.Docs["release_saves"], "geluisterd": x.Docs["release_listened"], "vermeldingen": x.Docs["release_credits"]})
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
-	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
+	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "vrij": x.Docs["invaller_free"], "antwoorden": x.Docs["invaller_answers"]})
+	o.json("invalwerk.json", x.Docs["invalwerk"])
 	o.json("nummers-die-ik-ken.json", x.Docs["tunebook"])
 	o.json("jamvergelijkingen.json", x.Docs["jam_comparisons"])
 	o.json("tips.json", map[string]any{"schakelaar": first(x.Docs["moment_switch"]), "getoond": x.Docs["moment_cards"], "niet_nu": x.Docs["moment_mutes"]})
+	o.json("rondleiding.json", map[string]any{"hoofdstukken": x.Docs["tour_progress"], "uitleg_gezien": x.Docs["help_seen"], "regel_op_vandaag": x.Docs["tour_line"]})
+	o.json("uitleg.json", map[string]any{"instelling": first(x.Docs["help_setting"]), "geopend": x.Docs["help_seen"]})
 	if err := o.close(); err != nil {
 		slog.Error("my export", "account", m.Account, "err", err)
 	}
@@ -123,7 +130,10 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        (alleen naam en datums), je apparaten (alleen het
                        soort browser en datums) en je instellingen.
   bands.json           je bands: naam, soort (lid, invaller, aanhang),
-                       instrument, rollen, wanneer je erbij kwam of wegging.
+                       instrument, rollen, wanneer je erbij kwam of wegging,
+                       wanneer je de band laatst opende en op welke dagen
+                       de andere leden een melding kregen dat je stil was
+                       geworden (niet wie).
   liedjes.json         elke versie van een liedje die jij opsloeg, met het
                        bestand onder liedjes/<band>/<titel>/<versie>.txt.
   berichten.json       de berichten die jij schreef in Overleg.
@@ -135,6 +145,10 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   inkt.json            wat je zelf in liedjes tekende (je inktlaag), per
                        band en titel: streken bij de namen van de delen,
                        nooit de tekst van het liedje.
+  eigen-aantekeningen.json  wat alleen jij ziet: je privé-inkt en je eigen
+                       kanttekeningen, per band en titel, met de regels in
+                       de versie waar ze bij horen. Onder na_vertrek staat
+                       wat je meenam uit een band waar je niet meer in zit.
   spullen.json         wat je beheert en je eigen leenaanvragen als vast lid.
   beoordelingen.json   je beoordelingen en notities per take, met elke
                        wijziging. 1 = Goed, 2 = Matig, 3 = Weg ermee,
@@ -156,9 +170,14 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        aanvinkte, en met wie het van beide kanten kwam.
                        Nooit wie jou aanvinkte als jij dat niet deed.
   invallen.json        de invallerlijst: voor welke instrumenten je aanstaat
-                       (en last-minute), en je antwoorden op invalvragen en
+                       (en last-minute), de dagen die je zelf vrij gaf voor
+                       invalwerk, en je antwoorden op invalvragen en
                        jam-oproepen zolang die vraag loopt. Of je vrij was
-                       wordt nergens bewaard.
+                       wordt verder nergens bewaard.
+  invalwerk.json       je klussen als invaller (Ik → Invalwerk): datum,
+                       band, partij, plek, de gage van de band en je eigen
+                       bedrag, of je ze op Betaald zette en je notitie.
+                       Alleen van jou: geen band of beheerder ziet dit.
   nummers-die-ik-ken.json
                        je eigen lijst op de Muzikantkaart (titel en
                        artiest). Uitkomsten van vergelijkingen worden
@@ -169,6 +188,14 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   tips.json            "Tips op het juiste moment": of de schakelaar aan
                        staat, welke tips je kreeg en wat je ermee deed, en
                        welke soorten je met Niet nu stilzette.
+  rondleiding.json     de rondleiding: welke hoofdstukken je deed, waar je
+                       stopte, bij welke plekken de uitleg al openging, en
+                       per band of je de regel op Vandaag wegklikte.
+                       De voorbeelden uit de rondleiding worden nergens
+                       bewaard.
+  uitleg.json          "Uitleg bij het eerste bezoek": of het aan staat, en
+                       bij welke plekken de uitleg vanzelf openging (alleen
+                       de naam van de plek en wanneer).
   profiel/             je profielfoto per band.
 
 Niet bewaard en dus ook niet hier: e-mail, telefoonnummer, locatie, IP-
@@ -438,15 +465,14 @@ func (s *server) adminPolicy(w http.ResponseWriter, r *http.Request) {
 
 // ---------- server health ----------
 
-// Version is stamped at build time (-ldflags "-X …/server.Version=…");
-// without it the VCS revision Go records is used.
-var Version = ""
-
 var started = time.Now()
 
+// appVersion is the version stamped at build time (version.Version, from
+// deploy/version.sh: the release tag in a release), the same as /healthz;
+// a plain go build falls back to the VCS revision Go records.
 func appVersion() string {
-	if Version != "" {
-		return Version
+	if version.Version != "dev" && version.Version != "" {
+		return version.Version
 	}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		rev, dirty := "", false
@@ -482,44 +508,102 @@ const backupStale = 36 * time.Hour
 
 // backupTruth is the one answer to "is there a recent backup of this
 // server?" (DESIGN §9, One backup truth). Beheer → Server, the attention
-// list on Overzicht, the operator's notices and the hand-over check all read
-// it. A machine with the duty Backups (class:backups) wins; otherwise the
+// list on Overzicht, Basis in Server inrichten, the operator's notices and
+// the hand-over check all read it. The backups Akkoord makes itself count:
+// every chosen target (a folder on this server, the S3 bucket, each
+// machine with the duty Backups) must be recent, and one that cannot be
+// reached counts as stale at once (Backups as a policy). Without any, the
 // operator's stamp file (-backup-stamp) speaks for their own backup job.
+// Whichever it is, the backup counts only once an admin confirmed the
+// recovery sheet: without the keys outside the database no backup opens.
 type backupTruth struct {
-	Configured bool   // a machine holds backups, or a stamp file is set
-	OnMachine  bool   // the machine with class:backups is the source
-	Machine    string // that machine's name
+	Configured bool   // a target is chosen, or a stamp file is set
+	OnMachine  bool   // a machine with class:backups is a target
+	Machine    string // those machines' names
+	Folder     string // the backup folder on this server, when set
+	S3         string // the bucket and prefix, when S3 is a target
+	Copies     int    // how many targets are chosen
+	Away       string // the first target that cannot be reached now (its name)
+	AwayKind   string // and its kind: folder, s3 or machine
 	At, Age    int64  // the last good backup (unix s) and its age (s); 0: none
-	Stale      bool   // older than StaleAfter, or never
+	Stale      bool   // a target older than StaleAfter, never, or unreachable
 	Missing    bool   // no backup at all yet (no snapshot, no stamp file)
 	StaleAfter int64  // seconds
-	Bytes      int64  // the last machine snapshot's size
-	Error      string // the machine's last error code
+	Bytes      int64  // the last snapshot's size
+	Error      string // an unreachable target's code first, then any error
+	Sheet      bool   // the recovery sheet of the current backup.key is confirmed (recovery.go)
 }
 
 // need is what the operator must do: "none" (no backup set up), "stale"
-// (set up, but old or never ran) or "" (in order).
+// (set up, but old or never ran), "sheet" (the recovery sheet of the
+// current backup.key is not confirmed, E20) or "" (in order).
 func (b backupTruth) need() string {
 	switch {
 	case !b.Configured:
 		return "none"
 	case b.Stale || b.Missing:
 		return "stale"
+	case !b.Sheet:
+		return "sheet"
 	}
 	return ""
 }
 
 func (s *server) backupTruth(ctx context.Context) backupTruth {
-	if s.backups != nil && s.classHolder("backups") != "" {
-		b := s.backupState(ctx)
-		out := backupTruth{Configured: true, OnMachine: true, Machine: b.Name, StaleAfter: b.StaleAfter, Stale: b.Stale, Error: b.Error}
-		if b.Good == 0 {
+	out := s.backupSources(ctx)
+	if out.Configured {
+		out.Sheet = s.recoveryConfirmed(ctx)
+	}
+	return out
+}
+
+func (s *server) backupSources(ctx context.Context) backupTruth {
+	var b backupStatus
+	if s.backups != nil {
+		b = s.backupState(ctx)
+	}
+	var targets []targetStatus
+	if b.Folder != nil {
+		targets = append(targets, *b.Folder)
+	}
+	if b.S3 != nil {
+		targets = append(targets, *b.S3)
+	}
+	targets = append(targets, b.Machines...)
+	if len(targets) > 0 {
+		out := backupTruth{Configured: true, StaleAfter: b.StaleAfter, Copies: len(targets)}
+		var names []string
+		var lastAt int64
+		for _, t := range targets {
+			name := t.Name
+			switch t.Kind {
+			case kindFolder:
+				out.Folder, name = t.Path, t.Path
+			case kindS3:
+				out.S3, name = t.Where, "S3"
+			default:
+				out.OnMachine = true
+				names = append(names, t.Name)
+			}
+			out.Stale = out.Stale || t.Stale
+			if unreachable(t.Error) && out.Away == "" {
+				out.Away, out.AwayKind, out.Error = name, t.Kind, t.Error
+			}
+			if out.Error == "" {
+				out.Error = t.Error
+			}
+			// The last good backup is the newest of any target; it is
+			// missing only when no target has one.
+			out.At = max(out.At, t.Good)
+			if t.Last != nil && t.Good >= lastAt {
+				out.Bytes, lastAt = t.Last.Bytes, t.Good
+			}
+		}
+		out.Machine = strings.Join(names, ", ")
+		if out.At == 0 {
 			out.Missing, out.Stale = true, true
 		} else {
-			out.At, out.Age = b.Good, max(s.now().Unix()-b.Good, 0)
-		}
-		if b.Last != nil {
-			out.Bytes = b.Last.Bytes
+			out.Age = max(s.now().Unix()-out.At, 0)
 		}
 		return out
 	}
@@ -538,9 +622,21 @@ func (s *server) backupTruth(ctx context.Context) backupTruth {
 // backupHealth is backupTruth as Beheer → Server shows it.
 func (s *server) backupHealth(ctx context.Context) map[string]any {
 	b := s.backupTruth(ctx)
-	out := map[string]any{"configured": b.Configured, "stale_after": b.StaleAfter}
-	if b.OnMachine {
-		out["machine"], out["stale"], out["error"] = b.Machine, b.Stale, b.Error
+	out := map[string]any{"configured": b.Configured, "stale_after": b.StaleAfter, "recovery": b.Sheet}
+	if b.Copies > 0 {
+		out["stale"], out["error"], out["copies"] = b.Stale, b.Error, b.Copies
+		if b.OnMachine {
+			out["machine"] = b.Machine
+		}
+		if b.Folder != "" {
+			out["folder"] = b.Folder
+		}
+		if b.S3 != "" {
+			out["s3"] = b.S3
+		}
+		if b.Away != "" {
+			out["away"], out["away_kind"] = b.Away, b.AwayKind
+		}
 		if b.Bytes > 0 {
 			out["bytes"] = b.Bytes
 		}
@@ -614,10 +710,23 @@ func (s *server) adminHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	backup := s.backupHealth(ctx)
+	// The running version's admin note and the earlier ones, embedded in
+	// the binary (internal/version/adminnotes.md).
+	notes, err := version.ParseAdminNotes(version.AdminNotesFile)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	own, earlier := version.NotesFor(appVersion(), notes)
+	if earlier == nil {
+		earlier = []version.AdminNote{}
+	}
 	health := map[string]any{
+		"notes":   map[string]any{"own": own, "earlier": earlier},
 		"version": appVersion(), "go": strings.TrimPrefix(goVersion(), "go"), "started": started.Unix(), "uptime": int64(time.Since(started).Seconds()),
 		"db": db, "recordings": rec, "media": med, "bands": usage, "backup": backup,
 		"open_problems": s.st.OpenProblems(ctx), "ffmpeg": s.ffEnabled(),
+		"version_check": s.versionView(ctx),
 	}
 	if s.stems != nil {
 		health["stems"], health["stems_worker"] = s.stems.observation(s)

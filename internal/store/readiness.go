@@ -96,6 +96,23 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 	if ev == nil {
 		return nil, nil
 	}
+	return s.readinessOf(ctx, m, ev)
+}
+
+// ReadinessFor: the same readiness for one appointment of the band (the
+// gig's own page, I09: *Klaar voor {dag}?* sits on top of the gig). nil when
+// the band has no such rehearsal or gig, or it is cancelled.
+func (s *Store) ReadinessFor(ctx context.Context, m Member, id int64) (*Readiness, error) {
+	evs, err := s.events(ctx, `e.workspace_id = ? AND e.id = ? AND e.state != 'geschrapt' AND e.kind IN ('optreden', 'repetitie')`, m.Workspace.ID, id)
+	if err != nil || len(evs) == 0 {
+		return nil, err
+	}
+	return s.readinessOf(ctx, m, &evs[0])
+}
+
+func (s *Store) readinessOf(ctx context.Context, m Member, ev *Event) (*Readiness, error) {
+	ws := m.Workspace.ID
+	var err error
 	out := &Readiness{CrewOpen: []string{}, Event: ReadyEvent{ID: ev.ID, Day: ev.Day, Part: ev.Part, Kind: ev.Kind, State: ev.State,
 		Start: ev.Start, Place: ev.Place, Setlist: ev.Setlist, SetlistName: ev.SetlistName}}
 
@@ -160,6 +177,12 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 		default:
 			answered[a.Member] = false
 		}
+	}
+	// A band of one (E95): her date counts as covered until she answers
+	// otherwise herself (quorum.ts withSoleLid; nobody asks her, askOpen).
+	if one := SoleLid(ms); one != 0 && !answered[one] {
+		answered[one], answer[one] = true, "kan"
+		out.Avail.Kan++
 	}
 	for id := range player {
 		if !answered[id] && expected[id] {

@@ -59,7 +59,7 @@ function base(): Place[] {
     { title: t('bandset.learn'), where: band, href: '/band/leerlijst', words: keywords('uiScene.leerlijstLerenNieuweNummers') },
     { title: t('bandtab.podium'), where: band, href: '/band/podiumplan', words: 'podiumplan stage plot inputlijst stageplot podium' },
     { title: t('bandtab.spullen'), where: band, href: '/band/spullen', words: 'spullen lenen uitlenen uitleen apparatuur inventaris versterker terugbrengen' },
-    { title: t('bandtab.pot'), where: band, href: '/band/pot', words: 'pot geld kas kosten saldo' },
+    { title: t('bandtab.pot'), where: band, href: '/band/geld', words: 'pot geld kas kosten saldo' },
     { title: t('bandset.stats'), where: band, href: '/band/statistiek', words: 'statistiek stats cijfers jaar' },
     { title: t('rail.ik'), where: page, href: '/ik', words: keywords('uiScene.ikOverzichtMijMijnBands') },
     { title: t('ov.editProfile'), where: set, href: '/ik/profiel', words: keywords('uiScene.profielNaamFotoRollenInstrumenten') },
@@ -69,7 +69,8 @@ function base(): Place[] {
     { title: t('ik.tabInvite'), where: ik, href: '/ik/uitnodigen', words: keywords('uiScene.uitnodigenMuzikantUitnodigingLinkVriend') },
     { title: t('firstsub.list'), where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart#invallerlijst', words: 'invaller beschikbaar last-minute' },
     { title: t('firstbook.heading'), where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart', words: 'repertoire lijst covers' },
-    { title: t('ik.tabWbw'), where: ik, href: '/ik/wiebetaaldwat', words: keywords('uiScene.wieBetaaldeWatWbwKosten') },
+    { title: t('ik.tabWbw'), where: ik, href: '/ik/geld', words: keywords('uiScene.wieBetaaldeWatWbwKosten') },
+    { title: t('dep.title'), where: ik, href: '/ik/invalwerk', words: keywords('dep.search') },
     { title: t('talk.contactRequests'), where: P(t('rail.overleg'), t('talk.inbox')), href: '/overleg/inbox#pvIn', words: 'contactverzoeken verzoeken beantwoorden accepteren negeren koffie' },
     { title: t('ik.tabPrivacy'), where: set, href: '/ik/privacy', words: 'privacy blokkeren geblokkeerd vindbaar' },
     { title: t('menu.account'), where: set, href: '/ik/account', words: keywords('uiScene.accountInloggenWachtwoordPasskeySleutel') },
@@ -86,14 +87,17 @@ function base(): Place[] {
     { title: t('set.mailNotifyH'), where: meld, href: '/ik/instellingen#meldingen', at: '#ikMail', words: 'meldingen per e-mail mail email e-mail afmelden uitschrijven' },
     { title: t('set.mailH'), where: acc, href: '/ik/account', at: '#aMail', words: 'e-mailadres mail email e-mail adres herstellen inloggen' },
     { title: t('set.tipsRow'), where: meld, href: '/ik/instellingen#meldingen', at: '[data-field=moments]', words: 'tips momentkaarten' },
+    { title: t('help.setting'), where: meld, href: '/ik/instellingen#meldingen', at: '[data-field=help]', words: t('help.button') },
     { title: t('uiScene.installerenAlsApp'), where: dev, href: '/ik/instellingen#dit-apparaat', words: 'app beginscherm installeren homescreen ipad iphone android' },
     { title: t('set.tune'), where: t('rail.oefenen'), href: '/oefenen', at: '#prTune', words: keywords('uiScene.stemmenStemapparaatTunerStemmen') },
   ];
 }
 
-let extra: () => Place[] = () => [];
-/** The settings list of Ik → Instellingen adds its fields (ik.ts). */
-export function registerPlaces(p: Place[] | (() => Place[])) { extra = typeof p === 'function' ? p : () => p }
+const providers = new Map<string, () => Place[]>();
+const extra = () => [...providers.values()].flatMap(f => f());
+/** More places, one list per source: the settings list of Ik → Instellingen adds its fields
+ *  (ik.ts), Hulp its chapters and explanations (hulp.ts). The same key replaces its list. */
+export function registerPlaces(p: Place[] | (() => Place[]), key = 'ik') { providers.set(key, typeof p === 'function' ? p : () => p) }
 
 export const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9#♯♭ ]+/g, ' ');
 

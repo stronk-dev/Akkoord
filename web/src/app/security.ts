@@ -412,7 +412,7 @@ const CSS = `
 #secAlerts p{margin:0;overflow-wrap:anywhere}
 #secAlerts .row{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 #secList .grant p{margin:4px 0 0}
-#secAlerts button.danger,#secList button.danger{background:var(--acc);color:#fff;border-color:var(--acc)}
+#secAlerts button.danger,#secList button.danger{background:var(--action);color:#fff;border-color:var(--action)}
 #aSignin #pkList{display:grid;gap:6px}
 #reauthDlg details{margin:6px 0}
 @media(max-width:700px){#secAlerts{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));left:8px;right:8px;width:auto}}

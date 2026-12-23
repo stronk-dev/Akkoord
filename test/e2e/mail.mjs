@@ -10,6 +10,10 @@
 // headers); the link in its footer switches that kind off. Every mail is
 // also branded HTML (test/e2e/eml.mjs), rendered at 600 and 390 px, dark and
 // with images blocked; Beheer shows a sample in a sandboxed iframe. 1440 and 390 px.
+// Volgen per e-mail: a fan without an account follows the band from its
+// public page on a phone, confirms from the mail, gets one mail when a gig
+// goes public (RFC 8058 headers) and unsubscribes with one click, which
+// deletes the address; the band sees only the count in Band → Bandpagina.
 // usage: node test/e2e/mail.mjs <baseURL> <newWolven> <directWolven> <directWolven> <bin> <db> <mail dir>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, mkdirSync } from 'node:fs';
@@ -100,7 +104,7 @@ try {
   await A.until(`const f=document.getElementById('admMailDomain');if(!f)return false;f.elements.selector.value='nergens';f.requestSubmit();return true`);
   check(await A.until(`return document.querySelector('#admMailDomainOut [data-check=dkim]')?.dataset.state==='missing'`, 8000), 'an unknown selector: DKIM Ontbreekt');
   check(await A.until(`const f=document.querySelector('#admMailUse fieldset');return f&&!f.disabled`), 'after the test, the uses can be switched on');
-  for (const name of ['notices', 'digest', 'recovery', 'organisers']) { // a live admin event may redraw the tab in between: wait for the box
+  for (const name of ['notices', 'digest', 'recovery', 'organisers', 'fans']) { // a live admin event may redraw the tab in between: wait for the box
     const change = await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');
       if(!c||c.matches(':disabled'))return false;
       if(c.checked)return {already:true};
@@ -120,6 +124,9 @@ try {
   j = await A.until(`${journey.replace('return j&&', 'return j&&j.dataset.state===\'aan\'&&')}`);
   check(j?.state === 'aan', 'Server inrichten: E-mail now reads Aan', j);
 
+  // Someone reads organiser requests (E59): the admin also mediates on this server.
+  const adminAcct = (await call(A, 'GET', '/api/me')).j?.account;
+  check((await call(A, 'PUT', `/api/admin/accounts/${adminAcct}/mediator`, { on: true })).status === 204, 'setup: a Bemiddelaar on the server');
   // The organiser has no account. A scanner GET is insufficient, and
   // the mail never carries the request code, phone number or wishes.
   const guest=await newPage(BASE);
@@ -182,7 +189,7 @@ try {
   check(await L.ev(`return /Nooit songteksten/.test(document.getElementById('ikMail').textContent)`), 'it says mails never hold lyrics or message text');
   await L.ev(`const c=document.querySelector('#ntGrid [data-mailkind=talk]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`return (await (await fetch('/api/mail')).json()).kinds.includes('talk')`), 'Overleg switched on');
-  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=mail]')&&/e-mail 4/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel for e-mail, the row says e-mail 4');
+  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=mail]')&&/e-mail 4/i.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel for e-mail, the row says e-mail 4');
   if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-1440.png')) }
   await L.size(390, 844); await sleep(300);
   check(await L.ev(`return document.documentElement.scrollWidth<=390`), 'Instellingen fits at 390 px');
@@ -253,5 +260,79 @@ try {
   const lAfter = (await call(L, 'GET', '/api/mail')).j;
   check(lAfter.address === 'lars@voorbeeld.nl' && lAfter.verified, 'aanhang: only his own address changed; Lars keeps his');
   check((await call(J, 'GET', '/api/songs')).status === 403, 'aanhang: the songs stay closed');
+  // ---------- Volgen per e-mail: a fan without an account ----------
+  execFileSync('sqlite3', [DB, "UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Anna')"]);
+  const pageOn = await call(A, 'PUT', '/api/band/page', { public: { on: true, bio: true, gigs: true } });
+  const slug = pageOn.j?.public?.slug;
+  check(pageOn.status === 200 && !!slug, 'the band has a public page', pageOn.status);
+  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const publicGig = async (n, place) => {
+    const ev = (await call(A, 'POST', '/api/planner/events', { day: day(n), part: 'avond', kind: 'optreden', start: '20:30', place })).j;
+    return (await call(A, 'PUT', `/api/band/page/gigs/${ev?.id}`, { public: true })).status === 204;
+  };
+  check(await publicGig(9, 'Café De Oude Haven'), 'a public gig before the fan follows');
+  const F = await newPage(BASE);
+  await F.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', acceptLanguage: 'nl' });
+  await F.size(390, 844);
+  await F.send('Page.navigate', { url: BASE + '/p/' + slug });
+  await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgForm')`);
+  check(await F.ev(`return document.getElementById('volgJump')?.offsetWidth>0&&document.getElementById('volgJump').getAttribute('href')==='#volgen'`), 'the band page offers Volg per e-mail at the top');
+  check(await F.ev(`return document.documentElement.scrollWidth<=390&&/release|optreden/.test(document.getElementById('volgen').textContent)`), 'the follow box fits at 390 px and says what comes by mail');
+  if (SHOTS) { await F.ev(`document.getElementById('volgen').scrollIntoView()`); await F.shot(join(SHOTS, 'follow-form-390.png')) }
+  await F.ev(`document.getElementById('volgAddr').value='fan@voorbeeld.nl';document.getElementById('volgForm').requestSubmit()`);
+  check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgSent')`, 8000), 'sent: the page says to confirm from the mail');
+  if (SHOTS) await F.shot(join(SHOTS, 'follow-sent-390.png'));
+  const fanConfirm = await mailTo('fan@voorbeeld.nl', m => !!linkIn(m, '/m/volg/'));
+  check(!!fanConfirm && /De Wolven/.test(fanConfirm.subject) && !fanConfirm.hdr('List-Unsubscribe'), 'a confirm mail names the band and has nothing to unsubscribe from yet', fanConfirm?.subject);
+  check(!!fanConfirm && brandProblems(fanConfirm, BASE).length === 0, 'the confirm mail is branded with only this server\'s links', fanConfirm && brandProblems(fanConfirm, BASE));
+  check(await open(F, linkIn(fanConfirm, '/m/volg/')) === 'ask', 'the confirm link asks first (mail scanners only GET)');
+  await F.ev(`document.querySelector('#mailPage button').click()`);
+  check(await F.until(`return document.getElementById('mailPage')?.dataset.state==='volgt'`, 8000), 'one tap: the fan follows the band');
+  if (SHOTS) await F.shot(join(SHOTS, 'follow-confirmed-390.png'));
+  const countIs = async n => {
+    await A.go('/band/bandpagina');
+    return A.until(`const b=document.querySelector('#bpFollowBlk [data-follow-count]');return !!b&&b.dataset.followCount==='${n}'&&!document.getElementById('bpFollowBlk').textContent.includes('@')`, 10000);
+  };
+  await A.size(1440, 1000);
+  check(await countIs(1), 'Band → Bandpagina shows 1 follower by mail, never the address');
+  if (SHOTS) { await A.ev(`document.getElementById('bpFollowBlk').scrollIntoView()`); await A.shot(join(SHOTS, 'follow-count-1440.png')) }
+  check(await publicGig(12, 'Zaal Het Podium'), 'a new public gig');
+  const news = await mailTo('fan@voorbeeld.nl', m => !!linkIn(m, '/m/volg-stop/'), 30000);
+  check(!!news && /Zaal Het Podium/.test(news.text) && !/Oude Haven/.test(news.text) && /De Wolven/.test(news.subject), 'one mail with the new gig only', news?.subject);
+  check(!!news && /^<https?:\/\/.*\/m\/volg-stop\/.*>$/.test(news.hdr('List-Unsubscribe')) && news.hdr('List-Unsubscribe-Post') === 'List-Unsubscribe=One-Click', 'RFC 8058 one-click unsubscribe headers', news?.head);
+  check(!!news && brandProblems(news, BASE).length === 0 && /\/m\/volg-stop\//.test(news.html), 'the news mail is branded, its footer has the stop link', news && brandProblems(news, BASE));
+  const one = await fetch(news.hdr('List-Unsubscribe').slice(1, -1), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
+  check(one.ok && execFileSync('sqlite3', [DB, "SELECT count(*) FROM mail_follows WHERE lower(address)='fan@voorbeeld.nl'"], { encoding: 'utf8' }).trim() === '0', 'one click from the mail program deletes the address', one.status);
+  await A.size(390, 844);
+  check(await countIs(0), 'the band sees 0 followers at 390 px');
+
+  // ---------- the band's own switch: "Fans kunnen ons volgen per e-mail" ----------
+  const followSwitch = `#bpFollowBlk input[data-show="follow"]`;
+  // The switch itself, not a notice over it, is what a tap at its centre hits.
+  const switchReachable = () => A.until(`document.querySelector('#secAlerts [data-kind=admin_granted] button')?.click();
+    const c=document.querySelector('${followSwitch}');if(!c)return false;c.closest('label').scrollIntoView({block:'center'});
+    const r=c.getBoundingClientRect();return c.closest('label').contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`, 8000);
+  const switchSaved = on => A.until(`const c=document.querySelector('${followSwitch}');if(!c||c.disabled||c.checked!==${on})return false;
+    return fetch('/api/band/page').then(r=>r.json()).then(d=>d.page.public.follow===${on})`, 10000);
+  check(await A.ev(`const c=document.querySelector('${followSwitch}');return !!c&&c.checked&&c.closest('label').offsetWidth>0
+    &&c.closest('label').textContent.includes('Fans kunnen ons volgen per e-mail')&&document.documentElement.scrollWidth<=390`), 'at 390 px Bandpagina has the switch Fans kunnen ons volgen per e-mail, on by default');
+  check(await switchReachable(), 'at 390 px nothing covers the switch');
+  await A.ev(`document.querySelector('${followSwitch}').click()`);
+  check(await switchSaved(false), 'one tap at 390 px switches it off for the band');
+  check(await A.until(`const n=document.querySelector('#bpFollowBlk [data-follow-off]');return !!n&&n.offsetWidth>0`), 'the block says the form is off and who follows keeps following');
+  if (SHOTS) { await switchReachable(); await A.shot(join(SHOTS, 'follow-switch-off-390.png')) }
+  await F.send('Page.navigate', { url: BASE + '/p/' + slug });
+  check(await F.until(`return document.readyState==='complete'&&!!document.querySelector('h1')&&!document.getElementById('volgForm')&&!document.getElementById('volgJump')`, 8000), 'the fan no longer sees Volg per e-mail on the band page');
+  const refused = await fetch(BASE + '/p/' + slug + '/volgen', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'address=fan2%40voorbeeld.nl' });
+  check(refused.status === 404, 'a posted form is refused while the band said no', refused.status);
+  await A.size(1440, 1000);
+  await A.go('/band/bandpagina');
+  check(await A.until(`const c=document.querySelector('${followSwitch}');return !!c&&!c.checked&&c.closest('label').offsetWidth>0`, 10000), 'at 1440 px the switch shows off');
+  check(await switchReachable(), 'at 1440 px nothing covers the switch');
+  if (SHOTS) await A.shot(join(SHOTS, 'follow-switch-off-1440.png'));
+  await A.ev(`document.querySelector('${followSwitch}').click()`);
+  check(await switchSaved(true), 'at 1440 px the band switches it on again');
+  await F.send('Page.navigate', { url: BASE + '/p/' + slug });
+  check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgForm')&&!!document.getElementById('volgJump')`, 8000), 'the form is back on the band page');
   finish();
 } catch (e) { finish(e) }

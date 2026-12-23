@@ -34,7 +34,7 @@ const CSS = `
 .rplead{margin:0;color:var(--mut);font-size:13px;line-height:1.5}
 .rpsw{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);cursor:pointer;min-height:48px}
 .rpsw>span{display:grid;gap:2px;min-width:0}.rpsw b{font-weight:600;font-size:14.5px;line-height:1.3}.rpsw .small{color:var(--mut);font-size:12.5px;line-height:1.4}
-.rpsw.dim{cursor:default}.rpsw.dim>span{opacity:.6}
+.rpsw.dim{cursor:default}.rpsw.dim>span{color:var(--mut)}
 input.rptg{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:26px;margin:0;border-radius:999px;background:color-mix(in srgb,var(--mut) 38%,transparent);position:relative;cursor:pointer;transition:background .15s}
 input.rptg::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .15s}
 input.rptg:checked{background:var(--sup)}input.rptg:checked::after{transform:translateX(18px)}

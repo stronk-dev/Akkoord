@@ -5,9 +5,11 @@ import { storedInstrument } from './instpick.ts';
 import { esc, settings, setSetting } from './core.ts';
 import { viewSwitch, type Located } from './regionmap.ts';
 
+const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` };
+
 export const subLabel = /(?:^|\s)#invaller(?=\s|$)/i;
 
-type Entry = Located & { instruments?: string[]; availability?: string };
+type Entry = Located & { instruments?: string[]; availability?: string; free?: string[] };
 
 export function guide<T extends Entry>(box: HTMLElement, list: HTMLElement, entries: T[], musicians: boolean, draw: (results: T[]) => void) {
   const regions = new Map<string, string>(), instruments = new Map<string, string>();
@@ -21,12 +23,15 @@ export function guide<T extends Entry>(box: HTMLElement, list: HTMLElement, entr
     ${musicians ? `<select aria-label="${esc(tx('firstguide.instrument'))}" name="instrument"><option value="">${tx('firstguide.instAll')}</option>${options(instruments)}</select>` : ''}
     <select aria-label="${esc(tx('firstsub.region'))}" name="region"><option value="">${tx('firstguide.regAll')}</option>${options(regions)}</select>
     ${musicians ? `<label class="check"><input type="checkbox" name="sub"> ${tx('firstguide.sub')}</label>` : ''}
+    ${musicians && entries.some(e => e.free?.length) ? `<label class="guidefree">${tx('firstguide.freeOn')} <input type="date" name="free" min="${esc(today())}"></label>` : ''}
     <button class="sm" type="button" hidden>${tx('firstguide.reset')}</button>
   </div><div class="guideviews"></div>`;
   const filters = box.querySelector<HTMLElement>('.guidefilters')!;
   const region = filters.querySelector<HTMLSelectElement>('[name=region]')!;
   const instrument = filters.querySelector<HTMLSelectElement>('[name=instrument]');
   const sub = filters.querySelector<HTMLInputElement>('[name=sub]');
+  // Vrij voor invalwerk (E94): a day, never remembered (a stale date is no saved filter).
+  const free = filters.querySelector<HTMLInputElement>('[name=free]');
   const reset = filters.querySelector('button')!;
   const saved = settings.musiciansFilter;
   const area = (musicians ? saved : settings.bandsFilter)?.region;
@@ -35,15 +40,16 @@ export function guide<T extends Entry>(box: HTMLElement, list: HTMLElement, entr
   if (sub) sub.checked = saved?.sub === true;
 
   function update(save: boolean) {
-    const place = region.value, inst = instrument?.value || '', standIn = !!sub?.checked;
-    reset.hidden = !place && !inst && !standIn;
+    const place = region.value, inst = instrument?.value || '', standIn = !!sub?.checked, day = free?.value || '';
+    reset.hidden = !place && !inst && !standIn && !day;
     if (save) {
       if (musicians) setSetting('musiciansFilter', { region: place, instrument: inst, sub: standIn });
       else setSetting('bandsFilter', { ...settings.bandsFilter, region: place });
     }
     const matches = entries.filter(e => (!place || e.region === place)
       && (!inst || e.instruments?.some(i => i.toLowerCase() === inst))
-      && (!standIn || subLabel.test(e.availability || '')));
+      && (!standIn || subLabel.test(e.availability || ''))
+      && (!day || !!e.free?.includes(day)));
     viewSwitch(box.querySelector<HTMLElement>('.guideviews')!, matches, (mode, area) => {
       list.classList.toggle('guideboard', mode === 'bord');
       draw(area ? matches.filter(e => e.region === area) : matches);
@@ -54,6 +60,7 @@ export function guide<T extends Entry>(box: HTMLElement, list: HTMLElement, entr
     region.value = '';
     if (instrument) instrument.value = '';
     if (sub) sub.checked = false;
+    if (free) free.value = '';
     update(true);
     (instrument ?? region).focus();
   };

@@ -22,7 +22,7 @@ import (
 type Notice struct {
 	Credit     int64    `json:"credit,omitempty"`
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag | invullen
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag | invullen | fotos | stil
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -47,30 +47,41 @@ type Notice struct {
 	Request    int64    `json:"request,omitempty"`    // approval: the tier request; scene-inval: the invaller request
 	Instrument string   `json:"instrument,omitempty"` // scene-inval: the instrument asked for
 	Subject    string   `json:"subject,omitempty"`    // approval: who would get the tier
+	SubjectID  int64    `json:"subject_id,omitempty"` // stil (drift.go): the quiet member, whose card the notice opens
 	Tier       string   `json:"tier,omitempty"`       // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`    // approval: a new member waiting to get in
 	OneLid     bool     `json:"one_lid,omitempty"`    // approval: Subject asks to switch "Een tweede lid keurt goed" off
 	For        string   `json:"for,omitempty"`        // aanvraag (personal.go): the name on the personal invite
 	Until      int64    `json:"until,omitempty"`      // aanvraag: Toch weigeren is possible until (unix s)
 	Refuser    string   `json:"refuser,omitempty"`    // aanvraag: the lid who refused (What "geweigerd")
+	Seat       bool     `json:"seat,omitempty"`       // aanvraag: they claimed an existing seat (seatclaim.go)
 	Event      int64    `json:"event,omitempty"`      // scene notices (social.go): the event
 	What       string   `json:"what,omitempty"`       // scene notices: what happened (going, waitlist, moved, cancelled…); event: moved | cancelled
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
-	Post       int64    `json:"post,omitempty"`       // scene notices of the prikbord: the post
-	PlanLabel  string   `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
-	Page       string   `json:"page,omitempty"`       // release: the release's page
-	Plein      int64    `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
-	PleinTitle string   `json:"plein_title,omitempty"`
+	// A moved event (kind event, what moved): where it is now, read from the
+	// event itself, so the bell, push and mail say the new day, time and place.
+	NewDay     string `json:"new_day,omitempty"`
+	NewPart    string `json:"new_part,omitempty"`
+	NewStart   string `json:"new_start,omitempty"`
+	NewPlace   string `json:"new_place,omitempty"`
+	Post       int64  `json:"post,omitempty"`       // scene notices of the prikbord: the post
+	PlanLabel  string `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
+	Page       string `json:"page,omitempty"`       // release: the release's page
+	Plein      int64  `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
+	PleinTitle string `json:"plein_title,omitempty"`
 	// Follow notices (scene-release, scene-post; following.go): the owner
 	// to stop following (a band, or a Muzikantkaart's id) and whether the
 	// person still follows it. The digest: Nieuw van wie je volgt.
-	FollowBand int64        `json:"follow_band,omitempty"`
-	FollowCard int64        `json:"follow_card,omitempty"`
-	Following  bool         `json:"following,omitempty"`
-	Lines      []FollowLine `json:"lines,omitempty"`
-	Release    int64        `json:"-"` // scene-release: its latest live release
-	stream     int64        // private link target, never a playback grant
-	detail     string       // scene-release: the releases it tells of (JSON ids)
+	FollowBand int64 `json:"follow_band,omitempty"`
+	FollowCard int64 `json:"follow_card,omitempty"`
+	Following  bool  `json:"following,omitempty"`
+	// OwnBand: a live notice of the person's own band (lid or invaller):
+	// it falls under "events", on by default, not under "volgen".
+	OwnBand bool         `json:"own_band,omitempty"`
+	Lines   []FollowLine `json:"lines,omitempty"`
+	Release int64        `json:"-"` // scene-release: its latest live release
+	stream  int64        // private link target, never a playback grant
+	detail  string       // scene-release: the releases it tells of (JSON ids)
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
@@ -322,11 +333,12 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(bm.display_name, ''), coalesce(bw.name, ''),
 		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL,
 		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.recording_id, 0), msg.at, coalesce(n.tier_request_id, 0),
-		coalesce(n.event_id, 0), n.day, n.what
+		coalesce(n.event_id, 0), n.day, n.what, coalesce(ev.day, ''), coalesce(ev.part, ''), coalesce(ev.start, ''), coalesce(ev.place, '')
 		FROM notices n LEFT JOIN members bm ON bm.id = n.by_member LEFT JOIN workspaces bw ON bw.id = bm.workspace_id
+		LEFT JOIN events ev ON ev.id = n.event_id AND n.kind = 'event' AND ev.workspace_id = ?
 		LEFT JOIN spaces sp ON sp.id = n.space_id LEFT JOIN messages msg ON msg.id = n.message_id
 		LEFT JOIN band_connections bc ON bc.id = n.connection_id LEFT JOIN workspaces fw ON fw.id = bc.from_ws
-		WHERE n.member_id = ?`+filter+` ORDER BY n.id DESC LIMIT 60`, m.ID)
+		WHERE n.member_id = ?`+filter+` ORDER BY n.id DESC LIMIT 60`, m.Workspace.ID, m.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +349,7 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		var from string
 		var atMS sql.NullFloat64
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.By, &n.Band, &n.Conv, &n.Space, &n.SpaceName, &n.Message, &n.Excerpt, &del,
-			&n.Connection, &n.State, &from, &n.Recording, &atMS, &n.Request, &n.Event, &n.Day, &n.What); err != nil {
+			&n.Connection, &n.State, &from, &n.Recording, &atMS, &n.Request, &n.Event, &n.Day, &n.What, &n.NewDay, &n.NewPart, &n.NewStart, &n.NewPlace); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -354,6 +366,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 			n.What, n.EventKind, _ = strings.Cut(n.What, ":")
 			if n.What == "playing" || n.What == "notplaying" { // a personal brief's answer: the name typed on the link
 				n.EventKind, n.Subject, _ = strings.Cut(n.EventKind, ":")
+			}
+			if n.What != "moved" {
+				n.NewDay, n.NewPart, n.NewStart, n.NewPlace = "", "", "", ""
 			}
 		}
 		if atMS.Valid && n.Kind == "comment" {
@@ -385,6 +400,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		if n.Kind == "invaller" && !s.currentInvallerNotice(ctx, m, tier, &n) {
 			continue
 		}
+		if n.Kind == "stil" && !s.currentQuietNotice(ctx, m, tier, &n) {
+			continue // a bandmate quiet for six weeks, while still true (drift.go)
+		}
 		if n.Kind == "invullen" && (!Full(tier) || !s.currentFillNotice(ctx, m, &n)) {
 			continue // an answer a bandmate filled in for you (availabilityfor.go)
 		}
@@ -405,6 +423,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		if n.Kind == "plein" && !s.pleinNotice(ctx, m, tier, &n) {
 			continue
 		}
+		if n.Kind == "fotos" && (!Full(tier) || !s.photoNotice(ctx, m, &n)) {
+			continue // photos of the night on the band page (publicphotos.go)
+		}
 		if n.Kind == "aanvraag" && !s.currentJoinNotice(ctx, m, tier, &n) {
 			continue // decided, withdrawn, or no longer a lid (invites.go)
 		}
@@ -413,7 +434,7 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 			if err != nil || tier != TierLid || q.AskedBy == m.ID || q.Member == m.ID {
 				continue // decided, withdrawn, or no longer mine to decide
 			}
-			n.Subject, n.Tier, n.Joining, n.OneLid = q.Name, q.Tier, q.Joining, q.Kind == "one_lid"
+			n.Subject, n.Tier, n.Joining, n.OneLid = q.Name, JoinTier(q.Tier, q.Coach), q.Joining, q.Kind == "one_lid"
 		}
 		if n.Conv != 0 {
 			c, err := s.Conv(ctx, m, n.Conv)

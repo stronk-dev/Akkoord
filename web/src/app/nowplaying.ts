@@ -21,14 +21,14 @@ import { partsSlot } from './recparts.ts';
 // expanded waveform.
 
 import { followButton } from './volgen.ts';
-import { $, esc, inspectorOpen, tipHide, toast } from './core.ts';
+import { $, esc, inspectorOpen, tipHide, toast, full as playerTier } from './core.ts';
 import { pedalPractice } from './stagepack.ts';
 import { slowerRate } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
 import { toV, toR, markAt, type Line } from '../music/playline.ts';
 import { drawPeaks, loadOverview, onPeaks } from './recpeaks.ts';
-import { nightKey } from './mediapure.ts';
+import { nightKey, nightHref } from './mediapure.ts';
 import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
 import { audioClickSlot } from './audioClick.ts';
@@ -113,7 +113,7 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
     if (x.followed === false) links.push(followButton(x.card ? 'card' : 'band', x.card || x.band, false, x.owner));
   }
   if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? uiText('uiOpnames.naarDeTake') : uiText('uiOpnames.naarDeOpname')}</a>`);
-  if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="/opnames/sessie/${nightKey(r.day, r.part, r.event)}" data-np="go">${icon('calendar')} ${uiText('uiOpnames.sessie2')}</a>`);
+  if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="${nightHref(nightKey(r.day, r.part, r.event), playerTier())}" data-np="go">${icon('calendar')} ${uiText('uiOpnames.sessie2')}</a>`);
   const song = kind === 'chapter' ? (r.chapters[P.boundChapter()] as { song?: number } | undefined)?.song : kind === 'take' ? r.song : undefined;
   if (song) links.push(`<a href="/liedjes/${song}" data-np="go">${icon('note')} ${uiText('uiLiedjes.liedje')}</a>`);
   return { ctx, title, links: links.join('') };
@@ -247,7 +247,8 @@ export function mountAlong(folded:boolean) {
       </div>
       <div id="dkMedia" class="dk-media"></div>
       <div id="dkNote" class="dk-note small" role="status" hidden></div>
-      <div id="dkHint" class="small" hidden>${uiText('uiOpnames.dezeSpelerGeeftGeenPositie')}</div>`,
+      <div id="dkHint" class="small" hidden>${uiText('uiOpnames.dezeSpelerGeeftGeenPositie')}</div>
+      <div id="dkNoFollow" class="small" hidden>${uiText('uiOpnames.spotifyLooptNietMee')}</div>`,
     time:`<span id="dkTime" class="dk-time"></span><button class="sm dk-sec" id="dkSec" data-a="loop" aria-pressed="false" aria-keyshortcuts="R" disabled>${icon('repeat')}<span class="dk-secn">·</span><span class="dk-secr" hidden></span></button><button class="sm" id="dkSlow" data-a="slower" aria-keyshortcuts="Shift+R" data-tip="${uiAttribute('uiOpnames.eenStapLangzamerDeToonhoogte2')}" hidden>${uiText('learn.slower')} <b>100%</b></button><button class="sm" id="dkMore" data-n="more" aria-label="${uiAttribute('uiOpnames.meerAfspeelopties')}" aria-controls="dkOpts dkTools" aria-expanded="false">${uiText('firstday.more')}</button>`,
     options:`<div id="dkPrac" class="dk-row" hidden>
         ${audioOptions()}
@@ -335,7 +336,7 @@ function drawAlong(r: P.PRec) {
   }).join('');
   waveKey = '';
   const source=P.following()!.source();
-  full?.refresh(r,l,source==='Meespelen'?source:'Meespelen · '+esc(source),'');
+  full?.refresh(r,l,source==='Meespelen'?source:uiText('uiShell.meespelen2')+' '+esc(source),'');
   drawWave(); tick();
 }
 
@@ -793,7 +794,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
   body>#recNow.np-along:not(.np-more) #dkSources{min-height:44px}
   body>#recNow.np-along:not(.np-more) #dkMore{grid-area:1/4}
   body>#recNow.np-along:not(.np-more) [data-n=close]{grid-area:1/5}
-  body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNote){grid-column:1/-1}
+  body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNoFollow,#dkNote){grid-column:1/-1}
   body>#recNow.np-along:not(.np-more) #dkMedia:has(iframe){position:absolute;left:-10000px;visibility:hidden;width:100%}
   body>#recNow.np-along:not(.np-more) #dkSources .np-ctx{font-size:14px}
   /* Repeating: a second row says what repeats (tap to play on) with the slower step beside it.
@@ -824,6 +825,12 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .np-along .dk-media iframe{display:block;margin:auto;border:0;border-radius:10px}
 .np-along .pl-yt{width:min(400px,100%);aspect-ratio:16/9;height:auto;min-height:200px}
 .np-along .dk-media>iframe:not(.pl-yt){width:100%;height:80px}
+.np-along .sp-line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.np-along .sp-devs{margin-top:6px;padding:6px 8px;border-radius:10px;background:var(--card)}.np-along .sp-devs[hidden]{display:none}
+.np-along .sp-devlist{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px}
+.np-along .sp-dev{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;width:100%;min-height:44px;justify-content:flex-start;text-align:left}
+.np-along .sp-dev[aria-pressed=true]{border-color:var(--acc)}.np-along .sp-devname{font-weight:600;overflow-wrap:anywhere}.np-along .sp-devsub{opacity:.75}
+.np-along .sp-devs-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .np-along .np-time{justify-content:space-between;align-items:center}
 .np-along .dk-time{font-variant-numeric:tabular-nums}
 .np-along .dk-sec{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;min-height:40px;color:var(--accent-text);font-weight:600}
@@ -836,7 +843,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .np-along #dkSlow b{font-variant-numeric:tabular-nums}
 /* On the sheet: the repeating section says so by its name, where the next tap goes. */
 #pages .ak-b.ak-rep{outline:.18em solid var(--ak-chord,#2f9e44);outline-offset:.25em;border-radius:.2em}
-#pages .ak-b.ak-rep .ak-sh::after{content:"herhaalt";margin-left:.6em;padding:.05em .5em;border-radius:1em;background:var(--ak-chord,#2f9e44);color:#fff;font:600 .7em/1.4 Inter,system-ui,sans-serif;vertical-align:.15em;letter-spacing:.02em}
+#pages .ak-b.ak-rep .ak-sh::after{content:"herhaalt";margin-left:.6em;padding:.05em .5em;border-radius:1em;background:var(--ak-chord,#2f9e44);color:var(--st-paper,#fff);font:600 .7em/1.4 Inter,system-ui,sans-serif;vertical-align:.15em;letter-spacing:.02em}
 @media print{#pages .ak-b.ak-rep{outline:0}#pages .ak-b.ak-rep .ak-sh::after{content:none}}
 .np-along .dk-grp,.np-along .dk-klik{display:inline-flex;align-items:center;gap:4px}
 .np-along #dkTempoActions{flex-wrap:wrap;max-width:100%}

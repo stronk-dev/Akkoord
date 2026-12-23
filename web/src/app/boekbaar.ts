@@ -13,7 +13,7 @@ import { api, esc, toast, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionName } from './regions.ts';
 import { refreshProfileLinks } from './bandpage.ts';
-import { cardHtml, CARD_CSS, KIND, PRESENT, euro, eveningDay, type EveningCard } from './afspraken.ts';
+import { cardHtml, CARD_CSS, KIND, PRESENT, labelled, euro, eveningDay, type EveningCard } from './afspraken.ts';
 
 export interface BandAsk {
   request: number; kind: string; day: string; start: string; end: string; town: string; place?: string; indoor: boolean; guests: number; present: string[];
@@ -118,7 +118,7 @@ export async function boekbaarSettings(el: HTMLElement) {
     <p class="small">${uiText('uiScene.eenBemiddelaarKanJullieVragen')}</p>
     <form class="form" id="bkForm" data-on="${b.on}">
       <label class="check"><input type="checkbox" name="on"${b.on ? ' checked' : ''}${dis}><span>${uiText('uiScene.boekbaarViaBemiddeling')}</span></label>
-      <fieldset style="border:0;padding:0;margin:0"><legend class="small">${uiText('uiScene.soortenAvonden')}</legend><div class="bkkinds">${kinds.map(([k, l]) => `<label><input type="checkbox" name="kinds" value="${esc(k)}"${b.kinds.includes(k) ? ' checked' : ''}${dis}> ${esc(l)}</label>`).join('')}</div></fieldset>
+      <fieldset style="border:0;padding:0;margin:0"><legend class="small">${uiText('uiScene.soortenAvonden')}</legend><div class="bkkinds">${labelled(kinds, KIND).map(([k, l]) => `<label><input type="checkbox" name="kinds" value="${esc(k)}"${b.kinds.includes(k) ? ' checked' : ''}${dis}> ${esc(l)}</label>`).join('')}</div></fieldset>
       <div class="field-pair"><div><b>${uiText('uiScene.regioUitHetBandprofiel')}</b><p data-profile-facts></p>
         ${b.on && !b.use_profile ? `<p class="small" data-old-region>${uiText('uiScene.nuNog')} ${esc(regionName(b.region))}${uiText('uiScene.naBewarenVolgtBoekbaarDe')}</p>` : ''}
         ${may ? `<button type="button" class="sm" data-edit-profile>${uiText('uiScene.bandprofielBewerken')}</button>` : ''}</div>

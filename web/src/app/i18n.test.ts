@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { dateFormatter, negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, uiAttribute, uiTable, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
+import { dateFormatter, negotiate, cookieLang, format, pseudo, lookup, pluralKey, useLanguage, t, tn, uiAttribute, uiTable, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
 
 const root = new URL('../../i18n/', import.meta.url);
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(l + '.json', root), 'utf8'));
@@ -100,18 +100,48 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   const used = new Set<string>();
   const ns = [...new Set(Object.keys(nl).map(k => k.split('.')[0]))].join('|');
   const literal = new RegExp(`'((?:${ns})\\.\\w+)'`, 'g');
-  for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
+  // The tour's chapters (tour/*.ts) carry their own keys.
+  const files = [...readdirSync(dir), ...readdirSync(new URL('tour/', dir)).map(f => 'tour/' + f)];
+  for (const f of files.filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const m of src.matchAll(/\btn\(\s*'([\w.]+)'/g)) used.add(m[1] + '_other');
     for (const m of src.matchAll(literal)) used.add(m[1]);
     for (const m of src.matchAll(/\sdata-i18n(?:-\w+)?="([\w.]+)"/g)) used.add(m[1]); // markup localize() translates
   }
   // The isolated public player shares the catalogue but has its own entry point.
-  const viewer = readFileSync(new URL('../watch.ts', dir), 'utf8') + readFileSync(new URL('../../../internal/server/publicwatch.go', dir), 'utf8');
+  const viewer = readFileSync(new URL('../watch.ts', dir), 'utf8') + readFileSync(new URL('../../../internal/server/publicwatch.go', dir), 'utf8') + readFileSync(new URL('../../../internal/server/watchlink.go', dir), 'utf8') + readFileSync(new URL('../../../internal/server/kijklink.go', dir), 'utf8');
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\.(\w+)/g)) used.add('watch.' + m[1]);
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\["(\w+)"\]/g)) used.add('watch.' + m[1]);
+  // The first start page (/herstel) renders on the server from its own keys.
+  const first = readFileSync(new URL('../../../internal/server/firststart.go', dir), 'utf8');
+  for (const m of first.matchAll(/(?:\.L\.|\bl\["|\.L\[")(\w+)/g)) used.add('herstel.' + m[1]);
+  for (const m of first.matchAll(/fail\("(\w+)"/g)) used.add('herstel.' + m[1]);
+  // The public night page (publicnight.go) reads its "night." keys by suffix; kinds and day parts by their code.
+  const nightPage = readFileSync(new URL('../../../internal/server/publicnight.go', dir), 'utf8');
+  for (const m of nightPage.matchAll(/"([\w.]+)"/g)) if ('night.' + m[1] in nl) used.add('night.' + m[1]);
+  for (const k of Object.keys(nl)) if (/^night\.(kind|part)\./.test(k)) used.add(k);
+  // The camera link's helper page (camera.ts, camerapage.go) shares the catalogue too;
+  // its audience and hint labels are looked up by their code.
+  const camera = readFileSync(new URL('../camera.ts', dir), 'utf8') + readFileSync(new URL('../../../internal/server/camerapage.go', dir), 'utf8');
+  for (const m of camera.matchAll(/'([\w.]+)'|\.Labels\.(\w+)|labels\["(\w+)"\]/g)) {
+    const k = 'cameralink.' + (m[1] ?? m[2] ?? m[3]);
+    if (k in nl) used.add(k);
+  }
+  for (const k of Object.keys(nl)) if (/^cameralink\.(aud|hint)\./.test(k)) used.add(k);
+  // The other public pages (internal/server, publiclang.go) read "pub." keys by name; plurals through N(); a few by their code.
+  const server = new URL('../../../internal/server/', dir);
+  for (const f of readdirSync(server).filter(f => f.endsWith('.go') && !f.endsWith('_test.go'))) {
+    const src = readFileSync(new URL(f, server), 'utf8');
+    for (const m of src.matchAll(/"(pub\.[\w.]+)"/g)) if (m[1] in nl) used.add(m[1]);
+    for (const m of src.matchAll(/\.N\("(pub\.[\w.]+)"/g)) used.add(m[1] + '_other');
+  }
+  for (const k of Object.keys(nl)) if (/^pub\.(part|r\.kind|plot|crew)\./.test(k)) used.add(k);
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
+  // Hoe werkt dit? (help.ts) reads help.{place}.w, .wn, .z1… and .d by the place's id.
+  for (const k of Object.keys(nl)) if (/^help\.\w+\.(w|wn|z\d|d)$/.test(k)) used.add(k);
+  // Hulp → Hoe werkt … (hulp.ts) finds a place by hulp.w.{place}, by the place's id.
+  for (const k of Object.keys(nl)) if (/^hulp\.w\.\w+$/.test(k)) used.add(k);
   // The shell's static markup (localize()).
   for (const m of shell.matchAll(/\sdata-i18n(?:-\w+)?="([\w.]+)"/g)) used.add(m[1]);
   assert.deepEqual([...used].filter(k => !(k in nl) && !(k + '_other' in nl)), [], 'keys used but not in nl.json');
@@ -162,10 +192,13 @@ test('product names follow the glossary of each language; Akkoord and chord name
 
 test('the personal tabs, account settings and Spotify request use their glossary names', () => {
   const keys: Record<string, string[]> = {
-    'Wie betaalde wat': ['ik.tabWbw'],
+    // One home for money (I09): Band → Geld and Ik → Geld, and Vandaag's line.
+    Geld: ['ik.tabWbw', 'bandtab.pot', 'onehome.money'],
     Muzikantkaart: ['ik.tabCard', 'firstday.musician'],
     'Mijn opnames': ['ov.own'],
-    'Weergave en muziek': ['set.gWeergave'],
+    'Grepen en akkoorden': ['set.gMuziek'],
+    'Ik als muzikant': ['set.tabMusician'],
+    'Account en veiligheid': ['set.tabSecurity'],
     'Luisteren en diensten': ['set.gLuisteren'],
     Ingrijpend: ['set.gIngrijpend'],
     'Een plek voor Spotify vragen': ['slot.title'],
@@ -225,7 +258,7 @@ test('a practice list, setlist, key, gig and recording keep their musical meanin
 
 test('band navigation and conversation links use their glossary names in context', () => {
   const names: Record<string, string[]> = {
-    'Pot': ['bandtab.pot', 'landing.bs6H', 'landing.gCap'],
+    'Pot': ['landing.bs6H', 'landing.gCap'],
     'Gids': ['firstguide.browse'],
     'Inbox': ['talk.inbox', 'firstday.talk'],
     'Contactverzoeken': ['talk.contactRequests'],
@@ -259,7 +292,7 @@ test('band navigation and conversation links use their glossary names in context
       assert.ok(c[key].includes(c['rail.overleg'] + ' → ' + c['talk.directs']), l + ' ' + key);
     }
   }
-  assert.equal(cat('en')['bandtab.pot'], 'Band fund');
+  assert.equal(cat('en')['bandtab.pot'], 'Money');
 });
 
 test('calendar links use the same name as the rail and keep the original route', () => {
@@ -461,4 +494,95 @@ test('dates created before sign-in follow the selected language without a reload
       assert.equal(month.format(date), { nl: 'oktober', en: 'October', de: 'Oktober', fr: 'octobre' }[language]);
     }
   } finally { useLanguage('nl', null) }
+});
+
+test('a print for a bandmate speaks their language for that render only (E33)', async () => {
+  const { speech, inSpeech, lang: active, locale } = await import('./i18n.ts');
+  useLanguage('nl', null);
+  const en: Dict = { 'chart.printForCover': 'For {name}', 'context.pause': 'Pause' };
+  const de: Dict = { 'chart.printForCover': 'Für {name}' };
+  const henk = speech('de', de, en);
+  const out = inSpeech(henk, () => [t('chart.printForCover', { name: 'Henk' }), t('context.pause'), locale(), active()]);
+  assert.deepEqual(out, ['Für Henk', 'Pause', 'de-DE', 'de'], 'their catalogue, English where it lacks a key, their locale');
+  assert.equal(t('chart.printForCover', { name: 'Henk' }), 'Voor Henk', 'my own language again after');
+  assert.equal(active(), 'nl');
+  assert.throws(() => inSpeech(henk, () => { throw new Error('x') }));
+  assert.equal(t('context.pause'), 'Pauze', 'my own language again after a failure');
+  assert.equal(inSpeech(null, () => t('context.pause')), 'Pauze', 'no bandmate: mine');
+  assert.equal(inSpeech(speech('nl', null), () => t('context.pause')), 'Pauze');
+});
+
+// O24: text drawn before the account's language is known stays Dutch. Two
+// causes: the app's views built their controls while the bundle loaded, and
+// lists the server sends with Dutch labels were shown as sent.
+const source = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+test('the views are built after the interface language has loaded, not while the bundle loads', () => {
+  const main = source('./main.ts');
+  // Top-level code is what runs when the bundle loads: no view setup and no catalogue reads there.
+  const top: string[] = [];
+  let depth = 0;
+  for (const line of main.split('\n')) {
+    if (depth === 0 && !/^\s*(\/\/|\*|\/\*)/.test(line)) top.push(line);
+    for (const ch of line.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '').replace(/\/\/.*$/, '')) depth += ch === '{' ? 1 : ch === '}' ? -1 : 0;
+  }
+  const early = top.filter(l => /\binit[A-Z]\w*\(|\bdragWidth\(|\b(t|uiText|tn|uiAttribute)\(/.test(l) && !/^(export )?((async )?function |const \w+ = (async )?\([^)]*\)(: [\w<>]+)? =>)/.test(l));
+  assert.deepEqual(early, [], 'drawn before the catalogue loads');
+  const boot = main.indexOf("await Promise.all([api<Me>('GET', '/api/me'), startLanguage()])");
+  assert.ok(boot > 0 && main.indexOf('start();', boot) > boot, 'start() runs after startLanguage() resolved');
+  for (const init of ['initPlanner', 'initSongs', 'initRecordings', 'initOverleg', 'initEditor', 'initStudio'])
+    assert.ok(!top.some(l => l.includes(init + '(')), init);
+});
+
+test('evening kinds and what an organiser has: the app labels the server keys in the reader\'s language', () => {
+  const store = readFileSync(new URL('../../../internal/store/mediation.go', import.meta.url), 'utf8');
+  const keys = (name: string) => [...store.slice(store.indexOf('var ' + name)).split('}\n')[0].matchAll(/\{"(\w+)", "[^"]+"\}/g)].map(m => m[1]);
+  const afspraken = source('./afspraken.ts');
+  for (const [table, list] of [['KIND', 'EveningKinds'], ['PRESENT', 'EveningPresent']] as const) {
+    const line = afspraken.split('\n').find(l => l.startsWith(`export const ${table}:`))!;
+    assert.ok(keys(list).length >= 6, list);
+    for (const k of keys(list)) {
+      const v = new RegExp(`\\b${k}: (uiText\\('([\\w.]+)'\\)|'[^']*')`).exec(line);
+      assert.ok(v, `${table} has no label for the server's ${k}`);
+      // A product word may stay as is; any other label comes from the catalogue.
+      if (v[1].startsWith("'")) assert.equal(v[1], "'Backline'", `${table}.${k} is a Dutch literal`);
+      else for (const l of shipped) assert.ok(cat(l)[v[2]], `${l} ${v[2]}`);
+    }
+  }
+  // The forms show the server's list through the app's table.
+  assert.match(source('./avond.ts'), /labelled\(form\.present, PRESENT\)/);
+  assert.match(source('./avond.ts'), /labelled\(form\.kinds, KIND\)/);
+  assert.match(source('./boekbaar.ts'), /labelled\(kinds, KIND\)/);
+  assert.doesNotMatch(source('./avond.ts') + source('./boekbaar.ts'), /\b(form\.present|form\.kinds|\bkinds)\.map\(/);
+});
+
+test('no app module spells out a Dutch catalogue message instead of asking the catalogue for it', () => {
+  // A literal equal to a Dutch message stays Dutch in every language; t() with
+  // that message's key follows the reader. Music modules keep their Dutch
+  // hints by design (practicecopy.ts translates them), so only the app counts.
+  const plainMessage = (s: string) => !/[{}<]/.test(s) && s.trim().split(/\s+/).length >= 2 && s.trim().length >= 10;
+  const messages = new Map<string, string>();
+  for (const [k, v] of Object.entries(nl)) if (plainMessage(v) && !messages.has(v.trim())) messages.set(v.trim(), k);
+  const found: string[] = [];
+  for (const f of readdirSync(new URL('.', import.meta.url))) {
+    if (!f.endsWith('.ts') || f.endsWith('.test.ts')) continue;
+    const code = source('./' + f).replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '));
+    code.split('\n').forEach((line, i) => {
+      if (/^\s*\/\//.test(line)) return;
+      line = line.replace(/\s\/\/\s.*$/, '');
+      for (const m of line.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`([^`$]*)`/g)) {
+        const s = (m[1] ?? m[2] ?? m[3] ?? '').trim();
+        if (messages.has(s)) found.push(`${f}:${i + 1} '${s}' (${messages.get(s)})`);
+      }
+    });
+  }
+  assert.deepEqual(found, []);
+});
+
+test('cookieLang: the public pages\' switch is a choice in this browser; anything else is no choice', () => {
+  assert.equal(cookieLang('ak_s=abc; ak_lang=de'), 'de');
+  assert.equal(cookieLang('ak_lang=fr; other=1'), 'fr');
+  assert.equal(cookieLang('ak_lang=xx'), '');
+  assert.equal(cookieLang('x_ak_lang=en'), '');
+  assert.equal(cookieLang(''), '');
+  assert.equal(negotiate('' || cookieLang('ak_lang=fr'), ['de-DE']), 'fr');
 });

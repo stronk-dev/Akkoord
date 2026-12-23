@@ -161,7 +161,7 @@ func TestVersionForkAndBandVersion(t *testing.T) {
 		t.Fatalf("after delete = %+v", l.Versions)
 	}
 	// A version is no song: not in lists, not deletable or shareable as one.
-	want(t, a.do("DELETE", "/api/songs/"+itoa(band), nil, nil), 204)
+	want(t, a.do("DELETE", "/api/songs/"+itoa(band), nil, nil), 404)
 	if d := getVerSong(t, a, s.ID); d.Body != sd.Body {
 		t.Fatal("deleting a version row by the song route deleted it")
 	}

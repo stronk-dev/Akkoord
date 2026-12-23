@@ -7,6 +7,9 @@ import "context"
 type SceneLiveScope struct {
 	Band, Card, Event int64
 	Now               bool
+	// Hosted: only the upcoming nights a person hosts without a band (their
+	// public musician page, P0-35); never a band's night or a stream.
+	Hosted int64 `json:"-"`
 }
 
 type SceneBroadcast struct {
@@ -32,7 +35,7 @@ SELECT l.id,l.streamer,coalesce(l.workspace_id,0),coalesce(c.id,0),coalesce(l.ev
  AND (l.state IN ('live','interrupted') OR (NOT ?6 AND l.state='ended' AND l.record AND l.audience='public'
    AND l.rights AND l.public_key IS NOT NULL AND (l.replay='always' OR l.replay='30d' AND l.replay_until>?4)))
  AND (l.event_id IS NOT NULL OR c.id IS NOT NULL)
- AND (?1=0 OR w.id=?1) AND (?2=0 OR c.id=?2) AND (?3=0 OR e.id=?3)
+ AND (?1=0 OR w.id=?1) AND (?2=0 OR c.id=?2) AND (?3=0 OR e.id=?3) AND ?7=0
  AND NOT EXISTS(SELECT 1 FROM mod_hidden h WHERE h.kind='band' AND h.target_id=w.id)
 UNION ALL
 SELECT 0,coalesce(e.owner_account,(
@@ -42,10 +45,10 @@ SELECT 0,coalesce(e.owner_account,(
  coalesce(e.workspace_id,0),0,e.id,'upcoming',coalesce(w.name,e.host_name,''),e.day,e.part,coalesce(e.start,''),0,0,0,'',ls.audience='public'
  FROM live_settings ls JOIN events e ON e.id=ls.event_id LEFT JOIN workspaces w ON w.id=e.workspace_id
  WHERE NOT ?6 AND ls.enabled AND e.state='bevestigd' AND e.day>=?5 AND ?2=0
- AND (?1=0 OR w.id=?1) AND (?3=0 OR e.id=?3)
+ AND (?1=0 OR w.id=?1) AND (?3=0 OR e.id=?3) AND (?7=0 OR e.workspace_id IS NULL AND e.owner_account=?7)
  AND NOT EXISTS(SELECT 1 FROM mod_hidden h WHERE h.kind='band' AND h.target_id=w.id)
  AND NOT EXISTS(SELECT 1 FROM live_streams l WHERE l.event_id=e.id AND NOT l.trial AND l.seen_at>0)
- ORDER BY 11 DESC,8,10,5,1 DESC`, scope.Band, scope.Card, scope.Event, s.clock(), s.today(), scope.Now)
+ ORDER BY 11 DESC,8,10,5,1 DESC`, scope.Band, scope.Card, scope.Event, s.clock(), s.today(), scope.Now, scope.Hosted)
 	if err != nil {
 		return nil, err
 	}

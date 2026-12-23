@@ -32,8 +32,10 @@ export interface EveningCard {
   own_only?: boolean;
 }
 
-export const KIND: Record<string, string> = uiTable(() => ({ cafe: 'Café-avond', feest: 'Feest', buurtfeest: 'Buurtfeest', studentenfeest: 'Studentenfeest', bruiloft: 'Bruiloft of bedrijfsfeest', anders: uiText('uiAgenda.anders') }));
-export const PRESENT: Record<string, string> = uiTable(() => ({ pa: uiText('uiAgenda.geluidPA'), technicus: uiText('uiAgenda.iemandVoorHetGeluid'), podium: uiText('songs.stage'), licht: uiText('chart.light'), stroom: uiText('uiAgenda.stroomVoorEenBand'), backline: 'Backline' }));
+export const KIND: Record<string, string> = uiTable(() => ({ cafe: uiText('avond.kindCafe'), feest: uiText('avond.kindFeest'), buurtfeest: uiText('avond.kindBuurtfeest'), studentenfeest: uiText('avond.kindStudentenfeest'), bruiloft: uiText('avond.kindBruiloft'), anders: uiText('uiAgenda.anders') }));
+export const PRESENT: Record<string, string> = uiTable(() => ({ pa: uiText('uiAgenda.geluidPA'), technicus: uiText('uiAgenda.iemandVoorHetGeluid'), podium: uiText('songs.stage'), licht: uiText('chart.light'), stroom: uiText('uiAgenda.stroomVoorEenBand'), backline: uiText('avond.backline') }));
+/** A server list of [key, Dutch label] in the reader's language: the label from table, the server's only for a key the app does not know yet. */
+export const labelled = (list: [string, string][], table: Record<string, string>): [string, string][] => list.map(([k, l]) => [k, table[k] ?? l]);
 
 const money = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' });
 export const euro = (cents: number) => money.format(cents / 100);
@@ -49,7 +51,7 @@ const TERMS: Record<string, string> = uiTable(() => ({ standaard: uiText('uiAgen
 
 export function cardState(c: EveningCard): string {
   if (c.cancelled_at) return 'Afgezegd';
-  if (c.replace_needed) return 'Vervanging nodig';
+  if (c.replace_needed) return uiText('uiScene.vervangingNodig');
   if (c.state === 'rond') return 'Rond';
   if (c.answer !== 'goed') return c.answer === 'anders' ? uiText('uiAgenda.organisatorWilIetsAnders') : uiText('uiAgenda.voorstelWachtOpDeOrganisator');
   const open = c.lines.filter(l => !l.cancelled_at).length;

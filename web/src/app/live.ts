@@ -1,4 +1,5 @@
 import { t as uiText } from './i18n.ts';
+import { keepThroughLive } from './keepview.ts';
 // Live channel: one EventSource per device and band, shared by its tabs
 // (below: the leader tab holds it). A hidden device stays connected for
 // presence ("away": the band sees a dimmed avatar, never where or doing) until
@@ -27,6 +28,7 @@ import { t as uiText } from './i18n.ts';
 
 import { $, app, esc, on, api, clientId, here as path, bp, menu, nav, type CtxItem } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
+import { examplesOn } from './tourmock.ts';
 import { t } from './i18n.ts';
 import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, deviceView, streamMode, retryDelay, type Activity, type Spot, type TabState } from './presencepure.ts';
 
@@ -57,7 +59,9 @@ export const liveConnected = () => role === 'follower' ? deviceUp : es?.readySta
 
 // Presence knows ids and names; the band list adds the avatar versions.
 async function loadMembers() {
-  if (!app.me || app.me.tier === 'geen') return; // in no band: no band list, nobody's presence
+  // The band list is for who is in the band (lid, invaller, aanhang): in no band,
+  // not in yet or left, nobody's presence (tiers.go gates /api/members).
+  if (!app.me || app.me.tier === 'geen' || app.me.tier === 'wacht' || app.me.tier === 'oud-lid') return;
   const r = await api<{ id: number; name:string; avatar?: number }[]>('GET', '/api/members');
   if (r.ok) { rememberAvatars(r.j); roster=new Map(r.j.map(m=>[m.id,m.name])); drawPresence(); for(const f of presenceSubs)f() }
 }
@@ -85,7 +89,8 @@ const setRole = (r: Role) => { role = r; document.documentElement.dataset.live =
 
 function myState(): TabState {
   if (document.hidden && !hiddenSince) hiddenSince = Date.now(); // opened in a background tab
-  const quiet = !app.me || app.me.hide_where || withheld || app.me.tier === 'geen'; // in no band: nobody sees this page
+  // In no band nobody sees this page; during a tour chapter presence says nothing about examples (I20 §6.4).
+  const quiet = !app.me || app.me.hide_where || withheld || app.me.tier === 'geen' || examplesOn();
   return { id: clientId, vis: !document.hidden, since: document.hidden ? hiddenSince : 0, bg: wantBackground(), where: quiet ? '' : path(), doing: quiet ? '' : doingNow(), seen: seenAt, at: Date.now() };
 }
 const device = () => deviceView([myState(), ...tabs.values()], Date.now());
@@ -187,6 +192,7 @@ function handle(raw: string) {
   if (e.type === 'changed' && e.topic && TOPIC_KIND[e.topic]) forget(TOPIC_KIND[e.topic]);
   if (e.client === clientId) return;
   if (e.type === 'changed' && e.topic === 'members') loadMembers();
+  if (e.type === 'changed') keepThroughLive(); // what the person opened, focused and scrolled to survives the redraw (keepview.ts)
   for (const f of subs) f(e);
 }
 
@@ -218,6 +224,7 @@ function sendWhere() {
   clearTimeout(whereT);
   whereT = window.setTimeout(() => {
     if (!es || !app.me || app.me.hide_where || app.me.tier === 'geen') return; // switched off, or in no band (no presence): the page says nothing
+    if (document.getElementById('appTour')) return; // a tour chapter moves the page, not the person: the band hears nothing of it
     const d = device(), body = { where: d.where, doing: d.doing }, key = JSON.stringify(body);
     if (key === sentKey) return;
     sentKey = key;
@@ -317,7 +324,9 @@ export const watchLocation=(f:(push:boolean)=>void)=>{locationChanged=f};
 function moved() { doing.delete('edit'); seenAt = Date.now(); changed(); drawPresence() }
 
 export function initLive() {
-  on('me', ()=>{roster.clear();join()});
+  // Let in after waiting: the same member (same stream), now with a band list.
+  let tier = app.me?.tier;
+  on('me', ()=>{const was=tier;tier=app.me?.tier;roster.clear();join();if(was==='wacht'&&tier!=='wacht')loadMembers()});
   on('profile', drawPresence);
   // The app changes pages with pushState; tell the band where this page is now.
   for (const k of ['pushState', 'replaceState'] as const) {

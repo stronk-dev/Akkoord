@@ -18,6 +18,16 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 // A download link, fetched in the page with its cookies: status, type, and the zip's file names (the central directory is plain text).
 const download = (p, sel) => p.ev(`const a=document.querySelector(${JSON.stringify(sel)});if(!a)return null;const r=await fetch(a.getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());
   return {status:r.status,type:r.headers.get('content-type'),disp:r.headers.get('content-disposition'),pk:b[0]===0x50&&b[1]===0x4b,text:new TextDecoder('latin1').decode(b)}`);
+// A zip's .json and .txt files as text (central directory, stored or deflated), read in the page with its cookies.
+const zipRead = (p, path) => p.ev(`const b=new Uint8Array(await (await fetch(${JSON.stringify(path)})).arrayBuffer()),dv=new DataView(b.buffer);
+  let e=b.length-22;while(e>0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  let o=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true),out={};
+  for(let i=0;i<n;i++){const m=dv.getUint16(o+10,true),cs=dv.getUint32(o+20,true),nl=dv.getUint16(o+28,true),xl=dv.getUint16(o+30,true),cl=dv.getUint16(o+32,true),lo=dv.getUint32(o+42,true);
+    const name=new TextDecoder().decode(b.subarray(o+46,o+46+nl));o+=46+nl+xl+cl;if(!/\\.(json|txt)$/.test(name))continue;
+    const ln=dv.getUint16(lo+26,true),lx=dv.getUint16(lo+28,true);let d=b.subarray(lo+30+ln+lx,lo+30+ln+lx+cs);
+    if(m===8)d=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    out[name]=new TextDecoder().decode(d)}
+  return out`);
 async function plain(p, path) { // a server page (no app boot)
   await p.send('Page.bringToFront');
   await p.send('Page.navigate', { url: BASE + path });
@@ -82,6 +92,18 @@ try {
   check(/liedjes\/[^\n]*Annas-lied/.test(mine?.text ?? ''), 'the zip holds my song revision');
   check(mine?.text.includes('muzikantkaart.json'), 'the zip holds my Muzikantkaart');
   check(mine?.text.includes('eigen-opnames.json') && new RegExp(`eigen-opnames/${rec?.id}-[^\\n]*\\.wav`).test(mine?.text ?? ''), 'the zip holds my own card recording and eigen-opnames.json');
+
+  // ---- E53: Anna's own account number is in her own export only, never in the band's or Bas's ----
+  check((await call(A, 'PUT', '/api/me/rekening', { iban: 'NL91 ABNA 0417 1643 00', name: 'A. de Wit' })).status === 200, 'E53 Anna adds her account number');
+  const own = await zipRead(A, '/api/account/export');
+  const acctJson = JSON.parse(own?.['account.json'] ?? '{}');
+  check(acctJson.rekeningnummer?.iban === 'NL91ABNA0417164300' && acctJson.rekeningnummer?.name === 'A. de Wit', 'E53 her own export holds her account number (account.json)', acctJson.rekeningnummer);
+  const hasIban = files => Object.values(files ?? {}).some(t => /NL91\s?ABNA|A\. de Wit/.test(t));
+  const basOwn = await zipRead(B, '/api/account/export'), bandZip = await zipRead(B, '/api/band/export');
+  check(Object.keys(basOwn ?? {}).length > 3 && !hasIban(basOwn), 'E53 Bas\'s own export never holds Anna\'s number');
+  check(Object.keys(bandZip ?? {}).length > 2 && !hasIban(bandZip), 'E53 the band export never holds a member\'s account number', Object.keys(bandZip ?? {}));
+  const privacy = await B.ev(`return await (await fetch('/privacy')).text()`);
+  check(/Je rekeningnummer \(IBAN\)/.test(privacy) && /Alleen die persoon ziet het/.test(privacy), 'E53 the privacy page says who sees the account number');
 
   // ---- Account verwijderen ----
   await A.click('#aDelete');

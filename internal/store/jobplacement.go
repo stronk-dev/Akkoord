@@ -160,15 +160,35 @@ func (s *Store) Duties(ctx context.Context) (map[string][]string, error) {
 }
 
 // ClassHolder is the active machine that holds a data class, "" for this
-// server.
+// server. Backups may have several (ClassHolders); this is the first.
 func (s *Store) ClassHolder(ctx context.Context, class string) (string, error) {
 	var id string
 	err := s.DB.QueryRowContext(ctx, `SELECT d.machine_id FROM placement_machines d JOIN machines m ON m.id=d.machine_id AND m.state='active'
- WHERE d.subject='class:'||?`, class).Scan(&id)
+ WHERE d.subject='class:'||? ORDER BY d.created_at,d.rowid LIMIT 1`, class).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	return id, err
+}
+
+// ClassHolders are the active machines that hold a data class, in the
+// order they got it.
+func (s *Store) ClassHolders(ctx context.Context, class string) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT d.machine_id FROM placement_machines d JOIN machines m ON m.id=d.machine_id AND m.state='active'
+ WHERE d.subject='class:'||? ORDER BY d.created_at,d.rowid`, class)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // Duty errors. ErrDutyHeld: another machine holds this data class (one
@@ -242,9 +262,12 @@ func (s *Store) setDutyTx(ctx context.Context, tx *sql.Tx, a Actor, id, subject 
 			if removing {
 				return ErrStale
 			}
+			// One machine per data class, except backups: any number of
+			// machines may each keep a full copy (DESIGN §9, Backups as a
+			// policy).
 			var holder string
 			err := tx.QueryRowContext(ctx, `SELECT machine_id FROM placement_machines WHERE subject=?`, subject).Scan(&holder)
-			if err == nil && holder != id {
+			if err == nil && holder != id && subject != "class:backups" {
 				return ErrDutyHeld
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='machine',rev=rev+1 WHERE subject=?`, subject); err != nil {
@@ -273,7 +296,8 @@ func (s *Store) setDutyTx(ctx context.Context, tx *sql.Tx, a Actor, id, subject 
 			return err
 		}
 		if isClass {
-			if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='app',rev=rev+1 WHERE subject=?`, subject); err != nil {
+			// Back to this server once no machine holds the class.
+			if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode=CASE WHEN EXISTS(SELECT 1 FROM placement_machines WHERE subject=?1) THEN 'machine' ELSE 'app' END,rev=rev+1 WHERE subject=?1`, subject); err != nil {
 				return err
 			}
 		} else if err := deriveMode(ctx, tx, subject); err != nil {
@@ -299,7 +323,8 @@ const remotePolicies = `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? 
 func RecordingsInUse(ctx context.Context) func(*sql.Tx) (bool, error) {
 	return func(tx *sql.Tx) (bool, error) {
 		var inUse bool
-		err := tx.QueryRowContext(ctx, remotePolicies+` OR EXISTS(SELECT 1 FROM media_copies WHERE target LIKE 'worker-%')`, storageSetting).Scan(&inUse)
+		err := tx.QueryRowContext(ctx, remotePolicies+` OR EXISTS(SELECT 1 FROM media_copies WHERE target LIKE 'worker-%')
+ OR EXISTS(SELECT 1 FROM card_recordings WHERE target LIKE 'worker-%' AND object_key<>'')`, storageSetting).Scan(&inUse)
 		return inUse, err
 	}
 }

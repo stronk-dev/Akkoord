@@ -43,13 +43,13 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .rnowbar.idle{background:var(--card);color:inherit;position:static}
 .rnowbar .ic{width:16px;height:16px;vertical-align:-3px}
 .rnowbar button:not(.pri){background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.4)}
-.rleft{font-variant-numeric:tabular-nums;font-weight:600}.rleft.over{background:var(--acc);border-radius:6px;padding:0 6px}
+.rleft{font-variant-numeric:tabular-nums;font-weight:600}.rleft.over{background:var(--action);border-radius:6px;padding:0 6px}
 .ritems{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .ritem{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .ritem.cur{border-color:var(--sup);box-shadow:inset 0 0 0 1px var(--sup)}
 .ritem.done .rtitle a,.ritem.done .rtitle b{text-decoration:line-through;color:var(--mut)}
 .ritem.moved{opacity:.6}
-.rchk{width:38px;height:38px;padding:0;color:transparent;align-self:start}.rchk[aria-pressed=true]{background:#2f9e44;border-color:#2f9e44;color:#fff}
+.rchk{width:38px;height:38px;padding:0;color:transparent;align-self:start}.rchk[aria-pressed=true]{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
 .rchk .ic{width:20px;height:20px}
 .rmain{display:grid;gap:6px}
 .ritemHead{display:flex;align-items:center;gap:6px;min-width:0;min-height:38px}
@@ -75,7 +75,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .rnotes{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .rnotes li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-left:3px solid var(--line);padding:2px 8px}
 .rntext{flex:1 1 200px;font-family:var(--hand,inherit)}
-.rin{color:#2f9e44}
+.rin{color:var(--ok)}
 .rbounced{display:grid;gap:8px;margin:0 0 10px}.rbitem{border:1px dashed var(--line);border-radius:8px;padding:8px 10px;display:grid;gap:4px}.rbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.rbhead .rbt{flex:1 1 auto;min-width:0}.rbhead a{color:inherit}
 .rprev{font-size:13px;color:var(--mut)}.rprev summary{cursor:pointer;display:flex;align-items:center;min-height:32px;width:max-content;max-width:100%}
 .rprev .rnotes li{border-left-style:dashed}.rprev .rntext{color:var(--ink)}.rprevline{margin:0}.rprevline a{color:inherit;font-weight:600}
@@ -106,8 +106,8 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkrow.unread .tkm>b{font-weight:800}.tkrow .udot{top:12px;margin-top:0;right:8px}
 .tki .ic{width:18px;height:18px}.tkm{display:grid;gap:2px;min-width:0}.tkm b{font-weight:600}
 .tklast{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tkago{white-space:nowrap}
-.tkst{font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;background:var(--line)}
-.tkst.st-accepted,.tkst.st-applied{background:#2f9e44;color:#fff}.tkst.st-rejected{background:var(--acc);color:#fff}
+.tkst{font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;background:var(--line);color:var(--ink)}
+.tkst.st-accepted,.tkst.st-applied{background:var(--ok-fill);color:#fff}.tkst.st-rejected{background:var(--action);color:#fff}
 .tkp{border:1px solid var(--line);border-left:4px solid var(--sup);border-radius:10px;padding:8px 10px;display:grid;gap:8px;background:var(--card)}
 .tkp.st-accepted,.tkp.st-applied{border-left-color:#2f9e44}.tkp.st-rejected,.tkp.st-closed{border-left-color:var(--mut)}.tkp p{margin:0}
 .tkp a{color:var(--sup)}
@@ -164,6 +164,16 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkform{display:grid;gap:8px}.tkform label{display:grid;gap:3px;font-size:13px}.tkform input,.tkform select{min-height:34px}
 .tkform textarea,.tkf textarea,.tkedit textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 .tkarchnote{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0;background:var(--card)}
+/* Waarover? (E70): the thing first, the whole band last and quiet. */
+.tkabout h3{margin:0}.tkabout>p{margin:0}
+.tkabg{display:grid;gap:4px}.tkabg h4{margin:6px 0 0;font-size:12.5px;font-weight:600;color:var(--mut);text-transform:none}
+.tkab{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:44px;height:auto;padding:6px 10px;text-align:left;white-space:normal;font-weight:400;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.tkab b{font-weight:600}.tkab small{display:block;color:var(--mut);font-size:12.5px}.tkab svg{width:18px;height:18px;color:var(--mut)}
+.tkab:hover{border-color:var(--accent-text)}
+.tkabband{margin-top:8px;background:none;border-style:dashed}.tkabband b{font-weight:500}
+.tkabother select{width:100%;min-height:44px}
+.tkover{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
+.tkthing{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--mut);font-size:13.5px}.tkthing span{flex:1;min-width:12em}.tkthing svg{width:16px;height:16px;flex:none}
 /* Kiezen on a Suggestie song (kiezen.ts): listen first, then react. */
 .kzbox{padding:8px 12px 0}
 .kzcard{display:grid;gap:8px;border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--acc));border-radius:12px;background:var(--card);padding:10px 12px;max-width:760px}

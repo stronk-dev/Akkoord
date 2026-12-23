@@ -84,6 +84,10 @@ type WbwExpense struct {
 	Mine    int64 `json:"mine"`
 	CanEdit bool  `json:"can_edit,omitempty"`
 	Deleted bool  `json:"deleted,omitempty"` // removed: struck, out of the balances
+	// InBand: everyone in it is a band person of this band, so it counts in
+	// that band's running balance (Band → Pot, Verrekenen), not between
+	// people in Ik → Wie betaalde wat. Set in the overview only.
+	InBand string `json:"in_band,omitempty"`
 
 	payerAcct, creatorAcct int64
 	creator                int64 // member
@@ -186,7 +190,7 @@ func (s *Store) WbwAttendee(ctx context.Context, e SceneEvent, acct int64) (int6
 		err := s.DB.QueryRowContext(ctx, `SELECT -id FROM scene_people WHERE account_id=?`, acct).Scan(&id)
 		return id, err == nil
 	}
-	err := s.DB.QueryRowContext(ctx, `SELECT id FROM members WHERE account_id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller')
+	err := s.DB.QueryRowContext(ctx, `SELECT id FROM members WHERE account_id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller') AND coach = 0
 		ORDER BY id LIMIT 1`, acct, e.Band).Scan(&id)
 	if err == nil {
 		return id, true
@@ -201,7 +205,7 @@ func (s *Store) WbwAttendee(ctx context.Context, e SceneEvent, acct int64) (int6
 // band's first), without anyone with a block either way with acct. In
 // member id order.
 func (s *Store) WbwCandidates(ctx context.Context, e SceneEvent, acct int64) ([]WbwPerson, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, 0 FROM members WHERE workspace_id = ?1 AND removed_at IS NULL AND tier IN ('lid', 'invaller')
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, 0 FROM members WHERE workspace_id = ?1 AND removed_at IS NULL AND tier IN ('lid', 'invaller') AND coach = 0
 		UNION ALL SELECT -id,0 FROM scene_people WHERE account_id=?3 AND ?1=0
 		UNION ALL SELECT coalesce(r.member_id,-sp.id), 1 FROM event_rsvps r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN scene_people sp ON sp.account_id=r.account_id
 		WHERE r.event_id = ?2 AND r.status = 'going' AND m.removed_at IS NULL AND (m.tier != 'wacht' OR r.member_id IS NULL)
@@ -957,6 +961,10 @@ type WbwBalance struct {
 	WbwPerson
 	Balance int64 `json:"balance"`
 	Red     bool  `json:"red,omitempty"` // they owe the viewer at least the threshold
+	// PayTo: their own account number when the viewer owes them (WbwPayTo,
+	// the read handler only); NoIBAN when they have none.
+	PayTo  *PayTo `json:"pay_to,omitempty"`
+	NoIBAN bool   `json:"no_iban,omitempty"`
 }
 
 // WbwSuggestion is a suggested Betaling: the viewer pays (FromMe) or is paid.
@@ -966,15 +974,26 @@ type WbwSuggestion struct {
 	Amount int64     `json:"amount"`
 }
 
+// WbwBand is the viewer's running balance in one of their bands
+// (Verrekenen, DESIGN §10.6): the band's own costs and Betalingen count
+// there, not between people here.
+type WbwBand struct {
+	Name    string `json:"name"`
+	Slug    string `json:"slug"`
+	Balance int64  `json:"balance"` // + the band owes me, − I owe
+}
+
 // WbwView is the overview for one person.
 type WbwView struct {
-	Total       int64           `json:"total"`     // + owed to me, − I owe, over everyone
+	Total       int64           `json:"total"`     // + owed to me, − I owe, over everyone and my bands
+	Bands       []WbwBand       `json:"bands"`     // my stand per band (non-zero only)
 	Threshold   int64           `json:"threshold"` // the red flag, cents
 	Red         bool            `json:"red,omitempty"`
 	People      []WbwBalance    `json:"people"`
 	Suggestions []WbwSuggestion `json:"suggestions"`
 	Payments    []WbwPayment    `json:"payments"`
 	Expenses    []WbwExpense    `json:"expenses"`
+	AskIBAN     bool            `json:"ask_iban,omitempty"` // someone owes the viewer, who has no account number yet
 
 	known []WbwPerson // everyone with a history with the viewer (Betaling targets)
 }
@@ -982,7 +1001,7 @@ type WbwView struct {
 // WbwOverview works out acct's balances with everyone, the red flags (from
 // threshold cents; 0 = none) and the fewest payments for the viewer.
 func (s *Store) WbwOverview(ctx context.Context, acct, threshold int64) (WbwView, error) {
-	v := WbwView{Threshold: threshold, People: []WbwBalance{}, Suggestions: []WbwSuggestion{}, Expenses: []WbwExpense{}}
+	v := WbwView{Threshold: threshold, Bands: []WbwBand{}, People: []WbwBalance{}, Suggestions: []WbwSuggestion{}, Expenses: []WbwExpense{}}
 	xs, err := s.wbwInvolved(ctx, acct)
 	if err != nil {
 		return v, err
@@ -990,6 +1009,32 @@ func (s *Store) WbwOverview(ctx context.Context, acct, threshold int64) (WbwView
 	pays, err := s.wbwPayments(ctx, acct)
 	if err != nil {
 		return v, err
+	}
+	// The band's own money (every person in it a band person of one band)
+	// counts in that band's running balance (Band → Pot, Verrekenen), not
+	// between people here.
+	ids := []int64{}
+	for _, x := range xs {
+		ids = append(ids, x.Payer.Member)
+		for _, p := range x.Parts {
+			ids = append(ids, p.Member)
+		}
+	}
+	for _, p := range pays {
+		ids = append(ids, p.From.Member, p.To.Member)
+	}
+	hats, err := s.bandHats(ctx, ids)
+	if err != nil {
+		return v, err
+	}
+	inBand := func(ms ...int64) bool {
+		ws := hats[ms[0]]
+		for _, m := range ms {
+			if hats[m] == 0 || hats[m] != ws {
+				return false
+			}
+		}
+		return true
 	}
 	bal := map[int64]int64{}
 	who := map[int64]WbwPerson{}
@@ -1010,24 +1055,84 @@ func (s *Store) WbwOverview(ctx context.Context, acct, threshold int64) (WbwView
 		if x.Deleted {
 			continue
 		}
+		ms := []int64{x.Payer.Member}
 		for _, p := range x.Parts {
+			ms = append(ms, p.Member)
+		}
+		band := inBand(ms...)
+		for _, p := range x.Parts {
+			a := p.Amount
+			if band {
+				a = 0
+			}
 			switch {
 			case x.payerAcct == acct && p.Account != acct:
-				note(p.WbwPerson, p.Amount)
+				note(p.WbwPerson, a)
 			case p.Account == acct && x.payerAcct != acct:
-				note(x.Payer, -p.Amount)
+				note(x.Payer, -a)
 			}
 		}
 	}
+	// A Betaling between two people of one band counts in that band, unless
+	// the two share a cost outside it: then it settles that, here.
+	shared := map[int64]map[int64]bool{} // other account → bands of shared costs (0: outside any band)
+	for _, x := range xs {
+		if x.Deleted {
+			continue
+		}
+		ms := []int64{x.Payer.Member}
+		accts := []int64{x.payerAcct}
+		for _, p := range x.Parts {
+			ms = append(ms, p.Member)
+			accts = append(accts, p.Account)
+		}
+		ws := int64(0)
+		if inBand(ms...) {
+			ws = hats[x.Payer.Member]
+		}
+		for _, a := range accts {
+			if a != acct {
+				if shared[a] == nil {
+					shared[a] = map[int64]bool{}
+				}
+				shared[a][ws] = true
+			}
+		}
+	}
+	payInBand := func(p WbwPayment) bool {
+		if !inBand(p.From.Member, p.To.Member) {
+			return false
+		}
+		other := p.From.Account
+		if p.FromMe {
+			other = p.To.Account
+		}
+		for ws := range shared[other] {
+			if ws != hats[p.From.Member] {
+				return false
+			}
+		}
+		return true
+	}
 	for _, p := range pays {
 		d := p.Amount
-		if !p.counts() {
+		if !p.counts() || payInBand(p) {
 			d = 0
 		}
 		if p.FromMe {
 			note(p.To, d)
 		} else {
 			note(p.From, -d)
+		}
+	}
+	for i := range v.Expenses {
+		x := &v.Expenses[i]
+		ms := []int64{x.Payer.Member}
+		for _, p := range x.Parts {
+			ms = append(ms, p.Member)
+		}
+		if inBand(ms...) {
+			x.InBand = x.Payer.Band
 		}
 	}
 	v.Payments = pays
@@ -1047,8 +1152,15 @@ func (s *Store) WbwOverview(ctx context.Context, acct, threshold int64) (WbwView
 		return v.People[i].Member < v.People[j].Member
 	})
 	v.Red = threshold > 0 && v.Total <= -threshold
+	if v.Bands, err = s.myBandStands(ctx, acct); err != nil {
+		return v, err
+	}
+	outside := v.Total
+	for _, b := range v.Bands {
+		v.Total += b.Balance
+	}
 	if v.Red {
-		net[0] = v.Total // the viewer (members are > 0)
+		net[0] = outside // the viewer (members are > 0)
 		for _, t := range pot.Settle(net) {
 			if t.From == 0 {
 				v.Suggestions = append(v.Suggestions, WbwSuggestion{Other: who[t.To], FromMe: true, Amount: t.Amount})
@@ -1061,6 +1173,74 @@ func (s *Store) WbwOverview(ctx context.Context, acct, threshold int64) (WbwView
 		}
 	}
 	return v, nil
+}
+
+// bandHats: of the given members, the band of each that is a band person
+// there (not aanhang or wacht; removed members too). Others are absent.
+func (s *Store) bandHats(ctx context.Context, ids []int64) (map[int64]int64, error) {
+	out := map[int64]int64{}
+	seen := map[int64]bool{}
+	args := []any{}
+	for _, id := range ids {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			args = append(args, id)
+		}
+	}
+	if len(args) == 0 {
+		return out, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, workspace_id FROM members WHERE tier NOT IN ('aanhang', 'wacht') AND id IN (?`+strings.Repeat(",?", len(args)-1)+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m, ws int64
+		if err := rows.Scan(&m, &ws); err != nil {
+			return nil, err
+		}
+		out[m] = ws
+	}
+	return out, rows.Err()
+}
+
+// myBandStands: acct's running balance in each band where it is a lid or
+// invaller now, non-zero only, by band name.
+func (s *Store) myBandStands(ctx context.Context, acct int64) ([]WbwBand, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, w.id, w.name, coalesce(w.slug, '') FROM members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.account_id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') AND m.coach = 0 ORDER BY w.name, w.id`, acct)
+	if err != nil {
+		return nil, err
+	}
+	type hat struct {
+		m, ws      int64
+		name, slug string
+	}
+	var hs []hat
+	for rows.Next() {
+		var h hat
+		if err := rows.Scan(&h.m, &h.ws, &h.name, &h.slug); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		hs = append(hs, h)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []WbwBand{}
+	for _, h := range hs {
+		b, err := s.BandBalance(ctx, h.ws, h.m)
+		if err != nil {
+			return nil, err
+		}
+		if b != 0 {
+			out = append(out, WbwBand{Name: h.name, Slug: h.slug, Balance: b})
+		}
+	}
+	return out, nil
 }
 
 // WbwThreshold: band ws's red flag (cents).

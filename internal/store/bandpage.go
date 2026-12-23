@@ -36,6 +36,11 @@ type PublicPage struct {
 	Indexable bool   `json:"indexable"`
 	// Ask: "Vraag het de band", the question form on the public page (on by default).
 	Ask bool `json:"ask"`
+	// Follow: "Fans kunnen ons volgen per e-mail", the follow form on the
+	// public page and releases, while the server's use is on (on by default).
+	Follow bool `json:"follow"`
+	// Photos: the block "Foto's van de avond" (on until a lid switches it off).
+	Photos bool `json:"photos"`
 }
 
 // BandPage is a band's page settings.
@@ -47,7 +52,7 @@ type BandPage struct {
 }
 
 func defaultPage() BandPage {
-	return BandPage{Genres: []string{}, Public: PublicPage{Bio: true, Links: true, Logo: true, Gigs: true, Takes: true, Ask: true}}
+	return BandPage{Genres: []string{}, Public: PublicPage{Bio: true, Links: true, Logo: true, Gigs: true, Takes: true, Ask: true, Follow: true, Photos: true}}
 }
 
 // BandPageOf returns the band's page settings (defaults when none saved).
@@ -55,8 +60,8 @@ func (s *Store) BandPageOf(ctx context.Context, ws int64) (BandPage, error) {
 	p := defaultPage()
 	var genres, links string
 	var slug sql.NullString
-	err := s.DB.QueryRowContext(ctx, `SELECT region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, show_ask
-		FROM band_pages WHERE workspace_id = ?`, ws).Scan(&p.Region, &genres, &links, &p.Public.On, &slug, &p.Public.Bio, &p.Public.Links, &p.Public.Logo, &p.Public.Gigs, &p.Public.Takes, &p.Public.Indexable, &p.Public.Ask)
+	err := s.DB.QueryRowContext(ctx, `SELECT region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, show_ask, show_follow, show_photos
+		FROM band_pages WHERE workspace_id = ?`, ws).Scan(&p.Region, &genres, &links, &p.Public.On, &slug, &p.Public.Bio, &p.Public.Links, &p.Public.Logo, &p.Public.Gigs, &p.Public.Takes, &p.Public.Indexable, &p.Public.Ask, &p.Public.Follow, &p.Public.Photos)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
@@ -140,13 +145,13 @@ func (s *Store) EditBandPage(ctx context.Context, m Member, p BandPage, edit Pag
 		if p.Public.On && !was {
 			by, at = m.ID, nowMS()
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO band_pages(workspace_id, region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, public_by, public_at, updated_at, show_ask)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+		_, err := tx.ExecContext(ctx, `INSERT INTO band_pages(workspace_id, region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, public_by, public_at, updated_at, show_ask, show_follow, show_photos)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
 			ON CONFLICT(workspace_id) DO UPDATE SET region = excluded.region, genres_json = excluded.genres_json, links_json = excluded.links_json,
 				public_on = excluded.public_on, public_slug = coalesce(band_pages.public_slug, excluded.public_slug), show_bio = excluded.show_bio, show_links = excluded.show_links,
-				show_logo = excluded.show_logo, show_gigs = excluded.show_gigs, show_takes = excluded.show_takes, indexable = excluded.indexable, show_ask = excluded.show_ask,
+				show_logo = excluded.show_logo, show_gigs = excluded.show_gigs, show_takes = excluded.show_takes, indexable = excluded.indexable, show_ask = excluded.show_ask, show_follow = excluded.show_follow, show_photos = excluded.show_photos,
 				public_by = coalesce(excluded.public_by, band_pages.public_by), public_at = coalesce(excluded.public_at, band_pages.public_at), updated_at = excluded.updated_at`,
-			ws, p.Region, string(genres), string(links), p.Public.On, slug, p.Public.Bio, p.Public.Links, p.Public.Logo, p.Public.Gigs, p.Public.Takes, p.Public.Indexable, by, at, nowMS(), p.Public.Ask)
+			ws, p.Region, string(genres), string(links), p.Public.On, slug, p.Public.Bio, p.Public.Links, p.Public.Logo, p.Public.Gigs, p.Public.Takes, p.Public.Indexable, by, at, nowMS(), p.Public.Ask, p.Public.Follow, p.Public.Photos)
 		return err
 	})
 	if err != nil {
@@ -177,6 +182,8 @@ type PageGig struct {
 	Place    string `json:"place,omitempty"`
 	Shared   bool   `json:"shared"`
 	Public   bool   `json:"public"`
+	// With: the other band of a shared evening, as the public listing names it.
+	With string `json:"with,omitempty"`
 }
 
 // PageGigs lists the band's upcoming confirmed gigs (today on), with what was
@@ -244,7 +251,11 @@ func (s *Store) PageGigs(ctx context.Context, ws int64, onlyShared, onlyPublic b
 		if (onlyShared && !shared) || (onlyPublic && !pub) {
 			continue
 		}
-		out = append(out, PageGig{Audience: level, Event: e.ID, Day: e.Day, Part: e.Part, Start: e.Start, Place: e.Place, Shared: shared, Public: shared && pub})
+		g := PageGig{Audience: level, Event: e.ID, Day: e.Day, Part: e.Part, Start: e.Start, Place: e.Place, Shared: shared, Public: shared && pub}
+		if e.Bill != nil && e.Bill.State != "afgezegd" && e.Bill.State != "afgelast" {
+			g.With = e.Bill.Listed
+		}
+		out = append(out, g)
 	}
 	return out, nil
 }
@@ -517,9 +528,14 @@ func (s *Store) ShowsName(ctx context.Context, m int64) (name, photo bool) {
 	return
 }
 
-// MayPublic: does the band's plan allow a public page?
+// MayPublic: does the band's plan allow a public page? Band 0, a night
+// hosted by a person, follows the basis plan (as its stream does).
 func (s *Store) MayPublic(ctx context.Context, ws int64) bool {
 	ok := true
+	if ws == 0 {
+		s.DB.QueryRowContext(ctx, `SELECT may_public FROM plans WHERE key = 'basis'`).Scan(&ok)
+		return ok
+	}
 	s.DB.QueryRowContext(ctx, `SELECT coalesce(p.may_public, 1) FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(&ok)
 	return ok
 }

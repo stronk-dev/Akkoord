@@ -50,6 +50,7 @@ func (s *server) bandPageRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/muzikanten", s.auth(s.listCards))
 	mux.Handle("GET /api/muzikanten/{id}/photo", s.auth(s.cardPhoto))
 	mux.Handle("GET /api/muzikanten/{id}", s.auth(s.cardPage))
+	s.pressKitRoutes(mux) // the press kit picks (presskit.go)
 }
 
 // publicRefused: why this band may not have a public page ("" when it may).
@@ -106,6 +107,10 @@ func (s *server) getBandPage(w http.ResponseWriter, r *http.Request) {
 		"has_avatar": s.st.AvatarVersion(ctx, ws, m.ID) > 0, "public_allowed": refused == "", "public_refused": refused}
 	if p.Public.On && p.Public.Slug != "" && refused == "" {
 		out["public_url"] = "/p/" + p.Public.Slug
+	}
+	// Volgen per e-mail: the band sees how many follow, never who (mailfollow.go).
+	if s.followOn(ctx) {
+		out["mail_follow"], out["mail_followers"] = true, s.st.MailFollowCount(ctx, ws)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -171,9 +176,21 @@ func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if _, ok := has.Public["ask"]; !ok { // a client from before Vraag het de band keeps the band's choice
+	_, hasAsk := has.Public["ask"]
+	_, hasPhotos := has.Public["photos"]
+	if !hasAsk || !hasPhotos { // a client from before Vraag het de band, or before Foto's van de avond, keeps the band's choice
 		if cur, err := s.st.BandPageOf(r.Context(), m.Workspace.ID); err == nil {
-			req.Public.Ask = cur.Public.Ask
+			if !hasAsk {
+				req.Public.Ask = cur.Public.Ask
+			}
+			if !hasPhotos {
+				req.Public.Photos = cur.Public.Photos
+			}
+		}
+	}
+	if _, ok := has.Public["follow"]; !ok { // nor does one from before Volgen per e-mail
+		if cur, err := s.st.BandPageOf(r.Context(), m.Workspace.ID); err == nil {
+			req.Public.Follow = cur.Public.Follow
 		}
 	}
 	if req.Region != "" && regionName(req.Region) == "" {
@@ -603,6 +620,7 @@ func (s *server) listCards(w http.ResponseWriter, r *http.Request) {
 	for i := range cs {
 		s.fillCard(r.Context(), acct, &cs[i], played, follows)
 	}
+	s.fillFree(r.Context(), member(r), cs) // Vrij voor invalwerk (invallerfree.go)
 	writeJSON(w, http.StatusOK, cs)
 }
 
@@ -652,6 +670,9 @@ func (s *server) cardPage(w http.ResponseWriter, r *http.Request) {
 	}
 	follows, _ := s.st.CardFollows(ctx, m.Account)
 	s.fillCard(ctx, m.Account, &c, s.st.PlayedWith(ctx, m.Account), follows)
+	one := []store.PublicCard{c}
+	s.fillFree(ctx, m, one) // Vrij voor invalwerk (invallerfree.go)
+	c = one[0]
 	out := map[string]any{"card": c, "posts": []store.Post{}}
 	if s.media != nil {
 		out["videos"] = s.shownCardVideos(ctx, m.Account, c)

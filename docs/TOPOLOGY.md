@@ -77,7 +77,12 @@ Before increasing the session budget, check the installed driver and card on an 
 worker. Confirm the session counter tracks another encoder, then saturate the budget and
 verify software fallback or yielding. Compare the two sizes on SDR and HDR clips including
 portrait footage, watching for colour shifts, motion artefacts and audio sync. Beheer →
-Machines → Details reports which startup checks passed.
+Machines → Details reports which startup checks passed, and *Gereedheid voor GPU-werk*
+shows what the machine measured in the last 30 seconds: the driver and the CUDA it
+supports, per card the NVENC sessions in use against `-nvenc-sessions`, and why video or
+Partijen would wait now (the same thresholds as above). Status: built; the real-clip
+comparison, the session counter against another encoder and the load veto are a field
+check on the operator's GPU host.
 
 ### 4.2 Step 1: a persisted job table with a Runner interface (no network)
 

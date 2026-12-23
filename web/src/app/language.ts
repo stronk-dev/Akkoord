@@ -4,34 +4,70 @@
 // translations (a suggestion to the server's admin, like Probleem melden).
 import { formDialog, $, api, app, esc, settings, setSetting, toast } from './core.ts';
 import { icon } from './icons.ts';
-import { t, lang, negotiate, loadLanguage, LANGS, LANG_NAME, MACHINE, type Dict, type Lang } from './i18n.ts';
+import { t, lang, negotiate, cookieLang, loadLanguage, speech, LANGS, LANG_NAME, MACHINE, type Dict, type Lang, type Speech } from './i18n.ts';
 import { redactedRoute } from './datarights.ts';
 import { row } from './settingsui.ts';
 
 const browser = () => typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language ?? ''];
-/** The language the settings and the browser ask for. */
-export const wanted = (): Lang => negotiate(settings.lang, browser());
+const pageChoice = () => typeof document === 'undefined' ? '' : cookieLang(document.cookie);
+/** The language the settings, the public pages' switch and the browser ask for. */
+export const wanted = (): Lang => negotiate(settings.lang || pageChoice(), browser());
+
+/** Keep a choice for the public pages too (they are served without the app): '' or the pseudo-locale forgets it. */
+function rememberForPages(v: string) {
+  if (typeof document === 'undefined') return;
+  const secure = location.protocol === 'https:' ? '; secure' : '';
+  document.cookie = (LANGS as readonly string[]).includes(v) ? `ak_lang=${v}; path=/; max-age=34560000; samesite=lax${secure}` : `ak_lang=; path=/; max-age=0; samesite=lax${secure}`;
+}
+
+/** The content-hashed catalogue of each language (app.html). */
+function assetUrls(): Record<string, string> {
+  try { return JSON.parse(document.getElementById('i18nAssets')?.textContent || '{}') } catch { return {} /* no map: Dutch */ }
+}
+async function getDict(url: string): Promise<Dict | null> {
+  try { const r = await fetch(url); return r.ok ? await r.json() as Dict : null } catch { return null }
+}
 
 /** Before the first render: load the catalogue for the wanted language. */
 export function startLanguage(): Promise<Lang> {
-  let urls: Record<string, string> = {};
-  try { urls = JSON.parse(document.getElementById('i18nAssets')?.textContent || '{}') } catch { /* no map: Dutch */ }
-  return loadLanguage(wanted(), urls, async url => {
-    try { const r = await fetch(url); return r.ok ? await r.json() as Dict : null } catch { return null }
-  });
+  return loadLanguage(wanted(), assetUrls(), getDict);
+}
+
+const spoken = new Map<string, Promise<Speech | null>>();
+/**
+ * A bandmate's language for what is printed for them (E33): the cover and
+ * labels in their catalogue. null when it is mine already, or when their
+ * catalogue cannot load (offline, never cached): then the print speaks mine.
+ */
+export function speechOf(l: string): Promise<Speech | null> {
+  if (!(LANGS as readonly string[]).includes(l) || l === lang()) return Promise.resolve(null);
+  if (l === 'nl') return Promise.resolve(speech('nl', null));
+  let p = spoken.get(l);
+  if (!p) {
+    const urls = assetUrls();
+    p = Promise.all([urls[l] ? getDict(urls[l]) : null, l !== 'en' && urls.en ? getDict(urls.en) : null])
+      .then(([cat, en]) => cat ? speech(l as Lang, cat, en) : null);
+    // A failure is tried again next time.
+    void p.then(sp => { if (!sp) spoken.delete(l) });
+    spoken.set(l, p);
+  }
+  return p;
 }
 
 /** Switch language: stored in the account (or on this device signed out), then the page opens again in it. */
 export function chooseLanguage(v: string) {
-  if (v === settings.lang) return;
-  setSetting('lang', v);
+  rememberForPages(v);
+  // Signed out, a language is a choice of this browser (the cookie the public pages share); the pseudo-locale stays a setting.
+  const browserOnly = !app.me && (LANGS as readonly string[]).includes(v);
+  const stored = browserOnly ? '' : v;
+  if (stored !== settings.lang) setSetting('lang', stored);
   if (wanted() === lang()) return;
   toast(t('lang.reloading'), 2000);
   // Let the settings sync start (prefs.ts debounces); a pending change also survives the reload.
   setTimeout(() => location.reload(), 900);
 }
 
-/** Ik → Instellingen → Weergave en muziek → Taal: the first row (settingsui.ts). */
+/** Ik → Instellingen → Dit apparaat → Weergave → Taal (settingsui.ts). */
 export function languageHtml(): string {
   const auto = negotiate('', browser());
   const opts: [string, string][] = [['', t('lang.auto', { name: LANG_NAME[auto] })], ...LANGS.map(l => [l, LANG_NAME[l]] as [string, string])];

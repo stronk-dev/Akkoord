@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -55,16 +56,43 @@ type reading struct {
 	known                                bool
 }
 
+// cpuBusyAt is the host CPU utilisation (percent) from which Partijen,
+// derivations and software video wait. Always 50 on a real machine. A test
+// host that runs other suites beside the one under test sets
+// AKKOORD_TEST_CPU_BUSY (51-101; 101: never busy) on its machine process,
+// because that load is not the machine's own band work.
+var cpuBusyAt = testCPUBusy(os.Getenv("AKKOORD_TEST_CPU_BUSY"))
+
+func testCPUBusy(v string) int {
+	if n, err := strconv.Atoi(v); err == nil && n > 50 && n <= 101 {
+		return n
+	}
+	return 50
+}
+
+// vetoes lists every reason that applies, most fundamental first: a busy
+// CPU stays busy on a host that is also short of memory.
+func (r reading) vetoes() []string {
+	if !r.known {
+		return []string{"unknown"}
+	}
+	var v []string
+	if r.encode > 0 || r.decode > 0 {
+		v = append(v, "video")
+	}
+	if r.free < 8192 {
+		v = append(v, "memory")
+	}
+	if r.ID == "cpu" && r.busy >= cpuBusyAt || r.ID != "cpu" && r.busy >= 30 {
+		v = append(v, "busy")
+	}
+	return v
+}
+
+// veto is the first of the vetoes, the one Reason names.
 func (r reading) veto() string {
-	switch {
-	case !r.known:
-		return "unknown"
-	case r.encode > 0 || r.decode > 0:
-		return "video"
-	case r.free < 8192:
-		return "memory"
-	case r.ID == "cpu" && r.busy >= 50 || r.ID != "cpu" && r.busy >= 30:
-		return "busy"
+	if v := r.vetoes(); len(v) > 0 {
+		return v[0]
 	}
 	return ""
 }
@@ -73,6 +101,7 @@ type deviceState struct {
 	r           reading
 	last, until time.Time
 	reason      string
+	vetoes      []string
 }
 
 func (d *deviceState) observe(now time.Time, r reading, own bool) {
@@ -99,7 +128,7 @@ func (d *deviceState) observe(now time.Time, r reading, own bool) {
 			reason = "measuring"
 		}
 	}
-	d.r, d.last, d.reason = r, now, reason
+	d.r, d.last, d.reason, d.vetoes = r, now, reason, r.vetoes()
 }
 
 type Monitor struct {
@@ -217,12 +246,12 @@ func (m *Monitor) update(now time.Time, samples []reading, checkpoint bool) {
 		if !checkpoint && r.known && (!own || r.encode+r.decode > 0) && (r.ID != "cpu" || m.active == "") {
 			p[slot(now)].record(now, r.veto() != "")
 		}
-		v := Device{ID: r.ID, Busy: r.busy, Encode: r.encode, Decode: r.decode, Free: r.free, Week: p.week(now), Reason: d.reason}
+		v := Device{ID: r.ID, Busy: r.busy, Encode: r.encode, Decode: r.decode, Free: r.free, Week: p.week(now), Reason: d.reason, Vetoes: d.vetoes}
 		if r.ID == "cpu" && m.mode != "cpu" {
 			v.Reason = "disabled"
 		}
 		if own && r.encode+r.decode == 0 && r.known {
-			v.Reason = ""
+			v.Reason, v.Vetoes = "", nil
 		}
 		snapshot = append(snapshot, v)
 	}
@@ -262,7 +291,7 @@ func (m *Monitor) status(now time.Time) Status {
 	for i := range s.Devices {
 		d := &s.Devices[i]
 		if now.Sub(m.last) > 50*time.Second {
-			d.Reason = "unknown"
+			d.Reason, d.Vetoes = "unknown", []string{"unknown"}
 		}
 		if m.active != "" {
 			if d.ID == m.active {

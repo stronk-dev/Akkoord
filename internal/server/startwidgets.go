@@ -49,9 +49,12 @@ type startDecl struct {
 
 // startCatalogue: the widgets built so far, in catalogue order (the last tie-break).
 var startCatalogue = []startDecl{
-	{ID: "beheer", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "hide"},
+	{ID: "live", Base: 1, Sizes: []string{"lead", "wide", "card"}, Fill: "rows", Hideable: true, Empty: "hide"},
+	{ID: "beheer", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "admin: Niets wacht op je"},
 	{ID: "mediation", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "hide"},
 	{ID: "begin", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "rows", Empty: "hide"},
+	{ID: "begin_host", Base: 2, Sizes: []string{"lead", "wide"}, Fill: "rows", Empty: "hide"},
+	{ID: "begin_noband", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "rows", Empty: "hide"},
 	{ID: "learn", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "checks", Hideable: true, Empty: "hide"},
 	{ID: "straks", Base: 2, Sizes: []string{"lead", "wide", "card"}, Hideable: true, Empty: "lid: Nog niets gepland"},
 	{ID: "gigs", Base: 1, Sizes: []string{"lead", "wide"}, Hideable: true, Empty: "aanhang: Nog geen optreden gepland"},
@@ -59,9 +62,9 @@ var startCatalogue = []startDecl{
 	{ID: "todo", Base: 3, Sizes: []string{"wide"}, Fill: "rows", Empty: "hide"},
 	{ID: "chat", Base: 3, Sizes: []string{"card", "row"}, Fill: "quote", Hideable: true, Empty: "hide"},
 	{ID: "practise", Base: 3, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
-	{ID: "loop", Base: 4, Sizes: []string{"wide"}, Fill: "track", Hideable: true, Empty: "hide"},
 	{ID: "takes", Base: 4, Sizes: []string{"card", "wide"}, Hideable: true, Empty: "hide"},
 	{ID: "afscheid", Base: 4, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
+	{ID: "coach", Base: 2, Sizes: []string{"wide", "card"}, Fill: "rows", Hideable: true, Empty: "hide"},
 	{ID: "missed", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "demo", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "card", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
@@ -199,6 +202,12 @@ func (s *server) composeStart(r *http.Request, out *startOut, f startFacts) {
 	}
 }
 
+// beginData: what the client draws of one Begin hier list.
+func beginData(bg *startBegin) map[string]any {
+	return map[string]any{"kind": bg.Kind, "band": bg.Band, "slug": bg.Slug, "rows": bg.Rows,
+		"total": bg.Total, "done": bg.Done, "open": bg.Open, "klaar": bg.Klaar, "new": bg.New}
+}
+
 // composeWidgets: pure, from the page's data and facts to the ordered widgets.
 func composeWidgets(out *startOut, f startFacts) []startWidget {
 	decl := map[string]int{}
@@ -221,11 +230,18 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			u := uWaits
 			if out.attention {
 				u = uNu
+			} else if role.Calm {
+				u = uCalm
 			}
 			mine(add("beheer", u, 99, role))
 		case "mediator":
 			mine(add("mediation", uWaits, 99, role))
 		}
+	}
+	// Nu live: the band's stream is running now (LIVE.md, The band's own
+	// members). Always Nu, so it comes back even when hidden.
+	if len(out.live) > 0 {
+		add("live", uNu, 0, map[string]any{"streams": out.live})
 	}
 	learn, straks := -1, -1
 	if l := out.Learn; l != nil {
@@ -247,9 +263,22 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			if out.ready != nil {
 				data["ready"] = out.ready
 			}
+			if out.night != nil {
+				data["night"] = out.night
+			}
+			if out.money != nil {
+				data["money"] = out.money
+			}
 			straks = add("straks", soon(d), d, data)
-		} else if out.Shape == "full" {
-			add("straks", uCalm, 99, map[string]any{"next": []store.MyEvent{}})
+		} else if out.Shape == "full" || out.night != nil || out.money != nil {
+			data := map[string]any{"next": []store.MyEvent{}}
+			if out.night != nil {
+				data["night"] = out.night
+			}
+			if out.money != nil {
+				data["money"] = out.money
+			}
+			add("straks", uCalm, 99, data)
 		}
 	}
 	if out.Shape == "aanhang" || out.Shape == "mixed" && len(out.Gigs) > 0 {
@@ -261,19 +290,44 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		}
 	}
 
-	// Begin hier: a newcomer's or a founder's rows, above Te doen and Voor jou.
-	begin, rest := composeBegin(out, out.Todo)
+	// Begin hier (startbegin.go): the tab band's list for this membership's
+	// role, above Te doen and Voor jou. Binnenkort in someone's first weeks
+	// or while it asks for an answer on a date (undated, so a dated leerlijst
+	// stays first), else Wacht op je while a row is open; Klaar is Rustig.
+	rest := composeBegin(out, out.Todo)
 	beginAsks := false
-	if len(begin) > 0 {
-		i := add("begin", uSoon, 99, map[string]any{"kind": out.Begin.Kind, "band": out.Begin.Band, "rows": begin})
-		mine(i)
-		ws[i].week = true
-		// A newcomer's leerlijst is part of that week (the songs to learn first).
-		if learn >= 0 && out.Begin.Kind == "newcomer" {
+	if bg := out.Begin; bg != nil {
+		u, d := uCalm, 99
+		if bg.Open > 0 {
+			u = uWaits
+			if bg.New {
+				u = uSoon
+			}
+		}
+		for _, t := range bg.Rows {
+			if !t.Done && t.Kind == "begin_planner" && t.Details != nil && t.Details.Day != "" {
+				beginAsks, u = true, uSoon
+			}
+		}
+		i := add("begin", u, d, beginData(bg))
+		if bg.Open > 0 {
+			mine(i)
+		}
+		// Someone new in the band: Begin hier and their leerlijst are that first week.
+		ws[i].week = bg.New && bg.Open > 0
+		if learn >= 0 && bg.newcomer() {
 			ws[learn].week = true
 		}
-		for _, t := range begin {
-			beginAsks = beginAsks || t.Kind == "begin_planner"
+	}
+	// The lists without a band: an organiser's evening, an account in no band.
+	for _, bg := range out.BeginMore {
+		u := uWaits
+		if bg.Klaar {
+			u = uCalm
+		}
+		i := add("begin_"+bg.Kind, u, 99, beginData(bg))
+		if bg.Open > 0 {
+			mine(i)
 		}
 	}
 	// Straks is yours while the next date needs your answer, unless Begin hier
@@ -333,18 +387,42 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if (out.Shape == "aanhang" || out.Shape == "mixed") && out.NewTakes != nil && out.NewTakes.Count > 0 {
 		add("takes", uCalm, 99, out.NewTakes)
 	}
+	// Coaching (DESIGN §10.2 "Coach"): every band the person coaches in one
+	// tile, with what is new and its next date.
+	coached := map[string]bool{}
+	if len(out.Coach) > 0 {
+		d, news := 99, false
+		for _, c := range out.Coach {
+			coached[c.Slug] = true
+			news = news || c.New > 0
+			if c.Day != "" && startDays(c.Day, f.now) < d {
+				d = startDays(c.Day, f.now)
+			}
+		}
+		u := soon(d)
+		if news && u > uWaits {
+			u = uWaits
+		}
+		// The coached bands are the coach's own work: the tile is theirs even
+		// without news, so a band's loop never pushes it below the fold.
+		mine(add("coach", u, d, map[string]any{"rows": out.Coach}))
+	}
 	if playing {
 		var others []startMissed
 		n := out.missedHere
+		if coached[f.tab] { // the coach tile already counts it
+			n = 0
+		}
+		here := n
 		for _, m := range out.Missed {
-			if m.Count > 0 {
+			if m.Count > 0 && !coached[m.Slug] {
 				others = append(others, m)
 				n += m.Count
 			}
 		}
 		if n > 0 {
 			// Gemist only shows with news, and news is yours to read: Wacht op je.
-			mine(add("missed", uWaits, 99, map[string]any{"here": out.missedHere, "others": others}))
+			mine(add("missed", uWaits, 99, map[string]any{"here": here, "others": others}))
 		}
 	}
 	if h := out.Home; h != nil {
@@ -374,7 +452,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		for _, t := range account {
 			if t.Kind == "recovery" && u == uWaits {
 				mine(i)
-				ws[i].week = len(begin) > 0
+				ws[i].week = out.Begin.newcomer()
 			}
 		}
 	}
@@ -390,49 +468,9 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if f.jubilee != nil {
 		add("jubilee", uCalm, 0, f.jubilee)
 	}
-	// Muziek maken (startloop.go): one tile, the tab's band first, the other
-	// bands with activity behind its band switcher. Its call-out skips what a
-	// widget on the page already shows; Wacht op je while a band's call-out is
-	// an undated action for you, else Rustig (dated things have their own
-	// widgets: never Nu or Binnenkort). It replaces Zo staat de band ervoor.
-	present := map[string]bool{}
-	for _, w := range ws {
-		present[w.ID] = true
-	}
-	loops := keepLoops(out.Loops, f.tab, len(f.full))
-	// An invaller's Oefenen station is her leerlijst: while that is her step,
-	// one tile shows it, the leerlijst carrying the Spoor's step (UX §4ao).
-	if learn >= 0 && len(loops) > 0 && oefenenStep(loops[0], f.tab, out.Learn) {
-		l := *out.Learn
-		l.Spoor = "Oefenen"
-		ws[learn].Data = &l
-		loops = loops[1:]
-	}
-	if len(loops) > 0 {
-		u, yours, week := uCalm, false, false
-		for _, l := range loops {
-			l.Next = pickLoop(l.cands, present)
-			l.Multi = len(loops) > 1
-			if l.Next != nil && l.Next.Waits {
-				u, yours = uWaits, true
-			}
-			// A newcomer's line explains how the band works: with Begin hier it is
-			// what Akkoord asks of a newcomer this week, right under it.
-			if l.Slug == f.tab && l.Mode == "explain" {
-				yours, week = true, true
-			}
-			if l.Next == nil && l.Calm == nil && l.Mode != "ghost" {
-				l.Calm = loopAllDone(l)
-			}
-			if l.Slug == f.tab && l.Mode != "ghost" {
-				out.BandState = nil
-			}
-		}
-		first := loops[0]
-		first.Alts = loops[1:]
-		i := add("loop", u, 99, first)
-		ws[i].Mine, ws[i].week = yours, week
-	}
+	// Muziek maken (startloop.go) is not on Vandaag: the band's loop is the
+	// band's state, so it lives on Band → Overzicht (bandoverzicht.go). What
+	// waits for the member has its own widgets here (Te doen, Stemmen, Oefenen).
 	return arrange(ws, f.prefs)
 }
 
@@ -479,20 +517,6 @@ func inAppointment(next []store.MyEvent, now time.Time) bool {
 		}
 		if !now.Before(at.Add(-apptBefore)) && now.Before(at.Add(apptLength)) {
 			return true
-		}
-	}
-	return false
-}
-
-// oefenenStep: the tab band's line is an invaller's whose current step (the
-// first station that holds something of hers) is Oefenen, her leerlijst.
-func oefenenStep(l *startLoop, tab string, learn *startLearn) bool {
-	if l.Slug != tab || l.Mode != "invaller" || learn == nil || learn.Slug != l.Slug {
-		return false
-	}
-	for _, s := range l.Steps {
-		if s.Mine {
-			return s.ID == stepOefenen
 		}
 	}
 	return false

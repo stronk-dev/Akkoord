@@ -3,10 +3,12 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -27,6 +29,7 @@ func validSongBody(w http.ResponseWriter, body string) bool {
 // in Liedjes.
 func (s *server) listSongs(w http.ResponseWriter, r *http.Request) {
 	ws := member(r).Workspace.ID
+	why := s.syncStatus(r, ws)
 	var out []store.SongInfo
 	var err error
 	if r.URL.Query().Get("all") == "1" {
@@ -38,7 +41,30 @@ func (s *server) listSongs(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	for i := range out {
+		out[i].StatusFrom = why.of(out[i].ID)
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// statusWhy: the band's derived statuses, synced on read (store/songstatus.go).
+type statusWhy map[int64]store.StatusWhy
+
+func (w statusWhy) of(id int64) *store.StatusWhy {
+	if x, ok := w[id]; ok {
+		return &x
+	}
+	return nil
+}
+
+// syncStatus brings the band's derived song statuses up to date. A failure
+// leaves the stored statuses as they are (reads keep working).
+func (s *server) syncStatus(r *http.Request, ws int64) statusWhy {
+	why, err := s.st.SyncSongStatus(r.Context(), ws, time.Now().Format(time.DateOnly))
+	if err != nil {
+		slog.Warn("song status sync", "band", ws, "err", err)
+	}
+	return why
 }
 
 func (s *server) createSong(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +101,9 @@ func (s *server) getSong(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	d, err := s.st.Song(r.Context(), member(r).Workspace.ID, id)
+	ws := member(r).Workspace.ID
+	why := s.syncStatus(r, ws)
+	d, err := s.st.Song(r.Context(), ws, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
@@ -84,6 +112,7 @@ func (s *server) getSong(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	d.StatusFrom = why.of(d.ID)
 	writeJSON(w, http.StatusOK, songOut(d))
 }
 
@@ -194,9 +223,10 @@ func (s *server) deleteSong(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := s.st.DeleteSong(r.Context(), member(r).Workspace.ID, id)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		serverErr(w, err)
+	// Gone, never there or another band's: one 404 (UX §4an); the client
+	// treats it as already deleted.
+	if err := s.st.DeleteSong(r.Context(), member(r).Workspace.ID, id); err != nil {
+		storeErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -289,12 +319,25 @@ func (s *server) patchSong(w http.ResponseWriter, r *http.Request) {
 		writeSave(w, d, err, nil)
 		return
 	}
+	m := member(r)
+	ws := m.Workspace.ID
+	// "auto": the chip's Automatisch hands the status back to the facts.
+	if req.Status == "auto" {
+		if err := s.st.SetStatusAuto(r.Context(), ws, id); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeErr(w, http.StatusNotFound, "not found")
+				return
+			}
+			serverErr(w, err)
+			return
+		}
+		s.writeSongStatus(w, r, ws, id)
+		return
+	}
 	if !slices.Contains(store.Statuses, req.Status) {
 		writeErr(w, http.StatusBadRequest, "unknown status")
 		return
 	}
-	m := member(r)
-	ws := m.Workspace.ID
 	// The status is the Kiezen decision too (store/kiezen.go): suggestie
 	// gives the song its proposal, leaving it settles that proposal.
 	conv, err := s.st.ChangeSongStatus(r.Context(), m, id, req.Status)
@@ -311,11 +354,19 @@ func (s *server) patchSong(w http.ResponseWriter, r *http.Request) {
 			s.pingConv(r, c)
 		}
 	}
+	s.writeSongStatus(w, r, ws, id)
+}
+
+// writeSongStatus answers a status change with the song as it now stands:
+// synced, so a choice the facts agree with reads as derived at once.
+func (s *server) writeSongStatus(w http.ResponseWriter, r *http.Request, ws, id int64) {
+	why := s.syncStatus(r, ws)
 	d, err := s.st.Song(r.Context(), ws, id)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
+	d.StatusFrom = why.of(d.ID)
 	writeJSON(w, http.StatusOK, songOut(d))
 }
 

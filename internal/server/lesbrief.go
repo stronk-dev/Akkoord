@@ -252,7 +252,8 @@ func (s *server) lessonBriefs(w http.ResponseWriter, r *http.Request) {
 	}
 	items := s.lessonItems(r.Context(), m.Workspace.ID, sl)
 	for i := range ls {
-		ls[i].Mine = ls[i].CreatedBy == m.ID
+		ls[i].Own = ls[i].ByMember == m.ID // a coach changes and withdraws only these (lessonOwner)
+		ls[i].Mine = ls[i].Own             // only the maker adds recordings
 		for _, t := range ls[i].Practice {
 			if lessonTaskItem(t, items) == nil {
 				ls[i].Check = true
@@ -286,6 +287,15 @@ func (s *server) lessonBriefs(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"links": ls, "takes": takes, "now": time.Now().Unix(), "me": m.ID,
 		"rev": sl.Rev, "items": items, "days": days})
+}
+
+// lessonOwner: a coach changes and withdraws only the Lesbrief links they
+// made (DESIGN §10.2 "Coach"); a lid any of the band's (0).
+func lessonOwner(m store.Member) int64 {
+	if isCoach(m) {
+		return m.ID
+	}
+	return 0
 }
 
 func setlistErr(w http.ResponseWriter, err error) {
@@ -396,6 +406,9 @@ func (s *server) putLessonPractice(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	ref := r.PathValue("ref")
 	l, err := s.lessonLink(r.Context(), m.Workspace.ID, id, ref)
+	if o := lessonOwner(m); err == nil && o != 0 && l.ByMember != o {
+		err = store.ErrNotFound // a coach changes only the links they made
+	}
 	if err != nil {
 		setlistErr(w, err)
 		return
@@ -495,11 +508,12 @@ func (s *server) previewLesson(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	v := s.lessonView(r.Context(), m.Workspace, b, sl, func(t store.LessonTake) string {
+	lt := s.pageText(r)
+	v := s.lessonView(r.Context(), lt, m.Workspace, b, sl, func(t store.LessonTake) string {
 		return "/api/recordings/" + strconv.FormatInt(t.Recording, 10) + "/audio"
 	})
 	v.Report = ""
-	writeJSON(w, http.StatusOK, map[string]string{"html": lessonPage(v)})
+	writeJSON(w, http.StatusOK, map[string]string{"html": lessonPage(lt, nil, v, "")})
 }
 
 // lessonLink: one link of the setlist, by ref.
@@ -527,14 +541,12 @@ func (s *server) revokeLessonBrief(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.st.RevokeLessonBrief(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref")); err != nil {
+	if err := s.st.RevokeLessonBrief(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref"), lessonOwner(member(r))); err != nil {
 		setlistErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-const lessonGone = `<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Lesbrief</title><body style="font:16px system-ui;margin:2em"><h1>Deze link werkt niet meer</h1><p>De docent heeft deze lesbrief ingetrokken of hij is verlopen. Vraag je docent om een nieuwe link.</p></body></html>`
 
 func lessonHeaders(w http.ResponseWriter) {
 	h := w.Header()
@@ -544,22 +556,24 @@ func lessonHeaders(w http.ResponseWriter) {
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; base-uri 'none'; form-action 'none'")
 }
 
-func lessonGonePage(w http.ResponseWriter) {
+func lessonGonePage(w http.ResponseWriter, r *http.Request) {
+	t := textFor(requestLang(r))
+	langHeaders(w, r, t.Lang)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusNotFound)
-	io.WriteString(w, lessonGone)
+	io.WriteString(w, goneHTML(t, t.T("pub.l.title"), t.T("pub.g.goneH"), t.T("pub.l.gone")))
 }
 
 // lessonByToken resolves the path's token; false after answering 404.
 func (s *server) lessonByToken(w http.ResponseWriter, r *http.Request) (store.Workspace, store.LessonBrief, string, bool) {
 	tok := r.PathValue("token")
 	if tok == "" || len(tok) > 64 {
-		lessonGonePage(w)
+		lessonGonePage(w, r)
 		return store.Workspace{}, store.LessonBrief{}, "", false
 	}
 	ws, b, err := s.st.LessonBriefByToken(r.Context(), tok, time.Now())
 	if errors.Is(err, store.ErrNotFound) {
-		lessonGonePage(w)
+		lessonGonePage(w, r)
 		return ws, b, "", false
 	}
 	if err != nil {
@@ -581,23 +595,27 @@ func (s *server) publicLesson(w http.ResponseWriter, r *http.Request) {
 		setlistErr(w, err)
 		return
 	}
-	v := s.lessonView(r.Context(), ws, b, sl, func(t store.LessonTake) string {
+	lt := s.publicText(w, r)
+	v := s.lessonView(r.Context(), lt, ws, b, sl, func(t store.LessonTake) string {
 		return "/lesbrief/" + tok + "/opname/" + strconv.Itoa(t.Position+1)
 	})
 	if s.reportForm && !s.publicOff { // /melden answers 404 while public pages are off
 		v.Report = "/melden?lesbrief=" + b.ReportID
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	io.WriteString(w, lessonPage(v))
+	io.WriteString(w, lessonPage(lt, r, v, "/lesbrief/"+tok))
 }
 
 // lessonView builds what the page may show from a link; src gives a
 // recording's player address (the link's slot, or the member's own route in
 // the preview).
-func (s *server) lessonView(ctx context.Context, ws store.Workspace, b store.LessonBrief, sl store.Setlist, src func(store.LessonTake) string) lessonView {
+func (s *server) lessonView(ctx context.Context, lt pubText, ws store.Workspace, b store.LessonBrief, sl store.Setlist, src func(store.LessonTake) string) lessonView {
 	until := time.Unix(b.Expires, 0).Format("2006-01-02")
-	v := lessonView{Band: ws.Name, Until: nlDate(until), Times: b.Times, Place: b.Place}
+	v := lessonView{Band: ws.Name, Until: lt.Long(until), Times: b.Times, Place: b.Place}
 	v.Dates = s.lessonDays(ctx, ws.ID, sl.ID, until)
+	for i := range v.Dates {
+		v.Dates[i].Day = lt.Long(v.Dates[i].ISO)
+	}
 	items := s.lessonItems(ctx, ws.ID, sl)
 	for _, x := range items {
 		sv := s.lessonSong(x.doc, x.set, b)
@@ -612,7 +630,7 @@ func (s *server) lessonView(ctx context.Context, ws store.Workspace, b store.Les
 			if err != nil || !lessonPlayable(b, t, rec) {
 				continue
 			}
-			takes[t.Position] = lessonTakeView{N: t.Position + 1, Kind: t.Kind, Day: nlDate(rec.Day), Duration: rec.Duration, Src: src(t)}
+			takes[t.Position] = lessonTakeView{N: t.Position + 1, Kind: t.Kind, Day: lt.Long(rec.Day), Duration: rec.Duration, Src: src(t)}
 			order = append(order, t.Position)
 		}
 	}
@@ -622,15 +640,15 @@ func (s *server) lessonView(ctx context.Context, ws store.Workspace, b store.Les
 		today := time.Now().Format("2006-01-02")
 		switch {
 		case b.For != "" && b.For >= today:
-			p.Heading = "Oefenen voor " + nlLongDay(b.For)
+			p.Heading = lt.T("pub.l.practiceFor", "day", lt.When(b.For))
 		case b.For != "":
 			// Nobody set a list for the next lesson: say whose list this is.
-			p.Heading = "Oefenlijst van de les van " + nlLongDay(b.For)
-			p.Note = "Die les is geweest. Voor de volgende les staat er nog geen oefenlijst op."
+			p.Heading = lt.T("pub.l.practiceWas", "day", lt.When(b.For))
+			p.Note = lt.T("pub.l.practiceWasNote")
 		default:
-			p.Heading = "Oefenen voor de volgende les"
+			p.Heading = lt.T("pub.l.practiceNext")
 			if b.PracticeAt > 0 {
-				p.Note = "Gezet op " + nlLongDay(time.Unix(b.PracticeAt, 0).Format("2006-01-02")) + "."
+				p.Note = lt.T("pub.l.practiceSet", "day", lt.When(time.Unix(b.PracticeAt, 0).Format("2006-01-02")))
 			}
 		}
 		for _, t := range b.Practice {
@@ -641,16 +659,16 @@ func (s *server) lessonView(ctx context.Context, ws store.Workspace, b store.Les
 			}
 			tv := lessonTaskView{N: x.N, Title: x.Title, Anchor: "lied-" + strconv.Itoa(x.Item)}
 			if in, ok := instruments.ByID(t.Instrument); ok && t.Instrument != "" {
-				tv.Bits = append(tv.Bits, in.Name)
+				tv.Bits = append(tv.Bits, lt.instrumentName(t.Instrument, in.Name))
 			}
 			if t.Section != "" {
 				tv.Bits = append(tv.Bits, t.Section)
 			}
 			if t.Reps > 0 {
-				tv.Bits = append(tv.Bits, strconv.Itoa(t.Reps)+" keer")
+				tv.Bits = append(tv.Bits, lt.T("pub.l.reps", "n", t.Reps))
 			}
 			if t.BPM > 0 {
-				tv.Bits = append(tv.Bits, strconv.Itoa(t.BPM)+" bpm")
+				tv.Bits = append(tv.Bits, lt.T("pub.l.bpm", "n", t.BPM))
 			}
 			if tk, ok := takes[t.Slot]; ok && t.Slot >= 0 {
 				tv.Take, attached[t.Slot] = &tk, true
@@ -666,20 +684,9 @@ func (s *server) lessonView(ctx context.Context, ws store.Workspace, b store.Les
 		}
 	}
 	if b.ConsentAt != 0 {
-		v.Consent = nlDate(time.Unix(b.ConsentAt, 0).Format("2006-01-02"))
+		v.Consent = lt.Long(time.Unix(b.ConsentAt, 0).Format("2006-01-02"))
 	}
 	return v
-}
-
-var nlWeekdays = [...]string{"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"}
-
-// nlLongDay: "dinsdag 5 januari".
-func nlLongDay(day string) string {
-	d, err := time.Parse("2006-01-02", day)
-	if err != nil {
-		return day
-	}
-	return fmt.Sprintf("%s %d %s", nlWeekdays[d.Weekday()], d.Day(), nlMonths[d.Month()-1])
 }
 
 // lessonSong: one song of the setlist as it may leave the band.
@@ -726,7 +733,11 @@ func (s *server) lessonSong(d store.SongDoc, it SetItem, b store.LessonBrief) le
 			x += " (" + g.S + ")"
 		}
 		if by[g.I] == nil {
-			by[g.I] = &lessonGrips{Instrument: instrumentNames[g.I]}
+			id := g.I
+			if id == "" {
+				id = "guitar"
+			}
+			by[g.I] = &lessonGrips{Instrument: instrumentNames[g.I], ID: id}
 		}
 		by[g.I].Grips = append(by[g.I].Grips, x)
 		by[g.I].Shapes = append(by[g.I].Shapes, lessonShape{Grip: g, Section: sec})
@@ -794,7 +805,7 @@ func (s *server) putLessonGrips(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	if err := s.st.SetLessonGrips(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref"), grips); err != nil {
+	if err := s.st.SetLessonGrips(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref"), grips, lessonOwner(member(r))); err != nil {
 		setlistErr(w, err)
 		return
 	}
@@ -867,7 +878,7 @@ func (s *server) publicLessonTake(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	lessonGonePage(w)
+	lessonGonePage(w, r)
 }
 
 // hasLessonTake: a recording of the lesson is on the page.
@@ -927,6 +938,7 @@ type lessonSongView struct {
 
 type lessonGrips struct {
 	Instrument string
+	ID         string        // the instrument's id (instrument.<id> in the catalogues)
 	Grips      []string      // "C x32010 (Refrein)": the text of each grip
 	Shapes     []lessonShape // the same grips, drawn
 }
@@ -944,11 +956,11 @@ type lessonTakeView struct {
 	Src      string
 }
 
-func lessonPage(v lessonView) string {
+func lessonPage(t pubText, r *http.Request, v lessonView, base string) string {
 	e := html.EscapeString
 	var sb strings.Builder
-	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
-	sb.WriteString(`<title>Lesbrief · ` + e(v.Band) + `</title><style>` + plotCSS + `
+	sb.WriteString(`<!doctype html><html lang="` + t.Lang + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	sb.WriteString(`<title>` + e(t.T("pub.l.title")) + ` · ` + e(v.Band) + `</title><style>` + plotCSS + `
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0}
 h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}h3{font:700 16px Archivo,Inter,system-ui,sans-serif;margin:0}
 .song{border-top:1px solid #d8d2ca;padding:14px 0}.meta{color:#6b645c;margin:2px 0 8px}
@@ -967,10 +979,10 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 .practice{border:2px solid #141210;border-radius:10px;padding:2px 14px 10px;margin:14px 0}.practice h2{margin-top:12px}
 .tasks{list-style:none;padding:0;margin:0}.task{border-top:1px solid #d8d2ca;padding:10px 0}.task:first-child{border-top:0}
 .task>b{display:block;font-size:17px}.task .meta{margin:2px 0 4px}.task a{display:inline-block;min-height:44px;line-height:44px;font-weight:700}
-</style></head><body>`)
-	sb.WriteString(`<h1>Lesbrief · ` + e(v.Band) + `</h1><p class="sub">Voor leerlingen en ouders. Werkt tot en met ` + e(v.Until) + `.</p>`)
+` + langCSS + `</style></head><body>`)
+	sb.WriteString(`<h1>` + e(t.T("pub.l.title")) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(t.T("pub.l.sub", "until", v.Until)) + `</p>`)
 	var facts []string
-	for _, x := range [][2]string{{"Wanneer", v.Times}, {"Waar", v.Place}} {
+	for _, x := range [][2]string{{t.T("pub.p.askWhen"), v.Times}, {t.T("pub.g.where"), v.Place}} {
 		if x[1] != "" {
 			facts = append(facts, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
@@ -980,12 +992,12 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 	dates := func() {
 		sb.WriteString(`<ul class="dates">`)
 		for _, d := range v.Dates {
-			sb.WriteString(lessonDateHTML(d))
+			sb.WriteString(lessonDateHTML(t, d))
 		}
 		sb.WriteString(`</ul>`)
 	}
 	if len(facts) > 0 || len(v.Dates) > 0 && v.Practice == nil {
-		sb.WriteString(`<h2>Tijden en plaats</h2>`)
+		sb.WriteString(`<h2>` + e(t.T("pub.l.timesPlace")) + `</h2>`)
 		if len(facts) > 0 {
 			sb.WriteString(`<dl class="facts">` + strings.Join(facts, "") + `</dl>`)
 		}
@@ -993,17 +1005,21 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 			dates()
 		}
 	}
-	takeHTML := func(t lessonTakeView) {
-		label := "Oefenopname van de docent"
-		if t.Kind == "les" {
-			label = "Opname van de les"
+	takeHTML := func(tk lessonTakeView) {
+		label := t.T("pub.l.takeTeacher")
+		if tk.Kind == "les" {
+			label = t.T("pub.l.takeLesson")
 		}
-		sb.WriteString(`<div class="take"><b>` + label + `</b> · ` + e(t.Day))
-		if t.Duration > 0 {
-			sec := int(t.Duration + 0.5)
+		sb.WriteString(`<div class="take"><b>` + e(label) + `</b> · ` + e(tk.Day))
+		if tk.Duration > 0 {
+			sec := int(tk.Duration + 0.5)
 			sb.WriteString(fmt.Sprintf(" · %d:%02d", sec/60, sec%60))
 		}
-		sb.WriteString(`<audio controls preload="none" src="` + e(t.Src) + `"></audio></div>`)
+		src := tk.Src
+		if src == "" {
+			src = base + "/opname/" + strconv.Itoa(tk.N)
+		}
+		sb.WriteString(`<audio controls preload="none" src="` + e(src) + `"></audio></div>`)
 	}
 	if p := v.Practice; p != nil {
 		sb.WriteString(`<section class="practice" id="oefenen"><h2>` + e(p.Heading) + `</h2>`)
@@ -1012,35 +1028,33 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 		}
 		if len(p.Tasks) > 0 {
 			sb.WriteString(`<ol class="tasks">`)
-			for _, t := range p.Tasks {
-				sb.WriteString(`<li class="task"><b>` + strconv.Itoa(t.N) + `. ` + e(t.Title) + `</b>`)
-				if len(t.Bits) > 0 {
-					sb.WriteString(`<p class="meta">` + e(strings.Join(t.Bits, " · ")) + `</p>`)
+			for _, tk := range p.Tasks {
+				sb.WriteString(`<li class="task"><b>` + strconv.Itoa(tk.N) + `. ` + e(tk.Title) + `</b>`)
+				if len(tk.Bits) > 0 {
+					sb.WriteString(`<p class="meta">` + e(strings.Join(tk.Bits, " · ")) + `</p>`)
 				}
-				if t.Take != nil {
-					takeHTML(*t.Take)
-					if t.KeyNote {
-						sb.WriteString(`<p class="meta">De opname kan in een andere toonsoort staan dan de akkoorden hieronder.</p>`)
+				if tk.Take != nil {
+					takeHTML(*tk.Take)
+					if tk.KeyNote {
+						sb.WriteString(`<p class="meta">` + e(t.T("pub.l.keyNote")) + `</p>`)
 					}
 				}
-				sb.WriteString(`<a href="#` + e(t.Anchor) + `">Bekijk akkoorden</a></li>`)
+				sb.WriteString(`<a href="#` + e(tk.Anchor) + `">` + e(t.T("pub.l.seeChords")) + `</a></li>`)
 			}
 			sb.WriteString(`</ol>`)
 		}
 		switch {
-		case p.Hidden == 1:
-			sb.WriteString(`<p class="meta">Eén opdracht staat er even niet bij: de setlijst is veranderd en de docent kijkt hem na.</p>`)
-		case p.Hidden > 1:
-			sb.WriteString(`<p class="meta">` + strconv.Itoa(p.Hidden) + ` opdrachten staan er even niet bij: de setlijst is veranderd en de docent kijkt ze na.</p>`)
+		case p.Hidden > 0:
+			sb.WriteString(`<p class="meta">` + e(t.N("pub.l.hidden", p.Hidden)) + `</p>`)
 		}
 		sb.WriteString(`</section>`)
 		if len(v.Dates) > 0 {
-			sb.WriteString(`<h2>Komende data</h2>`)
+			sb.WriteString(`<h2>` + e(t.T("pub.l.comingDates")) + `</h2>`)
 			dates()
 		}
 	}
 	if len(v.Songs) > 0 {
-		sb.WriteString(`<h2>Setlijst</h2><p class="meta">Akkoorden per liedje; de songteksten krijg je van je docent op papier.</p>`)
+		sb.WriteString(`<h2>` + e(t.T("pub.g.setlist")) + `</h2><p class="meta">` + e(t.T("pub.l.chordsNote")) + `</p>`)
 		for i, x := range v.Songs {
 			sb.WriteString(`<section class="song" id="` + e(x.Anchor) + `"><h3>` + strconv.Itoa(i+1) + `. ` + e(x.Title) + `</h3>`)
 			var meta []string
@@ -1048,13 +1062,13 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 				meta = append(meta, e(x.Artist))
 			}
 			if x.Key != "" {
-				meta = append(meta, "Toonsoort "+e(x.Key))
+				meta = append(meta, e(t.T("pub.g.key", "key", x.Key)))
 			}
 			if x.Capo > 0 {
-				meta = append(meta, "Capo "+strconv.Itoa(x.Capo))
+				meta = append(meta, e(t.T("pub.g.capo", "n", x.Capo)))
 			}
 			if x.Tempo > 0 {
-				meta = append(meta, "Tempo "+strconv.Itoa(x.Tempo)+" bpm")
+				meta = append(meta, e(t.T("pub.g.tempo", "n", x.Tempo)))
 			}
 			if len(meta) > 0 {
 				sb.WriteString(`<p class="meta">` + strings.Join(meta, " · ") + `</p>`)
@@ -1065,7 +1079,7 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 			if len(x.Grips) > 0 {
 				sb.WriteString(`<div class="grips">`)
 				for _, g := range x.Grips {
-					sb.WriteString(`<h4>` + e(g.Instrument) + `</h4><ul class="dgs">`)
+					sb.WriteString(`<h4>` + e(t.instrumentName(g.ID, g.Instrument)) + `</h4><ul class="dgs">`)
 					for i, sh := range g.Shapes {
 						sb.WriteString(`<li>` + gripSVG(sh.Grip, g.Grips[i]) + `<b>` + e(sh.N) + `</b>`)
 						if sh.Section != "" {
@@ -1077,42 +1091,47 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 				}
 				sb.WriteString(`</div>`)
 			} else if x.Transposed && !x.Moved {
-				sb.WriteString(`<p class="meta">Getransponeerd: de grepen in deze toonsoort staan er nog niet op. De docent kan de lesbrief bijwerken.</p>`)
+				sb.WriteString(`<p class="meta">` + e(t.T("pub.l.transposed")) + `</p>`)
 			}
 			sb.WriteString(`</section>`)
 		}
 	}
 	if len(v.Takes) > 0 {
-		sb.WriteString(`<h2>Oefenopnames</h2>`)
-		for _, t := range v.Takes {
-			takeHTML(t)
+		sb.WriteString(`<h2>` + e(t.T("pub.l.takes")) + `</h2>`)
+		for _, tk := range v.Takes {
+			takeHTML(tk)
 		}
 	}
 	if les := v.hasLessonTake(); les {
 		if v.Consent != "" {
-			sb.WriteString(`<p class="meta">De docent bevestigde op ` + e(v.Consent) + ` dat de ouders toestemming gaven voor de opnames van de les.</p>`)
+			sb.WriteString(`<p class="meta">` + e(t.T("pub.l.consent", "date", v.Consent)) + `</p>`)
 		}
 	}
-	sb.WriteString(`<p class="foot">Gedeeld met Akkoord door de docent van ` + e(v.Band) + `. Alleen lezen: geen namen, geen foto's en geen songteksten. Deze link werkt tot en met ` + e(v.Until) + ` en de docent kan hem eerder intrekken.</p>`)
+	sb.WriteString(`<p class="foot">` + e(t.T("pub.l.foot", "band", v.Band, "until", v.Until)) + `</p>`)
 	if v.Report != "" {
-		sb.WriteString(`<p class="foot"><a href="` + e(v.Report) + `">Probleem melden</a> bij de beheerder van deze server, zonder account.</p>`)
+		sb.WriteString(`<p class="foot"><a href="` + e(v.Report) + `">` + e(t.T("pub.l.report")) + `</a> ` + e(t.T("pub.l.reportTail")) + `</p>`)
+	}
+	if r != nil {
+		sb.WriteString(langSwitchHTML(t, r))
 	}
 	sb.WriteString(`</body></html>`)
 	return sb.String()
 }
 
-var lessonMonths = [...]string{"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"}
-
 // lessonDateHTML: a date tile (weekday, day, month) and what happens, in words.
-func lessonDateHTML(d lessonDate) string {
+func lessonDateHTML(t pubText, d lessonDate) string {
 	e := html.EscapeString
-	what := map[string]string{"repetitie": "Les of repetitie", "optreden": "Optreden"}[d.Kind]
-	if what == "" {
-		what = "Afspraak"
+	what := t.T("pub.l.appointment")
+	switch d.Kind {
+	case "repetitie":
+		what = t.T("pub.l.lesson")
+	case "optreden":
+		what = t.T("pub.p.gig")
 	}
+	what = e(what)
 	tile := e(d.Day)
-	if t, err := time.Parse("2006-01-02", d.ISO); err == nil {
-		tile = `<small>` + nlDays[t.Weekday()] + `</small><b>` + strconv.Itoa(t.Day()) + `</b><small>` + lessonMonths[t.Month()-1] + `</small>`
+	if x, err := time.Parse("2006-01-02", d.ISO); err == nil {
+		tile = `<small>` + e(t.Weekday(d.ISO)) + `</small><b>` + strconv.Itoa(x.Day()) + `</b><small>` + e(t.MonthShort(d.ISO)) + `</small>`
 	}
 	var rest []string
 	for _, y := range []string{d.Start, d.Place} {

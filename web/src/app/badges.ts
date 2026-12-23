@@ -12,8 +12,8 @@ const CSS = `
 .bdg{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;line-height:1;padding:3px 7px 3px 5px;border-radius:10px;background:var(--line);color:var(--ink);vertical-align:.1em;white-space:nowrap}
 .bdg .ic{width:12px;height:12px}
 .bdg.b-beheer{background:#2a1d16;color:#f4ece4}
-.bdg.b-officieel{background:var(--acc);color:#fff}
-.bdg.b-geverifieerd{background:#2f9e44;color:#fff}
+.bdg.b-officieel{background:var(--action);color:#fff}
+.bdg.b-geverifieerd{background:var(--ok-fill);color:#fff}
 .bdgs{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle}
 .tkfilter{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:14px}
 `;
@@ -37,11 +37,12 @@ const PAUSE: Record<string, string> = uiTable(() => ({
   invites: uiText('uiBand.nieuweUitnodigingenMakenStaatOp'),
   join: uiText('uiIk.aansluitenBijEenBandMet'),
   bands: uiText('uiIk.nieuweBandsBeginnenStaatOp'),
-  requests: 'Aanmelden is even gesloten.',
+  requests: uiText('uiLanding.aanmeldenIsEvenGesloten'),
 }));
 
 /** A band's state (grace or read-only) and why, in words. */
-export function bandStateText(s: { state: string; reason?: string; closes?: number; fallback?: string }): string {
+export function bandStateText(s: { state: string; reason?: string; closes?: number; fallback?: string; move?: { role: string; state: string; peer?: string } }): string {
+  if (s.reason === 'move') return moveText(s.move);
   if (s.reason === 'opheffen') {
     const when = s.closes ? `${uiText('uiBeheer.op')} ${new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })}` : uiText('uiIk.over30Dagen');
     const t = tier();
@@ -55,11 +56,20 @@ export function bandStateText(s: { state: string; reason?: string; closes?: numb
   return uiText('uiIk.deBeheerderVanDezeServer');
 }
 
+/** A band read-only for a move (V10, DESIGN §9f): which side, and who must act. */
+function moveText(m?: { role: string; state: string; peer?: string }): string {
+  const host = m?.peer ?? ''; // the other server's host
+  if (m?.role === 'target' && m.state === 'accepted') return uiText('moved.waitOld', { host: host || '?' });
+  if (m?.role === 'target') return uiText('moved.received', { host: host || '?' });
+  return uiText('moved.fenced');
+}
+
 /** What the server's rules said no to, in words (null: not such an answer). */
 export function refusedText(j: any): string | null {
   if (!j) return null;
   const msg = j.message ? ` ${uiText('uiIk.berichtVanDeBeheerder')}${esc(j.message)}”` : '';
   if (j.paused && PAUSE[j.paused]) return PAUSE[j.paused] + msg;
+  if ((j.readonly || j.refused === 'readonly') && j.reason === 'move') return uiText('moved.notSaved');
   if (j.readonly || j.refused === 'readonly') return bandStateText({ state: 'readonly', reason: j.reason }) + msg;
   if (j.refused === 'allowlist') return uiText('uiIk.dezeServerLaatAlleenToegestane');
   if (j.refused === 'plan') return uiText('uiIk.hetPlanVanDezeBand2');

@@ -226,7 +226,7 @@ dialog.knip{width:min(980px,calc(100vw - 16px));max-width:none}
 .kn-sel{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--acc) 16%,transparent);border-left:3px solid var(--acc);border-right:3px solid var(--acc);pointer-events:none}
 .kn-old{position:absolute;top:0;bottom:0;border-left:2px dashed var(--mut);pointer-events:none}
 .kn-head{position:absolute;top:0;bottom:0;border-left:2px solid var(--ink);pointer-events:none}
-.kn-grip{position:absolute;top:50%;width:30px;height:56px;margin:-28px 0 0 -15px;padding:0;border:0;border-radius:8px;background:var(--acc);color:#fff;display:grid;place-items:center;cursor:ew-resize;touch-action:none;z-index:1}
+.kn-grip{position:absolute;top:50%;width:30px;height:56px;margin:-28px 0 0 -15px;padding:0;border:0;border-radius:8px;background:var(--action);color:#fff;display:grid;place-items:center;cursor:ew-resize;touch-action:none;z-index:1}
 .kn-grip .ic{width:16px;height:16px}.kn-grip:focus-visible{outline:3px solid var(--sup);outline-offset:2px}
 @media (pointer:fine){.kn-grip{width:24px;height:46px;margin:-23px 0 0 -12px}}
 .kn-nudge{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}

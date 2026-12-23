@@ -56,7 +56,7 @@ func (s *server) mailStatus(ctx context.Context) map[string]any {
 	verified, failing := s.st.MailStats(ctx)
 	return map[string]any{"rev": st.Rev, "env": st.Env, "host": st.Host, "port": st.Port, "mode": st.Mode, "user": st.User, "password_set": st.Password != "",
 		"from": st.From, "from_name": st.FromName, "configured": st.configured(), "on": !s.st.MailOff(ctx), "notices": st.Notices, "organisers": st.Organisers, "digest": st.Digest,
-		"recovery": st.Recovery, "hourly": st.Hourly, "daily": st.Daily, "test_at": st.TestAt, "test_ok": st.TestOK, "test_class": st.TestClass,
+		"recovery": st.Recovery, "fans": st.Fans, "hourly": st.Hourly, "daily": st.Daily, "test_at": st.TestAt, "test_ok": st.TestOK, "test_class": st.TestClass,
 		"sent_today": s.st.MailCount(ctx, 0, t-86400, mail.Sent), "failed_today": s.st.MailCount(ctx, 0, t-86400, "") - s.st.MailCount(ctx, 0, t-86400, mail.Sent),
 		"addresses": verified, "failing": failing, "links": s.mail.origin(st) != ""}
 }
@@ -80,6 +80,7 @@ func (s *server) adminMail(w http.ResponseWriter, r *http.Request) {
 		Organisers *bool   `json:"organisers"`
 		Digest     *bool   `json:"digest"`
 		Recovery   *bool   `json:"recovery"`
+		Fans       *bool   `json:"fans"`
 		Hourly     *int    `json:"hourly"`
 		Daily      *int    `json:"daily"`
 		On         *bool   `json:"on"`
@@ -127,7 +128,7 @@ func (s *server) adminMail(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		st.TestOK, st.TestAt, st.TestClass = false, 0, "" // a new relay needs a new test
-		st.Organisers = st.Organisers && st.Host != ""
+		st.Organisers, st.Fans = st.Organisers && st.Host != "", st.Fans && st.Host != ""
 		st.Notices, st.Digest, st.Recovery = st.Notices && st.Host != "", st.Digest && st.Host != "", st.Recovery && st.Host != ""
 		changed = append(changed, "mailserver gewijzigd")
 	}
@@ -135,7 +136,7 @@ func (s *server) adminMail(w http.ResponseWriter, r *http.Request) {
 		v    *bool
 		dst  *bool
 		name string
-	}{{p.Notices, &st.Notices, "meldingen"}, {p.Organisers, &st.Organisers, "organisatoren"}, {p.Digest, &st.Digest, "weekoverzicht"}, {p.Recovery, &st.Recovery, "herstellen"}} {
+	}{{p.Notices, &st.Notices, "meldingen"}, {p.Organisers, &st.Organisers, "organisatoren"}, {p.Digest, &st.Digest, "weekoverzicht"}, {p.Recovery, &st.Recovery, "herstellen"}, {p.Fans, &st.Fans, "volgen per e-mail"}} {
 		if u.v == nil || *u.v == *u.dst {
 			continue
 		}
@@ -435,7 +436,7 @@ func (s *server) mailRecover(w http.ResponseWriter, r *http.Request) {
 
 // ---------- link pages: GET shows a button, POST acts ----------
 
-var mailPage = template.Must(template.New("m").Parse(`<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8">
+var mailPage = template.Must(template.New("m").Parse(`<!DOCTYPE html><html lang="{{if .Lang}}{{.Lang}}{{else}}nl{{end}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{{.Title}} · Akkoord</title>
 <link rel="icon" href="/brand/favicon.svg"><style>
 body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#fff7ec;color:#2a1d16;display:grid;place-items:center;min-height:100vh}
@@ -455,6 +456,7 @@ type pageButton struct {
 
 type mailPageData struct {
 	Title, State   string
+	Lang           string // "" Dutch
 	Lines          []string
 	Buttons        []pageButton
 	Small          string

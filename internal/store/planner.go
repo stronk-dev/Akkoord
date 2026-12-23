@@ -114,6 +114,9 @@ type Event struct {
 	Mediated     int64  `json:"mediated,omitempty"`
 	Agreement    string `json:"agreement,omitempty"` // a direct gig or a chosen band gets its own card
 	AgreementRev int64  `json:"agreement_rev,omitempty"`
+
+	// Bill: the shared evening of two bands this gig belongs to (doublebill.go).
+	Bill *BillRef `json:"bill,omitempty"`
 	// Lineup: who plays this date (eventlineup.go); LineupOwn: the date
 	// has its own copy instead of following the standing line-up.
 	Lineup    []LineupSlot `json:"lineup,omitempty"`
@@ -404,9 +407,14 @@ func AskWindow(today string) (from, to string, err error) {
 // rehearsal or gig e (any state but geschrapt) in AskWindow, for whose day
 // part the member has no answer yet. The bar badge (OpenAsks), Straks
 // (MyEvent.Waits) and Begin hier (BeginFacts.Ask) all use it; the answer
-// itself is given on the day sheet only. Parameters: from, to, member id.
+// itself is given on the day sheet only. A band's only lid is never asked
+// (E95): she is the band, and the date counts as covered unless she answers
+// otherwise herself (quorum.ts); a hired invaller still is. Parameters:
+// from, to, member id, member id.
 const askOpen = `e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
-		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part)`
+		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part)
+		AND NOT EXISTS (SELECT 1 FROM members sm WHERE sm.id = ? AND sm.tier = 'lid' AND NOT EXISTS (SELECT 1 FROM members so
+			WHERE so.workspace_id = sm.workspace_id AND so.id <> sm.id AND so.removed_at IS NULL AND so.tier = 'lid'))`
 
 // OpenAsk is one day part that needs the member's answer: the first event of
 // that day part (by start), for the line "Nog jouw antwoord" and Volgende.
@@ -430,7 +438,7 @@ func (s *Store) OpenAsks(ctx context.Context, m Member, today string) ([]OpenAsk
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, e.state, coalesce(e.start, '') FROM events e
 		WHERE e.workspace_id = ? AND `+askOpen+`
 		ORDER BY e.day, CASE e.part WHEN 'ochtend' THEN 0 WHEN 'middag' THEN 1 ELSE 2 END, e.start, e.id`,
-		m.Workspace.ID, from, to, m.ID)
+		m.Workspace.ID, from, to, m.ID, m.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -654,7 +662,12 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	s.billRefs(ctx, out)
+	return out, nil
 }
 
 func (s *Store) Event(ctx context.Context, ws, id int64) (Event, error) {
@@ -756,6 +769,7 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if err := checkGigSupport(ctx, s.DB, m.Workspace.ID, e.ID, s.clock()); err != nil {
 		return cur, err
 	}
+	s.billAfterEventChange(ctx, m, e.ID)
 	return cur, logChange(ctx, s.DB, m, e.Day, e.Part, "gewijzigd", e.Kind)
 }
 
@@ -785,6 +799,7 @@ func (s *Store) SetEventState(ctx context.Context, m Member, id, baseRev int64, 
 	if err := checkGigSupport(ctx, s.DB, m.Workspace.ID, id, s.clock()); err != nil {
 		return cur, err
 	}
+	s.billAfterEventChange(ctx, m, id)
 	what := state
 	switch {
 	case cur.State == "optie" && state == "voorstel":
@@ -844,6 +859,9 @@ func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]
 		JOIN events e ON e.workspace_id = o.workspace_id AND e.state IN ('optie', 'bevestigd') AND e.day BETWEEN ? AND ?
 		JOIN workspaces w ON w.id = e.workspace_id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.account_id IS NOT NULL
+		  -- One shared evening of both bands (doublebill.go): playing in both is not busy.
+		  AND NOT EXISTS (SELECT 1 FROM double_bills s WHERE s.cancelled_at IS NULL AND s.guest_cancelled_at IS NULL
+		    AND ((s.host_event = e.id AND s.guest_ws = m.workspace_id) OR (s.guest_event = e.id AND s.host_ws = m.workspace_id)))
 		ORDER BY e.day, e.part, m.id, w.name COLLATE NOCASE, w.id`, from, to, ws)
 	if err != nil {
 		return nil, err
@@ -1019,8 +1037,8 @@ func (s *Store) RevokeFeed(ctx context.Context, ws int64) error {
 // Feed resolves a calendar token to its band.
 func (s *Store) Feed(ctx context.Context, token string) (Workspace, error) {
 	var w Workspace
-	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name FROM calendar_feeds f JOIN workspaces w ON w.id = f.workspace_id WHERE f.token_hash = ?`,
-		HashToken(token)).Scan(&w.ID, &w.Name)
+	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, '') FROM calendar_feeds f JOIN workspaces w ON w.id = f.workspace_id WHERE f.token_hash = ?`,
+		HashToken(token)).Scan(&w.ID, &w.Name, &w.Slug)
 	if errors.Is(err, sql.ErrNoRows) {
 		return w, ErrNotFound
 	}
@@ -1107,6 +1125,15 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE OR IGNORE ink SET layer = ?2 WHERE layer = ?1`,
 		`DELETE FROM ink WHERE layer = ?1`,
 		`UPDATE ink SET updated_by = ?2 WHERE updated_by = ?1`,
+		// Own private ink and own kanttekeningen (ownnotes.go) stay the person's.
+		`UPDATE ink_private SET strokes = (SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(ink_private.strokes)
+			UNION ALL SELECT j.value FROM ink_private f, json_each(f.strokes) j WHERE f.song_id = ink_private.song_id AND f.member_id = ?1)), rev = rev + 1
+			WHERE member_id = ?2 AND song_id IN (SELECT song_id FROM ink_private WHERE member_id = ?1)`,
+		`UPDATE OR IGNORE ink_private SET member_id = ?2 WHERE member_id = ?1`,
+		`DELETE FROM ink_private WHERE member_id = ?1`,
+		`UPDATE margin_notes SET member_id = ?2 WHERE member_id = ?1`,
+		// What a former membership of ?1 handed over comes back to ?2 (E93).
+		`UPDATE own_notes_left SET member_id = ?2 WHERE member_id = ?1`,
 		// Overleg: authorship moves; votes too, unless the remaining member voted.
 		`UPDATE messages SET author_id = ?2 WHERE author_id = ?1`,
 		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
@@ -1149,6 +1176,12 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE pot_entries SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE OR IGNORE pot_shares SET member_id = ?2 WHERE member_id = ?1`,
 		`DELETE FROM pot_shares WHERE member_id = ?1`,
+		// Verrekenen: transfers keep their sides; one between the two hats nets out and goes.
+		`DELETE FROM settlements WHERE ((from_member = ?1 AND to_member = ?2) OR (from_member = ?2 AND to_member = ?1))`,
+		`UPDATE settlements SET from_member = ?2 WHERE from_member = ?1 AND to_member <> ?2`,
+		`UPDATE settlements SET to_member = ?2 WHERE to_member = ?1 AND from_member <> ?2`,
+		`UPDATE settlements SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE settlements SET paid_by = ?2 WHERE paid_by = ?1`,
 		// Wie betaalde wat: expenses, parts (a part of both adds up), Betalingen, the log.
 		`UPDATE wbw_expenses SET payer = ?2 WHERE payer = ?1`,
 		`UPDATE wbw_expenses SET created_by = ?2 WHERE created_by = ?1`,

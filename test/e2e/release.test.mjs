@@ -5,7 +5,7 @@ import { prepare, verify, aliasPlan } from '../../deploy/package.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +48,18 @@ test('release refreshes README images only when their inputs changed', t => {
   // nested make writes its own generic error to stderr.
   commit('docs/CHANGELOG.md', '## Onuitgebracht\n\n- Test change\n');
   commit('Makefile', '.PHONY: test\ntest:\n\t@echo "--- FAIL: TestReleaseExample"\n\t@exit 1\n');
+  // No version without a Dutch note for the admins, refused before testing.
+  for (const note of [null, '# Admin notes\n\n## Onuitgebracht\n\nen: English only.\n\n## v2026.12.01 (2026-12-01)\n\nnl: Oud.\n']) {
+    if (note) commit('internal/version/adminnotes.md', note);
+    const head = git('rev-parse', 'HEAD');
+    const refused = spawnSync('sh', ['deploy/release.sh'], { cwd: root, encoding: 'utf8' });
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /admin note/);
+    assert.doesNotMatch(refused.stdout, /FAIL/, 'refused before the tests');
+    assert.equal(git('rev-parse', 'HEAD'), head);
+    assert.equal(git('tag', '--list'), '');
+  }
+  commit('internal/version/adminnotes.md', '# Admin notes\n\n## Onuitgebracht\n\nmarkers: action\nnl: Maak eerst een back-up.\n');
   const before = git('rev-parse', 'HEAD');
   const failed = spawnSync('sh', ['deploy/release.sh'], { cwd: root, encoding: 'utf8' });
   assert.equal(failed.status, 1);
@@ -95,6 +107,8 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
   copyFileSync(script,join(a,'deploy/release.sh'));
   writeFileSync(join(a,'Makefile'),'.PHONY: test\ntest:\n\t@test "$$BROKEN" != 1\n');
   writeFileSync(join(a,'docs/CHANGELOG.md'),'## Onuitgebracht\n\n- A rehearsal view\n');
+  mkdirSync(join(a,'internal/version'),{recursive:true});
+  writeFileSync(join(a,'internal/version/adminnotes.md'),'# Admin notes\n\n## Onuitgebracht\n\nnl: Niets te doen.\n');
   for (const [file,body] of Object.entries({
     'internal/db/migrations/0003_room.sql':'SELECT 1;',
     'internal/version/version.go':'const ComputeProtocol = "v1"\nconst StorageProtocol = "v2"\nconst JobsProtocol = "v3"',
@@ -105,7 +119,7 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
   })){
     mkdirSync(dirname(join(a,file)),{recursive:true});writeFileSync(join(a,file),body);git(a,'add',file);
   }
-  git(a,'add','Makefile','deploy/release.sh','docs/CHANGELOG.md');
+  git(a,'add','Makefile','deploy/release.sh','docs/CHANGELOG.md','internal/version/adminnotes.md');
   git(a,'commit','-qsm','A rehearsal view');
   git(a,'push','-q','origin','master');
   const start=git(a,'rev-parse','HEAD');
@@ -131,6 +145,8 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
   }
   const tag=git(a,'tag','--list');
   assert.match(tag,/^v\d{4}\.\d\d\.\d\d$/);
+  // The release commit dated the admin note under the tag, ready for the next one.
+  assert.match(readFileSync(join(a,'internal/version/adminnotes.md'),'utf8'),new RegExp('## Onuitgebracht\\n\\n## '+tag.replaceAll('.','\\.')+' \\(\\d{4}-\\d\\d-\\d\\d\\)\\n\\nnl: Niets te doen\\.'));
   assert.equal(git(b,'tag','--list'),tag);
   const push=cwd=>new Promise(resolve=>execFile('git',['push','origin','refs/tags/'+tag],{cwd,env},err=>resolve(!err)));
   const results=await Promise.all([push(a),push(b)]);
@@ -153,11 +169,15 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
     const config={schemaBefore:2,schemaAfter:3,minimumUpdater:1,models:[],
       images:{full:'sha256:'+'1'.repeat(64),slim:'sha256:'+'2'.repeat(64)}};
     const built=[];
+    const note={version:tag,notes:[{version:tag,action:true,text:{nl:'Lees dit voor je bijwerkt.'}}]};
     const pin=prepare(dir,tag,sha,config,(path,arch,v)=>{
       built.push(arch);writeFileSync(path,v+' '+arch,{mode:0o755});
-    });
+    },v=>({...note,version:v}));
     assert.deepEqual(built,['amd64','arm64']);
     const manifest=verify(dir,tag,sha,pin);
+    assert.equal(manifest.format,2);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir,'admin.json'),'utf8')),note,'the bundle carries the admin notes for the offer in Beheer');
+    assert.throws(()=>prepare(join(root,'no-note'),tag,sha,config,path=>writeFileSync(path,'x',{mode:0o755}),()=>({version:tag,notes:[]})),/admin note/);
     for(const arch of built){
       const path=join(dir,'akkoord-linux-'+arch+'.tar.gz');
       assert.equal(execFileSync('tar',['-xOzf',path,'akkoord'],{encoding:'utf8'}),tag+' '+arch);

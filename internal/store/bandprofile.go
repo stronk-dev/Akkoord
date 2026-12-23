@@ -69,16 +69,37 @@ type Band struct {
 	Photo int64 `json:"photo,omitempty"`
 	// SecondLid: "Een tweede lid keurt goed" (tiers.go); false = one lid decides.
 	SecondLid bool `json:"second_lid"`
+	// Kind: band or solo (Solo of duo, E95), a manual choice; Lids: the
+	// active lids now, which every count rule and its words follow.
+	Kind string `json:"kind"`
+	Lids int    `json:"lids"`
 }
 
 func (s *Store) Band(ctx context.Context, ws int64) (Band, error) {
 	b := Band{ID: ws}
-	err := s.DB.QueryRowContext(ctx, `SELECT w.name, w.bio, coalesce(l.updated_at, 0), coalesce(p.updated_at, 0), w.second_lid FROM workspaces w
-		LEFT JOIN workspace_logos l ON l.workspace_id = w.id LEFT JOIN workspace_photos p ON p.workspace_id = w.id WHERE w.id = ?`, ws).Scan(&b.Name, &b.Bio, &b.Logo, &b.Photo, &b.SecondLid)
+	err := s.DB.QueryRowContext(ctx, `SELECT w.name, w.bio, coalesce(l.updated_at, 0), coalesce(p.updated_at, 0), w.second_lid, w.kind,
+		(SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL AND m.tier = 'lid') FROM workspaces w
+		LEFT JOIN workspace_logos l ON l.workspace_id = w.id LEFT JOIN workspace_photos p ON p.workspace_id = w.id WHERE w.id = ?`, ws).Scan(&b.Name, &b.Bio, &b.Logo, &b.Photo, &b.SecondLid, &b.Kind, &b.Lids)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return b, err
+}
+
+// BandShape: the band's kind (band or solo, E95) and its active lids now.
+func (s *Store) BandShape(ctx context.Context, ws int64) (kind string, lids int) {
+	kind = KindBand
+	s.DB.QueryRowContext(ctx, `SELECT kind, (SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL AND m.tier = 'lid') FROM workspaces w WHERE id = ?`, ws).Scan(&kind, &lids)
+	return kind, lids
+}
+
+// SetBandKind: band or solo ("" is a band). ErrBadChoice for anything else.
+func (s *Store) SetBandKind(ctx context.Context, ws int64, kind string) error {
+	if !ValidBandKind(kind) {
+		return ErrBadChoice
+	}
+	_, err := s.DB.ExecContext(ctx, `UPDATE workspaces SET kind = ? WHERE id = ?`, BandKindOf(kind), ws)
+	return err
 }
 
 // UpdateBand changes the fields that are not nil.

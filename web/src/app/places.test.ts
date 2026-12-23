@@ -62,7 +62,7 @@ test('band searches keep both the translated setting path and the original Dutch
       useLanguage(lang, c);
       const settings = c['rail.band'] + ' → ' + c['menu.settings'];
       for (const [label, dutch, path, where] of [
-        ['bandtab.pot', 'Pot', '/band/pot', c['rail.band']],
+        ['bandtab.pot', 'Pot', '/band/geld', c['rail.band']],
         ['bandset.plan', 'Plan en gebruik', '/band/instellingen#plan', settings],
         ['bandset.name', 'Bandnaam', '/band/instellingen#bandnaam', settings],
         ['bandset.admit', 'Wie laat iemand toe', '/band/instellingen#nieuweLeden', settings + ' → ' + c['bandset.access']],

@@ -17,7 +17,7 @@ const css = `
 .plrange .rr.dates{grid-template-columns:repeat(2,minmax(0,1fr))}
 .plrange .dates input{min-width:0;min-height:44px;padding:4px}
 .plrange :is(button,summary){min-height:44px;padding:4px;cursor:pointer}
-.plrange button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:white}
+.plrange button[aria-pressed=true]{background:var(--action);border-color:var(--action);color:white}
 .plrange .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 .plrange .calendar{touch-action:none;user-select:none;text-align:center}
 .plrange .calendar button.out{color:var(--mut)}

@@ -2,7 +2,8 @@
 // contact requests (a new account is refused; beheer lifts the probation in
 // /beheer; a request is accepted ("Met onze bands" in the chooser) into a shared space, another ignored, a third
 // blocked, none of which the sender can tell apart); a new account cannot post
-// a link in a shared space; Melden with picked earlier messages → the report in
+// a link in a shared space; Melden with picked earlier messages (to beheer
+// alone outside a plein, E63) → the report in
 // /beheer → Verbergen → the author gets the explanation and the message shows
 // as hidden; minimum age 16: an old "jonger dan 16" mark no longer takes a
 // member off the band card, and a report "Jonger dan 16" lets the admin
@@ -130,9 +131,11 @@ try {
   check(items?.some(t => t.startsWith('Melden')) && items.some(t => t.startsWith('Blokkeren')), 'Melden: the message menu offers Melden and Blokkeren', items);
   await J.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Melden')).click()`);
   check(await J.until(`return !!document.querySelector('#reportDlg [name=ctx]')`), 'Melden: the dialog offers earlier messages to send along');
+  // Outside a plein the report goes to beheer alone (E63: a plein's reports reach its moderators too, pleinen.mjs).
+  check(await J.ev(`const t=document.querySelector('#reportDlg form > p.small')?.textContent??'';return t.includes('beheerders van deze server')&&!t.includes('moderatoren')`), 'Melden: in a space the dialog names beheer only', await J.ev(`return document.querySelector('#reportDlg form > p.small')?.textContent`));
   await J.ev(`document.querySelector('#reportDlg [name=cat][value=spam]').checked=true;const c=[...document.querySelectorAll('#reportDlg .rpm')].find(l=>l.textContent.includes('Hoi allemaal'));c.querySelector('input').checked=true;document.querySelector('#reportDlg textarea').value='Reclame'`);
   await J.ev(`document.getElementById('reportSend').click()`);
-  check(await toast(J, /Gemeld/), 'Melden: sent');
+  check(await toast(J, /Gemeld\. Beheer kijkt ernaar/), 'Melden: sent, to beheer');
 
   // ---- /beheer → Meldingen: only the snapshot; Verbergen; Kees gets the explanation ----
   check((await call(J, 'GET', '/api/admin/reports')).status === 404, 'admin routes: 404 for a non-admin');
@@ -143,6 +146,7 @@ try {
   const card = await A.until(`return document.querySelector('#admReports [data-report-card]')?.textContent`);
   check(/volgers/.test(card) && /Hoi allemaal/.test(card) && !/bassist/.test(card), 'beheer: the report shows the reported message and the picked one, nothing else', card);
   check(/Spam/.test(card) && /Joris/.test(card), 'beheer: category and reporter', card);
+  check(!(await A.ev(`return !!document.querySelector('#admReports [data-report-plein]')`)), 'beheer: a report from a space names no plein');
   await A.type('#admReports [data-why]', 'Reclame voor volgers');
   await A.ev(`document.querySelector('#admReports [data-act=hide]').click()`);
   check(await A.until(`return !!document.getElementById('admReports')&&!document.querySelector('#admReports [data-report-card]')`),'beheer: the report is handled');

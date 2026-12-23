@@ -8,6 +8,8 @@ package server
 //
 //	GET  /api/spotify/playlist?kind=setlist&id=N|kind=werklijst  what would be sent, the playlist made before
 //	POST /api/spotify/playlist {kind, id, name, new}              make or update; → {id, url, count} or {relink|consent|gone|…}
+//	POST /api/spotify/playlist/share {id, shared}                 Deel met de band: the member's set playlist on the set, or off it
+//	GET  /api/spotify/playlist/shared?id=N                        the playlists members shared on this set, for every member
 
 import (
 	"context"
@@ -147,13 +149,14 @@ type madePlaylist struct {
 	URL    string   `json:"url"`
 	Tracks []string `json:"tracks"`
 	At     int64    `json:"updated_at"`
+	Shared bool     `json:"shared"` // on the set for the band (Deel met de band)
 }
 
 func (s *server) madePlaylist(ctx context.Context, acct int64, kind string, id int64) *madePlaylist {
 	var p madePlaylist
 	var tracks string
-	if s.st.DB.QueryRowContext(ctx, `SELECT playlist_id, tracks, updated_at FROM provider_playlists WHERE account_id=? AND provider='spotify' AND list_kind=? AND list_id=?`,
-		acct, kind, id).Scan(&p.ID, &tracks, &p.At) != nil {
+	if s.st.DB.QueryRowContext(ctx, `SELECT playlist_id, tracks, updated_at, shared_at IS NOT NULL FROM provider_playlists WHERE account_id=? AND provider='spotify' AND list_kind=? AND list_id=?`,
+		acct, kind, id).Scan(&p.ID, &tracks, &p.At, &p.Shared) != nil {
 		return nil
 	}
 	p.URL, p.Tracks = "https://open.spotify.com/playlist/"+p.ID, strings.Fields(tracks)
@@ -307,6 +310,119 @@ func (s *server) spotifyPlaylistSave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"id": pid, "url": "https://open.spotify.com/playlist/" + pid, "count": len(tracks), "created": created, "profile": listed})
 }
 
+// spotifyPlaylistShare is Deel met de band: the member puts the playlist
+// Akkoord made for this set on the set, or takes it off. No Spotify call:
+// the playlist exists in the member's account and anyone with its link can
+// open it (Spotify's rule, said in the sheet). Only a set: a werklijst is
+// the member's own and goes to the group app through Delen alone.
+func (s *server) spotifyPlaylistShare(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if c, _ := s.spotifyConfig(ctx); !c.On {
+		writeErr(w, 404, "not found")
+		return
+	}
+	var req struct {
+		ID     int64 `json:"id"`
+		Shared bool  `json:"shared"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.ID <= 0 {
+		writeErr(w, 400, "bad list")
+		return
+	}
+	m := member(r)
+	if _, err := s.st.Setlist(ctx, m.Workspace.ID, req.ID); errors.Is(err, store.ErrNotFound) {
+		writeErr(w, 404, "not found")
+		return
+	} else if err != nil {
+		serverErr(w, err)
+		return
+	}
+	var at any
+	if req.Shared {
+		at = time.Now().Unix()
+	}
+	res, err := s.st.DB.ExecContext(ctx, `UPDATE provider_playlists SET shared_at=? WHERE account_id=? AND provider='spotify' AND list_kind='setlist' AND list_id=?`,
+		at, m.Account, req.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		writeJSON(w, 409, map[string]any{"error": "no playlist", "none": true})
+		return
+	}
+	slog.Info("spotify playlist shared", "account", m.Account, "shared", req.Shared)
+	writeJSON(w, 200, map[string]any{"shared": req.Shared})
+}
+
+type sharedPlaylist struct {
+	URL   string `json:"url"`
+	By    string `json:"by"`
+	Mine  bool   `json:"mine"`
+	At    int64  `json:"updated_at"`
+	Stale bool   `json:"stale"` // the set's tracks differ from the ones last sent
+}
+
+// spotifyPlaylistShared lists the playlists members of this band shared on
+// the set, for every member who can open the set, linked or not. Nothing is
+// kept up to date by hand: stale is derived from the set as it is now and
+// the tracks the sharer last sent, and a share disappears with the sharer's
+// playlist row (unlink, ended link, deletion) or membership.
+func (s *server) spotifyPlaylistShared(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeErr(w, 400, "bad list")
+		return
+	}
+	out := []sharedPlaylist{}
+	if c, _ := s.spotifyConfig(ctx); !c.On {
+		writeJSON(w, 200, out)
+		return
+	}
+	m := member(r)
+	l, err := s.spotifyList(ctx, m, "setlist", id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	now := strings.Join(l.tracks(), " ")
+	rows, err := s.st.DB.QueryContext(ctx, `SELECT p.playlist_id, p.tracks, p.updated_at, p.account_id,
+ (SELECT mm.display_name FROM members mm WHERE mm.account_id=p.account_id AND mm.workspace_id=? AND mm.removed_at IS NULL ORDER BY mm.id LIMIT 1)
+ FROM provider_playlists p WHERE p.provider='spotify' AND p.list_kind='setlist' AND p.list_id=? AND p.shared_at IS NOT NULL
+ ORDER BY p.updated_at DESC`, m.Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var pid, tracks string
+		var at, acct int64
+		var by *string
+		if err := rows.Scan(&pid, &tracks, &at, &acct, &by); err != nil {
+			serverErr(w, err)
+			return
+		}
+		if by == nil || !spotifyTrackID.MatchString(pid) {
+			continue // no longer in this band
+		}
+		out = append(out, sharedPlaylist{URL: "https://open.spotify.com/playlist/" + pid, By: *by, Mine: acct == m.Account, At: at, Stale: tracks != now})
+	}
+	if err := rows.Err(); err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
 // spotifyOffProfile keeps a playlist Akkoord made off the member's Spotify
 // profile and reports whether Spotify still lists it there. The Web API's
 // `public` flag is the profile listing ("Toevoegen aan profiel"), not who
@@ -353,7 +469,7 @@ func (s *server) spotifyFailed(w http.ResponseWriter, acct int64, err error) {
 		e = spDown
 	}
 	slog.Info("spotify call failed", "account", acct, "cause", string(e))
-	code := map[errSpotify]int{spRelink: 409, spConsent: 409, spGone: 409, spPlek: 403, spQuota: 429, spDevice: 409, spPremium: 403}[e]
+	code := map[errSpotify]int{spRelink: 409, spConsent: 409, spGone: 409, spPlek: 403, spQuota: 429, spDevice: 409, spPremium: 403, spOwner: 403, spRefused: 403}[e]
 	if code == 0 {
 		code = 502
 	}

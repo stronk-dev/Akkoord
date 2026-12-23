@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText, uiAttribute } from './i18n.ts';
+import { localizeLabel, t as uiText, tn, uiAttribute } from './i18n.ts';
 // Ink: stylus notes on the sheet (docs/UX.md §4c).
 //
 // Strokes are anchored to a section (name + occurrence) and a line key (see
@@ -9,6 +9,9 @@ import { localizeLabel, t as uiText, uiAttribute } from './i18n.ts';
 // Layers: one per member plus the band layer (0). Each member saves only their
 // own layer or the band layer. The pointer tool is never saved: it is relayed
 // over the live channel and fades out.
+// The private layer (PRIV, P61 C): only its author ever receives it. It is saved
+// on its own route, never relayed as a live preview, and the pen starts on it
+// (Alleen ik); Band is one tap.
 
 import { t as labelText } from './i18n.ts';
 import { bottomTool } from './bottom.ts';
@@ -22,12 +25,16 @@ export interface Stroke {
   id: string; tool: 'pen' | 'hl'; color?: string; w: number;
   s: string; o: number; k: string; p: number[][]; t?: number;
 }
-/** part: a former member's kept layer ("Partij van Sanne (drums)", lineup.ts), read-only. */
-interface Layer { layer: number; name: string; part?: string; rev: number; strokes: Stroke[]; updated_by?: string }
+/** part: a former member's kept layer ("Partij van Sanne (drums)", lineup.ts), read-only.
+ *  private: the reader's own private layer (layer PRIV), in no one else's response. */
+interface Layer { layer: number; name: string; part?: string; private?: boolean; rev: number; strokes: Stroke[]; updated_by?: string }
+/** The private layer's number on this page (never a member id, never the band). */
+export const PRIV = -1;
+type Target = 'priv' | 'me' | 'band';
 type Tool = 'pen' | 'hl' | 'eraser' | 'ptr';
 
-const COLORS = ['#1d1a17', '#c0392b', '#2f5fa7', '#2e8b57'];
-const HL = '#f5c400';
+const COLORS = P.PEN_COLORS;
+const HL = P.HL_COLOR;
 const PREFS = 'akkoord.ink';
 const FADE = 4000;
 
@@ -52,14 +59,15 @@ function songOf(page: HTMLElement): number | null {
   return null;
 }
 let on_ = false; // pencil mode
-let tool: Tool = 'pen', color = COLORS[1], target: 'me' | 'band' = 'me';
+let tool: Tool = 'pen', color = COLORS[1], target: Target = 'priv';
 const prefs: { hidden: number[]; print: boolean } = (() => { try { return { hidden: [], print: false, ...JSON.parse(localStorage.getItem(PREFS) ?? '{}') } } catch { return { hidden: [], print: false } } })();
 const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)) } catch { /* full */ } };
 const roots = new Set<HTMLElement>(); // containers with rendered pages we draw on
 // Live points have no layer. A pen preview lasts until the saved layer arrives or the sender disappears.
 const ghosts = new Map<string, { st: Stroke; by: string; at: number; song: number; layer?: number; count?: number }>();
 
-const myLayer = () => (target === 'band' ? 0 : app.me?.id ?? -1);
+const myLayer = () => (target === 'band' ? 0 : !app.me ? -2 : target === 'priv' ? PRIV : app.me.id);
+const savable = (layer: number) => layer >= 0 || layer === PRIV;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 // ---------- data ----------
@@ -105,7 +113,7 @@ async function save(id: number, layer: number, tries = 0) {
   const { layers, pending } = ink(id), l = layers.get(layer);
   if (!l) return;
   const sent = new Set(l.strokes.map(s => s.id));
-  const r = await api<Layer>('PUT', `/api/ink/${id}/${layer}`, { base: l.rev, strokes: l.strokes }, true);
+  const r = await api<Layer>('PUT', `/api/ink/${id}/${layer === PRIV ? 'private' : layer}`, { base: l.rev, strokes: l.strokes }, true);
   if (songs.get(id)?.layers !== layers) return; // signed out meanwhile
   const now = layers.get(layer) ?? l; // a reload meanwhile replaced the layer object
   if (r.ok) {
@@ -129,7 +137,7 @@ async function save(id: number, layer: number, tries = 0) {
 function addStroke(id: number, layer: number, st: Stroke, record = true) {
   const { layers, undo, redo } = ink(id);
   let l = layers.get(layer);
-  if (!l) { l = { layer, name: layer ? app.me?.name ?? '' : '', rev: 0, strokes: [] }; layers.set(layer, l) }
+  if (!l) { l = { layer, name: layer > 0 ? app.me?.name ?? '' : '', rev: 0, strokes: [], ...(layer === PRIV ? { private: true } : {}) }; layers.set(layer, l) }
   l.strokes.push(st);
   touched(id, layer).add.add(st.id);
   if (record) { undo.push({ layer, add: st }); redo.length = 0; inkAt = performance.now() }
@@ -242,7 +250,9 @@ function pathD(pts: number[][], ox: number, oy: number, row: number): string {
 }
 function strokeSvg(st: Stroke, a: Anchor, row: number, extra = ''): string {
   const hl = st.tool === 'hl';
-  return `<path d="${pathD(st.p, a.x0, a.y0, row)}" fill="none" stroke="${esc(st.color ?? (hl ? HL : COLORS[1]))}" stroke-width="${(st.w * row).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"${hl ? ' opacity=".38" style="mix-blend-mode:multiply"' : ''}${extra}/>`;
+  // The stroke attribute is the stored colour (print, light pages); the style draws the page's counterpart (E31).
+  const paint = `stroke:${P.inkPaint(st.tool, st.color)}${hl ? ';opacity:var(--ak-ink-hlo,.38);mix-blend-mode:var(--ak-ink-blend,multiply)' : ''}`;
+  return `<path d="${pathD(st.p, a.x0, a.y0, row)}" fill="none" stroke="${esc(st.color ?? (hl ? HL : COLORS[1]))}" stroke-width="${(st.w * row).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"${hl ? ' opacity=".38"' : ''} style="${esc(paint)}"${extra}/>`;
 }
 
 // ---------- drawing on rendered pages ----------
@@ -256,22 +266,40 @@ function overlay(page: HTMLElement): SVGSVGElement {
   svg.setAttribute('viewBox', `0 0 ${page.offsetWidth} ${page.offsetHeight}`);
   return svg;
 }
-function drawPage(page: HTMLElement, id = songOf(page)) {
+/**
+ * Who a surface or a print is for (E33). 'me': the layers shown on this device.
+ * A member id (printing for that bandmate): the band layer and their own layer
+ * (Mijn laag is theirs, and the band reads it), never the printing person's
+ * layer or anyone else's. A private layer (E85) plugs in here: it is for its
+ * owner's eyes only, so it never reaches a print for someone else.
+ */
+export type InkAudience = 'me' | number;
+const rootAudience = new WeakMap<HTMLElement, InkAudience>();
+/** Does layer l show on a surface for aud? */
+export function layerFor(l: Pick<Layer, 'layer'>, aud: InkAudience): boolean {
+  if (aud !== 'me') return l.layer === 0 || l.layer === aud;
+  return !prefs.hidden.includes(l.layer);
+}
+function audienceOf(page: HTMLElement): InkAudience {
+  for (const r of roots) if (r.contains(page)) return rootAudience.get(r) ?? 'me';
+  return 'me';
+}
+function drawPage(page: HTMLElement, id = songOf(page), aud = audienceOf(page)) {
   const svg = overlay(page), row = rowOf(page);
   let h = '';
   for (const l of id == null ? [] : ink(id).layers.values()) {
-    if (prefs.hidden.includes(l.layer)) continue;
+    if (!layerFor(l, aud)) continue;
     for (const st of l.strokes) { const a = anchorOn(page, st); if (a) h += strokeSvg(st, a, row, ` data-id="${esc(st.id)}" data-l="${l.layer}"`) }
   }
   const now = performance.now();
   for (const [gid, g] of ghosts) {
-    if (g.song !== id || songOf(page) !== id || (g.layer != null && prefs.hidden.includes(g.layer))) continue;
+    if (g.song !== id || songOf(page) !== id || (g.layer != null && !layerFor({ layer: g.layer }, aud)) || (g.layer == null && aud !== 'me')) continue;
     const a = anchorOn(page, g.st);
     if (!a) continue;
     const op = g.layer == null ? Math.max(0, 1 - (now - g.at) / FADE) : 1;
     h += `<g opacity="${op.toFixed(2)}" data-g="${esc(gid)}"${g.layer == null ? '' : ' data-preview="1"'}>${strokeSvg(g.st, a, row)}`;
     const last = g.st.p[g.st.p.length - 1];
-    if (g.by) h += `<text x="${(a.x0 + last[0] * row + 6).toFixed(1)}" y="${(a.y0 + last[1] * row - 6).toFixed(1)}" font-size="${(row * 0.6).toFixed(1)}" fill="${esc(g.st.color ?? COLORS[1])}" font-family="system-ui,sans-serif" font-weight="700">${esc(g.by)}</text>`;
+    if (g.by) h += `<text x="${(a.x0 + last[0] * row + 6).toFixed(1)}" y="${(a.y0 + last[1] * row - 6).toFixed(1)}" font-size="${(row * 0.6).toFixed(1)}" fill="${esc(g.st.color ?? COLORS[1])}" style="fill:${esc(P.inkPaint('pen', g.st.color ?? COLORS[1]))}" font-family="system-ui,sans-serif" font-weight="700">${esc(g.by)}</text>`;
     h += `</g>`;
   }
   svg.innerHTML = h;
@@ -286,9 +314,9 @@ function redrawAll() {
   drawBar();
 }
 
-/** Call after (re)rendering pages into root. id: the band song shown, or null. */
-export function inkAttach(root: HTMLElement, id: number | null) {
-  roots.add(root); rootSong.set(root, id);
+/** Call after (re)rendering pages into root. id: the band song shown, or null. aud: who the surface is for (the paper preview for a bandmate: their member id). */
+export function inkAttach(root: HTMLElement, id: number | null, aud: InkAudience = 'me') {
+  roots.add(root); rootSong.set(root, id); rootAudience.set(root, aud);
   // A rerender of the other surface (the song page behind Podium) leaves the pen bar on the one in use.
   if (!activeRoot || activeRoot === root || !activeRoot.isConnected || !activeRoot.getClientRects().length) { activeRoot = root; songId = id }
   if (id != null && app.me && !ink(id).loaded) load(id);
@@ -298,12 +326,25 @@ export function inkAttach(root: HTMLElement, id: number | null) {
 }
 
 /** Print: draw ink into the print container if the user asked for it. */
-export function inkPrint(root: HTMLElement, id: number | null) {
+export function inkPrint(root: HTMLElement, id: number | null, aud: InkAudience = 'me') {
   if (!prefs.print || id == null || !songs.get(id)?.loaded) return;
+  drawPrinted(root, new Map([[id, pagesIn(root)]]), aud);
+}
+/** Meeprinten: the member's choice to print ink (Lagen in the pen bar, Papier, the set print dialog). */
+export const inkPrintOn = () => prefs.print;
+export function setInkPrint(v: boolean) { prefs.print = v; savePrefs(); drawBar() }
+/** Print a set (E32): each song's pages get that song's ink, the same layers as on its sheet.
+ *  A song not opened on this device yet loads its ink first; one that fails prints without. */
+export async function inkPrintSongs(root: HTMLElement, pages: Map<number, HTMLElement[]>, aud: InkAudience = 'me') {
+  if (!prefs.print || !app.me || !pages.size) return;
+  await Promise.all([...pages.keys()].map(id => ink(id).loaded ? null : load(id).catch(() => null)));
+  drawPrinted(root, new Map([...pages].filter(([id]) => ink(id).loaded)), aud);
+}
+function drawPrinted(root: HTMLElement, pages: Map<number, HTMLElement[]>, aud: InkAudience) {
   // #print is display:none on screen: lay it out off-screen just to measure.
   const old = root.style.cssText;
   root.style.cssText = 'display:block;position:absolute;left:-100000px;top:0';
-  for (const p of pagesIn(root)) drawPage(p, id); // pt-sized pages: offsets stay consistent within a page
+  for (const [id, ps] of pages) for (const p of ps) drawPage(p, id, aud); // pt-sized pages: offsets stay consistent within a page
   root.style.cssText = old;
 }
 
@@ -628,7 +669,7 @@ function fingerUp(e: PointerEvent) {
   if (id == null) return;
   if (g === 'undo' ? undoInk(id) : redoInk(id)) {
     navigator.vibrate?.(10);
-    if (g === 'undo') actToast('Streep weg', [{ label: uiText('uiLiedjes.terugzetten'), icon: 'redo', run: () => redoInk(id) }], 4000);
+    if (g === 'undo') actToast(uiText('uiLiedjes.streepWeg'), [{ label: uiText('uiLiedjes.terugzetten'), icon: 'redo', run: () => redoInk(id) }], 4000);
     else toast(uiText('uiLiedjes.streepTerug'), 2000);
   }
 }
@@ -637,6 +678,8 @@ function sendLine(d: Drawing, last?: Stroke) {
   const now = performance.now();
   if (!last && now - d.lastSend < 90) return;
   d.lastSend = now;
+  // A private stroke has no live preview: nobody else may see it (P61 C).
+  if (d.layer === PRIV) return;
   const st = { ...(last ?? d.st), p: P.previewPoints(last?.p ?? d.pts) };
   relay({ kind: d.layer == null ? 'ink-ptr' : 'ink-live', song: d.song, st, band: d.layer === 0, count: d.pts.length * 2 + Number(!!last) });
 }
@@ -693,14 +736,18 @@ function liveBegin(d: Drawing) {
     lives.set(page, l);
   }
   const hl = d.st.tool === 'hl';
+  // The live stroke in the page's light (E31): the counterpart the saved stroke will get.
+  const cs = getComputedStyle(page), key = P.inkKey(d.st.tool, d.st.color), v = (n: string) => cs.getPropertyValue(n).trim();
+  const paint = (key && v('--ak-ink-' + key)) || (d.st.color ?? (hl ? HL : COLORS[1]));
+  const look = hl ? `;opacity:${v('--ak-ink-hlo') || '.38'};mix-blend-mode:${v('--ak-ink-blend') || 'multiply'}` : '';
   for (const [c, x] of [[l.c, l.cx], [l.t, l.tx]] as const) {
     const w = Math.ceil(W * k), h = Math.ceil(H * k);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h } else { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h) }
-    c.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none${hl ? ';opacity:.38;mix-blend-mode:multiply' : ''}`;
+    c.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none${look}`;
     c.hidden = false;
     x.setTransform(k, 0, 0, k, 0, 0);
     x.lineWidth = d.st.w * d.row; x.lineCap = 'round'; x.lineJoin = 'round';
-    x.strokeStyle = d.st.color ?? (hl ? HL : COLORS[1]);
+    x.strokeStyle = paint;
     delete c.dataset.n; delete c.dataset.pred; delete c.dataset.predAll;
   }
   l.k = k;
@@ -752,7 +799,7 @@ function finish() {
     liveEnd(d);
     return;
   }
-  if (d.layer >= 0) { addStroke(d.song, d.layer, st); redrawAll() }
+  if (savable(d.layer)) { addStroke(d.song, d.layer, st); redrawAll() }
   liveEnd(d); // the SVG has it now
   if (reloadAfter != null) { const id = reloadAfter; reloadAfter = null; load(id) }
 }
@@ -777,15 +824,17 @@ function erase(page: HTMLElement, x: number, y: number, hw = false) {
 }
 
 // ---------- the pen palette (P58): beside the tip on hover or first contact, gone 4 s after the pen ----------
-const PAL_CSS = `#penPal{position:fixed;z-index:70;display:grid;grid-template-columns:repeat(7,auto);gap:4px;align-items:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 28px #0003;transition:opacity .35s;touch-action:none}
+const PAL_CSS = `#penPal{position:fixed;z-index:70;display:grid;grid-template-columns:repeat(7,auto);gap:4px;align-items:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 28px #0003;transition:opacity .35s;touch-action:none;width:max-content;max-width:calc(100vw - 16px)}
 #penPal[hidden]{display:none}#penPal.fade{opacity:0;pointer-events:none}
 #penPal button{min-width:34px;min-height:34px;padding:0;display:grid;place-items:center}
-#penPal button.on{background:var(--acc);color:#fff}
+#penPal button.on{background:var(--action);color:#fff}
 #penPal .sw{background:var(--c);border:2px solid transparent;border-radius:50%;width:28px;height:28px;min-width:28px;min-height:28px;justify-self:center}
 #penPal .sw.on{outline:3px solid var(--acc);outline-offset:2px;background:var(--c)}
 #penPal .seg{grid-column:span 3;display:flex}
-#penPal .ptr1{grid-column:1/-1;display:flex}#penPal button.ptr1,#inkBar button.ptr1{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:0 12px;font-weight:600}#penPal .seg button{flex:1;padding:0 6px;font-size:13px}
+#penPal .ptr1{grid-column:1/-1;display:flex}#penPal button.ptr1,#inkBar button.ptr1{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:0 12px;font-weight:600}#penPal .seg button{flex:1 0 auto;padding:0 8px;font-size:13px;white-space:nowrap}
 #penPal [data-gum=locked]{box-shadow:inset 0 0 0 2px #fff}
+#penPal [data-target]{position:relative}#penPal [data-target] .tl{position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}#penPal [data-target] svg{width:18px;height:18px}
+#inkBar [data-target]{display:inline-flex;align-items:center;gap:4px}#inkBar [data-target] svg{width:15px;height:15px;flex:none}
 #penPal details{position:relative}#penPal summary{list-style:none;cursor:pointer;display:grid;place-items:center;min-width:34px;min-height:34px}#penPal summary::-webkit-details-marker{display:none}
 #penPal details>div{position:absolute;right:0;top:calc(100% + 8px);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:200px;box-shadow:0 8px 28px #0003}
 #penPal label{display:flex;gap:6px;align-items:center;white-space:nowrap}
@@ -844,7 +893,7 @@ function dot(x: number | null, y = 0) {
   if (!dotEl) { ensurePal(); dotEl = document.createElement('div'); dotEl.id = 'penDot'; document.body.append(dotEl) }
   dotEl.hidden = false;
   dotEl.style.left = x + 'px'; dotEl.style.top = y + 'px';
-  dotEl.style.background = tool === 'eraser' ? 'transparent' : tool === 'hl' ? HL : tool === 'ptr' ? '#e2462c' : color;
+  dotEl.style.background = tool === 'eraser' ? 'transparent' : tool === 'hl' ? P.inkPaint('hl') : tool === 'ptr' ? '#e2462c' : P.inkPaint('pen', color);
   dotEl.style.border = tool === 'eraser' ? '2px solid var(--ink)' : '0';
 }
 
@@ -902,9 +951,19 @@ function toolsHtml(): string {
   const samen = inSession();
   const lead = samen ? `<span class="grp ptr1"><button data-tool="ptr" class="ptr1${tool === 'ptr' ? ' on' : ''}" data-tip="${uiAttribute('uiLiedjes.liveBijIedereenInDe')}">${icon('pointer')}<span>${uiText('uiLiedjes.aanwijzen')}</span></button></span>` : '';
   const look = canPoint() ? `<button data-a="look" class="ptr1" data-tip="${uiAttribute('uiLiedjes.brengVolgersNaarJeLaatst')}">${icon('eye')} ${uiText('uiLiedjes.kijkHier')}</button>` : '';
-  return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="${uiAttribute('set.pen')}" aria-label="${uiAttribute('set.pen')}"></button>`).join('')}</span>` +
-    `<span class="grp">${btn('hl', 'marker', 'Markeerstift')}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
-    `<span class="seg grp"><button data-target="me" aria-label="${uiAttribute('uiLiedjes.mijnLaag')}. ${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}" class="${target === 'me' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}">${uiText('uiLiedjes.mijnLaag')}</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpDeGedeeldeBandlaag')}">${uiText('rail.band')}</button></span>`;
+  return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${P.inkPaint('pen', c)}" data-tip="${uiAttribute('set.pen')}" aria-label="${uiAttribute('set.pen')}"></button>`).join('')}</span>` +
+    `<span class="grp">${btn('hl', 'marker', uiText('uiLiedjes.markeerstift'))}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
+    targetsHtml();
+}
+/** Who reads what the pen draws (P61 C): Alleen ik first and the start, Band one tap. Mijn laag
+ *  (the band reads along, kept as a part when someone leaves) stays for the layers people have. */
+function targetsHtml(): string {
+  // The floating palette shows the icons only (its width is what keeps it beside the pen); the bar has the words.
+  const b = (t: Target, label: string, tip: string, ic: string) => `<button data-target="${t}" class="${target === t ? 'on' : ''}" aria-pressed="${target === t}" aria-label="${esc(label)}. ${esc(tip)}" data-tip="${esc(label)}: ${esc(tip)}">${ic}<span class="tl">${esc(label)}</span></button>`;
+  return `<span class="seg grp" role="group" aria-label="${uiAttribute('ownNotes.whoReads')}">` +
+    b('priv', uiText('ownNotes.onlyMe'), uiText('ownNotes.penPrivTip'), icon('lock')) +
+    b('me', uiText('uiLiedjes.mijnLaag'), uiText('uiLiedjes.tekenOpJeEigenLaag'), icon('user')) +
+    b('band', uiText('rail.band'), uiText('uiLiedjes.tekenOpDeGedeeldeBandlaag'), icon('users')) + `</span>`;
 }
 function undoHtml(): string {
   const cur = songId == null ? null : ink(songId);
@@ -924,10 +983,17 @@ function layersHtml(): string {
   const loose = mine ? mine.strokes.filter(s => !drawn.has(s.id)) : [];
   return `<details class="layers"><summary data-tip="${uiAttribute('uiLiedjes.lagenTonenOfVerbergenAfdrukken')}" aria-label="${uiAttribute('uiLiedjes.lagen')}">${icon('layers')}</summary><div>` +
     `<span class="small" style="max-width:28ch;white-space:normal">${uiText('uiLiedjes.zichtbaarheidLagen')}</span>` +
-    (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${l.layer ? avatar({ id: l.layer, name: l.layer === app.me?.id ? app.me.name : l.name }, 18) + ' ' : ''}${l.layer ? esc(l.layer === app.me?.id ? uiText('uiLiedjes.mijnLaag') : l.part || l.name || uiText('uiLiedjes.bandlid')) : uiText('rail.band')} <span class="small">${l.strokes.length}</span></label>`).join('') : `<span class="small">${uiText('uiLiedjes.nogNietsGetekend')}</span>`) +
+    (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${layerName(l)} <span class="small">${l.strokes.length}</span></label>`).join('') : `<span class="small">${uiText('uiLiedjes.nogNietsGetekend')}</span>`) +
     `<label><input type="checkbox" data-print${prefs.print ? ' checked' : ''}> ${uiText('uiLiedjes.meeprinten')}</label>` +
-    (loose.length ? `<button data-a="loose" class="sm">${loose.length} losse krabbel${loose.length > 1 ? 's' : ''} wissen</button><span class="small">${uiText('uiLiedjes.hunRegelStaatNietMeer')}</span>` : '') +
+    (loose.length ? `<button data-a="loose" class="sm">${tn('uiLiedjes.losseKrabbelsWissen', loose.length)}</button><span class="small">${uiText('uiLiedjes.hunRegelStaatNietMeer')}</span>` : '') +
     `</div></details>`;
+}
+/** A layer in the Lagen list: who drew it and, for the reader's own, who reads it. */
+function layerName(l: Layer): string {
+  if (l.layer === PRIV) return `${icon('lock')} ${uiText('ownNotes.onlyMe')} <span class="small">${uiText('ownNotes.onlyYouSee')}</span>`;
+  if (!l.layer) return uiText('rail.band');
+  const me = l.layer === app.me?.id;
+  return avatar({ id: l.layer, name: me ? app.me!.name : l.name }, 18) + ' ' + (me ? `${uiText('uiLiedjes.mijnLaag')} <span class="small">${uiText('ownNotes.bandReads')}</span>` : esc(l.part || l.name || uiText('uiLiedjes.bandlid')));
 }
 function drawBar() {
   const bar = $('inkBar');
@@ -954,7 +1020,7 @@ function barClick(e: Event) {
     if (m === 'off') tool = gumBack;
     else { if (was !== 'eraser') gumBack = was; tool = 'eraser' }
   } else if (b.dataset.tool) { tool = b.dataset.tool as Tool; gum.mode = 'off' }
-  if (b.dataset.target) target = b.dataset.target as 'me' | 'band';
+  if (b.dataset.target) target = b.dataset.target as Target;
   if (b.dataset.a === 'look') {
     if (canPoint() && lastMark && lastMark.song === songId) point(lastMark.song, lastMark.unit);
     else toast(uiText('uiLiedjes.wijsEerstEenRegelAan'));

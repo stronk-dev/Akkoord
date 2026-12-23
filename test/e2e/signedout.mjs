@@ -6,6 +6,7 @@
 // usage: node test/e2e/signedout.mjs <baseURL> <invite>   (see runner.mjs)
 import { songAction } from './song-actions.mjs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { readFileSync } from 'node:fs';
 const [BASE, INV] = process.argv.slice(2);
 const page = opts => newPage(BASE, opts);
 const bare = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
@@ -57,6 +58,32 @@ try {
   await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   check(await L.until(`const bg=getComputedStyle(document.body).backgroundColor.match(/\\d+/g).map(Number);return bg[0]<60&&document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('lndInvite').getBoundingClientRect().right<=innerWidth`), 'landing: dark and on a phone, nothing overflows');
 
+  // ---------- one language across the app and the public pages (P0-45) ----------
+  {
+    const G = await page();
+    await G.send('Emulation.setUserAgentOverride', { userAgent: await G.ev('return navigator.userAgent'), acceptLanguage: 'de-DE,de' });
+    await G.send('Page.navigate', { url: BASE + '/uitagenda' }); await sleep(700);
+    check(await G.until(`return document.documentElement.lang==='de'&&document.querySelector('#pubLangs [aria-current]')?.textContent==='Deutsch'`), 'a German browser: the public agenda in German, the switch in the footer',
+      await G.ev(`return [document.documentElement.lang,document.querySelector('#pubLangs')?.innerText]`));
+    await G.go('/avond');
+    check(await G.until(`return document.documentElement.lang==='de'&&document.getElementById('avLangSel')?.value==='de'&&!!document.querySelector('#avLangSel option[value=fr]')`), '/avond: in German, with the language choice below the request',
+      await G.ev(`return [document.documentElement.lang,document.getElementById('avLangSel')?.outerHTML?.slice(0,200)]`));
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await G.size(w, h);
+      check(await G.ev(`const s=document.getElementById('avLangSel').getBoundingClientRect(),f=document.querySelector('#avWrap>section,#avWrap>form,#avWrap>*:not(:empty)')?.getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+1&&s.height>=44&&s.right<=innerWidth&&!!f&&s.bottom<=f.top+1&&s.right<=f.right+17`), `/avond: the language choice fits at ${w}, above the request and aligned with it`);
+      if (process.env.E2E_SHOTS) await G.shot(`${process.env.E2E_SHOTS}/avond-lang-${w}.png`);
+    }
+    check(await G.until(`const t=document.getElementById('avWrap')?.innerText||'';return (!document.getElementById('avForm')||t.includes(${JSON.stringify(JSON.parse(readFileSync(new URL('../../web/i18n/de.json', import.meta.url), 'utf8'))['avond.kindFeest'])}))&&!!t.trim()&&!/Iemand voor het geluid|Bruiloft of bedrijfsfeest/.test(t)`), '/avond in German: the kinds of evening and what is there are German too', await G.ev(`const t=document.getElementById('avWrap')?.innerText||'';return [document.documentElement.lang,(t.match(/.{0,40}(Iemand voor het geluid|Bruiloft of bedrijfsfeest).{0,40}/)||[''])[0],t.slice(0,160)]`));
+    await G.ev(`const s=document.getElementById('avLangSel');s.value='fr';s.dispatchEvent(new Event('change'))`);
+    check(await G.until(`return document.documentElement.lang==='fr'&&/(?:^|; )ak_lang=fr/.test(document.cookie)`, 8000), '/avond: Français reloads the page in French and keeps it for the public pages');
+    await G.send('Page.navigate', { url: BASE + '/uitagenda' }); await sleep(700);
+    check(await G.until(`return document.documentElement.lang==='fr'&&document.querySelector('#pubLangs [aria-current]')?.textContent==='Français'`), 'the public agenda follows the choice made in the app');
+    await G.ev(`[...document.querySelectorAll('#pubLangs a')].find(a=>a.lang==='en').click()`);
+    await G.until(`return document.documentElement.lang==='en'`);
+    await G.go('/avond');
+    check(await G.until(`return document.documentElement.lang==='en'&&${JSON.stringify((en => [en['landing.d4Btn'], en['door.h']])(JSON.parse(readFileSync(new URL('../../web/i18n/en.json', import.meta.url), 'utf8'))))}.some(x=>document.title.startsWith(x))`), "the app follows the choice made on a public page's switch", await G.ev(`return [document.documentElement.lang,document.title,document.cookie]`));
+  }
+
   // ---------- signed out on /liedjes: skeleton + modal ----------
   const P = await page();
   await P.size(1366, 860);
@@ -91,6 +118,21 @@ try {
   check(await P.until(`return document.getElementById('vSkel').classList.contains('active')&&!!document.querySelector('#vSkel .skgrid')&&document.title==='Agenda · Akkoord'`) && await P.ev(modal), 'signed out /planner: a planner grid skeleton under the dialog');
   await P.go('/setlijsten');
   check(await P.until(`return !!document.querySelector('#vSkel .skrows .skdot')&&document.title==='Setlijsten · Akkoord'`), 'signed out /setlijsten: setlist rows skeleton');
+
+  // ---------- the Scene: the place's public door, not a login wall (P0-45) ----------
+  const D = await page();
+  await D.go('/scene');
+  check(await D.until(`return !!document.getElementById('scDoor')`) && await D.ev(`const d=document.getElementById('loginCard');return (!d||!d.open)&&!document.querySelector('main').inert&&document.getElementById('scDoorH').textContent==='De Scene'&&!!document.querySelector('#scDoor a#scDoorAgenda[href="/uitagenda"]')&&!document.getElementById('scDoorListen')&&document.getElementById('scDoorAsk')?.getAttribute('href')==='/aanvragen?muzikant=1'&&document.title==='Scene · Akkoord'`),
+    'signed out /scene: a public view (Uitagenda, Inloggen, Erbij vragen), no dialog', await D.ev(`return document.getElementById('vScene')?.innerText.slice(0,300)`));
+  const dasked = await apis(D);
+  check(!dasked.some(p => BAND_API.test(p) || p.startsWith('/api/scene')), 'signed out /scene: no band or Scene data requested', dasked);
+  await D.go('/scene/prikbord');
+  check(await D.until(`return !!document.getElementById('scDoor')`) && await D.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), 'signed out on a Scene tab (/scene/prikbord): the same door');
+  await D.click('#scDoorLogin');
+  check(await D.until(modal), 'the door: Inloggen opens the dialog');
+  const code0 = await deviceCode(A);
+  await signIn(D, code0);
+  check(await D.until(`return ${bare}==='/scene/prikbord'&&document.body.dataset.ready==='1'&&!document.getElementById('scDoor')&&!!document.getElementById('scTabs')`, 12000), 'signed in from the door: the Scene itself, same tab', await D.ev(`return location.pathname`));
 
   // ---------- sign in by code: /liedjes loads with real data ----------
   const code = await deviceCode(A);
@@ -138,7 +180,7 @@ try {
   check(await S.until(`return !!document.querySelector('#ikAccount #restoreForm')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), '/ik/account: Account herstellen stays a full page');
   // Ik in the rail signed out: Instellingen (this device) and Account herstellen, nothing personal.
   check(await S.ev(`const a=document.querySelector('nav.rail a[data-nav=ik]');return !!a&&a.offsetWidth>0&&a.classList.contains('on')&&a.getAttribute('href').endsWith('/ik/instellingen')`), 'signed out: Ik in the rail (lit), pointing at Instellingen');
-  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`)) === '["instellingen"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group)`)) === '["weergave","luisteren","account","dit-apparaat"]', 'signed out: Ik shows only Instellingen, with the groups of this device and Account herstellen', await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`));
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`)) === '["instellingen"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group)`)) === '["weergave","luisteren","dit-apparaat","muziek","account"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikSetTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.settab)`)) === '["apparaat","muzikant","veilig"]', 'signed out: Ik shows only Instellingen, with the groups of this device, grips and chords, and Account herstellen (no Ingrijpend)', await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`));
   // From there, Inloggen in the Ik menu brings the dialog back.
   await S.click('#whoBtn');
   await S.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.startsWith('Inloggen'))`);
@@ -146,6 +188,31 @@ try {
   check(JSON.stringify(so) === JSON.stringify(['Inloggen', 'Instellingen', 'Herstelcode gebruiken', 'Over Akkoord', 'Privacy en huisregels']), 'signed out: the Ik menu is short', so);
   await S.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Inloggen')).click()`);
   check(await S.until(`return ${bare}==='/liedjes'&&document.getElementById('loginCard')?.open`), 'Ik menu → Inloggen: back to the dialog over the songs skeleton');
+
+  // The public band page for someone without an account: on a server
+  // without mail there is no Volg per e-mail (no form, no jump, no route).
+  const pub = await A.ev(`return (await (await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:true,bio:true,gigs:true}})})).json())?.public?.slug`);
+  const html = pub ? await (await fetch(BASE + '/p/' + pub)).text() : '';
+  check(/<h1>/.test(html) && !/id="volgForm"|id="volgJump"/.test(html), 'signed out: the public band page has no Volg per e-mail while the server has no mail', pub);
+  const post = pub ? await fetch(BASE + '/p/' + pub + '/volgen', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'address=fan%40voorbeeld.nl', redirect: 'manual' }) : null;
+  check(post?.status === 404, 'and its follow route is closed', post?.status);
+
+  // The press kit (E98): off by default; switched on with nothing ticked it
+  // shows the name only; a ticked part shows; it goes with the public page.
+  const kitPut = body => A.ev(`return (await fetch('/api/band/presskit',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${JSON.stringify(JSON.stringify(body))}})).status`);
+  check(pub && (await fetch(BASE + '/p/' + pub + '/perskit')).status === 404, 'signed out: no press kit while the band has not switched it on');
+  await A.ev(`return (await fetch('/api/band',{method:'PATCH',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({bio:'Wij spelen liedjes over de maan.'})})).status`);
+  check(await kitPut({ on: true, contact_text: 'Boekingen via de band' }) === 200, 'a lid switches the press kit on, nothing ticked');
+  const bare0 = await (await fetch(BASE + '/p/' + pub + '/perskit')).text();
+  check(/<h1>/.test(bare0) && !bare0.includes('over de maan') && !bare0.includes('Boekingen via de band') && !bare0.includes('Anna') && !bare0.includes('la la') && bare0.includes('id="kitEmpty"'), 'signed out: the kit with nothing ticked shows the name and says nothing was picked; no bio, contact, names or song text');
+  await kitPut({ on: true, bio: true, contact: true, contact_text: 'Boekingen via de band' });
+  const K = await page();
+  await K.size(390, 844);
+  await K.send('Page.navigate', { url: BASE + '/p/' + pub + '/perskit' });
+  check(await K.until(`return document.readyState==='complete'&&document.getElementById('kitBio')?.textContent.includes('over de maan')&&document.getElementById('kitContactText')?.textContent.includes('Boekingen via de band')`), 'signed out in a browser: the ticked bio and contact on the kit');
+  check(await K.ev(`const d=document.getElementById('loginCard');return !d&&document.documentElement.scrollWidth<=innerWidth+1&&!document.querySelector('script')`), 'signed out: the kit is a plain page at 390, no sign-in dialog, no script, nothing overflows');
+  await A.ev(`return (await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:false}})})).status`);
+  check((await fetch(BASE + '/p/' + pub + '/perskit')).status === 404, 'signed out: the kit goes with the public page');
 
 } catch (e) { finish(e) }
 finish();

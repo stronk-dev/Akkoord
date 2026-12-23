@@ -121,7 +121,10 @@ func TestMusicianPagePublishing(t *testing.T) {
 	for _, p := range []string{settings.URL, post, release.Public, release.Public + "/embed", feed} {
 		page := get(p, 200)
 		for _, s := range []string{"woensdag", "Private file name", "Privéreactie", "Alleen voor de scene", "followers", "plays", "Olga", "<script"} {
-			if s == "<script" && p == release.Public && strings.Count(page, s) == 1 && !strings.Contains(page, "<script src") {
+			// The fixed player and listen report (E83) on the page; the
+			// listen report alone in the embed.
+			if s == "<script" && (p == release.Public && strings.Count(page, s) == 2 || p == release.Public+"/embed" && strings.Count(page, s) == 1) &&
+				strings.Contains(page, releaseListenJS[:60]) && !strings.Contains(page, "<script src") {
 				continue
 			}
 			if strings.Contains(page, s) {

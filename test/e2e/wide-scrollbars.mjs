@@ -87,14 +87,14 @@ export async function checkScrollbars(p, db, {set, song, channel, post}) {
     vSongs:['/liedjes',`/liedjes/${chart}`],
     vSets:['/setlijsten',`/setlijsten/${set}`],
     vPrac:['/oefenen'], vGrepen:['/grepen'],
-    vRec:['/opnames',`/opnames/${recording}`,`/opnames/${recording}/bewerken`,`/opnames/sessie/n${day}_avond_90001`,`/opnames/liedje/${song}`],
+    vRec:['/opnames',`/opnames/${recording}`,`/opnames/${recording}/bewerken`,`/opnames/sessie/n${day}_avond_90001?deel=opnames`,`/opnames/liedje/${song}`],
     vAgenda:['/agenda','/agenda/geweest'], vPlan:['/planner'],
     vAfspraak:['/afspraak/90001','/afspraak/80001','/afspraak/80001?fase=voor','/afspraak/90003?fase=erna'],
     vTalk:['/overleg/inbox',`/overleg/${channel}`,'/overleg/onderwerpen','/overleg/nieuw','/overleg/ruimte/nieuw'],
     vScene:['/scene','/scene/luisteren','/scene/spelen','/scene/80001','/scene/muzikanten','/scene/muzikanten/80001',
       '/scene/bands','/scene/bands/80001','/scene/prikbord','/scene/pleinen','/scene/spelen/support','/scene/spelen/wil-spelen/nieuw','/scene/spelen/support/nieuw'],
-    vBand:['/band','/band/leden','/band/bandpagina','/band/videos','/band/pot','/band/podium','/band/spullen','/band/instellingen','/band/leerlijst','/band/afspraken','/band/statistiek','/band/kroniek'],
-    vIk:['/ik','/ik/profiel','/ik/muzikantkaart','/ik/opnames','/ik/agenda','/ik/wiebetaaldwat','/ik/instellingen','/ik/privacy','/ik/account','/ik/uitnodigen'],
+    vBand:['/band','/band/leden','/band/bandpagina','/band/geld','/band/podium','/band/spullen','/band/instellingen','/band/leerlijst','/band/afspraken','/band/statistiek','/band/kroniek'],
+    vIk:['/ik','/ik/profiel','/ik/muzikantkaart','/ik/opnames','/ik/agenda','/ik/geld','/ik/instellingen','/ik/privacy','/ik/account','/ik/uitnodigen'],
     vOver:['/over','/afspraken','/nieuw'], vAvond:['/avond'], vMed:['/bemiddeling'], vAdmin:['/beheer'],
   };
   const results = [];

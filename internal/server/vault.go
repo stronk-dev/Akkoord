@@ -37,6 +37,9 @@ type vaultService struct {
 	storage  *vaultcodec.Storage
 	reserved atomic.Int64
 	session  string
+	// Vervangen door (machinereplace.go): the copier holds moveMu while it
+	// switches the holder, raw writes hold it shared.
+	moveMu sync.RWMutex
 }
 type vaultReport struct {
 	Version    string `json:"version,omitempty"`
@@ -170,6 +173,13 @@ func (m machineStore) Put(ctx context.Context, key string, src io.Reader, size i
 	if id, _ := m.s.objectsHub(); m.s.paused(id) {
 		return recstore.ErrUnavailable
 	}
+	// While the holder is being switched (Vervangen door), new copies wait
+	// and go to the new machine afterwards.
+	v := m.s.vault
+	if !v.moveMu.TryRLock() {
+		return recstore.ErrUnavailable
+	}
+	defer v.moveMu.RUnlock()
 	h, err := m.hub()
 	if err != nil {
 		return err
@@ -191,6 +201,13 @@ func (m machineStore) Stat(ctx context.Context, key string) (int64, error) {
 	return h.Stat(ctx, key)
 }
 func (m machineStore) Delete(ctx context.Context, key string) error {
+	// While the holder is being switched, deletions wait (their
+	// tombstones stay) and run on the new machine afterwards.
+	v := m.s.vault
+	if !v.moveMu.TryRLock() {
+		return recstore.ErrUnavailable
+	}
+	defer v.moveMu.RUnlock()
 	h, err := m.hub()
 	if err != nil {
 		return err

@@ -115,15 +115,27 @@ const lum=([r,g,b])=>{const f=x=>{x/=255;return x<=0.03928?x/12.92:((x+0.055)/1.
 const over=(t,b)=>[0,1,2].map(i=>t[i]*t[3]+b[i]*(1-t[3])).concat(1);
 const dark=matchMedia('(prefers-color-scheme: dark)').matches&&getComputedStyle(document.documentElement).colorScheme.includes('dark');
 const canvasBg=dark?[18,18,18,1]:[255,255,255,1];
+// A hatch (a repeating gradient that tiles the box) counts with every colour
+// stop over its own background colour, and the worst stop decides. A plain
+// gradient (a fade, a drawn rule), a sized single tile or an image stays
+// unknown: where it lies under the words is not known here.
+const split=(v,sep)=>{const out=[];let d=0,cur='';for(const ch of v){if(ch==='(')d++;if(ch===')')d--;if(d===0&&ch===sep){out.push(cur.trim());cur='';continue}cur+=ch}if(cur.trim())out.push(cur.trim());return out};
+const gstops=(img,q)=>{if(/url\(/.test(img)||/no-repeat/.test(q.backgroundRepeat))return null;const out=[];
+  for(const layer of split(img,',')){const m=layer.match(/^repeating-[a-z-]*gradient\((.*)\)$/s);if(!m)return null;
+    for(const arg of split(m[1],','))for(const tok of split(arg,' '))if(CSS.supports('color',tok))out.push(rgba(tok))}
+  return out.length?out:null};
 OUT.contrast=[];OUT.contrastChecked=0;
 for(const e of els){if(e.closest('[disabled],[aria-disabled=true],.sr-only,[aria-hidden=true]'))continue;
-  const s=getComputedStyle(e);let fg=rgba(s.color);let op=1;let bgs=[];let unknown=false;
-  for(let a=e;a;a=a.parentElement){const q=getComputedStyle(a);op*=+q.opacity;if(q.backgroundImage&&q.backgroundImage!=='none'){unknown=true;break}
-    const b=rgba(q.backgroundColor);if(b[3]>0){bgs.push(b);if(b[3]>=0.99)break}}
+  const s=getComputedStyle(e);let fg0=rgba(s.color);let op=1;let layers=[];let unknown=false;
+  for(let a=e;a;a=a.parentElement){const q=getComputedStyle(a);op*=+q.opacity;
+    const b=rgba(q.backgroundColor);const img=q.backgroundImage&&q.backgroundImage!=='none'?gstops(q.backgroundImage,q):[];
+    if(img===null){unknown=true;break}
+    if(img.length)layers.push({b,stops:img});else if(b[3]>0)layers.push({b});
+    if(b[3]>=0.99)break}
   if(unknown)continue;
-  let bg=canvasBg;for(const b of bgs.reverse())bg=over(b,bg);
-  fg=over([fg[0],fg[1],fg[2],fg[3]*op],bg);
-  const L1=lum(fg),L2=lum(bg),ratio=(Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05);
+  let bgset=[canvasBg];for(const l of layers.reverse()){bgset=bgset.map(x=>over(l.b,x));if(l.stops)bgset=bgset.flatMap(x=>l.stops.map(t=>over(t,x)))}
+  let ratio=Infinity;
+  for(const bg of bgset){const fg=over([fg0[0],fg0[1],fg0[2],fg0[3]*op],bg);const L1=lum(fg),L2=lum(bg);ratio=Math.min(ratio,(Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05))}
   const size=parseFloat(s.fontSize),bold=+s.fontWeight>=700,large=size>=24||(bold&&size>=18.66);
   OUT.contrastChecked++;
   if(ratio<(large?3:4.5)&&OUT.contrast.length<8)OUT.contrast.push({text:(e.innerText||'').replace(/\s+/g,' ').trim().slice(0,40),ratio:Math.round(ratio*100)/100,fg:s.color,el:desc(e).slice(0,50)})}
@@ -133,14 +145,32 @@ for(const e of (view||document.body).querySelectorAll('ul,ol,tbody,[role=list],[
   if(e.children.length||e.closest('[hidden],dialog:not([open]),.pop,template'))continue;const host=e.parentElement;if(!host||!shown(host))continue;
   const rest=[...host.childNodes].filter(x=>x!==e).map(x=>x.textContent||'').join(' ').trim();
   if(rest.length<3||/^[^.!?]{0,40}$/.test(rest)&&host.querySelector('h1,h2,h3,h4,summary'))OUT.empty.push(desc(e)+' in '+desc(host))}
-// Tap targets below 44x44 (inline links in running text are exempt).
+// Tap targets below 44x44 (inline links in running text are exempt). A control
+// owns a 44x44 square when every point of it (sampled every 4 px) hits the
+// control, a child of it or its label: its own box, padding, a transparent
+// ::before/::after or a wrapping label all count, a neighbour on top does not
+// (the method of targets.mjs, with a few candidate squares instead of a full
+// scan). Past the screen edge counts as the control's; a control behind an
+// open modal dialog is inert and not measured. Scroll positions are put back
+// afterwards.
 const TAP='a[href],button,input:not([type=hidden]),select,summary,[role=button],[role=tab],[role=switch],[role=checkbox],[role=menuitem],[role=option]';
 OUT.taps=0;OUT.tapSamples=[];
+{const scrolled=new Map();const keep=e=>{for(let a=e.parentElement;a;a=a.parentElement)if(!scrolled.has(a)&&(a.scrollTop||a.scrollLeft||a.scrollHeight>a.clientHeight||a.scrollWidth>a.clientWidth))scrolled.set(a,[a.scrollTop,a.scrollLeft])};
+const owns=(e,h)=>{if(!h)return false;if(h===e||e.contains(h))return true;const l=h.closest('label');return !!l&&(l.control===e||l.contains(e))};
+const square=(e,x0,y0)=>{for(let y=0;y<=44;y+=4)for(let x=0;x<=44;x+=4){const px=x0+Math.min(x,43),py=y0+Math.min(y,43);if(px<0||py<0||px>=innerWidth||py>=innerHeight)continue;if(!owns(e,document.elementFromPoint(px,py)))return false}return true};
+const own=e=>{keep(e);e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect();if(r.right<=0||r.left>=innerWidth||r.bottom<=0||r.top>=innerHeight)return true;
+  const cx=r.left+r.width/2-22,cy=r.top+r.height/2-22;
+  for(const [x,y] of [[cx,cy],[r.left,cy],[r.right-44,cy],[cx,r.top],[cx,r.bottom-44]])if(square(e,x,y))return true;return false};
+const modal=document.querySelector(':modal');
 for(const e of document.querySelectorAll(TAP)){if(!shown(e)||e.closest('dialog:not([open])'))continue;const r=e.getBoundingClientRect();if(r.width>=44&&r.height>=44)continue;if(r.width===0||r.height===0)continue;
+  if(getComputedStyle(e).pointerEvents==='none'||e.disabled||(modal&&!modal.contains(e)))continue; // behind a modal dialog: inert
+  if(e.matches('.verloop .vlb'))continue; // a block of the set's tempo curve: its width is the song's duration (WCAG 2.5.8, essential)
   if(e.tagName==='A'){const p=e.parentElement;if(p&&/^(P|LI|SPAN|DD|TD|SMALL|LABEL)$/.test(p.tagName)&&(p.textContent||'').trim().length>(e.textContent||'').trim().length+8)continue}
   if(/^(checkbox|radio)$/.test(e.type||'')){const l=e.closest('label');if(l){const q=l.getBoundingClientRect();if(q.width>=44&&q.height>=44)continue}}
   if(e.tagName==='INPUT'||e.tagName==='SELECT'){if(r.height>=44)continue}
+  if(own(e))continue;
   OUT.taps++;if(OUT.tapSamples.length<6)OUT.tapSamples.push(desc(e)+' '+Math.round(r.width)+'x'+Math.round(r.height))}
+for(const [a,[t,l]] of scrolled){a.scrollTop=t;a.scrollLeft=l}}
 // Links: same-origin paths to visit, external hosts to list.
 OUT.links=[];OUT.external=[];
 for(const a of document.querySelectorAll('a[href]')){const h=a.getAttribute('href');if(!h||h.startsWith('#')||/^(mailto|tel|javascript|blob|data):/.test(h))continue;

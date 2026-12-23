@@ -1,8 +1,10 @@
 import { t as uiText, uiTable, locale } from './i18n.ts';
 import { t as pubText, tn } from './i18n.ts';
-// Band → Overzicht (/band, UX §4ad): the band as a whole in tiles. *Klaar
-// voor {dag}?* (readiness's one home, U99b: the next gig's readiness from the set's song statuses, the
-// players' answers and open crew tasks), *Leden*, *Dit jaar*, and for lids
+// Band → Overzicht (/band, UX §4ad): the band as a whole in tiles. One line
+// to the next gig (I09: *Klaar voor {dag}?*, the readiness from the set's song
+// statuses, the players' answers and open crew tasks, sits on the gig's own
+// page and Overzicht points there), then *Muziek maken* (the song loop,
+// spoor.ts), *Leden*, *Dit jaar*, and for lids
 // *Releases* and *Plan en opslag*; the Kroniek follows below (lineup.ts).
 // The figures come from GET /api/band/overzicht (internal/server/
 // bandoverzicht.go), band totals only: never a figure per person. Pure
@@ -11,6 +13,7 @@ import { type Tile } from './tiles.ts';
 import { eventPath } from './destinations.ts';
 import { bytes } from './units.ts';
 import { euro, balanceText } from './potmoney.ts';
+import type { Loop } from './spoor.ts';
 
 export interface Readiness {
   event: { id: number; day: string; part: string; kind: string; state: string; start?: string; place?: string; setlist?: number; setlist_name?: string };
@@ -26,6 +29,8 @@ export interface BandOverzicht {
   waiting?: number;
   releases?: { live: number; public: number };
   plan?: { label: string; storage: number; storage_max: number; members: number; max_members: number };
+  /** Muziek maken (spoor.ts): the band's song loop and the member's next step. It moved here from Vandaag (P0-24). */
+  loop?: Loop;
 }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -70,12 +75,9 @@ function bar(s: NonNullable<Readiness['songs']>): string {
     <p class="brlegend"><span><i class="k"></i>${s.klaar} ${uiText('uiBand.klaar2')}</span><span><i class="o"></i>${s.oefenen} ${uiText('uiBand.oefenen2')}</span><span><i class="u"></i>${s.uitzoeken} uitzoeken</span></p>`;
 }
 
-/** *Klaar voor {dag}?*: the next gig (else rehearsal), wide and first. It opens the Planner day. */
-export function readyTile(r: Readiness | undefined, now = new Date()): Tile {
-  if (!r) return { id: 'bReady', title: uiText('uiBand.klaarVoorHetVolgendeOptreden'), wide: true, accent: true, value: uiText('firstday.empty'), href: '/planner', lines: [uiText('uiBand.planEenRepetitieOfOptreden')] };
-  const e = r.event, s = r.songs;
-  const where = [KIND[e.kind] ?? e.kind, e.start, e.place, e.setlist_name ? `“${e.setlist_name}”` : ''].filter(Boolean).join(' · ');
-  const rows: string[] = [];
+/** The rows of *Klaar voor {dag}?*: the set as a bar, the songs not yet Klaar, the answers, the line-up and the open crew tasks. */
+export function readyRows(r: Readiness): string[] {
+  const s = r.songs, rows: string[] = [];
   if (s?.total) rows.push(bar(s));
   if (s?.open.length) {
     const more = s.total - s.klaar - s.open.length;
@@ -85,6 +87,15 @@ export function readyTile(r: Readiness | undefined, now = new Date()): Tile {
   if (ans) rows.push(`<p class="brline"><b>${uiText('uiBand.beschikbaar')}</b> ${esc(ans)}</p>`);
   if (r.lineup?.parts) rows.push(`<p class="brline brlineup"><b>${uiText('uiBand.bezetting')}</b> ${r.lineup.complete ? uiText('uiBand.compleetElkePartijWordtGespeeld') : `mist ${esc(r.lineup.missing.join(', '))}`}</p>`);
   if (r.crew_open.length) rows.push(`<p class="brline"><b>${uiText('uiBand.takenOpen')}</b> ${esc(r.crew_open.map(c => CREW[c] ?? c).join(', '))}</p>`);
+  return rows;
+}
+
+/** *Klaar voor {dag}?*: the readiness as a tile (the gig page's top block, I09; and its tests). */
+export function readyTile(r: Readiness | undefined, now = new Date()): Tile {
+  if (!r) return { id: 'bReady', title: uiText('uiBand.klaarVoorHetVolgendeOptreden'), wide: true, accent: true, value: uiText('firstday.empty'), href: '/planner', lines: [uiText('uiBand.planEenRepetitieOfOptreden')] };
+  const e = r.event, s = r.songs;
+  const where = [KIND[e.kind] ?? e.kind, e.start, e.place, e.setlist_name ? `“${e.setlist_name}”` : ''].filter(Boolean).join(' · ');
+  const rows = readyRows(r);
   return {
     id: 'bReady', title: `${uiText('uiBand.klaarVoor')} ${readyDay(e.day, now)}?`, wide: true, accent: true,
     badge: e.state === 'optie' ? 'optie' : undefined,
@@ -94,6 +105,15 @@ export function readyTile(r: Readiness | undefined, now = new Date()): Tile {
     extra: rows.length ? `<div class="brrows">${rows.join('')}</div>` : undefined,
     more: { href: eventPath(e.day, e.id), label: uiText('uiBand.naarDeDagInDe') },
   };
+}
+
+/** Band → Overzicht's one line (I09: the gig is the home of Klaar voor): "Volgende optreden: za 26 · 9 van 12 klaar ›", to the gig's page. */
+export function readyPointer(r: Readiness | undefined, path: (id: number) => string, now = new Date()): { text: string; href: string } | null {
+  if (!r) return null;
+  const e = r.event, s = r.songs;
+  const what = e.kind === 'optreden' ? uiText('onehome.nextGig') : uiText('onehome.nextRehearsal');
+  const stand = s?.total ? uiText('onehome.ready', { done: s.klaar, total: s.total }) : [e.start, e.place].filter(Boolean).join(' · ');
+  return { text: `${what}: ${readyDay(e.day, now)}${stand ? ' · ' + stand : ''}`, href: path(e.id) };
 }
 
 /** *Leden*: faces with presence (the gallery, drawn by band.ts), the count per tier, and for lids what waits. */

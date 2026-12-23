@@ -41,6 +41,9 @@ type Store struct {
 	// BroadcastVisible rechecks the full player gate before delivering a
 	// live notice. BroadcastChanged updates the account's open tabs.
 	BroadcastVisible func(ctx context.Context, id, account int64) bool
+	// ReplayVisible rechecks a "Terugkijken klaar" notice (livereplay.go):
+	// the person may still watch the band's stream back and it is ready.
+	ReplayVisible    func(ctx context.Context, id, account int64) bool
 	BroadcastChanged func(account int64)
 	// TierChanged, when set, hears that member's tier changed without a
 	// request of theirs (an invaller's end date passed, invallerend.go).
@@ -90,7 +93,8 @@ func (s *Store) freeSlug(ctx context.Context, name string) string {
 			v = fmt.Sprintf("%s-%d", base, i)
 		}
 		var n int
-		s.DB.QueryRowContext(ctx, `SELECT count(*) FROM workspaces WHERE slug = ?`, v).Scan(&n)
+		// A band that moved away keeps its slug for a while (moves.go).
+		s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM workspaces WHERE slug = ?1) + (SELECT count(*) FROM band_tombstones WHERE slug = ?1 AND slug_until > unixepoch())`, v).Scan(&n)
 		if n == 0 {
 			return v
 		}
@@ -156,6 +160,14 @@ type Member struct {
 	InvallerAfter string `json:"invaller_after,omitempty"`
 	// Memoriam: two lids marked this member in memoriam (memoriam.go). Filled by Members.
 	Memoriam bool `json:"memoriam,omitempty"`
+	// Coach: the coach label on the invaller tier (coach.go, migration
+	// coach): reads and comments, never votes, no money, no line-up. Filled
+	// by session lookups and Members; true only with tier invaller (or wacht).
+	Coach bool `json:"coach,omitempty"`
+	// Seat: nobody signs in as this member yet (an imported band's person,
+	// V06), until someone claims it with a seat claim (seatclaim.go).
+	// Filled by Members. Says nothing about which members are one person.
+	Seat bool `json:"seat,omitempty"`
 }
 
 // ErrNoBand: the session is valid but its account is not a member of the
@@ -191,11 +203,12 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 	if err != nil {
 		return m, false, err
 	}
-	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier FROM members m JOIN workspaces w ON w.id = m.workspace_id
+	var opened int64 // the member's band opened (drift.go), stamped at most daily
+	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier, coalesce(m.opened_at, 0), m.coach FROM members m JOIN workspaces w ON w.id = m.workspace_id
 		JOIN band_cells bc ON bc.workspace_id = w.id AND bc.cell_id = 'local'
 		WHERE m.account_id = ? AND m.removed_at IS NULL`
 	if slug != "" {
-		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
+		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier, &opened, &m.Coach)
 		if errors.Is(err, sql.ErrNoRows) {
 			// Still say whether the session itself is alive.
 			var any bool
@@ -206,8 +219,10 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 			return m, false, ErrNoBand
 		}
 	} else {
-		err = s.DB.QueryRowContext(ctx, cols+` ORDER BY m.workspace_id = ? DESC, m.id LIMIT 1`, m.Account, lastWS.Int64).
-			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
+		// A band that moved away is never the default (moves.go): its path answers 410.
+		err = s.DB.QueryRowContext(ctx, cols+` AND NOT EXISTS (SELECT 1 FROM band_moves bm WHERE bm.workspace_id = w.id AND bm.role = 'source' AND bm.state = 'released')
+			ORDER BY m.workspace_id = ? DESC, m.id LIMIT 1`, m.Account, lastWS.Int64).
+			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier, &opened, &m.Coach)
 		if errors.Is(err, sql.ErrNoRows) {
 			return s.bandless(ctx, m)
 		}
@@ -218,13 +233,15 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 	// An invaller whose end date passed is not served with that tier, also
 	// before the sweep gets to them (invallerend.go).
 	if m.Tier == TierInvaller && s.invallerEnded(ctx, m.ID) {
-		if _, _, err := s.expireInvaller(ctx, m.ID); err != nil {
+		// A band moving away keeps its tiers until the move ends (moves.go).
+		if _, _, err := s.expireInvaller(ctx, m.ID); err != nil && !IsFenced(err) {
 			return m, false, err
 		}
-		if err := s.DB.QueryRowContext(ctx, `SELECT tier FROM members WHERE id = ?`, m.ID).Scan(&m.Tier); err != nil {
+		if err := s.DB.QueryRowContext(ctx, `SELECT tier, coach FROM members WHERE id = ?`, m.ID).Scan(&m.Tier, &m.Coach); err != nil {
 			return m, false, err
 		}
 	}
+	s.touchOpened(ctx, m.ID, m.Workspace.ID, opened)
 	if !lastWS.Valid || lastWS.Int64 != m.Workspace.ID {
 		s.DB.ExecContext(ctx, `UPDATE sessions SET last_ws = ? WHERE token_hash = ?`, m.Workspace.ID, h)
 	}
@@ -251,7 +268,7 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier,
 		CASE WHEN m.tier IN ('invaller', 'wacht') THEN coalesce(m.invaller_until, '') ELSE '' END, m.invaller_after,
-		EXISTS(SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL) FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+		EXISTS(SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL), m.coach, m.account_id IS NULL FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -260,7 +277,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	for rows.Next() {
 		var m Member
 		m.MemberRoles = emptyRoles()
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.InvallerUntil, &m.InvallerAfter, &m.Memoriam); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.InvallerUntil, &m.InvallerAfter, &m.Memoriam, &m.Coach, &m.Seat); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -328,14 +345,14 @@ func (s *Store) removeMember(ctx context.Context, workspaceID, memberID int64, s
 		return err
 	}
 	defer tx.Rollback()
-	if err := removeMemberTx(ctx, tx, workspaceID, memberID, signOut); err != nil {
+	if err := s.removeMemberTx(ctx, tx, workspaceID, memberID, signOut); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 // removeMemberTx is removeMember inside the caller's transaction.
-func removeMemberTx(ctx context.Context, tx *sql.Tx, workspaceID, memberID int64, signOut bool) error {
+func (s *Store) removeMemberTx(ctx context.Context, tx *sql.Tx, workspaceID, memberID int64, signOut bool) error {
 	var acct sql.NullInt64
 	err := tx.QueryRowContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash=NULL WHERE id = ? AND workspace_id = ? AND removed_at IS NULL RETURNING account_id`, now(), memberID, workspaceID).Scan(&acct)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -345,6 +362,10 @@ func removeMemberTx(ctx context.Context, tx *sql.Tx, workspaceID, memberID int64
 		return err
 	}
 	if err := detachOwnTx(ctx, tx, workspaceID, memberID); err != nil {
+		return err
+	}
+	// Their own notes go to their own export, then leave the band.
+	if _, err := s.leaveOwnNotesTx(ctx, tx, memberID); err != nil {
 		return err
 	}
 	// The person keeps their other bands; with none left, their devices are

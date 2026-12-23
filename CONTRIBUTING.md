@@ -41,7 +41,7 @@ If you change `web/src`, run `make web` and commit `web/dist` (a Go test fails w
 These come from [AGENTS.md](AGENTS.md); read it for the full list.
 
 - **Lyrics are never public.** Song text stays inside the band. Anything shown without signing in gets the server-side *scat* rendering only, and scat must be irreversible. A change that could leak lyrics is the worst bug this project can have.
-- **No external services at runtime**, beyond the exceptions listed in AGENTS.md rule 5. No analytics, no update checks, no CDNs.
+- **No external services at runtime**, beyond the exceptions listed in AGENTS.md rule 5. No analytics, no CDNs, and no update checks beyond the optional version check (off by default).
 - **Every save is a revision.** Never overwrite on a stale base.
 - **Share codes** (`ak2-`, `ak2z-`, `AK1:`) stay importable forever.
 - **Test songs must be original or public domain.** Never commit copyrighted lyrics, not even a line, not even in a test or a comment. For real band files use `make corpus DIR=…`, which prints structure only.
@@ -99,8 +99,8 @@ Everyone taking part follows the [code of conduct](.github/CODE_OF_CONDUCT.md).
 
 The hosted test job checks vet and unit tests at the exact event commit. Review the dedication and every contributor sign-off in the PR before merging. Never send an unreviewed PR to a private runner. A maintainer records browser evidence for the integrated version, including changes since the tested commit.
 
-1. Fetch master and tags. Start a clean review branch at origin/master. Run `make release-prepare`. It tests, checks the README gallery and stages the UTC calendar version and notes for review. Review the staged files, commit with `git commit -s` and open the PR. If master moves, reconcile and review again.
-2. After independent review and merge, check out the exact merged master with its history. Confirm the green hosted check for that commit and review any difference from the browser evidence. Run `make release-reviewed REVIEWED_SHA=<full-commit-id>`. It checks origin/master, the signed-off changelog change, an empty unreleased section, local tests and existing tags. The operation only creates a local annotated tag.
+1. Fetch master and tags. Start a clean review branch at origin/master. Check the admin note under `## Onuitgebracht` in [internal/version/adminnotes.md](internal/version/adminnotes.md): a Dutch `nl:` line in plain words for a non-developer operator, `markers: action` when the admin must do something and `markers: security` for a security fix ([SELFHOST.md](SELFHOST.md#admin-notes)). Run `make release-prepare`. It tests, checks the README gallery and stages the UTC calendar version and notes for review. Review the staged files, commit with `git commit -s` and open the PR. If master moves, reconcile and review again.
+2. After independent review and merge, check out the exact merged master with its history. Confirm the green hosted check for that commit and review any difference from the browser evidence. Run `make release-reviewed REVIEWED_SHA=<full-commit-id>`. It checks origin/master, the signed-off changelog and admin note change, an empty unreleased section, local tests and existing tags. The operation only creates a local annotated tag.
 3. The designated publisher pushes only the printed tag ref, without force. A competing push for that name cannot overwrite the winner. Retry the same reviewed command to confirm the published target. A conflicting target requires review. Never move a published tag. `make release` remains the local single-maintainer workflow.
 
 ### Repository settings for maintainers

@@ -2,8 +2,14 @@
 //
 //	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db] [-public-url https://host] [-recordings dir] [-max-recording-mb 2048] [-ffmpeg path|none] [-ffprobe path|none]   serve
 //	akkoord preview-band [-sha256 HEX] bundle.zip   check a local preview package without opening an installation
+//	akkoord export-band -data db -workspace-id N [-recordings DIR] [-media DIR] -out bundle.zip   write a band bundle of one band (operator-only: it holds the band's song texts)
+//	akkoord import-band -data db -sha256 HEX [-recordings DIR] [-media DIR] bundle.zip   restore a band bundle (songs, sets, seats, shared recordings and media) into a new, isolated band
+//	akkoord claim-seat -data db -workspace-id N [-member M] [-base-url https://host] [-ttl 168h]   list the seats, or print one seat's single-use claim link
+//	akkoord move-band offer|receive|accept|decline|release|settle|abort|status …   move a band to another server by hand-carried signed files (transfer/move.go)
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord -version                      print the version (set at build time, internal/version)
+//	akkoord -admin-note                   print this version's admin notes as JSON (updater.go)
+//	akkoord updater -project NAME …       the Compose update helper on one box (updater.go)
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 //	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
 //	akkoord admin COMMAND -data db …      server admin (admin.go; `akkoord admin help`)
@@ -16,6 +22,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -29,6 +36,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recstore"
+	"github.com/stronk-dev/akkoord/internal/recstore/s3fake"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/sqlitetmp"
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -40,20 +48,31 @@ func main() {
 	var err error
 	if len(os.Args) > 1 && os.Args[1] == "preview-band" {
 		err = transfer.PreviewBand(os.Args[2:], os.Stdout)
+	} else if len(os.Args) > 1 && os.Args[1] == "export-band" {
+		err = transfer.ExportBand(os.Args[2:], os.Stdout)
+	} else if len(os.Args) > 1 && os.Args[1] == "import-band" {
+		err = transfer.ImportBand(os.Args[2:], os.Stdout)
+	} else if len(os.Args) > 1 && os.Args[1] == "move-band" {
+		err = transfer.MoveBand(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "invite" {
 		err = invite(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "claim-seat" {
+		err = claimSeat(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "link-accounts" {
 		err = linkAccounts(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "admin" {
 		err = admin(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		err = healthcheck(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "updater" {
+		err = updaterMode(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "machine" {
 		err = machineMode(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
 		protocols := flag.Bool("worker-protocols", false, "print supported worker contracts and exit")
 		showVersion := flag.Bool("version", false, "print the version and exit")
+		adminNote := flag.Bool("admin-note", false, "print this version's admin notes as JSON and exit (read by the update helper and the release bundle)")
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
 		recDir := flag.String("recordings", "", "directory for session recordings (default: recordings/ next to the database)")
@@ -64,6 +83,7 @@ func main() {
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private or link-local; never the public address)")
+		machinesAdvertise := flag.String("machines-advertise", os.Getenv("AKKOORD_MACHINES_ADVERTISE"), "optional address machines dial when it is not the listener's own (an app in Docker behind a published port): comma-separated ip[:port], private like the listener; fixes Beheer's setting")
 		// Retired: Partijen follow each band's plan and the machines' duties.
 		// An old unit file that still passes it starts anyway.
 		flag.Func("stems-workspace", "retired and ignored (Partijen follow each band's plan)", func(string) error {
@@ -71,6 +91,7 @@ func main() {
 			return nil
 		})
 		fakeParts := flag.Bool("fake-parts", false, "TEST INSTANCES ONLY: split small PCM WAV fixtures into synthetic frequency bands")
+		fakeVersion := flag.String("fake-version-check", "", "TEST INSTANCES ONLY: answer the optional version check in memory with this newest release tag (fail: as a blocked host; NEWEST,RUNNING also compares with RUNNING)")
 		fakeSpotify := flag.Bool("fake-spotify", false, "TEST INSTANCES ONLY: a stand-in for Spotify's consent page, token endpoint and Web API on this origin")
 		fakeCatalogue := flag.Bool("fake-catalogue-worker", false, "TEST INSTANCES ONLY: an in-process storage worker that offers the catalogue, with synthetic dataset downloads")
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
@@ -89,9 +110,11 @@ func main() {
 		fwEndpoint := flag.String("frameworks-api", "", "pinned HTTPS GraphQL endpoint for the video connector")
 		fwToken := flag.String("frameworks-token-file", "", "read the API token from this file, bound to -frameworks-api")
 		fakeFW := flag.Bool("fake-frameworks", false, "TEST INSTANCES ONLY: emulate the video connector in memory")
+		fakeS3 := flag.String("fake-s3-dir", "", "TEST INSTANCES ONLY: an in-process S3 bucket on loopback that keeps its objects in DIR (it answers 503 while DIR/.down exists)")
 		fakeSMTP := flag.String("fake-smtp-dir", "", "TEST INSTANCES ONLY: write every mail as an .eml file in DIR instead of sending it; notice mails wait seconds, not minutes, and quiet hours are off")
 		liveMax := flag.Int("live-max", server.DefaultLiveMax, "most live streams open at once, about one per device with Akkoord open (-1: no limit)")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
+		flag.Usage = func() { operatorUsage(flag.CommandLine, flag.CommandLine.Output()) }
 		flag.Parse()
 		if *protocols {
 			fmt.Printf("compute=%s\njobs=%s\nstorage=%s\n", version.ComputeProtocol, version.JobsProtocol, version.StorageProtocol)
@@ -99,6 +122,14 @@ func main() {
 		}
 		if *showVersion {
 			fmt.Println(version.Version)
+			return
+		}
+		if *adminNote {
+			err = printAdminNotes(os.Stdout)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
 			return
 		}
 		urlGiven := false
@@ -137,10 +168,29 @@ func main() {
 					os.Exit(1)
 				}
 			}
+			if *fakeS3 != "" && remote == nil {
+				slog.Warn("fake S3 bucket enabled, test instances only")
+				fake, e := s3fake.Start(*fakeS3, "e2e")
+				if e == nil {
+					remote, e = recstore.NewS3(recstore.Config{Endpoint: fake.URL, Bucket: fake.Bucket, Region: "garage", Access: "fake", Secret: "fake-secret"})
+				}
+				if e != nil {
+					slog.Error("fake S3", "err", e)
+					os.Exit(1)
+				}
+			}
 			machineAddrs, e := machine.ParseListen(*machinesListen)
 			if e != nil {
 				slog.Error("invalid machine listener", "err", e)
 				os.Exit(1)
+			}
+			machineAdv, e := machine.ParseAdvertise(*machinesAdvertise, 0)
+			if e != nil {
+				slog.Error("invalid machine address", "err", e)
+				os.Exit(1)
+			}
+			if len(machineAdv) > 0 && len(machineAddrs) == 0 {
+				slog.Warn("-machines-advertise without -machines-listen: the machine listener stays off")
 			}
 			if *fakeParts {
 				slog.Warn("fake parts separator enabled, test instances only")
@@ -149,6 +199,11 @@ func main() {
 			if *fakeSpotify {
 				slog.Warn("fake Spotify enabled, test instances only")
 				spotifyStandIn = server.WithFakeSpotify()
+			}
+			versionStandIn := server.Option(nil)
+			if *fakeVersion != "" {
+				slog.Warn("fake version check enabled, test instances only")
+				versionStandIn = server.WithFakeVersionCheck(*fakeVersion)
 			}
 			catalogueStandIn := server.Option(nil)
 			if *fakeCatalogue {
@@ -186,7 +241,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), storage, mailOpt, fwOpt, spotifyStandIn)
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), server.WithMachineAdvertise(machineAdv), storage, mailOpt, fwOpt, spotifyStandIn, versionStandIn)
 		}
 	}
 	if err != nil {
@@ -225,7 +280,16 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	}
 	defer conn.Close()
 
-	opts = append(opts, server.WithCatalogue(dataPath), server.WithProviderKey(dataPath))
+	// The first start page (/herstel) restores a backup into place: stop
+	// serving, close the database, move the copy in, start again.
+	restart := make(chan func() error, 1)
+	opts = append(opts, server.WithCatalogue(dataPath), server.WithProviderKey(dataPath),
+		server.WithFirstStart(func(apply func() error) {
+			select {
+			case restart <- apply:
+			default:
+			}
+		}))
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           server.New(conn, opts...),
@@ -241,12 +305,21 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	} else {
 		close(closed)
 	}
+	listenAddr := addr
+	if listenAddr == "" {
+		listenAddr = ":http"
+	}
+	ln, err := listen(listenAddr)
+	if err != nil {
+		return err
+	}
 	errc := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", addr, "data", dataPath)
-		errc <- srv.ListenAndServe()
+		errc <- srv.Serve(ln)
 	}()
 
+	var apply func() error
 	select {
 	case err := <-errc:
 		if !errors.Is(err, http.ErrServerClosed) {
@@ -254,8 +327,16 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 		}
 		return nil
 	case <-ctx.Done():
+	case apply = <-restart:
+		slog.Info("restoring into place: stopping the server")
 	}
 
+	// Restoring: keep the socket open through the restart, so a browser
+	// that reloads waits for the new run instead of seeing an error.
+	keep := -1
+	if apply != nil {
+		keep = keepListener(ln)
+	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -263,10 +344,28 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	}
 	select {
 	case <-closed:
-		return nil
 	case <-shutdownCtx.Done():
-		return shutdownCtx.Err()
+		if apply == nil {
+			return shutdownCtx.Err()
+		}
+		// Workers that did not stop in time: wait a little longer, the
+		// database must be closed before it is replaced.
+		select {
+		case <-closed:
+		case <-time.After(30 * time.Second):
+			return errors.New("restore into place: the server did not stop; nothing was moved, start it again")
+		}
 	}
+	if apply == nil {
+		return nil
+	}
+	conn.Close()
+	if err := apply(); err != nil {
+		slog.Error("restore into place failed; starting again with what is there", "err", err)
+	} else {
+		slog.Info("restored into place; starting again")
+	}
+	return reexec(keep)
 }
 
 // invite prints an invite link, creating the workspace if asked. This is how
@@ -334,6 +433,61 @@ func invite(args []string) error {
 		return err
 	}
 	fmt.Printf("%s/i/%s\n", strings.TrimRight(*baseURL, "/"), tok)
+	return nil
+}
+
+// claimSeat lets one person take over one seat of an imported band (V12,
+// DESIGN §9f): without -member it lists the band's unclaimed seats, with
+// -member it prints that seat's single-use claim link once (an earlier
+// one stops working). This is how the first person gets in; after that a
+// lid hands out the other seats in Band → Leden. Nothing matches a seat by
+// name or e-mail, and the link is printed nowhere else.
+func claimSeat(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("claim-seat", flag.ExitOnError)
+	dataPath := fs.String("data", "akkoord.db", "path to the SQLite database")
+	baseURL := fs.String("base-url", "http://127.0.0.1:8080", "public URL of the app")
+	wsID := fs.Int64("workspace-id", 0, "the imported band (import-band reports its id)")
+	seat := fs.Int64("member", 0, "the seat to hand out (omit to list the unclaimed seats)")
+	ttl := fs.Duration("ttl", store.SeatClaimTTL, "how long the link works")
+	fs.Parse(args)
+	if *wsID == 0 {
+		return errors.New("pass -workspace-id N")
+	}
+	if *ttl <= 0 {
+		return errors.New("-ttl must be positive: a claim link always ends")
+	}
+	ctx := context.Background()
+	conn, err := db.Open(ctx, *dataPath)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	st := &store.Store{DB: conn}
+	if *seat == 0 {
+		seats, err := st.Seats(ctx, *wsID)
+		if err != nil {
+			return err
+		}
+		if len(seats) == 0 {
+			fmt.Fprintln(out, "no unclaimed seats in this band")
+			return nil
+		}
+		for _, x := range seats {
+			fmt.Fprintf(out, "  %d  %-8s  %s\n", x.ID, x.Tier, x.Name)
+		}
+		if !st.HasClaimedLid(ctx, *wsID) {
+			fmt.Fprintln(out, "nobody is in yet: hand the first lid their seat with -member ID")
+		}
+		return nil
+	}
+	tok, err := st.CreateSeatClaim(ctx, *wsID, 0, *seat, *ttl)
+	if errors.Is(err, store.ErrSeat) {
+		return fmt.Errorf("member %d is not an unclaimed seat of band %d", *seat, *wsID)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s/i/%s\n", strings.TrimRight(*baseURL, "/"), tok)
 	return nil
 }
 

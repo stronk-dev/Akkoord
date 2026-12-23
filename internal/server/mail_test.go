@@ -543,7 +543,9 @@ func TestMailNoticeKinds(t *testing.T) {
 	e, anna, bas, _ := noticeEnv(t)
 	ctx := context.Background()
 	base := len(e.box.all())
-	// Marker words in the message, a song, a place and a note.
+	// Marker words in the message, a song and a note. The place may appear
+	// in one spot only: a moved date's line says where it is now, the place
+	// included (DESIGN §10.8, §10.15); nowhere else, and never in another mail.
 	alg := channelID(t, anna, "Algemeen")
 	want(t, anna.do("POST", "/api/convs/"+itoa(alg)+"/messages", map[string]any{"text": "@Bas het geheime woord is ZWEMBAD"}, nil), 201)
 	anna.do("POST", "/api/songs", map[string]any{"title": "Liedje KROKODIL", "body": "[Verse]\nG\nTekst PAPEGAAI"}, nil)
@@ -562,7 +564,8 @@ func TestMailNoticeKinds(t *testing.T) {
 	e.m.round(ctx)
 	ms := e.box.wait(t, base+1)
 	m := ms[base].msg
-	if m.To != "bas@example.org" || !strings.Contains(m.Body, "De repetitie van ") || !strings.Contains(m.Body, "verplaatst") || strings.Contains(m.Body, "noemde je") {
+	if m.To != "bas@example.org" || !strings.Contains(m.Body, "De repetitie van ") || !strings.Contains(m.Body, "verplaatst naar ") ||
+		!strings.Contains(m.Body, "21:00, Zaal OLIFANT") || strings.Contains(m.Body, "noemde je") {
 		t.Fatalf("notice mail: %+v", m)
 	}
 	if !strings.Contains(m.Body, "https://akkoord.example/b/de-wolven/planner/") || !strings.HasPrefix(m.Unsubscribe, "https://akkoord.example/m/u/") {
@@ -585,9 +588,18 @@ func TestMailNoticeKinds(t *testing.T) {
 	if !strings.Contains(m.Body, "Anna noemde je in Algemeen") {
 		t.Fatalf("mention mail: %+v", m)
 	}
+	moved := ms[base].msg
+	for _, l := range strings.Split(moved.Subject+"\n"+moved.Body, "\n") {
+		if strings.Contains(l, "OLIFANT") && !strings.Contains(l, "verplaatst naar ") {
+			t.Fatalf("the place outside the moved line: %q", l)
+		}
+	}
+	if all := m.Subject + m.Body + htmlOf(t, ms[base+1]); strings.Contains(all, "OLIFANT") {
+		t.Fatalf("the place in the mention mail: %s", all)
+	}
 	for _, x := range ms[base:] {
 		all := x.msg.Subject + x.msg.Body + htmlOf(t, x)
-		for _, marker := range []string{"ZWEMBAD", "KROKODIL", "PAPEGAAI", "OLIFANT", "GIRAF", "geheim"} {
+		for _, marker := range []string{"ZWEMBAD", "KROKODIL", "PAPEGAAI", "GIRAF", "geheim"} {
 			if strings.Contains(all, marker) {
 				t.Fatalf("%s in a mail: %s", marker, all)
 			}
@@ -656,6 +668,36 @@ func TestMailNoticeKinds(t *testing.T) {
 	want(t, bas.do("GET", "/api/mail", nil, &me), 200)
 	if len(me.Kinds) != 0 || me.DigestOn || !me.Verified {
 		t.Fatalf("after alles: %+v", me)
+	}
+}
+
+// Verrekenen by mail: Bas, who gets money from the gage, receives the
+// fixed line for a sent transfer in his language with a link to the band's
+// Pot; never the amount, a name or a note.
+func TestMailSettleNotice(t *testing.T) {
+	e, anna, bas, _ := noticeEnv(t)
+	ctx := context.Background()
+	base := len(e.box.all())
+	want(t, bas.do("PUT", "/api/mail/prefs", map[string]any{"kinds": []string{"wbw"}}, nil), 200)
+	setNoticeLanguage(t, bas, "en")
+	year := time.Now().Format("2006")
+	want(t, anna.do("POST", "/api/pot/entries", map[string]any{"kind": "inkomst", "category": "gage", "day": year + "-01-10", "amount": 12345, "holder": meID(anna),
+		"note": "Notitie GIRAF", "shares": potShares(meID(anna), meID(bas))}, nil), 201)
+	var p store.Pot
+	want(t, anna.do("GET", "/api/pot?year="+year, nil, &p), 200)
+	want(t, anna.do("POST", "/api/pot/verrekenen", map[string]any{"transfers": p.Money.Suggestion}, nil), 201)
+	e.later(t, time.Now().Add(time.Minute))
+	e.st.DB.Exec(`UPDATE scene_notices SET created_at = ?`, time.Now().Add(-19*time.Minute).UnixMilli())
+	e.m.round(ctx)
+	m := e.box.wait(t, base+1)[base]
+	all := m.msg.Subject + m.msg.Body + htmlOf(t, m)
+	if !strings.Contains(m.msg.Body, "De Wolven is settling up: a transfer with you is ready") || !strings.Contains(m.msg.Body, "https://akkoord.example/b/de-wolven/band/geld") {
+		t.Fatalf("settle mail: %s", m.msg.Body)
+	}
+	for _, marker := range []string{"€", "61,72", "61.72", "GIRAF", "Anna"} {
+		if strings.Contains(all, marker) {
+			t.Fatalf("%s in the mail: %s", marker, all)
+		}
 	}
 }
 

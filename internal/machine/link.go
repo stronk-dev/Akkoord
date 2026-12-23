@@ -25,6 +25,7 @@ import (
 	"errors"
 	"math/big"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 )
@@ -90,8 +91,15 @@ func NewJoin(addrs []netip.AddrPort, ca [32]byte) (Join, error) {
 // String is the code people copy: AKM1- and base32 in groups of five.
 func (j Join) String() string {
 	var b bytes.Buffer
-	b.WriteByte(byte(len(j.Addrs)))
-	for _, a := range j.Addrs {
+	encodeAddrs(&b, j.Addrs)
+	b.Write(j.CA[:])
+	b.Write(j.Secret[:])
+	return groupCode(codePrefix, b.Bytes())
+}
+
+func encodeAddrs(b *bytes.Buffer, addrs []netip.AddrPort) {
+	b.WriteByte(byte(len(addrs)))
+	for _, a := range addrs {
 		ip := a.Addr().Unmap()
 		if ip.Is4() {
 			b.WriteByte(4)
@@ -102,59 +110,75 @@ func (j Join) String() string {
 			v := ip.As16()
 			b.Write(v[:])
 		}
-		binary.Write(&b, binary.BigEndian, a.Port())
+		binary.Write(b, binary.BigEndian, a.Port())
 	}
-	b.Write(j.CA[:])
-	b.Write(j.Secret[:])
-	raw := b32.EncodeToString(b.Bytes())
+}
+
+// groupCode is prefix and base32 in groups of five.
+func groupCode(prefix string, raw []byte) string {
+	enc := b32.EncodeToString(raw)
 	var out strings.Builder
-	out.WriteString(codePrefix)
-	for i := 0; i < len(raw); i += 5 {
+	out.WriteString(prefix)
+	for i := 0; i < len(enc); i += 5 {
 		if i > 0 {
 			out.WriteByte('-')
 		}
-		out.WriteString(raw[i:min(i+5, len(raw))])
+		out.WriteString(enc[i:min(i+5, len(enc))])
 	}
 	return out.String()
 }
 
-// ParseJoin reads a code; spaces, dashes and case do not matter.
-func ParseJoin(s string) (Join, error) {
-	var j Join
+// decodeCode reads prefix and base32; spaces, dashes and case do not matter.
+func decodeCode(prefix, s string) ([]byte, bool) {
 	s = strings.ToUpper(strings.TrimSpace(s))
-	if !strings.HasPrefix(s, codePrefix) {
-		return j, errCode
+	if !strings.HasPrefix(s, prefix) {
+		return nil, false
 	}
-	raw := strings.NewReplacer("-", "", " ", "", "\n", "", "\t", "").Replace(s[len(codePrefix):])
+	raw := strings.NewReplacer("-", "", " ", "", "\n", "", "\t", "", "\r", "").Replace(s[len(prefix):])
 	b, err := b32.DecodeString(raw)
-	if err != nil || len(b) < 1 {
-		return j, errCode
-	}
+	return b, err == nil && len(b) > 0
+}
+
+// decodeAddrs reads 1 to 8 private listener addresses; it returns the rest.
+func decodeAddrs(b []byte) ([]netip.AddrPort, []byte, bool) {
 	n := int(b[0])
 	b = b[1:]
 	if n < 1 || n > 8 {
-		return j, errCode
+		return nil, nil, false
 	}
+	var out []netip.AddrPort
 	for range n {
 		if len(b) < 1 {
-			return j, errCode
+			return nil, nil, false
 		}
 		size := map[byte]int{4: 4, 6: 16}[b[0]]
 		if size == 0 || len(b) < 1+size+2 {
-			return j, errCode
+			return nil, nil, false
 		}
 		ip, _ := netip.AddrFromSlice(b[1 : 1+size])
 		port := binary.BigEndian.Uint16(b[1+size:])
 		b = b[1+size+2:]
 		a := netip.AddrPortFrom(ip, port)
 		if !Private(a) {
-			return j, errCode
+			return nil, nil, false
 		}
-		j.Addrs = append(j.Addrs, a)
+		out = append(out, a)
 	}
-	if len(b) != 32+16 {
+	return out, b, true
+}
+
+// ParseJoin reads a code; spaces, dashes and case do not matter.
+func ParseJoin(s string) (Join, error) {
+	var j Join
+	b, ok := decodeCode(codePrefix, s)
+	if !ok {
 		return j, errCode
 	}
+	addrs, b, ok := decodeAddrs(b)
+	if !ok || len(b) != 32+16 {
+		return j, errCode
+	}
+	j.Addrs = addrs
 	copy(j.CA[:], b[:32])
 	copy(j.Secret[:], b[32:])
 	return j, nil
@@ -177,25 +201,59 @@ func Private(a netip.AddrPort) bool {
 // ParseListen reads -machines-listen: comma-separated ip:port, each private.
 // Port 0 picks a free port (tests).
 func ParseListen(raw string) ([]netip.AddrPort, error) {
+	return parseAddrs("machines listen", raw, func(f string) (netip.AddrPort, error) {
+		a, err := netip.ParseAddrPort(f)
+		if err != nil {
+			return a, errors.New("machines listen: " + f + " is not ip:port")
+		}
+		return a, nil
+	})
+}
+
+// ParseAdvertise reads the address for machines (-machines-advertise or
+// Beheer): where a machine reaches the listener when that is not where it
+// binds, such as an app in a Docker container behind a port published on a
+// private host address. Comma-separated ip:port or a bare ip, which takes
+// port (the listener's; 0 while it is unknown). The same limits as the
+// listener: loopback, private or link-local, never a public or shared one.
+func ParseAdvertise(raw string, port uint16) ([]netip.AddrPort, error) {
+	return parseAddrs("machines advertise", raw, func(f string) (netip.AddrPort, error) {
+		if a, err := netip.ParseAddrPort(f); err == nil {
+			return a, nil
+		}
+		ip, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(f, "["), "]"))
+		if err != nil {
+			return netip.AddrPort{}, errors.New("machines advertise: " + f + " is not an IP address or ip:port")
+		}
+		return netip.AddrPortFrom(ip, port), nil
+	})
+}
+
+func parseAddrs(what, raw string, parse func(string) (netip.AddrPort, error)) ([]netip.AddrPort, error) {
 	var out []netip.AddrPort
 	for _, f := range strings.Split(raw, ",") {
 		f = strings.TrimSpace(f)
 		if f == "" {
 			continue
 		}
-		a, err := netip.ParseAddrPort(f)
+		a, err := parse(f)
 		if err != nil {
-			return nil, errors.New("machines listen: " + f + " is not ip:port")
+			return nil, err
 		}
 		a = netip.AddrPortFrom(a.Addr().Unmap(), a.Port())
 		ip := a.Addr()
-		if ip.Zone() != "" || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
-			return nil, errors.New("machines listen: " + f + " is not a loopback, private or link-local address")
+		if ip.Zone() == "" && Shared(ip) {
+			return nil, errors.New(what + ": " + f + " is a shared (Tailscale or carrier-grade NAT) address, not a private one: use the tailnet's IPv6 address (fd7a:115c:a1e0::…) or a WireGuard or LAN address")
 		}
-		out = append(out, a)
+		if ip.Zone() != "" || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
+			return nil, errors.New(what + ": " + f + " is not a loopback, private or link-local address")
+		}
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
 	}
 	if len(out) > 8 {
-		return nil, errors.New("machines listen: at most 8 addresses")
+		return nil, errors.New(what + ": at most 8 addresses")
 	}
 	return out, nil
 }

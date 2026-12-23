@@ -35,13 +35,13 @@ try {
   check(await A.ev(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth);return r[r.length-1]?.dataset.nav==='ik'&&r[r.length-1].getBoundingClientRect().top-r[r.length-2].getBoundingClientRect().bottom>40`), 'rail: Ik sits at the bottom, apart from the band\'s items');
   await A.click('nav.rail a[data-nav=ik]');
   check(await A.until(`return document.getElementById('vIk').classList.contains('active')&&document.querySelector('nav.rail a[data-nav=ik]').classList.contains('on')`), 'rail: Ik opens /ik and is lit', await A.ev(path));
-  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Overzicht', 'Agenda', 'Wie betaalde wat', 'Muzikantkaart', 'Uitnodigen', 'Instellingen']), 'Ik: the tabs in the decided order (Uitnodigen: SC08)', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].map(a=>a.textContent.trim())`));
+  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Overzicht', 'Agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Instellingen']), 'Ik: the tabs in the decided order (Uitnodigen: SC08)', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].map(a=>a.textContent.trim())`));
   await A.go('/ik/agenda');
   check(await A.until(`return document.querySelector('nav.rail a[data-nav=ik]').classList.contains('on')&&document.querySelector('nav.rail a.on')?.dataset.nav==='ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='agenda'`), 'rail: Ik is lit on /ik/agenda');
   await A.ev(`document.getElementById('whoBtn').click()`);
   const rows = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`);
-  check(JSON.stringify(rows) === JSON.stringify(['Anna · Wolven', 'Instellingen', 'Probleem melden', 'Wat is nieuw', 'Uitloggen']), 'avatar menu: exactly the name · band row (opens Ik, U85), Instellingen, Probleem melden, Wat is nieuw, Uitloggen', rows);
-  check(await A.ev(`const m=document.querySelector('[role=menu]');return m.querySelector('[role=menuitem]').getAttribute('aria-current')==='true'&&m.querySelectorAll('hr').length===1&&m.querySelector('hr').nextElementSibling.textContent.includes('Uitloggen')`), 'avatar menu: the name row is lit on Ik, a separator before Uitloggen');
+  check(JSON.stringify(rows) === JSON.stringify(['Anna · Wolven', 'Agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Beheer', 'Dit apparaat', 'Ik als muzikant', 'Account en veiligheid', 'Ingrijpend', 'Hulp', 'Probleem melden', 'Wat is nieuw', 'Kladblok', 'Uitloggen']), 'avatar menu: the name · band row (opens Ik, U85), every Ik tab and the four settings tabs (P0-30), Hulp (I20 F18), Probleem melden, Wat is nieuw, Uitloggen', rows);
+  check(await A.ev(`const m=document.querySelector('[role=menu]'),on=[...m.querySelectorAll('[role=menuitem][aria-current=true]')].map(x=>x.textContent);return on.length===1&&on[0].includes('Agenda')&&[...m.querySelectorAll('hr')].at(-1).nextElementSibling.textContent.includes('Uitloggen')`), 'avatar menu: the open Ik tab is lit, a separator before Uitloggen');
   await shot(A, 'avatar-menu-1440');
   await A.ev(`document.getElementById('whoBtn').click()`);
   await A.until(`return !document.querySelector('[role=menu]')`);
@@ -158,18 +158,16 @@ try {
   await B.until(`return document.body.dataset.ready==='1'`, 8000);
   check(!(await B.ev(shown('reloadBar'))), 'reload bar: Herladen loads the new version');
 
-  // ---- phone: Ik is the avatar, Meer holds Oefenen, Terugluisteren and Band (U85; the Scene holds a lid's third slot, SC16) ----
+  // ---- phone: Ik is the avatar, Meer holds Terugluisteren, the Scene and Band (U85; Oefenen holds a lid's third slot, E51) ----
   await A.size(390, 800);
   await A.go('/liedjes');
   check(await A.until(`const a=document.querySelector('nav.rail a[data-nav=ik]');return !!a&&!a.offsetWidth&&document.getElementById('railMore').offsetWidth>0`), 'phone: Ik is not in the bottom bar itself');
   await A.click('#railMore');
   const meer = `return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map(x=>x.querySelector('.mi-l')?.textContent.trim())`;
-  check(JSON.stringify(await A.until(`const m=[...document.querySelectorAll('[role=menu] [role=menuitem]')];return m.length&&m.map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`)) === JSON.stringify(['Oefenen', 'Opnames', 'Band', 'Oefenen in de balk zetten']) && await A.ev(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'phone: Meer lists Oefenen, Terugluisteren (Opnames; Sessies is Agenda → Geweest), Band and "Oefenen in de balk zetten", no Ik or Scene', await A.ev(meer));
+  check(JSON.stringify(await A.until(`const m=[...document.querySelectorAll('[role=menu] [role=menuitem]')];return m.length&&m.map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`)) === JSON.stringify(['Opnames', 'Scene', 'Band', 'Scene in de balk zetten']) && await A.ev(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'phone: Meer lists Terugluisteren (Opnames; Sessies is Agenda → Geweest), the Scene, Band and "Scene in de balk zetten", no Ik or Oefenen', await A.ev(meer));
   await shot(A, 'phone-meer-390');
-  await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.querySelector('.mi-l').textContent.trim()==='Oefenen').click()`);
-  check(await A.until(`return document.getElementById('vPrac').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')`), 'phone: Meer → Oefenen opens Oefenen (Meer lit)', await A.ev(path));
-  await A.click('nav.rail a[data-nav=scene]');
-  check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&!document.getElementById('railMore').classList.contains('on')&&document.querySelector('nav.rail a[data-nav=scene]').classList.contains('on')&&!!document.getElementById('scForYou')`), 'phone: the Scene in the bar opens Voor jou, lit', await A.ev(path));
+  await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.querySelector('.mi-l').firstChild.textContent.trim()==='Scene').click()`);
+  check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')&&!!document.getElementById('scForYou')`), 'phone: Meer → Scene opens Voor jou (Meer lit)', await A.ev(path));
   check(await A.ev(`const t=document.getElementById('scTabs');return t.scrollWidth<=t.clientWidth+1||t.classList.contains('fade-r')`) && await A.ev(`return document.getElementById('vScene').scrollWidth<=document.getElementById('vScene').clientWidth+1`), 'phone: the Scene tabs fit (or scroll with a fade) and the page fits the width');
   await shot(A, 'scene-agenda-390');
   await A.click('#whoBtn');
@@ -181,8 +179,8 @@ try {
   check(await A.ev(`const t=document.querySelector('#whoBtn .whot'),b=document.querySelector('#bandBtn');return !!t&&!t.offsetWidth&&b.scrollWidth<=b.clientWidth+1&&document.getElementById('whoBtn').getAttribute('aria-label').startsWith('Ik: ')`), 'phone: header shows your picture without your name, so the band name is not cut off');
   await shot(A, 'ik-agenda-390');
   await A.click('#whoBtn');
-  await A.until(`return document.querySelector('[role=menu] hr + [role=menuitem]')?.textContent.includes('Uitloggen')`);
-  await A.click('[role=menu] hr + [role=menuitem]');
+  await A.until(`return [...document.querySelectorAll('[role=menu] hr + [role=menuitem]')].at(-1)?.textContent.includes('Uitloggen')`);
+  await A.ev(`[...document.querySelectorAll('[role=menu] hr + [role=menuitem]')].at(-1).click()`);
   check(await A.until(`return location.pathname==='/'&&document.body.classList.contains('landing')&&(await fetch('/api/me')).status===401`), 'signing out via the avatar lands on the public homepage');
   await A.size(1440, 900);
 

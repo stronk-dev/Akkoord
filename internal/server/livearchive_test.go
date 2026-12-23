@@ -13,9 +13,9 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-func archiveFixture(t *testing.T, home bool) (*broadcastFixture, store.ArchiveWork) {
+func archiveFixture(t *testing.T, home bool, opts ...Option) (*broadcastFixture, store.ArchiveWork) {
 	t.Helper()
-	f := broadcastSetup(t)
+	f := broadcastSetup(t, opts...)
 	// This fixture starts without the periodic archive lane. Drive it explicitly.
 	WithMedia(t.TempDir(), 1<<28, 1<<29, "")(f.s)
 	f.fake.ChapterBytes = []byte("\x1a\x45\xdf\xa3synthetic saved chapter")

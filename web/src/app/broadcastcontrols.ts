@@ -1,4 +1,5 @@
-import {api,esc,overlay,toast} from './core.ts';
+import {api,copy,esc,overlay,toast} from './core.ts';
+import {icon} from './icons.ts';
 import {t} from './i18n.ts';
 import {clock,clipDefaults,type Moment} from './broadcastpure.ts';
 
@@ -28,11 +29,31 @@ const names:Record<string,string>={
 export const txt=(key:string,params?:Record<string,string|number>)=>t(names[key]??key,params);
 export const base='/api/live/streams';
 export const path=(id:number)=>base+'/'+id;
+// Terugkijken for the band (P0-34): derived on every request.
+export type Archive={
+  stream:number; state:'ready'|'pending'|'off'|'none'; started:number; stopped:number;
+  duration?:number; poster?:boolean; low?:boolean; members?:boolean; audience?:string;
+};
 export type Status={
   id:number; state:string; record:boolean; chat:boolean; started:number; event:number;
-  title:string; card?:number; owner?:boolean; can_stop?:boolean; now:number; audience:string; trial?:boolean; viewers?:number;
+  title:string; card?:number; owner?:boolean; link?:string; can_stop?:boolean; now:number; audience:string; trial?:boolean; viewers?:number;
   moments?:Moment[]; signal?:boolean; budget?:{hours:number;seconds:number};
 };
+// Link delen (P0-32): the night's or card's one watch link, the same before,
+// during and after the stream. The share sheet where the phone has one,
+// otherwise the clipboard.
+export const shareButton=(link?:string)=>link?`<button type="button" class="sm" data-watch-share="${esc(link)}">${icon('share')} ${txt('live.share')}</button>`:'';
+export function wireShare(root:ParentNode,title:string){
+  root.querySelectorAll<HTMLButtonElement>('[data-watch-share]').forEach(b=>b.onclick=async()=>{
+    const url=new URL(b.dataset.watchShare!,location.origin).href;
+    if(navigator.share){
+      try{await navigator.share({title,url});return}
+      catch(e){if((e as DOMException).name==='AbortError')return}
+    }
+    if(await copy(url))toast(txt('live.shared'));
+    else toast(url);
+  });
+}
 export function sheet(title:string,kind:'page'|'panel',markup:string,busy=()=>false){
   const d=document.createElement('dialog');
   d.className='bc';d.innerHTML=markup;

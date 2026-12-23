@@ -12,6 +12,10 @@ Logo: low-poly amber pick with a face, wearing a tilted green eighth note as a h
 | `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png` | home screen / PWA manifest |
 | `akkoord-mascot.js` | animated web component |
 
+## Spotify's logo (not Akkoord's, not public domain)
+
+`spotify-logo-black.svg`, `spotify-logo-white.svg` (the full logo) and `spotify-icon-black.svg`, `spotify-icon-white.svg` (the icon) are Spotify's trademarks, downloaded unmodified from Spotify's Design Guidelines (developer.spotify.com/documentation/design, *Download Full Logo* and *Download Icon*, the 2024 RGB files; only the file names changed). The Unlicense does not cover them. Akkoord uses them only as Spotify requires for attribution (Developer Policy II.4–II.5) next to Spotify content and playback (`web/src/app/spotifybrand.ts`, DESIGN §7.0c): never altered, recoloured, cropped, combined with another mark or used as Akkoord's own; black on light backgrounds, white on dark; the full logo at least 70 px wide, the icon at least 21 px and only where the full logo does not fit; half the icon's height kept clear around it.
+
 ```html
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/brand/favicon.ico" sizes="any">

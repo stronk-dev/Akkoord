@@ -5,14 +5,15 @@ import { revealRequest, may, actToast, nav } from './core.ts';
 // Band access, pairing and revocable collection links.
 // Band → Leden shows people asking to join and makes invites; Band →
 // Band → Leden lists the active links; Ik → Instellingen → Apparaten pairs your own devices.
-import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
+import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, tierLabel, type Tier, type TierLabel } from './core.ts';
 import { pairCode, grouped } from './login.ts';
 import { refusedText } from './badges.ts';
 import { verb } from './touch.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number; asked?: number; tier?: Tier }
 /** A raise to invaller or lid waiting for a second lid (store/tiers.go). */
-export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; kind?: 'tier' | 'one_lid'; via?: string; note?: string; at: number; can_decide: boolean; mine: boolean }
+export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; kind?: 'tier' | 'one_lid'; via?: string; note?: string; at: number; can_decide: boolean; mine: boolean;
+  /** they would become tier as a coach, and are one now (DESIGN §10.2 "Coach") */ coach?: boolean; from_coach?: boolean }
 let approvalList: Approval[] = [];
 /** The band's "Een tweede lid keurt goed" as last loaded (band.ts sets it). */
 let secondLid = false;
@@ -21,7 +22,7 @@ export const setSecondLid = (on: boolean) => { secondLid = on };
 export const openApprovals = () => approvalList;
 interface Link { ref: string; kind: 'device' | 'invite' | 'personal' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
 /** Someone a personal invite let in, while the lids may still refuse them (store/personal.go). */
-interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number }
+interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number; /** took over a seat (V12): refusing gives it back */ seat?: boolean }
 const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), personal: uiText('personal.linkKind'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst') }));
 const time = (sec: number) => new Date(sec * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -87,13 +88,13 @@ export async function refreshAccess() {
     box.hidden = !qs.length;
     changed(box, qs.length ? `<h3>${title}</h3><p class="small">${uiText('uiShell.vergelijkHetNummerMetDe')}</p>` + qs.map(q =>
       `<div class="grant"><div><b>${q.device ? uiText('uiShell.jeEigenApparaatKoppelen') : esc(q.name) + (q.tier && q.tier !== 'lid' ? ` ${uiText('uiShell.wilErbijAls')} ${TIER_NAME[q.tier].toLowerCase()}` : ` ${uiText('uiShell.wilMeespelen')}`)}</b>
-        <span class="small" data-asked>${q.expires ? 'Geldig tot ' + time(q.expires) : (q.asked ? 'Gevraagd ' + time(q.asked) + ' · ' : '') + uiText('uiShell.wachtTotIemandBeslist')}</span></div><strong class="plate">${esc(q.check)}</strong>
-        <div class="row"><button class="pri" data-allow="${q.id}">${q.device ? uiText('invite.link') : 'Toelaten'}</button>
+        <span class="small" data-asked>${q.expires ? uiText('kijk.term') + ' ' + time(q.expires) : (q.asked ? uiText('links.askedAt', { time: time(q.asked) }) + ' · ' : '') + uiText('uiShell.wachtTotIemandBeslist')}</span></div><strong class="plate">${esc(q.check)}</strong>
+        <div class="row"><button class="pri" data-allow="${q.id}">${q.device ? uiText('invite.link') : uiText('links.admit')}</button>
         <button data-deny="${q.id}">${uiText('uiBeheer.weigeren')}</button></div></div>`).join('') : '');
   };
   if (mine()) render(document.getElementById('devRequests'), dev, uiText('account.approve'));
   if (!open()) return;
-  render(document.getElementById('requests'), join, 'Aanvragen');
+  render(document.getElementById('requests'), join, uiText('links.requests'));
   renderApprovals(document.getElementById('approvals'));
   if (who.tier === 'lid') {
     const pj = await api<Joined[]>('GET', '/api/personal-joins');
@@ -117,7 +118,7 @@ export async function refreshAccess() {
   changed(list, links.j.map(l => `<div class="grant" data-link="${esc(l.ref)}">
     <div><b>${types[l.kind]}${l.name ? ' · ' + esc(l.name) : ''}</b>
     <span class="small">${esc(l.creator || uiText('landing.rAdmH'))} · ${time(l.created)} · ${esc(l.ref.slice(0, 4))}</span>
-    <span class="small">${l.expires ? `${uiText('venue.until')} ` + time(l.expires) : uiText('uiBand.geenEinddatum')}${l.kind === 'invite' ? ' · ' + l.uses + '× gebruikt' : ''}</span></div>
+    <span class="small">${l.expires ? `${uiText('venue.until')} ` + time(l.expires) : uiText('uiBand.geenEinddatum')}${l.kind === 'invite' ? ' · ' + uiText('links.used', { n: l.uses }) : ''}</span></div>
     <button class="sm" data-revoke="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></div>`).join('') || `<span class="small">${uiText('uiShell.geenActieveLinks')}</span>`);
 }
 
@@ -130,9 +131,9 @@ function renderJoined(box: HTMLElement | null, qs: Joined[]) {
   if (!box) return;
   const armed = (id: number) => armedJoin.member === id && armedJoin.until > Date.now();
   box.hidden = !qs.length;
-  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText('personal.joinedHint')}</p>` + qs.map(q =>
-    `<div class="grant" data-joined="${q.member}"><div><b>${esc(uiText('personal.joinedAs', { name: q.name, tier: TIER_NAME[q.tier].toLowerCase() }))}</b>
-      <span class="small">${esc(uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
+  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText(qs.some(q => q.seat) ? 'seat.joinedHint' : 'personal.joinedHint')}</p>` + qs.map(q =>
+    `<div class="grant" data-joined="${q.member}"${q.seat ? ' data-seat="1"' : ''}><div><b>${esc(uiText(q.seat ? 'seat.joinedAs' : 'personal.joinedAs', { name: q.name, tier: TIER_NAME[q.tier].toLowerCase() }))}</b>
+      <span class="small">${esc(q.seat ? uiText(q.by ? 'seat.linkForBy' : 'seat.linkFor', { by: q.by ?? '' }) : uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
       <span class="small">${esc(uiText('personal.refuseUntil', { time: time(q.until) }))}</span></div>
       <div class="row"><button data-refuse="${q.member}" data-name="${esc(q.name)}"${armed(q.member) ? ' data-armed="1"' : ''}>${uiText(armed(q.member) ? 'personal.refuseSure' : 'personal.refuse')}</button></div></div>`).join('') : '');
 }
@@ -147,9 +148,9 @@ function renderApprovals(box: HTMLElement | null) {
   changed(box, qs.length ? `<h3>${uiText('wait.title')}</h3>
     ${raised ? `<p class="small">${uiText('uiShell.invallerOfLidWordenVraagt')}</p>` : ''}
     ${page ? `<p class="small">${uiText('uiShell.viaDeBandpaginaVroegenMensen')}</p>` : ''}` + qs.map(q =>
-    `<div class="grant" data-approval="${q.id}"${q.via === 'page' ? ' data-page' : ''}><div><b>${esc(q.name)} ${q.via === 'page' ? uiText('uiShell.wilAanhangWorden') : `${q.joining ? uiText('uiShell.wilErbijAls') : 'van ' + esc(TIER_NAME[q.from].toLowerCase()) + ' naar'} ${esc(TIER_NAME[q.tier].toLowerCase())}`}</b>
+    `<div class="grant" data-approval="${q.id}"${q.via === 'page' ? ' data-page' : ''}><div><b>${esc(q.name)} ${q.via === 'page' ? uiText('uiShell.wilAanhangWorden') : q.joining ? `${uiText('uiShell.wilErbijAls')} ${esc(TIER_NAME[tierLabel(q.tier, q.coach)].toLowerCase())}` : uiText('links.fromTo', { from: esc(TIER_NAME[tierLabel(q.from, q.from_coach)].toLowerCase()), to: esc(TIER_NAME[tierLabel(q.tier, q.coach)].toLowerCase()) })}</b>
       ${q.via === 'page' && q.note ? `<span class="small fannote">“${esc(q.note)}”</span>` : ''}
-      <span class="small">${q.via === 'page' ? `${uiText('uiShell.gevraagdViaDeBandpagina')} ` : q.asker ? `${uiText('uiShell.gevraagdDoor')} ` + (q.mine ? 'jou' : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[q.tier])}</span></div>
+      <span class="small">${q.via === 'page' ? `${uiText('uiShell.gevraagdViaDeBandpagina')} ` : q.asker ? `${uiText('uiShell.gevraagdDoor')} ` + (q.mine ? uiText('links.you') : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[tierLabel(q.tier, q.coach)])}</span></div>
       <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">${uiText('uiBeheer.goedkeuren')}</button><button data-treject="${q.id}">${uiText('uiBeheer.afwijzen')}</button>`
         : q.mine ? `<span class="small">${uiText('uiShell.wachtOpEenAnderLid')}</span><button data-treject="${q.id}">${uiText('firstchannel.withdraw')}</button>` : `<span class="small">${uiText('uiShell.wachtOpEenAnderLid')}</span>`}</div></div>`).join('') : '');
 }
@@ -160,23 +161,23 @@ function renderOneLid(box: HTMLElement | null) {
   const q = approvalList.find(a => a.kind === 'one_lid');
   const pending = approvalList.filter(a => a.kind !== 'one_lid');
   box.hidden = !q;
-  changed(box, q ? `<div class="grant" data-approval="${q.id}"><div><b>${q.mine ? uiText('uiShell.jeVroeg') : esc(q.name) + ' vraagt'} ${uiText('uiShell.omTerugTeGaanNaar')}</b>
+  changed(box, q ? `<div class="grant" data-approval="${q.id}"><div><b>${q.mine ? uiText('uiShell.jeVroeg') : uiText('links.asks', { name: esc(q.name) })} ${uiText('uiShell.omTerugTeGaanNaar')}</b>
       <span class="small">${q.mine ? uiText('uiShell.eenAnderLidMoetDat') : uiText('uiShell.keurJeHetGoedDan')}</span>
       ${pending.length ? `<div class="small" data-pending-tiers>${uiText('uiShell.naGoedkeuringOokMeteenActief')}<ul>${pending.map(a =>
-        `<li>${esc(a.name)} · ${a.joining ? uiText('uiShell.nieuwAls') : 'van ' + esc(TIER_NAME[a.from].toLowerCase()) + ' naar'} ${esc(TIER_NAME[a.tier].toLowerCase())}</li>`).join('')}</ul></div>` : ''}</div>
+        `<li>${esc(a.name)} · ${a.joining ? `${uiText('uiShell.nieuwAls')} ${esc(TIER_NAME[tierLabel(a.tier, a.coach)].toLowerCase())}` : uiText('links.fromTo', { from: esc(TIER_NAME[tierLabel(a.from, a.from_coach)].toLowerCase()), to: esc(TIER_NAME[tierLabel(a.tier, a.coach)].toLowerCase()) })}</li>`).join('')}</ul></div>` : ''}</div>
       <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">${uiText('uiBeheer.goedkeuren')}</button><button data-treject="${q.id}">${uiText('uiBeheer.afwijzen')}</button>`
         : q.mine ? `<button data-treject="${q.id}">${uiText('firstchannel.withdraw')}</button>` : `<span class="small">${uiText('uiShell.wachtOpEenAnderLid')}</span>`}</div></div>` : '');
 }
 
 /** The tier picked for a new invite (Band → Leden). */
-const inviteTier = () => (document.querySelector<HTMLInputElement>('input[name="invTier"]:checked')?.value ?? 'lid') as Tier;
+const inviteTier = () => (document.querySelector<HTMLInputElement>('input[name="invTier"]:checked')?.value ?? 'lid') as TierLabel;
 
 async function makeLink(button: HTMLButtonElement, device: boolean) {
   const me = app.me;
   button.disabled = true;
   const t = inviteTier();
   // An invaller invite may carry an end date (Band → Leden, store/invallerend.go).
-  const end = t === 'invaller' ? { until: (document.getElementById('invUntilDate') as HTMLInputElement | null)?.value ?? '',
+  const end = t === 'invaller' || t === 'coach' ? { until: (document.getElementById('invUntilDate') as HTMLInputElement | null)?.value ?? '',
     after: document.querySelector<HTMLInputElement>('input[name="invAfter"]:checked')?.value ?? 'aanhang' } : {};
   // A name makes the link personal: single use, in at once (DESIGN §6.1).
   const forField = document.getElementById('invFor') as HTMLInputElement | null;
@@ -202,10 +203,10 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
       ? esc(uiText(t === 'aanhang' || !secondLid ? 'personal.madeHint' : 'personal.madeHintFourEyes', { name: r.j.for, until: time(r.j.expires) }))
       : uiText('uiShell.n14DagenGeldigEenLid') + (t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')) + '.'}</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
-    <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : uiText('context.copyLink')}</button>
+    <div class="row"><button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>
     <span class="small">${uiText('uiShell.kenmerk')} ${esc(r.j.ref.slice(0, 4))}</span></div>`;
   holder.querySelector('button')!.onclick = async () => {
-    toast(await copy(url) ? uiText('context.copied') : 'Kopieer de link hierboven.');
+    toast(await copy(url) ? uiText('context.copied') : uiText('copy.linkAbove'));
   };
   holder.dataset.ref = r.j.ref;
   if (forField && r.j.for) forField.value = ''; // one person per personal link
@@ -258,10 +259,11 @@ export function initAccess(onMembers: () => void) {
       }
       armedJoin = { member: 0, until: 0 };
       b.disabled = true;
+      const seat = joinedList.find(j => j.member === id)?.seat;
       const r = await api('POST', `/api/personal-joins/${id}/refuse`);
       if (r.ok) joinedList = joinedList.filter(j => j.member !== id);
       redrawJoined();
-      toast(r.ok ? uiText('personal.refused', { name }) : uiText('personal.refuseClosed'), 6000, r.ok ? 'nod' : 'shake');
+      toast(r.ok ? uiText(seat ? 'seat.refused' : 'personal.refused', { name }) : uiText('personal.refuseClosed'), 6000, r.ok ? 'nod' : 'shake');
       refreshAccess(); refreshMembers();
       return;
     }
@@ -277,7 +279,7 @@ export function initAccess(onMembers: () => void) {
           : q?.mine ? uiText('request.withdrawn') : q?.joining ? `${q.name} ${uiText('uiShell.isNietToegelaten')}` : 'Afgewezen.', 5000, r.ok && tapprove ? 'nod' : undefined);
         refreshAccess(); refreshMembers();
       };
-      if (treject && q?.joining && !q.mine) arm(b, 'Echt afwijzen?', go); else go();
+      if (treject && q?.joining && !q.mine) arm(b, uiText('uiBand.echtAfwijzen'), go); else go();
       return;
     }
     if (allow || deny) {

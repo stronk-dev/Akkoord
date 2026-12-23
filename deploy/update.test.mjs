@@ -10,7 +10,7 @@ const tag='v2026.01.01.2', plan='b'.repeat(64), pin='f'.repeat(64);
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const digest='sha256:'+hash('package');
 const notes='Release\n';
-function rig(t){
+function rig(t,admin){
   const root=mkdtempSync(join(tmpdir(),'release-run-'));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const local=(name,data)=>writeFileSync(join(root,name),JSON.stringify(data),{mode:0o600});
@@ -24,6 +24,11 @@ function rig(t){
     {id:'spare',enabled:false,service:{kind:'machine',arch:'arm64',host:'disabled'}},
   ]};
   const manifest={tag,images:{full:digest,slim:digest},files:{'developers.md':hash(notes),'akkoord-linux-amd64.tar.gz':digest.slice(7)},models:[],protocols,schemaBefore:3,schemaAfter:4};
+  if(admin){
+    const text=JSON.stringify(admin);
+    writeFileSync(join(root,'releases',tag,'admin.json'),text);
+    manifest.files['admin.json']=hash(text);
+  }
   local('desired.json',desired);local('installation.json',config);
   const calls=[],switched=[],live=new Set(),probes=[];
   const flags={};
@@ -193,4 +198,21 @@ test('use the full Git object ID for both supported repository formats',async t=
     r.local('desired.json',{...r.desired,commit:'a'.repeat(size)});
     await assert.rejects(r.run('plan'),/release identity/);
   }
+});
+
+test('the offer carries the admin notes of the versions the app skips, from the verified bundle',async t=>{
+  const admin={version:tag,notes:[
+    {version:tag,action:true,text:{nl:'Zet eerst de back-up aan.',en:'Switch on the backup first.'}},
+    {version:'v2026.01.01',text:{nl:'Al geïnstalleerd.'}},
+    {version:'v2025.12.31',text:{nl:'Ouder.'}},
+  ]};
+  const r=rig(t,admin);
+  const offer=await r.run('plan');
+  assert.deepEqual(offer.admin_notes,[admin.notes[0]]);
+  writeFileSync(join(r.root,'releases',tag,'admin.json'),JSON.stringify({...admin,notes:[]}));
+  await assert.rejects(r.run('plan'),/admin notes changed/);
+});
+test('a bundle without admin notes still offers, without them',async t=>{
+  const offer=await rig(t).run('plan');
+  assert.equal(offer.admin_notes,undefined);
 });

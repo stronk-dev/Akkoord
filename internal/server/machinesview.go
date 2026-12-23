@@ -17,6 +17,7 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // Kinds in the order a card lists them. Placeable on a machine: the
@@ -222,9 +223,7 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	listener := "off"
 	if l := s.machines; l != nil {
 		open = l.connected()
-		for _, a := range l.addrs {
-			listen = append(listen, a.String())
-		}
+		listen = l.listenView()
 		listener = "on"
 		if l.err != "" && len(l.addrs) == 0 {
 			listener = "failed"
@@ -305,6 +304,14 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 		}
 		if v.Status == "unreachable" || v.Status == "expired" || paused[m.ID] {
 			v.Consequences = consequences(m.ID, ds, place, duties, working)
+			// A folder or the S3 bucket keeps its own copy going too.
+			if s.st.BackupFolder(ctx).Path != "" || s.st.BackupS3(ctx).Dest != "" {
+				for i := range v.Consequences {
+					if v.Consequences[i].Code == "backups_wait" {
+						v.Consequences[i].Code = "backups_others"
+					}
+				}
+			}
 		}
 		out = append(out, v)
 	}
@@ -413,8 +420,14 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	if storage {
 		session = s.vault.session
 	}
-	return map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
-		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}, nil
+	view := map[string]any{"video": video, "listener": listener, "listen": listen, "bound": s.machines.boundView(), "advertise": s.machines.advertiseView(), "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
+		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote, "replace": s.replaceStatus(ctx),
+		// The Partijen image of this release: the models line in a GPU host's readiness.
+		"image_parts": machineInstall(version.Version).Parts}
+	if rp := s.repointView(ctx); rp != nil {
+		view["repoint"] = rp
+	}
+	return view, nil
 }
 
 // samePlacement: every kind in rows has the same cell on every machine.
@@ -513,9 +526,13 @@ func (s *server) appRows(ctx context.Context, ds []string, place map[string]stor
 			}
 		}
 	}
-	// Database backups never stay on this server's own disk (a machine with
-	// Back-ups keeps them, else the operator's own backup does).
+	// Database backups never stay on this server's own data disk: a folder
+	// on another disk or the S3 bucket, chosen on the Back-up card, or any
+	// machine with Back-ups keeps them (Backups as a policy).
 	backups := ovRow{Subject: "class:backups", Group: "keep", Fixed: true, Why: "backups_elsewhere"}
+	if s.st.BackupFolder(ctx).Path != "" || s.st.BackupS3(ctx).Dest != "" {
+		backups.Held, backups.Can, backups.Fixed, backups.Why, backups.Status = true, true, false, "backups_here", "sealed"
+	}
 	cat := ovRow{Subject: "class:catalogue", Group: "keep", Can: true, Fixed: true, Why: "move_below"}
 	cfg, _ := s.st.Catalogue(ctx)
 	on := cfg.MusicBrainz || cfg.Chordonomicon || cfg.ChoCo
@@ -626,7 +643,14 @@ func consequences(id string, ds []string, place map[string]store.JobPlacement, d
 		case d == "class:catalogue":
 			out = append(out, ovConsequence{Subject: d, Code: "online"})
 		case d == "class:backups":
-			out = append(out, ovConsequence{Subject: d, Code: "backups_wait"})
+			// Another target keeps its own copy going (Backups as a policy).
+			code := "backups_wait"
+			for other, ods := range duties {
+				if other != id && slices.Contains(ods, d) && working(other) {
+					code = "backups_others"
+				}
+			}
+			out = append(out, ovConsequence{Subject: d, Code: code})
 		case strings.HasPrefix(d, "job:"):
 			k := strings.TrimPrefix(d, "job:")
 			p := place[k]

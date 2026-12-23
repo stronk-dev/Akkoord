@@ -1,3 +1,5 @@
+import { t, uiTable } from './i18n.ts';
+
 // Published links, notifications and bookmarks must keep their focus,
 // pagination, machine and band context after a change of navigation.
 export const tabs = [
@@ -5,13 +7,13 @@ export const tabs = [
   ['bands','Bands'], ['plannen','Plannen'], ['mensen','Mensen'], ['moderatie','Moderatie'], ['machines','Machines'], ['logboek','Logboek']
 ] as const;
 export type Tab = typeof tabs[number][0];
-export const views: Partial<Record<Tab, string[][]>> = {
+export const views: Partial<Record<Tab, string[][]>> = uiTable(() => ({
   bewaken: [['status','Status en back-ups'],['taken','Taken'],['problemen','Problemen']],
-  inrichten: [['liedjes','Liedjes'],['spotify','Spotify'],['partijen','Sporen'],['meldingen','Meldingen'],['email','E-mail'],['video','Video en live'],['overdragen','Server overdragen of stoppen']],
-  publiek: [['informatie','Server en steun'],['agenda','Agenda'],['luisteren','Luisteren'],['covers','Covers uitbrengen'],['beleid','Beleid']],
+  inrichten: [['liedjes','Liedjes'],['spotify','Spotify'],['partijen','Sporen'],['meldingen','Meldingen'],['email','E-mail'],['video',t('uiBeheer.videoEnLive')],['overdragen',t('terms.lifecycle')]],
+  publiek: [['informatie','Server en steun'],['agenda','Agenda'],['luisteren','Luisteren'],['covers',t('uiBeheer.coversUitbrengen')],['beleid','Beleid']],
   mensen: [['accounts','Accounts'],['keten','Keten']],
   moderatie: [['meldingen','Meldingen'],['pleinen','Pleinen'],['geschiedenis','Geschiedenis']],
-};
+}));
 const legacy: Record<string,[Tab,string?]> = {
   algemeen:['overzicht'], aanvragen:['toelaten','aanvragen'], beheerders:['mensen','accounts'],
   meldingen:['moderatie','meldingen'], pleinen:['moderatie','pleinen'], beleid:['publiek','beleid'],
@@ -22,7 +24,7 @@ const focusRoutes: Record<string,[Tab,string?]> = {
   admRuns:['bewaken','taken'], admJobs:['bewaken','taken'], admPartPolicy:['inrichten','partijen'], admSpotify:['inrichten','spotify'], admSpotifyKeys:['inrichten','spotify'],
   admCatalogue:['inrichten','liedjes'], admDiscovery:['inrichten','liedjes'], admIndex:['inrichten','liedjes'],
   admPushBox:['inrichten','meldingen'], admMailBox:['inrichten','email'], admFWBox:['inrichten','video'], admNotice:['publiek','informatie'],
-  admAgendaBox:['publiek','agenda'], admDiscoverBox:['publiek','luisteren'], admCoversBox:['publiek','covers']
+  admAgendaBox:['publiek','agenda'], admHosting:['plannen'], admDiscoverBox:['publiek','luisteren'], admCoversBox:['publiek','covers']
 };
 export function adminRoute(search:string) {
   const params = new URLSearchParams(search);

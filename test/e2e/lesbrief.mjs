@@ -20,6 +20,7 @@
 // No attendance, no names, no lyrics.
 // usage: node test/e2e/lesbrief.mjs <baseURL> <invite> [screenshot dir]
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
+import { checkPublicLanguage } from './publang.mjs';
 const [BASE, INV] = process.argv.slice(2), SHOTS = process.argv[4] || process.env.E2E_SHOTS;
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
 const wav = (name,meta={}) => `const rate=8000,n=rate*3,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
@@ -99,6 +100,8 @@ try {
   check(await O.ev(`return document.documentElement.scrollWidth<=390`), 'the Lesbrief fits a phone');
   if (SHOTS) await O.shot(SHOTS + '/lesbrief-public-390.png');
   if (SHOTS) { await O.size(1440, 900); await sleep(200); await O.shot(SHOTS + '/lesbrief-public-1440.png'); await O.size(390, 844) }
+  // A parent whose browser speaks another language (P0-45): the same sheet in theirs; chords, titles and names as written.
+  await checkPublicLanguage(newPage, BASE, url, { name: 'lesbrief', keys: ['pub.l.title', 'pub.l.takes', 'instrument.guitar', 'instrument.ukulele'], never: ['Oefenopname van de docent', 'toestemming', 'Ukelele'], shots: SHOTS });
   const audio = new URL(url).pathname + '/opname/1';
   check(await A.ev(`const r=await fetch(${JSON.stringify(audio)},{credentials:'omit'});return r.status===200&&(r.headers.get('content-type')||'').startsWith('audio/')`), 'the practice take plays without an account');
 

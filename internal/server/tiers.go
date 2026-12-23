@@ -78,8 +78,14 @@ func gateMux(patterns ...[]string) *http.ServeMux {
 var personalRoutes = []string{
 	"DELETE /api/me/live-blocks/{id}",
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
+	// The own account number (iban.go): the person's own, shown only to whoever owes them.
+	"GET /api/me/rekening", "PUT /api/me/rekening",
+	// Als de band verhuist (carry.go, V14): the member's own consent and what waits for their seat.
+	"GET /api/me/carry", "PUT /api/me/carry",
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
+	// The tour's progress (tour.go): the account's own keys, for every tier (I20 F15).
+	"GET /api/me/tour", "PUT /api/me/tour",
 	// Ik → Overzicht (overzicht.go): the account's own figures; lists come from sub-requests through these gates.
 	"GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
 	// Ik → Uitnodigen (accountinvites.go): the account's own musician invites; the handler checks who may invite.
@@ -108,6 +114,8 @@ var personalRoutes = []string{
 	"POST /api/account/memoriam/{id}/undo",
 	// Moment cards (moments.go): the person's own switch and their own cards' state.
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
+	// Hoe werkt dit? (help.go): the person's own setting and the places seen.
+	"GET /api/me/help", "PUT /api/me/help", "POST /api/me/help/seen",
 	// Leaving as aanhang, or withdrawing a wait (leaveBand); the handler refuses other tiers.
 	"POST /api/band/leave",
 	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
@@ -116,6 +124,11 @@ var personalRoutes = []string{
 	// and mail choices, in every tier: the way back in and the security
 	// notices need a confirmed address (DESIGN §10.15).
 	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
+	// Ik → Invalwerk (invalwerk.go): the person's own dep ledger, kept after a membership ends.
+	"GET /api/me/invalwerk", "POST /api/me/invalwerk", "PUT /api/me/invalwerk/{id}", "DELETE /api/me/invalwerk/{id}",
+	// Begin hier (startbegin.go): the person's own list in this band, and
+	// their lists without a band; nothing of the band but the person's row.
+	"PUT /api/begin/hidden", "GET /api/me/begin/hidden", "PUT /api/me/begin/hidden", "POST /api/me/begin/mark",
 }
 
 // Seat invitations and assignments belong to the account, even without a home.
@@ -135,6 +148,14 @@ var homeRoutes = []string{
 	"GET /api/live/streams", "GET /api/live/streams/{id}", "POST /api/live/streams/{id}/start",
 	"POST /api/live/streams/{id}/ingest", "POST /api/live/streams/{id}/moments", "POST /api/live/streams/{id}/key", "POST /api/live/streams/{id}/stop", "POST /api/live/streams/{id}/play",
 	"GET /api/me/videos/{id}/public", "DELETE /api/live/streams/{id}/replay",
+	// Terugkijken (livereplay.go): each handler checks the stream's audience as the person.
+	"GET /api/live/events/{id}/replays", "GET /api/live/streams/{id}/archive", "GET /api/live/streams/{id}/archive/file", "PUT /api/live/streams/{id}/archive",
+	// Camera links (camera.go): the organiser of a scene evening hands the camera to a helper.
+	"GET /api/live/events/{id}/cameras", "POST /api/live/events/{id}/cameras", "DELETE /api/live/events/{id}/cameras/{cam}",
+	"POST /api/live/events/{id}/cameras/{cam}/device", "POST /api/live/streams/{id}/hint",
+	// Kijklinks of a personal night or a home stream (E79).
+	"GET /api/live/events/{id}/kijklinks", "POST /api/live/events/{id}/kijklinks", "DELETE /api/live/events/{id}/kijklinks/{ref}",
+	"GET /api/live/streams/{id}/kijklinks", "POST /api/live/streams/{id}/kijklinks", "DELETE /api/live/streams/{id}/kijklinks/{ref}",
 	"GET /api/me/videos/{id}/clips", "POST /api/me/videos/{id}/clips",
 	"GET /api/me/videos", "GET /api/me/videos/{id}/play", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
@@ -146,6 +167,8 @@ var homeRoutes = []string{
 	"GET /api/wbw/events/{id}", "POST /api/wbw/events/{id}/expenses", "GET /api/wbw",
 	"PUT /api/wbw/expenses/{id}", "DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 	"GET /api/scene/voorjou",
+	// Begin hier without a band (startbegin.go): the organiser's and the bandless list.
+	"GET /api/me/begin/hidden", "PUT /api/me/begin/hidden", "POST /api/me/begin/mark",
 	// Personal publishing always uses the account, even with an active band.
 	"GET /api/me/releases/audience", "GET /api/me/releases/drafts", "POST /api/me/releases/drafts",
 	"PUT /api/me/releases/drafts/{id}/edit", "DELETE /api/me/releases/drafts/{id}",
@@ -154,6 +177,7 @@ var homeRoutes = []string{
 	"GET /api/me/posts",
 	"GET /api/me/numbers",
 	"PUT /api/me/muzikantkaart/public",
+	"GET /api/me/muzikantkaart/vragen", "DELETE /api/me/muzikantkaart/vragen/{id}", // Vraag deze muzikant (E59)
 	"POST /api/me/releases",
 	"PUT /api/me/releases/{id}",
 	"PUT /api/me/releases/{id}/cover",
@@ -181,6 +205,7 @@ var homeRoutes = []string{
 	"GET /api/prikbord-searches", "POST /api/prikbord-searches", "PUT /api/prikbord-searches/{id}", "DELETE /api/prikbord-searches/{id}",
 	// The invallerlijst (invaller.go): the opt-in and the questions I was asked.
 	"GET /api/me/invaller", "PUT /api/me/invaller", "GET /api/invaller/vragen", "POST /api/invaller/vragen/{id}",
+	"POST /api/me/invaller/vrij", "DELETE /api/me/invaller/vrij/{id}", "DELETE /api/me/invaller/vrij", // Vrij voor invalwerk (E94)
 	// Gesprekken (gesprekken.go): the list, and a conversation or message
 	// only of the account's own Gesprek (homeConv). The counts behind their
 	// dots, as the person: no band, so no band channel, topic or song counts.
@@ -193,7 +218,7 @@ var homeRoutes = []string{
 	"GET /api/scene/luisteren/offline", "PUT /api/releases/{id}/offline", "GET /api/releases/{id}/offline",
 	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
 	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
-	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/video", "GET /api/releases/{id}/play", "GET /api/releases/{id}/cover",
+	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "POST /api/releases/{id}/listen", "GET /api/releases/{id}/video", "GET /api/releases/{id}/play", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download",
 	// A band's channel (posts.go): reading a post as the person. Replying
 	// goes through POST /api/convs/{id}/messages from a band the person is in.
@@ -247,7 +272,7 @@ var aanhangRoutes = []string{
 	"GET /api/scene/luisteren/offline", "PUT /api/releases/{id}/offline", "GET /api/releases/{id}/offline",
 	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
 	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
-	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/video", "GET /api/releases/{id}/play", "GET /api/releases/{id}/cover",
+	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "POST /api/releases/{id}/listen", "GET /api/releases/{id}/video", "GET /api/releases/{id}/play", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download", "GET /api/posts/{id}",
 	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to
 	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
@@ -279,6 +304,12 @@ var oudLidRoutes = []string{
 	"GET /api/afspraken", "GET /api/rust", "POST /api/rust/wake", "GET /api/kroniek",
 }
 
+// resolveRoutes: which of my bands has this object (bands.go), for the gone
+// page's "Openen in …" and an old link without /b/: account-wide, it names
+// only a band of theirs where they may see it, else 404; never a refusal of
+// the tier (oud-lid, wacht; bandlessRoutes for no band at all).
+var resolveRoutes = []string{"GET /api/bands/resolve"}
+
 // restGate: changes a resting or read-only band still takes: waking it,
 // whether it shows in the directory meanwhile, and asking the operator for
 // another plan (plans.go).
@@ -309,13 +340,16 @@ var (
 	// tier; the handlers themselves answer 404 to non-admins.
 	// ownRecRoutesList (ownrec.go): recordings and media without a band are
 	// the account's own, whatever its tier anywhere, and in no band at all.
-	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes)
-	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
+	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, resolveRoutes)
+	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
-	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
-	homeGate    = gateMux(homeRoutes)
+	coachGate   = gateMux(coachOnly) // what a coach may not (tierrules.go)
+	// what a coach may and a plain invaller not (tierrules.go)
+	coachPlusGate = gateMux(coachPlus)
+	oudLidGate    = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
+	homeGate      = gateMux(homeRoutes)
 	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
-	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, personalCrewRoutes)
+	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes)
 	gesprekGate  = gateMux(bandlessGesprekRoutes)
 )
 
@@ -374,12 +408,16 @@ func patConv(r *http.Request, pat string, s *server) (int64, bool) {
 // a band: who am I, sign-in and devices, settings, export and deleting.
 var bandlessRoutes = []string{
 	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
+	// The tour (tour.go): Zonder band and Een server beheren are chapters for an account in no band.
+	"GET /api/me/tour", "PUT /api/me/tour",
+	"GET /api/me/begin/hidden", "PUT /api/me/begin/hidden", "POST /api/me/begin/mark",
 	"GET /api/account", "DELETE /api/devices/{ref}",
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen",
 	"POST /api/account/recoveries/{id}/stop", "POST /api/account/return", "POST /api/account/return/options", "POST /api/account/return/passkey",
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete",
+	"GET /api/me/rekening", "PUT /api/me/rekening",
 	// The recovery code (Herstelcode maken), linking accounts and approving a
 	// device: all on the account.
 	"POST /api/account/preview", "POST /api/account/activate",
@@ -390,11 +428,17 @@ var bandlessRoutes = []string{
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link", "POST /api/spotify/slot", "DELETE /api/spotify/slot/{id}",
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
+	"GET /api/me/help", "PUT /api/me/help", "POST /api/me/help/seen",
 	// Ik → Uitnodigen (accountinvites.go): a musician who came in with no band invites the next one.
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
+	// Ik → Invalwerk (invalwerk.go): a former invaller keeps their jobs in no band too.
+	"GET /api/me/invalwerk", "POST /api/me/invalwerk", "PUT /api/me/invalwerk/{id}", "DELETE /api/me/invalwerk/{id}",
 	// Beheerder worden with a code from `akkoord admin claim` (admin.go): an
 	// operator may run the server without playing in a band on it.
 	"POST /api/account/admin-claim",
+	// Which of my bands has this object (bands.go): account-wide; in no band
+	// the honest answer is 404, never another band's.
+	"GET /api/bands/resolve",
 	// The live channel (live.go): only what is sent to the account itself
 	// (its Gesprekken, notices, bands list); no band, no presence.
 	"GET /api/live",
@@ -418,6 +462,21 @@ func gateHas(mux *http.ServeMux, r *http.Request) bool {
 	return pat != ""
 }
 
+// memberAllows: tierAllows for member m, and a coach (an invaller with the
+// label, DESIGN §10.2 "Coach") never calls a route of a rule a coach lacks
+// and may call the routes of the lid-only rules a coach has (lesbrief).
+func memberAllows(m store.Member, r *http.Request) bool {
+	if isCoach(m) {
+		if gateHas(coachGate, r) {
+			return false
+		}
+		if gateHas(coachPlusGate, r) {
+			return true
+		}
+	}
+	return tierAllows(m.Tier, r)
+}
+
 // tierAllows: may a member of this tier call this route at all?
 func tierAllows(tier string, r *http.Request) bool {
 	if tier != store.TierLid && gateHas(lidGate, r) {
@@ -439,7 +498,9 @@ func tierAllows(tier string, r *http.Request) bool {
 // liveFor: may a stream of this tier receive ev? Aanhang gets presence and
 // the pings of what they can open (each re-fetched through its filtered
 // endpoint); never relays (stage follow, ink) or song/setlist/sheet pings.
-// Someone waiting gets only their band's name and member list changing.
+// Someone waiting gets no presence and nothing of the band: only their own
+// membership changing (let in or refused: the account's bands, which retier
+// sends) and server-wide news (the notice bar, push switched off).
 func liveFor(tier string, ev liveEvent) bool {
 	if store.Full(tier) {
 		return true
@@ -455,8 +516,10 @@ func liveFor(tier string, ev liveEvent) bool {
 		return false
 	}
 	switch ev.Topic {
-	case "band", "members", "settings", "bands", "status", "push":
+	case "bands", "status", "push":
 		return true
+	case "band", "members", "settings":
+		return tier != store.TierWacht
 	case "crew", "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
 		return tier == store.TierAanhang
 	}

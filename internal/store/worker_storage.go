@@ -32,7 +32,8 @@ func (s *Store) CheckTarget(ctx context.Context, target string) error {
  OR EXISTS(SELECT 1 FROM recording_copies)
  OR EXISTS(SELECT 1 FROM media_copies WHERE target!='frameworks')
  OR EXISTS(SELECT 1 FROM recording_parts WHERE target!='')
- OR EXISTS(SELECT 1 FROM part_retirements WHERE target!='')`, storageSetting).Scan(&inUse); err != nil {
+ OR EXISTS(SELECT 1 FROM part_retirements WHERE target!='')
+ OR EXISTS(SELECT 1 FROM card_recordings WHERE object_key<>'' AND target<>'')`, storageSetting).Scan(&inUse); err != nil {
 			return err
 		}
 		if inUse {
@@ -166,7 +167,8 @@ func (s *Store) RemoteObjects(ctx context.Context, target string) int64 {
 	var n int64
 	s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM recording_copies WHERE target=?1 AND recording_id IS NOT NULL)
  + (SELECT count(*) FROM media_copies WHERE target=?1 AND media_id IS NOT NULL)
- + (SELECT count(*) FROM recording_parts WHERE target=?1)`, target).Scan(&n)
+ + (SELECT count(*) FROM recording_parts WHERE target=?1)
+ + (SELECT count(*) FROM card_recordings WHERE target=?1 AND object_key<>'')`, target).Scan(&n)
 	return n
 }
 

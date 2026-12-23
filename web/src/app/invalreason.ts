@@ -25,6 +25,9 @@ export function invalReason(reply: unknown, fallback: string): string {
     case 'instruments': return t('firstsub.select');
     case 'link': return t('firstsub.links');
     case 'instrument': return t('firstsub.jamInst');
+    case 'range': return t('firstsub.freeRange');
+    case 'list': return t('firstsub.freeOff');
+    case 'max': return t('firstsub.freeMax');
     default: return fallback;
   }
 }

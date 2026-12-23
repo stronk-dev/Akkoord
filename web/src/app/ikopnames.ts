@@ -9,6 +9,7 @@ import { bytes } from './units.ts';
 import { t } from './i18n.ts';
 import { coverHtml, planned, releaseDialog, startRelease, type Release, type TakeRef } from './releases.ts';
 import type { MyChannel } from './cardpublish.ts';
+import { listensLine } from './cijfers.ts';
 import { day, libraryPage, type Place } from './ownlibrary.ts';
 
 interface OwnRec { release?: number; peaks?: number[]; ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
@@ -242,13 +243,15 @@ async function manageOwn(el: HTMLElement, target: string, active: () => boolean,
     const status = x.hidden ? t('firstchannel.hidden') : planned(x) || t(!x.audio ? 'firstchannel.hidden' : x.public_url ? 'firstchannel.everyone' : 'firstchannel.signed');
     return `<li id="release-${x.id}" data-release="${x.id}" tabindex="-1">${coverHtml(x,44)}
       <div><b>${x.hidden || !x.audio ? esc(x.title) : `<a href="${esc(x.page)}">${esc(x.title)}</a>`}</b>
-      <small>${esc([status, x.media_id ? t('uiLiedjes.video') : t('firstchannel.own')].filter(Boolean).join(' · '))}</small></div>
+      <small>${esc([status, x.media_id ? t('uiLiedjes.video') : t('firstchannel.own')].filter(Boolean).join(' · '))}</small>
+      ${x.listened !== undefined ? `<small data-listened="${x.listened}">${esc(listensLine(x))}</small>` : ''}</div>
       <div class="oacts"><button type="button" class="sm" data-edit="${x.id}">${t('firstchannel.edit')}</button>
       <button type="button" class="sm" data-withdraw="${x.id}">${t('firstchannel.withdraw')}</button></div></li>`;
   };
   const render = (n: number) => {
     const rows = list.slice((n-1)*size,n*size);
-    body.innerHTML = `<ul>${rows.map(row).join('')}</ul>${pager(n,Math.ceil(list.length/size))}`;
+    const counted = list.some(x => x.listened !== undefined);
+    body.innerHTML = `${counted ? `<p class="small" id="ownListensWhy">${esc(t('listens.mine'))}</p>` : ''}<ul>${rows.map(row).join('')}</ul>${pager(n,Math.ceil(list.length/size))}`;
     const move = (p: number) => {
       const first = list[(p-1)*size];
       if (first) nav('/ik/opnames#release-' + first.id);
@@ -349,7 +352,7 @@ export async function showOwnRecordings(root: HTMLElement) {
     const types = o.media.length && o.recordings.length ? `<div class="otypes">
       <button class="sm ${!media ? 'pri' : ''}" data-kind="audio" aria-pressed="${!media}" ${recCount ? '' : 'disabled'}>${uiText('uiIk.audio')}${recCount})</button>
       <button class="sm ${media ? 'pri' : ''}" data-kind="media" aria-pressed="${media}" ${itemCount ? '' : 'disabled'}>${uiText('uiIk.fotoSEnVideoS')}${itemCount})</button>
-    </div>` : `<span class="onote">${media ? 'Foto’s en video’s' : uiText('rail.opnames')} (${total})</span>`;
+    </div>` : `<span class="onote">${media ? uiText('adminMsg.media') : uiText('rail.opnames')} (${total})</span>`;
     if (!total) {
       results.innerHTML = place.query.trim() ? `<p class="onote" role="status">${uiText('uiIk.geenResultatenVoor')}${esc(place.query)}’.</p><button id="ownClear" class="sm">${uiText('uiIk.zoekopdrachtWissen')}</button>`
         : `<p class="onote" id="ownNone">${uiText('uiIk.nogGeenGeluidsopnames')}</p>`;
@@ -373,7 +376,13 @@ export async function showOwnRecordings(root: HTMLElement) {
     bindRows(root, recordings, items, active);
   }
   draw();
-  if (pane.classList.contains('active')) pane.scrollTop = scroll;
+  if (pane.classList.contains('active')) {
+    pane.scrollTop = scroll;
+    // The place's Hoe werkt dit? above the tabs follows the page one frame later
+    // (help.ts); scroll anchoring would then move the list. Restore once more after it.
+    const want = scroll;
+    if (!managing && !source) requestAnimationFrame(() => requestAnimationFrame(() => { if (active() && pane.classList.contains('active')) pane.scrollTop = want }));
+  }
   if (managing) {
     void manageOwn(root.querySelector<HTMLElement>('#releases')!, exact, active, () => void showOwnRecordings(root));
   } else if (source) {

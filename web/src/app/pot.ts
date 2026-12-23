@@ -16,9 +16,11 @@ import { costNotice, warnCost } from './costnotice.ts';
 import { euro, parseEuro, balanceText, eventCosts, type EventCosts, type EventCost } from './potmoney.ts';
 import { drawRooms } from './potrooms.ts';
 import { balanceBars, moneyByMonth, monthName } from './minibars.ts';
-import { nightKey } from './mediapure.ts';
+import { nightKey, nightHref } from './mediapure.ts';
 import { mixLayout, faderSvg, vuSvg } from './potmix.ts';
 import { installStaffCss, motion } from './staff.ts';
+import { settleHtml, SETTLE_CSS, type Money } from './potsettle.ts';
+import { payCopyClick, decimalMark } from './paycopy.ts';
 
 interface Share { member: number; weight?: number; fee?: number; amount: number }
 interface Entry {
@@ -26,13 +28,14 @@ interface Entry {
   description: string; amount: number; holder: number; to: number; split: string; km?: number; rate?: number; seats?: number;
   shared_cost?: number; created_by: string; rev: number; shares: Share[]; covered_by?: number; net?: number; mine: number;
 }
-interface Bal { member: number; name: string; balance: number }
+interface Bal { member: number; name: string; balance: number; wbw?: number; paid?: number }
 export interface SharedBand { band: number; name: string; players: number; share?: number; amount: number; status: string; decided_by?: string; mine?: boolean }
 export interface SharedCost { id: number; origin: number; origin_name: string; event?: number; room?: number; room_name?: string; month?: string; day: string;
-  description: string; amount: number; split: string; created_by: string; bands: SharedBand[] }
+  description: string; amount: number; split: string; created_by: string; bands: SharedBand[];
+  bill?: number; revenue?: boolean; with?: string }
 interface Summary { year: string; income: number; costs: number; by_category: Record<string, number>; result: number; km: number; gigs: number; settled: number; per_member: Bal[] }
 interface Pot { invaller_fees?: {event:number;member:number;fee:number}[]; year: string; years: string[]; members?: { id: number; name: string }[]; names: Record<string, string>; entries: Entry[]; balances: Bal[];
-  kas: number; proposals: SharedCost[]; summary?: Summary; limited?: boolean }
+  kas: number; proposals: SharedCost[]; summary?: Summary; limited?: boolean; money?: Money }
 interface Ev { id: number; day: string; part: string; kind: string; place: string; state: string }
 interface Avail { member: number; day: string; part: string; answer: string }
 
@@ -53,6 +56,8 @@ let feeTarget = 0;
 let recall = true;
 /** The member whose lines Regels shows alone (a tap on their channel), 0 for everyone. */
 let who = 0;
+/** Verrekenen: the lid opened the suggestion (cleared when it is sent or left to run on). */
+let settling = false;
 
 const lid = () => may('beheer');
 const name = (id: number) => id === 0 ? uiText('uiBand.dePot') : pot?.names[String(id)] ?? (id < 0 ? uiText('uiLiedjes.iemandAnders') : 'oud lid');
@@ -69,6 +74,7 @@ export async function showPot(el: HTMLElement) {
   if (feeTarget && /^\d{4}$/.test(query.get('jaar') ?? '')) year = query.get('jaar')!;
   recall = true;
   who = 0;
+  settling = false;
   if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
   await load();
 }
@@ -106,18 +112,19 @@ function draw() {
     <div class="row pothead"><h3>${esc(titleText('bandtab.pot'))}</h3>
       <label class="small">${uiText('uiBand.jaar')} <select id="potYear">${p.years.map(y => `<option${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
       ${lid() ? `<span class="potadd">
-        <button class="sm" data-p="new" data-kind="inkomst">${icon('plus')} ${uiText('uiBand.gageOfInkomst')}</button>
-        <button class="sm" data-p="new" data-kind="kosten">${icon('plus')} ${uiText('uiLiedjes.kosten')}</button>
+        <button class="sm" data-p="new" data-kind="inkomst" data-tour="pot-nieuw">${icon('plus')} ${uiText('uiBand.gageOfInkomst')}</button>
+        <button class="sm" data-p="new" data-kind="kosten" data-tour="pot-nieuw">${icon('plus')} ${uiText('uiLiedjes.kosten')}</button>
         <button class="sm" data-p="new" data-kind="rijden">${icon('plus')} ${uiText('uiBand.rijden')}</button>
         <button class="sm" data-p="new" data-kind="verrekend">${icon('check')} ${uiText('uiBand.verrekend')}</button>
-        <a class="btn sm" href="/band/pot#potRooms">${uiText('uiBand.oefenruimtes')}</a>
+        <a class="btn sm" href="/band/geld#potRooms">${uiText('uiBand.oefenruimtes')}</a>
         <a class="btn sm" id="potCsv" href="${bp('/api/pot/export?year=' + year)}" download data-tip="${uiAttribute('uiBand.alleRegelsVan')} ${year} ${uiAttribute('uiBand.voorEenSpreadsheet')}">${icon('download')} CSV ${year}</a></span>` : ''}
     </div>
-    <p class="small">${uiText('uiBand.eenKasboekGeenBankAkkoord')} <a href="/ik/wiebetaaldwat">${uiText('uiBand.ikWieBetaaldeWat')}</a>${uiText('uiBand.watJullieContantOfPer')} <b>verrekend</b>.${p.limited ? ` ${uiText('uiBand.jeZietAlleenDeRegels')}` : ''}</p>
+    <p class="small">${uiText('uiBand.eenKasboekGeenBankAkkoord')} <a href="/ik/geld">${uiText('uiBand.ikWieBetaaldeWat')}</a>${uiText('uiBand.watJullieContantOfPer')} <b>verrekend</b>.${p.limited ? ` ${uiText('uiBand.jeZietAlleenDeRegels')}` : ''}</p>
     ${form ? `<div id="potFormBox">${formHtml(form.kind, form.entry)}</div>` : ''}
     ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>${uiText('uiBand.voorstellenVanGedeeldeKosten')}</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
     ${lid() ? '<section class="potcard potwide" id="potGage" hidden></section>' : ''}
     <section class="potcard" id="potBal"><h4>${p.limited ? uiText('uiBand.jouwSaldo') : uiText('uiBand.wieKrijgtWat')}</h4>${balHtml(p)}</section>
+    ${settleCard(p)}
     ${p.limited ? '' : monthsHtml(p)}
     <section class="potcard potwide" id="potRegels"><h4>${uiText('uiBand.regels')} ${year}</h4>${whoHtml(p)}${listHtml(p)}</section>
     ${p.summary ? summaryHtml(p.summary) : ''}
@@ -194,7 +201,7 @@ function monthsHtml(p: Pot) {
 /** An entry's gig or rehearsal as a link to its evening (lids load the year's planner). */
 function eventLink(e: Entry) {
   const ev = e.event ? events.find(x => x.id === e.event) : undefined;
-  return ev ? `<a href="/opnames/sessie/${nightKey(ev.day, ev.part, ev.id)}" data-pot-event="${ev.id}">${icon(ev.kind === 'optreden' ? 'mic' : 'calendar')} ${esc(e.event_name ?? evName(ev))}</a>` : esc(e.event_name ?? '');
+  return ev ? `<a href="${nightHref(nightKey(ev.day, ev.part, ev.id))}" data-pot-event="${ev.id}">${icon(ev.kind === 'optreden' ? 'mic' : 'calendar')} ${esc(e.event_name ?? evName(ev))}</a>` : esc(e.event_name ?? '');
 }
 
 /**
@@ -218,6 +225,14 @@ function balHtml(p: Pot) {
     <p class="small pmkey">${uiText('uiBand.bovenDe0KrijgtNog')}</p>`;
 }
 
+/** Verrekenen (potsettle.ts): the fewest transfers, sent ones waiting for Betaald, and earlier ones. */
+function settleCard(p: Pot) {
+  const m = p.money;
+  if (!m) return '';
+  const inner = settleHtml(m, { lid: lid(), me: app.me?.id ?? -1, name, showing: settling, fmtDate: ms => fmtDay(new Date(ms).toISOString().slice(0, 10)), band: app.me?.workspace.name, decimal: decimalMark() });
+  return inner ? `<section class="potcard" id="potSettle"><h4>${uiText('settle.title')}</h4>${inner}</section>` : '';
+}
+
 /** An entry is someone's when they received or paid it, settled it, or carry a share of it. */
 const touches = (e: Entry, m: number) => e.holder === m || e.to === m && e.kind === 'verrekend' || e.shares.some(s => s.member === m && s.amount !== 0);
 
@@ -238,7 +253,9 @@ function whoHtml(p: Pot) {
   const bal = p.balances.find(b => b.member === who)?.balance ?? 0;
   const settle = lid() && bal !== 0
     ? `<button class="sm" data-p="new" data-kind="verrekend" data-holder="${bal < 0 ? who : 0}" data-to="${bal < 0 ? 0 : who}" data-amount="${Math.abs(bal)}">${icon('check')} Verrekend met ${esc(name(who))}</button>` : '';
-  return `<div class="row potwho"><span class="potwhochip">${uiText('uiBand.alleen')} ${esc(name(who))}<button type="button" class="potwhox" data-p="whoclear" aria-label="${uiAttribute('uiBand.alleRegelsTonen')}">${icon('x')}</button></span>${settle}</div>`;
+  const part = p.balances.find(b => b.member === who)?.wbw ?? 0;
+  const wbw = part ? `<a class="small" href="/ik/wiebetaaldwat">${uiText('settle.wbwPart', { amount: euro(Math.abs(part)) })}</a>` : '';
+  return `<div class="row potwho"><span class="potwhochip">${uiText('uiBand.alleen')} ${esc(name(who))}<button type="button" class="potwhox" data-p="whoclear" aria-label="${uiAttribute('uiBand.alleRegelsTonen')}">${icon('x')}</button></span>${settle}${wbw}</div>`;
 }
 
 function entryHtml(e: Entry) {
@@ -275,9 +292,11 @@ function summaryHtml(s: Summary) {
 function proposalHtml(c: SharedCost) {
   const mine = c.bands.find(b => b.mine);
   const members = pot?.members ?? [];
-  return `<div class="potprop" data-sc="${c.id}"><b>${esc(c.description)}</b> <span class="small">${uiText('uiBand.van')} ${esc(c.origin_name)} · ${fmtDay(c.day)} · totaal ${euro(c.amount)}</span>
+  // One evening, two bands (E80): the share comes from the shared card, with the other band named.
+  const from = c.bill ? uiText('bill.potWith', { day: fmtDay(c.day), band: c.with ?? '' }) : `${uiText('uiBand.van')} ${esc(c.origin_name)} · ${fmtDay(c.day)}`;
+  return `<div class="potprop" data-sc="${c.id}"${c.bill ? ` data-bill="${c.bill}"` : ''}><b>${esc(c.description)}</b>${c.revenue ? ` <span class="small">${uiText('bill.revenue')}</span>` : ''} <span class="small">${c.bill ? esc(from) : from} · totaal ${euro(c.amount)}</span>
     ${splitTable(c)}
-    <p>${uiText('uiBand.jullieDeel')} <b>${euro(mine?.amount ?? 0)}</b></p>
+    <p>${uiText(c.revenue ? 'bill.potIncome' : 'uiBand.jullieDeel')} <b>${euro(mine?.amount ?? 0)}</b></p>
     ${accepting === c.id ? `<form class="potacc" data-sc="${c.id}">
       <label>${uiText('uiBand.betaaldDoor2')} <select name="holder"><option value="0">${uiText('uiBand.dePot')}</option>${members.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
       <fieldset><legend class="small">${uiText('uiOpnames.gedeeldDoor2')}</legend>${members.map(m => `<label><input type="checkbox" name="share" value="${m.id}" checked> ${esc(m.name)}</label>`).join('')}
@@ -555,6 +574,7 @@ function bind(el: HTMLElement) {
       await load();
     }
   });
+  el.addEventListener('click', e => { void payCopyClick(e) });
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-p]');
     if (!b) return;
@@ -580,15 +600,40 @@ function bind(el: HTMLElement) {
       case 'del': arm(b, uiText('uiBand.echtWeghalen'), async () => { const r = await api('DELETE', `/api/pot/entries/${li!.dataset.e}`); if (r.ok) { toast('Weggehaald.', 3000); await load() } else toast(uiText('uiBand.weghalenLukteNiet')) }); break;
       case 'accept': accepting = +sc!.dataset.sc!; draw(); break;
       case 'noaccept': accepting = 0; draw(); break;
-      case 'decline': arm(b, 'Echt afwijzen?', async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast('Afgewezen.', 3000); await load() } }); break;
+      case 'decline': arm(b, uiText('uiBand.echtAfwijzen'), async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast('Afgewezen.', 3000); await load() } }); break;
       case 'scdel': arm(b, uiText('uiBand.echtIntrekken'), async () => { const r = await api('DELETE', `/api/shared-costs/${sc!.dataset.sc}`); if (r.ok) await load(); else toast(uiText('uiBand.intrekkenLukteNiet')) }); break;
       case 'print': window.print(); break;
+      case 'stgo': settling = true; draw(); host?.querySelector('#potSettle')?.scrollIntoView({ block: 'nearest' }); break;
+      case 'strun': settling = false; draw(); if (!pot?.money?.open.length) toast(uiText('settle.ranOn'), 4000); break;
+      case 'stsend': {
+        const transfers = pot?.money?.suggestion ?? [];
+        (b as HTMLButtonElement).disabled = true;
+        const r = await api('POST', '/api/pot/verrekenen', { transfers }, true);
+        (b as HTMLButtonElement).disabled = false;
+        if (r.status === 409) { toast(uiText('settle.changed'), 5000, 'shake'); settling = true; await load(); break }
+        if (!r.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); break }
+        settling = false;
+        toast(uiText('settle.sent'), 4000, 'nod');
+        await load();
+        break;
+      }
+      case 'stpaid': {
+        const id = b.closest<HTMLElement>('[data-st]')?.dataset.st;
+        (b as HTMLButtonElement).disabled = true;
+        const r = await api('POST', `/api/pot/settlements/${id}/paid`, undefined, true);
+        if (!r.ok) { (b as HTMLButtonElement).disabled = false; toast(uiText('firstsub.failed'), 5000, 'shake'); await load(); break }
+        toast(uiText('settle.paidDone'), 4000, 'nod');
+        await load();
+        break;
+      }
+      case 'stdel': arm(b, uiText('settle.sure'), async () => { const r = await api('DELETE', `/api/pot/settlements/${b.closest<HTMLElement>('[data-st]')?.dataset.st}`, undefined, true); if (r.ok) { toast(uiText('settle.withdrawn'), 3000); await load() } else toast(uiText('firstsub.failed'), 4000, 'shake') }); break;
     }
   });
 }
 
 onLive(e => {
-  if (e.type !== 'changed' || (e.topic !== 'pot' && e.topic !== 'rooms') || !host?.isConnected || host.hidden) return;
+  // The band's own Wie betaalde wat counts in the running balance too.
+  if (e.type !== 'changed' || (e.topic !== 'pot' && e.topic !== 'rooms' && e.topic !== 'wbw') || !host?.isConnected || host.hidden) return;
   if (form || accepting) {
     if(e.topic==='pot')host.querySelector('#potForm')?.dispatchEvent(new Event('ledgerchange'));
     return; // Refresh warnings without replacing the open form.
@@ -636,7 +681,7 @@ const CSS = `
 .pmname{background:var(--ink);color:var(--bg);border-radius:6px;padding:3px 6px;font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box;width:100%}
 .pmbtn{all:unset;box-sizing:border-box;display:grid;grid-template-rows:subgrid;grid-row:1/-1;justify-items:center;align-items:end;gap:4px;width:100%;cursor:pointer;border-radius:8px;padding:2px 0}
 .pmbtn:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.pmbtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.pmbtn[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 12%,transparent)}.pmbtn[aria-pressed=true] .pmname{background:var(--acc);color:#fff}
+.pmbtn[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 12%,transparent)}.pmbtn[aria-pressed=true] .pmname{background:var(--action);color:#fff}
 .potwho{gap:8px;flex-wrap:wrap;align-items:center}.potwhochip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--acc);color:var(--accent-text);border-radius:999px;padding:3px 6px 3px 10px;font-size:13px;font-weight:600}.potwhox{all:unset;cursor:pointer;display:inline-flex;padding:2px}.potwhox .ic{width:14px;height:14px}
 .pmmaster{border-left:1px solid var(--line);padding-left:4px}
 .pmtick{stroke:var(--st-mut);stroke-opacity:.45;stroke-width:1}.pmtick.z{stroke-opacity:.9;stroke-width:1.6}
@@ -653,5 +698,6 @@ const CSS = `
 @keyframes pmbar{from{transform:scaleY(0)}to{transform:none}}
 @keyframes pmseg{from{fill:var(--line)}}
 @media (prefers-reduced-motion:reduce){[data-motion] .pmknob,[data-motion] .pmbar,[data-motion] .pmseg{animation:none}}
+${SETTLE_CSS}
 @media print{body *{visibility:hidden}#potSum,#potSum *{visibility:visible}#potSum{position:absolute;inset:0}#potSum .row{display:none}}
 `;

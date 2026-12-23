@@ -78,6 +78,9 @@ type Message struct {
 	Pic string `json:"pic,omitempty"`
 	// Announce: a Mededeling for the band (announce.go).
 	Announce bool `json:"announce,omitempty"`
+	// Attachments: photos, videos, a voice message or files sent with it,
+	// resolved for the viewer by the server package (attachments.go).
+	Attachments any `json:"attachments,omitempty"`
 }
 
 // Comment is the old name of a message.

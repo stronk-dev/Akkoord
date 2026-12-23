@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -632,6 +633,9 @@ func (s *Store) BandLimits(ctx context.Context, ws int64) (Limits, error) {
 		return l, ErrNotFound
 	}
 	l.Status.Since = since.Int64
+	if err == nil && l.Status.Reason == ReasonMove {
+		l.Status.Move = s.bandMove(ctx, ws)
+	}
 	if err == nil {
 		s.shutdownOverlay(ctx, &l.Status)
 	}
@@ -771,12 +775,13 @@ var ErrBandStatus = errors.New("unknown band status")
 
 // BandStatus is a band's state, why, and the note it sees.
 type BandStatus struct {
-	Fallback string `json:"fallback,omitempty"`
-	State    string `json:"state"`
-	Reason   string `json:"reason,omitempty"`
-	Note     string `json:"note,omitempty"`
-	Since    int64  `json:"since,omitempty"`
-	Closes   int64  `json:"closes,omitempty"` // unix ms: the band is being closed and is deleted then (bandclose.go)
+	Fallback string    `json:"fallback,omitempty"`
+	State    string    `json:"state"`
+	Reason   string    `json:"reason,omitempty"`
+	Note     string    `json:"note,omitempty"`
+	Since    int64     `json:"since,omitempty"`
+	Closes   int64     `json:"closes,omitempty"` // unix ms: the band is being closed and is deleted then (bandclose.go)
+	Move     *BandMove `json:"move,omitempty"`   // reason move: which side and the other server (moves.go)
 }
 
 // SetBandStatus sets a band's state. Active clears the reason and note;
@@ -803,6 +808,10 @@ func (s *Store) SetBandStatus(ctx context.Context, a Actor, ws int64, st BandSta
 		name, err := s.bandName(ctx, tx, ws)
 		if err != nil {
 			return err
+		}
+		// A moving band's state belongs to the move (moves.go): one writable home.
+		if _, err := openBandMove(ctx, tx, ws); err == nil {
+			return ErrMoving
 		}
 		var at any
 		if st.State != BandActive {
@@ -847,6 +856,9 @@ func (s *Store) BandStatusOf(ctx context.Context, ws int64) BandStatus {
 		if s.DB.QueryRowContext(ctx, "SELECT plan FROM workspaces WHERE id=?", ws).Scan(&key) == nil {
 			_, st.Fallback, _ = planBelow(ctx, s.DB, key)
 		}
+	}
+	if st.Reason == ReasonMove {
+		st.Move = s.bandMove(ctx, ws) // which side of the move, and the other server (moves.go)
 	}
 	s.shutdownOverlay(ctx, &st) // the server stops: every band read-only (shutdown.go)
 	return st
@@ -1034,4 +1046,55 @@ func (s *Store) RequestSecret(ctx context.Context) []byte {
 	s.DB.ExecContext(ctx, `INSERT INTO server_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`, keySecret, hex.EncodeToString(h))
 	b, _ := hex.DecodeString(s.Setting(ctx, keySecret))
 	return b
+}
+
+// LogRestored records a restore into place in the audit log (E21).
+func (s *Store) LogRestored(ctx context.Context, detail string) error {
+	return s.logTx(ctx, nil, CLI, "restored into place", "server", detail)
+}
+
+// RestoredPauseKey holds the restore that paused this server's backups:
+// after a restore into place the old host may still be running and write
+// to the same folder or machine, so nothing is written until an admin says
+// this is now the server (E21).
+const RestoredPauseKey = "backups_restored_pause"
+
+// RestoredPause is the restore the backups wait on.
+type RestoredPause struct {
+	At       int64  `json:"at"`
+	Snapshot string `json:"snapshot"`
+	Taken    int64  `json:"taken"`
+}
+
+// PauseAfterRestore stops backups until ConfirmRestored.
+func (s *Store) PauseAfterRestore(ctx context.Context, p RestoredPause) error {
+	b, _ := json.Marshal(p)
+	return s.setSetting(ctx, nil, RestoredPauseKey, string(b))
+}
+
+// RestoredPaused is the pending restore, or nil.
+func (s *Store) RestoredPaused(ctx context.Context) *RestoredPause {
+	raw := s.Setting(ctx, RestoredPauseKey)
+	if raw == "" {
+		return nil
+	}
+	var p RestoredPause
+	if json.Unmarshal([]byte(raw), &p) != nil {
+		p = RestoredPause{}
+	}
+	return &p
+}
+
+// ConfirmRestored resumes backups and logs who confirmed.
+func (s *Store) ConfirmRestored(ctx context.Context, a Actor) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM server_settings WHERE key = ?`, RestoredPauseKey)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		return s.logTx(ctx, tx, a, "backups resumed after restore", "server", "this is now the server")
+	})
 }

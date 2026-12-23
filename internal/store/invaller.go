@@ -251,6 +251,21 @@ func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, regi
 		out = append(out, a)
 	}
 	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	// Vrij voor invalwerk (invallerfree.go): who marked the day free goes
+	// first, still in random order among themselves. Nobody learns the order.
+	marked := map[int64]bool{}
+	for _, a := range out {
+		marked[a] = s.markedFree(ctx, a, day)
+	}
+	slices.SortStableFunc(out, func(a, b int64) int {
+		switch {
+		case marked[a] == marked[b]:
+			return 0
+		case marked[a]:
+			return -1
+		}
+		return 1
+	})
 	// Asked from their page (Vragen om in te vallen): that person goes first,
 	// when the same rules let them be asked at all. Nobody learns whether.
 	if i := slices.Index(out, first); first != 0 && i > 0 {
@@ -642,6 +657,7 @@ func (s *Store) sweepInval(ctx context.Context) {
 	s.DB.ExecContext(ctx, `DELETE FROM invaller_asks WHERE picked = 0 AND request_id IN (SELECT id FROM invaller_requests WHERE state != 'open')`)
 	s.DB.ExecContext(ctx, `DELETE FROM invaller_asks WHERE request_id IN (SELECT id FROM invaller_requests WHERE day < ?)`, today)
 	s.DB.ExecContext(ctx, `DELETE FROM invaller_requests WHERE created_at < ?`, now.Add(-invalKeepDays*24*time.Hour).UnixMilli())
+	s.sweepFree(ctx)
 }
 
 // ---------- the person's side ----------

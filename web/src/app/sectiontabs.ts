@@ -21,18 +21,19 @@ export function tabPath(me: Me | null, section: Section, value: unknown, phone: 
     case 'agenda':
       if (!player) return;
       if (value === 'maand') return '/planner';
+      if (value === 'week') return '/planner/week';
       if (value === 'geweest') return '/agenda/geweest';
       // Setlists have a separate rail entry on a wide screen.
       if (value === 'sets' && phone) return '/setlijsten';
       break;
     case 'ik':
       if (value === 'instellingen' || value === 'opnames') return '/ik/' + value;
-      if ((tier !== 'geen' || me.home) && ['agenda', 'muzikantkaart', 'uitnodigen', 'wiebetaaldwat'].includes(value)) return '/ik/' + value;
+      if ((tier !== 'geen' || me.home) && ['agenda', 'muzikantkaart', 'uitnodigen', 'wiebetaaldwat'].includes(value)) return '/ik/' + (value === 'wiebetaaldwat' ? 'geld' : value);
       break;
     case 'band':
       if (!player) return;
       if (value === 'spullen' && !(me.may?.includes('beheer') ?? tier === 'lid')) return;
-      if (['leden', 'bandpagina', 'videos', 'pot', 'podium', 'spullen', 'instellingen'].includes(value)) return '/band/' + value;
+      if (['leden', 'bandpagina', 'pot', 'podium', 'spullen', 'instellingen'].includes(value)) return '/band/' + (value === 'pot' ? 'geld' : value);
       break;
     case 'scene':
       if (tier === 'wacht' || (tier === 'geen' && !me.home)) return;

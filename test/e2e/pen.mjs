@@ -14,8 +14,10 @@ import { songAction } from './song-actions.mjs';
 // P58b: the live stroke is drawn on a canvas and goes into the SVG at the lift; every coalesced
 // point is saved and no predicted one; a pen circle at Podium's edge turns no page; a long press
 // on a chord or a line opens Akkoord/Regel aanpassen, which opens the editor at that line.
+// E93: a bandmate's private pen goes with him when he is made aanhang (Ik → Eigen aantekeningen).
 import { page, check, finish, sleep } from './cdp.mjs';
-const [base, invite] = process.argv.slice(2);
+import { readFileSync } from 'node:fs';
+const [base, invite, second] = process.argv.slice(2);
 let p = await page(base); // let: a fresh tab after emulated multi-touch (see freshTab)
 const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/pen-' + name + '.png') };
 const song = `Title: Potlood
@@ -54,6 +56,9 @@ const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x
 // The palette (P58) comes on every pen hover; the older steps tap elsewhere, so it is put away between them.
 const hidePal = () => p.ev(`const e=document.getElementById('penPal');if(e)e.hidden=true`);
 const palUp = `const e=document.getElementById('penPal');return !!e&&!e.hidden&&!e.classList.contains('fade')`;
+// Words on the palette's buttons that do not fit ("Mijn laag" cut to "Mijn laa"): their text, empty when all fit.
+// The palette's layer buttons (E85) show icons only; their words are a hidden label, not text on the button.
+const palClipped = () => p.ev(`return [...document.querySelectorAll('#penPal button:not([data-target])')].filter(b=>b.getClientRects().length&&b.textContent.trim()&&b.scrollWidth>b.clientWidth+1).map(b=>({text:b.textContent.trim(),scroll:b.scrollWidth,client:b.clientWidth}))`);
 // Keep the initial aim. Re-measuring to choose the tap point after hover
 // would hide a sheet refit caused by the palette appearing.
 const sheetTap = async (target, dx) => {
@@ -78,6 +83,13 @@ try {
   await p.size(1024, 768); await sleep(250);
   const id = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(song)}})});return (await r.json()).id`);
   await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}));localStorage.removeItem('akkoord.penHint')");
+  // E85 (P61 C): a bandmate on the same song, listening on the live channel while Noor draws.
+  const q = await page(base);
+  await q.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__live=[];const E=window.EventSource;if(E)window.EventSource=class extends E{constructor(...a){super(...a);this.addEventListener('message',e=>window.__live.push(e.data))}}` });
+  await q.join(second, 'Bram');
+  await q.go('/liedjes/' + id);
+  await q.until(`return !!${header('Refrein')}`);
+  await p.send('Page.bringToFront');
   await p.go('/liedjes/' + id);
   check(await p.until(`return !!${header('Refrein')}`), 'the sheet is drawn');
   await p.ev(`window.__pt=[];addEventListener('pointerdown',e=>__pt.push(e.pointerType),true)`);
@@ -126,6 +138,8 @@ try {
   // 5. Tekenen: the pen draws, pressure sets the width, the page claims the touches (Scribble), a resting palm does nothing.
   await songAction(p,'ink');
   check(await p.until(`return !document.getElementById('inkBar').hidden&&document.body.classList.contains('inking')`, 2000), 'Tekenen is on');
+  const layerSeg = await p.ev(`const b=document.getElementById('inkBar'),on=b.querySelector('[data-target].on');return {on:on?.dataset.target, label:on?.textContent.trim(), band:!!b.querySelector('[data-target=band]')}`);
+  check(layerSeg.on === 'priv' && layerSeg.label === 'Alleen ik' && layerSeg.band, 'E85: the pen starts on Alleen ik, Band one tap away', layerSeg);
   // Wait until the pen bar's room is reserved and the sheet refitted, then aim at a live line.
   await p.until(`const bar=document.getElementById('inkBar'),r=parseFloat(getComputedStyle(document.querySelector('body>main')).getPropertyValue('--reserved'));return bar.offsetHeight&&r>=bar.offsetHeight`, 3000);
   await sleep(300);
@@ -150,6 +164,15 @@ try {
   const st = ink?.[0]?.strokes;
   check(st?.length === 1 && st[0].tool === 'pen', 'the pen stroke is saved (one stroke, the palm added none)', { st, pt, ev: await p.ev('return __ev') });
   check(st?.[0]?.w > 0.15, 'a firm pencil draws a wider line than the default (pressure)', st?.[0]?.w);
+  check(ink?.[0]?.private === true && ink[0].layer === -1, 'E85: the stroke is on the private layer', ink?.[0] && { layer: ink[0].layer, private: ink[0].private });
+  {
+    await sleep(800);
+    const sid = st?.[0]?.id ?? 'none';
+    const other = await q.ev(`const i=await (await fetch('/api/ink/${id}')).text();
+      return {ink:i.includes(${JSON.stringify(sid)})||i.includes('"private"'), dom:!!document.querySelector('#pages svg.ak-ink path[data-id=${JSON.stringify(sid)}]'),
+        live:(window.__live||[]).filter(d=>d.includes('ink-live')||d.includes(${JSON.stringify(sid)})||d.includes('/private')).length}`);
+    check(!other.ink && !other.dom && !other.live, 'E85: a bandmate receives no private stroke: not in the ink, on the sheet or as a live preview', other);
+  }
   await shot('ink-1024');
 
   // 5b. J35: in Tekenen a finger draws as well as the pen and the mouse, also after the pen
@@ -330,6 +353,8 @@ try {
     check(await p.until(palUp, 1500), `${vp}: a hovering pen brings the palette`);
     const r1 = await p.ev(`const r=document.getElementById('penPal').getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}`);
     check(!(q.x >= r1.l && q.x <= r1.r && q.y >= r1.t && q.y <= r1.b), `${vp}: the palette sits beside the tip, not under it`, { q, r1 });
+    const cut1 = await palClipped();
+    check(!cut1.length, `${vp}: every word on the palette fits its button`, cut1);
     check(await p.ev(`const d=document.getElementById('penDot');return !!d&&!d.hidden`), `${vp}: the tool dot shows where the pen hovers`);
     check(await p.until(`const e=document.getElementById('penPal');return !e||e.hidden`, 6500), `${vp}: the palette is gone 4 s after the pen`);
 
@@ -611,6 +636,277 @@ try {
     await pen('mouseMoved', ul.x, ul.y, { hover: true }); await pen('mousePressed', ul.x, ul.y); await sleep(1800); await pen('mouseReleased', ul.x, ul.y);
     await sleep(200); await hidePal();
     await esc();
+  }
+
+  // 10. E31: the singer on Podium Donker, Amber or Rood writes a cue with the pen, in each of the
+  // four colours, and highlights a line. While drawing and once lifted the mark reads at 4.5:1 or
+  // more against the black stage, the highlighter shows; the stored colour stays the picked one.
+  // Every mark on Podium against its own page: a pen's contrast, the highlighter's composite over the paper.
+  const inkMarks = `const paths=[...document.querySelectorAll('#stage .ak-page svg.ak-ink path[data-id]')];
+    const rgb=v=>(v.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);
+    const lum=c=>c.reduce((sum,v,i)=>{const x=v/255;return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},0);
+    const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    const paperOf=x=>rgb(getComputedStyle(x.closest('.ak-page')).backgroundColor), paper=paths.length?paperOf(paths[0]):null;
+    const hl=paths.filter(x=>+getComputedStyle(x).opacity<1), pens=paths.filter(x=>!hl.includes(x));
+    const shown=x=>{const cs=getComputedStyle(x),a=+cs.opacity,c=rgb(cs.stroke).map(v=>v/255),m=cs.mixBlendMode,p=paperOf(x),b=p.map(v=>v/255);
+      const mixed=c.map((v,i)=>m==='multiply'?v*b[i]:m==='screen'?v+b[i]-v*b[i]:v);return ratio(lum(mixed.map((v,i)=>255*(b[i]+a*(v-b[i])))),lum(p))};
+    return {paper, pens:pens.length, hls:hl.length, stored:paths.map(x=>x.getAttribute('stroke')), drawn:[...new Set(pens.map(x=>getComputedStyle(x).stroke))],
+      pen:+Math.min(...pens.map(x=>ratio(lum(rgb(getComputedStyle(x).stroke)),lum(paperOf(x))))).toFixed(2),
+      hl:hl.length?+Math.min(...hl.map(shown)).toFixed(2):0, blend:hl.map(x=>getComputedStyle(x).mixBlendMode)}`;
+  const liveInk = `const c=[...document.querySelectorAll('#stage canvas.ak-ink-live')].find(x=>!x.hidden&&x.getClientRects().length);if(!c)return null;
+    const page=c.closest('.ak-page'),rgb=v=>(v.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);
+    const lum=c=>c.reduce((sum,v,i)=>{const x=v/255;return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},0);
+    const s=c.getContext('2d').strokeStyle, h=[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)), bg=lum(rgb(getComputedStyle(page).backgroundColor));
+    return {style:s, blend:c.style.mixBlendMode, ratio:+((Math.max(lum(h),bg)+.05)/(Math.min(lum(h),bg)+.05)).toFixed(2)}`;
+  for (const [vw, vh] of [[1440, 900], [390, 844]]) {
+    await freshTab();
+    await p.size(vw, vh); await sleep(300);
+    await p.go('/liedjes/' + id);
+    await p.until(`return !!${header('Refrein')}`, 6000);
+    await p.click('#sStage');
+    await p.until(`return !document.getElementById('stage').hidden&&!!document.querySelector('#stage .ak-page')`, 4000);
+    await p.ev(`document.getElementById('toast').hidden=true`);
+    for (const light of ['dark', 'amber', 'red']) {
+      if (vw > 400) {
+        for (let i = 0; i < 5 && await p.ev(`return document.getElementById('stage').dataset.light`) !== light; i++) { await p.click('#stageLight'); await sleep(150) }
+      } else {
+        await p.click('#stageMore');
+        await p.until(`return !!document.querySelector('#stageLights [data-light=${light}]')?.offsetWidth`);
+        await p.click(`#stageLights [data-light=${light}]`);
+        await p.click('#stageMore');
+      }
+      check(await p.ev(`return document.getElementById('stage').dataset.light`) === light, `E31 Podium ${vw}: the light is ${light}`);
+      await hidePal();
+      if (await p.ev(`return document.getElementById('inkBar').hidden`)) await p.click('#stageInk');
+      await p.until(`return !document.getElementById('inkBar').hidden`, 2000);
+      const n0 = await p.ev(`return document.querySelectorAll('#stage svg.ak-ink path[data-id]').length`);
+      const ln = await mid(visLine);
+      if (!ln) throw Error('no line in reach on Podium ' + vw + ' ' + light);
+      const colours = ['#1d1a17', '#c0392b', '#2f5fa7', '#2e8b57'];
+      for (const [i, c] of colours.entries()) {
+        await p.ev(`document.querySelector('#inkBar [data-color="${c}"]').click()`);
+        const x = ln.x + 4 + i * 34, y = ln.y + (i % 2 ? 4 : -4);
+        await pen('mouseMoved', x, y, { hover: true }); await pen('mousePressed', x, y);
+        for (let k = 1; k <= 5; k++) await pen('mouseMoved', x + k * 5, y + (k % 2 ? 2 : -2));
+        const live = await p.ev(liveInk);
+        check(live && live.ratio >= 4.5, `E31 Podium ${vw} ${light}: the ${c} pen reads at 4.5:1 while drawing`, live);
+        await pen('mouseReleased', x + 25, y); await sleep(250);
+      }
+      await p.ev(`document.querySelector('#inkBar [data-tool=hl]').click()`);
+      await pen('mouseMoved', ln.x, ln.y, { hover: true }); await pen('mousePressed', ln.x, ln.y);
+      for (let k = 1; k <= 8; k++) await pen('mouseMoved', ln.x + k * 18, ln.y);
+      const liveHl = await p.ev(liveInk);
+      check(liveHl && liveHl.blend !== 'multiply', `E31 Podium ${vw} ${light}: the highlighter shows while drawing`, liveHl);
+      await pen('mouseReleased', ln.x + 144, ln.y); await sleep(600);
+      const m = await p.until(`const r=(()=>{${inkMarks}})();return r&&r.pens+r.hls>=${n0 + 5}&&r`, 3000) || { n0, now: await p.ev(inkMarks) };
+      check(m && m.pen >= 4.5 && m.hl >= 1.8 && m.blend.every(x => x !== 'multiply'),
+        `E31 Podium ${vw} ${light}: pen ink reads at 4.5:1 or more and the highlighter shows`, m);
+      check(m && colours.every(c => m.stored.includes(c)) && m.stored.includes('#f5c400'), `E31 Podium ${vw} ${light}: the marks keep the colours as picked`, m && m.stored);
+      await p.ev(`document.querySelector('#inkBar [data-color="#c0392b"]').click()`);
+      // The pen bar shows the colours as they come out on this stage, each with a ring against the bar.
+      const sw = await p.ev(`return [...document.querySelectorAll('#inkBar .sw')].map(b=>({bg:getComputedStyle(b).backgroundColor, ring:getComputedStyle(b).boxShadow!=='none'}))`);
+      check(m && m.drawn && sw.length === 4 && sw.every(x => x.ring && m.drawn.includes(x.bg)), `E31 Podium ${vw} ${light}: the pen bar shows the colours as drawn, each visible on the bar`, { sw, drawn: m && m.drawn });
+      // E84: writing that cue at night puts no light panel in the singer's eyes. The pen bar, its
+      // Lagen panel and the palette at the pen's tip take the stage's dark surface; text and icons
+      // are in the light's hue at 4.5:1; the active tool stands out from the others at 3:1.
+      const surface = id => p.ev(`const rgb=v=>(v.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);
+        const lum=c=>c.reduce((sum,v,i)=>{const x=v/255;return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},0);
+        const ratio=(a,b)=>+((Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05)).toFixed(2);
+        const bgOf=e=>{for(let x=e;x;x=x.parentElement){const c=getComputedStyle(x).backgroundColor;if(!/rgba\\(.*, 0\\)|transparent/.test(c))return rgb(c)}return [255,255,255]};
+        const hue=c=>{const [r,g,b]=c;return '${light}'==='red'?r>=2*g&&r>=2*b:'${light}'==='amber'?r>g&&g>b&&b<.7*g:Math.max(r,g,b)-Math.min(r,g,b)<40};
+        const bar=document.getElementById('${id}');if(!bar||bar.hidden||bar.classList.contains('fade'))return {id:'${id}',shown:false};
+        const bg=bgOf(bar), btns=[...bar.querySelectorAll('button:not(.sw):not(:disabled)')].filter(b=>b.getClientRects().length);
+        const off=btns.filter(b=>!b.classList.contains('on')), on=btns.filter(b=>b.classList.contains('on'));
+        const fg=b=>rgb(getComputedStyle(b).color), pop=bar.querySelector('details[open]>div');
+        return {id:'${id}', shown:true, bg, dark:lum(bg)<.03, offFg:off.slice(0,2).map(fg), onBg:on.map(bgOf),
+          text:Math.min(...off.map(b=>ratio(fg(b),bgOf(b)))), hue:off.every(b=>hue(fg(b))),
+          onText:Math.min(...on.map(b=>ratio(fg(b),bgOf(b)))), onVsOff:Math.min(...on.map(b=>ratio(bgOf(b),off.length?bgOf(off[0]):bg))), on:on.length,
+          pop:pop?{bg:bgOf(pop), dark:lum(bgOf(pop))<.03, text:Math.min(...[...pop.querySelectorAll('label,.small')].map(x=>ratio(fg(x),bgOf(pop)))), hue:[...pop.querySelectorAll('label')].every(x=>hue(fg(x)))}:null}`);
+      const judge = s => {
+        check(s.shown && s.dark && s.text >= 4.5 && s.hue, `E84 Podium ${vw} ${light}: #${s.id} is a dark surface with text and icons in the light's hue at 4.5:1`, s);
+        check(s.on >= 1 && s.onText >= 4.5 && s.onVsOff >= 3, `E84 Podium ${vw} ${light}: the active tool on #${s.id} stands out at 3:1`, s);
+      };
+      await p.ev(`document.querySelector('#inkBar details.layers')?.setAttribute('open','')`);
+      const sb = await surface('inkBar');
+      judge(sb);
+      check(sb.pop && sb.pop.dark && sb.pop.text >= 4.5 && sb.pop.hue, `E84 Podium ${vw} ${light}: the Lagen panel of the pen bar is dark too`, sb.pop);
+      await shot(`e84-bar-${light}-${vw}`);
+      await p.ev(`document.querySelector('#inkBar details.layers')?.removeAttribute('open')`);
+      // Outside Tekenen the palette comes at the hovering pen's tip.
+      await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
+      await sleep(150);
+      await pen('mouseMoved', ln.x + 20, ln.y, { hover: true });
+      const palShown = await p.until(palUp, 2000);
+      check(palShown, `E84 Podium ${vw} ${light}: the palette comes at the pen's tip`);
+      if (palShown) judge(await surface('penPal'));
+      const cut = palShown ? await palClipped() : null;
+      check(cut && !cut.length, `E84 Podium ${vw} ${light}: every word on the palette fits its button`, cut);
+      await shot(`e84-pal-${light}-${vw}`);
+      await hidePal();
+      await p.click('#stageInk');
+      await p.until(`return !document.getElementById('inkBar').hidden`, 2000);
+      await shot(`e31-${light}-${vw}`);
+    }
+    await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
+    await sleep(200); await hidePal();
+    await esc();
+  }
+  // E32. A member with a binder prints the set with their pen marks: each song's pages carry
+  // that song's ink in the same paper frame (4 holes, double-sided, the gutter switching sides),
+  // also a song never opened on this device; Pen in the set print dialog is the same choice as
+  // Meeprinten, and with Pen off the set prints clean.
+  {
+    const me = await p.ev(`return (await (await fetch('/api/me')).json()).id`);
+    const krijtBody = 'Title: Krijt\nKey: G\n\n[Couplet]\nG        D\nKrijt op het bord\nEm       C\nwie het leest die weet\n';
+    const krijt = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({body:${JSON.stringify(krijtBody)}})});return (await r.json()).id`);
+    // A long song: two pages of paper, so a mark lands on the back of the sheet.
+    const langBody = 'Title: Lange map\nKey: Am\n' + Array.from({ length: 30 }, (_, n) => `\n[Strofe ${n}]\nAm          F           C          G\nWe lopen langs de haven en het water is nog stil ${n}\nF           G           Am\nde lichten op de kade gaan een voor een weer aan ${n}\n`).join('');
+    const lang = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({body:${JSON.stringify(langBody)}})});return (await r.json()).id`);
+    const putInk = (song, layer, strokes) => p.ev(`const cur=(await (await fetch('/api/ink/${song}')).json()).find(l=>l.layer===${layer});
+      const r=await fetch('/api/ink/${song}/${layer}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({base:cur?cur.rev:0,strokes:[...(cur?cur.strokes:[]),...${JSON.stringify(strokes)}]})});if(!r.ok)throw Error(await r.text())`);
+    // The band's marks on every verse of the long song, so some land on a back page.
+    await putInk(lang, 0, Array.from({ length: 30 }, (_, n) => ({ id:'e32c' + n, tool: n % 2 ? 'hl' : 'pen', color: n % 2 ? '#f5c400' : '#2e8b57', w: n % 2 ? 0.8 : 0.12, s:'Strofe ' + n, o:0, k:'', p:[[1,1.2],[9,1.2]] })));
+    await putInk(id, 0, [{ id:'e32a0', tool:'pen', color:'#c0392b', w:0.12, s:'Refrein', o:0, k:'', p:[[1,0.6],[8,0.7]] }]);
+    await putInk(krijt, me, [{ id:'e32b0', tool:'pen', color:'#2f5fa7', w:0.12, s:'Couplet', o:0, k:'', p:[[1,0.6],[6,0.8]] }]);
+    const set = await p.ev(`const r=await fetch('/api/setlists',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({name:'Map van Noor',items:[{song:${lang}},{song:${id}},{song:${krijt}}]})});return (await r.json()).id`);
+    // Each printed stroke on its own song's pages, inside the section it is anchored to.
+    const printedInk = `const box=document.getElementById('print'), old=box.style.cssText;
+      box.style.cssText='display:block;position:absolute;left:0;top:0';
+      let song='';const out={pages:0, strokes:[], wrong:[]};
+      for(const [i,pg] of [...box.querySelectorAll('.ak-page')].entries()){
+        if(pg.classList.contains('ak-cover')||pg.classList.contains('ak-blank'))continue;
+        out.pages++;song=pg.querySelector('.ak-t')?.textContent||song;
+        const r=pg.getBoundingClientRect();
+        const edge=Math.round(Math.min(...[...pg.querySelectorAll('.ak-b')].map(e=>e.getBoundingClientRect().left))-r.left);
+        for(const x of pg.querySelectorAll('svg.ak-ink path[data-id]')){
+          const id=x.dataset.id, want=id.startsWith('e32b')?'Krijt':id.startsWith('e32c')?'Lange map':'Potlood';
+          const b=x.getBoundingClientRect(), sec=[...pg.querySelectorAll('.ak-b')].find(e=>e.dataset.s===(id.startsWith('e32c')?'Strofe '+id.slice(4):id==='e32b0'?'Couplet':id==='e32a0'?'Refrein':'')&&e.dataset.o==='0');
+          const sr=sec?.getBoundingClientRect();
+          const inside=!sr||(b.left>=sr.left-2&&b.left<=sr.right&&b.top>=sr.top-2&&b.top<=sr.bottom);
+          out.strokes.push({id, page:i+1, song, edge, left:Math.round(b.left-r.left), sec:sr?Math.round(sr.left-r.left):null, inside, stroke:x.getAttribute('stroke')});
+          if(song!==want||!inside)out.wrong.push(id+'@'+(i+1)+':'+song);
+        }
+      }
+      box.style.cssText=old;return out`;
+    const openPrint = async () => {
+      await p.go('/setlijsten/' + set);
+      await p.until("return !!document.querySelector('#lMain [data-a=print]')");
+      await p.ev("window.__printed=0;window.print=()=>{window.__printed++};document.getElementById('print').innerHTML='';document.querySelector('#lMain [data-a=print]').click()");
+      return p.until("return !!document.querySelector('dialog #setPaper [data-pink]')", 4000);
+    };
+    // Meeprinten on, where it always was: Tekenen -> Lagen on a song.
+    await p.size(1440, 900); await sleep(300);
+    await p.go('/liedjes/' + id);
+    await p.until(`return !!${header('Refrein')}`, 6000);
+    await songAction(p, 'ink');
+    await p.until("return !document.getElementById('inkBar').hidden");
+    await p.ev("document.querySelector('#inkBar details.layers summary').click()");
+    await p.until("return !!document.querySelector('#inkBar [data-print]')?.offsetWidth");
+    await p.ev("const c=document.querySelector('#inkBar [data-print]');if(!c.checked)c.click()");
+    await p.ev("document.querySelector('#inkBar [data-a=close]')?.click()");
+    await hidePal();
+    for (const [vw, vh] of [[1440, 900], [390, 844]]) {
+      await p.size(vw, vh); await sleep(300);
+      const row = await openPrint();
+      check(row, `E32 ${vw}: the set print dialog has Pen next to the Papier rows`);
+      if (vw === 1440) {
+        check(await p.ev(`return !!document.querySelector('dialog #setPaper [data-pink][data-v=true].on')`), 'E32: Pen in the dialog shows the Meeprinten choice');
+        for (const [k, v] of [['punch', '4'], ['duplex', 'true']]) await p.click(`dialog #setPaper [data-ps=${k}][data-v="${v}"]`);
+      }
+      check(await p.ev(`return !!document.querySelector('dialog #setPaper [data-ps=punch][data-v="4"].on')&&!!document.querySelector('dialog #setPaper [data-ps=duplex][data-v=true].on')`),
+        `E32 ${vw}: the dialog keeps 4 holes, double-sided`);
+      const labels = await p.ev(`return [...document.querySelectorAll('dialog #setPaper .lg:not([hidden]) .ll')].map(l=>[l.firstChild.textContent.trim(),Math.round(l.getBoundingClientRect().width)])`);
+      check(labels.length >= 9 && labels.every(([, w]) => w >= 80), `E32 ${vw}: every paper row keeps its label readable, the wide choices wrap below it`, labels);
+      await shot(`e32-dialog-${vw}`);
+      await p.ev(`document.querySelector('dialog #setPaper [data-pink]').scrollIntoView({block:'center'})`);
+      await shot(`e32-dialog-pen-${vw}`);
+      await p.click('dialog[open] .pri');
+      const ink = await p.until(`if(!window.__printed)return;${printedInk}`, 6000);
+      const ids = ['e32a0', 'e32b0', ...Array.from({ length: 30 }, (_, n) => 'e32c' + n)];
+      check(ink && ids.every(x => ink.strokes.filter(s => s.id === x).length === 1) && !ink.wrong.length,
+        `E32 ${vw}: every song's ink prints on its own pages at its anchor, also the song never opened here`, ink);
+      const ours = ink ? ink.strokes.filter(s => s.id.startsWith('e32')) : [];
+      const front = ours.filter(s => s.page % 2), back = ours.filter(s => !(s.page % 2));
+      check(front.length && back.length && front.every(s => s.inside) && back.every(s => s.inside) &&
+        Math.min(...front.map(s => s.edge)) > Math.max(...back.map(s => s.edge)),
+        `E32 ${vw}: on a back page the ink follows the gutter to the other side`, { front: front.map(s => [s.id, s.page, s.edge, s.left]), back: back.map(s => [s.id, s.page, s.edge, s.left]) });
+      check(ink && ink.strokes.every(s => /^#/.test(s.stroke)), `E32 ${vw}: print keeps the stored colours`, ink && ink.strokes.map(s => s.stroke));
+    }
+    // Pen off: the same set prints without ink, and Meeprinten in the pen bar follows.
+    await p.size(1440, 900); await sleep(300);
+    if (await openPrint()) await p.click('dialog #setPaper [data-pink][data-v=false]');
+    await p.click('dialog[open] .pri');
+    const clean = await p.until(`if(!window.__printed||!document.querySelector('#print .ak-page:not(.ak-cover)'))return;return {paths:document.querySelectorAll('#print svg.ak-ink path[data-id]').length}`, 6000);
+    check(clean && clean.paths === 0, 'E32: with Pen off the set prints without ink', clean);
+    check(await p.ev(`return JSON.parse(localStorage.getItem('akkoord.ink')||'{}').print===false`), 'E32: Pen and Meeprinten are one choice');
+    // Back to single-sided without holes.
+    await openPrint();
+    for (const [k, v] of [['punch', 'none'], ['duplex', 'false']]) await p.click(`dialog #setPaper [data-ps=${k}][data-v="${v}"]`);
+    await p.click('dialog[open] .dlga button[type=button]');
+  }
+
+  // E84 follow-up: a cue whose line left the song stays on the member's own layer, drawn nowhere.
+  // Tekenen -> Lagen offers to clear it, counted with the language's plural, in Dutch and in English.
+  {
+    const cat = lang => JSON.parse(readFileSync(new URL(`../../web/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    const nl = cat('nl'), en = cat('en');
+    await freshTab(); await p.size(1440, 900); await sleep(300);
+    await p.go('/liedjes/' + id);
+    const me = await p.ev(`return (await (await fetch('/api/me')).json()).id`);
+    const seed = n => p.ev(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===${me});
+      const add=Array.from({length:${n}},(_,i)=>({id:'gone'+Date.now()+i,tool:'pen',color:'#1d1a17',w:0.09,s:'Coda 99',o:0,k:'',p:[[0,0],[2,0]]}));
+      const r=await fetch('/api/ink/${id}/${me}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:l?.rev??0,strokes:[...(l?.strokes??[]),...add]})});if(!r.ok)throw Error(await r.text())`);
+    const looseText = async () => {
+      await p.go('/liedjes/' + id);
+      await p.until(`return !!${header('Refrein')}&&document.querySelectorAll('#pages svg.ak-ink').length>0`, 6000);
+      await songAction(p, 'ink'); await sleep(200);
+      // The scribbles are on Mijn laag; the pen starts on Alleen ik (E85).
+      await p.ev(`document.querySelector('#inkBar [data-target=me]')?.click()`); await sleep(150);
+      await p.ev(`document.querySelector('#inkBar details.layers')?.setAttribute('open','')`);
+      return p.until(`return document.querySelector('#inkBar [data-a=loose]')?.textContent`, 3000);
+    };
+    const lang = async v => { await p.go('/ik/instellingen'); await p.until(`return !!document.querySelector('[data-lang="${v}"]')`, 6000);
+      await p.click(`[data-lang="${v}"]`); await p.until(`return document.documentElement.lang==='${v}'`, 12000) };
+    await seed(1);
+    const one = await looseText();
+    check(one === nl['uiLiedjes.losseKrabbelsWissen_one'].replace('{n}', 1), 'Lagen: one loose scribble, in the singular', one);
+    await seed(1);
+    const two = await looseText();
+    check(two === nl['uiLiedjes.losseKrabbelsWissen_other'].replace('{n}', 2), 'Lagen: two loose scribbles, in the plural', two);
+    await lang('en');
+    const twoEn = await looseText();
+    check(twoEn === en['uiLiedjes.losseKrabbelsWissen_other'].replace('{n}', 2) && !/krabbel|wissen/.test(twoEn), 'Lagen: in English the button is English', twoEn);
+    // The highlighter's tip on the pen bar is English too.
+    const hl = await p.ev(`const b=document.querySelector('#inkBar [data-tool=hl]');return b&&[b.dataset.tip,b.getAttribute('aria-label')]`);
+    check(hl && hl[0] === en['uiLiedjes.markeerstift'] && hl[1] === en['uiLiedjes.markeerstift'], 'Pen bar: in English the highlighter tip is English', hl);
+    await p.click('#inkBar [data-a=loose]'); await sleep(300);
+    const left = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===${me});return !(l?.strokes??[]).some(s=>s.s==='Coda 99')`, 6000);
+    check(left && !await p.ev(`return !!document.querySelector('#inkBar [data-a=loose]')`), 'Lagen: the button clears the loose scribbles and goes');
+    await lang('nl');
+  }
+
+  // E93: Bram's private pen goes with him when he stops reading the band (made aanhang):
+  // Ik → Eigen aantekeningen lists it by song title as a count; Noor never receives it.
+  {
+    const qcall = (method, path, body) => q.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+    const mine = (await qcall('GET', `/api/ink/${id}`)).j?.find(l => l.private);
+    const put = await qcall('PUT', `/api/ink/${id}/private`, { base: mine?.rev ?? 0, strokes: [{ id: 'bram-adem', tool: 'pen', w: 0.12, s: 'Refrein', o: 0, k: '', p: [[1, 0.5], [3, 0.6]] }] });
+    check(put.status === 200, 'E93: Bram draws with his own private pen', put.status);
+    const bram = (await qcall('GET', '/api/me')).j.id;
+    check((await p.ev(`return (await fetch('/api/members/${bram}/tier',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({tier:'aanhang'})})).status`)) === 200, 'E93: Noor makes Bram aanhang');
+    await q.send('Page.bringToFront');
+    await q.size(390, 844);
+    await sleep(800);
+    let kept = null;
+    for (let i = 0; i < 20 && !kept; i++) { try { kept = (await qcall('GET', '/api/me/aantekeningen')).j } catch { await sleep(300) } }
+    check(kept?.length === 1 && kept[0].eigen_inkt.length === 1 && kept[0].eigen_inkt[0].strokes === 1 && !JSON.stringify(kept).includes('bram-adem'), 'E93: his pen is kept for him as a count, the strokes stay in his export', kept);
+    for (let i = 0; i < 20; i++) { try { await q.go('/ik/aantekeningen'); break } catch { await sleep(300) } }
+    check(await q.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('Privé-pen')&&t.includes('1 streek')`, 9000), 'E93: Ik → Eigen aantekeningen shows his pen at 390');
+    check(!(await p.ev(`return (await (await fetch('/api/ink/${id}')).text()).includes('bram-adem')`)), 'E93: Noor never receives his strokes');
   }
   finish();
 } catch (e) { finish(e) }

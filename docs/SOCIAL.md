@@ -12,7 +12,7 @@ The social layer reuses existing parts: spaces between bands (with their request
 2. **No strangers in your inbox.** First contact is a request (one short message) that the recipient accepts, ignores or blocks.
 3. **No feed race.**
    - No algorithm: a feed is the owners you follow, newest first, nothing ranked, recommended or boosted.
-   - No public counts: no follower, like, play, member, message or view number is shown to anyone but the owner. A band's lids see their own follower total, a musician sees their own (plays are hidden until they count one real listen once per person, DESIGN §7.0.5, E17); nobody ever sees *who* follows or listens, and there is no comparison between bands.
+   - No public counts: no follower, like, play, member, message or view number is shown to anyone but the owner. A band's lids see their own follower total, a musician sees their own, and both see per release the people who listened, one real listen once per person (DESIGN §7.0.5, E83); nobody ever sees *who* follows or listens, and there is no comparison between bands.
    - No likes, reposts or reactions on posts and releases.
    - Finite pages: an agenda, a prikbord and a channel per band or musician.
    - An optional weekly digest; quiet hours on by default (23–9).
@@ -23,10 +23,10 @@ The social layer reuses existing parts: spaces between bands (with their request
 ## 4. Resolved conflicts
 
 - **Reach:** everything social is signed-in only; the public exceptions are the opt-in public band page and public musician page, with their feeds, and the public agenda (§6).
-- **Counts:** none in public and none between bands. The owner of a channel (a band's lids, or the musician) sees its own follower total, never who; plays stay hidden until they count honestly (E17). Earlier "a band does not get a follower number" is replaced by this (band leader's decision, 18 Dec 2026).
+- **Counts:** none in public and none between bands. The owner of a channel (a band's lids, or the musician) sees its own follower total, and the people who listened per release (one real listen once per person, E83), never who. Earlier "a band does not get a follower number" is replaced by this (band leader's decision, 18 Dec 2026).
 - **Posts and replies:** the band (or the musician) posts; any signed-in account replies at once, without a probation wait (links still wait). The owner switches replies off in one tap, hides a reply and blocks a person; *Melden* applies to every post, reply and release.
 - **Aanhang:** the pleinen are for musicians only (band leader's decision, 20 Dec 2026); aanhang with their Muzikantkaart on count as musicians. Aanhang sign up for events in their own category.
-- **Moderation:** reports go to `/beheer` → Meldingen with a moderator view, a statement of reasons per action (DSA notice-and-action) and a moderation log (DESIGN §10.5).
+- **Moderation:** reports go to `/beheer` → Meldingen with a moderator view, a statement of reasons per action (DSA notice-and-action) and a moderation log (DESIGN §10.5). A report about a plein reaches that plein's moderators too, who hide or take no action on the plein with a short guide pinned on top; unlawful content and under-16 stay with beheer. The admin chooses the Café's moderators (band leader's decision, 22 Dec 2026).
 - **Open jams vs probation:** accounts on probation may sign up for a jam, but the host approves them.
 
 ## 6. Decisions
@@ -36,7 +36,7 @@ The social layer reuses existing parts: spaces between bands (with their request
 - **Aanhang:** a core group, but the app is for musicians. Pleinen are for musicians only (no audience setting since 20 Dec 2026); aanhang sign up for events like anyone, shown in their own category.
 - **The social layer:** the trust layer (contact requests, person blocks, *Melden*, moderation, invite chain, 14-day probation; DESIGN §10.5; everyone is 16 or older, §10.5a), band pages and the Muzikantkaart, social events with open jams, and **pleinen** (signed-in channels by region, genre, instrument or topic; seeded by admins or proposed by bands; an owner band with 1–3 moderators; slow mode; DESIGN §10.4). Following a band or a musician is private: it feeds the person's own agenda, bell, digest and, when they switch it on, push and e-mail. The owner sees only the total.
 
-- **Publishing and following** (band leader's decisions, 18 Dec 2026; DESIGN §7.0.5). *Built:* a band's releases with their signed-in and public pages, player, download, embed and RSS feed; the signed-out notice form `/melden`; the band's channel with posts and replies; Volgen on band cards, releases and Muzikantkaarten with the bell, push, e-mail and digest lines; the band's own numbers for its lids (the follower total, never who; U29; plays hidden since E17). *Not built yet:* a musician's own recordings, releases and posts, the public musician page and the musician's own numbers. The decisions:
+- **Publishing and following** (band leader's decisions, 18 Dec 2026; DESIGN §7.0.5). *Built:* a band's releases with their signed-in and public pages, player, download, embed and RSS feed; the signed-out notice form `/melden`; the band's channel with posts and replies; Volgen on band cards, releases and Muzikantkaarten with the bell, push, e-mail and digest lines; the band's own numbers for its lids (the follower total, never who; U29; and per release the people who listened, E83). *Not built yet:* a musician's own recordings, releases and posts, the public musician page and the musician's own numbers. The decisions:
   - **A release** is one published take with a page of its own: title, cover, a short note, a player, a share link and, when public, an embed. A release of several takes (an EP, a live night) comes later.
   - **Audience per release:** the band's aanhang, everyone signed in on this server, or everyone (public). A musician's release is for everyone signed in or public.
   - **Covers** are released only to people signed in on this server, never public and never as a download. Public and download are for *eigen werk* only. The operator can switch covers off server-wide, and then a cover reaches at most the band's own aanhang.
@@ -54,7 +54,7 @@ The song, not the person, is the social object, and many real needs are band-int
 
 Decided and built:
 - **Repertoire:** opt-in per band, titles and artists only; other bands only ever get answers ("kent 9 van de 14"), never browse a list. See §8.4 and DESIGN §10.12.
-- **Band pot and shared costs:** a ledger only, no payments or payment links. Costs can be split across bands sharing a jam or a rehearsal room; shared rooms have their own calendar (DESIGN §10.6).
+- **Band pot, shared costs and Verrekenen:** a ledger only. Akkoord never processes a payment and carries no payment links. Each person has one running balance per band (gages, costs, the band's own outings and advances); *Verrekenen* suggests the fewest transfers or lets the balance run on, the transfer itself happens outside the app, and whoever receives it marks it *Betaald*. Costs can be split across bands sharing a jam or a rehearsal room; shared rooms have their own calendar (DESIGN §10.6).
 - **Transitions:** a line-up handover (*Overdracht*, oud-lid), a learning list for newcomers, *Rustend* / *Wekken* (a band rests read-only and can be woken), and versioned band agreements (DESIGN §10.2b).
 - **Removed:** a performing-rights setlist export and per-song credits and splits were built and then removed, since the band plays covers and its own songs.
 

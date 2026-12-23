@@ -131,7 +131,7 @@ type startLoop struct {
 	Next    *loopNext    `json:"next,omitempty"`
 	Calm    *loopCalm    `json:"calm,omitempty"`
 	cands   []loopNext
-	founded bool // the member founded this band in the last 30 days
+	founded bool // the member founded this band in the last founderDays days
 }
 
 // loopProposal: an open proposal of the band (from /api/threads).
@@ -657,6 +657,10 @@ func unitOf(n int, one, many string) string {
 	return many
 }
 
+// founderDays: a band its founder started this recently keeps its ghost loop
+// among the others (keepLoops). Begin hier has no such term (F16).
+const founderDays = 30
+
 // startLoop reads one band's facts for the member and adds its loop to the
 // page. Only for a band where the person plays (the caller checks the tier).
 func (s *server) startLoop(r *http.Request, b store.MyBand, o *startOut, now time.Time, tab bool, proposals []loopProposal) {
@@ -672,8 +676,8 @@ func (s *server) startLoop(r *http.Request, b store.MyBand, o *startOut, now tim
 	}
 	today := now.Format("2006-01-02")
 	if bf, err := s.st.Begin(r.Context(), b.ID, b.Member, member(r).Account, today); err == nil {
-		f.Newcomer = tab && o.Begin != nil && o.Begin.Kind == "newcomer" && o.Begin.Slug == b.Slug
-		f.Founder = tab && o.Begin != nil && o.Begin.Kind == "founder" && o.Begin.Slug == b.Slug
+		f.Newcomer = tab && o.Begin.newcomer() && o.Begin.Slug == b.Slug
+		f.Founder = tab && o.Begin != nil && o.Begin.Kind == "founder" && o.Begin.Open > 0 && o.Begin.Slug == b.Slug
 		founded = bf.Founder && bf.Tier == store.TierLid && now.Sub(bf.BandCreated) < founderDays*24*time.Hour
 		f.LastTake = bf.Take
 		if bf.Take == nil {
@@ -789,19 +793,4 @@ func loopAllDone(l *startLoop) *loopCalm {
 		}
 	}
 	return &loopCalm{Details: &startDetails{Kind: "done"}, Key: "Jouw volgende stap", Title: "Niets dat op je wacht"}
-}
-
-// keepLoops: the loops a page shows. A band with songs always; the empty
-// ghost line only when that band is the member's only band, or one they just
-// founded. The tab's band first; the others go behind its band switcher, so
-// a member of two bands gets one tile, never two tall ones.
-func keepLoops(loops []*startLoop, tab string, bands int) []*startLoop {
-	var out []*startLoop
-	for _, l := range loops {
-		if l.Mode != "ghost" || bands <= 1 || l.founded {
-			out = append(out, l)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Slug == tab && out[j].Slug != tab })
-	return out
 }

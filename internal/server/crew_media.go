@@ -150,7 +150,7 @@ func (s *server) renderCrewPlot(w http.ResponseWriter, r *http.Request, ws, even
 	}
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	io.WriteString(w, plotPage(band, plot, p.UpdatedAt))
+	io.WriteString(w, plotPage(s.pageText(r), nil, band, plot, p.UpdatedAt))
 }
 
 // Build a new view instead of blanking known notes. Every text field in a

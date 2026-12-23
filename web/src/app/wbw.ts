@@ -7,13 +7,16 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 //     across events and bands, the red flag with the fewest payments, the
 //     Betalingen (klopt / klopt niet) and the expenses I am in, and the same
 //     Uitgave form (slot 0) for a cost at no event or at one of the band's
-//     recent evenings, picked in the form.
+//     recent evenings, picked in the form. Its last line points to
+//     Ik → Invalwerk (invalwerk.ts), a dep's own jobs with fee and paid.
 // A ledger only: Akkoord moves no money and links no payment service. The
 // server decides who may see and tick whom (internal/store/wbw.go).
 
+import { payBoxHtml, noIbanHtml, askIbanHtml, PAY_CSS, type PayTo } from './ibanpure.ts';
+import { payCopyClick, decimalMark } from './paycopy.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { onLive } from './live.ts';
-import { esc, api, toast, arm, owner, tier } from './core.ts';
+import { esc, api, toast, arm, owner, tier, full } from './core.ts';
 import { icon } from './icons.ts';
 import { costNotice, warnCost } from './costnotice.ts';
 import { euro, parseEuro, eventCosts, type EventCosts } from './potmoney.ts';
@@ -25,15 +28,17 @@ interface Log { action: string; by: string; summary: string; at: number }
 export interface Expense {
   id: number; event?: number; session?: boolean; event_label: string; day: string; description: string; amount: number; mode: 'weights' | 'exact';
   payer: Person; created_by: string; updated_by?: string; deleted_by?: string; rev: number; parts: Part[]; log?: Log[];
-  mine: number; can_edit?: boolean; deleted?: boolean;
+  mine: number; can_edit?: boolean; deleted?: boolean; in_band?: string;
 }
 import { t as venueText } from './i18n.ts';
+import { mountGeldBands, geldCss } from './ikgeld.ts';
 interface EventPage extends EventCosts { venue?:{rev:number;room:string;amount:number}; event: number; label: string; me: number; candidates: Person[]; expenses: Expense[]; pot_band?: string }
 interface Evening { id: number; label: string; day: string }
 interface Payment { id: number; from: Person; to: Person; amount: number; note?: string; state: 'open' | 'klopt' | 'klopt_niet'; created_by: string; from_me: boolean; mine?: boolean; can_confirm?: boolean }
-interface Balance extends Person { balance: number; red?: boolean }
+interface Balance extends Person { balance: number; red?: boolean; pay_to?: PayTo; no_iban?: boolean }
 interface Suggestion { other: Person; from_me: boolean; amount: number }
-interface Overview { total: number; threshold: number; red?: boolean; people: Balance[]; suggestions: Suggestion[]; payments: Payment[]; expenses: Expense[] }
+interface BandStand { name: string; slug: string; balance: number }
+interface Overview { total: number; bands?: BandStand[]; threshold: number; red?: boolean; people: Balance[]; suggestions: Suggestion[]; payments: Payment[]; expenses: Expense[]; ask_iban?: boolean }
 
 const who = (p: Person) => p.band ? `${esc(p.name)} <span class="small">· ${esc(p.band)}</span>` : esc(p.name);
 const whoTxt = (p: Person) => [p.name,p.band].filter(Boolean).join(" · ");
@@ -42,7 +47,7 @@ const plain = (c: number) => euro(c).replace('€ ', '');
 const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
 function css() {
-  if (!document.getElementById('wbwCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'wbwCss', textContent: CSS }));
+  if (!document.getElementById('wbwCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'wbwCss', textContent: CSS + geldCss }));
 }
 
 // ======================================================================
@@ -94,6 +99,8 @@ async function loadSlot(el: HTMLElement, id: number) {
   const who=slotOwner();
   const st0 = slots.get(id);
   const free = !id && !st0?.ev;
+  // A cost at no event is for lids and invallers (wbw.go wbwFree): for anyone else the slot stays hidden, unasked.
+  if (!id && !full()) { el.hidden = true; return }
   const r = await api<EventPage & { events?: Evening[]; today?: string }>('GET', free ? '/api/wbw/free' : slotURL(id, st0), undefined, true);
   if(who!==slotOwner()||!el.isConnected||(!id&&r.ok&&r.j.event!==(slots.get(id)?.ev??0)))return;
   const st = slots.get(id) ?? { page: null, form: null };
@@ -120,13 +127,13 @@ function drawSlot(el: HTMLElement, id: number) {
   const booked=(p.pot_costs??[]).map(cost=>`<li class="wbwx" data-booked="${cost.id}">
     <div class="wbwline"><b class="wbwdesc">${esc(cost.description||'Bandkosten')}</b>
       <span class="wbwamt">${euro(cost.amount)}</span></div>
-    <div class="small">${uiText('uiBand.betaaldDoor2')} ${esc(cost.payer)} · <a href="/band/pot">${icon('check')} in de pot</a></div>
+    <div class="small">${uiText('uiBand.betaaldDoor2')} ${esc(cost.payer)} · <a href="/band/geld">${icon('check')} in de pot</a></div>
   </li>`);
   el.innerHTML = `<${h}>${icon('euro')} ${uiText('uiLiedjes.kosten')}</${h}>
     ${p.expenses.length||booked.length ? `<ul class="wbwlist">${p.expenses.map(x => expenseHtml(x, st.open === x.id)).join('')}${booked.join('')}</ul>` : `<p class="small wbwnone">${uiText('uiBand.nogGeenKostenIngevuld')}</p>`}
     ${p.venue && !st.form ? `<button class="sm" data-w="venue">${venueText('venue.cost')} · ${plain(p.venue.amount)}</button>` : ''}
     ${p.pot_band && !st.form ? `<p class="small">${uiText('uiBand.boekBandkostenInDePot')}</p>` : ''}
-    ${st.form ? formHtml(p, st.form) : `<div class="row"><button class="sm" data-w="new">${icon('plus')} ${uiText('uiBand.uitgave')}</button><a class="btn sm" href="/ik/wiebetaaldwat">${icon('euro')} ${uiText('uiBand.mijnSaldo')}</a></div>`}`;
+    ${st.form ? formHtml(p, st.form) : `<div class="row"><button class="sm" data-w="new">${icon('plus')} ${uiText('uiBand.uitgave')}</button><a class="btn sm" href="/ik/geld">${icon('euro')} ${uiText('uiBand.mijnSaldo')}</a></div>`}`;
   if (st.form) syncForm(el, p, st.form);
 }
 
@@ -140,13 +147,19 @@ export function expenseHtml(x: Expense, open = false, withEvent = false) {
   return `<li data-x="${x.id}" class="wbwx${x.deleted ? ' wbwdel' : ''}"><div class="wbwline"><b class="wbwdesc">${esc(x.description)}</b><span class="wbwamt">${euro(x.amount)}</span></div>
     <div class="small">${meta.join(' · ')}</div>
     <div class="wbwparts small">${partsLine(x)}</div>
+    ${x.in_band && !x.deleted ? `<div class="small wbwnote" data-inband>${icon('euro')} ${uiText('settle.inBand', { band: esc(x.in_band) })}</div>` : ''}
     ${x.deleted ? `<div class="small wbwnote">${icon('x')} ${uiText('uiBand.weggehaaldDoor')} ${esc(x.deleted_by ?? '')}</div>` : x.updated_by ? `<div class="small wbwnote">${icon('pencil')} ${uiText('uiBand.aangepastDoor')} ${esc(x.updated_by)}</div>` : ''}
     ${!withEvent ? `<div class="row wbwact">${x.can_edit ? `<button class="sm" data-w="edit">${icon('pencil')} ${uiText('set.change')}</button><button class="sm" data-w="del">${uiText('firstbook.remove')}</button>` : ''}${x.log?.length ? `<button class="sm" data-w="log" aria-expanded="${open}">${icon('list')} ${uiText('uiLiedjes.geschiedenis')}</button>` : ''}</div>
     ${open && x.log ? `<ul class="wbwlog small">${x.log.map(l => `<li>${new Date(l.at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: ${esc(l.action)} door ${esc(l.by)} (${esc(l.summary)})</li>`).join('')}</ul>` : ''}` : ''}</li>`;
 }
 
+/** A band's own evening (I09): everyone who can share the cost plays in that band, so a cost is
+ *  one balance, the band's Geld; no choice between the pot and Wie betaalde wat. With guests
+ *  from elsewhere (a jam) the choice stays: their share is between people. */
+const onlyBand = (p: EventPage) => !!p.pot_band && p.candidates.length > 0 && p.candidates.every(c => c.band === p.pot_band);
+
 function newForm(p: EventPage, x?: Expense, keep?: FormState): FormState {
-  const f: FormState = { description: x?.description ?? keep?.description ?? '', amount: x ? plain(x.amount) : keep?.amount ?? '', payer: x?.payer.member ?? p.me, pot: !!keep?.pot&&!!p.pot_band,
+  const f: FormState = { description: x?.description ?? keep?.description ?? '', amount: x ? plain(x.amount) : keep?.amount ?? '', payer: x?.payer.member ?? p.me, pot: !!p.pot_band&&!x&&(onlyBand(p)||!!keep?.pot),
     mode: x?.mode ?? keep?.mode ?? 'weights', on: {}, w: {}, exact: {}, id: x?.id, rev: x?.rev, day: keep?.day };
   for (const c of people(p, x)) {
     const part = x?.parts.find(q => q.member === c.member);
@@ -178,7 +191,7 @@ function formHtml(p: EventPage, f: FormState, st?: Slot) {
       <label class="field">${uiText('uiBand.bedrag')} <input name="amount" inputmode="decimal" required value="${esc(f.amount)}" placeholder="0,00"></label>
       <label class="field">${uiText('uiBand.betaaldDoor2')} <select name="payer">${ppl.map(c => `<option value="${c.member}"${c.member === f.payer ? ' selected' : ''}>${esc(whoTxt(c))}${c.member === p.me ? ` ${uiText('firstcard.me')}` : ''}</option>`).join('')}</select></label>
     </div>
-    ${p.pot_band && !f.id ? `<fieldset class="wbwroute"><legend>${uiText('uiBand.waarHoortDezeUitgave')}</legend>
+    ${p.pot_band && !f.id && onlyBand(p) ? `<p class="small" data-pot-only>${uiText('uiBand.dePotVan')} ${esc(p.pot_band)} ${uiText('uiBand.betaaltDeVoorgeschotenKostenTerug')}</p>` : p.pot_band && !f.id ? `<fieldset class="wbwroute"><legend>${uiText('uiBand.waarHoortDezeUitgave')}</legend>
       <label><input type="radio" name="pot" value="0" ${!f.pot?'checked':''}><span>Voorschot · Wie betaalde wat
       <small>${uiText('uiBand.verdeelDeRekeningMetDe')}</small></span></label>
       <label><input type="radio" name="pot" value="1" ${f.pot?'checked':''}><span>Bandkosten · Pot
@@ -313,7 +326,7 @@ function bindSlot(el: HTMLElement, id: number) {
       } break;
       case 'edit': if (x) { s.form = newForm(s.page, x); drawSlot(el, id); el.querySelector('.wbwform')?.scrollIntoView({ block: 'nearest' }) } break;
       case 'log': if (x) { s.open = s.open === x.id ? undefined : x.id; drawSlot(el, id) } break;
-      case 'del': if (x) arm(b, 'Echt weghalen?', async () => {
+      case 'del': if (x) arm(b, uiText('uiBand.echtWeghalen'), async () => {
         const r = await api('DELETE', `/api/wbw/expenses/${x.id}`);
         if (r.ok) { toast(uiText('uiBand.weggehaaldHetTeltNietMeer'), 3000); await loadSlot(el, id); el.dispatchEvent(new Event('expensechange',{bubbles:true})) } else toast(uiText('uiBand.weghalenLukteNiet'), 4000, 'shake');
       }); break;
@@ -371,7 +384,8 @@ function balRow(b: Balance, max: number) {
     <span class="wbwbar" aria-hidden="true"><span class="wbwbarl">${b.balance < 0 ? `<i style="width:${pct}%"></i>` : ''}</span><span class="wbwbarr">${b.balance > 0 ? `<i style="width:${pct}%"></i>` : ''}</span></span>
     <span class="wbwsay">${balText(b.balance)}</span>
     ${b.red ? `<span class="wbwflag">${icon('flag')} ${uiText('uiBand.verInHetRoodBij')}</span>` : ''}
-    <button class="sm" data-w="fill" data-other="${b.member}" data-ipay="${b.balance < 0 ? 1 : 0}" data-amount="${Math.abs(b.balance)}">${uiText('uiBand.betalingInvullen')}</button></li>`;
+    <button class="sm" data-w="fill" data-other="${b.member}" data-ipay="${b.balance < 0 ? 1 : 0}" data-amount="${Math.abs(b.balance)}">${uiText('uiBand.betalingInvullen')}</button>
+    ${b.balance < 0 && b.pay_to ? payBoxHtml(b.pay_to, b.name, -b.balance, uiText('iban.descWbw'), decimalMark()) : b.balance < 0 && b.no_iban ? noIbanHtml(b.name) : ''}</li>`;
 }
 
 /** Draw Ik → Wie betaalde wat into el. */
@@ -398,7 +412,8 @@ function drawIk() {
   const mineSug = o.suggestions.filter(s => s.from_me), theirSug = o.suggestions.filter(s => !s.from_me);
   const sugBtn = (s: Suggestion) => `<button class="sm" data-w="fill" data-other="${s.other.member}" data-ipay="${s.from_me ? 1 : 0}" data-amount="${s.amount}">${icon('check')} ${uiText('uiBand.betalingInvullen')}</button>`;
   const pending = o.payments.filter(p => p.can_confirm && p.state === 'open');
-  const quits = o.total === 0 && !o.people.length;
+  const bands = o.bands ?? [];
+  const quits = o.total === 0 && !o.people.length && !bands.length;
   const max = Math.max(0, ...o.people.map(b => Math.abs(b.balance)));
   el.innerHTML = `<h2>${uiText('ik.tabWbw')}</h2>
     <p class="small">${uiText('uiBand.watJeVoorAnderenVoorschoot')} <b>${uiText('uiLiedjes.kosten')}</b> ${uiText('uiBand.sessiesOfSceneEenNotitie')}</p>
@@ -408,6 +423,7 @@ function drawIk() {
         <ul class="wbwsug">${mineSug.map(s => `<li><span>${uiText('uiBand.jijBetaalt')} <b>${euro(s.amount)}</b> ${uiText('uiOverleg.aan')} ${esc(whoTxt(s.other))}</span> ${sugBtn(s)}</li>`).join('')}</ul></div></div>` : ''}
       ${o.people.length ? `<div class="wbwaxis small" aria-hidden="true"><span>${uiText('uiBand.jijGeeft')}</span><span>${uiText('uiBand.jijKrijgt')}</span></div><ul class="wbwbal" id="wbwPeople">${o.people.map(b => balRow(b, max)).join('')}</ul>` : ''}
       ${theirSug.length ? `<p class="small">${uiText('uiBand.wieBijJouVerIn')}</p>` : ''}
+      ${o.ask_iban ? askIbanHtml() : ''}
     </section>`}
     ${freeSlot()}
     ${pending.length ? `<section class="wbwcard" id="wbwConfirm"><h3>${icon('bell')} ${uiText('uiBand.kloptDit')}</h3><ul class="wbwpays">${pending.map(payHtml).join('')}</ul></section>` : ''}
@@ -419,7 +435,9 @@ function drawIk() {
       ${o.expenses.length ? `<ul class="wbwlist">${o.expenses.map(x => expenseHtml(x, false, true)).join('')}</ul>` : `<p class="small">${uiText('uiBand.nogGeenUitgavenMetJou')}</p>`}</section>
     ${o.lid ? `<details class="wbwcard wbwwide" id="wbwRedSet"><summary>${uiText('uiBand.rodeVlagVoor')} ${esc(o.band)}: vanaf ${euro(o.threshold)}</summary>
       <form id="wbwRedForm" class="row"><label class="small">${uiText('uiBand.vanaf')} <input name="cents" inputmode="decimal" value="${plain(o.threshold)}" size="8"></label><button class="sm">${uiText('firstday.save')}</button>
-      <span class="small">${uiText('uiBand.ledenVan')} ${esc(o.band)} ${uiText('uiBand.zienEenRodeVlagAls')}</span></form></details>` : ''}`;
+      <span class="small">${uiText('uiBand.ledenVan')} ${esc(o.band)} ${uiText('uiBand.zienEenRodeVlagAls')}</span></form></details>` : ''}
+    <p class="small wbwwide" id="wbwDeps">${icon('card')} ${uiText('dep.fromWbw')} <a href="/ik/invalwerk">${uiText('dep.title')} ›</a></p>`;
+  mountGeldBands(el);
   fillCosts(el);
 }
 
@@ -445,6 +463,7 @@ function payHtml(p: Payment) {
 }
 
 function bindIk(el: HTMLElement) {
+  el.addEventListener('click', e => { void payCopyClick(e) });
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-w]');
     if (!b) return;
@@ -461,7 +480,7 @@ function bindIk(el: HTMLElement) {
         if (r.ok) { toast(b.dataset.w === 'klopt' ? uiText('agenda.confirmDone') : uiText('uiBand.genoteerdHetTeltNietMee'), 4000); await showWbw(el) } else toast(uiText('firstsub.failed'), 4000, 'shake');
         break;
       }
-      case 'unpay': arm(b, 'Echt weghalen?', async () => { const r = await api('DELETE', `/api/wbw/payments/${pay}`); if (r.ok) await showWbw(el) }); break;
+      case 'unpay': arm(b, uiText('uiBand.echtWeghalen'), async () => { const r = await api('DELETE', `/api/wbw/payments/${pay}`); if (r.ok) await showWbw(el) }); break;
     }
   });
   el.addEventListener('change', e => {
@@ -490,6 +509,9 @@ function bindIk(el: HTMLElement) {
 }
 
 const CSS = `
+${PAY_CSS}
+.wbwbal li .paybox,.wbwbal li .paynone{grid-column:1/-1}.wbwbal .paybox span,.wbwbal .paynone{white-space:normal}
+#wbwBands h4{margin:8px 0 4px}.wbwbands{list-style:none;margin:0;padding:0;display:grid;gap:8px}.wbwbands li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
 .wbwcosts{display:grid;gap:8px;align-content:start}
 .wbwcosts>h3,.wbwcosts>h4{margin:0;display:flex;gap:6px;align-items:center}.wbwcosts>h4{font-size:14px}
 .wbwcosts h3 .small,.wbwcosts h4 .small{font-weight:400}

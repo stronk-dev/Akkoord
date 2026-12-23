@@ -6,6 +6,7 @@ import { t as uiText } from './i18n.ts';
 // every control asks may(rule) (core.ts, re-exported here):
 //   - muziek (lid, invaller): full musical access;
 //   - oefenruimte (lid, invaller): booking a slot in the shared rehearsal room;
+//   - lesbrief (lid, coach): a Lesbrief link of a set for pupils;
 //   - bandnaam, bandagenda, beheer (lid): the band name and logo, the band's
 //     calendar feed, and all other band management.
 // Beyond that this module only shapes the shell:
@@ -29,16 +30,17 @@ import { t as uiText } from './i18n.ts';
 //     (Opnames), the other of Scene and Oefenen, and Band; aanhang
 //     Vandaag, Agenda, Opnames, Overleg and Scene, without Meer. The third
 //     slot is the account's choice (settings.bar3, under Meer "… in de balk
-//     zetten" or Ik → Instellingen), by default Scene, and Oefenen for an
-//     invaller. Ik is the avatar, Grepen is reached from the song and from
+//     zetten" or Ik → Instellingen), by default Automatisch (E51): Oefenen,
+//     or the Scene for someone who opens it on most days (bar3pure.ts). Ik is the avatar, Grepen is reached from the song and from
 //     Oefenen. Meer gets a dot when a tab inside it has a badge, and an
 //     invaller's Oefenen counts the leerlijst songs to go (a dot on Meer when
 //     Oefenen sits there);
 //   - a badge counts only what needs you (open answers in the planner),
 //     never changes since your last visit;
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, esc, here, may, on, tier, toast, bar3, type Me, type Tier } from './core.ts';
+import { $, api, app, esc, here, may, on, tier, toast, bar3, settings, account, setSetting, type Me, type Tier } from './core.ts';
 import { showGeweest } from './sessies.ts';
+import { settingsReady } from './prefs.ts';
 import { deMaat, maatRange, positionMaat } from './demaat.ts';
 export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
@@ -63,12 +65,15 @@ const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(
 
 /** Views aanhang may open; anything else goes to Overleg (a planner link to Agenda). */
 export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
-  if (!app.me || v === 'live' || v === 'beheer' || v === 'aanvragen' || v === 'aanhang' || v === 'over' || v === 'avond' || v === 'bemiddeling') return v; // the account's, not the band's (the server checks)
+  if (!app.me || v === 'live' || v === 'beheer' || v === 'aanvragen' || v === 'aanhang' || v === 'over' || v === 'avond' || v === 'bemiddeling' || v === 'hulp') return v; // the account's, not the band's (the server checks)
   const t = tier();
   // geen: the no-band start page (Vandaag), Ik and their own Gesprekken; ever let in, also Scene (the home, UX §4q3).
   if (t === 'geen') return v === 'ik' || v === 'overleg' || v === 'vandaag' || (v === 'scene' && !!app.me.home) ? v : 'vandaag' as V;
   if (t === 'wacht') return v === 'ik' ? v : 'wacht';
   if (t === 'oud-lid') return v === 'ik' || v === 'scene' || v === 'overleg' || v === 'vandaag' ? v : 'afscheid';
+  // The farewell folder is a former member's page (GET /api/afscheid answers 404 to anyone else):
+  // a lid, invaller or aanhang opening an old /afscheid link lands on Vandaag.
+  if (v === 'afscheid') return 'vandaag' as V;
   if (t === 'aanhang') {
     if (v === 'planner' || v === 'repetitie') return 'agenda';
     return ['vandaag', 'overleg', 'scene', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';
@@ -93,9 +98,9 @@ const answerWord = (a: string) => t(ANSWERS.find(x => x[0] === a)?.[1] ?? 'agend
  *  Planner), Geweest (the past evenings, K27) and Setlijsten. The views keep
  *  their own URLs; this strip switches between them on a phone, and on the
  *  wide screen in Agenda and Maand (without Setlijsten, which the rail has). */
-export function agendaTabs(active: 'komend' | 'maand' | 'geweest' | 'sets') {
+export function agendaTabs(active: 'komend' | 'week' | 'maand' | 'geweest' | 'sets') {
   const tab = (k: typeof active, href: string, label: string) => `<a href="${href}" data-agseg="${k}" role="tab" aria-selected="${k === active}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
-  return `<nav class="agseg" role="tablist" aria-label="${esc(t('rail.agenda'))}">${tab('komend', '/agenda', t('agenda.upcoming'))}${tab('maand', '/planner', t('agenda.month'))}${tab('geweest', '/agenda/geweest', t('agenda.past'))}${tab('sets', '/setlijsten', t('rail.setlijsten'))}</nav>`;
+  return `<nav class="agseg" role="tablist" aria-label="${esc(t('rail.agenda'))}">${tab('komend', '/agenda', t('agenda.upcoming'))}${tab('week', '/planner/week', t('agenda.week'))}${tab('maand', '/planner', t('agenda.month'))}${tab('geweest', '/agenda/geweest', t('agenda.past'))}${tab('sets', '/setlijsten', t('rail.setlijsten'))}</nav>`;
 }
 
 /** Fill `box` with the agenda tab strip and `rest`. An unchanged strip
@@ -222,6 +227,7 @@ async function showBandAgenda(tick?: Set<string>) {
     const needsAnswer = !ans && asking.has(k);
     const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${via.has(k) ? ` · <span class="agvia">${esc(t('avfor.via', { name: via.get(k) || t('firstday.theBand') }))}</span>` : ''}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>` : '';
     const answer = `<a class="btn sm aganswer${needsAnswer ? ' agopen' : ''}" href="${answerPath(e.day,e.id)}" aria-label="${esc(t('agenda.answerLink') + ' ' + when)}">${needsAnswer ? icon('open') : icon('calendar')} ${esc(t(needsAnswer ? 'agenda.yourAnswer' : 'agenda.answerLink'))}</a>`;
+    // Klopt nog has one place, on top of Komend (#agStill, I09): a row only says what you answered and when.
     const still = ans && hand ? `<button type="button" class="sm agstill${old ? ' pri' : ''}" data-still="${e.day}|${e.part}|${ans}" aria-label="${esc(t('agenda.stillAria', { what: `${longDay(e.day)}, ${answerWord(ans)}` }))}">${icon('check')} ${esc(t('agenda.still'))}</button>` : '';
     // Bevestigen in sight (band leader, 20 Dec 2026): an open date is confirmed here in one tap; a confirmed one says by whom.
     const conf2 = e.state === 'voorstel' || e.state === 'optie'
@@ -234,7 +240,7 @@ async function showBandAgenda(tick?: Set<string>) {
           <span class="small">${esc(time)}</span>${e.kind === 'repetitie' && exceptions.has(e.id) ? `<strong class="small">${esc(t('agenda.exception'))}</strong>` : ''}${load ? `<span class="small agload">${esc(load)}</span>` : ''}</div>
         ${lineup(e)}
       </a>${set || learn ? `<div class="agpack">${set}${learn}</div>` : ''}
-      <div class="agacts">${you}${answer}${still}${conf2}</div></li>`;
+      <div class="agacts">${you}${answer}${conf2}</div></li>`;
   };
   const month = new Intl.DateTimeFormat(locale(), {month:'long',year:'numeric'});
   let current = '';
@@ -339,12 +345,12 @@ export async function showAgenda() {
 /** The waiting screen: in the band, but a second lid has not approved yet. */
 export async function showWait() {
   document.title = t('wait.docTitle');
-  if (tier() === 'geen') { // signed in, in no band: Ik, and how to get back
+  if (tier() === 'geen') { // signed in, in no band: Vandaag, Ik, and how to get back
     $('waitWrap').innerHTML = `<akkoord-mascot follow></akkoord-mascot>
       <h2 id="waitTitle" data-none>${t('wait.noneTitle')}</h2>
       <p>${t('wait.noneBody')}</p>
       <p class="small" id="waitBack">${t('wait.noneBack')}</p>
-      <p><a class="btn pri" href="/ik" id="waitIk">${uiText('rail.ik')}</a></p>`;
+      <p><a class="btn pri" href="/" id="waitHome">${uiText('rail.vandaag')}</a> <a class="btn" href="/ik" id="waitIk">${uiText('rail.ik')}</a></p>`;
     return;
   }
   const r = await api<{ tier: Tier; asker?: string; via?: string }[]>('GET', '/api/approvals');
@@ -383,7 +389,7 @@ async function learnBadge() {
   const b = $('learnBadge');
   if (!['lid', 'invaller'].includes(tier())) { b.hidden = true; return }
   const r = await api<{ items?: { done: boolean }[] }>('GET', '/api/leerlijst', undefined, true);
-  const n = r.ok ? (r.j.items ?? []).filter(i => !i.done).length : 0;
+  const n = r.ok ? (r.j?.items ?? []).filter(i => !i.done).length : 0; // null: no list
   b.hidden = !n; b.textContent = String(n);
 }
 
@@ -418,6 +424,21 @@ function moreDot() {
   on('settings', () => requestAnimationFrame(() => { draw(); more.classList.toggle('on', moreTabs().some(a => a.classList.contains('on'))) }));
 }
 
+/** Automatisch moved the phone bar's third slot (E51): say so once, on a phone, with where the other went.
+ *  Before E51 a lid's slot was the Scene: someone who used the Scene then is told it moved under Meer;
+ *  someone who never opened it has nothing to look for, and nothing is said. */
+const SCENE_MEMO = ['sceneWelcome', 'prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'listeningFilter', 'topicMine', 'sceneEverywhere', 'musiciansView', 'bandsView'];
+async function sayBar3Moved() {
+  if (!app.me || settings.bar3 || !['lid', 'invaller'].includes(tier()) || !matchMedia('(max-width:700px)').matches) return;
+  await settingsReady(); // on a new device: the account's days first, not this device's empty ones
+  if (!app.me || settings.bar3) return;
+  // What the bar showed last: recorded once something was said, else Oefenen, or the Scene for a lid who used it before E51.
+  const now = bar3(), was = settings.bar3Shown || (tier() === 'lid' && SCENE_MEMO.some(k => k in account) ? 'scene' : 'oefenen');
+  if (now === was) return;
+  setSetting('bar3Shown', now);
+  toast(t('rail.autoMoved', { name: t('rail.' + now), other: t('rail.' + was) }), 8000, 'nod');
+}
+
 /** My tier may have changed (a lid changed it, or approved me): reload into the new shape. */
 async function recheck() {
   const was = app.me?.tier;
@@ -431,9 +452,10 @@ export function initTiers() {
     document.body.dataset.tier = app.me ? tier() : '';
     document.body.toggleAttribute('data-home', !!app.me?.home);
     document.body.dataset.bar3 = bar3();
+    sayBar3Moved();
     learnBadge();
   });
-  on('settings', () => { if (document.body.dataset.bar3 !== bar3()) document.body.dataset.bar3 = bar3() });
+  on('settings', () => { if (document.body.dataset.bar3 !== bar3()) document.body.dataset.bar3 = bar3(); sayBar3Moved() });
   moreDot();
   onLive(e => {
     if (e.type !== 'changed') return;

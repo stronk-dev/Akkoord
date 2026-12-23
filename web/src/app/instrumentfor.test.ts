@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { instrumentFor, sheetParts, profileInstruments, type PartLite } from './instrumentfor.ts';
+import { instrumentFor, sheetParts, profileInstruments, ownInstrument, type PartLite } from './instrumentfor.ts';
 
 const part = (label: string, instrument: string, ids: number[], offer = false): PartLite =>
   ({ label, instrument, state: ids.length ? 'assigned' : 'open', players: ids.map(id => ({ id, offer })) });
@@ -52,4 +52,18 @@ test('a stand-in sees their own instrument even if only drums have an assignment
   assert.deepEqual(sheetParts(BRAM, lineup, {}, 'toetsen').mine, ['toetsen']);
   assert.deepEqual(sheetParts(BRAM, lineup, {}, 'all').mine, []);
   assert.equal(sheetParts(BRAM, lineup, {}).fallback, true);
+});
+
+test('asked once (P0-30): the grips follow the fixed role, then the card, unless chosen for this band', () => {
+  const own = (p: Parameters<typeof ownInstrument>[0]) => { const o = ownInstrument(p); return [o.inst?.id, o.source] };
+  assert.deepEqual(own({}), [undefined, 'none'], 'nothing answered: no guitar presented as a fact');
+  assert.deepEqual(own({ usual: ['bas'], account: 'guitar' }), ['bass', 'roles'], 'Vast: bas beats an older account choice');
+  assert.deepEqual(own({ usual: ['zang', 'basgitaar'] }), ['bass', 'roles']);
+  assert.deepEqual(own({ card: ['ukelele', 'zang'] }), ['ukulele', 'card'], 'no band: the card is the answer');
+  assert.deepEqual(own({ usual: ['bas'], card: ['gitaar'] }), ['bass', 'roles'], 'the band role first, the card after');
+  assert.deepEqual(own({ band: 'guitar7', usual: ['bas'] }), ['guitar7', 'chosen'], 'a choice for this band overrides');
+  assert.deepEqual(own({ usual: ['zang'], account: 'guitar' }), ['guitar', 'account'], 'a singer keeps an own earlier choice');
+  // The sheet uses the same answer: a card-only bassist gets bass grips.
+  assert.deepEqual(pick(instrumentFor(BRAM, null, { card: ['bas'], account: 'guitar' })), ['bass', 'band']);
+  assert.deepEqual(profileInstruments({ card: ['contrabas'] }), ['contrabas']);
 });

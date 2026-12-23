@@ -1,14 +1,14 @@
 import { t as uiText } from './i18n.ts';
 // The band shell owns the lease and the opt-in. Podium only supplies
 // position and rendering callbacks while this device is reading there.
-import { $, api, app, modal, esc, bp, clientId, full, here, menu, nav, on, owner, toast, type CtxItem } from './core.ts';
+import { $, api, app, modal, esc, bp, clientId, full, here, menu, nav, on, owner, toast, actToast, stageToast, type CtxItem } from './core.ts';
 import { onLive, onLiveOpen, relay, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation, withholdPresence } from './live.ts';
 import { withPanes, followLayout, followPositions, resetPanes, watchPanes } from './sessionpanes.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
 import { liveEntries, liveSong, setBusy, setPoint, showSetPoint } from './setlists.ts';
-import { playSet, songBusy, closeStage, presentSong, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, lookAtInk, visibleUnits, screensChanged, stageRoleChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
+import { playSet, songBusy, closeStage, presentSong, stageChoice, stageToSong, stageHasSong, offerShare, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, lookAtInk, visibleUnits, screensChanged, stageRoleChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
 import { recordingBusy,recordingPoint,showRecordingPoint,clearRecordingPoint } from './recordings.ts';
-import { clockAnchor } from './stagepack.ts';
+import { clockAnchor, stageLocked } from './stagepack.ts';
 import { sharedCollection } from './grepen.ts';
 import { plannerBusy, plannerDay } from './planner.ts';
 import { rehearsalBusy } from './repetitie.ts';
@@ -17,8 +17,9 @@ import { playbackOwner } from './playback.ts';
 import { localSources, sessionPlayback, soundToPause } from './follow.ts';
 import { recorderBusy } from './recrecord.ts';
 import { objectSession } from './objectpage.ts';
-import { t } from './i18n.ts';
+import { t, locale } from './i18n.ts';
 import { inkSession, inkDrawing, showsInkSong } from './ink.ts';
+import { samenPadItem } from './kladblok.ts';
 
 /** A joined screen as the server keeps it for the leader (song/chunks.ts Screen). */
 export interface SessionScreen {member:number; w:number; h:number; k:number; m:number; cw:number; d:number; seq?:number; visible?:string}
@@ -98,6 +99,7 @@ function blocked(d?:Destination){
 function paint(){
   const b=button(), s=current();
   b.hidden=!active();
+  if(b.hidden)paintShare();
   const group=$('samenGroup');
   if(!$('stage').hidden){
     const row=mode==='watch'&&!sessions.length?$('stageExtras'):$('stageStatus');
@@ -134,6 +136,7 @@ function paint(){
   if(startHere())b.dataset.tip=uiText('uiBand.deBandVolgtJouwBlad');else delete b.dataset.tip;
   b.dataset.private=String(!!detail);
   $('samenResume').hidden=!resume;
+  paintShare();
   if(mode==='paused'&&online()){b.textContent='▾';b.setAttribute('aria-label',uiText('uiBand.samenMeerOpties'))}
 }
 /** On Podium, with nobody leading: the first tap on Samen starts leading this page (P54b), no menu in between. */
@@ -145,6 +148,9 @@ function openControl(anchor:HTMLElement){
   }
   const s=current(), d=local();
   const items:CtxItem[]=[];
+  // The evening's kladblok first, for who leads and who follows: following goes on while typing.
+  const pad=samenPadItem();
+  if(pad)items.push(pad,'-');
   if(!online()) items.push({label:uiText('uiBand.geenVerbinding')});
   if(s&&mode==='lead'){
     items.push({label:`${uiText('uiBand.jijLeidt')} `+describe(s.target)});
@@ -179,6 +185,8 @@ function openControl(anchor:HTMLElement){
   if(s&&mode!=='paused'&&(reading?.song||(reading?.id && !$('stage').querySelector('.ak-pause'))||d?.view==='song')){
     items.push({label:uiText('uiBand.meespelenHier'),hint:uiText('uiBand.geluidsbronKiezenOpDitApparaat'),icon:'listen',run:localSources});
   }
+  const choice=shareable();
+  if(choice)items.push({label:uiText('uiBand.deelDitNummer'),hint:uiText('uiBand.deelDitNummerHint'),icon:'share',off:!online(),run:()=>void shareSong(choice)});
   if(s)items.push({label:s.followers?.length?`${uiText('uiBand.volgen')} `+s.followers.map(name).join(', '):uiText('uiBand.nogGeenVolgers')});
   if(mode!=='lead'&&online()){
     for(const l of sessions){
@@ -193,6 +201,69 @@ function openControl(anchor:HTMLElement){
   const people=presenceItems();
   if(people.length)items.push('-',...people);
   menu(anchor,items,uiText('setlist.together'),'end');
+}
+// ---------- Deel dit nummer (docs/UX.md, "Samen"; P0-64) ----------
+// One light action: the band's song on screen opens on every other device of
+// the band with Akkoord open, and nobody follows afterwards. Leading or
+// following a session already shares the song; there it is not offered.
+interface Choice {id:number; version?:number; title?:string}
+function shareable():Choice|undefined{
+  if(!active()||mode==='lead'||mode==='follow')return;
+  const podium=stageChoice();
+  if(podium)return podium;
+  if(!$('stage').hidden)return;
+  const d=destination(here(),location.search), sheet=sheetSelection();
+  if((d?.view==='song'||d?.view==='liedjes')&&sheet&&!songBusy())return sheet;
+}
+function paintShare(){
+  const b=document.getElementById('stageShare') as HTMLButtonElement|null;
+  if(!b)return;
+  b.hidden=!active()||mode==='lead'||mode==='follow'||$('stage').hidden;
+  b.disabled=!online();
+}
+// On Podium a notice goes to its status row at once (an ordinary toast waits until Podium closes).
+const say=(msg:string,ms:number,mood?:'nod'|'shake')=>$('stage').hidden?toast(msg,ms,mood):stageToast(msg,ms,mood);
+const offer=(msg:string,acts:{label:string;icon?:string;run:()=>unknown}[],ms:number)=>actToast(msg,acts,ms,undefined,!$('stage').hidden);
+let sharing=false;
+async function shareSong(c:Choice){
+  if(sharing)return;
+  if(!online()){say(uiText('uiBand.geenVerbinding'),3000);return}
+  sharing=true;
+  try{
+    const r=await api<{members:string[];devices:number;title:string}>('POST','/api/live',{data:{kind:'song-share',song:c.id,version:c.version||undefined}},true);
+    if(!r.ok){say(uiText('uiBand.delenLuktNiet'),5000,'shake');return}
+    const title=r.j.title||c.title||'';
+    const who=[...r.j.members,...(r.j.devices?[uiText('uiBand.jeAndereScherm')]:[])];
+    if(!who.length){say(t('uiBand.niemandOnline',{title}),6000);return}
+    say(t('uiBand.staatOpenBij',{title,names:new Intl.ListFormat(locale(),{type:'conjunction'}).format(who)}),5000,'nod');
+  }finally{sharing=false}
+}
+// Received: open the song unless this device is busy with something of its
+// own (editing, recording, a dialog, its own player) or in a session or set
+// that would lose its place; then one tap opens it. Nothing follows after.
+function received(by:string,c:Choice&{song?:number}){
+  const id=Number(c?.song), version=Number(c?.version)||undefined, title=String(c?.title||'');
+  if(!(id>0))return;
+  const same=(x?:Choice)=>!!x&&x.id===id&&(x.version||undefined)===version;
+  const podium=stageChoice();
+  if(same(podium)||(!podium&&$('stage').hidden&&same(sheetSelection()))){say(t('uiBand.deeltNummer',{name:by,title}),4000);return}
+  const open=async()=>{
+    if(!$('stage').hidden){
+      if(stageToSong(id,version))return;
+      const entry=await liveSong(id,version);
+      if(entry)presentSong(entry,true);else say(uiText('uiBand.delenLuktNiet'),4000);
+      return;
+    }
+    nav(readPath({view:'song',id,version})!);
+  };
+  const busy=mode==='lead'||mode==='follow'||blocked()||!!playbackOwner()||(!!podium&&stageLocked())||(!!podium?.set&&!stageHasSong(id,version));
+  if(busy){offer(t('uiBand.deeltNummer',{name:by,title}),[{label:uiText('set.open'),icon:'right',run:open}],12000);return}
+  const from=here()+location.search;
+  void open().then(()=>{
+    const back=$('stage').hidden&&here()+location.search!==from;
+    if(back)offer(t('uiBand.deeltNummer',{name:by,title}),[{label:uiText('context.back'),icon:'left',run:()=>history.back()}],8000);
+    else say(t('uiBand.deeltNummer',{name:by,title}),5000);
+  });
 }
 function controls(id:number){
   return active()&&online()&&mode==='lead'&&selected===id&&current()?.leader===app.me?.id;
@@ -477,6 +548,11 @@ async function refresh(renew=false){
   if(mode==='follow'&&candidate&&(candidate.seq!==applied||!candidate.target))await apply(candidate);
 }
 
+/** Podium changes the set it plays (E90): no cue goes out while the new revision is saved, then the next one carries it. */
+export async function holdCues<T>(work:Promise<T>):Promise<T>{
+  const was=returning;returning=true;
+  try{return await work}finally{returning=was;schedule()}
+}
 export function stopStageSession(){
   if(mode==='lead')void send('stop');
 }
@@ -588,10 +664,16 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   const b=button();
   b.onclick=()=>openControl(b);
   $('samenResume').onclick=()=>{const s=current();if(s)join(s)};
+  offerShare(()=>{const c=shareable();return c?{action:'samenShare',label:uiText('uiBand.deelDitNummer'),hint:uiText('uiBand.deelDitNummerHint'),icon:'share',off:!online(),run:()=>void shareSong(c)}:undefined});
+  $('stageShare').onclick=()=>{const c=shareable();if(c)void shareSong(c);else stageToast(uiText('uiBand.geenNummerInBeeld'),3000)};
   new MutationObserver(paint).observe($('stage'),{attributes:true,attributeFilter:['hidden']});
   watchPanes(schedule,pause);
   on('me',reset);
   onLive(e=>{
+    if(e.type==='relay' && e.topic==='song-share'){
+      if(e.client!==clientId && active())received(e.by||name(e.member||0),e.data);
+      return;
+    }
     if(e.type==='relay' && e.topic==='ink-look'){
       // An invitation to this line is transient. Never queue a jump for
       // someone editing, drawing, paused or still opening the score.

@@ -142,6 +142,8 @@ try {
   await sleep(400);
   await A.click('#pInk');
   check(!(await A.ev(`return document.getElementById('inkBar').hidden`)), 'ink: pencil mode shows the toolbar');
+  // The pen starts on Alleen ik (E85); Mijn laag is the layer the band reads along.
+  await A.click('#inkBar [data-target=me]');
   check(await A.ev(`const bar=document.getElementById('inkBar');
     return bar.querySelector('[data-target=me]').getAttribute('aria-label').includes('kan je laag zien') &&
       bar.querySelector('.layers').textContent.includes('alleen op dit apparaat')`), 'ink: personal editing rights and local visibility are distinguished');
@@ -588,7 +590,8 @@ try {
   check(await A.until(`return document.querySelector('#sList [data-k="b${other}"] .stw')?.dataset.st==='klaar' && location.pathname.endsWith('/liedjes/${id}')`), 'row menu: the row says Klaar and the open song stays open');
   // The status word on the row is a shortcut too: tap it, pick Instuderen, then back to Klaar.
   await A.click(`#sList [data-k="b${other}"] .stw`);
-  check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')];return b.length===5&&b.at(-1).textContent.startsWith('Niet meer')&&b.find(x=>x.classList.contains('on'))?.textContent.startsWith('Klaar')`), 'row status word: a menu of the five statuses (Niet meer last), Klaar ticked');
+  // Klaar was picked by hand: after the five statuses the menu says so and offers Weer vanzelf (P0-24).
+  check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]:not([data-a])')];return b.length===5&&b.at(-1).textContent.startsWith('Niet meer')&&b.find(x=>x.classList.contains('on'))?.textContent.startsWith('Klaar')&&/^Met de hand gezet/.test(document.querySelector('.pop.ctx .ctxi .mi-l')?.textContent||'')&&!!document.querySelector('.pop.ctx [data-a=status-auto]')`), 'row status word: a menu of the five statuses (Niet meer last), Klaar ticked, then by hand and Weer vanzelf');
   await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Instuderen')).click()`);
   check(await A.until(`return (await (await fetch('/api/songs/${other}')).json()).status==='oefenen' && location.pathname.endsWith('/liedjes/${id}')`), 'row status word: Instuderen in one tap, the open song stays');
   await A.until(`return document.querySelector('#sList [data-k="b${other}"] .stw')?.dataset.st==='oefenen'`);

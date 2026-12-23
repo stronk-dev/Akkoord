@@ -34,6 +34,8 @@ import (
 const sessionCookie = "ak_s"
 
 type server struct {
+	// cam: the camera links' hints and start pacing (camera.go).
+	cam cameraHub
 	// api: the API mux behind the band prefix, for the start page's sub-requests (start.go).
 	api              http.Handler
 	availabilityUndo sync.Map // member id → *rangeUndo
@@ -53,6 +55,8 @@ type server struct {
 	probeClient *http.Client
 	probeBase   func(host string) string
 	probing     sync.Mutex
+	// The optional version check (versioncheck.go); tests answer in memory.
+	versionCheck versionChecker
 
 	catRoute   catalogueRoute
 	leads      stageLeads
@@ -64,8 +68,11 @@ type server struct {
 	hub        liveFanout
 	streams    *hub // local SSE connections and shutdown signal
 	// recordings (recordings.go): "" disables them
-	recDir   string
-	remote   recstore.Storage
+	recDir string
+	remote recstore.Storage
+	// backupS3: the S3 bucket under its backups prefix, when the server
+	// has S3 settings (a backup target only once an admin chooses it).
+	backupS3 *recstore.S3
 	vault    *vaultService
 	target   string
 	recMax   int64
@@ -104,20 +111,25 @@ type server struct {
 	imgSem       chan struct{} // one photo decoded at a time
 	// sign-in (credentials.go): the passkey relying party (nil: passkeys off),
 	// the public limiter and the password backoff
-	rp      *webauthn.RP
-	limits  *attempts
-	pwFails backoff
+	rp     *webauthn.RP
+	limits *attempts
+	// listenMemo: signed-out listens per address and release this hour, memory only (numbers.go)
+	listenMemo listenMemo
+	pwFails    backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard    requestGuard
 	fanGuard    requestGuard // Aanhang worden (fanrequests.go)
 	noticeGuard noticeGuard  // Melden without an account (publicnotice.go)
 	askGuard    noticeGuard  // Vraag het de band on the public page (publicquestion.go)
+	photoGuard  noticeGuard  // Sta jij hierop? and the consent link (publicphotos.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard    requestGuard
 	organiserMu sync.RWMutex // handover vs. status checks and subsequent actions
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff    bool
 	previewCards releaseCardCache
+	watchCards   watchCards
+	bandCards    releaseCardCache // band page link previews (bandcard.go), by band
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
 	opsKickCh   chan struct{}                  // a sweep of the operator's notices is wanted (opsnotices.go)
@@ -133,7 +145,10 @@ type server struct {
 	// The machine link (machines.go): the listener's addresses, the open
 	// link, and for tests the client certificate lifetime and renewal window.
 	machineAddrs []netip.AddrPort
+	firstStart   *firstStart
+	machineAdv   []netip.AddrPort // -machines-advertise (machineadvertise.go)
 	machines     *machineLink
+	moves        *replaceService // Vervangen door (machinereplace.go)
 	machineTimes *[2]time.Duration
 	// e-mail (mail.go): the mailer; the relay from the server's environment,
 	// extra trusted roots, and for tests the sender, clock and short waits
@@ -182,7 +197,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 			o(s)
 		}
 	}
+	s.initFirstStart()
 	s.st.BroadcastVisible = s.visibleLiveNotice
+	s.st.ReplayVisible = s.visibleReplayNotice
 	s.st.BroadcastChanged = func(account int64) { s.hub.publishAccount(account, liveEvent{Type: "changed", Topic: "notices"}) }
 	s.initSpotify()
 	s.jobs = newJobRunner(s)
@@ -194,11 +211,16 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	if s.vault != nil && s.vault.storage != nil {
 		s.startVault()
 	}
+	// The backup loop runs on every server: a folder on this server can
+	// hold backups too (backupfolder.go).
+	s.startBackups()
 	if len(s.machineAddrs) > 0 {
 		s.startMachines()
-		s.startBackups()
+		s.startReplace()
 	} else if err := s.st.SetMachinesListen(context.Background(), nil); err != nil {
 		slog.Error("machine listener: clearing its addresses failed", "err", err)
+	} else if err := s.st.SetMachinesAdvertiseFixed(context.Background(), nil); err != nil {
+		slog.Error("machine listener: clearing its advertised address failed", "err", err)
 	}
 	if s.recDir != "" {
 		s.startFileMaintenance()
@@ -225,6 +247,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /manifest.webmanifest", serveManifest)
 	mux.HandleFunc("GET /sw.js", serveSW(a.serviceWorker()))
 	mux.HandleFunc("GET /.well-known/security.txt", serveSecurityTxt)
+	s.firstStartRoutes(mux)
 	node := &fed.Node{Keys: &fed.Keys{DB: db}, Operator: func(ctx context.Context) fed.Operator {
 		a := s.st.About(ctx)
 		return fed.Operator{Name: a.OperatorName, Contact: a.OperatorContact}
@@ -243,7 +266,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/videos", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/uitnodigen", "/ik/wiebetaaldwat", "/ik/opnames", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/afspraak/{id}", "/live/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/agenda/geweest", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/spelen/wil-spelen/nieuw", "/scene/spelen/support/nieuw", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/muzikanten/{id}/r/{rid}", "/scene/muzikanten/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
+	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/videos", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/uitnodigen", "/ik/wiebetaaldwat", "/ik/geld", "/ik/opnames", "/ik/invalwerk", "/ik/aantekeningen", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/planner/week/{day}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/geld", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/afspraak/{id}", "/live/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/agenda/geweest", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/spelen/wil-spelen/nieuw", "/scene/spelen/support/nieuw", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/muzikanten/{id}/r/{rid}", "/scene/muzikanten/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
 		mux.HandleFunc("GET "+p, s.appPage)
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -304,10 +327,16 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/links/{ref}", s.auth(s.revoke))
 	mux.Handle("GET /api/me", s.auth(s.getMe))
 	s.broadcastRoutes(mux, limits)
+	s.cameraRoutes(mux, limits)
 	s.publicWatchRoutes(mux, limits)
 	mux.Handle("GET /api/live", s.auth(s.liveStream))
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))
+	mux.Handle("PUT /api/ink/{song}/private", s.auth(s.putPrivateInk))
+	mux.Handle("GET /api/margin/{song}", s.auth(s.getMargin))
+	mux.Handle("POST /api/margin/{song}", s.auth(s.addMargin))
+	mux.Handle("PUT /api/margin/{song}/{id}", s.auth(s.putMargin))
+	mux.Handle("DELETE /api/margin/{song}/{id}", s.auth(s.deleteMargin))
 	mux.Handle("POST /api/live", s.auth(s.livePost))
 	mux.Handle("GET /api/live/sessions", s.auth(s.bandSession))
 	mux.Handle("POST /api/live/sessions", s.auth(s.bandSession))
@@ -315,6 +344,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("POST /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))
+	mux.Handle("GET /api/me/rekening", s.auth(s.getMyIBAN))
+	mux.Handle("PUT /api/me/rekening", s.auth(s.putMyIBAN))
 	mux.Handle("GET /api/me/settings", s.auth(s.getSettings))
 	mux.Handle("PUT /api/me/settings", s.auth(s.putSettings))
 	mux.Handle("GET /api/band", s.auth(s.getBand))
@@ -328,12 +359,14 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))
+	mux.Handle("POST /api/members/{id}/seat-claim", s.auth(s.createSeatClaim)) // seatclaim.go
 	mux.Handle("GET /api/approvals", s.auth(s.listApprovals))
 	mux.Handle("POST /api/approvals/{id}", s.auth(s.decideApproval))
 	mux.Handle("POST /api/band/leave", s.auth(s.leaveBand))
 	mux.Handle("PUT /api/members/{id}/tier", s.auth(s.setMemberTier))
 	mux.Handle("POST /api/devices", s.auth(s.createDeviceLink))
 	mux.Handle("DELETE /api/members/{id}", s.auth(s.removeMember))
+	mux.Handle("GET /api/members/{id}/print", s.auth(s.getPrintFor))
 	mux.Handle("GET /api/members/{id}/avatar", s.auth(s.getAvatar))
 	mux.Handle("PUT /api/members/{id}/avatar", s.auth(s.putAvatar))
 	mux.Handle("DELETE /api/members/{id}/avatar", s.auth(s.deleteAvatar))
@@ -352,6 +385,12 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/setlists/{id}", s.auth(s.putSetlist))
 	mux.Handle("DELETE /api/setlists/{id}", s.auth(s.deleteSetlist))
 	mux.Handle("POST /api/setlists/{id}/seen", s.auth(s.seenSetlist))
+	// Begin hier (startbegin.go): Niet meer tonen per membership or per list
+	// without a band, Hulp's list to show again, and the marks the app reports.
+	mux.Handle("PUT /api/begin/hidden", s.auth(s.putBeginHidden))
+	mux.Handle("GET /api/me/begin/hidden", s.auth(s.getMyBeginHidden))
+	mux.Handle("PUT /api/me/begin/hidden", s.auth(s.putMyBeginHidden))
+	mux.Handle("POST /api/me/begin/mark", s.auth(s.postBeginMark))
 	s.crewRoutes(mux)
 	mux.Handle("GET /api/gear", s.auth(s.gear))
 	mux.Handle("POST /api/gear", s.auth(s.gear))
@@ -365,6 +404,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/planner/required", s.auth(s.putRoles(true)))
 	mux.Handle("GET /api/sessions", s.auth(s.nightIndex))
 	mux.Handle("POST /api/sessions/link", s.auth(s.linkNight))
+	s.padRoutes(mux)
 	mux.Handle("GET /api/sessions/resolve", s.auth(s.resolveNight))
 	mux.Handle("GET /api/planner/events/{id}", s.auth(s.getPlannerEvent))
 	mux.Handle("POST /api/planner/events", s.auth(s.createEvent))
@@ -416,6 +456,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/songs/samples", s.auth(s.addSamples))      // samples.go
 	mux.Handle("DELETE /api/songs/samples", s.auth(s.removeSamples)) // samples.go
 	s.alignmentRoutes(mux)
+	s.songTagRoutes(mux) // songtags.go: the band's labels on songs (E87)
 	mux.Handle("GET /api/songs/{id}", s.auth(s.getSong))
 	mux.Handle("PUT /api/songs/{id}", s.auth(s.putSong))
 	mux.Handle("PATCH /api/songs/{id}", s.auth(s.patchSong))
@@ -459,8 +500,10 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.bandPageRoutes(mux)
 	s.cardRecRoutes(mux)
 	s.ownRecRoutes(mux)
-	s.releaseRoutes(mux) // releases (releases.go)
-	s.postRoutes(mux)    // a band's channel: posts and replies (posts.go)
+	s.ownNotesLeftRoutes(mux) // Ik → Eigen aantekeningen (ownnotesleft.go, E93)
+	s.carryRoutes(mux)        // Ik → Instellingen → Als de band verhuist (carry.go, V14)
+	s.releaseRoutes(mux)      // releases (releases.go)
+	s.postRoutes(mux)         // a band's channel: posts and replies (posts.go)
 	s.publicRoutes(mux, proxy)
 	s.credentialRoutes(mux, limits)
 	s.reclaimRoutes(mux, limits)
@@ -470,6 +513,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
 	s.mediationRoutes(mux, limits)                   // the mediated evening: /avond, Bemiddeling, Boekbaar (mediation.go)
+	s.billRoutes(mux)                                // one evening, two bands (doublebill.go)
 	s.sceneRoutes(mux)                               // social events and open jams (social.go)
 	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
 	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)
@@ -480,23 +524,29 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.invallerRoutes(mux)     // Invaller zoeken, the invallerlijst, the jam-oproep (invaller.go)
 	s.repertoireRoutes(mux)   // repertoire answers: the band's opt-in, Nummers die ik ken (repertoire.go)
 	s.momentRoutes(mux)       // moment cards (moments.go)
+	s.tourRoutes(mux)         // the tour's progress (tour.go)
+	s.helpRoutes(mux)         // Hoe werkt dit? per place (help.go)
 	s.planRoutes(mux)         // the band's plan and use, asking for another plan (plans.go)
 	s.mailRoutes(mux, limits) // e-mail (mail.go)
 	s.invallerEndRoutes(mux)
 	s.startRoutes(mux)         // the start page, Vandaag (start.go)
 	s.overzichtRoutes(mux)     // Ik → Overzicht (overzicht.go)
+	s.invalwerkRoutes(mux)     // Ik → Invalwerk (invalwerk.go)
 	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
+	s.moveRoutes(mux)          // a band that moved between servers: the resolver (moves.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
+	go s.sweepMoves()
 	s.opsKickCh = make(chan struct{}, 1)
-	go s.watchOps() // the server calls its admins (opsnotices.go)
+	go s.watchOps()     // the server calls its admins (opsnotices.go)
+	go s.watchVersion() // the optional version check, off by default (versioncheck.go)
 
 	// A Lesbrief links to the signed-out report form only where it exists.
 	if rq, err := http.NewRequest("GET", "/melden", nil); err == nil {
 		_, pat := mux.Handler(rq)
 		s.reportForm = pat != "" && pat != "/"
 	}
-	return Handler{Handler: securityHeaders(s.closedGate(bandPrefix(csrf(mux)))), hub: s.streams, jobs: s.jobs, push: s.push}
+	return Handler{Handler: securityHeaders(s.closedGate(s.movedGate(bandPrefix(csrf(s.unknownPage(mux)))))), hub: s.streams, jobs: s.jobs, push: s.push}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache
@@ -541,6 +591,29 @@ func (s *server) page(b []byte) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-cache, no-transform")
 		w.Write(b)
 	}
+}
+
+// unknownPage answers a browser's GET for an address no route knows with the
+// app shell and status 404: the app then shows its own not-found page with a
+// way back (UX §4an "a typo in a shared address"). API paths keep their JSON
+// 404, and fetches that do not ask for HTML (scripts, images) stay plain.
+func (s *server) unknownPage(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+			!strings.HasPrefix(r.URL.Path, "/api/") &&
+			strings.Contains(r.Header.Get("Accept"), "text/html") {
+			if _, pat := mux.Handler(r); pat == "" {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-cache, no-transform")
+				w.WriteHeader(http.StatusNotFound)
+				if r.Method == http.MethodGet {
+					w.Write(s.app)
+				}
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -657,6 +730,14 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 			return
 		}
+		// A band that moved to another server (moves.go): its former members
+		// are told where it went, with the bundle ids of what they sent.
+		if slug := bandOf(r); slug != "" && (err == nil || errors.Is(err, store.ErrNoBand)) {
+			if mv, ok := s.st.MovedFor(r.Context(), slug, m.Account); ok {
+				s.writeMoved(w, r, mv, r.URL.Path)
+				return
+			}
+		}
 		if errors.Is(err, store.ErrNoBand) { // signed in, but not in that band: like a missing page
 			w.Header().Set("X-Akkoord-Band", "gone") // the service worker drops this band's cache
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "not a member of this band", "band": false})
@@ -687,7 +768,11 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// The account's home (tiers.go homeRoutes) stays open to anyone the
 		// server let in, as the person, whatever the open band's tier.
 		home := false
-		if !tierAllows(m.Tier, r) {
+		if isCoach(m) && gateHas(coachGate, r) { // a coach: no votes, money or line-up (tierrules.go)
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for a coach", "tier": m.Tier, "coach": true})
+			return
+		}
+		if !memberAllows(m, r) {
 			tier := m.Tier
 			if m, home = s.homeMember(r, m); !home {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for your tier", "tier": m.Tier})
@@ -705,9 +790,12 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// admin.go) refuses every change; reads, playback, export and the
 		// person's own things (sign-in, settings, leaving) still work.
 		// A resting band (lineup.go) still takes its wake votes and the directory choice.
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !home && !gateHas(wachtGate, r) && !gateHas(restGate, r) {
-			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly {
-				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note})
+		// A band moving to another server (moves.go) takes nothing at all,
+		// also no wake vote: it is writable on one server at a time.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !home {
+			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly &&
+				(bs.Reason == store.ReasonMove || !gateHas(wachtGate, r) && !gateHas(restGate, r)) {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note, "move": bs.Move})
 				return
 			}
 		}
@@ -723,8 +811,8 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 				s.jobs.signal()
 			}
 			allow := rec.audience
-			if t == "recordings" && !rec.audSet {
-				allow = func(id int64) bool { return id == m.ID } // default deny: a private round stays private
+			if (t == "recordings" || t == "margin") && !rec.audSet {
+				allow = func(id int64) bool { return id == m.ID } // default deny: a private round, an own note stays private
 			}
 			ev := liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)}
 			if t == "settings" { // the person's own settings: their pages in every band
@@ -788,6 +876,10 @@ func writeProblem(w http.ResponseWriter, status int, code, message string) {
 }
 
 func serverErr(w http.ResponseWriter, err error) {
+	if store.IsFenced(err) { // a write reached a band fenced for a move (db/fence.go)
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": store.ReasonMove})
+		return
+	}
 	slog.Error("request failed", "err", err)
 	writeErr(w, http.StatusInternalServerError, "internal error")
 }

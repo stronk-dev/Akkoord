@@ -182,6 +182,10 @@ func (s *Store) expireInvaller(ctx context.Context, id int64) (Ended, bool, erro
 			if _, err := tx.ExecContext(ctx, `DELETE FROM tier_requests WHERE member_id=?`, id); err != nil {
 				return err
 			}
+			// Aanhang reads no chart: their own notes go with them (E93).
+			if _, err := s.leaveOwnNotesTx(ctx, tx, id); err != nil {
+				return err
+			}
 			// A resting band wakes with this tier, not the old one.
 			_, err = tx.ExecContext(ctx, `UPDATE rest_members SET tier=? WHERE member_id=?`, TierAanhang, id)
 			return err
