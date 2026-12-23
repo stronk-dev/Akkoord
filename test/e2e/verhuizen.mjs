@@ -69,7 +69,7 @@ try {
   // An old stage plan link and an old invite, made before the move.
   const plot = 'oud-podiumplan-token-1234567890';
   sql(DB, `INSERT INTO stage_plot_links(token_hash, ref, workspace_id) VALUES (X'${createHash('sha256').update(plot).digest('hex')}', 'plot1', ${ws})`);
-  const invite = execFileSync(BIN, ['invite', '-direct', '-workspace-id', ws, '-base-url', BASE, '-data', DB], { encoding: 'utf8' }).trim().split('/').pop();
+  const invite = execFileSync(BIN, ['invite', '-direct', '-workspace-id', ws, '-base-url', BASE, '-data', DB], { encoding: 'utf8' }).trim().split('/i/').pop(); // {band}/{code}
 
   // ---------- the new server: its own process, database, folders and origin ----------
   newServer = spawn(BIN, ['-addr', `${host}:${NEWPORT}`, '-data', NEWDB, '-public-url', NEW], { detached: true, stdio: 'ignore' });
