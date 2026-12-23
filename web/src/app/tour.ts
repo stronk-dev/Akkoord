@@ -320,7 +320,10 @@ function place() {
   const opened = !looking && s.kind === 'probeer' ? openedBoxes() : [];
   // Podium covers the page: the ring stays off the control hidden under it.
   if (opened.length && [...document.querySelectorAll<HTMLElement>('#stage:not([hidden])')].some(visible)) ringBox = null;
-  const second = thenBox && !(ringBox && overlaps(thenBox, ringBox)) ? thenBox : null;
+  // The second control only while it is in view: never a ring on the app's bar over a message scrolled under it.
+  const thenChrome = !!s.then && resolve(s.then).some(e => !!e.closest('header.top,nav.rail'));
+  const thenSeen = !!thenBox && (thenChrome || (thenBox.top >= view.top - 1 && thenBox.top + thenBox.height <= view.bottom + 1));
+  const second = thenBox && thenSeen && !(ringBox && overlaps(thenBox, ringBox)) ? thenBox : null;
   shade([ringBox, second, tryBox, ...opened].filter((b): b is Box => !!b));
   ringAt(ringBox, second);
   if (box && p.side !== 'none') card.style.setProperty('--arrow', Math.round(['left', 'right'].includes(p.side)
