@@ -1492,7 +1492,8 @@ export const JOURNEYS = c => {
     J('leider-invite-date', 'leider', 'rare', 'phone', 'Someone cannot make a rehearsal: invite a musician you know for that part, for that date only (K47)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: 'the afspraak page → the open part → Iemand uitnodigen', act: true,
       start: `/afspraak/${c.demo.later}`, steps: [tap('#vAfspraak [data-b=kom] .plslot.open [data-a=invitedate]')], goal: '#trialInvite[open] [data-create]',
       trigger: { kind: 'push', path: `/afspraak/${c.demo.later}`, steps: [tap('#vAfspraak [data-b=kom] .plslot.open [data-a=invitedate]')] } }),
-    J('leider-findsub', 'leider', 'rare', 'desk', 'Find a stand-in for a gig', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Agenda → gig → Invaller zoeken', act: true,
+    // PERSONAS R1 want #3, a stand-in fast: monthly, not rare (W50, A1 journeys-lead L9).
+    J('leider-findsub', 'leider', 'monthly', 'desk', 'Find a stand-in for a gig', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Agenda → gig → Invaller zoeken', act: true,
       steps: [...daySheet(gigDay, c.demo.jam), manage], goal: { t: 'Invaller zoeken', in: '#insp,.pop', sel: 'button,a' } }),
     J('leider-name', 'leider', 'rare', 'desk', "Change the band's name or logo", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Instellingen', act: true,
       steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('band'), tap('[data-unfold="bandnaam"]')], goal: '#bNameIn' }),
@@ -2249,5 +2250,44 @@ export const JOURNEYS = c => {
       prep:c.stageNotice,start:`/liedjes/${c.ids.zomerregen}`,steps:[objMore,tap('.pop.sheet [data-a=objectNotices]',{vp:390}),tap('#noticeBtn',{vp:1440})],goal:see('Sanne.*stuurde je (een bericht|[0-9]+ berichten)',{sel:'#inspB .ntl li'}) }),
     J('lid-prikbord-replies', 'lid', 'weekly', 'phone', 'Did anyone answer our band\'s Gezocht post?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Te doen (Kennismaken / Laten liggen)',
       noPath: 'The demo post is an invitation for support acts from another band. It has no reply to a Gezocht post owned by this band.' }),
+
+    // ---------------- W50: the consolidation's journeys, red first (A1 synthesis §4 Measurement, cause C9) ----------------
+    // Each starts where the persona really starts (Vandaag, the Agenda tab they open, the gig page a notice opens),
+    // counts the discovery taps under a maxTaps equal to the frequency's budget, and taps only what is visible.
+    // A journey whose fix is not built yet carries `gap` with the item that closes it: GAP while it breaks,
+    // FAIL once it passes, so that item's build drops the field (O09).
+    // M7 (R2 Bram after a week away, R3 Jules): a month of dates, one tap per part with Ongedaan maken.
+    // At a desk Maand flips a part in one click (S74); on a phone the part only opens the day, so a month
+    // is three taps a date. Week's list (S79) flips at every width. The goal is the one-tap answer on a
+    // date still to come: the month's part button (desk, it carries a label; a phone's is aria-hidden) or
+    // Week's flip.
+    J('lid-maand-invullen', 'lid', 'monthly', 'phone', 'Answer a month of dates after a week away: one tap per date part, not three', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 4, maxTaps: 4, act: true,
+      home: 'Agenda → Week or Maand → my answer on the part (one tap flips it, Ongedaan maken)',
+      steps: month, alts: [[...upcoming, tap('#vAgenda [data-agseg=week]')]],
+      goal: '#plGrid .pday:not(.past):not(.out) .pp[aria-label], #plGrid .plwd .plwp [data-a=flip]',
+      gap: 'S79: on a phone neither Maand nor a Week list answers a part in one tap; the part opens the day sheet' }),
+    // L2/L6 (R1 the setlist maker, per gig): the gig is confirmed, now its set. Linking it from the gig page
+    // itself, not through the planner's day sheet (F7: 5 to 6 taps and a context switch today).
+    J('leider-set-van-optreden', 'leider', 'monthly', 'phone', 'Attach the set to a confirmed gig from the gig\'s own page', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 4, maxTaps: 4, act: true,
+      home: 'the gig page → Setlijst → Setlijst kiezen of maken',
+      steps: [...upcoming, tap(`#agList [data-gig="${c.announcedGig}"] a.agwhen`)],
+      goal: { t: '^Setlijst (kiezen|maken)', in: '#vAfspraak [data-b=set]', sel: 'button,a' },
+      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] },
+      gap: 'W22: the set block only points to the planner (Koppel er een via In de Agenda → Bewerken); no Setlijst kiezen or maken on the gig page' }),
+    // L7 (R1, per gig): the run sheet's times, address and contact. The block says "vul het draaiboek in bij
+    // het optreden" on the gig page, which has no edit; writing is in the planner form behind ⋯ → Bewerken.
+    J('leider-draaiboek', 'leider', 'monthly', 'desk', 'Fill in the gig\'s run sheet (load-in, set start, address, contact) on the gig page', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, maxTaps: 4, act: true,
+      home: 'the gig page → Draaiboek → Tijden invullen (the same details form)',
+      steps: [...upcoming, tap(`#agList [data-gig="${c.announcedGig}"] a.agwhen`)],
+      goal: { t: '^Tijden invullen', in: '#vAfspraak [data-b=draaiboek]', sel: 'button,a' },
+      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] },
+      gap: 'W22: the Draaiboek block says Nog geen tijden: vul het draaiboek in bij het optreden, with no edit on that page' }),
   ];
+};
+// W50: the journeys the consolidation owes, with the item that brings each (A1 synthesis §4, product/A1/waves.md).
+// reach prints OWED for each one missing from the catalogue on a full run, so a C-wave or in-flight A1 item that
+// lands without its journey stays visible. Drop a line once its journey is in the catalogue on master.
+export const OWED_JOURNEYS = {
+  'lid-take-comment': 'S82', 'lid-eigen-partij-sax': 'S77', 'fan-volg-release': 'S84', 'fan-optreden-agenda': 'S83',
+  'bem-band-gevraagd': 'S85', 'dep-set-gewijzigd': 'S87',
 };
