@@ -3324,11 +3324,17 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rnLog,#rnSession .wbwcosts{background:var(--card);border-radius:12px;padding:14px;border:1px solid var(--line);margin:0}
 #rnPlayed ol{display:grid;gap:6px;padding-left:22px}
 /* Afronden checklist (sessionpage.ts): done items ticked in ink, open ones with their one action. */
-.rnCheck{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg)}
+.rnCheck{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg);container-type:inline-size}
 .rnCheckH{display:flex;align-items:baseline;gap:8px;justify-content:space-between}.rnCheckH h3{margin:0;font-size:15px}.rnCheckH .small{color:var(--mut)}
 .rnCheck ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}
 .rnCheck li{display:flex;align-items:center;gap:8px;min-height:38px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
-.rnCheck li>span{flex:1;min-width:0;overflow-wrap:anywhere}.rnCheck li .ic{width:15px;height:15px;flex:none}
+.rnCheck li>span{flex:1;min-width:0;overflow-wrap:break-word}
+/* A column too narrow for a line and its buttons (Afronden beside the
+   inspector, S56) puts the buttons under the line: words stay whole. */
+@container (max-width:520px){
+  .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]){display:grid;grid-template-columns:15px minmax(0,1fr);padding-block:8px}
+  .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){grid-column:2;justify-self:start;white-space:normal}
+}.rnCheck li .ic{width:15px;height:15px;flex:none}
 .rnCheck li.done{color:var(--mut)}.rnCheck li.done .ic{color:var(--ink)}
 .rnCheck li.open{font-weight:600}.rnCheck li.open .ic{color:var(--mut)}
 .rnCheck li.opt{color:var(--mut)}.rnCheck li.opt .ic{color:var(--mut)}
