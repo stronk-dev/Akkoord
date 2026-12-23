@@ -220,7 +220,7 @@ try {
   await sleep(200);
   const r390 = await A.ev(`return [...document.querySelectorAll('#plList details[data-fold=faded] .plfrow')].map(r=>r.dataset.day+' '+r.dataset.part+': '+r.querySelector('.r').textContent)`);
   const c390 = await A.ev(clipped('#plList details[data-fold=faded]'));
-  check(r390.includes(`${D(4)} avond: Geen drums: Jules kan niet`) && !c390.length, '390: the fold gives each faded part its whole reason', { rows: r390.slice(0, 4), cut: c390.slice(0, 4) });
+  check(r390.includes(`${D(4)} avond: Geen drums: Jules kan niet`) && !c390.length, '390: the fold gives each faded part its whole reason', { cut: c390.slice(0, 4), d4: r390.find(r => r.startsWith(D(4))) });
   if (SHOTS) { await A.ev(`document.querySelector('#plList details[data-fold=faded]').scrollIntoView({block:'start'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s61-fold-390-${t ? 'dark' : 'light'}.png`) } await dark(A, false) }
   await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d?.open)d.querySelector('summary').click()`);
   await dark(A, false);
