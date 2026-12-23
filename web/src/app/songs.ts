@@ -4572,7 +4572,8 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     const st = a.id.startsWith('st:') ? a.id.slice(3) : '';
     if (st) return { label: statusName(st), icon: a.icon, hint: a.hint, on: info?.status === st, run: () => void setSongStatus(id, st) };
     const now = a.id === 'learn' && learnOwners?.[id]?.length ? `${uiText('uiLiedjes.nu')} ` + learnOwners[id].join(', ') : '';
-    if (a.id === 'otherband') return { label: a.label, icon: a.icon, hint: a.hint, sub: otherBandSub(id) };
+    // From the list only a copy (a shared space needs the song page, where its card is made).
+    if (a.id === 'otherband') return { label: a.label, icon: a.icon, hint: uiText('uiBand.eenEigenKopieMetEigen'), sub: otherBandSub(id) };
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
   for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, readonly: bandReadonly(), has: a => !o.omit?.includes(a) && (a === 'otherband' ? !!copyTargets().length : a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags') || full()) })) {
