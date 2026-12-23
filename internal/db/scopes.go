@@ -16,7 +16,7 @@ reminder_days repertoire_band repertoire_lists required_roles rest_log rest_memb
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
 direct_agreements event_brief_links lesson_brief_links lesson_brief_practice lesson_brief_takes stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
 workspace_photos band_questions media_public public_nights photo_asks photo_requests band_presskits
-share_intents
+share_intents nights night_keys
 `
 
 // A row of these lives in the cell of its band when workspace_id is set,
@@ -69,6 +69,7 @@ var bandChildren = map[string]bandKey{
 	"played_songs":          {"played_id", "played", "id"},
 	"pot_shares":            {"entry_id", "pot_entries", "id"},
 	"photo_ask_items":       {"ask_id", "photo_asks", "id"},
+	"night_revisions":       {"night_id", "nights", "id"},
 	"recording_clocks":      {"recording_id", "recordings", "id"},
 	"recording_helpers":     {"recording_id", "recordings", "id"},
 	"recording_review_seen": {"recording_id", "recordings", "id"},
