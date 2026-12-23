@@ -42,6 +42,9 @@ interface Slot {
   quiet?: () => boolean;
   /** Other explanations reachable from this card (Setlijsten: Podium and Samen). */
   related?: string[];
+  /** Closed, the button stands at the end of the place's own head (I20 §7: "rechts in de kop van de plek"),
+   *  not on a row of its own. Absent or not on screen: the closed button keeps its row at `at`. */
+  head?: At;
 }
 interface Place extends Slot, HelpPlace {}
 
@@ -56,6 +59,8 @@ const after = (sel: string): At => () => { const el = q(sel); return el?.parentE
 const before = (sel: string): At => () => { const el = q(sel); return el?.parentElement ? [el.parentElement, el] : null };
 /** The first slot that exists. */
 const either = (...ats: At[]): At => () => { for (const at of ats) { const r = at(); if (r) return r } return null };
+/** At the end of a head that is on screen. */
+const inHead = (sel: string): At => () => { const el = q(sel), r = el?.getBoundingClientRect(); return el && r && r.width > 2 && r.height > 2 ? [el, null] : null };
 const click = (sel: string) => () => { document.querySelector<HTMLElement>(sel)?.click() };
 
 // Each slot is one container of the page (helppure.ts names the words).
@@ -63,22 +68,22 @@ const SLOTS: Record<string, Slot> = {
   vandaag: { at: either(after('.jdwrap > .tkop'), top('.jdwrap')) },
   liedjes: { at: before('.slist .song-create'), empty: () => shown(q('#sList .emptyl')),
     first: () => ({ label: '+ ' + t('songs.add'), run: click('#sAdd'), icon: 'plus' }) },
-  liedje: { at: after('.song .sbar'), quiet: () => document.body.classList.contains('np-open') || shown(document.getElementById('stage')) },
-  oefenen: { at: after('.prwrap .prhead'), empty: () => shown(q('#prLijst')) && !!q('#prLijst .empty'),
+  liedje: { at: after('.song .sbar'), head: either(inHead('.song > .objhead .objrow'), inHead('.song .sbar')), quiet: () => document.body.classList.contains('np-open') || shown(document.getElementById('stage')) },
+  oefenen: { at: after('.prwrap .prhead'), head: inHead('.prwrap > .prhead'), empty: () => shown(q('#prLijst')) && !!q('#prLijst .empty'),
     first: () => ({ label: t('help.firstSong'), run: () => nav('/liedjes'), icon: 'note' }) },
-  grepen: { at: after('.gwrap .ghead') },
+  grepen: { at: after('.gwrap .ghead'), head: inHead('.gwrap > .ghead') },
   setlijsten: { at: after('.slist #lNew'), related: ['podium', 'samen'], empty: () => !!q('#lList > p.pad') && !q('#lList li'), // present, not shown: the card itself hides the line
     first: () => ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }) },
-  agenda: { at: either(after('#agWrap > .agseg'), top('#agWrap'), after('.plwrap > #plHead')) },
+  agenda: { at: either(after('#agWrap > .agseg'), top('#agWrap'), after('.plwrap > #plHead')), head: inHead('#plHead > .plnav') },
   afspraak: { at: either(after('.afwrap[data-kind] > .objhead'), top('.afwrap[data-kind]')) },
   opnames: { at: top('.rlib') },
-  overleg: { at: after('.tkmain > header'), empty: () => shown(q('.tkmain .cvempty')),
+  overleg: { at: after('.tkmain > header'), head: inHead('.tkmain > header'), empty: () => shown(q('.tkmain .cvempty')),
     first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
   bandStatistiek: { at: top('#bStats') },
   band: { at: after('#bBand #bHeadBox') },
   ik: { at: after('.pagewrap #ikTabs') },
   avond: { at: before('#scNight') },
-  scene: { at: after('.scpage .rsSceneHead') },
+  scene: { at: after('.scpage .rsSceneHead'), head: either(inHead('#scMain > header:first-child'), inHead('.scpage > #scGuide')) },
   beheer: { at: before('#admWrap #admBody') },
 };
 
@@ -201,7 +206,9 @@ function sync() {
     host.className = 'helpbox';
     host.addEventListener('click', act);
   }
-  const [parent, ref] = at;
+  const head = visit.mode === 'closed' ? p.head?.() ?? null : null;
+  host.classList.toggle('inhead', !!head);
+  const [parent, ref] = head ?? at;
   if (host.parentElement !== parent || (ref !== host && host.nextSibling !== ref)) parent.insertBefore(host, ref === host ? host.nextSibling : ref);
   draw(visit);
 }
@@ -290,6 +297,10 @@ export async function setHelpAuto(on: boolean): Promise<boolean> {
 
 const CSS = `.helpbox{grid-column:1/-1;min-width:0;width:100%;box-sizing:border-box}
 .helprow{display:flex;justify-content:flex-end}
+/* Closed in the place's head: one more 44 px button at its end (I20 §7). On a phone only the icon, with its name kept. */
+.helpbox.inhead{grid-column:auto;width:auto;flex:none;margin-left:auto;align-self:center}
+.helpbox.inhead .helprow{display:contents}
+.objrow>.helpbox.inhead{order:99}
 .helpbtn{min-height:44px;min-width:44px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border:0;background:none;color:var(--accent-text,var(--ink));font-size:13px;font-weight:600;border-radius:10px}
 .helpbtn:hover{background:color-mix(in srgb,var(--mut) 12%,transparent)}
 .helpbtn .ic{width:18px;height:18px}
@@ -310,6 +321,8 @@ const CSS = `.helpbox{grid-column:1/-1;min-width:0;width:100%;box-sizing:border-
 /* One explanation per screen (I20 §7.2): the tip waits while the person reads this. */
 main .view:has(.helpbox[data-user]:not([data-mode=closed])) .momc{display:none}
 @media (max-width:700px){.helpcard .row>*{min-height:44px}
+.helpbox.inhead .helpbtn{padding:0;justify-content:center}
+.helpbox.inhead .helpbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Ik's Overzicht on a phone (§7.1): closed, Hoe werkt dit? stands right in the Kop as an icon with its name, not on a row of its own above it. */
 #vIk .pagewrap:has(>.helpbox[data-mode=closed]+#ikOverview:not([hidden])){position:relative}
 #vIk .helpbox[data-mode=closed]:has(+#ikOverview:not([hidden])){position:absolute;top:10px;right:10px;width:auto;z-index:2}

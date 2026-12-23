@@ -35,6 +35,7 @@ test('each address names the explanation of its place (I20 design §7.3)', () =>
     ['/ik/privacy', '', '', 'lid', null, undefined],
     ['/scene', '', '', 'lid', 'sceneVoorJou', 20],
     ['/scene/spelen', '', '', 'lid', 'sceneUitagenda', 18],
+    ['/scene/bands', '', '', 'lid', 'sceneGids', 20],
     ['/scene/42', '', '', 'lid', 'avond', 18],
     ['/scene/luisteren', '', '', 'lid', null, undefined],
     ['/beheer', '', '', 'lid', 'beheerOverzicht', 21],
