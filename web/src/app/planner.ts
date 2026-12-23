@@ -416,14 +416,18 @@ function restoreOf(day: string, part: Part): Answer | undefined {
   const row = plan.availability.find(x => x.member === me() && x.day === day && x.part === part);
   return row && row.answer === a && (row.weekly || row.auto) ? undefined : a;
 }
-/** My own answer, chosen on purpose (G23): save it, then one toast that says
- *  what changed with Ongedaan maken, so a wrong tap is one tap back. */
+/** My own answer, chosen on purpose (G23): one toast that says what changed
+ *  with Ongedaan maken, so a wrong tap is one tap back. It shows at once, as
+ *  the answer does (S74: quick flips come faster than a save); a failed save
+ *  replaces it with its own message. */
 async function answerUndo(day: string, ps: Part[], a: Answer | undefined) {
+  const round = activeRound();
+  if (round?.saving && round.event.day === day && ps.includes(round.event.part as Part)) return; // setAnswer waits for it too
   const back = ps.map(p => ({ p, a: restoreOf(day, p) }));
-  const ok = (await Promise.all(ps.map(p => setAnswer(day, p, a)))).every(Boolean);
-  if (!ok) return;
   const label = tr('agenda.answerChanged', { day: fmtDay(day, { weekday: 'short', day: 'numeric', month: 'short' }), part: ps.length > 1 ? tr('firstday.allDay').toLowerCase() : partName(ps[0]).toLowerCase(), answer: a ? answerLabels()[a].toLowerCase() : tr('firstday.openAns').toLowerCase() });
-  undoToast(label, async () => { for (const b of back) await setAnswer(day, b.p, b.a) });
+  const saving = Promise.all(ps.map(p => setAnswer(day, p, a)));
+  undoToast(label, async () => { await saving; for (const b of back) await setAnswer(day, b.p, b.a) });
+  await saving;
 }
 
 // ---------- header + roles ----------
