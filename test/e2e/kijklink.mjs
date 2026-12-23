@@ -65,9 +65,6 @@ try{
     check(await lid.until(`return document.querySelector('.bc-event [data-kijk-line]')?.textContent.includes('+ ${made.length} kijklink')`,5000),w+' the Live block counts the kijklinks');
   }
   const link=made[0];
-  // S84: a "na de avond" link for the neighbours, opened again after the night.
-  const nightLink=(await call(lid,'POST','/api/live/events/'+id+'/kijklinks',{label:'Buren',term:'night'})).j?.path||'';
-  check(/^\/kijken\/[0-9a-f]{32}$/.test(nightLink),'a kijklink until after the night',nightLink);
   // Family without an account: the link from the chat app, before the night.
   for(const [w,h] of [[390,844],[1440,900]]){
     await fam.size(w,h);
@@ -107,7 +104,10 @@ try{
   check(await fam.until(`return location.pathname==='/'&&new URLSearchParams(location.search).get('terug')==='${link}'&&document.getElementById('loginCard')?.open&&!!document.getElementById('loginClose')?.offsetWidth&&!!document.getElementById('loginReturn')?.offsetWidth`,8000),'signed out, Inloggen to write opens the sign-in instead of a not-found page',await fam.ev(`return location.href+' '+(document.querySelector('h1,h2')?.textContent||'')`));
   await shot(fam,'chat-signin',390);
   await fam.click('#loginClose');
-  check(await fam.until(`return location.pathname==='${link}'&&!!document.querySelector('[role=log]')`,8000),'Terug returns to the stream');
+  check(await fam.until(`return location.pathname==='${link}'&&!!document.querySelector('#watch')?.offsetWidth`,8000),'Terug returns to the stream');
+  await fam.size(1440,900);
+  await fam.click('#watch');
+  check(await fam.until(`return document.querySelector('video').srcObject?.active`,9000),'family watch on after Terug');
   // Someone signed in from outside the band who got the link writes along on the page.
   await piet.join(other,'Piet');
   for(const [w,h] of [[390,844],[1440,900]]){
@@ -140,6 +140,9 @@ try{
     await shot(late,'revoked',w);
   }
   check((await (await fetch(base+'/api/kijken/'+made[1].slice(8)+'/play?protocol=HLS',{method:'POST',headers:{'X-Akkoord':'1'}})).status)===404,'no new grant through a revoked link');
+  // S84: a "na de avond" link for the neighbours, opened again after the night.
+  const nightLink=(await call(lid,'POST','/api/live/events/'+id+'/kijklinks',{label:'Buren',term:'night'})).j?.path||'';
+  check(/^\/kijken\/[0-9a-f]{32}$/.test(nightLink),'a kijklink until after the night',nightLink);
   // After the stream: watching back while the link lasts.
   check((await call(lid,'POST','/api/live/streams/'+stream.j.id+'/stop',{})).status===200,'the band stops');
   check(await fam.until(`return document.querySelector('.tag')?.textContent==='Afgelopen'`,16000),'family see the end');

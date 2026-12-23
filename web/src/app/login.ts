@@ -109,11 +109,12 @@ export function unknownAddress(path: string | null) { unknownPath = path ?? '' }
 /** The landing page's "Ik heb een uitnodiging" (or Ik → Inloggen) asked for the dialog. */
 let asked = false;
 /** A public page's account door (S84): `/?terug=/p/…`, `/muzikant/…` or `/kijken/…` opens the
- *  dialog over the landing page; Terug, Esc and signing in all go back to that page. Only
+ *  dialog over the landing page (also under a remembered /b/{band}/ prefix); Terug, Esc and signing in
+ *  all go back to that page. Only
  *  Akkoord's own public pages, never another site. */
 export function loginReturn(): string {
   const v = new URLSearchParams(location.search).get('terug') ?? '';
-  return location.pathname === '/' && /^\/(?:p|muzikant|kijken)\/[a-z0-9\-/]+$/i.test(v) ? v : '';
+  return here() === '/' && /^\/(?:p|muzikant|kijken)\/[a-z0-9\-/]+$/i.test(v) ? v : '';
 }
 function closeAsked() { const to = loginReturn(); if (to) { location.assign(to); return } asked = false; drawLogin() }
 const onInvitation = () => /^\/i\//.test(here()) && !!document.getElementById('inbLogin');
