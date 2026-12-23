@@ -324,7 +324,8 @@ try {
       check(await B.until(`const its=[...document.querySelectorAll('.pop [role=menuitem]')];return its.length===3&&${JSON.stringify(names)}.every(n=>its.some(b=>b.textContent.includes(n)))&&/Alles weer aanzetten/.test(its.at(-1).textContent)`), `tiles off: the foot's menu lists both tiles and Alles weer aanzetten at ${w}`);
       check(await B.ev(`const b=[...document.querySelectorAll('.pop [role=menuitem]')].at(-1);b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight+1&&(hit===b||b.contains(hit))`), `tiles off: the menu's last item is in reach and tappable at ${w} ${dark ? 'dark' : 'light'}`);
       if (SHOTS) { await sleep(150); await B.shot(`${SHOTS}/f24-offmenu-${w}-${dark ? 'dark' : 'light'}.png`) }
-      await B.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await B.until(`return !document.querySelector('.pop [role=menuitem]')`);
+      await B.ev(`document.querySelector('.pop [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      check(await B.until(`return !document.querySelector('.pop [role=menuitem]')`), `tiles off: Escape closes the foot's menu at ${w}`);
     }
     await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
     await B.click('#jdHidden [data-unhide-menu]');
