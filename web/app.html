@@ -1427,7 +1427,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stagePosition{display:flex;flex-direction:column;align-items:center}
  #stageDots{max-width:100%}
  #stageStrip{padding-inline:4px}
- #stageStrip>*,#stageTools section{min-width:0}
+ #stageStrip>:is(#stageSkip,#stagePosition){min-width:0}
  #stageNav #stageSkip{flex:1}
  #stageNav #stageT{white-space:nowrap}
  #stageNav #stageKeyName{max-width:100px}
@@ -1458,7 +1458,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageTools #stageLockBtn{font-size:10px}
  #stageNav #stageParts,#stageNav #stageShare{max-width:64px}
  #stageNav #stageStrip .grp>button{min-width:20px}
- #stageNav #stageSkip{min-width:54px}
+ #stageNav #stageSkip{min-width:58px}
  #stageTools section{padding-left:2px}
  #stageNav #stageStrip .grp{gap:0}
  #stageNav #stageStrip{padding-inline:2px}
