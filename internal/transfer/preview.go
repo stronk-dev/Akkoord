@@ -32,6 +32,7 @@ type counts struct {
 	Recordings  int   `json:"recordings"`
 	Photos      int   `json:"photos"`
 	Videos      int   `json:"videos"`
+	Own         int   `json:"own"` // personal items taken by their owner's consent (V14)
 	Files       int   `json:"files_checked"`
 	Bytes       int64 `json:"bytes_checked"`
 }
@@ -203,6 +204,11 @@ func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
 	}
 	for _, a := range m.Assets {
 		if err := files.verify(a.ID, a.File, &c); err != nil {
+			return err
+		}
+	}
+	for _, o := range m.Own {
+		if err := files.verify(o.ID, o.File, &c); err != nil {
 			return err
 		}
 	}
@@ -433,7 +439,62 @@ func (m manifest) validate(c *counts) error {
 		}
 		layers[k] = true
 	}
-	return m.validateAssets(c, add, people, songs)
+	if err := m.validateAssets(c, add, people, songs); err != nil {
+		return err
+	}
+	return m.validateOwn(c, add, people, songs)
+}
+
+// validateOwn checks personal material taken by its owner's consent (V14):
+// each item names its person, and a recording is a plain private one (no
+// set, take, source or aanhang mark), checked like a band recording.
+func (m manifest) validateOwn(c *counts, add func(int64) error, people map[int64]bool, songs map[int64]song) error {
+	songKeys := map[int64]bool{}
+	for id, s := range songs {
+		if s.VersionOf == 0 {
+			songKeys[id] = true
+		}
+	}
+	root := func(id int64) bool { s, ok := songs[id]; return ok && s.VersionOf == 0 }
+	pen := map[[2]int64]bool{}
+	for _, o := range m.Own {
+		if err := add(o.ID); err != nil {
+			return err
+		}
+		if !people[o.Person] || o.At <= 0 || !validOptional(o.Name, 200) {
+			return fmt.Errorf("own %d: supply its person, time and a plain name", o.ID)
+		}
+		if o.Kind != "recording" && (o.Rec != nil || o.Day != "" || o.Part != "") {
+			return fmt.Errorf("own %d: recording details on another kind", o.ID)
+		}
+		switch o.Kind {
+		case "recording":
+			if o.Day != "" && !validDay(o.Day) || o.Part != "" && o.Part != "middag" && o.Part != "avond" {
+				return fmt.Errorf("own %d: day must be YYYY-MM-DD, part middag or avond", o.ID)
+			}
+			r := o.Rec
+			if r == nil || r.Take || r.Source != 0 || r.SourceChapter != "" || r.Setlist != 0 || r.Aanhang {
+				return fmt.Errorf("own %d: a private recording has no set, take or aanhang mark", o.ID)
+			}
+			a := asset{ID: o.ID, Kind: "recording", Song: o.Song, Name: o.Name, At: o.At, Day: o.Day, Part: o.Part, Rec: r}
+			if err := validRecording(a, root, songs, map[int64]int{}, songKeys); err != nil {
+				return err
+			}
+		case "grips":
+			if o.Song != 0 || !validLabel(o.Name) || o.File.Size > maxText {
+				return fmt.Errorf("own %d: a grip collectie has a name and no song", o.ID)
+			}
+		case "ink":
+			if _, ok := songs[o.Song]; !ok || o.Name != "" || o.File.Size > maxText || pen[[2]int64{o.Person, o.Song}] {
+				return fmt.Errorf("own %d: private pen names a song of this bundle, once per person", o.ID)
+			}
+			pen[[2]int64{o.Person, o.Song}] = true
+		default:
+			return fmt.Errorf("own %d: unsupported kind", o.ID)
+		}
+		c.Own++
+	}
+	return nil
 }
 
 // validateAssets checks what each asset is and where it belongs (V07). Only

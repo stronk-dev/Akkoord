@@ -169,8 +169,9 @@ func (s *Store) claimSeatTx(ctx context.Context, tx *sql.Tx, ws, seat, acct, cre
 			return "", err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO notices(member_id, kind, what, by_member, created_at)
- SELECT id, 'aanvraag', ?, ?, ? FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' AND account_id IS NOT NULL AND id <> ?`,
-			personalNotice(seat), nullable(creator), nowMS(), ws, seat); err != nil {
+ SELECT id, 'aanvraag', ?, ?, ? FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' AND account_id IS NOT NULL AND id <> ?
+ ON CONFLICT(member_id, what) WHERE kind = 'aanvraag' DO UPDATE SET by_member = excluded.by_member, created_at = excluded.created_at, read_at = NULL`,
+			personalNotice(seat), nullable(creator), nowMS(), ws, seat); err != nil { // a seat claimed again after a refusal: the lids' notice is new again
 			return "", err
 		}
 	}

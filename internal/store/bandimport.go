@@ -32,6 +32,17 @@ type BandImport struct {
 	Recordings []ImportRecording // originals before the takes cut from them
 	Media      []ImportMedia
 	Install    func(kind string, key, id int64) error
+	// Own grips and pen a member took by their own consent (V14): held in
+	// seat_carry for their seat until its claim is settled (carry.go). Own
+	// recordings are Recordings with Own set.
+	Own []ImportOwn
+}
+
+// ImportOwn is a personal grip collectie (kind grips, Body the sheet JSON)
+// or private pen on a song (kind ink, Body the strokes) of one person.
+type ImportOwn struct {
+	Person, Song, At int64
+	Kind, Name, Body string
 }
 
 // ImportFile is a PDF on a song.
@@ -52,6 +63,10 @@ type ImportRecording struct {
 	Norm, Take, OwnWork, Aanhang, Kept                   bool
 	Chapters                                             []ImportChapter
 	Skips                                                json.RawMessage
+	// Own: a private recording its uploader took by their own consent
+	// (V14). It arrives held for that seat: private, with no uploader and no
+	// owner account, so nobody sees it until the seat's claim is settled.
+	Own bool
 }
 
 // ImportChapter is a chapter in the app's own JSON shape (server.recChapter),
@@ -319,6 +334,12 @@ func (s *Store) ImportBand(ctx context.Context, g BandImport) (int64, error) {
 	if err := importAssets(ctx, tx, ws, g, seat, song, set); err != nil {
 		return 0, err
 	}
+	for _, o := range g.Own {
+		if _, err := exec(`INSERT INTO seat_carry(member_id, kind, song_id, name, body, at) VALUES (?,?,?,?,?,?)`,
+			seat[o.Person], o.Kind, nullable(song, o.Song), o.Name, o.Body, o.At); err != nil {
+			return 0, err
+		}
+	}
 	if _, err := exec(`INSERT INTO band_imports(workspace_id, manifest_sha256, content_sha256, imported_at) VALUES (?,?,nullif(?,''),?)`, ws, g.Digest, g.Content, t); err != nil {
 		return 0, err
 	}
@@ -372,15 +393,25 @@ func importAssets(ctx context.Context, tx *sql.Tx, ws int64, g BandImport, seat,
 		}
 		var id int64
 		// Shared with the band since it was shared on the source; never an
-		// event link (events stay behind), never a release or a helper.
+		// event link (events stay behind), never a release or a helper. An
+		// own recording (V14) is private, unshared and has no uploader yet.
+		visibility, shared, uploader := "band", any(r.At), ref(seat, r.Owner)
+		if r.Own {
+			visibility, shared, uploader = "private", nil, nil
+		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO recordings(id, workspace_id, name, day, part, setlist_id, uploaded_by, ext, mime, size, received, state, duration,
 			chapters_json, skips_json, created_at, updated_at, visibility, shared_at, gain, norm, source_id, source_chapter, source_rev, kept, for_aanhang,
 			kind, song_id, stem_group, stem_label, own_work, version_id, origin)
-			VALUES ((SELECT last_id+1 FROM recording_id_clock),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'band',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-			ws, r.Name, r.Day, text(r.Part), ref(set, r.Setlist), ref(seat, r.Owner), r.Ext, r.Mime, r.Size, r.Size, r.State, r.Duration,
-			string(chapters), string(r.Skips), r.At, r.At, r.At, r.Gain, r.Norm, ref(rec, r.Source), r.SourceChapter, sourceRev, r.Kept, r.Aanhang,
+			VALUES ((SELECT last_id+1 FROM recording_id_clock),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+			ws, r.Name, r.Day, text(r.Part), ref(set, r.Setlist), uploader, r.Ext, r.Mime, r.Size, r.Size, r.State, r.Duration,
+			string(chapters), string(r.Skips), r.At, r.At, visibility, shared, r.Gain, r.Norm, ref(rec, r.Source), r.SourceChapter, sourceRev, r.Kept, r.Aanhang,
 			r.Kind, ref(song, r.Song), text(r.StemGroup), r.StemLabel, r.OwnWork, ref(song, r.Version), origin).Scan(&id); err != nil {
 			return err
+		}
+		if r.Own {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO seat_carry(member_id, kind, recording_id, at) VALUES (?, 'recording', ?, ?)`, seat[r.Owner], id, r.At); err != nil {
+				return err
+			}
 		}
 		if r.Source != 0 && rec[r.Source] == 0 {
 			return errors.New("a take came before its source") // ordered by the caller; never guess
