@@ -846,7 +846,14 @@ textarea#src:focus-visible{outline:none}
 :is(#vAgenda,#vPlan)>:is(.agwrap,.plwrap){flex:none;align-self:flex-start;box-sizing:border-box;width:100%;max-width:1380px;min-height:100%;margin-inline:auto;padding:14px 18px 40px;min-width:0}
 /* Maand: the weeks share the height that is left, so a tall screen shows a full month without a gap below. */
 .plwrap{display:flex;flex-direction:column}
-.plwrap>.plgrid{flex:1 0 auto;grid-template-rows:min-content;grid-auto-rows:auto;align-content:stretch}
+/* Maand (G24): the month and, beside it from 1180 px, the list of what is still in play; the day panel takes the list's place. */
+.plbody{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start;align-content:start;min-width:0;flex:1 0 auto}.plmonth{min-width:0}
+/* A tall screen: the weeks take the height (J68), up to about one screen, so a long list beside never stretches them. */
+.plmonth{align-self:stretch;display:flex;flex-direction:column}
+.plmonth>.plgrid{flex:1 0 auto;grid-template-rows:min-content;grid-auto-rows:auto;align-content:stretch;max-height:max(900px,calc(100dvh - 180px))}
+.plmonth>.plgrid.hasgone{grid-template-rows:min-content min-content}
+@media(min-width:1180px){.plbody{grid-template-columns:minmax(0,1fr) minmax(400px,560px);gap:22px;align-content:stretch}}
+@media(min-width:1280px){body.insp-open .plbody{grid-template-columns:minmax(0,1fr)}body.insp-open #plList{display:none}}
 .plhead{display:grid;gap:8px;margin-bottom:10px}.plhead .agseg{margin:0}
 .plnav h2{text-transform:capitalize;margin-right:8px}
 .plnav button{display:inline-flex;align-items:center;gap:4px}
@@ -864,30 +871,46 @@ textarea#src:focus-visible{outline:none}
 #prRoles .ic,.plroles .chips .ic{width:16px;height:16px;flex:none}
 .plroles .chips button{min-height:30px;padding:0 9px}
 #plRoleAdd{gap:4px}#plRoleAdd input{min-height:30px;width:130px}
-.plgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.plgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .pwd{font-size:12px;font-weight:600;color:var(--mut);text-align:center;text-transform:capitalize;padding:2px 0}
-.pday{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px;display:grid;gap:3px;align-content:start;min-height:96px}
-/* Another month's days and past days: quieter by their ground and edge, never by fading the text (AA). */
-.pday.out{background:transparent;border-style:dashed}.pday.out .dn{color:var(--mut)}.pday.past{background:var(--bg)}.pday.past .pp :is(.me,.avs){opacity:.7}
-.pday.today{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+/* A day is one target (G24): its date button covers the cell, the parts sit on top and open the day on their part.
+   A pointer, a hover outline with Openen at a desk, a ring on focus, a press on touch. */
+.pday{position:relative;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:27px 5px 5px;display:flex;flex-direction:column;gap:3px;min-height:128px;transition:background .12s,box-shadow .12s,transform .08s}
+.pday .dn{position:absolute;inset:0;z-index:0;width:100%;height:100%;min-height:0;border:0;margin:0;background:none;border-radius:inherit;padding:5px 7px;display:flex;align-items:flex-start;gap:4px;font:inherit;font-weight:700;font-size:13.5px;color:inherit;cursor:pointer;text-align:start;box-shadow:none}
+.pday .dn:focus-visible{outline:none}
+.pday .dn{overflow:hidden}.pday .dno{min-width:0;white-space:nowrap}
+/* A narrow cell (the list beside the month) keeps only the › of Openen. */
+.pday{container-type:inline-size}@container (max-width:92px){.pday .dno .dnot{display:none}}
+.pday:has(.dn:focus-visible){outline:3px solid var(--sup);outline-offset:2px;z-index:1}
+.pday .dnn{line-height:19px;padding:0 3px;border-radius:6px}
+.pday .dno{margin-left:auto;display:inline-flex;align-items:center;gap:1px;font-size:11.5px;font-weight:600;color:var(--sup);opacity:0;line-height:19px}.pday .dno .ic{width:12px;height:12px}
+@media(hover:hover){.pday:hover{background:color-mix(in srgb,var(--sup) 7%,var(--card));box-shadow:inset 0 0 0 2px var(--sup)}.pday:hover .dno{opacity:1}}
+.pday:has(:is(.dn,.pp):active){background:color-mix(in srgb,var(--ink) 9%,var(--card));transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){.pday{transition:none}.pday:has(:is(.dn,.pp):active){transform:none}}
+.pday.today .dnn{background:#b3321f;color:#fff}
+.pday.out{background:transparent;border-style:dashed}.pday.out .dnn{color:var(--mut)}
+.pday.past{background:transparent;border-style:dashed;min-height:46px}.pday.past .dnn{color:var(--mut);font-weight:500}
 .pday.sel{outline:3px solid var(--sup);outline-offset:1px}
-.bhead .small a,.rwrap .rhead .small a{display:inline-block;min-height:28px;line-height:28px;max-width:100%;overflow-wrap:anywhere}
-.pday .dn{justify-self:start;min-width:28px;min-height:28px;border:0;background:none;padding:0 6px;font-weight:700;font-size:13px;border-radius:6px}
-.pday .dn:hover{background:var(--bg)}.pday.today .dn{color:var(--accent-text)}
-.pp{--lv:0%;position:relative;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:3px;min-height:30px;padding:2px 5px;border-radius:7px;border:1px solid var(--line);font-size:12px;white-space:nowrap;text-align:left;
-  background:color-mix(in srgb,#2f9e44 calc(var(--lv) * .45),var(--bg))}
-.pp.ok{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
-/* The green ground deepens with the answers (--lv): the words in a pill darken (lighten in dark) with it to keep AA. */
-.pp:not(.ok){--mut:light-dark(#4f4943,#c9c1b7);--ok:light-dark(#1e5733,#7fd99a);--maybe:light-dark(#614800,#f0cc60);--accent-text:light-dark(#8f2716,#ffab99)}
-.pp .me{display:inline-flex}.pp .me .ic{width:15px;height:15px}
-.pp .pn{color:var(--mut);font-size:11px;overflow:hidden}.pp.ok .pn{color:#e6f4ea}
-.pp .cnt{font-variant-numeric:tabular-nums;font-weight:600}
-.pday{grid-template-columns:minmax(0,1fr);container-type:inline-size}
-.pday .pp{min-width:0}
-.pday .cnt{display:flex;flex-wrap:wrap;column-gap:3px;line-height:1.15}
-@container (max-width:118px){.pday .pp .pn{display:none}.pday .pp{grid-template-columns:auto minmax(0,1fr) auto}}
-@container (max-width:78px){.pday .pp{grid-template-columns:auto minmax(0,1fr);padding-inline:1px;gap:1px;font-size:10px}.pday .pp .me .ic{width:11px;height:11px}.pday .pp .avs{grid-column:1/-1;grid-row:2;max-width:100%;overflow:hidden}}
-.pp .evb{grid-column:1/-1;font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;border-radius:4px;padding:0 4px;background:var(--sup-fill);color:#fff}
+/* A part: its name and appointment on one line, the faces of who can (and, grey with a red ×, who cannot) on the next. */
+.pp{--lv:0%;position:relative;z-index:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:3px;min-height:44px;padding:3px 5px;border-radius:7px;border:1px solid transparent;font:inherit;font-size:11.5px;line-height:1.3;color:var(--mut);text-align:start;cursor:pointer;
+  background:color-mix(in srgb,var(--ok-fill) calc(var(--lv) * .22),color-mix(in srgb,var(--line) 45%,var(--card)))}
+.pp:not(.ok){--mut:light-dark(#4f4943,#c9c1b7)}
+.pp:hover{border-color:var(--ink)}
+.pp:focus-visible{outline:2px solid var(--sup);outline-offset:1px;z-index:2}
+.pp .pl{flex:none;min-width:20px}
+.pp :is(.plcf,.why){flex-basis:100%;min-width:0}
+.pp.ok{background:color-mix(in srgb,var(--ok-fill) 16%,var(--card));color:var(--ok);font-weight:600}
+.pp.has-ev{background:color-mix(in srgb,var(--sup-fill) 12%,var(--card));color:var(--sup);font-weight:600}
+.pp.s-fade{background:transparent;border:1px dashed var(--line);min-height:24px;flex-wrap:nowrap;font-weight:400}
+.pp.s-fade .why{flex-basis:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px}
+.pp .cnt{display:none;margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}.pp .cnt.show{display:inline}
+.plcf{display:inline-flex;align-items:center;flex-wrap:nowrap;overflow:hidden}
+.plcf>*+*{margin-left:-4px}.plcf .av{box-shadow:0 0 0 1.5px var(--card)}
+.plno{position:relative;display:inline-flex;flex:none}
+.plno>.av{background:light-dark(#6b645c,#5a544e)!important;color:#fff;filter:grayscale(1)}
+.plx{position:absolute;right:-3px;bottom:-3px;width:11px;height:11px;border-radius:50%;background:#c33620;color:#fff;display:grid;place-items:center;box-shadow:0 0 0 1.5px var(--card)}.plx .ic{width:8px;height:8px;stroke-width:3.5}
+.pday .kc,.pday .nd{display:none}
+.pp .evb{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;border-radius:4px;padding:0 4px;background:var(--sup-fill);color:#fff}
 .pp.ev-optreden .evb{background:var(--action)}
 /* Event states: voorstel dashed and open, optie hatched, bevestigd solid, geschrapt struck through.
    The optie hatch is dark stripes on the fill, so white words keep AA on every stripe. */
@@ -897,7 +920,6 @@ textarea#src:focus-visible{outline:none}
 .pp.st-optie .evb,.evb.lg.st-optie{background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(0,0,0,.28) 4px 7px)}
 .pp.st-geschrapt .evb,.evb.lg.st-geschrapt{background:#6b645c;text-decoration:line-through}
 .evb.lg{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 4px;background:var(--sup-fill);color:#fff;line-height:1.5}
-.pp .me.auto,.pllegend .me.auto{outline:1.5px dashed currentColor;outline-offset:1px;border-radius:50%}
 .plmine button.on.auto{border-style:dashed;border-width:2px}
 .plst{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;background:var(--sup-fill);color:#fff;vertical-align:1px}
 .plst .ic{width:13px;height:13px}
@@ -916,7 +938,6 @@ textarea#src:focus-visible{outline:none}
 .plautome{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:0;padding:6px 8px;border-radius:9px;border:1px dashed color-mix(in srgb,var(--sup) 50%,var(--line));background:color-mix(in srgb,var(--sup) 6%,var(--card))}
 .plautome.ov{border-style:solid}.plautome>.ic{flex:none;margin-top:2px;color:var(--sup)}
 .pp.stale{color:var(--ink);background-image:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--mut) 22%,transparent) 5px 7px)}
-.pp.stale .me{opacity:.45}
 .pp.chg::after,.pp.new::after{content:"";position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:var(--sup);box-shadow:0 0 0 2px var(--card)}
 .pp.new{box-shadow:0 0 0 2px var(--sup)}.pp.new::after{width:10px;height:10px;background:var(--acc)}
 .plchg{background:color-mix(in srgb,var(--sup) 10%,var(--card));border:1px solid color-mix(in srgb,var(--sup) 40%,var(--line));border-radius:12px;padding:8px 10px}
@@ -928,8 +949,10 @@ textarea#src:focus-visible{outline:none}
 .plold{color:#b88a00;font-size:12px}p.plold{font-size:13px;margin:0}
 .plrec .isnew{color:var(--sup);font-weight:600}
 .a-kan{color:var(--ok)}.a-misschien{color:var(--maybe)}.a-niet{color:var(--accent-text)}.a-geen{color:var(--mut)}
-.pp.ok .me{color:#fff}
-.pllegend{margin-top:12px;line-height:2}.pllegend .pp{display:inline-grid;min-height:22px;vertical-align:middle;grid-template-columns:auto}
+.pllegend{margin-top:12px;line-height:2}
+.pllegend .lg{display:inline-block;width:22px;height:12px;border-radius:4px;flex:none}.pllegend .lg.ok{background:color-mix(in srgb,var(--ok-fill) 16%,var(--card));border:1px solid var(--ok)}.pllegend .lg.ev{background:color-mix(in srgb,var(--sup-fill) 12%,var(--card));border:1px solid var(--sup)}.pllegend .lg.fade{border:1px dashed var(--mut)}
+.pllegend .av.plopen,.plf .av.plopen{display:inline-grid;place-items:center;width:var(--s);height:var(--s);border-radius:50%;background:transparent;color:var(--mut);border:1.5px dashed var(--mut);font-weight:700;font-size:calc(var(--s) * .4);box-sizing:border-box}
+.pllegend .plchips>span>.av:not(.plopen),.pllegend .plno>.av{background:light-dark(#6b645c,#5a544e)!important;color:transparent}
 .pllegend .ic{vertical-align:-.25em}
 .pllegend .plchips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;line-height:1.6}.pllegend .plchips>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .pllegend .plexpl{margin-top:4px}.pllegend .plexpl summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:32px;display:inline-flex;align-items:center}.pllegend .plexpl p{margin:4px 0}
@@ -958,14 +981,13 @@ textarea#src:focus-visible{outline:none}
 .plwho dt{display:flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}.plwho dd{margin:0;display:flex;flex-wrap:wrap;gap:2px 10px}
 .pname .small{font-size:11.5px}
 .pname{display:inline-flex;align-items:center;gap:4px}
-.pp .avs{justify-self:end;overflow:hidden;max-width:100%}
-.pp .avs .av{box-shadow:0 0 0 1.5px var(--bg)}.pp.ok .avs .av{box-shadow:0 0 0 1.5px var(--ok-fill)}
 .plchip{display:inline-flex;align-items:center;min-height:26px;padding:0 9px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:13px}
 .plnav .plconf{display:flex;align-items:center;gap:8px;min-width:0}
 .plnav .plconf button{min-height:44px;flex:none}
 @media(max-width:980px){.plnav #plConfAt{display:none}}
 /* The day panel beside the month leaves the head less room (Delen joined it, G18): the date of Alles klopt nog goes as below 980 px. */
 @media(min-width:701px){body.insp-open .plnav #plConfAt{display:none}}
+@media(min-width:701px){#plHead .plnav:has(.plfsum) #plConfAt{display:none}}
 @media(max-width:700px){#plHead .plnav{flex-wrap:wrap}#plHead .plnav .plconf{order:1;flex-basis:100%}#plHead .plnav #plConfAt{display:inline;white-space:normal}}
 .plnow{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;margin:0 0 10px}.plnow.ev-optreden{border-left-color:var(--acc)}.plnow .grow{flex:1 1 160px;min-width:0}
 .plev{background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;display:grid;gap:4px}
@@ -979,10 +1001,10 @@ textarea#src:focus-visible{outline:none}
 .plform .seg.plstate button{flex:1 1 auto;padding-inline:2px;font-size:13px}
 .plform .seg button{flex:1;min-width:0;padding-inline:4px;white-space:normal}
 .plform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
-@media (max-width:700px){:is(#vAgenda,#vPlan)>:is(.agwrap,.plwrap){padding:10px 6px 30px}#vAgenda>.agwrap{padding-inline:12px}.plgrid{gap:2px}.pday{min-height:72px;padding:2px;border-radius:7px}
-  .pp .avs{grid-column:1/-1;grid-row:2;justify-self:start;min-height:11px}.pp .avs .av{width:11px;height:11px;font-size:0!important}.pp .avs .av+.av{margin-left:-3px}.pp .avs .av.more{font-size:7px!important;width:auto;padding:0 2px;border-radius:6px}
-  .pp{grid-template-columns:auto 1fr;padding:1px 3px;min-height:26px;font-size:10.5px;gap:1px}.pp .pn,.plhide{display:none}
-  .pp .me .ic{width:12px;height:12px}.pp .evb{font-size:0;height:4px;padding:0}.pwd{font-size:11px}.plk{width:auto}
+@media (max-width:700px){:is(#vAgenda,#vPlan)>:is(.agwrap,.plwrap){padding:10px 6px 30px}#vAgenda>.agwrap{padding-inline:12px}.plgrid{gap:3px}
+  .pday{min-height:58px;padding:23px 3px 3px;gap:3px;border-radius:8px}.pday .dn{justify-content:center;padding:4px 2px;font-size:13px}.pday .dno{display:none}.pday.past{min-height:40px}
+  .plgrid .pp{min-height:8px;height:8px;padding:0;border-radius:4px;border:1px solid transparent;background:color-mix(in srgb,var(--ok-fill) var(--lv),light-dark(#e2dcd3,#34302c))}.plgrid .pp>*{display:none!important}.plgrid .pp.ok{background:var(--ok-fill)}.plgrid .pp.has-ev{background:var(--sup-fill)}.plgrid .pp.s-fade{background:transparent;border:1px dashed var(--mut);min-height:8px}.plhide{display:none}
+  .pday .kc{display:block;font-size:10px;line-height:1;color:var(--mut);text-align:center;pointer-events:none;min-height:10px}.pday .nd{display:block;position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#c33620;pointer-events:none;z-index:1}.pwd{font-size:11px}.plk{width:auto}
   .plnav{flex-wrap:nowrap;gap:4px}.plnav h2{font-size:18px;white-space:nowrap}.plnav button{padding:0 9px}.plroles .chips button{min-height:28px;padding:0 7px;font-size:13px}#plRoleAdd input{width:110px}}
 
 @media (max-width:700px){
@@ -2569,6 +2591,9 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
      own (the faces in the top bar). */
   html body :is(button,a.btn,[role=button],[role=tab],summary,select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden])){min-height:44px}
   html body :is(button,a.btn,[role=button],[role=tab],summary){min-width:44px}
+  /* The month's day-part bars on a phone are no target of their own: the whole day is (G24). */
+  html body .plgrid .pday .pp{min-height:8px;min-width:0}
+  html body .plgrid .pday .dn{min-width:0}
   /* Components whose own rules outweigh the line above, and links that are a row's target (O22).
      The list holds id selectors, so it outweighs every class rule of a component. */
   html body :is(.litems .t,.litems button.key,.litems .slotTempo,.sRecs .sr-a .sm,#vReh .jlinks button,#vReh .jlinks .btn,
@@ -2791,7 +2816,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   <div class="view" id="vTalk"></div>
   <div class="view" id="vScene"></div>
 
-  <div class="view" id="vPlan"><div class="plwrap"><div id="plHead" class="plhead"></div><div id="plGrid" class="plgrid"></div><div id="plLegend" class="small pllegend"></div></div></div>
+  <div class="view" id="vPlan"><div class="plwrap"><div id="plHead" class="plhead"></div><div class="plbody"><section class="plmonth"><div id="plGrid" class="plgrid"></div><div id="plLegend" class="small pllegend"></div></section><section id="plList" class="pllist" aria-labelledby="plTitle"></section></div></div></div>
 
   <div class="view" id="vGrepen">
     <div class="gwrap">

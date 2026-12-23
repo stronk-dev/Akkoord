@@ -1591,6 +1591,7 @@ Display and music settings (instrument, hand, dot labels, sheet, chords, stage, 
 - **First contact** for a login (base unknown): an account without settings (rev 0) is seeded from this device's cache (the migration from per-device settings); an account that has settings wins and the device adopts them. Another login on the device starts over.
 - **Other devices.** A save publishes live topic `settings`; the member's other open pages pull at once, hidden pages pull when they become visible.
 - **Device overrides.** Screen-dependent settings (diagram size, text size, max pages, columns, stage layout and letters, theme) and the embedded players switch can be marked *alleen op dit apparaat*: the value then lives in `akkoord.settings.device` only and wins over the account's; unmarking falls back to the account. Panel widths (`akkoord.widths`) are always per device.
+- **The planner's filter** (G24) is one account key, `planFilter`: per band id `{min, roles, parts}`, the person's own view of Maand (never seen by others). The page cleans it against the band on read (unknown roles dropped, `min` clamped, at least one day part), so a left member or a renamed role never breaks it.
 
 ### Shared band session
 
