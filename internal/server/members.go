@@ -282,6 +282,15 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	}
 	if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State != store.BandActive {
 		out["band_status"] = bs // grace or read-only: the app shows a bar
+	} else if q, err := s.st.OpenMoveRequest(r.Context(), m.Workspace.ID); err == nil && (q.State == store.MoveAgreed || q.State == store.MoveApproved) {
+		out["move_planned"] = map[string]any{"at": q.At, "host": hostOf(q.Target)} // the bar before the move (moveapp.go)
+	} else if m.Tier == store.TierLid {
+		// The band just moved here: a lid makes the old links again (moveapp.go).
+		if mv, err := s.st.LatestBandMove(r.Context(), m.Workspace.ID); err == nil && mv.Role == "target" && mv.State == store.MoveHome {
+			if n := s.st.ShareIntentCount(r.Context(), m.Workspace.ID); n > 0 {
+				out["move_home"] = map[string]any{"host": hostOf(mv.PeerOrigin), "intents": n}
+			}
+		}
 	}
 	if m.Avatar != 0 {
 		out["avatar"] = m.Avatar

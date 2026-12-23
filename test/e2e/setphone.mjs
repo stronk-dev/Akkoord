@@ -43,7 +43,7 @@ const MEASURE = `const shown=e=>{if(!e)return false;const r=e.getBoundingClientR
   return {w:innerWidth,h:innerHeight,topH,barTop,objhead:shown(oh)?Math.round(oh.getBoundingClientRect().height):0,listTop,stickTop,
     playBottom:pr?Math.round(pr.bottom):null,playH:pr?Math.round(pr.height):0,taps,rows:rows.length,wholeRows:whole,
     contentShare:Math.round(100*Math.max(0,barTop-listTop)/innerHeight),listShare:Math.round(100*Math.max(0,stickTop-listTop)/innerHeight),
-    fields:vis('#lName,#lDate,#lPlace'),handles:vis('#lItems .hd'),add:vis('#lAdd'),meer:vis('#lMain [data-a=options]'),options:vis('#lOptions button'),
+    fields:vis('#lName'),handles:vis('#lItems .hd'),add:vis('#lAdd'),meer:vis('#lMain [data-a=options]'),options:vis('#lOptions button'),
     back:vis('#lBack'),klaar:vis('#lMain [data-a=arrangedone]'),listen:vis('#lMain [data-a=listen]')}`;
 const measure = p => p.ev(MEASURE);
 // The flags first, so a failure line shows them before the log cuts it.
@@ -119,7 +119,9 @@ try {
     const r = results[`read-${w}`] = await measure(A);
     await shot(A, `read-${w}`);
     const head = await A.ev(`const o=document.querySelector('.view.active .objhead');return {t:o.querySelector('.objtitle').textContent,s:o.querySelector('.objsub').textContent}`);
-    check(!r.topH && r.objhead > 0 && head.t === 'Live aan de kade' && /De Werf/.test(head.s) && /7 liedjes/.test(head.s) && /min/.test(head.s), `${w}: no top bar; the header names the set with date, place, songs and minutes`, { r, head });
+    // S52: the day and place come from the set's next appointment.
+    const gig = await A.ev(`const s=await (await fetch('/api/setlists/${demo.set}')).json();const t=new Date();const d=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');return (s.events||[]).find(e=>e.day>=d)?.place||''`);
+    check(!r.topH && r.objhead > 0 && head.t === 'Live aan de kade' && !!gig && head.s.includes(gig) && /7 liedjes/.test(head.s) && /min/.test(head.s), `${w}: no top bar; the header names the set with its appointment's day and place, songs and minutes`, { r, head, gig });
     check(!r.fields && !r.handles && !r.add && !r.meer && !r.options && !r.back, `${w}: read mode: no fields, handles, add row, Meer row or second back button`, flags(r));
     check(await A.ev(`return [...document.querySelectorAll('#lItems li[data-i]:not(.brk)')].every(li=>li.querySelector('.key').checkVisibility()&&li.querySelector('.dur').checkVisibility())`), `${w}: every song shows its key and length`);
     if (w === 390) { await curve(w); await A.ev(`document.querySelector('#vSets .setl').scrollTop=0`) }

@@ -150,7 +150,7 @@ export function showStageBar(pedal = false) {
   nav.classList.remove('dimmed');
   if (pedal || $('stagePlay').getAttribute('aria-pressed') === 'true') {
     dimTimer = window.setTimeout(() => {
-      if (!nav.hidden && !$('stageTools').matches(':popover-open')) nav.classList.add('dimmed');
+      if (!nav.hidden && !stageMenuOpen()) nav.classList.add('dimmed');
     }, 4000);
   }
 }
@@ -159,29 +159,73 @@ export function toggleStageBar() {
   else $('stageNav').classList.add('dimmed');
   $('stage').focus({preventScroll:true});
 }
+/** Is a Meer menu of the stage open (the phone sheet, or the desk menu)? Esc then closes the menu, not Podium. */
+export const stageMenuOpen = () => $('stageTools').matches(':popover-open') || !!document.getElementById('stageDesk')?.matches(':popover-open');
 function closeStageMenu() {
-  const tools = $('stageTools');
-  if (tools.matches(':popover-open')) tools.hidePopover();
+  for (const m of [$('stageTools'), document.getElementById('stageDesk')]) if (m?.matches(':popover-open')) m.hidePopover();
+}
+/**
+ * From 1221 px the bar keeps what a player needs between two songs (next song,
+ * where we are, letters, lock, close, and the tools the band uses in the room)
+ * and puts the rare controls behind the same Meer as on a phone, in the same
+ * groups (S51): Toon and Delen (Dit liedje), Pagina's (Blad), the four lights
+ * (Licht), Tekenen and Pedaal (Gereedschap). Below 1221 they go back to their
+ * place in the phone sheet. The nodes move, so their handlers and state stay.
+ */
+function deskMenu() {
+  const box = document.createElement('div');
+  box.id = 'stageDesk'; box.setAttribute('aria-label', msg('songs.stage')); box.dataset.i18nLabel = 'songs.stage';
+  const head = document.createElement('div');
+  head.id = 'stageDeskHead'; head.innerHTML = `<b data-i18n="songs.stage">${esc(msg('songs.stage'))}</b>`;
+  const group = (id: string, title: string) => {
+    const sec = document.createElement('section');
+    sec.id = id; sec.innerHTML = `<h3 data-i18n="${title}">${esc(msg(title))}</h3>`;
+    return sec;
+  };
+  const song = group('stageDeskSong', 'chart.this'), sheet = group('stageDeskSheet', 'songs.sheetLabel'), tools = group('stageDeskTools', 'chart.tools');
+  box.append(head, song, sheet, tools);
+  $('stageStrip').after(box);
+  const lights = $('stageLights');
+  const movers: [HTMLElement, HTMLElement][] = [
+    [$('stageDn').parentElement!, song], [$('stageShare'), song], [$('stageLay'), sheet],
+    [lights, box], [$('stageInk'), tools], [$('stagePedal'), tools],
+  ];
+  const marks = movers.map(([el]) => { const m = document.createComment(el.id || 'stage-tone'); el.before(m); return m });
+  const place = (desk: boolean) => {
+    movers.forEach(([el, to], i) => {
+      if (desk) { if (el === lights) to.insertBefore(el, tools); else to.append(el) }
+      else marks[i].after(el);
+    });
+  };
+  return { box, head, place };
 }
 function initStageMenu() {
   const narrow = matchMedia('(max-width:1220px)');
   const tools = $('stageTools'), more = $('stageMore') as HTMLButtonElement;
+  const desk = deskMenu();
   overlay({kind:'menu', root:tools, head:$('stageToolsHead'), opener:more, onDismiss:closeStageMenu});
+  overlay({kind:'menu', root:desk.box, head:desk.head, opener:more, onDismiss:closeStageMenu});
   const sync = () => {
     closeStageMenu();
+    desk.place(!narrow.matches);
     tools.popover = narrow.matches ? 'auto' : null;
-    more.popoverTargetElement = narrow.matches ? tools : null;
+    desk.box.popover = narrow.matches ? null : 'auto';
+    more.popoverTargetElement = narrow.matches ? tools : desk.box;
+    more.setAttribute('aria-controls', narrow.matches ? 'stageTools' : 'stageDesk');
   };
   sync(); narrow.addEventListener('change', sync);
-  tools.addEventListener('beforetoggle', e => {
+  for (const menu of [tools, desk.box]) menu.addEventListener('beforetoggle', e => {
     const open = (e as ToggleEvent).newState === 'open';
     more.setAttribute('aria-expanded', String(open));
     showStageBar();
-    if (open) tools.scrollTop = 0;
+    if (open) menu.scrollTop = 0;
   });
   // A button in the sheet acts first (Samen opens its menu at the button), then the sheet closes.
   tools.addEventListener('click', e => {
     if ((e.target as Element).closest('#stageExtras button,#stageParts,#stageLockBtn')) setTimeout(closeStageMenu);
+  }, true);
+  desk.box.addEventListener('click', e => {
+    if ((e.target as Element).closest('#stageDeskTools button,#stageShare')) setTimeout(closeStageMenu);
   }, true);
   $('stageLight').onclick = () => setSetting('stageLight', lights[(lights.indexOf(lightMode()) + 1) % lights.length]);
   for (const l of lights) {

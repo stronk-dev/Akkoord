@@ -488,6 +488,23 @@ func TestStartArrange(t *testing.T) {
 	}
 }
 
+// Nu live goes above the appointment it is part of: what happens now comes
+// before what comes later that evening, and Straks follows right under it (S58).
+func TestStartLiveAboveAppointment(t *testing.T) {
+	ws := []startWidget{
+		{ID: "straks", U: uNu, B: 2, D: 0, Hideable: true, Mine: true, appt: true, order: 7},
+		{ID: "decide", U: uSoon, B: 2, D: 99, Mine: true, order: 9},
+		{ID: "live", U: uNu, B: 1, D: 0, Hideable: true, order: 0},
+	}
+	var ids []string
+	for _, w := range arrange(append([]startWidget{}, ws...), startPrefs{}) {
+		ids = append(ids, w.ID)
+	}
+	if strings.Join(ids, ",") != "live,straks,decide" {
+		t.Fatalf("order = %v", ids)
+	}
+}
+
 // Late providers add nothing and are named; the page still answers.
 func TestStartDeadline(t *testing.T) {
 	ts, st := setup(t)
@@ -552,5 +569,81 @@ func TestStartNextWaits(t *testing.T) {
 	want(t, anna.do("PUT", "/api/planner/events/"+itoa(gig.ID)+"/state", map[string]any{"state": "geschrapt", "rev": gig.Rev}, nil), 200)
 	if e := next(); e.ID == gig.ID && e.Waits {
 		t.Fatalf("a geschrapt gig still waits: %+v", e)
+	}
+}
+
+// An appointment that has started no longer asks Kom je? (S60): from its
+// start until the end of its window Straks says since when it is under way;
+// after the window it leaves Straks for the next date. An event without a
+// start time or a day part with a usual start never counts as begun.
+func TestStartAppointmentBegun(t *testing.T) {
+	at := func(hm string) time.Time {
+		x, err := time.ParseInLocation("2006-01-02 15:04", "2026-12-23 "+hm, time.Local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	ev := func(part, start string) store.MyEvent {
+		return store.MyEvent{ID: 7, Day: "2026-12-23", Part: part, Kind: "repetitie", Start: start, Band: "De Wolven", Slug: "de-wolven", State: "bevestigd", Tier: store.TierLid, Waits: true}
+	}
+	cases := []struct {
+		name, part, start, now string
+		keep, waits            bool
+		since                  string
+	}{
+		{"before its start", "avond", "20:00", "19:00", true, true, ""},
+		{"at its start", "avond", "20:00", "20:00", true, false, "20:00"},
+		{"under way", "avond", "20:00", "23:30", true, false, "20:00"},
+		{"its day part's start", "avond", "", "21:15", true, false, "20:00"},
+		{"over: four hours after its start", "middag", "14:00", "18:00", false, false, ""},
+		{"no start, no part: never begun", "", "", "23:00", true, true, ""},
+	}
+	for _, c := range cases {
+		e := ev(c.part, c.start)
+		keep := nextNow(&e, at(c.now))
+		if keep != c.keep || e.Waits != c.waits || e.Since != c.since {
+			t.Errorf("%s: keep %v waits %v since %q, want %v %v %q", c.name, keep, e.Waits, e.Since, c.keep, c.waits, c.since)
+		}
+	}
+	// Another day is untouched.
+	e := ev("avond", "20:00")
+	e.Day = "2026-12-24"
+	if !nextNow(&e, at("23:00")) || !e.Waits || e.Since != "" {
+		t.Errorf("tomorrow = %+v", e)
+	}
+	// Begin hier does not ask a date that has started either.
+	f := store.BeginFacts{Tier: store.TierLid, Ask: &store.BeginAsk{Event: 7, Kind: "repetitie", Day: "2026-12-23", Part: "avond", Start: "20:00", State: "bevestigd"}}
+	if row, ok := beginAnswer(f, at("19:00"), 8); !ok || row.Details == nil {
+		t.Fatalf("before the start Begin hier asks: %+v %v", row, ok)
+	}
+	if row, ok := beginAnswer(f, at("20:30"), 8); ok && row.Details != nil {
+		t.Fatalf("under way Begin hier still asks: %+v", row)
+	}
+	// The Kop says since when, not "Vandaag 20:00".
+	s := &server{}
+	u := ev("avond", "20:00")
+	nextNow(&u, at("20:30"))
+	out := &startOut{Shape: "full", Next: []store.MyEvent{u}}
+	if got := s.startSummary(out, at("20:30"), nil)["text"]; !strings.HasPrefix(got, "Sinds 20:00 repeteer je met De Wolven.") {
+		t.Fatalf("Kop = %q", got)
+	}
+}
+
+// A gig under way no longer asks Klaar voor vandaag? on Straks (S63): once
+// it has begun the readiness of its set is moot; before, it shows.
+func TestStartReadyStopsOnceBegun(t *testing.T) {
+	now, err := time.ParseInLocation("2006-01-02 15:04", "2026-12-23 21:00", time.Local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gig := store.MyEvent{ID: 7, Day: "2026-12-23", Part: "avond", Kind: "optreden", Start: "22:00", Slug: "de-wolven", State: "bevestigd", Tier: store.TierLid}
+	if !startReadyFor(gig, now) {
+		t.Fatal("before its start the gig shows Klaar voor")
+	}
+	gig.Start = "20:00"
+	nextNow(&gig, now)
+	if startReadyFor(gig, now) {
+		t.Fatal("a gig under way still shows Klaar voor vandaag?")
 	}
 }

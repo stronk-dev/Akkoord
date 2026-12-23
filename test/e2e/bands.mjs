@@ -66,8 +66,9 @@ try {
   check(await A.until(`return location.pathname==='/b/koperkapel/vandaag'&&!!document.querySelector('#vToday.active')?.offsetWidth&&document.querySelector('#bandBtn .bn')?.textContent==='Koperkapel'`, 10000), 'a song belongs to the old band: switching shows Vandaag for the new band', await path(A));
   await A.go(`/b/wolven/liedjes/${s1.id}`);
   const copyToBand = async () => {
-    await songAction(A,'copyto');
-    const to = `[...document.querySelectorAll('.pop [role=menuitem]')].find(b=>b.textContent.includes('Kopie naar Koperkapel'))`;
+    // One way to another band (S53): Naar een andere band… ▸ Een eigen kopie voor ▸ Koperkapel.
+    await songAction(A,'otherband');
+    const to = `[...document.querySelectorAll('.pop:not([hidden]) [role=menuitem]')].find(b=>b.textContent.includes('Koperkapel'))`;
     check(await A.until(`return !!${to}?.offsetWidth`), 'song: copy to Koperkapel offered');
     await A.ev(`${to}.click()`);
   };
@@ -83,7 +84,7 @@ try {
   check(await A.until(`return document.querySelector('#inspB .origin')?.textContent.includes('Gekopieerd uit Wolven')`), 'song copy: origin shown (no link)');
 
   // ---------- the menus and modals: one primitive, anchored, themed, keyboard ----------
-  // The band chip, Ik and Meer menus, the song menu's "Kopie naar" submenu, and
+  // The band chip, Ik and Meer menus, the song menu's "Naar een andere band" submenu, and
   // the band modals, at three widths in both themes.
   const pick = async (P, text) => P.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes(${JSON.stringify(text)})).click()`);
   // On the song list: a song page on a phone swaps the top bar (band chip, Ik) for its object header (U86).
@@ -113,23 +114,23 @@ try {
   }
   await A.size(1440, 900); await theme(A, 'dark');
   await checkDismiss(A, 'band menu', '#bandBtn', () => A.click('#bandBtn'));
-  // A submenu: Kopie naar ▸ my other band, beside its row; ArrowRight opens, ArrowLeft goes back.
+  // A submenu: Naar een andere band ▸ my other band, beside its row; ArrowRight opens, ArrowLeft goes back.
   for (const [W, H, w] of WIDTHS) {
     await A.size(W, H); await A.go('/b/wolven/liedjes'); await sleep(200);
     await A.ev(`const e=document.querySelector('#sList [data-k^=b]');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+10}))`);
     await A.until(`return !!document.querySelector('.pop.ctx')`);
-    await A.ev(`[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.startsWith('Kopie naar')).focus()`);
+    await A.ev(`[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.startsWith('Naar een andere band')).focus()`);
     await key(A, 'ArrowRight');
     const sub = await menuState(A);
-    const row = await A.ev(`const r=[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.startsWith('Kopie naar')).getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom}`);
+    const row = await A.ev(`const r=[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.startsWith('Naar een andere band')).getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom}`);
     // A phone has one sheet at a time. A wider menu stays beside its parent.
     const phoneSheet = w==='phone' && await A.ev(`const [first,second]=document.querySelectorAll('.pop.ctx');
       return first.hidden && !!second.querySelector('.ovBack')?.offsetWidth && second.classList.contains('sheet')`);
     const beside = sub && (sub.box.l >= row.r - 4 || sub.box.r <= row.l + 4 || sub.box.t >= row.b - 1 || sub.box.b <= row.t + 1);
-    check(sub && sub.n === 2 && sub.focus === 0 && (w === 'phone' ? phoneSheet : beside) && sub.box.l >= 0 && sub.box.r <= sub.vw && sub.box.b <= sub.vh, `song menu (${w}): Kopie naar opens the next menu level, focused, in the viewport`, [sub, row]);
+    check(sub && sub.n === 2 && sub.focus === 0 && (w === 'phone' ? phoneSheet : beside) && sub.box.l >= 0 && sub.box.r <= sub.vw && sub.box.b <= sub.vh, `song menu (${w}): Naar een andere band opens the next menu level, focused, in the viewport`, [sub, row]);
     check(await A.ev(`return [...document.querySelectorAll('.pop.ctx')][1].textContent.includes('Koperkapel')`), `song menu (${w}): the submenu lists my other band`);
     await key(A, 'ArrowLeft');
-    check(await A.ev(`return document.querySelectorAll('.pop.ctx').length===1&&document.activeElement.textContent.startsWith('Kopie naar')&&document.activeElement.getAttribute('aria-expanded')==='false'`), `song menu (${w}): ArrowLeft closes the submenu, focus back on its row`);
+    check(await A.ev(`return document.querySelectorAll('.pop.ctx').length===1&&document.activeElement.textContent.startsWith('Naar een andere band')&&document.activeElement.getAttribute('aria-expanded')==='false'`), `song menu (${w}): ArrowLeft closes the submenu, focus back on its row`);
     await key(A, 'Escape');
     check(!(await A.ev(`return !!document.querySelector('.pop.ctx')`)), `song menu (${w}): Esc closes`);
   }

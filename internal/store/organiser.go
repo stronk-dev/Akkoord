@@ -14,6 +14,7 @@ type OrganiserRequest struct {
 	Start string `json:"start"`
 	Kind  string `json:"kind"`
 	Town  string `json:"town"`
+	Mode  string `json:"mode,omitempty"` // programma: a committee's programme
 }
 
 func (s *Store) OrganiserRequests(ctx context.Context, typed string) ([]OrganiserRequest, error) {
@@ -21,7 +22,7 @@ func (s *Store) OrganiserRequests(ctx context.Context, typed string) ([]Organise
 	if !ok {
 		return nil, ErrNotFound
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,day,start,kind,town FROM evening_requests WHERE owner_hash=? AND expires_at>? ORDER BY id DESC`, HashToken("evening:"+code), s.clock())
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,day,start,kind,town,mode FROM evening_requests WHERE owner_hash=? AND expires_at>? ORDER BY id DESC`, HashToken("evening:"+code), s.clock())
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +30,7 @@ func (s *Store) OrganiserRequests(ctx context.Context, typed string) ([]Organise
 	var out []OrganiserRequest
 	for rows.Next() {
 		var r OrganiserRequest
-		if err := rows.Scan(&r.ID, &r.Day, &r.Start, &r.Kind, &r.Town); err != nil {
+		if err := rows.Scan(&r.ID, &r.Day, &r.Start, &r.Kind, &r.Town, &r.Mode); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

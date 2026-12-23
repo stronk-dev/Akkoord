@@ -529,8 +529,9 @@ export function stageToast(t:string, ms=5000, mood?:Mood, background=false) {
  * state as a new change (a new revision, the old value back through the API).
  * 8 s like the sheet-drag undo; it waits while the pointer is on it.
  */
-export function undoToast(label: string, undo: () => unknown, ms = 8000, mood: Mood | undefined = 'nod') {
-  actToast(label, [{ label: translate('firstday.undo'), icon: 'undo', run: async () => { try { await undo() } catch { toast(translate('firstday.undoFail'), 5000, 'shake') } } }], ms, mood);
+/** The one undo toast for a change (J11): `stage`: the member acted on Podium itself, so it shows there too. */
+export function undoToast(label: string, undo: () => unknown, ms = 8000, mood: Mood | undefined = 'nod', stage = false) {
+  actToast(label, [{ label: translate('firstday.undo'), icon: 'undo', run: async () => { try { await undo() } catch { toast(translate('firstday.undoFail'), 5000, 'shake') } } }], ms, mood, stage);
 }
 /** A toast with one or two actions (buttons); it waits while the pointer is on it. */
 export function actToast(label: string, acts: { label: string; icon?: string; run: () => unknown; cls?: string }[], ms = 8000, mood?: Mood, stageAction=false) {
@@ -594,6 +595,17 @@ export function formDialog(kind: 'ask' | 'panel') {
  *  any live resources remain the responsibility of the calling feature.
  *  User dismissals are guarded. Successful saves and forced account changes
  *  can still call close() directly. */
+// How the last thing was opened (S56): a heading that takes focus as its
+// panel opens keeps that focus for screen readers, but shows the ring only
+// when a key opened it, as a focused field or button would.
+let keyed = false;
+document.addEventListener('keydown', e => { if (!['Shift','Control','Alt','Meta'].includes(e.key)) keyed = true }, true);
+document.addEventListener('pointerdown', () => { keyed = false }, true);
+function focusHeading(h: HTMLElement) {
+  if (keyed) delete h.dataset.quiet;
+  else { h.dataset.quiet = ''; h.addEventListener('blur', () => { delete h.dataset.quiet }, { once: true }) }
+  h.focus({ preventScroll: true });
+}
 export function overlay(o: OverlayOptions) {
   const { root, kind } = o, d = root instanceof HTMLDialogElement ? root : null;
   const opener = o.opener === undefined ? document.activeElement as HTMLElement | null : o.opener;
@@ -704,11 +716,11 @@ export function overlay(o: OverlayOptions) {
       if (signal.aborted || root.hidden || !root.isConnected) return;
       const first = [...root.querySelectorAll<HTMLElement>('input,textarea,select')].find(f =>
         f.offsetWidth && !f.matches(':disabled,[readonly],[type=hidden],[type=radio],[type=checkbox],[type=range],[type=file]'));
-      (o.focusHeading ? heading : first ?? heading).focus({ preventScroll: true });
+      if (o.focusHeading || !first) focusHeading(heading); else first.focus({ preventScroll: true });
     };
     if (d) focus();
     else {
-      heading.focus({ preventScroll: true });
+      focusHeading(heading);
       queueMicrotask(() => { if (!signal.aborted) { clean(); if (document.activeElement === heading) focus() } });
     }
   }

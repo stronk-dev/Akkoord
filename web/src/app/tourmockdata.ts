@@ -157,8 +157,9 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
     uploader: me.id, uploaded_by: w('tourmock.you'), ext: 'm4a', type: 'audio/mp4', size: 0, received: 0, state: 'published', duration: 42 * 60,
     chapters: [chapter(EX.take1, EX.nachtbus, 'Nachtbus · take 1', 180, 420), chapter(EX.take2, EX.nachtbus, 'Nachtbus · take 2', 900, 1140), chapter(EX.take3, EX.fietsen, 'Fietsen', 1800, 2040)],
     skips: [], peaks, peak_rate: peaks.length / (42 * 60), rev: 1, created_at: at, updated_at: at, visibility: 'private', helpers: [], kind: 'session' };
+  // A take is its own one chapter, tagged to its song: Opnames' Per liedje (S54) lists a take under its song by it.
   const take = (id: number, song: number, name: string, extra = {}) => ({ ...ex, vb: `vb-take-${id - EX.take1 + 1}`, id, name, song, song_title: name.split(' · ')[0], day: d.session, part: 'avond',
-    uploader: me.id, uploaded_by: w('tourmock.you'), ext: 'm4a', type: 'audio/mp4', size: 0, received: 0, state: 'published', duration: 240, chapters: [], skips: [], rev: 1,
+    uploader: me.id, uploaded_by: w('tourmock.you'), ext: 'm4a', type: 'audio/mp4', size: 0, received: 0, state: 'published', duration: 240, chapters: song ? [chapter(id, song, name, 0, 240)] : [], skips: [], rev: 1,
     created_at: at, updated_at: at, visibility: 'band', helpers: [], take: true, ...extra });
   const takes = [take(EX.take1, EX.nachtbus, 'Nachtbus · take 1'), take(EX.take2, EX.nachtbus, 'Nachtbus · take 2'), take(EX.take3, EX.fietsen, 'Fietsen')];
   const fanTake = take(EX.fanTake, EX.zomerregen, w('tourmock.demoTake'), { aanhang: true });

@@ -27,7 +27,7 @@ export function decisionHtml(t:Thread,waiting='') {
   const x=d.change;
   const assignment=!x&&d.after.state==='open';
   const actor=d.decided_by?(d.names[d.decided_by]||'Oud-lid'):'';
-  const method=d.method==='unanimous'?uiText('uiLiedjes.iedereenAkkoord'):actor?
+  const method=d.method==='unanimous'?uiText('uiLiedjes.iedereenAkkoord'):d.method==='unanswered'?uiText('guestProposal.noneAgreed'):actor?
     (d.method==='reject'?`${uiText('uiLiedjes.afgewezenDoor')} `:d.state==='stale'?`${uiText('uiLiedjes.pogingDoor')} `:`${uiText('uiLiedjes.toegepastDoor')} `)+actor:
     d.method==='deadline'?'Deadline bereikt':'';
   const notice=x&&d.state==='stale'?uiText('uiLiedjes.hetLiedjeDeSetlijstOf'):
@@ -36,7 +36,7 @@ export function decisionHtml(t:Thread,waiting='') {
     d.state==='stale'?uiText('uiLiedjes.deEerdereAfspraakOfDe'):
     d.state==='blocked'?uiText('uiLiedjes.deBezettingIsNietVeranderd'):
     d.state==='pending'?(open?(g.nee.length?uiText('uiLiedjes.bijDitBezwaarBlijftDe'):
-      uiText('uiLiedjes.iedereenAkkoordDanGaatDit')):uiText('uiLiedjes.deServerVerwerktDeUitslag')):
+      d.guest?uiText('guestProposal.rule'):uiText('uiLiedjes.iedereenAkkoordDanGaatDit')):uiText('uiLiedjes.deServerVerwerktDeUitslag')):
     d.state==='undone'?`${uiText('uiLiedjes.teruggedraaidDoor')} `+(t.closer||uiText('uiLiedjes.eenLid')):'';
   const change=x?t.title:!d.before?uiText('uiLiedjes.nieuwePartij'):d.before.label===d.after.label&&d.before.instrument===d.after.instrument&&d.before.cue===d.after.cue?uiText('uiLiedjes.spelersWijzigen'):uiText('uiLiedjes.partijWijzigen');
   return `<section class="tkp tkDecision" data-state="${d.state}" data-review="${d.review}">
@@ -65,7 +65,7 @@ export function decisionHtml(t:Thread,waiting='') {
       ${!x&&canEdit&&d.state==='stale'&&!d.before?`<button class="sm" data-decision="revisit">${uiText('uiLiedjes.partijOpnieuwBekijken')}</button>`:''}
       ${x?'':`<button class="sm" data-decision="home">${icon('users')} ${uiText('firstday.standing')}</button>`}
       <button class="sm" data-decision="${d.muted?'unmute':'mute'}">${d.muted?uiText('uiLiedjes.dempenUit'):uiText('context.mute')}</button>
-      ${canAct&&t.created_by===app.me?.id?`<button class="sm" data-decision="withdraw">${uiText('uiLiedjes.voorstelIntrekken')}</button>`:''}
+      ${(canAct||open&&d.guest)&&t.created_by===app.me?.id?`<button class="sm" data-decision="withdraw">${uiText('uiLiedjes.voorstelIntrekken')}</button>`:''}
       ${d.state==='applied'?`<button class="sm" data-decision="undo">${uiText('uiLiedjes.terugdraaien')}</button>`:''}
     </div>
   </section>`;

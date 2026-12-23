@@ -47,7 +47,7 @@ export async function songHeader(p,check,w) {
         Math.min(r.width,r.height)>=(innerWidth<=700?44:32)})}`);
   const centers=w===390?row.centers:[...row.centers,row.facts];
   check(row.reachable && !row.clipped.length && Math.max(...centers)-Math.min(...centers)<6 &&
-    (w===390?row.labels.length===4:row.facts>row.title+20 && row.labels[4]==='Afdrukken' && row.labels[5]?.startsWith('Overleg')) &&
-    row.labels.slice(0,4).join('|')==='Podium|Luisteren|Bewerken|Opmaak',
+    (w===390?row.labels.length===5:row.facts>row.title+20 && row.labels[5]==='Afdrukken' && row.labels[6]?.startsWith('Overleg')) &&
+    row.labels.slice(0,5).join('|')==='Podium|Luisteren|Bewerken|Opmaak|Tekenen', // Tekenen one tap (S72)
     'labelled song actions fit beneath the title at '+w,row);
 }

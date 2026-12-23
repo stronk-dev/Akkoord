@@ -35,13 +35,18 @@ const (
 	ReasonMove = "move" // workspaces.status_reason while a band moves
 )
 
-// Move expiries (design §7.4; question 1 in questions-later, defaults).
+// Move terms (design §7.4; the band leader's decision of 23 Dec 2026 on
+// V09 question 1): public paths redirect for 90 days, then 404; signed-in
+// former members are told where the band went for 12 months, and the slug
+// stays reserved as long; the old server deletes the band's rows 30 days
+// after the release, or at once when the lids ticked that (wipe_now).
 const (
 	MoveAcceptFor  = 72 * time.Hour       // the offer must be received within this
 	MoveSettleFor  = 7 * 24 * time.Hour   // the release must reach the target within this
 	MoveWipeAfter  = 30 * 24 * time.Hour  // the source deletes the band's rows after this
 	MovePublicFor  = 90 * 24 * time.Hour  // public paths redirect for this long
 	MoveMembersFor = 365 * 24 * time.Hour // former members are told where the band went
+	MoveSlugFor    = MoveMembersFor       // the old slug stays reserved this long
 )
 
 var (
@@ -265,9 +270,28 @@ func (s *Store) ReleaseMove(ctx context.Context, r MoveRelease) (BandMoveRec, er
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO band_tombstones(slug, move, band, public_slug, target_origin, public_until, members_until, slug_until) VALUES (?,?,?,?,?,?,?,?)`,
-				slug, r.Move, name, public, target, at+int64(MovePublicFor/time.Second), members, members); err != nil {
+				slug, r.Move, name, public, target, at+int64(MovePublicFor/time.Second), members, at+int64(MoveSlugFor/time.Second)); err != nil {
 				return err
 			}
+		}
+		// Followers by e-mail (rule 5, e-mail): one last mail each with the
+		// band's new public page, then the address is deleted; addresses
+		// never travel. The queue outlives the band's rows.
+		// The link is the new server's resolver of the band's page: it opens
+		// the public page once the band switched it on there (an imported
+		// band starts with it off), else says it is not public (yet). Only
+		// when the band chose public redirects is the new server named.
+		link := ""
+		if m.PublicRedirect {
+			link = m.PeerOrigin + "/verhuisd/" + r.Move + "/page/0"
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO mail_follow_moved(move, band, address, lookup, lang, link, queued_at)
+			SELECT ?, ?, address, lookup, lang, ?, ? FROM mail_follows WHERE workspace_id = ? AND verified_at IS NOT NULL AND failures < 3 ORDER BY id`,
+			r.Move, name, link, at, m.Workspace); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM mail_follows WHERE workspace_id = ?`, m.Workspace); err != nil {
+			return err
 		}
 		// Who held a seat: told where the band went, also after the wipe.
 		rows, err := tx.QueryContext(ctx, `SELECT id, account_id FROM members WHERE workspace_id = ? AND account_id IS NOT NULL AND removed_at IS NULL AND tier != 'wacht'`, m.Workspace)
@@ -613,7 +637,7 @@ func (s *Store) bandMove(ctx context.Context, ws int64) *BandMove {
 // come before the settle deadline (drop).
 func (s *Store) DueMoves(ctx context.Context) (wipe, drop []string, err error) {
 	now := s.clock()
-	rows, err := s.DB.QueryContext(ctx, `SELECT move, role FROM band_moves WHERE (role = 'source' AND state = 'released' AND released_at <= ?)
+	rows, err := s.DB.QueryContext(ctx, `SELECT move, role FROM band_moves WHERE (role = 'source' AND state = 'released' AND (released_at <= ? OR wipe_now = 1))
 		OR (role = 'target' AND state = 'accepted' AND settle_until < ?)`, now-int64(MoveWipeAfter/time.Second), now)
 	if err != nil {
 		return nil, nil, err
@@ -643,7 +667,9 @@ func (s *Store) WipeMovedBand(ctx context.Context, move string) (Wiped, error) {
 		if err != nil {
 			return err
 		}
-		if m.Role != "source" || m.State != MoveReleased || m.ReleasedAt > s.clock()-int64(MoveWipeAfter/time.Second) {
+		var now bool
+		tx.QueryRowContext(ctx, `SELECT wipe_now FROM band_moves WHERE move = ?`, move).Scan(&now)
+		if m.Role != "source" || m.State != MoveReleased || (!now && m.ReleasedAt > s.clock()-int64(MoveWipeAfter/time.Second)) {
 			return ErrMoveState
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE band_moves SET state = 'wiped', done_at = ? WHERE move = ?`, s.clock(), move); err != nil {
@@ -655,7 +681,11 @@ func (s *Store) WipeMovedBand(ctx context.Context, move string) (Wiped, error) {
 		if err := s.wipeBandTx(ctx, tx, m.Workspace, &w); err != nil {
 			return err
 		}
-		return s.logTx(ctx, tx, Actor{Name: "Akkoord"}, "band_closed", fmt.Sprintf("%s (band %d)", w.Name, m.Workspace), "verhuisd; na 30 dagen gewist")
+		why := "verhuisd; na 30 dagen gewist"
+		if now {
+			why = "verhuisd; meteen gewist, zoals de leden kozen"
+		}
+		return s.logTx(ctx, tx, Actor{Name: "Akkoord"}, "band_closed", fmt.Sprintf("%s (band %d)", w.Name, m.Workspace), why)
 	})
 	return w, err
 }

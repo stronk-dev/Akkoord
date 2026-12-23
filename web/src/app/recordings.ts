@@ -9,7 +9,7 @@ import { delen, shareButton } from './delen.ts';
 import { takeLine as takeShareLine } from './delenpure.ts';
 import { loadNights } from './media.ts';
 import { fmtSteps } from '../song/chord.ts';
-import { audioClickSlot } from './audioClick.ts';
+import { audioClickState, openAudioClick } from './audioClick.ts';
 import { pitchSlot } from './playstate.ts';
 import { waveBars } from '../song/miniwave.ts';
 import { initJudge, loadJudge, judgeButton, judged, ratingLine, suggestions, revealButton, openJudge, JUDGE_CSS } from './judge.ts';
@@ -63,7 +63,7 @@ import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from 
 import * as P from './recplayer.ts';
 import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
-import { initComments, loadComments, laneHtml, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
+import { initComments, loadComments, laneHtml, laneFormHtml, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -92,7 +92,7 @@ import { fermata, installStaffCss } from './staff.ts';
 import { parseQuery, layout as growthLayout, growthSvg, ratingLevel, songColour } from './growth.ts';
 import { strookLayout, strookHtml, STROOK_CSS, type Strook, type StrookSeg, type StrookLane } from './strook.ts';
 import { parseSong, arranged } from '../song/parse.ts';
-import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, type Origin } from './tracks.ts';
+import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, AVOND, type Origin } from './tracks.ts';
 import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
 import { t as translate } from './i18n.ts';
@@ -155,6 +155,8 @@ interface An { marks?:number[]; frac: number; state: 'run' | 'done' | 'err'; msg
 const PEND = 'akkoord.rec.pending';
 const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.webm';
 const AVOND_SET = new Set<Origin>(['repetitie', 'optreden', 'jam', 'soundcheck']);
+/** Toevoegen → Iets anders: every origin but an evening (S54). */
+const OTHER_ORIGINS: Origin[] = ['studio', 'idee', 'thuis', 'les', 'referentie'];
 const PARTS: Record<string, string> = uiTable(() => ({ middag: uiText('firstday.afternoon'), avond: uiText('firstday.evening') }));
 const KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiOpnames.repetitie'), optreden: uiText('firstsub.gig') }));
 
@@ -185,7 +187,7 @@ let editing = false; // the editor (recstudio.ts) is open for cur
 /** Opnames → Liedjes → a song (/opnames/liedje/{id}): its takes panel in the main pane; songSel: the take to point at. */
 let songCur = 0, songSel = '';
 /** The upload form: the file(s) and what they are (kind '' : still to ask); song and kind come preset from a song's panel. */
-interface NewForm { day: string; file: File | null; files?: File[]; manualDay?: boolean; manualEvent?: boolean; event?: number; kind: Kind | ''; song: number; own?: boolean; name?: string; labels?: string[]; origin?: Origin | 'avond'; guessed?: boolean }
+interface NewForm { day: string; file: File | null; files?: File[]; manualDay?: boolean; manualEvent?: boolean; event?: number; kind: Kind | ''; song: number; own?: boolean; name?: string; labels?: string[]; origin?: Origin | 'avond' }
 let newForm: NewForm | null = null;
 let zoom = 1, viewStart = 0;
 let idleT = 0; // position shown for a recording the player is not playing
@@ -1085,6 +1087,9 @@ function formHtml() {
   const stems = k === 'stem' ? `<div class="rstems"><b class="small">${many ? uiText('uiOpnames.welkePartijIsElkBestand') : uiText('uiOpnames.welkePartij')}</b>${files.map((x, i) => `<label class="small"><span>${esc(x.name)}</span><input name="lab${i}" maxlength="60" placeholder="${uiAttribute('uiOpnames.bvBasDrumsZang')}" aria-label="${uiAttribute('uiOpnames.partijVan')} ${esc(x.name)}" value="${esc(f.labels?.[i] ?? baseName(x))}"></label>`).join('')}</div>` : '';
   const own = ownWorkKind(k) ? `<label class="chk small" data-tip="${esc(OWN_TIP)}"><input type="checkbox" name="own"${f.own ?? k === 'home' ? ' checked' : ''}> ${uiText('uiOpnames.eigenWerkDeBandMaakte')}</label>` : '';
   const o = f.origin ?? '';
+  // S54: an evening is the default (R2 after the rehearsal has one file); every other kind waits under Iets anders.
+  const sel = o || (k === 'session' ? 'avond' : ''), avondOf = AVOND_SET.has(o as Origin) ? o as Origin : '';
+  const other = !k || (k !== 'session' && !AVOND_SET.has(o as Origin));
   const lesNote = o === 'les' ? `<p class="small rnote">${icon('lock')} ${uiText('uiOpnames.eenLesIsAlleenVoor')}</p>` : '';
   const ideaNote = o === 'idee' ? `<p class="small">${uiText('uiOpnames.nogGeenLiedjeLaatHet')} <b>${uiText('uiOpnames.jamsEnLosseStukken')}</b>.</p>` : '';
   const looseHtml = `${lesNote}${ideaNote}<p class="small">${uiText('uiOpnames.hijHoortBijEenLiedje')}</p>
@@ -1097,12 +1102,11 @@ function formHtml() {
     <div id="recRecoveries">${recoveryList()}</div>
     ${p.length ? `<p class="rnote">${icon('warn')} Onderbroken: ${p.map(x => `<b>${esc(x.name)}</b>`).join(', ')}${uiText('uiOpnames.kiesHetzelfdeBestandOmVerder')}</p>` : ''}
     <b class="rq">${uiText('uiOpnames.watIsHet')}</b>
-    ${originPicker(o || (k === 'session' ? 'avond' : ''), AVOND_SET.has(o as Origin) ? o as Origin : '')}
-    <details class="rmorek small"${k === 'backing' || k === 'karaoke' || (k === 'stem' && o !== 'studio') ? ' open' : ''}><summary>${uiText('uiOpnames.ietsAndersInstrumentaalKaraokeOf')}</summary>${kindPicker(k, ['backing', 'karaoke', 'stem'])}</details>
-    ${f.guessed ? `<p class="small rnote">${uiText('uiOpnames.gekozenEenAvondKloptDat')}</p>` : ''}
+    ${originPicker(sel, avondOf, ['avond'])}
+    <details class="rmorek small"${other ? ' open' : ''}><summary>${uiText('uiOpnames.ietsAndersKort')}</summary>${originPicker(sel, avondOf, OTHER_ORIGINS)}${kindPicker(k, ['backing', 'karaoke', 'stem'])}</details>
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}" multiple><span>${icon('upload')} ${pick}</span></label>
     ${caps.max_file?`<span class="small">${uiText('uiOpnames.maximaal', {size: fmtBytes(caps.max_file)})}</span>`:''}
-    ${!k ? `<p class="small rnote">${uiText('uiOpnames.kiesEerstWatJeToevoegt')}</p>` : k === 'session' ? session : looseHtml}
+    ${!k ? '' : k === 'session' ? session : looseHtml}
     <div class="row"><button class="pri" type="submit"${files.length && k ? '' : ' disabled'}>${icon('upload')} ${uiText('uiOpnames.uploaden')}${many ? ` (${files.length})` : ''}</button>
       ${k === 'session' || k === 'home' || !k ? `<button type="button" data-a="record" data-tip="${uiAttribute('uiOpnames.neemNuOpMetDe')}">${icon('mic')} ${uiText('uiOpnames.opnemenInDeBrowser')}</button>` : ''}
       <button type="button" data-a="cancel">${uiText('firstsub.cancel')}</button></div>
@@ -1278,7 +1282,7 @@ function playerHtml(r: Rec) {
   // A take leads with its waveform and play (U56 #7): listen first, then decide who may hear it.
   const waveFirst = !!r.take;
   const wave = `<div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="${uiAttribute('uiOpnames.golfvorm')} ${waveHint}"></canvas>
-      <div class="rcl" id="rCl" data-tip="${verb('click')} ${uiAttribute('uiOpnames.hierOmEenOpmerkingOp')}"></div></div>`;
+      <div class="rcl" id="rCl" data-tip="${verb('click')} ${uiAttribute('uiOpnames.hierOmEenOpmerkingOp')}"></div><div id="rCf">${laneFormHtml()}</div></div>`;
   return `
     <div class="rhead">
       <div class="rc-badge"></div>
@@ -1319,7 +1323,18 @@ function playerHtml(r: Rec) {
     <ol class="rchaps" id="rChaps">${r.chapters.map((c, i) => chapterRow(c, i, t)).join('') || `<li class="small pad">${uiText('uiOpnames.geenHoofdstukkenZetZeIn')}</li>`}</ol>` : ''}
     <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
 }
-/** The transport under the waveform: play, time, speed, loop, markers, volume, zoom. */
+/**
+ * The player's ⋯ (S54): what a band member rarely needs while practising. The click over the take,
+ * and Alles afspelen (also the talk the editor skips) when the recording has skips or a condensed version.
+ */
+function playerMenu(b: HTMLElement, r: Rec) {
+  const click = audioClickState(), items: CtxItem[] = [];
+  if (click) items.push({ label: click.on ? click.label : uiText('uiOpnames.klikInstellen'), icon: 'metro', on: click.on, run: openAudioClick });
+  if (r.skips.length || shortOf(r)) items.push({ label: uiText('firstchannel.play'), hint: uiText('uiOpnames.ookDeOvergeslagenStukkenPraten2'), icon: P.playAll() ? 'check' : 'play', on: P.playAll(), run: () => { P.setAll(!P.playAll()); drawMain() } });
+  if (!items.length) items.push({ label: uiText('uiOpnames.nietsMeerBijDezeOpname'), icon: 'info' });
+  menu(b, items, uiText('uiOpnames.meerBijHetAfspelen'), 'end');
+}
+/** The transport under the waveform: play, time, speed, loop, markers, volume; the click and Alles afspelen in its ⋯ (S54). */
 function transHtml(r: Rec, playingHere: boolean, loop: ReturnType<typeof P.currentLoop>, sh: ReturnType<typeof shortOf>) {
   const t = now();
   return `
@@ -1328,18 +1343,13 @@ function transHtml(r: Rec, playingHere: boolean, loop: ReturnType<typeof P.curre
       <b id="rTime" class="rtime">${clock(t)} / ${clock(dur())}</b>
       <span id="rSamen" class="small" hidden></span><span id="rNow" class="small"></span>
       <span class="sp"></span>
-      ${speedPicker('rSpeed',P.recordingSpeed())} ${pitchSlot(r.id)} ${audioClickSlot(r.id)}
+      ${speedPicker('rSpeed',P.recordingSpeed())} ${pitchSlot(r.id)}
       ${volHtml({ id: 'rVol' })}
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="${uiAttribute('uiOpnames.herhalenRHetHoofdstukDat')}">${repeatLabel(loop)}</button>
       <button class="sm" data-a="mark" data-tip="${uiAttribute('uiOpnames.markeringOpDeAfspeelpositieBv')}">${icon('flag')} ${uiText('uiOpnames.markering')}</button>
       <button class="sm" data-a="cmnew" aria-label="${uiAttribute('uiOpnames.opmerkingBijDeAfspeelpositie')}" data-tip="${uiAttribute('uiOpnames.opmerkingBijDeAfspeelpositieC')}">${icon('chat')}</button>
-      ${r.skips.length || sh ? `<label class="chk small" data-tip="${uiAttribute('uiOpnames.ookDeOvergeslagenStukkenPraten2')}"><input type="checkbox" id="rAll"${P.playAll() ? ' checked' : ''}> ${uiText('firstchannel.play')}</label>` : ''}
-      <span class="seg" role="group" aria-label="${uiAttribute('uiOpnames.volume')}">
-        <button class="sm" data-a="norm" data-v="1" aria-pressed="${P.normOn()}" data-tip="${uiAttribute('uiOpnames.hetNiveauDatInBewerken')}${r.proxy ? ` ${uiText('uiOpnames.deLichteVersieVanDe')}` : ''}">${icon('gain')} ${uiText('uiOpnames.genormaliseerd')}</button>
-        <button class="sm" data-a="norm" data-v="0" aria-pressed="${!P.normOn()}" data-tip="${uiAttribute('uiOpnames.hetGeuploadeBestandZonderNormaliseren')}">${uiText('uiOpnames.origineel')}</button>
-      </span>
+      <button class="sm" data-a="pmore" aria-haspopup="menu" aria-label="${uiAttribute('uiOpnames.meerBijHetAfspelen')}" data-tip="${uiAttribute('uiOpnames.meerBijHetAfspelenTip')}">${icon('dots')}</button>
       ${r.state !== 'uploading' ? partsSlot(r.id, 'rParts') : ''}
-      <span class="seg"><button data-a="zout" aria-label="${uiAttribute('uiOpnames.uitzoomen')}" data-tip="${uiAttribute('uiOpnames.uitzoomenCtrlScrollenZoomtWaar')}">−</button><button data-a="zin" aria-label="${uiAttribute('uiOpnames.inzoomen')}" data-tip="${uiAttribute('uiOpnames.inzoomenRondDeAfspeelpositieSchuif')}">+</button></span>
     </div>`;
 }
 /** A source's summary: what was published from it and the room it takes (the editor has the details). */
@@ -2150,7 +2160,7 @@ function bind() {
       if(cur || !active() || liveId()!==id)return;
     }
     if (!await flushRecording()) return;
-    cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); songCur = 0; newForm = { day: sessionDay(new Date()), file: null, kind: '', song: 0 }; history.pushState(null, '', libHome()); void checkPend(); drawList(); drawMain();
+    cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); songCur = 0; newForm = { day: sessionDay(new Date()), file: null, kind: 'session', song: 0, origin: 'avond' }; history.pushState(null, '', libHome()); void checkPend(); drawList(); drawMain();
   });
   $('rBack').onclick = () => { if($('vRec').classList.contains('session-view')){nav('/opnames?tab=momenten');return} if (songCur) { songCur = 0; nav(libHome()); return } newForm = null; openRec(null) };
   $('rClose').onclick = () => $('rBack').click();
@@ -2164,7 +2174,7 @@ function bind() {
       keepForm();
       const day = (m.querySelector('[name=day]') as HTMLInputElement)?.value;
       newForm.file = f; newForm.files = [...t.files]; newForm.name = undefined; newForm.labels = undefined;
-      if (!newForm.kind) { newForm.kind = 'session'; newForm.origin = 'avond'; newForm.guessed = true }
+      if (!newForm.kind) { newForm.kind = 'session'; newForm.origin = 'avond' }
       else if (newForm.origin === 'studio' && newForm.kind !== 'stem') newForm.kind = kindOfOrigin('studio', t.files.length);
       const stamp = f.lastModified ? isoDay(f.lastModified) : '';
       if (!newForm.manualDay && !new URLSearchParams(location.search).get('dag') && validDay(stamp)) newForm.day = stamp;
@@ -2177,7 +2187,6 @@ function bind() {
     if (t.name === 'event' && newForm) { newForm.manualEvent = true; newForm.event = Number(t.value); return }
     if (t.name === 'song' && newForm) { newForm.song = +t.value || 0; return }
     if (t.id === 'rSpeed') { P.setSpeed(+t.value); return }
-    if (t.id === 'rAll') { P.setAll(t.checked); drawMain(); return }
     if (t.closest('#rExport') && cur) { exportChange(t, exRec(cur)); return }
   });
   m.addEventListener('submit', async e => {
@@ -2217,12 +2226,12 @@ function bind() {
     if (ob && newForm) {
       keepForm();
       const o = ob.dataset.origin as Origin | 'avond';
-      newForm.origin = o; newForm.guessed = false;
+      newForm.origin = o;
       newForm.kind = kindOfOrigin(o, newForm.files?.length || 1);
       drawMain(); m.querySelector<HTMLElement>(`#rForm [data-origin="${o}"]`)?.focus(); return;
     }
     const kb = (e.target as HTMLElement).closest<HTMLElement>('#rForm [data-kind]');
-    if (kb && newForm) { keepForm(); newForm.kind = kb.dataset.kind as Kind; newForm.guessed = false; newForm.origin = originOf({ kind: newForm.kind, song: 1 }) || undefined; drawMain(); m.querySelector<HTMLElement>(`#rForm [data-kind="${newForm.kind}"]`)?.focus(); return }
+    if (kb && newForm) { keepForm(); newForm.kind = kb.dataset.kind as Kind; newForm.origin = originOf({ kind: newForm.kind, song: 1 }) || undefined; drawMain(); m.querySelector<HTMLElement>(`#rForm [data-kind="${newForm.kind}"]`)?.focus(); return }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-cm]');
     if (!b) return;
     if (await commentAction(b)) return;
@@ -2273,11 +2282,7 @@ async function action(b: HTMLElement, a: string, i: number) {
       break;
     case 'prev': if (c.chapters.length > 1) stepCh(-1); else seek(0); break;
     case 'next': stepCh(1); break;
-    case 'zin': case 'zout': {
-      const z = Math.max(1, Math.min(maxZoom(d), a === 'zin' ? zoom * 2 : zoom / 2));
-      if (z !== zoom) { zoom = z; viewStart = t - d / zoom / 2; drawWave() }
-      break;
-    }
+    case 'pmore': playerMenu(b, c); break;
     case 'loop': toggleLoop(); break;
     case 'cloop':
       if (!ensure()) return;
@@ -2361,7 +2366,6 @@ async function action(b: HTMLElement, a: string, i: number) {
     }); break;
     case 'jobretry': await retryJob(c, b.dataset.kind!); break;
     case 'helpers': helpersOpen = !helpersOpen; if (helpersOpen && !members.length) { const m = await api<Member[]>('GET', '/api/members'); if (m.ok) members = m.j } drawMain(); break;
-    case 'norm': P.setNorm(b.dataset.v === '1'); drawMain(); break;
     case 'unpublish': c.state = 'draft'; queueSave(); drawMain(); break;
     case 'del': arm(b, c.state === 'uploading' ? uiText('uiOpnames.echtWeggooien') : c.published?.length ? uiText('uiOpnames.bronWissenDeGepubliceerdeNummers') : uiText('setlist.really'), () => withRecorderLock(c.id, () => deleteRec(c))); break;
     case 'srcdel': await withRecorderLock(c.id, () => processRecording(c)); break;
@@ -3064,6 +3068,34 @@ export async function songTakeCounts(): Promise<Map<number, number>> {
   }
   return m;
 }
+/** The band's last take of a song (S53, one line in the song head, Bram at home: "last rehearsal's take").
+ *  The newest recording of a band evening (repetitie, optreden, jam, soundcheck) that the band can hear
+ *  (shared or published) with a chapter on this song; a published take wins over its own evening on the same
+ *  day. Private rounds, home takes, stems and originals are not a take of the band. null when there is none. */
+export interface LastTake { origin: string; day: string; rec: number; start: number; end: number }
+export async function lastTake(songId: number): Promise<LastTake | null> {
+  if (!app.me || !full()) return null;
+  const hits = (await listCached()).flatMap(r => r.state === 'uploading' || r.visibility !== 'band' || !AVOND.includes(originOf(r)) ? []
+    : r.chapters.filter(c => c.song === songId).map(c => ({ r, c })));
+  const h = hits.sort((a, b) => b.r.day.localeCompare(a.r.day) || Number(!!b.r.take) - Number(!!a.r.take) || b.r.id - a.r.id)[0];
+  return h ? { origin: ORIGIN_NL[originOf(h.r)], day: fmtDay(h.r.day, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\.$/, ''), rec: h.r.id, start: h.c.start, end: h.c.end } : null;
+}
+/** Is this take what the player plays now? */
+export function lastTakeOn(t: LastTake): boolean {
+  const p = P.playing();
+  return p?.id === t.rec && P.isPlaying() && P.pos() >= t.start - 0.5 && P.pos() <= t.end;
+}
+/** One tap plays the take from its start (or goes on where it paused); a second tap pauses it. */
+export async function playLastTake(t: LastTake) {
+  if (lastTakeOn(t)) { P.pause(); return }
+  const p = P.playing();
+  if (p?.id === t.rec && P.pos() > t.start && P.pos() < t.end - 0.5) { P.play(); return }
+  const g = await api<Rec>('GET', `/api/recordings/${t.rec}`);
+  if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return }
+  P.loadRec(toP(g.j)); P.setLoop(null); P.seek(t.start); P.setUntil(t.end); P.play();
+}
+/** Redraw when the player starts or stops. */
+export const onPlayerState = (f: () => void) => P.onPlayer(e => { if (e === 'state') f() });
 /** Bronnen's Luisteren part for the song in the bar (songs.ts composes the panel): links, takes, tracks. */
 export function listenInto(box: HTMLElement) {
   return barSong ? songRecordings(box, barSong, 0, sourceContext) : Promise.resolve();
@@ -3257,7 +3289,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rsongpane{max-width:900px;padding:4px 4px 40px}.rsp-head{margin:0 0 8px}.rsp-head h2{margin:2px 0 4px;font-size:22px}
 .rsp-back{display:inline-flex;align-items:center;gap:4px;color:var(--mut);text-decoration:none;min-height:32px}.rsp-back .ic{width:14px;height:14px}
 .rsp-kick{margin:0;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;font-size:11px}
-.rform .rq{font-size:15px}.rmorek summary{cursor:pointer;color:var(--mut);min-height:28px;display:inline-flex;align-items:center}.rmorek .rkinds{margin-top:6px}
+.rform .rq{font-size:15px}.rmorek summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:inline-flex;align-items:center;gap:6px;list-style:none}.rmorek summary::-webkit-details-marker{display:none}.rmorek summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}.rmorek[open] summary::before{transform:rotate(45deg)}.rmorek summary:hover{text-decoration:underline}.rmorek .rkinds{margin-top:6px}
 .sRecs .source-line{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
 .sRecs .rl-when button.source-take{display:inline-flex;align-items:center;justify-content:center;min-height:28px;min-width:28px;padding:0}
 .sRecs .source-take .ic{width:15px;height:15px}
@@ -3326,11 +3358,17 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rnLog,#rnSession .wbwcosts{background:var(--card);border-radius:12px;padding:14px;border:1px solid var(--line);margin:0}
 #rnPlayed ol{display:grid;gap:6px;padding-left:22px}
 /* Afronden checklist (sessionpage.ts): done items ticked in ink, open ones with their one action. */
-.rnCheck{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg)}
+.rnCheck{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg);container-type:inline-size}
 .rnCheckH{display:flex;align-items:baseline;gap:8px;justify-content:space-between}.rnCheckH h3{margin:0;font-size:15px}.rnCheckH .small{color:var(--mut)}
 .rnCheck ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}
 .rnCheck li{display:flex;align-items:center;gap:8px;min-height:38px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
-.rnCheck li>span{flex:1;min-width:0;overflow-wrap:anywhere}.rnCheck li .ic{width:15px;height:15px;flex:none}
+.rnCheck li>span{flex:1;min-width:0;overflow-wrap:break-word}
+/* A column too narrow for a line and its buttons (Afronden beside the
+   inspector, S56) puts the buttons under the line: words stay whole. */
+@container (max-width:520px){
+  .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]){display:grid;grid-template-columns:15px minmax(0,1fr);padding-block:8px}
+  .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){grid-column:2;justify-self:start;white-space:normal}
+}.rnCheck li .ic{width:15px;height:15px;flex:none}
 .rnCheck li.done{color:var(--mut)}.rnCheck li.done .ic{color:var(--ink)}
 .rnCheck li.open{font-weight:600}.rnCheck li.open .ic{color:var(--mut)}
 .rnCheck li.opt{color:var(--mut)}.rnCheck li.opt .ic{color:var(--mut)}
@@ -3754,7 +3792,7 @@ export function initRecordings() {
     const day = n?.g.day || (fs[0].lastModified ? isoDay(fs[0].lastModified) : isoDay(Date.now()));
     if (editing) leaveEditor(false);
     cur = null; nightCur = null; nightUrl = false; groupHi = 0; P.setViewing(0);
-    newForm = { day, file: fs[0], files: fs, kind: n ? 'session' : '', song: 0, manualDay: !!n };
+    newForm = { day, file: fs[0], files: fs, kind: 'session', song: 0, origin: 'avond', manualDay: !!n };
     history.pushState(null, '', libHome()); void checkPend(); drawList(); drawMain();
   });
   v.classList.toggle('lib-off', libOff);

@@ -145,6 +145,7 @@ try {
   await B.go('/liedjes/'+song.j.id);
   await B.until(`return !!document.querySelector('#sFacts #sRoles')?.offsetWidth`);
   await B.click('#sRoles');
+  await B.until(`return !!document.querySelector('#ownPart[open] [data-own=lineup]')`); await B.click('#ownPart[open] [data-own=lineup]'); // the chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on
   check(await B.until(`return [...document.querySelectorAll('.songRoles details')].some(d=>d.querySelector('summary')?.textContent==='Geschiedenis' && d.querySelector('strong')?.textContent==='Anna' && d.textContent.includes('Tweede stem · Anna'))`), 'Bezetting keeps the author and player in history');
 
   // ---- Band → Exporteren ----

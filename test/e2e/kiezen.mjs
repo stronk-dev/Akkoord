@@ -108,8 +108,8 @@ try {
   await A.click('#sFilter [data-f=""]');
   await A.type('#sFind', 'Zonlied');
   check(await A.until(`return !!document.querySelector('#sList [data-k="b${zon.id}"]')`), 'Liedjes: searching finds it ("speelden we dat vroeger niet?")');
-  // Back: from the row's status word, to where it was.
-  await A.click(`#sList [data-k="b${zon.id}"] .stw`);
+  // Back: from the row's ⋯ (Status first; the status word itself is a quiet label, S53), to where it was.
+  await A.click(`#sList [data-song-menu="${zon.id}"]`);
   await A.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(b=>b.textContent.startsWith('Klaar'))`);
   await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Klaar')).click()`);
   check(await A.until(`return (await (await fetch('/api/songs')).json()).some(s=>s.id===${zon.id}&&s.status==='klaar')`), 'Niet meer: reversible in one tap');

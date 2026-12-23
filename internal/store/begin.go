@@ -128,7 +128,7 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 	var a BeginAsk
 	switch err := s.DB.QueryRowContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.state FROM events e
 		WHERE e.workspace_id = ? AND `+askOpen+`
-		ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, ws, from, until, member, member).Scan(&a.Event, &a.Day, &a.Part, &a.Kind, &a.Start, &a.State); {
+		ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, append(append([]any{ws}, s.askArgs(from, until)...), member, member)...).Scan(&a.Event, &a.Day, &a.Part, &a.Kind, &a.Start, &a.State); {
 	case err == nil:
 		f.Ask = &a
 	case !errors.Is(err, sql.ErrNoRows):

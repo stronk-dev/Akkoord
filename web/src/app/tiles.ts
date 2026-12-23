@@ -189,7 +189,9 @@ const CSS = `
 #vToday .tkop.long .tksum{font-size:24px}
 .tribbon ol{list-style:none;margin:0;padding:8px 0 0;border-top:2px solid var(--ink);display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px}
 .tribbon .rd{min-height:62px;padding:3px 4px;border-radius:6px;min-width:0}
-.tribbon .wd{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;font-weight:700}
+.tribbon .wd{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;font-weight:700;white-space:nowrap;overflow:hidden}
+/* A day word too wide for its day (AUJOURD'HUI at a desk, S75) gives way to the short weekday; screen readers keep the word. */
+.tribbon .wd.short .wl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tribbon .wd.short .ws{display:inline}.tribbon .today .ws{color:var(--accent-text)}
 .tribbon .dn{font:800 17px Archivo,Inter,sans-serif}
 .tribbon .today{background:var(--card)}.tribbon .today .dn{color:var(--accent-text)}
 .tribbon .we{background:color-mix(in srgb,var(--card) 50%,transparent)}

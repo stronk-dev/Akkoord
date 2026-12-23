@@ -843,6 +843,7 @@ try {
   await stagePassage({a,b,add,key,action,status,settled,shots});
   await songChoice({a,b,add,action,shots});
   await stageSwap({a,b,add,action,status,shots});
+  await liveReader(a,b);
 } catch(e){finish(e)}
 finish();
 
@@ -907,4 +908,81 @@ async function setDoorSamen(a,b){
   await a.ev("const x=document.querySelector('#plAudio');x?.pause()");
   await action(a,'Stoppen');
   await a.click('#stageX');
+}
+
+// J11 (leader 23 Dec, "Rustige regel, wijziging pas na het nummer"): Lars
+// changes a song while Pien plays it along (Meespelen) or performs it on
+// Podium. Pien's sheet never reflows mid-song: a quiet line says "Lars heeft
+// dit liedje aangepast · Tonen". The change arrives on Tonen, when playback
+// stops, when Podium closes, or at the next song of the set. Without
+// playback the song page takes it at once (Bijgewerkt door …).
+async function liveReader(a,b){
+  const json={'Content-Type':'application/json','X-Akkoord':'1'};
+  const put=(id,line)=>a.ev(`const s=await(await fetch('/api/songs/${id}')).json();
+    const body=s.body.replace(/^[^\\n\\[]*regel[^\\n]*$/m,${JSON.stringify(line)});
+    const r=await fetch('/api/songs/${id}',{method:'PUT',headers:${JSON.stringify(json)},body:JSON.stringify({body,base:s.rev,kind:'text',label:''})});return r.status`);
+  const body=(t,line)=>`Title: ${t}\nTempo: 90\n\n[Couplet]\nC       G\n${line}\nAm      F\nen nog een tweede zin\n`;
+  const s1=(await add(a,'/api/songs',{body:body('Haven','Oude regel aan de kade')})).id;
+  const s2=(await add(a,'/api/songs',{body:body('Steiger','Eerste regel van de steiger')})).id;
+  const news=p=>p.ev("const n=document.getElementById('songNews');return !!n&&!n.hidden&&n.offsetWidth>0?n.textContent:''");
+  const shows=(p,sel,txt)=>p.ev(`return (document.querySelector(${JSON.stringify(sel)})?.textContent||'').includes(${JSON.stringify(txt)})`);
+  const dark=(p,on)=>p.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:on?'dark':'light'}]});
+  const pics=async(p,name,sel)=>{if(!shots)return;for(const on of [false,true]){await dark(p,on);for(const [w,h] of [[390,844],[1440,900]]){await p.size(w,h);await sleep(300);
+    check(await p.ev(`const n=document.getElementById('songNews'),r=n.getBoundingClientRect(),t=n.querySelector('[data-news=show]').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&t.height>=32&&document.elementFromPoint(t.left+t.width/2,t.top+t.height/2)?.closest('#songNews')===n`),`live reader: the line and Tonen are on screen and tappable on ${name} at ${w}${on?' dark':''}`);
+    await p.shot(`${shots}/news-${name}-${w}-${on?'dark':'light'}.png`)}}await dark(p,false);await p.size(390,844)};
+  await b.size(390,844);
+  await b.go('/liedjes/'+s1);
+  check(await b.until("return document.getElementById('pages').textContent.includes('Oude regel')"),'live reader: Pien reads Haven');
+  // Meespelen: the metronome plays along.
+  await b.until(`return document.querySelector('#sLinks [data-play]')`);
+  await b.click('#sLinks [data-play]');
+  await b.until(`return document.querySelector('#dkSrc [data-src=metro]')`);
+  await b.click('#dkSrc [data-src=metro]');
+  if(!await b.until("return document.getElementById('dkPlay')?.dataset.on==='true'",2500))await b.click('#dkPlay');
+  check(await b.until("return document.getElementById('dkPlay')?.dataset.on==='true'"),'live reader: Pien plays along');
+  check(await put(s1,'Nieuwe regel van Lars')===200,'live reader: Lars saves a change');
+  const line=await b.until(`const n=document.getElementById('songNews');return !!n&&!n.hidden&&n.textContent`,6000);
+  check(!!line&&line.includes('Lars heeft dit liedje aangepast')&&line.includes('Tonen'),'live reader: Meespelen shows the quiet line',line);
+  await sleep(1500);
+  check(!await shows(b,'#pages','Nieuwe regel')&&await shows(b,'#pages','Oude regel'),'live reader: the sheet does not change mid-song');
+  await pics(b,'meespelen');
+  await b.click('#songNews [data-news=show]');
+  check(await b.until("return document.getElementById('pages').textContent.includes('Nieuwe regel')")&&!await news(b),'live reader: Tonen brings the change and the line goes');
+  check(await b.ev("return document.getElementById('dkPlay')?.dataset.on==='true'"),'live reader: Tonen does not stop playback');
+  check(await put(s1,'Derde regel van Lars')===200,'live reader: a second change');
+  check(!!await b.until(`return document.getElementById('songNews')?.hidden===false`,6000)&&!await shows(b,'#pages','Derde regel'),'live reader: waits again while playing');
+  await b.click('#dkPlay');
+  check(await b.until("return document.getElementById('pages').textContent.includes('Derde regel')",6000)&&!await news(b),'live reader: stopping playback brings the change');
+  check(await put(s1,'Vierde regel zonder spelen')===200,'live reader: a change while nothing plays');
+  check(await b.until("return document.getElementById('pages').textContent.includes('Vierde regel')",6000)&&!await news(b),'live reader: without playback the song page takes it at once');
+  await b.ev("document.querySelector('#recMini [data-m=x],#recNow [data-m=x]')?.click()");
+  // Podium with this one song.
+  await b.click('#sStage');
+  check(await b.until("return !stage.hidden&&stage.textContent.includes('Vierde regel')"),'live reader: Pien opens Podium');
+  check(await put(s1,'Vijfde regel op het podium')===200,'live reader: Lars changes it while Pien performs');
+  const sl=await b.until(`const n=document.getElementById('songNews');return !!n&&!n.hidden&&n.offsetWidth>0&&n.textContent`,6000);
+  check(!!sl&&sl.includes('Lars heeft dit liedje aangepast'),'live reader: Podium shows the quiet line',sl);
+  await sleep(1200);
+  check(await shows(b,'#stage','Vierde regel')&&!await shows(b,'#stage','Vijfde regel'),'live reader: Podium does not reflow mid-song');
+  await pics(b,'podium');
+  await b.click('#stageX');
+  if(await b.ev("return !!document.querySelector('#stageLeave[open]')"))await b.click('#stageLeave [data-action=sheet]');
+  check(await b.until("return stage.hidden&&document.getElementById('pages').textContent.includes('Vijfde regel')",6000)&&!await news(b),'live reader: leaving Podium brings the change');
+  // A set on Podium: the change of the song on show waits; the next song arrives changed.
+  const set=await add(a,'/api/setlists',{name:'Avondset',items:[{song:s1},{song:s2}]});
+  await b.go('/setlijsten/'+set.id);
+  await b.until("return !!document.querySelector('#lMain [data-a=playall]')");
+  await b.click('#lMain [data-a=playall]');
+  check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/2')&&stage.textContent.includes('Vijfde regel')"),'live reader: the set starts at Haven');
+  check(await put(s1,'Zesde regel in de set')===200&&await put(s2,'Nieuwe steiger van Lars')===200,'live reader: Lars changes both songs of the set');
+  check(!!await b.until(`return document.getElementById('songNews')?.hidden===false`,6000),'live reader: the song on show gets the line');
+  await sleep(1200);
+  check(await shows(b,'#stage','Vijfde regel')&&!await shows(b,'#stage','Zesde regel'),'live reader: the set song on show does not reflow');
+  await b.click('#stageSkip');
+  check(await b.until("return stageQ.textContent.startsWith('2/2')&&stage.textContent.includes('Nieuwe steiger')",6000),'live reader: the next song arrives changed');
+  check(!await news(b),'live reader: the line goes at the next song');
+  await b.click('#stagePrev');
+  check(await b.until("return stageQ.textContent.startsWith('1/2')&&stage.textContent.includes('Zesde regel')",6000),'live reader: back at Haven it reads the change');
+  await b.click('#stageX');
+  if(await b.ev("return !!document.querySelector('#stageLeave[open]')"))await b.click('#stageLeave [data-action=sheet]');
 }

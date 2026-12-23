@@ -266,9 +266,42 @@ readers.
   the band's margin when there is room beside its lines, else a lock marker
   beside its first line. *Eigen kanttekeningen tonen op dit scherm* hides
   them on this device.
+### 4d-bis. The band ink layer's history (S59, band leader 23 Dec 2026)
+
+The band layer (`ink` layer 0) is one whole-layer save without revisions, so a
+mark gummed by mistake was gone after a reload and missing from every print
+after it (J11 decision 3).
+
+- **Drawers.** Each band stroke carries `a`, the member who drew it. The store
+  stamps it on every save (`store/inkerased.go` `stampBandInk`): kept from the
+  stored stroke, else from the history when the stroke comes back, else the
+  saver; a client's own `a` is dropped (`server/ink.go` `readStrokes`). A
+  stroke from before has none and counts as someone else's. A member's own and
+  private layers carry none. A leaver's part given to the band layer is stamped
+  with them; a member merge moves `a` and the history to the remaining seat;
+  the band bundle writes drawers as person keys and an import reads them back
+  as its own seats (`MapInkAuthors`).
+- **Kept.** A save that removes strokes of others puts each into `ink_erased`
+  (migration 0258: song, stroke id and JSON, drawer, who gummed, when in ms;
+  band-scoped through the song) and answers with `erased: [{author, name, n,
+  ids, at}]`, one entry per drawer. Your own strokes go as before.
+- **Back.** The toast's *Ongedaan maken* and Geschiedenis's *Terugzetten* both
+  call `POST /api/ink/{song}/erased/restore {ids}`: the strokes go back on the
+  band layer with their drawer (skipped when already there or no longer kept),
+  leave the history, and the layer's rev moves, so open pages reload it on the
+  `ink` live topic. Re-adding a kept stroke through a save (the pen's own undo)
+  does the same. `GET /api/ink/{song}/erased` lists the last 30 days, newest
+  first, one entry per drawer and run of saves by the same eraser (within two
+  minutes, `InkEraseRun`: gumming three marks is three saves). The toast
+  likewise adds up the saves of one gesture while it is up, and its *Ongedaan
+  maken* restores them all.
+- **Forgotten.** The minute sweep (`PurgeInkErased`, with the other purges in
+  `runInvallerSweep`) deletes rows older than 30 days (`store.InkErasedKeep`).
+  Deleting the song deletes them.
+
 ### 4e. Derived song status (22 Dec 2026, migration 0231)
 A band need not keep Akkoord up to date to play. A song's status in the loop works itself out from what the band did (`store/songstatus.go`):
-- **Klaar** once the band played it at a gig: an *optreden* entry in the Gespeeld log (§9, *Played log*), or a confirmed gig in the past whose setlist holds the song and that has no log entry (an entry, when there is one, says what was played).
+- **Klaar** once the band played it at a gig: an *optreden* entry in the Gespeeld log (§9, *Played log*), or a confirmed gig in the past whose setlist holds the song and that has no log entry (an entry, when there is one, says what was played); a song skipped at that gig on Podium (`set_skips`, S55) does not count.
 - **Instuderen** (code `oefenen`) while it is on a set and not played at a gig: the setlist of a date to come that is not cancelled, or of a rehearsal or studio day that took place.
 - **Uitzoeken** otherwise.
 - **Suggestie** (an open proposal, §10) and **Niet meer** (the band stopped) are decisions: never derived, and derivation never touches them. Versions count for their song.
@@ -1857,7 +1890,7 @@ The client previews the next gig and the current member's open work in *Voorstel
   - **Limits.** A failed write stops capture. Pending bytes are then volatile until downloaded. Contiguous ranges can be rescued separately. A gap or missing stop never produces an apparently complete take. A local copy survives sign-out, but only the same account and band membership can recover through the app. Storage is browser-profile local and unencrypted. Clearing site data, eviction or a lost device can destroy the copy.
   - **Tonight's night:** started from tonight's form (its day is the session day, until 04:00 the evening before, or the calendar day) with no event picked by hand, the create carries `started` (the browser's wall clock, `YYYY-MM-DDTHH:MM`) and the server puts it on the session day's optie or bevestigd event whose start (else its part: middag 14:00, avond 20:00; a start before 04:00 counts as after midnight) is nearest (`store.PickEvent`), else on the plain session day; so its *Foto/video* shots land in that event's album. An uploaded file keeps its own date. MediaRecorder WebM has no duration in its header (`Infinity` in Chrome); the duration comes from the recorder and seeking works over Range.
 - **Listening volume** (`web/src/app/listen.ts`, math in `web/src/music/volume.ts`, pure, tested; 16 Dec 2026). One volume per device (`localStorage` `akkoord.listen` `{v, m}`: 0..2 and muted), shared by every player of band audio; the metronome's click keeps its own. All of it plays in one shared `AudioContext`: element → its one `MediaElementSource` (made once per element, kept in a `WeakMap` and reused) → the player's own chain (the recording's levels below; a stem's gain) → the **master gain** → destination. Above 100 % a limiter (`DynamicsCompressor` at −1 dB, 20:1, knee 0, 2 ms attack) sits between the master gain and the destination; the compressor's automatic makeup gain ((1/full-range gain)^0.6, about +0.57 dB) is divided out of the boost so 150 % is exactly 150 % below the threshold. At or below 100 % the limiter is out of the path, and at 100 % the master gain is exactly 1, so the recording's levels and normalising sound as before. An element is routed only when the element cannot do it itself: a boost above 100 %, turning down on iOS (which ignores an element's `volume`; detected by `elVolumeWorks()`, which reads a set volume back), stems (their mixer) or the recording's levels. Elsewhere 0–100 % is the element's own `volume`, which keeps playing in the background and on a locked screen like any media player; only a boost, or turning down on iOS, goes through Web Audio, which Safari suspends on a locked screen (so normal levels must not depend on Web Audio; band leader, 16 Dec 2026). e2e sets `globalThis.akForceIOSVol` to test the iOS path in Chromium. Our audio is same-origin (or a local blob), so a `MediaElementSource` is never silent; anything else is left alone. Mute is the master gain (routed) or the element's `muted` (not routed). Every `<audio>` that plays is picked up on its first `play` event (a capture listener on the document), so native players (jam tracks, pinned takes) follow too; a pointer or key press resumes the context (iOS starts it suspended). YouTube takes the volume through `setVolume`/`mute`, capped at 100 %; Spotify's iFrame API has no volume (the control is disabled there).
-- **Player** (`web/src/app/recplayer.ts`): one audio element outside the views, so playback continues while you browse; a **mini player** (title, chapter, time, ±5 s, play/pause, close; the title opens the recording) appears when you leave the recording. Skips, loops and "stop at the end of this chapter" are applied there, and the Media Session API gives lock-screen title, chapter, artwork-less controls and position. **Loop A–B** (a chapter, or a dragged range that snaps to chapter edges and markers within ~1 s) with speed 0.5–1.0× (`preservesPitch`), for practice from a chapter or the song's Meer panel.
+- **Player** (`web/src/app/recplayer.ts`): one audio element outside the views, so playback continues while you browse; a **mini player** (title, chapter, time, ±15 s, play/pause, close; the title opens the recording) appears when you leave the recording. Skips, loops and "stop at the end of this chapter" are applied there, and the Media Session API gives lock-screen title, chapter, artwork-less controls and position. **Loop A–B** (a chapter, or a dragged range that snaps to chapter edges and markers within ~1 s) with speed 0.5–1.0× (`preservesPitch`), for practice from a chapter or the song's Meer panel.
 - **The playing context and its line** (`web/src/music/playline.ts`, pure, `playline.test.ts`; 16 Dec 2026). The player keeps every position on the recording's own timeline, but what you scrub, step and see is the *line* of what is playing: a **take** (its own timeline), **one chapter** (played with "until", from a song's Opnames panel, a card or a queue item with a span: the line is only that chapter, ±s clamps at its edges, playback stops at its end and play starts it again), the **whole session** as the band hears it (skips merged and taken out of the line, so a drag or ±s never lands in one and crosses chapter edges smoothly), the **condensed version** (its cuts and any later skips taken out) or **everything** (*Alles afspelen*: the full recording). `makeLine` builds `{lo, hi, length, gaps, marks}`; `toV`/`toR` map recording ⇄ line time (a point where a gap was taken out maps to the gap's end), `nudge` is ±s on the line, `clampLoop` keeps a loop inside the context, `markAt`/`stepMarkV` give the chapter at a point and the next/previous start. A plain seek outside the chapter (the Opnames page, a marker) makes the context the whole recording again; so does opening that recording's page. The Media Session gets the line (`setPositionState` duration and position), `seekto` maps back through it, and the lock screen's seek step is ours: 15 s for a session or chapter, 5 s for a take. **Nu speelt** (`web/src/app/nowplaying.ts`) is the expanded mini player on top of this; its waveform is drawn by the same column renderer as the Opnames waveform (`recpeaks.ts` `drawPeaks`: server levels when zoomed in, else the stored overview).
 - **Full-screen listening** (`web/src/app/playerfull.ts`, `recvisual.ts`). A modal contains the same Nu speelt controls. All seeks, loops and timed comments are mapped to the current line. Only the playing recording's authorised discussion is read. It never replaces an open recording editor's conversation state. The current ballot comes from the same access-checked snapshot as the rehearsal review. A whole session resolves by the actual chapter span and chapter ID. A gap has no ballot. Timed comments follow the current conversation and discard responses from previous items. The waveform redraws on receipt of the peak index and its blocks. Without server levels the active queue item can load its own overview. The pictures use Canvas 2D and a local `captureStream()` copy connected only to an `AnalyserNode`. There is no second playback destination, microphone input, persistence or network transport for the audio copy. Pausing, changing source, hiding the page, switching visuals off or closing the dialog stops the tracks, closes the temporary audio context and cancels animation. The listening bus keeps its own routing for boosts and recording levels. Browsers without reversible capture use the existing waveform. Physical iPhone lock-screen playback requires separate verification.
 - **Durable local jobs** (T0, migration `0060_jobs.sql`). The `jobs` table uses a recording or media foreign key and an operation (per chapter for chapter exports). Deleting the subject removes its jobs. Replacing a take invalidates its old derivations in the replacement transaction. The job carries identifiers and a revision only. Text, chapter titles, filenames, levels and spans stay on the original. The local handler reads them at execution time.
@@ -1872,7 +1905,7 @@ The client previews the next gig and the current member's open work in *Voorstel
 - **Server-side ffmpeg (optional).** At startup the server looks up `ffmpeg` and `ffprobe` on PATH, or takes `-ffmpeg path` / `-ffprobe path` (`none` disables). Without ffmpeg everything above works as described: the browser analyses, draws, condenses and exports. With it, the local runner (`internal/server/jobrunner.go`) runs one job at a time, each a fixed argument list through `exec.CommandContext` (no shell, a minimal environment, the input is only ever the stored file that the upload sniffed), at nice 10, in its own process group (killed whole on cancel), with a timeout of 10 min + 2× the recording's duration. Progress goes out on the live channel (type `job`, topic `recordings`, to those who may see the recording, at most once a second); a `changed` event follows a finished job. `GET /api/recordings/{id}` includes its recent `jobs`; `GET /api/recordings/caps → {ffmpeg, ffprobe}`. After an upload completes (not for condensed versions), and at startup for recordings that still miss them:
   - **probe**: ffprobe's format, codec, sample rate, channels and bitrate (`meta_json`) and its duration;
   - **peaks**: one decoding pass to mono 16 kHz s16; its sample count is the **exact duration** (it overrides the browser's and ffprobe's, `probed = 1`; chapters and skips past it are clipped without a rev bump) and it writes int8 min/max pairs at **256, 1024 and 4096 samples per pair** (62.5, 15.6 and 3.9 pairs/s) as `<id>.peaks.<spp>`. `GET …/peaks → {rate, levels: [{spp, count}]}` (`{rate: 0, levels: []}` while a recording has none, e.g. without ffmpeg), `GET …/peaks?spp=N&start=I&count=K` (K ≤ 65536) returns raw pairs; the waveform picks the coarsest level with a pair per pixel once the stored 4000-pair overview is too coarse, fetching blocks of 4096 pairs as the view needs them;
-  - **proxy**: a listening copy, Opus in WebM at 96 kb/s, 48 kHz, loudness-normalised with EBU R128 `loudnorm` (I = −16 LUFS, TP = −1.5 dB, LRA 11), `<id>.proxy.webm`, served by `GET …/audio?v=proxy`. Players stream it by default (*Genormaliseerd*); *Origineel* plays the upload. The proxy keeps the original timeline (checked by `TestRealFFmpegTimeline` with `AKKOORD_FFMPEG_TEST=1`).
+  - **proxy**: a listening copy, Opus in WebM at 96 kb/s, 48 kHz, loudness-normalised with EBU R128 `loudnorm` (I = −16 LUFS, TP = −1.5 dB, LRA 11), `<id>.proxy.webm`, served by `GET …/audio?v=proxy`. Players stream it whenever the recording is normalised (the editor's *Niveau*); there is no per-listener toggle (S54). The proxy keeps the original timeline (checked by `TestRealFFmpegTimeline` with `AKKOORD_FFMPEG_TEST=1`).
   - **renders** (`POST …/render {kind: "short" | "chapter", chapter?}` → 202 + job): ffmpeg decodes (loudnorm when the recording's `norm` is on, 48 kHz stereo float) into the server, which cuts the skips with 20 ms linear fades and applies the recording and chapter gains (smoothed over 10 ms) sample-exactly, and pipes the result into a second ffmpeg that encodes Opus in WebM (with `alimiter` when anything is boosted). *short* becomes the recording's condensed version (a child row with `cuts`, uploaded by whoever asked; older ones are dropped), *chapter* a download at `GET …/render/{chapter}` (`<id>.rev-<revision>.chapter-<chapter>.webm`). A chapter render seeks to just before the chapter. After an edit, only a render of the current revision can be downloaded. Replacing take audio retires its previous condensed recording inside the replacement transaction. The browser's WAV / real-time Opus export stays as the fallback and the alternative.
   - **Disk.** Per hour of recording: proxy ~43 MB, peaks ~0.6 MB (all three levels), a condensed version up to ~43 MB, a chapter render ~43 MB per hour of chapter. A job refuses to start without about 24 kB per second of recording plus 256 MB free. **Cleanup**: deleting a recording (or its abandoned upload) stops its jobs and removes its registered audio and recognized proxy, peaks and renders and its condensed versions; rendered chapters are removed after a day (checked at startup and after every job).
   - **Deploy.** `deploy/deploy.sh` reports whether ffmpeg is on the host and prints how to add it (`apt install ffmpeg`, then restart); it never installs it. The systemd hardening (`MemoryDenyWriteExecute`, `ProtectSystem=strict`, …) applies to ffmpeg too, which needs none of what it forbids for audio.
@@ -2137,7 +2170,7 @@ A band bundle (format `akkoord-band-bundle`, version 5) is a closed ZIP: one com
 
 ### Moving a band (built Dec 2026, rehearsal by command line)
 
-A band moves from one Akkoord server to another as a band bundle plus three small signed files that the two operators carry by hand (scp, a USB stick). No server ever sends a request to the other. `akkoord move-band` runs every step; the app offers the move to lids later (V15). State lives in `band_moves` (one row per move and side), `band_move_map` (bundle id ↔ row id per kind, so links and offline edits from the old server find their object here) and `band_tombstones` (what the old server still answers about a band that left). These three tables are global: they outlive the band's own rows.
+A band moves from one Akkoord server to another as a band bundle plus three small signed files that the two operators carry by hand (scp, a USB stick). No server sends a request to the other, except the one key check an admin taps for in the app (below, rule 5). `akkoord move-band` runs every step; the app offers the same steps to lids and admins (below). State lives in `band_moves` (one row per move and side), `band_move_map` (bundle id ↔ row id per kind, so links and offline edits from the old server find their object here) and `band_tombstones` (what the old server still answers about a band that left). These three tables are global: they outlive the band's own rows.
 
 - **Signed by each server's own key.** Each file is a statement (`akkoord-move`, version 1, one `kind`) signed with the server's federation key (§7.0a, `fed_keys`); `backup.key` is never used. A file carries the statement, the signature, the key id and, after a rotation, the succession chain. Each file has a code: the first 120 bits of the SHA-256 of the statement, as 24 Crockford base32 symbols in groups of four. The operators compare a code by voice or chat; it is shown once, to the operator, and never logged or stored.
 - **1. Offer** (old server, `move-band offer -workspace-id N -target ORIGIN -out DIR`, optional `-public-redirect`): fences the band (below), writes `bundle.zip` (mode 0600, as `export-band`) and `verhuisbrief.json`, which names the move id, both origins, the source key, the manifest and content digests and `accept_until` (72 hours). Its code is the **verhuiscode**. A rerun returns the same move and the same bytes.
@@ -2151,6 +2184,32 @@ A band moves from one Akkoord server to another as a band bundle plus three smal
 - **What the command line shows.** Each step prints a JSON report: status, move id, state, the band id, the code once where one is made, and the files it wrote by name. Never song text, names, paths, keys, signatures or tokens.
 
 Tests: `TestMoveBand`, `TestMoveRefusals`, `TestMoveKillRerun` (a kill at each step, then a rerun, ends with one writable home), `TestMoveRollback`, `TestMoveExpiry` (injected clock), `TestMoveFenceCoversPartition`, `TestMoveFenceRefuses`, `TestWorkersLeaveFencedBand`; e2e `verhuizen` (two server processes).
+
+### Moving a band in the app (built Dec 2026, V15)
+
+The same five steps, started by the band and carried by the two admins in the app (band leader's decisions, 23 Dec 2026). The command line keeps working; both use the same steps (`internal/transfer`, injected into the server as `server.MoveRunner` with `server.WithMoves`, because the server cannot import the transfer package). Bundles the app packs and uploads it takes in live in `moves/` next to the database (mode 0700); a packed bundle is removed once the move is released or stopped.
+
+- **The band asks** (Band → Instellingen → Verhuizen (`/band/instellingen#verhuizen`), lids only). A lid enters the new server's address (a bare host is https; a loopback host is http, for rehearsals), a moment, whether public pages point on for 90 days, and whether this server deletes the band at once after the move instead of after 30 days. The page shows what goes along, what stays behind and what must finish first (the bundle's preflight, a read-only snapshot). With another lid who has claimed a seat, a second lid agrees (*Akkoord* / *Niet nu*); the lids read the request in their channel. Any lid stops it before the moment. The request lives in `band_move_requests` (migration 0259, global so it can be updated while the band is fenced: `asked`, `agreed`, `approved`, `fenced`, `done`, `cancelled`; one open request per band). Every member sees the moment and the target in the band's bar (`/api/me` `move_planned`).
+- **The old admin** (Beheer → Bands (`/beheer?tab=bands`), *Verhuizen en ontvangen*) sees each agreed request, checks the new server's key with one tap and approves for the moment or moves now. The key check is the one server-to-server request rule 5 allows here: a fixed GET of `/.well-known/akkoord` at the address entered for that move, only on that tap (`fed.FetchDocument`: https only, http only for a loopback host, no redirects, no cookies, 10 s, 64 KiB, a fixed User-Agent); the key it returns is pinned in the offer (`target_key`) and shown to the admin. At the moment a sweep (every minute, one at a time) checks the preflight again, posts the line to the band before the fence, then fences and packs (step 1); the lid's pane and the admin's card show the **verhuiscode**, and the admin downloads `bundle.zip` and `verhuisbrief.json`. A lid may ask the admin to stop a fenced move (`stop_asked_by`); the admin aborts (*Verhuizing afbreken*), which writes `afbreking.json`.
+- **The new admin** uploads the bundle (`PUT /api/admin/moves/upload`, streamed to `moves/uploads/`), picks the verhuisbrief, may check the old server's key against the one the verhuisbrief names (the same one GET), types the verhuiscode and receives (step 2). The admin then makes the first seat link for the band leader (V12 claim, *Plek-link voor het eerste lid*); once a lid has claimed a seat the admin makes no more: the band hands out the other seats.
+- **The band checks** on the new server: a lid's bar leads to *Klopt alles?* (*Klopt, hier verder* accepts, step 3, and shows the **ontvangstcode**; *Klopt niet, terug* asks what is wrong, deletes the copy and makes the weigering with its code for the admin). The admins exchange the receipt (or the refusal), and then the release, through Beheer's *Bestand van de andere server laden*, which takes any statement and dispatches by its kind (with the code a lid read out where one belongs).
+- **After the release**, the old server deletes the band's rows after 30 days, or at once when the lids ticked it (`band_moves.wipe_now`); the tombstone, the map and the 410 for former members stay (signed-in former members: 12 months; the slug stays reserved for 12 months, `MoveSlugFor`). A former member's Verhuisd page lists the drafts on the device with **Meenemen** (the old page asks its own server for the move's ids of the song and base, opens `/verhuisd/{move}/song/{id}?concept=1` on the new server, which says it is ready to its opener; the draft goes by `postMessage` only to that origin, and the new page takes it only from the move's old origin and only for a member of the band; it becomes an ordinary local draft on the mapped base, so the editor saves it normally on the head or opens the line comparison, with *Wijziging van {oud} ({datum})*), **Kopiëren** and **Bewaren als bestand**, and the person's own private recordings that stay until the wipe.
+- **Old secret links** answer *Deze link werkt niet meer, vraag de band om een nieuwe.*; a lesbrief says *Vraag je docent om de nieuwe link* and never names the new server. On the new server the carried share intents (V13: kind, object, audience, settings, never a token) wait in *Links opnieuw maken*: one tap per link (*Opnieuw delen*) makes a new one with the same settings, under this server's rules and the member's own rights; *Niet meer nodig* drops it. A lid's bar says how many wait.
+- **Terms** (constants in `internal/store/moves.go`): public paths 90 days, former members 12 months, the slug 12 months, the band's rows 30 days (or at once).
+
+Routes: `GET/POST/DELETE /api/band/verhuizen`, `POST /api/band/verhuizen/akkoord|klopt|klopt-niet`, `GET /api/band/opnieuw-delen`, `POST/DELETE /api/band/opnieuw-delen/{id}` (lids; the GET also for other members, without codes or preview); `GET /api/admin/moves`, `POST /api/admin/move-requests/{id}/approve|key`, `POST /api/admin/moves/key`, `GET /api/admin/moves/{move}/files/{name}`, `POST /api/admin/moves/{move}/abort|decline`, `GET /api/admin/moves/{move}/seats`, `POST /api/admin/moves/{move}/seats/{member}`, `POST /api/admin/moves/statement`, `PUT /api/admin/moves/upload`, `POST /api/admin/moves/receive` (admins, a fresh session). A band fenced for a move still takes a lid's stop and the new side's *Klopt* through `moveGate`. Tests: `TestMoveInTheApp`, `TestMoveInTheAppDeclineStopWipe`; e2e `verhuizenapp` (two server processes, one browser signed in on both).
+
+- **Followers by e-mail** (band leader's decision, 23 Dec 2026; rule 5, e-mail): at the release every confirmed follower moves from `mail_follows` into `mail_follow_moved` (global, so it outlives *Meteen wissen*; unconfirmed addresses are deleted at once). The mail loop sends each one last mail in the follower's language with the fixed template and the one-click unsubscribe (`/m/volg-weg/{id36}.{mac}`): *{band} is verhuisd · volg ze opnieuw op het nieuwe adres*, with the band's public page on the new server when the band chose public redirects: the link is the new server's resolver `{target}/verhuisd/{move}/page/0`, which opens the public page once the band switched it on there (an imported band starts with it off) and otherwise says it is not public yet. Without public redirects the mail says the band moved and names no server (T9). The row, with the address, is deleted once the mail went or was refused for good, and after 30 days in any case. Addresses never travel. Test: `TestMovedFollowersLastMail`.
+
+### Direct hand-off between two servers (built Dec 2026, V16)
+
+Rule 5 (*Band moves*) allows one more kind of request, only on an admin's tap: when both admins entered each other's address for that move, a server sends that move's statements and the bundle to that one origin as signed requests. Files stay the fallback for every step.
+
+- **Entering the address pins the key.** The old admin enters the new server's address in the move's card (*Rechtstreeks versturen*; it must be the move's own target) and the new admin enters the old server's address under *Rechtstreeks ontvangen* (one waiting link per address, 72 hours) or in a received move's card. Each entry makes the one key GET of §9f above and pins the key in `band_move_links` (migration 0260, global); a move that already pinned a key (the offer's `target_key`, or the source key of a received offer) must find the same key there.
+- **Versturen** (`POST /api/admin/moves/{move}/send`) makes one attempt in the background of that tap and shows how far it got: the old server sends the verhuisbrief and the bundle while fenced, the vrijgave after the release, the afbreking after a stop; the new server sends the ontvangstbewijs or the weigering. Each is a `POST /api/fed/move/{move}/{kind}` through `fed.PostSigned` (RFC 9421 with the server's identity key; https, http only for loopback; no cookies, no redirects, 60 s, a 64 KiB answer, a fixed User-Agent). The bundle goes in chunks of at most 4 MiB (`?at=&size=&sha256=`), in order: the receiver answers how much it has, so a new tap resumes; the whole file's SHA-256 is checked at the end. A failed attempt says why (*not expected there*, *refused*, *unreachable*) and is never retried without a tap.
+- **The receiver** verifies the signature only against keys its own admin pinned for a move that is still open, refuses replays (nonces), takes a verhuisbrief only from the waiting address, for this server's origin, with the pinned source key and before it expires; a chunk only after that verhuisbrief; an ontvangstbewijs or weigering only for its fenced move; a vrijgave or afbreking only for its received move. Statements are capped at 64 KiB, a bundle at 64 GiB (`MoveDirectBundleMax`; larger goes as a file). What arrives waits in `band_move_inbox`; the admin still confirms: the verhuiscode to receive, the ontvangstcode to release, the weigeringscode for a refusal, a tap for a vrijgave or afbreking. Responses and the audit log carry host names, key ids and kinds, never keys, codes or credentials.
+
+Routes: `POST /api/fed/move/{move}/{kind}` (signed, no session); `POST/DELETE /api/admin/moves/{move}/link`, `POST /api/admin/moves/{move}/send`, `POST /api/admin/moves/{move}/inbox/{kind}`, `POST /api/admin/move-expected`, `DELETE /api/admin/move-expected/{id}`, `POST /api/admin/move-expected/{id}/receive`. Tests: `TestMoveDirect`, `TestMoveDirectAbortDecline`; e2e `verhuizenapp` (a second band moved directly).
 
 ## 10. Conversations, spaces and notices
 
@@ -2183,6 +2242,18 @@ exact shared recording revision and chapter of that song. Recording details
 are resolved again before display. Status and reference changes each advance
 a guard even when the value is later restored. Only the server keeps the
 inverse and applies it against the resulting version.
+
+**A guest's proposal** (J11, S66). An invaller or coach may offer only a key
+change of a song, from a transpose trial's *Als voorstel aan de band*; every
+other kind, a setlist change and every other decision step stay a lid's (the
+server refuses them with 403). The record is marked `Guest`. It stays in the
+internal scope: the lids and its author see it, no other invaller or coach.
+The author may withdraw or mute it and never votes. Silence counts nothing
+(band leader's decision, 23 Dec 2026): at the deadline it applies only with at
+least one lid's Akkoord and no Bezwaar; without an Akkoord it closes as
+blocked with the method `unanswered` and nothing changes. A lid may still
+apply or reject it at once, and all lids' Akkoord applies it as before. A
+lid's own proposal keeps the consent rule above.
 
 ### Conversation model
 One model for every discussion: band channels, subject threads and repertoire
@@ -2238,8 +2309,10 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   already loads; a date, song or set anchors the new topic (`event`, `song`,
   `setlist` on `POST /api/threads`), a take opens the take's own comments.
   The whole band (an unanchored topic) is the last, quiet choice and says it
-  is optional. Algemeen, the band's first channel, carries one closable line
-  that points to the same chooser. No server change; nothing to maintain.
+  is optional. Algemeen, the band's first channel, carries one line that
+  points to the same chooser, once per person: the first visit marks it seen
+  in the account settings (`talkThingSeen`, S48), so it does not return on
+  any device. No server change; nothing to maintain.
 - **Cards are references, not copies.** A message stores `{kind, id[, chapter]}`
   (band) or `{kind, item}` (space). The server resolves it for each viewer at
   read time: a song (title, artist, key, capo, the header's tempo, status;
@@ -4144,6 +4217,74 @@ Routes: `GET/POST /api/samen`, `GET /api/samen/options`, `GET/POST
 Tests: Go `TestDoubleBillJourney`, `TestDoubleBillGuestCancels`,
 `TestDoubleBillStream`; browser `avondsamen.mjs`; outside the app in
 `buiten.mjs` (venue preview and calendar entry).
+
+### 10.14c A committee's programme (S39, built Dec 2026)
+
+Band leader's decision, 23 Dec 2026 (J16): a committee, studentenvereniging
+or café runs an afternoon or evening with several bands, a time schedule and
+volunteers itself, on every server, also one without a Bemiddelaar; *Zoek
+een band voor ons* is offered only when the server has one. *Programma
+maken* has the same proof of work, honeypot, per-client and server-wide
+limits as a request (§10.14). The design and its personas are in the
+private J16 notes; every element traces to a persona's moment.
+
+**Model.** A programme is an `evening_requests` row with `mode =
+'programma'` (migration 0261): the same code group, card, *Rond*, Pot
+proposal, deletion and 90-day purge as a mediated request, but it never
+enters a mediator's queue and starts in *afspraken* with the committee's
+own line on the card. Its rows are `evening_slots` (`optreden`,
+`onderdeel`, `soundcheck`, with a performance's fee, band name and state:
+uitgenodigd, ja, naam, kanniet, gezocht; *bevestigd* and *geenantwoord* are
+derived), its volunteer tasks `evening_tasks` with `evening_task_names`
+(a first name, *via de link* or *via de commissie*, a browser hash for
+*Jij*), and its shared links `evening_links` (`plek` per slot, `helpen`,
+`draaiboek`, `commissie`): tokens derived from the mail MAC and a
+generation, stored as hashes; *Nieuwe link* bumps the generation. Every
+edit is on `programme_rev` with 409 when stale (rule 4); a time change on
+a band's line clears only that line's confirmation and tells its members
+without the fee; after *Rond* the gig stays bevestigd. *Uitloop* is a
+value for the day only (`uitloop_day`), not a revision of the agreed times.
+
+**Bands.** The slot link `/avond/plek/{token}` (server page, plain forms,
+Open Graph card with the programme, day and slot time) shows the day, the
+slot, the town, *Wat is er al*, the order ("Optreden 2 van 4"), the slot's
+fee, other bands' names only after their yes, and the committee's address
+and phone only after this band's yes and with the tick. A band without
+Akkoord answers *Ja, wij spelen* with a band name and a first name ("Ja
+(via de link, Henk)", never *bevestigd*), *Kunnen niet* (the link dies) or
+later *Toch niet*. A lid signed in answers *Ja, voor {band}*: the gig is a
+voorstel in the planner marked *Programma*, the band gets a line on the
+card (`evening_asks` gekozen), and the afspraak shows *Programma van de
+middag* (`ForBand`: every row, its own fee only, *Neemt mee* chips from
+the E80 list, the stage-plot tick for the draaiboek). Confirming works as
+K58. *Zoek een band voor ons* makes a mediated request in the same code
+group with only that slot's time and the programme's what and where.
+
+**Volunteers and the day.** One helpers link `/avond/helpen/{token}`
+(no script, no account): tasks by time with places, *Ik doe dit*,
+*Iemand anders opgeven*, *Weghalen* with *Ongedaan maken*, a reserve when
+full; after signing up the address, the contact (tick) and an .ics for that
+shift. The read-only draaiboek link `/avond/draaiboek/{token}` has every
+row, *Neemt mee*, who helps, the address and the committee's name (never
+money or a phone), ticked stage plots, *Afdrukken* and one calendar entry.
+*Uitloop* (+5/+10/+15 from two hours before Begin) shows on every page.
+The helpers, slot and draaiboek links die at noon the day after (the
+crew-link rule) and the volunteer names are erased then; the commissielink
+(co-organisers: all three tabs and the fees; never the phone, the tick,
+deletion, handover or another commissielink) dies when revoked or with the
+programme. *Programma verwijderen* erases the contact, the address, the
+volunteer names, non-Akkoord band names and every link at once.
+
+Routes: `POST /api/avond/programma`, `POST
+/api/avond/programma/{view|slot|slot-remove|verdelen|opschuiven|soundcheck|band|seek|contact|task|task-remove|name|name-remove|link|link-revoke|uitloop|confirm|line|volgend-jaar}`,
+`GET /avond/commissie/{token}` (the app), `GET/POST /avond/plek/{token}`,
+`GET/POST /avond/helpen/{token}`, `GET /avond/helpen/{token}/agenda.ics`,
+`GET /avond/draaiboek/{token}` and `/agenda.ics`, `POST
+/api/band/bemiddeling/{id}/brings`. No external request (rule 5): every
+link travels because a person shares it. Tests: Go `TestCommitteeProgramme`,
+`TestProgrammeSlotLink`, `TestProgrammeHelpers`, `TestProgrammeCommitteeLink`,
+`TestProgrammeErase`, `TestProgrammeSeekBand`; browser `programma.mjs`;
+outside the app `programmabuiten.mjs` in `buiten.mjs`.
 
 ### 10.15 E-mail (built Dec 2026)
 

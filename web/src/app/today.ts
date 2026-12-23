@@ -111,7 +111,8 @@ function straks(next: Commitment[], ribbon = false): Tile {
   if (!first) return { id: 'tStraks', title: tr('firstday.next'), lines: [] };
   return {
     id: 'tStraks', title: tr('firstday.next'), wide: true, accent: true, band: true,
-    value: dayText(first.day) + (first.start ? ' · ' + first.start : ''),
+    // Under way (S60): since when, not a time to come; nothing is asked any more.
+    value: first.since ? tr('firstday.underWay', { time: first.since }) : dayText(first.day) + (first.start ? ' · ' + first.start : ''),
     lines: [straksLine(first)],
     href: commitmentPath(first),
     // The set of what comes next, one tap from the start page (the gig pack's setlist, UX §4ad).
@@ -143,7 +144,7 @@ export function straksPointers(next: Commitment[], night?: Night, money?: Money)
   // The date is the tile's own (Straks names it above): on a phone the line keeps only Kom je? and the
   // two buttons on one row, so a live stream below still shows on the first screen.
   const same = !!ask && next[0]?.id === ask.id && next[0]?.slug === ask.slug;
-  if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}${ans && same ? ' same' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog">
+  if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}${ans && same ? ' same' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog" aria-label="${esc(tr('agenda.answerLink') + ' ' + label)}">
     <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}</div>`);
   if (night) {
     const what = [night.takes ? tn('onehome.takes', night.takes) : night.recordings ? tn('onehome.recordings', night.recordings) : '',
@@ -238,10 +239,14 @@ export function ribbon(days: Day[], bands: { slug: string; name: string }[], now
     <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join('') : tr('firstday.emptyWeek')}</p>`;
 }
 
-/** Ribbon words show only where they fit whole: never cut, never broken. */
+/** Ribbon words show only where they fit whole: never cut, never broken. A
+ * day word (Vandaag, Morgen) wider than its day shows the short weekday in
+ * its place (S75). */
 function fitRibbon(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>('#jdRibbon .kw').forEach(k => { k.classList.remove('nofit'); if (k.offsetWidth && k.scrollWidth > k.clientWidth + 1) k.classList.add('nofit') });
+  root.querySelectorAll<HTMLElement>('#jdRibbon .wd').forEach(d => { d.classList.remove('short'); if (d.offsetWidth && d.scrollWidth > d.clientWidth + 1) d.classList.add('short') });
 }
+if (typeof document !== 'undefined') document.fonts?.ready.then(() => fitRibbon());
 let fitT = 0;
 if (typeof window !== 'undefined') addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(() => { fitRibbon(); quickTrim() }, 150) });
 
@@ -419,7 +424,8 @@ export function tiled(ws: Widget[], s: Start): string {
   };
   const px = (w: Widget) => w.id === 'straks' ? 150 + extra(w.data) + after(w.data?.next)
     : w.id === 'gigs' && !w.fill ? 150 + after(w.data?.gigs) : undefined;
-  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, mine: !!w.mine, r: w.r, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
+  // Nu live holds a name, a line and Kijken: on a phone it is only as tall as that (S60).
+  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, mine: !!w.mine, r: w.r, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w), snug: w.id === 'live' || undefined }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
   const master = order(ins.filter(w => !w.quick))[0]?.id;
   const area = (p?: Place) => p ? `${p.c}/span ${p.cs}` : 'auto';

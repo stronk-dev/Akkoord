@@ -68,3 +68,9 @@ export function ranking(options: RankOption[], cells: RankCell[]): Ranked[] {
 
 /** Rows with at least one answer: "4 van 6 ingevuld". */
 export const answeredRows = (members: { id: number }[], cells: { member: number }[]) => members.filter(m => cells.some(c => c.member === m.id)).length;
+
+/** Opnieuw delen (G19): who has no answer on any of the dates still shared
+ *  (an empty row), for the re-paste. A weekly default counts as an answer,
+ *  as in the card's count. */
+export const stillMissing = <M extends { id: number }>(members: M[], cells: { member: number; option: number }[], options: number[]) =>
+  members.filter(m => !cells.some(c => c.member === m.id && options.includes(c.option)));

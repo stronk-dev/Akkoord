@@ -74,7 +74,10 @@ func TestChangeDecisions(t *testing.T) {
 	want(t, a.do("POST", route, bad, nil), 400)
 	bad.Body = strings.ReplaceAll(q.Body, "Bb   F", "C    G")
 	want(t, a.do("POST", route, bad, nil), 400)
-	want(t, inv.do("POST", route, q, nil), 403)
+	// An invaller offers only a key change, as a guest's proposal (S66, guestchange_test.go).
+	tempo := proposal("tempo")
+	tempo.BPM = 118
+	want(t, inv.do("POST", route, tempo, nil), 403)
 	want(t, out.do("POST", route, q, nil), 404)
 	makeChange(q)
 	want(t, out.do("GET", root, nil, nil), 404)
