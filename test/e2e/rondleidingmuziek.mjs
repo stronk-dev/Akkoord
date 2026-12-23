@@ -96,7 +96,9 @@ async function chapter(p, id, w, band) {
   let real = false, last = -1;
   for (let guard = 0; guard < 14; guard++) {
     const st = await p.until(`const d=document.querySelector('#appTour');if(!d)return 'gone';
-      if(d.dataset.step==='wayfinder'||d.dataset.looking||d.dataset.ready===undefined)return false;
+      // The wayfinder (390: the place is behind Meer) waits for the person's tap, never a timer (F22).
+      if(d.dataset.step==='wayfinder'){const b=d.querySelector('[data-next]');if(b&&!b.disabled)b.click();return false}
+      if(d.dataset.looking||d.dataset.ready===undefined)return false;
       return d.dataset.step.startsWith(${JSON.stringify(id + '.')})&&+d.dataset.step.split('.')[1]>${last}?d.dataset.step:false`, 25000);
     if (!st || st === 'gone') { check(false, `${tag}: step after ${last} is drawn`, [st, await p.ev(`return [location.pathname,document.querySelector('#appTour')?.dataset.step,document.querySelector('#tourTitle')?.textContent]`)]); return }
     const i = +st.split('.')[1];

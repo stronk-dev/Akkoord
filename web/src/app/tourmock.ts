@@ -34,6 +34,9 @@ let needs = new Set<MockNeed>(), active = false, gen = 0;
  *  worklist, a session, the dates with their set) are only shown in a band without songs, so the
  *  real view never draws an example beside real songs it cannot resolve (F22). */
 let realSongs = 0;
+/** A band with songs but no takes: the one example take, on no song (its song is not in the band). */
+let looseTake = false;
+const loose = () => ({ ...mock()!.susannaTake, song: undefined, song_title: undefined, chapters: [] });
 const SONG_REFS = new Set<MockNeed>(['worklist', 'set', 'session', 'events']);
 const served = new Set<string>(), real = new Set<string>(); // a need, or need:place
 let who = '', redraw: (() => Promise<void> | void) | null = null, blockedAt = 0, realAt = 0;
@@ -61,7 +64,7 @@ export function dropHeld() { held.length = 0; holding = [] }
 export async function startExamples(list: readonly MockNeed[]) {
   if (!app.me) return;
   endQuiet();
-  realSongs = 0;
+  realSongs = 0; looseTake = false;
   gen++;
   // A chapter without gaps to fill still runs under the write guard: nothing is saved during a chapter.
   active = true;
@@ -87,6 +90,8 @@ export async function startExamples(list: readonly MockNeed[]) {
     if (g !== gen || !realSongs) return;
     for (const n of SONG_REFS) needs.delete(n);
     if (!list.includes('songs') && !list.includes('sheet')) { needs.delete('songs'); needs.delete('sheet') }
+    // A take to listen to and remark on (7.3, 19.3) stays possible: one loose example take, in the real take view.
+    if (list.includes('session')) { needs.add('session'); looseTake = true }
   }
 }
 
@@ -180,10 +185,13 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
       return { ...j, records: by[q.get('overview') ?? 'songs'] ?? [], counts: { songs: m.takes.length, whole: 1, loose: 0 } };
     });
   }
+  if (path === '/api/recordings' && Array.isArray(j) && looseTake) return take('session', !j.length, () => [loose()]);
+  if (path === '/api/recordings/library' && looseTake) return j;
   if (path === '/api/recordings' && Array.isArray(j)) return take(needs.has('session') ? 'session' : 'fan', !j.length, () => needs.has('session') ? [m.session, ...m.takes] : [m.fanTake]);
   if (path === '/api/recordings/library' && j && Array.isArray(j.rows) && !q.get('q') && q.get('archived') !== 'only' && !+(q.get('offset') ?? 0))
     return take(needs.has('session') ? 'session' : 'fan', !j.rows.length && !j.total, () => needs.has('session') ? { ...j, ...m.library } : j);
-  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.topic], 'threads');
+  // Onderwerpen en voorstellen: the suggestion Lantaarn to vote on (12.3) and the change proposal with a deadline.
+  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.suggestion, m.topic], 'threads');
   if (/^\/api\/convs\/\d+$/.test(path) && j?.conv?.kind === 'channel' && j.conv.scope === 'band' && Array.isArray(j.messages)) {
     return take('talk', !j.messages.length, () => ({ ...j, messages: [...m.messages, m.notice].sort((a, b) => a.created_at - b.created_at).map(x => ({ ...x, conv: j.conv.id })), more: false }), 'channel');
   }
@@ -229,6 +237,8 @@ function local(path: string, q: URLSearchParams): Response {
   if (path === `/api/agenda/${EX.rehearsal}`) return json(m.plan);
   if ((r = /^\/api\/planner\/events\/(\d+)\/needs$/.exec(path))) { const e = [m.rehearsal, m.gig].find(x => x.id === +r![1]); if (e) return json({ ...m.needs, event: e.id, gig: e.kind === 'optreden', day: e.day }) }
   if (path === `/api/planner/events/${EX.gig}/invaller`) return json(m.inval);
+  if (looseTake && path === `/api/recordings/${EX.susannaTake}`) return json(loose());
+  if (looseTake && /^\/api\/recordings\/\d+$/.test(path)) return json({ error: t('tourmock.blocked'), example: true }, 404);
   if ((r = /^\/api\/recordings\/(\d+)$/.exec(path))) { const x = [m.session, ...m.takes, m.fanTake, m.susannaTake].find(y => y.id === +r![1]); if (x) return json(x) }
   // The example evening's own page (chapter 18): its host's view, answered here.
   if (path === `/api/scene/events/${EX.jam}`) return json(m.jamPage);

@@ -174,7 +174,9 @@ try {
   await next(a);
   await step(a, 'optreden', 1, 2, 5, 390);
   const t92 = await cardText(a);
-  check(t92.includes(nl['uiBand.taken']) && t92.includes(nl['firstday.more']), '9.2 names Meer and Taken', t92);
+  // F22: the tasks are the Crew block on the gig's own page, not behind the day sheet's Meer.
+  check(t92.includes(nl['onehome.crew']) && !t92.includes(nl['firstday.more']) && await a.ev(`return location.pathname.includes('/afspraak/')`), '9.2 stands on the gig page and names its Crew block', t92);
+  check(await a.ev(`return !document.querySelector('#vAfspraak.active [data-b=crew]:not([hidden])')||!!document.querySelector('#appTour .tourRing')`), '9.2: the ring is on the Crew block when the page shows it');
   await next(a);
   await step(a, 'optreden', 2, 3, 5, 390);
   check(await ringAround(a, '[data-tour~=techniek-link]') && (await cardText(a)).includes(nl['uiOpnames.nieuweLinkVoorDeTechniek']), '390 9.3: the ring is around Nieuwe link voor de techniek, and the card names it');
@@ -209,16 +211,14 @@ try {
   // ---- 11 De band erin at 1440 ----
   const before = await server(a, '/api/me');
   await open(a, 'band');
-  await step(a, 'band', 0, 1, 4, 1440);
+  await step(a, 'band', 0, 1, 3, 1440);
   check(await ringAround(a, '[data-tour~=uitnodigen]'), '1440 11.1: the ring is around the invite box');
   const t111 = await cardText(a);
   check([nl['uiBand.uitnodigenAls'], nl['landing.whoLid'], nl['firstday.sub'], nl['gigsub.fan']].every(x => t111.includes(x)), '11.1 names Uitnodigen als, Lid, Invaller, Aanhang', t111);
+  // Nobody waits in a new band: Wacht op jullie is not on the page, so its step is left out (F22),
+  // never a card about it over the links.
   await next(a);
-  await step(a, 'band', 1, 2, 4, 1440);
-  // Nobody waits in a new band: the section is hidden, so the ring goes around Links en zoeken (Actieve links).
-  check(await ringAround(a, '#links') && (await cardText(a)).includes(nl['bandset.waiting']) && (await cardText(a)).includes(nl['bandset.links']), '1440 11.2: nobody waits, so the ring is around the links, and the card explains Wacht op jullie');
-  await next(a);
-  await step(a, 'band', 2, 3, 4, 1440);
+  await step(a, 'band', 2, 2, 3, 1440);
   check(await a.ev(`return document.querySelector('#appTour').dataset.kind==='probeer'`), '11.3 is a probeer step');
   const zang = '#prRoles [data-instrument=zang][data-choice=sometimes]';
   const was = await a.ev(`return document.querySelector('#prRoles [data-instrument=zang].on')?.dataset.choice`);
@@ -230,7 +230,7 @@ try {
   check(JSON.stringify(mid.roles ?? []) === JSON.stringify(before.roles ?? []) && JSON.stringify(mid.usual ?? []) === JSON.stringify(before.usual ?? []), '11.3: the server still has the old roles (nothing saved before Nu echt)', [before.roles, mid.roles]);
   silent('11.1–11.3');
   await next(a);
-  await step(a, 'band', 3, 4, 4, 1440);
+  await step(a, 'band', 3, 3, 3, 1440);
   check(await ringAround(a, '#kroniekH'), '1440 11.4: the ring takes in the Kroniek');
   const t114 = await cardText(a);
   check([nl['bandset.history'], nl['bandset.stats']].every(x => t114.includes(x)), '11.4 names Kroniek and Statistiek', t114);

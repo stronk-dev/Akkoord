@@ -101,11 +101,11 @@ try {
     // once the line is wiped away, the next visit opens it.
     await A.go('/vandaag');
     if (await A.until(`return !!document.querySelector('#vToday.active #tourLine')`, 8000)) {
-      check(await A.until(`const h=document.querySelector('#vToday.active .helpbox');return !!h&&h.dataset.mode==='closed'`, 6000), `${w}: with the tour's line on Vandaag its explanation waits, closed`, await box(A));
+      check(await A.until(`const h=document.querySelector('#vToday.active .helpbox');return !document.querySelector('#vToday.active .helpbox:not([data-mode=closed])')&&(!h||h.dataset.mode==='closed')`, 6000), `${w}: with the tour's line on Vandaag its explanation waits (closed in the head, or only in Hulp)`, await box(A));
       await A.click('#vToday.active #tourLine .tlX');
       await A.until(`return !document.querySelector('#tourLine')`, 6000);
     }
-    for (const [path, id] of [['/vandaag', 'vandaag'], ['/oefenen', 'oefenen'], ['/agenda', 'agenda'], ['/band/leden', 'bandLeden'], ['/band/pot', 'bandPot'], ['/ik/agenda', 'ikAgenda']]) {
+    for (const [path, id] of [['/vandaag', 'vandaag'], ['/oefenen', 'oefenen'], ['/agenda', 'agenda'], ['/band/leden', 'bandLeden'], ['/band/pot', 'bandPot'], ['/ik/agenda', 'ikAgenda'], ['/ik/invalwerk', 'ikInvalwerk']]) {
       if (path === '/vandaag') await A.go('/liedjes'); // a new visit of Vandaag
       await A.go(path);
       const ok = await until(A, 'open', id, 10000);
