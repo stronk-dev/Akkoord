@@ -921,6 +921,8 @@
   "tabsheet.opened": "Opened {file}.",
   "songs.savingEdit": "Saving…",
   "songs.concurrentSave": "{name} saved at {time} while you were typing.",
+  "songs.changedBy": "{name} changed this song",
+  "songs.changedShow": "Show",
   "songs.concurrentParts": "{parts} also changed. The other changes are kept.",
   "songs.theirPart": "Their part",
   "songs.they": "Them",
