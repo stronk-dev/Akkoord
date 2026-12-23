@@ -46,7 +46,7 @@ import {
   type Answer, type Part, type QMember, PARTS,
   coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid } from './quorum.ts';
 import { finePointer } from './touch.ts';
-import { NO_FILTER, bestCan, cleanFilter, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, foldedWeeks, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, bestCan, cleanFilter, fadedHead, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, foldedWeeks, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
 import { lineupCoverage, groupByMember, slotLabel, vocal, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
 import { briefButton, markBriefs, openPersonBrief, personalBriefs } from './brief.ts';
@@ -343,6 +343,9 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
   .plrow{grid-template-columns:minmax(0,1fr) auto;align-items:center}
   .plrow>:is(.plrh,.plask2){grid-column:1/-1}
   .plf{width:48px}.plf .plnm,.plf .w{max-width:48px}
+  /* Four faces fit on one line beside the answer buttons, also in German (S70):
+     the 48 px a face takes already leaves room around each picture. */
+  .plfaces2{column-gap:0}
   .plans{display:flex;gap:4px;margin:0}.plans button{min-height:36px;font-size:13px;padding:0 9px;gap:4px}
 }
 @media (max-width:700px){
@@ -610,6 +613,12 @@ function whyText(w: FadeWhy, full = false) {
 }
 /** A day part that is off in the filter as a whole folds into one line (S65),
  *  "Middagen staan uit in je filter", which opens the filter bar to switch it back on. */
+/** The fold's head counts what the member sees in it (S70): "middagen uit · 29 avonden". */
+function fadedSub(faded: PInfo[]) {
+  const h = fadedHead(faded);
+  return [...h.off.map(p => tr(p === 'middag' ? 'plf.offAftShort' : 'plf.offEveShort')),
+    !h.n ? '' : h.part === 'middag' ? tn('plf.nAft', h.n) : h.part === 'avond' ? tn('plf.nEve', h.n) : tn('plf.nParts', h.n), tr('plf.fadedSub')].filter(Boolean).map(esc).join(' · ');
+}
 function offRows(faded: PInfo[]) {
   return PARTS.filter(p => faded.some(x => x.part === p && x.why!.kind === 'part')).map(p => `<button type="button" class="plfrow plfoff" data-a="filteropen" data-off="${p}"><span class="r">${tr(p === 'middag' ? 'plf.offAft' : 'plf.offEve')}</span><span class="go">${tr('plf.changeFilter')} ${icon('right')}</span></button>`).join('');
 }
@@ -699,7 +708,7 @@ function drawList(f = currentFilter()) {
     <h2 class="plh">${on ? tr('plf.fits') : tr('plf.answered')} <span class="small">${esc(tn('plf.nParts', l.rows.length))}${on ? '' : ' ' + tr('plf.withAnswers')}</span></h2>
     ${l.rows.map(rowHtml).join('') || `<p class="small plempty">${on ? tr('plf.noneFit') : tr('plf.noneAnswered')}</p>`}
     ${l.none.length ? fold('none', tr('plf.none'), esc(tn('plf.nParts', l.none.length)), l.none.map(x => frow(x, tr('plf.noneRow'), tr('plf.fillIn'))).join('')) : ''}
-    ${on && l.faded.length ? fold('faded', tr('plf.faded'), `${esc(tn('plf.nParts', l.faded.length))} · ${tr('plf.fadedSub')}`, offRows(l.faded) + l.faded.filter(x => x.why!.kind !== 'part').map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
+    ${on && l.faded.length ? fold('faded', tr('plf.faded'), fadedSub(l.faded), offRows(l.faded) + l.faded.filter(x => x.why!.kind !== 'part').map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
   if (back) el.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
   if (listFrom) {
     // An old Week link: the list from that week's first row.

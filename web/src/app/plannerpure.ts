@@ -97,6 +97,17 @@ export function listOf<T extends ListPart>(parts: T[]) {
   return { events: by('event'), rows: by('answered'), none: by('none'), faded: by('fade') };
 }
 
+/** The head of the fold *Valt af door je filter* (S70) counts what the fold
+ *  lists: a day part off as a whole by name (one line), then the dates that
+ *  drop out for a reason of their own, named by their part when they share
+ *  one ("29 avonden"), else as dagdelen. */
+export function fadedHead(faded: { part: Part; why: FadeWhy | null }[]): { off: Part[]; n: number; part: Part | null } {
+  const off = PARTS.filter(p => faded.some(x => x.part === p && x.why?.kind === 'part'));
+  const own = faded.filter(x => x.why?.kind !== 'part');
+  const parts = new Set(own.map(x => x.part));
+  return { off, n: own.length, part: parts.size === 1 ? [...parts][0] : null };
+}
+
 /** How many leading weeks of a month grid are wholly past (they fold into one
  *  line). A grid that is wholly past keeps every week: it is history to read. */
 export function foldedWeeks(grid: string[], today: string): number {
