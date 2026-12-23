@@ -3583,6 +3583,7 @@
   "firstday.live": "Live now",
   "firstday.liveWatch": "Watch",
   "firstday.liveStarted": "Started {ago}",
+  "firstday.underWay": "Under way since {time}",
   "firstday.loginIssue": "The overview is unavailable.",
   "firstday.standing": "Line-up",
   "firstday.showMore": "Show {n} more",

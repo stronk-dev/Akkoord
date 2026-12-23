@@ -30,6 +30,8 @@ export interface TileIn {
   n?: { rows: number; groups?: number };
   /** Else an estimate of its content height at 1440, in px, so it is not given rows it cannot fill. */
   px?: number;
+  /** As the master on a phone, it keeps its minimum rows and the auto rows grow to its content (Nu live, S60). */
+  snug?: boolean;
 }
 export type Size = 'xl' | 'l' | 'm' | 's' | 'strip';
 export interface Place { id: string; c: number; cs: number; r: number; rs: number; size: Size }
@@ -195,7 +197,7 @@ function phone(all: TileIn[]): Raw[] {
   const quick = all.filter(w => w.quick), o = order(all.filter(w => !w.quick)), out: Raw[] = [];
   let r = 1;
   if (o.length) {
-    const m = o[0], mr = Math.max(minPhone(m), { 1: 4, 2: 3, 3: 2, 4: 2 }[m.u]);
+    const m = o[0], mr = m.snug ? minPhone(m) : Math.max(minPhone(m), { 1: 4, 2: 3, 3: 2, 4: 2 }[m.u]);
     out.push({ id: m.id, c: 1, cs: 4, r, rs: mr }); r += mr;
   }
   const urgent = o.slice(1).filter(w => !quiet(w)), calm = o.slice(1).filter(quiet);

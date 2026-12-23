@@ -409,12 +409,35 @@ func AskWindow(today string) (from, to string, err error) {
 // (MyEvent.Waits) and Begin hier (BeginFacts.Ask) all use it; the answer
 // itself is given on the day sheet only. A band's only lid is never asked
 // (E95): she is the band, and the date counts as covered unless she answers
-// otherwise herself (quorum.ts); a hired invaller still is. Parameters:
-// from, to, member id, member id.
+// otherwise herself (quorum.ts); a hired invaller still is. Once a date has
+// begun (its start, or its day part's: EventStart, on this server's clock)
+// nothing asks about it any more (S63); the day sheet still takes an answer.
+// Parameters: askArgs (from, to and the clock), member id, member id.
 const askOpen = `e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
+		AND NOT (e.day = ? AND ? >= ` + eventStartSQL + `)
 		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part)
 		AND NOT EXISTS (SELECT 1 FROM members sm WHERE sm.id = ? AND sm.tier = 'lid' AND NOT EXISTS (SELECT 1 FROM members so
 			WHERE so.workspace_id = sm.workspace_id AND so.id <> sm.id AND so.removed_at IS NULL AND so.tier = 'lid'))`
+
+// eventStartSQL is EventStart's clock time of event e in SQL: its own start,
+// or its day part's usual one (partStart).
+const eventStartSQL = `coalesce(nullif(e.start, ''), CASE e.part WHEN 'middag' THEN '14:00' WHEN 'avond' THEN '20:00' END, '99:99')`
+
+// askArgs: askOpen's first parameters, the window from..to (the caller's
+// today) and this server's clock (the day and HH:MM a date of today counts
+// as begun by).
+func (s *Store) askArgs(from, to string) []any {
+	now := s.clockNow()
+	return []any{from, to, now.Format(time.DateOnly), now.Format("15:04")}
+}
+
+// clockNow is the store's time (Store.Now; tests move it).
+func (s *Store) clockNow() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
 
 // OpenAsk is one day part that needs the member's answer: the first event of
 // that day part (by start), for the line "Nog jouw antwoord" and Volgende.
@@ -438,7 +461,7 @@ func (s *Store) OpenAsks(ctx context.Context, m Member, today string) ([]OpenAsk
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, e.state, coalesce(e.start, '') FROM events e
 		WHERE e.workspace_id = ? AND `+askOpen+`
 		ORDER BY e.day, CASE e.part WHEN 'ochtend' THEN 0 WHEN 'middag' THEN 1 ELSE 2 END, e.start, e.id`,
-		m.Workspace.ID, from, to, m.ID, m.ID)
+		append(append([]any{m.Workspace.ID}, s.askArgs(from, to)...), m.ID, m.ID)...)
 	if err != nil {
 		return nil, err
 	}

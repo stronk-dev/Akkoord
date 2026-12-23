@@ -188,6 +188,9 @@ type MyEvent struct {
 	// ReadOnly: that band takes no changes now (set by the start page for a
 	// date that waits): Straks's Kom je? draws no Kan / Kan niet (S49).
 	ReadOnly bool `json:"readonly,omitempty"`
+	// Since: set by the start page while an appointment of today is under
+	// way (from its start for its window): the clock time it began (S60).
+	Since string `json:"since,omitempty"`
 }
 
 func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to, today string) ([]MyEvent, error) {
@@ -198,7 +201,7 @@ func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to, today 
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
 		LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
-		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name, w.slug, e.id`, askFrom, askTo, acct, from, to)
+		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name, w.slug, e.id`, append(s.askArgs(askFrom, askTo), acct, from, to)...)
 	if err != nil {
 		return nil, err
 	}

@@ -3619,6 +3619,7 @@
   "firstday.live": "En direct",
   "firstday.liveWatch": "Regarder",
   "firstday.liveStarted": "Commencé {ago}",
+  "firstday.underWay": "En cours depuis {time}",
   "firstday.loginIssue": "Aperçu indisponible.",
   "firstday.standing": "Formation",
   "firstday.showMore": "Afficher encore {n}",

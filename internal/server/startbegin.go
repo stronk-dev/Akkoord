@@ -330,6 +330,11 @@ func beginRole(f store.BeginFacts) string {
 func beginAnswer(f store.BeginFacts, now time.Time, chapter int) (startTodo, bool) {
 	t := beginRow("begin_planner", "calendar", "Zeg of je komt", "Kom je?", "/planner", chapter, "agenda", f.Answered)
 	a := f.Ask
+	if a != nil {
+		if _, begun := begunAt(a.Day, a.Part, a.Start, now); begun {
+			a = nil // under way: nobody asks Kom je? any more (S60)
+		}
+	}
 	if a == nil {
 		return t, f.Answered
 	}
