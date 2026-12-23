@@ -23,7 +23,8 @@ hooks.begin.push(async c => {
 anchors['account-tweede'] = () => all('#vIk.active #accountTuner .tuneString[data-string=recovery], #vIk.active #accountTuner .tuneString[data-string=signin]');
 // Wat komt waar: the kinds per place (this device, e-mail); the bell is always on (its line under the grid).
 // The grid's head: what comes where (this device, e-mail); the rows below are long on a phone.
-anchors['account-meldingen'] = () => all('#vIk.active #ntGrid thead');
+// With Zoals standaard and the first kind below it, so the ring shows the grid's shape, not an empty head (F23).
+anchors['account-meldingen'] = () => all('#vIk.active #ntGrid thead, #vIk.active #ntGrid .ntdef, #vIk.active #ntGrid tr[data-ntrow]').slice(0, 3);
 // Akkoord installeren (only where the browser offers it) and Wat er komt offline.
 anchors['account-app'] = () => all('#vIk.active .srow[data-row=install], #vIk.active .srow[data-row=offline]');
 anchors['account-zoeken'] = () => all('#srchBtn');

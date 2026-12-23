@@ -122,10 +122,14 @@ anchors['trainer'] = () => first('#vPrac.active [data-tab=wissels]');
 anchors['tune'] = () => first('#vPrac.active #prTune');
 // Kiezen: the suggestion in the list (the band's own, or the example row in an empty band);
 // a band with songs but no suggestion: + Liedje, where Voorstellen aan de band is.
+// On a phone always + Liedje at the top of the list, as the text says (a row scrolled to the top
+// of a phone sat half under the header, F23), with the Suggestie filter as the second ring.
+const narrow = () => matchMedia('(max-width:700px)').matches;
 anchors['suggestion'] = () => {
-  const row = [...document.querySelectorAll<HTMLElement>('#vSongs.active #sList .stw[data-st=suggestie]')].map(s => s.closest<HTMLElement>('button, li')).find(shown);
+  const row = narrow() ? null : [...document.querySelectorAll<HTMLElement>('#vSongs.active #sList .stw[data-st=suggestie]')].map(s => s.closest<HTMLElement>('button, li')).find(shown);
   return row ? [row] : first('#vSongs.active #sAdd');
 };
+anchors['suggestion-filter'] = () => narrow() ? first('#vSongs.active #sFilter [data-f=suggestie]') : [];
 anchors['vote'] = () => first('#vSongs.active #sKiezen .kzvote');
 anchors['decide'] = () => first('#vSongs.active #sKiezen .kzcard');
 // Setlijsten.

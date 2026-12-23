@@ -6866,7 +6866,13 @@ which place: `helppure.ts`).
      to the button's 44 px, nothing more) and the button overlaps nothing. Measured on the real page per width (`help.ts`
      `fits()`); a failing fit removes it again.
   3. **Otherwise in the place's ⋯ / Meer menu** (`.objhead .objmore`, the
-     object pages), as its last item.
+     object pages on a phone; on a desk the page's own ⋯, such as the song
+     sheet's), as its last item after a line.
+  A head row counts wherever the place has one (F23, 23 Dec 2026): Setlijsten
+  beside *Nieuwe setlijst*, as *+ Liedje* on Liedjes (also beside an open set
+  on a desk); the gig's page on a desk at the end of *Delen · In de Agenda*;
+  Statistiek at the end of its title's line (on a phone *Gespeeld markeren*
+  keeps its own line below).
   4. **Otherwise not on the page**: never a row of its own between the head
      and the content, never wedged between unrelated controls. The place's
      explanation is still in Hulp, and an empty place keeps its short card.

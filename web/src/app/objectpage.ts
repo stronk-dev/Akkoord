@@ -99,6 +99,8 @@ export function setPadHooks(toggle: () => void, item: () => CtxItem | null) { pa
 /** Hoe werkt dit? when the place's head has no room for it (help.ts, F22): one item in this ⋯ menu. */
 let helpItem: (() => CtxItem | null) | undefined;
 export function setHelpItem(item: () => CtxItem | null) { helpItem = item }
+/** The same item for a page's own ⋯ where it has no object head (a desk, F23): appended last, after a line. */
+export const withHelpItem = (items: CtxItem[]): CtxItem[] => { const hi = helpItem?.(); return hi ? [...items, ...(items.length ? ['-' as const] : []), hi] : items };
 export function objectPad(shown: boolean, open: boolean) {
   padShown = shown; padOpen = open;
   document.querySelectorAll<HTMLButtonElement>('.objhead .objpad').forEach(paintPad);

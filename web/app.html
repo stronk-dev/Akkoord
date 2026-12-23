@@ -514,7 +514,8 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
 .dot{position:absolute;left:8px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--line)}
 .st-suggestie{background:#d9a400}.st-oefenen{background:var(--sup)}.st-klaar{background:#2f9e44}.st-uitzoeken{background:var(--mut)}
 .song{display:flex;flex-direction:column;min-height:0}
-.song-create{display:flex}
+.song-create,.set-create{display:flex}
+.set-create #lNew{flex:1}
 .song-create #sAdd{flex:1;justify-content:center;gap:6px;font-size:15px}
 .slist #sFind{flex:none}
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
@@ -1193,8 +1194,10 @@ a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 #appTour.aside .tourCard{visibility:hidden}
 #appTour .tourRing{position:absolute;box-sizing:border-box;border:4px solid var(--acc);border-radius:12px;box-shadow:0 0 0 2px #fff,0 0 18px 4px rgb(226 70 44 / .45);pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
 #appTour .tourStrip{display:none}
-#appTour .tourCard{position:absolute;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 38px #0005;pointer-events:auto}
-#appTour .tcBody{box-sizing:border-box;max-height:var(--tc-max,45vh);overflow:auto;overscroll-behavior:contain;padding:10px 16px 14px;border-radius:16px}
+#appTour .tourCard{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;max-height:var(--tc-max,45vh);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 38px #0005;pointer-events:auto}
+#appTour .tcBody{box-sizing:border-box;flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px 16px 2px;border-radius:16px 16px 0 0}
+#appTour .tcBody.more{mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent)}
+#appTour .tcActs{flex:none;padding:0 16px 14px}
 #appTour .tcHead,#appTour .tcFoot,#appTour .tcEnd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #appTour .tcEnd{flex-direction:column;align-items:stretch;margin-top:10px}
 #appTour #tourCount{color:var(--accent-text);font-size:14px;font-weight:600}
@@ -2748,7 +2751,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 
   <div class="view" id="vSets">
     <aside class="slist" aria-label="Setlijsten" data-i18n-label="rail.setlijsten">
-      <button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button>
+      <div class="set-create"><button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button></div>
       <div id="lList"></div>
     </aside>
     <section class="setl" aria-label="Setlijst" data-i18n-label="agenda.setlist"><button id="lBack" class="sm" aria-label="Terug naar de lijst" data-i18n-label="setlist.back"><span data-ic="back"></span></button><div id="lMain"></div><p id="lLive" class="vh" aria-live="polite"></p></section>
