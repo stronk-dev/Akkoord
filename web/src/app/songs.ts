@@ -1,4 +1,5 @@
 import { editShapesHint } from './settingsui.ts';
+import { bandReadonly, bandWritable } from './bandgate.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Liedjes: list + one song. A song is its text (source of truth) plus its own
 // grepenset (chord -> grip, optionally per section). Read mode shows the chord
@@ -1285,7 +1286,9 @@ function drawMine() {
   $('mineNote').hidden = !paused;
   if (gig) $('mineNote').innerHTML = `${icon('lock')} ${uiText('uiLiedjes.jeLeestDitLiedjeIn')} <button class="sm" data-m="band">${uiText('uiLiedjes.bandbladBewerken')}</button>`;
   else if (paused) $('mineNote').innerHTML = `${icon('lock')} ${uiText('uiLiedjes.deTekstStaatInDe')} ${esc(fmtSemis(mine.semis))} bekijkt. <button class="sm" data-m="reset">${uiText('uiLiedjes.terugNaarDeBand')}</button>${mine.semis ? ` <button class="sm" data-m="apply">${uiText('songs.applyBand')}</button>` : ''}`;
-  src().readOnly = !!viewing || !!trying || paused;
+  // A read-only band (S38): its song reads, the gate (bandgate.ts) hides the band's edit controls.
+  $('vSongs').dataset.src = cur?.kind ?? '';
+  src().readOnly = !!viewing || !!trying || paused || bandLocked();
   drawFacts();
 }
 
@@ -1301,7 +1304,7 @@ function setMine(v: MyView, remember = true, say = true, immediate = false) {
   mine = v;
   rerender(); drawMine();
   if (!remember) return;
-  if (!bandKind()) { status(cur?.kind === 'local' ? uiText('uiLiedjes.alleenOpDitApparaat') : ''); return }
+  if (!bandKind() || bandReadonly()) { status(cur?.kind === 'local' ? uiText('uiLiedjes.alleenOpDitApparaat') : ''); return } // read-only band: this screen only
   const id = (cur as { id: number }).id, body = { semis: v.semis, capo: v.capo };
   clearTimeout(mineT);
   const saveKey = () => {
@@ -1631,7 +1634,9 @@ async function flush() {
   if (dirty && !checkpoint()) { toast(uiText('uiLiedjes.opslaanMisluktHoudDitLiedje'), 8000, 'shake'); return false }
   return true;
 }
-function setText(t: string) { revealedParts.clear(); src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender(); caretBack() }
+/** A band song while the band is read-only (S38): its text reads, nothing types. */
+const bandLocked = () => cur?.kind === 'band' && bandReadonly();
+function setText(t: string) { revealedParts.clear(); src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = bandLocked(); rerender(); caretBack() }
 // Akkoord/Regel aanpassen (P58 B12) opened the editor at a line. A load that lands after it (a slow
 // GET of the song, a live reload) replaces the text and would put the caret at the top: the target
 // line is kept until the person types or moves the caret themselves, and put back after each load
@@ -2891,7 +2896,7 @@ function pageActions(): CtxItem[] {
       ...(a.id === 'copyto' ? { sub: copyItems(id) } : { run: () => { if (cur === c) void run[a.id]() } }) };
   };
   const items: CtxItem[] = [];
-  for (const g of songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has })) {
+  for (const g of songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has, readonly: !!id && bandReadonly() })) {
     if (items.length) items.push('-');
     if (g.id !== 'manage') items.push({ label: g.label });
     items.push(...g.acts.map(item));
@@ -2913,7 +2918,7 @@ const revWhat = (v: RevInfo) => v.label || KIND_NL[v.kind] || uiText('songs.text
 function leaveViewing() {
   if (!viewing) return;
   if (viewing.trying) sheet = viewing.trying.keep;
-  viewing = null; src().readOnly = false; src().value = saved;
+  viewing = null; src().readOnly = bandLocked(); src().value = saved;
   $('histNote').hidden = true; $('histNote').classList.remove('trybar');
   rerender();
 }
@@ -4544,7 +4549,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     const now = a.id === 'learn' && learnOwners?.[id]?.length ? `${uiText('uiLiedjes.nu')} ` + learnOwners[id].join(', ') : '';
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
-  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags') || full()) })) {
+  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, readonly: bandReadonly(), has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags') || full()) })) {
     if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });
@@ -4647,7 +4652,7 @@ function bind() {
     // The status word on a row: a tap changes it in place (the row's ⋯ has the same four, for the keyboard).
     // On a phone it is the song page's status sheet (U86, U93).
     const stw = (e.target as Element).closest<HTMLElement>('.stw'), sk = stw?.closest<HTMLElement>('[data-k]')?.dataset.k;
-    if (stw && sk?.[0] === 'b' && full()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status'), 'start', { sheet: phoneWidth() }); return }
+    if (stw && sk?.[0] === 'b' && full() && bandWritable()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status'), 'start', { sheet: phoneWidth() }); return }
     // The row's takes: a tap opens the song with its takes in Bronnen (listen, pick the one to learn from).
     const tk = (e.target as Element).closest<HTMLElement>('.sl-takes'), tkk = tk?.closest<HTMLElement>('[data-k]')?.dataset.k;
     if (tk && tkk?.[0] === 'b') { e.preventDefault(); e.stopPropagation(); const id = +tkk.slice(1); void openBand(id).then(() => { if (cur?.kind === 'band' && cur.id === id) { renderNow(); bronnenPanel() } }); return }

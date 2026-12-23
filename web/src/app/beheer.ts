@@ -1,4 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
+import { gateBand } from './bandgate.ts';
 import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 import { showInst } from './instpick.ts';
 import { nightLabel } from './nightlabel.ts';
@@ -2051,6 +2052,7 @@ async function refreshMe() {
 // ---------- a band in grace or read-only ----------
 function drawPausedBar() {
   style();
+  gateBand(); // the same state hides the band's create and edit controls (bandgate.ts, S38)
   let el = document.getElementById('bandPausedBar');
   const p = app.me?.band_status;
   if (!p) { if (el) el.hidden = true; return }

@@ -1684,9 +1684,10 @@ internal/store/bandclose.go     bandclose lineup
 internal/server/bandclose.go    bandclose
 internal/server/bandclose_test.go NONE
 web/src/app/bandclose.ts        bandclose
+web/src/app/bandgate.ts         alleenlezen bandclose admin lineup plans shutdown setlists songs
 web/src/app/badges.ts           bandclose
 web/src/app/band.ts             bandclose
-web/src/app/beheer.ts           bandclose
+web/src/app/beheer.ts           bandclose alleenlezen
 internal/store/admin.go         bandclose
 internal/store/admin_pages.go   bandclose
 internal/store/transitions.go   bandclose
