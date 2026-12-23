@@ -309,13 +309,16 @@ try {
     const plek = '/avond/plek/' + v.slots.find(x => x.id === first.id).link;
     const h = (await act(BASE, key, 'link', { kind: 'helpen' })).j.tokens.helpen, d = (await act(BASE, key, 'link', { kind: 'draaiboek' })).j.tokens.draaiboek;
     await checkProgrammeOutside(H, BASE, { plek, helpen: '/avond/helpen/' + h, draaiboek: '/avond/draaiboek/' + d },
-      { title: 'Buurtfeest Oosterpark', town: 'Utrecht', task: 'Bar', band: "Henk's Hoeve", name: 'Henk', helper: 'Wim', money: ['250', '300'], never: ['06 1111 2222', 'Eikstraat'] }, SHOTS, 'programma');
+      { title: 'Buurtfeest Oosterpark', town: 'Utrecht', task: 'Bar', band: "Henk's Hoeve", name: 'Henk', helper: 'Wim', money: ['250', '300'], never: ['06 1111 2222', 'Eikstraat'] }, SHOTS, 'programma-volgendjaar');
   }
   await I.go('/avond');
   await I.until(`return !!document.getElementById('avRequests')`, 8000);
   await I.ev(`const s=document.getElementById('avRequests');s.value='${req}';s.dispatchEvent(new Event('change'))`);
   await I.until(`return document.getElementById('prTitle')&&!!document.querySelector('#prRows [data-state=ja]')`, 8000);
-  await I.click('[data-q=delete]');
+  // the picked programme redraws once it has loaded; ask when it stands still
+  await I.until(`return document.getElementById('avRequests')?.value==='${req}'&&!!document.querySelector('#prFoot [data-q=delete]')`, 8000);
+  await sleep(600);
+  await I.click('#prFoot [data-q=delete]');
   check(await I.until(`return !document.getElementById('avDelete').hidden`), 'Programma verwijderen asks first and says what goes');
   await both(I, 'delete', '#avDelete', 'Delete', true, async () => {
     check(await I.ev(`return !!document.getElementById('avDelete')&&!document.getElementById('avDelete').hidden`), 'the delete question stays open when the window changes size');

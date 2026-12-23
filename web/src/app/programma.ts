@@ -175,13 +175,16 @@ let editing = 0, editingTask = -1;
 let panel = '';
 
 /** The committee's programme. foot draws the code's own actions (owner only). */
+let drawSeq = 0;
 export async function drawProgramme(root: HTMLElement, key: ProgKey, head = '', foot?: (el: HTMLElement, v: View) => void, again?: View) {
   style();
+  const seq = ++drawSeq;
   let v: View;
   if (again) v = again;
   else {
     const r = await api<View>('POST', '/api/avond/programma/view', key, true);
-    if (!root.isConnected) return;
+    // another programme was picked meanwhile: that draw wins
+    if (!root.isConnected || seq !== drawSeq) return;
     if (!r.ok) { root.innerHTML = `<div class="prwrap"><section><h2 id="avH">${icon('calendar')} ${tr('prog.goneH')}</h2><p id="prGone">${tr(r.status === 429 ? 'common.tooMany' : r.status === 404 ? 'prog.goneLead' : 'common.offline')}</p><a class="btn" href="/avond">${tr('uiAgenda.verderMetEenCode')}</a></section></div>`; return }
     v = r.j;
   }
