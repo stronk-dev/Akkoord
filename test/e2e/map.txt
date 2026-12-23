@@ -2646,3 +2646,14 @@ web/src/app/today.ts             labelslang
 web/src/app/tiling.ts            labelslang
 web/src/app/setlists.ts          labelslang
 web/src/app/songs.ts             labelslang
+
+# ---- S34 Proberen-dan-toepassen for the band's edits (J11) ----
+test/e2e/proberen.mjs           SELF
+web/src/song/trial.ts           proberen offline
+web/src/app/songs.ts            proberen
+web/src/app/sheetdrag.ts        proberen
+web/src/app/reeks.ts            proberen
+web/src/app/grepen.ts           proberen
+web/src/app/bronnen.ts          proberen
+web/src/app/versions.ts         proberen
+web/src/app/changeproposal.ts   proberen
