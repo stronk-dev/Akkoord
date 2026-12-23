@@ -200,12 +200,15 @@ func (s *server) kijkStreams(ctx context.Context, k store.Kijklink) []store.Live
 
 // kijkName: the public name the link shows (the band, or the host of a
 // personal night, or the streamer at home) and the night's date and start.
+// A person is named only as their public card page names them (S89,
+// PERSONAS R9): without that page the title is "" and the page shows the
+// neutral line (kijkAnon) instead; never the account's name.
 func (s *server) kijkName(ctx context.Context, k store.Kijklink) (title, day, start, part string, band, host int64) {
 	if k.Event != 0 {
 		if e, err := s.st.SceneEvent(ctx, k.Event); err == nil {
 			title, day, start, part, band, host = e.BandName, e.Day, e.Start, e.Part, e.Band, e.HostAccount
 			if band == 0 {
-				title = s.st.PersonName(ctx, host)
+				title = s.publicCardName(ctx, host)
 			}
 		}
 		return
@@ -215,11 +218,7 @@ func (s *server) kijkName(ctx context.Context, k store.Kijklink) (title, day, st
 		host = b.Streamer
 	}
 	if host != 0 {
-		if card, err := s.st.Card(ctx, host); err == nil && card.Name != "" {
-			title = card.Name
-		} else {
-			title = s.st.PersonName(ctx, host)
-		}
+		title = s.publicCardName(ctx, host)
 	}
 	return title, k.Day, "", "", 0, host
 }
@@ -371,7 +370,7 @@ func (s *server) resolveKijk(r *http.Request, token string) (watchResolved, bool
 // "live" and the night's date and start, nothing else (no venue, setlist or
 // names), in the page's language.
 func kijkPreview(v *watchView, res watchResolved) {
-	if res.State == kijkGone || res.State == kijkDark || res.Title == "" {
+	if res.State == kijkGone || res.State == kijkDark {
 		v.Title = v.Labels["kijkGone"]
 		v.Desc = v.Labels["kijkCard"]
 		return
@@ -383,8 +382,17 @@ func kijkPreview(v *watchView, res watchResolved) {
 	if res.Row.Start != "" {
 		when += ", " + res.Row.Start
 	}
-	v.Title = strings.ReplaceAll(v.Labels["kijkTitle"], "{name}", res.Title) + " · " + when
+	v.Title = kijkHeading(v.Labels, res.Title) + " · " + when
 	v.Desc = v.Labels["kijkCard"]
+}
+
+// kijkHeading: "{name} live", or the neutral line when the link names
+// nobody (a person without a public card page, S89).
+func kijkHeading(labels map[string]string, name string) string {
+	if name == "" {
+		return labels["kijkAnon"]
+	}
+	return strings.ReplaceAll(labels["kijkTitle"], "{name}", name)
 }
 
 // shortDate: "za 14 feb" in the page's language, without the year.
@@ -443,7 +451,7 @@ func (s *server) kijkICS(w http.ResponseWriter, r *http.Request) {
 		add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
 		add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))
 	}
-	add("SUMMARY:" + icsText(strings.ReplaceAll(labels["kijkTitle"], "{name}", res.Title)))
+	add("SUMMARY:" + icsText(kijkHeading(labels, res.Title)))
 	add("DESCRIPTION:" + icsText(link))
 	add("URL:" + link)
 	add("END:VEVENT")

@@ -218,6 +218,9 @@ func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if has.Bio != nil {
 		*has.Bio = cleanBio(*has.Bio, 600)
+		if s.bioQuotesSong(w, r, *has.Bio) {
+			return
+		}
 	}
 	if has.City != nil {
 		*has.City = cleanName(*has.City, 60)

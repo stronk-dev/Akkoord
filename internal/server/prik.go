@@ -294,6 +294,7 @@ func init() {
 		"prik.no":        {"Laat staan", "Leave it", "Lassen", "Laisser"},
 		"prik.saved":     {"Opgeslagen", "Saved", "Gespeichert", "Enregistré"},
 		"prik.closed":    {"De keuze volgt. Invullen kan niet meer.", "The choice is coming. Answers are closed.", "Die Wahl folgt. Eintragen geht nicht mehr.", "Le choix arrive. Les réponses sont closes."},
+		"prik.privacy":   {"Privacy", "Privacy", "Datenschutz", "Confidentialité"},
 		"prik.gone":      {"Deze link werkt niet meer", "This link no longer works", "Dieser Link funktioniert nicht mehr", "Ce lien ne fonctionne plus"},
 		"prik.goneWhy":   {"De datum is gekozen of de ronde is gestopt. Kijk in de groepsapp of in de agenda.", "The date was chosen or the round stopped. Check the group chat or the calendar.", "Der Termin ist gewählt oder die Runde beendet. Schau in den Gruppenchat oder den Kalender.", "La date est choisie ou le tour est arrêté. Regarde le groupe ou l’agenda."},
 		"prik.private":   {"Alleen deze data en voornamen staan hier, niets anders van de band.", "Only these dates and first names are here, nothing else of the band.", "Hier stehen nur diese Termine und Vornamen, sonst nichts von der Band.", "Seules ces dates et ces prénoms sont ici, rien d’autre du groupe."},
@@ -389,6 +390,7 @@ type prikData struct {
 	GoneTitle, GoneWhy                               string
 	Single                                           bool   // one date or a vote (G22): rows with answer buttons
 	Offer                                            string // a date not confirmed yet: Optie / Voorstel: nog niet bevestigd
+	Privacy                                          string // the /privacy link's word (S89): a forwarded link reaches people outside the band
 }
 
 var prikTmpl = template.Must(template.New("prik").Parse(`<!DOCTYPE html><html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>{{.Title}} · Akkoord</title>{{.Card}}<style>
@@ -409,6 +411,7 @@ button{font:inherit;color:inherit;cursor:pointer}.cell{width:100%;min-width:56px
 span.cell{border-color:transparent;cursor:default}span.cell.a-{background:transparent}
 .paused{border-color:var(--mis);background:var(--misbg)}.paused p{margin:2px 0}.no{color:var(--niet);font-weight:600}
 .link{background:none;border:0;color:var(--acc);font-weight:600;min-height:44px;padding:0 4px}.ask{border-color:var(--acc)}.ok{color:var(--kan);font-weight:600}
+.foot{margin-top:18px}.foot a{color:var(--soft)}
 .offer{display:inline-block;margin:4px 0;padding:2px 10px;border-radius:999px;border:1px dashed var(--mis);color:var(--mis);font-size:14px;font-weight:600}
 ul.one{list-style:none;margin:0;padding:0}ul.one li{display:grid;gap:6px;padding:10px 4px;border-bottom:1px solid var(--line)}ul.one li:last-child{border-bottom:0}
 ul.one li.me{box-shadow:inset 3px 0 0 var(--acc);padding-left:12px}.who{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.who b{font-size:17px}.mk{font-size:13px;color:var(--soft)}
@@ -432,6 +435,7 @@ span.ch{cursor:default}#prikList span.ch{border-color:transparent}span.ch:not(.o
 {{end}}</tbody></table></div></div>{{end}}
 <p class="ok" id="prikSaved" role="status" aria-live="polite">{{.Saved}}</p>
 </form><p class="soft">{{.Private}}</p>{{end}}
+<p class="soft foot"><a href="/privacy" id="prikPrivacy">{{.Privacy}}</a></p>
 </main><script nonce="{{.Nonce}}">
 (function(){var busy=false;document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#prikForm button');if(!b||busy)return;e.preventDefault();var f=document.getElementById('prikForm');var d=new URLSearchParams();
 f.querySelectorAll('input[type=hidden]').forEach(function(i){d.append(i.name,i.value)});if(b.name)d.set(b.name,b.value);busy=true;
@@ -453,6 +457,13 @@ func renderPrik(w http.ResponseWriter, code int, d prikData) {
 	h.Set("Referrer-Policy", "no-referrer") // the token is in the path
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+d.Nonce+"'; connect-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.WriteHeader(code)
+	l := noticeNL
+	for i, c := range noticeCodes {
+		if c == d.Lang {
+			l = noticeLanguage(i)
+		}
+	}
+	d.Privacy = l.line("prik.privacy")
 	prikTmpl.Execute(w, d)
 }
 

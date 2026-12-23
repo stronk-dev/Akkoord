@@ -136,6 +136,11 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, labels["denied"], http.StatusNotFound)
 		return
 	}
+	// A kijklink that names nobody (S89): the neutral line stands in.
+	anon := res.Kijk != nil && res.State != kijkGone && row.Title == "" && res.Title == ""
+	if anon {
+		row.Title = labels["kijkAnon"]
+	}
 	text, _ := json.Marshal(labels)
 	v := watchView{Lang: lang, Labels: labels, Text: string(text), Row: row, Fonts: s.fontFaces(), Script: s.assets.hashed["watch.js"], State: res.State, Key: key}
 	if res.State != "" {
@@ -148,6 +153,9 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 	if res.Kijk != nil {
 		v.Kijk = true
 		kijkPreview(&v, res)
+		if anon && (res.State == watchEnded || res.State == watchIdle) {
+			v.Name = labels["kijkAnon"]
+		}
 		if row.Upcoming && row.Date != "" {
 			v.Agenda = "/kijken/ics/" + key
 		}

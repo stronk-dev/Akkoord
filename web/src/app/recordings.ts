@@ -464,9 +464,12 @@ function reviewSource(c: Rec, other?: Rec): Promise<string> {
     showForm();
   });
 }
-let unresolved: Rec | null = null, replaced = 0;
+let unresolved: Rec | null = null, replaced = 0, refusedLyrics = false;
 async function saveRec(r: Rec, withPeaks: boolean, token?:string): Promise<boolean> {
   const res = await api<any>('PUT', `/api/recordings/${r.id}`, bodyOf(r, withPeaks),false,token);
+  // A name (or a chapter title, a take's name) with a line of a song (S89): nothing is saved until it changes.
+  refusedLyrics = !res.ok && res.status === 400 && !!res.j?.lyrics;
+  if (refusedLyrics && r === cur) toast(uiText('uiError.lyricsName'), 7000, 'shake');
   if (res.ok) {
     // An edit made while this snapshot was in flight is waiting for its own
     // save. Advance its base revision without replacing the new input.
@@ -526,8 +529,8 @@ async function save() {
   if (cur !== c || dirty) { studioState(); return }
   // The server's copy (ids for new chapters, rounding) is the state undo starts from.
   if (ok) { peaksDirty = false; lastDoc = docOf(c) }
-  else { dirty = true; saveT = window.setTimeout(save, 5000) }
-  saveMsg = ok ? uiText('livepub.saved') : uiText('uiOpnames.offlineIkProbeerHetZo');
+  else { dirty = true; if (!refusedLyrics) saveT = window.setTimeout(save, 5000) }
+  saveMsg = ok ? uiText('livepub.saved') : refusedLyrics ? uiText('uiError.lyricsName') : uiText('uiOpnames.offlineIkProbeerHetZo');
   const s = document.getElementById('rState'); if (s) s.textContent = saveMsg;
   if (ok && !markFor) drawMain();
   studioState();

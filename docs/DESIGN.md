@@ -2083,7 +2083,10 @@ it is an ordinary viewer without an account: the player, *Alleen geluid*, the
 chat read along with names (writing needs an account: whoever came in
 through the link and is signed in writes along on the page, also from
 outside the audience, and writers see that kijklinks read along). No declaration, covers allowed, no viewer cap; it is in
-no list, agenda or feed and changes nothing on the band page. It needs no
+no list, agenda or feed and changes nothing on the band page. It names a
+person (a home stream, a night a person hosts) only as their public card page
+does; without that page it reads *Een livestream*, never the account's name
+(S89, PERSONAS R9). It needs no
 upkeep: it follows the night's date, ends on its date or when any lid revokes
 it (running grants lapse within five minutes), keeps a recording at Frameworks
 for watching back only as long as it lasts (the sheet says so), and when nobody acts it says what is true: the
@@ -2488,7 +2491,7 @@ and walks the invaller through the room booking and the refusals.
 
 | rule (`may`) | lid | invaller | coach | covers |
 |---|---|---|---|---|
-| `stemmen` | yes | yes | no | voting on proposals and decisions (`POST /api/threads/{id}/vote`, `POST /api/convs/{id}/vote`); only lids' votes count, as before |
+| `stemmen` | yes | yes | no | voting on proposals and decisions (`POST /api/threads/{id}/vote`, `POST /api/convs/{id}/vote`, and taking back a vote given via the group link, `DELETE /api/threads/{id}/vote/{member}`); only lids' votes count, as before |
 | `geld` | yes | yes | no | the band's pot (an invaller's own lines and *Betaald*) and the gage proposals; a coach is never a candidate in the pot's forms or on the band's side of Wie betaalde wat. Wie betaalde wat at an evening the person went to stays theirs, as for aanhang |
 | `bezetting` | yes | yes | no | usual roles, a song's Bezetting, a date's line-up and *Ik neem over*; a coach is never asked to pick roles |
 | `oefenruimte` | yes | yes | no | (unchanged) booking the shared rehearsal room |
