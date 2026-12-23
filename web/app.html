@@ -877,7 +877,6 @@ textarea#src:focus-visible{outline:none}
 /* A tall screen: the weeks take the height (J68), up to about one screen, so a long list beside never stretches them. */
 .plmonth{align-self:stretch;display:flex;flex-direction:column}
 .plmonth>.plgrid{flex:1 0 auto;grid-template-rows:min-content;grid-auto-rows:auto;align-content:stretch;max-height:max(900px,calc(100dvh - 180px))}
-.plmonth>.plgrid.hasgone{grid-template-rows:min-content min-content}
 @media(min-width:1180px){.plbody{grid-template-columns:minmax(0,1fr) minmax(400px,560px);gap:22px;align-content:stretch}}
 @media(min-width:1280px){body.insp-open .plbody{grid-template-columns:minmax(0,1fr)}body.insp-open #plList{display:none}}
 .plhead{display:grid;gap:8px;margin-bottom:10px}.plhead .agseg{margin:0}
@@ -910,25 +909,29 @@ textarea#src:focus-visible{outline:none}
 .pday:has(.dn:focus-visible){outline:3px solid var(--sup);outline-offset:2px;z-index:1}
 .pday .dnn{line-height:19px;padding:0 3px;border-radius:6px}
 .pday .dno{margin-left:auto;display:inline-flex;align-items:center;gap:1px;font-size:11.5px;font-weight:600;color:var(--sup);opacity:0;line-height:19px}.pday .dno .ic{width:12px;height:12px}
-@media(hover:hover){.pday:hover{background:color-mix(in srgb,var(--sup) 7%,var(--card));box-shadow:inset 0 0 0 2px var(--sup)}.pday:hover .dno{opacity:1}}
-.pday:has(:is(.dn,.pp):active){background:color-mix(in srgb,var(--ink) 9%,var(--card));transform:scale(.97)}
-@media(prefers-reduced-motion:reduce){.pday{transition:none}.pday:has(:is(.dn,.pp):active){transform:none}}
+/* The day opens from its date and the space around the parts; a part is a button of its own that flips my answer (S74). */
+@media(hover:hover){.pday:hover:not(:has(.pp:hover)){background:color-mix(in srgb,var(--sup) 7%,var(--card));box-shadow:inset 0 0 0 2px var(--sup)}.pday:hover:not(:has(.pp:hover)) .dno{opacity:1}}
+.pday:has(.dn:active){background:color-mix(in srgb,var(--ink) 9%,var(--card));transform:scale(.97)}
+@media(max-width:700px){.pday:has(.pp:active){background:color-mix(in srgb,var(--ink) 9%,var(--card));transform:scale(.97)}}
+@media(prefers-reduced-motion:reduce){.pday{transition:none}.pday:has(:is(.dn,.pp):active){transform:none}#plGrid .pp:active{transform:none}}
 .pday.today .dnn{background:#b3321f;color:#fff}
 .pday.out{background:transparent;border-style:dashed}.pday.out .dnn{color:var(--mut)}
-.pday.past{background:transparent;border-style:dashed;min-height:46px}.pday.past .dnn{color:var(--mut);font-weight:500}
+.pday.past{border-style:dashed;background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--mut) 16%,transparent) 6px 7.5px),color-mix(in srgb,var(--line) 28%,transparent)}.pday.past .dnn{color:var(--mut);font-weight:500}
 .pday.sel{outline:3px solid var(--sup);outline-offset:1px}
 /* A part: its name and appointment on one line, the faces of who can (and, grey with a red ×, who cannot) on the next. */
 .pp{--lv:0%;position:relative;z-index:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:3px;min-height:44px;padding:3px 5px;border-radius:7px;border:1px solid transparent;font:inherit;font-size:11.5px;line-height:1.3;color:var(--mut);text-align:start;cursor:pointer;
   background:color-mix(in srgb,var(--ok-fill) calc(var(--lv) * .22),color-mix(in srgb,var(--line) 45%,var(--card)))}
 .pp:not(.ok){--mut:light-dark(#4f4943,#c9c1b7)}
-.pp:hover{border-color:var(--ink)}
+#plGrid .pp:hover{border-color:var(--ink);background-image:linear-gradient(color-mix(in srgb,var(--sup) 13%,transparent),color-mix(in srgb,var(--sup) 13%,transparent))}
+#plGrid .pp:active{background-image:linear-gradient(color-mix(in srgb,var(--ink) 20%,transparent),color-mix(in srgb,var(--ink) 20%,transparent));transform:scale(.96)}
+.pp .me{display:inline-flex;flex:none}.pp .me .ic{width:14px;height:14px}.pp .me.auto{outline:1.5px dashed currentColor;outline-offset:1px;border-radius:50%}
 .pp:focus-visible{outline:2px solid var(--sup);outline-offset:1px;z-index:2}
 .pp .pl{flex:none;min-width:20px}
 .pp :is(.plcf,.why){flex-basis:100%;min-width:0}
 .pp.ok{background:color-mix(in srgb,var(--ok-fill) 16%,var(--card));color:var(--ok);font-weight:600}
 .pp.has-ev{background:color-mix(in srgb,var(--sup-fill) 12%,var(--card));color:var(--sup);font-weight:600}
 /* The reason is short and whole (S61): beside the part on one line where it fits, on its own line under it where it does not; never cut. */
-.pp.s-fade{background:transparent;border:1px dashed var(--line);min-height:24px;row-gap:0;font-weight:400}
+.pp.s-fade{background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--mut) 18%,transparent) 6px 7.5px),color-mix(in srgb,var(--line) 30%,transparent);border:1px dashed var(--line);row-gap:0;font-weight:400}
 .pp.s-fade .why{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;hyphens:auto;font-size:10.5px}
 .pp .cnt{display:none;margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}.pp .cnt.show{display:inline}
 .plcf{display:inline-flex;align-items:center;flex-wrap:nowrap;overflow:hidden}
@@ -1031,8 +1034,8 @@ textarea#src:focus-visible{outline:none}
 .plform .seg button{flex:1;min-width:0;padding-inline:4px;white-space:normal}
 .plform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 @media (max-width:700px){:is(#vAgenda,#vPlan)>:is(.agwrap,.plwrap){padding:10px 6px 30px}#vAgenda>.agwrap{padding-inline:12px}.plgrid{gap:3px}
-  .pday{min-height:58px;padding:23px 3px 3px;gap:3px;border-radius:8px}.pday .dn{justify-content:center;padding:4px 2px;font-size:13px}.pday .dno{display:none}.pday.past{min-height:40px}
-  .plgrid .pp{min-height:8px;height:8px;padding:0;border-radius:4px;border:1px solid transparent;background:color-mix(in srgb,var(--ok-fill) var(--lv),light-dark(#e2dcd3,#34302c))}.plgrid .pp>*{display:none!important}.plgrid .pp.ok{background:var(--ok-fill)}.plgrid .pp.has-ev{background:var(--sup-fill)}.plgrid .pp.s-fade{background:transparent;border:1px dashed var(--mut);min-height:8px}.plhide{display:none}
+  .pday{min-height:58px;padding:23px 3px 3px;gap:3px;border-radius:8px}.pday .dn{justify-content:center;padding:4px 2px;font-size:13px}.pday .dno{display:none}
+  .plgrid .pp{min-height:8px;height:8px;padding:0;border-radius:4px;border:1px solid transparent;background:color-mix(in srgb,var(--ok-fill) var(--lv),light-dark(#e2dcd3,#34302c))}.plgrid .pp>*{display:none!important}.plgrid .pp.ok{background:var(--ok-fill)}.plgrid .pp.has-ev{background:var(--sup-fill)}.plgrid .pp.s-fade{background:repeating-linear-gradient(45deg,transparent 0 3px,color-mix(in srgb,var(--mut) 45%,transparent) 3px 4.5px);border:1px dashed var(--mut);min-height:8px}.plhide{display:none}
   .pday .kc{display:block;font-size:10px;line-height:1;color:var(--mut);text-align:center;pointer-events:none;min-height:10px}.pday .nd{display:block;position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#c33620;pointer-events:none;z-index:1}.pwd{font-size:11px}.plk{width:auto}
   .plnav{flex-wrap:nowrap;gap:4px}.plnav h2{font-size:18px;white-space:nowrap}.plnav button{padding:0 9px}.plroles .chips button{min-height:28px;padding:0 7px;font-size:13px}#plRoleAdd input{width:110px}}
 

@@ -8,9 +8,11 @@
 //   - day 6: a rehearsal on the avond, Bram can on the middag → the middag stays a normal candidate
 //   - day 7 middag: only Jules can (drums covered through his other role)
 //   - day 8 avond: two can; Anna fills in for Cas from a face, then Cas answers himself
-// The whole day cell is one target: a pointer, a hover outline with
-// "Openen ›", a focus ring; a tap on a part opens the day on that part and
-// never changes an answer. Filter opens a bar (Minstens, Gedekt, Dagdelen);
+// The date and the space around the parts open the day: a pointer, a hover
+// outline with "Openen ›", a focus ring. From 701 px one tap on a part flips my
+// answer (kan, misschien, kan niet, open) with Ongedaan maken (S74); on a phone
+// the whole day opens it. Every date of this month keeps its cell; a past day
+// and a part the filter drops stay in place, greyed and hatched (S74). Filter opens a bar (Minstens, Gedekt, Dagdelen);
 // parts that fail fade with their reason and fold into "Valt af door je
 // filter"; the filter is kept in the account per band; Delen starts from it;
 // Wissen clears it. Phone (390) and desktop (1440); with E2E_SHOTS light and
@@ -90,13 +92,36 @@ try {
   const six = await A.ev(`const m=document.querySelector(${JSON.stringify(cell(6, 'middag'))}),a=document.querySelector(${JSON.stringify(cell(6))});return {m:m.className,a:a.className,ev:a.querySelector('.evb')?.textContent}`);
   check(/s-answered/.test(six.m) && !/s-fade|s-event/.test(six.m) && /s-event/.test(six.a) && /Repetitie/.test(six.ev), 'day 6: the rehearsal on the avond; the middag stays a normal candidate', six);
 
-  // A tap on a part opens the day on that part; the answer stays.
-  const mine = async () => JSON.stringify((await call(A, 'GET', `/api/planner?from=${D(5)}&to=${D(5)}`)).j.availability);
+  // One tap on a part flips my answer (S74; the leader: "it was very nice to
+  // quickly flip dates"), with Ongedaan maken; a tap on the date opens the day.
+  const mine = async () => JSON.stringify((await call(A, 'GET', `/api/planner?from=${D(5)}&to=${D(5)}`)).j.availability.filter(x => x.part === 'middag'));
   const was = await mine();
+  const ppCss = await A.ev(`const out=[];for(const sh of document.styleSheets){let rs;try{rs=sh.cssRules}catch{continue}const walk=rs=>{for(const r of rs){if(r.cssRules&&!r.selectorText)walk(r.cssRules);else if(r.selectorText&&/\\.pp:(hover|active)/.test(r.selectorText)&&/background/.test(r.cssText))out.push(r.selectorText)}};walk(rs)}return out`);
+  check(ppCss.some(x => /\.pp:active/.test(x)) && ppCss.some(x => /\.pp:hover/.test(x)), '1440: a part has its own hover and pressed look, so it reads as a button', ppCss);
   await A.click(cell(5, 'middag'));
-  check(await A.until(`return document.querySelector('.pday.sel')?.dataset.day==='${D(5)}'&&!!document.querySelector('#inspB .plpart[data-part=middag]')`), '1440: a tap on the middag opens day 5');
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='kan'&&!!document.querySelector(${JSON.stringify(cell(5, 'middag') + ' .me.a-kan')})&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), '1440: one tap on the middag flips my answer to kan, shows it in the part and offers Ongedaan maken');
+  check(await A.until(`return !document.body.classList.contains('insp-open')`, 1500), '1440: the tap on a part does not open the day');
+  if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-flip-1440-${t ? 'dark' : 'light'}.png`) }
+  await dark(A, false);
+  await sleep(500);
+  check(/"kan"/.test(await mine()), '1440: the flip is saved');
+  await A.click(cell(5, 'middag'));
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='misschien'`), '1440: a second tap goes on to misschien');
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='kan'`), '1440: Ongedaan maken puts kan back');
+  await A.click(cell(5, 'middag')); await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='misschien'`);
+  await A.click(cell(5, 'middag')); await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='niet'`);
+  await A.click(cell(5, 'middag'));
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine===''`), '1440: the round ends empty again (kan, misschien, kan niet, open)');
+  await sleep(600);
+  check(await mine() === was, '1440: back to no answer on the server', { was, now: await mine() });
+  // The date opens the day.
+  const d5 = await box(A, `.pday[data-day="${D(5)}"] .dnn`);
+  await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: d5.cx, y: d5.cy, button: 'left', buttons: 1, clickCount: 1 });
+  await A.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: d5.cx, y: d5.cy, button: 'left', buttons: 0, clickCount: 1 });
+  check(await A.until(`return document.querySelector('.pday.sel')?.dataset.day==='${D(5)}'&&!!document.querySelector('#inspB .plpart[data-part=middag]')`), '1440: a tap on the date opens day 5');
   await sleep(400);
-  check(await mine() === was, '1440: the tap changed no answer');
+  check(await mine() === was, '1440: opening the day changed no answer');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-day-1440-${t ? 'dark' : 'light'}.png`) }
   await dark(A, false);
   await A.ev(`document.getElementById('inspX').click()`);
@@ -147,6 +172,8 @@ try {
   check(await A.until(`return document.querySelector('#plFilter output')?.textContent==='3'`), 'filter: Minstens 3');
   const f5 = await A.until(`const c=document.querySelector(${JSON.stringify(cell(5))});return c?.classList.contains('s-fade')&&c.querySelector('.why')?.textContent`);
   check(/^2 van 3/.test(f5 || ''), 'filter: day 5 fades, "2 van 3 kunnen"', f5);
+  const h5 = await A.ev(`const c=document.querySelector(${JSON.stringify(cell(5))}),o=document.querySelector(${JSON.stringify(cell(3))});return {bg:getComputedStyle(c).backgroundImage,h:Math.round(c.getBoundingClientRect().height),oh:Math.round(o.getBoundingClientRect().height)}`);
+  check(/repeating-linear-gradient/.test(h5.bg) && h5.h >= 40, 'filter: day 5 stays in place, greyed and hatched, as a part of normal size (S74)', h5);
   check(await A.ev(`return !document.querySelector(${JSON.stringify(cell(4))}).classList.contains('s-fade')`), 'filter: day 4 (three can, one cannot) still passes');
   await A.click('#plFilter [data-frole=drums]');
   const f4d = await A.until(`const c=document.querySelector(${JSON.stringify(cell(4))});return c?.classList.contains('s-fade')&&c.querySelector('.why')?.textContent`);
@@ -319,9 +346,36 @@ try {
     }
     await dark(A, false);
   }
+  // This month (S74; the leader: "where are the days?"): every date keeps its
+  // cell, a past day greyed and hatched in its place, at the size of the others.
+  const THIS = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, nDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  for (const w of [390, 1280, 1440]) {
+    await A.size(w, w < 700 ? 844 : 900);
+    await A.go(`/planner/${THIS}`); await A.until(`return !!document.querySelector('#plGrid .pday')`, 9000); await sleep(300);
+    const g = await A.ev(`const ds=[...document.querySelectorAll('#plGrid .pday')].filter(d=>d.dataset.day.startsWith(${JSON.stringify(THIS)})&&d.getClientRects().length);
+      const past=ds.filter(d=>d.classList.contains('past')),live=ds.filter(d=>!d.classList.contains('past'));
+      const h=e=>Math.round(e.getBoundingClientRect().height);
+      return {n:ds.length,days:[...new Set(ds.map(d=>d.dataset.day))].length,gone:!!document.querySelector('#plGrid .plgone'),past:past.length,
+        hatch:past.filter(d=>/repeating-linear-gradient/.test(getComputedStyle(d).backgroundImage)).length,
+        ph:[...new Set(past.map(h))],lh:Math.min(...live.map(h))}`);
+    check(g.days === nDays && !g.gone, `${w}: this month shows all ${nDays} dates, none folded away`, g);
+    check(g.hatch === g.past && (!g.past || Math.max(...g.ph) >= g.lh - 1), `${w}: a past day stays in its place, greyed and hatched, as tall as the others`, g);
+    if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-thismonth-${w}-${t ? 'dark' : 'light'}.png`) }
+    await dark(A, false);
+    // With a filter (Minstens 2) every date still has its cell; what it drops is hatched in place.
+    await A.click('#plHead [data-a=filter]'); await A.until(`return !!document.querySelector('#plFilter [data-fmin="1"]')`);
+    for (let i = 0; i < 2; i++) { await A.click('#plFilter [data-fmin="1"]'); await sleep(150) }
+    await A.click('#plFilter [data-a=fdone]'); await A.until(`return !document.getElementById('plFilter')`);
+    const gf = await A.until(`const ds=[...document.querySelectorAll('#plGrid .pday')].filter(d=>d.dataset.day.startsWith(${JSON.stringify(THIS)})&&d.getClientRects().length);const f=[...document.querySelectorAll('#plGrid .pp.s-fade')].filter(e=>e.getClientRects().length);return f.length&&{days:new Set(ds.map(d=>d.dataset.day)).size,fade:f.length,hatch:f.filter(e=>/repeating-linear-gradient/.test(getComputedStyle(e).backgroundImage)).length}`, 4000);
+    check(gf && gf.days === nDays && gf.hatch === gf.fade, `${w}: with a filter this month still shows all ${nDays} dates, every dropped part hatched`, gf);
+    if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-thismonth-filter-${w}-${t ? 'dark' : 'light'}.png`) }
+    await dark(A, false);
+    await A.click('#plHead [data-a=filter]'); await A.until(`return !!document.querySelector('#plFilter [data-a=fclear]')`);
+    await A.click('#plFilter [data-a=fclear]'); await sleep(200); await A.click('#plFilter [data-a=fdone]'); await sleep(200);
+  }
   // The last row is reachable at 390 (above the bottom bar).
   await A.size(390, 844); await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(3))})`);
-  const last = await A.ev(`const r=[...document.querySelectorAll('#plList .plrow')].pop();r.scrollIntoView({block:'end'});await new Promise(x=>setTimeout(x,300));const b=r.querySelector('[data-ans=niet]').getBoundingClientRect();const bar=document.querySelector('nav.rail');const top=bar?bar.getBoundingClientRect().top:innerHeight;const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return {ok:b.bottom<=top+1&&!!hit&&r.contains(hit),bottom:b.bottom,top}`);
-  check(last.ok, '390: the last row\'s buttons can be reached above the bottom bar', last);
+  const last = await A.ev(`const r=[...document.querySelectorAll('#plList .plrow')].pop();r.scrollIntoView({block:'end'});await new Promise(x=>setTimeout(x,300));const b=r.querySelector('[data-ans=niet]').getBoundingClientRect();const bar=document.querySelector('nav.rail');const top=bar?bar.getBoundingClientRect().top:innerHeight;const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return {ok:b.bottom<=top+1&&!!hit&&r.contains(hit)&&b.height>=44,h:b.height,bottom:b.bottom,top}`);
+  check(last.ok, '390: the last row\'s buttons (44 px, the phone\'s quick answer) can be reached above the bottom bar', last);
   finish();
 } catch (e) { finish(e) }

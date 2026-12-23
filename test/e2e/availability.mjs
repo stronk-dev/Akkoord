@@ -263,18 +263,25 @@ try {
   await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
   {
     check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.classList.contains('quiet')&&!c.querySelector('.cnt')&&!c.querySelector('.plcf')`), 'planner: a part nobody answered is quiet (no 0/2, no faces)', await Kp.ev(`return document.querySelector('${cell(quietDay)}')?.outerHTML`));
-    // G23: a stray click or key on a day part never changes an answer; it opens the day.
+    // S74: one click on a day part flips my answer, with Ongedaan maken; the date opens the day.
     await Kp.size(1280, 800); await sleep(300);
     const mineOn = async () => JSON.stringify((await call(Kp, 'GET', `/api/b/${K}/planner?from=${quietDay}&to=${quietDay}`)).j.availability);
     const was = await mineOn();
     await Kp.click(cell(quietDay));
-    check(await Kp.until(`return document.querySelector('.pday.sel')?.dataset.day==='${quietDay}'&&!!document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]')`), 'planner 1280: a click on a day part opens that day');
-    await sleep(400);
-    check(await mineOn() === was, 'planner 1280: a single click on a day part leaves my answer as it was', await mineOn());
+    check(await Kp.until(`return document.querySelector('${cell(quietDay)}')?.dataset.mine==='kan'&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), 'planner 1280: one click on a day part flips my answer to kan, with Ongedaan maken');
+    await Kp.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
+    check(await Kp.until(`return document.querySelector('${cell(quietDay)}')?.dataset.mine===''`), 'planner 1280: Ongedaan maken empties it again');
+    { let w = await mineOn(); for (let i = 0; i < 20 && w !== was; i++) { await sleep(250); w = await mineOn() } check(w === was, 'planner 1280: and the server has no answer again', w) }
     await Kp.ev(`document.querySelector('${cell(quietDay)}').focus()`);
     await press(Kp, ' ');
+    check(await Kp.until(`return document.querySelector('${cell(quietDay)}')?.dataset.mine==='kan'`), 'planner 1280: space on a focused part flips it too');
+    await Kp.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
+    await Kp.until(`return document.querySelector('${cell(quietDay)}')?.dataset.mine===''`);
+    { let w = await mineOn(); for (let i = 0; i < 20 && w !== was; i++) { await sleep(250); w = await mineOn() } }
+    await Kp.click(`.pday[data-day="${quietDay}"] .dn`);
+    check(await Kp.until(`return document.querySelector('.pday.sel')?.dataset.day==='${quietDay}'&&!!document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]')`), 'planner 1280: a click on the date opens that day');
     await sleep(400);
-    check(await mineOn() === was && await Kp.ev(`return document.querySelector('.pday.sel')?.dataset.day==='${quietDay}'`), 'planner 1280: space on a focused part opens the day, the answer stays');
+    check(await mineOn() === was, 'planner 1280: opening the day leaves my answer as it was', await mineOn());
     // The answer is an explicit choice in the day, with Ongedaan maken.
     await Kp.click('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');
     check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.dataset.mine==='kan'&&c.querySelector('.cnt')?.textContent.startsWith('1/')`), 'planner: Kan in the day saves kan, the count appears');
@@ -300,7 +307,7 @@ try {
       for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
         await Kp.size(w, h); await Kp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
         await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`); await Kp.until(`return !!document.querySelector('${cell(quietDay)}')`); await sleep(300);
-        await Kp.click(cell(quietDay)); await Kp.until(`return !!document.querySelector('#inspB .plpart')`); await sleep(300);
+        await Kp.click(`.pday[data-day="${quietDay}"] .dn`); await Kp.until(`return !!document.querySelector('#inspB .plpart')`); await sleep(300);
         await Kp.shot(`${SHOTS}/g24-maand-click-${w}-${theme}.png`);
       }
       await Kp.send('Emulation.setEmulatedMedia', { features: [] });
