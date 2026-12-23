@@ -17,6 +17,7 @@ import { mentionAuto, mentionWrap, type MentionPerson } from './mentionfield.ts'
 import { replaceCodes } from './emoji.ts';
 import type { Msg } from './conv.ts';
 import { verb, byPointer } from './touch.ts';
+import { keepDraft, takeDraft, dropDraft } from './drafts.ts';
 
 export interface Cm { id: number; parent?: number; at?: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; edited?: boolean }
 interface Host { recId(): number; seek(t: number): void; now(): number; clock(t: number): string; redraw(): void }
@@ -54,13 +55,26 @@ export function initComments(h: Host) {
   mentionAuto(FIELD, ta => ({ people: recPeople, me: () => app.me?.id ?? 0, edit: ta.closest<HTMLElement>('form')?.dataset.cf === 'edit' }));
   document.addEventListener('input', e => {
     const t = e.target;
-    if (composer && t instanceof HTMLTextAreaElement && t.matches(FIELD)) composer.draft = t.value;
+    if (composer && t instanceof HTMLTextAreaElement && t.matches(FIELD)) { composer.draft = t.value; keepTake(forRec, composer) }
   });
   onLive(e => {
     if (e.type !== 'changed') return;
     if (e.topic === 'talk' && conv && e.path === `/api/convs/${conv}`) commentsChanged(forRec);
     if (player && e.path && (e.path === player.path || e.path === `/api/recordings/${player.recording}/conv` || e.path === `/api/recordings/${player.recording}/share`)) player.refresh();
   });
+}
+
+// The open composer's text stays on this device under this band and member's key
+// (W54, drafts.ts): a band switch or a reload brings it back on this take, with
+// where it was (a moment, a reply, an edit). One composer per take.
+function keepTake(rec: number, c: NonNullable<typeof composer>) {
+  if (rec > 0) keepDraft('take', rec, c.draft ?? '', { ...(c.at != null ? { at: c.at } : {}), ...(c.parent ? { parent: c.parent } : {}), ...(c.edit ? { edit: c.edit } : {}), ...(c.lane ? { lane: true } : {}) });
+}
+function takenBack(rec: number): typeof composer {
+  const d = takeDraft('take', rec), m = d?.m ?? {};
+  if (!d?.v.trim()) return null;
+  const n = (k: string) => typeof m[k] === 'number' ? m[k] as number : undefined;
+  return { draft: d.v, at: n('at'), parent: n('parent'), edit: n('edit'), lane: m.lane === true };
 }
 
 const toCm = (m: Msg): Cm => ({ id: m.id, parent: m.parent, at: m.at, body: m.body, deleted: m.deleted, member: m.author, name: m.author_name, created_at: m.created_at, edited: !!m.edited_at });
@@ -93,7 +107,7 @@ export function watchTimedComments(id: number, ready: (rows: { t: number; label:
 /** Load the discussion of a recording (again). */
 export async function loadComments(id: number) {
   const ticket = ++request;
-  if (forRec !== id) { through = 0; list = []; composer = null; focus = 0; conv = 0; timedOnly = false }
+  if (forRec !== id) { through = 0; list = []; composer = takenBack(id); focus = 0; conv = 0; timedOnly = false }
   forRec = id;
   if (!conv) {
     const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
@@ -217,7 +231,7 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
     case 'cmnew': compose(host.now(), true); return true;
     case 'cmgeneral': composer = {}; redrawList(); return true;
     case 'cmtimed': timedOnly = !timedOnly; redrawList(); return true;
-    case 'cmcancel': composer = null; redrawList(); return true;
+    case 'cmcancel': composer = null; dropDraft('take', forRec); redrawList(); return true;
     case 'cmseek': focus = id; host.seek(+b.dataset.t!); redrawList(); return true;
     case 'cmreply': composer = { at: list.find(c => c.id === id)?.at, parent: id }; redrawList(); return true;
     case 'cmedit': composer = { edit: id }; redrawList(); return true;
@@ -265,6 +279,7 @@ export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
   // in flight. Only the exact submitted text belongs to this response.
   if (composer === c && c.draft === text) {
     composer = null;
+    if (who === owner()) dropDraft('take', id);
     if (!c.edit && !c.parent) focus = r.j.id;
   }
   await loadComments(id);

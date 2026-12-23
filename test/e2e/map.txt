@@ -2751,3 +2751,9 @@ web/src/app/follow.ts           bandswitch
 web/src/app/account.ts          bandswitch
 web/src/app/bands.ts            bandswitch
 web/src/app/kanaal.ts           bandswitch
+web/src/app/drafts.ts           bandswitch recordings overleg kanaal prikbord pleinen release live
+web/src/app/draftspure.ts       bandswitch
+web/src/app/resume.ts           bandswitch recordings
+web/src/app/resumepure.ts       bandswitch
+web/src/app/prikbord.ts         bandswitch
+web/src/app/pleinen.ts          bandswitch
