@@ -213,6 +213,9 @@ test/e2e/reach-plan.mjs         reach
 test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
 test/e2e/stagepassage.mjs       followset
+test/e2e/stageswap.mjs          followset
+web/src/app/stageswap.ts        followset
+web/src/app/setlengths.ts       setlists
 test/e2e/songchoice.mjs         followset
 internal/server/songchoice.go   followset
 test/e2e/song-actions.mjs        bands embed followset gig i18n import journeys judge kant nightpage overleg pen played player practice recordings review samples signedout songrecs sources spotify tracks tracksplay
@@ -2597,4 +2600,10 @@ internal/server/tour.go         hulp
 internal/store/tour.go          hulp
 internal/db/migrations/0245_tour_line.sql hulp rondleiding datarights
 test/e2e/hulp.mjs               SELF
+# E98: the press kit (/p/{slug}/perskit) and its block in Band → Bandpagina.
+internal/server/presskit.go     publicrelease signedout i18n buiten reach
+internal/server/presskitpage.go publicrelease signedout i18n buiten
+internal/store/presskit.go      publicrelease signedout
+internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten reach
+internal/server/presskit_test.go NONE
 web/src/app/profile.ts meenemen

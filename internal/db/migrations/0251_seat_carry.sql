@@ -1,5 +1,4 @@
--- Personal material by the owner's consent (V14, DESIGN §9f). Provisional
--- number: allocated at integration (the brief reserves 0253 or higher).
+-- Personal material by the owner's consent (V14, DESIGN §9f).
 --
 -- members.carry_own_at: the member themselves ticked *Mijn eigen opnames,
 --   grepen en pen meenemen* (Ik → Instellingen, PUT /api/me/carry), unix s.

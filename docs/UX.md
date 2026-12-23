@@ -132,7 +132,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-ink-donker`, `lid-stage-slot`, `lid-stage-key`,
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
-  `lid-print`, `leider-setbinder`, `leider-print-stil-lid`, `leider-set-flow`, `leider-welke-set`, `cover-medley`, `inv-chart`,
+  `lid-print`, `leider-setbinder`, `leider-print-stil-lid`, `leider-set-flow`, `leider-welke-set`, `cover-medley`, `cover-sets`, `cover-swap`, `inv-chart`,
   `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
@@ -230,7 +230,7 @@ moderators (R17), musicians across bands (R10, R6).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Kletsen | The band channel, the Aanhang channel, channels per topic; a *Mededeling* that reaches everyone, one per day (K51). | Overleg → Kanalen (*Algemeen*, *Aanhang*) → composer → *Mededeling*; Vandaag → *Wie schreef me* tile |
-| 2. Bespreken | A topic on a song, set or rehearsal; an agreement on a part, chart, reference, set order or retiring a song with a deadline. | Overleg → *Onderwerpen en voorstellen*; the song's Overleg; Vandaag → *Te doen* |
+| 2. Bespreken | A topic on a song, set or rehearsal; an agreement on a part, chart, reference, set order or retiring a song with a deadline. Starting one asks *Waarover?* first (the next dates, songs, sets, takes; the whole band last and optional, E70). | Overleg → *Onderwerpen en voorstellen* → *Nieuw onderwerp*; Overleg → Inbox → + → *Over een liedje, afspraak, set of opname*; Algemeen's line → *Waarover?*; the song's Overleg; Vandaag → *Te doen* |
 | 3. Bijblijven | Notices, what changed, who wrote to me; *Stil* for a channel or a band (K51). | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox; the channel's header → *Stil*; Ik → Instellingen → Meldingen instellen → *Bandgesprekken stil* |
 | 4. Eén op één | A conversation with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox → Privé; Vandaag → *Wie schreef me* |
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Scene → Pleinen |
@@ -278,7 +278,7 @@ zonder account (R9), the host of a jam or scene evening (R14).
 **Measured by.**
 
 - **4.1 Laten zien** · `leider-bandpage`, `leider-bandphoto`, `muzikant-waar-spelen`, `vis-post`,
-  `vis-gig`, `leider-photos-public`, `lid-photo-takedown`, `lid-photo-request`
+  `vis-gig`, `leider-photos-public`, `lid-photo-takedown`, `lid-photo-request`, `leider-perskit`, `zaal-perskit`
 - **4.2 Uitbrengen** · `leider-audience`, `leider-release-choose`, `leider-release`, `leider-release-bestand`,
   `leider-release-plan`, `lid-release-live-take`, `leider-release-concept`, `leider-release-bewerken`, `lid-premiere`,
   `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `vis-instagram`, `lid-tijdreactie`, `leider-releases`,
@@ -6291,6 +6291,13 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
   the original audience gate. Reading the conversation clears that count.
   Messages leave the task total on both Vandaag and Ik unchanged. Votes
   and membership approvals remain actionable. Push and e-mail omit chat text.
+  It is on for everyone while something is unread and each person's own
+  choice (E70), like every hideable tile (Personalisation below): its ⋯
+  menu has *Uitzetten op Vandaag*; the page foot then says *Wie schreef me
+  staat uit · Weer aanzetten*. The choice is the
+  synced `start.hidden` list, so every device agrees; the tile is never
+  *Nu*, so it does not come back by itself. The bell, push and Overleg
+  still tell what is new.
   In the inbox a proposal's conversation remains under Onderwerpen or
   Voorstellen. The chord link opens its thread. The *Nog open* heading
   opens the proposal list in Onderwerpen. There is no separate Stemmen filter.
@@ -6305,13 +6312,23 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 ### Personalisation
 
 **Recommended: hide and pin, per account, no learning.**
-- Each hideable widget has a quiet menu (⋯): *Verbergen* and *Bovenaan
-  vastzetten*. Hidden widgets are listed at the page foot ("2 verborgen ·
-  Tonen") so nothing is lost.
+- Each hideable widget (the catalogue's `Hideable`: Nu live, Mijn
+  leerlijst, Straks, Optredens, Wie schreef me, Oefenen, Nieuw om te horen,
+  Afscheid, Coaching, Gemist, Muziek delen, Muzikantkaart, Voor jou, Snel,
+  Jubileum) has the same quiet menu (⋯) in its top right corner (36 px at a
+  desk, 44 px on a phone; *Meer bij {tile}*), built by E70 for *Wie schreef
+  me* and by F24 for the rest: *Uitzetten op Vandaag*, with a hint where the
+  content still lives (Agenda, Oefenen, Opnames, Overleg and the bell). The
+  tile leaves at once and a toast says where to get it back. *Bovenaan
+  vastzetten* is not built yet.
+- The page foot keeps the way back: one tile off, "Straks staat uit ·
+  Weer aanzetten" (one tap); several, "3 tegels staan uit · Weer
+  aanzetten", which opens a menu of those tiles and *Alles weer aanzetten*.
 - A hidden widget still appears when it reaches **Nu** (a gig tomorrow,
-  a vote that closes tonight), with one line "Je had dit verborgen;
-  het is nu dringend". *Te doen*, *Beslissen*, *Klaar voor*, *Erbij
-  komen*, *Beheer* and *Bemiddeling* cannot be hidden.
+  a vote that closes tonight), with one line "Je had dit uitgezet;
+  het is nu dringend", and its ⋯ then offers *Weer aanzetten*. *Te doen*,
+  *Beslissen*, *Klaar voor*, *Erbij komen*, *Begin hier*, *Beheer* and
+  *Bemiddeling* cannot be hidden and have no ⋯.
 - A pin only orders inside *Rustig*. Nothing a person sets can push an
   urgent item down.
 - Stored per account in the synced settings (`/api/me/settings`, as the
@@ -6858,13 +6875,24 @@ which place: `helppure.ts`).
      to the button's 44 px, nothing more) and the button overlaps nothing. Measured on the real page per width (`help.ts`
      `fits()`); a failing fit removes it again.
   3. **Otherwise in the place's ⋯ / Meer menu** (`.objhead .objmore`, the
-     object pages), as its last item.
+     object pages on a phone; on a desk the page's own ⋯, such as the song
+     sheet's), as its last item after a line.
+  A head row counts wherever the place has one (F23, 23 Dec 2026): Setlijsten
+  beside *Nieuwe setlijst*, as *+ Liedje* on Liedjes (also beside an open set
+  on a desk); the gig's page on a desk at the end of *Delen · In de Agenda*;
+  Statistiek at the end of its title's line (on a phone *Gespeeld markeren*
+  keeps its own line below).
   4. **Otherwise not on the page**: never a row of its own between the head
      and the content, never wedged between unrelated controls. The place's
      explanation is still in Hulp, and an empty place keeps its short card.
   The open explanation (first visit, or after the tap) is the full card under
   the head, as before. `uitlegkijk.mjs` checks the rule at 390 and 1440 in
   light and dark for every place.
+- **One way in.** A place has no second explanation control of its own
+  beside *Hoe werkt dit?* (no ⓘ intro, no "Hoe werkt …" link); its words
+  join the place's explanation instead (F24: the Uitagenda's ⓘ *Hoe werkt de
+  Uitagenda?* and its intro line became two points of `help.sceneUitagenda`).
+  `uitlegkijk.mjs` checks it on every place.
 - **An empty place** keeps a short card in place of the thin empty line:
   the top line, the real first action (*+ Liedje*, *Nieuwe setlijst*, *Kies
   een liedje*, the first message in Overleg) and *Meer uitleg*. *Laat het
@@ -7469,8 +7497,9 @@ chips with a Filter chip for *Lang niet gespeeld* and *Zonder bronnen*; the
 status word on a row is a chip that opens the song page's status sheet
 without opening the song. Overleg lands on the Inbox at every width
 (U99c, below); on a phone the inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Uitagenda
-on a phone: Filter (Lijst/Kaart, Regio), ⓘ (the intro) and ⋯ (Mijn
-agenda, Openbare uitagenda) in the header, so the tabs and one row of kinds
+on a phone: Filter (Lijst/Kaart, Regio) and ⋯ (Mijn
+agenda, Openbare uitagenda) in the header, with *Hoe werkt dit?* as the one
+way to its explanation (F24: the former ⓘ intro joined `help.sceneUitagenda`), so the tabs and one row of kinds
 come before the list. Grepen, a tool of Oefenen, has the object header
 with back to Oefenen.
 

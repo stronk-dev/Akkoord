@@ -30,6 +30,7 @@ import { transposeSource, NEW_SONG, STATUSES, statusLabel, statusFromText } from
 export { STATUSES, statusLabel, statusFromText };
 import { FILL } from '../song/anchor.ts';
 import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, withOrn, type Grip, type StripItem } from '../song/resolve.ts';
+import { queueGrips, rebaseGrips, keepTheirs, sameGrips, type GripQueue } from '../song/gripqueue.ts';
 import { sheetStrip, ORN_LEGEND, planHead } from '../song/strip.ts';
 import { songOrn, toggleOrn, ornGrip, ornKey, ornTitle } from '../song/versiering.ts';
 import {coverQuery} from '../song/cover.ts';
@@ -70,7 +71,7 @@ import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
-import { objectHead, dropObjectHead, phoneWidth } from './objectpage.ts';
+import { objectHead, dropObjectHead, phoneWidth, withHelpItem } from './objectpage.ts';
 import { lessonFrom, practicePart } from '../music/workplay.ts';
 import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
 import { openSources } from './bronnen.ts';
@@ -82,9 +83,10 @@ import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
 import { clearSight, readSight, showSight } from './stagesight.ts';
-import { stageView, stopStageSession, stageMoved, stageReflow, sheetRendered, samenRole, sharedViews, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
+import { stageView, stopStageSession, holdCues, stageMoved, stageReflow, sheetRendered, samenRole, sharedViews, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
 import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, screens as chunkScreens, screenAt, fitScreen, head as chunkHead, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, floorOf, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
-import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, lockHint, showStageBar, toggleStageBar, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
+import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, lockHint, showStageBar, toggleStageBar, openPedal, nextCard, clockStart, clockEnter, clockStop, clockReplan } from './stagepack.ts';
+import { suggestions as swapSuggest, findSongs, applyOp, type StageOp } from './stageswap.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
 import { initSongFiles, showSongFiles } from './bulkimport.ts';
@@ -152,9 +154,13 @@ const LS_LOCAL = 'akkoord.songs.v1', LS_VIEW = 'akkoord.songs.view';
 // leave takes its drafts along and another member's drafts never mix in.
 const DRAFTS = 'akkoord.songs.draft.';
 const LS_DRAFT = () => `${DRAFTS}${bandSlug()}.${owner()}.`;
+// Grip picks made offline wait the same way (S35), in a key of their own so a
+// text draft never overwrites them: akkoord.songs.grips.{band}.{owner}.{id}.
+const GRIPQ = 'akkoord.songs.grips.';
+const LS_GRIPS = () => `${GRIPQ}${bandSlug()}.${owner()}.`;
 /** Leaving (or removed from) a band: its drafts go. */
 export function dropDrafts(slug: string) {
-  for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFTS + slug + '.')) removeStored(k);
+  for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFTS + slug + '.') || k.startsWith(GRIPQ + slug + '.')) removeStored(k);
 }
 /** Drafts from before bands move to their song's band: akkoord.songs.draft.{id}
  *  (asked the server), and akkoord.songs.draft.{owner}.{id} (this member's). */
@@ -237,10 +243,12 @@ function editTime(seconds:number) {
 }
 function savedChip() {
   const b=$<HTMLButtonElement>('edSaved');
-  const label=conflict?tr('sheetUI.conflict'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
+  // Grip picks that wait for the network (S35) are not saved for the band yet either.
+  const waiting=!conflict&&!dirty&&gripsWaiting();
+  const label=conflict?tr('sheetUI.conflict'):waiting?uiText('uiLiedjes.nietBewaardOffline'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
     cur?.kind==='local'?uiText('songs.onDevice'):cur?tr('sheetUI.saved')+(savedAt?' '+editTime(savedAt):''):uiText('uiLiedjes.nieuw2');
   if(b.textContent!==label)b.textContent=label;
-  b.classList.toggle('warn',!!conflict||dirty&&saveFailed);
+  b.classList.toggle('warn',!!conflict||waiting||dirty&&saveFailed);
   b.disabled=cur?.kind!=='band';
   b.dataset.tip=conflict?uiText('uiLiedjes.conflictOplossen'):b.disabled?uiText('set.deviceOnly'):uiText('uiLiedjes.geschiedenisBekijken');
   paintQuickSave();
@@ -1717,6 +1725,14 @@ async function loadSelectedSong(seq: number, id: number, push: boolean, v?: numb
     if (d.base === r.j.rev) { status(uiText('uiLiedjes.nietOpgeslagenWijzigingenHersteld')); queueSave() }
     else showConflict(r.j);
   } else { removeStored(LS_DRAFT() + (v || id)); status(`${uiText('uiLiedjes.opgeslagen')} ${v ? `in ${shownVersion()?.name || uiText('uiLiedjes.dezeVersie')}` : uiText('uiLiedjes.voorDeBand2')} ${uiText('uiAgenda.door')} ${r.j.updated_by || 'onbekend'}.`) }
+  // Grip picks that wait for the network (S35) stay on the sheet and go when they can.
+  const gq = load<GripQueue | null>(LS_GRIPS() + (v || id), null);
+  if (gq) {
+    const { chords, clash } = rebaseGrips(sheet.chords, gq);
+    sheet = { ...sheet, chords: clash.length ? keepTheirs(sheet.chords, gq, clash) : chords }; rerender();
+    status(uiText('uiLiedjes.greepWachtOpVerbinding'));
+    void replayGrips(r.j.sheet);
+  }
   drawVersions();
   closeInspector(); showSong(true); drawList();
   practiceSong(id, () => song.sections.map(s => s.name));
@@ -1865,15 +1881,19 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
   sheet.chords = change(sheet.chords);
   rerender();
   if (!cur) return;
+  let undoAgain: ((label: string) => void) | undefined;
   if (undoLabel) {
     const of = (cs: Grip[], n: string) => JSON.stringify(cs.filter(g => g.n === n));
     const touched = new Set([...before, ...sheet.chords].map(g => g.n).filter(n => of(before, n) !== of(sheet.chords, n)));
     const scope = cur.kind === 'band' ? ` ${uiText('uiLiedjes.voorDeBand2')}` : '';
-    undoToast(undoLabel.replace(/\.$/, '') + scope + '.', () => {
+    const undo = () => {
       if (cur !== c0) { toast(uiText('uiLiedjes.kanNietMeerEenAnder')); return }
       void saveSheet(cs => [...cs.filter(g => !touched.has(g.n)), ...before.filter(g => touched.has(g.n))]);
       toast(uiText('setlist.undone'), 2500); chordRedraw?.();
-    });
+    };
+    const label = undoLabel.replace(/\.$/, '') + scope;
+    undoToast(label + '.', undo);
+    undoAgain = more => undoToast(`${label} ${more}.`, undo);
   }
   if (cur.kind === 'local') {
     const s = local.find(x => x.lid === (cur as any).lid);
@@ -1881,7 +1901,10 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
     return;
   }
   // A grip change is a band revision too (kind "grips"), on the saved text.
-  const id = cur.id;
+  const id = cur.id, key = LS_GRIPS() + docId(cur);
+  // Picks already wait for the network: this one joins them and they go together.
+  if (load<GripQueue | null>(key, null)) { parkGrips(before, undoAgain); void replayGrips(); return }
+  let base = before;
   for (let attempt = 0; attempt < 3; attempt++) {
     const r = await commitBand({ body: saved, chords: sheet.chords, kind: 'grips' });
     if (cur?.kind !== 'band' || cur.id !== id) return;
@@ -1889,12 +1912,81 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
     if (r.status === 409 && r.current) { // someone else changed the song: apply my change on top of theirs
       const t = r.current;
       if (t.body !== saved) { if (dirty) { showConflict(t); return } setText(t.body) }
-      cur.rev = t.rev;
-      sheet = { id: t.sheet?.id ?? null, rev: t.sheet?.rev ?? 0, chords: change(t.sheet?.chords ?? []) }; rerender();
+      cur.rev = t.rev; base = t.sheet?.chords ?? [];
+      sheet = { id: t.sheet?.id ?? null, rev: t.sheet?.rev ?? 0, chords: change(base) }; rerender();
       continue;
     }
+    // No connection: the pick waits on this device and goes to the band when it returns.
+    if (offlineStatus(r.status) && parkGrips(base, undoAgain)) return;
     toast(uiText('uiLiedjes.greepOpslaanLukteNietOffline'), 5000, 'shake'); return;
   }
+}
+/** No answer, or the proxy in front of the server answers for it. */
+const offlineStatus = (status: number) => !status || status >= 502;
+/** Keep the open song's grips on this device until the network returns (S35). */
+function parkGrips(base: Grip[], undoAgain?: (more: string) => void) {
+  if (cur?.kind !== 'band') return false;
+  const key = LS_GRIPS() + docId(cur);
+  if (!store(key, queueGrips(load<GripQueue | null>(key, null), base, sheet.chords, { id: sheet.id ?? 0, rev: sheet.rev }))) return false;
+  status(uiText('uiLiedjes.greepWachtOpVerbinding'));
+  if (undoAgain) undoAgain(uiText('uiLiedjes.zodraJeOnlineBent')); else toast(uiText('uiLiedjes.greepWachtOpVerbinding'), 5000);
+  return true;
+}
+function gripsWaiting() { return cur?.kind === 'band' && !!load<GripQueue | null>(LS_GRIPS() + docId(cur), null) }
+let replaying: Promise<void> | null = null;
+/**
+ * Send the open song's waiting grips (S35), on the band's current grips:
+ * chords nobody else touched move along; a chord someone else changed
+ * meanwhile is asked, never overwritten (AGENTS.md rule 4). from: the band's
+ * grepenset as last loaded, when newer than the one the picks were made on.
+ * choice: after a clash, 'mine' or the chords to keep as the band has them.
+ */
+function replayGrips(from?: SheetDoc | null, choice?: 'mine' | string[]): Promise<void> {
+  if (replaying) return replaying;
+  replaying = (async () => {
+    const c = cur;
+    if (c?.kind !== 'band' || !app.me || viewing || trying) return;
+    const key = LS_GRIPS() + docId(c), q = load<GripQueue | null>(key, null);
+    if (!q) return;
+    let ref = from ? { id: from.id, rev: from.rev } : q.sheet, theirs = from ? from.chords : q.before;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { chords, clash } = rebaseGrips(theirs, q);
+      if (clash.length && !choice) {
+        sheet = { id: ref.id || null, rev: ref.rev, chords: keepTheirs(theirs, q, clash) }; rerender(); chordRedraw?.();
+        askGrips(clash);
+        return;
+      }
+      const next = choice && choice !== 'mine' ? keepTheirs(theirs, q, choice) : chords;
+      sheet = { id: ref.id || null, rev: ref.rev, chords: next }; rerender(); chordRedraw?.();
+      if (sameGrips(next, theirs)) { removeStored(key); status(uiText('setlist.saved')); return }
+      const r = await commitBand({ body: saved, chords: next, kind: 'grips' });
+      if (cur !== c) return;
+      if (r.ok) {
+        if (load<GripQueue | null>(key, null)?.t === q.t) removeStored(key);
+        status(uiText('setlist.saved'));
+        toast(uiText('copy.offlineSent', { title: song.title || uiText('setlist.song') }), 4000, 'nod');
+        return;
+      }
+      if (r.status === 409 && r.current) {
+        const t = r.current;
+        if (t.body !== saved) { if (dirty) { showConflict(t); return } setText(t.body) }
+        c.rev = t.rev; ref = { id: t.sheet?.id ?? 0, rev: t.sheet?.rev ?? 0 }; theirs = t.sheet?.chords ?? [];
+        continue;
+      }
+      if (offlineStatus(r.status)) { status(uiText('uiLiedjes.greepWachtOpVerbinding')); return }
+      toast(uiText('uiLiedjes.greepOpslaanLukteNietOffline'), 5000, 'shake'); return;
+    }
+  })().finally(() => { replaying = null });
+  return replaying;
+}
+/** A waiting pick meets a different grip of the band for the same chord: the musician chooses. */
+function askGrips(clash: string[]) {
+  const chords = clash.map(n => showChord(n, notation())).join(', ');
+  status(tr('gripQueue.clash', { chords }), true);
+  actToast(tr('gripQueue.clash', { chords }), [
+    { label: tr('gripQueue.mine'), cls: 'grip-mine', run: () => replayGrips(null, 'mine') },
+    { label: tr('gripQueue.theirs'), cls: 'grip-theirs', run: () => replayGrips(null, clash) },
+  ], 30000, 'shake');
 }
 
 /**
@@ -2455,7 +2547,7 @@ function showConflict(current: Doc, lanes:LaneMerge|null=null) {
 export async function poll() {
   if (document.hidden || !app.me || !$('vSongs').classList.contains('active')) return;
   refreshList();
-  if (cur?.kind !== 'band' || dirty || saving || conflict || viewing || trying) return;
+  if (cur?.kind !== 'band' || dirty || saving || conflict || viewing || trying || replaying || gripsWaiting()) return;
   const c = cur, rev = c.rev, sheetRev = sheet.rev;
   const r = await api<Doc>('GET', `/api/songs/${docId(c)}`);
   if (!r.ok || cur !== c || dirty || saving || viewing || trying || c.rev !== rev || sheet.rev !== sheetRev) return;
@@ -3082,6 +3174,7 @@ function stageQueueInfo() {
   skip.setAttribute('aria-label', `${tr('learn.progress', {position:qi+1,total:queue.length})} · ${next ? tr('tour.next') + ': ' + next.title : tr('chart.last')}`);
   clockEnter(qi);
   nextShow();
+  drawSwap();
 }
 /** The "volgende" card: the next song's title, key and first chord, on the last page (or a break, or scrolling). */
 function nextShow() {
@@ -3466,10 +3559,166 @@ function stageSong(d: number) {
   stageRender(); drawAuto(); autoResume();
   if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() }
 }
+// ---------- quick swaps on stage (E90) ----------
+// While a set runs on this device (alone, or leading Samen), Meer (on a wide
+// screen the strip's Wissel) offers the next song's section: swap it for a
+// suggestion near its key and tempo, push it later or skip it. Each change is
+// a revision of the set (setlists.ts stageChange); Samen then carries the new
+// revision to everyone following. A follower gets no controls.
+let stageSrc: { id: number; rev: number } | undefined, swapBusy = false;
+const swapOcc = (e?: SetEntry) => e?.kind === 'song' && e.occurrence ? Number(e.occurrence.split(':')[2]) : NaN;
+function swapNext() {
+  if (!queue) return;
+  for (let i = qi + 1; i < queue.length; i++) {
+    const e = queue[i];
+    if (e.kind !== 'song') continue;
+    const at = swapOcc(e);
+    return Number.isInteger(at) ? { e, at, i } : undefined;
+  }
+}
+function swapSection(): HTMLElement {
+  let sec = document.getElementById('stageSwap');
+  if (sec) return sec;
+  if (!document.getElementById('stageSwapCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'stageSwapCss', textContent: SWAP_CSS }));
+  sec = document.createElement('section');
+  sec.id = 'stageSwap'; sec.hidden = true;
+  sec.innerHTML = `<button type="button" class="swbtn" aria-expanded="false" aria-controls="stageSwapBody">${icon('repeat')}<span>${esc(tr('stageSwap.open'))}</span></button>
+    <div class="swbody" id="stageSwapBody" role="group"><h3></h3><div class="swacts"><button type="button" data-sw="later">${icon('down')} ${esc(tr('stageSwap.later'))}</button><button type="button" data-sw="skip">${icon('x')} ${esc(tr('stageSwap.skip'))}</button></div>
+    <p class="swhint">${esc(tr('stageSwap.instead'))}</p><div class="swlist"></div>
+    <label class="swfind"><span class="vh">${esc(tr('stageSwap.find'))}</span><input id="swFind" type="search" autocomplete="off" placeholder="${esc(tr('stageSwap.findHint'))}"></label></div>`;
+  $('stageToolsHead').after(sec);
+  sec.addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('.swbtn')) { swapOpen(!sec!.classList.contains('open')); return }
+    const song = t.closest<HTMLElement>('[data-sw-song]')?.dataset.swSong;
+    if (song) { void stageOp({ kind: 'swap', song: +song }); return }
+    const a = t.closest<HTMLElement>('[data-sw]')?.dataset.sw;
+    if (a === 'later' || a === 'skip') void stageOp({ kind: a });
+  });
+  sec.querySelector('#swFind')!.addEventListener('input', () => drawSwap(true));
+  document.addEventListener('pointerdown', e => { if (sec!.classList.contains('open') && !sec!.contains(e.target as Node)) swapOpen(false) }, true);
+  return sec;
+}
+/* The swap section: inline at the top of Meer on a narrow screen; on a wide screen a Wissel button in the strip opening a panel above it. */
+const SWAP_CSS = `
+#stageTools #stageSwap[hidden]{display:none}
+#stageSwap .swbody{display:none;flex-direction:column;gap:8px;text-align:left}
+#stageSwap h3{display:block;margin:0;font:700 14px/1.3 Archivo,Inter,system-ui,sans-serif}
+#stageSwap h3 b{font-weight:800}
+#stageSwap h3 small{display:inline;font:500 12.5px/1.2 Inter,system-ui,sans-serif;opacity:.8}
+#stageSwap .swacts{display:flex;gap:6px}
+#stageSwap .swacts button{flex:1 1 0;min-height:44px}
+#stageSwap .swhint,#stageSwap .swnone{margin:2px 0 0;font:500 12.5px/1.3 Inter,system-ui,sans-serif;opacity:.8}
+#stageSwap .swlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+#stageSwap .swlist button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:48px;padding:4px 10px;white-space:normal;text-align:left}
+#stageSwap .swlist button b{font:700 14px/1.2 Inter,system-ui,sans-serif}
+#stageSwap .swlist button small{font:500 12px/1.2 Inter,system-ui,sans-serif;opacity:.85}
+#stageSwap .swfind input{width:100%;min-height:44px;box-sizing:border-box;padding:0 10px;font:500 15px Inter,system-ui,sans-serif;color:var(--type);background:var(--pad);border:1px solid var(--border);border-radius:10px}
+@media(min-width:1221px){
+ #stageSwap{position:relative}
+ #stageSwap.open .swbody{display:flex;position:fixed;right:12px;bottom:calc(var(--safe-end,0px) + 60px);width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;padding:12px 14px 14px;background:var(--paper);color:var(--type);border:1px solid var(--border);border-radius:16px;box-shadow:0 10px 36px #0004;font-size:14px;z-index:30}
+ #stageSwap.open .swbtn{background:var(--chosen);color:var(--contrast)}
+}
+@media(max-width:1220px){
+ #stageTools #stageToolsHead{order:-2}
+ #stageTools #stageSwap{order:-1}
+ #stageSwap .swbtn{display:none}
+ #stageSwap .swbody{display:flex;flex:1 0 100%}
+}
+`;
+function swapOpen(on: boolean) {
+  const sec = document.getElementById('stageSwap');
+  if (!sec) return;
+  sec.classList.toggle('open', on);
+  sec.querySelector('.swbtn')?.setAttribute('aria-expanded', String(on));
+  if (on) drawSwap(true);
+}
+function swapClose() {
+  swapOpen(false);
+  const tools = $('stageTools');
+  if (tools.matches(':popover-open')) tools.hidePopover();
+}
+function swapLine(c: { key?: string; tempo?: number }) {
+  return [c.key, c.tempo ? c.tempo + ' bpm' : ''].filter(Boolean).join(' · ');
+}
+function drawSwap(list = false) {
+  const sec = swapSection(), n = swapNext();
+  const can = !!(queue && stageSrc && n && samenRole() !== 'follow' && !$('stage').hidden);
+  sec.hidden = !can;
+  if (!can || !n || !queue) { sec.classList.remove('open'); return }
+  const base = parsed.get(n.e.body) ?? parseSong(n.e.body);
+  const key = base.meta.key ? transposeKey(base.meta.key, n.e.transpose) : '', tempo = n.e.bpm ?? facts(n.e.body).tempo ?? undefined;
+  sec.querySelector('h3')!.innerHTML = `${esc(tr('stageSwap.next'))}: <b>${esc(n.e.title || tr('songs.untitled'))}</b>${swapLine({ key, tempo }) ? ` <small>${esc(swapLine({ key, tempo }))}</small>` : ''}`;
+  const later = sec.querySelector<HTMLButtonElement>('[data-sw=later]')!;
+  later.disabled = !applyOp(queueItemsForSwap(), n.at, { kind: 'later' });
+  if (!band.length) void loadBandSongs().then(() => { if (!sec.hidden) drawSwap(true) });
+  const onSet = new Set(queue.flatMap(e => e.kind === 'song' && e.id ? [e.id] : []));
+  const q = (sec.querySelector('#swFind') as HTMLInputElement).value;
+  const cands = band.filter(b => !b.version_of).map(b => ({ id: b.id, title: b.title || tr('songs.untitled'), artist: b.artist, key: b.key, tempo: b.tempo || undefined, status: b.status }));
+  const shown = q.trim() ? findSongs(cands, q, onSet) : swapSuggest(cands, { key, tempo }, onSet);
+  const box = sec.querySelector<HTMLElement>('.swlist')!, sig = shown.map(c => c.id).join() + '|' + q;
+  if (list || box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.innerHTML = shown.length ? shown.map(c => `<button type="button" data-sw-song="${c.id}"><b>${esc(c.title)}</b><small>${esc(swapLine(c) || tr('stageSwap.unknown'))}</small></button>`).join('')
+      : `<p class="swnone">${esc(tr(q.trim() ? 'stageSwap.noMatch' : 'stageSwap.none'))}</p>`;
+    void import('./setlists.ts').then(m => m.prefetchSwap(shown.map(c => c.id)));
+  }
+}
+/** The set's items as the stage knows them, enough to tell whether Later applies (songs, breaks, medley marks). */
+function queueItemsForSwap() {
+  const out: { song?: number; break?: boolean; join?: boolean }[] = [];
+  for (const e of queue ?? []) {
+    if (e.kind === 'break') { out.push({ break: true }); continue }
+    const at = swapOcc(e);
+    if (!Number.isInteger(at)) continue;
+    while (out.length < at) out.push({ break: true });
+    out[at] = { song: e.id, ...(e.join ? { join: true } : {}) };
+  }
+  return out;
+}
+type SwapItems = Parameters<typeof applyOp>[0];
+async function stageOp(op: StageOp | { kind: 'undo'; items: SwapItems; label: string }) {
+  const src = stageSrc, n = swapNext(), entries = queue;
+  if (!entries || !src || swapBusy || (op.kind !== 'undo' && !n)) return;
+  swapBusy = true;
+  swapClose();
+  const keep = swapOcc(curEntry() ?? undefined);
+  let before: SwapItems | undefined;
+  const label = op.kind === 'undo' ? op.label : op.kind === 'swap'
+    ? tr('stageSwap.swapped', { title: band.find(b => b.id === op.song)?.title || tr('songs.untitled'), old: n!.e.title })
+    : tr(op.kind === 'later' ? 'stageSwap.laterDone' : 'stageSwap.skipped', { title: n!.e.title });
+  try {
+    const { stageChange } = await import('./setlists.ts');
+    const res = await holdCues(stageChange(src.id, src.rev, entries, items => {
+      before = items.map(x => ({ ...x }));
+      return op.kind === 'undo' ? op.items.map(x => ({ ...x })) : applyOp(items, n!.at, op);
+    }));
+    if (stageSrc !== src || queue !== entries) return;
+    if ('error' in res) { stageToast(tr(res.error === 'conflict' ? 'stageSwap.conflict' : res.error === 'song' ? 'stageSwap.noSong' : 'stageSwap.fail'), 6000); return }
+    const i = Number.isInteger(keep) ? res.entries.findIndex(e => swapOcc(e) === keep) : -1;
+    queue = res.entries; qi = i >= 0 ? i : Math.min(qi, queue.length - 1);
+    stageSrc = { id: src.id, rev: res.rev };
+    // Samen carries the new revision; everyone following loads it.
+    if (res.rev !== src.rev) stageView(stageReader(stageSrc));
+    clockReplan(queue.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }));
+    stageQueueInfo();
+    const undo = before;
+    const acts = undo && op.kind !== 'undo' ? [{ label: tr('firstday.undo'), icon: 'undo', run: () => void stageOp({ kind: 'undo', items: undo, label: tr('stageSwap.undone') }) }] : [];
+    actToast(res.queued ? `${label} · ${tr('stageSwap.queued')}` : label, acts, 10000, undefined, true);
+  } finally { swapBusy = false }
+}
+/** A change kept on this device reached the band (setlists.ts flushStageChanges): the stage plays that revision now. */
+addEventListener('akkoord-stage-saved', e => {
+  const d = (e as CustomEvent<{ id: number; base: number; rev: number }>).detail;
+  if (!queue || !stageSrc || stageSrc.id !== d.id || stageSrc.rev !== d.base) return;
+  stageSrc = { id: d.id, rev: d.rev };
+  queue = queue.map(x => x.kind === 'song' && x.occurrence ? { ...x, occurrence: x.occurrence.replace(/^(\d+):\d+:/, `$1:${d.rev}:`) } : x);
+  stageView(stageReader(stageSrc));
+});
 /** Play a set on stage, starting at entry i. */
 export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }, remote=false) {
   if (!entries.length) return;
-  soloEntry=null;queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i));
+  soloEntry=null;queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i)); stageSrc = source ? { id: source.id, rev: source.rev } : undefined; // a copy: the set page's own object moves on with its saves
   // The set: its source, else the occurrence of its songs ("set:rev:index").
   const occ = entries.find((x): x is Extract<SetEntry, { kind: 'song' }> => x.kind === 'song' && !!x.occurrence)?.occurrence;
   void loadSetParts(source?.id ?? (occ ? +occ.split(':')[0] || undefined : undefined));
@@ -4115,6 +4364,13 @@ export function presentSong(entry:Extract<SetEntry,{kind:'song'}>, remote:boolea
   clockStop();
   void stageOpen(undefined,remote);
 }
+/** This stage as Samen reads it: the set and revision it plays (or the one song), its position. */
+function stageReader(source?:{id:number;rev:number}, solo?:{id:number;version?:number}) {
+  return {id:source?.id, rev:source?.rev,next:()=>{
+    const e=queue?.[qi+1];
+    return e?.kind==='break'?uiText('uiLiedjes.pauze'):e?.title;
+  },song:source?undefined:solo,position:stagePosition,jump:jumpToCue};
+}
 async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   resetSetOffer();
   const replacing=!$('stage').hidden;
@@ -4123,10 +4379,7 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
   const e=curEntry();
   const solo=queue ? undefined : e?.kind==='song' && e.id ? {id:e.id,version:e.version} : sheetSelection();
-  stageView({id:source?.id, rev:source?.rev,next:()=>{
-    const e=queue?.[qi+1];
-    return e?.kind==='break'?uiText('uiLiedjes.pauze'):e?.title;
-  },song:source?undefined:solo,position:stagePosition,jump:jumpToCue});
+  stageView(stageReader(source,solo));
   if(replacing){$('stage').focus({preventScroll:true});return}
   stageReturn = document.activeElement as HTMLElement;
   stagePackOpen();
@@ -4171,7 +4424,7 @@ function stageClose() {
   leaveStageRun();
   stageView();
   stagePackClose();
-  autoSet = false; autoStop(); viewSemis = 0; queue = null; soloEntry=null; inkStop(); render();
+  autoSet = false; autoStop(); viewSemis = 0; queue = null; soloEntry=null; stageSrc = undefined; swapOpen(false); inkStop(); render();
   $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
@@ -4544,7 +4797,7 @@ function bind() {
     if (m === 'reset') setMine({ semis: 0, capo: null }); else if (m === 'apply') void tryStart();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trying && $('stage').hidden && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); tryEnd() } });
-  $('sInfo').onclick = () => menu($('sInfo'), pageActions(), tr('songs.actionsTip'), 'end');
+  $('sInfo').onclick = () => menu($('sInfo'), withHelpItem(pageActions()), tr('songs.actionsTip'), 'end');
   // A desktop preview beside the library is not a request to open the
   // song on a phone. Keep deliberate navigation and ongoing work intact.
   matchMedia('(max-width:900px)').addEventListener('change', e => {
@@ -5053,7 +5306,7 @@ function bind() {
     }
     identity = owner(); refreshList(); adoptOldDrafts();
   });
-  addEventListener('online', () => { save(); flushDrafts() });
+  addEventListener('online', () => { save(); void replayGrips(); flushDrafts() });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'songs' || e.topic === 'sheets')) poll() });
 }
 
@@ -5077,7 +5330,31 @@ async function flushDrafts() {
       toast(uiText('copy.offlineSent', {title: r.j.title || uiText('setlist.song')}));
     } else if (r.status === 409) toast(uiText('uiLiedjes.eenOfflineWijzigingBotstMet'), 7000, 'shake');
   }
+  await flushGrips();
   drawList();
+}
+/** Back online: grip picks of songs that are not open (S35), each on the band's
+ *  current grips. A chord someone else changed meanwhile waits; opening the song asks. */
+async function flushGrips() {
+  const prefix = LS_GRIPS();
+  const keys = Object.keys(localStorage).filter(k => k.startsWith(prefix));
+  for (const k of keys) {
+    const id = +k.slice(prefix.length);
+    if (!id || (cur?.kind === 'band' && docId(cur) === id) || prefix !== LS_GRIPS()) continue;
+    const q = load<GripQueue | null>(k, null);
+    if (!q) continue;
+    const g = await api<Doc>('GET', `/api/songs/${id}`, undefined, true);
+    if (!g.ok || g.status !== 200) continue;
+    const theirs = g.j.sheet?.chords ?? [], { chords, clash } = rebaseGrips(theirs, q);
+    if (clash.length) { toast(uiText('uiLiedjes.eenOfflineWijzigingBotstMet'), 7000, 'shake'); continue }
+    if (sameGrips(chords, theirs)) { removeStored(k); continue }
+    const r = await api<Doc>('PUT', `/api/songs/${id}`, { body: g.j.body, base: g.j.rev, sheet: { id: g.j.sheet?.id ?? 0, rev: g.j.sheet?.rev ?? 0, chords }, kind: 'grips' }, true);
+    if (r.ok) {
+      if (load<GripQueue | null>(k, null)?.t === q.t) removeStored(k);
+      const j = band.findIndex(s => s.id === id); if (j >= 0) band[j] = r.j;
+      toast(uiText('copy.offlineSent', { title: r.j.title || uiText('setlist.song') }));
+    } else if (r.status === 409) toast(uiText('uiLiedjes.eenOfflineWijzigingBotstMet'), 7000, 'shake');
+  }
 }
 
 function openFirst(forLayout = false) {
@@ -5113,7 +5390,7 @@ function drawCoEdit() {
 }
 
 export function songBusy(id?:number){
-  return !!(dirty || saving || conflict || trying || viewing || (id && load<Draft|null>(LS_DRAFT()+id,null)));
+  return !!(dirty || saving || conflict || trying || viewing || (id && (load<Draft|null>(LS_DRAFT()+id,null) || load<GripQueue|null>(LS_GRIPS()+id,null))));
 }
 export async function showSongs(id: number | null, following?:()=>boolean) {
   const q0 = new URL(location.href);

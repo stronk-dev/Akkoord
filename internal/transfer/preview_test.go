@@ -152,6 +152,41 @@ func TestPreviewBand(t *testing.T) {
 		{"video part", "day must be", func(m *manifest) { m.Assets[6].Day = ""; m.Assets[6].Part = "avond" }},
 		{"no upload time", "upload time", func(m *manifest) { m.Assets[6].At = 0 }},
 		{"negative counts", "cannot be negative", func(m *manifest) { m.Omitted.PrivateRecordings = -1 }},
+		// The rest of the band (V13): every reference names this bundle.
+		{"version 4", "version 4 has no events", func(m *manifest) { m.Version = 4 }},
+		{"rest arrays", "supply all object arrays", func(m *manifest) { m.Shares = nil }},
+		{"negative left out", "cannot be negative", func(m *manifest) { m.Omitted.Unlinked = -1 }},
+		{"event set", "missing set, series or person", func(m *manifest) {
+			m.Events = []event{{ID: 81, Day: "2027-01-05", Part: "avond", Kind: "optreden", State: "bevestigd", At: 1, Setlist: 99}}
+		}},
+		{"event start", "day, part, kind, state, start", func(m *manifest) {
+			m.Events = []event{{ID: 81, Day: "2027-01-05", Part: "avond", Kind: "optreden", State: "bevestigd", At: 1, Start: "25:00"}}
+		}},
+		{"asset event", "missing event", func(m *manifest) { m.Assets[1].Event = 81 }},
+		{"answer of a stranger", "missing person", func(m *manifest) {
+			m.Available = []answer{{Person: 99, Day: "2027-01-05", Part: "avond", Answer: "kan", At: 1, Seen: 1}}
+		}},
+		{"vote twice", "invalid vote", func(m *manifest) {
+			m.Agreements = []agreement{{ID: 81, Version: 1, Body: "x", At: 1, Votes: []vote{{11, "ja", 1}, {11, "nee", 2}}}}
+		}},
+		{"ref of a stranger recording", "invalid reference", func(m *manifest) { m.Refs = []songRef{{Song: 21, Recording: 51, At: 1}} }},
+		{"role player", "names no person", func(m *manifest) {
+			m.Roles = []songRoles{{Song: 21, Part: "role:zang", At: 1, Parts: []rolePart{{Name: "role:zang", State: "assigned", Players: []rolePlayer{{Person: 99}}}}}}
+		}},
+		{"gear out twice", "out with two people", func(m *manifest) {
+			m.Gear = []gearItem{{ID: 81, Name: "PA", Band: true, Loans: []loan{{First: "2027-01-01", Last: "2027-01-02", State: "out", At: 1}, {First: "2027-01-03", Last: "2027-01-04", State: "out", At: 1}}}}
+		}},
+		{"own gear of nobody", "name or keeper", func(m *manifest) { m.Gear = []gearItem{{ID: 81, Name: "Amp"}} }},
+		{"reply to nothing", "parent, author", func(m *manifest) {
+			m.Comments = []thread{{ID: 81, Recording: 52, Scope: "band", At: 1, Last: 1, Messages: []message{{ID: 82, Parent: 83, Body: "x", At: 1}}}}
+		}},
+		{"private comments", "recording, scope", func(m *manifest) {
+			m.Comments = []thread{{ID: 81, Recording: 52, Scope: "private", At: 1, Last: 1, Messages: []message{}}}
+		}},
+		{"rating of a take", "invalid rating", func(m *manifest) { m.Ratings = []rating{{Recording: 53, Chapter: "cccc3333", Person: 11, Rev: 1, At: 1}} }},
+		{"cover of a recording", "invalid settings", func(m *manifest) { m.Nights = []night{{Day: "2026-01-03", Cover: 52}} }},
+		{"share kind", "missing object or setting", func(m *manifest) { m.Shares = []share{{Kind: "invite", At: 1}} }},
+		{"lesbrief without set", "missing object or setting", func(m *manifest) { m.Shares = []share{{Kind: "lesbrief", Until: 5, At: 1}} }},
 		{"in flight", "source conflicts", func(m *manifest) { m.Blocked = conflicts{1, 1, 1, 1, 1, 1, 1, 1} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -185,7 +220,7 @@ func TestPreviewBand(t *testing.T) {
 		for _, extra := range []string{`"version":2,`, `"account_id":7,`, `"Version":2,`, `"token":"private",`, `"consent":true,`} {
 			run(t, archive(t, map[string][]byte{"manifest.json": []byte("{" + extra + string(raw[1:]))}), "", "manifest shape")
 		}
-		run(t, archive(t, map[string][]byte{"manifest.json": bytes.Repeat([]byte("x"), maxManifest+1)}), "", "2 MiB")
+		run(t, archive(t, map[string][]byte{"manifest.json": bytes.Repeat([]byte("x"), maxManifest+1)}), "", "16 MiB")
 	})
 	t.Run("headers", func(t *testing.T) {
 		// Supply an inconsistent local filename while retaining the safe central name.

@@ -31,6 +31,9 @@ type setBody struct {
 	Date  string    `json:"date,omitempty"` // YYYY-MM-DD
 	Place string    `json:"place,omitempty"`
 	Items []SetItem `json:"items"`
+	// Targets: minutes per set of the evening (sets split by breaks), by set
+	// number; 0 or missing is the default of 45 (E89).
+	Targets []int `json:"targets,omitempty"`
 }
 
 type setReq struct {
@@ -68,6 +71,18 @@ func (q *setReq) validate() (string, []byte, string) {
 		b.Items = append(b.Items, it)
 	}
 	tidyMedleys(b.Items)
+	if len(q.Targets) > 20 {
+		return "", nil, "too many set targets (max 20)"
+	}
+	for _, m := range q.Targets {
+		if m != 0 && (m < 5 || m > 300) {
+			return "", nil, "a set target must be 5 to 300 minutes"
+		}
+	}
+	b.Targets = append([]int(nil), q.Targets...)
+	for len(b.Targets) > 0 && b.Targets[len(b.Targets)-1] == 0 {
+		b.Targets = b.Targets[:len(b.Targets)-1]
+	}
 	body, _ := json.Marshal(b)
 	return name, body, ""
 }
@@ -150,7 +165,11 @@ func setOut(sl store.Setlist) map[string]any {
 	if b.Items == nil {
 		b.Items = []SetItem{}
 	}
-	return map[string]any{"id": sl.ID, "name": sl.Name, "rev": sl.Rev, "date": b.Date, "place": b.Place, "items": b.Items, "updated_at": sl.UpdatedAt}
+	out := map[string]any{"id": sl.ID, "name": sl.Name, "rev": sl.Rev, "date": b.Date, "place": b.Place, "items": b.Items, "updated_at": sl.UpdatedAt}
+	if len(b.Targets) > 0 {
+		out["targets"] = b.Targets
+	}
+	return out
 }
 
 // The client applies the same tempo and clock parsers as in the open set.

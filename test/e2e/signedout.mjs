@@ -197,5 +197,22 @@ try {
   const post = pub ? await fetch(BASE + '/p/' + pub + '/volgen', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'address=fan%40voorbeeld.nl', redirect: 'manual' }) : null;
   check(post?.status === 404, 'and its follow route is closed', post?.status);
 
+  // The press kit (E98): off by default; switched on with nothing ticked it
+  // shows the name only; a ticked part shows; it goes with the public page.
+  const kitPut = body => A.ev(`return (await fetch('/api/band/presskit',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${JSON.stringify(JSON.stringify(body))}})).status`);
+  check(pub && (await fetch(BASE + '/p/' + pub + '/perskit')).status === 404, 'signed out: no press kit while the band has not switched it on');
+  await A.ev(`return (await fetch('/api/band',{method:'PATCH',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({bio:'Wij spelen liedjes over de maan.'})})).status`);
+  check(await kitPut({ on: true, contact_text: 'Boekingen via de band' }) === 200, 'a lid switches the press kit on, nothing ticked');
+  const bare0 = await (await fetch(BASE + '/p/' + pub + '/perskit')).text();
+  check(/<h1>/.test(bare0) && !bare0.includes('over de maan') && !bare0.includes('Boekingen via de band') && !bare0.includes('Anna') && !bare0.includes('la la') && bare0.includes('id="kitEmpty"'), 'signed out: the kit with nothing ticked shows the name and says nothing was picked; no bio, contact, names or song text');
+  await kitPut({ on: true, bio: true, contact: true, contact_text: 'Boekingen via de band' });
+  const K = await page();
+  await K.size(390, 844);
+  await K.send('Page.navigate', { url: BASE + '/p/' + pub + '/perskit' });
+  check(await K.until(`return document.readyState==='complete'&&document.getElementById('kitBio')?.textContent.includes('over de maan')&&document.getElementById('kitContactText')?.textContent.includes('Boekingen via de band')`), 'signed out in a browser: the ticked bio and contact on the kit');
+  check(await K.ev(`const d=document.getElementById('loginCard');return !d&&document.documentElement.scrollWidth<=innerWidth+1&&!document.querySelector('script')`), 'signed out: the kit is a plain page at 390, no sign-in dialog, no script, nothing overflows');
+  await A.ev(`return (await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:false}})})).status`);
+  check((await fetch(BASE + '/p/' + pub + '/perskit')).status === 404, 'signed out: the kit goes with the public page');
+
 } catch (e) { finish(e) }
 finish();

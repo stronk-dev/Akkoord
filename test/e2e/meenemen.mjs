@@ -74,8 +74,8 @@ try {
   await J.size(1440, 900);
   await J.join(cli('-member', String(JULES), '-base-url', BASE));
   row = await openRow(J);
-  check(/Van de vorige server: 1 eigen opname, 1 grepenset, pen op 1 liedje/.test(row?.text) && /Ze staan vanaf/.test(row.text) && !row.on,
-    'Jules\'s row says what waits for his place and from when', row);
+  check(/Van de vorige server: 1 eigen opname, 1 grepenset, pen op 1 liedje/.test(row?.text) && /Ze staan vanaf/.test(row.text) && !/nog niets/.test(row.text) && !row.on,
+    'Jules\'s row says what waits for his place and from when, without calling it nothing of his own', row);
   check(!(await recNames(J)).includes('Vullers oefenen') && !(await recNames(R)).includes('Vullers oefenen'), 'inside the refusal day nobody sees the held recording');
   await shots(J, 'held-1440');
   await J.size(390, 844);
@@ -98,5 +98,9 @@ try {
   await R.size(1440, 900);
   await openRow(R);
   await shots(R, 'off-1440');
+  await R.click('#prCarryOn');
+  row = await R.until(`const s=document.getElementById('prCarryOn');return s&&!s.disabled&&s.checked&&/Gaat mee/.test(document.querySelector('#prCarry').textContent)`, 6000);
+  check(!!row, 'at 1440 the same switch: Gaat mee');
+  await shots(R, 'on-1440');
   finish();
 } catch (e) { finish(e) }

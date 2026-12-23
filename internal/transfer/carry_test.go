@@ -15,8 +15,8 @@ import (
 // and appear only to whoever claimed that seat once nobody can refuse the
 // claim any more. Without the tick not one byte of it is in the bundle.
 
-// carried reports whether any blob of the bundle holds s.
-func carried(files map[string][]byte, s string) bool {
+// bundleHas reports whether any blob of the bundle holds s.
+func bundleHas(files map[string][]byte, s string) bool {
 	for _, data := range files {
 		if bytes.Contains(data, []byte(s)) {
 			return true
@@ -38,7 +38,7 @@ func TestCarry(t *testing.T) {
 			t.Fatalf("own material without consent: %d items", len(m.Own))
 		}
 		for _, s := range []string{ownTake, ownInk, ownGrips, privateMix, privateInk, personalGrips} {
-			if carried(files, s) {
+			if bundleHas(files, s) {
 				t.Fatalf("%q travelled without its owner's consent", s)
 			}
 		}
@@ -68,13 +68,13 @@ func TestCarry(t *testing.T) {
 			t.Fatalf("kinds %v", kinds)
 		}
 		for _, s := range []string{ownTake, ownInk, ownGrips} {
-			if !carried(files, s) {
+			if !bundleHas(files, s) {
 				t.Fatalf("%q did not travel although its owner ticked", s)
 			}
 		}
 		// The first Robin did not tick: nothing of theirs.
 		for _, s := range []string{privateMix, privateInk, personalGrips} {
-			if carried(files, s) {
+			if bundleHas(files, s) {
 				t.Fatalf("%q travelled without its owner's consent", s)
 			}
 		}

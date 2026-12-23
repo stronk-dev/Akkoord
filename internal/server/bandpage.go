@@ -50,6 +50,7 @@ func (s *server) bandPageRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/muzikanten", s.auth(s.listCards))
 	mux.Handle("GET /api/muzikanten/{id}/photo", s.auth(s.cardPhoto))
 	mux.Handle("GET /api/muzikanten/{id}", s.auth(s.cardPage))
+	s.pressKitRoutes(mux) // the press kit picks (presskit.go)
 }
 
 // publicRefused: why this band may not have a public page ("" when it may).

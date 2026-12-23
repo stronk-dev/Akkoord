@@ -203,6 +203,8 @@ func instances(t *testing.T) fixture {
 		},
 		Setlists: []setlist{{ID: 41, Name: sl.Name, Date: "2027-01-15", Place: "De Kelder", Items: []slot{{Song: 21, Capo: new(2)}, {Break: true, Note: "Pauze"}, {Song: 21, Version: 23, Join: true}}}},
 	}
+	f.m.Series, f.m.Events, f.m.Available, f.m.Agreements, f.m.Refs, f.m.Roles = []series{}, []event{}, []answer{}, []agreement{}, []songRef{}, []songRoles{}
+	f.m.Played, f.m.Gear, f.m.Comments, f.m.Ratings, f.m.Nights, f.m.Shares = []playedDay{}, []gearItem{}, []thread{}, []rating{}, []night{}, []share{}
 	// Band grips of the Bandversie (mirrored on the root), the snapshot saved
 	// with its head revision, and two shared ink layers: the band's and one
 	// of the two people called Robin.

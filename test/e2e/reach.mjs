@@ -827,6 +827,8 @@ async function fixture() {
   // gig. Keep this one later so other journeys still see the same next gig.
   const announcedGig = await must(S, 'POST', '/api/planner/events', { day: day(40), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Het Paviljoen' });
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
+  // E98: the press kit, with the parts a venue looks for first (zaal-perskit, leider-perskit).
+  await must(S, 'PUT', '/api/band/presskit', { on: true, bio: true, photos: true, tracks: true, live: true, plot: true, contact: true, contact_text: 'Boekingen: Sanne, boek@demoband.example' });
   // A post for everyone, also without an account (U47): under Berichten on the public page.
   await call(S, 'POST', '/api/band/posts', { body: 'Zaterdag spelen we in de Kade. Kom langs!', audience: 'public', as_band: true });
   // The engineer has the gig's own plan through the brief, without a login.

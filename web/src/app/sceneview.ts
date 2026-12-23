@@ -194,6 +194,9 @@ const CSS = `
 }
 .guideboard.tkcards>li .acts{flex-basis:100%;align-self:end;justify-content:flex-start}
 .guideboard.tkcards>li .grow{flex-basis:145px}
+/* A desk: a Scene page's own head is as tall as its 44 px controls whether Hoe werkt dit? stands at its end or
+   not, so the page never shifts between Scene pages when the button comes or goes (F23). */
+@media (min-width:701px){#vScene #scMain>header::after{content:"";flex:none;width:0;height:44px}}
 @media (max-width:700px){
   .scpage{padding:8px 10px 32px;gap:8px}
   #vScene .tkmain>header{padding-bottom:6px}
