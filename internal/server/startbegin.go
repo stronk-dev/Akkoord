@@ -63,6 +63,9 @@ type startBegin struct {
 	// New: the person met this list in their first weeks in the band (the Kop
 	// says Welkom in {band} while rows are open).
 	New bool `json:"new,omitempty"`
+	// ReadOnly: the band takes no changes now (paused, resting, closing,
+	// plan ended, moving; bandgate): Zeg of je komt draws no Kan / Kan niet.
+	ReadOnly bool `json:"readonly,omitempty"`
 }
 
 // newcomer: a lid or invaller who is new in the band and has rows open.
@@ -120,6 +123,7 @@ func (s *server) startBegin(r *http.Request, b store.MyBand, out *startOut, now 
 	case beginHide:
 		return
 	}
+	bg.ReadOnly = s.st.BandStatusOf(r.Context(), b.ID).State == "readonly"
 	out.Begin = bg
 }
 
