@@ -65,6 +65,7 @@ try {
   check(await A.ev(`return document.getElementById('rJobs').textContent.includes('Je kunt al luisteren naar het origineel')`), 'listening to the original still works');
   check(await A.ev(`const l=await (await fetch('/api/recordings/library?kind=alles&group=flat')).json();return l.rows.find(r=>r.id===${rec.id})?.work==='failed'`), 'the library marks it Mislukt for the uploader');
   await A.go('/opnames');
+  await A.until("return !!document.querySelector('#vRec.active [data-oscope=whole]')"); await A.click('#vRec.active [data-oscope=whole]'); // S54: whole recordings have their own tab
   check(await A.until(`return document.querySelector('#rList [data-whole="${rec.id}"] [data-work=failed]')?.textContent==='Mislukt'`),'the uploader sees Mislukt on the whole recording');
   await A.click(`[data-wopen="${rec.id}"]`);
   await A.until("return document.querySelector('#rJobs [data-a=jobretry]')");
@@ -75,6 +76,7 @@ try {
   // Shared with the band: Bas sees the failure, not the button.
   check(await A.ev(`return (await fetch('${path}/share',{method:'POST',headers:${H},body:JSON.stringify({band:true})})).ok`), 'Anna shares the recording');
   await B.go('/opnames');
+  await B.until("return !!document.querySelector('#vRec.active [data-oscope=whole]')"); await B.click('#vRec.active [data-oscope=whole]'); // S54: whole recordings have their own tab
   check(await B.until(`const row=document.querySelector('#rList [data-whole="${rec.id}"]');return row&&!row.querySelector('[data-work=failed]')`),'the other band member has no failure badge');
   await B.go(`/opnames/${rec.id}`);
   check(await B.until(`const li=document.querySelector('#rJobs li[data-kind=peaks]');return li?.textContent.includes('Mislukt')&&li.textContent.includes('Anna kan het opnieuw proberen')&&!li.querySelector('[data-a=jobretry]')`), 'Bas: the failure and who can retry, no button');

@@ -137,6 +137,7 @@ try {
   check(idea?.id > 0, 'setup: a phone idea without a song', idea);
   await A.until(`const r=await (await fetch('/api/recordings/${idea.id}')).json();return r.state!=='uploading'&&r.origin==='idee'`, 20000);
   await A.go('/opnames');
+  await A.until("return !!document.querySelector('#vRec.active [data-oscope=loose]')"); await A.click('#vRec.active [data-oscope=loose]'); // S54: jams and loose pieces have their own tab
   const row = await A.until(`const r=document.querySelector('#rList .rs-loose .rs-lrow[data-loose="${idea.id}"]');return r&&{text:r.textContent,song:!!r.querySelector('[data-lsong]')}`, 8000);
   check(row && /Riffje/.test(row.text) && row.song, 'Opnames: the idea is under Jams en losse stukken, with Bij een liedje', row);
   finish();
