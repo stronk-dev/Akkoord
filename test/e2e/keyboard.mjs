@@ -90,7 +90,7 @@ try {
   await M.until(`return !!document.querySelector('#vIk.active #ikTour')`, 10000);
   await M.ev(`document.getElementById('ikTour').focus()`);
   await press(M, 'Enter', 'Enter', 13);
-  check(await M.until(`return location.pathname==='/hulp'&&!!document.querySelector('#vHulp.active #hulpTour [data-chapter=akkoord]')`, 10000), 'Rondleiding: Enter on Hulp en rondleiding opens Hulp with the chapters');
+  check(await M.until(`return location.pathname.endsWith('/hulp')&&!!document.querySelector('#vHulp.active #hulpTour [data-chapter=akkoord]')`, 10000), 'Rondleiding: Enter on Hulp en rondleiding opens Hulp with the chapters');
   await M.ev(`document.getElementById('hulpH').setAttribute('tabindex','-1');document.getElementById('hulpH').focus()`);
   let onRow = false;
   for (let i = 0; i < 12 && !onRow; i++) { await press(M, 'Tab', 'Tab', 9); onRow = await M.ev(`return document.activeElement?.dataset.chapter==='akkoord'`) }

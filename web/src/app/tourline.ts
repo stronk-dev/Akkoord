@@ -71,7 +71,7 @@ export async function tourLine(root: HTMLElement, active: () => boolean) {
   });
 }
 
-const CSS = `.tkop .tline{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic text x" "btns btns btns";gap:8px 12px;align-items:center;
+const LINE_CSS = `.tkop .tline{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic text x" "btns btns btns";gap:8px 12px;align-items:center;
   padding:10px 4px 10px 12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--accent,var(--ink)) 6%,var(--bg,transparent))}
 .tline .tlIc{grid-area:ic;display:inline-flex}.tline .tlIc .ic{width:22px;height:22px}
 .tline .tlText{grid-area:text;margin:0;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
@@ -80,5 +80,5 @@ const CSS = `.tkop .tline{grid-column:1/-1;display:grid;grid-template-columns:au
 .tline .tlX{grid-area:x;min-width:44px;min-height:44px;border:0;background:none;display:inline-flex;align-items:center;justify-content:center;border-radius:10px}
 @media (min-width:701px){.tkop .tline{grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic text btns x"}.tline .tlBtns{justify-content:flex-end}}`;
 function css() {
-  if (!document.getElementById('tourLineCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'tourLineCss', textContent: CSS }));
+  if (!document.getElementById('tourLineCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'tourLineCss', textContent: LINE_CSS }));
 }

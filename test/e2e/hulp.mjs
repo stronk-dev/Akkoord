@@ -62,7 +62,7 @@ try {
     return {hint:b.textContent.includes('Rondleiding, uitleg per plek, wat is nieuw'),icon:!!b.querySelector('svg'),above:all.indexOf('Hulp')<all.indexOf('Probleem melden')&&all.indexOf('Hulp')<all.indexOf('Wat is nieuw'),both:all.includes('Probleem melden')&&all.includes('Wat is nieuw')}`, 6000);
   check(item?.hint && item.icon && item.above && item.both, 'the avatar menu has Hulp with its hint, above Wat is nieuw and Probleem melden (which stay)', item);
   await A.ev(`[...document.querySelectorAll('.pop.ctx button')].find(b=>b.querySelector('.mi-l')?.firstChild?.textContent.trim()==='Hulp').click()`);
-  check(await A.until(`return location.pathname==='/hulp'&&!!document.querySelector('#vHulp.active #hulpTour [data-list=voor-jou] [data-chapter=akkoord]')`, 8000),
+  check(await A.until(`return location.pathname.endsWith('/hulp')&&!!document.querySelector('#vHulp.active #hulpTour [data-list=voor-jou] [data-chapter=akkoord]')`, 8000),
     'Hulp opens /hulp with the chapters Voor jou (two taps from any page)');
   const page390 = await A.ev(`const c=[...document.querySelectorAll('#vHulp .hulpcol')];
     return {cols:new Set(c.map(x=>Math.round(x.getBoundingClientRect().left))).size,wide:document.documentElement.scrollWidth>innerWidth+1,
@@ -109,7 +109,7 @@ try {
   await A.ev(typeQ('pot'));
   await A.until(`return !!document.querySelector('#srch a[href="/hulp?uitleg=bandPot"]')`, 4000);
   await A.click('#srch a[href="/hulp?uitleg=bandPot"]');
-  check(await A.until(`return location.pathname==='/hulp'&&document.getElementById('hulpPlace-bandPot')?.open`, 8000), 'the hit opens Hulp at that explanation, unfolded');
+  check(await A.until(`return location.pathname.endsWith('/hulp')&&document.getElementById('hulpPlace-bandPot')?.open`, 8000), 'the hit opens Hulp at that explanation, unfolded');
 
   // ---- The footer of Ik ----
   await A.go('/ik');

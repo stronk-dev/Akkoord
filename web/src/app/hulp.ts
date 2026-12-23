@@ -161,7 +161,7 @@ export function initHulp() {
   onHowTo((_n, place) => { if (!place || !helpIds().includes(place)) return false; nav(`/hulp?uitleg=${place}`); return true });
 }
 
-const CSS = `.hulpwrap{max-width:1200px;margin:0 auto;padding:12px 16px 32px;display:grid;gap:12px}
+const HULP_CSS = `.hulpwrap{max-width:1200px;margin:0 auto;padding:12px 16px 32px;display:grid;gap:12px}
 .hulphead h1{display:flex;align-items:center;gap:8px;margin:0;font-size:24px}.hulphead h1 .ic{width:24px;height:24px}
 .hulphead p{margin:4px 0 0}
 .hulpcols{display:grid;gap:12px}.hulpcol{display:grid;gap:12px;align-content:start;min-width:0}
@@ -186,5 +186,5 @@ const CSS = `.hulpwrap{max-width:1200px;margin:0 auto;padding:12px 16px 32px;dis
 #hulpBegin{display:grid;gap:6px;justify-items:start}#hulpBegin[hidden]{display:none}#hulpBegin h3{margin:0;font-size:15px;color:var(--ink)}
 #hulpBegin p{margin:0}#hulpBegin .row{display:flex;flex-wrap:wrap;gap:8px}#hulpBegin button{min-height:44px}`;
 function css() {
-  if (!document.getElementById('hulpCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'hulpCss', textContent: CSS }));
+  if (!document.getElementById('hulpCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'hulpCss', textContent: HULP_CSS }));
 }
