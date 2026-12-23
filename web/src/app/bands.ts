@@ -8,7 +8,7 @@ import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type
 
 import { switchPath } from './bandswitch.ts';
 import { afterJoin } from './secondway.ts';
-import { $, esc, api, app, band, here, homeOnly, musician, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, arm, copy, type CtxItem, type MyBand } from './core.ts';
+import { $, esc, api, app, band, here, homeOnly, musician, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, tierLabel, arm, copy, type CtxItem, type MyBand } from './core.ts';
 import { t, tn, locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
@@ -83,7 +83,7 @@ const mark = (b: MyBand, s = 22) => b.logo
 /** Go to another band of mine: a fresh page, so nothing of this band stays in memory. */
 export function switchTo(slug: string, path?: string) {
   const target = bands().find(b => b.slug === slug);
-  const next = path ?? (target ? switchPath(here(), location.search, target.tier, musician()) : '/vandaag');
+  const next = path ?? (target ? switchPath(here(), location.search, target.tier, musician(), target.coach) : '/vandaag');
   location.assign('/b/' + slug + next);
 }
 
@@ -124,7 +124,7 @@ function bandItems(): CtxItem[] {
     label: b.name, lead: mark(b, 20), on: b.slug === band(),
     badge: b.slug !== band() && b.unread ? (b.unread > 99 ? '99+' : b.unread) : undefined,
     kbd: i < 9 ? `Alt+${i + 1}` : undefined,
-    hint: b.tier && b.tier !== 'lid' ? TIER_NAME[b.tier] : undefined,
+    hint: b.tier && b.tier !== 'lid' ? TIER_NAME[tierLabel(b.tier, b.coach)] : undefined,
     run: () => { if (b.slug !== band()) switchTo(b.slug) },
   }));
   items.push('-',

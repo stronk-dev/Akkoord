@@ -1094,7 +1094,7 @@ function bindLayBar() {
 // Next frame, or soon anyway: background tabs get no frames but must stay current.
 let rq = 0, rt = 0;
 const renderNow = () => {
-  cancelAnimationFrame(rq); clearTimeout(rt); render();
+  cancelAnimationFrame(rq); clearTimeout(rt); render(); markLanded();
   if ($('stage').hidden && $('vSongs').classList.contains('active')) sheetRendered();
 };
 export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq = requestAnimationFrame(renderNow); rt = window.setTimeout(renderNow, 120); fillBadge(() => src().value, !!cur && view.edit && !viewing && !trying && !sheetGig()) };
@@ -2551,6 +2551,20 @@ function scrollToSection(name: string) {
   const el = [...document.querySelectorAll<HTMLElement>('#pages [data-sec]')].find(x => x.dataset.sec === name);
   el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center', inline: 'center' });
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el?.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1400 });
+}
+/** Arriving at a section from a link: scrolled to and marked until the next tap. */
+let landed: { song: number; sec: string; o: string } | null = null;
+function markLanded() {
+  const on = landed && cur?.kind === 'band' && cur.id === landed.song ? landed : null;
+  // Its first occurrence, all columns of it; a later repeat stays plain.
+  for (const x of document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')) x.toggleAttribute('data-landed', !!on && x.dataset.sec === on.sec && (x.dataset.o ?? '') === on.o);
+}
+function landSection(name: string) {
+  const el = [...document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')].find(x => x.dataset.sec === name);
+  if (!el || cur?.kind !== 'band') return;
+  landed = { song: cur.id, sec: name, o: el.dataset.o ?? '' }; markLanded();
+  el.scrollIntoView({ behavior: 'instant', block: 'start', inline: 'center' });
+  document.addEventListener('pointerdown', () => { landed = null; markLanded() }, { once: true });
 }
 // ---------- panes: song list | editor (Tekst / Grepen) | sheet ----------
 // Samen can temporarily expand the library and show the sheet. Never
@@ -6045,6 +6059,13 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   if(along && id && cur?.kind==='band' && cur.id===id){
     route.searchParams.delete('meespelen');history.replaceState(null,'',route);
     openSource('take:'+along[1]+':'+along[2]);
+  }
+  // A thread's section chip, Oefenen's way back or a hit in the song text
+  // (/liedjes/5?sectie=Refrein): the sheet open at that section, marked.
+  const sectie = route.searchParams.get('sectie');
+  if (sectie && !following && id && cur?.kind === 'band' && cur.id === id && $('vSongs').classList.contains('active')) {
+    route.searchParams.delete('sectie'); history.replaceState(history.state, '', route);
+    showSong(true); renderNow(); landSection(sectie);
   }
   if (id && cur?.kind === 'band' && cur.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/liedjes/'+id);

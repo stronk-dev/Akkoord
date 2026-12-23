@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath } from './destinations.ts';
+import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath, opsPath } from './destinations.ts';
 
 test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-aanhang',follow_band:5}), '/scene/luisteren');
@@ -88,4 +88,14 @@ test('personal answers keep the band, exact event and day part, then wrap to ear
   assert.equal(nextAgendaAsk([a, d], c), d);
   assert.equal(nextAgendaAsk([a], d), a);
   assert.equal(nextAgendaAsk([{ ...a, id: 45 }], a), undefined);
+});
+test('every operator notice the server sends opens its place in Beheer, musician requests included', () => {
+  // The whats of opsConditions (server/opsnotices.go); none may fall back to Overzicht.
+  for (const what of ['spotify', 'musicians', 'requests', 'reports', 'backup_none', 'backup_stale', 'backup_sheet', 'disk', 'machine', 'version'])
+    assert.notEqual(opsPath(what), '/beheer', what);
+  assert.equal(opsPath('musicians'), '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs');
+});
+test('a take comment notice opens the take at that comment', () => {
+  assert.equal(noticePath({kind:'comment',recording:3,t:12.5,message:44}), '/opnames/3?t=12.5#m44');
+  assert.equal(noticePath({kind:'comment',recording:3,message:45}), '/opnames/3#m45');
 });

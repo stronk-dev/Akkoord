@@ -96,7 +96,10 @@ export function returning() {
   const old = offsets.get(entry), id = entry;
   return () => {
     const view = document.querySelector<HTMLElement>('.view.active');
-    if (!view || entry !== id || !old || location.hash) return;
+    // A fresh entry (a notice or link landing on its #target) has no saved
+    // offsets and keeps the target's own scroll; Back and Forward to an
+    // entry seen before restore it, hash or not.
+    if (!view || entry !== id || !old) return;
     scrollAreas.forEach((sel,i) => {
       const area = i ? view.querySelector<HTMLElement>(sel) : view;
       if (!area) return;
