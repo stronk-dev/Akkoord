@@ -318,7 +318,7 @@ try {
   await A.size(390, 844);
   await A.go('/overleg/inbox');
   await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')`);
-  check(await A.ev(`return !document.querySelector('#talkIndex .tkinlinks').checkVisibility()&&document.getElementById('tkInboxAdd').checkVisibility()&&document.getElementById('tkInboxAdd').getBoundingClientRect().height>=44`), '390: inbox: the plus button has a full touch target');
+  check(await A.ev(`return !document.querySelector('#talkIndex .tkinlinks')?.checkVisibility()&&document.getElementById('tkInboxAdd').checkVisibility()&&document.getElementById('tkInboxAdd').getBoundingClientRect().height>=44`), '390: inbox: the plus button has a full touch target');
   await A.click('#tkInboxAdd');
   check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&!/Contactverzoeken/.test(m.textContent)&&/Nieuwe ruimte/.test(m.textContent)`), '390: inbox: + offers a new space, requests now appear in the inbox itself');
   await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
@@ -344,7 +344,11 @@ try {
   await A.ev(`document.querySelector('#inspB .tknew').requestSubmit()`);
   check(await A.until(`const r=await (await fetch('/api/convs?kind=topic&event=${ev.id}')).json();return r.some(t=>t.title==='PA mee donderdag?')`), 'start: the thread hangs on the rehearsal');
   await A.size(1440, 900); await A.go('/overleg/inbox');
-  check(await A.until(`const a=document.querySelector('#talkIndex .tkinlinks a');return !!a&&a.checkVisibility()&&a.hasAttribute('data-thing')`), '1440: inbox: the first link starts at the thing');
+  // S48: + is the one door at 1440 too; its first item starts at the thing.
+  await A.until(`return !!document.getElementById('tkInboxAdd')?.checkVisibility()`);
+  await A.click('#tkInboxAdd');
+  check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')];return b.length>1&&/liedje, afspraak, set of opname/i.test(b[0].textContent)`), '1440: inbox: + starts at the thing');
+  await A.ev(`document.querySelector('.pop.ctx [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   // Algemeen reads as optional: one quiet line in a band channel opens the same chooser.
   await A.go(`/overleg/${alg}`);
   check(await A.until(`return /Begin daar/.test(document.getElementById('tkThing')?.textContent||'')`), 'Algemeen: one line says talk at the song, date, set or take first');

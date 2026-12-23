@@ -52,7 +52,6 @@ const CSS = `
 .cvtb:hover,.cvtb:focus-visible{background:var(--bg)}
 .cvtb .ic{width:17px;height:17px}.cvtb.e{font-size:16px}
 .cvtb code{font:600 11.5px ui-monospace,Menlo,monospace;background:none;border:0;padding:0}
-.cvtb .q{font-size:17px;line-height:1}.cvtb .ol{font-size:12.5px;font-weight:700}
 .cvextra{gap:6px}
 .cvconfirm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:color-mix(in srgb,var(--acc) 12%,var(--bg));border-radius:8px;padding:6px 8px;font-size:13px}
 .cvconfirm button.danger{background:#c33620;border-color:#c33620;color:#fff}
@@ -67,7 +66,7 @@ const CSS = `
 .cvbox:focus-within{border-color:var(--sup);box-shadow:0 0 0 1px var(--sup)}
 .cvtools{display:flex;gap:1px;align-items:center;padding:3px 4px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .cvfmt{display:inline-flex;gap:1px;flex-wrap:wrap}
-.cvaa{display:none}
+.cvplus{display:none}
 .cvshare{margin-left:auto;font-size:13px}
 .cvannb{margin-left:auto;font-size:13px}.cvannb+.cvshare{margin-left:0}.cvannb.wait{opacity:.6}
 .cvannb[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 18%,var(--bg));color:var(--accent-text);font-weight:700}
@@ -79,7 +78,6 @@ const CSS = `
 .cvta textarea{flex:1}
 .cvsend{min-height:34px;width:38px;padding:0;margin-bottom:4px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .cvsend .ic{width:18px;height:18px}
-.cvhint{margin:0;font-size:11.5px;padding:0 4px}.cvhint code{font-size:11px}
 .cvac{position:absolute;bottom:100%;left:8px;margin-bottom:4px;max-width:300px;width:max-content;display:grid;gap:2px;z-index:5}
 .cvac button{display:flex;gap:6px;align-items:center;text-align:left;justify-content:flex-start;min-height:32px}
 .cvac button.on{background:var(--bg);color:var(--ink);border-color:var(--sup);outline:1px solid var(--sup)}
@@ -193,7 +191,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkmain>header .sp{flex:1}.tkmain>header>.ic{width:20px;height:20px;color:var(--mut);flex:none}
 .tkmain>header .tkacts{display:flex;gap:6px;flex-wrap:wrap}
 .tkmain>header .tkback{display:none}
-.tkmain>header .tkadd{display:none}
+.tkmain>header .tkadd{display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:38px;padding:0}
 .tkpanel{max-width:820px;width:100%;display:grid;gap:10px;align-content:start}
 #tConv.tkpanel,#talkIndex.tkpanel{max-width:none}
 #talkIndex{container:inbox / inline-size;grid-template-columns:minmax(0,1fr)}
@@ -227,6 +225,12 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkixn{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--action);color:#fff;font-size:12px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
 .tkixl{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tkix:not(.unread) .tkixl{color:var(--mut)}
 .jdrow.tkix small{margin-top:0}
+.tkixl.none{color:var(--mut)}
+/* 1440 (S48): the Inbox lists every conversation with its last line, so the
+   side list beside it keeps only what the Inbox does not show (Onderwerpen,
+   the spaces; ✓ and + sit in the Inbox header); in a conversation it lists them all. */
+@media(min-width:701px){#vTalk.inbox .tkside :is(a.tch[data-conv],h4.tkdm,h4.tkch,details.tkarch){display:none}}
+.tkallread:empty{display:none}
 @container inbox (min-width:820px){
   .tkixm{grid-template-columns:minmax(0,34%) minmax(0,1fr) auto;column-gap:20px;align-items:center}
   .tkixm>small{grid-column:1;grid-row:2}
@@ -301,7 +305,6 @@ button.cvctitle{color:inherit;font-size:15px}
   #vTalk.open .tkside{display:none}#vTalk:not(.open) .tkmain{display:none}
   .tkmain>header .tkback{display:inline-flex;justify-content:center;min-height:38px;min-width:38px}
   .tkmain>header .tkadd{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0}
-  #talkIndex .tkinlinks{display:none}
   .tkmain{padding:10px 10px 0}
   .tkmain>header{top:-10px;margin-top:-10px;padding-block:6px;gap:4px 6px;flex-shrink:0}
   .tkmain>header>.ic,.tkmain>header>.sp{display:none}
@@ -345,8 +348,18 @@ button.cvctitle{color:inherit;font-size:15px}
   .tkmain>header .tkacts .lbl{display:none}.tkmain>header .tkacts button{min-width:36px}
   .cvm{grid-template-columns:32px minmax(0,1fr);padding:6px 4px 4px}
   .cvm>.av{width:30px;height:30px}
-  .cvtools .cvfmt{display:none}.cvtools.show .cvfmt{display:inline-flex}.cvaa{display:inline-flex}
-  .cvhint{display:none}
+  /* One row on a phone (S48): + (photo, file, Delen…, @, Opmaak), Mededeling,
+     the text, the mic and send. Opmaak puts the format row above it. */
+  .cvbox{display:flex;flex-wrap:wrap;align-items:flex-end}
+  .cvtools{flex:none;flex-wrap:nowrap;border-bottom:0;padding:0 0 4px 4px;align-self:flex-end}
+  .cvtools>:not(.cvplus):not(.cvannb):not(.cvfmt){display:none}
+  .cvtools .cvfmt{display:none}
+  .cvtools.show{flex:0 0 100%;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:3px 4px}
+  .cvtools.show .cvfmt{display:inline-flex}
+  .cvplus{display:inline-flex;min-width:38px;min-height:38px}
+  .cvannb{margin-left:0;min-width:38px;min-height:38px}.cvannb>span{display:none}
+  .cvta{flex:1 1 0;min-width:0}
+  .cvta textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cvtools .cvtb{min-width:30px;padding:0 4px}
   .cvcard{max-width:100%}
 }

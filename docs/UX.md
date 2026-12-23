@@ -3695,9 +3695,12 @@ to the conversation. They do not notify people who have yet to vote.
   first band channel (on a phone: the list). Left: **Kanalen** (Algemeen,
   Kroeg, Aanhang and any made with *+*; archived ones folded away),
   **Onderwerpen** (threads and proposals, §4d), **Andere bands** (each space
-  with its channels; *Nieuwe ruimte met een andere band*; the directory moved
-  to Scene → Gids → Bands). Right: the open conversation or page. Under 700 px the two panes
-  alternate with a back button.
+  with its channels; the directory moved to Scene → Gids → Bands). Right: the
+  open conversation or page. Under 700 px the two panes alternate with a back
+  button. Beside the Inbox (from 701 px) the left list keeps only what the
+  Inbox does not show (Onderwerpen, the spaces; ✓ *Alles gelezen* and + sit
+  in the Inbox header); in a conversation it lists every channel, archived
+  ones folded (S48: one list at a time).
 - **Talk at the thing** (E70): in the band's first channel one quiet line under the header, "Gaat het over een liedje, afspraak, set of opname? Begin daar", with *Waarover?* and ×. It shows **once per person** (S43): the first visit that shows it marks it seen in the account's settings (`talkThingSeen`), so it never stands there again on any device; × closes it at once. A passive member who never wanted a second chat sees it one time, not as a standing strip.
 - **Inbox** (`/overleg/inbox`) opens with pending *Verzoeken* and
   the collapsible list of sent requests (§4l), then every conversation the person may
@@ -3705,8 +3708,16 @@ to the conversation. They do not notify people who have yet to vote.
   kinds present) and a search. Each row: the face of who wrote last (an icon
   when there is none), the title, bold with the unread count when unread (a
   plein: *Nieuw*, never a number), the short time (*14:05*, *gisteren*, a
-  weekday, a date), the first line of the last message ("Bas: …") and where
-  it lives. A message from someone you blocked shows no line.
+  weekday, a date) and the first line of the last message ("Bas: …", "Jij: …"
+  for your own; *Nog geen berichten.* in an empty channel). The kind of
+  channel (*De band*, *Band en aanhang*) is not repeated on the row (S48, R3's
+  glance); only a space's name, a plein's news and a topic's anchor say where
+  it lives. A message from someone you blocked shows no line. The preview
+  comes from the server's list, which holds only conversations this signed-in
+  person may read. *+* in the Inbox header (every width) starts a
+  conversation: about a song, date, set or take first (E70), a bandmate,
+  *Nieuw kanaal*, then *Nieuwe ruimte met een andere band* for whoever has
+  the band's beheer; ✓ *Alles gelezen* sits beside it while something is unread.
 - **A conversation** (everywhere the same: a channel, a thread in the
   inspector, a shared item's discussion) follows the chat conventions below
   (§4f). Messages oldest to newest, grouped per author (same person, same
@@ -3730,9 +3741,13 @@ to the conversation. They do not notify people who have yet to vote.
   the channel → *Mededeling* → type → send (4 taps).
 - **The composer**: grows with the text (up to 40 % of the screen); Enter
   sends, Shift+Enter is a new line; on a touch screen Enter is a new line and
-  the send button sends. A light toolbar (on a phone folded behind *Aa*):
-  bold, italic, strike, code, code block, quote, list, numbered list, link,
-  emoji and *Delen…*; Ctrl/⌘+B, I, E, K and Ctrl/⌘+Shift+X. ↑ in an empty
+  the send button sends. A band chat, not an editor (S48, R3 "not more noise
+  than WhatsApp"): bold, italic, list, link, emoji,
+  *Mededeling*, photo, file and *Delen…*; Ctrl/⌘+B, I and K; no help line
+  under it; typing @ opens the picker (S43: no @ button). On a phone it is one row: *+* (photo or video, file, *Delen…*,
+  *Opmaak*), *Mededeling* as an icon, the text, the mic and
+  send; *Opmaak* puts the format row above the text. Messages that already
+  carry code, strike or a quote still render. ↑ in an empty
   composer edits your last message; Esc drops the reply or card. `:` plus two
   letters opens the emoji list (arrows, Enter/Tab, Esc). Pasting a link over
   selected text links it; pasting an app link attaches its card. The unsent
@@ -7549,8 +7564,8 @@ always replaces itself with `/overleg/inbox`, at both widths, for any count
 and for aanhang with one channel too; the remembered conversation
 (`akkoord.overleg.last.*`) is gone. The inbox puts unread conversations
 first (bold, with their count), newest first within each group, then the
-rest by time. At 1440 the channel list stays beside it; at 390 ‹ goes to the
-channel list (`/overleg/kanalen`). A notice, a Te doen row or a link still
+rest by time. At 1440 the side list beside it keeps what the Inbox does not
+show (S48); at 390 ‹ goes to the channel list (`/overleg/kanalen`). A notice, a Te doen row or a link still
 opens the conversation itself.
 
 | Journey | Before | After 390 | 1440 |

@@ -243,6 +243,7 @@ export interface Settings {
   bar3Days: Bar3Days; // the days of the last four weeks Scene and Oefenen were opened, for Automatisch (bar3pure.ts)
   talkThingSeen: boolean; // E70/S43: the band channel's "Begin daar" line was shown once to this person
   bar3Shown: '' | 'scene' | 'oefenen'; // the slot the bar showed last, so a move by Automatisch is said once
+  talkThingSeen: boolean; // Algemeen's Waarover? line was shown once to this person (S48): never again, on any device
   start: StartPrefs; // Vandaag's own choices (UX §4af Personalisation): widgets switched off and pinned; the composer reads the same key (startwidgets.go)
 }
 /** Vandaag's widgets this person switched off or pinned (ids of the catalogue). */
