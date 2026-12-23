@@ -230,6 +230,9 @@ try {
       // faces of the rehearsal nobody answered yet, wrapped, never "noch ni…".
       const words = await A.ev(`const ws=[...document.querySelectorAll('#plList .plf .w')].filter(e=>e.getClientRects().length);return {n:ws.length,set:[...new Set(ws.map(e=>e.textContent))],cut:ws.filter(e=>{const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),f=e.closest('.plf').getBoundingClientRect();return e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1||t.right>f.right+1||t.left<f.left-1}).map(e=>e.textContent+':'+e.clientWidth+'<'+e.scrollWidth)}`);
       check(words.n >= 8 && words.set.includes(l === 'de' ? 'noch nicht' : 'nog niet') && !words.cut.length, `${l} ${w}: every face's word in the list is whole (${words.set.join(' | ')})`, words);
+      // ... and on one line under its face (S95): "Du / noch / nicht" read as three lines in German at 1440.
+      const stacked = await A.ev(`return [...document.querySelectorAll('#plList .plf .w')].filter(e=>e.getClientRects().length).filter(e=>e.getClientRects().length>1||e.getBoundingClientRect().height>parseFloat(getComputedStyle(e).lineHeight)*1.5).map(e=>e.closest('.plf').querySelector('.plnm').textContent+' '+e.textContent+':'+Math.round(e.getBoundingClientRect().height))`);
+      check(!stacked.length, `${l} ${w}: every face's word sits on one line under its name`, stacked.slice(0, 6));
       if (w > 700) {
       // The faces of a list row sit on one line at a desk, the answer buttons
       // beside them on the right (S70); in German "Jules" wrapped below.

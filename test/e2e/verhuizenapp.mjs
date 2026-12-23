@@ -114,6 +114,19 @@ try {
   const form = await A.until(`const f=document.getElementById('mvAsk');return f&&{go:[...document.querySelectorAll('#mvPreview [data-count]')].map(l=>l.dataset.count),lid:document.getElementById('verhuizen').textContent.includes('tweede lid')}`, 10000);
   check(form && form.go.includes('songs') && form.go.includes('people') && form.lid, 'M1: the lid sees what goes along and that a second lid agrees', form);
   await shots(A, 'm1-vragen', `/b/${slug}/band/instellingen#verhuizen`, `return !!document.getElementById('mvAsk')`);
+  // S95: the moment follows the member's language; the chosen moment also reads in words beside the field.
+  const atWords = p => p.ev(`const i=document.getElementById('mvAt');i.value='2027-02-06T20:30';i.dispatchEvent(new Event('input',{bubbles:true}));const o=document.getElementById('mvAtWords');return {lang:document.documentElement.lang,words:o?.textContent.trim()??null,beside:!!o&&i.closest('.mvField')?.contains(o)}`);
+  const aw = await atWords(A);
+  check(aw.lang === 'nl' && aw.words === 'zaterdag 6 februari 2027 om 20:30' && aw.beside, `S95: Verhuizen's moment in words beside the field ("${aw.words}")`, aw);
+  await A.ev(`document.cookie='ak_lang=de; path=/'`);
+  await A.go(`/b/${slug}/band/instellingen#verhuizen`);
+  await A.until(`return document.documentElement.lang==='de'&&!!document.getElementById('mvAt')`, 10000);
+  const awDe = await atWords(A);
+  check(awDe.lang === 'de' && awDe.words === 'Samstag, 6. Februar 2027 um 20:30', `S95 de: the moment in German words ("${awDe.words}")`, awDe);
+  await shots(A, 'm1-vragen-de', `/b/${slug}/band/instellingen#verhuizen`, `return !!document.getElementById('mvAt')&&!!document.getElementById('mvAtWords')?.textContent`);
+  await A.ev(`document.cookie='ak_lang=; path=/; max-age=0'`);
+  await A.go(`/b/${slug}/band/instellingen#verhuizen`);
+  await A.until(`return document.documentElement.lang==='nl'&&!!document.getElementById('mvAsk')`, 10000);
   await A.type('#mvTarget', NEW.replace('http://', ''));
   await twice(A, '#mvGo');
   const asked = await A.until(`return document.getElementById('mvState')?.textContent.trim()`, 8000);
