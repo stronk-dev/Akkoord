@@ -75,6 +75,7 @@ func (s *server) mediationRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("POST /api/avond/answer", limits.limit(s.eveningAnswer))
 	mux.HandleFunc("POST /api/avond/confirm", limits.limit(s.eveningConfirm))
 	mux.HandleFunc("POST /api/avond/delete", limits.limit(s.eveningDelete))
+	s.programmeRoutes(mux, limits) // a committee's programme (programme.go)
 
 	for p, h := range map[string]http.HandlerFunc{
 		"GET /api/bemiddeling":                            s.medQueue,
@@ -166,15 +167,18 @@ func mediationErr(w http.ResponseWriter, err error) {
 // ---------- the organiser ----------
 
 func (s *server) eveningForm(w http.ResponseWriter, r *http.Request) {
+	// A committee's programme needs no mediator (J16, S39): the proof of
+	// work and the form's lists are always served.
+	n := s.st.PowBits(r.Context())
+	out := map[string]any{"mediator": true, "programme": true, "bits": n, "challenge": s.challenge(n), "min_seconds": int(powMinAge.Seconds()),
+		"mail": s.mail.use(r.Context(), "organisers"), "kinds": store.EveningKinds, "present": store.EveningPresent, "regions": regionList(),
+		"slots_max": store.ProgrammeSlotsMax}
 	if !s.st.HasMediator(r.Context()) {
 		// Nobody would read a request (E59): the same door leads to the
 		// bands and musicians who take questions on their public page.
-		writeJSON(w, http.StatusOK, map[string]any{"mediator": false, "regions": regionList(), "bands": s.askBands(r.Context()), "musicians": s.askMusicians(r.Context())})
-		return
+		out["mediator"], out["bands"], out["musicians"] = false, s.askBands(r.Context()), s.askMusicians(r.Context())
 	}
-	n := s.st.PowBits(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"mediator": true, "bits": n, "challenge": s.challenge(n), "min_seconds": int(powMinAge.Seconds()),
-		"mail": s.mail.use(r.Context(), "organisers"), "kinds": store.EveningKinds, "present": store.EveningPresent, "regions": regionList()})
+	writeJSON(w, http.StatusOK, out)
 }
 
 var (
@@ -341,6 +345,7 @@ func (s *server) mediatorsChanged() {
 // organiserView is all an organiser sees: no member names, asked bands,
 // planners, setlists or other organisers.
 type organiserView struct {
+	Mode         string                   `json:"mode,omitempty"` // programma: the page opens the committee's programme (S39)
 	Request      int64                    `json:"request,omitempty"`
 	Requests     []store.OrganiserRequest `json:"requests,omitempty"`
 	Mail         bool                     `json:"mail,omitempty"`
@@ -389,6 +394,9 @@ func (s *server) organiserOut(w http.ResponseWriter, r *http.Request, id int64, 
 	}
 	q := v.Request
 	out := organiserView{State: q.State, Kind: q.Kind, Day: q.Day, Start: q.Start, End: q.End, Town: q.Town, Place: q.Place, Answer: q.Answer}
+	if s.st.IsProgramme(r.Context(), id) {
+		out.Mode = "programma"
+	}
 	if list != nil {
 		out.Request, out.Requests = id, list
 		out.Mail = s.mail.use(r.Context(), "organisers")
@@ -941,7 +949,15 @@ func (s *server) eveningCardOut(w http.ResponseWriter, r *http.Request, id int64
 	// A band sees only its own fee (store.EveningCard.ForBand); the other
 	// lines' money never leaves the server.
 	m := member(r)
-	writeJSON(w, http.StatusOK, map[string]any{"card": c.ForBand(m.Workspace.ID), "may": tierMay(m.Tier, ruleBeheer), "band": m.Workspace.ID})
+	out := map[string]any{"card": c.ForBand(m.Workspace.ID), "may": tierMay(m.Tier, ruleBeheer), "band": m.Workspace.ID}
+	if c.Programme {
+		// A committee's programme (S39): the running order the band plays in,
+		// cut like the card (its own fee only, the address, the contact with the tick).
+		if p, err := s.st.Programme(r.Context(), id); err == nil {
+			out["programme"], out["brings_list"] = p.ForBand(m.Workspace.ID), store.BillBrings
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *server) bandEveningCard(w http.ResponseWriter, r *http.Request) {

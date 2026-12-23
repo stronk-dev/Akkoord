@@ -4206,6 +4206,74 @@ Tests: Go `TestDoubleBillJourney`, `TestDoubleBillGuestCancels`,
 `TestDoubleBillStream`; browser `avondsamen.mjs`; outside the app in
 `buiten.mjs` (venue preview and calendar entry).
 
+### 10.14c A committee's programme (S39, built Dec 2026)
+
+Band leader's decision, 23 Dec 2026 (J16): a committee, studentenvereniging
+or café runs an afternoon or evening with several bands, a time schedule and
+volunteers itself, on every server, also one without a Bemiddelaar; *Zoek
+een band voor ons* is offered only when the server has one. *Programma
+maken* has the same proof of work, honeypot, per-client and server-wide
+limits as a request (§10.14). The design and its personas are in the
+private J16 notes; every element traces to a persona's moment.
+
+**Model.** A programme is an `evening_requests` row with `mode =
+'programma'` (migration 0261): the same code group, card, *Rond*, Pot
+proposal, deletion and 90-day purge as a mediated request, but it never
+enters a mediator's queue and starts in *afspraken* with the committee's
+own line on the card. Its rows are `evening_slots` (`optreden`,
+`onderdeel`, `soundcheck`, with a performance's fee, band name and state:
+uitgenodigd, ja, naam, kanniet, gezocht; *bevestigd* and *geenantwoord* are
+derived), its volunteer tasks `evening_tasks` with `evening_task_names`
+(a first name, *via de link* or *via de commissie*, a browser hash for
+*Jij*), and its shared links `evening_links` (`plek` per slot, `helpen`,
+`draaiboek`, `commissie`): tokens derived from the mail MAC and a
+generation, stored as hashes; *Nieuwe link* bumps the generation. Every
+edit is on `programme_rev` with 409 when stale (rule 4); a time change on
+a band's line clears only that line's confirmation and tells its members
+without the fee; after *Rond* the gig stays bevestigd. *Uitloop* is a
+value for the day only (`uitloop_day`), not a revision of the agreed times.
+
+**Bands.** The slot link `/avond/plek/{token}` (server page, plain forms,
+Open Graph card with the programme, day and slot time) shows the day, the
+slot, the town, *Wat is er al*, the order ("Optreden 2 van 4"), the slot's
+fee, other bands' names only after their yes, and the committee's address
+and phone only after this band's yes and with the tick. A band without
+Akkoord answers *Ja, wij spelen* with a band name and a first name ("Ja
+(via de link, Henk)", never *bevestigd*), *Kunnen niet* (the link dies) or
+later *Toch niet*. A lid signed in answers *Ja, voor {band}*: the gig is a
+voorstel in the planner marked *Programma*, the band gets a line on the
+card (`evening_asks` gekozen), and the afspraak shows *Programma van de
+middag* (`ForBand`: every row, its own fee only, *Neemt mee* chips from
+the E80 list, the stage-plot tick for the draaiboek). Confirming works as
+K58. *Zoek een band voor ons* makes a mediated request in the same code
+group with only that slot's time and the programme's what and where.
+
+**Volunteers and the day.** One helpers link `/avond/helpen/{token}`
+(no script, no account): tasks by time with places, *Ik doe dit*,
+*Iemand anders opgeven*, *Weghalen* with *Ongedaan maken*, a reserve when
+full; after signing up the address, the contact (tick) and an .ics for that
+shift. The read-only draaiboek link `/avond/draaiboek/{token}` has every
+row, *Neemt mee*, who helps, the address and the committee's name (never
+money or a phone), ticked stage plots, *Afdrukken* and one calendar entry.
+*Uitloop* (+5/+10/+15 from two hours before Begin) shows on every page.
+The helpers, slot and draaiboek links die at noon the day after (the
+crew-link rule) and the volunteer names are erased then; the commissielink
+(co-organisers: all three tabs and the fees; never the phone, the tick,
+deletion, handover or another commissielink) dies when revoked or with the
+programme. *Programma verwijderen* erases the contact, the address, the
+volunteer names, non-Akkoord band names and every link at once.
+
+Routes: `POST /api/avond/programma`, `POST
+/api/avond/programma/{view|slot|slot-remove|verdelen|opschuiven|soundcheck|band|seek|contact|task|task-remove|name|name-remove|link|link-revoke|uitloop|confirm|line|volgend-jaar}`,
+`GET /avond/commissie/{token}` (the app), `GET/POST /avond/plek/{token}`,
+`GET/POST /avond/helpen/{token}`, `GET /avond/helpen/{token}/agenda.ics`,
+`GET /avond/draaiboek/{token}` and `/agenda.ics`, `POST
+/api/band/bemiddeling/{id}/brings`. No external request (rule 5): every
+link travels because a person shares it. Tests: Go `TestCommitteeProgramme`,
+`TestProgrammeSlotLink`, `TestProgrammeHelpers`, `TestProgrammeCommitteeLink`,
+`TestProgrammeErase`, `TestProgrammeSeekBand`; browser `programma.mjs`;
+outside the app `programmabuiten.mjs` in `buiten.mjs`.
+
 ### 10.15 E-mail (built Dec 2026)
 
 Band leader's decision, 18 Dec 2026: e-mail is an optional module and a

@@ -142,7 +142,7 @@ async function route(following?:()=>boolean) {
   else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
   else if (/^\/aanvragen\/?$/.test(p)) v = 'aanvragen';
   else if (/^\/aanhang\/[a-z0-9-]+\/?$/.test(p)) v = 'aanhang'; // Aanhang worden from a public band page (fanjoin.ts)
-  else if (/^\/avond(\/[A-Za-z0-9-]+)?\/?$/.test(p)) v = 'avond';
+  else if (/^\/avond(\/[A-Za-z0-9-]+|\/commissie\/[A-Za-z0-9_-]+)?\/?$/.test(p)) v = 'avond';
   else if (/^\/bemiddeling\/?$/.test(p)) v = 'bemiddeling';
   else if (/^\/hulp\/?$/.test(p)) v = 'hulp'; // Hulp (I20 F18): the tour, the explanation per place, what is new
   else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
