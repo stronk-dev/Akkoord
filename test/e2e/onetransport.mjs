@@ -39,5 +39,21 @@ export async function oneTransport(p, label, root, opts = {}) {
   const back = await p.until(`return (()=>{${DOCK}})()&&!(()=>{${playing}})()`, 1500);
   check(!!back, `${label}: starting the dock again stops the page's player`,
     await p.ev(`return {page:(()=>{${playing}})(),dock:(()=>{${DOCK}})()}`));
+  if (process.env.E2E_SHOTS && !opts.playing) await shots(p, label, root, opts.tap ?? TAP(root));
   await p.ev(`document.getElementById('s94dock')?.remove();const ra=document.getElementById('recAudio');ra&&ra.pause();return 1`);
+}
+
+// The page's player while it plays, at a phone and a desk, light and dark.
+async function shots(p, label, root, tap) {
+  const [w0, h0] = await p.ev('return [innerWidth,innerHeight]');
+  const slug = label.normalize('NFD').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+  await p.ev(tap);
+  for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
+    await p.size(w, h);
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await p.ev(`document.querySelector(${JSON.stringify(root)})?.scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>setTimeout(r,250));return 1`);
+    await p.shot(`${process.env.E2E_SHOTS}/s94-${slug}-${w}-${theme}.png`);
+  }
+  await p.send('Emulation.setEmulatedMedia', { features: [] });
+  await p.size(w0, h0);
 }
