@@ -109,7 +109,7 @@ try {
   check(rn?.excerpt?.includes('Opgelost') && rn.alert?.kind === 'talk' && !/Opgelost/.test(rn.alert.body || '') && rn.alert.path === `/hulp?melding=${probID}`,
     'reporter: the answer is in the bell; push and mail only say an answer came', rn);
   check(await openBellItem(B, 'antwoord op je probleemmelding'), 'reporter: the bell names the answer');
-  check(await B.until(`const li=document.getElementById('hulpMine-${probID}');return /\/hulp$/.test(location.pathname)&&li?.classList.contains('on')&&li.textContent.includes('Opgelost')&&li.textContent.includes('Afgehandeld')`, 10000),
+  check(await B.until(`const li=document.getElementById('hulpMine-${probID}');return location.pathname.endsWith('/hulp')&&li?.classList.contains('on')&&li.textContent.includes('Opgelost')&&li.textContent.includes('Afgehandeld')`, 10000),
     'reporter: the answer opens Jouw meldingen with the report, its state and the answer');
   await shots(B, 'mine', '#hulpMine');
 
