@@ -75,7 +75,7 @@ try {
   const set = await mkSet('Toetsset', '2027-02-06');
   const other = await mkSet('Tweede set', '2027-03-13');
   await M.go('/setlijsten/' + set);
-  await M.until(`return !!document.querySelector('.view.active #lDate')`, 10000);
+  await M.until(`return !!document.querySelector('.view.active #lName')`, 10000);
   await walk(M, 'Setlijst', { min: 8, inner: true });
 
   // The tour (I20 F10) with the keyboard alone: focus starts on the step's

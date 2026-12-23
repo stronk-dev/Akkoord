@@ -152,3 +152,62 @@ func TestSetlists(t *testing.T) {
 		t.Fatalf("after delete = %d", code)
 	}
 }
+
+// S52: a set names the appointments it belongs to, the one home of the gig's
+// day and place; cancelled ones and other bands' are left out, and a set's
+// own old date and place still come back as stored.
+func TestSetlistGigs(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	one, _ := st.CreateWorkspace(ctx, "One")
+	two, _ := st.CreateWorkspace(ctx, "Two")
+	a, b := joined(t, ts, st, one, "Anna"), joined(t, ts, st, two, "Bas")
+	var set, other struct{ ID int64 }
+	if a.do("POST", "/api/setlists", map[string]any{"name": "Zaterdag", "date": "2027-01-02", "place": "Oud", "items": []any{}}, &set) != 201 ||
+		a.do("POST", "/api/setlists", map[string]any{"name": "Los", "items": []any{}}, &other) != 201 {
+		t.Fatal("sets")
+	}
+	var gig, gone struct {
+		ID  int64
+		Rev int64
+	}
+	if a.do("POST", "/api/planner/events", map[string]any{"day": "2027-01-09", "part": "avond", "kind": "optreden", "start": "20:30", "place": "De Kelder", "setlist": set.ID}, &gig) != 201 ||
+		a.do("POST", "/api/planner/events", map[string]any{"day": "2027-01-03", "part": "avond", "kind": "repetitie", "setlist": set.ID}, &gone) != 201 {
+		t.Fatal("events")
+	}
+	if code := a.do("PUT", "/api/planner/events/"+itoa(gone.ID)+"/state", map[string]any{"state": "geschrapt", "rev": gone.Rev}, nil); code != 200 {
+		t.Fatal("cancel", code)
+	}
+	b.do("POST", "/api/planner/events", map[string]any{"day": "2027-01-09", "part": "avond", "kind": "optreden", "setlist": set.ID}, nil)
+	type doc struct {
+		ID     int64
+		Date   string
+		Place  string
+		Events []struct {
+			ID    int64
+			Day   string
+			Kind  string
+			Start string
+			Place string
+		}
+	}
+	var got doc
+	if a.do("GET", "/api/setlists/"+itoa(set.ID), nil, &got) != 200 {
+		t.Fatal("get")
+	}
+	if len(got.Events) != 1 || got.Events[0].ID != gig.ID || got.Events[0].Day != "2027-01-09" || got.Events[0].Place != "De Kelder" || got.Events[0].Start != "20:30" || got.Events[0].Kind != "optreden" {
+		t.Fatalf("set events %+v", got.Events)
+	}
+	if got.Date != "2027-01-02" || got.Place != "Oud" {
+		t.Fatalf("the set's own date and place must stay: %+v", got)
+	}
+	var list []doc
+	if a.do("GET", "/api/setlists", nil, &list) != 200 || len(list) != 2 {
+		t.Fatal("list")
+	}
+	for _, l := range list {
+		if (l.ID == set.ID) != (len(l.Events) == 1) {
+			t.Fatalf("list events %+v", l)
+		}
+	}
+}

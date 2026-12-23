@@ -43,7 +43,7 @@ const MEASURE = `const shown=e=>{if(!e)return false;const r=e.getBoundingClientR
   return {w:innerWidth,h:innerHeight,topH,barTop,objhead:shown(oh)?Math.round(oh.getBoundingClientRect().height):0,listTop,stickTop,
     playBottom:pr?Math.round(pr.bottom):null,playH:pr?Math.round(pr.height):0,taps,rows:rows.length,wholeRows:whole,
     contentShare:Math.round(100*Math.max(0,barTop-listTop)/innerHeight),listShare:Math.round(100*Math.max(0,stickTop-listTop)/innerHeight),
-    fields:vis('#lName,#lDate,#lPlace'),handles:vis('#lItems .hd'),add:vis('#lAdd'),meer:vis('#lMain [data-a=options]'),options:vis('#lOptions button'),
+    fields:vis('#lName'),handles:vis('#lItems .hd'),add:vis('#lAdd'),meer:vis('#lMain [data-a=options]'),options:vis('#lOptions button'),
     back:vis('#lBack'),klaar:vis('#lMain [data-a=arrangedone]'),listen:vis('#lMain [data-a=listen]')}`;
 const measure = p => p.ev(MEASURE);
 // The flags first, so a failure line shows them before the log cuts it.
