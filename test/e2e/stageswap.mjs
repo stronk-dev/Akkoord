@@ -24,7 +24,8 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   const order = (...names) => JSON.stringify(names.map(n => n === 'P' ? 'P' : String(ids[n])));
   // Narrow: Meer opens with the section on top. Wide: the strip's Wissel opens the panel. One tap either way.
   const panel = async p => {
-    if (await p.ev("return document.getElementById('stageMore').offsetWidth>0")) {
+    // A desk bar has its own Meer too (S51); the Wissel section lives in the phone sheet only at ≤1220.
+    if (await p.ev("return document.getElementById('stageMore').offsetWidth>0&&!!document.getElementById('stageTools').popover")) {
       if (!await p.ev("return document.getElementById('stageTools').matches(':popover-open')")) await p.click('#stageMore');
     } else if (!await p.ev("return document.getElementById('stageSwap')?.classList.contains('open')")) await p.click('#stageSwap .swbtn');
     return p.until("const s=document.querySelector('#stageSwap .swbody');return !!s&&!s.closest('[hidden]')&&s.offsetHeight>0");
