@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import { page, check, finish, sleep, browserSend } from './cdp.mjs';
 import { key } from './menus.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
+import { oneTransport } from './onetransport.mjs';
 
 const [BASE, INV_A, INV_B, DB] = process.argv.slice(2);
 const shots = process.env.E2E_SHOTS || process.env.SHOTS;
@@ -220,14 +221,15 @@ try {
   check(await a.until(`return document.querySelectorAll('#mkChannel .knopen').length===2`), 'a standalone post');
 
   await b.go(channel);
-  check(await find(b, '#mpChannel [data-release] audio') && !(await b.ev(`return /volgers?|beluisterd/i.test(document.querySelector('#mpChannel').textContent)`)), 'the listener gets music without counts');
+  check(await find(b, '#mpChannel [data-release] ak-preview') && !(await b.ev(`return /volgers?|beluisterd/i.test(document.querySelector('#mpChannel').textContent)`)), 'the listener gets music without counts');
   await placement(b, '#mpChannel [data-channel-play]', 'play-all');
   await b.click('#mpChannel [data-channel-play]');
   check(await find(b, '#recNow:not([hidden]) .np-links a[href*="/r/"]'), 'the card queues its own releases');
   await b.click('#recNow [data-n=close]');
   await placement(b, '#mpChannel [data-release] a', 'listener');
-  check(await b.ev(`const native=document.querySelector('#mpChannel [data-release] audio');
-    return native.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))&&!document.querySelector('.pop.ctx')`),'the audio keeps its native controls');
+  check(await b.ev(`const play=document.querySelector('#mpChannel [data-release] ak-preview button');
+    return play.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))&&!document.querySelector('.pop.ctx')`),'the track\'s play button keeps the browser\'s own right-click');
+  await oneTransport(b, 'musician channel track', '#mpChannel [data-release]');
   await b.ev(`const link=document.querySelector('#mpChannel [data-release] a');link.focus();
     link.dispatchEvent(new KeyboardEvent('keydown',{key:'ContextMenu',bubbles:true,cancelable:true}))`);
   check(await b.until(`const m=document.querySelector('.pop.ctx');return !!m?.querySelector('[data-ci="0"]:focus')&&m.textContent.includes('Link kopiëren')`),'the musician’s release has a keyboard destination menu');

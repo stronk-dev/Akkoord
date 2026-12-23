@@ -8,6 +8,7 @@ import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check, sleep, listeners } from './cdp.mjs';
+import { oneTransport } from './onetransport.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'akkoord-attach-'));
 
@@ -58,9 +59,17 @@ export async function attachmentsJourney({ A, B, call, alg, song }) {
   await sleep(30500);
   check(await A.ev(`return /^0:(29|30|31)$/.test(document.querySelector('.cvrect')?.textContent||'')`), 'voice: the clock counts to 0:30', await A.ev(`return document.querySelector('.cvrect')?.textContent`));
   await A.click('.cvctx [data-a=voicesend]');
-  const voiceMsg = await A.until(lastMsg('.cvvoice audio'), 15000);
+  const voiceMsg = await A.until(lastMsg('.cvvoice ak-preview'), 15000);
   const len = await A.ev(`return document.querySelector('li[data-c="${voiceMsg}"] .cvvoice .small')?.textContent`);
   check(voiceMsg && /^0:(29|30|31)$/.test(len || ''), 'voice: sent, with its length', { voiceMsg, len });
+  // A short one to hear back before sending: Stoppen keeps it as a chip with a player.
+  await A.click('.cvf [data-a=voice]');
+  await A.until(`return !!document.querySelector('.cvctx .cvrec')`);
+  await sleep(2500);
+  await A.click('.cvctx [data-a=voicestop]');
+  check(await A.until(`return !!document.querySelector('.cvctx .cvpick ak-preview')`), 'voice: Stoppen keeps it with a player to hear it back');
+  await oneTransport(A, 'voice message before sending', '.cvctx .cvpick');
+  await A.click('.cvctx .cvpick [data-a=unpick]');
 
   // Bas opens and plays them, on the desk and on his phone.
   for (const w of [1440, 390]) {
@@ -72,11 +81,12 @@ export async function attachmentsJourney({ A, B, call, alg, song }) {
     check(await B.until(`const i=document.querySelector('dialog.mlb[open] .mlb-i');return i&&i.complete&&i.naturalWidth===640`, 8000), `${w}: the photo opens in the viewer, full size`);
     await B.ev(`document.querySelector('dialog.mlb[open] [data-m=lbclose]')?.click()||document.querySelector('dialog.mlb[open]')?.close()`);
     await B.until(`return !document.querySelector('dialog.mlb[open]')`);
-    const played = await B.ev(`const a=document.querySelector('li[data-c="${voiceMsg}"] .cvvoice audio');if(!a)return 'none';a.muted=true;try{await a.play()}catch(e){return 'play: '+e.message}
-      for(let i=0;i<40&&a.currentTime<1;i++)await new Promise(r=>setTimeout(r,100));a.pause();return a.currentTime`);
+    const played = await B.ev(`const b=document.querySelector('li[data-c="${voiceMsg}"] .cvvoice ak-preview button[data-listen]'),a=document.getElementById('recAudio');if(!b||!a)return 'none';a.muted=true;b.click();
+      for(let i=0;i<40&&a.currentTime<1;i++)await new Promise(r=>setTimeout(r,100));const t=a.currentTime;b.click();return t`);
     check(typeof played === 'number' && played >= 1, `${w}: Bas plays the voice message`, played);
     const fits = await B.ev(`const l=document.querySelector('li[data-c="${voiceMsg}"]');return l.scrollWidth<=l.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`);
     check(fits, `${w}: photo and voice message fit the screen`);
+    if (w === 1440) await oneTransport(B, 'voice message', `li[data-c="${voiceMsg}"] .cvvoice`);
     if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/attach-chat-${w}.png`);
   }
 

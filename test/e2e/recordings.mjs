@@ -13,6 +13,7 @@
 // usage: node test/e2e/recordings.mjs <baseURL> <invite1> <invite2> [screenshot dir] (or E2E_SHOTS)
 import { sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
+import { oneTransport } from './onetransport.mjs';
 const [BASE, INV1, INV2, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 const DAY = '2026-12-12';
 
@@ -981,6 +982,8 @@ try {
     await A.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(x=>x.textContent.includes('Knip aanpassen'))`);
     await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('Knip aanpassen')).click()`);
     check(await A.until(`const d=document.querySelector('dialog.knip');return d&&d.open&&d.querySelectorAll('.kn-grip').length===2&&d.querySelector('[data-k="e+"]')&&d.querySelector('#knSnap')&&d.querySelector('[data-k=pe]')`, 8000), 'K27: Knip aanpassen: the source zoomed on the take, two grips, ±1 s, Naar stilte, Overgang');
+    // Overgang plays on the one transport: it stops a take in the dock, and the dock stops it.
+    await oneTransport(A, 'Knip aanpassen → Overgang', 'dialog.knip [data-k=pe]', { playing: `const h=document.querySelector('dialog.knip .kn-head');return !!h&&!h.hidden` });
     const grip = await A.ev(`const r=document.querySelector('dialog.knip .kn-grip').getBoundingClientRect();return {w:r.width,h:r.height}`);
     check(grip.w >= 24 && grip.h >= 44, 'K27: the grips are big enough to hold', grip);
     const room = before && before.next_start ? before.next_start - before.chapter.end : 99;
