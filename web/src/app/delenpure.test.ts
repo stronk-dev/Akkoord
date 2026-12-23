@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage, type Dict } from './i18n.ts';
-import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime } from './delenpure.ts';
+import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime, roundText, roundResult } from './delenpure.ts';
 
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(`../../i18n/${l}.json`, import.meta.url), 'utf8'));
 const LOC = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', fr: 'fr-FR' } as const;
@@ -43,4 +43,35 @@ test('a set, a werklijst and a take: titles, days and counts, never song text', 
   assert.equal(listLine({ songs: 3 }, 'nl-NL'), 'Werklijst · 3 liedjes');
   assert.equal(takeLine({ title: 'Kadelicht', day: '2027-01-14' }, 'nl-NL'), 'Take Kadelicht · do 14 jan · Luister even');
   assert.equal(shareText('Werklijst · 3 liedjes', 'https://akkoord.voorbeeld/b/band/oefenen'), 'Werklijst · 3 liedjes → https://akkoord.voorbeeld/b/band/oefenen');
+});
+
+const ROUND = { title: 'Repetitie januari', deadline: '2026-12-27', options: [
+  { day: '2027-01-10', part: 'middag', letter: 'A' }, { day: '2027-01-11', part: 'avond', letter: 'B' }, { day: '2027-01-16', part: 'avond', letter: 'C' }, { day: '2027-01-24', part: 'middag', letter: 'D' }] };
+
+test('Datum prikken: the round text for the group app, golden in Dutch', () => {
+  useLanguage('nl', null);
+  assert.equal(roundText(ROUND, 'https://akkoord.example/prik/abc', 'nl-NL'), [
+    'Repetitie januari, welke dagen kun je?',
+    'A zo 10 jan middag',
+    'B ma 11 jan avond',
+    'C za 16 jan avond',
+    'D zo 24 jan middag',
+    'Graag vóór zo 27 dec. Geen antwoord telt niet mee.',
+    'Invullen kan ook hier → https://akkoord.example/prik/abc'].join('\n'));
+  assert.equal(roundResult(ROUND.options[0], 5, 6, 'nl-NL'), 'Het wordt zo 10 jan, middag. 5 van 6 kunnen.');
+});
+
+test('Datum prikken: the round text in en, de and fr carries the letters, the silence line and the link, never an ISO date', () => {
+  for (const l of ['en', 'de', 'fr'] as const) {
+    const c = cat(l);
+    useLanguage(l, c);
+    const text = roundText(ROUND, 'https://akkoord.example/prik/abc', LOC[l]);
+    const lines = text.split('\n');
+    assert.equal(lines.length, 7, text);
+    assert.ok(lines[1].startsWith('A ' + shortDay('2027-01-10', LOC[l])), text);
+    assert.ok(lines[5].endsWith(c['prik.silence']), text);
+    assert.ok(lines[6].endsWith('→ https://akkoord.example/prik/abc'), text);
+    assert.ok(!/\d{4}-\d{2}-\d{2}/.test(text), text);
+  }
+  useLanguage('nl', null);
 });

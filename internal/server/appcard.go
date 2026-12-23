@@ -28,6 +28,7 @@ var appCardKinds = []struct {
 	{regexp.MustCompile(`^/setlijsten/\d+$`), "set"},
 	{regexp.MustCompile(`^/oefenen$`), "werklijst"},
 	{regexp.MustCompile(`^/opnames/\d+(/[a-z]+)?$`), "take"},
+	{regexp.MustCompile(`^/prik/[A-Za-z0-9_-]+$`), "prik"},
 }
 
 // appCardText: per language, the title and description of each kind; "" is
@@ -39,6 +40,7 @@ var appCardText = map[string]map[string][2]string{
 		"set":       {"Een setlijst van je band · Akkoord", "Open de link om de setlijst te zien."},
 		"werklijst": {"Je werklijst · Akkoord", "Open de link om te zien wat je nog moet leren."},
 		"take":      {"Een opname van je band · Akkoord", "Open de link om de opname te beluisteren."},
+		"prik":      {"Datum prikken · Akkoord", "Open de link en vul in welke dagen je kunt."},
 	},
 	"en": {
 		"":          {"Akkoord", "Your band's place: songs, setlists, rehearsals and recordings."},
@@ -46,6 +48,7 @@ var appCardText = map[string]map[string][2]string{
 		"set":       {"A setlist from your band · Akkoord", "Open the link to see the setlist."},
 		"werklijst": {"Your practice list · Akkoord", "Open the link to see what you still need to learn."},
 		"take":      {"A recording from your band · Akkoord", "Open the link to listen to the recording."},
+		"prik":      {"Pick a date · Akkoord", "Open the link and fill in which days you can make."},
 	},
 	"de": {
 		"":          {"Akkoord", "Der Ort deiner Band: Songs, Setlisten, Proben und Aufnahmen."},
@@ -53,6 +56,7 @@ var appCardText = map[string]map[string][2]string{
 		"set":       {"Eine Setliste deiner Band · Akkoord", "Öffne den Link, um die Setliste zu sehen."},
 		"werklijst": {"Deine Übungsliste · Akkoord", "Öffne den Link, um zu sehen, was du noch lernen musst."},
 		"take":      {"Eine Aufnahme deiner Band · Akkoord", "Öffne den Link, um die Aufnahme anzuhören."},
+		"prik":      {"Termin finden · Akkoord", "Öffne den Link und trag ein, an welchen Tagen du kannst."},
 	},
 	"fr": {
 		"":          {"Akkoord", "L'espace de ton groupe : morceaux, setlists, répétitions et enregistrements."},
@@ -60,6 +64,7 @@ var appCardText = map[string]map[string][2]string{
 		"set":       {"Une setlist de ton groupe · Akkoord", "Ouvre le lien pour voir la setlist."},
 		"werklijst": {"Ta liste de travail · Akkoord", "Ouvre le lien pour voir ce qu'il te reste à apprendre."},
 		"take":      {"Un enregistrement de ton groupe · Akkoord", "Ouvre le lien pour écouter l'enregistrement."},
+		"prik":      {"Choisir une date · Akkoord", "Ouvre le lien et indique les jours où tu peux."},
 	},
 }
 
