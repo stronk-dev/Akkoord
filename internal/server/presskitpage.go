@@ -109,6 +109,7 @@ svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stro
  .plotsec{page-break-inside:auto}
  .plotsec .stage,.plotsec .front{max-width:12cm}
  .plotsec table,.contact{page-break-inside:avoid}
+ h2{page-break-after:avoid;break-after:avoid}
  .btn{border:0;padding:0;min-height:0}
 }
 </style></head>
