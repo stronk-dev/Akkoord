@@ -14,7 +14,7 @@ event_lineup gear_items hub_takes invites learn_lists media_nights members memor
 pot_entries settlements practice_log publish_batches recording_parts recording_policies recording_takes
 reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
-direct_agreements event_brief_links lesson_brief_links lesson_brief_practice lesson_brief_takes stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
+direct_agreements event_brief_links lesson_brief_links lesson_brief_takes stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
 workspace_photos band_questions media_public public_nights photo_asks photo_requests band_presskits
 share_intents
 `
@@ -53,9 +53,7 @@ var bandChildren = map[string]bandKey{
 	"begin_hidden":          {"member_id", "members", "id"},
 	"departure_items":       {"departure_id", "departures", "id"},
 	"ink":                   {"song_id", "songs", "id"},
-	"set_skips":             {"setlist_id", "setlists", "id"},
 	"ink_private":           {"song_id", "songs", "id"},
-	"ink_erased":            {"song_id", "songs", "id"},
 	"margin_notes":          {"song_id", "songs", "id"},
 	"join_requests":         {"invite_hash", "invites", "token_hash"},
 	"judge_progress":        {"member_id", "members", "id"},

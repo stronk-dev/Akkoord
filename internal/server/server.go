@@ -333,8 +333,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))
 	mux.Handle("PUT /api/ink/{song}/private", s.auth(s.putPrivateInk))
-	mux.Handle("GET /api/ink/{song}/erased", s.auth(s.getInkErased))
-	mux.Handle("POST /api/ink/{song}/erased/restore", s.auth(s.restoreInkErased))
 	mux.Handle("GET /api/margin/{song}", s.auth(s.getMargin))
 	mux.Handle("POST /api/margin/{song}", s.auth(s.addMargin))
 	mux.Handle("PUT /api/margin/{song}/{id}", s.auth(s.putMargin))
@@ -387,8 +385,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/setlists/{id}", s.auth(s.putSetlist))
 	mux.Handle("DELETE /api/setlists/{id}", s.auth(s.deleteSetlist))
 	mux.Handle("POST /api/setlists/{id}/seen", s.auth(s.seenSetlist))
-	mux.Handle("GET /api/setlists/{id}/skips", s.auth(s.setSkips))
-	mux.Handle("POST /api/setlists/{id}/skips", s.auth(s.postSetSkips))
 	// Begin hier (startbegin.go): Niet meer tonen per membership or per list
 	// without a band, Hulp's list to show again, and the marks the app reports.
 	mux.Handle("PUT /api/begin/hidden", s.auth(s.putBeginHidden))
@@ -424,8 +420,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/setlists/{id}/lesbrief", s.auth(s.lessonBriefs))
 	mux.Handle("POST /api/setlists/{id}/lesbrief", s.auth(s.createLessonBrief))
 	mux.Handle("PUT /api/setlists/{id}/lesbrief/{ref}", s.auth(s.putLessonGrips))
-	mux.Handle("PUT /api/setlists/{id}/lesbrief/{ref}/oefenen", s.auth(s.putLessonPractice))
-	mux.Handle("POST /api/setlists/{id}/lesbrief/voorbeeld", s.auth(s.previewLesson))
 	mux.Handle("DELETE /api/setlists/{id}/lesbrief/{ref}", s.auth(s.revokeLessonBrief))
 	mux.Handle("GET /api/stageplot", s.auth(s.getStagePlot))
 	mux.Handle("PUT /api/stageplot", s.auth(s.putStagePlot))
@@ -794,12 +788,11 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// admin.go) refuses every change; reads, playback, export and the
 		// person's own things (sign-in, settings, leaving) still work.
 		// A resting band (lineup.go) still takes its wake votes and the directory choice.
-		// Every read-only band keeps talking (tiers.go talkGate).
 		// A band moving to another server (moves.go) takes nothing at all,
 		// also no wake vote: it is writable on one server at a time.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !home {
 			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly &&
-				(bs.Reason == store.ReasonMove || !gateHas(wachtGate, r) && !gateHas(restGate, r) && !gateHas(talkGate, r)) {
+				(bs.Reason == store.ReasonMove || !gateHas(wachtGate, r) && !gateHas(restGate, r)) {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note, "move": bs.Move})
 				return
 			}

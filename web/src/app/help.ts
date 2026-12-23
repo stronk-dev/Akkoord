@@ -21,7 +21,6 @@
 // itself. A place whose container is gone simply shows no card; an empty
 // state follows the list that the page draws.
 import { app, api, esc, here, nav, on, tier, toast, type CtxItem } from './core.ts';
-import { bandMoving, bandReadonly } from './bandgate.ts';
 import { t, has } from './i18n.ts';
 import { icon } from './icons.ts';
 import { firstStepCss } from './firststep.ts';
@@ -78,14 +77,14 @@ const inKop = (sel: string): At => () => { const k = q(sel), r = k?.getBoundingC
 const SLOTS: Record<string, Slot> = {
   vandaag: { at: either(after('.jdwrap > .tkop'), top('.jdwrap')), head: inKop('#vToday .jdwrap > .tkop') },
   liedjes: { at: before('.slist .song-create'), head: inHead('#vSongs .slist > .song-create'), empty: () => shown(q('#sList .emptyl')),
-    first: () => bandReadonly() ? null : ({ label: '+ ' + t('songs.add'), run: click('#sAdd'), icon: 'plus' }) },
+    first: () => ({ label: '+ ' + t('songs.add'), run: click('#sAdd'), icon: 'plus' }) },
   // A desk: the sheet's toolbar is full; its ⋯ (#sInfo) carries Hoe werkt dit? (F23).
   liedje: { at: after('.song .sbar'), head: either(inHead('.song > .objhead .objrow'), inHead('.song .sbar')), more: moreAt('.song #sInfo'), quiet: () => document.body.classList.contains('np-open') || shown(document.getElementById('stage')) },
   oefenen: { at: after('.prwrap .prhead'), head: inHead('.prwrap > .prhead'), empty: () => shown(q('#prLijst')) && !!q('#prLijst .empty'),
     first: () => ({ label: t('help.firstSong'), run: () => nav('/liedjes'), icon: 'note' }) },
   grepen: { at: after('.gwrap .ghead'), head: inHead('.gwrap > .ghead') },
   setlijsten: { at: after('.slist > .set-create'), related: ['podium', 'samen'], empty: () => !!q('#lList > p.pad') && !q('#lList li'), // present, not shown: the card itself hides the line
-    first: () => bandReadonly() ? null : ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }),
+    first: () => ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }),
     // An open set on a phone: its own head row, else its ⋯ menu. The list beside it (a desk) or alone:
     // beside Nieuwe setlijst, as + Liedje on Liedjes (F23).
     head: either(inHead('#vSets .setl .objhead .objrow'), inHead('#vSets .slist > .set-create')) },
@@ -94,8 +93,7 @@ const SLOTS: Record<string, Slot> = {
   afspraak: { at: either(after('.afwrap[data-kind] > .objhead'), top('.afwrap[data-kind]')), head: either(inHead('.afwrap[data-kind] > .objhead .objrow'), inHead('.afwrap[data-kind] .afhead > .afacts')) },
   opnames: { at: top('.rlib'), head: inHead('.rlib .rsRecActions') },
   overleg: { at: after('.tkmain > header'), head: inHead('.tkmain > header'), empty: () => shown(q('.tkmain .cvempty')),
-    // Only with a composer on screen (S47: none while the band moves).
-    first: () => q('.tkmain textarea') && !bandMoving() ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
+    first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
   // Its own head (Band, Statistiek, Gespeeld markeren): at the end on a desk; on a phone, where Gespeeld
   // markeren has a line of its own, at the end of the title's line (F23).
   bandStatistiek: { at: top('#bStats'), head: () => wide() ? inHead('#bStats > .sthead')() : afterIn('#bStats > .sthead > .sp')() },
@@ -148,9 +146,7 @@ export function onShowMe(start: (chapter: number) => void) { startChapter = star
 
 interface Visit { key: string; place: Place; mode: Mode; auto: boolean; marked: boolean; userMode: boolean; showing: string;
   /** Closed: where the button stands (F22, UX §8): the head when it fits, else the place's ⋯ menu, else its own row. Decided once per width. */
-  where?: 'head' | 'menu' | 'none'; at?: number; tries?: number;
-  /** The ⋯ menu offered the button (S53): it stays there for this visit, so it never shows in both. */
-  pinned?: boolean }
+  where?: 'head' | 'menu' | 'none'; at?: number; tries?: number }
 let visit: Visit | null = null;
 let host: HTMLElement | null = null;
 
@@ -250,7 +246,7 @@ function sync() {
     // A page still settling (fonts, its list, the view switch) may not fit yet: look again twice.
     if (visit.where !== 'head' && head && (visit.tries ?? 0) < 2) {
       const v = visit; v.tries = (v.tries ?? 0) + 1;
-      setTimeout(() => { if (visit === v && v.where !== 'head' && v.mode === 'closed' && !v.pinned) { v.where = undefined; schedule() } }, 700);
+      setTimeout(() => { if (visit === v && v.where !== 'head' && v.mode === 'closed') { v.where = undefined; schedule() } }, 700);
     }
   }
   if (more) more.toggleAttribute('data-help', visit.where === 'menu');
@@ -292,12 +288,8 @@ function fits([parent, ref]: [Element, Node | null]): string {
 }
 /** The ⋯ menu's item (objectpage.ts asks it when the menu opens). */
 export function helpMenuItem(): CtxItem | null {
-  // Decide once more as the menu opens (S53): a head that settled since (fonts, the status chip) may
-  // hold the button by now, and then the menu offers no second door beside it.
-  if (visit?.where === 'menu' && visit.mode === 'closed' && !visit.pinned) { visit.where = undefined; sync() }
   const v = visit, more = menuButton(v?.place);
   if (!v || v.where !== 'menu' || !more?.hasAttribute('data-help')) return null;
-  v.pinned = true;
   return { label: t('help.button'), icon: 'info', run: () => { v.mode = 'open'; v.userMode = true; v.where = undefined; sync(); draw(v, true) } };
 }
 

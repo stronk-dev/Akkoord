@@ -16,10 +16,6 @@ export interface Commitment {
   setlist?: number; setlist_name?: string;
   /** A voorstel or optie whose day part you have not answered yet. */
   waits?: boolean;
-  /** That band takes no changes now (the start page sets it on a date that waits; S49). */
-  readonly?: boolean;
-  /** Under way: the clock time it began (the start page sets it, S60). */
-  since?: string;
 }
 export type AgendaAsk = Pick<Commitment, 'id' | 'day' | 'part' | 'kind' | 'start' | 'band' | 'slug'>;
 export function agendaAnswerPath(e: AgendaAsk) {

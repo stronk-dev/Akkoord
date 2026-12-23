@@ -240,9 +240,9 @@ export const JOURNEYS = c => {
     // U96 (the Spoor): a glance at the band's loop on opening Akkoord; the next step is one tap away.
     J('lid-loop-next', 'lid', 'weekly', 'phone', "Where is the band in its loop, and what is my next step? (U96; on Band → Overzicht since P0-24)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → Muziek maken → Jouw volgende stap', act: true,
       steps: [nav('band')], goal: '#wLoop .lpcall .lpgo' }),
-    J('lid-status-why', 'lid', 'weekly', 'phone', 'Why is this song on Klaar, and was that set by hand? (P0-24: the status works itself out)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Liedjes → the row\'s ⋯ (Status first) → the line under the choices',
-      steps: [...songs, tap('#sList [data-song-menu]')], goal: { t: '^(Vanzelf|Met de hand)', in: '.pop', sel: '.ctxi' },
-      trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [tap('#sList [data-song-menu]')] } }),
+    J('lid-status-why', 'lid', 'weekly', 'phone', 'Why is this song on Klaar, and was that set by hand? (P0-24: the status works itself out)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Liedjes → the row\'s status word → the line under the choices',
+      steps: [...songs, tap('#sList .sl-meta .stw')], goal: { t: '^(Vanzelf|Met de hand)', in: '.pop', sel: '.ctxi' },
+      trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [tap('#sList .sl-meta .stw')] } }),
     J('lid-first', 'lid', 'daily', 'phone', 'What needs me first today? (U58)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Vandaag → the largest tile (master)',
       steps: [nav('vandaag')], goal: '#jdTiles>[data-master]' }),
     // J44: what waits for you comes first (UX §4af): a tile of his (a vote, his next step) in view on opening.
@@ -256,11 +256,6 @@ export const JOURNEYS = c => {
     // E13 (leader 22 Dec, "Kan en Kan niet in de melding"): the ask answers where it arrives, outside the app.
     J('passief-antwoord-push', 'lid', 'weekly', 'phone', 'Answer a date ask from the notification itself, without opening the app (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the notification → Kan or Kan niet (Misschien: a tap on it opens the day sheet)',
       noPath: 'a notification button is outside any page; covered by notify.mjs: 1 tap (Kan in the pushed notification), the service worker answers with the device\'s session' }),
-    // G22 (leader 23 Dec, I21): the date and the vote answer from the group chat's link, signed out.
-    J('passief-kom-je-groepslink', 'lid', 'weekly', 'phone', 'Say whether I come from the link in the group chat, signed out (G22)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the group chat → the date\'s link → Kan, Misschien or Kan niet on my row',
-      noPath: 'the link is opened from the group chat, outside the app shell; covered by groepslink.mjs: 1 tap from the chat to the page, 1 tap on the answer, no sign-in or name question' }),
-    J('passief-stemmen-groepslink', 'lid', 'monthly', 'phone', 'Vote on a song proposal from the link in the group chat, signed out (G22)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the group chat → the proposal\'s link → Ja, Nee or Maakt niet uit on my row',
-      noPath: 'the link is opened from the group chat, outside the app shell; covered by groepslink.mjs: 1 tap from the chat to the page, 1 tap on the vote' }),
     J('stil-antwoord-mail', 'lid', 'weekly', 'phone', 'Answer a date ask from the mail, signed out (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the mail → Kan or Kan niet → the question → the button (Toch anders on the confirmation)',
       noPath: 'e-mail is off on this server (no relay configured); covered by buiten.mjs: the link in the mail, then 1 tap on the question page (a link scanner never answers)' }),
     // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie komt er?.
@@ -513,7 +508,7 @@ export const JOURNEYS = c => {
     // J08 (DESIGN §10 Attachments): after the rehearsal a member sends a photo and a voice message in the
     // band chat instead of the group app. The photo button sits in the composer; the act is the pick.
     J('lid-foto-in-gesprek', 'lid', 'weekly', 'phone', 'Send a photo or a voice message in the band chat after the rehearsal (J08)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3, home: 'Overleg → Algemeen → the photo button or the microphone in the composer', act: true,
-      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('.cvf [data-a=attmenu]', { vp: 390, opener: true })], goal: '.cvf [data-a=attpic], .pop [role=menuitem]' }), // S48: on a phone the photo sits under +
+      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' })], goal: '.cvf [data-a=attpic]' }),
     // Hernoemen and Archiveren sit in the channel's ⋯ (U83), out of the way of reading and writing.
     J('lid-channel-rename', 'lid', 'rare', 'desk', 'Rename a channel (U83)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Overleg → the channel → ⋯ → Hernoemen (Overleg lands on the Inbox, U99c)', act: true,
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('[data-a=chmore]'), menu('Hernoemen')], goal: '.tkask input' }),
@@ -601,7 +596,7 @@ export const JOURNEYS = c => {
       trigger: { kind: 'looking back through Opnames', path: '/opnames', steps: [type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })] } }),
     // K27, moment 1 (glance, phone): a phone idea goes under a song from Jams en losse stukken, one tap from Opnames.
     J('lid-idea-to-song', 'lid', 'weekly', 'phone', 'Put my phone idea under a song (K27)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Opnames → Jams en losse stukken → Bij een liedje', act: true,
-      steps: [nav('opnames'), tap('.view.active [data-oscope=loose]')], goal: `.view.active [data-lsong="${c.idea}"]` }),
+      steps: [nav('opnames')], goal: `.view.active [data-lsong="${c.idea}"]` }),
     // K27, moment 4 (desk): a take ends 20 s early: from the take itself, ⋯ → Knip aanpassen (the uploader's).
     // From either list the owner first identifies the take. The row menu keeps editing distinct from listening.
     J('lid-fix-cut', 'lid', 'monthly', 'desk', 'Fix a take that ends 20 s early (K27)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Opnames → Liedjes → the song → the take\'s ⋯ → Knip aanpassen', act: true,
@@ -636,7 +631,7 @@ export const JOURNEYS = c => {
     // J69 (leader, 20 Dec): a piece cut from a session that belongs to no song is a jam, kept by its name.
     J('lid-find-jam', 'lid', 'monthly', 'phone', 'Hear the jam we kept from that session (J69)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, budget: 3,
       home: 'Opnames → Jams en losse stukken → play (or search its name)', act: true,
-      steps: [nav('opnames'), tap('.view.active [data-oscope=loose]')], goal: `.view.active [data-loose="${c.jam}"] [data-lplay]` }),
+      steps: [nav('opnames')], goal: `.view.active [data-loose="${c.jam}"] [data-lplay]` }),
     // Overleg always lands on the Inbox (U99c), unread conversations on top; Vandaag's
     // Wie schreef me tile links to the same Inbox (U70).
     J('lid-wat-is-open', 'lid', 'weekly', 'phone', 'Find the open proposal waiting for my vote', {
@@ -766,7 +761,7 @@ export const JOURNEYS = c => {
     J('lid-offline', 'lid', 'rare', 'phone', 'Keep the songs on this phone for offline', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Dit apparaat',
       steps: inst('dit-apparaat'), goal: '[data-row=offline]' }),
     // P58: the pen draws on the sheet with 0 taps (pen.mjs); switching that off, or the two-finger undo, is a rare setting.
-    J('lid-pen', 'lid', 'rare', 'desk', 'Stop the pen drawing right away (Pen settings)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Weergave → Pen (once a pen touched this device)', act: true, prep: c.penSeen,
+    J('lid-pen', 'lid', 'rare', 'desk', 'Stop the pen drawing right away (Pen settings)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Weergave → Pen', act: true,
       steps: inst('weergave', 'f-penDraw'), goal: '[data-set=penDraw]' }),
     J('lid-video-zuinig', 'lid', 'rare', 'phone', 'Prefer smaller session videos on this phone', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Luisteren → Zuinig afspelen', act: true,
@@ -989,11 +984,10 @@ export const JOURNEYS = c => {
       goal: '#inspB ul.hist [data-r]' }),
     J('lid-songstatus', 'lid', 'weekly', 'desk', 'Mark a song ready (status)', { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Status', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sState,.view.active .objhead [data-objchip]' }),
-    // U93: the status choice from a Liedjes row, without opening the song. Since S53 the row's ⋯ (Status
-    // first): the status word on the row is a quiet label, as the status works itself out (P0-24).
-    J('lid-songstatus-row', 'lid', 'weekly', 'phone', 'Set a song\'s status from the list (U93)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Liedjes → the row\'s ⋯ → Status', act: true,
-      steps: [...songs, tap('#sList [data-song-menu]')], goal: { t: '^Klaar', in: '.pop', sel: '[role=menuitem]' },
-      trigger: { kind: 'Liedjes (already open)', path: '/liedjes', steps: [tap('#sList [data-song-menu]')] } }),
+    // U93: the status word on a Liedjes row opens the status choice (a sheet on a phone), without opening the song.
+    J('lid-songstatus-row', 'lid', 'weekly', 'phone', 'Set a song\'s status from the list (U93)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Liedjes → the status word on the row', act: true,
+      steps: [...songs, tap('#sList button[data-k] .stw')], goal: { t: '^Klaar', in: '.pop', sel: '[role=menuitem]' },
+      trigger: { kind: 'Liedjes (already open)', path: '/liedjes', steps: [tap('#sList button[data-k] .stw')] } }),
     // U77: Finn plays drums (Ik → Profiel). From the list, the row menu starts with the status (one tap) and
     // leads with playing; grips and the tuner fold under Meer for him.
     J('drummer-status', 'moderator', 'weekly', 'phone', 'A drummer sets a song to Suggestie from the list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Song row menu → Status (song page: the status chip)', act: true,
@@ -1215,8 +1209,8 @@ export const JOURNEYS = c => {
     // The goal is the Gesprek itself (its header and composer), not a list that might hold one.
     J('lid-dm', 'lid', 'monthly', 'phone', 'Message one bandmate privately ("neem jij de DI-box mee?")', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: "Band → Leden → the bandmate's card → Bericht (also Wie leest mee in a channel)",
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Sanne', { sel: '[data-person]' }), T('^Bericht\\b', { in: '#inspB', sel: 'button' })],
-      // J40: from Overleg, where messages are read: + in the Inbox header lists the bandmates at every width (S48).
-      alts: [[nav('overleg'), tap('#tkInboxAdd', { opener: true }), tap({ t: 'Sanne', in: '.pop', sel: '[role=menuitem]' })],
+      // J40: from Overleg, where messages are read: + (Bericht aan een bandlid from 701 px) lists the bandmates.
+      alts: [[nav('overleg'), tap('#tkInboxAdd', { vp: 390, opener: true }), tap('#talkIndex [data-dmpick]', { vp: 1440, opener: true }), tap({ t: 'Sanne', in: '.pop', sel: '[role=menuitem]' })],
         [nav('band'), T('Sanne', { in: '#bGallery', sel: '.mcard' }), T('^Bericht\\b', { in: '#inspB', sel: 'button' })]],
       goal: '#vTalk .tkdirect' }),
     J('lid-crewtasks', 'lid', 'monthly', 'phone', 'My tasks at gigs', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 4, home: 'Vandaag → Te doen',
@@ -1441,11 +1435,6 @@ export const JOURNEYS = c => {
     J('leider-lesbrief', 'leider', 'rare', 'desk', 'Make a Lesbrief link for pupils', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Setlijst → Meer → Lesbrief… (phone: ⋯ → Lesbrief, U89)', act: true,
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore],
       goal: { t: '^Lesbrief', sel: '[data-a=lesbrief],.pop [role=menuitem]' } }),
-    // H21: from the panel, an assignment for the next lesson and the page as pupils see it (H20 budget: four from the panel, the take a pick).
-    J('leider-oefenlijst', 'leider', 'weekly', 'desk', 'Set what the pupils practise for the next lesson and see the page as they will', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 8,
-      home: 'Setlijst → Meer → Lesbrief… → Opdracht toevoegen → Zo zien leerlingen het', act: true,
-      steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore, T('^Lesbrief', { sel: '[data-a=lesbrief],.pop [role=menuitem]' }), tap('#lbPanel [data-b=addtask]'), tap('#lbPanel [data-b=preview]')],
-      goal: '#lbPreview:not([hidden])' }),
     J('leider-welke-set', 'leider', 'weekly', 'desk', 'Which set fits the next show? Compare its tempo outline with the others', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Setlijsten → Eerstvolgende setlijst',
       steps: [nav('setlijsten', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=sets]', { vp: 390 })],
@@ -1666,12 +1655,11 @@ export const JOURNEYS = c => {
       noPath: 'the install row appears only when the browser offers installation, which a headless browser never does (not measured)' }),
     J('new-start', 'nieuw', 'once', 'phone', 'Open Vandaag when I start the app', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '`/` is Vandaag (designed, no setting)',
       steps: [], goal: '#vToday' }),
-    // U80, G24: the first planner visit opens on the month and the list beside
-    // it, where a row that waits for my answer is outlined and says so; no
-    // change list on a first visit.
-    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Agenda (Maand on a phone) → the list: the row marked Jouw antwoord ontbreekt (no change list on a first visit)',
+    // U80: the first planner visit opens on the month and "Nog jouw antwoord",
+    // not on a change list or the roles block (both start folded or absent).
+    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Agenda (Maand on a phone) → Nog jouw antwoord (no change list on a first visit)',
       // On a phone the Planner is Agenda → Maand (U85).
-      steps: [...month], goal: '#plList .plrow.asks .plans [data-ans=kan]' }),
+      steps: [...month], goal: '#plAsk [data-askday]' }),
 
     // ---------------- a newcomer from the invite link (Mila, U79) ----------------
     // The fixture follows a fresh invite link and checks that it lands on
@@ -2071,6 +2059,7 @@ export const JOURNEYS = c => {
     J('docent-binnen', 'leerling', 'weekly', 'phone', "The teacher's link from WhatsApp: what to practise for the next lesson, with the take to play along (H21)", {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, who: 'R16',
       home: '/lesbrief/{token} → Oefenen voor de volgende les (the teacher\'s practice list and play-along takes)',
+      gap: 'H21: the lesbrief link has the set and times, no practice list for the next lesson',
       start: c.lesbrief || '/lesbrief/none', steps: [], goal: see('^Oefenen voor', { sel: 'h2,h3,h4,summary,b,strong,dt' }) }),
 
     // ---------------- while playing: hands-free (K20) ----------------
@@ -2103,7 +2092,7 @@ export const JOURNEYS = c => {
       goal: '#stageSrc:not([hidden]) [data-ss=play][data-on=true]' }),
     // E35 (22 Dec): someone picks the next song and wants everyone on it, then each reads on their own (no session).
     // From the song: Samen → Deel dit nummer (a phone's song header has no Samen without a session: ⋯ → Deel dit nummer);
-    // on Podium: Meer → Dit liedje → Deel dit nummer (S51: Meer at every width).
+    // on Podium: Dit liedje → Deel dit nummer (Meer first on a phone).
     // followset.mjs (songchoice.mjs) checks that it opens on the other device and that nobody follows afterwards.
     J('leider-deel-nummer', 'leider', 'weekly', 'desk', 'Get the band on the song I picked, then let everyone read on their own (Deel dit nummer)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2,
       home: 'the song → Samen → Deel dit nummer (phone: ⋯ → Deel dit nummer); Podium → Dit liedje → Deel dit nummer', act: true,

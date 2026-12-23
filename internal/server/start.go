@@ -373,22 +373,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 				if e.State == "geschrapt" {
 					continue
 				}
-				// Begun: no Kom je? any more; past its window it leaves Straks (S60).
-				if !nextNow(&e, now) {
-					o.agenda = append(o.agenda, e)
-					if d := startDays(e.Day, now); d < ribbonDays {
-						o.Ribbon = append(o.Ribbon, startDay{MyEvent: e, Mark: ribbonMark(e)})
-					}
-					continue
-				}
 				if len(o.Next) < 3 {
-					if e.Waits {
-						for _, b := range bands {
-							if b.Slug == e.Slug {
-								e.ReadOnly = s.st.BandStatusOf(ctx, b.ID).State == "readonly"
-							}
-						}
-					}
 					o.Next = append(o.Next, e)
 				}
 				o.agenda = append(o.agenda, e)
@@ -477,7 +462,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	// it is one of the band's gigs within a week; computed by the band route
 	// (bandoverzicht.go) through the same gates.
 	if len(out.Next) > 0 {
-		if e := out.Next[0]; startReadyFor(e, now) {
+		if e := out.Next[0]; e.Source == "" && e.Kind == "optreden" && store.Full(e.Tier) && startDays(e.Day, now) <= 7 {
 			var k struct {
 				Ready *store.Readiness `json:"ready"`
 			}
@@ -772,9 +757,9 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 			todo(startTodo{Kind: "spotify", Icon: "link", Title: "Spotify opnieuw koppelen", Hint: "Je koppeling loopt af op " + dayNL(exp.Format("2006-01-02"), now) + ".", Href: "/ik/instellingen#diensten"})
 		}
 	}
-	// The first lid's one-time admin offer (a fresh server's setup link) is the
-	// operator's once-only act, not band life: Ik → Account holds it (DESIGN §6.4
-	// Bootstrap), and Vandaag no longer asks it of the band's founder.
+	if s.st.AdminOffer(r.Context(), me.Account) {
+		todo(startTodo{Kind: "admin_offer", Icon: "lock", Title: "Beheerder worden van deze server", Hint: "Eenmalig aanbod · Ik → Instellingen → Account", Href: "/ik/instellingen#aAdmin"})
+	}
 	var contacts struct {
 		Incoming []json.RawMessage `json:"incoming"`
 	}
@@ -1255,9 +1240,7 @@ func (t startThread) open() bool {
 	case t.Kind == "topic", t.Closed != 0:
 		return false
 	}
-	// Silence counts nothing (23 Dec 2026): a song proposal takes votes
-	// until someone carries it out or closes it, whatever its standing.
-	return true
+	return t.Result != "aangenomen" && t.Result != "verworpen"
 }
 
 func (t startThread) voted(member int64) bool {
@@ -1597,9 +1580,7 @@ func (s *server) startSummary(out *startOut, now time.Time, nameOf func(string) 
 		d := dayNL(e.Day, now)
 		if d == "vandaag" || d == "morgen" {
 			lead = strings.ToUpper(d[:1]) + d[1:]
-			if e.Since != "" {
-				lead = "Sinds " + e.Since // under way (S60)
-			} else if e.Start != "" {
+			if e.Start != "" {
 				lead += " " + e.Start
 			}
 			switch e.Kind {

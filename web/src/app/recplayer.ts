@@ -8,8 +8,8 @@ import { t as pubText } from './i18n.ts';
 // Times are always on the recording's own timeline. When the band made a
 // condensed version ("ingekorte versie") and "Alles afspelen" is off, the
 // element plays that smaller file and positions are mapped through its cuts.
-// Otherwise it plays the server's light loudness-normalised proxy when there
-// is one and the recording is normalised (Bewerken → Niveau), else the
+// Otherwise, with "Genormaliseerd" on (the default), it plays the server's
+// light loudness-normalised proxy when there is one; "Origineel" plays the
 // uploaded file. Skips are jumped over (also skips made after the condensed
 // version), a loop (A–B) wraps around, and "until" stops at the end of a
 // chapter. An audition plan plays a few seconds before and after a cut.
@@ -166,8 +166,7 @@ let speed = 1;
 let practice: ReturnType<typeof playbackPrefs> | undefined;
 let speedScope = '';
 let playingSet = false;
-// Listening always follows the recording's own level (Bewerken → Niveau); the per-listener toggle is gone (S54).
-const norm = true;
+let norm = load('akkoord.rec.norm', true);
 let loop: Range | null = null;
 let bound: Span | null = null; // one chapter (or a song's span) is the context: playback stops at its end
 let plan: Span[] | null = null, planIdx = 0; // audition: play these in turn, then stop
@@ -252,6 +251,7 @@ export const recordingSpeed = () => speed;
 export const playSpeed = () => follow ? follow.speed() : recordingSpeed();
 export const currentLoop = () => follow ? follow.loop() : loop;
 export const usesShort = () => shortOn;
+export const normOn = () => norm;
 /** What the element plays: the condensed version, the server's proxy or the original. */
 export const source = () => src;
 export const auditioning = () => !!plan;
@@ -469,6 +469,13 @@ export function setEditMode(m: 'all' | 'band' | null) {
   emit('state');
 }
 export const editMode = () => edit;
+/** Normalise for listening (the listener's choice; the recording's own setting still decides). Off: the original as it is. */
+export function setNorm(v: boolean) {
+  norm = v; store('akkoord.rec.norm', v);
+  if (rec && wantSrc(rec)) setSrc(pos());
+  graph(); applyGain();
+  emit('state');
+}
 /** J/K/L: play at rate until K (null) or a pause; does not change the chosen speed. */
 export function shuttleTo(rate: number | null) {
   shuttleRate = rate && rate !== 1 ? rate : null;
@@ -776,9 +783,9 @@ function drawMini() {
   const q = qi >= 0 && queue.length > 1;
   el.setAttribute('aria-label', follow ? uiText('uiOpnames.meespelen') : preview ? 'Fragment' : uiText('uiOpnames.opnameSpeelt'));
   const focus = el.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.m : '';
-  el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="${uiAttribute('firstmovie.prev')}" data-tip="${uiAttribute('uiOpnames.vorigeInDeRij')}"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="${uiAttribute('uiOpnames.n15SecondenTerug')}" data-tip="${uiAttribute('uiOpnames.n15SecondenTerug')}">${icon('rew')}<small>15</small></button>`}
+  el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="${uiAttribute('firstmovie.prev')}" data-tip="${uiAttribute('uiOpnames.vorigeInDeRij')}"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="${uiAttribute('uiOpnames.n5SecondenTerug2')}" data-tip="${uiAttribute('uiOpnames.n5SecondenTerug2')}">${icon('back5')}</button>`}
     <button class="sm pri" data-m="play" aria-label="${uiAttribute('uiOpnames.afspelenOfPauzeren')}">${icon(isPlaying() ? 'pause' : 'play')}</button>
-    ${q ? `<button class="sm" data-m="qnext" aria-label="${uiAttribute('firstmovie.next')}" data-tip="${uiAttribute('uiOpnames.volgendeInDeRij')}"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="${uiAttribute('uiOpnames.n15SecondenVooruit')}" data-tip="${uiAttribute('uiOpnames.n15SecondenVooruit')}">${icon('ffw')}<small>15</small></button>`}
+    ${q ? `<button class="sm" data-m="qnext" aria-label="${uiAttribute('firstmovie.next')}" data-tip="${uiAttribute('uiOpnames.volgendeInDeRij')}"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
     ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="${uiAttribute('uiOpnames.naarDeOpname')}">` : '<span class="rmt">'}${follow ? `<span class="rmvia small">${esc(follow.source())}</span>` : preview ? `<span class="rmvia small">${esc(preview.context)}</span>` : qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || uiText('firstcard.recording'))}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
     ${qi >= 0 || follow ? pitchSlot() : ''}
     ${follow ? follow.volume() : volHtml({ kind: 'pop' })}
@@ -815,7 +822,6 @@ const CSS = `
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px 12px}
 #recMini [data-pitch]{max-width:108px;min-height:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 @media(max-width:500px){#recMini [data-pitch]{max-width:80px}}
-#recMini :is([data-m=back],[data-m=fwd]){display:inline-flex;align-items:center;gap:2px}#recMini :is([data-m=back],[data-m=fwd]) small{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
 #recMini .vc .vc-b{border:0;background:none;color:var(--mut)}#recMini .vc .vc-b:hover{color:var(--ink)}
@@ -843,8 +849,8 @@ export function initPlayer() {
     const m = b.dataset.m;
     if (m === 'open') return; // an in-app link: the router opens the recording, the player keeps playing
     if (m === 'play') toggle();
-    if (m === 'back') skipBy(-15); // one skip size in every recording player (±15)
-    if (m === 'fwd') skipBy(15);
+    if (m === 'back') skipBy(-5);
+    if (m === 'fwd') skipBy(5);
     if (m === 'x') closePlayer();
     if (m === 'qprev') queueStep(-1);
     if (m === 'qnext') queueStep(1);

@@ -1,5 +1,4 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
-import { bandReadonly } from './bandgate.ts';
 import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type Commitment } from './destinations.ts';
 // One person, several bands (docs/BANDS.md): the band chip in the top bar and
 // its menu, switching (a full page load into /b/{slug}/…), starting a band,
@@ -73,8 +72,7 @@ function style() { if (styled) return; styled = true; const s = document.createE
 export const bands = (): MyBand[] => app.me?.bands ?? [];
 export const otherBands = () => bands().filter(b => b.slug !== band());
 /** Bands a song may be copied to: where I see songs (lid or invaller; the server checks too). */
-export const copyTargets = () => bandReadonly() ? [] : otherBands() // the copy is made from this band, refused while it is read-only (S47)
-  .filter(b => !b.tier || b.tier === 'lid' || b.tier === 'invaller');
+export const copyTargets = () => otherBands().filter(b => !b.tier || b.tier === 'lid' || b.tier === 'invaller');
 const mark = (b: MyBand, s = 22) => b.logo
   ? `<img class="bmark" src="/api/b/${esc(b.slug)}/band/logo?v=${b.logo}" alt="" style="--s:${s}px">`
   : `<span class="bmark" style="--s:${s}px" aria-hidden="true">${esc((b.name.trim()[0] ?? '?').toLocaleUpperCase('nl'))}</span>`;
@@ -390,15 +388,14 @@ async function rightsOnce(): Promise<boolean> {
 }
 export { rightsOnce };
 
-/** Naar een andere band… (S53): the one way a band song goes to another band. A copy of its own
- *  for each band where you are lid or invaller, and, on the song page, showing the band's version
- *  in a space you share with another band (space). Empty when neither applies. */
-export function otherBandSub(songId: number, space?: () => void): CtxItem[] {
+/** Menu items "Kopie naar <band>" for a band song. */
+export function copyItems(songId: number): CtxItem[] {
+  return copyTargets().map(b => ({ label: `${uiText('uiBand.kopieNaar')} ${b.name}`, icon: 'copy', hint: uiText('uiBand.eenEigenKopieMetEigen'), run: () => copySong(songId, b) }));
+}
+/** "Kopie naar ▸ <band>" for a song's context menu (a submenu), or nothing with one band. */
+export function copyMenu(songId: number): CtxItem[] {
   const o = copyTargets();
-  const out: CtxItem[] = o.length ? [{ label: uiText('uiBand.eenEigenKopieVoor') }, ...o.map(b => ({ label: b.name, lead: mark(b, 20), hint: uiText('uiBand.eenEigenKopieMetEigen'), run: () => copySong(songId, b) }))] : [];
-  // Its own heading, so the space never reads as one more copy.
-  if (space) out.push(...(out.length ? [{ label: uiText('uiLiedjes.zonderKopie') }] : []), { label: uiText('uiLiedjes.inEenGedeeldeRuimte'), icon: 'space', hint: uiText('uiLiedjes.inEenGedeeldeRuimteHint'), run: space });
-  return out;
+  return o.length ? [{ label: uiText('uiBand.kopieNaar'), icon: 'copy', sub: [{ label: uiText('uiBand.eenEigenKopieVoor') }, ...o.map(b => ({ label: b.name, lead: mark(b, 20), run: () => copySong(songId, b) }))] }] : [];
 }
 async function copySong(id: number, to: MyBand) {
   if (!(await rightsOnce())) return;

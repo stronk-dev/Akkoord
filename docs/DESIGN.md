@@ -266,42 +266,9 @@ readers.
   the band's margin when there is room beside its lines, else a lock marker
   beside its first line. *Eigen kanttekeningen tonen op dit scherm* hides
   them on this device.
-### 4d-bis. The band ink layer's history (S59, band leader 23 Dec 2026)
-
-The band layer (`ink` layer 0) is one whole-layer save without revisions, so a
-mark gummed by mistake was gone after a reload and missing from every print
-after it (J11 decision 3).
-
-- **Drawers.** Each band stroke carries `a`, the member who drew it. The store
-  stamps it on every save (`store/inkerased.go` `stampBandInk`): kept from the
-  stored stroke, else from the history when the stroke comes back, else the
-  saver; a client's own `a` is dropped (`server/ink.go` `readStrokes`). A
-  stroke from before has none and counts as someone else's. A member's own and
-  private layers carry none. A leaver's part given to the band layer is stamped
-  with them; a member merge moves `a` and the history to the remaining seat;
-  the band bundle writes drawers as person keys and an import reads them back
-  as its own seats (`MapInkAuthors`).
-- **Kept.** A save that removes strokes of others puts each into `ink_erased`
-  (migration 0258: song, stroke id and JSON, drawer, who gummed, when in ms;
-  band-scoped through the song) and answers with `erased: [{author, name, n,
-  ids, at}]`, one entry per drawer. Your own strokes go as before.
-- **Back.** The toast's *Ongedaan maken* and Geschiedenis's *Terugzetten* both
-  call `POST /api/ink/{song}/erased/restore {ids}`: the strokes go back on the
-  band layer with their drawer (skipped when already there or no longer kept),
-  leave the history, and the layer's rev moves, so open pages reload it on the
-  `ink` live topic. Re-adding a kept stroke through a save (the pen's own undo)
-  does the same. `GET /api/ink/{song}/erased` lists the last 30 days, newest
-  first, one entry per drawer and run of saves by the same eraser (within two
-  minutes, `InkEraseRun`: gumming three marks is three saves). The toast
-  likewise adds up the saves of one gesture while it is up, and its *Ongedaan
-  maken* restores them all.
-- **Forgotten.** The minute sweep (`PurgeInkErased`, with the other purges in
-  `runInvallerSweep`) deletes rows older than 30 days (`store.InkErasedKeep`).
-  Deleting the song deletes them.
-
 ### 4e. Derived song status (22 Dec 2026, migration 0231)
 A band need not keep Akkoord up to date to play. A song's status in the loop works itself out from what the band did (`store/songstatus.go`):
-- **Klaar** once the band played it at a gig: an *optreden* entry in the Gespeeld log (§9, *Played log*), or a confirmed gig in the past whose setlist holds the song and that has no log entry (an entry, when there is one, says what was played); a song skipped at that gig on Podium (`set_skips`, S55) does not count.
+- **Klaar** once the band played it at a gig: an *optreden* entry in the Gespeeld log (§9, *Played log*), or a confirmed gig in the past whose setlist holds the song and that has no log entry (an entry, when there is one, says what was played).
 - **Instuderen** (code `oefenen`) while it is on a set and not played at a gig: the setlist of a date to come that is not cancelled, or of a rehearsal or studio day that took place.
 - **Uitzoeken** otherwise.
 - **Suggestie** (an open proposal, §10) and **Niet meer** (the band stopped) are decisions: never derived, and derivation never touches them. Versions count for their song.
@@ -1624,7 +1591,6 @@ Display and music settings (instrument, hand, dot labels, sheet, chords, stage, 
 - **First contact** for a login (base unknown): an account without settings (rev 0) is seeded from this device's cache (the migration from per-device settings); an account that has settings wins and the device adopts them. Another login on the device starts over.
 - **Other devices.** A save publishes live topic `settings`; the member's other open pages pull at once, hidden pages pull when they become visible.
 - **Device overrides.** Screen-dependent settings (diagram size, text size, max pages, columns, stage layout and letters, theme) and the embedded players switch can be marked *alleen op dit apparaat*: the value then lives in `akkoord.settings.device` only and wins over the account's; unmarking falls back to the account. Panel widths (`akkoord.widths`) are always per device.
-- **The planner's filter** (G24) is one account key, `planFilter`: per band id `{min, roles, parts}`, the person's own view of Maand (never seen by others). The page cleans it against the band on read (unknown roles dropped, `min` clamped, at least one day part), so a left member or a renamed role never breaks it.
 
 ### Shared band session
 
@@ -1890,7 +1856,7 @@ The client previews the next gig and the current member's open work in *Voorstel
   - **Limits.** A failed write stops capture. Pending bytes are then volatile until downloaded. Contiguous ranges can be rescued separately. A gap or missing stop never produces an apparently complete take. A local copy survives sign-out, but only the same account and band membership can recover through the app. Storage is browser-profile local and unencrypted. Clearing site data, eviction or a lost device can destroy the copy.
   - **Tonight's night:** started from tonight's form (its day is the session day, until 04:00 the evening before, or the calendar day) with no event picked by hand, the create carries `started` (the browser's wall clock, `YYYY-MM-DDTHH:MM`) and the server puts it on the session day's optie or bevestigd event whose start (else its part: middag 14:00, avond 20:00; a start before 04:00 counts as after midnight) is nearest (`store.PickEvent`), else on the plain session day; so its *Foto/video* shots land in that event's album. An uploaded file keeps its own date. MediaRecorder WebM has no duration in its header (`Infinity` in Chrome); the duration comes from the recorder and seeking works over Range.
 - **Listening volume** (`web/src/app/listen.ts`, math in `web/src/music/volume.ts`, pure, tested; 16 Dec 2026). One volume per device (`localStorage` `akkoord.listen` `{v, m}`: 0..2 and muted), shared by every player of band audio; the metronome's click keeps its own. All of it plays in one shared `AudioContext`: element → its one `MediaElementSource` (made once per element, kept in a `WeakMap` and reused) → the player's own chain (the recording's levels below; a stem's gain) → the **master gain** → destination. Above 100 % a limiter (`DynamicsCompressor` at −1 dB, 20:1, knee 0, 2 ms attack) sits between the master gain and the destination; the compressor's automatic makeup gain ((1/full-range gain)^0.6, about +0.57 dB) is divided out of the boost so 150 % is exactly 150 % below the threshold. At or below 100 % the limiter is out of the path, and at 100 % the master gain is exactly 1, so the recording's levels and normalising sound as before. An element is routed only when the element cannot do it itself: a boost above 100 %, turning down on iOS (which ignores an element's `volume`; detected by `elVolumeWorks()`, which reads a set volume back), stems (their mixer) or the recording's levels. Elsewhere 0–100 % is the element's own `volume`, which keeps playing in the background and on a locked screen like any media player; only a boost, or turning down on iOS, goes through Web Audio, which Safari suspends on a locked screen (so normal levels must not depend on Web Audio; band leader, 16 Dec 2026). e2e sets `globalThis.akForceIOSVol` to test the iOS path in Chromium. Our audio is same-origin (or a local blob), so a `MediaElementSource` is never silent; anything else is left alone. Mute is the master gain (routed) or the element's `muted` (not routed). Every `<audio>` that plays is picked up on its first `play` event (a capture listener on the document), so native players (jam tracks, pinned takes) follow too; a pointer or key press resumes the context (iOS starts it suspended). YouTube takes the volume through `setVolume`/`mute`, capped at 100 %; Spotify's iFrame API has no volume (the control is disabled there).
-- **Player** (`web/src/app/recplayer.ts`): one audio element outside the views, so playback continues while you browse; a **mini player** (title, chapter, time, ±15 s, play/pause, close; the title opens the recording) appears when you leave the recording. Skips, loops and "stop at the end of this chapter" are applied there, and the Media Session API gives lock-screen title, chapter, artwork-less controls and position. **Loop A–B** (a chapter, or a dragged range that snaps to chapter edges and markers within ~1 s) with speed 0.5–1.0× (`preservesPitch`), for practice from a chapter or the song's Meer panel.
+- **Player** (`web/src/app/recplayer.ts`): one audio element outside the views, so playback continues while you browse; a **mini player** (title, chapter, time, ±5 s, play/pause, close; the title opens the recording) appears when you leave the recording. Skips, loops and "stop at the end of this chapter" are applied there, and the Media Session API gives lock-screen title, chapter, artwork-less controls and position. **Loop A–B** (a chapter, or a dragged range that snaps to chapter edges and markers within ~1 s) with speed 0.5–1.0× (`preservesPitch`), for practice from a chapter or the song's Meer panel.
 - **The playing context and its line** (`web/src/music/playline.ts`, pure, `playline.test.ts`; 16 Dec 2026). The player keeps every position on the recording's own timeline, but what you scrub, step and see is the *line* of what is playing: a **take** (its own timeline), **one chapter** (played with "until", from a song's Opnames panel, a card or a queue item with a span: the line is only that chapter, ±s clamps at its edges, playback stops at its end and play starts it again), the **whole session** as the band hears it (skips merged and taken out of the line, so a drag or ±s never lands in one and crosses chapter edges smoothly), the **condensed version** (its cuts and any later skips taken out) or **everything** (*Alles afspelen*: the full recording). `makeLine` builds `{lo, hi, length, gaps, marks}`; `toV`/`toR` map recording ⇄ line time (a point where a gap was taken out maps to the gap's end), `nudge` is ±s on the line, `clampLoop` keeps a loop inside the context, `markAt`/`stepMarkV` give the chapter at a point and the next/previous start. A plain seek outside the chapter (the Opnames page, a marker) makes the context the whole recording again; so does opening that recording's page. The Media Session gets the line (`setPositionState` duration and position), `seekto` maps back through it, and the lock screen's seek step is ours: 15 s for a session or chapter, 5 s for a take. **Nu speelt** (`web/src/app/nowplaying.ts`) is the expanded mini player on top of this; its waveform is drawn by the same column renderer as the Opnames waveform (`recpeaks.ts` `drawPeaks`: server levels when zoomed in, else the stored overview).
 - **Full-screen listening** (`web/src/app/playerfull.ts`, `recvisual.ts`). A modal contains the same Nu speelt controls. All seeks, loops and timed comments are mapped to the current line. Only the playing recording's authorised discussion is read. It never replaces an open recording editor's conversation state. The current ballot comes from the same access-checked snapshot as the rehearsal review. A whole session resolves by the actual chapter span and chapter ID. A gap has no ballot. Timed comments follow the current conversation and discard responses from previous items. The waveform redraws on receipt of the peak index and its blocks. Without server levels the active queue item can load its own overview. The pictures use Canvas 2D and a local `captureStream()` copy connected only to an `AnalyserNode`. There is no second playback destination, microphone input, persistence or network transport for the audio copy. Pausing, changing source, hiding the page, switching visuals off or closing the dialog stops the tracks, closes the temporary audio context and cancels animation. The listening bus keeps its own routing for boosts and recording levels. Browsers without reversible capture use the existing waveform. Physical iPhone lock-screen playback requires separate verification.
 - **Durable local jobs** (T0, migration `0060_jobs.sql`). The `jobs` table uses a recording or media foreign key and an operation (per chapter for chapter exports). Deleting the subject removes its jobs. Replacing a take invalidates its old derivations in the replacement transaction. The job carries identifiers and a revision only. Text, chapter titles, filenames, levels and spans stay on the original. The local handler reads them at execution time.
@@ -1905,7 +1871,7 @@ The client previews the next gig and the current member's open work in *Voorstel
 - **Server-side ffmpeg (optional).** At startup the server looks up `ffmpeg` and `ffprobe` on PATH, or takes `-ffmpeg path` / `-ffprobe path` (`none` disables). Without ffmpeg everything above works as described: the browser analyses, draws, condenses and exports. With it, the local runner (`internal/server/jobrunner.go`) runs one job at a time, each a fixed argument list through `exec.CommandContext` (no shell, a minimal environment, the input is only ever the stored file that the upload sniffed), at nice 10, in its own process group (killed whole on cancel), with a timeout of 10 min + 2× the recording's duration. Progress goes out on the live channel (type `job`, topic `recordings`, to those who may see the recording, at most once a second); a `changed` event follows a finished job. `GET /api/recordings/{id}` includes its recent `jobs`; `GET /api/recordings/caps → {ffmpeg, ffprobe}`. After an upload completes (not for condensed versions), and at startup for recordings that still miss them:
   - **probe**: ffprobe's format, codec, sample rate, channels and bitrate (`meta_json`) and its duration;
   - **peaks**: one decoding pass to mono 16 kHz s16; its sample count is the **exact duration** (it overrides the browser's and ffprobe's, `probed = 1`; chapters and skips past it are clipped without a rev bump) and it writes int8 min/max pairs at **256, 1024 and 4096 samples per pair** (62.5, 15.6 and 3.9 pairs/s) as `<id>.peaks.<spp>`. `GET …/peaks → {rate, levels: [{spp, count}]}` (`{rate: 0, levels: []}` while a recording has none, e.g. without ffmpeg), `GET …/peaks?spp=N&start=I&count=K` (K ≤ 65536) returns raw pairs; the waveform picks the coarsest level with a pair per pixel once the stored 4000-pair overview is too coarse, fetching blocks of 4096 pairs as the view needs them;
-  - **proxy**: a listening copy, Opus in WebM at 96 kb/s, 48 kHz, loudness-normalised with EBU R128 `loudnorm` (I = −16 LUFS, TP = −1.5 dB, LRA 11), `<id>.proxy.webm`, served by `GET …/audio?v=proxy`. Players stream it whenever the recording is normalised (the editor's *Niveau*); there is no per-listener toggle (S54). The proxy keeps the original timeline (checked by `TestRealFFmpegTimeline` with `AKKOORD_FFMPEG_TEST=1`).
+  - **proxy**: a listening copy, Opus in WebM at 96 kb/s, 48 kHz, loudness-normalised with EBU R128 `loudnorm` (I = −16 LUFS, TP = −1.5 dB, LRA 11), `<id>.proxy.webm`, served by `GET …/audio?v=proxy`. Players stream it by default (*Genormaliseerd*); *Origineel* plays the upload. The proxy keeps the original timeline (checked by `TestRealFFmpegTimeline` with `AKKOORD_FFMPEG_TEST=1`).
   - **renders** (`POST …/render {kind: "short" | "chapter", chapter?}` → 202 + job): ffmpeg decodes (loudnorm when the recording's `norm` is on, 48 kHz stereo float) into the server, which cuts the skips with 20 ms linear fades and applies the recording and chapter gains (smoothed over 10 ms) sample-exactly, and pipes the result into a second ffmpeg that encodes Opus in WebM (with `alimiter` when anything is boosted). *short* becomes the recording's condensed version (a child row with `cuts`, uploaded by whoever asked; older ones are dropped), *chapter* a download at `GET …/render/{chapter}` (`<id>.rev-<revision>.chapter-<chapter>.webm`). A chapter render seeks to just before the chapter. After an edit, only a render of the current revision can be downloaded. Replacing take audio retires its previous condensed recording inside the replacement transaction. The browser's WAV / real-time Opus export stays as the fallback and the alternative.
   - **Disk.** Per hour of recording: proxy ~43 MB, peaks ~0.6 MB (all three levels), a condensed version up to ~43 MB, a chapter render ~43 MB per hour of chapter. A job refuses to start without about 24 kB per second of recording plus 256 MB free. **Cleanup**: deleting a recording (or its abandoned upload) stops its jobs and removes its registered audio and recognized proxy, peaks and renders and its condensed versions; rendered chapters are removed after a day (checked at startup and after every job).
   - **Deploy.** `deploy/deploy.sh` reports whether ffmpeg is on the host and prints how to add it (`apt install ffmpeg`, then restart); it never installs it. The systemd hardening (`MemoryDenyWriteExecute`, `ProtectSystem=strict`, …) applies to ffmpeg too, which needs none of what it forbids for audio.
@@ -2271,10 +2237,8 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   already loads; a date, song or set anchors the new topic (`event`, `song`,
   `setlist` on `POST /api/threads`), a take opens the take's own comments.
   The whole band (an unanchored topic) is the last, quiet choice and says it
-  is optional. Algemeen, the band's first channel, carries one line that
-  points to the same chooser, once per person: the first visit marks it seen
-  in the account settings (`talkThingSeen`, S48), so it does not return on
-  any device. No server change; nothing to maintain.
+  is optional. Algemeen, the band's first channel, carries one closable line
+  that points to the same chooser. No server change; nothing to maintain.
 - **Cards are references, not copies.** A message stores `{kind, id[, chapter]}`
   (band) or `{kind, item}` (space). The server resolves it for each viewer at
   read time: a song (title, artist, key, capo, the header's tempo, status;
@@ -4466,9 +4430,8 @@ agreements, rest and wake.
 naam, opnames, geld, vertrekken, repeteren). `PUT /api/afspraken {base,
 body}` proposes a new version: a stale `base` gives 409 and the proposer
 votes ja. Lids vote ja/nee on the latest open version (`POST
-/api/afspraken/{id}/vote`). A version is accepted once ja beats nee plus every
-lid who has not voted (`agreementResult`; a song proposal counts only the votes
-given since 23 Dec 2026, `ProposalResult`), and the accepted one is shown in
+/api/afspraken/{id}/vote`). A version is accepted by the same rule as a
+proposal (`ProposalResult` over the lids), and the accepted one is shown in
 the Vertrek.
 
 Tests: `TestOverdrachtAndOudLid`, `TestOudLidGate`, `TestLeerlijst`,
@@ -4817,37 +4780,6 @@ UX in docs/UX.md §4k.
   `/lesbrief/{token}/opname/{n}` streams the original. Never lyrics, member
   or pupil names, the setlist's name or item notes, event notes, recording
   names or photos. No column holds pupil data. 404 once revoked or expired.
-- `lesson_brief_practice` (migration 0256, H21): the Lesbrief's *practice
-  list* for the next lesson. Per link, assignments of fixed choices only: a
-  position of the setlist (`item`, so a song that is on the set twice is
-  told apart) stored with the song, version and transpose it had when
-  saved, a section the public chart shows, an instrument from the one list,
-  repetitions (0-20) and a practice tempo (30-300 bpm), and the slot of one
-  of the link's own recordings to play along with. Never free text, pupil
-  data or attendance (leader, 22 Dec 2026: no attendance at all). On the
-  link: `practice_for` (a confirmed planner date of the setlist, or '' for
-  the next lesson), `practice_at`, `practice_rev` (a save on an older
-  setlist revision answers 409) and `take_slots`, the next audio slot: a
-  slot is never reused, so `/opname/{n}` of a removed recording stays 404.
-  Consent for a recording of the lesson is kept per selection
-  (`lesson_brief_takes.consent_by/at`) and asked again for each one added.
-  Only the link's maker adds recordings, from their own complete uploads;
-  the maker or the uploader may take one off; any lid may change the list
-  or revoke the link. `POST …/lesbrief/voorbeeld` renders the same page
-  for the panel (*Zo zien leerlingen het*, a sandboxed frame without
-  script, players on the member's own audio route). The page shows the
-  list first after when and where: *Oefenen voor dinsdag 5 januari* with
-  per assignment the song's number and title, the choices, the take's
-  player inside it (with a note when the setlist transposes the song, as
-  the take may sound in another key) and a page link to that position's
-  chords. **When nobody maintains it:** an assignment whose position no
-  longer holds the same song, version and key, or whose section is gone,
-  is hidden (the page says one is being checked) and the panel shows
-  *Controleer oefenlijst*; after the lesson day the heading reads
-  *Oefenlijst van de les van …* and says that no list for the next lesson
-  is set; a list without a day shows when it was set. A stale list is
-  never shown as this week's. Existing links carry no list until a lid
-  opens *Oefenlijst* at the link.
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.

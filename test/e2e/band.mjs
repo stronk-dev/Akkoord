@@ -265,32 +265,13 @@ try {
   check(await B.until(`return ${rel}==='/band/bandpagina'&&!!document.querySelector('#gevonden #tProfile [name=listed]')`, 8000), 'bandpagina: the old /band/instellingen#bandgids lands on Gevonden worden');
   if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/bandpagina-390.png`);
   await B.go('/band/leden');
-  // Persona audit 23 Dec (S50, UX §4ad): Noor opens Leden to see or invite people, so the page reads Wacht op jullie,
-  // the members with Uitnodigen and Links en zoeken, then Wie speelt wat and Vaste crew (its copy speaks to the lid).
-  const lnCheck = `const g=id=>document.getElementById(id);if(!g('ledenlijst')||!g('activeLinks')||!g('bCrewSeats')?.querySelector('.crewActions'))return null;
-    const order=['wacht','ledenlijst','uitnodigen','links','bezetting','vastecrew','afspraken','leerlijst'].map(g);
-    const v=g('vBand').getBoundingClientRect(),h=g('ledenlijstH').getBoundingClientRect();
+  const ln = await B.until(`const g=id=>document.getElementById(id);if(!g('ledenlijst')||!g('activeLinks'))return null;
+    const order=['ledenlijst','uitnodigen','links','afspraken','leerlijst'].map(g);
     return {wacht:getComputedStyle(g('wacht')).display,chip:getComputedStyle(document.querySelector('.lnjump a[href$="#wacht"]')).display,chips:[...document.querySelectorAll('.lnjump a')].filter(a=>a.offsetParent).map(a=>a.textContent.trim()),
-      order:order.every((e,i)=>e&&(!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)),links:!!g('links').contains(g('activeLinks'))&&g('ledenlijst').contains(g('uitnodigen'))&&g('uitnodigen').compareDocumentPosition(document.querySelector('#ledenlijst .members'))&Node.DOCUMENT_POSITION_FOLLOWING,
-      membersFirst:h.top>=v.top-2&&h.bottom<=Math.min(innerHeight,v.bottom),crewToLid:/jullie/.test(g('bCrewSeats').querySelector('p')?.textContent??'')&&!/^Je ziet/.test(g('bCrewSeats').querySelector('p')?.textContent??''),
-      toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`;
-  const ln = await B.until(lnCheck, 8000);
-  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Bezetting,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
-    'leden (390): nothing waits so no Wacht op jullie; the members with Uitnodigen, Links en zoeken, then Wie speelt wat and Vaste crew; chips in that order; a Toegang line', ln);
-  check(ln && ln.membersFirst && ln.crewToLid, 'leden (390): the members heading in the first screen, not below the crew; Vaste crew explains itself to the lid', ln);
-  // S50 visual review: Leden at 390 and 1440, light and dark, the first screen and the line-up further down.
-  if (process.env.E2E_SHOTS) {
-    for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
-      await B.size(w, h);
-      await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-      await B.go('/band/leden'); await B.until(lnCheck, 8000); await sleep(300);
-      await B.shot(`${process.env.E2E_SHOTS}/s50-leden-${w}-${theme}.png`);
-      await B.ev(`document.getElementById('bezetting').scrollIntoView()`); await sleep(300);
-      await B.shot(`${process.env.E2E_SHOTS}/s50-leden-${w}-${theme}-bezetting.png`);
-    }
-    await B.send('Emulation.setEmulatedMedia', { features: [] });
-    await B.size(390, 844);
-  }
+      order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),links:!!g('links').contains(g('activeLinks'))&&g('ledenlijst').contains(g('uitnodigen'))&&g('uitnodigen').compareDocumentPosition(document.querySelector('#ledenlijst .members'))&Node.DOCUMENT_POSITION_FOLLOWING,
+      toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`, 8000);
+  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Bezetting,Links en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
+    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Bezetting, Links en zoeken, Afspraken, Leerlijst; Uitnodigen above the members, active links under Links en zoeken; a Toegang line', ln);
   // U81: each member row is one tap target (face, name, roles, tier as a word); the tier chip and Uit de band halen live in the member's card.
   const rows = await B.until(`const l=[...document.querySelectorAll('#bLeden .members li')];if(l.length<2)return null;
     return {n:l.length,ctl:l.map(li=>li.querySelectorAll('button,a,input,select').length),words:l.every(li=>!!li.querySelector('.mtier .tierpill,.mtier [data-memoriam]')),
@@ -340,7 +321,7 @@ try {
   const cell = `.pday[data-day="${day}"] .pp[data-part=avond]`;
   await A.send('Page.bringToFront');
   await A.go('/planner/' + day.slice(0, 7));
-  check(await A.until(`return document.querySelectorAll('.pday').length>=7&&document.querySelector('[data-nav=planner]').classList.contains('on')`), 'planner: month grid');
+  check(await A.until(`return document.querySelectorAll('.pday').length>=28&&document.querySelector('[data-nav=planner]').classList.contains('on')`), 'planner: month grid');
   // A tap opens the day; the answer is a choice there (G23).
   await A.click(cell);
   await A.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]')`);
@@ -352,7 +333,7 @@ try {
   check(!(await B.ev(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`)), 'planner: not everyone can, not green');
   // U80: Bas's first planner visit. Anna's tap is history from before it, so
   // there is no change list and no highlight; the header is the month, its
-  // arrows and the Filter button (G24; Statistiek lives in Band,
+  // arrows and one folded Rollen en beschikbaarheid line (Statistiek lives in Band,
   // the agenda link in Ik → Agenda). Hints follow the pointer. On a phone the
   // Agenda strip (Komend · Maand · Setlijsten, U85) sits above it: navigation
   // between places, not a planner control, so it is not counted. A lid also
@@ -362,7 +343,7 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await B.size(w, h); await sleep(250);
     const c = await B.ev(plCount);
-    check(c.length === 7 && c.includes('Meerdere dagen') && c.includes('Delen') && c.some(x => x.startsWith('Filter')) && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed],.plrolesd)')`)), `planner ${w}: ${c.length} controls above the grid, Filter beside Delen, no roles block, Statistiek or Agenda`, c.join(' | '));
+    check(c.length === 7 && c.includes('Meerdere dagen') && c.includes('Delen') && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
   }
   await B.size(1280, 900);
   const pointer = fine => B.ev(`window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(hover:hover) and (pointer:fine)'?{matches:${fine},media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q);document.querySelector('#plHead [data-a=prev]').click();document.querySelector('#plHead [data-a=next]').click()`);
@@ -383,12 +364,8 @@ try {
   await A.click('[data-prole="zang"]');
   await A.until(`return document.querySelector('[data-prole="zang"]')?.classList.contains('on')`);
   await A.go('/planner/' + day.slice(0, 7));
-  // G24: a role someone plays is a Gedekt chip in the planner's filter.
-  await A.until(`return !!document.querySelector('#plHead [data-a=filter]')`);
-  await A.click('#plHead [data-a=filter]');
-  check(await A.until(`return !!document.querySelector('#plFilter [data-frole="zang"]')`), 'profile: role edit shows in the planner\'s filter (Gedekt: zang)',
-    await A.ev(`return [...document.querySelectorAll('#plFilter [data-frole]')].map(b=>b.dataset.frole).join()`));
-  await A.click('#plFilter [data-a=fdone]');
+  check(await A.until(`return document.querySelector('.plmyroles')?.textContent.includes('zang')`), 'profile: role edit shows in planner',
+    await A.ev(`return document.querySelector('.plmyroles')?.textContent`));
   await A.go('/ik/profiel');
   // Avatar: no picture yet = initials; upload one (downscaled in the page) = an <img> everywhere.
   check(await A.ev(`return document.querySelector('#whoBtn span.av')?.textContent==='A'`), 'avatar: initials before upload');
@@ -443,7 +420,7 @@ try {
   await A.ev(NO_TOUCH); await A.ev(PICK_REAL);
   await shots(A, 'camera-profile');
   await A.go('/planner/' + day.slice(0, 7));
-  check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .plcf img.av')})`), 'avatar: planner cell shows who can',
+  check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .avs img.av')})`), 'avatar: planner cell shows who can',
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
   // One button confirms the whole schedule, any time.
   check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Alles klopt nog')&&document.querySelector('#plHead [data-a=confirmAll]')?.dataset.tip.includes('Beschikbaarheid bevestigen')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');

@@ -243,7 +243,6 @@ export interface Settings {
   bar3Days: Bar3Days; // the days of the last four weeks Scene and Oefenen were opened, for Automatisch (bar3pure.ts)
   talkThingSeen: boolean; // E70/S43: the band channel's "Begin daar" line was shown once to this person
   bar3Shown: '' | 'scene' | 'oefenen'; // the slot the bar showed last, so a move by Automatisch is said once
-  planFilter: Record<string, { min: number; roles: string[]; parts: ('middag' | 'avond')[] }>; // the planner's Filter (G24), per band id: a way of looking, only this person's
   start: StartPrefs; // Vandaag's own choices (UX §4af Personalisation): widgets switched off and pinned; the composer reads the same key (startwidgets.go)
 }
 /** Vandaag's widgets this person switched off or pinned (ids of the catalogue). */
@@ -257,7 +256,7 @@ const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: t
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, otherParts: 'hide', sheetPart: '', printAllParts: false, maxPages: 2, columns: 'auto',
   paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', sheetReading: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'auto', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
-  hiddenNight: {}, reviewedRehearsals: [], prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, listeningFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '', bar3Days: {}, bar3Shown: '', talkThingSeen: false, planFilter: {}, start: {} };
+  hiddenNight: {}, reviewedRehearsals: [], prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, listeningFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '', bar3Days: {}, bar3Shown: '', talkThingSeen: false, start: {} };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'lowVideo', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
 function loadAccount(): Doc {
@@ -586,17 +585,6 @@ export function formDialog(kind: 'ask' | 'panel') {
  *  any live resources remain the responsibility of the calling feature.
  *  User dismissals are guarded. Successful saves and forced account changes
  *  can still call close() directly. */
-// How the last thing was opened (S56): a heading that takes focus as its
-// panel opens keeps that focus for screen readers, but shows the ring only
-// when a key opened it, as a focused field or button would.
-let keyed = false;
-document.addEventListener('keydown', e => { if (!['Shift','Control','Alt','Meta'].includes(e.key)) keyed = true }, true);
-document.addEventListener('pointerdown', () => { keyed = false }, true);
-function focusHeading(h: HTMLElement) {
-  if (keyed) delete h.dataset.quiet;
-  else { h.dataset.quiet = ''; h.addEventListener('blur', () => { delete h.dataset.quiet }, { once: true }) }
-  h.focus({ preventScroll: true });
-}
 export function overlay(o: OverlayOptions) {
   const { root, kind } = o, d = root instanceof HTMLDialogElement ? root : null;
   const opener = o.opener === undefined ? document.activeElement as HTMLElement | null : o.opener;
@@ -707,11 +695,11 @@ export function overlay(o: OverlayOptions) {
       if (signal.aborted || root.hidden || !root.isConnected) return;
       const first = [...root.querySelectorAll<HTMLElement>('input,textarea,select')].find(f =>
         f.offsetWidth && !f.matches(':disabled,[readonly],[type=hidden],[type=radio],[type=checkbox],[type=range],[type=file]'));
-      if (o.focusHeading || !first) focusHeading(heading); else first.focus({ preventScroll: true });
+      (o.focusHeading ? heading : first ?? heading).focus({ preventScroll: true });
     };
     if (d) focus();
     else {
-      focusHeading(heading);
+      heading.focus({ preventScroll: true });
       queueMicrotask(() => { if (!signal.aborted) { clean(); if (document.activeElement === heading) focus() } });
     }
   }

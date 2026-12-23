@@ -55,13 +55,6 @@ export function takeLine(k: TakeLike, loc = locale()) {
   return [`${t('delen.take')} ${k.title}`.trim(), k.when || (k.day ? shortDay(k.day, loc) : ''), t('delen.listen')].filter(Boolean).join(' · ');
 }
 
-/** "Kadelicht (De Golven) erbij? Stem hier": an open song proposal's line
- *  for the group app (G22); a drop asks "… eruit?". */
-export function voteLine(p: { kind: string; title: string; artist?: string }) {
-  if (p.kind === 'drop') return t('delen.voteDrop', { title: p.title });
-  return p.artist ? t('delen.voteAddBy', { title: p.title, artist: p.artist }) : t('delen.voteAdd', { title: p.title });
-}
-
 /** What the share sheet or the clipboard receives: the line, an arrow and the link. */
 export const shareText = (line: string, url: string) => `${line} → ${url}`;
 
@@ -102,14 +95,4 @@ export function personalText(r: RoundLike, name: string, url: string, loc = loca
 export function plainText(r: RoundLike, name = '', loc = locale()) {
   return [name ? t('prik.textPersonal', { name, title: r.title }) : t('prik.textPlain', { title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
     [beforeLine(r, loc), name ? '' : t('prik.silence')].filter(Boolean).join(' '), t('prik.textReply')].filter(Boolean).join('\n');
-}
-
-/** Opnieuw delen (G19): the re-paste for the group app. Who is still
- *  missing, by first name (the chat knows them; nothing else about them),
- *  the dates still shared with their own letters, and the deadline or the
- *  fill-in line before the link. Nobody missing: no names line. */
-export function againText(r: RoundLike, missing: string[], url: string, loc = locale()) {
-  return [missing.length ? t('prik.againMissing', { n: missing.length, names: missing.join(', ') }) : '',
-    t('prik.againOpen', { dates: r.options.map(o => roundDateLine(o, loc)).join(', ') }),
-    `${r.deadline ? t('prik.againBefore', { day: shortDay(r.deadline, loc) }) : t('prik.textLink')} → ${url}`].filter(Boolean).join('\n');
 }

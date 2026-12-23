@@ -13,26 +13,10 @@
 // - the round card's ⋯ has no Nieuwe link, and Verlengen and Stoppen only
 //   for a round with a deadline;
 // - Jo chooses at the card with a start time and place: the date is
-//   planned with them, the result line for the chat, the link ends;
-// - Opnieuw delen (G19): on a round where Noor's row is still empty, the
-//   card's Opnieuw delen opens the filters over the round's own dates
-//   (minimaal 1 drops a date nobody can), Delen hands the re-paste to the
-//   share sheet in two taps (only Noor, only the dates still shared with
-//   their own letters); the link page asks only those; answers on the date
-//   that left stay in the planner; nobody missing, no button.
-// - S46: the admin pauses the band: the group link and the personal link
-//   read (count, marks) but offer no answer and say why; a tap from a page
-//   opened before the pause is refused with that reason and saves nothing;
-//   a band fenced for a move says it is moving; active again, taps work.
-// - G21: tonight's rehearsal page (De dag) shows the open round with
-//   QR-code tonen, one tap to a large QR of the group link; a gig shows
-//   none; the round's Delen sheet has the same QR as a fourth way.
-// usage: node test/e2e/prik.mjs <baseURL> <newBand> <direct> <direct> <bin> <db>   (see runner.mjs)
-import { execFileSync } from 'node:child_process';
+//   planned with them, the result line for the chat, the link ends.
+// usage: node test/e2e/prik.mjs <baseURL> <newBand> <direct> <direct>   (see run.sh)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
-const [BASE, NEW, DIR1, DIR2, BIN, DB] = process.argv.slice(2);
-const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
-const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
+const [BASE, NEW, DIR1, DIR2] = process.argv.slice(2);
 const page = opts => newPage(BASE, opts);
 const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -232,83 +216,6 @@ try {
   await NP.click('#prikMe td:nth-child(3) .cell');
   check(await NP.until(`const c=document.querySelector('#prikMe td:nth-child(3) .cell');return c.className!==${JSON.stringify(npBefore)}&&c.textContent.includes('zelf')&&!document.getElementById('prikWho')`), 'a tap on the personal link is her own answer, no question', npBefore);
 
-  // ---------- S46: a read-only band: the link reads, takes no answer ----------
-  const ws = (await call(J, 'GET', '/api/me')).j.workspace.id;
-  const S = await page(); await visible(S); await S.size(390, 844);
-  check(await open(S, link), 'S46: a page opened before the pause');
-  const pausedPage = async (p, why, tag) => {
-    const t = await p.ev(`const b=document.getElementById('prikPaused');return b?b.innerText:''`);
-    check(t.includes('Invullen kan nu even niet') && t.includes(why), `S46 ${tag}: the notice says answering is paused and why`, t);
-    check(await p.ev(`return !document.querySelector('#prikGrid button')&&!document.body.innerText.includes('Tik op een vakje')&&document.querySelectorAll('#prikGrid .cell').length>0&&/ingevuld/.test(document.getElementById('prikCount').textContent)`), `S46 ${tag}: the grid and count show, no answer button or how-to`);
-    check(!(await p.ev(`return document.body.innerText`)).includes('PAUW'), `S46 ${tag}: the admin's note stays off the link page`);
-    check(await p.ev(`return [...document.querySelectorAll('#prikGrid span.cell')].every(c=>{const s=getComputedStyle(c);return s.borderTopColor==='rgba(0, 0, 0, 0)'&&s.cursor!=='pointer'})`), `S46 ${tag}: the cells look flat, not tappable (no border, no pointer)`);
-  };
-  const before46 = JSON.stringify((await call(J, 'GET', `/api/planner?from=${D(10)}&to=${D(11)}`)).j.availability);
-  cli('band', '-id', String(ws), '-pause', '-note', 'Notitie PAUW');
-  check(await open(V, link), 'S46: the group link opens on a paused band');
-  await pausedPage(V, 'De band is alleen-lezen', 'paused group link');
-  await shots(V, 'paused', [[390, 844], [1440, 900]]);
-  await V.size(390, 844);
-  check(await open(NP, plink), 'S46: the personal link opens on a paused band');
-  await pausedPage(NP, 'De band is alleen-lezen', 'paused personal link');
-  // The stale page still has buttons: its tap is refused, with the reason.
-  await S.click(cell(pimId, 1));
-  check(await S.until(`return document.getElementById('prikNotSaved')?.textContent==='Je antwoord is niet opgeslagen.'&&document.getElementById('prikPaused').innerText.includes('De band is alleen-lezen')`), 'S46: a tap from a page opened before the pause: niet opgeslagen, with the reason');
-  check(await S.ev(`return !document.querySelector('#prikGrid button')&&document.getElementById('prikSaved').textContent===''`), 'S46: after the refused tap the page offers no answers and no Opgeslagen');
-  await shots(S, 'refused', [[390, 844], [1440, 900]]);
-  const after46 = JSON.stringify((await call(J, 'GET', `/api/planner?from=${D(10)}&to=${D(11)}`)).j.availability);
-  check(after46 === before46, 'S46: the refused tap saved nothing', { before46, after46 });
-  // A band fenced for a move (V10): it says the band is moving.
-  cli('band', '-id', String(ws), '-unpause');
-  sql(`UPDATE workspaces SET status='readonly', status_reason='move' WHERE id=${ws}`);
-  sql(`INSERT INTO band_moves(move, role, workspace_id, state, peer_origin) VALUES ('${'c'.repeat(32)}', 'source', ${ws}, 'fenced', 'https://nieuw.example')`);
-  check(await open(V, link), 'S46: the group link opens on a band fenced for a move');
-  await pausedPage(V, 'De band verhuist', 'moving');
-  await shots(V, 'moving', [[390, 844], [1440, 900]]);
-  await V.size(390, 844);
-  sql(`DELETE FROM band_moves WHERE workspace_id=${ws}`);
-  cli('band', '-id', String(ws), '-unpause');
-  check(await open(V, link), 'S46: active again');
-  check(await V.ev(`return !document.getElementById('prikPaused')&&document.querySelectorAll('#prikGrid button').length>0`), 'S46: active again, the link offers answers');
-  // ---------- at the rehearsal: the round's QR (G21) ----------
-  // Tonight's rehearsal page opens on De dag; while a round is open it shows
-  // the round with QR-code tonen, and the QR holds the group link.
-  const td = new Date(), today = `${td.getFullYear()}-${pad(td.getMonth() + 1)}-${pad(td.getDate())}`;
-  const reh = (await call(J, 'POST', '/api/planner/events', { day: today, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenhok Noord' })).j;
-  await J.size(390, 844);
-  await J.go(`/afspraak/${reh.id}`);
-  check(await J.until(`const c=document.getElementById('afPrik');return !!c&&!c.closest('[hidden]')&&c.textContent.includes('Repetitie')&&c.textContent.includes('ingevuld')&&!!c.querySelector('[data-prik=qr]')`, 8000), 'the rehearsal page (De dag) shows the open round with QR-code tonen', await J.ev(`return document.getElementById('afPrik')?.textContent ?? 'no card'`));
-  check(await J.ev(`return document.querySelectorAll('#afPrik [data-prik]').length===1`), 'the card has one action: QR-code tonen');
-  await shots(J, 'rehearsalcard', [[390, 844], [1440, 900]]);
-  await J.size(390, 844);
-  await J.click('#afPrik [data-prik=qr]');
-  check(await J.until(`const q=document.querySelector('dialog[open] .prikqr');return !!q&&!!q.querySelector('svg path')&&q.dataset.url===location.origin+${JSON.stringify(link)}`), 'one tap: a large QR of the group link', await J.ev(`return document.querySelector('dialog[open] .prikqr')?.dataset.url`));
-  check(await J.ev(`const s=document.querySelector('dialog[open] .prikqr svg').getBoundingClientRect();return s.width>=300&&s.right<=innerWidth&&document.querySelector('dialog[open]').textContent.includes('Geen app of inloggen nodig')`), '390: the QR is at least 300 px wide, inside the screen, with the no-app line', await J.ev(`return document.querySelector('dialog[open] .prikqr svg')?.getBoundingClientRect().width`));
-  await shots(J, 'qr', [[390, 844], [1440, 900]]);
-  await J.size(390, 844);
-  check(await reachable(J, 'dialog[open] .dlga button'), '390: Klaar under the QR is reachable');
-  await J.ev(`document.querySelector('dialog[open] .dlga button').click()`);
-  check(await J.until(`return !document.querySelector('dialog[open] .prikqr')`), 'Klaar closes the QR');
-  // A gig tonight shows no round card.
-  const gigT = (await call(J, 'POST', '/api/planner/events', { day: today, part: 'middag', kind: 'optreden', state: 'bevestigd', start: '15:00', place: 'Zaal OLIFANT' })).j;
-  await J.go(`/afspraak/${gigT.id}`);
-  await J.until(`return document.getElementById('vAfspraak')?.classList.contains('active')&&!!document.querySelector('#vAfspraak .afcols')`);
-  await sleep(800);
-  check(await J.ev(`return !document.getElementById('afPrik')||!!document.getElementById('afPrik').closest('[hidden]')`), 'a gig\'s page shows no round card');
-  // The round's Delen sheet: a fourth way, QR-code, with the same QR and no Delen button.
-  await J.go(`/b/${W}/planner/${MONTH}`);
-  await J.until(`return !!document.querySelector('#plPrik .prikcard [data-prik=share]')`);
-  await J.click('#plPrik .prikcard [data-prik=share]');
-  await J.until(`return !!document.querySelector('.prikform [data-way=qr]')`);
-  await J.click('.prikform [data-way=qr]');
-  check(await J.until(`const f=document.querySelector('.prikform');const q=f.querySelector('.prikqr');return !!q&&q.dataset.url===location.origin+${JSON.stringify(link)}&&f.querySelector('#prikText').hidden&&f.querySelector('[data-share]').hidden`), 'Delen → QR-code: the group link\'s QR, no text and no Delen button');
-  await shots(J, 'shareqr', [[390, 844], [1440, 900]]);
-  await J.size(390, 844);
-  await J.click('.prikform [data-way=groep]');
-  check(await J.until(`const f=document.querySelector('.prikform');return !f.querySelector('.prikqr')&&!f.querySelector('#prikText').hidden&&!f.querySelector('[data-share]').hidden`), 'back to Groepslink: the text and Delen again');
-  await J.ev(`document.querySelector('.prikform [data-close]')?.click()`);
-  await sleep(300);
-
   // ---------- the app: grid and Kiezen ----------
   await J.go(`/b/${W}/planner/${MONTH}`);
   check(await J.until(`return document.querySelector('#plPrik .prikcard')?.textContent.includes('3 van 3 ingevuld')`), 'the card updates: 3 van 3 ingevuld');
@@ -336,49 +243,5 @@ try {
   check(ev.length === 1 && ev[0].start === '20:00' && ev[0].place === 'Oefenhok Noord', 'the chosen date is in the agenda, confirmed, with the start and place given at Kiezen', ev);
   const gone = await fetch(BASE + link);
   check(gone.status === 404, 'after Kiezen the link no longer works', gone.status);
-
-  // ---------- Opnieuw delen (G19): a few days later, Noor still has not answered ----------
-  const again = await call(J, 'POST', '/api/planner/rounds', { title: 'Repetitie eind', deadline: D(5), options: [{ day: D(22), part: 'avond' }, { day: D(23), part: 'avond' }, { day: D(24), part: 'avond' }] });
-  check(again.status === 201, 'a second round with three evenings', again.status);
-  for (const [p, d, a] of [[J, 22, 'kan'], [J, 24, 'kan'], [P, 22, 'kan'], [P, 23, 'niet']])
-    await call(p, 'PUT', '/api/planner/availability', { day: D(d), part: 'avond', answer: a });
-  await J.size(390, 844);
-  await J.go(`/b/${W}/planner/${MONTH}`);
-  const card = `#plPrik .prikcard[data-round="${again.j.id}"]`;
-  check(await J.until(`return !!document.querySelector('${card} [data-prik=again]')`), 'the round card offers Opnieuw delen while Noor\'s row is empty');
-  check(await J.ev(`const t=[...document.querySelectorAll('${card} .acts button')].map(b=>Math.round(b.getBoundingClientRect().top));return t.length===4&&t.every(x=>x===t[0])`), '390: Invullen, Opnieuw delen, Delen and ⋯ fit one row on the card');
-  await shots(J, 'againcard', [[390, 844], [1440, 900]]);
-  await J.size(390, 844);
-  let atap = 0;
-  await J.click(`${card} [data-prik=again]`); atap++;
-  check(await J.until(`return document.querySelectorAll('.prikform [data-opt]').length===3&&document.getElementById('prikAgainText')?.textContent.includes('Nog 1 te gaan: Noor.')`), 'Opnieuw delen: the round\'s three dates and the re-paste naming Noor', await J.ev(`return document.querySelector('.prikform')?.textContent.slice(0,300)`));
-  check(await J.ev(`const f=document.querySelector('.prikform');return f.querySelector('[data-minout]').textContent==='geen filter'&&!f.querySelector('[name=from],[name=to],[name=deadline],[data-part]')`), 'the form has only the filters over the round\'s answers (no range, day parts or deadline)');
-  // At least 1 can: C (only Pim's kan niet) no longer passes.
-  await J.click('.prikform [data-min="1"]');
-  const cOpt = again.j.options[1].id;
-  check(await J.until(`const b=document.querySelector('.prikform [data-opt="${cOpt}"]');return b.disabled&&b.getAttribute('aria-pressed')==='false'&&b.textContent.includes('valt af door je filter')&&document.querySelector('.prikform [data-count]').textContent==='2 van 3 data gaan mee'`), 'minimaal 1: B falls out with its reason, 2 van 3 data gaan mee');
-  await shots(J, 'again', [[390, 844], [1440, 900]]);
-  await J.size(390, 844);
-  check(await reachable(J, '.prikform .dlga .pri'), '390: Delen is reachable in Opnieuw delen');
-  await J.ev(`window.__shared=null;navigator.share=async d=>{window.__shared=d}`);
-  await J.click('.prikform [data-share]'); atap++;
-  const atext = await J.until(`return window.__shared?.text`);
-  check(/^Nog 1 te gaan: Noor\.\nOpen: A \S+ 22 \S+ avond, C \S+ 24 \S+ avond\.\nVóór \S+ 5 \S+ → \S+\/prik\/[A-Za-z0-9_-]+$/.test(atext || '') && !/Jo|Pim/.test(atext), 'the share sheet gets the re-paste: only Noor, only A and C with their own letters, the deadline and the link', atext);
-  check(atap <= 2, `leider-herinner-groepsapp: ${atap} taps from the round card to the share sheet`, atap);
-  if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}/prik-again-text.txt`, atext || '');
-  const alink = ((atext || '').match(/\/prik\/[A-Za-z0-9_-]+/) || [''])[0];
-  check(alink === again.j.link, 'the same link as the first share');
-  check(await J.until(`return !document.querySelector('.prikform')&&document.querySelector('${card}')?.textContent.includes('2 van 3 ingevuld')`), 'the sheet closes; the card counts the rows on the dates still shared');
-  // The link page asks only A and C; Pim's kan niet on the date that left stays in the planner.
-  const V2 = await page(); await visible(V2); await V2.size(390, 844);
-  check(await open(V2, alink), 'the link opens after Opnieuw delen');
-  const cols = await V2.ev(`return [...document.querySelectorAll('#prikGrid thead th[scope=col] .l')].map(x=>x.textContent).join('')`);
-  check(cols === 'AC', 'the link page asks only A and C, with their letters', cols);
-  const pC = (await call(P, 'GET', `/api/planner?from=${D(23)}&to=${D(23)}`)).j.availability.find(a => a.member === pimId && a.part === 'avond');
-  check(pC?.answer === 'niet', "Pim's answer on the date that left stays in the planner", pC);
-  // Once everyone answered, the card no longer offers it.
-  await call(N, 'PUT', '/api/planner/availability', { day: D(22), part: 'avond', answer: 'misschien' });
-  await J.go(`/b/${W}/planner/${MONTH}`);
-  check(await J.until(`return document.querySelector('${card}')?.textContent.includes('3 van 3 ingevuld')&&!document.querySelector('${card} [data-prik=again]')`), 'nobody missing: no Opnieuw delen on the card');
 } catch (e) { finish(e) }
 finish();

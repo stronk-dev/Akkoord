@@ -1,5 +1,4 @@
 import { mountLive } from './broadcast.ts';
-import { rehearsalRound } from './prik.ts';
 import { beginMark } from './beginhier.ts';
 import { eventName, eventState } from './firstday.ts';
 import { t as tr, locale, tn } from './i18n.ts';
@@ -14,7 +13,6 @@ import { announceButton, gigSheet } from './gigannounce.ts';
 // Management (status, Herinner, Bewerken) stays in the Planner's day sheet.
 
 import { $, esc, api, app, owner, full, may, nav, type CtxItem } from './core.ts';
-import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
 import { appointment, sessionHref, mountChecklist, mountWrapUp, type Appointment } from './sessionpage.ts';
 import { mountKom, refreshKom, openKomSheet } from './planner.ts';
@@ -44,9 +42,9 @@ import { readyRows, readyDay, type Readiness } from './bandoverzicht.ts';
 import { crewButton, crewSummary } from './crew.ts';
 import { crewRole } from './firstday.ts';
 import { euro } from './potmoney.ts';
-import { shareButton } from './delen.ts';
+import { delen, shareButton } from './delen.ts';
 import { learnFromGig, learnFromGigShown, LEARN_GIG_CSS } from './learngig.ts';
-import { shareDate } from './groepslink.ts';
+import { dateLine } from './delenpure.ts';
 
 type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string;
   bill?: { id: number; role: string; with: string; state: string; other?: string; first?: boolean } };
@@ -262,8 +260,7 @@ function draw() {
         if (active() && needs.isConnected && location.hash === '#needs') needs.scrollIntoView({ block: 'start' });
       });
     }
-    if (b === 'opnemen' && bandReadonly()) el.hidden = true; // read-only band (S47): nothing to record or add; the takes block below still plays
-    else if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} ${tr('firstday.record')}</h3><p class="small">${tr('firstday.recordTip')}</p>
+    if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} ${tr('firstday.record')}</h3><p class="small">${tr('firstday.recordTip')}</p>
       <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} ${tr('firstday.record')}</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a></div>`;
     if (b === 'strook') { el.hidden = true; void eveningStrook(el, key, +(new URLSearchParams(location.search).get('take') ?? 0)) }
     if (b === 'studio') void studioCard(el, e.day, e.id);
@@ -283,7 +280,6 @@ function draw() {
       if (location.hash === '#kladblok') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
     }
     if (b === 'overleg') void eventTopics(el, e.id, label(e));
-    if (b === 'prik') { el.hidden = true; if (e.day === today() && e.state !== 'geschrapt') void rehearsalRound(el) }
   }
   redrawCues = undefined;
   const strip = v.querySelector<HTMLElement>('.afcues');
@@ -476,15 +472,15 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
   // I09: this page is the evening. "Alle opnames van de avond" opens its recordings side by side (groups,
   // photos in the private tray), a view of this evening rather than a second home.
   // Photos of the evening are added with its takes; Afronden only says how many came out (C16).
-  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-write data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a><button type="button" class="sm" data-write data-erna-media data-tip="${esc(tr('uiAgenda.kiesBestandenVoorJeEigen'))}">${icon('camera')} ${tr('wrap.photos')}</button>` : ''}</div>`);
+  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a><button type="button" class="sm" data-erna-media data-tip="${esc(tr('uiAgenda.kiesBestandenVoorJeEigen'))}">${icon('camera')} ${tr('wrap.photos')}</button>` : ''}</div>`);
   el.querySelector('[data-erna-media]')?.addEventListener('click', () => pickFiles(key));
   return ids;
 }
 
-/** Naar de groepsapp (E11): the date's line with its group link, answered signed out (G22). */
+/** Naar de groepsapp (E11): the date's line and a link that opens this page with Kom je? on top. */
 function share() {
   const e = ev;
-  if (e) return shareDate(e, today(), `${eventName(e.kind) ?? e.kind} · Akkoord`);
+  if (e) return delen(dateLine(e, today()), afspraakPath(e.id) + '?kom=1', `${eventName(e.kind) ?? e.kind} · Akkoord`);
 }
 
 function onClick(ev0: MouseEvent) {
@@ -605,7 +601,8 @@ ${BILL_CSS}
 #vAfspraak .afb[data-b=needs] .ndBox{margin:0}
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
 @media (max-width:640px){
-  #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){min-height:44px}
+  #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]){display:grid;grid-template-columns:15px minmax(0,1fr);padding-block:8px}
+  #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){grid-column:2;justify-self:start;min-height:44px;white-space:normal}
 }
 #vAfspraak .afready{margin-inline-start:auto;font-size:14px;color:var(--mut);font-weight:600}
 #vAfspraak .afb[data-b=klaar]{border-color:var(--ink)}
