@@ -120,6 +120,10 @@ var adminRoutes = []string{
 	"GET /api/admin/moves/{move}/files/{name}", "POST /api/admin/moves/{move}/abort", "POST /api/admin/moves/{move}/decline",
 	"GET /api/admin/moves/{move}/seats", "POST /api/admin/moves/{move}/seats/{member}", "POST /api/admin/moves/statement",
 	"PUT /api/admin/moves/upload", "POST /api/admin/moves/receive",
+	// movedirect.go: the direct hand-off (V16)
+	"POST /api/admin/moves/{move}/link", "DELETE /api/admin/moves/{move}/link", "POST /api/admin/moves/{move}/send",
+	"POST /api/admin/moves/{move}/inbox/{kind}", "POST /api/admin/move-expected", "DELETE /api/admin/move-expected/{id}",
+	"POST /api/admin/move-expected/{id}/receive",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {

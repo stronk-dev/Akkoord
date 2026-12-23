@@ -138,10 +138,10 @@ func TestMoveDirect(t *testing.T) {
 	}
 
 	// The new admin enters the old server's address: its key is pinned.
-	if c, _ := nieuw.call(t, "POST", "/api/admin/moves/expect", mira, map[string]any{"origin": nieuw.origin}); c != 400 {
+	if c, _ := nieuw.call(t, "POST", "/api/admin/move-expected", mira, map[string]any{"origin": nieuw.origin}); c != 400 {
 		t.Fatalf("this server is not another server: %d", c)
 	}
-	exp := nieuw.must(t, 200, "POST", "/api/admin/moves/expect", mira, map[string]any{"origin": old.origin})
+	exp := nieuw.must(t, 200, "POST", "/api/admin/move-expected", mira, map[string]any{"origin": old.origin})
 	if exp["key"] != oldKey.ID {
 		t.Fatalf("the new admin's link pins the old server's key: %v, want %s", exp, oldKey.ID)
 	}
@@ -211,11 +211,11 @@ func TestMoveDirect(t *testing.T) {
 	}
 	expID := fmt.Sprint(e["id"])
 	counts = tableCounts(t, nieuw.st.DB)
-	nieuw.must(t, 409, "POST", "/api/admin/moves/expected/"+expID+"/receive", mira, map[string]any{"code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"})
+	nieuw.must(t, 409, "POST", "/api/admin/move-expected/"+expID+"/receive", mira, map[string]any{"code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"})
 	if d := diffCounts(counts, tableCounts(t, nieuw.st.DB)); len(d) > 0 {
 		t.Fatalf("a wrong code changed %v", d)
 	}
-	rc := nieuw.must(t, 200, "POST", "/api/admin/moves/expected/"+expID+"/receive", mira, map[string]any{"code": verhuiscode})
+	rc := nieuw.must(t, 200, "POST", "/api/admin/move-expected/"+expID+"/receive", mira, map[string]any{"code": verhuiscode})
 	if rc["move"] != move || rc["state"] != store.MoveReceived {
 		t.Fatalf("received directly: %v", rc)
 	}
@@ -258,7 +258,7 @@ func TestMoveDirect(t *testing.T) {
 		t.Fatalf("released: %v", rel)
 	}
 	// A later, different ontvangstbewijs is not taken.
-	if c, _ := old.signed(t, newKey, "/api/fed/move/"+move+"/ontvangstbewijs", []byte(`{"statement":"e30=","sig":"","key":""}`)); c != 409 && c != 400 {
+	if c, _ := old.signed(t, newKey, "/api/fed/move/"+move+"/ontvangstbewijs", []byte(`{"statement":"e30=","sig":"","key":""}`)); c != 401 && c != 409 {
 		t.Fatalf("another statement after the release: %d", c)
 	}
 
@@ -328,16 +328,16 @@ func TestMoveDirectAbortDecline(t *testing.T) {
 	move := ask()
 	code := old.adminMove(t, sanne, move)["code"].(string)
 	old.must(t, 200, "POST", "/api/admin/moves/"+move+"/link", sanne, map[string]any{"origin": nieuw.origin})
-	e := nieuw.must(t, 200, "POST", "/api/admin/moves/expect", mira, map[string]any{"origin": old.origin})
+	e := nieuw.must(t, 200, "POST", "/api/admin/move-expected", mira, map[string]any{"origin": old.origin})
 	// One waiting link per address: entering it again keeps the same one.
-	if again := nieuw.must(t, 200, "POST", "/api/admin/moves/expect", mira, map[string]any{"origin": old.origin}); fmt.Sprint(again["id"]) != fmt.Sprint(e["id"]) {
+	if again := nieuw.must(t, 200, "POST", "/api/admin/move-expected", mira, map[string]any{"origin": old.origin}); fmt.Sprint(again["id"]) != fmt.Sprint(e["id"]) {
 		t.Fatalf("one waiting link per address: %v %v", e, again)
 	}
 	old.must(t, 202, "POST", "/api/admin/moves/"+move+"/send", sanne, nil)
 	if snd := old.waitSend(t, sanne, move); snd["state"] != "sent" {
 		t.Fatalf("sent: %v", snd)
 	}
-	nieuw.must(t, 200, "POST", fmt.Sprintf("/api/admin/moves/expected/%v/receive", e["id"]), mira, map[string]any{"code": code})
+	nieuw.must(t, 200, "POST", fmt.Sprintf("/api/admin/move-expected/%v/receive", e["id"]), mira, map[string]any{"code": code})
 	old.must(t, 200, "POST", "/api/admin/moves/"+move+"/abort", sanne, nil)
 	old.must(t, 202, "POST", "/api/admin/moves/"+move+"/send", sanne, nil)
 	if snd := old.waitSend(t, sanne, move); snd["state"] != "sent" {
@@ -395,8 +395,8 @@ func TestMoveDirectAbortDecline(t *testing.T) {
 	if c, _ := old.signed(t, serverKey(t, nieuw), "/api/fed/move/"+move+"/weigering", []byte(`{}`)); c != 401 {
 		t.Fatalf("no link, no key: %d", c)
 	}
-	e = nieuw.must(t, 200, "POST", "/api/admin/moves/expect", mira, map[string]any{"origin": old.origin})
-	nieuw.must(t, 200, "DELETE", fmt.Sprintf("/api/admin/moves/expect/%v", e["id"]), mira, nil)
+	e = nieuw.must(t, 200, "POST", "/api/admin/move-expected", mira, map[string]any{"origin": old.origin})
+	nieuw.must(t, 200, "DELETE", fmt.Sprintf("/api/admin/move-expected/%v", e["id"]), mira, nil)
 	if nieuw.expected(t, mira, old.origin) != nil {
 		t.Fatal("Niet meer verwachten: the waiting link is gone")
 	}

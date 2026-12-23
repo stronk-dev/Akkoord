@@ -170,6 +170,9 @@ type server struct {
 	moveRun MoveRunner
 	moveDir string
 	packMu  sync.Mutex
+	// The direct hand-off (movedirect.go): the verifier of the other
+	// server's signed requests, and the sends an admin's tap started.
+	direct moveDirect
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so

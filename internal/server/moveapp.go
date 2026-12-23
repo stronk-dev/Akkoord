@@ -125,6 +125,7 @@ var moveGate = gateMux(adminRoutes, []string{
 })
 
 func (s *server) moveAppRoutes(mux *http.ServeMux) {
+	s.moveDirectRoutes(mux) // the direct hand-off (movedirect.go)
 	mux.Handle("GET /api/band/verhuizen", s.auth(s.getBandMove))
 	mux.Handle("POST /api/band/verhuizen", s.auth(s.askBandMove))
 	mux.Handle("POST /api/band/verhuizen/akkoord", s.auth(s.agreeBandMove))
@@ -576,6 +577,7 @@ func (s *server) moveAdminRoutes(h map[string]http.HandlerFunc) {
 	h["POST /api/admin/moves/statement"] = s.adminMoveStatement
 	h["PUT /api/admin/moves/upload"] = s.adminMoveUpload
 	h["POST /api/admin/moves/receive"] = s.adminMoveReceive
+	s.moveDirectAdminRoutes(h)
 }
 
 // adminMove is a move as the admin sees it.
@@ -586,6 +588,8 @@ type adminMove struct {
 	Files     []string           `json:"files"`
 	Request   *store.MoveRequest `json:"request,omitempty"`
 	Waiting   string             `json:"waiting"`
+	Direct    *directView        `json:"direct"`
+	Inbox     []inboxView        `json:"inbox"`
 }
 
 func (s *server) adminMoves(w http.ResponseWriter, r *http.Request) {
@@ -626,9 +630,10 @@ func (s *server) adminMoves(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		a.Waiting = moveWaiting(mv)
+		a.Direct, a.Inbox = s.directFor(ctx, mv)
 		moves = append(moves, a)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"origin": s.origin(), "available": s.moveRun != nil && s.origin() != "", "requests": reqs, "moves": moves})
+	writeJSON(w, http.StatusOK, map[string]any{"origin": s.origin(), "available": s.moveRun != nil && s.origin() != "", "requests": reqs, "moves": moves, "expected": s.expectedViews(ctx)})
 }
 
 // moveWaiting: who acts next (builder rule 7: never pretend it is done).
@@ -821,41 +826,45 @@ func (s *server) adminMoveStatement(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "moves are not available")
 		return
 	}
-	ctx := r.Context()
-	kind, move := statementHead([]byte(in.File))
+	code, out := s.applyStatement(r.Context(), s.actor(r), []byte(in.File), in.Code)
+	writeJSON(w, code, out)
+}
+
+// applyStatement takes a statement of the other server: loaded as a file,
+// or arrived directly (movedirect.go) and confirmed by the admin.
+func (s *server) applyStatement(ctx context.Context, actor store.Actor, file []byte, code string) (int, map[string]any) {
+	kind, move := statementHead(file)
 	var step MoveStep
 	var err error
 	switch kind {
 	case "ontvangstbewijs":
-		step, err = s.moveRun.Release(ctx, []byte(in.File), in.Code)
+		step, err = s.moveRun.Release(ctx, file, code)
 		if err == nil {
 			s.afterRelease(ctx, step.Move)
 		}
 	case "weigering":
-		step, err = s.moveRun.Abort(ctx, move, []byte(in.File), in.Code)
+		step, err = s.moveRun.Abort(ctx, move, file, code)
 		if err == nil {
 			s.afterAbort(ctx, move, "pub.mv.line.declined")
 		}
 	case "vrijgave":
-		step, err = s.moveRun.Settle(ctx, []byte(in.File), nil)
+		step, err = s.moveRun.Settle(ctx, file, nil)
 		if err == nil {
 			s.afterSettle(ctx, step)
 		}
 	case "afbreking":
-		step, err = s.moveRun.Settle(ctx, nil, []byte(in.File))
+		step, err = s.moveRun.Settle(ctx, nil, file)
 		if err == nil {
 			s.adminChanged()
 		}
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "this is not a statement of a band move", "file": false})
-		return
+		return http.StatusBadRequest, map[string]any{"error": "this is not a statement of a band move", "file": false}
 	}
 	if err != nil {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "kind": kind})
-		return
+		return http.StatusConflict, map[string]any{"error": err.Error(), "kind": kind}
 	}
-	s.st.LogMove(ctx, s.actor(r), "band_move_"+kind, step.Move, step.State)
-	writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "move": step.Move, "state": step.State, "files": fileNames(step.Files)})
+	s.st.LogMove(ctx, actor, "band_move_"+kind, step.Move, step.State)
+	return http.StatusOK, map[string]any{"kind": kind, "move": step.Move, "state": step.State, "files": fileNames(step.Files)}
 }
 
 // statementHead reads a statement file's kind and move without checking it.
