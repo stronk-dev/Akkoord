@@ -141,6 +141,11 @@ try {
   check(!head.acts.some(a => ['lshare', 'edit', 'export', 'mark', 'xshare', 'ltrack', 'keep', 'publish', 'helpers', 'share', 'assignTake'].includes(a)) && head.acts.includes('del') && head.acts.includes('pupilblock') && head.acts.includes('pupilerase'),
     'no band controls on a pupil\'s take: no publish, share, Bewerken, markers or download; Wissen and blokkeren are there', head.acts);
   check(head.sees === 'Leerling ziet dit' && head.ta === 'rcSees' && !(await A.ev(`return !!document.querySelector('#rCf .rolechip,#rCf [data-a=cmrole]')`)), 'the comment bar says Leerling ziet dit, without a role chip', head);
+  await A.size(390, 844); await sleep(400);
+  const phone = await A.ev(`const h=document.querySelector('.rpupil'),c=document.getElementById('rCanvas'),vis=s=>{const e=document.querySelector(s);return !!e&&e.offsetParent!==null&&e.getBoundingClientRect().height>=44};
+    return {first:!!h&&!!c&&h.getBoundingClientRect().top<c.getBoundingClientRect().top,acts:['[data-a=del]','[data-a=pupilerase]','[data-a=pupilblock]'].every(vis),night:!!document.querySelector('.rnight.rec-open'),title:document.title}`);
+  check(phone.first && phone.acts && !phone.night, '390: the pupil\'s head above the waveform, Wissen and blokkeren in reach, not inside a night', phone);
+  await A.size(1440, 900); await sleep(300);
   await tshots('take');
   // A remark through the comment bar: typing freezes the playhead's time.
   await A.ev(`const t=document.querySelector('#rCf textarea');t.focus();t.value='hier sneller';t.dispatchEvent(new Event('input',{bubbles:true}))`);
