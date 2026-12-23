@@ -49,7 +49,8 @@ try {
     check(await shown(A, '#sStage'), `${tag} ${w}: Podium stays`);
     check(await A.ev(`return document.getElementById('src').readOnly`) === ro, `${tag} ${w}: the song's text ${ro ? 'takes no typing' : 'is editable'}`);
     if (ro) { await sleep(300); await shot(A, `${tag}-liedje-${w}`) }
-    if (ro) check(!(await shown(A, '#samenGroup')), `${tag} ${w}: Samen (a band session) not offered`);
+    if (ro) check(!(await A.ev(`const b=document.querySelector('body>.top #samen');return !!b&&b.checkVisibility({visibilityProperty:true})`)), `${tag} ${w}: Samen (a band session) not offered`);
+    if (ro && w > 700) check(await A.ev(`const r=document.getElementById('who').getBoundingClientRect();return r.right>innerWidth-40`), `${tag} ${w}: the header keeps search, bell and the account on the right`);
     await A.click('#sInfo');
     const acts = await A.until(`const m=[...document.querySelectorAll('.pop.ctx [data-a]')];return m.length?m.map(b=>b.dataset.a):null`);
     check(acts && acts.includes('link'), `${tag} ${w}: the song's ⋯ still shares a link`, acts);

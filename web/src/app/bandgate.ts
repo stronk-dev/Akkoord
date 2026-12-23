@@ -87,7 +87,9 @@ function style() {
   s.textContent = WRITE_CONTROLS.map(x => `html[data-band-ro] ${x}{display:none!important}`).join('\n') + '\n'
     + INERT_CONTROLS.map(x => `html[data-band-ro] ${x}{pointer-events:none;cursor:default}`).join('\n') + '\n'
     + KEEP_PLACE.map(x => `html[data-band-ro] ${x}{visibility:hidden}`).join('\n')
-    + '\nhtml[data-band-ro] #lItems>li{-webkit-user-drag:none}'; // a set row does not drag
+    + '\nhtml[data-band-ro] #lItems>li{-webkit-user-drag:none}' // a set row does not drag
+    // In the header Samen also holds the right-hand group in place (margin-left:auto): keep it, empty.
+    + '\nhtml[data-band-ro] body>.top #samenGroup{display:inline-flex!important;visibility:hidden;width:0;min-width:0;margin-right:0;overflow:hidden}';
   document.head.append(s);
 }
 
