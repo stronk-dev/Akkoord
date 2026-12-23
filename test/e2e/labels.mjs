@@ -5,7 +5,7 @@
 
 /** Clipped: every visible element inside `sel` whose content is wider than
  * its box (text cut off, with or without an ellipsis), or a button whose
- * lines run past its bottom. An element marked
+ * lines run past its top or bottom. An element marked
  * data-trunc holds the person's own words (a song title, a device name),
  * which may end in an ellipsis because its control names them in full. */
 export const clipped = sel => `const root=document.querySelector(${JSON.stringify(sel)});if(!root)return ['no '+${JSON.stringify(sel)}];
@@ -15,23 +15,29 @@ export const clipped = sel => `const root=document.querySelector(${JSON.stringif
     const s=getComputedStyle(e);if(s.display==='inline'||s.display==='contents'||s.visibility==='hidden')continue;
     if(!e.textContent.trim()||e.clientWidth<=1||e.closest('[data-trunc]'))continue;
     if(e.scrollWidth>e.clientWidth+1)out.push((e.id||e.className||e.tagName)+':'+e.clientWidth+'<'+e.scrollWidth);
-    else if(e.tagName==='BUTTON'&&e.scrollHeight>e.clientHeight+1)out.push((e.id||e.className)+':h'+e.clientHeight+'<'+e.scrollHeight);
+    else if(e.tagName==='BUTTON'&&e.scrollHeight>e.clientHeight+1){
+      // Measure the content itself: an invisible ::after hit area (a 44 px
+      // target around a smaller button) also raises scrollHeight.
+      const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),b=e.getBoundingClientRect();
+      if(t.bottom>b.bottom+1||t.top<b.top-1)out.push((e.id||e.className)+':h'+e.clientHeight+'<'+e.scrollHeight);
+    }
   }
   return out`;
 
 /** Wrapped: every visible button inside `sel` whose own text runs over more
  * than one line (each text node is measured on its own, so a title above a
- * small hint is fine). */
+ * small hint is fine). A button marked data-lines="2" was made for a label
+ * of two lines (a text-only button in the two-row desk bar, S41). */
 export const wrapped = sel => `const root=document.querySelector(${JSON.stringify(sel)});if(!root)return ['no '+${JSON.stringify(sel)}];
   const out=[];
   for(const b of root.querySelectorAll('button')){
     if(!b.getClientRects().length||b.closest('[hidden]'))continue;
-    const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);let n;
+    const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT),max=+(b.dataset.lines||1);let n;
     while((n=w.nextNode())){
       if(!n.textContent.trim())continue;
       const r=document.createRange();r.selectNodeContents(n);
       const tops=new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top)));
-      if(tops.size>1){out.push((b.id||b.className||b.dataset.a||'')+':'+n.textContent.trim()+':'+tops.size+' lines in '+Math.round(b.getBoundingClientRect().width));break}
+      if(tops.size>max){out.push((b.id||b.className||b.dataset.a||'')+':'+n.textContent.trim()+':'+tops.size+' lines in '+Math.round(b.getBoundingClientRect().width));break}
     }
   }
   return out`;
