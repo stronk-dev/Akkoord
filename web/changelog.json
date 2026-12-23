@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-23-noemen",
+    "date": "2026-12-23",
+    "title": "Iemand noemen zie je al tijdens het typen",
+    "items": [
+      "Typ @ of tik op @ (in Overleg in de balk boven het tekstvak, bij een opmerking op een opname ‘Iemand noemen’): je kiest uit wie het kan lezen. De naam licht meteen op in het tekstvak en eronder staat ‘Je noemt Bas’. Wie je noemt krijgt een melding.",
+      "Dat werkt overal hetzelfde: in kanalen, onderwerpen, gesprekken, bij een opmerking op een opname of take, en als je een bericht bewerkt (bewerken stuurt geen nieuwe melding). Een opmerking op een opname laat de genoemde naam nu ook na het plaatsen zien."
+    ]
+  },
+  {
     "id": "2026-12-23-waarover",
     "date": "2026-12-23",
     "title": "Praten over het liedje, de afspraak, de set of de opname zelf",
