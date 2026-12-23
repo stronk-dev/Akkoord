@@ -20,7 +20,8 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, may, bp, tier, menu, modal, settings, setSetting, nav, onCtx, load, store, TIER_NAME, type Tier, type CtxItem } from './core.ts';
+import { settingsReady } from './prefs.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, may, bp, tier, menu, modal, settings, setSetting, nav, onCtx, load, TIER_NAME, type Tier, type CtxItem } from './core.ts';
 import { partName } from './firstday.ts';
 import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
@@ -50,7 +51,7 @@ import { joinedPleinen, loadPleinen, initPleinen, forumNews } from './pleinen.ts
 const BILL_NOTICE: Record<string, string> = { samen: 'bill.nStart', samenja: 'bill.nConfirmed', samenrond: 'bill.nRond', samentijd: 'bill.nTime', samenregel: 'bill.nLine',
   samenaf: 'bill.nOff', samenweg: 'bill.nGuestOff', samendag: 'bill.nDay', samengeld: 'bill.nCost', samenherinner: 'bill.nRemind' };
 
-interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
+interface Chan extends ConvInfo { unread: number; last_at: number; messages?: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
@@ -145,7 +146,7 @@ function chanLink(c: Chan, on: boolean) {
 /** Privé: the 1-on-1s, "Naam · Band" of the other, newest first (none: no section). */
 function directSide(cur: number) {
   if (!directs.length) return '';
-  return `<h4>${tr('talk.directs')}</h4>${directs.map(c => {
+  return `<h4 class="tkdm">${tr('talk.directs')}</h4>${directs.map(c => {
     const n = counts?.directs?.[c.id] ?? c.unread;
     return `<a class="tch${c.id === cur ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}" data-direct="${c.id}">${icon('chat')}<span class="grow">${esc(c.other ?? c.title)}</span>${n ? `<i class="udot" title="${n} ${uiAttribute('plays.new')}"></i>` : ''}</a>`;
   }).join('')}`;
@@ -167,10 +168,9 @@ function sideHtml() {
     <h4>${tr('talk.topics')}</h4>
     <a class="tch${route.kind === 'topics' ? ' on' : ''}${topicsUnread ? ' unread' : ''}" href="/overleg/onderwerpen" id="tTopics">${icon('chat')}<span class="grow">${tr('talk.topicsAndProposals')}</span>${topicsUnread ? '<i class="udot"></i>' : ''}</a>
     ${gesprekken}
-    <h4>${tr('talk.otherBands')}</h4>
+    ${spaces.length ? `<h4>${tr('talk.otherBands')}</h4>` : ''}
     ${spaces.map(sp => `<a class="tch${route.kind === 'space' && route.id === sp.id ? ' on' : ''}" href="/overleg/ruimte/${sp.id}" data-space="${sp.id}">${icon('space')}<span class="grow">${esc(sp.name)}</span></a>
-      ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'class="tch sub')).join('')}`).join('')}
-    ${may('beheer') ? `<a class="tch${route.kind === 'newspace' ? ' on' : ''}" href="/overleg/ruimte/nieuw" id="tNewSpace">${icon('plus')}<span class="grow">${tr('talk.newSpaceWith')}</span></a>` : ''}`;
+      ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'class="tch sub')).join('')}`).join('')}`;
 }
 
 function drawSide() {
@@ -224,6 +224,7 @@ export async function showTalk() {
     if (desk || here() !== '/overleg/kanalen') { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
   }
   v.classList.toggle('open', route.kind !== 'home');
+  v.classList.toggle('inbox', route.kind === 'inbox');
   drawSide();
   const main = v.querySelector<HTMLElement>('.tkmain')!;
   main.innerHTML = '';
@@ -264,11 +265,11 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
 
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
-  // On a phone Nieuwe ruimte sits under + in the header (U93), so the list starts higher.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
+  // + is the one door at every width (S48, U93): the thing first (E70), a
+  // bandmate, then a space with another band (R15, rare); the list starts high.
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<span class="sp"></span><button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}" data-tip="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
-      ${full() ? `<div class="jlinks tkinlinks"><a href="/overleg/onderwerpen" data-thing>${tr('talk.aboutThing')}</a><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a>${may('beheer') ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>` : ''}
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <section id="inboxChords" hidden></section>
@@ -278,23 +279,12 @@ async function showInbox(main: HTMLElement) {
   // J40: a private message starts where messages are read: the bandmates under +
   // (beside it from 701 px), each opening the one-on-one as Bericht on their card does (K50).
   if (add) add.onclick = async () => {
-    const links: CtxItem[] = [...main.querySelectorAll<HTMLAnchorElement>('.tkinlinks a:not([data-dmpick]):not([data-thing])')].map(a => ({ label: a.textContent!, icon: 'plus', run: () => a.click() }));
+    const links: CtxItem[] = may('beheer') ? [{ label: tr('talk.newSpaceWith'), icon: 'space', run: () => go('/overleg/ruimte/nieuw') }] : [];
     const mates = await bandmateItems();
     if (!add.isConnected) return;
     // E70: talk at the thing first; a private message and a space after it.
     const thing: CtxItem = { label: tr('talk.aboutThing'), icon: 'chat', run: () => void startTopic() };
     menu(add, [thing, '-', ...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('talk.inbox'), 'end', { sheet: true });
-  };
-  main.querySelector<HTMLAnchorElement>('.tkinlinks [data-thing]')?.addEventListener('click', e => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-    e.preventDefault(); void startTopic();
-  });
-  const pick = main.querySelector<HTMLAnchorElement>('[data-dmpick]');
-  if (pick) pick.onclick = async e => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-    e.preventDefault();
-    const mates = await bandmateItems();
-    if (mates.length && pick.isConnected) menu(pick, mates, uiText('uiScene.berichtAan'), 'start'); else nav('/band/leden');
   };
   const box = main.querySelector<HTMLElement>('#talkIndex')!;
   void showRequests(box.querySelector<HTMLElement>('#inboxRequests')!);
@@ -309,11 +299,14 @@ async function showInbox(main: HTMLElement) {
   const query = new URLSearchParams(location.search);
   // The URL and the filter use stable keys. Translate only the button text.
   let group = query.get('groep') || 'Alles';
-  // One row per conversation (U56 #3): the face of who wrote last, the title
-  // (bold with a count when unread), the first line of the last message and
-  // when; unread conversations first, then newest first. Only what this person may read already (the server's
-  // lists): a plein gives a dot, never a number, and its preview only once joined.
-  type Row = { group: string; title: string; audience: string; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
+  // One row per conversation (U56 #3, S48): the face of who wrote last, the
+  // title (bold with a count when unread), who said what last ("Jij:" for me;
+  // "Nog geen berichten." when empty) and when; unread conversations first,
+  // then newest first. The kind of channel ("De band") is not repeated: only a
+  // space's name, a plein's news and a topic's anchor say where it lives (ctx).
+  // Only what this person may read already (the server's lists): a plein gives
+  // a dot, never a number, and its preview only once joined.
+  type Row = { group: string; title: string; audience: string; ctx?: string; empty?: boolean; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
   const draw = () => {
     const now = Date.now();
     const {open, recent} = openChords(threads?.ok ? threads.j : [], app.me?.id ?? 0, now);
@@ -323,15 +316,17 @@ async function showInbox(main: HTMLElement) {
       ...[...chans,...directs,...Object.values(spaceChans).flat()].filter(c=>!c.archived_at).map(c=>({
         group:c.scope==='direct'?'Privé':c.scope==='space'?'Ruimtes':'Band', title:c.other || c.title,
         audience: (c.space ? spaces.find(s=>s.id===c.space)?.name : '') || aud()[c.scope]?.[1] || tr('rail.band'),
+        ctx: c.space ? spaces.find(s=>s.id===c.space)?.name : '', empty: !c.messages && !c.last_body && !c.last_attach,
         path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0,
         by:c.last_by, who:c.last_member, body:c.last_body || lastAttachText(c.last_attach), icon:aud()[c.scope]?.[0] ?? 'hash',
       })),
-      ...news.map(n=>({...n,group:'Pleinen',unread:1,dot:true,icon:'globe'})),
+      ...news.map(n=>({...n,ctx:n.audience,group:'Pleinen',unread:1,dot:true,icon:'globe'})),
       // Keep general discussion links, but don't repeat the same post as a plein preview.
       ...joinedPleinen().filter(p=>!p.muted && (!latest.has(p.id) || (p.last_at || 0)>latest.get(p.id)!)).map(p=>({group:'Pleinen',title:p.title,audience:uiText('uiOverleg.plein'),path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
         group:t.decision&&!t.decision.muted?'Voorstellen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || uiText('daypanel.topic'),
         audience:[t.decision?decisionLabel(t):uiText('rail.band'),t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
+        ctx:[t.decision?decisionLabel(t):'',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
         path:threadPath(t),unread:t.unread,at:t.last_at||0,
         by:t.last_by, who:t.last_member, body:t.last_body || lastAttachText(t.last_attach), icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
@@ -346,9 +341,10 @@ async function showInbox(main: HTMLElement) {
     results.innerHTML = matches.map(r=>{
       const face = r.who && r.by ? avatar({ id: r.who, name: r.by.split(' · ')[0] }, 36) : `<span class="tkixic" aria-hidden="true">${icon(r.icon)}</span>`;
       const count = r.unread ? (r.dot ? `<b class="tkixn dot" aria-label="${tr('talk.new')}">${tr('talk.new')}</b>` : `<b class="tkixn" aria-label="${tr('talk.newCount', { n: r.unread })}">${r.unread > 99 ? '99+' : r.unread}</b>`) : '';
-      const line = r.body ? `${r.by ? `${esc(r.by.split(' · ')[0])}: ` : ''}${esc(r.body.split('\n')[0])}` : r.by ? `${esc(r.by.split(' · ')[0])}` : '';
-      return `<a class="jdrow tkix${r.unread ? ' unread' : ''}" aria-keyshortcuts="Shift+F10" href="${esc(r.path)}">${face}<span class="tkixm"><span class="tkixt"><b>${esc(r.title)}</b>${count}</span><time class="small">${esc(shortWhen(r.at, now))}</time>
-        ${line ? `<span class="small tkixl">${line}</span>` : ''}<small>${esc(r.audience)}</small></span></a>`;
+      const by = r.who && r.who === app.me?.id ? tr('talk.you') : r.by?.split(' · ')[0];
+      const line = r.body ? `${by ? `${esc(by)}: ` : ''}${esc(r.body.split('\n')[0])}` : by ? esc(by) : '';
+      return `<a class="jdrow tkix${r.unread ? ' unread' : ''}" aria-keyshortcuts="Shift+F10" href="${esc(r.path)}">${face}<span class="tkixm"><span class="tkixt"><b>${esc(r.title)}</b>${count}</span><time class="small">${r.at ? esc(shortWhen(r.at, now)) : ''}</time>
+        ${line ? `<span class="small tkixl">${line}</span>` : r.empty ? `<span class="small tkixl none">${esc(tr('talk.noMessages'))}</span>` : ''}${r.ctx ? `<small>${esc(r.ctx)}</small>` : ''}</span></a>`;
     }).join('') || `<p class="small">${tr('talk.noneSelected')}</p>`;
     if (threads && !threads.ok) results.insertAdjacentHTML('beforeend',`<p class="small">${tr('talk.topicsFailed')}</p>`);
   };
@@ -400,6 +396,8 @@ async function showConv(main: HTMLElement, id: number) {
     c = r.j.conv;
   }
   if (c.scope === 'direct') return showDirect(main, c);
+  // Waarover? shows once per person: on a new device wait for the account's settings first.
+  if (!settings.talkThingSeen) { await settingsReady(); if (route.kind !== 'conv' || route.id !== id || !main.isConnected) return }
   const sp = c.space ? spaces.find(s => s.id === c.space) : undefined;
   const a = aud()[c.scope] ?? aud().band, tips = audTip(), tip = tips[sp ? 'space' : c.scope];
   const arch = tr(c.archived_at ? 'talk.restore' : 'talk.archive');
@@ -414,12 +412,14 @@ async function showConv(main: HTMLElement, id: number) {
 
 /** Algemeen reads as optional (E70): in the band's first channel one quiet line
  *  says that talk about a song, date, set or take starts there, with Waarover?
- *  (the same chooser as Nieuw onderwerp). Closed once, it stays closed on this device. */
-const THING_OFF = 'akkoord.talk.thingLine';
+ *  (the same chooser as Nieuw onderwerp). It shows once per person (S48): the
+ *  first visit marks it seen in the account, so it never returns on any device. */
+const THING_OFF = 'akkoord.talk.thingLine'; // before S48: closed on this device
 function thingLine(c: Chan) {
-  if (!full() || c.scope !== 'band' || c.space || c.archived_at || load(THING_OFF, false)) return '';
+  if (!full() || c.scope !== 'band' || c.space || c.archived_at || settings.talkThingSeen || load(THING_OFF, false)) return '';
   const first = chans.filter(x => x.scope === 'band' && !x.space).sort((a, b) => a.id - b.id)[0];
   if (first?.id !== c.id) return '';
+  setSetting('talkThingSeen', true);
   return `<p class="tkthing" id="tkThing">${icon('chat')}<span>${tr('talk.thingLine')}</span><button type="button" class="sm" data-a="thing">${tr('talk.aboutWhat')}</button><button type="button" class="sm" data-a="thingoff" aria-label="${uiAttribute('common.close')}">${icon('x')}</button></p>`;
 }
 
@@ -756,7 +756,7 @@ async function click(e: MouseEvent) {
     }
     case 'people': if (route.kind === 'conv') showPeople(route.id); return;
     case 'thing': void startTopic(); return;
-    case 'thingoff': store(THING_OFF, true); document.getElementById('tkThing')?.remove(); return;
+    case 'thingoff': setSetting('talkThingSeen', true); document.getElementById('tkThing')?.remove(); return;
     case 'tobands': arm(b, 'Ruimte met jullie bands openen?', async () => {
       const r = await api<{ space: number; mode: string }>('POST', `/api/gesprekken/${id}/bands`);
       if (!r.ok) { toast(serverProblem(r.j) ?? uiText('firstsub.failed'), 5000, 'shake'); return }

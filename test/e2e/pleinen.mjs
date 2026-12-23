@@ -109,7 +109,7 @@ try {
   await S.size(1280, 900);
   check(await S.ev(`return document.getElementById('plAll').textContent.includes('Sanne · De Wolven')`), 'overview: says who you speak as');
   await S.go('/overleg/inbox');
-  check(await S.until(`const s=document.querySelector('#vTalk .tkside');return s&&!!s.querySelector('#tNewSpace')&&!s.querySelector('#tPleinen,[data-plein]')&&!/Pleinen/.test(s.textContent)`), 'Overleg: no Pleinen in the side list', await S.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
+  check(await S.until(`const s=document.querySelector('#vTalk .tkside');return s&&!!s.querySelector('#tTopics')&&!s.querySelector('#tPleinen,[data-plein]')&&!/Pleinen/.test(s.textContent)`), 'Overleg: no Pleinen in the side list', await S.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
   await S.go('/overleg/pleinen');
   check(await S.until(`return location.pathname.endsWith('/scene/pleinen')&&!!document.getElementById('plAll')`), 'old link: /overleg/pleinen opens Scene → Pleinen', await S.ev(`return location.pathname`));
   await S.go(`/overleg/plein/${gear.id}`);

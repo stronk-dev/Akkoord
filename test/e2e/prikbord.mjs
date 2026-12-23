@@ -67,7 +67,7 @@ try {
   await A.click('#dirViews [data-mode=lijst]');
   // Overleg keeps the band's talk and spaces; the scene (and its Pleinen) left its side list.
   await A.go('/overleg');
-  check(await A.until(`const s=document.querySelector('#vTalk .tkside');return s&&s.querySelector('#tNewSpace')&&!s.querySelector('#tScene,#tPrikbord,#tBands')&&!/Scene-agenda|Prikbord|Bands zoeken/.test(s.textContent)`), 'Overleg: no Scene section or directory link in the side list', await A.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
+  check(await A.until(`const s=document.querySelector('#vTalk .tkside');return s&&s.querySelector('#tTopics')&&!s.querySelector('#tScene,#tPrikbord,#tBands')&&!/Scene-agenda|Prikbord|Bands zoeken/.test(s.textContent)`), 'Overleg: no Scene section or directory link in the side list', await A.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
   // Old routes redirect to their new place.
   for (const [from, to] of [['/overleg/scene', '/scene'], ['/overleg/prikbord', '/scene/prikbord'], ['/overleg/prikbord/zoekopdrachten', '/scene/prikbord/zoekopdrachten'], ['/overleg/banden', '/scene/bands']]) {
     await A.go(from);

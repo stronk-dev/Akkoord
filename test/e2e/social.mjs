@@ -243,9 +243,11 @@ try {
   await B.ev(`document.querySelector('#vTalk .tkside a.tch[href="/overleg/${alg}"]').click()`);
   check(await B.until(`const m=document.querySelector('#vTalk .tkmain'),f=document.querySelector('#tConv .cvbox'),s=document.querySelector('#tConv .cvsend');return m&&m.getBoundingClientRect().width>=380&&f&&f.getBoundingClientRect().bottom<=innerHeight&&s.offsetWidth>0&&document.documentElement.scrollWidth<=innerWidth`), 'phone: the conversation fills the width, the composer and send button are on screen',
     await B.ev(`return [document.querySelector('#vTalk .tkmain')?.getBoundingClientRect().width, document.querySelector('#tConv .cvbox')?.getBoundingClientRect().bottom, innerHeight, document.documentElement.scrollWidth]`));
-  check(await B.ev(`const t=document.querySelector('#tConv .cvtools');return getComputedStyle(t.querySelector('.cvfmt')).display==='none'&&t.querySelector('.cvaa').offsetWidth>0`), 'phone: formatting folds behind "Aa"');
-  await B.ev(`document.querySelector('#tConv .cvaa').click()`);
-  check(await B.ev(`return getComputedStyle(document.querySelector('#tConv .cvfmt')).display!=='none'`), 'phone: "Aa" shows the formatting buttons');
+  check(await B.ev(`const t=document.querySelector('#tConv .cvtools');return getComputedStyle(t.querySelector('.cvfmt')).display==='none'&&t.querySelector('.cvplus').offsetWidth>0`), 'phone: formatting folds behind +');
+  await B.ev(`document.querySelector('#tConv .cvplus').click()`);
+  await B.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(x=>/Opmaak/.test(x.textContent))`);
+  await B.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>/Opmaak/.test(x.textContent)).click()`);
+  check(await B.until(`return getComputedStyle(document.querySelector('#tConv .cvfmt')).display!=='none'`), 'phone: + → Opmaak shows the formatting buttons');
   // Jump to the newest: scrolled up, a new message shows a button.
   await B.ev(`const s=document.querySelector('#vTalk .tkmain');s.scrollTop=0;s.dispatchEvent(new Event('scroll'))`);
   check(await B.until(`return !document.querySelector('#tConv .cvjump').hidden`), 'jump: scrolled up, "Naar nieuwste" shows');
@@ -338,9 +340,12 @@ try {
   await X.click('#tCardOwn a');
   check(await X.until(`return location.pathname.endsWith('/band/bandpagina')&&location.hash==='#overdeband'&&document.getElementById('overdeband')?.checkVisibility()`), 'the own band card links straight to its editable Bandpagina');
   // Overleg → Nieuwe ruimte met een andere band: its own page, the band picked from the bandgids.
+  // S48: + in the Inbox is the one door, also for a space with another band.
   await A.go('/overleg');
-  await A.until(`return !!document.querySelector('#tNewSpace')`);
-  await A.click('#tNewSpace');
+  await A.until(`return !!document.getElementById('tkInboxAdd')?.checkVisibility()`);
+  await A.click('#tkInboxAdd');
+  await A.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(x=>/Nieuwe ruimte/.test(x.textContent))`);
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>/Nieuwe ruimte/.test(x.textContent)).click()`);
   check(await A.until(`return /\\/overleg\\/ruimte\\/nieuw$/.test(location.pathname)&&document.querySelector('#vTalk .tkmain h2')?.textContent.includes('Nieuwe ruimte')&&!document.querySelector('#vTalk .tkmain #tConv')&&document.querySelector('#tNewSpDir [data-a=connect]')&&document.querySelector('#tNewSpDir').textContent.includes('Zwolle')`), 'new space: its own page (not inside a chat), the listed band to pick with "Ruimte vragen"');
   if (process.env.SHOT_DIR) { await A.shot(`${process.env.SHOT_DIR}/newspace-1440.png`); }
   await A.go('/scene/bands');
