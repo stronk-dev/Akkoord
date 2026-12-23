@@ -39,7 +39,10 @@ export function cleanFilter(raw: unknown, roles: string[], members: number): Pla
   return { min, roles: [...picked].map(k => known.get(k)!), parts: parts.length ? parts : [...PARTS] };
 }
 
-export type FadeWhy = { kind: 'part' } | { kind: 'min'; can: number; min: number } | { kind: 'roles'; missing: string[] };
+/** For roles, `niet` lists who plays a missing role and said kan niet, and
+ *  `players` how many play one at all: with one player who cannot, the cell
+ *  names that person ("Finn kan niet") instead of the role (S61). */
+export type FadeWhy = { kind: 'part' } | { kind: 'min'; can: number; min: number } | { kind: 'roles'; missing: string[]; niet: number[]; players: number };
 
 /** Why this day part does not pass the filter, or null when it passes. answerOf
  *  gives the effective answer (a stale kan already counts as misschien). */
@@ -49,7 +52,22 @@ export function fadeWhy(f: PlanFilter, members: FMember[], answerOf: (member: nu
   if (!f.parts.includes(part)) return { kind: 'part' };
   const can = members.filter(m => answerOf(m.id, day, part) === 'kan');
   if (f.min > 0 && can.length < f.min) return { kind: 'min', can: can.length, min: f.min };
-  return { kind: 'roles', missing: f.roles.filter(r => !can.some(m => m.roles.some(x => norm(x) === norm(r)))) };
+  const missing = f.roles.filter(r => !can.some(m => m.roles.some(x => norm(x) === norm(r))));
+  const plays = members.filter(m => m.roles.some(x => missing.some(r => norm(x) === norm(r))));
+  return { kind: 'roles', missing, niet: plays.filter(m => answerOf(m.id, day, part) === 'niet').map(m => m.id), players: plays.length };
+}
+
+type Said = readonly [key: string, vars?: Record<string, string | number>];
+/** The reason in words (S61), as i18n keys: `short` fits one line of a desk
+ *  cell ("Finn kan niet", "2 van 3", "geen drums"), `full` is the sentence
+ *  for the list row and the tooltip. `names` joins member names ("Finn en Jules"). */
+export function whySaid(w: FadeWhy, nameOf: (id: number) => string, names: (xs: string[]) => string): { short: Said; full: Said } {
+  if (w.kind === 'part') return { short: ['plf.whyPart'], full: ['plf.whyPartFull'] };
+  if (w.kind === 'min') return { short: ['plf.whyMin', { can: w.can, min: w.min }], full: ['plf.whyMinFull', { can: w.can, min: w.min }] };
+  const roles = names(w.missing), who = names(w.niet.map(nameOf));
+  const short: Said = w.niet.length === 1 && w.players === 1 ? ['plf.whyOneNo', { name: who }] : ['plf.whyRoles', { roles }];
+  const full: Said = !w.niet.length ? ['plf.whyRolesFull', { roles }] : w.niet.length === 1 ? ['plf.whyRolesNo1', { roles, names: who }] : ['plf.whyRolesNoN', { roles, names: who }];
+  return { short, full };
 }
 
 export type PartState = 'past' | 'event' | 'fade' | 'answered' | 'none';
@@ -79,13 +97,15 @@ export function listOf<T extends ListPart>(parts: T[]) {
   return { events: by('event'), rows: by('answered'), none: by('none'), faded: by('fade') };
 }
 
-/** How many leading weeks of a month grid are wholly past (they fold into one
- *  line). A grid that is wholly past keeps every week: it is history to read. */
-export function foldedWeeks(grid: string[], today: string): number {
-  const weeks = Math.floor(grid.length / 7);
-  let n = 0;
-  while (n < weeks && grid[n * 7 + 6] < today) n++;
-  return n === weeks ? 0 : n;
+/** The head of the fold *Valt af door je filter* (S70) counts what the fold
+ *  lists: a day part off as a whole by name (one line), then the dates that
+ *  drop out for a reason of their own, named by their part when they share
+ *  one ("29 avonden"), else as dagdelen. */
+export function fadedHead(faded: { part: Part; why: FadeWhy | null }[]): { off: Part[]; n: number; part: Part | null } {
+  const off = PARTS.filter(p => faded.some(x => x.part === p && x.why?.kind === 'part'));
+  const own = faded.filter(x => x.why?.kind !== 'part');
+  const parts = new Set(own.map(x => x.part));
+  return { off, n: own.length, part: parts.size === 1 ? [...parts][0] : null };
 }
 
 /** An old Week link (/planner/week/YYYY-MM-DD): the month of the named day and

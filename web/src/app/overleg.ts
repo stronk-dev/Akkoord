@@ -220,7 +220,7 @@ function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
   const an = anchors(t);
   return `<div class="tk tkthread">
     ${p.back ? `<button class="sm tkback" data-a="back">${icon('back')} ${esc(p.song?.title || uiText('venue.back'))}</button>` : ''}
-    <div class="small tkkind">${t.decision?icon('users')+(t.decision.change?` ${uiText('uiOverleg.voorstelAlleenLeden')}`:` ${uiText('uiOverleg.bezettingAlleenLeden')}`):icon(kindIcon(t.kind))+' '+KIND_LABEL[t.kind]}</div>
+    <div class="small tkkind">${t.decision?icon('users')+(t.decision.change?` ${uiText(t.decision.guest&&t.created_by===app.me?.id?'guestProposal.kind':'uiOverleg.voorstelAlleenLeden')}`:` ${uiText('uiOverleg.bezettingAlleenLeden')}`):icon(kindIcon(t.kind))+' '+KIND_LABEL[t.kind]}</div>
     ${t.decision?`<h3 class="tkh">${esc(t.title)}</h3>`:renaming ? `<form class="tkren row"><input name="title" maxlength="120" required value="${esc(t.title)}" aria-label="${uiAttribute('daypanel.topic')}"><button class="sm pri">${uiText('firstday.save')}</button><button type="button" class="sm" data-a="noren">${uiText('firstsub.cancel')}</button></form>`
       : `<h3 class="tkh">${esc(t.title)} <button class="sm" data-a="rename" aria-label="${uiAttribute('uiOverleg.onderwerpWijzigen')}" data-tip="${uiAttribute('uiOverleg.onderwerpWijzigenMagIedereen')}">${icon('pencil')}</button></h3>`}
     ${an.length ? `<div class="chips">${an.map(a => a.href ? `<a class="rsec" href="${esc(a.href)}">${esc(a.label)}</a>` : `<span class="rsec">${esc(a.label)}</span>`).join('')}</div>` : ''}

@@ -266,6 +266,12 @@ try {
   check(afterKey.length===beforeKey.length+1 && afterKey[0].label==='Toonsoort Am' &&
     afterKey[0].id!==beforeKey[0].id && afterKey[1].id===beforeKey[0].id,
     'accepting the key adds a labelled revision and preserves the keyless edit', afterKey.slice(0,2));
+  // J11 row 10: the header line is the band's too: one tap back.
+  check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&t.textContent.includes('Toonsoort Am voor de band.')&&!!t.querySelector('.undo')`),'the chosen key gets the shared undo toast',await A.ev(`return document.getElementById('toast').textContent`));
+  await A.click('#toast .undo');
+  check(await A.until(`return (await (await fetch('/api/songs/${sample.id}')).json()).body===${JSON.stringify(keyless)}`,8000),'Ongedaan maken takes the key out again as a new revision');
+  const kd=(await call(A,'GET',`/api/songs/${sample.id}`)).j;
+  await call(A,'PUT',`/api/songs/${sample.id}`,{body:'Key: Am\n'+keyless,base:kd.rev});
   await A.go(`/setlijsten/${list.id}`);
   check(await A.until(`return document.querySelector('#lItems .slotKey')?.textContent.trim()==='Am'`),'the set now displays the chosen key');
   await A.size(1440,900);
@@ -295,6 +301,55 @@ try {
     await A.click('#edData .pri');
     check(await A.until(`return (await(await fetch('/api/songs/${linked.id}')).json()).body.includes('Artist: De Bogen ${w}')`,8000),
       'the visible save action persists the edited artist at '+w);
+  }
+
+  // S72 (leader 23 Dec: "de render rechts kan niet meer verstopt worden??"): editing at a desk,
+  // text left and sheet right, Blad stands beside Bewerken; one tap hides the sheet and the text
+  // takes its room, one more brings it back. Not editing, the sheet is the page and has no toggle;
+  // below 1101 px the editor has its own Tekst · Blad tabs.
+  {
+    const blad = () => A.ev(`const b=document.getElementById('pPrev'),e=document.getElementById('pEdit');if(!b?.checkVisibility())return {visible:false,where:b?.parentElement?.closest('[id]')?.id};
+      const r=b.getBoundingClientRect(),q=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      return {visible:true,row:!!b.closest('#songButtons'),beside:Math.abs(r.top-q.top)<4&&Math.abs(r.left-q.right)<24,label:b.textContent.trim(),pressed:b.getAttribute('aria-pressed'),hit:b.contains(hit)}`);
+    const sheetShown = `document.querySelector('#vSongs .prev').checkVisibility()`;
+    for (const dark of [false, true]) {
+      await A.size(1440, 900);
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      await A.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({edit:true,prev:true,list:true}))");
+      await A.go('/liedjes/'+linked.id);
+      await A.until(`return vSongs.dataset.edit==='1'&&vSongs.dataset.prev==='1'&&${sheetShown}`);
+      const tag = '1440' + (dark ? ' dark' : '');
+      await A.until(`return document.getElementById('pPrev')?.checkVisibility()`, 2000);
+      const b0 = await blad();
+      check(b0.visible && b0.row && b0.beside && b0.label === 'Blad' && b0.pressed === 'true' && b0.hit,
+        `S72 ${tag}: while editing, Blad stands with its word beside Bewerken`, b0);
+      if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+`/editview-s72-blad-1440-${dark?'dark':'light'}.png`);
+      const textW = await A.ev(`return document.getElementById('src').getBoundingClientRect().width`);
+      await A.click('#pPrev');
+      check(await A.until(`return vSongs.dataset.prev==='0'&&vSongs.dataset.edit==='1'&&!${sheetShown}&&
+        document.getElementById('src').getBoundingClientRect().width>${textW}*1.5&&pPrev.checkVisibility()&&pPrev.getAttribute('aria-pressed')==='false'`),
+        `S72 ${tag}: one tap on Blad hides the sheet on the right, the text takes its room and Blad stays to bring it back`,
+        await A.ev(`return {prev:vSongs.dataset.prev,w:document.getElementById('src').getBoundingClientRect().width,was:${textW}}`));
+      if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+`/editview-s72-hidden-1440-${dark?'dark':'light'}.png`);
+      await A.click('#pPrev');
+      check(await A.until(`return vSongs.dataset.prev==='1'&&${sheetShown}&&pPrev.getAttribute('aria-pressed')==='true'`), `S72 ${tag}: one more tap brings the sheet back`);
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    // The hidden sheet stays hidden after a reload, like every pane choice on this device.
+    await A.click('#pPrev');
+    await A.until(`return vSongs.dataset.prev==='0'`);
+    await A.go('/liedjes/'+linked.id);
+    check(await A.until(`return vSongs.dataset.prev==='0'&&vSongs.dataset.edit==='1'&&pPrev.checkVisibility()`), 'S72: the hidden sheet stays hidden after a reload, with Blad to bring it back');
+    // Closing the editor brings the sheet back: it is the page.
+    await A.click('#pEditX');
+    check(await A.until(`return vSongs.dataset.edit==='0'&&${sheetShown}&&!pPrev.checkVisibility()`), 'S72: without the editor the sheet is the page and has no toggle');
+    for (const [w, h] of [[1024, 768], [390, 844]]) {
+      await A.size(w, h);
+      await A.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({edit:true,prev:true,list:true}))");
+      await A.go('/liedjes/'+linked.id);
+      await A.until(`return vSongs.dataset.edit==='1'`);
+      check(await A.until(`return !!bladTab.offsetWidth&&!pPrev.checkVisibility()`), `S72 ${w}: the editor's own Blad tab, no second toggle`);
+    }
   }
   finish();
 } catch (e) {

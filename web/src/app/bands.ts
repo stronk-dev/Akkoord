@@ -14,6 +14,7 @@ import { icon } from './icons.ts';
 import { codePath } from './links.ts';
 import { clearOffline } from './offline.ts';
 import { dropDrafts } from './songs.ts';
+import { dropInkWaiting } from './ink.ts';
 import { dropBandCollecties } from './grepen.ts';
 import { refusedText } from './badges.ts';
 import { objectBand } from './objectpage.ts';
@@ -191,7 +192,7 @@ export async function leaveCurrent() {
   if (!r.ok) { toast(r.status === 409 ? t('terms.leavePath') : uiText('uiAgenda.datLukteNietProbeerHet'), 6000, 'shake'); return }
   const slug = band();
   if (localStorage.getItem('akkoord.band') === slug) localStorage.removeItem('akkoord.band');
-  clearOffline(slug); dropDrafts(slug); dropBandCollecties(slug);
+  clearOffline(slug); dropDrafts(slug); dropInkWaiting(slug); dropBandCollecties(slug);
   sessionStorage.setItem('akkoord.hello', waiting ? t('wait.withdrawn') : `${uiText('uiBand.jeVolgt')} ${name} ${uiText('uiBand.nietMeer')}`);
   location.replace('/liedjes'); // bare: the server picks a band of mine, or the empty home
 }
@@ -201,6 +202,7 @@ export function bandGone(slug: string) {
   if (localStorage.getItem('akkoord.band') === slug) localStorage.removeItem('akkoord.band');
   clearOffline(slug);
   dropDrafts(slug);
+  dropInkWaiting(slug);
   dropBandCollecties(slug);
   sessionStorage.setItem('akkoord.hello', uiText('uiBand.jeBentGeenLidMeer'));
   location.replace('/liedjes'); // bare: the server picks a band of mine (or none)

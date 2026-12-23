@@ -19,9 +19,15 @@ const title=(s:Song)=>[s.title||uiText('firstday.untitled'),s.artist].filter(Boo
 const option=(val:number|string,label:string)=>`<option value="${esc(val)}">${esc(label)}</option>`;
 const nl=(n:number)=>String(n).padStart(2,'0');
 export const canPropose=()=>may('beheer')&&app.me?.band_status?.state!=='readonly';
+/** An invaller or coach offers a key change from the Proberen bar as a proposal (J11, S66); the members take it or not. */
+export const canProposeKey=()=>canPropose()||(may('muziek')&&app.me?.band_status?.state!=='readonly');
 
-export async function proposeChange(target:{song?:number;setlist?:number}={}){
-  if(!canPropose()||document.querySelector('.tkChange[open]'))return;
+/** steps: a band transpose tried in the song (J11 Als voorstel aan de band), already chosen in the form. */
+export async function proposeChange(target:{song?:number;setlist?:number;steps?:number}={}){
+  // A guest (invaller or coach) proposes only a key change of the song they tried (S66).
+  const guest=!canPropose();
+  if(guest&&(!canProposeKey()||!target.song||!target.steps))return;
+  if(document.querySelector('.tkChange[open]'))return;
   const identity=owner();
   overlegCss();
   const d=document.createElement('dialog');
@@ -31,7 +37,7 @@ export async function proposeChange(target:{song?:number;setlist?:number}={}){
     <div data-target></div><div data-kind></div>
     <div data-fields aria-live="polite">${uiText('firstguide.loading')}</div>
     <label>${uiText('uiLiedjes.reagerenTot')}<input type="datetime-local" name="due" required value="${isoLocal(date)}T${nl(date.getHours())}:${nl(date.getMinutes())}"></label>
-    <p class="small">${uiText('uiLiedjes.alleenLedenZienDitVoorstel')}</p>
+    <p class="small" data-audience>${uiText(guest?'guestProposal.audience':'uiLiedjes.alleenLedenZienDitVoorstel')}</p>
     <p role="alert"></p>
     <div class="dlga"><button type="button" data-cancel>${uiText('firstsub.cancel')}</button><button type="submit" class="pri" disabled>${uiText('uiLiedjes.voorstelDoen')}</button></div>
   </form>`;
@@ -93,9 +99,9 @@ export async function proposeChange(target:{song?:number;setlist?:number}={}){
     const doc=r.j, parsed=parseSong(doc.body), key=parsed.meta.key;
     if(target.song)dest.innerHTML=`<b>${esc(title(doc))}</b>`;
     kinds.innerHTML=`<label>${uiText('uiLiedjes.watStelJeVoor')}<select name="kind">
-      ${option('key',uiText('chart.key'))+option('tempo','Tempo')+option('ending',uiText('firstday.end'))+option('reference','Referentietake')+option('stop',uiText('uiLiedjes.nietMeerSpelen'))}
+      ${option('key',uiText('chart.key'))+(guest?'':option('tempo','Tempo')+option('ending',uiText('firstday.end'))+option('reference','Referentietake')+option('stop',uiText('uiLiedjes.nietMeerSpelen')))}
     </select></label>`;
-    if(!key)field('kind').value='tempo';
+    if(!key&&!guest)field('kind').value='tempo';
     const details=async()=>{
       const kind=val('kind'), base={song,kind,base:doc.rev};
       submit.disabled=true;
@@ -152,6 +158,8 @@ export async function proposeChange(target:{song?:number;setlist?:number}={}){
     };
     field('kind').onchange=()=>void details();
     await details();
+    const steps=field('steps') as HTMLSelectElement|null;
+    if(target.steps&&steps&&val('kind')==='key'&&[...steps.options].some(o=>o.value===String(target.steps))){steps.value=String(target.steps);steps.dispatchEvent(new Event('change'))}
   }
   if(field('target'))field('target').onchange=()=>void load();
   form.onsubmit=async e=>{

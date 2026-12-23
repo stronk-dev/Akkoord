@@ -474,11 +474,13 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	return arrange(ws, f.prefs)
 }
 
-// rank: an appointment under way first (Straks from three hours before);
-// then Nu; then a newcomer's week (Begin hier, their leerlijst and the line
+// rank: Nu live first, while the band's stream runs; then an appointment
+// under way (Straks from three hours before); then Nu; then a newcomer's week (Begin hier, their leerlijst and the line
 // that explains the band); then what is yours; then the rest (UX §4af).
 func rank(w startWidget) int {
 	switch {
+	case w.ID == "live": // what happens right now, above even the evening it is part of (S58)
+		return -1
 	case w.ID == "demo": // first action for a musician without a band
 		return 0
 	case w.appt:
@@ -520,6 +522,44 @@ func inAppointment(next []store.MyEvent, now time.Time) bool {
 		}
 	}
 	return false
+}
+
+// begunAt: when an appointment of today began, for one with a known start
+// (its own, or its day part's usual one); false for another day or without one.
+func begunAt(day, part, start string, now time.Time) (time.Time, bool) {
+	if startDays(day, now) != 0 {
+		return time.Time{}, false
+	}
+	at := store.EventStart(day, part, start)
+	if start == "" && at.Hour() == 0 && at.Minute() == 0 {
+		return time.Time{}, false // no time to go by: it asks all day
+	}
+	return at, !now.Before(at)
+}
+
+// nextNow fits an event to the moment for Straks (S60). Once it has begun
+// nobody is asked Kom je? any more (the day sheet still takes an answer):
+// Waits goes and Since says when it began, until the end of its window
+// (apptLength). After that it is over and leaves Straks (keep false); the
+// evening itself is one tap on via Net geweest or the ribbon.
+func nextNow(e *store.MyEvent, now time.Time) (keep bool) {
+	at, ok := begunAt(e.Day, e.Part, e.Start, now)
+	if !ok {
+		return true
+	}
+	e.Waits = false
+	if !now.Before(at.Add(apptLength)) {
+		return false
+	}
+	e.Since = at.Format("15:04")
+	return true
+}
+
+// startReadyFor: Straks shows Klaar voor {dag}? for a lid's or invaller's
+// own band gig within a week, until it begins (S63: under way the set's
+// readiness is moot and nothing asks about the date any more).
+func startReadyFor(e store.MyEvent, now time.Time) bool {
+	return e.Source == "" && e.Kind == "optreden" && store.Full(e.Tier) && startDays(e.Day, now) <= 7 && e.Since == ""
 }
 
 // accountKind: the rows of Voor jou (the account's own chores).

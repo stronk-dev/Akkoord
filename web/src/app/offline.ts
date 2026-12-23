@@ -17,6 +17,8 @@ import {
 } from './offlineplan.ts';
 
 let offline = false;
+/** The last answer came from the cache, not the network (or the browser says it is offline). */
+export const netDown = () => offline || !navigator.onLine;
 /** Called by api(): did this response come from the network? */
 export function noteNet(fromNetwork: boolean) {
   if (offline === !fromNetwork) return;
@@ -286,7 +288,8 @@ const subs: Array<() => void> = [];
 /** Called when what's offline changes (Ik → Instellingen shows the summary). */
 export const onOfflineChange = (f: () => void) => { subs.push(f) };
 function paint() {
-  for (const el of document.querySelectorAll<HTMLElement>('[data-off]')) {
+  // Only the badges: other markup may carry data-off of its own (S70).
+  for (const el of document.querySelectorAll<HTMLElement>('.offb[data-off]')) {
     const [kind, id] = el.dataset.off!.split(':'), [st, html] = inner(kind as Kind, +id, el.dataset.compact === '1');
     if (st) el.dataset.st = st; else delete el.dataset.st;
     if (el.innerHTML !== html) el.innerHTML = html;

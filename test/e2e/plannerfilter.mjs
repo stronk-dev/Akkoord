@@ -8,9 +8,11 @@
 //   - day 6: a rehearsal on the avond, Bram can on the middag → the middag stays a normal candidate
 //   - day 7 middag: only Jules can (drums covered through his other role)
 //   - day 8 avond: two can; Anna fills in for Cas from a face, then Cas answers himself
-// The whole day cell is one target: a pointer, a hover outline with
-// "Openen ›", a focus ring; a tap on a part opens the day on that part and
-// never changes an answer. Filter opens a bar (Minstens, Gedekt, Dagdelen);
+// The date and the space around the parts open the day: a pointer, a hover
+// outline with "Openen ›", a focus ring. From 701 px one tap on a part flips my
+// answer (kan, misschien, kan niet, open) with Ongedaan maken (S74); on a phone
+// the whole day opens it. Every date of this month keeps its cell; a past day
+// and a part the filter drops stay in place, greyed and hatched (S74). Filter opens a bar (Minstens, Gedekt, Dagdelen);
 // parts that fail fade with their reason and fold into "Valt af door je
 // filter"; the filter is kept in the account per band; Delen starts from it;
 // Wissen clears it. Phone (390) and desktop (1440); with E2E_SHOTS light and
@@ -18,6 +20,7 @@
 // usage: node test/e2e/plannerfilter.mjs <baseURL> <newBand> <direct> <direct> <direct>   (see runner.mjs)
 import { mkdirSync } from 'node:fs';
 import { page, check, finish, sleep } from './cdp.mjs';
+import { clipped } from './labels.mjs';
 const [base, one, two, three, four] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -89,13 +92,36 @@ try {
   const six = await A.ev(`const m=document.querySelector(${JSON.stringify(cell(6, 'middag'))}),a=document.querySelector(${JSON.stringify(cell(6))});return {m:m.className,a:a.className,ev:a.querySelector('.evb')?.textContent}`);
   check(/s-answered/.test(six.m) && !/s-fade|s-event/.test(six.m) && /s-event/.test(six.a) && /Repetitie/.test(six.ev), 'day 6: the rehearsal on the avond; the middag stays a normal candidate', six);
 
-  // A tap on a part opens the day on that part; the answer stays.
-  const mine = async () => JSON.stringify((await call(A, 'GET', `/api/planner?from=${D(5)}&to=${D(5)}`)).j.availability);
+  // One tap on a part flips my answer (S74; the leader: "it was very nice to
+  // quickly flip dates"), with Ongedaan maken; a tap on the date opens the day.
+  const mine = async () => JSON.stringify((await call(A, 'GET', `/api/planner?from=${D(5)}&to=${D(5)}`)).j.availability.filter(x => x.part === 'middag'));
   const was = await mine();
+  const ppCss = await A.ev(`const out=[];for(const sh of document.styleSheets){let rs;try{rs=sh.cssRules}catch{continue}const walk=rs=>{for(const r of rs){if(r.cssRules&&!r.selectorText)walk(r.cssRules);else if(r.selectorText&&/\\.pp:(hover|active)/.test(r.selectorText)&&/background/.test(r.cssText))out.push(r.selectorText)}};walk(rs)}return out`);
+  check(ppCss.some(x => /\.pp:active/.test(x)) && ppCss.some(x => /\.pp:hover/.test(x)), '1440: a part has its own hover and pressed look, so it reads as a button', ppCss);
   await A.click(cell(5, 'middag'));
-  check(await A.until(`return document.querySelector('.pday.sel')?.dataset.day==='${D(5)}'&&!!document.querySelector('#inspB .plpart[data-part=middag]')`), '1440: a tap on the middag opens day 5');
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='kan'&&!!document.querySelector(${JSON.stringify(cell(5, 'middag') + ' .me.a-kan')})&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), '1440: one tap on the middag flips my answer to kan, shows it in the part and offers Ongedaan maken');
+  check(await A.until(`return !document.body.classList.contains('insp-open')`, 1500), '1440: the tap on a part does not open the day');
+  if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-flip-1440-${t ? 'dark' : 'light'}.png`) }
+  await dark(A, false);
+  await sleep(500);
+  check(/"kan"/.test(await mine()), '1440: the flip is saved');
+  await A.click(cell(5, 'middag'));
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='misschien'`), '1440: a second tap goes on to misschien');
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='kan'`), '1440: Ongedaan maken puts kan back');
+  await A.click(cell(5, 'middag')); await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='misschien'`);
+  await A.click(cell(5, 'middag')); await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='niet'`);
+  await A.click(cell(5, 'middag'));
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine===''`), '1440: the round ends empty again (kan, misschien, kan niet, open)');
+  await sleep(600);
+  check(await mine() === was, '1440: back to no answer on the server', { was, now: await mine() });
+  // The date opens the day.
+  const d5 = await box(A, `.pday[data-day="${D(5)}"] .dnn`);
+  await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: d5.cx, y: d5.cy, button: 'left', buttons: 1, clickCount: 1 });
+  await A.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: d5.cx, y: d5.cy, button: 'left', buttons: 0, clickCount: 1 });
+  check(await A.until(`return document.querySelector('.pday.sel')?.dataset.day==='${D(5)}'&&!!document.querySelector('#inspB .plpart[data-part=middag]')`), '1440: a tap on the date opens day 5');
   await sleep(400);
-  check(await mine() === was, '1440: the tap changed no answer');
+  check(await mine() === was, '1440: opening the day changed no answer');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-day-1440-${t ? 'dark' : 'light'}.png`) }
   await dark(A, false);
   await A.ev(`document.getElementById('inspX').click()`);
@@ -146,10 +172,14 @@ try {
   check(await A.until(`return document.querySelector('#plFilter output')?.textContent==='3'`), 'filter: Minstens 3');
   const f5 = await A.until(`const c=document.querySelector(${JSON.stringify(cell(5))});return c?.classList.contains('s-fade')&&c.querySelector('.why')?.textContent`);
   check(/^2 van 3/.test(f5 || ''), 'filter: day 5 fades, "2 van 3 kunnen"', f5);
+  const h5 = await A.ev(`const c=document.querySelector(${JSON.stringify(cell(5))}),o=document.querySelector(${JSON.stringify(cell(3))});return {bg:getComputedStyle(c).backgroundImage,h:Math.round(c.getBoundingClientRect().height),oh:Math.round(o.getBoundingClientRect().height)}`);
+  check(/repeating-linear-gradient/.test(h5.bg) && h5.h >= 40, 'filter: day 5 stays in place, greyed and hatched, as a part of normal size (S74)', h5);
   check(await A.ev(`return !document.querySelector(${JSON.stringify(cell(4))}).classList.contains('s-fade')`), 'filter: day 4 (three can, one cannot) still passes');
   await A.click('#plFilter [data-frole=drums]');
   const f4d = await A.until(`const c=document.querySelector(${JSON.stringify(cell(4))});return c?.classList.contains('s-fade')&&c.querySelector('.why')?.textContent`);
-  check(/drums/.test(f4d || ''), 'filter: with drums covered, day 4 fades (Jules cannot)', f4d);
+  check(f4d === 'Jules kan niet', 'filter: with drums covered, day 4 fades: "Jules kan niet" (he alone drums)', f4d);
+  const tip4 = await A.ev(`const c=document.querySelector(${JSON.stringify(cell(4))});return {tip:c.dataset.tip,label:c.getAttribute('aria-label')}`);
+  check(tip4.tip === 'Geen drums: Jules kan niet' && /Geen drums: Jules kan niet/.test(tip4.label), 'filter: the cell\'s tooltip and name say the whole sentence', tip4);
   check(await A.ev(`return !document.querySelector(${JSON.stringify(cell(3))}).classList.contains('s-fade')`), 'filter: day 3 passes (Jules plays drums when needed)');
   await A.click('#plFilter [data-fpart=middag]');
   check(await A.until(`return document.querySelector(${JSON.stringify(cell(6, 'middag'))})?.classList.contains('s-fade')`), 'filter: middag off, the middagen fade');
@@ -157,14 +187,91 @@ try {
   await A.click('#plFilter [data-a=fdone]');
   const sum = await A.until(`const s=document.querySelector('#plHead .plfsum');return !document.getElementById('plFilter')&&s&&{t:s.textContent.trim(),n:document.querySelector('#plHead [data-a=filter] .plfn')?.textContent}`);
   check(sum && /Minstens 3/.test(sum.t) && /drums/.test(sum.t) && /avond/.test(sum.t) && /Wissen/.test(sum.t) && sum.n === '3', 'filter: Klaar closes the bar; the button counts 3 and a summary line with Wissen follows', sum);
-  const lst = await A.ev(`const h=[...document.querySelectorAll('#plList h2')].map(x=>x.textContent);const d=document.querySelector('#plList details[data-fold=faded]');return {h:h[1],fold:d?.querySelector('summary').textContent,rows:[...(d?.querySelectorAll('.plfrow')??[])].map(r=>r.dataset.day+' '+r.dataset.part+': '+r.querySelector('.r').textContent)}`);
-  check(/^Past bij je filter/.test(lst.h) && /Valt af door je filter/.test(lst.fold) && lst.rows.some(r => r.startsWith(`${D(4)} avond`) && /drums/.test(r)) && lst.rows.some(r => r.startsWith(`${D(5)} avond`)), 'filter: the list shows what fits; the rest folds with its reason under Valt af door je filter', lst);
+  const lst = await A.ev(`const h=[...document.querySelectorAll('#plList h2')].map(x=>x.textContent);const d=document.querySelector('#plList details[data-fold=faded]');return {h:h[1],fold:d?.querySelector('summary').textContent,rows:[...(d?.querySelectorAll('.plfrow[data-day]')??[])].map(r=>r.dataset.day+' '+r.dataset.part+': '+r.querySelector('.r').textContent),off:[...(d?.querySelectorAll('.plfrow[data-offpart]')??[])].map(r=>r.dataset.offpart+': '+r.querySelector('.r').textContent)}`);
+  check(/^Past bij je filter/.test(lst.h) && /Valt af door je filter/.test(lst.fold) && lst.rows.some(r => r === `${D(4)} avond: Geen drums: Jules kan niet`) && lst.rows.some(r => r === `${D(5)} avond: 2 van de 3 die je zoekt kunnen`), 'filter: the list shows what fits; the rest folds with its reason under Valt af door je filter', lst);
+  // A day part that is off as a whole (S65): one line in the fold, not a row per day.
+  check(!lst.rows.some(r => / middag:/.test(r)) && lst.off.join('|') === 'middag: Middagen staan uit in je filter', 'filter: the middagen fold into one line "Middagen staan uit in je filter", no row per day', lst.off);
+  // The line keeps its words when the offline badges repaint (S70): it was marked
+  // data-off, the offline badges' own marker, and a repaint emptied it.
+  const painted = await A.ev(`dispatchEvent(new Event('offline'));await new Promise(r=>setTimeout(r,150));const t=document.querySelector('#plList details[data-fold=faded] .plfoff')?.textContent.trim();dispatchEvent(new Event('online'));await new Promise(r=>setTimeout(r,150));return t??null`);
+  check(/^Middagen staan uit in je filter/.test(painted || ''), `filter: the middagen line keeps its words when the offline badges repaint ("${painted}")`, painted);
+  // The fold's head counts what the member sees there (S70): the part that is off
+  // by name, then the dates that drop out for a reason of their own.
+  const head = lst.fold?.match(/Valt af door je filter\s*(.*)$/)?.[1] ?? '';
+  check(head.startsWith(`middagen uit · ${lst.rows.length} avonden · `), `filter: the fold's head reads "${head}", the middagen by name and the ${lst.rows.length} avonden listed below it`, { head, rows: lst.rows.length });
+  const offCells = await A.ev(`const m=[...document.querySelectorAll('#plGrid .pday:not(.past) .pp[data-part=middag]')];return {n:m.length,fade:m.filter(e=>e.classList.contains('s-fade')).length,why:m.filter(e=>e.querySelector('.why')).length,tip:document.querySelector(${JSON.stringify(cell(6, 'middag'))}).dataset.tip}`);
+  check(offCells.n >= 10 && offCells.fade === offCells.n && offCells.why === 0 && offCells.tip === 'Dit dagdeel staat uit in je filter', 'filter: every middag shows only the dashed fade, no repeated "dagdeel uit"; the tooltip keeps the sentence', offCells);
+  await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d&&!d.open)d.querySelector('summary').click()`);
+  await A.ev(`document.querySelector('#plList .plfrow[data-offpart=middag]')?.click()`);
+  check(await A.until(`return !!document.getElementById('plFilter')&&document.querySelector('#plFilter [data-fpart=middag]')?.getAttribute('aria-pressed')==='false'`), 'filter: the line opens the filter bar, where Middag can be switched back on');
+  await A.ev(`document.querySelector('#plFilter [data-a=fdone]')?.click()`);
+  await A.until(`return !document.getElementById('plFilter')`);
+  await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d?.open)d.querySelector('summary').click()`);
   const kept = await A.until(`const r=await (await fetch('/api/me/settings')).json();const f=r.settings.planFilter?.[${JSON.stringify(String(band))}];return f&&f.min===3&&f.roles.join()==='drums'&&f.parts.join()==='avond'&&JSON.stringify(f)`);
   check(kept, 'filter: kept in the account for this band', kept);
   await A.go(`/planner/${MONTH}`);
   check(await A.until(`return !!document.querySelector('#plHead .plfsum')&&document.querySelector(${JSON.stringify(cell(5))})?.classList.contains('s-fade')`), 'filter: still set after a reload');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-filterset-1440-${t ? 'dark' : 'light'}.png`) }
   await dark(A, false);
+  // The reason is whole wherever it shows (S61): short in a desk cell ("2 van 3",
+  // "Jules kan niet", "dagdeel uit"), never clipped or ellipsised; the sentence in
+  // the fold Valt af door je filter. In Dutch and German, at 1221, 1280 and 1440.
+  const lang = async l => {
+    await A.go('/ik/instellingen#weergave');
+    await A.until(`return !!document.querySelector('[data-lang="${l}"]')`, 12000);
+    await A.click(`[data-lang="${l}"]`);
+    return A.until(`return document.documentElement.lang===${JSON.stringify(l)}&&document.querySelector('[data-lang="${l}"]')?.classList.contains('on')`, 15000);
+  };
+  for (const l of ['nl', 'de']) {
+    if (l !== 'nl') check(await lang(l), `${l}: the language is set`);
+    for (const w of [390, 1221, 1280, 1440]) {
+      check(await open(A, w), `${l} ${w}: Maand opens with the filter set`);
+      // Every face's word in the list is whole (S65): "noch nicht" under the
+      // faces of the rehearsal nobody answered yet, wrapped, never "noch ni…".
+      const words = await A.ev(`const ws=[...document.querySelectorAll('#plList .plf .w')].filter(e=>e.getClientRects().length);return {n:ws.length,set:[...new Set(ws.map(e=>e.textContent))],cut:ws.filter(e=>{const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),f=e.closest('.plf').getBoundingClientRect();return e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1||t.right>f.right+1||t.left<f.left-1}).map(e=>e.textContent+':'+e.clientWidth+'<'+e.scrollWidth)}`);
+      check(words.n >= 8 && words.set.includes(l === 'de' ? 'noch nicht' : 'nog niet') && !words.cut.length, `${l} ${w}: every face's word in the list is whole (${words.set.join(' | ')})`, words);
+      if (w > 700) {
+      // The faces of a list row sit on one line at a desk, the answer buttons
+      // beside them on the right (S70); in German "Jules" wrapped below.
+      const lines = await A.ev(`return [...document.querySelectorAll('#plList .plrow')].filter(r=>r.querySelector('.plans')&&r.getClientRects().length).map(r=>{const fs=[...r.querySelectorAll('.plfaces2 .plf')].map(f=>f.getBoundingClientRect()),b=r.querySelector('.plans').getBoundingClientRect(),rr=r.getBoundingClientRect(),pad=parseFloat(getComputedStyle(r).paddingRight)+parseFloat(getComputedStyle(r).borderRightWidth);return {row:r.dataset.day.slice(8)+' '+r.dataset.part,faces:fs.length,tops:new Set(fs.map(f=>Math.round(f.top))).size,side:b.left>=Math.max(...fs.map(f=>f.right))&&b.top<Math.max(...fs.map(f=>f.bottom))&&b.bottom>Math.min(...fs.map(f=>f.top)),right:Math.abs(b.right-(rr.right-pad))<=2}})`);
+      const bad = lines.filter(x => x.tops !== 1 || !x.side || !x.right);
+      check(lines.length >= 2 && lines.every(x => x.faces === 4) && !bad.length, `${l} ${w}: in every list row the four faces sit on one line, the answer buttons beside them on the right (${lines.length} rows)`, bad.slice(0, 4));
+      // The appointment chip shows its kind and time whole (S65), never "Repetitie …".
+      const chip = await A.ev(`const e=document.querySelector(${JSON.stringify(cell(6) + ' .evb')});if(!e)return null;const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),b=e.getBoundingClientRect(),p=e.closest('.pp').getBoundingClientRect();return {text:e.textContent,w:Math.round(b.width),cut:e.scrollWidth>e.clientWidth+1||t.right>b.right+1||t.bottom>b.bottom+1||b.right>p.right+1||b.bottom>p.bottom+1}`);
+      check(chip && /20:00/.test(chip.text) && !chip.cut, `${l} ${w}: the appointment chip reads "${chip?.text}" whole`, chip);
+      // A day part off as a whole shows only the dashed fade (S65).
+      const off = await A.ev(`const m=[...document.querySelectorAll('#plGrid .pday:not(.past) .pp[data-part=middag]')].filter(e=>e.getClientRects().length);return {n:m.length,fade:m.filter(e=>e.classList.contains('s-fade')).length,why:m.filter(e=>e.querySelector('.why')).length}`);
+      check(off.n >= 10 && off.fade === off.n && !off.why, `${l} ${w}: every middag is a dashed fade without a repeated reason`, off);
+      const fades = await A.ev(`return [...document.querySelectorAll('#plGrid .pp.s-fade')].filter(e=>e.getClientRects().length&&e.querySelector('.why')).map(e=>'#plGrid .pday[data-day="'+e.closest('.pday').dataset.day+'"] .pp[data-part='+e.dataset.part+']')`);
+      const cut = [];
+      // The reason itself (the cell's change dot sits on its corner on purpose).
+      for (const sel of fades) for (const c of await A.ev(clipped(sel + ' .why'))) cut.push(sel.slice(25) + ' ' + c);
+      const ell = await A.ev(`return [...document.querySelectorAll('#plGrid .pp.s-fade .why')].filter(e=>getComputedStyle(e).textOverflow==='ellipsis'||(()=>{const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),b=e.closest('.pp').getBoundingClientRect();return t.right>b.right+1||t.bottom>b.bottom+1})()).map(e=>e.textContent)`);
+      const whys = await A.ev(`return [...new Set([...document.querySelectorAll('#plGrid .pp.s-fade .why')].map(e=>e.textContent))]`);
+      check(fades.length >= 2 && !cut.length && !ell.length, `${l} ${w}: every faded cell with a reason of its own shows it whole, no ellipsis (${fades.length} cells: ${whys.join(' | ')})`, { cut: cut.slice(0, 6), ell: ell.slice(0, 6) });
+      if (l === 'nl') {
+        const four = await A.ev(`return [document.querySelector(${JSON.stringify(cell(4) + ' .why')})?.textContent,document.querySelector(${JSON.stringify(cell(5) + ' .why')})?.textContent,document.querySelector(${JSON.stringify(cell(6, 'middag') + ' .why')})?.textContent??'-']`);
+        check(four.join('|') === 'Jules kan niet|2 van 3|-', `nl ${w}: the short reasons read "Jules kan niet", "2 van 3"; the middag none`, four);
+      }
+      }
+      await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d&&!d.open)d.querySelector('summary').click()`);
+      await sleep(200);
+      const fold = await A.ev(clipped('#plList details[data-fold=faded]'));
+      const offRow = await A.ev(`return [...document.querySelectorAll('#plList details[data-fold=faded] .plfrow')].map(r=>r.dataset.offpart?'off:'+r.dataset.offpart:r.dataset.part)`);
+      check(!fold.length && await shown(A, '#plList details[data-fold=faded] .plfrow') && offRow[0] === 'off:middag' && !offRow.includes('middag'), `${l} ${w}: the fold Valt af door je filter shows every reason whole, the middagen as one line on top`, { cut: fold.slice(0, 6), rows: offRow.slice(0, 6) });
+      const fhead = await A.ev(`return document.querySelector('#plList details[data-fold=faded] summary .small')?.textContent`);
+      const nEve = offRow.filter(x => x === 'avond').length;
+      check(fhead?.startsWith(l === 'de' ? `Nachmittage aus · ${nEve} Abende · ` : `middagen uit · ${nEve} avonden · `), `${l} ${w}: the fold's head counts the ${nEve} rows it lists ("${fhead}")`, fhead);
+      if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-why-${l}-${w}-${t ? 'dark' : 'light'}.png`) }
+      if (SHOTS) { await A.ev(`document.querySelector('#plList details[data-fold=faded]').scrollIntoView({block:'start'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-fold-${l}-${w}-${t ? 'dark' : 'light'}.png`) } }
+      if (SHOTS) { await A.ev(`document.querySelector(${JSON.stringify(row(6))}).scrollIntoView({block:'center'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-row-${l}-${w}-${t ? 'dark' : 'light'}.png`) } }
+      await dark(A, false);
+      await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d?.open)d.querySelector('summary').click()`);
+    }
+  }
+  check(await lang('nl'), 'nl: back to Dutch');
+  await A.size(1440, 900);
+  await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(cell(5))})`);
   // Delen starts from the filter.
   await A.click('#plHead [data-a=prik]');
   const pk = await A.until(`const f=document.querySelector('.prikform form');if(!f||!f.querySelector('[data-role=drums]'))return false;return {min:f.querySelector('[data-minout]').textContent,drums:f.querySelector('[data-role=drums]').getAttribute('aria-pressed'),mid:f.querySelector('[data-part=middag]').getAttribute('aria-pressed'),eve:f.querySelector('[data-part=avond]').getAttribute('aria-pressed')}`, 9000);
@@ -186,6 +293,14 @@ try {
   // The filter bar on a phone, and Wissen.
   check(await open(A, 390), '390: Maand opens with the filter set');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-filterset-390-${t ? 'dark' : 'light'}.png`) }
+  // At 390 the cell is a bar; the reason is in the list's fold, whole (S61).
+  await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d&&!d.open)d.querySelector('summary').click()`);
+  await sleep(200);
+  const r390 = await A.ev(`return [...document.querySelectorAll('#plList details[data-fold=faded] .plfrow')].map(r=>r.dataset.day+' '+r.dataset.part+': '+r.querySelector('.r').textContent)`);
+  const c390 = await A.ev(clipped('#plList details[data-fold=faded]'));
+  check(r390.includes(`${D(4)} avond: Geen drums: Jules kan niet`) && !c390.length, '390: the fold gives each faded part its whole reason', { cut: c390.slice(0, 4), d4: r390.find(r => r.startsWith(D(4))) });
+  if (SHOTS) { await A.ev(`document.querySelector('#plList details[data-fold=faded]').scrollIntoView({block:'start'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s61-fold-390-${t ? 'dark' : 'light'}.png`) } await dark(A, false) }
+  await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d?.open)d.querySelector('summary').click()`);
   await dark(A, false);
   await A.click('#plHead [data-a=filter]');
   check(await A.until(`return !!document.getElementById('plFilter')`), '390: the bar opens');
@@ -231,9 +346,36 @@ try {
     }
     await dark(A, false);
   }
+  // This month (S74; the leader: "where are the days?"): every date keeps its
+  // cell, a past day greyed and hatched in its place, at the size of the others.
+  const THIS = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, nDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  for (const w of [390, 1280, 1440]) {
+    await A.size(w, w < 700 ? 844 : 900);
+    await A.go(`/planner/${THIS}`); await A.until(`return !!document.querySelector('#plGrid .pday')`, 9000); await sleep(300);
+    const g = await A.ev(`const ds=[...document.querySelectorAll('#plGrid .pday')].filter(d=>d.dataset.day.startsWith(${JSON.stringify(THIS)})&&d.getClientRects().length);
+      const past=ds.filter(d=>d.classList.contains('past')),live=ds.filter(d=>!d.classList.contains('past'));
+      const h=e=>Math.round(e.getBoundingClientRect().height);
+      return {n:ds.length,days:[...new Set(ds.map(d=>d.dataset.day))].length,gone:!!document.querySelector('#plGrid .plgone'),past:past.length,
+        hatch:past.filter(d=>/repeating-linear-gradient/.test(getComputedStyle(d).backgroundImage)).length,
+        ph:[...new Set(past.map(h))],lh:Math.min(...live.map(h))}`);
+    check(g.days === nDays && !g.gone, `${w}: this month shows all ${nDays} dates, none folded away`, g);
+    check(g.hatch === g.past && (!g.past || Math.max(...g.ph) >= g.lh - 1), `${w}: a past day stays in its place, greyed and hatched, as tall as the others`, g);
+    if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-thismonth-${w}-${t ? 'dark' : 'light'}.png`) }
+    await dark(A, false);
+    // With a filter (Minstens 2) every date still has its cell; what it drops is hatched in place.
+    await A.click('#plHead [data-a=filter]'); await A.until(`return !!document.querySelector('#plFilter [data-fmin="1"]')`);
+    for (let i = 0; i < 2; i++) { await A.click('#plFilter [data-fmin="1"]'); await sleep(150) }
+    await A.click('#plFilter [data-a=fdone]'); await A.until(`return !document.getElementById('plFilter')`);
+    const gf = await A.until(`const ds=[...document.querySelectorAll('#plGrid .pday')].filter(d=>d.dataset.day.startsWith(${JSON.stringify(THIS)})&&d.getClientRects().length);const f=[...document.querySelectorAll('#plGrid .pp.s-fade')].filter(e=>e.getClientRects().length);return f.length&&{days:new Set(ds.map(d=>d.dataset.day)).size,fade:f.length,hatch:f.filter(e=>/repeating-linear-gradient/.test(getComputedStyle(e).backgroundImage)).length}`, 4000);
+    check(gf && gf.days === nDays && gf.hatch === gf.fade, `${w}: with a filter this month still shows all ${nDays} dates, every dropped part hatched`, gf);
+    if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-thismonth-filter-${w}-${t ? 'dark' : 'light'}.png`) }
+    await dark(A, false);
+    await A.click('#plHead [data-a=filter]'); await A.until(`return !!document.querySelector('#plFilter [data-a=fclear]')`);
+    await A.click('#plFilter [data-a=fclear]'); await sleep(200); await A.click('#plFilter [data-a=fdone]'); await sleep(200);
+  }
   // The last row is reachable at 390 (above the bottom bar).
   await A.size(390, 844); await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(row(3))})`);
-  const last = await A.ev(`const r=[...document.querySelectorAll('#plList .plrow')].pop();r.scrollIntoView({block:'end'});await new Promise(x=>setTimeout(x,300));const b=r.querySelector('[data-ans=niet]').getBoundingClientRect();const bar=document.querySelector('nav.rail');const top=bar?bar.getBoundingClientRect().top:innerHeight;const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return {ok:b.bottom<=top+1&&!!hit&&r.contains(hit),bottom:b.bottom,top}`);
-  check(last.ok, '390: the last row\'s buttons can be reached above the bottom bar', last);
+  const last = await A.ev(`const r=[...document.querySelectorAll('#plList .plrow')].pop();r.scrollIntoView({block:'end'});await new Promise(x=>setTimeout(x,300));const b=r.querySelector('[data-ans=niet]').getBoundingClientRect();const bar=document.querySelector('nav.rail');const top=bar?bar.getBoundingClientRect().top:innerHeight;const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return {ok:b.bottom<=top+1&&!!hit&&r.contains(hit)&&b.height>=44,h:b.height,bottom:b.bottom,top}`);
+  check(last.ok, '390: the last row\'s buttons (44 px, the phone\'s quick answer) can be reached above the bottom bar', last);
   finish();
 } catch (e) { finish(e) }

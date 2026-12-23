@@ -234,14 +234,14 @@ const draftKey = (id: number) => `akkoord.set.draft.${owner()}.${id}`;
 const checkpoint = (c: SetDoc) => !!app.me && store(draftKey(c.id), c);
 function queueSave(delay = 600) {
   const c = cur;
-  if (!c) return;
+  if (!c || trial) return; // nothing is saved or drafted while a trial is up (J11)
   dirty = true; ++serial; drawPoint(); drawList(); clearTimeout(saveT);
   saveT = window.setTimeout(() => { if (cur === c) void save() }, delay);
   $('lState').textContent = checkpoint(c) ? msg('setlist.pending') : msg('setlist.copyFail');
 }
 async function save() {
   if (saving) return saving;
-  if (!cur || !dirty || conflict || !app.me) return;
+  if (!cur || !dirty || conflict || !app.me || trial) return;
   clearTimeout(saveT);
   const c = cur, version = serial, key = draftKey(c.id), snapshot = JSON.stringify(c);
   $('lState').textContent = msg('setlist.saving');
@@ -268,16 +268,124 @@ async function save() {
 /** A band change to the open setlist with an undo toast: undo saves the items as they were (a new rev). */
 function bandEdit(label: string, change: (c: SetDoc) => void) {
   const c = cur;
-  if (!c) return;
+  if (!c || trial) return;
   const snap = () => JSON.stringify([c.items, c.targets ?? []]);
   const before = snap();
   change(c); const after = snap(); queueSave(); drawMain();
-  undoToast(label, () => {
+  undoToast(forBand(label), () => {
     if (cur !== c) { toast(msg('setlist.otherOpen')); return }
     if (snap() !== after) { toast(msg('setlist.changed')); return }
     [c.items, c.targets] = JSON.parse(before); queueSave(); drawMain(); toast(msg('setlist.undone'), 2500);
   });
 }
+/** "… voor de band." (J11 §4): every band change names its scope; offline it says when it goes. */
+const forBand = (label: string) => msg(navigator.onLine ? 'setlist.forBand' : 'setlist.forBandOffline', { what: label.replace(/\.$/, '') });
+
+// ---------- Proberen (J11 §4): Vul aan tot adds many rows at once, so it is tried before the band gets it ----------
+/** A trial of the open set: base is the set as the band has it, after what Toepassen would save.
+ *  kept: waiting on this device for the network (J11 Q2), also across a reload; stale: the band's newer set. */
+interface SetTrial { id: number; base: { rev: number; items: Item[]; targets: number[] }; after: Item[]; n: number; kept?: boolean; stale?: SetDoc; saving?: boolean }
+let trial: SetTrial | null = null;
+const trialKey = (id: number) => `akkoord.set.trial.${owner()}.${id}`;
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+/** The songs a fill adds (by id) on top of `items`, the ones already there left out. */
+const fillOn = (items: Item[], add: number[]): Item[] => [...clone(items), ...add.filter(id => !items.some(x => x.song === id)).map(id => ({ song: id }))];
+async function tryFill(c: SetDoc, add: number[]) {
+  if (trial) return;
+  if (dirty) await save();
+  // A trial starts from the set as the band has it, so Toepassen names a base the band knows (rule 4).
+  if (cur !== c || dirty || conflict) { if (dirty) toast(msg('setlist.tryWait'), 5000); return }
+  const after = fillOn(c.items, add);
+  if (after.length === c.items.length) return;
+  trial = { id: c.id, base: { rev: c.rev, items: clone(c.items), targets: clone(c.targets ?? []) }, after, n: after.length - c.items.length };
+  c.items = clone(after); fillSugg = null;
+  await loadDocs(itemDocs(c.items));
+  drawMain();
+  document.getElementById('lTryApply')?.focus({ preventScroll: true });
+}
+function tryBack() {
+  const t = trial, c = cur;
+  if (!t || t.saving) return;
+  trial = null; removeStored(trialKey(t.id));
+  if (c?.id === t.id) {
+    if (t.stale) { Object.assign(c, t.stale) } else { c.items = clone(t.base.items); c.targets = clone(t.base.targets) }
+    drawMain(); drawList();
+  }
+}
+/** Offline: the trial waits on this device with its base, and is asked again once online (never applied by itself). */
+function tryKeep(t: SetTrial) {
+  t.kept = true;
+  store(trialKey(t.id), { base: t.base, after: t.after, n: t.n });
+  toast(msg('setlist.tryKept'), 6000);
+  drawMain();
+}
+async function tryApply() {
+  const t = trial, c = cur;
+  if (!t || !c || c.id !== t.id || t.saving || t.stale) return;
+  if (!navigator.onLine) { tryKeep(t); return }
+  t.saving = true; drawTry();
+  const r = await api<SetDoc>('PUT', `/api/setlists/${c.id}`, { name: c.name, date: c.date, place: c.place, items: t.after, targets: t.base.targets, rev: t.base.rev });
+  t.saving = false;
+  if (trial !== t || cur !== c) return;
+  if (r.ok) {
+    trial = null; removeStored(trialKey(t.id));
+    c.rev = r.j.rev; c.updated_at = r.j.updated_at; c.items = clone(t.after);
+    dirty = false; drawMain(); drawList();
+    $('lState').textContent = msg('setlist.saved');
+    const snap = () => JSON.stringify([c.items, c.targets ?? []]), after = snap();
+    undoToast(forBand(msg('setlist.filled')), () => {
+      if (cur !== c) { toast(msg('setlist.otherOpen')); return }
+      if (trial || snap() !== after) { toast(msg('setlist.changed')); return }
+      c.items = clone(t.base.items); queueSave(); drawMain(); toast(msg('setlist.undone'), 2500);
+    });
+    return;
+  }
+  if (r.status === 409 && r.j?.current) { t.stale = r.j.current; drawTry(); document.querySelector<HTMLElement>('#lTry [data-a=tryretry]')?.focus(); return }
+  if (!r.status || r.status >= 502) { tryKeep(t); return }
+  toast(msg('setlist.saveFail'), 5000, 'shake'); drawTry();
+}
+/** Opnieuw proberen: the same songs on the band's newer set. */
+async function tryRetry() {
+  const t = trial, c = cur;
+  if (!t?.stale || !c || c.id !== t.id) return;
+  const add = t.after.slice(t.base.items.length).flatMap(x => x.song ? [x.song] : []);
+  Object.assign(c, t.stale);
+  trial = null; removeStored(trialKey(t.id));
+  const after = fillOn(c.items, add);
+  if (after.length === c.items.length) { toast(msg('setlist.tryNothing'), 5000); drawMain(); return }
+  trial = { id: c.id, base: { rev: c.rev, items: clone(c.items), targets: clone(c.targets ?? []) }, after, n: after.length - c.items.length };
+  c.items = clone(after);
+  await loadDocs(itemDocs(c.items)); drawMain();
+}
+/** A trial kept offline comes back when its set opens (after a reload too); a moved set makes it stale. */
+async function tryRestore(c: SetDoc) {
+  const k = load<Omit<SetTrial, 'id'> | null>(trialKey(c.id), null);
+  if (!k || trial || dirty) return;
+  trial = { id: c.id, base: k.base, after: k.after, n: k.n, kept: true };
+  if (c.rev !== k.base.rev) trial.stale = clone(c);
+  c.items = clone(k.after);
+}
+/** The bar's state: trying, waiting offline, asked again online, or stale. */
+function tryHtml(): string {
+  const t = trial;
+  if (!t) return '';
+  const n = tn('setlist.tryChanges', t.n), online = navigator.onLine;
+  const what = `<span class="trywhat">${msg('setlist.tryWhat')}</span>`;
+  const label = t.stale ? esc(msg('setlist.tryStale'))
+    : t.kept && !online ? `${msg('setlist.tryWaiting')}${what} · ${esc(n)}`
+    : t.kept ? `${msg('setlist.tryAsk')} <span class="trywhat">${msg('setlist.tryWhatPlain')} · </span>${esc(n)}`
+    : `${msg('setlist.try')}${what} · ${esc(n)}`;
+  const go = t.stale ? `<button class="pri tryRetry" data-a="tryretry">${msg('setlist.tryRetry')}</button>`
+    : t.kept && !online ? ''
+    : `<button class="pri" id="lTryApply" data-a="tryapply"${t.saving ? ' disabled' : ''}>${msg(online ? 'setlist.tryApply' : 'setlist.tryApplyOffline')}</button>`;
+  return `<div class="trybar" id="lTry" role="region" aria-label="${esc(msg('setlist.tryRegion'))}"><span class="tryt" role="status">${label}</span><button id="lTryBack" data-a="tryback">${icon('back')} ${msg('login.back')}</button>${go}</div>`;
+}
+function drawTry() {
+  const el = document.getElementById('lTry');
+  if (!trial) { el?.remove(); return }
+  if (el) el.outerHTML = tryHtml();
+}
+
 const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || msg('songs.add') : msg('context.pause'));
 
 // ---------- list ----------
@@ -326,7 +434,8 @@ const whenPick = (s: SetDoc) => { const w = whenOfSet(s, today(), cur === s ? se
 const whenLine = (s: SetDoc) => { const w = whenPick(s); return [fmtDate(w.date), w.place] };
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== today().slice(0, 4) ? { year: 'numeric' as const } : {}) });
 /** "Optreden za 26 dec · 20:30 · De Kelder" */
-const gigLabel = (g: SetGig) => [`${eventName(g.kind) ?? g.kind} ${shortDay(g.day)}`, g.start, g.place].filter(Boolean).join(' · ');
+const gigParts = (g: SetGig) => [`${eventName(g.kind) ?? g.kind} ${shortDay(g.day)}`, g.start, g.place].filter(Boolean) as string[];
+const gigLabel = (g: SetGig) => gigParts(g).join(' · ');
 /** The phone header's line: the appointment's day, time and place (the link itself sits under the order), else the set's own. */
 const gigSub = (c: SetDoc) => { const g = gigOfSet(c.events, today(), cur === c ? setEvent() : 0); return g ? [shortDay(g.day), g.start ?? '', g.place ?? ''] : whenLine(c) };
 /** A lid links a set to an appointment (the planner's own setlist field, on the appointment). */
@@ -339,7 +448,7 @@ const mayLink = (c: SetDoc) => !!app.me && !!c.id && may('beheer');
  */
 function gigHtml(c: SetDoc, fromEvent: number) {
   const g = gigOfSet(c.events, today(), fromEvent);
-  if (g) return `<a id="lGig" class="lgig" href="${esc(afspraakPath(g.id))}" data-tip="${esc(msg('setlist.gigOpen'))}">${icon('calendar')}<span>${esc(gigLabel(g))}</span>${icon('right')}</a>`;
+  if (g) return `<a id="lGig" class="lgig" href="${esc(afspraakPath(g.id))}" data-tip="${esc(msg('setlist.gigOpen'))}">${icon('calendar')}<span>${gigParts(g).map(x => `<span class="lgp">${esc(x)}</span>`).join(' · ')}</span>${icon('right')}</a>`;
   const old = [fmtDate(c.date), c.place].filter(Boolean).join(' · ');
   const link = mayLink(c) ? `<button type="button" class="sm lgigadd" data-a="linkgig" data-tip="${esc(msg('setlist.linkGigHint'))}">${icon('calendar')} ${msg('setlist.linkGig')}</button>` : '';
   return old || link ? `<div id="lGig" class="lgig none">${old ? `<span class="small">${esc(old)}</span>` : ''}${link}</div>` : '';
@@ -556,11 +665,12 @@ function drawMain() {
         <button data-a="del" data-tip="${esc(msg('setlist.deleteHint'))}">${msg('setlist.delete')}</button>
       </div>
       ${count > 1 ? `<div class="vlwrap" id="lCurve">${curveHtml(c)}</div>` : ''}
-      <p class="small">${esc(summaryText(ev, count))} · <span id="lState">${dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
+      <p class="small">${esc(summaryText(ev, count))} · <span id="lState">${trial ? msg('setlist.tryState') : dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
       ${c.id ? sharedPlaylistsHtml(c.id, c.rev) : ''}
     </div>
     ${changesHtml(c)}
     <div id="lRoles"></div>
+    ${tryHtml()}
     <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf), ps = M.places(c.items); return c.items.map((it, i) => { const p = ps[i]; n = p.n; const sl = setAt.get(i); return (sl ? setLineHtml(sl) : '') + hintHtml(hs[i], p.pos > 0) + (p.size > 1 && p.pos === 0 ? medleyHtml(c, p, n) : '') + rowHtml(it, i, n, fromEvent, p) }).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
     <div class="ladd">
       <div class="lsearch"><input id="lAdd" placeholder="${esc(msg('setlist.find'))}" autocomplete="off" aria-label="${esc(msg('songs.addLabel'))}"><div id="lAddRes" class="lres" hidden></div></div>
@@ -571,6 +681,12 @@ function drawMain() {
     ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? msg('setlist.last',{day:fmtDate(f.last)}) : msg('setlist.never'))}">${icon('plus')} ${esc(f.title || msg('songs.untitled'))} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">${msg('setlist.addAll')}</button>` : `<span class="small">${msg('setlist.nothing')}</span>`}<button class="sm" data-a="fillx" aria-label="${esc(msg('setlist.close'))}">${icon('x')}</button></div>` : ''}
     <p id="lMoveHelp" hidden>${msg('setlist.moveHint')}</p>`;
   fitCurve();
+  if (trial) {
+    // The added rows are marked; while trying, the set is read only (J11 §4: Terug or Toepassen first).
+    for (const li of m.querySelectorAll<HTMLElement>('#lItems li[data-i]')) li.classList.toggle('tryadd', +li.dataset.i! >= trial.base.items.length && !trial.stale);
+    for (const el of m.querySelectorAll<HTMLElement>('#lItems,.ladd,.lfill,.lsugg,#lName,#lDate,#lPlace')) el.inert = true;
+  }
+  $('vSets').querySelector('.setl')?.classList.toggle('trying', !!trial);
   if (c.id) fillShared(document.getElementById('lSpotify'), c.id);
   drawPoint();
   head();
@@ -659,11 +775,10 @@ function drawResults() {
   box.innerHTML = res.map((s, i) => `<button data-add="${s.id}" class="${i === 0 ? 'on' : ''}"><i class="dot st-${s.status}"></i><b>${esc(s.title || msg('songs.untitled'))}</b><span class="small">${esc([s.artist, s.key, statusLabel(s.status)].filter(Boolean).join(' · '))}${cur?.items.some(it => it.song === s.id) ? ' · '+msg('setlist.already') : ''}</span></button>`).join('');
 }
 function addSong(id: number) {
-  if (!cur) return;
-  cur.items.push({ song: id });
+  if (!cur || trial) return;
   if (fillSugg) fillSugg = fillSugg.filter(f => f.id !== id);
+  bandEdit(msg('setlist.added', { title: songOf(id)?.title || msg('songs.untitled') }), c => { c.items.push({ song: id }) });
   loadDocs([id]).then(drawMain);
-  queueSave(); drawMain();
   const a = $<HTMLInputElement>('lAdd'); a.focus(); drawResults();
 }
 
@@ -829,6 +944,7 @@ export async function openSet(id: number | null, push = true) {
   if (seq !== opening || (dirty && cur && !checkpoint(cur))) return;
   clearTimeout(saveT);
   dirty = false; conflict = null; fillSugg = null;
+  if (trial && trial.id !== id) { if (!trial.kept && cur?.id === trial.id) { cur.items = clone(trial.base.items); cur.targets = clone(trial.base.targets) } trial = null }
   if (cur?.id !== id) { optionsOpen = false; arrange = false; openRows.clear() }
   cur = id ? sets.find(s => s.id === id) ?? null : null;
   if (id && !cur && app.me) {
@@ -848,6 +964,9 @@ export async function openSet(id: number | null, push = true) {
       if (!conflict) { const c = cur; saveT = window.setTimeout(() => { if (cur === c) void save() }, 600) }
     }
   }
+  if (cur && trial?.id === cur.id && !trial.stale) cur.items = clone(trial.after);
+  if (cur && app.me && !trial) await tryRestore(cur);
+  if (seq !== opening) return;
   if (push) history.pushState(null, '', cur ? `/setlijsten/${cur.id}` : '/setlijsten');
   document.title = `${cur ? cur.name || msg('agenda.setlist') : msg('rail.setlijsten')} · Akkoord`;
   $('vSets').classList.toggle('has-set', !!cur);
@@ -1069,7 +1188,7 @@ function bind() {
         document.querySelector<HTMLElement>(`#lItems li.lset[data-set="${n}"] [data-a=target]`)?.focus();
         break;
       }
-      case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
+      case 'brk': bandEdit(msg('setlist.breakAdded'), c => { c.items.push({ break: true }) }); break;
       case 'play': { ++listenRequest; const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast(msg('setlist.unavailable'));break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'playall': { ++listenRequest; const es = await entries(); if (!es.length) toast(msg('setlist.noSongs')); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'space': void shareCard(b,'setlist',c.id,c.name); break;
@@ -1097,7 +1216,11 @@ function bind() {
         fillSugg = await suggestFill(fillMin, onSet, lastSet?.sec ?? 0);
         drawMain(); break;
       }
-      case 'fillall': if (fillSugg) { for (const f of fillSugg) c.items.push({ song: f.id }); fillSugg = null; await loadDocs(c.items.flatMap(x => x.song ? [x.song] : [])); queueSave(); drawMain() } break;
+      // Alles toevoegen adds many rows at once: a trial first (J11 §3 row 36).
+      case 'fillall': if (fillSugg?.length) await tryFill(c, fillSugg.map(f => f.id)); break;
+      case 'tryapply': void tryApply(); break;
+      case 'tryback': tryBack(); break;
+      case 'tryretry': void tryRetry(); break;
       case 'fillx': fillSugg = null; drawMain(); break;
       case 'listenlink': {
         if (!it?.song || !listening.has(it)) break;
@@ -1183,7 +1306,7 @@ function bind() {
     if (it.song && M.canJoin(c.items, i)) items.push({ label: msg(it.join ? 'setlist.medleyUnjoin' : 'setlist.medleyJoin'), icon: 'merge', hint: msg(it.join ? 'setlist.joinOffHint' : 'setlist.joinHint'), run: () => act(i, 'join') }, '-');
     items.push({ label: msg('setlist.moveUp'), icon: 'up', off: first, run: () => move(true) },
       { label: msg('setlist.moveDown'), icon: 'down', off: last, run: () => move(false) },
-      { label: msg('setlist.after'), icon: 'pause', run: () => { openRows.clear(); c.items = M.insertAfterSlot(c.items, i, { break: true }).items; queueSave(); drawMain() } });
+      { label: msg('setlist.after'), icon: 'pause', run: () => { openRows.clear(); bandEdit(msg('setlist.breakAfter', { title: titleOf(it) }), c => { c.items = M.insertAfterSlot(c.items, i, { break: true }).items }) } });
     if (it.song) items.push({ label: msg('setlist.double'), icon: 'copy', run: () => { openRows.clear(); bandEdit(msg('setlist.again',{title:titleOf(it)}), c => { c.items = M.insertAfterSlot(c.items, i, { ...it }).items }) } });
     items.push('-', { label: msg('setlist.remove'), icon: 'x', danger: true, run: () => act(i, 'rm') });
     return items;
@@ -1198,7 +1321,7 @@ function bind() {
 }
 
 export function setBusy(id?:number){
-  return !!(dirty || saving || conflict || (id && load<SetDoc|null>(draftKey(id),null)));
+  return !!(dirty || saving || conflict || trial || (id && (load<SetDoc|null>(draftKey(id),null) || load<unknown>(trialKey(id),null))));
 }
 function focusPosition(id: number, pos: string) {
   if (cur?.id !== id || !/^\d+$/.test(pos)) return;
@@ -1217,7 +1340,7 @@ export async function showSets(id: number | null, following?:()=>boolean) {
   else {
     // Deleting a version clears its saved pins, including while we were on the sheet.
     const latest = sets.find(s => s.id === id);
-    if (!dirty && !saving && latest && latest.rev > cur.rev) cur = latest;
+    if (!dirty && !saving && !trial && latest && latest.rev > cur.rev) cur = latest;
     await loadDocs(itemDocs(cur.items)); drawList(); drawMain();
   }
   if (id && location.hash.startsWith('#set-')) focusPosition(id, location.hash.slice(5));
@@ -1234,13 +1357,16 @@ export function initSets() {
   addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(fitCurve, 150) });
   bind();
   onPlayer(e=>{if(e==='state'&&(listenPlan||linkCue))queueMicrotask(listenStep)});
-  on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=linkCue=undefined; cur = null; sets = []; songs = []; songIndex.clear(); docs.clear(); vers.clear(); drawList(); drawMain() });
-  addEventListener('online', () => { if (dirty) void save(); void flushStageChanges() });
+  on('me', () => { ++opening; clearTimeout(saveT); trial = null; dirty = false; conflict = null; localRow=sharedRow=listenPlan=linkCue=undefined; cur = null; sets = []; songs = []; songIndex.clear(); docs.clear(); vers.clear(); drawList(); drawMain() });
+  addEventListener('online', () => { if (dirty) void save(); void flushStageChanges(); if (trial) drawTry() });
+  addEventListener('offline', () => { if (trial) drawTry() });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && trial && !trial.saving && $('vSets').classList.contains('active') && !document.querySelector('dialog[open],.ctx,.pop')) { e.preventDefault(); tryBack() } });
   on('me', () => { if (app.me) void flushStageChanges() });
   addEventListener('beforeunload', e => { if (dirty && cur && !checkpoint(cur)) e.preventDefault() });
   const pull = async (changed?:Event|string) => {
     if (document.hidden || !app.me || !$('vSets').classList.contains('active')) return;
     await refresh(); drawList();
+    if (trial) return; // a trial keeps its rows; a newer set is met at Toepassen (409)
     if (!cur) { drawMain(); return }
     const fresh = sets.find(s => s.id === cur!.id);
     if (fresh && fresh !== cur && JSON.stringify(fresh.events ?? []) !== JSON.stringify(cur.events ?? [])) { cur.events = fresh.events; if (!dirty) drawMain() }
@@ -1259,6 +1385,14 @@ export function initSets() {
    "Volgorde aanpassen" (.arrange, also for an empty set) shows the name field, the handles, the add row and the row's
    move and remove, with Klaar at the bottom. From 701 px nothing here applies. */
 const PHONE_CSS = `
+.setl #lTry{flex-wrap:wrap;margin:0 0 8px;border:1px solid color-mix(in srgb,#d9a400 50%,transparent);border-radius:10px}
+#lTry .tryt{flex:1 1 12em;min-width:0;order:2}
+#lTryBack{order:1}
+#lTry .pri{order:3}
+#lTry button{min-height:40px}
+.setl.trying #lItems{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:2px;border-radius:10px}
+.litems>li.tryadd{background:color-mix(in srgb,#d9a400 14%,var(--card));box-shadow:inset 4px 0 0 #d9a400}
+@media(max-width:600px){#lTry{gap:6px;padding:6px}#lTry .tryt{order:0;flex-basis:100%;font-size:13px;line-height:1.3}#lTry .trywhat{display:none}#lTry button{min-height:44px;padding-inline:10px;white-space:nowrap}#lTryBack{flex:0 0 auto}#lTry .pri{flex:1 1 auto}#lTry .tryRetry{white-space:normal;line-height:1.2}}
 .lplay .lklaar{display:none}
 /* A medley (E88): one numbered line above its songs, which hang under it on one accent bar. */
 .litems>li.lmed{display:grid;grid-template-columns:subgrid;align-items:center;column-gap:8px;background:color-mix(in srgb,var(--acc) 7%,var(--card));border-left:4px solid var(--acc);border-bottom-left-radius:0}
@@ -1288,6 +1422,8 @@ const PHONE_CSS = `
 a.lgig{flex-wrap:nowrap;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;text-decoration:none;font-weight:600;cursor:pointer;flex:0 1 auto}
 a.lgig:hover{border-color:var(--acc)}
 a.lgig span{min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
+/* Day, time and place each stay whole: a narrow link wraps between them, never inside one (S69). */
+a.lgig .lgp{display:inline-block;max-width:100%}
 a.lgig>.ic:first-child{color:var(--acc)}
 a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
 .lchanged{display:flex;align-items:flex-start;gap:8px;margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--acc) 9%,var(--card));max-width:1200px}
@@ -1310,6 +1446,7 @@ a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
   .setl:not(.arrange) .lgig.none .lgigadd{display:none}
   .setl:has(>.objhead) #lName{order:1;margin-bottom:6px;flex:none;min-height:44px}
   .setl:has(>.objhead) #lItems{order:2}
+  .setl:has(>.objhead) #lTry{order:2;top:44px}
   .setl:has(>.objhead) :is(.ladd,.lfill,.lsugg){order:4;margin-bottom:8px}
   .setl:has(>.objhead) .vlwrap{order:5}
   .setl:has(>.objhead) .lhead>p{order:6;margin:6px 0}

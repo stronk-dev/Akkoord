@@ -495,9 +495,10 @@ try {
     check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(START4)}`), 'bar drag: Ctrl+Z undoes it', await line4());
     await keyRaw('y', 89, 2);
     check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(DRAGGED4)}`), 'bar drag: Ctrl+Y redoes it', await line4());
-    check(await A.until(`const b=document.getElementById('sheetUndo');return !!b && !b.hidden`), 'sheet undo button shows after a sheet edit');
-    await A.ev(`document.getElementById('sheetUndo').click()`);
-    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(START4)}`), 'sheet undo button undoes it', await line4());
+    // J11 row 2: the shared undo toast names the edit and for whom.
+    check(await A.until(`const t=document.getElementById('toast');return !t.hidden && t.textContent.includes('Maatstreep verschoven voor de band.') && !!t.querySelector('.undo')`), 'sheet edit: the shared undo toast says what and for whom', await A.ev(`return document.getElementById('toast').textContent`));
+    await A.ev(`document.querySelector('#toast .undo').click()`);
+    check(await A.until(`return document.getElementById('src').value.split('\\n')[4]===${JSON.stringify(START4)}`), 'the toast\'s Ongedaan maken undoes it', await line4());
     await sleep(300); // the sheet is drawn again
 
     // Keyboard: a click focuses the bar; ← / → nudge it to the next bar place.

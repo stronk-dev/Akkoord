@@ -8,6 +8,7 @@
 // the brace and a marker at 390. A comment after a header ("[Couplet 1] rustig")
 // shows quietly after the name. The scat drops all of it (Go: internal/scat).
 import { page, check, finish, sleep } from './cdp.mjs';
+import { joined, clipped } from './labels.mjs';
 const [base, invite, second] = process.argv.slice(2);
 const p = await page(base);
 const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/kant-' + name + '.png') };
@@ -31,6 +32,23 @@ alles wat er komt
 `;
 const header = name => `[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith(${JSON.stringify(name)}))`;
 const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes(${JSON.stringify(text)}))`;
+// S73: the hover button's own contrast, in the theme that is on: its glyph and
+// dashed edge reach 3:1 against the sheet around it (a UI component, WCAG
+// 1.4.11), its label 4.5:1 against its own fill (small text, 1.4.3). The
+// button's opacity counts, as it paints.
+const plusContrast = () => p.ev(`const b=document.getElementById('kantPlus');if(!b||b.hidden)return null;
+  const rgb=c=>{const m=c.match(/[\\d.]+/g).map(Number);return [m[0],m[1],m[2],m.length>3?m[3]:1]};
+  const over=(f,g)=>[0,1,2].map(i=>f[i]*f[3]+g[i]*(1-f[3]));
+  const lum=c=>{const f=x=>{x/=255;return x<=0.03928?x/12.92:((x+0.055)/1.055)**2.4};return 0.2126*f(c[0])+0.7152*f(c[1])+0.0722*f(c[2])};
+  const ratio=(a,c)=>{const x=lum(a),y=lum(c);return Math.round((Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)*100)/100};
+  const a=b.getBoundingClientRect();let under=null;
+  for(const e of document.elementsFromPoint(a.left-3,a.top+a.height/2)){if(e===b||b.contains(e))continue;
+    for(let x=e;x;x=x.parentElement){const c=rgb(getComputedStyle(x).backgroundColor);if(c[3]>0.99){under=c;break}}if(under)break}
+  under=under||rgb(getComputedStyle(document.body).backgroundColor);
+  const s=getComputedStyle(b),op=Number(s.opacity),fill=over(rgb(s.backgroundColor),under);
+  const seen=c=>over([...over(c,fill).slice(0,3),op],under);
+  const ink=seen(rgb(s.color)),edge=seen(rgb(s.borderTopColor)),face=over([...fill,op],under);
+  return {lone:b.classList.contains('lone'),color:s.color,border:s.borderTopColor,glyph:ratio(ink,under),edge:ratio(edge,under),label:ratio(ink,face)}`);
 // The mouse over a header or line, then a press on "+ Kanttekening" (no drag).
 const plusOn = async (el) => {
   await p.ev(`const e=${el};const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}))`);
@@ -200,7 +218,7 @@ try {
   check(await p.until("return document.querySelector('#kantBar input')?.value==='Fuzz aan · ingetogen, bouwt op'", 3000), 'tapping a kanttekening opens it in the bar');
   await answer('Fuzz aan');
   check(await p.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.includes('[Refrein]\\n>> Fuzz aan\\nF') && b.split('>> ').length===5`, 8000), 'editing replaces the line, never adds one');
-  check(await p.until("return !document.getElementById('sheetUndo').hidden", 2000), 'Ongedaan maken is offered after the edit');
+  check(await p.until("const t=document.getElementById('toast');return !t.hidden && t.textContent.includes('Kanttekening bewaard voor de band.') && !!t.querySelector('.undo')", 2000), 'Ongedaan maken is offered after the edit, naming for whom (J11 row 4)', await p.ev("return document.getElementById('toast').textContent"));
 
   // The section itself is the entry for a note on a whole verse.
   await p.ev(`${header('Couplet 1')}.click()`);
@@ -280,5 +298,105 @@ try {
   await shot('panel-edit-1440');
   await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
   check(await p.until("return document.getElementById('secBar').hidden", 2000), 'Esc closes the panel');
+
+  // S62: the hover "+ Kanttekening" never draws over a panel that covers the sheet
+  // (Versies en geschiedenis), at 1440 and 390, and leaves with the pointer.
+  await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
+  const over = `const b=document.getElementById('kantPlus'),i=document.getElementById('insp');if(!b||b.hidden||!i||i.hidden)return null;
+    const a=b.getBoundingClientRect(),c=i.getBoundingClientRect();return a.right>c.left&&a.left<c.right&&a.bottom>c.top&&a.top<c.bottom?{plus:[a.left,a.top,a.width],panel:[c.left,c.top,c.width,c.height]}:null`;
+  const allLines = `[...document.querySelectorAll('#pages .ak-ly,#pages .ak-sh[data-hr]')]`;
+  for (const [w, hgt] of [[1440, 900], [390, 844]]) {
+    await p.size(w, hgt); await p.go('/liedjes/' + id);
+    await p.until(`return !!${lyric('Laat maar komen')}`, 6000); await sleep(300);
+    check(await plusOn(lyric('Laat maar komen')), `S62 ${w}: the hover shows "+ Kanttekening" beside a line`);
+    await p.click('#sInfo'); await p.until("return !!document.querySelector('.pop [data-a=versions]')", 3000);
+    await p.click('.pop [data-a=versions]');
+    await p.until("return !!document.querySelector('#inspB [data-va=history]')", 6000);
+    await p.click('#inspB [data-va=history]');
+    check(await p.until("return document.querySelectorAll('#inspB [data-r]').length>0", 6000), `S62 ${w}: Versies en geschiedenis is open`);
+    await sleep(700);
+    const stale = await p.ev(over);
+    check(!stale, `S62 ${w}: the "+ Kanttekening" from before the panel opened does not draw over it`, stale);
+    // The pointer over every line still visible beside or above the panel: never on top of it.
+    const hits = await p.ev(`const out=[];for(const el of ${allLines}){const r=el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)continue;
+      el.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}));
+      await new Promise(f=>requestAnimationFrame(()=>f()));const o=(()=>{${over}})();if(o)out.push({line:el.textContent.slice(0,20),...o})}return out`);
+    check(!hits.length, `S62 ${w}: a hover on any sheet line never puts "+ Kanttekening" over the open panel`, hits.slice(0, 3));
+    // S64: each history row reads as separate words, and the Versies /
+    // Geschiedenis pill keeps its distance from the first row.
+    const rows = async theme => {
+      const words = await p.ev(joined('#inspB ul.hist'));
+      check(!words.length, `S64 ${w} ${theme}: a history row's date, "(huidig)" and author never run into each other`, words);
+      const cut = await p.ev(clipped('#inspB ul.hist'));
+      check(!cut.length, `S64 ${w} ${theme}: no history row is cut off`, cut);
+      const gap = await p.ev(`const s=document.querySelector('#inspB .seg'),r=document.querySelector('#inspB [data-r]');
+        return s&&r?Math.round(r.getBoundingClientRect().top-s.getBoundingClientRect().bottom):null`);
+      check(gap >= 8, `S64 ${w} ${theme}: at least 8 px between the Versies / Geschiedenis pill and the first row`, gap);
+    };
+    await rows('light');
+    await shot('history-' + w);
+    await p.ev("document.documentElement.dataset.theme='dark'"); await sleep(150);
+    check(!(await p.ev(over)), `S62 ${w}: nothing over the panel in the dark theme either`);
+    await rows('dark');
+    await shot('history-dark-' + w);
+    await p.ev("document.documentElement.dataset.theme='light'");
+    await p.ev("document.querySelector('#insp .ovClose')?.click()");
+    await p.until("return document.getElementById('insp').hidden", 3000);
+    // S67: the pointer comes over a line at once, while the sheet still widens
+    // back, and then stays still. Once the resize settles the button stands
+    // beside the line under the pointer, with no move needed.
+    const pt = await p.ev(`const e=${lyric('Laat maar komen')};const r=e.getBoundingClientRect(),x=r.left+8,y=r.top+4;
+      e.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:x,clientY:y}));return {x,y}`);
+    check(await p.until("const b=document.getElementById('kantPlus');return b&&!b.hidden", 3000), `S62 ${w}: the hover shows it again once the panel is closed`);
+    await sleep(1200);
+    const still = await p.ev(`const b=document.getElementById('kantPlus');if(!b||b.hidden)return {shown:false};
+      const el=document.elementFromPoint(${pt.x},${pt.y})?.closest('#pages .ak-b > div');if(!el)return {shown:true,line:null};
+      const t=el.matches('.ak-ly')&&el.previousElementSibling?.matches('.ak-cl')?el.previousElementSibling:el;
+      const a=b.getBoundingClientRect(),r=t.getBoundingClientRect();return {shown:true,line:el.textContent.slice(0,24),level:a.top>=r.top-2&&a.top<=r.bottom,plus:Math.round(a.top),top:Math.round(r.top),bottom:Math.round(r.bottom)}`);
+    check(still?.shown && still.line && still.level, `S67 ${w}: once the sheet has widened back, "+ Kanttekening" stays beside the line under the still pointer`, still);
+    await shot('hover-back-' + w);
+    // S71: on a line that already has a note beside it, "+ Kanttekening" never
+    // covers that note's words, its pencil or an own note's marker, nor the
+    // line's own chords and words; it stays level with the line, on the page.
+    const covers = await p.ev(`const b=document.getElementById('kantPlus'),out=[];let noted=0;
+      const ink=e=>{const g=document.createRange();g.selectNodeContents(e);return [...g.getClientRects()].filter(r=>r.width>0&&r.height>0)};
+      const meet=(a,r)=>a.right>r.left+1&&a.left<r.right-1&&a.bottom>r.top+1&&a.top<r.bottom-1;
+      for(const el of ${allLines}){const r=el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)continue;
+        el.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}));
+        await new Promise(f=>requestAnimationFrame(()=>f()));if(b.hidden)continue;
+        const a=b.getBoundingClientRect(),sec=el.closest('.ak-b'),pg=el.closest('.ak-page').getBoundingClientRect();
+        const notes=[...sec.querySelectorAll('.ak-kt,.ak-ko')].flatMap(ink).concat([...sec.querySelectorAll('.ak-kd,.ak-kc,.ak-kom')].map(e=>e.getBoundingClientRect()));
+        const near=notes.some(n=>n.bottom>r.top-4&&n.top<r.bottom+4);if(near)noted++;
+        const words=[...sec.querySelectorAll(':scope>.ak-cl,:scope>.ak-ly,:scope>.ak-sh')].flatMap(ink);
+        const hit=notes.find(n=>meet(a,n)),cover=words.find(n=>meet(a,n));
+        const t=el.matches('.ak-ly')&&el.previousElementSibling?.matches('.ak-cl')?el.previousElementSibling:el,tr=t.getBoundingClientRect();
+        const level=a.top>=tr.top-2&&a.top<=Math.max(tr.bottom,r.bottom),inside=a.left>=pg.left&&a.right<=pg.right;
+        if(hit||(near&&(cover||!level||!inside)))out.push({line:el.textContent.slice(0,20),plus:[a.left,a.top,a.width,a.height].map(Math.round),note:hit&&[hit.left,hit.top,hit.width].map(Math.round),words:cover&&[cover.left,cover.top,cover.width].map(Math.round),level,inside})}
+      return {noted,out}`);
+    check(covers.noted > 0 && !covers.out.length, `S71 ${w}: on a line with a note beside it, "+ Kanttekening" covers no note, pencil or words, level with the line and on the page`, covers);
+    for (const theme of ['light', 'dark']) {
+      await p.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(150);
+      // S73: both forms, the labelled button on a bare line and the round + on a noted one.
+      // The labelled form shows on a line with no note near; at 390 every line
+      // may have one (the pencils sit beside the lines), then only the round + is checked.
+      let bare = null;
+      for (const t of ['Laat maar komen', 'Regen op het dak', 'valt zacht op straat', 'onder de lamp']) {
+        await plusOn(lyric(t)); await sleep(80);
+        const c = await plusContrast();
+        if (c && !c.lone) { bare = { line: t, ...c }; break }
+      }
+      if (w === 1440 || bare) check(bare && bare.glyph >= 3 && bare.edge >= 3 && bare.label >= 4.5, `S73 ${w} ${theme}: "+ Kanttekening" reads at 3:1 against the sheet (glyph and edge) and its label at 4.5:1`, bare);
+      await plusOn(lyric('alles wat er komt')); await sleep(80);
+      const lone = await plusContrast();
+      check(lone && lone.lone && lone.glyph >= 3 && lone.edge >= 3, `S73 ${w} ${theme}: the round + reads at 3:1 against the sheet, glyph and edge`, lone);
+      await shot('plus-noted-' + (theme === 'dark' ? 'dark-' : '') + w);
+      await plusOn(lyric(bare?.line || 'Laat maar komen')); await sleep(80);
+      await shot('plus-bare-' + (theme === 'dark' ? 'dark-' : '') + w);
+    }
+    await p.ev("document.documentElement.dataset.theme='light'"); await sleep(100);
+    // pointerleave: the button goes when the pointer leaves the sheet.
+    await p.ev("document.getElementById('pages').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
+    check(await p.until("return document.getElementById('kantPlus').hidden", 2000), `S62 ${w}: it leaves with the pointer`);
+  }
   finish();
 } catch (e) { finish(e) }

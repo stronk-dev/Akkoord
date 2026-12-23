@@ -19,6 +19,8 @@ export interface CardLine {
   confirmed_at?: number; confirmed_by?: string; changed?: string; cancelled_at?: number; cancel_reason?: string; public_slug?: string;
   /** Not this band's money: the server sent no amount (a band sees only its own fee). */
   fee_hidden?: boolean;
+  /** A committee's programme (S39): what the band brings, its stage plot on the draaiboek, its aanspreekpunt. */
+  brings?: string[]; plot?: boolean; contact?: string;
 }
 export interface EveningCard {
   wishes?: string;

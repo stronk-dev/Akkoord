@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_FILTER, cleanFilter, filterActive, filterCount, fadeWhy, partState, facesOf, bestCan, listOf, foldedWeeks, filterRoles, weekLink, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, cleanFilter, filterActive, filterCount, fadeWhy, whySaid, partState, facesOf, bestCan, listOf, fadedHead, filterRoles, weekLink, type PlanFilter } from './plannerpure.ts';
 import type { Answer, Part } from './quorum.ts';
 
 // The fictional band of the G24 mock: Jules plays drums too, Noor and Bram both sing.
@@ -34,7 +34,7 @@ test('a part fails the filter with its reason: day part, too few, a role not cov
   assert.deepEqual(fadeWhy(F, M, answerOf, '2027-01-09', 'middag'), { kind: 'part' });
   assert.deepEqual(fadeWhy(F, M, answerOf, '2027-01-12', 'avond'), { kind: 'min', can: 2, min: 3 });
   // Three can, but nobody who plays bas.
-  assert.deepEqual(fadeWhy({ ...F, min: 0 }, M, answerOf, '2027-01-12', 'avond'), { kind: 'roles', missing: ['bas'] });
+  assert.deepEqual(fadeWhy({ ...F, min: 0 }, M, answerOf, '2027-01-12', 'avond'), { kind: 'roles', missing: ['bas'], niet: [], players: 1 });
   assert.equal(fadeWhy(F, M, answerOf, '2027-01-09', 'avond'), null);
 });
 
@@ -44,8 +44,27 @@ test('overlap counts: Finn\'s kan niet does not fade the date when Jules, who dr
 
 test('a stale kan counts as misschien (the caller passes the effective answer); misschien and silence never count', () => {
   const stale = (m: number, d: string, p: Part) => m === 4 && d === '2027-01-12' ? 'misschien' as Answer : answerOf(m, d, p);
-  assert.deepEqual(fadeWhy({ ...NO_FILTER, min: 1, roles: ['drums'] }, M, stale, '2027-01-12', 'avond'), { kind: 'roles', missing: ['drums'] });
+  assert.deepEqual(fadeWhy({ ...NO_FILTER, min: 1, roles: ['drums'] }, M, stale, '2027-01-12', 'avond'), { kind: 'roles', missing: ['drums'], niet: [], players: 2 });
   assert.deepEqual(fadeWhy({ ...NO_FILTER, min: 1 }, M, answerOf, '2027-01-20', 'avond'), { kind: 'min', can: 0, min: 1 });
+});
+
+test('the reason in words: short for a desk cell, the sentence for the list and the tooltip (S61)', () => {
+  const name = (id: number) => ['', 'Noor', 'Bram', 'Jules', 'Finn', 'Sam'][id];
+  const and = (xs: string[]) => xs.join(' en ');
+  const said = (w: Parameters<typeof whySaid>[0]) => whySaid(w, name, and);
+  assert.deepEqual(said({ kind: 'part' }), { short: ['plf.whyPart'], full: ['plf.whyPartFull'] });
+  assert.deepEqual(said({ kind: 'min', can: 2, min: 3 }), { short: ['plf.whyMin', { can: 2, min: 3 }], full: ['plf.whyMinFull', { can: 2, min: 3 }] });
+  // Bram alone plays bas and cannot: the cell names him.
+  const bram = fadeWhy({ ...NO_FILTER, roles: ['bas'] }, M, (m, d, p) => m === 2 ? 'niet' : answerOf(m, d, p), '2027-01-12', 'avond')!;
+  assert.deepEqual(bram, { kind: 'roles', missing: ['bas'], niet: [2], players: 1 });
+  assert.deepEqual(said(bram), { short: ['plf.whyOneNo', { name: 'Bram' }], full: ['plf.whyRolesNo1', { roles: 'bas', names: 'Bram' }] });
+  // Two drummers, both cannot: the role, and both names in the sentence.
+  const both = said({ kind: 'roles', missing: ['drums'], niet: [3, 4], players: 2 });
+  assert.deepEqual(both, { short: ['plf.whyRoles', { roles: 'drums' }], full: ['plf.whyRolesNoN', { roles: 'drums', names: 'Jules en Finn' }] });
+  // One of two drummers cannot, the other has not answered: the role, never one name.
+  assert.deepEqual(said({ kind: 'roles', missing: ['drums'], niet: [4], players: 2 }).short, ['plf.whyRoles', { roles: 'drums' }]);
+  // Nobody who plays it answered.
+  assert.deepEqual(said({ kind: 'roles', missing: ['bas'], niet: [], players: 1 }).full, ['plf.whyRolesFull', { roles: 'bas' }]);
 });
 
 test('the state of a day part: past first, then an appointment, then the filter, then answers', () => {
@@ -87,15 +106,6 @@ test('the list: appointments on top, answered parts that pass, then the two fold
   assert.deepEqual(l.faded.map(x => x.day), ['2027-01-09']);
 });
 
-test('weeks that are wholly past fold; a month that is wholly past keeps its grid', () => {
-  const grid = Array.from({ length: 35 }, (_, i) => { const d = new Date(Date.UTC(2026, 11, 28 + i)); return d.toISOString().slice(0, 10) });
-  assert.equal(foldedWeeks(grid, '2027-01-07'), 1); // 28 dec – 3 jan
-  assert.equal(foldedWeeks(grid, '2027-01-04'), 1); // Monday: that week is today's
-  assert.equal(foldedWeeks(grid, '2027-01-12'), 2);
-  assert.equal(foldedWeeks(grid, '2026-12-20'), 0);
-  assert.equal(foldedWeeks(grid, '2027-03-01'), 0); // every week past: nothing folds
-});
-
 test('the role chips come from the members\' current roles; a stored role nobody plays is dropped', () => {
   assert.deepEqual(filterRoles(M), ['bas', 'drums', 'gitaar', 'toetsen', 'trombone', 'zang']);
   assert.deepEqual(filterRoles([{ id: 1, roles: ['Zang'] }, { id: 2, roles: ['zang '] }]), ['Zang']);
@@ -111,4 +121,16 @@ test('an old Week link opens the month of that week, at its Monday', () => {
   assert.deepEqual(weekLink('2027-01-01', '2026-12-23'), { month: '2027-01', from: '2027-01-01' });
   assert.deepEqual(weekLink('', '2026-12-23'), { month: '2026-12', from: '2026-12-21' });
   assert.deepEqual(weekLink('nope', '2026-12-23'), { month: '2026-12', from: '2026-12-21' });
+});
+
+test('the fold\'s head counts what the fold lists: a part off by name, then the dates with a reason of their own', () => {
+  const off = { kind: 'part' } as const, min = { kind: 'min', can: 1, min: 3 } as const;
+  const faded = [
+    ...Array.from({ length: 31 }, () => ({ part: 'middag' as Part, why: off })),
+    ...Array.from({ length: 29 }, () => ({ part: 'avond' as Part, why: min })),
+  ];
+  assert.deepEqual(fadedHead(faded), { off: ['middag'], n: 29, part: 'avond' });
+  assert.deepEqual(fadedHead(faded.slice(0, 31)), { off: ['middag'], n: 0, part: null });
+  assert.deepEqual(fadedHead([{ part: 'middag', why: min }, { part: 'avond', why: min }]), { off: [], n: 2, part: null });
+  assert.deepEqual(fadedHead([]), { off: [], n: 0, part: null });
 });

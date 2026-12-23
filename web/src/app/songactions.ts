@@ -43,7 +43,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
     { id: 'sources', label: uiText('songs.sources'), hint: uiText('uiLiedjes.opnamesEnLinksOmNaar'), icon: 'wave', where: ['row', 'page'] },
     { id: 'fill', label: uiText('cover.fill'), hint: uiText('uiLiedjes.ontbrekendeAkkoordenOfTekstLaten'), icon: 'fill', where: ['row'] },
     { id: 'roles', label: uiText('firstday.standing'), hint: uiText('uiLiedjes.wieSpeeltEnZingtWat'), icon: 'users', where: ['row'] },
-    { id: 'ink', label: uiText('uiLiedjes.tekenenOpHetBlad'), icon: 'pencil', where: ['page'] },
+    // No Tekenen here: it is a button with its word in the song's action row (S72, one owner).
     { id: 'mynotes', label: uiText('ownNotes.myNotes'), hint: uiText('ownNotes.onlyYouSee'), icon: 'lock', where: ['page'] },
     { id: 'lyrics', label: uiText('copy.import'), icon: 'upload', where: ['page'] },
   ] },
@@ -124,7 +124,7 @@ export interface Shown { id: GroupId; label: string; acts: SongAct[]; more: Song
 /** Actions that change the band (S38): a read-only band's song offers none of
  *  them. Sources and versions stay: they open panels that also read. */
 export const BAND_WRITE_ACTS: ReadonlySet<string> = new Set(['st:suggestie', 'st:uitzoeken', 'st:oefenen', 'st:klaar', 'st:nietmeer',
-  'edit', 'fill', 'ink', 'mynotes', 'lyrics', 'practice', 'learn', 'setlist', 'merge', 'otherband', 'scat', 'toband', 'tags', 'del']);
+  'edit', 'fill', 'mynotes', 'lyrics', 'practice', 'learn', 'setlist', 'merge', 'otherband', 'scat', 'toband', 'tags', 'del']);
 export function songGroups(where: Where, o: { lid: boolean; plays: Plays; status?: string; has?: (id: string) => boolean; readonly?: boolean }): Shown[] {
   const order: GroupId[] = where === 'page' ? ['play', 'prepare', 'practise', 'together', 'versions', 'share', 'manage'] : ['status', ...stepOrder(o.status), 'share', 'manage'];
   const out: Shown[] = [];

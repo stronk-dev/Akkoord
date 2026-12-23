@@ -309,12 +309,14 @@ func (s *Store) ImportBand(ctx context.Context, g BandImport) (int64, error) {
 		}
 	}
 	for _, l := range g.Ink {
-		layer := int64(0)
+		layer, strokes := int64(0), l.Strokes
 		if l.Layer != 0 {
 			layer = seat[l.Layer]
+		} else {
+			strokes = MapInkAuthors(strokes, func(p int64) int64 { return seat[p] }) // drawers (S59)
 		}
 		if _, err := exec(`INSERT INTO ink(song_id, layer, strokes, rev, updated_by, updated_at) VALUES (?,?,?,1,?,?)`,
-			song[l.Song], layer, l.Strokes, nullable(seat, l.UpdatedBy), l.At); err != nil {
+			song[l.Song], layer, strokes, nullable(seat, l.UpdatedBy), l.At); err != nil {
 			return 0, err
 		}
 	}
