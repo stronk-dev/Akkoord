@@ -3247,6 +3247,7 @@
   "try.watEverywhere": "Doigté {chord} dans toutes les sections",
   "try.watReset": "Rétablir les doigtés ({n})",
   "try.watFrom": "Doigtés de {name}",
+  "bandEdit.order": "Ordre",
   "bandEdit.forBand": "{what} pour le groupe.",
   "bandEdit.forBandOffline": "{what} pour le groupe dès ton retour en ligne.",
   "bandEdit.chordMoved": "Accord déplacé",

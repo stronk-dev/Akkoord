@@ -2060,6 +2060,17 @@ function queueSave() {
   const c = cur;
   saveT = window.setTimeout(() => { if (cur === c) void save() }, 1200);
 }
+/** A save that only reorders, repeats, duplicates or renames sections is labelled Volgorde in Geschiedenis (J11 row 3). */
+function orderLabel(before: string, after: string) {
+  if (before === after) return '';
+  const names = (t: string) => parseSong(t).sections.map(x => x.name);
+  const a = names(before), b = names(after);
+  if (a.join('\n') === b.join('\n')) return '';
+  // Only headers moved or changed: every other line of the new text was already there.
+  const lines = (t: string) => t.split('\n').filter(l => !/^\s*\[.*\]\s*$/.test(l));
+  const had = new Set(lines(before)), now = lines(after);
+  return now.length >= had.size && now.every(l => had.has(l)) ? tr('bandEdit.order') : '';
+}
 async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: number; rev: number; chords: Grip[] } } = {}) {
   clearTimeout(saveT);
   if (saving) return saving;
@@ -2077,7 +2088,7 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
   saveFailed=false; status(uiText('setlist.saving'));
   const updatedSheet = opts.sheet ?? sheetForEdit(saved, body);
   const baseText=saved, roleNames=laneChoices(openParts).names;
-  const label=opts.label || (body.includes(':') && mergeLanes(saved,body,saved,roleNames)?.labels.join(', ')) || '';
+  const label=opts.label || orderLabel(baseText, body) || (body.includes(':') && mergeLanes(saved,body,saved,roleNames)?.labels.join(', ')) || '';
   const request = api<Doc>('PUT', `/api/songs/${docId(c)}`, { body, base: c.rev, sheet: updatedSheet, ...(label ? { label } : {}) });
   saving = request.then(() => {});
   const r = await request;

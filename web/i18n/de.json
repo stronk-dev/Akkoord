@@ -3222,6 +3222,7 @@
   "try.watEverywhere": "Griff {chord} in allen Teilen",
   "try.watReset": "Griffe zurücksetzen ({n})",
   "try.watFrom": "Griffe aus {name}",
+  "bandEdit.order": "Reihenfolge",
   "bandEdit.forBand": "{what} für die Band.",
   "bandEdit.forBandOffline": "{what} für die Band, sobald du wieder online bist.",
   "bandEdit.chordMoved": "Akkord verschoben",

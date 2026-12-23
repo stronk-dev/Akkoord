@@ -3222,6 +3222,7 @@
   "try.watEverywhere": "Greep {chord} in alle secties",
   "try.watReset": "Grepen terugzetten ({n})",
   "try.watFrom": "Grepen van {name}",
+  "bandEdit.order": "Volgorde",
   "bandEdit.forBand": "{what} voor de band.",
   "bandEdit.forBandOffline": "{what} voor de band zodra je weer online bent.",
   "bandEdit.chordMoved": "Een akkoord verschoven",
