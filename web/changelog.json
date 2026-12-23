@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-23-qr-repetitie",
+    "date": "2026-12-23",
+    "title": "Data prikken op de repetitie met een QR-code",
+    "items": [
+      "Staat er een ronde open, dan zie je die op de dag van de repetitie op de pagina van de repetitie, met QR-code tonen. Houd je telefoon omhoog: wie scant, vult zijn dagen in zonder app of inloggen.",
+      "Dezelfde QR-code staat ook bij Delen op de ronde, naast groepslink, persoonlijke link en alleen tekst."
+    ]
+  },
+  {
     "id": "2026-12-23-minder",
     "date": "2026-12-23",
     "title": "Minder vragen, minder knoppen",
