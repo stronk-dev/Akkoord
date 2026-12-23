@@ -706,8 +706,12 @@ try {
   check(save.status === 403 && save.j?.readonly && save.j?.reason === 'plan', 'read-only: a song save is refused (403, reason plan)', save);
   const up = await call(B, 'POST', '/api/recordings', { name: 'Repetitie', day: '2026-12-12', part: 'avond', size: 1000, type: 'audio/mpeg' });
   check(up.status === 403 && up.j?.readonly, 'read-only: an upload is refused', up);
-  const inv = await makeInvite(B);
-  check(/alleen-lezen/.test(inv), 'read-only: inviting says the band is read-only', inv);
+  // Leden offers no Uitnodigen on a read-only band (S38, S47); the server refuses an invite anyway.
+  await B.go('/band/leden');
+  await B.until(`return !!document.querySelector('#vBand.active #bMembers, #vBand.active .bmembers, #vBand.active [data-b]')`); await sleep(600);
+  const invBtn = await B.ev(`const b=document.querySelector('#vBand.active [data-b=inv]');return !b?'none':b.offsetParent===null?'hidden':'shown'`);
+  const inv = await call(B, 'POST', '/api/invites', { tier: 'lid' });
+  check(invBtn !== 'shown' && inv.status === 403 && inv.j?.readonly, 'read-only: Leden offers no invite and the server refuses one', { invBtn, inv });
   check((await call(B, 'GET', `/api/songs/${song.id}`)).status === 200 && (await call(B, 'GET', `/api/songs/${song.id}/revisions`)).status === 200, 'read-only: songs still read');
   check(await status(B, feed.path) === 200, 'read-only: the calendar export still works');
   await call(A, 'PUT', `/api/admin/bands/1`, { status: { state: 'active' } });

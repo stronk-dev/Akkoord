@@ -202,7 +202,8 @@ try {
 
   // ----- Maak er een liedje van -----
   await B.click('#pfItems li:nth-child(3) [data-a=adopt]');
-  const sup = await B.until(`const l=await (await fetch('/api/songs')).json();return l.find(s=>s.title==='Superstition')`);
+  // Adopting makes the song, then links the log's row to it: wait for the link, not only the song.
+  const sup = await B.until(`const l=await (await fetch('/api/songs')).json();const s=l.find(s=>s.title==='Superstition');return s&&s.status==='klaar'?s:false`) || await B.ev(`const l=await (await fetch('/api/songs')).json();return l.find(s=>s.title==='Superstition')`);
   // Made from a gig's log: played at a gig, so its status works itself out to Klaar (P0-24).
   check(sup && sup.status === 'klaar' && sup.status_from?.kind === 'gig', 'Superstition is a band song now (Klaar: played at the gig)', sup);
   check(await B.until(`const a=document.querySelector('#pfItems li:nth-child(3) .pft a');return a&&!document.querySelector('#pfItems li:nth-child(3) .pfbadge')&&a.getAttribute('href')==='/liedjes/${sup?.id}'`), 'the entry links the new song');
