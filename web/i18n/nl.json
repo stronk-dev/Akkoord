@@ -3244,6 +3244,8 @@
   "guestProposal.rule": "Gaat alleen door als een lid akkoord geeft en niemand bezwaar maakt. Geen antwoord telt niet mee.",
   "guestProposal.unanswered": "Niet doorgegaan: geen akkoord",
   "guestProposal.noneAgreed": "Niemand gaf akkoord voor de deadline",
+  "guestProposal.kind": "Voorstel · de leden en jij",
+  "guestProposal.waiting": "Wacht op akkoord van een lid",
   "try.watChords": "Akkoorden in de tekst",
   "try.watLoop": "Akkoordenloop in de tekst",
   "try.watEverywhere": "Greep {chord} in alle secties",

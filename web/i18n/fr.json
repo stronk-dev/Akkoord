@@ -3270,6 +3270,8 @@
   "guestProposal.rule": "Passe seulement si un membre est d’accord et que personne ne s’y oppose. Une absence de réponse ne compte pas.",
   "guestProposal.unanswered": "Pas adoptée : personne n’a donné son accord",
   "guestProposal.noneAgreed": "Personne n’a donné son accord avant l’échéance",
+  "guestProposal.kind": "Proposition · les membres et toi",
+  "guestProposal.waiting": "En attente de l’accord d’un membre",
   "try.watChords": "Accords dans le texte",
   "try.watLoop": "Grille d’accords dans le texte",
   "try.watEverywhere": "Doigté {chord} dans toutes les sections",

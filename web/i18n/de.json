@@ -3244,6 +3244,8 @@
   "guestProposal.rule": "Geht nur durch, wenn ein Mitglied zustimmt und niemand widerspricht. Keine Antwort zählt nicht.",
   "guestProposal.unanswered": "Nicht durchgegangen: keine Zustimmung",
   "guestProposal.noneAgreed": "Niemand hat vor der Frist zugestimmt",
+  "guestProposal.kind": "Vorschlag · die Mitglieder und du",
+  "guestProposal.waiting": "Wartet auf die Zustimmung eines Mitglieds",
   "try.watChords": "Akkorde in den Text",
   "try.watLoop": "Akkordfolge in den Text",
   "try.watEverywhere": "Griff {chord} in allen Teilen",

@@ -3233,6 +3233,8 @@
   "guestProposal.rule": "Goes through only if a member agrees and nobody objects. No answer does not count.",
   "guestProposal.unanswered": "Did not go through: nobody agreed",
   "guestProposal.noneAgreed": "Nobody agreed before the deadline",
+  "guestProposal.kind": "Proposal · the members and you",
+  "guestProposal.waiting": "Waiting for a member to agree",
   "try.watChords": "Chords into the lyrics",
   "try.watLoop": "Chord loop into the lyrics",
   "try.watEverywhere": "Shape {chord} in every section",

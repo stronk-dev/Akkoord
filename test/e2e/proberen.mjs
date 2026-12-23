@@ -231,8 +231,8 @@ try {
     await P.ev(`document.querySelector('dialog.tkChange[open] [type=submit]').click()`);
     const tid = await P.until(`const m=/onderwerp=(\\d+)/.exec(location.search);return m&&+m[1]`);
     check(!!tid, `${who}: Voorstel doen opens it in Overleg`, await P.ev(`return location.href`));
-    const seen = await P.until(`const s=document.querySelector('.tkDecision');return s&&{rule:/Gaat alleen door als een lid akkoord geeft/.test(s.textContent),withdraw:!!s.querySelector('[data-decision=withdraw]'),vote:!!s.querySelector('[data-vote]'),apply:!!s.querySelector('[data-decision=apply]')}`);
-    check(seen && seen.rule && seen.withdraw && !seen.vote && !seen.apply, `${who}: they see their own proposal, the rule and Voorstel intrekken, never Akkoord, Bezwaar or Nu toepassen`, seen);
+    const seen = await P.until(`const s=document.querySelector('.tkDecision');return s&&{rule:/Gaat alleen door als een lid akkoord geeft/.test(s.textContent),wait:/Wacht op akkoord van een lid/.test(s.textContent),kind:[...document.querySelectorAll('.tkkind')].some(e=>/Voorstel · de leden en jij/.test(e.textContent)),withdraw:!!s.querySelector('[data-decision=withdraw]'),vote:!!s.querySelector('[data-vote]'),apply:!!s.querySelector('[data-decision=apply]')}`);
+    check(seen && seen.rule && seen.wait && seen.kind && seen.withdraw && !seen.vote && !seen.apply, `${who}: they see their own proposal (Voorstel · de leden en jij, Wacht op akkoord van een lid), the rule and Voorstel intrekken, never Akkoord, Bezwaar or Nu toepassen`, seen);
     if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
       await P.size(w, h); await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
       await sleep(300); await P.ev(`document.querySelector('.tkDecision')?.scrollIntoView({block:'center'})`); await sleep(150); await P.shot(`${SHOTS}/proberen-${name}-overleg-${w}-${scheme}.png`);

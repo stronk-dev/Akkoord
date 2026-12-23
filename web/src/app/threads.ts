@@ -135,7 +135,9 @@ export function decisionLabel(t:Thread,now=Date.now()) {
   if(d.state==='blocked'&&d.method==='unanswered')return uiText('guestProposal.unanswered');
   if(d.state!=='pending')return {applied:d.change?uiText('uiOverleg.voorstelToegepast'):uiText('uiOverleg.bezettingBijgewerkt'),blocked:uiText('uiOverleg.gestoptNaBezwaar'),withdrawn:'Ingetrokken',undone:'Teruggedraaid',stale:uiText('uiOverleg.nietToegepast')}[d.state];
   if(now>=d.deadline)return uiText('uiOverleg.wachtOpDeUitslag');
-  return t.votes?.some(v=>v.choice==='nee')?uiText('uiOverleg.bezwaarInOverleg'):uiText('uiOverleg.bezwaarMogelijk');
+  if(t.votes?.some(v=>v.choice==='nee'))return uiText('uiOverleg.bezwaarInOverleg');
+  // A guest's proposal needs a lid's Akkoord: silence never lets it through (S66).
+  return d.guest&&!t.votes?.some(v=>v.choice==='ja')?uiText('guestProposal.waiting'):uiText('uiOverleg.bezwaarMogelijk');
 }
 
 export type Filter = '' | 'voorstellen' | 'ongelezen';
