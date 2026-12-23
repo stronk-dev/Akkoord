@@ -40,7 +40,7 @@ webauthn_challenges
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
 venue_pilot
-agendas archived_nights availability pad_lines weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
+agendas archived_nights availability pad_lines weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_imports band_needs band_agreements boekbaar band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs crew_seats departures event_needs event_series
 event_lineup gear_items hub_takes invites learn_lists media_nights members memoriam night_links part_policies planner_changes played
 pot_entries settlements practice_log publish_batches recording_parts recording_policies recording_takes
