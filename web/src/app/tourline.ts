@@ -11,18 +11,27 @@
 import { app, esc, owner, toast } from './core.ts';
 import { t } from './i18n.ts';
 import { icon } from './icons.ts';
-import { hideLine, openBook, startTour, tourEligible, tourParts, chapterName } from './tour.ts';
+import { hideLine, openBook, startTour, tourEligible, tourParts, chapterName, goOnParts, goOnHtml, wireGoOn, GOON_CSS } from './tour.ts';
 import { lineModel } from './tourlinepure.ts';
 
 /** × tapped in this tab for this seat: a redraw of Vandaag before the server answered keeps it away. */
 let gone = '';
 /** Draw the line into Vandaag's Kop (after each render of Vandaag). */
 export async function tourLine(root: HTMLElement, active: () => boolean) {
-  if (!app.me || !tourEligible() || gone === owner()) return;
-  const p = await tourParts();
-  if (!active() || gone === owner()) return;
+  if (!app.me || !tourEligible()) return;
+  const [p, goOn] = await Promise.all([tourParts(), goOnParts()]);
+  if (!active()) return;
   const kop = root.querySelector<HTMLElement>('.tkop');
   root.querySelector('#tourLine')?.remove();
+  root.querySelector('#tourGoOn')?.remove();
+  // After Nu echt (F22): Verder met de rondleiding takes the line's place, also when the line was hidden.
+  if (goOn && kop) {
+    css();
+    kop.insertAdjacentHTML('beforeend', goOnHtml('tourGoOn', goOn));
+    wireGoOn(kop.querySelector<HTMLElement>('#tourGoOn')!);
+    return;
+  }
+  if (gone === owner()) return;
   const m = lineModel(p.st.line, p, app.me.tier ?? '');
   if (!kop || !m) {
     // All chapters Voor jou are done: the line does not come back for this membership.
@@ -80,5 +89,5 @@ const LINE_CSS = `.tkop .tline{grid-column:1/-1;display:grid;grid-template-colum
 .tline .tlX{grid-area:x;min-width:44px;min-height:44px;border:0;background:none;display:inline-flex;align-items:center;justify-content:center;border-radius:10px}
 @media (min-width:701px){.tkop .tline{grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic text btns x"}.tline .tlBtns{justify-content:flex-end}}`;
 function css() {
-  if (!document.getElementById('tourLineCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'tourLineCss', textContent: LINE_CSS }));
+  if (!document.getElementById('tourLineCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'tourLineCss', textContent: LINE_CSS + GOON_CSS }));
 }

@@ -89,6 +89,55 @@ export async function tourParts() {
   const resume = st.resume && have.has(st.resume.chapter) ? st.resume : null;
   return { st, list, top, rest: list.filter(c => !top.includes(c.id)), done, resume };
 }
+// ---------- after Nu echt: the tour goes on (F22) ----------
+// Nu echt ends the chapter's examples, not the tour: the real action happens on the
+// real page, and Verder met de rondleiding stays on Vandaag and in Hulp with the next
+// chapter and the chapter list, until the person starts a chapter, hides it with × or
+// has done every chapter. Kept per person on this device; the chapters' progress is the
+// account's (GET/PUT /api/me/tour), so the next chapter is the same on every device.
+const GOON = 'akkoord.tourGoOn.';
+/** The chapter that ended with Nu echt, while Verder met de rondleiding stands. */
+export function goOnAfter(): string {
+  try { return localStorage.getItem(GOON + owner()) ?? '' } catch { return '' }
+}
+function setGoOn(chapter: string) { try { if (chapter) localStorage.setItem(GOON + owner(), chapter); else localStorage.removeItem(GOON + owner()) } catch { /* private mode */ } }
+/** × on Verder met de rondleiding. */
+export const hideGoOn = () => setGoOn('');
+/** What the bar offers: the next chapter (if any) after the one done with Nu echt. */
+export async function goOnParts() {
+  const after = goOnAfter();
+  if (!after || !eligible()) return null;
+  const { st, list } = await tourParts();
+  const have = new Set(list.map(c => c.id)), done = new Set(st.chapters.filter(c => c.done_at).map(c => c.chapter));
+  const next = nextChapter(st.for_you, have, done, after);
+  return { after, next };
+}
+/** The bar itself (Vandaag's Kop, the top of Hulp): one look everywhere. */
+export function goOnHtml(id: string, p: { after: string; next: string }) {
+  return `<div class="tgoon" id="${id}" role="region" aria-label="${esc(t('tour.goOn'))}"><span class="tlIc" aria-hidden="true">${icon('compass')}</span>
+    <p class="tgText"><b>${esc(t('tour.goOn'))}</b> <span class="small">${esc(t('tour.goOnText', { chapter: nameOf(p.after) }))}</span></p>
+    <div class="tgBtns">${p.next ? `<button type="button" class="pri" data-goon="next" data-chapter="${esc(p.next)}">${icon('start')} ${esc(t('tour.cardNextChapter', { chapter: nameOf(p.next) }))}</button>` : ''}
+    <button type="button" data-goon="book">${esc(t('tour.bookChapters'))}</button></div>
+    <button type="button" class="tlX" data-goon="hide" aria-label="${esc(t('tour.goOnHide'))}" title="${esc(t('tour.goOnHide'))}">${icon('x')}</button></div>`;
+}
+/** Wire a drawn bar: next chapter, the list, ×. */
+export function wireGoOn(el: HTMLElement) {
+  el.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-goon]');
+    if (!b) return;
+    if (b.dataset.goon === 'next' && b.dataset.chapter) void startTour(b.dataset.chapter, 0, b);
+    else if (b.dataset.goon === 'book') void openBook(b);
+    else if (b.dataset.goon === 'hide') { hideGoOn(); el.remove(); toast(t('tour.lineHidden'), 5000) }
+  });
+}
+export const GOON_CSS = `.tgoon{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic text x" "btns btns btns";gap:8px 12px;align-items:center;
+  padding:10px 4px 10px 12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--accent,var(--ink)) 6%,var(--bg,transparent))}
+.tgoon .tlIc{grid-area:ic;display:inline-flex}.tgoon .tlIc .ic{width:22px;height:22px}
+.tgoon .tgText{grid-area:text;margin:0;font-size:15px;line-height:1.35;overflow-wrap:anywhere}.tgoon .tgText .small{display:block;color:var(--mut)}
+.tgoon .tgBtns{grid-area:btns;display:flex;flex-wrap:wrap;gap:8px}.tgoon .tgBtns button{min-height:44px}
+.tgoon .tlX{grid-area:x;min-width:44px;min-height:44px;border:0;background:none;display:inline-flex;align-items:center;justify-content:center;border-radius:10px}
+@media (min-width:701px){.tgoon{grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic text btns x"}.tgoon .tgBtns{justify-content:flex-end}}`;
+
 /** × on the line on Vandaag (or an existing member's tour opened from it). */
 export async function hideLine() { await save({ line: 'hide' }) }
 
@@ -177,7 +226,7 @@ function build(): { root: HTMLElement; card: HTMLElement } {
   const root = document.createElement('div');
   root.id = 'appTour';
   root.innerHTML = `<div class="tourSafe" aria-hidden="true"></div><div class="tourShade" aria-hidden="true"></div><div class="tourBlock" aria-hidden="true"></div>
-    <div class="tourRing" aria-hidden="true" hidden></div>
+    <div class="tourRing" aria-hidden="true" hidden></div><div class="tourRing tourRing2" aria-hidden="true" hidden></div>
     <div class="tourStrip"><span class="tsText"></span><span class="tsDots" aria-hidden="true"></span><button type="button" class="sm" data-later>${esc(t('tour.cardLater'))}</button></div>
     <section class="tourCard" role="region" aria-labelledby="tourTitle"><div class="tcBody">
       <div class="tcHead"><span id="tourCount"></span><button type="button" class="sm" data-later>${esc(t('tour.cardLater'))}</button></div>
@@ -215,8 +264,11 @@ function clearStep() {
   if (run.described) { run.described.removeAttribute('aria-describedby'); run.described = null }
 }
 
-function ringAt(box: Box | null) {
-  const ring = run!.root.querySelector<HTMLElement>('.tourRing')!;
+function ringAt(box: Box | null, second: Box | null = null) {
+  const two = run!.root.querySelector<HTMLElement>('.tourRing2')!;
+  if (second) Object.assign(two.style, { left: second.left - 6 + 'px', top: second.top - 6 + 'px', width: second.width + 12 + 'px', height: second.height + 12 + 'px' });
+  two.hidden = !second;
+  const ring = run!.root.querySelector<HTMLElement>('.tourRing:not(.tourRing2)')!;
   if (box) Object.assign(ring.style, { left: box.left - 6 + 'px', top: box.top - 6 + 'px', width: box.width + 12 + 'px', height: box.height + 12 + 'px' });
   ring.hidden = !box;
 }
@@ -227,8 +279,9 @@ function place() {
   const r = run;
   if (!r || r.leaving || r.root.dataset.step === 'wayfinder') return;
   const looking = !!r.root.dataset.looking, s = r.ch.steps[r.i];
-  const names = looking ? [] : [s.anchor, ...(s.then ? [s.then] : [])];
-  const box = names.length ? boxOf(resolve(names[Math.min(r.ring, names.length - 1)])) : null;
+  // A step with a second control ("then the avatar") rings both at once: nothing moves while the person reads.
+  const box = looking ? null : boxOf(resolve(s.anchor));
+  const thenBox = !looking && s.then ? boxOf(resolve(s.then)) : null;
   const tryBox = !looking && s.kind === 'probeer' && s.try ? boxOf(resolve(s.try.anchor)) : null;
   const w = innerWidth, h = innerHeight, isPhone = phone();
   const bar = document.querySelector<HTMLElement>('nav.rail')?.getBoundingClientRect();
@@ -264,8 +317,9 @@ function place() {
   const opened = !looking && s.kind === 'probeer' ? openedBoxes() : [];
   // Podium covers the page: the ring stays off the control hidden under it.
   if (opened.length && [...document.querySelectorAll<HTMLElement>('#stage:not([hidden])')].some(visible)) ringBox = null;
-  shade([ringBox, tryBox, ...opened].filter((b): b is Box => !!b));
-  ringAt(ringBox);
+  const second = thenBox && !(ringBox && overlaps(thenBox, ringBox)) ? thenBox : null;
+  shade([ringBox, second, tryBox, ...opened].filter((b): b is Box => !!b));
+  ringAt(ringBox, second);
   if (box && p.side !== 'none') card.style.setProperty('--arrow', Math.round(['left', 'right'].includes(p.side)
     ? Math.max(18, Math.min(p.height - 18, box.top + box.height / 2 - p.top))
     : Math.max(18, Math.min(p.width - 18, box.left + box.width / 2 - p.left))) + 'px');
@@ -347,9 +401,10 @@ async function show(i: number, d: 1 | -1 = 1) {
       await go(routeOf(s));
       const els = await anchorOf(s, s.wait ?? 2500);
       if (!active()) return;
-      if (!els.length) { r.present[j] = false; continue } // gone since the plan: skip and recount
+      // Gone since the plan (the page is still drawing): the step shows its words without a ring and
+      // the ring comes as soon as the control is there; a step is never skipped behind the person's back.
       r.i = j; r.tried = false; r.ring = 0;
-      scrollTo(els[0]);
+      if (els.length) scrollTo(els[0]);
       draw();
       await frame();
       if (s.kind === 'probeer') {
@@ -384,7 +439,6 @@ async function show(i: number, d: 1 | -1 = 1) {
         }, 250);
       }
       place();
-      if (s.then) r.timers.push(window.setTimeout(() => { if (run === r && r.i === j) { r.ring = 1; place() } }, 2000));
       r.root.dataset.ready = '1';
       return;
     }
@@ -406,15 +460,19 @@ async function wayfind(nav: string) {
   r.card.querySelector('#tourText')!.textContent = t('tour.wayfinder', { name: label });
   r.card.querySelector<HTMLElement>('#tourTry')!.hidden = true;
   inert(true);
-  // A tap on the ringed control, or two seconds.
+  // A tap on the ringed control or on Volgende: never a timer, the person reads at their own pace.
+  const next = r.card.querySelector<HTMLButtonElement>('[data-next]')!;
+  next.textContent = t('tour.next');
   const point = (el: HTMLElement) => new Promise<void>(done => {
     const b = el.getBoundingClientRect(), box = { left: b.left, top: b.top, width: b.width, height: b.height };
     ringAt(box); shade([box]);
+    next.disabled = false;
     const block = r.root.querySelector<HTMLElement>('.tourBlock')!;
     const tap = (e: MouseEvent) => { if (e.clientX >= b.left - 6 && e.clientX <= b.right + 6 && e.clientY >= b.top - 6 && e.clientY <= b.bottom + 6) finish() };
-    const timer = window.setTimeout(finish, 2000);
-    function finish() { clearTimeout(timer); block.removeEventListener('click', tap); done() }
+    const gone = window.setInterval(() => { if (!active()) finish() }, 300);
+    function finish() { clearInterval(gone); block.removeEventListener('click', tap); next.removeEventListener('click', finish); next.disabled = true; done() }
     block.addEventListener('click', tap);
+    next.addEventListener('click', finish);
   });
   await point(more);
   if (!active()) return;
@@ -454,6 +512,7 @@ export async function startTour(id: string, from = 0, opener: HTMLElement | null
   if (!ch || !app.me || (run && !again)) return;
   const prev = again ? run : null;
   if (!prev) history.pushState({ tour: id }, '', location.href); // Later verder and the back button return here
+  setGoOn('');
   const { root, card } = prev ? { root: prev.root, card: prev.card } : build();
   run = { ch, member: owner(), opener: opener ?? prev?.opener ?? null, present: ch.steps.map(() => true), i: from, tried: false, busy: false,
     leaving: '', next: '', root, card, ring: 0, timers: [], poll: 0, inerted: prev?.inerted ?? [], described: null };
@@ -514,6 +573,7 @@ async function after(r: Run) {
   ending = null;
   delete document.documentElement.dataset.tourEnding;
   if (r.leaving === 'real' && r.ch.end) {
+    setGoOn(r.ch.id);
     await routeFn();
     await r.ch.end.run();
     return;
@@ -537,7 +597,7 @@ async function finishReload(a: { how: Run['leaving']; chapter: string; n: number
   for (let k = 0; k < 150 && document.body.dataset.ready !== '1'; k++) await new Promise(f => setTimeout(f, 100));
   if (a.how === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(a.chapter), n: a.n }), 5000);
   const end = chapter(a.chapter)?.end;
-  if (a.how === 'real' && end) { await end.run(); return }
+  if (a.how === 'real' && end) { setGoOn(a.chapter); await end.run(); return }
   for (let k = 0; k < 40 && a.focus; k++) {
     const back = (a.focus === 'data-tour-start' ? document.querySelector<HTMLElement>('[data-tour-start]') : document.getElementById(a.focus))
       ?? document.querySelector<HTMLElement>(`#hulpTour [data-chapter="${a.chapter}"]`);

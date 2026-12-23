@@ -118,15 +118,17 @@ anchors['sheet-more'] = () => first('#vSongs.active .objhead .objmore', '#vSongs
 anchors['worklist'] = () => first('#vPrac.active #prLijst ul', '#vPrac.active #prLijst');
 anchors['trainer'] = () => first('#vPrac.active [data-tab=wissels]');
 anchors['tune'] = () => first('#vPrac.active #prTune');
-// Kiezen: the suggestion in the list (the band's own, an example row, or the frame above a real list).
+// Kiezen: the suggestion in the list (the band's own, or the example row in an empty band);
+// a band with songs but no suggestion: + Liedje, where Voorstellen aan de band is.
 anchors['suggestion'] = () => {
   const row = [...document.querySelectorAll<HTMLElement>('#vSongs.active #sList .stw[data-st=suggestie]')].map(s => s.closest<HTMLElement>('button, li')).find(shown);
-  return row ? [row] : first('#vSongs.active [data-vb-frame=suggestie] li');
+  return row ? [row] : first('#vSongs.active #sAdd');
 };
 anchors['vote'] = () => first('#vSongs.active #sKiezen .kzvote');
 anchors['decide'] = () => first('#vSongs.active #sKiezen .kzcard');
 // Setlijsten.
-anchors['set-row'] = () => first('#vSets.active #lList [data-id]', '#vSets.active [data-id]');
+// No set yet (a band with songs gets no example set, F22): Nieuwe setlijst on the real, empty page.
+anchors['set-row'] = () => first('#vSets.active #lList [data-id]', '#vSets.active [data-id]', '#vSets.active #lNew');
 anchors['set-key'] = () => first('#vSets.active .slotKey[data-a=keyopen]');
 anchors['set-stage'] = () => first('#vSets.active [data-a=playall]');
 anchors['set-more'] = () => first('#vSets.active .objhead .objmore', '#vSets.active [data-a=options]');

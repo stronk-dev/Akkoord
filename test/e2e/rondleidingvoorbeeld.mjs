@@ -194,23 +194,19 @@ try {
   if (shots) await a.shot(`${shots}/voorbeeld-390-echt-wint.png`);
   await end(a);
 
-  // ---------- three real songs, no Suggestie: the list stays real, the example sits in a frame ----------
+  // ---------- three real songs, no Suggestie: the list stays real and nothing is drawn above it (F22) ----------
   for (const t of ['Haven bij nacht', 'Mist over het veld'])
     await b.ev(`await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: ${t}\\nKey: G\\n\\n[Intro]\\nG D\\n'})})`);
   for (const w of [390, 1440]) {
     await a.size(w, w === 390 ? 844 : 900);
     await a.go('/liedjes');
     await start(a, ['songs']);
-    await a.ev(`dispatchEvent(new CustomEvent('akkoord-tour-mock',{detail:{frame:'suggestie'}}))`);
     await inApp(a, '/liedjes');
-    const framed = await a.until(`const l=document.getElementById('sList'), f=l?.querySelector('.vbframe');
-      const real=[...l.querySelectorAll(':scope > ul > li [data-k^="b"]')];
-      return !!f && l.firstElementChild===f && f.innerText.includes('Lantaarn') && !!f.querySelector('.vbchip') && f.querySelector('h3')?.textContent==='Voorbeeld' &&
-        real.length===3 && real.every(x=>!/^b9007/.test(x.dataset.k) && !x.closest('li').querySelector('.vbchip'))`, 9000);
-    check(!!framed, `${w}: with three real songs the list stays real and the Suggestie example sits in its own frame above it`, await a.ev(`return document.getElementById('sList')?.innerText.slice(0,300)`));
-    if (shots) await a.shot(`${shots}/voorbeeld-${w}-kader.png`);
+    const plain = await a.until(`const l=document.getElementById('sList');
+      const real=[...l.querySelectorAll('[data-k^="b"]')];
+      return real.length===3 && real.every(x=>!/^b9007/.test(x.dataset.k)) && !l.querySelector('.vbchip') && !document.querySelector('.vbframe,[data-vb-frame]') && !l.innerText.includes('Lantaarn')`, 9000);
+    check(!!plain, `${w}: with three real songs the list stays real, and the example layer draws no list of its own above it`, await a.ev(`return document.getElementById('sList')?.innerText.slice(0,300)`));
     await end(a);
-    check(await a.until(`return !document.querySelector('.vbframe,.vbchip,#vbStrip')`, 4000), `${w}: the frame goes with the chapter`);
   }
   await leftovers(a, 'at the end');
   finish();

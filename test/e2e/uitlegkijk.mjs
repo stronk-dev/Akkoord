@@ -8,7 +8,7 @@
 // and width and theme, for the visual review.
 // usage: node test/e2e/uitlegkijk.mjs <base> <invite (new band)>
 import { page, check, finish, sleep } from './cdp.mjs';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, appendFileSync } from 'node:fs';
 
 const [base, invite] = process.argv.slice(2);
 const shots = process.env.E2E_SHOTS;
@@ -54,6 +54,7 @@ try {
         await sleep(900);
         const s = await probe(A);
         console.log('PLACE ' + JSON.stringify({ theme, w, path, ...s }));
+        if (shots) appendFileSync(`${shots}/kijk-places.jsonl`, JSON.stringify({ theme, w, path, ...s }) + '\n');
         const name = path.replace(/^\//, '').replace(/\/\d+/, '-id').replace(/\//g, '-') || 'root';
         if (s.none && !s.menu) check(false, `${theme} ${w} ${path}: Hoe werkt dit? is on the page or in its ⋯ menu`, s);
         else if (!s.none && s.mode === 'closed') {
