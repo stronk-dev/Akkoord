@@ -86,7 +86,7 @@ const SLOTS: Record<string, Slot> = {
     first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
   bandStatistiek: { at: top('#bStats'), head: inHead('#vBand .secback:not([hidden])') },
   band: { at: after('#bBand #bHeadBox'), head: either(inHead('#vBand .secback:not([hidden])'), inHead('#bHeadBox > header.bhead')) },
-  ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), inKop('#ikOverview:not([hidden]) > .tkop'), inHead('.pagewrap #ikTabs')) },
+  ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), (() => innerWidth > 700 ? inKop('#ikOverview:not([hidden]) > .tkop')() : null), inHead('.pagewrap #ikTabs')) },
   avond: { at: before('#scNight') },
   scene: { at: after('.scpage .rsSceneHead'), head: either(inHead('#scMain > header:first-child'), inHead('.scpage > #scGuide'), inHead('.scpage > .rsSceneHead')) },
   beheer: { at: before('#admWrap #admBody') },
