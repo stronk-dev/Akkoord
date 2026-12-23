@@ -394,7 +394,8 @@ export { rightsOnce };
 export function otherBandSub(songId: number, space?: () => void): CtxItem[] {
   const o = copyTargets();
   const out: CtxItem[] = o.length ? [{ label: uiText('uiBand.eenEigenKopieVoor') }, ...o.map(b => ({ label: b.name, lead: mark(b, 20), hint: uiText('uiBand.eenEigenKopieMetEigen'), run: () => copySong(songId, b) }))] : [];
-  if (space) out.push(...(out.length ? ['-' as const] : []), { label: uiText('uiLiedjes.inEenGedeeldeRuimte'), icon: 'space', hint: uiText('uiLiedjes.inEenGedeeldeRuimteHint'), run: space });
+  // Its own heading, so the space never reads as one more copy.
+  if (space) out.push(...(out.length ? [{ label: uiText('uiLiedjes.zonderKopie') }] : []), { label: uiText('uiLiedjes.inEenGedeeldeRuimte'), icon: 'space', hint: uiText('uiLiedjes.inEenGedeeldeRuimteHint'), run: space });
   return out;
 }
 async function copySong(id: number, to: MyBand) {
