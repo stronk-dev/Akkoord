@@ -238,6 +238,7 @@ const songTitle = (id?: number) => songs.find(s => s.id === id)?.title ?? '';
 const chName = (c: { title?: string; song?: number; start?: number }, fb = uiText('firstday.untitled')) => takeName(c, id => songTitle(id), fb);
 /** A recording's name: a take by its chapter (the server's derived name as fallback), else its own name. */
 function nameOf(r: Rec): TakeName {
+  if (r.pupil) return { title: r.pupil_take?.label || uiText('lbinbox.pupil'), subtitle: '' }; // the name the teacher knows the pupil by
   if (!r.take || !r.chapters[0]) return { title: recTitle(r), subtitle: '' };
   const c = r.chapters[0], st = songTitle(c.song) || (c.song && c.song === r.song ? r.song_title ?? '' : '');
   return takeName(c, () => st, r.name || recTitle(r));
@@ -1923,7 +1924,8 @@ export async function openRec(id: number | null, push = true, t?: number, edit =
   newForm = null; markFor = null; nightUrl = false; groupHi = 0;
   await loadCur(id, edit, t, following,current);
   if(!current())return;
-  const key = cur ? nightOf(cur) : '';
+  // A pupil's take (S98 P5) belongs to no night of the band: its own page, never a night's list.
+  const key = cur && !cur.pupil ? nightOf(cur) : '';
   if (!key) nightCur = null;
   else {
     const [n,match]=await Promise.all([nightCur?.key===key?nightCur:loadNight(key),sessionGroups(key)]);

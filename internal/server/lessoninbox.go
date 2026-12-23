@@ -748,6 +748,7 @@ func fmtClock(sec float64) string {
 // pupil reads it.
 type lessonRemark struct {
 	At, End float64
+	Timed   bool // false: a remark on the whole take (W58), listed after the timed ones
 	Body    string
 }
 
@@ -799,6 +800,10 @@ func (s *server) lessonReceipt(w http.ResponseWriter, r *http.Request) {
 		} else {
 			sb.WriteString(`<ul class="remarks">`)
 			for _, m := range remarks {
+				if !m.Timed {
+					sb.WriteString(`<li>` + e(m.Body) + `</li>`)
+					continue
+				}
 				at := fmtClock(m.At)
 				frag := strconv.FormatFloat(m.At, 'f', 0, 64)
 				if m.End > m.At {
@@ -821,12 +826,14 @@ func (s *server) lessonReceipt(w http.ResponseWriter, r *http.Request) {
 	x.page(w, http.StatusOK, t.T("pub.ls.mineOf", "name", x.pupil.Label), sb.String())
 }
 
-// lessonRemarks: the teacher's own open timed remarks on rec, by time.
+// lessonRemarks: the teacher's own open remarks on rec: the timed ones by
+// time, then those on the whole take (W58: the comment bar's general
+// remarks, which say Leerling ziet dit too). Never a reply.
 func (s *server) lessonRemarks(ctx context.Context, ws, rec int64) []lessonRemark {
-	rows, err := s.st.DB.QueryContext(ctx, `SELECT m.at, coalesce(m.at_end, 0), m.body FROM messages m JOIN conversations c ON c.id = m.conversation_id
+	rows, err := s.st.DB.QueryContext(ctx, `SELECT coalesce(m.at, 0), coalesce(m.at_end, 0), m.at IS NOT NULL, m.body FROM messages m JOIN conversations c ON c.id = m.conversation_id
 		JOIN recordings r ON r.id = c.recording_id
-		WHERE c.recording_id = ? AND r.workspace_id = ? AND m.deleted = 0 AND m.at IS NOT NULL AND m.author_id = r.uploaded_by AND m.hidden_at IS NULL
-		ORDER BY m.at, m.id`, rec, ws)
+		WHERE c.recording_id = ? AND r.workspace_id = ? AND m.deleted = 0 AND m.parent_id IS NULL AND m.author_id = r.uploaded_by AND m.hidden_at IS NULL
+		ORDER BY m.at IS NULL, m.at, m.id`, rec, ws)
 	if err != nil {
 		return nil
 	}
@@ -834,7 +841,7 @@ func (s *server) lessonRemarks(ctx context.Context, ws, rec int64) []lessonRemar
 	var out []lessonRemark
 	for rows.Next() {
 		var m lessonRemark
-		if rows.Scan(&m.At, &m.End, &m.Body) == nil {
+		if rows.Scan(&m.At, &m.End, &m.Timed, &m.Body) == nil {
 			out = append(out, m)
 		}
 	}
