@@ -14759,7 +14759,7 @@ a.sdCard:hover{border-color:var(--at)}
 .prcol.off{display:none}
 #avWrap:has(.prwrap){max-width:none;padding:0;display:block}
 #prMake{max-width:760px;margin:0 auto}
-.prtick{display:flex!important;gap:8px;align-items:flex-start;min-height:44px}.prtick input{margin-top:3px;flex:none}
+.prtick{display:flex!important;gap:8px;align-items:flex-start;min-height:44px;width:100%;box-sizing:border-box;grid-column:1/-1}.prtick input{margin-top:3px;flex:none}.prtick span{flex:1;min-width:0}
 @media(min-width:1000px){.prwrap{max-width:1500px}.prtabs{display:none}.prcols{grid-template-columns:5fr 4fr 4fr;align-items:start}.prcol.off{display:grid}}
 .prrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .prrows{list-style:none;margin:0;padding:0;display:grid;gap:4px}
@@ -14818,8 +14818,8 @@ ${Jv}`,fft=!1,F8t=e=>e.charAt(0).toUpperCase()+e.slice(1);function wft(){if(fft)
         <div class="avgrid"><label for="avName">${n("set.name")}</label><input id="avName" name="name" maxlength="60" required autocomplete="name">
           <label for="avOrg">${n("prog.org")}</label><input id="avOrg" name="org" maxlength="80" autocomplete="organization"></div>
         <label for="avPhone">${n("uiAgenda.telefoon")}</label><input id="avPhone" name="phone" type="tel" maxlength="20" required autocomplete="tel">
-        <label class="prtick"><input type="checkbox" name="share_contact" id="avShare"> ${n("prog.shareTick")}</label>
-        <label class="prtick"><input type="checkbox" name="adult" id="avAdult"> ${n("uiAgenda.ikBen18OfOuder")}</label>
+        <label class="prtick"><input type="checkbox" name="share_contact" id="avShare"><span>${n("prog.shareTick")}</span></label>
+        <label class="prtick"><input type="checkbox" name="adult" id="avAdult"><span>${n("uiAgenda.ikBen18OfOuder")}</span></label>
       </fieldset>
       <div class="hp" aria-hidden="true"><label for="avSite">${n("uiAgenda.website")}</label><input id="avSite" name="website" tabindex="-1" autocomplete="off"></div>
       <div class="prrow"><button class="pri" id="avSend">${k("check")} ${n("prog.make")}</button><button type="button" id="prBack">${n("context.back")}</button></div>
