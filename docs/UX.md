@@ -8598,17 +8598,36 @@ design.
 |---|---|---|
 | Kom je? and who comes | The Planner's day sheet | The same day sheet parts on the page (`planner.ts` `mountKom`: `komHtml`, `slotStrip`, `whoHtml`, *Invaller zoeken*, and `setAnswer`); the day sheet keeps them for the month view |
 | Programme (rehearsal agenda), *Wat we nodig hebben* | Only under Opnames: `/opnames/sessie/…?deel=plan`, via *Sessie openen* or *Repetitie voorbereiden* | On the page (the same live agenda panel, moved between the two); the session plan stays until step 5 and links to the page |
-| Draaiboek | A dialog behind ⋯ → Draaiboek | Inline on a gig's page (`draaiboek.ts` `mountDraaiboek`), with Afdrukken and *Set op het podium*; the dialog stays in the Planner |
-| Setlist | A link on the day sheet | Its songs on the page, with *Setlijst openen*, *Oefenen* and, for a gig, the Bezetting |
+| Draaiboek | A dialog behind ⋯ → Draaiboek | Inline on a gig's page (`draaiboek.ts` `mountDraaiboek`), with *Tijden invullen* (W22), Afdrukken and *Set op het podium*; the dialog stays in the Planner |
+| Setlist | A link on the day sheet | Its songs on the page, with *Setlijst openen*, *Oefenen*, *Andere setlijst* (W22; without a set *Setlijst kiezen of maken*) and, for a gig, the Bezetting |
 | Takes of the evening | The session's Opnames part | Listed on the page (`dayRecordings`), with *Alle opnames van de avond* |
 | Afronden | The session's checklist | The same checklist under Erna, with *Gespeeld en kosten* (still done in the session until step 4) |
 | The evening's thread | ⋯ → Overleg in a side panel | Inline at the bottom of every phase (`overleg.ts` `eventTopics`) |
 
 Gone: *Sessie openen* on the day sheet (now *Afspraak openen*) and Vandaag's
 *Repetitie voorbereiden* (the Straks tile opens the page, which holds the
-programme). Management stays one place: status, *Herinner*, *Bewerken* and
-*Verwijderen* in the Planner's day sheet; the page links there (*In de
-Planner*, on a phone in ⋯).
+programme).
+
+**The page writes what it shows (W22, A1 proposal 2A, 24 Dec 2026).** For
+Sanne, the setlist maker and planner, every write for the date used to bounce
+to the Planner's day sheet: linking the set took 5 to 6 taps and a context
+switch, and the Draaiboek's empty state pointed to the page she was on. Whoever
+may manage the date (a lid of a band that is not read-only) now writes in the
+block that shows it:
+- *Setlijst* block: *Setlijst kiezen of maken* (with a set: *Andere
+  setlijst*) opens a sheet of the band's sets; a pick is linked and shown in
+  place, *Nieuwe setlijst* makes a set named after the date, links it and
+  opens it to add songs (its back returns to the date).
+- *Draaiboek* block: *Tijden invullen* (*Draaiboek aanpassen* once filled)
+  opens the Planner form's own draaiboek fields in a sheet and saves only the
+  details at the event's revision; the empty state reads *Nog geen tijden.*
+- *Kom je?* block: the day sheet's wait line (*n heeft nog niet geantwoord*,
+  *Herinner*) and its fill-in on a bandmate's face (*via*, §4ay), the same
+  menu and call as on the day sheet.
+Status (Bevestigen, Schrappen), moving the date, *Bewerken* and
+*Verwijderen* stay in the Planner's day sheet; the page links there (*In de
+Agenda*, on a phone in ⋯). Opened from a notice or a group link with no app
+page behind it, Back lands in Komend (a past date: Geweest), not the month.
 
 **Entries.** The day sheet's *Afspraak openen* and the event's permalink;
 Vandaag's *Straks* and the day ribbon (`commitmentPath`), also Ik → Agenda; a
@@ -9061,7 +9080,7 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 
 **Who and when.** The regelaar (R1) reads "ik kan donderdag" from a bandmate in the band's group chat, or hears it at the bar. The quiet member (R4) never opens Akkoord and the passive one (R3) rarely does: until someone fills their answer in, the date keeps asking them, Herinner nags them and *Compleet* stays false although the band knows the answer. The regelaar is on a phone, one hand free.
 
-**Where.** The day sheet, the one place *Kom je?* is answered (I09). Under *Wie kan er?* the names under *Nog geen antwoord* are buttons for a lid, with one line under the list: *Hoorde je iemand in de groepsapp? Tik op de naam om het in te vullen.* A tap opens a short sheet *Wat zei Noor?* with Kan · Misschien · Kan niet (and *Antwoord weghalen* when the answer was filled in by someone). The answer counts at once like any other: the count, *Compleet*, the line-up, the date's open asks (Noor's badge and *Nog jouw antwoord* drop the date, Herinner no longer reaches her for it). Under the name it says *via Sam*; the trail reads *Noor: kan (via Sam)*. The date's page shows the same names and marks, read only, and points to the day sheet.
+**Where.** The day sheet, the one place *Kom je?* is answered (I09), and the date's page (W22). Under *Wie kan er?* the names under *Nog geen antwoord* are buttons for a lid, with one line under the list: *Hoorde je iemand in de groepsapp? Tik op de naam om het in te vullen.* A tap opens a short sheet *Wat zei Noor?* with Kan · Misschien · Kan niet (and *Antwoord weghalen* when the answer was filled in by someone). The answer counts at once like any other: the count, *Compleet*, the line-up, the date's open asks (Noor's badge and *Nog jouw antwoord* drop the date, Herinner no longer reaches her for it). Under the name it says *via Sam*; the trail reads *Noor: kan (via Sam)*. The date's page shows the same names and marks and, since W22 (§4ar, *The page writes what it shows*), the same buttons and sheet beside its *Herinner*; one implementation, two places that show the date.
 
 **The member's side.** Noor's own *Kom je?* shows her answer pressed and *Sam vulde dit voor je in. Klopt het niet? Tik je eigen antwoord.* with *Klopt*; Komend reads *Jij: kan · via Sam*. Her bell says *Sam vulde voor je in: kan, do 14 jan avond* (band leader's decision, 22 Dec 2026: the bell only, never a push or an e-mail; one notice per date, the latest); a tap opens her *Kom je?* on that day sheet. *Klopt*, *Klopt nog*, *Alles klopt nog* or any answer of her own makes it hers (no "via"); the change shows to the band as her own, and the bell notice goes.
 

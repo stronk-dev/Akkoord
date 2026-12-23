@@ -347,6 +347,7 @@ try {
   check(await A.until(`return document.querySelector('#vAfspraak [data-b=set] h3')?.textContent.includes('Zaterdag')&&(await (await fetch('/api/planner/events/${w22.id}')).json()).setlist===${set}`), 'W22: a set picked on the page is linked and shown there');
   check(await A.until(`return document.querySelector('#vAfspraak [data-b=set] [data-a=pickset]')?.textContent.includes('Andere setlijst')`), 'W22: with a set, Andere setlijst');
   // Tijden invullen: the planner form's own fields over the page; the block redraws with the times.
+  await A.until(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] [data-g=edit]')`);
   await A.click('#vAfspraak [data-b=draaiboek] [data-g=edit]');
   check(await A.until(`const d=document.getElementById('dbEdit');return !!d?.open&&!!d.querySelector('.pldb [name=d_load_in]')&&d.querySelector('[name=d_set_start]').value==='20:30'`), 'W22: Tijden invullen opens the draaiboek fields, set start from the date');
   await A.ev(`const d=document.getElementById('dbEdit');d.querySelector('[name=d_load_in]').value='18:15';d.querySelector('[name=d_address]').value='Noordkade 9'`);
@@ -357,6 +358,7 @@ try {
   await A.ev(`document.querySelector('#vAfspraak [data-b=draaiboek]').scrollIntoView({block:'start'})`);
   await shots(A, 'w22-filled-1440');
   // Via: Anna fills in what Pim said in the group chat.
+  await A.until(`return !!document.querySelector('#vAfspraak [data-b=kom] .plwho [data-for="${pim}"]')`);
   await A.click(`#vAfspraak [data-b=kom] .plwho [data-for="${pim}"]`);
   await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>x.textContent.trim()==='Kan')`);
   await A.ev(`[...document.querySelectorAll('.pop [role=menuitem]')].find(x=>x.textContent.trim()==='Kan').click()`);
@@ -372,6 +374,7 @@ try {
   await A.click(`#vAfspraak [data-b=kom] [data-remind="${w22b.id}"]`);
   check(await A.until(`const b=document.querySelector('#vAfspraak [data-b=kom] [data-remind="${w22b.id}"]');return b?.hasAttribute('disabled')&&b.textContent.includes('herinnerd')`), 'W22: Herinner on the page sends the reminder');
   // Nieuwe setlijst: made, linked and opened; its back returns to the date.
+  await A.until(`return !!document.querySelector('#vAfspraak [data-b=set] [data-a=pickset]')`);
   await A.click('#vAfspraak [data-b=set] [data-a=pickset]');
   await A.until(`return !!document.querySelector('dialog.choose [data-new]')`);
   await A.click('dialog.choose [data-new]');
