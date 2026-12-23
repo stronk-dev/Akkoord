@@ -123,7 +123,8 @@ export interface OvArchived { key: string; title: string; by: string; at: number
 /**
  * Verder werken from /api/recordings/library?kind=alles&group=sessie&flag=edit (the server lists only
  * sources this member uploaded or helps with). Left out: takes, samples, archived nights, an uncut night
- * (Hele opnames puts it first as Nog op te delen) and song tracks (not unfinished work).
+ * (Hele opnames puts it first as Nog op te delen), and home recordings and song tracks, which Per liedje
+ * and Jams already list as they are.
  */
 export function draftsOf(rows: DraftRow[], groups: Record<string, DraftGroup>): OvDraft[] {
   const out: OvDraft[] = [];
@@ -136,7 +137,7 @@ export function draftsOf(rows: DraftRow[], groups: Record<string, DraftGroup>): 
     else if ((r.kind ?? 'session') === 'session') {
       if (unpublished || changed) out.push({ ...base, state: 'open' });
       else if (r.state === 'draft' && r.chapters > 0) out.push({ ...base, state: 'draft' });
-    } else if (r.kind === 'home' && r.visibility === 'private' && r.state === 'draft') out.push({ ...base, state: 'draft' });
+    }
   }
   return out.sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
 }
@@ -146,7 +147,7 @@ function draftLine(d: OvDraft): string {
   return parts.join(' · ') || uiText('uiOpnames.draftNothing');
 }
 /** Verder werken (n): folded at the top of Liedjes; nothing unfinished, no section. */
-export function draftsHtml(ds: OvDraft[]): string {
+export function draftsHtml(ds: OvDraft[], open = false): string {
   if (!ds.length) return '';
   const rows = ds.map(d => {
     const href = `/opnames/${d.id}${d.state === 'uploading' ? '' : '/bewerken'}`;
@@ -155,7 +156,7 @@ export function draftsHtml(ds: OvDraft[]): string {
       <span class="rs-la"><a class="btn sm" href="${href}" data-draft="${d.id}">${icon(d.state === 'uploading' ? 'upload' : 'pencil')} ${uiText('uiOpnames.draftGo')}</a></span>
     </div>`;
   }).join('');
-  return `<details class="rs-sec rs-drafts" id="rsDrafts"><summary class="rs-h">${icon('pencil')} ${uiText('uiLiedjes.verderWerken')} <span class="rs-n">${ds.length}</span></summary>
+  return `<details class="rs-sec rs-drafts" id="rsDrafts"${open ? ' open' : ''}><summary class="rs-h">${icon('pencil')} ${uiText('uiLiedjes.verderWerken')} <span class="rs-n">${ds.length}</span></summary>
     <p class="small rs-lnote">${uiText('uiOpnames.draftNote')}</p>${rows}</details>`;
 }
 /** Archief (n): folded at the foot of Liedjes; open, the nights (null: still loading) with who archived them and Terughalen. */

@@ -136,7 +136,7 @@ let o: Opts = (() => {
 })();
 let ov: Overview | null = null, ovAsk = false;
 // Verder werken and Archief in Liedjes (S88): my unfinished sources, and the archived nights I see (the server's visibility rule).
-let ovDrafts: OvDraft[] = [], ovArchN = 0, ovArch: OvArchived[] | null = null, ovArchNext = 0, ovArchOpen = false;
+let ovDrafts: OvDraft[] = [], ovDraftsOpen = false, ovArchN = 0, ovArch: OvArchived[] | null = null, ovArchNext = 0, ovArchOpen = false;
 let q = '';
 const scopeNames = uiTable(() => ({ songs: uiText('uiLiedjes.perLiedje'), whole: uiText('uiOpnames.heleOpnames'), loose: uiText('uiOpnames.jamsEnLosseStukken') }));
 const pageSize = 20;
@@ -279,7 +279,8 @@ export async function reloadLibrary(keep = false): Promise<void> {
     const my = ++seq;
     const list = root.querySelector<HTMLElement>('#rList');
     list?.setAttribute('aria-busy', 'true');
-    const [got] = await Promise.all([host.overview({ scope, q, offset, limit: pageSize, current: () => my === seq }), loadExtras(my)]);
+    void loadExtras(my); // drawn into their places when they arrive, never holding up the list
+    const got = await host.overview({ scope, q, offset, limit: pageSize, current: () => my === seq });
     if (my !== seq) return;
     list?.removeAttribute('aria-busy');
     if (!got) {
@@ -374,6 +375,17 @@ async function loadExtras(my: number) {
   ovArchN = a.ok ? a.j.total : 0;
   if (ovArchOpen && ovArchN) void loadOvArchive();
   else ovArch = null;
+  drawExtras();
+}
+/** Fill Verder werken and Archief in the drawn Liedjes page; an empty page decides its words by them, so it redraws. */
+function drawExtras() {
+  if (!root || o.mode !== 'liedjes' || !ov || ov.shared || videosOn()) return;
+  if (!ov.total && !q) { drawBody(); return }
+  const extra = !q.trim() && full();
+  const d = root.querySelector<HTMLElement>('#rsDraftsBox');
+  if (d) d.innerHTML = extra ? draftsHtml(ovDrafts, ovDraftsOpen) : '';
+  const a = root.querySelector<HTMLElement>('#rsArchive');
+  if (a) a.innerHTML = extra ? archiveHtml(ovArchN, ovArchOpen, ovArch, !!ovArchNext) : '';
 }
 /** The archived nights, newest first, a page at a time. */
 async function loadOvArchive(more = false) {
@@ -386,10 +398,7 @@ async function loadOvArchive(more = false) {
   ovArch = more ? [...(ovArch ?? []), ...list] : list; ovArchNext = r.j.next ?? 0;
   drawOvArchive();
 }
-function drawOvArchive() {
-  const box = root?.querySelector<HTMLElement>('#rsArchive');
-  if (box) box.innerHTML = archiveHtml(ovArchN, ovArchOpen, ovArch, !!ovArchNext);
-}
+function drawOvArchive() { drawExtras() }
 
 // ---------- drawing ----------
 function topHtml() {
@@ -503,8 +512,10 @@ function drawSongs(el: HTMLElement) {
     return;
   }
   // Nothing at all yet: no search or tabs over nothing, the first step in words (U83).
-  const extra = !q.trim() && full(), drafts = extra ? draftsHtml(ovDrafts) : '', arch = extra && ovArchN ? `<div id="rsArchive">${archiveHtml(ovArchN, ovArchOpen, ovArch, !!ovArchNext)}</div>` : '';
-  const bare = !ov.total && !q && !drafts && !arch;
+  const extra = !q.trim() && full(), draftsIn = extra ? draftsHtml(ovDrafts, ovDraftsOpen) : '', archIn = extra ? archiveHtml(ovArchN, ovArchOpen, ovArch, !!ovArchNext) : '';
+  // Their places are always there, so they fill in when they arrive without redrawing the list.
+  const drafts = `<div id="rsDraftsBox">${draftsIn}</div>`, arch = `<div id="rsArchive">${archIn}</div>`;
+  const bare = !ov.total && !q && !draftsIn && !archIn;
   root.classList.toggle('rl-bare', bare);
   if (!ov.total && !q && !bare) {
     // Nothing in the lists, but something unfinished or archived: those, said in words (S88).
@@ -985,6 +996,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       run: () => { if (usable(b)) b.click() },
     })) : null;
   }, () => tr('rail.opnames'), { sheet: true });
+  el.addEventListener('toggle', e => { if ((e.target as HTMLElement).id === 'rsDrafts') ovDraftsOpen = (e.target as HTMLDetailsElement).open }, true);
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     // Video's (I09): the band's videos as a view of the library, in every mode.

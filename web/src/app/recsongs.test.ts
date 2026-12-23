@@ -64,7 +64,7 @@ test('S88: Verder werken lists my interrupted upload and a cut not (fully) share
     row(8, { chapters: 2, archived: true }),
     row(9, { chapters: 2, sample: true }),
     row(10, { kind: 'backing', group: 'l' }), // a song track is not unfinished work
-    row(11, { kind: 'home', group: 'l' }), // a home take not shared yet
+    row(11, { kind: 'home', group: 'l' }), // a home take: Per liedje and Jams list it already
   ];
   const groups: Record<string, { recordings?: { id: number; unpublished?: number; changed?: number }[] }> = {
     [rows[2].group]: { recordings: [{ id: 3, unpublished: 1 }] },
@@ -72,9 +72,10 @@ test('S88: Verder werken lists my interrupted upload and a cut not (fully) share
     [rows[4].group]: { recordings: [{ id: 5 }] },
   };
   const ds = draftsOf(rows, groups);
-  assert.deepEqual(ds.map(d => d.id), [11, 4, 3, 2, 1], 'newest first');
+  assert.deepEqual(ds.map(d => d.id), [4, 3, 2, 1], 'newest first');
   const html = draftsHtml(ds);
-  assert.match(html, /Verder werken/); assert.match(html, /<span class="rs-n">5<\/span>/);
+  assert.match(html, /Verder werken/); assert.match(html, /<span class="rs-n">4<\/span>/); assert.doesNotMatch(html, / open>/, 'folded unless the member opened it');
+  assert.match(draftsHtml(ds, true), /id="rsDrafts" open>/);
   assert.match(html, /href="\/opnames\/1"[^>]*data-draft="1"/, 'an interrupted upload opens its upload page');
   assert.match(html, /href="\/opnames\/2\/bewerken"[^>]*data-draft="2"/, 'a cut opens the editor');
   assert.match(html, /Onderbroken/); assert.match(html, /1 stuk nog niet gedeeld/); assert.match(html, /1 gewijzigd sinds delen/); assert.match(html, /Nog niets gedeeld/);

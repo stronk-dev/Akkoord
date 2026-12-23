@@ -77,7 +77,8 @@ try {
     await a.ev(`const d=document.getElementById('rsDrafts');if(d)d.open=true`);
     await sleep(250);
     check(await a.ev(`const l=document.getElementById('rList');return document.documentElement.scrollWidth<=innerWidth+1&&l.scrollWidth<=l.clientWidth+1&&[...document.querySelectorAll('#rsDrafts .rs-la a,#rsArchive .rs-la button')].every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&r.height>=36})`),
-      `${t} ${w}: Verder werken and Archief fit, their buttons big enough`);
+      `${t} ${w}: Verder werken and Archief fit, their buttons big enough`,
+      await a.ev(`const l=document.getElementById('rList');return {dw:document.documentElement.scrollWidth,iw:innerWidth,lsw:l.scrollWidth,lcw:l.clientWidth,wide:[...l.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>l.getBoundingClientRect().right+1).slice(0,4).map(e=>e.tagName+'.'+String(e.className).slice(0,30)),b:[...document.querySelectorAll('#rsDrafts .rs-la a,#rsArchive .rs-la button')].map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.right),Math.round(r.height)]})}`));
     await shot(a, `anna-${w}-${t}-top`);
     await a.ev(`document.getElementById('rsArchive').scrollIntoView({block:'end'})`);
     await sleep(150);
@@ -90,8 +91,9 @@ try {
   // ----- Bram: no one else's draft, only the night he sees -----
   await b.size(1440, 900);
   await b.go('/opnames');
-  check(await b.until(`return document.querySelector('#vRec.active #rList .rs-scope')&&document.querySelector('#rsArchive [data-oarch] .rs-n')?.textContent==='1'`, 10000),
-    'Bram: Archief (1): only the night he sees a recording of', await b.ev(`return document.getElementById('rList')?.textContent.replace(/\\s+/g,' ').slice(0,400)`));
+  // Bram's only take is in that night: the list says so, the archive is right under it.
+  check(await b.until(`return /Alles staat in het archief/.test(document.querySelector('#vRec.active #rList .rl-empty')?.textContent||'')&&document.querySelector('#rsArchive [data-oarch] .rs-n')?.textContent==='1'`, 10000),
+    'Bram: nothing else in Opnames, so it says all is in the archive; Archief (1): only the night he sees a recording of', await b.ev(`return document.getElementById('rList')?.textContent.replace(/\\s+/g,' ').slice(0,400)`));
   check(await b.ev(`return !document.getElementById('rsDrafts')`), 'Bram: no Verder werken (Anna\'s drafts are hers)');
   const leak = await b.ev(`const e=await (await fetch('/api/recordings/library?kind=alles&group=sessie&flag=edit&limit=40')).json(),r=await (await fetch('/api/recordings/library?kind=alles&group=sessie&archived=only&limit=40')).json();return {edit:e.total,arch:r.total,keys:Object.keys(r.groups||{})}`);
   check(leak.edit === 0 && leak.arch === 1 && leak.keys.join() === n1, 'Bram: the server lists none of Anna\'s drafts and not the private round\'s night', leak);
