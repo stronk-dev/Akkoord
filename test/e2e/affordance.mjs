@@ -50,7 +50,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 // Each entry: a selector, which checks it skips, and why.
 const ALLOW = [
-  ['#plGrid .pday, #plGrid .pday *', 'all', 'the planner month grid is redesigned in G24: its day cells and their event chips are S45 findings that G24 owns (product/S45/README.md)'],
+  ['#plGrid .pday, #plGrid .pday *', 'all', 'the planner month cell draws its own hover (inset ring, Openen) and pressed state on the whole cell (G24); plannerfilter checks it'],
   ['.rs-gl .gl-dot', 'focus', 'a take\'s dot on a song\'s growth line in Opnames is a mouse shortcut: the keyboard opens the same takes through the row itself (role=button, tabindex 0)'],
   ['#rCanvas, #rCl', 'hover,focus', 'the take\'s waveform and comment lane are scrub surfaces: the pointer answers and a tint would hide the wave; the keyboard seeks with the arrow keys on the take page and adds a comment at the playhead'],
   ['.verloop .vlb', 'hover', 'a block of the set\'s tempo curve: its width is the song\'s length; it answers with a tip, not a tint'],
