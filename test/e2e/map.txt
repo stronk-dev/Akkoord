@@ -2393,7 +2393,7 @@ internal/store/songviews.go          printfor
 web/src/app/songs.ts                 printfor
 test/e2e/printfor.mjs                printfor
 # The evening's kladblok (E81, UX §4kb)
-web/src/app/kladblok.ts                  kladblok afspraak sessionpage reach
+web/src/app/kladblok.ts                  kladblok afspraak sessionpage reach labelslang
 web/src/app/padnight.ts                  kladblok
 web/src/app/padnight.test.ts             NONE
 internal/server/pad.go                   kladblok

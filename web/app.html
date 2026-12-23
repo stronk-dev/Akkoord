@@ -1474,7 +1474,10 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageStrip:has(#stageSkip[hidden]) #stagePosition{grid-column:span 2}
  #stageStrip:not(:has(#stageSkip[hidden])) #stagePosition{display:none}
  #stageNav #stageStrip>button{min-width:0;max-width:none;padding-inline:1px;font-size:clamp(11px,3.2vw,13px)}
- #stageNav #stageSkip{gap:0}
+ /* Slot, Volgende and the next title share one 48 px button: tight lines and no
+    block padding keep the title whole (S44); a long one ends in an ellipsis. */
+ #stageNav #stageSkip{gap:0;padding-block:0;line-height:1.15}
+ #stageStrip #stageSkip>span:first-child .ic{width:16px;height:16px}
 
  #stagePosition,#stageDots{max-width:100%}
  #stageNav #stageDots button{height:28px;min-height:28px}
@@ -1504,7 +1507,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stageSrc .ss-name b{max-width:100%}
 }
 @media(max-width:520px){
- #stageNav #stageNextTitle{display:block;font:500 10px/1.1 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis}
+ #stageNav #stageNextTitle{display:block;font:500 10px/1.2 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis}
  #stageNextTitle:not(:empty):before{content:none}
 }
 #stageNav.dimmed:not(:has(:focus-visible)){visibility:hidden}
