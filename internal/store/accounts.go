@@ -185,6 +185,11 @@ type MyEvent struct {
 	// Waits: the event needs the lid's or invaller's answer (askOpen, the
 	// one rule; Straks says "nog jouw antwoord" and opens the day sheet).
 	Waits bool `json:"waits,omitempty"`
+	// Asked: the date asks this person (askedRule: a lid; an invaller in
+	// its line-up or up to their end date; never a coach or aanhang),
+	// answered or not. Ik → Agenda counts clashes only between such dates
+	// (G26 Q4, S93).
+	Asked bool `json:"asked,omitempty"`
 	// ReadOnly: that band takes no changes now (set by the start page for a
 	// date that waits): Straks's Kom je? draws no Kan / Kan niet (S49).
 	ReadOnly bool `json:"readonly,omitempty"`
