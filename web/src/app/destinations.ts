@@ -20,7 +20,13 @@ export interface Commitment {
   readonly?: boolean;
   /** Under way: the clock time it began (the start page sets it, S60). */
   since?: string;
+  /** The date asks you (store askedRule: a lid; an invaller for their own dates; never a coach or aanhang). */
+  asked?: boolean;
 }
+/** Ik → Agenda counts a commitment in clashes and in what it does to your
+ *  other bands only where it holds you (G26 Q4): a band date that asks you,
+ *  a Scene evening you go to, or an invaller request you were picked for. */
+export const holdsYou = (e: Pick<Commitment, 'source' | 'asked'>) => !!e.source || !!e.asked;
 export type AgendaAsk = Pick<Commitment, 'id' | 'day' | 'part' | 'kind' | 'start' | 'band' | 'slug'>;
 export function agendaAnswerPath(e: AgendaAsk) {
   return '/b/' + e.slug + eventPath(e.day, e.id) + '&antwoord=' + e.part + '&van=mijnagenda';
