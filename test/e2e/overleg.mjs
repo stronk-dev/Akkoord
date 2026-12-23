@@ -172,13 +172,15 @@ try {
   await B.until(`return !!document.querySelector('#bTalk [data-new=topic]')`);
   await A.go('/overleg/onderwerpen');
   await A.until(`return !!document.querySelector('#bTalk [data-new=topic]')`);
+  const set = (await call(A, 'POST', '/api/setlists', { name: 'Zomerset', items: [{ song: song.id }] })).j;
+  check(set?.id, 'setup: a set to talk about', set);
   await A.click('#bTalk [data-new=topic]');
   // E70: talk at the thing first. Nieuw onderwerp opens on Waarover? with the next date and the songs;
   // the whole band is the last, quiet choice and says optioneel.
   const about = await A.until(`const box=document.querySelector('#inspB .tkabout');if(!box)return false;const bs=[...box.querySelectorAll('[data-about]')];
-    return bs.length>1&&{first:bs[0].dataset.about,ev:bs.some(b=>b.dataset.about==='e${ev.id}'),song:bs.some(b=>b.dataset.about==='s${song.id}'),last:bs.at(-1).dataset.about,lastText:bs.at(-1).textContent,title:!!document.querySelector('#inspB .tknew [name=title]')}`);
-  check(about && about.ev && about.song && about.first !== '' && about.last === '' && /optioneel/i.test(about.lastText) && !about.title,
-    'start: Nieuw onderwerp asks Waarover? first (a date, a song), the whole band last and optional', about);
+    return bs.length>1&&{first:bs[0].dataset.about,ev:bs.some(b=>b.dataset.about==='e${ev.id}'),song:bs.some(b=>b.dataset.about==='s${song.id}'),set:bs.some(b=>b.dataset.about==='l${set.id}'),last:bs.at(-1).dataset.about,lastText:bs.at(-1).textContent,title:!!document.querySelector('#inspB .tknew [name=title]')}`);
+  check(about && about.ev && about.song && about.set && about.first !== '' && about.last === '' && /optioneel/i.test(about.lastText) && !about.title,
+    'start: Nieuw onderwerp asks Waarover? first (a date, a song, a set), the whole band last and optional', about);
   for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
     await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
     check(await A.ev(`const b=[...document.querySelectorAll('#inspB .tkabout [data-about]')].at(-1);b.scrollIntoView({block:'end'});const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>=40&&r.bottom<=innerHeight+1&&(hit===b||b.contains(hit))&&document.documentElement.scrollWidth<=innerWidth+1`), `start: the last choice is in reach and tappable at ${w} ${dark ? 'dark' : 'light'}`);
