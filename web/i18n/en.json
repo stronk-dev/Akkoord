@@ -16366,5 +16366,14 @@
   "lesbrief.previewFailed": "The preview did not load.",
   "lesbrief.setChanged": "The setlist just changed. Check the assignments and try again.",
   "lesbrief.saveFailed": "Saving did not work.",
-  "lesbrief.saved": "Practice list saved: the lesson sheet shows it."
+  "lesbrief.saved": "Practice list saved: the lesson sheet shows it.",
+  "prik.again": "Share again",
+  "prik.againTip": "Only the dates that still fit, with who is still missing",
+  "prik.againIntro": "What you leave out here leaves the round. Answers stay in the Calendar.",
+  "prik.againCount": "{n} of {of} dates go out",
+  "prik.againDrops": "left out by your filter",
+  "prik.againMissing": "Still {n} to answer: {names}.",
+  "prik.againOpen": "Open: {dates}.",
+  "prik.againBefore": "Before {day}",
+  "prik.againFail": "The round was not changed. Try again."
 }

@@ -468,4 +468,75 @@ func TestDateRoundLinkReadOnly(t *testing.T) {
 	}
 	code, _, _ = prikForm(t, anon, r.Link, url.Values{"cel": {noorS + ":" + optA + ":kan"}}, false)
 	want(t, code, http.StatusSeeOther)
+// Opnieuw delen (G19): the organiser re-shares only the dates that still
+// pass their filter. The others leave the round: the link page, the grid,
+// a tap and Kiezen no longer know them; the letters stay with their dates
+// (the chat already says "A en C"); the answers on a date that left stay in
+// the planner. Nobody but a lid of the band narrows, never to nothing, never
+// a closed round.
+func TestDateRoundNarrow(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	jo := joined(t, ts, st, ws, "Jo")
+	pim := joined(t, ts, st, ws, "Pim")
+	pimID := meID(pim)
+	a, b, c := dayAhead(5), dayAhead(6), dayAhead(7)
+	var r roundJSON
+	// Posted out of order: the letters still follow the dates.
+	want(t, jo.do("POST", "/api/planner/rounds", map[string]any{"title": "Repetitie", "deadline": dayAhead(3),
+		"options": []map[string]string{{"day": c, "part": "avond"}, {"day": a, "part": "avond"}, {"day": b, "part": "avond"}}}, &r), 201)
+	if len(r.Options) != 3 || r.Options[0].Day != a || r.Options[0].Letter != "A" || r.Options[2].Letter != "C" {
+		t.Fatalf("round: %+v", r.Options)
+	}
+	optA, optB, optC := r.Options[0].ID, r.Options[1].ID, r.Options[2].ID
+	// Pim answered B through the link before it left.
+	want(t, pim.do("PUT", "/api/planner/availability", map[string]any{"day": b, "part": "avond", "answer": "kan"}, nil), 204)
+
+	// Validation: never to nothing, never a date of another round.
+	want(t, jo.do("POST", "/api/planner/rounds/"+strconv.FormatInt(r.ID, 10)+"/narrow", map[string]any{"keep": []int64{}}, nil), 400)
+	want(t, jo.do("POST", "/api/planner/rounds/"+strconv.FormatInt(r.ID, 10)+"/narrow", map[string]any{"keep": []int64{optA, 999999}}, nil), 400)
+	// Another band does not find it.
+	ws2, _ := st.CreateWorkspace(ctx, "Anderen")
+	other := joined(t, ts, st, ws2, "Eva")
+	want(t, other.do("POST", "/api/planner/rounds/"+strconv.FormatInt(r.ID, 10)+"/narrow", map[string]any{"keep": []int64{optA}}, nil), 404)
+
+	var g roundJSON
+	want(t, jo.do("POST", "/api/planner/rounds/"+strconv.FormatInt(r.ID, 10)+"/narrow", map[string]any{"keep": []int64{optA, optC}}, &g), 200)
+	if len(g.Options) != 2 || g.Options[0].Letter != "A" || g.Options[1].Letter != "C" || g.Options[1].ID != optC || g.Link != r.Link {
+		t.Fatalf("narrowed: %+v link %q", g.Options, g.Link)
+	}
+	for _, cell := range g.Cells {
+		if cell.Option == optB {
+			t.Fatal("the grid still has a cell on the date that left")
+		}
+	}
+	// The answer on B stays in the planner.
+	var ans string
+	st.DB.QueryRow(`SELECT answer FROM availability WHERE member_id = ? AND day = ? AND part = 'avond'`, pimID, b).Scan(&ans)
+	if ans != "kan" {
+		t.Fatalf("Pim's answer on the date that left = %q", ans)
+	}
+	// The link page shows A and C, not B.
+	anon := newClient(t, ts.URL)
+	code, _, page := prikGet(t, anon, r.Link)
+	if code != 200 || strings.Count(page, `<th scope="col"`) != 2 || !strings.Contains(page, `<span class="l">C</span>`) || strings.Contains(page, `<span class="l">B</span>`) {
+		t.Fatalf("link page after narrowing: %d", code)
+	}
+	// A tap on B through the link no longer counts.
+	pimS := strconv.FormatInt(pimID, 10)
+	prikForm(t, anon, r.Link, url.Values{"cel": {pimS + ":" + strconv.FormatInt(optB, 10) + ":niet"}}, true)
+	st.DB.QueryRow(`SELECT answer FROM availability WHERE member_id = ? AND day = ? AND part = 'avond'`, pimID, b).Scan(&ans)
+	if ans != "kan" {
+		t.Fatalf("a tap through the link changed a date that left: %q", ans)
+	}
+	// A date that left is never chosen.
+	var ev struct {
+		ID int64 `json:"id"`
+	}
+	want(t, jo.do("POST", "/api/planner/events", map[string]any{"day": b, "part": "avond", "kind": "repetitie"}, &ev), 201)
+	want(t, jo.do("POST", "/api/planner/rounds/"+strconv.FormatInt(r.ID, 10)+"/choose", map[string]any{"event": ev.ID}, nil), 400)
+	// A closed round is not narrowed.
+	want(t, jo.do("POST", "/api/planner/rounds/"+strconv.FormatInt(r.ID, 10)+"/stop", nil, nil), 204)
+	want(t, jo.do("POST", "/api/planner/rounds/"+strconv.FormatInt(r.ID, 10)+"/narrow", map[string]any{"keep": []int64{optA}}, nil), 410)
 }

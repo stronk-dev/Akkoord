@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage, type Dict } from './i18n.ts';
-import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime, roundText, roundResult, personalText, plainText, voteLine } from './delenpure.ts';
+import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime, roundText, roundResult, personalText, plainText, voteLine, againText } from './delenpure.ts';
 
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(`../../i18n/${l}.json`, import.meta.url), 'utf8'));
 const LOC = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', fr: 'fr-FR' } as const;
@@ -114,4 +114,40 @@ test('G22: an open song proposal reads as a question with its vote link, in ever
       assert.ok(line.includes('Kadelicht') && !/\{|erbij|eruit|Stem hier/.test(line), `${l} ${k}: ${line}`);
     }
   }
+});
+
+// Opnieuw delen (G19): the re-paste names who is still missing (first names
+// only, nothing else about them) and lists only the dates still shared, with
+// their own letters; nobody missing hides that line. Never sent by Akkoord.
+test('Opnieuw delen: the re-paste, golden in Dutch, names who is missing and the open dates with their letters', () => {
+  useLanguage('nl', null);
+  const left = { ...ROUND, options: [ROUND.options[0], ROUND.options[3]] };
+  assert.equal(againText(left, ['Noor', 'Finn'], 'https://akkoord.example/prik/abc', 'nl-NL'), [
+    'Nog 2 te gaan: Noor, Finn.',
+    'Open: A zo 10 jan middag, D zo 24 jan middag.',
+    'Vóór zo 27 dec → https://akkoord.example/prik/abc'].join('\n'));
+  assert.equal(againText(left, ['Noor'], 'https://akkoord.example/prik/abc', 'nl-NL').split('\n')[0], 'Nog 1 te gaan: Noor.');
+});
+
+test('Opnieuw delen: nobody missing hides the line; without a deadline the link line asks to fill in', () => {
+  useLanguage('nl', null);
+  const left = { ...ROUND, deadline: '', options: [ROUND.options[1]] };
+  assert.equal(againText(left, [], 'https://akkoord.example/prik/abc', 'nl-NL'), [
+    'Open: B ma 11 jan avond.',
+    'Invullen kan ook hier → https://akkoord.example/prik/abc'].join('\n'));
+});
+
+test('Opnieuw delen in en, de and fr: the names, the letters and the link, never an ISO date', () => {
+  for (const l of ['en', 'de', 'fr'] as const) {
+    const c = cat(l);
+    useLanguage(l, c);
+    const text = againText({ ...ROUND, options: [ROUND.options[0], ROUND.options[2]] }, ['Noor', 'Finn'], 'https://akkoord.example/prik/abc', LOC[l]);
+    const lines = text.split('\n');
+    assert.equal(lines.length, 3, text);
+    assert.ok(lines[0].includes('Noor, Finn') && lines[0].includes('2'), text);
+    assert.ok(lines[1].includes('A ' + shortDay('2027-01-10', LOC[l])) && lines[1].includes('C ' + shortDay('2027-01-16', LOC[l])), text);
+    assert.ok(lines[2].includes(shortDay('2026-12-27', LOC[l])) && lines[2].endsWith('→ https://akkoord.example/prik/abc'), text);
+    assert.ok(!/\d{4}-\d{2}-\d{2}/.test(text), text);
+  }
+  useLanguage('nl', null);
 });

@@ -16518,5 +16518,14 @@
   "lesbrief.saved": "Liste enregistrée : la fiche l'affiche.",
   "lesbrief.listSummary_many": "liste d'exercices pour {day} : {n} consignes",
   "lesbrief.times_many": "{n} fois",
-  "lesbrief.takesByMaker_many": "{n} enregistrements de la personne qui a créé le lien. Elle seule peut en ajouter ou en retirer."
+  "lesbrief.takesByMaker_many": "{n} enregistrements de la personne qui a créé le lien. Elle seule peut en ajouter ou en retirer.",
+  "prik.again": "Repartager",
+  "prik.againTip": "Seulement les dates qui conviennent encore, avec qui manque encore",
+  "prik.againIntro": "Ce que tu retires ici quitte le sondage. Les réponses restent dans l’Agenda.",
+  "prik.againCount": "{n} dates sur {of} partent",
+  "prik.againDrops": "écartée par ton filtre",
+  "prik.againMissing": "Encore {n} à répondre : {names}.",
+  "prik.againOpen": "Dates : {dates}.",
+  "prik.againBefore": "Avant le {day}",
+  "prik.againFail": "Le sondage n'a pas été modifié. Réessaie."
 }

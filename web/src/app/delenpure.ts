@@ -103,3 +103,13 @@ export function plainText(r: RoundLike, name = '', loc = locale()) {
   return [name ? t('prik.textPersonal', { name, title: r.title }) : t('prik.textPlain', { title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
     [beforeLine(r, loc), name ? '' : t('prik.silence')].filter(Boolean).join(' '), t('prik.textReply')].filter(Boolean).join('\n');
 }
+
+/** Opnieuw delen (G19): the re-paste for the group app. Who is still
+ *  missing, by first name (the chat knows them; nothing else about them),
+ *  the dates still shared with their own letters, and the deadline or the
+ *  fill-in line before the link. Nobody missing: no names line. */
+export function againText(r: RoundLike, missing: string[], url: string, loc = locale()) {
+  return [missing.length ? t('prik.againMissing', { n: missing.length, names: missing.join(', ') }) : '',
+    t('prik.againOpen', { dates: r.options.map(o => roundDateLine(o, loc)).join(', ') }),
+    `${r.deadline ? t('prik.againBefore', { day: shortDay(r.deadline, loc) }) : t('prik.textLink')} → ${url}`].filter(Boolean).join('\n');
+}

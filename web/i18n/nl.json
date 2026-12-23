@@ -16366,5 +16366,14 @@
   "lesbrief.previewFailed": "Het voorbeeld laden lukte niet.",
   "lesbrief.setChanged": "De setlijst is net veranderd. Kijk de opdrachten na en probeer het opnieuw.",
   "lesbrief.saveFailed": "Opslaan lukte niet.",
-  "lesbrief.saved": "Oefenlijst opgeslagen: de lesbrief laat hem zien."
+  "lesbrief.saved": "Oefenlijst opgeslagen: de lesbrief laat hem zien.",
+  "prik.again": "Opnieuw delen",
+  "prik.againTip": "Alleen de data die nog passen, met wie nog ontbreekt",
+  "prik.againIntro": "Wat je hier weglaat, gaat uit de ronde. Antwoorden blijven in de Agenda.",
+  "prik.againCount": "{n} van {of} data gaan mee",
+  "prik.againDrops": "valt af door je filter",
+  "prik.againMissing": "Nog {n} te gaan: {names}.",
+  "prik.againOpen": "Open: {dates}.",
+  "prik.againBefore": "Vóór {day}",
+  "prik.againFail": "De ronde is niet aangepast. Probeer het nog eens."
 }

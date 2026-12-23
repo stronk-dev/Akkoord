@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prikDates, roundTitle, ranking, answeredRows } from './prikpure.ts';
+import { prikDates, roundTitle, ranking, answeredRows, stillMissing } from './prikpure.ts';
 import type { Answer, Part } from './quorum.ts';
 
 const members = [{ id: 1, roles: ['zang'] }, { id: 2, roles: ['drums'] }, { id: 3, roles: ['bas'] }];
@@ -39,4 +39,13 @@ test('the ranking counts only given answers; silence counts nothing', () => {
   assert.deepEqual(r.map(x => x.letter), ['B', 'A', 'C']);
   assert.deepEqual([r[2].kan, r[2].misschien, r[2].niet], [0, 0, 0]);
   assert.equal(answeredRows([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }], cells), 3);
+});
+
+test('Opnieuw delen: still missing is who has no answer on any date still shared; silence never counts as one', () => {
+  const people = [{ id: 1, name: 'Jo' }, { id: 2, name: 'Noor' }, { id: 3, name: 'Finn' }];
+  const cells = [{ member: 1, option: 10 }, { member: 2, option: 11 }];
+  assert.deepEqual(stillMissing(people, cells, [10, 11]).map(m => m.name), ['Finn']);
+  // Noor answered only a date that left the round: she is missing again.
+  assert.deepEqual(stillMissing(people, cells, [10]).map(m => m.name), ['Noor', 'Finn']);
+  assert.deepEqual(stillMissing(people, [...cells, { member: 3, option: 10 }], [10, 11]), []);
 });

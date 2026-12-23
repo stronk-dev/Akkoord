@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -120,6 +121,12 @@ func (s *Store) CreateRound(ctx context.Context, m Member, in Round) (Round, str
 	if in.Kind != "optreden" {
 		in.Kind = "repetitie"
 	}
+	// The letters follow the dates (A the first) and stay with them when
+	// Opnieuw delen narrows the round (G19), so the dates are stored in order.
+	sort.SliceStable(in.Options, func(i, j int) bool {
+		a, b := in.Options[i], in.Options[j]
+		return a.Day < b.Day || (a.Day == b.Day && a.Part == "middag" && b.Part != "middag")
+	})
 	seen := map[string]bool{}
 	for _, o := range in.Options {
 		k := o.Day + " " + o.Part
@@ -174,17 +181,20 @@ func (s *Store) round(ctx context.Context, where string, args ...any) (Round, er
 		return r, err
 	}
 	r.ChosenEvent, r.CreatedBy = chosen.Int64, by.Int64
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, day, part FROM date_round_options WHERE round_id = ? ORDER BY day, part = 'avond', pos`, r.ID)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, day, part, pos FROM date_round_options WHERE round_id = ? ORDER BY day, part = 'avond', pos`, r.ID)
 	if err != nil {
 		return r, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var o RoundOption
-		if err := rows.Scan(&o.ID, &o.Day, &o.Part); err != nil {
+		var pos int
+		if err := rows.Scan(&o.ID, &o.Day, &o.Part, &pos); err != nil {
 			return r, err
 		}
-		o.Letter = roundLetter(len(r.Options))
+		// A date keeps its letter when others leave the round (G19): the
+		// chat already says "A en D".
+		o.Letter = roundLetter(pos)
 		r.Options = append(r.Options, o)
 	}
 	r.Closed = r.State != "open" || roundToday() > r.lastDay()
@@ -528,4 +538,48 @@ func (s *Store) ChooseRound(ctx context.Context, m Member, id, event int64) erro
 		return ErrConflict
 	}
 	return s.roundAct(ctx, m, id, `UPDATE date_rounds SET state = 'gekozen', chosen_event = ?, token_hash = NULL, closed_at = unixepoch()`, event)
+}
+
+// NarrowRound: Opnieuw delen (G19). The organiser re-shares only the dates
+// that still pass their filter; the others leave the round (the link page,
+// the grid, the ranking and Kiezen), keep holds the ids that stay. The
+// answers on the dates that left stay in the planner: they are ordinary
+// availability. ErrConflict when keep is empty or names a date that is not
+// the round's; ErrRoundClosed after the deadline or the end.
+func (s *Store) NarrowRound(ctx context.Context, m Member, id int64, keep []int64) error {
+	r, err := s.round(ctx, `r.id = ? AND r.workspace_id = ?`, id, m.Workspace.ID)
+	if err != nil {
+		return err
+	}
+	if m.Tier != TierLid {
+		return ErrNotFound
+	}
+	if r.Closed {
+		return ErrRoundClosed
+	}
+	stay := map[int64]bool{}
+	for _, k := range keep {
+		found := false
+		for _, o := range r.Options {
+			found = found || o.ID == k
+		}
+		if !found {
+			return ErrConflict
+		}
+		stay[k] = true
+	}
+	if len(stay) == 0 {
+		return ErrConflict
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		for _, o := range r.Options {
+			if stay[o.ID] {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM date_round_options WHERE id = ? AND round_id = ?`, o.ID, r.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
