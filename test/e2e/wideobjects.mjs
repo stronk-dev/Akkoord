@@ -55,7 +55,7 @@ const objects = {
   song: { path:'liedjes', target:'#vSongs.active.has-song #pages .ak-b', body:'.song', pane:'#pages', rows:'#pages .ak-ly', panel:'#inspB #sRecs' },
   take: { path:'opnames', target:'#vRec.active #rnRec #rCanvas', body:'.recm', pane:'.recm', rows:'#rnRec .rwave,#rCms .rcms>li', panel:'#inspB .ntl' },
   event: { path:'afspraak', target:'#vAfspraak.active [data-b=overleg] [data-topic]', body:'.afwrap', pane:'#vAfspraak', rows:'#afPanel .afb:not(:empty)', panel:'#inspB .tknew' },
-  set: { path:'setlijsten', target:'#vSets.active #lItems [data-i]', body:'#lMain', pane:'.setl', rows:'#lItems>li[data-i]', panel:'#inspB [data-topic]' },
+  set: { path:'setlijsten', target:'#vSets.active #lItems [data-i]', body:'#lMain', pane:'.setl', rows:'#lItems>li[data-i],#lItems>li.lset', panel:'#inspB [data-topic]' },
 };
 async function navigate(p,path,target) {
   await p.ev(`history.pushState(null,'',${JSON.stringify(path)});dispatchEvent(new PopStateEvent('popstate'))`);
@@ -155,7 +155,7 @@ async function frames(p,scenario,key,dock,panel) {
     }
     if(width===1440&&!panel&&scenario.density==='typical'&&dock==='none'){
       if(key==='event')check(data.notePairs>=2,'practice actions and notes share a line on wide programmes',data);
-      if(key==='set')check(data.visible>=7,'a wide set shows at least seven ordered entries with artist and key',data);
+      if(key==='set')check(data.visible>=7,'a wide set shows at least seven ordered entries (songs, breaks and E89 set lines)',data);
     }
     if(dir&&((width===1440||width===390)&&scenario.density==='typical'||panel&&dock==='expanded'&&scenario.density==='busy'&&[1366,1920,320].includes(width))) {
       frame.shot='wideobject-'+label+'.png';
