@@ -27,6 +27,7 @@ type inkStroke struct {
 	K     string      `json:"k"`               // line key, "" = section top
 	P     [][]float64 `json:"p"`               // points [x, y(, pressure)] in row units
 	T     int64       `json:"t,omitempty"`     // created, unix seconds
+	By    int64       `json:"by,omitempty"`    // band layer only: the member who drew it (J11 row 34)
 }
 
 func (st inkStroke) valid() bool {
@@ -88,6 +89,19 @@ func (s *server) getInk(w http.ResponseWriter, r *http.Request) {
 
 // readStrokes reads and checks a layer save: {base, strokes}.
 func readStrokes(w http.ResponseWriter, r *http.Request) (int64, []byte, bool) {
+	base, strokes, ok := readStrokeList(w, r)
+	if !ok {
+		return 0, nil, false
+	}
+	for i := range strokes {
+		strokes[i].By = 0 // only the band layer names who drew a stroke
+	}
+	b, _ := json.Marshal(strokes)
+	return base, b, true
+}
+
+// readStrokeList reads and checks a layer save without encoding it again.
+func readStrokeList(w http.ResponseWriter, r *http.Request) (int64, []inkStroke, bool) {
 	var in struct {
 		Base    int64       `json:"base"`
 		Strokes []inkStroke `json:"strokes"`
@@ -109,8 +123,55 @@ func readStrokes(w http.ResponseWriter, r *http.Request) (int64, []byte, bool) {
 	if in.Strokes == nil {
 		in.Strokes = []inkStroke{}
 	}
-	b, _ := json.Marshal(in.Strokes)
-	return in.Base, b, true
+	return in.Base, in.Strokes, true
+}
+
+// bandAuthors names who drew each stroke on the band layer (J11 row 34), so a
+// gum on a bandmate's marks can say whose they were. A stroke already on the
+// layer keeps its stored author, whatever the save says. A new stroke is the
+// saver's, unless it carries a member of the band (the undo of a gum puts a
+// bandmate's mark back as theirs).
+func (s *server) bandAuthors(r *http.Request, song int64, strokes []inkStroke) error {
+	m := member(r)
+	stored := map[string]int64{}
+	ls, err := s.st.Ink(r.Context(), m.Workspace.ID, song)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	for _, l := range ls {
+		if l.Layer != 0 {
+			continue
+		}
+		var cur []inkStroke
+		_ = json.Unmarshal(l.Strokes, &cur)
+		for _, st := range cur {
+			stored[st.ID] = st.By
+		}
+	}
+	var members map[int64]bool
+	for i, st := range strokes {
+		if by, ok := stored[st.ID]; ok {
+			strokes[i].By = by
+			continue
+		}
+		if st.By != 0 && st.By != m.ID {
+			if members == nil {
+				members = map[int64]bool{}
+				ms, err := s.st.Members(r.Context(), m.Workspace.ID)
+				if err != nil {
+					return err
+				}
+				for _, x := range ms {
+					members[x.ID] = true
+				}
+			}
+			if members[st.By] {
+				continue
+			}
+		}
+		strokes[i].By = m.ID
+	}
+	return nil
 }
 
 // putPrivateInk saves the member's own private layer (P61 C). Only the
@@ -152,10 +213,21 @@ func (s *server) putInk(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "you can only draw on your own layer or the band layer")
 		return
 	}
-	base, b, ok := readStrokes(w, r)
+	base, strokes, ok := readStrokeList(w, r)
 	if !ok {
 		return
 	}
+	if layer == 0 {
+		if err := s.bandAuthors(r, song, strokes); err != nil {
+			serverErr(w, err)
+			return
+		}
+	} else {
+		for i := range strokes {
+			strokes[i].By = 0
+		}
+	}
+	b, _ := json.Marshal(strokes)
 	l, err := s.st.SaveInk(r.Context(), m.Workspace.ID, song, layer, m.ID, base, b)
 	switch {
 	case errors.Is(err, store.ErrNotFound):

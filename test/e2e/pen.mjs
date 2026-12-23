@@ -889,6 +889,125 @@ try {
     await lang('nl');
   }
 
+  // S34 (J11 row 34): Noor gums Bram's marks on the band layer. The shared undo toast names
+  // them ("2 krabbels van Bram weggegumd op de bandlaag.") and Ongedaan maken brings them back
+  // for the band. Her own band strokes keep the pen's local undo, no toast. In the basement
+  // (the ink route blocked) a band stroke waits on the device, survives a reload and reaches
+  // the band when the network returns.
+  {
+    const bcall = (method, path, body) => q.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+    const bandInk = () => p.ev(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);return l?l.strokes:[]`);
+    const bramStroke = sid => ({ id: sid, tool: 'pen', color: '#c0392b', w: 0.15, s: 'Refrein', o: 0, k: '', p: Array.from({ length: 15 }, (_, i) => [2 + i * 0.5, 0.4]) });
+    const now0 = (await bcall('GET', `/api/ink/${id}`)).j?.find(l => l.layer === 0);
+    const put = await bcall('PUT', `/api/ink/${id}/0`, { base: now0?.rev ?? 0, strokes: [...(now0?.strokes ?? []), bramStroke('bram-b1'), bramStroke('bram-b2')] });
+    check(put.status === 200, 'S34: Bram marks the band layer twice', put.status);
+    const toastText = () => p.ev(`const t=document.getElementById('toast');return t&&!t.hidden?t.textContent:''`);
+    const has = sid => `!!document.querySelector('#pages svg.ak-ink path[data-id="${sid}"]')`;
+    const gumOver = async sid => {
+      const r = await p.until(`const e=document.querySelector('#pages svg.ak-ink [data-id="${sid}"]');if(!e)return;e.scrollIntoView({block:'center'});
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=e.getBoundingClientRect();return b.width?{x:b.left+b.width/2,y:b.top+b.height/2,w:b.width}:null`, 5000);
+      if (!r) return false;
+      await pen('mouseMoved', r.x - r.w / 2, r.y, { hover: true });
+      await pen('mousePressed', r.x - r.w / 2, r.y);
+      for (let i = 1; i <= 10; i++) await pen('mouseMoved', r.x - r.w / 2 + i * r.w / 10, r.y);
+      await pen('mouseReleased', r.x + r.w / 2, r.y);
+      return true;
+    };
+    for (const [vw, vh] of [[1440, 900], [390, 844]]) {
+      await freshTab(); await p.size(vw, vh); await sleep(300);
+      if (vw === 390) { // the first width gummed both: Bram draws them again
+        const l = (await bcall('GET', `/api/ink/${id}`)).j?.find(x => x.layer === 0);
+        await bcall('PUT', `/api/ink/${id}/0`, { base: l?.rev ?? 0, strokes: [...(l?.strokes ?? []).filter(s => !s.id.startsWith('bram-')), bramStroke('bram-b1'), bramStroke('bram-b2')] });
+      }
+      await p.go('/liedjes/' + id);
+      check(await p.until(`return ${has('bram-b1')}&&${has('bram-b2')}`, 6000), `S34 ${vw}: Noor sees Bram's band marks`);
+      await songAction(p, 'ink'); await sleep(200);
+      await p.click('#inkBar [data-target=band]'); await sleep(100);
+      // A double tap locks the gum: one swipe takes both of Bram's marks.
+      await p.click('#inkBar [data-tool=eraser]'); await p.click('#inkBar [data-tool=eraser]'); await sleep(100);
+      check(await p.ev(`return document.querySelector('#inkBar [data-tool=eraser]')?.dataset.gum`) === 'locked', `S34 ${vw}: a double tap locks the gum`);
+      await gumOver('bram-b1');
+      check(await p.until(`return !${has('bram-b1')}&&!${has('bram-b2')}`, 3000), `S34 ${vw}: the gum takes Bram's marks off the band layer`);
+      const t1 = await p.until(`const t=document.getElementById('toast');return t&&!t.hidden&&/weggegumd op de bandlaag/.test(t.textContent)&&t.textContent`, 3000);
+      check(t1 && /^2 krabbels van Bram weggegumd op de bandlaag\./.test(t1) && /Ongedaan maken/.test(t1), `S34 ${vw}: the shared undo toast names Bram's marks on the band layer`, t1 || await toastText());
+      for (const scheme of ['light', 'dark']) {
+        await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+        await p.ev(`document.getElementById('toast')?.dispatchEvent(new MouseEvent('mouseenter'))`); await sleep(250);
+        await shot(`s34-gum-${vw}-${scheme}`);
+      }
+      await p.send('Emulation.setEmulatedMedia', { features: [] });
+      const gone = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);return l&&!l.strokes.some(s=>s.id.startsWith('bram-'))`, 5000);
+      check(gone, `S34 ${vw}: the band layer is saved without them`);
+      await p.click('#toast button.undo');
+      check(await p.until(`return ${has('bram-b1')}&&${has('bram-b2')}`, 3000), `S34 ${vw}: Ongedaan maken puts Bram's marks back on the sheet`);
+      const back = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);const b=l&&l.strokes.filter(s=>s.id.startsWith('bram-'));return b&&b.length===2&&b`, 5000);
+      check(back && back.every(s => s.by === (put.j?.strokes?.find(x => x.id === 'bram-b1')?.by)), `S34 ${vw}: and back for the band, still Bram's`, back);
+      // Her own band stroke gummed: no toast (the pen's own undo covers it).
+      await p.ev(`document.getElementById('toast').hidden=true`);
+      await p.click('#inkBar [data-tool=eraser]'); // unlock: back to the pen
+      const ln = await target(lyricN(vw === 1440 ? 9 : 21));
+      await penStroke(ln.x, ln.y);
+      const mine = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);const m=l&&l.strokes.find(s=>!s.id.startsWith('bram-')&&!window.__s34seen?.includes(s.id));return m&&m.id`, 5000);
+      await p.ev(`(window.__s34seen??=[]).push(${JSON.stringify(mine)})`);
+      check(!!mine, `S34 ${vw}: Noor draws on the band layer`, mine);
+      await p.click('#inkBar [data-tool=eraser]'); await sleep(80);
+      await gumOver(mine);
+      await sleep(600);
+      const t2 = await toastText();
+      check(!/weggegumd/.test(t2), `S34 ${vw}: gumming her own band stroke shows no band toast`, t2);
+      await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
+    }
+    // Offline: the ink route does not answer. A band stroke waits on the device.
+    await freshTab(); await p.size(1440, 900); await sleep(300);
+    await p.go('/liedjes/' + id);
+    await p.until(`return ${has('bram-b1')}`, 6000);
+    await p.send('Network.enable');
+    await p.send('Network.setBlockedURLs', { urls: ['*/ink/*'] }); // /api/b/{band}/ink/…
+    await songAction(p, 'ink'); await sleep(200);
+    await p.click('#inkBar [data-target=band]'); await sleep(100);
+    const ol = await target(lyricN(11));
+    await penStroke(ol.x, ol.y);
+    const waiting = await p.until(`for(const k of Object.keys(localStorage))if(k.startsWith('akkoord.ink.wait.')){const v=JSON.parse(localStorage.getItem(k));if(v&&Object.values(v).some(l=>l.add?.length))return k}`, 4000);
+    check(!!waiting, 'S34 offline: the band stroke waits on this device', waiting);
+    // Offline, gumming Bram's mark says it goes to the band once online.
+    await p.click('#inkBar [data-tool=eraser]'); await sleep(80);
+    await gumOver('bram-b2'); // the two marks lie on each other: the one-shot gum takes one of them
+    const gummed = await p.until(`return ['bram-b1','bram-b2'].find(x=>!document.querySelector('#pages svg.ak-ink path[data-id="'+x+'"]'))`, 3000);
+    const other = gummed === 'bram-b1' ? 'bram-b2' : 'bram-b1';
+    const t3 = await p.until(`const t=document.getElementById('toast');return t&&!t.hidden&&/weggegumd/.test(t.textContent)&&t.textContent`, 3000);
+    check(t3 && /1 krabbel van Bram weggegumd op de bandlaag/.test(t3) && /zodra je online bent/.test(t3), 'S34 offline: the gum toast says it reaches the band once online', t3);
+    for (const scheme of ['light', 'dark']) {
+      await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await p.ev(`document.getElementById('toast')?.dispatchEvent(new MouseEvent('mouseenter'))`); await sleep(250);
+      await shot(`s34-gum-offline-1440-${scheme}`);
+    }
+    await p.send('Emulation.setEmulatedMedia', { features: [] });
+    const drawnIds = await p.ev(`return [...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(e=>e.dataset.id)`);
+    // A reload in the basement keeps it.
+    await p.go('/liedjes/' + id);
+    await p.until(`return !!${header('Refrein')}`, 6000);
+    await sleep(800);
+    const after = await p.ev(`return [...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(e=>e.dataset.id)`);
+    const fresh = drawnIds.filter(x => !x.startsWith('bram-'));
+    const kept = await p.ev(`for(const k of Object.keys(localStorage))if(k.startsWith('akkoord.ink.wait.'))return JSON.parse(localStorage.getItem(k))`);
+    const newId = kept && Object.values(kept).flatMap(l => l.add ?? [])[0];
+    check(newId && gummed && after.includes(newId) && !after.includes(gummed) && after.includes(other), 'S34 offline: after a reload the waiting stroke is still on the sheet, the gummed mark still gone', { newId, gummed, after, fresh });
+    await shot('s34-offline-reload-1440');
+    for (const [vw, vh] of [[390, 844]]) for (const scheme of ['light', 'dark']) {
+      await p.size(vw, vh); await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await sleep(400);
+      await shot(`s34-offline-reload-${vw}-${scheme}`);
+    }
+    await p.send('Emulation.setEmulatedMedia', { features: [] }); await p.size(1440, 900);
+    // The network returns: the stroke reaches the band, merged with what is there, Bram's other mark untouched.
+    await p.send('Network.setBlockedURLs', { urls: [] });
+    await p.ev(`dispatchEvent(new Event('online'))`);
+    const arrived = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);return l&&l.strokes.some(s=>s.id===${JSON.stringify(newId ?? 'none')})&&l.strokes.map(s=>s.id)`, 8000);
+    check(arrived && arrived.includes(other) && !arrived.includes(gummed), 'S34 offline: back online the stroke and the gum reach the band, Bram\'s other mark stays', arrived);
+    check(await p.until(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.ink.wait.')&&Object.values(JSON.parse(localStorage.getItem(k))||{}).some(l=>l.add?.length||l.del?.length))`, 4000), 'S34 offline: nothing waits on the device any more');
+    const seen = await q.ev(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);return l&&l.strokes.map(s=>s.id)`);
+    check(seen && seen.includes(newId), 'S34 offline: Bram receives the stroke', seen);
+  }
+
   // E93: Bram's private pen goes with him when he stops reading the band (made aanhang):
   // Ik → Eigen aantekeningen lists it by song title as a count; Noor never receives it.
   {
