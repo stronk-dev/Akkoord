@@ -1010,7 +1010,7 @@ and also browsable on its own.
   links, history, filters, object identifiers and task-specific parameters
   remain independent of this preference.
   **Agenda** initially opens *Komend* (`/agenda`) on the rail and phone bar. The
-  same strip switches between *Komend*, *Maand* (`/planner`) and
+  same strip switches between *Komend*, *Week* (`/planner/week`, G23), *Maand* (`/planner`) and
   *Geweest* (`/agenda/geweest`) at all widths. On phones *Setlijsten* is a
   fourth tab. On larger screens it has its own rail link.
   *De maat* links straight to appointments on both lists. A bar is one
@@ -1061,8 +1061,9 @@ and also browsable on its own.
   44 × 44 at 360 px; the parts show your answer, the count and the event but
   take no tap), so the month fits above the bar and a tap opens the day
   rather than cycling an answer. From 701 px management stays inline on the
-  day (no ⋯ in the bar, *Bevestigen* on the decision) and a click on a day
-  part in the grid still cycles your answer: the Agenda's own quick mode.
+  day (no ⋯ in the bar, *Bevestigen* on the decision). Since G23 (23 Dec
+  2026) a click on a day part opens the day at every width too: no tap, click
+  or key in the grid changes an answer (see *Week and the tap model* in §4ay).
   **Badges count only what needs you**, never changes since your last
   visit: Agenda (rail and phone) count the day parts in the coming
   30 days that still need your answer (`GET /api/planner/open`). Overleg always opens on the
@@ -1573,12 +1574,12 @@ in …"), and *Ruimte vragen*, the pending request, accept/decline, or the
 link to the shared space.
 
 **Agenda** (`/planner`, `/planner/YYYY-MM`; *Maand*). Called *Planner* until 20 Dec 2026: the band leader decided it is *Agenda* on every screen (the phone tab since U85, the desktop rail, page titles, presence, texts). The routes stay `/planner` (Maand) and `/agenda` (Komend), so old links keep working; the desktop rail item is lit on both.
-- Shared month agenda instead of polls. Every day has two parts, *middag* and
+- Shared month agenda (and *Week*, §4ay) instead of polls. Every day has two parts, *middag* and
   *avond*. Each member answers per part: *kan / misschien / kan niet* or nothing
-  yet; tapping a part cycles through the four, right-clicking steps back one
-  (undoes a tap too many). Right-click elsewhere on the grid or Esc closes the
-  selected day. Arrow keys move between parts (left and right a day, up and
-  down a part, on to the next week), space or Enter cycles. A part stays
+  yet. Tapping a part opens that day, where the answer is a labelled choice
+  with *Ongedaan maken* (G23; it cycled until 23 Dec 2026). Right-click on the
+  selected day or Esc closes it. Arrow keys move between parts (left and right
+  a day, up and down a part, on to the next week), space or Enter opens the day. A part stays
   quiet until someone answers: no "0/7" and no empty circle; my own answer is
   an icon and, where the cell is wide enough, its word. Cells show an
   overlapping row of avatars of who can ("+n" beyond four; the count and names
@@ -8692,7 +8693,7 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 
 **The member's side.** Noor's own *Kom je?* shows her answer pressed and *Sam vulde dit voor je in. Klopt het niet? Tik je eigen antwoord.* with *Klopt*; Komend reads *Jij: kan · via Sam*. Her bell says *Sam vulde voor je in: kan, do 14 jan avond* (band leader's decision, 22 Dec 2026: the bell only, never a push or an e-mail; one notice per date, the latest); a tap opens her *Kom je?* on that day sheet. *Klopt*, *Klopt nog*, *Alles klopt nog* or any answer of her own makes it hers (no "via"); the change shows to the band as her own, and the bell notice goes.
 
-**Who may.** A lid, for another lid or invaller of the same band, on a day part with an appointment that goes ahead (where *Kom je?* asks), from today on, one day part at a time. Never aanhang, never an invaller for someone else, never across bands (the server refuses: 403, 404). **Her own answer always wins:** a name that answered itself for that date is no button, and a later via answer is refused (409) unless she clears or changes her own first. Another lid may correct a via answer. **A weekly answer is a default, not her word for that date** (band leader's decision, 22 Dec 2026): Noor has *Elke donderdag: kan* but says in the group chat she cannot this Thursday, so her name stays a button and Sam fills in *Kan niet* for that date only. Her other Thursdays keep the weekly answer; when Noor clears that date, or Sam takes it back, the weekly answer returns.
+**Who may.** A lid, for another lid or invaller of the same band, on any day part from today on, with or without an appointment (G23, 23 Dec 2026: a round of open dates is marked from the chat too; before, only where *Kom je?* asks), one day part at a time. Never aanhang, never an invaller for someone else, never across bands (the server refuses: 403, 404). **Her own answer always wins:** a name that answered itself for that date is no button, and a later via answer is refused (409) unless she clears or changes her own first. Another lid may correct a via answer. **A weekly answer is a default, not her word for that date** (band leader's decision, 22 Dec 2026): Noor has *Elke donderdag: kan* but says in the group chat she cannot this Thursday, so her name stays a button and Sam fills in *Kan niet* for that date only. Her other Thursdays keep the weekly answer; when Noor clears that date, or Sam takes it back, the weekly answer returns.
 
 **When nobody maintains it.** A via answer is a manual answer like any other: it goes stale after six weeks without a re-confirm, faded and a stale *kan* counting as *misschien*, and it is always marked *via {naam}*, so the band never reads it as the member's own word. Nothing is derived from the group chat itself: Akkoord does not read it.
 
@@ -8700,6 +8701,9 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 |---|---|---|
 | The regelaar fills in what Noor said (`leider-answer-for`) | the day sheet → Noor → Kan | 2 from the date; 4 from Vandaag (Agenda → the date → Noor → Kan) |
 | Noor checks what was filled in for her | the day sheet → *Klopt* | 1 from the date; 2 from the bell (the notice → *Klopt*) |
+| The regelaar marks Noor's "za kan, rest niet" for a week of open dates (`G23`) | Agenda → Week → *Invullen voor* Noor → one tap per date → *Klaar* | 2 + one per date |
+
+**Week and the tap model** (G23, planner redesign on the feedback of 23 Dec 2026: "weekview voor de agenda? minder priegelen", "ik klik vaak verkeerd op een datum en dan is de availability gewijzigd"). Choosing a date and choosing an answer are two gestures. In *Maand* a tap, click, Enter or Space on a day part opens the day on that part; a right click is the day menu; nothing in the grid changes an answer. Every own answer (Week, *Kom je?*, the part's row, *Hele dag*) and every answer filled in for a bandmate shows a toast with what changed ("za 9 jan · avond: kan niet") and *Ongedaan maken*, which puts the previous answer back (a standing weekly or automatic answer returns by clearing the dated one). *Agenda → Week* (`/planner/week`, `/planner/week/YYYY-MM-DD`, between Komend and Maand) shows seven day cards, Monday first, ‹ › a week: per day part the appointment, how the answers stand in words, *Jouw antwoord gevraagd* where an appointment waits for yours, and Kan · Misschien · Kan niet as labelled 44 px buttons (the pressed one again clears it); on a part with an appointment *Nog geen antwoord:* lists the first names. The date opens the day sheet. A lid has *Invullen voor* above the week: picking a bandmate (or tapping their name under *Nog geen antwoord*) makes the week theirs, with a strip *Je vult in voor Noor · Klaar*; each tap is a via answer as above, a part they answered themselves reads *Noor zelf: kan* without buttons. Past days show the answer as a word. *Datum prikken* (G18, the share form) sits beside *Meerdere dagen* in the head of both views. Nothing to maintain: Week is derived from the same answers and appointments.
 
 ## 4az. Kan of Kan niet in de melding: answer where the ask arrives (E13, 22 Dec 2026)
 
