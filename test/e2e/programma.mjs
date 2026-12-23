@@ -191,19 +191,19 @@ try {
   check(card.j.card.lines.filter(l => l.party === 'band' && l.band !== +wsW).every(l => !l.fee && l.fee_hidden) && card.j.card.lines.find(l => l.band === +wsW).fee === 25000, 'the card: Koperkapel\'s money never reaches De Wolven (server-side)', card.j.card.lines);
   check(!(await W.text('#afAgreement')).includes('300'), 'and the page shows no other fee');
   // S95: no mediator on this programme: the hidden amount names only the organiser.
-  const hidden = p => p.ev(`return [...document.querySelectorAll('#afAgreement .afhid')].map(e=>e.textContent.trim())`);
+  const hidden = p => p.ev(`return [...document.querySelectorAll('#afAgreement .afhid'),document.getElementById('afOwnOnly')].map(e=>e?.textContent.trim()??'-')`);
   const hid = await hidden(W);
-  check(hid.length >= 1 && hid.every(t => t === 'Bedrag alleen voor organisator'), 'S95: without a mediator the card reads "Bedrag alleen voor organisator"', hid);
+  check(hid.length >= 2 && hid.slice(0, -1).every(t => t === 'Bedrag alleen voor organisator') && hid.at(-1) === 'Je ziet alleen jullie eigen gage. De organisator ziet alle bedragen.', 'S95: without a mediator the card reads "Bedrag alleen voor organisator" and its foot names only the organiser', hid);
   await W.ev(`document.cookie='ak_lang=de; path=/'`);
   await W.go('/afspraak/' + ev[0] + '?afspraken=1');
   await W.until(`return document.documentElement.lang==='de'&&!!document.querySelector('#afAgreement .afhid')`, 10000);
   const hidDe = await hidden(W);
-  check(hidDe.length >= 1 && hidDe.every(t => t === 'Betrag nur für Veranstalter'), 'S95 de: "Betrag nur für Veranstalter"', hidDe);
-  await both(W, 'kaart-de', '#afAgreement', 'Agreement card, German');
+  check(hidDe.length >= 2 && hidDe.slice(0, -1).every(t => t === 'Betrag nur für Veranstalter') && !/Mediator/.test(hidDe.at(-1)), 'S95 de: "Betrag nur für Veranstalter"', hidDe);
+  await both(W, 'kaart-de', '#afAgreement .afcard', 'Agreement card, German');
   await W.ev(`document.cookie='ak_lang=; path=/; max-age=0'`);
   await W.go('/afspraak/' + ev[0] + '?afspraken=1');
   await W.until(`return document.documentElement.lang==='nl'&&!!document.getElementById('bkBrings')`, 10000);
-  await both(W, 'kaart', '#afAgreement', 'Agreement card');
+  await both(W, 'kaart', '#afAgreement .afcard', 'Agreement card');
   await W.ev(`const f=document.getElementById('bkBrings');f.querySelector('[value=drumstel]').checked=true;f.dispatchEvent(new Event('change'))`);
   await toast(W, /Bewaard/);
   check(sql(`SELECT brings FROM evening_lines WHERE workspace_id=${wsW}`).includes('drumstel'), 'Neemt mee: drumstel');

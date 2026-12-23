@@ -5043,6 +5043,7 @@
   "uiAgenda.totaal": "Total:",
   "uiAgenda.wensenVanDeOrganisator": "Organiser’s requests:",
   "uiAgenda.jeZietAlleenJullieEigen": "You only see your own gage, the organizer and the mediator see all the amounts.",
+  "uiAgenda.jeZietAlleenJullieEigenOrg": "You only see your own fee. The organiser sees all amounts.",
   "uiAgenda.bumaSena": "Buma/Sena:",
   "uiAgenda.annuleren": "Cancellation:",
   "uiAgenda.afrekenenBuitenAkkoord": "(payment outside Akkoord)",
