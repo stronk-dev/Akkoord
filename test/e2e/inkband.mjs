@@ -33,8 +33,14 @@ const gum = async (p, sid) => {
     e.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
   if (!pt) return false;
-  await p.click('#inkBar [data-tool=eraser]');
-  if (!await p.until(`return !!document.querySelector('#inkBar [data-tool=eraser].on')`, 2000)) return false;
+  // One tap picks the gum for one stroke; a tap that landed on a bar being redrawn is tapped again.
+  let on = false;
+  for (let k = 0; k < 3 && !on; k++) {
+    await p.click('#inkBar [data-tool=eraser]');
+    on = await p.until(`return !!document.querySelector('#inkBar [data-tool=eraser].on')`, 1000);
+    if (!on) await sleep(400);
+  }
+  if (!on) { console.log('gum not picked', await p.ev(`return document.getElementById('inkBar').innerHTML.slice(0,400)`)); return false }
   const m = (type, x, buttons) => p.send('Input.dispatchMouseEvent', { type, x, y: pt.y, button: 'left', buttons, clickCount: 1 });
   await m('mouseMoved', pt.x - 4, 0); await m('mousePressed', pt.x - 4, 1);
   for (let i = 0; i <= 4; i++) await m('mouseMoved', pt.x - 4 + i * 2, 1);
