@@ -24,7 +24,7 @@ import { samenPadItem } from './kladblok.ts';
 /** A joined screen as the server keeps it for the leader (song/chunks.ts Screen). */
 export interface SessionScreen {member:number; w:number; h:number; k:number; m:number; cw:number; d:number; seq?:number; visible?:string}
 interface Session {session:number; leader:number; seq:number; followers?:number[]; screens?:SessionScreen[]; target?:Destination; return?:Destination; review?:number}
-interface Point {index:number; page:number; section:number;scroll?:number;chunk?:number;chunks?:string}
+interface Point {index:number; page:number; section:number;scroll?:number;chunk?:number;chunks?:string;skip?:string}
 interface Stage {id?:number; rev?:number; next:()=>string|undefined; song?:{id:number;version?:number}; position:()=>Point; jump:(p:Point)=>void}
 type Mode='watch'|'lead'|'follow'|'paused';
 const url='/api/live/sessions', bookmark='akkoord.samen';
@@ -84,10 +84,10 @@ function localView():Destination|undefined {
     }
     return d;
   }
-  const {index,page,section,scroll,chunk,chunks}=reading.position();
+  const {index,page,section,scroll,chunk,chunks,skip}=reading.position();
   // Chunks (song/chunks.ts): the shared breaks and the current chunk travel with the cue.
   const c=chunks?{chunk:chunk||undefined,chunks}:{};
-  if(reading.id) return {view:'slot',id:reading.id,rev:reading.rev,index,page,section,scroll,...c};
+  if(reading.id) return {view:'slot',id:reading.id,rev:reading.rev,index,page,section,scroll,...c,...(skip?{skip}:{})};
   if(reading.song)return {view:'song',...reading.song,podium:true,page,section,scroll,...c};
 }
 function blocked(d?:Destination){
@@ -449,7 +449,7 @@ async function apply(s:Session){
   joining=true;
   try{
     let dest=d;
-    const point={index:d.index??0,page:d.page??0,section:d.section??0,scroll:d.scroll,chunk:d.chunk??0,chunks:d.chunks};
+    const point={index:d.index??0,page:d.page??0,section:d.section??0,scroll:d.scroll,chunk:d.chunk??0,chunks:d.chunks,skip:d.skip};
     const podium=presentation==='auto'?d.view==='slot'||!!d.podium:presentation==='podium';
     if(podium && (d.view==='song'||d.view==='slot'))resetPanes();
     if(d.view==='song'&&podium){
@@ -628,7 +628,7 @@ export function stageMoved(manual=true){
 export function stageReflow(){
   if(navigating)return;
   const d=current()?.target;
-  if(mode==='follow'&&reading&&d&&applied)reading.jump({index:reading.id?d.index||0:0,page:d.page||0,section:d.section??0,scroll:d.scroll,chunk:d.chunk??0,chunks:d.chunks});
+  if(mode==='follow'&&reading&&d&&applied)reading.jump({index:reading.id?d.index||0:0,page:d.page||0,section:d.section??0,scroll:d.scroll,chunk:d.chunk??0,chunks:d.chunks,skip:d.skip});
   else schedule();
 }
 function moved(){

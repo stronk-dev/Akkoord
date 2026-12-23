@@ -3142,6 +3142,16 @@ export function entrySlot(entries: SetEntry[], i: number) {
   return { slot, total, pos: i - start + 1, size: end - start, runsOn: runs(i), lastInMedley: end - start > 1 && i === end - 1 };
 }
 let queue: SetEntry[] | null = null, qi = 0;
+/** Songs skipped for tonight (E90, S43): indices in queue that Overslaan took out of this run only. The set
+ *  itself is not changed, so the song is still there for the next gig. Samen carries them to followers. */
+let skipped = new Set<number>();
+const live = (i: number) => !skipped.has(i);
+/** The next entry after i that plays tonight (a break or a song not skipped). */
+function nextLive(i: number, songOnly = false) {
+  if (queue) for (let k = i + 1; k < queue.length; k++) if (live(k) && (!songOnly || queue[k].kind === 'song')) return k;
+  return -1;
+}
+const skipCode = () => [...skipped].sort((a, b) => a - b).join(',');
 let soloEntry:Extract<SetEntry,{kind:'song'}>|null=null;
 const parsed = new Map<string, Song>();
 /** A set entry supplies the sounding key even at zero. A standalone live
@@ -3168,7 +3178,7 @@ const curEntry = () => (queue ? queue[qi] : soloEntry);
 // follow the running order, including each break and repeated occurrence.
 function songDistance(step: number) {
   if (queue) for (let i = qi + step; queue[i]; i += step) {
-    if (queue[i].kind === 'song') return i - qi;
+    if (queue[i].kind === 'song' && live(i)) return i - qi;
   }
   return 0;
 }
@@ -3176,7 +3186,7 @@ function stageQueueInfo() {
   const prev = $('stagePrev') as HTMLButtonElement, skip = $('stageSkip') as HTMLButtonElement;
   prev.hidden = skip.hidden = !queue;
   if (!queue) { $('stageQ').textContent = ''; nextCard(null); return }
-  const next = queue.slice(qi + 1).find(e => e.kind === 'song');
+  const next = queue[nextLive(qi, true)] as Extract<SetEntry, { kind: 'song' }> | undefined;
   prev.disabled = !songDistance(-1);
   skip.disabled = !next;
   // Slots, not entries: a medley counts once, and says where in it we are (E88).
@@ -3192,7 +3202,7 @@ function stageQueueInfo() {
 /** The "volgende" card: the next song's title, key and first chord, on the last page (or a break, or scrolling). */
 function nextShow() {
   const e = curEntry();
-  const n = queue?.slice(qi + 1).find(x => x.kind === 'song') as Extract<SetEntry, { kind: 'song' }> | undefined;
+  const n = queue?.[nextLive(qi, true)] as Extract<SetEntry, { kind: 'song' }> | undefined;
   if (!queue || !n || $('stage').hidden || !(e?.kind === 'break' || scrolling || stagePage >= stagePages - 1)) { nextCard(null); return }
   const base = parsed.get(n.body) ?? parseSong(n.body), capo = Math.max(0, Math.min(12, parseInt(base.meta.capo || '0', 10) || 0));
   const g = n.capo ?? capo, t = parseTuning(base.meta.tuning || '');
@@ -3499,17 +3509,23 @@ function stagePosition() {
   if (chunkMode()==='lead' && chunkSet) {
     const env=chunkEnv(curView()), u=chunkSet.chunks[chunkCur]?.[0] ?? 0, seq=(env.us[u]?.seq ?? 0)+(env.seqOff ?? 0);
     const playing=auto && autoPlan && autoCue>=0 ? autoPlan.cues[autoCue].seq : seq; // Bladeren: a follower on the sheet gets the section that plays
-    return {index:qi, page:chunkCur, section:playing, chunk:chunkCur, chunks:chunkSet.code};
+    return {index:qi, page:chunkCur, section:playing, chunk:chunkCur, chunks:chunkSet.code, ...skipOut()};
   }
   const st=$('stage');
   const page=scrolling ? st : st.querySelector<HTMLElement>(`.ak-page[data-page="${stagePage+1}"]`);
   const sections=[...(page?.querySelectorAll<HTMLElement>('[data-seq]') ?? [])];
   const anchor=scrolling ? sections.find(el=>el.getBoundingClientRect().bottom>st.getBoundingClientRect().top+12) : sections[0];
-  if (auto && autoPlan && autoCue >= 0 && !scrolling) return {index:qi, page:stagePage, section:autoPlan.cues[autoCue].seq}; // Bladeren: the section that plays
-  return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1),scroll:scrolling?sectionScroll(st,anchor):undefined};
+  if (auto && autoPlan && autoCue >= 0 && !scrolling) return {index:qi, page:stagePage, section:autoPlan.cues[autoCue].seq, ...skipOut()}; // Bladeren: the section that plays
+  return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1),scroll:scrolling?sectionScroll(st,anchor):undefined, ...skipOut()};
 }
-function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chunk?:number;chunks?:string}) {
+/** Tonight's skips travel with the cue (E90, S43), so a follower's Volgende skips them too. */
+function skipOut(): { skip?: string } { return queue && skipped.size ? { skip: skipCode() } : {} }
+function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chunk?:number;chunks?:string;skip?:string}) {
   if ((queue && !queue[p.index]) || $('stage').hidden) return;
+  if (queue && samenRole() === 'follow' && (p.skip ?? '') !== skipCode()) {
+    skipped = new Set((p.skip ?? '').split(',').filter(Boolean).map(Number).filter(i => Number.isInteger(i) && queue![i]?.kind === 'song'));
+    stageQueueInfo();
+  }
   remoteTurn=true;
   try {
     autoStop();
@@ -3584,7 +3600,7 @@ function swapNext() {
   if (!queue) return;
   for (let i = qi + 1; i < queue.length; i++) {
     const e = queue[i];
-    if (e.kind !== 'song') continue;
+    if (e.kind !== 'song' || !live(i)) continue;
     const at = swapOcc(e);
     return Number.isInteger(at) ? { e, at, i } : undefined;
   }
@@ -3606,7 +3622,8 @@ function swapSection(): HTMLElement {
     const song = t.closest<HTMLElement>('[data-sw-song]')?.dataset.swSong;
     if (song) { void stageOp({ kind: 'swap', song: +song }); return }
     const a = t.closest<HTMLElement>('[data-sw]')?.dataset.sw;
-    if (a === 'later' || a === 'skip') void stageOp({ kind: a });
+    if (a === 'later') void stageOp({ kind: a });
+    if (a === 'skip') skipTonight();
   });
   sec.querySelector('#swFind')!.addEventListener('input', () => drawSwap(true));
   document.addEventListener('pointerdown', e => { if (sec!.classList.contains('open') && !sec!.contains(e.target as Node)) swapOpen(false) }, true);
@@ -3690,6 +3707,30 @@ function queueItemsForSwap() {
   }
   return out;
 }
+/** Overslaan (E90, changed by S43): the next song (the whole medley when it starts one) is skipped for tonight
+ *  only. Nothing is saved to the set, which a band reuses for many gigs; the toast undoes it. Works offline. */
+function skipTonight(undo?: number[]) {
+  const n = swapNext();
+  if (!queue || (!undo && !n)) return;
+  swapClose();
+  let idx = undo ?? [];
+  if (!undo && n) {
+    const at = entrySlot(queue, n.i);
+    idx = at.pos === 1 && at.size > 1 ? Array.from({ length: at.size }, (_, k) => n.i + k) : [n.i];
+    idx.forEach(i => skipped.add(i));
+  } else idx.forEach(i => skipped.delete(i));
+  stageQueueInfo();
+  stageMoved(false); // followers get the skips with the next cue
+  if (undo) { actToast(tr('stageSwap.undone'), [], 4000, undefined, true); return }
+  actToast(tr('stageSwap.skipped', { title: n!.e.title }), [{ label: tr('firstday.undo'), icon: 'undo', run: () => skipTonight(idx) }], 10000, undefined, true);
+}
+/** After a swap or Later the stage plays a new revision: tonight's skips follow their songs there. */
+function carrySkips(from: SetEntry[], to: SetEntry[]) {
+  if (!skipped.size) return;
+  const ids = [...skipped].map(i => (from[i] as { id?: number })?.id).filter((x): x is number => !!x), next = new Set<number>();
+  for (const id of ids) { const k = to.findIndex((e, j) => e.kind === 'song' && e.id === id && !next.has(j)); if (k >= 0) next.add(k) }
+  skipped = next;
+}
 type SwapItems = Parameters<typeof applyOp>[0];
 async function stageOp(op: StageOp | { kind: 'undo'; items: SwapItems; label: string }) {
   const src = stageSrc, n = swapNext(), entries = queue;
@@ -3710,6 +3751,7 @@ async function stageOp(op: StageOp | { kind: 'undo'; items: SwapItems; label: st
     if (stageSrc !== src || queue !== entries) return;
     if ('error' in res) { stageToast(tr(res.error === 'conflict' ? 'stageSwap.conflict' : res.error === 'song' ? 'stageSwap.noSong' : 'stageSwap.fail'), 6000); return }
     const i = Number.isInteger(keep) ? res.entries.findIndex(e => swapOcc(e) === keep) : -1;
+    carrySkips(entries, res.entries);
     queue = res.entries; qi = i >= 0 ? i : Math.min(qi, queue.length - 1);
     stageSrc = { id: src.id, rev: res.rev };
     // Samen carries the new revision; everyone following loads it.
@@ -3732,7 +3774,7 @@ addEventListener('akkoord-stage-saved', e => {
 /** Play a set on stage, starting at entry i. */
 export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }, remote=false) {
   if (!entries.length) return;
-  soloEntry=null;queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i)); stageSrc = source ? { id: source.id, rev: source.rev } : undefined; // a copy: the set page's own object moves on with its saves
+  soloEntry=null;skipped=new Set();queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i)); stageSrc = source ? { id: source.id, rev: source.rev } : undefined; // a copy: the set page's own object moves on with its saves
   // The set: its source, else the occurrence of its songs ("set:rev:index").
   const occ = entries.find((x): x is Extract<SetEntry, { kind: 'song' }> => x.kind === 'song' && !!x.occurrence)?.occurrence;
   void loadSetParts(source?.id ?? (occ ? +occ.split(':')[0] || undefined : undefined));
@@ -4381,7 +4423,7 @@ export function presentSong(entry:Extract<SetEntry,{kind:'song'}>, remote:boolea
 /** This stage as Samen reads it: the set and revision it plays (or the one song), its position. */
 function stageReader(source?:{id:number;rev:number}, solo?:{id:number;version?:number}) {
   return {id:source?.id, rev:source?.rev,next:()=>{
-    const e=queue?.[qi+1];
+    const e=queue?.[nextLive(qi)];
     return e?.kind==='break'?uiText('uiLiedjes.pauze'):e?.title;
   },song:source?undefined:solo,position:stagePosition,jump:jumpToCue};
 }
@@ -4454,8 +4496,11 @@ function stageGo(d: number) {
     const lead = chunkMode() === 'lead' && !!chunkSet; // chunkGo declined: the leader is past the first or last chunk
     const atEnd = lead || (scrolling ? st.scrollTop >= st.scrollHeight - st.clientHeight - 2 : stagePage >= stagePages - 1);
     const atStart = lead || (scrolling ? st.scrollTop <= 2 : stagePage === 0);
-    if ((d > 0 && atEnd && qi < queue.length - 1) || (d < 0 && atStart && qi > 0)) {
-      qi += d; viewSemis = 0; autoStop(); autoP = 0; stagePage = d > 0 ? 0 : 999; st.scrollTop = d > 0 ? 0 : 1e6;
+    let to = qi + d;
+    while (to > 0 && to < queue.length - 1 && skipped.has(to)) to += d; // a song skipped tonight is passed over
+    if (skipped.has(to)) to = qi;
+    if (to !== qi && ((d > 0 && atEnd && to < queue.length) || (d < 0 && atStart && to >= 0))) {
+      qi = to; viewSemis = 0; autoStop(); autoP = 0; stagePage = d > 0 ? 0 : 999; st.scrollTop = d > 0 ? 0 : 1e6;
       stageRender(); drawAuto(); autoResume();
       if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() } // the next song slides in
       return;

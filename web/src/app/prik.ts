@@ -3,16 +3,18 @@ import { icon } from './icons.ts';
 import { locale, t, tn } from './i18n.ts';
 import { isoLocal, nextAnswer, type Answer, type Part } from './quorum.ts';
 import { roundText, roundResult, roundDateLine, shortDay, personalText, plainText } from './delenpure.ts';
-import { prikDates, defaultDeadline, roundTitle, ranking, answeredRows, addDays, type PrikFilter } from './prikpure.ts';
+import { prikDates, roundTitle, ranking, answeredRows, addDays, type PrikFilter } from './prikpure.ts';
 // Datum prikken with one group link (G18, UX §4bb). The share form: a few
 // optional filters over the planner's own answers (a date range, day parts,
 // at least X can, these roles can) leave the subset of dates that goes into
 // the text for the group app and onto the link page; a tap leaves a date
-// out. Nothing drops out by itself (leader, 23 Dec 2026). The round card on
-// the planner: the count, the grid (the planner's statuses and cycle,
-// filled in for anyone, marked door …), Naar de groepsapp, Kiezen,
-// Verlengen, Nieuwe link, Stoppen. The link page itself is server-rendered
-// (prik.go); this module never shapes what it shows.
+// out. Nothing drops out by itself (leader, 23 Dec 2026). The deadline is
+// optional, without a default; start time and place are asked at Kiezen,
+// where the appointment is made (S43). The round card on the planner: the
+// count, the grid (the planner's statuses and cycle, filled in for anyone,
+// marked door …), Delen, Kiezen, and only with a deadline Verlengen and
+// Stoppen. The link page itself is server-rendered (prik.go); this module
+// never shapes what it shows.
 
 interface ROption { id: number; day: string; part: Part; letter: string }
 interface RCell { member: number; option: number; answer: Answer; by?: number; by_name?: string; weekly?: boolean }
@@ -27,7 +29,6 @@ let rounds: Round[] = [];
 let refreshPlanner: () => void = () => {};
 
 const today = () => isoLocal(new Date());
-const kindName = (k: string) => t(k === 'optreden' ? 'agenda.gig' : 'agenda.rehearsal');
 const partWord = (p: string) => (p === 'middag' ? t('agenda.afternoon') : t('agenda.evening')).toLowerCase();
 const answerWord = (a?: Answer) => a === 'kan' ? t('agenda.can') : a === 'misschien' ? t('agenda.maybe') : a === 'niet' ? t('agenda.cannot') : t('firstday.openAns');
 const MARK: Record<string, string> = { kan: icon('check'), misschien: icon('maybe'), niet: icon('x') };
@@ -44,13 +45,13 @@ const CSS = `
 .prikform .dates{list-style:none;margin:0;padding:0;max-height:38dvh;min-height:min(176px,38dvh);flex:none;overflow:auto;border-top:1px solid var(--line)}
 .prikform .dates button{width:100%;text-align:left;min-height:44px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;display:flex;gap:8px;align-items:center}
 .prikform .dates button{color:var(--ink)}.prikform .dates button[aria-pressed=false]{text-decoration:line-through;color:var(--mut)}.prikform .opt{display:flex;gap:10px;align-items:center;min-height:48px;border-bottom:1px solid var(--line)}.prikform .opt input{width:22px;height:22px;min-height:0;flex:none}.prikform .dates b{min-width:1.6em}
-.prikform input{min-height:44px}.prikform .dlga{position:sticky;bottom:0;background:var(--bg);padding-block:4px}
+.prikform input{min-height:44px}.prikform .opt+.two{margin-top:8px}.prikform .dlga{position:sticky;bottom:0;background:var(--bg);padding-block:4px}
 .prikform pre{white-space:pre-wrap;font:inherit;background:var(--card,transparent);border:1px solid var(--line);border-radius:12px;padding:10px;user-select:all}
 .prikgrid .wrap{overflow-x:auto}.prikgrid table{border-collapse:separate;border-spacing:4px;min-width:100%}
 .prikgrid th{font-size:13px;font-weight:600;text-align:center;line-height:1.2}.prikgrid th .l{display:block;color:var(--accent-text);font-size:15px}
 .prikgrid .n{position:sticky;left:0;background:var(--bg);text-align:left;min-width:84px;z-index:1}
 .prikgrid .cell{width:100%;min-width:54px;min-height:50px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px}
-.prikgrid .cell .s{font-size:11px;color:var(--mut);max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prikgrid .cell .s{white-space:normal;overflow-wrap:normal;font-size:11px;line-height:1.15;color:var(--mut);max-width:78px;overflow:hidden;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .prikgrid .cell svg{width:22px;height:22px}.prikgrid .cell.a-kan{color:var(--ok);background:color-mix(in srgb,#2f9e44 9%,var(--card));border-color:color-mix(in srgb,#2f9e44 45%,var(--line))}.prikgrid .cell.a-misschien{color:var(--maybe);background:color-mix(in srgb,#e8a400 10%,var(--card));border-color:color-mix(in srgb,#e8a400 45%,var(--line))}.prikgrid .cell.a-niet{color:var(--accent-text);background:color-mix(in srgb,#c0392b 9%,var(--card));border-color:color-mix(in srgb,#c0392b 45%,var(--line))}.prikgrid td.n{vertical-align:middle}
 .prikgrid tr.me .n{box-shadow:inset 3px 0 0 var(--action);padding-left:6px}.prikgrid .rank{font-size:14px;padding-left:20px}
 `;
@@ -71,8 +72,8 @@ export function roundsHtml() {
     const n = answeredRows(r.members, r.cells);
     const top = ranking(r.options, r.cells).slice(0, 3);
     return `<section class="prikcard" data-round="${r.id}" aria-label="${esc(t('prik.title'))}">
-      <div class="row"><h3>${icon('calendar')} ${esc(r.title)}</h3><span class="small">${esc(t('prik.count', { n, of: r.members.length }))} · ${esc(t('prik.before', { day: shortDay(r.deadline) }))}</span></div>
-      ${r.closed ? `<p class="small">${esc(t('prik.closedApp'))}</p>` : ''}
+      <div class="row"><h3>${icon('calendar')} ${esc(r.title)}</h3><span class="small">${esc(t('prik.count', { n, of: r.members.length }))}${r.deadline ? ` · ${esc(t('prik.before', { day: shortDay(r.deadline) }))}` : ''}</span></div>
+      ${r.closed ? `<p class="small">${esc(t(r.deadline ? 'prik.closedApp' : 'prik.closedDates'))}</p>` : ''}
       ${r.closed && top.length ? `<ol>${top.map(o => `<li>${esc(roundDateLine(o))}: ${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</li>`).join('')}</ol>` : ''}
       <div class="row acts">${r.closed ? `<button class="sm pri" data-prik="choose">${icon('check')} ${esc(t('prik.choose'))}</button>` : `<button class="sm pri" data-prik="grid">${icon('people')} ${esc(t('prik.fill'))}</button>`}
         <button class="sm" data-prik="share">${icon('share')} ${esc(t('delen.label'))}</button>
@@ -96,13 +97,16 @@ export function bindRounds(host: HTMLElement, refresh: () => void) {
   });
 }
 
+/** Verlengen and Stoppen exist only because of a deadline (S43): a round
+ *  without one ends at Kiezen, or by itself once its dates passed. */
 function moreItems(r: Round): CtxItem[] {
   return [
     { label: t('prik.fill'), icon: 'people', run: () => void openGrid(r.id) },
     { label: t('prik.choose'), icon: 'check', run: () => void openChoose(r) },
-    { label: t('prik.extend'), icon: 'calendar', run: () => void extend(r) },
-    { label: t('prik.newLink'), icon: 'link', run: () => void newLink(r) },
-    { label: t('prik.stop'), icon: 'x', danger: true, run: () => void stop(r) },
+    ...(r.deadline ? [
+      { label: t('prik.extend'), icon: 'calendar', run: () => void extend(r) },
+      { label: t('prik.stop'), icon: 'x', danger: true, run: () => void stop(r) },
+    ] : []),
   ];
 }
 
@@ -115,16 +119,6 @@ async function extend(r: Round) {
   if (!res.ok) { toast(t('prik.failed')); return }
   toast(t('prik.extended', { day: shortDay(v) }), 4000, 'nod');
   await reload();
-}
-
-async function newLink(r: Round) {
-  const ok = await modal({ title: t('prik.newLink'), icon: 'link', note: esc(t('prik.newLinkNote')), ok: t('prik.newLinkOk') });
-  if (ok !== true) return;
-  const res = await api<{ link: string }>('POST', `/api/planner/rounds/${r.id}/link`);
-  if (!res.ok) { toast(t('prik.failed')); return }
-  await reload();
-  const fresh = rounds.find(x => x.id === r.id);
-  if (fresh) await shareText(roundText(fresh, linkUrl(fresh)), fresh.title);
 }
 
 async function stop(r: Round) {
@@ -155,7 +149,7 @@ export async function openPrik(month: string, refresh: () => void) {
   const [y, m] = month.split('-').map(Number);
   const last = isoLocal(new Date(y, m, 0));
   const f: PrikFilter = { from: first, to: last < first ? first : last, parts: ['middag', 'avond'], min: 0, roles: [] };
-  let kind = 'repetitie', plan: PlanData | null = null, fetched = '', left = new Set<string>(), deadlineTouched = false, saving = false;
+  let plan: PlanData | null = null, fetched = '', left = new Set<string>(), saving = false;
   const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg prikform';
   d.setAttribute('aria-labelledby', 'prikTitle');
@@ -169,9 +163,7 @@ export async function openPrik(month: string, refresh: () => void) {
     <div data-rolesbox hidden><b>${esc(t('prik.roles'))}</b><div class="chips" data-roles></div></div>
     <h3 data-count aria-live="polite" style="margin:6px 0 2px;font-size:16px"></h3><p class="small">${esc(t('prik.tapLeaves'))}</p>
     <ul class="dates" data-dates></ul>
-    <div class="chips" role="group" aria-label="${esc(t('prik.kind'))}"><button type="button" data-kind="repetitie" aria-pressed="true">${esc(t('agenda.rehearsal'))}</button><button type="button" data-kind="optreden" aria-pressed="false">${esc(t('agenda.gig'))}</button></div>
-    <div class="two"><label class="dlgf">${esc(t('prik.start'))}<input name="start" type="time"></label><label class="dlgf">${esc(t('prik.place'))}<input name="place" maxlength="120" autocomplete="off"></label></div>
-    <label class="dlgf">${esc(t('prik.deadline'))}<input name="deadline" type="date" required min="${today()}"></label>
+    <label class="dlgf">${esc(t('prik.deadline'))}<input name="deadline" type="date" min="${today()}"></label>
     <p class="small"><b>${esc(t('prik.silence'))}</b></p>
     <p role="alert"></p>
     <div class="dlga"><button type="button" data-close>${esc(t('common.cancel'))}</button><button class="pri" data-done>${esc(t('prik.done'))}</button></div>
@@ -199,11 +191,9 @@ export async function openPrik(month: string, refresh: () => void) {
       const letter = on ? String.fromCharCode(65 + i++) : '';
       return `<li><button type="button" data-date="${keyOf(x)}" aria-pressed="${on}"><b>${letter}</b>${esc(new Date(x.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }))} ${esc(partWord(x.part))}</button></li>`;
     }).join('') : plan ? `<li class="small" style="padding:8px 0">${esc(t('prik.none'))}</li>` : '';
-    const dl = q<HTMLInputElement>('[name=deadline]');
-    if (!deadlineTouched) dl.value = defaultDeadline(today(), keep[0]?.day);
     q<HTMLButtonElement>('[data-done]').disabled = !keep.length || saving;
-    for (const b of form.querySelectorAll<HTMLButtonElement>('[data-part],[data-kind],[data-role]'))
-      b.setAttribute('aria-pressed', String(b.dataset.part ? f.parts.includes(b.dataset.part as Part) : b.dataset.kind ? b.dataset.kind === kind : f.roles.includes(b.dataset.role!)));
+    for (const b of form.querySelectorAll<HTMLButtonElement>('[data-part],[data-role]'))
+      b.setAttribute('aria-pressed', String(b.dataset.part ? f.parts.includes(b.dataset.part as Part) : f.roles.includes(b.dataset.role!)));
   }
   async function fetchPlan() {
     if (!f.from || !f.to || f.to < f.from) { draw(); return }
@@ -219,10 +209,6 @@ export async function openPrik(month: string, refresh: () => void) {
       const roles = [...new Set(lids().flatMap(x => x.roles))].sort();
       q('[data-rolesbox]').hidden = !roles.length;
       q('[data-roles]').innerHTML = roles.map(x => `<button type="button" data-role="${esc(x)}" aria-pressed="false">${esc(x)}</button>`).join('');
-      // The usual start and place: the band's latest rehearsal in view.
-      const last = [...plan.events].filter(e => e.kind === 'repetitie' && e.state !== 'geschrapt').pop();
-      if (last?.start) q<HTMLInputElement>('[name=start]').value = last.start;
-      if (last?.place) q<HTMLInputElement>('[name=place]').value = last.place;
     }
     draw();
   }
@@ -231,7 +217,6 @@ export async function openPrik(month: string, refresh: () => void) {
     const el = e.target as HTMLInputElement;
     if (el.name === 'from') f.from = el.value;
     if (el.name === 'to') f.to = el.value;
-    if (el.name === 'deadline') deadlineTouched = true;
     if (el.name === 'from' || el.name === 'to') { clearTimeout(timer); timer = window.setTimeout(() => void fetchPlan(), 250) }
   };
   form.onclick = e => {
@@ -242,17 +227,15 @@ export async function openPrik(month: string, refresh: () => void) {
     if (s.part) { const p = s.part as Part; f.parts = f.parts.includes(p) ? f.parts.filter(x => x !== p) : [...f.parts, p] }
     if (s.min) f.min = Math.max(0, Math.min(lids().length || 1, f.min + Number(s.min)));
     if (s.role) f.roles = f.roles.includes(s.role) ? f.roles.filter(x => x !== s.role) : [...f.roles, s.role];
-    if (s.kind) kind = s.kind;
     if (s.date) { if (left.has(s.date)) left.delete(s.date); else left.add(s.date) }
-    if (s.part || s.min || s.role || s.kind || s.date) draw();
+    if (s.part || s.min || s.role || s.date) draw();
   };
   form.onsubmit = async e => {
     e.preventDefault();
     const keep = chosen();
     if (!keep.length || saving) return;
     saving = true; draw();
-    const body = { kind, title: roundTitle(kindName(kind), keep.map(x => x.day), locale()), start: q<HTMLInputElement>('[name=start]').value, place: q<HTMLInputElement>('[name=place]').value.trim(),
-      deadline: q<HTMLInputElement>('[name=deadline]').value, options: keep };
+    const body = { title: roundTitle(t('agenda.rehearsal'), keep.map(x => x.day), locale()), deadline: q<HTMLInputElement>('[name=deadline]').value, options: keep };
     const r = await api<Round>('POST', '/api/planner/rounds', body);
     saving = false;
     if (!r.ok) { q('[role=alert]').textContent = t('prik.saveFail'); draw(); return }
@@ -339,8 +322,8 @@ function gridHtml(r: Round) {
   const rows = [...r.members].sort((a, b) => Number(b.id === me) - Number(a.id === me));
   const note = (c?: RCell) => !c ? '' : c.weekly ? t('prik.weekly') : (c.by ?? 0) > 0 ? t('prik.by', { name: c.by_name ?? '' }) : (c.by ?? 0) < 0 ? t('prik.viaLink') : t('prik.self');
   const ranked = ranking(r.options, r.cells);
-  return `<p class="small">${esc(t('prik.count', { n: answeredRows(r.members, r.cells), of: r.members.length }))} · ${esc(t('prik.before', { day: shortDay(r.deadline) }))} · ${esc(t('prik.silence'))}</p>
-    ${r.closed ? `<p><b>${esc(t('prik.closedApp'))}</b></p>` : `<p class="small">${esc(t('prik.howtoApp'))}</p>`}
+  return `<p class="small">${[t('prik.count', { n: answeredRows(r.members, r.cells), of: r.members.length }), r.deadline ? t('prik.before', { day: shortDay(r.deadline) }) : '', t('prik.silence')].filter(Boolean).map(esc).join(' · ')}</p>
+    ${r.closed ? `<p><b>${esc(t(r.deadline ? 'prik.closedApp' : 'prik.closedDates'))}</b></p>` : `<p class="small">${esc(t('prik.howtoApp'))}</p>`}
     <div class="wrap"><table id="prikAppGrid"><thead><tr><th class="n"></th>${r.options.map(o => `<th scope="col"><span class="l">${o.letter}</span>${esc(shortDay(o.day))}<br><span class="small">${esc(partWord(o.part))}</span></th>`).join('')}</tr></thead><tbody>
     ${rows.map(m => `<tr data-member="${m.id}"${m.id === me ? ' class="me"' : ''}><td class="n"><b>${esc(m.name)}</b>${m.id === me ? ` <span class="small">(${esc(t('firstday.youName'))})</span>` : ''}${r.closed ? '' : `<br><button type="button" class="sm" data-all="${m.id}">${esc(t('prik.allCan'))}</button>`}</td>
       ${r.options.map(o => { const c = cells.get(`${m.id} ${o.id}`); const a = c?.answer;
@@ -409,12 +392,23 @@ async function openChoose(r: Round) {
   d.innerHTML = `<form><h2 id="prikChooseTitle">${icon('check')} ${esc(t('prik.choose'))}</h2>
     <p class="small">${esc(t('prik.chooseNote'))}</p>
     <div role="radiogroup" aria-label="${esc(t('prik.ranking'))}">${ranked.map((o, i) => `<label class="opt"><input type="radio" name="opt" value="${o.id}"${i ? '' : ' checked'}> <span><b>${esc(roundDateLine(o))}</b> <span class="small">${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</span></span></label>`).join('')}</div>
+    <div class="two"><label class="dlgf">${esc(t('prik.start'))}<input name="start" type="time" value="${esc(r.start ?? '')}"></label><label class="dlgf">${esc(t('prik.place'))}<input name="place" maxlength="120" autocomplete="off" value="${esc(r.place ?? '')}"></label></div>
     <div class="chips" role="group" aria-label="${esc(t('prik.how'))}"><button type="button" data-state="optie" aria-pressed="false">${esc(t('firstday.option'))}</button><button type="button" data-state="bevestigd" aria-pressed="true">${esc(t('firstday.firm'))}</button></div>
     <p role="alert"></p><div class="dlga"><button type="button" data-close>${esc(t('common.cancel'))}</button><button class="pri" data-go>${esc(t('prik.chooseOk'))}</button></div></form>`;
   document.body.append(d);
   const surface = show({});
   const form = d.querySelector('form')!;
   let state = 'bevestigd';
+  // The usual start and place: the band's latest rehearsal before these dates (what the share form used to ask).
+  if (!r.start && !r.place && r.options.length) {
+    const days = r.options.map(o => o.day).sort();
+    void api<PlanData>('GET', `/api/planner?from=${addDays(days[0], -56)}&to=${days[days.length - 1]}`, undefined, true).then(res => {
+      const last = res.ok ? [...res.j.events].filter(e => e.kind === 'repetitie' && e.state !== 'geschrapt' && (e.start || e.place)).pop() : undefined;
+      const st = form.querySelector<HTMLInputElement>('[name=start]'), pl = form.querySelector<HTMLInputElement>('[name=place]');
+      if (last?.start && st && !st.value) st.value = last.start;
+      if (last?.place && pl && !pl.value) pl.value = last.place;
+    });
+  }
   form.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (b?.dataset.close !== undefined) { void surface.dismiss(); return }
@@ -422,11 +416,11 @@ async function openChoose(r: Round) {
   };
   form.onsubmit = async e => {
     e.preventDefault();
-    const id = Number(new FormData(form).get('opt'));
+    const fd = new FormData(form), id = Number(fd.get('opt'));
     const o = ranked.find(x => x.id === id);
     if (!o) return;
     form.inert = true;
-    const ev = await api<{ id: number }>('POST', '/api/planner/events', { day: o.day, part: o.part, kind: r.kind, start: r.start || undefined, place: r.place ?? '', state });
+    const ev = await api<{ id: number }>('POST', '/api/planner/events', { day: o.day, part: o.part, kind: r.kind, start: String(fd.get('start') ?? '') || undefined, place: String(fd.get('place') ?? '').trim(), state });
     const done = ev.ok && (await api('POST', `/api/planner/rounds/${r.id}/choose`, { event: ev.j.id })).ok;
     form.inert = false;
     if (!done) { form.querySelector('[role=alert]')!.textContent = t('prik.failed'); return }

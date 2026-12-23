@@ -153,7 +153,7 @@ try {
   // Set 1: 3:00 + 3:20 + 2:40 = 9 min; set 2: 4:00 + a song without Duur: (≈ 4 min); set 3: 3:00.
   ids.Zonder = (await A.ev(req('POST', '/api/songs', { body: 'Title: Zonder duur\nKey: C\nTempo: 90\n\n[Couplet]\nC G\nla la\n' }))).j.id;
   const eve = (await A.ev(req('POST', '/api/setlists', { name: 'Drie sets', items: [{ song: ids.Kade }, { song: ids.Zomerregen }, { song: ids.Lantaarn }, { break: true, note: '15 min' }, { song: ids.Nachtbus }, { song: ids.Zonder }, { break: true, note: 'pauze 20 min' }, { song: ids.Slotlied }] }))).j;
-  const SETS = `return [...document.querySelectorAll('#lItems>li.lset')].map(li=>[li.querySelector('b').textContent,li.querySelector('.sdur').textContent,li.querySelector('[data-a=target]').textContent.trim(),li.querySelector('.sv').textContent.trim(),li.querySelector('.sg')?.textContent.trim()||''].join('|'))`;
+  const SETS = `return [...document.querySelectorAll('#lItems>li.lset')].map(li=>[li.querySelector('b').textContent,li.querySelector('.sdur').textContent,[...li.querySelectorAll('[data-a=target],.stargt')].find(x=>x.offsetWidth)?.textContent.trim(),li.querySelector('.sv').textContent.trim(),li.querySelector('.sg')?.textContent.trim()||''].join('|'))`;
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
     await A.go('/setlijsten/' + eve.id);
@@ -163,13 +163,18 @@ try {
     check(await A.ev(`const l=[...document.querySelectorAll('#lItems>li')];return l.indexOf(document.querySelector('#lItems>li.lset[data-set="2"]'))===l.indexOf(document.querySelector('#lItems li[data-i="4"]'))-1`), `${w}: the set line stands right above the set's first song`);
     const headP = await A.text('#lMain .lhead>p');
     check(/^6 liedjes · 3 sets · ≈ 20 min muziek · avond ≈ 55 min met pauzes · 1 geschat/.test(headP), `${w}: the evening: sets, music, the evening with its breaks, how many estimated`, headP);
-    check(await A.ev(`const b=document.querySelector('#lItems li.lset[data-set="3"] [data-a=target]').getBoundingClientRect();return b.width>0&&b.height>=(${w}<700?40:28)&&b.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth`), `${w}: the target button can be tapped and nothing scrolls sideways`);
+    if (w < 700) check(await A.ev(`const l=document.querySelector('#lItems li.lset[data-set="3"]'),b=l.querySelector('[data-a=target]'),t=l.querySelector('.stargt');return b.offsetWidth===0&&t.offsetWidth>0&&t.textContent.trim()==='van 45 min'&&document.documentElement.scrollWidth<=innerWidth`), `${w}: in the read view the target is plain text, no button a stray tap could hit (S43)`);
+    else check(await A.ev(`const b=document.querySelector('#lItems li.lset[data-set="3"] [data-a=target]').getBoundingClientRect();return b.width>0&&b.height>=28&&b.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth`), `${w}: the target button can be tapped and nothing scrolls sideways`);
     await shot(A, `sets-${w}`);
     await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     await shot(A, `sets-${w}-dark`);
     await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   }
-  // 390 in read mode: change set 1's target to 10 (the café's short first set): a band edit with undo.
+  // 390: the target changes only in Volgorde aanpassen (the edit mode); set 1 to 10 (the café's short first set): a band edit with undo.
+  await A.ev(`document.querySelector('.view.active .objhead .objmore').click()`);
+  await A.until(`return !!document.querySelector('.pop.sheet [role=menuitem]')`);
+  await A.ev(`[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(x=>/Volgorde aanpassen/.test(x.textContent)).click()`);
+  check(await A.until(`const b=document.querySelector('#lItems li.lset[data-set="1"] [data-a=target]').getBoundingClientRect();return b.width>0&&b.height>=40&&b.right<=innerWidth`), '390: in Volgorde aanpassen the target is a button again (at least 40 px)');
   await A.click('#lItems li.lset[data-set="1"] [data-a=target]');
   await A.until(`return !!document.querySelector('dialog.dlg[open] input')`);
   check(await A.ev(`return document.querySelector('dialog.dlg[open] input').value==='45'`), '390: the target field starts at the current target');

@@ -1,13 +1,13 @@
 // Browser test of tagging someone while typing (F25): every band composer
 // whose text the server reads for mentions has the same @ picker and shows the
-// chosen name highlighted in the field before saving, with a line saying who
-// is tagged. Anna and Bas, one band.
-//   1. Overleg Algemeen: the @ button is there; typing @ opens the picker with
+// chosen name highlighted in the field before saving (S43: no extra line and
+// no @ buttons; the highlight answers "pas zichtbaar na opslaan"). Anna and Bas, one band.
+//   1. Overleg Algemeen: no @ button and no "Je noemt" line; typing @ opens the picker with
 //      Bas and not Anna; letters filter; Enter picks without sending; the name
-//      is highlighted in the field and "Je noemt Bas" shows; sending tags Bas
+//      is highlighted in the field; sending tags Bas
 //      (a mention notice). The edit box has the picker too and says an edit
 //      tells nobody.
-//   2. A recording comment: the @ button opens the picker, a tap picks, the
+//   2. A recording comment: typing @ opens the picker, a tap picks, the
 //      field shows the highlight, posting tags Bas and the posted comment shows
 //      the mention; a reply composer has the picker too.
 // E2E_SHOTS=<dir>: the picker and the highlight at 390 and 1440, light and dark.
@@ -47,7 +47,7 @@ const recField = (p, picker) => async () => {
   await p.ev(`const t=document.querySelector('#rCms .rcf textarea');t.focus();t.setSelectionRange(t.value.length,t.value.length)`);
   if (picker && await p.ev(`return !document.querySelector('#rCms .rcf .mfpick:not([hidden])')`)) {
     await p.ev(`const t=document.querySelector('#rCms .rcf textarea');t.value=t.value.replace(/ ?@$/,'');t.dispatchEvent(new Event('input',{bubbles:true}));t.setSelectionRange(t.value.length,t.value.length)`);
-    await p.click('#rCms .rcf [data-mfat]');
+    await p.ev(`document.querySelector('#rCms .rcf textarea').focus()`); await insert(p, ' @');
     await p.until(`return !!document.querySelector('#rCms .rcf .mfpick:not([hidden]) [role=option]')`);
   }
 };
@@ -75,7 +75,7 @@ try {
   const m0 = await mentions(B);
   await A.go(`/overleg/${alg}`);
   check(await A.until(`return !!document.querySelector('.cvf textarea')`), 'overleg: the composer');
-  check(await A.ev(`return !!document.querySelector('.cvf [data-mfat]')`), 'overleg: an @ button makes tagging findable');
+  check(await A.ev(`return !document.querySelector('.cvf [data-mfat],.cvf .mfbtn')`), 'overleg: no extra @ button in the toolbar (S43)');
   await A.ev(`document.querySelector('.cvf textarea').focus()`);
   await insert(A, 'Kan ');
   await insert(A, '@');
@@ -90,7 +90,7 @@ try {
   check(await A.until(`return document.querySelector('.cvf textarea').value==='Kan @Bas '`), 'overleg: Enter picks the name and does not send', await A.ev(`return document.querySelector('.cvf textarea').value`));
   check(await options(A, '.cvf') === null, 'overleg: the picker closes after picking');
   check(JSON.stringify(await marks(A, '.cvf')) === '["@Bas"]', 'overleg: the chosen name is highlighted in the field before sending', await marks(A, '.cvf'));
-  check(await A.until(`const w=document.querySelector('.cvf .mfwho');return w&&!w.hidden&&w.textContent.includes('Bas')`), 'overleg: a line says who is tagged', await A.ev(`return document.querySelector('.cvf .mfwho')?.outerHTML`));
+  check(await A.ev(`return !document.querySelector('.cvf .mfwho')&&!/Je noemt/.test(document.querySelector('.cvf').textContent)`), 'overleg: no "Je noemt" line under the field; the highlight says it (S43)');
   await shots(A, 'overleg-highlight');
   await A.ev(`document.querySelector('.cvf textarea').focus()`);
   await insert(A, '@');
@@ -105,7 +105,7 @@ try {
   await enter(A);
   check(await A.until(`return [...document.querySelectorAll('.cvl .cvat')].some(e=>e.textContent==='@Bas')`), 'overleg: the sent message shows the mention');
   check(await B.until(`return (await (await fetch('/api/notices')).json()).filter(n=>n.kind==='mention').length===${m0 + 1}`), 'overleg: Bas gets a mention notice');
-  check(await A.until(`return !document.querySelector('.cvf .mfbd mark')&&document.querySelector('.cvf .mfwho')?.hidden!==false`), 'overleg: the field is clean after sending');
+  check(await A.until(`return !document.querySelector('.cvf .mfbd mark')`), 'overleg: the field is clean after sending');
 
   // The edit box: the same picker, and it says an edit tells nobody.
   await A.ev(`document.querySelector('.cvf textarea').focus()`);
@@ -130,18 +130,17 @@ try {
   check(await A.until(`return !!document.querySelector('#rCms [data-a=cmgeneral]')`, 15000), 'recording: the comment buttons');
   await A.click('#rCms [data-a=cmgeneral]');
   check(await A.until(`return !!document.querySelector('#rCms .rcf .mfw textarea')`), 'recording: the comment field is the shared field');
-  check(await A.ev(`return !!document.querySelector('#rCms .rcf [data-mfat]')`), 'recording: an @ button makes tagging findable');
+  check(await A.ev(`return !document.querySelector('#rCms .rcf [data-mfat],#rCms .rcf .mfbtn')`), 'recording: no extra @ button beside Plaatsen (S43)');
   await A.ev(`document.querySelector('#rCms .rcf textarea').focus()`);
   await insert(A, 'Luister even ');
-  await A.click('#rCms .rcf [data-mfat]');
+  await insert(A, '@');
   opts = await A.until(`const b=document.querySelector('#rCms .rcf .mfpick');return b&&!b.hidden&&b.querySelectorAll('[role=option]').length&&[...b.querySelectorAll('[role=option]')].map(o=>o.textContent.trim())`);
-  check(Array.isArray(opts) && opts.some(o => o.includes('Bas')) && !opts.some(o => o.includes('Anna')), 'recording: the @ button opens the picker with Bas', opts);
-  check(await A.ev(`return document.querySelector('#rCms .rcf textarea').value==='Luister even @'`), 'recording: the @ button typed the @');
+  check(Array.isArray(opts) && opts.some(o => o.includes('Bas')) && !opts.some(o => o.includes('Anna')), 'recording: typing @ opens the picker with Bas', opts);
   await shots(A, 'opname-picker', recField(A, true));
   await A.ev(`[...document.querySelectorAll('#rCms .rcf .mfpick [role=option]')].find(o=>o.textContent.includes('Bas')).click()`);
   check(await A.until(`return document.querySelector('#rCms .rcf textarea').value==='Luister even @Bas '`), 'recording: a tap picks the name', await A.ev(`return document.querySelector('#rCms .rcf textarea').value`));
   check(JSON.stringify(await marks(A, '#rCms .rcf')) === '["@Bas"]', 'recording: the chosen name is highlighted before posting', await marks(A, '#rCms .rcf'));
-  check(await A.until(`const w=document.querySelector('#rCms .rcf .mfwho');return w&&!w.hidden&&w.textContent.includes('Bas')`), 'recording: a line says who is tagged');
+  check(await A.ev(`return !document.querySelector('#rCms .rcf .mfwho')`), 'recording: no "Je noemt" line (S43)');
   await A.ev(`const t=document.querySelector('#rCms .rcf textarea');t.focus();t.setSelectionRange(t.value.length,t.value.length)`);
   await insert(A, 'bij de brug');
   await shots(A, 'opname-highlight', recField(A, false));

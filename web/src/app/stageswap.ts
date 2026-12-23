@@ -1,21 +1,21 @@
 // Quick swaps on stage (E90, segment C20): while a set runs on Podium, the
-// person controlling the stage replaces the next song, pushes it one slot
-// later or skips it. Pure: the change to the set's items and the suggestions
+// person controlling the stage replaces the next song or pushes it one slot
+// later (Overslaan skips it for tonight only and lives in the stage state,
+// songs.ts, S43). Pure: the change to the set's items and the suggestions
 // near the next song's key and tempo. Nothing has to be kept up: suggestions
 // are derived each time from the band's songs. No DOM, no i18n.
 import * as M from './medley.ts';
 import { keySignature } from '../music/keysig.ts';
 
-export type StageOp = { kind: 'swap'; song: number } | { kind: 'later' } | { kind: 'skip' };
+export type StageOp = { kind: 'swap'; song: number } | { kind: 'later' };
 export interface SwapItem extends M.SlotItem { version?: number; transpose?: number; capo?: number; bpm?: number; note?: string }
 
 /**
  * The set's items after op on the song at index `at`. A swap puts the new song
  * in its place (in a medley it takes that place; the old song's gig key, capo,
  * tempo, version and note go with it). Later moves the next slot one slot on
- * (inside a medley the song moves one place within it); skip removes the slot
- * when the next song starts it (a whole medley), else the song. Null when the
- * op does not apply (not a song, already last).
+ * (inside a medley the song moves one place within it). Null when the op
+ * does not apply (not a song, already last).
  */
 export function applyOp<T extends SwapItem>(items: T[], at: number, op: StageOp): T[] | null {
   const it = items[at];
@@ -30,16 +30,8 @@ export function applyOp<T extends SwapItem>(items: T[], at: number, op: StageOp)
     out[at] = repl;
     return M.tidy(out);
   }
-  if (op.kind === 'later') {
-    const r = M.step(items, at, 1, p.pos === 0);
-    return r ? r.items : null;
-  }
-  if (p.pos === 0 && p.size > 1) {
-    const out = items.map(x => ({ ...x }));
-    out.splice(p.start, p.size);
-    return M.tidy(out);
-  }
-  return M.remove(items, at);
+  const r = M.step(items, at, 1, p.pos === 0);
+  return r ? r.items : null;
 }
 
 export interface Cand { id: number; title: string; key?: string; tempo?: number; status?: string }

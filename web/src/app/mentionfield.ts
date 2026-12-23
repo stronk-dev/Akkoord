@@ -1,13 +1,14 @@
-import { t, locale } from './i18n.ts';
+import { t } from './i18n.ts';
 // One mention field for every band composer whose text the server reads for
 // mentions (F25): the conversation composer and its edit box (Overleg,
 // Gesprekken, topics, pleinen) and recording and take comments. Typing "@"
-// (or the @ button) opens a picker of exactly the people the server would
-// tell; arrows, Enter or Tab pick, Escape closes, a tap picks. A chosen name
-// is highlighted inside the field before saving (a tinted layer over the
-// textarea, the same rule as the server's store.Mentions via findMentions),
-// and a line under the field says who is tagged. The text stays plain: the
-// highlight is derived from the text and the people, never stored.
+// opens a picker of exactly the people the server would tell; arrows, Enter
+// or Tab pick, Escape closes, a tap picks. A chosen name is highlighted inside
+// the field before saving (a tinted layer over the textarea, the same rule as
+// the server's store.Mentions via findMentions). No @ button and no line under
+// the field (S43): the highlight answers the member's "pas zichtbaar na
+// opslaan". The text stays plain: the highlight is derived from the text and
+// the people, never stored.
 
 import { avatar } from './avatar.ts';
 import { findMentions, mentionQuery, mentionMatches, escText } from './convtext.ts';
@@ -20,24 +21,16 @@ export interface MentionOpts {
   me?: () => number;
   /** An edit box: the server sends no notice for an edit, and the picker says so. */
   edit?: boolean;
-  /** Where the "Je noemt …" line goes; by default right after the field. */
-  who?: HTMLElement | null;
   /** The box the picker sits against (positioned); by default the field. The
    *  chat composer passes its whole box, so the list never covers the toolbar. */
   anchor?: HTMLElement | null;
 }
-export interface MentionField { readonly ta: HTMLTextAreaElement; refresh(): void; start(): void; close(): void; isOpen(): boolean }
+export interface MentionField { readonly ta: HTMLTextAreaElement; refresh(): void; close(): void; isOpen(): boolean }
 
 const fields = new WeakMap<HTMLTextAreaElement, Field>();
 const auto: { sel: string; opts: (ta: HTMLTextAreaElement) => MentionOpts }[] = [];
 let serial = 0, styled = false, hooked = false;
 
-/** The @ button beside a composer; it types the "@" and opens the picker. */
-export function mentionButton(cls = '', labelled = false): string {
-  const label = escText(t('mention.button'));
-  return labelled ? `<button type="button" class="mfbtn${cls ? ' ' + cls : ''}" data-mfat><b aria-hidden="true">@</b> ${label}</button>`
-    : `<button type="button" class="mfbtn${cls ? ' ' + cls : ''}" data-mfat aria-label="${label}" data-tip="${label}">@</button>`;
-}
 /** A textarea's markup inside the field's wrapper (so attaching moves nothing). */
 export const mentionWrap = (textarea: string) => `<span class="mfw">${textarea}</span>`;
 
@@ -65,16 +58,6 @@ function hook() {
     const a = auto.find(x => ta.matches(x.sel));
     if (a) mentionField(ta, a.opts(ta));
   });
-  document.addEventListener('click', e => {
-    const b = (e.target as Element | null)?.closest?.('[data-mfat]');
-    if (!b) return;
-    e.preventDefault();
-    const scope = b.closest('form') ?? b.parentElement;
-    const ta = scope?.querySelector<HTMLTextAreaElement>('textarea');
-    if (!ta) return;
-    ta.focus(); // attaches an automatic field
-    fields.get(ta)?.start();
-  });
 }
 
 function style() {
@@ -92,7 +75,6 @@ class Field implements MentionField {
   layer: HTMLElement;
   box: HTMLElement;
   anchor: HTMLElement;
-  who: HTMLElement;
   id = `mf${++serial}`;
   people: MentionPerson[] | null = null;
   loading: Promise<MentionPerson[]> | null = null;
@@ -117,15 +99,10 @@ class Field implements MentionField {
     this.layer.setAttribute('aria-hidden', 'true');
     this.box = Object.assign(document.createElement('div'), { className: 'pop mfpick', id: this.id, hidden: true });
     this.box.setAttribute('role', 'listbox');
-    this.box.setAttribute('aria-label', t('mention.button'));
+    this.box.setAttribute('aria-label', t('mention.caption'));
     this.anchor = o.anchor ?? wrap;
     wrap.append(this.layer);
     this.anchor.append(this.box);
-    this.who = o.who ?? Object.assign(document.createElement('p'), { className: 'mfwho small' });
-    this.who.classList.add('mfwho');
-    this.who.hidden = true;
-    this.who.setAttribute('aria-live', 'polite');
-    if (!o.who) wrap.after(this.who);
     ta.setAttribute('aria-autocomplete', 'list');
     ta.setAttribute('aria-controls', this.id);
     ta.setAttribute('aria-expanded', 'false');
@@ -154,15 +131,12 @@ class Field implements MentionField {
   isOpen() { return !!this.pick }
   refresh() { this.paint(); if (!this.ta.value) this.close() }
 
-  /** The tinted layer over the field and the line under it. */
+  /** The tinted layer over the field. */
   paint() {
     this.place();
     const text = this.ta.value, ms = this.people ? findMentions(text, this.people) : [];
     this.layer.innerHTML = highlightHtml(text, ms);
     this.layer.scrollTop = this.ta.scrollTop;
-    const me = this.o.me?.() ?? 0, names = [...new Map(ms.filter(m => m.id !== me).map(m => [m.id, this.people!.find(p => p.id === m.id)!.name])).values()];
-    this.who.hidden = !names.length;
-    this.who.innerHTML = names.length ? escText(t('mention.who', { names: '\u0000' })).replace('\u0000', listNames(names)) : '';
   }
 
   /** The layer covers the textarea's box exactly (without its scrollbar). */
@@ -229,18 +203,6 @@ class Field implements MentionField {
     this.close();
     this.paint();
   }
-
-  /** The @ button: type an "@" at the caret (after a space when needed) and open the picker. */
-  start() {
-    const ta = this.ta, s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? s;
-    const ins = (s > 0 && !/\s/.test(ta.value[s - 1]) ? ' ' : '') + '@';
-    ta.focus();
-    ta.setSelectionRange(s, e);
-    if (!document.execCommand?.('insertText', false, ins)) {
-      ta.setRangeText(ins, s, e, 'end');
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-  }
 }
 
 /** The field's text as escaped HTML with each mention marked; a zero-width
@@ -249,12 +211,6 @@ export function highlightHtml(text: string, ms: { start: number; end: number }[]
   let html = '', at = 0;
   for (const m of ms) { html += escText(text.slice(at, m.start)) + `<mark class="mfat">${escText(text.slice(m.start, m.end))}</mark>`; at = m.end }
   return html + escText(text.slice(at)) + '\u200b';
-}
-
-function listNames(names: string[]): string {
-  const bold = names.map(n => `<b>${escText(n)}</b>`);
-  try { return new Intl.ListFormat(locale(), { type: 'conjunction' }).formatToParts(names).map(x => x.type === 'element' ? bold[names.indexOf(x.value)] : escText(x.value)).join('') }
-  catch { return bold.join(', ') }
 }
 
 export const MENTION_CSS = `
@@ -269,5 +225,4 @@ export const MENTION_CSS = `
 .mfpick [role=option].on{background:var(--bg);color:var(--ink);border-color:var(--sup);outline:1px solid var(--sup)}
 .mfcap{font-size:12px;color:var(--mut);padding:2px 6px 4px;border-bottom:1px solid var(--line);margin-bottom:2px}
 .mfnone{padding:6px}
-.mfwho{margin:2px 2px 0;font-size:12px;color:var(--mut)}.mfwho b{color:var(--sup);font-weight:600}
-.mfbtn{font-weight:700}.mfbtn b{font-weight:800}`;
+`;

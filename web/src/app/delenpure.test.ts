@@ -81,10 +81,23 @@ test('Datum prikken: a personal link names the member; only text has no link and
   const two = { ...ROUND, options: ROUND.options.slice(0, 2) };
   assert.equal(personalText(two, 'Noor', 'https://akkoord.example/prik/xyz', 'nl-NL'), [
     'Hey Noor, kun je op deze dagen? (Repetitie januari)', 'A zo 10 jan middag', 'B ma 11 jan avond',
-    'Graag vóór zo 27 dec. Geen antwoord telt niet mee.', 'Vul het hier in → https://akkoord.example/prik/xyz'].join('\n'));
+    'Graag vóór zo 27 dec.', 'Vul het hier in → https://akkoord.example/prik/xyz'].join('\n'));
   const plain = plainText(two, '', 'nl-NL');
   assert.equal(plain, ['Hey, wie kan er op deze dagen? (Repetitie januari)', 'A zo 10 jan middag', 'B ma 11 jan avond',
     'Graag vóór zo 27 dec. Geen antwoord telt niet mee.', 'Antwoord gewoon hier met de letters, bijvoorbeeld ‘A en C’.'].join('\n'));
   assert.ok(!/https?:/.test(plain), 'only text carries no link');
   assert.ok(plainText(two, 'Pim', 'nl-NL').startsWith('Hey Pim, kun je op deze dagen?'));
+  // The silence line is for the group; a message to one person reads cold with it (S43).
+  assert.ok(!plainText(two, 'Pim', 'nl-NL').includes('Geen antwoord telt niet mee.'));
+});
+
+test('Datum prikken without a deadline: no Graag vóór line; the group text keeps the silence line, the personal one has neither', () => {
+  useLanguage('nl', null);
+  const open = { ...ROUND, deadline: '', options: ROUND.options.slice(0, 2) };
+  assert.equal(roundText(open, 'https://akkoord.example/prik/abc', 'nl-NL'), ['Repetitie januari, welke dagen kun je?', 'A zo 10 jan middag', 'B ma 11 jan avond',
+    'Geen antwoord telt niet mee.', 'Invullen kan ook hier → https://akkoord.example/prik/abc'].join('\n'));
+  assert.equal(personalText(open, 'Noor', 'https://akkoord.example/prik/xyz', 'nl-NL'), ['Hey Noor, kun je op deze dagen? (Repetitie januari)', 'A zo 10 jan middag', 'B ma 11 jan avond',
+    'Vul het hier in → https://akkoord.example/prik/xyz'].join('\n'));
+  assert.equal(plainText(open, '', 'nl-NL'), ['Hey, wie kan er op deze dagen? (Repetitie januari)', 'A zo 10 jan middag', 'B ma 11 jan avond',
+    'Geen antwoord telt niet mee.', 'Antwoord gewoon hier met de letters, bijvoorbeeld ‘A en C’.'].join('\n'));
 });

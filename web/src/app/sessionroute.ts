@@ -23,6 +23,8 @@ export interface Destination {
   scroll?:number; side?:number; panelScroll?:number;
   /** Podium in Samen: the current chunk and the shared chunk breaks (song/chunks.ts encode). */
   chunk?:number; chunks?:string;
+  /** Podium in Samen: entries of the set skipped for tonight (E90, S43), "2,5". */
+  skip?:string;
 }
 export const describe = (d?:Destination) => (d?.view==='slot'||(d?.view==='set'&&d.rev)) ? `${uiText('uiAgenda.set2')} `+((d.index??0)+1) : d?.podium ? uiText('songs.stage') : d ? pages[d.view] || details[d.view] : uiText('object.missing');
 export function destination(path:string, search:string): Destination | undefined {
