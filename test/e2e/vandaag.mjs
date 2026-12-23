@@ -314,6 +314,14 @@ try {
         await sleep(150); await B.shot(`${SHOTS}/f24-tiles-${w}-${dark ? 'dark' : 'light'}-${k}.png`);
       }
     }
+    // S37: the same tiles at 1280 (the desk tiling), checked and, with shots, in both themes.
+    await B.size(1280, 900); await sleep(250);
+    { const t = await tallLists(B); check(t.length === 0, 'tiles: at 1280 no list tile leaves a tall empty area (S37)', t) }
+    if (SHOTS) for (const dark of [false, true]) {
+      await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(200);
+      await B.ev(`const t=document.querySelector('#jdTiles>[data-w=todo]')||document.querySelector('#jdTiles>[data-w]');t.scrollIntoView({block:'start'});scrollBy(0,-80)`);
+      await sleep(150); await B.shot(`${SHOTS}/f24-tiles-1280-${dark ? 'dark' : 'light'}.png`);
+    }
     await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
     // Two calm tiles off, one after the other: each leaves at once; the foot counts them and gives each back.
     const seen = new Set((await tileMenus()).filter(m => m.shown).map(m => m.w));

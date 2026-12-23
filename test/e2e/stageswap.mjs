@@ -49,6 +49,7 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
     check(cut.length === 0, `stage swap ${w}: no label in the bar is cut off (Wissel shown)`, cut);
     if (cut.length) for (const part of (await a.ev(widths('#stageStrip'))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths ' + w + ': ' + part.trim());
     if (shots && w !== 1440) await shot(a, `strip-${w}`);
+    if (shots && w === 1280) { await dark(a, true); await shot(a, 'strip-1280-dark'); await dark(a, false) }
   }
   await a.size(1440, 900); await sleep(250);
 
