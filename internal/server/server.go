@@ -524,7 +524,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.helpRoutes(mux)         // Hoe werkt dit? per place (help.go)
 	s.planRoutes(mux)         // the band's plan and use, asking for another plan (plans.go)
 	s.mailRoutes(mux, limits) // e-mail (mail.go)
-	s.prikRoutes(mux, limits) // Datum prikken with one group link (prik.go)
 	s.invallerEndRoutes(mux)
 	s.startRoutes(mux)         // the start page, Vandaag (start.go)
 	s.overzichtRoutes(mux)     // Ik → Overzicht (overzicht.go)
