@@ -102,6 +102,7 @@ try {
   check(await A.until(`const b=[...document.querySelectorAll('#secBar button')].find(b=>b.textContent.startsWith('Sectie omhoog'));if(b){b.click();return true}`), 'section menu: Sectie omhoog');
   check(await A.until(`return /Sectie Brug omhoog voor de band\\./.test(document.getElementById('toast').textContent)`), 'the shared toast: Sectie Brug omhoog voor de band.', await toastText(A));
   check(await A.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.indexOf('[Brug]')<b.indexOf('[Refrein]')`, 8000), 'the move is saved for the band');
+  check((await revs(A, id))[0].label === 'Volgorde', 'Geschiedenis names it Volgorde', (await revs(A, id))[0]);
   check(await A.ev(`return document.getElementById('sheetUndo')?.hidden ?? true`), 'one undo, the shared toast, not the sheet\'s own button');
   await undo(A);
   check(await A.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.indexOf('[Brug]')>b.indexOf('[Refrein]')`, 8000), 'Ongedaan maken puts it back, saved');
