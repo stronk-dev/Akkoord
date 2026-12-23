@@ -167,7 +167,8 @@ try {
       const night = ev ? ['avond', `/afspraak/${ev}`, `a[href^="/afspraak/${ev}?fase=erna"]`, `#vAfspraak.active`]
         : ['session', `/opnames/sessie/${key}`, `a[data-session]`, `#rnHead .rl-night`];
       for (const [action, path, sel, landed] of [['wopen', `/opnames/${id}`, `a[data-wopen]`, `#rnHead .rl-night`], night]) {
-        await p.go('/opnames');
+        // S54: Per liedje keeps only my own evening still to cut; every whole recording is under Hele opnames.
+        await p.go('/opnames?scope=whole');
         const row = `[data-whole="${id}"]`, link = `${row} ${sel}`;
         check(await p.until(`const a=document.querySelector('${link}');return a&&a.pathname.endsWith('${path}')&&a.offsetWidth&&
           !!document.querySelector('${row} [data-wedit]')===${edit}&&!!document.querySelector('${row} [data-lplay]')`), `${w}: ${action} is a link, edit rights ${edit}`);
