@@ -17,7 +17,8 @@ import { hookKeyboard } from './keyboard.ts';
 import { folding } from './lanefold.ts';
 import { openTabEditor } from './tabedit.ts';
 import { tokenize, isBarMark } from '../song/chord.ts';
-import { pairRows } from '../song/edit.ts';
+import { pairRows, tabOptions } from '../song/edit.ts';
+import { laneToBand, laneToView, savedLines, type LaneView } from '../song/ownpitch.ts';
 import { moveChord, followEdit, editPair } from '../song/anchor.ts';
 import { diffSpan } from '../song/realign.ts';
 import { aroundHead, movableHeads, freeCol, moveBarAt, moveBoundary, snapBar, stepBarAt, type Unit } from '../song/bars.ts';
@@ -31,6 +32,9 @@ export interface EditorHooks {
   parts(): {mine:string[];names:string[]};
   /** Jouw partij (G25 B9): the name my lane carries ('' when no part is known) and the sheet to choose one. */
   ownPart?(): {name:string; open:()=>void} | null;
+  /** The pitch the sheet shows when it is not the band's text (S92): a written key or my transposition.
+   *  The tab editor shows and takes lines in it; the band's text stays in concert pitch. Null: as written. */
+  laneView?(): {view:LaneView; note:string} | null;
   partsReady(): Promise<boolean>;
   tabEdit(next:string): void;
   tabGrip(sym:string, section:string): (number | null)[] | null;
@@ -329,14 +333,17 @@ function tabContext() {
     hooks.tabEdit(next);
     folds.redraw();
   };
-  return {base,parts,parsed,time,names,apply};
+  // Invoeren zoals je leest (S92): in a written key or my own transposition the
+  // editor speaks the sheet's pitch, and what is typed goes back in concert pitch.
+  const pitch = hooks.laneView?.() ?? null, opts = tabOptions(base);
+  return {base,parts,parsed,time,names,apply,pitch,opts};
 }
 
 /** The sheet can address a single fret. Change its digits only, keeping
  * hand spacing, other systems, labels and annotations exactly as typed. */
 export function editTabAt(row: number, column?: number): boolean {
   if (ta.readOnly) return false;
-  const { base, parts, parsed, time, names, apply } = tabContext();
+  const { base, parts, parsed, time, names, apply, pitch: viewPitch, opts } = tabContext();
   const lines = base.split('\n'), line = lines[row];
   const lane = parsed.sections.flatMap(s=>s.lanes??[]).find(l=>row>=l.row&&row<l.end);
   const st = staffAt(row) ?? (lane && row > lane.row && usesNotes(lane.part) && /^\s*\|/.test(line)
@@ -345,14 +352,19 @@ export function editTabAt(row: number, column?: number): boolean {
   const value = column !== undefined && /^\d{1,2}/.exec(line.slice(column))?.[0];
   if (column !== undefined && !value) return false;
   closePop();
+  // A single fret keeps the band's digits; a whole lane opens in the sheet's pitch (S92).
+  const pitch = column === undefined ? viewPitch : null;
+  const band = [...(st.chord !== null ? [lines[st.chord]] : []), ...lines.slice(st.from, st.to)];
+  const shown = pitch ? laneToView(band, pitch.view, opts) : band;
   openTabEditor({
-    parts, part:lane?.part??'', time, names:lane?.strings ?? names,
-    lines:lines.slice(st.from, st.to), kinds:st.kinds, chord:st.chord !== null ? lines[st.chord] : null,
+    parts, part:lane?.part??'', time, names:lane?.strings ?? names, ...(pitch ? {note:pitch.note} : {}),
+    lines:st.chord !== null ? shown.slice(1) : shown, kinds:st.kinds, chord:st.chord !== null ? shown[0] : null,
     fret:column !== undefined && value ? {
       value, name:tabPrefix(line).name || lane?.strings?.[row-st.from] || uiText('tabsheet.string'),
       measure:line.slice(0,column).match(/\|+/g)?.length || 1,
     } : undefined,
     done: (out,part) => {
+      if (pitch) out = savedLines(out, shown, band, pitch.view, opts);
       if (column !== undefined) {
         lines[row] = changeFret(line,column,out[0]);
         if (lines[row] === line) { toast(uiText('uiLiedjes.geenRuimteVoorDitNummer')); return }
@@ -368,6 +380,11 @@ export function editTabAt(row: number, column?: number): boolean {
   return true;
 }
 
+/** The chords over each insertion point as the sheet shows them (S92): the preview reads like her sheet. */
+function viewTargets<T extends {targets:{chord?:string}[]}>(t: T, pitch: {view:LaneView} | null): T {
+  if (!pitch) return t;
+  return {...t, targets:t.targets.map(x => x.chord ? {...x, chord:laneToView([x.chord], pitch.view)[0]} : x)};
+}
 /** All insertion points resolve to a row of the same original source. */
 let tabRequest = 0;
 export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:string, part?:string) {
@@ -376,11 +393,12 @@ export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:st
   if (source !== ta.value) { toast(uiText('tabsheet.textChanged')); return }
   if (ta.readOnly) { toast(uiText('uiLiedjes.deTekstStaatNuOp')); return }
   closePop();
-  const {base,parts,time,names,apply} = tabContext();
+  const {base,parts,time,names,apply,pitch,opts} = tabContext();
   openTabEditor({
     parts, names, time, lines:[], kinds:[], chord:null, grip:hooks.tabGrip, paste, ...(part ? {part} : {}),
-    ...tabTargets(base,row,parts.names),
+    ...viewTargets(tabTargets(base,row,parts.names), pitch), ...(pitch ? {note:pitch.note} : {}),
     done:(out,part,target) => {
+      if (pitch) out = laneToBand(out, pitch.view, opts);
       if (target) apply(placeTab(base,target,part ? [part+':',...out] : out));
     },
   });
