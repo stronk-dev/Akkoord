@@ -38,7 +38,7 @@ try {
     if (!process.env.E2E_SHOTS) return;
     for (const scheme of ['light', 'dark']) {
       await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-      for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(300); await A.shot(`${process.env.E2E_SHOTS}/${name}-${w}-${scheme}.png`) }
+      for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(1200); await A.shot(`${process.env.E2E_SHOTS}/${name}-${w}-${scheme}.png`) }
     }
     await A.send('Emulation.setEmulatedMedia', { features: [] });
   };
@@ -91,6 +91,7 @@ try {
     await A.ev(`return [document.getElementById('sStatus').textContent, document.getElementById('toast').textContent]`));
   check(await A.until(`return document.getElementById('toast').textContent.includes('voor de band zodra je weer online bent')&&!!document.querySelector('#toast button.undo')`), 'offline: the undo toast says when it reaches the band',
     await A.ev(`return document.getElementById('toast').textContent`));
+  check(await A.until(`return edSaved.textContent==='Niet bewaard (offline)'`), 'offline: the save chip says the pick is not with the band yet', await A.ev('return edSaved.textContent'));
   const mine = await queuedC();
   check(mine && mine !== 'null', 'offline: the pick is queued with its grip', mine);
   await shots('offline-grip');

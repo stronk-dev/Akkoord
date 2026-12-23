@@ -242,10 +242,12 @@ function editTime(seconds:number) {
 }
 function savedChip() {
   const b=$<HTMLButtonElement>('edSaved');
-  const label=conflict?tr('sheetUI.conflict'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
+  // Grip picks that wait for the network (S35) are not saved for the band yet either.
+  const waiting=!conflict&&!dirty&&gripsWaiting();
+  const label=conflict?tr('sheetUI.conflict'):waiting?uiText('uiLiedjes.nietBewaardOffline'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
     cur?.kind==='local'?uiText('songs.onDevice'):cur?tr('sheetUI.saved')+(savedAt?' '+editTime(savedAt):''):uiText('uiLiedjes.nieuw2');
   if(b.textContent!==label)b.textContent=label;
-  b.classList.toggle('warn',!!conflict||dirty&&saveFailed);
+  b.classList.toggle('warn',!!conflict||waiting||dirty&&saveFailed);
   b.disabled=cur?.kind!=='band';
   b.dataset.tip=conflict?uiText('uiLiedjes.conflictOplossen'):b.disabled?uiText('set.deviceOnly'):uiText('uiLiedjes.geschiedenisBekijken');
   paintQuickSave();
@@ -1929,7 +1931,7 @@ function parkGrips(base: Grip[], undoAgain?: (more: string) => void) {
   if (undoAgain) undoAgain(uiText('uiLiedjes.zodraJeOnlineBent')); else toast(uiText('uiLiedjes.greepWachtOpVerbinding'), 5000);
   return true;
 }
-const gripsWaiting = () => cur?.kind === 'band' && !!load<GripQueue | null>(LS_GRIPS() + docId(cur), null);
+function gripsWaiting() { return cur?.kind === 'band' && !!load<GripQueue | null>(LS_GRIPS() + docId(cur), null) }
 let replaying: Promise<void> | null = null;
 /**
  * Send the open song's waiting grips (S35), on the band's current grips:
