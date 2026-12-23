@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -932,4 +933,92 @@ func (s *Store) GigEquipment(ctx context.Context, ws, id int64) ([]GigGearLine, 
 		}
 	}
 	return out, nil
+}
+
+// RoomNeeds is what a gig link tells the room (S87): what the band asks of
+// it and what it brings itself, as counts and kinds in the band's words,
+// never names (the same wording as the copied text, needstext.ts roomText).
+type RoomNeeds struct {
+	Ask   []string `json:"ask"`
+	Bring []string `json:"bring"`
+}
+
+// Empty: nothing to ask and nothing brought.
+func (r RoomNeeds) Empty() bool { return len(r.Ask) == 0 && len(r.Bring) == 0 }
+
+// RoomNeedsOf derives the evening's list of a band's rehearsal or gig and
+// keeps only what the room may read.
+func (s *Store) RoomNeedsOf(ctx context.Context, ws, id int64) (RoomNeeds, error) {
+	e, err := s.needsEvent(ctx, ws, id)
+	if err != nil {
+		return RoomNeeds{}, err
+	}
+	v, err := s.eventEquipment(ctx, ws, id, e, false)
+	if err != nil {
+		return RoomNeeds{}, err
+	}
+	return roomNeeds(v.Lines), nil
+}
+
+func roomNeeds(lines []NeedLine) RoomNeeds {
+	out := RoomNeeds{Ask: []string{}, Bring: []string{}}
+	seen := map[string]bool{}
+	bring := func(x string) {
+		if !seen[x] {
+			seen[x] = true
+			out.Bring = append(out.Bring, x)
+		}
+	}
+	for _, l := range lines {
+		if l.Ask > 0 {
+			out.Ask = append(out.Ask, needAmount(l, l.Ask))
+		}
+		if l.BrN > 0 {
+			switch {
+			case l.K == "overig":
+				bring(needAmount(NeedLine{K: l.K, One: l.One, Many: l.Many}, l.BrN))
+			case l.BrN == 1:
+				bring(l.One)
+			default:
+				bring(fmt.Sprintf("%d %s", l.BrN, l.Many))
+			}
+		}
+		for _, p := range l.Without {
+			if n, ok := DrumParts[p]; ok {
+				bring(n)
+			} else {
+				bring(p)
+			}
+		}
+	}
+	return out
+}
+
+// needAmount: "2 gitaarversterkers", "drumstel zonder bekkens en snare", "2× congas".
+func needAmount(l NeedLine, n int) string {
+	if l.K == "overig" {
+		if n == 1 {
+			return l.One
+		}
+		return fmt.Sprintf("%d× %s", n, l.One)
+	}
+	base := fmt.Sprintf("%d %s", n, noun(l.One, l.Many, n))
+	if l.K == "drumstel" && n == 1 {
+		base = l.One
+	}
+	if len(l.Without) == 0 {
+		return base
+	}
+	parts := make([]string, len(l.Without))
+	for i, p := range l.Without {
+		parts[i] = p
+		if x, ok := DrumParts[p]; ok {
+			parts[i] = x
+		}
+	}
+	list := parts[0]
+	if len(parts) > 1 {
+		list = strings.Join(parts[:len(parts)-1], ", ") + " en " + parts[len(parts)-1]
+	}
+	return base + " zonder " + list
 }

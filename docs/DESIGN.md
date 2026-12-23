@@ -4842,6 +4842,25 @@ UX in docs/UX.md §4k.
   longer than the link works. Nobody needs to maintain it: the part, fee and
   set are read when the page opens, and the line-up row says which person
   has a link (*Briefing: Ruben*).
+  **What changed** (S87, migration 0264; A1 proposal 1F): the gig keeps two
+  stamps, `set_changed_at` (another setlist linked, or the linked setlist's
+  items changed: songs, order, key, capo, tempo, notes, breaks; a rename is
+  no change) and `times_changed_at` (the start time or the draaiboek's
+  load-in, soundcheck, doors, set start or curfew), set by triggers so every
+  write path counts. A brief page opened after a change made after its own
+  link says so on top: *Gewijzigd op {dag}: set, tijden* (the set only on a
+  link that shows it; a personal brief always shows it). A set change of a
+  confirmed or optioned gig from today on tells the band's invallers on
+  that gig (on its line-up, or holding a personal brief they did not
+  decline): an `event` notice, what `set`, never to the lids or whoever
+  changed it, refreshed rather than repeated while unread; push and mail
+  follow the person's existing *Afspraken* choice and carry the gig's day
+  and who, never a title. The same holds for a set change taken from a
+  proposal (`publishDecision`). A brief link may also tick **Wat we van de
+  zaal nodig hebben** (`show_needs`): the evening's list of §10.6b as
+  counts and kinds, what the room is asked for and what the band brings
+  itself (`store.RoomNeedsOf`), never a name, so the room gets one link
+  with the times, the stage plot and the needs.
   **One gig link for crew and the room** (migration 0205): `/optreden/{token}`
   is the one address an outsider gets for a gig. It resolves a brief link,
   then a crew task's link (`crew_jobs.invite_hash`), then a stage plot link

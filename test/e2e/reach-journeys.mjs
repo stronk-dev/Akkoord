@@ -2227,6 +2227,10 @@ export const JOURNEYS = c => {
     // in the group chat: their part, times, place, the fee and the set as scat, without an account.
     J('inv-one-gig', 'invaller', 'rare', 'phone', 'Asked for one gig: from "kun je op 14 maart?" to knowing what to play, when, where and for what fee', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 6, home: 'the personal brief link in the chat (/optreden/{token})',
       start: c.playerBrief || '/optreden/none', steps: [], goal: 'body:has(.fee) .song .sec .bar' }),
+    // S87 (A1 proposal 1F, R5): the week before the gig the stand-in opens the same link again; the page
+    // itself says on top what changed since the band sent it, with the day: no one has to tell them.
+    J('dep-set-gewijzigd', 'invaller', 'weekly', 'phone', 'The week before the gig: did the set or the times change since the band sent my link?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the personal brief link → Gewijzigd op {dag}: set, tijden on top',
+      start: c.playerBrief || '/optreden/none', steps: [], goal: see('Gewijzigd op', { sel: 'p.changed b' }) }),
     J('leider-player-brief', 'leider', 'monthly', 'phone', 'Send the stand-in for one gig everything they need: Briefing on the open part, then Delen', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2, home: 'the gig → Bezetting → Briefing → Delen',
       start: `/afspraak/${c.playerGig}`, steps: [tap('.plslot [data-a=brief][data-member="0"]')], goal: '#pbDlg[open] [data-b=share]' }),
     J('inv-confirm-gig', 'invaller', 'rare', 'phone', 'Tell the band I play that gig, from the link they sent (no account)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the personal brief link → Ik speel mee',
