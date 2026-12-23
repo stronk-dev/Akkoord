@@ -20,7 +20,8 @@
 // later builds that name something outside the app add their case here
 // (E26: a night's own page; E61: the place's name on the public agenda's card;
 // E58: the walk-in's invite for the next time, sent from the night list;
-// O20: the organiser's stop link, tapped twice or cut short; E98: the press kit's link).
+// O20: the organiser's stop link, tapped twice or cut short; E98: the press kit's link;
+// S39: a committee programme's slot, helpers and draaiboek links).
 // usage: node test/e2e/buiten.mjs <baseURL> <new band invite> <direct invite> <bin> <db> <mail dir>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -30,6 +31,7 @@ import { parseEml, brandProblems } from './eml.mjs';
 import { fake } from './live-rtc.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 import { checkCrewLinkOutside } from './crewbuiten.mjs';
+import { checkProgrammeOutside, makeProgramme, act } from './programmabuiten.mjs';
 import { CRAWLERS, IN_APP, fetchAs, metaTags, previewProblems, previewText, visibleText, leaks, icsLint, icsEvents, icsEntryProblems, icsText, mailHeaderProblems, mailLinks, SHARE_CAPTURE, shareLine, shareLineProblems, gap, openGaps } from './buiten-lib.mjs';
 
 const [BASE, INV, DIR, BIN, DB, MAILDIR] = process.argv.slice(2);
@@ -955,6 +957,28 @@ try {
       check(evs.length === 1 && icsText(evs[0].props.SUMMARY).includes('Wolvenband + gast') && icsText(evs[0].props.LOCATION).includes('Café De Kroon') && !!evs[0].props.DTEND,
         'one entry for the whole evening, named as the listing, at the venue, with an end', evs.map(e => icsText(e.props.SUMMARY)));
       G(evs.length === 1 && !icsEntryProblems(evs[0]).length, 'the venue entry has times with TZID and a URL back to the page', 'O10', evs[0] && icsEntryProblems(evs[0]));
+    }
+  }
+
+  // programma-plek, programma-helpen, programma-draaiboek (S39): a buurtfeest committee without an account
+  // sends a band its slot, the neighbourhood group the helpers link, the sound person the draaiboek.
+  {
+    const made = await makeProgramme(BASE, { kind: 'buurtfeest', title: 'Buurtfeest Lindeplein', day: ymd(new Date(Date.now() + 33 * 864e5)), start: '14:00', end: '18:00', place: 'Lindeplein',
+      town: 'Zwolle', region: 'zwolle', slots: 2, name: 'Ilse', org: 'Buurtcomité', phone: '06 3333 4444', share_contact: true, present: ['pa'] });
+    check(made.status === 201, 'a programme is made on a server without a Bemiddelaar', made);
+    if (made.status === 201) {
+      const key = { code: made.j.code, request: made.j.request };
+      let v = (await act(BASE, key, 'view')).j;
+      v = (await act(BASE, key, 'verdelen', { rev: v.rev, changeover: 15 })).j;
+      v = (await act(BASE, key, 'slot', { rev: v.rev, slot: { id: v.slots[1].id, fee: 35000 } })).j;
+      v = (await act(BASE, key, 'contact', { rev: v.rev, address: 'Lindeplein 4, bij de kerk' })).j;
+      v = (await act(BASE, key, 'task', { rev: v.rev, task: { label: 'Bar', start: '14:00', end: '16:00', places: 2 } })).j;
+      v = (await act(BASE, key, 'band', { rev: v.rev, slot: v.slots[0].id, how: 'uitgenodigd', band: 'De Fietsers' })).j;
+      const plek = '/avond/plek/' + v.slots.find(x => x.state === 'uitgenodigd').link;
+      const h = (await act(BASE, key, 'link', { kind: 'helpen' })).j.tokens.helpen, d = (await act(BASE, key, 'link', { kind: 'draaiboek' })).j.tokens.draaiboek;
+      const P = await newPage(BASE);
+      await checkProgrammeOutside(P, BASE, { plek, helpen: '/avond/helpen/' + h, draaiboek: '/avond/draaiboek/' + d },
+        { title: 'Buurtfeest Lindeplein', town: 'Zwolle', task: 'Bar', band: 'De Fietsers', name: 'Bert', helper: 'Femke', money: ['350'], never: ['06 3333 4444', 'Lindeplein 4', ...LYRIC, ...PRIVATE] }, process.env.E2E_SHOTS, 'programma');
     }
   }
 

@@ -2646,3 +2646,14 @@ web/src/app/today.ts             labelslang
 web/src/app/tiling.ts            labelslang
 web/src/app/setlists.ts          labelslang
 web/src/app/songs.ts             labelslang
+# ---- a committee's programme: /avond Programma maken, slot, helpers and draaiboek links (S39, J16) ----
+web/src/app/programma.ts        programma
+web/src/app/programmaplan.ts    programma bemiddeling
+web/src/app/programmaplan.test.ts NONE
+internal/server/programme.go    programma bemiddeling
+internal/server/programmepages.go programma buiten
+internal/store/programme.go     programma bemiddeling buiten
+internal/server/programme_test.go NONE
+internal/db/migrations/0255_programme.sql programma bemiddeling buiten
+test/e2e/programma.mjs          SELF
+test/e2e/programmabuiten.mjs    programma buiten

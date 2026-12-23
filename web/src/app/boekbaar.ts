@@ -14,11 +14,13 @@ import { icon } from './icons.ts';
 import { loadRegions, regionName } from './regions.ts';
 import { refreshProfileLinks } from './bandpage.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, labelled, euro, eveningDay, type EveningCard } from './afspraken.ts';
+import { inOrder, rowName, shifted, type Programme } from './programmaplan.ts';
 
 export interface BandAsk {
   request: number; kind: string; day: string; start: string; end: string; town: string; place?: string; indoor: boolean; guests: number; present: string[];
   for_fun: boolean; fee_low: number; fee_high: number; deadline: number; answer: string; note?: string; role?: string; again?: boolean; event?: number;
   state: 'open' | 'wacht' | 'gekozen' | 'reserve' | 'gesloten' | 'verwijderd' | 'verlopen'; card: boolean; wishes?: string[]; fee_state?: string;
+  programme?: string; // a committee's programme (S39): its name
 }
 interface Setting { use_profile?: boolean; on: boolean; kinds: string[]; region: string; wider: boolean; for_fun: boolean; min_fee: number; own_pa: number; set_length: string; contact: number; contact_phone: string }
 
@@ -30,6 +32,12 @@ const CSS = `
 .bkreq .state{font-weight:600;color:var(--accent-text)}
 .bkkinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:2px 10px}
 .bkkinds label{display:flex;gap:6px;align-items:center;min-height:34px}
+.bkprog{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;background:var(--card);margin-bottom:10px}
+.bkprog h4{margin:0;font-size:15px}.bkprog ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.bkprog li{display:grid;grid-template-columns:6.5em 1fr;gap:8px}.bkprog li.mine{font-weight:700}.bkprog time{font-variant-numeric:tabular-nums}
+.bkprog .was{display:block;font-size:12px;color:var(--mut);text-decoration:line-through;font-weight:400}
+.bkprog .chips{display:flex;flex-wrap:wrap;gap:6px}.bkprog .chips label{display:inline-flex;gap:6px;align-items:center;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:99px}
+.bkprog .late{font-weight:700;color:var(--accent-text)}
 ${CARD_CSS}`;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
@@ -48,7 +56,7 @@ export function askHtml(a: BandAsk, may: boolean): string {
     : a.state === 'verlopen' ? `<span class="state" data-purged>${uiText('firstday.expired')}</span>` : '';
   const ask = a.state === 'open' || a.again;
   return `<article class="bkreq" data-ask="${a.request}">
-    <h4>${icon('calendar')} ${uiText('uiScene.bemiddeling')} ${a.again ? uiText('uiScene.nogSteedsVrij') : uiText('uiScene.eenAvond')}</h4>
+    <h4>${icon('calendar')} ${a.programme ? `${uiText('prog.word')} · ${esc(a.programme)}` : `${uiText('uiScene.bemiddeling')} ${a.again ? uiText('uiScene.nogSteedsVrij') : uiText('uiScene.eenAvond')}`}</h4>
     <span><b>${esc(KIND[a.kind] ?? a.kind)} · ${esc(eveningDay(a.day))} · ${esc(a.start)}–${esc(a.end)}</b></span>
     <span>${esc(a.town)}${a.place ? ' · ' + esc(a.place) : ''} · ${a.indoor ? 'binnen' : 'buiten'} · ${a.guests} gasten</span>
     <span>${esc(fee)}</span><span>${esc(pa)}${a.present.length ? ' · er is: ' + esc(a.present.map(p => PRESENT[p] ?? p).join(', ')) : ''}</span>
@@ -80,13 +88,19 @@ export function bindAsks(box: HTMLElement, after: () => void) {
 /** The agreement card as a band sees it: all lines, its own to confirm. */
 export async function bandCard(slot: HTMLElement, id: number, after: () => void) {
   style();
-  const r = await api<{ card: EveningCard; may: boolean; band: number }>('GET', `/api/band/bemiddeling/${id}/card`, undefined, true);
+  const r = await api<{ card: EveningCard; may: boolean; band: number; programme?: Programme; brings_list?: string[] }>('GET', `/api/band/bemiddeling/${id}/card`, undefined, true);
   if (!slot.isConnected) return;
   if (!r.ok) { slot.innerHTML = `<p class="small">${uiText('uiScene.deAfsprakenZijnNietMeer')}</p>`; return }
-  const { card: c, may, band } = r.j;
+  const { card: c, may, band, programme: p } = r.j;
   if (Number(slot.querySelector<HTMLElement>('.afcard')?.dataset.rev ?? 0) > c.rev) return;
   const mine = (l: { party: string; band?: number }) => l.party === 'band' && l.band === band;
-  slot.innerHTML = cardHtml(c, { mine, canConfirm: l => may && mine(l) && !c.cancelled_at, cancellable: l => may && mine(l) && !c.cancelled_at, links: true });
+  slot.innerHTML = (p ? programmeBlock(p, c, band, may, r.j.brings_list ?? []) : '') + cardHtml(c, { mine, canConfirm: l => may && mine(l) && !c.cancelled_at, cancellable: l => may && mine(l) && !c.cancelled_at, links: true });
+  const bf = slot.querySelector<HTMLFormElement>('#bkBrings');
+  if (bf) bf.onchange = async () => {
+    const fd = new FormData(bf);
+    const x = await api('POST', `/api/band/bemiddeling/${id}/brings`, { brings: fd.getAll('brings').map(String), plot: !!fd.get('plot') }, true);
+    if (!x.ok) toast(uiText('firstsub.failed'), 5000, 'shake'); else toast(uiText('firstsub.saved'));
+  };
   const post = async (path: string, body: object) => {
     const x = await api('POST', `/api/band/bemiddeling/${id}/${path}`, body, true);
     if (!x.ok) toast(x.status === 409 ? uiText('uiScene.deAfsprakenZijnIntussenGewijzigd') : uiText('firstsub.failed'), 6000, 'shake');
@@ -104,6 +118,38 @@ export async function bandCard(slot: HTMLElement, id: number, after: () => void)
     }
     void post('afzeggen', { reason: slot.querySelector<HTMLInputElement>('[data-why]')?.value ?? '' });
   });
+}
+
+const BRING: Record<string, string> = { drumstel: 'bill.bringDrums', basversterker: 'bill.bringBassAmp', gitaarversterker: 'bill.bringGuitarAmp', pa: 'bill.bringPa', toetsen: 'bill.bringKeys', monitors: 'bill.bringMonitors', licht: 'bill.bringLight' };
+
+/** A committee's programme on the band's afspraak (S39): every row and
+ *  time, other bands' names once they said yes, never their money (the
+ *  server cuts it, ForBand), the uitloop on the day, and the band's own
+ *  Neemt mee chips and the stage-plot tick. */
+function programmeBlock(p: Programme, c: EveningCard, band: number, may: boolean, brings: string[]): string {
+  const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const tr = (k: string, x?: Record<string, string | number>) => uiText(k, x);
+  const rows = inOrder(p.slots, p.start);
+  const own = p.slots.find(s => s.mine);
+  const line = c.lines.find(l => l.party === 'band' && l.band === band);
+  const ownShift = own ? shifted(own, p, today, clock) : null;
+  const li = (r: Programme['slots'][number]) => {
+    const sh = shifted(r, p, today, clock);
+    const span = sh.start && sh.end ? `${sh.start}–${sh.end}` : sh.start || tr('prog.timeFollows');
+    return `<li class="${r.mine || (r.kind === 'soundcheck' && p.slots.find(x => x.id === r.for_slot)?.mine) ? 'mine' : ''}"><time>${esc(span)}${sh.moved ? `<span class="was">${esc([r.start, r.end].filter(Boolean).join('–'))}</span>` : ''}</time>
+      <span>${esc(rowName(r, p.slots, tr))}${r.kind === 'optreden' && r.state === 'bevestigd' ? ` · ${icon('check')}` : ''}${r.brings?.length && !r.mine ? `<span class="small"> · ${tr('prog.brings')}: ${esc(r.brings.map(b => tr(BRING[b] ?? b)).join(', '))}</span>` : ''}</span></li>`;
+  };
+  const mineBrings = line?.brings ?? own?.brings ?? [];
+  return `<section class="bkprog" id="bkProgramme"><h4>${icon('calendar')} ${tr('prog.bandH')} · ${esc(p.title)}</h4>
+    <p class="small">${esc(eveningDay(p.day))} · ${esc(p.start)}–${esc(p.end)} · ${esc([p.place, p.town].filter(Boolean).join(', '))}</p>
+    ${p.uitloop && ownShift?.moved ? `<p class="late" id="bkLate">${tr('prog.lateYou', { n: p.uitloop, time: ownShift.start })}</p>` : p.uitloop ? `<p class="late">${tr('prog.late', { n: p.uitloop })}</p>` : ''}
+    ${p.address ? `<p>${tr('prog.address')}: ${esc(p.address)}</p>` : ''}${p.name && p.phone ? `<p>${tr('prog.ask', { name: p.name, phone: p.phone })}</p>` : ''}
+    <ol>${rows.map(li).join('')}</ol>
+    ${line && may ? `<form id="bkBrings"><b>${tr('prog.brings')}</b><div class="chips">${brings.map(k => `<label><input type="checkbox" name="brings" value="${k}"${mineBrings.includes(k) ? ' checked' : ''}> ${tr(BRING[k] ?? k)}</label>`).join('')}</div>
+      <label class="check"><input type="checkbox" name="plot"${line.plot ? ' checked' : ''}> <span>${tr('prog.plotTick')}</span></label></form>`
+      : line && mineBrings.length ? `<p class="small">${tr('prog.brings')}: ${esc(mineBrings.map(b => tr(BRING[b] ?? b)).join(', '))}</p>` : ''}
+  </section>`;
 }
 
 /** Boekbaar is a setting. Requests appear on Vandaag, agreements on their gig. */
