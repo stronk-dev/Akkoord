@@ -433,7 +433,6 @@ function redraw() { if (isOpen) drawLines(false); drawPages() }
 // ---------- the evening's page: Band and Mijn kladblok, apart ----------
 interface Page { el: HTMLElement; key: string; lines: Line[] }
 const pages = new Set<Page>();
-const padClicks = new WeakMap<HTMLElement, (e: MouseEvent) => void>();
 const pageLine = (id: number) => { for (const p of pages) { const l = p.lines.find(x => x.id === id); if (l) return l } };
 const pageReplace = (x: Line) => { for (const p of pages) p.lines = p.lines.map(l => l.id === x.id ? x : l) };
 const dropPage = (id: number) => { for (const p of pages) p.lines = p.lines.filter(l => l.id !== id) };
@@ -445,20 +444,6 @@ export function mountPad(el: HTMLElement, key: string) {
   pages.add(page);
   el.classList.add('padPage');
   el.innerHTML = `<h3>${icon('pad')} ${esc(t('pad.title'))}</h3><p class="small">${esc(t('common.loading'))}</p>`;
-  // A delegate, not a control: the card itself does nothing on a click (no cursor, hover or
-  // keyboard of its own); its line buttons and Schrijven do, each a real button (W51 walk).
-  if (padClicks.has(el)) el.removeEventListener('click', padClicks.get(el)!);
-  const onClick = (e: MouseEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest('[data-pad-open]')) { void openPad(); return }
-    const li = target.closest<HTMLElement>('li[data-id]');
-    if (!li) return;
-    const id = +li.dataset.id!, act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-    if (!act) { if (target.closest('.padT')) { selected = selected === id ? 0 : id; drawPage(page) } return }
-    void lineAction(id, act, li);
-  };
-  padClicks.set(el, onClick);
-  el.addEventListener('click', onClick);
   void fillPage(page);
 }
 async function fillPage(page: Page) {
@@ -480,6 +465,16 @@ function drawPage(page: Page) {
     </div>
     <p class="small padNoTask">${esc(t('pad.noTask'))}</p>
     ${tonight ? `<button type="button" class="sm" data-pad-open>${icon('pad')} ${esc(t('pad.write'))}</button>` : ''}`;
+  // The card itself takes no clicks (no cursor, hover or keyboard of its own, W51 walk): each
+  // list of lines reads its own buttons, and Schrijven is a button of its own.
+  page.el.querySelector('[data-pad-open]')?.addEventListener('click', () => void openPad());
+  for (const ul of page.el.querySelectorAll<HTMLElement>('ul.padLines')) ul.addEventListener('click', e => {
+    const target = e.target as HTMLElement, li = target.closest<HTMLElement>('li[data-id]');
+    if (!li) return;
+    const id = +li.dataset.id!, act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (!act) { if (target.closest('.padT')) { selected = selected === id ? 0 : id; drawPage(page) } return }
+    void lineAction(id, act, li);
+  });
   const edit = page.el.querySelector<HTMLInputElement>('.padEdit input');
   if (edit) { edit.focus(); edit.select() }
 }
