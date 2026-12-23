@@ -286,7 +286,7 @@ func (s *Store) CanSee(ctx context.Context, ws int64, rec Recording, m int64) (b
 	return (!rec.ReleaseMaster || tier == TierLid) && rec.VisibleTo(m), nil
 }
 
-const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id, 0), coalesce(e.kind, ''),
+const recCols = `r.id, r.name, ` + recDaySQL + `, ` + recPartSQL + `, coalesce(r.event_id, 0), coalesce(e.kind, ''),
 	coalesce(r.setlist_id, e.setlist_id, 0), coalesce(r.setlist_id, 0), coalesce(l.name, ''),
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
 	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at,
@@ -637,6 +637,9 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording, requ
 			return Recording{}, err
 		}
 	}
+	if err := syncNights(ctx, tx, m.Workspace.ID, m.ID, nightRecordings.name); err != nil {
+		return Recording{}, err
+	}
 	rec, err := scanRecording(tx.QueryRowContext(ctx, `SELECT `+recCols+recFrom+` WHERE r.id=?`, id))
 	rec.Peaks = json.RawMessage(peaks)
 	if err != nil {
@@ -725,6 +728,13 @@ func (s *Store) UpdateRecording(ctx context.Context, ws, author, baseRev int64, 
 		return cur, ErrStale
 	}
 	if err := snapshotEdit(ctx, tx, ws, r.ID, author, false); err != nil {
+		return Recording{}, err
+	}
+	// Moved to another night: it gets that night.
+	if err := unpinNight(ctx, tx, nightRecordings, r.ID); err != nil {
+		return Recording{}, err
+	}
+	if err := syncNights(ctx, tx, ws, author, nightRecordings.name); err != nil {
 		return Recording{}, err
 	}
 	if err := tx.Commit(); err != nil {

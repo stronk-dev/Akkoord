@@ -96,9 +96,15 @@ func (s *Store) PadToday(ctx context.Context, m Member, day string) ([]PadNight,
 	return out, rows.Err()
 }
 
-const padSelect = `SELECT p.id, coalesce(e.day, p.day), coalesce(e.part, p.part), coalesce(p.event_id, 0), p.scope, p.body, p.taken_at,
+// padSelect reads a line at its night (an afspraak's night at the
+// afspraak's day); a line without a night at its appointment or its own day.
+const padSelect = `SELECT p.id, coalesce(g.day, e.day, p.day), coalesce(g.part, e.part, p.part),
+	CASE WHEN g.id IS NULL THEN coalesce(p.event_id, 0) ELSE coalesce(g.event_id, 0) END, p.scope, p.body, p.taken_at,
 	coalesce(m.display_name, p.author_label), coalesce(p.author_id, 0), p.edited_at IS NOT NULL
-	FROM pad_lines p LEFT JOIN events e ON e.id = p.event_id LEFT JOIN members m ON m.id = p.author_id`
+	FROM pad_lines p LEFT JOIN nights g ON g.id = p.night_id LEFT JOIN events e ON e.id = p.event_id LEFT JOIN members m ON m.id = p.author_id`
+
+// padAtNight: line p sits at night (?3 day, ?4 part, ?5 event).
+var padAtNight = atNightSQL("p", "p.part", "coalesce(p.event_id,0)", "?3", "?4", "?5")
 
 func scanPad(rows interface{ Scan(...any) error }, viewer int64) (PadLine, error) {
 	var l PadLine
@@ -116,11 +122,8 @@ func (s *Store) PadLines(ctx context.Context, m Member, n Night) (PadNight, []Pa
 	if err != nil {
 		return night, nil, err
 	}
-	where, args := `p.event_id = ?3`, []any{m.Workspace.ID, m.ID, night.Event}
-	if night.Event == 0 {
-		where, args = `p.event_id IS NULL AND p.day = ?3 AND p.part = ?4`, []any{m.Workspace.ID, m.ID, night.Day, night.Part}
-	}
-	rows, err := s.DB.QueryContext(ctx, padSelect+` WHERE `+padVisible+` AND `+where+` ORDER BY p.taken_at, p.id`, args...)
+	rows, err := s.DB.QueryContext(ctx, padSelect+` WHERE `+padVisible+` AND `+padAtNight+` ORDER BY p.taken_at, p.id`,
+		m.Workspace.ID, m.ID, night.Day, night.Part, night.Event)
 	if err != nil {
 		return night, nil, err
 	}
@@ -195,6 +198,9 @@ func (s *Store) AddPadLine(ctx context.Context, m Member, n Night, scope, body s
 		l, err := s.PadLineOf(ctx, m, id)
 		return l, false, err
 	}
+	if err := syncNights(ctx, s.DB, m.Workspace.ID, m.ID, nightPad.name); err != nil {
+		return PadLine{}, false, err
+	}
 	l, err := s.PadLineOf(ctx, m, id)
 	return l, true, err
 }
@@ -244,8 +250,7 @@ func (s *Store) DeletePadLine(ctx context.Context, m Member, id int64) (PadLine,
 // kladblok lines is still an evening to link, nightlink.go).
 func padSeen(ctx context.Context, q queryer, m Member, n Night) (bool, error) {
 	var ok bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pad_lines p LEFT JOIN events e ON e.id = p.event_id
-		WHERE `+padVisible+` AND coalesce(e.day, p.day)=?3 AND coalesce(e.part, p.part)=?4 AND coalesce(p.event_id, 0)=?5)`,
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pad_lines p WHERE `+padVisible+` AND `+padAtNight+`)`,
 		m.Workspace.ID, m.ID, n.Day, n.Part, n.Event).Scan(&ok)
 	return ok, err
 }

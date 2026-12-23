@@ -110,9 +110,9 @@ func (s *Store) UnderivedRecordings(ctx context.Context) ([]Underived, error) {
 // child recording of parent, uploaded by m.
 func (s *Store) CompleteShort(ctx context.Context, ws, parent, by int64, r Recording, install func(int64, string) error) (int64, error) {
 	return s.createRender(ctx, ws, r.Ext, func(tx *sql.Tx, id int64, token string) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO recordings(id,local_token,workspace_id, name, day, part, uploaded_by, ext, mime, size, received, state, duration,
+		res, err := tx.ExecContext(ctx, `INSERT INTO recordings(id,local_token,workspace_id, name, day, part, night_id, uploaded_by, ext, mime, size, received, state, duration,
 		parent_id, cuts_json, visibility, probed, created_at, updated_at, origin)
-		SELECT ?,?,workspace_id, name, day, part, ?, ?, ?, ?, ?, 'draft', ?, id, ?, 'private', 1, ?, ?, CASE WHEN kind = 'session' THEN origin ELSE 'repetitie' END FROM recordings WHERE workspace_id = ? AND id = ?`,
+		SELECT ?,?,workspace_id, name, day, part, night_id, ?, ?, ?, ?, ?, 'draft', ?, id, ?, 'private', 1, ?, ?, CASE WHEN kind = 'session' THEN origin ELSE 'repetitie' END FROM recordings WHERE workspace_id = ? AND id = ?`,
 			id, token, nullable(by), r.Ext, r.Mime, r.Size, r.Size, r.Duration, string(r.Cuts), now(), now(), ws, parent)
 		if err != nil {
 			return err

@@ -376,6 +376,9 @@ func (s *Store) reconcile(ctx context.Context, ws int64, e nightEvent, derived [
 			return nil, err
 		}
 		id, _ = res.LastInsertId()
+		if err := syncNights(ctx, tx, ws, 0, nightPlayed.name); err != nil {
+			return nil, err
+		}
 	case len(items) == 0:
 		if _, err := tx.ExecContext(ctx, `DELETE FROM played WHERE id = ?`, id); err != nil {
 			return nil, err

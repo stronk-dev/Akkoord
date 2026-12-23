@@ -118,10 +118,12 @@ const nightBalances = `
 
 // The shared part of the evening index and the Agenda recording marker.
 // Callers may further restrict the date range before closing the rec CTE.
+// A recording sits at its night's day and part (recDaySQL); the matched
+// loose rounds keep their own day, which a loose night never changes.
 var nightRecords = `
  matched AS MATERIALIZED (` + matchedRounds + `),
  rec AS (
-   SELECT r.id,r.day,coalesce(x.part,r.part,'') part,coalesce(r.event_id,x.ev,0) ev,
+   SELECT r.id,` + recDaySQL + ` day,coalesce(x.part,` + recPartSQL + `) part,coalesce(r.event_id,x.ev,0) ev,
           r.source_rev,r.source_id,r.visibility,r.state,r.chapters_json,r.name
    FROM recordings r LEFT JOIN matched x ON r.event_id IS NULL AND x.day=r.day AND x.raw=coalesce(r.part,'')
    WHERE r.workspace_id=?1 AND r.kind='session' AND r.parent_id IS NULL
@@ -134,7 +136,7 @@ func (s *Store) MarkRecorded(ctx context.Context, m Member, from, to string, eve
 	if !Full(m.Tier) || len(events) == 0 {
 		return nil
 	}
-	rows, err := s.DB.QueryContext(ctx, `WITH `+nightRecords+` AND r.day BETWEEN ?3 AND ?4)
+	rows, err := s.DB.QueryContext(ctx, `WITH `+nightRecords+` AND `+recDaySQL+` BETWEEN ?3 AND ?4)
 		SELECT DISTINCT ev FROM rec WHERE ev != 0 AND source_rev = 0`, m.Workspace.ID, m.ID, from, to)
 	if err != nil {
 		return err
@@ -167,19 +169,23 @@ var nightIndexSQL = `WITH` + nightBalances + `
    FROM rec GROUP BY day,part,ev
  ),
  album AS (
-   SELECT m.day,coalesce(x.part,m.part) part,coalesce(x.ev,m.event_id) ev,sum(m.kind='photo') photos,sum(m.kind='video') videos
-   FROM media m LEFT JOIN matched x ON m.event_id=0 AND x.day=m.day AND x.raw=m.part
+   SELECT coalesce(g.day,m.day) day,coalesce(x.part,g.part,m.part) part,
+          coalesce(x.ev,CASE WHEN g.id IS NULL THEN m.event_id ELSE coalesce(g.event_id,0) END) ev,sum(m.kind='photo') photos,sum(m.kind='video') videos
+   FROM media m LEFT JOIN nights g ON g.id=m.night_id LEFT JOIN matched x ON m.event_id=0 AND x.day=m.day AND x.raw=m.part
    WHERE m.workspace_id=?1 AND m.day!='' AND (m.uploader_id=?2 OR (m.shared_at>0 AND m.state='ready' AND m.warn=''))
    GROUP BY 1,2,3
  ),
  -- The kladblok (pad.go): only lines this viewer may read; a loose evening
  -- with lines is a night too. Its text is searched, never shown here.
  pad AS (
-   SELECT coalesce(e.day,p.day) day,coalesce(e.part,p.part) part,coalesce(p.event_id,0) ev,count(*) lines,group_concat(p.body,char(10)) bodies
-   FROM pad_lines p LEFT JOIN events e ON e.id=p.event_id
+   SELECT coalesce(g.day,e.day,p.day) day,coalesce(g.part,e.part,p.part) part,
+          CASE WHEN g.id IS NULL THEN coalesce(p.event_id,0) ELSE coalesce(g.event_id,0) END ev,count(*) lines,group_concat(p.body,char(10)) bodies
+   FROM pad_lines p LEFT JOIN nights g ON g.id=p.night_id LEFT JOIN events e ON e.id=p.event_id
    WHERE ?17 AND p.workspace_id=?1 AND (p.scope='band' OR p.author_id=?2) GROUP BY 1,2,3
  ),
- nights AS (
+ -- Every evening the index lists (not the nights table: the planned dates
+ -- without content count too).
+ evenings AS (
    SELECT day,part,id ev FROM events WHERE workspace_id=?1 AND state!='geschrapt'
    UNION SELECT day,part,ev FROM audio
    UNION SELECT day,part,ev FROM album
@@ -212,9 +218,11 @@ var nightIndexSQL = `WITH` + nightBalances + `
    GROUP BY ev
  ),
  logged AS (
-   SELECT p.event_id ev,count(i.pos) plays
-   FROM played p LEFT JOIN played_songs i ON i.played_id=p.id
-   WHERE p.workspace_id=?1 AND p.auto=0 AND p.event_id IS NOT NULL GROUP BY p.event_id
+   SELECT ev,sum(plays) plays FROM (
+     SELECT CASE WHEN p.night_id IS NULL THEN p.event_id ELSE (SELECT g.event_id FROM nights g WHERE g.id=p.night_id) END ev,count(i.pos) plays
+     FROM played p LEFT JOIN played_songs i ON i.played_id=p.id
+     WHERE p.workspace_id=?1 AND p.auto=0 GROUP BY p.id
+   ) WHERE ev IS NOT NULL GROUP BY ev
  ),
  agenda AS (
    SELECT a.event_id ev,sum(NOT coalesce(i.value->>'done',0) AND NOT coalesce(i.value->>'moved',0)) unfinished
@@ -266,7 +274,7 @@ var nightIndexSQL = `WITH` + nightBalances + `
           n.ev!=0 AND (n.day>?4 OR (n.day=?4 AND (n.part!='middag' OR ?5<18))) upcoming,
           coalesce(s.titles,'') titles,coalesce(p.names,'') names,coalesce(a.matches,0) recording_match,
           coalesce(k.lines,0) pad,coalesce(k.bodies,'') pad_text
-   FROM nights n
+   FROM evenings n
    LEFT JOIN pad k USING(day,part,ev)
    LEFT JOIN audio a USING(day,part,ev)
    LEFT JOIN album m USING(day,part,ev)
@@ -287,7 +295,7 @@ var nightIndexSQL = `WITH` + nightBalances + `
    FROM summary
    WHERE (?6='' OR recording_match OR instr(lower(day||' '||part||' '||kind||' '||title||' '||place||' '||titles||' '||names||' '||pad_text),lower(?6)))
      AND instr(lower(titles),lower(?7)) AND instr(lower(place),lower(?8)) AND instr(lower(names),lower(?9))
-     AND (NOT ?12 OR (day=?13 AND part=?14 AND ev=?15))
+     AND (NOT ?12 OR (ev=?15 AND (?15!=0 OR (day=?13 AND part=?14))))
  ),
  future AS (
    SELECT * FROM filtered WHERE upcoming
