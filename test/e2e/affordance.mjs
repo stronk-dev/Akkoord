@@ -48,12 +48,15 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // Each entry: a selector, which checks it skips, and why.
 const ALLOW = [
   ['.pmonth .pday, .pmonth [data-day], #vPlan .pmgrid [data-day]', 'all', 'the planner month grid is redesigned in G24 (S45 lists it as a finding; G24 owns its affordance)'],
+  ['#rCanvas, #rCl', 'hover,focus', 'the take\'s waveform and comment lane are scrub surfaces: the pointer answers and a tint would hide the wave; the keyboard seeks with the arrow keys on the take page and adds a comment at the playhead'],
   ['.verloop .vlb', 'hover', 'a block of the set\'s tempo curve: its width is the song\'s length; it answers with a tip, not a tint'],
 ];
 
 // The marker icons: their paths, from icons.ts (dots, down, right, up, left).
 const ICONS = readFileSync(join(HERE, '../../web/src/app/icons.ts'), 'utf8');
-const MARKS = ['dots', 'down', 'right', 'up'].map(n => (new RegExp(`\\n  ${n}: *'([^']*)'`).exec(ICONS) || [])[1]).filter(Boolean);
+// The browser serialises <circle …/> as <circle …></circle>: compare the first element's attributes.
+const MARKS = ['dots', 'down', 'right', 'up'].map(n => (new RegExp(`\\n  ${n}: *'<\\w+ ([^>]*?) ?/?>`).exec(ICONS) || [])[1]).filter(Boolean);
+if (MARKS.length !== 4) throw Error('affordance: the marker icons were not found in icons.ts');
 
 const WATCH = `(()=>{const W=new WeakSet();Object.defineProperty(window,'__akTap',{value:W});const o=EventTarget.prototype.addEventListener;
 EventTarget.prototype.addEventListener=function(t,f,x){if(this instanceof Element&&/^(click|pointerup|pointerdown|mousedown|mouseup|dblclick)$/.test(t))W.add(this);return o.call(this,t,f,x)}})()`;
@@ -86,9 +89,10 @@ const COLLECT = `
     if (el.disabled || el.getAttribute('aria-disabled')==='true') continue;
     const own = el.matches(SEL);
     const r = el.getBoundingClientRect();
-    // A delegate: a handler on a container that holds other controls and is no control itself.
-    if (!own && el.querySelector(SEL) && (r.width*r.height > area*0.12 || el.querySelectorAll(SEL).length > 2)) continue;
-    // A link inside a sentence answers as a link (underline, colour): the browser's own affordance.
+    // A delegate: a handler on a container that holds controls of its own (a list reading
+    // e.target.closest(...), a wrapper around one button) and is no control itself; or a large
+    // surface such as the song sheet, whose own parts are the targets.
+    if (!own && (el.querySelector(SEL) || r.width*r.height > area*0.25)) continue;
     const cs = getComputedStyle(el);
     const allow = ALLOW.find(a => el.matches(a[0]));
     if (allow?.[1] === 'all') { rows.push({ path: path(el), label: label(el), allowed: allow[0] }); continue }
@@ -101,7 +105,11 @@ const COLLECT = `
     const menu = (hp && hp!=='false' && hp!=='dialog') || el.matches('summary');
     const i = rows.length;
     el.dataset.s45i = String(i);
-    rows.push({ i, path: path(el), label: label(el), tag: el.localName, own, cursor: cs.cursor, focusable: el.tabIndex >= 0 || el.matches('summary,a[href],button'), menu, marker, allowed: allow?.[0] ?? '', allowSkip: allow?.[1] ?? '', w: Math.round(r.width), h: Math.round(r.height) });
+    // A label around a check box or radio: the box inside takes the focus and shows the ring.
+    const box = el.matches('label') ? el.querySelector('input') : null;
+    // The current tab, the chosen segment: tapping it again changes nothing, so it needs no hover.
+    const current = el.matches('[aria-current]:not([aria-current=false]),[aria-selected=true],[aria-pressed=true],.on');
+    rows.push({ i, path: path(el), label: label(el), tag: el.localName, own, cursor: cs.cursor, focusable: box ? box.tabIndex >= 0 && !box.disabled : el.tabIndex >= 0 || el.matches('summary,a[href],button'), viaBox: !!box, current, menu, marker, allowed: allow?.[0] ?? '', allowSkip: allow?.[1] ?? '', w: Math.round(r.width), h: Math.round(r.height) });
   }
   return rows.filter(r => r.i !== undefined);
 `;
@@ -158,15 +166,15 @@ async function probe(p, name, path, rows, ready) {
 }
 
 function report(name, rows) {
-  const skip = (r, c) => r.allowed && (r.allowSkip === 'all' || r.allowSkip === c);
+  const skip = (r, c) => r.allowed && (r.allowSkip === 'all' || r.allowSkip.split(',').includes(c));
   const bad = [];
   for (const r of rows) {
     if (r.allowSkip === 'all') continue;
     const miss = [];
     if (!skip(r, 'cursor') && /^(auto|default|text)$/.test(r.cursor)) miss.push('cursor');
-    if (!skip(r, 'hover') && r.hover === false) miss.push('hover');
+    if (!skip(r, 'hover') && r.hover === false && !r.current) miss.push('hover');
     if (!skip(r, 'focus') && !r.focusable) miss.push('keyboard');
-    else if (!skip(r, 'focus') && r.ring === false) miss.push('focus');
+    else if (!skip(r, 'focus') && r.ring === false && !r.viaBox) miss.push('focus');
     if (!skip(r, 'marker') && (r.menu || r.opens === 'menu') && !r.marker) miss.push('marker');
     if (miss.length) bad.push({ ...r, miss });
   }
