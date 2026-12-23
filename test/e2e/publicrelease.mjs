@@ -281,7 +281,7 @@ try {
   await V.size(1280, 900);
   // Every part ticked, with a bio, a group photo, a logo and a stage plot: the full kit, reachable to its end.
   await A.ev(`const H={'Content-Type':'application/json','X-Akkoord':'1'};
-    await fetch('/api/band',{method:'PATCH',headers:H,body:JSON.stringify({bio:'Wij spelen eigen liedjes over de nacht en de stad.\nVier mensen, akoestisch en elektrisch.'})});
+    await fetch('/api/band',{method:'PATCH',headers:H,body:JSON.stringify({bio:'Wij spelen eigen liedjes over de nacht en de stad. Vier mensen, akoestisch en elektrisch.'})});
     const c=document.createElement('canvas');c.width=640;c.height=480;const g=c.getContext('2d');g.fillStyle='#3a6b5e';g.fillRect(0,0,640,480);g.fillStyle='#ffc071';g.beginPath();g.arc(320,240,150,0,7);g.fill();
     const jpg=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
     await fetch('/api/band/photo',{method:'PUT',headers:{'Content-Type':'image/jpeg','X-Akkoord':'1'},body:jpg});
