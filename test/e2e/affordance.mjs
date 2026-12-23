@@ -25,7 +25,9 @@
 //     :focus-visible forced it shows a ring or another visible change;
 //   - marker: a control that opens a menu (aria-haspopup, or a click opens the
 //     shared menu .pop.ctx: probed with every mutating request blocked and
-//     destructive labels skipped) shows ⋯, a chevron (› ▾) or a caret.
+//     destructive labels skipped) shows ⋯, a chevron (› ▾) or a caret; at 390 with touch,
+//     every control that declares a menu (aria-haspopup) does too (a phone shows openers a
+//     desk hides), except the top bar next to Samen, which has no room (PHONE_ALLOW).
 //
 // Allowlist (documented, kept small): ALLOW below, a selector and a reason each.
 // AFFORD_REPORT=1 prints every finding as `info` instead of FAIL (the scan).
@@ -207,6 +209,24 @@ async function shots(p, name, path, ready) {
   await p.send('Emulation.setEmulatedMedia', { features: DESK });
   await p.go(path); await p.until(ready, 9000);
 }
+// A phone shows menu openers a desk hides (Overleg's +): at 390 with touch, every control that
+// declares a menu (aria-haspopup) carries a marker. Next to Samen at ≤ 600 px the top bar has no room
+// for one, as the band chip's chevron (app.html): those four are the exception.
+const PHONE_ALLOW = 'body>.top :is(#bandBtn,#samen,#here,#whoBtn)';
+async function phoneMarkers(p, name, path, ready) {
+  await p.size(390, 844);
+  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] });
+  await p.go(path); await p.until(ready, 9000); await sleep(300);
+  const rows = (await p.ev(COLLECT)).filter(r => r.i !== undefined && r.menu && r.tag !== 'summary');
+  const top = await p.ev(`return document.getElementById('samen')?.offsetWidth ? [...document.querySelectorAll(${JSON.stringify(PHONE_ALLOW)})].map(e=>e.dataset.s45i) : []`);
+  const bad = rows.filter(r => !r.marker && !(r.allowSkip || '').split(',').includes('marker') && !top.includes(String(r.i)));
+  for (const r of bad) check(false, `${name} at 390: ${r.path} “${r.label}” opens a menu without a marker`);
+  check(REPORT || bad.length === 0, `${name} at 390: every menu opener carries a marker (${rows.length} openers, ${bad.length} without)`);
+  await p.size(1440, 900);
+  await p.send('Emulation.setEmulatedMedia', { features: DESK });
+  return { openers: rows.length, bad };
+}
+
 // For the visual review: one control per page shown under a forced :hover, light and dark at 1440.
 const HOVER = { Vandaag: '#jdAccount a.jdrow', Liedjes: '#sAdd', Liedje: '#sStage', Setlijst: '#lItems button.hd', Agenda: '#agList a.agset', Opnames: '#rNew', Take: '#rPlay', Band: '#bReady>a', 'Ik → Instellingen': '#ntDevices', Hulp: '.hulpplace>summary', Beheer: '#admSetup summary', Landing: '#lndInvite', Bandpagina: '#login', Privacy: 'header nav a' };
 async function hoverShots(p, name) {
@@ -258,6 +278,7 @@ async function walk(p, pages, all) {
       await hoverShots(p, name);
       if (!then) { const n = errors.length; p.block = true; try { await probe(p, name, path, rows, ready) } finally { p.block = false; errors.length = n } } // a blocked request may log an error: not the page's
       all[name] = { path, rows, bad: report(name, rows) };
+      if (!then) all[name].phone = await phoneMarkers(p, name, path, ready);
     } catch (e) {
       check(false, `${name}: the walk broke: ${e.message.slice(0, 200)}`);
       all[name] = { path, error: e.message, rows: [], bad: [] };
