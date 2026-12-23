@@ -94,6 +94,8 @@ const JOBS = {
   bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.db] },
   invaldatum:      { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
   compleet:       { est: 10,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1), c.db] },
+  // The planner's month and list (G24): the whole cell a target, faces, the filter bar kept per band, Delen from it.
+  plannerfilter:  { est: 40,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1)] },
   wideobjects:    { est: 155, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   keyboard:       { est: 25, setup: c => [c.newBand('Toetsband'), c.direct(1), c.bin, c.db] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
@@ -170,7 +172,9 @@ const JOBS = {
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
   // Datum prikken with one group link (G18): Jo organises, Pim and Noor are lids.
-  prik:           { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
+  prik:           { est: 50,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
+  // The same group link for a date, a gig offer and a vote (G22): Jo shares, Pim and Noor are lids.
+  groepslink:     { est: 45,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
   availability:   { est: 39,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
   // Small media limits (8 MB a file; the band's quota through an admin plan in
   // the script) and a separate media host (-media-url: localhost, the app 127.0.0.1).
@@ -220,6 +224,8 @@ const JOBS = {
   sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   contrast:       { est: 90,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
+  // Everything tappable looks tappable at a desk (S45): cursor, hover, focus and the menu marker, every page.
+  affordance:     { est: 300, timeout: 1200, env: () => ({ TZ: 'Europe/Amsterdam' }), server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   targets:        { est: 60,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   // What each tier's pages ask in the background (no ffmpeg: recordings without server waveform levels).
   achtergrond:    { est: 240, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },

@@ -1,4 +1,5 @@
 import { manageSeats } from './crewseats.ts';
+import { bandReadonly } from './bandgate.ts';
 import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Band: the band as a whole (UX §4ad, U40d). Header (logo, name, bio) and tabs:
 //   /band                    Overzicht    tiles (bandoverzicht.ts): Klaar voor {dag}?, Leden (the faces), Dit jaar,
@@ -399,7 +400,7 @@ function header(me: NonNullable<typeof app.me>) {
   const land = tab === 'overzicht';
   return `<header class="bhead${land ? '' : ' bsub'}">${bandLogo(b, 88)}<div class="bhtext">
       <h2 id="bName">${esc(b.name)}</h2>
-      ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">${uiText('uiBand.nogGeenBeschrijving')} ${tab === 'bandpagina' ? '' : `<a href="/band/bandpagina#overdeband">${uiText('uiBand.schrijfErEen')}</a>`}</p>`}
+      ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">${uiText('uiBand.nogGeenBeschrijving')} ${tab === 'bandpagina' ? '' : `<a href="/band/bandpagina#overdeband" data-write>${uiText('uiBand.schrijfErEen')}</a>`}</p>`}
       <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
       ${playersLine() ? `<span class="small" id="bCount">${playersLine()}</span>` : ''}
     </div></header>
@@ -811,6 +812,7 @@ let cardOf = 0; // the member whose card is open
 function memberActions(m: Member): CtxItem[] {
   const me = m.id === app.me?.id, lid = may('beheer');
   const out: CtxItem[] = me ? [{ label: uiText('uiBand.mijnProfielEnRollenBewerken'), icon: 'pencil', run: () => nav('/ik/profiel') }] : [];
+  if (bandReadonly()) return out; // read-only band (S47): every action below is a band change the server refuses
   // An unclaimed seat (V12): a lid hands one person its link; nobody to message or reclaim yet.
   if (m.seat && lid && !m.memoriam) out.push({ label: uiText('seat.claimAction'), icon: 'link', hint: uiText('seat.claimHint'), run: () => void startSeatClaim(m, () => void refreshMembers(true)) });
   if (!me && lid && !m.memoriam && (m.tier??'lid')==='lid') out.push({label:uiText('set.roles'),icon:'pencil',run:async()=>{
@@ -957,8 +959,8 @@ export function initBand() {
       { label: uiText('uiBand.naamKopieren'), icon: 'copy', run: async () => toast(await copy(m.name) ? uiText('uiBand.naamGekopieerd') : uiText('uiBand.kopierenLukteNiet')) },
       '-',
       ...memberActions(m),
-      ...(!me && may('beheer') && !m.memoriam && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: uiText('socialMsg.assign', {role:TIER_NAME[t].toLowerCase()}), icon: 'users', hint: TIER_HINT[t], run: () => setTier(m.id, t) })) : []),
-      ...(canRemove(m) ? [{ label: uiText('uiBand.uitDeBandHalen2'), icon: 'x', danger: true, hint: uiText('uiBand.daarnaBevestigenInDeKaart'), run: () => {
+      ...(!me && may('beheer') && !bandReadonly() && !m.memoriam && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: uiText('socialMsg.assign', {role:TIER_NAME[t].toLowerCase()}), icon: 'users', hint: TIER_HINT[t], run: () => setTier(m.id, t) })) : []),
+      ...(canRemove(m) && !bandReadonly() ? [{ label: uiText('uiBand.uitDeBandHalen2'), icon: 'x', danger: true, hint: uiText('uiBand.daarnaBevestigenInDeKaart'), run: () => {
         memberPanel(m);
         const rm = document.querySelector<HTMLElement>(`#inspB [data-rm="${m.id}"]`);
         if (rm) { removeMember(rm); rm.focus() }

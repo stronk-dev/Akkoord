@@ -1,12 +1,14 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +25,8 @@ import (
 //	GET    /api/setlists/{id}/lesbrief        the setlist's links and the teacher's own recordings (lid)
 //	POST   /api/setlists/{id}/lesbrief        {times, place, scat, days, takes:[{recording, kind}], consent} → {ref, path, url, expires}
 //	PUT    /api/setlists/{id}/lesbrief/{ref}  {grips} Lesbrief bijwerken: lesson-key grips
+//	PUT    /api/setlists/{id}/lesbrief/{ref}/oefenen  {for, rev, practice, takes?, consent} the practice list (H21)
+//	POST   /api/setlists/{id}/lesbrief/voorbeeld      {…as POST, ref?} → {html}: Zo zien leerlingen het
 //	DELETE /api/setlists/{id}/lesbrief/{ref}  revoke
 //	GET    /lesbrief/{token}                  public page, rate limited
 //	GET    /lesbrief/{token}/opname/{n}       the n-th recording on it
@@ -35,6 +39,15 @@ import (
 // pupil names, the setlist's name or notes, recording names or photos.
 // Recordings of the lesson need the teacher's confirmation of the parents'
 // consent, kept with who ticked it and when.
+//
+// The practice list (H21, design H20): for the next lesson, assignments of
+// fixed choices (a position of the setlist, a section the chart shows, an
+// instrument, repetitions, a practice tempo) and one of the link's own
+// recordings to play along with. Never free text, pupil data or attendance.
+// When the setlist no longer has an assignment's song, version or key at its
+// position, or its section, the page hides it and the panel asks the teacher
+// to check the list; a list for a lesson day that has passed is shown as that
+// day's, never as the next lesson's.
 
 const (
 	lessonDaysDefault = 90
@@ -49,6 +62,167 @@ type lessonReq struct {
 	Takes   []store.LessonTake `json:"takes"`
 	Consent bool               `json:"consent"`
 	Grips   []lessonGripSet    `json:"grips"` // lesson-key grips of transposed songs
+	// The practice list (H21): the lesson day ("" for the next lesson), the
+	// setlist revision the teacher looked at, and the assignments.
+	For       string          `json:"for"`
+	Rev       int64           `json:"rev"`
+	Practice  []lessonTaskReq `json:"practice"`
+	Ref       string          `json:"ref,omitempty"` // preview of an existing link
+	KeepTakes bool            `json:"keep_takes,omitempty"`
+}
+
+// lessonTaskReq: one assignment as the panel sends it; the server adds the
+// song, version and transpose of the setlist's item at that position.
+type lessonTaskReq struct {
+	Item       int    `json:"item"`
+	Section    string `json:"section"`
+	Instrument string `json:"instrument"`
+	Reps       int    `json:"reps"`
+	BPM        int    `json:"bpm"`
+	Take       int64  `json:"take"` // a recording on the link
+}
+
+const lessonMaxTasks = 12
+
+// lessonItem: a song position of the setlist as the page shows it.
+type lessonItem struct {
+	Item      int      `json:"item"` // index in the setlist's items
+	N         int      `json:"n"`    // its number on the page
+	Song      int64    `json:"song"`
+	Version   int64    `json:"version,omitempty"`
+	Transpose int      `json:"transpose,omitempty"`
+	Title     string   `json:"title"`
+	Key       string   `json:"key,omitempty"`
+	Tempo     int      `json:"tempo,omitempty"`
+	Sections  []string `json:"sections"` // the chart's section names
+	doc       store.SongDoc
+	set       SetItem
+}
+
+// lessonItems: the setlist's songs in order, as the page builds them.
+func (s *server) lessonItems(ctx context.Context, ws int64, sl store.Setlist) []lessonItem {
+	var body setBody
+	json.Unmarshal(sl.Body, &body)
+	var out []lessonItem
+	for i, it := range body.Items {
+		if it.Song == 0 {
+			continue
+		}
+		d, err := s.st.Song(ctx, ws, it.Song)
+		if err != nil || d.VersionOf != 0 {
+			continue
+		}
+		if it.Version != 0 {
+			if x, err := s.st.Song(ctx, ws, it.Version); err == nil && x.VersionOf == it.Song {
+				d = x
+			}
+		}
+		x := lessonItem{Item: i, N: len(out) + 1, Song: it.Song, Version: it.Version, Transpose: it.Transpose, Title: d.Title,
+			Key: scat.TransposeKey(d.Key, it.Transpose), Tempo: songTempo(d.Body), Sections: chartSections(scat.Chart(d.Body)), doc: d, set: it}
+		if it.BPM != nil {
+			x.Tempo = *it.BPM
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// chartSections: the section names of a chart, once each, in order.
+func chartSections(chart string) []string {
+	out, seen := []string{}, map[string]bool{}
+	for _, l := range strings.Split(chart, "\n") {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+			if n := strings.Trim(t, "[]"); n != "" && !seen[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// lessonTaskItem: the setlist item an assignment still fits, or nil when the
+// setlist changed under it (another song, version or key at that position,
+// or the section is gone).
+func lessonTaskItem(t store.LessonTask, items []lessonItem) *lessonItem {
+	for i := range items {
+		x := &items[i]
+		if x.Item != t.Item {
+			continue
+		}
+		if x.Song != t.Song || x.Version != t.Version || x.Transpose != t.Transpose {
+			return nil
+		}
+		if t.Section != "" && !slices.Contains(x.Sections, t.Section) {
+			return nil
+		}
+		return x
+	}
+	return nil
+}
+
+// lessonTasks checks the panel's assignments against the setlist as it is
+// now and takes the song, version and transpose from it.
+func lessonTasks(req []lessonTaskReq, items []lessonItem) ([]store.LessonTask, string) {
+	if len(req) > lessonMaxTasks {
+		return nil, "too many assignments (max 12)"
+	}
+	out := []store.LessonTask{}
+	for _, t := range req {
+		var x *lessonItem
+		for i := range items {
+			if items[i].Item == t.Item {
+				x = &items[i]
+			}
+		}
+		if x == nil {
+			return nil, "no song at that position"
+		}
+		if t.Section != "" && !slices.Contains(x.Sections, t.Section) {
+			return nil, "no such section"
+		}
+		if _, ok := instruments.ByID(t.Instrument); t.Instrument != "" && !ok {
+			return nil, "unknown instrument"
+		}
+		if t.Reps < 0 || t.Reps > 20 || t.BPM != 0 && (t.BPM < 30 || t.BPM > 300) {
+			return nil, "repetitions or tempo out of range"
+		}
+		out = append(out, store.LessonTask{Item: x.Item, Song: x.Song, Version: x.Version, Transpose: x.Transpose, Section: t.Section,
+			Instrument: t.Instrument, Reps: t.Reps, BPM: t.BPM, Take: t.Take})
+	}
+	return out, ""
+}
+
+// lessonDays: the confirmed planner dates of the setlist from today on, at
+// most until the link's end (until: "" for no end).
+func (s *server) lessonDays(ctx context.Context, ws, setlist int64, until string) []lessonDate {
+	today := time.Now().Format("2006-01-02")
+	var out []lessonDate
+	evs, err := s.st.AllEvents(ctx, ws, today)
+	if err != nil {
+		return nil
+	}
+	for _, e := range evs {
+		if e.Setlist == setlist && e.State == "bevestigd" && e.Day >= today && (until == "" || e.Day <= until) && len(out) < 12 {
+			out = append(out, lessonDate{ISO: e.Day, Day: nlDate(e.Day), Kind: e.Kind, Start: e.Start, Place: e.Place})
+		}
+	}
+	return out
+}
+
+// lessonFor checks the lesson day of a practice list: "" (the next lesson)
+// or one of the setlist's confirmed dates.
+func lessonFor(day string, days []lessonDate) bool {
+	if day == "" {
+		return true
+	}
+	for _, d := range days {
+		if d.ISO == day {
+			return true
+		}
+	}
+	return false
 }
 
 // lessonTakeOut: a recording the teacher may put on a Lesbrief (own, complete).
@@ -66,7 +240,8 @@ func (s *server) lessonBriefs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if _, err := s.st.Setlist(r.Context(), m.Workspace.ID, id); err != nil {
+	sl, err := s.st.Setlist(r.Context(), m.Workspace.ID, id)
+	if err != nil {
 		setlistErr(w, err)
 		return
 	}
@@ -75,8 +250,15 @@ func (s *server) lessonBriefs(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	items := s.lessonItems(r.Context(), m.Workspace.ID, sl)
 	for i := range ls {
 		ls[i].Own = ls[i].ByMember == m.ID // a coach changes and withdraws only these (lessonOwner)
+		ls[i].Mine = ls[i].Own             // only the maker adds recordings
+		for _, t := range ls[i].Practice {
+			if lessonTaskItem(t, items) == nil {
+				ls[i].Check = true
+			}
+		}
 	}
 	takes := []lessonTakeOut{}
 	if s.recDir != "" {
@@ -91,7 +273,20 @@ func (s *server) lessonBriefs(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"links": ls, "takes": takes, "now": time.Now().Unix()})
+	type dayOut struct {
+		Day   string `json:"day"`
+		Kind  string `json:"kind"`
+		Start string `json:"start,omitempty"`
+	}
+	days := []dayOut{}
+	for _, d := range s.lessonDays(r.Context(), m.Workspace.ID, id, "") {
+		days = append(days, dayOut{d.ISO, d.Kind, d.Start})
+	}
+	if items == nil {
+		items = []lessonItem{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"links": ls, "takes": takes, "now": time.Now().Unix(), "me": m.ID,
+		"rev": sl.Rev, "items": items, "days": days})
 }
 
 // lessonOwner: a coach changes and withdraws only the Lesbrief links they
@@ -139,8 +334,17 @@ func (s *server) createLessonBrief(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	exp := lessonExpiry(time.Now(), req.Days)
 	b := store.LessonBrief{Setlist: id, Times: cleanName(req.Times, 120), Place: cleanName(req.Place, 120), Scat: req.Scat, Expires: exp.Unix(), Takes: req.Takes, Grips: grips}
+	if len(req.Practice) > 0 || req.For != "" {
+		var ok bool
+		if b.Practice, b.For, b.PracticeRev, ok = s.lessonPractice(w, r, id, req, b.Expires); !ok {
+			return
+		}
+	}
 	tok, ref, err := s.st.NewLessonBrief(r.Context(), m, b, req.Consent)
 	switch {
+	case errors.Is(err, store.ErrBadTask):
+		writeErr(w, http.StatusBadRequest, "the practice take is not on this link")
+		return
 	case errors.Is(err, store.ErrNotOwnTake):
 		writeErr(w, http.StatusBadRequest, "only your own complete recordings")
 		return
@@ -157,6 +361,173 @@ func (s *server) createLessonBrief(w http.ResponseWriter, r *http.Request) {
 	}
 	path := "/lesbrief/" + tok
 	writeJSON(w, http.StatusCreated, map[string]any{"ref": ref, "path": path, "url": scheme + "://" + r.Host + path, "expires": b.Expires})
+}
+
+// lessonPractice checks a practice list against the setlist as it is now;
+// false after answering. A list made on an older revision of the setlist
+// must be looked at again (409).
+func (s *server) lessonPractice(w http.ResponseWriter, r *http.Request, setlist int64, req lessonReq, expires int64) ([]store.LessonTask, string, int64, bool) {
+	ws := member(r).Workspace.ID
+	sl, err := s.st.Setlist(r.Context(), ws, setlist)
+	if err != nil {
+		setlistErr(w, err)
+		return nil, "", 0, false
+	}
+	if req.Rev != sl.Rev {
+		writeErr(w, http.StatusConflict, "the setlist changed: check the practice list again")
+		return nil, "", 0, false
+	}
+	tasks, msg := lessonTasks(req.Practice, s.lessonItems(r.Context(), ws, sl))
+	if msg == "" && !lessonFor(req.For, s.lessonDays(r.Context(), ws, setlist, time.Unix(expires, 0).Format("2006-01-02"))) {
+		msg = "the lesson day is not a confirmed date of this setlist"
+	}
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return nil, "", 0, false
+	}
+	return tasks, req.For, sl.Rev, true
+}
+
+// putLessonPractice changes an existing link's practice list and, when
+// takes are sent, its recordings (H21). Only after the teacher chose to:
+// links keep what they carried until then.
+func (s *server) putLessonPractice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		lessonReq
+		Takes *[]store.LessonTake `json:"takes"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	ref := r.PathValue("ref")
+	l, err := s.lessonLink(r.Context(), m.Workspace.ID, id, ref)
+	if o := lessonOwner(m); err == nil && o != 0 && l.ByMember != o {
+		err = store.ErrNotFound // a coach changes only the links they made
+	}
+	if err != nil {
+		setlistErr(w, err)
+		return
+	}
+	exp := l.Expires
+	u := store.LessonUpdate{SetTakes: req.Takes != nil}
+	if req.Takes != nil {
+		if len(*req.Takes) > 0 && s.recDir == "" {
+			writeErr(w, http.StatusBadRequest, "too many recordings (max 20)")
+			return
+		}
+		u.Takes = *req.Takes
+	}
+	var ok2 bool
+	if u.Practice, u.For, u.Rev, ok2 = s.lessonPractice(w, r, id, req.lessonReq, exp); !ok2 {
+		return
+	}
+	switch err := s.st.UpdateLessonBrief(r.Context(), m, id, ref, u, req.Consent); {
+	case errors.Is(err, store.ErrBadTask):
+		writeErr(w, http.StatusBadRequest, "the practice take is not on this link")
+	case errors.Is(err, store.ErrNotOwnTake):
+		writeErr(w, http.StatusBadRequest, "only your own complete recordings")
+	case errors.Is(err, store.ErrNoConsent):
+		writeErr(w, http.StatusConflict, "lesson recordings need the parents' consent")
+	case err != nil:
+		setlistErr(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// previewLesson renders the page as pupils will see it (Zo zien leerlingen
+// het), from the panel's choices before they are shared. The players use
+// the member's own audio route.
+func (s *server) previewLesson(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req lessonReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	sl, err := s.st.Setlist(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		setlistErr(w, err)
+		return
+	}
+	if req.Days < 1 || req.Days > lessonDaysMax {
+		req.Days = lessonDaysDefault
+	}
+	b := store.LessonBrief{Ref: "voorbeeld", Setlist: id, Times: cleanName(req.Times, 120), Place: cleanName(req.Place, 120), Scat: req.Scat,
+		Expires: lessonExpiry(time.Now(), req.Days).Unix(), For: req.For, PracticeAt: time.Now().Unix()}
+	if req.Ref != "" {
+		l, err := s.lessonLink(r.Context(), m.Workspace.ID, id, req.Ref)
+		if err != nil {
+			setlistErr(w, err)
+			return
+		}
+		l.For, l.PracticeAt = req.For, b.PracticeAt
+		b = l
+	} else if grips, msg := lessonGripsJSON(req.Grips); msg == "" {
+		b.Grips = grips
+	}
+	if !req.KeepTakes {
+		if len(req.Takes) > 20 {
+			writeErr(w, http.StatusBadRequest, "too many recordings (max 20)")
+			return
+		}
+		b.Takes = nil
+		for i, t := range req.Takes {
+			rec, err := s.st.Recording(r.Context(), m.Workspace.ID, t.Recording)
+			if err != nil || rec.Uploader != m.ID || t.Kind != "docent" && t.Kind != "les" {
+				writeErr(w, http.StatusBadRequest, "only your own complete recordings")
+				return
+			}
+			if t.Kind == "les" && req.Consent {
+				t.ConsentAt = 1
+			}
+			t.Position = i
+			b.Takes = append(b.Takes, t)
+		}
+	}
+	items := s.lessonItems(r.Context(), m.Workspace.ID, sl)
+	tasks, msg := lessonTasks(req.Practice, items)
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	b.Practice = tasks
+	for i := range b.Practice {
+		b.Practice[i].Slot = -1
+		for _, t := range b.Takes {
+			if t.Recording == b.Practice[i].Take {
+				b.Practice[i].Slot = t.Position
+			}
+		}
+	}
+	lt := s.pageText(r)
+	v := s.lessonView(r.Context(), lt, m.Workspace, b, sl, func(t store.LessonTake) string {
+		return "/api/recordings/" + strconv.FormatInt(t.Recording, 10) + "/audio"
+	})
+	v.Report = ""
+	writeJSON(w, http.StatusOK, map[string]string{"html": lessonPage(lt, nil, v, "")})
+}
+
+// lessonLink: one link of the setlist, by ref.
+func (s *server) lessonLink(ctx context.Context, ws, setlist int64, ref string) (store.LessonBrief, error) {
+	ls, err := s.st.LessonBriefs(ctx, ws, setlist)
+	if err != nil {
+		return store.LessonBrief{}, err
+	}
+	for _, l := range ls {
+		if l.Ref == ref {
+			return l, nil
+		}
+	}
+	return store.LessonBrief{}, store.ErrNotFound
 }
 
 // lessonExpiry: the end of the last day the link works, days from now.
@@ -219,55 +590,103 @@ func (s *server) publicLesson(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx := r.Context()
-	sl, err := s.st.Setlist(ctx, ws.ID, b.Setlist)
+	sl, err := s.st.Setlist(r.Context(), ws.ID, b.Setlist)
 	if err != nil {
 		setlistErr(w, err)
 		return
 	}
 	lt := s.publicText(w, r)
-	v := lessonView{Band: ws.Name, Until: lt.Long(time.Unix(b.Expires, 0).Format("2006-01-02")), Times: b.Times, Place: b.Place}
-	today := time.Now().Format("2006-01-02")
-	until := time.Unix(b.Expires, 0).Format("2006-01-02")
-	if evs, err := s.st.AllEvents(ctx, ws.ID, today); err == nil {
-		for _, e := range evs {
-			if e.Setlist == sl.ID && e.State == "bevestigd" && e.Day >= today && e.Day <= until && len(v.Dates) < 12 {
-				v.Dates = append(v.Dates, lessonDate{ISO: e.Day, Day: lt.Long(e.Day), Kind: e.Kind, Start: e.Start, Place: e.Place})
-			}
-		}
-	}
-	var body setBody
-	json.Unmarshal(sl.Body, &body)
-	for _, it := range body.Items {
-		if it.Song == 0 {
-			continue
-		}
-		d, err := s.st.Song(ctx, ws.ID, it.Song)
-		if err != nil || d.VersionOf != 0 {
-			continue
-		}
-		if it.Version != 0 {
-			if x, err := s.st.Song(ctx, ws.ID, it.Version); err == nil && x.VersionOf == it.Song {
-				d = x
-			}
-		}
-		v.Songs = append(v.Songs, s.lessonSong(d, it, b))
-	}
-	for _, t := range b.Takes {
-		rec, err := s.st.Recording(ctx, ws.ID, t.Recording)
-		if err != nil || !lessonPlayable(b, t, rec) || s.recDir == "" {
-			continue
-		}
-		v.Takes = append(v.Takes, lessonTakeView{N: t.Position + 1, Kind: t.Kind, Day: lt.Long(rec.Day), Duration: rec.Duration})
-	}
+	v := s.lessonView(r.Context(), lt, ws, b, sl, func(t store.LessonTake) string {
+		return "/lesbrief/" + tok + "/opname/" + strconv.Itoa(t.Position+1)
+	})
 	if s.reportForm && !s.publicOff { // /melden answers 404 while public pages are off
 		v.Report = "/melden?lesbrief=" + b.ReportID
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	io.WriteString(w, lessonPage(lt, r, v, "/lesbrief/"+tok))
+}
+
+// lessonView builds what the page may show from a link; src gives a
+// recording's player address (the link's slot, or the member's own route in
+// the preview).
+func (s *server) lessonView(ctx context.Context, lt pubText, ws store.Workspace, b store.LessonBrief, sl store.Setlist, src func(store.LessonTake) string) lessonView {
+	until := time.Unix(b.Expires, 0).Format("2006-01-02")
+	v := lessonView{Band: ws.Name, Until: lt.Long(until), Times: b.Times, Place: b.Place}
+	v.Dates = s.lessonDays(ctx, ws.ID, sl.ID, until)
+	for i := range v.Dates {
+		v.Dates[i].Day = lt.Long(v.Dates[i].ISO)
+	}
+	items := s.lessonItems(ctx, ws.ID, sl)
+	for _, x := range items {
+		sv := s.lessonSong(x.doc, x.set, b)
+		sv.Anchor = "lied-" + strconv.Itoa(x.Item)
+		v.Songs = append(v.Songs, sv)
+	}
+	takes := map[int]lessonTakeView{}
+	var order []int
+	if s.recDir != "" {
+		for _, t := range b.Takes {
+			rec, err := s.st.Recording(ctx, ws.ID, t.Recording)
+			if err != nil || !lessonPlayable(b, t, rec) {
+				continue
+			}
+			takes[t.Position] = lessonTakeView{N: t.Position + 1, Kind: t.Kind, Day: lt.Long(rec.Day), Duration: rec.Duration, Src: src(t)}
+			order = append(order, t.Position)
+		}
+	}
+	attached := map[int]bool{}
+	if len(b.Practice) > 0 {
+		p := &lessonPracticeView{}
+		today := time.Now().Format("2006-01-02")
+		switch {
+		case b.For != "" && b.For >= today:
+			p.Heading = lt.T("pub.l.practiceFor", "day", lt.When(b.For))
+		case b.For != "":
+			// Nobody set a list for the next lesson: say whose list this is.
+			p.Heading = lt.T("pub.l.practiceWas", "day", lt.When(b.For))
+			p.Note = lt.T("pub.l.practiceWasNote")
+		default:
+			p.Heading = lt.T("pub.l.practiceNext")
+			if b.PracticeAt > 0 {
+				p.Note = lt.T("pub.l.practiceSet", "day", lt.When(time.Unix(b.PracticeAt, 0).Format("2006-01-02")))
+			}
+		}
+		for _, t := range b.Practice {
+			x := lessonTaskItem(t, items)
+			if x == nil {
+				p.Hidden++
+				continue
+			}
+			tv := lessonTaskView{N: x.N, Title: x.Title, Anchor: "lied-" + strconv.Itoa(x.Item)}
+			if in, ok := instruments.ByID(t.Instrument); ok && t.Instrument != "" {
+				tv.Bits = append(tv.Bits, lt.instrumentName(t.Instrument, in.Name))
+			}
+			if t.Section != "" {
+				tv.Bits = append(tv.Bits, t.Section)
+			}
+			if t.Reps > 0 {
+				tv.Bits = append(tv.Bits, lt.T("pub.l.reps", "n", t.Reps))
+			}
+			if t.BPM > 0 {
+				tv.Bits = append(tv.Bits, lt.T("pub.l.bpm", "n", t.BPM))
+			}
+			if tk, ok := takes[t.Slot]; ok && t.Slot >= 0 {
+				tv.Take, attached[t.Slot] = &tk, true
+				tv.KeyNote = x.Transpose != 0
+			}
+			p.Tasks = append(p.Tasks, tv)
+		}
+		v.Practice = p
+	}
+	for _, n := range order {
+		if !attached[n] {
+			v.Takes = append(v.Takes, takes[n])
+		}
 	}
 	if b.ConsentAt != 0 {
 		v.Consent = lt.Long(time.Unix(b.ConsentAt, 0).Format("2006-01-02"))
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	io.WriteString(w, lessonPage(lt, r, v, "/lesbrief/"+tok))
+	return v
 }
 
 // lessonSong: one song of the setlist as it may leave the band.
@@ -433,7 +852,7 @@ func lessonPlayable(b store.LessonBrief, t store.LessonTake, rec store.Recording
 		return false
 	}
 	if t.Kind == "les" {
-		return b.ConsentAt != 0
+		return t.ConsentAt != 0 || b.ConsentAt != 0
 	}
 	return t.Kind == "docent" && rec.Origin != store.OriginLes
 }
@@ -462,19 +881,53 @@ func (s *server) publicLessonTake(w http.ResponseWriter, r *http.Request) {
 	lessonGonePage(w, r)
 }
 
+// hasLessonTake: a recording of the lesson is on the page.
+func (v lessonView) hasLessonTake() bool {
+	for _, t := range v.Takes {
+		if t.Kind == "les" {
+			return true
+		}
+	}
+	if v.Practice != nil {
+		for _, t := range v.Practice.Tasks {
+			if t.Take != nil && t.Take.Kind == "les" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // lessonView is everything the page may show: the allowlist.
 type lessonView struct {
 	Band, Until, Times, Place string
 	Dates                     []lessonDate
+	Practice                  *lessonPracticeView // the practice list, when the link has one
 	Songs                     []lessonSongView
-	Takes                     []lessonTakeView
-	Consent                   string // the day the teacher confirmed the parents' consent
-	Report                    string // Probleem melden: the signed-out report form, when this server has one
+	Takes                     []lessonTakeView // the recordings no assignment plays
+	Consent                   string           // the day the teacher confirmed the parents' consent
+	Report                    string           // Probleem melden: the signed-out report form, when this server has one
 }
 
 type lessonDate struct{ ISO, Day, Kind, Start, Place string }
 
+// lessonPracticeView: the practice list for the next lesson.
+type lessonPracticeView struct {
+	Heading, Note string
+	Tasks         []lessonTaskView
+	Hidden        int // assignments the changed setlist no longer fits
+}
+
+type lessonTaskView struct {
+	N             int
+	Title, Anchor string
+	Bits          []string // instrument, section, repetitions, tempo
+	Take          *lessonTakeView
+	KeyNote       bool // the song is transposed on the setlist: the take may be in another key
+}
+
 type lessonSongView struct {
+	Anchor             string // the page anchor of its position in the setlist
 	Title, Artist, Key string
 	Capo, Tempo        int
 	Transposed         bool
@@ -500,6 +953,7 @@ type lessonTakeView struct {
 	Kind     string
 	Day      string
 	Duration float64
+	Src      string
 }
 
 func lessonPage(t pubText, r *http.Request, v lessonView, base string) string {
@@ -522,6 +976,9 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 .grips{margin:10px 0 0}.grips h4{font-size:13px;margin:6px 0 4px}.dgs{display:flex;flex-wrap:wrap;gap:6px 10px;margin:0;padding:0;list-style:none}
 .dgs li{width:64px;text-align:center;font-size:12px;color:#6b645c}.dgs li b{display:block;font-size:14px;color:#141210}.dgs svg{display:block;width:64px;height:auto}
 .take{margin:8px 0}.take audio{display:block;width:100%;margin-top:4px}
+.practice{border:2px solid #141210;border-radius:10px;padding:2px 14px 10px;margin:14px 0}.practice h2{margin-top:12px}
+.tasks{list-style:none;padding:0;margin:0}.task{border-top:1px solid #d8d2ca;padding:10px 0}.task:first-child{border-top:0}
+.task>b{display:block;font-size:17px}.task .meta{margin:2px 0 4px}.task a{display:inline-block;min-height:44px;line-height:44px;font-weight:700}
 ` + langCSS + `</style></head><body>`)
 	sb.WriteString(`<h1>` + e(t.T("pub.l.title")) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(t.T("pub.l.sub", "until", v.Until)) + `</p>`)
 	var facts []string
@@ -530,23 +987,76 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 			facts = append(facts, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
 	}
-	if len(facts) > 0 || len(v.Dates) > 0 {
+	// With a practice list, the dates follow it: when and where, then what to
+	// practise, on the first screen of a phone however many dates there are.
+	dates := func() {
+		sb.WriteString(`<ul class="dates">`)
+		for _, d := range v.Dates {
+			sb.WriteString(lessonDateHTML(t, d))
+		}
+		sb.WriteString(`</ul>`)
+	}
+	if len(facts) > 0 || len(v.Dates) > 0 && v.Practice == nil {
 		sb.WriteString(`<h2>` + e(t.T("pub.l.timesPlace")) + `</h2>`)
 		if len(facts) > 0 {
 			sb.WriteString(`<dl class="facts">` + strings.Join(facts, "") + `</dl>`)
 		}
-		if len(v.Dates) > 0 {
-			sb.WriteString(`<ul class="dates">`)
-			for _, d := range v.Dates {
-				sb.WriteString(lessonDateHTML(t, d))
+		if len(v.Dates) > 0 && v.Practice == nil {
+			dates()
+		}
+	}
+	takeHTML := func(tk lessonTakeView) {
+		label := t.T("pub.l.takeTeacher")
+		if tk.Kind == "les" {
+			label = t.T("pub.l.takeLesson")
+		}
+		sb.WriteString(`<div class="take"><b>` + e(label) + `</b> · ` + e(tk.Day))
+		if tk.Duration > 0 {
+			sec := int(tk.Duration + 0.5)
+			sb.WriteString(fmt.Sprintf(" · %d:%02d", sec/60, sec%60))
+		}
+		src := tk.Src
+		if src == "" {
+			src = base + "/opname/" + strconv.Itoa(tk.N)
+		}
+		sb.WriteString(`<audio controls preload="none" src="` + e(src) + `"></audio></div>`)
+	}
+	if p := v.Practice; p != nil {
+		sb.WriteString(`<section class="practice" id="oefenen"><h2>` + e(p.Heading) + `</h2>`)
+		if p.Note != "" {
+			sb.WriteString(`<p class="meta">` + e(p.Note) + `</p>`)
+		}
+		if len(p.Tasks) > 0 {
+			sb.WriteString(`<ol class="tasks">`)
+			for _, tk := range p.Tasks {
+				sb.WriteString(`<li class="task"><b>` + strconv.Itoa(tk.N) + `. ` + e(tk.Title) + `</b>`)
+				if len(tk.Bits) > 0 {
+					sb.WriteString(`<p class="meta">` + e(strings.Join(tk.Bits, " · ")) + `</p>`)
+				}
+				if tk.Take != nil {
+					takeHTML(*tk.Take)
+					if tk.KeyNote {
+						sb.WriteString(`<p class="meta">` + e(t.T("pub.l.keyNote")) + `</p>`)
+					}
+				}
+				sb.WriteString(`<a href="#` + e(tk.Anchor) + `">` + e(t.T("pub.l.seeChords")) + `</a></li>`)
 			}
-			sb.WriteString(`</ul>`)
+			sb.WriteString(`</ol>`)
+		}
+		switch {
+		case p.Hidden > 0:
+			sb.WriteString(`<p class="meta">` + e(t.N("pub.l.hidden", p.Hidden)) + `</p>`)
+		}
+		sb.WriteString(`</section>`)
+		if len(v.Dates) > 0 {
+			sb.WriteString(`<h2>` + e(t.T("pub.l.comingDates")) + `</h2>`)
+			dates()
 		}
 	}
 	if len(v.Songs) > 0 {
 		sb.WriteString(`<h2>` + e(t.T("pub.g.setlist")) + `</h2><p class="meta">` + e(t.T("pub.l.chordsNote")) + `</p>`)
 		for i, x := range v.Songs {
-			sb.WriteString(`<section class="song"><h3>` + strconv.Itoa(i+1) + `. ` + e(x.Title) + `</h3>`)
+			sb.WriteString(`<section class="song" id="` + e(x.Anchor) + `"><h3>` + strconv.Itoa(i+1) + `. ` + e(x.Title) + `</h3>`)
 			var meta []string
 			if x.Artist != "" {
 				meta = append(meta, e(x.Artist))
@@ -589,17 +1099,10 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 	if len(v.Takes) > 0 {
 		sb.WriteString(`<h2>` + e(t.T("pub.l.takes")) + `</h2>`)
 		for _, tk := range v.Takes {
-			label := t.T("pub.l.takeTeacher")
-			if tk.Kind == "les" {
-				label = t.T("pub.l.takeLesson")
-			}
-			sb.WriteString(`<div class="take"><b>` + e(label) + `</b> · ` + e(tk.Day))
-			if tk.Duration > 0 {
-				sec := int(tk.Duration + 0.5)
-				sb.WriteString(fmt.Sprintf(" · %d:%02d", sec/60, sec%60))
-			}
-			sb.WriteString(`<audio controls preload="none" src="` + e(base+"/opname/"+strconv.Itoa(tk.N)) + `"></audio></div>`)
+			takeHTML(tk)
 		}
+	}
+	if les := v.hasLessonTake(); les {
 		if v.Consent != "" {
 			sb.WriteString(`<p class="meta">` + e(t.T("pub.l.consent", "date", v.Consent)) + `</p>`)
 		}

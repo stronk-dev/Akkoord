@@ -1,4 +1,5 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
+import { bandReadonly } from './bandgate.ts';
 import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type Commitment } from './destinations.ts';
 // One person, several bands (docs/BANDS.md): the band chip in the top bar and
 // its menu, switching (a full page load into /b/{slug}/…), starting a band,
@@ -73,7 +74,8 @@ function style() { if (styled) return; styled = true; const s = document.createE
 export const bands = (): MyBand[] => app.me?.bands ?? [];
 export const otherBands = () => bands().filter(b => b.slug !== band());
 /** Bands a song may be copied to: where I see songs (lid or invaller; the server checks too). */
-export const copyTargets = () => otherBands().filter(b => !b.tier || b.tier === 'lid' || b.tier === 'invaller');
+export const copyTargets = () => bandReadonly() ? [] : otherBands() // the copy is made from this band, refused while it is read-only (S47)
+  .filter(b => !b.tier || b.tier === 'lid' || b.tier === 'invaller');
 const mark = (b: MyBand, s = 22) => b.logo
   ? `<img class="bmark" src="/api/b/${esc(b.slug)}/band/logo?v=${b.logo}" alt="" style="--s:${s}px">`
   : `<span class="bmark" style="--s:${s}px" aria-hidden="true">${esc((b.name.trim()[0] ?? '?').toLocaleUpperCase('nl'))}</span>`;

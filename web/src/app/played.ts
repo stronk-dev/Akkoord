@@ -1,4 +1,5 @@
 import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
+import { bandReadonly } from './bandgate.ts';
 // Gespeeld: mark a setlist (or a planner event) as played, a small history
 // block per song, the "lang niet gespeeld" list filter, and setlist fill
 // suggestions. The log itself is a list of frozen snapshots (server side);
@@ -98,6 +99,7 @@ function fromEntry(e: Played, base: Partial<Draft> = {}): Draft {
 
 /** Open Gespeeld for a planner event, a setlist, an existing entry, or nothing (songs by hand). */
 export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; entry?: Played } = {}) {
+  if (bandReadonly()) { toast(uiText('uiAgenda.deBandIsAlleenLezen')); return } // read-only band (S47): its entries are hidden; a stray call says why
   const all = await bandSongs();
   const title = (id: number) => all.find(s => s.id === id)?.title;
   let { setlist, event } = src;

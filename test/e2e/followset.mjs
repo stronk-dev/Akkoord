@@ -105,6 +105,7 @@ try {
   const event=await add(a,'/api/planner/events',{day:'2026-12-17',part:'avond',kind:'repetitie',start:'20:00',place:'Haven'});
   await nav(a,'/planner/2026-12');
   check(await at(b,'/planner/2026-12'),'calendar month');
+  await a.until(`return !!document.querySelector('#plGrid .pday')`); await a.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await a.until(`return !!document.querySelector('#plGrid [data-day="2026-12-17"]')`);
   await a.click('#plGrid [data-day="2026-12-17"]');
   check(await b.until(`return !insp.hidden && location.search.includes('dag=2026-12-17')`),'opening a day shares its read view');

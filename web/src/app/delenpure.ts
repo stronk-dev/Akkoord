@@ -55,6 +55,13 @@ export function takeLine(k: TakeLike, loc = locale()) {
   return [`${t('delen.take')} ${k.title}`.trim(), k.when || (k.day ? shortDay(k.day, loc) : ''), t('delen.listen')].filter(Boolean).join(' · ');
 }
 
+/** "Kadelicht (De Golven) erbij? Stem hier": an open song proposal's line
+ *  for the group app (G22); a drop asks "… eruit?". */
+export function voteLine(p: { kind: string; title: string; artist?: string }) {
+  if (p.kind === 'drop') return t('delen.voteDrop', { title: p.title });
+  return p.artist ? t('delen.voteAddBy', { title: p.title, artist: p.artist }) : t('delen.voteAdd', { title: p.title });
+}
+
 /** What the share sheet or the clipboard receives: the line, an arrow and the link. */
 export const shareText = (line: string, url: string) => `${line} → ${url}`;
 

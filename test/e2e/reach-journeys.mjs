@@ -256,6 +256,11 @@ export const JOURNEYS = c => {
     // E13 (leader 22 Dec, "Kan en Kan niet in de melding"): the ask answers where it arrives, outside the app.
     J('passief-antwoord-push', 'lid', 'weekly', 'phone', 'Answer a date ask from the notification itself, without opening the app (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the notification → Kan or Kan niet (Misschien: a tap on it opens the day sheet)',
       noPath: 'a notification button is outside any page; covered by notify.mjs: 1 tap (Kan in the pushed notification), the service worker answers with the device\'s session' }),
+    // G22 (leader 23 Dec, I21): the date and the vote answer from the group chat's link, signed out.
+    J('passief-kom-je-groepslink', 'lid', 'weekly', 'phone', 'Say whether I come from the link in the group chat, signed out (G22)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the group chat → the date\'s link → Kan, Misschien or Kan niet on my row',
+      noPath: 'the link is opened from the group chat, outside the app shell; covered by groepslink.mjs: 1 tap from the chat to the page, 1 tap on the answer, no sign-in or name question' }),
+    J('passief-stemmen-groepslink', 'lid', 'monthly', 'phone', 'Vote on a song proposal from the link in the group chat, signed out (G22)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the group chat → the proposal\'s link → Ja, Nee or Maakt niet uit on my row',
+      noPath: 'the link is opened from the group chat, outside the app shell; covered by groepslink.mjs: 1 tap from the chat to the page, 1 tap on the vote' }),
     J('stil-antwoord-mail', 'lid', 'weekly', 'phone', 'Answer a date ask from the mail, signed out (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the mail → Kan or Kan niet → the question → the button (Toch anders on the confirmation)',
       noPath: 'e-mail is off on this server (no relay configured); covered by buiten.mjs: the link in the mail, then 1 tap on the question page (a link scanner never answers)' }),
     // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie komt er?.
@@ -1435,6 +1440,11 @@ export const JOURNEYS = c => {
     J('leider-lesbrief', 'leider', 'rare', 'desk', 'Make a Lesbrief link for pupils', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Setlijst → Meer → Lesbrief… (phone: ⋯ → Lesbrief, U89)', act: true,
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore],
       goal: { t: '^Lesbrief', sel: '[data-a=lesbrief],.pop [role=menuitem]' } }),
+    // H21: from the panel, an assignment for the next lesson and the page as pupils see it (H20 budget: four from the panel, the take a pick).
+    J('leider-oefenlijst', 'leider', 'weekly', 'desk', 'Set what the pupils practise for the next lesson and see the page as they will', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 8,
+      home: 'Setlijst → Meer → Lesbrief… → Opdracht toevoegen → Zo zien leerlingen het', act: true,
+      steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore, T('^Lesbrief', { sel: '[data-a=lesbrief],.pop [role=menuitem]' }), tap('#lbPanel [data-b=addtask]'), tap('#lbPanel [data-b=preview]')],
+      goal: '#lbPreview:not([hidden])' }),
     J('leider-welke-set', 'leider', 'weekly', 'desk', 'Which set fits the next show? Compare its tempo outline with the others', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Setlijsten → Eerstvolgende setlijst',
       steps: [nav('setlijsten', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=sets]', { vp: 390 })],
@@ -1655,11 +1665,12 @@ export const JOURNEYS = c => {
       noPath: 'the install row appears only when the browser offers installation, which a headless browser never does (not measured)' }),
     J('new-start', 'nieuw', 'once', 'phone', 'Open Vandaag when I start the app', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '`/` is Vandaag (designed, no setting)',
       steps: [], goal: '#vToday' }),
-    // U80: the first planner visit opens on the month and "Nog jouw antwoord",
-    // not on a change list or the roles block (both start folded or absent).
-    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Agenda (Maand on a phone) → Nog jouw antwoord (no change list on a first visit)',
+    // U80, G24: the first planner visit opens on the month and the list beside
+    // it, where a row that waits for my answer is outlined and says so; no
+    // change list on a first visit.
+    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Agenda (Maand on a phone) → the list: the row marked Jouw antwoord ontbreekt (no change list on a first visit)',
       // On a phone the Planner is Agenda → Maand (U85).
-      steps: [...month], goal: '#plAsk [data-askday]' }),
+      steps: [...month], goal: '#plList .plrow.asks .plans [data-ans=kan]' }),
 
     // ---------------- a newcomer from the invite link (Mila, U79) ----------------
     // The fixture follows a fresh invite link and checks that it lands on
@@ -2059,7 +2070,6 @@ export const JOURNEYS = c => {
     J('docent-binnen', 'leerling', 'weekly', 'phone', "The teacher's link from WhatsApp: what to practise for the next lesson, with the take to play along (H21)", {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, who: 'R16',
       home: '/lesbrief/{token} → Oefenen voor de volgende les (the teacher\'s practice list and play-along takes)',
-      gap: 'H21: the lesbrief link has the set and times, no practice list for the next lesson',
       start: c.lesbrief || '/lesbrief/none', steps: [], goal: see('^Oefenen voor', { sel: 'h2,h3,h4,summary,b,strong,dt' }) }),
 
     // ---------------- while playing: hands-free (K20) ----------------

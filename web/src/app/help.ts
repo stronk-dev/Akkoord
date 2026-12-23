@@ -21,6 +21,7 @@
 // itself. A place whose container is gone simply shows no card; an empty
 // state follows the list that the page draws.
 import { app, api, esc, here, nav, on, tier, toast, type CtxItem } from './core.ts';
+import { bandMoving, bandReadonly } from './bandgate.ts';
 import { t, has } from './i18n.ts';
 import { icon } from './icons.ts';
 import { firstStepCss } from './firststep.ts';
@@ -77,14 +78,14 @@ const inKop = (sel: string): At => () => { const k = q(sel), r = k?.getBoundingC
 const SLOTS: Record<string, Slot> = {
   vandaag: { at: either(after('.jdwrap > .tkop'), top('.jdwrap')), head: inKop('#vToday .jdwrap > .tkop') },
   liedjes: { at: before('.slist .song-create'), head: inHead('#vSongs .slist > .song-create'), empty: () => shown(q('#sList .emptyl')),
-    first: () => ({ label: '+ ' + t('songs.add'), run: click('#sAdd'), icon: 'plus' }) },
+    first: () => bandReadonly() ? null : ({ label: '+ ' + t('songs.add'), run: click('#sAdd'), icon: 'plus' }) },
   // A desk: the sheet's toolbar is full; its ⋯ (#sInfo) carries Hoe werkt dit? (F23).
   liedje: { at: after('.song .sbar'), head: either(inHead('.song > .objhead .objrow'), inHead('.song .sbar')), more: moreAt('.song #sInfo'), quiet: () => document.body.classList.contains('np-open') || shown(document.getElementById('stage')) },
   oefenen: { at: after('.prwrap .prhead'), head: inHead('.prwrap > .prhead'), empty: () => shown(q('#prLijst')) && !!q('#prLijst .empty'),
     first: () => ({ label: t('help.firstSong'), run: () => nav('/liedjes'), icon: 'note' }) },
   grepen: { at: after('.gwrap .ghead'), head: inHead('.gwrap > .ghead') },
   setlijsten: { at: after('.slist > .set-create'), related: ['podium', 'samen'], empty: () => !!q('#lList > p.pad') && !q('#lList li'), // present, not shown: the card itself hides the line
-    first: () => ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }),
+    first: () => bandReadonly() ? null : ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }),
     // An open set on a phone: its own head row, else its ⋯ menu. The list beside it (a desk) or alone:
     // beside Nieuwe setlijst, as + Liedje on Liedjes (F23).
     head: either(inHead('#vSets .setl .objhead .objrow'), inHead('#vSets .slist > .set-create')) },
@@ -93,7 +94,8 @@ const SLOTS: Record<string, Slot> = {
   afspraak: { at: either(after('.afwrap[data-kind] > .objhead'), top('.afwrap[data-kind]')), head: either(inHead('.afwrap[data-kind] > .objhead .objrow'), inHead('.afwrap[data-kind] .afhead > .afacts')) },
   opnames: { at: top('.rlib'), head: inHead('.rlib .rsRecActions') },
   overleg: { at: after('.tkmain > header'), head: inHead('.tkmain > header'), empty: () => shown(q('.tkmain .cvempty')),
-    first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
+    // Only with a composer on screen (S47: none while the band moves).
+    first: () => q('.tkmain textarea') && !bandMoving() ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
   // Its own head (Band, Statistiek, Gespeeld markeren): at the end on a desk; on a phone, where Gespeeld
   // markeren has a line of its own, at the end of the title's line (F23).
   bandStatistiek: { at: top('#bStats'), head: () => wide() ? inHead('#bStats > .sthead')() : afterIn('#bStats > .sthead > .sp')() },

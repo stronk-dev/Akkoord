@@ -363,6 +363,10 @@ func TestCoachLessonBrief(t *testing.T) {
 	want(t, d.do("POST", base, map[string]any{"takes": []any{map[string]any{"recording": mine, "kind": "docent"}}}, &made), 201)
 	var lids struct{ Ref string }
 	want(t, a.do("POST", base, map[string]any{}, &lids), 201)
+	want(t, d.do("PUT", base+"/"+lids.Ref+"/oefenen", map[string]any{"practice": []any{}}, nil), 404) // nor its practice list
+	var cur struct{ Rev int64 }
+	want(t, d.do("GET", base, nil, &cur), 200)
+	want(t, d.do("PUT", base+"/"+made.Ref+"/oefenen", map[string]any{"practice": []any{}, "rev": cur.Rev}, nil), 204)
 	want(t, d.do("DELETE", base+"/"+lids.Ref, nil, nil), 404)
 	want(t, d.do("DELETE", base+"/"+made.Ref, nil, nil), 204)
 	want(t, a.do("DELETE", base+"/"+lids.Ref, nil, nil), 204)
