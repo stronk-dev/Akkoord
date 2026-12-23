@@ -335,7 +335,7 @@ try {
     const still = await p.ev(`const b=document.getElementById('kantPlus');if(!b||b.hidden)return {shown:false};
       const el=document.elementFromPoint(${pt.x},${pt.y})?.closest('#pages .ak-b > div');if(!el)return {shown:true,line:null};
       const t=el.matches('.ak-ly')&&el.previousElementSibling?.matches('.ak-cl')?el.previousElementSibling:el;
-      const a=b.getBoundingClientRect(),r=t.getBoundingClientRect();return {shown:true,line:el.textContent.slice(0,24),level:a.top>=r.top-2&&a.top<=r.bottom}`);
+      const a=b.getBoundingClientRect(),r=t.getBoundingClientRect();return {shown:true,line:el.textContent.slice(0,24),level:a.top>=r.top-2&&a.top<=r.bottom,plus:Math.round(a.top),top:Math.round(r.top),bottom:Math.round(r.bottom)}`);
     check(still?.shown && still.line && still.level, `S67 ${w}: once the sheet has widened back, "+ Kanttekening" stays beside the line under the still pointer`, still);
     // pointerleave: the button goes when the pointer leaves the sheet.
     await p.ev("document.getElementById('pages').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");

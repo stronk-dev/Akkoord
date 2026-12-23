@@ -331,7 +331,12 @@ export function bindKant(h: KantHost) {
       if (t && box.contains(t)) hoverAt(t);
     }, 250);
   };
-  new MutationObserver(() => { if (settleT) settle() }).observe(box, { childList: true });
+  // A redraw replaces the line the hover button stood beside, and may move it:
+  // the button waits for the sheet to settle and comes back under the pointer.
+  new MutationObserver(() => {
+    if (!plus.hidden && fix.hidden && !pressed && !sel) hidePlus();
+    if (settleT || (plus.hidden && ptr)) settle();
+  }).observe(box, { childList: true });
   let boxW = 0;
   new ResizeObserver(() => { const w = box.clientWidth; if (w !== boxW) { boxW = w; if (!plus.hidden && fix.hidden) hidePlus(); settle() } }).observe(box);
   const later = (ms: number) => { clearTimeout(hideT); hideT = window.setTimeout(hidePlus, ms) };
