@@ -170,6 +170,17 @@ func TestAsksFollowRoleAndDates(t *testing.T) {
 		t.Errorf("unasked(gig) = %v, want only the coach %d", skip, cor)
 	}
 
+	// The group link (G22) lists the band's lids only: never a coach or an invaller.
+	rows, _, err := s.roundLids(ctx, ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.ID == cor || r.ID == ivo || r.ID == eva {
+			t.Errorf("the group link lists %d (%s)", r.ID, r.Name)
+		}
+	}
+
 	// Busy in their own band: only a date of the other band that asks them.
 	busy, err := s.cells().busyDays(ctx, home, today, day(10))
 	if err != nil {

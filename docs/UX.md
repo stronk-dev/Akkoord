@@ -707,7 +707,13 @@ map replaces).
   the tool on phone and desktop. `/grepen` still works.
 - **Planning and readiness (2.4, 2.5).** *Kom je?* on the day sheet
   records the answer. *Nog jouw antwoord*, the badge, a reminder and
-  Vandaag all lead there. *Klaar voor …?* in Band → Overzicht brings the
+  Vandaag all lead there. Who is asked follows role and dates (G26 Q4,
+  `internal/store/askedrule.go`): a lid always; an invaller only for a date
+  in their line-up, a leerlijst or Bezetting for that evening, an
+  appointment they planned, or up to their last day; a coach never, and a
+  coach's answer never counts. Anyone may still answer on the day sheet.
+  Ik → Agenda marks a clash, and a booking holds you in another band, only
+  on dates that ask you. *Klaar voor …?* in Band → Overzicht brings the
   next gig's open questions together. The date itself opens the crew board
   and Draaiboek. A crew assignment also appears under Vandaag → Te doen.
 - **A band of one, and a duo (E95).** *Band aanvragen* asks *Wat begin

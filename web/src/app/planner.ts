@@ -44,7 +44,7 @@ import { avatar, avatarStack, initials, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
 import {
   type Answer, type Part, type QMember, PARTS,
-  nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid } from './quorum.ts';
+  nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid, asksMember } from './quorum.ts';
 import { finePointer } from './touch.ts';
 import { bandWritable } from './bandgate.ts';
 import { NO_FILTER, bestCan, cleanFilter, fadedHead, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
@@ -509,10 +509,12 @@ const refocus = (sel: string) => $('plHead').querySelector<HTMLElement>(`#plFilt
 /** The days in view, from today, where a rehearsal or gig (not geschrapt)
  *  asks for an answer and I have none yet, with the parts that ask. */
 function askDays() {
-  if (!plan.members.some(m => m.id === me())) return []; // aanhang: nobody asks them
+  const self = plan.members.find(m => m.id === me());
+  if (!self) return []; // aanhang or a coach: nobody asks them (store askedRule)
   if (soleLid(plan.members) === me()) return []; // a band of one: she is the band (E95, store askOpen)
   const from = today();
-  return monthGrid(month).filter(d => d >= from).map(d => ({ day: d, parts: PARTS.filter(p => !answers.has(key(me(), d, p)) && eventsOf(d, p).some(e => e.state !== 'geschrapt')) })).filter(x => x.parts.length);
+  // An invaller only for the dates that ask them (G26 Q4): e.asked.
+  return monthGrid(month).filter(d => d >= from).map(d => ({ day: d, parts: PARTS.filter(p => !answers.has(key(me(), d, p)) && eventsOf(d, p).some(e => e.state !== 'geschrapt' && asksMember(self, e.asked))) })).filter(x => x.parts.length);
 }
 /** Bevestigen in sight (band leader, 20 Dec 2026): under the month, each open
  *  voorstel or optie from today that this person may confirm, one tap each. */
@@ -737,7 +739,9 @@ function faceHtml(day: string, part: Part, m: PMember, a: FaceAnswer) {
 }
 function rowHtml(i: PInfo) {
   const { day, part, c } = i, e = liveEvent(day, part), mine = answers.get(key(me(), day, part));
-  const member = plan.members.some(m => m.id === me()), ask = member && !mine && soleLid(plan.members) !== me();
+  const self = plan.members.find(m => m.id === me()), member = !!self;
+  // Asked: a lid, or an invaller for a date that asks them (store askedRule, G26 Q4); they may still answer.
+  const ask = member && !mine && soleLid(plan.members) !== me() && (e ? asksMember(self, e.asked) : self!.tier !== 'invaller');
   const everyone = plan.members.length > 0 && c.by.kan.length === plan.members.length;
   const no = (c.by.niet as PMember[]).map(m => m.id === me() ? tr('firstday.youName') : m.name);
   const tags = [

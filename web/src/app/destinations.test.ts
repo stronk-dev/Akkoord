@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath } from './destinations.ts';
+import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath, holdsYou } from './destinations.ts';
 
 test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-aanhang',follow_band:5}), '/scene/luisteren');
@@ -88,4 +88,11 @@ test('personal answers keep the band, exact event and day part, then wrap to ear
   assert.equal(nextAgendaAsk([a, d], c), d);
   assert.equal(nextAgendaAsk([a], d), a);
   assert.equal(nextAgendaAsk([{ ...a, id: 45 }], a), undefined);
+});
+
+test('Ik → Agenda: only a date that asks you, a Scene evening or a picked request holds you (G26 Q4)', () => {
+  assert.equal(holdsYou({ asked: true }), true);
+  assert.equal(holdsYou({}), false); // a coached band's rehearsal, a gig you are not booked for
+  assert.equal(holdsYou({ source: 'scene' }), true);
+  assert.equal(holdsYou({ source: 'invaller' }), true);
 });
