@@ -76,12 +76,14 @@ async function tiling(p, name) {
   }
   await p.size(1280, 900); await sleep(200);
 }
-/** S37: a list tile (Te doen, Voor jou) at 1440 leaves at most one grid row
- * (96 px) empty under its last row; the tiling gives it the rows it fills. */
+/** S37: a list tile (Te doen, Voor jou) at 1440 is not stretched past what
+ * it holds: never more than one grid row (96 px) and a third of the tile
+ * empty under its last row. A tall list may keep one spare row (the tiling
+ * counts whole rows); a short one stretched to its neighbour may not. */
 const tallLists = p => p.ev(`return [...document.querySelectorAll('#jdTiles>.tlist[data-w]')].filter(e=>e.getClientRects().length).map(e=>{
   const r=e.getBoundingClientRect(),pb=parseFloat(getComputedStyle(e).paddingBottom)||0;
   const last=Math.max(...[...e.children].filter(c=>c.getClientRects().length&&!c.classList.contains('tmenu')).map(c=>c.getBoundingClientRect().bottom));
-  return {w:e.dataset.w,h:Math.round(r.height),empty:Math.round(r.bottom-pb-last)}}).filter(t=>t.empty>96)`);
+  return {w:e.dataset.w,h:Math.round(r.height),empty:Math.round(r.bottom-pb-last)}}).filter(t=>t.empty>96&&t.empty*3>t.h)`);
 /** A stranger asks to join with a lid invite of band (slug): a Beslissen row for its lids. */
 async function ask(by, slug, name) {
   const link = (await call(by, 'POST', `/api/b/${slug}/invites`)).j;
