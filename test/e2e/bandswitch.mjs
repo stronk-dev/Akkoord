@@ -134,6 +134,15 @@ try {
   check(await viaChip(one), 'back to band 1');
   const along = await A.until(`const m=document.getElementById('recMini');return m&&!m.hidden&&m.dataset.offer&&m.textContent`, 6000);
   check(!!along && /Verder meespelen bij (Couplet|Refrein)/.test(along) && along.includes(SONG), 'back in band 1: Verder meespelen bij {sectie}', along);
+  if (SHOTS) for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`);
+    await A.size(w, h); await sleep(350);
+    const r = await A.ev(`const m=recMini,r=m.getBoundingClientRect(),b=m.querySelector('[data-m=resume-along]').getBoundingClientRect();return {l:r.left,r:r.right,b:r.bottom,w:innerWidth,h:innerHeight,tap:b.height}`);
+    check(r.l >= 0 && r.r <= r.w + 1 && r.b <= r.h + 1 && r.tap >= 44, `Verder meespelen on screen and 44 px tall at ${w}${dark ? ' dark' : ''}`, r);
+    await A.shot(`${SHOTS}/bandswitch-along-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await A.ev(`delete document.documentElement.dataset.theme`);
+  await A.size(1440, 900);
   await A.click('#recMini [data-m=resume-along]');
   check(await A.until(`return location.pathname==='/b/${one.slug}/liedjes/${song}'&&document.getElementById('dkPlay')?.dataset.on==='true'`, 10000), 'Verder meespelen: the song opens and plays along again');
   await A.ev(`document.querySelector('#recMini [data-m=x]')?.click()`);
@@ -156,7 +165,11 @@ try {
   await A.ev(`[...document.querySelectorAll('[role=menu] hr + [role=menuitem]')].at(-1).click()`);
   const warn = await A.until(`const d=document.querySelector('dialog.dlg[open]');return d&&d.textContent`, 6000);
   check(!!warn && /concept/.test(warn), 'sign-out: warns that drafts stay on this device', warn);
-  if (SHOTS) await A.shot(`${SHOTS}/bandswitch-signout-1440-light.png`);
+  if (SHOTS) for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`);
+    await A.size(w, h); await sleep(350);
+    await A.shot(`${SHOTS}/bandswitch-signout-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
   await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);
   check(await A.until(`return location.pathname==='/'&&(await fetch('/api/me')).status===401`, 10000), 'signed out');
   const left = await A.ev(`return Object.keys(localStorage).filter(k=>k.startsWith('akkoord.draft.')||k.startsWith('akkoord.songs.draft.')||k.startsWith('akkoord.resume.'))`);
