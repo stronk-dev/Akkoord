@@ -145,6 +145,10 @@ type ThreadVote struct {
 	Member int64  `json:"member"`
 	Name   string `json:"name"`
 	Choice string `json:"choice"`
+	// By: who gave this vote for the member through the group link (G22):
+	// a lid (ByName their first name), -1 someone who did not say, 0 their own.
+	By     int64  `json:"by,omitempty"`
+	ByName string `json:"by_name,omitempty"`
 }
 
 // Voter is a lid who may still vote on an open proposal.
@@ -241,11 +245,31 @@ type Thread = Conv
 // Band is the band of a band or private conversation (0 in a space).
 func (c Conv) Band() int64 { return c.ws }
 
-// ProposalResult: aangenomen once ja beats nee even if everyone who has not
-// voted yet says nee; verworpen once ja can no longer beat nee. Neutral votes
-// count as having voted, for neither side.
+// ProposalResult is the standing of a song proposal (add or drop). Silence
+// counts nothing (band leader's decision, 23 Dec 2026, as for dates): only the
+// votes given decide it, so a member who never votes does not block it.
+// aangenomen when more said ja than nee, verworpen when more said nee; a tie
+// (or only maakt niet uit) stays open while someone may still vote and is
+// verworpen once everyone did. The standing is not final: voting stays open
+// until someone carries the proposal out or closes it.
 func ProposalResult(ja, nee, neutraal, members int) string {
-	left := max(0, members-ja-nee-neutraal)
+	switch {
+	case ja > nee:
+		return ResultAccepted
+	case nee > ja:
+		return ResultRejected
+	case ja+nee+neutraal >= members:
+		return ResultRejected
+	}
+	return ResultOpen
+}
+
+// agreementResult keeps the stricter rule for the band's agreements
+// (Bandafspraken), which are adopted for good the moment they carry:
+// aangenomen once ja beats nee even if everyone who has not voted yet says
+// nee; verworpen once ja can no longer beat nee.
+func agreementResult(ja, nee, members int) string {
+	left := max(0, members-ja-nee)
 	switch {
 	case ja > nee+left:
 		return ResultAccepted
@@ -559,7 +583,8 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 			}
 		}
 		c.Members, c.Votes = n, []ThreadVote{}
-		vr, err := s.DB.QueryContext(ctx, `SELECT v.member_id, mm.display_name, v.choice FROM conversation_votes v JOIN members mm ON mm.id = v.member_id
+		vr, err := s.DB.QueryContext(ctx, `SELECT v.member_id, mm.display_name, v.choice, coalesce(v.voted_by, 0), coalesce(bm.display_name, '') FROM conversation_votes v JOIN members mm ON mm.id = v.member_id
+			LEFT JOIN members bm ON bm.id = v.voted_by AND bm.workspace_id = mm.workspace_id AND bm.removed_at IS NULL
 			WHERE v.conversation_id = ? AND mm.removed_at IS NULL AND mm.tier = 'lid' AND mm.workspace_id = ? ORDER BY v.at, mm.id`, c.ID, m.Workspace.ID)
 		if err != nil {
 			return err
@@ -567,9 +592,18 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 		cnt := map[string]int{}
 		for vr.Next() {
 			var v ThreadVote
-			if err := vr.Scan(&v.Member, &v.Name, &v.Choice); err != nil {
+			var byName string
+			if err := vr.Scan(&v.Member, &v.Name, &v.Choice, &v.By, &byName); err != nil {
 				vr.Close()
 				return err
+			}
+			// Given for them through the group link (G22): by a lid, or -1.
+			if v.By > 0 {
+				if f, _, _ := strings.Cut(strings.TrimSpace(byName), " "); f != "" {
+					v.ByName = f
+				} else {
+					v.By = viaLink
+				}
 			}
 			cnt[v.Choice]++
 			c.Votes = append(c.Votes, v)
@@ -1230,8 +1264,9 @@ func (s *Store) Vote(ctx context.Context, m Member, id int64, choice string) (Th
 	if t.ClosedAt != 0 {
 		return t, ErrConflict
 	}
+	// The member's own vote: it replaces one given for them through the group link (G22).
 	if _, err := s.DB.ExecContext(ctx, `INSERT INTO conversation_votes(conversation_id, member_id, choice, at) VALUES (?,?,?,?)
-		ON CONFLICT(conversation_id, member_id) DO UPDATE SET choice = excluded.choice, at = excluded.at`, id, m.ID, choice, nowMS()); err != nil {
+		ON CONFLICT(conversation_id, member_id) DO UPDATE SET choice = excluded.choice, at = excluded.at, voted_by = NULL`, id, m.ID, choice, nowMS()); err != nil {
 		return t, err
 	}
 	return s.Conv(ctx, m, id)

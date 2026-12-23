@@ -422,6 +422,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/setlists/{id}/lesbrief", s.auth(s.lessonBriefs))
 	mux.Handle("POST /api/setlists/{id}/lesbrief", s.auth(s.createLessonBrief))
 	mux.Handle("PUT /api/setlists/{id}/lesbrief/{ref}", s.auth(s.putLessonGrips))
+	mux.Handle("PUT /api/setlists/{id}/lesbrief/{ref}/oefenen", s.auth(s.putLessonPractice))
+	mux.Handle("POST /api/setlists/{id}/lesbrief/voorbeeld", s.auth(s.previewLesson))
 	mux.Handle("DELETE /api/setlists/{id}/lesbrief/{ref}", s.auth(s.revokeLessonBrief))
 	mux.Handle("GET /api/stageplot", s.auth(s.getStagePlot))
 	mux.Handle("PUT /api/stageplot", s.auth(s.putStagePlot))
@@ -790,11 +792,12 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// admin.go) refuses every change; reads, playback, export and the
 		// person's own things (sign-in, settings, leaving) still work.
 		// A resting band (lineup.go) still takes its wake votes and the directory choice.
+		// Every read-only band keeps talking (tiers.go talkGate).
 		// A band moving to another server (moves.go) takes nothing at all,
 		// also no wake vote: it is writable on one server at a time.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !home {
 			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly &&
-				(bs.Reason == store.ReasonMove || !gateHas(wachtGate, r) && !gateHas(restGate, r)) {
+				(bs.Reason == store.ReasonMove || !gateHas(wachtGate, r) && !gateHas(restGate, r) && !gateHas(talkGate, r)) {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note, "move": bs.Move})
 				return
 			}

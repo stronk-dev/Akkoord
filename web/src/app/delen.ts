@@ -18,8 +18,11 @@ export const shareButton = (attrs: string, cls = 'sm') =>
 export const shareUrl = (path: string) => location.origin + pagePath(path);
 
 /** Hand line and link to the share sheet, or copy them. */
-export async function delen(line: string, path: string, title = 'Akkoord') {
-  const url = shareUrl(path), text = shareText(line, url);
+export const delen = (line: string, path: string, title = 'Akkoord') => shareLink(line, shareUrl(path), title);
+
+/** The same with an absolute link that is not an app page (a group link, G22). */
+export async function shareLink(line: string, url: string, title = 'Akkoord') {
+  const text = shareText(line, url);
   if (typeof navigator.share === 'function') {
     try { await navigator.share({ title, text }); return }
     catch (e) { if ((e as DOMException)?.name === 'AbortError') return }

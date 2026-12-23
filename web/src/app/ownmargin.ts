@@ -13,6 +13,7 @@ import { t as uiText } from './i18n.ts';
 // (Voor wie, core.ts standIn) never carries them.
 
 import { api, esc, on, standIn, toast } from './core.ts';
+import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { moveAnchor, type OwnAnchor } from '../song/ownmargin.ts';
@@ -72,7 +73,7 @@ async function place(c: OwnCtx): Promise<Placed[]> {
     const at = moveAnchor(base, c.text, a), was = sectionAt(base, n.from);
     out.push({ note: n, at, was });
     // A certain new place on the saved revision is kept: the note follows the band's text.
-    if (at && c.saved && (n.rev_id !== c.rev || at.from !== n.from || at.to !== n.to)) void keepPlace(c, n, at);
+    if (at && c.saved && !bandReadonly() && (n.rev_id !== c.rev || at.from !== n.from || at.to !== n.to)) void keepPlace(c, n, at);
   }
   placed.set(k, out);
   return out;

@@ -525,6 +525,19 @@ func TestStartNextWaits(t *testing.T) {
 	if e := next(); e.State != "voorstel" || !e.Waits {
 		t.Fatalf("unanswered proposal = %+v, want waits", e)
 	}
+	if e := next(); e.ReadOnly {
+		t.Fatalf("an active band's date reads as read-only: %+v", e)
+	}
+	// A paused band's date still waits, but takes no Kan / Kan niet on Vandaag (S49 with the band gate).
+	if err := st.SetBandStatus(context.Background(), store.CLI, een, store.BandStatus{State: store.BandReadonly, Reason: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if e := next(); !e.Waits || !e.ReadOnly {
+		t.Fatalf("paused band's date = %+v, want waits and readonly", e)
+	}
+	if err := st.SetBandStatus(context.Background(), store.CLI, een, store.BandStatus{State: store.BandActive}); err != nil {
+		t.Fatal(err)
+	}
 	want(t, kees.do("PUT", "/api/planner/availability", map[string]string{"day": day, "part": "avond", "answer": "niet"}, nil), 204)
 	if e := next(); e.Waits {
 		t.Fatalf("answered proposal still waits: %+v", e)
