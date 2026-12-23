@@ -79,9 +79,9 @@ try {
   await A.until(`return document.querySelectorAll('#pages .ak-c').length>=6`);
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=grips]');
   await A.until(`return !!document.querySelector('#gm td[data-r]')`);
-  const amRow = await A.ev(`return [...document.querySelectorAll('#gm tbody tr')].findIndex(tr=>tr.querySelector('td.sym')?.textContent==='Am')`);
+  const amRow = await A.ev(`const tr=[...document.querySelectorAll('#gm tr')].find(tr=>tr.querySelector('.sym')?.textContent.trim().startsWith('Am')&&tr.querySelector('td[data-r]'));return tr?tr.querySelector('td[data-r]').dataset.r:-1`);
   await A.ev(`const td=document.querySelector('#gm td[data-r="${amRow}"][data-c="1"]');const r=td.getBoundingClientRect();td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+4,clientY:r.y+4}))`);
-  check(await pick(A, 'Rij'), 'matrix: select the Am row');
+  check(await pick(A, 'Hele rij selecteren'), 'matrix: select the Am row');
   await A.until(`return !document.getElementById('gmSel').hidden`);
   const n1 = (await revs(A, id)).length;
   await A.click('#gmSel [data-ga=reset]');
