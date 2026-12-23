@@ -286,6 +286,9 @@ export const JOURNEYS = c => {
     // E88 (segment C20, coverbands): the second song of the set runs on from the first, one medley slot: the row's controls, Medley met vorige.
     J('cover-medley', 'leider', 'weekly', 'desk', 'Make two songs of the set one medley: one slot, one count-in (E88)', { home: 'the setlist → the row → Medley met vorige', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, act: true,
       start: `/setlijsten/${c.demo.set}`, steps: [tap('#lItems li[data-i="1"] .n')], goal: '#lItems li[data-i="1"] .led:not([hidden]) [data-a=join][aria-pressed=false]' }),
+    // E89 (segment C20, coverbands): an evening of sets split by the breaks; each set's length against its own target, changed from its line.
+    J('cover-sets', 'leider', 'weekly', 'desk', 'See how long each set of the evening runs and give the second set its own target (E89)', { home: 'the setlist → the set\'s line → van 45 min', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, act: true,
+      start: `/setlijsten/${c.demo.set}`, steps: [tap('#lItems li.lset[data-set="2"] [data-a=target]')], goal: 'dialog.dlg[open] input[type=number]' }),
     J('leider-date-lineup', 'leider', 'monthly', 'desk', 'Switch a player off for one date and see who can take each part', { home: 'the afspraak page → Bezetting aanpassen', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       steps: [tap('#tStraks a.tmain'), tap('#vAfspraak [data-b=kom] [data-a=lineup]')], goal: 'dialog.lued .luedl .luedm' }),
     // K07 (UX §4an): a link in the group chat to a setlist that was deleted. The gone page says so and leads to the list.
