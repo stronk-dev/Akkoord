@@ -88,7 +88,9 @@ const SLOTS: Record<string, Slot> = {
   band: { at: after('#bBand #bHeadBox'), head: either(inHead('#vBand .secback:not([hidden])'), inHead('#bHeadBox > header.bhead')) },
   ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), (() => innerWidth > 700 ? inKop('#ikOverview:not([hidden]) > .tkop')() : null), inHead('.pagewrap #ikTabs')) },
   avond: { at: before('#scNight') },
-  scene: { at: after('.scpage .rsSceneHead'), head: either(inHead('#scMain > header:first-child'), inHead('.scpage > #scGuide'), inHead('.scpage > .rsSceneHead')) },
+  // Never inside a tab strip (#scGuide): a button that comes or goes there moves the tabs under the pointer.
+  // On a wide screen always the Scene's own head row, so the tab bar has the same edges on every Scene page.
+  scene: { at: after('.scpage .rsSceneHead'), head: () => innerWidth > 700 ? inHead('.scpage > .rsSceneHead')() : either(inHead('#scMain > header:first-child'), inHead('.scpage > .rsSceneHead'))() },
   beheer: { at: before('#admWrap #admBody') },
 };
 
