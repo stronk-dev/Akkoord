@@ -21,7 +21,7 @@
 // usage: node test/e2e/beginhier.mjs <baseURL> <founder invite> <member invite> <member invite> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { page, check, finish, browserSend } from './cdp.mjs';
+import { page, check, finish, browserSend, sleep } from './cdp.mjs';
 
 const [BASE, FOUNDER, KEES, IVO, DB] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS;
@@ -92,7 +92,15 @@ try {
   check(k?.rows.includes('begin_planner') && /Zeg of je komt/.test(k.text), 'Kees: the row Zeg of je komt for Anna’s rehearsal', k?.rows);
   const kanRow = await K.ev(`const r=document.querySelector('#jdBegin a[data-kind=begin_planner]')?.closest('.bgrow');if(!r)return null;const b=[...r.querySelectorAll('button[data-begin-ans]')];return {ans:b.map(x=>x.dataset.beginAns+':'+x.textContent.trim()),how:!!r.querySelector('[data-how]'),tall:b.every(x=>x.getBoundingClientRect().height>=44)}`);
   check(kanRow?.ans.join() === 'kan:Kan,niet:Kan niet' && !kanRow.how && kanRow.tall, 'the row carries Kan and Kan niet (44 px), no Hoe?', kanRow);
-  if (SHOTS) await K.shot(`${SHOTS}/beginhier-kan-390.png`);
+  // Visual review (S49): begin-kan at 390 and 1440, light and dark.
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await K.size(w, h); await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await K.ev(`document.querySelector('#jdBegin')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await K.shot(`${SHOTS}/s49-begin-kan-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  if (SHOTS) { await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await K.size(390, 844); await sleep(300) }
+  check(await K.ev(`const b=document.querySelector('#jdBegin button[data-begin-ans=niet]');if(!b)return false;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return (hit===b||b.contains(hit))&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth+1`), 'Kan niet is in reach and tappable at 390, nothing runs off the page');
   await K.click('#jdBegin button[data-begin-ans=kan]');
   check(await K.until(`const r=document.querySelector('#jdBegin a[data-kind=begin_planner]')?.closest('.bgrow');return !!r&&r.classList.contains('done')&&!r.querySelector('[data-begin-ans]')`, 6000), 'Kan: the row is ticked off in place, without leaving Vandaag', await K.ev(`return [location.pathname, document.querySelector('#jdBegin a[data-kind=begin_planner]')?.closest('.bgrow')?.outerHTML]`));
   const mine = sql(`SELECT a.answer||' '||a.part FROM availability a JOIN members m ON m.id=a.member_id WHERE m.display_name='Kees' AND a.day='${day(5)}'`);

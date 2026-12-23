@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV, INV2, BIN, DB] = process.argv.slice(2);
 const page = () => newPage(BASE);
+const SHOTS = process.env.E2E_SHOTS;
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
@@ -52,6 +53,14 @@ try {
   // The offer is the operator's once-only act: Ik → Account holds it, Vandaag's Voor jou does not (S49).
   await A.go('/b/de-wolven/');
   check(await A.until(`return !!document.querySelector('#vToday.active #jdTiles')`, 10000) && await A.ev(`return !document.querySelector('#vToday [data-kind=admin_offer]')&&!/Beheerder worden/.test(document.getElementById('vToday').textContent)`), 'fresh server: Vandaag does not offer admin', await A.ev(`return [...document.querySelectorAll('#vToday [data-kind]')].map(x=>x.dataset.kind).join()`));
+  // Visual review (S49): voorjou at 390 and 1440, light and dark.
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await A.ev(`document.querySelector('#jdAccount')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await A.shot(`${SHOTS}/s49-voorjou-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  if (SHOTS) { await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await A.size(390, 844); await sleep(300) }
   await B.go('/ik/account');
   check(await B.until(`return !!document.getElementById('admClaim')`) && !(await B.ev(`return !!document.getElementById('admOffer')`)), 'fresh server: a later member is not offered it (only "Beheerder worden" with a code)');
 

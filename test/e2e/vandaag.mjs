@@ -230,6 +230,14 @@ try {
   await B.size(390, 844); await sleep(300);
   check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');const n=document.getElementById('jdRibbonNext');return d.length===7&&getComputedStyle(n).display!=='none'&&/optreden 21:30 · Café De Ruif/.test(n.textContent)`), 'lid: 7 days at 390 and the summary line says when and where', await B.ev(`return document.getElementById('jdRibbonNext').textContent`));
   check(await B.ev(`return [...document.querySelectorAll('#jdRibbon a.rev')].every(a=>a.getAttribute('aria-label'))`), 'lid: each ribbon event names itself in words');
+  // Visual review (S49): ribbon at 390 and 1440, light and dark.
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await B.ev(`document.querySelector('#jdRibbon')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await B.shot(`${SHOTS}/s49-ribbon-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  if (SHOTS) { await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await B.size(390, 844); await sleep(300) }
   await B.size(1280, 900);
   // Motion: a live tile flips to its second face now and then, and back.
   await B.go('/b/de-wolven/'); await ready(B);
