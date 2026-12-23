@@ -58,6 +58,7 @@ const (
 	ruleStemmen     = "stemmen"
 	ruleGeld        = "geld"
 	ruleBezetting   = "bezetting"
+	ruleLesbrief    = "lesbrief"
 )
 
 var tierRules = []tierRule{

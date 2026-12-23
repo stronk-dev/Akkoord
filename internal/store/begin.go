@@ -47,6 +47,12 @@ type BeginFacts struct {
 	FanAnswered bool      // aanhang: said Ja, ik kom to a gig of this band
 	FanTakes    bool      // aanhang: a recording the band shares with aanhang
 	GigNotices  bool      // notices for gigs on a device or by e-mail
+	// Coach (DESIGN §10.2 "Coach", design I20 §8.8): an invaller with the label.
+	Coach       bool      // this membership carries the coach label
+	CoachBands  int       // the account's coached bands
+	CoachOpened int       // ... of which opened at least once
+	Rehearsal   *BeginGig // the next rehearsal with a setlist
+	Reacted     bool      // the member commented on a recording or made a Lesbrief
 	State       BeginState
 }
 

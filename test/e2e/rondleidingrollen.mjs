@@ -178,6 +178,10 @@ try {
     await next(D);
     s = await step(D, 'coachen', 3);
     check(s.path.endsWith('/setlijsten/' + sl.id) && s.count === count('tour.chCoachen', 4, 4) && s.text.includes(nl['setlist.lesson']), `${w} 19.4: the set, the lesbrief named, 4 of 4`, s);
+    // A coach makes the lesbrief himself (band leader's decision, 23 Dec 2026): the card says where, and Meer holds it.
+    check(s.text.includes(nl['tour.coach4You'].replace('{meer}', nl['rail.more']).replace('{lesbrief}', nl['setlist.lesson'])) && !s.text.includes(nl['tour.coach4Lid'].split(' {')[0]),
+      `${w} 19.4: the card says he makes it under Meer → Lesbrief`, s);
+    check(await D.ev(`return !!document.querySelector('#vSets.active #lOptions [data-a=lesbrief]')`), `${w} 19.4: the set’s Meer offers him Lesbrief`);
     check(await D.ev(`return document.querySelector('#appTour [data-real]:not([hidden])')?.textContent===${JSON.stringify(nl['tour.cardReal'].replace('{action}', nl['tour.coachReal']))}`), `${w} 19.4: Nu echt: naar je bands`);
     await shot(D, `coach-${w}-4`);
     if (w === 1440) { await next(D); check(await D.until(`return !document.querySelector('#appTour')`), '1440: Klaar ends Coachen') }
