@@ -65,8 +65,8 @@ const either = (...ats: At[]): At => () => { for (const at of ats) { const r = a
 /** At the end of a head that is on screen. */
 const inHead = (sel: string): At => () => { const el = q(sel), r = el?.getBoundingClientRect(); return el && r && r.width > 2 && r.height > 2 ? [el, null] : null };
 const click = (sel: string) => () => { document.querySelector<HTMLElement>(sel)?.click() };
-/** Right before el inside its parent (a head row whose last control wraps to a line of its own on a phone). */
-const beforeIn = (sel: string): At => () => { const el = q(sel), r = el?.parentElement?.getBoundingClientRect(); return el?.parentElement && r && r.width > 2 ? [el.parentElement, el] : null };
+/** Right after el inside its parent (a head row whose last control wraps to a line of its own on a phone). */
+const afterIn = (sel: string): At => () => { const el = q(sel), r = el?.parentElement?.getBoundingClientRect(); return el?.parentElement && r && r.width > 2 ? [el.parentElement, el.nextSibling] : null };
 const wide = () => innerWidth > 700;
 /** A ⋯ button of the page that is on screen. */
 const moreAt = (sel: string) => () => { const b = q(sel); return b && shown(b) ? b : null };
@@ -96,7 +96,7 @@ const SLOTS: Record<string, Slot> = {
     first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
   // Its own head (Band, Statistiek, Gespeeld markeren): at the end on a desk; on a phone, where Gespeeld
   // markeren has a line of its own, at the end of the title's line (F23).
-  bandStatistiek: { at: top('#bStats'), head: () => wide() ? inHead('#bStats > .sthead')() : beforeIn('#bStats > .sthead > .sp')() },
+  bandStatistiek: { at: top('#bStats'), head: () => wide() ? inHead('#bStats > .sthead')() : afterIn('#bStats > .sthead > .sp')() },
   band: { at: after('#bBand #bHeadBox'), head: either(inHead('#vBand .secback:not([hidden])'), inHead('#bHeadBox > header.bhead')) },
   ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), (() => innerWidth > 700 ? inKop('#ikOverview:not([hidden]) > .tkop')() : null), inHead('.pagewrap #ikTabs')) },
   avond: { at: before('#scNight') },

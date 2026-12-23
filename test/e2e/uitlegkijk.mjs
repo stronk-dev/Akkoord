@@ -77,7 +77,8 @@ try {
           await A.ev(`document.querySelector('[data-kijk-menu]').click()`);
           const item = await A.until(`return [...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent.trim()==='Hoe werkt dit?')?'1':''`, 4000);
           check(!!item, `${theme} ${w} ${path}: the ⋯ menu has Hoe werkt dit?`, s.why);
-          if (shots && item && theme === 'light') await A.shot(`${shots}/kijk-${name}-${w}-${theme}-menu.png`);
+          if (item) await A.ev(`[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent.trim()==='Hoe werkt dit?').scrollIntoView({block:'nearest'})`);
+          if (shots && item) await A.shot(`${shots}/kijk-${name}-${w}-${theme}-menu.png`);
           if (item) {
             await A.ev(`[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent.trim()==='Hoe werkt dit?').click()`);
             check(!!await A.until(`return document.querySelector('main .view.active #helpCard')?'1':''`, 4000), `${theme} ${w} ${path}: Hoe werkt dit? in the menu opens the explanation`);
