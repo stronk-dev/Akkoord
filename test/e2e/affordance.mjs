@@ -105,7 +105,8 @@ const COLLECT = `
     const after = getComputedStyle(el,'::after'), before = getComputedStyle(el,'::before');
     // A pseudo element marks only when it draws something: text, a border (the .caret chevron) or a
     // fill. The phone's transparent hit areas (content "") are no marker.
-    const clear = c => c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
+    // (No backslashes: this runs from a template string.)
+    const clear = c => c === 'transparent' || c.replace(/ /g,'').endsWith(',0)');
     const pseudo = s => s.content && s.content!=='none' && s.content!=='normal' && s.display!=='none' &&
       (s.content!=='""' || ['Top','Right','Bottom','Left'].some(k => parseFloat(s['border'+k+'Width'])>0 && !clear(s['border'+k+'Color'])) || !clear(s.backgroundColor));
     const marker = svgs.some(h => MARKS.some(m => h.includes(m))) || /[⋯…›▾▸⌄⌃❯]/.test(txt) || (el.matches('summary') && getComputedStyle(el).display==='list-item') || pseudo(after) || pseudo(before);
