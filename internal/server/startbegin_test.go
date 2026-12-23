@@ -107,6 +107,17 @@ func TestBeginRowsPerRole(t *testing.T) {
 		{"aanhang: said Ja, ik kom, listened, notices on", full(), func(f *store.BeginFacts) {
 			f.Tier, f.FanAnswered, f.TakeSeen, f.GigNotices = store.TierAanhang, true, true, true
 		}, "aanhang 3/3:+begin_rsvp,+begin_listen,+begin_notify"},
+		// §8.8 Coach: the bands, the set of the next rehearsal, a reaction or a lesbrief.
+		{"coach", full(), func(f *store.BeginFacts) {
+			f.Tier, f.Coach, f.CoachBands = store.TierInvaller, true, 2
+			f.Rehearsal = &store.BeginGig{Event: 6, Day: "2026-12-22", Setlist: 4, Name: "Repetitieset", Songs: 5}
+		}, "coach 0/3:coach_bands,coach_set,coach_react"},
+		{"coach: every band opened, the set read, a take reacted on", full(), func(f *store.BeginFacts) {
+			f.Tier, f.Coach, f.CoachBands, f.CoachOpened, f.SetSeen, f.Reacted = store.TierInvaller, true, 2, 2, true, true
+		}, "coach 3/3:+coach_bands,+coach_set,+coach_react"},
+		{"coach without a rehearsal set: that row does not count", full(), func(f *store.BeginFacts) {
+			f.Tier, f.Coach, f.CoachBands, f.CoachOpened = store.TierInvaller, true, 1, 1
+		}, "coach 1/2:coach_react,+coach_bands"},
 	}
 	for _, c := range cases {
 		f := c.f
@@ -115,6 +126,16 @@ func TestBeginRowsPerRole(t *testing.T) {
 		if got := beginKinds(b); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
 		}
+	}
+
+	// The coach's rows point to the Coaching tile, the rehearsal's set and
+	// the newest take, each with chapter 19 (Coachen).
+	cf := full()
+	cf.Tier, cf.Coach, cf.CoachBands = store.TierInvaller, true, 2
+	cf.Rehearsal = &store.BeginGig{Event: 6, Day: "2026-12-22", Setlist: 4, Name: "Repetitieset", Songs: 5}
+	if cb, _ := beginRows(cf, band, now); cb.Rows[0].Href != "/vandaag#tCoach" || cb.Rows[1].Href != "/setlijsten/4" || cb.Rows[1].Title != "Lees de set voor di 22 dec" ||
+		cb.Rows[2].Href != "/opnames/11" || cb.Rows[0].Chapter != 19 || cb.Rows[1].Chapter != 19 || cb.Rows[2].Chapter != 19 {
+		t.Fatalf("coach rows = %+v", cb.Rows)
 	}
 
 	// The rows name the date and point to where it is done; each has its

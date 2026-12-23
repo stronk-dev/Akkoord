@@ -10,7 +10,15 @@ import { els } from './facts.ts';
 const tab = (k: string) => () => [els(`#vAdmin.active #admTab-${k}`), els('#vAdmin.active .admSelect')].find(l => l.length)?.slice(0, 1) ?? [];
 // The tabs by the names Beheer shows (beheer.ts adminTab).
 const names = () => ({ admit: t('copy.admit'), watch: t('journeyAdmin.watch'), moderate: t('journeyAdmin.moderate') });
-anchors['srv-setup'] = () => els('#vAdmin.active #admSetup');
+// Server inrichten: its head and the head of the Basis card with "3 van 5", the list to set the
+// server right. Not the whole section: the Uitbreidingen below are for later, and a ring around all of
+// it stood on them at 1440. Not the whole Basis card either: it spans the page at 1440 and is taller
+// than a phone, so the step's card would cover it.
+anchors['srv-setup'] = () => {
+  const head = els('#vAdmin.active #admSetup > details > summary');
+  const top = els('#vAdmin.active #admSetup [data-journey=basis] .admrow', '#vAdmin.active #admSetup [data-journey=basis] .bgprog', '#vAdmin.active #admSetup [data-basis-hidden]');
+  return [...head, ...(top.length ? top : els('#vAdmin.active #admSetup > details > [data-basis]'))];
+};
 anchors['srv-backup'] = () => els('#vAdmin.active #admBackup');
 anchors['srv-admit'] = tab('toelaten');
 anchors['srv-watch'] = tab('bewaken');

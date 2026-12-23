@@ -342,8 +342,10 @@ var (
 	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
 	coachGate   = gateMux(coachOnly) // what a coach may not (tierrules.go)
-	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
-	homeGate    = gateMux(homeRoutes)
+	// what a coach may and a plain invaller not (tierrules.go)
+	coachPlusGate = gateMux(coachPlus)
+	oudLidGate    = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
+	homeGate      = gateMux(homeRoutes)
 	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
 	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes)
 	gesprekGate  = gateMux(bandlessGesprekRoutes)
@@ -459,9 +461,18 @@ func gateHas(mux *http.ServeMux, r *http.Request) bool {
 }
 
 // memberAllows: tierAllows for member m, and a coach (an invaller with the
-// label, DESIGN §10.2 "Coach") never calls a route of a rule a coach lacks.
+// label, DESIGN §10.2 "Coach") never calls a route of a rule a coach lacks
+// and may call the routes of the lid-only rules a coach has (lesbrief).
 func memberAllows(m store.Member, r *http.Request) bool {
-	return tierAllows(m.Tier, r) && !(isCoach(m) && gateHas(coachGate, r))
+	if isCoach(m) {
+		if gateHas(coachGate, r) {
+			return false
+		}
+		if gateHas(coachPlusGate, r) {
+			return true
+		}
+	}
+	return tierAllows(m.Tier, r)
 }
 
 // tierAllows: may a member of this tier call this route at all?

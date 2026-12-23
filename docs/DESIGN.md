@@ -2332,9 +2332,10 @@ and walks the invaller through the room booking and the refusals.
 |---|---|---|---|
 | `muziek` | yes | yes | full musical access: everything not under a lid-only rule or one of `stemmen`, `geld` and `bezetting` (*Coach* below: an invaller has those too). Songs with lyrics, versions, setlists, planning and proposing (editing, moving or deleting only events they planned, `store.MayManageEvent`), availability, practice, recordings, Overleg except "Alleen leden", reading and printing the Podiumplan, share links of songs and sheets |
 | `oefenruimte` | yes | yes | booking a slot in the shared rehearsal room and removing the band's own slot (*Oefenruimte boeken* on a rehearsal); the invaller sees the room, its bands and its agenda, not the rent or the shares |
+| `lesbrief` | yes | no | making a Lesbrief of a set (§13): the set as a link for pupils, with only the maker's own recordings. A coach has it too (*Coach* below) |
 | `bandnaam` | yes | no | the band's name and logo (`PATCH /api/band`, the logo); an invaller reads the name |
 | `bandagenda` | yes | no | the band's calendar feed (band ics): making, sharing and revoking it. The invaller's own feed is Ik → Agenda (`/ik/agenda`) |
-| `beheer` | yes | no | everything else that manages the band: invites, approvals, tiers, removal, reclaims, an invaller's end date, band settings, the planner's *Vereist* roles, Zichtbaarheid, Invaller zoeken (asking, picking, closing, the jam-oproep), the Podiumplan and its links, brief and lesbrief links, the band page and its posts and releases, money (the pot, shared costs, renting and sharing rooms, the Wie-betaalde-wat flag), spaces and connections with other bands, Boekbaar and the mediated evening's answers, Leerlijsten, resting, the Bandafspraken, exports, plan and sample songs |
+| `beheer` | yes | no | everything else that manages the band: invites, approvals, tiers, removal, reclaims, an invaller's end date, band settings, the planner's *Vereist* roles, Zichtbaarheid, Invaller zoeken (asking, picking, closing, the jam-oproep), the Podiumplan and its links, brief links, the band page and its posts and releases, money (the pot, shared costs, renting and sharing rooms, the Wie-betaalde-wat flag), spaces and connections with other bands, Boekbaar and the mediated evening's answers, Leerlijsten, resting, the Bandafspraken, exports, plan and sample songs |
 
 **Coach** (band leader's decision C25, 22 Dec 2026; migration `coach`). A coach across bands, adults only: a popschool or course coach who hears the band, reads along and comments, but is not one of its players. Not a tier of its own but a label on the invaller tier (`members.coach`, kept only while the tier is invaller or wacht; a trigger clears it for any other tier). A coach has everything an invaller has (songs with lyrics, versions, setlists, the planner, practice, the recordings shared with the band, Overleg except *Alleen leden*, an optional last day and the Vertrek), except three rules split out of the invaller's access, and `oefenruimte`:
 
@@ -2345,7 +2346,7 @@ and walks the invaller through the room booking and the refusals.
 | `bezetting` | yes | yes | no | usual roles, a song's Bezetting, a date's line-up and *Ik neem over*; a coach is never asked to pick roles |
 | `oefenruimte` | yes | yes | no | (unchanged) booking the shared rehearsal room |
 
-`coachGate` (`internal/server/tierrules.go`) refuses those routes to a coach with 403 `{coach: true}`; `/api/me` sends `coach: true` and a `may` list of `muziek` only, so every control that asks `may()` hides itself. Vandaag never shows a coach a vote or *Kies je rollen*; instead one tile, **Coaching**, lists every band the person coaches with what is new since they last looked (that band's Gemist, the newest new take) and its next date, nearest first; Gemist leaves those bands out.
+A coach may make a Lesbrief of the band's set for their pupils, with only their own recordings, and changes or withdraws only the links they made (band leader's decision, 23 Dec 2026; rule `lesbrief`, a lid's and a coach's, not a plain invaller's). `coachGate` (`internal/server/tierrules.go`) refuses those routes to a coach with 403 `{coach: true}`; `/api/me` sends `coach: true` and a `may` list of `muziek` and `lesbrief`, so every control that asks `may()` hides itself. Vandaag never shows a coach a vote or *Kies je rollen*; instead one tile, **Coaching**, lists every band the person coaches with what is new since they last looked (that band's Gemist, the newest new take) and its next date, nearest first; Gemist leaves those bands out.
 
 *Who decides.* A lid invites *als coach* (Band → Leden (`/band/leden`), *Uitnodigen als* → Coach; personal or not, with an optional last day) or changes a member's *Soort lid* to Coach. Becoming a coach from invaller or lid lowers rights and is immediate; becoming one from aanhang, or an invaller or lid from a coach, raises and follows **Nieuwe leden en invallers** like any raise (`tier_requests.coach` holds the label the request gives). A coach invite under four eyes waits as `wacht` and comes in as coach once approved.
 
@@ -4683,7 +4684,8 @@ UX in docs/UX.md §4k.
 - `lesson_brief_links`, `lesson_brief_takes` (migration 0117): the
   *Lesbrief*, one setlist shared with the pupils and parents of a teacher's
   lesson band, who have no account (Akkoord stays 16+; UX §4s, PERSONAS
-  R16). Hashed tokens with a public ref, made and revoked by a lid
+  R16). Hashed tokens with a public ref, made and revoked by a lid or a
+  coach (rule `lesbrief`, §10.2; a coach only their own links)
   (`/api/setlists/{id}/lesbrief`), with an end date (1 to 366 days).
   `/lesbrief/{token}` is server-rendered like the event brief (no script,
   no-store, noindex, no-referrer, the failed-lookup limiter; `media-src

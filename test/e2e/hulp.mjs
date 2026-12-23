@@ -46,7 +46,7 @@ const reachNow = (p, sel) => p.ev(`const all=[...document.querySelectorAll(${JSO
   await new Promise(r=>setTimeout(r,250));
   const r=e.getBoundingClientRect(), x=r.left+Math.min(r.width/2,20), y=r.top+r.height/2, top=document.elementFromPoint(x,y);
   const nav=document.querySelector('nav.rail')?.getBoundingClientRect(), under=!!nav&&innerWidth<=700&&nav.top>innerHeight/2&&r.bottom>nav.top+1;
-  return {ok:r.top>=0&&r.bottom<=innerHeight+1&&!!top&&(top===e||e.contains(top))&&!under,top:r.top,bottom:r.bottom,h:innerHeight,hit:top?.tagName+'#'+(top?.id||''),under}`);
+  return {ok:r.top>=0&&r.bottom<=innerHeight+1&&!!top&&(top===e||e.contains(top))&&!under,top:r.top,bottom:r.bottom,h:innerHeight,hit:top?.tagName+'#'+(top?.id||'')+'.'+(top?.className?.baseVal??top?.className??'')+' in '+(top?.closest('[id]')?.id||''),under}`);
 const typeQ = q => `const i=document.querySelector('#srch input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))`;
 
 try {
@@ -95,6 +95,11 @@ try {
     return v.length?{ids:v.map(d=>d.dataset.place),open:v[0].open,name:v[0].querySelector('summary').textContent,go:v[0].querySelector('[data-go]')?.getAttribute('href'),show:!!v[0].querySelector('[data-show]')}:null`, 4000);
   check(pot?.ids[0] === 'bandPot' && pot.ids.length === 1 && pot.open && pot.name === 'Band → Geld' && pot.go === '/band/geld' && pot.show,
     '"pot" finds Band → Geld, open, with Ga erheen and Laat het zien', pot);
+  // Ik → Invalwerk has its explanation too (E92): Laat het zien starts Invallen (15).
+  await A.type('#hulpQ', 'invalwerk');
+  const dep = await A.until(`const v=[...document.querySelectorAll('#hulpList .hulpplace')].filter(d=>!d.hidden);
+    return v.length?{ids:v.map(d=>d.dataset.place),name:v[0].querySelector('summary').textContent,go:v[0].querySelector('[data-go]')?.getAttribute('href')}:null`, 4000);
+  check(dep?.ids.includes('ikInvalwerk') && dep.name === 'Ik → Invalwerk' && dep.go === '/ik/invalwerk', '"invalwerk" finds Ik → Invalwerk with Ga erheen', dep);
   await A.type('#hulpQ', 'zzqx');
   check(await A.until(`return !document.getElementById('hulpNone').hidden`, 3000), 'nothing found says so');
   await A.type('#hulpQ', '');
@@ -152,7 +157,12 @@ try {
       if (SHOTS) await A.shot(`${SHOTS}/hulp-book-${theme}-${w}.png`);
       await A.ev(`document.querySelector('#tourBook [data-close]')?.click()`);
     } else {
+      // The Rondleiding button may have started the first chapter: pause it, then the list is the page's own.
+      await A.ev(`document.querySelector('#appTour [data-later]')?.click()`);
+      await A.until(`return !document.querySelector('#appTour')`, 4000);
+      if (!await A.ev(`return !!document.querySelector('#vHulp.active')`)) { await A.go('/hulp'); await A.until(`return !!document.querySelector('#hulpTour [data-chapter]')`, 8000) }
       const rows = await reach(A, '#vHulp.active #hulpTour .tbRow');
+      if (SHOTS) await A.shot(`${SHOTS}/hulp-rows-${theme}-${w}.png`);
       check(rows.ok, `${theme} ${w}: the last chapter on Hulp scrolls into view and can be tapped`, rows);
     }
   }

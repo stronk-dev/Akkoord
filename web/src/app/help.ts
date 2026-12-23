@@ -66,8 +66,8 @@ const click = (sel: string) => () => { document.querySelector<HTMLElement>(sel)?
 
 // Each slot is one container of the page (helppure.ts names the words).
 const SLOTS: Record<string, Slot> = {
-  vandaag: { at: either(after('.jdwrap > .tkop'), top('.jdwrap')) },
-  liedjes: { at: before('.slist .song-create'), empty: () => shown(q('#sList .emptyl')),
+  vandaag: { at: either(after('.jdwrap > .tkop'), top('.jdwrap')), head: inHead('#vToday .jdwrap > .tkop') },
+  liedjes: { at: before('.slist .song-create'), head: inHead('#vSongs .slist > .song-create'), empty: () => shown(q('#sList .emptyl')),
     first: () => ({ label: '+ ' + t('songs.add'), run: click('#sAdd'), icon: 'plus' }) },
   liedje: { at: after('.song .sbar'), head: either(inHead('.song > .objhead .objrow'), inHead('.song .sbar')), quiet: () => document.body.classList.contains('np-open') || shown(document.getElementById('stage')) },
   oefenen: { at: after('.prwrap .prhead'), head: inHead('.prwrap > .prhead'), empty: () => shown(q('#prLijst')) && !!q('#prLijst .empty'),
@@ -82,9 +82,9 @@ const SLOTS: Record<string, Slot> = {
     first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
   bandStatistiek: { at: top('#bStats'), head: inHead('#vBand .secback:not([hidden])') },
   band: { at: after('#bBand #bHeadBox'), head: either(inHead('#vBand .secback:not([hidden])'), inHead('#bHeadBox > header.bhead')) },
-  ik: { at: after('.pagewrap #ikTabs'), head: inHead('#ikBack:not([hidden])') },
+  ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), inHead('#ikOverview:not([hidden]) > .tkop')) },
   avond: { at: before('#scNight') },
-  scene: { at: after('.scpage .rsSceneHead'), head: either(inHead('#scMain > header:first-child'), inHead('.scpage > #scGuide')) },
+  scene: { at: after('.scpage .rsSceneHead'), head: either(inHead('#scMain > header:first-child'), inHead('.scpage > #scGuide'), inHead('.scpage > .rsSceneHead')) },
   beheer: { at: before('#admWrap #admBody') },
 };
 
@@ -216,8 +216,10 @@ function sync() {
   // head row, only when it fits there; else an item in the place's ⋯ menu; a place with neither shows no
   // button (never a row squeezed between the head and the content): its explanation is in Hulp.
   if (!visit.where || visit.at !== innerWidth) {
-    visit.at = innerWidth;
     const head = p.head?.() ?? null;
+    // The head or the menu not drawn yet: decide on a later render (the page's observer calls again).
+    if (!head && !more && p.head) { host.remove(); return }
+    visit.at = innerWidth;
     visit.where = head && fits(head) ? 'head' : more ? 'menu' : 'none';
   }
   if (more) more.toggleAttribute('data-help', visit.where === 'menu');
@@ -347,6 +349,7 @@ const CSS = `.helpbox{grid-column:1/-1;min-width:0;width:100%;box-sizing:border-
 .helpbox.inhead{grid-column:auto;width:auto;flex:none;margin-left:auto;align-self:center}
 .helpbox.inhead .helprow{display:contents}
 .objrow>.helpbox.inhead{order:99}
+.tkop:has(>.helpbox.inhead){grid-template-columns:auto minmax(0,1fr) auto auto}
 .helpbtn{min-height:44px;min-width:44px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border:0;background:none;color:var(--accent-text,var(--ink));font-size:13px;font-weight:600;border-radius:10px}
 .helpbtn:hover{background:color-mix(in srgb,var(--mut) 12%,transparent)}
 .helpbtn .ic{width:18px;height:18px}

@@ -39,8 +39,11 @@ import (
 //     they went to, and a coach is never a candidate on the band's side;
 //   - bezetting: usual roles, a song's Bezetting and a date's line-up.
 //
-// oefenruimte is not a coach's either. coachGate holds the routes of every
-// rule a coach lacks; memberMay answers for a member with the label.
+// oefenruimte is not a coach's either. One rule goes the other way: lesbrief
+// is not an invaller's but is a coach's (a coach teaches; band leader's
+// decision, 23 Dec 2026). coachGate holds the routes of every rule a coach
+// lacks, coachPlusGate those of a lid-only rule a coach has; memberMay and
+// memberAllows answer for a member with the label.
 type tierRule struct {
 	Key      string   // stable key, sent in /api/me "may"
 	Dutch    string   // what it is, as the app says it
@@ -58,6 +61,7 @@ const (
 	ruleStemmen     = "stemmen"
 	ruleGeld        = "geld"
 	ruleBezetting   = "bezetting"
+	ruleLesbrief    = "lesbrief"
 )
 
 var tierRules = []tierRule{
@@ -75,6 +79,12 @@ var tierRules = []tierRule{
 		Routes: []string{"PUT /api/planner/roles", "PUT /api/songroles/{id}", "PUT /api/planner/events/{id}/lineup", "POST /api/planner/events/{id}/lineup/take"}},
 	{Key: ruleOefenruimte, Invaller: true, Dutch: "Een slot in de gedeelde oefenruimte boeken",
 		Routes: []string{"GET /api/rooms", "GET /api/rooms/{id}", "POST /api/rooms/{id}/bookings", "DELETE /api/rooms/{id}/bookings/{booking}"}},
+	// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and
+	// parents. A lid's, and a coach's (band leader's decision, 23 Dec 2026):
+	// the coach puts only their own recordings on it and withdraws or
+	// changes only the links they made; a plain invaller makes none.
+	{Key: ruleLesbrief, Invaller: false, Coach: true, Dutch: "Een lesbrief maken: de set als link voor leerlingen, zonder account",
+		Routes: []string{"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "PUT /api/setlists/{id}/lesbrief/{ref}", "DELETE /api/setlists/{id}/lesbrief/{ref}"}},
 	{Key: ruleBandnaam, Dutch: "De bandnaam en het logo wijzigen",
 		Routes: []string{"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo"}},
 	{Key: ruleBandagenda, Dutch: "De agenda-link van de band (band-ics) maken, delen of intrekken",
@@ -94,8 +104,6 @@ var tierRules = []tierRule{
 			"PUT /api/scene/events/{id}",
 			// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
 			"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
-			// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and parents.
-			"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "PUT /api/setlists/{id}/lesbrief/{ref}", "DELETE /api/setlists/{id}/lesbrief/{ref}",
 			// What the band needs from a room (needs.go): a substitute reads the list
 			// and sets only what they bring.
 			"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
@@ -178,6 +186,19 @@ var coachOnly = func() []string {
 	var out []string
 	for _, r := range tierRules {
 		if !r.Coach {
+			out = append(out, r.Routes...)
+		}
+	}
+	return out
+}()
+
+// coachPlus: the routes of every rule a coach has and a plain invaller
+// lacks (coachPlusGate, tiers.go): lidGate refuses them to an invaller, and
+// memberAllows lets a coach through.
+var coachPlus = func() []string {
+	var out []string
+	for _, r := range tierRules {
+		if r.Coach && !r.Invaller {
 			out = append(out, r.Routes...)
 		}
 	}

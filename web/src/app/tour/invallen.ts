@@ -33,7 +33,7 @@ register({
       try: { anchor: 'along', until: () => wasTapped('inv-along'), say: 'tour.inv3Say', done: 'tour.inv3Done' },
       vars: () => ({ along: t('firstchannel.listen') }) },
     { anchor: 'inv-stage', route: () => `/b/${gig()?.slug}/setlijsten/${gig()?.setlist}`, kind: 'kijk', title: 'tour.inv4Title', lead: 'tour.inv4Lead', text: 'tour.inv4Text', skipIf: () => !gig()?.setlist,
-      vars: () => ({ podium: t('songs.stage'), meer: t('rail.more'), print: t('songs.print') }) },
+      vars: () => ({ podium: t('songs.stage'), meer: t('rail.more'), print: t('songs.print'), invalwerk: `${t('rail.ik')} → ${t('dep.title')}` }) },
   ],
   end: { label: 'tour.invReal', run: () => nav(pagePath('/oefenen?lijst=1#prLearnG')), skipIf: () => !learn() },
 });

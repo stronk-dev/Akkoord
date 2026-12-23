@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,8 +49,8 @@ func TestCoachTier(t *testing.T) {
 		May   []string
 	}
 	want(t, d.do("GET", "/api/me", nil, &me), 200)
-	if me.Tier != store.TierInvaller || !me.Coach || strings.Join(me.May, ",") != ruleMuziek {
-		t.Fatalf("/api/me = tier %q coach %v may %v; want invaller, coach, only muziek", me.Tier, me.Coach, me.May)
+	if me.Tier != store.TierInvaller || !me.Coach || strings.Join(me.May, ",") != ruleMuziek+","+ruleLesbrief {
+		t.Fatalf("/api/me = tier %q coach %v may %v; want invaller, coach, muziek and lesbrief", me.Tier, me.Coach, me.May)
 	}
 
 	// Reads and comments like an invaller.
@@ -181,8 +182,9 @@ func TestCoachRulesOneList(t *testing.T) {
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	lacks := 0
 	for _, rule := range tierRules {
-		if rule.Coach && !rule.Invaller {
-			t.Fatalf("rule %s: a coach is an invaller, so cannot have a lid-only rule", rule.Key)
+		// Lid-only rules a coach has (lesbrief): refused to a plain invaller.
+		if rule.Coach && !rule.Invaller && rule.Key != ruleLesbrief {
+			t.Fatalf("rule %s: a lid-only rule a coach has needs the leader's decision", rule.Key)
 		}
 		for _, rt := range rule.Routes {
 			method, path, _ := strings.Cut(rt, " ")
@@ -310,4 +312,58 @@ func TestCoachRowsOrder(t *testing.T) {
 	if strings.Join(got, ",") != "c19:00,a20:00,b" {
 		t.Fatalf("coach rows = %v", got)
 	}
+}
+
+// A coach makes a Lesbrief (band leader's decision, 23 Dec 2026; DESIGN
+// §10.2 "Coach"): of a set of the band, with only the coach's own complete
+// recordings, and withdraws only the links the coach made. A plain invaller
+// still may not.
+func TestCoachLessonBrief(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Lantaarns")
+	a := joined(t, ts, st, ws, "Anna")
+	inv := newClient(t, ts.URL)
+	inviteAs(t, a, a, inv, "invaller", "Vera")
+	d := newClient(t, ts.URL)
+	var link struct{ Token string }
+	want(t, a.do("POST", "/api/invites", map[string]string{"tier": "coach"}, &link), 200)
+	p, path := requestJoin(t, a, d, link.Token, "Dirk")
+	want(t, a.do("POST", path, map[string]bool{"approve": true}, nil), 204)
+	want(t, d.do("POST", "/api/claim", p, nil), 200)
+
+	var me struct{ May []string }
+	want(t, d.do("GET", "/api/me", nil, &me), 200)
+	if strings.Join(me.May, ",") != ruleMuziek+","+ruleLesbrief {
+		t.Fatalf("coach may = %v, want muziek and lesbrief", me.May)
+	}
+	want(t, inv.do("GET", "/api/me", nil, &me), 200)
+	if slices.Contains(me.May, ruleLesbrief) {
+		t.Fatalf("invaller may = %v, want no lesbrief", me.May)
+	}
+
+	song := newSong(t, a, "Title: Kadelicht\nKey: G\n\n[Couplet]\nG D\nvlinderkoorts in de straat\n")
+	var sl struct{ ID int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Winterset", "items": []any{map[string]any{"song": song}}}, &sl), 201)
+	base := "/api/setlists/" + itoa(sl.ID) + "/lesbrief"
+	mine := uploadRec(t, d, "Les van de coach", false)
+	theirs := uploadRec(t, a, "Take van Anna", false)
+
+	want(t, inv.do("GET", base, nil, nil), 403)
+	want(t, inv.do("POST", base, map[string]any{}, nil), 403)
+	var list struct {
+		Takes []struct{ ID int64 }
+	}
+	want(t, d.do("GET", base, nil, &list), 200)
+	if len(list.Takes) != 1 || list.Takes[0].ID != mine {
+		t.Fatalf("coach's takes = %+v, want only the coach's own", list.Takes)
+	}
+	want(t, d.do("POST", base, map[string]any{"takes": []any{map[string]any{"recording": theirs, "kind": "docent"}}}, nil), 400)
+	var made struct{ Ref, Path string }
+	want(t, d.do("POST", base, map[string]any{"takes": []any{map[string]any{"recording": mine, "kind": "docent"}}}, &made), 201)
+	var lids struct{ Ref string }
+	want(t, a.do("POST", base, map[string]any{}, &lids), 201)
+	want(t, d.do("DELETE", base+"/"+lids.Ref, nil, nil), 404)
+	want(t, d.do("DELETE", base+"/"+made.Ref, nil, nil), 204)
+	want(t, a.do("DELETE", base+"/"+lids.Ref, nil, nil), 204)
 }

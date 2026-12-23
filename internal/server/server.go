@@ -758,7 +758,7 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for a coach", "tier": m.Tier, "coach": true})
 			return
 		}
-		if !tierAllows(m.Tier, r) {
+		if !memberAllows(m, r) {
 			tier := m.Tier
 			if m, home = s.homeMember(r, m); !home {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for your tier", "tier": m.Tier})

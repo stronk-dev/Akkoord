@@ -4,7 +4,8 @@
 // buiten show examples marked Voorbeeld, every step rings a real control,
 // the network carries nothing but the tour's own progress, Nu echt opens the
 // real action without examples. The step about the visitor's view holds no
-// lyrics and no scat (hard rule 1). Live is off on this server, so 13.5 is
+// lyrics and no scat (hard rule 1). 12.3 lets her try Ja on the example
+// suggestion Lantaarn, only on the screen. Live is off on this server, so 13.5 is
 // skipped and not counted. Sam, a member at 1440 in English, walks the same
 // chapters there, then leaves the band: Jij en je account still works without
 // a band (Weergave alone, no Zoeken) and Nu echt opens the second way in.
@@ -112,12 +113,20 @@ try {
   check(!(await textHas(a, [nl['uiOverleg.mededeling']])).length, '12.2 says Mededeling by the name on the button');
   await next(a);
   await step(a, 'overleg', 2, 3, 4, nl, 390);
-  check(await ringAround(a, '#bTalk .tkl > li') && await a.ev(`return [...document.querySelectorAll('#bTalk .tkl > li')].some(li=>li.innerText.includes(${JSON.stringify(nl['tourmock.topic'])})&&li.querySelector('.vbchip'))`),
-    '390 12.3: Onderwerpen en voorstellen shows the example proposal with its Voorbeeld label, the ring around it', await a.ev(`return document.querySelector('#bTalk')?.innerText.slice(0,200)`));
-  check(await a.ev(`return document.querySelector('#bTalk').innerText.includes(${JSON.stringify(nl['uiOverleg.bezwaarMogelijk'])})`) && !(await textHas(a, [nl['setlist.proposal']])).length,
-    '12.3: the example reads as the app\'s proposal with a deadline (Bezwaar mogelijk) and the card names Voorstel met deadline');
+  // 12.3 is a probeer step (coordinator's decision): Ja on the example suggestion Lantaarn, an add
+  // proposal that does vote; a change proposal (Voorstel met deadline) has no vote, one objection stops it.
+  const lantaarn = `[...document.querySelectorAll('#bTalk .tkl > li')].find(li=>li.querySelector('[data-vote]')&&li.innerText.includes('Lantaarn'))`;
+  check(await a.until(`const li=${lantaarn};return !!li&&!!li.querySelector('.vbchip')`, 8000) && await ringAround(a, '#bTalk .tkl > li.tkpl'),
+    '390 12.3: Onderwerpen en voorstellen shows the example suggestion Lantaarn with its Voorbeeld label and Ja · Nee · Maakt niet uit, the ring around it', await a.ev(`return document.querySelector('#bTalk')?.innerText.slice(0,300)`));
+  check(await a.ev(`return document.querySelector('#appTour').dataset.kind==='probeer'&&document.querySelector('#appTour [data-next]').textContent===${JSON.stringify(nl['tour.cardSkip'])}&&document.querySelector('#tourTry').textContent.includes(${JSON.stringify(nl['tour.overleg3Try'])})`),
+    '12.3 is a probeer step: Probeer het: Tik Ja bij Lantaarn, and Sla over until then');
+  check(!(await textHas(a, [nl['setlist.proposal']])).length, '12.3 still names Voorstel met deadline for a change, as the app does');
+  await a.ev(`${lantaarn}.querySelector('[data-vote=ja]').click()`);
+  check(await a.until(`const li=${lantaarn};return li?.querySelector('[data-vote=ja]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#tourTry').textContent===${JSON.stringify(nl['tour.overleg3Done'])}&&document.querySelector('#appTour [data-next]').textContent===${JSON.stringify(nl['tour.next'])}`, 6000),
+    '12.3: Ja is on, the card confirms (only in the example) and offers Volgende', await a.ev(`return [document.querySelector('#tourTry')?.textContent, ${lantaarn}?.querySelector('.tkquick')?.outerHTML.slice(0,200)]`));
+  check(muts.length === 0, '12.3: the vote never reached the network', muts);
   await next(a);
-  await step(a, 'overleg', 3, 4, 4, nl, 390);
+  await step(a, 'overleg', 4, 4, 4, nl, 390);
   check(await ringAround(a, '#noticeBtn'), '390 12.4: the ring around the bell');
   check(await ringAround(a, '#vTalk #tMute'), '12.4: then around the channel\'s Meldingen (where Stil is)');
   check(!(await textHas(a, [nl['context.silent'], nl['firstday.catchUp'], nl['firstcard.message']])).length, '12.4 names Stil, Wat heb ik gemist? and Bericht as the app does');
@@ -212,9 +221,13 @@ try {
   check(await ringAround(b, '#vTalk .cvm.ann'), '1440 12.2: the ring moves to the band\'s own Mededeling');
   await next(b);
   await step(b, 'overleg', 2, 3, 4, en, 1440);
-  check(await b.ev(`return [...document.querySelectorAll('#bTalk .tkl > li')].some(li=>li.innerText.includes(${JSON.stringify(en['tourmock.topic'])}))`), '1440 12.3: the example proposal in English');
+  const lantaarnB = `[...document.querySelectorAll('#bTalk .tkl > li')].find(li=>li.querySelector('[data-vote]')&&li.innerText.includes('Lantaarn'))`;
+  check(await b.until(`return !!${lantaarnB}`, 8000) && await b.ev(`return document.querySelector('#tourTry').textContent.includes(${JSON.stringify(en['tour.overleg3Try'])})`), '1440 12.3: the example suggestion Lantaarn to vote on, the try in English');
+  await b.ev(`${lantaarnB}.querySelector('[data-vote=ja]').click()`);
+  check(await b.until(`return ${lantaarnB}?.querySelector('[data-vote=ja]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#tourTry').textContent===${JSON.stringify(en['tour.overleg3Done'])}`, 6000), '1440 12.3: Yes tried, confirmed on the card');
+  check(muts.length === 0, '1440 12.3: nothing sent', muts);
   await next(b);
-  await step(b, 'overleg', 3, 4, 4, en, 1440);
+  await step(b, 'overleg', 4, 4, 4, en, 1440);
   check(await ringAround(b, '#noticeBtn'), '1440 12.4: the ring around the bell');
   await click(b, '#appTour [data-next]');
   await ended(b);

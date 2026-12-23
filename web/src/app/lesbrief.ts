@@ -12,7 +12,8 @@ import { lessonGrips } from '../song/lessongrips.ts';
 import type { Grip } from '../song/resolve.ts';
 
 interface Take { recording: number; kind: 'docent' | 'les' }
-interface Link { ref: string; times: string; place: string; scat: boolean; expires: number; takes: Take[]; consent_by?: string; consent_at?: number; by: string; created_at: number }
+/** own: made by me; a coach changes and withdraws only those (lesbrief.go lessonOwner). */
+interface Link { ref: string; times: string; place: string; scat: boolean; expires: number; takes: Take[]; consent_by?: string; consent_at?: number; by: string; created_at: number; own?: boolean }
 interface Own { lesson?: boolean; id: number; name: string; day: string; duration: number }
 
 const day = (unix: number) => new Date(unix * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
@@ -49,7 +50,7 @@ async function keyGrips(setId: number): Promise<GripSet[] | null> {
 
 /** Opens the Lesbrief panel for a setlist (a lid only). */
 export async function openLesbrief(set: { id: number; date?: string; place?: string }) {
-  if (!may('beheer') || !set.id) return;
+  if (!may('lesbrief') || !set.id) return;
   const base = `/api/setlists/${set.id}/lesbrief`;
   const r = await api<{ links: Link[]; takes: Own[]; now: number }>('GET', base);
   if (!r.ok) { toast(uiText('uiLiedjes.deLesbrievenLadenLukteNiet')); return }
@@ -77,7 +78,7 @@ export async function openLesbrief(set: { id: number; date?: string; place?: str
       <button class="pri" data-b="make">${icon('link')} ${uiText('uiAgenda.linkMaken')}</button>
       ${fresh ? `<p class="row"><input id="lbUrl" readonly value="${esc(fresh)}" aria-label="${uiAttribute('uiAgenda.nieuweLink')}"><button class="sm" data-b="copy">${icon('copy')} ${uiText('gigsub.copy')}</button></p><p class="small">${uiText('uiLiedjes.dezeLinkZieJeMaar')}</p>` : ''}
       <h3>${uiText('uiLiedjes.linksVanDezeSetlijst')}</h3>
-      <ul class="pplinks" id="lbLinks">${links.map(l => `<li data-ref="${esc(l.ref)}"><span>${icon('link')} ${l.expires < now ? 'Verlopen' : `${uiText('venue.until')} ` + esc(day(l.expires))} · ${esc(summary(l))}${l.consent_at ? ` ${uiText('uiLiedjes.toestemmingBevestigdDoor')} ${esc(l.consent_by || 'onbekend')} ${uiText('uiLiedjes.op')} ${esc(day(l.consent_at))}` : ''}</span><span class="row"><button class="sm" data-b="update" data-ref="${esc(l.ref)}" data-tip="${uiAttribute('uiLiedjes.naEenAndereToonsoortOp')}">${uiText('uiLiedjes.bijwerken')}</button><button class="sm" data-b="revoke" data-ref="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></span></li>`).join('') || `<li class="small">${uiText('uiAgenda.nogGeenLinks')}</li>`}</ul>`;
+      <ul class="pplinks" id="lbLinks">${links.map(l => `<li data-ref="${esc(l.ref)}"><span>${icon('link')} ${l.expires < now ? 'Verlopen' : `${uiText('venue.until')} ` + esc(day(l.expires))} · ${esc(summary(l))}${l.consent_at ? ` ${uiText('uiLiedjes.toestemmingBevestigdDoor')} ${esc(l.consent_by || 'onbekend')} ${uiText('uiLiedjes.op')} ${esc(day(l.consent_at))}` : ''}</span>${app.me?.coach && !l.own ? `<span class="small">${esc(l.by)}</span>` : `<span class="row"><button class="sm" data-b="update" data-ref="${esc(l.ref)}" data-tip="${uiAttribute('uiLiedjes.naEenAndereToonsoortOp')}">${uiText('uiLiedjes.bijwerken')}</button><button class="sm" data-b="revoke" data-ref="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></span>`}</li>`).join('') || `<li class="small">${uiText('uiAgenda.nogGeenLinks')}</li>`}</ul>`;
   };
   draw();
   const consentNeeded = () => [...host.querySelectorAll<HTMLSelectElement>('.lbtake select')].some(s => s.value === 'les');
@@ -100,7 +101,7 @@ export async function openLesbrief(set: { id: number; date?: string; place?: str
       if (!m.ok) { toast(m.status === 409 ? uiText('uiLiedjes.eenOpnameVanDeLes') : uiText('firstday.noLink')); return }
       fresh = m.j.url;
       const les = takes.some(t => t.kind === 'les');
-      links.push({ ref: m.j.ref, times: body.times, place: body.place, scat: body.scat, expires: m.j.expires, takes, by: app.me?.name ?? '', created_at: Date.now() / 1000,
+      links.push({ ref: m.j.ref, times: body.times, place: body.place, scat: body.scat, expires: m.j.expires, takes, by: app.me?.name ?? '', created_at: Date.now() / 1000, own: true,
         ...(les ? { consent_by: app.me?.name ?? '', consent_at: Date.now() / 1000 } : {}) });
       draw();
       if (await copy(fresh)) toast(uiText('context.copied'), 2500, 'nod');

@@ -13,11 +13,12 @@ import './band.ts';
 import './overleg.ts';
 import './buiten.ts';
 import './account.ts';
-// Per role (F15): 15 Invallen, 16 Het hoognodige, 17 Aanhang, 18 Een avond organiseren, 20 Zonder band, 21 Een server beheren.
-// 19 Coachen waits for the coach tier (E97).
+// Per role (F15, F20): 15 Invallen, 16 Het hoognodige, 17 Aanhang, 18 Een avond organiseren, 19 Coachen, 20 Zonder band, 21 Een server beheren.
 import './invallen.ts';
 import './hoognodige.ts';
 import './aanhang.ts';
 import './avond.ts';
+// 19 Coachen, for a coach (E97).
+import './coachen.ts';
 import './zonderband.ts';
 import './server.ts';

@@ -75,6 +75,9 @@ func (s *server) lessonBriefs(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	for i := range ls {
+		ls[i].Own = ls[i].ByMember == m.ID // a coach changes and withdraws only these (lessonOwner)
+	}
 	takes := []lessonTakeOut{}
 	if s.recDir != "" {
 		recs, err := s.st.Recordings(r.Context(), m.Workspace.ID, m.ID)
@@ -89,6 +92,15 @@ func (s *server) lessonBriefs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"links": ls, "takes": takes, "now": time.Now().Unix()})
+}
+
+// lessonOwner: a coach changes and withdraws only the Lesbrief links they
+// made (DESIGN §10.2 "Coach"); a lid any of the band's (0).
+func lessonOwner(m store.Member) int64 {
+	if isCoach(m) {
+		return m.ID
+	}
+	return 0
 }
 
 func setlistErr(w http.ResponseWriter, err error) {
@@ -158,7 +170,7 @@ func (s *server) revokeLessonBrief(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.st.RevokeLessonBrief(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref")); err != nil {
+	if err := s.st.RevokeLessonBrief(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref"), lessonOwner(member(r))); err != nil {
 		setlistErr(w, err)
 		return
 	}
@@ -374,7 +386,7 @@ func (s *server) putLessonGrips(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	if err := s.st.SetLessonGrips(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref"), grips); err != nil {
+	if err := s.st.SetLessonGrips(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref"), grips, lessonOwner(member(r))); err != nil {
 		setlistErr(w, err)
 		return
 	}

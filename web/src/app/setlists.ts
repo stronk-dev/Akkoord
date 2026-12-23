@@ -447,7 +447,7 @@ function drawMain() {
         ${app.me ? `<button data-a="discuss">${icon('chat')} ${msg('rail.overleg')}</button>${canPropose()&&c.id?`<button data-a="proposal">${icon('calendar')} ${msg('setlist.proposal')}</button>`:''}<button data-a="space">${icon('space')} ${msg('setlist.shareBand')}…</button>` : ''}
         ${logNow ? '' : logButton}
         ${app.me && full() && count ? `<button data-a="sources" data-tip="${esc(msg('setlist.sourcesHint'))}">${icon('link')} ${msg('setlist.sources')}</button>` : ''}
-        ${app.me && may('beheer') && c.id ? `<button data-a="lesbrief" data-tip="${esc(msg('setlist.lessonHint'))}">${icon('link')} ${msg('setlist.lesson')}…</button>` : ''}
+        ${app.me && may('lesbrief') && c.id ? `<button data-a="lesbrief" data-tip="${esc(msg('setlist.lessonHint'))}">${icon('link')} ${msg('setlist.lesson')}…</button>` : ''}
         <button data-a="print" data-tip="${esc(msg('setlist.printHint'))}">${msg('songs.print')}</button>
         ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="${esc(msg('setlist.spotifyHint'))}">${icon('listen')} ${msg('setlist.spotify')}</button>` : ''}
         <button data-a="del" data-tip="${esc(msg('setlist.deleteHint'))}">${msg('setlist.delete')}</button>

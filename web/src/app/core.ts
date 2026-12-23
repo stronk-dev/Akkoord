@@ -426,9 +426,9 @@ export function noteBar3(kind: 'scene' | 'oefenen') {
 }
 /** The rules of the one tier table (internal/server/tierrules.go; tiers.ts
  *  explains them): muziek, stemmen, geld, bezetting and oefenruimte are an
- *  invaller's too (a coach keeps only muziek); bandnaam, bandagenda and
- *  beheer are a lid's. */
-export type TierRule = 'muziek' | 'stemmen' | 'geld' | 'bezetting' | 'oefenruimte' | 'bandnaam' | 'bandagenda' | 'beheer';
+ *  invaller's too (a coach keeps only muziek); lesbrief is a lid's and a
+ *  coach's; bandnaam, bandagenda and beheer are a lid's. */
+export type TierRule = 'muziek' | 'stemmen' | 'geld' | 'bezetting' | 'oefenruimte' | 'lesbrief' | 'bandnaam' | 'bandagenda' | 'beheer';
 /** May I do this in this tab's band? From /api/me "may", the server's own
  *  table, so a control shows exactly when its endpoint would say yes. Signed
  *  out: yes (nothing to hide then, as tier()); an older cached me without the

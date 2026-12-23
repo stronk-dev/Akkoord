@@ -20,6 +20,8 @@ import (
 //     choice is made at joining (the songs the band had then) and stays,
 //     so the list never changes under the person's hands;
 //   - invaller: the gig to answer, the leerlijst and the Draaiboek;
+//   - coach (an invaller with the label, DESIGN §10.2 "Coach"): the bands
+//     coached, the set of the next rehearsal, a remark on a take or a Lesbrief;
 //   - aanhang: Ja, ik kom, what the band shares, a notice for a new gig;
 //   - host and noband: a list without a band, per account (startBeginAccount).
 //
@@ -49,7 +51,7 @@ const welcomeDays = 14
 const beginKlaar = 24 * time.Hour
 
 type startBegin struct {
-	Kind string      `json:"kind"` // founder | lid | lid_few | invaller | aanhang | host | noband
+	Kind string      `json:"kind"` // founder | lid | lid_few | invaller | coach | aanhang | host | noband
 	Slug string      `json:"slug,omitempty"`
 	Band string      `json:"band,omitempty"`
 	Rows []startTodo `json:"rows"`
@@ -65,7 +67,7 @@ type startBegin struct {
 
 // newcomer: a lid or invaller who is new in the band and has rows open.
 func (b *startBegin) newcomer() bool {
-	return b != nil && b.New && b.Open > 0 && (b.Kind == "lid" || b.Kind == "lid_few" || b.Kind == "invaller")
+	return b != nil && b.New && b.Open > 0 && (b.Kind == "lid" || b.Kind == "lid_few" || b.Kind == "invaller" || b.Kind == "coach")
 }
 
 // startBandState: "Zo staat de band ervoor", one line each with a link.
@@ -231,6 +233,25 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 			add(t)
 		}
 		add(way("Zorg dat je er weer in komt"))
+	case "coach":
+		// Design I20 §8.8; Hoe? is chapter 19 (Coachen) for each row.
+		add(beginRow("coach_bands", "people", "Open de bands die je coacht", "Op Vandaag, onder Coaching", "/vandaag#tCoach", 19, "vandaag", f.CoachBands > 0 && f.CoachOpened >= f.CoachBands))
+		if g := f.Rehearsal; g != nil || f.SetSeen {
+			t := beginRow("coach_set", "list", "Lees de set van de volgende repetitie", "Setlijsten", "/setlijsten", 19, "setlijsten", f.SetSeen || g != nil && g.Seen)
+			if g != nil {
+				t.Title, t.Hint, t.Href = "Lees de set voor "+dayNL(g.Day, now), g.Name, fmt.Sprintf("/setlijsten/%d", g.Setlist)
+				if g.Songs > 0 {
+					t.Hint += " · " + plural(g.Songs, "liedje", "liedjes")
+				}
+				t.Details = &startDetails{Name: g.Name, Day: g.Day, N: g.Songs}
+			}
+			add(t)
+		}
+		t := beginRow("coach_react", "chat", "Reageer op een take of stuur een lesbrief", "Een opmerking bij een opname, of de set als link voor je leerlingen", "/opnames", 19, "opnames", f.Reacted)
+		if f.Take != nil {
+			t.Href = fmt.Sprintf("/opnames/%d", f.Take.ID)
+		}
+		add(t)
 	case "aanhang":
 		if g := f.FanGig; g != nil || f.FanAnswered {
 			t := beginRow("begin_rsvp", "calendar", "Zeg of je komt", "Ja, ik kom", "/scene", 17, "scene", f.FanAnswered)
@@ -289,6 +310,9 @@ func beginRole(f store.BeginFacts) string {
 		}
 		return "lid"
 	case store.TierInvaller:
+		if f.Coach {
+			return "coach"
+		}
 		return "invaller"
 	case store.TierAanhang:
 		return "aanhang"
