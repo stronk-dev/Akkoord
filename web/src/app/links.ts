@@ -22,7 +22,7 @@ export const setSecondLid = (on: boolean) => { secondLid = on };
 export const openApprovals = () => approvalList;
 interface Link { ref: string; kind: 'device' | 'invite' | 'personal' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
 /** Someone a personal invite let in, while the lids may still refuse them (store/personal.go). */
-interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number }
+interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number; /** took over a seat (V12): refusing gives it back */ seat?: boolean }
 const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), personal: uiText('personal.linkKind'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst') }));
 const time = (sec: number) => new Date(sec * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -131,9 +131,9 @@ function renderJoined(box: HTMLElement | null, qs: Joined[]) {
   if (!box) return;
   const armed = (id: number) => armedJoin.member === id && armedJoin.until > Date.now();
   box.hidden = !qs.length;
-  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText('personal.joinedHint')}</p>` + qs.map(q =>
-    `<div class="grant" data-joined="${q.member}"><div><b>${esc(uiText('personal.joinedAs', { name: q.name, tier: TIER_NAME[q.tier].toLowerCase() }))}</b>
-      <span class="small">${esc(uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
+  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText(qs.some(q => q.seat) ? 'seat.joinedHint' : 'personal.joinedHint')}</p>` + qs.map(q =>
+    `<div class="grant" data-joined="${q.member}"${q.seat ? ' data-seat="1"' : ''}><div><b>${esc(uiText(q.seat ? 'seat.joinedAs' : 'personal.joinedAs', { name: q.name, tier: TIER_NAME[q.tier].toLowerCase() }))}</b>
+      <span class="small">${esc(q.seat ? uiText(q.by ? 'seat.linkForBy' : 'seat.linkFor', { by: q.by ?? '' }) : uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
       <span class="small">${esc(uiText('personal.refuseUntil', { time: time(q.until) }))}</span></div>
       <div class="row"><button data-refuse="${q.member}" data-name="${esc(q.name)}"${armed(q.member) ? ' data-armed="1"' : ''}>${uiText(armed(q.member) ? 'personal.refuseSure' : 'personal.refuse')}</button></div></div>`).join('') : '');
 }
@@ -259,10 +259,11 @@ export function initAccess(onMembers: () => void) {
       }
       armedJoin = { member: 0, until: 0 };
       b.disabled = true;
+      const seat = joinedList.find(j => j.member === id)?.seat;
       const r = await api('POST', `/api/personal-joins/${id}/refuse`);
       if (r.ok) joinedList = joinedList.filter(j => j.member !== id);
       redrawJoined();
-      toast(r.ok ? uiText('personal.refused', { name }) : uiText('personal.refuseClosed'), 6000, r.ok ? 'nod' : 'shake');
+      toast(r.ok ? uiText(seat ? 'seat.refused' : 'personal.refused', { name }) : uiText('personal.refuseClosed'), 6000, r.ok ? 'nod' : 'shake');
       refreshAccess(); refreshMembers();
       return;
     }
