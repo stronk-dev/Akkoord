@@ -65,6 +65,9 @@ try{
     check(await lid.until(`return document.querySelector('.bc-event [data-kijk-line]')?.textContent.includes('+ ${made.length} kijklink')`,5000),w+' the Live block counts the kijklinks');
   }
   const link=made[0];
+  // S84: a "na de avond" link for the neighbours, opened again after the night.
+  const nightLink=(await call(lid,'POST','/api/live/events/'+id+'/kijklinks',{label:'Buren',term:'night'})).j?.path||'';
+  check(/^\/kijken\/[0-9a-f]{32}$/.test(nightLink),'a kijklink until after the night',nightLink);
   // Family without an account: the link from the chat app, before the night.
   for(const [w,h] of [[390,844],[1440,900]]){
     await fam.size(w,h);
@@ -98,6 +101,13 @@ try{
   check(await fam.until(`const log=document.querySelector('[role=log]');return log?.innerText.includes('Welkom familie')&&!document.querySelector('textarea')&&document.querySelector('aside').innerText.includes('Log in')`,9000),'family read the chat along, writing asks to sign in');
   check((await call(fam,'POST','/api/live/streams/'+stream.j.id+'/chat',{action:'post',body:'Hoi'})).status===401,'without an account nobody writes');
   check(await fam.ev(`const a=document.querySelector('aside a[data-chat-signin]');return !!a?.offsetWidth&&a.getAttribute('href')==='/live/k-${link.slice(8)}'&&!document.querySelector('aside [data-chat-form]')?.offsetWidth`),'family see Inloggen to write, no form');
+  // S84: that Inloggen opens the sign-in over the landing page; Terug returns to the stream.
+  await fam.size(390,844);
+  await fam.click('aside a[data-chat-signin]');
+  check(await fam.until(`return location.pathname==='/'&&new URLSearchParams(location.search).get('terug')==='${link}'&&document.getElementById('loginCard')?.open&&!!document.getElementById('loginClose')?.offsetWidth&&!!document.getElementById('loginReturn')?.offsetWidth`,8000),'signed out, Inloggen to write opens the sign-in instead of a not-found page',await fam.ev(`return location.href+' '+(document.querySelector('h1,h2')?.textContent||'')`));
+  await shot(fam,'chat-signin',390);
+  await fam.click('#loginClose');
+  check(await fam.until(`return location.pathname==='${link}'&&!!document.querySelector('[role=log]')`,8000),'Terug returns to the stream');
   // Someone signed in from outside the band who got the link writes along on the page.
   await piet.join(other,'Piet');
   for(const [w,h] of [[390,844],[1440,900]]){
@@ -167,5 +177,41 @@ try{
   check(!!home?.j?.id,'a home stream for the band',home);
   check(await lid.until(`return (await (await fetch('/api/live/streams/${home?.j?.id}')).json()).state==='live'`,23000),'the home stream is live');
   check(await status(homeLink)==='live','the home link plays once the stream starts');
+  // S84: after the night the family's link points on: the band page, and
+  // following the band by mail. The band page and mail follow are on now.
+  sql("UPDATE plans SET may_public=1 WHERE key='basis'");
+  sql("UPDATE accounts SET probation_off=unixepoch()");
+  const slug=(await call(lid,'PUT','/api/band/page',{public:{on:true,takes:true}})).j?.public?.slug;
+  check(!!slug,'the band page is public',slug);
+  let relay=(await call(lid,'GET','/api/admin/mail')).j;
+  await call(lid,'PUT','/api/admin/mail',{rev:relay?.rev??0,host:'smtp.voorbeeld.nl',port:587,mode:'starttls',user:'akkoord',password:'e2e-geheim',from:'akkoord@voorbeeld.nl',from_name:'Akkoord'});
+  check((await call(lid,'POST','/api/admin/mail/test',{to:'beheer@voorbeeld.nl'})).j?.ok,'a mail relay with a passed test mail');
+  relay=(await call(lid,'GET','/api/admin/mail')).j;
+  check((await call(lid,'PUT','/api/admin/mail',{rev:relay?.rev,fans:true})).j?.fans===true,'Volgen per e-mail on');
+  const onward=`const p=document.querySelector('.poster a[data-page]'),m=document.querySelector('.poster a[data-follow-mail]');return !!p?.offsetWidth&&p.getAttribute('href')==='/p/${slug}'&&m?.getAttribute('href')==='/p/${slug}#volgen'`;
+  check(await status(nightLink)==='ended','the night link after the stream: Afgelopen');
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await late.size(w,h);
+    await late.go(nightLink);
+    check(await late.until(onward,6000)&&await fitsOk(late),w+' Afgelopen on the kijklink: Naar de bandpagina and Volg de band per e-mail',await fits(late));
+    await shot(late,'after',w);
+  }
+  await late.click('.poster a[data-follow-mail]');
+  check(await late.until(`return location.pathname==='/p/${slug}'&&!!document.getElementById('volgForm')`,8000),'Volg de band per e-mail opens the band page’s follow form');
+  // The next morning the night's link has expired: a 410, still pointing on.
+  sql("UPDATE kijklinks SET until_at=1 WHERE label='Buren'");
+  const expired=await fetch(base+nightLink);
+  check(expired.status===410&&(await expired.text()).includes(`href="/p/${slug}" data-page`),'expired after the night: 410 with the way to the band');
+  // Video and live switched off on the server: the 410 poster, not a plain 404.
+  sql("UPDATE fw_connector SET enabled=0 WHERE id=1");
+  const dark=await fetch(base+link);
+  const darkText=await dark.text();
+  check(dark.status===410&&darkText.includes('Kijken staat op deze server uit')&&darkText.includes('data-still')&&darkText.includes(`href="/p/${slug}" data-page`),'Frameworks off: a 410 poster with the band page',dark.status);
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await late.size(w,h);
+    await late.go(link);
+    check(await late.until(`return document.body.innerText.includes('Kijken staat op deze server uit')&&!!document.querySelector('.poster a[data-page]')?.offsetWidth`,6000)&&await fitsOk(late),w+' the poster with live off fits',await fits(late));
+    await shot(late,'dark',w);
+  }
   finish();
 }catch(e){finish(e)}

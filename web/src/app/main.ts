@@ -12,7 +12,7 @@ import { initPreviews } from './preview.ts';
 import '../../brand/akkoord-mascot.js';
 import { $, esc, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, onBandMoved, menu, onCtx, bar3, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
-import { drawLogin, koppelLink, gated, landing, openLogin, unknownAddress } from './login.ts';
+import { drawLogin, koppelLink, gated, landing, openLogin, unknownAddress, loginReturn } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
 import { skeletonHtml, shapeFor, SKELETON_CSS } from './skeleton.ts';
 import { initSongs, showSongs } from './songs.ts';
@@ -105,7 +105,9 @@ async function route(following?:()=>boolean) {
   // Return to the same public poster or player after signing in. The watch
   // page verifies this session again and offers an explicit follow action.
   const concert=/^\/live\/(?:agenda-([1-9]\d*)|k-([a-f0-9]{32}))$/.exec(p);
-  if(app.me&&concert){location.replace('/kijken/'+(concert[1]?'agenda/'+concert[1]:concert[2]));return}
+  // Signed out, it opens the sign-in over the landing page, which returns to the stream (S84).
+  if(concert){const to='/kijken/'+(concert[1]?'agenda/'+concert[1]:concert[2]);location.replace(app.me?to:'/?terug='+encodeURIComponent(to));return}
+  if(app.me&&loginReturn()){location.replace(loginReturn());return}
   let resolvedEvent: Appointment | undefined, goneKind: GoneKind = 'page';
   let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, week: string | undefined = undefined, sub = '', edit = false, batch = 0, night = '', album = '';
   // `/` is the start page for everyone signed in (UX §4ad): it reads as /vandaag.

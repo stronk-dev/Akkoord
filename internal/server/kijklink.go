@@ -31,6 +31,7 @@ const (
 	kijkGone = "gone" // revoked or expired: "Deze link werkt niet meer"
 	kijkOff  = "off"  // the night was cancelled or Live switched off
 	kijkNone = "none" // the night is over without any stream
+	kijkDark = "dark" // the server switched video and live off (Frameworks): 410
 )
 
 func (s *server) kijkRoutes(mux *http.ServeMux) {
@@ -303,17 +304,23 @@ func (s *server) resolveKijk(r *http.Request, token string) (watchResolved, bool
 		return watchResolved{}, false
 	}
 	v := watchResolved{Kijk: &k}
-	c, err := s.st.Frameworks(ctx)
-	if err != nil || !c.Ready() {
-		return v, false
-	}
 	now := s.now()
+	if k.Revoked != 0 {
+		v.State = kijkGone // withdrawn by the band: no way onward
+		return v, true
+	}
+	title, day, start, part, band, host := s.kijkName(ctx, k)
+	v.Band, v.Host = band, host
+	// After the night the poster still points to the band (watchNext).
+	if c, err := s.st.Frameworks(ctx); err != nil || !c.Ready() {
+		v.State = kijkDark
+		return v, true
+	}
 	if !k.Active(now.Unix()) {
 		v.State = kijkGone
 		return v, true
 	}
-	title, day, start, part, band, host := s.kijkName(ctx, k)
-	v.Title, v.Band, v.Host = title, band, host
+	v.Title = title
 	if k.Event != 0 {
 		e, err := s.st.SceneEvent(ctx, k.Event)
 		ls, lerr := s.st.LiveSettings(ctx, k.Event)
@@ -329,6 +336,11 @@ func (s *server) resolveKijk(r *http.Request, token string) (watchResolved, bool
 			break
 		}
 		v.State = watchEnded
+		for _, e := range streams { // the newest stream of the night, for its release
+			if e.State == "ended" && e.Started >= b.Started {
+				v.Latest, b = e.ID, e
+			}
+		}
 		return v, true
 	}
 	// Before the night, or on it: Komend with its countdown until 06:00
@@ -359,7 +371,7 @@ func (s *server) resolveKijk(r *http.Request, token string) (watchResolved, bool
 // "live" and the night's date and start, nothing else (no venue, setlist or
 // names), in the page's language.
 func kijkPreview(v *watchView, res watchResolved) {
-	if res.State == kijkGone || res.Title == "" {
+	if res.State == kijkGone || res.State == kijkDark || res.Title == "" {
 		v.Title = v.Labels["kijkGone"]
 		v.Desc = v.Labels["kijkCard"]
 		return

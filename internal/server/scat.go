@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -96,8 +97,30 @@ func (s *server) sharedScat(w http.ResponseWriter, r *http.Request, l store.Shar
 			chords = c
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"kind": "scat", "title": d.Title, "artist": d.Artist, "key": d.Key, "capo": d.Capo,
 		"body": scat.Render(d.Body, scatSeed(l.Ref)), "chords": chords, "expires": l.Expires,
-	})
+	}
+	// Who shared it and where to go next: the band's name, and its public
+	// page only while that page is open to anyone.
+	if name, err := s.st.BandNameOf(r.Context(), l.WorkspaceID); err == nil {
+		out["band"] = name
+	}
+	if page := s.publicBandPath(r.Context(), l.WorkspaceID); page != "" {
+		out["bandPage"] = page
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// publicBandPath: "/p/{slug}" while the band's public page opens for anyone
+// (visiblePublicBand), else "".
+func (s *server) publicBandPath(ctx context.Context, ws int64) string {
+	p, err := s.st.BandPageOf(ctx, ws)
+	if err != nil || p.Public.Slug == "" {
+		return ""
+	}
+	if id, _, ok := s.visiblePublicBand(ctx, p.Public.Slug); !ok || id != ws {
+		return ""
+	}
+	return "/p/" + p.Public.Slug
 }
