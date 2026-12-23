@@ -533,11 +533,16 @@ async function firstDay(admin, p) {
   for (const [w,h] of [[390,844],[1440,900]]) {
     await p.size(w,h);
     await p.go('/vandaag');
-    check(await p.until(`const a=document.querySelector('${ask}'); return !!a && a.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
+    // On a phone the Kom je? line shows only Tu viens ? and its buttons: the tile above names the day and the
+    // rehearsal (integ-81). The line's accessible name still carries both, at every width (S69).
+    check(await p.until(`const a=document.querySelector('${ask}'),t=document.querySelector('#tStraks'); return !!a && (a.getAttribute('aria-label')||'').includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
+      t.innerText.toLowerCase().includes(${JSON.stringify(c['agenda.rehearsal'].toLowerCase())}) &&
       a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.dataset.kom==='${event.id}' &&
-      document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`);
+      document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`,
+      await p.ev(`const a=document.querySelector('${ask}'),t=document.querySelector('#tStraks');return {kom:a?.innerText,komHtml:a?.outerHTML.slice(0,400),row:a?.parentElement?.className,tile:t?.innerText.slice(0,300),h2:document.querySelector('#vToday .tkop h2')?.textContent}`));
     check(await fits(p,'#tStraks') === true, `fr: the question line fits at ${w}`, await fits(p,'#tStraks'));
     await shot(p, `fr-welcome-${w}`);
+    if (SHOTS) { await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await shot(p, `fr-welcome-${w}-dark`); await p.send('Emulation.setEmulatedMedia', { features: [] }) }
     await p.click(ask);
     check(await p.until(`const a=document.querySelector('${panel}'); return a?.dataset.ev==='${event.id}' &&
       a.innerText.includes(${JSON.stringify(place)}) && a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) &&

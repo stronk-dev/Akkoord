@@ -173,7 +173,7 @@ class View implements ConvView {
     requestAnimationFrame(async () => {
       this.sendingSeen = false;
       if (!views.has(this) || document.hidden || owner() !== this.who || !this.nearEnd() ||
-          !this.el.getClientRects().length || this.el.closest('[inert]') || !this.el.querySelector('.cvl')) return;
+          !shown(this.el) || this.el.closest('[inert]') || !this.el.querySelector('.cvl')) return;
       this.needsSeen = false;
       this.sendingSeen = true;
       const r = await api('POST', `/api/convs/${this.id}/seen`, undefined, true);
@@ -881,6 +881,9 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 }
 
 /** Render conversation id into el, live. */
+/** Whether a view takes room on screen. In the inspector its wrappers are display:contents (S69: the
+ *  composer sticks to the inspector's bottom), so they have no box of their own; their children do. */
+const shown = (e: Element): boolean => e.getClientRects().length > 0 || (getComputedStyle(e).display === 'contents' && [...e.children].some(shown));
 export function mountConv(el: HTMLElement, id: number, o: ConvOpts = {}): ConvView {
   convCss();
   hookKeyboard();
@@ -899,7 +902,7 @@ export function mountConv(el: HTMLElement, id: number, o: ConvOpts = {}): ConvVi
       if (document.hidden) return;
       for (const x of [...views]) {
         if (!x.el.isConnected) { x.destroy(); continue }
-        if (x.el.getClientRects().length) { await x.sync(); x.markVisible() }
+        if (shown(x.el)) { await x.sync(); x.markVisible() }
       }
     };
     document.addEventListener('visibilitychange', reconnect);
