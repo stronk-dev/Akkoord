@@ -73,6 +73,7 @@ func (m *mailer) askLinks(ctx context.Context, st mailSettings, acct int64, a *A
 func (s *server) askRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /m/a/{token}", limits.limit(s.askPage))
 	mux.HandleFunc("POST /m/a/{token}", limits.limit(s.askAnswerPost))
+	s.prikRoutes(mux, limits) // the same kind of answer from outside: Datum prikken's group link (prik.go)
 }
 
 var askTmpl = template.Must(template.New("ask").Parse(`<!DOCTYPE html><html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{{.Title}}</title><style>

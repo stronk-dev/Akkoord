@@ -2610,3 +2610,14 @@ internal/store/presskit.go      publicrelease signedout
 internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten reach
 internal/server/presskit_test.go NONE
 web/src/app/profile.ts meenemen
+
+# ---- Datum prikken with one group link (G18) ----
+web/src/app/prik.ts                 prik
+web/src/app/prikpure.ts             prik
+web/src/app/planner.ts              prik
+web/src/app/delenpure.ts            prik
+internal/server/prik.go             prik buiten
+internal/server/appcard.go          prik
+internal/store/dateround.go         prik
+test/e2e/prik.mjs                   SELF
+internal/db/migrations/0252_date_rounds.sql prik

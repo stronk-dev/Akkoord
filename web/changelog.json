@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-23-datum-prikken",
+    "date": "2026-12-23",
+    "title": "Data delen met de band: groepslink, persoonlijke link of alleen tekst",
+    "items": [
+      "Agenda → Delen: kies met een paar filters welke data je deelt (van–tot, middag of avond, minimaal zoveel mensen kunnen, deze rollen kunnen). Tik een datum weg als je hem niet wilt vragen.",
+      "Daarna kies je hoe het de app uit gaat: een groepslink waarop iedereen voor iedereen invult, een persoonlijke link voor één bandlid, of alleen tekst zonder link. Steeds met letters, ‘Graag vóór …’ en ‘Geen antwoord telt niet mee.’",
+      "Met de links vul je in zonder in te loggen. Bij elk antwoord staat wie het invulde; wie het zelf anders wil, tikt het met één tik om.",
+      "Na de deadline zie je de stand en kies je de datum; Akkoord zet hem in de agenda en geeft je de uitslag voor de groepsapp."
+    ]
+  },
+  {
     "id": "2026-12-23-week",
     "date": "2026-12-23",
     "title": "De agenda per week, en geen antwoord meer per ongeluk",
