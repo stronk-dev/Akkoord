@@ -118,6 +118,55 @@ try {
   g = await gone(X);
   check(g && g.title === 'Dit liedje kun je niet openen' && g.back === '/liedjes' && !g.other, 'another band\'s song: the same page, Naar Liedjes', g);
 
+  // ---------- O27: another band's song under Opnames (/opnames/liedje/{id}) ----------
+  // A link from the other band's chat: the gone page, never a working-looking
+  // Liedje panel whose Werklijst queues an add the server refuses.
+  const theme = async (p, dark) => p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+  const syncs = [];
+  await X.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__o27=[];{const f=window.fetch;window.fetch=function(u){if(String(u).includes('/practice/work'))window.__o27.push(String(u));return f.apply(this,arguments)}}` });
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await X.size(w, h);
+    await X.go(`/b/wolven/opnames/liedje/${ksong.id}`);
+    g = await gone(X);
+    const pane = await X.ev(`return {pane:!!document.querySelector('#rSongPane'),work:!!document.querySelector('#vRec.active .rsp-work'),rec:document.getElementById('vRec').classList.contains('active')}`);
+    check(g && g.title === 'Dit liedje kun je niet openen' && !g.other && g.backOnScreen, `another band's song under Opnames at ${w}: the gone page, its way back on screen`, g);
+    check(g && g.others.length === 0 && !pane.rec && !pane.work, `another band's song under Opnames at ${w}: no Liedje panel, no Werklijst`, pane);
+    check(await path(X) === `/b/wolven/opnames/liedje/${ksong.id}` && g?.asked === `/opnames/liedje/${ksong.id}`, `another band's song under Opnames at ${w}: the address stays and is named`, { path: await path(X), asked: g?.asked });
+    for (const dark of [false, true]) { await theme(X, dark); await shot(X, `opnamesliedje-${w}-${dark ? 'dark' : 'light'}`) }
+    await theme(X, false);
+    syncs.push(...(await X.ev(`return window.__o27||[]`) ?? []));
+  }
+  check(syncs.length === 0, 'another band\'s song under Opnames: no werklijst request', syncs);
+  await X.click('#goneBack');
+  check(await X.until(`return location.pathname==='/b/wolven/liedjes'&&document.getElementById('vSongs').classList.contains('active')`), 'another band\'s song under Opnames: Naar Liedjes opens the list (390)', await path(X));
+  await X.size(1440, 900);
+  // A number that was never a song reads the same.
+  await X.go('/b/wolven/opnames/liedje/987654');
+  const never = await gone(X);
+  check(never && never.title === 'Dit liedje kun je niet openen' && never.why === g?.why, 'a song id that never existed under Opnames: the same page', never);
+  // Own band unchanged: the song's takes panel with its Werklijst.
+  const wsong = (await call(X, 'POST', '/api/b/wolven/songs', { body: 'Title: Eigen lied\n\n[Couplet]\nC G\nla la la\n' })).j;
+  await X.go(`/b/wolven/opnames/liedje/${wsong?.id}`);
+  const own = await X.until(`const p=document.querySelector('#vRec.active #rSongPane');return p&&{song:p.dataset.song,title:p.querySelector('h2')?.textContent,work:!!p.querySelector('.rsp-work')}`, 10000);
+  check(own && own.song === String(wsong?.id) && own.title === 'Eigen lied' && own.work && !(await X.ev(`return document.getElementById('vGone').classList.contains('active')`)), 'own band\'s song under Opnames: the Liedje panel with Werklijst, unchanged', own);
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await X.size(w, h); await theme(X, dark); await sleep(200);
+    await shot(X, `opnamesliedje-own-${w}-${dark ? 'dark' : 'light'}`);
+  }
+  await theme(X, false); await X.size(1440, 900);
+  // Someone in both bands: open it in the band that has it.
+  await A.go(`/b/wolven/opnames/liedje/${ksong.id}`);
+  g = await gone(A);
+  const there = await A.until(`const o=document.getElementById('goneOther');return o&&{href:o.getAttribute('href'),label:o.textContent.trim()}`);
+  check(there && there.href === `/b/koperkapel/opnames/liedje/${ksong.id}` && there.label === 'Openen in Koperkapel', 'member of both, song under Opnames: "Openen in Koperkapel"', there);
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await A.size(w, h); await theme(A, dark); await sleep(200);
+    await shot(A, `opnamesliedje-other-${w}-${dark ? 'dark' : 'light'}`);
+  }
+  await theme(A, false); await A.size(1440, 900);
+  await A.click('#goneOther');
+  check(await A.until(`return location.pathname==='/b/koperkapel/opnames/liedje/${ksong.id}'&&!!document.querySelector('#vRec.active #rSongPane[data-song="${ksong.id}"]')`, 10000), 'Openen in Koperkapel lands on the song\'s takes', await path(A));
+
   // ---------- in both bands: open it there ----------
   await A.go(`/b/wolven/setlijsten/${kset.id}`);
   g = await gone(A);
