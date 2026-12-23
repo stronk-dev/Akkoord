@@ -72,8 +72,8 @@ try {
     await shot(A, `before-${w}`);
   }
   // ---- a live redraw keeps what Anna opened, focused and scrolled to (S36) ----
-  // Someone joins through a link while Anna reads the section ("Nieuwe aanvraag"):
-  // the band's lists redraw live, and the open part, the focus and the place stay.
+  // Someone asks to join through a link and Bas lets them in while Anna reads the
+  // section: the band's lists redraw live, and the open part, the focus and the place stay.
   const where = `const v=document.getElementById('vBand'),s=document.scrollingElement;return {view:Math.round(v.scrollTop),doc:Math.round(s.scrollTop)}`;
   for (const w of [390, 1440]) {
     await A.size(w, w === 390 ? 844 : 900);
@@ -87,8 +87,17 @@ try {
     const at = await A.ev(where), group = await A.ev(`return document.getElementById('bSet').dataset.at`);
     const link = await call(A, 'POST', '/api/invites', { tier: 'aanhang' });
     check(link.status === 200 && !!link.j?.path, `setup ${w}: an invite link`, link);
-    const N = await page();
-    await N.join(link.j.path, w === 390 ? 'Noor' : 'Nout');
+    // An invite from a member asks first: the newcomer's request waits, Bas lets them in.
+    const N = await page(), who = w === 390 ? 'Noor' : 'Nout';
+    await N.go(link.j.path);
+    await N.until(`return !!document.querySelector('#inbA .pri')`, 15000);
+    await N.type('#inbName', who); await N.age16(); await N.click('#inbA .pri');
+    for (let i = 0; i < 40 && (await call(N, 'GET', '/api/me')).status !== 200; i++) {
+      const rq = (await call(B, 'GET', '/api/requests')).j;
+      const x = Array.isArray(rq) && rq.find(r => r.name === who);
+      if (x) await call(B, 'POST', `/api/requests/${x.id}`, { approve: true });
+      await sleep(400);
+    }
     const redrawn = await A.until(`return !!document.getElementById('closeWhat')&&!document.getElementById('closeWhat').dataset.before`, 9000);
     check(redrawn, `${w}: the newcomer redraws Anna's Bandinstellingen live`, redrawn || { newcomer: await call(N, 'GET', '/api/me').then(r => [r.status, r.j?.tier]), path: await N.ev('return location.pathname'), live: await A.ev(`return document.getElementById('net')?.hidden`) });
     await sleep(400);
