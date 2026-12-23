@@ -4758,7 +4758,7 @@ line or a link to the home, never a second copy.
 | lid, invaller | What changed since I was last here? | **Vandaag** → *Wat heb ik gemist?* | — |
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
 | lid, invaller | Is the band ready for the gig? | **the gig's page** → *Klaar voor …?* (the first block on Vóór: set learnt, who comes, crew, gear; I09) | Vandaag → *Straks*: one line "Klaar voor vrijdag? 12 van 14 ›" for a gig this week; Band → Overzicht: one line "Volgende optreden: za 26 · 9 van 12 klaar ›". Both open the gig's page. Oefenen's ring answers another question ("Jij: 2 van 7 afgevinkt") |
-| lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer; *Meer dagen tegelijk* at its foot) | the bar badge (count); Vandaag → *Straks*: one question line "Kom je? do 24 · Repetitie ›" that opens the day sheet over Vandaag (Begin hier no longer asks it); the appointment page: one line "Jij: kan · 4 van 5 komen ›"; Agenda → *Komend* and *Maand*: one line *Nog jouw antwoord: do 24, za 26* (*Alles klopt nog* once, on top of Komend); notices open the day sheet, a push has *Kan* and *Kan niet*; a chat card answers in place and has *Wie komt ›* (I09) |
+| lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer; *Meer dagen tegelijk* at its foot) | the bar badge (count); Vandaag → *Straks*: one question line "Kom je? do 24 · Repetitie ›" that opens the day sheet over Vandaag; in someone's first weeks Begin hier's *Zeg of je komt* row carries *Kan* and *Kan niet* for that date, as the push does (S49); the appointment page: one line "Jij: kan · 4 van 5 komen ›"; Agenda → *Komend* and *Maand*: one line *Nog jouw antwoord: do 24, za 26* (*Alles klopt nog* once, on top of Komend); notices open the day sheet, a push has *Kan* and *Kan niet*; a chat card answers in place and has *Wie komt ›* (I09) |
 | band leader (lid) | Who still has to answer for that day? | **Agenda** (the day part) | Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
 | band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
@@ -4876,9 +4876,13 @@ opened once.
   - founder: *Zet jullie liedjes erin* (five songs), *Nodig je band uit*
     (someone joined), *Zet je eigen instrumenten*, *Plan de eerste
     repetitie*, *Maak de eerste setlijst*, *Neem een repetitie op*;
-  - lid: *Zeg of je komt: repetitie wo 23 dec* (a tap opens the day sheet
-    over Vandaag, on that date, as Straks's *Kom je?* line does: Kom je? is
-    answered only there, I09; another band's row opens it in that band), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
+  - lid: *Zeg of je komt: repetitie wo 23 dec* with *Kan* and *Kan niet*
+    on the row itself, as the push carries them (S49): one tap answers that
+    day part with the answer the day sheet writes, a toast says it with
+    *Ongedaan maken*, and the row ticks itself off; on a read-only band the
+    buttons are left out. The title opens the day sheet over Vandaag on
+    that date for *Misschien* and who comes, as Straks's *Kom je?* line
+    does; another band's row opens it in that band), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
     dec terug*, *Zet je eigen instrumenten*, *Zet een liedje op je
     werklijst*, *Zorg dat je er altijd in komt* (a second way in);
   - lid in a band with fewer than five songs when they joined: *Zet er een

@@ -3,10 +3,11 @@
 // without a band. The server derives every row from the band's own state;
 // this file only draws it: the role in the heading, "3 van 6" with a thin
 // bar, the open rows first and the ticked rows greyed at the bottom, Hoe? on
-// a row when the tour (F10) or the place's own Hoe werkt dit? (F17) is there,
+// a row when the tour (F10) or the place's own Hoe werkt dit? (F17) is there
+// (Zeg of je komt carries Kan and Kan niet instead, as the push does, S49),
 // and Niet meer tonen in the tile's ⋯ menu, with Ongedaan maken. Hulp shows
 // what was hidden (beginHidden) and brings it back.
-import { api, band as tabBand, esc, menu, undoToast, toast } from './core.ts';
+import { api, app, band as tabBand, esc, menu, undoToast, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { t, tn } from './i18n.ts';
 import { dayText, eventName } from './firstday.ts';
@@ -14,7 +15,7 @@ import { dayText, eventName } from './firstday.ts';
 export interface BeginRow {
   kind: string; icon: string; title: string; hint?: string; href: string; group?: string; band?: string;
   done?: boolean; chapter?: number; place?: string;
-  details?: { day?: string; kind?: string; state?: string; start?: string; name?: string; place?: string; n?: number };
+  details?: { day?: string; part?: string; kind?: string; state?: string; start?: string; name?: string; place?: string; n?: number };
 }
 export interface BeginList {
   kind: string; band?: string; slug?: string; rows: BeginRow[];
@@ -90,16 +91,24 @@ export function progress(done: number, total: number, id = ''): string {
 /** The tile's id per kind of list (the band's own list keeps #jdBegin). */
 export const beginId = (kind: string) => kind === 'host' ? 'jdBeginHost' : kind === 'noband' ? 'jdBeginNoband' : 'jdBegin';
 
-function rowHtml(r: BeginRow, list: string): string {
+/** Whether this band takes no changes now (read-only: paused, resting, closing, plan ended). */
+const readOnly = (slug: string) => (!slug || slug === tabBand()) && app.me?.band_status?.state === 'readonly';
+
+function rowHtml(r: BeginRow, list: string, slug = ''): string {
   const { title, hint } = beginText(r, list);
-  const how = !r.done && r.chapter && hasHowTo()
+  // Zeg of je komt: the row is the question, so it carries Kan and Kan niet, as the push
+  // does (S49, the same answer the day sheet writes); its title opens the day sheet on that
+  // date for Misschien and who comes (bindBegin). Without a day part it only points there.
+  const d = r.details, ev = r.kind === 'begin_planner' && !r.done && d?.day ? +(/[?&]event=(\d+)/.exec(r.href)?.[1] ?? 0) : 0;
+  const ans = ev && d?.part && !readOnly(slug)
+    ? `<span class="bgans" role="group" aria-label="${esc(title)}">${([['kan', 'agenda.can', ' pri'], ['niet', 'agenda.cannot', '']] as const).map(([a, k, c]) =>
+      `<button type="button" class="sm${c}" data-begin-ans="${a}" data-day="${esc(d.day!)}" data-part="${esc(d.part!)}">${esc(t(k))}</button>`).join('')}</span>` : '';
+  const how = !ans && !r.done && r.chapter && hasHowTo()
     ? `<button type="button" class="sm bghow" data-how="${r.chapter}" data-place="${esc(r.place ?? '')}" data-href="${esc(r.href)}" aria-label="${esc(t('begin.how') + ': ' + title)}">${esc(t('begin.how'))}</button>` : '';
-  // Zeg of je komt: Kom je? lives only on the day sheet (I09); the row opens it on that date (bindBegin).
-  const ev = r.kind === 'begin_planner' && !r.done && r.details?.day ? +(/[?&]event=(\d+)/.exec(r.href)?.[1] ?? 0) : 0;
-  const kom = ev ? ` data-kom="${ev}" data-day="${esc(r.details!.day!)}"` : '';
-  return `<div class="jdrow trow bgrow${r.done ? ' done' : ''}"><a class="rl" href="${esc(r.href)}" data-kind="${esc(r.kind)}"${r.done ? ' data-done' : ''}${kom}>
+  const kom = ev ? ` data-kom="${ev}" data-day="${esc(d!.day!)}"` : '';
+  return `<div class="jdrow trow bgrow${r.done ? ' done' : ''}${ans ? ' bgask' : ''}"><a class="rl" href="${esc(r.href)}" data-kind="${esc(r.kind)}"${r.done ? ' data-done' : ''}${kom}>
     <span class="ri">${icon(r.done ? 'check' : r.icon)}</span><span class="rt"><b>${esc(title)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span>
-    ${r.done ? `<span class="sr">${esc(t('begin.doneRow'))}</span>` : ''}</a>${how}</div>`;
+    ${r.done ? `<span class="sr">${esc(t('begin.doneRow'))}</span>` : ''}</a>${ans || how}</div>`;
 }
 
 /** One Begin hier tile. extra: more buttons in the head. The tour itself is offered by the line
@@ -110,7 +119,7 @@ export function beginTile(d: BeginList, attrs = '', multi = false, extra = ''): 
   const head = t('begin.title', { role: t(ROLE[d.kind] ?? 'begin.roleLid') }) + (multi && d.band ? ' · ' + d.band : '');
   const body = d.klaar
     ? `<p class="bgklaar" role="status"><b>${esc(t('begin.klaar'))}</b> ${esc(t('begin.klaarText'))}</p>`
-    : d.rows.map(r => rowHtml(r, d.kind)).join('');
+    : d.rows.map(r => rowHtml(r, d.kind, d.slug)).join('');
   return `<section class="jcard tlist tile bghier${d.new ? ' firstweek' : ''}" id="${id}" data-list="${esc(d.kind)}"${d.slug ? ` data-slug="${esc(d.slug)}" data-band="${esc(d.band ?? '')}"` : ''} data-total="${d.total}" data-done="${d.done}"${attrs ? ' ' + attrs : ''}>
     <div class="jhead"><h3>${esc(head)}</h3>${extra}<button type="button" class="sm bgmore" data-begin-menu aria-haspopup="menu" aria-label="${esc(t('begin.menu'))}">${icon('dots')}</button></div>
     ${progress(d.done, d.total)}${body}</section>`;
@@ -136,9 +145,25 @@ export function bindBegin(root: ParentNode, redraw: () => void) {
       if (!slug || slug === tabBand()) void import('./planner.ts').then(m => m.openKomSheet(id, day));
       else void import('./bands.ts').then(m => m.switchTo(slug, a.getAttribute('href')!));
     });
+    // Kan / Kan niet on Zeg of je komt: answered here, in this row's band; Ongedaan maken takes it back.
+    box.querySelectorAll<HTMLButtonElement>('button[data-begin-ans]').forEach(b => b.onclick = () => void answer(slug, b, redraw));
     const more = box.querySelector<HTMLButtonElement>('[data-begin-menu]');
     if (more) more.onclick = () => menu(more, [{ label: t('begin.hide'), icon: 'x', run: () => void hide(kind, slug, band, redraw) }], t('begin.menu'), 'end');
   });
+}
+
+async function answer(slug: string, b: HTMLButtonElement, redraw: () => void) {
+  const { beginAns: a, day, part } = b.dataset;
+  const url = slug ? `/api/b/${encodeURIComponent(slug)}/planner/availability` : '/api/planner/availability';
+  const put = (v: string | null) => api('PUT', url, { day, part, answer: v }, true);
+  b.closest('.bgans')?.querySelectorAll('button').forEach(x => x.disabled = true);
+  const r = await put(a!);
+  if (!r.ok) { b.closest('.bgans')?.querySelectorAll('button').forEach(x => x.disabled = false); toast(t('uiOverleg.doorgevenLukteNiet'), 6000, 'shake'); return }
+  redraw();
+  undoToast(t(a === 'kan' ? 'uiOverleg.jeKuntDoorgegeven' : 'uiOverleg.jeKuntNietDoorgegeven'), async () => {
+    if (!(await put(null)).ok) throw Error('answer');
+    redraw();
+  }, 10000);
 }
 
 async function setHidden(kind: string, slug: string, hidden: boolean) {
@@ -215,6 +240,9 @@ const BEGIN_CSS = `
 .bghier .bgrow.done .rt b{color:var(--mut);text-decoration:line-through;font-weight:600}
 .bghier .bgrow.done .ri{color:var(--ok,#2f7d4a)}
 .bghier .bghow{flex:none;min-height:44px;min-width:44px}
+.bghier .bgans{flex:none;display:flex;gap:8px}
+.bghier .bgans button{min-height:44px;min-width:44px}
+@media(max-width:700px){.bghier .bgrow.bgask{flex-wrap:wrap;padding-bottom:8px}.bghier .bgrow.bgask .bgans{flex-basis:100%;padding-left:32px}.bghier .bgrow.bgask .bgans button{flex:1}}
 .bghier .bgklaar{margin:6px 0 0;font-size:15px}
 @media(min-width:701px){.bghier .bghow{background:none;border:0;color:var(--accent-text);font-weight:600;text-decoration:underline}}
 `;

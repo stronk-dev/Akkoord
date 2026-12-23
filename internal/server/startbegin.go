@@ -342,8 +342,9 @@ func beginAnswer(f store.BeginFacts, now time.Time, chapter int) (startTodo, boo
 	}
 	t.Title = "Zeg of je komt: " + what + " " + dayNL(a.Day, now)
 	t.Hint = strings.Join(hint, " · ")
-	t.Details = &startDetails{Kind: a.Kind, Day: a.Day, State: a.State, Start: a.Start}
-	// Kom je? is answered on the day sheet only (UX §4ad): the row points there.
+	t.Details = &startDetails{Kind: a.Kind, Day: a.Day, Part: a.Part, State: a.State, Start: a.Start}
+	// The row carries Kan and Kan niet for this day part (S49), as the push does;
+	// its title opens the day sheet for Misschien and who comes (UX §4ad).
 	t.Href = fmt.Sprintf("/planner/%s?event=%d", a.Day[:min(7, len(a.Day))], a.Event)
 	return t, true
 }
