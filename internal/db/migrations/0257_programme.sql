@@ -10,7 +10,7 @@ ALTER TABLE evening_requests ADD COLUMN title TEXT NOT NULL DEFAULT '' CHECK(len
 -- Bands with a Ja and volunteers with a shift see the committee's name and phone.
 ALTER TABLE evening_requests ADD COLUMN share_contact INTEGER NOT NULL DEFAULT 0;
 -- Shown only to bands with a Ja, volunteers with a shift and the draaiboek link.
-ALTER TABLE evening_requests ADD COLUMN address TEXT NOT NULL DEFAULT '' CHECK(length(address) <= 200);
+ALTER TABLE evening_requests ADD COLUMN venue_address TEXT NOT NULL DEFAULT '' CHECK(length(venue_address) <= 200);
 -- The revision of the schedule and the tasks (rule 4: 409 on a stale base).
 ALTER TABLE evening_requests ADD COLUMN programme_rev INTEGER NOT NULL DEFAULT 0;
 -- Uitloop on the day: minutes, valid only on uitloop_day (it resets itself).

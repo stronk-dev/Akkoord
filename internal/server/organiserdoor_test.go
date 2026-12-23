@@ -48,7 +48,9 @@ func TestEveningNeedsMediator(t *testing.T) {
 		Musicians []store.AskTarget
 	}
 	want(t, w.anon.do("GET", "/api/avond/form", nil, &form), 200)
-	if form.Mediator == nil || *form.Mediator || form.Challenge != "" || len(form.Bands) != 1 || form.Bands[0].Slug != kraaien || !form.Bands[0].Boekbaar || form.Bands[0].Region != "utrecht" {
+	// A committee's programme needs no mediator (S39): the proof of work stays
+	// on the door; a mediated request is still refused below.
+	if form.Mediator == nil || *form.Mediator || form.Challenge == "" || len(form.Bands) != 1 || form.Bands[0].Slug != kraaien || !form.Bands[0].Boekbaar || form.Bands[0].Region != "utrecht" {
 		t.Fatalf("form without a mediator: %+v", form)
 	}
 	// The request is refused before anything is stored, also at the store.

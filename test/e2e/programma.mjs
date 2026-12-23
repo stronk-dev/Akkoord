@@ -37,11 +37,12 @@ const DAY = iso(new Date(Date.now() + 45 * 864e5)), NEXT = iso(new Date(Date.now
 const toast = (p, re) => p.until(`const t=document.getElementById('toast');return t&&!t.hidden&&${re}.test(t.textContent)&&t.textContent`);
 const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
 const noScroll = p => p.ev(`const v=document.querySelector('.view.active');return document.scrollingElement.scrollWidth<=innerWidth+1&&(!v||v.scrollWidth<=v.clientWidth+1)`);
-async function both(p, name, el, label, dark = true) {
+async function both(p, name, el, label, dark = true, prep = null) {
   for (const scheme of dark ? ['light', 'dark'] : ['light']) {
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
     for (const [w, h] of [[1440, 1000], [390, 844]]) {
       await p.size(w, h); await sleep(300);
+      if (prep) await prep();
       if (el) await p.ev(`document.querySelector(${JSON.stringify(el)})?.scrollIntoView({block:'start'})`);
       await sleep(150);
       check(await noScroll(p), `${label}: no horizontal scroll at ${w} (${scheme})`, await p.ev(`return [document.scrollingElement.scrollWidth,innerWidth]`));
@@ -316,7 +317,9 @@ try {
   await I.until(`return document.getElementById('prTitle')&&!!document.querySelector('#prRows [data-state=ja]')`, 8000);
   await I.click('[data-q=delete]');
   check(await I.until(`return !document.getElementById('avDelete').hidden`), 'Programma verwijderen asks first and says what goes');
-  await both(I, 'delete', '#avDelete', 'Delete');
+  await both(I, 'delete', '#avDelete', 'Delete', true, async () => {
+    check(await I.ev(`return !!document.getElementById('avDelete')&&!document.getElementById('avDelete').hidden`), 'the delete question stays open when the window changes size');
+  });
   await I.click('[data-q=delyes]');
   await I.until(`return !document.getElementById('avDelete')||document.getElementById('avDelete').hidden`, 8000);
   check(sql(`SELECT count(*) FROM evening_task_names t JOIN evening_tasks k ON k.id=t.task_id WHERE k.request_id=${req}`) === '0' && sql(`SELECT count(*) FROM evening_links WHERE request_id=${req}`) === '0' && sql(`SELECT phone FROM evening_requests WHERE id=${req}`) === '', 'erased: names, links, phone');
