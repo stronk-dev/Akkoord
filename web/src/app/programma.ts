@@ -74,6 +74,7 @@ export const PROG_CSS = `
 @media(max-width:700px){.prwrap{padding:8px}.prhead{grid-template-columns:max-content minmax(0,1fr)}.prhead .prst{grid-column:2;justify-self:start}}
 ${CARD_CSS}`;
 let styled = false;
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = PROG_CSS; document.head.append(s) }
 
 const span = (a: string, b: string) => a && b ? `${a}–${b}` : a || tr('prog.timeFollows');
@@ -438,7 +439,7 @@ function runHtml(v: View, rows: Slot[]): string {
   return `<h3>${icon('list')} ${tr('prog.tabBoek')}</h3>
     ${open ? `<div class="prrow" id="prUitloop"><span>${tr('prog.uitloop')}</span>${[5, 10, 15].map(n => `<button type="button" data-uitloop="${n}">+${n}</button>`).join('')}${v.uitloop ? `<button type="button" data-uitloop="0">${tr('prog.onTime')}</button>` : ''}</div>` : ''}
     <ol class="prrows" id="prRun">${rows.map(line).join('')}</ol>
-    ${gear.size ? `<p class="small" id="prGear">${[...gear].map(([k, bands]) => `${esc(tr(BRING[k] ?? k))}: ${esc(bands.join(', '))}`).join(' · ')}</p>` : ''}
+    ${gear.size ? `<p class="small" id="prGear">${[...gear].map(([k, bands]) => `${esc(cap(tr(BRING[k] ?? k)))}: ${esc(bands.join(', '))}`).join(' · ')}</p>` : ''}
     ${shifts ? `<h3>${tr('prog.shifts')}</h3><ul class="prnames" id="prShifts">${shifts}</ul>` : ''}
     <div class="prrow"><button type="button" id="prDraaiLink">${icon('link')} ${tr('prog.runLink')}</button>${url ? `<button type="button" id="prPrint">${icon('printer')} ${tr('prog.print')}</button>` : ''}</div>
     ${panel === 'draaiboek' && url ? linkPanel('draaiboek', tr('prog.runText', { title: v.title, link: url })) : ''}`;

@@ -264,7 +264,7 @@ func (s *Store) Programme(ctx context.Context, id int64) (Programme, error) {
 func (s *Store) programme(ctx context.Context, q queryer, id int64, browser []byte) (Programme, error) {
 	var p Programme
 	var mode, present, uitloopDay string
-	err := q.QueryRowContext(ctx, `SELECT id, mode, kind, title, day, start, end_time, place, town, region, indoor, present, address, name, org, phone, share_contact,
+	err := q.QueryRowContext(ctx, `SELECT id, mode, kind, title, day, start, end_time, place, town, region, indoor, present, venue_address, name, org, phone, share_contact,
 		programme_rev, state, uitloop, uitloop_day, coalesce(cancelled_at,0), coalesce(deleted_at,0) FROM evening_requests WHERE id=?`, id).
 		Scan(&p.Request, &mode, &p.Kind, &p.Title, &p.Day, &p.Start, &p.End, &p.Place, &p.Town, &p.Region, &p.Indoor, &present, &p.Address, &p.Name, &p.Org, &p.Phone, &p.ShareContact,
 			&p.Rev, &p.State, &p.Uitloop, &uitloopDay, &p.Cancelled, &p.Deleted)
@@ -977,7 +977,7 @@ func (s *Store) SeekBand(ctx context.Context, id, baseRev, slot int64) (Programm
 // name and the share tick (owner only for the tick: it shares the phone).
 func (s *Store) ProgrammeContact(ctx context.Context, id, baseRev int64, title, address *string, share *bool) (Programme, error) {
 	return s.programmeTx(ctx, id, baseRev, func(tx *sql.Tx, p Programme) error {
-		_, err := tx.ExecContext(ctx, `UPDATE evening_requests SET title=coalesce(?,title), address=coalesce(?,address), share_contact=coalesce(?,share_contact) WHERE id=?`,
+		_, err := tx.ExecContext(ctx, `UPDATE evening_requests SET title=coalesce(?,title), venue_address=coalesce(?,venue_address), share_contact=coalesce(?,share_contact) WHERE id=?`,
 			title, address, share, id)
 		return err
 	})
@@ -1422,7 +1422,7 @@ func eraseProgrammeTx(ctx context.Context, tx *sql.Tx, id int64) error {
 	for _, q := range []string{
 		`DELETE FROM evening_task_names WHERE task_id IN (SELECT id FROM evening_tasks WHERE request_id=?)`,
 		`UPDATE evening_slots SET band=CASE WHEN workspace_id IS NULL THEN '' ELSE band END, answered_by='' WHERE request_id=?`,
-		`UPDATE evening_requests SET address='', title='' WHERE id=?`,
+		`UPDATE evening_requests SET venue_address='', title='' WHERE id=?`,
 		`DELETE FROM evening_links WHERE request_id=?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {

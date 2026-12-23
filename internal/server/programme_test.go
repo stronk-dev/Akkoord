@@ -535,7 +535,7 @@ func TestProgrammeErase(t *testing.T) {
 
 	want(t, w.anon.do("POST", "/api/avond/delete", map[string]any{"code": w.code, "request": w.id}, nil), 200)
 	var name, phone, address string
-	w.st.DB.QueryRow(`SELECT name, phone, address FROM evening_requests WHERE id=?`, w.id).Scan(&name, &phone, &address)
+	w.st.DB.QueryRow(`SELECT name, phone, venue_address FROM evening_requests WHERE id=?`, w.id).Scan(&name, &phone, &address)
 	var names, links int
 	w.st.DB.QueryRow(`SELECT count(*) FROM evening_task_names`).Scan(&names)
 	w.st.DB.QueryRow(`SELECT count(*) FROM evening_links`).Scan(&links)
