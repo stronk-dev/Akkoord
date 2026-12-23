@@ -87,7 +87,7 @@ h2{font-size:clamp(24px,2.4vw,32px);letter-spacing:-.045em;line-height:1.18}
 .live h2,.players h2,.names h2{margin-bottom:20px}
 .timeline{list-style:none;padding:0;margin:0;position:relative}
 .timeline:before{content:"";position:absolute;left:31px;top:12px;bottom:12px;border-left:2px dashed var(--line)}
-.show{position:relative;display:grid;grid-template-columns:64px 1fr;gap:16px;align-items:center;padding-block:10px}
+.show{position:relative;display:grid;grid-template-columns:64px 1fr;gap:16px;align-items:start;padding-block:10px}
 .show>div{display:grid;gap:2px;min-width:0}
 .when{display:grid;justify-items:center;width:64px;padding:6px 0;border-radius:12px;background:var(--ink);color:var(--cream);line-height:1.1;position:relative}
 .show:first-child .when{background:var(--orange);color:#151c19}
