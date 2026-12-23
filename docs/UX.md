@@ -107,7 +107,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
 **Measured by.**
 
 - **1.1 Kiezen** · `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
-  `drummer-status`, `lid-loop-next`, `new-loop`, `lid-status-why`
+  `drummer-status`, `lid-loop-next`, `new-loop`, `lid-status-why`, `passief-stemmen-groepslink`
 - **1.2 Uitzoeken** · `lid-addsong`, `lid-cover-zoeken`, `lid-import-chordlist`, `lid-editsong`,
   `leider-gegevens`, `lid-bewaard-zien`, `leider-conflict`, `lid-tab-new`, `lid-part-lane`,
   `lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`,
@@ -194,7 +194,8 @@ helper (R11), the room's technician (R12), a band after a death (M4).
   `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`, `lid-date-page`, `leider-date-prep`,
   `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-invite-date`, `leider-remind`,
   `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
-  `inv-room`, `leider-room`, `leider-venue`, `leider-answer-for`, `leider-delen-groepsapp`
+  `inv-room`, `leider-room`, `leider-venue`, `leider-answer-for`, `leider-delen-groepsapp`,
+  `passief-kom-je-groepslink`
 - **2.5 Optreden regelen** · `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`,
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
   `leider-direct-terms`, `lid-organiser-set`, `leider-live-mods`,
