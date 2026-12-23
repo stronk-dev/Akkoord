@@ -62,6 +62,8 @@ try {
       `${tag}: Zomerregen's button plays its newest take (not the original), 44 px, a pointer`);
     await shot(a, `list-${t}-${w}`);
     if (t === 'light') {
+      // The list redraws when the uploads' jobs finish: wait for the button again before the tap.
+      await a.until(`return !!document.querySelector('#rList .rs-play[data-lplay="${newest.id}"]')?.offsetWidth`, 8000);
       await a.click(`#rList .rs-play[data-lplay="${newest.id}"]`);
       check(await a.until(`const el=document.querySelector('#recAudio');return el&&!el.paused&&el.currentTime>0&&el.currentSrc.includes('/recordings/${newest.id}/')`, 8000),
         `${w}: one tap plays the newest take of Zomerregen`);
