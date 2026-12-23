@@ -82,7 +82,7 @@ import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
 import { clearSight, readSight, showSight } from './stagesight.ts';
-import { stageView, stopStageSession, stageMoved, stageReflow, sheetRendered, samenRole, sharedViews, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
+import { stageView, stopStageSession, holdCues, stageMoved, stageReflow, sheetRendered, samenRole, sharedViews, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
 import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, screens as chunkScreens, screenAt, fitScreen, head as chunkHead, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, floorOf, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
 import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, lockHint, showStageBar, toggleStageBar, openPedal, nextCard, clockStart, clockEnter, clockStop, clockReplan } from './stagepack.ts';
 import { suggestions as swapSuggest, findSongs, applyOp, type StageOp } from './stageswap.ts';
@@ -3597,10 +3597,10 @@ async function stageOp(op: StageOp | { kind: 'undo'; items: SwapItems; label: st
     : tr(op.kind === 'later' ? 'stageSwap.laterDone' : 'stageSwap.skipped', { title: n!.e.title });
   try {
     const { stageChange } = await import('./setlists.ts');
-    const res = await stageChange(src.id, src.rev, entries, items => {
+    const res = await holdCues(stageChange(src.id, src.rev, entries, items => {
       before = items.map(x => ({ ...x }));
       return op.kind === 'undo' ? op.items.map(x => ({ ...x })) : applyOp(items, n!.at, op);
-    });
+    }));
     if (stageSrc !== src || queue !== entries) return;
     if ('error' in res) { stageToast(tr(res.error === 'conflict' ? 'stageSwap.conflict' : res.error === 'song' ? 'stageSwap.noSong' : 'stageSwap.fail'), 6000); return }
     const i = Number.isInteger(keep) ? res.entries.findIndex(e => swapOcc(e) === keep) : -1;
