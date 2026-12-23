@@ -49,6 +49,13 @@ try {
   check(await A.until(`return !document.getElementById('srch').hidden&&document.activeElement===document.querySelector('#srch input')`), 'Ctrl+K opens the search, ready to type');
   await A.ev(typeQ('uitbrengen'));
   check(await A.until(`return !!document.querySelector('#srch a[href="/ik/opnames#releases"]') && !!document.querySelector('#srch a[href="/band/bandpagina#uitgaven"]')`), 'Uitbrengen offers both personal and band destinations');
+  // Hulp (I20 F18): the explanation of a place and the tour's chapters are found too.
+  await A.ev(typeQ('pot'));
+  check(await A.until(`return !!document.querySelector('#srch a[href="/band/geld"]') && !!document.querySelector('#srch a[href="/hulp?uitleg=bandPot"]')`), '"pot" finds Band → Geld and its explanation on Hulp',
+    await A.ev(`return [...document.querySelectorAll('#srch a')].map(a=>a.getAttribute('href'))`));
+  await A.ev(typeQ('invallen'));
+  check(await A.until(`return !!document.querySelector('#srch a[href^="/hulp?"]')`), '"invallen" finds Hulp',
+    await A.ev(`return [...document.querySelectorAll('#srch a')].map(a=>a.getAttribute('href'))`));
   // A song by its title, and by a word of its text.
   await A.ev(typeQ('haven'));
   check(await A.until(`return document.querySelector('#srch h3')?.textContent==='Liedjes'&&[...document.querySelectorAll('#srch .sropt b')].some(b=>b.textContent==='Havenlicht')`), 'typing finds the song');
