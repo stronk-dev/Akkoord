@@ -2111,7 +2111,7 @@ export const JOURNEYS = c => {
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#samen', { vp: 1440, opener: true }), objMore] },
       goal: { t: 'Deel dit nummer', in: '.pop', sel: '[role=menuitem]' } }),
     // P54b: leading on Podium in Samen, the pedal turns the band's chunk; followers need nothing (followset.mjs).
-    J('leider-lead-section', 'leider', 'weekly', 'desk', 'Turn the shared chart in Samen and distinguish a new chunk from a song change', { stageCheck:'lead', moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'stage', momentBudget: 0, home: 'Podium → Samen → Sessie starten, then the pedal',
+    J('leider-lead-section', 'leider', 'weekly', 'desk', 'Turn the shared chart in Samen and distinguish a new chunk from a song change', { stageCheck:'lead', moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'stage', momentBudget: 0, home: 'Podium → Samen → Samen starten, then the pedal',
       // J40: on Podium with nobody leading, Samen reads Samen leiden and the first tap leads (no menu).
       steps: [...nextSet.map(s => ({ ...s, pre: true })), ...leadSection],
       alts: [[{ ...straksSet, pre: true }, ...leadSection]],

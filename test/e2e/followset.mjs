@@ -16,7 +16,7 @@ async function action(p,name,confirm=true){
   if(!await p.until("return !samen.hidden && samen.textContent!=='Offline' && samen.textContent!=='Verbinden…'"))throw Error('control unavailable '+await p.text('#samen'));
   if(await p.ev("return !stage.hidden&&stageMore.offsetWidth&&!samen.offsetWidth&&stageTools.contains(samen)"))await p.click('#stageMore');
   // On Podium with nobody leading, Samen reads Samen leiden and the first tap starts leading (no menu, P54b).
-  if(name==='Sessie starten'&&await p.ev("return samen.dataset.mode==='start'")){
+  if(name==='Samen starten'&&await p.ev("return samen.dataset.mode==='start'")){
     if(!await p.ev("return !stage.hidden&&samen.textContent==='Samen leiden'"))throw Error('Samen leiden off Podium: '+await p.text('#samen'));
     await p.click('#samen');return}
   await p.click('#samen');
@@ -91,7 +91,7 @@ try {
   await c.send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Document.prototype,'hidden',{get:()=>false})"});
   await c.go('/setlijsten');
   check(await a.ev("return !(await (await fetch('/api/setlists')).json()).length && !(await (await fetch('/api/songs')).json()).length"),'empty rehearsal');
-  await action(a,'Sessie starten');
+  await action(a,'Samen starten');
   check(await status(a,'Jij leidt · Agenda'),'starts in Agenda');
   check(await status(b,'Lars leidt')&&await at(b,'/liedjes'),'invitation leaves phone alone');
   const initial=await b.ev("return history.length");
@@ -269,7 +269,7 @@ try {
   await b.size(1440,900);
   await a.go('/setlijsten/'+set.id);
   await a.until(`return !!document.querySelector('#lMain [data-a=playall]')`);
-  await action(a,'Sessie starten');
+  await action(a,'Samen starten');
   check(await b.until(`return document.getElementById('samen').textContent.includes('Lars leidt')`),'the other player sees Lars');
   await action(b,'Stil volgen');
   check(await at(b,'/setlijsten/'+set.id),'follows saved set while still reading');
@@ -313,7 +313,7 @@ try {
   await b.size(1440,900);
   await b.go('/liedjes/'+song.id);
   await a.click('#lMain [data-a=playall]');
-  await action(a,'Sessie starten');
+  await action(a,'Samen starten');
   check(await status(b,'Lars leidt'),'invitation on a song');
   check(await b.ev(`return !document.querySelector('#leadBar,#setLead') && !!document.querySelector('.top #samen')`),'only the shell control');
   await b.until(`return document.querySelector('#sLinks [data-play]')`);
@@ -384,7 +384,7 @@ try {
   await b.click('#stageX');
   await action(a,'Stoppen');
   check(await status(b,'Samen'),'left the session');
-  await action(a,'Sessie starten');
+  await action(a,'Samen starten');
   await b.go('/planner');
   check(await status(b,'Lars leidt')&&await at(b,'/planner'),'reload sees invitation without automatic movement');
   await a.click('#stageX');
@@ -398,7 +398,7 @@ try {
   await a.go('/setlijsten/'+plan.id);
   await a.until("return document.querySelectorAll('#lMain [data-a=play]').length>=2");
   await a.ev("document.querySelectorAll('#lMain [data-a=play]')[1].click()");
-  await action(a,'Sessie starten');
+  await action(a,'Samen starten');
   check(await status(b,'Lars leidt'),'a fresh set can be followed');
   await action(b,'Stil volgen');
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('2/4')"),'start from the second occurrence');
@@ -478,7 +478,7 @@ try {
   await b.click('#lMain [data-a=listen]');
   check(await b.until("return document.querySelector('#plAudio')?.paused===false"),'independent phone playback before joining');
   await a.go('/planner');
-  await action(a,'Sessie starten');
+  await action(a,'Samen starten');
   check(await status(b,'Lars leidt'),'a leader is available during local playback');
   await action(b,'Stil volgen');
   check(await b.until("return document.querySelector('dialog.dlg[open]')?.textContent.includes('Pauzeren en volgen')&&!plAudio.paused"),'silencing local sound requires explicit consent');
@@ -492,7 +492,7 @@ try {
   check(await status(b,'Samen'),'ending a session does not resume a player');
   await b.go('/planner');
   await a.go('/setlijsten/'+listen.id);
-  await action(a,'Sessie starten');
+  await action(a,'Samen starten');
   check(await status(b,'Lars leidt'),'listening session available');
   await action(b,'Stil volgen');
   check(await at(b,'/setlijsten/'+listen.id),'same listening list');
@@ -509,7 +509,7 @@ try {
   await action(a,'Stoppen');
   check(await status(b,'Samen'),'listening session ends');
   await b.go('/planner');
-  await action(b,'Sessie starten');
+  await action(b,'Samen starten');
   check(await status(b,'Jij leidt'),'phone owns the session before preparing');
   await pick(b,'Los zand');
   for(const [w,h] of [[320,740],[360,800],[390,844]]){
@@ -573,7 +573,7 @@ try {
     await a.ev('document.activeElement?.blur?.()');
     await a.click('#sStage');await a.until("return !stage.hidden");
     check(await a.until("return samen.textContent==='Samen leiden'&&samen.dataset.mode==='start'"),'on Podium with nobody leading, Samen offers to lead in one tap',await a.ev("return samen.textContent"));
-    await action(a,'Sessie starten');
+    await action(a,'Samen starten');
     check(await status(a,'Jij leidt'),'the laptop leads the chunk session',await a.ev("return [samen.textContent,location.pathname]"));
     for(const p of [b,t]){check(await status(p,'Lars leidt'),'invited to the chunk session',[await p.ev("return [samen.textContent,location.pathname,await (await fetch('/api/live/sessions')).text()]"),await a.ev("return [location.pathname,await (await fetch('/api/live/sessions')).text()]")]);await action(p,'Stil volgen')}
     for(const [p,n] of devices)check(await p.until("return !stage.hidden&&!!stage.querySelector('.ak-chunk')&&!!stage.dataset.chunks&&stage.dataset.cur==='0'"),'Podium shows chunks on the '+n);
@@ -885,7 +885,7 @@ async function setDoorSamen(a,b){
   await a.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await a.click('#lMain [data-a=playall]');
   check(await a.until("return !stage.hidden&&stageQ.textContent.startsWith('1/2')&&document.querySelector('#plAudio')?.readyState>=2&&plAudio.paused",10000),'set door in Samen: Podium prepares the first recording paused');
-  await action(a,'Sessie starten');
+  await action(a,'Samen starten');
   check(await status(b,'Lars leidt'),'set door in Samen: the phone is invited');
   await action(b,'Stil volgen');
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/2')"),'set door in Samen: the phone follows onto Podium');
