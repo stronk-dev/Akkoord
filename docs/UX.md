@@ -230,7 +230,7 @@ moderators (R17), musicians across bands (R10, R6).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Kletsen | The band channel, the Aanhang channel, channels per topic; a *Mededeling* that reaches everyone, one per day (K51). | Overleg → Kanalen (*Algemeen*, *Aanhang*) → composer → *Mededeling*; Vandaag → *Wie schreef me* tile |
-| 2. Bespreken | A topic on a song, set or rehearsal; an agreement on a part, chart, reference, set order or retiring a song with a deadline. | Overleg → *Onderwerpen en voorstellen*; the song's Overleg; Vandaag → *Te doen* |
+| 2. Bespreken | A topic on a song, set or rehearsal; an agreement on a part, chart, reference, set order or retiring a song with a deadline. Starting one asks *Waarover?* first (the next dates, songs, sets, takes; the whole band last and optional, E70). | Overleg → *Onderwerpen en voorstellen* → *Nieuw onderwerp*; Overleg → Inbox → + → *Over een liedje, afspraak, set of opname*; Algemeen's line → *Waarover?*; the song's Overleg; Vandaag → *Te doen* |
 | 3. Bijblijven | Notices, what changed, who wrote to me; *Stil* for a channel or a band (K51). | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox; the channel's header → *Stil*; Ik → Instellingen → Meldingen instellen → *Bandgesprekken stil* |
 | 4. Eén op één | A conversation with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox → Privé; Vandaag → *Wie schreef me* |
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Scene → Pleinen |
@@ -6291,6 +6291,12 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
   the original audience gate. Reading the conversation clears that count.
   Messages leave the task total on both Vandaag and Ik unchanged. Votes
   and membership approvals remain actionable. Push and e-mail omit chat text.
+  It is on for everyone while something is unread and each person's own
+  choice (E70): its ⋯ menu has *Uitzetten op Vandaag*; the page foot then
+  says *Wie schreef me staat uit · Weer aanzetten*. The choice is the
+  synced `start.hidden` list, so every device agrees; the tile is never
+  *Nu*, so it does not come back by itself. The bell, push and Overleg
+  still tell what is new.
   In the inbox a proposal's conversation remains under Onderwerpen or
   Voorstellen. The chord link opens its thread. The *Nog open* heading
   opens the proposal list in Onderwerpen. There is no separate Stemmen filter.
@@ -6306,7 +6312,9 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 
 **Recommended: hide and pin, per account, no learning.**
 - Each hideable widget has a quiet menu (⋯): *Verbergen* and *Bovenaan
-  vastzetten*. Hidden widgets are listed at the page foot ("2 verborgen ·
+  vastzetten*. Built so far: *Wie schreef me* with *Uitzetten op Vandaag*
+  and its foot line (E70); the composer already honours the list for every
+  hideable widget. Hidden widgets are listed at the page foot ("2 verborgen ·
   Tonen") so nothing is lost.
 - A hidden widget still appears when it reaches **Nu** (a gig tomorrow,
   a vote that closes tonight), with one line "Je had dit verborgen;
