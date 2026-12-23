@@ -14631,7 +14631,7 @@
   "mvp.planned": "{band} moves to {host} on {when}. After that you can only read here until the move is done.",
   "mvp.more": "What does this mean?",
   "mvp.showCode": "See the code",
-  "mvp.homeBar": "The band lives here now. {n} links from {host} wait to be shared again.",
+  "mvp.homeBar": "The band lives here now. Links from {host} wait to be shared again ({n}).",
   "mvp.carry": "Take along",
   "mvp.carryDone": "Taken along",
   "mvp.carryNone": "This song did not move along. Copy the text.",

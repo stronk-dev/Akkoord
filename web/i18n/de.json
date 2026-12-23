@@ -14631,7 +14631,7 @@
   "mvp.planned": "{band} zieht am {when} nach {host} um. Danach kannst du hier nur noch lesen, bis der Umzug fertig ist.",
   "mvp.more": "Was bedeutet das?",
   "mvp.showCode": "Code ansehen",
-  "mvp.homeBar": "Die Band wohnt jetzt hier. {n} Links von {host} warten darauf, neu geteilt zu werden.",
+  "mvp.homeBar": "Die Band wohnt jetzt hier. Links von {host} warten darauf, neu geteilt zu werden ({n}).",
   "mvp.carry": "Mitnehmen",
   "mvp.carryDone": "Mitgenommen",
   "mvp.carryNone": "Dieses Lied ist nicht mitgezogen. Kopiere den Text.",

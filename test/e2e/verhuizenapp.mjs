@@ -210,7 +210,7 @@ try {
   // Links opnieuw maken.
   await R.go(`/b/${tslug}/liedjes`);
   const home = await R.until(`return document.getElementById('mvHome')?.textContent`, 8000);
-  check(/1 links? van/.test(home ?? ''), 'M9: the bar says one old link waits', home);
+  check(/opnieuw gedeeld te worden \(1\)/.test(home ?? ''), 'M9: the bar says one old link waits', home);
   await shots(R, 'm9-balk', `/b/${tslug}/liedjes`, `return !!document.getElementById('mvHome')`);
   await R.go(`/b/${tslug}/band/instellingen#verhuizen`);
   await R.until(`return !!document.querySelector('[data-reshare]')`, 8000);

@@ -14631,7 +14631,7 @@
   "mvp.planned": "{band} verhuist {when} naar {host}. Daarna kun je hier alleen nog lezen tot de verhuizing klaar is.",
   "mvp.more": "Wat betekent dit?",
   "mvp.showCode": "Code bekijken",
-  "mvp.homeBar": "De band woont nu hier. {n} links van {host} wachten om opnieuw gedeeld te worden.",
+  "mvp.homeBar": "De band woont nu hier. Links van {host} wachten om opnieuw gedeeld te worden ({n}).",
   "mvp.carry": "Meenemen",
   "mvp.carryDone": "Meegenomen",
   "mvp.carryNone": "Dit liedje is niet meeverhuisd. Kopieer de tekst.",

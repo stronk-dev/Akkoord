@@ -14744,7 +14744,7 @@
   "mvp.planned": "{band} déménage vers {host} le {when}. Ensuite tu pourras seulement lire ici jusqu'à la fin du déménagement.",
   "mvp.more": "Qu'est-ce que ça veut dire ?",
   "mvp.showCode": "Voir le code",
-  "mvp.homeBar": "Le groupe est désormais ici. {n} liens de {host} attendent d'être partagés à nouveau.",
+  "mvp.homeBar": "Le groupe est désormais ici. Des liens de {host} attendent d'être partagés à nouveau ({n}).",
   "mvp.carry": "Emporter",
   "mvp.carryDone": "Emporté",
   "mvp.carryNone": "Ce morceau n'a pas déménagé. Copie le texte.",
