@@ -47,6 +47,7 @@ import { euro } from './potmoney.ts';
 import { shareButton } from './delen.ts';
 import { learnFromGig, learnFromGigShown, LEARN_GIG_CSS } from './learngig.ts';
 import { shareDate } from './groepslink.ts';
+import { mergedLines, LOS_CSS } from './afspraaklos.ts';
 
 type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string;
   bill?: { id: number; role: string; with: string; state: string; other?: string; first?: boolean } };
@@ -60,7 +61,7 @@ export function initAfspraak() {
   const v = document.createElement('div');
   v.className = 'view'; v.id = 'vAfspraak';
   $('vRec').after(v);
-  document.head.append(Object.assign(document.createElement('style'), { textContent: CSS + LEARN_GIG_CSS }));
+  document.head.append(Object.assign(document.createElement('style'), { textContent: CSS + LEARN_GIG_CSS + LOS_CSS }));
   v.addEventListener('click', onClick);
   installStaffCss();
   addEventListener('resize', () => { if (active()) redrawCues?.() });
@@ -77,6 +78,11 @@ export function initAfspraak() {
     if (e.topic === 'members' || e.topic === 'band' || e.topic === 'setlists') { const l = v.querySelector<HTMLElement>('#afLearn'); if (l && !l.contains(document.activeElement)) void learnFromGig(l, ev) }
   });
   addEventListener('visibilitychange', () => { if (!document.hidden && active() && ev) void reload() });
+  // Loshalen (or its Ongedaan maken) on this Erna: its recordings follow (afspraaklos.ts).
+  addEventListener('akkoord-night-unmerged', e => {
+    const el = v.querySelector<HTMLElement>('[data-b=takes]');
+    if (ev && active() && el && (e as CustomEvent<number>).detail === ev.id) void drawTakes(el, ev, nightKey(ev.day, ev.part, ev.id));
+  });
 }
 
 const fmtDay = (day:string, options:Intl.DateTimeFormatOptions) => new Date(day + 'T12:00').toLocaleDateString(locale(), options);
@@ -86,7 +92,7 @@ const label = (e: Ev) => `${eventName(e.kind) ?? e.kind} · ${fmtDay(e.day, { we
 export async function showAfspraak(id: number, following?: () => boolean) {
   const v = root(), my = ++seq, who = owner();
   if (!app.me || !full()) { dropObjectHead(v); v.innerHTML = `<div class="afwrap"><p class="small">${tr('firstday.login')}</p></div>`; return }
-  if (ev?.id !== id) { ev = null; v.innerHTML = `<div class="afwrap"><p class="small">${tr('common.loading')}</p></div>` }
+  if (ev?.id !== id || v.dataset.night) { ev = null; delete v.dataset.night; v.innerHTML = `<div class="afwrap"><p class="small">${tr('common.loading')}</p></div>` }
   const got = await appointment(id) as Ev | undefined;
   if (my !== seq || owner() !== who || (following && !following())) return;
   if (got) beginMark('page'); // Begin hier: Bekijk het draaiboek (startbegin.go)
@@ -466,13 +472,20 @@ async function drawSet(el: HTMLElement, e: Ev) {
 async function drawTakes(el: HTMLElement, e: Ev, key: string) {
   const box = document.createElement('div');
   box.className = 'aftakes';
-  el.replaceChildren(box);
-  const ids = await dayRecordings(box, e.day, e.id);
+  // S96: the losse opnames added to this afspraak, one line each with Loshalen (afspraaklos.ts).
+  const merged = document.createElement('div');
+  merged.className = 'afmergedBox';
+  merged.hidden = true;
+  el.replaceChildren(box, merged);
+  const night = await mergedLines(merged, e.id);
+  if (!el.isConnected) return;
+  const ids = await dayRecordings(box, e.day, e.id, night);
   if (!el.isConnected) return;
   if (box.hidden) {
     box.hidden = false;
     box.innerHTML = `<h3>${icon('wave')} ${tr('rail.opnames')}</h3><p class="small">${e.day > today() ? tr('firstday.takesLater') : tr('firstday.noTakes')}</p>`;
   }
+  box.after(merged);
   // I09: this page is the evening. "Alle opnames van de avond" opens its recordings side by side (groups,
   // photos in the private tray), a view of this evening rather than a second home.
   // Photos of the evening are added with its takes; Afronden only says how many came out (C16).

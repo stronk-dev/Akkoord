@@ -64,7 +64,7 @@ import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from 
 import * as P from './recplayer.ts';
 import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
-import { initComments, loadComments, laneHtml, composerHtml, laneOverlayHtml, paintDraft, bindCommentLane, barTick, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
+import { initComments, loadComments, laneHtml, composerHtml, laneOverlayHtml, paintDraft, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -72,6 +72,7 @@ import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '..
 import { onPeaks, drawPeaks, envelope, forgetPeaks, levelsOf, coarse } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
 import { takePills, nameHtml, songFacts, sessieHref, type PillKind } from './takepills.ts';
+import { nightName } from './nightname.ts';
 import { libraryTabFromUrl, libraryOverviewStale, markLibrarySong } from './reclib.ts';
 import { initLibrary, drawRatings, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, libHome, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, nightMeta, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
@@ -121,7 +122,9 @@ export interface Rec {
   channels?:number; continuation_of?:number;
   /** A pupil's take (S98): its teacher alone hears it; pupil_take is its head. */
   pupil?: boolean; pupil_take?: PupilHead;
-  id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;
+  id: number; name: string; day: string; part: string; event?: number; event_kind?: string;
+  /** The home night (S96): the evening whose page shows it, also a losse opname added to an afspraak. */
+  night?: number; setlist?: number; own_setlist?: number; setlist_name?: string;
   uploader: number; uploaded_by: string; ext: string; type: string; size: number; received: number; state: State; duration: number;
   chapters: RChapter[]; skips: Span[]; peaks?: number[]; rev: number; created_at: number; updated_at: number; short?: Short | null;
   visibility: 'private' | 'band'; helpers: number[]; unread?: boolean; shared_at?: number;
@@ -169,6 +172,8 @@ const KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiOpnam
 let list: Rec[] = [], listAt = 0;
 // The tour's examples ended (tourmock.ts): read the list from the server again.
 addEventListener('akkoord-tour-cleared', () => { listAt = 0 });
+// A night was put on an afspraak or taken loose (afspraaklos.ts): the recordings' home nights changed.
+addEventListener('akkoord-nights-changed', () => { listAt = 0 });
 let cur: Rec | null = null;
 let songs: SongInfo[] = [];
 let sets: SetInfo[] = [];
@@ -301,7 +306,12 @@ let selectedTime:number|undefined;
 export function recordingPoint(id?:number){
   if(cur?.visibility==='band' && !editing && cur.id===id)return selectedTime;
 }
+// A cue tapped while the open recording is read again (the page still
+// shows the previous read's controls) waits for that read: the old copy can
+// be private or about to be replaced, so the band would never see it.
+let curLoad=0, heldCue=false;
 function selectedAt(t:number){
+  if(curLoad){heldCue=true;return}
   if(!cur||editing||cur.visibility!=='band'||!Number.isFinite(t)||!cur.duration)return;
   selectedTime=Math.min(cur.duration,Math.max(0,Math.round(t*10)/10));
   emit('destination');
@@ -471,9 +481,12 @@ function reviewSource(c: Rec, other?: Rec): Promise<string> {
     showForm();
   });
 }
-let unresolved: Rec | null = null, replaced = 0;
+let unresolved: Rec | null = null, replaced = 0, refusedLyrics = false;
 async function saveRec(r: Rec, withPeaks: boolean, token?:string): Promise<boolean> {
   const res = await api<any>('PUT', `/api/recordings/${r.id}`, bodyOf(r, withPeaks),false,token);
+  // A name (or a chapter title, a take's name) with a line of a song (S89): nothing is saved until it changes.
+  refusedLyrics = !res.ok && res.status === 400 && !!res.j?.lyrics;
+  if (refusedLyrics && r === cur) toast(uiText('uiError.lyricsName'), 7000, 'shake');
   if (res.ok) {
     // An edit made while this snapshot was in flight is waiting for its own
     // save. Advance its base revision without replacing the new input.
@@ -533,8 +546,8 @@ async function save() {
   if (cur !== c || dirty) { studioState(); return }
   // The server's copy (ids for new chapters, rounding) is the state undo starts from.
   if (ok) { peaksDirty = false; lastDoc = docOf(c) }
-  else { dirty = true; saveT = window.setTimeout(save, 5000) }
-  saveMsg = ok ? uiText('livepub.saved') : uiText('uiOpnames.offlineIkProbeerHetZo');
+  else { dirty = true; if (!refusedLyrics) saveT = window.setTimeout(save, 5000) }
+  saveMsg = ok ? uiText('livepub.saved') : refusedLyrics ? uiText('uiError.lyricsName') : uiText('uiOpnames.offlineIkProbeerHetZo');
   const s = document.getElementById('rState'); if (s) s.textContent = saveMsg;
   if (ok && !markFor) drawMain();
   studioState();
@@ -660,7 +673,7 @@ async function processRecording(c: Rec) {
   if (!current()) return;
   nightCur = null;
   await openRec(take);
-  toast(uiText('uiOpnames.sessieVerwerktDeBronIs'), 6000, 'nod');
+  toast(uiText('uiOpnames.heleOpnameVerwerktDeBronIs'), 6000, 'nod');
 }
 
 // ---------- upload ----------
@@ -935,7 +948,7 @@ const nrsLabel = (r: Rec) => r.take || !r.chapters.length ? '' : `${r.chapters.l
 const takeSong = (r: Rec) => r.chapters[0]?.song ?? 0;
 /** What a sessie was, from its first take: "di 3 jun 2025 · avond · Optreden · Melkweg". */
 function batchLabel(r?: Pick<Rec, 'day' | 'part' | 'event_kind' | 'setlist_name'>) {
-  return r ? [fmtDay(r.day), PARTS[r.part]?.toLowerCase(), r.event_kind ? KIND[r.event_kind] ?? r.event_kind : '', r.setlist_name ?? ''].filter(Boolean).join(' · ') : uiText('uiOpnames.sessie2');
+  return r ? [fmtDay(r.day), PARTS[r.part]?.toLowerCase(), r.event_kind ? KIND[r.event_kind] ?? r.event_kind : '', r.setlist_name ?? ''].filter(Boolean).join(' · ') : uiText('uiOpnames.avond');
 }
 /** The highlight follows the open recording or sessie (the rows stay). */
 function drawList() { bulletin(); markLibrary() }
@@ -1264,7 +1277,7 @@ function playerHtml(r: Rec) {
     if (r.visibility === 'band' && isMine(r)) more.push(`<button class="sm" data-a="unshare" data-tip="${uiAttribute('uiOpnames.alleenJijEnWieMeekijkt2')}">${uiText('uiOpnames.terugNaarEigenRonde')}</button>`);
   }
   if (!loose && !r.take && (r.has_takes || pub.length)) {
-    if (isMine(r)) more.push(`<button class="sm" data-a="srcdel" data-tip="${uiAttribute('uiOpnames.bekijkWatJeBewaartEn')}"${publishing.has(r.id) ? ' disabled' : ''}>${icon('check')} ${uiText('uiOpnames.sessieVerwerken')}</button>`);
+    if (isMine(r)) more.push(`<button class="sm" data-a="srcdel" data-tip="${uiAttribute('uiOpnames.bekijkWatJeBewaartEn')}"${publishing.has(r.id) ? ' disabled' : ''}>${icon('check')} ${uiText('uiOpnames.heleOpnameVerwerken')}</button>`);
   } else if (r.visibility === 'band' || isMine(r)) more.push(`<button class="sm" data-a="del">${uiText('firstday.delete')}</button>`);
   const helps = isMine(r) || r.helpers.includes(app.me?.id ?? 0);
   // A loose recording (a home take, a track of a song): the take's listening page, plus publishing it and what it is.
@@ -1305,7 +1318,7 @@ function playerHtml(r: Rec) {
       ${refHtml(r)}
       ${r.take ? `<div id="rRating">${ratingLine(judged(r.id))}</div>` : ''}
       ${r.take && r.source ? `<p class="small rsrc">${uiText('uiOpnames.editieVan')} <a href="/opnames/${r.source.id}">${esc(r.source.name)}</a> ${uiText('uiOpnames.jeEigenBronAlleenJij2')}</p>` : ''}
-      ${r.processed ? `<p class="small rsrc">${uiText('uiOpnames.sessieVerwerktDeBronIs2')}</p>` : ''}
+      ${r.processed ? `<p class="small rsrc">${uiText('uiOpnames.heleOpnameVerwerktDeBronIs2')}</p>` : ''}
       ${src ? roundHtml(r) : ''}
       ${loose ? '' : src ? summaryHtml(r) : publishedHtml(r)}
       <div class="row rbar">
@@ -1516,7 +1529,7 @@ export async function openBatch(id: number) {
   }
   if (g.ok && g.j.night) { await openNight(g.j.night, false, { group: id }); return }
   if (g.ok || isGone(g.status)) { showGone('session'); return }
-  toast(uiText('uiOpnames.sessieLadenLukteNietControleer'));
+  toast(uiText('uiOpnames.avondLadenLukteNiet'));
   await openRec(null, false); history.replaceState(null, '', libHome());
 }
 /** The night of a recording (store.NightKey), '' for one without a day. */
@@ -1539,7 +1552,7 @@ function pageUrl(): string {
   return cur ? `/opnames/${cur.id}${editing ? '/bewerken' : ''}` + libQS() : libHome();
 }
 function pageTitle() {
-  const t = cur && (!nightUrl || !nightCur || cur.id !== wholeOf(nightCur, editing)) ? takeLine(nameOf(cur)) : nightCur ? `${uiText('uiOpnames.sessie2')} ` + nightTitle(nightCur.g) : uiText('rail.opnames');
+  const t = cur && (!nightUrl || !nightCur || cur.id !== wholeOf(nightCur, editing)) ? takeLine(nameOf(cur)) : nightCur ? nightTitle(nightCur.g) : uiText('rail.opnames');
   document.title = `${t}${editing ? ' bewerken' : ''} · Akkoord`;
 }
 /** Opening a night reads its publications (as the sessie page did). */
@@ -1810,16 +1823,16 @@ function drawNight(m: HTMLElement) {
  */
 function headSpec(): ObjectHead {
   const n = nightCur, r = cur;
-  const when = (g: { day?: string; event_kind?: string }) => nightTitle({ day: g.day, part: '', event_kind: g.event_kind, setlist_name: '' });
+  const when = (g: { day?: string; part?: string; event_kind?: string }) => nightName(g);
   const take = !!r && (r.take || !n || r.id !== wholeOf(n, editing));
   const more = () => sheetItems(take);
   if (take && r) return {
     title: takeLine(nameOf(r)), sub: [r.take ? uiText('context.take') : '', n ? when(n.g) : fmtDay(r.day, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · '),
-    back: n ? nightHref(n.key, full()) : '/opnames', backLabel: n ? (parseNight(n.key)?.event && full() ? uiText('onehome.theNight') : uiText('uiOpnames.deSessie')) : uiText('rail.opnames'), more, moreLabel: r.take ? uiText('context.takeMore') : uiText('uiOpnames.meerBijDezeOpname'),
+    back: n ? nightHref(n.key, full()) : '/opnames', backLabel: n ? (parseNight(n.key)?.event && full() ? uiText('onehome.theNight') : when(n.g)) : uiText('rail.opnames'), more, moreLabel: r.take ? uiText('context.takeMore') : uiText('uiOpnames.meerBijDezeOpname'),
   };
   if (n) return {
     title: when(n.g), sub: [PARTS[n.g.part ?? ''], n.g.setlist_name, nightMeta(n)].filter(Boolean).join(' · '),
-    back: parseNight(n.key)?.event && full() ? afspraakPath(parseNight(n.key)!.event!, 'erna') : '/opnames?tab=momenten', backLabel: parseNight(n.key)?.event && full() ? uiText('uiOpnames.deAvond') : 'Momenten', more, moreLabel: uiText('uiOpnames.meerBijDezeSessie'),
+    back: parseNight(n.key)?.event && full() ? afspraakPath(parseNight(n.key)!.event!, 'erna') : '/opnames?tab=momenten', backLabel: parseNight(n.key)?.event && full() ? uiText('onehome.theNight') : uiText('agenda.past'), more, moreLabel: uiText('uiOpnames.meerVanDezeAvond'),
   };
   return { title: r ? takeLine(nameOf(r)) : uiText('firstcard.recording'), back: '/opnames', backLabel: uiText('rail.opnames'), more, moreLabel: uiText('uiOpnames.meerBijDezeOpname') };
 }
@@ -1834,7 +1847,7 @@ function sheetItems(take: boolean): CtxItem[] {
   const recording = [...q('#rnBody .rbar > :is(button,a):not([data-a=more],[data-a=practiceTake],[data-a=alongTake],.rfav,.pri)'), ...q('#rnBody .rmore > :is(button,a)')];
   group(take ? (cur?.take ? uiText('context.take') : uiText('firstcard.recording')) : uiText('firstcard.recording'), take ? [...recording, ...q('#rnRec .rn-pick > button')] : recording);
   const aanhang = document.querySelector<HTMLInputElement>('#rnMedia input[data-m=aanhang]');
-  group(uiText('uiOpnames.sessie2'), [...q('#rnHead .rbar > :is(button,a):not(.rn-same-edit)'), ...q('#rnSession .sessUpload > :is(a,button)')],
+  group(uiText('uiOpnames.avond'), [...q('#rnHead .rbar > :is(button,a):not(.rn-same-edit)'), ...q('#rnSession .sessUpload > :is(a,button)')],
     aanhang ? [{ label: uiText('uiOpnames.ookVoorAanhang'), icon: 'heart', on: aanhang.checked, run: () => aanhang.click() }] : []);
   return out;
 }
@@ -1878,6 +1891,18 @@ async function flushRecording() {
 
 /** Load recording id as the page's recording (cur): the player takes it when idle; edit: for the editor. */
 async function loadCur(id: number | null, edit: boolean, t?: number, following?:()=>boolean, current?:()=>boolean) {
+  const load=++curLoad; heldCue=false;
+  let done=false;
+  try { done=await readCur(id, edit, t, following, current) }
+  finally {
+    if (load === curLoad) {
+      curLoad = 0;
+      const held = heldCue; heldCue = false;
+      if (done && held && mine()) selectedAt(P.pos());
+    }
+  }
+}
+async function readCur(id: number | null, edit: boolean, t?: number, following?:()=>boolean, current?:()=>boolean): Promise<boolean> {
   selectedTime=undefined;
   if (cur?.id !== id) { helpersOpen = false; moreOpen = false }
   if (id === null) { cur = null }
@@ -1890,10 +1915,10 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
       r = await api<Rec>('GET', `/api/recordings/${id}`);
       if (r.ok && isSource(r.j) && !isLoose(r.j)) edit = true;
     }
-    if(following && !following())return;
-    if(current&&!current())return;
+    if(following && !following())return false;
+    if(current&&!current())return false;
     if(following && (!r.ok || r.j.visibility!=='band')){
-      cur=null; toast(uiText('uiOpnames.nietBeschikbaar')); return;
+      cur=null; toast(uiText('uiOpnames.nietBeschikbaar')); return false;
     }
     cur = r.ok ? r.j : null;
     if (cur && !cur.peaks?.length) cur.peaks = undefined;
@@ -1910,6 +1935,7 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
   if (t !== undefined && Number.isFinite(t)) {
     if (!following) seek(t); else if (!mine()) idleT=t;
   }
+  return true;
 }
 /** A recording (/opnames/{id}): on its night's page, in the recording's place (a take highlighted among the takes). */
 export async function openRec(id: number | null, push = true, t?: number, edit = false, following?:()=>boolean) {
@@ -2490,10 +2516,14 @@ function shuttleKey(k: 'j' | 'k' | 'l') {
 
 // ---------- hooks for other views ----------
 /** Planner day inspector: this day's recordings and a way to add one. */
-export async function dayRecordings(el: HTMLElement, day: string, event?: number) {
+export async function dayRecordings(el: HTMLElement, day: string, event?: number, night?: number) {
   if (!app.me) return;
-  const l = (await listCached()).filter(r => (event ? r.event === event : r.day === day) && !isLoose(r)); // loose recordings are no night's
-  if (event && !l.length) { el.hidden = true; return }
+  // On an evening's page (an afspraak, or a losse opname's /afspraak/los/{night}) its recordings are those of its
+  // night (S96), the losse opnames added to it included; in the Planner's day, the day's.
+  const mine = (r: Rec) => night ? r.night === night || (!!event && r.event === event) : event ? r.event === event : r.day === day;
+  const page = !!(event || night);
+  const l = (await listCached()).filter(r => mine(r) && !isLoose(r)); // loose recordings are no night's
+  if (page && !l.length) { el.hidden = true; return }
   if (!el.isConnected) return;
   // One row per sessie (its takes together), then the other recordings of the day. On the evening's own
   // page (event) the row is a heading: the page is the night (I09), its takes are links.
@@ -2503,13 +2533,13 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
     if (seen.has(r.batch)) continue;
     seen.add(r.batch);
     const ts = l.filter(x => x.batch === r.batch), nw = ts.some(x => x.unread);
-    rows.push(`<${event ? 'div' : 'a'} class="rday${nw ? ' new' : ''}"${event ? '' : ` href="${esc(sessieHref(r))}"`}><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `${uiText('uiOpnames.gepubliceerdDoor2')} ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></${event ? 'div' : 'a'}>
+    rows.push(`<${page ? 'div' : 'a'} class="rday${nw ? ' new' : ''}"${page ? '' : ` href="${esc(sessieHref(r))}"`}><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `${uiText('uiOpnames.gepubliceerdDoor2')} ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></${page ? 'div' : 'a'}>
       <ul class="rdaytakes">${ts.map(t => `<li><a href="/opnames/${t.id}">${nameHtml(nameOf(t))}</a>${pillsOf(t, ['sessie', 'event', 'uploader'])}</li>`).join('')}</ul>`);
   }
   // On an evening's page (Erna), its whole recording first (J69): what it is, how far it is cut, and Opdelen or Bewerken one tap away
   // for its uploader and helpers. The Planner's day keeps its plain links.
   const me = app.me?.id ?? 0;
-  const whole = event ? l.filter(r => !r.take && r.kind !== 'stem' && !r.song && r.state !== 'uploading') : [];
+  const whole = page ? l.filter(r => !r.take && r.kind !== 'stem' && !r.song && r.state !== 'uploading') : [];
   const wholeRows = whole.map(r => {
     const n = r.chapters?.length ?? 0, edit = isMine(r) || (r.helpers ?? []).includes(me);
     return `<div class="rday rwhole" data-whole="${r.id}"><a href="/opnames/${r.id}"><b>${icon('wave')} ${uiText('uiOpnames.heleOpname3')} ${esc(r.name || uiText('firstcard.recording'))}${r.unread ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b>
@@ -2519,7 +2549,7 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
   const rest = l.filter(r => !(r.take && r.batch) && !whole.includes(r));
   el.innerHTML = `<h3>${icon('wave')} ${uiText('rail.opnames')}</h3>
     ${wholeRows.join('')}${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `${uiText('uiOpnames.gedeeldDoor')} ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
-    ${event ? '' : `<a class="rday add" href="/opnames?dag=${day}" data-tip="${uiAttribute('uiOpnames.toevoegenInOpnamesMetDeze')}">${icon('upload')} ${uiText('firstbook.add')}</a>`}`;
+    ${page ? '' : `<a class="rday add" href="/opnames?dag=${day}" data-tip="${uiAttribute('uiOpnames.toevoegenInOpnamesMetDeze')}">${icon('upload')} ${uiText('firstbook.add')}</a>`}`;
   return new Set(l.flatMap(r => r.take && r.song ? [r.song] : []));
 }
 
@@ -2883,7 +2913,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       ? `<a class="sr-timing" href="/liedjes/${songId}?${version?`versie=${version}&amp;`:''}uitlijnen=${h.r.id}:${esc(h.chapter)}">${uiText('uiOpnames.timing')}</a>` : '';
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}${gsel === key(h) ? ' glsel' : ''}" data-k="${esc(key(h))}"${h.r.take ? ' data-take' : ''}>
       <button class="sm rl-play" data-rp="${i}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.dezeVersieVanHetLiedje')}">${icon(on(h) ? 'pause' : 'play')}</button>
-      <span class="rl-when"><a href="${esc(h.r.event && h.r.day && full() ? nightHref(nightKey(h.r.day, h.r.part, h.r.event)) : sessieHref(h.r))}" data-tip="${uiAttribute('uiOpnames.naarDeSessieVanDie')}"${h.r.event && full() ? ' data-night' : ''}>${dayShort(h)}${h.r.event && full() ? ' ›' : ''}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
+      <span class="rl-when"><a href="${esc(h.r.event && h.r.day && full() ? nightHref(nightKey(h.r.day, h.r.part, h.r.event)) : sessieHref(h.r))}" data-tip="${uiAttribute('uiOpnames.naarDeAvondVanDie')}"${h.r.event && full() ? ' data-night' : ''}>${dayShort(h)}${h.r.event && full() ? ' ›' : ''}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || `<span class="rl-kind">${uiText('context.take')}</span>`}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${h.r.master ? `<span class="rchip" data-master>${icon('flag')} ${uiText('songWork.master')}</span>` : ''}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="${uiAttribute('learn.reference')}" data-tip="${isRef ? uiText('uiOpnames.deReferentieVanDeBand4') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.maakDitDeReferentieVan2')}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="${uiAttribute('uiOpnames.mijnFavorieteTake')}" data-tip="${mine ? uiText('uiOpnames.jouwFavorieteTake2') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.kiesDitAlsJouwFavoriete2')}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="${uiAttribute('uiOpnames.vergelijkenKiesTweeVersiesA')}">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="${uiAttribute('uiLiedjes.herhalen')}" data-tip="${uiAttribute('uiOpnames.herhalenOmMeeTeOefenen')}">${icon('repeat')}</button><button class="sm" data-rm="${i}" aria-label="${uiAttribute('context.takeMore')}" data-tip="${uiAttribute('uiOpnames.knipAanpassenMeespelenNaarDe')}">${icon('dots')}</button></span>
@@ -3153,6 +3183,17 @@ export async function playLastTake(t: LastTake) {
   if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return }
   P.loadRec(toP(g.j)); P.setLoop(null); P.seek(t.start); P.setUntil(t.end); P.play();
 }
+/** Speel hier (G25 B5, Q4): a remark's stretch of a take in the dock: a range loops until
+ *  stopped, a moment plays from just before it. false: the take could not be loaded. */
+export async function loopTake(rec: number, at: number, end?: number): Promise<boolean> {
+  const g = await api<Rec>('GET', `/api/recordings/${rec}`);
+  if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return false }
+  P.loadRec(toP(g.j));
+  if (end !== undefined && end > at + 0.2) { P.setLoop({ start: at, end }); P.seek(at) }
+  else { P.setLoop(null); P.seek(Math.max(0, at - 2)) }
+  P.setUntil(null); P.play();
+  return true;
+}
 /** Redraw when the player starts or stops. */
 export const onPlayerState = (f: () => void) => P.onPlayer(e => { if (e === 'state') f() });
 /** Bronnen's Luisteren part for the song in the bar (songs.ts composes the panel): links, takes, tracks. */
@@ -3304,6 +3345,14 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   P.setViewing(cur?.id ?? 0);
   if (newForm && !cur) document.title = uiText('uiOpnames.opnameToevoegenAkkoord'); else pageTitle();
   drawList(); drawMain();
+  // A comment's notice, or a reply or mention in the take's conversation
+  // (Overleg forwards #m…), lands on that comment: seeked to and marked.
+  const mark = /^#m(\d+)$/.exec(location.hash);
+  if (mark && id && cur?.id === id) {
+    showComment(+mark[1]);
+    // Centred, so a phone's tab bar never covers the comment it came for.
+    document.querySelector(`#rCms [data-cmi="${+mark[1]}"]`)?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }
   // openRec owns a newer nightRequest. Check the live route and account
   // after it returns, then consume the request before opening any dialog.
   if (q.get('uitbrengen') === '1' && id && active() && owner() === who) {

@@ -19,7 +19,8 @@ import { t as pubText } from './i18n.ts';
 // switches Reacties to Uit; any reader can Melden. Nothing is counted: no
 // numbers of replies, readers or followers anywhere.
 
-import { $, api, esc, toast, arm } from './core.ts';
+import { $, api, esc, toast, arm, owner } from './core.ts';
+import { bindDraft, dropDraft, sceneOwner } from './drafts.ts';
 import { icon } from './icons.ts';
 import { bandReleases } from './releases.ts';
 import { reportButton, reportContext, blockPerson } from './report.ts';
@@ -131,6 +132,7 @@ function wireComposer(el: HTMLElement, band: number) {
   const f = el.querySelector<HTMLFormElement>('#knCompose')!;
   const aud = f.elements.namedItem('audience') as HTMLSelectElement, note = f.querySelector<HTMLElement>('#knPublicNote')!;
   aud.onchange = () => { note.hidden = aud.value !== 'public' };
+  bindDraft(f.elements.namedItem('body') as HTMLTextAreaElement, 'post', band); // W54: a half post survives a reload or a band switch
   f.onsubmit = async e => {
     e.preventDefault();
     const body = (f.elements.namedItem('body') as HTMLTextAreaElement).value.trim();
@@ -146,6 +148,7 @@ function wireComposer(el: HTMLElement, band: number) {
       toast(serverProblem(r.j) ?? (r.j?.lyrics ? uiText('uiOverleg.geenSongtekstInEenOpenbaar') : r.j?.limit ? uiText('uiOverleg.genoegBerichtenVoorVandaagMorgen') : uiText('uiOverleg.plaatsenLukteNiet')), 6000, 'shake');
       return;
     }
+    dropDraft('post', band);
     toast(r.j.public ? uiText('uiOverleg.geplaatstOokOpJullieOpenbare') : 'Geplaatst.', 3000, 'nod');
     bandChannel(el, band, true);
   };
@@ -221,6 +224,9 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
   const endpoint = p.card ? '/api/me/posts' : '/api/band/posts';
   const reload = () => showPost(main, band, p.id, p.card);
   const form = main.querySelector<HTMLFormElement>('#knReplyForm');
+  // A musician's own post is outside any band: its reply draft is kept under the account (W54).
+  const who = p.card ? sceneOwner() : owner();
+  if (form) bindDraft(form.elements.namedItem('text') as HTMLTextAreaElement, 'reply', p.id, who);
   if (form) form.onsubmit = async e => {
     e.preventDefault();
     const ta = form.elements.namedItem('text') as HTMLTextAreaElement, text = ta.value.trim();
@@ -234,6 +240,7 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
       if (r.j?.replies_off) reload();
       return;
     }
+    dropDraft('reply', p.id, who);
     reload();
   };
   main.querySelector('#knPost')!.addEventListener('click', async e => {

@@ -220,8 +220,10 @@ func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, e
 func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen bool) (Planner, error) {
 	ws := m.Workspace.ID
 	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
+	// A coach is never asked and never counts (askedRule, G26 Q4): not a
+	// member of the planner, and their answers are left out below.
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.tier FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
-		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, ws)
+		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.coach = 0 ORDER BY m.id`, ws)
 	if err != nil {
 		return p, err
 	}
@@ -279,6 +281,17 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	if p.Availability, err = s.availabilityForDates(ctx, ws, m.ID, from, to, p.Now); err != nil {
 		return p, err
 	}
+	counted := map[int64]bool{}
+	for _, x := range p.Members {
+		counted[x.ID] = true
+	}
+	av := p.Availability[:0]
+	for _, a := range p.Availability {
+		if counted[a.Member] {
+			av = append(av, a)
+		}
+	}
+	p.Availability = av
 	if Full(m.Tier) {
 		if p.Weekly, err = s.weeklyAnswers(ctx, ws, m.ID); err != nil {
 			return p, err
@@ -408,17 +421,20 @@ func AskWindow(today string) (from, to string, err error) {
 // rehearsal or gig e (any state but geschrapt) in AskWindow, for whose day
 // part the member has no answer yet. The bar badge (OpenAsks), Straks
 // (MyEvent.Waits) and Begin hier (BeginFacts.Ask) all use it; the answer
-// itself is given on the day sheet only. A band's only lid is never asked
-// (E95): she is the band, and the date counts as covered unless she answers
-// otherwise herself (quorum.ts); a hired invaller still is. Once a date has
-// begun (its start, or its day part's: EventStart, on this server's clock)
-// nothing asks about it any more (S63); the day sheet still takes an answer.
-// Parameters: askArgs (from, to and the clock), member id, member id.
-const askOpen = `e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
+// itself is given on the day sheet only. Who is asked follows askedRule
+// (G26 Q4, S93): a lid, an invaller only for their own dates, never a
+// coach. A band's only lid is never asked (E95): she is the band, and the
+// date counts as covered unless she answers otherwise herself (quorum.ts);
+// a hired invaller still is. Once a date has begun (its start, or its day
+// part's: EventStart, on this server's clock) nothing asks about it any
+// more (S63); the day sheet still takes an answer.
+// Parameters: askArgs (from, to and the clock), member id.
+var askOpen = `e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
 		AND NOT (e.day = ? AND ? >= ` + eventStartSQL + `)
-		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part)
-		AND NOT EXISTS (SELECT 1 FROM members sm WHERE sm.id = ? AND sm.tier = 'lid' AND NOT EXISTS (SELECT 1 FROM members so
-			WHERE so.workspace_id = sm.workspace_id AND so.id <> sm.id AND so.removed_at IS NULL AND so.tier = 'lid'))`
+		AND EXISTS (SELECT 1 FROM members am WHERE am.id = ? AND am.workspace_id = e.workspace_id AND am.removed_at IS NULL AND ` + askedOf("am") + `
+			AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = am.id AND a.day = e.day AND a.part = e.part)
+			AND NOT (am.tier = 'lid' AND NOT EXISTS (SELECT 1 FROM members so
+				WHERE so.workspace_id = am.workspace_id AND so.id <> am.id AND so.removed_at IS NULL AND so.tier = 'lid')))`
 
 // eventStartSQL is EventStart's clock time of event e in SQL: its own start,
 // or its day part's usual one (partStart).
@@ -462,7 +478,7 @@ func (s *Store) OpenAsks(ctx context.Context, m Member, today string) ([]OpenAsk
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, e.state, coalesce(e.start, '') FROM events e
 		WHERE e.workspace_id = ? AND `+askOpen+`
 		ORDER BY e.day, CASE e.part WHEN 'ochtend' THEN 0 WHEN 'middag' THEN 1 ELSE 2 END, e.start, e.id`,
-		append(append([]any{m.Workspace.ID}, s.askArgs(from, to)...), m.ID, m.ID)...)
+		append(append([]any{m.Workspace.ID}, s.askArgs(from, to)...), m.ID)...)
 	if err != nil {
 		return nil, err
 	}
@@ -742,6 +758,10 @@ func (s *Store) CreateEvent(ctx context.Context, m Member, e Event) (Event, erro
 	if err != nil {
 		return Event{}, err
 	}
+	// A losse opname of that day may now have its afspraak (S96 Q1).
+	if err := s.JoinDayNights(ctx, m.Workspace.ID, e.Day, m.ID); err != nil {
+		return Event{}, err
+	}
 	return s.Event(ctx, m.Workspace.ID, id)
 }
 
@@ -772,9 +792,18 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if err := s.checkSetlist(ctx, m.Workspace.ID, e.Setlist); err != nil {
 		return Event{}, err
 	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Event{}, err
+	}
+	defer tx.Rollback()
+	var old Night
+	if err := tx.QueryRowContext(ctx, `SELECT day, part FROM events WHERE workspace_id=? AND id=?`, m.Workspace.ID, e.ID).Scan(&old.Day, &old.Part); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Event{}, err
+	}
 	// Moving to another day part (or changing what it is) counts as a new
 	// booking for the automatic answers in the members' other bands.
-	res, err := s.DB.ExecContext(ctx, `UPDATE events SET state_at = CASE WHEN day != ?1 OR part != ?2 OR kind != ?3 THEN ?12 ELSE state_at END,
+	res, err := tx.ExecContext(ctx, `UPDATE events SET state_at = CASE WHEN day != ?1 OR part != ?2 OR kind != ?3 THEN ?12 ELSE state_at END,
 		day = ?1, part = ?2, kind = ?3, start = ?4, place = ?5, note = ?6, setlist_id = ?7,
 		details = CASE WHEN ?14 IS NULL THEN details
             WHEN json_type(details,'$.announcement')='object' THEN json_set(?14,'$.announcement',json_extract(details,'$.announcement'))
@@ -782,6 +811,17 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 		updated_by = ?8, rev = rev + 1, updated_at = ?9 WHERE workspace_id = ?10 AND id = ?11 AND rev = ?13`,
 		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, nowMS(), baseRev, detailsArg(e.Details))
 	if err != nil {
+		return Event{}, err
+	}
+	// Moving an afspraak takes its evening along (S96 M2): its takes,
+	// photos, kladblok and notes stay on its page.
+	if n, _ := res.RowsAffected(); n > 0 && (old.Day != e.Day || old.Part != e.Part) {
+		old.Event = e.ID
+		if err := carryEventNight(ctx, tx, m, e.ID, old, Night{Day: e.Day, Part: e.Part, Event: e.ID}); err != nil {
+			return Event{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return Event{}, err
 	}
 	cur, err := s.Event(ctx, m.Workspace.ID, e.ID)
@@ -795,6 +835,12 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 		return cur, err
 	}
 	s.billAfterEventChange(ctx, m, e.ID)
+	// Moved to another day part: a losse opname there may now have its afspraak (S96 Q1).
+	if old.Day != e.Day || old.Part != e.Part {
+		if err := s.JoinDayNights(ctx, m.Workspace.ID, e.Day, m.ID); err != nil {
+			return cur, err
+		}
+	}
 	return cur, logChange(ctx, s.DB, m, e.Day, e.Part, "gewijzigd", e.Kind)
 }
 
@@ -825,6 +871,11 @@ func (s *Store) SetEventState(ctx context.Context, m Member, id, baseRev int64, 
 		return cur, err
 	}
 	s.billAfterEventChange(ctx, m, id)
+	if state == "bevestigd" {
+		if err := s.JoinDayNights(ctx, m.Workspace.ID, cur.Day, m.ID); err != nil {
+			return Event{}, err
+		}
+	}
 	what := state
 	switch {
 	case cur.State == "optie" && state == "voorstel":
@@ -884,6 +935,9 @@ func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]
 		JOIN events e ON e.workspace_id = o.workspace_id AND e.state IN ('optie', 'bevestigd') AND e.day BETWEEN ? AND ?
 		JOIN workspaces w ON w.id = e.workspace_id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.account_id IS NOT NULL
+		  -- Only a date of the other band that asks them (askedRule, S93): a
+		  -- coach or an invaller not booked for it is not held by it.
+		  AND `+askedOf("o")+`
 		  -- One shared evening of both bands (doublebill.go): playing in both is not busy.
 		  AND NOT EXISTS (SELECT 1 FROM double_bills s WHERE s.cancelled_at IS NULL AND s.guest_cancelled_at IS NULL
 		    AND ((s.host_event = e.id AND s.guest_ws = m.workspace_id) OR (s.guest_event = e.id AND s.host_ws = m.workspace_id)))

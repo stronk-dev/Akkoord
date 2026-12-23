@@ -174,6 +174,7 @@ try {
   const scat = await A.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
   await S.go(scat);
   check(await S.until(`return !!document.querySelector('#scatView .ak-page')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), 'share link: the scat sheet, no dialog over it', scat);
+  check(await S.ev(`const b=document.getElementById('scatBand');return !!b?.offsetWidth&&b.textContent.includes('Gedeeld door Wolven')&&!document.getElementById('scatPage')`), 'share link: names the band that shared it; no band page link while it has none (S84)', await S.ev(`return document.querySelector('#scatView .bar')?.innerText`));
   await S.go('/grepen');
   check(await S.until(`return document.getElementById('vGrepen').classList.contains('active')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), '/grepen: the chord library stays a full page (share-code imports)');
   await S.go('/ik/account');
@@ -196,6 +197,17 @@ try {
   check(/<h1>/.test(html) && !/id="volgForm"|id="volgJump"/.test(html), 'signed out: the public band page has no Volg per e-mail while the server has no mail', pub);
   const post = pub ? await fetch(BASE + '/p/' + pub + '/volgen', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'address=fan%40voorbeeld.nl', redirect: 'manual' }) : null;
   check(post?.status === 404, 'and its follow route is closed', post?.status);
+  // S84: with the band page public, the shared song links to it.
+  await S.go(scat);
+  check(await S.until(`const a=document.getElementById('scatPage');return !!a?.offsetWidth&&a.getAttribute('href')===${JSON.stringify('/p/' + pub)}`), 'share link: Naar de bandpagina once the band page is public', await S.ev(`return document.querySelector('#scatView .bar')?.innerHTML`));
+  if (process.env.E2E_SHOTS) for (const [w, h, dark] of [[390, 844, false], [1440, 900, false], [390, 844, true], [1440, 900, true]]) {
+    await S.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await S.size(w, h); await sleep(300);
+    await S.shot(`${process.env.E2E_SHOTS}/signedout-scat-${dark ? 'dark' : 'light'}-${w}.png`);
+  }
+  await S.send('Emulation.setEmulatedMedia', { features: [] });
+  await S.click('#scatPage');
+  check(await S.until(`return location.pathname===${JSON.stringify('/p/' + pub)}&&!!document.querySelector('h1')`), 'Naar de bandpagina opens the public band page');
 
   // The press kit (E98): off by default; switched on with nothing ticked it
   // shows the name only; a ticked part shows; it goes with the public page.

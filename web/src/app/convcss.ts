@@ -91,14 +91,14 @@ const CSS = `
 .cvatt-t.wait{cursor:default;gap:4px;color:var(--mut);align-content:center}
 .cvatt-play{position:absolute;inset:auto;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:rgb(0 0 0 / .55);color:#fff}
 .cvvoice{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:22px;padding:4px 10px 4px 12px;background:var(--card);min-width:0}
-.cvvoice audio{flex:1;min-width:0;height:36px}
+.cvvoice ak-preview{flex:1;min-width:0}.cvvoice ak-preview button[data-listen]{min-width:0;border:0;background:none}.cvvoice:has(ak-preview[data-current]) > .small{display:none}
 .cvvoice .small{font-variant-numeric:tabular-nums;color:var(--mut)}
 .cvfile{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card);color:inherit;text-decoration:none;min-height:44px;min-width:0}
 .cvfile:hover{border-color:var(--sup)}
 .cvfile .cvfn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .cvfile .small{color:var(--mut);white-space:nowrap}
 .cvchip.cvpick img{width:28px;height:28px;object-fit:cover;border-radius:6px;flex:none}
-.cvchip.cvpick audio{height:30px;max-width:180px}
+.cvchip.cvpick ak-preview{flex:none}.cvchip.cvpick ak-preview button[data-listen]{min-height:30px;min-width:0;padding:0 8px}
 .cvchip.cvrec{border-color:#e03131;padding:2px 4px 2px 10px;flex-wrap:wrap}
 .cvchip.cvrec>span{white-space:normal}
 .cvrecdot{width:10px;height:10px;border-radius:50%;background:#e03131;animation:cvrec 1s steps(2) infinite}

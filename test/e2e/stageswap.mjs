@@ -37,7 +37,7 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   await a.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await a.click('#lMain [data-a=playall]');
   check(await a.until("return !stage.hidden&&stageQ.textContent.startsWith('1/')"), 'stage swap: the set runs on Podium');
-  await action(a, 'Sessie starten');
+  await action(a, 'Samen starten');
   check(await status(b, 'Lars leidt'), 'stage swap: the phone is invited');
   await action(b, 'Stil volgen');
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/')&&stageNextTitle.textContent==='Lantaarn'"), 'stage swap: the phone follows the set, Lantaarn next');

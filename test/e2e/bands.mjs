@@ -19,6 +19,19 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const path = p => p.ev(`return location.pathname`);
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' });
 
+// S90 review shots: 390 and 1440, light and dark, only with E2E_SHOTS.
+const s90shots = async (P, name, sel) => {
+  if (!process.env.E2E_SHOTS) return;
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await P.size(w, w === 390 ? 844 : 1000);
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await P.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
+    await new Promise(r => setTimeout(r, 400));
+    await P.shot(`${process.env.E2E_SHOTS}/s90-${name}-${w}-${theme}.png`);
+  }
+  await P.send('Emulation.setEmulatedMedia', { features: [] });
+  await P.send('Emulation.clearDeviceMetricsOverride');
+};
 try {
   // ---------- join a second band while signed in ----------
   const A = await page();
@@ -55,6 +68,36 @@ try {
     check(await inMonth('wolven', 'Wolven'), `${w}: keyboard switch keeps the same month too`, await path(A));
   }
   await A.size(1280, 900);
+  // S81: Geld (both forms) and Hulp keep their page on a switch; the menu names a coach a coach.
+  const switchTo = async name => {
+    await A.click('#bandBtn');
+    await A.until(`return !!document.querySelector('.pop.ctx')`);
+    await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes(${JSON.stringify(name)})).click()`);
+  };
+  for (const p of ['/band/geld', '/ik/geld', '/hulp']) {
+    await A.go('/b/wolven' + p);
+    await A.until(`return document.body.dataset.ready==='1'&&location.pathname==='/b/wolven${p}'`);
+    await switchTo('Koperkapel');
+    check(await A.until(`return document.body.dataset.ready==='1'&&location.pathname==='/b/koperkapel${p}'&&document.querySelector('#bandBtn .bn')?.textContent==='Koperkapel'`, 10000), `S81: switching on ${p} stays on ${p}`, await path(A));
+  }
+  sql(`UPDATE members SET tier='invaller', coach=1 WHERE id=${me2.id}`);
+  await A.go('/b/wolven/band/geld');
+  await A.until(`return document.body.dataset.ready==='1'`);
+  await A.click('#bandBtn');
+  const coachItem = `[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Koperkapel'))`;
+  check(await A.until(`const b=${coachItem};return !!b&&b.textContent.includes('Coach')&&!b.textContent.includes('Invaller')`), 'S81: the band menu names a coach Coach', await A.ev(`return ${coachItem}?.textContent`));
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await A.ev(`document.querySelector('.pop.ctx')?.remove()`);
+    await A.size(w, h); await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`);
+    await A.click('#bandBtn'); await A.until(`return !!${coachItem}`); await sleep(300);
+    await A.shot(`${process.env.E2E_SHOTS}/s81-switcher-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Koperkapel')).click()`);
+  check(await A.until(`return document.body.dataset.ready==='1'&&location.pathname==='/b/koperkapel/vandaag'`, 10000), 'S81: a coach switching from Band → Geld lands on Vandaag, never the money', await path(A));
+  await A.ev(`delete document.documentElement.dataset.theme`); await A.size(1280, 900);
+  sql(`UPDATE members SET tier='lid', coach=0 WHERE id=${me2.id}`);
+  await A.go('/b/wolven/liedjes');
+  await A.until(`return document.body.dataset.ready==='1'`);
 
   // ---------- song copy between my bands ----------
   const s1 = (await call(A, 'POST', '/api/b/wolven/songs', { body: 'Title: Huilen naar de maan\nKey: Am\n\n[Couplet]\nAm      F\nhet bos is stil vannacht\n' })).j;
@@ -176,12 +219,20 @@ try {
   await call(A, 'POST', `/api/b/wolven/convs/${sAlg}/messages`, { card: { kind: 'song', id: s1.id } });
   await A.go(`/b/wolven/overleg/ruimte/${sp.id}`);
   await A.until(`return !!document.querySelector('[data-a=copyable]')`);
+  // Not marked eigen werk (G26 Q1): the tick says the copy carries chords and scat, no lyrics.
+  check(await A.ev(`const l=document.querySelector('[data-a=copyable]').closest('label');return l.dataset.copyLyrics==='no'&&l.textContent.includes('akkoorden en scat, zonder tekst')`), 'space: the tick says a cover goes without lyrics',
+    await A.ev(`return document.querySelector('[data-a=copyable]').closest('label').textContent`));
+  await s90shots(A, 'space-tick', '#tItems');
   await A.click('[data-a=copyable]');
   check(await A.until(`const r=await (await fetch('/api/spaces/${sp.id}')).json();return r.items.some(i=>i.copyable)`), 'space: the sharing band allows a copy');
   await A.go(`/b/koperkapel/overleg/ruimte/${sp.id}`);
   check(await A.until(`return !!document.querySelector('[data-a=takecopy]')`), 'space: the other band sees "Kopie nemen"');
+  check(await A.ev(`return document.querySelector('[data-a=takecopy] + [data-copy-lyrics=no]')?.textContent.includes('akkoorden en scat')`), 'space: Kopie nemen says it brings chords and scat');
+  await s90shots(A, 'space-takecopy', '#tItems');
   await A.click('[data-a=takecopy]');
   check(await A.until(`const l=await (await fetch('/api/songs')).json();return l.filter(s=>s.title==='Huilen naar de maan').length===3`), 'space: the copy lands in Koperkapel');
+  const spaceCopy = await A.ev(`const l=await (await fetch('/api/songs')).json();const ids=l.filter(s=>s.title==='Huilen naar de maan').map(s=>s.id).sort((a,b)=>b-a);return (await (await fetch('/api/songs/'+ids[0])).json()).body`);
+  check(!spaceCopy.includes('het bos is stil') && spaceCopy.includes('Am'), 'space: a song not marked eigen werk is copied as chords and scat, never its words', spaceCopy);
 
   // ---------- two bands in two tabs ----------
   const A2 = await page({ with: A });

@@ -5,7 +5,7 @@ import { listenShots } from './listenshots.mjs';
 // votes; Joris (De Wolven's aanhang) comes as publiek; the line-up shows;
 // Kees (Koperkapel, not signed up) sees the region but no address; Sanne
 // sees chords + scat and never the words, until the host shares the words
-// of their own original (and then only that one); the host edits the time,
+// of their own eigen werk (and then only that one); the host edits the time,
 // address and text on the event page and Sanne hears it moved. The host
 // shares a backing track of a pool song with the players (Sanne hears it, Kees not).
 // usage: node test/e2e/jam.mjs <baseURL> <newWolven> <newKoperkapel> <directWolven> <directKoperkapel> <bin> <db>   (see run.sh)
@@ -28,6 +28,19 @@ const leak = (p, words) => p.ev(`const w=${JSON.stringify(words)};const hit=s=>w
   return {dom:hit(document.documentElement.outerHTML)||'',net:(window.__net||[]).filter(n=>hit(n[2])).map(n=>n[0])}`);
 const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
 
+// S90 review shots: 390 and 1440, light and dark, only with E2E_SHOTS.
+const s90shots = async (P, name, sel) => {
+  if (!process.env.E2E_SHOTS) return;
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await P.size(w, w === 390 ? 844 : 1000);
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await P.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
+    await new Promise(r => setTimeout(r, 400));
+    await P.shot(`${process.env.E2E_SHOTS}/s90-${name}-${w}-${theme}.png`);
+  }
+  await P.send('Emulation.setEmulatedMedia', { features: [] });
+  await P.send('Emulation.clearDeviceMetricsOverride');
+};
 try {
   const L = await page(), S = await page(), G = await page(), Kp = await page();
   for (const p of [L, S, G, Kp]) await visible(p);
@@ -79,8 +92,17 @@ try {
     await L.until(`return document.querySelectorAll('#scPool [data-pool]').length===${s === orig ? 1 : 2}`);
   }
   check(await L.ev(`return document.querySelectorAll('#scPool [data-pool]').length`) === 2, 'host: two songs in the pool');
-  await L.ev(`document.querySelector('#scPool [data-sc=orig]').click()`);
-  check(await L.until(`return document.querySelector('#scPool [data-sc=orig]')?.checked`), 'host: the first is marked "eigen nummer"');
+  // Eigen werk is the song's own mark (G26 Q1): no per-jam tick; the pool reads it from the song.
+  check(!(await L.ev(`return !!document.querySelector('#scPool [data-sc=orig]')`)), 'host: no per-jam "eigen nummer" tick');
+  check((await call(L, 'PATCH', `/api/songs/${orig.id}`, { work: 'own', base: orig.rev })).status === 200, 'host: Nachtvlucht is marked eigen werk on the song');
+  const poolIds = await L.ev(`return [...document.querySelectorAll('#scPool [data-pool]')].map(li=>+li.dataset.pool)`);
+  await call(L, 'PUT', `/api/scene/events/${ev.id}/pool/${poolIds[1]}`, { original: true }); // an old client's tick on the cover decides nothing
+  await L.go(`/b/${W}/scene/${ev.id}`);
+  check(await L.until(`const li=document.querySelectorAll('#scPool [data-pool]');return li.length===2&&li[0].textContent.includes('eigen werk van de host')&&!li[1].textContent.includes('eigen werk')`), 'host: the pool reads eigen werk from the song, the cover stays repertoire',
+    await L.ev(`return document.getElementById('scPool')?.textContent`));
+  check(await L.until(`return document.getElementById('scShareLyricsHint')?.textContent.includes('echte tekst')&&document.getElementById('scShareLyricsHint').textContent.includes('Covers blijven akkoorden en scat')`), 'host: Tekst delen says plainly that other bands see the real lyrics of eigen werk only');
+  await s90shots(L, 'jam-host-pool', '#scPool');
+  await s90shots(L, 'jam-share-lyrics', '#scShareLyricsHint');
 
   // ---------- a musician of another band signs up on guitar ----------
   check((await call(S, 'PUT', '/api/planner/roles', { roles: ['gitaar'], usual: ['gitaar'] })).status === 200, 'Sanne plays guitar');

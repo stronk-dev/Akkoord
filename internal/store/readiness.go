@@ -23,6 +23,28 @@ type Readiness struct {
 	// (eventlineup.go, the planner's Compleet) and the parts still open,
 	// misschien or waiting for an answer. Parts only, never who.
 	Lineup ReadyLineup `json:"lineup"`
+	// Waiting: the names of the players the date still waits for (Wie
+	// antwoordt nog, S97 P1), in the band's member order. Set only by
+	// FillWaiting for someone who may manage the date; null otherwise.
+	Waiting []string `json:"waiting"`
+	open    []Member // the players counted in Avail.Open
+}
+
+// FillWaiting names who the date still waits for, for m who may manage
+// it (MayManageEvent); it leaves Waiting null for anyone else.
+func (s *Store) FillWaiting(ctx context.Context, m Member, r *Readiness) error {
+	if r == nil {
+		return nil
+	}
+	e, err := s.Event(ctx, m.Workspace.ID, r.Event.ID)
+	if err != nil || !MayManageEvent(m, e) {
+		return err
+	}
+	r.Waiting = []string{}
+	for _, x := range r.open {
+		r.Waiting = append(r.Waiting, x.DisplayName)
+	}
+	return nil
 }
 
 // ReadyLineup is the date's line-up as a band total.
@@ -184,9 +206,10 @@ func (s *Store) readinessOf(ctx context.Context, m Member, ev *Event) (*Readines
 		answered[one], answer[one] = true, "kan"
 		out.Avail.Kan++
 	}
-	for id := range player {
-		if !answered[id] && expected[id] {
+	for _, x := range ms {
+		if player[x.ID] && !answered[x.ID] && expected[x.ID] {
 			out.Avail.Open++
+			out.open = append(out.open, x)
 		}
 	}
 	states, complete := ResolveLineup(slots, lineupPlayers(ms), func(id int64) string { return answer[id] }, subs)

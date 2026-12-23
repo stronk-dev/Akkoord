@@ -149,7 +149,7 @@ try {
   await A.click('#vRec .objmore');
   const sheet = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`, 3000);
   check(Array.isArray(sheet) && ['Wissen', 'Alles van Mila wissen', 'Dit apparaat blokkeren', 'Naar Ingeleverd'].every(w => sheet.some(x => x.includes(w))), '390: the ⋯ sheet holds Wissen, Alles van Mila wissen, Dit apparaat blokkeren and Naar Ingeleverd', sheet);
-  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
+  await A.ev(`(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
   await A.size(1440, 900); await sleep(300);
   await tshots('take');
   // A remark through the comment bar: typing freezes the playhead's time.

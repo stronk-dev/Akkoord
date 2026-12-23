@@ -363,7 +363,7 @@ func TestRoundTrip(t *testing.T) {
 			t.Fatalf("counts %+v", c)
 		}
 		if c.Events != 3 || c.Answers != 2 || c.Agreements != 2 || c.Refs != 1 || c.Roles != 2 || c.Played != 1 || c.Gear != 2 || c.Comments != 3 ||
-			c.Ratings != 3 || c.Nights != 1 || c.Shares != 6 {
+			c.Ratings != 3 || c.Nights != 2 || c.Shares != 6 { // nights: the gig's settings and the losse opname of its day (S96)
 			t.Fatalf("counts of the rest %+v", c)
 		}
 		o := mA.Omitted

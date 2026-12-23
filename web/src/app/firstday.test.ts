@@ -71,3 +71,15 @@ test('no message names a place that is gone (E57): Sessies, "only Ik" for someon
     for (const k of ['rail.ikTip', 'menu.ikHint']) assert.ok(cat[k].includes(cat['ik.tabWbw'].toLowerCase()) || cat[k].includes(cat['ik.tabWbw']), `${lang} ${k} names Wie betaalde wat: ${cat[k]}`);
   }
 });
+
+test('a chosen band reads Bevestig jullie regel on Vandaag in every language (A1 1D)', () => {
+  const regel = { group:'kraaien', band:'De Kraaien', icon:'check', kind:'regel', details:{ day:today }, href:'/afspraak/7', title:'Bevestig jullie regel', hint:'Bemiddeling · vandaag' };
+  for (const lang of ['en','de','fr','nl'] as const) {
+    const cat: Dict = JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url), 'utf8'));
+    useLanguage(lang, cat);
+    const task = todoText(regel);
+    if (lang === 'nl') { assert.equal(task, regel); continue }
+    assert.equal(task.title, cat['mediation.confirmLine']);
+    assert.equal(task.hint, t('mediation.confirmHint', { day:cat['firstday.today'] }));
+  }
+});

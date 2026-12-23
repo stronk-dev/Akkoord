@@ -196,7 +196,7 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
     dispatchEvent(new PopStateEvent('popstate'));
     return;
   }
-  box.innerHTML=`<div class="sessionLinks"><a class="small sessBack" href="${afspraakPath(night.event,'erna')}">${icon('back')} De avond</a>
+  box.innerHTML=`<div class="sessionLinks"><a class="small sessBack" href="${afspraakPath(night.event,'erna')}">${icon('back')} ${uiText('onehome.theNight')}</a>
     <h3 class="sessAll">${uiText('firstday.allEvening')}</h3></div>`;
   if(match?.groups?.length){
     const choices=match.groups.map(group=>{
@@ -255,7 +255,7 @@ export async function processSource(id: number, current: () => boolean, bytes: (
   const missing = p.unpublished === 1 ? ` ${uiText('uiAgenda.eenHoofdstukHeeftGeenTake')}`
     : p.unpublished ? ` ${p.unpublished} ${uiText('uiAgenda.vanDe')} ${p.chapters} ${uiText('uiAgenda.hoofdstukkenHebbenGeenTakeVoor')}` : '';
   const accepted = await modal({
-    title: uiText('uiAgenda.sessieVerwerken'), icon: 'warn', ok: uiText('uiAgenda.bronDefinitiefWissen'), cancel: uiText('firstsub.cancel'),
+    title: uiText('uiAgenda.heleOpnameVerwerken'), icon: 'warn', ok: uiText('uiAgenda.bronDefinitiefWissen'), cancel: uiText('firstsub.cancel'),
     note: `<b>${esc(p.name || uiText('uiOpnames.heleOpname'))}</b> · ${bytes(p.bytes)}${p.shared ? ' · gedeeld met de band' : ' · eigen ronde'}<br><br>
       <b id="keptTakes">${uiText('uiAgenda.blijftBewaard')}</b><br><span role="list" aria-labelledby="keptTakes">${kept.map(name => `<span role="listitem">${name}</span>`).join('<br>')}</span><br>
       De losse takes houden hun eigen audio, reacties, favorieten en referenties.<br><br>
@@ -266,7 +266,7 @@ export async function processSource(id: number, current: () => boolean, bytes: (
   const result = await api('POST', url, { token: p.token, confirm: true }, true);
   if (!result.ok) {
     toast(result.j?.error === 'take unavailable' ? uiText('uiAgenda.eenTakeIsNietLeesbaar')
-      : result.status === 409 ? uiText('uiAgenda.deSessieIsVeranderdControleer')
+      : result.status === 409 ? uiText('uiAgenda.deOpnamesZijnVeranderd')
       : uiText('uiAgenda.verwerkenKonNietWordenBevestigd'), 7000, 'shake');
     return;
   }

@@ -1567,9 +1567,9 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 		{`SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000, CAST(count(*) AS TEXT), '' FROM recordings
 			WHERE workspace_id = ?1 AND parent_id IS NULL AND visibility = 'band' AND state != 'uploading' AND source_rev = 0 GROUP BY day`, func(r row) {
 			if r.a == "1" {
-				add(r.ms, "session", "Sessie opgenomen (1 opname)", r.a)
+				add(r.ms, "session", "Avond opgenomen (1 opname)", r.a)
 			} else {
-				add(r.ms, "session", "Sessie opgenomen ("+r.a+" opnames)", r.a)
+				add(r.ms, "session", "Avond opgenomen ("+r.a+" opnames)", r.a)
 			}
 		}},
 		{`SELECT accepted_at, CAST(version AS TEXT), '' FROM band_agreements WHERE workspace_id = ?1 AND accepted_at IS NOT NULL`, func(r row) { add(r.ms, "afspraken", "Bandregels versie "+r.a+" aangenomen", r.a) }},

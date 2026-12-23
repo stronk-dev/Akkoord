@@ -375,6 +375,9 @@ func insertPlayed(ctx context.Context, tx *sql.Tx, m Member, p Played) (int64, e
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
+	if err := syncNights(ctx, tx, m.Workspace.ID, m.ID, nightPlayed.name); err != nil {
+		return 0, err
+	}
 	if err := writeItems(ctx, tx, id, p.Items); err != nil {
 		return 0, err
 	}
@@ -454,6 +457,13 @@ func (s *Store) UpdatePlayed(ctx context.Context, m Member, baseRev int64, p Pla
 		return cur, ErrStale
 	}
 	if err := writeItems(ctx, tx, p.ID, p.Items); err != nil {
+		return Played{}, err
+	}
+	// Moved to another evening: it gets that night.
+	if err := unpinNight(ctx, tx, nightPlayed, p.ID); err != nil {
+		return Played{}, err
+	}
+	if err := syncNights(ctx, tx, ws, 0, nightPlayed.name); err != nil {
 		return Played{}, err
 	}
 	if err := tx.Commit(); err != nil {

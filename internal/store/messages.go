@@ -81,6 +81,14 @@ type Message struct {
 	// Attachments: photos, videos, a voice message or files sent with it,
 	// resolved for the viewer by the server package (attachments.go).
 	Attachments any `json:"attachments,omitempty"`
+	// Opmerkingen (G25 B4, songremarks.go): where the message points on its
+	// song (internal/remark.Anchor; a take's time is At/End), the part it is
+	// for ("" = Hele band), a second anchor, and Klaar (unix ms, by whom).
+	Anchor json.RawMessage `json:"anchor,omitempty"`
+	Role   string          `json:"role,omitempty"`
+	Second json.RawMessage `json:"second,omitempty"`
+	DoneAt int64           `json:"done_at,omitempty"`
+	DoneBy string          `json:"done_by,omitempty"`
 }
 
 // Comment is the old name of a message.
@@ -99,7 +107,8 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
           WHERE message_id=m.id AND action IN ('verborgen','bericht verborgen') ORDER BY id DESC LIMIT 1),'') ELSE '' END,
         coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''),
 		coalesce(am.tier, ''), coalesce(m.author_account, 0), m.announce, coalesce(p.author_id,0),
- (m.as_band=0 AND EXISTS (SELECT 1 FROM pleinen p WHERE p.space_id=v.space_id) AND EXISTS (SELECT 1 FROM accounts a WHERE a.id=m.author_account AND a.probation_off IS NULL AND a.admin_at IS NULL AND a.created_at+14*86400>unixepoch()))
+ (m.as_band=0 AND EXISTS (SELECT 1 FROM pleinen p WHERE p.space_id=v.space_id) AND EXISTS (SELECT 1 FROM accounts a WHERE a.id=m.author_account AND a.probation_off IS NULL AND a.admin_at IS NULL AND a.created_at+14*86400>unixepoch())),
+		m.anchor_json, m.role, m.second_json, coalesce(m.done_at, 0), coalesce((SELECT dm.display_name FROM members dm WHERE dm.id = m.done_by), '')
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
 		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = coalesce(m.workspace_id, am.workspace_id)
 		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id LEFT JOIN workspaces pw ON pw.id = p.workspace_id
@@ -118,13 +127,21 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		var qdel, hasParent, qBand, qHidden, modHidden, plHidden bool
 		var qBandName, authorTier string
 		var authorAcct, quotedAuthor int64
+		var anchor, second string
 		if err := rows.Scan(&c.ID, &c.Conv, &c.Song, &c.SongTitle, &c.Section, &c.Event, &c.EventDay, &c.Item, &c.Author, &c.AuthorName, &c.BandID, &c.Band, &scope,
 			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies, &modHidden,
-			&c.AsBand, &plHidden, &c.HiddenReason, &c.HiddenBy, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct, &c.Announce, &quotedAuthor, &c.NewHere); err != nil {
+			&c.AsBand, &plHidden, &c.HiddenReason, &c.HiddenBy, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct, &c.Announce, &quotedAuthor, &c.NewHere,
+			&anchor, &c.Role, &second, &c.DoneAt, &c.DoneBy); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		c.Mine = me != 0 && authorAcct == me
+		if anchor != "" {
+			c.Anchor = json.RawMessage(anchor)
+		}
+		if second != "" {
+			c.Second = json.RawMessage(second)
+		}
 		if c.AsBand {
 			c.AuthorName = c.Band // "De Wolven": which member wrote it is the band's business
 			if !c.Mine {
@@ -466,10 +483,10 @@ func (s *Store) AddMessage(ctx context.Context, m Member, c Message) (Message, e
 			return Message{}, ErrAnnounceBrake
 		}
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_account, author_label, parent_id, body, card_json, at, at_end, section, event_id, item, created_at, updated_at, as_band, announce)
-		SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_account, author_label, parent_id, body, card_json, at, at_end, section, event_id, item, created_at, updated_at, as_band, announce, anchor_json, role, second_json)
+		SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
         WHERE ?=0 OR EXISTS(SELECT 1 FROM conversations v JOIN pleinen p ON p.space_id=v.space_id
-          WHERE v.id=? AND p.id=? AND p.state='open' AND v.archived_at IS NULL)`, c.Conv, ws, nullable(m.ID), nullable(acct), label, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at, asBand, c.Announce, conv.Plein, c.Conv, conv.Plein)
+          WHERE v.id=? AND p.id=? AND p.state='open' AND v.archived_at IS NULL)`, c.Conv, ws, nullable(m.ID), nullable(acct), label, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at, asBand, c.Announce, string(c.Anchor), c.Role, string(c.Second), conv.Plein, c.Conv, conv.Plein)
 	if err != nil {
 		return Message{}, err
 	}
@@ -601,21 +618,27 @@ func (s *Store) React(ctx context.Context, m Member, id int64, key string, on bo
 }
 
 // MarkPromoted records that revision rev of the note's song took the note in.
-// Anyone in the band may promote a note (it is a normal song edit).
+// Anyone in the band may promote a note (it is a normal song edit). A take's
+// remark is about the take's song. A top-level remark is Klaar from then on
+// (Op het blad zetten, G25 B4): its pen mark gives way to the kanttekening.
 func (s *Store) MarkPromoted(ctx context.Context, m Member, id, rev int64) (Comment, error) {
 	c, err := s.Message(ctx, m, id)
 	if err != nil {
 		return c, err
 	}
+	song := s.RemarkSong(ctx, m, c)
 	var ok bool
 	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM revisions r JOIN songs sg ON sg.id = r.song_id WHERE r.id = ? AND (sg.id = ?2 OR sg.version_of = ?2) AND sg.workspace_id = ?)`,
-		rev, c.Song, m.Workspace.ID).Scan(&ok); err != nil {
+		rev, song, m.Workspace.ID).Scan(&ok); err != nil {
 		return c, err
 	}
-	if c.Song == 0 || !ok {
+	if song == 0 || !ok {
 		return c, ErrConflict
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE messages SET promoted_rev = ?, updated_at = ? WHERE id = ?`, rev, nowMS(), id); err != nil {
+	now := nowMS()
+	if _, err := s.DB.ExecContext(ctx, `UPDATE messages SET promoted_rev = ?1, updated_at = ?2,
+		done_at = CASE WHEN parent_id IS NULL THEN coalesce(done_at, ?2) ELSE done_at END,
+		done_by = CASE WHEN parent_id IS NULL AND done_at IS NULL THEN ?3 ELSE done_by END WHERE id = ?4`, rev, now, nullable(m.ID), id); err != nil {
 		return c, err
 	}
 	return s.Message(ctx, m, id)

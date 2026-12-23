@@ -964,15 +964,16 @@ func (s *server) putPool(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
+	// No "original" any more: the host's own songs are those marked eigen
+	// werk in the band (leader 23 Dec, G26 Q1); an old client's field is ignored.
 	var req struct {
-		Added    *bool `json:"added"`
-		Original *bool `json:"original"`
-		Remove   bool  `json:"remove"`
+		Added  *bool `json:"added"`
+		Remove bool  `json:"remove"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.st.SetPool(r.Context(), v.e, pid, req.Added, req.Original, req.Remove); err != nil {
+	if err := s.st.SetPool(r.Context(), v.e, pid, req.Added, req.Remove); err != nil {
 		sceneErr(w, err)
 		return
 	}
@@ -1015,7 +1016,9 @@ func (s *server) getPoolSong(w http.ResponseWriter, r *http.Request) {
 			chords = c
 		}
 	}
-	lyrics := p.Item.Original && p.Band == v.e.Band && v.e.ShareLyrics && v.participant() && store.JamWindow(v.e.Day, time.Now())
+	// Real lyrics reach the other bands' players only for the host band's
+	// eigen werk, read from the song now; a cover stays scat (G26 Q1).
+	lyrics := d.OwnWork() && p.Band == v.e.Band && v.e.ShareLyrics && v.participant() && store.JamWindow(v.e.Day, time.Now())
 	body := scat.Render(d.Body, scatSeed("jam\x00"+p.Seed))
 	kind := "scat"
 	if lyrics {

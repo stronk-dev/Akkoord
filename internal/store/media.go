@@ -145,6 +145,9 @@ func (s *Store) CreateMedia(ctx context.Context, m Media) (Media, error) {
 	if err != nil {
 		return m, err
 	}
+	if err := syncNights(ctx, s.DB, m.Workspace, m.Uploader, nightMedia.name); err != nil {
+		return m, err
+	}
 	return s.MediaByID(ctx, m.Workspace, m.ID)
 }
 
@@ -184,7 +187,7 @@ func (s *Store) MediaBySHA(ctx context.Context, ws int64, sha string) ([]Media, 
 
 // NightMedia lists every row of one night, oldest capture first.
 func (s *Store) NightMedia(ctx context.Context, ws int64, n Night) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id = ? AND m.day = ? AND m.part = ? AND m.event_id = ? ORDER BY m.taken_at, m.id`, ws, n.Day, n.Part, n.Event)
+	return s.mediaWhere(ctx, `m.workspace_id = ?1 AND `+mediaAtNight("m", "?2", "?3", "?4")+` ORDER BY m.taken_at, m.id`, ws, n.Day, n.Part, n.Event)
 }
 
 // BandMedia lists every complete row of the band (the nights overview).
@@ -343,7 +346,10 @@ func (s *Store) SetNightAanhang(ctx context.Context, ws int64, n Night, on bool,
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO media_nights(workspace_id, day, part, event_id, aanhang, aanhang_by, aanhang_at) VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT DO UPDATE SET aanhang = excluded.aanhang, aanhang_by = excluded.aanhang_by, aanhang_at = excluded.aanhang_at`,
 		ws, n.Day, n.Part, n.Event, on, by, nowMS())
-	return err
+	if err != nil {
+		return err
+	}
+	return syncNights(ctx, s.DB, ws, by, nightAlbums.name)
 }
 
 // SetNightCover picks the night's cover (0: back to the default).
@@ -355,7 +361,10 @@ func (s *Store) SetNightCover(ctx context.Context, ws int64, n Night, cover, by 
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO media_nights(workspace_id, day, part, event_id, cover_id, cover_by, cover_at) VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT DO UPDATE SET cover_id = excluded.cover_id, cover_by = excluded.cover_by, cover_at = excluded.cover_at`,
 		ws, n.Day, n.Part, n.Event, c, by, nowMS())
-	return err
+	if err != nil {
+		return err
+	}
+	return syncNights(ctx, s.DB, ws, by, nightAlbums.name)
 }
 
 // Clock is a recording's wall-clock start as stored.

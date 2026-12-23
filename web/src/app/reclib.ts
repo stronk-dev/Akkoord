@@ -40,11 +40,12 @@ import { rankTakes } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
 import { nightChip, coverHtml } from './media.ts';
 import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
+import { nightName } from './nightname.ts';
 import type { TakeName } from '../music/takename.ts';
 import { kindChip, isLoose, KIND_SHORT, originOf, type Kind } from './tracks.ts';
 import { avatar } from './avatar.ts';
 import { practiceLater } from './prepare.ts';
-import { songsTabHtml, observeSongLines, RECSONGS_CSS, type Overview, type OverviewScope, type OverviewRequest } from './recsongs.ts';
+import { songsTabHtml, observeSongLines, RECSONGS_CSS, draftsOf, draftsHtml, archiveHtml, type Overview, type OverviewScope, type OverviewRequest, type OvDraft, type OvArchived } from './recsongs.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { parseNight } from './mediapure.ts';
 import { thumbSvg } from './thumbwave.ts';
@@ -125,7 +126,7 @@ const TABS: [Mode, string, string][] = uiTable(() => ([
   ['liedjes', uiText('rail.liedjes'), uiText('uiOpnames.perLiedjeElkeTakeOp')],
 ]));
 export let ARCH_TEXT: string;
-localizeLabel(() => { ARCH_TEXT = uiText('uiOpnames.sessiesDieDeBandNiet') });
+localizeLabel(() => { ARCH_TEXT = uiText('uiOpnames.avondenDieDeBandNiet') });
 
 let host: LibHost;
 let root: HTMLElement;
@@ -135,6 +136,8 @@ let o: Opts = (() => {
   return { ...DEF, ...s, mode: 'liedjes', group: 'sessie', view: 'rows' };
 })();
 let ov: Overview | null = null, ovAsk = false;
+// Verder werken and Archief in Liedjes (S88): my unfinished sources, and the archived nights I see (the server's visibility rule).
+let ovDrafts: OvDraft[] = [], ovDraftsOpen = false, ovArchN = 0, ovArch: OvArchived[] | null = null, ovArchNext = 0, ovArchOpen = false;
 let q = '';
 const scopeNames = uiTable(() => ({ songs: uiText('uiLiedjes.perLiedje'), whole: uiText('uiOpnames.heleOpnames'), loose: uiText('uiOpnames.jamsEnLosseStukken') }));
 const pageSize = 20;
@@ -192,7 +195,7 @@ export function rowName(r: LibRow): TakeName {
 export const isSource = (r: { take?: boolean; visibility: string }) => !r.take && r.visibility === 'private';
 /** A night's heading: "do 10 dec 2026 · avond · Optreden · Melkweg". */
 export function nightTitle(g: Pick<LibGroup, 'day' | 'part' | 'event_kind' | 'setlist_name'>): string {
-  return [fmtLong(g.day ?? ''), PARTS[g.part ?? ''] ?? '', g.event_kind ? KIND[g.event_kind] ?? g.event_kind : '', g.setlist_name ?? ''].filter(Boolean).join(' · ') || uiText('uiOpnames.sessie2');
+  return [nightName(g), g.setlist_name ?? ''].filter(Boolean).join(' · ');
 }
 
 /** ?open=… for the app's URLs, so the open session survives navigation. */
@@ -279,6 +282,7 @@ export async function reloadLibrary(keep = false): Promise<void> {
     list?.setAttribute('aria-busy', 'true');
     const got = await host.overview({ scope, q, offset, limit: pageSize, current: () => my === seq });
     if (my !== seq) return;
+    void loadExtras(my); // asked after the list, drawn into their places when they arrive
     list?.removeAttribute('aria-busy');
     if (!got) {
       pendingOpen = false;
@@ -360,13 +364,50 @@ async function loadArchive(more = false) {
   drawArchive();
 }
 
+/** Verder werken and the size of the Archief (S88), beside the overview; a lid or invaller only. */
+async function loadExtras(my: number) {
+  if (!full()) { ovDrafts = []; ovArchN = 0; return }
+  const [d, a] = await Promise.all([
+    api<Page>('GET', '/api/recordings/library?kind=alles&group=sessie&flag=edit&limit=40', undefined, true),
+    api<Page>('GET', '/api/recordings/library?kind=alles&group=sessie&archived=only&limit=1', undefined, true),
+  ]);
+  if (my !== seq) return;
+  ovDrafts = d.ok ? draftsOf(d.j.rows, d.j.groups ?? {}) : [];
+  ovArchN = a.ok ? a.j.total : 0;
+  if (ovArchOpen && ovArchN) void loadOvArchive();
+  else ovArch = null;
+  drawExtras();
+}
+/** Fill Verder werken and Archief in the drawn Liedjes page; an empty page decides its words by them, so it redraws. */
+function drawExtras() {
+  if (!root || o.mode !== 'liedjes' || !ov || ov.shared || videosOn()) return;
+  if (!ov.total && !q) { drawBody(); return }
+  const extra = !q.trim() && full();
+  const d = root.querySelector<HTMLElement>('#rsDraftsBox');
+  if (d) d.innerHTML = extra ? draftsHtml(ovDrafts, ovDraftsOpen) : '';
+  const a = root.querySelector<HTMLElement>('#rsArchive');
+  if (a) a.innerHTML = extra ? archiveHtml(ovArchN, ovArchOpen, ovArch, !!ovArchNext) : '';
+}
+/** The archived nights, newest first, a page at a time. */
+async function loadOvArchive(more = false) {
+  const my = seq;
+  const r = await api<Page>('GET', `/api/recordings/library?kind=alles&group=sessie&archived=only&offset=${more ? ovArchNext : 0}&limit=40`, undefined, true);
+  if (my !== seq || !r.ok) return;
+  const keys: string[] = [];
+  for (const row of r.j.rows) if (!keys.includes(row.group)) keys.push(row.group);
+  const list = keys.map(k => { const g = r.j.groups?.[k]; return g ? { key: k, title: nightTitle(g), by: g.archived_by ?? '', at: g.archived_at ?? 0, takes: g.takes } : null }).filter((x): x is OvArchived => !!x);
+  ovArch = more ? [...(ovArch ?? []), ...list] : list; ovArchNext = r.j.next ?? 0;
+  drawOvArchive();
+}
+function drawOvArchive() { drawExtras() }
+
 // ---------- drawing ----------
 function topHtml() {
   return `<div class="rl-top">
       <h2 class="rl-h">${uiText('rail.opnames')} <span class="small" id="rlCount"></span></h2>
       <p class="rl-last" id="rlLast" hidden></p>
       ${full() ? `<button type="button" class="sm rl-video" id="rlVideo" aria-pressed="${videosOn()}" data-tip="${uiAttribute('onehome.videosTip')}">${icon('video')} ${uiText('onehome.videos')}</button>` : ''}
-      <button class="sm rl-hide" id="rlHide" aria-label="${uiAttribute('uiOpnames.bibliotheekInklappen')}" aria-expanded="true" aria-controls="rLib" data-tip="${uiAttribute('uiOpnames.bibliotheekInklappenDeSessieKrijgt')}">${icon('left')}</button>
+      <button class="sm rl-hide" id="rlHide" aria-label="${uiAttribute('uiOpnames.bibliotheekInklappen')}" aria-expanded="true" aria-controls="rLib" data-tip="${uiAttribute('uiOpnames.bibliotheekInklappenDeAvondKrijgt')}">${icon('left')}</button>
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="${uiAttribute('uiOpnames.zoekOpNaamMuzikantOf')}" aria-label="${uiAttribute('uiOpnames.zoekenInOpnames')}" value="${esc(q)}" autocomplete="off"></label>
       ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="${uiAttribute('uiOpnames.opnamesPer')}">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
       <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="${uiAttribute('uiOpnames.filters')}" data-tip="${uiAttribute('uiOpnames.filterenOpLiedjePeriodeAfspraak')}"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> ${uiText('uiOpnames.filters')}</span><b id="rlFiltN"></b></button>
@@ -383,10 +424,10 @@ function filtersHtml() {
     <label>${uiText('uiAgenda.periode')} <select id="rlPeriod"><option value="">${uiText('live.always')}</option><option value="30"${s(o.period, '30')}>${uiText('uiOpnames.laatste30Dagen')}</option><option value="90"${s(o.period, '90')}>${uiText('uiOpnames.laatste3Maanden')}</option><option value="year"${s(o.period, 'year')}>${uiText('uiOpnames.ditJaar')}</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${s(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${s(o.period, 'custom')}>${uiText('uiOpnames.vanTot')}</option></select></label>
     ${o.period === 'custom' ? `<label>${uiText('venue.from')} <input type="date" id="rlFrom" value="${esc(o.from)}"></label><label>${uiText('venue.until')} <input type="date" id="rlTo" value="${esc(o.to)}"></label>` : ''}
     <label>${uiText('uiOpnames.afspraakOfSetlijst')} <select id="rlCtx"><option value="">${uiText('talk.all')}</option><optgroup label="${uiAttribute('firstday.event')}"><option value="k:repetitie"${s(o.ctx, 'k:repetitie')}>${uiText('uiOpnames.repetities')}</option><option value="k:optreden"${s(o.ctx, 'k:optreden')}>${uiText('firstday.gigs')}</option></optgroup>${sets.length ? `<optgroup label="${uiAttribute('agenda.setlist')}">${sets.map(x => `<option value="s:${x.id}"${s(o.ctx, 's:' + x.id)}>${esc(x.name || uiText('firstday.untitled'))}</option>`).join('')}</optgroup>` : ''}</select></label>
-    <label>${uiText('firstday.type')} <select id="rlSoort" data-tip="${uiAttribute('uiOpnames.watHetIsSessiesThuisopnames')}">${SOORTEN.map(([v, l]) => `<option value="${v}"${s(o.soort, v)}>${esc(v==='stem'?musicText('music.stems'):l)}</option>`).join('')}</select></label>
+    <label>${uiText('firstday.type')} <select id="rlSoort" data-tip="${uiAttribute('uiOpnames.watHetIsHeleOpnamesThuisopnames')}">${SOORTEN.map(([v, l]) => `<option value="${v}"${s(o.soort, v)}>${esc(v==='stem'?musicText('music.stems'):l)}</option>`).join('')}</select></label>
     <label>${uiText('uiOpnames.kenmerk')} <select id="rlFlag"><option value="">${uiText('talk.all')}</option><option value="ref"${s(o.flag, 'ref')}>${uiText('learn.reference')}</option><option value="kept"${s(o.flag, 'kept')}>${uiText('uiOpnames.bewaard')}</option><option value="fav"${s(o.flag, 'fav')}>${uiText('uiOpnames.favorietVanIemand')}</option><option value="mine"${s(o.flag, 'mine')}>${uiText('uiOpnames.mijnFavorieten')}</option></select></label>
     <label>${uiText('uiLiedjes.door')} <select id="rlWho"><option value="0">${uiText('landing.whoIedereen')}</option>${ms.map(m => `<option value="${m.id}"${s(o.who, m.id)}>${esc(m.name)}</option>`).join('')}</select></label>
-    <label>${uiText('uiOpnames.archief')} <select id="rlArch" data-tip="${uiAttribute('uiOpnames.hetArchiefSessiesDieIemand')}"><option value="bottom"${s(o.arch, 'bottom')}>${uiText('uiOpnames.archiefOnderaanTonen')}</option><option value="hide"${s(o.arch, 'hide')}>${uiText('uiOpnames.archiefVerbergen')}</option><option value="only"${s(o.arch, 'only')}>${uiText('uiOpnames.alleenHetArchief')}</option></select></label>
+    <label>${uiText('uiOpnames.archief')} <select id="rlArch" data-tip="${uiAttribute('uiOpnames.hetArchiefAvondenDieIemand')}"><option value="bottom"${s(o.arch, 'bottom')}>${uiText('uiOpnames.archiefOnderaanTonen')}</option><option value="hide"${s(o.arch, 'hide')}>${uiText('uiOpnames.archiefVerbergen')}</option><option value="only"${s(o.arch, 'only')}>${uiText('uiOpnames.alleenHetArchief')}</option></select></label>
     <button class="sm" data-lf="clear"${filtered() ? '' : ' hidden'}>${icon('x')} ${uiText('firstday.erase')}</button>`;
 }
 function headHtml() {
@@ -472,8 +513,16 @@ function drawSongs(el: HTMLElement) {
     return;
   }
   // Nothing at all yet: no search or tabs over nothing, the first step in words (U83).
-  const bare = !ov.total && !q;
+  const extra = !q.trim() && full(), draftsIn = extra ? draftsHtml(ovDrafts, ovDraftsOpen) : '', archIn = extra ? archiveHtml(ovArchN, ovArchOpen, ovArch, !!ovArchNext) : '';
+  // Their places are always there, so they fill in when they arrive without redrawing the list.
+  const drafts = `<div id="rsDraftsBox">${draftsIn}</div>`, arch = `<div id="rsArchive">${archIn}</div>`;
+  const bare = !ov.total && !q && !draftsIn && !archIn;
   root.classList.toggle('rl-bare', bare);
+  if (!ov.total && !q && !bare) {
+    // Nothing in the lists, but something unfinished or archived: those, said in words (S88).
+    el.innerHTML = `${drafts}<div class="rl-empty"><p>${ovArchN ? uiText('uiOpnames.allesStaatInHetArchief') : uiText('uiOpnames.nogGeenOpnamesVanDe')}</p></div>${arch}`;
+    return;
+  }
   if (bare) {
     el.innerHTML = `<div class="rl-empty"><p>${full() ? `${uiText('uiOpnames.nogGeenOpnamesNeemDe')} <b>${uiText('firstbook.add')}</b>${uiText('uiOpnames.eenOpnameBlijftPriveTot')}`
       : uiText('uiOpnames.deBandHeeftNogGeen')}</p></div>`;
@@ -492,8 +541,8 @@ function drawSongs(el: HTMLElement) {
     <button data-opage="${offset - pageSize}" ${offset ? '' : 'disabled'}>${uiText('firstmovie.prev')}</button>
     <span class="small" role="status">${offset + 1}–${Math.min(n, offset + pageSize)} ${uiText('uiAgenda.van')} ${n}</span>
     <button data-opage="${offset + pageSize}" ${offset + pageSize < n ? '' : 'disabled'}>${uiText('firstmovie.next')}</button></div>` : '';
-  el.innerHTML = `<div class="rs-scope" role="group" aria-label="${uiAttribute('uiOpnames.opnamesWeergeven')}">${buttons}</div>` +
-    songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow) + pages;
+  el.innerHTML = drafts + `<div class="rs-scope" role="group" aria-label="${uiAttribute('uiOpnames.opnamesWeergeven')}">${buttons}</div>` +
+    songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow) + pages + arch;
   if (ov.songs.length) lines = observeSongLines(el, ov, q, narrow);
   const curSong = host.currentSong();
   if (curSong) el.querySelector(`.rs-row[data-song="${curSong}"]`)?.classList.add('cur');
@@ -622,7 +671,7 @@ export function recInfo(g: LibGroup, rs: LibRow[]): string {
 /** The badges and state chips of a session: Nieuw, Gearchiveerd, Eigen ronde, what is not published or changed. */
 function sessBadges(g: LibGroup) {
   const recs = g.recordings ?? [];
-  // A sample (Voorbeeld-sessie) is the band's as a whole recording: no nudge to publish takes from it.
+  // A sample (Voorbeeldopname) is the band's as a whole recording: no nudge to publish takes from it.
   const unpub = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.unpublished ?? 0 : 0), 0), changed = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.changed ?? 0 : 0), 0);
   return (recs.length && recs.every(r => r.sample) ? `<span class="rbadge smpb" data-tip="${uiAttribute('uiOpnames.voorbeeldGemaaktBijDeVoorbeeldliedjes')}">${uiText('uiLiedjes.voorbeeld')}</span>` : '')
     + (g.unread ? `<span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : '')
@@ -643,9 +692,9 @@ function sessActions(g: LibGroup, k: string, page = false) {
   if (k === LOOSE) return (rowsBy.get(k) ?? []).length ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="${uiAttribute('firstchannel.play')}" data-tip="${uiAttribute('uiOpnames.alleLosseOpnamesNaElkaar')}">${icon('play')}<span class="lbl"> ${uiText('firstchannel.play')}</span></button>` : '';
   // A song's takes, heard: the song on my own werklijst in one tap (U90's take action, here for the song as a whole).
   const work = k.startsWith('s') && +k.slice(1) && full() && !page ? `<button class="sm" data-sa="work" data-key="${esc(k)}" aria-label="${uiAttribute('songs.workLabel')}" data-tip="${uiAttribute('uiOpnames.ditLiedjeOpJeEigen')}">${icon('list')}<span class="lbl"> ${uiText('uiOpnames.werklijst')}</span></button>` : '';
-  return (night && !page ? nightChip(k) : '') + work + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="${uiAttribute('firstchannel.play')}" data-tip="${uiAttribute('uiOpnames.alleTakesVanDezeSessie')}">${icon('play')}<span class="lbl"> ${uiText('firstchannel.play')}</span></button>` : '')
-    + (night && !page ? `<button class="sm" data-sa="view" data-key="${esc(k)}" aria-label="${uiAttribute('set.view')}" data-tip="${uiAttribute('uiOpnames.deSessieBekijkenDeHele')}">${icon('listen')}<span class="lbl"> ${uiText('set.view')}</span></button>` : '')
-    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="${page ? uiText('context.source') : uiText('firstchannel.edit')}" data-tip="${uiAttribute('uiOpnames.deOpnameVanDezeSessie')}">${icon('pencil')}<span class="lbl"> ${page ? uiText('context.source') : uiText('firstchannel.edit')}</span></button>` : '')
+  return (night && !page ? nightChip(k) : '') + work + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="${uiAttribute('firstchannel.play')}" data-tip="${uiAttribute('uiOpnames.alleTakesVanDezeAvond')}">${icon('play')}<span class="lbl"> ${uiText('firstchannel.play')}</span></button>` : '')
+    + (night && !page ? `<button class="sm" data-sa="view" data-key="${esc(k)}" aria-label="${uiAttribute('set.view')}" data-tip="${uiAttribute('uiOpnames.deAvondBekijkenDeHele')}">${icon('listen')}<span class="lbl"> ${uiText('set.view')}</span></button>` : '')
+    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="${page ? uiText('context.source') : uiText('firstchannel.edit')}" data-tip="${uiAttribute('uiOpnames.deHeleOpnameVanDezeAvond')}">${icon('pencil')}<span class="lbl"> ${page ? uiText('context.source') : uiText('firstchannel.edit')}</span></button>` : '')
     + (k.startsWith('n') ? g.archived
       ? `<button class="sm lidonly" data-sa="unarch" data-key="${esc(k)}" aria-label="${uiAttribute('talk.restore')}" data-tip="${uiAttribute('uiOpnames.uitHetArchiefHalenDe')}">${icon('undo')}<span class="lbl"> ${uiText('talk.restore')}</span></button>`
       : `<button class="sm rl-arch lidonly" data-sa="arch" data-key="${esc(k)}" aria-label="${uiAttribute('talk.archive')}" data-tip="${uiAttribute('uiOpnames.archiverenDeBandHeeftDeze')}">${icon('archive')}<span class="lbl"> ${uiText('talk.archive')}</span></button>` : '');
@@ -686,7 +735,7 @@ export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = g
     for (const b of bs) {
       const mine = takes.filter(r => r.batch === b.id);
       if (!mine.length) continue;
-      out.push(`<div class="rl-bg${b.id === hi ? ' hi' : ''}" data-batch="${b.id}"><p class="rl-bl small">${icon('share')} ${uiText('uiOpnames.gepubliceerdDoor')} ${esc(b.uploaded_by || 'iemand')}${b.text ? `: <q>${esc(b.text)}</q>` : ''}${b.processed ? ` ${uiText('uiOpnames.sessieVerwerkt')}` : ''}</p>${mine.map(r => lineHtml(r, takes.indexOf(r), k, cur, song)).join('')}</div>`);
+      out.push(`<div class="rl-bg${b.id === hi ? ' hi' : ''}" data-batch="${b.id}"><p class="rl-bl small">${icon('share')} ${uiText('uiOpnames.gepubliceerdDoor')} ${esc(b.uploaded_by || 'iemand')}${b.text ? `: <q>${esc(b.text)}</q>` : ''}${b.processed ? ` ${uiText('uiOpnames.heleOpnameVerwerkt')}` : ''}</p>${mine.map(r => lineHtml(r, takes.indexOf(r), k, cur, song)).join('')}</div>`);
     }
     out.push(...takes.filter(r => !bs.some(b => b.id === r.batch)).map(r => lineHtml(r, takes.indexOf(r), k, cur, song)));
   } else out.push(...takes.map((r, i) => lineHtml(r, i, k, cur, song)));
@@ -706,7 +755,7 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   // without a publish batch has no Sessie pill, and the date is what tells takes of one song apart.
   const loose = isLoose(r);
   const day = (song || loose) && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
-  const when = !day ? '' : r.batch ? `<a class="small rl-when" href="${esc(sessieHref(r))}" data-tip="${uiAttribute('uiOpnames.naarDeSessieAlleTakes')}" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
+  const when = !day ? '' : r.batch ? `<a class="small rl-when" href="${esc(sessieHref(r))}" data-tip="${uiAttribute('uiOpnames.naarDeAvondAlleTakes')}" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
   const pills = (loose ? (originOf(r) === 'idee' ? `<span class="rchip rl-idee" data-tip="${uiAttribute('uiOpnames.eenIdeeOfSpraakmemo')}">${icon('bulb')} ${uiText('uiOpnames.idee')}</span>` : kindChip(r)) + (r.own_work ? `<span class="rchip" data-tip="${uiAttribute('uiOpnames.eigenWerk')}">${uiText('uiOpnames.eigenWerk')}</span>` : '') : '') + takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : loose ? ['sessie', 'event', 'setlist', 'kept', 'faved'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
   // A take strip (U56 #13): who (face), when, a waveform to play from a spot, the rating.
   const face = r.uploader ? `<span class="rl-face" role="img" aria-label="${uiAttribute('uiLiedjes.door')} ${esc(r.uploaded_by || uiText('uiOpnames.eenBandlid'))}" data-tip="${uiAttribute('uiLiedjes.door')} ${esc(r.uploaded_by || uiText('uiOpnames.eenBandlid'))}">${avatar({ id: r.uploader, name: r.uploaded_by || '?' }, 20)}</span>` : '';
@@ -843,7 +892,7 @@ async function archiveSession(k: string, on: boolean) {
   const r = await api('PUT', '/api/recordings/archive', { night: k, archived: on });
   if (!r.ok) { toast(on ? uiText('uiOpnames.archiverenLukteNiet') : uiText('uiOpnames.terughalenLukteNiet')); return }
   if (on && openKey === k) { openKey = ''; writeUrl() }
-  toast(on ? uiText('uiOpnames.gearchiveerdDeSessieStaatOnderaan') : uiText('uiOpnames.teruggehaaldUitHetArchief'), 4000, 'nod');
+  toast(on ? uiText('uiOpnames.gearchiveerdDeAvondStaatOnderaan') : uiText('uiOpnames.teruggehaaldUitHetArchief'), 4000, 'nod');
   archLoaded = false;
   host.archived(k, on);
   void reloadLibrary(true);
@@ -948,6 +997,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       run: () => { if (usable(b)) b.click() },
     })) : null;
   }, () => tr('rail.opnames'), { sheet: true });
+  el.addEventListener('toggle', e => { if ((e.target as HTMLElement).id === 'rsDrafts') ovDraftsOpen = (e.target as HTMLDetailsElement).open }, true);
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     // Video's (I09): the band's videos as a view of the library, in every mode.
@@ -967,6 +1017,11 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
         void reloadLibrary().then(() => root.querySelector<HTMLElement>(`[data-oscope="${scope}"]`)?.focus({ preventScroll: true }));
         return;
       }
+      // Archief (S88): open or fold it, more of it, Terughalen.
+      if (t.closest('[data-oarch]')) { ovArchOpen = !ovArchOpen; if (ovArchOpen && !ovArch) void loadOvArchive(); drawOvArchive(); root.querySelector<HTMLElement>('[data-oarch]')?.focus({ preventScroll: true }); return }
+      if (t.closest('[data-oarchmore]')) { void loadOvArchive(true); return }
+      const back = t.closest<HTMLElement>('[data-ounarch]');
+      if (back) { const b = back as HTMLButtonElement; b.disabled = true; void archiveSession(b.dataset.ounarch!, false).finally(() => { b.disabled = false }); return }
       const lp = t.closest<HTMLElement>('[data-lplay],[data-lsong],[data-lprop],[data-lrename]');
       if (lp) {
         if (lp.dataset.lplay) host.play([+lp.dataset.lplay], 0);

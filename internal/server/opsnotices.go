@@ -6,7 +6,10 @@ package server
 // e-mail as each admin chose (kind "beheer", Ik → Instellingen → Meldingen):
 //
 //   - a band request waits (a founder is waiting to start);
-//   - a member reported something;
+//   - a member reported something, or reported a problem with the app;
+//   - a band asks for another plan;
+//   - an invite of a band on invite review is held for an admin;
+//   - a job failed since an admin last looked at the failed jobs;
 //   - no backup is set up (after a day), or the backup is stale;
 //   - a disk is more than 80% full;
 //   - a machine with a duty has been out of contact for machineOfflineNotice;
@@ -20,6 +23,7 @@ package server
 import (
 	"context"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -49,8 +53,29 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 	if counts.Requests > counts.Musicians {
 		out = append(out, store.OpsCondition{Key: "requests", What: "requests", Count: counts.Requests - counts.Musicians})
 	}
+	// With one item waiting, the label carries its id, so the notice opens
+	// that item itself (S86); with more it opens the open list.
+	first := s.st.AdminFirst(ctx)
+	item := func(k string) string {
+		if id := first[k]; id > 0 {
+			return strconv.FormatInt(id, 10)
+		}
+		return ""
+	}
 	if counts.Reports > 0 {
-		out = append(out, store.OpsCondition{Key: "reports", What: "reports", Count: counts.Reports})
+		out = append(out, store.OpsCondition{Key: "reports", What: "reports", Count: counts.Reports, Label: item("reports")})
+	}
+	if counts.Problems > 0 {
+		out = append(out, store.OpsCondition{Key: "problems", What: "problems", Count: counts.Problems, Label: item("problems")})
+	}
+	if n := s.st.OpenPlanRequests(ctx); n > 0 {
+		out = append(out, store.OpsCondition{Key: "plans", What: "plans", Count: n, Label: item("plans")})
+	}
+	if counts.Held > 0 {
+		out = append(out, store.OpsCondition{Key: "held", What: "held", Count: counts.Held})
+	}
+	if n := s.st.FailedJobsUnseen(ctx); n > 0 {
+		out = append(out, store.OpsCondition{Key: "jobs", What: "jobs", Count: n})
 	}
 	switch s.backupTruth(ctx).need() {
 	case "none":
@@ -139,8 +164,8 @@ func (l noticeLanguage) opsAlert(what, label string, n int) (body, path string) 
 		return l.line("spotify"), "/beheer?tab=inrichten&view=spotify&focus=admSpotify"
 	case "musicians", "requests":
 		return l.pending(what, n), "/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs"
-	case "reports":
-		return l.pending(what, n), "/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports"
+	case "reports", "problems", "plans", "held", "jobs":
+		return l.pending(what, n), opsItemPath(what, label, n)
 	case "backup_none":
 		return l.line("backup_none"), "/beheer?tab=bewaken&focus=admBackup"
 	case "backup_stale":
@@ -166,4 +191,30 @@ func (l noticeLanguage) opsAlert(what, label string, n int) (body, path string) 
 		return l.line("version", clip(label, 20)), "/beheer?tab=bewaken&focus=admVersionCheck"
 	}
 	return "", ""
+}
+
+// opsItemPath: the place in Beheer that answers a queue's notice. With one
+// item waiting and its id in label, the item itself (Beheer marks it and
+// scrolls to it); otherwise the open list. destinations.ts opsPath mirrors
+// this for the bell.
+func opsItemPath(what, label string, n int) string {
+	var p string
+	switch what {
+	case "reports":
+		p = "/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports"
+	case "problems":
+		p = "/beheer?tab=bewaken&view=problemen&category=open&focus=admProbs"
+	case "plans":
+		p = "/beheer?tab=plannen&focus=admPlanReqs"
+	case "held":
+		return "/beheer?tab=toelaten&view=uitnodigingen&focus=admHeld"
+	case "jobs":
+		return "/beheer?tab=bewaken&view=taken&jobs=failed&focus=admRuns"
+	default:
+		return "/beheer"
+	}
+	if id, err := strconv.ParseInt(label, 10, 64); err == nil && id > 0 && n <= 1 {
+		p += "&item=" + label
+	}
+	return p
 }

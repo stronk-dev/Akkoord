@@ -16,7 +16,7 @@ import (
 // account gets one confirmed gig as a read-only page.
 //
 //	GET    /api/planner/events/{id}/briefs        the gig's links, the members' invaller fees, refs (lid)
-//	POST   /api/planner/events/{id}/briefs        {contact, catering, plot, setlist, person?} → {ref, path, url, until}
+//	POST   /api/planner/events/{id}/briefs        {contact, catering, plot, setlist, needs, person?} → {ref, path, url, until}
 //	DELETE /api/planner/events/{id}/briefs/{ref}  revoke
 //	GET    /optreden/{token}                      public page, rate limited
 //	GET    /optreden/{token}/agenda.ics           the gig as one calendar entry
@@ -32,7 +32,9 @@ import (
 //
 // The page is built from a fixed list of fields: the band name, the day, the
 // times, the place, address and parking. The contact person and phone, the
-// catering, the stage plot and the setlist's song titles only when ticked.
+// catering, the stage plot, the setlist's song titles and the room needs
+// (counts and kinds, never names) only when ticked. A line on top says what
+// changed after the link was made: "Gewijzigd op {dag}: set, tijden" (S87).
 // Never song text, member lists, the event note or the draaiboek notes. A link works
 // while the gig is confirmed, until the end of the day after it.
 
@@ -211,6 +213,12 @@ func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
 			v.Titles = s.setlistSlotTitles(ctx, ws.ID, sl)
 		}
 	}
+	if show.Needs {
+		if n, err := s.st.RoomNeedsOf(ctx, ws.ID, ev.ID); err == nil && !n.Empty() {
+			v.Needs = &n
+		}
+	}
+	v.Changed, _ = s.st.GigChanges(ctx, ws.ID, ev.ID, show.CreatedAt, show.Setlist)
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, briefPage(t, r, v))
 }
@@ -260,7 +268,42 @@ type briefView struct {
 	Catering                       string           // when ticked
 	Plot                           *plotBody        // when ticked
 	Titles                         []string         // when ticked
+	Needs                          *store.RoomNeeds // when ticked: counts and kinds, never names
+	Changed                        store.GigChange  // set (when ticked) and times changed since the link was made
 	Origin, Path                   string           // for the chat preview and the calendar entry
+}
+
+// changedCSS: the line that says what changed since the link was made.
+const changedCSS = `.changed{background:#fff4d6;border-left:3px solid #b7791f;padding:8px 10px;border-radius:0 6px 6px 0;margin:6px 0 10px}
+.needs p{margin:0 0 6px}`
+
+// changedHTML: "Gewijzigd op dinsdag 15 december: set, tijden" (S87), or
+// nothing when nothing changed after the link was made.
+func changedHTML(t pubText, c store.GigChange) string {
+	if c.At == 0 || len(c.Parts) == 0 {
+		return ""
+	}
+	parts := make([]string, len(c.Parts))
+	for i, p := range c.Parts {
+		parts[i] = t.T(map[string]string{"set": "pub.g.changedSet", "tijden": "pub.g.changedTimes"}[p])
+	}
+	day := t.Long(time.Unix(c.At, 0).Format("2006-01-02"))
+	return `<p class="changed" role="status"><b>` + html.EscapeString(t.T("pub.g.changed", "day", day)) + `</b> ` + html.EscapeString(strings.Join(parts, ", ")) + `</p>`
+}
+
+// needsHTML: what the band asks of the room and brings itself.
+func needsHTML(t pubText, n store.RoomNeeds) string {
+	e := html.EscapeString
+	var sb strings.Builder
+	sb.WriteString(`<h2>` + e(t.T("pub.g.needs")) + `</h2><div class="needs">`)
+	if len(n.Ask) > 0 {
+		sb.WriteString(`<p class="ask"><b>` + e(t.T("pub.g.needsAsk")) + `</b> ` + e(strings.Join(n.Ask, ", ")) + `</p>`)
+	}
+	if len(n.Bring) > 0 {
+		sb.WriteString(`<p class="bring"><b>` + e(t.T("pub.g.needsBring")) + `</b> ` + e(strings.Join(n.Bring, ", ")) + `</p>`)
+	}
+	sb.WriteString(`</div>`)
+	return sb.String()
 }
 
 func briefPage(t pubText, r *http.Request, v briefView) string {
@@ -272,12 +315,12 @@ func briefPage(t pubText, r *http.Request, v briefView) string {
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0}
 ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}
 .cal{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #d8d2ca;border-radius:8px;text-decoration:none;font-weight:650;margin:4px 0 8px}
-` + langCSS + `</style></head><body>`)
+` + changedCSS + langCSS + `</style></head><body>`)
 	sb.WriteString(`<h1>` + e(t.T("pub.p.gig")) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
 	if v.Place != "" {
 		sb.WriteString(` · ` + e(v.Place))
 	}
-	sb.WriteString(`</p>`)
+	sb.WriteString(`</p>` + changedHTML(t, v.Changed))
 	d := v.Details
 	if d.SetStart == "" {
 		d.SetStart = v.Start
@@ -328,6 +371,9 @@ ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,s
 	}
 	if v.Plot != nil {
 		sb.WriteString(`<h2>` + t.T("pub.g.plot") + `</h2>` + plotSection(t, *v.Plot))
+	}
+	if v.Needs != nil {
+		sb.WriteString(needsHTML(t, *v.Needs))
 	}
 	sb.WriteString(`<p class="foot">` + e(t.T("pub.g.footBrief", "until", v.Until)) + `</p>` + langSwitchHTML(t, r) + `</body></html>`)
 	return sb.String()

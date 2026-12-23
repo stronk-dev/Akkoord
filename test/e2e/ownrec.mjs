@@ -66,8 +66,8 @@ try {
     if (w === 390) check(await A.ev(`const t=document.getElementById('ovOwn');return !t||t.offsetParent===null`), '390: the tile steps aside for the list row');
     await A.click(open);
     check(await A.until(`return location.pathname.endsWith('/ik/opnames')&&!!document.querySelector('#ownRecs [data-rec="${up.id}"]')`), `${w}: one tap opens /ik/opnames with the recording`);
-    check(await A.ev(`const li=document.querySelector('#ownRecs [data-rec="${up.id}"]');return li.textContent.includes('Thuis ingespeeld')&&!!li.querySelector('audio')&&!!li.querySelector('[data-rename]')&&!!li.querySelector('[data-drop-rec]')&&!!li.querySelector('a[download]')`), `${w}: name, player, Naam, Downloaden and Verwijderen`);
-    check(await A.ev(`const a=document.querySelector('#ownRecs audio');const r=await fetch(a.getAttribute('src'));return r.status===200&&(await r.arrayBuffer()).byteLength===20000`), `${w}: the player's source plays`);
+    check(await A.ev(`const li=document.querySelector('#ownRecs [data-rec="${up.id}"]');return li.textContent.includes('Thuis ingespeeld')&&!!li.querySelector('ak-preview')&&!!li.querySelector('[data-rename]')&&!!li.querySelector('[data-drop-rec]')&&!!li.querySelector('a[download]')`), `${w}: name, player, Naam, Downloaden and Verwijderen`);
+    check(await A.ev(`const a=document.querySelector('#ownRecs ak-preview');const r=await fetch(a.dataset.url);return r.status===200&&(await r.arrayBuffer()).byteLength===20000`), `${w}: the player's source plays`);
     check(await fits(A, w), `${w}: the page fits`);
     await shot(A, `page-${w}`);
   }
@@ -76,7 +76,7 @@ try {
   await A.go('/ik/muzikantkaart');
   check(await A.until(`return !!document.querySelector('#mkSample option[value="d:${up.id}"]')`), 'a detached recording is offered under Mijn opnames');
   await A.ev(`const s=document.getElementById('mkSample');s.value='d:${up.id}';s.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#mkForm .pri').click()`);
-  check(await A.until(`return !!document.querySelector('#mkListen audio')&&(await (await fetch('/api/me/muzikantkaart')).json()).card.sample_own===${up.id}`), 'the card keeps the chosen round');
+  check(await A.until(`return !!document.querySelector('#mkListen ak-preview')&&(await (await fetch('/api/me/muzikantkaart')).json()).card.sample_own===${up.id}`), 'the card keeps the chosen round');
   await A.go('/ik/opnames');
   check(await A.until(`return !!document.querySelector('#ownRecs [data-rec="${up.id}"]')`), 'back in the same library');
 
@@ -114,7 +114,7 @@ try {
     check(await F.until(`const e=document.querySelector('${open}');return !!e&&e.offsetParent!==null`), `${w}: in no band, Ik shows Mijn opnames`);
     await F.click(open);
     check(await F.until(`return location.pathname.endsWith('/ik/opnames')&&document.getElementById('ownRecs')?.textContent.includes('Solo van Femke')`), `${w}: in no band, the page lists hers`);
-    check(await F.ev(`const r=await fetch(document.querySelector('#ownRecs audio').getAttribute('src'));return r.status===200`), `${w}: in no band, it plays`);
+    check(await F.ev(`const r=await fetch(document.querySelector('#ownRecs ak-preview').dataset.url);return r.status===200`), `${w}: in no band, it plays`);
     check(await fits(F, w), `${w}: fits`);
     await shot(F, `bandless-${w}`);
   }
@@ -123,7 +123,7 @@ try {
   await F.ev(`const n=20000,b=new Uint8Array(n);for(let i=0;i<n;i++)b[i]=(i*7919)%251;b.set([73,68,51,4,0,0,0,0,0,0]);
     const dt=new DataTransfer();dt.items.add(new File([b],'Zelf ingespeeld.mp3',{type:'audio/mpeg'}));const i=document.getElementById('ownFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await F.until(`return document.getElementById('ownRecs')?.textContent.includes('Zelf ingespeeld')`, 15000), 'in no band: the added recording is listed', await F.ev(`return document.getElementById('ikOpnames')?.textContent.slice(0,300)`));
-  check(await F.ev(`const list=document.querySelector('#ownRecs');return document.querySelectorAll('#ikOpnames ul.orecs').length===1 && list.querySelectorAll('li').length===2 && list.textContent.includes('Solo van Femke') && [...list.children].every(row=>row.querySelector('audio') && row.querySelector('[data-rename]') && row.querySelector('a[download]') && row.querySelector('[data-drop-rec]'))`), 'retained rounds and new uploads share one list with the same actions');
+  check(await F.ev(`const list=document.querySelector('#ownRecs');return document.querySelectorAll('#ikOpnames ul.orecs').length===1 && list.querySelectorAll('li').length===2 && list.textContent.includes('Solo van Femke') && [...list.children].every(row=>row.querySelector('ak-preview') && row.querySelector('[data-rename]') && row.querySelector('a[download]') && row.querySelector('[data-drop-rec]'))`), 'retained rounds and new uploads share one list with the same actions');
   check(await F.ev(`const pane=document.querySelector('#vIk').getBoundingClientRect(),row=document.querySelector('#ownRecs li').getBoundingClientRect();return Math.abs(row.left-pane.left)<55&&Math.abs(row.right-pane.right)<55&&row.width>880`), 'desktop recording rows occupy the usable library width');
   await shot(F, 'bandless-added');
   check((await call(A, 'GET', `/api/me/recordings/${fr.id}/audio`)).status === 404, 'Anna, who uploaded the file, does not reach Femke\'s recording');
@@ -156,10 +156,10 @@ try {
   for (const w of [390, 1440]) {
     await F.size(w, w === 390 ? 844 : 900);
     await F.go('/ik/opnames');
-    check(await F.until(`return !!document.querySelector('#ownFind') && document.querySelectorAll('#ownRecs audio').length===12`), `${w}: first twelve players out of 204`);
+    check(await F.until(`return !!document.querySelector('#ownFind') && document.querySelectorAll('#ownRecs ak-preview').length===12`), `${w}: first twelve players out of 204`);
     check(await F.ev(`const p=document.querySelector('#vIk'),pane=p.getBoundingClientRect(),rows=[...document.querySelectorAll('#ownRecs li')];
       return p.scrollWidth<=p.clientWidth+1&&p.scrollHeight<${w===390?4500:2400}&&rows.some(r=>r.dataset.upload==='true')&&rows.some(r=>r.dataset.upload==='false')&&rows.every(r=>{
-        const [box,h,a,b]=[r,r.querySelector('header'),r.querySelector('audio'),r.querySelector('.oacts')].map(e=>e.getBoundingClientRect());
+        const [box,h,a,b]=[r,r.querySelector('header'),r.querySelector('ak-preview'),r.querySelector('.oacts')].map(e=>e.getBoundingClientRect());
         const fits=box.left>=pane.left&&box.left-pane.left<55&&box.right<=pane.right&&pane.right-box.right<55&&r.scrollWidth<=r.clientWidth+1;
         return fits&&[...r.querySelectorAll('button,a')].every(e=>e.getBoundingClientRect().height>=44)&&
           (${w===390}?h.bottom<=a.top&&a.bottom<=b.top:box.width>880&&h.right<=a.left&&a.right<=b.left&&b.height<60)
@@ -171,7 +171,7 @@ try {
     await lastPage();
     check(await F.ev(`const row=document.querySelector('${lastRow}');if(!row)return false;
       row.scrollIntoView({block:'end'});const box=row.getBoundingClientRect(),pane=document.querySelector('#vIk').getBoundingClientRect();
-      return box.bottom<=pane.bottom+1&&box.top>=pane.top-1&&(await fetch(row.querySelector('audio').src)).ok`), `${w}: reach and play the very last retained file`);
+      return box.bottom<=pane.bottom+1&&box.top>=pane.top-1&&(await fetch(row.querySelector('ak-preview').dataset.url)).ok`), `${w}: reach and play the very last retained file`);
     await find('1 maart 2020');
     check(await F.ev(`return document.querySelectorAll('#ownRecs li').length===1 && !!document.querySelector('${lastRow}')`), `${w}: local date finds the oldest file`);
     await find('<geen resultaat>');
@@ -179,7 +179,7 @@ try {
     await F.click('#ownClear');
     await F.click('#ownResults [data-kind=media]');
     check(await F.ev(`const p=document.querySelector('#vIk'),grid=document.querySelector('#ownMedia'),g=grid.getBoundingClientRect(),pane=p.getBoundingClientRect();
-      return grid.children.length===12&&!document.querySelector('#ownResults audio')&&p.scrollWidth<=p.clientWidth+1&&
+      return grid.children.length===12&&!document.querySelector('#ownResults audio,#ownResults ak-preview')&&p.scrollWidth<=p.clientWidth+1&&
         g.left-pane.left<55&&pane.right-g.right<55&&grid.scrollWidth<=grid.clientWidth+1&&
         [...grid.children].filter(e=>e.offsetTop===grid.firstElementChild.offsetTop).length>=${w===390?2:5}`), `${w}: twelve private media tiles fill the pane`);
     await shot(F, 'private-media-' + w);
