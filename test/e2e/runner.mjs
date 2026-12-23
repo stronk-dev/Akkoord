@@ -142,6 +142,8 @@ const JOBS = {
   aanvullentools: { est: 30, setup: c => [c.newBand('Gereedschapband')] },
   aanvullentab:   { est: 30, setup: c => [c.newBand('Tabband')] },
   kant:           { est: 9,  setup: c => [c.newBand('Kantlijnband'), c.direct(1)] },
+  // Jouw partij (G25 B9): a leader and a new member on alto sax.
+  eigenpartij:    { est: 8,  setup: c => [c.newBand('De Kraaien'), c.direct(1)] },
   pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
   inkband:        { est: 4,  setup: c => [c.newBand('Gumband'), c.direct(1)] },
   printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
