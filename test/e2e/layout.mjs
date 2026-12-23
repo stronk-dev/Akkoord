@@ -831,7 +831,7 @@ try {
       await p.click('#stageMore');
       check(await p.until(`const m=document.getElementById('stageDesk');if(!m?.matches(':popover-open'))return false;const r=m.getBoundingClientRect(),bar=stageStrip.getBoundingClientRect();
         return stageMore.getAttribute('aria-expanded')==='true' && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=bar.top+1 &&
-          [...m.querySelectorAll('section h3')].filter(h=>h.offsetWidth).map(h=>h.textContent).join()==='Dit liedje,Blad,Licht,Gereedschap' &&
+          [...m.querySelectorAll('section h3')].filter(h=>h.offsetWidth).sort((x,y)=>x.getBoundingClientRect().top-y.getBoundingClientRect().top).map(h=>h.textContent).join()==='Dit liedje,Blad,Licht,Gereedschap' &&
           stageUp.offsetWidth>0 && stageLay.offsetWidth>0 && stagePedal.offsetWidth>0 && document.querySelectorAll('#stageDesk #stageLights [data-light]').length===4 &&
           [...document.querySelectorAll('#stageDesk #stageLights [data-light]')].every(b=>b.offsetWidth>0) && !stageLight.offsetWidth`),
         'desk Meer at '+w+': Toon, Pagina\'s, the four lights and Pedaal in the phone sheet\'s groups, above the bar (S51)',
