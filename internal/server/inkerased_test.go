@@ -141,6 +141,17 @@ func TestInkBandErasedHistory(t *testing.T) {
 	if len(all) == 0 || authorOf(all[0], "t1") != bme.ID || authorOf(all[0], "n1") != nme.ID || len(hist) != 1 || hist[0].Author != bme.ID {
 		t.Fatalf("after merge: %+v %+v", all, hist)
 	}
+	// One gesture over several saves (each 700 ms after the last stroke) is one history entry.
+	var doc2 struct{ ID int64 }
+	noor.do("POST", "/api/songs", map[string]string{"body": "Title: Gum twee\n[V]\nC\nla la\n"}, &doc2)
+	band2 := "/api/ink/" + itoa(doc2.ID) + "/0"
+	want(t, bram.do("PUT", band2, map[string]any{"base": 0, "strokes": []any{stroke("r1", 0), stroke("r2", 0)}}, &l), 200)
+	want(t, noor.do("PUT", band2, map[string]any{"base": l.Rev, "strokes": []any{stroke("r2", 0)}}, &l), 200)
+	want(t, noor.do("PUT", band2, map[string]any{"base": l.Rev, "strokes": []any{}}, &l), 200)
+	want(t, bram.do("GET", "/api/ink/"+itoa(doc2.ID)+"/erased", nil, &hist), 200)
+	if len(hist) != 1 || hist[0].N != 2 || len(hist[0].IDs) != 2 {
+		t.Fatalf("one gesture, two saves = %+v", hist)
+	}
 }
 
 func toAny(m []map[string]any) []any {

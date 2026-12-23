@@ -291,7 +291,10 @@ after it (J11 decision 3).
   leave the history, and the layer's rev moves, so open pages reload it on the
   `ink` live topic. Re-adding a kept stroke through a save (the pen's own undo)
   does the same. `GET /api/ink/{song}/erased` lists the last 30 days, newest
-  first, one entry per save and drawer.
+  first, one entry per drawer and run of saves by the same eraser (within two
+  minutes, `InkEraseRun`: gumming three marks is three saves). The toast
+  likewise adds up the saves of one gesture while it is up, and its *Ongedaan
+  maken* restores them all.
 - **Forgotten.** The minute sweep (`PurgeInkErased`, with the other purges in
   `runInvallerSweep`) deletes rows older than 30 days (`store.InkErasedKeep`).
   Deleting the song deletes them.

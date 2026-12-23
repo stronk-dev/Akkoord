@@ -20,6 +20,9 @@ import (
 // InkErasedKeep is how long gummed band strokes of others can come back.
 const InkErasedKeep = 30 * 24 * time.Hour
 
+// InkEraseRun joins one gesture's saves into one history entry.
+const InkEraseRun = 2 * time.Minute
+
 // InkErased is one save's gummed strokes of one drawer.
 type InkErased struct {
 	Author int64    `json:"author,omitempty"` // 0: drawn before drawers were kept
@@ -129,7 +132,7 @@ func stampBandInk(ctx context.Context, tx *sql.Tx, song, saver int64, old, next 
 }
 
 // BandInkErased lists a song's gummed band strokes of the last 30 days,
-// newest first, one entry per save and drawer.
+// newest first, one entry per drawer and run of saves by the same eraser.
 func (s *Store) BandInkErased(ctx context.Context, workspaceID, songID int64) ([]InkErased, error) {
 	if err := s.songInWorkspace(ctx, workspaceID, songID); err != nil {
 		return nil, err
@@ -142,7 +145,7 @@ func (s *Store) BandInkErased(ctx context.Context, workspaceID, songID int64) ([
 	}
 	defer rows.Close()
 	out := []InkErased{}
-	var lastBy int64
+	var lastBy, last int64
 	for rows.Next() {
 		var g InkErased
 		var id string
@@ -150,13 +153,17 @@ func (s *Store) BandInkErased(ctx context.Context, workspaceID, songID int64) ([
 		if err := rows.Scan(&id, &g.Author, &g.Name, &g.By, &g.At, &byID); err != nil {
 			return nil, err
 		}
-		if n := len(out); n > 0 && out[n-1].At == g.At && out[n-1].Author == g.Author && lastBy == byID {
+		// One gesture often spans several saves (each 700 ms after the last stroke):
+		// the same eraser and drawer within InkEraseRun read as one entry.
+		if n := len(out); n > 0 && out[n-1].Author == g.Author && lastBy == byID && last-g.At <= InkEraseRun.Milliseconds() {
 			out[n-1].N++
 			out[n-1].IDs = append(out[n-1].IDs, id)
+			last = g.At
 			continue
 		}
 		g.N, g.IDs, lastBy = 1, []string{id}, byID
 		out = append(out, g)
+		last = g.At
 	}
 	return out, rows.Err()
 }
