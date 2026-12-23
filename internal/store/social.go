@@ -1163,7 +1163,8 @@ const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
       )))
     AND (n.kind <> 'server' OR EXISTS (SELECT 1 FROM accounts adm WHERE adm.id = n.account_id AND adm.admin_at IS NOT NULL))
     AND (n.kind <> 'bemiddeling' OR (EXISTS (SELECT 1 FROM accounts med WHERE med.id = n.account_id AND med.mediator_at IS NOT NULL)
-      AND EXISTS (SELECT 1 FROM evening_requests er WHERE er.id = CAST(n.detail AS INTEGER) AND (n.what <> 'nieuw' OR (er.state = 'nieuw' AND er.deleted_at IS NULL)))))`
+      AND EXISTS (SELECT 1 FROM evening_requests er WHERE er.id = CAST(n.detail AS INTEGER) AND (n.what <> 'nieuw' OR (er.state = 'nieuw' AND er.deleted_at IS NULL)))))
+    AND (n.kind <> 'problem' OR EXISTS (SELECT 1 FROM problem_reports pr WHERE pr.id = CAST(n.detail AS INTEGER) AND pr.account_id = n.account_id AND pr.reply <> ''))`
 
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
@@ -1233,6 +1234,8 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			n.Following, n.Release, n.detail, n.OwnBand = following, release, detail, ownBand
 		case "bemiddeling":
 			n.detail = detail
+		case "problem": // an admin answered your problem report (datarights.go): it opens in Hulp
+			n.Page = "/hulp?melding=" + detail
 		case "digest":
 			if detail != "" {
 				json.Unmarshal([]byte(detail), &n.Lines)
@@ -1251,7 +1254,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				b.Home, b.HomeSlug = home, slug
 			}
 		}
-		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server | scene-vraag | scene-bemiddeling
+		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server | scene-vraag | scene-bemiddeling | scene-problem
 		b.Notice = n
 		out = append(out, b)
 	}
@@ -1266,6 +1269,16 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		if n.Kind == "scene-bemiddeling" { // mediation.go: the request it is about, opened in Bemiddeling
 			n.Request, _ = strconv.ParseInt(n.detail, 10, 64)
 			n.Page, n.detail = "/bemiddeling?aanvraag="+n.detail, ""
+			visible = append(visible, out[i])
+			continue
+		}
+		if n.Kind == "scene-problem" { // the admin's answer, for this person's bell only (push and mail say only that one came)
+			if id, err := strconv.ParseInt(strings.TrimPrefix(n.Page, "/hulp?melding="), 10, 64); err == nil {
+				n.Excerpt = s.ProblemReply(ctx, acct, id)
+				if r := []rune(n.Excerpt); len(r) > 120 {
+					n.Excerpt = string(r[:120]) + "…"
+				}
+			}
 			visible = append(visible, out[i])
 			continue
 		}

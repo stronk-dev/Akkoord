@@ -618,8 +618,9 @@ func (s *server) startLive(r *http.Request, acct int64, bands []store.MyBand, ou
 
 // adminWait: one kind of thing that waits for an admin, and how many.
 type adminWait struct {
-	Key string
-	N   int
+	Key  string
+	N    int
+	Item int64 // the one waiting item, when N is 1 and the queue can open it (store.AdminFirst)
 }
 
 // adminWords: the Dutch line's words per kind (the client has its own per language).
@@ -632,16 +633,40 @@ var adminWords = map[string][2]string{"requests": {"bandaanvraag", "bandaanvrage
 func adminRole(waits []adminWait) startRole {
 	var parts []string
 	counts := map[string]int{}
+	var only adminWait
 	for _, w := range waits {
 		if w.N > 0 {
 			parts = append(parts, plural(w.N, adminWords[w.Key][0], adminWords[w.Key][1]))
 			counts[w.Key] = w.N
+			only = w
 		}
 	}
 	if len(parts) == 0 {
 		return startRole{Role: "admin", Text: "Niets wacht op je · naar Beheer", Href: "/beheer", Calm: true}
 	}
-	return startRole{Role: "admin", Text: "Beheer · " + strings.Join(parts, " · "), Href: "/beheer", Counts: counts}
+	// One kind waiting: the line opens that queue, or with one item that
+	// item itself (S86). Several kinds: Overzicht, which lists each.
+	href := "/beheer"
+	if len(parts) == 1 {
+		href = adminWaitPath(only)
+	}
+	return startRole{Role: "admin", Text: "Beheer · " + strings.Join(parts, " · "), Href: href, Counts: counts}
+}
+
+// adminWaitPath: where Vandaag's Beheer line goes for one kind of wait, the
+// same place as that kind's notice (opsnotices.go).
+func adminWaitPath(w adminWait) string {
+	switch w.Key {
+	case "requests", "musicians":
+		return "/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs"
+	case "reports", "problems", "plans", "held":
+		label := ""
+		if w.Item > 0 {
+			label = strconv.FormatInt(w.Item, 10)
+		}
+		return opsItemPath(w.Key, label, w.N)
+	}
+	return "/beheer"
 }
 
 // startRoles: one line each for an admin (always, quiet when nothing waits) and a bemiddelaar (only when something needs attention).
@@ -650,12 +675,13 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 	me := member(r)
 	if s.st.IsAdmin(ctx, me.Account) {
 		var a struct {
-			Requests  int `json:"open_requests"`
-			Musicians int `json:"open_musicians"`
-			Reports   int `json:"open_reports"`
-			Held      int `json:"held_invites"`
-			Problems  int `json:"open_problems"`
-			Plans     int `json:"open_plan_requests"`
+			Requests  int              `json:"open_requests"`
+			Musicians int              `json:"open_musicians"`
+			Reports   int              `json:"open_reports"`
+			Held      int              `json:"held_invites"`
+			Problems  int              `json:"open_problems"`
+			Plans     int              `json:"open_plan_requests"`
+			First     map[string]int64 `json:"first"`
 			Attention struct {
 				Failed   int               `json:"failed_jobs"`
 				Machines []json.RawMessage `json:"offline_machines"`
@@ -669,8 +695,8 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			if a.Attention.Backup || a.Attention.NoBackup {
 				server++
 			}
-			out.Roles = append(out.Roles, adminRole([]adminWait{{"requests", a.Requests - a.Musicians}, {"musicians", a.Musicians},
-				{"plans", a.Plans}, {"held", a.Held}, {"reports", a.Reports}, {"problems", a.Problems}, {"server", server}}))
+			out.Roles = append(out.Roles, adminRole([]adminWait{{"requests", a.Requests - a.Musicians, 0}, {"musicians", a.Musicians, 0},
+				{"plans", a.Plans, a.First["plans"]}, {"held", a.Held, 0}, {"reports", a.Reports, a.First["reports"]}, {"problems", a.Problems, a.First["problems"]}, {"server", server, 0}}))
 			// A stale backup, a full disk or an offline machine is urgent (Nu).
 			out.attention = a.Attention.Backup || len(a.Attention.Disks) > 0 || len(a.Attention.Machines) > 0
 		}

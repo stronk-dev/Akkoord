@@ -377,6 +377,16 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_problem_reply.sql") {
+		// An admin's answer to a problem report in the reporter's bell (store/datarights.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'vraag', 'bemiddeling')`, `'vraag', 'bemiddeling', 'problem')`},
+			// Lid aanwijzen tells the member they are lid now (store/admincalls.go).
+			{"notices", `'stil', 'bemiddeling')`, `'stil', 'bemiddeling', 'lid')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_crew_seats.sql") {
 		// Crew helpers gain a second, mutually exclusive owner. Existing
 		// rows and the helper id sequence stay intact.

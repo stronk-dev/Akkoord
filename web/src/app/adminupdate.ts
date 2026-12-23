@@ -16,6 +16,8 @@ interface Update extends Policy {
   claim?:'self'|'cli';
   /** The server's backup state, read with every status. */
   backup?:'ok'|'stale'|'none';
+  /** The newer release tag the version check found: the helper's field starts with it (S86). */
+  found?:string;
   newer:boolean; approved:boolean; reason?:string;
   targets:{target:string;state:'pending'|'done'|'failed'|'offline'|'disabled'}[];
 }
@@ -135,7 +137,7 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string):{re
       ${h.compose?`<p class="small" data-compose>${text('update.compose',{image:h.compose})}</p>`:''}
       ${u.designated&&h.connected?(u.request?`<p role="status" data-request="${esc(u.request)}">${text('update.requested',{tag:u.request})}</p>
         <div class="upActions">${`<button type="button" class="sm" data-update="cancel">${text('update.cancel')}</button>`}</div>`
-        :`<form class="upAsk" data-request><label>${text('update.askVersion')}<input name="version" required autocomplete="off" inputmode="text" spellcheck="false" placeholder="v2027.01.15" pattern="v\\d{4}\\.\\d{2}\\.\\d{2}(\\.\\d+)?"></label>
+        :`<form class="upAsk" data-request><label>${text('update.askVersion')}<input name="version" required autocomplete="off" inputmode="text" spellcheck="false" placeholder="v2027.01.15"${u.found&&release.test(u.found)?` value="${esc(u.found)}"`:''} pattern="v\\d{4}\\.\\d{2}\\.\\d{2}(\\.\\d+)?"></label>
           <button type="submit" class="sm" data-update="request">${text('update.request')}</button></form>
           <p class="small">${text('update.requestHelp')}</p>`)
         :h.connected&&u.claim==='self'?`<p class="small">${text('update.claimHelp')}</p><div class="upActions"><button type="button" class="sm" data-update="claim">${text('update.claim')}</button></div>`
