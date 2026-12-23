@@ -172,10 +172,9 @@ type personalView struct {
 	Details                        store.GigDetails // Public() plus contact, phone, catering
 	Fee                            int64            // cents, this person's only
 	Songs                          []personalSong
-	Wait                           bool            // some reference takes are still being cut
-	Answer                         string          // the person's reply: "ja", "nee" or ""
-	CanAnswer                      bool            // until the gig's day
-	Changed                        store.GigChange // set and times changed since the link was made (S87)
+	Wait                           bool   // some reference takes are still being cut
+	Answer                         string // the person's reply: "ja", "nee" or ""
+	CanAnswer                      bool   // until the gig's day
 }
 
 type personalSong struct {
@@ -214,7 +213,6 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 	if b.MemberFee > 0 {
 		v.Fee = b.MemberFee
 	}
-	v.Changed, _ = s.st.GigChanges(ctx, ws.ID, ev.ID, b.CreatedAt, true)
 	if ev.Setlist == 0 {
 		return v, nil
 	}
@@ -282,12 +280,12 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .said.yes b{color:#1d7a46}.said.no b{color:#b0341f}
 .btn{min-height:44px;padding:0 16px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:#141210;font:650 15px Inter,system-ui,sans-serif;cursor:pointer}
 .btn.pri{background:#141210;border-color:#141210;color:#fff}
-` + changedCSS + langCSS + `</style></head><body>`)
+` + langCSS + `</style></head><body>`)
 	sb.WriteString(`<h1>` + e(t.T("pub.p.gig")) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
 	if v.Place != "" {
 		sb.WriteString(` · ` + e(v.Place))
 	}
-	sb.WriteString(`</p>` + changedHTML(t, v.Changed) + `<p class="who">` + e(t.T("pub.g.for")) + ` <b class="person">` + e(v.Person) + `</b>`)
+	sb.WriteString(`</p><p class="who">` + e(t.T("pub.g.for")) + ` <b class="person">` + e(v.Person) + `</b>`)
 	if len(v.Roles) > 0 {
 		sb.WriteString(` · ` + e(t.T("pub.g.yourPart")) + ` <b class="role">` + e(strings.Join(t.roleNames(v.Roles), ", ")) + `</b>`)
 	}

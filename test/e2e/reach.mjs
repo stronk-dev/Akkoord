@@ -839,10 +839,6 @@ async function fixture() {
   const playerGig = await must(S, 'POST', '/api/planner/events', { day: day(60), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'De Hoeve', setlist: demo.set });
   await must(S, 'PUT', `/api/planner/events/${playerGig.id}/lineup`, { slots: [{ role: 'zang', member: +memberId('Sanne', ws) }, { role: 'gitaar' }] });
   const playerBrief = (await must(S, 'POST', `/api/planner/events/${playerGig.id}/briefs`, { person: { name: 'Ruben', role: 'gitaar', fee: 5000 } })).path;
-  // S87: Ruben got the link yesterday; today the band linked the set again, so his page opens with
-  // "Gewijzigd op …: set" on top (dep-set-gewijzigd). The triggers of migration 0264 stamp the change.
-  sql(`UPDATE event_brief_links SET created_at=created_at-86400 WHERE event_id=${playerGig.id};
-    UPDATE events SET setlist_id=NULL WHERE id=${playerGig.id}; UPDATE events SET setlist_id=${demo.set} WHERE id=${playerGig.id}`);
   // Before each run: Ruben has not said yes (his last answer was Toch niet), so Ik speel mee is the one tap.
   const playerUnsure = async () => { await fetch(BASE + playerBrief + '/antwoord', { method: 'POST', body: new URLSearchParams({ answer: 'nee' }), redirect: 'manual' }) };
   // A crew task at that gig with its link for a friend at the door (E15, O09 crew-link): the gig link
@@ -883,13 +879,6 @@ async function fixture() {
     return event;
   };
   const mediatedGig = booking(false), expiredGig = booking(true);
-  // S85 (bem-band-gevraagd): a mediator asked the band for another evening (store/mediation.go
-  // AskBands): the open ask, and the notice NotifyAsked puts in each lid's bell, opening Vandaag.
-  const askedDay = day(70);
-  const askedRequest = +sql(`INSERT INTO evening_requests(status_hash,state,kind,day,start,end_time,town,region,name,phone,created_at,expires_at,called_at,mediator_name)
-    VALUES(randomblob(32),'gebeld','cafe','${askedDay}','20:00','23:00','Bunnik','utrecht','','',1,2,1,'Marit') RETURNING id`);
-  sql(`INSERT INTO evening_asks(request_id,workspace_id,asked_at,asked_by,deadline,fee_low,fee_high) VALUES(${askedRequest},${ws},unixepoch(),'Marit',unixepoch()+5*86400,30000,40000);
-    INSERT INTO notices(member_id,kind,day,what,created_at) SELECT id,'bemiddeling','${askedDay}','ask:${askedRequest}',unixepoch()*1000 FROM members WHERE workspace_id=${ws} AND tier='lid' AND removed_at IS NULL`);
   // An organiser's request through /avond, with its private code.
   // One real, playable release outside the listener's band. Set follows
   // before each trip so following from the player remains repeatable.
@@ -1026,16 +1015,12 @@ async function fixture() {
   };
   const restoreTitle=async p=>{await must(p,'PUT','/api/band/releases/'+secretID,{title:'Lantaarn'})};
   let secretPath='', secretID=0;
-  if (!ONLY.length || ['leider-release-bewerken','lid-delen-insta','leider-geheime-link','vis-geheime-link','aan-luisteren-bus','vis-instagram','fan-volg-release'].some(id=>ONLY.includes(id))) {
+  if (!ONLY.length || ['leider-release-bewerken','lid-delen-insta','leider-geheime-link','vis-geheime-link','aan-luisteren-bus','vis-instagram'].some(id=>ONLY.includes(id))) {
     const second = (await must(S, 'GET', '/api/recordings')).find(r => r.take && r.song === demo.ids.lantaarn);
     const own=await must(S, 'POST', '/api/band/releases', { recording: second.id, audience: 'public', own_work: true, rights: true, title: 'Lantaarn' });
     secretID=own.id;
     if (!ONLY.length || ONLY.includes('vis-geheime-link')) secretPath=(await must(S,'POST','/api/band/releases/secret-links/'+secretID,{})).path;
   }
-  // S84: Volgen per e-mail for the one journey that needs it (a relay that passed its test, the fans
-  // use on); nothing is sent, and the server is back to having no mail afterwards.
-  const mailFollowOn=async()=>sql(`INSERT OR REPLACE INTO server_settings(key,value) VALUES('mail_relay','{"host":"smtp.voorbeeld.nl","port":587,"mode":"starttls","from":"akkoord@voorbeeld.nl","test_ok":true,"fans":true}')`);
-  const mailFollowOff=async()=>sql(`DELETE FROM server_settings WHERE key='mail_relay'`);
   // K27: "that take from October": the month of the fixture's take, as a member would type it.
   const takeMonth = takeRec?.day ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+takeRec.day.slice(5, 7) - 1] : '';
   // K27: an idea without a song, Jules's own (a phone memo), for Jams en losse stukken.
@@ -1169,7 +1154,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
+  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
 }
 
 // ---------------------------------------------------------------------------
