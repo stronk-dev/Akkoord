@@ -6853,9 +6853,9 @@ which place: `helppure.ts`).
   1. **In the place's head**, as the last item of its head row: an icon-only
      44 × 44 px button (the info line icon, the name as its label and tip),
      the same at every width and in both themes.
-  2. **Only when it fits there**: the head's title stays on one line, no
-     control moves to a new line, the head grows no taller and the button
-     overlaps nothing. Measured on the real page per width (`help.ts`
+  2. **Only when it fits there**: the head's title keeps its lines, no
+     control moves to a new line (a desk head of 32–36 px controls may grow
+     to the button's 44 px, nothing more) and the button overlaps nothing. Measured on the real page per width (`help.ts`
      `fits()`); a failing fit removes it again.
   3. **Otherwise in the place's ⋯ / Meer menu** (`.objhead .objmore`, the
      object pages), as its last item.

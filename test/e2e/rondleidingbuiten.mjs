@@ -77,9 +77,9 @@ async function step(p, id, idx, n, total, c, w) {
   return !!ok;
 }
 // The ring is around the control: fully, or (taller than the room) across its width from the top.
-const ringAround = (p, sel, ms = 6000) => p.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect();
+const ringAround = (p, sel, ms = 6000) => p.until(`const rings=[...document.querySelectorAll('#appTour .tourRing')].filter(x=>!x.hidden);if(!rings.length)return false;return rings.some(r=>{const a=r.getBoundingClientRect();
   const els=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.getClientRects().length);
-  return els.length>0&&els.some(e=>{const b=e.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&(b.top>=a.top-1||a.top<=70)&&(b.bottom<=a.bottom+1||a.height>=60)})`, ms);
+  return els.length>0&&els.some(e=>{const b=e.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&(b.top>=a.top-1||a.top<=70)&&(b.bottom<=a.bottom+1||a.height>=60)})})`, ms);
 const textHas = (p, words) => p.ev(`const t=document.querySelector('#tourText').textContent;return ${JSON.stringify(words)}.filter(w=>!t.includes(w))`);
 const next = p => click(p, '#appTour [data-next]');
 // Later verder: on the card on a phone, in the strip on top at a desk.

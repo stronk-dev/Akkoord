@@ -74,15 +74,17 @@ const SLOTS: Record<string, Slot> = {
     first: () => ({ label: t('help.firstSong'), run: () => nav('/liedjes'), icon: 'note' }) },
   grepen: { at: after('.gwrap .ghead'), head: inHead('.gwrap > .ghead') },
   setlijsten: { at: after('.slist #lNew'), related: ['podium', 'samen'], empty: () => !!q('#lList > p.pad') && !q('#lList li'), // present, not shown: the card itself hides the line
-    first: () => ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }) },
+    first: () => ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }),
+    // An open set: its own head row (desk); on a phone its ⋯ menu.
+    head: inHead('#vSets .setl .objhead .objrow') },
   agenda: { at: either(after('#agWrap > .agseg'), top('#agWrap'), after('.plwrap > #plHead')), head: either(inHead('#plHead > .plnav'), inHead('#agWrap > .agseg')) },
-  afspraak: { at: either(after('.afwrap[data-kind] > .objhead'), top('.afwrap[data-kind]')) },
+  afspraak: { at: either(after('.afwrap[data-kind] > .objhead'), top('.afwrap[data-kind]')), head: inHead('.afwrap[data-kind] > .objhead .objrow') },
   opnames: { at: top('.rlib'), head: inHead('.rlib .rsRecActions') },
   overleg: { at: after('.tkmain > header'), head: inHead('.tkmain > header'), empty: () => shown(q('.tkmain .cvempty')),
     first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
   bandStatistiek: { at: top('#bStats'), head: inHead('#vBand .secback:not([hidden])') },
   band: { at: after('#bBand #bHeadBox'), head: either(inHead('#vBand .secback:not([hidden])'), inHead('#bHeadBox > header.bhead')) },
-  ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), inHead('#ikOverview:not([hidden]) > .tkop')) },
+  ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), inHead('#ikOverview:not([hidden]) > .tkop'), inHead('.pagewrap #ikTabs')) },
   avond: { at: before('#scNight') },
   scene: { at: after('.scpage .rsSceneHead'), head: either(inHead('#scMain > header:first-child'), inHead('.scpage > #scGuide'), inHead('.scpage > .rsSceneHead')) },
   beheer: { at: before('#admWrap #admBody') },
@@ -248,12 +250,14 @@ function fits([parent, ref]: [Element, Node | null]): boolean {
   const title = parent.querySelector<HTMLElement>('h1, h2, .objtitle');
   const lines = (el: HTMLElement | null) => { if (!el) return 0; const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size };
   const tops = () => kids().map(e => Math.round(e.getBoundingClientRect().top));
-  const before = { title: lines(title), tops: tops().join(), h: Math.round(parent.getBoundingClientRect().height) };
+  const before = { title: lines(title), tops: tops(), h: Math.round(parent.getBoundingClientRect().height) };
+  // A desk head's 32–36 px controls may centre a few px lower beside the 44 px button; a control on a new line moves a row.
+  const sameRow = (now: number[]) => now.length === before.tops.length && now.every((y, i) => Math.abs(y - before.tops[i]) <= 6);
   host.classList.add('inhead');
   put([parent, ref]);
   const b = host.getBoundingClientRect();
   const over = kids().some(e => { const k = e.getBoundingClientRect(); return k.width > 0 && b.left < k.right - 1 && k.left < b.right - 1 && b.top < k.bottom - 1 && k.top < b.bottom - 1 });
-  const ok = !over && b.right <= innerWidth + 1 && b.width > 0 && lines(title) === before.title && tops().join() === before.tops && Math.round(parent.getBoundingClientRect().height) <= before.h + 1;
+  const ok = !over && b.right <= innerWidth + 1 && b.width > 0 && lines(title) === before.title && sameRow(tops()) && Math.round(parent.getBoundingClientRect().height) <= before.h + 10;
   if (!ok) { host.classList.remove('inhead'); host.remove() }
   return ok;
 }
