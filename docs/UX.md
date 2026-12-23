@@ -654,7 +654,9 @@ map replaces).
   Opnames, a take, Overleg, Scene, Band, Ik, Instellingen, Hulp, Beheer;
   signed out the landing page, a band page, the Uitagenda and Privacy) and
   fails on any element without the pointer, the hover, the focus or the menu
-  marker; its short allowlist names a reason per entry. The public pages
+  marker, then checks every menu opener's marker again at 390 with touch (a
+  phone shows openers a desk hides, such as Overleg's +); its short allowlist
+  names a reason per entry. The public pages
   share the same rule (`tapCSS` in `internal/server/publiclang.go`).
 
 ### Where each place serves
