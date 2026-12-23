@@ -318,7 +318,7 @@ try {
         await C.ev(`return document.querySelector('#vToday')?.innerText.slice(0,400)`));
       await looks(C, 'coach-vandaag');
       await C.go('/ik/agenda');
-      check(await C.until(`return !!document.querySelector('#ikAgenda #agBody .agList, #ikAgenda #agBody section')`) && await C.ev(`return !document.querySelector('#agOpen a')&&!document.querySelector('#ikAgenda .clash,#ikAgenda .agclash')`),
+      check(await C.until(`return !!document.querySelector('#ikAgenda #agWeeks .agWeek')`) && await C.ev(`return !document.querySelector('#agOpen a')&&!document.querySelector('#ikAgenda .clash,#ikAgenda .agclash')`),
         'S93 coach: Ik → Agenda lists the dates without Nog jouw antwoord or a clash', await C.ev(`return document.getElementById('ikAgenda')?.innerText.slice(0,400)`));
       await looks(C, 'coach-agenda');
       await C.go(`/planner/${gig.day.slice(0, 7)}`);
