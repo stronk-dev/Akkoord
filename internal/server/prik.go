@@ -415,7 +415,7 @@ ul.one li.me{box-shadow:inset 3px 0 0 var(--acc);padding-left:12px}.who{display:
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ch{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;font-size:15px;line-height:1.15;padding:4px 6px;display:flex;align-items:center;justify-content:center;text-align:center}
 .ch.on.a-kan,.ch.on.a-ja{background:var(--kanbg);border-color:var(--kan);color:var(--kan)}.ch.on.a-misschien,.ch.on.a-neutraal{background:var(--misbg);border-color:var(--mis);color:var(--mis)}.ch.on.a-niet,.ch.on.a-nee{background:var(--nietbg);border-color:var(--niet);color:var(--niet)}
 .ch.on::before{content:"✓ ";white-space:pre}span.ch{opacity:.75}span.ch.on{opacity:1}
-span.ch{border-color:transparent;cursor:default}span.ch:not(.on){background:transparent}
+span.ch{cursor:default}#prikList span.ch{border-color:transparent}span.ch:not(.on){background:transparent}
 @media(min-width:640px){ul.one li{grid-template-columns:minmax(160px,1fr) minmax(0,2fr);align-items:center}}
 </style></head><body><main id="prik" data-closed="{{.Closed}}" data-paused="{{.Paused}}" data-confirm="{{if .Confirm}}true{{end}}">
 {{if .Gone}}<div class="box"><h1 id="prikGone">{{.GoneTitle}}</h1><p>{{.GoneWhy}}</p></div>{{else}}
