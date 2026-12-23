@@ -277,8 +277,8 @@ try {
   const pub = await call(V, 'PUT', `/api/b/${vslug}/band/page`, { public: { on: true, bio: true, gigs: true } });
   check(pub.status === 200, 'V16: De Vuurvliegjes have a public page', pub.status);
   sql(DB, `INSERT INTO mail_follows(workspace_id,address,lookup,lang,added_at,asked_at,verified_at) VALUES (${vws},'fan@voorbeeld.nl',randomblob(32),'nl',unixepoch(),unixepoch(),unixepoch())`);
-  const vask = await call(V, 'POST', `/api/b/${vslug}/band/verhuizen`, { target: NEW.replace('http://', ''), at: Math.floor(Date.now() / 1000), public_redirect: true });
-  check(vask.status === 200, 'V16: Vera (the one lid) asks to move', vask.status);
+  const vask = await call(V, 'POST', `/api/b/${vslug}/band/verhuizen`, { target: NEW.replace('http://', ''), at: Math.floor(Date.now() / 1000), public_redirect: false });
+  check(vask.status === 200, 'V16: Vera (the one lid) asks to move, without public redirects', vask.status);
 
   // The new admin expects a band from the old server: the key is pinned.
   await M.go('/beheer?tab=bands');
@@ -350,7 +350,8 @@ try {
   const lastMail = await mailTo('fan@voorbeeld.nl', m => /is verhuisd/.test(m.subject || ''), 30000);
   const want = `${NEW}/verhuisd/${vmove}/page/0`;
   check(lastMail && lastMail.subject === 'De Vuurvliegjes is verhuisd' && lastMail.text.includes('De Vuurvliegjes is verhuisd · volg ze opnieuw op het nieuwe adres') && lastMail.text.includes(want) && /volg-weg/.test(lastMail.text),
-    'V16: the follower gets one last mail with the new public page and the unsubscribe', lastMail?.subject);
+    'V16 (S91): the follower gets one last mail with the new server\'s address, also without public redirects, and the unsubscribe', lastMail?.subject);
+  check(sql(DB, `SELECT coalesce(target_origin,'') FROM band_tombstones WHERE move='${vmove}'`) === '', 'S91: without the tick the old public pages name no server');
   check(sql(DB, `SELECT count(*) FROM mail_follows WHERE address='fan@voorbeeld.nl'`) === '0' && sql(DB, `SELECT count(*) FROM mail_follow_moved`) === '0', 'V16: the address is deleted on the old server');
   check(sql(NEWDB, `SELECT count(*) FROM mail_follows`) === '0', 'V16: addresses never travel');
 
