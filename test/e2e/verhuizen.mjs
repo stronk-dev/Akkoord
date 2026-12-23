@@ -103,6 +103,7 @@ try {
   await A.until(`return !!document.querySelector('#tConv .cvlist, #tConv [data-c], #tConv .cvempty')||document.body.textContent.includes('Algemeen')`, 8000);
   await sleep(600);
   check(!(await A.ev(`const f=document.querySelector('#tConv .cvf');return !!f&&f.getClientRects().length>0`)), 'old, fenced: Algemeen offers no composer (the band is moving)');
+  check(!(await A.ev(`return [...document.querySelectorAll('[data-help]')].some(b=>b.getClientRects().length&&/eerste bericht/.test(b.textContent))`)), 'old, fenced: no "Schrijf het eerste bericht" either');
   await shots(A, 'oud-overleg', `/b/${slug}/overleg/${alg}`);
 
   // ---------- receive with the verhuiscode on the new server ----------
