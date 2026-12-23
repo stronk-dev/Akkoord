@@ -263,13 +263,14 @@ try {
     await C.age16(); await C.click('#inbA .pri');
     check(await C.until(`return document.getElementById('who')?.textContent.includes('Ruud')`, 9000), 'coach: Ruud is in at once');
     const cme = (await call(C, 'GET', '/api/me')).j;
-    check(cme?.tier === 'invaller' && cme.coach === true && JSON.stringify(cme.may) === '["muziek"]', 'coach: an invaller with the coach label, may muziek only', cme && { tier: cme.tier, coach: cme.coach, may: cme.may });
+    check(cme?.tier === 'invaller' && cme.coach === true && JSON.stringify(cme.may) === '["muziek","lesbrief"]', 'coach: an invaller with the coach label, may muziek and lesbrief', cme && { tier: cme.tier, coach: cme.coach, may: cme.may });
     for (const w of [390, 1440]) {
       await C.size(w, w === 390 ? 844 : 900);
       await C.go('/liedjes/' + song.id);
       check(await C.until(`return document.getElementById('vSongs').textContent.includes('vlinderkoorts')`), 'coach: reads the lyrics at ' + w);
       await C.go('/setlijsten/' + sl.id);
       check(await C.until(`return location.pathname.includes('/setlijsten/')&&document.body.innerText.includes('Zomertour')`), 'coach: reads the setlist at ' + w);
+      check(await C.until(`return !!document.querySelector('#vSets.active #lOptions [data-a=lesbrief]')`), 'coach: the set offers Lesbrief (a coach makes one) at ' + w);
       await C.go('/vandaag');
       check(await C.until(`return document.body.dataset.ready==='1'&&!!document.querySelector('#vToday.active .tkop')`), 'coach: Vandaag opens at ' + w);
       await C.go('/band');

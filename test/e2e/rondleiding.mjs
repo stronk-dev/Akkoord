@@ -47,9 +47,9 @@ async function step(p, idx, n, total, lang, width) {
 }
 // The ring is around the control: fully, or (a control taller than the room)
 // across its width from its top down to the card or the edge of the screen.
-const ringAround = (p, sel) => p.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect();
+const ringAround = (p, sel) => p.until(`const rings=[...document.querySelectorAll('#appTour .tourRing')].filter(x=>!x.hidden);if(!rings.length)return false;return rings.some(r=>{const a=r.getBoundingClientRect();
   const els=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.getClientRects().length);
-  return els.length>0&&els.every(e=>{const b=e.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&(b.top>=a.top-1||a.top<=70)&&(b.bottom<=a.bottom+1||a.height>=60)})`, 6000);
+  return els.length>0&&els.every(e=>{const b=e.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&(b.top>=a.top-1||a.top<=70)&&(b.bottom<=a.bottom+1||a.height>=60)})})`, 6000);
 // A chapter ends: its examples go, and a view that still held one loads the page anew (F11).
 // Do what ends it, then wait for that reload (or 5 s without one) before reading the page.
 async function leaving(p, act) {

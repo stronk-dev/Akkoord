@@ -513,9 +513,12 @@ persona at 390 in light and 1440 in dark): the founder of an empty band in
 *Zo werkt Akkoord* (then *Liedjes erin*, *De band erin*, *Plannen*, *De set
 en het podium*, *Opnemen en terugluisteren*); a new lid of a full band in
 *Plannen*; a lid of a band with fewer than five songs in *Zo werkt
-Akkoord*, then *Samen kiezen*; a stand-in in *Invallen* only; a coach in *De
-set en het podium*, then *Opnemen en terugluisteren* (never *Invallen*: a
-coach has no leerlijst); aanhang in *Aanhang*; the quiet member taps
+Akkoord*, then *Samen kiezen*; a stand-in in *Invallen* only (its last step
+names Ik → Invalwerk, where the fee is kept); a coach in *Coachen* (their
+bands in the tile Coaching, the band's set, a remark on a take with
+*Opmerking hier*, tried on the screen, and the lesbrief, which a lid makes
+under the set's Meer), then *De set en het podium* and *Opnemen en
+terugluisteren* (never *Invallen*: a coach has no leerlijst); aanhang in *Aanhang*; the quiet member taps
 *Alleen het hoognodige* and is in *Het hoognodige* at once; without a band
 *Zonder band* or *Een avond organiseren* start straight from the line; an
 admin without a band reaches *Een server beheren*. *Jij en je account* ends
@@ -524,6 +527,10 @@ on the laptop says *Verder met de rondleiding: …* and resumes at that step.
 Where a chapter asks *Kom je?* (*Plannen*, *Het hoognodige*) it follows the
 answer's one home: the date page's Kom je? line opens the day sheet, and the
 answer is given there.
+In *Overleg* the step about topics and proposals lets the person try *Ja*
+on a suggested song (the example Lantaarn in an empty band; Ja · Nee ·
+Maakt niet uit), shown and never sent; a change proposal (*Voorstel met
+deadline*) has no vote, so the card names it instead: one *nee* stops it.
 A chapter stands on the real screens. Each step puts a ring around the real
 control and a card beside it: at the bottom of a phone (at most 45 % of the
 screen, at the top when the ring is in the lower half, never over the ring),
@@ -4841,7 +4848,7 @@ opened once.
   route is Band → Leden → Bandregels.
 - *Begin hier per role* (F16, built 22 Dec 2026; replaces the first-week
   and first-30-days lists of U79 and E57). One tile per band on Vandaag,
-  headed *Begin hier · oprichter*, *· lid*, *· invaller* or *· aanhang*, with
+  headed *Begin hier · oprichter*, *· lid*, *· invaller*, *· coach* or *· aanhang*, with
   "3 van 6" and a thin bar under it. There is no term: the list stays until
   every row is done or the person hides it. Every row is derived from the
   band's own state and ticks itself off when the thing is done, wherever it
@@ -4851,8 +4858,9 @@ opened once.
   - founder: *Zet jullie liedjes erin* (five songs), *Nodig je band uit*
     (someone joined), *Zet je eigen instrumenten*, *Plan de eerste
     repetitie*, *Maak de eerste setlijst*, *Neem een repetitie op*;
-  - lid: *Zeg of je komt: repetitie wo 23 dec* (to the day sheet's *Kom
-    je?*), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
+  - lid: *Zeg of je komt: repetitie wo 23 dec* (a tap opens the day sheet
+    over Vandaag, on that date, as Straks's *Kom je?* line does: Kom je? is
+    answered only there, I09; another band's row opens it in that band), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
     dec terug*, *Zet je eigen instrumenten*, *Zet een liedje op je
     werklijst*, *Zorg dat je er altijd in komt* (a second way in);
   - lid in a band with fewer than five songs when they joined: *Zet er een
@@ -4863,6 +4871,11 @@ opened once.
   - invaller: *Zeg of je komt*, *Bekijk wat je moet leren* (with a
     leerlijst), *Bekijk het draaiboek* (the next gig's page), *Zorg dat je er
     weer in komt*;
+  - coach (F21): *Open de bands die je coacht* (done once every coached band
+    was opened), *Lees de set voor di 22 dec* (the next rehearsal's set,
+    while there is one), *Reageer op een take of stuur een lesbrief* (a
+    remark on a recording, or a Lesbrief made); *Hoe?* starts Coachen
+    (chapter 19);
   - aanhang: *Zeg of je komt: optreden …* (a public or aanhang gig), *Luister
     wat de band met je deelt* (when it shares), *Krijg een seintje bij een
     nieuw optreden*.
@@ -6835,8 +6848,23 @@ which place: `helppure.ts`).
   place the explanation is open; the account remembers it (`help_seen`), so
   another device does not show it again. Accounts that existed before it
   landed have the setting off and see only the button.
-- **Then only *Hoe werkt dit?*** (44 px, right-aligned under the place's
-  head) opens it again; *Begrepen* folds it.
+- **Then only *Hoe werkt dit?*** opens it again; *Begrepen* folds it. Where
+  the closed button stands is one rule for every place (F22, 23 Dec 2026):
+  1. **In the place's head**, as the last item of its head row: an icon-only
+     44 × 44 px button (the info line icon, the name as its label and tip),
+     the same at every width and in both themes.
+  2. **Only when it fits there**: the head's title keeps its lines, no
+     control moves to a new line (a desk head of 32–36 px controls may grow
+     to the button's 44 px, nothing more) and the button overlaps nothing. Measured on the real page per width (`help.ts`
+     `fits()`); a failing fit removes it again.
+  3. **Otherwise in the place's ⋯ / Meer menu** (`.objhead .objmore`, the
+     object pages), as its last item.
+  4. **Otherwise not on the page**: never a row of its own between the head
+     and the content, never wedged between unrelated controls. The place's
+     explanation is still in Hulp, and an empty place keeps its short card.
+  The open explanation (first visit, or after the tap) is the full card under
+  the head, as before. `uitlegkijk.mjs` checks the rule at 390 and 1440 in
+  light and dark for every place.
 - **An empty place** keeps a short card in place of the thin empty line:
   the top line, the real first action (*+ Liedje*, *Nieuwe setlijst*, *Kies
   een liedje*, the first message in Overleg) and *Meer uitleg*. *Laat het

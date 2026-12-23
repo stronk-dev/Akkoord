@@ -32,7 +32,7 @@ const until = (p, mode, place, ms = 8000) => p.until(`const h=document.querySele
 const seen = async p => (await call(p, 'GET', '/api/me/help')).j;
 // Nothing overlaps the box or leaves the screen; on a phone every control is 44 px, on a wide screen the card stays at reading width.
 const layout = p => p.ev(`const h=document.querySelector('main .view.active .helpbox');if(!h)return 'no box';const r=h.getBoundingClientRect(),phone=innerWidth<700;
-  if(r.left<-1||r.right>innerWidth+1)return 'box outside the screen '+Math.round(r.left)+'..'+Math.round(r.right);
+  if(r.left<-1||r.right>innerWidth+1)return 'box outside the screen '+Math.round(r.left)+'..'+Math.round(r.right)+' in '+[h.parentElement,h.parentElement?.parentElement].map(e=>e?(e.id||e.className||e.tagName):'').join(' < ')+' w'+innerWidth;
   if(document.scrollingElement.scrollWidth>innerWidth+1)return 'the page scrolls sideways';
   const card=h.querySelector('.helpcard');if(card&&card.getBoundingClientRect().width>721)return 'card wider than 720: '+card.getBoundingClientRect().width;
   for(const b of h.querySelectorAll('button')){if(!b.getClientRects().length)continue;const q=b.getBoundingClientRect();
@@ -101,11 +101,11 @@ try {
     // once the line is wiped away, the next visit opens it.
     await A.go('/vandaag');
     if (await A.until(`return !!document.querySelector('#vToday.active #tourLine')`, 8000)) {
-      check(await A.until(`const h=document.querySelector('#vToday.active .helpbox');return !!h&&h.dataset.mode==='closed'`, 6000), `${w}: with the tour's line on Vandaag its explanation waits, closed`, await box(A));
+      check(await A.until(`const h=document.querySelector('#vToday.active .helpbox');return !document.querySelector('#vToday.active .helpbox:not([data-mode=closed])')&&(!h||h.dataset.mode==='closed')`, 6000), `${w}: with the tour's line on Vandaag its explanation waits (closed in the head, or only in Hulp)`, await box(A));
       await A.click('#vToday.active #tourLine .tlX');
       await A.until(`return !document.querySelector('#tourLine')`, 6000);
     }
-    for (const [path, id] of [['/vandaag', 'vandaag'], ['/oefenen', 'oefenen'], ['/agenda', 'agenda'], ['/band/leden', 'bandLeden'], ['/band/pot', 'bandPot'], ['/ik/agenda', 'ikAgenda']]) {
+    for (const [path, id] of [['/vandaag', 'vandaag'], ['/oefenen', 'oefenen'], ['/agenda', 'agenda'], ['/band/leden', 'bandLeden'], ['/band/pot', 'bandPot'], ['/ik/agenda', 'ikAgenda'], ['/ik/invalwerk', 'ikInvalwerk']]) {
       if (path === '/vandaag') await A.go('/liedjes'); // a new visit of Vandaag
       await A.go(path);
       const ok = await until(A, 'open', id, 10000);

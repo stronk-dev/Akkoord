@@ -6,6 +6,7 @@ import { t as uiText } from './i18n.ts';
 // every control asks may(rule) (core.ts, re-exported here):
 //   - muziek (lid, invaller): full musical access;
 //   - oefenruimte (lid, invaller): booking a slot in the shared rehearsal room;
+//   - lesbrief (lid, coach): a Lesbrief link of a set for pupils;
 //   - bandnaam, bandagenda, beheer (lid): the band name and logo, the band's
 //     calendar feed, and all other band management.
 // Beyond that this module only shapes the shell:

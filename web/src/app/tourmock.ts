@@ -1,7 +1,9 @@
 // The tour's example layer (I20 design §6, DESIGN §4c-bis). While a chapter
 // runs, an empty place in the band is filled with examples marked Voorbeeld:
-// real first, an example only where the real list is empty, otherwise in a
-// frame of its own above the real list. The examples live only in this
+// real first, an example only where the real list is empty. An example is
+// always drawn by the real view's own renderer (the answer is filled in, the
+// page draws it); the layer adds only its labels (the chip, the strip) and
+// never a frame, panel or screen of its own (F22). The examples live only in this
 // page's memory (one Map), never in localStorage, sessionStorage, IndexedDB,
 // the Cache API or the service worker, and never go to the server:
 // - GET answers are filled in here, between the fetch and the drawing; an
@@ -19,19 +21,26 @@ import { hooks } from './tourbook.ts';
 import { t, locale } from './i18n.ts';
 import { buildMock, EX, EX_BASE, isExampleId, MOCK_NEEDS, type MockNeed, type MockSet } from './tourmockdata.ts';
 import { SONG_TEXTS } from './tourmocksongs.ts';
-import { hooks } from './tourbook.ts';
 
 export type { MockNeed };
 export { MOCK_NEEDS };
 
 /** Mutations a chapter may still send: the tour's own progress (F10, `PUT /api/me/tour`), which holds no example. */
 const ALLOW = [/^\/api\/me\/tour(?:\/|$|\?)/];
-/** Frames a step can ask for when the real list exists but lacks what it shows. */
-export type Frame = 'suggestie';
 
 const layer = new Map<string, unknown>(); // the only place examples live
 let needs = new Set<MockNeed>(), active = false, gen = 0;
-const served = new Set<string>(), real = new Set<string>(), frames = new Set<Frame>(); // a need, or need:place
+/** The band's own songs when the chapter began: examples that point at example songs (a set, a
+ *  worklist, a session, the dates with their set) are only shown in a band without songs, so the
+ *  real view never draws an example beside real songs it cannot resolve (F22). */
+let realSongs = 0;
+/** A band with songs but no takes: the one example take, on no song (its song is not in the band). */
+let looseTake = false;
+/** The example songs were added only for examples that point at them (not asked by the chapter). */
+let autoSongs = false;
+const loose = () => ({ ...mock()!.susannaTake, song: undefined, song_title: undefined, chapters: [] });
+const SONG_REFS = new Set<MockNeed>(['worklist', 'set', 'session', 'events']);
+const served = new Set<string>(), real = new Set<string>(); // a need, or need:place
 let who = '', redraw: (() => Promise<void> | void) | null = null, blockedAt = 0, realAt = 0;
 /** Writes a chapter holds instead of refusing (holdWrites): answered here, kept for its Nu echt. */
 let holding: RegExp[] = [];
@@ -41,7 +50,7 @@ const mock = () => layer.get('set') as MockSet | undefined;
 /** A chapter with examples is running. */
 export const examplesOn = () => active && !!mock();
 /** An example is on screen now (the strip, presence and the write guard read this). */
-export const exampleShown = () => examplesOn() && (served.size > 0 || frames.size > 0);
+export const exampleShown = () => examplesOn() && served.size > 0;
 
 /** A step that lets the person change a real setting in the browser only (11.3): a write
  *  to a path matching re is answered here with its own body, not sent, and kept until the
@@ -54,9 +63,10 @@ export function dropHeld() { held.length = 0; holding = [] }
 
 // ---------- start and end ----------
 /** Start a chapter's examples. The chapter's `mock` list (tourbook.ts) names the gaps it may fill. */
-export function startExamples(list: readonly MockNeed[]) {
+export async function startExamples(list: readonly MockNeed[]) {
   if (!app.me) return;
   endQuiet();
+  realSongs = 0; looseTake = false;
   gen++;
   // A chapter without gaps to fill still runs under the write guard: nothing is saved during a chapter.
   active = true;
@@ -64,11 +74,28 @@ export function startExamples(list: readonly MockNeed[]) {
   who = owner();
   layer.set('set', buildMock(SONG_TEXTS, new Date(), k => t(k), { id: app.me.id, name: t('tourmock.you') },
     iso => new Date(iso + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })));
-  needs = new Set(list.filter(n => MOCK_NEEDS.includes(n)));
+  needs = new Set(list.filter(n => MOCK_NEEDS.includes(n) && !(realSongs && SONG_REFS.has(n))));
   // A worklist, a set, a session or a sheet points only at example songs (§6.5).
   if (['sheet', 'worklist', 'set', 'session', 'events', 'fan'].some(n => needs.has(n as MockNeed))) needs.add('sheet');
+  // A place whose examples point at example songs needs those songs in the band's list (the list is empty then).
+  autoSongs = !list.includes('songs') && ['worklist', 'set', 'session', 'events'].some(n => needs.has(n as MockNeed));
+  if (autoSongs) needs.add('songs');
   css();
   watch();
+  // A band with songs: no example that points at example songs (read once; the chapter waits for it).
+  if (list.some(n => SONG_REFS.has(n))) {
+    const g = gen;
+    try {
+      const r = await fetch('/api/songs?all=1', { credentials: 'same-origin'});
+      const j = r.ok ? await r.json() : [];
+      realSongs = Array.isArray(j) ? j.filter((x: { id: number }) => !isExampleId(x.id)).length : 0;
+    } catch { /* offline: as an empty band */ }
+    if (g !== gen || !realSongs) return;
+    for (const n of SONG_REFS) needs.delete(n);
+    if (!list.includes('songs') && !list.includes('sheet')) { needs.delete('songs'); needs.delete('sheet') }
+    // A take to listen to and remark on (7.3, 19.3) stays possible: one loose example take, in the real take view.
+    if (list.includes('session')) { needs.add('session'); looseTake = true }
+  }
 }
 
 /** End the examples: empty the Map and the shadow storage, then draw the page again from the server.
@@ -83,7 +110,7 @@ export async function endExamples(): Promise<boolean> {
     });
     if (g !== gen) return false; // the next chapter began meanwhile: its examples stay
   }
-  const had = served.size > 0 || frames.size > 0, m = mock();
+  const had = served.size > 0, m = mock();
   // What only an example says (people by role, the venue, the set), in this language.
   const marks = m ? [...m.people.map(p => p.name), t('tourmock.venue'), t('tourmock.setName'), t('tourmock.bio')] : [];
   endQuiet();
@@ -104,19 +131,11 @@ export async function endExamples(): Promise<boolean> {
 }
 
 function endQuiet() {
-  layer.clear(); needs = new Set(); active = false; served.clear(); real.clear(); frames.clear(); shadow.clear(); who = '';
+  layer.clear(); needs = new Set(); active = false; served.clear(); real.clear(); shadow.clear(); who = '';
   observer?.disconnect(); observer = null;
   document.getElementById('vbStrip')?.remove();
-  for (const el of document.querySelectorAll('[data-vb-frame]')) el.remove();
   for (const el of document.querySelectorAll('[data-vb]')) { el.removeAttribute('data-vb'); el.classList.remove('vbrow') }
   for (const el of document.querySelectorAll('.vbchip')) el.remove();
-}
-
-/** Show or take away a frame of examples above a real list (§6.5): never an example row between real rows. */
-export function exampleFrame(kind: Frame, show = true) {
-  if (!examplesOn()) return;
-  if (show) frames.add(kind); else frames.delete(kind);
-  decorate();
 }
 
 // ---------- the network ----------
@@ -124,8 +143,12 @@ const EXAMPLE_ID = new RegExp(`\\b${String(EX_BASE).slice(0, 12)}\\d{4}\\b`);
 const json = (j: unknown, status = 200) => new Response(JSON.stringify(j), { status, headers: { 'Content-Type': 'application/json', 'X-Akkoord-Example': '1' } });
 const apiPath = (p: string) => p.replace(/^\/api\/b\/[a-z0-9-]+\//, '/api/');
 
+// A refused write says so on the strip only when the person just acted: the app's own background
+// writes (seen marks, read receipts) are refused quietly, never a "Niet in de rondleiding" out of nowhere.
+let gestureAt = 0;
+for (const k of ['pointerdown', 'keydown'] as const) addEventListener(k, e => { if (!(e.target as Element | null)?.closest?.('#appTour')) gestureAt = Date.now() }, { capture: true, passive: true });
 function refuse(path: string) {
-  blockedAt = Date.now();
+  if (Date.now() - gestureAt < 1500) blockedAt = Date.now();
   dispatchEvent(new CustomEvent('akkoord-tour-blocked', { detail: { path } }));
   strip();
   return json({ error: t('tourmock.blocked'), tour: true }, 423);
@@ -139,7 +162,18 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
   const take = (n: MockNeed, empty: boolean, filled: () => any, sub = '') => {
     const key = sub ? `${n}:${sub}` : n;
     if (!want(n, key)) return j;
-    if (!empty) { if (served.has(key)) becameReal(key); return j }
+    if (!empty) {
+      if (served.has(key)) becameReal(key);
+      // The band's own dates, set or takes: no example songs beside them either (quietly, F22).
+      if (autoSongs && SONG_REFS.has(n) && needs.has('songs')) {
+        needs.delete('songs');
+        if (served.delete('songs')) {
+          dispatchEvent(new CustomEvent('akkoord-tour-real', { detail: { need: 'songs', place: 'songs' } }));
+          if (!exampleShown() && !real.size) document.getElementById('vbStrip')?.remove();
+        }
+      }
+      return j;
+    }
     served.add(key); return filled();
   };
   const songsShown = () => served.has('songs');
@@ -147,7 +181,7 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
     if (want('songs') && !j.length) return take('songs', true, () => m.infos);
     if (want('songs') && j.length && served.has('songs')) becameReal('songs');
     // A picker on another screen (Oefenen, a set) needs the example songs its examples point at.
-    if (!q.has('all') && (served.has('worklist') || served.has('set') || served.has('session') || served.has('events')) && !songsShown()) return [...j, ...m.infos];
+    if ((!q.has('all') || !j.length) && (served.has('worklist') || served.has('set') || served.has('session') || served.has('events')) && !songsShown()) return [...j, ...m.infos];
     return j;
   }
   if (path === '/api/practice' && j && Array.isArray(j.work)) return take('worklist', !j.work.length, () => ({ ...j, work: m.work }));
@@ -165,14 +199,19 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
     const empty = !j.records.length && !Object.values(j.counts ?? {}).some(Boolean);
     return take(needs.has('session') ? 'session' : 'fan', empty, () => {
       if (!needs.has('session') || q.get('q')) return j;
+      // A band with songs: only the one loose example take, under Jams en losse stukken.
+      if (looseTake) return { ...j, records: q.get('overview') === 'loose' ? [loose()] : [], counts: { songs: 0, whole: 0, loose: 1 } };
       const by: Record<string, unknown[]> = { songs: m.takes, whole: [m.session], loose: [] };
       return { ...j, records: by[q.get('overview') ?? 'songs'] ?? [], counts: { songs: m.takes.length, whole: 1, loose: 0 } };
     });
   }
+  if (path === '/api/recordings' && Array.isArray(j) && looseTake) return take('session', !j.length, () => [loose()]);
+  if (path === '/api/recordings/library' && looseTake) return j;
   if (path === '/api/recordings' && Array.isArray(j)) return take(needs.has('session') ? 'session' : 'fan', !j.length, () => needs.has('session') ? [m.session, ...m.takes] : [m.fanTake]);
   if (path === '/api/recordings/library' && j && Array.isArray(j.rows) && !q.get('q') && q.get('archived') !== 'only' && !+(q.get('offset') ?? 0))
     return take(needs.has('session') ? 'session' : 'fan', !j.rows.length && !j.total, () => needs.has('session') ? { ...j, ...m.library } : j);
-  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.topic], 'threads');
+  // Onderwerpen en voorstellen: the suggestion Lantaarn to vote on (12.3) and the change proposal with a deadline.
+  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.suggestion, m.topic], 'threads');
   if (/^\/api\/convs\/\d+$/.test(path) && j?.conv?.kind === 'channel' && j.conv.scope === 'band' && Array.isArray(j.messages)) {
     return take('talk', !j.messages.length, () => ({ ...j, messages: [...m.messages, m.notice].sort((a, b) => a.created_at - b.created_at).map(x => ({ ...x, conv: j.conv.id })), more: false }), 'channel');
   }
@@ -194,6 +233,12 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
 /** Answers for the example objects themselves (/api/songs/{example id} and the like): never sent. */
 function local(path: string, q: URLSearchParams): Response {
   const m = mock()!;
+  // A date, a set or a recording of the examples only while this chapter shows that place (F22):
+  // in a band with songs, there is no example set or date to open.
+  const off = (n: MockNeed) => !needs.has(n);
+  if (/^\/api\/(planner\/events|agenda)\//.test(path) && off('events') && !(path.includes(String(EX.gig)) && needs.has('fan'))) return json({ error: t('tourmock.blocked'), example: true }, 404);
+  if (/^\/api\/setlists\//.test(path) && off('set') && off('events')) return json({ error: t('tourmock.blocked'), example: true }, 404);
+  if (/^\/api\/recordings\/\d+$/.test(path) && off('session') && off('fan')) return json({ error: t('tourmock.blocked'), example: true }, 404);
   const id = +(EXAMPLE_ID.exec(path)?.[0] ?? q.toString().match(EXAMPLE_ID)?.[0] ?? 0);
   const doc = m.docs.find(d => d.id === id);
   let r: RegExpExecArray | null;
@@ -212,6 +257,8 @@ function local(path: string, q: URLSearchParams): Response {
   if (path === `/api/agenda/${EX.rehearsal}`) return json(m.plan);
   if ((r = /^\/api\/planner\/events\/(\d+)\/needs$/.exec(path))) { const e = [m.rehearsal, m.gig].find(x => x.id === +r![1]); if (e) return json({ ...m.needs, event: e.id, gig: e.kind === 'optreden', day: e.day }) }
   if (path === `/api/planner/events/${EX.gig}/invaller`) return json(m.inval);
+  if (looseTake && path === `/api/recordings/${EX.susannaTake}`) return json(loose());
+  if (looseTake && /^\/api\/recordings\/\d+$/.test(path)) return json({ error: t('tourmock.blocked'), example: true }, 404);
   if ((r = /^\/api\/recordings\/(\d+)$/.exec(path))) { const x = [m.session, ...m.takes, m.fanTake, m.susannaTake].find(y => y.id === +r![1]); if (x) return json(x) }
   // The example evening's own page (chapter 18): its host's view, answered here.
   if (path === `/api/scene/events/${EX.jam}`) return json(m.jamPage);
@@ -345,7 +392,7 @@ function install() {
 }
 const shadow = new Map<string, string | null>();
 
-// ---------- marking: the chip, the hatch, the strip, the frame (§6.3) ----------
+// ---------- marking: the chip, the hatch, the strip (§6.3) ----------
 let observer: MutationObserver | null = null, pending = 0;
 function watch() {
   observer?.disconnect();
@@ -363,9 +410,11 @@ function decorate() {
   try {
     for (const root of document.querySelectorAll<HTMLElement>('.view.active, dialog[open], #insp:not([hidden]), .pop')) {
       for (const el of root.querySelectorAll<HTMLElement>('*')) {
-        if (el.closest('[data-vb-chip], [data-vb-frame] ul') || el.tagName === 'OPTION' || el.tagName === 'INPUT') continue;
+        if (el.closest('[data-vb-chip]') || el.tagName === 'OPTION' || el.tagName === 'INPUT') continue;
         if (![...el.attributes].some(a => EXAMPLE_ID.test(a.value))) continue;
-        mark(el.closest<HTMLElement>(ROW) ?? el);
+        // Only a row gets the label: a loose element (a graph's label, a count) is covered by the page's label.
+        const row = el.closest<HTMLElement>(ROW);
+        if (row) mark(row);
       }
       // A whole page about an example (its sheet, its date, its session), or a place whose
       // examples carry no id of their own (the stage plot): the chip beside the page's title.
@@ -373,32 +422,24 @@ function decorate() {
       // A chip in a hidden pane of the same view (Band's Pot while Podiumplan shows) does not count.
       const seen = [...root.querySelectorAll<HTMLElement>('[data-vb-chip]')].some(c => c.getClientRects().length);
       if (root.matches('.view.active') && (EXAMPLE_ID.test(location.pathname) && !seen || place && !seen)) {
-        const h = [...root.querySelectorAll<HTMLElement>('h1, h2, h3')].find(x => x.getClientRects().length);
-        if (h && !h.querySelector('[data-vb-chip]')) { h.insertAdjacentHTML('beforeend', ' ' + chip()); h.dataset.vb = '1' }
+        // In an object page's head the label stands beside the title, never inside it (a short title would collide).
+        const id = [...root.querySelectorAll<HTMLElement>('.objhead .objidentity')].find(x => x.getClientRects().length);
+        const h = id ? null : [...root.querySelectorAll<HTMLElement>('h1, h2, h3')].find(x => x.getClientRects().length);
+        if (id && !id.querySelector('[data-vb-chip]')) id.insertAdjacentHTML('beforeend', chip());
+        else if (h && !h.querySelector('[data-vb-chip]')) { h.insertAdjacentHTML('beforeend', ' ' + chip()); h.dataset.vb = '1' }
       }
     }
-    frame();
   } finally { observer?.observe(document.body, { childList: true, subtree: true }) }
 }
 function mark(row: HTMLElement) {
   if (row.dataset.vb) return;
   row.dataset.vb = '1';
   row.classList.add('vbrow');
-  const at = row.querySelector<HTMLElement>('b, strong, h3, h4, .title') ?? row;
+  // Beside the row's title, never inside its date block (the agenda's day number is a <b> too).
+  const dateish = (e: Element) => !!e.closest('[class*=date],[class*=day],[class*=dag],time,.tkday') && e.closest('[class*=date],[class*=day],[class*=dag],time,.tkday') !== row;
+  const at = ['.title, h3, h4', 'strong', 'b'].map(q => [...row.querySelectorAll<HTMLElement>(q)].find(e => !dateish(e))).find(Boolean) ?? row;
   if (!row.querySelector('[data-vb-chip]')) at.insertAdjacentHTML('beforeend', ' ' + chip());
 }
-function frame() {
-  const list = document.getElementById('sList');
-  const need = frames.has('suggestie') && !!list && !served.has('songs') && document.getElementById('vSongs')?.classList.contains('active');
-  const cur = document.querySelector<HTMLElement>('[data-vb-frame="suggestie"]');
-  if (!need) { cur?.remove(); return }
-  if (cur?.isConnected && list!.firstElementChild === cur) return;
-  cur?.remove();
-  const s = mock()!.suggestion;
-  list!.insertAdjacentHTML('afterbegin', `<section class="vbframe" data-vb-frame="suggestie" aria-label="${t('tourmock.chip')}"><h3>${t('tourmock.chip')}</h3>
-    <ul><li class="vbrow" data-vb="1"><button data-k="b${EX.lantaarn}"><b>Lantaarn ${chip()}</b><span class="small">${t('tourmock.suggestedBy', { name: t('tourmock.guitarist') })} · ${t('tourmock.voteUntil', { day: dayName(s.vote_until) })}</span></button></li></ul></section>`);
-}
-const dayName = (iso: string) => new Date(iso + 'T12:00').toLocaleDateString(locale(), { weekday: 'long' });
 
 /** The strip on top while a chapter shows examples (§6.3.1); it also says when a write was refused or the real list arrived. */
 function strip() {
@@ -422,13 +463,10 @@ function css() {
   styled = true;
   const s = document.createElement('style');
   s.id = 'vbCss';
-  // The chip: a dotted border and grey letters (§6.3.2); the hatch at 4 % (§6.3.3); the frame (§6.3.4).
+  // The chip: a dotted border and grey letters (§6.3.2); the hatch at 4 % (§6.3.3).
   s.textContent = `
-.vbchip{display:inline-block;margin-left:6px;padding:0 6px;border:1px dashed var(--mut);border-radius:999px;color:var(--mut);font-size:12px;font-weight:600;line-height:18px;vertical-align:middle;white-space:nowrap}
+.vbchip{display:inline-block;margin-left:6px;padding:0 6px;border:1px dashed var(--mut);border-radius:999px;color:var(--mut);font-size:12px;font-weight:600;line-height:18px;vertical-align:middle;white-space:nowrap!important;flex:none;overflow-wrap:normal;word-break:normal}
 .vbrow{background-image:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 4%,transparent) 0 1px,transparent 1px 8px)}
-.vbframe{margin:8px 0 12px;padding:6px 10px 2px;border:1px dashed var(--mut);border-radius:10px}
-.vbframe h3{margin:2px 0 4px;font-size:13px;color:var(--mut);text-transform:none}
-.vbframe ul{margin:0;padding:0;list-style:none}
 #vbStrip{position:sticky;top:0;z-index:30;padding:8px 14px;background:var(--card);border-bottom:1px dashed var(--mut);color:var(--ink);font-size:14px;line-height:1.35}
 /* On a desk the shell is a grid (rail and page): the strip floats over the page's foot instead of taking a cell of the rail. */
 @media(min-width:701px){#vbStrip{position:fixed;top:auto;left:100px;bottom:12px;max-width:min(440px,calc(100vw - 120px));z-index:960;border:1px dashed var(--mut);border-radius:10px;box-shadow:0 6px 20px #0002;pointer-events:none}body:has(#stage:not([hidden])) #vbStrip{display:none}}
@@ -469,6 +507,5 @@ export function initTourMock(route: () => Promise<void> | void) {
     const d = (e as CustomEvent).detail ?? {};
     if (Array.isArray(d.start)) startExamples(d.start);
     else if (d.end) void endExamples();
-    else if (d.frame) exampleFrame(d.frame, d.show !== false);
   });
 }

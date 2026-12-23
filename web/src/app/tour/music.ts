@@ -13,7 +13,8 @@ import { api, app, nav } from '../core.ts';
 import { anchors, hooks } from '../tourbook.ts';
 import { EX } from '../tourmockdata.ts';
 
-export const MUSIC = new Set(['liedjes', 'liedblad', 'oefenen', 'kiezen', 'set', 'opnemen']);
+// Coachen (19) stands on a set and a take too.
+export const MUSIC = new Set(['liedjes', 'liedblad', 'oefenen', 'kiezen', 'set', 'opnemen', 'coachen']);
 
 interface Picks { song: number; along: number; suggestion: number; set: number; take: number; songs: number }
 /** The objects the chapter's steps stand on, chosen when it begins. */
@@ -42,10 +43,11 @@ hooks.begin.push(async c => {
   pick.along = ex ? EX.kortjakje : pick.song;
   // A suggestion: the band's own when there is one, else the example (the page of an example is
   // answered by the layer, never by the server, beside the band's real list).
-  pick.suggestion = songs.find(s => s.status === 'suggestie' && !isExample(s.id))?.id ?? (c.mock?.length ? EX.lantaarn : 0);
+  pick.suggestion = songs.find(s => s.status === 'suggestie' && !isExample(s.id))?.id ?? (c.mock?.length && ex ? EX.lantaarn : 0);
+  // (A band with songs but no suggestion opens no example page beside its real songs, F22.)
   // A set with songs (Podium needs one); an empty set of the band only when it has no other.
-  if (c.id === 'set') { const sets = await list<Row & { items?: unknown[] }>('/api/setlists'); pick.set = (sets.find(s => s.items?.length) ?? sets[0])?.id ?? 0 }
-  if (c.id === 'opnemen') {
+  if (c.id === 'set' || c.id === 'coachen') { const sets = await list<Row & { items?: unknown[] }>('/api/setlists'); pick.set = (sets.find(s => s.items?.length) ?? sets[0])?.id ?? 0 }
+  if (c.id === 'opnemen' || c.id === 'coachen') {
     const recs = await list<Row>('/api/recordings');
     // The take that plays (7.3, 7.4): Oh Susanna among the examples, else the band's own first take or session.
     pick.take = recs.some(r => isExample(r.id)) ? EX.susannaTake : recs.find(r => r.take)?.id ?? recs[0]?.id ?? 0;
@@ -118,15 +120,17 @@ anchors['sheet-more'] = () => first('#vSongs.active .objhead .objmore', '#vSongs
 anchors['worklist'] = () => first('#vPrac.active #prLijst ul', '#vPrac.active #prLijst');
 anchors['trainer'] = () => first('#vPrac.active [data-tab=wissels]');
 anchors['tune'] = () => first('#vPrac.active #prTune');
-// Kiezen: the suggestion in the list (the band's own, an example row, or the frame above a real list).
+// Kiezen: the suggestion in the list (the band's own, or the example row in an empty band);
+// a band with songs but no suggestion: + Liedje, where Voorstellen aan de band is.
 anchors['suggestion'] = () => {
   const row = [...document.querySelectorAll<HTMLElement>('#vSongs.active #sList .stw[data-st=suggestie]')].map(s => s.closest<HTMLElement>('button, li')).find(shown);
-  return row ? [row] : first('#vSongs.active [data-vb-frame=suggestie] li');
+  return row ? [row] : first('#vSongs.active #sAdd');
 };
 anchors['vote'] = () => first('#vSongs.active #sKiezen .kzvote');
 anchors['decide'] = () => first('#vSongs.active #sKiezen .kzcard');
 // Setlijsten.
-anchors['set-row'] = () => first('#vSets.active #lList [data-id]', '#vSets.active [data-id]');
+// No set yet (a band with songs gets no example set, F22): Nieuwe setlijst on the real, empty page.
+anchors['set-row'] = () => first('#vSets.active #lList [data-id]', '#vSets.active [data-id]', '#vSets.active #lNew');
 anchors['set-key'] = () => first('#vSets.active .slotKey[data-a=keyopen]');
 anchors['set-stage'] = () => first('#vSets.active [data-a=playall]');
 anchors['set-more'] = () => first('#vSets.active .objhead .objmore', '#vSets.active [data-a=options]');

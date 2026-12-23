@@ -8,10 +8,16 @@
 //   - Kees joins a band with one song: Begin hier · lid, with Zet er een liedje
 //     in, of stel er een voor; Stel een datum voor is left out (Anna planned
 //     one) and does not count.
+//   - Zeg of je komt (I09: Kom je? lives only on the day sheet): the row opens
+//     the day sheet over Vandaag, as Straks's Kom je? line does.
 //   - Niet meer tonen with Ongedaan maken; hidden again, and on his second
 //     device the list stays away. Hulp (/hulp, F18) brings it back.
 //   - Hoe? on a row starts that row's chapter of the tour (F18 wires it).
 //   - Ivo, invaller: Zorg dat je er weer in komt. As aanhang: Krijg een seintje.
+//   - Ivo as coach (F21, design I20 §8.8): Begin hier · coach with the bands
+//     he coaches (done once opened), and Reageer op een take of stuur een
+//     lesbrief, each with Hoe? (chapter 19). The set row is left out without
+//     a rehearsal set. Making a Lesbrief ticks the last row off: Klaar.
 // usage: node test/e2e/beginhier.mjs <baseURL> <founder invite> <member invite> <member invite> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -81,6 +87,16 @@ try {
   check(k && !k.rows.includes('begin_date') && k.count === `0 van ${k.rows.length}` && k.rows.includes('recovery') && k.rows.includes('roles'),
     'Stel een datum voor is left out once Anna planned one, and does not count', k);
   if (SHOTS) await K.shot(`${SHOTS}/beginhier-lid-390.png`);
+  // Zeg of je komt: Anna's rehearsal asks his answer. Kom je? has one home, the day sheet (I09):
+  // the row opens it over Vandaag, on that rehearsal, and asks nothing itself.
+  check(k?.rows.includes('begin_planner') && /Zeg of je komt/.test(k.text), 'Kees: the row Zeg of je komt for Anna’s rehearsal', k?.rows);
+  check(await K.ev(`const r=document.querySelector('#jdBegin a[data-kind=begin_planner]')?.closest('.bgrow');return !!r&&!r.querySelector('[data-ans],[data-kom-ans]')`), 'the row has no answer buttons of its own');
+  await K.click('#jdBegin a[data-kind=begin_planner]');
+  check(await K.until(`return !!document.querySelector('#insp:not([hidden]) #inspB .plkom [data-ans="kan"]')&&location.pathname.endsWith('/vandaag')&&!!document.querySelector('#vToday.active')`, 8000),
+    'Zeg of je komt opens the day sheet over Vandaag, with Kom je? on top', await K.ev(`return [location.pathname, !!document.querySelector('#inspB .plkom')]`));
+  if (SHOTS) await K.shot(`${SHOTS}/beginhier-kom-390.png`);
+  await K.click('#inspX');
+  await K.until(`return !!document.querySelector('#insp[hidden]')||!document.querySelector('#insp')`, 4000);
 
   // Niet meer tonen, Ongedaan maken.
   const hide = async p => {
@@ -129,5 +145,21 @@ try {
   i = await I.until(`return document.querySelector('#vToday.active #jdBegin[data-list=aanhang] .bgcount')`, 10000) && await list(I);
   check(i?.kind === 'aanhang' && i.rows.includes('begin_notify') && /Krijg een seintje bij een nieuw optreden/.test(i.text),
     'aanhang: Begin hier with Krijg een seintje bij een nieuw optreden', i);
+
+  // ---- Ivo as coach (F21) ----
+  sql(`UPDATE members SET tier='invaller', coach=1 WHERE display_name='Ivo'`);
+  await today(I);
+  i = await I.until(`return document.querySelector('#vToday.active #jdBegin[data-list=coach] .bgcount')`, 10000) && await list(I);
+  check(i?.kind === 'coach' && i.head === 'Begin hier · coach' && i.rows.join() === 'coach_react,coach_bands+' && i.count === '1 van 2' &&
+    /Reageer op een take of stuur een lesbrief/.test(i.text) && /Open de bands die je coacht/.test(i.text) && i.small === 0 && !i.wide,
+    'coach: Begin hier · coach, the bands opened, the set row left out without a rehearsal set', i);
+  check(await I.ev(`return document.querySelector('#jdBegin a[data-kind=coach_react]')?.parentElement.querySelector('[data-how]')?.dataset.how==='19'`),
+    'coach: Hoe? on the open row starts chapter 19 (Coachen)');
+  const sets = await call(I, 'GET', '/api/setlists');
+  const set = (sets.j?.items ?? sets.j ?? [])[0];
+  check((await call(I, 'POST', `/api/setlists/${set?.id}/lesbrief`, {})).status === 201, 'the coach makes a Lesbrief of the band’s set');
+  await today(I);
+  i = await I.until(`return document.querySelector('#vToday.active #jdBegin[data-list=coach] .bgcount')`, 10000) && await list(I);
+  check(i?.count === '2 van 2' && /Klaar/.test(i.text), 'the Lesbrief ticks the last row off: Klaar', i);
   finish();
 } catch (e) { finish(e) }

@@ -6,7 +6,7 @@
 // a row when the tour (F10) or the place's own Hoe werkt dit? (F17) is there,
 // and Niet meer tonen in the tile's ⋯ menu, with Ongedaan maken. Hulp shows
 // what was hidden (beginHidden) and brings it back.
-import { api, esc, menu, undoToast, toast } from './core.ts';
+import { api, band as tabBand, esc, menu, undoToast, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { t, tn } from './i18n.ts';
 import { dayText, eventName } from './firstday.ts';
@@ -36,7 +36,7 @@ function howTo(chapter: number, place: string, href: string) {
 
 // ---- the words (one key each, so every language says the same) ----
 const ROLE: Record<string, string> = {
-  founder: 'begin.roleFounder', lid: 'begin.roleLid', lid_few: 'begin.roleLid', invaller: 'begin.roleInvaller',
+  founder: 'begin.roleFounder', lid: 'begin.roleLid', lid_few: 'begin.roleLid', invaller: 'begin.roleInvaller', coach: 'begin.roleCoach',
   aanhang: 'begin.roleAanhang', host: 'begin.roleHost', noband: 'begin.roleNoband',
 };
 /** Title and hint per kind of row that has no facts of its own. */
@@ -51,6 +51,7 @@ const ROW: Record<string, [string, string]> = {
   host_share: ['begin.hostShare', 'begin.hostShareHint'], host_list: ['begin.hostList', 'begin.hostListHint'],
   noband_card: ['begin.card', 'begin.cardHint'], noband_scene: ['begin.scene', 'begin.sceneHint'],
   noband_join: ['begin.join', 'begin.joinHint'],
+  coach_bands: ['begin.coachBands', 'begin.coachBandsHint'], coach_react: ['begin.coachReact', 'begin.coachReactHint'],
 };
 /** The row's title and hint in the person's language, from its kind and
  *  facts (never from the server's Dutch); list: the list's kind. */
@@ -68,6 +69,9 @@ export function beginText(r: BeginRow, list = ''): { title: string; hint: string
     case 'begin_take':
       if (!d.day) return { title: t('begin.take'), hint: t('rail.opnames') };
       return { title: t(d.kind === 'repetitie' ? 'begin.takeReh' : gig ? 'begin.takeGig' : 'begin.takeOther', { day }), hint: t('rail.opnames') + ' · ' + day };
+    case 'coach_set':
+      if (!d.day) return { title: t('begin.coachSet'), hint: t('rail.setlijsten') };
+      return { title: t('begin.coachSetFor', { day }), hint: [d.name ?? '', d.n ? tn('firstday.song', d.n) : ''].filter(Boolean).join(' · ') };
     case 'begin_add': return { title: t('begin.add'), hint: d.n ? tn('begin.addHint', d.n) : t('begin.addEmpty') };
     case 'begin_learn': return { title: t('begin.learn'), hint: d.n ? tn('begin.learnHint', d.n) : t('begin.learnKey') };
     case 'begin_rsvp': return { title: day ? t('begin.rsvpOn', { day }) : t('begin.answer'), hint: t('begin.rsvpHint') };
@@ -90,7 +94,10 @@ function rowHtml(r: BeginRow, list: string): string {
   const { title, hint } = beginText(r, list);
   const how = !r.done && r.chapter && hasHowTo()
     ? `<button type="button" class="sm bghow" data-how="${r.chapter}" data-place="${esc(r.place ?? '')}" data-href="${esc(r.href)}" aria-label="${esc(t('begin.how') + ': ' + title)}">${esc(t('begin.how'))}</button>` : '';
-  return `<div class="jdrow trow bgrow${r.done ? ' done' : ''}"><a class="rl" href="${esc(r.href)}" data-kind="${esc(r.kind)}"${r.done ? ' data-done' : ''}>
+  // Zeg of je komt: Kom je? lives only on the day sheet (I09); the row opens it on that date (bindBegin).
+  const ev = r.kind === 'begin_planner' && !r.done && r.details?.day ? +(/[?&]event=(\d+)/.exec(r.href)?.[1] ?? 0) : 0;
+  const kom = ev ? ` data-kom="${ev}" data-day="${esc(r.details!.day!)}"` : '';
+  return `<div class="jdrow trow bgrow${r.done ? ' done' : ''}"><a class="rl" href="${esc(r.href)}" data-kind="${esc(r.kind)}"${r.done ? ' data-done' : ''}${kom}>
     <span class="ri">${icon(r.done ? 'check' : r.icon)}</span><span class="rt"><b>${esc(title)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span>
     ${r.done ? `<span class="sr">${esc(t('begin.doneRow'))}</span>` : ''}</a>${how}</div>`;
 }
@@ -121,6 +128,14 @@ export function bindBegin(root: ParentNode, redraw: () => void) {
   bindHow(root);
   root.querySelectorAll<HTMLElement>('.bghier').forEach(box => {
     const kind = box.dataset.list!, slug = box.dataset.slug ?? '', band = box.dataset.band ?? '';
+    // Zeg of je komt: the day sheet over Vandaag in this band, as Straks's Kom je? line (today.ts #tKom); another band's opens there.
+    box.querySelectorAll<HTMLAnchorElement>('a[data-kom]').forEach(a => a.onclick = e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      const id = +a.dataset.kom!, day = a.dataset.day!;
+      if (!slug || slug === tabBand()) void import('./planner.ts').then(m => m.openKomSheet(id, day));
+      else void import('./bands.ts').then(m => m.switchTo(slug, a.getAttribute('href')!));
+    });
     const more = box.querySelector<HTMLButtonElement>('[data-begin-menu]');
     if (more) more.onclick = () => menu(more, [{ label: t('begin.hide'), icon: 'x', run: () => void hide(kind, slug, band, redraw) }], t('begin.menu'), 'end');
   });

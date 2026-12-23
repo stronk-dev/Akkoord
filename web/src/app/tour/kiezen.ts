@@ -1,11 +1,10 @@
 // Chapter 5 · Samen kiezen (I20 design §3): proposing a song, listening and reacting,
-// and a person who decides. The band's own suggestion when there is one; else the
-// example Lantaarn, in a frame of its own above a real list (§6.5).
-import { api } from '../core.ts';
-import { exampleFrame } from '../tourmock.ts';
-import { hooks, register } from '../tourbook.ts';
+// and a person who decides. The band's own suggestion when there is one; in an empty
+// band the example Lantaarn in the real list. A band with songs but no suggestion
+// sees + Liedje, where Voorstellen aan de band is (the layer never draws a list of
+// its own above the real one, F22); the example's own page is the real song page.
+import { register } from '../tourbook.ts';
 import { t } from '../i18n.ts';
-import { EX } from '../tourmockdata.ts';
 import { forget, pick, tapped } from './music.ts';
 
 register({
@@ -24,11 +23,4 @@ register({
       vars: () => ({ uitzoeken: t('songs.stUitzoeken') }) },
   ],
   end: { label: 'tour.kiezenReal', run: () => { void import('../kiezen.ts').then(m => m.proposeSong()) } },
-});
-
-// A band with songs but no suggestion: the example suggestion in its frame above the real list.
-hooks.begin.push(async c => {
-  if (c.id !== 'kiezen' || pick.suggestion !== EX.lantaarn) return;
-  const r = await api<{ id: number }[]>('GET', '/api/songs', undefined, true);
-  if (r.ok && r.j.length && !r.j.some(s => s.id === EX.lantaarn)) exampleFrame('suggestie');
 });

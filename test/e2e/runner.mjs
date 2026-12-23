@@ -43,6 +43,10 @@ const JOBS = {
   rondleidingmuziek: { est: 300, setup: c => [c.newBand('Leegmuziek'), c.newBand('Volmuziek')] },
   rondleidingband: { est: 60, setup: c => [c.newBand('Leegband'), c.newBand('Volband')] },
   rondleidingbuiten: { est: 60, setup: c => [c.newBand('Polderband'), c.direct(1)] },
+  // The tour shows only the real app (F22): an empty band walks every chapter; a band with three songs walks Samen kiezen.
+  rondleidingecht: { est: 420, timeout: 1500, setup: c => [c.newBand('Leegecht'), c.newBand('Volecht')] },
+  // Hoe werkt dit? in one consistent spot per place (F22): every place at 390 and 1440, light and dark.
+  uitlegkijk: { est: 240, timeout: 1200, setup: c => [c.newBand('Kijkband')] },
   // The tour per role (F15): a founder and five others (stand-in, lid, aanhang, one without a band, an admin without a band).
   rondleidingrollen: { est: 90, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   // Begin hier per role (UX §4ad): Anna founds, Kees joins as lid, Ivo becomes invaller then aanhang (by sqlite3).
