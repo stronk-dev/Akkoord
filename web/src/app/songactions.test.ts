@@ -102,3 +102,17 @@ test('song and recording labels refresh on language changes while source values 
     }
   } finally { useLanguage('nl', null) }
 });
+
+test('a read-only band (S38): the row and page menus keep reading, playing and sharing, never a change', () => {
+  const row = songGroups('row', { lid: true, plays: playsFrom(['gitaar']), status: 'suggestie', readonly: true });
+  assert.deepEqual(ids(row), [
+    'play: stage print',
+    'prepare: sources roles',
+    'practise: along train tune',
+    'share: link',
+    'manage: versions',
+  ]);
+  const page = songGroups('page', { lid: true, plays: playsFrom(['zang']), readonly: true }).flatMap(g => [...g.acts, ...g.more].map(a => a.id));
+  for (const id of page) assert.ok(!['ink', 'lyrics', 'del', 'setlist', 'tags', 'learn', 'practice', 'scat', 'copyto'].includes(id), id);
+  assert.ok(page.includes('print') && page.includes('link'));
+});
