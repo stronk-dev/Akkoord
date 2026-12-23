@@ -35,6 +35,8 @@ const network = async (p, offline) => {
   const probe = `try{await fetch('/healthz?'+Math.random(),{cache:'no-store'});await fetch('/api/pad/today',{method:'POST',headers:{'X-Akkoord':'1'}});return ${!offline}}catch{return ${offline}&&!navigator.onLine}`;
   if (!await p.until(probe, 8000)) throw new Error('network ' + (offline ? 'off' : 'on') + ': the page still ' + (offline ? 'reaches' : 'misses') + ' the server');
 };
+const menuLabels = p => p.until(`const m=document.querySelector('.pop [role=menu],.pop[role=menu]');return !!m&&[...document.querySelectorAll('.pop [role=menuitem]')].map(i=>i.textContent.replace(/\\s+/g,' ').trim())`);
+const closeMenu = p => p.ev(`document.querySelector('.pop [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`).then(() => p.until(`return !document.querySelector('.pop [role=menuitem]')`));
 // The lines still in this device's queues (every band, every member).
 const queued = p => p.ev(`return Object.keys(localStorage).filter(k=>k.startsWith('akkoord.pad.queue.')).flatMap(k=>JSON.parse(localStorage.getItem(k)||'[]').map(x=>x.body))`);
 
@@ -247,6 +249,11 @@ try {
   await A.click('.objhead .objpad');
   check(await A.until(`return !document.getElementById('pad').hidden&&document.querySelector('.objhead .objpad').getAttribute('aria-expanded')==='true'`), '390 object page: one tap opens the sheet');
   await A.ev(`document.querySelector('#pad .padX').click()`);
+  // S52: during the evening the object ⋯ offers this evening's Kladblok.
+  await A.click('.objhead .objmore');
+  const during = await menuLabels(A);
+  check(Array.isArray(during) && during.some(l => l.startsWith('Kladblok') && l.includes('De avond van nu')), '390 object ⋯ during the evening: Kladblok, de avond van nu', during);
+  await closeMenu(A);
   await A.size(1440, 900);
 
   // ---- a second band: its own kladblok, nothing of the first ----
@@ -261,6 +268,25 @@ try {
   await write(A, 'koperkapel: mondstukken mee');
   await A.until(`const l=${lineWith('mondstukken')};return !!l&&!l.textContent.includes('nog niet verstuurd')`);
   await A.ev(`document.querySelector('#pad .padX').click()`);
+  // S52: no appointment in this band, so a song's ⋯ offers no Kladblok (nobody starts a loose
+  // evening from a song at home); the account menu still has the loose evening (I14).
+  const kSong = (await api(A, 'POST', '/api/b/koperkapel/songs', { body: 'Title: Koperwals\n\n[Couplet]\nC G\n' })).j?.id;
+  await A.size(390, 844);
+  await A.go(`/b/koperkapel/liedjes/${kSong}`);
+  await A.until(`return document.querySelector('.view.active .objhead .objmore')?.offsetWidth>0`, 10000);
+  await A.click('.view.active .objhead .objmore');
+  const home = await menuLabels(A);
+  await shot(A, 'song-menu-home-390');
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await shot(A, 'song-menu-home-390-dark');
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
+  check(Array.isArray(home) && home.length > 0 && !home.some(l => l.startsWith('Kladblok')), '390 song ⋯ without an evening: no Kladblok', home);
+  await closeMenu(A);
+  await A.size(1440, 900);
+  await A.click('#whoBtn');
+  const acct = await menuLabels(A);
+  check(Array.isArray(acct) && acct.some(l => l.startsWith('Kladblok') && l.includes('losse avond')), 'the account menu keeps Kladblok: a loose evening of today', acct);
+  await closeMenu(A);
   await A.go(`/b/${first}/vandaag`);
   await A.until(`return document.getElementById('padBtn')?.offsetWidth>0`);
   await A.click('#padBtn');

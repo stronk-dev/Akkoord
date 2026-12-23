@@ -205,3 +205,13 @@ test('a quiet tile never fills the space under the master while a tile that is n
   const d = layout(ws, 'desk'), at = (id: string) => d.find(p => p.id === id)!;
   assert.ok(at('takes').r >= at('todo').r, describe(d).join(' | '));
 });
+
+test('Nu live as the master on a phone takes the height its content needs, so Straks follows in view (S60)', () => {
+  const ws: TileIn[] = [
+    { id: 'live', u: 1, b: 1, d: 0, r: -1, fill: 'rows', snug: true },
+    { id: 'straks', u: 1, b: 2, d: 0, r: 0, mine: true, px: 238 },
+  ];
+  assert.deepEqual(describe(layout(ws, 'phone')), ['live c1+4 r1+2 m', 'straks c1+4 r3+2 m']);
+  // Without snug the master keeps the four rows of Nu.
+  assert.deepEqual(describe(layout(ws.map(w => ({ ...w, snug: undefined })), 'phone')), ['live c1+4 r1+4 xl', 'straks c1+4 r5+2 m']);
+});

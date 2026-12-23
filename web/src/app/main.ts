@@ -577,6 +577,14 @@ function start() {
     if (a && h && !a.hasAttribute('download') && !a.hasAttribute('data-band-link')) { const p = pagePath(h); if (p !== h) a.setAttribute('href', p) }
   };
   for (const t of ['pointerdown', 'focusin', 'contextmenu', 'auxclick']) document.addEventListener(t, fixHref, true);
+  // A pen touched this device (persona audit 23 Dec): from then on Ik → Instellingen shows the Pen rows (ik.ts).
+  const penSeen = (e: PointerEvent) => {
+    if (e.pointerType !== 'pen') return;
+    try { localStorage.setItem('akkoord.pen', '1') } catch { /* private mode: the rows stay hidden */ }
+    document.removeEventListener('pointerdown', penSeen, true);
+    dispatchEvent(new Event('akkoord-pen'));
+  };
+  if (!localStorage.getItem('akkoord.pen')) document.addEventListener('pointerdown', penSeen, true);
   addEventListener('popstate', async e => {
     const restore = e.isTrusted ? returning() : null;
     await route();

@@ -75,3 +75,18 @@ export const trunc = sel => `const root=document.querySelector(${JSON.stringify(
     }
   }
   return out`;
+
+/** Whole words (S56): every visible word inside `sel` sits on one line. A
+ * column too narrow for its text may wrap between words, never inside one
+ * ("ingevoer|d"). Returns the broken words with their box's width. */
+export const brokenWords = sel => `const root=document.querySelector(${JSON.stringify(sel)});if(!root)return ['no '+${JSON.stringify(sel)}];
+  const out=[],w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+  while((n=w.nextNode())){
+    const el=n.parentElement;if(!el||!el.getClientRects().length||el.closest('[hidden],svg,[data-trunc]'))continue;
+    for(const m of n.textContent.matchAll(/\\S+/g)){
+      const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);
+      const tops=new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top)));
+      if(tops.size>1)out.push(m[0]+' in '+(el.id||el.className||el.tagName)+' ('+Math.round(el.getBoundingClientRect().width)+'px)');
+    }
+  }
+  return out`;

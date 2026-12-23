@@ -140,12 +140,16 @@ try {
   await A.click('.pf-blocks button:nth-child(2)');
   const at = async n => Math.abs(await A.ev('return recAudio.currentTime') - n) < .25;
   check(await at(22), 'chapter click crosses the skipped four seconds');
-  await button('b5'); check(await at(13), '−5 follows line time');
+  // One skip pair, ±15 (the leader, 23 Dec); ← keeps its 5 s step.
+  check(await A.ev(`return !document.querySelector('#recNow [data-n=b5],#recNow [data-n=f5]')`), 'Vergroten: one skip pair, ±15');
+  await A.ev(`document.activeElement?.blur()`);
+  for (const type of ['rawKeyDown', 'keyUp']) await A.send('Input.dispatchKeyEvent', { type, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
+  check(await at(13), '← −5 follows line time');
   await button('f15'); check(await at(32), '+15 follows line time');
   await button('next'); check(await at(40), 'next chapter');
   await button('prev'); check(await at(22), 'previous chapter');
   await A.click('.pf-points button:nth-child(2)'); check(await at(29), 'comment seeks in the recording');
-  await button('ab'); await button('f5'); await button('ab');
+  await button('ab'); await button('f15'); await button('ab');
   check(await A.ev(`return !!document.querySelector('#recNow [data-n=abx].on')`), 'two taps set A and B');
   await button('abx');
   const rect = await A.ev(`const b=document.querySelector('.np-wave').getBoundingClientRect();return [b.x,b.y+b.height/2,b.width]`);

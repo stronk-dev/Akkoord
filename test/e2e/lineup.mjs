@@ -77,8 +77,10 @@ try {
     const seen=e=>log.push([e.target.id||e.target.nodeName,row0.getBoundingClientRect().top,!!document.querySelector('.pop.ctx')]);addEventListener('scroll',seen,true);
     box.hidden=false;const d=document.createElement('div');d.id='lateGrow';d.style.height='240px';box.append(d);${frames};${frames};removeEventListener('scroll',seen,true);
     const row=document.querySelector('#bLeden [data-mid="${sid}"]');
-    return {anchored:v.scrollTop-before,at0,top:row.getBoundingClientRect().top,same:row===row0,log,menu:!!document.querySelector('.pop.ctx')}`);
-  check(grown.menu && grown.anchored > 0, 'late panel: a panel growing above the row keeps its menu open', grown);
+    return {anchored:v.scrollTop-before,focus:document.activeElement?.id||document.activeElement?.className||document.activeElement?.nodeName,wacht:getComputedStyle(document.getElementById('wacht')).display,vtop:Math.round(v.getBoundingClientRect().top),btop:Math.round(box.getBoundingClientRect().top),at0,top:row.getBoundingClientRect().top,same:row===row0,log,menu:!!document.querySelector('.pop.ctx')}`);
+  // S50: Leden opens with Wacht op jullie and the members, so the panel may grow in view (the person sees it);
+  // scroll anchoring keeps the row only for a panel above the view. Either way the menu stays.
+  check(grown.menu && (grown.anchored > 0 || grown.btop >= grown.vtop), 'late panel: a panel growing above the row keeps its menu open', grown);
   await A.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.getElementById('lateGrow')?.remove();${frames}`);
   check(await A.ev(`return !document.querySelector('.pop.ctx')`), 'late panel: Escape closes the row menu');
   await A.ev(rowMenu);

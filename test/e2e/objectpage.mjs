@@ -63,7 +63,10 @@ const SONG = `const shown=e=>{if(!e)return false;const r=e.getBoundingClientRect
   const sheetTop=Math.round(Math.max(pg.getBoundingClientRect().top,topH));
   const sideways=[...song.querySelectorAll('*')].filter(e=>!pg.contains(e)&&shown(e)&&/auto|scroll/.test(getComputedStyle(e).overflowX)&&e.scrollWidth>e.clientWidth+1).map(e=>(e.id||e.className)+' '+e.clientWidth+'/'+e.scrollWidth);
   const controls=[...song.querySelectorAll('button,a,select,input')].filter(e=>shown(e)&&!pg.contains(e)&&e.getBoundingClientRect().bottom<=sheetTop&&e.getBoundingClientRect().top>=0).length;
-  return {w:innerWidth,h:innerHeight,topH,barTop,backs,sheetTop,controls,
+  // The song's last take (S53): one line under the buttons when the band has one; Bram at home wants it there.
+  const lt=document.getElementById('sLastTake'),ltr=shown(lt)?lt.getBoundingClientRect():null;
+  const lastTake=ltr?Math.round(ltr.height+parseFloat(getComputedStyle(lt).marginTop)):0;
+  return {w:innerWidth,h:innerHeight,topH,barTop,backs,sheetTop,controls,lastTake,
     contentShare:Math.round(100*Math.max(0,barTop-sheetTop)/innerHeight),
     objhead:shown(oh)?Math.round(oh.getBoundingClientRect().height):0,
     title:(shown(ot)?ot:document.getElementById('sTitle')).textContent.trim(),chip,podium,sideways,
@@ -202,7 +205,8 @@ try {
     check(s.chip && /Instuderen|Klaar|Uitzoeken|Suggestie/.test(s.chip.text) && s.chip.row, `${w}: song: the status chip shares the header row with the title`, s.chip);
     check(s.podium && s.podium.h >= 40 && s.podium.bottom <= s.barTop, `${w}: song: Podium is a big visible action`, s.podium);
     check(!s.sideways.length && !s.pageX, `${w}: song: nothing scrolls sideways`, s);
-    check(s.sheetTop <= 160 && s.contentShare >= 70, `${w}: song: the sheet starts high (content ${s.contentShare}%)`, s);
+    // The budget holds for the head itself; the last-take line (S53) adds its own height, no more.
+    check(s.sheetTop <= 160 + s.lastTake && s.contentShare >= 70 - Math.ceil(100 * s.lastTake / s.h) && s.lastTake <= 52, `${w}: song: the sheet starts high (content ${s.contentShare}%, last take ${s.lastTake}px)`, s);
     // The status chip opens the status choice.
     await A.click('.view.active .objhead [data-objchip]');
     check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitemradio]').length===5&&/Oefenen|Klaar|Uitzoeken|Suggestie/.test(m.querySelector('[aria-checked=true]')?.textContent)`), `${w}: song: the status chip opens the four steps and Niet meer as a sheet, the current one marked`);
@@ -258,19 +262,17 @@ try {
     await A.click('#sfPanel [data-fa=close]');
     await A.until(`return document.getElementById('sfPanel').hidden`);
     await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').scrollIntoView({block:'center'})`);
-    // The status word's hit area reaches 44 px: a point 7 px below it still lands on it.
-    const stw = await A.ev(`const s=[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw'),r=s.getBoundingClientRect();
-      const at=d=>{const e=document.elementFromPoint(r.left+r.width/2,r.bottom+d);return e?(s.contains(e)?'stw':e.tagName+'.'+e.className):'none'};
-      return {h:Math.round(r.height),bottom:Math.round(r.bottom),at4:at(4),at6:at(6),pos:getComputedStyle(s).position,z:getComputedStyle(s).zIndex,before:getComputedStyle(s,'::before').inset}`);
-    check(stw.h >= 32 && stw.at4 === 'stw', `${w}: Liedjes: the row's status word is a 32 px chip with a larger hit area`, stw);
+    // S53: the row's status word is a quiet label (the status works itself out); the row's ⋯ opens the sheet with Status first.
+    const stw = await A.ev(`const s=[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw'),cs=getComputedStyle(s);
+      return {border:cs.borderTopWidth,bg:cs.backgroundColor,after:getComputedStyle(s,'::after').content}`);
+    check(stw.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(stw.bg) && (stw.after === 'none' || stw.after === 'normal'), `${w}: Liedjes: the row's status word is a quiet label, no chip or caret`, stw);
     await A.ev(`const list=document.querySelector('#sList');
-      [...list.querySelectorAll('li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').click();
-      // Deliver the outstanding scroll after menu listeners are active.
+      const li=[...list.querySelectorAll('li')].find(l=>/Zomerregen/.test(l.textContent));li.querySelector('[data-song-menu]').click();
       await new Promise(resolve=>setTimeout(resolve,0));
       list.dispatchEvent(new Event('scroll'))`);
-    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===5&&!!m.querySelector('[aria-current=true]')&&!document.querySelector('#vSongs').classList.contains('has-song')`), `${w}: Liedjes: the row's status word opens the status sheet (the song stays closed)`, await A.ev(`const m=document.querySelector('.pop[role=menu]');return {pop:!!m,sheet:!!m?.classList.contains('sheet'),items:m?.querySelectorAll('[role=menuitem]').length,cur:!!m?.querySelector('[aria-current=true]'),song:document.querySelector('#vSongs').classList.contains('has-song'),path:location.pathname}`));
-    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-    await A.until(`return !document.querySelector('.pop.sheet')`);
+    check(await A.until(`const m=document.querySelector('.pop[role=menu]');if(!m)return false;const items=[...m.querySelectorAll('[role=menuitem]')].slice(0,5).map(b=>b.textContent.trim());return /^Suggestie/.test(items[0])&&/^Klaar/.test(items[3])&&!!m.querySelector('[aria-current=true]')&&!document.querySelector('#vSongs').classList.contains('has-song')`), `${w}: Liedjes: the row's ⋯ opens with the status first (the song stays closed)`, await A.ev(`const m=document.querySelector('.pop[role=menu]');return m?[...m.querySelectorAll('[role=menuitem]')].slice(0,6).map(b=>b.textContent.trim()):null`));
+    await A.ev(`document.querySelector('.pop [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await A.until(`return !document.querySelector('.pop[role=menu]')`);
     if (w === 390) await shot(A, 'liedjes-390');
     // U93: Grepen, a tool of Oefenen, has the object header with back to Oefenen.
     await A.go('/oefenen');

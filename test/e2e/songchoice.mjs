@@ -77,10 +77,13 @@ export async function songChoice({a, b, add, action, shots}) {
   await sheet(a, 'Zeewind');
   await a.click('#sStage');
   check(await a.until("return !stage.hidden&&stage.textContent.includes('Zeewind')"), 'podium: Lars opens Zeewind on Podium');
-  check(await a.ev('return stageShare.offsetWidth>0&&!stageShare.disabled'), 'podium: Deel dit nummer is in view at desk width (one tap)');
-  check(await a.ev("const x=stageX.getBoundingClientRect(),s=stageShare.getBoundingClientRect();return stageStrip.scrollWidth<=stageStrip.clientWidth+1&&x.right<=innerWidth&&s.right<=x.left+1&&s.left>=0"), 'podium: the strip still fits at 1440 with the share button', await a.ev('return [stageStrip.scrollWidth,stageStrip.clientWidth]'));
+  // S51: at a desk too, Deel dit nummer waits under Meer (two taps), as on a phone; the bar keeps what a glance between songs needs.
+  check(await a.ev('return !stageShare.offsetWidth&&stageMore.offsetWidth>0'), 'podium: at desk width Deel dit nummer is under Meer, not in the bar (S51)');
+  await a.click('#stageMore');
+  check(await a.until("return stageShare.offsetWidth>0&&!stageShare.disabled&&stageShare.textContent.includes('Deel dit nummer')&&document.getElementById('stageDesk').matches(':popover-open')"), 'podium: Meer → Deel dit nummer at desk width (two taps)');
   if (shots) await a.shot(shots + '/songchoice-podium-1440.png');
   await a.click('#stageShare');
+  check(await a.until("return !document.getElementById('stageDesk').matches(':popover-open')"), 'podium: the desk menu closes after sharing');
   check(await b.until("return stageQ.textContent.startsWith('2/2')&&stage.textContent.includes('Zeewind')"), 'podium: the set on the phone moves to that song', await b.ev('return [stageQ.textContent,stage.hidden]'));
   check(await toastHas(a, 'staat open bij Pien'), 'podium: the sharer reads who it reached in the stage bar');
   check(await mode(a) !== 'lead' && await mode(b) !== 'follow', 'podium: still no session after sharing from Podium');

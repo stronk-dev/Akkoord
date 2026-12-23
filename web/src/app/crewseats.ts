@@ -15,6 +15,8 @@ export const seatInvite = () => location.hash.startsWith('#crew-seat=');
 export const seatOnly = () => !['lid','aanhang','invaller'].includes(app.me?.tier ?? 'lid');
 export const seatRoles = ['welcome','door','merch','photo','sound','house','close'];
 const rights = () => `<p class="small">${t('crewSeat.rights')}</p>`;
+/** The same rights told to a lid in Band → Leden (persona audit 23 Dec): what a standing crew member sees. */
+const rightsLid = () => `<p class="small">${t('crewSeat.rightsLid')}</p>`;
 const remove = (s:Seat,leave=false) => modal({
   title:t(leave?'crewSeat.leave':'crewSeat.remove'),icon:'warn',
   note:t('crewSeat.ends',{name:esc(leave?s.band:s.name||crewRole(s.role)),n:s.jobs?.length??0}),
@@ -36,7 +38,7 @@ export async function manageSeats(root:HTMLElement|null) {
       return;
     }
     const seats = r.j.seats??[];
-    root.innerHTML = rights()+`<div class="crewActions">
+    root.innerHTML = rightsLid()+`<div class="crewActions">
       <select aria-label="${esc(t('myCrew.task'))}">${seatRoles.map(role=>`<option value="${role}">${esc(crewRole(role))}</option>`).join('')}</select>
       <button class="sm" data-seat-action="invite">${t('crewSeat.invite')}</button></div>
       <div role="status">${esc(message)}</div>

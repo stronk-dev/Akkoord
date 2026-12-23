@@ -525,7 +525,8 @@ try {
   await A.click('#sInfo');
   const menu = await A.ev(`return {groups:[...document.querySelectorAll('.pop .ctxh')].map(e=>e.textContent).join(','), acts:[...document.querySelectorAll('.pop [data-a]')].map(b=>b.dataset.a)}`);
   check(await A.ev(`return document.querySelector('.pop [data-a=link]')?.textContent.includes('Link naar dit liedje')`), 'a song link is distinct from a recording link');
-  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','setlist','versions','merge','del','practice','train'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along','kant','fill'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
+  // S53: Samenvoegen met… sits under Beheren (no heading), so a desk has no Samen group; one Naar een andere band.
+  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Versies,Delen' && ['sources','setlist','versions','merge','del','practice','train','otherband'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along','kant','fill','copyto','space'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
     'Liedacties groups each action once and leaves out the visible row', menu);
   await A.click('.pop [data-a=sources]');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);
@@ -588,10 +589,10 @@ try {
   await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Klaar')).click()`);
   check(await A.until(`return (await (await fetch('/api/songs/${other}')).json()).status==='klaar'`), 'row menu: Klaar in one tap');
   check(await A.until(`return document.querySelector('#sList [data-k="b${other}"] .stw')?.dataset.st==='klaar' && location.pathname.endsWith('/liedjes/${id}')`), 'row menu: the row says Klaar and the open song stays open');
-  // The status word on the row is a shortcut too: tap it, pick Instuderen, then back to Klaar.
-  await A.click(`#sList [data-k="b${other}"] .stw`);
+  // The status word on the row is a quiet label (S53); the row's ⋯ starts with the status: pick Instuderen, then back to Klaar.
+  await A.click(`#sList [data-song-menu="${other}"]`);
   // Klaar was picked by hand: after the five statuses the menu says so and offers Weer vanzelf (P0-24).
-  check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]:not([data-a])')];return b.length===5&&b.at(-1).textContent.startsWith('Niet meer')&&b.find(x=>x.classList.contains('on'))?.textContent.startsWith('Klaar')&&/^Met de hand gezet/.test(document.querySelector('.pop.ctx .ctxi .mi-l')?.textContent||'')&&!!document.querySelector('.pop.ctx [data-a=status-auto]')`), 'row status word: a menu of the five statuses (Niet meer last), Klaar ticked, then by hand and Weer vanzelf');
+  check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]:not([data-a])')].slice(0,5);return b.length===5&&b.at(-1).textContent.startsWith('Niet meer')&&b.find(x=>x.classList.contains('on'))?.textContent.startsWith('Klaar')&&/^Met de hand gezet/.test(document.querySelector('.pop.ctx .ctxi .mi-l')?.textContent||'')&&!!document.querySelector('.pop.ctx [data-a=status-auto]')`), 'row status word: a menu of the five statuses (Niet meer last), Klaar ticked, then by hand and Weer vanzelf');
   await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Instuderen')).click()`);
   check(await A.until(`return (await (await fetch('/api/songs/${other}')).json()).status==='oefenen' && location.pathname.endsWith('/liedjes/${id}')`), 'row status word: Instuderen in one tap, the open song stays');
   await A.until(`return document.querySelector('#sList [data-k="b${other}"] .stw')?.dataset.st==='oefenen'`);

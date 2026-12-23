@@ -37,6 +37,7 @@ func (s *server) prikRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/planner/rounds/{id}/personal", s.auth(s.personalRoundLink))
 	mux.Handle("POST /api/planner/rounds/{id}/stop", s.auth(s.stopRound))
 	mux.Handle("POST /api/planner/rounds/{id}/choose", s.auth(s.chooseRound))
+	mux.Handle("POST /api/planner/rounds/{id}/narrow", s.auth(s.narrowRound))
 	mux.HandleFunc("GET /prik/{token}", limits.limit(s.prikPage))
 	mux.HandleFunc("POST /prik/{token}", limits.limit(s.prikTap))
 	s.groupLinkRoutes(mux, limits) // G22: a date's and a vote's group link (groepslink.go)
@@ -242,6 +243,34 @@ func (s *server) chooseRound(w http.ResponseWriter, r *http.Request) {
 	}
 	s.roundChanged(r, member(r).Workspace.ID)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// narrowRound: Opnieuw delen (G19). keep: the round's date ids that are
+// shared again; the others leave the round. Answers stay in the planner.
+// Returns the round as it is now, for the re-paste.
+func (s *server) narrowRound(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Keep []int64 `json:"keep"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	m := member(r)
+	if err := s.st.NarrowRound(r.Context(), m, id, in.Keep); err != nil {
+		roundErr(w, err)
+		return
+	}
+	g, err := s.st.RoundOf(r.Context(), m, id)
+	if err != nil {
+		roundErr(w, err)
+		return
+	}
+	s.roundChanged(r, m.Workspace.ID)
+	writeJSON(w, http.StatusOK, s.roundOut(r, g))
 }
 
 // ---------- the group link ----------

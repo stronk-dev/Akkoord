@@ -16,7 +16,7 @@ test('the row menu starts with status, then Spelen, the loop steps, share and ma
     'play: stage setlist print',
     'prepare: edit sources fill roles',
     'practise: along practice learn train tune',
-    'share: link',
+    'share: link otherband',
     'manage: tags merge versions',
   ]);
 });
@@ -58,10 +58,10 @@ test('Liedacties leaves out what the song page shows elsewhere; lid-only items f
     'play: setlist print played',
     'prepare: sources ink mynotes lyrics',
     'practise: practice tune',
-    'together: talk merge',
+    'together: talk',
     'versions: versions',
-    'share: link copyto scat space toband chordpro',
-    'manage: tags del',
+    'share: link otherband toband scat chordpro',
+    'manage: tags merge del',
   ]);
 });
 
@@ -115,4 +115,15 @@ test('a read-only band (S38): the row and page menus keep reading, playing and s
   const page = songGroups('page', { lid: true, plays: playsFrom(['zang']), readonly: true }).flatMap(g => [...g.acts, ...g.more].map(a => a.id));
   for (const id of page) assert.ok(!['ink', 'lyrics', 'del', 'setlist', 'tags', 'learn', 'practice', 'scat', 'copyto'].includes(id), id);
   assert.ok(page.includes('print') && page.includes('link'));
+});
+
+test('S53: one way to another band, Samenvoegen under Beheren', () => {
+  const page = songGroups('page', { lid: true, plays: playsFrom(['gitaar']), has: id => id !== 'toband' });
+  const all = page.flatMap(g => [...g.acts, ...g.more].map(a => a.id));
+  assert.equal(all.filter(id => ['otherband', 'copyto', 'space', 'toband'].includes(id)).join(), 'otherband');
+  assert.equal(page.find(g => g.id === 'together')!.acts.map(a => a.id).join(), 'talk');
+  assert.deepEqual(page.find(g => g.id === 'manage')!.acts.map(a => a.id), ['tags', 'merge', 'del']);
+  // A song only on this device: Naar de band, nothing else to another band.
+  const local = songGroups('page', { lid: false, plays: playsFrom([]), has: id => id === 'toband' || id === 'print' });
+  assert.deepEqual(local.flatMap(g => g.acts.map(a => a.id)), ['print', 'toband']);
 });

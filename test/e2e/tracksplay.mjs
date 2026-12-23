@@ -200,10 +200,10 @@ try {
       if(px[(y*c.width+x)*4+3]>140){hits++;break}
     }return hits>c.width/20`;
   if(ff)check(await A.until(realPeaks,8000),'uploaded original paints actual audio peaks on the practice timeline');
-  await tap('#dkAB [data-n=ab]');await tap('#recNow [data-n=f5]');await tap('#dkAB [data-n=ab]');
+  await tap('#dkAB [data-n=ab]');await tap('#recNow [data-n=f15]');await tap('#dkAB [data-n=ab]');
   check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'&&!recNow.querySelector('.np-loop').hidden`),'A–B loops the selected range on the practice waveform');
   await tap('#dkSec');
-  await tap('#recNow [data-n=b5]');
+  await tap('#recNow [data-n=b15]');
   for(const [w,h] of [[1440,900],[1024,768],[390,844]]){
     await A.size(w,h); await sleep(220);
     check(await A.ev(`return [recNow,dkPlay,dkMin,dkSrc,dkRate,dkCount].every(e=>{ const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1 })`),'expanded practice controls fit at '+w);
@@ -274,8 +274,14 @@ try {
   check(await A.until(`return recNow.hidden&&!recMini.hidden&&!plAudio.paused&&plAudio===testSource&&recMini.textContent.includes('Instrumentaal')`),'folding Meespelen preserves the source and shows the shared mini');
   await A.click('#recMini [data-m=play]');
   check(await A.until('return plAudio.paused'),'mini pauses the practice track');
+  // One skip size in every recording player (the leader, 23 Dec: "Alleen ±15"), the mini too.
+  const t0=await A.ev('return plAudio.currentTime');
+  check(await A.ev(`const b=recMini.querySelector('[data-m=back]'),f=recMini.querySelector('[data-m=fwd]');return /15/.test(b?.getAttribute('aria-label')||'')&&/15/.test(f?.getAttribute('aria-label')||'')`),'mini: its skip pair is ±15');
   await A.click('#recMini [data-m=fwd]');
-  check(await A.until('return plAudio.currentTime>=5'),'mini seeks the same clock');
+  check(await A.until(`return Math.abs(plAudio.currentTime-Math.min(${t0}+15,plAudio.duration))<0.6`),'mini seeks the same clock, 15 s',[t0,await A.ev('return plAudio.currentTime')]);
+  await A.click('#recMini [data-m=back]');
+  check(await A.until(`return Math.abs(plAudio.currentTime-${t0})<0.6`),'mini −15 s returns to the same place',[t0,await A.ev('return plAudio.currentTime')]);
+  await A.ev('plAudio.currentTime=5'); // a place inside the first section that full-screen must keep
   const views=[[1440,900],[1024,768],[390,844]];
   for(const [w,h] of views){
     await A.size(w,h); await sleep(120);

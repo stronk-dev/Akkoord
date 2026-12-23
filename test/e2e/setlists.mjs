@@ -15,6 +15,12 @@
 // Duur: counts as an estimate that says so, the header has the evening (sets,
 // music, the evening with its breaks), a move or a medley changes the sums at
 // once, and Vul aan tot works on the last set's target.
+// The set and its appointment (S52, core persona audit proposals 6 and 17):
+// the set shows the appointment it belongs to as one link at 1440 and 390
+// (no own date or place fields, no Naam, datum en plaats); a set without one
+// shows its old date and place and offers Aan afspraak koppelen (at the desk,
+// in ⋯ on a phone); a set changed by someone else says once what changed
+// since this device last showed it, never for your own edits.
 // usage: node test/e2e/setlists.mjs <base> <invite> (screenshots: E2E_SHOTS)
 import { page, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2), SHOTS = process.env.E2E_SHOTS;
@@ -222,6 +228,90 @@ try {
   check(over.length === 3 && /^Medley · Hollandse medley: Zomerregen · B · 100 bpm → Lantaarn · D · 104 bpm → Nachtbus · E · 96 bpm$/.test(over[1]), 'brief: the personal brief lists the medley in one line with each song\'s key', over);
   check(await O.ev(`return [...document.querySelectorAll('section.song h3')].map(h=>h.textContent.split('.')[0]).join()==='1,2,2,2,3'&&document.querySelectorAll('section.song .medley').length===3&&!/la la la/.test(document.body.textContent)&&document.documentElement.scrollWidth<=390`), 'brief: its songs share the slot number, say Medley n van 3, and carry no lyrics', await O.ev(`return [...document.querySelectorAll('section.song h3')].map(h=>h.textContent)`));
   if (SHOTS) await O.shot(`${SHOTS}/setlists-brief-390.png`);
+
+  // ---------- S52: the set and its appointment; what changed since your last look ----------
+  const ymdIn = n => ymd(new Date(Date.now() + n * 864e5));
+  const zat = (await A.ev(req('POST', '/api/setlists', { name: 'Zaterdag', date: ymdIn(30), place: 'Oud Café', items: [{ song: ids.Kade }, { song: ids.Zomerregen }] }))).j;
+  const kelder = (await A.ev(req('POST', '/api/planner/events', { day: ymdIn(9), part: 'avond', kind: 'optreden', start: '21:00', place: 'De Kelder' }))).j;
+  check(zat?.id && kelder?.id, 'S52 seed: a set with an old date and place, a gig without a set', { zat, kelder });
+  const both = async (p, name) => {
+    await shot(p, name);
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await shot(p, name + '-dark');
+    await p.send('Emulation.setEmulatedMedia', { features: [] });
+  };
+  // Before anything is linked: the set at 390 as the reader sees it.
+  await A.size(390, 844);
+  await A.go('/setlijsten/' + zat.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===2`);
+  await both(A, 'gig-start-390');
+  const sheetLabels = async p => {
+    await p.click('.view.active .objhead .objmore');
+    const l = await p.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`);
+    await p.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await p.until(`return !document.querySelector('.pop.sheet')`);
+    return l;
+  };
+  await A.size(1440, 900);
+  await A.go('/setlijsten/' + zat.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===2`);
+  const none = await A.ev(`const g=document.getElementById('lGig'),b=g?.querySelector('[data-a=linkgig]');return {date:!!document.getElementById('lDate'),place:!!document.getElementById('lPlace'),old:g?.textContent.includes('Oud Café'),btn:!!b&&b.offsetWidth>0&&/Aan afspraak koppelen/.test(b.textContent)}`);
+  check(!none.date && !none.place && none.old && none.btn, '1440: no date or place fields; the old place stays readable with Aan afspraak koppelen', none);
+  await both(A, 'gig-none-1440');
+  await A.click('#lGig [data-a=linkgig]');
+  const rows = await A.until(`const d=document.querySelector('dialog.choose[open]');return !!d&&[...d.querySelectorAll('[data-choice]')].map(b=>b.textContent.replace(/\\s+/g,' ').trim())`);
+  check(Array.isArray(rows) && rows.some(r => /^Optreden .*21:00 · De Kelder/.test(r)), '1440: the picker lists the coming appointments in words', rows);
+  await shot(A, 'gig-pick-1440');
+  await A.click(`dialog.choose [data-choice="${kelder.id}"]`);
+  check(await A.until(`const a=document.querySelector('a#lGig');return !!a&&/^Optreden .* · 21:00 · De Kelder$/.test(a.textContent.trim())&&a.getAttribute('href')==='/afspraak/${kelder.id}'`), '1440: the set now links to "Optreden … · 21:00 · De Kelder"', await A.ev(`return document.getElementById('lGig')?.outerHTML`));
+  check((await A.ev(req('GET', `/api/planner/events/${kelder.id}`))).j.setlist === zat.id, 'the appointment holds the set (one home: the planner)');
+  check((await A.ev(req('GET', `/api/setlists/${zat.id}`))).j.place === 'Oud Café', "the set's old place is kept as data");
+  await both(A, 'gig-linked-1440');
+  // 390: the link on top of the read view, a finger wide; ⋯ renames, no Naam, datum en plaats.
+  await A.size(390, 844);
+  await A.go('/setlijsten/' + zat.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===2`);
+  const ph = await A.ev(`const a=document.querySelector('a#lGig');a?.scrollIntoView({block:'center'});const r=a?.getBoundingClientRect(),l=document.querySelector('#lItems li[data-i="1"]').getBoundingClientRect(),hit=r&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {shown:!!a&&r.width>0,h:Math.round(r?.height??0),below:!!r&&r.top>=l.bottom-1,hit:!!hit&&a.contains(hit),text:a?.textContent.trim(),sideways:document.documentElement.scrollWidth-innerWidth,sub:document.querySelector('.view.active .objhead .objsub')?.textContent}`);
+  check(ph.shown && ph.h >= 44 && ph.below && ph.hit && ph.sideways <= 0 && /De Kelder/.test(ph.text), '390: the appointment as a link under the order, 44 px high, reachable', ph);
+  check(/21:00 · De Kelder · 2 liedjes/.test(ph.sub) && !/Oud Café/.test(ph.sub), "390: the header line names the appointment's day, time and place", ph.sub);
+  await A.ev(`document.querySelector('#vSets .setl').scrollTop=0;scrollTo(0,0)`);
+  await both(A, 'gig-390');
+  let labels = await sheetLabels(A);
+  check(labels.includes('Naam wijzigen') && !labels.some(l => /datum en plaats/.test(l)) && !labels.includes('Aan afspraak koppelen'), '390 ⋯: Naam wijzigen, no Naam, datum en plaats; nothing to link (already linked)', labels);
+  await A.click('a#lGig');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/afspraak/${kelder.id}'`, 8000), '390: one tap opens the appointment');
+  // Changed since your last look: this device saw the set (above); a bandmate adds a song and moves a key.
+  const cur2 = (await A.ev(req('GET', `/api/setlists/${zat.id}`))).j;
+  check((await A.ev(req('PUT', `/api/setlists/${zat.id}`, { name: cur2.name, date: cur2.date, place: cur2.place, items: [{ song: ids.Kade, transpose: 2 }, { song: ids.Zomerregen }, { song: ids.Lantaarn }], rev: cur2.rev }))).status === 200, 'a bandmate changes the set (another key, a new song)');
+  await A.go('/setlijsten/' + zat.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===3`);
+  const ch = await A.until(`const p=document.querySelector('#lMain .lchanged');if(!p)return false;const r=p.getBoundingClientRect(),f=document.querySelector('#lItems li[data-i="0"]').getBoundingClientRect();return {text:p.textContent.replace(/\\s+/g,' ').trim(),above:r.bottom<=f.top+1,w:r.width}`);
+  check(ch && /^Sinds je vorige keer: nr 3 nieuw: Lantaarn · nr 1 Kade in een andere toonsoort$/.test(ch.text) && ch.above, '390: "Sinds je vorige keer: nr 3 nieuw: Lantaarn · nr 1 Kade in een andere toonsoort" above the order', ch);
+  await both(A, 'changed-390');
+  await A.go('/setlijsten/' + zat.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===3`);
+  await sleep(400);
+  check(await A.ev(`return !document.querySelector('#lMain .lchanged')`), 'the next look: the line is gone (seen once)');
+  // Own edits never show as changed.
+  await A.size(1440, 900);
+  await A.go('/setlijsten/' + zat.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===3`);
+  await openRow(A, 0);
+  await A.click('#lItems li[data-i="0"] [data-a=mvdn]');
+  await settle(A);
+  await A.go('/setlijsten/' + zat.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===3`);
+  await sleep(400);
+  check(await A.ev(`return !document.querySelector('#lMain .lchanged')&&document.querySelector('#lItems li[data-i="0"] .t b').textContent==='Zomerregen'`), 'my own move does not show as changed');
+  // A set without an appointment on a phone: reading never edits, so the offer is in ⋯.
+  const leeg = (await A.ev(req('POST', '/api/setlists', { name: 'Repetitielijst', items: [{ song: ids.Slotlied }] }))).j;
+  await A.size(390, 844);
+  await A.go('/setlijsten/' + leeg.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===1`);
+  check(await A.ev(`const b=document.querySelector('[data-a=linkgig]');return !b||!b.offsetWidth`), '390 read view: no link button in the way');
+  labels = await sheetLabels(A);
+  check(labels.includes('Aan afspraak koppelen'), '390 ⋯: Aan afspraak koppelen for a set without one', labels);
+  await both(A, 'gig-none-390');
 } catch (e) {
   check(false, 'setlists: ' + (e?.stack || e));
 }

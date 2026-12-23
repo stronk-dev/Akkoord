@@ -66,7 +66,7 @@ try {
   await a.size(844,390);
   await a.ev("document.documentElement.style.setProperty('--safe-l','44px');document.documentElement.style.setProperty('--safe-r','44px')");
   await a.click('.lhead [data-a=options]');
-  check(await a.ev("return ['lDate','lPlace'].every(id=>document.getElementById(id).offsetWidth>=136)"),'landscape: expanded actions leave room for date and place');
+  check(await a.ev("const n=document.getElementById('lName'),g=document.getElementById('lGig');return n.offsetWidth>=136&&(!g||g.offsetWidth>=136)"),'landscape: expanded actions leave room for the name and the appointment');
   await a.size(1440,900);
 
   await a.go(song);
