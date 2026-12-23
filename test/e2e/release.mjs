@@ -107,14 +107,7 @@ try {
   check(take?.id > 0, 'the take exists', take);
 
   // Source entry points stay on the page where the musician starts.
-  // A release starts from a take, not from the song (leader, 23 Dec 2026): no entry in the song's ⋯.
-  await A.go('/liedjes/'+song.j.id);await A.until(`return !!document.querySelector('#sInfo')?.offsetWidth`);await A.click('#sInfo');
-  check(await A.until(`return !!document.querySelector('.pop [data-a]')`)&&!(await A.ev(`return !!document.querySelector('.pop [data-a=release]')`)),'no release entry in the song menu');
-  await A.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  // Opnames has no entry in its head (the leader, 23 Dec: only at the take, its Uitbrengen).
-  await A.go('/opnames');
-  check(await A.until(`return !!document.querySelector('#vRec #rNew')?.offsetWidth`)&&await A.ev(`return !document.querySelector('#vRec [data-release-start]')`),'the Opnames head carries no Iets uitbrengen');
-  for(const [route,button] of [['/band','#bProf [data-release-start]']]){
+  for(const [route,button] of [['/band','#bProf [data-release-start]'],['/opnames','#vRec [data-release-start]'],['/liedjes/'+song.j.id,'.pop [data-a=release]']]){
     await A.go(route);
     if(route.startsWith('/liedjes/')){await A.until(`return !!document.querySelector('#sInfo')?.offsetWidth`);await A.click('#sInfo')}
     check(await A.until(`return !!document.querySelector('${button}')?.offsetWidth`),'release entry is visible on '+route);

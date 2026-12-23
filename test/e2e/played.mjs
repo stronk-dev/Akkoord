@@ -8,7 +8,6 @@
 // shows a pen and its menu offers Weer vanzelf laten gaan.
 // usage: node test/e2e/played.mjs <baseURL> <invite1> <invite2> [screenshot dir]
 import { songMenu } from './song-actions.mjs';
-import { brokenWords, clipped, wrapped } from './labels.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, SHOTS] = process.argv.slice(2);
 const DAY = '2026-12-12';
@@ -74,70 +73,11 @@ try {
   await B.click('#vAfspraak [data-fase=erna]');
   // K27 step 2: the one Afronden holds Gespeeld itself (no hop to the session's Afronden tab).
   await B.until(`return document.querySelector('#vAfspraak [data-b=afronden] [data-a=played][data-id="${ev.id}"]')`);
-  // S56: the organiser reads the wrap-up at a desk; a narrow column wraps between words, never inside one.
-  const whole = async open => { for (const w of [1221, 1280, 1440]) { await B.size(w, 900); await sleep(300);
-    const bad = await B.ev(brokenWords('#afronden')); check(!bad.length, `Afronden: no word broken at ${w}${open ? ' beside the inspector' : ''}`, bad) } };
-  await whole(false);
-  // S56: a mouse click opens Gespeeld: focus moves to its title (for screen readers) without a ring;
-  // opened with the keyboard, the ring shows.
-  const ring = `const t=document.getElementById('inspT'),s=getComputedStyle(t);return {focus:document.activeElement===t,ring:s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0}`;
-  const s56shots = async tag => { if (!process.env.E2E_SHOTS) return;
-    for (const [w, h] of [[1440, 900], [390, 844]]) for (const theme of ['light', 'dark']) {
-      await B.size(w, h); await B.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(350);
-      await B.ev(`document.querySelector('#afronden [data-wrap=kosten]')?.scrollIntoView({block:'center'})`); await sleep(150);
-      await B.shot(`${process.env.E2E_SHOTS}/s56-${tag}-${w}-${theme}.png`);
-    }
-    await B.ev(`document.documentElement.dataset.theme='light'`); await B.size(1440, 900); await sleep(300) };
-  const openBtn = `[data-a=played][data-id="${ev.id}"]`;
-  // Opened without any pointer or key first (a script, as a link that opens the panel on load does): no ring.
-  await B.click(openBtn);
-  const byScript = await B.until(`const r=(()=>{${ring}})();return r.focus&&r`);
-  check(byScript && !byScript.ring, 'Gespeeld opened without a key: focus on its title, no focus ring', byScript || await B.ev(ring));
-  await B.click('#inspX');
-  await B.until(`return document.getElementById('insp').hidden`);
-  await B.ev(`document.querySelector('${openBtn}').scrollIntoView({block:'center'})`); await sleep(200);
-  const at = await B.ev(`const r=document.querySelector('${openBtn}').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`);
-  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await B.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
-  const byMouse = await B.until(`const r=(()=>{${ring}})();return r.focus&&r`);
-  check(byMouse && !byMouse.ring, 'Gespeeld opened by mouse: focus on its title, no focus ring', byMouse || await B.ev(ring));
-  await whole(true);
-  await s56shots('open');
-  await B.click('#inspX');
-  await B.until(`return document.getElementById('insp').hidden`);
-  await s56shots('card');
-  await B.ev(`document.querySelector('${openBtn}').focus()`);
-  for (const type of ['keyDown', 'keyUp']) await B.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
-  const byKey = await B.until(`const r=(()=>{${ring}})();return r.focus&&r`);
-  check(byKey && byKey.ring, 'Gespeeld opened with the keyboard: focus on its title with the ring', byKey || await B.ev(ring));
-  await B.size(1280, 900);
+  await B.click(`[data-a=played][data-id="${ev.id}"]`);
   const titles = `return [...document.querySelectorAll('#pfItems li .pft')].map(e=>e.childNodes[0].textContent.trim()).join('|')`;
   check(await B.until(`${titles.replace('return ', 'return (')})==='Een|Twee|Superstition|Drie'`), 'Gespeeld fills itself from the recording, in recorded order', await B.ev(titles));
   check(await B.ev(`return !!document.querySelector('.pfsrc[data-src=auto]')`), 'marked "Uit de opname"');
   check(await B.ev(`return document.querySelector('#pfItems li:nth-child(3) .pfbadge')?.textContent==='los nummer'&&!!document.querySelector('#pfItems li:nth-child(3) [data-a=adopt]')`), 'the unlinked segment is a los nummer with "Maak er een liedje van"');
-  // S57: after the gig the organiser goes through Gespeeld on the phone and turns the loose cover into a
-  // band song with one tap: the badge stays on one line and the action is whole and a 44 px target.
-  const losRow = '#pfItems li.los';
-  const losWhole = `const li=document.querySelector('${losRow}'),b=li?.querySelector('.pfbadge'),a=li?.querySelector('[data-a=adopt]');if(!b||!a)return ['no los row'];
-    const out=[],lines=e=>{const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),tops=new Set();let n;while((n=w.nextNode())){if(!n.textContent.trim())continue;const r=document.createRange();r.selectNodeContents(n);for(const x of r.getClientRects())if(x.width>0)tops.add(Math.round(x.top))}return tops.size};
-    if(lines(b)!==1)out.push('badge on '+lines(b)+' lines');
-    const t=document.createRange();t.selectNodeContents(a);const tr=t.getBoundingClientRect(),ar=a.getBoundingClientRect(),lr=li.getBoundingClientRect();
-    for(let e=a.parentElement;e&&e!==li.parentElement;e=e.parentElement){const r=e.getBoundingClientRect();if(getComputedStyle(e).overflowX!=='visible'&&(tr.right>r.right+1||tr.left<r.left-1))out.push('action cut by '+(e.className||e.tagName)+' ('+Math.round(r.right-tr.left)+' of '+Math.round(tr.width)+' px shown)')}
-    if(tr.right>Math.min(ar.right,lr.right,innerWidth)+1)out.push('action text runs past its row ('+Math.round(tr.right)+'>'+Math.round(Math.min(ar.right,lr.right))+')');
-    if(lines(a)!==1)out.push('action on '+lines(a)+' lines');
-    if(ar.height<44-0.5)out.push('action '+Math.round(ar.height)+' px tall');
-    return out`;
-  for (const [w, h] of [[390, 844], [360, 780]]) {
-    await B.size(w, h); await sleep(400);
-    const bad = [...await B.ev(losWhole), ...await B.ev(clipped(losRow)), ...await B.ev(wrapped(losRow)), ...await B.ev(brokenWords(losRow))];
-    check(!bad.length, `Gespeeld at ${w}: the los nummer badge on one line, "Maak er een liedje van" whole and 44 px`, bad);
-  }
-  if (process.env.E2E_SHOTS) for (const [w, h] of [[390, 844], [360, 780], [1440, 900]]) for (const theme of ['light', 'dark']) {
-    await B.size(w, h); await B.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(350);
-    await B.ev(`document.querySelector('${losRow}')?.scrollIntoView({block:'center'})`); await sleep(150);
-    await B.shot(`${process.env.E2E_SHOTS}/s57-los-${w}-${theme}.png`);
-  }
-  await B.ev(`document.documentElement.dataset.theme='light'`);
-  await B.size(1280, 900); await sleep(300);
   check(await B.ev(`return [...document.querySelectorAll('.pfnot li .pft')].map(e=>e.textContent).join('|')==='Vier'`), 'the setlist song not played is shown greyed as niet gespeeld');
   check(await B.ev(`const t=document.querySelector('.pfev')?.textContent||'';return t.includes('Optreden')&&t.includes('Café de Zon')&&t.includes('12 december 2026')&&!document.querySelector('#pfForm input[type=date]')`), 'date, place and kind come from the event');
   check(!(await B.ev(`return /toegift/i.test(document.getElementById('inspB').innerHTML)`)), 'no Toegift in the form');
@@ -199,11 +139,10 @@ try {
   // not played: still Uitzoeken. Nothing marks them as set by hand.
   check(await B.until(`return ${['Een','Drie'].map(t=>`(${row(t).replace('return ', '')}).includes('Klaar')`).join('&&')}&&(${row('Twee').replace('return ', '')}).includes('Uitzoeken')&&!document.querySelector('#sList .stw[data-manual]')`),
     'derived status: Een and Drie Klaar (played at the gig), Twee Uitzoeken (on the set, not played); none marked as by hand', await B.ev(`return [${['Een','Twee','Drie'].map(t=>row(t).replace('return ', '')).join(',')}]`));
-  // The status changes from the row's ⋯ (Status first); the word on the row is a quiet label (S53).
-  const stw = `#sList [data-k="b${een}"] .stw`, rowMenu = `#sList [data-song-menu="${een}"]`;
+  const stw = `#sList [data-k="b${een}"] .stw`;
   const menuLine = `return document.querySelector('.pop .ctxi .mi-l')?.textContent||''`;
   const closeMenu = () => B.ev(`(document.querySelector('.pop')||document).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  await B.click(rowMenu);
+  await B.click(stw);
   check(/^Vanzelf: gespeeld op za 12 dec/.test(await B.until(menuLine)) && !(await B.ev(`return !!document.querySelector('.pop [data-a=status-auto]')`)), 'the status menu says where Klaar comes from, and offers no way back (it is not by hand)', await B.ev(menuLine));
   // A choice by hand overrides the facts and shows as manual; Weer vanzelf hands it back.
   await B.ev(`[...document.querySelectorAll('.pop [role=menuitemradio],.pop [role=menuitem]')].find(b=>b.dataset.status==='uitzoeken'||/^Uitzoeken/.test(b.textContent)).click()`);
@@ -214,7 +153,7 @@ try {
     await B.size(w, h); await sleep(300);
     if (w === 390 && await B.ev(`return !!document.querySelector('#vSongs .objback')?.offsetWidth`)) await B.click('#vSongs .objback');
     await B.until(`return !!document.querySelector('${stw}')?.checkVisibility()`);
-    await B.click(rowMenu);
+    await B.click(stw);
     const m = await B.until(`const l=document.querySelector('.pop .ctxi .mi-l')?.textContent||'',a=document.querySelector('.pop [data-a=status-auto]');if(!a)return false;const r=a.getBoundingClientRect();return {line:l,auto:a.textContent,fits:r.width>0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}`);
     check(m && /^Met de hand gezet door Bas/.test(m.line) && /Weer vanzelf laten gaan/.test(m.auto) && /Wordt Klaar: gespeeld op za 12 dec/.test(m.auto) && m.fits, `the menu at ${w}: by hand, by whom, and Weer vanzelf with what it gives`, m);
     if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + '/played-status-manual-' + w + '.png');
@@ -342,56 +281,5 @@ try {
   await B.ev("document.getElementById('rSum').open=true");
   await B.click(reviewBtn);
   check(await B.until(`return document.querySelector('${pick}')?.options.length===2 && document.querySelector('#rehReview [data-save]').disabled`),'repeat review offers only the remaining missing play and defaults to no change');
-  // ----- S55: a song skipped tonight on Podium is not proposed as played -----
-  // Tonight's gig (the session day: until 04:00 still the evening before) with a set of three.
-  // Anna runs the set on Podium and skips Overslag with Overslaan; afterwards
-  // Zoals de setlijst logs Opener and Afsluiter, and Gespeeld keeps Overslag one tap away.
-  const tonight = await A.ev(`const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate()-(n.getHours()<4?1:0),12);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
-  const op = await mk('Opener'), ov = await mk('Overslag'), af = await mk('Afsluiter');
-  const kroeg = (await A.ev(req('POST', '/api/setlists', { name: 'Kroeg vanavond', items: [{ song: op }, { song: ov }, { song: af }] }))).j;
-  const gig = (await A.ev(req('POST', '/api/planner/events', { day: tonight, part: 'avond', kind: 'optreden', place: 'Kroeg', setlist: kroeg.id }))).j;
-  check(kroeg.id && gig.id, 'S55: tonight\'s gig with its set', { kroeg, gig, tonight });
-  await A.size(1440, 900);
-  await A.ev("localStorage.removeItem('akkoord.stage.auto')");
-  await A.go('/setlijsten/' + kroeg.id);
-  await A.until("return !!document.querySelector('#lMain [data-a=playall]')");
-  await A.click('#lMain [data-a=playall]');
-  check(await A.until("return !stage.hidden&&stageQ.textContent.startsWith('1/')&&stageNextTitle.textContent==='Overslag'"), 'S55: the set runs on Podium, Overslag next');
-  if (await A.ev("return document.getElementById('stageMore').offsetWidth>0")) await A.click('#stageMore');
-  else await A.click('#stageSwap .swbtn');
-  await A.until("const s=document.querySelector('#stageSwap [data-sw=skip]');return !!s&&s.offsetHeight>0");
-  await A.click('#stageSwap [data-sw=skip]');
-  check(await A.until("return stageNextTitle.textContent==='Afsluiter'"), 'S55: Overslaan skips Overslag for tonight');
-  check(await A.until(`const r=await fetch('/api/setlists/${kroeg.id}/skips?day=${tonight}');if(!r.ok)return false;const j=await r.json();return j.songs?.length===1&&j.songs[0]===${ov}`, 8000), 'S55: the skip reached the band (the set itself unchanged)',
-    await A.ev(`return (await fetch('/api/setlists/${kroeg.id}/skips?day=${tonight}')).status`));
-  await A.click('#stageX');
-
-  // Afterwards, on Bas's phone: Afronden's Zoals de setlijst leaves Overslag out.
-  await B.size(390, 844);
-  await B.go(`/afspraak/${gig.id}?fase=erna`);
-  check(await B.until(`return !!document.querySelector('#vAfspraak #rnPlayed [data-a=asset]')`), 'S55: Afronden offers Zoals de setlijst');
-  await B.click('#vAfspraak #rnPlayed [data-a=asset]');
-  const logged = await B.until(`const l=await (await fetch('/api/played?event=${gig.id}')).json();return l[0]&&l[0].items.map(i=>i.title).join('|')`);
-  check(logged === 'Opener|Afsluiter', 'S55: Zoals de setlijst logs the set without the song skipped tonight', logged);
-  check(await B.until(`return /overgeslagen/i.test(document.getElementById('toast')?.textContent||'')`), 'S55: the toast says what was skipped', await B.text('#toast'));
-  // Gespeeld: Overslag under the set's songs not played, marked as skipped, one tap to add back.
-  await B.until(`return !!document.querySelector('#vAfspraak [data-a=played][data-id="${gig.id}"]')`);
-  await B.click(`#vAfspraak [data-a=played][data-id="${gig.id}"]`);
-  check(await B.until(`${titles.replace('return ', 'return (')})==='Opener|Afsluiter'`), 'S55: Gespeeld lists Opener and Afsluiter', await B.ev(titles));
-  const skipRow = `#pfForm .pfnot li[data-song="${ov}"]`;
-  check(await B.until(`const l=document.querySelector('${skipRow}');return !!l&&/overgeslagen/.test(l.textContent)&&!!l.querySelector('[data-a=addplan]')`), 'S55: Overslag shows as overgeslagen, with + to add it back',
-    await B.ev(`return document.querySelector('#pfForm .pfnot')?.textContent`));
-  check(await B.ev(`const l=document.querySelector('${skipRow}');l.scrollIntoView({block:'center'});const b=l.querySelector('[data-a=addplan]').getBoundingClientRect(),hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return b.width>0&&b.right<=innerWidth+1&&!!hit?.closest('[data-a=addplan]')`), 'S55: the add-back button can be tapped at 390');
-  if (process.env.E2E_SHOTS) for (const [w, h, dk] of [[390, 844, false], [390, 844, true], [1440, 900, false], [1440, 900, true]]) {
-    await B.size(w, h);
-    await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dk ? 'dark' : 'light' }] });
-    await sleep(300); await B.ev(`document.querySelector('${skipRow}')?.scrollIntoView({block:'center'})`); await sleep(150);
-    await B.shot(`${process.env.E2E_SHOTS}/s55-gespeeld-${w}${dk ? '-dark' : ''}.png`);
-  }
-  await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-  await B.size(390, 844);
-  await B.ev(`document.querySelector('${skipRow} [data-a=addplan]').click()`);
-  check(await B.until(`const l=await (await fetch('/api/played?event=${gig.id}')).json();return l[0]?.items.map(i=>i.title).join('|')==='Opener|Afsluiter|Overslag'`), 'S55: one tap adds Overslag back as played after all',
-    await B.ev(`return (await (await fetch('/api/played?event=${gig.id}')).json())[0]?.items.map(i=>i.title)`));
   finish();
 } catch (e) { finish(e) }

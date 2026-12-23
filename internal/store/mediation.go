@@ -406,7 +406,7 @@ func missing(r EveningRequest, picked int) []string {
 
 // EveningQueue: the mediator's list. Nieuw first, then by date; closed ones last.
 func (s *Store) EveningQueue(ctx context.Context) ([]EveningRequest, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+reqCols+` FROM evening_requests
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+reqCols+` FROM evening_requests WHERE mode = ''
 		ORDER BY state IN ('rond','afgezegd','afgewezen'), state <> 'nieuw', day, id LIMIT 300`)
 	if err != nil {
 		return nil, err
@@ -787,13 +787,15 @@ type BandAsk struct {
 	EveningCard bool     `json:"card"`  // a card to open
 	Wishes      []string `json:"wishes,omitempty"`
 	FeeState    string   `json:"fee_state,omitempty"`
+	Programme   string   `json:"programme,omitempty"` // a committee's programme: its name
 }
 
 // BandAsks lists m's band's mediation requests: open ones (not past the
 // deadline), and those it answered Interesse to.
 func (s *Store) BandAsks(ctx context.Context, m Member) ([]BandAsk, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.kind, r.day, r.start, r.end_time, r.town, r.place, r.indoor, r.guests, r.present, r.for_fun, a.fee_low, a.fee_high,
-		a.deadline, a.answer, a.answer_note, a.role, a.again, coalesce(a.event_id, 0), r.state, r.proposal_at IS NOT NULL, r.wishes, a.fee_state, r.deleted_at IS NOT NULL, r.purged_at IS NOT NULL
+		a.deadline, a.answer, a.answer_note, a.role, a.again, coalesce(a.event_id, 0), r.state, r.proposal_at IS NOT NULL, r.wishes, a.fee_state, r.deleted_at IS NOT NULL, r.purged_at IS NOT NULL,
+		r.mode, r.title
 		FROM evening_asks a JOIN evening_requests r ON r.id = a.request_id
 		WHERE a.workspace_id = ?1 AND ((a.answer = '' AND a.deadline > ?2 AND r.deleted_at IS NULL) OR a.answer = 'interesse') AND r.state <> 'afgewezen'
 		ORDER BY r.day, r.id`, m.Workspace.ID, s.clock())
@@ -806,9 +808,16 @@ func (s *Store) BandAsks(ctx context.Context, m Member) ([]BandAsk, error) {
 		var a BandAsk
 		var present, state, wishes string
 		var proposed, deleted, purged bool
+		var mode, title string
 		if err := rows.Scan(&a.Request, &a.Kind, &a.Day, &a.Start, &a.End, &a.Town, &a.Place, &a.Indoor, &a.Guests, &present, &a.ForFun, &a.FeeLow, &a.FeeHigh,
-			&a.Deadline, &a.Answer, &a.Note, &a.Role, &a.Again, &a.Event, &state, &proposed, &wishes, &a.FeeState, &deleted, &purged); err != nil {
+			&a.Deadline, &a.Answer, &a.Note, &a.Role, &a.Again, &a.Event, &state, &proposed, &wishes, &a.FeeState, &deleted, &purged, &mode, &title); err != nil {
 			return nil, err
+		}
+		if mode == "programma" {
+			a.Programme = title
+			if a.Programme == "" {
+				a.Programme = strings.TrimSpace(EveningKindLabel(a.Kind) + " " + a.Town)
+			}
 		}
 		json.Unmarshal([]byte(present), &a.Present)
 		if a.Present == nil {
@@ -1127,6 +1136,11 @@ type CardLine struct {
 	Due string `json:"due,omitempty"`
 	// FeeHidden: the money on this line is not the viewer's (ForBand).
 	FeeHidden bool `json:"fee_hidden,omitempty"`
+	// On a committee's programme (programme.go): what the band brings, its
+	// stage plot on the draaiboek, and its aanspreekpunt for the committee.
+	Brings  []string `json:"brings,omitempty"`
+	Plot    bool     `json:"plot,omitempty"`
+	Contact string   `json:"contact,omitempty"`
 }
 
 // EveningCard is the agreement card of an evening.
@@ -1159,6 +1173,8 @@ type EveningCard struct {
 	CancelCost []string `json:"cancel_cost,omitempty"`
 	// OwnOnly: a band's view (ForBand): Total and CancelCost are its own.
 	OwnOnly bool `json:"own_only,omitempty"`
+	// Programme: a committee's programme (programme.go), not a mediated evening.
+	Programme bool `json:"programme,omitempty"`
 }
 
 // EveningCard loads the card of request id (ErrNotFound before a proposal).
@@ -1176,9 +1192,10 @@ func (s *Store) eveningCard(ctx context.Context, q queryer, id int64) (EveningCa
 	}
 	c := EveningCard{Request: id, Kind: r.Kind, wishes: r.Wishes, Day: r.Day, Start: r.Start, End: r.End, Town: r.Town, Place: r.Place, State: r.State, Rev: r.CardRev, Answer: r.Answer,
 		Buma: r.Buma, CancelTerms: r.CancelTerms, Mediator: r.Mediator, Rond: r.Rond, Cancelled: r.Cancelled, Replace: r.Replace, Lines: []CardLine{}}
-	q.QueryRowContext(ctx, `SELECT card_changed_at FROM evening_requests WHERE id = ?`, id).Scan(&c.Changed)
+	q.QueryRowContext(ctx, `SELECT card_changed_at, mode = 'programma' FROM evening_requests WHERE id = ?`, id).Scan(&c.Changed, &c.Programme)
 	rows, err := q.QueryContext(ctx, `SELECT l.id, l.party, coalesce(l.workspace_id, 0), l.label, l.set_start, l.set_end, l.fee, l.fee_note, l.vat, l.included, l.fee_form, l.pay_status,
-		coalesce(l.confirmed_at, 0), l.confirmed_by, l.changed, coalesce(l.cancelled_at, 0), l.cancel_reason, CASE WHEN bp.public_on = 1 THEN coalesce(bp.public_slug, '') ELSE '' END
+		coalesce(l.confirmed_at, 0), l.confirmed_by, l.changed, coalesce(l.cancelled_at, 0), l.cancel_reason, CASE WHEN bp.public_on = 1 THEN coalesce(bp.public_slug, '') ELSE '' END,
+		l.brings, l.plot, l.contact
 		FROM evening_lines l LEFT JOIN band_pages bp ON bp.workspace_id = l.workspace_id WHERE l.request_id = ? ORDER BY l.position, l.id`, id)
 	if err != nil {
 		return EveningCard{}, err
@@ -1186,10 +1203,12 @@ func (s *Store) eveningCard(ctx context.Context, q queryer, id int64) (EveningCa
 	defer rows.Close()
 	for rows.Next() {
 		var l CardLine
+		var brings string
 		if err := rows.Scan(&l.ID, &l.Party, &l.Band, &l.Label, &l.SetStart, &l.SetEnd, &l.Fee, &l.FeeNote, &l.VAT, &l.Included, &l.FeeForm, &l.PayStatus,
-			&l.Confirmed, &l.ConfirmedBy, &l.Changed, &l.Cancelled, &l.CancelReason, &l.PublicSlug); err != nil {
+			&l.Confirmed, &l.ConfirmedBy, &l.Changed, &l.Cancelled, &l.CancelReason, &l.PublicSlug, &brings, &l.Plot, &l.Contact); err != nil {
 			return EveningCard{}, err
 		}
+		json.Unmarshal([]byte(brings), &l.Brings)
 		if l.Cancelled == 0 {
 			c.Total += l.Fee
 			if l.Confirmed == 0 {
@@ -1255,7 +1274,7 @@ func (c EveningCard) ForBand(ws int64) EveningCard {
 				out.CancelCost = append(out.CancelCost, l.Due)
 			}
 		} else {
-			l.Fee, l.FeeNote, l.VAT, l.FeeForm, l.PayStatus, l.Due, l.FeeHidden = 0, "", "", "", "", "", true
+			l.Fee, l.FeeNote, l.VAT, l.FeeForm, l.PayStatus, l.Due, l.FeeHidden, l.Contact = 0, "", "", "", "", "", true, ""
 			if l.Changed != "" {
 				var keep []string
 				for _, part := range strings.Split(l.Changed, "; ") {
@@ -1447,6 +1466,15 @@ func (s *Store) ConfirmLine(ctx context.Context, by CardParty, id, lineID, baseR
 		if _, err := tx.ExecContext(ctx, `UPDATE evening_lines SET confirmed_at = ?, confirmed_by = ?, changed = '' WHERE id = ?`, s.clock(), name, lineID); err != nil {
 			return err
 		}
+		if c.Programme && l.Party == "band" {
+			// On a programme the band's yes made a voorstel; its confirmation
+			// makes the gig an optie (K58's proposal step).
+			var event int64
+			tx.QueryRowContext(ctx, `SELECT coalesce(event_id, 0) FROM evening_asks WHERE request_id = ? AND workspace_id = ?`, id, l.Band).Scan(&event)
+			if err := moveEvent(ctx, tx, by.Band, event, "optie"); err != nil {
+				return err
+			}
+		}
 		return s.afterCardChange(ctx, tx, id)
 	})
 	c, _ := s.EveningCard(ctx, id)
@@ -1606,6 +1634,9 @@ func (s *Store) DeleteEveningRequest(ctx context.Context, id int64) ([]int64, er
 				return err
 			}
 		}
+		if err := eraseProgrammeTx(ctx, tx, id); err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `UPDATE evening_requests SET name = '', org = '', phone = '', wishes = '', place = '', via = '', client = '',
 			call_note = '', answer_note = '', decision_note = CASE WHEN state = 'afgezegd' THEN 'verwijderd' ELSE '' END, deleted_at = ?, expires_at = 0,
 			card_rev = card_rev + 1 WHERE id = ?`, s.clock(), id)
@@ -1623,6 +1654,9 @@ func (s *Store) DeleteEveningRequest(ctx context.Context, id int64) ([]int64, er
 func (s *Store) PurgeEveningRequests(ctx context.Context) ([]int64, error) {
 	now := s.clock()
 	if err := s.PurgeOrganiserContacts(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.PurgeProgrammeNames(ctx); err != nil {
 		return nil, err
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.day, max(r.created_at, r.expires_at, coalesce(r.called_at, 0), coalesce(r.proposal_at, 0), coalesce(r.answer_at, 0),
@@ -1664,6 +1698,9 @@ func (s *Store) PurgeEveningRequests(ctx context.Context) ([]int64, error) {
 				if !slices.Contains(bands, a.Band) {
 					bands = append(bands, a.Band)
 				}
+			}
+			if err := eraseProgrammeTx(ctx, tx, id); err != nil {
+				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE evening_requests SET name = '', org = '', phone = '', wishes = '', place = '', via = '', client = '',
 				call_note = '', answer_note = '', decision_note = CASE WHEN state = 'afgezegd' THEN decision_note ELSE '' END, deleted_at = ?1, purged_at = ?1,
@@ -1708,7 +1745,9 @@ func (s *Store) CancelBandLine(ctx context.Context, m Member, id int64, reason s
 		if state == "rond" {
 			state = "afspraken"
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE evening_requests SET replace_needed = 1, state = ? WHERE id = ?`, state, id); err != nil {
+		// On a programme the committee's row reads Kan niet and offers
+		// Andere band vragen; the other lines can still make the card rond.
+		if _, err := tx.ExecContext(ctx, `UPDATE evening_requests SET replace_needed = mode <> 'programma', state = ? WHERE id = ?`, state, id); err != nil {
 			return err
 		}
 		return s.afterCardChange(ctx, tx, id)

@@ -373,14 +373,6 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 				if e.State == "geschrapt" {
 					continue
 				}
-				// Begun: no Kom je? any more; past its window it leaves Straks (S60).
-				if !nextNow(&e, now) {
-					o.agenda = append(o.agenda, e)
-					if d := startDays(e.Day, now); d < ribbonDays {
-						o.Ribbon = append(o.Ribbon, startDay{MyEvent: e, Mark: ribbonMark(e)})
-					}
-					continue
-				}
 				if len(o.Next) < 3 {
 					if e.Waits {
 						for _, b := range bands {
@@ -477,7 +469,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	// it is one of the band's gigs within a week; computed by the band route
 	// (bandoverzicht.go) through the same gates.
 	if len(out.Next) > 0 {
-		if e := out.Next[0]; startReadyFor(e, now) {
+		if e := out.Next[0]; e.Source == "" && e.Kind == "optreden" && store.Full(e.Tier) && startDays(e.Day, now) <= 7 {
 			var k struct {
 				Ready *store.Readiness `json:"ready"`
 			}
@@ -1597,9 +1589,7 @@ func (s *server) startSummary(out *startOut, now time.Time, nameOf func(string) 
 		d := dayNL(e.Day, now)
 		if d == "vandaag" || d == "morgen" {
 			lead = strings.ToUpper(d[:1]) + d[1:]
-			if e.Since != "" {
-				lead = "Sinds " + e.Since // under way (S60)
-			} else if e.Start != "" {
+			if e.Start != "" {
 				lead += " " + e.Start
 			}
 			switch e.Kind {

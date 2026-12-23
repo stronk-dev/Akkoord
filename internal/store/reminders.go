@@ -102,7 +102,7 @@ func (q Reminder) waiting() (string, []any) {
 func (s *Store) pendingReminder(ctx context.Context, m Member, n Notice) bool {
 	q := Reminder{Event: n.Event, Day: n.Day, Part: n.What, Conv: n.Conv}
 	if n.Conv == 0 {
-		if n.Event == 0 || !q.liveEvent(ctx, s.DB, m.Workspace.ID, s.clockNow()) {
+		if n.Event == 0 || !q.liveEvent(ctx, s.DB, m.Workspace.ID) {
 			return false
 		}
 		busy, err := s.reminderBusy(ctx, m.Workspace.ID, q)
@@ -121,25 +121,20 @@ func (s *Store) pendingReminder(ctx context.Context, m Member, n Notice) bool {
 	return err == nil && ok
 }
 
-// liveEvent: the date still takes a reminder: not geschrapt and not begun
-// (askOpen's clock, S63), so a Herinner after the start is refused and one
-// sent before it leaves the bell, push and mail once it starts.
 func (q Reminder) liveEvent(ctx context.Context, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, ws int64, now time.Time) bool {
+}, ws int64) bool {
 	var ok bool
-	day := now.Format(time.DateOnly)
-	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM events e WHERE e.workspace_id=? AND e.id=? AND e.day=? AND e.part=?
-        AND NOT (e.day < ? OR e.day = ? AND ? >= `+eventStartSQL+`) AND e.state<>'geschrapt')`,
-		ws, q.Event, q.Day, q.Part, day, day, now.Format("15:04")).Scan(&ok)
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE workspace_id=? AND id=? AND day=? AND part=?
+        AND day>=date('now','localtime') AND state<>'geschrapt')`, ws, q.Event, q.Day, q.Part).Scan(&ok)
 	return err == nil && ok
 }
 
 // Check the result again under the write lock, even if a vote or tier change
 // landed between viewing the proposal and claiming today's reminder.
-func (q Reminder) check(ctx context.Context, tx *sql.Tx, ws int64, now time.Time) error {
+func (q Reminder) check(ctx context.Context, tx *sql.Tx, ws int64) error {
 	if q.Conv == 0 {
-		if !q.liveEvent(ctx, tx, ws, now) {
+		if !q.liveEvent(ctx, tx, ws) {
 			return ErrNotFound
 		}
 		return nil
@@ -183,7 +178,7 @@ func (s *Store) Remind(ctx context.Context, m Member, q Reminder) ([]int64, bool
 		}
 		question = "vote:" + strconv.FormatInt(q.Conv, 10)
 		q.Part = "vote"
-	} else if q.Event <= 0 || q.Conv != 0 || !q.liveEvent(ctx, s.DB, ws, s.clockNow()) {
+	} else if q.Event <= 0 || q.Conv != 0 || !q.liveEvent(ctx, s.DB, ws) {
 		return nil, false, ErrNotFound
 	}
 	busy, err := s.reminderBusy(ctx, ws, q)
@@ -215,7 +210,7 @@ func (s *Store) Remind(ctx context.Context, m Member, q Reminder) ([]int64, bool
 	if !allowed {
 		return nil, false, ErrNotFound
 	}
-	if err = q.check(ctx, tx, ws, s.clockNow()); err != nil {
+	if err = q.check(ctx, tx, ws); err != nil {
 		return nil, false, err
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO reminder_days(workspace_id,question,day) VALUES(?,?,?) ON CONFLICT DO NOTHING`, ws, question, today)

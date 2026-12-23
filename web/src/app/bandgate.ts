@@ -43,8 +43,8 @@ export const WRITE_CONTROLS: readonly string[] = [
   ':is([data-va=back],[data-va=band],[data-va=del],[data-va=fork],[data-va=merge],[data-va=old],[data-va=rename],[data-va=split],[data-vn=band],[data-vn=merge],[data-vn=nodupe])',
   '[data-fa=manage]', '#tagForm', '#tagMgrForm', '[data-ta=rename]', '[data-ta=delete]', '#tagRenameForm',
   '.songRoles :is([data-role=practice],[data-role=retry],[data-role=add],[data-role=edit],[data-role=replace],[data-role=take],[data-role=offer],[data-role=set],[data-role=reset],.srDecide)',
-  // Setlijsten: a new set, adding, moving, notes per row, played, delete, Aan afspraak koppelen (S52).
-  '#lNew', '#lAdd', '#lAddRes', '#vSets :is([data-a=brk],.lfill,.lsugg [data-add],[data-a=played],[data-a=del],[data-a=sources],[data-a=theirs],[data-a=mine],[data-a=linkgig])',
+  // Setlijsten: a new set, adding, moving, notes per row, played, delete.
+  '#lNew', '#lAdd', '#lAddRes', '#vSets :is([data-a=brk],.lfill,.lsugg [data-add],[data-a=played],[data-a=del],[data-a=sources],[data-a=theirs],[data-a=mine])',
   '#lItems :is([data-a=mvup],[data-a=mvdn],[data-a=join],[data-a=rm],[data-a=note],[data-a=ver],[data-a=capo],[data-a=dn],[data-a=up],[data-a=tempo],[data-a=medname],[data-a=medup],[data-a=target])',
   // Agenda and planner: planning, line-up, confirming, the weekly answer, answering for someone, reminders, the calendar link.
   '.plweekly [data-weekly]', '[data-restore-weekly]', '.plday [data-for]', '[data-viaok]', ':is(#vPlan,#inspB) [data-a=range]',
@@ -62,7 +62,7 @@ export const WRITE_CONTROLS: readonly string[] = [
   '#inspB .plday :is(.plallday,.plweekly,.plforhint,.plrangeday)', '#plRecs :is(.rday.add,[data-wedit])',
   '#inspB .plday .seg.plmine :is([data-ans]:not(.on),[data-ans=""])', '#inspB .plday .seg.plmine:not(:has([data-ans].on:not([data-ans=""])))',
   // Opnames: a new take or upload, releasing, sharing and managing a take, the archive.
-  '#rNew', '#vBand [data-release-start]', '#rForm', '#rResume', '.rl-arch[data-sa=arch]',
+  '#rNew', ':is(#vRec,#vBand) [data-release-start]', '#rForm', '#rResume', '.rl-arch[data-sa=arch]',
   '#rMain :is([data-a=publish],[data-a=unpublish],[data-a=del],[data-a=keep],[data-a=share],[data-a=unshare],[data-a=xshare],[data-a=lshare],[data-a=ltrack],[data-a=ref],[data-a=fav],[data-a=helpers],[data-a=ladder],[data-a=mark],[data-a=edit],[data-a=bppub],[data-a=bpdel],[data-a=jobretry],[data-a=srcdel],[data-a=export],[data-lad])',
   // S47, Opnames from every page: the song's take marks and reference, timing, judging's switch, the ladder,
   // the library's rows (rename, link, propose, edit, unarchive, work list), Partijen, continuing a recording.
@@ -75,7 +75,7 @@ export const WRITE_CONTROLS: readonly string[] = [
   '.mlb :is([data-m=lbshare],[data-m=lbmove],[data-m=lbsong],[data-m=lbcover],[data-m=lbdel])', '[data-pubm]:not([data-pubm=why])',
   '[data-band-release]', '#uitgaven .acts', '[data-withdraw-release]',
   // Overleg: new channels, attachments, channel settings, topics and votes, the band's posts. Talking stays (MOVE_CONTROLS).
-  '#tNew', '#tNewSpace', '#vTalk a[href^="/overleg/nieuw"]', '#tMute', '.cvf :is([data-a=attpic],[data-a=attfile],[data-a=voice])',
+  '#tNew', '#tNewSpace', '#vTalk a[href^="/overleg/nieuw"]', '#tkInboxAdd', '#tMute', '.cvf :is([data-a=attpic],[data-a=attfile],[data-a=voice])',
   '#vTalk :is([data-a=chmore],[data-a=thing],[data-a=newspace],[data-a=srename],[data-a=connect],[data-a=decide])',
   '[data-vote] [data-v]:not([data-switch] *)', '#vTalk [data-new]', '#inspB [data-new]', '#inspB .tk :is([data-a=apply],[data-a=pclose],[data-a=tdel],[data-a=rename],[data-a=remind])', '.tkquick',
   // S47: starting a topic or a one-on-one, Alles gelezen, a space's invite, leave, block, items and the directory, votes,
@@ -122,7 +122,7 @@ export const INERT_CONTROLS: readonly string[] = [
  *  own messages, replying to a band post, commenting on a recording, marking as read and Melden (server.go
  *  talkGate). Only a band that moves takes none of it: these hide then. */
 export const MOVE_CONTROLS: readonly string[] = [
-  '.cvf', '#tkInboxAdd', '.cvbar :is([data-react],[data-a=reactpick],[data-a=reply])', '.cvrs [data-react]', '.cvr.add',
+  '.cvf', '.cvbar :is([data-react],[data-a=reactpick],[data-a=reply])', '.cvrs [data-react]', '.cvr.add',
   '#knReplyForm', '#knReplyList [data-a=rdel]', '[data-report]', '#vTalk [data-a=allread]',
   '#rCms :is([data-a=cmnew],[data-a=cmgeneral],.rcf,[data-a=cmreply],[data-a=cmedit],[data-a=cmdel])', '#rMain [data-a=cmnew]',
 ];

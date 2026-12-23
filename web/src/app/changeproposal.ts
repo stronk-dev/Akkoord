@@ -20,8 +20,7 @@ const option=(val:number|string,label:string)=>`<option value="${esc(val)}">${es
 const nl=(n:number)=>String(n).padStart(2,'0');
 export const canPropose=()=>may('beheer')&&app.me?.band_status?.state!=='readonly';
 
-/** steps: a band transpose tried in the song (J11 Als voorstel aan de band), already chosen in the form. */
-export async function proposeChange(target:{song?:number;setlist?:number;steps?:number}={}){
+export async function proposeChange(target:{song?:number;setlist?:number}={}){
   if(!canPropose()||document.querySelector('.tkChange[open]'))return;
   const identity=owner();
   overlegCss();
@@ -153,8 +152,6 @@ export async function proposeChange(target:{song?:number;setlist?:number;steps?:
     };
     field('kind').onchange=()=>void details();
     await details();
-    const steps=field('steps') as HTMLSelectElement|null;
-    if(target.steps&&steps&&val('kind')==='key'&&[...steps.options].some(o=>o.value===String(target.steps))){steps.value=String(target.steps);steps.dispatchEvent(new Event('change'))}
   }
   if(field('target'))field('target').onchange=()=>void load();
   form.onsubmit=async e=>{

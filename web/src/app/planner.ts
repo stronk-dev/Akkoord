@@ -46,14 +46,14 @@ import {
   type Answer, type Part, type QMember, PARTS,
   coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid } from './quorum.ts';
 import { finePointer } from './touch.ts';
-import { NO_FILTER, bestCan, cleanFilter, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, foldedWeeks, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, bestCan, cleanFilter, facesOf, fadeWhy, filterActive, filterCount, filterRoles, foldedWeeks, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
 import { lineupCoverage, groupByMember, slotLabel, vocal, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
 import { briefButton, markBriefs, openPersonBrief, personalBriefs } from './brief.ts';
 import { editLineup, lineupPlayers } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; bill?: { id: number; role: string; with: string; state: string; other?: string }; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
+interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; programme?: string; bill?: { id: number; role: string; with: string; state: string; other?: string }; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
 // No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
 interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
@@ -134,10 +134,6 @@ const me = () => app.me?.id ?? 0;
 const myRoles = () => plan.members.find(m => m.id === me())?.roles ?? [];
 const nowMs = () => Date.now() + skew;
 const today = () => isoLocal(new Date());
-/** A date of today that has begun, from its start or its day part's (store.EventStart): Herinner is no
- *  longer offered, the server refuses it too (S63). The day sheet's Kom je? still takes an answer. */
-const begun = (e: { day: string; part: string; start?: string }) => e.day === today() &&
-  new Date(nowMs()).toTimeString().slice(0, 5) >= (e.start || (e.part === 'middag' ? '14:00' : '20:00'));
 const confirmedAt = (id: number, day: string, part: Part) => confirmed.get(key(id, day, part));
 const stale = (id: number, day: string, part: Part) => {
   const c = confirmedAt(id, day, part);
@@ -317,8 +313,7 @@ const CSS_G24 = `
 button.plf{cursor:pointer;min-height:44px}button.plf:hover{background:var(--hover,#8881)}
 .plfp{position:relative;display:inline-flex}
 .plf .plnm{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* The word under a face wraps instead of being cut (S65): "noch / nicht". */
-.plf .w{font-size:10.5px;color:var(--mut);max-width:56px;text-align:center;white-space:normal;overflow-wrap:break-word;hyphens:auto}
+.plf .w{font-size:10.5px;color:var(--mut);max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plf.f-niet .plfp>.av{background:light-dark(#6b645c,#5a544e)!important;filter:grayscale(1)}.plf:is(.f-niet,.f-geen) .plnm{color:var(--mut)}
 .plf.isauto .plfp>.av{outline:1.5px dashed var(--mut);outline-offset:1px}
 .plbd{position:absolute;right:-4px;bottom:-4px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:0 0 0 1.5px var(--card)}.plbd .ic{width:10px;height:10px;stroke-width:3}
@@ -335,13 +330,10 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
 .plfold{border:1px dashed var(--line);border-radius:12px;padding:4px 12px;margin:10px 0}
 .plfold summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;list-style:none}.plfold summary::-webkit-details-marker{display:none}
 .plfold summary::before{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}.plfold[open] summary::before{transform:rotate(45deg)}
-/* The fold's rows share one date column (S61), so each reason starts at the same place. */
-.plfrows{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;column-gap:8px}
-.plfrow{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;width:100%;min-height:40px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-size:13.5px;color:inherit;text-align:start;cursor:pointer}
+.plfrow{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-size:13.5px;color:inherit;text-align:start;cursor:pointer}
 .plfrow:hover .go{text-decoration:underline}
-.plfrow .d{color:var(--mut)}.plfrow .r{color:var(--mut);min-width:0;white-space:normal;overflow-wrap:anywhere}
-.plfrow.plfoff .r{grid-column:1/3}
-.plfrow .go{justify-self:end;color:var(--sup);font-size:12.5px;display:inline-flex;align-items:center;white-space:nowrap}.plfrow .go .ic{width:13px;height:13px}
+.plfrow .d{flex:0 0 120px;color:var(--mut)}.plfrow .r{color:var(--mut);min-width:0;overflow-wrap:anywhere}
+.plfrow .go{margin-left:auto;color:var(--sup);font-size:12.5px;display:inline-flex;align-items:center;white-space:nowrap}.plfrow .go .ic{width:13px;height:13px}
 .pllegend .plchips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;line-height:1.6}.pllegend .plchips>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 @media (min-width:701px){
   .plrow{grid-template-columns:minmax(0,1fr) auto;align-items:center}
@@ -353,6 +345,7 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
   .plfbar{gap:10px}.plfx{margin-left:0;width:100%}.plfx button{flex:1;justify-content:center;min-height:44px}
   .plchipf{min-height:40px}
   .pllist{padding:0 4px}
+  .plfrow .d{flex-basis:110px}
 }`;
 
 // ---------- data ----------
@@ -604,18 +597,9 @@ function info(day: string, part: Part, f: PlanFilter): PInfo {
   const why = fadeWhy(f, fMembers(), (id, d, p) => answerOf(d, p)(id), day, part);
   return { day, part, c, ev: evs[0], evs, why, state: partState({ day, today: today(), event: !!liveEvent(day, part), why, answered }) };
 }
-/** Why a part falls away by the filter (S61): short and whole in a desk cell
- *  ("Finn kan niet", "2 van 3", "geen drums"), the sentence in the list row and
- *  the cell's tooltip ("Geen drums: Finn kan niet"). */
-function whyText(w: FadeWhy, full = false) {
-  const said = whySaid(w, id => plan.members.find(m => m.id === id)?.name ?? '', xs => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(xs));
-  const [k, vars] = full ? said.full : said.short;
-  return tr(k, vars);
-}
-/** A day part that is off in the filter as a whole folds into one line (S65),
- *  "Middagen staan uit in je filter", which opens the filter bar to switch it back on. */
-function offRows(faded: PInfo[]) {
-  return PARTS.filter(p => faded.some(x => x.part === p && x.why!.kind === 'part')).map(p => `<button type="button" class="plfrow plfoff" data-a="filteropen" data-off="${p}"><span class="r">${tr(p === 'middag' ? 'plf.offAft' : 'plf.offEve')}</span><span class="go">${tr('plf.changeFilter')} ${icon('right')}</span></button>`).join('');
+/** "2 van 3 kunnen", "geen drums", "dagdeel uit": why a part falls away by the filter. */
+function whyText(w: FadeWhy) {
+  return w.kind === 'part' ? tr('plf.whyPart') : w.kind === 'min' ? tr('plf.whyMin', { can: w.can, min: w.min }) : tr('plf.whyRoles', { roles: w.missing.join(', ') });
 }
 /** Faces of who can, then who cannot (grey, a red ×), up to five; more as +n. */
 function cellFaces(c: PInfo['c'], size: number) {
@@ -628,7 +612,7 @@ function partCell(i: PInfo) {
   const { day, part, c, ev, evs, why, state } = i, mine = answers.get(key(me(), day, part));
   const chs = changesOf(day, part), isNew = chs.some(x => x.at > lastSeen), recent = chs.some(x => x.at > nowMs() - 3 * 864e5);
   const old = mine && stale(me(), day, part);
-  const label = `${partWords(day, part)}${why ? `. ${tr('plf.faded')}: ${whyText(why, true)}` : ''}. ${mouse() ? tr('firstday.click') : tr('firstday.tap')}`;
+  const label = `${partWords(day, part)}${why ? `. ${tr('plf.faded')}: ${whyText(why)}` : ''}. ${mouse() ? tr('firstday.click') : tr('firstday.tap')}`;
   const counted = c.can > 0 || c.maybe > 0;
   const green = c.green && state !== 'fade';
   // On a phone the part is a bar inside the day's one target: out of the tab
@@ -636,12 +620,10 @@ function partCell(i: PInfo) {
   const phone = phoneWidth();
   const lv = green ? 1 : c.level;
   const short = part === 'middag' ? tr('firstday.aft') : tr('firstday.eve');
-  const evb = ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ` <span>${esc(ev.start)}</span>` : ''}${ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` <span>+${evs.length - 1}</span>` : ''}</span>` : '';
+  const evb = ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ' ' + esc(ev.start) : ''}${ev.programme ? ' · ' + esc(tr('prog.word')) : ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : '';
   const cnt = counted ? `<span class="cnt${green || (c.by.kan.length + c.by.niet.length) > 5 ? ' show' : ''}">${c.can ? `${c.can}/${c.total}` : ''}${c.maybe ? ` <span>${c.can ? '+' : ''}${c.maybe}?</span>` : ''}</span>` : '';
-  // A part that is off as a whole shows only the dashed fade (S65): the filter's
-  // summary and the fold's one line say it once, not in every cell of the month.
-  const body = state === 'fade' ? (why!.kind === 'part' ? '' : `<span class="why">${esc(whyText(why!))}</span>`) : `${cellFaces(c, 19)}${cnt}`;
-  return `<button class="pp s-${state}${green ? ' ok' : ''}${counted ? '' : ' quiet'}${ev ? ' has-ev ev-' + ev.kind + ' st-' + ev.state : ''}${old ? ' stale' : ''}${isNew ? ' new' : recent ? ' chg' : ''}" data-part="${part}" data-mine="${mine ?? ''}" style="--lv:${Math.round(lv * 100)}%"${state === 'fade' && !phone ? ` data-tip="${esc(whyText(why, true))}"` : ''} ${phone ? 'tabindex="-1" aria-hidden="true"' : `aria-label="${esc(label)}"`}>
+  const body = state === 'fade' ? `<span class="why">${esc(whyText(why!))}</span>` : `${cellFaces(c, 19)}${cnt}`;
+  return `<button class="pp s-${state}${green ? ' ok' : ''}${counted ? '' : ' quiet'}${ev ? ' has-ev ev-' + ev.kind + ' st-' + ev.state : ''}${old ? ' stale' : ''}${isNew ? ' new' : recent ? ' chg' : ''}" data-part="${part}" data-mine="${mine ?? ''}" style="--lv:${Math.round(lv * 100)}%" ${phone ? 'tabindex="-1" aria-hidden="true"' : `aria-label="${esc(label)}"`}>
     <span class="pl">${esc(short)}</span>${evb}${body}</button>`;
 }
 /** One day: the whole cell is the target (G24): the date button covers it, the
@@ -694,7 +676,7 @@ function drawList(f = currentFilter()) {
     return;
   }
   const l = listOf(days.filter(d => d >= t).flatMap(d => PARTS.map(p => info(d, p, f))));
-  const fold = (k: string, head: string, sub: string, rows: string) => `<details class="plfold" data-fold="${k}"${foldOpen.has(k) ? ' open' : ''}><summary><b>${head}</b> <span class="small">${sub}</span></summary><div class="plfrows">${rows}</div></details>`;
+  const fold = (k: string, head: string, sub: string, rows: string) => `<details class="plfold" data-fold="${k}"${foldOpen.has(k) ? ' open' : ''}><summary><b>${head}</b> <span class="small">${sub}</span></summary>${rows}</details>`;
   const frow = (x: PInfo, what: string, go: string) => `<button type="button" class="plfrow" data-a="day" data-day="${x.day}" data-part="${x.part}"><span class="d">${esc(rowDate(x.day, x.part))}</span><span class="r">${what}</span><span class="go">${go} ${icon('right')}</span></button>`;
   const who = forMember();
   const strip = who ? `<div class="plforstrip" role="status"><span>${icon('pencil')} ${esc(tr('agenda.fillingFor', { name: who.name }))}</span><button type="button" class="sm" data-a="fordone">${tr('agenda.fillDone')}</button></div>` : '';
@@ -703,7 +685,7 @@ function drawList(f = currentFilter()) {
     <h2 class="plh">${on ? tr('plf.fits') : tr('plf.answered')} <span class="small">${esc(tn('plf.nParts', l.rows.length))}${on ? '' : ' ' + tr('plf.withAnswers')}</span></h2>
     ${l.rows.map(rowHtml).join('') || `<p class="small plempty">${on ? tr('plf.noneFit') : tr('plf.noneAnswered')}</p>`}
     ${l.none.length ? fold('none', tr('plf.none'), esc(tn('plf.nParts', l.none.length)), l.none.map(x => frow(x, tr('plf.noneRow'), tr('plf.fillIn'))).join('')) : ''}
-    ${on && l.faded.length ? fold('faded', tr('plf.faded'), `${esc(tn('plf.nParts', l.faded.length))} · ${tr('plf.fadedSub')}`, offRows(l.faded) + l.faded.filter(x => x.why!.kind !== 'part').map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
+    ${on && l.faded.length ? fold('faded', tr('plf.faded'), `${esc(tn('plf.nParts', l.faded.length))} · ${tr('plf.fadedSub')}`, l.faded.map(x => frow(x, esc(whyText(x.why!)), tr('plf.view'))).join('')) : ''}`;
   if (back) el.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
   if (listFrom) {
     // An old Week link: the list from that week's first row.
@@ -718,7 +700,7 @@ const faceWords = (): Record<FaceAnswer, string> => ({ kan: tr('firstday.can'), 
 /** May I nudge who has not answered this part (the day sheet's Herinner)? */
 function remindable(day: string, part: Part) {
   const e = liveEvent(day, part);
-  return !!e && mayManage(e) && day >= today() && !begun(e) && eventsOf(day, part).find(x => x.state !== 'geschrapt')?.id === e.id;
+  return !!e && mayManage(e) && day >= today() && eventsOf(day, part).find(x => x.state !== 'geschrapt')?.id === e.id;
 }
 function faceHtml(day: string, part: Part, m: PMember, a: FaceAnswer) {
   const k = key(m.id, day, part), via = vias.get(k), mine = m.id === me();
@@ -1013,11 +995,11 @@ function partHtml(day: string, part: Part) {
       ${e.setlist ? `<div class="small">${tr('firstday.setlist')} <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${learnLine(e)}
       ${e.state !== 'geschrapt' ? slotStrip(day, part, e) : ''}
-      ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e) && !begun(e)) : ''}
+      ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e)) : ''}
       ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
-      ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>${tr('rail.bemiddeling')}</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? tr('firstday.agreements') : tr('firstday.view')}</a></div>` : ''}
+      ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>${e.programme ? `${tr('prog.word')} · ${esc(e.programme)}` : tr('rail.bemiddeling')}</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? tr('firstday.agreements') : tr('firstday.view')}</a></div>` : ''}
       ${e.bill ? `<div class="small plbill" data-bill="${e.bill.id}">${icon('users')} <b>${esc(billLabel(e.bill) || tr('bill.off'))}</b>${e.bill.other && billLabel(e.bill) ? ` · ${esc(tr('bill.otherSet', { band: e.bill.with, set: e.bill.other }))}` : ''} · <a href="${afspraakPath(e.id)}?afspraken=1">${tr('bill.card')}</a></div>` : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' && may('oefenruimte') ? `<div class="small" data-room-summary data-start="${esc(e.start)}" data-part="${e.part}" hidden></div><a class="small plroom" href="${afspraakPath(e.id)}#oefenruimte">${tr('firstday.book')}</a>` : ''}
       <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="${esc(tr(e.kind === 'optreden' ? 'firstday.openGig' : 'firstday.openReh', { kind:eventName(e.kind).toLowerCase() }))}">${icon('list')} ${tr('firstday.openEvent')}</a>${shares(e) ? shareButton(`data-a="delen" data-id="${e.id}"`) : ''}${announceButton(e)}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="${tr('firstday.more')}: ${esc([manage(e) ? tr('firstday.edit') : '', tr('rail.overleg'), lid ? tr('firstday.visibility') : '', manage(e) ? tr('firstday.delete') : ''].filter(Boolean).join(', ').toLowerCase())}">${icon('dots')}<span class="plhide"> ${tr('firstday.more')}</span></button></div>
@@ -1152,7 +1134,7 @@ function komHtml(e: Ev, ask: boolean) {
  *  who is open, the nudge is the next step, not a sheet away. The same rule as
  *  the card's own Herinner (partHtml's question); from 701 px it stays on the card. */
 function komRemind(e: Ev) {
-  if (!mayManage(e) || e.state === 'geschrapt' || e.day < today() || begun(e) || deleting || editing) return false;
+  if (!mayManage(e) || e.state === 'geschrapt' || e.day < today() || deleting || editing) return false;
   return cov(e.day, e.part).by.geen.some(m => m.id !== me()) && eventsOf(e.day, e.part).find(x => x.state !== 'geschrapt')?.id === e.id;
 }
 // Only links from the personal agenda opt into crossing bands. The band
@@ -1564,7 +1546,6 @@ export function initPlanner() {
   $('plList').addEventListener('click', e => {
     const t = e.target as HTMLElement, row = t.closest<HTMLElement>('[data-day][data-part]');
     if (t.closest('[data-a=fordone]')) { forWho = 0; drawList(); document.querySelector<HTMLElement>('#plList .plrow .plans [data-ans]')?.focus({ preventScroll: true }); return }
-    if (t.closest('[data-a=filteropen]')) { filterOpen = true; drawHead(); const f = $('plHead').querySelector<HTMLElement>('#plFilter [data-fpart]'); f?.scrollIntoView({ block: 'nearest' }); f?.focus({ preventScroll: true }); return }
     if (!row) return;
     const day = row.dataset.day!, part = row.dataset.part as Part;
     const ans = t.closest<HTMLElement>('.plans [data-ans]');
@@ -1577,7 +1558,7 @@ export function initPlanner() {
   });
   $('plList').addEventListener('toggle', e => { const d = e.target as HTMLDetailsElement; if (d.dataset?.fold) { if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold) } }, true);
   $('plGrid').addEventListener('keydown', gridKey);
-  bindRounds($('plHead'), () => { void load().then(drawAll) }, () => currentFilter());
+  bindRounds($('plHead'), () => { void load().then(drawAll) });
   // A mouse right click steps back on a part and closes the selected day.
   // Other dates, the keyboard and a long press still offer day actions.
   $('plGrid').addEventListener('contextmenu', e => {

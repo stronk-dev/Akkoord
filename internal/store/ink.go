@@ -17,9 +17,6 @@ type InkLayer struct {
 	Rev       int64           `json:"rev"`
 	UpdatedBy string          `json:"updated_by"`
 	UpdatedAt int64           `json:"updated_at"`
-	// Erased: on a band layer save, the strokes of others it gummed away,
-	// kept 30 days (inkerased.go). Only in the saver's own response.
-	Erased []InkErased `json:"erased,omitempty"`
 }
 
 func (s *Store) songInWorkspace(ctx context.Context, workspaceID, songID int64) error {
@@ -69,8 +66,7 @@ func (s *Store) SaveInk(ctx context.Context, workspaceID, songID, layer, authorI
 	}
 	defer tx.Rollback()
 	var rev int64
-	old := "[]"
-	err = tx.QueryRowContext(ctx, `SELECT rev, strokes FROM ink WHERE song_id = ? AND layer = ?`, songID, layer).Scan(&rev, &old)
+	err = tx.QueryRowContext(ctx, `SELECT rev FROM ink WHERE song_id = ? AND layer = ?`, songID, layer).Scan(&rev)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return InkLayer{}, err
 	}
@@ -94,12 +90,6 @@ func (s *Store) SaveInk(ctx context.Context, workspaceID, songID, layer, authorI
 		}
 		return l, ErrStale
 	}
-	var erased []InkErased
-	if layer == 0 {
-		if strokes, erased, err = stampBandInk(ctx, tx, songID, authorID, []byte(old), strokes); err != nil {
-			return InkLayer{}, err
-		}
-	}
 	t := now()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO ink(song_id, layer, strokes, rev, updated_by, updated_at) VALUES (?,?,?,1,?,?)
 		ON CONFLICT(song_id, layer) DO UPDATE SET strokes = excluded.strokes, rev = ink.rev + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
@@ -114,6 +104,5 @@ func (s *Store) SaveInk(ctx context.Context, workspaceID, songID, layer, authorI
 		return InkLayer{}, err
 	}
 	l.Rev = rev + 1
-	l.Erased = erased
 	return l, nil
 }
