@@ -590,6 +590,13 @@ export const JOURNEYS = c => {
       prep: c.unheard, steps: songTakes(), alts: [[newRec]],
       // In place: a take line's play, or the newest recording's own player on its night page (Gemist).
       goal: '.sRecs .sr-t .rl-play,.view.active #rPlay,.view.active [data-a=cplay],#vAfspraak .af-strook .sk-b.sk-on' }),
+    // S97 P1 (row 1): Bram (R2), weekly on the sofa, one hand: a bandmate shared takes. Vandaag is where every
+    // recurring moment starts; Gemist already lists the shared take once (UX §4ad, "a published take appears
+    // once"), so its row plays it in two taps. Measured red-first at e69675b52: green on master, no second tile.
+    J('lid-nieuwe-takes', 'lid', 'weekly', 'phone', 'Hear the takes a bandmate just shared, from Vandaag (S97)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, budget: 2,
+      home: 'Vandaag → Gemist: the take\'s row → it plays on the evening strip', act: true, prep: c.unheard,
+      steps: [newRec], alts: [[tap('#tGemist'), newRec]],
+      goal: '.view.active #rPlay,#vAfspraak .af-strook .sk-b[data-strook-play]' }),
     // On a phone use the song row or the library. One tap on the latest waveform plays it on the already open roll.
     J('lid-take-timing','lid','weekly','phone','Play the newest take with its own sheet from the song roll',{
       moment:'one-hand',hands:'one',eyes:'glance',noise:'quiet',momentBudget:2,
@@ -1414,6 +1421,11 @@ export const JOURNEYS = c => {
     // I09: readiness has one home, on top of the gig's page; Vandaag → Straks and Band → Overzicht point there.
     J('leider-ready', 'leider', 'weekly', 'desk', 'Is the band ready for the gig? (U45)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'the gig page → Klaar voor …? (first block; Straks and Band → Overzicht point there)',
       steps: [tap('#tReady')], alts: [[nav('band'), tap('#bReady a')]], goal: { t: 'Klaar voor', in: '#vAfspraak [data-b=klaar]', sel: 'h3' } }),
+    // S97 P1 (row 3): Noor (R1), weekly between work: "who hasn't answered for Saturday?". Straks on Vandaag
+    // names them for who may manage the gig; one tap opens the day sheet, whose face reminds that bandmate.
+    J('leider-wie-nog-niet', 'leider', 'weekly', 'phone', 'Who has not answered for the next gig, from Vandaag (S97)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, budget: 2,
+      home: 'Vandaag → Straks: n nog geen antwoord → the day sheet: Geen antwoord with their names (Herinneren beside it)', now: 'Band → Overzicht → Klaar voor → the gig → Kom je? (4–5)',
+      steps: [tap('#tStraks #tWaiting')], goal: '#inspB .plwho dt.a-geen + dd .pname' }),
     J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → the Klaar voor line → the gig page', act: true,
       steps: [nav('band')], goal: '#bReady a[href*="/afspraak/"]' }),
     // K24: Compleet waits for every lid, and for an invaller only on a date the band asked them for.
