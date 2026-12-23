@@ -971,7 +971,9 @@ try {
     check(!!waiting, 'S34 offline: the band stroke waits on this device', waiting);
     // Offline, gumming Bram's mark says it goes to the band once online.
     await p.click('#inkBar [data-tool=eraser]'); await sleep(80);
-    await gumOver('bram-b2');
+    await gumOver('bram-b2'); // the two marks lie on each other: the one-shot gum takes one of them
+    const gummed = await p.until(`return ['bram-b1','bram-b2'].find(x=>!document.querySelector('#pages svg.ak-ink path[data-id="'+x+'"]'))`, 3000);
+    const other = gummed === 'bram-b1' ? 'bram-b2' : 'bram-b1';
     const t3 = await p.until(`const t=document.getElementById('toast');return t&&!t.hidden&&/weggegumd/.test(t.textContent)&&t.textContent`, 3000);
     check(t3 && /1 krabbel van Bram weggegumd op de bandlaag/.test(t3) && /zodra je online bent/.test(t3), 'S34 offline: the gum toast says it reaches the band once online', t3);
     for (const scheme of ['light', 'dark']) {
@@ -989,7 +991,7 @@ try {
     const fresh = drawnIds.filter(x => !x.startsWith('bram-'));
     const kept = await p.ev(`for(const k of Object.keys(localStorage))if(k.startsWith('akkoord.ink.wait.'))return JSON.parse(localStorage.getItem(k))`);
     const newId = kept && Object.values(kept).flatMap(l => l.add ?? [])[0];
-    check(newId && after.includes(newId) && !after.includes('bram-b2'), 'S34 offline: after a reload the waiting stroke is still on the sheet, the gummed mark still gone', { newId, after, fresh });
+    check(newId && gummed && after.includes(newId) && !after.includes(gummed) && after.includes(other), 'S34 offline: after a reload the waiting stroke is still on the sheet, the gummed mark still gone', { newId, gummed, after, fresh });
     await shot('s34-offline-reload-1440');
     for (const [vw, vh] of [[390, 844]]) for (const scheme of ['light', 'dark']) {
       await p.size(vw, vh); await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await sleep(400);
@@ -1000,7 +1002,7 @@ try {
     await p.send('Network.setBlockedURLs', { urls: [] });
     await p.ev(`dispatchEvent(new Event('online'))`);
     const arrived = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);return l&&l.strokes.some(s=>s.id===${JSON.stringify(newId ?? 'none')})&&l.strokes.map(s=>s.id)`, 8000);
-    check(arrived && arrived.includes('bram-b1') && !arrived.includes('bram-b2'), 'S34 offline: back online the stroke and the gum reach the band, Bram\'s other mark stays', arrived);
+    check(arrived && arrived.includes(other) && !arrived.includes(gummed), 'S34 offline: back online the stroke and the gum reach the band, Bram\'s other mark stays', arrived);
     check(await p.until(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.ink.wait.')&&Object.values(JSON.parse(localStorage.getItem(k))||{}).some(l=>l.add?.length||l.del?.length))`, 4000), 'S34 offline: nothing waits on the device any more');
     const seen = await q.ev(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);return l&&l.strokes.map(s=>s.id)`);
     check(seen && seen.includes(newId), 'S34 offline: Bram receives the stroke', seen);
