@@ -148,7 +148,9 @@ async function run() {
   await key(p,'Escape');
   await focus(answer);
   await shot('planner');
-  check(!await nativeMenu(answer) && await p.until(`return ${q(answer)}.dataset.mine!=='kan'`),'planner keeps reverse answer on right click');
+  const mineWas = await p.ev(`return ${q(answer)}.dataset.mine`);
+  check(!await nativeMenu(answer) && await p.ev(`return ${q(answer)}.dataset.mine`) === mineWas,'planner: a right click on a day part never changes the answer (G23)');
+  if (await p.ev(`return !!document.querySelector('.pop.ctx')`)) await key(p,'Escape');
   await p.click(answer);
   await visible(cell+' .dn');
   await p.click(cell+' .dn');
