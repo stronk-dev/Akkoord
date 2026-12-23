@@ -2932,7 +2932,7 @@ function inkGoneHtml(gone: InkErased[]): string {
   const row = (g: InkErased, i: number) => `<li><span class="vn">${icon('eraser')}<span>${esc(g.name ? tn('inkErase.row', g.n, { name: g.name }) : tn('inkErase.rowUnknown', g.n))}</span></span>` +
     `<span class="small">${esc(tr('inkErase.by', { by: g.by || '?' }))} · ${esc(revWhen(Math.floor(g.at / 1000)))}</span>` +
     `<span class="vm"><button class="sm" data-inkback="${i}">${icon('undo')} ${uiText('inkErase.restore')}</button></span></li>`;
-  return `<div class="inkgone"><h3>${uiText('inkErase.history')}</h3><p class="small">${uiText('inkErase.historyNote')}</p><ul class="verlist">${gone.map(row).join('')}</ul></div>`;
+  return `<div class="inkgone" style="margin-bottom:18px"><h3>${uiText('inkErase.history')}</h3><p class="small">${uiText('inkErase.historyNote')}</p><ul class="verlist">${gone.map(row).join('')}</ul></div>`;
 }
 
 async function historyPanel() {
