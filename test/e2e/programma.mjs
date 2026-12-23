@@ -194,7 +194,8 @@ try {
   await I.ev(`const f=document.querySelector('#prRows .predit');f.elements.start.value='15:32';f.elements.end.value='16:24';f.requestSubmit()`);
   check(await toast(I, /Wolven moet deze tijd opnieuw bevestigen/), '"Wolven moet deze tijd opnieuw bevestigen"');
   check(sql(`SELECT count(*) FROM notices n JOIN members m ON m.id=n.member_id WHERE m.display_name='Bram'`) > before, 'De Wolven\'s members get the change notice');
-  check(!sql(`SELECT body FROM notices n JOIN members m ON m.id=n.member_id WHERE m.display_name='Bram' ORDER BY n.id DESC LIMIT 1`).includes('250'), 'without the fee');
+  const bell = JSON.stringify((await call(W, 'GET', '/api/notices')).j ?? {});
+  check(bell.includes('"event"') && !/"fee|€ ?250|250,00/.test(bell), 'the bell has the change, without the fee', bell.slice(0, 400));
   await I.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('opschuiven')).click()`);
   check(await I.until(`return [...document.querySelectorAll('#prRows>li[data-kind=optreden] time')].map(t=>t.textContent.slice(0,5)).join()==='14:00,15:32,16:34,17:36'`), 'Alles erna opschuiven: the later sets follow 30 min', await I.ev(`return [...document.querySelectorAll('#prRows>li[data-kind=optreden] time')].map(t=>t.textContent)`));
   check(sql(`SELECT state FROM events WHERE id=${ev[0]}`) === 'bevestigd', 'after Rond the gig stays bevestigd');

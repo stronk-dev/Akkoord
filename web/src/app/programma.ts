@@ -48,7 +48,7 @@ export const PROG_CSS = `
 .prrows>li[data-kind=soundcheck]{background:color-mix(in srgb,var(--card) 85%,var(--line))}
 .prhead{display:grid;grid-template-columns:6.5em minmax(0,1fr) auto;gap:8px;align-items:center;min-height:44px;width:100%;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;white-space:normal;height:auto}
 .prhead>*{min-width:0;overflow-wrap:anywhere}
-.prhead time{font-variant-numeric:tabular-nums;font-weight:600}
+.prhead time{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
 .prhead .was{display:block;font-size:12px;color:var(--mut);text-decoration:line-through;font-weight:400}
 .prname{overflow-wrap:anywhere;min-width:0}
 .prst{font-size:13px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
@@ -69,7 +69,7 @@ export const PROG_CSS = `
 .prmore[open]{display:grid;gap:10px}
 .prlog{font-size:13px;color:var(--mut);margin:0;padding-left:18px}
 .prwrap .danger{color:light-dark(#a11e18,#ff9789);border-color:currentColor}
-@media(max-width:700px){.prwrap{padding:8px}.prhead{grid-template-columns:5.6em 1fr}.prhead .prst{grid-column:2;justify-self:start}}
+@media(max-width:700px){.prwrap{padding:8px}.prhead{grid-template-columns:max-content minmax(0,1fr)}.prhead .prst{grid-column:2;justify-self:start}}
 ${CARD_CSS}`;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = PROG_CSS; document.head.append(s) }

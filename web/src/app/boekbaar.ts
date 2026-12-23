@@ -100,6 +100,7 @@ export async function bandCard(slot: HTMLElement, id: number, after: () => void)
     const fd = new FormData(bf);
     const x = await api('POST', `/api/band/bemiddeling/${id}/brings`, { brings: fd.getAll('brings').map(String), plot: !!fd.get('plot') }, true);
     if (!x.ok) toast(uiText('firstsub.failed'), 5000, 'shake'); else toast(uiText('firstsub.saved'));
+    if (slot.isConnected) void bandCard(slot, id, after); // the card's revision moved with the line
   };
   const post = async (path: string, body: object) => {
     const x = await api('POST', `/api/band/bemiddeling/${id}/${path}`, body, true);
