@@ -462,7 +462,8 @@ func (l noticeLanguage) weekdayDay(d string) string {
 // movedFollows sends each follower of a band that moved to another server
 // one last mail (the band leader's decision of 23 Dec 2026; AGENTS.md rule
 // 5, e-mail): "{band} is verhuisd · volg ze opnieuw op het nieuwe adres",
-// with the band's public page on the new server when it is public there,
+// with the band's public page on the new server when the band chose public
+// redirects (the new server's resolver: the page once it is public there),
 // in the follower's language with the one-click unsubscribe. Then the
 // address is deleted; it never travels to the new server. A mail refused
 // for good deletes it too; one that cannot go now waits for the next round

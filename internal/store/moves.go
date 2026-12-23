@@ -277,8 +277,12 @@ func (s *Store) ReleaseMove(ctx context.Context, r MoveRelease) (BandMoveRec, er
 		// Followers by e-mail (rule 5, e-mail): one last mail each with the
 		// band's new public page, then the address is deleted; addresses
 		// never travel. The queue outlives the band's rows.
+		// The link is the new server's resolver of the band's page: it opens
+		// the public page once the band switched it on there (an imported
+		// band starts with it off), else says it is not public (yet). Only
+		// when the band chose public redirects is the new server named.
 		link := ""
-		if target != nil {
+		if m.PublicRedirect {
 			link = m.PeerOrigin + "/verhuisd/" + r.Move + "/page/0"
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO mail_follow_moved(move, band, address, lookup, lang, link, queued_at)

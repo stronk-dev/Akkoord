@@ -54,7 +54,7 @@ func TestMovedFollowersLastMail(t *testing.T) {
 	}
 	move := strings.Repeat("ab", 16)
 	n := len(e.box.all())
-	release(ws, move, true, true)
+	release(ws, move, true, false) // public redirects ticked; the page is not public there yet (an import starts off)
 	var left, queued int
 	e.st.DB.QueryRow(`SELECT count(*) FROM mail_follows WHERE workspace_id = ?`, ws).Scan(&left)
 	e.st.DB.QueryRow(`SELECT count(*) FROM mail_follow_moved`).Scan(&queued)

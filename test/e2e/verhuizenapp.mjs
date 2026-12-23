@@ -365,6 +365,14 @@ try {
   await M.click(`${vcard} [data-apply=vrijgave]`);
   await sleep(800);
   check(sql(NEWDB, `SELECT state FROM band_moves WHERE move='${vmove}'`) === 'home', 'V16: Vrijgave toepassen: De Vuurvliegjes live on the new server');
+  // The mail's link: "not public yet" until the band switches its page on there, then the page.
+  const before = await fetch(want, { redirect: 'manual' });
+  check(before.status === 200 && /openbaar/i.test(await before.text()), 'V16: the last mail\'s link says the page is not public yet', before.status);
+  const on = await call(VR, 'PUT', `/api/b/${vtslug}/band/page`, { public: { on: true, bio: true } });
+  sql(NEWDB, `UPDATE accounts SET probation_off=unixepoch() WHERE id=(SELECT account_id FROM members WHERE display_name='Vera' LIMIT 1)`);
+  const on2 = on.status === 200 ? on : await call(VR, 'PUT', `/api/b/${vtslug}/band/page`, { public: { on: true, bio: true } });
+  const after = await fetch(want, { redirect: 'manual' });
+  check(on2.status === 200 && after.status === 302 && /\/p\//.test(after.headers.get('location') ?? ''), 'V16: once the band is public there, the link opens its public page', { on: on2.status, status: after.status, to: after.headers.get('location') });
 } catch (e) {
   check(false, 'script error', String(e?.stack || e));
 } finally {
