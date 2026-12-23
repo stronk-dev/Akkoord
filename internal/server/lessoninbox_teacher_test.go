@@ -80,8 +80,10 @@ func TestLessonInboxTeacher(t *testing.T) {
 	if !box.Takes[0].Seen || !box.Takes[0].Replied {
 		t.Fatalf("after opening and replying: %+v", box.Takes[0])
 	}
-	if code, page, _ := p.get(receipt); code != 200 || !strings.Contains(page, "hier sneller") {
-		t.Fatalf("receipt lacks the remark: %d", code)
+	want(t, a.do("POST", "/api/convs/"+itoa(conv.ID)+"/messages", map[string]any{"text": "Mooi, nu met links erbij"}, nil), 201)
+	if code, page, _ := p.get(receipt); code != 200 || !strings.Contains(page, "hier sneller") || !strings.Contains(page, "<li>Mooi, nu met links erbij</li>") ||
+		strings.Index(page, "hier sneller") > strings.Index(page, "Mooi, nu met links erbij") {
+		t.Fatalf("receipt lacks the remarks, timed first then the whole take: %d\n%s", code, page)
 	}
 
 	// The admin's count: numbers only.
