@@ -1,9 +1,8 @@
 // Quick swaps on stage (E90, segment C20: coverbands). The leader runs the set
 // on Podium with Samen on; the phone follows. From Meer, two taps: replace the
 // next song with a suggestion near its key and tempo, push it later, or skip
-// it. Each change is a new revision of the set (rule 4) and the following
-// phone shows the new next song without a tap. Undo restores the order as
-// another revision. A follower gets no swap controls. Offline the swap still
+// it. A swap or Later is a new revision of the set (rule 4); Overslaan skips the song for tonight only and leaves the standing set as it is (S43) and the following
+// phone shows the new next song without a tap. Undo restores the order. A follower gets no swap controls. Offline the swap still
 // changes the leader's stage, is kept on the device and reaches the band as a
 // revision when the network returns. Screens at 390 and 1440, light and dark;
 // the last button of the Meer panel can be scrolled to and tapped.
@@ -71,19 +70,30 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   check(await a.until(`const s=await (await fetch('/api/setlists/${set.id}')).json();return JSON.stringify(s.items.map(x=>x.break?'P':String(x.song)))===${JSON.stringify(order('Havenlicht', 'Slotlied', 'Nachtbus', 'P', 'Toegift'))}`), 'stage swap: Later is saved', await saved(a));
   check(await b.until("return stageNextTitle.textContent==='Slotlied'", 8000), 'stage swap: the phone follows Later', await nextTitle(b));
   await panel(a);
+  const revSkip = (await saved(a)).rev;
   await a.click('#stageSwap [data-sw=skip]');
-  check(await a.until("return stageNextTitle.textContent==='Nachtbus'"), 'stage swap: Overslaan takes the next song out', await nextTitle(a));
-  check(await a.until(`const s=await (await fetch('/api/setlists/${set.id}')).json();return JSON.stringify(s.items.map(x=>x.break?'P':String(x.song)))===${JSON.stringify(order('Havenlicht', 'Nachtbus', 'P', 'Toegift'))}`), 'stage swap: Overslaan is saved', await saved(a));
+  check(await a.until("return stageNextTitle.textContent==='Nachtbus'"), 'stage swap: Overslaan takes the next song out for tonight', await nextTitle(a));
+  check(await a.until("return /vanavond/.test(document.getElementById('toast').textContent)"), 'stage swap: the toast says the song is skipped for tonight', await a.text('#toast'));
+  await sleep(800);
+  const afterSkip = await saved(a);
+  check(afterSkip.rev === revSkip && JSON.stringify(afterSkip.items) === order('Havenlicht', 'Slotlied', 'Nachtbus', 'P', 'Toegift'), 'stage swap: Overslaan leaves the standing set as it was (no revision, the song stays for the next gig)', afterSkip);
   check(await b.until("return stageNextTitle.textContent==='Nachtbus'", 8000), 'stage swap: the phone follows Overslaan', await nextTitle(b));
-  // Undo from the toast: another revision with the order as it was.
-  const before = (await saved(a)).rev;
+  // Undo from the toast: the song is back as next tonight, still no revision.
   check(await a.until("return [...document.querySelectorAll('#toast button')].some(x=>/Ongedaan/.test(x.textContent))"), 'stage swap: the toast offers undo');
   await a.ev("[...document.querySelectorAll('#toast button')].find(x=>/Ongedaan/.test(x.textContent)).click()");
-  check(await a.until(`const s=await (await fetch('/api/setlists/${set.id}')).json();return s.rev>${before}&&JSON.stringify(s.items.map(x=>x.break?'P':String(x.song)))===${JSON.stringify(order('Havenlicht', 'Slotlied', 'Nachtbus', 'P', 'Toegift'))}`), 'stage swap: undo restores the order as a new revision', await saved(a));
+  check(await a.until("return stageNextTitle.textContent==='Slotlied'"), 'stage swap: undo puts the skipped song back as next', await nextTitle(a));
+  check((await saved(a)).rev === revSkip, 'stage swap: undoing a skip saves nothing either', await saved(a));
   check(await b.until("return stageNextTitle.textContent==='Slotlied'", 8000), 'stage swap: the phone follows the undo', await nextTitle(b));
   // Moving on: both stands open the swapped-in order.
   await a.click('#stageSkip');
   check(await b.until("return stageQ.textContent.startsWith('2/')&&stage.textContent.includes('Slotlied')", 8000), 'stage swap: the next song opens on the phone too');
+  // Skipped tonight: Volgende goes past it, on both stands.
+  await panel(a);
+  await a.click('#stageSwap [data-sw=skip]');
+  check(await a.until("return stageNextTitle.textContent==='Toegift'"), 'stage swap: after Overslaan the next song is the one after it', await nextTitle(a));
+  await a.click('#stageSkip');
+  check(await a.until("return stage.textContent.includes('Toegift')"), 'stage swap: Volgende jumps past the skipped song', await a.text('#stageQ'));
+  check(await b.until("return stage.textContent.includes('Toegift')", 8000), 'stage swap: the phone lands on the same song', await b.text('#stageQ'));
   await action(a, 'Stoppen');
 
   // ---------- 390, offline: kept on the device, saved when the network returns ----------
