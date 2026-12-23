@@ -255,6 +255,36 @@ try {
   check(await taskCount()===before,'two private messages do not add a task to Ik');
   await B.click('#jdChat [data-kind=gesprek]');
   check(await B.until(`return location.pathname.endsWith('/overleg/${dm}')&&document.querySelector('#vTalk .tkmain')?.textContent.includes('twee mee')`),'the message row opens the conversation');
+  // E70: Wie schreef me stays on for everyone with new messages; each person can switch it off (its ⋯ menu),
+  // the page foot keeps the way back, the server leaves it out too (the phone and the laptop agree).
+  const menuItem = re => `[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>${re}.test(b.textContent))`;
+  check((await call(V,'POST',`/api/b/de-wolven/convs/${dm}/messages`,{text:'Nog een vraag over donderdag.'})).status===201,'player sends another message');
+  await B.go('/b/de-wolven/vandaag'); await ready(B);
+  check(await B.until(`const b=document.querySelector('#jdChat #jdChatMenu');if(!b)return false;const r=b.getBoundingClientRect();return r.width>=24&&r.height>=24&&b.getAttribute('aria-haspopup')==='menu'`), 'chat tile: on with a new message, its ⋯ menu in reach');
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+    check(await B.ev(`const t=document.getElementById('jdChat'),b=document.getElementById('jdChatMenu');const a=t.getBoundingClientRect(),r=b.getBoundingClientRect();return r.right<=a.right+1&&r.top>=a.top-1&&r.left>=a.left`), `chat tile: ⋯ sits inside the tile at ${w}`);
+    if (SHOTS) { await B.ev(`document.getElementById('jdChat').scrollIntoView({block:'center'})`); await sleep(150); await B.shot(`${SHOTS}/e70-tile-${w}-${dark ? 'dark' : 'light'}.png`) }
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
+  await B.click('#jdChatMenu');
+  check(await B.until(`return !!${menuItem('/Uitzetten op Vandaag/')}`), 'chat tile: ⋯ offers Uitzetten op Vandaag');
+  await B.ev(`${menuItem('/Uitzetten op Vandaag/')}.click()`);
+  check(await B.until(`return !document.querySelector('#jdChat')&&/Wie schreef me staat uit/.test(document.getElementById('jdHidden')?.textContent||'')&&!!document.querySelector('#jdHidden [data-unhide=chat]')`), 'chat tile: gone at once, the page foot says it is off with Weer aanzetten');
+  check(await B.until(`const r=await (await fetch('/api/me/start')).json();return Array.isArray(r.widgets)&&!r.widgets.some(w=>w.id==='chat')`, 8000), 'chat tile: the server leaves it out too, so another device agrees');
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+    // The last item of the page (the foot line) can be scrolled to and tapped, above the phone bar.
+    check(await B.ev(`const b=document.querySelector('#jdHidden [data-unhide=chat]');b.scrollIntoView({block:'end'});const r=b.getBoundingClientRect();const bar=[...document.querySelectorAll('nav.rail')].find(n=>getComputedStyle(n).position==='fixed'&&n.getBoundingClientRect().top>innerHeight/2);const lim=bar?bar.getBoundingClientRect().top:innerHeight;const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>=24&&r.bottom<=lim+1&&(hit===b||b.contains(hit))`), `chat tile off: Weer aanzetten in reach and tappable at ${w} ${dark ? 'dark' : 'light'}`);
+    if (SHOTS) { await sleep(150); await B.shot(`${SHOTS}/e70-off-${w}-${dark ? 'dark' : 'light'}.png`) }
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
+  check((await call(V,'POST',`/api/b/de-wolven/convs/${dm}/messages`,{text:'En de kabels?'})).status===201,'player sends a third message');
+  await B.go('/b/de-wolven/vandaag'); await ready(B);
+  check(await B.until(`return !!document.getElementById('jdHidden')`) && !(await B.ev(`return !!document.querySelector('#jdChat')`)), 'chat tile off: a new message does not bring it back');
+  await B.click('#jdHidden [data-unhide=chat]');
+  check(await B.until(`return !!document.querySelector('#jdChat')&&!document.getElementById('jdHidden')`), 'chat tile: Weer aanzetten shows it again with the new message');
+  check(await B.until(`const r=await (await fetch('/api/me/start')).json();return (r.widgets||[]).some(w=>w.id==='chat')`, 8000), 'chat tile: the server has it back too');
   // Reduced motion: no flips, no spring.
   await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await B.go('/b/de-wolven/'); await ready(B);
