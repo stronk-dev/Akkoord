@@ -23,6 +23,8 @@ import { page, check, finish, sleep } from './cdp.mjs';
 import { clipped } from './labels.mjs';
 const [base, one, two, three, four] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS;
+// The French planner's word for an open answer (W57: one line under a face's name).
+const OPEN_FR = 'pas encore';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const pad = n => String(n).padStart(2, '0');
@@ -300,7 +302,8 @@ try {
     await A.click(`[data-lang="${l}"]`);
     return A.until(`return document.documentElement.lang===${JSON.stringify(l)}&&document.querySelector('[data-lang="${l}"]')?.classList.contains('on')`, 15000);
   };
-  for (const l of ['nl', 'de']) {
+  // W57: French too, its open face word "pas encore" as wide as German "noch nicht" was.
+  for (const l of ['nl', 'de', 'fr']) {
     if (l !== 'nl') check(await lang(l), `${l}: the language is set`);
     for (const w of [390, 1221, 1280, 1440]) {
       check(await open(A, w), `${l} ${w}: Maand opens with the filter set`);
@@ -308,7 +311,7 @@ try {
       // faces of the rehearsal nobody answered yet, never "nog ni…"; in German
       // "offen", the planner's own word for an open answer (S95).
       const words = await A.ev(`const ws=[...document.querySelectorAll('#plList .plf .w')].filter(e=>e.getClientRects().length);return {n:ws.length,set:[...new Set(ws.map(e=>e.textContent))],cut:ws.filter(e=>{const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),f=e.closest('.plf').getBoundingClientRect();return e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1||t.right>f.right+1||t.left<f.left-1}).map(e=>e.textContent+':'+e.clientWidth+'<'+e.scrollWidth)}`);
-      check(words.n >= 8 && words.set.includes(l === 'de' ? 'offen' : 'nog niet') && !words.cut.length, `${l} ${w}: every face's word in the list is whole (${words.set.join(' | ')})`, words);
+      check(words.n >= 8 && words.set.includes({ nl: 'nog niet', de: 'offen', fr: OPEN_FR }[l]) && !words.cut.length, `${l} ${w}: every face's word in the list is whole (${words.set.join(' | ')})`, words);
       // ... and on one line under its name (S95): "Du / noch / nicht" read as three lines in German at a desk.
       const stacked = await A.ev(`return [...document.querySelectorAll('#plList .plf .w')].filter(e=>e.getClientRects().length).filter(e=>e.getClientRects().length>1||e.getBoundingClientRect().height>parseFloat(getComputedStyle(e).lineHeight)*1.5).map(e=>e.closest('.plf').querySelector('.plnm').textContent+' '+e.textContent+':'+Math.round(e.getBoundingClientRect().height))`);
       check(!stacked.length, `${l} ${w}: every face's word sits on one line under its name`, stacked.slice(0, 6));
@@ -343,7 +346,7 @@ try {
       check(!fold.length && await shown(A, '#plList details[data-fold=faded] .plfrow') && offRow[0] === 'off:middag' && !offRow.includes('middag'), `${l} ${w}: the fold Valt af door je filter shows every reason whole, the middagen as one line on top`, { cut: fold.slice(0, 6), rows: offRow.slice(0, 6) });
       const fhead = await A.ev(`return document.querySelector('#plList details[data-fold=faded] summary .small')?.textContent`);
       const nEve = offRow.filter(x => x === 'avond').length;
-      check(fhead?.startsWith(l === 'de' ? `Nachmittage aus · ${nEve} Abende · ` : `middagen uit · ${nEve} avonden · `), `${l} ${w}: the fold's head counts the ${nEve} rows it lists ("${fhead}")`, fhead);
+      check(fhead?.startsWith({ nl: `middagen uit · ${nEve} avonden · `, de: `Nachmittage aus · ${nEve} Abende · `, fr: `après-midi exclus · ${nEve} soirées · ` }[l]), `${l} ${w}: the fold's head counts the ${nEve} rows it lists ("${fhead}")`, fhead);
       if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-why-${l}-${w}-${t ? 'dark' : 'light'}.png`) }
       if (SHOTS) { await A.ev(`document.querySelector('#plList details[data-fold=faded]').scrollIntoView({block:'start'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-fold-${l}-${w}-${t ? 'dark' : 'light'}.png`) } }
       if (SHOTS) { await A.ev(`document.querySelector(${JSON.stringify(row(6))}).scrollIntoView({block:'center'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-row-${l}-${w}-${t ? 'dark' : 'light'}.png`) } }

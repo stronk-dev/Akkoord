@@ -273,6 +273,14 @@ try {
       check(await C.until(`return !!document.querySelector('#vSets.active #lOptions [data-a=lesbrief]')`), 'coach: the set offers Lesbrief (a coach makes one) at ' + w);
       await C.go('/vandaag');
       check(await C.until(`return document.body.dataset.ready==='1'&&!!document.querySelector('#vToday.active .tkop')`), 'coach: Vandaag opens at ' + w);
+      // W57: the head names a coach as coach, never as an invaller (S81's tierLabel).
+      check(await C.until(`const t=document.querySelector('#vToday.active .tkop')?.textContent||'';return t.includes('Coach van')&&!t.includes('Invaller')`), 'coach: Vandaag\'s head reads Coach van, not Invaller in, at ' + w,
+        await C.ev(`return document.querySelector('#vToday.active .tkop')?.textContent.replace(/\\s+/g,' ').trim().slice(0,160)`));
+      if (w === 390) {
+        await C.go('/ik');
+        check(await C.until(`const t=document.querySelector('#vIk .tkop,#vIk')?.textContent||'';return t.includes('Coach van')&&!t.includes('Invaller in')`), 'coach: Ik\'s head reads Coach van, not Invaller in',
+          await C.ev(`return (document.querySelector('#vIk .tkop')||document.body).textContent.replace(/\\s+/g,' ').trim().slice(0,160)`));
+      }
       await C.go('/band');
       check(await C.until(`return document.getElementById('vBand')?.classList.contains('active')`) && await C.ev(`return !document.querySelector('#bTabs a[data-tab=pot]:not([hidden]),#bSecs a[data-tab=pot]')`), 'coach: Band has no Pot at ' + w,
         await C.ev(`return [...document.querySelectorAll('#bTabs a,#bSecs a')].map(a=>a.dataset.tab).join(',')`));
