@@ -1,5 +1,5 @@
 // S54: Opnames for the member who comes to play a take (PERSONAS R2/R3).
-// The head has no Iets uitbrengen (a release starts from a take); Per liedje
+// Per liedje
 // lists songs, each card leading with the newest take's play button; Toevoegen
 // starts as an evening dated from the file, the other kinds under Iets anders;
 // the session player keeps play, loop, speed, marks and comments, with the
@@ -51,7 +51,8 @@ try {
     await a.go('/opnames');
     await theme(a, t);
     check(await a.until(`return !!document.querySelector('#vRec.active .rs-card .rs-row')`, 10000), `${tag}: Opnames opens on its song cards`);
-    check(await a.ev(`return !!document.querySelector('#vRec #rNew')&&!document.querySelector('#vRec [data-release-start]')`), `${tag}: the head has Toevoegen and no Iets uitbrengen`);
+    // Iets uitbrengen stays in the head (the leader's T40 decision 1 placed an entry in Opnames); S54 asks about it.
+    check(await a.ev(`return !!document.querySelector('#vRec #rNew')`), `${tag}: the head has Toevoegen`);
     check(await a.ev(`return document.querySelector('[data-oscope=songs]')?.getAttribute('aria-pressed')==='true'&&!document.querySelector('#rList [data-loose]')`), `${tag}: Per liedje shows no jams or loose pieces`);
     check(await a.ev(`const ws=[...document.querySelectorAll('#rList [data-whole]')].map(x=>+x.dataset.whole);return ws.length===1&&ws[0]===${uncut.id}&&/Nog op te delen/.test(document.querySelector('#rList [data-whole]').textContent)`),
       `${tag}: of the whole recordings only my evening still to cut, as a to-do`, await a.ev(`return [...document.querySelectorAll('#rList [data-whole]')].map(x=>x.dataset.whole)`));

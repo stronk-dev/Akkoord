@@ -31,7 +31,7 @@ import { t as musicText } from './i18n.ts';
 // it (from a take: back to its session), Enter or Space opens, Home/End,
 // PgUp/PgDn, / searches.
 
-import { releaseDialog, type Release, manageReleasePath } from './releases.ts';
+import { startRelease, bindReleaseDrop, releaseDialog, type Release, manageReleasePath } from './releases.ts';
 import { esc, api, may, owner, load, store, app, toast, onCtx, full, nav } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { contextActions, contextLink } from './context.ts';
@@ -370,7 +370,7 @@ function topHtml() {
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="${uiAttribute('uiOpnames.zoekOpNaamMuzikantOf')}" aria-label="${uiAttribute('uiOpnames.zoekenInOpnames')}" value="${esc(q)}" autocomplete="off"></label>
       ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="${uiAttribute('uiOpnames.opnamesPer')}">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
       <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="${uiAttribute('uiOpnames.filters')}" data-tip="${uiAttribute('uiOpnames.filterenOpLiedjePeriodeAfspraak')}"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> ${uiText('uiOpnames.filters')}</span><b id="rlFiltN"></b></button>
-      <div class="rsRecActions"><button class="pri fullonly" id="rNew" data-tour="takes" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button></div>
+      <div class="rsRecActions">${may('beheer')?`<button type="button" class="sm" data-release-start aria-label="${uiAttribute('rs.start')}" data-tip="${uiAttribute('rs.start')}">${icon('send')}<span>${uiText('rs.start')}</span></button>`:''}<button class="pri fullonly" id="rNew" data-tour="takes" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button></div>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="${uiAttribute('uiOpnames.filters')}">${filtersHtml()}</div>`;
 }
@@ -409,6 +409,8 @@ export function drawLibrary(reset = false) {
   if (!app.me) { revealed.clear(); root.innerHTML = `<p class="small pad">${uiText('uiOpnames.opnamesZijnVanDeBand')}</p>`; return }
   const focus = document.activeElement?.id;
   root.innerHTML = `${topHtml()}<button id="rDraftStatus" type="button" hidden></button><div class="rl-table"><div class="rl-body" id="rList" role="${grouped() ? 'tree' : 'grid'}" aria-label="${uiAttribute('rail.opnames')}"></div></div>`;
+  const launch=root.querySelector<HTMLButtonElement>('[data-release-start]');
+  if(launch){launch.onclick=()=>void startRelease(launch);bindReleaseDrop(root,launch,false)}
   root.classList.toggle('rl-fopen', filtersOpen);
   if (focus === 'rlQ') { const i = root.querySelector<HTMLInputElement>('#rlQ')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length) }
   drawBody();
@@ -1151,7 +1153,9 @@ export const LIB_CSS = `${RECSONGS_CSS}
 #vRec:not(.has-rec) .rl-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"h h new" "mode q filt"}
 .rl-h{grid-area:h}.rl-q{grid-area:q;max-width:none;min-width:0}.rl-fb{grid-area:filt}
 .rmode{grid-area:mode}.rsRecActions{grid-area:new;justify-self:end;display:flex;align-items:center;gap:6px}
+.rsRecActions [data-release-start]{min-width:44px;min-height:44px}
 #vRec.has-rec .rsRecActions span:not(.ic){display:none}
+@media(max-width:700px){.rsRecActions [data-release-start] span{display:none}}
 @media(min-width:701px) and (max-width:1030px){
   .rl-fb .lbl{display:none}
 }
