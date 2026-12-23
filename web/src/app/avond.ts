@@ -214,7 +214,7 @@ async function drawForm(root: HTMLElement, code = '') {
   root.querySelector('[data-q=separate]')?.addEventListener('click', () => drawForm(root));
   root.querySelector('[data-q=other]')!.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
   $<HTMLFormElement>('avForm').onsubmit = e => { e.preventDefault(); send(root,code) };
-  bindDateWords($<HTMLInputElement>('avDay'), $('avDayWords'));
+  bindDateWords($<HTMLInputElement>('avDay'), $('avDayWords'), $<HTMLInputElement>('avStart'), $<HTMLInputElement>('avEnd'));
 }
 
 // Without a Bemiddelaar nobody would read a request (E59): the same door

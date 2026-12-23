@@ -142,7 +142,7 @@ export async function drawProgrammeForm(root: HTMLElement, code: string, done: (
   root.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(b => b.onclick = () => { slots.value = String(Math.min(max, Math.max(1, (+slots.value || 1) + +b.dataset.step!))) });
   $('prBack').onclick = back;
   $<HTMLFormElement>('avForm').onsubmit = e => { e.preventDefault(); void sendForm(code, done) };
-  bindDateWords($<HTMLInputElement>('avDay'), $('avDayWords'));
+  bindDateWords($<HTMLInputElement>('avDay'), $('avDayWords'), $<HTMLInputElement>('avStart'), $<HTMLInputElement>('avEnd'));
 }
 
 async function sendForm(code: string, done: (code: string) => void, retry = true) {

@@ -74,18 +74,19 @@ try {
   await I.click('#avProgramma');
   check(await I.until(`return !!document.querySelector('#prMake #avForm')`, 8000), 'Programma maken: one form');
   await both(I, 'form', '#prMake', 'Programma maken');
-  // S95: the date field follows the member's language; the chosen date also reads in words beside it.
+  // S95: the date field follows the member's language; the chosen day and times also read in words beside it.
   const longDay = (l, d) => new Intl.DateTimeFormat(l, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d + 'T12:00'));
   const dayWords = p => p.ev(`const i=document.querySelector('#prMake #avDay');i.value='${DAY}';i.dispatchEvent(new Event('input',{bubbles:true}));const o=document.getElementById('avDayWords');return {lang:document.documentElement.lang,words:o?.textContent.trim()??null,beside:!!o&&i.closest('.avgrid')?.contains(o)}`);
   const dw = await dayWords(I);
-  check(dw.lang === 'nl' && dw.words === longDay('nl', DAY) && dw.beside, `S95: Programma maken's date in words beside the field ("${dw.words}")`, dw);
+  check(dw.lang === 'nl' && dw.words === longDay('nl', DAY) + ' · 14:00–18:00' && dw.beside, `S95: Programma maken's date in words beside the field ("${dw.words}")`, dw);
+  await both(I, 'form-woorden', '#avDay', 'Programma maken, the day in words', true, () => dayWords(I));
   await I.ev(`document.cookie='ak_lang=de; path=/'`);
   await I.go('/avond');
   await I.until(`return document.documentElement.lang==='de'&&!!document.getElementById('avProgramma')`, 8000);
   await I.click('#avProgramma');
   await I.until(`return !!document.querySelector('#prMake #avForm')`, 8000);
   const dwDe = await dayWords(I);
-  check(dwDe.lang === 'de' && dwDe.words === longDay('de', DAY), `S95 de: the date in German words ("${dwDe.words}")`, dwDe);
+  check(dwDe.lang === 'de' && dwDe.words === longDay('de', DAY) + ' · 14:00–18:00', `S95 de: the date in German words ("${dwDe.words}")`, dwDe);
   await both(I, 'form-de', '#avDay', 'Programma maken, German', true, () => dayWords(I));
   await I.ev(`document.cookie='ak_lang=; path=/; max-age=0'`);
   await I.go('/avond');
