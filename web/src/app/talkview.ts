@@ -152,18 +152,22 @@ function directSide(cur: number) {
   }).join('')}`;
 }
 
+const anyUnread = () => (counts?.topics ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length + Object.values(counts?.directs ?? {}).filter(Boolean).length > 0;
+/** ✓ Alles gelezen, only while something is unread. */
+const allReadButton = () => anyUnread() ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="${tr('talk.allRead')}" aria-label="${tr('talk.allRead')}">${icon('check')}</button>` : '';
+
 function sideHtml() {
   const cur = route.kind === 'conv' ? route.id : 0, open = chans.filter(c => !c.archived_at), gone = chans.filter(c => c.archived_at);
   const topicsUnread = (counts?.topics ?? 0) > 0;
   const chanList = `${open.map(c => chanLink(c, c.id === cur)).join('')}
-    ${gone.length ? `<details><summary class="small">${tr('talk.archived', { n: gone.length })}</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
-  const anyUnread = (counts?.topics ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length + Object.values(counts?.directs ?? {}).filter(Boolean).length > 0;
+    ${gone.length ? `<details class="tkarch"><summary class="small">${tr('talk.archived', { n: gone.length })}</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
   const gesprekken = directSide(cur);
-  const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="${tr('talk.allRead')}" aria-label="${tr('talk.allRead')}">${icon('check')}</button>` : '';
+  // Beside the Inbox its own header holds ✓ (S48), so the side list has no second one.
+  const allRead = route.kind !== 'inbox' ? allReadButton() : '';
   const inbox = `<a class="tch${route.kind==='inbox'?' on':''}" href="/overleg/inbox">${icon('list')} ${tr('talk.inbox')}</a>`;
   if (tier() === 'oud-lid' || tier() === 'geen') return `${inbox}${gesprekken || `<h4>${tr('talk.directs')}</h4><p class="small" id="tNoDirects">${tr('talk.noDirects')}</p>`}`; // a former member, or someone in no band: their own Gesprekken (the pleinen are in the Scene)
-  if (!full()) return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}</h4>${chanList}${gesprekken}`; // aanhang: the Aanhang channel (and private ones they are in), their 1-on-1s
-  return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="${tr('talk.newChannel')}" aria-label="${tr('talk.newChannel')}">${icon('plus')}</a></h4>
+  if (!full()) return `${inbox}<h4 class="tkch">${tr('talk.channels')}<span class="sp"></span>${allRead}</h4>${chanList}${gesprekken}`; // aanhang: the Aanhang channel (and private ones they are in), their 1-on-1s
+  return `${inbox}<h4 class="tkch">${tr('talk.channels')}<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="${tr('talk.newChannel')}" aria-label="${tr('talk.newChannel')}">${icon('plus')}</a></h4>
     ${chanList}
     <h4>${tr('talk.topics')}</h4>
     <a class="tch${route.kind === 'topics' ? ' on' : ''}${topicsUnread ? ' unread' : ''}" href="/overleg/onderwerpen" id="tTopics">${icon('chat')}<span class="grow">${tr('talk.topicsAndProposals')}</span>${topicsUnread ? '<i class="udot"></i>' : ''}</a>
@@ -267,7 +271,7 @@ async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
   // + is the one door at every width (S48, U93): the thing first (E70), a
   // bandmate, then a space with another band (R15, rare); the list starts high.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<span class="sp"></span><button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}" data-tip="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2><span class="sp"></span><span class="tkallread"></span>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}" data-tip="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
@@ -277,9 +281,11 @@ async function showInbox(main: HTMLElement) {
     </div>`;
   const add = main.querySelector<HTMLElement>('#tkInboxAdd');
   // J40: a private message starts where messages are read: the bandmates under +
-  // (beside it from 701 px), each opening the one-on-one as Bericht on their card does (K50).
+  // (at every width, S48), each opening the one-on-one as Bericht on their card does (K50).
   if (add) add.onclick = async () => {
-    const links: CtxItem[] = may('beheer') ? [{ label: tr('talk.newSpaceWith'), icon: 'space', run: () => go('/overleg/ruimte/nieuw') }] : [];
+    // Rarer: a new channel (R1), a space with another band (R15, the band's beheer).
+    const links: CtxItem[] = [{ label: tr('talk.newChannel'), icon: 'hash', run: () => go('/overleg/nieuw') },
+      ...(may('beheer') ? [{ label: tr('talk.newSpaceWith'), icon: 'space', run: () => go('/overleg/ruimte/nieuw') }] : [])];
     const mates = await bandmateItems();
     if (!add.isConnected) return;
     // E70: talk at the thing first; a private message and a space after it.
@@ -307,8 +313,10 @@ async function showInbox(main: HTMLElement) {
   // Only what this person may read already (the server's lists): a plein gives
   // a dot, never a number, and its preview only once joined.
   type Row = { group: string; title: string; audience: string; ctx?: string; empty?: boolean; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
+  const slot = main.querySelector<HTMLElement>('.tkallread');
   const draw = () => {
     const now = Date.now();
+    if (slot) slot.innerHTML = allReadButton();
     const {open, recent} = openChords(threads?.ok ? threads.j : [], app.me?.id ?? 0, now);
     const news = forumNews();
     const latest = new Map(news.map(n => [n.plein, n.at] as const).reverse());

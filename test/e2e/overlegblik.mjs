@@ -55,11 +55,13 @@ try {
   // ---- 1440: one list of channels, + is the one door ----
   check(await A.until(`return !!document.querySelector('#talkIndex a.tkix')&&!document.querySelector('#vTalk .tkside a.tch[data-conv]')?.checkVisibility()`),
     '1440 Inbox: the side list does not repeat the channels', await A.ev(`return [...document.querySelectorAll('#vTalk .tkside a.tch[data-conv]')].filter(a=>a.checkVisibility()).map(a=>a.textContent.trim())`));
-  check(await A.ev(`return !!document.querySelector('#vTalk .tkside #tTopics')?.checkVisibility()&&!!document.querySelector('#vTalk .tkside a[href$="/overleg/nieuw"]')?.checkVisibility()`), '1440 Inbox: the side list keeps Onderwerpen and Nieuw kanaal');
+  check(await A.ev(`const s=document.querySelector('#vTalk .tkside');return !!s.querySelector('#tTopics')?.checkVisibility()&&![...s.querySelectorAll('h4')].some(h=>h.checkVisibility()&&/Kanalen/i.test(h.textContent))`), '1440 Inbox: the side list keeps Onderwerpen, no empty Kanalen heading');
+  await B.size(1440, 900); await B.go('/overleg/inbox');
+  check(await B.until(`const b=document.querySelector('#vTalk .tkmain>header #tAllRead');return !!b&&b.checkVisibility()&&!document.querySelector('#vTalk .tkside #tAllRead')`), '1440 Inbox: ✓ Alles gelezen sits in the Inbox header while something is unread');
   check(await A.ev(`return !document.querySelector('#tNewSpace')?.checkVisibility()&&!document.querySelector('#talkIndex .tkinlinks')?.checkVisibility()`), '1440 Inbox: no standing Nieuwe ruimte or text links; + holds them');
   check(await A.ev(`return !!document.getElementById('tkInboxAdd')?.checkVisibility()`), '1440 Inbox: + is shown');
   await A.click('#tkInboxAdd');
-  check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')].map(x=>x.textContent);return b.length>1&&/liedje, afspraak, set of opname/i.test(b[0])&&b.some(t=>/Nieuwe ruimte/.test(t))`), '1440 Inbox: + starts at the thing and offers a space with another band');
+  check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')].map(x=>x.textContent);return b.length>1&&/liedje, afspraak, set of opname/i.test(b[0])&&b.some(t=>/Nieuw kanaal/.test(t))&&b.some(t=>/Nieuwe ruimte/.test(t))`), '1440 Inbox: + starts at the thing and offers a new channel and a space with another band');
   await A.ev(`document.querySelector('.pop.ctx [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await shots(B, 'inbox');
 

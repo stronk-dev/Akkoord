@@ -227,9 +227,10 @@ button.cvctitle{color:inherit;font-size:15px}
 .jdrow.tkix small{margin-top:0}
 .tkixl.none{color:var(--mut)}
 /* 1440 (S48): the Inbox lists every conversation with its last line, so the
-   side list beside it keeps only what the Inbox does not show (Nieuw kanaal,
-   Onderwerpen, archived channels, the spaces); in a conversation it lists them all. */
-@media(min-width:701px){#vTalk.inbox .tkside :is(a.tch[data-conv],h4.tkdm){display:none}}
+   side list beside it keeps only what the Inbox does not show (Onderwerpen,
+   the spaces; ✓ and + sit in the Inbox header); in a conversation it lists them all. */
+@media(min-width:701px){#vTalk.inbox .tkside :is(a.tch[data-conv],h4.tkdm,h4.tkch,details.tkarch){display:none}}
+.tkallread:empty{display:none}
 @container inbox (min-width:820px){
   .tkixm{grid-template-columns:minmax(0,34%) minmax(0,1fr) auto;column-gap:20px;align-items:center}
   .tkixm>small{grid-column:1;grid-row:2}
@@ -358,6 +359,7 @@ button.cvctitle{color:inherit;font-size:15px}
   .cvplus{display:inline-flex;min-width:38px;min-height:38px}
   .cvannb{margin-left:0;min-width:38px;min-height:38px}.cvannb>span{display:none}
   .cvta{flex:1 1 0;min-width:0}
+  .cvta textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cvtools .cvtb{min-width:30px;padding:0 4px}
   .cvcard{max-width:100%}
 }
