@@ -630,7 +630,7 @@ function dayCell(d: string, f: PlanFilter) {
   const nope = ps.some(x => x.state !== 'fade' && x.c.by.niet.length);
   const words = past ? tr('plf.past') : phone ? PARTS.map(p => partWords(d, p)).join('. ') + '. ' + tr('firstday.tapDay') : tr('firstday.details');
   return `<div class="pday${d.slice(0, 7) !== month ? ' out' : ''}${d === t ? ' today' : ''}${past ? ' past' : ''}${d === openDay ? ' sel' : ''}" data-day="${d}">
-    <button class="dn" data-a="day"${d === t ? ' data-tour="calendar"' : ''} aria-label="${esc(fmtDay(d))}: ${esc(words)}" data-tip="${esc(tr('firstday.tip'))} ${mouse() ? tr('firstday.rightClick') : tr('firstday.close')}"><span class="dnn">${+d.slice(8)}</span><span class="dno" aria-hidden="true">${tr('plf.open')} ${icon('right')}</span></button>
+    <button class="dn" data-a="day"${d === t ? ' data-tour="calendar"' : ''} aria-label="${esc(fmtDay(d))}: ${esc(words)}" data-tip="${esc(tr('firstday.tip'))} ${mouse() ? tr('firstday.rightClick') : tr('firstday.close')}"><span class="dnn">${+d.slice(8)}</span><span class="dno" aria-hidden="true"><span class="dnot">${tr('plf.open')}</span>${icon('right')}</span></button>
     ${ps.map(partCell).join('')}${past ? '' : `<span class="kc" aria-hidden="true">${best && ps[0] ? `${best}/${ps[0].c.total}` : ''}</span>`}${nope ? `<span class="nd" aria-hidden="true"></span>` : ''}</div>`;
 }
 function drawGrid() {
