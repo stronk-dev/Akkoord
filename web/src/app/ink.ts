@@ -15,18 +15,16 @@ import { localizeLabel, t as uiText, tn, uiAttribute } from './i18n.ts';
 
 import { t as labelText } from './i18n.ts';
 import { bottomTool } from './bottom.ts';
-import { $, api, app, esc, toast, actToast, undoToast, on, settings, band as bandSlug, owner, load as loadStored, store, removeStored } from './core.ts';
+import { $, api, app, esc, toast, actToast, on, settings, band as bandSlug, owner, load as loadStored, store, removeStored } from './core.ts';
 import { avatar } from './avatar.ts';
 import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
-import { onLive, relay, memberName } from './live.ts';
+import { onLive, relay } from './live.ts';
 import * as P from './inkpen.ts';
 
 export interface Stroke {
   id: string; tool: 'pen' | 'hl'; color?: string; w: number;
   s: string; o: number; k: string; p: number[][]; t?: number;
-  /** Band layer only: the member who drew it (the server keeps it, J11 row 34). */
-  by?: number;
 }
 /** part: a former member's kept layer ("Partij van Sanne (drums)", lineup.ts), read-only.
  *  private: the reader's own private layer (layer PRIV), in no one else's response. */
@@ -178,7 +176,6 @@ function sendWaiting() {
 export function dropInkWaiting(slug: string) {
   for (const k of Object.keys(localStorage)) if (k.startsWith(WAIT + slug + '.')) removeStored(k);
 }
-const offlineNow = (id: number) => !navigator.onLine || waiting.has(id);
 
 async function save(id: number, layer: number, tries = 0) {
   const { layers, pending } = ink(id), l = layers.get(layer);
@@ -192,8 +189,6 @@ async function save(id: number, layer: number, tries = 0) {
     // Only what this save carried is settled; a stroke drawn while it was on its way stays pending.
     const p = pending.get(layer);
     if (p) { for (const sid of [...p.add]) if (sent.has(sid)) p.add.delete(sid); for (const sid of [...p.del]) if (!sent.has(sid)) p.del.delete(sid); if (!p.add.size && !p.del.size) pending.delete(layer) }
-    // The server knows who drew each band stroke; take its word for the ones this save carried.
-    if (layer === 0) { const by = new Map(r.j.strokes?.map(x => [x.id, x.by]) ?? []); for (const st of now.strokes) if (by.get(st.id) != null) st.by = by.get(st.id) }
     if (!pending.size) waiting.delete(id);
     keepWaiting(id);
     return;
@@ -214,7 +209,6 @@ function addStroke(id: number, layer: number, st: Stroke, record = true) {
   const { layers, undo, redo } = ink(id);
   let l = layers.get(layer);
   if (!l) { l = { layer, name: layer > 0 ? app.me?.name ?? '' : '', rev: 0, strokes: [], ...(layer === PRIV ? { private: true } : {}) }; layers.set(layer, l) }
-  if (layer === 0 && st.by == null && app.me) st.by = app.me.id;
   l.strokes.push(st);
   const t = touched(id, layer); t.add.add(st.id); t.del.delete(st.id); // a redo after an undo is no longer a deletion
   keepWaiting(id);
@@ -883,37 +877,6 @@ function finish() {
   if (reloadAfter != null) { const id = reloadAfter; reloadAfter = null; load(id) }
 }
 
-// ---------- the gum on bandmates' marks (J11 row 34) ----------
-// Gumming someone else's strokes on the band layer changes the band's sheet (and
-// Henk's paper): one shared undo toast names whose marks went, and Ongedaan maken
-// puts them back for the band. Gumming your own keeps the pen's own undo.
-let gumBatch: { id: number; ink: SongInk; strokes: Stroke[]; t: number } | null = null;
-function gummedOthers(id: number, st: Stroke) {
-  const s = ink(id);
-  if (!gumBatch || gumBatch.id !== id || gumBatch.ink !== s) { if (gumBatch) gumToast(); gumBatch = { id, ink: s, strokes: [], t: 0 } }
-  gumBatch.strokes.push(st);
-  clearTimeout(gumBatch.t);
-  gumBatch.t = window.setTimeout(gumToast, 350);
-}
-function gumToast() {
-  const b = gumBatch;
-  gumBatch = null;
-  if (!b?.strokes.length) return;
-  clearTimeout(b.t);
-  const n = b.strokes.length, who = [...new Set(b.strokes.map(x => x.by))];
-  const name = who.length === 1 && who[0] != null ? memberName(who[0]) : undefined;
-  let label = name ? tn('uiLiedjes.gumBandOne', n, { name }) : tn('uiLiedjes.gumBandOthers', n);
-  if (offlineNow(b.id)) label = uiText('uiLiedjes.gumBandOffline', { what: label.replace(/\.$/, '') });
-  undoToast(label, () => {
-    if (songs.get(b.id) !== b.ink) { toast(uiText('uiLiedjes.gumBandUndoGone'), 5000); return }
-    const l = b.ink.layers.get(0), ids = new Set(b.strokes.map(x => x.id));
-    for (const st of b.strokes) if (!l?.strokes.some(x => x.id === st.id)) addStroke(b.id, 0, st, false);
-    // The pen's own undo no longer needs to bring them back.
-    b.ink.undo = b.ink.undo.filter(u => !(u.layer === 0 && u.del && ids.has(u.del.id)));
-    redrawAll();
-  });
-}
-
 /** Erase what is under page point (x, y) on my layer. A one-shot gum (not the pen's own
  *  eraser end, hw) erases one stroke, then the pen draws again. */
 function erase(page: HTMLElement, x: number, y: number, hw = false) {
@@ -927,7 +890,6 @@ function erase(page: HTMLElement, x: number, y: number, hw = false) {
     if (!a) continue;
     if (st.p.some(p => Math.hypot(a.x0 + p[0] * row - x, a.y0 + p[1] * row - y) < R + st.w * row / 2)) {
       delStroke(id, layer, st.id);
-      if (layer === 0 && st.by !== app.me?.id) gummedOthers(id, st);
       page.querySelector(`svg.ak-ink [data-id="${CSS.escape(st.id)}"]`)?.remove();
       if (!hw && P.gumUsed(gum)) { tool = gumBack; delete page.dataset.erasing; drawBar(); drawPal(); return }
     }

@@ -2956,8 +2956,9 @@ toast. Never both a confirmation and a Proberen bar.
   edits, Gegevens with makers, the key hint, an import merge, a Podium fix to
   a song that is not open (shown on Podium), a grip added from Grepen, a link
   change in Bronnen, a version rename, *Automatisch* on the status, adding a
-  song or break to a set, and gumming someone else's strokes on the band
-  layer. Undo is a new revision on the current state, refused when the base
+  song or break to a set. Gumming someone else's marks on the band layer
+  has its own toast and history (S59). Band ink drawn without a connection
+  waits on the device across a reload and is merged in online. Undo is a new revision on the current state, refused when the base
   moved.
 - **Readers** (leader's decision, 23 Dec 2026): while a song is on Podium or
   played along in Meespelen (and for Samen followers), a band change waits
