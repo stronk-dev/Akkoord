@@ -92,7 +92,7 @@ export function progress(done: number, total: number, id = ''): string {
 export const beginId = (kind: string) => kind === 'host' ? 'jdBeginHost' : kind === 'noband' ? 'jdBeginNoband' : 'jdBegin';
 
 /** Whether this band takes no changes now (read-only: paused, resting, closing, plan ended). */
-const readOnly = (slug: string) => (!slug || slug === tabBand()) && app.me?.band_status?.state === 'readonly';
+export const readOnly = (slug: string) => (!slug || slug === tabBand()) && app.me?.band_status?.state === 'readonly';
 
 function rowHtml(r: BeginRow, list: string, slug = ''): string {
   const { title, hint } = beginText(r, list);
@@ -146,19 +146,23 @@ export function bindBegin(root: ParentNode, redraw: () => void) {
       else void import('./bands.ts').then(m => m.switchTo(slug, a.getAttribute('href')!));
     });
     // Kan / Kan niet on Zeg of je komt: answered here, in this row's band; Ongedaan maken takes it back.
-    box.querySelectorAll<HTMLButtonElement>('button[data-begin-ans]').forEach(b => b.onclick = () => void answer(slug, b, redraw));
+    box.querySelectorAll<HTMLButtonElement>('button[data-begin-ans]').forEach(b => b.onclick = () => void answerKom(slug, b, b.dataset.beginAns!, redraw));
     const more = box.querySelector<HTMLButtonElement>('[data-begin-menu]');
     if (more) more.onclick = () => menu(more, [{ label: t('begin.hide'), icon: 'x', run: () => void hide(kind, slug, band, redraw) }], t('begin.menu'), 'end');
   });
 }
 
-async function answer(slug: string, b: HTMLButtonElement, redraw: () => void) {
-  const { beginAns: a, day, part } = b.dataset;
+/** Kan / Kan niet in place (Begin hier's row, Straks's Kom je? line; leader 23 Dec, S49): the
+ *  availability answer of that band, day and day part, as the push and the day sheet write it;
+ *  a toast with Ongedaan maken, which clears it again. b: the tapped button (its group is disabled meanwhile). */
+export async function answerKom(slug: string, b: HTMLButtonElement, a: string, redraw: () => void) {
+  const { day, part } = b.dataset;
   const url = slug ? `/api/b/${encodeURIComponent(slug)}/planner/availability` : '/api/planner/availability';
   const put = (v: string | null) => api('PUT', url, { day, part, answer: v }, true);
-  b.closest('.bgans')?.querySelectorAll('button').forEach(x => x.disabled = true);
-  const r = await put(a!);
-  if (!r.ok) { b.closest('.bgans')?.querySelectorAll('button').forEach(x => x.disabled = false); toast(t('uiOverleg.doorgevenLukteNiet'), 6000, 'shake'); return }
+  const group = b.closest('[role=group]')?.querySelectorAll('button') ?? [b];
+  group.forEach(x => x.disabled = true);
+  const r = await put(a);
+  if (!r.ok) { group.forEach(x => x.disabled = false); toast(t('uiOverleg.doorgevenLukteNiet'), 6000, 'shake'); return }
   redraw();
   undoToast(t(a === 'kan' ? 'uiOverleg.jeKuntDoorgegeven' : 'uiOverleg.jeKuntNietDoorgegeven'), async () => {
     if (!(await put(null)).ok) throw Error('answer');
