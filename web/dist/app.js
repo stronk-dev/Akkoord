@@ -7366,9 +7366,9 @@ dialog.dlg.lued{width:min(680px,calc(var(--safe-w) - 16px))}
       <div class="plconf"><span class="plfwrap"><button class="sm plfbtn${o?" on":""}" data-a="filter" aria-expanded="${b$}" aria-controls="plFilter" data-tip="${p(n("plf.filterTip"))}"${o?` aria-label="${p(n("plf.filterSet",{n:l}))}"`:""}>${k("sliders")} ${n("plf.filter")}${o?` <span class="plfn">${l}</span>`:""}</button>${o&&!b$?`<span class="small plfsum">${p(w2t(s))} · <button type="button" class="plflink" data-a="fclear">${n("plf.clear")}</button></span>`:""}</span>${pt()==="lid"?`<button class="sm" data-a="prik" data-tip="${p(n("prik.buttonTip"))}">${k("share")} ${n("prik.button")}</button>`:""}<button class="sm" data-a="range" data-tour="meerdere-dagen">${n("firstday.range")}</button><button class="sm${dt.my_stale?" pri":""}" data-a="confirmAll" data-lines="2" data-tip="${p(n("firstday.myAvail"))} · ${p(n("agenda.stillAllTip"))}">${k("check")} ${p(n("agenda.stillAll"))}</button>
         <span class="small" id="plConfAt">${dt.my_confirmed?p(n("agenda.stillFresh",{when:XL(Uh()-dt.my_confirmed*1e3)})):n("firstday.never")}</span></div>
       <span class="sp"></span>
-      <button data-a="prev" aria-label="${p(i)}" data-tip="${p(i)}">${k("left")}</button>
+      <span class="plstepnav"><button data-a="prev" aria-label="${p(i)}" data-tip="${p(i)}">${k("left")}</button>
       <button data-a="today" data-tip="${p(Pr?n("agenda.thisWeek"):n("firstday.reset"))}">${n("agenda.today")}</button>
-      <button data-a="next" aria-label="${p(r)}" data-tip="${p(r)}">${k("right")}</button>
+      <button data-a="next" aria-label="${p(r)}" data-tip="${p(r)}">${k("right")}</button></span>
     </div>
     ${b$?y2t(s):""}
     <nav class="plask plconfirm" id="plConfirm" aria-label="${p(n("firstday.toConfirm"))}" hidden></nav>
@@ -7675,6 +7675,8 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
   .plchipf{min-height:40px}
   .pllist{padding:0 4px}
 }`,b2t=`
+/* ‹ Vandaag › stay together when the head wraps (both views). */
+.plstepnav{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex:none}
 #plGrid.plweekv{display:block;max-height:none;container:plw/inline-size}
 #vPlan.plwkmode .plbody{grid-template-columns:minmax(0,1fr)}
 #vPlan.plwkmode #plList,#vPlan.plwkmode .pllegend .plchips{display:none}

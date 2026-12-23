@@ -355,6 +355,8 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
 
 /* Agenda → Week (S79): seven days side by side at a desk, a list on a phone; per day part the faces by answer. */
 const CSS_S79 = `
+/* ‹ Vandaag › stay together when the head wraps (both views). */
+.plstepnav{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex:none}
 #plGrid.plweekv{display:block;max-height:none;container:plw/inline-size}
 #vPlan.plwkmode .plbody{grid-template-columns:minmax(0,1fr)}
 #vPlan.plwkmode #plList,#vPlan.plwkmode .pllegend .plchips{display:none}
@@ -516,9 +518,9 @@ function drawHead() {
       <div class="plconf"><span class="plfwrap"><button class="sm plfbtn${on ? ' on' : ''}" data-a="filter" aria-expanded="${filterOpen}" aria-controls="plFilter" data-tip="${esc(tr('plf.filterTip'))}"${on ? ` aria-label="${esc(tr('plf.filterSet', { n }))}"` : ''}>${icon('sliders')} ${tr('plf.filter')}${on ? ` <span class="plfn">${n}</span>` : ''}</button>${on && !filterOpen ? `<span class="small plfsum">${esc(filterSummary(f))} · <button type="button" class="plflink" data-a="fclear">${tr('plf.clear')}</button></span>` : ''}</span>${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-lines="2" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span></div>
       <span class="sp"></span>
-      <button data-a="prev" aria-label="${esc(prev)}" data-tip="${esc(prev)}">${icon('left')}</button>
+      <span class="plstepnav"><button data-a="prev" aria-label="${esc(prev)}" data-tip="${esc(prev)}">${icon('left')}</button>
       <button data-a="today" data-tip="${esc(week ? tr('agenda.thisWeek') : tr('firstday.reset'))}">${tr('agenda.today')}</button>
-      <button data-a="next" aria-label="${esc(next)}" data-tip="${esc(next)}">${icon('right')}</button>
+      <button data-a="next" aria-label="${esc(next)}" data-tip="${esc(next)}">${icon('right')}</button></span>
     </div>
     ${filterOpen ? filterBar(f) : ''}
     <nav class="plask plconfirm" id="plConfirm" aria-label="${esc(tr('firstday.toConfirm'))}" hidden></nav>

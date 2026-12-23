@@ -37,6 +37,7 @@ const box = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(se
 
 try {
   const A = await page(base), B = await page(base), C = await page(base), J = await page(base);
+  // Name the expression behind an exception (an intermittent one after the filter section, seen since S74).
   for (const k of ['ev', 'until']) { const f = A[k].bind(A); A[k] = async (c, ...r) => { try { return await f(c, ...r) } catch (e) { console.log('FAIL DEBUG ' + k + ': ' + String(c).replace(/\s+/g, ' ').slice(0, 300)); throw e } } }
   await A.join(one, 'Anna'); await B.join(two, 'Bram'); await C.join(three, 'Cas'); await J.join(four, 'Jules');
   const band = (await call(A, 'GET', '/api/me')).j.workspace.id;
@@ -403,6 +404,10 @@ try {
       await A.go('/agenda'); await sleep(900); await A.shot(`${SHOTS}/g24-komend-${w}-${t ? 'dark' : 'light'}.png`);
       await A.go('/agenda/geweest'); await sleep(900); await A.shot(`${SHOTS}/g24-geweest-${w}-${t ? 'dark' : 'light'}.png`);
       await A.go(`/planner/${now.getFullYear()}-${pad(now.getMonth() + 1)}`); await sleep(700); await A.shot(`${SHOTS}/g24-thismonth-${w}-${t ? 'dark' : 'light'}.png`);
+      // Week without a filter (S79): next month's week, then this week with today and the past days.
+      await A.go(`/planner/week/${D(4)}`); await A.until(`return !!document.querySelector('#plGrid .plwd')`); await sleep(400); await A.shot(`${SHOTS}/s79-week-plain-${w}-${t ? 'dark' : 'light'}.png`);
+      await A.go('/planner/week'); await A.until(`return !!document.querySelector('#plGrid .plwd.today')`); await sleep(400); await A.shot(`${SHOTS}/s79-thisweek-${w}-${t ? 'dark' : 'light'}.png`);
+      if (w < 700) { await A.ev(`document.querySelector('#plGrid .plwd.today').scrollIntoView({block:'start'})`); await sleep(300); await A.shot(`${SHOTS}/s79-thisweek-${w}-today-${t ? 'dark' : 'light'}.png`) }
     }
     await dark(A, false);
   }
