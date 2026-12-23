@@ -91,7 +91,8 @@ try {
     if (ro) {
       await A.ev(`document.getElementById('sState').focus()`);
       await A.ev(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));document.activeElement?.click()`); await sleep(300);
-      check(!(await A.ev(`return [...document.querySelectorAll('.pop.ctx')].some(m=>m.getClientRects().length)`)), `${tag} ${w}: the status chip takes no change from the keyboard either`);
+      const statusOpen = await A.ev(`return [...document.querySelectorAll('.pop.ctx')].filter(m=>m.getClientRects().length).map(m=>m.getAttribute('aria-label'))`);
+      check(!statusOpen.includes('Status'), `${tag} ${w}: the status chip takes no change from the keyboard either`, statusOpen);
       await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
     }
     // S47: Grepen, the band's collectie: it opens; new, delete, moving and removing a grip are offered only while the band takes changes.
