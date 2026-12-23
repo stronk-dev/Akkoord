@@ -267,6 +267,9 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
     <div class="chord-line">${open.slice(0,4).map(link).join('')}${recent.slice(0,3).map(link).join('')}</div>`;
 }
 
+/** A topic's date in the row, in the reader's language ("za 26 dec"), never ISO. */
+const rowDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
   // + is the one door at every width (S48, U93): the thing first (E70), a
@@ -334,7 +337,7 @@ async function showInbox(main: HTMLElement) {
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
         group:t.decision&&!t.decision.muted?'Voorstellen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || uiText('daypanel.topic'),
         audience:[t.decision?decisionLabel(t):uiText('rail.band'),t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
-        ctx:[t.decision?decisionLabel(t):'',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
+        ctx:[t.decision?decisionLabel(t):'',t.song_title || t.setlist_name || (t.event_day ? rowDay(t.event_day) : '') || t.recording_name].filter(Boolean).join(' · '),
         path:threadPath(t),unread:t.unread,at:t.last_at||0,
         by:t.last_by, who:t.last_member, body:t.last_body || lastAttachText(t.last_attach), icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
