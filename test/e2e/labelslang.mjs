@@ -8,17 +8,19 @@
 // (the bottom bar on a phone) at 390, 1221, 1280 and 1440. Every control stays where it is (no control moves into a
 // menu); a long word may break with a hyphen or a label may take two lines
 // only where its box was made for that. Screens in each language at those
-// widths, light and dark, when E2E_SHOTS is set.
+// widths, light and dark, when E2E_SHOTS is set. The phone stage bar at 390
+// and 360, in Dutch too, includes the next song's title (S44): whole, or
+// shortened with an ellipsis and named in full, never cut off vertically.
 // usage: node test/e2e/labelslang.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
-import { clipped, wrapped, widths } from './labels.mjs';
+import { clipped, wrapped, widths, trunc } from './labels.mjs';
 const [BASE, INV, BIN, DB] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const WIDE = [1221, 1280, 1440], ALL = [390, ...WIDE];
-const height = w => w === 390 ? 844 : 900;
+const height = w => w <= 390 ? 844 : 900;
 
 const p = await page(BASE);
 const add = (url, body) => p.ev(`const r=await fetch('${url}',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}});if(!r.ok)throw Error('fixture '+r.status);return r.json()`);
@@ -61,10 +63,39 @@ try {
     await p.ev(`await fetch('/api/songs/${ids[t]}',{method:'PATCH',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({status:'klaar'})})`);
   }
   const set = await add('/api/setlists', { name: 'Kroeg zaterdag', items: [{ song: ids.Havenlicht }, { song: ids.Lantaarn }, { song: ids.Slotlied }, { break: true }, { song: ids.Toegift }] });
+  // A next song whose title is far longer than its button (S44).
+  const long = (await add('/api/songs', { body: body('Wanneer de laatste tram vertrekt uit de haven', 'F', 96) })).id;
+  const longSet = await add('/api/setlists', { name: 'Lange titels', items: [{ song: ids.Havenlicht }, { song: long }] });
 
-  for (const l of ['en', 'de', 'fr']) {
+  for (const l of ['nl', 'en', 'de', 'fr']) {
     lang = l;
     check(await choose(l), `${l}: the interface is in ${l}`, await p.ev('return document.documentElement.lang'));
+
+    // ---------- the phone stage bar: the next song's title under Volgende (S44) ----------
+    // On stage the phone tells at a glance what comes next: the title sits whole
+    // in its 48 px button, or ends in an ellipsis on one line and is named in
+    // full by the tooltip, never cut off at the top or bottom.
+    for (const [sid, what, name] of [[set.id, 'next title', 'bar'], [longSet.id, 'long next title', 'bar-long']]) {
+      await resize(390);
+      await p.go('/setlijsten/' + sid);
+      await p.until("return !!document.querySelector('#lMain [data-a=playall]')", 12000);
+      await seen();
+      await p.click('#lMain [data-a=playall]');
+      check(await p.until("return !stage.hidden&&stageQ.textContent.startsWith('1/')&&!!stageNextTitle.textContent"), `${l}: the set runs on Podium with a next song (${what})`);
+      for (const w of [390, 360]) {
+        await resize(w);
+        check(await p.ev("return !stageNav.classList.contains('dimmed')&&stageNextTitle.getClientRects().length>0"), `${l} phone stage bar at ${w}: the bar and the ${what} are shown`);
+        await labels('#stageStrip', `phone stage bar (${what}) at ${w}`);
+        const t = await p.ev(trunc('#stageStrip'));
+        check(!t.length, `${l} phone stage bar at ${w}: the ${what} is whole, or shortened with an ellipsis and named in full`, t);
+        const h = await p.ev("return Math.round(stageSkip.getBoundingClientRect().height)");
+        check(h === 48, `${l} phone stage bar at ${w}: Volgende keeps its 48 px`, h);
+        await shot(`${name}-${w}`);
+      }
+      await p.click('#stageX');
+      await p.until("return document.getElementById('stage').hidden");
+    }
+    if (l === 'nl') continue;
 
     // ---------- Podium: alone, Wissel open, leading ----------
     await resize(1440);

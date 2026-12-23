@@ -47,3 +47,31 @@ export const wrapped = sel => `const root=document.querySelector(${JSON.stringif
 export const widths = sel => `const root=document.querySelector(${JSON.stringify(sel)});
   const ctl=[...root.querySelectorAll(':scope>*:not(#stageTools),#stageTools>*,#stageTools section>*')].filter(e=>e.getClientRects().length&&e.tagName!=='SECTION'&&e.tagName!=='H3');
   return 'strip '+root.clientWidth+'/'+root.scrollWidth+' '+ctl.map(e=>(e.id||e.className||e.tagName).slice(0,12)+'='+e.offsetWidth+(e.scrollWidth>e.clientWidth+1?'<'+e.scrollWidth:'')).join(' ')`;
+
+/** Shortened, never cut (S44): every visible data-trunc element inside `sel`
+ * (the person's own words, which clipped() skips). Its text must sit whole,
+ * top to bottom, inside its own box and every box around it up to and
+ * including its button; when it runs out sideways it must end in an ellipsis
+ * on one line, with the full text in its control's tooltip or accessible
+ * name. */
+export const trunc = sel => `const root=document.querySelector(${JSON.stringify(sel)});if(!root)return ['no '+${JSON.stringify(sel)}];
+  const out=[];
+  for(const e of root.querySelectorAll('[data-trunc]')){
+    if(!e.getClientRects().length||e.closest('[hidden]'))continue;
+    const s=getComputedStyle(e),txt=e.textContent.trim();if(!txt||s.visibility==='hidden'||s.display==='none')continue;
+    const name=e.id||e.className||e.tagName,g=document.createRange();g.selectNodeContents(e);
+    const t=g.getBoundingClientRect(),lines=new Set([...g.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top))).size;
+    const ctl=e.closest('button,a,[role=button]');
+    for(let a=e;a;a=a.parentElement){
+      const r=a.getBoundingClientRect(),top=r.top+a.clientTop,bottom=top+a.clientHeight;
+      const clips=a===e||a===ctl||getComputedStyle(a).overflowY!=='visible';
+      if(clips&&(t.bottom>bottom+1||t.top<top-1)){out.push(name+':'+txt+': cut at '+(a.id||a.className||a.tagName)+' (text '+Math.round(t.top-top)+'..'+Math.round(t.bottom-top)+' of '+Math.round(bottom-top)+')');break}
+      if(a===ctl)break;
+    }
+    if(e.scrollWidth>e.clientWidth+1){
+      const full=ctl?[ctl.dataset.tip,ctl.title,ctl.getAttribute('aria-label')].filter(Boolean).join(' '):'';
+      if(lines>1||s.textOverflow!=='ellipsis')out.push(name+':'+txt+': runs out sideways without an ellipsis on one line ('+lines+' lines)');
+      if(!full.includes(txt))out.push(name+':'+txt+': shortened but not in full in the tooltip or name');
+    }
+  }
+  return out`;
