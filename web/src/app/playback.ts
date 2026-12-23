@@ -1,8 +1,6 @@
 // One transport owns sound, its controls and pending starts. Switching sources
 // synchronously retires the previous one, even during count-in or loading.
-// 'audition' is a page's own short listen that cannot run on the dock's element
-// (Knip aanpassen's Overgang): it still yields to, and stops, the dock.
-export type PlaybackOwner = 'recording' | 'follow' | 'preview' | 'video' | 'click' | 'audition';
+export type PlaybackOwner = 'recording' | 'follow' | 'preview' | 'video' | 'click';
 type Lease = { owner: PlaybackOwner; release(): void };
 let current: Lease | null = null;
 
