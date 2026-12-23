@@ -263,6 +263,9 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			if out.ready != nil {
 				data["ready"] = out.ready
 			}
+			if out.waiting != nil {
+				data["waiting"] = out.waiting
+			}
 			if out.night != nil {
 				data["night"] = out.night
 			}

@@ -218,6 +218,7 @@ type startOut struct {
 	Loops []*startLoop `json:"-"`
 
 	missedHere int              // Gemist in the tab's band
+	waiting    *startWaiting    // Wie antwoordt nog: the next gig the viewer may manage (S97 P1)
 	agenda     []store.MyEvent  // the account's coming dates (the coach rows' next date)
 	proposals  []loopProposal   // the band's open proposals (startBand → startLoop)
 	chatRows   []startTodo      // direct and channel links, separate from tasks and their count
@@ -486,6 +487,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	out.waiting = s.startWaitingFor(r, out.agenda, now)
 	coachRows(&out, now)
 	// Sub-requests remember their band as this device's: put the tab's back.
 	if tab != "" {
@@ -1477,6 +1479,52 @@ func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
 		}
 		out.NewTakes.Titles = append(out.NewTakes.Titles, title)
 	}
+}
+
+// startWaiting: Wie antwoordt nog (S97 P1) on Straks: who has not answered
+// for the next gig the viewer may manage, a tap from its Kom je? list.
+type startWaiting struct {
+	Slug  string   `json:"slug"`
+	Event int64    `json:"event"`
+	Day   string   `json:"day"`
+	Start string   `json:"start,omitempty"`
+	N     int      `json:"n"`
+	Names []string `json:"names"`
+}
+
+// startWaitingFor: the first gig of a band where the person plays, in the
+// asking window (store.AskWindow, the one window "Kom je?" asks in), that
+// they may manage (store.MayManageEvent: a lid, or the invaller who planned
+// it) and that still waits for an answer. The band's own route decides both
+// (bandKlaar fills Waiting only for who may manage the date); nil otherwise.
+func (s *server) startWaitingFor(r *http.Request, agenda []store.MyEvent, now time.Time) *startWaiting {
+	from, to, err := store.AskWindow(now.Format("2006-01-02"))
+	if err != nil {
+		return nil
+	}
+	evs := append([]store.MyEvent{}, agenda...)
+	sort.SliceStable(evs, func(i, j int) bool { return evs[i].Day < evs[j].Day })
+	tried := map[string]bool{}
+	for _, e := range evs {
+		if e.Source != "" || e.Kind != "optreden" || e.State == "geschrapt" || !store.Full(e.Tier) || e.Since != "" || e.Day < from || e.Day > to {
+			continue
+		}
+		if e.Tier == store.TierLid && tried[e.Slug] {
+			continue // a lid manages every gig: the band's first one was the answer
+		}
+		tried[e.Slug] = true
+		var k struct {
+			Ready *store.Readiness `json:"ready"`
+		}
+		if s.sub(r, e.Slug, fmt.Sprintf("/api/band/klaar?event=%d", e.ID), &k) != http.StatusOK || k.Ready == nil || k.Ready.Waiting == nil {
+			continue
+		}
+		if len(k.Ready.Waiting) == 0 {
+			return nil
+		}
+		return &startWaiting{Slug: e.Slug, Event: e.ID, Day: e.Day, Start: e.Start, N: len(k.Ready.Waiting), Names: k.Ready.Waiting}
+	}
+	return nil
 }
 
 // startFan: a band the person follows as aanhang: the next gigs (titles
