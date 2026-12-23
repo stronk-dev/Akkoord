@@ -207,6 +207,25 @@ async function shots(p, name, path, ready) {
   await p.send('Emulation.setEmulatedMedia', { features: DESK });
   await p.go(path); await p.until(ready, 9000);
 }
+// For the visual review: one control per page shown under a forced :hover, light and dark at 1440.
+const HOVER = { Vandaag: '#jdAccount a.jdrow', Liedjes: '#sAdd', Liedje: '#sStage', Setlijst: '#lItems button.hd', Agenda: '#agList a.agset', Opnames: '#rNew', Take: '#rPlay', Band: '#bReady>a', 'Ik → Instellingen': '#ntDevices', Hulp: '.hulpplace>summary', Beheer: '#admSetup summary', Landing: '#lndInvite', Bandpagina: '#login', Privacy: 'header nav a' };
+async function hoverShots(p, name) {
+  if (!SHOTS || !HOVER[name]) return;
+  const dir = join(SHOTS, 'affordance'); mkdirSync(dir, { recursive: true });
+  const file = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+  const { root } = await p.send('DOM.getDocument', { depth: 0 });
+  const { nodeId } = await p.send('DOM.querySelector', { nodeId: root.nodeId, selector: HOVER[name] }).catch(() => ({}));
+  if (!nodeId) return;
+  await p.ev(`document.querySelector(${JSON.stringify(HOVER[name])})?.scrollIntoView({block:'center'})`);
+  for (const theme of ['light', 'dark']) {
+    await p.send('Emulation.setEmulatedMedia', { features: [...DESK, { name: 'prefers-color-scheme', value: theme }] });
+    await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] }).catch(() => {});
+    await sleep(150);
+    await p.shot(join(dir, `${file}-1440-${theme}-hover.png`));
+    await p.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }).catch(() => {});
+  }
+  await p.send('Emulation.setEmulatedMedia', { features: DESK });
+}
 const DESK = [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }];
 
 // Mutating requests are blocked while the probe clicks buttons (p.block).
@@ -236,6 +255,7 @@ async function walk(p, pages, all) {
       await p.ev(`if(!document.getElementById('s45still')){const s=document.createElement('style');s.id='s45still';s.textContent='*,*::before,*::after{transition:none!important;animation:none!important}';document.head.append(s)}`);
       await sleep(300);
       const rows = await measure(p, name);
+      await hoverShots(p, name);
       if (!then) { const n = errors.length; p.block = true; try { await probe(p, name, path, rows, ready) } finally { p.block = false; errors.length = n } } // a blocked request may log an error: not the page's
       all[name] = { path, rows, bad: report(name, rows) };
     } catch (e) {
