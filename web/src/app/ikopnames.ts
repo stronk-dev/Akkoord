@@ -85,7 +85,7 @@ const CSS = `
 #ikOpnames .orec header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 #ikOpnames .orec header b{font-weight:700;overflow-wrap:anywhere}
 #ikOpnames .orec header small{color:var(--mut)}
-#ikOpnames .orec ak-preview{width:100%;min-width:0}
+#ikOpnames .orec ak-preview{width:100%;min-width:0}#ikOpnames .orec ak-preview button[data-listen]{min-height:44px}
 #ikOpnames .oacts{display:flex;gap:6px;flex-wrap:wrap}
 #ikOpnames .oacts button,#ikOpnames .oacts a{min-height:44px;display:inline-flex;gap:6px;align-items:center}
 #ikOpnames .oacts svg{width:16px;height:16px}

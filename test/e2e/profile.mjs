@@ -477,7 +477,7 @@ try {
   check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 404, 'nobody else hears it once the card is gone');
   // Deleting one own recording also asks in the app dialog.
   await A.go('/ik/opnames');
-  check(await A.until(`return !!document.querySelector('#ownRecs [data-upload="true"] audio')`), 'the recording stays in Mijn opnames after deleting the card');
+  check(await A.until(`return !!document.querySelector('#ownRecs [data-upload="true"] ak-preview')`), 'the recording stays in Mijn opnames after deleting the card');
   await A.ev(`document.querySelector('#ownRecs [data-upload="true"] [data-drop-rec="${own}"]').click()`);
   check(await A.until(`const t=document.querySelector('dialog.dlg[open]')?.textContent||'';return /Oefenen thuis verwijderen\\?/.test(t)&&/niet ongedaan/.test(t)`), 'deleting an own recording asks in the app dialog');
   await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);

@@ -60,7 +60,7 @@ export async function attachmentsJourney({ A, B, call, alg, song }) {
   check(await A.ev(`return /^0:(29|30|31)$/.test(document.querySelector('.cvrect')?.textContent||'')`), 'voice: the clock counts to 0:30', await A.ev(`return document.querySelector('.cvrect')?.textContent`));
   await A.click('.cvctx [data-a=voicesend]');
   const voiceMsg = await A.until(lastMsg('.cvvoice ak-preview'), 15000);
-  const len = await A.ev(`return document.querySelector('li[data-c="${voiceMsg}"] .cvvoice .small')?.textContent`);
+  const len = await A.ev(`return document.querySelector('li[data-c="${voiceMsg}"] .cvvoice > .small')?.textContent`);
   check(voiceMsg && /^0:(29|30|31)$/.test(len || ''), 'voice: sent, with its length', { voiceMsg, len });
   // A short one to hear back before sending: Stoppen keeps it as a chip with a player.
   await A.click('.cvf [data-a=voice]');

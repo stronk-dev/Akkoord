@@ -259,7 +259,7 @@ export function pickedHtml(items: (OutItem & { url?: string })[]): string {
     const what = it.voice ? `${icon('mic')} <span>${tr('talk.voiceMessage')} · ${fmtDur(it.duration ?? 0)}</span>`
       : it.type.startsWith('image/') && it.url ? `<img src="${esc(it.url)}" alt=""> <span>${esc(it.name)}</span>`
       : `${icon(it.type.startsWith('video/') ? 'video' : 'file')} <span>${esc(it.name)} · ${fmtSize(it.size)}</span>`;
-    const play = it.voice && it.url ? previewHtml(it.url, it.name, tr('talk.voiceMessage'), it.duration ?? 0) : '';
+    const play = it.voice && it.url ? previewHtml(it.url, tr('talk.voiceMessage'), tr('talk.voiceMessage'), it.duration ?? 0) : '';
     return `<span class="cvchip cvpick" data-pick="${i}">${what}${play} <button type="button" class="lnk" data-a="unpick" data-i="${i}" aria-label="${esc(tr('talk.attachRemove', { name: it.name }))}">${icon('x')}</button></span>`;
   }).join('');
 }

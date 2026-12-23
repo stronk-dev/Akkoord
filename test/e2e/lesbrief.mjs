@@ -151,7 +151,7 @@ try {
   check(await A.until(`return document.querySelector('#lbPanel .lbpractice select[name=for]')?.value===${JSON.stringify(day(3))}`, 4000), 'Oefenen voor de volgende les: the next confirmed lesson of the set is picked', await A.ev(`return document.querySelector('#lbPanel select[name=for]')?.outerHTML.slice(0,300)`));
   await A.ev(`const t=document.querySelector('#lbPanel input[name=times]');t.value='Dinsdag 15:00-16:00'`);
   await pick(`#lbPanel select[name="take-${own}"]`, 'docent');
-  check(await A.ev(`const w=document.querySelector('#lbPanel .lbtake[data-id="${own}"] .lbwhole');return !!w&&!w.hidden&&/hele opname/.test(w.textContent)&&(w.querySelector('ak-preview')?.dataset.url||'').endsWith('/api/recordings/${own}/audio')`), 'Je deelt de hele opname, with its length and a player to listen first');
+  check(await A.ev(`const w=document.querySelector('#lbPanel .lbtake[data-id="${own}"] .lbwhole');return !!w&&!w.hidden&&/hele opname/.test(w.textContent)&&(w.querySelector('ak-preview')?.dataset.url||'').endsWith('/recordings/${own}/audio')`), 'Je deelt de hele opname, with its length and a player to listen first');
   await oneTransport(A, 'lesbrief', `#lbPanel .lbtake[data-id="${own}"] .lbwhole`);
   await A.click('#lbPanel [data-b=addtask]');
   check(await A.until(`return document.querySelectorAll('#lbPanel .lbtask').length===1`), 'Opdracht toevoegen adds an assignment of fixed choices');

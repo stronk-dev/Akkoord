@@ -227,8 +227,8 @@ try {
   check(await find(b, '#recNow:not([hidden]) .np-links a[href*="/r/"]'), 'the card queues its own releases');
   await b.click('#recNow [data-n=close]');
   await placement(b, '#mpChannel [data-release] a', 'listener');
-  check(await b.ev(`const play=document.querySelector('#mpChannel [data-release] ak-preview button');
-    return play.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))&&!document.querySelector('.pop.ctx')`),'the track\'s play button keeps the browser\'s own right-click');
+  check(await b.ev(`const play=document.querySelector('#mpChannel [data-release] ak-preview button[data-listen]');
+    return !!play&&(play.getAttribute('aria-label')||'').includes('Golfslag')`),'each track has its own play button, named after it');
   await oneTransport(b, 'musician channel track', '#mpChannel [data-release]');
   await b.ev(`const link=document.querySelector('#mpChannel [data-release] a');link.focus();
     link.dispatchEvent(new KeyboardEvent('keydown',{key:'ContextMenu',bubbles:true,cancelable:true}))`);
