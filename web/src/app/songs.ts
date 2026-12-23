@@ -298,8 +298,6 @@ interface TryJob {
   make?: (body: string, chords: Grip[]) => { after: string; chords: Grip[] } | null;
   stale?: { name: string; current?: Doc };
   stored?: boolean;
-  /** The bar's own sentence instead of Proberen: wat · n wijzigingen (transpose keeps its own). */
-  text?: () => string;
   /** After Toepassen and after its undo (transpose: my view back to 0, and back). */
   done?: () => void; undone?: () => void;
   /** Als voorstel aan de band (transpose): the steps the proposal starts with. */
@@ -1376,9 +1374,9 @@ async function tryStart() {
     const warn: string[] = [];
     transposeSource(src().value, semis, warn);
     if (warn.length) toast(warn.join(' · '), 8000);
-    await jobStart({ kind: 'transpose', wat: uiText('copy.transposedBy', { amount: fmtSemis(semis) }), label: uiText('copy.transposedBy', { amount: fmtSemis(semis) }), propose: semis,
+    const label = uiText('copy.transposedBy', { amount: fmtSemis(semis) });
+    await jobStart({ kind: 'transpose', wat: key ? `${label} (${key} → ${transposeKey(key, semis)})` : label, label, propose: semis,
       make: transposeMake(semis),
-      text: () => `${uiText('uiLiedjes.jeProbeert')} ${fmtSemis(semis)}${key ? ` (${transposeKey(key, -semis)} → ${key})` : ''}${uiText('uiLiedjes.grepenSchuivenMeeNogNiets')}`,
       done: () => setMine({ semis: 0, capo: keep }, true, false), undone: () => setMine({ semis, capo: keep }) });
     return;
   }
@@ -1609,7 +1607,7 @@ function drawJob() {
   const n = trialChanges({ before: t.before, after: t.after, chordsBefore: job.chordsBefore, chordsAfter: t.chords });
   const st = barState({ stored: !!job.stored, offline: netDown(), stale: !!job.stale });
   const changes = `<span class="tryN">${esc(tn('try.changes', n))}</span>`;
-  const what = job.text ? esc(job.text()) : `<b>${esc(tr('sheetUI.try'))}</b><span class="tryWat">: ${esc(job.wat)}</span> · ${changes}`;
+  const what = `<b>${esc(tr('sheetUI.try'))}</b><span class="tryWat">: ${esc(job.wat)}</span> · ${changes}`;
   $('tryT').innerHTML = st === 'stale' ? esc(tr('try.stale', { name: job.stale!.name }))
     : st === 'queued' ? esc(tr('try.queued', { what: job.wat }))
     : st === 'ask' ? `<b>${esc(tr('try.ask'))}</b> <span class="tryWat">${esc(job.wat)} · </span>${changes}`
