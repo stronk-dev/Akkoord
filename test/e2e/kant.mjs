@@ -383,6 +383,7 @@ try {
       // may have one (the pencils sit beside the lines), then only the round + is checked.
       let bare = null;
       for (const t of ['Laat maar komen', 'Regen op het dak', 'valt zacht op straat', 'onder de lamp']) {
+        if (!(await p.ev(`return !!${lyric(t)}`))) continue; // the song's lines change earlier in this script
         await plusOn(lyric(t)); await sleep(80);
         const c = await plusContrast();
         if (c && !c.lone) { bare = { line: t, ...c }; break }
