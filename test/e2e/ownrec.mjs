@@ -197,11 +197,12 @@ try {
     const kept = `document.querySelector('#ownFind')?.value==='Solo'&&document.querySelector('#ownResults select')?.value==='17'&&document.querySelector('${lastRow} b')?.textContent==='${renamed}'&&Math.abs(document.querySelector('#vIk').scrollTop-${before})<3`;
     check(before > 0 && await F.until('return '+kept), `${w}: renaming a retained row keeps the query, page and scroll`);
     await F.ev(`window.oldList=document.querySelector('#ownRecs')`);
+    await F.ev(`window.sl=[];const v=document.querySelector('#vIk');v.addEventListener('scroll',()=>window.sl.push(location.pathname.slice(-5)+':'+v.scrollTop+'/'+v.scrollHeight+(document.getElementById('ikOpnames')?.hidden?'h':'')))`);
     await F.click('#ikOpnames .otop a');
     check(await F.until(`return location.pathname.endsWith('/ik/muzikantkaart')&&!!document.querySelector('#mkLibrary')`), `${w}: visit the card selector`);
     await F.click('#mkLibrary');
     check(await F.until(`return location.pathname.endsWith('/ik/opnames')&&!window.oldList.isConnected&&${kept}`), `${w}: reopening from the card restores the same private results`,
-      await F.ev(`const b=window.beforeInfo;return [document.querySelector('#vIk').scrollTop,${before},document.querySelector('${lastRow}')?.offsetTop,b.rowTop,[...document.querySelectorAll('.helpbox')].length,b.help.join(),b.kids.join('|'),[...document.querySelector('#vIk .pagewrap')?.children??[]].map(e=>e.id||e.className).join('|')].join(' ~ ')`));
+      await F.ev(`const b=window.beforeInfo;return [window.sl.join(','),document.querySelector('#vIk').scrollHeight,document.querySelector('#vIk').scrollTop,${before},document.querySelector('${lastRow}')?.offsetTop,b.rowTop,[...document.querySelectorAll('.helpbox')].length,b.help.join(),b.kids.join('|'),[...document.querySelector('#vIk .pagewrap')?.children??[]].map(e=>e.id||e.className).join('|')].join(' ~ ')`));
   }
   await sleep(50);
 } catch (e) {
