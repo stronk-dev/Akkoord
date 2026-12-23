@@ -16285,5 +16285,14 @@
   "plf.lgEvent": "afspraak",
   "plf.lgFade": "valt af door je filter",
   "plf.nParts_one": "{n} dagdeel",
-  "plf.nParts_other": "{n} dagdelen"
+  "plf.nParts_other": "{n} dagdelen",
+  "prik.again": "Opnieuw delen",
+  "prik.againTip": "Alleen de data die nog passen, met wie nog ontbreekt",
+  "prik.againIntro": "Wat je hier weglaat, gaat uit de ronde. Antwoorden blijven in de Agenda.",
+  "prik.againCount": "{n} van {of} data gaan mee",
+  "prik.againDrops": "valt af door je filter",
+  "prik.againMissing": "Nog {n} te gaan: {names}.",
+  "prik.againOpen": "Open: {dates}.",
+  "prik.againBefore": "Vóór {day}",
+  "prik.againFail": "De ronde is niet aangepast. Probeer het nog eens."
 }

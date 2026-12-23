@@ -13,7 +13,13 @@
 // - the round card's ⋯ has no Nieuwe link, and Verlengen and Stoppen only
 //   for a round with a deadline;
 // - Jo chooses at the card with a start time and place: the date is
-//   planned with them, the result line for the chat, the link ends.
+//   planned with them, the result line for the chat, the link ends;
+// - Opnieuw delen (G19): on a round where Noor's row is still empty, the
+//   card's Opnieuw delen opens the filters over the round's own dates
+//   (minimaal 1 drops a date nobody can), Delen hands the re-paste to the
+//   share sheet in two taps (only Noor, only the dates still shared with
+//   their own letters); the link page asks only those; answers on the date
+//   that left stay in the planner; nobody missing, no button.
 // usage: node test/e2e/prik.mjs <baseURL> <newBand> <direct> <direct>   (see run.sh)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW, DIR1, DIR2] = process.argv.slice(2);
@@ -243,5 +249,46 @@ try {
   check(ev.length === 1 && ev[0].start === '20:00' && ev[0].place === 'Oefenhok Noord', 'the chosen date is in the agenda, confirmed, with the start and place given at Kiezen', ev);
   const gone = await fetch(BASE + link);
   check(gone.status === 404, 'after Kiezen the link no longer works', gone.status);
+
+  // ---------- Opnieuw delen (G19): a few days later, Noor still has not answered ----------
+  const again = await call(J, 'POST', '/api/planner/rounds', { title: 'Repetitie eind', deadline: D(5), options: [{ day: D(22), part: 'avond' }, { day: D(23), part: 'avond' }, { day: D(24), part: 'avond' }] });
+  check(again.status === 201, 'a second round with three evenings', again.status);
+  for (const [p, d, a] of [[J, 22, 'kan'], [J, 24, 'kan'], [P, 22, 'kan'], [P, 23, 'niet']])
+    await call(p, 'PUT', '/api/planner/availability', { day: D(d), part: 'avond', answer: a });
+  await J.size(390, 844);
+  await J.go(`/b/${W}/planner/${MONTH}`);
+  const card = `#plPrik .prikcard[data-round="${again.j.id}"]`;
+  check(await J.until(`return !!document.querySelector('${card} [data-prik=again]')`), 'the round card offers Opnieuw delen while Noor\'s row is empty');
+  let atap = 0;
+  await J.click(`${card} [data-prik=again]`); atap++;
+  check(await J.until(`return document.querySelectorAll('.prikform [data-opt]').length===3&&document.getElementById('prikAgainText')?.textContent.includes('Nog 1 te gaan: Noor.')`), 'Opnieuw delen: the round\'s three dates and the re-paste naming Noor', await J.ev(`return document.querySelector('.prikform')?.textContent.slice(0,300)`));
+  check(await J.ev(`const f=document.querySelector('.prikform');return f.querySelector('[data-minout]').textContent==='geen filter'&&!f.querySelector('[name=from],[name=to],[name=deadline],[data-part]')`), 'the form has only the filters over the round\'s answers (no range, day parts or deadline)');
+  // At least 1 can: C (only Pim's kan niet) no longer passes.
+  await J.click('.prikform [data-min="1"]');
+  const cOpt = again.j.options[1].id;
+  check(await J.until(`const b=document.querySelector('.prikform [data-opt="${cOpt}"]');return b.disabled&&b.getAttribute('aria-pressed')==='false'&&b.textContent.includes('valt af door je filter')&&document.querySelector('.prikform [data-count]').textContent==='2 van 3 data gaan mee'`), 'minimaal 1: B falls out with its reason, 2 van 3 data gaan mee');
+  await shots(J, 'again', [[390, 844], [1440, 900]]);
+  await J.size(390, 844);
+  check(await reachable(J, '.prikform .dlga .pri'), '390: Delen is reachable in Opnieuw delen');
+  await J.ev(`window.__shared=null;navigator.share=async d=>{window.__shared=d}`);
+  await J.click('.prikform [data-share]'); atap++;
+  const atext = await J.until(`return window.__shared?.text`);
+  check(/^Nog 1 te gaan: Noor\.\nOpen: A \S+ 22 \S+ avond, C \S+ 24 \S+ avond\.\nVóór \S+ 5 \S+ → \S+\/prik\/[A-Za-z0-9_-]+$/.test(atext || '') && !/Jo|Pim/.test(atext), 'the share sheet gets the re-paste: only Noor, only A and C with their own letters, the deadline and the link', atext);
+  check(atap <= 2, `leider-herinner-groepsapp: ${atap} taps from the round card to the share sheet`, atap);
+  if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}/prik-again-text.txt`, atext || '');
+  const alink = ((atext || '').match(/\/prik\/[A-Za-z0-9_-]+/) || [''])[0];
+  check(alink === again.j.link, 'the same link as the first share');
+  check(await J.until(`return !document.querySelector('.prikform')&&document.querySelector('${card}')?.textContent.includes('2 van 3 ingevuld')`), 'the sheet closes; the card counts the rows on the dates still shared');
+  // The link page asks only A and C; Pim's kan niet on the date that left stays in the planner.
+  const V2 = await page(); await visible(V2); await V2.size(390, 844);
+  check(await open(V2, alink), 'the link opens after Opnieuw delen');
+  const cols = await V2.ev(`return [...document.querySelectorAll('#prikGrid thead th[scope=col] .l')].map(x=>x.textContent).join('')`);
+  check(cols === 'AC', 'the link page asks only A and C, with their letters', cols);
+  const pC = (await call(P, 'GET', `/api/planner?from=${D(23)}&to=${D(23)}`)).j.availability.find(a => a.member === pimId && a.part === 'avond');
+  check(pC?.answer === 'niet', "Pim's answer on the date that left stays in the planner", pC);
+  // Once everyone answered, the card no longer offers it.
+  await call(N, 'PUT', '/api/planner/availability', { day: D(22), part: 'avond', answer: 'misschien' });
+  await J.go(`/b/${W}/planner/${MONTH}`);
+  check(await J.until(`return document.querySelector('${card}')?.textContent.includes('3 van 3 ingevuld')&&!document.querySelector('${card} [data-prik=again]')`), 'nobody missing: no Opnieuw delen on the card');
 } catch (e) { finish(e) }
 finish();

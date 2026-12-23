@@ -2,8 +2,8 @@ import { formDialog, api, esc, copy, toast, modal, menu, app, type CtxItem } fro
 import { icon } from './icons.ts';
 import { locale, t, tn } from './i18n.ts';
 import { isoLocal, nextAnswer, type Answer, type Part } from './quorum.ts';
-import { roundText, roundResult, roundDateLine, shortDay, personalText, plainText } from './delenpure.ts';
-import { prikDates, roundTitle, ranking, answeredRows, addDays, type PrikFilter } from './prikpure.ts';
+import { roundText, roundResult, roundDateLine, shortDay, personalText, plainText, againText } from './delenpure.ts';
+import { prikDates, roundTitle, ranking, answeredRows, addDays, stillMissing, type PrikFilter } from './prikpure.ts';
 // Datum prikken with one group link (G18, UX §4bb). The share form: a few
 // optional filters over the planner's own answers (a date range, day parts,
 // at least X can, these roles can) leave the subset of dates that goes into
@@ -27,6 +27,9 @@ interface PlanData { members: PMember[]; availability: { member: number; day: st
 
 let rounds: Round[] = [];
 let refreshPlanner: () => void = () => {};
+/** The planner's filter in view (G24): Opnieuw delen starts from it (G19). */
+type StartFilter = { min: number; roles: string[]; parts: Part[] };
+let plannerFilter: () => StartFilter | undefined = () => undefined;
 
 const today = () => isoLocal(new Date());
 const partWord = (p: string) => (p === 'middag' ? t('agenda.afternoon') : t('agenda.evening')).toLowerCase();
@@ -71,19 +74,23 @@ export function roundsHtml() {
   return rounds.map(r => {
     const n = answeredRows(r.members, r.cells);
     const top = ranking(r.options, r.cells).slice(0, 3);
+    // Opnieuw delen (G19): while the round is open and someone has an empty row.
+    const again = !r.closed && stillMissing(r.members, r.cells, r.options.map(o => o.id)).length > 0;
     return `<section class="prikcard" data-round="${r.id}" aria-label="${esc(t('prik.title'))}">
       <div class="row"><h3>${icon('calendar')} ${esc(r.title)}</h3><span class="small">${esc(t('prik.count', { n, of: r.members.length }))}${r.deadline ? ` · ${esc(t('prik.before', { day: shortDay(r.deadline) }))}` : ''}</span></div>
       ${r.closed ? `<p class="small">${esc(t(r.deadline ? 'prik.closedApp' : 'prik.closedDates'))}</p>` : ''}
       ${r.closed && top.length ? `<ol>${top.map(o => `<li>${esc(roundDateLine(o))}: ${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</li>`).join('')}</ol>` : ''}
       <div class="row acts">${r.closed ? `<button class="sm pri" data-prik="choose">${icon('check')} ${esc(t('prik.choose'))}</button>` : `<button class="sm pri" data-prik="grid">${icon('people')} ${esc(t('prik.fill'))}</button>`}
+        ${again ? `<button class="sm" data-prik="again" data-tip="${esc(t('prik.againTip'))}">${icon('share')} ${esc(t('prik.again'))}</button>` : ''}
         <button class="sm" data-prik="share">${icon('share')} ${esc(t('delen.label'))}</button>
         <button class="sm" data-prik="more" aria-label="${esc(t('prik.more'))}">${icon('dots')}</button></div></section>`;
   }).join('');
 }
 
 /** One listener on the planner head for every round card. */
-export function bindRounds(host: HTMLElement, refresh: () => void) {
+export function bindRounds(host: HTMLElement, refresh: () => void, filter?: () => StartFilter | undefined) {
   refreshPlanner = refresh;
+  if (filter) plannerFilter = filter;
   host.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-prik]');
     const id = Number(b?.closest<HTMLElement>('[data-round]')?.dataset.round);
@@ -92,6 +99,7 @@ export function bindRounds(host: HTMLElement, refresh: () => void) {
     const a = b.dataset.prik;
     if (a === 'grid') void openGrid(r.id);
     if (a === 'share') openShare(r);
+    if (a === 'again') void openAgain(r, plannerFilter());
     if (a === 'choose') void openChoose(r);
     if (a === 'more') menu(b, moreItems(r), t('prik.more'), 'end', { sheet: true });
   });
@@ -317,6 +325,109 @@ export function openShare(r: Round) {
   document.body.append(d);
   show({});
   sharedStep(d, r);
+}
+
+// ---------- Opnieuw delen (G19) ----------
+
+/** Opnieuw delen: the round has been out a few days and some rows are still
+ *  empty. The same filters as Datum prikken (at least X can, these roles
+ *  can), started from the planner's filter, over the round's own dates and
+ *  the answers given so far; a tap leaves a date out. Delen narrows the
+ *  round to what is left and hands the re-paste to the share sheet: who is
+ *  still missing (first names only) and the open dates. Akkoord sends
+ *  nothing itself; silence never counts. */
+export async function openAgain(r: Round, start?: StartFilter) {
+  style();
+  const days = r.options.map(o => o.day).sort();
+  const f: PrikFilter = { from: days[0], to: days[days.length - 1], parts: ['middag', 'avond'], min: start?.min ?? 0, roles: [] };
+  let plan: PlanData | null = null, busy = false;
+  const left = new Set<number>();
+  const { dialog: d, show } = formDialog('ask');
+  d.className = 'dlg prikform';
+  d.setAttribute('aria-labelledby', 'prikAgainTitle');
+  d.innerHTML = `<form>
+    <h2 id="prikAgainTitle">${icon('share')} ${esc(t('prik.again'))}</h2>
+    <p class="small">${esc(t('prik.againIntro'))}</p>
+    <div><b>${esc(t('prik.min'))}</b><div class="step"><button type="button" data-min="-1" aria-label="${esc(t('prik.less'))}">−</button><output data-minout aria-live="polite"></output><button type="button" data-min="1" aria-label="${esc(t('prik.moreMin'))}">+</button></div></div>
+    <div data-rolesbox hidden><b>${esc(t('prik.roles'))}</b><div class="chips" data-roles></div></div>
+    <h3 data-count aria-live="polite" style="margin:6px 0 2px;font-size:16px"></h3><p class="small">${esc(t('prik.tapLeaves'))}</p>
+    <ul class="dates" data-dates></ul>
+    <pre id="prikAgainText" aria-live="polite"></pre>
+    <p role="alert"></p>
+    <div class="dlga"><button type="button" data-close>${esc(t('common.cancel'))}</button><button type="button" class="pri" data-share>${icon('share')} ${esc(t('delen.label'))}</button></div>
+  </form>`;
+  document.body.append(d);
+  const surface = show({});
+  const form = d.querySelector('form')!;
+  const q = <T extends HTMLElement>(sel: string) => form.querySelector<T>(sel)!;
+  const lids = () => (plan?.members ?? []).filter(x => x.tier !== 'invaller').map(x => ({ ...x, roles: x.all_roles ?? x.roles }));
+  /** The round's dates that pass the filters (the planner's answers; a past date never). */
+  const passing = () => {
+    if (!plan) return new Set(r.options.map(o => o.id));
+    const mp = new Map<string, Answer>();
+    for (const a of plan.availability) mp.set(`${a.member} ${a.day} ${a.part}`, a.answer);
+    const ok = new Set(prikDates(f, lids(), (id, day, part) => mp.get(`${id} ${day} ${part}`), undefined, today()).map(x => `${x.day} ${x.part}`));
+    return new Set(r.options.filter(o => ok.has(`${o.day} ${o.part}`)).map(o => o.id));
+  };
+  const kept = () => { const p = passing(); return r.options.filter(o => p.has(o.id) && !left.has(o.id)) };
+  const text = () => {
+    const keep = kept();
+    const missing = stillMissing(r.members, r.cells, keep.map(o => o.id)).map(m => m.name);
+    return againText({ ...r, options: keep }, missing, linkUrl(r));
+  };
+  const stand = new Map(ranking(r.options, r.cells).map(o => [o.id, o]));
+  function draw() {
+    const p = passing(), keep = kept();
+    q('[data-minout]').textContent = f.min ? String(f.min) : t('prik.noFilter');
+    q('[data-count]').textContent = t('prik.againCount', { n: keep.length, of: r.options.length });
+    q('[data-dates]').innerHTML = r.options.map(o => {
+      const pass = p.has(o.id), on = pass && !left.has(o.id), s = stand.get(o.id);
+      const note = pass ? t('prik.rankLine', { kan: s?.kan ?? 0, misschien: s?.misschien ?? 0, niet: s?.niet ?? 0 }) : t('prik.againDrops');
+      return `<li><button type="button" data-opt="${o.id}" aria-pressed="${on}"${pass ? '' : ' disabled'}><b>${o.letter}</b><span>${esc(shortDay(o.day))} ${esc(partWord(o.part))} <span class="small">· ${esc(note)}</span></span></button></li>`;
+    }).join('');
+    q('#prikAgainText').textContent = keep.length ? text() : t('prik.none');
+    q<HTMLButtonElement>('[data-share]').disabled = !keep.length || busy;
+    for (const b of form.querySelectorAll<HTMLButtonElement>('[data-role]')) b.setAttribute('aria-pressed', String(f.roles.includes(b.dataset.role!)));
+  }
+  form.onsubmit = e => e.preventDefault();
+  form.onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    const s = b.dataset;
+    if (s.close !== undefined) { void surface.dismiss(); return }
+    if (s.min) f.min = Math.max(0, Math.min(lids().length || 1, f.min + Number(s.min)));
+    if (s.role) f.roles = f.roles.includes(s.role) ? f.roles.filter(x => x !== s.role) : [...f.roles, s.role];
+    if (s.opt) { const id = +s.opt; if (left.has(id)) left.delete(id); else left.add(id) }
+    if (s.min || s.role || s.opt) draw();
+    if (s.share !== undefined) void share();
+  };
+  async function share() {
+    const keep = kept();
+    if (!keep.length || busy) return;
+    busy = true; draw();
+    const msg = text();
+    // The share sheet first, while the tap still counts as one; the round narrows alongside.
+    const narrowed = keep.length === r.options.length ? Promise.resolve(true)
+      : api('POST', `/api/planner/rounds/${r.id}/narrow`, { keep: keep.map(o => o.id) }, true).then(x => x.ok);
+    await shareText(msg, r.title);
+    const ok = await narrowed;
+    busy = false;
+    if (!ok) { q('[role=alert]').textContent = t('prik.againFail'); draw(); return }
+    d.close(); d.remove();
+    await reload();
+  }
+  draw();
+  const res = await api<PlanData>('GET', `/api/planner?from=${f.from}&to=${f.to}`, undefined, true);
+  if (!d.isConnected) return;
+  if (!res.ok) { q('[role=alert]').textContent = t('prik.loadFail'); return }
+  plan = res.j;
+  const roles = [...new Set(lids().flatMap(x => x.roles))].sort();
+  q('[data-rolesbox]').hidden = !roles.length;
+  q('[data-roles]').innerHTML = roles.map(x => `<button type="button" data-role="${esc(x)}" aria-pressed="false">${esc(x)}</button>`).join('');
+  const low = (x: string) => x.trim().toLocaleLowerCase('nl');
+  f.roles = roles.filter(x => start?.roles.some(y => low(y) === low(x)));
+  f.min = Math.min(f.min, lids().length);
+  draw();
 }
 
 // ---------- the grid in the app ----------

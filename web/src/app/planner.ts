@@ -1557,7 +1557,7 @@ export function initPlanner() {
   });
   $('plList').addEventListener('toggle', e => { const d = e.target as HTMLDetailsElement; if (d.dataset?.fold) { if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold) } }, true);
   $('plGrid').addEventListener('keydown', gridKey);
-  bindRounds($('plHead'), () => { void load().then(drawAll) });
+  bindRounds($('plHead'), () => { void load().then(drawAll) }, () => currentFilter());
   // A mouse right click steps back on a part and closes the selected day.
   // Other dates, the keyboard and a long press still offer day actions.
   $('plGrid').addEventListener('contextmenu', e => {

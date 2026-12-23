@@ -16285,5 +16285,14 @@
   "plf.lgEvent": "appointment",
   "plf.lgFade": "left out by your filter",
   "plf.nParts_one": "{n} time slot",
-  "plf.nParts_other": "{n} time slots"
+  "plf.nParts_other": "{n} time slots",
+  "prik.again": "Share again",
+  "prik.againTip": "Only the dates that still fit, with who is still missing",
+  "prik.againIntro": "What you leave out here leaves the round. Answers stay in the Calendar.",
+  "prik.againCount": "{n} of {of} dates go out",
+  "prik.againDrops": "left out by your filter",
+  "prik.againMissing": "Still {n} to answer: {names}.",
+  "prik.againOpen": "Open: {dates}.",
+  "prik.againBefore": "Before {day}",
+  "prik.againFail": "The round was not changed. Try again."
 }
