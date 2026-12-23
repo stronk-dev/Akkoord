@@ -7,7 +7,6 @@
 import type { Answer, Part } from './quorum.ts';
 import { PARTS } from './quorum.ts';
 import { prikDates } from './prikpure.ts';
-import { mondayOf, parseWeek } from './weekpure.ts';
 
 /** One person's way of looking at the planner of one band (account settings, per band). */
 export interface PlanFilter { min: number; roles: string[]; parts: Part[] }
@@ -95,12 +94,4 @@ export interface ListPart { day: string; part: Part; state: PartState }
 export function listOf<T extends ListPart>(parts: T[]) {
   const by = (s: PartState) => parts.filter(p => p.state === s).sort((a, b) => a.day.localeCompare(b.day) || PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
   return { events: by('event'), rows: by('answered'), none: by('none'), faded: by('fade') };
-}
-
-/** An old Week link (/planner/week/YYYY-MM-DD): the month of the named day and
- *  where its week starts in that month; without a valid day, this week. */
-export function weekLink(s: string | null | undefined, today: string): { month: string; from: string } {
-  const day = parseWeek(s) ? s! : today, mon = mondayOf(day);
-  const month = day.slice(0, 7);
-  return { month, from: mon.slice(0, 7) === month ? mon : month + '-01' };
 }

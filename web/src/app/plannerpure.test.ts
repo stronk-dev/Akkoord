@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_FILTER, cleanFilter, filterActive, filterCount, fadeWhy, whySaid, partState, facesOf, bestCan, listOf, filterRoles, weekLink, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, cleanFilter, filterActive, filterCount, fadeWhy, whySaid, partState, facesOf, bestCan, listOf, filterRoles, type PlanFilter } from './plannerpure.ts';
 import type { Answer, Part } from './quorum.ts';
 
 // The fictional band of the G24 mock: Jules plays drums too, Noor and Bram both sing.
@@ -113,12 +113,4 @@ test('the role chips come from the members\' current roles; a stored role nobody
   assert.deepEqual(f, { min: 5, roles: ['drums'], parts: ['avond'] });
   assert.deepEqual(cleanFilter(undefined, [], 4), NO_FILTER);
   assert.deepEqual(cleanFilter({ min: -2, roles: 'x', parts: [] }, [], 4), NO_FILTER);
-});
-
-test('an old Week link opens the month of that week, at its Monday', () => {
-  assert.deepEqual(weekLink('2027-01-13', '2026-12-23'), { month: '2027-01', from: '2027-01-11' });
-  // A week that starts in December but is named by a January day opens January at its first day there.
-  assert.deepEqual(weekLink('2027-01-01', '2026-12-23'), { month: '2027-01', from: '2027-01-01' });
-  assert.deepEqual(weekLink('', '2026-12-23'), { month: '2026-12', from: '2026-12-21' });
-  assert.deepEqual(weekLink('nope', '2026-12-23'), { month: '2026-12', from: '2026-12-21' });
 });

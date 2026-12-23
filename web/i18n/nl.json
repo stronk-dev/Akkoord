@@ -3876,6 +3876,8 @@
   "agenda.clashWith": "botst met {bands}",
   "agenda.elsewhere": "elders: {fx}",
   "agenda.thisWeek": "Terug naar deze week",
+  "agenda.week": "Week",
+  "agenda.prevWeek": "Vorige week",
   "agenda.nextWeek": "Volgende week",
   "agenda.weeksBack": "Eerdere weken",
   "agenda.weeksNext": "Latere weken",
