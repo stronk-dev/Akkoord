@@ -84,6 +84,7 @@ try {
     if (ro) await shot(A, `${tag}-menu-${w}`);
     await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
     // S47: the grip menus on the song's sheet. A chord: the grip shows, nothing is chosen; a line: no note, no grips to set.
+    if (ro) { await A.ev(`const e=document.querySelector('#pages .ak-c[data-c]');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+4,clientY:r.top+4}))`); await sleep(400); await shot(A, `${tag}-akkoordmenu-${w}`); await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(250) }
     const chordMenu = await ctxLabels(A, '#pages .ak-c[data-c]');
     check(chordMenu && (ro ? !has(chordMenu, 'Greep kiezen') && !has(chordMenu, 'Meer') : has(chordMenu, 'Greep kiezen') || has(chordMenu, 'Meer')), `${tag} ${w}: a chord's menu ${ro ? 'chooses no grip' : 'chooses a grip'}`, chordMenu);
     const lineMenu = await ctxLabels(A, '#pages .ak-ly');
@@ -114,6 +115,7 @@ try {
     await A.go('/band/leden');
     const mate = await A.until(`const e=[...document.querySelectorAll('#bBand [data-mid]')].find(e=>e.textContent.includes('Bram'));if(!e)return null;e.id='e2eBram';return true`, 9000);
     if (mate) {
+      if (ro) { await A.ev(`const e=document.getElementById('e2eBram');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+8,clientY:r.top+8}))`); await sleep(400); await shot(A, `${tag}-ledenmenu-${w}`); await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(250) }
       const mm = await ctxLabels(A, '#e2eBram');
       check(mm && ro === !(has(mm, 'Maak') || has(mm, 'Uit de band halen')), `${tag} ${w}: a bandmate's menu ${ro ? 'changes nothing' : 'changes tier or removes'}`, mm);
     } else check(false, `${tag} ${w}: Bram in Leden`);
@@ -178,7 +180,7 @@ try {
     await A.go('/liedjes');
     const b = await A.until(`const b=document.getElementById('bandPausedBar');return b&&!b.hidden&&b.dataset.state==='readonly'&&b.textContent`);
     check(b && b.includes('Even pauze tot januari'), `paused ${w}${d ? ' dark' : ''}: the bar says why`, b);
-    if (d) { await shot(A, `paused-liedjes-${w}-dark`); await A.go(`/liedjes/${song.id}`); await sleep(900); await shot(A, `paused-liedje-${w}-dark`); await A.go('/setlijsten/' + set.id); await sleep(600); await shot(A, `paused-set-${w}-dark`); await A.go(`/planner/week/${day(0)}`); await sleep(900); await shot(A, `paused-planner-${w}-dark`); continue }
+    if (d) { await shot(A, `paused-liedjes-${w}-dark`); await A.go(`/liedjes/${song.id}`); await sleep(900); await shot(A, `paused-liedje-${w}-dark`); await A.go('/setlijsten/' + set.id); await sleep(600); await shot(A, `paused-set-${w}-dark`); await A.go(`/planner/week/${day(0)}`); await sleep(900); await shot(A, `paused-planner-${w}-dark`); await A.go('/grepen'); await sleep(600); await A.click('[data-gtab=coll]'); await sleep(500); await shot(A, `paused-grepen-${w}-dark`); await A.go('/band/leden'); await sleep(900); await shot(A, `paused-leden-${w}-dark`); continue }
     await offered(w, true, 'paused');
   }
   // The server refuses anyway: the gate offers nothing it would take back.
