@@ -245,12 +245,14 @@ function savedChip() {
   const b=$<HTMLButtonElement>('edSaved');
   // Grip picks that wait for the network (S35) are not saved for the band yet either.
   const waiting=!conflict&&!dirty&&gripsWaiting();
-  const label=conflict?tr('sheetUI.conflict'):waiting?uiText('uiLiedjes.nietBewaardOffline'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
+  // Back online with a clash (S35): the pick waits for the musician, not the network.
+  const asking=waiting&&!!cur&&gripAsk?.doc===docId(cur);
+  const label=conflict?tr('sheetUI.conflict'):asking?tr('gripQueue.waitChoice'):waiting?uiText('uiLiedjes.nietBewaardOffline'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
     cur?.kind==='local'?uiText('songs.onDevice'):cur?tr('sheetUI.saved')+(savedAt?' '+editTime(savedAt):''):uiText('uiLiedjes.nieuw2');
   if(b.textContent!==label)b.textContent=label;
   b.classList.toggle('warn',!!conflict||waiting||dirty&&saveFailed);
   b.disabled=cur?.kind!=='band';
-  b.dataset.tip=conflict?uiText('uiLiedjes.conflictOplossen'):b.disabled?uiText('set.deviceOnly'):uiText('uiLiedjes.geschiedenisBekijken');
+  b.dataset.tip=conflict?uiText('uiLiedjes.conflictOplossen'):asking?tr('gripQueue.chooseTip'):b.disabled?uiText('set.deviceOnly'):uiText('uiLiedjes.geschiedenisBekijken');
   paintQuickSave();
 }
 function status(t: string, warn = false) {
@@ -1934,6 +1936,8 @@ function parkGrips(base: Grip[], undoAgain?: (more: string) => void) {
 }
 function gripsWaiting() { return cur?.kind === 'band' && !!load<GripQueue | null>(LS_GRIPS() + docId(cur), null) }
 let replaying: Promise<void> | null = null;
+/** The open clash of waiting grips (S35), asked and not yet answered. */
+let gripAsk: { doc: number; clash: string[] } | null = null;
 /**
  * Send the open song's waiting grips (S35), on the band's current grips:
  * chords nobody else touched move along; a chord someone else changed
@@ -1947,6 +1951,7 @@ function replayGrips(from?: SheetDoc | null, choice?: 'mine' | string[]): Promis
     const c = cur;
     if (c?.kind !== 'band' || !app.me || viewing || trying) return;
     const key = LS_GRIPS() + docId(c), q = load<GripQueue | null>(key, null);
+    if (choice || !q) { gripAsk = null; savedChip() }
     if (!q) return;
     let ref = from ? { id: from.id, rev: from.rev } : q.sheet, theirs = from ? from.chords : q.before;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -1981,6 +1986,7 @@ function replayGrips(from?: SheetDoc | null, choice?: 'mine' | string[]): Promis
 }
 /** A waiting pick meets a different grip of the band for the same chord: the musician chooses. */
 function askGrips(clash: string[]) {
+  if (cur) gripAsk = { doc: docId(cur), clash };
   const chords = clash.map(n => showChord(n, notation())).join(', ');
   status(tr('gripQueue.clash', { chords }), true);
   actToast(tr('gripQueue.clash', { chords }), [
@@ -5064,7 +5070,7 @@ function bind() {
     status(dirty ? uiText('setlist.pending') : uiText('livepub.saved'));
     rerender(); queueSave();
   });
-  $('fixSaved').onclick=$('edSaved').onclick=$('resolveSong').onclick=()=>conflict?showConflict(conflict,laneConflict):void historyPanel();
+  $('fixSaved').onclick=$('edSaved').onclick=$('resolveSong').onclick=()=>conflict?showConflict(conflict,laneConflict):gripAsk&&cur&&gripAsk.doc===docId(cur)&&gripsWaiting()?askGrips(gripAsk.clash):void historyPanel();
   $('cMine').onclick = async () => {
     if (!conflict || cur?.kind !== 'band') return;
     if(laneConflict)return applyLaneMerge(conflict,laneConflict.mine);

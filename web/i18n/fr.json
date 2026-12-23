@@ -8104,6 +8104,8 @@
   "gripQueue.clash": "Entre-temps, le groupe a choisi un autre doigté pour {chords}. Lequel garder ?",
   "gripQueue.mine": "Mon doigté",
   "gripQueue.theirs": "Celui du groupe",
+  "gripQueue.waitChoice": "En attente de ton choix",
+  "gripQueue.chooseTip": "Choisis le doigté à garder",
   "uiLiedjes.nogGeenAkkoordenInDit2": "Pas encore d'accords dans cette chanson. Ecrivez-les dans le Texte.",
   "uiLiedjes.alleenHier2": "Seulement ici",
   "uiLiedjes.wordtIn": "est dans",

@@ -8033,6 +8033,8 @@
   "gripQueue.clash": "Inzwischen hat die Band einen anderen Griff für {chords} gewählt. Welcher bleibt?",
   "gripQueue.mine": "Mein Griff",
   "gripQueue.theirs": "Der der Band",
+  "gripQueue.waitChoice": "Wartet auf deine Wahl",
+  "gripQueue.chooseTip": "Wähle, welcher Griff bleibt",
   "uiLiedjes.nogGeenAkkoordenInDit2": "Noch keine Akkorde in diesem Lied. Schreib sie im Text.",
   "uiLiedjes.alleenHier2": "Nur hier",
   "uiLiedjes.wordtIn": "ist in",
