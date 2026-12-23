@@ -105,7 +105,10 @@ svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stro
  .btn.pri{background:none;color:#000;font-weight:700}
  .grid{display:block}.grid>section+section{margin-top:16pt}
  section{page-break-inside:avoid}
- .plotsec{page-break-before:auto}
+ .kicker:before{display:none}
+ .plotsec{page-break-inside:auto}
+ .plotsec .stage,.plotsec .front{max-width:12cm}
+ .plotsec table,.contact{page-break-inside:avoid}
  .btn{border:0;padding:0;min-height:0}
 }
 </style></head>
