@@ -6328,12 +6328,42 @@ view; the ribbon keeps the coming days above them all.
 (a lid or invaller of that band; not cancelled), from three hours before
 its start until it ends, Straks with its Setlijst (and so Podium, one tap
 on) is the most urgent thing for you: it ranks first, above Nu, Beslissen
-and the Spoor. An event has no end time: it ends four hours after its start,
+and the Spoor. Only *Nu live* goes above it: while a band you may watch
+streams, what happens now comes before what comes later that evening, so
+its *Kijken* is in view at 390 and Straks follows right under it. An event has no end time: it ends four hours after its start,
 its own or its day part's (middag 14:00, avond 20:00). Outside that window
 the rule above holds, so a vote is not pushed down by a gig that is days
 away. Measured by the set journeys in reach on the gig's day (`lid-setlist`,
 `lid-stage`, `lid-set-podium`, `lid-setkey`, `lid-setgigkey`,
 `lid-stage-turn`).
+
+*Once it has begun* (S60) nobody is asked *Kom je?* about it any more: the
+people in the room are playing, and for anyone else the band has already
+started without their answer. From its start until the end of its window
+Straks heads *Bezig sinds 20:00* in place of the day and time, the line
+under it drops *nog jouw antwoord*, the *Kom je?* line with *Kan* / *Kan
+niet* goes (it may still ask a later date), Begin hier's *Zeg of je komt*
+does not ask it, and the Kop reads *Sinds 20:00 repeteer je met …*. The
+tile still opens the appointment's page on *De dag*; the day sheet still
+takes an answer for the record. After the window it leaves Straks, which
+moves on to the next date; the evening stays on the ribbon and, with
+recordings or photos, behind *Net geweest*. An event with no start time and
+no afternoon or evening part has nothing to go by and asks all day.
+
+Nothing else asks about it either (S63): the one rule for "needs my answer"
+(`askOpen`) counts a date of today as begun from its start, or its day
+part's (14:00, 20:00), on the server's clock. So the Agenda badge and its
+list, the Agenda's open asks across bands and Begin hier drop it at the
+start; Herinner is no longer offered for it and the server refuses one; a
+reminder sent before the start leaves the bell and is no longer pushed or
+mailed (also one held by quiet hours); and Straks no longer points to
+*Klaar voor vandaag?* once the gig is under way. A later date in the same
+day part still asks.
+
+On a phone *Nu live* as the first tile is only as tall as its name, line
+and *Kijken* (its two minimum rows, grown to the content; `snug` in
+`tiling.ts`), not the four rows of Nu, so Straks's *Kom je?* with *Kan* /
+*Kan niet* stays on the first screen under it.
 
 **Sizes.**
 - `lead`: full width at the top. Only the first widget may use it.

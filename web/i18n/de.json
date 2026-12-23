@@ -3702,6 +3702,7 @@
   "firstday.live": "Jetzt live",
   "firstday.liveWatch": "Ansehen",
   "firstday.liveStarted": "Begonnen {ago}",
+  "firstday.underWay": "Läuft seit {time}",
   "firstday.loginIssue": "Die Übersicht ist nicht verfügbar.",
   "firstday.standing": "Besetzung",
   "firstday.showMore": "Noch {n} anzeigen",

@@ -18,6 +18,8 @@ export interface Commitment {
   waits?: boolean;
   /** That band takes no changes now (the start page sets it on a date that waits; S49). */
   readonly?: boolean;
+  /** Under way: the clock time it began (the start page sets it, S60). */
+  since?: string;
 }
 export type AgendaAsk = Pick<Commitment, 'id' | 'day' | 'part' | 'kind' | 'start' | 'band' | 'slug'>;
 export function agendaAnswerPath(e: AgendaAsk) {
