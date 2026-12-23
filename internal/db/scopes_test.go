@@ -17,14 +17,14 @@ import (
 // Channel logs include personal posts with no band. Release saves are
 // private to an account even when the saved recording belongs to a band.
 const globalTables = `
-recording_id_clock admin_card admin_card_checks account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
+recording_id_clock admin_card admin_card_checks begin_hidden_account account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follow_off band_follows band_profiles band_requests cafe cafe_archives cafe_mutes card_follows card_recordings
 capability_revisions cells channel_log contact_requests conversation_members conversation_reads conversation_votes
 backup_files backup_objects backup_recovery conversations db_backup_requests db_backups dep_jobs direct_pairs evening_asks evening_handover evening_lines evening_mail evening_mail_links evening_requests event_places event_rsvps event_series_follows event_takes event_walkins fed_keys invaller_asks
 machine_ca machine_codes machine_folders machine_move_objects machine_moves machines mail_addresses mail_follow_items mail_follows mail_marks mail_sent mail_tokens placement placement_machines video_policies
 invaller_free invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log ops_conditions
-moment_cards moment_mutes moment_off musician_cards musician_questions own_notes_left pairings part_policy_revisions passkeys person_blocks
+help_pref help_seen moment_cards moment_mutes moment_off musician_cards musician_questions own_notes_left pairings part_policy_revisions passkeys person_blocks
 plan_requests plans plein_held plein_joins plein_log forum_moderators plein_prefs pleinen
 prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_links provider_playlists spotify_slots
 live_cameras live_settings live_settings_history live_time watch_links kijklinks live_streams live_recordings live_moments
@@ -33,7 +33,7 @@ fw_connector fw_objects problem_reports public_notices push_marks push_subscript
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
 topic_follows shared_costs double_bills scene_people social_events space_bands space_invites space_items spaces tunebook
-take_file_unattributed tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
+take_file_unattributed tour_line tour_progress tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
 webauthn_challenges
 `
 
@@ -79,6 +79,7 @@ var bandChildren = map[string]bandKey{
 	"work_receipts":         {"member_id", "members", "id"},
 	"agreement_votes":       {"agreement_id", "band_agreements", "id"},
 	"answer_links":          {"member_id", "members", "id"},
+	"begin_hidden":          {"member_id", "members", "id"},
 	"departure_items":       {"departure_id", "departures", "id"},
 	"ink":                   {"song_id", "songs", "id"},
 	"ink_private":           {"song_id", "songs", "id"},

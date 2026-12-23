@@ -1183,19 +1183,66 @@ a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 #vGone{overflow:auto}#goneBox h2{display:flex;gap:8px;align-items:center;margin:0}#goneBox code{overflow-wrap:anywhere}
 .ikpane h2{margin-bottom:2px}
 #jdBegin [data-tour-start]{min-height:44px;margin-block:-5px;color:var(--accent-text)}
-#ikTour{min-height:44px}
-#ikFoot:has(#ikTour:not([hidden])){align-items:center}
-#appTour{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;padding:0;border:0;margin:0;background:transparent;box-shadow:none}
-#appTour::backdrop{background:transparent}
-#appTour .tourTarget{position:absolute;border:2px solid #fff;outline:3px solid var(--acc);border-radius:11px;box-shadow:0 0 0 200vmax rgb(0 0 0 / .55)}
-#appTour:has(.tourTarget[hidden]){background:rgb(0 0 0 / .55)}
-#appTour section{position:absolute;top:12px;left:12px;box-sizing:border-box;width:min(364px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:12px 16px 16px;box-shadow:0 10px 38px #0004}
-#appTour h2{margin:6px 0 4px;font-size:21px}
-#appTour p{margin:0 0 16px;line-height:1.45}
-#appTour .tourRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+/* The tour (I20, tour.ts): a shade with a hole per ring, the ring, the card;
+   at 1440 a strip on top and the card beside the ring with an arrow. */
+#appTour{position:fixed;inset:0;z-index:950;pointer-events:none}
+#appTour .tourSafe{position:absolute;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);visibility:hidden}
+#appTour .tourShade{position:absolute;inset:0;background:rgb(0 0 0 / .5);pointer-events:auto}
+#appTour .tourBlock{position:absolute;inset:0;pointer-events:auto}
+#appTour.trying .tourBlock{display:none}
+#appTour.aside .tourCard{visibility:hidden}
+#appTour .tourRing{position:absolute;box-sizing:border-box;border:4px solid var(--acc);border-radius:12px;box-shadow:0 0 0 2px #fff,0 0 18px 4px rgb(226 70 44 / .45);pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
+#appTour .tourStrip{display:none}
+#appTour .tourCard{position:absolute;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 38px #0005;pointer-events:auto}
+#appTour .tcBody{box-sizing:border-box;max-height:var(--tc-max,45vh);overflow:auto;overscroll-behavior:contain;padding:10px 16px 14px;border-radius:16px}
+#appTour .tcHead,#appTour .tcFoot,#appTour .tcEnd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#appTour .tcEnd{flex-direction:column;align-items:stretch;margin-top:10px}
+#appTour #tourCount{color:var(--accent-text);font-size:14px;font-weight:600}
+#appTour h2{margin:6px 0 4px;font-size:20px}
+#appTour h2:focus{outline:none}
+#appTour p{margin:0 0 12px;line-height:1.45}
+#appTour #tourTry{padding:8px 10px;border-radius:10px;background:var(--card)}
 #appTour button{min-height:44px}
-#appTour #tourCount{color:var(--accent-text);font-size:14px}
-#appTour [data-skip]{border:0;background:transparent;text-decoration:underline}
+#appTour .tcFoot [data-next]{margin-left:auto}
+#appTour [data-later]{border:0;background:transparent;text-decoration:underline;color:var(--ink);padding:0 4px;margin-right:-4px}
+#appTour[data-looking] .tcFoot{visibility:hidden}
+/* Het hoognodige (I20 F15, §3 ch. 16): large letters, a thick edge instead of the ring, one button per step. */
+#appTour.simple .tourCard,#appTour.simple p,#appTour.simple #tourCount,#appTour.simple .tsText,#appTour.simple button{font-size:19px}
+#appTour.simple h2{font-size:24px}
+#appTour.simple [data-prev],#appTour.simple [data-later],#appTour.simple [data-nextch]{display:none!important}
+#appTour.simple .tourRing{border-width:8px;border-radius:6px;box-shadow:0 0 0 2px #fff;transition:none}
+#appTour.simple .tcFoot [data-next],#appTour.simple .tcEnd button{flex:1;min-height:56px}
+@media(min-width:701px){
+  #appTour .tourStrip{position:absolute;inset:var(--safe-y) var(--safe-r) auto var(--safe-l);display:flex;align-items:center;gap:12px;box-sizing:border-box;height:48px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--line);pointer-events:auto;font-size:14px;font-weight:600}
+  #appTour.stripLow .tourStrip{inset:auto var(--safe-r) var(--safe-end) var(--safe-l);border-bottom:0;border-top:1px solid var(--line)}
+  #appTour .tsDots{display:flex;gap:6px;flex:1}
+  #appTour .tsDots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+  #appTour .tsDots i.past{background:var(--mut)}#appTour .tsDots i.on{background:var(--acc)}
+  #appTour .tourCard{max-width:360px}
+  #appTour .tourCard [data-later]{display:none}
+  #appTour .tourCard[data-side]:not([data-side=none])::before{content:"";position:absolute;width:14px;height:14px;background:var(--bg);border:1px solid var(--line);transform:rotate(45deg)}
+  #appTour .tourCard[data-side=left]::before{left:-8px;top:calc(var(--arrow,24px) - 7px);border-top:0;border-right:0}
+  #appTour .tourCard[data-side=right]::before{right:-8px;top:calc(var(--arrow,24px) - 7px);border-bottom:0;border-left:0}
+  #appTour .tourCard[data-side=top]::before{top:-8px;left:calc(var(--arrow,24px) - 7px);border-bottom:0;border-right:0}
+  #appTour .tourCard[data-side=bottom]::before{bottom:-8px;left:calc(var(--arrow,24px) - 7px);border-top:0;border-left:0}
+}
+@media(prefers-reduced-motion:reduce){#appTour .tourRing{transition:none}}
+/* While a chapter runs on a phone, each page gets a scroll tail: a control low on a short page can
+   scroll up, so the card below it never covers the ring (§2.2). As the player's tail (bottom.ts). */
+@media(max-width:700px){html[data-tour-run] main :is(.slist,.setl,.rl-body,.recm,.tkside,.tkmain,.gm)::after,
+  html[data-tour-run] main>.view.active:not(#vSongs,#vSets,#vRec,#vTalk,#vSkel)>:only-child::after{
+  content:"";display:block;flex:none;grid-column:1/-1;height:max(45dvh,var(--player-overlap,0px));pointer-events:none}}
+/* The chapter list (§2.1): a sheet of full height on a phone, a 420 px panel beside Vandaag. */
+dialog#tourBook.dlg[data-overlay][open]{--ov-width:420px}
+@media(max-width:700px){dialog#tourBook.dlg[data-overlay][open]{height:var(--safe-h);max-height:var(--safe-h)}}
+#tourBook h3{margin:16px 0 6px;font-size:15px}
+#tourBook .tbIntro{margin:0 0 10px;color:var(--mut);line-height:1.45}
+#tourBook .tbResume{width:100%;justify-content:flex-start;text-align:left}
+#tourBook .tbList{display:grid;gap:6px}
+#tourBook .tbRow{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;text-align:left;justify-content:flex-start}
+#tourBook .tbName{flex:1;font-weight:600}
+#tourBook .tbDone{color:var(--ok);display:inline-flex}
+#tourBook .tbDomain summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600}
 .ikfoot{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:6px 0 4px}
 .ikfoot a{color:var(--mut);text-decoration:none}.ikfoot a:hover{color:var(--ink);text-decoration:underline}
 .ikSync{display:flex;gap:6px;align-items:center}.ikSync .ic{width:16px;height:16px;flex:none}
@@ -2536,7 +2583,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 <header class="top"><div id="logo" title="Akkoord!" role="link" tabindex="0" aria-label="Akkoord: naar Vandaag" data-i18n-label="shell.logoLabel"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen" data-i18n-label="object.together"><button id="samenResume" hidden data-i18n="object.resume">Weer volgen</button><button id="samen" aria-haspopup="menu" hidden data-i18n="object.together">Samen</button></div><button type="button" id="here" hidden aria-haspopup="menu" aria-label="Nu in Akkoord" data-i18n-label="sheetUI.peopleHere"></button><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
 <div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name" data-i18n-label="invite.namePlaceholder" data-i18n-ph="invite.namePlaceholder"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT" data-i18n="invite.age16">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" data-i18n="invite.age16Terms" href="/afspraken" target="_blank" rel="noopener">Huisregels van de server</a></label><span class="row" id="inbA"></span></div></div>
 
-<nav class="rail" aria-label="Hoofdmenu" data-i18n-label="rail.main">
+<nav class="rail" data-tour="nav" aria-label="Hoofdmenu" data-i18n-label="rail.main">
   <a href="/vandaag" data-nav="vandaag" data-i18n="rail.vandaag"><span data-ic="star"></span>Vandaag</a>
   <a href="/liedjes" data-nav="liedjes" data-i18n="rail.liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
   <a href="/setlijsten" data-nav="setlijsten" data-i18n="rail.setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
@@ -2744,6 +2791,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   <div class="view" id="vFan"><div class="fjwrap" id="fjWrap"></div></div>
   <div class="view" id="vAvond"><div class="avwrap" id="avWrap"></div></div>
   <div class="view" id="vMed"><div class="medwrap" id="medWrap"></div></div>
+  <div class="view" id="vHulp"><div class="hulpwrap" id="hulpWrap"></div></div>
   <div class="view" id="vGone"><div class="pagewrap"><section id="goneBox" aria-labelledby="goneH"></section></div></div>
   <div class="view" id="vBand"><div class="pagewrap"><section id="bBand"></section></div></div>
   <div class="view" id="vOver"><div class="pagewrap">
@@ -2769,7 +2817,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
     <section id="ikAgenda" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>
     <section id="ikWbw" class="ikpane" hidden></section>
-    <footer class="ikfoot small" id="ikFoot"><button type="button" class="sm" data-tour-start id="ikTour" data-i18n="tour.replay" hidden>Rondleiding starten</button><a href="/over" data-i18n="landing.footAbout">Over Akkoord</a><a href="/afspraken" data-i18n="invite.age16Terms">Huisregels van de server</a><a href="/nieuw" data-i18n="menu.news">Wat is nieuw</a></footer>
+    <footer class="ikfoot small" id="ikFoot"><a href="/hulp" id="ikTour" data-i18n="tour.helpLink">Hulp en rondleiding</a><a href="/over" data-i18n="landing.footAbout">Over Akkoord</a><a href="/afspraken" data-i18n="invite.age16Terms">Huisregels van de server</a><a href="/nieuw" data-i18n="menu.news">Wat is nieuw</a></footer>
   </div></div>
 </main>
 

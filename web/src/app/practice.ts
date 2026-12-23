@@ -1,4 +1,5 @@
 import { saveProblem } from './serverproblem.ts';
+import { beginMark } from './beginhier.ts';
 import { t as msg, tn, locale } from './i18n.ts';
 // Oefenen: the member's one list (Werklijst: the band's Leerlijst as a
 // group, then the member's own items; one tick each, UX §4ap) and the trainer (Wissel-
@@ -457,6 +458,7 @@ export async function showPractice() {
 function learnHtml(open: WorkItem[]): string {
   const l = data.learn, all = data.work.filter(w => w.learn);
   if (!l || !all.length) return '';
+  beginMark('learn'); // Begin hier: an invaller opened the leerlijst (startbegin.go)
   const done = all.filter(w => w.done).length, day = l.event_day && l.event_day >= dayKey(now()) ? gigDay(l.event_day) : '';
   const title = [day ? msg('learn.forDay', {day}) : msg('learn.band'), l.made_by ? msg('learn.by', {name:l.made_by}) : ''].filter(Boolean).join(' · ');
   return `<section class="prGroup" id="prLearnG" aria-labelledby="prLearnH">

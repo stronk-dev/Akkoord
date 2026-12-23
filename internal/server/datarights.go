@@ -112,6 +112,8 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("nummers-die-ik-ken.json", x.Docs["tunebook"])
 	o.json("jamvergelijkingen.json", x.Docs["jam_comparisons"])
 	o.json("tips.json", map[string]any{"schakelaar": first(x.Docs["moment_switch"]), "getoond": x.Docs["moment_cards"], "niet_nu": x.Docs["moment_mutes"]})
+	o.json("rondleiding.json", map[string]any{"hoofdstukken": x.Docs["tour_progress"], "uitleg_gezien": x.Docs["help_seen"], "regel_op_vandaag": x.Docs["tour_line"]})
+	o.json("uitleg.json", map[string]any{"instelling": first(x.Docs["help_setting"]), "geopend": x.Docs["help_seen"]})
 	if err := o.close(); err != nil {
 		slog.Error("my export", "account", m.Account, "err", err)
 	}
@@ -186,6 +188,14 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   tips.json            "Tips op het juiste moment": of de schakelaar aan
                        staat, welke tips je kreeg en wat je ermee deed, en
                        welke soorten je met Niet nu stilzette.
+  rondleiding.json     de rondleiding: welke hoofdstukken je deed, waar je
+                       stopte, bij welke plekken de uitleg al openging, en
+                       per band of je de regel op Vandaag wegklikte.
+                       De voorbeelden uit de rondleiding worden nergens
+                       bewaard.
+  uitleg.json          "Uitleg bij het eerste bezoek": of het aan staat, en
+                       bij welke plekken de uitleg vanzelf openging (alleen
+                       de naam van de plek en wanneer).
   profiel/             je profielfoto per band.
 
 Niet bewaard en dus ook niet hier: e-mail, telefoonnummer, locatie, IP-

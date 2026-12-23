@@ -29,6 +29,7 @@ import { locale, localizeLabel, t as uiText, tn } from './i18n.ts';
 
 import { sectionHome } from './sectionlinks.ts';
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
+import { helpSwitchHtml, wireHelpSwitch, loadHelpSwitch } from './help.ts';
 import { openPedal } from './stagepack.ts';
 import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, ownInstrumentNow, may, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
 import { padMenuItem } from './kladblok.ts';
@@ -207,6 +208,8 @@ export function whoItems(): CtxItem[] {
     { label: t('menu.settings') },
     ...setTabs(state()).map(x => ({ label: x.label, icon: x.icon, danger: x.danger, on: onTab === x.id, run: () => nav('/ik/instellingen#' + x.id) } as CtxItem)),
     '-',
+    // Hulp (I20 F18, design §5.2): the tour, the explanation per place and what is new, on /hulp.
+    { label: t('menu.help'), icon: 'help', hint: t('menu.helpHint'), on: path === '/hulp', run: () => nav('/hulp') },
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
     { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
     // The evening's kladblok, also outside an evening (a loose evening of today).
@@ -462,7 +465,8 @@ function meldingenHtml(): string {
     + '<div id="ikPleinRow"></div>'
     + talkMuteRow()
     + remindersRow()
-    + momentSwitchHtml();
+    + momentSwitchHtml()
+    + helpSwitchHtml();
 }
 
 /** Dit apparaat: install, offline, the pedal test, panel widths (the tuner lives in Oefenen). */
@@ -586,6 +590,7 @@ function showSettings(at: GroupId | null) {
   drawSettings();
   const redraw = () => { if (active() && tab === 'instellingen') drawSettings() };
   loadMomentSwitch(redraw);
+  void loadHelpSwitch(redraw);
   void loadSpotify(redraw);
   void showAccount();
   if (document.getElementById('ikPrivacyBody')) void showPrivacy($('ikPrivacyBody'));
@@ -653,6 +658,7 @@ export function initIk() {
   wireLanguage(root);
   wireNotify(root, redraw, refreshAccount);
   wireMomentSwitch(root, redraw);
+  wireHelpSwitch(root, redraw);
   wireSpotify(root, redraw);
   wireReminders(root, redraw, refreshTalk);
   wireTalkMute(root, redraw);

@@ -100,7 +100,9 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   const used = new Set<string>();
   const ns = [...new Set(Object.keys(nl).map(k => k.split('.')[0]))].join('|');
   const literal = new RegExp(`'((?:${ns})\\.\\w+)'`, 'g');
-  for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
+  // The tour's chapters (tour/*.ts) carry their own keys.
+  const files = [...readdirSync(dir), ...readdirSync(new URL('tour/', dir)).map(f => 'tour/' + f)];
+  for (const f of files.filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const m of src.matchAll(/\btn\(\s*'([\w.]+)'/g)) used.add(m[1] + '_other');
     for (const m of src.matchAll(literal)) used.add(m[1]);
@@ -136,6 +138,10 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   for (const k of Object.keys(nl)) if (/^pub\.(part|r\.kind|plot|crew)\./.test(k)) used.add(k);
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
+  // Hoe werkt dit? (help.ts) reads help.{place}.w, .wn, .z1… and .d by the place's id.
+  for (const k of Object.keys(nl)) if (/^help\.\w+\.(w|wn|z\d|d)$/.test(k)) used.add(k);
+  // Hulp → Hoe werkt … (hulp.ts) finds a place by hulp.w.{place}, by the place's id.
+  for (const k of Object.keys(nl)) if (/^hulp\.w\.\w+$/.test(k)) used.add(k);
   // The shell's static markup (localize()).
   for (const m of shell.matchAll(/\sdata-i18n(?:-\w+)?="([\w.]+)"/g)) used.add(m[1]);
   assert.deepEqual([...used].filter(k => !(k in nl) && !(k + '_other' in nl)), [], 'keys used but not in nl.json');

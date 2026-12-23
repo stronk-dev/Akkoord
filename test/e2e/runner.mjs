@@ -36,7 +36,20 @@ process.chdir(ROOT);
 // ---------------------------------------------------------------------------
 const JOBS = {
   identity:       { est: 2, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.bin, c.db, c.addr] },
-  tour:           { est: 16, setup: c => [c.newBand('Oever'), c.direct(1)] },
+  rondleiding:    { est: 40, setup: c => [c.newBand('Oever'), c.direct(1)] },
+  // The tour's examples (F11): an empty band, a second member who adds songs, the database to search.
+  rondleidingvoorbeeld: { est: 45, setup: c => [c.newBand('Leegband'), c.direct(1), c.db] },
+  // The tour's music chapters (F12): an empty band (examples) and a full band (real, the sample songs).
+  rondleidingmuziek: { est: 300, setup: c => [c.newBand('Leegmuziek'), c.newBand('Volmuziek')] },
+  rondleidingband: { est: 60, setup: c => [c.newBand('Leegband'), c.newBand('Volband')] },
+  rondleidingbuiten: { est: 60, setup: c => [c.newBand('Polderband'), c.direct(1)] },
+  // The tour per role (F15): a founder and five others (stand-in, lid, aanhang, one without a band, an admin without a band).
+  rondleidingrollen: { est: 90, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
+  // Begin hier per role (UX §4ad): Anna founds, Kees joins as lid, Ivo becomes invaller then aanhang (by sqlite3).
+  // The first time per persona (F19): Noor's empty band, Anna's full band (she invites the others by personal link), the CLI for an admin.
+  eerstekeer:     { est: 150, setup: c => [c.newBand('Noorband'), c.newBand('De Wolven'), c.bin, c.db] },
+  beginhier:      { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.db] },
+  hulp:           { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
@@ -167,6 +180,8 @@ const JOBS = {
   bemiddeling:    { est: 45,  setup: c => [c.newBand('De Kraaien'), c.newBand('Bluesbus'), c.newBand('Bemiddelband'), c.bin, c.db] },
   invaller:       { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.direct(4), c.bin, c.db] } },
   repertoire:     { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
+  // Hoe werkt dit? per place (help.ts): Anna's and Ada's new bands, Bas by a direct link into Anna's.
+  uitleg:         { est: 45,  setup: c => [c.newBand('Uitlegband'), c.direct(1), c.newBand('Breedband'), c.bin, c.db] },
   moments:        { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'); return [w, k, u, c.bin, c.db] } },
   samenspelen:    { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
   // One public page per night with Ik wil meespelen (P0-40): Lars also admits musicians (CLI grant).

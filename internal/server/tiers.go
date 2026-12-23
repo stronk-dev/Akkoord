@@ -82,6 +82,8 @@ var personalRoutes = []string{
 	"GET /api/me/rekening", "PUT /api/me/rekening",
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
+	// The tour's progress (tour.go): the account's own keys, for every tier (I20 F15).
+	"GET /api/me/tour", "PUT /api/me/tour",
 	// Ik → Overzicht (overzicht.go): the account's own figures; lists come from sub-requests through these gates.
 	"GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
 	// Ik → Uitnodigen (accountinvites.go): the account's own musician invites; the handler checks who may invite.
@@ -110,6 +112,8 @@ var personalRoutes = []string{
 	"POST /api/account/memoriam/{id}/undo",
 	// Moment cards (moments.go): the person's own switch and their own cards' state.
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
+	// Hoe werkt dit? (help.go): the person's own setting and the places seen.
+	"GET /api/me/help", "PUT /api/me/help", "POST /api/me/help/seen",
 	// Leaving as aanhang, or withdrawing a wait (leaveBand); the handler refuses other tiers.
 	"POST /api/band/leave",
 	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
@@ -120,6 +124,9 @@ var personalRoutes = []string{
 	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
 	// Ik → Invalwerk (invalwerk.go): the person's own dep ledger, kept after a membership ends.
 	"GET /api/me/invalwerk", "POST /api/me/invalwerk", "PUT /api/me/invalwerk/{id}", "DELETE /api/me/invalwerk/{id}",
+	// Begin hier (startbegin.go): the person's own list in this band, and
+	// their lists without a band; nothing of the band but the person's row.
+	"PUT /api/begin/hidden", "GET /api/me/begin/hidden", "PUT /api/me/begin/hidden", "POST /api/me/begin/mark",
 }
 
 // Seat invitations and assignments belong to the account, even without a home.
@@ -158,6 +165,8 @@ var homeRoutes = []string{
 	"GET /api/wbw/events/{id}", "POST /api/wbw/events/{id}/expenses", "GET /api/wbw",
 	"PUT /api/wbw/expenses/{id}", "DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 	"GET /api/scene/voorjou",
+	// Begin hier without a band (startbegin.go): the organiser's and the bandless list.
+	"GET /api/me/begin/hidden", "PUT /api/me/begin/hidden", "POST /api/me/begin/mark",
 	// Personal publishing always uses the account, even with an active band.
 	"GET /api/me/releases/audience", "GET /api/me/releases/drafts", "POST /api/me/releases/drafts",
 	"PUT /api/me/releases/drafts/{id}/edit", "DELETE /api/me/releases/drafts/{id}",
@@ -395,6 +404,9 @@ func patConv(r *http.Request, pat string, s *server) (int64, bool) {
 // a band: who am I, sign-in and devices, settings, export and deleting.
 var bandlessRoutes = []string{
 	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
+	// The tour (tour.go): Zonder band and Een server beheren are chapters for an account in no band.
+	"GET /api/me/tour", "PUT /api/me/tour",
+	"GET /api/me/begin/hidden", "PUT /api/me/begin/hidden", "POST /api/me/begin/mark",
 	"GET /api/account", "DELETE /api/devices/{ref}",
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
@@ -412,6 +424,7 @@ var bandlessRoutes = []string{
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link", "POST /api/spotify/slot", "DELETE /api/spotify/slot/{id}",
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
+	"GET /api/me/help", "PUT /api/me/help", "POST /api/me/help/seen",
 	// Ik → Uitnodigen (accountinvites.go): a musician who came in with no band invites the next one.
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
 	// Ik → Invalwerk (invalwerk.go): a former invaller keeps their jobs in no band too.

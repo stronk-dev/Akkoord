@@ -40,6 +40,8 @@ import { initVideos } from './videos.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 import { initTour } from './tour.ts';
+import { initTourMock } from './tourmock.ts';
+import { initHelp } from './help.ts';
 import { initIk, showIk, whoItems, type IkTab } from './ik.ts';
 import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
@@ -48,8 +50,8 @@ import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 import { showToday, markBandWelcome } from './today.ts';
 import { showGone } from './gone.ts';
 import { bareObject, type GoneKind } from './goneinfo.ts';
-type View = 'live' | 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'gone';
-const VIEWS: Record<View, string> = { live:'vLive', vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', gone: 'vGone' };
+type View = 'live' | 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'hulp' | 'gone';
+const VIEWS: Record<View, string> = { live:'vLive', vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', hulp: 'vHulp', gone: 'vGone' };
 import { initSecurity } from './security.ts';
 import { openSecondWay } from './secondway.ts';
 import { musicianJoin, markWelcome, welcomeDue } from './uitnodigen.ts';
@@ -83,6 +85,7 @@ import { showBemiddeling } from './bemiddeling.ts';
 import { refusedText } from './badges.ts';
 import { returning } from './core.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
+import { initHulp, showHulp } from './hulp.ts';
 
 async function route(following?:()=>boolean) {
   closeCrew();
@@ -139,6 +142,7 @@ async function route(following?:()=>boolean) {
   else if (/^\/aanhang\/[a-z0-9-]+\/?$/.test(p)) v = 'aanhang'; // Aanhang worden from a public band page (fanjoin.ts)
   else if (/^\/avond(\/[A-Za-z0-9-]+)?\/?$/.test(p)) v = 'avond';
   else if (/^\/bemiddeling\/?$/.test(p)) v = 'bemiddeling';
+  else if (/^\/hulp\/?$/.test(p)) v = 'hulp'; // Hulp (I20 F18): the tour, the explanation per place, what is new
   else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
   else if (p !== '/' && !PUBLIC.test(p)) v = 'gone'; // an address Akkoord has no page for: say so, never a silent Liedjes (UX §4an)
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
@@ -240,6 +244,7 @@ async function route(following?:()=>boolean) {
   if (v === 'aanhang') await showFanJoin(); // a full page, signed in or out
   if (v === 'avond') await showAvond(); // the organiser's public page (no account)
   if (v === 'bemiddeling') await showBemiddeling(); // mediators only (the server 404s anyone else)
+  if (v === 'hulp') await showHulp();
   if (v === 'over') await showOver(sub as OverTab, !!following); // readable signed out (/over, /afspraken, /nieuw)
   if (v === 'gone') showGone(goneKind);
 }
@@ -262,8 +267,8 @@ function drawWho() {
   drawChip();
   if (me) rememberAvatars([me]);
   $('who').innerHTML = me
-    ? `<button id="whoBtn" aria-haspopup="menu" data-tip="${esc(t('shell.whoTip'))}" aria-label="${esc(t('shell.whoMenu', { name: me.name }))}"><span class="whot"><span>${esc(me.name)}</span></span><span class="whoav">${avatar(me, 30)}</span></button>`
-    : `<button id="whoBtn" aria-haspopup="menu" data-tip="${esc(t('shell.whoTipSignedOut'))}" aria-label="${esc(t('shell.whoMenuSignedOut'))}"><span class="whot"><span>${esc(t('menu.signedOut'))}</span></span><span class="whoav"><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></span></button>`;
+    ? `<button id="whoBtn" data-tour="who" aria-haspopup="menu" data-tip="${esc(t('shell.whoTip'))}" aria-label="${esc(t('shell.whoMenu', { name: me.name }))}"><span class="whot"><span>${esc(me.name)}</span></span><span class="whoav">${avatar(me, 30)}</span></button>`
+    : `<button id="whoBtn" data-tour="who" aria-haspopup="menu" data-tip="${esc(t('shell.whoTipSignedOut'))}" aria-label="${esc(t('shell.whoMenuSignedOut'))}"><span class="whot"><span>${esc(t('menu.signedOut'))}</span></span><span class="whoav"><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></span></button>`;
   // Ik in the rail: your own small picture. Signed out, Instellingen (per device) is what works.
   $('railMed').hidden = !me?.mediator; // Bemiddeling: only for the role (the server 404s anyone else)
   const ik = $('railIk') as HTMLAnchorElement;
@@ -506,6 +511,9 @@ function start() {
   initBand();
   initIk();
   initTour(route);
+  initTourMock(route); // a chapter's examples (F11): the engine's hooks start and end them
+  initHelp();
+  initHulp(); // Hulp (F18): Zoeken finds its chapters and explanations; Laat het zien and Hoe? start the tour
   initNotify(); // browser notifications on this device
   initPrefs();
   initTiers();
@@ -540,7 +548,7 @@ function start() {
     const mine = '/b/' + band();
     let h = a.getAttribute('href')!;
     if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-    if (!a.hasAttribute('data-nav') && !/^\/(live|vandaag|liedjes|setlijsten|grepen|oefenen|opnames|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
+    if (!a.hasAttribute('data-nav') && !/^\/(live|vandaag|liedjes|setlijsten|grepen|oefenen|opnames|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw|hulp)(\/|$|\?|#)/.test(h)) return;
     e.preventDefault();
     if (a.matches('nav.rail a[data-nav]')) h = sectionHome(h);
     if (here() + location.search + location.hash !== h) history.pushState(null, '', h);

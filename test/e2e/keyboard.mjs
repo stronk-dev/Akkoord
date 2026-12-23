@@ -8,7 +8,8 @@
 // radio group, the way a keyboard user picks a category. When a bandmate's
 // save redraws the list of sets, focus stays on the set it was on. A control
 // that cannot be used now but says why (an invaller's locked switches on
-// Bandpagina) stays a Tab stop with its tip shown on focus.
+// Bandpagina) stays a Tab stop with its tip shown on focus. The tour works
+// with the keyboard alone (I20 F10).
 // usage: node test/e2e/keyboard.mjs <base> <invite (new band)> <direct invite to it> <akkoord binary> <database>
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { tabWalk } from './keywalk.mjs';
@@ -77,6 +78,42 @@ try {
   await M.until(`return !!document.querySelector('.view.active #lDate')`, 10000);
   await walk(M, 'Setlijst', { min: 8, inner: true });
 
+  // The tour (I20 F10) with the keyboard alone: focus starts on the step's
+  // title, Tab stays inside the tour while the page behind is inert, Enter
+  // on Volgende and Terug moves, and Esc is Later verder.
+  const press = async (p, k, code, vk, shift = false) => {
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0, ...(k === 'Enter' ? { text: '\r' } : {}) });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 });
+  };
+  // Hulp en rondleiding in the footer of Ik opens Hulp (F18), with the chapters on the page.
+  await M.go('/ik');
+  await M.until(`return !!document.querySelector('#vIk.active #ikTour')`, 10000);
+  await M.ev(`document.getElementById('ikTour').focus()`);
+  await press(M, 'Enter', 'Enter', 13);
+  check(await M.until(`return location.pathname.endsWith('/hulp')&&!!document.querySelector('#vHulp.active #hulpTour [data-chapter=akkoord]')`, 10000), 'Rondleiding: Enter on Hulp en rondleiding opens Hulp with the chapters');
+  await M.ev(`document.getElementById('hulpH').setAttribute('tabindex','-1');document.getElementById('hulpH').focus()`);
+  let onRow = false;
+  for (let i = 0; i < 12 && !onRow; i++) { await press(M, 'Tab', 'Tab', 9); onRow = await M.ev(`return document.activeElement?.dataset.chapter==='akkoord'`) }
+  check(onRow, 'Rondleiding: Tab reaches the chapter on Hulp');
+  await press(M, 'Enter', 'Enter', 13);
+  check(await M.until(`return !!document.querySelector('#appTour[data-step="akkoord.0"][data-ready]')&&document.activeElement?.id==='tourTitle'`, 15000), 'Rondleiding: Enter starts the chapter, focus on the step title');
+  const stops = [];
+  for (let i = 0; i < 8; i++) {
+    await press(M, 'Tab', 'Tab', 9);
+    stops.push(await M.ev(`const e=document.activeElement;return e===document.body?'body':e.closest('#appTour')?(e.dataset.later!==undefined?'later':e.dataset.next!==undefined?'next':e.dataset.prev!==undefined?'prev':e.id||e.tagName):'outside:'+(e.id||e.tagName)`));
+  }
+  check(stops.every(x => !x.startsWith('outside')) && stops.includes('later') && stops.includes('next'), 'Rondleiding: Tab stays inside the tour (Later verder, Volgende) while the page is inert',
+    [stops, await M.ev(`return [document.querySelector('#appTour')?.dataset.inert,[...document.body.children].map(e=>e.tagName+(e.id?'#'+e.id:'')+':'+e.inert).join(' ')]`)]);
+  for (let i = 0; i < 8 && !await M.ev(`return document.activeElement?.matches('#appTour [data-next]')`); i++) await press(M, 'Tab', 'Tab', 9);
+  await press(M, 'Enter', 'Enter', 13);
+  check(await M.until(`return !!document.querySelector('#appTour[data-step="akkoord.1"][data-ready]')`, 15000), 'Rondleiding: Enter on Volgende goes to the next step');
+  await M.ev(`document.querySelector('#appTour .tourCard [data-prev]').focus()`);
+  await press(M, 'Enter', 'Enter', 13);
+  check(await M.until(`return !!document.querySelector('#appTour[data-step="akkoord.0"][data-ready]')`, 15000), 'Rondleiding: Enter on Terug goes back');
+  await press(M, 'Escape', 'Escape', 27);
+  check(await M.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/hulp')`), 'Rondleiding: Esc is Later verder, back on Hulp');
+  check(await M.until(`const s=await (await fetch('/api/me/tour')).json();return s.resume?.chapter==='akkoord'&&s.resume.step===0`), 'Rondleiding: the step is kept');
+
   // A bandmate saves the other set while Ilse's keyboard focus is on it in the
   // list: the list redraws, and focus stays on that set instead of falling
   // back to the top of the page.
@@ -108,7 +145,8 @@ try {
   check((await M.ev(`return (await fetch('/api/members/${bram}/tier',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({tier:'invaller'})})).status`)) < 300, 'Bandpagina: Bram is an invaller of the band');
   check((await M.ev(`return (await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({region:'amsterdam',public:{on:true,bio:true}})})).status`)) === 200, 'Bandpagina: the band page is public');
   await B.go('/band/bandpagina');
-  await B.until(`return !!document.querySelector('.view.active .bpvis input')`, 10000);
+  check(await B.until(`return !!document.querySelector('.view.active .bpvis input')`, 10000), 'Bandpagina: the invaller sees the page',
+    await B.ev(`return {path:location.pathname,view:document.querySelector('.view.active')?.id,tier:(await (await fetch('/api/me')).json()).tier,dlg:[...document.querySelectorAll('dialog[open]')].map(d=>d.id),tour:!!document.querySelector('#appTour'),text:document.querySelector('.view.active')?.textContent.slice(0,200)}`));
   const bw = await walk(B, 'Bandpagina as invaller', { min: 3 });
   const locked = await B.ev(`return [...document.querySelectorAll('.view.active .bpvis input')].map(e=>({off:e.getAttribute('aria-disabled'),dis:e.disabled,kw:e.dataset.kw||''}))`);
   check(locked.length > 0 && locked.every(l => l.off === 'true' && !l.dis), 'Bandpagina: the Openbaar switches are aria-disabled for an invaller, not disabled', locked);

@@ -87,14 +87,17 @@ function base(): Place[] {
     { title: t('set.mailNotifyH'), where: meld, href: '/ik/instellingen#meldingen', at: '#ikMail', words: 'meldingen per e-mail mail email e-mail afmelden uitschrijven' },
     { title: t('set.mailH'), where: acc, href: '/ik/account', at: '#aMail', words: 'e-mailadres mail email e-mail adres herstellen inloggen' },
     { title: t('set.tipsRow'), where: meld, href: '/ik/instellingen#meldingen', at: '[data-field=moments]', words: 'tips momentkaarten' },
+    { title: t('help.setting'), where: meld, href: '/ik/instellingen#meldingen', at: '[data-field=help]', words: t('help.button') },
     { title: t('uiScene.installerenAlsApp'), where: dev, href: '/ik/instellingen#dit-apparaat', words: 'app beginscherm installeren homescreen ipad iphone android' },
     { title: t('set.tune'), where: t('rail.oefenen'), href: '/oefenen', at: '#prTune', words: keywords('uiScene.stemmenStemapparaatTunerStemmen') },
   ];
 }
 
-let extra: () => Place[] = () => [];
-/** The settings list of Ik → Instellingen adds its fields (ik.ts). */
-export function registerPlaces(p: Place[] | (() => Place[])) { extra = typeof p === 'function' ? p : () => p }
+const providers = new Map<string, () => Place[]>();
+const extra = () => [...providers.values()].flatMap(f => f());
+/** More places, one list per source: the settings list of Ik → Instellingen adds its fields
+ *  (ik.ts), Hulp its chapters and explanations (hulp.ts). The same key replaces its list. */
+export function registerPlaces(p: Place[] | (() => Place[]), key = 'ik') { providers.set(key, typeof p === 'function' ? p : () => p) }
 
 export const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9#♯♭ ]+/g, ' ');
 

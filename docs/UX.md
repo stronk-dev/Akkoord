@@ -185,7 +185,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 **Measured by.**
 
 - **2.1 Beginnen** · `nob-request`, `vis-bandrequest`, `anon-request`, `solo-start`
-- **2.2 Erbij halen** · `leider-invite`, `leider-requests`, `leider-links`, `wacht-status`,
+- **2.2 Erbij halen** · `leider-invite`, `aanhang-uitnodigen-zien`, `leider-requests`, `leider-links`, `wacht-status`,
   `wacht-remind`, `leider-remind-waiting`, `nieuw-lid-persoonlijk`
 - **2.3 Wie speelt wat** · `leider-tier`, `leider-band-lineup`, `lid-members`, `lid-roles`,
   `leider-leerlijst`, `invaller-40`, `inv-until`, `leider-until`
@@ -465,28 +465,90 @@ lid (R4), anyone in English, German or French (M1), next of kin (M4).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Eerste keer | Tour the workspace, choose roles, save the recovery code, add another way in and install. | Vandaag → *Begin hier* and *Voor jou*. Replay the tour in Ik. |
+| 1. Eerste keer | Take a chapter of the tour (*Rondleiding*), choose roles, save the recovery code, add another way in and install. | Vandaag → the line in the Kop (*Rondleiding*, *Verder: …*), *Begin hier* and *Voor jou*; Hulp (avatar menu, the footer of Ik), where a paused chapter continues on any device. |
 | 2. Binnenkomen | Passkey, password, device code, recovery by code or e-mail; *Ik had al een account* folds a fresh account into the earlier one; the last resort is the admin's return code. A second way in is asked right after joining and the evening before the first gig. | Ik → Instellingen → *Account*, *Apparaten*; the sheet *Kom je er ook in als je telefoon kwijt is?* |
 | 3. Instellen | Display, listening, players, Spotify link, offline songs. | Ik → Instellingen → *Weergave*, *Luisteren*, *Dit apparaat* |
 | 4. Wat bereikt me | Per kind: bell, push on this device, e-mail. | Ik → Instellingen → *Meldingen instellen* |
 | 5. Mijn gegevens | Privacy choices, download, delete the account. | Ik → Instellingen → *Privacy*, *Je gegevens*, *Ingrijpend* |
-| 6. Hulp | What is new, a problem for the admin, the house rules. | Avatar menu → *Wat is nieuw*, *Probleem melden*; Over Akkoord |
+| 6. Hulp | The tour, the explanation of every place (*Hoe werkt …*, with search), *Begin hier* back, *Uitleg bij het eerste bezoek*, what is new, a problem for the admin, the house rules. | Avatar menu → *Hulp* (`/hulp`), *Wat is nieuw*, *Probleem melden*; Ik → *Hulp en rondleiding*; Zoeken; Over Akkoord |
 
-**Optional first visit.** A new member or the founder of a new band can
-start *Rondleiding* from the heading of *Begin hier*. The tour uses the
-active band's actual controls and follows the loop: search in Liedjes,
-Meespelen on a visible song, the Werklijst in Oefenen, the new-set button,
-today's date in the calendar and Toevoegen in Opnames (E57). The last
-step says where the tour is again.
-An empty library starts at Liedje toevoegen and skips the playback step.
-Nothing plays, no song or set is created and there is no permission prompt.
-Each step offers *Overslaan*. Finishing or skipping returns to the original
-page, retires the offer on this device for that band member and keeps
-*Rondleiding starten* available in Ik.
+**Optional first visit.** The tour (*Rondleiding*) is a book of short
+chapters of three to five steps (I20). It is offered in three places (F18):
+a line in the Kop of Vandaag, above the first tile, with a compass, a
+sentence for the person's role and band (*Je band is nog leeg…*, *Nieuw in
+De Wolven?…*, *Invallen voor …?*), *Rondleiding* (44 px; *Verder: Plannen,
+stap 3* when a chapter is paused, which resumes it at once), *Alleen het
+hoognodige* for a lid, and without a band *Zonder band* and *Een avond
+organiseren*; *Hulp* in the avatar menu (question mark, "Rondleiding, uitleg
+per plek, wat is nieuw"), above *Wat is nieuw* and *Probleem melden*; and
+the page `/hulp`, also behind *Hulp en rondleiding* in the footer of Ik.
+The line comes for a new account and for every new membership (lid,
+invaller, aanhang, coach), also on an existing account, and for a band one
+started; it stays until the chapters *Voor jou* are done or it is wiped
+away with ×, which says "De rondleiding staat altijd bij Hulp, achter je
+avatar." and holds for that membership on every device. Members who were
+there before the tour see it once, as *Nieuw: een rondleiding in korte
+hoofdstukken*: until × or until they open the tour from it. The line never
+starts a chapter; *Begin hier* below it is about doing, the line about
+learning, and *Hoe?* on a row of *Begin hier* starts that row's chapter.
+`/hulp` (one column on a phone, two on a wide screen) holds the chapter
+list (*Verder waar je was*, *Voor jou* with ticks, *Alle hoofdstukken*; a
+tap starts the chapter), *Hoe werkt …*: every place's explanation from
+*Hoe werkt dit?* per domain, with a search field and *Ga erheen* and *Laat
+het zien*, *Begin hier weer tonen* per band, the setting *Uitleg bij het
+eerste bezoek*, and *Wat is nieuw*, *Probleem melden* and *Over Akkoord*.
+Zoeken finds the chapters and the explanations ("pot" finds Band → Geld).
+The line or a `[data-tour-start]` control opens the chapter list as a
+dialog: a sheet of full
+height on a phone, a panel of 420 px beside the page on a wide screen. It
+starts with *Verder waar je was* when a chapter is paused, then *Voor jou*,
+the chapters for the person's role and the band's state in a recommended
+order (a founder of an empty band starts with *Zo werkt Akkoord*, a member
+of a full band with *Plannen*), then *Alle hoofdstukken* by domain. Nothing
+is asked up front and nothing starts by itself.
+The first minute is the same way in for everyone: the link, then the sheet
+about a second way in, then Vandaag with the line. From the line each person
+is in their first chapter within that minute (design I20 §4, checked per
+persona at 390 in light and 1440 in dark): the founder of an empty band in
+*Zo werkt Akkoord* (then *Liedjes erin*, *De band erin*, *Plannen*, *De set
+en het podium*, *Opnemen en terugluisteren*); a new lid of a full band in
+*Plannen*; a lid of a band with fewer than five songs in *Zo werkt
+Akkoord*, then *Samen kiezen*; a stand-in in *Invallen* only; a coach in *De
+set en het podium*, then *Opnemen en terugluisteren* (never *Invallen*: a
+coach has no leerlijst); aanhang in *Aanhang*; the quiet member taps
+*Alleen het hoognodige* and is in *Het hoognodige* at once; without a band
+*Zonder band* or *Een avond organiseren* start straight from the line; an
+admin without a band reaches *Een server beheren*. *Jij en je account* ends
+*Voor jou* while there is no second way in. Paused on the phone, the line
+on the laptop says *Verder met de rondleiding: …* and resumes at that step.
+Where a chapter asks *Kom je?* (*Plannen*, *Het hoognodige*) it follows the
+answer's one home: the date page's Kom je? line opens the day sheet, and the
+answer is given there.
+A chapter stands on the real screens. Each step puts a ring around the real
+control and a card beside it: at the bottom of a phone (at most 45 % of the
+screen, at the top when the ring is in the lower half, never over the ring),
+beside the ring on a wide screen with a strip on top (*Rondleiding ·
+chapter · stap n van m*, dots, *Later verder*). A *kijk* step explains; the
+page behind is inert. A *probeer* step lets the person tap the ringed
+control and offers *Sla over* until they did. A place behind *Meer* on a
+phone is first shown there (the ring on *Meer*, then on the item). A step
+whose control is not on the screen is skipped and not counted. The last
+step offers *Klaar*, *Nu echt: …* (the real action, where a chapter has
+one) and *Volgend hoofdstuk* in the person's order.
+*Later verder*, Esc, the back button or leaving the page keep the chapter
+and step in the account (`/api/me/tour`): the list offers *Verder waar je
+was* on any device. *Klaar* or *Nu echt* marks the chapter done; it keeps
+its tick when done again. Ending in any way returns to the page where the
+chapter began. Nothing plays, no song or set is created and there is no
+permission prompt; the only thing saved is the progress, which is in the
+export of the person's data. A device that finished the earlier six-step
+tour counts chapter 1 as done.
+When nobody maintains a chapter, a step whose control was renamed or
+removed is skipped, never pointed at the wrong control.
 
 **Measured by.**
 
-- **8.1 Eerste keer** · `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
+- **8.1 Eerste keer** · `new-first`, `nieuw-rondleiding-vind`, `nieuw-rondleiding`, `lid-eerste-set`, `oprichter-lijst-importeren`, `nieuw-kom-je`, `lid-begin-hier-voortgang`, `oprichter-begin-hier`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
   `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
   `new-invite-set`, `laag-first`, `taal-first`
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
@@ -498,7 +560,7 @@ page, retires the offer on this device for that band member and keeps
   `taal-de-unread`
 - **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
 - **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
-- **8.6 Hulp** · `lid-news`, `lid-report`
+- **8.6 Hulp** · `later-hulp`, `lid-news`, `lid-report`, `lid-rondleiding`, `inv-rondleiding`, `stil-hoognodige`
 
 **Flows.** Every flow's exit by account deletion (*Actief lid* 5,
 *Muzikant in meerdere bands* 3, *Vertrekkend lid* 4), *Onder de 16* (16
@@ -4748,37 +4810,65 @@ opened once.
   for that membership survives the redirect. Neither the agreement text
   nor a draft is kept in browser storage by this feature. The permanent
   route is Band → Leden → Bandregels.
-- *A newcomer's Vandaag* (U79, built): for the first 14 days in a band the
-  person did not start, *Begin hier* names the week-1 jobs as steps of the
-  loop, each one tap to where it is done, each gone once done:
-  - *Repetitie wo 23 dec* "Kom je? · voorstel · 19:30",
-    the first rehearsal or gig that needs her answer; it opens the day sheet
-    on *Kom je?*, where she sees what it is and who comes (U99a: no answer in
-    place; Oefenen, together);
-  - *De set voor vr 25 dec* until the setlist was opened (Spelen);
-  - *Luister de repetitie van do 17 dec terug* until heard (Terugluisteren);
-  - *Kies je rollen in De Wolven* (moved here from Te doen).
-  What to learn is the *Leren voor* tile when she has a leerlijst: its own
-  tile with tick boxes, counted in the Kop, not repeated as a row.
-  The listening row steps aside while Gemist already names that
-  recording. Without roles, Gemist's empty line becomes *Zo staat de band
-  ervoor*: songs and Klaar, the next gig's setlist, the last recording.
-- *A band that is still nearly empty* (E57): a lid who did not start the
-  band, in a band with fewer than five songs, also gets *Zet er een liedje
-  in* ("Nu 2 liedjes · plakken, een bestand of opzoeken", to Liedjes) and
-  *Stel een liedje voor* (the Voorstellen form, Kiezen, `/liedjes?voorstel=1`),
-  after the rows with a date. Both go once the band has five songs or this
-  lid put one in or proposed one (a first revision by them). An invaller is
-  not asked to fill the library. Nobody keeps this up: it is derived from the
-  band's songs.
-- A newcomer gets *Bewaar je herstelcode* in *Begin hier* alongside
-  the first week's tasks. *Inloggen zonder dit apparaat* stays in *Voor jou*.
-  For founders and established members both account tasks stay in *Voor jou*.
-- *A new band* (U79, built): the founder of a band in its first 30 days gets
-  Begin hier with *Nodig je bandleden uit* (Leden, the invite row), *Zet je
-  eerste liedjes erin* (Liedjes) and *Plan de eerste repetitie* (Agenda),
-  above Voor jou, each gone once someone joined, a song is in, an event is
-  planned.
+- *Begin hier per role* (F16, built 22 Dec 2026; replaces the first-week
+  and first-30-days lists of U79 and E57). One tile per band on Vandaag,
+  headed *Begin hier · oprichter*, *· lid*, *· invaller* or *· aanhang*, with
+  "3 van 6" and a thin bar under it. There is no term: the list stays until
+  every row is done or the person hides it. Every row is derived from the
+  band's own state and ticks itself off when the thing is done, wherever it
+  was done; a ticked row stays, grey and struck through, at the bottom. A row
+  that cannot be done (nothing to answer yet, a first date someone else
+  already planned) is left out and does not count. The rows:
+  - founder: *Zet jullie liedjes erin* (five songs), *Nodig je band uit*
+    (someone joined), *Zet je eigen instrumenten*, *Plan de eerste
+    repetitie*, *Maak de eerste setlijst*, *Neem een repetitie op*;
+  - lid: *Zeg of je komt: repetitie wo 23 dec* (to the day sheet's *Kom
+    je?*), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
+    dec terug*, *Zet je eigen instrumenten*, *Zet een liedje op je
+    werklijst*, *Zorg dat je er altijd in komt* (a second way in);
+  - lid in a band with fewer than five songs when they joined: *Zet er een
+    liedje in, of stel er een voor* ("Nu 2 liedjes · de band kiest samen"),
+    *Zeg of je komt*, *Zet je eigen instrumenten*, *Stel een datum voor* (only
+    while nothing is planned, or once they did), *Zorg dat je er altijd in
+    komt*;
+  - invaller: *Zeg of je komt*, *Bekijk wat je moet leren* (with a
+    leerlijst), *Bekijk het draaiboek* (the next gig's page), *Zorg dat je er
+    weer in komt*;
+  - aanhang: *Zeg of je komt: optreden …* (a public or aanhang gig), *Luister
+    wat de band met je deelt* (when it shares), *Krijg een seintje bij een
+    nieuw optreden*.
+  Without a band, an organiser of an evening gets *Begin hier ·
+  organisator* (*Zet je avond in de uitagenda*, *Zet de aanmelding open*,
+  *Deel de link*, *Kijk hoe de avondlijst werkt*), and an account without a
+  band *Begin hier · zonder band* (*Maak je muzikantkaart*, *Kijk welke jams
+  er zijn*, *Kom bij een band of vraag er een aan*). What the server cannot
+  see (opening the leerlijst or the gig's page, sharing a night's link,
+  opening the Avondlijst or Scene → Voor jou) the app reports once as a mark,
+  without content.
+  - *Hoe?* on an open row starts the tour's chapter for that row, or else
+    opens the place's explanation on Hulp (F18). The tile has no
+    *Rondleiding* button of its own: the line above it in the Kop offers the
+    tour (§8 *Optional first visit*).
+  - The ⋯ menu has *Niet meer tonen*: the toast "Begin hier staat uit voor
+    De Wolven. Terugzetten kan bij Hulp." with *Ongedaan maken* for 15 s. The
+    choice is kept on the server per membership (`begin_hidden`; per account
+    for the lists without a band), so it holds on every device. Hulp (`/hulp`,
+    F18) lists what was hidden, one *Weer tonen* per band.
+  - When the last row is done the tile says, for one day, "Klaar. Alles van
+    Begin hier is gedaan. De rondleiding en uitleg per plek vind je bij
+    Hulp.", then it goes for good. A list that was never shown (an existing
+    member who had done it all) gets no *Klaar*.
+  - A newcomer who met the list within 14 days of joining gets the Kop
+    "Welkom in De Wolven" with the open count; the roles row, the recovery
+    row and a fan's own gig answer are not repeated in Voor jou.
+  - *Server inrichten → Basis* (Beheer → Overzicht) has the same shape: "3
+    van 5", the bar, *Hoe?* per step (chapter 21, once there) and *Niet meer
+    tonen*, which hides only the card; the items stay in Bewaken and one line
+    brings the card back.
+  Routes: `PUT /api/b/{slug}/begin/hidden` `{hidden}`, `GET` and `PUT
+  /api/me/begin/hidden` (`{kind, hidden}`, kinds `band`, `host`, `noband`,
+  `basis`), `POST /api/me/begin/mark` `{mark}` (`learn`, `page`, `share`,
+  `list`, `scene`).
 - Ik → Overzicht shows who she is: "Vera · invaller in De Wolven". It has
   one *Mijn bands* tile and the account line "Nog 2 dingen te regelen ·
   Vandaag ›".
@@ -6703,6 +6793,32 @@ itself once something is there, so nobody keeps it up to date.
   first moderator. One tap (`POST /api/admin/pleinen/starter`) opens what is
   missing; a title that exists in any case is skipped, so a second tap makes
   nothing twice. Afterwards they are ordinary pleinen.
+
+## 4n2. Hoe werkt dit? per place (I20, Dec 2026)
+
+Every place has one explanation in four parts from the catalogues
+(`help.{place}.*`): what it is for (bold), when you come here, three to five
+points with the real button names, and what happens next. The component grew
+from the dashed `firststep` block (`web/src/app/help.ts`; which address is
+which place: `helppure.ts`).
+
+- **First visit, new accounts only.** On a new account's first visit of a
+  place the explanation is open; the account remembers it (`help_seen`), so
+  another device does not show it again. Accounts that existed before it
+  landed have the setting off and see only the button.
+- **Then only *Hoe werkt dit?*** (44 px, right-aligned under the place's
+  head) opens it again; *Begrepen* folds it.
+- **An empty place** keeps a short card in place of the thin empty line:
+  the top line, the real first action (*+ Liedje*, *Nieuwe setlijst*, *Kies
+  een liedje*, the first message in Overleg) and *Meer uitleg*. *Laat het
+  zien* joins it when the tour registers its chapters.
+- **One explanation per screen.** A *Tip op het juiste moment* on the page
+  wins and the card waits for the next visit; a card opened by a tap sets
+  the tip aside until *Begrepen*.
+- **Off:** Ik → Instellingen → *Uitleg bij het eerste bezoek*, next to *Tips
+  op het juiste moment*: only the button, and on an empty place the short card.
+- Never on Podium or while Meespelen plays, in dialogs or on public pages.
+  Zoeken and the bell carry the same words folded under *Hoe werkt dit?*.
 
 ## 4o. Pleinen (Dec 2026)
 

@@ -6,7 +6,7 @@
 // and Wat heb ik gemist?. Opening the page marks nothing read.
 import { bindDemo, demoButton } from './demo.ts';
 import { $, api, app, esc, full, toast, band, mascot, load, store, owner, type Me } from './core.ts';
-import { tourOffer } from './tour.ts';
+import { tourLine } from './tourline.ts';
 import { t as tr, tn, locale, lang } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
@@ -25,6 +25,7 @@ import { readyLink, type Readiness } from './bandoverzicht.ts';
 import { eventPath } from './destinations.ts';
 import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
+import { beginTile, bindBegin, type BeginList } from './beginhier.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -290,7 +291,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       });
     }
     // Begin hier (startbegin.go): a newcomer's first jobs as steps of the loop, or a new band's set-up.
-    case 'begin': return list('jdBegin', tr('tour.begin'), [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, d.kind === 'newcomer' ? 'tile firstweek' : 'tile', tourOffer());
+    // Begin hier per role (startbegin.go, beginhier.ts): the band's list; an organiser's evening; no band.
+    case 'begin': return beginTile(d as BeginList, attrs, s.bands.length > 1);
+    case 'begin_host': case 'begin_noband': return beginTile(d as BeginList, attrs);
     case 'decide': return L('jdDecide', tr('firstday.decide'), bandGroups(d.rows as Todo[]));
     case 'todo': return L('jdTodo', tr('firstday.todo'), todoGroups(d.rows as Todo[], band()));
     case 'account': return L('jdAccount', tr('firstday.forYou'), [{ rows: d.rows as Todo[] }]);
@@ -564,6 +567,8 @@ export async function showToday() {
   // A live refresh while reading must keep the same panel and scroll position.
   const current = root.querySelector('#jdAgreement');
   draw(root, r.j);
+  // The line that offers the tour (F18, design §5.1): in the Kop, above the first tile.
+  void tourLine(root, active);
   if (current && full()) root.querySelector('.tkop')!.after(current);
   else if (rules?.ok && full() && key === welcomeKey(owner()) && load(key, false)) {
     localStorage.removeItem(key);
@@ -593,6 +598,7 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     if (slug === band()) void import('./planner.ts').then(m => m.openKomSheet(id, day));
     else switchTo(slug, eventPath(day, id));
   });
+  bindBegin(root, () => void showToday());
   // Votes: Ja / Nee in place, with the thread's own vote call.
   root.querySelectorAll<HTMLElement>('.trow[data-vote]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-v]').forEach(b => b.onclick = async () => {
     b.disabled = true;

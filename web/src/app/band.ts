@@ -368,6 +368,7 @@ const ledenLine = () => {
 /** The summaries that need a request of their own, fetched only when the phone's list shows. */
 let sums: Partial<Record<'pot' | 'podium' | 'spullen', string>> = {};
 let sumsFor = '', sumsAt = 0;
+addEventListener('akkoord-tour-cleared', () => { sumsAt = 0 }); // the tour's examples ended (tourmock.ts)
 async function loadSums() {
   const me = app.me;
   if (!me || !open() || tab !== 'overzicht' || !secPhone()) return;
@@ -471,7 +472,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       <a class="btn sm" href="/band/leden#afspraken">${uiText('search.events')}</a>
       <a class="btn sm" href="/band/leden#leerlijst">${uiText('bandset.learn')}</a>
     </nav>
-    <section id="wacht" class="lnwacht" aria-labelledby="wachtH"><h3 id="wachtH">${icon('bell')} ${uiText('bandset.waiting')}</h3>
+    <section id="wacht" class="lnwacht" aria-labelledby="wachtH" data-tour="wacht"><h3 id="wachtH">${icon('bell')} ${uiText('bandset.waiting')}</h3>
       <div id="lnExtras" class="lnextras" aria-live="polite" hidden></div>
       <div id="requests" aria-live="polite" hidden></div>
       <div id="joined" aria-live="polite" hidden></div>
@@ -482,7 +483,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     ${lid?`<section id="vastecrew" aria-labelledby="crewSeatsHead"><h3 id="crewSeatsHead">${icon('people')} ${uiText('crewSeat.title')}</h3><div id="bCrewSeats"></div></section>`:''}
     <section id="ledenlijst"  aria-labelledby="ledenlijstH"><h3 id="ledenlijstH">${icon('people')} ${uiText('bandtab.leden')}</h3>
     <p class="small">${uiText('uiBand.tikOpIemandVoorHet')}${lid ? uiText('uiBand.soortLidEinddatumVertrekOf') : ''}.</p>
-    ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite">
+    ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite" data-tour="uitnodigen">
       <div class="lninvrow"><span class="lnplus" aria-hidden="true">${icon('plus')}</span><b id="invLabel">${uiText('uiBand.uitnodigenAls')}</b>
         <span class="seg lninvseg" role="radiogroup" aria-labelledby="invLabel" id="invTier">${TIER_CHOICES.map(([t]) =>
           `<label class="${t === preset ? 'on' : ''}"><input type="radio" name="invTier" value="${t}"${t === preset ? ' checked' : ''}>${TIER_NAME[t]}</label>`).join('')}</span></div>
@@ -510,7 +511,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       </details>
       <div id="bMsg" class="msgbox" role="status" hidden></div></div></div>` : ''}
     <ul class="members">${memberRows(me.id)}</ul></section>
-    <section id="links" aria-labelledby="linksH"><h3 id="linksH">${icon('link')} ${lid ? uiText('uiBand.linksEnZoeken') : uiText('uiBand.iemandZoeken')}</h3>
+    <section id="links" aria-labelledby="linksH" data-tour="links"><h3 id="linksH">${icon('link')} ${lid ? uiText('uiBand.linksEnZoeken') : uiText('uiBand.iemandZoeken')}</h3>
     ${lid ? `<div class="lnblock" id="lnLinks"><h4>${uiText('bandset.links')}</h4>
     <p class="small">${uiText('uiBand.uitnodigingenDeellinksEnApparaatcodesDie')}</p>
     <div id="activeLinks"></div></div>` : ''}

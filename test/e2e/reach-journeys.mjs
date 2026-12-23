@@ -1064,6 +1064,17 @@ export const JOURNEYS = c => {
       steps: [nav('band'), tap('#bRelTile a.tmain', { vp: 1440 }), tap('#bSecs [data-tab=bandpagina]', { vp: 390 })], goal: '#relNums' }),
     J('lid-news', 'lid', 'rare', 'desk', "What's new in Akkoord", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Wat is nieuw',
       steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
+    // I20 F18: the chapter list is on Hulp: from the avatar menu (later-hulp) and from Ik's footer, Hulp en rondleiding.
+    J('lid-rondleiding', 'lid', 'rare', 'phone', 'Open the tour later: the chapter list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Hulp en rondleiding',
+      steps: [...ik, tap('#ikTour')], goal: '#hulpTour [data-chapter=akkoord]' }),
+    J('later-hulp', 'lid', 'rare', 'phone', 'Find the tour and the explanation of a place later', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'avatar menu → Hulp',
+      steps: [...who, menu('^Hulp')], goal: '#hulpTour [data-chapter=akkoord]' }),
+    // I20 F15: the role chapters. A stand-in finds Invallen first in Voor jou; a quiet
+    // member finds Het hoognodige under Per rol.
+    J('inv-rondleiding', 'invaller', 'once', 'phone', 'The tour for a stand-in: my leerlijst, the gig, their version, the night', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Hulp en rondleiding → Voor jou → Invallen',
+      steps: [...ik, tap('#ikTour')], goal: '#hulpTour [data-list=voor-jou] [data-chapter=invallen]' }),
+    J('stil-hoognodige', 'lid', 'rare', 'phone', 'Only the essentials: say if I come, the set on paper, the dates in my own calendar', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Ik → Hulp en rondleiding → Per rol → Het hoognodige (a new lid: Alleen het hoognodige on the line on Vandaag)',
+      steps: [...ik, tap('#ikTour'), tap({ t: 'Per rol', in: '#hulpTour', sel: 'summary' })], goal: '#hulpTour [data-chapter=hoognodige]' }),
     J('lid-report', 'lid', 'rare', 'desk', 'Report a problem to the admin', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Probleem melden', act: true,
       steps: [...who], goal: { t: 'Probleem melden', in: '.pop', sel: '[role=menuitem],button' } }),
     // A musician without a band chooses the public space and its introduction topic before writing. Entering Scene alone must not put them straight into a public composer.
@@ -1292,6 +1303,9 @@ export const JOURNEYS = c => {
     J('leider-confirm', 'leider', 'weekly', 'desk', 'Confirm a proposed rehearsal (U51: the decision tops the day sheet)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → the day → Bevestigen', act: true,
       // On a phone Bevestigen of a voorstel stays in Kom je? on top (band leader's decision, 19 Dec 2026).
       steps: daySheet(prop, c.prop), goal: { t: 'Bevestig', in: '#insp .pldecide,#inspB .plkom', sel: 'button' } }),
+    // I20 F14 (chapter 13.4): partners, crew and fans come in as Aanhang, chosen on the same invite row.
+    J('aanhang-uitnodigen-zien', 'lid', 'rare', 'phone', 'Where do I invite a partner or a fan as Aanhang?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Band → Leden → Uitnodigen als Aanhang',
+      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: { t: 'Aanhang', in: '#invTier', sel: 'label' } }),
     J('leider-invite', 'leider', 'monthly', 'desk', 'Invite a new member', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Uitnodigen (the first row)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '[data-b=inv]' }),
     // U81: Leden's rows carry no controls; the row opens the member's card with every action on that member.
@@ -1585,9 +1599,26 @@ export const JOURNEYS = c => {
       steps: [tap('#bandBtn')], goal: { t: 'Uit de aanhang', in: '.pop', sel: '[role=menuitem],button' } }),
 
     // ---------------- a new member (Kees, just joined as lid) ----------------
-    J('new-tour', 'nieuw', 'once', 'phone', 'Find the optional tour of the band workspace', {
-      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, home: 'Vandaag → Begin hier → Rondleiding',
-      steps: [tap('#jdBegin [data-tour-start]')], goal: '#appTour[data-step=songs] [data-next]' }),
+    // I20 F18: the line on Vandaag offers the tour (one tap to the chapters); Zo werkt Akkoord starts on Vandaag.
+    J('nieuw-rondleiding-vind', 'nieuw', 'once', 'phone', 'Find the tour on my first day', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, home: 'Vandaag → the line in the Kop → Rondleiding', prep: c.tourFresh,
+      steps: [tap('#tourLineGo')], goal: '#tourBook [data-chapter=akkoord]' }),
+    J('nieuw-rondleiding', 'nieuw', 'once', 'phone', 'Start the first chapter of the tour', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → the line → Rondleiding → Zo werkt Akkoord', prep: c.tourFresh,
+      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=akkoord]')], goal: '#appTour[data-step="akkoord.0"][data-ready] [data-next]' }),
+    // I20 F12: a new member's first set, through the tour's chapter De set en het podium (Voor jou in a full band).
+    J('lid-eerste-set', 'nieuw', 'once', 'phone', 'Learn the set from the tour', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → the line → Rondleiding → De set en het podium', prep: c.tourFresh,
+      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next]' }),
+    // I20 F12: the founder's song list into the band; chapter Liedjes erin ends on Nu echt with the same import.
+    J('oprichter-lijst-importeren', 'leider', 'once', 'phone', 'Import the band’s song list in one go', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Liedjes → + Liedje → Hele map of zip (also the tour: Liedjes erin → Nu echt)', act: true,
+      steps: [nav('liedjes'), tap('#sAdd'), menu('^Hele map of zip')], goal: '#bulkImport[open] #biDrop' }),
+    // I20 F13: chapter 8 Plannen of the tour reaches Kom je? (8.3) on the band's own next date.
+    J('nieuw-kom-je', 'nieuw', 'once', 'phone', 'Learn how to say whether I come, in the tour', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Vandaag → the line → Rondleiding → Plannen → Kom je?', prep: c.tourFresh,
+      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=plannen]'), tap('#appTour[data-step="plannen.0"][data-ready] [data-next]'), tap('#appTour[data-step="plannen.1"][data-ready] [data-next]')],
+      goal: '#appTour[data-anchor="plan-kom"][data-ready] [data-next]' }),
     J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier (first week and recovery), Voor jou (inloggen zonder dit apparaat)',
       steps: [], goal: '#jdBegin .trow' }),
     // K54: stolen phone, back in tonight with a new invite: the earlier account comes back with
@@ -1600,6 +1631,9 @@ export const JOURNEYS = c => {
       alts: [[tap('#srchBtn'), type('#srch input', 'Ik had al een account', { enter: true }), tap('[data-row=return] [data-b=return]')]],
       goal: '#returnDlg[open]:has(#rtWords[type=password]) [data-rt=phrase]',
       trigger: { kind: 'reviewing the new account', path: '/ik/account', steps: [tap('[data-row=return] [data-b=return]')] } }),
+    // Begin hier per role (F16, UX §4ad): how far am I, in "n van m", and what is left, on top.
+    J('lid-begin-hier-voortgang', 'nieuw', 'once', 'phone', 'How far am I with Begin hier, and what is left?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, home: 'Vandaag → Begin hier · lid (n van m, open rows first)',
+      steps: [], goal: '#jdBegin[data-list^=lid] .bgcount' }),
     J('new-roles', 'nieuw', 'once', 'phone', 'Choose my roles', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Kies je rollen', act: true,
       steps: [tap('#jdBegin a[data-kind=roles]')], alts: [[...ik, tap('.ovpic')]], goal: '[data-prole]' }),
     J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Account', act: true,
@@ -1741,6 +1775,9 @@ export const JOURNEYS = c => {
     J('coach-acht', 'coach', 'weekly', 'phone', 'A coach of eight bands: what is new in band five before its slot? (E97)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, who: '2.26',
       home: 'Vandaag → Coaching → the band (its newest take, else what is new)', act: true,
       steps: [nav('vandaag')], goal: `#tCoach [data-coach="${c.coachBand || 'none'}"]` }),
+    // Anna founded Koperkapel a month ago and is its only member: Begin hier · oprichter stays, with no term (F16, UX §4ad).
+    J('oprichter-begin-hier', 'tweebands', 'weekly', 'phone', 'The band I started: what is left to set up, and how far am I?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Koperkapel → Vandaag → Begin hier · oprichter (n van 6)',
+      steps: [tap('#bandBtn'), menu('Koperkapel'), nav('vandaag')], goal: '#jdBegin[data-list=founder] .bgcount' }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
     // The player chooses the combined agenda, then a named band and day. An answer must not silently apply to both bands. From the agenda it is two taps.
