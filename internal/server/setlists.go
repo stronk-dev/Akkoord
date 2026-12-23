@@ -220,9 +220,17 @@ func (s *server) listSetlists(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	gigs, err := s.setGigs(r, 0)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	out := make([]map[string]any, len(ls))
 	for i, sl := range ls {
 		out[i] = setOut(sl)
+		if g := gigs[sl.ID]; len(g) > 0 {
+			out[i]["events"] = g
+		}
 	}
 	if r.URL.Query().Get("timing") == "1" {
 		refs := map[int64][]int{}
@@ -287,7 +295,25 @@ func (s *server) getSetlist(w http.ResponseWriter, r *http.Request) {
 	if len(names) > 0 {
 		out["version_names"] = names
 	}
+	gigs, err := s.setGigs(r, sl.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	if g := gigs[sl.ID]; len(g) > 0 {
+		out["events"] = g
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// setGigs: the appointments each set belongs to (S52), for a member who sees
+// the band's planner (lid, invaller); nil for any other tier.
+func (s *server) setGigs(r *http.Request, one int64) (map[int64][]store.SetGig, error) {
+	m := member(r)
+	if !store.Full(m.Tier) {
+		return nil, nil
+	}
+	return s.st.SetGigs(r.Context(), m.Workspace.ID, one)
 }
 
 // seenSetlist: POST /api/setlists/{id}/seen, the member opened the setlist
