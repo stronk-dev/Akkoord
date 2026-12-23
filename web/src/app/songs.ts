@@ -3131,11 +3131,13 @@ let prevPage = 0; // screen shown in the podium preview
 /** A set entry: the gig's transpose/capo (band, "voor dit optreden"), and my own view of the song (mine) on stage. */
 /** join: the song runs on from the entry before it, one medley slot (E88); medley: the medley's name, on its first song. */
 export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView; join?: boolean; medley?: string } | { kind: 'break'; note: string };
-/** Where entry i sits among the set's slots on stage (E88): a medley is one slot; breaks count as before. */
-export function entrySlot(entries: SetEntry[], i: number) {
+/** Where entry i sits among the set's slots on stage (E88): a medley is one slot; breaks count as before.
+ *  skipped: entries skipped for tonight (E90); a slot whose every song is skipped is not counted. */
+export function entrySlot(entries: SetEntry[], i: number, skipped?: (k: number) => boolean) {
   const runs = (k: number) => k > 0 && entries[k]?.kind === 'song' && !!(entries[k] as { join?: boolean }).join && entries[k - 1]?.kind === 'song';
+  const gone = (k: number) => { if (!skipped) return false; let e = k; do { if (!skipped(e)) return false; e++ } while (e < entries.length && runs(e)); return true };
   let slot = 0, total = 0;
-  entries.forEach((_, k) => { if (!runs(k)) { total++; if (k <= i) slot++ } });
+  entries.forEach((_, k) => { if (!runs(k) && !gone(k)) { total++; if (k <= i) slot++ } });
   let start = i, end = i + 1;
   while (start > 0 && runs(start)) start--;
   while (end < entries.length && runs(end)) end++;
@@ -3151,6 +3153,8 @@ function nextLive(i: number, songOnly = false) {
   if (queue) for (let k = i + 1; k < queue.length; k++) if (live(k) && (!songOnly || queue[k].kind === 'song')) return k;
   return -1;
 }
+/** The set clock's plan over the queue: a song skipped tonight takes no time (E90). */
+const clockPlan = () => (queue ?? []).map((e, i) => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration, skip: skipped.has(i) });
 const skipCode = () => [...skipped].sort((a, b) => a - b).join(',');
 let soloEntry:Extract<SetEntry,{kind:'song'}>|null=null;
 const parsed = new Map<string, Song>();
@@ -3190,7 +3194,7 @@ function stageQueueInfo() {
   prev.disabled = !songDistance(-1);
   skip.disabled = !next;
   // Slots, not entries: a medley counts once, and says where in it we are (E88).
-  const at = entrySlot(queue, qi);
+  const at = entrySlot(queue, qi, k => skipped.has(k));
   $('stageQ').textContent = `${at.slot}/${at.total}` + (at.size > 1 ? ' · ' + tr('set.medleyPos', { pos: at.pos, size: at.size }) : '');
   $('stageNextTitle').textContent = next?.title || '';
   skip.dataset.tip = next ? tr('tour.next') + ' · ' + next.title : tr('chart.last');
@@ -3524,6 +3528,7 @@ function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chu
   if ((queue && !queue[p.index]) || $('stage').hidden) return;
   if (queue && samenRole() === 'follow' && (p.skip ?? '') !== skipCode()) {
     skipped = new Set((p.skip ?? '').split(',').filter(Boolean).map(Number).filter(i => Number.isInteger(i) && queue![i]?.kind === 'song'));
+    clockReplan(clockPlan());
     stageQueueInfo();
   }
   remoteTurn=true;
@@ -3719,6 +3724,7 @@ function skipTonight(undo?: number[]) {
     idx = at.pos === 1 && at.size > 1 ? Array.from({ length: at.size }, (_, k) => n.i + k) : [n.i];
     idx.forEach(i => skipped.add(i));
   } else idx.forEach(i => skipped.delete(i));
+  clockReplan(clockPlan());
   stageQueueInfo();
   stageMoved(false); // followers get the skips with the next cue
   if (undo) { actToast(tr('stageSwap.undone'), [], 4000, undefined, true); return }
@@ -3756,7 +3762,7 @@ async function stageOp(op: StageOp | { kind: 'undo'; items: SwapItems; label: st
     stageSrc = { id: src.id, rev: res.rev };
     // Samen carries the new revision; everyone following loads it.
     if (res.rev !== src.rev) stageView(stageReader(stageSrc));
-    clockReplan(queue.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }));
+    clockReplan(clockPlan());
     stageQueueInfo();
     const undo = before;
     const acts = undo && op.kind !== 'undo' ? [{ label: tr('firstday.undo'), icon: 'undo', run: () => void stageOp({ kind: 'undo', items: undo, label: tr('stageSwap.undone') }) }] : [];

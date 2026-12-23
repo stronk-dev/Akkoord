@@ -103,8 +103,11 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   await panel(a);
   await a.click('#stageSwap [data-sw=skip]');
   check(await a.until("return stageNextTitle.textContent==='Toegift'"), 'stage swap: after Overslaan the next song is the one after it', await nextTitle(a));
+  check(await a.until("return stageQ.textContent.startsWith('2/4')"), 'stage swap: the slot counter leaves the song skipped tonight out (2/4, not 2/5)', await a.text('#stageQ'));
+  check(await b.until("return stageQ.textContent.startsWith('2/4')", 8000), 'stage swap: the phone counts the same slots', await b.text('#stageQ'));
   await a.click('#stageSkip');
   check(await a.until("return stage.textContent.includes('Toegift')"), 'stage swap: Volgende jumps past the skipped song', await a.text('#stageQ'));
+  check(await a.until("return stageQ.textContent.startsWith('4/4')"), 'stage swap: the last song is 4/4 with one song skipped tonight', await a.text('#stageQ'));
   check(await b.until("return stage.textContent.includes('Toegift')", 8000), 'stage swap: the phone lands on the same song', await b.text('#stageQ'));
   await a.click('#stagePrev');
   check(await a.until("return stage.textContent.includes('Slotlied')&&stageNextTitle.textContent==='Toegift'"), 'stage swap: going back passes over the skipped song too', await a.text('#stageQ'));
