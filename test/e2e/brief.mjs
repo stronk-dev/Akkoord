@@ -261,10 +261,15 @@ try {
   await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await A.ev(`document.getElementById('gigSheet')?.close()`);
   // Vera's own link went out an hour ago; the room's too.
+  // The page was reloaded above: the share sheet stand-in goes back in.
+  await A.ev(`window.__shared=null;Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.__shared=d}})`);
+  await A.until(`return !!document.querySelector('.plslot [data-a=brief][data-member="${veraId}"]')`, 8000);
+  await A.ev(`document.querySelector('.plslot [data-a=brief][data-member="${veraId}"]').scrollIntoView({block:'center'})`);
   await A.click(`.plslot [data-a=brief][data-member="${veraId}"]`);
   await A.until(`return !!document.querySelector('#pbDlg[open] [data-b=share]')`);
   await A.click('#pbDlg [data-b=share]');
-  const veraUrl = await A.until(`return window.__shared?.url!==${JSON.stringify(own)}&&window.__shared?.url`);
+  const veraUrl = await A.until(`return window.__shared?.url`);
+  check(/\/optreden\//.test(veraUrl || ''), "Vera's own link went out", veraUrl);
   await A.ev(`document.getElementById('pbDlg').close()`);
   sql(`UPDATE event_brief_links SET created_at = created_at - 3600 WHERE event_id = ${ev.id}`);
   await O.size(390, 844);
