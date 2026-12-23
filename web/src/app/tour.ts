@@ -437,11 +437,13 @@ async function show(i: number, d: 1 | -1 = 1) {
         inert(true);
         r.card.querySelector<HTMLElement>('#tourTitle')!.focus({ preventScroll: true });
         // The control may still settle (its data arrives, a line grows): the ring follows it.
-        let at = '';
+        // Compared with the box the ring was placed on, so a shift before the first tick is followed too.
+        const key = () => [s.anchor, s.then].map(n => { const b = n ? boxOf(resolve(n)) : null; return b ? [b.left, b.top, b.width, b.height].map(Math.round).join() : '-' }).join('|');
+        let at = key();
         r.poll = window.setInterval(() => {
           if (run !== r) return;
-          const b = boxOf(resolve(s.anchor)), now = b ? [b.left, b.top, b.width, b.height].map(Math.round).join() : '-';
-          if (now !== at) { if (at) place(); at = now }
+          const now = key();
+          if (now !== at) { place(); at = now }
         }, 250);
       }
       place();
