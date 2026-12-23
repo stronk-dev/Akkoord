@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -98,7 +99,7 @@ func TestDirectBandKind(t *testing.T) {
 }
 
 // Kom je? (askOpen, the one rule) steps aside for a band's only lid: she is
-// the band. A hired invaller is still asked; once a second lid joins (a
+// the band. A hired invaller in the gig's line-up is still asked; once a second lid joins (a
 // duo), both lids are asked again.
 func TestSoleLidNotAsked(t *testing.T) {
 	ts, st := setup(t)
@@ -121,6 +122,11 @@ func TestSoleLidNotAsked(t *testing.T) {
 	}
 	v := newClient(t, ts.URL)
 	inviteAs(t, a, a, v, "invaller", "Vera")
+	// An invaller is asked only for the dates she is booked for (G26 Q4).
+	if n := open(v); n != 0 {
+		t.Fatalf("an invaller outside the gig's line-up is asked: %d", n)
+	}
+	want(t, a.do("PUT", fmt.Sprintf("/api/planner/events/%d/lineup", gig.ID), map[string]any{"slots": []map[string]any{{"role": "zang", "member": meID(a)}, {"role": "piano", "member": meID(v)}}}, nil), 200)
 	if n := open(v); n != 1 {
 		t.Fatalf("the hired invaller is asked: %d", n)
 	}

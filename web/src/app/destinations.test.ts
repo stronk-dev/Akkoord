@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath, opsPath } from './destinations.ts';
+import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath, opsPath, holdsYou } from './destinations.ts';
 
 test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-aanhang',follow_band:5}), '/scene/luisteren');
@@ -112,4 +112,11 @@ test('every operator notice the server sends opens its place in Beheer, musician
 test('a take comment notice opens the take at that comment', () => {
   assert.equal(noticePath({kind:'comment',recording:3,t:12.5,message:44}), '/opnames/3?t=12.5#m44');
   assert.equal(noticePath({kind:'comment',recording:3,message:45}), '/opnames/3#m45');
+});
+
+test('Ik → Agenda: only a date that asks you, a Scene evening or a picked request holds you (G26 Q4)', () => {
+  assert.equal(holdsYou({ asked: true }), true);
+  assert.equal(holdsYou({}), false); // a coached band's rehearsal, a gig you are not booked for
+  assert.equal(holdsYou({ source: 'scene' }), true);
+  assert.equal(holdsYou({ source: 'invaller' }), true);
 });
