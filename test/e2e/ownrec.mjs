@@ -190,7 +190,7 @@ try {
     check(await F.ev(`return document.querySelectorAll('#ownMedia li').length===1 && document.querySelector('#ownMedia b').textContent==='video 001'`), `${w}: search also reaches private videos`);
     await find('Solo');
     await lastPage();
-    const before = await F.ev(`document.querySelector('${lastRow}').scrollIntoView({block:'end'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return document.querySelector('#vIk').scrollTop`);
+    const before = await F.ev(`document.querySelector('${lastRow}').scrollIntoView({block:'end'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));window.beforeInfo={help:[...document.querySelectorAll('.helpbox')].map(h=>h.dataset.mode+':'+h.getBoundingClientRect().height+':'+h.parentElement.className),rowTop:document.querySelector('${lastRow}').offsetTop,kids:[...document.querySelector('#vIk .pagewrap')?.children??[]].map(e=>e.id||e.className)};return document.querySelector('#vIk').scrollTop`);
     await F.click(lastRow + ' [data-rename]');
     const renamed = 'Solo van Femke ' + w;
     await F.ev(`document.querySelector('dialog.dlg[open] input[name=v]').value='${renamed}';document.querySelector('dialog.dlg[open] .pri').click()`);
@@ -201,7 +201,7 @@ try {
     check(await F.until(`return location.pathname.endsWith('/ik/muzikantkaart')&&!!document.querySelector('#mkLibrary')`), `${w}: visit the card selector`);
     await F.click('#mkLibrary');
     check(await F.until(`return location.pathname.endsWith('/ik/opnames')&&!window.oldList.isConnected&&${kept}`), `${w}: reopening from the card restores the same private results`,
-      await F.ev(`return {path:location.pathname,old:window.oldList.isConnected,find:document.querySelector('#ownFind')?.value,page:document.querySelector('#ownResults select')?.value,row:document.querySelector('${lastRow} b')?.textContent,scroll:document.querySelector('#vIk').scrollTop,before:${before},help:[...document.querySelectorAll('#vIk .helpbox')].map(h=>h.dataset.mode+':'+h.getBoundingClientRect().height)}`));
+      await F.ev(`return {path:location.pathname,old:window.oldList.isConnected,find:document.querySelector('#ownFind')?.value,page:document.querySelector('#ownResults select')?.value,row:document.querySelector('${lastRow} b')?.textContent,scroll:document.querySelector('#vIk').scrollTop,before:${before},help:[...document.querySelectorAll('.helpbox')].map(h=>h.dataset.mode+':'+h.getBoundingClientRect().height+':'+h.parentElement.className),rowTop:document.querySelector('${lastRow}')?.offsetTop,kids:[...document.querySelector('#vIk .pagewrap')?.children??[]].map(e=>e.id||e.className),b:window.beforeInfo}`));
   }
   await sleep(50);
 } catch (e) {
