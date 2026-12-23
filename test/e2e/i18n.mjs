@@ -501,21 +501,6 @@ try {
     check(await A.until(`const root=document.querySelector('#admFW');return root&&${JSON.stringify(words)}.every(s=>root.innerText.includes(s))&&root.scrollWidth<=root.clientWidth+1`),lang+' video administration uses translated plan limits');
     if(lang!=='fr')await localizedBroadcast(members[lang],lang,rehearsal.j.id,today);
   }
-  // ---------- E98: the press kit in the visitor's language, its editor in the lid's ----------
-  {
-    const pageOn = await call(A, 'PUT', '/api/band/page', { public: { on: true, bio: true } });
-    const kitSlug = pageOn.j?.public?.slug;
-    await call(A, 'PUT', '/api/band/presskit', { on: true, contact: true, contact_text: 'Boekingen: 06 12345678' });
-    for (const lang of ['nl', 'en', 'de', 'fr']) {
-      const r = await fetch(`${BASE}/p/${kitSlug}/perskit`, { headers: { 'Accept-Language': lang } });
-      const h = await r.text(), c = cat(lang);
-      const title = /<title>([^<]+)<\/title>/.exec(h)?.[1] ?? '';
-      check(r.status === 200 && h.includes(`<html lang="${lang}"`) && title.startsWith(c['pub.kit.title'].split(' · ')[0]) && h.includes(c['pub.kit.contact']) && h.includes(c['pub.kit.fullPage']), `${lang}: the press kit speaks the visitor's language`, [r.status, title]);
-    }
-    const ui = await A.ev(`return document.documentElement.lang`);
-    await A.go('/band/bandpagina');
-    check(await A.until(`return document.getElementById('bpKitH')?.textContent.includes(${JSON.stringify(cat(ui)['uiBand.kitTitle'])})&&document.querySelector('#bpKitOn')?.closest('label')?.textContent.includes(${JSON.stringify(cat(ui)['uiBand.kitOn'])})`, 10000), `${ui}: the Perskit block in Bandpagina in the lid's language`);
-  }
   finish();
 } catch (e) { finish(e) }
 
@@ -663,9 +648,6 @@ async function measure(page, lang, name, selector) {
   if (name === 'today') {
     // Begin hier's heading names the role: "Begin hier · lid" (F16).
     for (const r of ['roleFounder', 'roleLid', 'roleInvaller', 'roleAanhang']) translated['begin_' + r] = c['begin.title'].replace('{role}', c['begin.' + r]);
-    // Each hideable tile's ⋯ names its tile: "Mehr zu Als Nächstes" (F24).
-    for (const k of ['firstday.live', 'firstday.learn', 'firstday.next', 'firstday.gigs', 'firstday.whoWrote', 'rail.oefenen', 'firstday.listen', 'firstday.bye', 'coach.title', 'firstday.missed', 'firstday.music', 'firstday.musician', 'firstday.forYou', 'firstday.quick', 'firstday.jubilee'])
-      translated['tmenu_' + k] = c['firstday.tileMenu'].replace('{name}', c[k]);
   }
   if (name === 'band') {
     // Muziek maken sits on Band → Overzicht (P0-24). The test band has exactly one song, still in Arranging. The zero

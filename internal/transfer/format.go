@@ -7,15 +7,11 @@ package transfer
 
 // Version 3 added grips, grip snapshots, ink, roles, revision kinds and set
 // details (V06). Version 4 adds what a recording, photo or video is: its
-// night, name, times, links and a recording's edit document (V07). Version
-// 5 carries the rest of the band (V13): events and availability, agreements,
-// tags, song refs and roles, the played log, gear, recording history,
-// comments and ratings, night settings, what was shared (never a token) and
-// the band page switched off. Older versions would lose band data silently;
-// they are rejected like v1.
+// night, name, times, links and a recording's edit document (V07). Older
+// versions would lose band data silently; they are rejected like v1.
 const (
 	format  = "akkoord-band-bundle"
-	version = 5
+	version = 4
 )
 
 // IDs are local to this one band graph. Zero is reserved for absent optional
@@ -33,22 +29,8 @@ type manifest struct {
 	Snapshots []snapshot `json:"snapshots"`
 	Ink       []ink      `json:"ink"`
 	Assets    []asset    `json:"assets"`
-	// V13: the rest of the band.
-	Series     []series    `json:"series"`
-	Events     []event     `json:"events"`
-	Available  []answer    `json:"availability"`
-	Agreements []agreement `json:"agreements"`
-	Refs       []songRef   `json:"song_refs"`
-	Roles      []songRoles `json:"song_roles"`
-	Played     []playedDay `json:"played"`
-	Gear       []gearItem  `json:"gear"`
-	Comments   []thread    `json:"comments"`
-	Ratings    []rating    `json:"ratings"`
-	Nights     []night     `json:"nights"`
-	Shares     []share     `json:"shares"`
-	Settings   settings    `json:"settings"`
-	Omitted    omissions   `json:"omitted"`
-	Blocked    conflicts   `json:"blocked"`
+	Omitted   omissions  `json:"omitted"`
+	Blocked   conflicts  `json:"blocked"`
 }
 
 // A person becomes an unclaimed seat on the target. Equal names stay two
@@ -78,12 +60,6 @@ type song struct {
 	Old         bool   `json:"old,omitempty"`   // under Oude versies
 	Grips       int64  `json:"grips,omitempty"` // the arrangement's band grips
 	Status      string `json:"status"`
-	Tags        []tag  `json:"tags,omitempty"` // a root's tags (V13)
-}
-
-type tag struct {
-	Name string `json:"name"`
-	At   int64  `json:"at"`
 }
 
 // A revision is a full snapshot (rule 4). Sheet names the grips snapshot
@@ -161,7 +137,6 @@ type asset struct {
 	Day   string     `json:"day,omitempty"`   // the night: recording, photo (required), video
 	Part  string     `json:"part,omitempty"`  // middag, avond
 	Taken int64      `json:"taken,omitempty"` // photo, video: capture time, unix ms
-	Event int64      `json:"event,omitempty"` // recording, photo, video: the planned night it belongs to (V13)
 	Rec   *recDetail `json:"rec,omitempty"`   // recordings only
 	File  blob       `json:"file"`
 }
@@ -187,7 +162,6 @@ type recDetail struct {
 	OwnWork       bool      `json:"own_work,omitempty"`
 	Aanhang       bool      `json:"aanhang,omitempty"` // a published take marked for aanhang
 	Kept          bool      `json:"kept,omitempty"`
-	History       []recEdit `json:"history,omitempty"` // edits the band saw, oldest first (V13)
 }
 
 // A chapter of a recording, with its markers. Song is a song root of the
@@ -233,8 +207,6 @@ type omissions struct {
 	KnownRevoked      int64 `json:"known_revoked"`
 	Derived           int64 `json:"derived"`
 	ReadState         int64 `json:"read_state"`
-	Unlinked          int64 `json:"left_out"`        // V13: rows whose object or person stayed behind
-	PublicSurfaces    int64 `json:"public_surfaces"` // V13: public things that stay behind or travel switched off
 }
 type conflicts struct {
 	Missing     int64 `json:"missing"`

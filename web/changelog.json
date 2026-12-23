@@ -1,55 +1,5 @@
 [
   {
-    "id": "2026-12-23-greep-offline",
-    "date": "2026-12-23",
-    "title": "Een greep kiezen zonder bereik, en wijzigingen die meteen bij iedereen aankomen",
-    "items": [
-      "Kies je een greep in de kelder zonder bereik, dan blijft hij op je apparaat bewaard, ook als je de pagina herlaadt. Zodra je weer online bent gaat hij naar de band.",
-      "Heeft iemand anders intussen een andere greep voor hetzelfde akkoord gekozen, dan vraagt Akkoord welke blijft. Er wordt nooit stilletjes iets overschreven.",
-      "Zet iemand twee samengevoegde liedjes weer apart, of bewaart iemand de timing van een opname, dan zie je dat meteen, zonder te herladen."
-    ]
-  },
-  {
-    "id": "2026-12-23-tegels-uitzetten",
-    "date": "2026-12-23",
-    "title": "Elke tegel op Vandaag kun je zelf uitzetten",
-    "items": [
-      "Elke tegel die weg mag, heeft nu rechtsboven ⋯ met Uitzetten op Vandaag: Straks, Optredens, Mijn leerlijst, Oefenen, Nieuw om te horen, Snel en de rest. Er staat bij waar je het nog vindt, bijvoorbeeld in de Agenda. Te doen en Beslissen blijven altijd staan.",
-      "Onderaan Vandaag zie je wat uit staat en zet je het weer aan, één tegel of alles tegelijk. Dat geldt op al je apparaten.",
-      "Wordt een tegel die je had uitgezet dringend, bijvoorbeeld een optreden morgen? Dan staat hij er toch, met een regel dat je hem had uitgezet.",
-      "In de Uitagenda staat de uitleg nu op één plek: ‘Hoe werkt dit?’. Daar lees je ook wat ‘Ik kom’ doet en waarom de bands die je volgt vooraan staan."
-    ]
-  },
-  {
-    "id": "2026-12-23-perskit",
-    "date": "2026-12-23",
-    "title": "Een perskit voor zalen en pers",
-    "items": [
-      "Onder Band → Bandpagina staat de Perskit: één link voor zalen, festivals en pers, zonder account te lezen. Hij staat uit tot je hem aanzet.",
-      "Je vinkt zelf aan wat erin staat: het stukje over de band, de bandfoto en het logo, jullie uitgebrachte nummers, live terugkijken, het podiumplan (per rol, zonder namen) en een boekingscontact. Niets staat vanzelf aangevinkt.",
-      "Met Link kopiëren stuur je hem mee in een mail. De zaal ziet hem in zijn eigen taal en kan hem netjes afdrukken."
-    ]
-  },
-  {
-    "id": "2026-12-23-sets-en-wissels",
-    "date": "2026-12-23",
-    "title": "Een avond van drie sets, en wisselen op het podium",
-    "items": [
-      "Pauzes in een setlijst verdelen de avond in sets. Boven elke set staat hoe lang hij duurt tegenover hoe lang hij mag duren (standaard 45 minuten, met één tik aan te passen), en bovenaan de muziek en de hele avond met pauzes. Een liedje zonder Duur: telt als 4 minuten en dat staat er dan bij.",
-      "Op het podium wissel je het volgende liedje in twee tikken: Meer (op een breed scherm Wissel) geeft liedjes in de buurt van zijn toon en tempo, Later en Overslaan. Wie volgt in Samen ziet het meteen, de set wordt bewaard als nieuwe versie en Ongedaan maken zet hem terug. Zonder verbinding werkt het ook; de wissel gaat naar de band zodra er weer verbinding is."
-    ]
-  },
-  {
-    "id": "2026-12-23-waarover",
-    "date": "2026-12-23",
-    "title": "Praten over het liedje, de afspraak, de set of de opname zelf",
-    "items": [
-      "Een nieuw onderwerp begint met ‘Waarover?’: de komende afspraken, liedjes, sets en opnames staan bovenaan. Kies je er een, dan hangt het gesprek eraan vast en vindt de band het daar terug. ‘De hele band’ staat onderaan en is optioneel.",
-      "In Overleg vind je het onder Inbox → + en bovenaan Algemeen (‘Waarover?’).",
-      "‘Wie schreef me’ op Vandaag kun je nu zelf uitzetten: ⋯ → Uitzetten op Vandaag. Onderaan Vandaag zet je hem weer aan; dat geldt op al je apparaten."
-    ]
-  },
-  {
     "id": "2026-12-23-rondleiding",
     "date": "2026-12-23",
     "title": "Een nieuwe rondleiding, Begin hier tot het af is, en uitleg op elke plek",
