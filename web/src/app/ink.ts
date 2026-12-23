@@ -15,7 +15,7 @@ import { localizeLabel, t as uiText, tn, uiAttribute } from './i18n.ts';
 
 import { t as labelText } from './i18n.ts';
 import { bottomTool } from './bottom.ts';
-import { $, api, app, esc, toast, actToast, on, settings } from './core.ts';
+import { $, api, app, esc, toast, actToast, on, settings, band as bandSlug, owner, load as loadStored, store, removeStored } from './core.ts';
 import { avatar } from './avatar.ts';
 import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
@@ -81,9 +81,11 @@ function load(id: number): Promise<void> {
   return s.loading ??= fetchInk(id).finally(() => { if (songs.get(id) === s) s.loading = undefined });
 }
 async function fetchInk(id: number) {
+  restoreWaiting(id);
   const r = await api<Layer[]>('GET', `/api/ink/${id}`, undefined, true);
   const { layers, pending } = ink(id);
-  if (!r.ok || !app.me) return;
+  if (!app.me) return;
+  if (!r.ok) { if (pending.size) redrawAll(); return } // offline: what waits here is still drawn
   // Strokes drawn here but not saved yet (the save waits 700 ms) stay: a reload
   // because someone else saved must never take a fresh stroke off the sheet.
   const old = new Map(layers);
@@ -114,6 +116,71 @@ function queueSave(id: number, layer: number) {
   clearTimeout(saveT.get(layer));
   saveT.set(layer, window.setTimeout(() => save(id, layer), 700));
 }
+// ---------- ink that waits for the network (J11 §6) ----------
+// Strokes and gum strokes not yet saved stay on this device per band and member,
+// akkoord.ink.wait.{band}.{owner}.{song}, like song drafts: a reload in a basement
+// without signal keeps them, and they go when the network returns (merged with
+// what others drew, as a stale save is: never overwriting their strokes).
+// Written while a save cannot reach the server, and when the page goes away.
+interface Waiting { rev: number; strokes: Stroke[]; add: string[]; del: string[] }
+const WAIT = 'akkoord.ink.wait.';
+const waitKey = (id: number) => `${WAIT}${bandSlug()}.${owner()}.${id}`;
+/** Songs whose ink could not reach the server: their changes are kept on this device. */
+const waiting = new Set<number>();
+const restored = new Set<string>();
+function writeWaiting(id: number) {
+  const s = songs.get(id);
+  if (!s || !app.me) return;
+  const out: Record<number, Waiting> = {};
+  for (const [n, p] of s.pending) {
+    const l = s.layers.get(n);
+    const del = l ? [...p.del].filter(x => !l.strokes.some(st => st.id === x)) : [];
+    if (l && (p.add.size || del.length)) out[n] = { rev: l.rev, strokes: l.strokes, add: [...p.add], del };
+  }
+  if (Object.keys(out).length) store(waitKey(id), out); else removeStored(waitKey(id));
+}
+/** Keep the song's unsaved ink on the device while it waits for the network (or clear it once sent). */
+function keepWaiting(id: number) { if (waiting.has(id) || loadStored(waitKey(id), null)) writeWaiting(id) }
+/** Put back what waited on this device for this song, once per page load. */
+function restoreWaiting(id: number) {
+  if (!app.me) return;
+  const key = waitKey(id);
+  if (restored.has(key)) return;
+  restored.add(key);
+  const kept = loadStored<Record<string, Waiting> | null>(key, null);
+  if (!kept) return;
+  const s = ink(id);
+  for (const [k, w] of Object.entries(kept)) {
+    const n = +k;
+    if (!savable(n) || !w?.strokes) continue;
+    const l = s.layers.get(n);
+    const p = touched(id, n);
+    for (const x of w.add ?? []) p.add.add(x);
+    for (const x of w.del ?? []) p.del.add(x);
+    if (l) l.strokes = keepLocal(l.strokes, w.strokes, p);
+    else s.layers.set(n, { layer: n, name: n > 0 ? app.me.name : '', rev: w.rev, strokes: w.strokes.filter(x => !p.del.has(x.id)), ...(n === PRIV ? { private: true } : {}) });
+    queueSave(id, n);
+  }
+  waiting.add(id);
+}
+/** Send everything that waits on this device for this band (at sign-in and when the network returns). */
+function sendWaiting() {
+  if (!app.me) return;
+  const pre = `${WAIT}${bandSlug()}.${owner()}.`;
+  for (const k of Object.keys(localStorage)) {
+    if (!k.startsWith(pre)) continue;
+    const id = +k.slice(pre.length);
+    if (!(id > 0)) continue;
+    const s = songs.get(id);
+    if (s?.loaded) { for (const n of s.pending.keys()) queueSave(id, n) }
+    else void load(id);
+  }
+}
+/** Leaving (or removed from) a band: its waiting ink goes, like its song drafts. */
+export function dropInkWaiting(slug: string) {
+  for (const k of Object.keys(localStorage)) if (k.startsWith(WAIT + slug + '.')) removeStored(k);
+}
+
 async function save(id: number, layer: number, tries = 0) {
   const { layers, pending } = ink(id), l = layers.get(layer);
   if (!l) return;
@@ -127,16 +194,19 @@ async function save(id: number, layer: number, tries = 0) {
     // Only what this save carried is settled; a stroke drawn while it was on its way stays pending.
     const p = pending.get(layer);
     if (p) { for (const sid of [...p.add]) if (sent.has(sid)) p.add.delete(sid); for (const sid of [...p.del]) if (!sent.has(sid)) p.del.delete(sid); if (!p.add.size && !p.del.size) pending.delete(layer) }
+    if (!pending.size) waiting.delete(id);
+    keepWaiting(id);
     return;
   }
   if (r.status === 409 && tries < 3) {
     // Someone else drew on the band layer meanwhile: keep both, minus what we erased.
     const cur: Layer = r.j.current ?? r.j;
     now.rev = cur.rev; now.strokes = keepLocal(cur.strokes ?? [], now.strokes, pending.get(layer));
+    keepWaiting(id);
     redrawAll();
     return save(id, layer, tries + 1);
   }
-  if (!r.status) { queueSave(id, layer); return } // offline: try again later
+  if (!r.status || r.status >= 502) { waiting.add(id); keepWaiting(id); queueSave(id, layer); return } // offline: kept on this device, tried again
   toast(uiText('uiLiedjes.tekeningOpslaanLukteNiet'), 5000, 'shake');
 }
 
@@ -146,7 +216,8 @@ function addStroke(id: number, layer: number, st: Stroke, record = true) {
   if (!l) { l = { layer, name: layer > 0 ? app.me?.name ?? '' : '', rev: 0, strokes: [], ...(layer === PRIV ? { private: true } : {}) }; layers.set(layer, l) }
   if (l.strokes.some(x => x.id === st.id)) return; // back already (Ongedaan maken, Geschiedenis)
   l.strokes.push(st);
-  touched(id, layer).add.add(st.id);
+  const t = touched(id, layer); t.add.add(st.id); t.del.delete(st.id); // a redo after an undo is no longer a deletion
+  keepWaiting(id);
   if (record) { undo.push({ layer, add: st }); redo.length = 0; inkAt = performance.now() }
   queueSave(id, layer);
 }
@@ -156,6 +227,7 @@ function delStroke(id: number, layer: number, sid: string, record = true) {
   if (!l || i < 0) return;
   const [st] = l.strokes.splice(i, 1);
   const p = touched(id, layer); p.del.add(sid); p.add.delete(sid);
+  keepWaiting(id);
   if (record) { undo.push({ layer, del: st }); redo.length = 0; inkAt = performance.now() }
   queueSave(id, layer);
 }
@@ -1144,5 +1216,9 @@ export function initInk() {
     ghosts.set(key, { st, by: e.by ?? '', at: performance.now(), song, layer, count });
     fadeLoop();
   });
-  on('me', () => { for (const s of songs.values()) for (const t of s.saveT.values()) clearTimeout(t); songs.clear(); ghosts.clear(); lastMark = undefined; songId = null; setOn(false); palHide() });
+  on('me', () => { for (const s of songs.values()) for (const t of s.saveT.values()) clearTimeout(t); songs.clear(); ghosts.clear(); lastMark = undefined; songId = null; setOn(false); palHide(); waiting.clear(); restored.clear(); sendWaiting() });
+  // The network is back: what waited on this device goes to the band.
+  addEventListener('online', sendWaiting);
+  // A reload or a closed tab within the save's 700 ms keeps the stroke on this device.
+  addEventListener('pagehide', () => { for (const [id, s] of songs) if (s.pending.size) { waiting.add(id); writeWaiting(id) } });
 }

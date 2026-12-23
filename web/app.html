@@ -667,6 +667,8 @@ textarea#src[readonly]{caret-color:transparent}
 .minechip button{border:0;background:transparent;padding:0 6px;font-size:16px;line-height:1;min-height:0;cursor:pointer;color:inherit}
 .trybar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:8px 12px;background:color-mix(in srgb,#d9a400 18%,var(--bg));border-bottom:1px solid color-mix(in srgb,#d9a400 50%,transparent)}.trybar[hidden]{display:none}
 .trybar #tryT{flex:1;min-width:0}
+#tryPropose{background:none;border:0;color:inherit;text-decoration:underline;text-underline-offset:2px;padding-inline:4px;cursor:pointer}
+#tryBar[data-state=queued] #tryT,#tryBar[data-state=stale] #tryT{font-weight:600}
 #vSongs.trying #pages{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:-3px}
 #srcHl .h-on{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
 #srcHl .h-a{background:linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text))) 0 0/1.5px 40% no-repeat}#srcHl .h-a.h-on{background-size:100% 100%,1.5px 40%;background-image:linear-gradient(color-mix(in srgb,var(--acc) 22%,transparent),color-mix(in srgb,var(--acc) 22%,transparent)),linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text)))}
@@ -718,7 +720,7 @@ textarea#src.tooling{cursor:crosshair;caret-color:transparent}
 .fillpane .fpair .fnew{display:block;color:var(--accent-text);font-weight:700}
 .fillpane .fpair [data-adjust]{padding:4px;min-width:40px;min-height:44px;background:transparent;border:0}
 #vSongs.trying #edSaved{display:none}
-@media(max-width:600px){#tryBar{gap:6px;padding:6px}#tryBar #tryT{font-size:12px;line-height:1.25}#tryBar button{padding-inline:8px;min-height:44px}}
+@media(max-width:600px){#tryBar{gap:6px;padding:6px;flex-wrap:wrap}#tryBar #tryT{font-size:12px;line-height:1.25;order:-3;flex:1 1 0}#tryBar #tryPropose{order:-2;flex:0 0 auto;min-height:44px}#tryBar::after{content:'';order:-1;flex:0 0 100%;height:0;margin-top:-6px}#tryBar button{padding-inline:8px;min-height:44px}#tryBar #tryBack,#tryBar #tryApply{flex:1 1 40%}#tryBar .tryWat{display:none}}
 .fillpane .fnone{display:flex;gap:6px;align-items:center;color:var(--mut)}
 .fillpane .fkept{padding:0 12px 12px;color:var(--mut)}.fillpane .fkept ul{margin:4px 0;padding-left:18px}
 .fillpane .fstale{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -854,6 +856,10 @@ textarea#src:focus-visible{outline:none}
    so showing or hiding it never changes the sheet's size (which would lay the stage's pages out again). */
 .note.coedit{position:absolute;z-index:6;margin:6px 12px 0;max-width:min(560px,calc(100vw - 24px));border:1px solid var(--acc);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none}
 .note.coedit:not([hidden]){display:flex;gap:8px;align-items:center}.note.coedit .ic{flex:none;width:16px;height:16px;color:var(--acc)}
+/* J11 §5: a band change waits while the song is played; a quiet line, never a jump. */
+#songNews:not([hidden]){display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--sup)}
+#songNews button{min-height:32px;padding-inline:8px}
+#stageStatus #songNews{pointer-events:auto;order:-1;flex:0 1 auto;max-width:100%;margin-inline:auto;border:1px solid var(--line);border-radius:10px;padding:2px 4px 2px 12px;font-size:13px;background:var(--card);color:var(--ink)}
 
 /* ---- planner ---- */
 /* The Agenda's three views (Komend and Geweest in #vAgenda, Maand in #vPlan) share one layout: the view is
@@ -2779,7 +2785,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <button id="resolveSong" hidden data-i18n="sheetUI.resolve">Conflict oplossen</button>
       <div class="note" id="histNote" hidden></div>
       <div class="note vernote" id="verNote" role="status" hidden></div>
-      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden data-i18n-label="sheetUI.try"><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT" role="status"></span><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
+      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden data-i18n-label="sheetUI.try"><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT" role="status"></span><button id="tryPropose" class="sm" hidden data-i18n="try.propose">Als voorstel aan de band</button><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
       <div class="note" id="mineNote" hidden></div>
       <div class="note coedit" id="coEdit" role="status" hidden></div>
       <div class="kzbox" id="sKiezen" hidden></div>

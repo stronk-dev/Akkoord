@@ -127,8 +127,14 @@ try {
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>/Grepen uit collectie/.test(b.textContent)).click()`);
   check(await A.until(`return /Vier/.test(document.querySelector('#rkList .rkm')?.textContent)`), 'section panel: the collectie that fits');
   await A.ev(`document.querySelector('#rkList [data-rk=use]').click()`);
-  check(await A.until(`return /Gebruikt in Refrein/.test(document.querySelector('#rkList').textContent)`), 'section panel: used');
-  check((await picks('Refrein')).length === 3, 'section panel: Refrein picks written', await picks('Refrein'));
+  // J11 row 24: a collectie's grips for a whole section are tried on the sheet first.
+  const tb = await A.until(`const b=document.getElementById('tryBar');return !b.hidden&&document.getElementById('tryT').textContent`);
+  check(/Proberen: Grepen van Vier · 3 wijzigingen/.test(tb || ''), 'section panel: Gebruiken opens Proberen on the sheet', tb);
+  await sleep(300);
+  check((await picks('Refrein')).length === 0, 'section panel: nothing written while trying', await picks('Refrein'));
+  await A.click('#tryApply');
+  check(await A.until(`const d=await (await fetch('/api/songs/${song.id}')).json();return d.sheet.chords.filter(g=>g.s==='Refrein').length===3`), 'section panel: Toepassen voor de band writes the Refrein picks', await picks('Refrein'));
+  check(await A.until(`return /Grepen gebruikt in Refrein voor de band\./.test(document.getElementById('toast').textContent)`), 'section panel: the shared undo toast', await A.ev(`return document.getElementById('toast').textContent`));
 
   // ---------- B from the trainer on the collectie ----------
   const lid = await A.ev(`return JSON.parse(localStorage['akkoordkaart.v1.'+location['pathname'].split('/')[2]]).sets.find(s=>s.name==='Vier')?.id`);

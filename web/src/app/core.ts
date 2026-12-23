@@ -520,8 +520,9 @@ export function stageToast(t:string, ms=5000, mood?:Mood, background=false) {
  * state as a new change (a new revision, the old value back through the API).
  * 8 s like the sheet-drag undo; it waits while the pointer is on it.
  */
-export function undoToast(label: string, undo: () => unknown, ms = 8000, mood: Mood | undefined = 'nod') {
-  actToast(label, [{ label: translate('firstday.undo'), icon: 'undo', run: async () => { try { await undo() } catch { toast(translate('firstday.undoFail'), 5000, 'shake') } } }], ms, mood);
+/** The one undo toast for a change (J11): `stage`: the member acted on Podium itself, so it shows there too. */
+export function undoToast(label: string, undo: () => unknown, ms = 8000, mood: Mood | undefined = 'nod', stage = false) {
+  actToast(label, [{ label: translate('firstday.undo'), icon: 'undo', run: async () => { try { await undo() } catch { toast(translate('firstday.undoFail'), 5000, 'shake') } } }], ms, mood, stage);
 }
 /** A toast with one or two actions (buttons); it waits while the pointer is on it. */
 export function actToast(label: string, acts: { label: string; icon?: string; run: () => unknown; cls?: string }[], ms = 8000, mood?: Mood, stageAction=false) {

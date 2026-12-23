@@ -14,7 +14,7 @@ import { objectHead } from './objectpage.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { blankGrip, instById, instOf, instrument } from '../music/instrument.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
-import { type CtxItem, $, esc, api, app, emit, band, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav, full } from './core.ts';
+import { type CtxItem, $, esc, api, app, emit, band, uid, look, settings, toast, undoToast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav, full } from './core.ts';
 import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
@@ -139,8 +139,12 @@ async function gripPanel(g: Grip, from: { lib?: number; coll?: number }) {
     }
     if (a === 'addsong') {
       const id = +b.querySelector<HTMLSelectElement>('[data-to="song"]')!.value, s = songs.find(x => x.id === id);
-      const ok = await addGripToSong(id, cpGrip(sel));
-      toast(ok ? `${sel.n} gekozen in “${s?.title || 'liedje'}”.` : uiText('uiLiedjes.toevoegenAanHetLiedjeLukte'), 5000, ok ? 'nod' : 'shake');
+      const undo = await addGripToSong(id, cpGrip(sel));
+      if (!undo) { toast(uiText('uiLiedjes.toevoegenAanHetLiedjeLukte'), 5000, 'shake'); return }
+      // One grip into the band's song: one tap back (J11 row 24).
+      undoToast(uiText('bandEdit.forBand', { what: uiText('bandEdit.gripAdded', { chord: sel.n, title: s?.title || uiText('uiLiedjes.liedje') }) }), async () => {
+        if (!await undo()) toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'), 6000, 'shake');
+      });
     }
   };
   bindLook(b);
