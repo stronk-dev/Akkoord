@@ -128,6 +128,8 @@ try {
     await shoot(`menu-${W}-${t}`);
     console.log(`info: song menu (${tag}) has ${ids.length} entries: ${ids.join(', ')}`);
     check(ids.includes('otherband') && !ids.includes('copyto') && !ids.includes('space') && !ids.includes('toband'), `menu (${tag}): one *Naar een andere band…* instead of three`, ids);
+    // A release starts from a take, never from the song (leader, 23 Dec, changes T40's song entry).
+    check(ids.length > 0 && !ids.includes('release'), `menu (${tag}): no *Iets uitbrengen* on the song`, ids);
     const label = await A.ev(`return document.querySelector('.pop.ctx [data-a=otherband]')?.textContent.trim()||''`);
     check(/^Naar een andere band/.test(label), `menu (${tag}): the entry reads Naar een andere band…`, label);
     const iMerge = ids.indexOf('merge'), iDel = ids.indexOf('del'), iTags = ids.indexOf('tags');
