@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 )
 
 // NightMediaAccess delegates the decision to server.mayViewMedia. Read the
@@ -191,19 +192,59 @@ func (s *Store) LinkNight(ctx context.Context, m Member, n Night, e Event, media
 			return Night{}, err
 		}
 	}
-	for _, stmt := range []string{
-		`UPDATE archived_nights SET night=?1 WHERE workspace_id=?2 AND night=?3`,
-		`UPDATE judge_progress SET night=?1 WHERE member_id IN (SELECT id FROM members WHERE workspace_id=?2) AND night=?3`,
-		`UPDATE notices SET what=?1 WHERE member_id IN (SELECT id FROM members WHERE workspace_id=?2) AND kind='judge' AND what=?3`,
-	} {
-		if _, err := tx.ExecContext(ctx, stmt, next.Key(), ws, n.Key()); err != nil {
-			return Night{}, err
-		}
+	// The archive, judging, the public page and its consent links go along
+	// (S96 M6: a public page left on the loose key showed nothing).
+	if err := rekeyNight(ctx, tx, ws, n.Key(), next.Key()); err != nil {
+		return Night{}, err
 	}
 	if err := attachNightRecordings(ctx, tx, m, n, next); err != nil {
 		return Night{}, err
 	}
+	if err := linkNightRow(ctx, tx, m, n, next); err != nil {
+		return Night{}, err
+	}
 	return next, tx.Commit()
+}
+
+// linkNightRow: the loose night becomes the new afspraak's night. One row
+// changes, as a night revision; content rows that had no night yet get it.
+func linkNightRow(ctx context.Context, tx *sql.Tx, m Member, n, next Night) error {
+	ws := m.Workspace.ID
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT k.night_id FROM night_keys k JOIN nights g ON g.id=k.night_id
+ WHERE k.workspace_id=? AND k.key=? AND g.event_id IS NULL`, ws, n.Key()).Scan(&id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if id, err = nightOf(ctx, tx, ws, next.Event, m.ID); err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	default:
+		if _, err := tx.ExecContext(ctx, `UPDATE nights SET event_id=?, part=?, merged_into=NULL, rev=rev+1 WHERE id=?`, next.Event, next.Part, id); err != nil {
+			return err
+		}
+		if err := nightRevision(ctx, tx, id, m.ID); err != nil {
+			return err
+		}
+	}
+	if err := addNightKey(ctx, tx, ws, next.Key(), id); err != nil {
+		return err
+	}
+	for _, stmt := range []string{
+		`UPDATE recordings SET night_id=?1 WHERE workspace_id=?2 AND event_id=?3 AND kind='session' AND night_id IS NULL`,
+		`UPDATE media SET night_id=?1 WHERE workspace_id=?2 AND event_id=?3 AND night_id IS NULL`,
+		`UPDATE media_nights SET night_id=?1 WHERE workspace_id=?2 AND event_id=?3 AND night_id IS NULL`,
+		`UPDATE pad_lines SET night_id=?1 WHERE workspace_id=?2 AND event_id=?3 AND night_id IS NULL`,
+		`UPDATE public_nights SET night_id=?1 WHERE workspace_id=?2 AND night=?4 AND night_id IS NULL`,
+		`UPDATE media_public SET night_id=?1 WHERE workspace_id=?2 AND night=?4 AND night_id IS NULL`,
+		`UPDATE photo_asks SET night_id=?1 WHERE workspace_id=?2 AND night=?4 AND night_id IS NULL`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt, id, ws, next.Event, next.Key()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // A save from an already open editor must conflict instead of detaching the

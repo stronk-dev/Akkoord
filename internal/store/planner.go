@@ -772,9 +772,18 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if err := s.checkSetlist(ctx, m.Workspace.ID, e.Setlist); err != nil {
 		return Event{}, err
 	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Event{}, err
+	}
+	defer tx.Rollback()
+	var old Night
+	if err := tx.QueryRowContext(ctx, `SELECT day, part FROM events WHERE workspace_id=? AND id=?`, m.Workspace.ID, e.ID).Scan(&old.Day, &old.Part); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Event{}, err
+	}
 	// Moving to another day part (or changing what it is) counts as a new
 	// booking for the automatic answers in the members' other bands.
-	res, err := s.DB.ExecContext(ctx, `UPDATE events SET state_at = CASE WHEN day != ?1 OR part != ?2 OR kind != ?3 THEN ?12 ELSE state_at END,
+	res, err := tx.ExecContext(ctx, `UPDATE events SET state_at = CASE WHEN day != ?1 OR part != ?2 OR kind != ?3 THEN ?12 ELSE state_at END,
 		day = ?1, part = ?2, kind = ?3, start = ?4, place = ?5, note = ?6, setlist_id = ?7,
 		details = CASE WHEN ?14 IS NULL THEN details
             WHEN json_type(details,'$.announcement')='object' THEN json_set(?14,'$.announcement',json_extract(details,'$.announcement'))
@@ -782,6 +791,17 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 		updated_by = ?8, rev = rev + 1, updated_at = ?9 WHERE workspace_id = ?10 AND id = ?11 AND rev = ?13`,
 		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, nowMS(), baseRev, detailsArg(e.Details))
 	if err != nil {
+		return Event{}, err
+	}
+	// Moving an afspraak takes its evening along (S96 M2): its takes,
+	// photos, kladblok and notes stay on its page.
+	if n, _ := res.RowsAffected(); n > 0 && (old.Day != e.Day || old.Part != e.Part) {
+		old.Event = e.ID
+		if err := carryEventNight(ctx, tx, m, e.ID, old, Night{Day: e.Day, Part: e.Part, Event: e.ID}); err != nil {
+			return Event{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return Event{}, err
 	}
 	cur, err := s.Event(ctx, m.Workspace.ID, e.ID)
