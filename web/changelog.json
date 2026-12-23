@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-23-optreden-in-je-agenda",
+    "date": "2026-12-23",
+    "title": "Elk optreden op je bandpagina in één tik in de agenda",
+    "items": [
+      "Op de openbare bandpagina heeft elk optreden nu zijn eigen ‘In je agenda zetten’: alleen dat optreden, zodat een fan uit de groepsapp het in één tik in de agenda heeft.",
+      "Staat het optreden ook in de Uitagenda, dan opent de naam de pagina van die avond. Heeft de avond een openbare stream, dan staat ‘Live meekijken’ ernaast.",
+      "De link onder de lijst heet nu ‘Alle optredens in je agenda (.ics)’."
+    ]
+  },
+  {
     "id": "2026-12-23-proberen",
     "date": "2026-12-23",
     "title": "Eerst proberen, dan voor de band",

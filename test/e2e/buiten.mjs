@@ -339,6 +339,16 @@ try {
   check(!icsLint(pub.text).length && pubGig && /Optreden/.test(icsText(pubGig.props.SUMMARY)), 'the public band calendar passes the lint and lists the gig', icsLint(pub.text));
   check(!leaks(pub.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length, 'the public calendar has no address, contact, set, notes or names', leaks(pub.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']));
   check(pubGig && !icsEntryProblems(pubGig, { place: 'De Kroeg', url: BASE + '/p/' + slug }).length, 'the public gig entry has DTSTART and DTEND with TZID, LOCATION and a URL to the band page (O10)', pubGig && icsEntryProblems(pubGig, { place: 'De Kroeg', url: BASE + '/p/' + slug }));
+  // S83 (A1 1B): the gig's own row on the band page leads to that gig alone in a calendar and to its night page.
+  const pageHTML = (await fetchAs(BASE, `/p/${slug}`, 'Mozilla/5.0')).text;
+  const rowICS = pageHTML.match(new RegExp(`href="(/p/${slug}/agenda\\.ics\\?id=${gig.id})"`))?.[1];
+  const rowNight = pageHTML.match(new RegExp(`href="(/uitagenda/${gig.id})"`))?.[1];
+  const oneCal = rowICS ? await fetchAs(BASE, rowICS, 'Mozilla/5.0') : null;
+  const oneGig = oneCal ? icsEvents(oneCal.text) : [];
+  check(oneCal && !icsLint(oneCal.text).length && oneGig.length === 1 && oneGig[0].props.UID.value === pubGig?.props.UID.value && !leaks(oneCal.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length,
+    'the gig row\'s own calendar link holds that gig alone, with the same UID as the band calendar and nothing private', [rowICS, oneGig.length]);
+  const nightPage = rowNight ? await fetchAs(BASE, rowNight, 'Mozilla/5.0') : null;
+  check(nightPage?.status === 200 && !leaks(nightPage.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length, 'the gig row links its public night page, which shows nothing private', [rowNight, nightPage?.status]);
 
   // ---------- 4. the mail ----------
   let mail = (await call(A, 'GET', '/api/admin/mail')).j;

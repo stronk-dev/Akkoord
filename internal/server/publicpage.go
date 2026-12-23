@@ -29,7 +29,7 @@ import (
 // -public-pages (default on) and the band's plan allows it.
 //
 //	GET /p/{slug}                 the page (noindex unless "vindbaar voor zoekmachines")
-//	GET /p/{slug}/agenda.ics      the public gigs
+//	GET /p/{slug}/agenda.ics      the public gigs (?id=N: that one gig, the row's own calendar link)
 //	GET /p/{slug}/logo            the logo, when shown
 //	GET /p/{slug}/photo           the group photo, when the logo is shown
 //	GET /p/{slug}/og.jpg          the link preview card, 1200×630 (bandcard.go)
@@ -169,7 +169,15 @@ type publicView struct {
 }
 
 type publicLink struct{ Kind, Label, Href string }
-type publicGig struct{ Date, Day, Month, Weekday, Time, Place, With string }
+
+// publicGig: one public gig row. Night, ICS and Watch are where the row goes
+// for a fan who asks "when, and put it in my calendar" (A1 1B): the night
+// page while it is public, this gig alone as a calendar entry, and the
+// night's watch link while its stream is public.
+type publicGig struct {
+	Date, Day, Month, Weekday, Time, Place, With string
+	Night, ICS, Watch, WatchLabel                string
+}
 type publicTake struct {
 	Name, Date, Src, Length string
 	Bars                    []waveBar
@@ -302,12 +310,28 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	}
 	if p.Public.Gigs {
 		gigs, _ := s.st.PageGigs(ctx, ws, true, true)
+		watch := map[int64]publicLiveRow{} // a live stream first, else the planned one
+		for _, row := range v.Streams {
+			if o, ok := watch[row.Event]; row.Event != 0 && (!ok || o.Upcoming && !row.Upcoming) {
+				watch[row.Event] = row
+			}
+		}
 		for _, g := range gigs {
 			at := g.Start
 			if g.Start == "" && g.Part != "" {
 				at = t.T("pub.part." + g.Part)
 			}
-			pg := publicGig{Date: t.Long(g.Day), Time: at, Place: g.Place, With: g.With}
+			pg := publicGig{Date: t.Long(g.Day), Time: at, Place: g.Place, With: g.With,
+				ICS: "/p/" + p.Public.Slug + "/agenda.ics?id=" + strconv.FormatInt(g.Event, 10)}
+			if s.nightIsPublic(r, g.Event) {
+				pg.Night = "/uitagenda/" + strconv.FormatInt(g.Event, 10)
+			}
+			if w, ok := watch[g.Event]; ok {
+				pg.Watch, pg.WatchLabel = w.Href(), t.T("pub.p.gigStream")
+				if !w.Upcoming {
+					pg.WatchLabel = t.T("pub.p.watchLive")
+				}
+			}
 			if d, err := time.Parse("2006-01-02", g.Day); err == nil {
 				pg.Day, pg.Month, pg.Weekday = strconv.Itoa(d.Day()), t.MonthShort(g.Day), t.Weekday(g.Day)
 			}
@@ -439,9 +463,22 @@ func (s *server) publicICS(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	b, _ := s.st.Band(ctx, ws)
 	var evs []store.Event
+	// ?id=N: that one public gig, for the row's own "In je agenda zetten".
+	one, file := int64(0), p.Public.Slug+".ics"
+	if q := r.URL.Query().Get("id"); q != "" {
+		one, _ = strconv.ParseInt(q, 10, 64)
+		if one <= 0 {
+			notFoundPage(w, r)
+			return
+		}
+		file = p.Public.Slug + "-" + q + ".ics"
+	}
 	if p.Public.Gigs {
 		gigs, _ := s.st.PageGigs(ctx, ws, true, true)
 		for _, g := range gigs {
+			if one != 0 && g.Event != one {
+				continue
+			}
 			e, err := s.st.Event(ctx, ws, g.Event)
 			if err != nil {
 				continue
@@ -452,10 +489,14 @@ func (s *server) publicICS(w http.ResponseWriter, r *http.Request) {
 				State: "bevestigd", Kind: "optreden", Rev: e.Rev, UpdatedAt: e.UpdatedAt})
 		}
 	}
+	if one != 0 && len(evs) == 0 {
+		notFoundPage(w, r)
+		return
+	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
-	w.Header().Set("Content-Disposition", `inline; filename="`+p.Public.Slug+`.ics"`)
+	w.Header().Set("Content-Disposition", `inline; filename="`+file+`"`)
 	page := s.baseURL(r) + "/p/" + p.Public.Slug + "#gigs" // the public page: the address stays in the band
 	w.Write([]byte(ics(b.Name, r.Host, evs, func(store.Event) string { return page })))
 }
