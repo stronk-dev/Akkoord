@@ -63,7 +63,11 @@ export async function showHulp() {
   const goOn = await goOnParts();
   if (!active()) return;
   root.querySelector('#hulpGoOn')?.remove();
-  if (goOn) { root.querySelector('.hulphead')!.insertAdjacentHTML('afterend', goOnHtml('hulpGoOn', goOn)); wireGoOn(root.querySelector<HTMLElement>('#hulpGoOn')!) }
+  if (goOn) {
+    root.querySelector('.hulphead')!.insertAdjacentHTML('afterend', goOnHtml('hulpGoOn', goOn)); wireGoOn(root.querySelector<HTMLElement>('#hulpGoOn')!);
+    // The bar carries the paused chapter: one Verder on the page, not two.
+    if (goOn.resume) root.querySelector('#hulpResume')?.remove();
+  }
   const target = want ? root.querySelector<HTMLElement>(`#hulpTour [data-chapter="${CSS.escape(want)}"]`) : open ? root.querySelector<HTMLElement>(`#hulpPlace-${CSS.escape(open)}`) : null;
   if (target) {
     target.closest('details')?.setAttribute('open', '');

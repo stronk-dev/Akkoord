@@ -140,8 +140,12 @@ const EXAMPLE_ID = new RegExp(`\\b${String(EX_BASE).slice(0, 12)}\\d{4}\\b`);
 const json = (j: unknown, status = 200) => new Response(JSON.stringify(j), { status, headers: { 'Content-Type': 'application/json', 'X-Akkoord-Example': '1' } });
 const apiPath = (p: string) => p.replace(/^\/api\/b\/[a-z0-9-]+\//, '/api/');
 
+// A refused write says so on the strip only when the person just acted: the app's own background
+// writes (seen marks, read receipts) are refused quietly, never a "Niet in de rondleiding" out of nowhere.
+let gestureAt = 0;
+for (const k of ['pointerdown', 'keydown'] as const) addEventListener(k, e => { if (!(e.target as Element | null)?.closest?.('#appTour')) gestureAt = Date.now() }, { capture: true, passive: true });
 function refuse(path: string) {
-  blockedAt = Date.now();
+  if (Date.now() - gestureAt < 1500) blockedAt = Date.now();
   dispatchEvent(new CustomEvent('akkoord-tour-blocked', { detail: { path } }));
   strip();
   return json({ error: t('tourmock.blocked'), tour: true }, 423);
@@ -415,7 +419,9 @@ function mark(row: HTMLElement) {
   if (row.dataset.vb) return;
   row.dataset.vb = '1';
   row.classList.add('vbrow');
-  const at = row.querySelector<HTMLElement>('b, strong, h3, h4, .title') ?? row;
+  // Beside the row's title, never inside its date block (the agenda's day number is a <b> too).
+  const dateish = (e: Element) => !!e.closest('[class*=date],[class*=day],[class*=dag],time,.tkday') && e.closest('[class*=date],[class*=day],[class*=dag],time,.tkday') !== row;
+  const at = ['.title, h3, h4', 'strong', 'b'].map(q => [...row.querySelectorAll<HTMLElement>(q)].find(e => !dateish(e))).find(Boolean) ?? row;
   if (!row.querySelector('[data-vb-chip]')) at.insertAdjacentHTML('beforeend', ' ' + chip());
 }
 
@@ -443,7 +449,7 @@ function css() {
   s.id = 'vbCss';
   // The chip: a dotted border and grey letters (§6.3.2); the hatch at 4 % (§6.3.3).
   s.textContent = `
-.vbchip{display:inline-block;margin-left:6px;padding:0 6px;border:1px dashed var(--mut);border-radius:999px;color:var(--mut);font-size:12px;font-weight:600;line-height:18px;vertical-align:middle;white-space:nowrap}
+.vbchip{display:inline-block;margin-left:6px;padding:0 6px;border:1px dashed var(--mut);border-radius:999px;color:var(--mut);font-size:12px;font-weight:600;line-height:18px;vertical-align:middle;white-space:nowrap!important;flex:none;overflow-wrap:normal;word-break:normal}
 .vbrow{background-image:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 4%,transparent) 0 1px,transparent 1px 8px)}
 #vbStrip{position:sticky;top:0;z-index:30;padding:8px 14px;background:var(--card);border-bottom:1px dashed var(--mut);color:var(--ink);font-size:14px;line-height:1.35}
 /* On a desk the shell is a grid (rail and page): the strip floats over the page's foot instead of taking a cell of the rail. */

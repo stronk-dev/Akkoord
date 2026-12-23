@@ -16,7 +16,8 @@
 // dismissible) with the next chapter and the chapter list.
 // usage: node test/e2e/rondleidingecht.mjs <base> <invite (empty band)> <invite (band with songs)>
 import { page, check, finish, sleep } from './cdp.mjs';
-import { mkdirSync, appendFileSync } from 'node:fs';
+import { mkdirSync, appendFileSync, readFileSync } from 'node:fs';
+const nl = JSON.parse(readFileSync(new URL('../../web/i18n/nl.json', import.meta.url)));
 
 const [base, empty, full] = process.argv.slice(2);
 const shots = process.env.E2E_SHOTS;
@@ -60,10 +61,15 @@ async function walk(p, w, id, label) {
     const at = await ready(p, seen);
     if (!at || at === 'gone') break;
     seen = at;
+    // Every refused or missing answer while the chapter runs: a step must not stand on a broken page.
+    await p.ev(`if(window.fetch!==window.__f22w){const f=window.fetch;window.__f22w=window.fetch=async(...a)=>{const r=await f(...a);if(r.status>=400&&String(a[0]?.url??a[0]).includes('/api/'))(window.__f22bad||=[]).push(r.status+' '+String(a[0]?.url??a[0]).replace(location.origin,''));return r}}`);
     await sleep(500); // the ring follows a control that settles
     const s = await look(p);
     if (!s) break;
     n++;
+    s.toast = await p.ev(`const t=document.getElementById('toast');return t&&t.getClientRects().length&&getComputedStyle(t).opacity!=='0'?t.textContent.trim():''`);
+    s.bad = await p.ev(`const b=window.__f22bad||[];window.__f22bad=[];return b`);
+    check(!s.toast.includes(nl['tourmock.blocked']), `${label} ${w} ${s.step}: no "Niet in de rondleiding" error on the step`, [s.toast, s.bad]);
     console.log('STEP ' + JSON.stringify({ label, w, ...s }));
     if (shots) appendFileSync(`${shots}/echt-steps.jsonl`, JSON.stringify({ label, w, ...s }) + '\n');
     check(s.ring && s.real && !s.inOwn, `${label} ${w} ${s.step} (${s.title}): the ring stands on the real page (${s.hit} in ${s.view || 'shell'})`, s);
