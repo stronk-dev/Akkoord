@@ -108,14 +108,19 @@ try {
   check(await A.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.indexOf('[Brug]')>b.indexOf('[Refrein]')`, 8000), 'Ongedaan maken puts it back, saved');
 
   // ---- Row 27: Automatisch on the status gets an undo ----
-  check((await call(A, 'PATCH', `/api/songs/${id}`, { status: 'oefenen' })).status === 200, 'setup: Oefenen chosen by hand');
   await A.go(`/liedjes/${id}`);
   await A.until(`return document.querySelectorAll('#pages .ak-c').length>=6`);
   await A.click('#sState');
-  check(await A.until(`const b=[...document.querySelectorAll('.ctx button, .pop button')].find(b=>b.textContent.includes('Automatisch'));if(b){b.click();return true}`), 'status menu: Automatisch');
+  await A.until(`return !!document.querySelector('.pop [role=menuitemradio]')`);
+  await A.ev(`[...document.querySelectorAll('.pop [role=menuitemradio],.pop [role=menuitem]')].find(b=>/^Oefenen/.test(b.textContent)).click()`);
+  check(await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.status==='oefenen'`), 'setup: Oefenen chosen by hand');
+  await sleep(300);
+  await A.ev(`document.getElementById('toast').hidden=true`);
+  await A.click('#sState');
+  check(await A.until(`const a=document.querySelector('.pop [data-a=status-auto]');if(a){a.click();return true}`), 'status menu: Weer vanzelf laten gaan');
   check(await A.until(`return /voor de band\\./.test(document.getElementById('toast').textContent) && !!document.querySelector('#toast .undo')`), 'Automatisch: the shared toast with Ongedaan maken', await toastText(A));
   await undo(A);
-  check(await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.status==='oefenen'&&d.status_from?.by`), 'Ongedaan maken: Oefenen by hand again', (await doc(A, id))?.status_from);
+  check(await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.status==='oefenen'&&d.status_from?.kind==='manual'`), 'Ongedaan maken: Oefenen by hand again', (await doc(A, id))?.status_from);
 
   // ---- Row 9: Gegevens with makers ----
   await A.go(`/liedjes/${id}`);
