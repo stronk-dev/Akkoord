@@ -10,6 +10,7 @@
 import { api, esc, toast, mascot, copy, actToast, $ } from './core.ts';
 import { icon } from './icons.ts';
 import { t as tr } from './i18n.ts';
+import { bindDateWords } from './datewords.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, eveningDay, euro, type EveningCard } from './afspraken.ts';
 import { solve } from './pow.ts';
 import { inOrder, overlaps, rowName, stateText, dmText, openText, tasksInOrder, uitloopOpen, nowRow, shifted, type Programme, type Slot, type Task } from './programmaplan.ts';
@@ -72,6 +73,7 @@ export const PROG_CSS = `
 .prlog{font-size:13px;color:var(--mut);margin:0;padding-left:18px}
 .prwrap .danger{color:light-dark(#a11e18,#ff9789);border-color:currentColor}
 @media(max-width:700px){.prwrap{padding:8px}.prhead{grid-template-columns:max-content minmax(0,1fr)}.prhead .prst{grid-column:2;justify-self:start}}
+.avwords{grid-column:1/-1;display:block;color:var(--mut);min-height:1.3em}
 ${CARD_CSS}`;
 let styled = false;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -104,9 +106,10 @@ export async function drawProgrammeForm(root: HTMLElement, code: string, done: (
     <p>${tr('prog.makeLead')}</p>
     <form id="avForm" autocomplete="on">
       <fieldset><legend>${tr('firstcard.when')}</legend>
-        <div class="avgrid"><label for="avDay">${tr('setlist.date')}</label><input id="avDay" name="day" type="date" min="${min}" required>
+        <div class="avgrid"><label for="avDay">${tr('setlist.date')}</label><input id="avDay" name="day" type="date" min="${min}" required aria-describedby="avDayWords">
           <label for="avStart">${tr('live.from')}</label><input id="avStart" name="start" type="time" value="14:00" required>
-          <label for="avEnd">${tr('firstday.end')}</label><input id="avEnd" name="end" type="time" value="18:00" required></div>
+          <label for="avEnd">${tr('firstday.end')}</label><input id="avEnd" name="end" type="time" value="18:00" required>
+          <span class="small avwords" id="avDayWords"></span></div>
       </fieldset>
       <fieldset><legend>${tr('tabsheet.where')}</legend>
         <label for="avPlace">${tr('uiAgenda.naamVanDePlekHet')}</label><input id="avPlace" name="place" maxlength="80">
@@ -139,6 +142,7 @@ export async function drawProgrammeForm(root: HTMLElement, code: string, done: (
   root.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(b => b.onclick = () => { slots.value = String(Math.min(max, Math.max(1, (+slots.value || 1) + +b.dataset.step!))) });
   $('prBack').onclick = back;
   $<HTMLFormElement>('avForm').onsubmit = e => { e.preventDefault(); void sendForm(code, done) };
+  bindDateWords($<HTMLInputElement>('avDay'), $('avDayWords'));
 }
 
 async function sendForm(code: string, done: (code: string) => void, retry = true) {
@@ -294,6 +298,7 @@ export async function drawProgramme(root: HTMLElement, key: ProgKey, head = '', 
   };
   root.querySelector('#prCommLink')?.addEventListener('click', () => void linkBox('commissie'));
   const ny = root.querySelector<HTMLFormElement>('#prNextYear');
+  bindDateWords(ny?.querySelector<HTMLInputElement>('input') ?? null, root.querySelector<HTMLElement>('#prNextWords'));
   if (ny) ny.onsubmit = async e => {
     e.preventDefault();
     const day = ny.querySelector<HTMLInputElement>('input')!.value;
@@ -457,7 +462,7 @@ function moreHtml(v: View): string {
       <div class="prrow"><button>${tr('firstcard.save')}</button></div></form>
     ${v.owner ? `<div class="predit"><b>${tr('prog.commH')}</b><p class="small">${tr('prog.commLead')}</p>
       ${comm && panel === 'commissie' ? linkPanel('commissie', comm) : `<div class="prrow"><button type="button" id="prCommLink">${icon('link')} ${tr(comm ? 'prog.commShow' : 'prog.commMake')}</button></div>`}</div>` : ''}
-    <form class="predit" id="prNextYear"><b>${tr('prog.nextH')}</b><p class="small">${tr('prog.nextLead')}</p><div class="prrow"><input type="date" aria-label="${esc(tr('setlist.date'))}" required><button>${tr('prog.nextMake')}</button></div></form>
+    <form class="predit" id="prNextYear"><b>${tr('prog.nextH')}</b><p class="small">${tr('prog.nextLead')}</p><div class="prrow"><input type="date" aria-label="${esc(tr('setlist.date'))}" aria-describedby="prNextWords" required><button>${tr('prog.nextMake')}</button></div><span class="small avwords" id="prNextWords"></span></form>
   </details>`;
 }
 
