@@ -13,8 +13,8 @@ async function shot(p,sel,name){
    if(name==='objection'&&w===390)check(await p.ev(`const reply=document.querySelector('#inspB .cvf textarea').getBoundingClientRect(),
      toast=document.querySelector('#toast').getBoundingClientRect();
      return reply.height>0&&reply.top>=0&&reply.bottom<=innerHeight+1&&(!toast.height||toast.bottom<=reply.top||toast.top>=reply.bottom)`),
-     'phone reply is visible without an overlapping toast', await p.ev(`const q=s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [s,Math.round(r.top),Math.round(r.bottom),c.position,c.overflowY,e.scrollHeight,e.clientHeight,e.scrollTop]};
-       return {vh:innerHeight,vv:visualViewport?.height,toast:q('#toast'),ta:q('#inspB .cvf textarea'),box:q('#inspB .cvf .cvbox'),form:q('#inspB .cvf'),insp:q('#insp'),inspB:q('#inspB'),doc:[document.scrollingElement.scrollTop,document.scrollingElement.scrollHeight]}`));
+     'phone reply is visible without an overlapping toast', await p.ev(`const b=s=>{const e=document.querySelector(s);if(!e)return '-';const r=e.getBoundingClientRect();return Math.round(r.top)+'/'+Math.round(r.bottom)};
+       return [innerHeight,'ta',b('#inspB .cvf textarea'),'dock',b('#inspB .cvdock'),'form',b('#inspB .cvf'),'inspB',b('#inspB'),'insp',b('#insp'),'st',document.getElementById('inspB')?.scrollTop,document.getElementById('inspB')?.scrollHeight,document.getElementById('inspB')?.clientHeight].join(' ')`));
    if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/consent-'+name+'-'+w+'.png');
  }
 }
