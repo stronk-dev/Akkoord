@@ -546,8 +546,8 @@ try {
   await B.until(`return document.getElementById('rCl')&&${au}.readyState>=1`);
   await B.ev(`${au}.currentTime=30`);
   await B.ev(key('c'));
-  check(await B.until(`return document.querySelector('#rCms .rcf textarea')`), 'C opens a comment at the playhead');
-  await B.ev(`const t=document.querySelector('#rCms .rcf textarea');t.value='Hier gaat de overgang mis';document.querySelector('#rCms .rcf [type=submit]').click()`);
+  check(await B.until(`return document.querySelector('#rCf .rcf textarea')`), 'C opens a comment at the playhead, under the strip (S76)');
+  await B.ev(`const t=document.querySelector('#rCf .rcf textarea');t.value='Hier gaat de overgang mis';document.querySelector('#rCf .rcf [type=submit]').click()`);
   const cms = await B.until(`const r=await (await fetch('/api/recordings/${id}/comments')).json();return r.length===1&&r`);
   check(cms && Math.abs(cms[0].at - 30) < 0.5 && cms[0].name === 'Bas', 'comment stored at the playhead', cms);
   check(await B.until(`return document.querySelectorAll('#rCl .rcm').length===1&&document.querySelector('#rCl .rcm .av')`), 'comment shown as an avatar on the waveform');
@@ -568,8 +568,8 @@ try {
   check(await B.until(`const r=await (await fetch('/api/recordings/${id}/comments')).json();return r.length===2&&r[1].parent===r[0].id`), 'reply');
   // The lane: click an empty spot to comment there.
   await B.ev(`const l=document.getElementById('rCl'),r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width*0.9,clientY:r.top+10}))`);
-  check(await B.until(`return document.querySelector('#rCms > .rcf .rtime')?.textContent`) , 'clicking the lane opens a comment at that moment', await B.ev(`return document.querySelector('#rCms > .rcf .rtime')?.textContent`));
-  await B.click('#rCms [data-a=cmcancel]');
+  check(await B.until(`return document.querySelector('#rCf > .rcf .rtime')?.textContent`) , 'clicking the lane opens a comment at that moment, under the strip (S76)', await B.ev(`return document.querySelector('#rCf > .rcf .rtime')?.textContent`));
+  await B.click('#rCf [data-a=cmcancel]');
   // Member feedback (16 Dec): the "Alleen op tijd" filter belongs to one recording. It shows only with both kinds of
   // comments and is off again on the next recording, even after it was switched on here.
   const generalComment = async text => {
