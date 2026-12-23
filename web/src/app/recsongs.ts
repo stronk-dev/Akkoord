@@ -156,7 +156,7 @@ export function draftsHtml(ds: OvDraft[], open = false): string {
       <span class="rs-la"><a class="btn sm" href="${href}" data-draft="${d.id}">${icon(d.state === 'uploading' ? 'upload' : 'pencil')} ${uiText('uiOpnames.draftGo')}</a></span>
     </div>`;
   }).join('');
-  return `<details class="rs-sec rs-drafts" id="rsDrafts"${open ? ' open' : ''}><summary class="rs-h">${icon('pencil')} ${uiText('uiLiedjes.verderWerken')} <span class="rs-n">${ds.length}</span></summary>
+  return `<details class="rs-sec rs-drafts" id="rsDrafts"${open ? ' open' : ''}><summary class="rs-h">${icon('pencil')} ${uiText('uiLiedjes.verderWerken')} <span class="rs-n">${ds.length}</span>${icon('down')}</summary>
     <p class="small rs-lnote">${uiText('uiOpnames.draftNote')}</p>${rows}</details>`;
 }
 /** Archief (n): folded at the foot of Liedjes; open, the nights (null: still loading) with who archived them and Terughalen. */
@@ -233,8 +233,7 @@ export function observeSongLines(el: HTMLElement, ov: Overview, q: string, phone
 
 export const RECSONGS_CSS = `
 .rs-drafts>summary{cursor:pointer;list-style:none;min-height:36px}.rs-drafts>summary::-webkit-details-marker{display:none}
-.rs-drafts>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg) translate(-2px,-2px);transition:transform .16s ease}
-.rs-drafts[open]>summary::after{transform:rotate(225deg)}
+.rs-drafts>summary>.ic:last-child{margin-left:auto;color:var(--mut);transition:transform .16s ease}.rs-drafts[open]>summary>.ic:last-child{transform:rotate(180deg)}
 .rs-n{font-weight:400;color:var(--mut)}
 .rs-archive .rs-lnote::first-letter{text-transform:uppercase}
 .rs-xrow .rs-la .btn.sm,.rs-xrow .rs-la .sm{min-height:36px}
