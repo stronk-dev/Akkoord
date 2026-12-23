@@ -49,6 +49,7 @@ export interface KantHost {
 const CSS = `
 #kantPlus{position:fixed;z-index:40;display:flex;align-items:center;gap:4px;height:26px;padding:0 9px;border:1px dashed #2f5fa7aa;border-radius:13px;background:var(--bg,#fff);color:#2f5fa7;font:500 12.5px/1 Inter,system-ui,sans-serif;cursor:pointer;opacity:.85;touch-action:none;white-space:nowrap}
 #kantPlus:hover,#kantPlus:focus-visible{opacity:1;border-style:solid}
+#kantPlus.lone{padding:0;justify-content:center}#kantPlus.lone span{display:none}
 #kantPlus svg,#lineFix svg{width:14px;height:14px}
 #lineFix,#kantPlus.paired{position:fixed;z-index:40;display:flex;align-items:center;gap:4px;min-height:44px;padding:0 10px;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 2px 8px #0002;color:var(--ink);font:600 13px/1 Inter,system-ui,sans-serif;opacity:1}
 #pages .ak-ksel{background:#2f5fa71a;box-shadow:inset 3px 0 #2f5fa7}
@@ -72,6 +73,16 @@ const CSS = `
 `;
 
 /** Sheet line elements by their start row: data-r (a line), data-ln (a chord line over its lyric). */
+/** Where a section's notes are drawn: the words of a margin note (not its
+ *  empty box), a pencil or chip, an own note's words or marker. */
+function noteRects(b: HTMLElement): DOMRect[] {
+  return [...inkRects(b, '.ak-kt,.ak-ko'), ...[...b.querySelectorAll<HTMLElement>('.ak-kd,.ak-kc,.ak-kom')].map(e => e.getBoundingClientRect())];
+}
+function inkRects(b: HTMLElement, sel: string): DOMRect[] {
+  const g = document.createRange();
+  return [...b.querySelectorAll<HTMLElement>(sel)].flatMap(e => { g.selectNodeContents(e); return [...g.getClientRects()] }).filter(r => r.width > 0 && r.height > 0);
+}
+const meets = (x: number, y: number, w: number, h: number, r: DOMRect) => x + w > r.left + 1 && x < r.right - 1 && y + h > r.top + 1 && y < r.bottom - 1;
 function lineRow(el: Element | null): number | undefined {
   const d = el?.closest<HTMLElement>('.ak-b > div');
   if (!d) return undefined;
@@ -256,13 +267,14 @@ export function bindKant(h: KantHost) {
   let at: number | null = null, hideT = 0;
   function hidePlus() {
     plus.hidden=fix.hidden=true;at=null;fix.onclick=null;
-    plus.classList.remove('paired');
+    plus.classList.remove('paired','lone');plus.removeAttribute('aria-label');plus.style.width='';
   }
   const place = (el: HTMLElement, row: number, tapped=false) => {
     if (sel || h.lock()) return;
     if(!tapped&&!fix.hidden)return;
     const pair=tapped&&h.canFix()&&el.matches('.ak-ly,.ak-cl');
     plus.classList.toggle('paired',pair); fix.hidden=!pair;
+    plus.classList.remove('lone'); plus.removeAttribute('aria-label'); plus.style.width = '';
     const b = el.closest<HTMLElement>('.ak-b'), page = el.closest<HTMLElement>('.ak-page');
     if (!b || !page) return;
     const br = b.getBoundingClientRect(), er = el.getBoundingClientRect(), pr = page.getBoundingClientRect();
@@ -288,10 +300,32 @@ export function bindKant(h: KantHost) {
     }
     // In the margin when there is one, else just past the column (inside the page).
     const margin = b.classList.contains('ak-km');
-    let x = margin ? br.right - w - 2 : br.right + 6;
-    if (x + w > pr.right - 2) x = Math.max(br.left, pr.right - w - 4);
-    plus.style.left = `${Math.round(x)}px`;
-    plus.style.top = `${Math.round(er.top + Math.max(0, (Math.min(er.height, 40) - hgt) / 2))}px`;
+    const spot = (w: number, hgt: number) => {
+      let x = margin ? br.right - w - 2 : br.right + 6;
+      if (x + w > pr.right - 2) x = Math.max(br.left, pr.right - w - 4);
+      return { x, y: er.top + Math.max(0, (Math.min(er.height, 40) - hgt) / 2) };
+    };
+    let p = spot(w, hgt);
+    // A note already beside the line (its words, its pencil, an own note's
+    // marker) stays readable and tappable: the button folds to a round "+" in
+    // a free spot level with the line, after the note's words or before its
+    // pencil (else just under the note), never over the line's own chords and words (S71).
+    const notes = noteRects(b);
+    if (notes.some(n => meets(p.x, p.y, w, hgt, n))) {
+      plus.classList.add('lone'); plus.setAttribute('aria-label', uiText('uiLiedjes.kanttekening'));
+      plus.style.width = ''; const s = plus.offsetHeight; plus.style.width = `${s}px`;
+      const words = inkRects(b, ':scope>.ak-cl,:scope>.ak-ly,:scope>.ak-sh');
+      const free = (x: number, y: number) => x >= pr.left + 2 && x + s <= pr.right - 2 && ![...notes, ...words].some(n => meets(x, y, s, s, n));
+      const level = spot(s, s), y = level.y;
+      const beside = notes.filter(n => n.bottom > y - 2 && n.top < y + s + 2);
+      const tries = [level, ...beside.map(n => ({ x: n.right + 6, y })), { x: Math.min(...beside.map(n => n.left)) - s - 6, y },
+        { x: level.x, y: Math.max(...beside.map(n => n.bottom)) + 4 }];
+      const ok = tries.find(t => free(t.x, t.y));
+      if (!ok) { hidePlus(); return }
+      p = ok;
+    }
+    plus.style.left = `${Math.round(p.x)}px`;
+    plus.style.top = `${Math.round(p.y)}px`;
     if (covered()) { hidePlus(); return }
     clearTimeout(hideT);
   };
