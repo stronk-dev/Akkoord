@@ -525,7 +525,7 @@ func (s *server) sendForm(w http.ResponseWriter, r *http.Request, x *lessonSend,
 	sb.WriteString(`<p class="hint">` + x.e(t.T("pub.ls.fileHint")) + `</p>`)
 	sb.WriteString(`<button type="submit">` + x.e(t.T("pub.ls.send")) + `</button></form>`)
 	sb.WriteString(`<p class="hint">` + x.e(t.T("pub.ls.onlyTeacher", "name", x.pupil.Label)) + `</p>`)
-	sb.WriteString(`<p class="links"><a href="` + x.e(x.base+"/jij/"+x.rcpt) + `">` + x.e(t.T("pub.ls.mine")) + `</a> · <a href="` + x.e(x.base) + `">` + x.e(t.T("pub.ls.back")) + `</a></p>`)
+	sb.WriteString(`<p class="links"><a href="` + x.e(x.base+"/jij/"+x.rcpt) + `">` + x.e(t.T("pub.ls.mine")) + `</a><a href="` + x.e(x.base) + `">` + x.e(t.T("pub.ls.back")) + `</a></p>`)
 	x.page(w, code, t.T("pub.ls.title"), sb.String())
 }
 
@@ -791,7 +791,7 @@ func (s *server) lessonReceipt(w http.ResponseWriter, r *http.Request) {
 	if open {
 		sb.WriteString(`<p><a class="btn" href="` + e(x.base) + `/stuur">` + e(t.T("pub.ls.another")) + `</a></p>`)
 	}
-	sb.WriteString(`<p class="links"><a href="` + e(x.base+"/jij/"+x.rcpt) + `/intrekken">` + e(t.T("pub.ls.withdraw")) + `</a> · <a href="` + e(x.base) + `">` + e(t.T("pub.ls.back")) + `</a></p>`)
+	sb.WriteString(`<p class="links"><a href="` + e(x.base+"/jij/"+x.rcpt) + `/intrekken">` + e(t.T("pub.ls.withdraw")) + `</a><a href="` + e(x.base) + `">` + e(t.T("pub.ls.back")) + `</a></p>`)
 	x.page(w, http.StatusOK, t.T("pub.ls.mineOf", "name", x.pupil.Label), sb.String())
 }
 
@@ -901,7 +901,7 @@ fieldset{border:0;padding:0;margin:6px 0 0;display:grid;gap:4px}legend{font-weig
 .opt,.tick{font-weight:500;display:flex;gap:10px;align-items:center;min-height:44px}.tick{align-items:flex-start;padding-top:10px}.opt input,.tick input{width:22px;height:22px;flex:none;margin:0}
 button,.btn{font:700 16px Inter,system-ui,sans-serif;min-height:48px;border-radius:10px;border:0;background:var(--ink);color:var(--bg);padding:0 18px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 button.alt{background:transparent;color:var(--ink);border:1px solid var(--line);min-height:44px;font-size:14px}button.danger{background:var(--err);color:#fff}
-.facts{margin:0;padding-left:20px;display:grid;gap:6px}.links{margin:16px 0}.links a,.card a{display:inline-flex;align-items:center;min-height:44px}
+.facts{margin:0;padding-left:20px;display:grid;gap:6px}.links{margin:16px 0;display:flex;flex-wrap:wrap;gap:0 24px}.links a,.card a{display:inline-flex;align-items:center;min-height:44px}
 .err{background:var(--errbg);color:var(--err);border-radius:10px;padding:10px 12px;font-weight:650}
 .ok{background:var(--okbg);color:var(--ok);border-radius:10px;padding:10px 12px;margin:0 0 14px}.ok p{margin:4px 0 0}
 .task{font-weight:700;margin:0 0 10px}.takes{list-style:none;padding:0;margin:14px 0;display:grid;gap:12px}

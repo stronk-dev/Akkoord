@@ -61,6 +61,7 @@ try {
   const task = await O.ev(`const a=document.querySelector('#oefenen .task a.send');return a?{t:a.textContent,h:a.getAttribute('href')}:null`);
   check(task?.t === 'Stuur je opname' && task.h.endsWith('/stuur?taak=1'), 'the assignment carries Stuur je opname', task);
   check(/Alleen je docent hoort hem/.test(await O.ev(`return document.getElementById('stuur')?.innerText||''`)), 'the page block says only the teacher hears it');
+  await O.ev(`document.getElementById('stuur').scrollIntoView()`); await shots('lesbrief'); await O.ev(`scrollTo(0,0)`);
   await O.ev(`document.querySelector('#oefenen .task a.send').click()`); await sleep(800);
 
   // ---------- first time on this device: name and age ----------
@@ -109,10 +110,14 @@ try {
   await nav(receipt);
   const answered = await O.ev(`return document.querySelector('.remarks')?.innerText||''`);
   check(/0:01\s+hier sneller/.test(answered), 'Jouw opnames shows the teacher\'s remark at its time', answered);
-  check(await O.ev(`const a=document.querySelector('.take audio');const r=await fetch(a.getAttribute('src'));const t=await r.text();return r.status===200&&!t.includes('Kerkstraat')`), 'her take plays for her, also without the tag');
+  // The page allows no fetch (its CSP connects nowhere): the audio address is fetched from here.
+  const src = await O.ev(`return document.querySelector('.take audio')?.getAttribute('src')`);
+  const mine = src ? await fetch(BASE + src) : null, body = mine ? Buffer.from(await mine.arrayBuffer()) : Buffer.alloc(0);
+  check(mine?.status === 200 && body.length > 1000 && !body.includes('Kerkstraat'), 'her take plays for her, also without the tag', [src, mine?.status, body.length]);
   await shots('reactie');
   await nav(link.path);
   check(/Jouw opnames\s+1 opname · 1 met een reactie/.test(await O.ev(`return document.getElementById('stuur')?.innerText||''`)), 'the lesbrief says 1 met een reactie on her own device');
+  await O.ev(`document.getElementById('stuur').scrollIntoView()`); await shots('lesbrief-jouw');
   const other = await newPage(BASE);
   await other.send('Page.navigate', { url: BASE + link.path }); await sleep(700);
   check(!/Jouw opnames|Mila/.test(await other.ev(`return document.body.innerText`)), 'another device sees nothing of her');
