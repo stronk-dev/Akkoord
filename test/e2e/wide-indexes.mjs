@@ -13,7 +13,7 @@ const pages = [
   ['pleinen', '/scene/pleinen', '#plAll [data-plein]', '#plAll', '.grow a', '#plNew'],
   ['agenda', '/scene/spelen', '#scList [data-item]', '#scList>p, #scList>#scFirst', 'a[data-ev]', '#scAgenda select, #scPeriods button'],
   ['komend', '/agenda', '#agList .agrow', '#agNone', '.aganswer', '.agconf'],
-  ['maand', '/planner', '#plGrid .pday', '', '.dn', '#plHead button'],
+  ['maand', '/planner', '#plGrid .pday', '', '.pday', '#plHead button'],
   ['geweest', '/agenda/geweest', '#snPast a.snLine', '#snStatus:not(:empty)', 'a.snLine', '#snForm input, #snForm button'],
 ];
 
