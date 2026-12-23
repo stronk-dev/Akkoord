@@ -1,4 +1,5 @@
 import { locale, tn } from './i18n.ts';
+import { consentLine } from './lesbrief.ts';
 import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { showGone, goneLine, isGone } from './gone.ts';
@@ -113,8 +114,13 @@ function verTag(song: number | undefined, v: number | undefined): string {
 }
 interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State; probed?: boolean }
 interface Job extends Work { recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'rlow' | 'short' | 'chapter' | 'publish' | 'parts' | 'align' | 'align-vocal'; error?: string }
+/** A pupil's take through a lesbrief, as its teacher's take page shows it (S98 P5). */
+export interface PupilHead { pupil: number; label: string; n: number; task?: number; task_title?: string; delete_at: number; created_at: number;
+  age?: string; consent_by?: string; consent_at?: number; ref?: string; setlist?: number; blocked?: boolean }
 export interface Rec {
   channels?:number; continuation_of?:number;
+  /** A pupil's take (S98): its teacher alone hears it; pupil_take is its head. */
+  pupil?: boolean; pupil_take?: PupilHead;
   id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;
   uploader: number; uploaded_by: string; ext: string; type: string; size: number; received: number; state: State; duration: number;
   chapters: RChapter[]; skips: Span[]; peaks?: number[]; rev: number; created_at: number; updated_at: number; short?: Short | null;
@@ -1221,6 +1227,7 @@ const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l &&
  * - a recording shared whole with the band: the player with its chapters.
  */
 function playerHtml(r: Rec) {
+  if (r.pupil) return pupilHtml(r);
   const t = now();
   const setLabel = r.setlist ? `<a href="/setlijsten/${r.setlist}">${esc(r.setlist_name || 'setlijst')}</a>` : '';
   const meta = [fmtDay(r.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), PARTS[r.part]?.toLowerCase(),
@@ -1324,6 +1331,37 @@ function playerHtml(r: Rec) {
     <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
 }
 /**
+ * A pupil's take (S98 P5): the teacher listens and answers. The head names the pupil, the assignment,
+ * the consent and when it goes; the comment bar says the pupil sees it. Nothing that would make it the
+ * band's: no share, publish, Naar de band, Partijen, rating, markers or Bewerken (the server refuses them).
+ */
+function pupilHtml(r: Rec) {
+  const p = r.pupil_take, playingHere = mine() && P.isPlaying(), loop = mine() ? P.currentLoop() : null;
+  const sent = new Date((p?.created_at ?? r.created_at) * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+  const gone = p ? new Date(p.delete_at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '';
+  const task = p?.task_title || (p?.task ? uiText('lbinbox.task', { n: p.task }) : uiText('lbinbox.free'));
+  const meta = [task, sent, p ? consentLine(p) : '', r.duration ? clock(r.duration) : ''].filter(Boolean);
+  const back = p?.setlist ? `<a class="btn sm" href="/setlijsten/${p.setlist}?lesbrief=1">${icon('list')} ${uiText('lbinbox.back')}</a>` : '';
+  const wave = `<div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="${uiAttribute('uiOpnames.golfvorm')} ${waveHint}"></canvas>
+      <div class="rclw"><div class="rcl" id="rCl"></div>${laneOverlayHtml()}</div><div id="rCf">${composerHtml()}</div></div>`;
+  return `
+    <div class="rhead rpupil">
+      <div class="rc-badge"></div>
+      <h2><span>${esc(p?.label || uiText('lbinbox.pupil'))}</span> <span class="rbadge own">${icon('lock')} ${uiText('lbinbox.pupilTake')}</span></h2>
+      <p class="small">${meta.map(m => esc(m)).join(' · ')}</p>
+      <p class="rnote small">${icon('eye')} ${uiText('lbinbox.only')}${gone ? ` ${esc(uiText('lbinbox.goneOn', { day: gone }))}` : ''}</p>
+    </div>${wave}${transHtml(r, playingHere, loop, shortOf(r), true)}<div class="rhead rhead-after">
+      <div class="row rbar">${back}
+        <button data-a="del">${icon('x')} ${uiText('lbinbox.erase')}</button>
+        ${p ? `<button data-a="pupilerase">${esc(uiText('lbinbox.erasePupil', { name: p.label }))}</button>${p.blocked ? `<span class="small">${uiText('lbinbox.blocked')}</span>` : `<button data-a="pupilblock">${uiText('lbinbox.block')}</button>`}` : ''}
+        <span class="small" id="rState"></span>
+      </div>
+      <div class="small" id="rJobs">${jobsHtml(r)}</div>
+      <p class="small" id="rAnTxt"></p>
+    </div>
+    <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
+}
+/**
  * The player's ⋯ (S54): what a band member rarely needs while practising. The click over the take,
  * and Alles afspelen (also the talk the editor skips) when the recording has skips or a condensed version.
  */
@@ -1335,7 +1373,7 @@ function playerMenu(b: HTMLElement, r: Rec) {
   menu(b, items, uiText('uiOpnames.meerBijHetAfspelen'), 'end');
 }
 /** The transport under the waveform: play, time, speed, loop, markers, volume; the click and Alles afspelen in its ⋯ (S54). */
-function transHtml(r: Rec, playingHere: boolean, loop: ReturnType<typeof P.currentLoop>, sh: ReturnType<typeof shortOf>) {
+function transHtml(r: Rec, playingHere: boolean, loop: ReturnType<typeof P.currentLoop>, sh: ReturnType<typeof shortOf>, pupil = false) {
   const t = now();
   return `
     <div class="rtrans" data-lv-scope>
@@ -1346,10 +1384,10 @@ function transHtml(r: Rec, playingHere: boolean, loop: ReturnType<typeof P.curre
       ${speedPicker('rSpeed',P.recordingSpeed())} ${pitchSlot(r.id)}
       ${volHtml({ id: 'rVol' })}
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="${uiAttribute('uiOpnames.herhalenRHetHoofdstukDat')}">${repeatLabel(loop)}</button>
-      <button class="sm" data-a="mark" data-tip="${uiAttribute('uiOpnames.markeringOpDeAfspeelpositieBv')}">${icon('flag')} ${uiText('uiOpnames.markering')}</button>
+      ${pupil ? '' : `<button class="sm" data-a="mark" data-tip="${uiAttribute('uiOpnames.markeringOpDeAfspeelpositieBv')}">${icon('flag')} ${uiText('uiOpnames.markering')}</button>`}
       <button class="sm" data-a="cmnew" aria-label="${uiAttribute('uiOpnames.opmerkingBijDeAfspeelpositie')}" data-tip="${uiAttribute('uiOpnames.opmerkingBijDeAfspeelpositieC')}">${icon('chat')}</button>
       <button class="sm" data-a="pmore" aria-haspopup="menu" aria-label="${uiAttribute('uiOpnames.meerBijHetAfspelen')}" data-tip="${uiAttribute('uiOpnames.meerBijHetAfspelenTip')}">${icon('dots')}</button>
-      ${r.state !== 'uploading' ? partsSlot(r.id, 'rParts') : ''}
+      ${r.state !== 'uploading' && !pupil ? partsSlot(r.id, 'rParts') : ''}
     </div>`;
 }
 /** A source's summary: what was published from it and the room it takes (the editor has the details). */
@@ -2374,6 +2412,20 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'unpublish': c.state = 'draft'; queueSave(); drawMain(); break;
     case 'del': arm(b, c.state === 'uploading' ? uiText('uiOpnames.echtWeggooien') : c.published?.length ? uiText('uiOpnames.bronWissenDeGepubliceerdeNummers') : uiText('setlist.really'), () => withRecorderLock(c.id, () => deleteRec(c))); break;
     case 'srcdel': await withRecorderLock(c.id, () => processRecording(c)); break;
+    case 'pupilerase': case 'pupilblock': {
+      // Alles van deze leerling wissen / Dit apparaat blokkeren (S98 P5): the link's own routes.
+      const p = c.pupil_take, erase = a === 'pupilerase';
+      if (!p?.setlist || !p.ref) break;
+      arm(b, erase ? uiText('lbinbox.erasePupilSure', { name: p.label }) : uiText('lbinbox.blockSure'), async () => {
+        const url = `/api/setlists/${p.setlist}/lesbrief/${encodeURIComponent(p.ref!)}/inbox/pupils/${p.pupil}${erase ? '' : '/block'}`;
+        const d = await api(erase ? 'DELETE' : 'POST', url);
+        if (!d.ok && d.status !== 404) { toast(uiText('lbinbox.failed')); return }
+        toast(erase ? uiText('lbinbox.erased', { name: p.label }) : uiText('lbinbox.blockedToast'), 4000, 'nod');
+        if (erase) { nav(`/setlijsten/${p.setlist}?lesbrief=1`); return }
+        p.blocked = true; drawMain();
+      });
+      break;
+    }
     case 'edpub': await publishSelection(c); break;
     case 'pubupd': await publishSelection(c, false); break;
     case 'release': if (await releaseTake(c)) drawMain(); break;
@@ -3719,7 +3771,7 @@ export function initRecordings() {
       repeat.innerHTML = repeatLabel(loop);
     }
   });
-  initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur,
+  initComments({ recId: () => cur?.id ?? 0, pupil: () => !!cur?.pupil, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur,
     // A stretch comment repeats until stopped (S82, "Herhalen tot je stopt"): the player's own loop, drawn on the waveform.
     loop: r => {
       if (!r) { if (mine()) { P.setLoop(null); P.pause() } tickUI(); return }

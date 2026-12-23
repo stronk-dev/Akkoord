@@ -728,6 +728,10 @@ func (s *server) adminHealth(w http.ResponseWriter, r *http.Request) {
 		"open_problems": s.st.OpenProblems(ctx), "ffmpeg": s.ffEnabled(),
 		"version_check": s.versionView(ctx),
 	}
+	// Pupil takes through lesbrieven (S98): a count and bytes, never a file, label or band.
+	if n, bytes, err := s.st.PupilTakeTotals(ctx); err == nil {
+		health["pupil_takes"] = map[string]any{"n": n, "bytes": bytes}
+	}
 	if s.stems != nil {
 		health["stems"], health["stems_worker"] = s.stems.observation(s)
 		totals, err := s.st.PartsQueue(ctx)

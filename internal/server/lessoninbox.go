@@ -203,10 +203,15 @@ func (s *server) getLessonInbox(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	takes, err := s.st.LinkPupilTakes(r.Context(), member(r).Workspace.ID, b.Ref)
+	ws := member(r).Workspace.ID
+	takes, err := s.st.LinkPupilTakes(r.Context(), ws, b.Ref)
 	if err != nil {
 		serverErr(w, err)
 		return
+	}
+	var items []lessonItem
+	for i := range takes {
+		_, takes[i].TaskTitle = s.lessonTaskOf(r.Context(), ws, b, takes[i].Task, &items)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"on": b.InboxAt != 0, "takes": takes})
 }
@@ -335,15 +340,32 @@ func (x *lessonSend) nonceOK(r *http.Request) bool {
 
 // task: the assignment n of the practice list (1-based), its title for the page.
 func (s *server) lessonTask(ctx context.Context, x *lessonSend, n int) (int, string) {
-	if n <= 0 || n > len(x.b.Practice) {
+	return s.lessonTaskOf(ctx, x.ws.ID, x.b, n, nil)
+}
+
+// lessonTaskOf: assignment n of link b and its title; items, when not nil,
+// caches the setlist's items across calls.
+func (s *server) lessonTaskOf(ctx context.Context, ws int64, b store.LessonBrief, n int, cache *[]lessonItem) (int, string) {
+	if n <= 0 || n > len(b.Practice) {
 		return 0, ""
 	}
-	sl, err := s.st.Setlist(ctx, x.ws.ID, x.b.Setlist)
-	if err != nil {
-		return 0, ""
+	var items []lessonItem
+	if cache != nil && *cache != nil {
+		items = *cache
+	} else {
+		sl, err := s.st.Setlist(ctx, ws, b.Setlist)
+		if err != nil {
+			return 0, ""
+		}
+		items = s.lessonItems(ctx, ws, sl)
+		if items == nil {
+			items = []lessonItem{}
+		}
+		if cache != nil {
+			*cache = items
+		}
 	}
-	items := s.lessonItems(ctx, x.ws.ID, sl)
-	t := x.b.Practice[n-1]
+	t := b.Practice[n-1]
 	it := lessonTaskItem(t, items)
 	if it == nil {
 		return 0, ""
@@ -627,6 +649,9 @@ func (s *server) lessonSendTake(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, store.ErrPupilKept):
 			s.sendForm(w, r, x, task, t.T("pub.ls.kept"), http.StatusTooManyRequests)
 		case errors.Is(err, store.ErrInboxFull):
+			if errors.Is(err, store.ErrLinkFull) { // once to the maker; a blocked device makes none
+				s.st.LessonFullNotice(context.WithoutCancel(r.Context()), x.b.ByMember, x.b.Ref)
+			}
 			s.sendForm(w, r, x, task, t.T("pub.ls.full"), http.StatusTooManyRequests)
 		default:
 			serverErr(w, err)
@@ -665,6 +690,7 @@ func (s *server) lessonSendTake(w http.ResponseWriter, r *http.Request) {
 		s.sendForm(w, r, x, task, t.T("pub.ls.failed"), http.StatusInternalServerError)
 		return
 	}
+	s.st.LessonTakeNotice(context.WithoutCancel(r.Context()), x.b.ByMember, rec.ID) // the maker's bell (teacher only)
 	http.Redirect(w, r, x.base+"/jij/"+x.rcpt+"?verstuurd="+strconv.Itoa(n), http.StatusSeeOther)
 }
 
@@ -919,3 +945,20 @@ func (x *lessonSend) page(w http.ResponseWriter, code int, head, body string) {
 }
 
 func bytesReader(b []byte) io.Reader { return strings.NewReader(string(b)) }
+
+// pupilHead is a pupil's take as the teacher's take page shows it (S98 P5):
+// the label, the assignment, the consent, when it goes, and the link it
+// came through (back to Ingeleverd). Only for the take's uploader, who alone
+// reaches GET /api/recordings/{id} for it.
+func (s *server) pupilHead(ctx context.Context, ws int64, rec store.Recording) *store.PupilTake {
+	tk, ok := s.st.PupilTakeOf(ctx, rec.ID)
+	if !ok {
+		return nil
+	}
+	if tk.Setlist != 0 {
+		if b, err := s.lessonLink(ctx, ws, tk.Setlist, tk.Ref); err == nil {
+			_, tk.TaskTitle = s.lessonTaskOf(ctx, ws, b, tk.Task, nil)
+		}
+	}
+	return &tk
+}
