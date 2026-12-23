@@ -367,3 +367,105 @@ func TestDateRoundNoDeadline(t *testing.T) {
 		t.Fatalf("link 15 days after the last date = %d", code)
 	}
 }
+
+// S46: on a read-only band the group link and a personal link read (the
+// count, the marks) but take no answer: the page offers no answer buttons
+// and says why, and a tap (with or without script) is refused with that
+// reason and writes nothing. A band fenced for a move (V10) says it is
+// moving: a write there would be lost on the old server.
+func TestDateRoundLinkReadOnly(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Pauzeband")
+	jo := joined(t, ts, st, ws, "Jo")
+	noor := joined(t, ts, st, ws, "Noor")
+	joID, noorID := meID(jo), meID(noor)
+	a := dayAhead(6)
+	var r roundJSON
+	want(t, jo.do("POST", "/api/planner/rounds", map[string]any{"title": "Repetitie", "options": []map[string]string{{"day": a, "part": "avond"}}}, &r), 201)
+	want(t, jo.do("PUT", "/api/planner/availability", map[string]string{"day": a, "part": "avond", "answer": "kan"}, nil), 204)
+	id := strconv.FormatInt(r.ID, 10)
+	var pl struct{ Link string }
+	want(t, jo.do("POST", "/api/planner/rounds/"+id+"/personal", map[string]int64{"member": noorID}, &pl), 200)
+	optA := strconv.FormatInt(r.Options[0].ID, 10)
+	joS, noorS := strconv.FormatInt(joID, 10), strconv.FormatInt(noorID, 10)
+	answers := func() int {
+		var n int
+		st.DB.QueryRow(`SELECT COUNT(*) FROM availability WHERE day = ?`, a).Scan(&n)
+		return n
+	}
+	anon := newClient(t, ts.URL)
+
+	for _, c := range []struct {
+		name, why string
+		set       func()
+	}{
+		{"admin", "De band is alleen-lezen", func() {
+			if err := st.SetBandStatus(ctx, store.CLI, ws, store.BandStatus{State: store.BandReadonly, Reason: store.ReasonAdmin, Note: "Notitie PAUW"}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"plan", "De band is alleen-lezen", func() {
+			if err := st.SetBandStatus(ctx, store.CLI, ws, store.BandStatus{State: store.BandReadonly, Reason: store.ReasonPlan}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"move", "De band verhuist", func() {
+			st.DB.Exec(`UPDATE workspaces SET status = 'readonly', status_reason = 'move' WHERE id = ?`, ws)
+			if _, err := st.DB.Exec(`INSERT INTO band_moves(move, role, workspace_id, state, peer_origin) VALUES (?, 'source', ?, 'fenced', 'https://nieuw.example')`, strings.Repeat("b", 32), ws); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		c.set()
+		for _, link := range []string{r.Link, pl.Link} {
+			code, _, page := prikGet(t, anon, link)
+			want(t, code, 200)
+			if !strings.Contains(page, `id="prikPaused"`) || !strings.Contains(page, c.why) || !strings.Contains(page, "Invullen kan nu even niet") {
+				t.Fatalf("%s %s: the page does not say answering is paused (%q)", c.name, link, c.why)
+			}
+			if strings.Contains(page, `name="cel"`) || strings.Contains(page, "Tik op een vakje") {
+				t.Fatalf("%s %s: the page still offers answers", c.name, link)
+			}
+			if strings.Contains(page, "PAUW") {
+				t.Fatalf("%s: the admin's note reached the link page", c.name)
+			}
+			if !strings.Contains(page, "1 van 2 ingevuld") && !strings.Contains(page, "1 van 1 ingevuld") && !strings.Contains(page, "0 van 1 ingevuld") {
+				t.Fatalf("%s %s: the count is gone", c.name, link)
+			}
+		}
+		before := answers()
+		// Four taps per reason: a refused tap counts against the link's
+		// attempt limit (15 a minute, links.go) like any failed link request.
+		for _, tap := range []struct {
+			link, cel string
+			script    bool
+		}{{r.Link, joS + ":" + optA + ":misschien", false}, {pl.Link, noorS + ":" + optA + ":niet", false}, {r.Link, noorS + ":alles", true}, {pl.Link, noorS + ":" + optA + ":kan", true}} {
+			code, loc, page := prikForm(t, anon, tap.link, url.Values{"cel": {tap.cel}}, tap.script)
+			if code != http.StatusForbidden || loc != "" || !strings.Contains(page, c.why) || !strings.Contains(page, "Je antwoord is niet opgeslagen.") || strings.Contains(page, "Opgeslagen</p>") {
+				t.Fatalf("%s script=%v %s: tap answered %d %q", c.name, tap.script, tap.cel, code, loc)
+			}
+		}
+		if n := answers(); n != before {
+			t.Fatalf("%s: a tap wrote availability (%d → %d)", c.name, before, n)
+		}
+		var ans string
+		st.DB.QueryRow(`SELECT answer FROM availability WHERE member_id = ? AND day = ?`, joID, a).Scan(&ans)
+		if ans != "kan" {
+			t.Fatalf("%s: Jo's answer changed to %q", c.name, ans)
+		}
+		// Back to active for the next reason.
+		st.DB.Exec(`DELETE FROM band_moves`)
+		if err := st.SetBandStatus(ctx, store.CLI, ws, store.BandStatus{State: store.BandActive}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Active again: the link takes a tap.
+	code, _, page := prikGet(t, anon, r.Link)
+	want(t, code, 200)
+	if strings.Contains(page, `id="prikPaused"`) || !strings.Contains(page, `name="cel"`) {
+		t.Fatal("active again: the link page should offer answers")
+	}
+	code, _, _ = prikForm(t, anon, r.Link, url.Values{"cel": {noorS + ":" + optA + ":kan"}}, false)
+	want(t, code, http.StatusSeeOther)
+}
