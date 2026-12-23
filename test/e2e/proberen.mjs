@@ -23,6 +23,10 @@ const toastText = p => p.ev(`const t=document.getElementById('toast');return t.h
 const undo = async p => { await p.until(`return !!document.querySelector('#toast:not([hidden]) .undo')`); await p.click('#toast .undo') };
 const ctx = (p, sel, sec) => p.ev(`const e=[...document.querySelectorAll('#pages [data-sec="${sec}"] ${sel}')][0];if(!e)return false;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+3,clientY:r.y+3}));return true`);
 const pick = (p, label) => p.until(`const b=[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes(${JSON.stringify(label)}));if(b){b.click();return true}`);
+// S95: at 390 Toepassen voor de band keeps real room around its words (wrapping if it must) and 44 px.
+const applyRoom = async P => { await P.size(390, 844); await sleep(300); return P.ev(`const b=document.getElementById('tryApply'),r=b.getBoundingClientRect(),g=document.createRange();g.selectNodeContents(b);const t=g.getBoundingClientRect();
+  return {t:b.innerText.replace(/\\s+/g,' ').trim(),h:Math.round(r.height),left:Math.round(t.left-r.left),right:Math.round(r.right-t.right),fits:b.scrollWidth<=b.clientWidth+1&&r.right<=innerWidth+0.5&&document.getElementById('tryBar').scrollWidth<=document.getElementById('tryBar').clientWidth+1}`) };
+const roomOk = r => r && r.h >= 44 && r.left >= 12 && r.right >= 12 && r.fits;
 const bar = p => p.ev(`const b=document.getElementById('tryBar');return b.hidden?null:{t:document.getElementById('tryT').textContent,apply:document.getElementById('tryApply').textContent,state:b.dataset.state||''}`);
 
 try {
@@ -192,12 +196,31 @@ try {
   await A.until(`return !document.getElementById('sApply').hidden`);
   await A.click('#sApply');
   check(await A.until(`return !document.getElementById('tryBar').hidden && !document.getElementById('tryPropose').hidden`), 'transpose trial: Als voorstel aan de band is offered next to Toepassen');
+  const room = await applyRoom(A);
+  check(roomOk(room) && room.t === 'Toepassen voor de band', 'S95: at 390 Toepassen voor de band has room around its words (12 px or more each side) and is 44 px high', room);
+  await A.size(1440, 900); await sleep(200);
   await shots('propose');
   await A.click('#tryPropose');
   check(await A.until(`const d=document.querySelector('dialog.tkChange[open]');return d&&d.querySelector('[name=kind]')?.value==='key'&&d.querySelector('[name=steps]')?.value==='1'`), 'it opens the change proposal with the key already chosen');
   check(await A.ev(`return document.getElementById('tryBar').hidden`), 'and the trial is closed, nothing saved');
   await A.ev(`document.querySelector('dialog.tkChange[open] [data-cancel]')?.click()`);
   await sleep(300);
+  // S95 in German: Für die Band übernehmen beside Als Vorschlag an die Band.
+  await A.ev(`document.cookie='ak_lang=de; path=/'`);
+  await A.go(`/liedjes/${id}`);
+  await A.until(`return document.documentElement.lang==='de'&&document.querySelectorAll('#pages .ak-c').length>=6`);
+  await A.click('#sUp');
+  await A.until(`return !document.getElementById('sApply').hidden`);
+  await A.click('#sApply');
+  await A.until(`return !document.getElementById('tryBar').hidden && !document.getElementById('tryPropose').hidden`);
+  const roomDe = await applyRoom(A);
+  check(roomOk(roomDe) && /Für die Band/.test(roomDe.t), 'S95 de: at 390 "Für die Band übernehmen" has room around its words and is 44 px high', roomDe);
+  await shots('propose-de');
+  await A.click('#tryBack');
+  await A.until(`return document.getElementById('tryBar').hidden`);
+  await A.ev(`document.cookie='ak_lang=; path=/; max-age=0'`);
+  await A.go(`/liedjes/${id}`);
+  await A.until(`return document.documentElement.lang==='nl'&&document.querySelectorAll('#pages .ak-c').length>=6`);
 
   // ---- S66: an invaller and a coach offer the transpose as a proposal ----
   const V = await newPage(BASE), D = await newPage(BASE);
@@ -215,6 +238,9 @@ try {
     await P.until(`return !document.getElementById('sApply').hidden`);
     await P.click('#sApply');
     check(await P.until(`return !document.getElementById('tryBar').hidden && !document.getElementById('tryPropose').hidden`), `${who}: the transpose trial offers Als voorstel aan de band`);
+    const room = await applyRoom(P);
+    check(roomOk(room), `S95 ${who}: at 390 the bar's Toepassen has room around its words and is 44 px high`, room);
+    await P.size(1440, 900); await sleep(200);
     if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
       await P.size(w, h); await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
       await sleep(300); await P.shot(`${SHOTS}/proberen-${name}-bar-${w}-${scheme}.png`);
