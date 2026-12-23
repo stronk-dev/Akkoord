@@ -897,7 +897,7 @@ try {
   {
     const bcall = (method, path, body) => q.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
     const bandInk = () => p.ev(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);return l?l.strokes:[]`);
-    const bramStroke = sid => ({ id: sid, tool: 'pen', color: '#c0392b', w: 0.15, s: 'Refrein', o: 0, k: '', p: [[2, 0.4], [9, 0.4]] });
+    const bramStroke = sid => ({ id: sid, tool: 'pen', color: '#c0392b', w: 0.15, s: 'Refrein', o: 0, k: '', p: Array.from({ length: 15 }, (_, i) => [2 + i * 0.5, 0.4]) });
     const now0 = (await bcall('GET', `/api/ink/${id}`)).j?.find(l => l.layer === 0);
     const put = await bcall('PUT', `/api/ink/${id}/0`, { base: now0?.rev ?? 0, strokes: [...(now0?.strokes ?? []), bramStroke('bram-b1'), bramStroke('bram-b2')] });
     check(put.status === 200, 'S34: Bram marks the band layer twice', put.status);
@@ -907,10 +907,10 @@ try {
       const r = await p.until(`const e=document.querySelector('#pages svg.ak-ink [data-id="${sid}"]');if(!e)return;e.scrollIntoView({block:'center'});
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=e.getBoundingClientRect();return b.width?{x:b.left+b.width/2,y:b.top+b.height/2,w:b.width}:null`, 5000);
       if (!r) return false;
-      await pen('mouseMoved', r.x - r.w / 3, r.y, { hover: true });
-      await pen('mousePressed', r.x - r.w / 3, r.y);
-      for (let i = 1; i <= 6; i++) await pen('mouseMoved', r.x - r.w / 3 + i * r.w / 9, r.y);
-      await pen('mouseReleased', r.x + r.w / 3, r.y);
+      await pen('mouseMoved', r.x - r.w / 2, r.y, { hover: true });
+      await pen('mousePressed', r.x - r.w / 2, r.y);
+      for (let i = 1; i <= 10; i++) await pen('mouseMoved', r.x - r.w / 2 + i * r.w / 10, r.y);
+      await pen('mouseReleased', r.x + r.w / 2, r.y);
       return true;
     };
     for (const [vw, vh] of [[1440, 900], [390, 844]]) {
@@ -925,6 +925,7 @@ try {
       await p.click('#inkBar [data-target=band]'); await sleep(100);
       // A double tap locks the gum: one swipe takes both of Bram's marks.
       await p.click('#inkBar [data-tool=eraser]'); await p.click('#inkBar [data-tool=eraser]'); await sleep(100);
+      check(await p.ev(`return document.querySelector('#inkBar [data-tool=eraser]')?.dataset.gum`) === 'locked', `S34 ${vw}: a double tap locks the gum`);
       await gumOver('bram-b1');
       check(await p.until(`return !${has('bram-b1')}&&!${has('bram-b2')}`, 3000), `S34 ${vw}: the gum takes Bram's marks off the band layer`);
       const t1 = await p.until(`const t=document.getElementById('toast');return t&&!t.hidden&&/weggegumd op de bandlaag/.test(t.textContent)&&t.textContent`, 3000);
