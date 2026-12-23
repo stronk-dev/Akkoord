@@ -555,6 +555,13 @@ func nextNow(e *store.MyEvent, now time.Time) (keep bool) {
 	return true
 }
 
+// startReadyFor: Straks shows Klaar voor {dag}? for a lid's or invaller's
+// own band gig within a week, until it begins (S63: under way the set's
+// readiness is moot and nothing asks about the date any more).
+func startReadyFor(e store.MyEvent, now time.Time) bool {
+	return e.Source == "" && e.Kind == "optreden" && store.Full(e.Tier) && startDays(e.Day, now) <= 7 && e.Since == ""
+}
+
 // accountKind: the rows of Voor jou (the account's own chores).
 var accountKind = map[string]bool{"recovery": true, "signin": true, "mail": true, "spotify": true}
 

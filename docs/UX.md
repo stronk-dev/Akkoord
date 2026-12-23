@@ -6299,6 +6299,16 @@ moves on to the next date; the evening stays on the ribbon and, with
 recordings or photos, behind *Net geweest*. An event with no start time and
 no afternoon or evening part has nothing to go by and asks all day.
 
+Nothing else asks about it either (S63): the one rule for "needs my answer"
+(`askOpen`) counts a date of today as begun from its start, or its day
+part's (14:00, 20:00), on the server's clock. So the Agenda badge and its
+list, the Agenda's open asks across bands and Begin hier drop it at the
+start; Herinner is no longer offered for it and the server refuses one; a
+reminder sent before the start leaves the bell and is no longer pushed or
+mailed (also one held by quiet hours); and Straks no longer points to
+*Klaar voor vandaag?* once the gig is under way. A later date in the same
+day part still asks.
+
 On a phone *Nu live* as the first tile is only as tall as its name, line
 and *Kijken* (its two minimum rows, grown to the content; `snug` in
 `tiling.ts`), not the four rows of Nu, so Straks's *Kom je?* with *Kan* /

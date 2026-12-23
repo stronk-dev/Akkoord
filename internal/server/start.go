@@ -477,7 +477,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	// it is one of the band's gigs within a week; computed by the band route
 	// (bandoverzicht.go) through the same gates.
 	if len(out.Next) > 0 {
-		if e := out.Next[0]; e.Source == "" && e.Kind == "optreden" && store.Full(e.Tier) && startDays(e.Day, now) <= 7 {
+		if e := out.Next[0]; startReadyFor(e, now) {
 			var k struct {
 				Ready *store.Readiness `json:"ready"`
 			}

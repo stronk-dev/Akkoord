@@ -134,6 +134,10 @@ const me = () => app.me?.id ?? 0;
 const myRoles = () => plan.members.find(m => m.id === me())?.roles ?? [];
 const nowMs = () => Date.now() + skew;
 const today = () => isoLocal(new Date());
+/** A date of today that has begun, from its start or its day part's (store.EventStart): Herinner is no
+ *  longer offered, the server refuses it too (S63). The day sheet's Kom je? still takes an answer. */
+const begun = (e: { day: string; part: string; start?: string }) => e.day === today() &&
+  new Date(nowMs()).toTimeString().slice(0, 5) >= (e.start || (e.part === 'middag' ? '14:00' : '20:00'));
 const confirmedAt = (id: number, day: string, part: Part) => confirmed.get(key(id, day, part));
 const stale = (id: number, day: string, part: Part) => {
   const c = confirmedAt(id, day, part);
@@ -700,7 +704,7 @@ const faceWords = (): Record<FaceAnswer, string> => ({ kan: tr('firstday.can'), 
 /** May I nudge who has not answered this part (the day sheet's Herinner)? */
 function remindable(day: string, part: Part) {
   const e = liveEvent(day, part);
-  return !!e && mayManage(e) && day >= today() && eventsOf(day, part).find(x => x.state !== 'geschrapt')?.id === e.id;
+  return !!e && mayManage(e) && day >= today() && !begun(e) && eventsOf(day, part).find(x => x.state !== 'geschrapt')?.id === e.id;
 }
 function faceHtml(day: string, part: Part, m: PMember, a: FaceAnswer) {
   const k = key(m.id, day, part), via = vias.get(k), mine = m.id === me();
@@ -995,7 +999,7 @@ function partHtml(day: string, part: Part) {
       ${e.setlist ? `<div class="small">${tr('firstday.setlist')} <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${learnLine(e)}
       ${e.state !== 'geschrapt' ? slotStrip(day, part, e) : ''}
-      ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e)) : ''}
+      ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e) && !begun(e)) : ''}
       ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
@@ -1134,7 +1138,7 @@ function komHtml(e: Ev, ask: boolean) {
  *  who is open, the nudge is the next step, not a sheet away. The same rule as
  *  the card's own Herinner (partHtml's question); from 701 px it stays on the card. */
 function komRemind(e: Ev) {
-  if (!mayManage(e) || e.state === 'geschrapt' || e.day < today() || deleting || editing) return false;
+  if (!mayManage(e) || e.state === 'geschrapt' || e.day < today() || begun(e) || deleting || editing) return false;
   return cov(e.day, e.part).by.geen.some(m => m.id !== me()) && eventsOf(e.day, e.part).find(x => x.state !== 'geschrapt')?.id === e.id;
 }
 // Only links from the personal agenda opt into crossing bands. The band
