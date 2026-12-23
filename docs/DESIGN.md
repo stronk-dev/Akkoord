@@ -2191,6 +2191,14 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   notices and live pings is the candidates (band, private list, or the space's
   bands) filtered by the same function, so nothing in the conversation code
   means "all members of the band".
+- **Talk hangs on the thing first** (E70, leader 22 Dec). Starting a topic asks
+  *Waarover?* before anything else: the band's next dates, songs (those on
+  Instuderen first), sets and newest shared takes, from the same lists the app
+  already loads; a date, song or set anchors the new topic (`event`, `song`,
+  `setlist` on `POST /api/threads`), a take opens the take's own comments.
+  The whole band (an unanchored topic) is the last, quiet choice and says it
+  is optional. Algemeen, the band's first channel, carries one closable line
+  that points to the same chooser. No server change; nothing to maintain.
 - **Cards are references, not copies.** A message stores `{kind, id[, chapter]}`
   (band) or `{kind, item}` (space). The server resolves it for each viewer at
   read time: a song (title, artist, key, capo, the header's tempo, status;

@@ -5,7 +5,8 @@
 // on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
 // and Wat heb ik gemist?. Opening the page marks nothing read.
 import { bindDemo, demoButton } from './demo.ts';
-import { $, api, app, esc, full, toast, band, mascot, load, store, owner, type Me } from './core.ts';
+import { $, api, app, esc, full, toast, band, mascot, load, store, owner, menu, settings, setSetting, type Me } from './core.ts';
+import { pull as syncSettings } from './prefs.ts';
 import { tourLine } from './tourline.ts';
 import { t as tr, tn, locale, lang } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
@@ -310,7 +311,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
           `<div class="trows">${links.slice(0,extra ? 3 : links.length).join('')}${extra}</div>`,
         back: p2?.line ? { q: sender(p2), v: '“' + p2.line + '”' } : undefined,
         more: { href: '/overleg/inbox', label: tr('firstday.talk') },
-      });
+      }).replace('</section>', `<button type="button" class="sm tmenu" id="jdChatMenu" aria-haspopup="menu" aria-label="${esc(tr('firstday.chatMenu'))}" data-tip="${esc(tr('firstday.chatMenu'))}">${icon('dots')}</button></section>`);
     }
     case 'practise': {
       const ps = (d.items ?? []) as Start['practice'];
@@ -401,8 +402,19 @@ export function tiled(ws: Widget[], s: Start): string {
   return html.length ? `<div class="tgrid tiled" id="jdTiles">${html.join('')}</div>` : '';
 }
 
-/** The widgets of an older response (before the composer): none, so the page draws nothing but the Kop. */
-const widgetsOf = (s: Start): Widget[] => s.widgets ?? [];
+/** Widgets this person switched off (UX §4af Personalisation; synced, key start.hidden). */
+const offList = (): string[] => Array.isArray(settings.start?.hidden) ? settings.start.hidden.filter(x => typeof x === 'string') : [];
+/** The widgets of an older response (before the composer): none, so the page draws nothing but the Kop.
+ *  A widget switched off here leaves at once, before the server has the setting (it drops it too, unless Nu). */
+const widgetsOf = (s: Start): Widget[] => (s.widgets ?? []).filter(w => !(w.hideable && w.u !== 1 && offList().includes(w.id)));
+/** Switch a widget off or back on, for this person on every device; the page draws again once the server has it. */
+async function switchWidget(id: string, off: boolean) {
+  const now = offList().filter(x => x !== id);
+  setSetting('start', { ...settings.start, hidden: off ? [...now, id] : now });
+  toast(tr(off ? 'firstday.chatOffToast' : 'firstday.chatOnToast'), 5000, 'nod');
+  await syncSettings();
+  void showToday();
+}
 
 function startHeading(s: Start) {
   const k = s.kop ?? { text:s.summary.text, context:s.context, kind:s.summary.kind, urgent:false };
@@ -436,6 +448,7 @@ function draw(root: HTMLElement, s: Start) {
     ${tiled(ws, s)}
     ${bandFull ? `<section id="jdWrapUp" class="jcard" aria-live="polite" hidden></section>
     <section id="jdCatchup" aria-live="polite"></section>` : ''}
+    ${offList().includes('chat') ? `<p class="small jdoff" id="jdHidden">${icon('belloff')}<span>${tr('firstday.chatIsOff')}</span><button type="button" class="sm" data-unhide="chat">${tr('firstday.chatOn')}</button></p>` : ''}
   </div>`;
   root.querySelector('.tkop')?.classList.toggle('long', k.text.length > 60);
   bindDemo(root);
@@ -592,6 +605,11 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     switchTo(slug, a.getAttribute('href')!);
   });
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
+  // Wie schreef me is each person's choice (E70): on while there is something new, Uitzetten in its ⋯ menu.
+  root.querySelector<HTMLButtonElement>('#jdChatMenu')?.addEventListener('click', e => menu(e.currentTarget as HTMLElement, [
+    { label: tr('firstday.chatOff'), hint: tr('firstday.chatOffHint'), icon: 'belloff', run: () => void switchWidget('chat', true) },
+  ], tr('firstday.whoWrote'), 'end'));
+  root.querySelector<HTMLButtonElement>('#jdHidden [data-unhide]')?.addEventListener('click', e => void switchWidget((e.currentTarget as HTMLElement).dataset.unhide!, false));
   // Kom je? (I09): the day sheet over Vandaag, in this band; another band's question opens there.
   root.querySelector<HTMLButtonElement>('#tKom')?.addEventListener('click', e => {
     const b = e.currentTarget as HTMLButtonElement, id = +b.dataset.kom!, day = b.dataset.day!, slug = b.dataset.slug!;

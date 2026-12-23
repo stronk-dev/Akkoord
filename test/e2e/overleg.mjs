@@ -14,6 +14,7 @@ const [BASE, INV1, INV2] = process.argv.slice(2);
 const page = () => newPage(BASE);
 const SONG = 'Title: Overlegnummer\nKey: C\n\n[Couplet]\nC       G\nla la la la\n\n[Refrein]\nF       C\nla la la\n';
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const SHOTS = process.env.E2E_SHOTS;
 const day = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 
 try {
@@ -84,7 +85,7 @@ try {
   // summary links to planning one (a week on, same part) and names the proposal.
   const prop = (await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'repetitie', state: 'voorstel' })).j;
   await A.go(`/repetitie/${ev.id}`);
-  await A.ev(`document.getElementById('rSum').open=true`);
+  await A.until(`return !!document.getElementById('rSum')`); await A.ev(`document.getElementById('rSum').open=true`);
   check(await A.until(`return !!document.getElementById('rPlanNext')&&!document.querySelector('[data-a=carry]')`), 'carry: no target while the next rehearsal is only proposed', await A.text('#rSum'));
   check(await A.ev(`return document.querySelector('#rPending a')?.getAttribute('href').includes('event=${prop.id}')`), 'carry: the proposal is named with a link to the planner');
   const nextWeek = (() => { const d = new Date(day(3) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10) })();
@@ -98,7 +99,7 @@ try {
   check((await call(A, 'POST', `/api/agenda/${ev.id}/notes`, { item: i2, text: 'eerst de opener kiezen' })).status === 201, 'note under the open topic');
   const ev2 = (await call(A, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'repetitie' })).j;
   await A.go(`/repetitie/${ev.id}`);
-  await A.ev(`document.getElementById('rSum').open=true`);
+  await A.until(`return !!document.getElementById('rSum')`); await A.ev(`document.getElementById('rSum').open=true`);
   check(await A.until(`return !!document.querySelector('[data-a=carry]')`), 'summary: offers the next rehearsal');
   check(await A.ev(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.next?.id===${ev2.id}&&a.pending?.id===${prop.id}`), 'carry: the confirmed rehearsal, not the proposal');
   check(await A.ev(`return document.getElementById('rSum').textContent.includes('1 van 2 gedaan')`), 'summary: what was done', await A.text('#rSum'));
@@ -130,7 +131,7 @@ try {
   const ev3 = (await call(A, 'POST', '/api/planner/events', { day: day(17), part: 'avond', kind: 'repetitie' })).j;
   // The source session shows it open again ...
   await A.go(`/repetitie/${ev.id}`);
-  await A.ev(`document.getElementById('rSum').open=true`);
+  await A.until(`return !!document.getElementById('rSum')`); await A.ev(`document.getElementById('rSum').open=true`);
   check(await A.until(`return !!document.querySelector('.ritem .rback')&&!!document.querySelector('[data-a=carry]')`), 'carry: back from the cancelled rehearsal, offered again', await A.text('#rSum'));
   // ... and the next confirmed rehearsal, where the band looks, lists it with its notes (also the one written at the cancelled rehearsal).
   await A.go(`/repetitie/${ev3.id}`);
@@ -171,8 +172,24 @@ try {
   await B.until(`return !!document.querySelector('#bTalk [data-new=topic]')`);
   await A.go('/overleg/onderwerpen');
   await A.until(`return !!document.querySelector('#bTalk [data-new=topic]')`);
+  const set = (await call(A, 'POST', '/api/setlists', { name: 'Zomerset', items: [{ song: song.id }] })).j;
+  check(set?.id, 'setup: a set to talk about', set);
   await A.click('#bTalk [data-new=topic]');
+  // E70: talk at the thing first. Nieuw onderwerp opens on Waarover? with the next date and the songs;
+  // the whole band is the last, quiet choice and says optioneel.
+  const about = await A.until(`const box=document.querySelector('#inspB .tkabout');if(!box)return false;const bs=[...box.querySelectorAll('[data-about]')];
+    return bs.length>1&&{first:bs[0].dataset.about,ev:bs.some(b=>b.dataset.about==='e${ev.id}'),song:bs.some(b=>b.dataset.about==='s${song.id}'),set:bs.some(b=>b.dataset.about==='l${set.id}'),last:bs.at(-1).dataset.about,lastText:bs.at(-1).textContent,title:!!document.querySelector('#inspB .tknew [name=title]')}`);
+  check(about && about.ev && about.song && about.set && about.first !== '' && about.last === '' && /optioneel/i.test(about.lastText) && !about.title,
+    'start: Nieuw onderwerp asks Waarover? first (a date, a song, a set), the whole band last and optional', about);
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+    check(await A.ev(`const b=[...document.querySelectorAll('#inspB .tkabout [data-about]')].at(-1);b.scrollIntoView({block:'end'});const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>=40&&r.bottom<=innerHeight+1&&(hit===b||b.contains(hit))&&document.documentElement.scrollWidth<=innerWidth+1`), `start: the last choice is in reach and tappable at ${w} ${dark ? 'dark' : 'light'}`);
+    if (SHOTS) { await sleep(150); await A.shot(`${SHOTS}/e70-waarover-${w}-${dark ? 'dark' : 'light'}.png`) }
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(1280, 900); await sleep(200);
+  await A.ev(`[...document.querySelectorAll('#inspB .tkabout [data-about]')].at(-1).click()`);
   await A.until(`return !!document.querySelector('#inspB .tknew [name=title]')`);
+  check(await A.ev(`return /hele band/i.test(document.querySelector('#inspB .tknew .tkover')?.textContent||'')&&!!document.querySelector('#inspB .tknew [data-a=rechoose]')`), 'start: the form says Over de hele band, with Anders kiezen');
   await A.type('#inspB .tknew [name=title]', 'Wie zingt het tweede couplet');
   await A.type('#inspB .tknew [name=text]', 'Ik wil het wel proberen');
   await A.ev(`document.querySelector('#inspB .tknew').requestSubmit()`);
@@ -314,6 +331,33 @@ try {
   }
   await A.click('#tAllRead');
   check(await A.until(`return (${'async()=>{' + chUnread + '}'})().then(n=>n===0)&&!document.querySelector('#tAllRead')&&!document.querySelector('[data-nav=overleg]').classList.contains('tkunread')`), 'read: Overleg Alles gelezen clears every dot');
+  // E70: the Inbox's + starts with the thing (phone: +; 1440: the first link); a date hangs the thread on it.
+  await A.size(390, 844); await A.go('/overleg/inbox');
+  await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')&&document.getElementById('tkInboxAdd')?.checkVisibility()`);
+  await A.click('#tkInboxAdd');
+  check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')];return b.length>1&&/liedje, afspraak, set of opname/i.test(b[0].textContent)`), '390: inbox: + offers a song, date, set or take first');
+  await A.ev(`document.querySelector('.pop.ctx [role=menuitem]').click()`);
+  check(await A.until(`return !!document.querySelector('#inspB .tkabout [data-about="e${ev.id}"]')`), '390: inbox: + opens Waarover? with the rehearsal');
+  await A.ev(`document.querySelector('#inspB .tkabout [data-about="e${ev.id}"]').click()`);
+  await A.until(`return !!document.querySelector('#inspB .tknew [name=title]')`);
+  await A.type('#inspB .tknew [name=title]', 'PA mee donderdag?');
+  await A.ev(`document.querySelector('#inspB .tknew').requestSubmit()`);
+  check(await A.until(`const r=await (await fetch('/api/convs?kind=topic&event=${ev.id}')).json();return r.some(t=>t.title==='PA mee donderdag?')`), 'start: the thread hangs on the rehearsal');
+  await A.size(1440, 900); await A.go('/overleg/inbox');
+  check(await A.until(`const a=document.querySelector('#talkIndex .tkinlinks a');return !!a&&a.checkVisibility()&&a.hasAttribute('data-thing')`), '1440: inbox: the first link starts at the thing');
+  // Algemeen reads as optional: one quiet line in a band channel opens the same chooser.
+  await A.go(`/overleg/${alg}`);
+  check(await A.until(`return /Begin daar/.test(document.getElementById('tkThing')?.textContent||'')`), 'Algemeen: one line says talk at the song, date, set or take first');
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+    check(await A.ev(`const b=document.querySelector('#tkThing [data-a=thing]');const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>=24&&(hit===b||b.contains(hit))&&document.documentElement.scrollWidth<=innerWidth+1`), `Algemeen: Waarover? in reach at ${w} ${dark ? 'dark' : 'light'}`);
+    check(await A.ev(`const f=document.querySelector('#tConv .cvf textarea');if(!f)return true;const r=f.getBoundingClientRect();return r.bottom<=innerHeight+1&&r.height>0`), `Algemeen: the composer stays in reach at ${w} ${dark ? 'dark' : 'light'}`);
+    if (SHOTS) { await sleep(150); await A.shot(`${SHOTS}/e70-algemeen-${w}-${dark ? 'dark' : 'light'}.png`) }
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(1280, 900); await sleep(200);
+  await A.click('#tkThing [data-a=thing]');
+  check(await A.until(`return !!document.querySelector('#inspB .tkabout [data-about]')`), 'Algemeen: Waarover? opens the chooser');
+  await A.go('/overleg/inbox');
   // K51: Stil on a channel, a Mededeling for the band that still reaches Bas,
   // the brake (one per day), and Bandgesprekken stil per band.
   await B.send('Page.bringToFront');

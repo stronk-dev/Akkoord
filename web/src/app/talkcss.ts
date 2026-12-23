@@ -164,6 +164,16 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkform{display:grid;gap:8px}.tkform label{display:grid;gap:3px;font-size:13px}.tkform input,.tkform select{min-height:34px}
 .tkform textarea,.tkf textarea,.tkedit textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 .tkarchnote{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0;background:var(--card)}
+/* Waarover? (E70): the thing first, the whole band last and quiet. */
+.tkabout h3{margin:0}.tkabout>p{margin:0}
+.tkabg{display:grid;gap:4px}.tkabg h4{margin:6px 0 0;font-size:12.5px;font-weight:600;color:var(--mut);text-transform:none}
+.tkab{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:44px;height:auto;padding:6px 10px;text-align:left;white-space:normal;font-weight:400;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.tkab b{font-weight:600}.tkab small{display:block;color:var(--mut);font-size:12.5px}.tkab svg{width:18px;height:18px;color:var(--mut)}
+.tkab:hover{border-color:var(--accent-text)}
+.tkabband{margin-top:8px;background:none;border-style:dashed}.tkabband b{font-weight:500}
+.tkabother select{width:100%;min-height:44px}
+.tkover{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
+.tkthing{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--mut);font-size:13.5px}.tkthing span{flex:1;min-width:12em}.tkthing svg{width:16px;height:16px;flex:none}
 /* Kiezen on a Suggestie song (kiezen.ts): listen first, then react. */
 .kzbox{padding:8px 12px 0}
 .kzcard{display:grid;gap:8px;border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--acc));border-radius:12px;background:var(--card);padding:10px 12px;max-width:760px}
