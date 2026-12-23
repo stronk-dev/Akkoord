@@ -57,6 +57,7 @@ import { ledenPrikbord } from './prikbord.ts';
 import { bandLineupPane } from './lineupedit.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
+import { movePane } from './movepane.ts';
 import { messageBandmate } from './gesprek.ts';
 import { spoor } from './spoor.ts';
 import { motion } from './staff.ts';
@@ -81,7 +82,7 @@ const tabTitle = (tab: BandTab) => titleText(TAB_TITLE[tab]);
 type SetGroup = 'band' | 'toegang' | 'plan' | 'gegevens' | 'ingrijpend';
 const SET_AT: Record<string, [SetGroup, string?]> = {
   band: ['band'], bandnaam: ['band', 'bandnaam'], soort: ['band', 'soort'], toegang: ['toegang'], nieuweLeden: ['toegang', 'nieuweleden'],
-  plan: ['plan', 'plan'], gegevens: ['gegevens'], exporteren: ['gegevens'], ingrijpend: ['ingrijpend'], rusten: ['ingrijpend'], opheffen: ['ingrijpend'],
+  plan: ['plan', 'plan'], gegevens: ['gegevens'], exporteren: ['gegevens'], verhuizen: ['gegevens'], ingrijpend: ['ingrijpend'], rusten: ['ingrijpend'], opheffen: ['ingrijpend'],
 };
 /** The sections of a tab: an anchor opens the tab it lives on (old URLs and moved sections land there). */
 const SECTION_TAB: Record<string, BandTab> = {
@@ -190,7 +191,7 @@ const KRON_SHOWN = 8; // Overzicht shows the latest entries of the Kroniek, Alle
 async function lineupPane() {
   if (!app.me || !open()) return;
   if (tab === 'overzicht') await Promise.all([loadOverview(), kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN), loadSums()]);
-  if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox'))]);
+  if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox')), movePane($('moveBox'))]);
   if (tab === 'leden') await Promise.all([manageSeats(document.getElementById('bCrewSeats')), ledenExtras($('lnExtras')), afsprakenPane($('bAgree')), bandLineupPane(document.getElementById('bLineup'), may('beheer'), id => {
     const member = members.find(m => m.id === id);
     if (member) memberPanel(member);
@@ -589,7 +590,8 @@ function confPane() {
       editor: '<div class="bslot" data-slot="plan-settings" hidden></div><!-- bandplan.ts: Plan en gebruik -->' }),
     gegevens: row({ id: 'exporteren', label: titleText('bandset.export'), words: 'export backup download zip verhuizen',
       hint: titleText('bandset.exportHint'),
-      action: `<a class="btn sm" id="bExport" href="${bp('/api/band/export')}" download>${icon('download')} ${esc(titleText('bandset.download'))}</a>` }),
+      action: `<a class="btn sm" id="bExport" href="${bp('/api/band/export')}" download>${icon('download')} ${esc(titleText('bandset.download'))}</a>` })
+      + '<div id="moveBox" class="bpane"></div>',
     ingrijpend: '<div id="rustBox" class="bpane"></div><div id="closeBox" class="bpane"></div>',
   };
   return `<div class="ikset bset" id="bSet" data-at="">
@@ -722,7 +724,7 @@ function settingsAt(at: string) {
   openGroup(g, false);
   if (rowId) { const b = set.querySelector<HTMLElement>(`[data-row="${rowId}"] [data-unfold]`); if (b && b.getAttribute('aria-expanded') !== 'true') toggleRow(b, true) }
   if (!g) return;
-  const el = at === 'opheffen' ? document.getElementById('closeBox') : at === 'rusten' ? document.getElementById('rustBox') : rowId ? set.querySelector<HTMLElement>(`[data-row="${rowId}"]`) : set.querySelector<HTMLElement>(`.sgroup[data-group="${g}"]`);
+  const el = at === 'verhuizen' ? document.getElementById('moveBox') : at === 'opheffen' ? document.getElementById('closeBox') : at === 'rusten' ? document.getElementById('rustBox') : rowId ? set.querySelector<HTMLElement>(`[data-row="${rowId}"]`) : set.querySelector<HTMLElement>(`.sgroup[data-group="${g}"]`);
   requestAnimationFrame(() => el?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
 }
 
