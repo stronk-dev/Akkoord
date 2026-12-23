@@ -2883,6 +2883,47 @@ The first part (E1) as built. Each change says for whom it is.
   layout options and pane toggles say *(alleen op dit apparaat)* in their
   tips; Instellingen already marks device overrides.
 
+**Proberen-dan-toepassen for every band edit (J11, built Dec 2026).** One rule:
+if one tap changes more than one place you can see at once, it opens Proberen;
+if it changes the one thing under your finger, it saves with the shared undo
+toast. Never both a confirmation and a Proberen bar.
+
+- **Proberen** for transformations: the same amber bar, *Proberen: ‹wat› · n
+  wijzigingen*, for a band transpose, *Deze greep in alle secties*, a matrix
+  reset over more than one cell (*Grepen terugzetten (n)*), a collectie's grips
+  for a section (*Grepen van ‹collectie›*), chords or a loop from a source into
+  the text (*Akkoorden in de tekst*), Aanvullen, a history restore and a set's
+  *Alles toevoegen* (*Set aanvullen*, above the set's rows). Nothing leaves the
+  device while it is up: no save, draft or presence. Toepassen saves one
+  labelled revision (or set revision) with the undo toast. At 390 the bar
+  wraps: *Proberen · n wijzigingen* on top, Terug and Toepassen side by side,
+  44 px. On a band transpose a quieter link *Als voorstel aan de band* opens
+  the change proposal with the key already chosen, for the members who may
+  propose.
+- **Stale.** When the band changed the song meanwhile, Toepassen never
+  overwrites: the bar says *Intussen heeft ‹naam› het liedje veranderd.* with
+  *Opnieuw proberen op de nieuwste versie* (the same change on the new text)
+  and Terug (the band's newer song).
+- **Offline** (leader's decision, 23 Dec 2026): the button reads *Toepassen
+  zodra je online bent*. The trial is kept on this device with its base and
+  survives a reload; the bar says it waits. Online again it asks *Nu toepassen
+  voor de band?* (and a toast names a waiting trial on another song). It never
+  applies by itself; a changed base gives the stale bar.
+- **Undo toast** for touches: *‹wat› voor de band.* (*… zodra je online bent*
+  offline), for sheet drags, section menu steps (a save that only reorders
+  sections is labelled *Volgorde* in Geschiedenis), kanttekeningen, tab
+  edits, Gegevens with makers, the key hint, an import merge, a Podium fix to
+  a song that is not open (shown on Podium), a grip added from Grepen, a link
+  change in Bronnen, a version rename, *Automatisch* on the status, adding a
+  song or break to a set, and gumming someone else's strokes on the band
+  layer. Undo is a new revision on the current state, refused when the base
+  moved.
+- **Readers** (leader's decision, 23 Dec 2026): while a song is on Podium or
+  played along in Meespelen (and for Samen followers), a band change waits
+  behind a quiet line *‹naam› heeft dit liedje aangepast · Tonen*. It arrives
+  on Tonen, when playback stops, when Podium closes or at the next song of the
+  set; never mid-song. The song page and editor take it at once as before.
+
 ## 4c. Ink: stylus notes and a live pointer (agreed Dec 2026)
 - **Anchoring.** Ink belongs to a section and is stored per stroke against the
   nearest source line of that section, in line/column units (the sheet is
