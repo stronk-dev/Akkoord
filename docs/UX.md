@@ -1010,8 +1010,9 @@ and also browsable on its own.
   links, history, filters, object identifiers and task-specific parameters
   remain independent of this preference.
   **Agenda** initially opens *Komend* (`/agenda`) on the rail and phone bar. The
-  same strip switches between *Komend*, *Week* (`/planner/week`, G23), *Maand* (`/planner`) and
-  *Geweest* (`/agenda/geweest`) at all widths. On phones *Setlijsten* is a
+  same strip switches between *Komend*, *Maand* (`/planner`) and
+  *Geweest* (`/agenda/geweest`) at all widths (G23's *Week* is gone since G24;
+  `/planner/week/…` opens Maand on that week). On phones *Setlijsten* is a
   fourth tab. On larger screens it has its own rail link.
   *De maat* links straight to appointments on both lists. A bar is one
   Monday-first week. Komend puts four before this one and Geweest twelve.
@@ -1063,7 +1064,7 @@ and also browsable on its own.
   rather than cycling an answer. From 701 px management stays inline on the
   day (no ⋯ in the bar, *Bevestigen* on the decision). Since G23 (23 Dec
   2026) a click on a day part opens the day at every width too: no tap, click
-  or key in the grid changes an answer (see *Week and the tap model* in §4ay).
+  or key in the grid changes an answer (see *Maand and the list* in §4ay).
   **Badges count only what needs you**, never changes since your last
   visit: Agenda (rail and phone) count the day parts in the coming
   30 days that still need your answer (`GET /api/planner/open`). Overleg always opens on the
@@ -1576,16 +1577,18 @@ in …"), and *Ruimte vragen*, the pending request, accept/decline, or the
 link to the shared space.
 
 **Agenda** (`/planner`, `/planner/YYYY-MM`; *Maand*). Called *Planner* until 20 Dec 2026: the band leader decided it is *Agenda* on every screen (the phone tab since U85, the desktop rail, page titles, presence, texts). The routes stay `/planner` (Maand) and `/agenda` (Komend), so old links keep working; the desktop rail item is lit on both.
-- Shared month agenda (and *Week*, §4ay) instead of polls. Every day has two parts, *middag* and
+- Shared month agenda with the list beside it (G24, §4ay *Maand and the
+  list*) instead of polls. Every day has two parts, *middag* and
   *avond*. Each member answers per part: *kan / misschien / kan niet* or nothing
-  yet. Tapping a part opens that day, where the answer is a labelled choice
-  with *Ongedaan maken* (G23; it cycled until 23 Dec 2026). Right-click on the
+  yet, in the list's rows or the day sheet, as a labelled choice with
+  *Ongedaan maken* (G23; it cycled until 23 Dec 2026). The whole day cell is
+  one target that opens the day; a part opens it on that part. Right-click on the
   selected day or Esc closes it. Arrow keys move between parts (left and right
   a day, up and down a part, on to the next week), space or Enter opens the day. A part stays
-  quiet until someone answers: no "0/7" and no empty circle; my own answer is
-  an icon and, where the cell is wide enough, its word. Cells show an
-  overlapping row of avatars of who can ("+n" beyond four; the count and names
-  stay in the aria-label) and the count only above zero. "Kan niet" is not the same as no
+  quiet until someone answers: no "0/7" and no faces. On a desk a cell shows
+  the faces of who can and, grey with a red ×, who cannot (up to five, "+n"
+  beyond; the count and names stay in the aria-label); on a phone a bar per
+  part and "4/5" under the day. "Kan niet" is not the same as no
   answer, so you know whom to chase. Answers belong to the member (all their
   devices), not to a session.
 - **Roles and quorum.** Members set the roles they play (zang, gitaar, bas,
@@ -1620,16 +1623,18 @@ link to the shared space.
   whoever may edit the event (a lid, or the invaller who planned it); once a
   day per day part; each person who has not answered gets one ordinary
   notice. On a phone *Wijzigingen sinds je vorige bezoek* folds to one line
-  ("9 wijzigingen · Gezien") and the roles and *Mijn rooster* rows to one
-  line *Rollen en beschikbaarheid*, so the grid starts above the fold. Unfolded, the
+  ("9 wijzigingen · Gezien"), so the grid starts above the fold (the folded
+  *Rollen en beschikbaarheid* line is gone since G24: roles live in Mijn
+  profiel and Band → Leden → *Wie speelt wat*). Unfolded, the
   list has one row per day part ("do 24 dec, avond: Noor kan, Finn kan
   niet"), four on a phone and eight at a desk; an event card's recent
   changes show the latest two on a phone (U51).
 - **First visit and a quiet header** (U80). The change list starts on the
   second visit: a first visit has no "since your last visit", so it shows
   neither the list nor highlighted cells. Above the grid: the month, its
-  arrows and *Vandaag*, *Nog jouw antwoord* when something asks, and
-  *Rollen en beschikbaarheid* folded at every width. *Statistiek* lives in Band and
+  arrows and *Vandaag*, and *Filter* beside *Delen* and *Meerdere dagen*
+  (G24). What still asks for my answer is an outlined row in the list
+  (*Kom je?* or *Jouw antwoord ontbreekt nog*). *Statistiek* lives in Band and
   the agenda subscription in Ik → Agenda; the band-wide agenda link sits
   under *Uitleg*. Grid hints name right-click only with a mouse; on touch
   they say "tik nog eens".
@@ -4270,8 +4275,9 @@ Rules in DESIGN §6.4. In the app:
   (never greyed; one gate, `bandgate.ts`), controls that also show a state
   (my availability answer, a song's status, a set's name) stay as a display,
   and a band song's text reads without typing. In the planner that hides
-  *Delen* (a new date round), a round card's actions and filling in Week for
-  a bandmate; Week and the day show only my chosen answer, and a month cell
+  *Delen* (a new date round), a round card's actions and filling in for a
+  bandmate from a face in the list; the list and the day show only my chosen
+  answer, Filter stays, and a month cell
   still opens the day (without Hele dag, the weekly answer or adding a
   recording). Writing messages, the person's
   own settings and the rest gate (wake, undo closing, ask for a plan) stay.
@@ -4768,7 +4774,7 @@ line or a link to the home, never a second copy.
 | lid, invaller | What changed since I was last here? | **Vandaag** → *Wat heb ik gemist?* | — |
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
 | lid, invaller | Is the band ready for the gig? | **the gig's page** → *Klaar voor …?* (the first block on Vóór: set learnt, who comes, crew, gear; I09) | Vandaag → *Straks*: one line "Klaar voor vrijdag? 12 van 14 ›" for a gig this week; Band → Overzicht: one line "Volgende optreden: za 26 · 9 van 12 klaar ›". Both open the gig's page. Oefenen's ring answers another question ("Jij: 2 van 7 afgevinkt") |
-| lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer; *Meer dagen tegelijk* at its foot) | the bar badge (count); Vandaag → *Straks*: one question line "Kom je? do 24 · Repetitie ›" that opens the day sheet over Vandaag (Begin hier no longer asks it); the appointment page: one line "Jij: kan · 4 van 5 komen ›"; Agenda → *Komend* and *Maand*: one line *Nog jouw antwoord: do 24, za 26* (*Alles klopt nog* once, on top of Komend); notices open the day sheet, a push has *Kan* and *Kan niet*; a chat card answers in place and has *Wie komt ›* (I09) |
+| lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer; *Meer dagen tegelijk* at its foot) | the bar badge (count); Vandaag → *Straks*: one question line "Kom je? do 24 · Repetitie ›" that opens the day sheet over Vandaag (Begin hier no longer asks it); the appointment page: one line "Jij: kan · 4 van 5 komen ›"; Agenda → *Komend*: one line *Nog jouw antwoord: do 24, za 26* (*Alles klopt nog* once, on top of Komend); *Maand*: the outlined row in the list with the three answers (G24); notices open the day sheet, a push has *Kan* and *Kan niet*; a chat card answers in place and has *Wie komt ›* (I09) |
 | band leader (lid) | Who still has to answer for that day? | **Agenda** (the day part) | Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
 | band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
@@ -8417,7 +8423,7 @@ appointment (`leider-score`). A person's name opens their member card.
 |---|---|
 | Planner grid | the green cell (Compleet) |
 | Day sheet, afspraak page | the role slots (one per person with their roles and *Invaller zoeken* when needed), *Kom je?*'s line "elke partij gespeeld" / "mist: …", *Bezetting aanpassen* |
-| Planner → Rollen en beschikbaarheid | personal roles and a link to Band → Leden |
+| Planner → Filter → *Gedekt* (G24) | a role counts as covered when anyone who plays it can (every role a member plays, not only the usual one) |
 | Band → Leden → Wie speelt wat | the players and their parts, *Bezetting aanpassen* (lid) |
 | Band → Overzicht, Vandaag | *Klaar voor*'s *Bezetting* line |
 
@@ -8744,9 +8750,16 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 |---|---|---|
 | The regelaar fills in what Noor said (`leider-answer-for`) | the day sheet → Noor → Kan | 2 from the date; 4 from Vandaag (Agenda → the date → Noor → Kan) |
 | Noor checks what was filled in for her | the day sheet → *Klopt* | 1 from the date; 2 from the bell (the notice → *Klopt*) |
-| The regelaar marks Noor's "za kan, rest niet" for a week of open dates (`G23`) | Agenda → Week → *Invullen voor* Noor → one tap per date → *Klaar* | 2 + one per date |
+| The regelaar marks Noor's "za kan, rest niet" for a few open dates (G24) | Agenda → Maand → in each row Noor's face → Kan or Kan niet | 2 per date |
 
 **Week and the tap model** (G23, planner redesign on the feedback of 23 Dec 2026: "weekview voor de agenda? minder priegelen", "ik klik vaak verkeerd op een datum en dan is de availability gewijzigd"). Choosing a date and choosing an answer are two gestures. In *Maand* a tap, click, Enter or Space on a day part opens the day on that part; a right click is the day menu; nothing in the grid changes an answer. Every own answer (Week, *Kom je?*, the part's row, *Hele dag*) and every answer filled in for a bandmate shows a toast with what changed ("za 9 jan · avond: kan niet") and *Ongedaan maken*, which puts the previous answer back (a standing weekly or automatic answer returns by clearing the dated one). *Agenda → Week* (`/planner/week`, `/planner/week/YYYY-MM-DD`, between Komend and Maand) shows seven day cards, Monday first, ‹ › a week: per day part the appointment, how the answers stand in words, *Jouw antwoord gevraagd* where an appointment waits for yours, and Kan · Misschien · Kan niet as labelled 44 px buttons (the pressed one again clears it); on a part with an appointment *Nog geen antwoord:* lists the first names. The date opens the day sheet. A lid has *Invullen voor* above the week: picking a bandmate (or tapping their name under *Nog geen antwoord*) makes the week theirs, with a strip *Je vult in voor Noor · Klaar*; each tap is a via answer as above, a part they answered themselves reads *Noor zelf: kan* without buttons. Past days show the answer as a word. *Datum prikken* (G18, the share form) sits beside *Meerdere dagen* in the head of both views. Nothing to maintain: Week is derived from the same answers and appointments.
+
+**Maand and the list** (G24, 23 Dec 2026; replaces Week). The Agenda tabs are *Komend · Maand · Geweest*; `/planner/week/…` opens Maand for that month and scrolls the list to that week. The persons and moments: the leader looking for a date (which days work, with whom), a lid answering what is asked, the regelaar filling in what someone said in the group chat, a passive member glancing at Thursday.
+- **The month.** The whole day cell is one target: a pointer, on a desk a hover outline with *Openen ›*, a focus ring, on touch a pressed state; a day part opens the day on that part. A tap never changes an answer. A desk cell shows the appointment, the faces of who can and, grey with a red ×, who cannot (up to five, then +n); green when *Compleet*, blue with an appointment. A phone cell shows a bar per part, "4/5" under the day (most who can on a part that passes) and a red dot when someone cannot on a part that passes. Weeks wholly past fold to one line ("1 – 13 dec · geweest", opens them again; Geweest is linked beside it); a past month keeps its grid.
+- **The list** (beside the month from 1180 px, under it below that; the day sheet takes its place from 1280 px while open). *Afspraken* first, then *Ingevuld* (or *Past bij je filter*): one row per day part with the date (opens the day), the appointment, *Iedereen kan* or *Compleet*, a red "Jules kan niet", "3 van 4 kunnen", every member's face with first name and word (*kan*, *misschien*, *kan niet*, *nog niet*, or *via Sam*), and the person's own Kan · Misschien · Kan niet with *Ongedaan maken*. A row that waits for my answer is outlined and says *Kom je?* or *Jouw antwoord ontbreekt nog* (this replaced the *Nog jouw antwoord* line in Maand). A face is a button where I may fill in for that person (*Wat zei Noor?*, §4ay) or remind them. Two folds: *Nog niemand ingevuld* and, while a filter is set, *Valt af door je filter*, each row with its reason.
+- **Kan niet is a signal, never a drop.** One person who cannot leaves the date a candidate; bands overlap in roles.
+- **Filter** (a button in the head; a count on it when set). It opens a bar: *Minstens* − n + *kunnen*, *Gedekt* role chips (every role any member plays; a role is covered when anyone who plays it can, also a non-usual role), *Dagdelen* (one stays on), *Wissen* and *Klaar*. A part that fails fades in the month with its reason ("2 van 3 kunnen", "geen drums", "dagdeel uit") and moves to the fold. Without a filter only the past falls away; a day with an appointment on one part keeps the other part as a normal candidate. Closed, a summary line follows the head: "Minstens 3 · drums gedekt · alleen avonden · Wissen". The filter is the person's own, kept per band in the account settings (`planFilter`, all devices). *Delen* (G18) starts its form from the filter.
+- **A read-only band** keeps the month, the list and Filter; the answer buttons show my answer only, faces fill in nothing, and Delen is gone (S38).
 
 ## 4az. Kan of Kan niet in de melding: answer where the ask arrives (E13, 22 Dec 2026)
 
