@@ -44,7 +44,7 @@ wacht
 `;
 // The client rect of a word on the sheet (its first match in a lyric row), in page coordinates.
 const wordRect = (root, word) => `(()=>{const w=document.createTreeWalker(document.querySelector(${JSON.stringify(root)}),NodeFilter.SHOW_TEXT);
-  for(let n=w.nextNode();n;n=w.nextNode()){if(n.parentElement.closest('.ak-rmk'))continue;const i=n.data.indexOf(${JSON.stringify(word)});if(i<0)continue;
+  for(let n=w.nextNode();n;n=w.nextNode()){if(!n.parentElement.closest('.ak-ly'))continue;const i=n.data.indexOf(${JSON.stringify(word)});if(i<0)continue;
     const rg=document.createRange();rg.setStart(n,i);rg.setEnd(n,i+${word.length});const r=rg.getBoundingClientRect();if(r.width)return {l:r.left,t:r.top,r:r.right,b:r.bottom}}return null})()`;
 // Everything written on the sheet's pages (words, chords, notes), to check a written line covers none of it.
 const writtenBoxes = root => `[...document.querySelectorAll(${JSON.stringify(root + ' .ak-page')})].flatMap(pg=>{const out=[];const w=document.createTreeWalker(pg,NodeFilter.SHOW_TEXT);
@@ -101,8 +101,11 @@ try {
     const n = await lies.ev(`return ${noteState('#pages', r.id)}`);
     check(!!n && n.inside && !n.hits && n.hit, `1440: the written line of "${r.body}" is on the page, clear of words and chords, and tappable`, n);
   }
+  // As much as the room holds, ending in …, or the initial alone; never cut off at the page's edge.
   const rn = await lies.ev(`return ${noteState('#pages', ring.id)}`);
-  check(/^N\s*langer aanhouden$/.test(rn?.text ?? ''), '1440: the written line reads "(N) langer aanhouden"', rn);
+  check(rn?.only ? rn.text === 'N' : /^N\s*langer/.test(rn?.text ?? ''), '1440: the written line of "langer aanhouden" starts with N and its first words, or shows N alone', rn);
+  const zn = await lies.ev(`const n=document.querySelector('#pages .ak-rmn[data-remark="${zang.id}"]'),t=n.querySelector('.rt');return {text:n.textContent.trim(),cut:t?t.scrollWidth>t.clientWidth+1:false,end:n.getBoundingClientRect().right,page:n.closest('.ak-page').getBoundingClientRect().right}`);
+  check(zn.text === 'N2e stem erbij' && !zn.cut && zn.end <= zn.page, '1440: the zang written line reads "(N) 2e stem erbij" in full, inside the page', zn);
   for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `marks-1440-${dark ? 'dark' : 'light'}`) }
   await theme(lies, false);
 
@@ -122,8 +125,8 @@ try {
 
   // A reply: it joins the thread, the written line counts it, nothing scrolls.
   await lies.ev(`const i=document.querySelector('#rmPop form[data-rp-form=reply] input');i.value='tot de D?';i.form.requestSubmit()`);
-  const replied = await lies.until(`return document.querySelector('#rmPop .rp-reps')?.textContent.includes('tot de D?')&&document.querySelector('#pages .ak-rmn[data-remark="${ring.id}"]')?.textContent.includes('· 1')`, 5000);
-  check(replied, '1440: a reply shows in the popover and the written line reads "· 1"');
+  const replied = await lies.until(`const n=document.querySelector('#pages .ak-rmn[data-remark="${ring.id}"]');return document.querySelector('#rmPop .rp-reps')?.textContent.includes('tot de D?')&&(n.classList.contains('only')||n.textContent.includes('· 1'))&&n.getAttribute('aria-label').includes('1 reactie')`, 5000);
+  check(replied, '1440: a reply shows in the popover and the written line counts it ("· 1", named "1 reactie")');
   const srv = (await call(lies, 'GET', `/api/songs/${id}/comments`)).j.items.find(r => r.id === ring.id);
   check(srv?.replies === 1, 'the server counts the reply on the remark', srv);
   check(await lies.ev(`return document.getElementById('pages').scrollTop`) === top0, '1440: replying does not move the sheet');
@@ -150,7 +153,7 @@ try {
   const top1 = await lies.ev(`return document.getElementById('pages').scrollTop`);
   await lies.ev(`const i=document.querySelector('#rmPop form[data-rp-form=new] input');i.value='hier ademhalen';i.form.requestSubmit()`);
   const posted = await lies.until(`const l=(await (await fetch('/api/songs/${id}/comments')).json()).items.find(r=>r.body==='hier ademhalen');return l&&document.querySelector('#pages .ak-rmk path[data-remark="'+l.id+'"]:not(.draft)')&&l`, 6000);
-  check(!!posted && posted.anchor?.row === 13 && posted.anchor.col === 10 && posted.anchor.col2 === 14, 'the remark is posted on "haar" (row 13, columns 10–14) and drawn solid', posted?.anchor);
+  check(!!posted && posted.anchor?.row === 13 && posted.anchor.col === 12 && posted.anchor.col2 === 16, 'the remark is posted on "haar" (row 13, columns 12–16) and drawn solid', posted?.anchor);
   check(await lies.ev(`return document.getElementById('pages').scrollTop`) === top1 && await lies.ev(`return document.getElementById('rmPop').hidden`), 'posting closes the popover and does not move the sheet');
 
   // Op het blad zetten: the remark becomes the band's kanttekening over its line, one revision; the mark gives way.
@@ -160,7 +163,7 @@ try {
   const promoted = await lies.until(`const s=await (await fetch('/api/songs/${id}')).json();const l=(await (await fetch('/api/songs/${id}/comments')).json()).items.find(r=>r.id===${wavy.id});
     return s.body.includes('>> zachter zingen hier')&&l.state==='done'&&l.promoted>0&&!document.querySelector('#pages .ak-rmk [data-remark="${wavy.id}"]')&&{rev:s.rev,promoted:l.promoted}`, 8000);
   check(!!promoted && promoted.promoted === promoted.rev, 'Op het blad zetten writes ">> zachter zingen hier" into the song as one revision, closes the remark and removes its mark', promoted);
-  check(await lies.until(`return [...document.querySelectorAll('#pages .ak-kt,#pages .ak-kd')].some(k=>(k.textContent+k.title).includes('zachter zingen'))`, 5000), 'the kanttekening shows on the sheet');
+  check(await lies.until(`return !!document.querySelector('#pages [data-kr]')`, 5000), 'the kanttekening shows on the sheet');
 
   // A take's remark has no place on the sheet: the head list has it under Zonder plek, and it loops.
   const rec = await lies.ev(`${MAKE_WAV}

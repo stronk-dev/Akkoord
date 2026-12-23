@@ -132,15 +132,22 @@ function place(scroll = false) {
     }
     pop.style.top = `${Math.max(8, Math.min(y, vh - h - 8))}px`;
   } else {
+    // Beside every written line in view when there is room; else left of the mark, under or over
+    // its line: the place that covers the fewest marks and written lines (none, where it can).
     pop.style.width = '320px';
-    const pg = (shown.root.querySelector(`.ak-rmk [data-remark="${shown.id}"]`) as HTMLElement | null)?.closest('.ak-page');
-    const far = Math.max(m?.note?.right ?? at.right, ...[...(pg ?? shown.root).querySelectorAll<HTMLElement>('.ak-rmn,.ak-kt')].map(e => e.getBoundingClientRect())
-      .filter(r => r.bottom > at.top - 200 && r.top < at.bottom + 200).map(r => r.right));
-    let x = far + 16;
-    if (x + 330 > innerWidth) x = at.left - 336 >= 8 ? at.left - 336 : Math.max(8, innerWidth - 336);
-    const h = pop.offsetHeight;
-    const y = Math.max(8, Math.min(at.top - 10, vh - h - 8));
-    pop.style.left = `${x}px`; pop.style.top = `${y}px`;
+    const W = 320, h = pop.offsetHeight, top = Math.min(at.top, m?.note?.top ?? at.top), bottom = Math.max(at.bottom, m?.note?.bottom ?? at.bottom);
+    const avoid = [...shown.root.querySelectorAll<Element>('.ak-rmn,.ak-rmk path,.ak-kt')].map(e => e.getBoundingClientRect()).filter(r => r.width || r.height);
+    const far = Math.max(m?.note?.right ?? at.right, ...avoid.filter(r => r.bottom > top - h && r.top < bottom + h).map(r => r.right));
+    const clampX = (x: number) => Math.max(8, Math.min(innerWidth - W - 8, x)), clampY = (y: number) => Math.max(8, Math.min(vh - h - 8, y));
+    const cands = [
+      { x: far + 16, y: clampY(top - 10), fit: far + 16 + W <= innerWidth - 8 },
+      { x: at.left - W - 16, y: clampY(top - 10), fit: at.left - W - 16 >= 8 },
+      { x: clampX(at.left), y: bottom + 8, fit: bottom + 8 + h <= vh - 8 },
+      { x: clampX(at.left), y: top - h - 8, fit: top - h - 8 >= 8 },
+    ].filter(c => c.fit);
+    const cover = (c: { x: number; y: number }) => avoid.reduce((n, r) => n + Math.max(0, Math.min(c.x + W, r.right) - Math.max(c.x, r.left)) * Math.max(0, Math.min(c.y + h, r.bottom) - Math.max(c.y, r.top)), 0);
+    const best = cands.map(c => ({ c, n: cover(c) })).sort((a, b) => a.n - b.n)[0]?.c ?? { x: clampX(at.right + 16), y: clampY(top - 10) };
+    pop.style.left = `${best.x}px`; pop.style.top = `${best.y}px`;
   }
 }
 function who(name: string, role?: string): string {
