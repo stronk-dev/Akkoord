@@ -46,6 +46,8 @@ interface Slot {
   /** Closed, the button stands at the end of the place's own head (I20 §7: "rechts in de kop van de plek"),
    *  not on a row of its own. Absent or not on screen: the closed button keeps its row at `at`. */
   head?: At;
+  /** The place's own ⋯ menu where the page has no object head (a desk): its menu asks helpMenuItem(). */
+  more?: () => HTMLElement | null;
 }
 interface Place extends Slot, HelpPlace {}
 
@@ -63,6 +65,11 @@ const either = (...ats: At[]): At => () => { for (const at of ats) { const r = a
 /** At the end of a head that is on screen. */
 const inHead = (sel: string): At => () => { const el = q(sel), r = el?.getBoundingClientRect(); return el && r && r.width > 2 && r.height > 2 ? [el, null] : null };
 const click = (sel: string) => () => { document.querySelector<HTMLElement>(sel)?.click() };
+/** Right after el inside its parent (a head row whose last control wraps to a line of its own on a phone). */
+const afterIn = (sel: string): At => () => { const el = q(sel), r = el?.parentElement?.getBoundingClientRect(); return el?.parentElement && r && r.width > 2 ? [el.parentElement, el.nextSibling] : null };
+const wide = () => innerWidth > 700;
+/** A ⋯ button of the page that is on screen. */
+const moreAt = (sel: string) => () => { const b = q(sel); return b && shown(b) ? b : null };
 /** A day head (.tkop): the button right after the mascot, on its first row, before a line Vandaag adds below. */
 const inKop = (sel: string): At => () => { const k = q(sel), r = k?.getBoundingClientRect(); if (!k || !r || r.width < 3) return null; const m = k.querySelector(':scope > akkoord-mascot'); return [k, m ? m.nextSibling : null] };
 
@@ -71,27 +78,32 @@ const SLOTS: Record<string, Slot> = {
   vandaag: { at: either(after('.jdwrap > .tkop'), top('.jdwrap')), head: inKop('#vToday .jdwrap > .tkop') },
   liedjes: { at: before('.slist .song-create'), head: inHead('#vSongs .slist > .song-create'), empty: () => shown(q('#sList .emptyl')),
     first: () => ({ label: '+ ' + t('songs.add'), run: click('#sAdd'), icon: 'plus' }) },
-  liedje: { at: after('.song .sbar'), head: either(inHead('.song > .objhead .objrow'), inHead('.song .sbar')), quiet: () => document.body.classList.contains('np-open') || shown(document.getElementById('stage')) },
+  // A desk: the sheet's toolbar is full; its ⋯ (#sInfo) carries Hoe werkt dit? (F23).
+  liedje: { at: after('.song .sbar'), head: either(inHead('.song > .objhead .objrow'), inHead('.song .sbar')), more: moreAt('.song #sInfo'), quiet: () => document.body.classList.contains('np-open') || shown(document.getElementById('stage')) },
   oefenen: { at: after('.prwrap .prhead'), head: inHead('.prwrap > .prhead'), empty: () => shown(q('#prLijst')) && !!q('#prLijst .empty'),
     first: () => ({ label: t('help.firstSong'), run: () => nav('/liedjes'), icon: 'note' }) },
   grepen: { at: after('.gwrap .ghead'), head: inHead('.gwrap > .ghead') },
-  setlijsten: { at: after('.slist #lNew'), related: ['podium', 'samen'], empty: () => !!q('#lList > p.pad') && !q('#lList li'), // present, not shown: the card itself hides the line
+  setlijsten: { at: after('.slist > .set-create'), related: ['podium', 'samen'], empty: () => !!q('#lList > p.pad') && !q('#lList li'), // present, not shown: the card itself hides the line
     first: () => ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }),
-    // An open set: its own head row (desk); on a phone its ⋯ menu.
-    head: inHead('#vSets .setl .objhead .objrow') },
+    // An open set on a phone: its own head row, else its ⋯ menu. The list beside it (a desk) or alone:
+    // beside Nieuwe setlijst, as + Liedje on Liedjes (F23).
+    head: either(inHead('#vSets .setl .objhead .objrow'), inHead('#vSets .slist > .set-create')) },
   agenda: { at: either(after('#agWrap > .agseg'), top('#agWrap'), after('.plwrap > #plHead')), head: either(inHead('#plHead > .plnav'), inHead('#agWrap > .agseg')) },
-  afspraak: { at: either(after('.afwrap[data-kind] > .objhead'), top('.afwrap[data-kind]')), head: inHead('.afwrap[data-kind] > .objhead .objrow') },
+  // A desk: the gig's own head (Delen, In de Agenda) has room at its end (F23).
+  afspraak: { at: either(after('.afwrap[data-kind] > .objhead'), top('.afwrap[data-kind]')), head: either(inHead('.afwrap[data-kind] > .objhead .objrow'), inHead('.afwrap[data-kind] .afhead > .afacts')) },
   opnames: { at: top('.rlib'), head: inHead('.rlib .rsRecActions') },
   overleg: { at: after('.tkmain > header'), head: inHead('.tkmain > header'), empty: () => shown(q('.tkmain .cvempty')),
     first: () => q('.tkmain textarea') ? { label: t('help.firstMessage'), run: () => q<HTMLTextAreaElement>('.tkmain textarea')?.focus(), icon: 'chat' } : null },
-  bandStatistiek: { at: top('#bStats'), head: inHead('#vBand .secback:not([hidden])') },
+  // Its own head (Band, Statistiek, Gespeeld markeren): at the end on a desk; on a phone, where Gespeeld
+  // markeren has a line of its own, at the end of the title's line (F23).
+  bandStatistiek: { at: top('#bStats'), head: () => wide() ? inHead('#bStats > .sthead')() : afterIn('#bStats > .sthead > .sp')() },
   band: { at: after('#bBand #bHeadBox'), head: either(inHead('#vBand .secback:not([hidden])'), inHead('#bHeadBox > header.bhead')) },
   ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), (() => innerWidth > 700 ? inKop('#ikOverview:not([hidden]) > .tkop')() : null), inHead('.pagewrap #ikTabs')) },
   avond: { at: before('#scNight') },
   // Never inside a tab strip (#scGuide) or, on a wide screen, beside the Scene tabs: a button that comes or
   // goes there moves the tabs under the pointer and changes the tab bar's edges from one Scene page to the next.
   // The page's own header; on a phone also the Scene head's second row (Voor jou has no header).
-  scene: { at: after('.scpage .rsSceneHead'), head: () => innerWidth > 700 ? inHead('#scMain > header:first-child')() : either(inHead('#scMain > header:first-child'), inHead('.scpage > .rsSceneHead'))() },
+  scene: { at: after('.scpage .rsSceneHead'), more: moreAt('#scMain > header #scMore'), head: () => innerWidth > 700 ? inHead('#scMain > header:first-child')() : either(inHead('#scMain > header:first-child'), inHead('.scpage > .rsSceneHead'))() },
   beheer: { at: before('#admWrap #admBody') },
 };
 
@@ -217,7 +229,7 @@ function sync() {
     host.addEventListener('click', act);
   }
   draw(visit);
-  const more = menuButton();
+  const more = menuButton(p);
   if (visit.mode !== 'closed') { if (more) delete more.dataset.help; host.classList.remove('inhead'); put(at); return }
   // Closed (F22, UX §8 "Hoe werkt dit? in a place's head"): one 44 px icon at the end of the place's own
   // head row, only when it fits there; else an item in the place's ⋯ menu; a place with neither shows no
@@ -227,7 +239,10 @@ function sync() {
     // The head or the menu not drawn yet: decide on a later render (the page's observer calls again).
     if (!head && !more && p.head) { host.remove(); return }
     visit.at = innerWidth;
-    visit.where = head && fits(head) ? 'head' : more ? 'menu' : 'none';
+    const fit = head ? fits(head) : 'no head';
+    visit.where = fit === '' ? 'head' : more ? 'menu' : 'none';
+    // Why it is where it is, for the placement check (uitlegkijk) and anyone looking at the page.
+    document.querySelector('main')?.setAttribute('data-help-at', visit.where + (fit ? ': ' + fit : ''));
     // A page still settling (fonts, its list, the view switch) may not fit yet: look again twice.
     if (visit.where !== 'head' && head && (visit.tries ?? 0) < 2) {
       const v = visit; v.tries = (v.tries ?? 0) + 1;
@@ -245,18 +260,19 @@ function put([parent, ref]: [Element, Node | null]) {
   if (!host) return;
   if (host.parentElement !== parent || (ref !== host && host.nextSibling !== ref)) parent.insertBefore(host, ref === host ? host.nextSibling : ref);
 }
-/** The place's own ⋯ menu (an object page's head), when the page has one on screen. */
-const menuButton = () => { const b = q<HTMLButtonElement>('.objhead .objmore'); return b && shown(b) ? b : null };
+/** The place's own ⋯ menu (an object page's head on a phone, else the page's own ⋯), when one is on screen. */
+const menuButton = (p?: Place | null) => { const b = q<HTMLButtonElement>('.objhead .objmore'); return b && shown(b) ? b : p?.more?.() ?? null };
 /** Put the closed button at the end of head, and keep it only when the row still reads as before:
- *  the title on as many lines, every control on its line, nothing overlapping it. */
-function fits([parent, ref]: [Element, Node | null]): boolean {
-  if (!host) return false;
+ *  the title on as many lines, every control on its line, nothing overlapping it. '' when it fits, else why not. */
+function fits([parent, ref]: [Element, Node | null]): string {
+  if (!host) return 'no host';
   const kids = () => [...parent.children].filter(e => e !== host && shown(e) && getComputedStyle(e).position !== 'absolute') as HTMLElement[];
   const title = parent.querySelector<HTMLElement>('h1, h2, .objtitle');
   const lines = (el: HTMLElement | null) => { if (!el) return 0; const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size };
   const tops = () => kids().map(e => Math.round(e.getBoundingClientRect().top));
   const before = { title: lines(title), tops: tops(), h: Math.round(parent.getBoundingClientRect().height) };
-  // A desk head's 32–36 px controls may centre a few px lower beside the 44 px button; a control on a new line moves a row.
+  // A desk head's 32–36 px controls may centre a few px lower beside the 44 px button, and the head may grow to
+  // the button's 44 px (UX §4n2); a control on a new line moves a row.
   const sameRow = (now: number[]) => now.length === before.tops.length && now.every((y, i) => Math.abs(y - before.tops[i]) <= 6);
   host.classList.add('inhead');
   put([parent, ref]);
@@ -265,13 +281,14 @@ function fits([parent, ref]: [Element, Node | null]): boolean {
   // Never wedged before another control on its row that belongs elsewhere (a page's send button beside the head).
   const beside = document.elementFromPoint(Math.min(innerWidth - 1, b.right + 10), b.top + b.height / 2)?.closest('button, a, [role=button]');
   const wedged = !!beside && !parent.contains(beside) && !host.contains(beside);
-  const ok = !over && !wedged && b.right <= innerWidth + 1 && b.width > 0 && lines(title) === before.title && sameRow(tops()) && Math.round(parent.getBoundingClientRect().height) <= before.h + 10;
-  if (!ok) { host.classList.remove('inhead'); host.remove() }
-  return ok;
+  const why = over ? 'overlaps' : wedged ? 'wedged' : b.right > innerWidth + 1 || !b.width ? 'off screen' : lines(title) !== before.title ? 'title wraps'
+    : !sameRow(tops()) ? 'a control moves' : Math.round(parent.getBoundingClientRect().height) > Math.max(before.h + 10, innerWidth > 700 ? 46 : 0) ? 'head grows' : '';
+  if (why) { host.classList.remove('inhead'); host.remove() }
+  return why;
 }
 /** The ⋯ menu's item (objectpage.ts asks it when the menu opens). */
 export function helpMenuItem(): CtxItem | null {
-  const v = visit, more = menuButton();
+  const v = visit, more = menuButton(v?.place);
   if (!v || v.where !== 'menu' || !more?.hasAttribute('data-help')) return null;
   return { label: t('help.button'), icon: 'info', run: () => { v.mode = 'open'; v.userMode = true; v.where = undefined; sync(); draw(v, true) } };
 }

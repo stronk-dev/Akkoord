@@ -234,6 +234,7 @@ function build(): { root: HTMLElement; card: HTMLElement } {
     <section class="tourCard" role="region" aria-labelledby="tourTitle"><div class="tcBody">
       <div class="tcHead"><span id="tourCount"></span><button type="button" class="sm" data-later>${esc(t('tour.cardLater'))}</button></div>
       <div aria-live="polite" aria-atomic="true"><h2 id="tourTitle" tabindex="-1"></h2><p id="tourText"></p><p id="tourTry" hidden></p></div>
+    </div><div class="tcActs">
       <div class="tcFoot"><button type="button" data-prev>${esc(t('tour.back'))}</button><button type="button" class="pri" data-next></button></div>
       <div class="tcEnd" hidden><button type="button" class="pri" data-real hidden></button><button type="button" class="lnk" data-nextch hidden></button><p class="tcStop small" hidden></p><button type="button" class="lnk" data-stop hidden></button></div>
     </div></section>`;
@@ -283,7 +284,10 @@ function place() {
   if (!r || r.leaving || r.root.dataset.step === 'wayfinder') return;
   const looking = !!r.root.dataset.looking, s = r.ch.steps[r.i];
   // A step with a second control ("then the avatar") rings both at once: nothing moves while the person reads.
-  const box = looking ? null : boxOf(resolve(s.anchor));
+  const els = looking ? [] : resolve(s.anchor);
+  const box = boxOf(els);
+  // A control of the app bar or the rail itself; any other keeps its ring below the app header (F23).
+  const chrome = els.some(e => !!e.closest('header.top,nav.rail'));
   const thenBox = !looking && s.then ? boxOf(resolve(s.then)) : null;
   const tryBox = !looking && s.kind === 'probeer' && s.try ? boxOf(resolve(s.try.anchor)) : null;
   const w = innerWidth, h = innerHeight, isPhone = phone();
@@ -297,13 +301,16 @@ function place() {
   const safe = r.root.querySelector<HTMLElement>('.tourSafe')!.getBoundingClientRect();
   const view = isPhone
     ? { w, h, left: safe.left, right: safe.right, top: Math.max(safe.top, head && head.bottom > 0 ? head.bottom : 0), bottom: Math.min(safe.bottom, barBox && barBox.top > h / 2 && !(box && overlaps(box, barBox)) ? barBox.top : h) }
-    : { w, h, left: safe.left, right: safe.right, top: Math.max(safe.top, strip.height && strip.top < h / 2 ? strip.bottom : 0), bottom: Math.min(safe.bottom, strip.height && strip.top > h / 2 ? strip.top : h) };
+    : { w, h, left: safe.left, right: safe.right, top: Math.max(safe.top, strip.height && strip.top < h / 2 ? strip.bottom : 0, head && head.bottom > 0 && !chrome ? head.bottom : 0), bottom: Math.min(safe.bottom, strip.height && strip.top > h / 2 ? strip.top : h) };
   const card = r.card;
-  // The card scrolls inside (.tcBody) so its arrow can stand outside it.
-  card.style.setProperty('--tc-max', (isPhone ? Math.min(Math.round(h * 0.45), view.bottom - view.top - 16) : view.bottom - view.top - 16) + 'px');
-  const body = card.querySelector<HTMLElement>('.tcBody')!;
-  const p = placeCard(view, box ? { left: box.left - 6, top: box.top - 6, width: box.width + 12, height: box.height + 12 } : null, { w: card.offsetWidth, h: Math.min(body.scrollHeight, parseFloat(card.style.getPropertyValue('--tc-max'))) + 2 }, isPhone);
+  // Only the words scroll (.tcBody), so its arrow can stand outside the card and its buttons
+  // (Terug, Volgende, Nu echt) are never cut off below a phone's 45 % (F23).
+  const max = isPhone ? Math.min(Math.round(h * 0.45), view.bottom - view.top - 16) : view.bottom - view.top - 16;
+  card.style.setProperty('--tc-max', max + 'px');
+  const body = card.querySelector<HTMLElement>('.tcBody')!, acts = card.querySelector<HTMLElement>('.tcActs')!;
+  const p = placeCard(view, box ? { left: box.left - 6, top: box.top - 6, width: box.width + 12, height: box.height + 12 } : null, { w: card.offsetWidth, h: Math.min(body.scrollHeight + acts.offsetHeight, max) + 2 }, isPhone);
   Object.assign(card.style, { left: p.left + 'px', top: p.top + 'px', width: p.width + 'px' });
+  moreBelow(body);
   card.dataset.side = p.side;
   // A control taller than the room (a long tile, the rail): the ring keeps to
   // the part on screen beside the card and the strip, never under them.
@@ -329,6 +336,12 @@ function place() {
   if (box && p.side !== 'none') card.style.setProperty('--arrow', Math.round(['left', 'right'].includes(p.side)
     ? Math.max(18, Math.min(p.height - 18, box.top + box.height / 2 - p.top))
     : Math.max(18, Math.min(p.width - 18, box.left + box.width / 2 - p.left))) + 'px');
+}
+
+/** Words that scroll fade out at the bottom until the end is in view. */
+function moreBelow(body: HTMLElement) {
+  body.classList.toggle('more', body.scrollTop + body.clientHeight < body.scrollHeight - 2);
+  body.onscroll ??= () => moreBelow(body);
 }
 
 /** Menus and full screens a probeer step opened from the ringed control. */
@@ -385,8 +398,10 @@ function draw() {
 function scrollTo(el: HTMLElement) {
   if (el.closest('nav.rail,header.top')) return;
   const keep = el.style.scrollMarginTop;
-  if (phone()) el.style.scrollMarginTop = '72px';
-  el.scrollIntoView({ block: phone() ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+  // A control taller than most of a desk's screen starts below the header, as on a phone (centred, its top went under it).
+  const start = phone() || el.getBoundingClientRect().height > innerHeight * 0.6;
+  if (start) el.style.scrollMarginTop = '72px';
+  el.scrollIntoView({ block: start ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
   el.style.scrollMarginTop = keep;
 }
 

@@ -12,7 +12,10 @@ import { facts, els, onTap, wasTapped } from './facts.ts';
 
 const evening = () => '/scene/' + (facts.hostEvent || EX.jam);
 anchors['avond-make'] = () => els('#vScene.active #scOrganize');
-anchors['avond-public'] = () => els('#vScene.active #scPublic', '#vScene.active .scfacts [data-sc="share"]', '#vScene.active .scfacts [data-share-night]').slice(0, 2);
+// Openbaar, and Delen as the second ring: one ring around both stretched from the facts at the
+// top to the form below, over the app header on a desk (F23).
+anchors['avond-share'] = () => els('#vScene.active .scfacts [data-sc="share"]', '#vScene.active .scfacts [data-share-night]').slice(0, 1);
+anchors['avond-public'] = () => { const pub = els('#vScene.active #scPublic').slice(0, 1); return pub.length ? pub : anchors['avond-share']() };
 anchors['avond-signups'] = () => els('#vScene.active #scRsvps', '#vScene.active #scPool').slice(0, 2);
 anchors['avond-night'] = () => els('#vScene.active #scNight');
 anchors['avond-after'] = () => els('#vScene.active #scSamen');
@@ -27,7 +30,7 @@ register({
   steps: [
     { anchor: 'avond-make', route: '/scene/spelen', kind: 'kijk', title: 'tour.avond1Title', lead: 'tour.avond1Lead', text: 'tour.avond1Text',
       vars: () => ({ make: t('uiScene.eenAvondOrganiseren') }) },
-    { anchor: 'avond-public', route: evening, kind: 'kijk', title: 'tour.avond2Title', lead: 'tour.avond2Lead', text: 'tour.avond2Text',
+    { anchor: 'avond-public', then: 'avond-share', route: evening, kind: 'kijk', title: 'tour.avond2Title', lead: 'tour.avond2Lead', text: 'tour.avond2Text',
       vars: () => ({ delen: t('setlist.share') }) },
     { anchor: 'avond-signups', route: evening, kind: 'kijk', title: 'tour.avond3Title', lead: 'tour.avond3Lead', text: 'tour.avond3Text' },
     { anchor: 'avond-night', route: evening, kind: 'probeer', title: 'tour.avond4Title', lead: 'tour.avond4Lead', text: 'tour.avond4Text',

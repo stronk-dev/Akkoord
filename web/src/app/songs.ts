@@ -70,7 +70,7 @@ import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
-import { objectHead, dropObjectHead, phoneWidth } from './objectpage.ts';
+import { objectHead, dropObjectHead, phoneWidth, withHelpItem } from './objectpage.ts';
 import { lessonFrom, practicePart } from '../music/workplay.ts';
 import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
 import { openSources } from './bronnen.ts';
@@ -4544,7 +4544,7 @@ function bind() {
     if (m === 'reset') setMine({ semis: 0, capo: null }); else if (m === 'apply') void tryStart();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trying && $('stage').hidden && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); tryEnd() } });
-  $('sInfo').onclick = () => menu($('sInfo'), pageActions(), tr('songs.actionsTip'), 'end');
+  $('sInfo').onclick = () => menu($('sInfo'), withHelpItem(pageActions()), tr('songs.actionsTip'), 'end');
   // A desktop preview beside the library is not a request to open the
   // song on a phone. Keep deliberate navigation and ongoing work intact.
   matchMedia('(max-width:900px)').addEventListener('change', e => {
