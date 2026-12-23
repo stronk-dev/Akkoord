@@ -136,8 +136,8 @@ try {
   await listenShots(S, 'farewell', '#byeMap ak-preview');
   check(await S.ev(`return !document.querySelector('#byeMap [data-rec="${solo.id}"]')`), 'the personal round is outside the farewell folder');
   await S.click('#byeOwn');
-  check(await S.until(`return location.pathname.endsWith('/ik/opnames') && !!document.querySelector('#ownRecs [data-rec="${solo.id}"] audio')`), 'farewell links to the private recording');
-  check(await S.ev(`return (await fetch(document.querySelector('#ownRecs audio').src)).ok`), 'the departed owner still hears the private recording');
+  check(await S.until(`return location.pathname.endsWith('/ik/opnames') && !!document.querySelector('#ownRecs [data-rec="${solo.id}"] ak-preview')`), 'farewell links to the private recording');
+  check(await S.ev(`return (await fetch(document.querySelector('#ownRecs ak-preview').dataset.url)).ok`), 'the departed owner still hears the private recording');
   check((await call(A, 'GET', `/api/recordings/${solo.id}/audio`)).status === 404, 'the former band has no access to the private original');
   await S.go('/liedjes');
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: Liedjes leads to the farewell page');

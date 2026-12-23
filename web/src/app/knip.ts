@@ -16,6 +16,7 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { t as labelText } from './i18n.ts';
 import { formDialog, api, esc, toast, modal, bp } from './core.ts';
 import { icon } from './icons.ts';
+import { claimPlayback } from './playback.ts';
 import { envelope } from './recpeaks.ts';
 import { snapQuiet, type Envelope } from '../music/recedit.ts';
 
@@ -142,11 +143,14 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
     if (!snap || !env) return;
     set(which, snapQuiet(which === 's' ? start : end, env));
   };
-  const stop = () => { audio.pause(); clearTimeout(playT); cancelAnimationFrame(raf); wave.querySelector<HTMLElement>('.kn-head')!.hidden = true };
+  // Overgang is one source on the shared transport: it stops the dock, and the dock stops it.
+  let release: (() => void) | undefined;
+  const stop = () => { audio.pause(); release?.(); release = undefined; clearTimeout(playT); cancelAnimationFrame(raf); wave.querySelector<HTMLElement>('.kn-head')!.hidden = true };
   const audition = (from: number, to: number) => {
     stop();
     const head = wave.querySelector<HTMLElement>('.kn-head')!;
     audio.currentTime = Math.max(0, from);
+    release = claimPlayback('audition', stop);
     void audio.play().catch(() => toast(uiText('uiOpnames.afspelenLuktNietInDeze')));
     head.hidden = false;
     const tick = () => { head.style.left = pct(audio.currentTime); if (!audio.paused) raf = requestAnimationFrame(tick) };
