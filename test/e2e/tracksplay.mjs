@@ -274,8 +274,11 @@ try {
   check(await A.until(`return recNow.hidden&&!recMini.hidden&&!plAudio.paused&&plAudio===testSource&&recMini.textContent.includes('Instrumentaal')`),'folding Meespelen preserves the source and shows the shared mini');
   await A.click('#recMini [data-m=play]');
   check(await A.until('return plAudio.paused'),'mini pauses the practice track');
+  // One skip size in every recording player (the leader, 23 Dec: "Alleen ±15"), the mini too.
+  const t0=await A.ev('return plAudio.currentTime');
+  check(await A.ev(`const b=recMini.querySelector('[data-m=back]'),f=recMini.querySelector('[data-m=fwd]');return /15/.test(b?.getAttribute('aria-label')||'')&&/15/.test(f?.getAttribute('aria-label')||'')`),'mini: its skip pair is ±15');
   await A.click('#recMini [data-m=fwd]');
-  check(await A.until('return plAudio.currentTime>=5'),'mini seeks the same clock');
+  check(await A.until(`return Math.abs(plAudio.currentTime-Math.min(${t0}+15,plAudio.duration))<0.6`),'mini seeks the same clock, 15 s',[t0,await A.ev('return plAudio.currentTime')]);
   const views=[[1440,900],[1024,768],[390,844]];
   for(const [w,h] of views){
     await A.size(w,h); await sleep(120);
