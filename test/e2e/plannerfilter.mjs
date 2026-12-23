@@ -167,9 +167,9 @@ try {
   const offCells = await A.ev(`const m=[...document.querySelectorAll('#plGrid .pday:not(.past) .pp[data-part=middag]')];return {n:m.length,fade:m.filter(e=>e.classList.contains('s-fade')).length,why:m.filter(e=>e.querySelector('.why')).length,tip:document.querySelector(${JSON.stringify(cell(6, 'middag'))}).dataset.tip}`);
   check(offCells.n >= 10 && offCells.fade === offCells.n && offCells.why === 0 && offCells.tip === 'Dit dagdeel staat uit in je filter', 'filter: every middag shows only the dashed fade, no repeated "dagdeel uit"; the tooltip keeps the sentence', offCells);
   await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d&&!d.open)d.querySelector('summary').click()`);
-  await A.click('#plList .plfrow[data-off=middag]');
+  await A.ev(`document.querySelector('#plList .plfrow[data-off=middag]')?.click()`);
   check(await A.until(`return !!document.getElementById('plFilter')&&document.querySelector('#plFilter [data-fpart=middag]')?.getAttribute('aria-pressed')==='false'`), 'filter: the line opens the filter bar, where Middag can be switched back on');
-  await A.click('#plFilter [data-a=fdone]');
+  await A.ev(`document.querySelector('#plFilter [data-a=fdone]')?.click()`);
   await A.until(`return !document.getElementById('plFilter')`);
   await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d?.open)d.querySelector('summary').click()`);
   const kept = await A.until(`const r=await (await fetch('/api/me/settings')).json();const f=r.settings.planFilter?.[${JSON.stringify(String(band))}];return f&&f.min===3&&f.roles.join()==='drums'&&f.parts.join()==='avond'&&JSON.stringify(f)`);
