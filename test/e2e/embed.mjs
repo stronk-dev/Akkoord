@@ -246,8 +246,8 @@ try {
   await A.click('#dkPlay');
   check(await A.until(`return window.__yt.calls.includes('play')&&document.getElementById('dkPlay').dataset.on==='true'`), 'transport play → playVideo, shown as playing');
   check(await A.until(`return document.getElementById('dkTime').textContent.endsWith(' / 3:20')`), 'transport shows the player\'s length (3:20)');
-  await A.click('#recNow.np-along [data-a=fwd]'); await A.click('#recNow.np-along [data-a=fwd]');
-  check(await A.until(`return window.__yt.calls.includes('seek:10')&&document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'seek +10 s → seekTo(10), Refrein highlighted', await now());
+  await A.click('#recNow.np-along [data-a=fwd]');
+  check(await A.until(`return window.__yt.calls.includes('seek:15')&&document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'seek +15 s → seekTo(15), Refrein highlighted', await now());
   await speed(.5);
   await A.click('#dkSec');
   await A.ev(`__yt.players[0].t=20.1`);
@@ -323,8 +323,8 @@ try {
   await countOff();
   await A.click('#dkPlay');
   check(await A.until(`return window.__sp.calls.includes('play')&&document.getElementById('dkPlay').dataset.on==='true'`), 'Spotify: play() starts it');
-  await A.click('#recNow.np-along [data-a=fwd]'); await A.click('#recNow.np-along [data-a=fwd]');
-  check(await A.until(`return window.__sp.calls.some(c=>/^seek:1[01]$/.test(c))&&!document.querySelector('#pages .ak-now')&&!dkNoFollow.hidden&&dkTiming.textContent.startsWith('Secties geschat')`), 'Spotify: whole seconds, its own 215 s clock ignores the YouTube stamps; the sheet does not follow it by itself (O29)', [await A.ev(`return window.__sp.calls`), await now()]);
+  await A.click('#recNow.np-along [data-a=fwd]');
+  check(await A.until(`return window.__sp.calls.some(c=>/^seek:1[45]$/.test(c))&&!document.querySelector('#pages .ak-now')&&!dkNoFollow.hidden&&dkTiming.textContent.startsWith('Secties geschat')`), 'Spotify: whole seconds, its own 215 s clock ignores the YouTube stamps; the sheet does not follow it by itself (O29)', [await A.ev(`return window.__sp.calls`), await now()]);
   await A.click('#dkPlay');
   check(await A.until(`return window.__sp.calls.includes('pause')&&document.getElementById('dkPlay').dataset.on==='false'`), 'Spotify: pause');
   await A.click('#dkCopyTiming');

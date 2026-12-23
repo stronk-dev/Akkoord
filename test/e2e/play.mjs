@@ -59,10 +59,11 @@ try {
   check(await A.until(`return document.getElementById('dkTime').textContent==='0:00 / 0:40'`), 'transport shows position and length');
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='0'`), 'follow: first section highlighted at 0:00');
 
-  await tap('#recNow.np-along [data-a=fwd]'); await tap('#recNow.np-along [data-a=fwd]');
-  check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'seek +10 s: Refrein highlighted', await now());
+  check(await A.ev(`return !document.querySelector('#recNow [data-n=b5],#recNow [data-n=f5]')`), 'Meespelen: one skip pair, ±15');
+  await tap('#recNow.np-along [data-a=fwd]');
+  check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'seek +15 s: Refrein highlighted', await now());
   check((await A.text('#dkSec')) === 'Refrein', 'transport names the current section', await A.text('#dkSec'));
-  await tap('#recNow.np-along [data-a=fwd]'); await tap('#recNow.np-along [data-a=fwd]');
+  await A.ev(`document.getElementById('plAudio').currentTime=20`); // no 5 s button any more (one skip pair, ±15)
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='2'`), 'seek to 0:20: untimed Couplet (spread between stamps)', await now());
   check(await A.ev(`return !document.querySelector('[data-a=mark]')&&!document.getElementById('src').value.includes('[Couplet @0:20]')`), 'a local file cannot stamp the shared song');
   await tap('#pages [data-seq="3"] .ak-sh');
@@ -73,7 +74,7 @@ try {
   await tap('#recNow.np-along [data-src=metro]');
   check(await A.until(`return !document.getElementById('plAudio') && document.querySelector('#recNow.np-along [data-src=metro]').getAttribute('aria-pressed')==='true'`), 'metronome replaces the file');
   check((await A.text('#dkBpm')) === '120' && (await A.text('#dkMeter')) === '4/4', 'metronome: tempo and meter from the song');
-  await tap('#pages [data-seq="2"] .ak-sh'); // 0:20
+  await tap('#pages [data-seq="3"] .ak-sh'); // 0:30
   await tap('#recNow.np-along [data-a=back]'); // 0:15
   await tap('#dkPlay');
   const t1 = await A.text('#dkTime'); await sleep(700);
