@@ -29,14 +29,14 @@ const ROUTES: Row[] = [
   [/^\/band(\/(leden|bandpagina|pot|geld|podium|podiumplan|spullen|instellingen))?\/?$/, 'band'],
   [/^\/ik(\/(agenda|wiebetaaldwat|geld|muzikantkaart|instellingen))?\/?$/, 'ik'],
   [/^\/scene\/\d+\/?$/, 'avond', 'avond', 18],
-  [/^\/scene(\/(spelen|prikbord|pleinen|muzikanten))?\/?$/, 'scene'],
+  [/^\/scene(\/(spelen|prikbord|pleinen|muzikanten|bands))?\/?$/, 'scene'],
   [/^\/beheer\/?$/, 'beheer'],
 ];
 // Places that share a slot: the sub-address decides the words.
 const SUB: Record<string, Record<string, [string, number?]>> = {
   band: { '': ['bandOverzicht', 11], leden: ['bandLeden', 11], bandpagina: ['bandPagina', 13], pot: ['bandPot', 10], geld: ['bandPot', 10], podium: ['bandPodiumplan', 9], podiumplan: ['bandPodiumplan', 9], spullen: ['bandSpullen', 9], instellingen: ['bandInstellingen'] },
   ik: { '': ['ikOverzicht', 14], agenda: ['ikAgenda', 8], wiebetaaldwat: ['ikWbw', 10], geld: ['ikWbw', 10], muzikantkaart: ['ikKaart', 20], instellingen: ['ikInstellingen', 14] },
-  scene: { '': ['sceneVoorJou', 20], spelen: ['sceneUitagenda', 18], prikbord: ['scenePrikbord', 20], pleinen: ['scenePleinen'], muzikanten: ['sceneGids', 20] },
+  scene: { '': ['sceneVoorJou', 20], spelen: ['sceneUitagenda', 18], prikbord: ['scenePrikbord', 20], pleinen: ['scenePleinen'], muzikanten: ['sceneGids', 20], bands: ['sceneGids', 20] },
   beheer: { overzicht: ['beheerOverzicht', 21], bewaken: ['beheerBackup', 21], toelaten: ['beheerToelaten', 21], moderatie: ['beheerModeratie', 21] },
 };
 /** Explanations shown inside another place's card, or inline (Zoeken, the bell). */
