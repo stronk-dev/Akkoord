@@ -82,7 +82,7 @@ export function roundsHtml() {
       ${r.closed ? `<p class="small">${esc(t(r.deadline ? 'prik.closedApp' : 'prik.closedDates'))}</p>` : ''}
       ${r.closed && top.length ? `<ol>${top.map(o => `<li>${esc(roundDateLine(o))}: ${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</li>`).join('')}</ol>` : ''}
       <div class="row acts">${r.closed ? `<button class="sm pri" data-prik="choose">${icon('check')} ${esc(t('prik.choose'))}</button>` : `<button class="sm pri" data-prik="grid">${icon('people')} ${esc(t('prik.fill'))}</button>`}
-        ${again ? `<button class="sm" data-prik="again" data-tip="${esc(t('prik.againTip'))}">${icon('share')} ${esc(t('prik.again'))}</button>` : ''}
+        ${again ? `<button class="sm" data-prik="again" data-tip="${esc(t('prik.againTip'))}">${esc(t('prik.again'))}</button>` : ''}
         <button class="sm" data-prik="share">${icon('share')} ${esc(t('delen.label'))}</button>
         <button class="sm" data-prik="more" aria-label="${esc(t('prik.more'))}">${icon('dots')}</button></div></section>`;
   }).join('');

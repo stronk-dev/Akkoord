@@ -259,6 +259,7 @@ try {
   await J.go(`/b/${W}/planner/${MONTH}`);
   const card = `#plPrik .prikcard[data-round="${again.j.id}"]`;
   check(await J.until(`return !!document.querySelector('${card} [data-prik=again]')`), 'the round card offers Opnieuw delen while Noor\'s row is empty');
+  check(await J.ev(`const t=[...document.querySelectorAll('${card} .acts button')].map(b=>Math.round(b.getBoundingClientRect().top));return t.length===4&&t.every(x=>x===t[0])`), '390: Invullen, Opnieuw delen, Delen and ⋯ fit one row on the card');
   await shots(J, 'againcard', [[390, 844], [1440, 900]]);
   await J.size(390, 844);
   let atap = 0;
