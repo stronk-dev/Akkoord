@@ -40,7 +40,11 @@ async function both(p, name, el, label) {
     if (el) await p.ev(`document.querySelector(${JSON.stringify(el)})?.scrollIntoView({block:'start'})`);
     await sleep(150);
     check(await noScroll(p), `${label}: no horizontal scroll at ${w}`, await p.ev(`const v=document.querySelector('.view.active');return [document.scrollingElement.scrollWidth,innerWidth,v?.id,v?.scrollWidth,v?.clientWidth]`));
-    if (SHOTS) await p.shot(`${SHOTS}/bemiddeling-${name}-${w}.png`);
+    if (SHOTS) for (const t of ['light', 'dark']) { // S85: both themes for the visual review
+      await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await sleep(200);
+      await p.shot(`${SHOTS}/bemiddeling-${name}-${w}${t === 'dark' ? '-dark' : ''}.png`);
+    }
+    if (SHOTS) await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   }
   await p.size(1280, 900); await sleep(200);
 }
