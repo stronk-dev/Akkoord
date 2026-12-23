@@ -49,12 +49,12 @@ try {
   // S81: a hit in the song text (and a thread's section chip, Oefenen's way back) opens the sheet at its section, marked.
   const textHit = (await A.ev(`return await (await fetch('/api/search?q=glimmen')).json()`)).groups?.find(g => g.kind === 'song')?.hits?.[0];
   check(/^\/liedjes\/\d+\?sectie=Couplet(\+|%20)2$/.test(textHit?.href ?? ''), 'S81: a song-text search hit links to its section', textHit);
-  const landedIn = `const s=document.querySelector('#pages section.ak-b[data-landed]');if(!s||s.dataset.sec!=='Couplet 2')return false;const r=s.getBoundingClientRect();return r.top>=0&&r.bottom>0&&r.top<innerHeight-60&&!location.search.includes('sectie')`;
+  const landedIn = `const s=[...document.querySelectorAll('#pages section.ak-b[data-landed]')].find(x=>x.getClientRects().length);if(!s||s.dataset.sec!=='Couplet 2')return false;const r=s.getBoundingClientRect();return r.top>=0&&r.bottom>0&&r.top<innerHeight-60&&!location.search.includes('sectie')`;
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h);
     await A.go('/liedjes');
     await A.go(textHit?.href ?? `/liedjes/${id}`);
-    check(await A.until(`return ${landedIn}`, 8000), `S81 ${w}: ?sectie= opens the sheet at Couplet 2, marked`, await A.ev(`return [location.href,[...document.querySelectorAll('#pages section.ak-b')].map(s=>s.dataset.sec+(s.hasAttribute('data-landed')?'*':'')).join('|')]`));
+    check(await A.until(`return ${landedIn}`, 8000), `S81 ${w}: ?sectie= opens the sheet at Couplet 2, marked`, await A.ev(`return [location.href,innerHeight,[...document.querySelectorAll('#pages section.ak-b')].map(s=>{const r=s.getBoundingClientRect();return s.dataset.sec+(s.hasAttribute('data-landed')?'*':'')+'@'+Math.round(r.top)+'/'+Math.round(r.bottom)}).join('|')]`));
     if (process.env.E2E_SHOTS) for (const dark of [false, true]) {
       await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`); await sleep(300);
       await A.shot(`${process.env.E2E_SHOTS}/s81-sectie-${w}-${dark ? 'dark' : 'light'}.png`);
