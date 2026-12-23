@@ -168,6 +168,7 @@ web/src/app/stagepack.ts        screenshots
 web/src/app/grepen.ts           screenshots
 web/src/app/setlists.ts         screenshots
 web/src/app/planner.ts          screenshots
+web/src/app/weekpure.ts         availability
 web/src/app/practice.ts         screenshots
 web/src/app/today.ts            screenshots
 web/src/app/recordings.ts       screenshots
