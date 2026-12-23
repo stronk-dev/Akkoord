@@ -453,6 +453,9 @@ func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, ask bool
 		Private: l.line("prik.private"), AllCan: l.line("prik.allCan"), Change: l.line("prik.change"), ClosedLine: l.line("prik.closed"),
 		Ask: ask, AskTitle: l.line("prik.who"), AskWhy: l.line("prik.whyWho"), NoSay: l.line("prik.noSay"),
 		Confirm: confirm, Pending: pending, Yes: l.line("prik.yes"), No: l.line("prik.no"), Saved: saved}
+	if g.Person != 0 {
+		d.Howto = l.line("prik.howtoSelf") // a personal link fills in only that row
+	}
 	d.Title = g.Title
 	if d.Title == "" {
 		d.Title = l.line("prik." + g.Kind)

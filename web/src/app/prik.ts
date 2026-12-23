@@ -434,7 +434,7 @@ async function openChoose(r: Round) {
     refreshPlanner();
     const text = roundResult(o, o.kan, r.members.length);
     form.innerHTML = `<p class="small">${esc(t('prik.chosenNote'))}</p><pre id="prikResult">${esc(text)}</pre>
-      <div class="dlga"><button type="button" data-close>${esc(t('delen.done'))}</button><button type="button" class="pri" data-share>${icon('share')} ${esc(t('prik.resultShare'))}</button></div>`;
+      <div class="dlga"><button type="button" data-close>${esc(t('delen.done'))}</button><button type="button" class="pri" data-share>${icon('share')} ${esc(t('delen.label'))}</button></div>`;
     const h = d.querySelector('.ovHead h2');
     if (h) h.textContent = t('prik.resultShare');
     form.onsubmit = x => x.preventDefault();
