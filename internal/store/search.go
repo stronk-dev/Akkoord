@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -240,6 +242,9 @@ func (s *Store) searchSongs(ctx context.Context, ws int64, m Member, q string) (
 		h.Sub = joinFacts(facts...)
 		if !contains(h.Title, q) && !contains(artist, q) && !strings.EqualFold(key, q) {
 			h.Hit = "in de tekst: " + snippet(body, q)
+			if sec := sectionOf(body, q); sec != "" {
+				h.Href += "?sectie=" + url.QueryEscape(sec)
+			}
 		}
 		out = append(out, h)
 	}
@@ -705,4 +710,28 @@ func (s *Store) searchChords(ctx context.Context, ws int64, m Member, q string) 
 		hits = append(hits, h)
 	}
 	return hits, rows.Err()
+}
+
+// sectionHeader: a bracketed section header, its name before any @times,
+// and an optional remark after it (web/src/song/parse.ts HEADER_RE, headerName).
+var sectionHeader = regexp.MustCompile(`^\s*\[([^\]]{1,60})\](?:\s+[^\[\]]*?)?\s*$`)
+var sectionTimes = regexp.MustCompile(`\s*(?:@\s*\d{1,4}(?::\d{1,2}){0,2}(?:\.\d+)?s?\s*)+$`)
+
+// sectionOf: the name of the section whose lines hold q (the song page reads
+// it as ?sectie=), or "" when q is above the first header or a header itself.
+func sectionOf(body, q string) string {
+	name := ""
+	for _, line := range strings.Split(body, "\n") {
+		if m := sectionHeader.FindStringSubmatch(line); m != nil {
+			name = strings.TrimSpace(m[1])
+			if n := strings.TrimSpace(sectionTimes.ReplaceAllString(name, "")); n != "" {
+				name = n
+			}
+			continue
+		}
+		if contains(line, q) {
+			return name
+		}
+	}
+	return ""
 }

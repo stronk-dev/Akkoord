@@ -63,7 +63,7 @@ import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from 
 import * as P from './recplayer.ts';
 import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
-import { initComments, loadComments, laneHtml, laneFormHtml, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
+import { initComments, loadComments, laneHtml, laneFormHtml, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -3245,6 +3245,14 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   P.setViewing(cur?.id ?? 0);
   if (newForm && !cur) document.title = uiText('uiOpnames.opnameToevoegenAkkoord'); else pageTitle();
   drawList(); drawMain();
+  // A comment's notice, or a reply or mention in the take's conversation
+  // (Overleg forwards #m…), lands on that comment: seeked to and marked.
+  const mark = /^#m(\d+)$/.exec(location.hash);
+  if (mark && id && cur?.id === id) {
+    showComment(+mark[1]);
+    // Centred, so a phone's tab bar never covers the comment it came for.
+    document.querySelector(`#rCms [data-cmi="${+mark[1]}"]`)?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }
   // openRec owns a newer nightRequest. Check the live route and account
   // after it returns, then consume the request before opening any dialog.
   if (q.get('uitbrengen') === '1' && id && active() && owner() === who) {
