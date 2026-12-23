@@ -45,7 +45,8 @@ import { installStaffCss, motion } from './staff.ts';
 import { beatNote, rhythmSvg, signatureSvg } from './songscore.ts';
 import { nextDated } from './setcurve.ts';
 import { today, onPlayed, playedRhythm, playedInto, staleChip, staleList, playedSummary, STALE_FILTER } from './played.ts';
-import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
+import { originLine, copyTargets, otherBandSub } from './bands.ts';
+import { EVENT_KIND } from './convcards.ts';
 import { sheetTempo, songGroups, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { choose } from './choose.ts';
@@ -60,7 +61,7 @@ import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
 import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
 import { stageFix } from './stagefix.ts';
-import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
+import { library, gridHtml, Detail, FretEditor, cpGrip } from './picker.ts';
 import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
@@ -80,7 +81,7 @@ import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER 
 import { filterButton, mountFilters, drawFilters, passes, anyFilter, emptyFiltered, clearFilters, toggleOpen, closeFilters, onClear, labelHit } from './songfilterui.ts';
 import { openSongTags, openTagManager } from './songtags.ts';
 import { shareCard } from './spaceshare.ts';
-import { listenInto, recSong, songTakeCounts } from './recordings.ts';
+import { listenInto, recSong, songTakeCounts, lastTake, lastTakeOn, playLastTake, onPlayerState, type LastTake } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
 import { clearSight, readSight, showSight } from './stagesight.ts';
@@ -1112,6 +1113,7 @@ function drawHead() {
   showMyParts(info ? sheetRoles(info.id) : undefined);
   void learnOf(info?.id);
   talkSong(info?.id ?? null, cur?.kind === 'band' ? cur.resolved : undefined);
+  void drawLastTake(info?.id);
   void recSong(info?.id ?? null, info ? {
     version: cur?.kind === 'band' ? cur.v : undefined,
     key: song.meta.key, semis: trying ? 0 : (gig?.transpose ?? mine.semis), links, song,
@@ -1202,6 +1204,27 @@ function drawFacts() {
 }
 
 // The phone shares every control below the title with the desktop.
+// The last take of this song (S53, proposal 9): one line under the song's buttons, for the band's
+// signed-in members. Bram at home wants last rehearsal's take of this song; one tap plays it here.
+let lastT: LastTake | null = null, lastFor = 0;
+async function drawLastTake(id?: number) {
+  if (!id || cur?.kind !== 'band' || !app.me || !full()) { lastT = null; lastFor = 0; paintLastTake(); return }
+  if (lastFor !== id) { lastT = null; lastFor = id; paintLastTake() }
+  const t = await lastTake(id);
+  if (cur?.kind !== 'band' || cur.id !== id) return;
+  lastT = t; paintLastTake();
+}
+function paintLastTake() {
+  const b = document.getElementById('sLastTake');
+  if (!b) return;
+  b.hidden = !lastT;
+  if (!lastT) return;
+  const on = lastTakeOn(lastT), what = `${lastT.origin} ${lastT.day}`;
+  b.innerHTML = `${icon(on ? 'pause' : 'play')}<span><b>${esc(uiText('uiLiedjes.laatsteTake'))}</b> · ${esc(what)}</span>`;
+  b.setAttribute('aria-pressed', String(on));
+  b.setAttribute('aria-label', `${uiText(on ? 'uiLiedjes.laatsteTakePauze' : 'uiLiedjes.laatsteTakeSpelen')}: ${what}`);
+}
+
 function songHead() {
   const host = document.querySelector<HTMLElement>('#vSongs .song');
   if (!host) return;
@@ -1538,8 +1561,11 @@ function rowMeta(id: number, st: string, played: ReturnType<typeof playedSummary
   const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id), tags = band.find(b => b.id === id)?.tags ?? [];
   const rhythm = played ? rhythmSvg(playedRhythm(id), title) : '';
   const day = p ? shortDay(p.last) : '';
-  const man = isManual(band.find(b => b.id === id)?.status_from);
-  return `<span class="sl-meta"><span class="stw" data-tour="status" data-st="${esc(st)}"${man ? ' data-manual="1"' : ''} data-tip="${tr('songs.status')}${man ? ' (' + esc(tr('songStatus.manualMark')) + ')' : ''}${uiAttribute('uiLiedjes.tikOmTeWijzigen')}">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}${man ? `<span class="stman" aria-label="${esc(tr('songStatus.manualMark'))}">${icon('pencil', '')}</span>` : ''}</span>${
+  const from = band.find(b => b.id === id)?.status_from, man = isManual(from);
+  // The next confirmed date whose set has the song (S53): Jules the night before, "is it on Saturday".
+  const nx = from?.next, nxDay = nx ? new Date(nx.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\.$/, '') : '';
+  const next = nx ? `<span class="sl-next" data-tip="${esc(uiText('uiLiedjes.volgendeDatum', { date: nxDay }))}">${icon('calendar', '')}${esc([EVENT_KIND[nx.kind] ?? EVENT_KIND.anders, nxDay].join(' '))}</span>` : '';
+  return `<span class="sl-meta"><span class="stw" data-tour="status" data-st="${esc(st)}"${man ? ' data-manual="1"' : ''} data-tip="${tr('songs.status')}${man ? ' (' + esc(tr('songStatus.manualMark')) + ')' : ''}">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}${man ? `<span class="stman" aria-label="${esc(tr('songStatus.manualMark'))}">${icon('pencil', '')}</span>` : ''}</span>${next}${
     rhythm ? `<span class="sl-played${p?.stale ? ' stale' : ''}">${rhythm}${p ? `<span title="${esc(tn('songs.playedOn', p.n, { day }))}">${esc(p.stale ? tr('songs.playedLong') : tr('songs.lastPlayed', { day }))}</span>` : ''}</span>` : ''}${
     takes ? `<span class="sl-takes" data-takes data-tip="${uiAttribute('uiLiedjes.luisterenDeTakesVanDe')}">${icon('wave', '')}${tn('songs.takes', takes)}</span>` : ''}${
     learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}${
@@ -2428,8 +2454,8 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
       `<p class="small">${srcTxt}${simple}</p><div class="detail"></div>` +
       `<div class="row acts">${editing ? `<button class="pri" data-a="savedraft">${uiText('uiLiedjes.gebruikVoor')} ${esc(scopeLabel)}</button><button data-a="canceledit">${uiText('firstsub.cancel')}</button>`
         : `<button data-a="edit">${uiText('uiLiedjes.zelfAanpassen')}</button>${picked ? `<button data-a="clear">${uiText('uiLiedjes.keuzeWissen')}</button>` : ''}`}</div>` +
-      (lib.length && !editing ? `<h3>${uiText('uiLiedjes.bibliotheek')}</h3><p class="small">${uiText('uiLiedjes.tikEenGreepOmHem')} ${esc(scopeLabel)}.</p><div class="vgrid">${gridHtml(lib, fam, r.grip, showChord(sym, notation()))}</div>` : '') +
-      `<details class="lookc"><summary>${uiText('agenda.view')}</summary>${lookControls()}</details>`;
+      // No Weergave fold here (S53): hand and dot labels live in Ik → Instellingen → Grepen en akkoorden.
+      (lib.length && !editing ? `<h3>${uiText('uiLiedjes.bibliotheek')}</h3><p class="small">${uiText('uiLiedjes.tikEenGreepOmHem')} ${esc(scopeLabel)}.</p><div class="vgrid">${gridHtml(lib, fam, r.grip, showChord(sym, notation()))}</div>` : '');
     const det = body.querySelector<HTMLElement>('.detail')!;
     if (editing) { editing = new FretEditor(det, draft ?? r.grip ?? blankGrip(sym), g => { draft = g }) }
     else if (r.grip) {
@@ -2476,7 +2502,6 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
     if (a === 'savedraft') use(draft ?? editing!.ed);
     if (a === 'clear') { saveSheet(chords => pick(chords, sym, null, scope), `${sym}: keuze gewist.`); draw() }
   };
-  bindLook(body);
   // No grip anywhere: open straight in the fret editor (Zelf een greep maken).
   if (!resolve(sym, scope, sheet.chords, song).grip) editing = {} as any;
   draw();
@@ -2828,9 +2853,9 @@ function pageActions(): CtxItem[] {
       case 'train': return offered('sTrain');
       case 'toband': return !id && !!app.me;
       case 'release': return !!id && may('beheer');
-      case 'copyto': return !!id && !!copyTargets().length;
+      case 'otherband': return !!id && (!!copyTargets().length || full());
       case 'tags': return !!id && full();
-      case 'setlist': case 'merge': case 'versions': case 'space': case 'scat': case 'link': return !!id;
+      case 'setlist': case 'merge': case 'versions': case 'scat': case 'link': return !!id;
       default: return true;
     }
   };
@@ -2847,7 +2872,6 @@ function pageActions(): CtxItem[] {
     learn: () => assignHere(id), tune: () => openTuner(song.meta.tuning || '', song.title),
     talk: () => $('sTalk').click(), merge: () => pickMerge(id), versions: versionsPanel,
     link: () => navigator.clipboard?.writeText(location.origin + pagePath('/liedjes/' + id)).then(() => toast(uiText('context.copied'))),
-    space: () => shareCard(phone ? document.querySelector<HTMLElement>('#vSongs .objmore')! : $('sInfo'), 'song', id, song.title),
     scat: () => {
       if (c.kind !== 'band') return;
       const b = inspector(uiText('uiLiedjes.delenZonderTekst2'));
@@ -2893,7 +2917,8 @@ function pageActions(): CtxItem[] {
   const item = (a: SongAct): CtxItem => {
     const hint = a.id === 'learn' && learnOwners?.[id]?.length ? `${uiText('uiLiedjes.nu')} ` + learnOwners[id].join(', ') : a.hint;
     return { action: a.id, label: a.label, icon: a.icon, hint, badge: badge[a.id], danger: a.danger,
-      ...(a.id === 'copyto' ? { sub: copyItems(id) } : { run: () => { if (cur === c) void run[a.id]() } }) };
+      ...(a.id === 'otherband' ? { sub: otherBandSub(id, full() ? () => { if (cur === c) void shareCard(phone ? document.querySelector<HTMLElement>('#vSongs .objmore')! : $('sInfo'), 'song', id, song.title) } : undefined) }
+        : { run: () => { if (cur === c) void run[a.id]() } }) };
   };
   const items: CtxItem[] = [];
   for (const g of songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has, readonly: !!id && bandReadonly() })) {
@@ -4547,15 +4572,15 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     const st = a.id.startsWith('st:') ? a.id.slice(3) : '';
     if (st) return { label: statusName(st), icon: a.icon, hint: a.hint, on: info?.status === st, run: () => void setSongStatus(id, st) };
     const now = a.id === 'learn' && learnOwners?.[id]?.length ? `${uiText('uiLiedjes.nu')} ` + learnOwners[id].join(', ') : '';
+    if (a.id === 'otherband') return { label: a.label, icon: a.icon, hint: a.hint, sub: otherBandSub(id) };
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
-  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, readonly: bandReadonly(), has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags') || full()) })) {
+  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, readonly: bandReadonly(), has: a => !o.omit?.includes(a) && (a === 'otherband' ? !!copyTargets().length : a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags') || full()) })) {
     if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });
     items.push(...g.acts.map(row));
     if (g.id === 'status' && info) items.push(...statusExtras(info.status_from, statusName, () => void statusAuto(id)));
-    if (g.id === 'share') items.push(...copyMenu(id));
     if (!g.more.length) continue;
     if (wide.has(g.id)) { items.push(...g.more.map(row)); continue }
     const at = items.length;
@@ -4563,14 +4588,6 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     items.push({ label: uiText('firstday.more'), icon: 'dots', hint: g.more.map(a => a.label).join(', '), run: () => o.reopen ? o.reopen(w, at) : showSongMenu(id, from, w, at) });
   }
   return items;
-}
-/** Just the status of a song, for the status word on its row. */
-function statusCtx(id: number): CtxItem[] {
-  const info = band.find(s => s.id === id);
-  const g = songGroups('row', { lid: false, plays: myPlays(), status: info?.status }).find(x => x.id === 'status')!;
-  const extra = info ? statusExtras(info.status_from, statusName, () => void statusAuto(id)) : [];
-  return [{ label: tr('songs.status') }, ...g.acts.map(a => { const st = a.id.slice(3); return { label: statusName(st), icon: a.icon, hint: a.hint, on: info?.status === st, run: () => void setSongStatus(id, st) } }),
-    ...(extra.length ? ['-' as const, ...extra] : [])];
 }
 /** A chord on the sheet. Without a chord instrument (songactions.ts) the
  *  grip choices fold under one Meer: one tap further, never gone. */
@@ -4649,10 +4666,8 @@ function bind() {
   $('sList').addEventListener('click', e => {
     const actions = (e.target as Element).closest<HTMLElement>('[data-song-menu]');
     if (actions) { showSongMenu(Number(actions.dataset.songMenu), actions); return }
-    // The status word on a row: a tap changes it in place (the row's ⋯ has the same four, for the keyboard).
-    // On a phone it is the song page's status sheet (U86, U93).
-    const stw = (e.target as Element).closest<HTMLElement>('.stw'), sk = stw?.closest<HTMLElement>('[data-k]')?.dataset.k;
-    if (stw && sk?.[0] === 'b' && full() && bandWritable()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status'), 'start', { sheet: phoneWidth() }); return }
+    // The status word on a row is a quiet label (S53): the status works itself out (P0-24), so a change
+    // is deliberate, from the row's ⋯ (Status first) or the song's own status chip. A tap opens the song.
     // The row's takes: a tap opens the song with its takes in Bronnen (listen, pick the one to learn from).
     const tk = (e.target as Element).closest<HTMLElement>('.sl-takes'), tkk = tk?.closest<HTMLElement>('[data-k]')?.dataset.k;
     if (tk && tkk?.[0] === 'b') { e.preventDefault(); e.stopPropagation(); const id = +tkk.slice(1); void openBand(id).then(() => { if (cur?.kind === 'band' && cur.id === id) { renderNow(); bronnenPanel() } }); return }
@@ -4812,6 +4827,8 @@ function bind() {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trying && $('stage').hidden && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); tryEnd() } });
   $('sInfo').onclick = () => menu($('sInfo'), withHelpItem(pageActions()), tr('songs.actionsTip'), 'end');
+  $('sLastTake').onclick = () => { if (lastT) void playLastTake(lastT) };
+  onPlayerState(paintLastTake);
   // A desktop preview beside the library is not a request to open the
   // song on a phone. Keep deliberate navigation and ongoing work intact.
   matchMedia('(max-width:900px)').addEventListener('change', e => {

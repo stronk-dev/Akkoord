@@ -288,6 +288,9 @@ function fits([parent, ref]: [Element, Node | null]): string {
 }
 /** The ⋯ menu's item (objectpage.ts asks it when the menu opens). */
 export function helpMenuItem(): CtxItem | null {
+  // Decide once more as the menu opens (S53): a head that settled since (fonts, the status chip) may
+  // hold the button by now, and then the menu offers no second door beside it.
+  if (visit?.where === 'menu' && visit.mode === 'closed') { visit.where = undefined; sync() }
   const v = visit, more = menuButton(v?.place);
   if (!v || v.where !== 'menu' || !more?.hasAttribute('data-help')) return null;
   return { label: t('help.button'), icon: 'info', run: () => { v.mode = 'open'; v.userMode = true; v.where = undefined; sync(); draw(v, true) } };

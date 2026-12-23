@@ -816,10 +816,25 @@ move to their own row. The key opens a description of the personal and
 shared keys and the option to apply a personal change to the band. Opmaak
 contains the sheet summary, pane toggles and default paper settings.
 
-**Liedjes rows.** Each row shows the status as icon and word (never colour
-alone), then a quiet line: "4× gespeeld · 17 dec" or "lang niet gespeeld"
-(three months without a Gespeeld, the same rule as the filter), the number
-of takes and the viewer's own leerlijst tick (te leren, geleerd).
+**Liedjes rows.** Each row shows the title, then the artist, key and tempo,
+then the status as icon and word (never colour alone, a quiet label, not a
+control), the next confirmed date whose set has the song ("Optreden za 26
+dec", S53: Jules the night before asks "is it on Saturday"; a proposal, a
+cancelled date or one that passed never shows), then a quiet line: "4×
+gespeeld · 17 dec" or "lang niet gespeeld" (three months without a Gespeeld,
+the same rule as the filter), the number of takes and the viewer's own
+leerlijst tick (te leren, geleerd). When nobody keeps a set, no date shows;
+the line follows the planner, never a hand-set value.
+
+**The last take in the song head** (S53). Under the song's buttons, one
+line "Laatste take · Repetitie za 19 dec" with a play icon, only for the
+band's signed-in members and only when the band can hear such a take: the
+newest recording of a band evening (repetitie, optreden, jam, soundcheck),
+shared or published, with a chapter on this song (a published take wins over
+its own evening). One tap plays that chapter in the player; a second tap
+pauses. Private rounds, home takes, stems and originals are not the band's
+take. Bram at home wants last rehearsal's take of this song (PERSONAS R2,
+want 2); before, it took Luisteren → choose.
 
 | Name | What it identifies |
 |---|---|
@@ -1132,7 +1147,8 @@ and also browsable on its own.
   The menu never repeats a message preview or copies the current page URL.
 - **Settings follow the account** (Ik → Instellingen), applied everywhere
   (song strip, library, print, stage, PNG): left/right-handed, dot labels
-  (fingers/intervals/notes), ♯/♭ preference, theme, stage text size. Settings
+  (fingers/intervals/notes), ♯/♭ preference, theme, stage text size. The
+  song's grip panel keeps no copy of them (S53): one home. Settings
   that depend on the screen (diagram size, text size, pages, columns, stage
   layout and letters, theme) can be set *alleen op dit apparaat*; panel widths
   are always per device. Sync: DESIGN §7.1.
@@ -3675,7 +3691,7 @@ to the conversation. They do not notify people who have yet to vote.
   recordings and share links keep working) but leaves every picker: setlists,
   practice suggestions, the repetitie plan and the start page's counts
   (`GET /api/songs` leaves it out; `?all=1` is the library, `?archived=1` only
-  Niet meer). One tap on the status chip or the row's status word sets it;
+  Niet meer). The status chip or the row's ⋯ (Status first) sets it;
   the same tap back restores it, and *Terughalen* returns it to the status it
   had (`songs.status_before`). Liedjes shows a *Niet meer (n)* filter chip
   once a song has it; *Alle* leaves those songs out unless you search. Overleg
@@ -7230,14 +7246,24 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
 | Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Tekenen, Tekst importeren (opens Bewerken with the words' card, §4al) |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
-| Delen | Link naar dit liedje, Kopie naar ▸ | Link naar dit liedje, Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
-| Samen | – | Overleg (phone), Samenvoegen met… |
+| Delen | Link naar dit liedje, Naar een andere band ▸ | Link naar dit liedje, Iets uitbrengen (lid), Naar een andere band ▸ (or Naar de band for a song only on this device), Delen zonder tekst, ChordPro |
+| Samen | – | Overleg (phone) |
 | Versies | – | Versies en geschiedenis… |
-| Beheren | Samenvoegen met…, Versies | Liedje verwijderen |
+| Beheren | Labels, Samenvoegen met…, Versies | Labels, Samenvoegen met…, Liedje verwijderen |
 
 - **Status first** (the loop position, "The band's way of working").
-  The status word on each Liedjes row is a shortcut too: a tap opens the
-  four statuses (2 taps, as through ⋯).
+  The status word on each Liedjes row is a quiet label (S53): the status
+  works itself out (P0-24), so a change is deliberate, through ⋯ (2 taps)
+  or the song's status chip.
+- **One way to another band** (S53, persona audit 23 Dec). *Naar een
+  andere band…* opens one submenu: *Een eigen kopie voor* each band where
+  you are lid or invaller (BANDS §14), and on the song page *Laten zien in
+  een gedeelde ruimte…* (the band's version as a card in a space shared
+  with a band you are not in). It replaces *Kopie naar…* and *Bandversie
+  met andere band delen…*; a song only on this device keeps *Naar de band*.
+  *Samenvoegen met…* is a clean-up after an import and sits under Beheren
+  in both menus. *Hoe werkt dit?* has one door: in the head when it fits,
+  else in ⋯, decided again as ⋯ opens so the two never show together.
 - **Spelen next, whatever the status.** Podium is the primary action on a
   song in every status (band leader, 19 Dec 2026): the song bar keeps it as
   its big button and the menu puts Spelen right after the status. In the row menu the other
@@ -7519,8 +7545,8 @@ on Podium. Hovering keeps the sheet and its tap targets in place.
 **Phone polish (U93, U78 M9).** Bewerken joins the song's row (above).
 Liedjes: search and + (Liedje toevoegen) share one row, then the status
 chips with a Filter chip for *Lang niet gespeeld* and *Zonder bronnen*; the
-status word on a row is a chip that opens the song page's status sheet
-without opening the song. Overleg lands on the Inbox at every width
+status word on a row is a quiet label since S53; the row's ⋯ opens the
+status (first in the sheet) without opening the song. Overleg lands on the Inbox at every width
 (U99c, below); on a phone the inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Uitagenda
 on a phone: Filter (Lijst/Kaart, Regio) and ⋯ (Mijn
 agenda, Openbare uitagenda) in the header, with *Hoe werkt dit?* as the one
