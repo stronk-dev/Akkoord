@@ -94,6 +94,8 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   await a.click('#stageSkip');
   check(await a.until("return stage.textContent.includes('Toegift')"), 'stage swap: Volgende jumps past the skipped song', await a.text('#stageQ'));
   check(await b.until("return stage.textContent.includes('Toegift')", 8000), 'stage swap: the phone lands on the same song', await b.text('#stageQ'));
+  await a.click('#stagePrev');
+  check(await a.until("return stage.textContent.includes('Slotlied')&&stageNextTitle.textContent==='Toegift'"), 'stage swap: going back passes over the skipped song too', await a.text('#stageQ'));
   await action(a, 'Stoppen');
 
   // ---------- 390, offline: kept on the device, saved when the network returns ----------
