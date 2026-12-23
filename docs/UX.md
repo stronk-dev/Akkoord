@@ -6653,9 +6653,9 @@ ribbon**, so "when" is always answered.
   the kind's word shows below only where it fits whole (never cut,
   hyphenated or broken), and the full event is in the accessible name and
   the tooltip (decided 19 Dec 2026). At 390 a one-line
-  summary follows with when and where ("za optreden 20:00 · De Kelder ·
-  ma repetitie 20:00 · Oefenhok"; the band too with more than one; a line
-  break falls between two dates, never inside one, S49). It replaces the
+  summary follows with when and where, one line per date ("za optreden
+  20:00 · De Kelder", "ma repetitie 20:00 · Oefenhok"; the band too with
+  more than one, S49). It replaces the
   *Deze week* widget. Tier gates as *Straks*.
 - **Master tile.** The first widget in order. 5 to 8 of 12 columns at
   1440, by weight; full width and 2 to 4 rows at 390, by urgency.

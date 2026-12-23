@@ -222,10 +222,10 @@ export function ribbon(days: Day[], bands: { slug: string; name: string }[], now
   }
   const soon = days.filter(e => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return n >= 0 && n < 7 }).slice(0, 2);
   // When and where (S49): the day, the kind and time, then the place, and the band with more than one.
-  // Each date is its own piece, so a line break falls between two dates, never inside one.
+  // Each date on its own line: a line break never splits one date, and no separator dangles.
   const say = (e: Commitment) => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return `<span class="rn"><b>${n === 0 ? tr('firstday.today') : n === 1 ? tr('firstday.tomorrow') : esc(wd.format(new Date(e.day + 'T12:00')).replace('.', ''))}</b> ${esc([dayLabel(e).toLowerCase(), e.place, multi ? e.band : ''].filter(Boolean).join(' · '))}</span>` };
   return `<nav class="tribbon" id="jdRibbon" aria-label="${esc(tr('firstday.days'))}"><ol>${cells}</ol></nav>
-    <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join('<span class="rsep" aria-hidden="true"> · </span>') : tr('firstday.emptyWeek')}</p>`;
+    <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join('') : tr('firstday.emptyWeek')}</p>`;
 }
 
 /** Ribbon words show only where they fit whole: never cut, never broken. */
