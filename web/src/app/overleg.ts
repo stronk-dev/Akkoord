@@ -12,6 +12,8 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { $, esc, api, app, owner, toast, arm, inspector, closeInspector, on, nav, may } from './core.ts';
 import { proposeChange, canPropose } from './changeproposal.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
+import { shareButton } from './delen.ts';
+import { shareVote } from './groepslink.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { decisionHtml, showArrangement, confirmResolution } from './partdecision.ts';
@@ -27,7 +29,7 @@ import { mountConv, type ConvView, type Msg } from './conv.ts';
 import { sectionNames } from './agenda.ts';
 import { takeName, takeLine } from '../music/takename.ts';
 import {
-  decisionLabel, type Thread, type Kind, type Choice, type Filter, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, filterThreads, turnout, tally,
+  decisionLabel, type Thread, type Kind, type Choice, type Filter, type Vote, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, filterThreads, turnout, tally,
 } from './threads.ts';
 
 interface Talk { threads: number; comments: number; unread: number; proposals: number }
@@ -189,6 +191,8 @@ async function promoAction(a: string, c: Msg | undefined, btn: HTMLElement) {
 function deadlineText(t:Thread) {
   return esc(new Date(t.closed_at||t.decision!.deadline).toLocaleString(locale(),{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
 }
+/** A vote given for someone through the group link (G22): (door Pim) or (via de groepslink). */
+const voteMark = (v: Vote) => v.by ? ` <span class="small tkby">(${esc(v.by > 0 && v.by_name ? tr('delen.voteBy', { name: v.by_name }) : tr('delen.voteVia'))})</span>` : '';
 function proposalHtml(t: Thread) {
   const st = state(t)!, g = byChoice(t.votes), mine = t.votes?.find(v => v.member === app.me?.id)?.choice, closed = !!t.closed_at;
   const songLink = t.song ? `<a href="/liedjes/${t.song}">${esc(t.song_title || 'liedje')}</a>` : '';
@@ -196,17 +200,17 @@ function proposalHtml(t: Thread) {
     ? `<b>${esc(t.title)}</b>${t.artist ? ` · ${esc(t.artist)}` : ''}${t.song ? ` · ${songLink} <span class="small">(${esc(statusName(t.song_status ?? ''))})</span>` : ''}
       ${t.link ? `<div class="row">${t.song && !closed ? `<a class="btn sm pri" href="/liedjes/${t.song}?luister=1">${icon('listen')} ${uiText('firstchannel.listen')}</a>` : `<a href="${esc(t.link)}" target="_blank" rel="noopener noreferrer">${icon('listen')} ${uiText('uiOverleg.luisteren')}</a>`}</div>` : ''}`
     : `${uiText('uiOverleg.uitHetRepertoire')} ${t.song ? `${songLink}${t.song_archived ? ` <span class="small">${uiText('uiOverleg.staatOpNietMeer')}</span>` : ''}` : `<i>${uiText('uiOverleg.ditLiedjeBestaatNietMeer')}</i>`}`;
-  const waiting = st === 'open' && !t.recording && (t.kind !== 'drop' || t.song && !t.song_archived)
+  const waiting = !closed && !t.recording && (t.kind !== 'drop' || t.song && !t.song_archived)
     && (t.members ?? 0) > (t.votes?.length ?? 0) + (mine ? 0 : 1);
   const act = applyLabel(t);
   return `<div class="tkp st-${st}">
     <div>${what}</div>
     <div class="tkvotes" role="group" aria-label="${uiAttribute('uiOverleg.stemmen')}">${CHOICES.map(([c, l]) => `<div class="tkvote"><button data-vote="${c}" class="${mine === c ? 'on' : ''}" aria-pressed="${mine === c}" ${closed || !may('stemmen') ? 'disabled' : ''}>${l} <span class="cnt">${g[c].length}</span></button>
-      <span class="tkwho">${g[c].map(v => `<span class="tkav">${avatar({ id: v.member, name: v.name }, 20)}${esc(v.name)}</span>`).join('')}</span></div>`).join('')}</div>
-    <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${!closed && !mine && may('stemmen') ? ` · <b>${uiText('uiOverleg.jijHebtNogNietGestemd')}</b>` : ''}${!may('stemmen') ? ` · <span data-novote>${uiText('coach.noVote')}</span>` : ''}</p>
+      <span class="tkwho">${g[c].map(v => `<span class="tkav">${avatar({ id: v.member, name: v.name }, 20)}${esc(v.name)}${voteMark(v)}</span>`).join('')}</span></div>`).join('')}</div>
+    <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${!closed && !mine && may('stemmen') ? ` · <b>${uiText('uiOverleg.jijHebtNogNietGestemd')}</b>` : ''}${!may('stemmen') ? ` · <span data-novote>${uiText('coach.noVote')}</span>` : ''}${closed ? '' : ` · ${tr('prik.silence')}`}</p>
     ${waitingHtml(t)}
     ${closed ? `<p class="small">${t.outcome === 'applied' ? `${icon('check')} ${uiText('uiOverleg.uitgevoerdDoor')} ${esc(t.closer || '?')}${t.kind === 'add' && t.song ? ` · <a href="/liedjes/${t.song}">${uiText('uiOverleg.naarHetLiedje')}</a>` : ''}` : `${uiText('uiOverleg.afgeslotenDoor')} ${esc(t.closer || '?')}`}</p>`
-      : `<div class="row">${act ? `<button class="pri sm" data-a="apply">${icon('check')} ${act}</button>` : ''}${waiting ? reminderButton(t.id, true) : ''}<button class="sm" data-a="pclose" data-tip="${uiAttribute('uiOverleg.sluitHetVoorstelZonderEr')}">${uiText('uiOverleg.afsluiten')}</button></div>
+      : `<div class="row">${act ? `<button class="pri sm" data-a="apply">${icon('check')} ${act}</button>` : ''}${waiting ? reminderButton(t.id, true) : ''}${may('beheer') && !t.recording ? shareButton('data-a="stemdelen"') : ''}<button class="sm" data-a="pclose" data-tip="${uiAttribute('uiOverleg.sluitHetVoorstelZonderEr')}">${uiText('uiOverleg.afsluiten')}</button></div>
       <p class="small">${uiText('uiOverleg.deStemmingDoetNietsVanzelf')}</p>`}
   </div>`;
 }
@@ -502,6 +506,7 @@ async function onClick(e: MouseEvent) {
     case 'noren': renaming = false; draw(true); break;
     case 'apply': btn.setAttribute('disabled', ''); await apply(th); break;
     case 'remind': await sendReminder(btn, { conv: th.id }); break;
+    case 'stemdelen': if (!await shareVote(th)) toast(uiText('delen.voteGone')); break;
     case 'pclose': arm(btn, 'Echt afsluiten?', async () => {
       const r = await api<any>('POST', `/api/threads/${th.id}/close`);
       if (r.ok || r.status === 409) { p.thread = r.ok ? r.j : r.j.current; draw(true); reloadBand(); refreshCounts() } else toast(uiText('uiOverleg.afsluitenLukteNiet'));

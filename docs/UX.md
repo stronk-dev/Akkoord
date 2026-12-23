@@ -3704,9 +3704,17 @@ to the conversation. They do not notify people who have yet to vote.
     and opens the song with `?luister=1`, which starts the music; it carries no
     inline Ja/Nee. Without a link the row keeps its inline vote. The Overleg
     list puts *Luisteren* before the vote buttons too.
-  - **The status is the decision.** *Aangenomen* once ja beats nee even if
-    everyone who has not voted says nee; *Verworpen* once ja can no longer beat
-    nee. Nothing happens by itself: *Naar Uitzoeken* on the card (or any status
+  - **The status is the decision.** Silence counts nothing (band leader's
+    decision, 23 Dec 2026, as for dates): only the votes given count, so a
+    member who never votes does not block a proposal. *Aangenomen* while more
+    said ja than nee, *Verworpen* while more said nee; a tie (or only *Maakt
+    niet uit*) stays *Stemmen* until everyone voted, then *Verworpen*. The
+    standing is not final: the vote, *Herinner*, *Delen* and Vandaag's ask stay
+    for whoever has not voted until someone carries it out or closes it, and
+    the tally says *Geen antwoord telt niet mee.* There is no minimum number of
+    voters: one ja of five, with nobody against, already offers *Naar
+    Uitzoeken*. Bandafspraken keep the stricter rule (adopted for good once ja
+    beats nee plus everyone who has not voted). Nothing happens by itself: *Naar Uitzoeken* on the card (or any status
     change on the chip) applies it; *Niet meer* on a rejected song closes it.
     Leaving *Suggestie* closes the open proposal.
   - **Taps.** Propose from `/`: Liedjes, + Liedje, Voorstellen aan de band (3 to
@@ -8751,13 +8759,14 @@ part lanes (J58, J60); a keyboard diagram (I5).
 
 | Object | The line (sharer's language; day and time in its locale) | The link |
 |---|---|---|
-| A date ask (voorstel, optie) | Repetitie do 24 dec · 19:30 · Oefenhok Noord · Kun je? → link | `/b/{band}/afspraak/{id}?kom=1` |
+| A date ask (voorstel, optie) | Repetitie do 24 dec · 19:30 · Oefenhok Noord · Kun je? → link | the date's group link `/prik/a{id}-…`, answered signed out (G22, §4bb); without a connection to the server `/b/{band}/afspraak/{id}?kom=1` |
 | A confirmed date | Optreden za 16 jan · 20:30 · De Kroeg · Kom je? → link | the same |
+| An open song proposal (Overleg, G22) | Kadelicht (De Golven) erbij? Stem hier → link | the proposal's vote link `/stemmen/{id}-…` (§4bb) |
 | A set | Setlijst Winterset · za 16 jan · De Kroeg · 12 liedjes, 48 min → link | `/b/{band}/setlijsten/{id}` |
 | A werklijst | Werklijst voor Lars · 8 liedjes · voor za 16 jan, De Kroeg → link | `/b/{band}/oefenen?lijst=1#prLearnG` (the reader's own werklijst) |
 | A take | Take Kadelicht · do 14 jan · Luister even → link | `/b/{band}/opnames/{id}` |
 
-**After the tap.** Signed in, the link opens the page; a date opens with *Kom je?* on top in every phase (`?kom=1`), one tap from an answer. Signed out, the sign-in opens over the same path and returns there. The chat app's crawler gets a card for every app page (`internal/server/appcard.go`): the kind of page and one generic image, in the crawler's Accept-Language, never the band, a title, a day, a place, a name or lyrics (hard rule 1). The line carries the details because the member chose to type them into their own chat.
+**After the tap.** A date's link is its group link since G22 (§4bb): it opens without sign-in on the date with one row per lid. For a set, a werklijst or a take: signed in, the link opens the page; a date opens with *Kom je?* on top in every phase (`?kom=1`), one tap from an answer. Signed out, the sign-in opens over the same path and returns there. The chat app's crawler gets a card for every app page (`internal/server/appcard.go`): the kind of page and one generic image, in the crawler's Accept-Language, never the band, a title, a day, a place, a name or lyrics (hard rule 1). The line carries the details because the member chose to type them into their own chat.
 
 **When nobody maintains it.** Nothing to maintain: the line is derived from the date, set, list or take at the moment of sharing. A line already in the chat can go stale (a moved date); the link always opens the current page, where the new day shows, and the move's own notice tells the band.
 
@@ -8913,6 +8922,20 @@ The group text (with a deadline the line reads "Graag vóór za 26 dec. Geen ant
 | The member answers their personal link (`passief-persoonlijke-link`) | the link → a cell | 2 |
 | The organiser shows the QR at the rehearsal (`leider-prik-qr`) | tonight's rehearsal page → QR-code tonen | 1 |
 | The passive member scans it in the room (`passief-prik-qr`) | the camera → the link → a cell | 2 |
+
+**The same link for one date and for a vote** (G22, 23 Dec 2026; band leader: "consider the core workflows like planning or deciding something").
+
+- *A date.* A date's *Delen* (§4ax: on its page, on its card in the day sheet and in ⋯) shares the same line as before, now with the date's group link `/prik/a{id}-…` instead of the app page. It opens without sign-in on one date: the kind and the question (*Kom je?* for a confirmed date, *Kun je?* for a voorstel or optie), day, time and place, *n van m ingevuld · Geen antwoord telt niet mee.*, and one row per lid with three buttons, *Kan*, *Misschien*, *Kan niet* (the planner's own answers; the lit one again takes it back; on one date a cycling cell would take three taps for *Kan niet*). The same marks, own row first, *Toch wijzigen?* and no name question as the round's link. The answers are the date's availability, so *Kom je?*, *Wie komt er?* and the decide-first block count them.
+- *A gig offer.* An optie's page adds *Optie: nog niet bevestigd* (a voorstel: *Voorstel: …*); the band decides where it already does, with *Bevestigen* or *Vrijgeven* in the day's decision block. Confirmed, the same link asks *Kom je?*.
+- *A vote.* An open song proposal (Kiezen: *erbij* or *eruit*) has *Delen* in its thread beside *Herinner* and *Afsluiten*, sharing "Kadelicht (De Golven) erbij? Stem hier → …/stemmen/…". The page shows the proposal's title and artist, the tally with the app's result word (*Aangenomen · 2 ja · 1 nee · 0 maakt niet uit*) and one row per lid with *Ja*, *Nee*, *Maakt niet uit*, the same marks and own-vote question (*Noor stemde zelf. Toch wijzigen?*). In the app the vote list names *(door Pim)* or *(via de groepslink)*; a vote of the member's own replaces it. *Geen antwoord telt niet mee.* stands under the tally, as on a date (band leader's decision, 23 Dec 2026: silence counts nothing on a vote either; the rule is under Kiezen, *The status is the decision*). The link stays open for votes until the proposal is carried out or closed, also once its standing turned.
+- *Not through a link.* Consent decisions (*Bezetting*, change proposals) and Bandafspraken: judging them means seeing a part, a song or the band's text, which stays behind sign-in, like takes, sets, werklijsten and money.
+- *When nobody keeps it up.* Nothing is stored for either link (the id with a MAC from the server's link secret); a moved date shows its new day, a past or *geschrapt* date ends its link with that reason, a closed proposal ends its link. A read-only band reads without answering (S46).
+
+| Journey | Path | Taps |
+|---|---|---|
+| The passive member says whether they come (`passief-kom-je-groepslink`) | the link in the chat → an answer on their row | 2 |
+| The passive member votes on a song proposal (`passief-stemmen-groepslink`) | the link in the chat → a vote on their row | 2 |
+| The organiser shares a date or a proposal | the date → Delen; the proposal → Delen | 1–2 |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

@@ -64,11 +64,11 @@ async function plain(p, url) { // a server page or a link from outside, not an a
 }
 
 // One preview, as each crawler sees it: privacy always, the full card as a check or a gap.
-async function previews(name, path, owner) {
+async function previews(name, path, owner, priv = PRIVATE) {
   for (const [app, ua] of Object.entries(CRAWLERS)) {
     const r = await fetchAs(BASE, path, ua);
     const shown = previewText(r.text);
-    check(r.status === 200 && !leaks(shown, [...LYRIC, ...PRIVATE]).length, `${name}: the ${app} crawler gets a page without lyrics or private names`, { status: r.status, leaks: leaks(shown, [...LYRIC, ...PRIVATE]) });
+    check(r.status === 200 && !leaks(shown, [...LYRIC, ...priv]).length, `${name}: the ${app} crawler gets a page without lyrics or private names`, { status: r.status, leaks: leaks(shown, [...LYRIC, ...priv]) });
     const problems = r.status === 200 ? await previewProblems(BASE, r.text, ua) : ['status ' + r.status];
     if (owner) G(!problems.length, `${name}: ${app} shows a full preview card`, owner, problems);
     else check(!problems.length, `${name}: ${app} shows a full preview card`, problems);
@@ -160,8 +160,11 @@ try {
   await A.ev(`window.__shared.length=0`);
   const dateShare = await A.ev(`const b=[...document.querySelectorAll('button,a')].find(b=>b.offsetWidth&&(b.matches('[data-share],[data-share-native]')||/^\\s*Delen\\b/.test(b.textContent)));if(!b)return null;b.click();await new Promise(r=>setTimeout(r,600));return window.__shared[0]||null`);
   const dateLine = dateShare ? shareLine(dateShare) : '';
-  const dateProblems = dateShare ? shareLineProblems(dateLine, { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }) : ['no Delen on the date'];
-  check(!dateProblems.length, 'a date shares one line with the day, time, place and a deep link', dateProblems);
+  // G22: the link is the date's group link (/prik/a{id}-…), answered signed out.
+  const GROUP = new RegExp(`/prik/a${reh.id}-[A-Za-z0-9_-]{24}$`);
+  const dateProblems = dateShare ? shareLineProblems(dateLine, { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE }) : ['no Delen on the date'];
+  if (dateShare && !GROUP.test(dateLine)) dateProblems.push('not the date\'s group link');
+  check(!dateProblems.length, 'a date shares one line with the day, time, place and its group link', dateProblems);
   check(/Kom je\?|Kun je\?/.test(dateLine) && !leaks(dateLine, [...LYRIC, 'Geheimpje', 'Lars']).length, 'the date line asks Kom je? and carries no notes or lyrics', dateLine);
   // The date page with Delen at both widths, as evidence for the queue.
   const SHOT = process.env.E2E_SHOTS;
@@ -181,22 +184,21 @@ try {
   // E11: what the group chat does with that line, end to end.
   const dateURL = (dateLine.match(/https?:\/\/\S+/) || [])[0] || BASE + '/afspraak/0';
   const datePath = new URL(dateURL).pathname + new URL(dateURL).search;
-  await previews('the shared date link', datePath);
-  // Lars taps it in the group chat, signed in: the rehearsal with Kom je? on top.
+  // The group link page shows the band's first names by design (G18, G22): only notes, places of others and lyrics are private there.
+  await previews('the shared date link', datePath, undefined, ['Geheimpje', 'Zijdeur']);
+  // Lars taps it in the group chat, signed in: the date with his own row first (G22), one tap answers.
   await plain(L, dateURL);
-  check(await L.until(`const k=document.querySelector('#vAfspraak.active [data-b=kom]');const first=[...document.querySelectorAll('#vAfspraak.active .afb')].filter(b=>b.offsetHeight).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top)[0];return document.body.dataset.ready==='1'&&k?.querySelector('.afkomline')&&first===k&&/Oefenhok Noord/.test(document.body.innerText)`, 10000),
-    'signed in, the shared date opens the rehearsal with Kom je? on top', await L.ev(`return location.pathname+location.search`));
-  // I09: the link opens the day sheet over the page, Kom je?'s one home.
-  await L.until(`return !!document.querySelector('#inspB .plkom [data-ans=kan]')`, 8000);
-  await L.click('#inspB .plkom [data-ans=kan]');
+  check(await L.until(`const f=document.querySelector('#prikList li');return f?.id==='prikMe'&&f.textContent.includes('Lars')&&/Kom je\?/.test(document.body.innerText)&&/Oefenhok Noord/.test(document.body.innerText)`, 10000),
+    'signed in, the shared date opens its group link with his own row first', await L.ev(`return location.pathname+location.search`));
+  await L.ev(`document.querySelector('#prikMe .seg .ch').click()`);
   const larsAnswer = async () => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(250)) { const a = sql(`SELECT answer FROM availability WHERE member_id=(SELECT id FROM members WHERE display_name='Lars') AND day='${REH}' AND part='avond'`); if (a) return a } return '' };
   check(await larsAnswer() === 'kan', 'Lars answers Kan from the link in one tap');
   {
     const O = await newPage(BASE);
     await O.size(390, 844);
     await plain(O, dateURL);
-    check(await O.until(`const d=document.getElementById('loginCard');return d?.open&&location.pathname===${JSON.stringify(new URL(dateURL).pathname)}`, 10000), 'signed out, the shared date asks to sign in and keeps the page', await O.ev(`return location.pathname`));
-    check(!leaks(await O.ev(`return document.body.innerText`), [...LYRIC, ...PRIVATE, 'Oefenhok']).length, 'signed out, nothing of the rehearsal shows behind the sign-in');
+    check(await O.until(`return !!document.getElementById('prikList')&&!document.getElementById('loginCard')&&location.pathname===${JSON.stringify(new URL(dateURL).pathname)}`, 10000), 'signed out, the shared date opens without a sign-in (G22)', await O.ev(`return location.pathname`));
+    check(!leaks(await O.ev(`return document.body.innerText`), [...LYRIC, 'Geheimpje', 'Zijdeur']).length, 'signed out, the date page carries no notes or lyrics');
     await O.closeTab();
   }
   // The planner's day sheet: Delen on the date's card, one tap after opening the day.
@@ -212,13 +214,13 @@ try {
     await A.ev(`window.__shared.length=0`);
     const card = `.plev[data-ev="${gig.id}"]`;
     const gs = await A.until(`const b=document.querySelector('${card} .plactions [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
-    check(gs && !shareLineProblems(shareLine(gs), { locale: 'nl', day: GIG, time: '20:30', place: 'De Kroeg', base: BASE, path: `/afspraak/${gig.id}` }).length, `${w}: a confirmed gig shares from its card in the day view in one tap`, gs);
+    check(gs && !shareLineProblems(shareLine(gs), { locale: 'nl', day: GIG, time: '20:30', place: 'De Kroeg', base: BASE }).length && new RegExp(`/prik/a${gig.id}-`).test(shareLine(gs)), `${w}: a confirmed gig shares from its card in the day view in one tap, with its group link`, gs);
     const acts = await A.ev(`const c=document.querySelector('${card}');return {acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,crew:!c.querySelector('[data-crew-event]')}`);
     check(acts.acts <= 3 && acts.crew, `${w}: the gig card keeps three actions in view; Taken is on the gig's page (I09)`, acts);
   }
   await A.size(390, 844);
   await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
-  check(plShare && !shareLineProblems(shareLine(plShare), { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }).length, 'the day sheet shares the same date line', plShare);
+  check(plShare && shareLine(plShare) === dateLine, 'the day sheet shares the same date line and group link', plShare);
   // A set, a werklijst and a take: Delen in at most two taps, a line and a link that opens the page.
   const viaSheet = async (path, label) => {
     await A.go(path);
@@ -395,7 +397,7 @@ try {
   await A.ev(`window.__shared.length=0`);
   const askShare = await A.until(`const b=[...document.querySelectorAll('#vAfspraak.active [data-share]')].find(b=>b.offsetWidth);if(!b)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
   const askLine = askShare ? shareLine(askShare) : '';
-  check(/Kun je\?/.test(askLine) && !shareLineProblems(askLine, { locale: 'nl', day: ASK, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${askEv?.id}` }).length, 'a date ask shares Kun je? with the day, time, place and link', askLine);
+  check(/Kun je\?/.test(askLine) && !shareLineProblems(askLine, { locale: 'nl', day: ASK, time: '19:30', place: 'Oefenhok Noord', base: BASE }).length && new RegExp(`/prik/a${askEv?.id}-`).test(askLine), 'a date ask shares Kun je? with the day, time, place and its group link', askLine);
   // E13: the new date asks the band itself (Datumvragen standaard aan); the quiet member answers from the mail.
   check((await call(A, 'POST', '/api/reminders', { event: askEv?.id, day: ASK, part: 'avond' })).j?.already === true, 'the new date already asked the band: a Herinner the same day sends nothing twice');
   const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && /\/m\/a\//.test(m.text) && m.text.includes(`event=${askEv?.id}`), 15000);

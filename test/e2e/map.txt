@@ -2653,3 +2653,19 @@ web/src/app/today.ts             labelslang
 web/src/app/tiling.ts            labelslang
 web/src/app/setlists.ts          labelslang
 web/src/app/songs.ts             labelslang
+# ---- The same group link for a date, a gig offer and a vote (G22) ----
+web/src/app/groepslink.ts           groepslink buiten
+web/src/app/delen.ts                groepslink
+web/src/app/delenpure.ts            groepslink
+web/src/app/afspraak.ts             groepslink
+web/src/app/planner.ts              groepslink
+web/src/app/overleg.ts              groepslink
+web/src/app/threads.ts              groepslink
+internal/server/groepslink.go       groepslink buiten
+internal/server/prik.go             groepslink
+internal/server/appcard.go          groepslink buiten
+internal/store/grouplink.go         groepslink buiten
+internal/store/dateround.go         groepslink
+internal/store/conversations.go     groepslink overleg kiezen
+test/e2e/groepslink.mjs             SELF
+internal/db/migrations/0255_vote_via.sql groepslink overleg kiezen

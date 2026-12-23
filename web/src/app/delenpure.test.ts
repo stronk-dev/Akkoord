@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage, type Dict } from './i18n.ts';
-import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime, roundText, roundResult, personalText, plainText } from './delenpure.ts';
+import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime, roundText, roundResult, personalText, plainText, voteLine } from './delenpure.ts';
 
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(`../../i18n/${l}.json`, import.meta.url), 'utf8'));
 const LOC = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', fr: 'fr-FR' } as const;
@@ -100,4 +100,18 @@ test('Datum prikken without a deadline: no Graag vóór line; the group text kee
     'Vul het hier in → https://akkoord.example/prik/xyz'].join('\n'));
   assert.equal(plainText(open, '', 'nl-NL'), ['Hey, wie kan er op deze dagen? (Repetitie januari)', 'A zo 10 jan middag', 'B ma 11 jan avond',
     'Geen antwoord telt niet mee.', 'Antwoord gewoon hier met de letters, bijvoorbeeld ‘A en C’.'].join('\n'));
+});
+
+test('G22: an open song proposal reads as a question with its vote link, in every language', () => {
+  useLanguage('nl', null);
+  assert.equal(voteLine({ kind: 'add', title: 'Kadelicht', artist: 'De Golven' }), 'Kadelicht (De Golven) erbij? Stem hier');
+  assert.equal(voteLine({ kind: 'add', title: 'Kadelicht' }), 'Kadelicht erbij? Stem hier');
+  assert.equal(voteLine({ kind: 'drop', title: 'Kadelicht', artist: 'De Golven' }), 'Kadelicht eruit? Stem hier');
+  for (const l of ['en', 'de', 'fr'] as const) {
+    useLanguage(l, cat(l));
+    for (const k of ['add', 'drop']) {
+      const line = voteLine({ kind: k, title: 'Kadelicht', artist: 'De Golven' });
+      assert.ok(line.includes('Kadelicht') && !/\{|erbij|eruit|Stem hier/.test(line), `${l} ${k}: ${line}`);
+    }
+  }
 });
