@@ -7,6 +7,7 @@
 // Member screens at 390 and 1440, light and dark:
 //   - old, fenced: the read-only bar says a move is under way; a save is
 //     refused with 403 readonly move and the draft stays on the device;
+//     a chat message is refused too and Algemeen offers no composer (S47);
 //   - new, received: the claimed member reads, the bar says the move is
 //     nearly done; a save is refused;
 //   - new, accepted: the bar says it waits for the old server;
@@ -94,6 +95,15 @@ try {
   const owner = await A.ev(`const m=await (await fetch('/api/me')).json();return m.workspace.id+'.'+m.id`);
   await A.ev(`localStorage.setItem('akkoord.songs.draft.${slug}.${owner}.${song.id}',JSON.stringify({body:'Title: Lantaarnlicht\\n\\n[Couplet]\\nC G\\nmijn versie van de trein\\n',base:${doc.rev},t:Date.now()}))`);
   await shots(A, 'oud-hek', `/b/${slug}/liedjes/${song.id}`);
+  // S47 (leader, 23 Dec): a read-only band keeps talking, but not while it moves: a message there would be lost.
+  const alg = (await call(A, 'GET', `/api/b/${slug}/convs`)).j?.find(c => c.title === 'Algemeen')?.id;
+  const said = await call(A, 'POST', `/api/b/${slug}/convs/${alg}/messages`, { text: 'nog even hier' });
+  check(alg && said.status === 403 && said.j?.reason === 'move', 'old, fenced: a chat message is 403 readonly move', said);
+  await A.go(`/b/${slug}/overleg/${alg}`);
+  await A.until(`return !!document.querySelector('#tConv .cvlist, #tConv [data-c], #tConv .cvempty')||document.body.textContent.includes('Algemeen')`, 8000);
+  await sleep(600);
+  check(!(await A.ev(`const f=document.querySelector('#tConv .cvf');return !!f&&f.getClientRects().length>0`)), 'old, fenced: Algemeen offers no composer (the band is moving)');
+  await shots(A, 'oud-overleg', `/b/${slug}/overleg/${alg}`);
 
   // ---------- receive with the verhuiscode on the new server ----------
   const bad = move('receive', NEWDB, ['-offer', join(outB, 'verhuisbrief.json'), '-code', 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF', join(outB, 'bundle.zip')], NEW);

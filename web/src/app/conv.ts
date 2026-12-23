@@ -1,4 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
+import { bandMoving, bandWritable } from './bandgate.ts';
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { hookKeyboard } from './keyboard.ts';
 // The conversation component: one implementation for every discussion (a band
@@ -624,7 +625,7 @@ class View implements ConvView {
     if (e.key === 'Home') return go(0);
     if (e.key === 'End') return go(items.length - 1);
     if (e.key === 'Escape') { e.preventDefault(); this.ta()?.focus(); return }
-    if (!m || t !== cur) return;
+    if (!m || t !== cur || bandMoving()) return;
     if (e.key === 'r' || e.key === 'Enter') { e.preventDefault(); this.reply(m) }
     else if (e.key === 'e' && this.isMine(m) && !m.deleted) { e.preventDefault(); this.edit(m) }
   }
@@ -818,18 +819,19 @@ class View implements ConvView {
 function items(v: View, m: Msg): CtxItem[] {
   const mine = v.isMine(m);
   const link = `${location.origin}${v.info?.recording ? `/opnames/${v.info.recording}` : `/overleg/${m.conv}`}#m${m.id}`;
-  const react = !v.lockedTopic && (app.me?.tier !== 'geen' || !!app.me.home); // in no band without a home: read and write, no reactions
+  const fenced = bandMoving(); // a band that moves takes no message at all (S47); any other read-only band keeps talking
+  const react = !v.lockedTopic && !fenced && (app.me?.tier !== 'geen' || !!app.me.home); // in no band without a home: read and write, no reactions
   const out: CtxItem[] = [
     ...(react ? [{ label: uiText('uiOpnames.reageren'), icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), uiText('uiOverleg.reagerenMetEenEmoji')) } } as CtxItem,
       ...QUICK.map((e): CtxItem => ({ label: `${e}  ${nameOf(e)}`, on: !!m.reactions?.some(r => reactKey(r.key) === e && r.mine), run: () => { v.react(m, e) } })),
       '-' as CtxItem] : []),
-    ...(!v.lockedTopic ? [{ label: uiText('uiOpnames.antwoorden'), icon: 'reply', run: () => v.reply(m) } as CtxItem] : []),
+    ...(!v.lockedTopic && !fenced ? [{ label: uiText('uiOpnames.antwoorden'), icon: 'reply', run: () => v.reply(m) } as CtxItem] : []),
     { label: uiText('uiOverleg.tekstKopieren'), icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? uiText('firstday.copied') : uiText('uiBand.kopierenLukteNiet'), 2000)) } },
     { label: uiText('uiOverleg.linkNaarBerichtKopieren'), icon: 'link', run: () => { copy(link).then(ok => toast(ok ? uiText('context.copied') : uiText('uiBand.kopierenLukteNiet'), 2000)) } },
   ];
   // Start a separate members-only proposal. The message, its replies
   // and its audience stay in their own conversation.
-  if (v.info && ['band','internal'].includes(v.info.scope) && !v.info.recording && !v.info.archived_at && !v.lockedTopic && canPropose())
+  if (v.info && ['band','internal'].includes(v.info.scope) && !v.info.recording && !v.info.archived_at && !v.lockedTopic && canPropose() && bandWritable())
     out.push({ label:uiText('setlist.proposal'), icon:'calendar', run:()=>void proposeChange(v.info??{}) });
   if (m.card && !m.card.gone) {
     out.push('-');
@@ -837,8 +839,8 @@ function items(v: View, m: Msg): CtxItem[] {
     else if (m.card.kind === 'song' || m.card.kind === 'setlist') out.push({ label: `${KIND_LABEL[m.card.kind]} bekijken`, icon: 'eye', run: () => viewCard(m.card!) });
     if (m.card.kind === 'recording') out.push({ label: uiText('context.play'), icon: 'play', run: () => playCard(m.card!) });
   }
-  if (mine && !v.lockedTopic) out.push('-', { label: uiText('firstchannel.edit'), icon: 'pencil', run: () => v.edit(m) }, { label: uiText('firstmovie.delete'), icon: 'x', danger: true, run: () => v.askDelete(m) });
-  else if (!mine && (m.author || m.as_band)) {
+  if (mine && !v.lockedTopic && !fenced) out.push('-', { label: uiText('firstchannel.edit'), icon: 'pencil', run: () => v.edit(m) }, { label: uiText('firstmovie.delete'), icon: 'x', danger: true, run: () => v.askDelete(m) });
+  else if (!mine && !fenced && (m.author || m.as_band)) {
     // Melden with the messages just before it to pick from; Blokkeren in places other bands share.
     const list = v.messages(), at = list.findIndex(x => x.id === m.id);
     const earlier = list.slice(Math.max(0, at - 10), Math.max(0, at)).filter(x => !x.deleted && !x.hidden && !x.blocked)

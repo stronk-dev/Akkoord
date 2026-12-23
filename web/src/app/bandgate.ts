@@ -17,6 +17,9 @@ import { app } from './core.ts';
 
 /** Is this tab's band read-only (any reason: admin, plan, rustend, opheffen, shutdown, move)? */
 export const bandReadonly = (): boolean => app.me?.band_status?.state === 'readonly';
+/** Is this tab's band moving to another server (V10)? Then it takes nothing, not even a message:
+ *  it is writable on one server at a time (leader, 23 Dec: otherwise a read-only band keeps talking). */
+export const bandMoving = (): boolean => bandReadonly() && app.me?.band_status?.reason === 'move';
 /** May this tab's band take a change at all? (Tier rules come on top: may(), full().) */
 export const bandWritable = (): boolean => !bandReadonly();
 
@@ -71,14 +74,13 @@ export const WRITE_CONTROLS: readonly string[] = [
   '[data-m=add]', '.mchip-add', '[data-m=retry]', '[data-m=lbretry]', '.maanh', '[data-m=share]', '[data-m=traydel]', '[data-m=nudge]',
   '.mlb :is([data-m=lbshare],[data-m=lbmove],[data-m=lbsong],[data-m=lbcover],[data-m=lbdel])', '[data-pubm]:not([data-pubm=why])',
   '[data-band-release]', '#uitgaven .acts', '[data-withdraw-release]',
-  // Overleg: new channels, attachments, channel settings, topics and votes, the band's posts. Writing, editing and reacting
-  // to a message stay offered (S38's decision); the server refuses them too, which S47 put to the leader.
+  // Overleg: new channels, attachments, channel settings, topics and votes, the band's posts. Talking stays (MOVE_CONTROLS).
   '#tNew', '#tNewSpace', '#vTalk a[href^="/overleg/nieuw"]', '#tkInboxAdd', '#tMute', '.cvf :is([data-a=attpic],[data-a=attfile],[data-a=voice])',
   '#vTalk :is([data-a=chmore],[data-a=thing],[data-a=newspace],[data-a=srename],[data-a=connect],[data-a=decide])',
   '[data-vote] [data-v]:not([data-switch] *)', '#vTalk [data-new]', '#inspB [data-new]', '#inspB .tk :is([data-a=apply],[data-a=pclose],[data-a=tdel],[data-a=rename],[data-a=remind])', '.tkquick',
   // S47: starting a topic or a one-on-one, Alles gelezen, a space's invite, leave, block, items and the directory, votes,
   // a song thread's promote and restore, arrangement decisions, a vraag card's delete; the pleinen's join, topics, follow, moderation.
-  '.tkinlinks', '#vTalk [data-a=allread]', '#tToBands', '#vTalk :is([data-a=invite],[data-a=leave],[data-a=block],[data-a=unblock],[data-a=contact])', '#tContact',
+  '.tkinlinks', '#tToBands', '#vTalk :is([data-a=invite],[data-a=leave],[data-a=block],[data-a=unblock],[data-a=contact])', '#tContact',
   '#tItems :is([data-a=discuss],[data-a=unshare],[data-a=takecopy])', '#tItems label:has([data-a=copyable])', '#tProfile', '[data-volg]',
   '.tkvotes', '#inspB .tkconv :is([data-a=promote],[data-a=doprom])', '#inspB [data-restore]', '[data-topic]', '[data-decision]:not([data-decision=home])', '[data-vraag-del]',
   '[data-pa=join]', '#plNew', '#plStart', '#plProposeBox', '#plFollow', '#plActs [data-pa]:not([data-pa=log],[data-pa=withdraw],[data-pa=handover])',
@@ -116,6 +118,15 @@ export const INERT_CONTROLS: readonly string[] = [
   '.trow[data-rsvp]:not([data-switch]) [data-r]',
 ];
 
+/** Talking (leader's decision, 23 Dec, S47): a read-only band keeps writing, reacting, editing and deleting its
+ *  own messages, replying to a band post, commenting on a recording, marking as read and Melden (server.go
+ *  talkGate). Only a band that moves takes none of it: these hide then. */
+export const MOVE_CONTROLS: readonly string[] = [
+  '.cvf', '.cvbar :is([data-react],[data-a=reactpick],[data-a=reply])', '.cvrs [data-react]', '.cvr.add',
+  '#knReplyForm', '#knReplyList [data-a=rdel]', '[data-report]', '#vTalk [data-a=allread]',
+  '#rCms :is([data-a=cmnew],[data-a=cmgeneral],.rcf,[data-a=cmreply],[data-a=cmedit],[data-a=cmdel])', '#rMain [data-a=cmnew]',
+];
+
 /** Controls that hold a place in a grid (the set row's handle): invisible, the columns stay. */
 export const KEEP_PLACE: readonly string[] = ['#lItems [data-a=grab]'];
 
@@ -130,7 +141,8 @@ function style() {
   s.id = 'bandGateCss';
   s.textContent = WRITE_CONTROLS.map(x => `html[data-band-ro] ${x}{display:none!important}`).join('\n') + '\n'
     + INERT_CONTROLS.map(x => `html[data-band-ro] ${x}{pointer-events:none;cursor:default}`).join('\n') + '\n'
-    + KEEP_PLACE.map(x => `html[data-band-ro] ${x}{visibility:hidden}`).join('\n')
+    + KEEP_PLACE.map(x => `html[data-band-ro] ${x}{visibility:hidden}`).join('\n') + '\n'
+    + MOVE_CONTROLS.map(x => `html[data-band-move] ${x}{display:none!important}`).join('\n')
     + '\nhtml[data-band-ro] #lItems>li{-webkit-user-drag:none}' // a set row does not drag
     // In the header Samen also holds the right-hand group in place (margin-left:auto): keep it, empty.
     + '\nhtml[data-band-ro] body>.top #samenGroup{display:inline-flex!important;visibility:hidden;width:0;min-width:0;margin-right:0;overflow:hidden}';
@@ -138,7 +150,8 @@ function style() {
 }
 
 /** Does this control (or its row) take no tap now? Hidden or display-only on a read-only band. */
-const stopped = (el: Element) => bandReadonly() && (WRITE_CONTROLS.some(x => el.closest(x)) || INERT_CONTROLS.some(x => el.closest(x)));
+const stopped = (el: Element) => bandReadonly() && (WRITE_CONTROLS.some(x => el.closest(x)) || INERT_CONTROLS.some(x => el.closest(x))
+  || bandMoving() && MOVE_CONTROLS.some(x => el.closest(x)));
 
 let guarded = false;
 /** One backstop (S47): CSS takes the pointer, not the keyboard (Enter, Space) or a menu
@@ -156,4 +169,5 @@ function guard() {
 export function gateBand() {
   style(); guard();
   document.documentElement.toggleAttribute('data-band-ro', bandReadonly());
+  document.documentElement.toggleAttribute('data-band-move', bandMoving());
 }

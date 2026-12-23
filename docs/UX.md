@@ -4270,8 +4270,17 @@ Rules in DESIGN §6.4. In the app:
   *Delen* (a new date round), a round card's actions and filling in Week for
   a bandmate; Week and the day show only my chosen answer, and a month cell
   still opens the day (without Hele dag, the weekly answer or adding a
-  recording). Writing messages, the person's
-  own settings and the rest gate (wake, undo closing, ask for a plan) stay.
+  recording). Every menu follows the same gate (S47): a chord's menu shows
+  the grip and chooses nothing, a collectie the server keeps opens and plays
+  without changes, and a member's, a take's or a channel's menu offers no
+  change; a gated or display-only control takes no click from the keyboard or
+  a menu either. A read-only band keeps talking (band leader's decision, 23
+  Dec 2026): messages, replies to a band post, comments on a recording,
+  reactions, editing and deleting your own message, marking as read and
+  *Melden* are taken, except while the band moves to another server (reason
+  *move*), when the composer and reactions are hidden too, since a message on
+  the old server would be lost. The person's own settings and the rest gate
+  (wake, undo closing, ask for a plan) stay.
   When the band can change again, the controls return with the bar's next draw.
 - **Badges** are small pills with a line icon next to a band's name: dark for
   *Beheer*, accent for *Officieel*, green for *Geverifieerd*, grey for custom.

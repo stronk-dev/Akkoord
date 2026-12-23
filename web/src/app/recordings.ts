@@ -44,7 +44,7 @@ import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
 import type { CtxItem } from './core.ts';
-import { bandReadonly, bandWritable } from './bandgate.ts';
+import { bandMoving, bandReadonly, bandWritable } from './bandgate.ts';
 
 import { transport } from './playercontrols.ts';
 import { speedPicker } from './speed.ts';
@@ -2001,7 +2001,7 @@ function setupCanvas() {
   if (!cv) return;
   const lane = document.getElementById('rCl')!;
   lane.onclick = e => {
-    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !cur || !dur()) return;
+    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !cur || !dur() || bandMoving()) return;
     compose(tOf(e.offsetX, lane.clientWidth));
   };
   laneKey = '';
@@ -3784,7 +3784,7 @@ export function initRecordings() {
       const dir = e.key === 'ArrowLeft' ? -1 : 1;
       if (e.shiftKey) stepCh(dir); else seek(now() + dir * 5);
     }
-    else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); compose(now()) }
+    else if ((e.key === 'c' || e.key === 'C') && !bandMoving()) { e.preventDefault(); compose(now()) }
     else if ((e.key === 'm' || e.key === 'M') && bandWritable()) { e.preventDefault(); startMark() } // read-only band: no mark (S47)
     else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); toggleLoop() }
     else if (e.key === 'j' || e.key === 'k' || e.key === 'l') { e.preventDefault(); shuttleKey(e.key) }

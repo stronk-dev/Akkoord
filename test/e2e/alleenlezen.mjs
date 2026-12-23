@@ -5,8 +5,8 @@
 //   - The admin pauses the band (reason admin, with a note): the bar says why
 //     on every page, and none of those controls is offered. The song still
 //     opens, reads and goes on Podium; its text takes no typing; the song's ⋯
-//     has no change in it; a set still opens; writing in Algemeen stays (the
-//     server takes messages on a read-only band).
+//     has no change in it; a set still opens; writing in Algemeen stays and a
+//     message and a reaction land (leader, 23 Dec: a read-only band keeps talking).
 //   - The planner (G23, G18): Delen in the head, a round card's actions and
 //     filling in Week for a bandmate are not offered; Anna's own answers stay
 //     as a display that takes no tap; a month cell still opens the day.
@@ -136,6 +136,13 @@ try {
     await A.go(`/overleg/${alg}`);
     const composer = await A.until(`const f=document.querySelector('#tConv .cvf textarea');return !!f&&f.getClientRects().length>0`, 9000);
     check(composer, `${tag} ${w}: writing in Algemeen stays`);
+    if (ro) { // S47 (leader, 23 Dec): a read-only band keeps talking; the message lands, a reaction too.
+      const said = await call(A, 'POST', `/api/convs/${alg}/messages`, { text: `even pauze ${w}` });
+      check(said.status === 201, `${tag} ${w}: a message is sent on a read-only band`, said);
+      const reacted = said.j?.id && await call(A, 'POST', `/api/messages/${said.j.id}/reactions`, { key: '👍', on: true });
+      check(reacted?.status === 200, `${tag} ${w}: a reaction is taken too`, reacted);
+      check(await A.until(`return [...document.querySelectorAll('#tConv [data-c]')].some(li=>li.textContent.includes('even pauze ${w}'))`, 6000), `${tag} ${w}: the message shows in Algemeen`);
+    }
     if (ro) await shot(A, `${tag}-overleg-${w}`);
     if (ro) check(!(await shown(A, '#tConv .cvf [data-a=attpic]')) && !(await shown(A, '#tConv .cvf [data-a=voice]')), `${tag} ${w}: no attachments or voice notes`);
     if (ro) check(!(await shown(A, '#tNewSpace')), `${tag} ${w}: no new space with another band`);
