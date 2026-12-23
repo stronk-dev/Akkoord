@@ -202,7 +202,8 @@ try {
   await step(n, 0, 1, 3, 'en', 390);
   await click(n, '#appTour [data-next]');
   await step(n, 1, 2, 3, 'en', 390);
-  check(await ringAround(n, '#sList [data-tour~=status]') && await n.ev(`return document.querySelectorAll('#sList [data-tour~=status]').length===3`), 'with songs: the ring is around the status of the top three songs');
+  check(await ringAround(n, '#sList [data-tour~=status]') && await n.ev(`return document.querySelectorAll('#sList [data-tour~=status]').length===3`), 'with songs: the ring is around the status of the top three songs',
+    await n.ev(`return {ring:${rect('#appTour .tourRing')},els:[...document.querySelectorAll('#sList [data-tour~=status]')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round)}),path:location.pathname,step:document.querySelector('#appTour')?.dataset.step,help:!!document.querySelector('.helpbox[data-mode=open]'),line:!!document.querySelector('#tourLine')}`));
   check(await n.ev(`const t=document.querySelector('#tourText').textContent;return ${JSON.stringify([en['songs.stSuggestie'], en['songs.stUitzoeken'], en['songs.stOefenen'], en['songs.stKlaar']])}.every(s=>t.includes(s))`),
     'the round names the statuses as the app shows them', await n.text('#tourText'));
   // Later verder by its button.

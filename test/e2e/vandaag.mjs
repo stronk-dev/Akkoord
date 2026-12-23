@@ -6,7 +6,7 @@
 //     weighted tiles under a day ribbon (UX §4ag): no overlap, no holes, at
 //     most one solid tile, the ribbon 14 days wide at 1440 and 7 at 390; live
 //     tiles flip now and then, never with reduced motion.
-//   - Vera is invaller in De Wolven: no lid rows.
+//   - Vera is invaller in De Wolven: no lid rows; the line on top offers her tour (I20 F18).
 //   - Joris follows De Wolven as aanhang: Optredens with the song count, a
 //     Kom je? answered in place, never lyrics or rehearsals; then he joins
 //     Koperkapel and gets the mixed page.
@@ -290,6 +290,9 @@ try {
   check(await ready(V) && await V.ev(path) === '/vandaag', 'invaller: / opens Vandaag');
   check(await V.ev(`return document.querySelector('.tkctx').textContent.includes('Invaller in De Wolven')`), 'invaller: the Kop says Invaller in De Wolven');
   check(await V.ev(`return !document.querySelector('#jdDecide,[data-kind=request],[data-kind=approval]')`), 'invaller: no Beslissen');
+  // The line that offers the tour (I20 F18): in the Kop, the invaller's own sentence, never on its own wider than the page.
+  check(await V.until(`const l=document.querySelector('#vToday.active .tkop #tourLine .tlText');return !!l&&l.textContent.startsWith('Invallen voor De Wolven?')&&document.documentElement.scrollWidth<=innerWidth+2`, 8000),
+    'invaller: the line in the Kop says Invallen voor De Wolven? and offers the tour', await V.ev(`return document.querySelector('#tourLine')?.textContent`));
   check(await V.until(`return !!document.querySelector('#tStraks')&&document.querySelector('#tStraks').textContent.includes('Café De Ruif')`), 'invaller: Straks has the gig');
   check(await V.ev(`return !document.querySelector('[id^=wLoop]')`), 'invaller: no Muziek maken on Vandaag');
   await V.go('/b/de-wolven/band'); await bandReady(V);
