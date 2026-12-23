@@ -174,7 +174,7 @@ outside services, and outside contributors.
    - E-mail notices and the *Weekoverzicht* with a confirmed address (DESIGN §10.15).
 6. **Gaps.**
    1. One home per daily question, so nothing points two ways. Designed.
-   2. The band chat tile on Vandaag as each person's own choice. Missing.
+   2. The band chat tile on Vandaag as each person's own choice. Built (E70): *Uitzetten op Vandaag* in the tile's ⋯ menu.
 7. **Entry points.** As R2.
 8. **Rights and limits.** Lid, as R2.
 9. **Interactions.** The regelaar (dates, sets); the rest of the band.

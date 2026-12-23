@@ -85,7 +85,7 @@ try {
   // summary links to planning one (a week on, same part) and names the proposal.
   const prop = (await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'repetitie', state: 'voorstel' })).j;
   await A.go(`/repetitie/${ev.id}`);
-  await A.ev(`document.getElementById('rSum').open=true`);
+  await A.until(`return !!document.getElementById('rSum')`); await A.ev(`document.getElementById('rSum').open=true`);
   check(await A.until(`return !!document.getElementById('rPlanNext')&&!document.querySelector('[data-a=carry]')`), 'carry: no target while the next rehearsal is only proposed', await A.text('#rSum'));
   check(await A.ev(`return document.querySelector('#rPending a')?.getAttribute('href').includes('event=${prop.id}')`), 'carry: the proposal is named with a link to the planner');
   const nextWeek = (() => { const d = new Date(day(3) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10) })();
@@ -99,7 +99,7 @@ try {
   check((await call(A, 'POST', `/api/agenda/${ev.id}/notes`, { item: i2, text: 'eerst de opener kiezen' })).status === 201, 'note under the open topic');
   const ev2 = (await call(A, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'repetitie' })).j;
   await A.go(`/repetitie/${ev.id}`);
-  await A.ev(`document.getElementById('rSum').open=true`);
+  await A.until(`return !!document.getElementById('rSum')`); await A.ev(`document.getElementById('rSum').open=true`);
   check(await A.until(`return !!document.querySelector('[data-a=carry]')`), 'summary: offers the next rehearsal');
   check(await A.ev(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.next?.id===${ev2.id}&&a.pending?.id===${prop.id}`), 'carry: the confirmed rehearsal, not the proposal');
   check(await A.ev(`return document.getElementById('rSum').textContent.includes('1 van 2 gedaan')`), 'summary: what was done', await A.text('#rSum'));
@@ -131,7 +131,7 @@ try {
   const ev3 = (await call(A, 'POST', '/api/planner/events', { day: day(17), part: 'avond', kind: 'repetitie' })).j;
   // The source session shows it open again ...
   await A.go(`/repetitie/${ev.id}`);
-  await A.ev(`document.getElementById('rSum').open=true`);
+  await A.until(`return !!document.getElementById('rSum')`); await A.ev(`document.getElementById('rSum').open=true`);
   check(await A.until(`return !!document.querySelector('.ritem .rback')&&!!document.querySelector('[data-a=carry]')`), 'carry: back from the cancelled rehearsal, offered again', await A.text('#rSum'));
   // ... and the next confirmed rehearsal, where the band looks, lists it with its notes (also the one written at the cancelled rehearsal).
   await A.go(`/repetitie/${ev3.id}`);
