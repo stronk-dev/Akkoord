@@ -227,6 +227,8 @@ type plotBody struct {
 	Items   []plotItem  `json:"items"`
 	Inputs  []plotInput `json:"inputs"`
 	Note    string      `json:"note,omitempty"`
+	// anon: drawn for a public press kit, people by role only (presskit.go).
+	anon bool
 }
 
 func (b *plotBody) clean() string {
@@ -443,6 +445,9 @@ func plotSection(t pubText, b plotBody) string {
 				}
 			}
 			label = `<b>` + e(it.L) + `</b> <span class="parts">` + e(strings.Join(it.Roles, " · ")) + `</span>`
+			if b.anon {
+				label = `<b>` + e(it.L) + `</b>`
+			}
 			if len(channels) > 0 {
 				label += ` <span>` + strings.Join(channels, ", ") + `</span>`
 			}

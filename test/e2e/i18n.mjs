@@ -501,6 +501,21 @@ try {
     check(await A.until(`const root=document.querySelector('#admFW');return root&&${JSON.stringify(words)}.every(s=>root.innerText.includes(s))&&root.scrollWidth<=root.clientWidth+1`),lang+' video administration uses translated plan limits');
     if(lang!=='fr')await localizedBroadcast(members[lang],lang,rehearsal.j.id,today);
   }
+  // ---------- E98: the press kit in the visitor's language, its editor in the lid's ----------
+  {
+    const pageOn = await call(A, 'PUT', '/api/band/page', { public: { on: true, bio: true } });
+    const kitSlug = pageOn.j?.public?.slug;
+    await call(A, 'PUT', '/api/band/presskit', { on: true, contact: true, contact_text: 'Boekingen: 06 12345678' });
+    for (const lang of ['nl', 'en', 'de', 'fr']) {
+      const r = await fetch(`${BASE}/p/${kitSlug}/perskit`, { headers: { 'Accept-Language': lang } });
+      const h = await r.text(), c = cat(lang);
+      const title = /<title>([^<]+)<\/title>/.exec(h)?.[1] ?? '';
+      check(r.status === 200 && h.includes(`<html lang="${lang}"`) && title.startsWith(c['pub.kit.title'].split(' · ')[0]) && h.includes(c['pub.kit.contact']) && h.includes(c['pub.kit.fullPage']), `${lang}: the press kit speaks the visitor's language`, [r.status, title]);
+    }
+    const ui = await A.ev(`return document.documentElement.lang`);
+    await A.go('/band/bandpagina');
+    check(await A.until(`return document.getElementById('bpKitH')?.textContent.includes(${JSON.stringify(cat(ui)['uiBand.kitTitle'])})&&document.querySelector('#bpKitOn')?.closest('label')?.textContent.includes(${JSON.stringify(cat(ui)['uiBand.kitOn'])})`, 10000), `${ui}: the Perskit block in Bandpagina in the lid's language`);
+  }
   finish();
 } catch (e) { finish(e) }
 

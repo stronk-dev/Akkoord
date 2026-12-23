@@ -1,0 +1,270 @@
+package server
+
+import (
+	"html/template"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// The press kit (E98, leader's decision C29; DESIGN §6.6): one link next to
+// the public band page for venues, festivals and press, who have no account
+// and want none. It assembles what the band already has, each part only when
+// a lid ticked it, and is off by default with every part unticked: nothing
+// becomes public by default.
+//
+//	GET /api/band/presskit         the picks, which parts have content, the link (lid)
+//	PUT /api/band/presskit         {on, bio, photos, tracks, live, plot, contact, contact_text} (lid)
+//	GET /p/{slug}/perskit          the page: no script, print-friendly, in the visitor's language
+//	GET /p/{slug}/perskit/photo    the group photo, while Foto's is ticked
+//	GET /p/{slug}/perskit/logo     the logo, while Foto's is ticked
+//
+// Parts: Stukje (the band's bio), Foto's (group photo and logo, and the
+// photos of the night that are already on the public page under E77's
+// consent rules), Muziek (public releases, already public), Live (public
+// replays, already public), Podiumplan (the band's saved stage plot, people
+// by role and never by name) and Contact (a booking line the band typed,
+// dated, and the public question form when it is on). The kit goes with
+// the public page: off, hidden by beheer or not allowed is a 404 here too.
+
+const kitContactMax = 300
+
+func (s *server) pressKitRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/band/presskit", s.auth(s.getPressKit))
+	mux.Handle("PUT /api/band/presskit", s.auth(s.putPressKit))
+}
+
+func (s *server) pressKitPublicRoutes(mux *http.ServeMux, lim *rateLimit) {
+	mux.HandleFunc("GET /p/{slug}/perskit", lim.wrap(s.pressKitPage))
+	mux.HandleFunc("GET /p/{slug}/perskit/photo", lim.wrap(s.pressKitImage))
+	mux.HandleFunc("GET /p/{slug}/perskit/logo", lim.wrap(s.pressKitImage))
+}
+
+// kitHas: which parts have something to show, so the editor can say so.
+type kitHas struct {
+	Bio    bool `json:"bio"`
+	Photos bool `json:"photos"`
+	Tracks int  `json:"tracks"`
+	Live   int  `json:"live"`
+	Plot   bool `json:"plot"`
+	Ask    bool `json:"ask"`
+}
+
+func (s *server) getPressKit(w http.ResponseWriter, r *http.Request) {
+	ctx, ws := r.Context(), member(r).Workspace.ID
+	k, err := s.st.PressKitOf(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	b, err := s.st.Band(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	p, err := s.st.BandPageOf(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	has := kitHas{Bio: strings.TrimSpace(b.Bio) != "", Photos: b.Photo != 0 || b.Logo != 0, Ask: p.Public.Ask}
+	has.Tracks = len(s.publicReleases(ctx, ws))
+	has.Live = len(s.kitReplays(r, ws, pubText{}))
+	if plot, err := s.st.StagePlot(ctx, ws); err == nil && plot.Rev > 0 {
+		has.Plot = true
+	}
+	out := map[string]any{"kit": k, "has": has}
+	if p.Public.On && p.Public.Slug != "" && s.publicRefused(r, ws) == "" {
+		out["url"] = "/p/" + p.Public.Slug + "/perskit"
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) putPressKit(w http.ResponseWriter, r *http.Request) {
+	var k store.PressKit
+	if !readJSON(w, r, &k) {
+		return
+	}
+	m := member(r)
+	if k.On {
+		if why := s.publicRefused(r, m.Workspace.ID); why != "" {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "public pages are off", "refused": why})
+			return
+		}
+	}
+	k.Text = cleanBio(k.Text, kitContactMax)
+	out, err := s.st.SavePressKit(r.Context(), m, k)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// kitReplays: the band's public replays, one per night, newest first, at most three.
+func (s *server) kitReplays(r *http.Request, ws int64, t pubText) []publicLiveRow {
+	var out []publicLiveRow
+	for _, row := range s.publicLiveRows(r.Context(), ws, 0) {
+		if !row.Replay || slices.ContainsFunc(out, func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
+			continue
+		}
+		if row.Date != "" && t.words != nil {
+			row.Date = t.Long(row.Date)
+		}
+		out = append(out, row)
+		if len(out) == 3 {
+			break
+		}
+	}
+	return out
+}
+
+// kitPlot: the stage plot for the public: people by their roles in the
+// page's language, never by name; an input's Wie is its role; nobody who
+// is out of the line-up.
+func kitPlot(t pubText, b plotBody) plotBody {
+	out := plotBody{House: b.House, Note: b.Note, anon: true, Items: []plotItem{}, Inputs: []plotInput{}}
+	for _, it := range b.Items {
+		if it.K == "persoon" {
+			if it.Out {
+				continue
+			}
+			it.L = strings.Join(t.roleNames(it.Roles), " · ")
+			it.For, it.Omitted = "", nil
+		}
+		out.Items = append(out.Items, it)
+	}
+	for _, in := range b.Inputs {
+		if in.Out {
+			continue
+		}
+		in.Who = ""
+		if in.Ref != nil && in.Ref.Role != "" {
+			in.Who = t.roleNames([]string{in.Ref.Role})[0]
+		}
+		out.Inputs = append(out.Inputs, in)
+	}
+	return out
+}
+
+type kitView struct {
+	Name, Slug, Initials, Region, URL, PageURL, Image, Desc, Base string
+	Genres                                                        []string
+	Indexable, Empty, Ask                                         bool
+	Bio, Photo, Logo                                              string
+	Nights                                                        []publicNightBlock
+	Releases                                                      []publicRel
+	Replays                                                       []publicLiveRow
+	Plot                                                          template.HTML
+	Contact, ContactDate                                          string
+	Langs                                                         []langLink
+}
+
+func (s *server) pressKitPage(w http.ResponseWriter, r *http.Request) {
+	ws, p, ok := s.publicBand(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	k, err := s.st.PressKitOf(ctx, ws)
+	if err != nil || !k.On {
+		notFoundPage(w, r)
+		return
+	}
+	b, err := s.st.Band(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	t := s.publicText(w, r)
+	slug, base := p.Public.Slug, s.baseURL(r)
+	v := kitView{Name: b.Name, Slug: slug, Initials: bandInitials(b.Name), Region: regionName(p.Region), Genres: p.Genres,
+		Indexable: p.Public.Indexable, PageURL: base + "/p/" + slug, Base: base, Langs: t.Links(r)}
+	v.URL = v.PageURL + "/perskit"
+	v.Image = v.PageURL + "/og.jpg?v=" + bandCardKey(p.Public.Logo, b.Photo, b.Logo)
+	if k.Bio {
+		v.Bio = strings.TrimSpace(b.Bio)
+	}
+	if k.Photos {
+		if b.Photo != 0 {
+			v.Photo = "/p/" + slug + "/perskit/photo?v=" + strconv.FormatInt(b.Photo, 10)
+		}
+		if b.Logo != 0 {
+			v.Logo = "/p/" + slug + "/perskit/logo?v=" + strconv.FormatInt(b.Logo, 10)
+		}
+		v.Nights, _ = s.publicPhotoBlock(ctx, ws, p) // only nights already public, under E77's rules
+	}
+	if k.Tracks {
+		v.Releases = s.publicRelRows(ctx, ws, slug, b.Logo, t)
+		for i := range v.Releases {
+			v.Releases[i].Href = base + v.Releases[i].Href
+		}
+	}
+	if k.Live {
+		v.Replays = s.kitReplays(r, ws, t)
+	}
+	if k.Plot {
+		if plot, err := s.st.StagePlot(ctx, ws); err == nil && plot.Rev > 0 {
+			if body, _, err := s.stageBody(ctx, ws, 0, plot); err == nil {
+				v.Plot = template.HTML(plotSection(t, kitPlot(t, body)))
+			}
+		}
+	}
+	if k.Contact {
+		v.Contact, v.Ask = k.Text, p.Public.Ask
+		if k.TextAt > 0 && k.Text != "" {
+			v.ContactDate = t.Date(time.UnixMilli(k.TextAt).Format(time.DateOnly))
+		}
+	}
+	v.Empty = v.Bio == "" && v.Photo == "" && v.Logo == "" && len(v.Nights) == 0 && len(v.Releases) == 0 && len(v.Replays) == 0 && v.Plot == "" && v.Contact == "" && !v.Ask
+	v.Desc = v.Bio
+	if v.Desc == "" {
+		v.Desc = strings.Join(append([]string{t.T("pub.kit.forVenues")}, v.Genres...), " · ")
+	}
+	v.Desc = strings.Join(strings.Fields(v.Desc), " ")
+	if rs := []rune(v.Desc); len(rs) > 200 {
+		v.Desc = string(rs[:199]) + "…"
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-cache, no-transform")
+	h.Set("Content-Security-Policy", publicCSP("'none'"))
+	if !v.Indexable {
+		h.Set("X-Robots-Tag", "noindex, nofollow")
+	}
+	if err := pressKitTmpl.Execute(w, t, v); err != nil {
+		serverErr(w, err)
+	}
+}
+
+// pressKitImage: the group photo or logo while the kit and Foto's are on.
+func (s *server) pressKitImage(w http.ResponseWriter, r *http.Request) {
+	ws, _, ok := s.publicBand(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	if k, err := s.st.PressKitOf(ctx, ws); err != nil || !k.On || !k.Photos {
+		notFoundPage(w, r)
+		return
+	}
+	var mime string
+	var data []byte
+	var ver int64
+	var err error
+	if strings.HasSuffix(r.URL.Path, "/logo") {
+		mime, data, ver, err = s.st.BandLogo(ctx, ws)
+	} else {
+		mime, data, ver, err = s.st.BandPhoto(ctx, ws)
+	}
+	if err != nil {
+		notFoundPage(w, r)
+		return
+	}
+	w.Header().Set("X-Robots-Tag", "noindex")
+	serveSocialImage(w, r, mime, data, ver) // short-lived: unticking takes effect soon
+}

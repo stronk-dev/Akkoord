@@ -618,6 +618,7 @@ function draw() {
           <a class="btn sm" href="/band/bandpagina#kanaal">${titleText('firstchannel.posts')}</a>
           <a class="btn sm lidonly" href="/band/bandpagina#uitgaven">${titleText('firstchannel.releases')}</a>
           <a class="btn sm" href="/band/bandpagina#bPageBox">${uiText('uiBand.paginaBewerken')}</a>
+          <a class="btn sm lidonly" href="/band/bandpagina#bpKitBlk" data-kit-jump hidden>${uiText('uiBand.kitTitle')}</a>
           <a class="btn sm" href="/band/bandpagina#gevonden">${uiText('uiBand.gevondenWorden')}</a>
         </nav>
         <section id="kanaal" class="bsec" aria-labelledby="kanaalH"></section></div>
