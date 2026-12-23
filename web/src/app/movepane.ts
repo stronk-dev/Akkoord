@@ -42,7 +42,7 @@ function localInput(s: number): string {
 
 function codeBox(code: string, host: string, kind: string): string {
   return `<div class="mvCode" id="mvCode"><span class="small">${esc(uiText(kind === 'ontvangstcode' ? 'mvp.readReceipt' : 'mvp.readOffer', { host }))}</span>
-    <b class="mono" id="mvCodeVal">${esc(code)}</b></div>`;
+    <b class="mono" id="mvCodeVal">${code.split('-').map(esc).join('-<wbr>')}</b></div>`;
 }
 
 export async function movePane(box: HTMLElement) {
@@ -208,7 +208,7 @@ export const moveCSS = `
 #verhuizen .mvPreview ul,#verhuizen .mvBlocked ul{margin:4px 0 0;padding-left:18px}
 #verhuizen .mvBlocked{border-left:3px solid var(--warn,#c80);padding:4px 10px}
 #verhuizen .mvCode{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:8px 0}
-#verhuizen .mvCode b{font-size:1.15em;letter-spacing:.04em;word-break:break-all}
+#verhuizen .mvCode b{font-size:1.15em;letter-spacing:.04em}
 #verhuizen .mvCard{padding:12px;border:1px solid var(--line);border-radius:12px;display:grid;gap:8px}
 #verhuizen #mvNoForm{display:grid;gap:6px}
 #verhuizen #mvNoForm[hidden]{display:none}

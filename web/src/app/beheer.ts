@@ -354,7 +354,7 @@ body:has(#bandPausedBar:not([hidden])){grid-template-rows:auto auto minmax(0,1fr
 body:has(#bandPausedBar:not([hidden])) nav.rail,body:has(#bandPausedBar:not([hidden])) main,body:has(#bandPausedBar:not([hidden])) #insp{grid-row:3}
 @media (max-width:700px){body:has(#bandPausedBar:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}body:has(#bandPausedBar:not([hidden])) nav.rail{grid-row:4}}
 #bandPausedBar[data-state=grace],#bandPausedBar[data-state=move]{background:var(--card);color:var(--ink);border-bottom:2px solid var(--acc)}
-#bandPausedBar .btn{flex:none}
+#bandPausedBar .btn{flex:none;background:var(--card);color:var(--ink);border-color:transparent}
 `;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }

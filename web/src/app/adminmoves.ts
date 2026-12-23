@@ -77,11 +77,11 @@ function moveCard(m: Move): string {
       line = T('mva.sendOffer', { host });
       acts = `<button class="sm danger" data-abort="${esc(m.move)}">${icon('x')} ${T('mva.abort')}</button>`; break;
     case 'wipe': line = T('mva.released', { host }); break;
-    case 'check': line = T('mva.checking'); acts = `<button class="sm" data-seats="${esc(m.move)}">${icon('link')} ${T('mva.seats')}</button><button class="sm danger" data-decline="${esc(m.move)}">${icon('x')} ${T('mva.decline')}</button>`; break;
+    case 'check': line = T('mva.checking'); acts = `<button class="sm danger" data-decline="${esc(m.move)}">${icon('x')} ${T('mva.decline')}</button>`; break;
     case 'release': line = T('mva.sendReceipt', { host }); break;
     default: line = STATE[m.state] ? T(STATE[m.state], { host }) : esc(m.state);
   }
-  const code = m.code ? `<p class="mvaCode"><span class="small">${T(CODE[m.code_kind || ''] ?? 'mva.code')}</span> <b class="mono">${esc(m.code)}</b></p>` : '';
+  const code = m.code ? `<p class="mvaCode"><span class="small">${T(CODE[m.code_kind || ''] ?? 'mva.code')}</span> <b class="mono">${m.code.split('-').map(esc).join('-<wbr>')}</b></p>` : '';
   return `<div class="admcard mvaMove" data-move-card="${esc(m.move)}" data-role="${m.role}" data-state="${esc(m.state)}"><h3>${esc(m.band || '?')} <span class="small">${T(m.role === 'source' ? 'mva.to' : 'mva.from', { host })}</span></h3>
     <p class="small">${line}</p>${stop}${code}${files(m)}${acts ? `<div class="row">${acts}</div>` : ''}<div class="mvaSeats" hidden></div></div>`;
 }
@@ -111,6 +111,11 @@ export async function drawMoves(box: HTMLElement) {
       <label>${T('mva.file')} <input type="file" id="mvaFile" accept=".json,application/json" required></label>
       <label>${T('mva.code')} <input id="mvaStCode" class="mono" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>
       <div class="row"><button class="pri">${icon('upload')} ${T('mva.load')}</button></div></form></section>`;
+  // A received band waits for its first lid: the seat links are right in its card.
+  for (const m of inn.filter(m => m.waiting === 'check')) {
+    const at = box.querySelector<HTMLElement>(`[data-move-card="${CSS.escape(m.move)}"] .mvaSeats`);
+    if (at) { at.hidden = false; void seats(m.move, at) }
+  }
   const again = () => void drawMoves(box);
   const fail = (j: any) => toast(j?.error ? `${uiText('firstsub.failed')} ${j.error}` : uiText('firstsub.failed'), 7000, 'shake');
   const text = (id: string) => (box.querySelector('#' + id) as HTMLInputElement).value.trim();
@@ -143,7 +148,6 @@ export async function drawMoves(box: HTMLElement) {
       if (!res.ok) { fail(res.j); return }
       toast(uiText('mva.declineToast'), 7000, 'nod'); again();
     });
-    if (d.seats) { const at = b.closest('.admcard')!.querySelector<HTMLElement>('.mvaSeats')!; at.hidden = false; await seats(d.seats, at) }
     if (d.seat && d.seatMove) {
       b.disabled = true;
       const res = await adm<{ url: string }>('POST', `/api/admin/moves/${d.seatMove}/seats/${d.seat}`);
@@ -175,8 +179,6 @@ export async function drawMoves(box: HTMLElement) {
     if (!res.ok) { toast((res.j as any)?.error?.includes?.('code') ? uiText('mva.wrongCode') : `${uiText('firstsub.failed')} ${(res.j as any)?.error ?? ''}`, 8000, 'shake'); return }
     toast(uiText('mva.receivedToast'), 7000, 'nod');
     await drawMoves(box);
-    const card = box.querySelector<HTMLElement>(`[data-move-card="${CSS.escape(res.j.move)}"] .mvaSeats`);
-    if (card) { card.hidden = false; await seats(res.j.move, card) }
   };
   box.querySelector<HTMLFormElement>('#mvaStatement')!.onsubmit = async e => {
     e.preventDefault();
@@ -192,7 +194,7 @@ async function seats(move: string, at: HTMLElement) {
   const r = await adm<{ seats: Seat[]; claimed_lid: boolean }>('GET', `/api/admin/moves/${move}/seats`);
   if (!r.ok) { at.textContent = uiText('firstsub.failed'); return }
   at.innerHTML = r.j.claimed_lid ? `<p class="small">${T('mva.lidIn')}</p>`
-    : `<p class="small">${T('mva.firstSeat')}</p><ul class="mvaSeatList">${r.j.seats.filter(s => s.tier === 'lid').map(s => `<li><span class="grow">${esc(s.name)}</span>
+    : `<p class="small"><b>${T('mva.seats')}</b> · ${T('mva.firstSeat')}</p><ul class="mvaSeatList">${r.j.seats.filter(s => s.tier === 'lid').map(s => `<li><span class="grow">${esc(s.name)}</span>
       <button type="button" class="sm" data-seat="${s.id}" data-seat-move="${esc(move)}">${icon('link')} ${T('mva.seatLink')}</button></li>`).join('')}</ul>`;
 }
 
@@ -202,7 +204,7 @@ const css = `
 #admMoves .admcard{display:grid;gap:8px;margin:8px 0}
 #admMoves label{display:grid;gap:4px}
 #admMoves input:not([type=file]){width:100%}
-#admMoves .mvaCode b{letter-spacing:.04em;word-break:break-all}
+#admMoves .mvaCode b{letter-spacing:.04em}
 #admMoves .mvaSeatList{list-style:none;padding:0;display:grid;gap:6px}
 #admMoves .mvaSeatList li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #admMoves .mvaLink{word-break:break-all;flex:1 1 100%}
