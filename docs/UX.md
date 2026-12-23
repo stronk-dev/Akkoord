@@ -117,7 +117,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-aanvullen-tool`, `lid-uitlijnen`, `lid-aanvullen-bron`, `lid-aanvullen-tab`,
   `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
-  `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`
+  `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`
 - **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
@@ -8946,7 +8946,28 @@ too, so a band without roles starts from it).
 | Lies reads her alto part on a tablet stand (`lid-stage-alto`) | transpose the chart by hand | 0 taps per song in Podium | same |
 | Lies sets alto sax once (`lid-instrument`) | not possible: six fretted instruments only | Ik → Instellingen → Weergave → Instrument → Altsaxofoon: 4 | 3 (Ik is on the rail) |
 | Bram checks which instrument his grips follow (`lid-instrument-follows`, P0-30) | the row said Gitaar while his fixed role was bas | Ik → Instellingen → Ik als muzikant → Grepen en akkoorden → Instrument: "Basgitaar · volgt je vaste rol" | same, Ik on the rail |
-| Sanne gives the tweede stem its instrument (`leider-song-part`) | free text | Song → ⋯ → Bezetting → Partij toevoegen → Instrument: 4 from the song | Song → Bezetting → Partij toevoegen → Instrument: 3 |
+| Sanne gives the tweede stem its instrument (`leider-song-part`) | free text | Song → Jij: … → Hele bezetting → Iemand of een rol toevoegen → Instrument: 5 from the song | 4 |
+| Lies adds her own sax part to a song the band never had a sax in (`lid-eigen-partij-sax`, G25 B9) | not found: *Bezetting → Partij toevoegen*, instrument under *Meer*, five steps and no line | Song → *Jij: kies je partij* → Wat je speelt: Altsaxofoon: 2, then *Toevoegen als Altsaxofoon* | same |
+
+*Jouw partij (G25 B9, 23 Dec 2026).* The song head's chip always reads
+*Jij: …*: my parts in this song's Bezetting, else the role the band knows
+for me (my usual roles, my instrument for this band), else *Jij: kies je
+partij*. It opens **Jouw partij in {song}**: *Wat je speelt* (the one
+grouped list, so an instrument the band never had is two taps from the
+song); when I am not in this song's Bezetting yet, *Toevoegen als {part}*
+opens the Bezetting's own form with me on that part (an open part of that
+instrument is taken, else a new part), so the band's rule decides:
+*Direct opslaan* or *Als voorstel aan de band*; *Je eigen regels* lists my
+lanes (*{section} · bewerken*) and *{part}-regel schrijven bij {section}*
+for the section in view, or another, which opens the tab editor on my part
+there (a note grid for a wind player, a staff for strings) and writes a
+`{part}:` lane like any part lane (J60): folded for the others, open for me.
+*Hele bezetting* opens who plays what. The same entry is *Mijn partij hier*
+in the section panel and *+ Regel voor {part}* first in the editor's
+*Partijen ▾*. The Bezetting's add button reads *Iemand of een rol
+toevoegen*: it adds a player slot, not lines. When nobody keeps it up, the
+lane stays in the song as the band's text, as every part lane does.
+Remarks for my role arrive with the comment anchors (G25 B4).
 
 *Reading a part (J85).* Ik → Instellingen → Weergave → Blad lezen defaults
 to Automatisch. A singer reads words and cues. A wind player reads written

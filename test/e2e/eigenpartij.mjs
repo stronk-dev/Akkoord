@@ -51,7 +51,7 @@ try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await lies.size(w, h); await sleep(250);
     const chip = await lies.until(`const b=document.getElementById('sRoles');if(!b||!b.offsetWidth)return;const r=b.getBoundingClientRect();
-      return {text:b.textContent.trim(),inside:r.left>=0&&r.right<=innerWidth,hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),h:r.height,chev:!!b.querySelector('.ic:last-child')}`, 8000);
+      return {text:b.textContent.trim(),inside:r.left>=0&&r.right<=innerWidth,hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),h:r.height,chev:b.querySelectorAll('.ic').length===2&&b.lastElementChild?.matches('.ic')}`, 8000);
     check(chip?.text === 'Jij: kies je partij' && chip.inside && chip.hit && chip.chev, `${w}: the head chip reads "Jij: kies je partij ▾" and can be tapped`, chip);
     const cut = await lies.ev(clipped('#sRoles'));
     check(!cut.length, `${w}: the chip's words are whole`, cut);
