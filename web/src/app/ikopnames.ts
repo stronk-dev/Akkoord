@@ -2,6 +2,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // Mijn opnames is the single management page for account uploads and
 // recordings retained on departure. The card only selects a sample.
 import { api, app, arm, clientId, esc, here, modal, nav, on, toast } from './core.ts';
+import { previewHtml } from './preview.ts';
 import { recoverAudio } from './broadcastpersonal.ts';
 import { icon } from './icons.ts';
 import { mountVideos } from './videos.ts';
@@ -84,7 +85,7 @@ const CSS = `
 #ikOpnames .orec header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 #ikOpnames .orec header b{font-weight:700;overflow-wrap:anywhere}
 #ikOpnames .orec header small{color:var(--mut)}
-#ikOpnames .orec audio{width:100%;min-width:0;height:40px}
+#ikOpnames .orec ak-preview{width:100%;min-width:0}
 #ikOpnames .oacts{display:flex;gap:6px;flex-wrap:wrap}
 #ikOpnames .oacts button,#ikOpnames .oacts a{min-height:44px;display:inline-flex;gap:6px;align-items:center}
 #ikOpnames .oacts svg{width:16px;height:16px}
@@ -154,7 +155,7 @@ function recordingRow(x: OwnRec) {
   return `<li class="orec"${x.upload ? ` id="upload-${x.id}" tabindex="-1"` : ''} data-rec="${x.id}" data-upload="${x.upload}">
       <header><b>${esc(x.name || uiText('firstcard.recording'))}</b><small>${esc([day(x.day), clock(x.duration), bytes(x.size)].filter(Boolean).join(' · '))}</small>
         <small>${[status, hint].filter(Boolean).join(' · ')}</small></header>
-      ${ready ? `<audio controls preload="none" aria-label="${esc(x.name || uiText('firstcard.recording'))}" src="${esc(x.audio)}"></audio>` : ''}
+      ${ready ? previewHtml(x.audio, x.name || uiText('firstcard.recording'), uiText('firstcard.recordings'), x.duration || 0, true) : ''}
       <div class="oacts">
         ${x.upload && x.release ? `<a class="btn sm" href="/ik/opnames#release-${x.release}">${icon('send')} ${t('publish.manage')}</a>`
           : x.upload && ready && x.shareable ? `<button class="sm" type="button" data-publish="${x.id}">${icon('send')} ${t('uiIk.uitbrengen')}</button>` : ''}
@@ -403,7 +404,7 @@ export async function showOwnRecordings(root: HTMLElement) {
   if (o.recordings.some(x => x.working)) setTimeout(() => {
     if (active() && !document.querySelector('dialog[open]') && !file?.disabled && !find?.value &&
         (!root.matches(':focus-within') || !!root.querySelector('li.orec:focus')) &&
-        Array.from(root.querySelectorAll('audio')).every(a => a.paused)) void showOwnRecordings(root);
+        !root.querySelector('ak-preview[data-current]')) void showOwnRecordings(root);
   }, 2500);
 }
 
