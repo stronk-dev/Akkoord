@@ -407,6 +407,15 @@ export function applyTheme() {
   r.style.setProperty('--ak-chord-w', settings.chordBold ? '700' : '400');
   r.style.setProperty('--dia-w', Math.round(86 * settings.diaSize) + 'px');
 }
+/** Calls f once the theme changed, by Ik → Instellingen (data-theme) or by the
+ *  system's preference while the theme follows it: for a canvas that reads its
+ *  colours from the page when it draws (a take's waveform, S78). */
+export function onTheme(f: () => void) {
+  let q = 0;
+  const run = () => { if (!q) q = requestAnimationFrame(() => { q = 0; f() }) };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', run);
+  new MutationObserver(run).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
 export const notation = () => ({ accidentals: settings.accidentals, h: settings.hNotation });
 /** Options for dia() on screen. */
 export const look = () => ({ lefty: settings.lefty, lab: settings.lab, ink: 'var(--ink)', bg: 'var(--bg)', acc: 'var(--acc)' });
