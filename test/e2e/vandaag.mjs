@@ -124,6 +124,25 @@ try {
   const kom = await B.until(`const b=document.querySelector('#tStraks #tKom');return b?{slug:b.dataset.slug,ev:b.dataset.kom,text:b.textContent}:null`);
   check(!!kom && /Kom je\?/.test(kom.text), 'lid: Straks has one Kom je? line', kom);
   check(await B.ev(`return !document.querySelector('#vToday [data-kind=begin_planner]')`), 'lid: Begin hier does not ask Kom je? a second time');
+  // The leader, 23 Dec (S49): the Kom je? line carries Kan and Kan niet, as the push does; one tap answers,
+  // a toast offers Ongedaan maken; the line itself still opens the day sheet.
+  const komAns = await B.ev(`const b=[...document.querySelectorAll('#tStraks [data-kom-ans]')];return b.map(x=>x.dataset.komAns+':'+x.textContent.trim()+':'+(x.getBoundingClientRect().height>=44))`);
+  check(komAns?.join() === 'kan:Kan:true,niet:Kan niet:true', 'lid: the Kom je? line carries Kan and Kan niet (44 px)', komAns);
+  const komAt = await B.ev(`const b=document.querySelector('#tStraks [data-kom-ans=niet]');return b?{day:b.dataset.day,part:b.dataset.part}:null`);
+  const answered = () => sql(`SELECT count(*) FROM availability a JOIN workspaces w ON w.id=a.workspace_id WHERE w.slug='${kom?.slug}' AND a.day='${komAt?.day}' AND a.part='${komAt?.part}' AND a.answer='niet'`);
+  if (SHOTS) { for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await B.ev(`document.querySelector('#tStraks #tKom')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await B.shot(`${SHOTS}/s49-straks-kan-${w}-${dark ? 'dark' : 'light'}.png`);
+  } await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await B.size(1280, 900); await sleep(300); }
+  check(await B.ev(`const b=document.querySelector('#tStraks [data-kom-ans=niet]');if(!b)return false;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return (hit===b||b.contains(hit))&&document.documentElement.scrollWidth<=innerWidth+1`), 'lid: Kan niet on the Kom je? line is in reach and tappable');
+  if (komAt) {
+    await B.click('#tStraks [data-kom-ans=niet]');
+    check(await B.until(`return /Ongedaan/.test(document.getElementById('toast')?.textContent||'')&&!document.querySelector('#tStraks [data-kom-ans][data-day="${komAt.day}"]')`, 6000) && answered() === '1',
+      'lid: Kan niet on the Kom je? line answers in place, the line moves on, a toast offers Ongedaan maken', [answered(), await B.ev(`return document.getElementById('toast')?.textContent`)]);
+    await B.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
+    check(await B.until(`return !!document.querySelector('#tStraks [data-kom-ans=niet][data-day="${komAt.day}"]')`, 6000) && answered() === '0', 'lid: Ongedaan maken opens the question again', answered());
+  }
   if (kom?.slug === 'de-wolven') {
     await B.click('#tStraks #tKom');
     check(await B.until(`return !!document.querySelector('#inspB .plkom[data-ev="${kom.ev}"] [data-ans]')&&location.pathname.endsWith('/vandaag')`), 'lid: the Kom je? line opens the day sheet over Vandaag');
