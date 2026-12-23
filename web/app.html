@@ -525,6 +525,7 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
   #vSongs .slist>.song-create{order:-1;flex:none}
   #vSongs .song-create #sAdd{width:44px;min-height:44px;padding:0;font-size:0;gap:0}
   #vSongs .song-create #sAdd .ic{width:22px;height:22px}
+  #vSongs .song-create #sAdd.caret::after{width:6px;height:6px;margin:0 0 4px 3px} /* font-size 0 here: the chevron in px (S45) */
   #sFilter [data-f=rust],#sFilter [data-f=bronnen]{display:none}
 }
 .dot{position:absolute;left:8px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--line)}
