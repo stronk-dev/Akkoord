@@ -886,7 +886,7 @@ export function initEditor(h: EditorHooks) {
   measure(); document.fonts?.ready.then(measure);
   new ResizeObserver(() => { if (ta.clientWidth) { measure(); alignFoldButtons() } }).observe(ta);
   $('edTools').innerHTML =
-    `<button type="button" id="edAdd" aria-haspopup="menu"><span class="edCompact">${icon('plus')}<span>${uiText('uiAgenda.invoegen')}</span></span><span class="edDesk">+ ${uiText('uiLiedjes.sectie')} ▾</span></button>` +
+    `<button type="button" id="edAdd" aria-haspopup="menu"><span class="edCompact">${icon('plus')}<span>${uiText('uiAgenda.invoegen')}</span><i class="edMark" aria-hidden="true">${icon('down')}</i></span><span class="edDesk">+ ${uiText('uiLiedjes.sectie')} ▾</span></button>` +
     `<button type="button" id="edTab" class="edDesk pri" aria-keyshortcuts="B" data-tip="${uiAttribute('uiLiedjes.tabOnderDeRegelInvoegen')} (B)">+ ${uiText('uiLiedjes.tab')}</button>` +
     `<button type="button" id="edNote" class="edDesk" data-tip="${uiAttribute('uiLiedjes.eenNotitieVoorDeBand')}">+ ${uiText('uiLiedjes.notitie')}</button>` +
     `<button type="button" id="edField" class="edDesk" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.titelToonsoortStemmingNotitiesLink')}">${uiText('editorBar.field')}</button>` +
