@@ -639,7 +639,10 @@ function drawGrid() {
   const had = document.activeElement?.closest<HTMLElement>('#plGrid .pp, #plGrid .dn, #plGrid [data-a=gone]');
   const back = had ? (had.matches('[data-a=gone]') ? '[data-a=gone]' : `.pday[data-day="${had.closest<HTMLElement>('[data-day]')!.dataset.day}"] ${had.matches('.pp') ? `.pp[data-part="${had.dataset.part}"]` : '.dn'}`) : '';
   // Weeks that are wholly past fold into one line (G24); the fold opens them again.
-  const fold = foldedWeeks(days, t), shown = goneOpen ? days : days.slice(fold * 7);
+  const fold = foldedWeeks(days, t);
+  // A day opened from a link or a notice in a folded week opens the fold, so the selected cell shows.
+  if (fold && openDay && openDay >= days[0] && openDay < days[fold * 7]) goneOpen = true;
+  const shown = goneOpen ? days : days.slice(fold * 7);
   const range = fold ? new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).formatRange(new Date(days[0] + 'T12:00'), new Date(days[fold * 7 - 1] + 'T12:00')) : '';
   const gone = fold ? `<div class="plgone"><button type="button" data-a="gone" aria-expanded="${goneOpen}">${icon(goneOpen ? 'down' : 'right')} <span>${esc(range)} · ${tr('plf.gone')}</span></button><a href="/agenda/geweest">${tr('agenda.past')}</a></div>` : '';
   const heads = days.slice(0, 7).map(d => `<div class="pwd">${esc(fmtDay(d, { weekday: 'short' }))}</div>`).join('');
