@@ -142,6 +142,11 @@ try {
   const changed = await A.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.includes('ccccccccccc')&&b`);
   check(changed && lines(changed).indexOf('Link: https://www.youtube.com/watch?v=ccccccccccc') === at && !changed.includes(VIDEO), 'a replaced link keeps its position, without tracking', changed);
   check((await A.ev(`return (await (await fetch('/api/songs/${id}/revisions')).json())[0].label`)) === 'Bronnen: YouTube gewijzigd · handmatig', 'the replacement is labelled');
+  // J11 row 25: what everyone plays along with changed: one tap back, naming for whom.
+  check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&t.textContent.includes('YouTube gewijzigd · handmatig voor de band.')&&!!t.querySelector('.undo')`), 'link: the shared undo toast says voor de band', await A.ev(`return document.getElementById('toast').textContent`));
+  await A.click('#toast .undo');
+  check(await A.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return !b.includes('ccccccccccc')`), 'link: Ongedaan maken takes the change back as a new revision');
+  check(await A.until(`return !!document.querySelector('#inspB .bron[data-slot=deezer] [data-act=unlink]')`), 'link: the card is still there after Ongedaan maken');
   // A stale base never overwrites: another change lands first, then Ontkoppelen.
   const doc = await A.ev(`return (await fetch('/api/songs/${id}')).json()`);
   check((await A.ev(`return (await fetch('/api/songs/${id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify('Tempo: 99\n')}+${JSON.stringify(doc.body)},base:${doc.rev}})})).status`)) === 200, 'a bandmate saves meanwhile');
@@ -289,6 +294,15 @@ try {
   if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(150); await A.shot(`${SHOTS}/sources-chords-preview-${w}.png`) }
   await A.size(1440, 900);
   await A.click('#inspB [data-pv=apply]');
+  // J11 row 16: chords into every line is tried first, in the song itself.
+  const tb = await A.until(`const b=document.getElementById('tryBar');return !b.hidden&&document.getElementById('tryT').textContent`);
+  check(/Proberen: Akkoorden in de tekst · \d+ wijziging/.test(tb || ''), 'chords: Naar de tekst opens Proberen in the song', tb);
+  check(await A.ev(`return document.getElementById('src').value.includes('Chord source:')&&document.getElementById('src').readOnly`), 'chords: the editor shows the result, read-only');
+  await sleep(300);
+  check((await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`)) === n0 && (await chordsOf()) === chordBody, 'chords: still nothing saved while trying');
+  if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(150); await A.shot(`${SHOTS}/sources-chords-try-${w}.png`) }
+  await A.size(1440, 900);
+  await A.click('#tryApply');
   const placed = await A.until(`const b=(await (await fetch('/api/songs/${cid}')).json()).body;return b.includes('Chord source:')&&b`);
   const L = placed.split('\n');
   check(placed.includes('Chord source: Chordonomicon · ck1 · CC BY-NC 4.0') && /^G\s+D\s*$/.test(L[L.indexOf('Op de dijk staat de wind') - 1]) && /^C\s+D\s+G\s*$/.test(L[L.indexOf('We gaan naar huis') - 1]) &&
@@ -304,6 +318,7 @@ try {
   await A.click('#inspB [data-sheet=chords] [data-pick="0"]');
   await A.until(`return !!document.querySelector('#inspB [data-pv=apply]')`);
   await A.click('#inspB [data-pv=apply]');
+  await A.until(`return !document.getElementById('tryBar').hidden`); await A.click('#tryApply');
   const again = await A.until(`const b=(await (await fetch('/api/songs/${cid}')).json());return b.body.includes('Chord source:')&&b`);
   const stripped = again.body.split('\n').filter(l => !/^\s*(?:[A-G][#b]?m?\s*)+$/.test(l)).join('\n');
   check((await A.ev(`return (await fetch('/api/songs/${cid}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(stripped)},base:${again.rev}})})).status`)) === 200, 'chords: the member removes the chords from the text');
@@ -363,6 +378,8 @@ try {
   const n1 = await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`);
   check((await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`)) === n1 && !/^Am\s/m.test(await chordsOf()), 'chords: the loop is not saved before the tap');
   await A.click('#inspB [data-lp=apply]');
+  check(/Proberen: Akkoordenloop in de tekst/.test(await A.until(`const b=document.getElementById('tryBar');return !b.hidden&&document.getElementById('tryT').textContent`) || ''), 'chords: the loop is tried first too');
+  await A.click('#tryApply');
   const looped = await A.until(`const b=(await (await fetch('/api/songs/${cid}')).json()).body;return /^Am\\s+F\\s*$/m.test(b)&&b`);
   const LL = (looped || '').split('\n');
   check(/^Am\s+F\s*$/.test(LL[LL.indexOf('Op de dijk staat de wind') - 1] || '') && /^F\s+G\s*$/.test(LL[LL.indexOf('We gaan naar huis') - 1] || '') && !looped.includes('Chord source:'),
@@ -438,6 +455,7 @@ try {
   await A.size(1440, 900);
   check((await A.ev(`return (await (await fetch('/api/songs/${fid}/revisions')).json()).length`)) === nf && (await fitOf()) === fitBody, 'fit: nothing is saved before the explicit tap');
   await A.click('#inspB [data-pv=apply]');
+  await A.until(`return !document.getElementById('tryBar').hidden`); await A.click('#tryApply');
   const fitted = await A.until(`const b=(await (await fetch('/api/songs/${fid}')).json()).body;return b.includes('Chord source:')&&b`);
   const FL = (fitted || '').split('\n');
   check(fitted.includes('Chord source: Chordonomicon · sh1 · CC BY-NC 4.0 · omgezet −5') && /^B5\s+G5\s+D5\s+A5\s*$/.test(FL[FL.indexOf('derde regel') - 1] || '') && fitted.includes('E5   F#5   B5'),

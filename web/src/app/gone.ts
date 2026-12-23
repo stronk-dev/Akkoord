@@ -57,7 +57,7 @@ async function elsewhere(seq: number, asked: string) {
 // on this device (song drafts), so nothing they typed is lost. The drafts
 // stay: bandGone would drop them.
 
-export interface Moved { move: string; target?: string; resolver?: string; band?: string }
+export interface Moved { move: string; target?: string; resolver?: string; band?: string; own?: number; own_until?: number }
 
 const DRAFTS = 'akkoord.songs.draft.';
 const draftTitle = (body: string) => (/^\s*(?:title|titel)\s*:\s*(.+)$/im.exec(body)?.[1] ?? body.split('\n').find(l => l.trim()) ?? '').trim().slice(0, 60);
@@ -72,10 +72,10 @@ export function showMoved(m: Moved) {
   let host = '';
   try { host = m.target ? new URL(m.target).host : '' } catch { /* no target named */ }
   const name = m.band || uiText('moved.theBand');
-  const drafts: { key: string; title: string; t: number; body: string }[] = [];
+  const drafts: { key: string; title: string; t: number; body: string; base: number }[] = [];
   for (const k of Object.keys(localStorage)) {
     if (!k.startsWith(DRAFTS + band() + '.')) continue;
-    try { const d = JSON.parse(localStorage.getItem(k) ?? 'null'); if (d?.body) drafts.push({ key: k, title: draftTitle(d.body), t: d.t || 0, body: d.body }) } catch { /* not a draft */ }
+    try { const d = JSON.parse(localStorage.getItem(k) ?? 'null'); if (d?.body) drafts.push({ key: k, title: draftTitle(d.body), t: d.t || 0, body: d.body, base: d.base || 0 }) } catch { /* not a draft */ }
   }
   drafts.sort((a, b) => b.t - a.t);
   const title = host ? uiText('moved.head', { band: name, host }) : uiText('moved.headNoHost', { band: name });
@@ -85,10 +85,53 @@ export function showMoved(m: Moved) {
     ${drafts.length ? `<h3 id="movedDraftsH">${esc(uiText('moved.drafts'))}</h3>
     <p class="small">${esc(uiText('moved.draftsLine'))}</p>
     <ul id="movedDrafts">${drafts.map((d, i) => `<li data-draft="${i}"><span>${esc(d.title || uiText('moved.untitled'))}${d.t ? ` · ${esc(new Date(d.t).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }))}` : ''}</span>
-      <button type="button" data-copy="${i}">${icon('copy')} ${esc(uiText('moved.copy'))}</button></li>`).join('')}</ul>` : ''}`;
+      <span class="row">${host ? `<button type="button" class="pri" data-carry="${i}">${icon('newtab')} ${esc(uiText('mvp.carry'))}</button>` : ''}
+      <button type="button" data-copy="${i}">${icon('copy')} ${esc(uiText('moved.copy'))}</button>
+      <button type="button" data-file="${i}">${icon('download')} ${esc(uiText('mvp.saveFile'))}</button></span></li>`).join('')}</ul>` : ''}
+    ${m.own ? `<h3 id="movedOwnH">${esc(uiText('mvp.ownHead'))}</h3><p class="small" id="movedOwn">${esc(uiText('mvp.ownLine', { n: String(m.own), date: m.own_until ? new Date(m.own_until * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '' }))}
+      <a href="/ik/instellingen#personal">${esc(uiText('mvp.myData'))}</a></p>` : ''}`;
   for (const b of $('goneBox').querySelectorAll<HTMLButtonElement>('[data-copy]')) b.onclick = async () => {
     try { await navigator.clipboard.writeText(drafts[+b.dataset.copy!].body); b.textContent = uiText('moved.copied') } catch { b.textContent = uiText('moved.copyFailed') }
   };
+  for (const b of $('goneBox').querySelectorAll<HTMLButtonElement>('[data-file]')) b.onclick = () => saveFile(drafts[+b.dataset.file!]);
+  for (const b of $('goneBox').querySelectorAll<HTMLButtonElement>('[data-carry]')) b.onclick = () => void carry(drafts[+b.dataset.carry!], m, b);
   document.title = title + ' · Akkoord';
   if (localStorage.getItem('akkoord.band') === band()) localStorage.removeItem('akkoord.band');
+}
+
+/** Bewaren als bestand: the draft as a .txt in the song format, to open in the new editor. */
+function saveFile(d: { title: string; body: string; t: number }) {
+  const head = `# ${uiText('mvp.fileHead', { host: location.host, date: d.t ? new Date(d.t).toLocaleDateString(locale()) : '' })}\n`;
+  const url = URL.createObjectURL(new Blob([head + d.body], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = `${(d.title || 'liedje').replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'liedje'}.txt`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** Meenemen (V09 design §6.2): this server names the song and base as the
+ *  move's ids, the new server's page asks for the draft, and only that
+ *  origin receives it. */
+async function carry(d: { key: string; title: string; body: string; t: number; base: number }, m: Moved, b: HTMLButtonElement) {
+  const id = +(d.key.split('.').pop() ?? 0);
+  let origin = '';
+  try { origin = new URL(m.target!).origin } catch { return }
+  b.disabled = true;
+  // The tab opens on the tap itself (a browser blocks a window opened after a wait), then goes to the song.
+  const w = window.open('about:blank', '_blank');
+  if (!w) { b.disabled = false; b.textContent = uiText('mvp.carryBlocked'); return }
+  // The 410 for this draft's song: the move's ids (a plain fetch, so the page is not drawn again).
+  const r = await fetch(`/api/b/${encodeURIComponent(band())}/songs/${id}${d.base ? `?base=${d.base}` : ''}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => null);
+  const j = r ? await r.json().catch(() => null) : null;
+  const song = j?.moved?.song as number | undefined, base = (j?.moved?.base as number | undefined) ?? 0;
+  if (!song) { w.close(); b.disabled = false; b.textContent = uiText('mvp.carryNone'); return }
+  w.location.href = `${origin}/verhuisd/${encodeURIComponent(m.move)}/song/${song}?concept=1`;
+  const onMsg = (e: MessageEvent) => {
+    if (e.origin !== origin || e.source !== w) return;
+    if (e.data?.type === 'akkoord-concept-ready') w.postMessage({ type: 'akkoord-concept', move: m.move, song, base, body: d.body, t: d.t, from: location.host }, origin);
+    if (e.data?.type === 'akkoord-concept-taken') { removeEventListener('message', onMsg); b.innerHTML = `${icon('check')} ${esc(uiText('mvp.carryDone'))}` }
+    if (e.data?.type === 'akkoord-concept-missing') { removeEventListener('message', onMsg); b.disabled = false; b.textContent = uiText('mvp.carryNone') }
+  };
+  addEventListener('message', onMsg);
+  setTimeout(() => { removeEventListener('message', onMsg); if (b.disabled && !b.textContent?.includes(uiText('mvp.carryDone'))) { b.disabled = false; b.textContent = uiText('mvp.carryLate') } }, 60000);
 }

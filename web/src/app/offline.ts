@@ -17,6 +17,8 @@ import {
 } from './offlineplan.ts';
 
 let offline = false;
+/** The last answer came from the cache, not the network (or the browser says it is offline). */
+export const netDown = () => offline || !navigator.onLine;
 /** Called by api(): did this response come from the network? */
 export function noteNet(fromNetwork: boolean) {
   if (offline === !fromNetwork) return;

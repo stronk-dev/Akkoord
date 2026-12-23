@@ -304,6 +304,7 @@ func (m *mailer) round(ctx context.Context) {
 	if !ok {
 		return
 	}
+	m.movedFollows(ctx, st) // a band that moved: each follower's last mail (mailfollow.go)
 	if st.Fans {
 		m.follows(ctx, st)
 	}

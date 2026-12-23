@@ -14,6 +14,7 @@ import { icon } from './icons.ts';
 import { codePath } from './links.ts';
 import { clearOffline } from './offline.ts';
 import { dropDrafts } from './songs.ts';
+import { dropInkWaiting } from './ink.ts';
 import { dropBandCollecties } from './grepen.ts';
 import { refusedText } from './badges.ts';
 import { objectBand } from './objectpage.ts';
@@ -191,7 +192,7 @@ export async function leaveCurrent() {
   if (!r.ok) { toast(r.status === 409 ? t('terms.leavePath') : uiText('uiAgenda.datLukteNietProbeerHet'), 6000, 'shake'); return }
   const slug = band();
   if (localStorage.getItem('akkoord.band') === slug) localStorage.removeItem('akkoord.band');
-  clearOffline(slug); dropDrafts(slug); dropBandCollecties(slug);
+  clearOffline(slug); dropDrafts(slug); dropInkWaiting(slug); dropBandCollecties(slug);
   sessionStorage.setItem('akkoord.hello', waiting ? t('wait.withdrawn') : `${uiText('uiBand.jeVolgt')} ${name} ${uiText('uiBand.nietMeer')}`);
   location.replace('/liedjes'); // bare: the server picks a band of mine, or the empty home
 }
@@ -201,6 +202,7 @@ export function bandGone(slug: string) {
   if (localStorage.getItem('akkoord.band') === slug) localStorage.removeItem('akkoord.band');
   clearOffline(slug);
   dropDrafts(slug);
+  dropInkWaiting(slug);
   dropBandCollecties(slug);
   sessionStorage.setItem('akkoord.hello', uiText('uiBand.jeBentGeenLidMeer'));
   location.replace('/liedjes'); // bare: the server picks a band of mine (or none)
@@ -390,14 +392,15 @@ async function rightsOnce(): Promise<boolean> {
 }
 export { rightsOnce };
 
-/** Menu items "Kopie naar <band>" for a band song. */
-export function copyItems(songId: number): CtxItem[] {
-  return copyTargets().map(b => ({ label: `${uiText('uiBand.kopieNaar')} ${b.name}`, icon: 'copy', hint: uiText('uiBand.eenEigenKopieMetEigen'), run: () => copySong(songId, b) }));
-}
-/** "Kopie naar ▸ <band>" for a song's context menu (a submenu), or nothing with one band. */
-export function copyMenu(songId: number): CtxItem[] {
+/** Naar een andere band… (S53): the one way a band song goes to another band. A copy of its own
+ *  for each band where you are lid or invaller, and, on the song page, showing the band's version
+ *  in a space you share with another band (space). Empty when neither applies. */
+export function otherBandSub(songId: number, space?: () => void): CtxItem[] {
   const o = copyTargets();
-  return o.length ? [{ label: uiText('uiBand.kopieNaar'), icon: 'copy', sub: [{ label: uiText('uiBand.eenEigenKopieVoor') }, ...o.map(b => ({ label: b.name, lead: mark(b, 20), run: () => copySong(songId, b) }))] }] : [];
+  const out: CtxItem[] = o.length ? [{ label: uiText('uiBand.eenEigenKopieVoor') }, ...o.map(b => ({ label: b.name, lead: mark(b, 20), hint: uiText('uiBand.eenEigenKopieMetEigen'), run: () => copySong(songId, b) }))] : [];
+  // Its own heading, so the space never reads as one more copy.
+  if (space) out.push(...(out.length ? [{ label: uiText('uiLiedjes.zonderKopie') }] : []), { label: uiText('uiLiedjes.inEenGedeeldeRuimte'), icon: 'space', hint: uiText('uiLiedjes.inEenGedeeldeRuimteHint'), run: space });
+  return out;
 }
 async function copySong(id: number, to: MyBand) {
   if (!(await rightsOnce())) return;

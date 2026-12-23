@@ -144,9 +144,11 @@ try {
   check(await p.ev("return document.querySelectorAll('#pkList li').length===2"),'list restores all results');
   await p.go('/liedjes/'+song.id+'?sectie=Couplet');
   await songMenu(p);
-  await see('.pop.sheet [data-a=space]');
+  // S53: one *Naar een andere band…* entry; its submenu offers the shared space.
+  await see('.pop [data-a=otherband]');
   await shot('song-tools');
-  await p.click('.pop.sheet [data-a=space]');
+  await p.click('.pop [data-a=otherband]');
+  check(await p.until(`const i=[...document.querySelectorAll('.pop:not([hidden]) [role=menuitem]')].find(x=>/gedeelde ruimte/i.test(x.textContent));if(!i)return false;i.click();return true`), 'Naar een andere band… offers the shared space');
   await see('.rmake');
   await p.click('.rmake');
   await see('#tNewSp [data-a=newspace]');

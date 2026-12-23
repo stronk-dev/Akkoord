@@ -182,3 +182,37 @@ func (s *Store) DeleteSetlist(ctx context.Context, workspaceID, id int64) error 
 	}
 	return tx.Commit()
 }
+
+// SetGig is an appointment a set belongs to (events.setlist_id), the one
+// home of the gig's day and place (S52). Cancelled appointments are left out.
+type SetGig struct {
+	ID    int64  `json:"id"`
+	Day   string `json:"day"`
+	Part  string `json:"part"`
+	Kind  string `json:"kind"`
+	Start string `json:"start,omitempty"`
+	Place string `json:"place,omitempty"`
+	State string `json:"state"`
+}
+
+// SetGigs maps each set of the band to the appointments linked to it, by day.
+// one = 0 reads every set; otherwise only that set.
+func (s *Store) SetGigs(ctx context.Context, workspaceID, one int64) (map[int64][]SetGig, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT setlist_id, id, day, part, kind, coalesce(start, ''), coalesce(place, ''), state
+		FROM events WHERE workspace_id = ? AND setlist_id IS NOT NULL AND state <> 'geschrapt' AND (? = 0 OR setlist_id = ?)
+		ORDER BY day, part = 'avond', start, id`, workspaceID, one, one)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]SetGig{}
+	for rows.Next() {
+		var set int64
+		var g SetGig
+		if err := rows.Scan(&set, &g.ID, &g.Day, &g.Part, &g.Kind, &g.Start, &g.Place, &g.State); err != nil {
+			return nil, err
+		}
+		out[set] = append(out[set], g)
+	}
+	return out, rows.Err()
+}

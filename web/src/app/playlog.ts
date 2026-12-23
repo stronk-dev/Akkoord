@@ -30,6 +30,15 @@ export function unplayed(plan: PlayedItem[], actual: PlayedItem[]) {
   return [...remaining];
 }
 
+/** What Gespeeld proposes as played for a night with a set (S55): the set's
+ *  songs without those skipped tonight on Podium (Overslaan). A song on the
+ *  set twice and skipped is left out both times: the stage reports songs,
+ *  not slots. The skipped stay in the plan, so they show as not played. */
+export function playedProposal<T extends PlayedItem>(plan: T[], skipped: readonly number[]): T[] {
+  const out = new Set(skipped);
+  return plan.filter(p => !p.song || !out.has(p.song));
+}
+
 // The object identity of each occurrence distinguishes adjacent repeats.
 // A transition is about two neighbours. Never move it onto a different pair.
 export function changedTransitions<T extends PlayedItem>(before: T[], after: T[]): T[] {

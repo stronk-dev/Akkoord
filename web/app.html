@@ -75,12 +75,14 @@ button:disabled{opacity:.5;cursor:default}
 button.sm{min-height:32px;padding:0 9px;font-size:13px}
 select,input{min-height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px}
 :focus-visible{outline:3px solid var(--sup);outline-offset:2px}
+[data-quiet]:focus-visible{outline:none}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .small{font-size:13px;color:var(--mut)}
 .sp{flex:1}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px;background:var(--card)}
 .seg button{border:0;min-height:32px;background:none;font-size:14px}
 .seg button.on{background:var(--ink);color:var(--bg)}
+.seg.vtabs{margin-bottom:12px}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
 .chips button{min-height:34px;padding:0 10px}
 
@@ -213,7 +215,7 @@ summary{cursor:pointer;font-family:Archivo,sans-serif;font-weight:700;font-size:
 .fams{margin:4px 0 4px}
 .fams button{min-height:32px;font-size:13px}
 .hist{list-style:none;padding:0;margin:0;display:grid;gap:2px}
-.hist button{width:100%;display:flex;justify-content:space-between;border:0;background:none;text-align:left}
+.hist button{width:100%;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;padding:6px 12px;white-space:normal;border:0;background:none;text-align:left}
 .hist button:hover,.hist button.cur{background:var(--card)}
 .hist .hk{color:var(--accent-text)}.hist .hk.k-text{color:inherit}
 .hdiff{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-radius:8px;overflow:auto;margin:6px 0}
@@ -633,6 +635,7 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 #edTools #edMore{margin-inline-start:auto}
 #edTools .edDesk{display:none}
 #edAdd .edCompact{display:inline-flex;align-items:center;gap:4px}
+#edAdd .edMark{display:inline-flex;font-style:normal;opacity:.75}#edAdd .edMark svg{width:10px;height:10px} /* Invoegen opens a menu: the chevron says so where the label is hidden (S45) */
 #edTools #edFollow[aria-pressed=true]{color:var(--ink);background:var(--bg);border-color:var(--acc)}
 #edTools :is(button[aria-expanded=true],#toolPal[data-tool]){background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .edwrap{position:relative;flex:1;min-height:0;overflow:hidden}
@@ -666,6 +669,8 @@ textarea#src[readonly]{caret-color:transparent}
 .minechip button{border:0;background:transparent;padding:0 6px;font-size:16px;line-height:1;min-height:0;cursor:pointer;color:inherit}
 .trybar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:8px 12px;background:color-mix(in srgb,#d9a400 18%,var(--bg));border-bottom:1px solid color-mix(in srgb,#d9a400 50%,transparent)}.trybar[hidden]{display:none}
 .trybar #tryT{flex:1;min-width:0}
+#tryPropose{background:none;border:0;color:inherit;text-decoration:underline;text-underline-offset:2px;padding-inline:4px;cursor:pointer}
+#tryBar[data-state=queued] #tryT,#tryBar[data-state=stale] #tryT{font-weight:600}
 #vSongs.trying #pages{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:-3px}
 #srcHl .h-on{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
 #srcHl .h-a{background:linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text))) 0 0/1.5px 40% no-repeat}#srcHl .h-a.h-on{background-size:100% 100%,1.5px 40%;background-image:linear-gradient(color-mix(in srgb,var(--acc) 22%,transparent),color-mix(in srgb,var(--acc) 22%,transparent)),linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text)))}
@@ -717,7 +722,7 @@ textarea#src.tooling{cursor:crosshair;caret-color:transparent}
 .fillpane .fpair .fnew{display:block;color:var(--accent-text);font-weight:700}
 .fillpane .fpair [data-adjust]{padding:4px;min-width:40px;min-height:44px;background:transparent;border:0}
 #vSongs.trying #edSaved{display:none}
-@media(max-width:600px){#tryBar{gap:6px;padding:6px}#tryBar #tryT{font-size:12px;line-height:1.25}#tryBar button{padding-inline:8px;min-height:44px}}
+@media(max-width:600px){#tryBar{gap:6px;padding:6px;flex-wrap:wrap}#tryBar #tryT{font-size:12px;line-height:1.25;order:-3;flex:1 1 0}#tryBar #tryPropose{order:-2;flex:0 0 auto;min-height:44px}#tryBar::after{content:'';order:-1;flex:0 0 100%;height:0;margin-top:-6px}#tryBar button{padding-inline:8px;min-height:44px}#tryBar #tryBack,#tryBar #tryApply{flex:1 1 40%}#tryBar .tryWat{display:none}}
 .fillpane .fnone{display:flex;gap:6px;align-items:center;color:var(--mut)}
 .fillpane .fkept{padding:0 12px 12px;color:var(--mut)}.fillpane .fkept ul{margin:4px 0;padding-left:18px}
 .fillpane .fstale{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -853,6 +858,10 @@ textarea#src:focus-visible{outline:none}
    so showing or hiding it never changes the sheet's size (which would lay the stage's pages out again). */
 .note.coedit{position:absolute;z-index:6;margin:6px 12px 0;max-width:min(560px,calc(100vw - 24px));border:1px solid var(--acc);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none}
 .note.coedit:not([hidden]){display:flex;gap:8px;align-items:center}.note.coedit .ic{flex:none;width:16px;height:16px;color:var(--acc)}
+/* J11 §5: a band change waits while the song is played; a quiet line, never a jump. */
+#songNews:not([hidden]){display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--sup)}
+#songNews button{min-height:32px;padding-inline:8px}
+#stageStatus #songNews{pointer-events:auto;order:-1;flex:0 1 auto;max-width:100%;margin-inline:auto;border:1px solid var(--line);border-radius:10px;padding:2px 4px 2px 12px;font-size:13px;background:var(--card);color:var(--ink)}
 
 /* ---- planner ---- */
 /* The Agenda's three views (Komend and Geweest in #vAgenda, Maand in #vPlan) share one layout: the view is
@@ -918,8 +927,9 @@ textarea#src:focus-visible{outline:none}
 .pp :is(.plcf,.why){flex-basis:100%;min-width:0}
 .pp.ok{background:color-mix(in srgb,var(--ok-fill) 16%,var(--card));color:var(--ok);font-weight:600}
 .pp.has-ev{background:color-mix(in srgb,var(--sup-fill) 12%,var(--card));color:var(--sup);font-weight:600}
-.pp.s-fade{background:transparent;border:1px dashed var(--line);min-height:24px;flex-wrap:nowrap;font-weight:400}
-.pp.s-fade .why{flex-basis:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px}
+/* The reason is short and whole (S61): beside the part on one line where it fits, on its own line under it where it does not; never cut. */
+.pp.s-fade{background:transparent;border:1px dashed var(--line);min-height:24px;row-gap:0;font-weight:400}
+.pp.s-fade .why{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;hyphens:auto;font-size:10.5px}
 .pp .cnt{display:none;margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}.pp .cnt.show{display:inline}
 .plcf{display:inline-flex;align-items:center;flex-wrap:nowrap;overflow:hidden}
 .plcf>*+*{margin-left:-4px}.plcf .av{box-shadow:0 0 0 1.5px var(--card)}
@@ -927,7 +937,9 @@ textarea#src:focus-visible{outline:none}
 .plno>.av{background:light-dark(#6b645c,#5a544e)!important;color:#fff;filter:grayscale(1)}
 .plx{position:absolute;right:-3px;bottom:-3px;width:11px;height:11px;border-radius:50%;background:#c33620;color:#fff;display:grid;place-items:center;box-shadow:0 0 0 1.5px var(--card)}.plx .ic{width:8px;height:8px;stroke-width:3.5}
 .pday .kc,.pday .nd{display:none}
-.pp .evb{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;border-radius:4px;padding:0 4px;background:var(--sup-fill);color:#fff}
+/* The appointment chip shows its kind and time whole (S65): beside the part where it fits, under it where it does not, the time on its own line in a narrow cell; never cut. */
+.pp .evb{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;hyphens:auto;font-size:11px;font-weight:700;border-radius:4px;padding:0 4px;background:var(--sup-fill);color:#fff}
+.pp .evb>span{white-space:nowrap}
 .pp.ev-optreden .evb{background:var(--action)}
 /* Event states: voorstel dashed and open, optie hatched, bevestigd solid, geschrapt struck through.
    The optie hatch is dark stripes on the fill, so white words keep AA on every stripe. */
@@ -1223,7 +1235,7 @@ a.btn{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 1
 a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:var(--mut)}
 a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 #vGone{overflow:auto}#goneBox h2{display:flex;gap:8px;align-items:center;margin:0}#goneBox code{overflow-wrap:anywhere}
-#goneBox h3{margin:20px 0 4px;font-size:1em}#goneBox h3+p{margin:0 0 8px}#movedDrafts{list-style:none;margin:0;padding:0}#movedDrafts li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}#movedDrafts li span{min-width:0;overflow-wrap:anywhere}
+#goneBox h3{margin:20px 0 4px;font-size:1em}#goneBox h3+p{margin:0 0 8px}#movedDrafts{list-style:none;margin:0;padding:0}#movedDrafts li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}#movedDrafts li{flex-wrap:wrap}#movedDrafts li>span:first-child{flex:1 1 180px;min-width:0;overflow-wrap:break-word}#movedDrafts li>.row{gap:6px;flex-wrap:wrap}
 .ikpane h2{margin-bottom:2px}
 #jdBegin [data-tour-start]{min-height:44px;margin-block:-5px;color:var(--accent-text)}
 /* The tour (I20, tour.ts): a shade with a hole per ring, the ring, the card;
@@ -1495,7 +1507,27 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stagePosition{flex-shrink:0}
  #stageTools .grp>span{flex-shrink:0}
  #stageTools #stageKeyName{max-width:none;white-space:normal;text-overflow:clip;line-height:1.1}
+ /* S51: the rare controls sit behind Meer (stagepack.ts deskMenu); an emptied group drops out of the bar. */
+ #stageNav #stageStrip #stageMore{display:inline-flex;flex-direction:column;gap:1px;order:5}
+ #stageTools section:not(:has(>:not(h3,[hidden]))){display:none}
 }
+#stageDesk:not(:popover-open){display:none}
+#stageDesk:popover-open{display:flex;flex-direction:column;gap:8px;position:fixed;inset:auto calc(var(--safe-r) + 8px) calc(var(--safe-end) + 62px) auto;margin:0;width:min(360px,calc(var(--safe-w) - 16px));max-height:calc(var(--safe-h) - 80px);padding:10px 12px 14px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:18px;box-shadow:0 10px 36px #0004;font:600 14px/1.2 Inter,system-ui,sans-serif;color:var(--type);background:var(--paper)}
+#stageDesk #stageDeskHead{display:flex;justify-content:space-between;align-items:center}
+#stageDesk h3{flex-basis:100%;margin:0;font:700 14px/1.2 Archivo,Inter,system-ui,sans-serif}
+#stageDesk section{display:flex;flex-wrap:wrap;align-items:center;justify-content:start;gap:6px;border-top:1px solid var(--border);padding:9px 0 0}
+#stageNav #stageDesk>section{order:0}
+#stageDesk section[hidden],#stageDesk section:not(:has(>:not(h3,[hidden]))){display:none}
+#stageNav #stageDesk section button{flex:auto;flex-direction:row;gap:8px;min-height:44px;max-width:none;white-space:nowrap}
+#stageNav #stageDesk .grp{flex:1 0 100%;justify-content:space-between}
+#stageNav #stageDesk .grp>span{display:flex;align-items:center;gap:8px;white-space:nowrap}
+#stageNav #stageDesk .grp button{flex:none;min-width:44px}
+#stageNav #stageDesk #stageLights .grp button{flex:1;padding-inline:3px}
+#stageDesk #stageLight{display:none}
+#stageDesk small{font-size:12px;font-weight:500}
+#stageNav #stageDesk #stageKeyName{max-width:none}
+#stageNav #stageDesk #stageShare .lbl-long{display:inline}
+#stageNav #stageDesk #stageShare .lbl-short{display:none}
 @media(min-width:1221px) and (max-width:1439px){
  #stageNav{font-size:11px}
  #stageNav #stageStrip button{padding-inline:3px}
@@ -2552,8 +2584,19 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   #vSongs[data-library-only] .sl-played{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:min(44%,266px)}
   #vSongs[data-library-only] .sl-rhythm{margin-left:auto}
 }
-.stw{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--ink);cursor:pointer;border-radius:6px;padding:0 3px;margin:0 -3px}#sList .stw:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
-@media(max-width:700px){#sList li button[data-k]{overflow:visible}#sList .stw{position:relative;z-index:2;min-height:32px;padding:0 9px;margin:2px 0;border:1px solid var(--line);border-radius:16px;background:var(--card)}#sList .stw::before{content:"";position:absolute;inset:-6px -4px}#sList .stw::after{content:"";width:0;height:0;margin-left:2px;border:4px solid transparent;border-top-color:currentColor;border-bottom:0}}
+/* The status on a row is a quiet label (S53): the status works itself out; the row's ⋯ and the song's chip change it. */
+.stw{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--ink)}
+/* The last take of this song (S53): one whole-width line under the song's buttons, one tap plays it. */
+#sLastTake{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:6px 0 0;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+#sLastTake[hidden]{display:none}
+#sLastTake .ic{width:18px;height:18px;flex:none;color:var(--accent-text)}
+#sLastTake span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sLastTake:hover{background:color-mix(in srgb,var(--acc) 10%,var(--card))}
+#sLastTake[aria-pressed=true]{border-color:var(--acc)}
+@media(min-width:701px){#sLastTake{width:auto;max-width:100%;min-height:36px;display:inline-flex}}
+/* The next date whose set has the song (S53): "Optreden za 26 dec", Jules the night before. */
+.sl-next{display:inline-flex;align-items:center;gap:3px;color:var(--ink)}.sl-next .ic{color:var(--accent-text)}
+@media(max-width:700px){#sList li button[data-k]{overflow:visible}}
 #sList .sl-takes{display:inline-flex;align-items:center;gap:3px;cursor:pointer;border-radius:6px;padding:0 3px;margin:0 -3px;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}#sList .sl-takes .ic{width:13px;height:13px;color:var(--accent-text)}#sList .sl-takes:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 @media(max-width:700px){#sList .sl-takes{position:relative;z-index:1;min-height:32px;padding:0 9px;margin:2px 0;border:1px solid var(--line);border-radius:16px;background:var(--card);text-decoration:none}#sList .sl-takes::before{content:"";position:absolute;inset:-2px -4px -6px}}
 .stw[data-st=klaar] .ic{color:var(--ok)}.stw[data-st=oefenen] .ic{color:var(--sup)}.stw[data-st=suggestie] .ic{color:#b88a00}.stw[data-st=uitzoeken] .ic{color:var(--mut)}
@@ -2726,6 +2769,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
             <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip"><span data-ic="printer"></span> Afdrukken</button>
           </div>
         </div>
+        <button id="sLastTake" class="lasttake" type="button" hidden></button>
         <span id="sMine" class="minechip" hidden><span id="sMineT"></span><button id="sMineX" aria-label="Terug naar de toonsoort van de band" data-tip="Terug naar de toonsoort van de band" data-i18n-tip="songs.mineBackTip" data-i18n-label="songs.mineBackTip">×</button></span><button id="sApply" class="sm" hidden data-tip="Eerst proberen: je ziet de nieuwe tekst met de gewijzigde akkoorden gemarkeerd, en kiest dan of het voor de hele band wordt" data-i18n="songs.applyBand" data-i18n-tip="songs.applyBandTip">Toepassen voor de band…</button>
         <div id="sPrepare" hidden><small id="sMineParts" hidden></small>
           <button id="sRecBtn" class="sm" aria-label="Bronnen van dit liedje" data-tip="Bronnen · luisteren en koppelen" data-i18n-tip="songs.sourcesTip" data-i18n-label="songs.sourcesLabel"><span data-ic="wave"></span><span class="tkl" data-i18n="songs.sources"> Bronnen</span></button><div id="sourceChips" class="row"><span id="sourceLinks"></span><span id="sFiles"></span></div>
@@ -2746,7 +2790,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <button id="resolveSong" hidden data-i18n="sheetUI.resolve">Conflict oplossen</button>
       <div class="note" id="histNote" hidden></div>
       <div class="note vernote" id="verNote" role="status" hidden></div>
-      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden data-i18n-label="sheetUI.try"><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT" role="status"></span><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
+      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden data-i18n-label="sheetUI.try"><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT" role="status"></span><button id="tryPropose" class="sm" hidden data-i18n="try.propose">Als voorstel aan de band</button><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
       <div class="note" id="mineNote" hidden></div>
       <div class="note coedit" id="coEdit" role="status" hidden></div>
       <div class="kzbox" id="sKiezen" hidden></div>

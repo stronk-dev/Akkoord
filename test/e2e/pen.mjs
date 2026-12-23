@@ -889,6 +889,51 @@ try {
     await lang('nl');
   }
 
+  // S34 (J11 §6): in the basement (the ink route blocked) a band stroke and a gum stroke
+  // wait on the device, survive a reload and reach the band when the network returns,
+  // merged with what Bram drew (the undo toast for gumming others' marks is S59).
+  {
+    const bcall = (method, path, body) => q.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+    const bramStroke = (sid, y) => ({ id: sid, tool: 'pen', color: '#c0392b', w: 0.15, s: 'Refrein', o: 0, k: '', p: Array.from({ length: 15 }, (_, i) => [2 + i * 0.5, y]) });
+    const now0 = (await bcall('GET', `/api/ink/${id}`)).j?.find(l => l.layer === 0);
+    const put = await bcall('PUT', `/api/ink/${id}/0`, { base: now0?.rev ?? 0, strokes: [...(now0?.strokes ?? []).filter(x => !x.id.startsWith('bram-')), bramStroke('bram-b1', 0.4), bramStroke('bram-b2', 1.4)] });
+    check(put.status === 200, 'S34 offline: Bram marks the band layer twice', put.status);
+    const has = sid => `!!document.querySelector('#pages svg.ak-ink path[data-id="${sid}"]')`;
+    await freshTab(); await p.size(1440, 900); await sleep(300);
+    await p.go('/liedjes/' + id);
+    check(await p.until(`return ${has('bram-b1')}&&${has('bram-b2')}`, 6000), 'S34 offline: Noor sees Bram\'s band marks');
+    await p.send('Network.enable');
+    await p.send('Network.setBlockedURLs', { urls: ['*/ink/*'] });
+    await songAction(p, 'ink'); await sleep(200);
+    await p.click('#inkBar [data-target=band]'); await sleep(100);
+    const ol = await target(lyricN(11));
+    await penStroke(ol.x, ol.y);
+    const waiting = await p.until(`for(const k of Object.keys(localStorage))if(k.startsWith('akkoord.ink.wait.')){const v=JSON.parse(localStorage.getItem(k));if(v&&Object.values(v).some(l=>l.add?.length))return k}`, 4000);
+    check(!!waiting, 'S34 offline: the band stroke waits on this device', waiting);
+    // A reload in the basement keeps it.
+    await p.go('/liedjes/' + id);
+    await p.until(`return !!${header('Refrein')}`, 6000);
+    await sleep(800);
+    const kept = await p.ev(`for(const k of Object.keys(localStorage))if(k.startsWith('akkoord.ink.wait.'))return JSON.parse(localStorage.getItem(k))`);
+    const newId = kept && Object.values(kept).flatMap(l => l.add ?? [])[0];
+    const after = await p.ev(`return [...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(e=>e.dataset.id)`);
+    check(newId && after.includes(newId) && after.includes('bram-b1') && after.includes('bram-b2'), 'S34 offline: after a reload the waiting stroke is still on the sheet', { newId, after });
+    for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
+      await p.size(vw, vh); await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await sleep(400);
+      await shot(`s34-offline-reload-${vw}-${scheme}`);
+    }
+    await p.send('Emulation.setEmulatedMedia', { features: [] }); await p.size(1440, 900);
+    // Meanwhile Bram draws another mark: the waiting stroke never overwrites it.
+    const l1 = (await bcall('GET', `/api/ink/${id}`)).j?.find(x => x.layer === 0);
+    await bcall('PUT', `/api/ink/${id}/0`, { base: l1?.rev ?? 0, strokes: [...(l1?.strokes ?? []), bramStroke('bram-b3', 2.4)] });
+    await p.send('Network.setBlockedURLs', { urls: [] });
+    await p.ev(`dispatchEvent(new Event('online'))`);
+    const arrived = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===0);return l&&l.strokes.some(s=>s.id===${JSON.stringify(newId ?? 'none')})&&l.strokes.map(s=>s.id)`, 8000);
+    check(arrived && ['bram-b1', 'bram-b2', 'bram-b3'].every(x => arrived.includes(x)), 'S34 offline: back online the stroke reaches the band, Bram\'s marks stay', arrived);
+    check(await p.until(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.ink.wait.')&&Object.values(JSON.parse(localStorage.getItem(k))||{}).some(l=>l.add?.length||l.del?.length))`, 4000), 'S34 offline: nothing waits on the device any more');
+    await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
+  }
+
   // E93: Bram's private pen goes with him when he stops reading the band (made aanhang):
   // Ik → Eigen aantekeningen lists it by song title as a count; Noor never receives it.
   {

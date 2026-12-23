@@ -493,6 +493,69 @@ try {
     return location.pathname.endsWith('/setlijsten/${set}') && new URLSearchParams(location.search).get('event')==='${gig.id}' &&
       chart && new URL(chart.href).searchParams.get('event')==='${gig.id}' && new URL(chart.href).searchParams.get('set')==='${set}'`),
     'Straks carries the appointment into the set and its chart');
+  // S60: once the gig has begun Straks says since when and asks no Kom je? (nor Begin hier); after its
+  // window it leaves Straks for the next date. Pinned to the runner's clock both ways, on the same day.
+  const clock = sql(`SELECT strftime('%H:%M','now','localtime')`), today = sql(`SELECT date('now','localtime')`);
+  const begun = clock >= '01:00' ? sql(`SELECT strftime('%H:%M','now','localtime','-60 minutes')`) : null;
+  const over = clock >= '04:10' ? sql(`SELECT strftime('%H:%M','now','localtime','-245 minutes')`) : null;
+  const straksNow = () => B.ev(`const s=await (await fetch('/api/me/start')).json(),w=s.widgets.find(x=>x.id==='straks'),t=document.querySelector('#tStraks');
+    return {r:w?.r,ids:(w?.data?.next??[]).map(e=>e.id),waits:!!(w?.data?.next??[]).find(e=>e.id===${gig.id})?.waits,kop:s.summary?.text,
+      text:(t?.textContent??'').replace(/\\s+/g,' ').trim(),line:t?.querySelector('.tl')?.textContent??'',kom:!!t?.querySelector('#tKom[data-kom="${gig.id}"]'),ans:t?.querySelectorAll('[data-kom-ans][data-day="'+${JSON.stringify(today)}+'"]').length??0,
+      begin:[...document.querySelectorAll('#vToday [data-kind=begin_planner]')].length,ready:!!t?.querySelector('#tReady')}`);
+  // S63: nothing else asks about the date once it has begun either: the bar badge and its list
+  // (planner/open), the Agenda's open asks (me/agenda?open), Herinner, and Klaar voor on Straks.
+  const asksNow = async () => {
+    const band = (await call(B, 'GET', `/api/b/de-wolven/planner/open?today=${today}`)).j, mine = (await call(B, 'GET', `/api/me/agenda?open=${today}`)).j;
+    const count = (await call(B, 'GET', `/api/planner/open?today=${today}`)).j.count; // the tab's band, as the badge reads it
+    const shown = `const b=[...document.querySelectorAll('#gigBadge,#planBadge')].find(x=>x.parentElement?.getClientRects().length);return b?(b.hidden?0:+b.textContent):null`;
+    const badge = (await B.until(`const v=(()=>{${shown}})();return v===${count}&&{v}`, 4000))?.v ?? await B.ev(shown);
+    return { band: band.asks.some(a => a.event === gig.id), count, mine: mine.some(a => a.id === gig.id), badge };
+  };
+  // Bram is De Wolven's only lid, and the band's only lid is never asked (E95): Joris is a lid for
+  // these checks, so the gig asks Bram before its start.
+  sql(`UPDATE members SET tier = 'lid' WHERE display_name = 'Joris'`);
+  if (begun) {
+    await B.go('/'); await ready(B); await B.until(`return !!document.querySelector('#tStraks')`);
+    await B.size(1440, 900); await sleep(300);
+    const a0 = await asksNow(), s0 = await straksNow();
+    check(a0.band && a0.mine && a0.badge === a0.count && s0.ready, 'before the start: the gig is asked (badge, Agenda) and Straks points to Klaar voor vandaag?', { a0, ready: s0.ready });
+    check(sql(`SELECT count(*) FROM availability a JOIN members m ON m.id=a.member_id JOIN workspaces w ON w.id=m.workspace_id WHERE w.slug='de-wolven' AND m.display_name='Bram' AND a.day='${today}' AND a.part='avond'`) === '0', 'gig under way: Bram has not answered the gig (the date would ask him)');
+    sql(`UPDATE events SET start='${begun}' WHERE id=${gig.id}`);
+    await B.go('/'); await ready(B); await B.until(`return !!document.querySelector('#tStraks')`);
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await B.size(w, h); await sleep(300);
+      const s = await straksNow();
+      check(s.r === 0 && s.ids[0] === gig.id && s.waits === false && new RegExp('Bezig sinds ' + begun).test(s.text) && !s.kom && !s.ans && !s.begin && !/nog jouw antwoord/.test(s.line),
+        `gig under way: at ${w} Straks leads with Bezig sinds ${begun}, without Kom je? or Kan / Kan niet`, s);
+      check(new RegExp('^Sinds ' + begun + ' speel je met De Wolven').test(s.kop || ''), `gig under way: at ${w} the Kop says since when`, s.kop);
+      const a = await asksNow();
+      check(!a.band && !a.mine && a.badge === a.count && !s.ready, `gig under way: at ${w} no badge, Agenda ask or Klaar voor counts the gig (S63)`, { a, ready: s.ready });
+      if (SHOTS) for (const dark of [false, true]) {
+        await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await B.ev(`scrollTo(0,0)`); await sleep(300);
+        await B.shot(`${SHOTS}/s60-straks-bezig-${w}-${dark ? 'dark' : 'light'}.png`);
+      }
+    }
+  }
+  if (begun) {
+    const h = await call(B, 'POST', '/api/b/de-wolven/reminders', { event: gig.id, day: today, part: 'avond' });
+    check(h.status === 404, 'gig under way: Herinner for it is refused, nobody is reminded after the start (S63)', h);
+  }
+  if (over) {
+    sql(`UPDATE events SET start='${over}' WHERE id=${gig.id}`);
+    await B.go('/'); await ready(B); await B.until(`return !!document.querySelector('#tStraks')`);
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await B.size(w, h); await sleep(300);
+      const s = await straksNow();
+      check(!s.ids.includes(gig.id) && s.r !== 0 && !s.kom && !s.ans && !/Bezig/.test(s.text), `gig over: at ${w} the gig has left Straks for the next date`, s);
+      if (SHOTS) for (const dark of [false, true]) {
+        await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await B.ev(`scrollTo(0,0)`); await sleep(300);
+        await B.shot(`${SHOTS}/s60-straks-erna-${w}-${dark ? 'dark' : 'light'}.png`);
+      }
+    }
+  }
+  sql(`UPDATE members SET tier = 'aanhang' WHERE display_name = 'Joris'`);
+  if (SHOTS) await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  if (!begun || !over) console.log(`S60: ${clock} on the runner, under way ${!!begun}, over ${!!over}`);
   await B.size(1280, 900);
   sql(`UPDATE events SET day='${DAY(2)}', start='21:30' WHERE id=${gig.id}`);
 

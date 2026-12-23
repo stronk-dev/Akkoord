@@ -80,14 +80,14 @@ export function originOf(r: Kinded & { origin?: string; event_kind?: string; son
   }
 }
 /** "Wat is het?": one button per origin; avond: the kind of evening (pressed: chosen). */
-export function originPicker(sel: Origin | 'avond' | '', avond: Origin | ''): string {
+export function originPicker(sel: Origin | 'avond' | '', avond: Origin | '', only?: (Origin | 'avond')[]): string {
   const isAvond = sel === 'avond' || AVOND.includes(sel as Origin);
-  const main = ORIGIN_KINDS.map(k => {
+  const main = ORIGIN_KINDS.filter(k => !only || only.includes(k.o)).map(k => {
     const on = k.o === 'avond' ? isAvond : sel === k.o;
     const kk = k.o === 'thuis' ? ' data-kind="home"' : k.o === 'referentie' ? ' data-kind="original"' : '';
     return `<button type="button" class="sm" role="radio" data-origin="${k.o}"${kk} aria-checked="${on}" aria-pressed="${on}" data-tip="${esc(k.tip)}">${icon(k.ic)} ${esc(k.label)}</button>`;
   }).join('');
-  const sub = isAvond ? `<div class="rkinds rk-avond" role="radiogroup" aria-label="${uiAttribute('uiOpnames.watVoorAvond')}">${AVOND.map(a => `<button type="button" class="sm" role="radio" data-origin="${a}" aria-checked="${avond === a}" aria-pressed="${avond === a}" data-tip="${esc(AVOND_TIP[a])}">${esc(ORIGIN_NL[a])}</button>`).join('')}</div>` : '';
+  const sub = isAvond && (!only || only.includes('avond')) ? `<div class="rkinds rk-avond" role="radiogroup" aria-label="${uiAttribute('uiOpnames.watVoorAvond')}">${AVOND.map(a => `<button type="button" class="sm" role="radio" data-origin="${a}" aria-checked="${avond === a}" aria-pressed="${avond === a}" data-tip="${esc(AVOND_TIP[a])}">${esc(ORIGIN_NL[a])}</button>`).join('')}</div>` : '';
   return `<div class="rkinds" role="radiogroup" aria-label="${uiAttribute('uiOpnames.watIsHet')}">${main}</div>${sub}`;
 }
 

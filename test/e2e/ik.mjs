@@ -44,6 +44,16 @@ try {
   await A.click('[data-set=theme][data-v=dark]');
   check(await A.until(`return document.querySelector('[data-row="f-theme"] .srv').textContent==='Donker'`), 'Thema: Donker in one tap');
   await A.click('[data-set=theme][data-v=auto]');
+  // Persona audit 23 Dec (S50): one control per setting, one line about where settings live, the pen only with a pen.
+  check(await A.ev(`return !document.querySelector('[data-row="f-theme"] [data-unfold]')&&!document.querySelector('[data-row="f-lefty"] [data-unfold]')`), 'Thema: the open choice is the one control, no Wijzigen beside it');
+  check(await A.until(`const s=document.getElementById('ikSync');return s.offsetWidth>0&&/Bewaard in je account/.test(s.textContent)&&/dit apparaat/.test(s.textContent)`), 'Dit apparaat: one line says the settings follow the account, except rows marked dit apparaat', await A.ev(`return document.getElementById('ikSync').textContent`));
+  check(await A.ev(`return document.querySelector('[data-row="f-bar3"] .srlab')?.textContent==='Oefenen of Scene in de telefoonbalk'`), 'the phone bar row names its choice', await A.ev(`return document.querySelector('[data-row="f-bar3"] .srlab')?.textContent`));
+  check(await A.ev(`return !document.querySelector('[data-row="f-penDraw"]')&&!document.getElementById('penPlatform')&&!/pen/.test(document.querySelector('[data-group=weergave] .sgi')?.textContent??'')`), 'no pen used on this device: no Pen rows', await A.ev(`return document.querySelector('[data-group=weergave] .sgi')?.textContent`));
+  await A.ev(`document.querySelector('#ikGroups').dispatchEvent(new PointerEvent('pointerdown',{pointerType:'pen',bubbles:true}))`);
+  check(await A.until(`return !!document.querySelector('[data-row="f-penDraw"] [data-unfold]')&&!!document.getElementById('penPlatform')`), 'a pen touched this device: the Pen rows appear');
+  await shot(A, 's50-apparaat-1440');
+  await A.click('#ikSetTabs a[data-settab=veilig]');
+  check(await A.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&!document.getElementById('ikSync').offsetWidth`), 'Account en veiligheid: no line about where display settings live');
   await A.click('#ikSetTabs a[data-settab=muzikant]');
   check(await A.until(`return location.hash==='#muzikant'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='muzikant'`), 'Ik als muzikant: its own address, lit');
   check(await A.until(inTab.replace('return ', 'const v=(()=>{return ') + `})();return v==='jij,muziek'`), 'Ik als muzikant: Jij in De Wolven, Grepen en akkoorden', await A.ev(inTab));
@@ -151,6 +161,22 @@ try {
   check(await A.ev(`return document.getElementById('ikBack').offsetWidth>0`), '390: "‹ Ik" is the one way back');
   check(await fits(A), '390: no sideways scroll');
   await shot(A, 'apparaat-390');
+  // S50 visual review: Dit apparaat at 390 and 1440, light and dark (a pen has touched this device above).
+  if (SHOTS) {
+    for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
+      await A.size(w, h);
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await A.go('/b/de-wolven/ik/instellingen#apparaat');
+      await A.until(`return document.querySelector('[data-row="f-theme"]')?.offsetWidth>0`);
+      await shot(A, `s50-apparaat-${w}-${theme}`);
+      await A.ev(`document.querySelector('[data-row="f-stageLight"]')?.scrollIntoView()`);
+      await shot(A, `s50-apparaat-${w}-${theme}-weergave`);
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [] });
+    await A.size(390, 844);
+    await A.go('/b/de-wolven/ik/instellingen');
+    await A.until(`return document.querySelector('[data-row="f-theme"]')?.offsetWidth>0`);
+  }
   await A.click('#ikSetTabs a[data-settab=veilig]');
   check(await A.until(`return location.hash==='#veilig'&&document.getElementById('aExport')?.offsetWidth>0&&document.querySelector('#ikGroups [data-group=account]').offsetWidth>0`), '390: Account en veiligheid with Downloaden');
   check(await fits(A), '390: Account en veiligheid fits');

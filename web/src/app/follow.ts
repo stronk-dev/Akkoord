@@ -1654,6 +1654,8 @@ function unmount() {
   unmountAlong(); dock = null; cur = -1; wantPlay = false; wantRepeat = null; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;
+/** Meespelen plays (or is about to): a band change to the song waits for the end of it (J11 §5). */
+export const alongPlaying = () => !!dock && playingOrPending();
 
 /**
  * "Zoek karaoke op YouTube": a plain link to YouTube's search in a new tab, for

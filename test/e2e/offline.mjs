@@ -185,6 +185,63 @@ try {
   check(await A.until(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.songs.grips.'))`), 'the choice empties the queue');
   check(await A.until(`return edSaved.textContent!=='Wacht op je keuze'&&!edSaved.classList.contains('warn')`, 5000), 'after the choice the save chip no longer waits', await A.ev(`return edSaved.textContent`));
 
+  // J11 Q2: Toepassen voor de band while offline keeps the trial on this device,
+  // across a reload; online again it asks, never applies by itself; a song the
+  // band changed meanwhile says who and offers the change again.
+  const tbody = 'Title: Proef offline\nKey: C\n\n[Verse]\nC       G\nla la la\n';
+  const tid = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify(tbody)}})})).json()).id`);
+  const serverBody = () => A.ev(`return (await (await fetch('/api/songs/${tid}',{cache:'no-store'})).json()).body`);
+  const tryBar = () => A.ev(`const b=document.getElementById('tryBar');return b.hidden?null:{t:document.getElementById('tryT').textContent,a:document.getElementById('tryApply').textContent,dis:document.getElementById('tryApply').disabled,state:b.dataset.state||''}`);
+  const openT = async () => { await A.go(`/liedjes/${tid}`); await A.until(`return document.getElementById('src').value.includes('Proef offline')`) };
+  await A.size(1440, 900);
+  await openT();
+  server.kill(); await sleep(400);
+  await openT();
+  await A.click('#sUp');
+  await A.until(`return !document.getElementById('sApply').hidden`);
+  await A.click('#sApply');
+  const off1 = await A.until(`const b=document.getElementById('tryBar');return !b.hidden&&document.getElementById('tryApply').textContent`);
+  check(off1 === 'Toepassen zodra je online bent', 'offline trial: the button says it applies once online', off1);
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await sleep(300); await A.shot(`${process.env.E2E_SHOTS}/proberen-offline-${w}-${scheme}.png`);
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(1440, 900);
+  await A.click('#tryApply');
+  const kept = await A.until(`const b=document.getElementById('tryBar');return !b.hidden&&b.dataset.state==='queued'&&document.getElementById('tryT').textContent`);
+  check(/wacht op dit apparaat tot je weer online bent/.test(kept || ''), 'offline trial: kept, the bar says it waits', kept);
+  check(await A.ev(`return Object.keys(localStorage).some(k=>k.startsWith('akkoord.songs.try.')&&k.endsWith('.${tid}'))`), 'offline trial: kept on this device');
+  await openT();
+  check(await A.until(`return document.getElementById('tryBar').dataset.state==='queued'&&!document.getElementById('tryBar').hidden`), 'offline trial: a reload keeps it', await tryBar());
+  await start();
+  await A.ev(`dispatchEvent(new Event('online'))`);
+  const ask = await A.until(`const b=document.getElementById('tryBar');return b.dataset.state==='ask'&&document.getElementById('tryT').textContent`, 9000);
+  check(/Nu toepassen voor de band\?/.test(ask || ''), 'online again: it asks', ask || await tryBar());
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(300); await A.shot(`${process.env.E2E_SHOTS}/proberen-ask-${w}.png`) }
+  await A.size(1440, 900);
+  await sleep(1200);
+  check(await serverBody() === tbody, 'online again: nothing applied by itself', await serverBody());
+  await A.click('#tryApply');
+  check(await A.until(`const b=(await (await fetch('/api/songs/${tid}',{cache:'no-store'})).json()).body;return b.includes('Key: C#')||b.includes('Key: Db')`, 9000), 'Toepassen: transposed for the band', await serverBody());
+  check(await A.until(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.songs.try.'))`), 'Toepassen empties the kept trial');
+  // Stale: kept offline, meanwhile a bandmate saves.
+  const t2 = await A.ev(`return (await (await fetch('/api/songs/${tid}',{cache:'no-store'})).json())`);
+  await A.click('#sUp'); await A.until(`return !document.getElementById('sApply').hidden`);
+  server.kill(); await sleep(400);
+  await A.click('#sApply');
+  await A.until(`return !document.getElementById('tryBar').hidden`);
+  await A.click('#tryApply');
+  await A.until(`return document.getElementById('tryBar').dataset.state==='queued'`);
+  await start();
+  check(await A.ev(`return (await fetch('/api/songs/${tid}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify('Tempo: 88\n')}+${JSON.stringify(t2.body)},base:${t2.rev}})})).status`) === 200, 'a bandmate saves meanwhile');
+  await A.ev(`dispatchEvent(new Event('online'))`);
+  const st = await A.until(`const b=document.getElementById('tryBar');return b.dataset.state==='stale'&&{t:document.getElementById('tryT').textContent,a:document.getElementById('tryApply').textContent}`, 9000);
+  check(st && /Intussen heeft .* het liedje veranderd/.test(st.t) && /Opnieuw proberen/.test(st.a), 'online again on a changed song: it says so and offers it again', st || await tryBar());
+  await sleep(800);
+  check((await serverBody()).includes('Tempo: 88'), 'the bandmate\'s change is never overwritten');
+  await A.click('#tryBack');
+  check(await A.until(`return document.getElementById('tryBar').hidden&&document.getElementById('src').value.includes('Tempo: 88')`), 'Terug: the band\'s newer song is shown');
+
   await A.go('/ik/instellingen');
   await A.click('[data-ik=clearOffline]');
   check(await A.until(`return !(await caches.keys()).some(k=>k.startsWith('akkoord-data-member-'))`),'offline copies can be removed');

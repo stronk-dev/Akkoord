@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_FILTER, cleanFilter, filterActive, filterCount, fadeWhy, partState, facesOf, bestCan, listOf, foldedWeeks, filterRoles, weekLink, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, cleanFilter, filterActive, filterCount, fadeWhy, whySaid, partState, facesOf, bestCan, listOf, foldedWeeks, filterRoles, weekLink, type PlanFilter } from './plannerpure.ts';
 import type { Answer, Part } from './quorum.ts';
 
 // The fictional band of the G24 mock: Jules plays drums too, Noor and Bram both sing.
@@ -34,7 +34,7 @@ test('a part fails the filter with its reason: day part, too few, a role not cov
   assert.deepEqual(fadeWhy(F, M, answerOf, '2027-01-09', 'middag'), { kind: 'part' });
   assert.deepEqual(fadeWhy(F, M, answerOf, '2027-01-12', 'avond'), { kind: 'min', can: 2, min: 3 });
   // Three can, but nobody who plays bas.
-  assert.deepEqual(fadeWhy({ ...F, min: 0 }, M, answerOf, '2027-01-12', 'avond'), { kind: 'roles', missing: ['bas'] });
+  assert.deepEqual(fadeWhy({ ...F, min: 0 }, M, answerOf, '2027-01-12', 'avond'), { kind: 'roles', missing: ['bas'], niet: [], players: 1 });
   assert.equal(fadeWhy(F, M, answerOf, '2027-01-09', 'avond'), null);
 });
 
@@ -44,8 +44,27 @@ test('overlap counts: Finn\'s kan niet does not fade the date when Jules, who dr
 
 test('a stale kan counts as misschien (the caller passes the effective answer); misschien and silence never count', () => {
   const stale = (m: number, d: string, p: Part) => m === 4 && d === '2027-01-12' ? 'misschien' as Answer : answerOf(m, d, p);
-  assert.deepEqual(fadeWhy({ ...NO_FILTER, min: 1, roles: ['drums'] }, M, stale, '2027-01-12', 'avond'), { kind: 'roles', missing: ['drums'] });
+  assert.deepEqual(fadeWhy({ ...NO_FILTER, min: 1, roles: ['drums'] }, M, stale, '2027-01-12', 'avond'), { kind: 'roles', missing: ['drums'], niet: [], players: 2 });
   assert.deepEqual(fadeWhy({ ...NO_FILTER, min: 1 }, M, answerOf, '2027-01-20', 'avond'), { kind: 'min', can: 0, min: 1 });
+});
+
+test('the reason in words: short for a desk cell, the sentence for the list and the tooltip (S61)', () => {
+  const name = (id: number) => ['', 'Noor', 'Bram', 'Jules', 'Finn', 'Sam'][id];
+  const and = (xs: string[]) => xs.join(' en ');
+  const said = (w: Parameters<typeof whySaid>[0]) => whySaid(w, name, and);
+  assert.deepEqual(said({ kind: 'part' }), { short: ['plf.whyPart'], full: ['plf.whyPartFull'] });
+  assert.deepEqual(said({ kind: 'min', can: 2, min: 3 }), { short: ['plf.whyMin', { can: 2, min: 3 }], full: ['plf.whyMinFull', { can: 2, min: 3 }] });
+  // Bram alone plays bas and cannot: the cell names him.
+  const bram = fadeWhy({ ...NO_FILTER, roles: ['bas'] }, M, (m, d, p) => m === 2 ? 'niet' : answerOf(m, d, p), '2027-01-12', 'avond')!;
+  assert.deepEqual(bram, { kind: 'roles', missing: ['bas'], niet: [2], players: 1 });
+  assert.deepEqual(said(bram), { short: ['plf.whyOneNo', { name: 'Bram' }], full: ['plf.whyRolesNo1', { roles: 'bas', names: 'Bram' }] });
+  // Two drummers, both cannot: the role, and both names in the sentence.
+  const both = said({ kind: 'roles', missing: ['drums'], niet: [3, 4], players: 2 });
+  assert.deepEqual(both, { short: ['plf.whyRoles', { roles: 'drums' }], full: ['plf.whyRolesNoN', { roles: 'drums', names: 'Jules en Finn' }] });
+  // One of two drummers cannot, the other has not answered: the role, never one name.
+  assert.deepEqual(said({ kind: 'roles', missing: ['drums'], niet: [4], players: 2 }).short, ['plf.whyRoles', { roles: 'drums' }]);
+  // Nobody who plays it answered.
+  assert.deepEqual(said({ kind: 'roles', missing: ['bas'], niet: [], players: 1 }).full, ['plf.whyRolesFull', { roles: 'bas' }]);
 });
 
 test('the state of a day part: past first, then an appointment, then the filter, then answers', () => {
