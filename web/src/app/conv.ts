@@ -261,7 +261,7 @@ class View implements ConvView {
         form.ondrop = e => { form.classList.remove('drop'); const fs = [...(e.dataTransfer?.files ?? [])]; if (fs.length) { e.preventDefault(); this.pick(fs) } };
       }
       ta.onblur = () => setTimeout(() => { if (document.activeElement !== ta) { this.ac = null; this.drawAc() } }, 150);
-      if (this.mentions()) mentionField(ta, { people: () => this.loadPeople(), me: () => this.meId(), who: this.el.querySelector<HTMLElement>('.cvf .mfwho') });
+      if (this.mentions()) mentionField(ta, { people: () => this.loadPeople(), me: () => this.meId(), who: this.el.querySelector<HTMLElement>('.cvf .mfwho'), anchor: this.el.querySelector<HTMLElement>('.cvf .cvbox') });
       this.grow(ta);
     }
   }

@@ -30,7 +30,8 @@ async function shots(p, name) {
   for (const theme of ['light', 'dark']) {
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     for (const [w, h] of [[1440, 900], [390, 844]]) {
-      await p.size(w, h); await sleep(400);
+      await p.size(w, h); await sleep(300);
+      await p.ev(`(document.querySelector('.mfpick:not([hidden])')||document.activeElement)?.scrollIntoView({block:'center'})`); await sleep(200);
       await p.shot(`${SHOTS}/noemen-${name}-${w}-${theme}.png`);
     }
   }

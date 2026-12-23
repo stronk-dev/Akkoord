@@ -22,6 +22,9 @@ export interface MentionOpts {
   edit?: boolean;
   /** Where the "Je noemt …" line goes; by default right after the field. */
   who?: HTMLElement | null;
+  /** The box the picker sits against (positioned); by default the field. The
+   *  chat composer passes its whole box, so the list never covers the toolbar. */
+  anchor?: HTMLElement | null;
 }
 export interface MentionField { readonly ta: HTMLTextAreaElement; refresh(): void; start(): void; close(): void; isOpen(): boolean }
 
@@ -30,9 +33,10 @@ const auto: { sel: string; opts: (ta: HTMLTextAreaElement) => MentionOpts }[] = 
 let serial = 0, styled = false, hooked = false;
 
 /** The @ button beside a composer; it types the "@" and opens the picker. */
-export function mentionButton(cls = ''): string {
+export function mentionButton(cls = '', labelled = false): string {
   const label = escText(t('mention.button'));
-  return `<button type="button" class="mfbtn${cls ? ' ' + cls : ''}" data-mfat aria-label="${label}" data-tip="${label}">@</button>`;
+  return labelled ? `<button type="button" class="mfbtn${cls ? ' ' + cls : ''}" data-mfat><b aria-hidden="true">@</b> ${label}</button>`
+    : `<button type="button" class="mfbtn${cls ? ' ' + cls : ''}" data-mfat aria-label="${label}" data-tip="${label}">@</button>`;
 }
 /** A textarea's markup inside the field's wrapper (so attaching moves nothing). */
 export const mentionWrap = (textarea: string) => `<span class="mfw">${textarea}</span>`;
@@ -87,6 +91,7 @@ class Field implements MentionField {
   wrap: HTMLElement;
   layer: HTMLElement;
   box: HTMLElement;
+  anchor: HTMLElement;
   who: HTMLElement;
   id = `mf${++serial}`;
   people: MentionPerson[] | null = null;
@@ -113,7 +118,9 @@ class Field implements MentionField {
     this.box = Object.assign(document.createElement('div'), { className: 'pop mfpick', id: this.id, hidden: true });
     this.box.setAttribute('role', 'listbox');
     this.box.setAttribute('aria-label', t('mention.button'));
-    wrap.append(this.layer, this.box);
+    this.anchor = o.anchor ?? wrap;
+    wrap.append(this.layer);
+    this.anchor.append(this.box);
     this.who = o.who ?? Object.assign(document.createElement('p'), { className: 'mfwho small' });
     this.who.classList.add('mfwho');
     this.who.hidden = true;
@@ -188,7 +195,7 @@ class Field implements MentionField {
         : `<div class="mfnone small" role="presentation">${escText(t('mention.none', { q: p.q }))}</div>`);
     box.hidden = false;
     // Above the field when there is no room below (the chat composer sits at the bottom).
-    const r = ta.getBoundingClientRect();
+    const r = this.anchor.getBoundingClientRect();
     box.classList.toggle('up', innerHeight - r.bottom < Math.min(box.offsetHeight + 12, 300) && r.top > innerHeight - r.bottom);
     ta.setAttribute('aria-expanded', 'true');
     if (p.list.length) ta.setAttribute('aria-activedescendant', `${this.id}-${p.i}`); else ta.removeAttribute('aria-activedescendant');
@@ -263,4 +270,4 @@ export const MENTION_CSS = `
 .mfcap{font-size:12px;color:var(--mut);padding:2px 6px 4px;border-bottom:1px solid var(--line);margin-bottom:2px}
 .mfnone{padding:6px}
 .mfwho{margin:2px 2px 0;font-size:12px;color:var(--mut)}.mfwho b{color:var(--sup);font-weight:600}
-.mfbtn{font-weight:700}`;
+.mfbtn{font-weight:700}.mfbtn b{font-weight:800}`;
