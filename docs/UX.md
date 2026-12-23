@@ -4247,7 +4247,13 @@ Rules in DESIGN §6.4. In the app:
   bands", "het maximum aantal leden van jullie plan"). A band whose plan runs
   out shows a quiet bar; a read-only band (gepauzeerd or plan verlopen) shows
   a bar with the reason and note on every page, and each refused change says
-  why. Reading, playing and downloading keep working.
+  why. Reading, playing and downloading keep working. The bar is the one
+  explanation: while it shows, the band's create and edit controls are hidden
+  (never greyed; one gate, `bandgate.ts`), controls that also show a state
+  (my availability answer, a song's status, a set's name) stay as a display,
+  and a band song's text reads without typing. Writing messages, the person's
+  own settings and the rest gate (wake, undo closing, ask for a plan) stay.
+  When the band can change again, the controls return with the bar's next draw.
 - **Badges** are small pills with a line icon next to a band's name: dark for
   *Beheer*, accent for *Officieel*, green for *Geverifieerd*, grey for custom.
   The Bandgids has *Officieel eerst* (on by default) and a badge filter.
