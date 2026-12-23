@@ -303,6 +303,8 @@ const JOBS = {
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // Admin calls arrive and get answered (S86): problem report and answer, held invite, failed job, Lid aanwijzen, the found update tag.
+  admincalls:     { est: 20, server: c => ['-fake-version-check', 'v2099.01.01,v2031.01.01', '-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.newBand('Kraaien'), c.direct(2), c.bin, c.db] },
   // A band of one and a duo (E95): Band aanvragen → Solo of duo, approved by the admin (CLI grant, sqlite3 for low proof-of-work bits).
   aanvraag:       { est: 30,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.

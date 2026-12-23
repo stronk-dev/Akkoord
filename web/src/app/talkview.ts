@@ -1060,6 +1060,10 @@ NOTICE_TEXT['scene-inval'] = n => ({
 // The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
 const OPS_DISK: Record<string, string> = uiTable(() => ({ db: uiText('socialMsg.database'), recordings: uiText('uiOverleg.deOpnames'), media: uiText('socialMsg.photos') }));
 // Vraag deze muzikant (musicianquestion.go): only that a question came in; its words are in Ik → Muzikantkaart.
+// An admin answered your problem report (S86): the answer itself shows as the excerpt.
+// Lid aanwijzen in Beheer (S86): the person who is lid of the band now.
+NOTICE_TEXT['lid'] = n => `<b>${esc(tr('adminCalls.madeLid', { band: n.home || '' }))}</b>`;
+NOTICE_TEXT['scene-problem'] = () => `<b>${uiText('firstday.admin')}</b>: ${esc(tr('adminCalls.replied'))}`;
 NOTICE_TEXT['scene-vraag'] = () => `<b>${esc(tr('cardask.notice'))}</b> ${esc(tr('cardask.noticeOpen'))}`;
 NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
 // Mediation (store/mediation.go): the asked band's lids (until a lid answers), and the mediator's own requests.
@@ -1075,6 +1079,10 @@ NOTICE_TEXT['scene-server'] = n => {
     case 'musicians': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1AanvraagVanEenMuzikant') : `${c} ${uiText('uiOverleg.aanvragenVanMuzikantenWachten')}`} ${uiText('uiOverleg.opJeBesluit')}`;
     case 'requests': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1BandaanvraagWacht') : uiText('socialMsg.requests', {n:c})} ${uiText('uiOverleg.opJeBesluit')}`;
     case 'reports': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1MeldingWacht') : uiText('socialMsg.reports', {n:c})} ${uiText('socialMsg.review')}`;
+    case 'problems': return `<b>${uiText('firstday.admin')}</b>: ${esc(tn('adminCalls.problems', c, {n: c}))}`;
+    case 'plans': return `<b>${uiText('firstday.admin')}</b>: ${esc(tn('adminCalls.plans', c, {n: c}))}`;
+    case 'held': return `<b>${uiText('firstday.admin')}</b>: ${esc(tn('adminCalls.held', c, {n: c}))}`;
+    case 'jobs': return `<b>${uiText('firstday.admin')}</b>: ${esc(tn('adminCalls.jobs', c, {n: c}))}`;
     case 'backup_none': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.erIsGeenBackUp')}`;
     case 'backup_stale': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deBackUpIsTe')}`;
     case 'backup_sheet': return `<b>${uiText('firstday.admin')}</b>${uiText('recsheet.notice')}`;
@@ -1093,7 +1101,7 @@ NOTICE_TEXT['fotos'] = n => ({
   nee: `<b>${esc(uiText('pubphotos.nNo', { name: n.subject ?? '', date: fotoDay(n) }))}</b>`,
   req: `<b>${esc(uiText('pubphotos.nReq', { date: fotoDay(n) }))}</b> ${uiText(n.state ? 'pubphotos.nReqDone' : 'pubphotos.nReqHint')}`,
 } as Record<string, string>)[n.what ?? ''] ?? uiText('uiOverleg.melding');
-const NOTICE_ICON: Record<string, string> = { bemiddeling: 'calendar', 'scene-bemiddeling': 'calendar', 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user' };
+const NOTICE_ICON: Record<string, string> = { bemiddeling: 'calendar', 'scene-bemiddeling': 'calendar', 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-problem': 'reply', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', lid: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

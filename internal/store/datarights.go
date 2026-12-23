@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -918,6 +919,13 @@ type Problem struct {
 	Created int64  `json:"created"`
 	Done    int64  `json:"done,omitempty"`
 	DoneBy  string `json:"done_by,omitempty"`
+	// Reply is the admin's latest answer (S86); it reached the reporter's
+	// bell. Reporter says whether the reporter still has an account to
+	// receive one.
+	Reply    string `json:"reply,omitempty"`
+	ReplyBy  string `json:"reply_by,omitempty"`
+	ReplyAt  int64  `json:"reply_at,omitempty"`
+	Reporter bool   `json:"reporter"`
 }
 
 // AddProblem stores a report (already redacted by the server).
@@ -937,7 +945,8 @@ func (s *Store) ProblemsToday(ctx context.Context, acct int64) int {
 
 // Problems lists the reports, open ones first, newest first.
 func (s *Store) Problems(ctx context.Context) ([]Problem, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, name, note, route, version, browser, screen, errors, created_at, coalesce(done_at, 0), done_by
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, name, note, route, version, browser, screen, errors, created_at, coalesce(done_at, 0), done_by,
+		reply, reply_by, coalesce(reply_at, 0), account_id IS NOT NULL AND EXISTS(SELECT 1 FROM accounts a WHERE a.id = account_id AND a.deleted_at IS NULL)
 		FROM problem_reports ORDER BY done_at IS NOT NULL, created_at DESC LIMIT 300`)
 	if err != nil {
 		return nil, err
@@ -946,7 +955,8 @@ func (s *Store) Problems(ctx context.Context) ([]Problem, error) {
 	out := []Problem{}
 	for rows.Next() {
 		var p Problem
-		if err := rows.Scan(&p.ID, &p.Name, &p.Note, &p.Route, &p.Version, &p.Browser, &p.Screen, &p.Errors, &p.Created, &p.Done, &p.DoneBy); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Note, &p.Route, &p.Version, &p.Browser, &p.Screen, &p.Errors, &p.Created, &p.Done, &p.DoneBy,
+			&p.Reply, &p.ReplyBy, &p.ReplyAt, &p.Reporter); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -978,6 +988,96 @@ func (s *Store) SetProblemDone(ctx context.Context, a Actor, id int64, done bool
 		}
 		return s.logTx(ctx, tx, a, action, fmt.Sprintf("melding %d", id), "")
 	})
+}
+
+// ProblemReplyMax bounds an admin's answer to a problem report: one short
+// line, not a conversation.
+const ProblemReplyMax = 500
+
+// ReplyProblem stores an admin's answer to a report and puts it in the
+// reporter's bell (scene notice kind problem, detail the report's id). The
+// answer replaces an earlier one; each answer is a new notice. done also
+// marks the report handled in the same step. It returns the reporter's
+// account (0 when they no longer have one: the answer is kept, nobody is
+// told). The audit log keeps that an answer was sent, never its words.
+func (s *Store) ReplyProblem(ctx context.Context, a Actor, id int64, text string, done bool) (int64, error) {
+	var acct int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var owner int64
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(x.id, 0) FROM problem_reports p
+			LEFT JOIN accounts x ON x.id = p.account_id AND x.deleted_at IS NULL WHERE p.id = ?`, id).Scan(&owner); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		set := `reply = ?, reply_by = ?, reply_at = ?`
+		args := []any{text, a.Name, s.clock()}
+		if done {
+			set += `, done_at = coalesce(done_at, ?), done_by = CASE WHEN done_at IS NULL THEN ? ELSE done_by END`
+			args = append(args, s.clock(), a.Name)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE problem_reports SET `+set+` WHERE id = ?`, append(args, id)...); err != nil {
+			return err
+		}
+		if owner != 0 {
+			acct = owner
+			// One unread answer per report: an earlier unread one is read now.
+			if _, err := tx.ExecContext(ctx, `UPDATE scene_notices SET read_at = ? WHERE account_id = ? AND kind = 'problem' AND detail = ? AND read_at IS NULL`, nowMS(), acct, strconv.FormatInt(id, 10)); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, what, created_at, detail) VALUES (?, 'problem', 'reply', ?, ?)`, acct, nowMS(), strconv.FormatInt(id, 10)); err != nil {
+				return err
+			}
+		}
+		action := "problem_reply"
+		if done {
+			action = "problem_reply_done"
+		}
+		return s.logTx(ctx, tx, a, action, fmt.Sprintf("melding %d", id), "")
+	})
+	if err == nil && acct != 0 {
+		s.noticed(acct, 0, 0)
+	}
+	return acct, err
+}
+
+// MyProblem is one of a person's own reports as they see it in Hulp: what
+// they wrote, whether it was handled and the admin's answer. Never the
+// technical details the admin sees.
+type MyProblem struct {
+	ID      int64  `json:"id"`
+	Note    string `json:"note"`
+	Created int64  `json:"created"`
+	Done    int64  `json:"done,omitempty"`
+	Reply   string `json:"reply,omitempty"`
+	ReplyAt int64  `json:"reply_at,omitempty"`
+}
+
+// MyProblems lists the account's own reports, newest first.
+func (s *Store) MyProblems(ctx context.Context, acct int64) ([]MyProblem, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, note, created_at, coalesce(done_at, 0), reply, coalesce(reply_at, 0)
+		FROM problem_reports WHERE account_id = ? ORDER BY created_at DESC, id DESC LIMIT 50`, acct)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MyProblem{}
+	for rows.Next() {
+		var p MyProblem
+		if err := rows.Scan(&p.ID, &p.Note, &p.Created, &p.Done, &p.Reply, &p.ReplyAt); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// ProblemReply is the answer a reporter's bell shows for a report of theirs.
+func (s *Store) ProblemReply(ctx context.Context, acct, id int64) string {
+	var r string
+	s.DB.QueryRowContext(ctx, `SELECT reply FROM problem_reports WHERE id = ? AND account_id = ?`, id, acct).Scan(&r)
+	return r
 }
 
 // ---------- server health ----------

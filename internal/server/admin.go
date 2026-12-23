@@ -70,6 +70,7 @@ var adminRoutes = []string{
 	"GET /api/admin/bands/{id}", "GET /api/admin/moderation",
 	"GET /api/admin", "GET /api/admin/badge", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
+	"POST /api/admin/bands/{id}/lid", // Lid aanwijzen for a band whose only lid is gone (S86)
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
 	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
 	"GET /api/admin/storage", "PUT /api/admin/storage", "PUT /api/admin/storage/remote-only",
@@ -142,7 +143,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin": s.adminOverview, "PUT /api/admin/pauses/{what}": s.adminPause, "PUT /api/admin/access": s.adminAccess,
 		"PUT /api/admin/numbers": s.adminNumbers, "GET /api/admin/requests": s.adminRequests, "POST /api/admin/requests/{id}": s.adminDecide,
 		"GET /api/admin/bands": s.adminBands, "PUT /api/admin/bands/{id}": s.adminBand, "PUT /api/admin/plans/{key}": s.adminPlan,
-		"DELETE /api/admin/plans/{key}": s.adminPlanDelete, "GET /api/admin/accounts": s.adminAccounts,
+		"POST /api/admin/bands/{id}/lid": s.adminAppointLid,
+		"DELETE /api/admin/plans/{key}":  s.adminPlanDelete, "GET /api/admin/accounts": s.adminAccounts,
 		"GET /api/admin/plan-requests": s.adminPlanRequests, "POST /api/admin/plan-requests/{id}": s.adminDecidePlanRequest,
 		"PUT /api/admin/plan-defaults":       s.adminPlanDefaults,
 		"PUT /api/admin/accounts/{id}/admin": s.adminSetAdmin, "GET /api/admin/log": s.adminLog,
@@ -298,6 +300,8 @@ func adminErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_admin": true})
 	case errors.Is(err, store.ErrPlanInUse):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "in_use": true})
+	case errors.Is(err, store.ErrHasLid):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "has_lid": true})
 	case errors.Is(err, store.ErrMoving):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "move"})
 	case errors.Is(err, store.ErrPlan), errors.Is(err, store.ErrBadge), errors.Is(err, store.ErrBandStatus), errors.Is(err, store.ErrPolicy):
@@ -332,7 +336,7 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": counts.Requests, "open_musicians": counts.Musicians,
-		"open_reports": counts.Reports, "held_invites": counts.Held, "open_problems": counts.Problems, "open_plan_requests": s.st.OpenPlanRequests(r.Context()), "attention": s.attention(r.Context(), counts.Failed),
+		"open_reports": counts.Reports, "held_invites": counts.Held, "open_problems": counts.Problems, "open_plan_requests": s.st.OpenPlanRequests(r.Context()), "first": s.st.AdminFirst(r.Context()), "attention": s.attention(r.Context(), counts.Failed),
 		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "video": s.videoRuns(), "media": s.media != nil, "alignment": s.alignRuns(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
 		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context())),
 		"shutdown": s.st.ShutdownPlan(r.Context()), // the nudge and a planned stop on Overzicht (shutdown.go)
@@ -395,6 +399,44 @@ func (s *server) adminBadge(w http.ResponseWriter, r *http.Request) {
 	}
 	n += len(s.offlineMachines(ctx)) + len(s.fullDisks(ctx))
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
+}
+
+// adminAppointLid: Beheer → Bands → band → Lid aanwijzen (S86). A band
+// whose only lid is gone gets one of its remaining members as lid; a band
+// made read-only by that opens again. Fresh sign-in (adminOnly); the store
+// writes the audit line.
+func (s *server) adminAppointLid(w http.ResponseWriter, r *http.Request) {
+	ws, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Member int64 `json:"member"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Member <= 0 {
+		writeErr(w, http.StatusBadRequest, "missing member")
+		return
+	}
+	reopened, err := s.st.AppointLid(r.Context(), s.actor(r), ws, req.Member)
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	if t, err := s.st.TierOf(r.Context(), req.Member); err == nil {
+		s.hub.retier(req.Member, t)
+	}
+	var acct int64
+	s.st.DB.QueryRowContext(r.Context(), `SELECT coalesce(account_id, 0) FROM members WHERE id = ?`, req.Member).Scan(&acct)
+	if acct != 0 {
+		s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "bands"})
+	}
+	s.hub.publish(ws, liveEvent{Type: "changed", Topic: "band"})
+	s.sweepPleinen("")
+	s.adminChanged()
+	writeJSON(w, http.StatusOK, map[string]any{"reopened": reopened})
 }
 
 func (s *server) adminPause(w http.ResponseWriter, r *http.Request) {

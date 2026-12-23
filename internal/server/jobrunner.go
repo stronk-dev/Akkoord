@@ -345,6 +345,9 @@ func (j *jobRunner) execute(c store.Job) {
 			}
 			j.mu.Unlock()
 			slog.Warn("job attempt failed", "job", q.ID, "kind", q.Kind, "attempt", c.Attempt, "err", err)
+			if q.State == "failed" {
+				j.s.opsKick() // the admins hear of a job that gave up (opsnotices.go)
+			}
 		}
 	}
 	if finish != nil {
@@ -442,6 +445,13 @@ func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		serverErr(w, err)
 		return
+	}
+	// An admin looked at the failed jobs: the failed-jobs notice is answered
+	// until the next failure (opsnotices.go, S86).
+	if q := r.URL.Query(); q.Get("view") == "failed" && q.Get("kind") == "" && q.Get("place") == "" && q.Get("runner") == "" {
+		if err := s.st.SeeFailedJobs(r.Context()); err == nil {
+			s.opsKick()
+		}
 	}
 	kinds := s.retryKinds()
 	names := s.machineNames(r.Context())

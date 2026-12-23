@@ -42,6 +42,7 @@ func (s *server) adminUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		if st, ok := v.(store.UpdateStatus); ok {
 			st.Backup = s.updateBackup(r.Context())
+			st.Found = s.newVersion(r.Context())
 			v = st
 		}
 		writeJSON(w, 200, v)
