@@ -114,6 +114,21 @@ try {
   const form = await A.until(`const f=document.getElementById('mvAsk');return f&&{go:[...document.querySelectorAll('#mvPreview [data-count]')].map(l=>l.dataset.count),lid:document.getElementById('verhuizen').textContent.includes('tweede lid')}`, 10000);
   check(form && form.go.includes('songs') && form.go.includes('people') && form.lid, 'M1: the lid sees what goes along and that a second lid agrees', form);
   await shots(A, 'm1-vragen', `/b/${slug}/band/instellingen#verhuizen`, `return !!document.getElementById('mvAsk')`);
+  // S95: the moment follows the member's language; the chosen moment also reads in words beside the field.
+  const atWords = p => p.ev(`const i=document.getElementById('mvAt');i.value='2027-02-06T20:30';i.dispatchEvent(new Event('input',{bubbles:true}));const o=document.getElementById('mvAtWords');return {lang:document.documentElement.lang,words:o?.textContent.trim()??null,beside:!!o&&i.closest('.mvField')?.contains(o)}`);
+  const aw = await atWords(A);
+  check(aw.lang === 'nl' && aw.words === 'zaterdag 6 februari 2027 om 20:30' && aw.beside, `S95: Verhuizen's moment in words beside the field ("${aw.words}")`, aw);
+  await A.ev(`document.cookie='ak_lang=de; path=/'`);
+  await A.go(`/b/${slug}/liedjes`); // a full load (the same URL with a hash would not reload)
+  await A.go(`/b/${slug}/band/instellingen#verhuizen`);
+  await A.until(`return document.documentElement.lang==='de'&&!!document.getElementById('mvAt')`, 10000);
+  const awDe = await atWords(A);
+  check(awDe.lang === 'de' && awDe.words === 'Samstag, 6. Februar 2027 um 20:30', `S95 de: the moment in German words ("${awDe.words}")`, awDe);
+  await shots(A, 'm1-vragen-de', `/b/${slug}/band/instellingen#verhuizen`, `return !!document.getElementById('mvAt')&&!!document.getElementById('mvAtWords')?.textContent`);
+  await A.ev(`document.cookie='ak_lang=; path=/; max-age=0'`);
+  await A.go(`/b/${slug}/liedjes`); // a full load (the same URL with a hash would not reload)
+  await A.go(`/b/${slug}/band/instellingen#verhuizen`);
+  await A.until(`return document.documentElement.lang==='nl'&&!!document.getElementById('mvAsk')`, 10000);
   await A.type('#mvTarget', NEW.replace('http://', ''));
   await twice(A, '#mvGo');
   const asked = await A.until(`return document.getElementById('mvState')?.textContent.trim()`, 8000);
@@ -277,8 +292,8 @@ try {
   const pub = await call(V, 'PUT', `/api/b/${vslug}/band/page`, { public: { on: true, bio: true, gigs: true } });
   check(pub.status === 200, 'V16: De Vuurvliegjes have a public page', pub.status);
   sql(DB, `INSERT INTO mail_follows(workspace_id,address,lookup,lang,added_at,asked_at,verified_at) VALUES (${vws},'fan@voorbeeld.nl',randomblob(32),'nl',unixepoch(),unixepoch(),unixepoch())`);
-  const vask = await call(V, 'POST', `/api/b/${vslug}/band/verhuizen`, { target: NEW.replace('http://', ''), at: Math.floor(Date.now() / 1000), public_redirect: true });
-  check(vask.status === 200, 'V16: Vera (the one lid) asks to move', vask.status);
+  const vask = await call(V, 'POST', `/api/b/${vslug}/band/verhuizen`, { target: NEW.replace('http://', ''), at: Math.floor(Date.now() / 1000), public_redirect: false });
+  check(vask.status === 200, 'V16: Vera (the one lid) asks to move, without public redirects', vask.status);
 
   // The new admin expects a band from the old server: the key is pinned.
   await M.go('/beheer?tab=bands');
@@ -350,7 +365,8 @@ try {
   const lastMail = await mailTo('fan@voorbeeld.nl', m => /is verhuisd/.test(m.subject || ''), 30000);
   const want = `${NEW}/verhuisd/${vmove}/page/0`;
   check(lastMail && lastMail.subject === 'De Vuurvliegjes is verhuisd' && lastMail.text.includes('De Vuurvliegjes is verhuisd · volg ze opnieuw op het nieuwe adres') && lastMail.text.includes(want) && /volg-weg/.test(lastMail.text),
-    'V16: the follower gets one last mail with the new public page and the unsubscribe', lastMail?.subject);
+    'V16 (S91): the follower gets one last mail with the new server\'s address, also without public redirects, and the unsubscribe', lastMail?.subject);
+  check(sql(DB, `SELECT coalesce(target_origin,'') FROM band_tombstones WHERE move='${vmove}'`) === '', 'S91: without the tick the old public pages name no server');
   check(sql(DB, `SELECT count(*) FROM mail_follows WHERE address='fan@voorbeeld.nl'`) === '0' && sql(DB, `SELECT count(*) FROM mail_follow_moved`) === '0', 'V16: the address is deleted on the old server');
   check(sql(NEWDB, `SELECT count(*) FROM mail_follows`) === '0', 'V16: addresses never travel');
 

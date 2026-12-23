@@ -67,6 +67,7 @@ import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip } from './picker.ts';
 import { openOwnPart, refreshOwnPart, type OwnPartCtx } from './ownpart.ts';
 import { myRows, laneName, ownLanes, type PartRow } from './ownpartpure.ts';
+import { laneView, type LaneView } from '../song/ownpitch.ts';
 import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
@@ -335,8 +336,8 @@ function ownPartCtx(): OwnPartCtx | null {
     sections, inView: top ? +top.dataset.hr! : undefined,
     lanes: (name, word) => ownLanes(parseSong(src().value, [...laneChoices(openParts).names, name]).sections, name, word),
     locked: kantLock() || (ownWritable() ? '' : uiText('uiLiedjes.deTekstStaatNuOp2')),
-    // Lies reads her alto part in E♭ (J85): her own view, not the band's text. Her lane is
-    // written into the band's text as it is, in the band's key; the sheet says so.
+    // Lies reads her alto part in E♭ (J85): her own view, not the band's text. She writes her
+    // lane as she reads it; Akkoord converts it to the band's key (S92), and the sheet says so.
     concert: ownWritable() && !edHost.editable() ? uiText('own.concert') : '',
     open: (openParts ?? []).filter(p => p.state === 'open' && p.own_part !== false && !p.players.some(a => !a.offer)).length,
     write: (row, part) => void insertTab(row, undefined, part),
@@ -348,6 +349,17 @@ function ownPartCtx(): OwnPartCtx | null {
 /** My own lane may be written: the band's text, not an old version, a gig's sheet or a try-out.
  *  Unlike chord edits on the sheet it also works in my own view (a written key, my transposition):
  *  the tab editor writes into the text at a row, which every view shares. */
+/** Invoeren zoals je leest (S92; band leader's decision, 23 Dec 2026): the pitch my sheet shows
+ *  (a written key, J85, or my transposition), which the tab editor speaks; null when it is the band's. */
+function ownLaneView(): { view: LaneView; note: string } | null {
+  if (cur?.kind !== 'band') return null;
+  const v = makeView(), key = song.meta.key || '';
+  const view = laneView(key, v.reading ? { reading: v.reading.notation ?? {} } : { semis: v.semis });
+  if (!(view.notes % 12) && !view.tabs) return null;
+  const nice = (k: string) => k.replace(/^([A-G])b/, '$1♭').replace(/^([A-G])#/, '$1♯');
+  const seen = v.reading ? v.reading.key : key ? transposeKey(key, v.semis) : '';
+  return { view, note: key && seen ? tr('own.asRead', { view: nice(seen), band: nice(key) }) : uiText('own.asReadPlain') };
+}
 const ownWritable = () => cur?.kind === 'band' && full() && !kantLock() && !viewing && !src().readOnly;
 const openOwn = () => { const c = ownPartCtx(); if (c) openOwnPart(c) };
 /** Mijn partij hier (section panel): my lane in this section, else a new one; without a part, the sheet to choose it. */
@@ -1140,7 +1152,7 @@ function bindLayBar() {
 // Next frame, or soon anyway: background tabs get no frames but must stay current.
 let rq = 0, rt = 0;
 const renderNow = () => {
-  cancelAnimationFrame(rq); clearTimeout(rt); render();
+  cancelAnimationFrame(rq); clearTimeout(rt); render(); markLanded();
   if ($('stage').hidden && $('vSongs').classList.contains('active')) sheetRendered();
 };
 export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq = requestAnimationFrame(renderNow); rt = window.setTimeout(renderNow, 120); fillBadge(() => src().value, !!cur && view.edit && !viewing && !trying && !sheetGig()) };
@@ -2600,6 +2612,20 @@ function scrollToSection(name: string) {
   const el = [...document.querySelectorAll<HTMLElement>('#pages [data-sec]')].find(x => x.dataset.sec === name);
   el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center', inline: 'center' });
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el?.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1400 });
+}
+/** Arriving at a section from a link: scrolled to and marked until the next tap. */
+let landed: { song: number; sec: string; o: string } | null = null;
+function markLanded() {
+  const on = landed && cur?.kind === 'band' && cur.id === landed.song ? landed : null;
+  // Its first occurrence, all columns of it; a later repeat stays plain.
+  for (const x of document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')) x.toggleAttribute('data-landed', !!on && x.dataset.sec === on.sec && (x.dataset.o ?? '') === on.o);
+}
+function landSection(name: string) {
+  const el = [...document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')].find(x => x.dataset.sec === name);
+  if (!el || cur?.kind !== 'band') return;
+  landed = { song: cur.id, sec: name, o: el.dataset.o ?? '' }; markLanded();
+  el.scrollIntoView({ behavior: 'instant', block: 'start', inline: 'center' });
+  document.addEventListener('pointerdown', () => { landed = null; markLanded() }, { once: true });
 }
 // ---------- panes: song list | editor (Tekst / Grepen) | sheet ----------
 // Samen can temporarily expand the library and show the sheet. Never
@@ -5291,6 +5317,7 @@ function bind() {
       const word = first ? (instOf(first.instrument) ?? instOf(first.label))!.word : c.known;
       return { name: word ? laneName(word, rows) : '', open: () => openOwnPart(c) };
     },
+    laneView: ownLaneView,
     partsReady: async () => {
       const song = cur;
       return await songPartsReady() && song === cur && $('vSongs').matches('.active.has-song');
@@ -6105,6 +6132,13 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   if(along && id && cur?.kind==='band' && cur.id===id){
     route.searchParams.delete('meespelen');history.replaceState(null,'',route);
     openSource('take:'+along[1]+':'+along[2]);
+  }
+  // A thread's section chip, Oefenen's way back or a hit in the song text
+  // (/liedjes/5?sectie=Refrein): the sheet open at that section, marked.
+  const sectie = route.searchParams.get('sectie');
+  if (sectie && !following && id && cur?.kind === 'band' && cur.id === id && $('vSongs').classList.contains('active')) {
+    route.searchParams.delete('sectie'); history.replaceState(history.state, '', route);
+    showSong(true); renderNow(); landSection(sectie);
   }
   if (id && cur?.kind === 'band' && cur.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/liedjes/'+id);

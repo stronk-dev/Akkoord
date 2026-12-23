@@ -13,6 +13,7 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"net/http"
+	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -71,11 +72,10 @@ func (s *server) releasePlayer(w http.ResponseWriter, r *http.Request, c release
 	s.publicReleaseVideo(r, c, v)
 	viewer, ok := s.publicViewer(r)
 	if !ok || viewer == 0 {
-		v.Login = "/scene/bands/" + strconv.FormatInt(c.x.Band, 10)
-		if c.x.Account != 0 {
-			v.Login = musicianPath(c.card.ID)
-		}
-		v.Login += "/r/" + strconv.FormatInt(c.x.ID, 10)
+		// Signed out: the account door opens the sign-in over the landing
+		// page, which can be closed and returns to this release either way
+		// (login.ts loginReturn); signed in, the follow button is here.
+		v.Login = "/?terug=" + url.QueryEscape(v.OwnerURL+"/r/"+strconv.FormatInt(c.x.ID, 10))
 		return
 	}
 	h.Set("Cache-Control", "private, no-store, no-transform")

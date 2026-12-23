@@ -656,16 +656,16 @@ func (e *exporter) shares() error {
 	if err != nil {
 		return err
 	}
-	err = e.query(`SELECT event_id, show_contact, show_plot, show_setlist, show_catering, member_id, role, created_by, created_at FROM event_brief_links
+	err = e.query(`SELECT event_id, show_contact, show_plot, show_setlist, show_catering, show_needs, member_id, role, created_by, created_at FROM event_brief_links
 		WHERE workspace_id = ?`, func(r *sql.Rows) error {
 		var ev int64
-		var shows [4]bool
+		var shows [5]bool
 		var who, by sql.NullInt64
 		x := share{Kind: "gigbrief"}
-		if err := r.Scan(&ev, &shows[0], &shows[1], &shows[2], &shows[3], &who, &x.Detail.Role, &by, &x.At); err != nil {
+		if err := r.Scan(&ev, &shows[0], &shows[1], &shows[2], &shows[3], &shows[4], &who, &x.Detail.Role, &by, &x.At); err != nil {
 			return err
 		}
-		for i, name := range []string{"contact", "plot", "setlist", "catering"} {
+		for i, name := range []string{"contact", "plot", "setlist", "catering", "needs"} {
 			if shows[i] {
 				x.Detail.Show = append(x.Detail.Show, name)
 			}

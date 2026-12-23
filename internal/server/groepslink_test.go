@@ -306,3 +306,70 @@ func TestGroupLinkVote(t *testing.T) {
 		t.Fatal("a forged vote link opened")
 	}
 }
+
+// S89: both group link pages link to /privacy (a forwarded link reaches
+// people outside the band), also once the link stopped working. A vote given
+// through the link reads "via de groepslink" in the app, and until the
+// proposal closes the member, or any other lid, takes it back with one tap;
+// a vote of their own or one given by a named lid is not theirs to undo.
+func TestGroupLinkPrivacyAndUndo(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Wolven OEHOE")
+	jo := joined(t, ts, st, ws, "Jo Lakens")
+	pim := joined(t, ts, st, ws, "Pim de Vries")
+	noor := joined(t, ts, st, ws, "Noor")
+	other, _ := st.CreateWorkspace(ctx, "Kometen")
+	stranger := joined(t, ts, st, other, "Piet")
+	pimID, noorID := meID(pim), meID(noor)
+	anon := newClient(t, ts.URL)
+
+	var ev store.Event
+	want(t, jo.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(6), "part": "avond", "kind": "repetitie"}, &ev), 201)
+	var dl struct{ Link string }
+	want(t, jo.do("GET", "/api/planner/events/"+itoa(ev.ID)+"/link", nil, &dl), 200)
+	p := mkThread(t, jo, map[string]any{"kind": "add", "title": "Kadelicht"})
+	var vl struct{ Link string }
+	want(t, jo.do("GET", "/api/threads/"+itoa(p.ID)+"/link", nil, &vl), 200)
+	for _, path := range []string{dl.Link, vl.Link, "/stemmen/" + itoa(p.ID) + "-AAAAAAAAAAAAAAAAAAAAAAAA", "/prik/a" + itoa(ev.ID) + "-AAAAAAAAAAAAAAAAAAAAAAAA"} {
+		if _, _, page := prikGet(t, anon, path); !strings.Contains(page, `href="/privacy"`) {
+			t.Fatalf("%s has no privacy link", path)
+		}
+	}
+
+	noorS, pimS := strconv.FormatInt(noorID, 10), strconv.FormatInt(pimID, 10)
+	prikForm(t, anon, vl.Link, url.Values{"cel": {noorS + ":0:ja"}}, false)
+	prikForm(t, jo, vl.Link, url.Values{"cel": {pimS + ":0:nee"}}, false)
+	undo := func(c *client, m int64) int {
+		return c.do("DELETE", "/api/threads/"+itoa(p.ID)+"/vote/"+itoa(m), nil, nil)
+	}
+	count := func() (n int) {
+		st.DB.QueryRow(`SELECT count(*) FROM conversation_votes WHERE conversation_id = ?`, p.ID).Scan(&n)
+		return
+	}
+	// Someone outside the band, or signed out, cannot.
+	want(t, undo(stranger, noorID), 404)
+	want(t, undo(anon, noorID), 401)
+	// Only a vote given via the link: Pim's came from Jo by name.
+	want(t, undo(noor, pimID), 404)
+	// The member takes back the vote given for her.
+	var th store.Thread
+	want(t, noor.do("DELETE", "/api/threads/"+itoa(p.ID)+"/vote/"+itoa(noorID), nil, &th), 200)
+	for _, v := range th.Votes {
+		if v.Member == noorID {
+			t.Fatalf("Noor's link vote stays: %+v", th.Votes)
+		}
+	}
+	if count() != 1 {
+		t.Fatalf("votes after undo: %d", count())
+	}
+	// Any lid may take a link vote back; an own vote is not undone this way.
+	prikForm(t, anon, vl.Link, url.Values{"cel": {noorS + ":0:nee"}}, false)
+	want(t, undo(pim, noorID), 200)
+	want(t, noor.do("POST", "/api/threads/"+itoa(p.ID)+"/vote", map[string]string{"choice": "ja"}, nil), 200)
+	want(t, undo(pim, noorID), 404)
+	// Until the proposal closes.
+	prikForm(t, anon, vl.Link, url.Values{"cel": {pimS + ":0:ja"}, "force": {"1"}}, false)
+	want(t, jo.do("POST", "/api/threads/"+itoa(p.ID)+"/close", nil, nil), 200)
+	want(t, undo(pim, pimID), 409)
+}

@@ -254,5 +254,32 @@ func (s *Store) SetVoteFor(ctx context.Context, g VoteGrid, filler, target int64
 	})
 }
 
+// UndoLinkVote takes back a vote given for member target through the group
+// link by someone who did not say who they are (S89, band leader's decision,
+// 23 Dec 2026): the member themselves or any other voter of the band may, with
+// one tap, while the proposal is open. ErrNotFound when there is no such
+// vote (an own vote, or one a lid gave by name, is not undone this way);
+// ErrConflict once the proposal is closed.
+func (s *Store) UndoLinkVote(ctx context.Context, m Member, id, target int64) (Thread, error) {
+	t, err := s.Conv(ctx, m, id)
+	if err != nil {
+		return t, err
+	}
+	if t.Decision != nil || !isProposal(t) {
+		return t, ErrNotFound
+	}
+	if t.ClosedAt != 0 {
+		return t, ErrConflict
+	}
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM conversation_votes WHERE conversation_id = ? AND member_id = ? AND voted_by = ?`, id, target, viaLink)
+	if err != nil {
+		return t, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return t, ErrNotFound
+	}
+	return s.Conv(ctx, m, id)
+}
+
 // VoteBand: the band of a vote grid (for the live update and the gate).
 func (g VoteGrid) Band() int64 { return g.ws }

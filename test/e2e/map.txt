@@ -2749,3 +2749,10 @@ web/src/app/grepen.ts           proberen
 web/src/app/bronnen.ts          proberen
 web/src/app/versions.ts         proberen
 web/src/app/changeproposal.ts   proberen
+# S84: public → app bridges (release sign-in and mail follow first, the live link's sign-in, kijklink after the night, scat names the band)
+internal/server/publicbridges_test.go NONE
+web/src/app/login.ts             publicrelease kijklink
+web/src/app/scat.ts              signedout
+internal/server/scat.go          signedout
+internal/server/kijklink.go      kijklink
+internal/server/releasepreview.go publicrelease

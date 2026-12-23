@@ -319,6 +319,17 @@ A coverband keeps 80 to 300 songs, so the list needs filters on what a song alre
 - **Filters** (`web/src/app/songfilter.ts`, pure; UI `songfilterui.ts`): key (normalised, E and Em apart), tempo (slow < 90, medium 90–119, fast ≥ 120, or a bpm range), length (short < 3:00, medium, long ≥ 5:00) and labels; OR inside a group, AND between groups and with the status chip, *Lang niet gespeeld* and *Zonder bronnen*. A song without a fact never matches a filter on it, and the panel says how many fall outside (rule 7). The filters are the person's, kept on the device per band (`akkoord.songs.filters.<band>`).
 - **Routes.** `PUT /api/songs/{id}/tags {tags}` → `{tags}`; `POST /api/songs/tags {tag, add, remove}` (many songs at once) → 204; `POST /api/songs/tags/rename {from, to}` (`to` empty: off every song) → `{songs}`. All publish the `songs` live topic.
 
+### 4f. Opmerkingen: one layer per song (G25, band leader 23 Dec 2026)
+
+A remark about a song is talk at a place: a word, a point, bars of a tab, a stretch of a take or of the reference, or a section. The band leader chose one layer per song, linked on every surface (G25 Q1), drawn as a pen mark at the words (Q2). It is built as a read union, not a new store; no data moves.
+
+- **The layer** (`store/songremarks.go`, `GET /api/songs/{id}/comments`) is the union of the song's own conversations (Overleg topics on the song; not proposals or agenda notes), its section threads, and the conversations of its takes the viewer may see (a published take by its chapter, a loose recording by its song, a session only for the times inside the song's chapters). Visibility stays per conversation (`CanSeeConversation`, `RecordingVisible`): a private take's remarks reach only who may hear the take. Lid and invaller only; aanhang reaches no song route. Each top-level message comes with its anchor, `state` (`open` with a `place`; `noplace` for a time without alignment or *Plek kwijt* with `lost`; `done`; `talk` for no anchor), sorted in sheet order. Replies stay in their conversation.
+- **The anchor** (`messages.anchor_json`, migration `0262_message_anchor`): `text` (`rev`, `row`/`col` to `row2`/`col2`, a point when equal), `bars` (`rev`, the staff row, `bar`/`bar2`), `ref` (`link` as `yt:`/`sp:` id, `at`, `end`) or `section` (`rev`, its header row). A take's time stays in `at`/`at_end`. Times are seconds in the source; columns count code points of the raw source line. Plus `role` (a Bezetting part's label, empty for *Hele band*), `second_json` (an anchor of another kind, *Ook op het blad?*) and Klaar (`done_at`, `done_by`). No anchor carries line text.
+- **Placing and moving** (`web/src/song/remarkanchor.ts`, its Go twin `internal/remark`, shared golden cases in `testdata/remarkanchor`): `reanchor` moves a text, bars or section anchor to a newer revision by a line diff (a chord line counts by its lyric, so a transpose keeps the place; a changed line only inside an equal-length changed run) and a column diff inside the line (chords token by token; otherwise characters, only between alike lines); bars keep their numbers only while the staff's bar count is unchanged. When the place is not certain the result is *Plek kwijt*, never a guess. `placeOf` gives the mark's shape and spans: a ring for one word or chord, a wavy underline for several, a caret for a point, a bracket for bars, a section underline for a header or a reference time mapped by the headers' `@` times, a dotted underline for a time mapped through sung-line times. The server moves stored anchors on read and stores them when certain; a save inside the coalesce window that replaces the head moves the anchors on it in the same transaction, or keeps the head as its own revision when one cannot move, so a lost remark can still quote its own words.
+- **Sections** have no identity in the text. A section thread keeps a derived reference to its header (`conversations.section_rev`, `section_row`), set on first read when its name is unique and moved like an anchor; a rename in place keeps the thread and its `section` takes the new name. A name used twice, or gone, is *Plek kwijt*. Work items, practice log and lesbrief rows still go by name.
+- **Klaar** (`POST /api/comments/{id}/done {done}`) settles a top-level remark, `{done: false}` is its undo. *Op het blad zetten* is the existing `POST /api/messages/{id}/promoted` with the revision that wrote the `>>` kanttekening (`kantRows` + `addKant`); it now also works for a take's remark and closes it.
+- **Outside the layer, on purpose:** kanttekeningen (the band's agreement, in the text), own notes (`margin_notes`, private) and pen ink (drawings). Opmerkingen never reach a share page, scat, an export of the song text or paper.
+
 ## 5. Features by surface
 - **Grips** — current app, ported. Voicing sheets replace sets.
 - **Song editor** — text left, live preview right. Tap a chord in preview → grip from the song's voicing sheet (+ embellishments). Transpose and capo that keep each chord on its syllable (anchors; a grown name widens the lyric instead of pushing the next chord off). Chords can be moved by dragging (editor and sheet) or Alt+arrow, with a tick on each chord's character; with *Volgen* on, editing a lyric moves the chords above it along. Chord diagram strip of all chords used.
@@ -2072,7 +2083,10 @@ it is an ordinary viewer without an account: the player, *Alleen geluid*, the
 chat read along with names (writing needs an account: whoever came in
 through the link and is signed in writes along on the page, also from
 outside the audience, and writers see that kijklinks read along). No declaration, covers allowed, no viewer cap; it is in
-no list, agenda or feed and changes nothing on the band page. It needs no
+no list, agenda or feed and changes nothing on the band page. It names a
+person (a home stream, a night a person hosts) only as their public card page
+does; without that page it reads *Een livestream*, never the account's name
+(S89, PERSONAS R9). It needs no
 upkeep: it follows the night's date, ends on its date or when any lid revokes
 it (running grants lapse within five minutes), keeps a recording at Frameworks
 for watching back only as long as it lasts (the sheet says so), and when nobody acts it says what is true: the
@@ -2199,7 +2213,7 @@ The same five steps, started by the band and carried by the two admins in the ap
 
 Routes: `GET/POST/DELETE /api/band/verhuizen`, `POST /api/band/verhuizen/akkoord|klopt|klopt-niet`, `GET /api/band/opnieuw-delen`, `POST/DELETE /api/band/opnieuw-delen/{id}` (lids; the GET also for other members, without codes or preview); `GET /api/admin/moves`, `POST /api/admin/move-requests/{id}/approve|key`, `POST /api/admin/moves/key`, `GET /api/admin/moves/{move}/files/{name}`, `POST /api/admin/moves/{move}/abort|decline`, `GET /api/admin/moves/{move}/seats`, `POST /api/admin/moves/{move}/seats/{member}`, `POST /api/admin/moves/statement`, `PUT /api/admin/moves/upload`, `POST /api/admin/moves/receive` (admins, a fresh session). A band fenced for a move still takes a lid's stop and the new side's *Klopt* through `moveGate`. Tests: `TestMoveInTheApp`, `TestMoveInTheAppDeclineStopWipe`; e2e `verhuizenapp` (two server processes, one browser signed in on both).
 
-- **Followers by e-mail** (band leader's decision, 23 Dec 2026; rule 5, e-mail): at the release every confirmed follower moves from `mail_follows` into `mail_follow_moved` (global, so it outlives *Meteen wissen*; unconfirmed addresses are deleted at once). The mail loop sends each one last mail in the follower's language with the fixed template and the one-click unsubscribe (`/m/volg-weg/{id36}.{mac}`): *{band} is verhuisd · volg ze opnieuw op het nieuwe adres*, with the band's public page on the new server when the band chose public redirects: the link is the new server's resolver `{target}/verhuisd/{move}/page/0`, which opens the public page once the band switched it on there (an imported band starts with it off) and otherwise says it is not public yet. Without public redirects the mail says the band moved and names no server (T9). The row, with the address, is deleted once the mail went or was refused for good, and after 30 days in any case. Addresses never travel. Test: `TestMovedFollowersLastMail`.
+- **Followers by e-mail** (band leader's decision, 23 Dec 2026; rule 5, e-mail): at the release every confirmed follower moves from `mail_follows` into `mail_follow_moved` (global, so it outlives *Meteen wissen*; unconfirmed addresses are deleted at once). The mail loop sends each one last mail in the follower's language with the fixed template and the one-click unsubscribe (`/m/volg-weg/{id36}.{mac}`): *{band} is verhuisd · volg ze opnieuw op het nieuwe adres*, with the band's public page on the new server: the link is the new server's resolver `{target}/verhuisd/{move}/page/0`, which opens the public page once the band switched it on there (an imported band starts with it off) and otherwise says it is not public yet. The link goes in also when the band did not tick public redirects (band leader's decision, 23 Dec 2026, "Wel de link"); the tick governs only the old server's own public pages (the tombstone's target). The row, with the address, is deleted once the mail went or was refused for good, and after 30 days in any case. Addresses never travel. Test: `TestMovedFollowersLastMail`.
 
 ### Direct hand-off between two servers (built Dec 2026, V16)
 
@@ -2477,7 +2491,7 @@ and walks the invaller through the room booking and the refusals.
 
 | rule (`may`) | lid | invaller | coach | covers |
 |---|---|---|---|---|
-| `stemmen` | yes | yes | no | voting on proposals and decisions (`POST /api/threads/{id}/vote`, `POST /api/convs/{id}/vote`); only lids' votes count, as before |
+| `stemmen` | yes | yes | no | voting on proposals and decisions (`POST /api/threads/{id}/vote`, `POST /api/convs/{id}/vote`, and taking back a vote given via the group link, `DELETE /api/threads/{id}/vote/{member}`); only lids' votes count, as before |
 | `geld` | yes | yes | no | the band's pot (an invaller's own lines and *Betaald*) and the gage proposals; a coach is never a candidate in the pot's forms or on the band's side of Wie betaalde wat. Wie betaalde wat at an evening the person went to stays theirs, as for aanhang |
 | `bezetting` | yes | yes | no | usual roles, a song's Bezetting, a date's line-up and *Ik neem over*; a coach is never asked to pick roles |
 | `oefenruimte` | yes | yes | no | (unchanged) booking the shared rehearsal room |
@@ -4831,6 +4845,25 @@ UX in docs/UX.md §4k.
   longer than the link works. Nobody needs to maintain it: the part, fee and
   set are read when the page opens, and the line-up row says which person
   has a link (*Briefing: Ruben*).
+  **What changed** (S87, migration 0264; A1 proposal 1F): the gig keeps two
+  stamps, `set_changed_at` (another setlist linked, or the linked setlist's
+  items changed: songs, order, key, capo, tempo, notes, breaks; a rename is
+  no change) and `times_changed_at` (the start time or the draaiboek's
+  load-in, soundcheck, doors, set start or curfew), set by triggers so every
+  write path counts. A brief page opened after a change made after its own
+  link says so on top: *Gewijzigd op {dag}: set, tijden* (the set only on a
+  link that shows it; a personal brief always shows it). A set change of a
+  confirmed or optioned gig from today on tells the band's invallers on
+  that gig (on its line-up, or holding a personal brief they did not
+  decline): an `event` notice, what `set`, never to the lids or whoever
+  changed it, refreshed rather than repeated while unread; push and mail
+  follow the person's existing *Afspraken* choice and carry the gig's day
+  and who, never a title. The same holds for a set change taken from a
+  proposal (`publishDecision`). A brief link may also tick **Wat we van de
+  zaal nodig hebben** (`show_needs`): the evening's list of §10.6b as
+  counts and kinds, what the room is asked for and what the band brings
+  itself (`store.RoomNeedsOf`), never a name, so the room gets one link
+  with the times, the stage plot and the needs.
   **One gig link for crew and the room** (migration 0205): `/optreden/{token}`
   is the one address an outsider gets for a gig. It resolves a brief link,
   then a crew task's link (`crew_jobs.invite_hash`), then a stage plot link

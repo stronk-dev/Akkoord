@@ -73,7 +73,7 @@ var tierRules = []tierRule{
 			// may withdraw or mute it; every other kind and action stays a lid's.
 			"POST /api/threads/change", "POST /api/threads/{id}/decision"}},
 	{Key: ruleStemmen, Invaller: true, Dutch: "Stemmen over voorstellen en besluiten",
-		Routes: []string{"POST /api/threads/{id}/vote", "POST /api/convs/{id}/vote"}},
+		Routes: []string{"POST /api/threads/{id}/vote", "POST /api/convs/{id}/vote", "DELETE /api/threads/{id}/vote/{member}"}},
 	// Wie betaalde wat (wbw.go) is the person's at an evening they went to,
 	// like aanhang's; a coach is never a candidate for the band's own side
 	// (store: coach = 0).

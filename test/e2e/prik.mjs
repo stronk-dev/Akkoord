@@ -157,6 +157,7 @@ try {
   const vt = await V.ev(`return document.body.innerText`);
   check(!/Wolven|OLIFANT|GIRAF|Lakens|de Vries/.test(vt) && /Jo/.test(vt) && /Noor/.test(vt) && /Pim/.test(vt) && vt.includes('1 van 3 ingevuld'), 'the page shows first names and the count, no band content', vt.slice(0, 300));
   check(await V.ev(`return document.querySelectorAll('#prikGrid thead th[scope=col]').length===2&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), '390: two date columns, no sideways scroll');
+  check(await V.ev(`const a=document.getElementById('prikPrivacy');return a?.getAttribute('href')==='/privacy'&&a.textContent==='Privacy'&&a.offsetWidth>0`), 'S89: the round link page links to /privacy');
   await shots(V, 'link', [[390, 844], [1440, 900]]);
   await V.size(390, 844);
   // Tap Pim's A: answered at once, no name question (S43).

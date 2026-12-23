@@ -6,6 +6,10 @@
 // writes her own Altsaxofoon lane at a section. The same entry: the section
 // panel's "Mijn partij hier" and the editor's Partijen ▾ "+ Regel voor …". The
 // Bezetting's add button reads "Iemand of een rol toevoegen".
+// S92 (band leader's decision, 23 Dec 2026: "Invoeren zoals ze leest"): her
+// sheet reads in E♭, so she types her lane as she reads it (F on the pad);
+// the band's text gets it in concert pitch (G♯ in G), the tab editor shows it
+// back as F, and an untouched Klaar leaves the text alone.
 import { page, check, finish, sleep } from './cdp.mjs';
 import { clipped } from './labels.mjs';
 const [base, invite, second] = process.argv.slice(2);
@@ -106,25 +110,54 @@ try {
   check(await lies.ev(`return document.querySelector('${own}').textContent.includes('Je staat in de bezetting')&&!document.querySelector('${own}[data-own=join]')`), 'in the Bezetting: no Toevoegen');
   await shot(lies, 'sheet-joined-1440');
   // In the Bezetting as Altsaxofoon her sheet reads in E♭ (J85, her own view): she still writes her
-  // lane, into the band's text in the band's key, and the sheet says so.
-  check(await lies.ev(`return /klinkend/.test(document.querySelector('${own}[data-own-lines]').textContent)&&document.getElementById('vSongs').classList.contains('transformed')`),
-    'her sheet in E♭: the sheet says her lane goes into the band\'s key (klinkend), and still offers it');
+  // lane, as she reads it, and the sheet says Akkoord converts it to the band's key (S92).
+  const says = await lies.ev(`return [document.querySelector('${own}[data-own-lines]').textContent,document.getElementById('vSongs').classList.contains('transformed')]`);
+  check(/zoals je hem op je blad leest/.test(says[0]) && /toonsoort van de band/.test(says[0]) && !/klinkend/.test(says[0]) && says[1],
+    'her sheet in E♭: the sheet says she writes as she reads and Akkoord converts it to the band\'s key', says);
   const writes = await lies.ev(`return [...document.querySelectorAll('${own}[data-own=write]')].map(b=>b.textContent.trim())`);
   const at = writes.findIndex(t => t === 'Brug' || t.endsWith(' bij Brug'));
   check(at >= 0, 'the sheet offers the Brug for a new lane', writes);
   await lies.ev(`document.querySelectorAll('${own}[data-own=write]')[${at}].click()`);
   const editor = await lies.until(`const d=document.getElementById('tabEdit');return d?.open&&document.getElementById('tgPart')?.value`, 6000);
   check(editor === 'Altsaxofoon', 'the tab editor opens on her part, Altsaxofoon', editor);
+  const pitchNote = await lies.ev(`return document.querySelector('#tabEdit .tgpitch')?.textContent`);
+  check(pitchNote === 'Zoals op je blad, in E. De band krijgt het in G.', 'the tab editor says she types as on her sheet (in E) and the band gets it in G', pitchNote);
+  const preview = await lies.ev(`return document.querySelector('#tabEdit .tgpreview pre')?.textContent.split('\\n')[0]`);
+  check(/C#m/.test(preview || '') && !/\bEm\b/.test(preview || ''), 'the preview shows the Brug\'s chords as her sheet does (C#m, not Em)', preview);
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await lies.size(w, h); await sleep(250);
+    const cut = await lies.ev(clipped('#tabEdit .tgpitch'));
+    check(!cut.length, `${w}: the tab editor's pitch line is whole`, cut);
+    for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `tabedit-asread-${w}-${dark ? 'dark' : 'light'}`) }
+    await theme(lies, false);
+  }
   // One note on the pad (a note grid for a wind part), then Klaar.
   check(await lies.ev(`const k=document.querySelector('#tabEdit .tgpad [data-k="F"]');if(!k)return false;k.click();return true`), 'her part opens as a note grid with a pad', await lies.ev(`return [...document.querySelectorAll('#tabEdit .tgpad [data-k]')].map(b=>b.dataset.k).slice(0,12)`));
   await lies.click('#tabEdit [data-a=ok]');
   const body = await lies.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;const brug=b.slice(b.indexOf('[Brug]'));return brug.includes('\\nAltsaxofoon:\\n')&&b`, 8000);
   check(!!body, 'an Altsaxofoon: lane is in the song text under [Brug]', body || await lies.ev(`return [document.querySelector('.toast,#toast')?.textContent, document.getElementById('tabEdit')?.open]`));
+  // S92: F as she reads it on her E♭ sheet is G♯ in the band's text (concert pitch, key G), and F again on her sheet.
+  const laneLine = body ? body.slice(body.indexOf('[Brug]')).split('\n').find((l, i, a) => a[i - 1] === 'Altsaxofoon:') : '';
+  check(/^\|\s*G#(\s|\|)/.test(laneLine || '') && !/\bF\b/.test(laneLine || ''), 'her F is saved as G# (concert pitch in G) in the band\'s text', laneLine);
+  const onSheet = await lies.until(`const lb=[...document.querySelectorAll('#pages .ak-part')].find(e=>e.textContent.includes('Altsaxofoon'));if(!lb)return;
+    const n=lb.nextElementSibling;return n&&n.textContent.replace(/\s+/g,' ').trim()`, 6000);
+  check(/^\|? ?F\b/.test(onSheet || '') && !/G#|G♯/.test(onSheet || ''), 'her sheet shows the lane as she typed it: F', onSheet);
 
   // The sheet lists her lane to open; the section panel and the editor offer the same entry.
   await lies.click('#sRoles');
   const lane = await lies.until(`return [...document.querySelectorAll('${own}[data-own=lane]')].map(b=>b.textContent.trim())`);
   check(lane?.[0] === 'Brug · bewerken', 'Je eigen regels lists "Brug · bewerken"', lane);
+  // Brug · bewerken opens her lane in her pitch (F); Klaar without a change leaves the band's text as it was.
+  await lies.click(own + '[data-own=lane]');
+  const cells = await lies.until(`const d=document.getElementById('tabEdit');if(!d?.open)return;return [...d.querySelectorAll('.tgx span')].map(s=>s.textContent)`, 6000);
+  check(cells?.[0] === 'F' && !cells.includes('G#'), 'the tab editor opens her lane as she reads it: F', cells);
+  await lies.click('#tabEdit [data-a=ok]');
+  await lies.until(`return !document.getElementById('tabEdit')?.open`);
+  await sleep(800);
+  const again = await lies.ev(`return (await (await fetch('/api/songs/${id}')).json()).body`);
+  check(again === body, 'an untouched Klaar leaves the band\'s text as it was', again);
+  await lies.click('#sRoles');
+  await lies.until(`return !!document.querySelector('${own}[data-own=lane]')`);
   for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `sheet-lane-1440-${dark ? 'dark' : 'light'}`) }
   await theme(lies, false);
   await lies.click(own + '.ovClose');

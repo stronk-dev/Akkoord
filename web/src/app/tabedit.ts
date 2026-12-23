@@ -35,6 +35,8 @@ export interface TabEditOpen {
   selected?: number;
   grip?: (chord: string, section: string) => (number | null)[] | null;
   fret?: { value: string; name: string; measure: number };
+  /** Invoeren zoals je leest (S92): the editor shows the sheet's pitch, not the band's (a written key). */
+  note?: string;
   done(lines: string[], part: string, target?: TabTarget): void;
 }
 
@@ -45,6 +47,7 @@ dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
 .tg .tgw{display:grid;gap:10px;padding:16px}
 .tg .tgtop select{max-width:100%;min-height:44px}
 .tg .tgtop{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tg .tgpitch{margin:0;font-size:13px;color:var(--mut)}
 .tg .tgms{display:flex;flex-wrap:wrap;gap:10px}
 .tg .tgm{flex:1 1 300px;min-width:0;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--card)}
 .tg .tgmh{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:13px}
@@ -237,6 +240,7 @@ export function openTabEditor(o: TabEditOpen) {
     body.innerHTML = `<div class="tgtop"><label>${esc(tr('tabsheet.for'))}<select id="tgPart"><option value="">${esc(tr('tabsheet.everyone'))}</option>${options.map(n=>`<option value="${esc(n)}"${n===part?' selected':''}>${esc(partLabel(n))}${o.parts.mine.some(p=>capital(p)===n)?' '+esc(tr('tabsheet.you')):''}</option>`).join('')}</select></label>
       ${o.targets ? `<label>${esc(tr('tabsheet.where'))}<select id="tgWhere">${o.targets.map((t,i)=>`<option value="${i}"${i===chosen?' selected':''}>${esc(targetLabel(t))}</option>`).join('')}</select></label>` : ''}
       ${notes() || drums() ? '' : `<label>${esc(tr('tabsheet.strings'))}<select id="tgStrings">${presets.map(([l,v])=>`<option value="${esc(v)}"${v===current?' selected':''}>${esc(l)}</option>`).join('')}<option value="custom">${esc(tr('tabsheet.custom'))}</option></select></label>`}</div>
+      ${o.note ? `<p class="tgpitch">${esc(o.note)}</p>` : ''}
       <div class="tgmode"><button data-a="raster" aria-pressed="${!textMode}">${uiText('uiLiedjes.raster')}</button><button data-a="text" aria-pressed="${textMode}">${uiText('songs.textTab')}</button>
       ${!textMode && !notes() ? `<select id="tgRes" aria-label="${esc(tr('tabsheet.resolution'))}">${RES.map(([r,l])=>`<option value="${r}"${res===r?' selected':''}>${esc(tr(l))}</option>`).join('')}</select>` : ''}
       ${fresh && !textMode && !notes() && !drums() && target()?.chord && !changedGrid ? `<button data-a="grips">${uiText('uiLiedjes.uitDeGrepen')}</button>` : ''}</div>
