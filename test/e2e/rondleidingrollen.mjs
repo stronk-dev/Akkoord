@@ -46,7 +46,9 @@ async function start(p, id) {
 }
 /** Wait until step i of chapter id is drawn and placed; returns the card's count and text. */
 async function step(p, id, i, ms = 12000) {
-  const ok = await p.until(`const d=document.querySelector('#appTour[data-step="${id}.${i}"][data-ready]');if(!d)return false;
+  // A wayfinder (390: the place is behind Meer) waits for the person's tap, never a timer (F22).
+  const ok = await p.until(`const w=document.querySelector('#appTour[data-step="wayfinder"] [data-next]');if(w&&!w.disabled)w.click();
+    const d=document.querySelector('#appTour[data-step="${id}.${i}"][data-ready]');if(!d)return false;
     const ring=d.querySelector('.tourRing');return !ring.hidden&&{count:d.querySelector('#tourCount').textContent,text:d.querySelector('#tourText').textContent,path:location.pathname}`, ms);
   // Not there: what is on screen instead (so the checks below report it and the run goes on).
   return ok || await p.ev(`const d=document.querySelector('#appTour');return {fail:true,step:d?.dataset.step,ready:d?.dataset.ready,count:d?.querySelector('#tourCount')?.textContent??'',text:d?.querySelector('#tourText')?.textContent??'',path:location.pathname}`);

@@ -127,7 +127,7 @@ export function onShowMe(start: (chapter: number) => void) { startChapter = star
 
 interface Visit { key: string; place: Place; mode: Mode; auto: boolean; marked: boolean; userMode: boolean; showing: string;
   /** Closed: where the button stands (F22, UX §8): the head when it fits, else the place's ⋯ menu, else its own row. Decided once per width. */
-  where?: 'head' | 'menu' | 'none'; at?: number }
+  where?: 'head' | 'menu' | 'none'; at?: number; tries?: number }
 let visit: Visit | null = null;
 let host: HTMLElement | null = null;
 
@@ -221,6 +221,11 @@ function sync() {
     if (!head && !more && p.head) { host.remove(); return }
     visit.at = innerWidth;
     visit.where = head && fits(head) ? 'head' : more ? 'menu' : 'none';
+    // A page still settling (fonts, its list, the view switch) may not fit yet: look again twice.
+    if (visit.where !== 'head' && head && (visit.tries ?? 0) < 2) {
+      const v = visit; v.tries = (v.tries ?? 0) + 1;
+      setTimeout(() => { if (visit === v && v.where !== 'head' && v.mode === 'closed') { v.where = undefined; schedule() } }, 700);
+    }
   }
   if (more) more.toggleAttribute('data-help', visit.where === 'menu');
   if (visit.where !== 'head') { host.remove(); return }

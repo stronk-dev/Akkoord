@@ -36,6 +36,8 @@ let needs = new Set<MockNeed>(), active = false, gen = 0;
 let realSongs = 0;
 /** A band with songs but no takes: the one example take, on no song (its song is not in the band). */
 let looseTake = false;
+/** The example songs were added only for examples that point at them (not asked by the chapter). */
+let autoSongs = false;
 const loose = () => ({ ...mock()!.susannaTake, song: undefined, song_title: undefined, chapters: [] });
 const SONG_REFS = new Set<MockNeed>(['worklist', 'set', 'session', 'events']);
 const served = new Set<string>(), real = new Set<string>(); // a need, or need:place
@@ -76,7 +78,8 @@ export async function startExamples(list: readonly MockNeed[]) {
   // A worklist, a set, a session or a sheet points only at example songs (§6.5).
   if (['sheet', 'worklist', 'set', 'session', 'events', 'fan'].some(n => needs.has(n as MockNeed))) needs.add('sheet');
   // A place whose examples point at example songs needs those songs in the band's list (the list is empty then).
-  if (['worklist', 'set', 'session', 'events'].some(n => needs.has(n as MockNeed))) needs.add('songs');
+  autoSongs = !list.includes('songs') && ['worklist', 'set', 'session', 'events'].some(n => needs.has(n as MockNeed));
+  if (autoSongs) needs.add('songs');
   css();
   watch();
   // A band with songs: no example that points at example songs (read once; the chapter waits for it).
@@ -159,7 +162,15 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
   const take = (n: MockNeed, empty: boolean, filled: () => any, sub = '') => {
     const key = sub ? `${n}:${sub}` : n;
     if (!want(n, key)) return j;
-    if (!empty) { if (served.has(key)) becameReal(key); return j }
+    if (!empty) {
+      if (served.has(key)) becameReal(key);
+      // The band's own dates, set or takes: no example songs beside them either (quietly, F22).
+      if (autoSongs && SONG_REFS.has(n) && !real.has('songs')) {
+        real.add('songs');
+        if (served.delete('songs')) dispatchEvent(new CustomEvent('akkoord-tour-real', { detail: { need: 'songs', place: 'songs' } }));
+      }
+      return j;
+    }
     served.add(key); return filled();
   };
   const songsShown = () => served.has('songs');
