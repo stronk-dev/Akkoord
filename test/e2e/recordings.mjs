@@ -64,6 +64,7 @@ try {
 
   // Planner day -> "Toevoegen" (Toevoegen in Opnames, the day filled in; K27 step 2).
   await A.go('/planner/' + DAY.slice(0, 7));
+  await A.until(`return !!document.querySelector('#plGrid .pday')`); await A.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await A.click(`.pday[data-day="${DAY}"] .dn`);
   check(await A.until(`return !!document.querySelector('#plRecs a[href="/opnames?dag=${DAY}"]')`), 'planner day: recordings section with an add link');
   await A.click(`#plRecs a[href="/opnames?dag=${DAY}"]`);
@@ -130,6 +131,7 @@ try {
   check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.rbar .pri')?.dataset.a==='edit'&&!m.querySelector('#rChaps')&&!m.querySelector('[data-a=cplay],[data-a=fav],[data-a=ckeep],[data-a=cloop]')&&m.querySelector('.reds')`),
     'the source\'s listening view is minimal: Bewerken first, a summary, no list of per-song buttons');
   await B.go('/planner/' + DAY.slice(0, 7));
+  await B.until(`return !!document.querySelector('#plGrid .pday')`); await B.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   await B.until(`return document.querySelector('#plRecs a.add')`);
   check(!(await B.ev(`return !!document.querySelector('#plRecs a[href="/opnames/${id}"]')`)), 'own round: not on the planner day of others');
@@ -372,6 +374,7 @@ try {
   check(await B.until(`return /gedeelde ruimte/.test(document.getElementById('toast').textContent)`), 'Delen met andere band: offered on a take (no shared space yet)');
   // Planner day: one row for the sessie.
   await B.go('/planner/' + DAY.slice(0, 7));
+  await B.until(`return !!document.querySelector('#plGrid .pday')`); await B.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   check(await B.until(`return document.querySelector('#plRecs a[href="/opnames/sessie/n${DAY}_avond_${ev.id}?groep=${batch}"]')&&!document.querySelector('#plRecs a.rday[href="/opnames/${take.id}"]')`), 'planner day: the sessie as one row');
   check(await B.until(`return document.querySelector('#plRecs .rdaytakes a[href="/opnames/${take.id}"] .tname')?.textContent==='Tweede nummer'`), 'planner day: the sessie lists its takes by name');
@@ -482,6 +485,7 @@ try {
   check(shared, 'shared with the band (and published)');
   check(await B.until(`return !document.getElementById('recBadge').hidden&&document.getElementById('recBadge').textContent==='1'`, 8000), 'the band gets the unread badge at once');
   await B.go('/planner/' + DAY.slice(0, 7));
+  await B.until(`return !!document.querySelector('#plGrid .pday')`); await B.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   check(await B.until(`return document.querySelector('.pday[data-day="${DAY}"] .prec.new')`), 'planner grid: the day is marked with a new recording');
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   check(await B.until(`return document.querySelector('#plRecs a.rday.new[href="/opnames/${id}"] .rbadge.new')`), 'planner day: the recording, marked new');

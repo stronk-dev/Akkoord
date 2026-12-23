@@ -26,7 +26,7 @@ import { readyLink, type Readiness } from './bandoverzicht.ts';
 import { eventPath } from './destinations.ts';
 import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
-import { beginTile, bindBegin, type BeginList } from './beginhier.ts';
+import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -130,11 +130,21 @@ interface Money { slug: string; band: string; balance: number; day: string; even
 /** Vandaag only counts and points (I09): one line per question, each to its one home. Kom je? opens
  *  the day sheet over Vandaag; Net geweest the evening's page; Geld the band's Geld. */
 const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+/** The date Straks's Kom je? line asks (the first commitment that waits for your answer). */
+export const straksAsk = (next: Commitment[]) => next.find(e => e.waits && !e.source && e.tier !== 'aanhang');
 export function straksPointers(next: Commitment[], night?: Night, money?: Money): string {
   const lines: string[] = [];
-  const ask = next.find(e => e.waits && !e.source && e.tier !== 'aanhang');
-  if (ask) lines.push(`<button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog">
-    <b>${tr('agenda.answerLink')}</b> <span>${esc([dayText(ask.day), capital(commitmentLabel(ask)) + (ask.start ? ' ' + ask.start : '')].join(' · '))}</span>${icon('right')}</button>`);
+  const ask = straksAsk(next);
+  // Kom je?: the line opens the day sheet (Misschien, who comes); Kan and Kan niet answer in place,
+  // as the push does (leader 23 Dec, S49). Left out on a read-only band.
+  const label = ask ? [dayText(ask.day), capital(commitmentLabel(ask)) + (ask.start ? ' ' + ask.start : '')].join(' · ') : '';
+  const ans = ask && ask.part && !readOnly(ask.slug, ask.readonly) ? `<span class="tkans" role="group" aria-label="${esc(tr('agenda.answerLink') + ' ' + label)}">${([['kan', 'agenda.can', ' pri'], ['niet', 'agenda.cannot', '']] as const).map(([a, k, c]) =>
+    `<button type="button" class="sm${c}" data-kom-ans="${a}" data-day="${esc(ask.day)}" data-part="${esc(ask.part)}" data-slug="${esc(ask.slug)}">${esc(tr(k))}</button>`).join('')}</span>` : '';
+  // The date is the tile's own (Straks names it above): on a phone the line keeps only Kom je? and the
+  // two buttons on one row, so a live stream below still shows on the first screen.
+  const same = !!ask && next[0]?.id === ask.id && next[0]?.slug === ask.slug;
+  if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}${ans && same ? ' same' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog">
+    <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}</div>`);
   if (night) {
     const what = [night.takes ? tn('onehome.takes', night.takes) : night.recordings ? tn('onehome.recordings', night.recordings) : '',
       night.photos ? tn('onehome.photos', night.photos) : '', night.videos ? tn('onehome.videosN', night.videos) : ''].filter(Boolean).join(' · ');
@@ -221,9 +231,11 @@ export function ribbon(days: Day[], bands: { slug: string; name: string }[], now
     cells += `<li class="rd${i === 0 ? ' today' : ''}${we ? ' we' : ''}${i >= 7 ? ' far' : ''}"${evs.length ? '' : ` aria-label="${esc(long.format(d))}: ${tr('firstday.none')}"`}><span class="wd"><span class="wl">${esc(when)}</span><span class="ws" aria-hidden="true">${esc(short)}</span></span><b class="dn">${d.getDate()}</b>${items}</li>`;
   }
   const soon = days.filter(e => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return n >= 0 && n < 7 }).slice(0, 2);
-  const say = (e: Commitment) => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return `<b>${n === 0 ? tr('firstday.today') : n === 1 ? tr('firstday.tomorrow') : esc(wd.format(new Date(e.day + 'T12:00')).replace('.', ''))}</b> ${esc(dayLabel(e).toLowerCase())}${multi ? ' · ' + esc(e.band) : ''}` };
+  // When and where (S49): the day, the kind and time, then the place, and the band with more than one.
+  // Each date on its own line: a line break never splits one date, and no separator dangles.
+  const say = (e: Commitment) => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return `<span class="rn"><b>${n === 0 ? tr('firstday.today') : n === 1 ? tr('firstday.tomorrow') : esc(wd.format(new Date(e.day + 'T12:00')).replace('.', ''))}</b> ${esc([dayLabel(e).toLowerCase(), e.place, multi ? e.band : ''].filter(Boolean).join(' · '))}</span>` };
   return `<nav class="tribbon" id="jdRibbon" aria-label="${esc(tr('firstday.days'))}"><ol>${cells}</ol></nav>
-    <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join(' · ') : tr('firstday.emptyWeek')}</p>`;
+    <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join('') : tr('firstday.emptyWeek')}</p>`;
 }
 
 /** Ribbon words show only where they fit whole: never cut, never broken. */
@@ -293,7 +305,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     }
     // Begin hier (startbegin.go): a newcomer's first jobs as steps of the loop, or a new band's set-up.
     // Begin hier per role (startbegin.go, beginhier.ts): the band's list; an organiser's evening; no band.
-    case 'begin': return beginTile(d as BeginList, attrs, s.bands.length > 1);
+    case 'begin': return beginTile(onceOnVandaag(d as BeginList, s), attrs, s.bands.length > 1);
     case 'begin_host': case 'begin_noband': return beginTile(d as BeginList, attrs);
     case 'decide': return L('jdDecide', tr('firstday.decide'), bandGroups(d.rows as Todo[]));
     case 'todo': return L('jdTodo', tr('firstday.todo'), todoGroups(d.rows as Todo[], band()));
@@ -371,6 +383,16 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'jubilee': return T({ id: 'wJubileum', title: tr('agenda.today'), value: d.text, lines: [d.line], href: `/b/${d.slug}/band`, band: true });
   }
   return '';
+}
+
+/** A date is asked once on Vandaag (leader 23 Dec, S49): while Straks's Kom je? line asks the
+ *  same date, Begin hier leaves its Zeg of je komt row out (and out of its count). */
+export function onceOnVandaag(d: BeginList, s: Pick<Start, 'widgets'>): BeginList {
+  const st = s.widgets?.find(w => w.id === 'straks'), ask = st ? straksAsk((st.data?.next ?? []) as Commitment[]) : undefined;
+  if (!ask) return d;
+  const same = (r: BeginList['rows'][number]) => r.kind === 'begin_planner' && !r.done && (!d.slug || d.slug === ask.slug) && new RegExp(`[?&]event=${ask.id}(?:&|$)`).test(r.href);
+  const rows = d.rows.filter(r => !same(r));
+  return rows.length === d.rows.length ? d : { ...d, rows, total: d.total - 1, open: d.open - 1 };
 }
 
 /** Beslissen: one group per band, the tab's band first. */
@@ -664,6 +686,7 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     if (slug === band()) void import('./planner.ts').then(m => m.openKomSheet(id, day));
     else switchTo(slug, eventPath(day, id));
   });
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-kom-ans]').forEach(b => b.onclick = () => void answerKom(b.dataset.slug!, b, b.dataset.komAns!, () => void showToday()));
   bindBegin(root, () => void showToday());
   // Votes: Ja / Nee in place, with the thread's own vote call.
   root.querySelectorAll<HTMLElement>('.trow[data-vote]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-v]').forEach(b => b.onclick = async () => {

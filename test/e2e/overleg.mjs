@@ -217,7 +217,7 @@ try {
   check(made && made.status === 'suggestie' && made.artist === 'De Rups', 'add: the proposal is a song on Suggestie, and it opens', made);
   check(await B.until(`const c=document.querySelector('#sKiezen .kzcard');return !!c&&!!c.querySelector('[data-kz=listen]')&&c.querySelectorAll('[data-kz-vote]').length===3&&c.querySelector('[data-kz=listen]').compareDocumentPosition(c.querySelector('[data-kz-vote]'))&Node.DOCUMENT_POSITION_FOLLOWING`), 'add: the song page shows Luisteren before the reactions');
   await B.click('#sKiezen [data-kz-vote=ja]');
-  check(await B.until(`const w=document.querySelector('#sKiezen .tkbarw')?.textContent.replace(/\\s+/g,' ');return /Ja 1/.test(w)&&!document.querySelector('#sKiezen [data-kz=apply]')`), 'add: 1 of 2, nothing to apply yet');
+  check(await B.until(`const w=document.querySelector('#sKiezen .tkbarw')?.textContent.replace(/\\s+/g,' ');return /Ja 1/.test(w)&&/Nog niet 1/.test(w)&&!!document.querySelector('#sKiezen [data-kz=apply]')&&document.querySelectorAll('#sKiezen [data-kz-vote]').length===3`), 'add: 1 of 2 said ja and silence counts nothing, so it can be applied while the other may still vote');
   await A.send('Page.bringToFront');
   check(await A.until(`return [...document.querySelectorAll('#bTalk .tkrow')].some(r=>r.textContent.includes('Vlinder'))`), 'live: the proposal is listed for A');
   await A.go('/overleg/inbox');

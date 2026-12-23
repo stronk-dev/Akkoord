@@ -185,6 +185,9 @@ type MyEvent struct {
 	// Waits: the event needs the lid's or invaller's answer (askOpen, the
 	// one rule; Straks says "nog jouw antwoord" and opens the day sheet).
 	Waits bool `json:"waits,omitempty"`
+	// ReadOnly: that band takes no changes now (set by the start page for a
+	// date that waits): Straks's Kom je? draws no Kan / Kan niet (S49).
+	ReadOnly bool `json:"readonly,omitempty"`
 }
 
 func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to, today string) ([]MyEvent, error) {

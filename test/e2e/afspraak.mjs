@@ -24,7 +24,7 @@ const agendaFits = async (p, view, last, name, mustScroll = true) => {
       v.scrollTop=0;
       const vr=v.getBoundingClientRect(),mr=main.getBoundingClientRect(),tall=wrap.scrollHeight>v.clientHeight+1;
       v.scrollTop=v.scrollHeight;await new Promise(r=>setTimeout(r,150));
-      const scrolled=v.scrollTop>0,l=document.querySelector('${last}')?.getBoundingClientRect(),r=v.getBoundingClientRect();
+      const scrolled=v.scrollTop>0,l=[...document.querySelectorAll('${last}')].map(e=>e.getBoundingClientRect()).sort((a,b)=>b.bottom-a.bottom)[0],r=v.getBoundingClientRect();
       const floor=Math.min(r.bottom,innerWidth<=700?document.querySelector('nav.rail').getBoundingClientRect().top:innerHeight);
       const seen=!!l&&l.height>0&&l.top>=r.top-1&&l.bottom<=floor+1;
       v.scrollTop=0;
@@ -301,7 +301,8 @@ try {
   await agendaFits(B, '#vAgenda', '#agList > li:last-child', 'Komend');
   await B.go('/planner');
   await B.until(`return !!document.querySelector('#plGrid .pday')&&!!document.querySelector('#plLegend').childElementCount`);
-  await agendaFits(B, '#vPlan', '#plLegend', 'Maand');
+  // G24: the list follows the month (under it, or beside it from 1180 px): the lower of the two ends the view.
+  await agendaFits(B, '#vPlan', '#plLegend, #plList > :last-child', 'Maand');
   // A tall screen: the weeks take the height, without a gap below the month.
   await B.size(1440, 1400);
   await sleep(250);

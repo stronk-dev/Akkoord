@@ -70,7 +70,8 @@ async function phoneDay(L, w, h) {
   const lars = (await call(L, 'GET', '/api/me')).j.id;
   const mine = () => L.ev(`return (await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.find(a=>a.member===${lars}&&a.part==='avond')?.answer??''`);
   await L.click('#inspB .plkom [data-ans=kan]');
-  check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'`) && await mine() === 'kan', `phone ${w}: Kan in one tap`);
+  // The button flips before the save lands: wait for the planner to agree (as below).
+  check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'&&(await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.find(a=>a.member===${lars}&&a.part==='avond')?.answer==='kan'`), `phone ${w}: Kan in one tap`, await mine());
   await L.click('#inspB .plkom [data-ans=kan]');
   // The button flips before the save lands: wait for the planner to agree.
   check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='false'&&(await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.every(a=>!(a.member===${lars}&&a.part==='avond'&&a.answer))`), `phone ${w}: Kan again clears the answer`, await mine());
@@ -113,28 +114,29 @@ try {
   await Kp.go(`/b/${K}/planner/${MONTH}`);
   await openDay(Kp, DAY);
   check(await who(Kp, 'geen').then(t => t.includes('Sanne')) && !(await Kp.ev(`return !!document.querySelector('#inspB .plauto')`)), 'De Kraaien: a proposal elsewhere changes nothing');
-  check(await Kp.ev(`return document.getElementById('plAsk')?.hidden===true`), 'De Kraaien: no "Nog jouw antwoord" line without a question there');
+  check(await Kp.ev(`return !document.querySelector('#plList .plrow.asks.isev')`), 'De Kraaien: no appointment row asks for an answer without a question there');
 
-  // ---------- Nog jouw antwoord (U74): the days that still ask me ----------
-  // Sanne opens De Wolven's planner: one line names the proposal's day; a tap
-  // opens the day on the part that asks; answering clears the line.
+  // ---------- the row that asks me (G24, was U74's line) ----------
+  // Sanne opens De Wolven's planner: under Afspraken the proposal's row is
+  // outlined and says Kom je?; she answers right there, with Ongedaan maken;
+  // the date opens the day sheet on Kom je?.
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await S.size(w, h);
     await S.go(`/b/${W}/planner/${MONTH}`);
-    const line = await S.until(`const a=document.getElementById('plAsk');return a&&!a.hidden&&a.textContent.includes('Nog jouw antwoord')&&[...a.querySelectorAll('[data-askday]')].map(b=>b.dataset.askday+'='+b.textContent.trim()).join('|')`);
-    check(line === `${DAY}=zo 14 mrt`, `${w}: "Nog jouw antwoord: zo 14 mrt" on top of the planner`, line);
-    check(await S.ev(`const r=document.querySelector('#plAsk [data-askday]').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), `${w}: the line is in view without scrolling`);
-    await S.click(`#plAsk [data-askday="${DAY}"]`);
-    // The answer is Kom je? on top of the day sheet, at every width (U87, U99a).
+    const row = `#plList .plrow[data-day="${DAY}"][data-part=avond]`;
+    const r = await S.until(`const r=document.querySelector('${row}');return r&&r.classList.contains('asks')&&r.classList.contains('isev')&&{ask:r.querySelector('.plask2')?.textContent.trim(),head:r.querySelector('.plrh').textContent.replace(/\\s+/g,' ').trim()}`);
+    check(r && r.ask.includes('Kom je?') && /zo 14 mrt · avond/.test(r.head) && /Optreden 21:00 · voorstel/.test(r.head), `${w}: Afspraken: zo 14 mrt · avond, the proposal, Kom je? on the outlined row`, r);
+    await S.ev(`document.querySelector('${row}').scrollIntoView({block:'center'})`); await sleep(200);
+    await S.click(`${row} .plans [data-ans=kan]`);
+    check(await S.until(`const r=document.querySelector('${row}');return r&&!r.classList.contains('asks')&&r.querySelector('[data-ans=kan]').getAttribute('aria-pressed')==='true'`), `${w}: Kan in the row; the row no longer asks`);
+    check(await S.until(`const t=document.getElementById('toast');return !t.hidden&&[...t.querySelectorAll('button')].some(b=>/Ongedaan/.test(b.textContent))`), `${w}: the answer offers Ongedaan maken`);
+    await S.click(`${row} .plans [data-ans=kan]`); // the same answer again clears it
+    check(await S.until(`return document.querySelector('${row}')?.classList.contains('asks')`), `${w}: clearing the answer makes the row ask again`);
+    await S.click(`${row} [data-a=day]`);
     const ans = '#inspB .plkom[data-part=avond]';
-    check(await S.until(`return document.activeElement?.matches('${ans}')&&document.getElementById('inspT').textContent.includes('14')`), `${w}: one tap opens 14 March on the avond that asks`, await S.ev(`return document.activeElement?.className`));
-    check(await S.ev(`const b=document.querySelector('${ans} [data-ans=kan]');const r=b.getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=innerHeight`), `${w}: the answer buttons are in view`);
-    await S.click(`${ans} [data-ans=kan]`);
-    check(await S.until(`return document.getElementById('plAsk').hidden`), `${w}: answering clears the line`);
-    if (w > 700) check(await S.ev(`return getComputedStyle(document.querySelector('#inspB .plpart[data-part=avond] .plmine')).display==='none'`), `${w}: the part's own answer row gives way to Kom je? (one place to answer)`);
-    await S.click(`${ans} [data-ans=kan]`); // Kom je?: the same answer again clears it
-    check(await S.until(`return !document.getElementById('plAsk').hidden`), `${w}: clearing the answer brings the day back`);
-    if (SHOTS) await S.shot(`${SHOTS}/u74-ask-${w}.png`);
+    check(await S.until(`return !!document.querySelector('${ans} [data-ans=kan]')&&document.getElementById('inspT').textContent.includes('14')`), `${w}: the date opens 14 March with Kom je? on top`);
+    if (SHOTS) await S.shot(`${SHOTS}/g24-ask-${w}.png`);
+    await S.ev(`document.getElementById('inspX').click()`);
   }
   await S.size(1280, 800);
 
@@ -172,7 +174,7 @@ try {
 
   // ---------- Sanne's own view, and the override ----------
   await S.go(`/b/${K}/planner/${MONTH}`);
-  check(await S.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond] .me')?.classList.contains('auto')`), 'Sanne: her answer in the grid is marked automatic');
+  check(await S.until(`const f=[...document.querySelectorAll('#plList .plrow[data-day="${DAY}"][data-part=avond] .plf')].find(x=>x.textContent.includes('Jij'));return !!f&&f.classList.contains('isauto')&&f.classList.contains('f-niet')`), 'Sanne: her face in the list is marked automatic, kan niet');
   await openDay(S, DAY);
   check(await S.until(`return document.querySelector('#inspB .plpart[data-part=avond] .plautome')?.textContent.includes('Automatisch ingevuld')`), 'Sanne: "Automatisch ingevuld: Bezet bij De Wolven"');
   if (SHOTS) { await S.size(1366, 860); await S.shot(`${SHOTS}/avail-sanne.png`) }
@@ -260,7 +262,7 @@ try {
   const cell = (day, part = 'avond') => `.pday[data-day="${day}"] .pp[data-part=${part}]`;
   await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
   {
-    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.classList.contains('quiet')&&!c.querySelector('.cnt')&&!c.querySelector('.me').innerHTML`), 'planner: a part nobody answered is quiet (no 0/2, no empty circle)', await Kp.ev(`return document.querySelector('${cell(quietDay)}')?.outerHTML`));
+    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.classList.contains('quiet')&&!c.querySelector('.cnt')&&!c.querySelector('.plcf')`), 'planner: a part nobody answered is quiet (no 0/2, no faces)', await Kp.ev(`return document.querySelector('${cell(quietDay)}')?.outerHTML`));
     // G23: a stray click or key on a day part never changes an answer; it opens the day.
     await Kp.size(1280, 800); await sleep(300);
     const mineOn = async () => JSON.stringify((await call(Kp, 'GET', `/api/b/${K}/planner?from=${quietDay}&to=${quietDay}`)).j.availability);
@@ -288,76 +290,18 @@ try {
     await press(Kp, 'ArrowDown');
     check(await Kp.until(`const t=document.querySelector('${cell(weekOn, 'middag')}');return !t||document.activeElement===t`), 'planner: arrow down from an avond goes to the next week\'s middag');
   }
-  // ---------- G23: the week view, large targets, Ongedaan maken ----------
+  // ---------- G24: Week is gone; an old Week link opens Maand on that week ----------
   {
-    const monOf = d => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return iso(x) };
-    const mon = monOf(quietDay), nextMon = (() => { const x = new Date(mon + 'T12:00'); x.setDate(x.getDate() + 7); return iso(x) })();
-    const avail = async () => JSON.stringify((await call(Kp, 'GET', `/api/b/${K}/planner?from=${quietDay}&to=${quietDay}`)).j.availability);
-    for (const [w, h] of [[1440, 900], [390, 844]]) {
-      await Kp.size(w, h); await sleep(300);
-      await Kp.go(`/b/${K}/planner/week/${quietDay}`);
-      const lay = await Kp.until(`const rows=[...document.querySelectorAll('#plGrid.plweekv .plwd')];if(rows.length!==7)return false;const cw=document.documentElement.clientWidth;const btns=[...document.querySelectorAll('#plGrid .plwd:not(.past) .plwans button')];return {days:rows.map(r=>r.dataset.day),tab:document.querySelector('#vPlan [data-agseg=week][aria-selected=true]')?.textContent,btns:btns.length,future:document.querySelectorAll('#plGrid .plwd:not(.past)').length,tall:btns.every(b=>{const r=b.getBoundingClientRect();return r.height>=44&&r.width>=44&&r.right<=cw+1&&r.left>=-1}),wide:document.documentElement.scrollWidth<=cw+1,words:btns.slice(0,3).map(b=>b.textContent.trim())}`);
-      check(lay && lay.days[0] === mon && lay.tab === 'Week', `week ${w}: seven days from Monday ${mon} under the Week tab`, lay);
-      check(lay && lay.btns === lay.future * 2 * 3 && lay.tall && lay.wide, `week ${w}: Kan, Misschien, Kan niet per future day part, each at least 44 px, no sideways scroll`, lay);
-      check(lay && lay.words.join('|') === 'Kan|Misschien|Kan niet', `week ${w}: the buttons say their answer`, lay);
-      // The last day (Sunday) can be scrolled to and tapped.
-      const last = await Kp.ev(`const b=document.querySelector('#plGrid .plwd:last-child .plwdn');b.scrollIntoView({block:'end'});await new Promise(r=>setTimeout(r,150));const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {hit:!!hit&&b.contains(hit),bottom:Math.round(r.bottom),vh:innerHeight}`);
-      check(last.hit, `week ${w}: Sunday is reachable and tappable`, last);
-    }
-    // Answer in the week, then Ongedaan maken (at 390, one hand).
-    const was = await avail();
-    const btn = `#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=avond] [data-ans=niet]`;
-    await Kp.ev(`document.querySelector('${btn}').scrollIntoView({block:'center'})`);
-    await Kp.click(btn);
-    check(await Kp.until(`return document.querySelector('${btn}')?.getAttribute('aria-pressed')==='true'`), 'week: Kan niet is pressed');
-    check(await Kp.until(`const p=await (await fetch('/api/b/${K}/planner?from=${quietDay}&to=${quietDay}')).json();return p.availability.some(a=>a.day==='${quietDay}'&&a.part==='avond'&&a.answer==='niet')`), 'week: the server has kan niet');
-    const t = await Kp.until(`const t=document.getElementById('toast');return !t.hidden&&[...t.querySelectorAll('button')].some(b=>/Ongedaan/.test(b.textContent))&&t.textContent`);
-    check(t && /avond/.test(t) && /kan niet/.test(t), 'week: the toast says the day, avond and kan niet, with Ongedaan maken', t);
-    if (SHOTS) { await sleep(200); await Kp.shot(`${SHOTS}/g23-week-answer-390.png`) }
-    await Kp.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
-    check(await Kp.until(`return document.querySelector('${btn}')?.getAttribute('aria-pressed')==='false'`), 'week: Ongedaan maken releases the button');
-    await sleep(600);
-    check(await avail() === was, 'week: and the server has the old answer again', await avail());
-    // The same button again clears it.
-    await Kp.click(btn); await Kp.until(`return document.querySelector('${btn}')?.getAttribute('aria-pressed')==='true'`);
-    await Kp.click(btn);
-    check(await Kp.until(`return document.querySelector('${btn}')?.getAttribute('aria-pressed')==='false'&&!document.querySelector('#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=avond] .plwans .on')`), 'week: the pressed answer again clears it');
-    // The date opens the day sheet.
-    await Kp.click(`#plGrid .plwd[data-day="${quietDay}"] .plwdn`);
-    check(await Kp.until(`return !!document.querySelector('#inspB .plpart[data-part=avond]')&&document.querySelector('#plGrid .plwd.sel')?.dataset.day==='${quietDay}'`), 'week: the date opens the day sheet');
-    await Kp.ev(`document.getElementById('inspX').click()`);
-    // Next week, and back to this week.
-    await Kp.click('#plHead [data-a=next]');
-    check(await Kp.until(`return document.querySelector('#plGrid .plwd')?.dataset.day==='${nextMon}'&&location.pathname.endsWith('/planner/week/${nextMon}')`), 'week: › shows the next week');
-    // Filling in for a bandmate in the week (I21 path 3): what Sanne said in the chat, on an open afternoon.
-    await Kp.size(390, 844); await sleep(200);
     await Kp.go(`/b/${K}/planner/week/${quietDay}`);
-    await Kp.until(`return !!document.querySelector('#plGrid .plwfor select')`);
-    const sanneId = await Kp.ev(`return +[...document.querySelectorAll('#plGrid .plwfor select option')].find(o=>o.textContent==='Sanne')?.value||0`);
-    check(sanneId > 0, 'week: Invullen voor lists Sanne');
-    await Kp.ev(`const s=document.querySelector('#plGrid .plwfor select');s.value='${sanneId}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
-    check(await Kp.until(`return document.querySelector('#plGrid .plwfor.on')?.textContent.includes('Je vult in voor Sanne')`), 'week: the strip says whose week it is');
-    const mid = `#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=middag] [data-ans=kan]`;
-    await Kp.ev(`document.querySelector('${mid}').scrollIntoView({block:'center'})`);
-    await Kp.click(mid);
-    const forSanne = await Kp.until(`const p=await (await fetch('/api/b/${K}/planner?from=${quietDay}&to=${quietDay}')).json();const a=p.availability.find(a=>a.member===${sanneId}&&a.part==='middag');return a&&a.answer==='kan'&&a.by>0&&a`);
-    check(forSanne, 'week: Kan for Sanne is saved as said via Kees, on a day part without an appointment', forSanne);
-    check(await Kp.until(`return document.querySelector('#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=middag] .plwvia')?.textContent.includes('via')`), 'week: the row shows via');
-    check(await Kp.until(`const t=document.getElementById('toast');return !t.hidden&&/Sanne/.test(t.textContent)&&[...t.querySelectorAll('button')].some(b=>/Ongedaan/.test(b.textContent))`), 'week: the toast names Sanne, with Ongedaan maken');
-    await Kp.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
-    check(await Kp.until(`const p=await (await fetch('/api/b/${K}/planner?from=${quietDay}&to=${quietDay}')).json();return !p.availability.some(a=>a.member===${sanneId}&&a.part==='middag')`), 'week: Ongedaan maken takes Sanne\'s answer back');
-    if (SHOTS) { await Kp.click(mid); await sleep(500); await Kp.ev(`document.querySelector('#plGrid .plwfor').scrollIntoView({block:'start'})`); await sleep(200); await Kp.shot(`${SHOTS}/g23-week-forwho-390.png`); await call(Kp, 'PUT', `/api/b/${K}/planner/availability`, { day: quietDay, part: 'middag', answer: null, for: sanneId }) }
-    await Kp.click('#plGrid .plwfor [data-a=forme]');
-    check(await Kp.until(`return !document.querySelector('#plGrid .plwfor.on')&&!!document.querySelector('#plGrid .plwfor select')`), 'week: Klaar returns to my own week');
+    const at = await Kp.until(`return location.pathname.endsWith('/planner/${quietDay.slice(0, 7)}')&&document.querySelector('#vPlan [aria-selected=true]')?.dataset.agseg`);
+    check(at === 'maand', 'an old /planner/week link opens Maand of that month', at);
+    check(await Kp.ev(`return !document.querySelector('[data-agseg=week]')&&[...document.querySelectorAll('#vPlan .agseg a')].map(a=>a.textContent).slice(0,3).join('|')`) === 'Komend|Maand|Geweest', 'the Agenda tabs: Komend · Maand · Geweest, no Week');
     if (SHOTS) {
       for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
         await Kp.size(w, h); await Kp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-        await Kp.go(`/b/${K}/planner/week/${quietDay}`); await Kp.until(`return document.querySelectorAll('#plGrid .plwd').length===7`); await sleep(400);
-        await Kp.shot(`${SHOTS}/g23-week-${w}-${theme}.png`);
-        if (w === 390) { await Kp.ev(`document.querySelector('#plGrid .plwd:last-child').scrollIntoView({block:'end'})`); await sleep(200); await Kp.shot(`${SHOTS}/g23-week-${w}-${theme}-end.png`) }
         await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`); await Kp.until(`return !!document.querySelector('${cell(quietDay)}')`); await sleep(300);
         await Kp.click(cell(quietDay)); await Kp.until(`return !!document.querySelector('#inspB .plpart')`); await sleep(300);
-        await Kp.shot(`${SHOTS}/g23-maand-click-${w}-${theme}.png`);
+        await Kp.shot(`${SHOTS}/g24-maand-click-${w}-${theme}.png`);
       }
       await Kp.send('Emulation.setEmulatedMedia', { features: [] });
     }
@@ -390,14 +334,16 @@ try {
   await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
   await openDay(Kp, quietDay);
   check(await Kp.until(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-geen')?.nextElementSibling;return dd&&dd.querySelector('.plfaces')?.textContent.includes('Sanne')`), 'day panel: who has not answered as one face row', await who(Kp, 'geen'));
-  // G23: the week says who has not answered on the rehearsal; a name fills in for them.
-  await Kp.go(`/b/${K}/planner/week/${quietDay}`);
-  const openLine = await Kp.until(`const l=document.querySelector('#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=avond] .plwopen');return l&&l.textContent`);
-  check(openLine && openLine.includes('Nog geen antwoord') && openLine.includes('Sanne'), 'week: Nog geen antwoord: Sanne on the rehearsal', openLine);
-  await Kp.click(`#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=avond] .plwopen [data-forwho]`);
-  check(await Kp.until(`return document.querySelector('#plGrid .plwfor.on')?.textContent.includes('Sanne')`), 'week: the name switches to filling in for Sanne');
-  await Kp.click('#plGrid .plwfor [data-a=forme]');
-  await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
+  // G24: the rehearsal's row under Afspraken shows Sanne's face, "nog niet"; her face fills in for her or reminds.
+  await Kp.ev(`document.getElementById('inspX').click()`);
+  const sRow = `#plList .plrow[data-day="${quietDay}"][data-part=avond]`;
+  const sFace = await Kp.until(`const f=[...document.querySelectorAll('${sRow} .plf')].find(x=>x.textContent.includes('Sanne'));return f&&{tag:f.tagName,cls:f.className,text:f.textContent}`);
+  check(sFace && sFace.tag === 'BUTTON' && sFace.cls.includes('f-geen') && sFace.text.includes('nog niet'), 'list: on the rehearsal Sanne\'s face says nog niet, and is a button', sFace);
+  await Kp.ev(`[...document.querySelectorAll('${sRow} .plf')].find(x=>x.textContent.includes('Sanne')).click()`);
+  const fm = await Kp.until(`const m=document.querySelector('.pop.ctx');return m&&{items:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())}`);
+  check(fm && fm.items.some(i => i.startsWith('Invullen voor Sanne')) && fm.items.some(i => i.startsWith('Herinner')), 'list: her face offers Invullen voor Sanne and Herinner', fm);
+  await Kp.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await Kp.until(`return !document.querySelector('.pop.ctx')`);
   await openDay(Kp, quietDay);
   check(await Kp.until(`const w=document.querySelector('#inspB .plpart[data-part=avond] .plev .plwait');return w&&w.textContent.includes('1 heeft nog niet geantwoord')&&!!w.querySelector('[data-remind]')`), 'event card: "1 heeft nog niet geantwoord" with Herinner, beside the roles', await Kp.ev(`return document.querySelector('#inspB .plev .plwait')?.textContent`));
 

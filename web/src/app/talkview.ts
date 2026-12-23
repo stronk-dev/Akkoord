@@ -1,4 +1,5 @@
 import { lastAttachText } from './convattach.ts';
+import { bandReadonly } from './bandgate.ts';
 import { serverProblem } from './serverproblem.ts';
 import { helpDetails } from './help.ts';
 import { t as uiText, uiAttribute, uiTable, tn } from './i18n.ts';
@@ -274,7 +275,7 @@ async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
   // + is the one door at every width (S48, U93): the thing first (E70), a
   // bandmate, then a space with another band (R15, rare); the list starts high.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2><span class="sp"></span><span class="tkallread"></span>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}" data-tip="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2><span class="sp"></span><span class="tkallread"></span>${full() ? `<button type="button" class="sm tkadd caret" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}" data-tip="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
@@ -293,6 +294,8 @@ async function showInbox(main: HTMLElement) {
     if (!add.isConnected) return;
     // E70: talk at the thing first; a private message and a space after it.
     const thing: CtxItem = { label: tr('talk.aboutThing'), icon: 'chat', run: () => void startTopic() };
+    // A read-only band still talks (S47): + then offers only the bandmates, no topic, channel or space.
+    if (bandReadonly()) { if (mates.length) menu(add, mates, tr('talk.inbox'), 'end', { sheet: true }); return }
     menu(add, [thing, '-', ...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('talk.inbox'), 'end', { sheet: true });
   };
   const box = main.querySelector<HTMLElement>('#talkIndex')!;
@@ -1150,7 +1153,7 @@ export function initTalk() {
     const items = contextLink(row, tr('context.openChat'), 'chat');
     const id = /\/overleg\/(\d+)$/.exec(row.pathname)?.[1];
     const channel = id && byChannel(+id);
-    if (channel && !channel.archived_at) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
+    if (channel && !channel.archived_at && !bandReadonly()) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
     return items;
   }, () => tr('context.chat'), { sheet: true, pressWhen: t => !!t.closest(link) });
   onCounts(c => {

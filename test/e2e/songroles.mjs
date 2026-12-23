@@ -190,7 +190,13 @@ try{
   check(!now.parts.some(p=>['bas','drums'].includes(p.label)&&p.source==='lineup')&&now.parts.some(p=>p.label==='solo')&&now.parts.some(p=>p.label==='zang'),'only usual parts filled automatically');
   check((await night(first)).parts.some(p=>p.label==='bas'&&p.players.length===1&&p.players[0].id===pim),'changing profile preserves explicit evening choices');
   await a.go('/planner/2030-07');
-  check(await a.until(`return !!document.querySelector('.plmyroles')?.textContent.includes('solo')&&!document.querySelector('.plmyroles')?.textContent.includes('drums')`),'planner counts only usual roles');
+  // G24: the planner's filter counts a role as covered when anyone who plays it can, so its Gedekt
+  // chips offer occasional roles too (drums); Compleet still follows the usual line-up (above).
+  await a.until(`return !!document.querySelector('#plHead [data-a=filter]')`);
+  await a.click('#plHead [data-a=filter]');
+  const chips=await a.until(`const c=[...document.querySelectorAll('#plFilter [data-frole]')].map(b=>b.dataset.frole);return c.length&&c`);
+  check(chips&&chips.includes('solo')&&chips.includes('drums'),'planner filter offers usual and occasional roles',chips);
+  await a.click('#plFilter [data-a=fdone]');
   migratedVoices(db,pim);
   const legacy=async title=>(await call(a,'POST','/api/songs',{body:'Title: '+title+'\n\n[Intro]\nC F'})).j.id;
   const oneSong=await legacy('Duinpad'),otherSong=await legacy('Kraanvogel');
