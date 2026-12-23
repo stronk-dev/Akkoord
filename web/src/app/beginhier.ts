@@ -6,7 +6,7 @@
 // a row when the tour (F10) or the place's own Hoe werkt dit? (F17) is there,
 // and Niet meer tonen in the tile's ⋯ menu, with Ongedaan maken. Hulp shows
 // what was hidden (beginHidden) and brings it back.
-import { api, band, esc, menu, undoToast, toast } from './core.ts';
+import { api, band as tabBand, esc, menu, undoToast, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { t, tn } from './i18n.ts';
 import { dayText, eventName } from './firstday.ts';
@@ -129,7 +129,7 @@ export function bindBegin(root: ParentNode, redraw: () => void) {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
       const id = +a.dataset.kom!, day = a.dataset.day!;
-      if (!slug || slug === band()) void import('./planner.ts').then(m => m.openKomSheet(id, day));
+      if (!slug || slug === tabBand()) void import('./planner.ts').then(m => m.openKomSheet(id, day));
       else void import('./bands.ts').then(m => m.switchTo(slug, a.getAttribute('href')!));
     });
     const more = box.querySelector<HTMLButtonElement>('[data-begin-menu]');

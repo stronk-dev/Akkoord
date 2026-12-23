@@ -312,10 +312,10 @@ try {
       // 21.1 · Server inrichten: the ring on its head and the Basis card, not on the Uitbreidingen below.
       if (i === 0) check(await O.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect();
         const basis=document.querySelector('#admSetup [data-journey=basis]')?.getBoundingClientRect(),ext=document.querySelector('#admSetup [data-extensions]')?.getBoundingClientRect();
-        const head=document.querySelector('#admSetup > details > summary')?.getBoundingClientRect();
-        // 1440: the whole Basis card inside the ring; 390 (the card is taller than the room): the ring on the head and the Basis card, from the head down.
-        return !!basis&&!!head&&(${w > 700}?basis.left>=a.left-1&&basis.right<=a.right+1&&basis.top>=a.top-1&&basis.bottom<=a.bottom+1:a.top<=head.bottom&&a.top>=head.top-12&&a.bottom<=basis.bottom+12)&&(!ext||ext.top>=a.bottom-1)`, 6000),
-        `${w} 21.1: the ring around Server inrichten’s head and Basis card, not on the Uitbreidingen`, await O.ev(`const f=e=>{const r=e?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)};return {ring:f(document.querySelector('#appTour .tourRing')),basis:f(document.querySelector('#admSetup [data-journey=basis]')),ext:f(document.querySelector('#admSetup [data-extensions]'))}`));
+        const head=document.querySelector('#admSetup > details > summary')?.getBoundingClientRect(),row=document.querySelector('#admSetup [data-journey=basis] .admrow')?.getBoundingClientRect();
+        // The ring on Server inrichten's head and the Basis card's own head ("3 van 5"), from the head down; never on the Uitbreidingen.
+        return !!basis&&!!head&&!!row&&a.top<=head.top+1&&a.top>=head.top-12&&row.left>=a.left-1&&row.right<=a.right+1&&row.bottom<=a.bottom+1&&a.bottom<=basis.bottom+12&&(!ext||ext.top>=a.bottom-1)`, 6000),
+        `${w} 21.1: the ring on Server inrichten’s head and its Basis card (3 van 5), not on the Uitbreidingen`, await O.ev(`const f=e=>{const r=e?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)};return {ring:f(document.querySelector('#appTour .tourRing')),basis:f(document.querySelector('#admSetup [data-journey=basis]')),ext:f(document.querySelector('#admSetup [data-extensions]'))}`));
       if (i === 0 || i === 1) await shot(O, `srv-${w}-${i + 1}`);
       await next(O);
     }
