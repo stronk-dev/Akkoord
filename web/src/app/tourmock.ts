@@ -165,9 +165,12 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
     if (!empty) {
       if (served.has(key)) becameReal(key);
       // The band's own dates, set or takes: no example songs beside them either (quietly, F22).
-      if (autoSongs && SONG_REFS.has(n) && !real.has('songs')) {
-        real.add('songs');
-        if (served.delete('songs')) dispatchEvent(new CustomEvent('akkoord-tour-real', { detail: { need: 'songs', place: 'songs' } }));
+      if (autoSongs && SONG_REFS.has(n) && needs.has('songs')) {
+        needs.delete('songs');
+        if (served.delete('songs')) {
+          dispatchEvent(new CustomEvent('akkoord-tour-real', { detail: { need: 'songs', place: 'songs' } }));
+          if (!exampleShown() && !real.size) document.getElementById('vbStrip')?.remove();
+        }
       }
       return j;
     }
@@ -196,6 +199,8 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
     const empty = !j.records.length && !Object.values(j.counts ?? {}).some(Boolean);
     return take(needs.has('session') ? 'session' : 'fan', empty, () => {
       if (!needs.has('session') || q.get('q')) return j;
+      // A band with songs: only the one loose example take, under Jams en losse stukken.
+      if (looseTake) return { ...j, records: q.get('overview') === 'loose' ? [loose()] : [], counts: { songs: 0, whole: 0, loose: 1 } };
       const by: Record<string, unknown[]> = { songs: m.takes, whole: [m.session], loose: [] };
       return { ...j, records: by[q.get('overview') ?? 'songs'] ?? [], counts: { songs: m.takes.length, whole: 1, loose: 0 } };
     });

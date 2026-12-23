@@ -21,7 +21,7 @@ register({
       // Podium fills the screen; the step's end closes it again.
       try: { anchor: 'set-stage', say: 'tour.set3Try', done: 'tour.set3Done', until: () => !!document.querySelector('#stage:not([hidden])') },
       after: () => { forget(); if (!$('stage').hidden) void import('../songs.ts').then(m => m.closeStage()) } },
-    { anchor: 'samen', route: set, kind: 'kijk', title: 'tour.set4Title', lead: 'tour.set4Lead', text: 'tour.set4Text' },
+    { anchor: 'samen', route: () => pick.set ? set() : '/setlijsten', kind: 'kijk', title: 'tour.set4Title', lead: 'tour.set4Lead', text: 'tour.set4Text' },
     { anchor: 'set-more', route: set, kind: 'kijk', title: 'tour.set5Title', lead: 'tour.set5Lead', text: 'tour.set5Text' },
   ],
   // Nu echt: Nieuwe setlijst, ready to press (pressing it makes the set at once, so the person does).
