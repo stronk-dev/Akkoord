@@ -228,7 +228,7 @@ async function phoneMarkers(p, name, path, ready) {
   check(REPORT || bad.length === 0, `${name} at 390: every menu opener carries a marker (${rows.length} openers, ${bad.length} without)`);
   await p.size(1440, 900);
   await p.send('Emulation.setEmulatedMedia', { features: DESK });
-  return { openers: rows.length, bad };
+  return { openers: rows.length, bad, rows: rows.map(r => ({ path: r.path, label: r.label, marker: r.marker })) };
 }
 
 // For the visual review: one control per page shown under a forced :hover, light and dark at 1440.
