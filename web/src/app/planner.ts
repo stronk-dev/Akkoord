@@ -330,10 +330,12 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
 .plfold{border:1px dashed var(--line);border-radius:12px;padding:4px 12px;margin:10px 0}
 .plfold summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;list-style:none}.plfold summary::-webkit-details-marker{display:none}
 .plfold summary::before{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}.plfold[open] summary::before{transform:rotate(45deg)}
-.plfrow{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-size:13.5px;color:inherit;text-align:start;cursor:pointer}
+/* The fold's rows share one date column (S61), so each reason starts at the same place. */
+.plfrows{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;column-gap:8px}
+.plfrow{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;width:100%;min-height:40px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-size:13.5px;color:inherit;text-align:start;cursor:pointer}
 .plfrow:hover .go{text-decoration:underline}
-.plfrow .d{flex:0 0 auto;min-width:120px;color:var(--mut)}.plfrow .r{flex:1 1 auto;color:var(--mut);min-width:0;white-space:normal;overflow-wrap:anywhere}
-.plfrow .go{flex:none;margin-left:auto;color:var(--sup);font-size:12.5px;display:inline-flex;align-items:center;white-space:nowrap}.plfrow .go .ic{width:13px;height:13px}
+.plfrow .d{color:var(--mut)}.plfrow .r{color:var(--mut);min-width:0;white-space:normal;overflow-wrap:anywhere}
+.plfrow .go{justify-self:end;color:var(--sup);font-size:12.5px;display:inline-flex;align-items:center;white-space:nowrap}.plfrow .go .ic{width:13px;height:13px}
 .pllegend .plchips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;line-height:1.6}.pllegend .plchips>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 @media (min-width:701px){
   .plrow{grid-template-columns:minmax(0,1fr) auto;align-items:center}
@@ -345,7 +347,6 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
   .plfbar{gap:10px}.plfx{margin-left:0;width:100%}.plfx button{flex:1;justify-content:center;min-height:44px}
   .plchipf{min-height:40px}
   .pllist{padding:0 4px}
-  .plfrow .d{min-width:110px}
 }`;
 
 // ---------- data ----------
@@ -680,7 +681,7 @@ function drawList(f = currentFilter()) {
     return;
   }
   const l = listOf(days.filter(d => d >= t).flatMap(d => PARTS.map(p => info(d, p, f))));
-  const fold = (k: string, head: string, sub: string, rows: string) => `<details class="plfold" data-fold="${k}"${foldOpen.has(k) ? ' open' : ''}><summary><b>${head}</b> <span class="small">${sub}</span></summary>${rows}</details>`;
+  const fold = (k: string, head: string, sub: string, rows: string) => `<details class="plfold" data-fold="${k}"${foldOpen.has(k) ? ' open' : ''}><summary><b>${head}</b> <span class="small">${sub}</span></summary><div class="plfrows">${rows}</div></details>`;
   const frow = (x: PInfo, what: string, go: string) => `<button type="button" class="plfrow" data-a="day" data-day="${x.day}" data-part="${x.part}"><span class="d">${esc(rowDate(x.day, x.part))}</span><span class="r">${what}</span><span class="go">${go} ${icon('right')}</span></button>`;
   const who = forMember();
   const strip = who ? `<div class="plforstrip" role="status"><span>${icon('pencil')} ${esc(tr('agenda.fillingFor', { name: who.name }))}</span><button type="button" class="sm" data-a="fordone">${tr('agenda.fillDone')}</button></div>` : '';
