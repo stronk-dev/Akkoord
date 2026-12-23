@@ -376,7 +376,13 @@ export async function showOwnRecordings(root: HTMLElement) {
     bindRows(root, recordings, items, active);
   }
   draw();
-  if (pane.classList.contains('active')) pane.scrollTop = scroll;
+  if (pane.classList.contains('active')) {
+    pane.scrollTop = scroll;
+    // The place's Hoe werkt dit? above the tabs follows the page one frame later
+    // (help.ts); scroll anchoring would then move the list. Restore once more after it.
+    const want = scroll;
+    if (!managing && !source) requestAnimationFrame(() => requestAnimationFrame(() => { if (active() && pane.classList.contains('active')) pane.scrollTop = want }));
+  }
   if (managing) {
     void manageOwn(root.querySelector<HTMLElement>('#releases')!, exact, active, () => void showOwnRecordings(root));
   } else if (source) {
