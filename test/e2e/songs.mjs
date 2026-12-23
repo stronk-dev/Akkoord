@@ -54,7 +54,7 @@ try {
     await A.size(w, h);
     await A.go('/liedjes');
     await A.go(textHit?.href ?? `/liedjes/${id}`);
-    check(await A.until(`return ${landedIn}`, 8000), `S81 ${w}: ?sectie= opens the sheet at Couplet 2, marked`, await A.ev(`return [location.href,innerHeight,[...document.querySelectorAll('#pages section.ak-b')].map(s=>{const r=s.getBoundingClientRect();return s.dataset.sec+(s.hasAttribute('data-landed')?'*':'')+'@'+Math.round(r.top)+'/'+Math.round(r.bottom)}).join('|')]`));
+    check(await A.until(`return (()=>{${landedIn}})()`, 8000), `S81 ${w}: ?sectie= opens the sheet at Couplet 2, marked`, await A.ev(`return [location.href,innerHeight,[...document.querySelectorAll('#pages section.ak-b')].map(s=>{const r=s.getBoundingClientRect();return s.dataset.sec+(s.hasAttribute('data-landed')?'*':'')+'@'+Math.round(r.top)+'/'+Math.round(r.bottom)}).join('|')]`));
     if (process.env.E2E_SHOTS) for (const dark of [false, true]) {
       await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`); await sleep(300);
       await A.shot(`${process.env.E2E_SHOTS}/s81-sectie-${w}-${dark ? 'dark' : 'light'}.png`);
