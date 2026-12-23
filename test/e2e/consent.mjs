@@ -16,6 +16,7 @@ async function shot(p,sel,name){
      await p.ev(`const out=[];for(let e=document.querySelector('#inspB .cvdock');e&&e!==document.body;e=e.parentElement){const c=getComputedStyle(e),r=e.getBoundingClientRect();
        out.push([e.id||e.className.toString().slice(0,30)||e.nodeName,Math.round(r.top),Math.round(r.bottom),c.position,c.overflowX+'/'+c.overflowY,c.display,c.paddingBottom,e.scrollHeight,e.clientHeight,e.scrollTop].join(' '));if(e.id==='insp')break}
        return {vh:innerHeight,vv:visualViewport?.height,chain:out,cls:document.body.className}`));
+   if(process.env.E2E_SHOTS&&name==='objection'&&w===390)await p.shot(process.env.E2E_SHOTS+'/consent-objection-390-unscrolled.png');
    // The reply sits at the end of the decision panel: the person scrolls to it (S48's one-row composer).
    if(name==='objection'&&w===390)await p.ev(`document.querySelector('#inspB .cvf textarea')?.scrollIntoView({block:'nearest'})`);
    if(name==='objection'&&w===390)check(await p.ev(`const reply=document.querySelector('#inspB .cvf textarea').getBoundingClientRect(),
