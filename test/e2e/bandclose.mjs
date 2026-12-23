@@ -106,6 +106,11 @@ try {
     const after = await A.ev(where);
     check(Math.abs(after.view - at.view) <= 4 && Math.abs(after.doc - at.doc) <= 4, `${w}: the scroll position stays`, { at, after });
     check(await A.ev(`return document.getElementById('bSet').dataset.at`) === group, `${w}: the open group stays`);
+    if (SHOTS) for (const scheme of ['light', 'dark']) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await sleep(300); await shot(A, `live-kept-${w}-${scheme}`);
+    }
+    if (SHOTS) await A.send('Emulation.setEmulatedMedia', { features: [] });
     // A second live redraw (the newcomer leaves again) keeps it too.
     await A.ev(`document.getElementById('closeWhat').dataset.before='1'`);
     const left = await call(N, 'POST', '/api/band/leave');
@@ -116,7 +121,6 @@ try {
     // What Anna closes herself stays closed.
     await A.click('#closeWhat summary');
     check(await A.until(`return !document.getElementById('closeWhat').open`), `${w}: Anna closes it herself`);
-    if (w === 390) await shot(A, 'live-kept-390');
   }
   await A.size(1440, 900);
   check(await A.ev(`const r=await fetch(document.getElementById('closeExport').getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());return r.status===200&&b[0]===0x50&&b[1]===0x4b`), 'the export downloads');

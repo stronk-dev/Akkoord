@@ -30,12 +30,17 @@ try {
     const lay = () => A.ev(`const m=document.querySelector('body>main').getBoundingClientRect(),i=document.getElementById('insp');return {main:Math.round(m.width),dock:i.classList.contains('dock'),body:document.body.classList.contains('insp-dock'),src:Math.round(document.getElementById('src').getBoundingClientRect().width)}`);
     const narrow = await lay();
     check(narrow.main >= 380 && !narrow.dock && !narrow.body, `${label}: resized to 390 the page keeps its width and the panel leaves the dock`, narrow);
+    const shots = async w => { if (process.env.E2E_SHOTS) for (const scheme of ['light', 'dark']) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await sleep(400); await A.shot(`${process.env.E2E_SHOTS}/offline-dock-${label}-${w}-${scheme}.png`);
+    } await A.send('Emulation.setEmulatedMedia', { features: [] }) };
+    await shots(390);
     await A.size(1440, 900); await sleep(800);
     const wide = await lay();
+    await shots(1440);
     check(wide.dock && wide.main > 1000, `${label}: back at 1440 the panel docks over the sheet again`, wide);
     await A.ev(`document.getElementById('inspX')?.click()`);
   };
-  await dockResize('online');
   // A rehearsal in three days: the offline planner copy carries it to the start page.
   const day = new Date(Date.now() + 3 * 864e5), DAY = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   check(await A.ev(`return (await fetch('/api/planner/events',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({day:'${DAY}',part:'avond',kind:'repetitie',state:'bevestigd',place:'Oefenhok Noord'})})).status`) === 201, 'offline: a rehearsal planned');
@@ -94,6 +99,7 @@ try {
   check(await A.until(`return document.getElementById('net').hidden`), 'offline: badge gone');
   await A.size(390,844);
   check(await A.until(`const s=document.querySelector('#vSongs.active .objoffline');return s&&!s.checkVisibility()`),'object no longer shows Offline');
+  await dockResize('online');
   await A.go('/ik/instellingen');
   await A.click('[data-ik=clearOffline]');
   check(await A.until(`return !(await caches.keys()).some(k=>k.startsWith('akkoord-data-member-'))`),'offline copies can be removed');
