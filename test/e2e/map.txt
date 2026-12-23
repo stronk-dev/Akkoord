@@ -2600,4 +2600,4 @@ internal/server/prik.go             prik buiten
 internal/server/appcard.go          prik
 internal/store/dateround.go         prik
 test/e2e/prik.mjs                   SELF
-internal/db/migrations/0250_date_rounds.sql prik
+internal/db/migrations/0248_date_rounds.sql prik
