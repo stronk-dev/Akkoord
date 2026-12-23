@@ -187,23 +187,23 @@ try {
   await p.click('#sMineX'); await p.until("return !document.getElementById('vSongs').classList.contains('transformed')", 3000);
 
   // P53: a tap on a header opens the section panel (not the generic menu): the name as title,
-  // its kanttekening under it, four tiles and no arrangement actions; it stands clear of the section.
+  // its kanttekening under it, five tiles and no arrangement actions; it stands clear of the section.
   await p.ev(`${header('Refrein')}.click()`);
   const pan = await p.until(`const b=document.getElementById('secBar'); if(!b||b.hidden) return;
     const sec=document.querySelector('#pages .ak-ssel'), r=sec?.getBoundingClientRect(), q=b.getBoundingClientRect();
     return {ctx:!!document.querySelector('.ctx'), edit:!!b.querySelector('[contenteditable], [data-sb=name], .sb-chip'), name:b.querySelector('.sb-n')?.textContent, note:b.querySelector('.sb-k')?.textContent,
       tiles:[...b.querySelectorAll('.sb-tile')].map(t=>t.textContent.trim()), groups:[...b.querySelectorAll('.sb-gh')].map(g=>g.textContent),
       lit:sec?.dataset.sec, clear:!!r && (q.right<=r.left||q.left>=r.right||q.bottom<=r.top||q.top>=r.bottom), emoji:/\\p{Extended_Pictographic}/u.test(b.textContent), svgs:b.querySelectorAll('svg').length}`, 3000);
-  check(pan && !pan.ctx && pan.name === 'Refrein' && pan.note === 'Fuzz aan · ingetogen, bouwt op' && pan.tiles.join('|') === 'Wissels drillen|Werklijst|Kanttekening|Tab hieronder'
+  check(pan && !pan.ctx && pan.name === 'Refrein' && pan.note === 'Fuzz aan · ingetogen, bouwt op' && pan.tiles.join('|') === 'Wissels drillen|Werklijst|Kanttekening|Mijn partij hier|Tab hieronder'
     && !pan.groups.length && !pan.edit && pan.lit === 'Refrein' && pan.clear && !pan.emoji && pan.svgs >= 4,
-    'at 1440 a header tap opens the section panel: title, note, four reading tiles, line icons; the section is lit and not covered', pan);
+    'at 1440 a header tap opens the section panel: title, note, five reading tiles (Mijn partij hier, G25 B9), line icons; the section is lit and not covered', pan);
   console.log('section panel at 1440:', JSON.stringify(pan) ?? JSON.stringify(await p.ev("const b=document.getElementById('secBar');return {bar:!!b,hidden:b?.hidden,ctx:document.querySelector('.ctx')?.textContent.slice(0,80),html:b?.innerHTML.slice(0,200),lit:document.querySelector('#pages .ak-ssel')?.dataset.sec,style:b?.getAttribute('style')}")));
   await shot('panel-1440');
   await p.ev(`const h=${header('Refrein')};h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'}));h.click()`);
   check(await p.until("return document.getElementById('secBar').hidden && !document.querySelector('#pages .ak-ssel')", 2000), 'a second tap on the header closes it');
   // The secondary gesture opens the same reading panel.
   await p.ev(`const h=${header('Refrein')},r=h.getBoundingClientRect();h.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
-  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&!b.querySelector('[contenteditable],.sb-chip')&&[...b.querySelectorAll('.sb-tile')].map(e=>e.textContent.trim()).join('|')==='Wissels drillen|Werklijst|Kanttekening|Tab hieronder'`),'right click opens the same four reading actions');
+  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&!b.querySelector('[contenteditable],.sb-chip')&&[...b.querySelectorAll('.sb-tile')].map(e=>e.textContent.trim()).join('|')==='Wissels drillen|Werklijst|Kanttekening|Mijn partij hier|Tab hieronder'`),'right click opens the same five reading actions');
   await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);
   // A long press (here: right click) in the section's body keeps the section's own menu (P50 regression).
   await p.ev(`const l=${lyric('Laat maar komen')},r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
@@ -305,7 +305,7 @@ try {
   const over = `const b=document.getElementById('kantPlus'),i=document.getElementById('insp');if(!b||b.hidden||!i||i.hidden)return null;
     const a=b.getBoundingClientRect(),c=i.getBoundingClientRect();return a.right>c.left&&a.left<c.right&&a.bottom>c.top&&a.top<c.bottom?{plus:[a.left,a.top,a.width],panel:[c.left,c.top,c.width,c.height]}:null`;
   const allLines = `[...document.querySelectorAll('#pages .ak-ly,#pages .ak-sh[data-hr]')]`;
-  for (const [w, hgt] of [[1440, 900], [390, 844]]) {
+  for (const [w, hgt] of [[1440, 900], [1280, 800], [390, 844]]) {
     await p.size(w, hgt); await p.go('/liedjes/' + id);
     await p.until(`return !!${lyric('Laat maar komen')}`, 6000); await sleep(300);
     check(await plusOn(lyric('Laat maar komen')), `S62 ${w}: the hover shows "+ Kanttekening" beside a line`);
@@ -358,6 +358,8 @@ try {
     // S71: on a line that already has a note beside it, "+ Kanttekening" never
     // covers that note's words, its pencil or an own note's marker, nor the
     // line's own chords and words; it stays level with the line, on the page.
+    // S78: on every line, and never over a note's brace either ("valt zacht
+    // op straat" at 390 sits inside the Couplet's brace).
     const covers = await p.ev(`const b=document.getElementById('kantPlus'),out=[];let noted=0;
       const ink=e=>{const g=document.createRange();g.selectNodeContents(e);return [...g.getClientRects()].filter(r=>r.width>0&&r.height>0)};
       const meet=(a,r)=>a.right>r.left+1&&a.left<r.right-1&&a.bottom>r.top+1&&a.top<r.bottom-1;
@@ -365,15 +367,15 @@ try {
         el.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}));
         await new Promise(f=>requestAnimationFrame(()=>f()));if(b.hidden)continue;
         const a=b.getBoundingClientRect(),sec=el.closest('.ak-b'),pg=el.closest('.ak-page').getBoundingClientRect();
-        const notes=[...sec.querySelectorAll('.ak-kt,.ak-ko')].flatMap(ink).concat([...sec.querySelectorAll('.ak-kd,.ak-kc,.ak-kom')].map(e=>e.getBoundingClientRect()));
+        const notes=[...sec.querySelectorAll('.ak-kt,.ak-ko')].flatMap(ink).concat([...sec.querySelectorAll('.ak-kd,.ak-kc,.ak-kom,.ak-kb')].map(e=>e.getBoundingClientRect()));
         const near=notes.some(n=>n.bottom>r.top-4&&n.top<r.bottom+4);if(near)noted++;
         const words=[...sec.querySelectorAll(':scope>.ak-cl,:scope>.ak-ly,:scope>.ak-sh')].flatMap(ink);
         const hit=notes.find(n=>meet(a,n)),cover=words.find(n=>meet(a,n));
         const t=el.matches('.ak-ly')&&el.previousElementSibling?.matches('.ak-cl')?el.previousElementSibling:el,tr=t.getBoundingClientRect();
         const level=a.top>=tr.top-2&&a.top<=Math.max(tr.bottom,r.bottom),inside=a.left>=pg.left&&a.right<=pg.right;
-        if(hit||(near&&(cover||!level||!inside)))out.push({line:el.textContent.slice(0,20),plus:[a.left,a.top,a.width,a.height].map(Math.round),note:hit&&[hit.left,hit.top,hit.width].map(Math.round),words:cover&&[cover.left,cover.top,cover.width].map(Math.round),level,inside})}
+        if(hit||cover||!level||!inside)out.push({line:el.textContent.slice(0,20),plus:[a.left,a.top,a.width,a.height].map(Math.round),note:hit&&[hit.left,hit.top,hit.width].map(Math.round),words:cover&&[cover.left,cover.top,cover.width].map(Math.round),level,inside})}
       return {noted,out}`);
-    check(covers.noted > 0 && !covers.out.length, `S71 ${w}: on a line with a note beside it, "+ Kanttekening" covers no note, pencil or words, level with the line and on the page`, covers);
+    check(covers.noted > 0 && !covers.out.length, `S71/S78 ${w}: on every line, "+ Kanttekening" covers no note, pencil, brace or words, level with the line and on the page`, covers);
     for (const theme of ['light', 'dark']) {
       await p.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(150);
       // S73: both forms, the labelled button on a bare line and the round + on a noted one.
@@ -381,6 +383,7 @@ try {
       // may have one (the pencils sit beside the lines), then only the round + is checked.
       let bare = null;
       for (const t of ['Laat maar komen', 'Regen op het dak', 'valt zacht op straat', 'onder de lamp']) {
+        if (!(await p.ev(`return !!${lyric(t)}`))) continue; // the song's lines change earlier in this script
         await plusOn(lyric(t)); await sleep(80);
         const c = await plusContrast();
         if (c && !c.lone) { bare = { line: t, ...c }; break }
@@ -392,6 +395,8 @@ try {
       await shot('plus-noted-' + (theme === 'dark' ? 'dark-' : '') + w);
       await plusOn(lyric(bare?.line || 'Laat maar komen')); await sleep(80);
       await shot('plus-bare-' + (theme === 'dark' ? 'dark-' : '') + w);
+      await plusOn(lyric('valt zacht op straat')); await sleep(80);
+      await shot('s78-brace-' + theme + '-' + w);
     }
     await p.ev("document.documentElement.dataset.theme='light'"); await sleep(100);
     // pointerleave: the button goes when the pointer leaves the sheet.

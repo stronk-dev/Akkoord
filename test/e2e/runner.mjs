@@ -143,6 +143,8 @@ const JOBS = {
   aanvullentools: { est: 30, setup: c => [c.newBand('Gereedschapband')] },
   aanvullentab:   { est: 30, setup: c => [c.newBand('Tabband')] },
   kant:           { est: 9,  setup: c => [c.newBand('Kantlijnband'), c.direct(1)] },
+  // Jouw partij (G25 B9): a leader and a new member on alto sax.
+  eigenpartij:    { est: 8,  setup: c => [c.newBand('De Kraaien'), c.direct(1)] },
   pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
   inkband:        { est: 4,  setup: c => [c.newBand('Gumband'), c.direct(1)] },
   printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
@@ -287,7 +289,7 @@ const JOBS = {
   livescene: { est: 72, server: ['-fake-frameworks'], setup: c => [c.newBand('Getij'), c.newBand('Licht'), c.newBand('Strand'), c.bin, c.db] },
   livehome: { est: 92, server: ['-fake-frameworks'], setup: c => [c.newBand('Kaartband'), c.direct(1), c.newBand('Licht'), c.bin, c.db] },
   livepublic: { est: 35, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondklok'), c.bin, c.db] },
-  kijklink: { est: 50, server: ['-fake-frameworks'], setup: c => [c.newBand('De Wolven'), c.bin, c.db, c.newBand('De Buren')] },
+  kijklink: { est: 50, server: c => ['-fake-frameworks', '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.bin, c.db, c.newBand('De Buren')] },
   // A night hosted by a person: Openbaar on /uitagenda, a co-host streams it (P0-37).
   hostlive: { est: 40, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondhuis'), c.direct(1), c.bin, c.db] },
   livearchive: { est: 68, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondband'), c.direct(1), c.bin, c.db] },
@@ -301,6 +303,8 @@ const JOBS = {
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // Admin calls arrive and get answered (S86): problem report and answer, held invite, failed job, Lid aanwijzen, the found update tag.
+  admincalls:     { est: 20, server: c => ['-fake-version-check', 'v2099.01.01,v2031.01.01', '-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.newBand('Kraaien'), c.direct(2), c.bin, c.db] },
   // A band of one and a duo (E95): Band aanvragen → Solo of duo, approved by the admin (CLI grant, sqlite3 for low proof-of-work bits).
   aanvraag:       { est: 30,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.

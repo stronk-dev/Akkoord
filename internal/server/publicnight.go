@@ -127,6 +127,15 @@ func (s *server) publicNight(r *http.Request) (store.PublicNight, bool) {
 	return n, err == nil
 }
 
+// nightIsPublic: /uitagenda/{id} would show night id now (the band page links it only then).
+func (s *server) nightIsPublic(r *http.Request, id int64) bool {
+	if !s.publicAgendaOn(r) {
+		return false
+	}
+	_, err := s.st.PublicNight(r.Context(), id, s.now().Format(time.DateOnly))
+	return err == nil
+}
+
 type nightStream struct{ Href, Label string }
 
 type publicNightView struct {

@@ -462,11 +462,11 @@ func beginOf(t *testing.T, v startView) string {
 // An admin always has the Beheer tile on Vandaag (E57): quiet when nothing
 // waits, the waiting things by kind otherwise (each language from counts).
 func TestStartAdminTileStays(t *testing.T) {
-	calm := adminRole([]adminWait{{"requests", 0}, {"server", 0}})
+	calm := adminRole([]adminWait{{Key: "requests"}, {Key: "server"}})
 	if !calm.Calm || calm.Text != "Niets wacht op je · naar Beheer" || calm.Href != "/beheer" || len(calm.Counts) != 0 {
 		t.Fatalf("nothing waits: %+v", calm)
 	}
-	busy := adminRole([]adminWait{{"requests", 1}, {"problems", 2}, {"server", 0}})
+	busy := adminRole([]adminWait{{Key: "requests", N: 1}, {Key: "problems", N: 2}, {Key: "server"}})
 	if busy.Calm || busy.Text != "Beheer · 1 bandaanvraag · 2 problemen" || busy.Counts["requests"] != 1 || busy.Counts["problems"] != 2 || len(busy.Counts) != 2 {
 		t.Fatalf("two kinds wait: %+v", busy)
 	}

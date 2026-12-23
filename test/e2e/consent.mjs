@@ -41,6 +41,7 @@ try{
  await a.size(1440,900);
  await a.go('/liedjes/'+song);
  await a.click('#sRoles');
+ await a.until(`return !!document.querySelector('#ownPart[open] [data-own=lineup]')`); await a.click('#ownPart[open] [data-own=lineup]'); // the chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on
  await seen(a,root+'[data-role=add]');
  await a.click(root+'[data-role=add]');
  await a.type(root+'[name=label]','Tweede stem');

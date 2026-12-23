@@ -143,7 +143,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkvotes{display:grid;gap:6px}.tkvote{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .tkvote button{display:inline-flex;gap:6px;align-items:center;min-width:140px;justify-content:space-between}.tkvote button:disabled{opacity:1}
 .tkvote .cnt{font-weight:700;font-variant-numeric:tabular-nums;background:var(--bg);border-radius:8px;padding:0 6px;color:var(--ink)}
-.tkwho{display:flex;flex-wrap:wrap;gap:4px 10px}.tkav{display:inline-flex;gap:4px;align-items:center;font-size:13px}
+.tkwho{display:flex;flex-wrap:wrap;gap:4px 10px}.tkav{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:13px}.tkundo{min-height:32px;padding:0 8px;font-size:12px}.tkundo svg{width:14px;height:14px}
 .tkpl{display:grid;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
 .tkpl>.tkrow{border:0;background:none;border-radius:10px 10px 0 0}
 .tkpoll{display:grid;gap:6px;padding:0 10px 10px 36px;min-width:0}

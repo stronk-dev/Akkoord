@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath } from './destinations.ts';
+import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath, opsPath } from './destinations.ts';
 
 test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-aanhang',follow_band:5}), '/scene/luisteren');
@@ -16,6 +16,10 @@ test('pick the exact destination before switching bands', () => {
   // Stil geworden: that member's card in Leden, with the day they were last seen.
   assert.equal(noticePath({kind:'stil', subject_id:12, day:'2027-01-02'}), '/band/leden?lid=12&stil=2027-01-02');
   assert.equal(noticePath({kind:'stil'}), '/band/leden');
+  // Mediation (A1 1D): the asked band answers on Vandaag; the mediator opens the request in Bemiddeling.
+  assert.equal(noticePath({kind:'bemiddeling', what:'ask', request:4, day:'2027-02-06'}), '/vandaag');
+  assert.equal(noticePath({kind:'scene-bemiddeling', what:'afgezegd', request:4}), '/bemiddeling?aanvraag=4');
+  assert.equal(noticePath({kind:'scene-bemiddeling', what:'nieuw'}), '/bemiddeling');
   assert.equal(noticePath({kind:'release', what:'aanhang', page:'/scene/bands/2/r/9'}), '/scene/bands/2/r/9');
   assert.equal(noticePath({kind:'release', what:'aanhang'}), '/band/bandpagina#uitgaven');
   assert.equal(noticePath({kind:'scene-credit', page:'/scene/bands/4/r/5'}), '/scene/bands/4/r/5');
@@ -41,6 +45,16 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-server',what:'spotify'}), '/beheer?tab=inrichten&view=spotify&focus=admSpotify');
   assert.equal(noticePath({kind:'scene-spotify',what:'ready'}), '/ik/instellingen#diensten');
   assert.equal(noticePath({kind:'scene-server',what:'reports'}), '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports');
+  // Admin calls (S86): with one item waiting its id rides in the label and the notice opens it.
+  assert.equal(noticePath({kind:'scene-server',what:'reports',band:'12',count:1}), '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports&item=12');
+  assert.equal(noticePath({kind:'scene-server',what:'problems',band:'4',count:1}), '/beheer?tab=bewaken&view=problemen&category=open&focus=admProbs&item=4');
+  assert.equal(noticePath({kind:'scene-server',what:'problems',count:3}), '/beheer?tab=bewaken&view=problemen&category=open&focus=admProbs');
+  assert.equal(noticePath({kind:'scene-server',what:'plans',band:'9',count:1}), '/beheer?tab=plannen&focus=admPlanReqs&item=9');
+  assert.equal(noticePath({kind:'scene-server',what:'held',count:2}), '/beheer?tab=toelaten&view=uitnodigingen&focus=admHeld');
+  assert.equal(noticePath({kind:'scene-server',what:'jobs',count:1}), '/beheer?tab=bewaken&view=taken&jobs=failed&focus=admRuns');
+  assert.equal(noticePath({kind:'scene-problem',page:'/hulp?melding=5'}), '/hulp?melding=5');
+  assert.equal(noticePath({kind:'scene-problem',page:'https://elders'}), '/hulp');
+  assert.equal(noticePath({kind:'lid'}), '/band');
   assert.equal(noticePath({kind:'scene-server',what:'backup_none'}), '/beheer?tab=bewaken&focus=admBackup');
   assert.equal(noticePath({kind:'scene-server',what:'disk',band:'recordings'}), '/beheer?tab=bewaken&focus=admDisk-recordings');
   assert.equal(noticePath({kind:'scene-server',what:'machine',band:'NAS'}), '/beheer?tab=machines&focus=admMachSummary');
@@ -88,4 +102,14 @@ test('personal answers keep the band, exact event and day part, then wrap to ear
   assert.equal(nextAgendaAsk([a, d], c), d);
   assert.equal(nextAgendaAsk([a], d), a);
   assert.equal(nextAgendaAsk([{ ...a, id: 45 }], a), undefined);
+});
+test('every operator notice the server sends opens its place in Beheer, musician requests included', () => {
+  // The whats of opsConditions (server/opsnotices.go); none may fall back to Overzicht.
+  for (const what of ['spotify', 'musicians', 'requests', 'reports', 'backup_none', 'backup_stale', 'backup_sheet', 'disk', 'machine', 'version'])
+    assert.notEqual(opsPath(what), '/beheer', what);
+  assert.equal(opsPath('musicians'), '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs');
+});
+test('a take comment notice opens the take at that comment', () => {
+  assert.equal(noticePath({kind:'comment',recording:3,t:12.5,message:44}), '/opnames/3?t=12.5#m44');
+  assert.equal(noticePath({kind:'comment',recording:3,message:45}), '/opnames/3#m45');
 });

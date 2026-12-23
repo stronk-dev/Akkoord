@@ -45,7 +45,11 @@ export async function songHeader(p,check,w) {
       centers:buttons.map(mid),facts:mid(sFacts),title:mid(sInfo),
       reachable:buttons.every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,mid(b)))&&
         Math.min(r.width,r.height)>=(innerWidth<=700?44:32)})}`);
-  const centers=w===390?row.centers:[...row.centers,row.facts];
+  // At a narrow desk (1024) the facts row may take its own line between the
+  // title and the actions when it does not fit beside them: the chip names the
+  // member (*Jij: kies je partij*, S77) and the actions gained Tekenen (S72).
+  const factsAbove=w>390&&w<1100&&row.facts<Math.min(...row.centers)-20;
+  const centers=w===390||factsAbove?row.centers:[...row.centers,row.facts];
   check(row.reachable && !row.clipped.length && Math.max(...centers)-Math.min(...centers)<6 &&
     (w===390?row.labels.length===5:row.facts>row.title+20 && row.labels[5]==='Afdrukken' && row.labels[6]?.startsWith('Overleg')) &&
     row.labels.slice(0,5).join('|')==='Podium|Luisteren|Bewerken|Opmaak|Tekenen', // Tekenen one tap (S72)
