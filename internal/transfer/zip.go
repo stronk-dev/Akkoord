@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	maxManifest = 2 << 20
+	maxManifest = 16 << 20
 	maxFiles    = 8192
 	maxFile     = 2 << 30
 	maxBytes    = 1<<32 - 1

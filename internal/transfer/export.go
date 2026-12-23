@@ -48,6 +48,7 @@ func ExportBand(args []string, out io.Writer) error {
 	r := exportReport{Status: "rejected", Policy: []string{
 		"The bundle holds the band's song texts: keep it with the operator, pass the manifest digest by a separate channel.",
 		"Only shared band material travels. Private recordings, unshared media, personal grips and ink, accounts, sessions, passkeys, invites, share links, tokens and keys stay behind.",
+		"What the band shared by link travels as an intent to share again, never the link; the band page travels switched off.",
 		"Open uploads, joins, departures, reclaims, closures, storage moves and missing files block a bundle: finish them first.",
 	}}
 	err := r.run(args)
@@ -139,6 +140,10 @@ type exporter struct {
 	next             int64
 	text             map[string][]byte // blob path → bytes held in memory
 	files            map[string]string // blob path → a local file
+	// Row id → bundle id of what travels (V13 refers to them).
+	people, songs, revs, sets, grips, events, recs, media map[int64]int64
+	recOrigin                                             map[int64]string          // bundle recording → judge origin (originals only)
+	recChapters                                           map[int64]map[string]bool // bundle recording → its chapter ids
 }
 
 func (e *exporter) id() int64 { e.next++; return e.next }
@@ -187,6 +192,8 @@ func (e *exporter) collect() error {
 	}
 	m.People, m.Songs, m.Revisions, m.Setlists = []person{}, []song{}, []revision{}, []setlist{}
 	m.Grips, m.Snapshots, m.Ink, m.Assets = []grip{}, []snapshot{}, []ink{}, []asset{}
+	m.Series, m.Events, m.Available, m.Agreements, m.Refs, m.Roles = []series{}, []event{}, []answer{}, []agreement{}, []songRef{}, []songRoles{}
+	m.Played, m.Gear, m.Comments, m.Ratings, m.Nights, m.Shares = []playedDay{}, []gearItem{}, []thread{}, []rating{}, []night{}, []share{}
 	b := &m.Blocked
 	ws := e.ws
 	// Open activity blocks a transferable snapshot (V02).
@@ -230,6 +237,7 @@ func (e *exporter) collect() error {
 			return err
 		}
 	}
+	e.people = people
 	person := func(id sql.NullInt64) int64 { return people[id.Int64] }
 
 	// Songs not in the trash (a root and its versions go to the trash together).
@@ -340,6 +348,7 @@ func (e *exporter) collect() error {
 	if err != nil {
 		return err
 	}
+	e.songs, e.revs, e.grips = songs, revs, grips
 	for _, s := range rows {
 		x := song{ID: songs[s.id], Title: s.title, Head: revs[s.head], Status: s.status, VersionName: s.name, Old: s.old.Valid}
 		if strings.TrimSpace(x.Title) == "" {
@@ -438,7 +447,14 @@ func (e *exporter) collect() error {
 	if err != nil {
 		return err
 	}
-	return e.assets(songs, people, sets, items)
+	e.sets = sets
+	if err := e.agenda(); err != nil {
+		return err
+	}
+	if err := e.assets(songs, people, sets, items); err != nil {
+		return err
+	}
+	return e.rest()
 }
 
 func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]int) error {
@@ -472,7 +488,8 @@ func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]i
 		AND (release_master = 1 OR origin = 'les')`, ws)
 	type recRow struct {
 		id, at, sourceRev                            int64
-		by, song, version, setlist, source           sql.NullInt64
+		by, song, version, setlist, source, event    sql.NullInt64
+		origin2                                      string
 		name, day, ext, state, kind, origin, srcChap string
 		part, group                                  sql.NullString
 		label, chapters, skips                       string
@@ -481,12 +498,12 @@ func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]i
 	}
 	var recs []recRow
 	err = e.query(`SELECT id, created_at, source_rev, uploaded_by, song_id, version_id, setlist_id, source_id, name, day, ext, state, kind, origin, source_chapter,
-		part, stem_group, stem_label, chapters_json, skips_json, duration, gain, norm, kept, for_aanhang, own_work
+		part, stem_group, stem_label, chapters_json, skips_json, duration, gain, norm, kept, for_aanhang, own_work, event_id, judge_origin
 		FROM recordings WHERE workspace_id = ? AND visibility = 'band' AND parent_id IS NULL AND state != 'uploading' AND release_master = 0 AND origin != 'les'
 		ORDER BY source_rev > 0, id`, func(r *sql.Rows) error {
 		var x recRow
 		if err := r.Scan(&x.id, &x.at, &x.sourceRev, &x.by, &x.song, &x.version, &x.setlist, &x.source, &x.name, &x.day, &x.ext, &x.state, &x.kind, &x.origin, &x.srcChap,
-			&x.part, &x.group, &x.label, &x.chapters, &x.skips, &x.duration, &x.gain, &x.norm, &x.kept, &x.aanhang, &x.own); err != nil {
+			&x.part, &x.group, &x.label, &x.chapters, &x.skips, &x.duration, &x.gain, &x.norm, &x.kept, &x.aanhang, &x.own, &x.event, &x.origin2); err != nil {
 			return err
 		}
 		recs = append(recs, x)
@@ -496,8 +513,9 @@ func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]i
 		return err
 	}
 	recIDs := map[int64]int64{}
+	e.recs, e.recOrigin, e.recChapters = recIDs, map[int64]string{}, map[int64]map[string]bool{}
 	for _, x := range recs {
-		a := asset{ID: e.id(), Kind: "recording", Owner: person(x.by), Scope: "band", Name: x.name, At: x.at, Day: x.day, Part: x.part.String}
+		a := asset{ID: e.id(), Kind: "recording", Owner: person(x.by), Scope: "band", Name: x.name, At: x.at, Day: x.day, Part: x.part.String, Event: e.events[x.event.Int64]}
 		recIDs[x.id] = a.ID
 		take := x.sourceRev > 0
 		d := &recDetail{Kind: x.kind, State: x.state, Duration: x.duration, Gain: x.gain, Norm: x.norm, Take: take, StemGroup: x.group.String,
@@ -540,6 +558,17 @@ func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]i
 				c.Item = nil // the set it pointed into is gone
 			}
 		}
+		chs := map[string]bool{}
+		for _, c := range d.Chapters {
+			chs[c.ID] = true
+		}
+		e.recChapters[a.ID] = chs
+		if !take {
+			e.recOrigin[a.ID] = x.origin2
+		}
+		if d.History, err = e.history(x.id); err != nil {
+			return err
+		}
 		path := filepath.Join(e.recDir, strconv.FormatInt(x.id, 10)+"."+x.ext)
 		if !regular(path) {
 			b.Missing++ // kept elsewhere (a machine, S3) or lost: bring it home first
@@ -565,16 +594,18 @@ func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]i
 	m.Omitted.CrossBand = e.count(`SELECT count(*) FROM band_connections WHERE from_ws = ?1 OR to_ws = ?1`, ws)
 	m.Omitted.ActiveLinks = e.count(`SELECT count(*) FROM share_links WHERE workspace_id = ? AND (expires_at IS NULL OR expires_at > unixepoch())`, ws)
 	m.Omitted.UnsharedMedia = e.count(`SELECT count(*) FROM media WHERE workspace_id = ? AND kind IN ('photo','video') AND (shared_at IS NULL OR state IN ('processing','failed'))`, ws)
-	return e.query(`SELECT id, uploader_id, song_id, kind, ext, name, day, part, created_at, taken_at, taken_src FROM media
+	e.media = map[int64]int64{}
+	return e.query(`SELECT id, uploader_id, song_id, kind, ext, name, day, part, created_at, taken_at, taken_src, event_id FROM media
 		WHERE workspace_id = ? AND kind IN ('photo','video') AND shared_at IS NOT NULL AND state = 'ready' ORDER BY id`, func(r *sql.Rows) error {
-		var id, created, taken int64
+		var id, created, taken, event int64
 		var by, sg sql.NullInt64
 		var ext, src string
 		a := asset{Scope: "band"}
-		if err := r.Scan(&id, &by, &sg, &a.Kind, &ext, &a.Name, &a.Day, &a.Part, &created, &taken, &src); err != nil {
+		if err := r.Scan(&id, &by, &sg, &a.Kind, &ext, &a.Name, &a.Day, &a.Part, &created, &taken, &src, &event); err != nil {
 			return err
 		}
-		a.ID, a.Owner, a.At = e.id(), person(by), created/1000
+		a.ID, a.Owner, a.At, a.Event = e.id(), person(by), created/1000, e.events[event]
+		e.media[id] = a.ID
 		if src != "upload" {
 			a.Taken = taken
 		}

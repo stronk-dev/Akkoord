@@ -152,7 +152,7 @@ func (p *report) assets(g *store.BandImport, s *stager) error {
 			if err != nil {
 				return fmt.Errorf("recording %d: %v", a.ID, err)
 			}
-			ir := store.ImportRecording{Key: a.ID, Owner: a.Owner, Song: a.Song, Version: r.Version, Setlist: r.Setlist, Source: r.Source, At: a.At, Size: a.File.Size,
+			ir := store.ImportRecording{Key: a.ID, Event: a.Event, Owner: a.Owner, Song: a.Song, Version: r.Version, Setlist: r.Setlist, Source: r.Source, At: a.At, Size: a.File.Size,
 				Name: a.Name, Day: a.Day, Part: a.Part, Kind: r.Kind, State: r.State, Origin: r.Origin, Ext: ext, Mime: mime,
 				SourceChapter: r.SourceChapter, StemGroup: r.StemGroup, StemLabel: r.StemLabel, Duration: r.Duration, Gain: r.Gain,
 				Norm: r.Norm, Take: r.Take, OwnWork: r.OwnWork, Aanhang: r.Aanhang, Kept: r.Kept, Skips: skips}
@@ -195,7 +195,7 @@ func (p *report) assets(g *store.BandImport, s *stager) error {
 			case out.TakenAt > 0:
 				taken, src = out.TakenAt, "meta"
 			}
-			g.Media = append(g.Media, store.ImportMedia{Key: a.ID, Owner: a.Owner, Song: a.Song, At: a.At, TakenAt: taken, Size: size, Bytes: total,
+			g.Media = append(g.Media, store.ImportMedia{Key: a.ID, Event: a.Event, Owner: a.Owner, Song: a.Song, At: a.At, TakenAt: taken, Size: size, Bytes: total,
 				Day: a.Day, Part: a.Part, Kind: out.Kind, State: out.State, Warn: out.Warn, Name: a.Name, Ext: out.Ext, Mime: out.Mime,
 				SHA: a.File.SHA256, TakenSrc: src, Width: out.Width, Height: out.Height, Duration: out.Duration, Thumb: out.Thumb, Display: out.Display})
 			s.staged[a.ID] = stagedAsset{dir: s.media, ext: out.Ext, suffixes: out.Staged}
