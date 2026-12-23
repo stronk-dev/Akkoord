@@ -169,6 +169,10 @@ const CSS = `
 .plpreview div{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
 .plpreview div+div{border-top:1px solid var(--line)}
 .plexpl .plfeed{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+/* The samples in Uitleg (G24): small inline swatches, not cells; an automatic answer is a dashed face in the list. */
+.plexpl .pp{display:inline-flex;min-height:0;height:18px;min-width:34px;padding:0 5px;vertical-align:middle;cursor:default}.plexpl .pp .cnt{display:inline}
+.plexpl .lgauto{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--mut);outline:1.5px dashed var(--mut);outline-offset:1px;vertical-align:middle}
+.plexpl .plfeed a{display:inline-flex;align-items:center;min-height:44px}
 .plchg summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:36px}.plchg summary::-webkit-details-marker{display:none}
 .plchg summary::before{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none;transition:transform .15s}.plchg[open] summary::before{transform:rotate(45deg)}
 .plchgs{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}.plchgs .avs{display:inline-flex}
@@ -266,9 +270,9 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
 /* G24: the past weeks folded into one line, the Filter button and its bar, the list beside the month. */
 const CSS_G24 = `
 .plgone{grid-column:1/-1;display:flex;align-items:center;gap:8px;border:1px dashed var(--line);border-radius:10px;padding:2px 10px 2px 4px;font-size:12.5px;color:var(--mut)}
-.plgone button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:inherit;font:inherit;min-height:36px;padding:0 6px;border-radius:8px;cursor:pointer}
+.plgone button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:inherit;font:inherit;min-height:44px;padding:0 6px;border-radius:8px;cursor:pointer}
 .plgone button:hover{background:var(--hover,#8881)}.plgone .ic{width:14px;height:14px}
-.plgone a{margin-left:auto;color:var(--sup);min-height:36px;display:inline-flex;align-items:center}
+.plgone a{margin-left:auto;color:var(--sup);min-height:44px;display:inline-flex;align-items:center}
 .plfwrap{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .plfbtn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .plfn{background:var(--acc);color:#fff;border-radius:999px;font-size:11px;font-weight:700;padding:0 6px;line-height:16px}
@@ -1485,7 +1489,7 @@ export function initPlanner() {
   // A compact chip legend under the grid; the long explanation folds behind Uitleg.
   // Six marks under the month (drawLegend, G24); the long explanation folds behind Uitleg.
   $('plLegend').innerHTML = `<div class="plchips"></div>
-    <details class="plexpl"><summary>${tr('firstday.help')}</summary><p><span class="pp" style="--lv:50%"><span class="cnt">2/4</span></span> ${tr('firstday.legendFull')} <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.legendChange')} <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.legendOld')} <span class="${['me','a-misschien','auto'].join(' ')}">${icon('maybe')}</span> ${tr('firstday.legendAuto')} <span class="evb lg st-geschrapt"><i>${tr('firstday.cancelled')}</i></span> ${tr('firstday.legendCancel')}</p>
+    <details class="plexpl"><summary>${tr('firstday.help')}</summary><p><span class="pp" style="--lv:50%"><span class="cnt">2/4</span></span> ${tr('firstday.legendFull')} <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.legendChange')} <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.legendOld')} <span class="lgauto" aria-hidden="true"></span> ${tr('firstday.legendAuto')} <span class="evb lg st-geschrapt"><i>${tr('firstday.cancelled')}</i></span> ${tr('firstday.legendCancel')}</p>
     <p>${phoneWidth() && !mouse()
       ? tr('firstday.legendPhone')
       : mouse()
