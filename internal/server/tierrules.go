@@ -69,7 +69,7 @@ var tierRules = []tierRule{
 		Routes: []string{"GET /api/songs/{id}", "PUT /api/songs/{id}", "POST /api/songs", "POST /api/setlists", "PUT /api/setlists/{id}", "POST /api/planner/events",
 			"PUT /api/planner/availability", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads"}},
 	{Key: ruleStemmen, Invaller: true, Dutch: "Stemmen over voorstellen en besluiten",
-		Routes: []string{"POST /api/threads/{id}/vote", "POST /api/convs/{id}/vote"}},
+		Routes: []string{"POST /api/threads/{id}/vote", "POST /api/convs/{id}/vote", "DELETE /api/threads/{id}/vote/{member}"}},
 	// Wie betaalde wat (wbw.go) is the person's at an evening they went to,
 	// like aanhang's; a coach is never a candidate for the band's own side
 	// (store: coach = 0).

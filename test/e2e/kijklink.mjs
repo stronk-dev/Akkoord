@@ -167,5 +167,20 @@ try{
   check(!!home?.j?.id,'a home stream for the band',home);
   check(await lid.until(`return (await (await fetch('/api/live/streams/${home?.j?.id}')).json()).state==='live'`,23000),'the home stream is live');
   check(await status(homeLink)==='live','the home link plays once the stream starts');
+  // S89 (PERSONAS R9): Noor's card has no public page, so the home link names
+  // nobody: a neutral line in the page and the chat app's preview, never her name.
+  const homeCard=await (await fetch(base+homeLink,{headers:{'User-Agent':WHATSAPP,'Accept-Language':'nl'}})).text();
+  const og=(homeCard.match(/og:title" content="([^"]*)"/)||[])[1]||'';
+  check(/^Een livestream · /.test(og)&&!homeCard.includes('Noor'),'the home link preview names nobody without a public card page',og);
+  await fam.size(390,844);
+  await fam.send('Page.bringToFront');await fam.send('Page.navigate',{url:base+homeLink});await sleep(500);
+  check(await fam.until(`return document.querySelector('header h1')?.textContent==='Een livestream'`,8000),'the home link page reads Een livestream');
+  check((await leaks(fam)).length===0,'the home link page shows no name',await leaks(fam));
+  for(const [w,h] of [[390,844],[1440,900]])for(const dk of [false,true]){
+    await fam.size(w,h);
+    await fam.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:dk?'dark':'light'}]});
+    await sleep(250);
+    await shot(fam,'home-anon'+(dk?'-dark':''),w);
+  }
   finish();
 }catch(e){finish(e)}

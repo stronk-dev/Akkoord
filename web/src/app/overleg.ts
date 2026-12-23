@@ -193,6 +193,11 @@ function deadlineText(t:Thread) {
 }
 /** A vote given for someone through the group link (G22): (door Pim) or (via de groepslink). */
 const voteMark = (v: Vote) => v.by ? ` <span class="small tkby">(${esc(v.by > 0 && v.by_name ? tr('delen.voteBy', { name: v.by_name }) : tr('delen.voteVia'))})</span>` : '';
+/** A vote via de groepslink may have come from outside the band (a forwarded
+ *  link, no minimum): the member or any other voter takes it back with one tap
+ *  until the proposal closes (S89, band leader 23 Dec). */
+const voteUndo = (v: Vote, open: boolean) => open && (v.by ?? 0) < 0
+  ? ` <button type="button" class="sm tkundo" data-undo-vote="${v.member}" aria-label="${esc(tr('delen.voteUndoAria', { name: v.name }))}">${icon('undo')} ${tr('delen.voteUndo')}</button>` : '';
 function proposalHtml(t: Thread) {
   const st = state(t)!, g = byChoice(t.votes), mine = t.votes?.find(v => v.member === app.me?.id)?.choice, closed = !!t.closed_at;
   const songLink = t.song ? `<a href="/liedjes/${t.song}">${esc(t.song_title || 'liedje')}</a>` : '';
@@ -206,7 +211,7 @@ function proposalHtml(t: Thread) {
   return `<div class="tkp st-${st}">
     <div>${what}</div>
     <div class="tkvotes" role="group" aria-label="${uiAttribute('uiOverleg.stemmen')}">${CHOICES.map(([c, l]) => `<div class="tkvote"><button data-vote="${c}" class="${mine === c ? 'on' : ''}" aria-pressed="${mine === c}" ${closed || !may('stemmen') ? 'disabled' : ''}>${l} <span class="cnt">${g[c].length}</span></button>
-      <span class="tkwho">${g[c].map(v => `<span class="tkav">${avatar({ id: v.member, name: v.name }, 20)}${esc(v.name)}${voteMark(v)}</span>`).join('')}</span></div>`).join('')}</div>
+      <span class="tkwho">${g[c].map(v => `<span class="tkav">${avatar({ id: v.member, name: v.name }, 20)}${esc(v.name)}${voteMark(v)}${voteUndo(v, !closed && may('stemmen'))}</span>`).join('')}</span></div>`).join('')}</div>
     <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${!closed && !mine && may('stemmen') ? ` · <b>${uiText('uiOverleg.jijHebtNogNietGestemd')}</b>` : ''}${!may('stemmen') ? ` · <span data-novote>${uiText('coach.noVote')}</span>` : ''}${closed ? '' : ` · ${tr('prik.silence')}`}</p>
     ${waitingHtml(t)}
     ${closed ? `<p class="small">${t.outcome === 'applied' ? `${icon('check')} ${uiText('uiOverleg.uitgevoerdDoor')} ${esc(t.closer || '?')}${t.kind === 'add' && t.song ? ` · <a href="/liedjes/${t.song}">${uiText('uiOverleg.naarHetLiedje')}</a>` : ''}` : `${uiText('uiOverleg.afgeslotenDoor')} ${esc(t.closer || '?')}`}</p>`
@@ -491,6 +496,8 @@ async function onClick(e: MouseEvent) {
     return;
   }
   if (v && p.kind === 'thread') { await castVote(p.thread, v.dataset.vote as Choice); return }
+  const u = t.closest<HTMLElement>('[data-undo-vote]');
+  if (u && p.kind === 'thread') { await undoLinkVote(p.thread, +u.dataset.undoVote!, u); return }
   const btn = t.closest<HTMLElement>('[data-a]');
   if (!btn) return;
   const a = btn.dataset.a;
@@ -572,6 +579,20 @@ async function castVote(t: Thread, choice: Choice) {
     draw(true);
     if(t.decision&&r.ok&&choice==='nee')document.querySelector<HTMLTextAreaElement>('#inspB .cvf textarea')?.focus();
   }
+  reloadBand(); refreshCounts();
+}
+
+async function undoLinkVote(t: Thread, member: number, btn: HTMLElement) {
+  const name = t.votes?.find(v => v.member === member)?.name ?? '';
+  btn.setAttribute('disabled', '');
+  const r = await api<any>('DELETE', `/api/threads/${t.id}/vote/${member}`);
+  if (!r.ok && (r.status !== 409 || !r.j?.current)) { btn.removeAttribute('disabled'); toast(uiText('firstday.voteFail'), 5000, 'shake'); return }
+  const nt: Thread = r.ok ? r.j : r.j.current;
+  if (pane?.kind === 'thread' && pane.thread.id === t.id) pane.thread = nt;
+  const i = bandThreads.findIndex(x => x.id === nt.id);
+  if (i >= 0) { bandThreads[i] = { ...nt, unread: bandThreads[i].unread }; drawBand() }
+  toast(r.ok ? tr('delen.voteUndone', { name }) : uiText('uiOverleg.ditVoorstelIsAlAfgesloten'), 3500, r.ok ? 'nod' : undefined);
+  if (pane?.kind === 'thread' && pane.thread.id === t.id) draw(true);
   reloadBand(); refreshCounts();
 }
 
