@@ -10,6 +10,47 @@
     ]
   },
   {
+    "id": "2026-12-23-privacy-randen",
+    "date": "2026-12-23",
+    "title": "Een stem via de groepslink terugdraaien, en minder namen naar buiten",
+    "items": [
+      "Staat er in Overleg bij een stem ‘via de groepslink’, dan kan het lid zelf of iemand anders uit de band die stem met Terugdraaien weghalen, zolang het voorstel open staat. Een doorgestuurde link beslist zo niet stilletjes een stemming.",
+      "De pagina’s van de groepslinks voor een datum en een stemming hebben onderaan een link naar Privacy.",
+      "Een kijklink noemt je naam alleen als je een openbare muzikantenpagina hebt. Anders staat er ‘Een livestream’.",
+      "Een regel uit een liedje van de band kan niet meer in de bandtekst of in de naam van een opname of take: die komen op de bandpagina en bij uitgaven terecht."
+    ]
+  },
+  {
+    "id": "2026-12-23-publiek",
+    "date": "2026-12-23",
+    "title": "Publieke pagina's lopen niet meer dood",
+    "items": [
+      "Op een uitgave is Volg per e-mail de grote knop voor fans zonder account. Volg met je account opent het inloggen met Terug, en na het inloggen sta je weer op de uitgave.",
+      "Inloggen om mee te praten bij een uitzending werkt ook als je nog niet was ingelogd: daarna ben je terug bij de stream.",
+      "Een kijklink na de avond verwijst naar de bandpagina, de opname en Volg de band per e-mail, en een gedeeld liedje zonder tekst noemt de band die het deelde."
+    ]
+  },
+  {
+    "id": "2026-12-23-optreden-in-je-agenda",
+    "date": "2026-12-23",
+    "title": "Elk optreden op je bandpagina in één tik in de agenda",
+    "items": [
+      "Op de openbare bandpagina heeft elk optreden nu zijn eigen ‘In je agenda zetten’: alleen dat optreden, zodat een fan uit de groepsapp het in één tik in de agenda heeft.",
+      "Staat het optreden ook in de Uitagenda, dan opent de naam de pagina van die avond. Heeft de avond een openbare stream, dan staat ‘Live meekijken’ ernaast.",
+      "De link onder de lijst heet nu ‘Alle optredens in je agenda (.ics)’."
+    ]
+  },
+  {
+    "id": "2026-12-23-wat-veranderde",
+    "date": "2026-12-23",
+    "title": "Invaller en zaal zien wat er veranderde",
+    "items": [
+      "Verandert de set of een tijd van een optreden nadat je de briefing deelde, dan staat bovenaan die link wanneer en wat er veranderde, zoals ‘Gewijzigd op 12 maart: set, tijden’. De invaller en de zaal zien het zonder dat iemand het hoeft door te geven.",
+      "Wijzigt de set van een optreden, dan krijgen de invallers die erop spelen een melding, net als bij een verzet optreden.",
+      "De link voor de zaal kan nu ook Wat we van de zaal nodig hebben meenemen: aantallen en soorten, nooit namen. Eén link met tijden, podiumplan en spullen."
+    ]
+  },
+  {
     "id": "2026-12-23-agenda-week",
     "date": "2026-12-23",
     "title": "Agenda: de week is terug, met gezichten",
@@ -24,7 +65,8 @@
     "title": "Jouw partij in een liedje",
     "items": [
       "Bovenaan een liedje staat altijd Jij: met wat je speelt, of Jij: kies je partij. Tik erop voor Jouw partij: kies je instrument uit de lijst (ook een saxofoon als de band er nog nooit een had) en zet jezelf met Toevoegen in de bezetting, direct of als voorstel aan de band.",
-      "Schrijf je eigen regel bij een sectie, zoals een sax-regel bij de brug. Hij staat in het liedje, ingeklapt voor de anderen en open voor jou. Ook via Mijn partij hier als je op een sectie tikt, en in Bewerken onder Partijen."
+      "Schrijf je eigen regel bij een sectie, zoals een sax-regel bij de brug. Hij staat in het liedje, ingeklapt voor de anderen en open voor jou. Ook via Mijn partij hier als je op een sectie tikt, en in Bewerken onder Partijen.",
+      "Speel je een transponerend instrument, zoals altsax in Es? Schrijf je regel zoals je hem op je eigen blad leest. Akkoord zet hem om naar de toonsoort van de band, zodat iedereen hem goed ziet in de eigen stemming."
     ]
   },
   {

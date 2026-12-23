@@ -940,8 +940,8 @@ async function saveSecondLid(on: boolean) {
 }
 
 async function saveBand(patch: { name?: string; bio?: string }) {
-  const r = await api<Band>('PATCH', '/api/band', patch);
-  if (!r.ok) { toast(r.status === 400 ? uiText('uiBand.deBandHeeftEenNaam') : uiText('firstday.online'), 5000, 'shake'); return false }
+  const r = await api<any>('PATCH', '/api/band', patch);
+  if (!r.ok) { toast(r.j?.lyrics ? uiText('uiError.lyricsBio') : r.status === 400 ? uiText('uiBand.deBandHeeftEenNaam') : uiText('firstday.online'), 5000, 'shake'); return false }
   band = r.j;
   if (app.me && app.me.workspace.name !== band.name) { app.me = { ...app.me, workspace: { ...app.me.workspace, name: band.name } }; emit('profile') }
   emit('band');

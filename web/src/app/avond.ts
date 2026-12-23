@@ -1,5 +1,6 @@
 import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { bindDateWords } from './datewords.ts';
 // "Avond aanvragen" (/avond): an organiser asks for an evening with live
 // music. No account required: the page solves a small proof of work
 // while the person types (pow.ts), a hidden field catches bots, and the
@@ -60,6 +61,7 @@ const CSS = `
 #avForm legend{font-weight:700;padding:0;margin-bottom:4px}
 #avForm input:not([type=checkbox]):not([type=radio]),#avForm select,#avForm textarea{font-size:16px;min-height:44px;width:100%;box-sizing:border-box}
 #avForm textarea{min-height:80px}
+.avwords{grid-column:1/-1;display:block;color:var(--mut);min-height:1.3em}
 .avgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:6px 10px}
 .avgrid label,.avchecks label{display:flex;gap:6px;align-items:center;min-height:36px}
 .avchecks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:2px 10px}
@@ -166,9 +168,10 @@ async function drawForm(root: HTMLElement, code = '') {
     ${code ? `<p>${uiText('uiAgenda.dezeAanvraagKomtBijJe')}</p><div class="avrow"><button data-q="back">${uiText('uiAgenda.mijnAanvragen')}</button><button data-q="separate">${uiText('uiAgenda.aparteCodeGebruiken')}</button></div>` : ''}
     <form id="avForm" autocomplete="on">
       <fieldset><legend>${uiText('firstcard.when')}</legend>
-        <div class="avgrid"><label for="avDay">${uiText('setlist.date')}</label><input id="avDay" name="day" type="date" min="${tomorrow}" required>
+        <div class="avgrid"><label for="avDay">${uiText('setlist.date')}</label><input id="avDay" name="day" type="date" min="${tomorrow}" required aria-describedby="avDayWords">
           <label for="avStart">${uiText('live.from')}</label><input id="avStart" name="start" type="time" value="20:00" required>
-          <label for="avEnd">${uiText('firstday.end')}</label><input id="avEnd" name="end" type="time" value="01:00" required></div>
+          <label for="avEnd">${uiText('firstday.end')}</label><input id="avEnd" name="end" type="time" value="01:00" required>
+          <span class="small avwords" id="avDayWords"></span></div>
         <div class="avgrid"><label><input type="radio" name="recurring" value="0" checked> ${uiText('uiAgenda.eenmalig')}</label><label><input type="radio" name="recurring" value="1"> ${uiText('uiAgenda.terugkerend')}</label></div>
       </fieldset>
       <fieldset><legend>${uiText('tabsheet.where')}</legend>
@@ -211,6 +214,7 @@ async function drawForm(root: HTMLElement, code = '') {
   root.querySelector('[data-q=separate]')?.addEventListener('click', () => drawForm(root));
   root.querySelector('[data-q=other]')!.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
   $<HTMLFormElement>('avForm').onsubmit = e => { e.preventDefault(); send(root,code) };
+  bindDateWords($<HTMLInputElement>('avDay'), $('avDayWords'), $<HTMLInputElement>('avStart'), $<HTMLInputElement>('avEnd'));
 }
 
 // Without a Bemiddelaar nobody would read a request (E59): the same door

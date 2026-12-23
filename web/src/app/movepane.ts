@@ -8,6 +8,7 @@
 import { locale, t as uiText } from './i18n.ts';
 import { esc, api, toast, arm, may, app, copy } from './core.ts';
 import { icon } from './icons.ts';
+import { bindDateWords } from './datewords.ts';
 
 interface Req {
   id: number; state: 'asked' | 'agreed' | 'approved' | 'fenced'; target: string; at: number; public_redirect: boolean; wipe_now: boolean;
@@ -94,7 +95,7 @@ export async function movePane(box: HTMLElement | null) {
       <form id="mvAsk" class="mvForm">
         <label class="mvField"><span>${esc(uiText('mvp.to'))}</span><input id="mvTarget" required placeholder="nieuw.example" autocomplete="off" spellcheck="false" inputmode="url"></label>
         ${preview(s)}
-        <label class="mvField"><span>${esc(uiText('mvp.when'))}</span><input id="mvAt" type="datetime-local" required value="${localInput(Math.ceil(Date.now() / 3600000 + 1) * 3600)}"></label>
+        <div class="mvField"><label for="mvAt">${esc(uiText('mvp.when'))}</label><input id="mvAt" type="datetime-local" required aria-describedby="mvAtWords" value="${localInput(Math.ceil(Date.now() / 3600000 + 1) * 3600)}"><span class="small mvWords" id="mvAtWords"></span></div>
         <label><input type="checkbox" id="mvRedirect" checked> ${esc(uiText('mvp.redirect'))}</label>
         <label><input type="checkbox" id="mvWipe"> ${esc(uiText('mvp.wipeNow'))}</label>
         ${blocked ? `<div class="mvBlocked" id="mvBlocked"><b>${esc(uiText('mvp.blockedHead'))}</b><ul class="small">${blocked}</ul></div>` : ''}
@@ -106,6 +107,7 @@ export async function movePane(box: HTMLElement | null) {
   const done = (msg: string) => { toast(msg, 6000, 'nod'); void movePane(box) };
   const fail = (j: any) => toast(j?.error === 'resting' ? uiText('mvp.err_resting') : j?.error?.includes?.('this server') ? uiText('mvp.err_self') : uiText('firstsub.failed'), 5000, 'shake');
   const ask = box.querySelector<HTMLFormElement>('#mvAsk');
+  bindDateWords(box.querySelector<HTMLInputElement>('#mvAt'), box.querySelector<HTMLElement>('#mvAtWords'));
   if (ask) ask.onsubmit = e => {
     e.preventDefault();
     const b = $b('mvGo');
@@ -206,6 +208,7 @@ export const moveCSS = `
 #verhuizen .mvForm{display:grid;gap:10px}
 #verhuizen .mvField{display:grid;gap:4px}
 #verhuizen .mvField input{width:100%}
+#verhuizen .mvWords{color:var(--mut);min-height:1.3em}
 #verhuizen .mvPreview{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 #verhuizen .mvPreview ul,#verhuizen .mvBlocked ul{margin:4px 0 0;padding-left:18px}
 #verhuizen .mvBlocked{border-left:3px solid var(--warn,#c80);padding:4px 10px}

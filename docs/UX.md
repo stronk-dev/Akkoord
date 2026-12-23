@@ -200,7 +200,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
   `leider-direct-terms`, `lid-organiser-set`, `leider-live-mods`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
-  `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`,
+  `dep-set-gewijzigd`, `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`,
   `leider-set-van-optreden`, `leider-draaiboek`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`, `lid-rekeningnummer`, `dep-ledger`
@@ -288,7 +288,7 @@ zonder account (R9), the host of a jam or scene evening (R14).
 - **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-binnenkort`, `aan-niet-volgen`, `aan-onderweg`, `aan-event-nonames`,
   `aan-rsvp`, `aan-unfollow`, `vis-fan`, `lid-kijklink-maken`, `fam-kijklink`
 - **4.4 Volgen** · `lid-nu-live`, `lid-band-live`, `lid-terugkijken`, `fam-kijken`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
-  `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`, `leider-live-delen`, `fan-kijklink-vooraf`
+  `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`, `leider-live-delen`, `fan-kijklink-vooraf`, `fan-volg-release`, `fan-optreden-agenda`
 - **4.5 De scene** · `host-jam-night`, `host-binnenloper`, `host-bord`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
   `host-person-jam`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`,
@@ -4174,8 +4174,12 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   For a lid and a confirmed gig, *Briefing zonder account* below it makes a
   read-only link for crew or the organiser: times, place, address and
   parking, plus what is ticked (contact and phone, catering, Podiumplan,
-  setlist titles). It works through the day after the gig; Intrekken stops it. An
-  optie says a link comes once the gig is confirmed.
+  setlist titles, *Wat we van de zaal nodig hebben* as counts without names:
+  one link for the room, S87). It works through the day after the gig; Intrekken stops it. An
+  optie says a link comes once the gig is confirmed. Opened after the set or
+  the times changed since the link was made, every brief page says so on
+  top, *Gewijzigd op {dag}: set, tijden*; the band's invallers on the gig get
+  a bell notice when its set changes (journey `dep-set-gewijzigd`).
   *One link per outsider.* The leader has found a guitarist for Saturday in a
   DM; Ruben has no account and plays once. On the gig page, in the *Bezetting*, every row of a confirmed gig has **Briefing** for a lid: on the open
   part it asks a name and an optional fee, on a member's row (the quiet member
@@ -8598,17 +8602,36 @@ design.
 |---|---|---|
 | Kom je? and who comes | The Planner's day sheet | The same day sheet parts on the page (`planner.ts` `mountKom`: `komHtml`, `slotStrip`, `whoHtml`, *Invaller zoeken*, and `setAnswer`); the day sheet keeps them for the month view |
 | Programme (rehearsal agenda), *Wat we nodig hebben* | Only under Opnames: `/opnames/sessie/…?deel=plan`, via *Sessie openen* or *Repetitie voorbereiden* | On the page (the same live agenda panel, moved between the two); the session plan stays until step 5 and links to the page |
-| Draaiboek | A dialog behind ⋯ → Draaiboek | Inline on a gig's page (`draaiboek.ts` `mountDraaiboek`), with Afdrukken and *Set op het podium*; the dialog stays in the Planner |
-| Setlist | A link on the day sheet | Its songs on the page, with *Setlijst openen*, *Oefenen* and, for a gig, the Bezetting |
+| Draaiboek | A dialog behind ⋯ → Draaiboek | Inline on a gig's page (`draaiboek.ts` `mountDraaiboek`), with *Tijden invullen* (W22), Afdrukken and *Set op het podium*; the dialog stays in the Planner |
+| Setlist | A link on the day sheet | Its songs on the page, with *Setlijst openen*, *Oefenen*, *Andere setlijst* (W22; without a set *Setlijst kiezen of maken*) and, for a gig, the Bezetting |
 | Takes of the evening | The session's Opnames part | Listed on the page (`dayRecordings`), with *Alle opnames van de avond* |
 | Afronden | The session's checklist | The same checklist under Erna, with *Gespeeld en kosten* (still done in the session until step 4) |
 | The evening's thread | ⋯ → Overleg in a side panel | Inline at the bottom of every phase (`overleg.ts` `eventTopics`) |
 
 Gone: *Sessie openen* on the day sheet (now *Afspraak openen*) and Vandaag's
 *Repetitie voorbereiden* (the Straks tile opens the page, which holds the
-programme). Management stays one place: status, *Herinner*, *Bewerken* and
-*Verwijderen* in the Planner's day sheet; the page links there (*In de
-Planner*, on a phone in ⋯).
+programme).
+
+**The page writes what it shows (W22, A1 proposal 2A, 24 Dec 2026).** For
+Sanne, the setlist maker and planner, every write for the date used to bounce
+to the Planner's day sheet: linking the set took 5 to 6 taps and a context
+switch, and the Draaiboek's empty state pointed to the page she was on. Whoever
+may manage the date (a lid of a band that is not read-only) now writes in the
+block that shows it:
+- *Setlijst* block: *Setlijst kiezen of maken* (with a set: *Andere
+  setlijst*) opens a sheet of the band's sets; a pick is linked and shown in
+  place, *Nieuwe setlijst* makes a set named after the date, links it and
+  opens it to add songs (its back returns to the date).
+- *Draaiboek* block: *Tijden invullen* (*Draaiboek aanpassen* once filled)
+  opens the Planner form's own draaiboek fields in a sheet and saves only the
+  details at the event's revision; the empty state reads *Nog geen tijden.*
+- *Kom je?* block: the day sheet's wait line (*n heeft nog niet geantwoord*,
+  *Herinner*) and its fill-in on a bandmate's face (*via*, §4ay), the same
+  menu and call as on the day sheet.
+Status (Bevestigen, Schrappen), moving the date, *Bewerken* and
+*Verwijderen* stay in the Planner's day sheet; the page links there (*In de
+Agenda*, on a phone in ⋯). Opened from a notice or a group link with no app
+page behind it, Back lands in Komend (a past date: Geweest), not the month.
 
 **Entries.** The day sheet's *Afspraak openen* and the event's permalink;
 Vandaag's *Straks* and the day ribbon (`commitmentPath`), also Ik → Agenda; a
@@ -8999,8 +9022,10 @@ for the section in view, or another, which opens the tab editor on my part
 there (a note grid for a wind player, a staff for strings) and writes a
 `{part}:` lane like any part lane (J60): folded for the others, open for me.
 This also works while my sheet shows my own view (an alto part read in E♭,
-my own transposition): the lane goes into the band's text in the band's key
-(klinkend), and the sheet says so.
+my own transposition): I type the lane as I read it, the tab editor shows it
+so (*Zoals op je blad, in E. De band krijgt het in G.*), and Akkoord converts
+it to the band's concert pitch on save (S92, `song/ownpitch.ts`), so every
+other player reads it in their own transposition.
 *Hele bezetting* opens who plays what. The same entry is *Mijn partij hier*
 in the section panel and *+ Regel voor {part}* first in the editor's
 *Partijen ▾*. The Bezetting's add button reads *Iemand of een rol
@@ -9061,7 +9086,7 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 
 **Who and when.** The regelaar (R1) reads "ik kan donderdag" from a bandmate in the band's group chat, or hears it at the bar. The quiet member (R4) never opens Akkoord and the passive one (R3) rarely does: until someone fills their answer in, the date keeps asking them, Herinner nags them and *Compleet* stays false although the band knows the answer. The regelaar is on a phone, one hand free.
 
-**Where.** The day sheet, the one place *Kom je?* is answered (I09). Under *Wie kan er?* the names under *Nog geen antwoord* are buttons for a lid, with one line under the list: *Hoorde je iemand in de groepsapp? Tik op de naam om het in te vullen.* A tap opens a short sheet *Wat zei Noor?* with Kan · Misschien · Kan niet (and *Antwoord weghalen* when the answer was filled in by someone). The answer counts at once like any other: the count, *Compleet*, the line-up, the date's open asks (Noor's badge and *Nog jouw antwoord* drop the date, Herinner no longer reaches her for it). Under the name it says *via Sam*; the trail reads *Noor: kan (via Sam)*. The date's page shows the same names and marks, read only, and points to the day sheet.
+**Where.** The day sheet, the one place *Kom je?* is answered (I09), and the date's page (W22). Under *Wie kan er?* the names under *Nog geen antwoord* are buttons for a lid, with one line under the list: *Hoorde je iemand in de groepsapp? Tik op de naam om het in te vullen.* A tap opens a short sheet *Wat zei Noor?* with Kan · Misschien · Kan niet (and *Antwoord weghalen* when the answer was filled in by someone). The answer counts at once like any other: the count, *Compleet*, the line-up, the date's open asks (Noor's badge and *Nog jouw antwoord* drop the date, Herinner no longer reaches her for it). Under the name it says *via Sam*; the trail reads *Noor: kan (via Sam)*. The date's page shows the same names and marks and, since W22 (§4ar, *The page writes what it shows*), the same buttons and sheet beside its *Herinner*; one implementation, two places that show the date.
 
 **The member's side.** Noor's own *Kom je?* shows her answer pressed and *Sam vulde dit voor je in. Klopt het niet? Tik je eigen antwoord.* with *Klopt*; Komend reads *Jij: kan · via Sam*. Her bell says *Sam vulde voor je in: kan, do 14 jan avond* (band leader's decision, 22 Dec 2026: the bell only, never a push or an e-mail; one notice per date, the latest); a tap opens her *Kom je?* on that day sheet. *Klopt*, *Klopt nog*, *Alles klopt nog* or any answer of her own makes it hers (no "via"); the change shows to the band as her own, and the bell notice goes.
 
@@ -9217,8 +9242,9 @@ Akkoord sends nothing itself; silence still counts for nothing.
 
 - *A date.* A date's *Delen* (§4ax: on its page, on its card in the day sheet and in ⋯) shares the same line as before, now with the date's group link `/prik/a{id}-…` instead of the app page. It opens without sign-in on one date: the kind and the question (*Kom je?* for a confirmed date, *Kun je?* for a voorstel or optie), day, time and place, *n van m ingevuld · Geen antwoord telt niet mee.*, and one row per lid with three buttons, *Kan*, *Misschien*, *Kan niet* (the planner's own answers; the lit one again takes it back; on one date a cycling cell would take three taps for *Kan niet*). The same marks, own row first, *Toch wijzigen?* and no name question as the round's link. The answers are the date's availability, so *Kom je?*, *Wie komt er?* and the decide-first block count them.
 - *A gig offer.* An optie's page adds *Optie: nog niet bevestigd* (a voorstel: *Voorstel: …*); the band decides where it already does, with *Bevestigen* or *Vrijgeven* in the day's decision block. Confirmed, the same link asks *Kom je?*.
-- *A vote.* An open song proposal (Kiezen: *erbij* or *eruit*) has *Delen* in its thread beside *Herinner* and *Afsluiten*, sharing "Kadelicht (De Golven) erbij? Stem hier → …/stemmen/…". The page shows the proposal's title and artist, the tally with the app's result word (*Aangenomen · 2 ja · 1 nee · 0 maakt niet uit*) and one row per lid with *Ja*, *Nee*, *Maakt niet uit*, the same marks and own-vote question (*Noor stemde zelf. Toch wijzigen?*). In the app the vote list names *(door Pim)* or *(via de groepslink)*; a vote of the member's own replaces it. *Geen antwoord telt niet mee.* stands under the tally, as on a date (band leader's decision, 23 Dec 2026: silence counts nothing on a vote either; the rule is under Kiezen, *The status is the decision*). The link stays open for votes until the proposal is carried out or closed, also once its standing turned.
+- *A vote.* An open song proposal (Kiezen: *erbij* or *eruit*) has *Delen* in its thread beside *Herinner* and *Afsluiten*, sharing "Kadelicht (De Golven) erbij? Stem hier → …/stemmen/…". The page shows the proposal's title and artist, the tally with the app's result word (*Aangenomen · 2 ja · 1 nee · 0 maakt niet uit*) and one row per lid with *Ja*, *Nee*, *Maakt niet uit*, the same marks and own-vote question (*Noor stemde zelf. Toch wijzigen?*). In the app the vote list names *(door Pim)* or *(via de groepslink)*; a vote of the member's own replaces it. A forwarded link lets someone outside the band vote, and with no minimum one tap could decide (band leader's decision, 23 Dec 2026, S89): a vote *via de groepslink* carries *Terugdraaien* beside it for the member and every other voter of the band, one tap, until the proposal is carried out or closed (`DELETE /api/threads/{id}/vote/{member}`); a vote given by name (*door Pim*) or the member's own is not undone this way. *Geen antwoord telt niet mee.* stands under the tally, as on a date (band leader's decision, 23 Dec 2026: silence counts nothing on a vote either; the rule is under Kiezen, *The status is the decision*). The link stays open for votes until the proposal is carried out or closed, also once its standing turned.
 - *Not through a link.* Consent decisions (*Bezetting*, change proposals) and Bandafspraken: judging them means seeing a part, a song or the band's text, which stays behind sign-in, like takes, sets, werklijsten and money.
+- *Privacy.* Both pages, and their *Deze link werkt niet meer* page, end with a link to `/privacy`, as every other public page does (S89).
 - *When nobody keeps it up.* Nothing is stored for either link (the id with a MAC from the server's link secret); a moved date shows its new day, a past or *geschrapt* date ends its link with that reason, a closed proposal ends its link. A read-only band reads without answering (S46).
 
 | Journey | Path | Taps |

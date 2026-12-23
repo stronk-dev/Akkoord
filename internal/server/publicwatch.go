@@ -71,6 +71,7 @@ type watchView struct {
 	ChatWrite                 bool   // a kijklink live, signed in: write on the page
 	Agenda                    string // a kijklink before the night: its .ics
 	Page, PageLabel, Release  string // Afgelopen: where to go next
+	FollowMail                string // a kijklink after the night: the band page's mail follow
 	Lang                      string
 	Labels                    map[string]string
 	Text                      string
@@ -135,6 +136,11 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, labels["denied"], http.StatusNotFound)
 		return
 	}
+	// A kijklink that names nobody (S89): the neutral line stands in.
+	anon := res.Kijk != nil && res.State != kijkGone && row.Title == "" && res.Title == ""
+	if anon {
+		row.Title = labels["kijkAnon"]
+	}
 	text, _ := json.Marshal(labels)
 	v := watchView{Lang: lang, Labels: labels, Text: string(text), Row: row, Fonts: s.fontFaces(), Script: s.assets.hashed["watch.js"], State: res.State, Key: key}
 	if res.State != "" {
@@ -147,6 +153,9 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 	if res.Kijk != nil {
 		v.Kijk = true
 		kijkPreview(&v, res)
+		if anon && (res.State == watchEnded || res.State == watchIdle) {
+			v.Name = labels["kijkAnon"]
+		}
 		if row.Upcoming && row.Date != "" {
 			v.Agenda = "/kijken/ics/" + key
 		}
@@ -191,6 +200,15 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case v.Kijk:
+		// After the night (or with live off) the family's link points on:
+		// the band page, the night's release and following it by mail.
+		switch res.State {
+		case watchEnded, kijkNone, kijkGone, kijkDark:
+			s.watchNext(ctx, &v, res)
+			if res.Band != 0 && v.Page != "" && s.bandFollowsByID(ctx, res.Band) {
+				v.FollowMail = v.Page + "#volgen"
+			}
+		}
 	case res.State == watchEnded, res.State == watchIdle:
 		s.watchNext(ctx, &v, res)
 		if acct == 0 {
@@ -207,7 +225,7 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 	}
 	policy := "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'"
 	status := http.StatusOK
-	if res.State == kijkGone {
+	if res.State == kijkGone || res.State == kijkDark {
 		status = http.StatusGone
 	}
 	if r.Method == http.MethodPost {
@@ -309,8 +327,8 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 @media(max-width:600px){header{gap:8px}header img{width:32px;height:32px}h1{flex-basis:100%}video{height:55vw}.screen{border-radius:8px}}
 </style><script defer src="/assets/{{.Script}}"></script></head>
 <body><main data-key="{{.Key}}" data-link="{{.Link}}" data-state="{{.State}}" data-url="{{.URL}}" data-text="{{.Text}}" data-protocol="{{.Protocol}}" data-began="{{.Row.Started}}" data-ended="{{.Row.Stopped}}" data-expiry="{{.Row.Until}}" data-now="{{.Row.ServerNow}}" data-record="{{.Row.Recording}}" {{if .Row.PremiereStart}}data-start="{{.Row.PremiereStart}}" data-until="{{.Row.PremiereUntil}}"{{end}} data-replay="{{.Row.Replay}}" data-parts="{{.Row.Parts}}">
-{{$still := or (eq .State "ended") (eq .State "idle") (eq .State "private") (eq .State "gone") (eq .State "off") (eq .State "none")}}
-<header><img alt="Akkoord" src="/brand/akkoord-logo.svg"><span class="tag">{{if eq .State "gone"}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else if eq .State "private"}}{{.Labels.video}}{{else if .Row.Upcoming}}{{.Labels.soon}}{{else if .Row.PremiereStart}}{{.Labels.premiere}}{{else if .Row.Replay}}{{.Labels.replay}}{{else}}{{.Labels.live}}{{end}}</span><h1>{{if $still}}{{if and (ne .State "private") (ne .State "gone")}}{{.Name}}{{end}}{{else}}{{.Row.Title}}{{end}}</h1>{{if and .Kijk (ne .State "gone")}}<p class="via" data-kijk>{{.Labels.kijkVia}}</p>{{end}}</header>
+{{$still := or (eq .State "ended") (eq .State "idle") (eq .State "private") (eq .State "gone") (eq .State "off") (eq .State "none") (eq .State "dark")}}
+<header><img alt="Akkoord" src="/brand/akkoord-logo.svg"><span class="tag">{{if or (eq .State "gone") (eq .State "dark")}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else if eq .State "private"}}{{.Labels.video}}{{else if .Row.Upcoming}}{{.Labels.soon}}{{else if .Row.PremiereStart}}{{.Labels.premiere}}{{else if .Row.Replay}}{{.Labels.replay}}{{else}}{{.Labels.live}}{{end}}</span><h1>{{if $still}}{{if and (ne .State "private") (ne .State "gone") (ne .State "dark")}}{{.Name}}{{end}}{{else}}{{.Row.Title}}{{end}}</h1>{{if and .Kijk (ne .State "gone") (ne .State "dark")}}<p class="via" data-kijk>{{.Labels.kijkVia}}</p>{{end}}</header>
 <div class="viewer"><div>
 {{if .Row.Upcoming}}
 <section class="poster">
@@ -319,9 +337,9 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 {{if .Agenda}}<p class="next"><a href="{{.Agenda}}" data-ics download>{{.Labels.kijkAgenda}}</a></p><p>{{.Labels.kijkNoAccount}}</p>{{end}}
 </section>{{end}}
 {{if $still}}<section class="poster" data-still>
-<strong>{{if eq .State "gone"}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else}}{{.Labels.video}}{{end}}</strong>
-<p>{{if eq .State "gone"}}{{.Labels.kijkGoneText}}{{else if eq .State "off"}}{{.Labels.kijkOffText}}{{else if eq .State "none"}}{{.Labels.kijkNoneText}}{{else if eq .State "ended"}}{{.Labels.endedText}}{{else if eq .State "idle"}}{{.Labels.idle}}{{else}}{{.Labels.private}}{{end}}</p>
-{{if or .Release .Page (eq .State "private")}}<p class="next">{{if .Release}}<a href="{{.Release}}" data-release>{{.Labels.release}}</a>{{end}}{{if .Page}}<a href="{{.Page}}" data-page>{{.PageLabel}}</a>{{end}}{{if eq .State "private"}}<a href="{{.Login}}" data-login>{{.Labels.login}}</a>{{end}}</p>{{end}}
+<strong>{{if or (eq .State "gone") (eq .State "dark")}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else}}{{.Labels.video}}{{end}}</strong>
+<p>{{if eq .State "gone"}}{{.Labels.kijkGoneText}}{{else if eq .State "dark"}}{{.Labels.kijkDarkText}}{{else if eq .State "off"}}{{.Labels.kijkOffText}}{{else if eq .State "none"}}{{.Labels.kijkNoneText}}{{else if eq .State "ended"}}{{.Labels.endedText}}{{else if eq .State "idle"}}{{.Labels.idle}}{{else}}{{.Labels.private}}{{end}}</p>
+{{if or .Release .Page (eq .State "private")}}<p class="next">{{if .Release}}<a href="{{.Release}}" data-release>{{.Labels.release}}</a>{{end}}{{if .Page}}<a href="{{.Page}}" data-page>{{.PageLabel}}</a>{{end}}{{if .FollowMail}}<a href="{{.FollowMail}}" data-follow-mail>{{.Labels.followMail}}</a>{{end}}{{if eq .State "private"}}<a href="{{.Login}}" data-login>{{.Labels.login}}</a>{{end}}</p>{{end}}
 </section>{{end}}
 <div class="screen" {{if or .Row.Upcoming $still}}hidden{{end}}>
 <video playsinline controls crossorigin="anonymous" aria-label="{{.Labels.video}}" data-source="{{.Grant.URL}}" data-exp="{{.Grant.Expires}}" data-part="{{.Grant.Part}}"></video>

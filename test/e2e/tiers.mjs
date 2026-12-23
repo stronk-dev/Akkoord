@@ -580,6 +580,18 @@ try {
   check(await B.until(`return document.getElementById('inspB').textContent.includes('één lid weer genoeg')`), 'setting off: a notice in the other lid\'s bell', await B.ev(`return document.getElementById('inspB').textContent.slice(0,600)`));
   await B.ev(`[...document.querySelectorAll('#inspB [data-n]')].find(b=>b.textContent.includes('één lid weer genoeg')).click()`);
   check(await B.until(`${path}==='/band/instellingen'&&!!document.querySelector('#oneLidReq [data-tapprove]')`), 'setting off: the notice opens Band → Instellingen → Toegang with Goedkeuren');
+  // Push and e-mail carry the same request: its query before the #toegang anchor, so the page reveals it (S81).
+  const oneNote = ((await call(B, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'approval' && n.one_lid);
+  check(/\/band\/instellingen\?vraag=\d+#toegang$/.test(oneNote?.alert?.path ?? ''), 'setting off: the push and mail link puts ?vraag before #toegang', oneNote?.alert);
+  await B.go('/liedjes');
+  await B.go(oneNote?.alert?.path ?? '/band/instellingen');
+  check(await B.until(`return !!document.querySelector('#oneLidReq [data-approval][data-revealed]')`), 'setting off: the push link reveals the request on Toegang', await B.ev(`return location.href`));
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`);
+    await B.ev(`document.querySelector('#oneLidReq [data-approval]').scrollIntoView({block:'center'})`); await new Promise(r => setTimeout(r, 300));
+    await B.shot(`${process.env.E2E_SHOTS}/s81-approval-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await B.ev(`delete document.documentElement.dataset.theme`); await B.size(1440, 900);
   await B.size(390, 844);
   await B.go('/band/instellingen#nieuweLeden');
   await B.until(`return !!document.querySelector('#oneLidReq [data-tapprove]')`);

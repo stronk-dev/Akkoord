@@ -304,10 +304,14 @@ try {
     if (l !== 'nl') check(await lang(l), `${l}: the language is set`);
     for (const w of [390, 1221, 1280, 1440]) {
       check(await open(A, w), `${l} ${w}: Maand opens with the filter set`);
-      // Every face's word in the list is whole (S65): "noch nicht" under the
-      // faces of the rehearsal nobody answered yet, wrapped, never "noch ni…".
+      // Every face's word in the list is whole (S65): "nog niet" under the
+      // faces of the rehearsal nobody answered yet, never "nog ni…"; in German
+      // "offen", the planner's own word for an open answer (S95).
       const words = await A.ev(`const ws=[...document.querySelectorAll('#plList .plf .w')].filter(e=>e.getClientRects().length);return {n:ws.length,set:[...new Set(ws.map(e=>e.textContent))],cut:ws.filter(e=>{const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),f=e.closest('.plf').getBoundingClientRect();return e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1||t.right>f.right+1||t.left<f.left-1}).map(e=>e.textContent+':'+e.clientWidth+'<'+e.scrollWidth)}`);
-      check(words.n >= 8 && words.set.includes(l === 'de' ? 'noch nicht' : 'nog niet') && !words.cut.length, `${l} ${w}: every face's word in the list is whole (${words.set.join(' | ')})`, words);
+      check(words.n >= 8 && words.set.includes(l === 'de' ? 'offen' : 'nog niet') && !words.cut.length, `${l} ${w}: every face's word in the list is whole (${words.set.join(' | ')})`, words);
+      // ... and on one line under its name (S95): "Du / noch / nicht" read as three lines in German at a desk.
+      const stacked = await A.ev(`return [...document.querySelectorAll('#plList .plf .w')].filter(e=>e.getClientRects().length).filter(e=>e.getClientRects().length>1||e.getBoundingClientRect().height>parseFloat(getComputedStyle(e).lineHeight)*1.5).map(e=>e.closest('.plf').querySelector('.plnm').textContent+' '+e.textContent+':'+Math.round(e.getBoundingClientRect().height))`);
+      check(!stacked.length, `${l} ${w}: every face's word sits on one line under its name`, stacked.slice(0, 6));
       if (w > 700) {
       // The faces of a list row sit on one line at a desk, the answer buttons
       // beside them on the right (S70); in German "Jules" wrapped below.
