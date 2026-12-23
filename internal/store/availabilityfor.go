@@ -18,14 +18,12 @@ import (
 // ErrOwnAnswer: the member answered this day part themselves.
 var ErrOwnAnswer = errors.New("the member answered themselves")
 
-// ErrNoAppointment: nothing on that day part goes ahead, so nothing asks.
-var ErrNoAppointment = errors.New("no appointment on that day part")
-
 // SetAvailabilityFor records answer for member target of by's band on day
 // and part, as given via by. answer "" takes back an answer that was given
 // via someone (never the member's own). ErrNotFound: target is no lid or
-// invaller of by's band, or is by. ErrNoAppointment: no appointment of the
-// band goes ahead on that day part (Kom je? asks only for one).
+// invaller of by's band, or is by. Any day part counts, with or without an
+// appointment: a round of open dates is marked from the group chat too (G23,
+// I21's baseline: someone marks the passive member's yes-days).
 // ErrOwnAnswer: target answered this day part themselves. A standing weekly
 // answer is a default, not their word for that date: a via answer may fill
 // over it for that one date (leader, 22 Dec 2026), and taking it back brings
@@ -48,12 +46,11 @@ func (s *Store) SetAvailabilityFor(ctx context.Context, by Member, target int64,
 		if !ok {
 			return ErrNotFound
 		}
-		var event int64
+		// The notice links the appointment when one goes ahead, else the day.
+		var event sql.NullInt64
 		err := tx.QueryRowContext(ctx, `SELECT id FROM events WHERE workspace_id = ? AND day = ? AND part = ? AND state <> 'geschrapt' ORDER BY id LIMIT 1`,
 			by.Workspace.ID, day, part).Scan(&event)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNoAppointment
-		} else if err != nil {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		var old string
