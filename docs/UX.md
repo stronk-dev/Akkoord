@@ -2985,8 +2985,12 @@ toast. Never both a confirmation and a Proberen bar.
   labelled revision (or set revision) with the undo toast. At 390 the bar
   wraps: *Proberen · n wijzigingen* on top, Terug and Toepassen side by side,
   44 px. On a band transpose a quieter link *Als voorstel aan de band* opens
-  the change proposal with the key already chosen, for the members who may
-  propose.
+  the change proposal with the key already chosen. An invaller or coach gets
+  it too (S66): their form offers only the key and says *Alleen de leden en
+  jij zien dit voorstel in Overleg. Het gaat alleen door als een lid akkoord
+  geeft en niemand bezwaar maakt. Geen antwoord telt niet mee.* They follow it
+  in Overleg with *Voorstel intrekken*, never Akkoord or Bezwaar; at the
+  deadline without a lid's Akkoord it reads *Niet doorgegaan: geen akkoord*.
 - **Stale.** When the band changed the song meanwhile, Toepassen never
   overwrites: the bar says *Intussen heeft ‹naam› het liedje veranderd.* with
   *Opnieuw proberen op de nieuwe versie* (the same change on the new text)

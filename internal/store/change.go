@@ -74,8 +74,16 @@ func (s *Store) ProposeChange(ctx context.Context, m Member, q ChangeProposal) (
 		if err := decisionLock(ctx, tx); err != nil {
 			return err
 		}
-		if err := activeLid(ctx, tx, m); err != nil {
-			return err
+		// A lid proposes any change; an invaller or coach only a key change
+		// of a song, from the Proberen bar (J11, S66), as a guest's proposal.
+		guest := activeLid(ctx, tx, m) != nil
+		if guest {
+			if err := activeFull(ctx, tx, m); err != nil {
+				return err
+			}
+			if q.Kind != "key" || q.Setlist != 0 {
+				return ErrForbidden
+			}
 		}
 		at := nowMS()
 		if q.Deadline <= at || time.UnixMilli(q.Deadline).UTC().Year() > 9999 || q.Base < 1 {
@@ -106,7 +114,7 @@ func (s *Store) ProposeChange(ctx context.Context, m Member, q ChangeProposal) (
 		if duplicate {
 			return ErrConflict
 		}
-		b, err := json.Marshal(decisionRecord{Target: t, Change: x})
+		b, err := json.Marshal(decisionRecord{Target: t, Change: x, Guest: guest})
 		if err != nil {
 			return err
 		}

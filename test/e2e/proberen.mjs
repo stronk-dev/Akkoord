@@ -4,9 +4,14 @@
 // with an undo); one tap that changes the thing under your finger saves at once
 // with the shared undo toast "… voor de band." A stale Toepassen never
 // overwrites: the bar says who changed the song and offers the change again.
-// usage: node test/e2e/proberen.mjs <baseURL> <invite1> <invite2>
+// An invaller (Vera) and a coach (Dirk) offer a transpose trial with Als
+// voorstel aan de band (S66): only the key, seen by the members and them,
+// never applied by silence.
+// usage: node test/e2e/proberen.mjs <baseURL> <invite1> <invite2> <invite3> <invite4> <db>
+import { execFileSync } from 'node:child_process';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV1, INV2] = process.argv.slice(2);
+const [BASE, INV1, INV2, INV3, INV4, DB] = process.argv.slice(2);
+const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
 const SHOTS = process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const SONG = 'Title: Proefliedje\nKey: Am\n\n[Couplet]\nAm       C        G\nla la la la la la la\n\n[Refrein]\nAm       F        G\nlo lo lo lo lo lo lo\n\n[Brug]\nAm       C\nli li li li\n';
@@ -72,6 +77,10 @@ try {
   const st = await A.until(`const b=document.getElementById('tryBar');return b.dataset.state==='stale'&&{t:document.getElementById('tryT').textContent,a:document.getElementById('tryApply').textContent}`);
   check(st && /Intussen heeft Bas het liedje veranderd/.test(st.t) && /Opnieuw proberen/.test(st.a), 'stale: the bar says who changed it and offers it again', st);
   await shots('stale');
+  await A.size(390, 844); await sleep(250);
+  const sr = await A.ev(`const b=document.getElementById('tryApply'),r=b.getBoundingClientRect();return {t:b.innerText.replace(/\\s+/g,' ').trim(),h:r.height,fits:b.scrollWidth<=b.clientWidth+1&&r.right<=innerWidth&&document.getElementById('tryBar').scrollWidth<=document.getElementById('tryBar').clientWidth+1}`);
+  check(sr.t === 'Opnieuw proberen op de nieuwe versie' && sr.h >= 44 && sr.fits, '390: the retry reads Opnieuw proberen op de nieuwe versie, whole, and fits', sr);
+  await A.size(1440, 900); await sleep(250);
   check((await doc(A, id)).body.includes('li li la li') && (await doc(A, id)).sheet.chords.some(c => c.s === 'Refrein'), 'stale: Bas\'s change stays, nothing overwritten');
   await A.click('#tryApply');
   check(await A.until(`return document.getElementById('src').value.includes('li li la li') && !document.getElementById('tryBar').hidden && !document.getElementById('tryBar').dataset.state?.startsWith('stale')`), 'Opnieuw proberen: Bas\'s version loaded, the trial on it');
@@ -187,5 +196,67 @@ try {
   await A.click('#tryPropose');
   check(await A.until(`const d=document.querySelector('dialog.tkChange[open]');return d&&d.querySelector('[name=kind]')?.value==='key'&&d.querySelector('[name=steps]')?.value==='1'`), 'it opens the change proposal with the key already chosen');
   check(await A.ev(`return document.getElementById('tryBar').hidden`), 'and the trial is closed, nothing saved');
+  await A.ev(`document.querySelector('dialog.tkChange[open] [data-cancel]')?.click()`);
+  await sleep(300);
+
+  // ---- S66: an invaller and a coach offer the transpose as a proposal ----
+  const V = await newPage(BASE), D = await newPage(BASE);
+  await V.join(INV3, 'Vera'); await D.join(INV4, 'Dirk');
+  const meId = async p => (await call(p, 'GET', '/api/me')).j.id;
+  const [vid, did] = [await meId(V), await meId(D)];
+  sql(`UPDATE members SET tier='invaller' WHERE id=${vid}; UPDATE members SET tier='invaller', coach=1 WHERE id=${did}`);
+  const before = (await doc(A, id)).body;
+  const guest = async (P, who, name) => {
+    await P.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper',edit:true,prev:true,list:true,strip:true}))`);
+    await P.size(1440, 900);
+    await P.go(`/liedjes/${id}`);
+    await P.until(`return document.querySelectorAll('#pages .ak-c').length>=6`);
+    await P.click('#sUp');
+    await P.until(`return !document.getElementById('sApply').hidden`);
+    await P.click('#sApply');
+    check(await P.until(`return !document.getElementById('tryBar').hidden && !document.getElementById('tryPropose').hidden`), `${who}: the transpose trial offers Als voorstel aan de band`);
+    if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
+      await P.size(w, h); await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await sleep(300); await P.shot(`${SHOTS}/proberen-${name}-bar-${w}-${scheme}.png`);
+    }
+    await P.size(1440, 900);
+    await P.click('#tryPropose');
+    const f = await P.until(`const d=document.querySelector('dialog.tkChange[open]');const k=d?.querySelector('[name=kind]');return d&&k&&d.querySelector('[name=steps]')?.value==='1'&&{kinds:[...k.options].map(o=>o.value),aud:d.querySelector('[data-audience]').textContent}`);
+    check(f && f.kinds.join() === 'key' && /Alleen de leden en jij/.test(f.aud) && /Geen antwoord telt niet mee/.test(f.aud), `${who}: the proposal offers only the key, says who sees it and that silence does not count`, f);
+    if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
+      await P.size(w, h); await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await sleep(300); await P.shot(`${SHOTS}/proberen-${name}-form-${w}-${scheme}.png`);
+    }
+    await P.size(1440, 900);
+    await P.ev(`document.querySelector('dialog.tkChange[open] [type=submit]').click()`);
+    const tid = await P.until(`const m=/onderwerp=(\\d+)/.exec(location.search);return m&&+m[1]`);
+    check(!!tid, `${who}: Voorstel doen opens it in Overleg`, await P.ev(`return location.href`));
+    const seen = await P.until(`const s=document.querySelector('.tkDecision');return s&&{rule:/Gaat alleen door als een lid akkoord geeft/.test(s.textContent),wait:/Wacht op akkoord van een lid/.test(s.textContent),kind:[...document.querySelectorAll('.tkkind')].some(e=>/Voorstel · de leden en jij/.test(e.textContent)),withdraw:!!s.querySelector('[data-decision=withdraw]'),vote:!!s.querySelector('[data-vote]'),apply:!!s.querySelector('[data-decision=apply]')}`);
+    check(seen && seen.rule && seen.wait && seen.kind && seen.withdraw && !seen.vote && !seen.apply, `${who}: they see their own proposal (Voorstel · de leden en jij, Wacht op akkoord van een lid), the rule and Voorstel intrekken, never Akkoord, Bezwaar or Nu toepassen`, seen);
+    if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
+      await P.size(w, h); await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await sleep(300); await P.ev(`document.querySelector('.tkDecision')?.scrollIntoView({block:'center'})`); await sleep(150); await P.shot(`${SHOTS}/proberen-${name}-overleg-${w}-${scheme}.png`);
+    }
+    await P.send('Emulation.setEmulatedMedia', { features: [] }); await P.size(1440, 900);
+    return tid;
+  };
+  const t1 = await guest(V, 'invaller', 'invaller');
+  check((await doc(A, id)).body === before, 'invaller: nothing changed for the band');
+  const lid = await call(A, 'GET', `/api/threads/${t1}`);
+  check(lid.status === 200 && lid.j.thread?.decision?.guest === true, 'a lid sees the invaller\'s proposal, marked a guest\'s', lid.status);
+  check((await call(D, 'GET', `/api/threads/${t1}`)).status === 404, 'the coach does not see the invaller\'s proposal');
+  check((await call(V, 'POST', `/api/threads/${t1}/vote`, { choice: 'ja' })).status === 403, 'the invaller does not vote on their own proposal');
+  await A.go(`/overleg/onderwerpen?onderwerp=${t1}`);
+  check(await A.until(`const s=document.querySelector('.tkDecision');return s&&!!s.querySelector('[data-vote=ja]')&&/Gaat alleen door als een lid akkoord geeft/.test(s.textContent)`), 'a lid gets Akkoord and Bezwaar and the same rule');
+  await V.click('.tkDecision [data-decision=withdraw]');
+  await sleep(300);
+  await V.click('.tkDecision [data-decision=withdraw]'); // armed: the second tap is Echt intrekken
+  check(await V.until(`return (await (await fetch('/api/threads/${t1}')).json()).thread?.decision?.state==='withdrawn'`), 'the invaller withdraws it');
+  const t2 = await guest(D, 'coach', 'coach');
+  check((await call(V, 'GET', `/api/threads/${t2}`)).status === 404, 'the invaller does not see the coach\'s proposal');
+  check((await call(D, 'POST', `/api/threads/${t2}/decision`, { action: 'apply', review: 1 })).status === 403, 'the coach cannot apply it');
+  const tempo = await call(D, 'POST', '/api/threads/change', { kind: 'tempo', song: id, base: (await doc(A, id)).rev, bpm: 120, deadline: Date.now() + 3600e3 });
+  check(tempo.status === 403, 'the coach proposes no other kind', tempo.status);
+  check((await doc(A, id)).body === before, 'coach: nothing changed for the band');
   finish();
 } catch (e) { finish(e) }

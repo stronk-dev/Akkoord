@@ -24,6 +24,12 @@ func (s *server) proposeChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := req.ChangeProposal
+	// An invaller or coach (no band management) offers only a key change of
+	// a song, from the Proberen bar (J11, S66); the store marks it a guest's.
+	if !memberMay(m, ruleBeheer) && (q.Kind != "key" || q.Setlist != 0) {
+		writeErr(w, 403, "forbidden")
+		return
+	}
 	if sh := req.Sheet; sh != nil {
 		_, body, msg := (&sheetReq{Chords: sh.Chords}).validate()
 		if msg != "" {
@@ -97,6 +103,12 @@ func (s *server) decisionAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
+	// Without band management only the author's own steps on a proposal:
+	// withdraw (the store checks the author), mute and unmute.
+	if !memberMay(m, ruleBeheer) && req.Action != "withdraw" && req.Action != "mute" && req.Action != "unmute" {
+		writeErr(w, 403, "forbidden")
+		return
+	}
 	c, err := s.st.DecisionAction(r.Context(), m, id, req.Action, req.Review)
 	if errors.Is(err, store.ErrStale) {
 		writeErr(w, 409, "stale")
@@ -139,7 +151,7 @@ func (s *server) startDecisions() {
 				}
 				var ids []int64
 				for _, m := range members {
-					if tierMay(m.Tier, ruleBeheer) {
+					if tierMay(m.Tier, ruleBeheer) || m.ID == u.Author {
 						ids = append(ids, m.ID)
 					}
 				}
