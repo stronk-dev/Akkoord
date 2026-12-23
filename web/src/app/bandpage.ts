@@ -198,7 +198,10 @@ export async function showBandPage(el: HTMLElement) {
   fillFacts();
   fillState();
   // From a plein's card picker ("Openbaar maken"): straight to the gigs.
-  if (location.hash === '#bpGigsBlk') el.querySelector('#bpGigsBlk')?.scrollIntoView({ block: 'start' });
+  if (location.hash === '#bpGigsBlk' || location.hash === '#bpKitBlk') el.querySelector(location.hash)?.scrollIntoView({ block: 'start' });
+  // Perskit lives at the end of the editor: its jump link shows only when the block is there (a lid, public page on).
+  const kitJump = document.querySelector<HTMLElement>('[data-kit-jump]');
+  if (kitJump) kitJump.hidden = !el.querySelector('#bpKitBlk');
 }
 
 /** Settings are independent forms. Refresh just the profile facts, never

@@ -220,6 +220,7 @@ try {
   await A.size(1280, 900);
   await A.go('/band/bandpagina');
   check(await A.until(`return !!document.querySelector('#bpKitBlk #bpKitOn:not(:checked)')&&!document.querySelector('#bpKitParts')`, 10000), 'press kit: the Perskit block in Bandpagina, off, no parts yet');
+  check(await A.ev(`const a=document.querySelector('#bPageTop [data-kit-jump]');return !!a&&!a.hidden&&a.offsetWidth>0&&a.getAttribute('href').endsWith('#bpKitBlk')`), 'press kit: a Perskit jump link at the top of Bandpagina');
   await A.click('#bpKitOn');
   check(await A.until(`return document.querySelectorAll('#bpKitParts [data-kit]').length===6&&[...document.querySelectorAll('#bpKitParts [data-kit]')].every(i=>!i.checked)&&!!document.querySelector('#bpKitUrl a[href$="/perskit"]')`, 8000), 'press kit: switched on, six parts and none ticked, the link to view and copy');
   for (const part of ['tracks', 'contact']) {
