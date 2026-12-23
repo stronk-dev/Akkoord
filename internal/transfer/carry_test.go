@@ -165,8 +165,8 @@ func TestCarry(t *testing.T) {
 		if held() != 3 || visible() != 0 {
 			t.Fatalf("after the refusal: held %d, visible %d", held(), visible())
 		}
-		if q(`SELECT (SELECT count(*) FROM recordings WHERE owner_account=?1 AND visibility='private') + (SELECT count(*) FROM voicing_sheets WHERE owner_account=?1)
-			+ (SELECT count(*) FROM ink_private WHERE member_id=?2)`, wrong, bSeat) != 0 {
+		if q(`SELECT (SELECT count(*) FROM recordings WHERE owner_account=?1) + (SELECT count(*) FROM media WHERE owner_account=?1)
+			+ (SELECT count(*) FROM voicing_sheets WHERE owner_account=?1) + (SELECT count(*) FROM ink_private WHERE member_id=?2)`, wrong, bSeat) != 0 {
 			t.Fatal("the refused account left with the seat's material")
 		}
 	})
