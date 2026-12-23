@@ -29,6 +29,7 @@ const CSS = `
   #scatView .bar .grow{min-width:0}#scatView .bar>.ic{display:none}
   #scatX{grid-area:1/2}#scatPrint{justify-self:start}
 }
+#scatView #scatPage{color:var(--accent-text);font-weight:600}
 #scatView .pages{display:grid;justify-items:center;gap:14px;padding:16px}
 #scatView .pw{box-shadow:0 1px 4px #0003}
 #scatView .pw>.ak-page{transform-origin:0 0}
