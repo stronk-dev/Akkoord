@@ -43,7 +43,7 @@ async function both(p, name, sel) {
     await p.size(w, h); await sleep(300);
     if (w === 390) check(await p.ev(`return document.documentElement.scrollWidth<=392&&document.getElementById('vToday').scrollWidth<=document.getElementById('vToday').clientWidth+1`), `${name}: no sideways scroll at 390`);
     if (sel) check(await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1`), `${name}: ${sel} fits at ${w}`);
-    if (SHOTS) await p.shot(`${SHOTS}/vandaag-${name}-${w}.png`);
+    if (SHOTS) await p.shot(`${SHOTS}/vandaag-${name}-${w}-light.png`); // S68: these are light; the name says so
   }
   await p.size(1280, 900); await sleep(200);
 }
@@ -136,11 +136,12 @@ try {
   {
     const scheme = v => B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] });
     const shade = `const lum=c=>{const m=(c.match(/[\\d.]+/g)||[]).map(Number);return m.length<3||(m.length>3&&m[3]<.5)?null:(.2126*m[0]+.7152*m[1]+.0722*m[2])/255};
-      const at=(x,y)=>{for(let e=document.elementFromPoint(x,y);e;e=e.parentElement){const l=lum(getComputedStyle(e).backgroundColor);if(l!==null)return {l:+l.toFixed(2),e:e.id||e.tagName.toLowerCase()+(e.className&&typeof e.className==='string'?'.'+e.className.split(' ')[0]:'')}}return {l:lum(getComputedStyle(document.documentElement).backgroundColor)??1,e:'html'}};
-      const m=document.querySelector('main').getBoundingClientRect(),rail=[...document.querySelectorAll('nav.rail')].find(n=>n.offsetWidth>0)?.getBoundingClientRect();
+      const up=e=>{for(;e;e=e.parentElement){const l=lum(getComputedStyle(e).backgroundColor);if(l!==null)return {l:+l.toFixed(2),e:e.id||e.tagName.toLowerCase()+(e.className&&typeof e.className==='string'?'.'+e.className.split(' ')[0]:'')}}return {l:lum(getComputedStyle(document.documentElement).backgroundColor)??1,e:'html'}};
+      const at=(x,y)=>up(document.elementFromPoint(x,y));
+      const m=document.querySelector('main').getBoundingClientRect(),railEl=[...document.querySelectorAll('nav.rail')].find(n=>n.offsetWidth>0);
       const y=m.top+Math.min(m.height-20,400);
       const pts={mainLeft:at(m.left+6,y),mainRight:at(m.right-24,y),mainTop:at(m.left+m.width/2,m.top+6),body:{l:+lum(getComputedStyle(document.body).backgroundColor).toFixed(2),e:'body'}};
-      if(rail&&rail.width<innerWidth/2)pts.rail=at(rail.left+rail.width/2,rail.top+rail.height-60);
+      if(railEl)pts.rail=up(railEl);
       const ls=Object.values(pts).map(p=>p.l);return {dark:ls.every(l=>l<.2),light:ls.every(l=>l>.8),pts}`;
     const page = async (want, how, tag) => {
       for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -279,9 +280,9 @@ try {
   await K.go('/b/koperkapel/band'); await bandReady(K);
   const KL = await loopOf(K);
   check(KL?.mode === 'ghost' && KL.dim === 6 && KL.key === 'Zo werkt de lus' && !KL.next, 'loop (founder, empty band): the ghost line', KL);
-  await K.size(1440, 900); await sleep(200); if (SHOTS) await K.shot(`${SHOTS}/band-loop-ghost-1440.png`);
+  await K.size(1440, 900); await sleep(200); if (SHOTS) await K.shot(`${SHOTS}/band-loop-ghost-1440-light.png`);
   await K.size(390, 844); await sleep(200); check(await K.ev(`const r=document.getElementById('wLoop').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=392`), 'loop-ghost: fits at 390');
-  if (SHOTS) await K.shot(`${SHOTS}/band-loop-ghost-390.png`);
+  if (SHOTS) await K.shot(`${SHOTS}/band-loop-ghost-390-light.png`);
   await K.size(1280, 900);
   // One tap each: Klaar opens Liedjes on Klaar; the next step opens the vote; a song chip opens the song.
   await B.click('#wLoop .lpst[data-step=klaar] .lpname');
@@ -500,7 +501,7 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await V.size(w, h); await sleep(300);
     check(await V.ev(`const r=document.getElementById('wLoop').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+2`), `loop-invaller: fits at ${w}`);
-    if (SHOTS) await V.shot(`${SHOTS}/band-loop-invaller-${w}.png`);
+    if (SHOTS) await V.shot(`${SHOTS}/band-loop-invaller-${w}-light.png`);
   }
   await V.size(1280, 900);
   await V.go('/'); await ready(V);
