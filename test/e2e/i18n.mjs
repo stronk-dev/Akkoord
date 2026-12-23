@@ -535,7 +535,8 @@ async function firstDay(admin, p) {
     await p.go('/vandaag');
     check(await p.until(`const a=document.querySelector('${ask}'); return !!a && a.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
       a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.dataset.kom==='${event.id}' &&
-      document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`);
+      document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`,
+      await p.ev(`const a=document.querySelector('${ask}'),t=document.querySelector('#tStraks');return {kom:a?.innerText,komHtml:a?.outerHTML.slice(0,400),row:a?.parentElement?.className,tile:t?.innerText.slice(0,300),h2:document.querySelector('#vToday .tkop h2')?.textContent}`));
     check(await fits(p,'#tStraks') === true, `fr: the question line fits at ${w}`, await fits(p,'#tStraks'));
     await shot(p, `fr-welcome-${w}`);
     await p.click(ask);
