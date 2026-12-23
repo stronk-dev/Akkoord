@@ -64,6 +64,7 @@ const JOBS = {
   // A short "net nog hier" grace and away limit, so the script can wait them out.
   presence:       { est: 75, server: ['-presence-grace', '8s', '-presence-away', '14s'], setup: c => [c.newBand('Hierband'), c.direct(1)] },
   editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
+  proberen:       { est: 25, setup: c => [c.newBand('Proberband'), c.direct(1)] },
   play:           { est: 10,  setup: c => [c.newBand('Speelband')] },
   // The machine link on a loopback port; the script links a machine identity (fakemachine.mjs).
   jobs:           { est: 12, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Testband'), c.bin, c.db, c.addr, c.newBand('Tweede band')] },

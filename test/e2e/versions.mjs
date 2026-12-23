@@ -101,6 +101,13 @@ try {
   check(await A.until(`return !!document.querySelector('#inspB ul.hist [data-r]')`), 'the same panel shows revision history');
   await A.click('#inspB [data-va=versions]');
   check(await A.until(`return !!document.querySelector('#inspB [data-va=fork]')`), 'Versions has the option to make a new version');
+  // J11 row 28: renaming a version is the band's: one tap back.
+  await A.ev(`[...document.querySelectorAll('#inspB [data-ver]')].find(li=>li.textContent.includes('Akoestisch')).querySelector('[data-va=rename]').click()`);
+  await A.until(`return !!document.querySelector('dialog[open] input[name=v]')`);
+  await A.ev(`const i=document.querySelector('dialog[open] input[name=v]');i.value='Unplugged';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('dialog[open] button.pri').click()`);
+  check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&t.textContent.includes('Versie hernoemd naar Unplugged voor de band.')&&!!t.querySelector('.undo')`), 'rename: the shared undo toast', await A.ev(`return document.getElementById('toast').textContent`));
+  await A.click('#toast .undo');
+  check(await A.until(`return [...document.querySelectorAll('#inspB [data-ver] .vn>span:first-of-type')].map(e=>e.textContent).join(',')==='Elektrisch,Akoestisch'`), 'rename: Ongedaan maken gives the old name back');
   if (SHOTS) await A.shot(SHOTS + '/versions-switcher.png');
   await esc(A);
   if (SHOTS) { await A.go('/liedjes'); await A.until(`return !!document.querySelector('#sList .vercount')`); await A.shot(SHOTS + '/versions-list.png') }

@@ -266,6 +266,12 @@ try {
   check(afterKey.length===beforeKey.length+1 && afterKey[0].label==='Toonsoort Am' &&
     afterKey[0].id!==beforeKey[0].id && afterKey[1].id===beforeKey[0].id,
     'accepting the key adds a labelled revision and preserves the keyless edit', afterKey.slice(0,2));
+  // J11 row 10: the header line is the band's too: one tap back.
+  check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&t.textContent.includes('Toonsoort Am voor de band.')&&!!t.querySelector('.undo')`),'the chosen key gets the shared undo toast',await A.ev(`return document.getElementById('toast').textContent`));
+  await A.click('#toast .undo');
+  check(await A.until(`return (await (await fetch('/api/songs/${sample.id}')).json()).body===${JSON.stringify(keyless)}`,8000),'Ongedaan maken takes the key out again as a new revision');
+  const kd=(await call(A,'GET',`/api/songs/${sample.id}`)).j;
+  await call(A,'PUT',`/api/songs/${sample.id}`,{body:'Key: Am\n'+keyless,base:kd.rev});
   await A.go(`/setlijsten/${list.id}`);
   check(await A.until(`return document.querySelector('#lItems .slotKey')?.textContent.trim()==='Am'`),'the set now displays the chosen key');
   await A.size(1440,900);

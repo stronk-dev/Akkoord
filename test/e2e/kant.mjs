@@ -200,7 +200,7 @@ try {
   check(await p.until("return document.querySelector('#kantBar input')?.value==='Fuzz aan · ingetogen, bouwt op'", 3000), 'tapping a kanttekening opens it in the bar');
   await answer('Fuzz aan');
   check(await p.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.includes('[Refrein]\\n>> Fuzz aan\\nF') && b.split('>> ').length===5`, 8000), 'editing replaces the line, never adds one');
-  check(await p.until("return !document.getElementById('sheetUndo').hidden", 2000), 'Ongedaan maken is offered after the edit');
+  check(await p.until("const t=document.getElementById('toast');return !t.hidden && t.textContent.includes('Kanttekening bewaard voor de band.') && !!t.querySelector('.undo')", 2000), 'Ongedaan maken is offered after the edit, naming for whom (J11 row 4)', await p.ev("return document.getElementById('toast').textContent"));
 
   // The section itself is the entry for a note on a whole verse.
   await p.ev(`${header('Couplet 1')}.click()`);
