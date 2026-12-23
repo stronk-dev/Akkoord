@@ -3796,7 +3796,7 @@
   "agenda.proposal": "proposition",
   "agenda.still": "Toujours valable",
   "agenda.stillAria": "Ta réponse pour {what} est toujours valable",
-  "agenda.stillAll": "Tout est toujours valable",
+  "agenda.stillAll": "Toujours valable",
   "agenda.stillAllTip": "Confirmer d'un coup toutes tes réponses à partir d'aujourd'hui, même anciennes (le groupe ne le voit pas comme un changement)",
   "agenda.stillOld": "Tes réponses : {n} dates à venir, {old} non confirmées depuis longtemps",
   "agenda.stillFresh": "Dernière confirmation {when}",

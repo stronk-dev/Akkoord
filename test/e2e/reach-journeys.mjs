@@ -287,8 +287,8 @@ export const JOURNEYS = c => {
     J('cover-medley', 'leider', 'weekly', 'desk', 'Make two songs of the set one medley: one slot, one count-in (E88)', { home: 'the setlist → the row → Medley met vorige', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, act: true,
       start: `/setlijsten/${c.demo.set}`, steps: [tap('#lItems li[data-i="1"] .n')], goal: '#lItems li[data-i="1"] .led:not([hidden]) [data-a=join][aria-pressed=false]' }),
     // E89 (segment C20, coverbands): an evening of sets split by the breaks; each set's length against its own target, changed from its line.
-    J('cover-sets', 'leider', 'weekly', 'desk', 'See how long each set of the evening runs and give the second set its own target (E89)', { home: 'the setlist → the set\'s line → van 45 min', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, act: true,
-      start: `/setlijsten/${c.demo.set}`, steps: [tap('#lItems li.lset[data-set="2"] [data-a=target]')], goal: 'dialog.dlg[open] input[type=number]' }),
+    J('cover-sets', 'leider', 'weekly', 'desk', 'See how long each set of the evening runs and give the second set its own target (E89)', { home: 'the setlist → the set\'s line → van 45 min (on a phone in Volgorde aanpassen, S43)', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, act: true,
+      start: `/setlijsten/${c.demo.set}`, steps: [objMore, sheetItem('^Volgorde aanpassen', { vp: 390 }), tap('#lItems li.lset[data-set="2"] [data-a=target]')], goal: 'dialog.dlg[open] input[type=number]' }),
     // E90 (segment C20, coverbands): on stage the room wants something else: swap the next song from Podium (Meer, or Wissel on a wide screen).
     J('cover-swap', 'leider', 'weekly', 'phone', 'On stage, swap the next song for one that fits the room (E90)', { home: 'Podium → Meer → the next song\'s section', moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 2, act: true,
       start: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=playall]'), stageMenu, tap('#stageSwap .swbtn', {vp:1440})], goal: '#stageSwap .swbody [data-sw-song]' }),
