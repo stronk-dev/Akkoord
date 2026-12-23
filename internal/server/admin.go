@@ -288,6 +288,8 @@ func adminErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_admin": true})
 	case errors.Is(err, store.ErrPlanInUse):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "in_use": true})
+	case errors.Is(err, store.ErrMoving):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "move"})
 	case errors.Is(err, store.ErrPlan), errors.Is(err, store.ErrBadge), errors.Is(err, store.ErrBandStatus), errors.Is(err, store.ErrPolicy):
 		writeErr(w, http.StatusBadRequest, err.Error())
 	default:
