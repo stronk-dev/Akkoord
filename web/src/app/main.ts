@@ -107,13 +107,14 @@ async function route(following?:()=>boolean) {
   const concert=/^\/live\/(?:agenda-([1-9]\d*)|k-([a-f0-9]{32}))$/.exec(p);
   if(app.me&&concert){location.replace('/kijken/'+(concert[1]?'agenda/'+concert[1]:concert[2]));return}
   let resolvedEvent: Appointment | undefined, goneKind: GoneKind = 'page';
-  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0, night = '', album = '';
+  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, week: string | undefined = undefined, sub = '', edit = false, batch = 0, night = '', album = '';
   // `/` is the start page for everyone signed in (UX §4ad): it reads as /vandaag.
   if (p === '/' && app.me) { v = 'vandaag'; history.replaceState(history.state, '', '/vandaag' + location.search + location.hash) }
   else if (/^\/vandaag\/?$/.test(p)) v = 'vandaag';
   else if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
+  else if ((m = /^\/planner\/week(?:\/(\d{4}-\d{2}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = null; week = m[1] ?? '' }
   else if (/^\/oefenen\/?$/.test(p)) v = 'oefenen';
   else if (/^\/opnames\/?$/.test(p) && new URLSearchParams(location.search).get('tab') === 'momenten') {
     const intent = new URLSearchParams(location.search).has('vastleggen') ? '?vastleggen=1' : '';
@@ -220,7 +221,7 @@ async function route(following?:()=>boolean) {
   else document.getElementById('jdAgreement')?.remove();
   if (v === 'liedjes') { await showSongs(id, following); fillMoment() }
   if (v === 'setlijsten') await showSets(id, following);
-  if (v === 'planner') await showPlanner(month, following);
+  if (v === 'planner') await showPlanner(month, following, week);
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
