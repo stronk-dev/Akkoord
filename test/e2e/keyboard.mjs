@@ -75,8 +75,8 @@ try {
   const set = await mkSet('Toetsset', '2027-02-06');
   const other = await mkSet('Tweede set', '2027-03-13');
   await M.go('/setlijsten/' + set);
-  await M.until(`return !!document.querySelector('.view.active #lDate')`, 10000);
-  await walk(M, 'Setlijst', { min: 8, inner: true });
+  await M.until(`return !!document.querySelector('.view.active #lName')`, 10000);
+  await walk(M, 'Setlijst', { min: 8 }); // no date field on a set since S52: the appointment holds the day
 
   // The tour (I20 F10) with the keyboard alone: focus starts on the step's
   // title, Tab stays inside the tour while the page behind is inert, Enter

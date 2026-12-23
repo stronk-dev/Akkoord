@@ -7594,10 +7594,12 @@ opens the conversation itself.
 (Spelen): on gig day the set is read and played, not edited. It opens in
 **read mode**:
 
-1. The object header: the set's name, with *date · place · N liedjes · M
-   min* under it; back to where you came from (else Setlijsten). The name,
-   date and place fields, the page's own back button and the inline Meer
-   row are gone.
+1. The object header: the set's name, with *day · time · place · N
+   liedjes · M min* under it, from the set's appointment (S52, below; a
+   set from before S52 without one keeps its own date and place there);
+   back to where you came from (else Setlijsten). The name field, the
+   page's own back button and the inline Meer row are gone. The
+   appointment's link sits under the order.
 2. **The running order**, readable at arm's length: number, title (17 px),
    artist and the note under it, the key as played, the tempo and the
    length. No drag handles or chevrons; a tap on a row (or its key) still
@@ -7610,9 +7612,44 @@ opens the conversation itself.
 
 ⋯ opens a bottom sheet grouped by step: **Spelen** (Gespeeld, when it is not
 in the bar), **Voorbereiden** (Oefenen, Bronnen aanvullen), **Aanpassen**
-(Volgorde aanpassen, Liedje toevoegen, Pauze toevoegen, Naam, datum en
-plaats), **Delen** (Lesbrief, Met andere band delen, Naar Spotify,
+(Volgorde aanpassen, Liedje toevoegen, Pauze toevoegen, Naam wijzigen, and
+Aan afspraak koppelen while the set has no appointment), **Delen** (Lesbrief, Met andere band delen, Naar Spotify,
 Afdrukken, Overleg), **Beheren** (Verwijderen, which asks first).
+
+**The set and its appointment (S52, core persona audit 23 Dec).** The
+appointment in the Agenda is the one home of a gig's day, time and place;
+the set points at it instead of keeping its own. One link, *Optreden za 26
+dec · 21:00 · De Kelder ›*, opens the appointment: at the desk in the head
+beside the name; on a phone its day, time and place are the header line and
+the link (44 px) sits under the order, so the order keeps its five rows at
+360 (R3 opens "Zaterdag" from the group chat and sees
+which Saturday and where; R5 the same before her one gig). The link shows
+the appointment the page was opened from, else the next one to come (today
+counts), else the last one played. A set without an appointment shows its
+own old date and place as text (sets saved before S52; never editable
+again, still used where nothing is linked: Gespeeld on the day, the next
+set, offline keeping, print) and, for a lid, **Aan afspraak koppelen**: at
+the desk beside the name, on a phone in ⋯ and in Volgorde aanpassen
+(reading never edits). It lists the band's coming rehearsals, gigs and
+studio days in words, one that already has another set says so (*heeft nu:
+Zomerset*), and the pick sets that appointment's setlist (the planner's own
+field, the same edit as in the Agenda). The set list, the next-set preview,
+the print header and *Naar de groepsapp* use the appointment's day and
+place. When nobody maintains it: nothing to keep up; a moved appointment
+moves the set's line with it, a cancelled one drops off, and a set reused
+for three gigs always names the next.
+
+**What changed since your last look (S52).** R3 the night before
+rehearsal and R5 before her gig open the set from the chat and compare it
+with what they remember. When this device showed the set before and someone
+else changed it since, one line above the order says what: *Sinds je vorige
+keer: nr 3 nieuw: Lantaarn · nr 1 Kade in een andere toonsoort · andere
+volgorde · Nachtbus eruit* (at most four, then *en nog N*). Breaks, notes,
+tempo and medley marks are not reported. The line shows during that look
+and is gone on the next one; your own saves never show. When nobody
+maintains it: derived from the set and the last copy this device showed (in
+the browser, per account), nothing to dismiss; a first look on a new device
+shows nothing.
 
 **The set's playlist (E42).** After *Naar Spotify* saves a set, the sheet
 offers **Deel met de band** and **Delen**. Deel met de band puts the
@@ -7630,10 +7667,10 @@ ends, the account goes, they leave the band or the admin switches Spotify
 off, the row disappears with the sharer's playlist row.
 
 **Volgorde aanpassen** is an explicit mode (`.arrange` on the page; an empty
-set starts in it): the name, date and place fields, the drag handles and
+set starts in it): the name field, the drag handles and
 chevrons, the row's up/down and *Weghalen*, the add row with *Pauze* and *Vul
 aan tot*. The bottom bar becomes **Klaar**, which returns to read mode.
-*Liedje toevoegen*, *Pauze toevoegen* and *Naam, datum en plaats* enter the
+*Liedje toevoegen*, *Pauze toevoegen* and *Naam wijzigen* enter the
 mode at that field. Long press on a row keeps its menu in both modes. From
 701 px nothing changes.
 
@@ -8800,7 +8837,7 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 
 *Journey.* During a rehearsal Jules thinks "drummer sneller bij de brug" and wants it out of mind without stopping, picking a song or making a task. He taps **Kladblok** in the header (or K, or Podium's bar, or the first item of the Samen menu), types the line and presses Enter. The line is private: the sheet says *Alleen jij ziet deze regel.* For "volgende keer met de ballad beginnen" he taps **Band** once; that choice holds for the rest of the evening, and the others see the line appear in their own kladblok. Afterwards the lines are at the evening (Agenda → Geweest → the evening: *Bandkladblok* and *Mijn kladblok*, apart), searchable with the rest of Geweest. A line may be sent on (*Op de volgende repetitie*, *Op mijn werklijst*, *In Overleg*); it never has to be.
 
-- **Entries.** Header button *Kladblok* while an evening runs (an hour before its start until three hours after), while Samen or Podium is on (leader's choice); on a phone's object page beside Samen; Podium's bar; the Samen menu's first item (*Kladblok van vanavond · Typen; volgen gaat door*); the account menu and an object page's ⋯ (outside an evening: a loose evening of today); K on a keyboard. Aanhang has none.
+- **Entries.** Header button *Kladblok* while an evening runs (an hour before its start until three hours after), while Samen or Podium is on (leader's choice); on a phone's object page beside Samen; Podium's bar; the Samen menu's first item (*Kladblok van vanavond · Typen; volgen gaat door*); the account menu (outside an evening: a loose evening of today); an object page's ⋯ only during an evening (S52: at home on a song or a set nobody starts a loose evening, core persona audit 23 Dec); K on a keyboard. Aanhang has none.
 - **Shape.** On a phone a sheet over the lower 58% (the song stays visible above; a tap there or a swipe down folds it away, the draft stays). From 701 px a 400 px panel on the right, the page and Podium shrinking beside it. Samen keeps following and leading.
 - **A line.** Time it was typed, a lock (Alleen ik) or people (Band) mark, the text, *· alleen jij* or the writer's name. Tap your own line: *Naar Band / Naar Alleen ik*, *Bewerken*, the three forwards, *Verwijderen*. Someone else's band line: only the forwards.
 - **Loose evening.** A jam outside the agenda gets a *Losse avond* of today; *Bij een afspraak zetten* puts it in the agenda and moves its lines. With more than one appointment today, *Andere avond* switches.

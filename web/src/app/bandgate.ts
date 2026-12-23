@@ -37,8 +37,8 @@ export const WRITE_CONTROLS: readonly string[] = [
   ':is([data-va=band],[data-va=del],[data-va=fork],[data-va=merge],[data-va=old],[data-va=rename],[data-va=split],[data-vn=band],[data-vn=merge],[data-vn=nodupe])',
   '[data-fa=manage]', '#tagForm', '#tagMgrForm', '[data-ta=rename]', '[data-ta=delete]', '#tagRenameForm',
   '.songRoles :is([data-role=add],[data-role=edit],[data-role=replace],[data-role=take],[data-role=offer],[data-role=set],[data-role=reset],.srDecide)',
-  // Setlijsten: a new set, adding, moving, notes per row, played, delete.
-  '#lNew', '#lAdd', '#lAddRes', '#vSets :is([data-a=brk],.lfill,.lsugg [data-add],[data-a=played],[data-a=del],[data-a=sources],[data-a=theirs],[data-a=mine])',
+  // Setlijsten: a new set, adding, moving, notes per row, played, delete, Aan afspraak koppelen (S52).
+  '#lNew', '#lAdd', '#lAddRes', '#vSets :is([data-a=brk],.lfill,.lsugg [data-add],[data-a=played],[data-a=del],[data-a=sources],[data-a=theirs],[data-a=mine],[data-a=linkgig])',
   '#lItems :is([data-a=mvup],[data-a=mvdn],[data-a=join],[data-a=rm],[data-a=note],[data-a=ver],[data-a=capo],[data-a=dn],[data-a=up],[data-a=tempo],[data-a=medname],[data-a=medup],[data-a=target])',
   // Agenda and planner: planning, line-up, confirming, the weekly answer, answering for someone, reminders, the calendar link.
   '.plweekly [data-weekly]', '[data-restore-weekly]', '.plday [data-for]', '[data-viaok]', ':is(#vPlan,#inspB) [data-a=range]',
