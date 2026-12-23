@@ -105,7 +105,7 @@ try {
       await A.click('#vToday.active #tourLine .tlX');
       await A.until(`return !document.querySelector('#tourLine')`, 6000);
     }
-    for (const [path, id] of [['/vandaag', 'vandaag'], ['/oefenen', 'oefenen'], ['/agenda', 'agenda'], ['/band/leden', 'bandLeden'], ['/band/pot', 'bandPot'], ['/ik/agenda', 'ikAgenda']]) {
+    for (const [path, id] of [['/vandaag', 'vandaag'], ['/oefenen', 'oefenen'], ['/agenda', 'agenda'], ['/band/leden', 'bandLeden'], ['/band/pot', 'bandPot'], ['/ik/agenda', 'ikAgenda'], ['/ik/invalwerk', 'ikInvalwerk']]) {
       if (path === '/vandaag') await A.go('/liedjes'); // a new visit of Vandaag
       await A.go(path);
       const ok = await until(A, 'open', id, 10000);

@@ -9,7 +9,7 @@
 //   P3 Sanne  joins Noor's band of three songs → Zo werkt Akkoord, then Samen kiezen
 //   P4 Vera   stands in for Saturday's gig    → Invallen, and nothing else
 //   P5 Jaap   organises a night, no band      → Een avond organiseren (the line offers it beside Zonder band)
-//   P6 Dirk   coaches the band                → De set en het podium (Coachen waits for its own chapter)
+//   P6 Dirk   coaches the band                → Coachen
 //   P7 Henk   the quiet member                → Het hoognodige, one tap from the line
 //   P8 Joost  admin of the server, no band    → Een server beheren
 //   P9 Lina   left her band                   → Zonder band
@@ -186,7 +186,7 @@ try {
   // ======== P6 Dirk coaches the band ========
   await walk('Dirk', await invite({ tier: 'coach', for: 'Dirk' }), {
     tag: 'p6-dirk', sentence: 'tour.lineCoach', band: 'De Wolven', buttons: [nl['tour.start']],
-    forYou: ['set', 'opnemen'], first: 'set', name: 'tour.chSet', real: true,
+    forYou: ['coachen', 'set', 'opnemen'], first: 'coachen', name: 'tour.chCoachen', real: true,
   });
 
   // ======== P10 Joris, aanhang ========

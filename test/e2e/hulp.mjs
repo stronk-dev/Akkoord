@@ -76,6 +76,11 @@ try {
     return v.length?{ids:v.map(d=>d.dataset.place),open:v[0].open,name:v[0].querySelector('summary').textContent,go:v[0].querySelector('[data-go]')?.getAttribute('href'),show:!!v[0].querySelector('[data-show]')}:null`, 4000);
   check(pot?.ids[0] === 'bandPot' && pot.ids.length === 1 && pot.open && pot.name === 'Band → Geld' && pot.go === '/band/geld' && pot.show,
     '"pot" finds Band → Geld, open, with Ga erheen and Laat het zien', pot);
+  // Ik → Invalwerk has its explanation too (E92): Laat het zien starts Invallen (15).
+  await A.type('#hulpQ', 'invalwerk');
+  const dep = await A.until(`const v=[...document.querySelectorAll('#hulpList .hulpplace')].filter(d=>!d.hidden);
+    return v.length?{ids:v.map(d=>d.dataset.place),name:v[0].querySelector('summary').textContent,go:v[0].querySelector('[data-go]')?.getAttribute('href')}:null`, 4000);
+  check(dep?.ids.includes('ikInvalwerk') && dep.name === 'Ik → Invalwerk' && dep.go === '/ik/invalwerk', '"invalwerk" finds Ik → Invalwerk with Ga erheen', dep);
   await A.type('#hulpQ', 'zzqx');
   check(await A.until(`return !document.getElementById('hulpNone').hidden`, 3000), 'nothing found says so');
   await A.type('#hulpQ', '');

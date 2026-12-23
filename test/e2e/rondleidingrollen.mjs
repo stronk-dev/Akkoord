@@ -7,7 +7,11 @@
 // evening as its host (the night list tried on the screen only) and, once
 // the host has an evening of her own, the real one; Zonder band shows the
 // card, the invallerlijst, the jams and the way into a band; Een server
-// beheren never shows an example. At 390 and 1440.
+// beheren never shows an example, and its first ring stands on Server
+// inrichten itself (the Basis card), not on the Uitbreidingen below it.
+// Coachen (19, after E97): Dirk coaches De Wolven: his Voor jou starts with
+// it; his bands on Vandaag, the set, a remark on a take tried on the screen,
+// and the lesbrief. Invallen names Ik → Invalwerk. At 390 and 1440.
 // usage: node test/e2e/rondleidingrollen.mjs <base> <invite (new band)> <direct>×5 <bin> <db>
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -80,9 +84,17 @@ try {
   const sl = (await call(A, 'POST', '/api/setlists', { name: 'Live aan de kade', items: songs.map(song => ({ song })) })).j;
   check((await call(A, 'POST', '/api/planner/events', { day: DAY(6), part: 'avond', kind: 'optreden', state: 'bevestigd', place: 'De Kade', setlist: sl.id })).status === 201, 'setup: the gig with its set');
   check((await call(A, 'POST', '/api/leerlijsten', { member: V.id })).status === 200, 'setup: Vera’s leerlijst for the gig');
+  // Dirk coaches De Wolven (E97): Anna invites him as coach.
+  const D = await page(BASE);
+  await D.size(1440, 900);
+  const coachLink = (await call(A, 'POST', '/api/invites', { tier: 'coach', for: 'Dirk' })).j?.path;
+  check(!!coachLink, 'setup: an invite as coach');
+  await D.join(BASE + coachLink, 'Dirk');
+  check((await call(D, 'GET', '/api/me')).j?.coach === true, 'setup: Dirk is the band’s coach');
+  ppl.Dirk = D;
 
   // ---------- Voor jou per role (§4.11): the server's order, and the list shows the chapters it has in that order ----------
-  const want = { Vera: ['invallen'], Joris: ['aanhang'], Lina: ['zonder-band', 'account'], Olaf: ['server', 'account'] };
+  const want = { Vera: ['invallen'], Dirk: ['coachen', 'set', 'opnemen'], Joris: ['aanhang'], Lina: ['zonder-band', 'account'], Olaf: ['server', 'account'] };
   for (const [name, list] of Object.entries(want)) {
     const p = ppl[name];
     await p.go('/');
@@ -124,6 +136,7 @@ try {
     await next(V);
     s = await step(V, 'invallen', 4);
     check(s.path.endsWith('/setlijsten/' + sl.id) && s.count === count('tour.chInvallen', 4, 4) && await noExample(V), `${w} 15.4: the gig’s set, Podium and Meer, 4 of 4`, s);
+    check(s.text.includes(`${nl['rail.ik']} → ${nl['dep.title']}`), `${w} 15.4: names Ik → Invalwerk, where she keeps what she got`, s.text);
     check(await V.ev(`return document.querySelector('#appTour [data-real]').textContent===${JSON.stringify(nl['tour.cardReal'].replace('{action}', nl['tour.invReal']))}`), `${w} 15.4: Nu echt: je leerlijst openen`);
     await shot(V, `inv-${w}-4`);
     if (w === 390) { await next(V); check(await V.until(`return !document.querySelector('#appTour')`), '390: Klaar ends the chapter') }
@@ -133,6 +146,46 @@ try {
     }
   }
   check((await tour(V)).chapters.some(c => c.chapter === 'invallen' && c.done_at), 'Invallen is ticked in her account');
+
+  // ---------- 19 Coachen: Dirk, 1440 then 390 (E97 on master) ----------
+  // The band has its set and no recording yet: the take of 19.3 is the example, marked Voorbeeld.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await D.size(w, h);
+    const list = await book(D);
+    check(list[0] === 'coachen', `${w}: Dirk’s list starts with Coachen`, list);
+    await start(D, 'coachen');
+    let s = await step(D, 'coachen', 0);
+    check(s.count === count('tour.chCoachen', 1, 4) && s.path.endsWith('/vandaag') && s.text.includes(nl['tour.coach1Lead']), `${w} 19.1: Jouw bands on Vandaag, 1 of 4`, s);
+    check(await D.until(`const r=document.querySelector('#appTour .tourRing').getBoundingClientRect(),t=document.querySelector('#vToday.active #tCoach')?.getBoundingClientRect();return !!t&&t.left>=r.left-1&&t.right<=r.right+1&&t.top>=r.top-1`),
+      `${w} 19.1: the ring is around the tile Coaching`);
+    check(await noExample(D), `${w} 19.1: his real bands, no example`);
+    await shot(D, `coach-${w}-1`);
+    await next(D);
+    s = await step(D, 'coachen', 1);
+    check(s.path.endsWith('/setlijsten') && s.count === count('tour.chCoachen', 2, 4) && await noExample(D), `${w} 19.2: the band’s sets, its own set, 2 of 4`, s);
+    check(await D.until(`const r=document.querySelector('#appTour .tourRing').getBoundingClientRect(),t=document.querySelector('#vSets.active [data-id="${sl.id}"]')?.getBoundingClientRect();return !!t&&t.left>=r.left-1&&t.right<=r.right+1&&t.top>=r.top-1`),
+      `${w} 19.2: the ring is around the set Live aan de kade`);
+    await next(D);
+    s = await step(D, 'coachen', 2);
+    check(/\/opnames\/9007199254740\d{3}$/.test(s.path) && s.count === count('tour.chCoachen', 3, 4) && await D.ev(`return document.querySelector('#appTour').dataset.kind==='probeer'&&document.querySelector('#appTour [data-next]').textContent===${JSON.stringify(nl['tour.cardSkip'])}`),
+      `${w} 19.3: no recording yet: the example take; a try step offers Sla over`, s);
+    check(await D.until(`return !!document.querySelector('#vRec.active .vbchip')`), `${w} 19.3: the example take is marked Voorbeeld`);
+    await D.click('#vRec.active #rCms [data-a=cmnew]');
+    check(await D.until(`return !!document.querySelector('#vRec.active #rCms textarea')&&document.querySelector('#tourTry').textContent===${JSON.stringify(nl['tour.coach3Done'])}&&document.querySelector('#appTour [data-next]').textContent===${JSON.stringify(nl['tour.next'])}`),
+      `${w} 19.3: Opmerking hier opens the remark at that moment; the card confirms and offers Volgende`);
+    await shot(D, `coach-${w}-3`);
+    await next(D);
+    s = await step(D, 'coachen', 3);
+    check(s.path.endsWith('/setlijsten/' + sl.id) && s.count === count('tour.chCoachen', 4, 4) && s.text.includes(nl['setlist.lesson']), `${w} 19.4: the set, the lesbrief named, 4 of 4`, s);
+    check(await D.ev(`return document.querySelector('#appTour [data-real]:not([hidden])')?.textContent===${JSON.stringify(nl['tour.cardReal'].replace('{action}', nl['tour.coachReal']))}`), `${w} 19.4: Nu echt: naar je bands`);
+    await shot(D, `coach-${w}-4`);
+    if (w === 1440) { await next(D); check(await D.until(`return !document.querySelector('#appTour')`), '1440: Klaar ends Coachen') }
+    else {
+      await D.click('#appTour [data-real]');
+      check(await D.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/vandaag')&&!!document.querySelector('#vToday.active #tCoach')&&!document.querySelector('.vbchip')`, 10000), '390: Nu echt opens his bands on Vandaag, no example left', await D.ev('return location.pathname'));
+    }
+  }
+  check((await tour(D)).chapters.some(c => c.chapter === 'coachen' && c.done_at), 'Coachen is ticked in his account');
 
   // ---------- 16 Het hoognodige: Henk, 390 and 1440 ----------
   check((await call(A, 'POST', '/api/planner/events', { day: DAY(3), part: 'avond', kind: 'repetitie', state: 'voorstel', setlist: sl.id })).status === 201, 'setup: a rehearsal proposed in three days');
@@ -255,7 +308,12 @@ try {
     for (let i = 0; i < 5; i++) {
       s = await step(O, 'server', i);
       check(s.path?.endsWith('/beheer') && s.count === count('tour.chServer', i + 1, 5) && await noExample(O), `${w} 21.${i + 1}: Beheer, ${i + 1} of 5, no example`, s);
-      if (i === 1) await shot(O, `srv-${w}-2`);
+      // 21.1 · Server inrichten: the ring on its head and the Basis card, not on the Uitbreidingen below.
+      if (i === 0) check(await O.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect();
+        const basis=document.querySelector('#admSetup [data-journey=basis]')?.getBoundingClientRect(),ext=document.querySelector('#admSetup [data-extensions]')?.getBoundingClientRect();
+        return !!basis&&basis.left>=a.left-1&&basis.right<=a.right+1&&basis.top>=a.top-1&&basis.bottom<=a.bottom+1&&(!ext||ext.top>=a.bottom-1)`, 6000),
+        `${w} 21.1: the ring around Server inrichten’s Basis card, not on the Uitbreidingen`, await O.ev(`const f=e=>{const r=e?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)};return {ring:f(document.querySelector('#appTour .tourRing')),basis:f(document.querySelector('#admSetup [data-journey=basis]')),ext:f(document.querySelector('#admSetup [data-extensions]'))}`));
+      if (i === 0 || i === 1) await shot(O, `srv-${w}-${i + 1}`);
       await next(O);
     }
     check(await O.until(`return !document.querySelector('#appTour')`), `${w} 21: Klaar`);

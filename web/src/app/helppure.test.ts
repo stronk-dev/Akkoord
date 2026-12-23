@@ -32,6 +32,8 @@ test('each address names the explanation of its place (I20 design §7.3)', () =>
     ['/band/videos', '', '', 'lid', null, undefined],
     ['/ik', '', '', 'lid', 'ikOverzicht', 14],
     ['/ik/wiebetaaldwat', '', '', 'lid', 'ikWbw', 10],
+    // E92: Ik → Invalwerk, its own explanation; Laat het zien is Invallen (15).
+    ['/ik/invalwerk', '', '', 'invaller', 'ikInvalwerk', 15],
     ['/ik/privacy', '', '', 'lid', null, undefined],
     ['/scene', '', '', 'lid', 'sceneVoorJou', 20],
     ['/scene/spelen', '', '', 'lid', 'sceneUitagenda', 18],

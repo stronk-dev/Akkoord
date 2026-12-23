@@ -8,6 +8,8 @@
 //   - Kees joins a band with one song: Begin hier · lid, with Zet er een liedje
 //     in, of stel er een voor; Stel een datum voor is left out (Anna planned
 //     one) and does not count.
+//   - Zeg of je komt (I09: Kom je? lives only on the day sheet): the row opens
+//     the day sheet over Vandaag, as Straks's Kom je? line does.
 //   - Niet meer tonen with Ongedaan maken; hidden again, and on his second
 //     device the list stays away. Hulp (/hulp, F18) brings it back.
 //   - Hoe? on a row starts that row's chapter of the tour (F18 wires it).
@@ -81,6 +83,16 @@ try {
   check(k && !k.rows.includes('begin_date') && k.count === `0 van ${k.rows.length}` && k.rows.includes('recovery') && k.rows.includes('roles'),
     'Stel een datum voor is left out once Anna planned one, and does not count', k);
   if (SHOTS) await K.shot(`${SHOTS}/beginhier-lid-390.png`);
+  // Zeg of je komt: Anna's rehearsal asks his answer. Kom je? has one home, the day sheet (I09):
+  // the row opens it over Vandaag, on that rehearsal, and asks nothing itself.
+  check(k?.rows.includes('begin_planner') && /Zeg of je komt/.test(k.text), 'Kees: the row Zeg of je komt for Anna’s rehearsal', k?.rows);
+  check(await K.ev(`const r=document.querySelector('#jdBegin a[data-kind=begin_planner]')?.closest('.bgrow');return !!r&&!r.querySelector('[data-ans],[data-kom-ans]')`), 'the row has no answer buttons of its own');
+  await K.click('#jdBegin a[data-kind=begin_planner]');
+  check(await K.until(`return !!document.querySelector('#insp:not([hidden]) #inspB .plkom [data-ans="kan"]')&&location.pathname.endsWith('/vandaag')&&!!document.querySelector('#vToday.active')`, 8000),
+    'Zeg of je komt opens the day sheet over Vandaag, with Kom je? on top', await K.ev(`return [location.pathname, !!document.querySelector('#inspB .plkom')]`));
+  if (SHOTS) await K.shot(`${SHOTS}/beginhier-kom-390.png`);
+  await K.click('#inspX');
+  await K.until(`return !!document.querySelector('#insp[hidden]')||!document.querySelector('#insp')`, 4000);
 
   // Niet meer tonen, Ongedaan maken.
   const hide = async p => {
