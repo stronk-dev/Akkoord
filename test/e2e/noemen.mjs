@@ -25,19 +25,32 @@ const enter = p => key(p, 'Enter', 'Enter', 13);
 const options = (p, scope) => p.ev(`const b=document.querySelector(${JSON.stringify(scope + ' .mfpick')});return b&&!b.hidden?[...b.querySelectorAll('[role=option]')].map(o=>o.textContent.trim()):null`);
 const marks = (p, scope) => p.ev(`return [...document.querySelectorAll(${JSON.stringify(scope + ' .mfbd mark.mfat')})].map(m=>m.textContent)`);
 const mentions = async p => (await call(p, 'GET', '/api/notices')).j.filter(n => n.kind === 'mention').length;
-async function shots(p, name) {
+// prep: brings the state back after a resize (the recording page redraws its form at a new width).
+async function shots(p, name, prep = async () => {}) {
   if (!SHOTS) return;
   for (const theme of ['light', 'dark']) {
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       await p.size(w, h); await sleep(300);
+      await prep();
       await p.ev(`(document.querySelector('.mfpick:not([hidden])')||document.activeElement)?.scrollIntoView({block:'center'})`); await sleep(200);
       await p.shot(`${SHOTS}/noemen-${name}-${w}-${theme}.png`);
     }
   }
   await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await p.size(1280, 900); await sleep(200);
+  await prep();
 }
+// The recording's comment field, focused at the end; with picker, its @ typed again when the redraw closed the list.
+const recField = (p, picker) => async () => {
+  await p.until(`return !!document.querySelector('#rCms .rcf textarea')`);
+  await p.ev(`const t=document.querySelector('#rCms .rcf textarea');t.focus();t.setSelectionRange(t.value.length,t.value.length)`);
+  if (picker && await p.ev(`return !document.querySelector('#rCms .rcf .mfpick:not([hidden])')`)) {
+    await p.ev(`const t=document.querySelector('#rCms .rcf textarea');t.value=t.value.replace(/ ?@$/,'');t.dispatchEvent(new Event('input',{bubbles:true}));t.setSelectionRange(t.value.length,t.value.length)`);
+    await p.click('#rCms .rcf [data-mfat]');
+    await p.until(`return !!document.querySelector('#rCms .rcf .mfpick:not([hidden]) [role=option]')`);
+  }
+};
 // 20 s of a tone at 8 kHz, uploaded and shared with the band.
 const UPLOAD = `
   const rate=8000,n=rate*20,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
@@ -124,14 +137,14 @@ try {
   opts = await A.until(`const b=document.querySelector('#rCms .rcf .mfpick');return b&&!b.hidden&&b.querySelectorAll('[role=option]').length&&[...b.querySelectorAll('[role=option]')].map(o=>o.textContent.trim())`);
   check(Array.isArray(opts) && opts.some(o => o.includes('Bas')) && !opts.some(o => o.includes('Anna')), 'recording: the @ button opens the picker with Bas', opts);
   check(await A.ev(`return document.querySelector('#rCms .rcf textarea').value==='Luister even @'`), 'recording: the @ button typed the @');
-  await shots(A, 'opname-picker');
+  await shots(A, 'opname-picker', recField(A, true));
   await A.ev(`[...document.querySelectorAll('#rCms .rcf .mfpick [role=option]')].find(o=>o.textContent.includes('Bas')).click()`);
   check(await A.until(`return document.querySelector('#rCms .rcf textarea').value==='Luister even @Bas '`), 'recording: a tap picks the name', await A.ev(`return document.querySelector('#rCms .rcf textarea').value`));
   check(JSON.stringify(await marks(A, '#rCms .rcf')) === '["@Bas"]', 'recording: the chosen name is highlighted before posting', await marks(A, '#rCms .rcf'));
   check(await A.until(`const w=document.querySelector('#rCms .rcf .mfwho');return w&&!w.hidden&&w.textContent.includes('Bas')`), 'recording: a line says who is tagged');
   await A.ev(`const t=document.querySelector('#rCms .rcf textarea');t.focus();t.setSelectionRange(t.value.length,t.value.length)`);
   await insert(A, 'bij de brug');
-  await shots(A, 'opname-highlight');
+  await shots(A, 'opname-highlight', recField(A, false));
   await A.click('#rCms .rcf [type=submit]');
   check(await A.until(`return [...document.querySelectorAll('#rCms .rcms .cvat')].some(e=>e.textContent==='@Bas')`), 'recording: the posted comment shows the mention', await A.ev(`return document.querySelector('#rCms .rcms')?.innerHTML.slice(0,600)`));
   check(await B.until(`return (await (await fetch('/api/notices')).json()).filter(n=>n.kind==='mention').length===${m1 + 1}`), 'recording: Bas gets a mention notice');
