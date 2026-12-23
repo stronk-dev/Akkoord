@@ -271,8 +271,10 @@ try {
   await A.size(390, 844);
   await A.go('/setlijsten/' + zat.id);
   await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===2`);
-  const ph = await A.ev(`const a=document.querySelector('a#lGig'),r=a?.getBoundingClientRect(),f=document.querySelector('#lItems li[data-i="0"]').getBoundingClientRect();return {shown:!!a&&r.width>0,h:Math.round(r?.height??0),above:!!r&&r.bottom<=f.top+1,text:a?.textContent.trim(),sideways:document.documentElement.scrollWidth-innerWidth,sub:document.querySelector('.view.active .objhead .objsub')?.textContent}`);
-  check(ph.shown && ph.h >= 44 && ph.above && ph.sideways <= 0 && /De Kelder/.test(ph.text) && !/Oud Café/.test(ph.sub), '390: the appointment link above the running order, 44 px high', ph);
+  const ph = await A.ev(`const a=document.querySelector('a#lGig');a?.scrollIntoView({block:'center'});const r=a?.getBoundingClientRect(),l=document.querySelector('#lItems li[data-i="1"]').getBoundingClientRect(),hit=r&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {shown:!!a&&r.width>0,h:Math.round(r?.height??0),below:!!r&&r.top>=l.bottom-1,hit:!!hit&&a.contains(hit),text:a?.textContent.trim(),sideways:document.documentElement.scrollWidth-innerWidth,sub:document.querySelector('.view.active .objhead .objsub')?.textContent}`);
+  check(ph.shown && ph.h >= 44 && ph.below && ph.hit && ph.sideways <= 0 && /De Kelder/.test(ph.text), '390: the appointment as a link under the order, 44 px high, reachable', ph);
+  check(/21:00 · De Kelder · 2 liedjes/.test(ph.sub) && !/Oud Café/.test(ph.sub), "390: the header line names the appointment's day, time and place", ph.sub);
+  await A.ev(`document.querySelector('#vSets .setl').scrollTop=0;scrollTo(0,0)`);
   await both(A, 'gig-390');
   let labels = await sheetLabels(A);
   check(labels.includes('Naam wijzigen') && !labels.some(l => /datum en plaats/.test(l)) && !labels.includes('Aan afspraak koppelen'), '390 ⋯: Naam wijzigen, no Naam, datum en plaats; nothing to link (already linked)', labels);

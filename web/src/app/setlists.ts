@@ -326,10 +326,13 @@ const whenLine = (s: SetDoc) => { const w = whenPick(s); return [fmtDate(w.date)
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== today().slice(0, 4) ? { year: 'numeric' as const } : {}) });
 /** "Optreden za 26 dec · 20:30 · De Kelder" */
 const gigLabel = (g: SetGig) => [`${eventName(g.kind) ?? g.kind} ${shortDay(g.day)}`, g.start, g.place].filter(Boolean).join(' · ');
+/** The phone header's line: the appointment's day, time and place (the link itself sits under the order), else the set's own. */
+const gigSub = (c: SetDoc) => { const g = gigOfSet(c.events, today(), cur === c ? setEvent() : 0); return g ? [shortDay(g.day), g.start ?? '', g.place ?? ''] : whenLine(c) };
 /** A lid links a set to an appointment (the planner's own setlist field, on the appointment). */
 const mayLink = (c: SetDoc) => !!app.me && !!c.id && may('beheer');
 /**
- * Where the set is played: one link to the appointment, at every width. A set without one shows its
+ * Where the set is played: one link to the appointment, at every width (on a phone under the order,
+ * with its day, time and place in the header line). A set without one shows its
  * own old date and place (sets from before S52) and, for a lid at the desk or in Volgorde aanpassen,
  * Aan afspraak koppelen; on a phone's read view that offer is in ⋯ (reading never edits).
  */
@@ -584,7 +587,7 @@ function head() {
   host.classList.toggle('can-done', arrange && !!c.items.length);
   objectHead(host, {
     title: c.name || msg('agenda.setlist'), back: '/setlijsten', backLabel: msg('rail.setlijsten'), more: sheetItems, moreLabel: msg('setlist.more'),
-    sub: [...(gigOfSet(c.events, today(), setEvent()) ? [] : whenLine(c)), tn('setlist.songs', count), count ? lenText(ev.music, ev.guessed) : ''].filter(Boolean).join(' · '),
+    sub: [...gigSub(c), tn('setlist.songs', count), count ? lenText(ev.music, ev.guessed) : ''].filter(Boolean).join(' · '),
   });
 }
 function setArrange(on: boolean) {
@@ -1247,7 +1250,7 @@ export function initSets() {
 }
 
 /* The setlist on a phone (U89, UX "Object pages on a phone"): the object header replaces the top bar, the back
-   button and the name field; the set's appointment (S52) stays on top as a link; the running order comes first, readable at arm's length, with the
+   button and the name field; the set's appointment (S52) is in the header line and, as a link, under the order; the running order comes first, readable at arm's length, with the
    duration strip and the save state under it; Podium and Luisteren (and Gespeeld on the day) stick to the bottom. Everything else is in ⋯.
    "Volgorde aanpassen" (.arrange, also for an empty set) shows the name field, the handles, the add row and the row's
    move and remove, with Klaar at the bottom. From 701 px nothing here applies. */
@@ -1293,8 +1296,13 @@ a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
   .setl:has(>.objhead) #lMain>*{order:3}
   .setl:has(>.objhead) :is(.lhead,.lhead>.row){display:contents}
   .setl:has(>.objhead) .banner{order:0}
-  .setl:has(>.objhead) :is(#lGig,.lchanged){order:1;margin-bottom:6px}
-  .setl:has(>.objhead) a.lgig{min-height:44px}
+  /* The appointment's day, time and place stand in the header; its link sits under the order, so the
+     running order keeps its five rows at 360 (U89). The changes line, when there is one, stays on top. */
+  .setl:has(>.objhead) .lchanged{order:1;margin-bottom:6px}
+  .setl:has(>.objhead) #lGig{order:5;margin:8px 0}
+  .setl:has(>.objhead).arrange #lGig{order:1;margin:0 0 6px}
+  .setl:has(>.objhead) a.lgig{min-height:44px;width:100%;justify-content:flex-start}
+  .setl:has(>.objhead) a.lgig>.ic:last-child{margin-left:auto}
   .setl:not(.arrange) .lgig.none .lgigadd{display:none}
   .setl:has(>.objhead) #lName{order:1;margin-bottom:6px;flex:none;min-height:44px}
   .setl:has(>.objhead) #lItems{order:2}

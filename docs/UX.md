@@ -7553,11 +7553,12 @@ opens the conversation itself.
 (Spelen): on gig day the set is read and played, not edited. It opens in
 **read mode**:
 
-1. The object header: the set's name, with *N liedjes · M min* under it
-   (a set from before S52 without an appointment keeps its own *date ·
-   place* there); back to where you came from (else Setlijsten). The name
-   field, the page's own back button and the inline Meer row are gone. On
-   top of the page the set's appointment, as one link (S52, below).
+1. The object header: the set's name, with *day · time · place · N
+   liedjes · M min* under it, from the set's appointment (S52, below; a
+   set from before S52 without one keeps its own date and place there);
+   back to where you came from (else Setlijsten). The name field, the
+   page's own back button and the inline Meer row are gone. The
+   appointment's link sits under the order.
 2. **The running order**, readable at arm's length: number, title (17 px),
    artist and the note under it, the key as played, the tempo and the
    length. No drag handles or chevrons; a tap on a row (or its key) still
@@ -7576,9 +7577,11 @@ Afdrukken, Overleg), **Beheren** (Verwijderen, which asks first).
 
 **The set and its appointment (S52, core persona audit 23 Dec).** The
 appointment in the Agenda is the one home of a gig's day, time and place;
-the set points at it instead of keeping its own. On top of the set page, at
-every width, one link: *Optreden za 26 dec · 21:00 · De Kelder ›*, which
-opens the appointment (R3 opens "Zaterdag" from the group chat and sees
+the set points at it instead of keeping its own. One link, *Optreden za 26
+dec · 21:00 · De Kelder ›*, opens the appointment: at the desk in the head
+beside the name; on a phone its day, time and place are the header line and
+the link (44 px) sits under the order, so the order keeps its five rows at
+360 (R3 opens "Zaterdag" from the group chat and sees
 which Saturday and where; R5 the same before her one gig). The link shows
 the appointment the page was opened from, else the next one to come (today
 counts), else the last one played. A set without an appointment shows its
