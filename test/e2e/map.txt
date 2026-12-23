@@ -1083,6 +1083,7 @@ web/src/app/practice.ts         presence
 test/e2e/rondleiding.mjs SELF
 test/e2e/rondleidingrollen.mjs SELF
 test/e2e/rondleidingecht.mjs SELF
+test/e2e/uitlegkijk.mjs SELF
 # The first time per persona (I20 F19): the link, the second-way sheet, the line on Vandaag, the first chapter.
 test/e2e/eerstekeer.mjs SELF
 web/src/app/tour.ts             rondleiding rondleidingecht rondleidingbuiten rondleidingrollen keyboard review reach eerstekeer
@@ -2566,7 +2567,7 @@ web/src/app/ikoverzicht.ts         beginhier
 web/src/app/hostnight.ts           beginhier
 web/src/app/scenevoorjou.ts        beginhier
 # ---- Hoe werkt dit? per place (F17, I20 design §7) ---------------------------
-web/src/app/help.ts             uitleg moments layout i18n
+web/src/app/help.ts             uitleg uitlegkijk moments layout i18n
 web/src/app/helppure.ts         uitleg
 internal/server/help.go         uitleg datarights
 internal/store/help.go          uitleg datarights
