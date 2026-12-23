@@ -45,7 +45,9 @@ function codeBox(code: string, host: string, kind: string): string {
     <b class="mono" id="mvCodeVal">${code.split('-').map(esc).join('-<wbr>')}</b></div>`;
 }
 
-export async function movePane(box: HTMLElement) {
+export async function movePane(box: HTMLElement | null) {
+  // Je gegevens, where the section lives, is drawn only for a lid (setGroups).
+  if (!box) return;
   if (!may('beheer')) { box.innerHTML = ''; return }
   if (!document.getElementById('moveCSS')) { const st = document.createElement('style'); st.id = 'moveCSS'; st.textContent = moveCSS; document.head.append(st) }
   const r = await api<State>('GET', '/api/band/verhuizen', undefined, true);

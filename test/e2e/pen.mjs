@@ -904,7 +904,7 @@ try {
     check(await p.until(`return ${has('bram-b1')}&&${has('bram-b2')}`, 6000), 'S34 offline: Noor sees Bram\'s band marks');
     await p.send('Network.enable');
     await p.send('Network.setBlockedURLs', { urls: ['*/ink/*'] });
-    await songAction(p, 'ink'); await sleep(200);
+    await p.click('#pInk'); await sleep(200);
     await p.click('#inkBar [data-target=band]'); await sleep(100);
     const ol = await target(lyricN(11));
     await penStroke(ol.x, ol.y);
