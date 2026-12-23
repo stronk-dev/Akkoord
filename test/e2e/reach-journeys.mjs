@@ -513,7 +513,7 @@ export const JOURNEYS = c => {
     // J08 (DESIGN §10 Attachments): after the rehearsal a member sends a photo and a voice message in the
     // band chat instead of the group app. The photo button sits in the composer; the act is the pick.
     J('lid-foto-in-gesprek', 'lid', 'weekly', 'phone', 'Send a photo or a voice message in the band chat after the rehearsal (J08)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3, home: 'Overleg → Algemeen → the photo button or the microphone in the composer', act: true,
-      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' })], goal: '.cvf [data-a=attpic]' }),
+      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('.cvf [data-a=attmenu]', { vp: 390, opener: true })], goal: '.cvf [data-a=attpic], .pop [role=menuitem]' }), // S48: on a phone the photo sits under +
     // Hernoemen and Archiveren sit in the channel's ⋯ (U83), out of the way of reading and writing.
     J('lid-channel-rename', 'lid', 'rare', 'desk', 'Rename a channel (U83)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Overleg → the channel → ⋯ → Hernoemen (Overleg lands on the Inbox, U99c)', act: true,
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('[data-a=chmore]'), menu('Hernoemen')], goal: '.tkask input' }),
@@ -601,7 +601,7 @@ export const JOURNEYS = c => {
       trigger: { kind: 'looking back through Opnames', path: '/opnames', steps: [type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })] } }),
     // K27, moment 1 (glance, phone): a phone idea goes under a song from Jams en losse stukken, one tap from Opnames.
     J('lid-idea-to-song', 'lid', 'weekly', 'phone', 'Put my phone idea under a song (K27)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Opnames → Jams en losse stukken → Bij een liedje', act: true,
-      steps: [nav('opnames')], goal: `.view.active [data-lsong="${c.idea}"]` }),
+      steps: [nav('opnames'), tap('.view.active [data-oscope=loose]')], goal: `.view.active [data-lsong="${c.idea}"]` }),
     // K27, moment 4 (desk): a take ends 20 s early: from the take itself, ⋯ → Knip aanpassen (the uploader's).
     // From either list the owner first identifies the take. The row menu keeps editing distinct from listening.
     J('lid-fix-cut', 'lid', 'monthly', 'desk', 'Fix a take that ends 20 s early (K27)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Opnames → Liedjes → the song → the take\'s ⋯ → Knip aanpassen', act: true,
@@ -636,7 +636,7 @@ export const JOURNEYS = c => {
     // J69 (leader, 20 Dec): a piece cut from a session that belongs to no song is a jam, kept by its name.
     J('lid-find-jam', 'lid', 'monthly', 'phone', 'Hear the jam we kept from that session (J69)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, budget: 3,
       home: 'Opnames → Jams en losse stukken → play (or search its name)', act: true,
-      steps: [nav('opnames')], goal: `.view.active [data-loose="${c.jam}"] [data-lplay]` }),
+      steps: [nav('opnames'), tap('.view.active [data-oscope=loose]')], goal: `.view.active [data-loose="${c.jam}"] [data-lplay]` }),
     // Overleg always lands on the Inbox (U99c), unread conversations on top; Vandaag's
     // Wie schreef me tile links to the same Inbox (U70).
     J('lid-wat-is-open', 'lid', 'weekly', 'phone', 'Find the open proposal waiting for my vote', {
