@@ -117,7 +117,8 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-aanvullen-tool`, `lid-uitlijnen`, `lid-aanvullen-bron`, `lid-aanvullen-tab`,
   `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
-  `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`
+  `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`,
+  `lid-woord-opmerking`
 - **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
@@ -9232,6 +9233,22 @@ Akkoord sends nothing itself; silence still counts for nothing.
 | The passive member says whether they come (`passief-kom-je-groepslink`) | the link in the chat → an answer on their row | 2 |
 | The passive member votes on a song proposal (`passief-stemmen-groepslink`) | the link in the chat → a vote on their row | 2 |
 | The organiser shares a date or a proposal | the date → Delen; the proposal → Delen | 1–2 |
+
+## 4bc. Opmerkingen op het blad: a pen mark at the word (G25 B5, W26, 23 Dec 2026; DESIGN §4f)
+
+The band leader: *"in de render bij het woord willen zien alsof je met een pennetje iets heb aangemerkt"*, and *"gewoon een woord selecteren en dan een opmerking"*. A remark sits on the rendered sheet at its words, the way a musician pencils a printed part: a ring round one word or chord, a wavy line under several, a caret for a point between words, a bracket over tab bars, a line under a section's name. Beside it, in the same ink, the written line: the writer's initial in a circle, the first words, *· 2* when there are replies; only the initial where the line leaves no room. *Hele band* writes in the red pen, each part in its own pen colour.
+
+- **Say something about a word.** Select it in the render (double click, drag across words, or long press on a phone): a small bar offers **Opmerking** and **Kanttekening**. *Opmerking* draws the mark dashed and opens a field beside it; *Plaatsen* (or Enter) posts it, the mark goes solid, nothing scrolls. *Kanttekening* opens the kanttekening bar on that line.
+- **Read and answer.** A tap on the written line opens the remark beside it (at a desk to the right of the written lines, else where it covers no mark; on a phone the pane's width under or over the line, the pane scrolling only as far as needed): who, the part, where ("Refrein · regel 1 · ‘Zout’"), the remark, the replies, *Reageer…*, and **Klaar** (the mark leaves the sheet; *Ongedaan maken* in the toast), **Op het blad zetten** (it becomes the band's kanttekening over its lines, one saved revision, and the remark is settled), **Speel hier** for a take's remark (a range loops until you stop it).
+- **Find every remark.** *Opmerkingen n ▾* in the song head (at 390 a speech bubble with the count) lists *Open op het blad* in sheet order, *Zonder plek op het blad* (a take's time without alignment, which plays from the list, and *Plek kwijt*: words that were rewritten, never drawn at a guess) and *Afgerond*.
+- **My part.** The sheet and Podium show *Hele band* and my own part's remarks; *Andere partijen* in Opmaak shows all of them. On Podium a tap shows the remark read only; settled remarks never show there.
+- **Never on paper.** Opmerkingen do not print, share or reach a gig sheet; *Op het blad zetten* is the way onto paper.
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Lies says something about one word (`lid-woord-opmerking`) | not possible: a remark only on a take or a whole section, elsewhere | Song → select the word → Opmerking: 2 | same |
+
+*When nobody maintains it.* Marks are derived on every render from the anchor and the current text; a remark nobody settles stays open; a remark whose words were rewritten leaves the sheet and waits under *Zonder plek op het blad* (*Plek kwijt*).
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

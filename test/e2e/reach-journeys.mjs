@@ -35,6 +35,7 @@ const stroke = (spec, o = {}) => ({ op: 'stroke', spec, ...o });
 const T = (t, o = {}) => tap({ t, ...o }, o);
 const menu = t => tap({ t, in: '.pop', sel: '[role=menuitem],button' });
 const pick = (spec, value, o = {}) => ({ op: 'pick', spec, value, ...o });
+const selword = (word, o = {}) => ({ op: 'selword', word, ...o });
 // The song page on a phone (U86): ⋯ in the object header opens the grouped song actions as a sheet.
 const objMore = tap('.view.active .objhead .objmore', { vp: 390, opener: true });
 const sheetItem = (t, o = {}) => tap({ t, in: '.pop', sel: '[role=menuitem]' }, o);
@@ -1249,6 +1250,13 @@ export const JOURNEYS = c => {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → Jij: … → Wat je speelt',
       steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), tap('#sRoles'), pick('#ownPart[open] #opInst', 'altsaxofoon')], goal: '#ownPart[open] [data-own=join]',
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [tap('#sRoles'), pick('#ownPart[open] #opInst', 'altsaxofoon')] } }),
+    // G25 B5 (leader 23 Dec: "gewoon een woord selecteren en dan een opmerking", "in de render bij het
+    // woord ... alsof je met een pennetje iets heb aangemerkt"): on the song, select a word in the
+    // render and the bar beside it offers Opmerking; the popover at the dashed mark takes the remark.
+    J('lid-woord-opmerking', 'lid', 'weekly', 'desk', 'Say something about one word of the song, at that word', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → select the word → Opmerking', act: true,
+      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), selword('boot'), tap('#rmSel [data-rs=remark]')], goal: '#rmPop:not([hidden]) form[data-rp-form=new] input',
+      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [selword('boot'), tap('#rmSel [data-rs=remark]')] } }),
     // After finding the song, the member opens Meespelen and chooses the external source. Opening a chart cannot consent to playback.
     J('lid-luister-youtube-telefoon', 'lid', 'weekly', 'phone', 'Choose the YouTube source from the open song', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Luisteren → YouTube', act: true,

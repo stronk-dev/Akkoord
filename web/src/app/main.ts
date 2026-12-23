@@ -23,6 +23,7 @@ import { initOffline, noteNet } from './offline.ts';
 import { initLive } from './live.ts';
 import { initInk } from './ink.ts';
 import { initOwnMargin } from './ownmargin.ts';
+import { initRemarkMarks } from './remarkmarks.ts';
 import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { initSets, showSets } from './setlists.ts';
@@ -507,6 +508,7 @@ function start() {
   initLive();
   initInk();
   initOwnMargin();
+  initRemarkMarks();
   for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', uiText('copy.resizeList'), l.parentElement!);
   dragWidth($('insp'), '--iw', 400, 300, 760, 'left', uiText('copy.resizePane'));
   fillIcons();
