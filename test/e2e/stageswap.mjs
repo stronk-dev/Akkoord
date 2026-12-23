@@ -55,7 +55,7 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   check(await a.until("return !document.getElementById('stageSwap').classList.contains('open')"), 'stage swap: the panel closes after the pick');
   const s1 = await a.until(`const s=await (await fetch('/api/setlists/${set.id}')).json();return s.rev>${rev0}&&s`);
   check(s1 && JSON.stringify(s1.items.map(x => x.break ? 'P' : String(x.song))) === order('Havenlicht', 'Nachtbus', 'Slotlied', 'P', 'Toegift') && !s1.items[1].transpose, 'stage swap: saved for the band as a new revision, the old gig key gone with the old song', s1?.items);
-  check(await b.until("return stageNextTitle.textContent==='Nachtbus'", 8000), 'stage swap: the following phone shows Nachtbus next without a tap', [await nextTitle(b), await b.text('#samen'), await a.text('#toast'), await b.ev(`return (await (await fetch('/api/live/sessions',{headers:{'X-Akkoord':'1'}})).text()).slice(0,500)`)]);
+  check(await b.until("return stageNextTitle.textContent==='Nachtbus'", 8000), 'stage swap: the following phone shows Nachtbus next without a tap', [await nextTitle(b), await b.text('#samen'), await a.text('#toast'), await b.ev(`return JSON.stringify((await (await fetch('/api/live/sessions',{headers:{'X-Akkoord':'1'}})).json()).map(x=>[x.target,x.return]))`), await a.ev(`return JSON.stringify((await (await fetch('/api/setlists/${set.id}')).json()).rev)`), await a.ev('return JSON.stringify(window.__swapdiag||null)')]);
   await shot(b, 'follower-390');
   await dark(b, true); await shot(b, 'follower-390-dark'); await dark(b, false);
   // The follower has no swap controls.
