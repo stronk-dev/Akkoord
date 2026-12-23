@@ -177,6 +177,8 @@ const JOBS = {
   // A move needs each server's own origin (-public-url).
   verhuizenapp:   { est: 150, server: c => ['-public-url', c.base, '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Lantaarns'), c.bin, c.db, c.addr, c.db + '.mail'] },
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
+  // A band switch (W54, design S99): a fresh page, drafts kept per band, Verder luisteren and Verder meespelen on return.
+  bandswitch:     { est: 40, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k] } },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
   // Datum prikken with one group link (G18): Jo organises, Pim and Noor are lids.

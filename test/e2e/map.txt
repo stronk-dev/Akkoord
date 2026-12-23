@@ -2742,3 +2742,12 @@ web/src/app/grepen.ts           proberen
 web/src/app/bronnen.ts          proberen
 web/src/app/versions.ts         proberen
 web/src/app/changeproposal.ts   proberen
+
+# ---- a band switch: drafts kept per band, resume on return (W54, design S99) ----
+test/e2e/bandswitch.mjs         SELF
+web/src/app/reccomments.ts      bandswitch
+web/src/app/recplayer.ts        bandswitch
+web/src/app/follow.ts           bandswitch
+web/src/app/account.ts          bandswitch
+web/src/app/bands.ts            bandswitch
+web/src/app/kanaal.ts           bandswitch
