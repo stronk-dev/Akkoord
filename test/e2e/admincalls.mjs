@@ -14,7 +14,9 @@
 //     check found.
 // Shots at 390 and 1440, light and dark, when E2E_SHOTS is set.
 // usage: node test/e2e/admincalls.mjs <base> <Wolven setup> <Wolven direct> <Kraaien setup> <Kraaien direct> <akkoord binary> <db>   (see runner.mjs)
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV, INV2, INV3, INV4, BIN, DB] = process.argv.slice(2);
@@ -82,7 +84,15 @@ try {
   check(await openBellItem(A, 'probleemmelding wacht'), 'admin: the bell names the waiting problem report');
   check(await A.until(`return location.search.includes('item=${probID}')&&document.getElementById('admProb-${probID}')?.classList.contains('admfocus')`, 10000),
     'admin: the notice opens that report itself, marked', await A.ev(`return location.pathname+location.search`));
-  // Vandaag's Beheer line goes to the same report while it is the only thing waiting.
+  // Vandaag's Beheer line goes to the same report while it is the only thing
+  // waiting. A fresh server has no backup yet (a serverpunt of its own), so
+  // Anna sets up a backup folder first, as her first evening would.
+  const usb = mkdtempSync(join(tmpdir(), 's86-usb-'));
+  check((await call(A, 'PUT', '/api/admin/backups/folder', { path: usb })).status < 300, 'setup: a backup folder');
+  await call(A, 'POST', '/api/admin/backups/folder/run', {});
+  let calm = false;
+  for (let i = 0; i < 120 && !calm; i++) { const o = (await call(A, 'GET', '/api/admin')).j; calm = !!o && !o.attention?.no_backup && !o.attention?.stale_backup && !(o.attention?.disks || []).length && !o.attention?.failed_jobs && !(o.attention?.offline_machines || []).length; if (!calm) await sleep(500) }
+  check(calm, 'setup: nothing but the report waits');
   await A.go('/vandaag');
   const line = await A.until(`const a=document.querySelector('#vToday [data-role=admin]');return a&&(a.getAttribute('href')||a.closest('a')?.getAttribute('href')||a.querySelector('a')?.getAttribute('href'))`, 10000);
   check(line === `/beheer?tab=bewaken&view=problemen&category=open&focus=admProbs&item=${probID}`, 'Vandaag: the Beheer line opens the one waiting report', line);
@@ -103,7 +113,7 @@ try {
   check(rn?.excerpt?.includes('Opgelost') && rn.alert?.kind === 'talk' && !/Opgelost/.test(rn.alert.body || '') && rn.alert.path === `/hulp?melding=${probID}`,
     'reporter: the answer is in the bell; push and mail only say an answer came', rn);
   check(await openBellItem(B, 'antwoord op je probleemmelding'), 'reporter: the bell names the answer');
-  check(await B.until(`const li=document.getElementById('hulpMine-${probID}');return location.pathname==='/hulp'&&li?.classList.contains('on')&&li.textContent.includes('Opgelost')&&li.textContent.includes('Afgehandeld')`, 10000),
+  check(await B.until(`const li=document.getElementById('hulpMine-${probID}');return /\/hulp$/.test(location.pathname)&&location.search.includes('melding=${probID}')&&li?.classList.contains('on')&&li.textContent.includes('Opgelost')&&li.textContent.includes('Afgehandeld')`, 10000),
     'reporter: the answer opens Jouw meldingen with the report, its state and the answer');
   await shots(B, 'mine', '#hulpMine');
 

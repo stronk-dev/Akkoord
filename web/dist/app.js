@@ -13546,6 +13546,7 @@ body:has(#bandPausedBar:not([hidden])) nav.rail,body:has(#bandPausedBar:not([hid
       <p class="small">${n("rail.opnames")} ${sg(s.recordings)} · Sporen ${sg(s.parts_bytes||0)} · media ${sg(s.media)}</p>
       <p class="small">${n("uiBeheer.perOpname")} ${Jmt(hSe(l,c.max_file_mb))} · per mediabestand ${Jmt(hSe(d,c.max_file_mb))}</p>
     </section>
+    ${r.j.no_lid?Eqt(o):""}
     <form class="admcard" id="admExceptions"><h3>${n("uiBeheer.rechtenEnUitzonderingen")}</h3>
       ${!Nt.ceilings.live&&s.effective.live?`<p class="small">${n("uiBeheer.liveToegestaanVoorDezeBand")}</p>`:""}
       <p class="small">${p(c.label)} ${n("uiBeheer.uitnodigen")} ${C5(c.may_invite)} · openbare bandpagina ${C5(c.may_public!==!1)}${n("uiBeheer.deServerBepaaltWatBeschikbaar")}</p>
@@ -13555,7 +13556,6 @@ body:has(#bandPausedBar:not([hidden])) nav.rail,body:has(#bandPausedBar:not([hid
         <button type="button" class="sm" data-inherit>${n("uiBeheer.allesVolgensPlan")}</button></div>
       <p role="status" class="small"></p>
     </form>
-    ${r.j.no_lid?Eqt(o):""}
     <section class="admcard"><div class="admrow"><h3 class="grow">${n("uiBeheer.leden")}${o.length})</h3>
       ${Xn("Accounts bekijken","mensen",{band:t})}</div>
       <div class="admmembers">${o.map(A=>`<div>${A.account?Xn(A.name,"mensen",{account:A.account,band:t}):p(A.name)} <span class="small">${p(A.tier)}</span></div>`).join("")}</div>

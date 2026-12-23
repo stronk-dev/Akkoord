@@ -946,6 +946,7 @@ async function drawBand(body:HTMLElement,id:number) {
       <p class="small">${uiText('rail.opnames')} ${size(b.recordings)} · Sporen ${size(b.parts_bytes || 0)} · media ${size(b.media)}</p>
       <p class="small">${uiText('uiBeheer.perOpname')} ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
     </section>
+    ${r.j.no_lid?noLidCard(members):''}
     <form class="admcard" id="admExceptions"><h3>${uiText('uiBeheer.rechtenEnUitzonderingen')}</h3>
       ${!ov!.ceilings.live && b.effective.live?`<p class="small">${uiText('uiBeheer.liveToegestaanVoorDezeBand')}</p>`:''}
       <p class="small">${esc(plan.label)} ${uiText('uiBeheer.uitnodigen')} ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}${uiText('uiBeheer.deServerBepaaltWatBeschikbaar')}</p>
@@ -955,7 +956,6 @@ async function drawBand(body:HTMLElement,id:number) {
         <button type="button" class="sm" data-inherit>${uiText('uiBeheer.allesVolgensPlan')}</button></div>
       <p role="status" class="small"></p>
     </form>
-    ${r.j.no_lid?noLidCard(members):''}
     <section class="admcard"><div class="admrow"><h3 class="grow">${uiText('uiBeheer.leden')}${members.length})</h3>
       ${link('Accounts bekijken','mensen',{band:id})}</div>
       <div class="admmembers">${members.map(m=>`<div>${m.account?link(m.name,'mensen',{account:m.account,band:id}):esc(m.name)} <span class="small">${esc(m.tier)}</span></div>`).join('')}</div>
