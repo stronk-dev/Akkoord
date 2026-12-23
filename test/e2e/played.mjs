@@ -81,6 +81,12 @@ try {
   // opened with the keyboard, the ring shows.
   const ring = `const t=document.getElementById('inspT'),s=getComputedStyle(t);return {focus:document.activeElement===t,ring:s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0}`;
   const openBtn = `[data-a=played][data-id="${ev.id}"]`;
+  // Opened without any pointer or key first (a script, as a link that opens the panel on load does): no ring.
+  await B.click(openBtn);
+  const byScript = await B.until(`const r=(()=>{${ring}})();return r.focus&&r`);
+  check(byScript && !byScript.ring, 'Gespeeld opened without a key: focus on its title, no focus ring', byScript || await B.ev(ring));
+  await B.click('#inspX');
+  await B.until(`return document.getElementById('insp').hidden`);
   await B.ev(`document.querySelector('${openBtn}').scrollIntoView({block:'center'})`); await sleep(200);
   const at = await B.ev(`const r=document.querySelector('${openBtn}').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await B.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
