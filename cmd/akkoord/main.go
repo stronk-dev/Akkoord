@@ -2,6 +2,7 @@
 //
 //	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db] [-public-url https://host] [-recordings dir] [-max-recording-mb 2048] [-ffmpeg path|none] [-ffprobe path|none]   serve
 //	akkoord preview-band [-sha256 HEX] bundle.zip   check a local preview package without opening an installation
+//	akkoord export-band -data db -workspace-id N [-recordings DIR] [-media DIR] -out bundle.zip   write a band bundle of one band (operator-only: it holds the band's song texts)
 //	akkoord import-band -data db -sha256 HEX [-recordings DIR] [-media DIR] bundle.zip   restore a band bundle (songs, sets, seats, shared recordings and media) into a new, isolated band
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord -version                      print the version (set at build time, internal/version)
@@ -44,6 +45,8 @@ func main() {
 	var err error
 	if len(os.Args) > 1 && os.Args[1] == "preview-band" {
 		err = transfer.PreviewBand(os.Args[2:], os.Stdout)
+	} else if len(os.Args) > 1 && os.Args[1] == "export-band" {
+		err = transfer.ExportBand(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "import-band" {
 		err = transfer.ImportBand(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "invite" {

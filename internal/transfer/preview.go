@@ -293,7 +293,9 @@ func (m manifest) validate(c *counts) error {
 		if err := add(v.ID); err != nil {
 			return err
 		}
-		if !people[v.Author] {
+		// Author 0: someone who is no longer in the band (V08); the target
+		// keeps the revision without a seat, as the source does.
+		if v.Author != 0 && !people[v.Author] {
 			return fmt.Errorf("revision %d: missing author", v.ID)
 		}
 		if !revisionKinds[v.Kind] || !validOptional(v.Label, 80) || v.At <= 0 || v.File.Size > maxText {
@@ -453,7 +455,8 @@ func (m manifest) validateAssets(c *counts, add func(int64) error, people map[in
 		if err := add(a.ID); err != nil {
 			return err
 		}
-		if !people[a.Owner] || a.Scope != "band" {
+		// Owner 0: the uploader is no longer in the band (V08).
+		if (a.Owner != 0 && !people[a.Owner]) || a.Scope != "band" {
 			return fmt.Errorf("asset %d: remove private material or supply the band owner reference", a.ID)
 		}
 		if a.At <= 0 || a.Taken < 0 || !validOptional(a.Name, 200) {

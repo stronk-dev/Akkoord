@@ -201,7 +201,7 @@ func instances(t *testing.T) fixture {
 			{ID: 22, Title: head.Title, Head: 32, VersionOf: 21, VersionName: versions[0].Name, Grips: 61, Status: "klaar"},
 			{ID: 23, Title: fork.Title, Head: 33, VersionOf: 21, VersionName: fork.Name, ForkRow: 22, ForkRev: 32, Old: true, Status: "klaar"},
 		},
-		Setlists: []setlist{{ID: 41, Name: sl.Name, Date: "2027-01-15", Place: "De Kelder", Items: []slot{{Song: 21, Capo: 2}, {Break: true, Note: "Pauze"}, {Song: 21, Version: 23, Join: true}}}},
+		Setlists: []setlist{{ID: 41, Name: sl.Name, Date: "2027-01-15", Place: "De Kelder", Items: []slot{{Song: 21, Capo: new(2)}, {Break: true, Note: "Pauze"}, {Song: 21, Version: 23, Join: true}}}},
 	}
 	// Band grips of the Bandversie (mirrored on the root), the snapshot saved
 	// with its head revision, and two shared ink layers: the band's and one

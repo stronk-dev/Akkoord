@@ -127,7 +127,7 @@ func (r *importReport) run(args []string) (int64, error) {
 	defer conn.Close()
 	st := &store.Store{DB: conn}
 	var prior int64
-	if conn.QueryRowContext(ctx, `SELECT workspace_id FROM band_imports WHERE manifest_sha256 = ?`, p.Digest).Scan(&prior) == nil {
+	if conn.QueryRowContext(ctx, `SELECT workspace_id FROM band_imports WHERE manifest_sha256 = ? OR content_sha256 = ?`, p.Digest, g.Content).Scan(&prior) == nil {
 		return 0, store.ErrImported{Workspace: prior}
 	}
 	s := newStager(p.Digest, recDir, mediaDir)
@@ -192,7 +192,7 @@ func (p *report) graph() (store.BandImport, error) {
 		}
 		return s, nil
 	}
-	g := store.BandImport{Digest: p.Digest, Band: m.Band}
+	g := store.BandImport{Digest: p.Digest, Content: contentDigest(m), Band: m.Band}
 	for _, x := range m.People {
 		pp := store.ImportPerson{Key: x.ID, Name: x.Name, Tier: x.Tier, Instrument: x.Instrument}
 		for _, ro := range x.Roles {
@@ -243,4 +243,17 @@ func (p *report) graph() (store.BandImport, error) {
 		g.Setlists = append(g.Setlists, set)
 	}
 	return g, nil
+}
+
+// contentDigest is the SHA-256 of the manifest without the source's own
+// counts of what stayed behind (V08): the same band content gives the same
+// digest, whether it came from the source again or from a re-export of a
+// band imported from it. The blobs' digests are part of it.
+func contentDigest(m manifest) string {
+	m.Omitted = omissions{}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(b))
 }

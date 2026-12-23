@@ -17,6 +17,7 @@ import (
 // BandImport is one validated band graph. Keys are bundle-local.
 type BandImport struct {
 	Digest    string // SHA-256 of the bundle's manifest: one import per server
+	Content   string // SHA-256 of the manifest without the source's omission counts: one import of the same band (V08)
 	Band      string
 	People    []ImportPerson
 	Songs     []ImportSong
@@ -132,8 +133,8 @@ type ImportSlot struct {
 	Medley    string `json:"medley,omitempty"`
 	Note      string `json:"note,omitempty"`
 	Transpose int    `json:"transpose,omitempty"`
-	Capo      int    `json:"capo,omitempty"`
-	BPM       int    `json:"bpm,omitempty"`
+	Capo      *int   `json:"capo,omitempty"` // nil: the song's own capo; 0: none
+	BPM       *int   `json:"bpm,omitempty"`
 }
 
 // ErrImported: this bundle was already imported on this server.
@@ -147,7 +148,7 @@ func (e ErrImported) Error() string {
 // everything back.
 func (s *Store) ImportBand(ctx context.Context, g BandImport) (int64, error) {
 	var prior int64
-	err := s.DB.QueryRowContext(ctx, `SELECT workspace_id FROM band_imports WHERE manifest_sha256 = ?`, g.Digest).Scan(&prior)
+	err := s.DB.QueryRowContext(ctx, `SELECT workspace_id FROM band_imports WHERE manifest_sha256 = ? OR content_sha256 = ?`, g.Digest, g.Content).Scan(&prior)
 	if err == nil {
 		return 0, ErrImported{prior}
 	}
@@ -318,7 +319,7 @@ func (s *Store) ImportBand(ctx context.Context, g BandImport) (int64, error) {
 	if err := importAssets(ctx, tx, ws, g, seat, song, set); err != nil {
 		return 0, err
 	}
-	if _, err := exec(`INSERT INTO band_imports(workspace_id, manifest_sha256, imported_at) VALUES (?,?,?)`, ws, g.Digest, t); err != nil {
+	if _, err := exec(`INSERT INTO band_imports(workspace_id, manifest_sha256, content_sha256, imported_at) VALUES (?,?,nullif(?,''),?)`, ws, g.Digest, g.Content, t); err != nil {
 		return 0, err
 	}
 	return ws, tx.Commit()
