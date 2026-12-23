@@ -76,8 +76,11 @@ audio{display:block;width:100%;height:44px;margin-top:4px}
 .nightlist img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;display:block}
 .nightlist a{display:grid;gap:4px;text-decoration:none;font-size:14px}
 .contact p{white-space:pre-line;font-size:18px}
+.dl{margin-bottom:clamp(28px,4vw,44px)}
+.plotsec h2:not(#kitPlotH){font-size:18px;letter-spacing:-.02em;margin:22px 0 8px}
+.plotsec .stage,.plotsec .front{max-width:760px}
 .plotsec .stage{margin-top:6px}
-.plotsec h2+h2{margin-top:18px}
+.plotsec .note{margin-top:4px}
 .empty{padding:20px;border:1px dashed var(--line);border-radius:14px}
 .printurl{display:none}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:12px 34px;font-size:14px;border-top:1px solid var(--line);margin-top:28px}
