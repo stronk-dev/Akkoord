@@ -112,6 +112,8 @@ try {
       await A.click(cell); // on a phone the tap lands on the day around the cell
       const opened = await A.until(`return !!document.querySelector('.pday.sel[data-day="${day(2)}"]')&&!!document.querySelector('#inspB .plday')`, 5000);
       check(opened, `${tag} ${w}: a month cell still opens the day`);
+      check(!(await shown(A, '#inspB .plallday')) && !(await shown(A, '#inspB .plweekly')) && !(await shown(A, '#plRecs .rday.add')), `${tag} ${w}: the day offers no Hele dag, weekly answer or adding a recording`);
+      check(await shown(A, '#inspB .plpart[data-part=avond] .plmine [data-ans=kan].on') && !(await shown(A, '#inspB .plpart[data-part=avond] .plmine [data-ans=niet]')), `${tag} ${w}: the day shows my answer, not the other choices`);
       if (opened) await shot(A, `${tag}-dag-${w}`);
     }
   };

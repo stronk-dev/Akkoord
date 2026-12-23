@@ -51,6 +51,10 @@ export const WRITE_CONTROLS: readonly string[] = [
   // Week (G23): filling in for a bandmate (the strip and the name buttons of who has not answered);
   // of my own answer buttons only the pressed one stays (as a display, below), and no "your answer is asked".
   '#plGrid .plwfor', '#plGrid [data-forwho]', '#plGrid .plwans [data-ans]:not(.on)', '#plGrid .plwask',
+  // The day panel: Hele dag, the weekly answer, the fill-in hint, more days, adding or editing the night's recording;
+  // of my answer per part only the chosen one stays (no segment at all while I have none).
+  '#inspB .plday :is(.plallday,.plweekly,.plforhint,.plrangeday)', '#plRecs :is(.rday.add,[data-wedit])',
+  '#inspB .plday .seg.plmine :is([data-ans]:not(.on),[data-ans=""])', '#inspB .plday .seg.plmine:not(:has([data-ans].on:not([data-ans=""])))',
   // Opnames: a new take or upload, releasing, sharing and managing a take, the archive.
   '#rNew', ':is(#vRec,#vBand) [data-release-start]', '#rForm', '#rResume', '.rl-arch[data-sa=arch]',
   '#rMain :is([data-a=publish],[data-a=unpublish],[data-a=del],[data-a=keep],[data-a=share],[data-a=unshare],[data-a=xshare],[data-a=lshare],[data-a=ltrack],[data-a=ref],[data-a=fav],[data-a=helpers],[data-a=ladder],[data-a=mark],[data-a=edit],[data-a=bppub],[data-a=bpdel],[data-a=jobretry],[data-a=srcdel],[data-a=export],[data-lad])',
