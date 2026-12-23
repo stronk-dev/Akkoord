@@ -164,6 +164,10 @@ try {
   check(/^Past bij je filter/.test(lst.h) && /Valt af door je filter/.test(lst.fold) && lst.rows.some(r => r === `${D(4)} avond: Geen drums: Jules kan niet`) && lst.rows.some(r => r === `${D(5)} avond: 2 van de 3 die je zoekt kunnen`), 'filter: the list shows what fits; the rest folds with its reason under Valt af door je filter', lst);
   // A day part that is off as a whole (S65): one line in the fold, not a row per day.
   check(!lst.rows.some(r => / middag:/.test(r)) && lst.off.join('|') === 'middag: Middagen staan uit in je filter', 'filter: the middagen fold into one line "Middagen staan uit in je filter", no row per day', lst.off);
+  // The fold's head counts what the member sees there (S70): the part that is off
+  // by name, then the dates that drop out for a reason of their own.
+  const head = lst.fold?.match(/Valt af door je filter\s*(.*)$/)?.[1] ?? '';
+  check(head.startsWith(`middagen uit · ${lst.rows.length} avonden · `), `filter: the fold's head reads "${head}", the middagen by name and the ${lst.rows.length} avonden listed below it`, { head, rows: lst.rows.length });
   const offCells = await A.ev(`const m=[...document.querySelectorAll('#plGrid .pday:not(.past) .pp[data-part=middag]')];return {n:m.length,fade:m.filter(e=>e.classList.contains('s-fade')).length,why:m.filter(e=>e.querySelector('.why')).length,tip:document.querySelector(${JSON.stringify(cell(6, 'middag'))}).dataset.tip}`);
   check(offCells.n >= 10 && offCells.fade === offCells.n && offCells.why === 0 && offCells.tip === 'Dit dagdeel staat uit in je filter', 'filter: every middag shows only the dashed fade, no repeated "dagdeel uit"; the tooltip keeps the sentence', offCells);
   await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d&&!d.open)d.querySelector('summary').click()`);
@@ -196,6 +200,11 @@ try {
       const words = await A.ev(`const ws=[...document.querySelectorAll('#plList .plf .w')].filter(e=>e.getClientRects().length);return {n:ws.length,set:[...new Set(ws.map(e=>e.textContent))],cut:ws.filter(e=>{const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),f=e.closest('.plf').getBoundingClientRect();return e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1||t.right>f.right+1||t.left<f.left-1}).map(e=>e.textContent+':'+e.clientWidth+'<'+e.scrollWidth)}`);
       check(words.n >= 8 && words.set.includes(l === 'de' ? 'noch nicht' : 'nog niet') && !words.cut.length, `${l} ${w}: every face's word in the list is whole (${words.set.join(' | ')})`, words);
       if (w > 700) {
+      // The faces of a list row sit on one line at a desk, the answer buttons
+      // beside them on the right (S70); in German "Jules" wrapped below.
+      const lines = await A.ev(`return [...document.querySelectorAll('#plList .plrow')].filter(r=>r.querySelector('.plans')&&r.getClientRects().length).map(r=>{const fs=[...r.querySelectorAll('.plfaces2 .plf')].map(f=>f.getBoundingClientRect()),b=r.querySelector('.plans').getBoundingClientRect(),rr=r.getBoundingClientRect(),pad=parseFloat(getComputedStyle(r).paddingRight)+parseFloat(getComputedStyle(r).borderRightWidth);return {row:r.dataset.day.slice(8)+' '+r.dataset.part,faces:fs.length,tops:new Set(fs.map(f=>Math.round(f.top))).size,side:b.left>=Math.max(...fs.map(f=>f.right))&&b.top<Math.max(...fs.map(f=>f.bottom))&&b.bottom>Math.min(...fs.map(f=>f.top)),right:Math.abs(b.right-(rr.right-pad))<=2}})`);
+      const bad = lines.filter(x => x.tops !== 1 || !x.side || !x.right);
+      check(lines.length >= 2 && lines.every(x => x.faces === 4) && !bad.length, `${l} ${w}: in every list row the four faces sit on one line, the answer buttons beside them on the right (${lines.length} rows)`, bad.slice(0, 4));
       // The appointment chip shows its kind and time whole (S65), never "Repetitie …".
       const chip = await A.ev(`const e=document.querySelector(${JSON.stringify(cell(6) + ' .evb')});if(!e)return null;const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),b=e.getBoundingClientRect(),p=e.closest('.pp').getBoundingClientRect();return {text:e.textContent,w:Math.round(b.width),cut:e.scrollWidth>e.clientWidth+1||t.right>b.right+1||t.bottom>b.bottom+1||b.right>p.right+1||b.bottom>p.bottom+1}`);
       check(chip && /20:00/.test(chip.text) && !chip.cut, `${l} ${w}: the appointment chip reads "${chip?.text}" whole`, chip);
@@ -219,6 +228,9 @@ try {
       const fold = await A.ev(clipped('#plList details[data-fold=faded]'));
       const offRow = await A.ev(`return [...document.querySelectorAll('#plList details[data-fold=faded] .plfrow')].map(r=>r.dataset.off?'off:'+r.dataset.off:r.dataset.part)`);
       check(!fold.length && await shown(A, '#plList details[data-fold=faded] .plfrow') && offRow[0] === 'off:middag' && !offRow.includes('middag'), `${l} ${w}: the fold Valt af door je filter shows every reason whole, the middagen as one line on top`, { cut: fold.slice(0, 6), rows: offRow.slice(0, 6) });
+      const fhead = await A.ev(`return document.querySelector('#plList details[data-fold=faded] summary .small')?.textContent`);
+      const nEve = offRow.filter(x => x === 'avond').length;
+      check(fhead?.startsWith(l === 'de' ? `Nachmittage aus · ${nEve} Abende · ` : `middagen uit · ${nEve} avonden · `), `${l} ${w}: the fold's head counts the ${nEve} rows it lists ("${fhead}")`, fhead);
       if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-why-${l}-${w}-${t ? 'dark' : 'light'}.png`) }
       if (SHOTS) { await A.ev(`document.querySelector('#plList details[data-fold=faded]').scrollIntoView({block:'start'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-fold-${l}-${w}-${t ? 'dark' : 'light'}.png`) } }
       if (SHOTS) { await A.ev(`document.querySelector(${JSON.stringify(row(6))}).scrollIntoView({block:'center'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-row-${l}-${w}-${t ? 'dark' : 'light'}.png`) } }
