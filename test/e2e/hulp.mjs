@@ -28,6 +28,12 @@ const line = p => p.ev(`const l=document.querySelector('#vToday.active .tkop #to
   return {text:l.querySelector('.tlText').textContent,buttons:bs.map(b=>b.textContent.trim()).filter(Boolean),small:bs.filter(b=>b.getBoundingClientRect().height<44).length,
     x:!!l.querySelector('.tlX[aria-label]'),compass:!!l.querySelector('.tlIc svg'),wide:document.documentElement.scrollWidth>innerWidth+1,
     inKop:l.parentElement.classList.contains('tkop'),before:l.getBoundingClientRect().bottom<=(document.querySelector('#vToday.active [data-w]')?.getBoundingClientRect().top??1e9)+1}`);
+// The last item of a place can be scrolled to and tapped: in view, on top, not under the phone bar (F22).
+const reach = (p, sel) => p.ev(`const all=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.getClientRects().length);const e=all[all.length-1];if(!e)return {none:true};
+  e.scrollIntoView({block:'end',behavior:'instant'});await new Promise(r=>setTimeout(r,250));
+  const r=e.getBoundingClientRect(), x=r.left+Math.min(r.width/2,20), y=r.top+r.height/2, top=document.elementFromPoint(x,y);
+  const nav=document.querySelector('nav.rail')?.getBoundingClientRect(), under=!!nav&&innerWidth<=700&&nav.top>innerHeight/2&&r.bottom>nav.top+1;
+  return {ok:r.top>=0&&r.bottom<=innerHeight+1&&!!top&&(top===e||e.contains(top))&&!under,top:r.top,bottom:r.bottom,h:innerHeight,hit:top?.tagName+'#'+(top?.id||''),under}`);
 const typeQ = q => `const i=document.querySelector('#srch input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))`;
 
 try {
@@ -110,6 +116,34 @@ try {
   await A.until(`return !!document.querySelector('#srch a[href="/hulp?uitleg=bandPot"]')`, 4000);
   await A.click('#srch a[href="/hulp?uitleg=bandPot"]');
   check(await A.until(`return location.pathname.endsWith('/hulp')&&document.getElementById('hulpPlace-bandPot')?.open`, 8000), 'the hit opens Hulp at that explanation, unfolded');
+
+  // ---- Reachability (F22): the last item of Hulp, the chapter list and the line, at 390 and 1440, light and dark ----
+  for (const theme of ['light', 'dark']) for (const w of [390, 1440]) {
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/hulp');
+    await A.until(`return !!document.querySelector('#vHulp.active #hulpTour [data-chapter]')&&!!document.querySelector('#hulpList .hulpplace')`, 8000);
+    const last = await reach(A, '#vHulp.active .hulpcol:last-child .hulpplace > summary, #vHulp.active .hulpcol:first-child #hulpMore .hulplinks > *');
+    check(last.ok, `${theme} ${w}: the last item on Hulp scrolls into view and can be tapped, not under the phone bar`, last);
+    const lastPlace = await reach(A, '#vHulp.active #hulpList .hulpplace > summary');
+    check(lastPlace.ok, `${theme} ${w}: the last Hoe werkt … explanation on Hulp scrolls into view and can be tapped`, lastPlace);
+    if (SHOTS) await A.shot(`${SHOTS}/hulp-end-${theme}-${w}.png`);
+    await A.ev(`document.querySelector('#hulpTour [data-chapter]')&&window.scrollTo(0,0)`);
+    await today(A);
+    await A.ev(`(document.querySelector('[data-tour-start]')||document.querySelector('#tourLine button'))?.click()`);
+    if (!await A.until(`return !!document.querySelector('#tourBook [data-chapter]')`, 4000)) { await A.go('/hulp'); await A.until(`return !!document.querySelector('#hulpTour [data-chapter]')`, 8000) }
+    if (await A.ev(`return !!document.querySelector('#tourBook')`)) {
+      await A.ev(`document.querySelectorAll('#tourBook details').forEach(d=>d.open=true)`);
+      const book = await reach(A, '#tourBook [data-chapter], #tourBook [data-close]');
+      check(book.ok, `${theme} ${w}: the chapter list's last button scrolls into view and can be tapped`, book);
+      if (SHOTS) await A.shot(`${SHOTS}/hulp-book-${theme}-${w}.png`);
+      await A.ev(`document.querySelector('#tourBook [data-close]')?.click()`);
+    } else {
+      const rows = await reach(A, '#vHulp.active #hulpTour .tbRow');
+      check(rows.ok, `${theme} ${w}: the last chapter on Hulp scrolls into view and can be tapped`, rows);
+    }
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
 
   // ---- The footer of Ik ----
   await A.go('/ik');
