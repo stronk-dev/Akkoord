@@ -3554,7 +3554,6 @@ button.cvctitle{color:inherit;font-size:15px}
 .rcb2 .rtime{font-variant-numeric:tabular-nums;font-weight:600}
 .rcst{display:inline-flex;align-items:center;gap:2px}.rcst b{padding:0 2px}
 .rcst .rcstep{min-width:36px;padding:0}.rcst .rcstep[data-d="-1"]::before{content:"−"}.rcst .rcstep[data-d="1"]::before{content:"+"}
-@media (hover:none){.rcd .rgh{display:none}}
 @media (max-width:600px){.rcb2>.rcst{flex:1 1 100%;justify-content:space-between}}
 .rcms,.rcr{list-style:none;padding:0;margin:6px 0;display:grid;gap:8px;max-width:820px}
 .rcr{margin:4px 0 0;gap:6px}

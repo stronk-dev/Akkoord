@@ -689,7 +689,7 @@ try {
         // The ghost pin follows the pointer at a desk.
         const lb = await B.ev(`const l=document.getElementById('rCl').getBoundingClientRect();return {x:l.left,y:l.top+l.height/2,w:l.width}`);
         await B.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lb.x + lb.w * 0.62, y: lb.y });
-        const ghost = await B.until(`const g=document.querySelector('#rCd .rgh');if(!g||g.hidden)return null;const r=g.getBoundingClientRect();return {t:g.textContent,cur:getComputedStyle(document.getElementById('rCl')).cursor,x:r.left+r.width/2}`);
+        const ghost = await B.until(`const g=document.querySelector('#rCd .rgh');if(!g||g.hidden)return null;const r=g.getBoundingClientRect();if(!r.width||getComputedStyle(g).display==='none')return null;return {t:g.textContent,cur:getComputedStyle(document.getElementById('rCl')).cursor,x:r.left+r.width/2}`);
         check(ghost && /^\+ \d+:\d\d$/.test(ghost.t) && ghost.t.includes(fmt(dur * 0.62).slice(0, -1)) && ghost.cur === 'pointer', '1440: hovering the lane shows a ghost pin "+ 0:00" at the pointer, the cursor a pointer', { ghost, want: fmt(dur * 0.62) });
         if (SHOTS) for (const v of ['light', 'dark']) { await theme(v); await sleep(250); await B.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lb.x + lb.w * 0.62, y: lb.y }); await sleep(150); await B.shot(`${SHOTS}/s82-ghost-1440-${v}.png`) }
         if (SHOTS) { await theme('light'); await sleep(150) }
