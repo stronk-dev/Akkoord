@@ -278,7 +278,7 @@ zonder account (R9), the host of a jam or scene evening (R14).
 **Measured by.**
 
 - **4.1 Laten zien** · `leider-bandpage`, `leider-bandphoto`, `muzikant-waar-spelen`, `vis-post`,
-  `vis-gig`, `leider-photos-public`, `lid-photo-takedown`, `lid-photo-request`
+  `vis-gig`, `leider-photos-public`, `lid-photo-takedown`, `lid-photo-request`, `leider-perskit`, `zaal-perskit`
 - **4.2 Uitbrengen** · `leider-audience`, `leider-release-choose`, `leider-release`, `leider-release-bestand`,
   `leider-release-plan`, `lid-release-live-take`, `leider-release-concept`, `leider-release-bewerken`, `lid-premiere`,
   `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `vis-instagram`, `lid-tijdreactie`, `leider-releases`,
