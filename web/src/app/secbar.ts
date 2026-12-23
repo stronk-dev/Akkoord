@@ -45,7 +45,7 @@ const CSS = `
 #secBar .sb-nm:hover{background:color-mix(in srgb,var(--acc) 10%,transparent)}
 #secBar .sb-nm:focus{background:var(--bg);box-shadow:0 0 0 2px var(--acc)}
 #secBar .sb-rm{font-style:italic;color:var(--mut);font-weight:400;font-size:14px;margin-left:6px}
-#secBar .sb-k{display:flex;align-items:center;gap:5px;margin-top:4px;color:#2f5fa7;font-size:13px}
+#secBar .sb-k{display:flex;align-items:center;gap:5px;margin-top:4px;color:var(--note);font-size:13px}
 #secBar .sb-k svg{width:14px;height:14px;flex:none}
 #secBar .sb-h>button{flex:none}
 #secBar .sb-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px}

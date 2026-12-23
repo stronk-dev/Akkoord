@@ -34,7 +34,7 @@ import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords,
 import { queueGrips, rebaseGrips, keepTheirs, sameGrips, type GripQueue } from '../song/gripqueue.ts';
 import { barState, oneGripEverywhere, readTrial, trialChanges, type StoredTrial, type TrialKind } from '../song/trial.ts';
 import { netDown, onOfflineChange } from './offline.ts';
-import { canPropose, proposeChange } from './changeproposal.ts';
+import { canPropose, canProposeKey, proposeChange } from './changeproposal.ts';
 import { sheetStrip, ORN_LEGEND, planHead } from '../song/strip.ts';
 import { songOrn, toggleOrn, ornGrip, ornKey, ornTitle } from '../song/versiering.ts';
 import {coverQuery} from '../song/cover.ts';
@@ -116,7 +116,8 @@ interface Info extends Partial<Attribution> { id: number; title: string; artist:
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
 interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
-interface Draft { client?: string; sheet?: SheetDoc; body: string; base: number; t: number }
+// from, fromT: a draft carried from the band's old server (conceptin.ts).
+interface Draft { client?: string; sheet?: SheetDoc; body: string; base: number; t: number; from?: string; fromT?: number }
 // v: the version shown (its own song row, DESIGN §4b); undefined: the Bandversie, read and saved through the song's id.
 type Cur = { kind: 'band'; id: number; rev: number; v?: number; resolved?: number } | { kind: 'local'; lid: string };
 /** The id that reads and saves what is on screen: the version's own, else the song's. */
@@ -1238,7 +1239,7 @@ function drawFacts() {
   const duration=secs?`<span class="fchip" data-fact="duur" aria-label="${uiAttribute('setlist.duration')} ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>`:'';
   const html = [
     bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="${uiAttribute('uiLiedjes.metronoom')} ${bpm} bpm" data-tip="${practiceTempo ? uiText('uiLiedjes.geenTempoIngevuldOefenklikOp') : `${uiText('uiLiedjes.tikOmDeKlikOp')} ` + bpm + ' bpm te starten of te stoppen'}">${signature ? beatNote : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">${uiText('uiLiedjes.klikAan')}</span></button>` : '',
-    canEditData() ? `<button type="button" class="fchip" data-fact="gegevens" aria-label="${uiAttribute('uiLiedjes.gegevens')}" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.gegevensBewerken')}">${duration||icon('pencil','')}</button>` : duration,
+    canEditData() ? `<button type="button" class="fchip" data-fact="gegevens" aria-label="${uiAttribute('uiLiedjes.gegevens')}" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.gegevensBewerken')}">${duration||icon('info','')}</button>` : duration,
   ].join('');
   if (box.innerHTML !== html) box.innerHTML = html;
   songHead();
@@ -1641,12 +1642,14 @@ function drawJob() {
   const btn = $<HTMLButtonElement>('tryApply');
   btn.hidden = st === 'stale' && !job.make;
   btn.disabled = !!t.saving || st === 'queued';
-  // On a phone the retry keeps its verb (the rest is hidden with .tryWat), as on the set.
-  if (st === 'stale') btn.innerHTML = `${esc(tr('setlist.tryRetry'))}<span class="tryWat">${esc(tr('setlist.tryRetryWhere'))}</span>`;
+  // The retry reads the same everywhere, on a phone too (it wraps): Opnieuw proberen op de nieuwe versie.
+  btn.classList.toggle('tryRetry', st === 'stale');
+  if (st === 'stale') btn.textContent = tr('setlist.tryRetry');
   else btn.textContent = st === 'offline' || st === 'queued' ? tr('try.applyOffline') : tr('songs.tryApplyBand');
   $('tryBar').dataset.state = st;
   const p = $('tryPropose');
-  p.hidden = job.propose === undefined || !canPropose() || st !== 'try';
+  // A guest (invaller or coach, S66) proposes the tried key only, so a trial with a real step.
+  p.hidden = job.propose === undefined || !canProposeKey() || (!canPropose() && !job.propose) || st !== 'try';
 }
 /** Toepassen voor de band (or, after a stale base, the change again on the newer song). */
 async function jobApply() {
@@ -2004,8 +2007,9 @@ async function loadSelectedSong(seq: number, id: number, push: boolean, v?: numb
   const d = load<Draft | null>(LS_DRAFT() + (v || id), null);
   if (d && d.body !== r.j.body) {
     src().value = d.body; dirty = true; rerender();
-    if (d.base === r.j.rev) { status(uiText('uiLiedjes.nietOpgeslagenWijzigingenHersteld')); queueSave() }
-    else showConflict(r.j);
+    const carried = d.from ? uiText('mvp.carried', { host: d.from, date: d.fromT ? new Date(d.fromT).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '' }) : '';
+    if (d.base === r.j.rev) { status(carried || uiText('uiLiedjes.nietOpgeslagenWijzigingenHersteld')); queueSave() }
+    else { showConflict(r.j); if (carried) status(carried) }
   } else { removeStored(LS_DRAFT() + (v || id)); status(`${uiText('uiLiedjes.opgeslagen')} ${v ? `in ${shownVersion()?.name || uiText('uiLiedjes.dezeVersie')}` : uiText('uiLiedjes.voorDeBand2')} ${uiText('uiAgenda.door')} ${r.j.updated_by || 'onbekend'}.`) }
   // Grip picks that wait for the network (S35) stay on the sheet and go when they can.
   const gq = load<GripQueue | null>(LS_GRIPS() + (v || id), null);
@@ -2623,6 +2627,8 @@ function drawPanes() {
   paintQuickSave();
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
   for (const [id, on] of [['pStrip', view.strip], ['pList', showList], ['pEdit', showEdit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
+  // Blad hides the sheet beside the open editor at a desk (S72); narrower, the editor has its own Tekst · Blad tabs.
+  $('pPrev').hidden = !showEdit || narrow();
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const b of $('pFit').querySelectorAll<HTMLElement>('[data-pf]')) {
     const on = b.dataset.pf === view.fit;
@@ -3251,7 +3257,6 @@ function pageActions(): CtxItem[] {
       case 'print': return phone;
       case 'talk': return phone && offered('sTalk');
       case 'sources': return offered('sRecBtn');
-      case 'ink': return offered('pInk');
       case 'mynotes': return !!id && ownCount(id) > 0;
       case 'played': return !!id && full();
       case 'practice': return offered('sPractice');
@@ -3271,7 +3276,7 @@ function pageActions(): CtxItem[] {
       void playedInto(b.firstElementChild as HTMLElement, id);
     },
     sources: () => bronnenPanel(), lyrics: importLyrics,
-    ink: () => $('pInk').click(), mynotes: () => ownNotesPanel(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
+    mynotes: () => ownNotesPanel(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
     learn: () => assignHere(id), tune: () => openTuner(song.meta.tuning || '', song.title),
     talk: () => $('sTalk').click(), merge: () => pickMerge(id), versions: versionsPanel,
     link: () => navigator.clipboard?.writeText(location.origin + pagePath('/liedjes/' + id)).then(() => toast(uiText('context.copied'))),

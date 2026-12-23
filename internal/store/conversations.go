@@ -332,8 +332,14 @@ func (s *Store) CanSeeConversation(ctx context.Context, c *Conv, m Member) (bool
 		return !s.BlockedBy(ctx, acct, c.DirectOther(acct)), nil
 	}
 	tier, err := s.MemberTier(ctx, m)
-	if err != nil || !TierSees(c.Scope, tier) {
+	if err != nil {
 		return false, err
+	}
+	// The author of a guest proposal (an invaller or coach, S66) follows
+	// their own in the members' internal scope; no other invaller sees it.
+	own := c.Scope == ScopeInternal && tier == TierInvaller && c.Decision != nil && c.Decision.Guest && c.CreatedBy == m.ID && m.ID != 0
+	if !own && !TierSees(c.Scope, tier) {
+		return false, nil
 	}
 	// Aanhang never sees a conversation about band material, not even a
 	// private one they were added to: an anchor can carry a song's sections.
@@ -471,6 +477,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			d.Review = record.Revision + 1
 			d.Method, d.DecidedBy, d.DecidedAt = record.Method, record.DecidedBy, record.DecidedAt
 			d.Volunteers = record.Volunteers
+			d.Guest = record.Guest
 			if record.Change != nil {
 				d.Change = &record.Change.Summary
 				d.pick = record.Change.Pick

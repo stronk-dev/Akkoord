@@ -30,12 +30,15 @@ type Decision struct {
 	After      SongPart         `json:"after"`
 	Names      map[int64]string `json:"names"`
 	Muted      bool             `json:"muted"`
+	// Guest: an invaller's or coach's change proposal (J11, S66). It never
+	// applies by itself: silence counts nothing, so it needs a lid's Akkoord.
+	Guest bool `json:"guest,omitempty"`
 }
 type decisionRecord struct {
 	Change               *changeRecord `json:",omitempty"`
 	Revision             int64         // Increment for every response, even within the same millisecond.
 	Volunteers           []int64
-	Method               string // deadline, unanimous, apply or reject
+	Method               string // deadline, unanimous, apply, reject, or unanswered (a guest's at the deadline without Akkoord)
 	DecidedBy, DecidedAt int64
 	Target               SongRoleTarget
 	Before               *SongPart // resolved for comparison
@@ -44,6 +47,9 @@ type decisionRecord struct {
 	Base                 string
 	PartBase             string   // absent on older proposals, which still require an exact Base
 	Undo                 RoleEdit // restore just the explicit override, or remove it
+	// Guest: made by an invaller or coach (S66). Silence counts nothing: at
+	// the deadline it applies only with a lid's Akkoord and no Bezwaar.
+	Guest bool `json:",omitempty"`
 }
 type PartProposal struct {
 	Target   SongRoleTarget `json:"target"`
@@ -68,6 +74,22 @@ func activeLid(ctx context.Context, tx *sql.Tx, m Member) error {
 	}
 	return nil
 }
+
+// activeFull: m is a lid or invaller (a coach too) of a band that is not
+// read-only. Only the author's own steps on a guest proposal ask this.
+func activeFull(ctx context.Context, tx *sql.Tx, m Member) error {
+	var ok bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members m JOIN workspaces w ON w.id=m.workspace_id
+ WHERE m.id=? AND w.id=? AND m.tier IN ('lid','invaller') AND m.removed_at IS NULL AND w.status!='readonly')`, m.ID, m.Workspace.ID).Scan(&ok)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrForbidden
+	}
+	return nil
+}
+
 func decisionPlan(ctx context.Context, tx *sql.Tx, m Member, t SongRoleTarget) (rolePlan, error) {
 	var p rolePlan
 	if err := activeLid(ctx, tx, m); err != nil {
@@ -230,7 +252,11 @@ func (s *Store) DecisionAction(ctx context.Context, m Member, id int64, action s
 		if err := decisionLock(ctx, tx); err != nil {
 			return err
 		}
-		if err := activeLid(ctx, tx, m); err != nil {
+		member := activeLid
+		if action == "withdraw" || action == "mute" || action == "unmute" {
+			member = activeFull // the author of a guest proposal (S66) withdraws or mutes it too
+		}
+		if err := member(ctx, tx, m); err != nil {
 			return err
 		}
 		at := nowMS()
@@ -326,6 +352,7 @@ func (s *Store) DecisionAction(ctx context.Context, m Member, id int64, action s
 
 type DecisionUpdate struct {
 	ID, Workspace int64
+	Author        int64 // who made it: a guest author hears the result too
 	Applied       bool
 	Kind          string
 	Target        SongRoleTarget
@@ -421,10 +448,26 @@ func resolveDecision(ctx context.Context, tx *sql.Tx, id, at int64, method strin
 		return u, ErrBadChoice
 	}
 	state, outcome := "blocked", "closed"
-	if method != "reject" && (!objection || method == "apply") {
+	if d.Guest && method == "deadline" && !objection {
+		// Silence counts nothing on a guest's proposal (S66): without a
+		// lid's Akkoord it lapses and nothing changes.
+		var agreed bool
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversation_votes v JOIN members m ON m.id=v.member_id
+ WHERE v.conversation_id=? AND v.choice='ja' AND m.workspace_id=? AND m.removed_at IS NULL AND m.tier='lid')`, id, author.Workspace.ID).Scan(&agreed); err != nil {
+			return u, err
+		}
+		if !agreed {
+			d.Method = "unanswered" // closed as blocked: nobody objected, nobody agreed
+		}
+	}
+	if d.Method != "unanswered" && method != "reject" && (!objection || method == "apply") {
 		var p rolePlan
 		if d.Change != nil {
-			err = activeLid(ctx, tx, author)
+			check := activeLid
+			if d.Guest {
+				check = activeFull
+			}
+			err = check(ctx, tx, author)
 			if err == nil {
 				err = d.Change.apply(ctx, tx, writer, d.Target, false)
 			}
@@ -470,6 +513,6 @@ func resolveDecision(ctx context.Context, tx *sql.Tx, id, at int64, method strin
 		return u, err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE conversations SET last_at=?1,decision_at=?1,closed_at=?1,decision_state=?2,outcome=?3,decision_json=?4,closed_by=nullif(?5,0) WHERE id=?6`, at, state, outcome, string(b), d.DecidedBy, id)
-	u.ID, u.Workspace, u.Applied, u.Target = id, author.Workspace.ID, state == "applied", d.Target
+	u.ID, u.Workspace, u.Applied, u.Target, u.Author = id, author.Workspace.ID, state == "applied", d.Target, author.ID
 	return u, err
 }
