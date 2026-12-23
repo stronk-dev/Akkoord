@@ -160,7 +160,7 @@ try {
   await A.click('#plFilter [data-a=fdone]');
   const sum = await A.until(`const s=document.querySelector('#plHead .plfsum');return !document.getElementById('plFilter')&&s&&{t:s.textContent.trim(),n:document.querySelector('#plHead [data-a=filter] .plfn')?.textContent}`);
   check(sum && /Minstens 3/.test(sum.t) && /drums/.test(sum.t) && /avond/.test(sum.t) && /Wissen/.test(sum.t) && sum.n === '3', 'filter: Klaar closes the bar; the button counts 3 and a summary line with Wissen follows', sum);
-  const lst = await A.ev(`const h=[...document.querySelectorAll('#plList h2')].map(x=>x.textContent);const d=document.querySelector('#plList details[data-fold=faded]');return {h:h[1],fold:d?.querySelector('summary').textContent,rows:[...(d?.querySelectorAll('.plfrow[data-day]')??[])].map(r=>r.dataset.day+' '+r.dataset.part+': '+r.querySelector('.r').textContent),off:[...(d?.querySelectorAll('.plfrow[data-off]')??[])].map(r=>r.dataset.off+': '+r.querySelector('.r').textContent)}`);
+  const lst = await A.ev(`const h=[...document.querySelectorAll('#plList h2')].map(x=>x.textContent);const d=document.querySelector('#plList details[data-fold=faded]');return {h:h[1],fold:d?.querySelector('summary').textContent,rows:[...(d?.querySelectorAll('.plfrow[data-day]')??[])].map(r=>r.dataset.day+' '+r.dataset.part+': '+r.querySelector('.r').textContent),off:[...(d?.querySelectorAll('.plfrow[data-offpart]')??[])].map(r=>r.dataset.offpart+': '+r.querySelector('.r').textContent)}`);
   check(/^Past bij je filter/.test(lst.h) && /Valt af door je filter/.test(lst.fold) && lst.rows.some(r => r === `${D(4)} avond: Geen drums: Jules kan niet`) && lst.rows.some(r => r === `${D(5)} avond: 2 van de 3 die je zoekt kunnen`), 'filter: the list shows what fits; the rest folds with its reason under Valt af door je filter', lst);
   // A day part that is off as a whole (S65): one line in the fold, not a row per day.
   check(!lst.rows.some(r => / middag:/.test(r)) && lst.off.join('|') === 'middag: Middagen staan uit in je filter', 'filter: the middagen fold into one line "Middagen staan uit in je filter", no row per day', lst.off);
@@ -175,7 +175,7 @@ try {
   const offCells = await A.ev(`const m=[...document.querySelectorAll('#plGrid .pday:not(.past) .pp[data-part=middag]')];return {n:m.length,fade:m.filter(e=>e.classList.contains('s-fade')).length,why:m.filter(e=>e.querySelector('.why')).length,tip:document.querySelector(${JSON.stringify(cell(6, 'middag'))}).dataset.tip}`);
   check(offCells.n >= 10 && offCells.fade === offCells.n && offCells.why === 0 && offCells.tip === 'Dit dagdeel staat uit in je filter', 'filter: every middag shows only the dashed fade, no repeated "dagdeel uit"; the tooltip keeps the sentence', offCells);
   await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d&&!d.open)d.querySelector('summary').click()`);
-  await A.ev(`document.querySelector('#plList .plfrow[data-off=middag]')?.click()`);
+  await A.ev(`document.querySelector('#plList .plfrow[data-offpart=middag]')?.click()`);
   check(await A.until(`return !!document.getElementById('plFilter')&&document.querySelector('#plFilter [data-fpart=middag]')?.getAttribute('aria-pressed')==='false'`), 'filter: the line opens the filter bar, where Middag can be switched back on');
   await A.ev(`document.querySelector('#plFilter [data-a=fdone]')?.click()`);
   await A.until(`return !document.getElementById('plFilter')`);
@@ -230,7 +230,7 @@ try {
       await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d&&!d.open)d.querySelector('summary').click()`);
       await sleep(200);
       const fold = await A.ev(clipped('#plList details[data-fold=faded]'));
-      const offRow = await A.ev(`return [...document.querySelectorAll('#plList details[data-fold=faded] .plfrow')].map(r=>r.dataset.off?'off:'+r.dataset.off:r.dataset.part)`);
+      const offRow = await A.ev(`return [...document.querySelectorAll('#plList details[data-fold=faded] .plfrow')].map(r=>r.dataset.offpart?'off:'+r.dataset.offpart:r.dataset.part)`);
       check(!fold.length && await shown(A, '#plList details[data-fold=faded] .plfrow') && offRow[0] === 'off:middag' && !offRow.includes('middag'), `${l} ${w}: the fold Valt af door je filter shows every reason whole, the middagen as one line on top`, { cut: fold.slice(0, 6), rows: offRow.slice(0, 6) });
       const fhead = await A.ev(`return document.querySelector('#plList details[data-fold=faded] summary .small')?.textContent`);
       const nEve = offRow.filter(x => x === 'avond').length;

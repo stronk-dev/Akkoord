@@ -620,7 +620,7 @@ function fadedSub(faded: PInfo[]) {
     !h.n ? '' : h.part === 'middag' ? tn('plf.nAft', h.n) : h.part === 'avond' ? tn('plf.nEve', h.n) : tn('plf.nParts', h.n), tr('plf.fadedSub')].filter(Boolean).map(esc).join(' · ');
 }
 function offRows(faded: PInfo[]) {
-  return PARTS.filter(p => faded.some(x => x.part === p && x.why!.kind === 'part')).map(p => `<button type="button" class="plfrow plfoff" data-a="filteropen" data-off="${p}"><span class="r">${tr(p === 'middag' ? 'plf.offAft' : 'plf.offEve')}</span><span class="go">${tr('plf.changeFilter')} ${icon('right')}</span></button>`).join('');
+  return PARTS.filter(p => faded.some(x => x.part === p && x.why!.kind === 'part')).map(p => `<button type="button" class="plfrow plfoff" data-a="filteropen" data-offpart="${p}"><span class="r">${tr(p === 'middag' ? 'plf.offAft' : 'plf.offEve')}</span><span class="go">${tr('plf.changeFilter')} ${icon('right')}</span></button>`).join('');
 }
 /** Faces of who can, then who cannot (grey, a red ×), up to five; more as +n. */
 function cellFaces(c: PInfo['c'], size: number) {
