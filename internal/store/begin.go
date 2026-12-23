@@ -167,7 +167,7 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 		{`SELECT EXISTS(SELECT 1 FROM recording_seen WHERE member_id = ?1) OR EXISTS(SELECT 1 FROM recordings WHERE uploaded_by = ?1)`, []any{member}, &f.TakeSeen},
 		{`SELECT EXISTS(SELECT 1 FROM work_items WHERE member_id = ?)`, []any{member}, &f.Work},
 		{`SELECT count(*) FROM events WHERE workspace_id = ? AND created_by = ?`, []any{ws, member}, &f.MyEvents},
-		{`SELECT recovery_hash IS NOT NULL FROM accounts WHERE id = ?`, []any{acct}, &f.Recovery},
+		{`SELECT EXISTS(SELECT 1 FROM accounts WHERE id = ? AND recovery_hash IS NOT NULL)`, []any{acct}, &f.Recovery},
 		{`SELECT EXISTS(SELECT 1 FROM learn_lists WHERE member_id = ?)`, []any{member}, &f.Learn},
 		{`SELECT EXISTS(SELECT 1 FROM work_items WHERE member_id = ? AND learn_list IS NOT NULL AND done_at IS NOT NULL)`, []any{member}, &f.LearnSeen},
 		{`SELECT count(*) FROM work_items WHERE member_id = ? AND learn_list IS NOT NULL`, []any{member}, &f.LearnSongs},
