@@ -18,6 +18,7 @@
 // usage: node test/e2e/plannerfilter.mjs <baseURL> <newBand> <direct> <direct> <direct>   (see runner.mjs)
 import { mkdirSync } from 'node:fs';
 import { page, check, finish, sleep } from './cdp.mjs';
+import { clipped } from './labels.mjs';
 const [base, one, two, three, four] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -149,7 +150,9 @@ try {
   check(await A.ev(`return !document.querySelector(${JSON.stringify(cell(4))}).classList.contains('s-fade')`), 'filter: day 4 (three can, one cannot) still passes');
   await A.click('#plFilter [data-frole=drums]');
   const f4d = await A.until(`const c=document.querySelector(${JSON.stringify(cell(4))});return c?.classList.contains('s-fade')&&c.querySelector('.why')?.textContent`);
-  check(/drums/.test(f4d || ''), 'filter: with drums covered, day 4 fades (Jules cannot)', f4d);
+  check(f4d === 'Jules kan niet', 'filter: with drums covered, day 4 fades: "Jules kan niet" (he alone drums)', f4d);
+  const tip4 = await A.ev(`const c=document.querySelector(${JSON.stringify(cell(4))});return {tip:c.dataset.tip,label:c.getAttribute('aria-label')}`);
+  check(tip4.tip === 'Geen drums: Jules kan niet' && /Geen drums: Jules kan niet/.test(tip4.label), 'filter: the cell\'s tooltip and name say the whole sentence', tip4);
   check(await A.ev(`return !document.querySelector(${JSON.stringify(cell(3))}).classList.contains('s-fade')`), 'filter: day 3 passes (Jules plays drums when needed)');
   await A.click('#plFilter [data-fpart=middag]');
   check(await A.until(`return document.querySelector(${JSON.stringify(cell(6, 'middag'))})?.classList.contains('s-fade')`), 'filter: middag off, the middagen fade');
@@ -158,13 +161,49 @@ try {
   const sum = await A.until(`const s=document.querySelector('#plHead .plfsum');return !document.getElementById('plFilter')&&s&&{t:s.textContent.trim(),n:document.querySelector('#plHead [data-a=filter] .plfn')?.textContent}`);
   check(sum && /Minstens 3/.test(sum.t) && /drums/.test(sum.t) && /avond/.test(sum.t) && /Wissen/.test(sum.t) && sum.n === '3', 'filter: Klaar closes the bar; the button counts 3 and a summary line with Wissen follows', sum);
   const lst = await A.ev(`const h=[...document.querySelectorAll('#plList h2')].map(x=>x.textContent);const d=document.querySelector('#plList details[data-fold=faded]');return {h:h[1],fold:d?.querySelector('summary').textContent,rows:[...(d?.querySelectorAll('.plfrow')??[])].map(r=>r.dataset.day+' '+r.dataset.part+': '+r.querySelector('.r').textContent)}`);
-  check(/^Past bij je filter/.test(lst.h) && /Valt af door je filter/.test(lst.fold) && lst.rows.some(r => r.startsWith(`${D(4)} avond`) && /drums/.test(r)) && lst.rows.some(r => r.startsWith(`${D(5)} avond`)), 'filter: the list shows what fits; the rest folds with its reason under Valt af door je filter', lst);
+  check(/^Past bij je filter/.test(lst.h) && /Valt af door je filter/.test(lst.fold) && lst.rows.some(r => r === `${D(4)} avond: Geen drums: Jules kan niet`) && lst.rows.some(r => r === `${D(5)} avond: 2 van de 3 die je zoekt kunnen`) && lst.rows.some(r => r === `${D(6)} middag: Dit dagdeel staat uit in je filter`), 'filter: the list shows what fits; the rest folds with its reason under Valt af door je filter', lst);
   const kept = await A.until(`const r=await (await fetch('/api/me/settings')).json();const f=r.settings.planFilter?.[${JSON.stringify(String(band))}];return f&&f.min===3&&f.roles.join()==='drums'&&f.parts.join()==='avond'&&JSON.stringify(f)`);
   check(kept, 'filter: kept in the account for this band', kept);
   await A.go(`/planner/${MONTH}`);
   check(await A.until(`return !!document.querySelector('#plHead .plfsum')&&document.querySelector(${JSON.stringify(cell(5))})?.classList.contains('s-fade')`), 'filter: still set after a reload');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-filterset-1440-${t ? 'dark' : 'light'}.png`) }
   await dark(A, false);
+  // The reason is whole wherever it shows (S61): short in a desk cell ("2 van 3",
+  // "Jules kan niet", "dagdeel uit"), never clipped or ellipsised; the sentence in
+  // the fold Valt af door je filter. In Dutch and German, at 1221, 1280 and 1440.
+  const lang = async l => {
+    await A.go('/ik/instellingen#weergave');
+    await A.until(`return !!document.querySelector('[data-lang="${l}"]')`, 12000);
+    await A.click(`[data-lang="${l}"]`);
+    return A.until(`return document.documentElement.lang===${JSON.stringify(l)}&&document.querySelector('[data-lang="${l}"]')?.classList.contains('on')`, 15000);
+  };
+  for (const l of ['nl', 'de']) {
+    if (l !== 'nl') check(await lang(l), `${l}: the language is set`);
+    for (const w of [1221, 1280, 1440]) {
+      check(await open(A, w), `${l} ${w}: Maand opens with the filter set`);
+      const fades = await A.ev(`return [...document.querySelectorAll('#plGrid .pp.s-fade')].filter(e=>e.getClientRects().length).map(e=>'#plGrid .pday[data-day="'+e.closest('.pday').dataset.day+'"] .pp[data-part='+e.dataset.part+']')`);
+      const cut = [];
+      for (const sel of fades) for (const c of await A.ev(clipped(sel))) cut.push(sel.slice(25) + ' ' + c);
+      const ell = await A.ev(`return [...document.querySelectorAll('#plGrid .pp.s-fade .why')].filter(e=>getComputedStyle(e).textOverflow==='ellipsis'||(()=>{const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),b=e.closest('.pp').getBoundingClientRect();return t.right>b.right+1||t.bottom>b.bottom+1})()).map(e=>e.textContent)`);
+      const whys = await A.ev(`return [...new Set([...document.querySelectorAll('#plGrid .pp.s-fade .why')].map(e=>e.textContent))]`);
+      check(fades.length >= 10 && !cut.length && !ell.length, `${l} ${w}: every faded cell shows its reason whole, no ellipsis (${fades.length} cells: ${whys.join(' | ')})`, { cut: cut.slice(0, 6), ell: ell.slice(0, 6) });
+      if (l === 'nl') {
+        const four = await A.ev(`return [document.querySelector(${JSON.stringify(cell(4) + ' .why')})?.textContent,document.querySelector(${JSON.stringify(cell(5) + ' .why')})?.textContent,document.querySelector(${JSON.stringify(cell(6, 'middag') + ' .why')})?.textContent]`);
+        check(four.join('|') === 'Jules kan niet|2 van 3|dagdeel uit', `nl ${w}: the short reasons read "Jules kan niet", "2 van 3", "dagdeel uit"`, four);
+      }
+      await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d&&!d.open)d.querySelector('summary').click()`);
+      await sleep(200);
+      const fold = await A.ev(clipped('#plList details[data-fold=faded]'));
+      check(!fold.length && await shown(A, '#plList details[data-fold=faded] .plfrow'), `${l} ${w}: the fold Valt af door je filter shows every reason whole`, fold.slice(0, 6));
+      if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s61-why-${l}-${w}-${t ? 'dark' : 'light'}.png`) }
+      if (SHOTS) { await A.ev(`document.querySelector('#plList details[data-fold=faded]').scrollIntoView({block:'start'})`); await sleep(250); await A.shot(`${SHOTS}/s61-fold-${l}-${w}-light.png`) }
+      await dark(A, false);
+      await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d?.open)d.querySelector('summary').click()`);
+    }
+  }
+  check(await lang('nl'), 'nl: back to Dutch');
+  await A.size(1440, 900);
+  await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(cell(5))})`);
   // Delen starts from the filter.
   await A.click('#plHead [data-a=prik]');
   const pk = await A.until(`const f=document.querySelector('.prikform form');if(!f||!f.querySelector('[data-role=drums]'))return false;return {min:f.querySelector('[data-minout]').textContent,drums:f.querySelector('[data-role=drums]').getAttribute('aria-pressed'),mid:f.querySelector('[data-part=middag]').getAttribute('aria-pressed'),eve:f.querySelector('[data-part=avond]').getAttribute('aria-pressed')}`, 9000);
@@ -175,6 +214,14 @@ try {
   // The filter bar on a phone, and Wissen.
   check(await open(A, 390), '390: Maand opens with the filter set');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-filterset-390-${t ? 'dark' : 'light'}.png`) }
+  // At 390 the cell is a bar; the reason is in the list's fold, whole (S61).
+  await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d&&!d.open)d.querySelector('summary').click()`);
+  await sleep(200);
+  const r390 = await A.ev(`return [...document.querySelectorAll('#plList details[data-fold=faded] .plfrow')].map(r=>r.dataset.day+' '+r.dataset.part+': '+r.querySelector('.r').textContent)`);
+  const c390 = await A.ev(clipped('#plList details[data-fold=faded]'));
+  check(r390.includes(`${D(4)} avond: Geen drums: Jules kan niet`) && !c390.length, '390: the fold gives each faded part its whole reason', { rows: r390.slice(0, 4), cut: c390.slice(0, 4) });
+  if (SHOTS) { await A.ev(`document.querySelector('#plList details[data-fold=faded]').scrollIntoView({block:'start'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s61-fold-390-${t ? 'dark' : 'light'}.png`) } await dark(A, false) }
+  await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d?.open)d.querySelector('summary').click()`);
   await dark(A, false);
   await A.click('#plHead [data-a=filter]');
   check(await A.until(`return !!document.getElementById('plFilter')`), '390: the bar opens');
