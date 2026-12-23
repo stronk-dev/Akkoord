@@ -170,7 +170,8 @@ web/src/app/stagepack.ts        screenshots
 web/src/app/grepen.ts           screenshots
 web/src/app/setlists.ts         screenshots
 web/src/app/planner.ts          screenshots
-web/src/app/weekpure.ts         availability
+web/src/app/weekpure.ts         availability prik
+web/src/app/plannerpure.ts      plannerfilter availability alleenlezen band
 web/src/app/practice.ts         screenshots
 web/src/app/today.ts            screenshots
 web/src/app/recordings.ts       screenshots
@@ -1998,6 +1999,9 @@ web/src/app/band.ts                      compleet
 web/src/app/planner.ts                   compleet
 internal/store/planner.go                compleet
 test/e2e/compleet.mjs                    compleet
+web/src/app/planner.ts                   plannerfilter
+web/src/app/prik.ts                      plannerfilter
+test/e2e/plannerfilter.mjs               plannerfilter
 # The whole home in no band (U35, ownership step 4): let_in_at, reactions per account, account-only pairs.
 internal/db/migrations/0130_home_let_in.sql thuis bandclose gesprek pleinen prikbord invaller
 # ---- the gone page and old links without a band (UX §4an) ----
