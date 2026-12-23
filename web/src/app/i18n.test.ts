@@ -100,7 +100,9 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   const used = new Set<string>();
   const ns = [...new Set(Object.keys(nl).map(k => k.split('.')[0]))].join('|');
   const literal = new RegExp(`'((?:${ns})\\.\\w+)'`, 'g');
-  for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
+  // The tour's chapters (tour/*.ts) carry their own keys.
+  const files = [...readdirSync(dir), ...readdirSync(new URL('tour/', dir)).map(f => 'tour/' + f)];
+  for (const f of files.filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const m of src.matchAll(/\btn\(\s*'([\w.]+)'/g)) used.add(m[1] + '_other');
     for (const m of src.matchAll(literal)) used.add(m[1]);

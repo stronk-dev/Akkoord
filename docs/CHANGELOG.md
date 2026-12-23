@@ -7,6 +7,12 @@ What bands see in the app is not listed here.
 ## Onuitgebracht
 
 - The venue page of a shared evening (`/optreden/{key}`, E80) follows the visitor's language (nl, en, de, fr) with the language switch at its foot; keys `pub.venue.*`.
+- The tour becomes a book of chapters (I20 F10). Migration `tour_progress` (account, chapter, step,
+  shown, done_at) and `help_seen` (account, place), provisionally 0236 (renumber at integration); `GET /api/me/tour` (progress,
+  the paused step and the chapters for the person's role in order) and `PUT /api/me/tour`
+  (`{chapter, step, shown}` to pause, `{chapter, done}`, `{help}`). Both tables are in
+  *Mijn gegevens downloaden* as `rondleiding.json` and go with the account. The per-device
+  `akkoord.tour.*` key is moved once to "chapter 1 done". Browser test `rondleiding` replaces `tour`.
 - The landing's Vragen names the groups Akkoord does not really serve yet and invites them to talk
   with the operator, only when Beheer → Server en steun has a contact (`/api/about` `operator.contact`,
   linked as on Over Akkoord). Keys `landing.qGroups`, `landing.aGroups`, `landing.groupsTalk`.
@@ -40,6 +46,8 @@ What bands see in the app is not listed here.
   the event page carries `places` for the night's hosts only. Places are
   purged with the night's walk-ins.
 - A coach label on the invaller tier (E97, DESIGN §10.2 *Coach*; migration 0241 `coach`): `members.coach`, `invites.coach`, `tier_requests.coach` and the trigger `coach_clear`. The API speaks of tier `coach` in `POST /api/invites`, `PUT /api/members/{id}/tier` and `GET /api/requests`; `GET /api/me`, `GET /api/members`, `GET /api/approvals` and `GET /api/invites/{token}` carry `coach`. Three tier rules split out of `muziek` (`stemmen`, `geld`, `bezetting`); `coachGate` answers 403 `{coach: true}`. `GET /api/me/start` gains `coach` rows and the widget `coach`.
+- Tour music chapters (I20, F12): chapters 2–7 (`web/src/app/tour/{liedjes,liedblad,oefenen,kiezen,set,opnemen}.ts`, shared `music.ts`) with keys in all four languages. Route `GET /api/tour/audio/{song}` (signed in) serves only the two public-domain sample tracks the tour plays after a tap (`kortjakje`, `oh-susanna`, `audio/webm`); any other name is 404. Every chapter now runs under the example layer's write guard; a try on an example (your own key, a set's key, a reaction on the example suggestion) is answered in the page. Engine: a step's `after()` undoes what its try opened; Nu echt waits until the examples are cleared and survives the reload that clears them. Browser test `rondleidingmuziek`; reach journeys `oprichter-lijst-importeren` and `lid-eerste-set`. No migration.
+- Tour examples (I20, F11): `web/src/app/tourmock.ts` fills empty places with *Voorbeeld* examples only while a tour chapter runs and refuses every write in the page meanwhile; no migration, route or flag. The bundler (`internal/webbuild`) now loads `.txt` song files as text, keeping only their sections. Browser test `rondleidingvoorbeeld`.
 - This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a

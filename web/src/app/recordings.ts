@@ -157,6 +157,8 @@ const PARTS: Record<string, string> = uiTable(() => ({ middag: uiText('firstday.
 const KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiOpnames.repetitie'), optreden: uiText('firstsub.gig') }));
 
 let list: Rec[] = [], listAt = 0;
+// The tour's examples ended (tourmock.ts): read the list from the server again.
+addEventListener('akkoord-tour-cleared', () => { listAt = 0 });
 let cur: Rec | null = null;
 let songs: SongInfo[] = [];
 let sets: SetInfo[] = [];

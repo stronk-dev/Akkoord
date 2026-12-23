@@ -40,6 +40,7 @@ import { initVideos } from './videos.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 import { initTour } from './tour.ts';
+import { initTourMock } from './tourmock.ts';
 import { initIk, showIk, whoItems, type IkTab } from './ik.ts';
 import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
@@ -262,8 +263,8 @@ function drawWho() {
   drawChip();
   if (me) rememberAvatars([me]);
   $('who').innerHTML = me
-    ? `<button id="whoBtn" aria-haspopup="menu" data-tip="${esc(t('shell.whoTip'))}" aria-label="${esc(t('shell.whoMenu', { name: me.name }))}"><span class="whot"><span>${esc(me.name)}</span></span><span class="whoav">${avatar(me, 30)}</span></button>`
-    : `<button id="whoBtn" aria-haspopup="menu" data-tip="${esc(t('shell.whoTipSignedOut'))}" aria-label="${esc(t('shell.whoMenuSignedOut'))}"><span class="whot"><span>${esc(t('menu.signedOut'))}</span></span><span class="whoav"><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></span></button>`;
+    ? `<button id="whoBtn" data-tour="who" aria-haspopup="menu" data-tip="${esc(t('shell.whoTip'))}" aria-label="${esc(t('shell.whoMenu', { name: me.name }))}"><span class="whot"><span>${esc(me.name)}</span></span><span class="whoav">${avatar(me, 30)}</span></button>`
+    : `<button id="whoBtn" data-tour="who" aria-haspopup="menu" data-tip="${esc(t('shell.whoTipSignedOut'))}" aria-label="${esc(t('shell.whoMenuSignedOut'))}"><span class="whot"><span>${esc(t('menu.signedOut'))}</span></span><span class="whoav"><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></span></button>`;
   // Ik in the rail: your own small picture. Signed out, Instellingen (per device) is what works.
   $('railMed').hidden = !me?.mediator; // Bemiddeling: only for the role (the server 404s anyone else)
   const ik = $('railIk') as HTMLAnchorElement;
@@ -506,6 +507,7 @@ function start() {
   initBand();
   initIk();
   initTour(route);
+  initTourMock(route);
   initNotify(); // browser notifications on this device
   initPrefs();
   initTiers();

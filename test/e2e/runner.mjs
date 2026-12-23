@@ -36,7 +36,11 @@ process.chdir(ROOT);
 // ---------------------------------------------------------------------------
 const JOBS = {
   identity:       { est: 2, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.bin, c.db, c.addr] },
-  tour:           { est: 16, setup: c => [c.newBand('Oever'), c.direct(1)] },
+  rondleiding:    { est: 40, setup: c => [c.newBand('Oever'), c.direct(1)] },
+  // The tour's examples (F11): an empty band, a second member who adds songs, the database to search.
+  rondleidingvoorbeeld: { est: 45, setup: c => [c.newBand('Leegband'), c.direct(1), c.db] },
+  // The tour's music chapters (F12): an empty band (examples) and a full band (real, the sample songs).
+  rondleidingmuziek: { est: 300, setup: c => [c.newBand('Leegmuziek'), c.newBand('Volmuziek')] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },

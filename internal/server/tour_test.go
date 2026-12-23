@@ -1,0 +1,199 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/url"
+	"slices"
+	"testing"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+type tourRes struct {
+	Chapters []struct {
+		Chapter string `json:"chapter"`
+		Step    *int   `json:"step"`
+		DoneAt  int64  `json:"done_at"`
+	} `json:"chapters"`
+	Resume *struct {
+		Chapter string `json:"chapter"`
+		Step    int    `json:"step"`
+		Shown   int    `json:"shown"`
+	} `json:"resume"`
+	Help   []string `json:"help_seen"`
+	ForYou []string `json:"for_you"`
+}
+
+func (r tourRes) done(ch string) bool {
+	for _, c := range r.Chapters {
+		if c.Chapter == ch {
+			return c.DoneAt > 0
+		}
+	}
+	return false
+}
+
+// secondDevice signs in as the same account on another device: a new
+// client with the same session cookie.
+func secondDevice(t *testing.T, a *client) *client {
+	u, _ := url.Parse(a.url)
+	b := newClient(t, a.url)
+	b.c.Jar.SetCookies(u, a.c.Jar.Cookies(u))
+	return b
+}
+
+// TestTourProgress (I20 F10, design §2.5–2.6): the tour's progress lives in
+// the account. Later verder on one device and Verder on another land on the
+// same step; a finished chapter keeps its tick; one place opened its
+// explanation once; only keys and times, never example content.
+func TestTourProgress(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Voorbeeldband")
+	a := joined(t, ts, st, ws, "Noor")
+	other := joined(t, ts, st, ws, "Sanne")
+
+	var r tourRes
+	want(t, a.do("GET", "/api/me/tour", nil, &r), 200)
+	if r.Resume != nil || len(r.Chapters) != 0 || len(r.Help) != 0 {
+		t.Fatalf("a new account has no progress: %+v", r)
+	}
+	// The founder of an empty band starts with Zo werkt Akkoord (§4.11).
+	if want := []string{"akkoord", "liedjes", "band", "plannen", "set", "opnemen"}; !slices.Equal(r.ForYou[:6], want) {
+		t.Fatalf("for you = %v, want %v first", r.ForYou, want)
+	}
+
+	// Later verder on device A at step 2 of Plannen.
+	// A step before it had no control, so the card said "2 van 4".
+	want(t, a.do("PUT", "/api/me/tour", map[string]any{"chapter": "plannen", "step": 2, "shown": 2}, &r), 200)
+	if r.Resume == nil || r.Resume.Chapter != "plannen" || r.Resume.Step != 2 || r.Resume.Shown != 2 {
+		t.Fatalf("pause = %+v", r.Resume)
+	}
+	b := secondDevice(t, a)
+	var rb tourRes
+	want(t, b.do("GET", "/api/me/tour", nil, &rb), 200)
+	if rb.Resume == nil || rb.Resume.Chapter != "plannen" || rb.Resume.Step != 2 || rb.Resume.Shown != 2 {
+		t.Fatalf("device B resumes at %+v", rb.Resume)
+	}
+	// Another person does not see it.
+	var ro tourRes
+	want(t, other.do("GET", "/api/me/tour", nil, &ro), 200)
+	if ro.Resume != nil || len(ro.Chapters) != 0 {
+		t.Fatalf("progress leaked to a bandmate: %+v", ro)
+	}
+	// One resume point: pausing another chapter replaces it.
+	want(t, b.do("PUT", "/api/me/tour", map[string]any{"chapter": "akkoord", "step": 1}, &rb), 200)
+	if rb.Resume == nil || rb.Resume.Chapter != "akkoord" || rb.Resume.Step != 1 {
+		t.Fatalf("second pause = %+v", rb.Resume)
+	}
+	// Klaar: the chapter is done and the resume point goes.
+	want(t, a.do("PUT", "/api/me/tour", map[string]any{"chapter": "akkoord", "done": true}, &r), 200)
+	if r.Resume != nil || !r.done("akkoord") {
+		t.Fatalf("done = %+v", r)
+	}
+	// Doing it again keeps the tick while paused.
+	want(t, a.do("PUT", "/api/me/tour", map[string]any{"chapter": "akkoord", "step": 0}, &r), 200)
+	if !r.done("akkoord") || r.Resume == nil {
+		t.Fatalf("redo = %+v", r)
+	}
+	// The explanation of a place, once per person.
+	want(t, a.do("PUT", "/api/me/tour", map[string]any{"help": "liedjes"}, &r), 200)
+	want(t, b.do("PUT", "/api/me/tour", map[string]any{"help": "liedjes"}, &rb), 200)
+	if !slices.Equal(rb.Help, []string{"liedjes"}) {
+		t.Fatalf("help seen = %v", rb.Help)
+	}
+
+	// Only keys: anything else is refused.
+	for _, bad := range []map[string]any{
+		{"chapter": "Voorbeeld: Nachtbus", "step": 1},
+		{"chapter": "akkoord", "step": -1},
+		{"chapter": "akkoord", "step": 99},
+		{"chapter": "akkoord", "step": 1, "shown": 3},
+		{"chapter": "akkoord"},
+		{"help": "<b>"},
+		{},
+	} {
+		if code := a.do("PUT", "/api/me/tour", bad, nil); code != 400 {
+			t.Fatalf("PUT %v = %d, want 400", bad, code)
+		}
+	}
+	// A stuck client cannot fill the table.
+	for i := range 200 {
+		a.do("PUT", "/api/me/tour", map[string]any{"help": "plek-" + itoa(int64(i))}, nil)
+	}
+	var n int
+	st.DB.QueryRow(`SELECT count(*) FROM help_seen`).Scan(&n)
+	if n > store.TourMax {
+		t.Fatalf("help_seen rows = %d", n)
+	}
+
+	// In the export of my data, as keys and dates.
+	_, exp, _ := a.raw("GET", "/api/account/export", nil, nil)
+	files := unzip(t, exp)
+	raw, ok := files["rondleiding.json"]
+	if !ok {
+		t.Fatalf("no rondleiding.json in %s", zipNames(files))
+	}
+	var doc struct {
+		Hoofdstukken []map[string]any `json:"hoofdstukken"`
+		Uitleg       []map[string]any `json:"uitleg_gezien"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Hoofdstukken) != 2 || len(doc.Uitleg) == 0 {
+		t.Fatalf("export = %s (%v)", raw, err)
+	}
+
+	// Signed out: nothing.
+	if code := newClient(t, ts.URL).do("GET", "/api/me/tour", nil, nil); code != 401 {
+		t.Fatalf("anon = %d", code)
+	}
+}
+
+// TestTourOrder: Voor jou per role and state (design §4.11).
+func TestTourOrder(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		f    tourFacts
+		want []string
+	}{
+		{"founder, empty band", tourFacts{Tier: "lid", Founder: true, Songs: 0, SecondWay: true}, []string{"akkoord", "liedjes", "band", "plannen", "set", "opnemen"}},
+		{"founder, full band", tourFacts{Tier: "lid", Founder: true, Songs: 12, SecondWay: true}, []string{"band", "plannen", "set", "opnemen", "liedblad", "overleg"}},
+		{"member, nearly empty", tourFacts{Tier: "lid", Songs: 3, SecondWay: true}, []string{"akkoord", "kiezen", "liedjes", "plannen", "liedblad"}},
+		{"member, full band", tourFacts{Tier: "lid", Songs: 40, SecondWay: true}, []string{"plannen", "set", "opnemen", "liedblad", "oefenen", "overleg"}},
+		{"member without a second way", tourFacts{Tier: "lid", Songs: 40}, []string{"plannen", "set", "opnemen", "liedblad", "oefenen", "overleg", "account"}},
+		{"stand-in", tourFacts{Tier: "invaller"}, []string{"invallen"}},
+		{"aanhang", tourFacts{Tier: "aanhang"}, []string{"aanhang"}},
+		{"no band", tourFacts{Tier: "geen"}, []string{"zonder-band", "account"}},
+		{"admin without a band", tourFacts{Tier: "geen", Admin: true}, []string{"server", "account"}},
+		{"only the essentials", tourFacts{Tier: "lid", Songs: 40, Essentials: true}, []string{"hoognodige"}},
+	} {
+		if got := tourOrder(c.f); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestTourAudio (I20 F12, leader's answer to design §10 question 2): Meespelen
+// and the take in the tour may sound after the person's tap, with the
+// generated backing of the two public-domain songs the examples use
+// (Kortjakje, Oh Susanna), served by this server only, to a signed-in
+// account. No other file, no other song, nothing for an anonymous visitor.
+func TestTourAudio(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "De Voorbeeldband")
+	a := joined(t, ts, st, ws, "Noor")
+	for _, name := range []string{"kortjakje", "oh-susanna"} {
+		code, body, h := a.raw("GET", "/api/tour/audio/"+name, nil, nil)
+		if code != 200 || len(body) < 10000 || h.Get("Content-Type") != "audio/webm" || string(body[:4]) != "\x1a\x45\xdf\xa3" {
+			t.Fatalf("%s: %d %q %d bytes", name, code, h.Get("Content-Type"), len(body))
+		}
+	}
+	for _, name := range []string{"amazing-grace", "sessie", "..%2fmanifest.json", "2-kortjakje"} {
+		if code, _, _ := a.raw("GET", "/api/tour/audio/"+name, nil, nil); code != 404 {
+			t.Fatalf("%s = %d, want 404", name, code)
+		}
+	}
+	if code, _, _ := newClient(t, ts.URL).raw("GET", "/api/tour/audio/kortjakje", nil, nil); code != 401 {
+		t.Fatalf("anon = %d", code)
+	}
+}
