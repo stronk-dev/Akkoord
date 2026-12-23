@@ -91,7 +91,7 @@ try {
     if (first) { await q.go('/liedjes/' + id); check(await q.until(onSheet(b1), 8000), 'Bram has the song open with his marks'); await p.send('Page.bringToFront'); await sleep(200) }
 
     // Tekenen on the Band layer; Noor gums her own mark: as before, no toast, nothing kept.
-    await songAction(p, 'ink');
+    await p.click('#pInk');
     check(await p.until(`return !document.getElementById('inkBar').hidden`, 3000), `${tag}: Tekenen is on`);
     await p.click('#inkBar [data-target=band]');
     check(await p.until(`return !!document.querySelector('#inkBar [data-target=band].on')`, 2000), `${tag}: the pen writes on the Band layer`);

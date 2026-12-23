@@ -214,7 +214,7 @@ try {
     await A.until(`return !document.querySelector('.pop.sheet')`);
     const row = results[`songrow-${w}`] = await A.ev(`return [...document.querySelectorAll('#songButtons button')].filter(e=>e.checkVisibility())
         .map(e=>{const r=e.getBoundingClientRect();return {text:e.innerText.trim(),w:Math.round(r.width),h:Math.round(r.height),top:Math.round(r.top),right:Math.round(r.right),fits:e.scrollWidth<=e.clientWidth+1}})`);
-    check(row.map(c=>c.text).join(',')==='Podium,Luisteren,Bewerken,Opmaak', `${w}: four labelled song actions`, row);
+    check(row.map(c=>c.text).join(',')==='Podium,Luisteren,Bewerken,Opmaak,Tekenen', `${w}: five labelled song actions (S72: Tekenen)`, row);
     check(row.every(c => c.h >= 44 && c.w >= 44 && c.right <= w && c.fits), `${w}: the row's targets are 44 px and inside the screen`, row);
     check(Math.max(...row.map(c => c.top)) - Math.min(...row.map(c => c.top)) < 4, `${w}: the actions share one row`, row);
     check(await A.ev(`return ['sDn','sUp','sRoles'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.height>=44&&r.bottom<=document.getElementById('sStage').getBoundingClientRect().top})`), `${w}: transpose and parts sit above the labelled row`);

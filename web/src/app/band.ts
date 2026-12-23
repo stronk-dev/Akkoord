@@ -191,7 +191,7 @@ const KRON_SHOWN = 8; // Overzicht shows the latest entries of the Kroniek, Alle
 async function lineupPane() {
   if (!app.me || !open()) return;
   if (tab === 'overzicht') await Promise.all([loadOverview(), kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN), loadSums()]);
-  if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox')), movePane($('moveBox'))]);
+  if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox')), movePane(document.getElementById('moveBox'))]);
   if (tab === 'leden') await Promise.all([manageSeats(document.getElementById('bCrewSeats')), ledenExtras($('lnExtras')), afsprakenPane($('bAgree')), bandLineupPane(document.getElementById('bLineup'), may('beheer'), id => {
     const member = members.find(m => m.id === id);
     if (member) memberPanel(member);
