@@ -367,7 +367,7 @@ function tryHtml(): string {
     : t.kept && !online ? `${msg('setlist.tryWaiting')}${what} · ${esc(n)}`
     : t.kept ? `${msg('setlist.tryAsk')} <span class="trywhat">${msg('setlist.tryWhatPlain')} · </span>${esc(n)}`
     : `${msg('setlist.try')}${what} · ${esc(n)}`;
-  const go = t.stale ? `<button class="pri" data-a="tryretry">${msg('setlist.tryRetry')}</button>`
+  const go = t.stale ? `<button class="pri" data-a="tryretry">${msg('setlist.tryRetry')}<span class="trywhat">${msg('setlist.tryRetryWhere')}</span></button>`
     : t.kept && !online ? ''
     : `<button class="pri" id="lTryApply" data-a="tryapply"${t.saving ? ' disabled' : ''}>${msg(online ? 'setlist.tryApply' : 'setlist.tryApplyOffline')}</button>`;
   return `<div class="trybar" id="lTry" role="region" aria-label="${esc(msg('setlist.tryRegion'))}"><span class="tryt" role="status">${label}</span><button id="lTryBack" data-a="tryback">${icon('back')} ${msg('login.back')}</button>${go}</div>`;
@@ -590,7 +590,7 @@ function drawMain() {
         <button data-a="del" data-tip="${esc(msg('setlist.deleteHint'))}">${msg('setlist.delete')}</button>
       </div>
       ${count > 1 ? `<div class="vlwrap" id="lCurve">${curveHtml(c)}</div>` : ''}
-      <p class="small">${esc(summaryText(ev, count))} · <span id="lState">${dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
+      <p class="small">${esc(summaryText(ev, count))} · <span id="lState">${trial ? msg('setlist.tryState') : dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
       ${c.id ? sharedPlaylistsHtml(c.id, c.rev) : ''}
     </div>
     <div id="lRoles"></div>
@@ -1313,7 +1313,7 @@ const PHONE_CSS = `
 #lTry button{min-height:40px}
 .setl.trying #lItems{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:2px;border-radius:10px}
 .litems>li.tryadd{background:color-mix(in srgb,#d9a400 14%,var(--card));box-shadow:inset 4px 0 0 #d9a400}
-@media(max-width:600px){#lTry{gap:6px;padding:6px}#lTry .tryt{order:0;flex-basis:100%;font-size:13px;line-height:1.3}#lTry .trywhat{display:none}#lTry button{flex:1 1 0;min-height:44px;padding-inline:8px}}
+@media(max-width:600px){#lTry{gap:6px;padding:6px}#lTry .tryt{order:0;flex-basis:100%;font-size:13px;line-height:1.3}#lTry .trywhat{display:none}#lTry button{min-height:44px;padding-inline:10px;white-space:nowrap}#lTryBack{flex:0 0 auto}#lTry .pri{flex:1 1 auto}}
 .lplay .lklaar{display:none}
 /* A medley (E88): one numbered line above its songs, which hang under it on one accent bar. */
 .litems>li.lmed{display:grid;grid-template-columns:subgrid;align-items:center;column-gap:8px;background:color-mix(in srgb,var(--acc) 7%,var(--card));border-left:4px solid var(--acc);border-bottom-left-radius:0}
@@ -1348,6 +1348,7 @@ const PHONE_CSS = `
   .setl:has(>.objhead) .banner{order:0}
   .setl:has(>.objhead) :is(#lName,#lDate,#lPlace){order:1;margin-bottom:6px;flex:none;min-height:44px}
   .setl:has(>.objhead) #lItems{order:2}
+  .setl:has(>.objhead) #lTry{order:2;top:44px}
   .setl:has(>.objhead) :is(.ladd,.lfill,.lsugg){order:4;margin-bottom:8px}
   .setl:has(>.objhead) .vlwrap{order:5}
   .setl:has(>.objhead) .lhead>p{order:6;margin:6px 0}
