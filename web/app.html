@@ -980,6 +980,7 @@ textarea#src:focus-visible{outline:none}
 @media(max-width:980px){.plnav #plConfAt{display:none}}
 /* The day panel beside the month leaves the head less room (Delen joined it, G18): the date of Alles klopt nog goes as below 980 px. */
 @media(min-width:701px){body.insp-open .plnav #plConfAt{display:none}}
+@media(min-width:701px){#plHead .plnav:has(.plfsum) #plConfAt{display:none}}
 @media(max-width:700px){#plHead .plnav{flex-wrap:wrap}#plHead .plnav .plconf{order:1;flex-basis:100%}#plHead .plnav #plConfAt{display:inline;white-space:normal}}
 .plnow{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;margin:0 0 10px}.plnow.ev-optreden{border-left-color:var(--acc)}.plnow .grow{flex:1 1 160px;min-width:0}
 .plev{background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;display:grid;gap:4px}
@@ -2575,6 +2576,8 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
      own (the faces in the top bar). */
   html body :is(button,a.btn,[role=button],[role=tab],summary,select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden])){min-height:44px}
   html body :is(button,a.btn,[role=button],[role=tab],summary){min-width:44px}
+  /* The month's day-part bars on a phone are no target of their own: the whole day is (G24). */
+  html body .plgrid .pday .pp{min-height:8px;min-width:0}
   /* Components whose own rules outweigh the line above, and links that are a row's target (O22).
      The list holds id selectors, so it outweighs every class rule of a component. */
   html body :is(.litems .t,.litems button.key,.litems .slotTempo,.sRecs .sr-a .sm,#vReh .jlinks button,#vReh .jlinks .btn,

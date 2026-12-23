@@ -63,6 +63,8 @@ try {
   check(lay.side, '1440: the list stands beside the month', lay);
   const dn = await A.ev(`const d=document.querySelector('.pday[data-day="${D(5)}"]'),b=d.querySelector('.dn');const r=d.getBoundingClientRect(),q=b.getBoundingClientRect();return {cover:Math.abs(r.width-q.width)<3&&Math.abs(r.height-q.height)<3,cur:getComputedStyle(b).cursor,pp:getComputedStyle(d.querySelector('.pp')).cursor}`);
   check(dn.cover && dn.cur === 'pointer' && dn.pp === 'pointer', '1440: the date button covers the whole cell; the pointer shows on it and on the parts', dn);
+  // A mouse that hovers (the headless browser reports none by itself).
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }, { name: 'any-hover', value: 'hover' }, { name: 'any-pointer', value: 'fine' }] });
   const c5 = await box(A, `.pday[data-day="${D(5)}"] .dnn`);
   await A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c5.cx + 30, y: c5.cy + 2, button: 'none', buttons: 0 });
   await sleep(350);
@@ -70,6 +72,7 @@ try {
   check(hov.o === '1' && /Openen/.test(hov.text) && hov.ring !== 'none', '1440: hovering a day outlines it and says Openen ›', hov);
   if (SHOTS) { await A.shot(`${SHOTS}/g24-hover-1440-light.png`) }
   await A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5, button: 'none', buttons: 0 });
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
   await A.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await A.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await A.ev(`document.querySelector('.pday[data-day="${D(5)}"] .dn').focus()`);
