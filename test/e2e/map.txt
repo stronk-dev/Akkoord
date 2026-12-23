@@ -1082,16 +1082,17 @@ web/src/app/practice.ts         presence
 # Cross-feature handoffs
 test/e2e/rondleiding.mjs SELF
 test/e2e/rondleidingrollen.mjs SELF
+test/e2e/rondleidingecht.mjs SELF
 # The first time per persona (I20 F19): the link, the second-way sheet, the line on Vandaag, the first chapter.
 test/e2e/eerstekeer.mjs SELF
-web/src/app/tour.ts             rondleiding rondleidingbuiten rondleidingrollen keyboard review reach eerstekeer
+web/src/app/tour.ts             rondleiding rondleidingecht rondleidingbuiten rondleidingrollen keyboard review reach eerstekeer
 web/src/app/tourbook.ts         rondleiding rondleidingbuiten rondleidingrollen reach
 web/src/app/tourplan.ts         rondleiding review
 web/src/app/tourplan.test.ts    NONE
 web/src/app/tour/overleg.ts     rondleidingbuiten overleg
 web/src/app/tour/buiten.ts      rondleidingbuiten band
 web/src/app/tour/account.ts     rondleidingbuiten
-web/src/app/tour/**             rondleiding rondleidingband rondleidingrollen reach eerstekeer
+web/src/app/tour/**             rondleiding rondleidingecht rondleidingband rondleidingrollen reach eerstekeer
 internal/server/tour.go         rondleiding rondleidingrollen datarights eerstekeer
 internal/server/tour_test.go    NONE
 internal/store/tour.go          rondleiding datarights
