@@ -337,7 +337,7 @@ try {
     await A.ev(req('PUT', `/api/setlists/${pub.id}`, { name: 'Kroeg', date: '', place: '', items: [{ song: ids.Kade }, { song: ids.Slotlied }], targets: [12], rev: now3.rev }));
     await A.click('#lTryApply');
     await A.until(`return !!document.querySelector('#lTry [data-a=tryretry]')`);
-    check(await A.ev(`const r=document.querySelector('#lTry [data-a=tryretry]').getBoundingClientRect();return r.height>=44&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth`), '390: Opnieuw proberen fits and can be tapped');
+    check(await A.ev(`const b=document.querySelector('#lTry [data-a=tryretry]'),r=b.getBoundingClientRect();return r.height>=44&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth&&b.innerText.replace(/\\s+/g,' ').trim()==='Opnieuw proberen op de nieuwe versie'&&b.scrollWidth<=b.clientWidth+1`), '390: Opnieuw proberen op de nieuwe versie, whole, fits and can be tapped');
     await shots('try-stale-390');
     await A.click('#lTryBack');
     await A.until(`return !document.querySelector('${S}')&&document.querySelector('#lMain [data-a=fill]')?.offsetWidth>0`);
