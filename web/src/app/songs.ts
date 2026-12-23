@@ -1200,7 +1200,7 @@ function drawFacts() {
   const duration=secs?`<span class="fchip" data-fact="duur" aria-label="${uiAttribute('setlist.duration')} ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>`:'';
   const html = [
     bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="${uiAttribute('uiLiedjes.metronoom')} ${bpm} bpm" data-tip="${practiceTempo ? uiText('uiLiedjes.geenTempoIngevuldOefenklikOp') : `${uiText('uiLiedjes.tikOmDeKlikOp')} ` + bpm + ' bpm te starten of te stoppen'}">${signature ? beatNote : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">${uiText('uiLiedjes.klikAan')}</span></button>` : '',
-    canEditData() ? `<button type="button" class="fchip" data-fact="gegevens" aria-label="${uiAttribute('uiLiedjes.gegevens')}" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.gegevensBewerken')}">${duration||icon('pencil','')}</button>` : duration,
+    canEditData() ? `<button type="button" class="fchip" data-fact="gegevens" aria-label="${uiAttribute('uiLiedjes.gegevens')}" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.gegevensBewerken')}">${duration||icon('info','')}</button>` : duration,
   ].join('');
   if (box.innerHTML !== html) box.innerHTML = html;
   songHead();
@@ -2326,6 +2326,8 @@ function drawPanes() {
   paintQuickSave();
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
   for (const [id, on] of [['pStrip', view.strip], ['pList', showList], ['pEdit', showEdit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
+  // Blad hides the sheet beside the open editor at a desk (S72); narrower, the editor has its own Tekst · Blad tabs.
+  $('pPrev').hidden = !showEdit || narrow();
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const b of $('pFit').querySelectorAll<HTMLElement>('[data-pf]')) {
     const on = b.dataset.pf === view.fit;
@@ -2851,7 +2853,6 @@ function pageActions(): CtxItem[] {
       case 'print': return phone;
       case 'talk': return phone && offered('sTalk');
       case 'sources': return offered('sRecBtn');
-      case 'ink': return offered('pInk');
       case 'mynotes': return !!id && ownCount(id) > 0;
       case 'played': return !!id && full();
       case 'practice': return offered('sPractice');
@@ -2871,7 +2872,7 @@ function pageActions(): CtxItem[] {
       void playedInto(b.firstElementChild as HTMLElement, id);
     },
     sources: () => bronnenPanel(), lyrics: importLyrics,
-    ink: () => $('pInk').click(), mynotes: () => ownNotesPanel(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
+    mynotes: () => ownNotesPanel(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
     learn: () => assignHere(id), tune: () => openTuner(song.meta.tuning || '', song.title),
     talk: () => $('sTalk').click(), merge: () => pickMerge(id), versions: versionsPanel,
     link: () => navigator.clipboard?.writeText(location.origin + pagePath('/liedjes/' + id)).then(() => toast(uiText('context.copied'))),

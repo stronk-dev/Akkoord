@@ -847,10 +847,16 @@ Keep a text fallback. Reuse the same underlying authorisation and data source.
 menu. A version chip appears when there is another version. The second row
 has the key between −½ and +½, the player's part (tap to open Bezetting),
 the tempo (tap to toggle the click), the duration, then Podium, Luisteren,
-Bewerken, Opmaak, Afdrukken and Overleg. When space runs out, the actions
+Bewerken, Opmaak, Tekenen, Afdrukken and Overleg. When space runs out, the actions
 move to their own row. The key opens a description of the personal and
 shared keys and the option to apply a personal change to the band. Opmaak
-contains the sheet summary, pane toggles and default paper settings.
+contains the sheet summary, pane toggles (Grepenbalk, Liedjeslijst) and default
+paper settings. The pencil means only *Tekenen* (J99); *Gegevens* in the facts
+shows the duration or an *i*. While the editor is open at a desk (wider than
+1100 px), *Blad* stands beside Bewerken: one tap hides the sheet on the right
+and the text takes its room, one more brings it back (S72, leader 23 Dec 2026:
+the sheet is the main screen for most members, the text its backbone).
+Narrower, the editor has its own Tekst · Blad tabs.
 
 **Liedjes rows.** Each row shows the title, then the artist, key and tempo,
 then the status as icon and word (never colour alone, a quiet label, not a
@@ -2719,7 +2725,7 @@ On a phone, the default song player is one row. Play, source, Meer and close rem
 ## 4b2. Sheet view — Scherm and Papier (Dec 2026)
 
 *Opmaak* (`4b4) opens the display controls, the band's song layout
-and the paper preview. *Tekenen* lives in the song menu. *Podium* opens
+and the paper preview. *Tekenen* is a button in the song's action row (S72). *Podium* opens
 the full-screen stage.
 
 **Scherm** shares Auto, Pagina’s and Scrollen with the full-screen stage.
@@ -7370,7 +7376,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
-| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Tekenen, Tekst importeren (opens Bewerken with the words' card, §4al) |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Tekst importeren (opens Bewerken with the words' card, §4al); Tekenen has its own button in the song's row (S72) |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
 | Delen | Link naar dit liedje, Naar een andere band ▸ | Link naar dit liedje, Naar een andere band ▸ (or Naar de band for a song only on this device), Delen zonder tekst, ChordPro |
 | Samen | – | Overleg (phone) |
@@ -7661,9 +7667,10 @@ Gone from the phone: the night's header block, *‹ Opnames* and *‹ Sessies*
 **The song page on a phone.** The shared object header holds Back,
 the title, the optional version chip, the status and ⋯ with the discussion
 count. The facts remain tappable below it. The next row has four labelled
-buttons. Podium starts the stage. Luisteren opens Meespelen with playable
-links available directly. Bewerken toggles the editor and Opmaak opens the
-layout alongside the sheet. Afdrukken and Overleg move to ⋯.
+buttons beside Podium. Podium starts the stage. Luisteren opens Meespelen with playable
+links available directly. Bewerken toggles the editor, Opmaak opens the
+layout alongside the sheet and Tekenen draws on it with a finger (a stylus
+draws without it, P58). Afdrukken and Overleg move to ⋯.
 
 The same song menu (`4ah) opens as a sheet here. Bronnen contains the
 links and PDFs. Versies en geschiedenis opens a panel with two tabs.
