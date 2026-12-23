@@ -93,9 +93,11 @@ type queryer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// otherLids: the active lids of band ws except the given members.
+// otherLids: the active lids of band ws except the given members. An
+// unclaimed seat (no account, V06/V12) is nobody yet: it neither approves
+// nor makes anyone wait.
 func otherLids(ctx context.Context, q queryer, ws int64, except ...int64) ([]int64, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' ORDER BY id`, ws)
+	rows, err := q.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' AND account_id IS NOT NULL ORDER BY id`, ws)
 	if err != nil {
 		return nil, err
 	}
@@ -327,6 +329,14 @@ func (s *Store) DecideTier(ctx context.Context, m Member, id int64, approve bool
 	withdraw := !approve && req.AskedBy == m.ID
 	if !decider && !withdraw {
 		return req, false, nil, ErrForbidden
+	}
+	if !approve && req.Joining && s.claimedSeat(ctx, req.Member) {
+		// A seat taken by a claim waited for a second lid: the seat comes
+		// back unclaimed, with the tier it had; it is never removed.
+		if err := s.ReleaseSeat(ctx, m.Workspace.ID, req.Member, req.Tier); err != nil {
+			return req, false, nil, err
+		}
+		return req, false, nil, nil
 	}
 	if !approve && req.Joining {
 		if err := s.RemoveMember(ctx, m.Workspace.ID, req.Member); err != nil {

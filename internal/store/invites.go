@@ -126,6 +126,9 @@ type InviteInfo struct {
 	For string `json:"for,omitempty"`
 	// An invaller invite as coach (DESIGN §10.2 "Coach"): reads and comments, no votes, money or line-up.
 	Coach bool `json:"coach,omitempty"`
+	// A seat claim (seatclaim.go): the name of the seat it takes over; Tier
+	// and Coach are then the seat's own.
+	Seat string `json:"seat,omitempty"`
 }
 
 // inviteAlive: not expired, not used up, its device owner still in the band.
@@ -136,7 +139,12 @@ const inviteAlive = `(i.expires_at IS NULL OR i.expires_at>unixepoch())
 
 // Use the same eligibility check at lookup, approval and redemption: alive
 // and not held for an admin (a band on invite review, trust.go).
-const validInvite = inviteAlive + ` AND i.held=0`
+const validInvite = inviteAlive + ` AND i.held=0` + seatOpen
+
+// seatOpen: a seat claim (seatclaim.go) works only while its seat is still
+// an unclaimed member of the band.
+const seatOpen = ` AND (i.seat_id IS NULL OR EXISTS (SELECT 1 FROM members s WHERE s.id=i.seat_id
+ AND s.workspace_id=i.workspace_id AND s.account_id IS NULL AND s.removed_at IS NULL AND s.tier<>'wacht'))`
 
 // A join request outlives its invite's end date (band leader, 20 Dec 2026:
 // it stays until a lid decides or the requester withdraws it), so the
@@ -157,10 +165,16 @@ const JoinRemindAfter = 24 * time.Hour
 func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 	token, _ = invite.Canon(token) // a pairing code as typed: k7qm 3xpa
 	var in InviteInfo
+	var seatTier string
+	var seatCoach bool
 	err := s.DB.QueryRowContext(ctx, `SELECT w.id,w.name,coalesce(m.display_name,''),i.approval,i.member_id IS NOT NULL,i.tier,
- CASE WHEN i.tier='invaller' THEN coalesce(i.invaller_until,'') ELSE '' END,i.invaller_after,i.personal_for,i.coach
- FROM invites i JOIN workspaces w ON w.id=i.workspace_id LEFT JOIN members m ON m.id=i.member_id
- WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier, &in.Until, &in.After, &in.For, &in.Coach)
+ CASE WHEN i.tier='invaller' THEN coalesce(i.invaller_until,'') ELSE '' END,i.invaller_after,i.personal_for,i.coach,
+ coalesce(st.display_name,''),coalesce(st.tier,''),coalesce(st.coach,0)
+ FROM invites i JOIN workspaces w ON w.id=i.workspace_id LEFT JOIN members m ON m.id=i.member_id LEFT JOIN members st ON st.id=i.seat_id
+ WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier, &in.Until, &in.After, &in.For, &in.Coach, &in.Seat, &seatTier, &seatCoach)
+	if in.Seat != "" {
+		in.Tier, in.Coach, in.For, in.Until = seatTier, seatCoach, "", ""
+	}
 	if in.Until == "" {
 		in.After = ""
 	}
@@ -202,7 +216,7 @@ func (s *Store) Join(ctx context.Context, token, name string, acct int64, age16 
 	if err != nil {
 		return "", 0, nil, err
 	}
-	if !info.Device && name == "" {
+	if !info.Device && name == "" && info.Seat == "" { // a seat keeps its own name
 		return "", 0, nil, ErrNameRequired
 	}
 	if info.Device {
@@ -324,8 +338,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	var date dateInvite // an invaller invited for one date (eventlineup.go)
 	var personal string // a personal invite: the name it was made for
 	var coach bool      // an invaller invite as coach (DESIGN §10.2 "Coach")
+	var seat int64      // a seat claim (seatclaim.go): the seat it binds
 	err = tx.QueryRowContext(ctx, `UPDATE invites AS i SET uses=uses+1
- WHERE token_hash=? AND approval=? AND `+alive+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after,coalesce(event_id,0),event_role,personal_for,coach`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after, &date.event, &date.role, &personal, &coach)
+ WHERE token_hash=? AND approval=? AND `+alive+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after,coalesce(event_id,0),event_role,personal_for,coach,coalesce(seat_id,0)`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after, &date.event, &date.role, &personal, &coach, &seat)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
@@ -343,6 +358,17 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 			return "", 0, err
 		}
 		return tok, id, tx.Commit()
+	}
+	if seat != 0 { // a seat claim: bind the account to that seat, add no member
+		tok, err := s.claimSeatTx(ctx, tx, ws, seat, acct, creator.Int64)
+		if err != nil {
+			return "", 0, err
+		}
+		if err := tx.Commit(); err != nil {
+			return "", 0, err
+		}
+		s.noticed(0, 0, ws)
+		return tok, seat, nil
 	}
 	if name == "" {
 		return "", 0, ErrNameRequired

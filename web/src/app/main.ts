@@ -420,6 +420,21 @@ async function links(): Promise<boolean> {
       banner(t(app.me ? 'invite.deviceSignedIn' : 'invite.deviceAsk'), [[t('invite.signIn'), () => join()], notNow]);
     } else if (r.j.device && r.j.approval) {
       banner(t('invite.linkAsk'), [[t('invite.link'), () => join()], notNow]);
+    } else if (r.j.seat) { // a seat claim (V12): take over that seat with its history; the seat keeps its name
+      const seat = t('seat.joinPage', { name: esc(r.j.seat), band: esc(r.j.workspace.name), as });
+      if (app.me && (app.me.bands ?? [app.me.workspace]).some(b => b.id === r.j.workspace.id)) {
+        banner(`${seat} ${t('seat.alreadyIn', { band: esc(r.j.workspace.name) })}`, [close]);
+      } else if (app.me) {
+        banner(`${seat} ${t('seat.joinSignedIn', { name: esc(app.me.name) })}`, [[t('seat.joinGo'), () => join(r.j.seat)], notNow]);
+      } else {
+        const go = () => {
+          if (!$<HTMLInputElement>('inbAgeBox').checked) { $('inbAgeBox').focus(); toast(t('invite.age16Need'), 6000, 'shake'); return }
+          join(r.j.seat);
+        };
+        banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span><span id="inbSeat">${seat}</span>`,
+          [[t('seat.joinGo'), go], notNow], false, true);
+        $('inbLogin').onclick = openLogin;
+      }
     } else if (r.j.member) {
       const already = app.me && (app.me.bands ?? [app.me.workspace]).some(b => b.id === r.j.workspace.id) && app.me.name === r.j.member;
       banner(already ? t('invite.alreadyAs', { name: esc(r.j.member) }) : t('invite.signInAs', { name: esc(r.j.member), band: esc(r.j.workspace.name) }),

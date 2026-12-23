@@ -115,6 +115,8 @@ var tierRules = []tierRule{
 			"POST /api/approvals/{id}",
 			// Personal invites (DESIGN §6.1): who came in, and Toch weigeren within 24 hours.
 			"GET /api/personal-joins", "POST /api/personal-joins/{id}/refuse",
+			// Claiming a seat (seatclaim.go): a lid hands one person the code for one seat.
+			"POST /api/members/{id}/seat-claim",
 			"PUT /api/planner/lineup",  // the standing line-up (eventlineup.go); a date's own line-up follows MayManageEvent
 			"PUT /api/band/repertoire", // Repertoire-overlap tonen (repertoire.go)
 			"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
