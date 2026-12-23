@@ -389,8 +389,20 @@ function photosBlock(d: Doc) {
     <p class="bpnote">${uiText('pubphotos.blockNote')} <a href="/opnames">${uiText('pubphotos.blockAlbums')}</a></p></section>`;
 }
 
-/** Perskit (E98): one link for venues and press, off by default and every
- * part unticked by default; each part lists whether the band has it yet. */
+/** Switching the kit on (S43): what the band page already shows publicly
+ *  (Stukje, band photo and logo, public releases, public replays) starts
+ *  ticked, so the kit is not empty; Podiumplan and Contact are new to the
+ *  public and wait for a tick. Only when nothing was ticked yet: a band that
+ *  chose its parts before keeps them. */
+function kitStart(): Partial<Kit['kit']> {
+  if (!kit) return {};
+  const k = kit.kit, h = kit.has;
+  if ((['bio', 'photos', 'tracks', 'live', 'plot', 'contact'] as KitPart[]).some(p => k[p])) return {};
+  return { bio: h.bio, photos: h.photos, tracks: h.tracks > 0, live: h.live > 0 };
+}
+
+/** Perskit (E98): one link for venues and press, off by default; switched on,
+ * what is already public starts ticked (kitStart); each part lists whether the band has it yet. */
 function kitBlock(d: Doc) {
   if (!lid() || !d.public_allowed || !d.page.public.on || !kit) return '';
   const k = kit.kit, h = kit.has;
@@ -586,7 +598,7 @@ export function initBandPage(el: HTMLElement) {
     if (t.id === 'bpKitOn' || t.dataset.kit) {
       const boxes = el.querySelectorAll<HTMLInputElement>('#bpKitOn,[data-kit]');
       boxes.forEach(input => input.disabled = true);
-      const ok = await saveKit(t.id === 'bpKitOn' ? { on: t.checked } : { [t.dataset.kit!]: t.checked });
+      const ok = await saveKit(t.id === 'bpKitOn' ? { on: t.checked, ...(t.checked ? kitStart() : {}) } : { [t.dataset.kit!]: t.checked });
       if (!ok) { t.checked = !t.checked; boxes.forEach(input => input.disabled = false); return }
       if (t.id === 'bpKitOn') toast(t.checked ? uiText('uiBand.kitIsOn') : uiText('uiBand.kitIsOff'), 4000, 'nod');
       else toast(uiText('uiBand.kitSaved'), 2500, 'nod');
