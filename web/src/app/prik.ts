@@ -4,6 +4,7 @@ import { locale, t, tn } from './i18n.ts';
 import { isoLocal, nextAnswer, type Answer, type Part } from './quorum.ts';
 import { roundText, roundResult, roundDateLine, shortDay, personalText, plainText } from './delenpure.ts';
 import { prikDates, roundTitle, ranking, answeredRows, addDays, type PrikFilter } from './prikpure.ts';
+import { qrSvg } from './qr.ts';
 // Datum prikken with one group link (G18, UX §4bb). The share form: a few
 // optional filters over the planner's own answers (a date range, day parts,
 // at least X can, these roles can) leave the subset of dates that goes into
@@ -53,6 +54,8 @@ const CSS = `
 .prikgrid .cell{width:100%;min-width:54px;min-height:50px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px}
 .prikgrid .cell .s{white-space:normal;overflow-wrap:normal;font-size:11px;line-height:1.15;color:var(--mut);max-width:78px;overflow:hidden;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .prikgrid .cell svg{width:22px;height:22px}.prikgrid .cell.a-kan{color:var(--ok);background:color-mix(in srgb,#2f9e44 9%,var(--card));border-color:color-mix(in srgb,#2f9e44 45%,var(--line))}.prikgrid .cell.a-misschien{color:var(--maybe);background:color-mix(in srgb,#e8a400 10%,var(--card));border-color:color-mix(in srgb,#e8a400 45%,var(--line))}.prikgrid .cell.a-niet{color:var(--accent-text);background:color-mix(in srgb,#c0392b 9%,var(--card));border-color:color-mix(in srgb,#c0392b 45%,var(--line))}.prikgrid td.n{vertical-align:middle}
+.prikqr{display:flex;justify-content:center;margin:4px 0}.prikqr svg{width:min(100%,62dvh,440px);height:auto;border-radius:10px}
+.afprik h3{display:flex;gap:6px;align-items:center;margin:0 0 4px}.afprik p{margin:0}.afprik [data-round]+[data-round]{margin-top:12px}.afprik button{min-height:44px;margin-top:6px}
 .prikgrid tr.me .n{box-shadow:inset 3px 0 0 var(--action);padding-left:6px}.prikgrid .rank{font-size:14px;padding-left:20px}
 `;
 let styled = false;
@@ -137,6 +140,56 @@ async function shareText(text: string, title: string) {
   }
   if (await copy(text)) { toast(t('delen.copied'), 5000, 'nod'); return }
   await modal({ title: t('delen.copyTitle'), icon: 'share', note: `<span class="selectall" style="white-space:pre-wrap">${esc(text)}</span>`, ok: t('delen.done') });
+}
+
+// ---------- the QR at the rehearsal (G21) ----------
+
+/** The round's group link as a QR, drawn here (qr.ts, rule 5: no service).
+ *  The group link, never a personal one: one code for the whole room. */
+function qrBlock(r: Round) {
+  let svg = '';
+  try { svg = qrSvg(linkUrl(r), 440) } catch { return '' }
+  return `<div class="prikqr" data-url="${esc(linkUrl(r))}" role="img" aria-label="${esc(t('prik.qrLabel', { title: r.title }))}">${svg}</div>`;
+}
+
+/** The QR held up in the room: the title, the code, one line, Klaar. */
+export function openQr(r: Round) {
+  style();
+  const { dialog: d, show } = formDialog('ask');
+  d.className = 'dlg prikform';
+  d.setAttribute('aria-labelledby', 'prikQrTitle');
+  d.innerHTML = `<form><h2 id="prikQrTitle">${esc(r.title)}</h2>${qrBlock(r)}<p class="small">${esc(t('prik.qrScan'))}</p>
+    <div class="dlga"><button type="button" class="pri" data-close>${esc(t('delen.done'))}</button></div></form>`;
+  document.body.append(d);
+  show({});
+  d.querySelector<HTMLElement>('[data-close]')?.focus();
+  const close = () => { d.close(); d.remove(); void reload() };
+  d.querySelector('[data-close]')!.addEventListener('click', close);
+  d.querySelector('form')!.addEventListener('submit', e => { e.preventDefault(); close() });
+}
+
+/** Tonight's rehearsal page (De dag): an open round, with QR-code tonen.
+ *  Nothing when no round is open, the band is read-only or rounds are not
+ *  readable for this person. */
+export async function rehearsalRound(el: HTMLElement) {
+  el.hidden = true;
+  if (app.me?.band_status?.state === 'readonly') return;
+  await loadRounds();
+  const open = rounds.filter(r => !r.closed && r.link);
+  if (!el.isConnected || !open.length) return;
+  style();
+  el.id = 'afPrik';
+  el.classList.add('afprik');
+  el.innerHTML = open.map(r => `<div data-round="${r.id}"><h3>${icon('calendar')} ${esc(r.title)}</h3>
+    <p class="small">${esc(t('prik.count', { n: answeredRows(r.members, r.cells), of: r.members.length }))} · ${esc(t('prik.qrNow'))}</p>
+    <button type="button" class="sm pri" data-prik="qr">${icon('camera')} ${esc(t('prik.qrShow'))}</button></div>`).join('');
+  el.hidden = false;
+  refreshPlanner = () => { if (el.isConnected) void rehearsalRound(el) };
+  el.onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-prik=qr]');
+    const r = rounds.find(x => x.id === Number(b?.closest<HTMLElement>('[data-round]')?.dataset.round));
+    if (b && r) openQr(r);
+  };
 }
 
 // ---------- the share form ----------
@@ -258,14 +311,16 @@ export async function openPrik(month: string, refresh: () => void, start?: { min
  *  marked by someone in the round's grid). The text shows as it lands in the
  *  chat; Delen hands it to the share sheet. */
 function sharedStep(d: HTMLDialogElement, r: Round) {
-  let way: 'groep' | 'persoon' | 'tekst' = 'groep', who = 0, text = '';
+  let way: 'groep' | 'persoon' | 'tekst' | 'qr' = 'groep', who = 0, text = '';
   const links = new Map<number, string>();
   const f = d.querySelector('form')!;
   f.innerHTML = `<p class="small" data-note></p>
     <div class="chips" role="group" aria-label="${esc(t('prik.how'))}" data-ways>
       <button type="button" data-way="groep" aria-pressed="true">${esc(t('prik.wayGroup'))}</button>
       <button type="button" data-way="persoon" aria-pressed="false">${esc(t('prik.wayPersonal'))}</button>
-      <button type="button" data-way="tekst" aria-pressed="false">${esc(t('prik.wayText'))}</button></div>
+      <button type="button" data-way="tekst" aria-pressed="false">${esc(t('prik.wayText'))}</button>
+      <button type="button" data-way="qr" aria-pressed="false">${esc(t('prik.wayQr'))}</button></div>
+    <div data-qr hidden></div>
     <div class="chips" role="group" aria-label="${esc(t('prik.forWho'))}" data-who hidden></div>
     <pre id="prikText" aria-live="polite"></pre>
     <div class="dlga"><button type="button" data-close>${esc(t('delen.done'))}</button><button type="button" class="pri" data-share>${icon('share')} ${esc(t('delen.label'))}</button></div>`;
@@ -275,7 +330,12 @@ function sharedStep(d: HTMLDialogElement, r: Round) {
   async function draw() {
     for (const b of f.querySelectorAll<HTMLButtonElement>('[data-way]')) b.setAttribute('aria-pressed', String(b.dataset.way === way));
     const box = f.querySelector<HTMLElement>('[data-who]')!;
-    box.hidden = way === 'groep';
+    box.hidden = way === 'groep' || way === 'qr';
+    // QR-code (G21): the group link to scan in the room, instead of a text to share.
+    const qrBox = f.querySelector<HTMLElement>('[data-qr]')!, pre = f.querySelector<HTMLElement>('#prikText')!, shareB = f.querySelector<HTMLElement>('[data-share]')!;
+    qrBox.hidden = way !== 'qr'; pre.hidden = shareB.hidden = way === 'qr';
+    qrBox.innerHTML = way === 'qr' ? qrBlock(r) : '';
+    if (way === 'qr') { f.querySelector('[data-note]')!.textContent = t('prik.qrScan'); text = ''; return }
     if (way === 'persoon' && !who) who = r.members.find(m => m.id !== app.me?.id)?.id ?? r.members[0]?.id ?? 0;
     box.innerHTML = (way === 'tekst' ? `<button type="button" data-who="0" aria-pressed="${who === 0}">${esc(t('prik.wholeBand'))}</button>` : '') +
       r.members.map(m => `<button type="button" data-who="${m.id}" aria-pressed="${who === m.id}">${esc(m.name)}</button>`).join('');
