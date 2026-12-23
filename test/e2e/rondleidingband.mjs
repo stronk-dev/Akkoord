@@ -166,7 +166,7 @@ try {
   await open(a, 'optreden');
   await step(a, 'optreden', 0, 1, 5, 390);
   check(await a.until(`const t=document.querySelector('#vAfspraak [data-b=draaiboek]')?.innerText||'';return t.includes('18:30')&&t.includes('19:00')`) && await ringAround(a, '#vAfspraak [data-b=draaiboek]'),
-    '390 9.1: the ring is around the example gig’s Draaiboek with load-in and soundcheck', await a.ev(`return document.querySelector('#vAfspraak [data-b=draaiboek]')?.innerText.slice(0,200)`));
+    '390 9.1: the ring is around the example gig’s Draaiboek with load-in and soundcheck', await a.ev(`const R=e=>{if(!e)return null;const b=e.getBoundingClientRect();return [b.left,b.top,b.right,b.bottom].map(Math.round)};return {ring:R(document.querySelector('#appTour .tourRing')),els:[...document.querySelectorAll('#vAfspraak [data-b=draaiboek]')].map(e=>[e.getClientRects().length,R(e),e.parentElement?.className]),step:document.querySelector('#appTour')?.dataset.step,vw:innerWidth,sw:document.documentElement.scrollWidth}`));
   await next(a);
   await step(a, 'optreden', 1, 2, 5, 390);
   const t92 = await cardText(a);
