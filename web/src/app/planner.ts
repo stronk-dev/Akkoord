@@ -438,6 +438,8 @@ async function answerUndo(day: string, ps: Part[], a: Answer | undefined) {
 }
 
 // ---------- header + roles ----------
+/** My answers count here: I am one of the planner's members (a coach is not: store askedRule, G26 Q4). */
+const counted = () => plan.members.some(m => m.id === me());
 function drawHead() {
   const [y, m] = month.split('-').map(Number);
   const title = new Date(y, m - 1, 15).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
@@ -446,8 +448,8 @@ function drawHead() {
   withAgendaTabs($('plHead'), agendaTabs('maand'), `
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
-      <div class="plconf"><span class="plfwrap"><button class="sm plfbtn${on ? ' on' : ''}" data-a="filter" aria-expanded="${filterOpen}" aria-controls="plFilter" data-tip="${esc(tr('plf.filterTip'))}"${on ? ` aria-label="${esc(tr('plf.filterSet', { n }))}"` : ''}>${icon('sliders')} ${tr('plf.filter')}${on ? ` <span class="plfn">${n}</span>` : ''}</button>${on && !filterOpen ? `<span class="small plfsum">${esc(filterSummary(f))} · <button type="button" class="plflink" data-a="fclear">${tr('plf.clear')}</button></span>` : ''}</span>${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-lines="2" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
-        <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span></div>
+      <div class="plconf"><span class="plfwrap"><button class="sm plfbtn${on ? ' on' : ''}" data-a="filter" aria-expanded="${filterOpen}" aria-controls="plFilter" data-tip="${esc(tr('plf.filterTip'))}"${on ? ` aria-label="${esc(tr('plf.filterSet', { n }))}"` : ''}>${icon('sliders')} ${tr('plf.filter')}${on ? ` <span class="plfn">${n}</span>` : ''}</button>${on && !filterOpen ? `<span class="small plfsum">${esc(filterSummary(f))} · <button type="button" class="plflink" data-a="fclear">${tr('plf.clear')}</button></span>` : ''}</span>${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}${counted() ? `<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-lines="2" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
+        <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span>` : ''}</div>
       <span class="sp"></span>
       <button data-a="prev" aria-label="${esc(prev)}" data-tip="${esc(prev)}">${icon('left')}</button>
       <button data-a="today" data-tip="${esc(tr('firstday.reset'))}">${tr('agenda.today')}</button>
@@ -1253,7 +1255,7 @@ function drawDay() {
     <div class="row plallday"><span class="small" data-tip="${esc(tr('firstday.allDayTip'))}">${tr('firstday.allDay')}</span>
       <div class="seg plmine" role="group" aria-label="${esc(tr('firstday.allDay'))}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${answerLabels()[a]}</button>`).join('')}<button data-all="" aria-label="${esc(tr('firstday.erase'))}" data-tip="${esc(tr('firstday.clearDay'))}">${icon('open')}</button></div></div>
     ${partOrder(d).map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section>
-    ${app.me ? `<div class="row plrangeday"><button type="button" class="sm" data-a="range" data-day="${d}">${icon('calendar')} ${tr('onehome.moreDays')}</button></div>` : ''}</div>`;
+    ${app.me && counted() ? `<div class="row plrangeday"><button type="button" class="sm" data-a="range" data-day="${d}">${icon('calendar')} ${tr('onehome.moreDays')}</button></div>` : ''}</div>`;
   void roomSummary(b,d);
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', nowHtml(d));
   // A link lands on the actual appointment before availability and other
