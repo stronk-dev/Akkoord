@@ -105,10 +105,12 @@ func statusFacts(ctx context.Context, q queryer, ws int64, today string) (map[in
 		}
 	}
 	rows.Close()
-	// Sets: a gig in the past (no log entry) counts as played; a date to come,
-	// or a rehearsal that took place, puts the song on Instuderen.
+	// Sets: a gig in the past (no log entry) counts as played, except a song
+	// skipped there on Podium (S55, set_skips); a date to come, or a rehearsal
+	// that took place, puts the song on Instuderen.
 	rows, err = q.QueryContext(ctx, `SELECT `+fmt.Sprintf(row, "json_extract(i.value, '$.song')")+` AS song, e.id, e.day, e.kind, e.state,
-		e.day < ? AND e.kind = 'optreden' AND e.state = 'bevestigd' AND NOT EXISTS (SELECT 1 FROM played p WHERE p.event_id = e.id) AS played
+		e.day < ? AND e.kind = 'optreden' AND e.state = 'bevestigd' AND NOT EXISTS (SELECT 1 FROM played p WHERE p.event_id = e.id) AS played,
+		EXISTS (SELECT 1 FROM set_skips k WHERE k.setlist_id = l.id AND k.day = e.day AND k.song_id = json_extract(i.value, '$.song')) AS skipped
 		FROM events e JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id, json_each(l.body_json, '$.items') i
 		WHERE e.workspace_id = ? AND e.state != 'geschrapt' AND json_extract(i.value, '$.song') > 0
 		  AND (e.day >= ? OR e.kind != 'optreden' OR (e.state = 'bevestigd' AND NOT EXISTS (SELECT 1 FROM played p WHERE p.event_id = e.id)))
@@ -121,11 +123,11 @@ func statusFacts(ctx context.Context, q queryer, ws int64, today string) (map[in
 		var id sql.NullInt64
 		var ev int64
 		var day, kind, state string
-		var played bool
-		if err := rows.Scan(&id, &ev, &day, &kind, &state, &played); err != nil {
+		var played, skipped bool
+		if err := rows.Scan(&id, &ev, &day, &kind, &state, &played, &skipped); err != nil {
 			return nil, err
 		}
-		if !id.Valid {
+		if !id.Valid || played && skipped {
 			continue
 		}
 		f := of(id.Int64)
