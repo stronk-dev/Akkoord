@@ -1857,7 +1857,7 @@ function drawNightParts() {
 /** The recording's line: on a phone the collapsed recording (play, what, length, chapters); the night's recordings to pick. */
 function recBarHtml(r: Rec, n: Night | null) {
   const whole = n ? n.rows.filter(x => !x.take) : [];
-  const what = isLoose(r) ? recordingKind(r) : r.take ? uiText('context.take') : isSource(r) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname');
+  const what = r.pupil ? uiText('lbinbox.pupilTake') : isLoose(r) ? recordingKind(r) : r.take ? uiText('context.take') : isSource(r) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname');
   const chs = !r.take && !isLoose(r) && r.chapters.length ? `${r.chapters.length} ${r.chapters.length === 1 ? 'hoofdstuk' : 'hoofdstukken'}` : '';
   const facts = [what, r.duration ? clock(r.duration) : '', chs, r.channels ? (r.channels===1?'1 ingangskanaal':r.channels+' ingangskanalen') : ''].filter(Boolean).join(' · ');
   const pick = whole.length > 1 || (r.take && whole.length) ? `<span class="rn-pick" role="group" aria-label="${uiAttribute('uiOpnames.deOpnamesVanDezeAvond')}">${whole.map(x => `<button class="sm" data-a="npick" data-id="${x.id}" aria-pressed="${x.id === r.id}" data-tip="${esc(x.name || uiText('firstcard.recording'))}">${icon(isSource(x) ? 'wave' : 'listen')} ${isSource(x) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname')}${whole.length > 1 ? `: ${esc(x.name || uiText('firstcard.recording'))}` : ''}</button>`).join('')}</span>` : '';
@@ -1924,7 +1924,7 @@ export async function openRec(id: number | null, push = true, t?: number, edit =
   newForm = null; markFor = null; nightUrl = false; groupHi = 0;
   await loadCur(id, edit, t, following,current);
   if(!current())return;
-  // A pupil's take (S98 P5) belongs to no night of the band: its own page, never a night's list.
+  // A pupil's take (S98 P5) belongs to no night of the band: never a night's header or takes.
   const key = cur && !cur.pupil ? nightOf(cur) : '';
   if (!key) nightCur = null;
   else {
@@ -3477,6 +3477,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
   .rnight .sessionLinks>div{flex-basis:100%}
   .rnight.rec-open:not(.editing) #rnBody{display:flex;flex-direction:column}
   #rnBody>.rhead{order:6}#rnBody>.rwave{order:1;margin-top:0}#rnBody>.rtrans{order:2}#rnBody>.rhead-after{order:3}
+  #rnBody>.rhead.rpupil{order:0}
   #rnBody>.rtmarks{order:4}#rnBody>h3,#rnBody>#rChaps{order:5}#rnBody>#rCms{order:7}
   #rnBody .rbar>:not([data-a=practiceTake],[data-a=alongTake],.rfav,.pri,#rState),#rnBody .rmore{display:none}
   #rnBody .rbar:not(:has(>[data-a=practiceTake],>[data-a=alongTake],>.rfav,>.pri)){display:none}

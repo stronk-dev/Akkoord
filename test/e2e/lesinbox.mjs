@@ -143,8 +143,13 @@ try {
   check(head.sees === 'Leerling ziet dit' && head.ta === 'rcSees' && !(await A.ev(`return !!document.querySelector('#rCf .rolechip,#rCf [data-a=cmrole]')`)), 'the comment bar says Leerling ziet dit, without a role chip', head);
   await A.size(390, 844); await sleep(400);
   const phone = await A.ev(`const h=document.querySelector('.rpupil'),c=document.getElementById('rCanvas'),vis=s=>{const e=document.querySelector(s);return !!e&&e.offsetParent!==null&&e.getBoundingClientRect().height>=44};
-    return {first:!!h&&!!c&&h.getBoundingClientRect().top<c.getBoundingClientRect().top,acts:['[data-a=del]','[data-a=pupilerase]','[data-a=pupilblock]'].every(vis),night:!!document.querySelector('.rnight.rec-open'),title:document.title}`);
-  check(phone.first && phone.acts && !phone.night, '390: the pupil\'s head above the waveform, Wissen and blokkeren in reach, not inside a night', phone);
+    return {first:!!h&&!!c&&h.getBoundingClientRect().top<c.getBoundingClientRect().top,night:!!document.querySelector('#rnHead .rnhead,#rnTakes li'),bar:document.querySelector('.rn-what')?.innerText||'',title:document.title}`);
+  check(phone.first && !phone.night && /Opname van een leerling/.test(phone.bar) && /Mila/.test(phone.bar), '390: the pupil\'s head above the waveform, named after her, no night around it', phone);
+  // The phone keeps the page's actions in its ⋯ sheet (sheetItems): Wissen, alles wissen, blokkeren, Naar Ingeleverd.
+  await A.click('#vRec .objmore');
+  const sheet = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`, 3000);
+  check(Array.isArray(sheet) && ['Wissen', 'Alles van Mila wissen', 'Dit apparaat blokkeren', 'Naar Ingeleverd'].every(w => sheet.some(x => x.includes(w))), '390: the ⋯ sheet holds Wissen, Alles van Mila wissen, Dit apparaat blokkeren and Naar Ingeleverd', sheet);
+  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
   await A.size(1440, 900); await sleep(300);
   await tshots('take');
   // A remark through the comment bar: typing freezes the playhead's time.
