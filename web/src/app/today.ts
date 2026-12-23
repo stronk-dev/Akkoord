@@ -239,10 +239,14 @@ export function ribbon(days: Day[], bands: { slug: string; name: string }[], now
     <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join('') : tr('firstday.emptyWeek')}</p>`;
 }
 
-/** Ribbon words show only where they fit whole: never cut, never broken. */
+/** Ribbon words show only where they fit whole: never cut, never broken. A
+ * day word (Vandaag, Morgen) wider than its day shows the short weekday in
+ * its place (S75). */
 function fitRibbon(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>('#jdRibbon .kw').forEach(k => { k.classList.remove('nofit'); if (k.offsetWidth && k.scrollWidth > k.clientWidth + 1) k.classList.add('nofit') });
+  root.querySelectorAll<HTMLElement>('#jdRibbon .wd').forEach(d => { d.classList.remove('short'); if (d.offsetWidth && d.scrollWidth > d.clientWidth + 1) d.classList.add('short') });
 }
+if (typeof document !== 'undefined') document.fonts?.ready.then(() => fitRibbon());
 let fitT = 0;
 if (typeof window !== 'undefined') addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(() => { fitRibbon(); quickTrim() }, 150) });
 
