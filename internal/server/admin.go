@@ -115,6 +115,11 @@ var adminRoutes = []string{
 	"GET /api/admin/mail", "PUT /api/admin/mail", "POST /api/admin/mail/test",
 	"POST /api/admin/mail/domain", // mail_domain.go
 	"GET /api/admin/mail/preview",
+	// moveapp.go: Verhuizen and Ontvangen (V15)
+	"GET /api/admin/moves", "POST /api/admin/move-requests/{id}/approve", "POST /api/admin/move-requests/{id}/key", "POST /api/admin/moves/key",
+	"GET /api/admin/moves/{move}/files/{name}", "POST /api/admin/moves/{move}/abort", "POST /api/admin/moves/{move}/decline",
+	"GET /api/admin/moves/{move}/seats", "POST /api/admin/moves/{move}/seats/{member}", "POST /api/admin/moves/statement",
+	"PUT /api/admin/moves/upload", "POST /api/admin/moves/receive",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -187,6 +192,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	s.lifecycleRoutes(h) // stopping and handing over (shutdown.go)
 	s.adminCardRoutes(h) // the second admin's card (admincard.go)
 	s.hostingRoutes(h)   // hosting for other bands: usage and templates (hosting.go)
+	s.moveAdminRoutes(h) // Verhuizen and Ontvangen (moveapp.go)
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
 	}

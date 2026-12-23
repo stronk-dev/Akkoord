@@ -164,6 +164,12 @@ type server struct {
 	fw      fwLink
 	box     *sealed.Box
 	spotify spotifyLink
+	// Verhuizen in the app (moveapp.go): the move steps, the folder for
+	// bundles and uploads, one packing at a time.
+	moveMk  func(*sql.DB, string) MoveRunner
+	moveRun MoveRunner
+	moveDir string
+	packMu  sync.Mutex
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -198,6 +204,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		}
 	}
 	s.initFirstStart()
+	s.initMoves()
 	s.st.BroadcastVisible = s.visibleLiveNotice
 	s.st.ReplayVisible = s.visibleReplayNotice
 	s.st.BroadcastChanged = func(account int64) { s.hub.publishAccount(account, liveEvent{Type: "changed", Topic: "notices"}) }
@@ -534,6 +541,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.invalwerkRoutes(mux)     // Ik → Invalwerk (invalwerk.go)
 	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
 	s.moveRoutes(mux)          // a band that moved between servers: the resolver (moves.go)
+	s.moveAppRoutes(mux)       // Verhuizen in the app (moveapp.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
 	go s.sweepMoves()
@@ -718,6 +726,15 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// anyone ever let in the whole home as the person (homeRoutes,
 		// tier thuis, no member and no band: ownership step 4).
 		bandless := errors.Is(err, store.ErrNoMembership)
+		// A band that moved to another server (moves.go): its former members
+		// are told where it went, with the bundle ids of what they sent; also
+		// when it was their only band here.
+		if slug := bandOf(r); slug != "" && (err == nil || bandless || errors.Is(err, store.ErrNoBand)) {
+			if mv, ok := s.st.MovedFor(r.Context(), slug, m.Account); ok {
+				s.writeMoved(w, r, mv, r.URL.Path, m.Account)
+				return
+			}
+		}
 		if bandless {
 			if !gateHas(bandlessGate, r) && !s.bandlessGesprek(r, m.Account) {
 				hm, home := s.homeMember(r, m)
@@ -729,14 +746,6 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			}
 			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 			return
-		}
-		// A band that moved to another server (moves.go): its former members
-		// are told where it went, with the bundle ids of what they sent.
-		if slug := bandOf(r); slug != "" && (err == nil || errors.Is(err, store.ErrNoBand)) {
-			if mv, ok := s.st.MovedFor(r.Context(), slug, m.Account); ok {
-				s.writeMoved(w, r, mv, r.URL.Path)
-				return
-			}
 		}
 		if errors.Is(err, store.ErrNoBand) { // signed in, but not in that band: like a missing page
 			w.Header().Set("X-Akkoord-Band", "gone") // the service worker drops this band's cache
@@ -795,7 +804,7 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// also no wake vote: it is writable on one server at a time.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !home {
 			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly &&
-				(bs.Reason == store.ReasonMove || !gateHas(wachtGate, r) && !gateHas(restGate, r) && !gateHas(talkGate, r)) {
+				(bs.Reason == store.ReasonMove && !gateHas(moveGate, r) || bs.Reason != store.ReasonMove && !gateHas(wachtGate, r) && !gateHas(restGate, r) && !gateHas(talkGate, r)) {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note, "move": bs.Move})
 				return
 			}

@@ -34,6 +34,8 @@ import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './ad
 import { drawUpdate, updateCSS } from './adminupdate.ts';
 import { versionNotesHtml, versionNotesCSS, type VersionNotes, versionCheckHtml, versionCheckCSS, drawVersionCheck, type VersionCheck } from './adminversion.ts';
 import { drawBackup } from './adminbackup.ts';
+import { moveBar } from './movebar.ts';
+import { drawMoves } from './adminmoves.ts';
 import { drawHosting, hostingCSS } from './adminhosting.ts';
 
 interface Pause { on: boolean; message: string }
@@ -877,13 +879,14 @@ async function drawBands(body:HTMLElement,access=false) {
     });
     return;
   }
-  body.innerHTML=`${ui.controls(r.j)}
+  body.innerHTML=`<div id="admMovesBox"></div>${ui.controls(r.j)}
     <div id="admBands">${r.j.items.map(b=>`<a class="admbandrow" data-band="${b.id}" href="${esc(path('bands',{...ui.fields,band:b.id}))}">
       <div><h3>${esc(b.name)} ${bandHeading(b)}</h3>
       <span class="small">${esc(b.plan)} · ${b.allowed?'op toegangslijst':uiText('uiBeheer.nietOpLijst2')} · ${b.last_active?'actief '+day(b.last_active):uiText('uiBeheer.nogGeenActiviteit')}</span></div>
       ${usage(b)}${icon('right')}</a>`).join('')}</div>
     ${ui.paging(r.j)}`;
   ui.bind(body);
+  void drawMoves($('admMovesBox')); // Verhuizen and Ontvangen (adminmoves.ts)
 }
 interface BandDetail {
   parts_policy:'takes'|'all'; parts_processors:{id:string;name:string}[];
@@ -2054,12 +2057,13 @@ function drawPausedBar() {
   style();
   gateBand(); // the same state hides the band's create and edit controls (bandgate.ts, S38)
   let el = document.getElementById('bandPausedBar');
-  const p = app.me?.band_status;
-  if (!p) { if (el) el.hidden = true; return }
+  const p = app.me?.band_status, bar = moveBar(app.me as any);
+  if (!p && !bar) { if (el) el.hidden = true; return }
   if (!el) { el = document.createElement('div'); el.id = 'bandPausedBar'; el.setAttribute('role', 'status'); $('inbox').after(el) }
   el.hidden = false;
-  el.dataset.state = p.state;
-  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${esc(bandStateText(p))}${p.note && p.reason !== 'shutdown' ? ` ${uiText('uiIk.berichtVanDeBeheerder')}${esc(p.note)}”` : ''}</span>`; // shutdown: its notice is in the bar on top (about.ts)
+  el.dataset.state = p?.state ?? 'move';
+  el.innerHTML = p ? `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${esc(bandStateText(p))}${p.note && p.reason !== 'shutdown' ? ` ${uiText('uiIk.berichtVanDeBeheerder')}${esc(p.note)}”` : ''}</span>${bar}` // shutdown: its notice is in the bar on top (about.ts)
+    : `${icon('move')}${bar}`;
 }
 
 // The header button for admins (16 Dec): a lock icon

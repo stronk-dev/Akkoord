@@ -49,6 +49,7 @@ import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
 import { showToday, markBandWelcome } from './today.ts';
 import { showGone, showMoved } from './gone.ts';
+import { takeConcept } from './conceptin.ts';
 import { bareObject, type GoneKind } from './goneinfo.ts';
 type View = 'live' | 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'hulp' | 'gone';
 const VIEWS: Record<View, string> = { live:'vLive', vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', hulp: 'vHulp', gone: 'vGone' };
@@ -471,7 +472,8 @@ async function links(): Promise<boolean> {
     const r = await api('GET', '/api/s/' + m[1]);
     if (r.ok && r.j.kind === 'voicing_sheet') offer(clean(r.j.sheet));
     else if (r.ok && r.j.kind === 'scat') showScat(r.j, leave);
-    else banner(problem(r.status), [[uiText('firstcard.close'), leave]]);
+    // A link of a band that moved away (moves.go): its calm line, never the new server.
+    else banner(r.status === 410 && typeof r.j?.message === 'string' ? esc(r.j.message) : problem(r.status), [[uiText('firstcard.close'), leave]]);
     return true;
   }
   const h = decodeURIComponent(location.hash.slice(1));
@@ -662,6 +664,7 @@ onBandMoved(m => { if (started) showMoved(m) });
   }
   if (band()) setAvatarBase('/api/b/' + band());
   if (band() && app.me) localStorage.setItem('akkoord.band', band());
+  if (band() && app.me) void takeConcept(); // a draft carried from the old server (conceptin.ts)
   if (!app.me && r.status === 401) localStorage.removeItem('akkoord.band');
   drawWho();
   hello();

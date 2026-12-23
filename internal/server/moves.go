@@ -47,12 +47,17 @@ type movedAnswer struct {
 	store.MovedTo
 	Song int64 `json:"song,omitempty"`
 	Base int64 `json:"base,omitempty"`
+	// Own: the person's own private recordings that stay here, until
+	// OwnUntil (unix s) when the band's rows are deleted (Mijn gegevens).
+	Own      int   `json:"own,omitempty"`
+	OwnUntil int64 `json:"own_until,omitempty"`
 }
 
 // writeMoved answers a former member's band request with 410 and the move.
 // The song and base revision of the request travel as bundle ids.
-func (s *server) writeMoved(w http.ResponseWriter, r *http.Request, mv store.MovedTo, path string) {
+func (s *server) writeMoved(w http.ResponseWriter, r *http.Request, mv store.MovedTo, path string, account int64) {
 	ans := movedAnswer{MovedTo: mv}
+	ans.Own, ans.OwnUntil = s.st.MovedOwn(r.Context(), mv.Move, account)
 	if rest, ok := strings.CutPrefix(path, "/api/songs/"); ok {
 		id, _ := strconv.ParseInt(strings.SplitN(rest, "/", 2)[0], 10, 64)
 		if id > 0 {

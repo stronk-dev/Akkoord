@@ -2647,6 +2647,22 @@ cmd/akkoord/main.go             verhuizen
 internal/db/migrations/0253_band_moves.sql verhuizen
 test/e2e/verhuizen.mjs          SELF
 
+# ---- Verhuizen in the app (V15, product V09 §10) ----
+internal/transfer/**            verhuizenapp
+internal/server/moves.go        verhuizenapp
+internal/server/moveapp.go      verhuizen verhuizenapp
+internal/store/moves.go         verhuizenapp
+internal/store/moverequests.go  verhuizenapp
+internal/store/moveintents.go   verhuizenapp
+internal/fed/fetch.go           verhuizenapp
+web/src/app/movepane.ts         verhuizenapp
+web/src/app/movebar.ts          verhuizenapp alleenlezen
+web/src/app/adminmoves.ts       verhuizenapp admin
+web/src/app/conceptin.ts        verhuizenapp
+web/src/app/gone.ts             verhuizenapp
+internal/db/migrations/0257_band_move_requests.sql verhuizen verhuizenapp
+test/e2e/verhuizenapp.mjs       SELF
+
 # S41: whole labels in English, German and French on the densest screens.
 web/src/app/planner.ts           labelslang
 web/src/app/today.ts             labelslang

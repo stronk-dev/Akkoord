@@ -111,7 +111,8 @@ interface Info extends Partial<Attribution> { id: number; title: string; artist:
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
 interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
-interface Draft { client?: string; sheet?: SheetDoc; body: string; base: number; t: number }
+// from, fromT: a draft carried from the band's old server (conceptin.ts).
+interface Draft { client?: string; sheet?: SheetDoc; body: string; base: number; t: number; from?: string; fromT?: number }
 // v: the version shown (its own song row, DESIGN §4b); undefined: the Bandversie, read and saved through the song's id.
 type Cur = { kind: 'band'; id: number; rev: number; v?: number; resolved?: number } | { kind: 'local'; lid: string };
 /** The id that reads and saves what is on screen: the version's own, else the song's. */
@@ -1730,8 +1731,9 @@ async function loadSelectedSong(seq: number, id: number, push: boolean, v?: numb
   const d = load<Draft | null>(LS_DRAFT() + (v || id), null);
   if (d && d.body !== r.j.body) {
     src().value = d.body; dirty = true; rerender();
-    if (d.base === r.j.rev) { status(uiText('uiLiedjes.nietOpgeslagenWijzigingenHersteld')); queueSave() }
-    else showConflict(r.j);
+    const carried = d.from ? uiText('mvp.carried', { host: d.from, date: d.fromT ? new Date(d.fromT).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '' }) : '';
+    if (d.base === r.j.rev) { status(carried || uiText('uiLiedjes.nietOpgeslagenWijzigingenHersteld')); queueSave() }
+    else { showConflict(r.j); if (carried) status(carried) }
   } else { removeStored(LS_DRAFT() + (v || id)); status(`${uiText('uiLiedjes.opgeslagen')} ${v ? `in ${shownVersion()?.name || uiText('uiLiedjes.dezeVersie')}` : uiText('uiLiedjes.voorDeBand2')} ${uiText('uiAgenda.door')} ${r.j.updated_by || 'onbekend'}.`) }
   // Grip picks that wait for the network (S35) stay on the sheet and go when they can.
   const gq = load<GripQueue | null>(LS_GRIPS() + (v || id), null);
