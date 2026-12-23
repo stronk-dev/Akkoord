@@ -394,6 +394,8 @@ try {
   await Kp.click(`#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=avond] .plwopen [data-forwho]`);
   check(await Kp.until(`return document.querySelector('#plGrid .plwfor.on')?.textContent.includes('Sanne')`), 'week: the name switches to filling in for Sanne');
   await Kp.click('#plGrid .plwfor [data-a=forme]');
+  await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
+  await openDay(Kp, quietDay);
   check(await Kp.until(`const w=document.querySelector('#inspB .plpart[data-part=avond] .plev .plwait');return w&&w.textContent.includes('1 heeft nog niet geantwoord')&&!!w.querySelector('[data-remind]')`), 'event card: "1 heeft nog niet geantwoord" with Herinner, beside the roles', await Kp.ev(`return document.querySelector('#inspB .plev .plwait')?.textContent`));
 
   // ---------- phone ----------

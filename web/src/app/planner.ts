@@ -178,7 +178,7 @@ const CSS = `
 .plwc{color:var(--mut)}.plwp.ok .plwc{color:inherit;font-weight:600}
 .plwp .evb.lg.ev-optreden:not(.st-voorstel){background:var(--action)}
 .plwmine{display:inline-flex;align-items:center;gap:4px}.plwmine .ic{width:14px;height:14px}
-#vPlan:has(#plGrid.plweekv) .plchips{display:none}
+#vPlan:has(#plGrid.plweekv) :is(.plchips,.plrolesd){display:none}
 .plwfor{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 8px}
 .plwfor select{min-height:44px;margin-inline-start:6px}
 .plwfor.on{position:sticky;top:0;z-index:2;justify-content:space-between;padding:8px 12px;border-radius:12px;background:var(--action);color:#fff;font-weight:600}
@@ -189,7 +189,7 @@ const CSS = `
 .plwvia{color:var(--mut);display:inline-flex;align-items:center;gap:4px}.plwvia .ic{width:13px;height:13px}
 .plwopen{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0;color:var(--mut)}
 .plwopen button{min-height:36px}
-@media (max-width:700px){.plwk{gap:6px}.plwd{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 10px}.plwdn{flex-direction:row;align-items:baseline;gap:6px;min-height:36px}}
+@media (max-width:700px){.plwforhint{display:none}.plwk{gap:6px}.plwd{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 10px}.plwdn{flex-direction:row;align-items:baseline;gap:6px;min-height:36px}}
 .plweekly summary,.plform label.plrepeat{min-height:44px;cursor:pointer;line-height:1.55;padding-block:10px}
 .plweekly .seg button{min-height:44px;min-width:0;white-space:normal;padding-inline:6px}
 .plform label.plrepeat{display:flex;gap:8px;align-items:center;padding:0}
@@ -553,7 +553,7 @@ function drawWeek() {
   const others = tier() === 'lid' ? plan.members.filter(m => m.id !== me() && m.tier !== 'aanhang') : [];
   const strip = who
     ? `<div class="plwfor on" role="status"><span>${icon('people')} ${esc(tr('agenda.fillingFor', { name: who.name }))}</span><button type="button" class="sm pri" data-a="forme">${icon('check')} ${tr('agenda.fillDone')}</button></div>`
-    : others.length ? `<div class="plwfor"><label class="small">${tr('agenda.fillForLabel')} <select data-a="forwho"><option value="0">${tr('agenda.fillMe')}</option>${others.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><span class="small">${esc(tr('avfor.hint'))}</span></div>` : '';
+    : others.length ? `<div class="plwfor"><label class="small">${tr('agenda.fillForLabel')} <select data-a="forwho"><option value="0">${tr('agenda.fillMe')}</option>${others.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><span class="small plwforhint">${esc(tr('avfor.hint'))}</span></div>` : '';
   g.innerHTML = `${strip}<ol class="plwk${who ? ' forwho' : ''}" aria-label="${esc(weekTitle(week))}">${weekDays(week).map(d => `<li class="plwd${d === t ? ' today' : ''}${d < t ? ' past' : ''}${d === openDay ? ' sel' : ''}" data-day="${d}">
     <button type="button" class="plwdn" data-a="day" aria-label="${esc(fmtDay(d))}: ${esc(tr('firstday.details'))}"><b>${esc(fmtDay(d, { weekday: 'short' }).replace('.', ''))}</b> <span>${esc(fmtDay(d, { day: 'numeric', month: 'short' }))}</span>${d === t ? ` <span class="plwtoday">${tr('agenda.today')}</span>` : ''}</button>
     ${PARTS.map(p => weekPart(d, p, d < t)).join('')}</li>`).join('')}</ol>`;
