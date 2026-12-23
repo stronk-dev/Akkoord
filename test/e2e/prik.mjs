@@ -2,14 +2,18 @@
 // - Jo (organiser, 390) opens Datum prikken in the Agenda: the filters over
 //   the planner's answers (avond only, at least 1 can) leave three dates, a
 //   tap leaves one out, Klaar, Naar de groepsapp: the text as it lands in
-//   the chat (lettered dates, deadline, silence line, link) in ≤ 6 taps;
+//   the chat (lettered dates, silence line, link; no deadline unless one is
+//   set) in ≤ 6 taps; no Waarvoor, Begintijd or Plek in the form (S43);
 // - a signed-out visitor opens the link: only first names and those dates,
-//   the generic preview card; fills in Pim's row as Noor (Wie vult er in?,
-//   door Noor) and Noor's own row (Alles kan, zelf); the planner's cycle;
+//   the generic preview card; a tap answers at once, no name question
+//   (S43), marked via de groepslink; the planner's cycle; Alles kan;
 // - without JavaScript a tap still saves (form post);
-// - Pim signed in: his row first, sees door Noor, corrects it with one tap;
-// - Jo chooses at the card: the date is planned, the result line for the
-//   chat, the link ends.
+// - Pim signed in: his row first, sees via de groepslink, corrects it with
+//   one tap; his tap on Noor's row is marked door Pim;
+// - the round card's ⋯ has no Nieuwe link, and Verlengen and Stoppen only
+//   for a round with a deadline;
+// - Jo chooses at the card with a start time and place: the date is
+//   planned with them, the result line for the chat, the link ends.
 // usage: node test/e2e/prik.mjs <baseURL> <newBand> <direct> <direct>   (see run.sh)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW, DIR1, DIR2] = process.argv.slice(2);
@@ -68,7 +72,8 @@ try {
   const three = await J.until(`const b=[...document.querySelectorAll('.prikform [data-date]')].map(x=>x.dataset.date);return b.length===3&&b.join('|')`);
   check(three === `${D(10)} avond|${D(11)} avond|${D(16)} avond`, 'filters: avond only and at least 1 can leave the three evenings Jo can', three);
   check(await J.ev(`return document.querySelector('.prikform [data-minout]').textContent==='1'&&document.querySelector('.prikform [data-count]').textContent==='3 data'`), 'the form says 3 data, minimum 1');
-  check(await J.ev(`const v=document.querySelector('.prikform [name=deadline]').value;return v>'${new Date().toISOString().slice(0, 10)}'&&v<'${D(10)}'`), 'Graag antwoord vóór has a default before the first date');
+  check(await J.ev(`const f=document.querySelector('.prikform');return f.querySelector('[name=deadline]').value===''&&!f.querySelector('[name=deadline]').required`), 'Graag antwoord vóór is optional and empty by default');
+  check(await J.ev(`const f=document.querySelector('.prikform');return !f.querySelector('[name=start],[name=place],[data-kind]')`), 'no Waarvoor, Begintijd or Plek in the share form');
   check(await J.ev(`return document.querySelector('.prikform').textContent.includes('Geen antwoord telt niet mee.')`), 'the silence line is in the form');
   await J.click(`.prikform [data-date="${D(16)} avond"]`); taps++;
   check(await J.until(`return document.querySelector('.prikform [data-count]').textContent==='2 data'&&document.querySelector('.prikform [data-date="${D(16)} avond"]').getAttribute('aria-pressed')==='false'`), 'a tap leaves a date out (struck, not counted)');
@@ -82,7 +87,7 @@ try {
   const shared = await J.until(`return window.__shared`);
   const text = shared?.text ?? '';
   const link = (text.match(/\/prik\/[A-Za-z0-9_-]+/) || [''])[0];
-  check(/welke dagen kun je\?/.test(text) && /\nA \S+ 10 \S+ avond\n/.test(text) && /\nB \S+ 11 \S+ avond\n/.test(text) && !/16/.test(text.split('\n').slice(1, 3).join(' ')) && text.includes('Geen antwoord telt niet mee.') && link, 'the share sheet gets the lettered dates, the deadline, the silence line and the link', text);
+  check(/welke dagen kun je\?/.test(text) && /\nA \S+ 10 \S+ avond\n/.test(text) && /\nB \S+ 11 \S+ avond\n/.test(text) && !/16/.test(text.split('\n').slice(1, 3).join(' ')) && text.includes('\nGeen antwoord telt niet mee.\n') && !/vóór/.test(text) && link, 'the share sheet gets the lettered dates, the silence line and the link; no deadline line without a deadline', text);
   check(taps <= 6, `leider-datum-prikken: ${taps} taps from the Agenda to shared`, taps);
   console.log('---- shared text ----\n' + text + '\n---------------------');
   if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}/prik-shared-text.txt`, text);
@@ -92,13 +97,13 @@ try {
   await J.ev(`[...document.querySelectorAll('.prikform [data-who] button')].find(b=>b.textContent.trim()==='Noor').click()`);
   const ptext = await J.until(`const t=document.getElementById('prikText').textContent;return t.startsWith('Hey Noor')&&t.includes('/prik/')&&t`);
   const plink = ((ptext || '').match(/\/prik\/[A-Za-z0-9_-]+/) || [''])[0];
-  check(plink && plink !== link && /\nA \S+ 10 \S+ avond\n/.test(ptext), 'Persoonlijke link: a text that names Noor, with her own link', ptext);
+  check(plink && plink !== link && /\nA \S+ 10 \S+ avond\n/.test(ptext) && !ptext.includes('Geen antwoord telt niet mee.'), 'Persoonlijke link: a text that names Noor, with her own link, without the silence line', ptext);
   await shots(J, 'personal', [[390, 844], [1440, 900]]);
   await J.size(390, 844);
   // (c) Only text: no link, the whole band, replies with the letters.
   await J.click('.prikform [data-way=tekst]');
   const ttext = await J.until(`const t=document.getElementById('prikText').textContent;return t.startsWith('Hey, wie kan er op deze dagen?')&&t`);
-  check(ttext && !/https?:|\/prik\//.test(ttext) && ttext.includes('Geen antwoord telt niet mee.') && /letters/.test(ttext), 'Alleen tekst: the dates and the deadline without a link', ttext);
+  check(ttext && !/https?:|\/prik\//.test(ttext) && ttext.includes('Geen antwoord telt niet mee.') && /letters/.test(ttext), 'Alleen tekst: the dates and the silence line without a link', ttext);
   await J.ev(`window.__shared=null`);
   await J.click('.prikform [data-share]');
   check((await J.until(`return window.__shared?.text`)) === ttext, 'Delen hands the plain text to the share sheet');
@@ -107,6 +112,24 @@ try {
   if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}/prik-other-texts.txt`, ptext + '\n\n' + ttext);
   await J.ev(`document.querySelector('.prikform [data-close]')?.click()`);
   check(await J.until(`return document.querySelector('#plPrik .prikcard')?.textContent.includes('1 van 3 ingevuld')`), 'the round card on the planner: 1 van 3 ingevuld (Jo\'s answers were already in the planner)');
+  check(await J.ev(`return !document.querySelector('#plPrik .prikcard').textContent.includes('vóór')`), 'the card names no deadline when there is none');
+  // The round menu: no Nieuwe link; no Verlengen or Stoppen without a deadline.
+  await J.click('#plPrik [data-prik=more]');
+  const menu1 = await J.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('[role=menuitem]')].map(b=>b.textContent.trim()).join('|')`);
+  check(menu1 && /Invullen/.test(menu1) && /Kiezen/.test(menu1) && !/Nieuwe link|Verlengen|Stoppen/.test(menu1), 'round ⋯ without a deadline: Invullen and Kiezen only', menu1);
+  await J.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.querySelector('.pop.ctx')?.remove()`); await sleep(300);
+  // A round with a deadline keeps Verlengen and Stoppen (still no Nieuwe link).
+  const dl = await call(J, 'POST', '/api/planner/rounds', { title: 'Repetitie later', deadline: D(5), options: [{ day: D(25), part: 'avond' }] });
+  check(dl.status === 201 && dl.j.deadline === D(5), 'a round with a deadline is saved', dl.status);
+  await J.go(`/b/${W}/planner/${MONTH}`);
+  await J.until(`return document.querySelectorAll('#plPrik .prikcard').length===2`);
+  await J.click(`#plPrik .prikcard[data-round="${dl.j.id}"] [data-prik=more]`);
+  const menu2 = await J.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('[role=menuitem]')].map(b=>b.textContent.trim()).join('|')`);
+  check(menu2 && /Verlengen/.test(menu2) && /Stoppen/.test(menu2) && !/Nieuwe link/.test(menu2), 'round ⋯ with a deadline: Verlengen and Stoppen, no Nieuwe link', menu2);
+  await J.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Stoppen')).click()`);
+  await J.until(`return [...document.querySelectorAll('dialog[open] button.pri')].some(b=>b.textContent.includes('Ronde stoppen'))`);
+  await J.ev(`[...document.querySelectorAll('dialog[open] button.pri')].find(b=>b.textContent.includes('Ronde stoppen')).click()`);
+  check(await J.until(`return document.querySelectorAll('#plPrik .prikcard').length===1`), 'Stoppen ends the round with a deadline');
 
   // ---------- the crawler and the signed-out page ----------
   const crawl = await (await fetch(BASE + link, { headers: { 'User-Agent': 'WhatsApp/2.23', 'Accept-Language': 'nl' } })).text();
@@ -120,15 +143,12 @@ try {
   check(await V.ev(`return document.querySelectorAll('#prikGrid thead th[scope=col]').length===2&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), '390: two date columns, no sideways scroll');
   await shots(V, 'link', [[390, 844], [1440, 900]]);
   await V.size(390, 844);
-  // Tap Pim's A: who fills in? Noor.
+  // Tap Pim's A: answered at once, no name question (S43).
   const cell = (m, i) => `#prikGrid tr[data-member="${m}"] td:nth-child(${i + 2}) button`;
+  check(await V.ev(`return !document.querySelector('#prikWho')&&!document.body.innerText.includes('Wie vult er in?')`), 'the grid comes first: no Wie vult er in?');
   await V.click(cell(pimId, 0));
-  check(await V.until(`return !!document.querySelector('#prikWho')&&document.querySelector('#prikWho').textContent.includes('Wie vult er in?')`), 'the first tap asks once: Wie vult er in?');
-  await shots(V, 'who', [[390, 844]]);
-  await V.size(390, 844);
-  await V.ev(`[...document.querySelectorAll('#prikWho button')].find(b=>b.textContent.trim()==='Noor').click()`);
-  check(await V.until(`const c=document.querySelector('${cell(pimId, 0)}');return c&&c.classList.contains('a-kan')&&c.textContent.includes('door Noor')`), "Pim's A: kan, door Noor");
-  check(await V.ev(`return document.getElementById('prikSaved').textContent==='Opgeslagen'&&document.getElementById('prikWhoLine').textContent.includes('Noor')`), 'Opgeslagen, and the page says who fills in');
+  check(await V.until(`const c=document.querySelector('${cell(pimId, 0)}');return c&&c.classList.contains('a-kan')&&c.textContent.includes('via de groepslink')`), "Pim's A: kan, via de groepslink, at the first tap");
+  check(await V.ev(`return document.getElementById('prikSaved').textContent==='Opgeslagen'&&!document.getElementById('prikWho')&&!document.getElementById('prikWhoLine')`), 'Opgeslagen, and no question afterwards either');
   // Jo's own answers from the planner are there, marked zelf.
   check(await V.ev(`return document.querySelector('${cell(jo, 1)}').classList.contains('a-kan')&&document.querySelector('${cell(jo, 1)}').textContent.includes('zelf')`), "Jo's planner answer shows in the grid, zelf");
   // Noor's own row: Alles kan, as herself.
@@ -139,7 +159,7 @@ try {
   await V.click(cell(noorId, 0));
   check(await V.until(`return document.querySelector('${cell(noorId, 0)}')?.classList.contains('a-misschien')`), "the planner's cycle: no answer → kan → misschien");
   await V.click(`#prikGrid tr[data-member="${noorId}"] .all`);
-  check(await V.until(`return [...document.querySelectorAll('#prikGrid tr[data-member="${noorId}"] .cell')].every(c=>c.classList.contains('a-kan')&&c.textContent.includes('zelf'))`), "Noor's own row: Alles kan, marked zelf");
+  check(await V.until(`return [...document.querySelectorAll('#prikGrid tr[data-member="${noorId}"] .cell')].every(c=>c.classList.contains('a-kan')&&c.textContent.includes('via de groepslink'))`), "Noor's row: Alles kan, marked via de groepslink");
   check(await V.ev(`return document.body.innerText.includes('3 van 3 ingevuld')`), 'the count: 3 van 3 ingevuld');
   await shots(V, 'filled', [[390, 844], [1440, 900]]);
 
@@ -159,26 +179,26 @@ try {
     return true;
   };
   await realClick(X, cell(pimId, 1)); await sleep(900);
-  const asked = await X.ev(`return location.search.includes('wie=')&&!!document.getElementById('prikWho')`);
-  check(asked, 'without script: the tap posts the form and the page asks Wie vult er in?');
-  await realClick(X, '#prikWho button.link'); await sleep(900);
-  check(await X.ev(`return location.search===''&&document.querySelector('${cell(pimId, 1)}').classList.contains('a-kan')`), 'without script: the answer is saved and the page reloads with it');
+  check(await X.ev(`return location.search===''&&!document.getElementById('prikWho')&&document.querySelector('${cell(pimId, 1)}').classList.contains('a-kan')`), 'without script: the tap posts the form, the answer is saved and the page reloads with it');
   const pB = (await call(P, 'GET', `/api/planner?from=${D(11)}&to=${D(11)}`)).j.availability.find(a => a.member === pimId && a.part === 'avond');
   check(pB?.answer === 'kan' && pB.by === -1, "the form post stored Pim's B: kan, via the link", pB);
 
   // ---------- Pim, signed in ----------
   const pA = (await call(P, 'GET', `/api/planner?from=${D(10)}&to=${D(10)}`)).j.availability.find(a => a.member === pimId && a.part === 'avond');
-  check(pA?.answer === 'kan' && pA.by_name === 'Noor', 'Pim\'s planner has the answer, via Noor', pA);
+  check(pA?.answer === 'kan' && pA.by === -1, 'Pim\'s planner has the answer, via de groepslink', pA);
   await P.size(390, 844);
   check(await open(P, link), 'Pim opens the link signed in');
   check(await P.ev(`const r=document.querySelector('#prikGrid tbody tr');return r.id==='prikMe'&&r.textContent.includes('(jij)')&&!document.getElementById('prikWho')`), 'his row is first, marked (jij), no question');
-  check(await P.ev(`return document.querySelector('#prikMe td:nth-child(2) .cell').textContent.includes('door Noor')`), 'he sees door Noor on his A');
+  check(await P.ev(`return document.querySelector('#prikMe td:nth-child(2) .cell').textContent.includes('via de groepslink')`), 'he sees via de groepslink on his A');
   await shots(P, 'member', [[390, 844], [1440, 900]]);
   await P.size(390, 844);
   await P.click('#prikMe td:nth-child(2) .cell');
   check(await P.until(`const c=document.querySelector('#prikMe td:nth-child(2) .cell');return c.classList.contains('a-misschien')&&c.textContent.includes('zelf')`), 'one tap corrects it: misschien, his own');
   const pA2 = (await call(P, 'GET', `/api/planner?from=${D(10)}&to=${D(10)}`)).j.availability.find(a => a.member === pimId && a.part === 'avond');
   check(pA2?.answer === 'misschien' && !pA2.by, 'the planner: his own answer now', pA2);
+  // Pim taps Noor's B: he is known, so it says door Pim.
+  await P.click(cell(noorId, 1));
+  check(await P.until(`const c=document.querySelector('${cell(noorId, 1)}');return c&&c.textContent.includes('door Pim')`), 'signed in, a tap on someone else\'s row is marked door Pim');
   // Overwriting his own answer from the link asks first.
   await open(V, link);
   await V.click(cell(pimId, 0));
@@ -212,12 +232,14 @@ try {
   check(await J.until(`return document.querySelectorAll('.prikform [name=opt]').length===2`), 'Kiezen lists the dates by standing');
   await shots(J, 'choose', [[390, 844], [1440, 900]]);
   await J.size(390, 844);
+  check(await J.ev(`return !!document.querySelector('.prikform [name=start]')&&!!document.querySelector('.prikform [name=place]')`), 'Kiezen asks the start time and place');
+  await J.ev(`const s=document.querySelector('.prikform [name=start]'),p=document.querySelector('.prikform [name=place]');s.value='20:00';p.value='Oefenhok Noord'`);
   await J.ev(`document.querySelector('.prikform [data-go]').click()`);
   const result = await J.until(`return document.getElementById('prikResult')?.textContent`);
   check(/^Het wordt \S+ 1[01] \S+, avond\. \d van 3 kunnen\.$/.test(result || ''), 'Uitslag voor de groepsapp: the chosen date and how many can', result);
   await shots(J, 'result', [[390, 844], [1440, 900]]);
   const ev = (await call(J, 'GET', `/api/planner?from=${D(10)}&to=${D(11)}`)).j.events.filter(e => e.state === 'bevestigd');
-  check(ev.length === 1, 'the chosen date is in the agenda, confirmed', ev);
+  check(ev.length === 1 && ev[0].start === '20:00' && ev[0].place === 'Oefenhok Noord', 'the chosen date is in the agenda, confirmed, with the start and place given at Kiezen', ev);
   const gone = await fetch(BASE + link);
   check(gone.status === 404, 'after Kiezen the link no longer works', gone.status);
 } catch (e) { finish(e) }

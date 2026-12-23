@@ -1,8 +1,8 @@
 import type { Answer, Part } from './quorum.ts';
 import { PARTS } from './quorum.ts';
 // Datum prikken (G18, UX §4bb) without DOM: which dates the share form's
-// filters leave, the default deadline, the round's title and the ranking at
-// the deadline. The filters read only the planner's own answers; nothing
+// filters leave, the round's title and the ranking. The deadline is
+// optional and has no default (S43). The filters read only the planner's own answers; nothing
 // drops out by itself (band leader's decision, 23 Dec 2026: a simple form
 // to get the dates out of the app). No answer never counts: not as kan, not
 // as kan niet, not in the ranking.
@@ -43,14 +43,6 @@ export function prikDates(f: PrikFilter, members: PrikMember[], answerOf: (membe
     }
   }
   return out;
-}
-
-/** Graag antwoord vóór: three days from today, or the day before the first
- *  date when that is sooner; never before today. */
-export function defaultDeadline(today: string, first?: string) {
-  let d = addDays(today, 3);
-  if (first) { const before = addDays(first, -1); if (before < d) d = before }
-  return d < today ? today : d;
 }
 
 /** "Repetitie januari", "Repetitie dec – jan": the kind and the month(s). */

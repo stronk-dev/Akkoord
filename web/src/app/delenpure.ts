@@ -66,11 +66,15 @@ export interface RoundLike { title: string; deadline: string; options: { day: st
 export const roundDateLine = (o: { day: string; part: string; letter: string }, loc = locale()) =>
   `${o.letter} ${shortDay(o.day, loc)} ${o.part === 'middag' ? t('agenda.afternoon').toLowerCase() : t('agenda.evening').toLowerCase()}`;
 
+/** "Graag vóór zo 27 dec." when the round has a deadline (optional, S43). */
+const beforeLine = (r: RoundLike, loc: string) => r.deadline ? t('prik.textBefore', { day: shortDay(r.deadline, loc) }) : '';
+
 /** The message for the group app: the question, the lettered dates, the
- *  deadline with the silence line, and the group link. */
+ *  deadline when there is one, the silence line (the group's rule: no
+ *  answer does not count) and the group link. */
 export function roundText(r: RoundLike, url: string, loc = locale()) {
   return [t('prik.textAsk', { title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
-    `${t('prik.textBefore', { day: shortDay(r.deadline, loc) })} ${t('prik.silence')}`, `${t('prik.textLink')} → ${url}`].join('\n');
+    [beforeLine(r, loc), t('prik.silence')].filter(Boolean).join(' '), `${t('prik.textLink')} → ${url}`].join('\n');
 }
 
 /** Uitslag voor de groepsapp: "Het wordt za 10 jan, middag. 5 van 6 kunnen." */
@@ -79,14 +83,16 @@ export function roundResult(o: { day: string; part: string }, can: number, of: n
   return `${t('prik.result', { when: `${shortDay(o.day, loc)}, ${part}` })} ${t('prik.resultCount', { n: can, of })}`;
 }
 
-/** A personal link's message for one member (a direct message). */
+/** A personal link's message for one member (a direct message): no silence
+ *  line, which reads cold when it is addressed to one person (S43). */
 export function personalText(r: RoundLike, name: string, url: string, loc = locale()) {
   return [t('prik.textPersonal', { name, title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
-    `${t('prik.textBefore', { day: shortDay(r.deadline, loc) })} ${t('prik.silence')}`, `${t('prik.textPersonalLink')} → ${url}`].join('\n');
+    beforeLine(r, loc), `${t('prik.textPersonalLink')} → ${url}`].filter(Boolean).join('\n');
 }
 
-/** Alleen tekst: no link; the replies come back by someone marking them. */
+/** Alleen tekst: no link; the replies come back by someone marking them.
+ *  To the whole band it keeps the silence line, to one name it does not. */
 export function plainText(r: RoundLike, name = '', loc = locale()) {
   return [name ? t('prik.textPersonal', { name, title: r.title }) : t('prik.textPlain', { title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
-    `${t('prik.textBefore', { day: shortDay(r.deadline, loc) })} ${t('prik.silence')}`, t('prik.textReply')].join('\n');
+    [beforeLine(r, loc), name ? '' : t('prik.silence')].filter(Boolean).join(' '), t('prik.textReply')].filter(Boolean).join('\n');
 }
