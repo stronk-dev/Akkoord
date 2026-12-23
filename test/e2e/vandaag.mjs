@@ -493,6 +493,46 @@ try {
     return location.pathname.endsWith('/setlijsten/${set}') && new URLSearchParams(location.search).get('event')==='${gig.id}' &&
       chart && new URL(chart.href).searchParams.get('event')==='${gig.id}' && new URL(chart.href).searchParams.get('set')==='${set}'`),
     'Straks carries the appointment into the set and its chart');
+  // S60: once the gig has begun Straks says since when and asks no Kom je? (nor Begin hier); after its
+  // window it leaves Straks for the next date. Pinned to the runner's clock both ways, on the same day.
+  const clock = sql(`SELECT strftime('%H:%M','now','localtime')`), today = sql(`SELECT date('now','localtime')`);
+  const begun = clock >= '01:00' ? sql(`SELECT strftime('%H:%M','now','localtime','-60 minutes')`) : null;
+  const over = clock >= '04:10' ? sql(`SELECT strftime('%H:%M','now','localtime','-245 minutes')`) : null;
+  const straksNow = () => B.ev(`const s=await (await fetch('/api/me/start')).json(),w=s.widgets.find(x=>x.id==='straks'),t=document.querySelector('#tStraks');
+    return {r:w?.r,ids:(w?.data?.next??[]).map(e=>e.id),waits:!!(w?.data?.next??[]).find(e=>e.id===${gig.id})?.waits,kop:s.summary?.text,
+      text:(t?.textContent??'').replace(/\\s+/g,' ').trim(),kom:!!t?.querySelector('#tKom[data-kom="${gig.id}"]'),ans:t?.querySelectorAll('[data-kom-ans][data-day="'+${JSON.stringify(today)}+'"]').length??0,
+      begin:[...document.querySelectorAll('#vToday [data-kind=begin_planner]')].length}`);
+  if (begun) {
+    check(sql(`SELECT count(*) FROM availability a JOIN members m ON m.id=a.member_id JOIN workspaces w ON w.id=m.workspace_id WHERE w.slug='de-wolven' AND m.display_name='Bram' AND a.day='${today}' AND a.part='avond'`) === '0', 'gig under way: Bram has not answered the gig (the date would ask him)');
+    sql(`UPDATE events SET start='${begun}' WHERE id=${gig.id}`);
+    await B.go('/'); await ready(B); await B.until(`return !!document.querySelector('#tStraks')`);
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await B.size(w, h); await sleep(300);
+      const s = await straksNow();
+      check(s.r === 0 && s.ids[0] === gig.id && s.waits === false && new RegExp('Bezig sinds ' + begun).test(s.text) && !s.kom && !s.ans && !s.begin && !/nog jouw antwoord/.test(s.text),
+        `gig under way: at ${w} Straks leads with Bezig sinds ${begun}, without Kom je? or Kan / Kan niet`, s);
+      check(new RegExp('^Sinds ' + begun + ' speel je met De Wolven').test(s.kop || ''), `gig under way: at ${w} the Kop says since when`, s.kop);
+      if (SHOTS) for (const dark of [false, true]) {
+        await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await B.ev(`scrollTo(0,0)`); await sleep(300);
+        await B.shot(`${SHOTS}/s60-straks-bezig-${w}-${dark ? 'dark' : 'light'}.png`);
+      }
+    }
+  }
+  if (over) {
+    sql(`UPDATE events SET start='${over}' WHERE id=${gig.id}`);
+    await B.go('/'); await ready(B); await B.until(`return !!document.querySelector('#tStraks')`);
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await B.size(w, h); await sleep(300);
+      const s = await straksNow();
+      check(!s.ids.includes(gig.id) && s.r !== 0 && !s.kom && !s.ans && !/Bezig/.test(s.text), `gig over: at ${w} the gig has left Straks for the next date`, s);
+      if (SHOTS) for (const dark of [false, true]) {
+        await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await B.ev(`scrollTo(0,0)`); await sleep(300);
+        await B.shot(`${SHOTS}/s60-straks-erna-${w}-${dark ? 'dark' : 'light'}.png`);
+      }
+    }
+  }
+  if (SHOTS) await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  if (!begun || !over) console.log(`S60: ${clock} on the runner, under way ${!!begun}, over ${!!over}`);
   await B.size(1280, 900);
   sql(`UPDATE events SET day='${DAY(2)}', start='21:30' WHERE id=${gig.id}`);
 

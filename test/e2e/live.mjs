@@ -101,32 +101,56 @@ try{
     const watch=`#tLive #tLiveWatch[href="/live/${id}"]`;
     // S58: the rehearsal's own appointment window (three hours before its
     // start until four after, UX §4af) must not push Nu live below the first
-    // screen. Pin the start both ways, so the check does not depend on the
-    // hour the runner happens to run at.
-    const inside=sql("SELECT strftime('%H:%M','now','localtime')");
-    const outside=sql("SELECT CASE WHEN strftime('%H:%M','now','localtime')>='04:10' THEN strftime('%H:%M','now','localtime','-245 minutes') ELSE strftime('%H:%M','now','localtime','+185 minutes') END");
-    for(const [when,start] of [['inside the window',inside],['outside the window',outside]]){
+    // screen. Pin the start each way, so the check does not depend on the
+    // hour the runner happens to run at. S60: before the start Straks asks
+    // Kom je? with Kan / Kan niet, in view under a Nu live tile only as tall
+    // as its content; once the rehearsal has begun it says since when and
+    // asks nothing; after its window it leaves Straks.
+    const clock=sql("SELECT strftime('%H:%M','now','localtime')");
+    const at=m=>sql(`SELECT strftime('%H:%M','now','localtime','${m} minutes')`);
+    const cases=[
+      ['before the start',clock<'23:00'?at(60):null],
+      ['under way',clock>='01:00'?at(-60):null],
+      ['outside the window',clock>='04:10'?at(-245):at(185)],
+    ];
+    const vdag=sql("SELECT date('now','localtime')");
+    for(const [when,start] of cases){
+      if(!start){console.log('skip '+when+' at '+clock);continue}
+      const inside=when!=='outside the window',key={'before the start':'before','under way':'underway'}[when]??'outside';
       sql(`UPDATE events SET start='${start}' WHERE id=${event}`);
       await b.go('/');
       const st=await b.ev(`const s=await (await fetch('/api/me/start')).json();return {appt:s.widgets.some(x=>x.id==='straks'&&x.r===0),first:s.widgets[0]?.id}`);
-      check(st.appt===when.startsWith('inside'),w+' rehearsal pinned '+when,st);
+      check(st.appt===inside,w+' rehearsal pinned '+when,st);
       check(st.first==='live',w+' Nu live leads Vandaag '+when,st);
       check(await visible(b,watch),w+' Vandaag shows Nu live with Kijken '+when);
       await b.ev(`document.documentElement.dataset.theme='${theme}'`);
-      await shot(b,'vandaag-nulive-'+when.split(' ')[0]+'-'+theme,w);
+      await shot(b,'vandaag-nulive-'+key+'-'+theme,w);
       if(process.env.E2E_SHOTS){
         const other=theme==='dark'?'light':'dark';
         await b.ev(`document.documentElement.dataset.theme='${other}'`);await sleep(200);
-        await shot(b,'vandaag-nulive-'+when.split(' ')[0]+'-'+other,w);
+        await shot(b,'vandaag-nulive-'+key+'-'+other,w);
         await b.ev(`document.documentElement.dataset.theme='${theme}'`);
       }
       const tileBox=await b.ev(`const t=document.querySelector('#tLive'),a=t.querySelector('#tLiveWatch'),r=a.getBoundingClientRect();
-        return {text:t.textContent.replace(/\\s+/g,' ').trim(),h:r.height,top:r.top,bottom:r.bottom,vh:innerHeight,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fit:document.documentElement.scrollWidth<=innerWidth+1}`);
+        return {text:t.textContent.replace(/\\s+/g,' ').trim(),h:r.height,top:r.top,bottom:r.bottom,vh:innerHeight,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fit:document.documentElement.scrollWidth<=innerWidth+1,tile:Math.round(t.getBoundingClientRect().height),need:Math.round(a.getBoundingClientRect().bottom-t.getBoundingClientRect().top)}`);
       check(/Nu live/.test(tileBox.text)&&/Avondband/.test(tileBox.text)&&/Begonnen/.test(tileBox.text)&&tileBox.h>=44&&tileBox.top>=0&&tileBox.bottom<=tileBox.vh&&tileBox.hit&&tileBox.fit,w+' Nu live is in view, its Kijken a full target, '+when,tileBox);
-      if(when.startsWith('inside')){
+      // S60: on a phone the tile ends about a padding under Kijken, no empty red below it.
+      if(w===390)check(tileBox.tile-tileBox.need<=40,w+' Nu live is as tall as its content '+when,tileBox);
+      if(inside){
         // Straks stays right under it.
         const order=await b.ev(`const ids=[...document.querySelectorAll('[data-w]')].filter(e=>e.offsetWidth).sort((x,y)=>{const a=x.getBoundingClientRect(),b=y.getBoundingClientRect();return a.top-b.top||a.left-b.left}).map(e=>e.dataset.w);return ids.slice(0,2).join(',')`);
         check(order==='live,straks',w+' Straks follows Nu live in its window',order);
+      }
+      const straks=await b.ev(`const t=document.querySelector('#tStraks');const ans=[...(t?.querySelectorAll('[data-kom-ans][data-day="${vdag}"]')??[])];
+        const fold=innerHeight-(innerWidth<701?70:0);
+        return {text:(t?.textContent??'').replace(/\\s+/g,' ').trim(),kom:!!t?.querySelector('#tKom[data-kom="${event}"]'),ans:ans.map(x=>{const r=x.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {a:x.dataset.komAns,top:Math.round(r.top),bottom:Math.round(r.bottom),fold,hit:x===h||x.contains(h)}})}`);
+      if(when==='before the start'){
+        check(straks.kom&&straks.ans.length===2&&straks.ans.every(x=>x.top>=0&&x.bottom<=x.fold&&x.hit),w+' before the start: Kom je? with Kan and Kan niet in view under Nu live',straks);
+      }else if(when==='under way'){
+        check(new RegExp('Bezig sinds '+start).test(straks.text)&&!straks.kom&&!straks.ans.length&&!/nog jouw antwoord/.test(straks.text),w+' under way: Straks says Bezig sinds '+start+' and asks no Kom je?',straks);
+      }else if(clock>='04:10'){
+        const nx=await b.ev(`const s=await (await fetch('/api/me/start')).json();return (s.widgets.find(x=>x.id==='straks')?.data?.next??[]).map(e=>e.id)`);
+        check(!nx.includes(event)&&!straks.kom&&!straks.ans.length&&!/Bezig/.test(straks.text),w+' after its window the rehearsal leaves Straks',{nx,straks});
       }
     }
     sql(`UPDATE events SET start=NULL WHERE id=${event}`);
