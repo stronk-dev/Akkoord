@@ -8,6 +8,7 @@
 // the brace and a marker at 390. A comment after a header ("[Couplet 1] rustig")
 // shows quietly after the name. The scat drops all of it (Go: internal/scat).
 import { page, check, finish, sleep } from './cdp.mjs';
+import { joined } from './labels.mjs';
 const [base, invite, second] = process.argv.slice(2);
 const p = await page(base);
 const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/kant-' + name + '.png') };
@@ -304,9 +305,20 @@ try {
       el.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}));
       await new Promise(f=>requestAnimationFrame(()=>f()));const o=(()=>{${over}})();if(o)out.push({line:el.textContent.slice(0,20),...o})}return out`);
     check(!hits.length, `S62 ${w}: a hover on any sheet line never puts "+ Kanttekening" over the open panel`, hits.slice(0, 3));
+    // S64: each history row reads as separate words, and the Versies /
+    // Geschiedenis pill keeps its distance from the first row.
+    const rows = async theme => {
+      const words = await p.ev(joined('#inspB ul.hist'));
+      check(!words.length, `S64 ${w} ${theme}: a history row's date, "(huidig)" and author never run into each other`, words);
+      const gap = await p.ev(`const s=document.querySelector('#inspB .seg'),r=document.querySelector('#inspB [data-r]');
+        return s&&r?Math.round(r.getBoundingClientRect().top-s.getBoundingClientRect().bottom):null`);
+      check(gap >= 8, `S64 ${w} ${theme}: at least 8 px between the Versies / Geschiedenis pill and the first row`, gap);
+    };
+    await rows('light');
     await shot('history-' + w);
     await p.ev("document.documentElement.dataset.theme='dark'"); await sleep(150);
     check(!(await p.ev(over)), `S62 ${w}: nothing over the panel in the dark theme either`);
+    await rows('dark');
     await shot('history-dark-' + w);
     await p.ev("document.documentElement.dataset.theme='light'");
     await p.ev("document.querySelector('#insp .ovClose')?.click()");
