@@ -164,6 +164,10 @@ try {
   check(/^Past bij je filter/.test(lst.h) && /Valt af door je filter/.test(lst.fold) && lst.rows.some(r => r === `${D(4)} avond: Geen drums: Jules kan niet`) && lst.rows.some(r => r === `${D(5)} avond: 2 van de 3 die je zoekt kunnen`), 'filter: the list shows what fits; the rest folds with its reason under Valt af door je filter', lst);
   // A day part that is off as a whole (S65): one line in the fold, not a row per day.
   check(!lst.rows.some(r => / middag:/.test(r)) && lst.off.join('|') === 'middag: Middagen staan uit in je filter', 'filter: the middagen fold into one line "Middagen staan uit in je filter", no row per day', lst.off);
+  // The line keeps its words when the offline badges repaint (S70): it was marked
+  // data-off, the offline badges' own marker, and a repaint emptied it.
+  const painted = await A.ev(`dispatchEvent(new Event('offline'));await new Promise(r=>setTimeout(r,150));const t=document.querySelector('#plList details[data-fold=faded] .plfoff')?.textContent.trim();dispatchEvent(new Event('online'));await new Promise(r=>setTimeout(r,150));return t??null`);
+  check(/^Middagen staan uit in je filter/.test(painted || ''), `filter: the middagen line keeps its words when the offline badges repaint ("${painted}")`, painted);
   // The fold's head counts what the member sees there (S70): the part that is off
   // by name, then the dates that drop out for a reason of their own.
   const head = lst.fold?.match(/Valt af door je filter\s*(.*)$/)?.[1] ?? '';
