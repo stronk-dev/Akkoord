@@ -40,6 +40,13 @@ const MAKE_WAV = `
 const pick = (sel) => `const dt=new DataTransfer();dt.items.add(window.__wav);const i=document.querySelector(${JSON.stringify(sel)});i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`;
 // The night key of a recording (the night page, /opnames/sessie/{key}; K27: the library has no session rows).
 const nightKeyOf = (r) => `n${r.day}_${r.part || ''}_${r.event || 0}`;
+// S54: Alles afspelen lives in the player's ⋯; the zoom is Ctrl+scroll (or a trackpad pinch) on the waveform.
+const playAll = async P => {
+  await P.click('.rtrans [data-a=pmore]');
+  await P.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(x=>x.textContent.includes('Alles afspelen'))`);
+  await P.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('Alles afspelen')).click()`);
+};
+const zoomIn = P => P.ev(`const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,deltaY:-70,clientX:r.left+r.width/2,clientY:r.top+r.height/2}))`);
 const post = (path, body) => `return (await fetch(${JSON.stringify(path)},{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(body)})})).json()`;
 
 try {
@@ -645,9 +652,9 @@ try {
   const short = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.state!=='uploading'&&r.short`, 30000);
   check(short && Math.abs(short.duration - expect) < 0.01 && short.cuts.length === skips.length, 'uploaded as the band\'s condensed version', short && { d: short.duration, cuts: short.cuts });
   check(await B.until(`return ${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
-  await B.ev(`document.getElementById('rAll').click()`);
-  check(await B.until(`return ['', '?v=proxy', '?v=rlow'].some(q=>${au}.src.endsWith('/recordings/${id}/audio'+q))`), '"Alles afspelen" plays the whole file again', await B.ev(`return ${au}.src`));
-  await B.ev(`document.getElementById('rAll').click()`);
+  await playAll(B);
+  check(await B.until(`return ['', '?v=proxy', '?v=rlow'].some(q=>${au}.src.endsWith('/recordings/${id}/audio'+q))`), '"Alles afspelen" (in the player\'s ⋯) plays the whole file again', await B.ev(`return ${au}.src`));
+  await playAll(B);
 
   // ----- the server's ffmpeg jobs (only when the server has ffmpeg) -----
   const caps = await B.ev(`return (await fetch('/api/recordings/caps')).json()`);
@@ -661,17 +668,16 @@ try {
     // Browser connection estimates vary with the load on the test host.
     await B.ev(`Object.defineProperty(navigator,'connection',{configurable:true,value:{effectiveType:'4g',downlink:10}})`);
     check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')||${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player prefers the light version', await B.ev(`return ${au}.src`));
-    await B.ev(`document.getElementById('rAll').click()`);
+    await playAll(B);
     check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'the proxy plays, on the same timeline', await B.ev(`return [${au}.src,${au}.duration]`));
-    await B.click('[data-a=norm][data-v="0"]');
-    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio')`), '"Origineel" plays the uploaded file');
+    check(!await B.ev(`return !!document.querySelector('[data-a=norm]')`), 'S54: no Genormaliseerd/Origineel toggle; listening follows the recording\'s own level');
     await B.ev(`navigator.connection.effectiveType='3g'`);
-    await B.click('[data-a=norm][data-v="1"]');
+    await playAll(B); await playAll(B);
     check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=rlow')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'a slow connection plays the small copy on the same timeline');
     await B.ev(`delete navigator.connection`);
-    await B.ev(`document.getElementById('rAll').click()`);
-    // zoomed in, the waveform asks for a finer level
-    for (let i = 0; i < 6; i++) await B.click('[data-a=zin]');
+    await playAll(B);
+    // zoomed in (Ctrl+scroll), the waveform asks for a finer level
+    for (let i = 0; i < 6; i++) await zoomIn(B);
     check(await B.until(`return performance.getEntriesByType('resource').some(e=>e.name.includes('/peaks?spp='))`), 'zoomed in: the waveform fetches server peaks');
     // server render of one chapter
     await B.click('[data-a=export]');
@@ -694,8 +700,9 @@ try {
 
   // ----- listening: Shift-drag to pan when zoomed in, a click seeks -----
   await A.go('/opnames/' + id);
-  await A.until(`return document.querySelector('[data-a=zin]')&&${au}.readyState>=1`, 8000);
-  for (let i = 0; i < 4; i++) await A.click('[data-a=zin]');
+  await A.until(`return document.getElementById('rCanvas')&&${au}.readyState>=1`, 8000);
+  check(await A.ev(`return !document.querySelector('[data-a=zin],[data-a=zout]')`), 'S54: no unlabelled − / + on the player');
+  for (let i = 0; i < 4; i++) await zoomIn(A);
   await A.ev(`${au}.currentTime=50`);
   const ptr = (type, x, shift = false) => `{const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:1,shiftKey:${shift},clientX:r.left+${x},clientY:r.top+90,button:0}))}`;
   await A.ev(`${ptr('pointerdown', 100, true)};${ptr('pointermove', 160)};${ptr('pointermove', 260)};${ptr('pointerup', 260)}`);

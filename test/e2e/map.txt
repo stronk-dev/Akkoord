@@ -2657,3 +2657,12 @@ web/src/app/bands.ts            songmenu
 web/src/app/recordings.ts       songmenu
 internal/store/songstatus.go    songmenu kiezen played
 internal/server/songs.go        songmenu
+
+# S54: Opnames for the member who comes to play a take (head, Per liedje, Toevoegen, the player's ⋯).
+test/e2e/opnameslean.mjs          SELF
+web/src/app/recsongs.ts           opnameslean
+web/src/app/reclib.ts             opnameslean
+web/src/app/recordings.ts         opnameslean
+web/src/app/tracks.ts             opnameslean
+web/src/app/recplayer.ts          opnameslean
+web/src/app/audioClick.ts         opnameslean

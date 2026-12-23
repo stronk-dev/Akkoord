@@ -3262,15 +3262,17 @@ to the conversation. They do not notify people who have yet to vote.
   the name and subtitle, no pills.
 - **Loose recordings and Sporen** (16 Dec 2026: members also upload takes made at home,
   a song's original, karaoke or instrumental tracks; docs/TRACKS.md).
-  - **What it is.** The upload form asks *Wat is het?*:
-    - *Sessie / repetitie / optreden*: today's flow with a night;
-    - *Thuisopname*: a take of ours, linked to a song, no night;
-    - *Origineel*, *Instrumentaal*, *Karaoke*;
-    - *Partij/stem*: each file gets its part; several files at once are one stem group.
-  - **Defaults.** *Opname toevoegen* and a planner day start as a session. The song's panel (and its
-    Sporen buttons) open `/opnames?nieuw={kind}&liedje={id}` with the song preset and the kind asked
-    (or preset). Audio files dropped on Opnames belong to the open night; with no night open, the form
-    asks what they are.
+  - **What it is.** The upload form starts as *Een avond* (S54, 23 Dec 2026: a member after the
+    rehearsal has one file and one intent), dated from the file and ready to upload at once. *Wat is
+    het?* shows only *Een avond* (with repetitie, optreden, jam, soundcheck to tick when wanted); the
+    rest waits under *Iets anders*:
+    - *Studio*, *Idee*, *Thuis* (a take of ours, linked to a song, no night), *Les*, *Origineel*;
+    - *Instrumentaal*, *Karaoke*;
+    - *Losse sporen*: each file gets its part; several files at once are one stem group.
+  - **Defaults.** *Opname toevoegen*, a planner day and audio files dropped on Opnames start as an
+    evening (the open night's, or the file's date). The song's panel (and its Sporen buttons) open
+    `/opnames?nieuw={kind}&liedje={id}` with the song preset and the kind preset; without a kind,
+    *Iets anders* is open and Uploaden waits for the choice.
   - **Eigen werk and rights.** A home take or a stem has the *Eigen werk* tick (on for a home take). An
     Origineel, Instrumentaal or Karaoke shows the rights note: it stays inside the band, like the
     lyrics.
@@ -3417,16 +3419,18 @@ to the conversation. They do not notify people who have yet to vote.
   Alt+PageUp/PageDown selects the previous/next segment, Tab moves between controls, S split, V merge, O skip, N new song, Delete remove, A hear the nearest cut,
   B band playback, M marker, R loop, J/K/L, +/−/0 zoom, F fit, Home/End, Ctrl/Cmd+Z and
   Shift+Ctrl/Cmd+Z, Esc. Right-click (or long-press) a segment for its actions.
-- **Listening.** Play/pause, previous/next chapter, speed 0.5–1.5× (pitch kept), *Alles afspelen*
-  (do not skip; also plays the full file instead of the band's condensed version),
-  *Genormaliseerd* / *Origineel* (the server's even-volume copy, or the upload; without ffmpeg
-  on the server, *Genormaliseerd* evens out the level in the browser). Zoom −/+ around the
-  playhead, Ctrl/Cmd+wheel or pinch at the pointer, down to a few seconds across the screen
-  (with the server's detailed waveform). When zoomed in, scroll to pan.
+- **Listening.** Play/pause, previous/next chapter, ±5 and ±15 s, speed 0.5–1.5× (pitch kept),
+  Toon en mix, volume, *Herhalen*, *Markering* and a comment on the bar. The bar's ⋯ (S54, 23 Dec
+  2026) holds what a member practising rarely needs: *Klik* (the click over the take) and
+  *Alles afspelen* (do not skip; also plays the full file instead of the band's condensed version;
+  only when the recording has skips or a condensed version). Listening always follows the
+  recording's own level (the editor's *Niveau*: the server's even-volume copy, or the browser's
+  normalising gain); the per-listener *Genormaliseerd* / *Origineel* toggle is gone. Ctrl/Cmd+wheel
+  or a trackpad pinch zooms at the pointer, down to a few seconds across the screen (with the
+  server's detailed waveform); the unlabelled −/+ buttons are gone. When zoomed in, scroll to pan.
   A tap seeks, dragging the playhead scrubs, and dragging a range repeats it. Keys: space, ←/→ ±5 s, Shift+←/→ chapter,
   `[`/`]` previous/next marker, C comment, M marker, R loop, J/K/L (back, stop, forward; press
-  L again for 1,5×, 2×, 3×). The level the band hears is the editor's *Niveau*; *Origineel* only
-  turns normalising off for you.
+  L again for 1,5×, 2×, 3×). The level the band hears is the editor's *Niveau*.
 - **Mini player.** Leaving the recording keeps it playing in a small bar (bottom right, above the
   tab bar on a phone, at the top when the play-along dock is open): title (back to the recording),
   chapter, time, ±5 s, play/pause, a chevron that opens *Nu speelt*, close. Along its bottom edge a
@@ -8622,9 +8626,9 @@ A recording is not always a rehearsal. A band hears a gig, a studio day, a phone
 
 **Where things are**
 
-- *Origin.* Every recording says what it is: avond (repetitie, optreden, jam, soundcheck), studio, idee, thuis, les or referentie (the original). Toevoegen asks "Wat is het?" first. Instrumentaal, karaoke and losse partijen sit under *Iets anders*. A take shares its source's origin. A les stays personal: the server refuses to share it with the band. *Master* is a flag a member sets from a take's ⋯ on something the band already hears.
-- *Opnames opens on Per liedje.* One search covers three scopes with visible totals and 20 groups per page. The first song page includes the first whole recording and the latest loose piece (both pieces when there are exactly two). Selecting a scope pages through all its matches. Search, scope and page travel in the library URL. Growth lines load near the viewport. The first shortcut is *Hele opnames* (J69, 20 Dec): the long recording of an evening, the source of its takes, each with *Opdelen* (not cut yet) or *Bewerken* (cut: fix a cut, split or join pieces) for its uploader and helpers, play, and *De avond*. What this member still has to cut comes first, then the newest. Search by name, uploader or month ("okt"). Then *Jams en losse stukken*: a jam, an idea, a home take, pieces that belong to no song. That is a fine end state, not a to-do (band leader's decision, 20 Dec 2026: a piece without a song can simply be a jam): a piece is named when it is cut (the chapter's title, "Jam in E"), keeps its evening (*De avond*), plays and shares like a take, and the search finds it by its name. *Bij een liedje* (pick the song) stays optional and, for a member's own idea, *Voorstellen*. Voorstellen makes the idea a Suggestie, puts the recording under it and opens a proposal in Overleg (Kiezen, step 1 of the loop). Nothing on Vandaag or in the Spoor asks to give a piece a song. Below, under *Per liedje*, each song is a row with its growth line: one mark per take over time, over a month axis (a baseline with a tick and a label per month, never hover-only). The shape is the origin (square optreden, diamond studio, ring idee or thuis, star referentie, tick les, dot avond). The size is the rating. A flag marks the master, a small dot marks what is new. One legend sits in sight next to *Per liedje*, naming only the shapes and markers on screen, plus "groter = beter beoordeeld"; the song's panel has the same axis and legend under its big line. A month in the search ("zomerregen okt") marks that month's dots and points at the best-rated one.
-- *Both themes.* Every colour on the page comes from the theme tokens (`--ink`, `--mut`, `--card`, `--line`, `--warn`, `--accent-text`, `--sup`). A song's marks use its hue in light and a lighter one in dark (`songInk`, `light-dark()`), the cover keeps the darker hue under white initials. Text reads at 4.5:1 and marks at 3:1 in both (the `recfind` browser test measures them). The song's state is a word with a small dot, never a filled pill.
+- *Origin.* Every recording says what it is: avond (repetitie, optreden, jam, soundcheck), studio, idee, thuis, les or referentie (the original). Toevoegen starts as *Een avond* (S54); studio, idee, thuis, les, referentie, instrumentaal, karaoke and losse partijen sit under *Iets anders*. A take shares its source's origin. A les stays personal: the server refuses to share it with the band. *Master* is a flag a member sets from a take's ⋯ on something the band already hears.
+- *Opnames opens on Per liedje.* One search covers three scopes with visible totals and 20 groups per page. *Per liedje* lists songs (S54, 23 Dec 2026): of the whole recordings only the member's own evening still to cut stays on top, as a to-do with *Opdelen*; the other whole recordings and the jams are under their own tabs, and a search in *Per liedje* also shows what it found there. Each song card leads with a play button in the song's colour that plays the band's newest take of it (never the original), 44 px; the rest of the card opens the song's takes. A song with only the original shows its initials instead. Selecting a scope pages through all its matches. Search, scope and page travel in the library URL. Growth lines load near the viewport. The first shortcut is *Hele opnames* (J69, 20 Dec): the long recording of an evening, the source of its takes, each with *Opdelen* (not cut yet) or *Bewerken* (cut: fix a cut, split or join pieces) for its uploader and helpers, play, and *De avond*. What this member still has to cut comes first, then the newest. Search by name, uploader or month ("okt"). Then *Jams en losse stukken*: a jam, an idea, a home take, pieces that belong to no song. That is a fine end state, not a to-do (band leader's decision, 20 Dec 2026: a piece without a song can simply be a jam): a piece is named when it is cut (the chapter's title, "Jam in E"), keeps its evening (*De avond*), plays and shares like a take, and the search finds it by its name. *Bij een liedje* (pick the song) stays optional and, for a member's own idea, *Voorstellen*. Voorstellen makes the idea a Suggestie, puts the recording under it and opens a proposal in Overleg (Kiezen, step 1 of the loop). Nothing on Vandaag or in the Spoor asks to give a piece a song. Each song card carries its growth line: one mark per take over time, over a month axis (a baseline with a tick and a label per month, never hover-only). The shape is the origin (square optreden, diamond studio, ring idee or thuis, star referentie, tick les, dot avond). The size is the rating. A flag marks the master, a small dot marks what is new. One legend sits in sight above the song cards, naming only the shapes and markers on screen, plus "groter = beter beoordeeld"; the song's panel has the same axis and legend under its big line. A month in the search ("zomerregen okt") marks that month's dots and points at the best-rated one.
+- *Both themes.* Every colour on the page comes from the theme tokens (`--ink`, `--mut`, `--card`, `--line`, `--warn`, `--accent-text`, `--sup`). A song's marks use its hue in light and a lighter one in dark (`songInk`, `light-dark()`), the card's play button keeps the darker hue under its white icon (or initials). Text reads at 4.5:1 and marks at 3:1 in both (the `recfind` browser test measures them). The song's state is a word with a small dot, never a filled pill.
 - *The song's panel* (`/opnames/liedje/{id}`) is the takes panel of the song page (Bronnen → Luisteren), built once (`songRecordings`). The full-size *De takenrol* above the list uses the same visible performances, in date order. The latest five fit a narrow panel. Width represents duration and height the existing band rating. An accent marks a gig, a star my favourite and a fermata the band reference. The comparison action selects that reference and the latest subsequent performance for A/B, even when the reference predates those five. A mark plays the chapter and offers *Spelen* or *Pauze*, *Meespelen* (the song page's play-along with that take), *Naar de herkomst* (the night page, the publisher's group highlighted and the take chosen) and *A/B*. Each take line has ⋯ with *Knip aanpassen*, Meespelen, Naar de herkomst and Als master.
 - *Knip aanpassen* opens the source zoomed in on that take, with the neighbouring takes as limits. It has two big grips (30 × 56 px, or 24 × 46 px with a mouse), ±1 s per edge, *Naar stilte*, *Overgang* (play two seconds around an edge) and *Klaar*. Klaar moves only that chapter's edges in the source, as a new source revision, and republishes only that take. Its id, conversation, ratings and favourites stay, and timed comments move with the start. Only the uploader cuts. Anyone else is told whom to ask and can leave them a comment.
 - *No second tab.* Opnames is per song only (band leader's decision, 20 Dec 2026). The past evenings, recorded or not, are in Agenda → Geweest (§4au); `?tab=momenten` lands there.
