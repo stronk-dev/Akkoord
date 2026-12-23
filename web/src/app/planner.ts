@@ -80,6 +80,12 @@ let month = isoLocal(new Date()).slice(0, 7);
 let week = '';
 /** Week: the bandmate a lid fills in for (G23, I21 path 3); 0 = myself. */
 let forWho = 0;
+// The week, simplified on what is already filled in (S43): day parts answered
+// while this week is open stay where they were (kept), and an answered line
+// whose Wijzigen was tapped shows its buttons in place (changing). Both
+// reset when the week, the person or the page changes.
+const weekKept = new Set<string>(), weekChanging = new Set<string>();
+const resetWeekView = () => { weekKept.clear(); weekChanging.clear() };
 const empty = (): Plan => ({ members: [], required: [], lineup: [], lineup_set: false, availability: [], events: [], feed: false, last_seen: 0, changes: [], stale_days: 42, now: Date.now(), my_stale: 0, my_confirmed: 0 });
 let plan: Plan = empty();
 const answers = new Map<string, Answer>(); // "member day part"
@@ -190,7 +196,22 @@ const CSS = `
 .plwvia{color:var(--mut);display:inline-flex;align-items:center;gap:4px}.plwvia .ic{width:13px;height:13px}
 .plwopen{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0;color:var(--mut)}
 .plwopen button{min-height:36px}
-@media (max-width:700px){.plwforhint{display:none}.plwk{gap:6px}.plwd{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 10px}.plwdn{flex-direction:row;align-items:baseline;gap:6px;min-height:36px}}
+/* S43: open and asked day parts first and marked; answered ones quiet, one line each. */
+.plwd.todo{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--action) 70%,var(--line))}
+.plwd.todo.today{box-shadow:inset 3px 0 0 var(--action)}
+.plwqh{margin:14px 2px 6px;color:var(--mut);font-weight:600;font-size:13px}
+.plwnone{display:flex;align-items:center;gap:6px;margin:4px 2px 0;color:var(--mut)}.plwnone .ic{color:var(--ok)}
+.plwq{gap:4px}.plwq .plwd{padding:4px 12px;background:transparent;align-items:center}
+.plwql{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;min-width:0}
+.plwql .plwpn{font-weight:600;color:var(--mut)}.plwql .plwmine{display:inline-flex;align-items:center;gap:4px}.plwql .plwmine .ic{width:15px;height:15px}
+.plwql.a-kan .plwmine .ic{color:var(--ok)}.plwql.a-misschien .plwmine .ic{color:var(--maybe)}.plwql.a-niet .plwmine .ic{color:var(--accent-text)}
+.plwql .plwchg{margin-inline-start:auto;min-height:40px}.plwql .plwopen{flex-basis:100%}
+.plheadmore{display:none}.plheadmore.stale{position:relative}.plheadmore.stale::after{content:'';position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--action)}
+@media (max-width:700px){.plwforhint{display:none}.plwk{gap:6px}.plwd{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 10px}.plwdn{flex-direction:row;align-items:baseline;gap:6px;min-height:36px}
+  .plwq .plwd{grid-template-columns:76px minmax(0,1fr);gap:0 8px;padding:2px 10px}.plwq .plwd>.plwdn{grid-row:span 2;flex-direction:column;align-items:flex-start;gap:0;align-self:center}.plwq .plwd>.plwp{grid-column:2}
+  #plHead .plnav .plconf :is([data-a=range],[data-a=confirmAll]){display:none}
+  #plHead .plnav .plconf{flex:1 1 auto;flex-basis:auto;justify-content:flex-end}
+  #plHead .plnav .plconf .plheadmore{display:inline-flex;flex:none;justify-content:center;padding:0 10px}}
 .plweekly summary,.plform label.plrepeat{min-height:44px;cursor:pointer;line-height:1.55;padding-block:10px}
 .plweekly .seg button{min-height:44px;min-width:0;white-space:normal;padding-inline:6px}
 .plform label.plrepeat{display:flex;gap:8px;align-items:center;padding:0}
@@ -325,6 +346,11 @@ async function load(visit = false) {
 // ---------- bar badge: the day parts that still need my answer (tiers.ts askBadge) ----------
 function refreshBadge() { void askBadge() }
 
+function openRange() {
+  openAvailabilityRange(month === today().slice(0, 7) ? today() : month + '-01', me(), async () => {
+    await load(); drawAll(); void askBadge(); void refreshTalk();
+  });
+}
 async function confirmMine(monthOnly: boolean) {
   const r = await api<{ confirmed: number }>('POST', '/api/planner/confirm', { today: today(), month: monthOnly ? month : '' });
   if (!r.ok) { toast(tr('agenda.confirmFailed'), 5000, 'shake'); return }
@@ -389,7 +415,7 @@ function drawHead() {
   withAgendaTabs($('plHead'), agendaTabs(week ? 'week' : 'maand'), `
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
-      <div class="plconf">${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
+      <div class="plconf">${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm plheadmore${plan.my_stale ? ' stale' : ''}" data-a="headmore" data-tour="meerdere-dagen" aria-haspopup="menu" aria-label="${esc(tr('firstday.more'))}">${icon('dots')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span></div>
       <span class="sp"></span>
       <button data-a="prev" aria-label="${esc(prev)}" data-tip="${esc(prev)}">${icon('left')}</button>
@@ -543,51 +569,79 @@ function drawGrid() {
   if (back) $('plGrid').querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
 }
 // ---------- the week view (G23) ----------
-/** Seven days, Monday first; per day part the appointment, how the answers
- *  stand and my answer as three labelled buttons (the Kom je? buttons). The
- *  date opens the day sheet. A past day shows my answer as a word. */
+/** Seven days, Monday first, simplified on what is already filled in
+ *  (S43): first the day parts that still need an answer (asked ones marked),
+ *  each with the appointment, how the answers stand and three labelled
+ *  buttons; then, quiet, one line per answered day part with the answer and
+ *  Wijzigen. The date opens the day sheet. A past day shows the answer as a word. */
 function drawWeek() {
   const g = $('plGrid'), t = today();
-  const had = document.activeElement?.closest<HTMLElement>('#plGrid [data-ans], #plGrid [data-a=day]');
-  const back = had ? `.plwd[data-day="${had.closest<HTMLElement>('[data-day]')!.dataset.day}"] ${had.dataset.ans !== undefined ? `[data-part="${had.closest<HTMLElement>('[data-part]')!.dataset.part}"] [data-ans="${had.dataset.ans}"]` : '[data-a=day]'}` : '';
+  const had = document.activeElement?.closest<HTMLElement>('#plGrid [data-ans], #plGrid [data-a=day], #plGrid [data-a=change]');
+  const hadDay = had?.closest<HTMLElement>('[data-day]')?.dataset.day, hadPart = had?.closest<HTMLElement>('[data-part]')?.dataset.part;
+  const back = had && hadDay ? (had.dataset.ans !== undefined ? `.plwd[data-day="${hadDay}"] [data-part="${hadPart}"] [data-ans="${had.dataset.ans}"]` : had.dataset.a === 'change' ? `.plwd[data-day="${hadDay}"] [data-part="${hadPart}"] [data-ans]` : `.plwd[data-day="${hadDay}"] [data-a=day]`) : '';
   const who = forWho ? plan.members.find(m => m.id === forWho) : undefined;
   if (forWho && !who) forWho = 0;
   const others = tier() === 'lid' ? plan.members.filter(m => m.id !== me() && m.tier !== 'aanhang') : [];
   const strip = who
     ? `<div class="plwfor on" role="status"><span>${icon('people')} ${esc(tr('agenda.fillingFor', { name: who.name }))}</span><button type="button" class="sm pri" data-a="forme">${icon('check')} ${tr('agenda.fillDone')}</button></div>`
     : others.length ? `<div class="plwfor"><label class="small">${tr('agenda.fillForLabel')} <select data-a="forwho"><option value="0">${tr('agenda.fillMe')}</option>${others.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><span class="small plwforhint">${esc(tr('avfor.hint'))}</span></div>` : '';
-  g.innerHTML = `${strip}<ol class="plwk${who ? ' forwho' : ''}" aria-label="${esc(weekTitle(week))}">${weekDays(week).map(d => `<li class="plwd${d === t ? ' today' : ''}${d < t ? ' past' : ''}${d === openDay ? ' sel' : ''}" data-day="${d}">
+  const subject = forWho || me(), days = weekDays(week);
+  const todo = (d: string, p: Part) => d >= t && (weekKept.has(key(subject, d, p)) || !answers.has(key(subject, d, p)));
+  const card = (d: string, ps: Part[], quiet: boolean) => `<li class="plwd${quiet ? ' quiet' : ' todo'}${d === t ? ' today' : ''}${d < t ? ' past' : ''}${d === openDay ? ' sel' : ''}" data-day="${d}">
     <button type="button" class="plwdn" data-a="day" aria-label="${esc(fmtDay(d))}: ${esc(tr('firstday.details'))}"><b>${esc(fmtDay(d, { weekday: 'short' }).replace('.', ''))}</b> <span>${esc(fmtDay(d, { day: 'numeric', month: 'short' }))}</span>${d === t ? ` <span class="plwtoday">${tr('agenda.today')}</span>` : ''}</button>
-    ${PARTS.map(p => weekPart(d, p, d < t)).join('')}</li>`).join('')}</ol>`;
+    ${ps.map(p => quiet ? weekQuiet(d, p, d < t) : weekPart(d, p, false)).join('')}</li>`;
+  const open = days.filter(d => PARTS.some(p => todo(d, p))), done = days.filter(d => PARTS.some(p => !todo(d, p)));
+  g.innerHTML = `${strip}${open.length
+    ? `<ol class="plwk plwtodo${who ? ' forwho' : ''}" aria-label="${esc(`${weekTitle(week)} · ${tr('agenda.weekOpen')}`)}">${open.map(d => card(d, PARTS.filter(p => todo(d, p)), false)).join('')}</ol>`
+    : `<p class="plwnone small">${icon('check')} ${esc(who ? tr('agenda.weekAllFor', { name: who.name }) : tr('agenda.weekAll'))}</p>`}${done.length
+    ? `<h3 class="plwqh small">${tr('agenda.weekDone')}</h3><ul class="plwk plwq${who ? ' forwho' : ''}" aria-label="${esc(`${weekTitle(week)} · ${tr('agenda.weekDone')}`)}">${done.map(d => card(d, PARTS.filter(p => !todo(d, p)), true)).join('')}</ul>` : ''}`;
   markRecordingDays(g);
   drawAsk(); drawConfirm();
   if (back) g.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
 }
+/** The appointment on a day part as a badge: kind, start, state. */
+function weekBadge(d: string, p: Part) {
+  const evs = eventsOf(d, p), ev = evs[0];
+  return ev ? `<span class="evb lg ev-${ev.kind} st-${ev.state}">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ' ' + esc(ev.start) : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : '';
+}
+/** Who has not answered, on a part with an appointment; a lid's name button fills in for them. */
+function weekOpenNames(d: string, p: Part, past: boolean) {
+  const open = !!liveEvent(d, p) && !past && !forWho ? (cov(d, p).by.geen as PMember[]).filter(m => m.id !== me()) : [];
+  return open.length ? `<p class="plwopen small"><span>${tr('agenda.noAnswerYet')}</span> ${open.map(m => tier() === 'lid' ? `<button type="button" class="sm" data-forwho="${m.id}" aria-label="${esc(tr('avfor.fillFor', { name: m.name }))}">${esc(m.name)}</button>` : `<span>${esc(m.name)}</span>`).join(' ')}</p>` : '';
+}
 function weekPart(d: string, p: Part, past: boolean) {
   const subject = forWho || me(), k = key(subject, d, p), who = plan.members.find(m => m.id === subject);
-  const c = cov(d, p), mine = answers.get(k), evs = eventsOf(d, p), ev = evs[0];
+  const c = cov(d, p), mine = answers.get(k), ev = eventsOf(d, p)[0];
   const isAuto = !!autos.get(k)?.auto, counted = c.can > 0 || c.maybe > 0 || c.no > 0;
   const live = !!liveEvent(d, p) && !past, member = plan.members.some(m => m.id === me());
-  // Who has not answered, on a part with an appointment; a lid's name button fills in for them.
-  const open = live && !forWho ? (c.by.geen as PMember[]).filter(m => m.id !== me()) : [];
   const asks = live && !forWho && member && !answers.has(key(me(), d, p));
   const via = vias.get(k);
   const own = !!forWho && !past && !mayAnswerFor(forWho, d, p);
-  const evb = ev ? `<span class="evb lg ev-${ev.kind} st-${ev.state}">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ' ' + esc(ev.start) : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : '';
   const answer = past || own
     ? `<span class="plwmine small">${own && mine ? `${esc(tr('agenda.ownAnswer', { name: who?.name ?? '' }))} ` : ''}${mine ? `${icon(ANSWER_IC[mine])} ${esc(answerLabels()[mine])}` : ''}</span>`
     : `<div class="plkans plwans" role="group" aria-label="${esc(`${fmtDay(d)}, ${tr('firstday.yourReply', { part: partName(p).toLowerCase() })}`)}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}${mine === a && isAuto ? ' auto' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>`;
-  return `<div class="plwp${c.green ? ' ok' : ''}${asks ? ' asks' : ''}" data-part="${p}"><div class="plwh"><span class="plwpn">${esc(parts()[p])}</span>${evb}${counted || ev ? `<span class="plwc small">${esc(decideCounts(c))}</span>` : ''}</div>${asks ? `<span class="plwask small">${icon('open')} ${tr('agenda.yourAnswerAsked')}</span>` : ''}${answer}${via && mine ? `<span class="plwvia small">${icon('people')} ${esc(tr('avfor.via', { name: via }))}</span>` : ''}${open.length ? `<p class="plwopen small"><span>${tr('agenda.noAnswerYet')}</span> ${open.map(m => tier() === 'lid' ? `<button type="button" class="sm" data-forwho="${m.id}" aria-label="${esc(tr('avfor.fillFor', { name: m.name }))}">${esc(m.name)}</button>` : `<span>${esc(m.name)}</span>`).join(' ')}</p>` : ''}</div>`;
+  return `<div class="plwp${c.green ? ' ok' : ''}${asks ? ' asks' : ''}" data-part="${p}"><div class="plwh"><span class="plwpn">${esc(parts()[p])}</span>${weekBadge(d, p)}${counted || ev ? `<span class="plwc small">${esc(decideCounts(c))}</span>` : ''}</div>${asks ? `<span class="plwask small">${icon('open')} ${tr('agenda.yourAnswerAsked')}</span>` : ''}${answer}${via && mine ? `<span class="plwvia small">${icon('people')} ${esc(tr('avfor.via', { name: via }))}</span>` : ''}${weekOpenNames(d, p, past)}</div>`;
+}
+/** An answered day part, quiet (S43): one line with the part, the
+ *  appointment, the answer and Wijzigen (which shows the three buttons in
+ *  place). Someone's own word, when filling in for them, has no Wijzigen. */
+function weekQuiet(d: string, p: Part, past: boolean) {
+  const subject = forWho || me(), k = key(subject, d, p), who = plan.members.find(m => m.id === subject);
+  const own = !!forWho && !past && !mayAnswerFor(forWho, d, p);
+  if (!past && !own && weekChanging.has(k)) return weekPart(d, p, false);
+  const mine = answers.get(k), via = vias.get(k);
+  const word = mine ? `${icon(ANSWER_IC[mine])} ${esc(answerLabels()[mine])}` : esc(tr('firstday.openAns'));
+  return `<div class="plwp plwql${own ? ' own' : ''}${mine ? ` a-${mine}` : ''}" data-part="${p}"><span class="plwpn">${esc(parts()[p])}</span>${weekBadge(d, p)}<span class="plwmine">${own ? `${esc(tr('agenda.ownAnswer', { name: who?.name ?? '' }))} ` : ''}${word}</span>${via && mine ? `<span class="plwvia small">${icon('people')} ${esc(tr('avfor.via', { name: via }))}</span>` : ''}${!past && !own ? `<button type="button" class="sm plwchg" data-a="change" aria-label="${esc(`${fmtDay(d)}, ${partName(p).toLowerCase()}: ${tr('agenda.change')}`)}">${tr('agenda.change')}</button>` : ''}${weekOpenNames(d, p, past)}</div>`;
 }
 /** Fill in the week for a bandmate (id) or for myself (0); the strip on top says whose week it is. */
 function setForWho(id: number) {
-  forWho = id; drawWeek();
+  forWho = id; resetWeekView(); drawWeek();
   const g = $('plGrid');
   if (id) { g.querySelector<HTMLElement>('.plwfor [data-a=forme]')?.focus({ preventScroll: true }); g.querySelector('.plwfor')?.scrollIntoView({ block: 'nearest' }) }
   else g.querySelector<HTMLElement>('.plwfor select')?.focus({ preventScroll: true });
 }
 function goWeek(mon: string) {
-  week = mon; month = mon.slice(0, 7);
+  week = mon; month = mon.slice(0, 7); resetWeekView();
   history.pushState(null, '', `/planner/week/${mon}`);
   closeInspector();
   drawAll();
@@ -1241,7 +1295,7 @@ function drawAll() {
 }
 
 export async function showPlanner(m: string | null, following?:()=>boolean, wk?: string | null) {
-  personalRound = null; forWho = 0;
+  personalRound = null; forWho = 0; resetWeekView();
   if (wk !== undefined) {
     // The week view (/planner/week[/YYYY-MM-DD]): this week unless the route names a day.
     const mon = parseWeek(wk) ?? mondayOf(today());
@@ -1340,9 +1394,12 @@ export function initPlanner() {
     if (a === 'today') { if (week) goWeek(mondayOf(today())); else go(isoLocal(new Date()).slice(0, 7)) }
     if (a === 'seen') { e.preventDefault(); unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
     if (a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
-    if (a === 'range') openAvailabilityRange(month === today().slice(0, 7) ? today() : month + '-01', me(), async () => {
-      await load(); drawAll(); void askBadge(); void refreshTalk();
-    });
+    if (a === 'range') openRange();
+    // A phone keeps the first date near the top (S43): Meerdere dagen and Alles klopt nog with its bevestigd line behind ⋯.
+    if (a === 'headmore') menu(t.closest<HTMLElement>('[data-a]')!, [
+      { label: tr('firstday.range'), icon: 'calendar', run: openRange },
+      { label: tr('agenda.stillAll'), icon: 'check', dot: !!plan.my_stale, hint: plan.my_confirmed ? tr('agenda.stillFresh', { when: ago(nowMs() - plan.my_confirmed * 1000) }) : tr('firstday.never'), run: () => void confirmMine(false) },
+    ], tr('firstday.more'), 'end', { sheet: true });
     if (a === 'profile') openProfile();
     if (a === 'prik') void openPrik(month, () => { void load().then(drawAll) });
     const ce = t.closest<HTMLElement>('[data-confirm-ev]')?.dataset.confirmEv;
@@ -1361,9 +1418,21 @@ export function initPlanner() {
     if (t.closest('#plGrid [data-a=forme]')) { setForWho(0); return }
     if (!day) return;
     // The week view: an answer is one of three labelled buttons, with Ongedaan maken.
+    const ch = t.closest<HTMLElement>('[data-a=change]');
+    if (ch) {
+      // Wijzigen: the three buttons in place, focus on the current answer.
+      const p = ch.closest<HTMLElement>('[data-part]')!.dataset.part as Part;
+      weekChanging.add(key(forWho || me(), day, p));
+      drawWeek();
+      const at = `.plwq .plwd[data-day="${day}"] [data-part="${p}"]`;
+      ($('plGrid').querySelector<HTMLElement>(`${at} [data-ans].on`) ?? $('plGrid').querySelector<HTMLElement>(`${at} [data-ans]`))?.focus({ preventScroll: true });
+      return;
+    }
     const wa = t.closest<HTMLElement>('.plwans [data-ans]');
     if (wa) {
       const p = wa.closest<HTMLElement>('[data-part]')!.dataset.part as Part, a = wa.dataset.ans as Answer;
+      // What was open stays where it is while this week is open: no row jumps away under the finger.
+      if (wa.closest('.plwtodo')) weekKept.add(key(forWho || me(), day, p));
       const m = forWho ? plan.members.find(x => x.id === forWho) : undefined, now = answers.get(key(forWho || me(), day, p)) === a ? undefined : a;
       if (m) void answerFor(day, p, m, now); else void answerUndo(day, [p], now);
       return;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prikDates, defaultDeadline, roundTitle, ranking, answeredRows } from './prikpure.ts';
+import { prikDates, roundTitle, ranking, answeredRows } from './prikpure.ts';
 import type { Answer, Part } from './quorum.ts';
 
 const members = [{ id: 1, roles: ['zang'] }, { id: 2, roles: ['drums'] }, { id: 3, roles: ['bas'] }];
@@ -25,13 +25,6 @@ test('day parts, at least X can, and these roles can filter over the planner ans
 test('a day part that already has an appointment and days before today are not asked', () => {
   const r = prikDates(base, members, answerOf, (d, p) => d === '2027-01-09' && p === 'middag', '2027-01-09');
   assert.deepEqual(r.map(x => `${x.day} ${x.part}`), ['2027-01-09 avond', '2027-01-10 middag', '2027-01-10 avond']);
-});
-
-test('the deadline: three days, or the day before the first date, never before today', () => {
-  assert.equal(defaultDeadline('2026-12-23'), '2026-12-26');
-  assert.equal(defaultDeadline('2026-12-23', '2027-01-10'), '2026-12-26');
-  assert.equal(defaultDeadline('2026-12-23', '2026-12-25'), '2026-12-24');
-  assert.equal(defaultDeadline('2026-12-23', '2026-12-23'), '2026-12-23');
 });
 
 test('the title names the kind and the month(s)', () => {

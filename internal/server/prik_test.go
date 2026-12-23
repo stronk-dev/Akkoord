@@ -50,10 +50,12 @@ type roundJSON struct {
 }
 
 // The whole round: a lid shares a subset of dates; the link opens the grid
-// without sign-in and shows only first names and those dates; anyone fills
-// in anyone's row with the planner's own statuses, marked who did it; an own
-// answer asks first; GET writes nothing; the deadline closes it; Kiezen ends
-// the link; another band's round is not found.
+// without sign-in and shows only first names and those dates; a tap answers
+// at once (no name question in front of the passive member, S43), marked
+// door … only when a signed-in lid fills in someone else's row and via de
+// groepslink otherwise; an own answer asks first; GET writes nothing; the
+// deadline closes it; Kiezen ends the link; there is no Nieuwe link; another
+// band's round is not found.
 func TestDateRoundGroupLink(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
@@ -98,7 +100,10 @@ func TestDateRoundGroupLink(t *testing.T) {
 			t.Fatalf("the link page shows %q", bad)
 		}
 	}
-	for _, good := range []string{"Repetitie januari", "Oefenhok Noord", "19:30", ">Jo<", ">Pim<", ">Noor<", "0 van 3 ingevuld", "Geen antwoord telt niet mee.", `og:title" content="Datum prikken · Akkoord"`} {
+	if strings.Contains(page, "Wie vult er in?") || strings.Contains(page, `name="wie"`) {
+		t.Fatal("the link page still asks who fills in")
+	}
+	for _, good := range []string{"Repetitie januari", ">Jo<", ">Pim<", ">Noor<", "0 van 3 ingevuld", "Geen antwoord telt niet mee.", `og:title" content="Datum prikken · Akkoord"`} {
 		if !strings.Contains(page, good) {
 			t.Fatalf("the link page lacks %q", good)
 		}
@@ -113,35 +118,37 @@ func TestDateRoundGroupLink(t *testing.T) {
 		t.Fatal("a GET of the group link wrote")
 	}
 
-	// A tap without saying who: the question first, nothing stored.
-	code, loc, _ := prikForm(t, anon, r.Link, url.Values{"cel": {pimS + ":" + optA + ":kan"}}, false)
-	if code != 303 || !strings.Contains(loc, "?wie=") || count() != before {
-		t.Fatalf("tap without who: %d %q", code, loc)
-	}
-	// "Noor" fills in Pim's A: kan, door Noor.
-	code, loc, _ = prikForm(t, anon, r.Link, url.Values{"wie": {noorS}, "cel": {pimS + ":" + optA + ":kan"}}, false)
+	// A signed-out tap answers at once for that row's person: via de groepslink.
+	code, loc, _ := prikForm(t, anon, r.Link, url.Values{"cel": {joS + ":" + optB + ":niet"}}, false)
 	if code != 303 || loc != r.Link {
 		t.Fatalf("tap: %d %q", code, loc)
 	}
 	var ans string
 	var by int64
+	st.DB.QueryRow(`SELECT answer, coalesce(answered_by, 0) FROM availability WHERE member_id = ? AND day = ? AND part = 'avond'`, joID, b).Scan(&ans, &by)
+	if ans != "niet" || by != -1 {
+		t.Fatalf("Jo B = %q by %d", ans, by)
+	}
+	_, _, page = prikGet(t, anon, r.Link)
+	if !strings.Contains(page, "via de groepslink") {
+		t.Fatal("the grid lacks via de groepslink")
+	}
+	// Noor, signed in, fills in Pim's A: kan, door Noor (known to be someone else).
+	code, loc, _ = prikForm(t, noor, r.Link, url.Values{"cel": {pimS + ":" + optA + ":kan"}}, false)
+	if code != 303 || loc != r.Link {
+		t.Fatalf("tap: %d %q", code, loc)
+	}
 	st.DB.QueryRow(`SELECT answer, coalesce(answered_by, 0) FROM availability WHERE member_id = ? AND day = ? AND part = 'middag'`, pimID, a).Scan(&ans, &by)
 	if ans != "kan" || by != noorID {
 		t.Fatalf("Pim A = %q by %d", ans, by)
 	}
 	// The planner's own cycle: the next tap value on that cell is misschien.
 	_, _, page = prikGet(t, anon, r.Link)
-	if !strings.Contains(page, `value="`+pimS+":"+optA+`:misschien"`) || !strings.Contains(page, "door Noor") || !strings.Contains(page, "Je vult in als Noor.") {
-		t.Fatal("the grid lacks the cycle, the mark or who fills in")
+	if !strings.Contains(page, `value="`+pimS+":"+optA+`:misschien"`) || !strings.Contains(page, "door Noor") {
+		t.Fatal("the grid lacks the cycle or the mark")
 	}
-	// Someone without a name: via the link (-1). Noor's own B: kan niet, filled by the device that says Noor: her own.
-	other := newClient(t, ts.URL)
-	prikForm(t, other, r.Link, url.Values{"wie": {"0"}, "cel": {joS + ":" + optB + ":niet"}}, false)
-	st.DB.QueryRow(`SELECT answer, coalesce(answered_by, 0) FROM availability WHERE member_id = ? AND day = ? AND part = 'avond'`, joID, b).Scan(&ans, &by)
-	if ans != "niet" || by != -1 {
-		t.Fatalf("Jo B = %q by %d", ans, by)
-	}
-	prikForm(t, anon, r.Link, url.Values{"cel": {noorS + ":" + optB + ":niet"}}, false)
+	// Noor's own B, from her signed-in phone: her own.
+	prikForm(t, noor, r.Link, url.Values{"cel": {noorS + ":" + optB + ":niet"}}, false)
 	st.DB.QueryRow(`SELECT answer, coalesce(answered_by, 0) FROM availability WHERE member_id = ? AND day = ? AND part = 'avond'`, noorID, b).Scan(&ans, &by)
 	if ans != "niet" || by != 0 {
 		t.Fatalf("Noor B = %q by %d (own)", ans, by)
@@ -169,7 +176,7 @@ func TestDateRoundGroupLink(t *testing.T) {
 	if ans != "kan" || by != 0 {
 		t.Fatalf("Pim B = %q by %d (own)", ans, by)
 	}
-	// Overwriting Pim's own answer asks once; Toch wijzigen writes it, door Noor.
+	// Overwriting Pim's own answer asks once; Toch wijzigen writes it, via de groepslink.
 	before = count()
 	code, loc, _ = prikForm(t, anon, r.Link, url.Values{"cel": {pimS + ":" + optB + ":misschien"}}, false)
 	if code != 303 || !strings.Contains(loc, "?bevestig=") || count() != before {
@@ -184,7 +191,7 @@ func TestDateRoundGroupLink(t *testing.T) {
 		t.Fatalf("script tap: %d", code)
 	}
 	st.DB.QueryRow(`SELECT answer, coalesce(answered_by, 0) FROM availability WHERE member_id = ? AND day = ? AND part = 'avond'`, pimID, b).Scan(&ans, &by)
-	if ans != "misschien" || by != noorID {
+	if ans != "misschien" || by != -1 {
 		t.Fatalf("Pim B = %q by %d", ans, by)
 	}
 	// In the app: the same grid; silence is no cell (never counted).
@@ -222,14 +229,13 @@ func TestDateRoundGroupLink(t *testing.T) {
 		t.Fatal("a member of another band gets a row")
 	}
 
-	// Nieuwe link: the old one dies.
-	var nl struct{ Link string }
-	want(t, jo.do("POST", "/api/planner/rounds/"+strconv.FormatInt(r.ID, 10)+"/link", nil, &nl), 200)
-	if code, _, _ := prikGet(t, anon, r.Link); code != 404 {
-		t.Fatalf("old link = %d", code)
+	// No Nieuwe link (S43: a trust control nobody needs); the link stays.
+	if res := jo.do("POST", "/api/planner/rounds/"+strconv.FormatInt(r.ID, 10)+"/link", nil, nil); res == 200 {
+		t.Fatal("Nieuwe link still answers")
 	}
+	nl := struct{ Link string }{r.Link}
 	if code, _, _ := prikGet(t, anon, nl.Link); code != 200 {
-		t.Fatalf("new link = %d", code)
+		t.Fatalf("link = %d", code)
 	}
 
 	// The deadline passed: read-only, a tap changes nothing.
@@ -271,7 +277,7 @@ func TestDateRoundCrossSite(t *testing.T) {
 	jo := joined(t, ts, st, ws, "Jo")
 	var r roundJSON
 	want(t, jo.do("POST", "/api/planner/rounds", map[string]any{"deadline": dayAhead(3), "options": []map[string]string{{"day": dayAhead(5), "part": "avond"}}}, &r), 201)
-	req, _ := http.NewRequest("POST", ts.URL+r.Link, strings.NewReader(url.Values{"wie": {"0"}, "cel": {strconv.FormatInt(meID(jo), 10) + ":" + strconv.FormatInt(r.Options[0].ID, 10) + ":kan"}}.Encode()))
+	req, _ := http.NewRequest("POST", ts.URL+r.Link, strings.NewReader(url.Values{"cel": {strconv.FormatInt(meID(jo), 10) + ":" + strconv.FormatInt(r.Options[0].ID, 10) + ":kan"}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Sec-Fetch-Site", "cross-site")
 	http.DefaultClient.Do(req)
@@ -284,7 +290,7 @@ func TestDateRoundCrossSite(t *testing.T) {
 
 // A personal link: the same round on one member's row, without sign-in;
 // what is filled in there is that member's own answer; other rows cannot be
-// touched through it; Nieuwe link ends it with the group link.
+// touched through it; Stoppen ends it with the group link.
 func TestDateRoundPersonalLink(t *testing.T) {
 	ts, st := setup(t)
 	ws, _ := st.CreateWorkspace(context.Background(), "Wolven")
@@ -326,9 +332,38 @@ func TestDateRoundPersonalLink(t *testing.T) {
 	if n != 0 {
 		t.Fatal("a personal link answered for someone else")
 	}
-	// Nieuwe link ends personal links too.
-	want(t, jo.do("POST", "/api/planner/rounds/"+id+"/link", nil, nil), 200)
+	// Stoppen ends personal links too.
+	want(t, jo.do("POST", "/api/planner/rounds/"+id+"/stop", nil, nil), 204)
 	if code, _, _ := prikGet(t, anon, pl.Link); code != 404 {
-		t.Fatalf("personal link after Nieuwe link = %d", code)
+		t.Fatalf("personal link after Stoppen = %d", code)
+	}
+}
+
+// A round without a deadline (S43: the deadline is optional, default none):
+// no vóór line, it stays open while its dates are ahead, and once its last
+// date passed it closes by itself and its link ends 14 days later.
+func TestDateRoundNoDeadline(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Wolven")
+	jo := joined(t, ts, st, ws, "Jo")
+	var r roundJSON
+	want(t, jo.do("POST", "/api/planner/rounds", map[string]any{"title": "Repetitie januari", "options": []map[string]string{{"day": dayAhead(5), "part": "avond"}}}, &r), 201)
+	if r.Deadline != "" || r.Closed {
+		t.Fatalf("round: %+v", r)
+	}
+	anon := newClient(t, ts.URL)
+	code, _, page := prikGet(t, anon, r.Link)
+	if code != 200 || strings.Contains(page, "vóór") || !strings.Contains(page, "data-cel=") {
+		t.Fatalf("page without deadline: %d", code)
+	}
+	// The last date passed: closed, read-only; the link still opens for 14 days.
+	st.DB.Exec(`UPDATE date_round_options SET day = ? WHERE round_id = ?`, dayAhead(-2), r.ID)
+	code, _, page = prikGet(t, anon, r.Link)
+	if code != 200 || !strings.Contains(page, "De keuze volgt") || strings.Contains(page, "data-cel=") {
+		t.Fatalf("a round whose dates passed still takes taps: %d", code)
+	}
+	st.DB.Exec(`UPDATE date_round_options SET day = ? WHERE round_id = ?`, dayAhead(-15), r.ID)
+	if code, _, _ := prikGet(t, anon, r.Link); code != 404 {
+		t.Fatalf("link 15 days after the last date = %d", code)
 	}
 }

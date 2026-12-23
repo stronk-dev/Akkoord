@@ -296,20 +296,37 @@ try {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       await Kp.size(w, h); await sleep(300);
       await Kp.go(`/b/${K}/planner/week/${quietDay}`);
-      const lay = await Kp.until(`const rows=[...document.querySelectorAll('#plGrid.plweekv .plwd')];if(rows.length!==7)return false;const cw=document.documentElement.clientWidth;const btns=[...document.querySelectorAll('#plGrid .plwd:not(.past) .plwans button')];return {days:rows.map(r=>r.dataset.day),tab:document.querySelector('#vPlan [data-agseg=week][aria-selected=true]')?.textContent,btns:btns.length,future:document.querySelectorAll('#plGrid .plwd:not(.past)').length,tall:btns.every(b=>{const r=b.getBoundingClientRect();return r.height>=44&&r.width>=44&&r.right<=cw+1&&r.left>=-1}),wide:document.documentElement.scrollWidth<=cw+1,words:btns.slice(0,3).map(b=>b.textContent.trim())}`);
-      check(lay && lay.days[0] === mon && lay.tab === 'Week', `week ${w}: seven days from Monday ${mon} under the Week tab`, lay);
-      check(lay && lay.btns === lay.future * 2 * 3 && lay.tall && lay.wide, `week ${w}: Kan, Misschien, Kan niet per future day part, each at least 44 px, no sideways scroll`, lay);
-      check(lay && lay.words.join('|') === 'Kan|Misschien|Kan niet', `week ${w}: the buttons say their answer`, lay);
-      // The last day (Sunday) can be scrolled to and tapped.
-      const last = await Kp.ev(`const b=document.querySelector('#plGrid .plwd:last-child .plwdn');b.scrollIntoView({block:'end'});await new Promise(r=>setTimeout(r,150));const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {hit:!!hit&&b.contains(hit),bottom:Math.round(r.bottom),vh:innerHeight}`);
-      check(last.hit, `week ${w}: Sunday is reachable and tappable`, last);
+      // S43 ("de planner zelf wat versimpelen obv wat al ingevuld is"): the open
+      // and asked day parts come first with their three buttons; what is
+      // answered is one quiet line with the answer and Wijzigen.
+      const lay = await Kp.until(`const g=document.querySelector('#plGrid.plweekv');if(!g)return false;const todo=g.querySelector('.plwtodo'),quiet=g.querySelector('.plwq');const parts=[...g.querySelectorAll('.plwd [data-part]')];if(parts.length!==14)return false;const cw=document.documentElement.clientWidth;const btns=[...g.querySelectorAll('.plwtodo .plwans button')];const days=[...new Set(parts.map(p=>p.closest('[data-day]').dataset.day))].sort();
+        return {days,tab:document.querySelector('#vPlan [data-agseg=week][aria-selected=true]')?.textContent,todo:todo?todo.querySelectorAll('[data-part]').length:0,first:(!!todo||!!g.querySelector('.plwnone'))&&(!todo||!quiet||!!(todo.compareDocumentPosition(quiet)&Node.DOCUMENT_POSITION_FOLLOWING)),
+          openAll:[...g.querySelectorAll('.plwtodo [data-part]')].every(p=>p.querySelectorAll('.plwans button').length===3),quietOne:[...g.querySelectorAll('.plwq [data-part]')].every(p=>!p.querySelector('.plwans')&&(p.closest('.past')||p.classList.contains('own')||!!p.querySelector('[data-a=change]'))),
+          btns:btns.length,tall:btns.every(b=>{const r=b.getBoundingClientRect();return r.height>=44&&r.width>=44&&r.right<=cw+1&&r.left>=-1}),wide:document.documentElement.scrollWidth<=cw+1,words:btns.slice(0,3).map(b=>b.textContent.trim())}`);
+      check(lay && lay.days.length === 7 && lay.days[0] === mon && lay.tab === 'Week', `week ${w}: seven days from Monday ${mon} under the Week tab`, lay);
+      check(lay && lay.first && lay.openAll && lay.quietOne, `week ${w}: open day parts first with three buttons each; answered ones one quiet line with Wijzigen`, lay);
+      check(lay && lay.btns === lay.todo * 3 && lay.tall && lay.wide, `week ${w}: Kan, Misschien, Kan niet on each open day part, each at least 44 px, no sideways scroll`, lay);
+      check(lay && (!lay.btns || lay.words.join('|') === 'Kan|Misschien|Kan niet'), `week ${w}: the buttons say their answer`, lay);
+      // The last day of the list can be scrolled to and tapped.
+      const last = await Kp.ev(`const b=[...document.querySelectorAll('#plGrid .plwdn')].pop();b.scrollIntoView({block:'end'});await new Promise(r=>setTimeout(r,150));const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {hit:!!hit&&b.contains(hit),bottom:Math.round(r.bottom),vh:innerHeight}`);
+      check(last.hit, `week ${w}: the last day is reachable and tappable`, last);
+      // On a phone Meerdere dagen, Alles klopt nog and the bevestigd line sit behind the head's ⋯ (S43).
+      const head = await Kp.ev(`scrollTo(0,0);await new Promise(r=>setTimeout(r,100));const v=s=>{const e=document.querySelector(s);return !!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible'};const d=document.querySelector('#plGrid .plwd');return {range:v('#plHead [data-a=range]'),confirm:v('#plHead [data-a=confirmAll]'),at:v('#plConfAt'),more:v('#plHead [data-a=headmore]'),share:v('#plHead [data-a=prik]'),firstDay:d?Math.round(d.getBoundingClientRect().top):-1}`);
+      if (w === 390) check(!head.range && !head.confirm && !head.at && head.more && head.share && head.firstDay > 0 && head.firstDay <= 330, 'week 390: Meerdere dagen, Alles klopt nog and the bevestigd line behind ⋯; Delen stays; the first date starts near the top', head);
+      else check(head.range && head.confirm && !head.more, 'week 1440: Meerdere dagen and Alles klopt nog in the head, no ⋯', head);
     }
+    // The phone ⋯: both actions, with when the answers were last confirmed.
+    await Kp.click('#plHead [data-a=headmore]');
+    const hm = await Kp.until(`const m=document.querySelector('.pop.ctx');return m&&m.textContent`);
+    check(hm && hm.includes('Meerdere dagen') && hm.includes('Alles klopt nog') && /bevestigd|nog nooit/i.test(hm), 'week 390: ⋯ holds Meerdere dagen and Alles klopt nog with the bevestigd line', hm);
+    await Kp.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.querySelector('.pop.ctx')?.remove()`); await sleep(200);
     // Answer in the week, then Ongedaan maken (at 390, one hand).
     const was = await avail();
     const btn = `#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=avond] [data-ans=niet]`;
     await Kp.ev(`document.querySelector('${btn}').scrollIntoView({block:'center'})`);
     await Kp.click(btn);
     check(await Kp.until(`return document.querySelector('${btn}')?.getAttribute('aria-pressed')==='true'`), 'week: Kan niet is pressed');
+    check(await Kp.ev(`return !!document.querySelector('${btn}')?.closest('.plwtodo')`), 'week: the answered part stays where it was (no jump while answering)');
     check(await Kp.until(`const p=await (await fetch('/api/b/${K}/planner?from=${quietDay}&to=${quietDay}')).json();return p.availability.some(a=>a.day==='${quietDay}'&&a.part==='avond'&&a.answer==='niet')`), 'week: the server has kan niet');
     const t = await Kp.until(`const t=document.getElementById('toast');return !t.hidden&&[...t.querySelectorAll('button')].some(b=>/Ongedaan/.test(b.textContent))&&t.textContent`);
     check(t && /avond/.test(t) && /kan niet/.test(t), 'week: the toast says the day, avond and kan niet, with Ongedaan maken', t);
@@ -322,6 +339,21 @@ try {
     await Kp.click(btn); await Kp.until(`return document.querySelector('${btn}')?.getAttribute('aria-pressed')==='true'`);
     await Kp.click(btn);
     check(await Kp.until(`return document.querySelector('${btn}')?.getAttribute('aria-pressed')==='false'&&!document.querySelector('#plGrid .plwd[data-day="${quietDay}"] .plwp[data-part=avond] .plwans .on')`), 'week: the pressed answer again clears it');
+    // Answered, then the week opens again: one quiet line with the answer and Wijzigen.
+    await Kp.click(btn); await Kp.until(`return document.querySelector('${btn}')?.getAttribute('aria-pressed')==='true'`);
+    await sleep(400);
+    await Kp.go(`/b/${K}/planner/week/${quietDay}`);
+    const qline = `#plGrid .plwq .plwd[data-day="${quietDay}"] .plwp[data-part=avond]`;
+    const q = await Kp.until(`const l=document.querySelector('${qline}');return l&&{text:l.textContent.replace(/\\s+/g,' ').trim(),change:!!l.querySelector('[data-a=change]'),btns:l.querySelectorAll('.plwans button').length,h:Math.round(l.getBoundingClientRect().height)}`);
+    check(q && /Kan niet/.test(q.text) && q.change && q.btns === 0 && q.h <= 60, 'week: an answered part is one quiet line, Kan niet with Wijzigen, no buttons', q);
+    await Kp.click(`${qline} [data-a=change]`);
+    check(await Kp.until(`const l=document.querySelector('${qline}');return !!l&&l.querySelectorAll('.plwans button').length===3&&l.querySelector('[data-ans=niet]').getAttribute('aria-pressed')==='true'`), 'week: Wijzigen opens the three buttons in place, the answer pressed');
+    await Kp.click(`${qline} [data-ans=niet]`);
+    let cleared = await avail();
+    for (let i = 0; i < 20 && cleared !== was; i++) { await sleep(250); cleared = await avail() }
+    check(cleared === was, 'week: tapping the pressed answer there clears it', cleared);
+    await Kp.go(`/b/${K}/planner/week/${quietDay}`);
+    await Kp.until(`return !!document.querySelector('${btn}')`);
     // The date opens the day sheet.
     await Kp.click(`#plGrid .plwd[data-day="${quietDay}"] .plwdn`);
     check(await Kp.until(`return !!document.querySelector('#inspB .plpart[data-part=avond]')&&document.querySelector('#plGrid .plwd.sel')?.dataset.day==='${quietDay}'`), 'week: the date opens the day sheet');
@@ -352,9 +384,9 @@ try {
     if (SHOTS) {
       for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
         await Kp.size(w, h); await Kp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-        await Kp.go(`/b/${K}/planner/week/${quietDay}`); await Kp.until(`return document.querySelectorAll('#plGrid .plwd').length===7`); await sleep(400);
+        await Kp.go(`/b/${K}/planner/week/${quietDay}`); await Kp.until(`return document.querySelectorAll('#plGrid .plwd [data-part]').length===14`); await sleep(400);
         await Kp.shot(`${SHOTS}/g23-week-${w}-${theme}.png`);
-        if (w === 390) { await Kp.ev(`document.querySelector('#plGrid .plwd:last-child').scrollIntoView({block:'end'})`); await sleep(200); await Kp.shot(`${SHOTS}/g23-week-${w}-${theme}-end.png`) }
+        if (w === 390) { await Kp.ev(`[...document.querySelectorAll('#plGrid .plwd')].pop().scrollIntoView({block:'end'})`); await sleep(200); await Kp.shot(`${SHOTS}/g23-week-${w}-${theme}-end.png`); await Kp.ev(`scrollTo(0,0)`); await Kp.click('#plHead [data-a=headmore]'); await sleep(300); await Kp.shot(`${SHOTS}/s43-week-headmore-${w}-${theme}.png`); await Kp.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.querySelector('.pop.ctx')?.remove()`) }
         await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`); await Kp.until(`return !!document.querySelector('${cell(quietDay)}')`); await sleep(300);
         await Kp.click(cell(quietDay)); await Kp.until(`return !!document.querySelector('#inspB .plpart')`); await sleep(300);
         await Kp.shot(`${SHOTS}/g23-maand-click-${w}-${theme}.png`);
@@ -455,9 +487,11 @@ try {
   await L.size(390,844);
   await L.go(`/b/${W}/planner/2099-03`);
   const ownRange = async () => (await call(L, 'GET', '/api/planner?from=2099-03-01&to=2099-04-30')).j.availability || [];
-  const range = '#plHead [data-a=range]';
   const pressRange = sel => L.click('.plrange ' + sel);
-  await L.click(range);
+  // On a phone Meerdere dagen sits behind the head's ⋯ (S43).
+  await L.click('#plHead [data-a=headmore]');
+  await L.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(b=>b.textContent.includes('Meerdere dagen'))`);
+  await L.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Meerdere dagen')).click()`);
   await pressRange('[data-weekday="2"]');
   await pressRange('[data-preview]');
   check(await L.until(`const d=document.querySelector('.plrange');return d?.querySelectorAll('li').length===6&&d.querySelector('li:last-child time').dateTime.startsWith('2099-04')&&d.scrollWidth<=d.clientWidth+1`), 'six Tuesdays fit the phone and include April');

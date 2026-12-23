@@ -38,7 +38,7 @@ type Round struct {
 	Title       string        `json:"title"`
 	Start       string        `json:"start,omitempty"`
 	Place       string        `json:"place,omitempty"`
-	Deadline    string        `json:"deadline"` // YYYY-MM-DD, answers through that day
+	Deadline    string        `json:"deadline"` // YYYY-MM-DD, answers through that day; "" none (S43)
 	State       string        `json:"state"`    // open | gekozen | gestopt
 	Closed      bool          `json:"closed"`   // past the deadline or ended: read-only
 	ChosenEvent int64         `json:"chosen_event,omitempty"`
@@ -106,13 +106,13 @@ func validRoundDay(d string) bool {
 }
 
 // CreateRound saves a round of a lid's band and returns it with its link
-// token. ErrConflict: no dates, a date in the past or twice, or a deadline
-// before today.
+// token. The deadline is optional (S43). ErrConflict: no dates, a date in
+// the past or twice, or a deadline before today.
 func (s *Store) CreateRound(ctx context.Context, m Member, in Round) (Round, string, error) {
 	if m.Tier != TierLid {
 		return Round{}, "", ErrNotFound
 	}
-	if len(in.Options) == 0 || len(in.Options) > 26 || !validRoundDay(in.Deadline) || in.Deadline < roundToday() {
+	if len(in.Options) == 0 || len(in.Options) > 26 || (in.Deadline != "" && (!validRoundDay(in.Deadline) || in.Deadline < roundToday())) {
 		return Round{}, "", ErrConflict
 	}
 	if in.Kind != "optreden" {
@@ -172,7 +172,6 @@ func (s *Store) round(ctx context.Context, where string, args ...any) (Round, er
 		return r, err
 	}
 	r.ChosenEvent, r.CreatedBy = chosen.Int64, by.Int64
-	r.Closed = r.State != "open" || roundToday() > r.Deadline
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, day, part FROM date_round_options WHERE round_id = ? ORDER BY day, part = 'avond', pos`, r.ID)
 	if err != nil {
 		return r, err
@@ -186,16 +185,33 @@ func (s *Store) round(ctx context.Context, where string, args ...any) (Round, er
 		o.Letter = roundLetter(len(r.Options))
 		r.Options = append(r.Options, o)
 	}
+	r.Closed = r.State != "open" || roundToday() > r.lastDay()
 	return r, rows.Err()
 }
 
+// lastDay: the last day answers are taken: the deadline, or without one
+// the round's last date (a round nobody chooses closes by itself, rule 7).
+func (r Round) lastDay() string {
+	if r.Deadline != "" {
+		return r.Deadline
+	}
+	last := ""
+	for _, o := range r.Options {
+		if o.Day > last {
+			last = o.Day
+		}
+	}
+	return last
+}
+
 // linkAlive: the link opens while the round is open, read-only for
-// roundLinkDays after its deadline; Kiezen and Stoppen end it.
+// roundLinkDays after its deadline (or its last date); Kiezen and Stoppen
+// end it.
 func (r Round) linkAlive() bool {
 	if r.State != "open" {
 		return false
 	}
-	d, err := time.Parse(time.DateOnly, r.Deadline)
+	d, err := time.Parse(time.DateOnly, r.lastDay())
 	return err == nil && roundToday() <= d.AddDate(0, 0, roundLinkDays).Format(time.DateOnly)
 }
 
@@ -461,21 +477,6 @@ func (s *Store) ExtendRound(ctx context.Context, m Member, id int64, deadline st
 		return ErrConflict
 	}
 	return s.roundAct(ctx, m, id, `UPDATE date_rounds SET deadline = ?`, deadline)
-}
-
-// NewRoundLink: Nieuwe link. The old link stops working; returns the new token.
-func (s *Store) NewRoundLink(ctx context.Context, m Member, id int64) (string, error) {
-	r, err := s.round(ctx, `r.id = ? AND r.workspace_id = ?`, id, m.Workspace.ID)
-	if err != nil {
-		return "", err
-	}
-	tok := s.roundToken(ctx, id, r.gen+1)
-	if err := s.roundAct(ctx, m, id, `UPDATE date_rounds SET gen = ?, token_hash = ?`, r.gen+1, HashToken(tok)); err != nil {
-		return "", err
-	}
-	// Personal links of the old generation stop working too.
-	_, err = s.DB.ExecContext(ctx, `DELETE FROM date_round_people WHERE round_id = ?`, id)
-	return tok, err
 }
 
 // StopRound: Stoppen. The link ends; answers stay in the planner.
