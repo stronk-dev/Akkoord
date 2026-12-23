@@ -862,6 +862,12 @@ try {
         check(!over.length,'Beheer '+name+' fits '+width,over);
         if(name==='band')check(await A.ev(`return document.querySelector('#admBand [data-statebtn]').offsetTop===document.querySelector('#admBand [data-badges]').offsetTop`),'band actions stay together at '+width);
         if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS+'/beheer-'+name+'-'+width+'.png');
+        if (process.env.E2E_SHOTS && name==='overzicht' && width!==1024) {
+          await A.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});
+          await sleep(200);
+          await A.shot(process.env.E2E_SHOTS+'/beheer-'+name+'-'+width+'-dark.png');
+          await A.send('Emulation.setEmulatedMedia',{features:[]});
+        }
       }
     }
   }
