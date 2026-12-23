@@ -8839,6 +8839,8 @@ The group text (with a deadline the line reads "Graag vóór za 26 dec. Geen ant
 
 **In the app.** The round card sits on top of the planner: *n van m ingevuld · vóór …*, *Invullen* (the same grid; the signed-in lid fills in, marked with their name), *Delen* (the same three ways out), and ⋯ with *Invullen* and *Kiezen*; a round with a deadline also has *Verlengen* and *Stoppen* there (S43: both exist only because of the deadline; there is no *Nieuwe link*, a trust control nobody needed). Answers given through the link show in the planner as any other, a bandmate's as *via Sam* or *via de groepslink*, and the member changes them with one tap of their own (their bell tells them, as in §4ay).
 
+**At the rehearsal: the QR (G21).** The band is in the room anyway, and a face-to-face ask works where the chat did not (research I21 path 10). On the rehearsal's own page, phase *De dag* (where the page opens all that day), an open round shows under the agenda (at a desk on top of the side column): its title, *n van m ingevuld · De band is er: laat ze de QR-code scannen.* and one button, *QR-code tonen*. It opens the round's title, a large QR of the group link (drawn in the browser by `web/src/app/qr.ts`; no service, rule 5), *Scan met je camera en vul je dagen in. Geen app of inloggen nodig.* and *Klaar*. The organiser holds it up; whoever scans lands on the grid and taps their row. The round's *Delen* has the same QR as a fourth way, *QR-code* (no text, no *Delen* button), for a meeting without an appointment in Akkoord. The QR always holds the group link, never a personal one. No card on a gig, a studio day, another day than the rehearsal's, a read-only band or a closed round; it goes when the round closes.
+
 **Kiezen.** From ⋯ at any time, and on the card once the deadline passed. The link page turns read-only after the deadline (*De keuze volgt*); the card shows the standing from the given answers (most *kan*, then fewest *kan niet*, then most *misschien*; silence counts nothing) and *Kiezen*: pick a date, the *Begintijd* and *Plek* (filled in from the band's latest rehearsal before those dates, changeable), *Optie* or *Bevestigd*, and the planner plans it as usual (asks and pings included); the round and its link end and *Uitslag voor de groepsapp* gives "Het wordt zo 10 jan, avond. 2 van 3 kunnen.".
 
 **When nobody keeps it up.** A round nobody chooses stays read-only after its deadline, or without a deadline after its last date, and its link dies 14 days later; the card goes with it. Answers given through it are ordinary availability and go stale after six weeks like any other.
@@ -8851,6 +8853,8 @@ The group text (with a deadline the line reads "Graag vóór za 26 dec. Geen ant
 | The organiser sends one member their own link (`leider-persoonlijke-link`) | the round card → Delen → Persoonlijke link → the name → Delen | 4 |
 | The passive member answers from the chat (`passief-groepslink`) | the link → a cell | 2 |
 | The member answers their personal link (`passief-persoonlijke-link`) | the link → a cell | 2 |
+| The organiser shows the QR at the rehearsal (`leider-prik-qr`) | tonight's rehearsal page → QR-code tonen | 1 |
+| The passive member scans it in the room (`passief-prik-qr`) | the camera → the link → a cell | 2 |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

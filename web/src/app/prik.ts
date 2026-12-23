@@ -55,7 +55,7 @@ const CSS = `
 .prikgrid .cell .s{white-space:normal;overflow-wrap:normal;font-size:11px;line-height:1.15;color:var(--mut);max-width:78px;overflow:hidden;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .prikgrid .cell svg{width:22px;height:22px}.prikgrid .cell.a-kan{color:var(--ok);background:color-mix(in srgb,#2f9e44 9%,var(--card));border-color:color-mix(in srgb,#2f9e44 45%,var(--line))}.prikgrid .cell.a-misschien{color:var(--maybe);background:color-mix(in srgb,#e8a400 10%,var(--card));border-color:color-mix(in srgb,#e8a400 45%,var(--line))}.prikgrid .cell.a-niet{color:var(--accent-text);background:color-mix(in srgb,#c0392b 9%,var(--card));border-color:color-mix(in srgb,#c0392b 45%,var(--line))}.prikgrid td.n{vertical-align:middle}
 .prikqr{display:flex;justify-content:center;margin:4px 0}.prikqr svg{width:min(100%,62dvh,440px);height:auto;border-radius:10px}
-.afprik h3{display:flex;gap:6px;align-items:center}.afprik button{min-height:44px;margin-top:6px}
+.afprik h3{display:flex;gap:6px;align-items:center;margin:0 0 4px}.afprik p{margin:0}.afprik [data-round]+[data-round]{margin-top:12px}.afprik button{min-height:44px;margin-top:6px}
 .prikgrid tr.me .n{box-shadow:inset 3px 0 0 var(--action);padding-left:6px}.prikgrid .rank{font-size:14px;padding-left:20px}
 `;
 let styled = false;
@@ -162,6 +162,7 @@ export function openQr(r: Round) {
     <div class="dlga"><button type="button" class="pri" data-close>${esc(t('delen.done'))}</button></div></form>`;
   document.body.append(d);
   show({});
+  d.querySelector<HTMLElement>('[data-close]')?.focus();
   const close = () => { d.close(); d.remove(); void reload() };
   d.querySelector('[data-close]')!.addEventListener('click', close);
   d.querySelector('form')!.addEventListener('submit', e => { e.preventDefault(); close() });
