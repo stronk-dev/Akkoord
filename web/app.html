@@ -18,7 +18,7 @@
 /* Self-hosted (web/fonts, SIL OFL 1.1): no font request leaves this server. */
 @font-face{font-family:Inter;font-style:normal;font-weight:400 800;font-display:swap;src:url("/assets/inter.woff2") format("woff2")}
 @font-face{font-family:Archivo;font-style:normal;font-weight:500 800;font-display:swap;src:url("/assets/archivo.woff2") format("woff2")}
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#e4dfd8,#2e2b28);--card:light-dark(#f6f3ef,#1c1a18);--acc:#e2462c;--accent-text:light-dark(#ae301c,#ff8e78);--action:#c33620;--sup:light-dark(#1f45c7,#7f9cff);--sup-fill:#1f45c7;--wood:#2a1d16;--desk:light-dark(#ebe6df,#0b0a09);--ok:light-dark(#2a7346,#5cc27a);--ok-fill:#2a7346;--maybe:light-dark(#8a6700,#e0b840);--warn:light-dark(#a8481a,#f08a5d)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#e4dfd8,#2e2b28);--card:light-dark(#f6f3ef,#1c1a18);--acc:#e2462c;--accent-text:light-dark(#ae301c,#ff8e78);--action:#c33620;--sup:light-dark(#1f45c7,#7f9cff);--note:light-dark(#2f5fa7,#93baff);--sup-fill:#1f45c7;--wood:#2a1d16;--desk:light-dark(#ebe6df,#0b0a09);--ok:light-dark(#2a7346,#5cc27a);--ok-fill:#2a7346;--maybe:light-dark(#8a6700,#e0b840);--warn:light-dark(#a8481a,#f08a5d)}
 /* Keep fixed controls inside the visible glass, including in standalone mode.
    --vv-* is zero unless a software keyboard shifts the visual viewport. */
 :root{
@@ -81,6 +81,7 @@ select,input{min-height:38px;border:1px solid var(--line);border-radius:9px;back
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px;background:var(--card)}
 .seg button{border:0;min-height:32px;background:none;font-size:14px}
 .seg button.on{background:var(--ink);color:var(--bg)}
+.seg.vtabs{margin-bottom:12px}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
 .chips button{min-height:34px;padding:0 10px}
 
@@ -213,7 +214,7 @@ summary{cursor:pointer;font-family:Archivo,sans-serif;font-weight:700;font-size:
 .fams{margin:4px 0 4px}
 .fams button{min-height:32px;font-size:13px}
 .hist{list-style:none;padding:0;margin:0;display:grid;gap:2px}
-.hist button{width:100%;display:flex;justify-content:space-between;border:0;background:none;text-align:left}
+.hist button{width:100%;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;padding:6px 12px;white-space:normal;border:0;background:none;text-align:left}
 .hist button:hover,.hist button.cur{background:var(--card)}
 .hist .hk{color:var(--accent-text)}.hist .hk.k-text{color:inherit}
 .hdiff{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-radius:8px;overflow:auto;margin:6px 0}
