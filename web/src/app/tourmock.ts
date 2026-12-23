@@ -62,13 +62,6 @@ export async function startExamples(list: readonly MockNeed[]) {
   if (!app.me) return;
   endQuiet();
   realSongs = 0;
-  if (list.some(n => SONG_REFS.has(n))) {
-    try {
-      const r = await fetch('/api/songs?all=1', { credentials: 'same-origin' });
-      const j = r.ok ? await r.json() : [];
-      realSongs = Array.isArray(j) ? j.filter((x: { id: number }) => !isExampleId(x.id)).length : 0;
-    } catch { /* offline: as an empty band */ }
-  }
   gen++;
   // A chapter without gaps to fill still runs under the write guard: nothing is saved during a chapter.
   active = true;
@@ -83,6 +76,18 @@ export async function startExamples(list: readonly MockNeed[]) {
   if (['worklist', 'set', 'session', 'events'].some(n => needs.has(n as MockNeed))) needs.add('songs');
   css();
   watch();
+  // A band with songs: no example that points at example songs (read once; the chapter waits for it).
+  if (list.some(n => SONG_REFS.has(n))) {
+    const g = gen;
+    try {
+      const r = await fetch('/api/songs?all=1', { credentials: 'same-origin'});
+      const j = r.ok ? await r.json() : [];
+      realSongs = Array.isArray(j) ? j.filter((x: { id: number }) => !isExampleId(x.id)).length : 0;
+    } catch { /* offline: as an empty band */ }
+    if (g !== gen || !realSongs) return;
+    for (const n of SONG_REFS) needs.delete(n);
+    if (!list.includes('songs') && !list.includes('sheet')) { needs.delete('songs'); needs.delete('sheet') }
+  }
 }
 
 /** End the examples: empty the Map and the shadow storage, then draw the page again from the server.

@@ -107,16 +107,19 @@ export const hideGoOn = () => setGoOn('');
 export async function goOnParts() {
   const after = goOnAfter();
   if (!after || !eligible()) return null;
-  const { st, list } = await tourParts();
+  const { st, list, resume } = await tourParts();
   const have = new Set(list.map(c => c.id)), done = new Set(st.chapters.filter(c => c.done_at).map(c => c.chapter));
   const next = nextChapter(st.for_you, have, done, after);
-  return { after, next };
+  // Every chapter done and nothing paused: the tour is finished, the bar has done its work.
+  if (!next && !resume && list.every(c => done.has(c.id))) { setGoOn(''); return null }
+  return { after, next, resume };
 }
 /** The bar itself (Vandaag's Kop, the top of Hulp): one look everywhere. */
-export function goOnHtml(id: string, p: { after: string; next: string }) {
+export function goOnHtml(id: string, p: { after: string; next: string; resume?: { chapter: string; step: number; shown: number } | null }) {
   return `<div class="tgoon" id="${id}" role="region" aria-label="${esc(t('tour.goOn'))}"><span class="tlIc" aria-hidden="true">${icon('compass')}</span>
     <p class="tgText"><b>${esc(t('tour.goOn'))}</b> <span class="small">${esc(t('tour.goOnText', { chapter: nameOf(p.after) }))}</span></p>
-    <div class="tgBtns">${p.next ? `<button type="button" class="pri" data-goon="next" data-chapter="${esc(p.next)}">${icon('start')} ${esc(t('tour.cardNextChapter', { chapter: nameOf(p.next) }))}</button>` : ''}
+    <div class="tgBtns">${p.resume ? `<button type="button" class="pri" data-goon="next" data-chapter="${esc(p.resume.chapter)}" data-step="${p.resume.step}">${icon('start')} ${esc(t('tour.lineGoOn', { chapter: nameOf(p.resume.chapter), n: p.resume.shown || p.resume.step + 1 }))}</button>`
+      : p.next ? `<button type="button" class="pri" data-goon="next" data-chapter="${esc(p.next)}">${icon('start')} ${esc(t('tour.cardNextChapter', { chapter: nameOf(p.next) }))}</button>` : ''}
     <button type="button" data-goon="book">${esc(t('tour.bookChapters'))}</button></div>
     <button type="button" class="tlX" data-goon="hide" aria-label="${esc(t('tour.goOnHide'))}" title="${esc(t('tour.goOnHide'))}">${icon('x')}</button></div>`;
 }
@@ -125,7 +128,7 @@ export function wireGoOn(el: HTMLElement) {
   el.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-goon]');
     if (!b) return;
-    if (b.dataset.goon === 'next' && b.dataset.chapter) void startTour(b.dataset.chapter, 0, b);
+    if (b.dataset.goon === 'next' && b.dataset.chapter) void startTour(b.dataset.chapter, +(b.dataset.step ?? 0), b);
     else if (b.dataset.goon === 'book') void openBook(b);
     else if (b.dataset.goon === 'hide') { hideGoOn(); el.remove(); toast(t('tour.lineHidden'), 5000) }
   });
@@ -512,7 +515,6 @@ export async function startTour(id: string, from = 0, opener: HTMLElement | null
   if (!ch || !app.me || (run && !again)) return;
   const prev = again ? run : null;
   if (!prev) history.pushState({ tour: id }, '', location.href); // Later verder and the back button return here
-  setGoOn('');
   const { root, card } = prev ? { root: prev.root, card: prev.card } : build();
   run = { ch, member: owner(), opener: opener ?? prev?.opener ?? null, present: ch.steps.map(() => true), i: from, tried: false, busy: false,
     leaving: '', next: '', root, card, ring: 0, timers: [], poll: 0, inerted: prev?.inerted ?? [], described: null };

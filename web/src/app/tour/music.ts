@@ -42,7 +42,8 @@ hooks.begin.push(async c => {
   pick.along = ex ? EX.kortjakje : pick.song;
   // A suggestion: the band's own when there is one, else the example (the page of an example is
   // answered by the layer, never by the server, beside the band's real list).
-  pick.suggestion = songs.find(s => s.status === 'suggestie' && !isExample(s.id))?.id ?? (c.mock?.length ? EX.lantaarn : 0);
+  pick.suggestion = songs.find(s => s.status === 'suggestie' && !isExample(s.id))?.id ?? (c.mock?.length && ex ? EX.lantaarn : 0);
+  // (A band with songs but no suggestion opens no example page beside its real songs, F22.)
   // A set with songs (Podium needs one); an empty set of the band only when it has no other.
   if (c.id === 'set') { const sets = await list<Row & { items?: unknown[] }>('/api/setlists'); pick.set = (sets.find(s => s.items?.length) ?? sets[0])?.id ?? 0 }
   if (c.id === 'opnemen') {

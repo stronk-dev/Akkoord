@@ -29,7 +29,7 @@ const probe = p => p.ev(`const h=[...document.querySelectorAll('main .view.activ
   const lines=el=>{if(!el)return 0;const rg=document.createRange();rg.selectNodeContents(el);return new Set([...rg.getClientRects()].filter(x=>x.width>1).map(x=>Math.round(x.top))).size};
   const tops=new Set(kids.filter(e=>e.matches('button,a,.seg,select,input,[role=tablist]')).map(e=>Math.round(e.getBoundingClientRect().top/8)));
   const after=[...row.children].slice([...row.children].indexOf(h)+1).filter(e=>e.getClientRects().length&&e.matches('button,a,.seg'));
-  return {mode:h.dataset.mode,inhead:h.classList.contains('inhead'),menu,w:Math.round(r.width),hgt:Math.round(r.height),off:r.right>innerWidth+1||r.left<-1,
+  return {mode:h.dataset.mode,inhead:h.classList.contains('inhead'),menu,bw:Math.round(r.width),hgt:Math.round(r.height),off:r.right>innerWidth+1||r.left<-1,
     over,titleLines:lines(title),rowLines:tops.size,between:after.length,label:b.getAttribute('aria-label')||b.textContent.trim(),icon:!!b.querySelector('svg')}`);
 
 try {
@@ -56,10 +56,11 @@ try {
         console.log('PLACE ' + JSON.stringify({ theme, w, path, ...s }));
         if (shots) appendFileSync(`${shots}/kijk-places.jsonl`, JSON.stringify({ theme, w, path, ...s }) + '\n');
         const name = path.replace(/^\//, '').replace(/\/\d+/, '-id').replace(/\//g, '-') || 'root';
-        if (s.none && !s.menu) check(false, `${theme} ${w} ${path}: Hoe werkt dit? is on the page or in its ⋯ menu`, s);
-        else if (!s.none && s.mode === 'closed') {
-          check(s.inhead, `${theme} ${w} ${path}: closed, Hoe werkt dit? stands in the place's head (else in its ⋯ menu)`, s);
-          if (s.inhead) check(s.w === 44 && s.hgt === 44 && s.icon && s.label === 'Hoe werkt dit?', `${theme} ${w} ${path}: the same 44 px icon button with its name`, s);
+        // Where it is: the head, the ⋯ menu, or (a place whose head has no room and no menu) only in Hulp.
+        console.log(`WHERE ${theme} ${w} ${path}: ${s.none ? (s.menu ? 'menu' : 'hulp') : s.mode === 'closed' ? (s.inhead ? 'head' : 'ROW') : s.mode}`);
+        if (!s.none && s.mode === 'closed') {
+          check(s.inhead, `${theme} ${w} ${path}: closed, Hoe werkt dit? stands in the place's head, never on a row of its own`, s);
+          if (s.inhead) check(s.bw === 44 && s.hgt === 44 && s.icon && s.label === 'Hoe werkt dit?', `${theme} ${w} ${path}: the same 44 px icon button with its name`, s);
           if (s.inhead) check(!s.over.length && !s.off && s.titleLines <= 1 && s.rowLines <= 1 && s.between === 0,
             `${theme} ${w} ${path}: it wraps no title, pushes nothing to a new line, overlaps nothing and is the last control of its row`, s);
         }

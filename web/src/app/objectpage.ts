@@ -96,6 +96,9 @@ function watchShell() {
 let padToggle: (() => void) | undefined, padItem: (() => CtxItem | null) | undefined;
 let padShown = false, padOpen = false;
 export function setPadHooks(toggle: () => void, item: () => CtxItem | null) { padToggle = toggle; padItem = item }
+/** Hoe werkt dit? when the place's head has no room for it (help.ts, F22): one item in this ⋯ menu. */
+let helpItem: (() => CtxItem | null) | undefined;
+export function setHelpItem(item: () => CtxItem | null) { helpItem = item }
 export function objectPad(shown: boolean, open: boolean) {
   padShown = shown; padOpen = open;
   document.querySelectorAll<HTMLButtonElement>('.objhead .objpad').forEach(paintPad);
@@ -162,6 +165,8 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
       const items: CtxItem[] = [...(s?.more?.() ?? [])];
       const pi = padItem?.();
       if (pi) { if (items.length) items.push('-'); items.push(pi) }
+      const hi = helpItem?.();
+      if (hi) { if (items.length) items.push('-'); items.push(hi) }
       const shell = shellItems();
       if (shell.length && items.length) items.push('-');
       items.push(...shell);

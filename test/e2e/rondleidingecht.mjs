@@ -29,7 +29,10 @@ const LABELS = '.vbchip,[data-vb-chip],#vbStrip,#vbCss';
 const REAL = '.view.active, header.top, nav.rail, dialog[open], .pop, #insp:not([hidden]), #stage:not([hidden])';
 
 const ended = p => p.until(`return document.readyState==='complete'&&document.body.dataset.ready==='1'&&!document.querySelector('#appTour')&&!document.documentElement.dataset.tourEnding`, 20000);
-const ready = (p, not = '') => p.until(`const d=document.querySelector('#appTour');if(!d)return 'gone';return d.dataset.ready&&d.dataset.step&&d.dataset.step!==${JSON.stringify(not)}&&d.dataset.step!=='wayfinder'?d.dataset.step:''`, 30000);
+// The wayfinder (a place behind Meer at 390) waits for the person: the script taps Volgende there, as a reader would.
+const ready = (p, not = '') => p.until(`const d=document.querySelector('#appTour');if(!d)return 'gone';
+  if(d.dataset.step==='wayfinder'){const b=d.querySelector('[data-next]');if(b&&!b.disabled)b.click();return ''}
+  return d.dataset.ready&&d.dataset.step&&d.dataset.step!==${JSON.stringify(not)}?d.dataset.step:''`, 30000);
 
 /** The element under the ring, and what the layer drew itself. */
 const look = p => p.ev(`const d=document.querySelector('#appTour');if(!d)return null;
@@ -52,7 +55,7 @@ async function open(p, id) {
 
 async function walk(p, w, id, label) {
   if (!await open(p, id)) { check(false, `${label} ${w}: chapter ${id} is in Hulp`); return }
-  let seen = '';
+  let seen = '', n = 0;
   for (let k = 0; k < 10; k++) {
     const at = await ready(p, seen);
     if (!at || at === 'gone') break;
@@ -60,6 +63,7 @@ async function walk(p, w, id, label) {
     await sleep(500); // the ring follows a control that settles
     const s = await look(p);
     if (!s) break;
+    n++;
     console.log('STEP ' + JSON.stringify({ label, w, ...s }));
     if (shots) appendFileSync(`${shots}/echt-steps.jsonl`, JSON.stringify({ label, w, ...s }) + '\n');
     check(s.ring && s.real && !s.inOwn, `${label} ${w} ${s.step} (${s.title}): the ring stands on the real page (${s.hit} in ${s.view || 'shell'})`, s);
@@ -68,6 +72,7 @@ async function walk(p, w, id, label) {
     await p.ev(`document.querySelector('#appTour [data-next]')?.click()`);
     if (s.last) break;
   }
+  check(n > 0, `${label} ${w} ${id}: the chapter shows at least one step`);
   await ended(p);
 }
 
