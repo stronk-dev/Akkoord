@@ -188,10 +188,18 @@ export function erasedText(gs: InkErased[]): string {
   const n = gs.reduce((t, g) => t + g.n, 0);
   return gs.length === 1 && gs[0].name ? tn('inkErase.bandOf', n, { name: gs[0].name }) : tn('inkErase.band', n);
 }
+/** The toast's strokes so far: gumming three marks in a row (one save each) reads as one toast. */
+let lastErased: { song: number; gs: InkErased[]; at: number } | null = null;
 /** The saver's toast after gumming someone else's band strokes: Ongedaan maken puts them back. */
-function erasedToast(id: number, gs: InkErased[]) {
+function erasedToast(id: number, fresh: InkErased[]) {
+  const now = performance.now(), gs = lastErased && lastErased.song === id && now - lastErased.at < 8000 ? lastErased.gs.map(g => ({ ...g, ids: [...g.ids] })) : [];
+  for (const f of fresh) {
+    const g = gs.find(x => (x.author ?? 0) === (f.author ?? 0));
+    if (g) { g.n += f.n; g.ids.push(...f.ids) } else gs.push({ ...f, ids: [...f.ids] });
+  }
+  lastErased = { song: id, gs, at: now };
   const ids = gs.flatMap(g => g.ids);
-  actToast(erasedText(gs), [{ label: uiText('inkErase.undo'), icon: 'undo', run: () => restoreErased(id, ids) }], 8000, undefined, true); // on Podium too: the gum was the musician's own act
+  actToast(erasedText(gs), [{ label: uiText('inkErase.undo'), icon: 'undo', run: () => { lastErased = null; return restoreErased(id, ids) } }], 8000, undefined, true); // on Podium too: the gum was the musician's own act
 }
 /** Gummed band strokes of the song, kept 30 days (Geschiedenis). */
 export async function erasedList(id: number): Promise<InkErased[]> {
