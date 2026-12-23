@@ -67,7 +67,7 @@ async function walk(p, w, id, label) {
     const s = await look(p);
     if (!s) break;
     n++;
-    s.toast = await p.ev(`const t=document.getElementById('toast');return t&&t.getClientRects().length&&getComputedStyle(t).opacity!=='0'?t.textContent.trim():''`);
+    s.toast = await p.ev(`return [document.getElementById('toast'),document.getElementById('vbStrip')].filter(t=>t&&t.getClientRects().length&&getComputedStyle(t).opacity!=='0').map(t=>t.textContent.trim()).join(' | ')`);
     s.bad = await p.ev(`const b=window.__f22bad||[];window.__f22bad=[];return b`);
     check(!s.toast.includes(nl['tourmock.blocked']), `${label} ${w} ${s.step}: no "Niet in de rondleiding" error on the step`, [s.toast, s.bad]);
     console.log('STEP ' + JSON.stringify({ label, w, ...s }));
