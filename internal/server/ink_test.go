@@ -139,6 +139,7 @@ func TestInkBandAuthor(t *testing.T) {
 		t.Fatalf("authors after restore = %v", by)
 	}
 	// Own layers carry no author field.
+	l = layer{}
 	if code := a.do("PUT", song+"/"+itoa(ame.ID), map[string]any{"base": 0, "strokes": []any{stroke("m1", 0)}}, &l); code != 200 || l.Strokes[0].By != 0 {
 		t.Fatalf("own layer author = %d %+v", code, l)
 	}
