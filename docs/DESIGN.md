@@ -694,6 +694,16 @@ verifier across requests for nonce protection. See [contract](TOPOLOGY.md#122-bu
 
 A person has one **account** (sessions, recovery phrase, settings, picture, personal collecties) and one **member** per band (name, roles, instrument, everything the band sees). Every request names its band: pages live under `/b/{slug}/…` and the client sends `/api/b/{slug}/…`. The server resolves the session's account plus that slug to the member, and everything below is scoped by that member as before. A band the person is not in is a 404. A bare `/api/…` means the band this device used last. Slugs are fixed. Migration `0023_accounts`; the design, decisions and what was built are in docs/BANDS.md (§12, §16).
 
+#### Switching bands (W54, design S99)
+
+A band switch (the band chip, Alt+1…9, another band's notice or link) is a fresh page: `location.assign('/b/{slug}…')`, so no module state, request or live subscription of one band survives into another's tab. The band leader chose (23 Dec 2026) that everything stops with it: the playing take and Meespelen stop, and nothing of the other band is carried along. What a member was doing is kept on the device, per band and member (`owner()` = `{band id}.{member id}`):
+
+- **Drafts** (`web/src/app/drafts.ts`, `draftspure.ts`): a composer keeps its text in localStorage under `akkoord.draft.{owner}.{kind}.{id}` on every input and drops it once it was sent: the take comment (with its moment, reply or edit), the band page's post and replies, a Prikbord reaction, a new Plein topic, release comments and live chat. Composers outside a band use `scene.{account}` as the owner. Overleg's `akkoord.draft.{owner}.{conv}` and the songs' `akkoord.songs.draft.{band}.{owner}.{id}` keep their formats. Another band's page builds other keys and never reads them. Drafts older than 30 days go at start-up.
+- **Where you were** (`web/src/app/resume.ts`, `resumepure.ts`): on `pagehide` the take in the player (id, title, second) and Meespelen (song, section, source, second) go to `akkoord.resume.{owner}`. Back in the band, or after a plain reload, the mini player's place offers *Verder luisteren · m:ss* and *Verder meespelen bij {sectie}* for seven days, until used, dismissed or overtaken by new playback. A take the member may no longer open says so (the recording endpoint's own check).
+- **Sign-out** warns with the number of drafts left on this device, then removes this account's drafts and resume points: a shared device keeps nobody's half-written text.
+
+Nothing of this leaves the device. When nobody maintains it, a draft expires after 30 days and an offer after seven; the offer is never shown for a take the server no longer serves.
+
 #### Local cells (migration 0063)
 
 `band_cells` records each band's home. `SessionMemberBand` resolves

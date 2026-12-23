@@ -64,6 +64,7 @@ import { initRehearsal } from './repetitie.ts';
 import { initBroadcasts, broadcastRoute } from './broadcastviewer.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
 import { initKladblok } from './kladblok.ts';
+import { initResume } from './resume.ts';
 import { initSessies, makeAppointment } from './sessies.ts';
 import { initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
 import { afspraakPath } from './afspraakpure.ts';
@@ -548,6 +549,7 @@ function start() {
   initKladblok(); // the evening's kladblok (kladblok.ts): after Samen and the stage exist
   // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
   initNowPlaying();
+  initResume(); // W54: Verder luisteren and Verder meespelen in the mini player's place, kept per band
   initSamen(route);
   initBottom();
   on('me', drawWho);
