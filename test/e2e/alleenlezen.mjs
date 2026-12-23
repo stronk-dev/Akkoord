@@ -101,6 +101,9 @@ try {
     const own = `#plGrid .plwd[data-day="${day(2)}"] .plwp[data-part=avond] .plwans [data-ans=kan]`;
     check(await A.ev(`return document.querySelector(${JSON.stringify(own)})?.getAttribute('aria-pressed')==='true'`), `${tag} ${w}: my own answer shows in Week`);
     check(await A.ev(`return getComputedStyle(document.querySelector(${JSON.stringify(own)})).pointerEvents`) === (ro ? 'none' : 'auto'), `${tag} ${w}: my own answer ${ro ? 'is a display (no tap)' : 'takes a tap'}`);
+    const open = `#plGrid .plwd[data-day="${day(4)}"] .plwp[data-part=avond] .plwans [data-ans]`;
+    check(want(await shown(A, open)), `${tag} ${w}: answer buttons on a part I left open ${say}`);
+    if (ro) check(await shown(A, own) && !(await shown(A, own.replace('[data-ans=kan]', '[data-ans=niet]'))), `${tag} ${w}: Week shows my answer, not the other choices`);
     if (ro) await shot(A, `${tag}-planner-${w}`);
     if (ro) {
       await A.go(`/planner/${day(0).slice(0, 7)}`);

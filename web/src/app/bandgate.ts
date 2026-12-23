@@ -48,8 +48,9 @@ export const WRITE_CONTROLS: readonly string[] = [
   '[data-a=announce]:not(.cvannb)', '.mshot',
   // Datum prikken (G18): Delen in the planner head starts a round; a round card's Invullen, Kiezen, its share and ⋯ change or reopen it.
   '#plHead [data-a=prik]', '.prikcard .acts',
-  // Week (G23): filling in for a bandmate (the strip and the name buttons of who has not answered).
-  '#plGrid .plwfor', '#plGrid [data-forwho]',
+  // Week (G23): filling in for a bandmate (the strip and the name buttons of who has not answered);
+  // of my own answer buttons only the pressed one stays (as a display, below), and no "your answer is asked".
+  '#plGrid .plwfor', '#plGrid [data-forwho]', '#plGrid .plwans [data-ans]:not(.on)', '#plGrid .plwask',
   // Opnames: a new take or upload, releasing, sharing and managing a take, the archive.
   '#rNew', ':is(#vRec,#vBand) [data-release-start]', '#rForm', '#rResume', '.rl-arch[data-sa=arch]',
   '#rMain :is([data-a=publish],[data-a=unpublish],[data-a=del],[data-a=keep],[data-a=share],[data-a=unshare],[data-a=xshare],[data-a=lshare],[data-a=ltrack],[data-a=ref],[data-a=fav],[data-a=helpers],[data-a=ladder],[data-a=mark],[data-a=edit],[data-a=bppub],[data-a=bpdel],[data-a=jobretry],[data-a=srcdel],[data-a=export],[data-lad])',

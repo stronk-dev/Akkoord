@@ -4268,7 +4268,8 @@ Rules in DESIGN §6.4. In the app:
   (my availability answer, a song's status, a set's name) stay as a display,
   and a band song's text reads without typing. In the planner that hides
   *Delen* (a new date round), a round card's actions and filling in Week for
-  a bandmate; a month cell still opens the day. Writing messages, the person's
+  a bandmate; Week shows only my chosen answer, and a month cell still opens
+  the day. Writing messages, the person's
   own settings and the rest gate (wake, undo closing, ask for a plan) stay.
   When the band can change again, the controls return with the bar's next draw.
 - **Badges** are small pills with a line icon next to a band's name: dark for
