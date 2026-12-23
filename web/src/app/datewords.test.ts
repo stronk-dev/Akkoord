@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dateWords, timeWords, whenWords } from './datewords.ts';
+import { dateWords, spanWords, timeWords, whenWords } from './datewords.ts';
 
 test('a date field value reads in words in the member language (Dutch by default)', () => {
   assert.equal(dateWords('2027-02-06'), 'zaterdag 6 februari 2027');
@@ -18,4 +18,11 @@ test('a day with its begin and end reads as one line; the times only when both a
   assert.equal(whenWords('2027-02-06', '14:00', '18:00'), 'zaterdag 6 februari 2027 · 14:00–18:00');
   assert.equal(whenWords('2027-02-06', '14:00', ''), 'zaterdag 6 februari 2027');
   assert.equal(whenWords('', '14:00', '18:00'), '');
+});
+
+test('a row on a fixed day reads its day and times, or the one time set (W57)', () => {
+  assert.equal(spanWords('2027-02-06', '15:32', '16:24'), 'zaterdag 6 februari 2027 · 15:32–16:24');
+  assert.equal(spanWords('2027-02-06', '15:32', ''), 'zaterdag 6 februari 2027 · 15:32');
+  assert.equal(spanWords('2027-02-06', '', ''), 'zaterdag 6 februari 2027');
+  assert.equal(spanWords('', '14:00', '16:00'), '14:00–16:00');
 });
