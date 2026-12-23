@@ -38,14 +38,16 @@ export const PROG_CSS = `
 .prtabs button{flex:1;min-height:44px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font-weight:600;color:var(--mut)}
 .prtabs button[aria-selected=true]{color:var(--accent-text);border-bottom-color:var(--accent-text)}
 .prcols{display:grid;gap:12px}
-.prcol[hidden]{display:none}
-@media(min-width:1000px){.prwrap{max-width:1500px}.prtabs{display:none}.prcols{grid-template-columns:5fr 4fr 4fr;align-items:start}.prcol[hidden]{display:grid}}
+.prcol.off{display:none}
+#avWrap:has(.prwrap){max-width:none;padding:0;display:block}
+@media(min-width:1000px){.prwrap{max-width:1500px}.prtabs{display:none}.prcols{grid-template-columns:5fr 4fr 4fr;align-items:start}.prcol.off{display:grid}}
 .prrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .prrows{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .prrows>li{border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:grid;gap:4px}
 .prrows>li.now{border-color:var(--accent-text);box-shadow:inset 3px 0 0 var(--accent-text)}
 .prrows>li[data-kind=soundcheck]{background:color-mix(in srgb,var(--card) 85%,var(--line))}
-.prhead{display:grid;grid-template-columns:6.5em 1fr auto;gap:8px;align-items:center;min-height:44px;width:100%;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.prhead{display:grid;grid-template-columns:6.5em minmax(0,1fr) auto;gap:8px;align-items:center;min-height:44px;width:100%;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;white-space:normal;height:auto}
+.prhead>*{min-width:0;overflow-wrap:anywhere}
 .prhead time{font-variant-numeric:tabular-nums;font-weight:600}
 .prhead .was{display:block;font-size:12px;color:var(--mut);text-decoration:line-through;font-weight:400}
 .prname{overflow-wrap:anywhere;min-width:0}
@@ -202,11 +204,11 @@ export async function drawProgramme(root: HTMLElement, key: ProgKey, head = '', 
     </section>
     <div class="prtabs" role="tablist" id="prTabs">${(['tijd', 'hulp', 'boek'] as const).map(k => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}" aria-controls="pr-${k}">${tr(TAB[k])}</button>`).join('')}</div>
     <div class="prcols">
-      <div class="prcol" id="pr-tijd" role="tabpanel"${tab !== 'tijd' ? ' hidden' : ''}>${scheduleHtml(v, rows)}</div>
-      <div class="prcol" id="pr-hulp" role="tabpanel"${tab !== 'hulp' ? ' hidden' : ''}>${helpersHtml(v)}</div>
-      <div class="prcol" id="pr-boek" role="tabpanel"${tab !== 'boek' ? ' hidden' : ''}>${runHtml(v, rows)}</div>
+      <div class="prcol${tab !== 'tijd' ? ' off' : ''}" id="pr-tijd" role="tabpanel">${scheduleHtml(v, rows)}</div>
+      <div class="prcol${tab !== 'hulp' ? ' off' : ''}" id="pr-hulp" role="tabpanel">${helpersHtml(v)}</div>
+      <div class="prcol${tab !== 'boek' ? ' off' : ''}" id="pr-boek" role="tabpanel">${runHtml(v, rows)}</div>
     </div>
-    ${v.card ? `<details class="prmore" id="prCard"${v.card.waiting ? ' open' : ''}><summary>${tr('prog.cardH')}</summary>${cardHtml(v.card, { mine: l => l.party === 'organisator', canConfirm: l => l.party === 'organisator' && !gone, links: true })}</details>` : ''}
+    ${v.card ? `<details class="prmore" id="prCard"${v.card.waiting && v.card.lines.some(l => l.party === 'band') ? ' open' : ''}><summary>${tr('prog.cardH')}</summary>${cardHtml(v.card, { mine: l => l.party === 'organisator', canConfirm: l => l.party === 'organisator' && !gone, links: true })}</details>` : ''}
     ${moreHtml(v)}
     <div id="prFoot"></div></div>`;
   if (foot && v.owner) foot($('prFoot'), v);
@@ -220,7 +222,7 @@ export async function drawProgramme(root: HTMLElement, key: ProgKey, head = '', 
   root.querySelectorAll<HTMLButtonElement>('[data-sc]').forEach(b => b.onclick = () => { panel = ''; void post('soundcheck', { minutes: +b.dataset.sc! }) });
   root.querySelector('#prOnderdeel')?.addEventListener('click', () => void post('slot', { slot: { kind: 'onderdeel', label: tr('prog.newPart') } }, nv => { editing = Math.max(...nv.slots.map(s => s.id)) }));
   root.querySelectorAll<HTMLButtonElement>('[data-edit]').forEach(b => b.onclick = () => { editing = editing === +b.dataset.edit! ? 0 : +b.dataset.edit!; panel = ''; void redraw(v) });
-  const ed = root.querySelector<HTMLFormElement>('.predit');
+  const ed = root.querySelector<HTMLFormElement>('#prRows form.predit[data-slot]');
   if (ed) bindEditor(ed, v, post, redraw);
 
   // Vrijwilligers

@@ -109,8 +109,7 @@ try {
     await I.until(`return !!document.querySelector('#prWho [name=band]')`);
     await I.ev(`document.querySelector('#prWho [name=band]').value=${JSON.stringify(band)};document.querySelector('#prWho [data-who=uitgenodigd]').click()`);
     check(await I.until(`return document.querySelector('#prRows>li[data-row="${r.id}"]')?.dataset.state==='uitgenodigd'`), `${band}: Uitnodiging verstuurd`);
-    await I.click(`#prRows>li[data-row="${r.id}"] .prhead`);
-    await I.until(`return !!document.querySelector('#prRows .prdm')`);
+    check(await I.until(`return !!document.querySelector('#prRows>li[data-row="${r.id}"] .prdm')`), `${band}: the row stays open with the text for the DM`);
     const dm = await I.ev(`return document.querySelector('#prRows .prdm').value`);
     check(/^Hoi! Willen jullie op .+ van \d\d:\d\d tot \d\d:\d\d spelen op Buurtfeest Oosterpark\? Kijk en zeg ja of nee: http/.test(dm), `${band}: the DM text with day, time and link`, dm);
     if (i === 1) await both(I, 'invite', '#prRows .predit', 'Invitation');
@@ -216,7 +215,7 @@ try {
   // ---------- Vrijwilligers ----------
   await I.size(390, 844);
   await I.click('[data-tab=hulp]');
-  check(await I.until(`return !document.getElementById('pr-hulp').hidden&&!!document.getElementById('prHelpEmpty')`), 'Vrijwilligers (390): "Wie helpt? …"');
+  check(await I.until(`return getComputedStyle(document.getElementById('pr-hulp')).display!=='none'&&getComputedStyle(document.getElementById('pr-tijd')).display==='none'&&!!document.getElementById('prHelpEmpty')`), 'Vrijwilligers (390): "Wie helpt? …"');
   await both(I, 'hulp-empty', '#pr-hulp', 'Vrijwilligers, empty');
   await I.size(390, 844);
   await I.click('#prTaskAdd');
