@@ -14,6 +14,7 @@ What bands see in the app is not listed here.
 - The landing's Vragen names the groups Akkoord does not really serve yet and invites them to talk
   with the operator, only when Beheer → Server en steun has a contact (`/api/about` `operator.contact`,
   linked as on Over Akkoord). Keys `landing.qGroups`, `landing.aGroups`, `landing.groupsTalk`.
+- Hoe werkt dit?, closed, sits in the place's own head where it has one (the song bar or object header, Oefenen, Grepen, the planner's month row, Overleg, the scene's section header or Gids tabs; icon only on a phone), otherwise on its own row; Scene → Bands uses the Gids explanation. Ik → Opnames keeps its saved scroll when that row leaves the page.
 - This integration's migrations run in order 0242 `tour`, 0243 `begin_hidden`, 0244 `help_seen` and 0245 `tour_line`; the previous round's list follows.
 - This integration's migrations run in order 0236 `song_tags`, 0237 `dep_jobs`, 0238 `invaller_free`, 0239 `band_kind`, 0240 `night_places` and 0241 `coach`; the previous round's list follows.
 - This integration's migrations run in order 0228 `backup_machines`, 0229 `release_listens`, 0230 `conv_attachments`, 0231 `song_status_derived`, 0232 `drift`, 0233 `account_iban`, 0234 `double_bills` and 0235 `pad_lines`; the previous round's list follows.
