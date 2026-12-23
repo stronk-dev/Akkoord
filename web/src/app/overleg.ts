@@ -197,7 +197,7 @@ const voteMark = (v: Vote) => v.by ? ` <span class="small tkby">(${esc(v.by > 0 
  *  link, no minimum): the member or any other voter takes it back with one tap
  *  until the proposal closes (S89, band leader 23 Dec). */
 const voteUndo = (v: Vote, open: boolean) => open && (v.by ?? 0) < 0
-  ? ` <button type="button" class="sm tkundo" data-undo-vote="${v.member}" aria-label="${esc(tr('delen.voteUndoAria', { name: v.name }))}">${icon('undo')} ${tr('delen.voteUndo')}</button>` : '';
+  ? ` <button type="button" class="sm tkundo" data-undo-vote="${v.member}" aria-label="${esc(tr('delen.voteUndoAria', { name: v.name }))}">${icon('undo')}${tr('delen.voteUndo')}</button>` : '';
 function proposalHtml(t: Thread) {
   const st = state(t)!, g = byChoice(t.votes), mine = t.votes?.find(v => v.member === app.me?.id)?.choice, closed = !!t.closed_at;
   const songLink = t.song ? `<a href="/liedjes/${t.song}">${esc(t.song_title || 'liedje')}</a>` : '';

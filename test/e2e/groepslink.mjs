@@ -181,7 +181,7 @@ try {
   // ---------- S89 (band leader, 23 Dec): a vote via the link is visible and one tap undoes it ----------
   await J.send('Page.bringToFront'); await J.size(390, 844);
   const undoRow = `[...document.querySelectorAll('#inspB .tkp .tkav')].find(a=>a.textContent.includes('Pim'))`;
-  check(await J.until(`const a=${undoRow};const b=a?.querySelector('[data-undo-vote]');return !!a&&a.textContent.includes('(via de groepslink)')&&b?.offsetHeight>=32&&b.textContent.trim()==='Terugdraaien'&&b.getAttribute('aria-label')==='Stem voor Pim via de groepslink terugdraaien'`, 10000), "the app's vote list: Pim (via de groepslink) with Terugdraaien");
+  check(await J.until(`const a=${undoRow};const b=a?.querySelector('[data-undo-vote]');return !!a&&a.textContent.includes('(via de groepslink)')&&b?.offsetHeight>=32&&b.textContent.trim()==='Terugdraaien'&&b.getAttribute('aria-label')==='Stem voor Pim de Vries via de groepslink terugdraaien'`, 10000), "the app's vote list: Pim (via de groepslink) with Terugdraaien");
   check(await J.ev(`return document.querySelectorAll('#inspB .tkp [data-undo-vote]').length===1`), 'only the vote via the link carries Terugdraaien (not an own vote)');
   check(await noSideways(J), '390: the vote list with Terugdraaien has no sideways scroll');
   await shots(J, 'vote-undo', [[390, 844], [1440, 900]]);
