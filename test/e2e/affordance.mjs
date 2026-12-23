@@ -97,7 +97,7 @@ const COLLECT = `
     if (!own && (el.querySelector(SEL) || r.width*r.height > area*0.25)) continue;
     const cs = getComputedStyle(el);
     const allow = ALLOW.find(a => el.matches(a[0]));
-    if (allow?.[1] === 'all') { rows.push({ path: path(el), label: label(el), allowed: allow[0] }); continue }
+    if (allow?.[1] === 'all') { rows.push({ path: path(el), label: label(el), allowed: allow[0], allowSkip: 'all' }); continue }
     const svgs = [...el.querySelectorAll('svg')].map(s => s.innerHTML);
     const txt = (el.innerText||'').trim();
     const after = getComputedStyle(el,'::after'), before = getComputedStyle(el,'::before');
@@ -110,7 +110,7 @@ const COLLECT = `
     // A label around a check box or radio: the box inside takes the focus and shows the ring.
     const box = el.matches('label') ? el.querySelector('input') : null;
     // The current tab, the chosen segment: tapping it again changes nothing, so it needs no hover.
-    const current = el.matches('[aria-current]:not([aria-current=false]),[aria-selected=true],[aria-pressed=true],.on');
+    const current = el.matches('[aria-current]:not([aria-current=false]),[aria-selected=true],[aria-pressed=true],.on,.cur');
     rows.push({ i, path: path(el), label: label(el), tag: el.localName, own, cursor: cs.cursor, focusable: box ? box.tabIndex >= 0 && !box.disabled : el.tabIndex >= 0 || el.matches('summary,a[href],button'), viaBox: !!box, current, menu, marker, allowed: allow?.[0] ?? '', allowSkip: allow?.[1] ?? '', w: Math.round(r.width), h: Math.round(r.height) });
   }
   return rows; // the allowlisted ones without an index: counted, not measured
@@ -119,7 +119,7 @@ const COLLECT = `
 // What is visible about an element, its pseudo elements and its first children.
 const SNAP = `
   const el = document.querySelector('[data-s45i="'+I+'"]'); if (!el) return '';
-  const P = ['background-color','background-image','color','box-shadow','text-decoration-line','text-decoration-color','opacity','filter','transform','outline-style','outline-color','outline-width','fill','stroke','scale','translate'];
+  const P = ['background-color','background-image','color','box-shadow','text-decoration-line','text-decoration-color','text-decoration-thickness','opacity','filter','transform','outline-style','outline-color','outline-width','fill','stroke','scale','translate'];
   const one = (s) => { const o = P.map(p => s.getPropertyValue(p)); for (const side of ['top','right','bottom','left']) if (parseFloat(s.getPropertyValue('border-'+side+'-width'))>0) o.push(s.getPropertyValue('border-'+side+'-color')); return o.join('|') };
   const out = [one(getComputedStyle(el)), one(getComputedStyle(el,'::before')), one(getComputedStyle(el,'::after'))];
   const kids = el.querySelectorAll('*'); for (let k = 0; k < kids.length && k < 40; k++) { const s = getComputedStyle(kids[k]); out.push(one(s)+'|'+s.visibility+'|'+s.display) }

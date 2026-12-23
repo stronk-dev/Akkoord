@@ -268,10 +268,11 @@ const langSwitchTmpl = `{{define "langs"}}{{if .}}<nav class="langs" id="pubLang
 const langCSS = `.langs{display:inline-flex;flex-wrap:wrap;gap:0 12px;align-items:center}.langs a,.langs b{display:inline-flex;align-items:center;min-height:44px}.langs b{font-weight:700}` + tapCSS
 
 // tapCSS: everything you can tap looks tappable on the public pages too (docs/UX.md, S45): a
-// link underlines under the mouse, a button or a fold tints in its own text colour, deeper
-// while pressed. Zero specificity, so a page's own hover wins. Every page with langCSS has it.
+// link underlines under the mouse (a heavier line when it already is; this rule outweighs a
+// page's plain a{text-decoration:none}), a button or a fold tints in its own text colour,
+// deeper while pressed (zero specificity, so a page's own hover wins). Every page with langCSS has it.
 const tapCSS = `:where(a[href],button:not(:disabled),summary,label:has(>input[type=checkbox],>input[type=radio])){cursor:pointer}` +
-	`:where(a[href]:hover){text-decoration-line:underline;text-underline-offset:3px}` +
+	`a[href]:hover{text-decoration-line:underline;text-decoration-thickness:.14em;text-underline-offset:3px}` +
 	`:where(button:not(:disabled),summary):where(:hover){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 8%,transparent)}` +
 	`:where(a[href],button:not(:disabled),summary):where(:active){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 14%,transparent)}`
 
