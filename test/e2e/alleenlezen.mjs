@@ -48,13 +48,14 @@ try {
     check(want(await shown(A, '#pEdit')), `${tag} ${w}: Bewerken ${say}`);
     check(await shown(A, '#sStage'), `${tag} ${w}: Podium stays`);
     check(await A.ev(`return document.getElementById('src').readOnly`) === ro, `${tag} ${w}: the song's text ${ro ? 'takes no typing' : 'is editable'}`);
+    if (ro) { await sleep(300); await shot(A, `${tag}-liedje-${w}`) }
+    if (ro) check(!(await shown(A, '#samenGroup')), `${tag} ${w}: Samen (a band session) not offered`);
     await A.click('#sInfo');
     const acts = await A.until(`const m=[...document.querySelectorAll('.pop.ctx [data-a]')];return m.length?m.map(b=>b.dataset.a):null`);
     check(acts && acts.includes('link'), `${tag} ${w}: the song's ⋯ still shares a link`, acts);
     check(acts && ro === !acts.some(a => ['del', 'tags', 'setlist', 'lyrics'].includes(a)), `${tag} ${w}: the song's ⋯ ${ro ? 'has no change in it' : 'offers changes'}`, acts);
     if (ro) await shot(A, `${tag}-menu-${w}`);
     await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
-    if (ro) await shot(A, `${tag}-liedje-${w}`);
     await A.go('/setlijsten');
     await A.until(`return !!document.getElementById('lNew')`);
     check(want(await shown(A, '#lNew')), `${tag} ${w}: Nieuwe setlijst ${say}`);
@@ -62,6 +63,9 @@ try {
     await A.until(`return document.getElementById('lName')?.value==='Zaterdag'||document.body.textContent.includes('Zaterdag')`, 9000);
     check(await A.ev(`return document.body.textContent.includes('Havenlicht')`), `${tag} ${w}: the set opens with its song`);
     if (w > 700) check(want(await shown(A, '#lAdd')), `${tag} ${w}: adding to the set ${say}`); // the phone adds in Aanpassen (⋯)
+    const tw = await A.ev(`const t=document.querySelector('#lItems li[data-i] .t');return t?Math.round(t.getBoundingClientRect().width):0`);
+    check(tw > 60, `${tag} ${w}: the set row keeps its song title whole (${tw}px)`);
+    if (ro) check(!(await shown(A, '#lDate')) && !(await shown(A, '#lPlace')), `${tag} ${w}: no empty date or place field to type in`);
     if (ro) await shot(A, `${tag}-set-${w}`);
     await A.go('/oefenen');
     await A.until(`return !!document.getElementById('prAdd')||document.getElementById('vPrac')?.classList.contains('active')`);
@@ -86,7 +90,7 @@ try {
     await A.go('/liedjes');
     const b = await A.until(`const b=document.getElementById('bandPausedBar');return b&&!b.hidden&&b.dataset.state==='readonly'&&b.textContent`);
     check(b && b.includes('Even pauze tot januari'), `paused ${w}${d ? ' dark' : ''}: the bar says why`, b);
-    if (d) { await shot(A, `paused-liedjes-${w}-dark`); await A.go(`/liedjes/${song.id}`); await sleep(600); await shot(A, `paused-liedje-${w}-dark`); await A.go('/setlijsten/' + set.id); await sleep(600); await shot(A, `paused-set-${w}-dark`); continue }
+    if (d) { await shot(A, `paused-liedjes-${w}-dark`); await A.go(`/liedjes/${song.id}`); await sleep(900); await shot(A, `paused-liedje-${w}-dark`); await A.go('/setlijsten/' + set.id); await sleep(600); await shot(A, `paused-set-${w}-dark`); continue }
     await offered(w, true, 'paused');
   }
   // The server refuses anyway: the gate offers nothing it would take back.

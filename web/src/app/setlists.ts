@@ -453,13 +453,14 @@ function drawMain() {
   const count = c.items.filter(i => i.song).length, ev = evOf(c), setAt = new Map(ev.sets.length > 1 ? ev.sets.map(s => [s.start, s] as const) : []);
   const last = ev.sets[ev.sets.length - 1];
   fillMin = L.targetOf(c.targets, last?.n ?? 1);
+  const ro = bandReadonly(); // read-only band (S38): the fields read, an empty one is not shown
   m.innerHTML = `
     ${conflict ? `<div class="banner"><span>${msg('setlist.conflict')}</span>${compareTempos(c,conflict)}<span class="row"><button data-a="theirs">${msg('setlist.load')}</button><button data-a="mine">${msg('setlist.replace')}</button></span></div>` : ''}
     <div class="lhead">
-      <input id="lName" class="lname" value="${esc(c.name)}" placeholder="${esc(msg('setlist.nameHint'))}" aria-label="${esc(msg('setlist.name'))}">
+      <input id="lName" class="lname"${ro ? ' readonly' : ''} value="${esc(c.name)}" placeholder="${esc(msg('setlist.nameHint'))}" aria-label="${esc(msg('setlist.name'))}">
       <div class="row">
-        <input type="date" id="lDate" value="${esc(c.date)}" aria-label="${esc(msg('setlist.date'))}" data-tip="${esc(msg('setlist.dateHint'))}">
-        <input id="lPlace" value="${esc(c.place)}" placeholder="${esc(msg('setlist.place'))}" aria-label="${esc(msg('setlist.place'))}">
+        <input type="date" id="lDate"${ro ? ` readonly${c.date ? '' : ' hidden'}` : ''} value="${esc(c.date)}" aria-label="${esc(msg('setlist.date'))}" data-tip="${esc(msg('setlist.dateHint'))}">
+        <input id="lPlace"${ro ? ` readonly${c.place ? '' : ' hidden'}` : ''} value="${esc(c.place)}" placeholder="${esc(msg('setlist.place'))}" aria-label="${esc(msg('setlist.place'))}">
         <div class="lplay">
         <button class="pri" data-a="playall" data-tip="${esc(msg('setlist.stageHint'))}">${icon('play')} ${msg('songs.stage')}</button>
         ${app.me ? `<button data-a="listen" aria-label="${esc(msg('setlist.listen'))}" data-tip="${esc(msg('setlist.listenHint'))}">${icon('listen')} <span>${msg('set.listen')}<span class="listen-label">${msg('setlist.takes')}</span></span></button>` : ''}

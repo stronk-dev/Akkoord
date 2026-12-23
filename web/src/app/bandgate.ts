@@ -30,12 +30,16 @@ export const WRITE_CONTROLS: readonly string[] = [
   '#sAdd', '#sLearnOf', '#pInk', '#stageInk', '#sList [data-smp]',
   '#vSongs[data-src=band] :is(#pEdit,#sApply,#tryApply,#edTools,#mineNote [data-m=apply],#mineNote [data-m=band])',
   '#histNote :is([data-h=restore],[data-h=apply])',
+  // Samen (a band session) and its share from the song: the server refuses POST /api/live/sessions on a read-only band.
+  '#samenGroup', '.ctx [data-a=samenShare]',
+  // Gespeeld: logging and correcting when a song was played.
+  '#pfAdd', '[data-played] :is([data-a=adopt],[data-a=rm],[data-a=up],[data-a=dn],[data-a=del],[data-a=addplan],[data-a=reset])',
   ':is([data-va=band],[data-va=del],[data-va=fork],[data-va=merge],[data-va=old],[data-va=rename],[data-va=split],[data-vn=band],[data-vn=merge],[data-vn=nodupe])',
   '[data-fa=manage]', '#tagForm', '#tagMgrForm', '[data-ta=rename]', '[data-ta=delete]', '#tagRenameForm',
   '.songRoles :is([data-role=add],[data-role=edit],[data-role=replace],[data-role=take],[data-role=offer],[data-role=set],[data-role=reset],.srDecide)',
   // Setlijsten: a new set, adding, moving, notes per row, played, delete.
   '#lNew', '#lAdd', '#lAddRes', '#vSets :is([data-a=brk],.lfill,.lsugg [data-add],[data-a=played],[data-a=del],[data-a=sources],[data-a=theirs],[data-a=mine])',
-  '#lItems :is([data-a=grab],[data-a=mvup],[data-a=mvdn],[data-a=join],[data-a=rm],[data-a=note],[data-a=ver],[data-a=capo],[data-a=dn],[data-a=up],[data-a=tempo],[data-a=medname],[data-a=medup],[data-a=target])',
+  '#lItems :is([data-a=mvup],[data-a=mvdn],[data-a=join],[data-a=rm],[data-a=note],[data-a=ver],[data-a=capo],[data-a=dn],[data-a=up],[data-a=tempo],[data-a=medname],[data-a=medup],[data-a=target])',
   // Agenda and planner: planning, line-up, confirming, the weekly answer, answering for someone, reminders, the calendar link.
   '.plweekly [data-weekly]', '[data-restore-weekly]', '.plday [data-for]', '[data-viaok]', ':is(#vPlan,#inspB) [data-a=range]',
   '#plHead :is([data-a=confirmAll],[data-a=confirmMonth])', '#plConfirm [data-confirm-ev]', '.plkom .plkconf',
@@ -65,8 +69,11 @@ export const WRITE_CONTROLS: readonly string[] = [
  *  name): they stay visible as a display but take no tap. */
 export const INERT_CONTROLS: readonly string[] = [
   '#sState', '#sList .stw', '#plGrid .pp', '.plday .plmine [data-ans]', '.plday [data-all]', '.plday .plold [data-ans]', '.plautome [data-ans]',
-  '.plkom [data-ans]', '.cvrsvp [data-rsvp]', '#vPrac [data-done]', '#lName', '#lDate', '#lPlace',
+  '.plkom [data-ans]', '.cvrsvp [data-rsvp]', '#vPrac [data-done]',
 ];
+
+/** Controls that hold a place in a grid (the set row's handle): invisible, the columns stay. */
+export const KEEP_PLACE: readonly string[] = ['#lItems [data-a=grab]'];
 
 /** Is this control one the gate hides now? For menus that stand in for a
  *  page's own controls (a CSS-hidden control is still in the DOM). */
@@ -78,7 +85,9 @@ function style() {
   const s = document.createElement('style');
   s.id = 'bandGateCss';
   s.textContent = WRITE_CONTROLS.map(x => `html[data-band-ro] ${x}{display:none!important}`).join('\n') + '\n'
-    + INERT_CONTROLS.map(x => `html[data-band-ro] ${x}{pointer-events:none;cursor:default}`).join('\n');
+    + INERT_CONTROLS.map(x => `html[data-band-ro] ${x}{pointer-events:none;cursor:default}`).join('\n') + '\n'
+    + KEEP_PLACE.map(x => `html[data-band-ro] ${x}{visibility:hidden}`).join('\n')
+    + '\nhtml[data-band-ro] #lItems>li{-webkit-user-drag:none}'; // a set row does not drag
   document.head.append(s);
 }
 
