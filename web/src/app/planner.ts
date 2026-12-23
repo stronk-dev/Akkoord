@@ -13,6 +13,7 @@ import { reminderButton, sendReminder } from './reminders.ts';
 import { discuss, refreshTalk } from './overleg.ts';
 import { agendaAnswerPath, eventPath, nextAgendaAsk, type AgendaAsk } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
+import { loadRounds, roundsHtml, bindRounds, openPrik } from './prik.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
 // avond) whether they can; a part turns green (Compleet) when every part of
 // its line-up is played (K47 step 2, lineuppure.ts): the date's own line-up,
@@ -307,7 +308,7 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
 async function load(visit = false) {
   if (!app.me) return;
   const days = monthGrid(month), seq = ++loadSeq;
-  const r = await api<Plan>('GET', `/api/planner?from=${days[0]}&to=${days[days.length - 1]}${visit ? '&seen=1' : ''}`);
+  const [r] = await Promise.all([api<Plan>('GET', `/api/planner?from=${days[0]}&to=${days[days.length - 1]}${visit ? '&seen=1' : ''}`), loadRounds()]);
   if (seq !== loadSeq || !r.ok) return;
   plan = r.j;
   skew = plan.now - Date.now();
@@ -318,7 +319,7 @@ async function load(visit = false) {
   const seen = new Set(unseen.map(c => `${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`));
   unseen = unseen.concat(plan.changes.filter(c => c.at > lastSeen && !seen.has(`${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`))).sort((a, b) => b.at - a.at);
   answers.clear(); confirmed.clear(); autos.clear(); vias.clear();
-  for (const a of plan.availability) { const k = key(a.member, a.day, a.part); answers.set(k, a.answer); confirmed.set(k, a.confirmed_at); if (a.busy?.length) autos.set(k, a); if (a.by && !a.auto) vias.set(k, a.by_name || tr('firstday.theBand')) }
+  for (const a of plan.availability) { const k = key(a.member, a.day, a.part); answers.set(k, a.answer); confirmed.set(k, a.confirmed_at); if (a.busy?.length) autos.set(k, a); if (a.by && !a.auto) vias.set(k, a.by < 0 ? tr('prik.viaGroup') : a.by_name || tr('firstday.theBand')) }
 }
 
 // ---------- bar badge: the day parts that still need my answer (tiers.ts askBadge) ----------
@@ -388,7 +389,7 @@ function drawHead() {
   withAgendaTabs($('plHead'), agendaTabs(week ? 'week' : 'maand'), `
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
-      <div class="plconf"><button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
+      <div class="plconf">${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span></div>
       <span class="sp"></span>
       <button data-a="prev" aria-label="${esc(prev)}" data-tip="${esc(prev)}">${icon('left')}</button>
@@ -397,6 +398,7 @@ function drawHead() {
     </div>
     <nav class="plask" id="plAsk" aria-label="${esc(tr('agenda.asksLabel'))}" hidden></nav>
     <nav class="plask plconfirm" id="plConfirm" aria-label="${esc(tr('firstday.toConfirm'))}" hidden></nav>
+    <div id="plPrik">${roundsHtml()}</div>
     <details class="plrolesd"${rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>${tr('firstday.schedule')}</b> <span class="small plmyroles">${tr('firstday.you')} ${mine.length ? esc(mine.join(', ')) : tr('firstday.noRoles')}</span></summary>
     <div class="plroles"><a class="row plbandline" href="/band/leden#bezetting">${icon('people')} ${tr('firstday.who')} ${icon('right')}</a></div></details>${notesHtml()}`);
   // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.
@@ -1342,6 +1344,7 @@ export function initPlanner() {
       await load(); drawAll(); void askBadge(); void refreshTalk();
     });
     if (a === 'profile') openProfile();
+    if (a === 'prik') void openPrik(month, () => { void load().then(drawAll) });
     const ce = t.closest<HTMLElement>('[data-confirm-ev]')?.dataset.confirmEv;
     if (ce) { const ev = plan.events.find(x => x.id === +ce); if (ev) { (t.closest('button') as HTMLButtonElement).disabled = true; void moveEvent(ev, 'bevestigd') } return }
     const ad = t.closest<HTMLElement>('[data-askday]')?.dataset.askday;
@@ -1374,6 +1377,7 @@ export function initPlanner() {
   });
   $('plGrid').addEventListener('keydown', gridKey);
   $('plGrid').addEventListener('change', e => { const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-a=forwho]'); if (sel) setForWho(+sel.value) });
+  bindRounds($('plHead'), () => { void load().then(drawAll) });
   // A mouse right click steps back on a part and closes the selected day.
   // Other dates, the keyboard and a long press still offer day actions.
   $('plGrid').addEventListener('contextmenu', e => {

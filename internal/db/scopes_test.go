@@ -41,7 +41,7 @@ webauthn_challenges
 const bandTables = `
 venue_pilot
 agendas archived_nights availability pad_lines weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_imports band_needs band_agreements boekbaar band_page_gigs band_page_names
-band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs crew_seats departures event_needs event_series
+band_page_takes band_pages band_parts band_rest calendar_feeds date_rounds crew_jobs crew_seats departures event_needs event_series
 event_lineup gear_items hub_takes invites learn_lists media_nights members memoriam night_links part_policies planner_changes played
 pot_entries settlements practice_log publish_batches recording_parts recording_policies recording_takes
 reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
@@ -64,6 +64,8 @@ type bandKey struct{ column, parent, target string }
 
 var bandChildren = map[string]bandKey{
 	"event_invaller_fees":   {"event_id", "events", "id"},
+	"date_round_options":    {"round_id", "date_rounds", "id"},
+	"date_round_people":     {"round_id", "date_rounds", "id"},
 	"invaller_spells":       {"member_id", "members", "id"},
 	"venue_choices":         {"event_id", "events", "id"},
 	"gear_revisions":        {"item_id", "gear_items", "id"},
