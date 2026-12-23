@@ -158,11 +158,12 @@ try {
     check(s.count === count('tour.chCoachen', 1, 4) && s.path.endsWith('/vandaag') && s.text.includes(nl['tour.coach1Lead']), `${w} 19.1: Jouw bands on Vandaag, 1 of 4`, s);
     check(await D.until(`const r=document.querySelector('#appTour .tourRing').getBoundingClientRect(),t=document.querySelector('#vToday.active #tCoach')?.getBoundingClientRect();return !!t&&t.left>=r.left-1&&t.right<=r.right+1&&t.top>=r.top-1`),
       `${w} 19.1: the ring is around the tile Coaching`);
-    check(await noExample(D), `${w} 19.1: his real bands, no example`);
+    // The take of 19.3 is an example (the band shared none), so the strip stays for the chapter; this step is real.
+    check(await D.ev(`return !document.querySelector('.view.active .vbchip,.view.active [data-vb]')&&!/9007199254740\\d{3}/.test(location.href)`), `${w} 19.1: his real bands, no example on them`);
     await shot(D, `coach-${w}-1`);
     await next(D);
     s = await step(D, 'coachen', 1);
-    check(s.path.endsWith('/setlijsten') && s.count === count('tour.chCoachen', 2, 4) && await noExample(D), `${w} 19.2: the band’s sets, its own set, 2 of 4`, s);
+    check(s.path.endsWith('/setlijsten') && s.count === count('tour.chCoachen', 2, 4) && await D.ev(`return !document.querySelector('.view.active .vbchip,.view.active [data-vb]')`), `${w} 19.2: the band’s sets, its own set, no example, 2 of 4`, s);
     check(await D.until(`const r=document.querySelector('#appTour .tourRing').getBoundingClientRect(),t=document.querySelector('#vSets.active [data-id="${sl.id}"]')?.getBoundingClientRect();return !!t&&t.left>=r.left-1&&t.right<=r.right+1&&t.top>=r.top-1`),
       `${w} 19.2: the ring is around the set Live aan de kade`);
     await next(D);
@@ -311,8 +312,10 @@ try {
       // 21.1 · Server inrichten: the ring on its head and the Basis card, not on the Uitbreidingen below.
       if (i === 0) check(await O.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect();
         const basis=document.querySelector('#admSetup [data-journey=basis]')?.getBoundingClientRect(),ext=document.querySelector('#admSetup [data-extensions]')?.getBoundingClientRect();
-        return !!basis&&basis.left>=a.left-1&&basis.right<=a.right+1&&basis.top>=a.top-1&&basis.bottom<=a.bottom+1&&(!ext||ext.top>=a.bottom-1)`, 6000),
-        `${w} 21.1: the ring around Server inrichten’s Basis card, not on the Uitbreidingen`, await O.ev(`const f=e=>{const r=e?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)};return {ring:f(document.querySelector('#appTour .tourRing')),basis:f(document.querySelector('#admSetup [data-journey=basis]')),ext:f(document.querySelector('#admSetup [data-extensions]'))}`));
+        const head=document.querySelector('#admSetup > details > summary')?.getBoundingClientRect();
+        // 1440: the whole Basis card inside the ring; 390 (the card is taller than the room): the ring on the head and the Basis card, from the head down.
+        return !!basis&&!!head&&(${w > 700}?basis.left>=a.left-1&&basis.right<=a.right+1&&basis.top>=a.top-1&&basis.bottom<=a.bottom+1:a.top<=head.bottom&&a.top>=head.top-12&&a.bottom<=basis.bottom+12)&&(!ext||ext.top>=a.bottom-1)`, 6000),
+        `${w} 21.1: the ring around Server inrichten’s head and Basis card, not on the Uitbreidingen`, await O.ev(`const f=e=>{const r=e?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)};return {ring:f(document.querySelector('#appTour .tourRing')),basis:f(document.querySelector('#admSetup [data-journey=basis]')),ext:f(document.querySelector('#admSetup [data-extensions]'))}`));
       if (i === 0 || i === 1) await shot(O, `srv-${w}-${i + 1}`);
       await next(O);
     }

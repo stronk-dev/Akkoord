@@ -126,7 +126,7 @@ try {
     '12.3: Ja is on, the card confirms (only in the example) and offers Volgende', await a.ev(`return [document.querySelector('#tourTry')?.textContent, ${lantaarn}?.querySelector('.tkquick')?.outerHTML.slice(0,200)]`));
   check(muts.length === 0, '12.3: the vote never reached the network', muts);
   await next(a);
-  await step(a, 'overleg', 3, 4, 4, nl, 390);
+  await step(a, 'overleg', 4, 4, 4, nl, 390);
   check(await ringAround(a, '#noticeBtn'), '390 12.4: the ring around the bell');
   check(await ringAround(a, '#vTalk #tMute'), '12.4: then around the channel\'s Meldingen (where Stil is)');
   check(!(await textHas(a, [nl['context.silent'], nl['firstday.catchUp'], nl['firstcard.message']])).length, '12.4 names Stil, Wat heb ik gemist? and Bericht as the app does');
@@ -227,7 +227,7 @@ try {
   check(await b.until(`return ${lantaarnB}?.querySelector('[data-vote=ja]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#tourTry').textContent===${JSON.stringify(en['tour.overleg3Done'])}`, 6000), '1440 12.3: Yes tried, confirmed on the card');
   check(muts.length === 0, '1440 12.3: nothing sent', muts);
   await next(b);
-  await step(b, 'overleg', 3, 4, 4, en, 1440);
+  await step(b, 'overleg', 4, 4, 4, en, 1440);
   check(await ringAround(b, '#noticeBtn'), '1440 12.4: the ring around the bell');
   await click(b, '#appTour [data-next]');
   await ended(b);

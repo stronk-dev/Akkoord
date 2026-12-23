@@ -172,7 +172,8 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
   if (path === '/api/recordings' && Array.isArray(j)) return take(needs.has('session') ? 'session' : 'fan', !j.length, () => needs.has('session') ? [m.session, ...m.takes] : [m.fanTake]);
   if (path === '/api/recordings/library' && j && Array.isArray(j.rows) && !q.get('q') && q.get('archived') !== 'only' && !+(q.get('offset') ?? 0))
     return take(needs.has('session') ? 'session' : 'fan', !j.rows.length && !j.total, () => needs.has('session') ? { ...j, ...m.library } : j);
-  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.topic], 'threads');
+  // Onderwerpen en voorstellen: the suggestion Lantaarn to vote on (12.3) and the change proposal with a deadline.
+  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.suggestion, m.topic], 'threads');
   if (/^\/api\/convs\/\d+$/.test(path) && j?.conv?.kind === 'channel' && j.conv.scope === 'band' && Array.isArray(j.messages)) {
     return take('talk', !j.messages.length, () => ({ ...j, messages: [...m.messages, m.notice].sort((a, b) => a.created_at - b.created_at).map(x => ({ ...x, conv: j.conv.id })), more: false }), 'channel');
   }

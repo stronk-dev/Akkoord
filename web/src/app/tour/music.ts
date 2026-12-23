@@ -13,7 +13,8 @@ import { api, app, nav } from '../core.ts';
 import { anchors, hooks } from '../tourbook.ts';
 import { EX } from '../tourmockdata.ts';
 
-export const MUSIC = new Set(['liedjes', 'liedblad', 'oefenen', 'kiezen', 'set', 'opnemen']);
+// Coachen (19) stands on a set and a take too.
+export const MUSIC = new Set(['liedjes', 'liedblad', 'oefenen', 'kiezen', 'set', 'opnemen', 'coachen']);
 
 interface Picks { song: number; along: number; suggestion: number; set: number; take: number; songs: number }
 /** The objects the chapter's steps stand on, chosen when it begins. */
@@ -44,8 +45,8 @@ hooks.begin.push(async c => {
   // answered by the layer, never by the server, beside the band's real list).
   pick.suggestion = songs.find(s => s.status === 'suggestie' && !isExample(s.id))?.id ?? (c.mock?.length ? EX.lantaarn : 0);
   // A set with songs (Podium needs one); an empty set of the band only when it has no other.
-  if (c.id === 'set') { const sets = await list<Row & { items?: unknown[] }>('/api/setlists'); pick.set = (sets.find(s => s.items?.length) ?? sets[0])?.id ?? 0 }
-  if (c.id === 'opnemen') {
+  if (c.id === 'set' || c.id === 'coachen') { const sets = await list<Row & { items?: unknown[] }>('/api/setlists'); pick.set = (sets.find(s => s.items?.length) ?? sets[0])?.id ?? 0 }
+  if (c.id === 'opnemen' || c.id === 'coachen') {
     const recs = await list<Row>('/api/recordings');
     // The take that plays (7.3, 7.4): Oh Susanna among the examples, else the band's own first take or session.
     pick.take = recs.some(r => isExample(r.id)) ? EX.susannaTake : recs.find(r => r.take)?.id ?? recs[0]?.id ?? 0;

@@ -91,6 +91,8 @@ async function arrive(who, link, want) {
   const secs = Math.round((Date.now() - t0) / 1000);
   check(!!s && secs < 60, `${who} 390: in the first chapter (${want.first}) within the first minute (${secs} s)`, s || await p.ev(`return [location.pathname,document.querySelector('#appTour')?.dataset.step]`));
   if (want.real) check(await p.ev(`return !document.querySelector('.vbchip,[data-vb],#vbStrip')`), `${who} 390: no example, only the real band`);
+  // A chapter that fills a later step with an example (Coachen: the take while the band shared none) keeps its strip; this step is real.
+  if (want.realHere) check(await p.ev(`return !document.querySelector('.view.active .vbchip,.view.active [data-vb]')`), `${who} 390: this step shows the real band, no example on it`);
   await shot(p, `${want.tag}-390-light-step`);
   // Later verder: the step is kept in the account.
   await p.click('#appTour [data-later]');
@@ -186,7 +188,7 @@ try {
   // ======== P6 Dirk coaches the band ========
   await walk('Dirk', await invite({ tier: 'coach', for: 'Dirk' }), {
     tag: 'p6-dirk', sentence: 'tour.lineCoach', band: 'De Wolven', buttons: [nl['tour.start']],
-    forYou: ['coachen', 'set', 'opnemen'], first: 'coachen', name: 'tour.chCoachen', real: true,
+    forYou: ['coachen', 'set', 'opnemen'], first: 'coachen', name: 'tour.chCoachen', realHere: true,
   });
 
   // ======== P10 Joris, aanhang ========
