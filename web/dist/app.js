@@ -6873,7 +6873,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .prikform .chips{display:flex;flex-wrap:wrap;gap:6px}.prikform .chips button{min-height:44px;padding:4px 12px}
 .prikform .chips button[aria-pressed=true]{background:var(--action);border-color:var(--action);color:#fff}
 .prikform .step{display:flex;align-items:center;gap:6px}.prikform .step button{min-width:44px;min-height:44px}.prikform .step output{min-width:5ch;text-align:center;font-weight:600}
-.prikform .dates{list-style:none;margin:0;padding:0;max-height:38dvh;overflow:auto;border-top:1px solid var(--line)}
+.prikform .dates{list-style:none;margin:0;padding:0;max-height:38dvh;min-height:min(176px,38dvh);flex:none;overflow:auto;border-top:1px solid var(--line)}
 .prikform .dates button{width:100%;text-align:left;min-height:44px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;display:flex;gap:8px;align-items:center}
 .prikform .dates button{color:var(--ink)}.prikform .dates button[aria-pressed=false]{text-decoration:line-through;color:var(--mut)}.prikform .opt{display:flex;gap:10px;align-items:center;min-height:48px;border-bottom:1px solid var(--line)}.prikform .opt input{width:22px;height:22px;min-height:0;flex:none}.prikform .dates b{min-width:1.6em}
 .prikform input{min-height:44px}.prikform .dlga{position:sticky;bottom:0;background:var(--bg);padding-block:4px}
