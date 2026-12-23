@@ -11,11 +11,15 @@
 // widths, light and dark, when E2E_SHOTS is set. The phone stage bar at 390
 // and 360, in Dutch too, includes the next song's title (S44): whole, or
 // shortened with an ellipsis and named in full, never cut off vertically.
+// Vandaag's week strip (S75): every day's label (Vandaag, Morgen, the short
+// weekday) sits whole inside its own day and apart from its neighbours at
+// 390, 1221 and 1440 in all four languages; "AUJOURD'HUI" never runs into
+// "DEMAIN".
 // usage: node test/e2e/labelslang.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
-import { clipped, wrapped, widths, trunc } from './labels.mjs';
+import { clipped, wrapped, widths, trunc, joined } from './labels.mjs';
 const [BASE, INV, BIN, DB] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
@@ -42,6 +46,25 @@ async function labels(sel, what, one = true) {
 }
 // The admin grant notice from the CLI: seen, so it covers no bar in the screens.
 const seen = () => p.ev(`for(let i=0;i<10;i++){const b=document.querySelector('#secAlerts [data-all]')||document.querySelector('#secAlerts [data-seen]:not([data-go]):not([data-second-way])');if(!b)break;b.click()}`);
+/** Every visible day label of the week strip whole inside its own day, and
+ * at least 4 px from the next day's label on the same line (S75). */
+const dayLabels = `const out=[];let prev=null;
+  for(const li of document.querySelectorAll('#jdRibbon li.rd')){
+    if(!li.getClientRects().length)continue;
+    const box=li.getBoundingClientRect(),wd=li.querySelector('.wd');
+    const shown=[...wd.children].filter(s=>s.getClientRects().length&&s.getBoundingClientRect().width>1);
+    if(shown.length!==1){out.push(li.textContent.trim()+': '+shown.length+' labels shown');continue}
+    const r=document.createRange();r.selectNodeContents(shown[0]);
+    const t=[...r.getClientRects()].filter(x=>x.width>0),txt=shown[0].textContent.trim();
+    if(!t.length){out.push(txt+': no text');continue}
+    const L=Math.min(...t.map(x=>x.left)),R=Math.max(...t.map(x=>x.right)),wr=wd.getBoundingClientRect();
+    if(t.length>1)out.push(txt+': '+t.length+' lines');
+    if(L<box.left-1||R>box.right+1)out.push(txt+': runs out of its day ('+Math.round(L)+'..'+Math.round(R)+' in '+Math.round(box.left)+'..'+Math.round(box.right)+')');
+    if(R>wr.left+wd.clientWidth+1||wd.scrollWidth>wd.clientWidth+1)out.push(txt+': cut by its box ('+wd.clientWidth+'<'+wd.scrollWidth+')');
+    if(prev&&Math.abs(prev.top-t[0].top)<4&&L-prev.R<4)out.push(prev.txt+' | '+txt+': '+Math.round(L-prev.R)+' px');
+    prev={R,top:t[0].top,txt};
+  }
+  return out`;
 async function resize(w) { await p.size(w, height(w)); await sleep(300) }
 async function choose(l) {
   await p.go('/ik/instellingen#weergave');
@@ -66,10 +89,25 @@ try {
   // A next song whose title is far longer than its button (S44).
   const long = (await add('/api/songs', { body: body('Wanneer de laatste tram vertrekt uit de haven', 'F', 96) })).id;
   const longSet = await add('/api/setlists', { name: 'Lange titels', items: [{ song: ids.Havenlicht }, { song: long }] });
+  // A rehearsal tomorrow, so Vandaag shows its week strip (S75).
+  const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  await add('/api/planner/events', { day: tomorrow, kind: 'repetitie', part: 'avond', state: 'bevestigd', place: 'Studio' });
 
   for (const l of ['nl', 'en', 'de', 'fr']) {
     lang = l;
     check(await choose(l), `${l}: the interface is in ${l}`, await p.ev('return document.documentElement.lang'));
+
+    // ---------- Vandaag's week strip: every day label whole and apart (S75) ----------
+    await resize(1440);
+    await p.go('/vandaag');
+    check(await p.until("return document.querySelectorAll('#jdRibbon li.rd').length===14", 12000), `${l}: the week strip on Vandaag`);
+    await seen();
+    for (const w of [390, 1221, 1440]) {
+      await resize(w);
+      const cut = await p.ev(clipped('#jdRibbon ol')), join = await p.ev(joined('#jdRibbon ol')), days = await p.ev(dayLabels);
+      check(!cut.length && !join.length && !days.length, `${l} week strip at ${w}: every day label whole and apart from the next`, { cut, join, days });
+      if (l === 'fr' || l === 'de') await shot(`ribbon-${w}`);
+    }
 
     // ---------- the phone stage bar: the next song's title under Volgende (S44) ----------
     // On stage the phone tells at a glance what comes next: the title sits whole
