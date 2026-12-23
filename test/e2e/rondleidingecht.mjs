@@ -168,7 +168,7 @@ try {
     await A.size(w, w === 390 ? 844 : 900);
     for (const id of LID) if (!ONLYCH.length || ONLYCH.includes(id)) await walk(A, w, id, 'leeg');
     await B.size(w, w === 390 ? 844 : 900);
-    for (const id of ['kiezen', 'liedblad', 'set']) if (!ONLYCH.length || ONLYCH.includes(id)) await walk(B, w, id, 'vol');
+    for (const id of ['kiezen', 'liedblad', 'set', 'opnemen', 'plannen', 'optreden', 'hoognodige']) if (!ONLYCH.length || ONLYCH.includes(id)) await walk(B, w, id, 'vol');
   }
 } catch (e) { finish(e); process.exit(1) }
 finish();
