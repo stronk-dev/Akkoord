@@ -173,8 +173,16 @@ try {
   // An existing personal follow is retained after a stay in the audience.
   const me=(await B.ev(req('GET','/api/me'))).j;
   check((await A.ev(req('PUT','/api/members/'+me.id+'/tier',{tier:'aanhang'}))).status===200,'the explicit follower joins the audience');
+  // A lid's change reaches Bas's open page live and reloads it into the aanhang's shape
+  // (tiers.ts recheck): let that reload settle before Ik opens, so the two never cross.
+  const reloaded = await B.until(`return document.body.dataset.tier==='aanhang'&&document.body.dataset.ready==='1'`,5000);
   await B.go('/ik');
-  check(await B.until(`return !!document.querySelector('#ovBands [data-aanhang-follow]')?.offsetWidth`,15000),'a personal follow can also be stopped from Ik');
+  const stopHere = await B.until(`return !!document.querySelector('#ovBands [data-aanhang-follow]')?.offsetWidth`,15000);
+  // Seen only under a full run's load (Q32): on a miss, say where Bas is and what Ik and the server hold.
+  check(stopHere,'a personal follow can also be stopped from Ik', stopHere ? '' : await B.ev(`const r=await fetch('/api/me/overzicht',{headers:{'X-Akkoord':'1'}});const o=await r.json().catch(e=>String(e));
+    return {reloaded:${!!reloaded},path:location.pathname,tier:document.body.dataset.tier,ready:document.body.dataset.ready,visible:document.visibilityState,
+      ik:!document.getElementById('vIk')?.classList.contains('active')?'not shown':document.getElementById('ikOverview')?.innerText?.slice(0,300),
+      tile:document.querySelector('#ovBands')?.innerText?.slice(0,200),status:r.status,offline:r.headers.get('X-Akkoord-Offline'),bands:o?.bands}`).catch(e => String(e)));
   check(!(await B.ev(req('GET','/api/notices'))).j.some(n=>n.kind==='scene-aanhang'),'an existing follower is never told they just started following');
   check((await B.ev(req('POST','/api/band/leave'))).status<300,'the supporter leaves');
   const retained=execFileSync('sqlite3',['-cmd','.timeout 5000',DB,`SELECT count(*) FROM band_follows WHERE account_id=${me.account} AND workspace_id=${wolven}`],{encoding:'utf8'}).trim();
