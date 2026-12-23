@@ -1452,6 +1452,8 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageTools #stageParts{max-width:75px;white-space:normal}
 #stageTools #stageShare{max-width:80px;white-space:normal}
 #stageShare .lbl-short{display:none}
+/* On the Podium bar Samen has 62 px: no room for the menu chevron (S45), as in the phone top bar next to it. */
+#stageTools #samen.caret::after{display:none}
 #stageTransport{max-width:100%;overflow:hidden}
 #stageAudio{min-width:0}
 #stageAudio .np-speed{width:auto;min-width:0;min-height:38px;max-width:145px;color:var(--type);background:var(--paper)}

@@ -257,7 +257,8 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
   #inspB .plday.haskom.kom-ask>.plallday,#inspB .plday.haskom>.pldecide{display:none}
   #plHead .plnav button{min-height:44px;min-width:44px}
   #plHead .plnav .plconf #plConfAt{display:none}
-  #plHead .plnav .plconf button{flex:1;padding:0 4px;white-space:normal}
+  /* Each button as wide as its label on one line; what does not fit wraps to the next line and fills it (de/fr/en at 390). */
+  #plHead .plnav .plconf button{flex:1 1 auto;padding:0 8px;white-space:normal}
   /* G24: Filter on its own line with its summary under it, then Delen and the rest. */
   #plHead .plnav .plconf{flex-wrap:wrap}
   #plHead .plnav .plconf .plfwrap{flex:none;gap:4px 8px}#plHead .plnav .plconf .plfwrap:has(.plfsum){flex-basis:100%}

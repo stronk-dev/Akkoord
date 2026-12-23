@@ -70,7 +70,8 @@ async function phoneDay(L, w, h) {
   const lars = (await call(L, 'GET', '/api/me')).j.id;
   const mine = () => L.ev(`return (await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.find(a=>a.member===${lars}&&a.part==='avond')?.answer??''`);
   await L.click('#inspB .plkom [data-ans=kan]');
-  check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'`) && await mine() === 'kan', `phone ${w}: Kan in one tap`);
+  // The button flips before the save lands: wait for the planner to agree (as below).
+  check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'&&(await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.find(a=>a.member===${lars}&&a.part==='avond')?.answer==='kan'`), `phone ${w}: Kan in one tap`, await mine());
   await L.click('#inspB .plkom [data-ans=kan]');
   // The button flips before the save lands: wait for the planner to agree.
   check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='false'&&(await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.every(a=>!(a.member===${lars}&&a.part==='avond'&&a.answer))`), `phone ${w}: Kan again clears the answer`, await mine());
