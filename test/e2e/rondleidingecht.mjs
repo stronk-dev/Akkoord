@@ -16,7 +16,7 @@
 // dismissible) with the next chapter and the chapter list.
 // usage: node test/e2e/rondleidingecht.mjs <base> <invite (empty band)> <invite (band with songs)>
 import { page, check, finish, sleep } from './cdp.mjs';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, appendFileSync } from 'node:fs';
 
 const [base, empty, full] = process.argv.slice(2);
 const shots = process.env.E2E_SHOTS;
@@ -61,6 +61,7 @@ async function walk(p, w, id, label) {
     const s = await look(p);
     if (!s) break;
     console.log('STEP ' + JSON.stringify({ label, w, ...s }));
+    if (shots) appendFileSync(`${shots}/echt-steps.jsonl`, JSON.stringify({ label, w, ...s }) + '\n');
     check(s.ring && s.real && !s.inOwn, `${label} ${w} ${s.step} (${s.title}): the ring stands on the real page (${s.hit} in ${s.view || 'shell'})`, s);
     check(s.own.length === 0, `${label} ${w} ${s.step}: the example layer drew nothing of its own (only the Voorbeeld label and the strip)`, s.own);
     if (shots) await p.shot(`${shots}/echt-${label}-${w}-${s.step.replace('.', '-')}.png`);

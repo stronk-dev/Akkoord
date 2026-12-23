@@ -1045,7 +1045,7 @@ textarea#src:focus-visible{outline:none}
 #requests h3{margin-top:4px}
 #requests{border-left:3px solid var(--acc);padding-left:12px;margin:6px 0}
 
-#vBand,#vIk,#vOver{overflow:auto;width:100%}
+#vBand,#vIk,#vOver,#vHulp{overflow:auto;width:100%}
 /* Band and Ik: one readable column of cards, tabs on top (also on a phone) */
 .pagewrap{padding:18px;display:grid;gap:14px;max-width:880px;width:100%;align-content:start;align-self:flex-start;margin:0 auto}
 .pagewrap>section{background:var(--card);border-radius:16px;padding:18px;display:grid;gap:8px;align-content:start}
@@ -1231,7 +1231,7 @@ a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
    scroll up, so the card below it never covers the ring (§2.2). As the player's tail (bottom.ts). */
 @media(max-width:700px){html[data-tour-run] main :is(.slist,.setl,.rl-body,.recm,.tkside,.tkmain,.gm)::after,
   html[data-tour-run] main>.view.active:not(#vSongs,#vSets,#vRec,#vTalk,#vSkel)>:only-child::after{
-  content:"";display:block;flex:none;grid-column:1/-1;height:max(45dvh,var(--player-overlap,0px));pointer-events:none}}
+  content:"";display:block;flex:none;grid-column:1/-1;height:max(45dvh,var(--player-overlap,0px));pointer-events:none;order:99;flex-basis:100%;align-self:flex-start}}
 /* The chapter list (§2.1): a sheet of full height on a phone, a 420 px panel beside Vandaag. */
 dialog#tourBook.dlg[data-overlay][open]{--ov-width:420px}
 @media(max-width:700px){dialog#tourBook.dlg[data-overlay][open]{height:var(--safe-h);max-height:var(--safe-h)}}

@@ -13,7 +13,7 @@ import { $, app, esc, nav, tier } from './core.ts';
 import { t, tn } from './i18n.ts';
 import { icon } from './icons.ts';
 import { CATALOGUE, DOMAINS, chapter } from './tourbook.ts';
-import { chapterName, myChapters, startNumber, startTour, tourEligible, tourParts } from './tour.ts';
+import { chapterName, myChapters, startNumber, startTour, tourEligible, tourParts, goOnParts, goOnHtml, wireGoOn, GOON_CSS } from './tour.ts';
 import { helpBody, helpSwitchHtml, loadHelpSwitch, onShowMe, wireHelpSwitch } from './help.ts';
 import { chapterOfHelp, helpIds } from './helppure.ts';
 import { GROUPS, matches, placesFor, type HulpPlace } from './hulppure.ts';
@@ -59,6 +59,11 @@ export async function showHulp() {
   void loadHelpSwitch(() => { const b = root.querySelector('.hulpset'); if (b) b.innerHTML = helpSwitchHtml() });
   await drawTour(root.querySelector<HTMLElement>('#hulpTour')!, want, active);
   if (!active()) return;
+  // After Nu echt (F22): Verder met de rondleiding at the top of Hulp.
+  const goOn = await goOnParts();
+  if (!active()) return;
+  root.querySelector('#hulpGoOn')?.remove();
+  if (goOn) { root.querySelector('.hulphead')!.insertAdjacentHTML('afterend', goOnHtml('hulpGoOn', goOn)); wireGoOn(root.querySelector<HTMLElement>('#hulpGoOn')!) }
   const target = want ? root.querySelector<HTMLElement>(`#hulpTour [data-chapter="${CSS.escape(want)}"]`) : open ? root.querySelector<HTMLElement>(`#hulpPlace-${CSS.escape(open)}`) : null;
   if (target) {
     target.closest('details')?.setAttribute('open', '');
@@ -161,7 +166,7 @@ export function initHulp() {
   onHowTo((_n, place) => { if (!place || !helpIds().includes(place)) return false; nav(`/hulp?uitleg=${place}`); return true });
 }
 
-const HULP_CSS = `.hulpwrap{max-width:1200px;margin:0 auto;padding:12px 16px 32px;display:grid;gap:12px}
+const HULP_CSS = `.hulpwrap{max-width:1200px;width:100%;box-sizing:border-box;align-self:flex-start;margin:0 auto;padding:12px 16px 32px;display:grid;gap:12px}
 .hulphead h1{display:flex;align-items:center;gap:8px;margin:0;font-size:24px}.hulphead h1 .ic{width:24px;height:24px}
 .hulphead p{margin:4px 0 0}
 .hulpcols{display:grid;gap:12px}.hulpcol{display:grid;gap:12px;align-content:start;min-width:0}
@@ -186,5 +191,5 @@ const HULP_CSS = `.hulpwrap{max-width:1200px;margin:0 auto;padding:12px 16px 32p
 #hulpBegin{display:grid;gap:6px;justify-items:start}#hulpBegin[hidden]{display:none}#hulpBegin h3{margin:0;font-size:15px;color:var(--ink)}
 #hulpBegin p{margin:0}#hulpBegin .row{display:flex;flex-wrap:wrap;gap:8px}#hulpBegin button{min-height:44px}`;
 function css() {
-  if (!document.getElementById('hulpCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'hulpCss', textContent: HULP_CSS }));
+  if (!document.getElementById('hulpCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'hulpCss', textContent: HULP_CSS + GOON_CSS }));
 }
