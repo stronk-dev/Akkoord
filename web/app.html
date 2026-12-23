@@ -1449,7 +1449,26 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stagePosition{flex-shrink:0}
  #stageTools .grp>span{flex-shrink:0}
  #stageTools #stageKeyName{max-width:none;white-space:normal;text-overflow:clip;line-height:1.1}
+ /* S51: the rare controls sit behind Meer (stagepack.ts deskMenu); an emptied group drops out of the bar. */
+ #stageNav #stageStrip #stageMore{display:inline-flex;flex-direction:column;gap:1px;order:5}
+ #stageTools section:not(:has(>:not(h3,[hidden]))){display:none}
 }
+#stageDesk:not(:popover-open){display:none}
+#stageDesk:popover-open{display:flex;flex-direction:column;gap:8px;position:fixed;inset:auto calc(var(--safe-r) + 8px) calc(var(--safe-end) + 62px) auto;margin:0;width:min(360px,calc(var(--safe-w) - 16px));max-height:calc(var(--safe-h) - 80px);padding:10px 12px 14px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:18px;box-shadow:0 10px 36px #0004;font:600 14px/1.2 Inter,system-ui,sans-serif;color:var(--type);background:var(--paper)}
+#stageDesk #stageDeskHead{display:flex;justify-content:space-between;align-items:center}
+#stageDesk h3{flex-basis:100%;margin:0;font:700 14px/1.2 Archivo,Inter,system-ui,sans-serif}
+#stageDesk section{display:flex;flex-wrap:wrap;align-items:center;justify-content:start;gap:6px;border-top:1px solid var(--border);padding:9px 0 0}
+#stageDesk section[hidden],#stageDesk section:not(:has(>:not(h3,[hidden]))){display:none}
+#stageNav #stageDesk section button{flex:auto;flex-direction:row;gap:8px;min-height:44px;max-width:none;white-space:nowrap}
+#stageNav #stageDesk .grp{flex:1 0 100%;justify-content:space-between}
+#stageNav #stageDesk .grp>span{display:flex;align-items:center;gap:8px;white-space:nowrap}
+#stageNav #stageDesk .grp button{flex:none;min-width:44px}
+#stageNav #stageDesk #stageLights .grp button{flex:1;padding-inline:3px}
+#stageDesk #stageLight{display:none}
+#stageDesk small{font-size:12px;font-weight:500}
+#stageNav #stageDesk #stageKeyName{max-width:none}
+#stageNav #stageDesk #stageShare .lbl-long{display:inline}
+#stageNav #stageDesk #stageShare .lbl-short{display:none}
 @media(min-width:1221px) and (max-width:1439px){
  #stageNav{font-size:11px}
  #stageNav #stageStrip button{padding-inline:3px}
