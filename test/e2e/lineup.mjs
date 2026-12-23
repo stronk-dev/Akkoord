@@ -77,7 +77,7 @@ try {
     const seen=e=>log.push([e.target.id||e.target.nodeName,row0.getBoundingClientRect().top,!!document.querySelector('.pop.ctx')]);addEventListener('scroll',seen,true);
     box.hidden=false;const d=document.createElement('div');d.id='lateGrow';d.style.height='240px';box.append(d);${frames};${frames};removeEventListener('scroll',seen,true);
     const row=document.querySelector('#bLeden [data-mid="${sid}"]');
-    return {anchored:v.scrollTop-before,above,at0,top:row.getBoundingClientRect().top,same:row===row0,log,menu:!!document.querySelector('.pop.ctx')}`);
+    return {anchored:v.scrollTop-before,focus:document.activeElement?.id||document.activeElement?.className||document.activeElement?.nodeName,wacht:getComputedStyle(document.getElementById('wacht')).display,vtop:Math.round(v.getBoundingClientRect().top),btop:Math.round(box.getBoundingClientRect().top),above,at0,top:row.getBoundingClientRect().top,same:row===row0,log,menu:!!document.querySelector('.pop.ctx')}`);
   // S50: Leden opens with Wacht op jullie and the members, so the panel may grow in view; scroll anchoring applies only above it.
   check(grown.menu && (grown.anchored > 0 || !grown.above), 'late panel: a panel growing above the row keeps its menu open', grown);
   await A.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.getElementById('lateGrow')?.remove();${frames}`);
