@@ -24,7 +24,7 @@ import { clipped } from './labels.mjs';
 const [base, one, two, three, four] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS;
 // The French planner's word for an open answer (W57: one line under a face's name).
-const OPEN_FR = 'pas encore';
+const OPEN_FR = 'attente';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const pad = n => String(n).padStart(2, '0');
@@ -302,7 +302,7 @@ try {
     await A.click(`[data-lang="${l}"]`);
     return A.until(`return document.documentElement.lang===${JSON.stringify(l)}&&document.querySelector('[data-lang="${l}"]')?.classList.contains('on')`, 15000);
   };
-  // W57: French too, its open face word "pas encore" as wide as German "noch nicht" was.
+  // W57: French too, its open face word: "pas encore" read as two lines at a desk, like German "noch nicht"; now "attente".
   for (const l of ['nl', 'de', 'fr']) {
     if (l !== 'nl') check(await lang(l), `${l}: the language is set`);
     for (const w of [390, 1221, 1280, 1440]) {

@@ -274,11 +274,11 @@ try {
       await C.go('/vandaag');
       check(await C.until(`return document.body.dataset.ready==='1'&&!!document.querySelector('#vToday.active .tkop')`), 'coach: Vandaag opens at ' + w);
       // W57: the head names a coach as coach, never as an invaller (S81's tierLabel).
-      check(await C.until(`const t=document.querySelector('#vToday.active .tkop')?.textContent||'';return t.includes('Coach van')&&!t.includes('Invaller')`), 'coach: Vandaag\'s head reads Coach van, not Invaller in, at ' + w,
+      check(await C.until(`const t=document.querySelector('#vToday.active .tkop')?.textContent||'';return t.includes('· Coach bij Tierband')&&!t.includes('Invaller')`), 'coach: Vandaag\'s head reads Coach bij, not Invaller in, at ' + w,
         await C.ev(`return document.querySelector('#vToday.active .tkop')?.textContent.replace(/\\s+/g,' ').trim().slice(0,160)`));
       if (w === 390) {
         await C.go('/ik');
-        check(await C.until(`const t=document.querySelector('#vIk .tkop,#vIk')?.textContent||'';return t.includes('Coach van')&&!t.includes('Invaller in')`), 'coach: Ik\'s head reads Coach van, not Invaller in',
+        check(await C.until(`const t=document.querySelector('#vIk .tkop,#vIk')?.textContent||'';return t.includes('Coach bij')&&!t.includes('Invaller in')`), 'coach: Ik\'s head reads Coach bij, not Invaller in',
           await C.ev(`return (document.querySelector('#vIk .tkop')||document.body).textContent.replace(/\\s+/g,' ').trim().slice(0,160)`));
       }
       await C.go('/band');
