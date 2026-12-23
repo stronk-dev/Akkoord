@@ -104,8 +104,12 @@ try {
     if (ro) await shot(A, `${tag}-planner-${w}`);
     if (ro) {
       await A.go(`/planner/${day(0).slice(0, 7)}`);
-      const pp = await A.until(`const e=document.querySelector('#plGrid .pday[data-day="${day(2)}"] .pp[data-part=avond]');return e?getComputedStyle(e).pointerEvents:null`, 9000);
-      check(pp && pp !== 'none', `${tag} ${w}: a month cell still opens the day`, pp);
+      const cell = `#plGrid .pday[data-day="${day(2)}"] .pp[data-part=avond]`;
+      await A.until(`return !!document.querySelector(${JSON.stringify(cell)})`, 9000);
+      await A.click(cell); // on a phone the tap lands on the day around the cell
+      const opened = await A.until(`return !!document.querySelector('.pday.sel[data-day="${day(2)}"]')&&!!document.querySelector('#inspB .plday')`, 5000);
+      check(opened, `${tag} ${w}: a month cell still opens the day`);
+      if (opened) await shot(A, `${tag}-dag-${w}`);
     }
   };
 
