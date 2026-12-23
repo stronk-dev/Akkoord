@@ -113,7 +113,7 @@ const COLLECT = `
     const current = el.matches('[aria-current]:not([aria-current=false]),[aria-selected=true],[aria-pressed=true],.on');
     rows.push({ i, path: path(el), label: label(el), tag: el.localName, own, cursor: cs.cursor, focusable: box ? box.tabIndex >= 0 && !box.disabled : el.tabIndex >= 0 || el.matches('summary,a[href],button'), viaBox: !!box, current, menu, marker, allowed: allow?.[0] ?? '', allowSkip: allow?.[1] ?? '', w: Math.round(r.width), h: Math.round(r.height) });
   }
-  return rows.filter(r => r.i !== undefined);
+  return rows; // the allowlisted ones without an index: counted, not measured
 `;
 
 // What is visible about an element, its pseudo elements and its first children.

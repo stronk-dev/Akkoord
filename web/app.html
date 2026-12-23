@@ -59,12 +59,13 @@ button:disabled{opacity:.5;cursor:default}
 /* Everything you can tap looks tappable (UX "Everything you can tap looks tappable", S45):
    the pointer, a tint under the mouse and a deeper one while pressed (also on touch), in the
    element's own text colour so it suits every background and theme. Zero specificity: a
-   control that draws its own hover or shadow keeps it. The affordance script checks every page. */
+   control that draws its own hover or shadow keeps it. Plain :hover, as every hover in the app: on
+   touch it lasts only until the next tap. The affordance script checks every page. */
 :where(.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:not(:disabled,[aria-disabled=true],[data-tipoff])){cursor:pointer}
-@media (hover:hover){:where(a[href],button:not(:disabled),summary,.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:hover){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 8%,transparent)}}
+:where(a[href],button:not(:disabled),summary,.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:hover){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 8%,transparent)}
 :where(a[href],button:not(:disabled),summary,.tap,[role=button],[role=link],[role=tab],[role=option],[data-act],label:has(>input[type=checkbox],>input[type=radio])):where(:active){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 14%,transparent)}
 /* A link inside a sentence underlines instead of a tint. */
-@media (hover:hover){:where(p,li,td,dd,span,.small)>a[href]:where(:not([class]):hover){box-shadow:none;text-decoration-line:underline}}
+:where(p,li,td,dd,span,.small)>a[href]:where(:not([class]):hover){box-shadow:none;text-decoration-line:underline}
 /* One marker for "this unfolds or opens a menu": a small chevron after the label that turns when open.
    ⋯ stays the marker of an actions menu and › of a row that opens a screen (icons.ts dots, right).
    The folds that unfold in place (Hulp, the tour book, the planner's Uitleg) carry it without markup.
@@ -2511,15 +2512,15 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
    Every control takes a tap in a 44×44 square around its centre. The look stays: a transparent
    ::after grows the hit area of a smaller control (the position rule has no weight, so a control
    that is already positioned keeps its own). Rows and the top bar, where neighbours sit closer
-   than 44 px, grow the control itself. Controls with their own ::after use ::before. */
+   than 44 px, grow the control itself. Controls with their own ::after (the .caret chevron, S45) use ::before. */
 @media (max-width:700px){
   :where(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,button.fchip,.seg>button,#sFilter button,summary,
     #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#sAdd,#prFilter,
     #rSpeed,#rlFiltBtn,#rNew,#pEdit,#sTalk,#ovWait>a,.bhtext a,.tribbon .rev:only-of-type){position:relative}
   :is(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,button.fchip,.seg>button,#sFilter button,summary,
     #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#sAdd,#prFilter,
-    #rSpeed,#rlFiltBtn,#rNew,#ovWait>a,.bhtext a):not(#pEdit,#sTalk,#sInfo,#sPractice,#sTrain,.alChip,#bGear summary,#stageDots button,#stageX,#inspB,#railMore,#samenGroup button)::after,
-  :is(#pEdit,#sTalk)::before{
+    #rSpeed,#rlFiltBtn,#rNew,#ovWait>a,.bhtext a):not(#pEdit,#sTalk,#sInfo,#sPractice,#sTrain,.alChip,#bGear summary,#stageDots button,#stageX,#inspB,#railMore,#samenGroup button,.caret,.hulpplace>summary,.tbDomain>summary,.plexpl>summary)::after,
+  :is(#pEdit,#sTalk,#sAdd,.hulpplace>summary,.tbDomain>summary,.plexpl>summary)::before{
     content:"";position:absolute;top:min(0px,calc(50% - 22px));bottom:min(0px,calc(50% - 22px));left:min(0px,calc(50% - 22px));right:min(0px,calc(50% - 22px))}
   /* A day in the ribbon is the link to its one event. */
   html .tribbon .rd:has(.rev:only-of-type){position:relative}

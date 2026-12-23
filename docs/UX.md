@@ -630,11 +630,12 @@ map replaces).
   `[data-act]`, check-box or radio label and anything with a click handler
   of its own:
   - shows the pointer cursor (a handle may show grab or a resize cursor);
-  - answers the mouse (`@media (hover:hover)`): one shared rule in
+  - answers the mouse: one shared rule in
     `web/app.html` tints it in its own text colour (8 %, an inset shadow, so
     it suits every background and both themes); a link inside a sentence
     underlines instead. A control that draws its own hover keeps it: the
-    rule has zero specificity;
+    rule has zero specificity. It is plain `:hover`, as every hover in the
+    app, so on touch the tint lasts only until the next tap;
   - shows the pressed state while held, on touch too (the same tint, 14 %);
   - can take the keyboard's focus and shows the focus ring (`:focus-visible`);
     a check-box label lends this to its box;
@@ -642,7 +643,8 @@ map replaces).
     actions on a thing; a chevron down for a chooser or a fold that unfolds
     in place (`icon('down')` in a button, or the shared `.caret` class,
     which turns when open; the folds of Hulp, the tour book and the planner's
-    Uitleg have it without markup); › (`icon('right')`) at the end of a row
+    Uitleg have it without markup; it is their `::after`, so on a phone their
+    44 px hit area is the `::before`); › (`icon('right')`) at the end of a row
     that opens another screen or sheet (the *Rij* below). A phone's top bar
     next to *Samen* has no room for the chevron, as the band chip's.
   The current tab or the chosen segment needs no hover: tapping it again

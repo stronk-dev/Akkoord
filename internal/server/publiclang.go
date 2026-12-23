@@ -271,8 +271,8 @@ const langCSS = `.langs{display:inline-flex;flex-wrap:wrap;gap:0 12px;align-item
 // link underlines under the mouse, a button or a fold tints in its own text colour, deeper
 // while pressed. Zero specificity, so a page's own hover wins. Every page with langCSS has it.
 const tapCSS = `:where(a[href],button:not(:disabled),summary,label:has(>input[type=checkbox],>input[type=radio])){cursor:pointer}` +
-	`@media (hover:hover){:where(a[href]:hover){text-decoration-line:underline;text-underline-offset:3px}` +
-	`:where(button:not(:disabled),summary):where(:hover){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 8%,transparent)}}` +
+	`:where(a[href]:hover){text-decoration-line:underline;text-underline-offset:3px}` +
+	`:where(button:not(:disabled),summary):where(:hover){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 8%,transparent)}` +
 	`:where(a[href],button:not(:disabled),summary):where(:active){box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 14%,transparent)}`
 
 // pubFuncs: the template functions of a public page in one language.
