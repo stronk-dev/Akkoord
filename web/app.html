@@ -2011,6 +2011,7 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{displa
 body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{display:flex}
 /* Wide screen: Setlijsten has its own rail item; the strip switches Komend, Maand and Geweest (K27). */
 @media(min-width:701px){.agseg [data-agseg=sets]{display:none}.agseg{max-width:420px}}
+@media(max-width:420px){.agseg a{flex:1 1 auto;padding-inline:3px;font-size:13px}}
 @media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}#vSets .slist .agseg{margin:0}}
 #vAgenda h2{margin:4px 0 6px}
 /* Komend groups dates in calendar order. Each date links to the appointment,
