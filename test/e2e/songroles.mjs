@@ -53,6 +53,7 @@ try{
   }
   await a.size(1440,900);
   await a.click('#sFacts #sRoles');
+  await a.until(`return !!document.querySelector('#ownPart[open] [data-own=lineup]')`); await a.click('#ownPart[open] [data-own=lineup]'); // the chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on
   check(await text(a,path+'[data-part="0"]','Anna')&&await text(a,path+'[data-part="1"]','Pim'),'usual players visible on song without extra setup');
   check(await a.until(`return !!document.querySelector('.songRoles .srFace img.av')?.naturalWidth&&!!document.querySelector('.songRoles .srFace span.av')`),'role portrait and initials fallback');
   const before=(await call(b,'GET',roles)).j;
@@ -159,6 +160,7 @@ try{
   await a.go('/liedjes/'+song);
   await seen(a,'#sFacts #sRoles:not([hidden])');
   await a.click('#sRoles');
+  await a.until(`return !!document.querySelector('#ownPart[open] [data-own=lineup]')`); await a.click('#ownPart[open] [data-own=lineup]'); // the chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on
   await seen(a,'.songRoles[open] .srIntro a');
   await a.click('.songRoles[open] .srIntro a');
   check(await a.until(`return vIk.classList.contains('active')&&!!document.querySelector('#prRoles [data-prole="bas"].on')`),'jump from Bezetting to usual parts');
@@ -206,6 +208,7 @@ try{
   await a.go('/liedjes/'+oneSong);
   await a.until(`return !!document.querySelector('#sFacts #sRoles')?.offsetWidth`);
   await a.click('#sFacts #sRoles');
+  await a.until(`return !!document.querySelector('#ownPart[open] [data-own=lineup]')`); await a.click('#ownPart[open] [data-own=lineup]'); // the chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on
   check(await seen(a,path+'[data-part="0"] [data-role=more]'),'the migrated voice is available in the song line-up');
   await a.click(path+'[data-part="0"] [data-role=more]');
   await a.click(path+'[data-part="0"] [data-role=edit]');

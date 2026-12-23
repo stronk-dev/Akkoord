@@ -4,7 +4,8 @@ import { vocal, voiceKind } from './lineuppure.ts';
 import { roleIcon } from './roleicon.ts';
 // Bezetting. One editor for a song, its arrangements, a set and one night.
 // An edit always addresses the scope that was on screen when it started.
-import { overlay, api, app, esc, full, load, nav, on, owner, removeStored, store, toast, may } from './core.ts';
+import { overlay, api, app, esc, full, load, nav, on, owner, removeStored, store, toast, may, playing } from './core.ts';
+import { chipParts, myRows as ownRows } from './ownpartpure.ts';
 import { avatar, avatarStack } from './avatar.ts';
 import { icon } from './icons.ts';
 import { t as tr } from './i18n.ts';
@@ -70,7 +71,8 @@ dialog.dlg.songRoles{--ov-width:580px;overflow-wrap:anywhere}
 .srBody{padding:16px 18px calc(18px + var(--safe-b));display:grid;gap:14px}
 .srBody>*,.srSummary,.srSong>span,.srLine>*{min-width:0}
 .srDraft{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--bg))}
-.songRoles .srBody form{padding:0}
+.songRoles .srBody form{padding:0;align-content:start}
+.songRoles .srBody{align-content:start}
 .songRoles .srBody form label{display:grid;gap:6px;min-width:0}
 .srBody input,.srBody select{width:100%;min-width:0;font-size:16px}
 .srBody .srPeople{display:grid;gap:8px}
@@ -166,12 +168,18 @@ export async function songPartsReady() {
   }
   return false;
 }
-/** The song bar's Bezetting as a fact chip (U56): "Jij: Bas", else "Bezetting"; the same button at both widths. */
-function rolesChip(parts:string[],open:number){
+/** The song bar's chip (U56, G25 B9): always "Jij: …", my parts in this song,
+ * else the role the band knows for me, else "Jij: kies je partij"; it opens
+ * Jouw partij. The same button at both widths. */
+function rolesChip(parts:SongPart[]|null){
   const b=document.getElementById('sRoles'), box=document.getElementById('sMineParts');
   if(!b||!box)return;
-  const label=parts.length?`${uiText('uiLiedjes.jij')} `+parts.join(', ')+(open?' · '+open+' open':''):'';
-  b.innerHTML=icon('users')+' '+esc(label||tr('songs.roles'));
+  const who=playing(parts), known=who.source==='band'&&who.inst?showInst(who.inst.word):'';
+  const names=chipParts(ownRows(parts,app.me?.id??0),known);
+  const label=`${uiText('uiLiedjes.jij')} `+(names.length?names.join(', '):uiText('own.chipPick'));
+  // Part names are the band's words and may end in an ellipsis on a narrow head; kies je partij stays whole.
+  b.innerHTML=icon('users')+`<span${names.length?' data-trunc':''}>`+esc(label)+'</span>'+icon('down');
+  b.dataset.known=names.length?'1':'';
   box.dataset.chip=label;
   box.dispatchEvent(new Event('chip'));
 }
@@ -184,7 +192,7 @@ export function showMyParts(target?:Target) {
   if(activeSong===id)return;
   activeSong=id;
   box.hidden=true;box.textContent='';
-  rolesChip([],0);
+  rolesChip(null);
   partsHook(null);
   refreshSong=undefined;
   partsLoad=undefined;
@@ -202,7 +210,7 @@ export function showMyParts(target?:Target) {
     box.textContent=[parts.length?`${uiText('uiAgenda.jijSpeelt')} `+parts.join(', '):'',open&&open+' open',
       offers&&offers+' '+tr('practiceDate.offer'),review&&review+` ${uiText('uiLiedjes.opnieuwKiezen2')}`].filter(Boolean).join(' · ');
     box.hidden=!box.textContent;
-    rolesChip(parts,open);
+    rolesChip(r.ok?r.j.parts:null);
   };
   refreshSong=()=>{ partsLoad=loadParts() };
   refreshSong();
@@ -273,12 +281,13 @@ export function roleSummary(box:HTMLElement,set:number,event?:number){
   void refresh();
 }
 
-export async function songRoles(target:Target, fallback?:SongRoles, proposing=false, action?:{key:string;volunteers:number[]}|{revisit:SongPart}){
+export async function songRoles(target:Target, fallback?:SongRoles, proposing=false, action?:{key:string;volunteers:number[]}|{revisit:SongPart}|{join:{key:string;part:SongPart}}){
   const alone=app.me?.band_lids===1; // a band of one (E95): nobody to object, so no proposal
   if(alone)proposing=false;
   if(!app.me||!full())return;
   const assign=action&&'key' in action?action:undefined;
   const revisit=action&&'revisit' in action?action.revisit:undefined;
+  const join=action&&'join' in action?action.join:undefined; // Jouw partij (G25 B9): me on a part, by the Bezetting's own form
   const ticket=++opening;
   const me=app.me.id, identity=owner();
   const canEdit=may('beheer'), volunteer=may('bezetting')&&(canEdit||!!(target.event||target.set)); // a coach plays no part (DESIGN §10.2 "Coach")
@@ -527,6 +536,12 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     if(revisit.players.some(player=>!r.members.some(m=>m.id===player.id)))
       return draw(uiText('uiLiedjes.eenVoorgesteldeSpelerIsNiet'));
     return edit(revisit,'');
+  }
+  if(join&&canEdit&&!pending){
+    // The part may have been taken or added since the sheet opened: take the current one.
+    const now=join.key?r.parts.find(p=>p.key===join.key):undefined;
+    if(join.key&&!now)return draw(uiText('uiLiedjes.controleerDeHuidigeBezettingVoordat'));
+    return edit(now?{...now,players:[...now.players.filter(a=>a.id!==me),{id:me}],state:'assigned'}:join.part,join.key);
   }
   if(assign&&canEdit&&!pending){
     const current=r.parts.find(part=>part.key===assign.key);

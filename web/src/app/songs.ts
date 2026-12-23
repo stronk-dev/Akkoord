@@ -65,6 +65,8 @@ import { erasedList, restoreErased, type InkErased, inkAttach, inkPrint, inkPrin
 import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip } from './picker.ts';
+import { openOwnPart, type OwnPartCtx } from './ownpart.ts';
+import { myRows, laneName, ownLanes, type PartRow } from './ownpartpure.ts';
 import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
@@ -318,6 +320,48 @@ import { initSongRoles, songRoles, showMyParts, onSongParts, songPartsReady, typ
 import { setSongParts, playing, sheetGrips, laneChoices, asPerson, personSettings, type PrintPerson } from './core.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
 let openParts: readonly SongPart[] | null = null;
+/** Jouw partij (G25 B9): the sheet behind the "Jij: …" chip, also from the section panel and the editor's Partijen. */
+function ownPartCtx(): OwnPartCtx | null {
+  if (cur?.kind !== 'band' || !full()) return null;
+  const id = cur.id, parsed = parseSong(src().value, laneChoices(openParts).names);
+  const sections = parsed.sections.flatMap(s => { const row = headRow.get(s); return row === undefined || !s.name ? [] : [{ name: s.name, row }] });
+  const who = playing(openParts);
+  const heads = [...document.querySelectorAll<HTMLElement>('#pages .ak-sh[data-hr]')];
+  const top = heads.filter(h => h.getBoundingClientRect().top < innerHeight / 3).at(-1) ?? heads[0];
+  const parts = (openParts ?? null) as PartRow[] | null;
+  return {
+    title: song.title || uiText('firstday.untitled'), parts,
+    known: who.source === 'band' && who.inst ? who.inst.word : undefined,
+    sections, inView: top ? +top.dataset.hr! : undefined,
+    lanes: (name, word) => ownLanes(parseSong(src().value, [...laneChoices(openParts).names, name]).sections, name, word),
+    locked: kantLock() || (ownWritable() ? '' : uiText('uiLiedjes.deTekstStaatNuOp2')),
+    // Lies reads her alto part in E♭ (J85): her own view, not the band's text. Her lane is
+    // written into the band's text as it is, in the band's key; the sheet says so.
+    concert: ownWritable() && !edHost.editable() ? uiText('own.concert') : '',
+    open: (openParts ?? []).filter(p => p.state === 'open' && p.own_part !== false && !p.players.some(a => !a.offer)).length,
+    write: (row, part) => void insertTab(row, undefined, part),
+    editLane: (row, end) => { for (let i = row + 1; i < end; i++) if (editTabAt(i)) return; caretAt(row) },
+    join: (key, part) => { if (cur?.kind === 'band' && cur.id === id) void songRoles(sheetRoles(id), undefined, false, { join: { key, part: part as SongPart } }) },
+    lineup: () => { if (cur?.kind === 'band' && cur.id === id) void songRoles(sheetRoles(id)) },
+  };
+}
+/** My own lane may be written: the band's text, not an old version, a gig's sheet or a try-out.
+ *  Unlike chord edits on the sheet it also works in my own view (a written key, my transposition):
+ *  the tab editor writes into the text at a row, which every view shares. */
+const ownWritable = () => cur?.kind === 'band' && full() && !kantLock() && !viewing && !src().readOnly;
+const openOwn = () => { const c = ownPartCtx(); if (c) openOwnPart(c) };
+/** Mijn partij hier (section panel): my lane in this section, else a new one; without a part, the sheet to choose it. */
+function ownHere(hr: number) {
+  const c = ownPartCtx();
+  if (!c) return;
+  const rows = myRows(c.parts, app.me?.id ?? 0);
+  const first = rows.find(p => instOf(p.instrument) || instOf(p.label));
+  const word = first ? (instOf(first.instrument) ?? instOf(first.label))!.word : c.known;
+  if (!word) { openOwnPart(c); return }
+  const name = laneName(word, rows), next = c.sections.find(s => s.row > hr)?.row ?? Infinity;
+  const lane = c.lanes(name, word).find(l => l.row > hr && l.row < next);
+  if (lane) c.editLane(lane.row, lane.end); else c.write(hr, name);
+}
 const setParts = new Map<number, SongPart[]>();
 /** The set's Bezetting for the stage: per song, so each song of a set shows my part with its grips. */
 async function loadSetParts(set?: number, printing = false) {
@@ -5253,6 +5297,13 @@ function bind() {
   initEditor({
     metadata: editData,
     parts: () => laneChoices(openParts),
+    ownPart: () => {
+      const c = ownPartCtx();
+      if (!c) return null;
+      const rows = myRows(c.parts, app.me?.id ?? 0), first = rows.find(p => instOf(p.instrument) || instOf(p.label));
+      const word = first ? (instOf(first.instrument) ?? instOf(first.label))!.word : c.known;
+      return { name: word ? laneName(word, rows) : '', open: () => openOwnPart(c) };
+    },
     partsReady: async () => {
       const song = cur;
       return await songPartsReady() && song === cur && $('vSongs').matches('.active.has-song');
@@ -5430,6 +5481,7 @@ function bind() {
     name, remark: song.sections.find(x => headRow.get(x) === row)?.remark,
   });
   const tabItem = (row:number): SecItem => ({label: uiText('copy.tab'), icon:'plus', run:()=>insertTab(row)});
+  const ownItem = (row:number): SecItem => ({label: uiText('own.here'), icon:'pencil', hint: uiText('own.hereHint'), run:()=>ownHere(row)});
   const readModel = (hr:number, s:string): SecModel => {
     const [work0, drill] = practiceCtx(s) as SecItem[];
     const work = bandLocked() ? undefined : work0; // read-only band: the work list takes nothing (S47)
@@ -5444,11 +5496,13 @@ function bind() {
       ...(drill ? [{...practice, top:practice===drill?tr('learn.sequence'):tr('lesson.repeat')}] : []),
       ...(work ? [{...work, top:uiText('uiOpnames.werklijst'), ...practiceTile(s,openParts ?? [])}] : []),
       ...(note ? [{...note, top:'Kanttekening'}] : []),
+      ...(ownWritable() ? [{...ownItem(hr),top:uiText('own.here')}] : []),
       ...(edHost.editable() ? [{...tabItem(hr),top:uiText('copy.tab')}] : []),
     ]}] };
   };
   const editModel = (hr:number, s:string, extra:CtxItem[]): SecModel => {
     const own: SecItem[] = [
+        ...(cur?.kind === 'band' && full() ? [ownItem(hr)] : []),
         tabItem(hr),
         { label: uiText('uiLiedjes.herhalen'), icon: 'repeat', hint: uiText('uiLiedjes.directErnaNogEenKeer'), run: () => { const n = repeatSection(src().value, hr); if (n) sheetEdit(n, tr('bandEdit.sectionRepeated', { name: s })); else toast(uiText('uiLiedjes.dezeSectieKanHierNiet'), 4000) } },
         { label: uiText('copy.duplicate'), icon: 'copy', hint: uiText('uiLiedjes.eenKopieEronderOmAan'), run: () => { const n = duplicateSection(src().value, hr); if (n) sheetEdit(n, tr('bandEdit.sectionDuplicated', { name: s })) } },
@@ -5531,7 +5585,7 @@ function bind() {
   onCtx($('gm'), matrixCtx);
   // The one Bronnen button: Luisteren first, Koppelen below; a song on this device keeps the link field.
   $('sRecBtn').onclick = () => bronnenPanel();
-  $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles(sheetRoles(cur.id)) };
+  $('sRoles').onclick = openOwn;
   $('sLearnOf').onclick = () => { if (cur?.kind === 'band') assignHere(cur.id) };
   // After choosing a source, make room for the player. A foreground
   // inspector folds the dock as soon as the screen becomes narrow.
