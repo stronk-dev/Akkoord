@@ -536,20 +536,12 @@ func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Record
 		serverErr(w, err)
 		return rec, false
 	}
-	if !pupilWall(w, r, rec) { // a pupil's take: only its own routes (lessoninbox.go)
-		return rec, false
-	}
 	return rec, s.checkCapture(w, r, rec)
 }
 
 func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
 	if rec, ok := s.recording(w, r); ok {
-		v := s.fullView(r, rec)
-		if rec.Pupil { // the teacher opens a pupil's take: its head, and it is seen (lessoninbox.go)
-			v.PupilTake = s.pupilHead(r.Context(), member(r).Workspace.ID, rec)
-			s.st.MarkPupilTakeSeen(r.Context(), rec.ID)
-		}
-		writeJSON(w, http.StatusOK, v)
+		writeJSON(w, http.StatusOK, s.fullView(r, rec))
 	}
 }
 
@@ -575,8 +567,6 @@ type recView struct {
 	Release    int64        `json:"release,omitempty"`    // a live release, or a reservation for lids only
 	ReleaseAt  int64        `json:"release_at,omitempty"` // scheduled time for that reservation
 	File       *fileMeta    `json:"file_meta,omitempty"`  // what the recorder wrote in the file, only in the uploader's /complete answer
-	// PupilTake: a pupil's take through a lesbrief, for its teacher (lessoninbox.go).
-	PupilTake *store.PupilTake `json:"pupil_take,omitempty"`
 }
 
 // takeRef names a take or a take's source.
@@ -744,10 +734,6 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
-		return
-	}
-	if s.namesQuoteSong(r.Context(), member(r).Workspace.ID, store.Recording{}, rec) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "no song text in a name", "lyrics": true})
 		return
 	}
 	if !s.fileAllowed(w, r, q.Size, s.recMax) {
@@ -1281,10 +1267,6 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 		rec = marksOnly(old, rec)
 		lv = store.Levels{}
 	}
-	if s.namesQuoteSong(r.Context(), m.Workspace.ID, old, rec) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "no song text in a name", "lyrics": true})
-		return
-	}
 	cur, err := s.st.UpdateRecording(r.Context(), m.Workspace.ID, m.ID, q.Rev, rec, lv)
 	if err == nil || errors.Is(err, store.ErrStale) {
 		if visible, e := s.st.CanSee(r.Context(), m.Workspace.ID, cur, m.ID); e != nil {
@@ -1305,33 +1287,6 @@ func (s *server) putRecording(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, s.fullView(r, cur))
 	}
-}
-
-// namesQuoteSong: does a name this save gives (the recording's own, or a
-// chapter title, which becomes a take's name) hold a line of any of the
-// band's songs (S89, AGENTS rule 1)? A take's name reaches the band page and
-// releases. Only names that change are checked, so an older name never
-// blocks an edit of something else.
-func (s *server) namesQuoteSong(ctx context.Context, ws int64, old, rec store.Recording) bool {
-	if rec.Name != old.Name && s.quotesAnySong(ctx, ws, rec.Name) {
-		return true
-	}
-	var was, now []struct {
-		Title string `json:"title"`
-	}
-	json.Unmarshal(old.Chapters, &was)
-	json.Unmarshal(rec.Chapters, &now)
-	seen := map[string]bool{}
-	for _, c := range was {
-		seen[c.Title] = true
-	}
-	for _, c := range now {
-		if !seen[c.Title] && s.quotesAnySong(ctx, ws, c.Title) {
-			return true
-		}
-		seen[c.Title] = true
-	}
-	return false
 }
 
 func (s *server) deleteRecording(w http.ResponseWriter, r *http.Request) {
@@ -1391,10 +1346,6 @@ func (s *server) recordingAudio(w http.ResponseWriter, r *http.Request) {
 	}
 	if rec.State == "uploading" {
 		writeErr(w, http.StatusNotFound, "upload not complete")
-		return
-	}
-	if rec.Pupil { // never the original (lessoninbox.go)
-		s.servePupilAudio(w, r, rec)
 		return
 	}
 	if name, ok := strings.CutPrefix(r.URL.Query().Get("v"), "part:"); ok {

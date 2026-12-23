@@ -1,6 +1,6 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
 import { bandReadonly } from './bandgate.ts';
-import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type Commitment, holdsYou } from './destinations.ts';
+import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type Commitment } from './destinations.ts';
 // One person, several bands (docs/BANDS.md): the band chip in the top bar and
 // its menu, switching (a full page load into /b/{slug}/…), starting a band,
 // joining another one with a code, the personal agenda over all bands,
@@ -8,7 +8,7 @@ import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type
 
 import { switchPath } from './bandswitch.ts';
 import { afterJoin } from './secondway.ts';
-import { $, esc, api, app, band, here, homeOnly, musician, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, tierLabel, arm, copy, type CtxItem, type MyBand } from './core.ts';
+import { $, esc, api, app, band, here, homeOnly, musician, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, arm, copy, type CtxItem, type MyBand } from './core.ts';
 import { t, tn, locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
@@ -83,7 +83,7 @@ const mark = (b: MyBand, s = 22) => b.logo
 /** Go to another band of mine: a fresh page, so nothing of this band stays in memory. */
 export function switchTo(slug: string, path?: string) {
   const target = bands().find(b => b.slug === slug);
-  const next = path ?? (target ? switchPath(here(), location.search, target.tier, musician(), target.coach) : '/vandaag');
+  const next = path ?? (target ? switchPath(here(), location.search, target.tier, musician()) : '/vandaag');
   location.assign('/b/' + slug + next);
 }
 
@@ -124,7 +124,7 @@ function bandItems(): CtxItem[] {
     label: b.name, lead: mark(b, 20), on: b.slug === band(),
     badge: b.slug !== band() && b.unread ? (b.unread > 99 ? '99+' : b.unread) : undefined,
     kbd: i < 9 ? `Alt+${i + 1}` : undefined,
-    hint: b.tier && b.tier !== 'lid' ? TIER_NAME[tierLabel(b.tier, b.coach)] : undefined,
+    hint: b.tier && b.tier !== 'lid' ? TIER_NAME[b.tier] : undefined,
     run: () => { if (b.slug !== band()) switchTo(b.slug) },
   }));
   items.push('-',
@@ -264,17 +264,15 @@ export async function showAgenda(root: HTMLElement) {
   const PARTS = parts(), STATE = states(), FX = effects();
   // A clash: something of another band on the same day part. A cancelled
   // event never clashes; a proposal clashes softly (nothing is held yet).
-  // Only dates that hold you count (G26 Q4): a coached band's rehearsal or
-  // a gig you are not booked for never clashes.
   const busy = new Map<string, Set<string>>();
-  for (const e of r.j) if (e.state !== 'geschrapt' && holdsYou(e)) { const k = e.day + e.part; (busy.get(k) ?? busy.set(k, new Set()).get(k)!).add(bookingKey(e)) }
-  const othersOf = (e: MyEvent) => holdsYou(e) ? [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== bookingKey(e)) : [];
+  for (const e of r.j) if (e.state !== 'geschrapt') { const k = e.day + e.part; (busy.get(k) ?? busy.set(k, new Set()).get(k)!).add(bookingKey(e)) }
+  const othersOf = (e: MyEvent) => [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== bookingKey(e));
   const clashOf = (e: MyEvent) => e.state !== 'geschrapt' && othersOf(e).length > 0;
   const clashBands = (e: MyEvent) => { const o = othersOf(e); return r.j.filter(x => o.includes(bookingKey(x)) && x.day === e.day && x.part === e.part && x.state !== 'geschrapt').map(x => x.band).filter((v, i, a) => a.indexOf(v) === i).join(', ') };
   const item = (e: MyEvent) => {
     const clash = clashOf(e);
     const day = new Date(e.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
-    const fx = e.source || !holdsYou(e) ? '' : autoEffect(e), st = e.state ?? 'bevestigd';
+    const fx = e.source ? '' : autoEffect(e), st = e.state ?? 'bevestigd';
     return `<li class="st-${st}${clash ? ' clash' : ''}"${clash ? ` title="${esc(t('agenda.clashTitle'))}"` : ''}><span class="agd">${esc(day)}</span><span class="agst st-${st}">${esc(STATE[st] ?? st)}</span><span class="agw">${esc(commitmentLabel(e))} · ${esc(e.start || PARTS[e.part] || e.part)}${e.place ? ' · ' + esc(e.place) : ''}
       ${clash ? `<span class="agclash">${icon('warn')} ${t('agenda.clashWith', { bands: esc(clashBands(e)) })}</span>` : ''}
       ${fx ? `<span class="small agfx">${t('agenda.elsewhere', { fx: FX[fx] ?? fx })}</span>` : ''}</span>

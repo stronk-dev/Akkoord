@@ -28,7 +28,6 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 
 import { t } from './i18n.ts';
 import { $, esc, api, app, owner, musician, toast, menu, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
-import { bindDraft, dropDraft, sceneOwner } from './drafts.ts';
 import { icon } from './icons.ts';
 import { firstStep } from './firststep.ts';
 import { reauth } from './security.ts';
@@ -200,10 +199,7 @@ function newTopic(d: Data, current?: Plein) {
     similar.innerHTML = matches.length ? uiText('uiOverleg.bedoelJeEenVanDeze') + matches.map(({ t }) => `<a href="/scene/onderwerp/${t.id}">${esc(t.title)}</a>`).join('') : '';
   };
   similar.onclick = e => { if ((e.target as HTMLElement).closest('a')) closeInspector() };
-  // A half-written topic stays on this device under the account (W54): the Scene is not one band's.
-  const who = sceneOwner(), text = form.querySelector('textarea')!;
-  bindDraft(title, 'plein', 'newtitle', who); bindDraft(text, 'plein', 'new', who);
-  title.addEventListener('input', suggest);
+  title.oninput = suggest;
   const load = async () => {
     topics = []; suggest();
     const id = +plein.value, r = await topicsIn(id);
@@ -224,7 +220,6 @@ function newTopic(d: Data, current?: Plein) {
     btn.disabled = false;
     if (!form.isConnected) return;
     if (!r.ok) { form.querySelector('[role=alert]')!.textContent = serverProblem(r.j, 'forum') ?? uiText('uiOverleg.plaatsenLukteNiet'); return }
-    dropDraft('plein', 'newtitle', who); dropDraft('plein', 'new', who);
     closeInspector();
     go('/scene/onderwerp/' + r.j.id);
   };
