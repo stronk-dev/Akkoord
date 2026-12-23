@@ -21,7 +21,9 @@ interface Req {
   same_client: number; confirmed: number; lines: number; replace_needed?: boolean; cancelled_at?: number; deleted_at?: number; purged_at?: number;
 }
 interface Cand { band: number; name: string; region: string; kinds: string[]; for_fun: boolean; min_fee: number; own_pa: number; set_length: string; musicians: number; fee_low: number; fee_high: number; wider?: boolean }
-interface Ask { availability?: { yes: number; total: number }; band: number; name: string; public_slug?: string; asked_at: number; deadline: number; answer: string; note?: string; role?: string; fee_low: number; fee_high: number; again?: boolean }
+interface Ask { availability?: { yes: number; total: number }; band: number; name: string; public_slug?: string; asked_at: number; deadline: number; answer: string; note?: string; role?: string; fee_low: number; fee_high: number; again?: boolean;
+  /** The band's Boekbaar contact, for the mediator only (a confirmation is one call away). */
+  contact_name?: string; contact_phone?: string }
 interface View { request: Req; call_organiser?: boolean; candidates: Cand[]; asks: Ask[]; card?: EveningCard; ask_max: number }
 
 const CSS = `
@@ -56,6 +58,7 @@ const CSS = `
 .medslotopen{color:var(--mut);font-weight:600}
 .medfacts{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}
 .medfacts dt{color:var(--mut)}.medfacts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.medtel{display:inline-block;padding-block:10px;margin-block:-10px;font-weight:600;color:var(--accent-text)}.medcontact{display:block}
 @media(max-width:900px){.medwrap{grid-template-columns:1fr;padding:8px}.medcols{grid-template-columns:1fr}}
 ${CARD_CSS}`;
 let styled = false;
@@ -172,20 +175,28 @@ function reason(c: Cand, r: Req) {
   return [KIND[r.kind] ?? r.kind, regions[c.region] ?? c.region, fee, c.own_pa ? `eigen PA tot ${c.own_pa}` : '', c.set_length, c.wider ? uiText('uiScene.speeltOokBuitenDeRegio') : ''].filter(Boolean).join(' · ');
 }
 
+/** A phone number as a tel: link: digits and a leading + only in the href, the number as typed in the text. */
+export function telLink(phone: string, id?: string): string {
+  const digits = phone.replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
+  return digits ? `<a href="tel:${digits}"${id ? ` id="${id}"` : ''} class="medtel">${esc(phone)}</a>` : esc(phone);
+}
+
 async function detail() {
   const box = $('medDetail');
   const r = await api<View>('GET', '/api/bemiddeling/' + current, undefined, true);
   if (!r.ok) { box.innerHTML = `<section><p>${uiText('uiScene.dezeAanvraagIsNietMeer')}</p></section>`; return }
   const v = r.j, q = v.request, c = v.card;
   const closed = !!q.cancelled_at || q.state === 'afgewezen';
-  const facts: [string, string][] = [
+  // A phone number is a tel: link (one tap on a phone); everything else is text.
+  const facts: [string, string, string?][] = [
     [uiText('firstcard.when'), `${eveningDay(q.day)} · ${q.start}–${q.end}${q.recurring ? ' · terugkerend' : ''}`],
     [uiText('tabsheet.where'), `${q.has_place ? q.place || 'eigen plek' : uiText('uiScene.nogGeenPlek')} · ${q.town} (${regions[q.region] ?? q.region}) · ${q.indoor ? 'binnen' : 'buiten'} · ${q.guests} gasten`],
     [uiText('uiScene.isErAl'), q.present.map(p => PRESENT[p] ?? p).join(', ') || 'niets'],
     [uiText('firstday.evening'), `${KIND[q.kind] ?? q.kind}${q.style ? ' · ' + q.style : ''} · ${q.bands} band${q.bands > 1 ? 's' : ''}`],
     ['Budget', q.for_fun ? uiText('uiAgenda.voorDeLolEtenEn') : euro(q.budget) + ` ${uiText('uiScene.voorAlleMuziek')}`],
     ['Wensen', q.wishes ? q.wishes.split('\n').join(' · ') : '–'],
-    [uiText('booking.organiser'), q.purged_at ? uiText('uiScene.verlopenNaamTelefoonEnWensen') : q.deleted_at ? uiText('uiScene.verwijderdDoorDeOrganisatorNaam') : `${q.name}${q.org ? ' (' + q.org + ')' : ''} · ${q.phone}${q.email ? ` · ${q.email}` : ''}${q.via ? ' · via ' + q.via : ''}${q.same_client > 1 ? ` · ${q.same_client} ${uiText('uiScene.aanvragenVanDitNetwerkIn')}` : ''}`],
+    [uiText('booking.organiser'), q.purged_at ? uiText('uiScene.verlopenNaamTelefoonEnWensen') : q.deleted_at ? uiText('uiScene.verwijderdDoorDeOrganisatorNaam') : `${q.name}${q.org ? ' (' + q.org + ')' : ''} · ${q.phone}${q.email ? ` · ${q.email}` : ''}${q.via ? ' · via ' + q.via : ''}${q.same_client > 1 ? ` · ${q.same_client} ${uiText('uiScene.aanvragenVanDitNetwerkIn')}` : ''}`,
+      q.purged_at || q.deleted_at ? undefined : `${esc(q.name)}${q.org ? ' (' + esc(q.org) + ')' : ''} · ${telLink(q.phone, 'medOrgTel')}${q.email ? ` · ${esc(q.email)}` : ''}${q.via ? ' · via ' + esc(q.via) : ''}${q.same_client > 1 ? ` · ${q.same_client} ${esc(uiText('uiScene.aanvragenVanDitNetwerkIn'))}` : ''}`],
   ];
   if (!q.deleted_at && v.call_organiser && ['voorstel','afspraken','rond','afgewezen'].includes(q.state)) {
     facts.push([uiText('uiScene.nieuwsDoorgeven'), uiText('uiScene.belDeOrganisatorOmHet')]);
@@ -196,7 +207,8 @@ async function detail() {
       <span class="small">${esc(reason(x, q))}</span></div>`).join('') || `<p class="small">${uiText('uiScene.geenBoekbareBandIn')} ${esc(regions[q.region] ?? q.region)} is vrij op ${esc(eveningDay(q.day))}${uiText('uiScene.belDeOrganisatorRuimereRegio')}</p>`;
   const askRows = asks.map(a => `<div class="medband" data-ask="${a.band}"><b>${esc(a.name)}</b>
       <span class="small">${a.answer === 'interesse' ? `<span class="int">${uiText('uiScene.interesse')}</span>${a.availability ? ` · <span class="medFree">${t('mediation.free', { count: a.availability.yes, total: a.availability.total })}</span>` : ''}${a.note ? ' · “' + esc(a.note) + '”' : ''}` : `${uiText('uiScene.gevraagdWachtTot')} ` + esc(new Date(a.deadline * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }))}
-      ${a.role === 'gekozen' ? ` ${uiText('uiScene.inHetVoorstel2')}` : a.role === 'reserve' ? (a.again ? ` ${uiText('uiScene.reservelijstNogSteedsVrijGevraagd')}` : ' · reservelijst') : ''} · ${euro(a.fee_low)}–${euro(a.fee_high)} p.p.</span></div>`).join('');
+      ${a.role === 'gekozen' ? ` ${uiText('uiScene.inHetVoorstel2')}` : a.role === 'reserve' ? (a.again ? ` ${uiText('uiScene.reservelijstNogSteedsVrijGevraagd')}` : ' · reservelijst') : ''} · ${euro(a.fee_low)}–${euro(a.fee_high)} p.p.</span>
+      ${a.contact_name || a.contact_phone ? `<span class="small medcontact">${esc(uiText('mediation.contact'))}: ${[a.contact_name ? esc(a.contact_name) : '', a.contact_phone ? telLink(a.contact_phone) : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>`).join('');
   const compose = !c && interest.length && !closed ? `<section class="medcol" id="medCompose"><h2>${icon('list')} ${uiText('firstday.proposal')}</h2>
       <p class="small">${uiText('uiScene.kiesBandsDieInteresseHebben')}</p>
       ${interest.map(a => `<div class="medcompose" data-comp="${a.band}"><label><input type="checkbox" data-use="${a.band}"> <b>${esc(a.name)}</b></label>
@@ -221,7 +233,7 @@ async function detail() {
       <div class="medchips"><span>${esc(stateOf(q))}</span>${c ? `<span>${esc(cardState(c))}</span>` : ''}</div>
       ${q.called ? '' : callBlock}
       ${closed ? '' : slotsHtml(slotsOf(q, asks, c))}
-      <dl class="medfacts">${facts.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl>
+      <dl class="medfacts">${facts.map(([k, x, html]) => `<dt>${esc(k)}</dt><dd>${html ?? esc(x)}</dd>`).join('')}</dl>
       ${q.called ? callBlock : ''}</section>
     <div class="medcols">
       <section class="medcol" id="medBands"><h2>${icon('users')} ${uiText('uiScene.bandsVrijPassend')}</h2>

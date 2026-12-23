@@ -916,6 +916,31 @@ func (s *server) vote(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, t)
 }
 
+// undoLinkVote: take back a vote given via de groepslink (S89, Q3): the
+// member or any other voter of the band, one tap, until the proposal closes.
+func (s *server) undoLinkVote(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	target, err := strconv.ParseInt(r.PathValue("member"), 10, 64)
+	if err != nil || target <= 0 {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	t, err := s.st.UndoLinkVote(r.Context(), member(r), id, target)
+	if errors.Is(err, store.ErrConflict) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "closed", "current": t})
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.pingConv(r, t)
+	writeJSON(w, http.StatusOK, t)
+}
+
 // applyProposal: a member carries out an accepted proposal (add: the song is
 // in, status uitzoeken; drop: archived). First one wins; later ones get 409.
 func (s *server) applyProposal(w http.ResponseWriter, r *http.Request) {

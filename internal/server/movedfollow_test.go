@@ -14,7 +14,8 @@ import (
 // 23 Dec 2026, AGENTS.md rule 5 e-mail): every confirmed follower by e-mail
 // gets one last mail in their own language, "{band} is verhuisd · volg ze
 // opnieuw op het nieuwe adres", with the band's public page on the new
-// server and the one-click unsubscribe; then the address is deleted on this
+// server (also without the band's public-redirect tick) and the one-click
+// unsubscribe; then the address is deleted on this
 // server. Unconfirmed addresses go without a mail. Addresses never travel.
 func TestMovedFollowersLastMail(t *testing.T) {
 	e := setupMail(t, nil, nil)
@@ -95,14 +96,25 @@ func TestMovedFollowersLastMail(t *testing.T) {
 		t.Fatalf("one-click unsubscribe: %v %v", res, err)
 	}
 
-	// Without a public page there (or without public redirects) the new
-	// server is not named: the mail says the band moved, without a link.
+	// Without the band's public-redirect tick (the band leader's decision of
+	// 23 Dec 2026, "Wel de link"): the last mail still carries the new
+	// server's fixed address, which says "not public yet" until the band
+	// switches its page on there. The tick only governs the old server's
+	// own public pages (the tombstone names no target).
 	n = len(e.box.all())
-	release(quiet, strings.Repeat("cd", 16), false, true)
+	quietMove := strings.Repeat("cd", 16)
+	release(quiet, quietMove, false, false)
 	e.m.round(ctx)
 	m := e.box.wait(t, n+1)[n].msg
-	if m.To != "stil@example.org" || strings.Contains(m.Body, "nieuw.example") || !strings.Contains(m.Body, "De Stillen is verhuisd naar een andere server") {
-		t.Fatalf("the last mail without a public page: %+v", m)
+	quietLink := "https://nieuw.example/verhuisd/" + quietMove + "/page/0"
+	if m.To != "stil@example.org" || !strings.Contains(m.Body, quietLink) || !strings.Contains(m.Body, "De Stillen is verhuisd · volg ze opnieuw op het nieuwe adres") ||
+		m.Page.Action == nil || m.Page.Action.URL != quietLink {
+		t.Fatalf("the last mail without public redirects carries the link all the same: %+v", m)
+	}
+	var target any
+	e.st.DB.QueryRow(`SELECT target_origin FROM band_tombstones WHERE move = ?`, quietMove).Scan(&target)
+	if target != nil {
+		t.Fatalf("without the tick the old public pages name no server: %v", target)
 	}
 }
 

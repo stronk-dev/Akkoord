@@ -1,4 +1,4 @@
-// Pure, Monday-first date helpers (G23): the date rounds and old /planner/week links (G24 opens Maand on that week).
+// Pure, Monday-first date helpers (G23): the date rounds and Agenda → Week (/planner/week/YYYY-MM-DD, S79).
 import { isoUTC } from './quorum.ts';
 
 const valid = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && isoUTC(new Date(day + 'T00:00Z')) === day;

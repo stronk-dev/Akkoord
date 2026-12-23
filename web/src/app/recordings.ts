@@ -63,7 +63,7 @@ import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from 
 import * as P from './recplayer.ts';
 import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
-import { initComments, loadComments, laneHtml, laneFormHtml, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
+import { initComments, loadComments, laneHtml, composerHtml, laneOverlayHtml, paintDraft, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -97,7 +97,7 @@ import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
 import { t as translate } from './i18n.ts';
 import { contextActions } from './context.ts';
-import { closeInspector, menu, modal, onCtx, keepScroll, offTip } from './core.ts';
+import { closeInspector, menu, modal, onCtx, keepScroll, offTip, onTheme } from './core.ts';
 import type { Overview, OverviewRequest, OvTake, OvLoose, OvWhole } from './recsongs.ts';
 import { choose } from './choose.ts';
 import { openThread } from './overleg.ts';
@@ -464,9 +464,12 @@ function reviewSource(c: Rec, other?: Rec): Promise<string> {
     showForm();
   });
 }
-let unresolved: Rec | null = null, replaced = 0;
+let unresolved: Rec | null = null, replaced = 0, refusedLyrics = false;
 async function saveRec(r: Rec, withPeaks: boolean, token?:string): Promise<boolean> {
   const res = await api<any>('PUT', `/api/recordings/${r.id}`, bodyOf(r, withPeaks),false,token);
+  // A name (or a chapter title, a take's name) with a line of a song (S89): nothing is saved until it changes.
+  refusedLyrics = !res.ok && res.status === 400 && !!res.j?.lyrics;
+  if (refusedLyrics && r === cur) toast(uiText('uiError.lyricsName'), 7000, 'shake');
   if (res.ok) {
     // An edit made while this snapshot was in flight is waiting for its own
     // save. Advance its base revision without replacing the new input.
@@ -526,8 +529,8 @@ async function save() {
   if (cur !== c || dirty) { studioState(); return }
   // The server's copy (ids for new chapters, rounding) is the state undo starts from.
   if (ok) { peaksDirty = false; lastDoc = docOf(c) }
-  else { dirty = true; saveT = window.setTimeout(save, 5000) }
-  saveMsg = ok ? uiText('livepub.saved') : uiText('uiOpnames.offlineIkProbeerHetZo');
+  else { dirty = true; if (!refusedLyrics) saveT = window.setTimeout(save, 5000) }
+  saveMsg = ok ? uiText('livepub.saved') : refusedLyrics ? uiText('uiError.lyricsName') : uiText('uiOpnames.offlineIkProbeerHetZo');
   const s = document.getElementById('rState'); if (s) s.textContent = saveMsg;
   if (ok && !markFor) drawMain();
   studioState();
@@ -1282,7 +1285,7 @@ function playerHtml(r: Rec) {
   // A take leads with its waveform and play (U56 #7): listen first, then decide who may hear it.
   const waveFirst = !!r.take;
   const wave = `<div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="${uiAttribute('uiOpnames.golfvorm')} ${waveHint}"></canvas>
-      <div class="rcl" id="rCl" data-tip="${verb('click')} ${uiAttribute('uiOpnames.hierOmEenOpmerkingOp')}"></div><div id="rCf">${laneFormHtml()}</div></div>`;
+      <div class="rclw"><div class="rcl" id="rCl"></div>${laneOverlayHtml()}</div><div id="rCf">${composerHtml()}</div></div>`;
   return `
     <div class="rhead">
       <div class="rc-badge"></div>
@@ -1967,6 +1970,7 @@ function tickUI() {
   // keep the playhead in view when zoomed
   if (zoom > 1 && on && !loopDraft) { const w = d / zoom; if (t < viewStart || t > viewStart + w) viewStart = Math.max(0, Math.min(d - w, t - w * 0.1)) }
   drawWave();
+  barTick();
 }
 function toggleLoop() {
   if (!cur || !ensure()) return;
@@ -2010,10 +2014,14 @@ function setupCanvas() {
   cv = document.getElementById('rCanvas') as HTMLCanvasElement;
   if (!cv) return;
   const lane = document.getElementById('rCl')!;
+  const enabled = () => !!cur && !!dur() && !bandMoving();
+  // A click is a moment; a drag along the lane a stretch, and the ghost pin at a desk (S82, lanes.ts).
   lane.onclick = e => {
-    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !cur || !dur() || bandMoving()) return;
-    compose(tOf(e.offsetX, lane.clientWidth));
+    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !enabled()) return;
+    const box = lane.getBoundingClientRect();
+    compose(tOf(Math.max(0, Math.min(box.width, e.clientX - box.left)), box.width));
   };
+  bindCommentLane(lane, enabled, (x, w) => tOf(x, w));
   laneKey = '';
   loopDraft = null;
   waveGestures(cv, (e, box) => {
@@ -2103,7 +2111,7 @@ function drawWave() {
   if (!d) return;
   const [wa, wb] = win(), key = `${wa.toFixed(2)}|${wb.toFixed(2)}|${W}`;
   const lane = document.getElementById('rCl');
-  if (lane && key !== laneKey) { laneKey = key; lane.innerHTML = laneHtml(wa, wb) + (cur ? marksLaneHtml(cur.id, wa, wb) : '') }
+  if (lane && key !== laneKey) { laneKey = key; lane.innerHTML = laneHtml(wa, wb) + (cur ? marksLaneHtml(cur.id, wa, wb) : ''); paintDraft() }
   const cs = getComputedStyle(cv), ink = cs.color, mut = getComputedStyle(cv.parentElement!).color;
   const top = LANE + 2, bottom = H - 6, mid = (top + bottom) / 2, amp = (bottom - top) / 2;
   if (!hatch) {
@@ -3448,7 +3456,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
   .rnight.take-open #rnBody>.rtrans{margin-bottom:8px}
   /* Collapsed on a phone, the recording still shows its chapter waveform (U56 #15); the rest opens with the bar. */
   #vRec .rnight:not(.rec-open) .rn-body>:not(.rwave),.rnight.rec-open .rn-play{display:none}
-  .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}.rnight:not(.rec-open) .rn-body>.rwave canvas{height:72px}.rnight:not(.rec-open) .rn-body>.rwave .rcl{display:none}
+  .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}.rnight:not(.rec-open) .rn-body>.rwave canvas{height:72px}.rnight:not(.rec-open) .rn-body>.rwave :is(.rclw,#rCf){display:none}
   #vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:0}
   .rnight .malb{margin:0;padding:0}
   .rnight .malb-h{margin:0;gap:4px 8px}
@@ -3717,6 +3725,7 @@ export function initRecordings() {
   P.onPlayer(e => {
     if (!active()) return;
     if (mine() && e==='cue') selectedAt(P.pos());
+    if (e === 'state') laneKey = ''; // a stretch comment shows whether it repeats
     if (mine()) tickUI();
     if (e !== 'state') return;
     if (nightCur) drawNightParts();
@@ -3732,7 +3741,15 @@ export function initRecordings() {
       repeat.innerHTML = repeatLabel(loop);
     }
   });
-  initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() } });
+  initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur,
+    // A stretch comment repeats until stopped (S82, "Herhalen tot je stopt"): the player's own loop, drawn on the waveform.
+    loop: r => {
+      if (!r) { if (mine()) { P.setLoop(null); P.pause() } tickUI(); return }
+      if (!ensure()) return;
+      P.setLoop(r); P.seek(r.start); if (!P.isPlaying()) P.play();
+      tickUI();
+    },
+    looping: r => { const l = mine() ? P.currentLoop() : null; return !!l && Math.abs(l.start - r.start) < 0.05 && Math.abs(l.end - r.end) < 0.05 } });
   onMarks(() => { laneKey = ''; if (cur && active()) drawWave() });
   initRecorder({
     opened: async id => {
@@ -3849,6 +3866,8 @@ export function initRecordings() {
   });
   addEventListener('beforeunload', e => { if ([...ups.values()].some(u => !u.done && !u.failed) || dirty || saving || recorderBusy()) e.preventDefault() });
   onPeaks(() => { if (active()) drawWave() });
+  // The waveform takes its ink from the page when it draws: a theme switch redraws it (S78).
+  onTheme(() => { if (active()) drawWave() });
   let identity = '';
   on('me', () => {
     if (identity && identity !== owner()) {

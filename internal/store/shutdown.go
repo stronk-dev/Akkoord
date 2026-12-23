@@ -360,6 +360,12 @@ func (s *Store) HandOver(ctx context.Context, a Actor, to, from int64) error {
 	if err := s.SetAdmin(ctx, a, to, true); err != nil {
 		return err
 	}
+	// Who decides on updates moves with the server (S86): an update the
+	// one handing over was designated for is the successor's to decide now.
+	// Before the revoke, which would clear it (revokeUpdater).
+	if err := s.passDesignation(ctx, a, from, to); err != nil {
+		return err
+	}
 	if err := s.SetAdmin(ctx, a, from, false); err != nil {
 		return err
 	}

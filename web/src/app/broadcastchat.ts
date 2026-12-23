@@ -2,6 +2,7 @@
 // same room controls, without embedding a provider chat or a viewer list.
 import {api, esc, onCtx, openMenu, modal, owner as identity, toast, type CtxItem} from './core.ts';
 import {icon} from './icons.ts';
+import {bindDraft,dropDraft,sceneOwner} from './drafts.ts';
 import {t,locale} from './i18n.ts';
 import {openReport} from './report.ts';
 
@@ -171,7 +172,7 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
     if(!current()||seq!==serial)return;
     sending=false;
     if(res.ok){
-      if(action==='post'&&input.value===body)input.value='';
+      if(action==='post'&&input.value===body){input.value='';dropDraft('livechat',draftId,writer)}
       draw(res.j);
       if(action==='post')latest();
       else if(action==='mute'||action==='remove'||action==='block'||action==='assign'||action==='unassign')
@@ -187,6 +188,9 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
     timer=window.setTimeout(()=>void update(),action&&!res.ok?200:res.ok?chat?.closed?12000:2500:5000);
   }
   input.oninput=status;
+  // A half line stays on this device under the signed-in account (W54).
+  const draftId=kind+id, writer=sceneOwner();
+  bindDraft(input,'livechat',draftId,writer);
   form.onsubmit=e=>{e.preventDefault();if(!send.disabled&&!form.hidden)void update('post',0,input.value)};
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void update()},{signal});
   const tick=window.setInterval(status,1000);

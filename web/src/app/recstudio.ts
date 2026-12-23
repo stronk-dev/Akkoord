@@ -19,7 +19,7 @@ import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 
 import { t as labelText } from './i18n.ts';
 import type { VerList } from './versions.ts';
-import { api, esc, owner, toast, load, store, onCtx, ctxMenu, type CtxItem } from './core.ts';
+import { api, esc, owner, toast, load, store, onCtx, ctxMenu, onTheme, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { clockCardHtml } from './media.ts';
 import * as P from './recplayer.ts';
@@ -1182,6 +1182,7 @@ function bind() {
   });
   addEventListener('keydown', onKey, true);
   addEventListener('resize', () => { if (open) drawCanvas() });
+  onTheme(() => { if (open) drawCanvas() }); // the waveform takes the theme's ink when it draws (S78)
   onPeaks(() => { if (open) drawCanvas() });
   P.onPlayer(ev => {
     if (!open) return;

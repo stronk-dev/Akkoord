@@ -86,6 +86,9 @@ func (s *server) patchBand(w http.ResponseWriter, r *http.Request) {
 	if req.Bio != nil {
 		b := cleanBio(*req.Bio, 600)
 		req.Bio = &b
+		if s.bioQuotesSong(w, r, b) {
+			return
+		}
 	}
 	if req.Kind != nil && (*req.Kind == "" || !store.ValidBandKind(*req.Kind)) {
 		writeErr(w, http.StatusBadRequest, "unknown kind")
@@ -124,6 +127,17 @@ func (s *server) patchBand(w http.ResponseWriter, r *http.Request) {
 
 // cleanBio keeps line breaks (at most one blank line in a row) but no other
 // control characters, and at most max runes.
+// bioQuotesSong refuses a band bio that holds a line of any of the band's
+// songs (S89, AGENTS rule 1): the bio reaches the public band page, its
+// press kit and the directory. It answers 400 {lyrics: true} and reports true.
+func (s *server) bioQuotesSong(w http.ResponseWriter, r *http.Request, bio string) bool {
+	if !s.quotesAnySong(r.Context(), member(r).Workspace.ID, bio) {
+		return false
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": "no song text in the bio", "lyrics": true})
+	return true
+}
+
 func cleanBio(s string, max int) string {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	lines := strings.Split(s, "\n")

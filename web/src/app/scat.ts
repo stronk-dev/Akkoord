@@ -13,7 +13,8 @@ import { useTuning, parseTuning } from '../music/tuning.ts';
 import { $, api, copy, esc, notation, settings, toast } from './core.ts';
 import { icon } from './icons.ts';
 
-export interface Scat { kind: 'scat'; title: string; body: string; chords: Grip[] }
+/** band, bandPage: who shared it, and its public page while that is open (server scat.go). */
+export interface Scat { kind: 'scat'; title: string; body: string; chords: Grip[]; band?: string; bandPage?: string }
 
 const CSS = `
 #scatView{position:fixed;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);box-shadow:0 0 0 100vmax var(--desk);z-index:50;background:var(--desk);overflow:auto;display:flex;flex-direction:column}
@@ -28,6 +29,7 @@ const CSS = `
   #scatView .bar .grow{min-width:0}#scatView .bar>.ic{display:none}
   #scatX{grid-area:1/2}#scatPrint{justify-self:start}
 }
+#scatView #scatPage{color:var(--accent-text);font-weight:600}
 #scatView .pages{display:grid;justify-items:center;gap:14px;padding:16px}
 #scatView .pw{box-shadow:0 1px 4px #0003}
 #scatView .pw>.ak-page{transform-origin:0 0}
@@ -52,7 +54,7 @@ export function showScat(s: Scat, close: () => void) {
   v.setAttribute('role', 'dialog');
   v.setAttribute('aria-label', uiText('uiShell.gedeeldeVersieZonderSongtekst'));
   v.innerHTML = `<div class="bar">${icon('page')}<div class="grow"><b>${uiText('uiShell.gedeeldeVersieZonderSongtekst')}</b>
-    <span class="small">${uiText('uiShell.akkoordenEnOpbouwVan')}${esc(song.title || s.title || uiText('firstday.untitled'))}${uiText('uiShell.deTekstIsVervangenDoor')}</span></div>
+    <span class="small">${uiText('uiShell.akkoordenEnOpbouwVan')}${esc(song.title || s.title || uiText('firstday.untitled'))}${uiText('uiShell.deTekstIsVervangenDoor')}</span>${s.band ? `<span class="small" id="scatBand">${esc(uiText('scat.sharedBy', { band: s.band }))}${s.bandPage ? ` · <a id="scatPage" href="${esc(s.bandPage)}">${esc(uiText('scat.bandPage'))}</a>` : ''}</span>` : ''}</div>
     <button id="scatPrint">${uiText('songs.print')}</button><button id="scatX" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div><div class="pages"></div>`;
   document.body.append(v);
   document.title = (song.title || s.title || uiText('uiShell.liedje')) + ' · Akkoord';
