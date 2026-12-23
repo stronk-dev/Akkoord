@@ -73,6 +73,10 @@ async function tap(p, sel) {
   const ok = await p.until(`return !![...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>e.getClientRects().length)`, 8000);
   if (!ok) return false;
   // The tap lands where a finger would: the point must reach the control through the tour's shade.
+  // The shade follows a control that still moves (its poll is 200 ms); a person taps once it settled.
+  await p.until(`const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>e.getClientRects().length);if(!e)return false;
+    const b=e.getBoundingClientRect(),hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+    return !!hit&&(e.contains(hit)||hit.contains(e)||!hit.closest('#appTour'))`, 3000);
   return p.ev(`const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>e.getClientRects().length);
     const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2,hit=document.elementFromPoint(x,y);
     const through=!!hit&&(e.contains(hit)||hit.contains(e)||!hit.closest('#appTour'));
