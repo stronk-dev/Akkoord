@@ -103,7 +103,11 @@ const COLLECT = `
     const svgs = [...el.querySelectorAll('svg')].map(s => s.innerHTML);
     const txt = (el.innerText||'').trim();
     const after = getComputedStyle(el,'::after'), before = getComputedStyle(el,'::before');
-    const pseudo = s => s.content && s.content!=='none' && s.content!=='normal' && s.display!=='none';
+    // A pseudo element marks only when it draws something: text, a border (the .caret chevron) or a
+    // fill. The phone's transparent hit areas (content "") are no marker.
+    const clear = c => c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
+    const pseudo = s => s.content && s.content!=='none' && s.content!=='normal' && s.display!=='none' &&
+      (s.content!=='""' || ['Top','Right','Bottom','Left'].some(k => parseFloat(s['border'+k+'Width'])>0 && !clear(s['border'+k+'Color'])) || !clear(s.backgroundColor));
     const marker = svgs.some(h => MARKS.some(m => h.includes(m))) || /[⋯…›▾▸⌄⌃❯]/.test(txt) || (el.matches('summary') && getComputedStyle(el).display==='list-item') || pseudo(after) || pseudo(before);
     const hp = el.getAttribute('aria-haspopup');
     const menu = (hp && hp!=='false' && hp!=='dialog') || el.matches('summary');
@@ -304,6 +308,7 @@ async function run() {
     ['Opnames', '/opnames', `return !!document.querySelector('#rList .rl-sh, #rList li, #rList .rs-row, #rList .rl-empty')`],
     ...(take ? [['Take', `/opnames/${take}`, `return document.getElementById('vRec')?.classList.contains('active')&&!!document.querySelector('#vRec button')`]] : []),
     ['Overleg', '/overleg', `return !!document.querySelector('#tConv li[data-c], #vTalk .tkside .tch')`],
+    ['Overleg → Inbox', '/overleg/inbox', `return !!document.querySelector('#vTalk .tkmain')&&(document.querySelector('#vTalk')?.innerText.length??0)>40`],
     ['Scene', '/scene', active],
     ['Band', '/band', `return !!document.querySelector('#vBand button, #vBand a')`],
     ['Ik', '/ik', `return !!document.querySelector('#vIk button, #vIk a')`],
