@@ -27,14 +27,21 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const stroke = (id, y) => ({ id, tool: 'pen', color: '#c0392b', w: 0.15, s: 'Couplet', o: 0, k: '', p: Array.from({ length: 11 }, (_, i) => [1 + i * 0.3, y]) });
 const band = async (p, id) => (await call(p, 'GET', `/api/ink/${id}`)).j?.find(l => l.layer === 0) ?? { rev: 0, strokes: [] };
 const onSheet = (sid) => `return !!document.querySelector('#pages svg.ak-ink [data-id="${sid}"]')`;
-// The pen's eraser end over a stroke (CDP has no eraser end: synthetic pointer events, buttons 32).
-const gum = (p, sid) => p.ev(`const e=document.querySelector('#pages svg.ak-ink [data-id="${sid}"]');if(!e)return false;
-  e.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-  const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,t=document.elementFromPoint(x,y);
-  const o={bubbles:true,cancelable:true,composed:true,pointerType:'pen',pointerId:93,isPrimary:true,buttons:32,button:5,pressure:0.5};
-  t.dispatchEvent(new PointerEvent('pointerdown',{...o,clientX:x,clientY:y}));
-  for(let i=1;i<=3;i++)t.dispatchEvent(new PointerEvent('pointermove',{...o,button:-1,clientX:x+i*3,clientY:y}));
-  t.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,clientX:x+9,clientY:y}));return true`);
+// The bar's gum (one tap: one stroke), then a real mouse contact on the stroke's middle.
+const gum = async (p, sid) => {
+  const pt = await p.ev(`const e=document.querySelector('#pages svg.ak-ink [data-id="${sid}"]');if(!e)return null;
+    e.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+  if (!pt) return false;
+  await p.click('#inkBar [data-tool=eraser]');
+  if (!await p.until(`return !!document.querySelector('#inkBar [data-tool=eraser].on')`, 2000)) return false;
+  const m = (type, x, buttons) => p.send('Input.dispatchMouseEvent', { type, x, y: pt.y, button: 'left', buttons, clickCount: 1 });
+  await m('mouseMoved', pt.x - 4, 0); await m('mousePressed', pt.x - 4, 1);
+  for (let i = 0; i <= 4; i++) await m('mouseMoved', pt.x - 4 + i * 2, 1);
+  await m('mouseReleased', pt.x + 4, 0);
+  await sleep(650); // past the gum's double tap, so the next tap is one-shot again
+  return true;
+};
 const shot = async (p, name) => { if (SHOTS) await p.shot(`${SHOTS}/inkband-${name}.png`) };
 
 try {
