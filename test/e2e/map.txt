@@ -2593,3 +2593,9 @@ internal/server/tour.go         hulp
 internal/store/tour.go          hulp
 internal/db/migrations/0245_tour_line.sql hulp rondleiding datarights
 test/e2e/hulp.mjs               SELF
+# E98: the press kit (/p/{slug}/perskit) and its block in Band → Bandpagina.
+internal/server/presskit.go     publicrelease signedout i18n buiten reach
+internal/server/presskitpage.go publicrelease signedout i18n buiten
+internal/store/presskit.go      publicrelease signedout
+internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten reach
+internal/server/presskit_test.go NONE

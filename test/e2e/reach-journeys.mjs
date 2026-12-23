@@ -2163,6 +2163,13 @@ export const JOURNEYS = c => {
       noPath: 'A next-of-kin request starts outside the app and requires identity checks by the operator.' }),
     J('zaal-first', 'leider', 'rare', 'desk', 'Give the rehearsal room what we need: copy the list for the room staff', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: 'R12', home: 'the rehearsal → Wat we nodig hebben → Lijst voor de ruimte kopiëren',
       start:`/afspraak/${c.veraEv}`, steps:[],goal:'#vAfspraak .ndBox [data-nd=copy]' }),
+    // E98 (C29): the press kit. A programmer gets the band's link in a mail (the kit itself) or finds it on the band page;
+    // the booking line answers "who do I call". Sanne copies the kit's link from Band → Bandpagina.
+    J('zaal-perskit', 'bezoeker', 'rare', 'phone', 'A programmer checks a band from its press kit: music, then who to contact', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, who: 'R12', home: '/p/{slug} → Perskit (or the kit link the band sent) → Contact',
+      start: `/p/${c.slug}`, steps: [tap('#kitLink')], goal: '#kitContactText',
+      trigger: { kind: 'the press-kit link in a mail from the band', path: `/p/${c.slug}/perskit`, steps: [] } }),
+    J('leider-perskit', 'leider', 'monthly', 'desk', 'Send a venue our press kit: copy its link', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Bandpagina → Perskit → Link kopiëren', act: true,
+      steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: '#bpKitUrl [data-bp=kitcopy]' }),
     J('machine-first', 'lid', 'rare', 'desk', 'The machine owner sees what their own machine does for the server', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: 'R22', home: 'Ik → Mijn machine', prep: c.ownerStatus,
       steps: [...ik], goal: {t:'Kan uit', sel:'[data-my-machine] strong'} }),
     J('minder-report', 'bezoeker', 'rare', 'desk', 'Someone reports that a member is younger than 16', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: 'M3', home: 'Melden → Jonger dan 16',

@@ -40,6 +40,10 @@ interface Doc {
   band: { name: string; bio: string; logo?: number; photo?: number }; public_allowed: boolean; public_refused: string; public_url?: string; mail_follow?: boolean; mail_followers?: number;
 }
 
+/** The press kit (presskit.go): the picks, which parts have content, its link. */
+type KitPart = 'bio' | 'photos' | 'tracks' | 'live' | 'plot' | 'contact';
+interface Kit { kit: Record<KitPart | 'on', boolean> & { contact_text: string; contact_at?: number }; has: { bio: boolean; photos: boolean; tracks: number; live: number; plot: boolean; ask: boolean }; url?: string }
+
 export const LINKS: [keyof Links, string, string][] = [
   ['spotify', 'Spotify', 'https://open.spotify.com/artist/…'], ['bandcamp', 'Bandcamp', 'https://jullieband.bandcamp.com'],
   ['youtube', 'YouTube', 'https://www.youtube.com/@…'], ['instagram', 'Instagram', 'https://www.instagram.com/…'], ['website', 'Website', 'https://…'],
@@ -87,6 +91,7 @@ const face = (n: { member: number; name: string; photo?: string }) => n.photo
   : `<span class="av" aria-hidden="true" style="--s:48px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`;
 
 let doc: Doc | null = null;
+let kit: Kit | null = null;
 let pageRead = 0;
 /** Bekijken als: what signed-in bands see, or visitors without an account. */
 let view: 'bands' | 'public' | '' = '';
@@ -164,6 +169,11 @@ const CSS = `
 #bpMine .check{flex:1 1 240px}
 .bplinkadd{border-style:dashed!important;color:var(--mut)!important}
 #bpLinks{display:grid;gap:8px}
+.bpkit{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px 18px;min-width:0}
+.bpkit legend{font-weight:700;font-size:14px;padding:0;margin-bottom:6px}
+.bpkit i{font-style:normal;color:var(--mut)}
+#bpKitUrl{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}#bpKitUrl a{display:inline-flex;align-items:center;gap:6px;min-height:36px;font-weight:650}
+#bpKitUrl .small{overflow-wrap:anywhere}
 .bpPublic{display:grid;min-width:0;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 @media(max-width:760px){.bpview{grid-template-columns:minmax(0,1fr)}.bphero2{grid-template-columns:minmax(0,1fr)}.bpphoto{width:100%;max-width:none}.bpbar h3{width:100%}}
 `;
@@ -173,20 +183,25 @@ function style() { if (styled) return; styled = true; const s = document.createE
 export async function showBandPage(el: HTMLElement) {
   style();
   const request = ++pageRead, who = owner();
-  const [r] = await Promise.all([api<Doc>('GET', '/api/band/page', undefined, true), loadRegions()]);
+  const [r, k] = await Promise.all([api<Doc>('GET', '/api/band/page', undefined, true), lid() ? api<Kit>('GET', '/api/band/presskit', undefined, true) : null, loadRegions()]);
   if (request !== pageRead || who !== owner() || !el.isConnected) return;
+  kit = k?.ok ? k.j : null;
   if (!r.ok) { el.innerHTML = ''; doc = null; fillFacts(); fillState(); return }
   // A switch elsewhere on the page must not wipe fields being typed in a
   // block, including edits made while the refresh was in flight. Never carry
   // them across bands.
-  const draft = el.querySelector<HTMLFormElement>('#bEdit,#bpLinks');
+  const draft = el.querySelector<HTMLFormElement>('#bEdit,#bpLinks'), kitDraft = el.querySelector<HTMLFormElement>('#bpKitForm');
   doc = r.j;
   draw(el);
   if (draft?.dataset.dirty && draft.dataset.owner === who && lid()) el.querySelector(`#${draft.id}`)?.replaceWith(draft);
+  if (kitDraft?.dataset.dirty && kitDraft.dataset.owner === who) el.querySelector('#bpKitForm')?.replaceWith(kitDraft);
   fillFacts();
   fillState();
   // From a plein's card picker ("Openbaar maken"): straight to the gigs.
-  if (location.hash === '#bpGigsBlk') el.querySelector('#bpGigsBlk')?.scrollIntoView({ block: 'start' });
+  if (location.hash === '#bpGigsBlk' || location.hash === '#bpKitBlk') el.querySelector(location.hash)?.scrollIntoView({ block: 'start' });
+  // Perskit lives at the end of the editor: its jump link shows only when the block is there (a lid, public page on).
+  const kitJump = document.querySelector<HTMLElement>('[data-kit-jump]');
+  if (kitJump) kitJump.hidden = !el.querySelector('#bpKitBlk');
 }
 
 /** Settings are independent forms. Refresh just the profile facts, never
@@ -374,6 +389,39 @@ function photosBlock(d: Doc) {
     <p class="bpnote">${uiText('pubphotos.blockNote')} <a href="/opnames">${uiText('pubphotos.blockAlbums')}</a></p></section>`;
 }
 
+/** Perskit (E98): one link for venues and press, off by default and every
+ * part unticked by default; each part lists whether the band has it yet. */
+function kitBlock(d: Doc) {
+  if (!lid() || !d.public_allowed || !d.page.public.on || !kit) return '';
+  const k = kit.kit, h = kit.has;
+  const parts: [KitPart, string, string, boolean][] = [
+    ['bio', uiText('uiBand.kitBio'), '', h.bio],
+    ['photos', uiText('uiBand.kitPhotos'), uiText('uiBand.kitPhotosHint'), h.photos],
+    ['tracks', uiText('uiBand.kitTracks'), uiText('uiBand.kitTracksHint') + (h.tracks ? ` (${h.tracks})` : ''), h.tracks > 0],
+    ['live', uiText('uiBand.kitLive'), uiText('uiBand.kitLiveHint') + (h.live ? ` (${h.live})` : ''), h.live > 0],
+    ['plot', uiText('uiBand.kitPlot'), uiText('uiBand.kitPlotHint'), h.plot],
+    ['contact', uiText('uiBand.kitContact'), uiText('uiBand.kitContactHint'), true],
+  ];
+  const ticks = k.on ? `<fieldset class="bpkit" id="bpKitParts"><legend>${uiText('uiBand.kitParts')}</legend>${parts.map(([key, label, hint, has]) =>
+    `<label class="check"><input type="checkbox" data-kit="${key}"${k[key] ? ' checked' : ''}><span>${esc(label)}<span class="small">${esc(hint)}${has ? '' : `${hint ? ' ' : ''}<i data-kit-empty>${uiText('uiBand.kitEmpty')}</i>`}</span></span></label>`).join('')}</fieldset>
+    <form id="bpKitForm" class="form" data-owner="${owner()}"><label class="field"><span>${uiText('uiBand.kitContactLabel')}</span><textarea name="contact_text" maxlength="300" rows="2" placeholder="${uiAttribute('uiBand.kitContactPh')}">${esc(k.contact_text)}</textarea></label>
+    <div class="actions"><button class="pri">${icon('check')} ${uiText('uiBand.kitSaveContact')}</button></div></form>` : '';
+  const link = k.on && kit.url ? `<div class="row" id="bpKitUrl"><a href="${esc(kit.url)}" target="_blank" rel="noopener" data-band-link>${icon('eye')} ${uiText('set.view')}</a>
+    <button type="button" class="sm" data-bp="kitcopy">${icon('copy')} ${uiText('context.copyLink')}</button><span class="small">${esc(location.origin + kit.url)}</span></div>` : '';
+  return `<section class="bpblk wide" id="bpKitBlk" aria-labelledby="bpKitH">
+    <div class="bpbh"><h4 id="bpKitH">${icon('file')} ${uiText('uiBand.kitTitle')}</h4></div>
+    <label class="check"><input type="checkbox" id="bpKitOn"${k.on ? ' checked' : ''}><span>${uiText('uiBand.kitOn')}<span class="small">${uiText('uiBand.kitOnHint')}</span></span></label>
+    ${link}${ticks}</section>`;
+}
+
+async function saveKit(patch: Partial<Kit['kit']>) {
+  if (!kit) return false;
+  const r = await api<Kit['kit']>('PUT', '/api/band/presskit', { ...kit.kit, ...patch });
+  if (!r.ok) { toast(r.status === 403 ? uiText('uiBand.openbarePaginaSMogenHier') : saveProblem(r.status), 5000, 'shake'); return false }
+  kit = { ...kit, kit: r.j };
+  return true;
+}
+
 function publicPane(d: Doc) {
   const p = d.page;
   if (!d.public_allowed) return `<div class="bpPublic"><p class="small" id="bpOff">${icon('lock')} ${d.public_refused === 'plan' ? uiText('uiBand.julliePlanHeeftGeenOpenbare') : uiText('uiBand.openbareBandpaginaSStaanOp')}</p></div>`;
@@ -400,7 +448,7 @@ function draw(el: HTMLElement) {
       <button type="button" class="sm" data-profile-jump="bkForm" hidden>${uiText('bandset.available')}</button>
     </nav>` : ''}
     ${publicPane(d)}
-    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${photosBlock(d)}${askBlock(d)}${followBlock(d)}</article></div>`;
+    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${photosBlock(d)}${askBlock(d)}${followBlock(d)}${kitBlock(d)}</article></div>`;
   if(view==='bands'&&app.me?.workspace.id){
     const live=document.createElement('section');
     live.hidden=true;live.id='bpLive';
@@ -484,11 +532,21 @@ export function initBandPage(el: HTMLElement) {
   const saveLogo = async (f: File) => { const j = await uploadPicture(f, '/api/band/logo'); if (j) await picChanged({ logo: j.logo }, 'Logo opgeslagen.') };
   const savePhoto = async (f: File) => { const v = await uploadPhoto(f); if (v) await picChanged({ photo: v }, 'Bandfoto opgeslagen.') };
   el.addEventListener('input', e => {
-    const f = (e.target as HTMLElement).closest<HTMLFormElement>('#bEdit,#bpLinks');
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>('#bEdit,#bpLinks,#bpKitForm');
     if (f) f.dataset.dirty = String(1 + Number(f.dataset.dirty || 0));
   });
   el.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
+    if (f.id === 'bpKitForm') {
+      e.preventDefault();
+      const text = (f.elements.namedItem('contact_text') as HTMLTextAreaElement).value.trim();
+      const ok = await saveKit({ contact_text: text }); // the Contact tick stays the band's own choice
+      if (!ok) return;
+      delete f.dataset.dirty;
+      toast(uiText('uiBand.kitSaved'), 3000, 'nod');
+      await reload();
+      return;
+    }
     if (f.id !== 'bEdit' && f.id !== 'bpLinks') return;
     e.preventDefault();
     const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
@@ -525,6 +583,17 @@ export function initBandPage(el: HTMLElement) {
       reload();
       return;
     }
+    if (t.id === 'bpKitOn' || t.dataset.kit) {
+      const boxes = el.querySelectorAll<HTMLInputElement>('#bpKitOn,[data-kit]');
+      boxes.forEach(input => input.disabled = true);
+      const ok = await saveKit(t.id === 'bpKitOn' ? { on: t.checked } : { [t.dataset.kit!]: t.checked });
+      if (!ok) { t.checked = !t.checked; boxes.forEach(input => input.disabled = false); return }
+      if (t.id === 'bpKitOn') toast(t.checked ? uiText('uiBand.kitIsOn') : uiText('uiBand.kitIsOff'), 4000, 'nod');
+      else toast(uiText('uiBand.kitSaved'), 2500, 'nod');
+      await reload();
+      el.querySelector<HTMLElement>(t.id === 'bpKitOn' ? '#bpKitOn' : `[data-kit="${t.dataset.kit}"]`)?.focus();
+      return;
+    }
     if (t.id === 'bpOn' || t.dataset.show) {
       const switches = el.querySelectorAll<HTMLInputElement>('#bpOn,[data-show]');
       switches.forEach(input => input.disabled = true);
@@ -551,6 +620,11 @@ export function initBandPage(el: HTMLElement) {
       return;
     }
     if (target.closest('[data-bp=copy]') && doc?.public_url) { await copyLink(el); return }
+    if (target.closest('[data-bp=kitcopy]') && kit?.url) {
+      if (await copy(location.origin + kit.url)) toast(uiText('uiBand.kitCopied'));
+      else { const node = el.querySelector('#bpKitUrl .small'); if (node) window.getSelection()?.selectAllChildren(node); toast(uiText('uiBand.kopieerDeGeselecteerdeLink')) }
+      return;
+    }
     const b = target.closest<HTMLButtonElement>('[data-bp]');
     if (!b || !doc || b.disabled || b.dataset.bp === 'copy') return;
     const act = b.dataset.bp!;
