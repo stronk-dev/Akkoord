@@ -29,6 +29,8 @@ export interface OwnPartCtx {
   lanes: (name: string, word: string) => { section: string; row: number; end: number }[];
   /** Why the text cannot be changed now (read-only band, an old version, offline): '' when it can. */
   locked: string;
+  /** Said above the lines when my view differs from the band's key ('' when it does not). */
+  concert: string;
   /** Open parts in the Bezetting (no player yet). */
   open: number;
   write: (row: number, part: string) => void;
@@ -47,7 +49,9 @@ dialog.dlg.ownPart{--ov-width:460px;overflow-wrap:anywhere}
 .ownPart .opFact{margin:0;color:var(--mut);font-size:13.5px}
 .ownPart .opLines{display:grid;gap:6px}
 .ownPart .opLines button,.ownPart .opAll,.ownPart .opWhat button{justify-content:flex-start;text-align:left;white-space:normal;height:auto;min-height:44px;padding:9px 12px}
-.ownPart .opLines details summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--accent-text);font-size:14px}
+.ownPart .opLines details summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--accent-text);font-size:14px;list-style:none}
+.ownPart .opLines details summary::-webkit-details-marker{display:none}
+.ownPart .opLines details[open] summary .ic{transform:rotate(180deg)}
 .ownPart .opLines details>div{display:grid;gap:6px;margin-top:4px}
 .ownPart .opAll{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);border-radius:0;background:none;padding-inline:0}
 .ownPart .opAll span{flex:1}
@@ -96,9 +100,9 @@ export function openOwnPart(c: OwnPartCtx) {
     const secs = c.sections.length ? c.sections : [{ name: t('own.start'), row: 0 }];
     const at = secs.find(s => s.row === c.inView) ?? secs[0];
     const write = (s: OwnSection) => `<button type="button" data-own="write" data-row="${s.row}">${icon('plus')} ${esc(t('own.write', { part: name, section: s.name }))}</button>`;
-    box.innerHTML = mine.map(l => `<button type="button" data-own="lane" data-row="${l.row}" data-end="${l.end}">${icon('pencil')} ${esc(t('own.openLane', { section: l.section || t('own.start') }))}</button>`).join('')
+    box.innerHTML = (c.concert ? `<p class="opNote">${esc(c.concert)}</p>` : '') + mine.map(l => `<button type="button" data-own="lane" data-row="${l.row}" data-end="${l.end}">${icon('pencil')} ${esc(t('own.openLane', { section: l.section || t('own.start') }))}</button>`).join('')
       + write(at)
-      + (secs.length > 1 ? `<details><summary>${esc(t('own.otherSection'))}</summary><div>${secs.filter(s => s !== at).map(s => `<button type="button" data-own="write" data-row="${s.row}">${esc(s.name)}</button>`).join('')}</div></details>` : '');
+      + (secs.length > 1 ? `<details><summary>${esc(t('own.otherSection'))}${icon('down')}</summary><div>${secs.filter(s => s !== at).map(s => `<button type="button" data-own="write" data-row="${s.row}">${esc(s.name)}</button>`).join('')}</div></details>` : '');
   }
   select.addEventListener('change', () => { word = instValue(select); draw() });
   d.querySelector('.ovBody')!.addEventListener('input', e => { if ((e.target as HTMLElement).matches('.instother')) { word = instValue(select); draw() } });

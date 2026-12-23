@@ -7984,6 +7984,7 @@
   "own.hereHint": "Write or open your own line in this section",
   "own.lineFor": "+ Line for {part}",
   "own.lineForPick": "+ Line for your part…",
+  "own.concert": "Your sheet shows your own view. Your line goes into the band's text, in the band's key (concert pitch).",
   "uiLiedjes.geschiedenis": "History",
   "uiLiedjes.deBezettingIsGewijzigdOf": "The occupation is changed or no longer available.",
   "uiLiedjes.iemandHeeftDeBezettingAangepast": "Someone modified the occupation, compare your choice.",

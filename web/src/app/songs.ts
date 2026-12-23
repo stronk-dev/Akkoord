@@ -333,7 +333,10 @@ function ownPartCtx(): OwnPartCtx | null {
     known: who.source === 'band' && who.inst ? who.inst.word : undefined,
     sections, inView: top ? +top.dataset.hr! : undefined,
     lanes: (name, word) => ownLanes(parseSong(src().value, [...laneChoices(openParts).names, name]).sections, name, word),
-    locked: kantLock() || (edHost.editable() ? '' : uiText('uiLiedjes.deTekstStaatNuOp2')),
+    locked: kantLock() || (ownWritable() ? '' : uiText('uiLiedjes.deTekstStaatNuOp2')),
+    // Lies reads her alto part in E♭ (J85): her own view, not the band's text. Her lane is
+    // written into the band's text as it is, in the band's key; the sheet says so.
+    concert: ownWritable() && !edHost.editable() ? uiText('own.concert') : '',
     open: (openParts ?? []).filter(p => p.state === 'open' && p.own_part !== false && !p.players.some(a => !a.offer)).length,
     write: (row, part) => void insertTab(row, undefined, part),
     editLane: (row, end) => { for (let i = row + 1; i < end; i++) if (editTabAt(i)) return; caretAt(row) },
@@ -341,6 +344,10 @@ function ownPartCtx(): OwnPartCtx | null {
     lineup: () => { if (cur?.kind === 'band' && cur.id === id) void songRoles(sheetRoles(id)) },
   };
 }
+/** My own lane may be written: the band's text, not an old version, a gig's sheet or a try-out.
+ *  Unlike chord edits on the sheet it also works in my own view (a written key, my transposition):
+ *  the tab editor writes into the text at a row, which every view shares. */
+const ownWritable = () => cur?.kind === 'band' && full() && !kantLock() && !viewing && !src().readOnly;
 const openOwn = () => { const c = ownPartCtx(); if (c) openOwnPart(c) };
 /** Mijn partij hier (section panel): my lane in this section, else a new one; without a part, the sheet to choose it. */
 function ownHere(hr: number) {
@@ -5470,7 +5477,7 @@ function bind() {
       ...(drill ? [{...practice, top:practice===drill?tr('learn.sequence'):tr('lesson.repeat')}] : []),
       ...(work ? [{...work, top:uiText('uiOpnames.werklijst'), ...practiceTile(s,openParts ?? [])}] : []),
       ...(note ? [{...note, top:'Kanttekening'}] : []),
-      ...(edHost.editable() && cur?.kind === 'band' && full() ? [{...ownItem(hr),top:uiText('own.here')}] : []),
+      ...(ownWritable() ? [{...ownItem(hr),top:uiText('own.here')}] : []),
       ...(edHost.editable() ? [{...tabItem(hr),top:uiText('copy.tab')}] : []),
     ]}] };
   };

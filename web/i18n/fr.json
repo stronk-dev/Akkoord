@@ -8057,6 +8057,7 @@
   "own.hereHint": "Écrire ou ouvrir ta propre ligne dans cette section",
   "own.lineFor": "+ Ligne pour {part}",
   "own.lineForPick": "+ Ligne pour ta partie…",
+  "own.concert": "Ta partition est dans ta propre vue. Ta ligne va dans le texte du groupe, dans la tonalité du groupe (en ut).",
   "uiLiedjes.geschiedenis": "Historique",
   "uiLiedjes.deBezettingIsGewijzigdOf": "La profession est changée ou n'est plus disponible.",
   "uiLiedjes.iemandHeeftDeBezettingAangepast": "Quelqu'un a modifié le métier, comparez votre choix.",

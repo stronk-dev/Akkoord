@@ -102,9 +102,13 @@ try {
 
   // Write her lane at the Brug: the tab editor on her part, then the lane in the song text under [Brug].
   await lies.click('#sRoles');
-  await lies.until(`return !!document.querySelector('${own}[data-own=write]')`);
+  check(await lies.until(`return !!document.querySelector('${own}[data-own=write]')`), 'after joining the sheet offers her own lines');
   check(await lies.ev(`return document.querySelector('${own}').textContent.includes('Je staat in de bezetting')&&!document.querySelector('${own}[data-own=join]')`), 'in the Bezetting: no Toevoegen');
   await shot(lies, 'sheet-joined-1440');
+  // In the Bezetting as Altsaxofoon her sheet reads in E♭ (J85, her own view): she still writes her
+  // lane, into the band's text in the band's key, and the sheet says so.
+  check(await lies.ev(`return /klinkend/.test(document.querySelector('${own}[data-own-lines]').textContent)&&document.getElementById('vSongs').classList.contains('transformed')`),
+    'her sheet in E♭: the sheet says her lane goes into the band\'s key (klinkend), and still offers it');
   const writes = await lies.ev(`return [...document.querySelectorAll('${own}[data-own=write]')].map(b=>b.textContent.trim())`);
   const at = writes.findIndex(t => t === 'Brug' || t.endsWith(' bij Brug'));
   check(at >= 0, 'the sheet offers the Brug for a new lane', writes);
