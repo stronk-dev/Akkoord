@@ -39,11 +39,11 @@ const CSS = `
 .prikcard .acts{margin-top:6px}.prikcard ol{margin:6px 0 0;padding-left:20px;font-size:14px}
 .prikform form{grid-template-columns:minmax(0,1fr)}.prikform .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .prikform .chips{display:flex;flex-wrap:wrap;gap:6px}.prikform .chips button{min-height:44px;padding:4px 12px}
-.prikform button[aria-pressed=true]{background:var(--action);border-color:var(--action);color:#fff}
+.prikform .chips button[aria-pressed=true]{background:var(--action);border-color:var(--action);color:#fff}
 .prikform .step{display:flex;align-items:center;gap:6px}.prikform .step button{min-width:44px;min-height:44px}.prikform .step output{min-width:5ch;text-align:center;font-weight:600}
 .prikform .dates{list-style:none;margin:0;padding:0;max-height:38dvh;overflow:auto;border-top:1px solid var(--line)}
 .prikform .dates button{width:100%;text-align:left;min-height:44px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;display:flex;gap:8px;align-items:center}
-.prikform .dates button[aria-pressed=false]{text-decoration:line-through;color:var(--mut)}.prikform .dates b{min-width:1.6em}
+.prikform .dates button{color:var(--ink)}.prikform .dates button[aria-pressed=false]{text-decoration:line-through;color:var(--mut)}.prikform .opt{display:flex;gap:10px;align-items:center;min-height:48px;border-bottom:1px solid var(--line)}.prikform .opt input{width:22px;height:22px;min-height:0;flex:none}.prikform .dates b{min-width:1.6em}
 .prikform input{min-height:44px}.prikform .dlga{position:sticky;bottom:0;background:var(--bg);padding-block:4px}
 .prikform pre{white-space:pre-wrap;font:inherit;background:var(--card,transparent);border:1px solid var(--line);border-radius:12px;padding:10px;user-select:all}
 .prikgrid .wrap{overflow-x:auto}.prikgrid table{border-collapse:separate;border-spacing:4px;min-width:100%}
@@ -51,7 +51,7 @@ const CSS = `
 .prikgrid .n{position:sticky;left:0;background:var(--bg);text-align:left;min-width:84px;z-index:1}
 .prikgrid .cell{width:100%;min-width:54px;min-height:50px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px}
 .prikgrid .cell .s{font-size:11px;color:var(--mut);max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.prikgrid .cell.a-kan{border-color:var(--ok,#2f7d4a)}.prikgrid .cell.a-misschien{border-color:var(--warn,#9a6a00)}.prikgrid .cell.a-niet{border-color:var(--bad,#b4452b)}
+.prikgrid .cell svg{width:22px;height:22px}.prikgrid .cell.a-kan{color:var(--ok);background:color-mix(in srgb,#2f9e44 9%,var(--card));border-color:color-mix(in srgb,#2f9e44 45%,var(--line))}.prikgrid .cell.a-misschien{color:var(--maybe);background:color-mix(in srgb,#e8a400 10%,var(--card));border-color:color-mix(in srgb,#e8a400 45%,var(--line))}.prikgrid .cell.a-niet{color:var(--accent-text);background:color-mix(in srgb,#c0392b 9%,var(--card));border-color:color-mix(in srgb,#c0392b 45%,var(--line))}.prikgrid td.n{vertical-align:middle}
 .prikgrid tr.me .n{box-shadow:inset 3px 0 0 var(--action);padding-left:6px}.prikgrid .rank{font-size:14px;padding-left:20px}
 `;
 let styled = false;
@@ -167,12 +167,13 @@ export async function openPrik(month: string, refresh: () => void) {
     <div class="chips" role="group" aria-label="${esc(t('firstday.part'))}"><button type="button" data-part="middag" aria-pressed="true">${esc(t('firstday.afternoon'))}</button><button type="button" data-part="avond" aria-pressed="true">${esc(t('firstday.evening'))}</button></div>
     <div><b>${esc(t('prik.min'))}</b><div class="step"><button type="button" data-min="-1" aria-label="${esc(t('prik.less'))}">−</button><output data-minout aria-live="polite"></output><button type="button" data-min="1" aria-label="${esc(t('prik.moreMin'))}">+</button></div></div>
     <div data-rolesbox hidden><b>${esc(t('prik.roles'))}</b><div class="chips" data-roles></div></div>
+    <h3 data-count aria-live="polite" style="margin:6px 0 2px;font-size:16px"></h3><p class="small">${esc(t('prik.tapLeaves'))}</p>
+    <ul class="dates" data-dates></ul>
     <div class="chips" role="group" aria-label="${esc(t('prik.kind'))}"><button type="button" data-kind="repetitie" aria-pressed="true">${esc(t('agenda.rehearsal'))}</button><button type="button" data-kind="optreden" aria-pressed="false">${esc(t('agenda.gig'))}</button></div>
     <div class="two"><label class="dlgf">${esc(t('prik.start'))}<input name="start" type="time"></label><label class="dlgf">${esc(t('prik.place'))}<input name="place" maxlength="120" autocomplete="off"></label></div>
     <label class="dlgf">${esc(t('prik.deadline'))}<input name="deadline" type="date" required min="${today()}"></label>
     <p class="small"><b>${esc(t('prik.silence'))}</b></p>
-    <h3 data-count aria-live="polite" style="margin:6px 0 2px;font-size:16px"></h3><p class="small">${esc(t('prik.tapLeaves'))}</p>
-    <ul class="dates" data-dates></ul><p role="alert"></p>
+    <p role="alert"></p>
     <div class="dlga"><button type="button" data-close>${esc(t('common.cancel'))}</button><button class="pri" data-done>${esc(t('prik.done'))}</button></div>
   </form>`;
   document.body.append(d);
@@ -307,8 +308,9 @@ export async function openGrid(id: number) {
   const { dialog: d, show } = formDialog('panel');
   d.className = 'dlg prikgrid';
   d.setAttribute('aria-labelledby', 'prikGridTitle');
-  d.innerHTML = `<h2 id="prikGridTitle">${esc(r.title)}</h2><div data-body></div><p role="status" class="small"></p>
-    <div class="dlga"><button type="button" data-share>${icon('share')} ${esc(t('delen.toGroup'))}</button><button type="button" class="pri" data-close>${esc(t('delen.done'))}</button></div>`;
+  d.innerHTML = `<form><h2 id="prikGridTitle">${esc(r.title)}</h2><div data-body></div><p role="status" class="small"></p>
+    <div class="dlga"><button type="button" data-share>${icon('share')} ${esc(t('delen.toGroup'))}</button><button type="button" class="pri" data-close>${esc(t('delen.done'))}</button></div></form>`;
+  d.querySelector('form')!.onsubmit = e => e.preventDefault();
   document.body.append(d);
   const surface = show({});
   const body = d.querySelector<HTMLElement>('[data-body]')!;
@@ -357,7 +359,7 @@ async function openChoose(r: Round) {
   d.setAttribute('aria-labelledby', 'prikChooseTitle');
   d.innerHTML = `<form><h2 id="prikChooseTitle">${icon('check')} ${esc(t('prik.choose'))}</h2>
     <p class="small">${esc(t('prik.chooseNote'))}</p>
-    <div role="radiogroup" aria-label="${esc(t('prik.ranking'))}">${ranked.map((o, i) => `<label class="dlgf" style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="opt" value="${o.id}"${i ? '' : ' checked'}> <span><b>${esc(roundDateLine(o))}</b> <span class="small">${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</span></span></label>`).join('')}</div>
+    <div role="radiogroup" aria-label="${esc(t('prik.ranking'))}">${ranked.map((o, i) => `<label class="opt"><input type="radio" name="opt" value="${o.id}"${i ? '' : ' checked'}> <span><b>${esc(roundDateLine(o))}</b> <span class="small">${esc(t('prik.rankLine', { kan: o.kan, misschien: o.misschien, niet: o.niet }))}</span></span></label>`).join('')}</div>
     <div class="chips" role="group" aria-label="${esc(t('prik.how'))}"><button type="button" data-state="optie" aria-pressed="false">${esc(t('firstday.option'))}</button><button type="button" data-state="bevestigd" aria-pressed="true">${esc(t('firstday.firm'))}</button></div>
     <p role="alert"></p><div class="dlga"><button type="button" data-close>${esc(t('common.cancel'))}</button><button class="pri" data-go>${esc(t('prik.chooseOk'))}</button></div></form>`;
   document.body.append(d);

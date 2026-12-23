@@ -330,9 +330,9 @@ var prikTmpl = template.Must(template.New("prik").Parse(`<!DOCTYPE html><html la
 *{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink)}
 main{max-width:760px;margin:0 auto;padding:16px 12px 40px}h1{font-size:22px;margin:4px 0 2px}p{margin:6px 0}.soft{color:var(--soft);font-size:14px}
 .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:12px 0}
-.wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}table{border-collapse:separate;border-spacing:4px;min-width:100%}
+.wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}table{border-collapse:separate;border-spacing:4px}td:not(.n),th:not(.n){width:84px}
 th{font-weight:600;font-size:13px;text-align:center;vertical-align:bottom;line-height:1.2;padding:2px 0}th .l{display:block;font-size:16px;color:var(--acc)}th .p{display:block;font-weight:400;color:var(--soft)}
-th.n,td.n{position:sticky;left:0;background:var(--card);text-align:left;min-width:88px;max-width:120px;z-index:1}td.n b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+th.n,td.n{position:sticky;left:0;background:var(--card);text-align:left;min-width:88px;max-width:120px;z-index:1;vertical-align:middle}td.n b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tr.me td{background:transparent}tr.me td.n{box-shadow:inset 3px 0 0 var(--acc);padding-left:6px}
 button{font:inherit;color:inherit;cursor:pointer}.cell{width:100%;min-width:56px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;gap:0}
 .cell .m{font-size:20px;font-weight:700;line-height:1}.cell .s{font-size:11px;color:var(--soft);max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

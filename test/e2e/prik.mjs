@@ -52,7 +52,7 @@ try {
   for (const [d, part] of [[10, 'avond'], [11, 'avond'], [16, 'avond'], [12, 'middag']])
     await call(J, 'PUT', '/api/planner/availability', { day: D(d), part, answer: 'kan' });
   // Band content that must never reach the link page.
-  await call(J, 'POST', '/api/planner/events', { day: D(20), part: 'avond', kind: 'repetitie', place: 'Zaal OLIFANT', note: 'Notitie GIRAF' });
+  await call(J, 'POST', '/api/planner/events', { day: D(20), part: 'avond', kind: 'optreden', place: 'Zaal OLIFANT', note: 'Notitie GIRAF' });
 
   // ---------- the organiser at 390 ----------
   await J.size(390, 844);
@@ -87,7 +87,7 @@ try {
   console.log('---- shared text ----\n' + text + '\n---------------------');
   if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}/prik-shared-text.txt`, text);
   await J.ev(`document.querySelector('.prikform [data-close]')?.click()`);
-  check(await J.until(`return document.querySelector('#plPrik .prikcard')?.textContent.includes('0 van 3 ingevuld')`), 'the round card on the planner: 0 van 3 ingevuld');
+  check(await J.until(`return document.querySelector('#plPrik .prikcard')?.textContent.includes('1 van 3 ingevuld')`), 'the round card on the planner: 1 van 3 ingevuld (Jo\'s answers were already in the planner)');
 
   // ---------- the crawler and the signed-out page ----------
   const crawl = await (await fetch(BASE + link, { headers: { 'User-Agent': 'WhatsApp/2.23', 'Accept-Language': 'nl' } })).text();
@@ -97,7 +97,7 @@ try {
   await V.size(390, 844);
   check(await open(V, link), 'a signed-out visitor opens the group link');
   const vt = await V.ev(`return document.body.innerText`);
-  check(!/Wolven|OLIFANT|GIRAF|Lakens|de Vries/.test(vt) && /Jo/.test(vt) && /Noor/.test(vt) && /Pim/.test(vt) && vt.includes('0 van 3 ingevuld'), 'the page shows first names and the count, no band content', vt.slice(0, 300));
+  check(!/Wolven|OLIFANT|GIRAF|Lakens|de Vries/.test(vt) && /Jo/.test(vt) && /Noor/.test(vt) && /Pim/.test(vt) && vt.includes('1 van 3 ingevuld'), 'the page shows first names and the count, no band content', vt.slice(0, 300));
   check(await V.ev(`return document.querySelectorAll('#prikGrid thead th[scope=col]').length===2&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), '390: two date columns, no sideways scroll');
   await shots(V, 'link', [[390, 844], [1440, 900]]);
   await V.size(390, 844);
@@ -110,13 +110,15 @@ try {
   await V.ev(`[...document.querySelectorAll('#prikWho button')].find(b=>b.textContent.trim()==='Noor').click()`);
   check(await V.until(`const c=document.querySelector('${cell(pimId, 0)}');return c&&c.classList.contains('a-kan')&&c.textContent.includes('door Noor')`), "Pim's A: kan, door Noor");
   check(await V.ev(`return document.getElementById('prikSaved').textContent==='Opgeslagen'&&document.getElementById('prikWhoLine').textContent.includes('Noor')`), 'Opgeslagen, and the page says who fills in');
-  // The planner's cycle on Jo's B: kan → misschien.
-  await V.click(cell(jo, 1));
-  await V.until(`return document.querySelector('${cell(jo, 1)}')?.classList.contains('a-kan')`);
-  await V.click(cell(jo, 1));
-  check(await V.until(`return document.querySelector('${cell(jo, 1)}')?.classList.contains('a-misschien')`), "the planner's cycle: no answer → kan → misschien");
+  // Jo's own answers from the planner are there, marked zelf.
+  check(await V.ev(`return document.querySelector('${cell(jo, 1)}').classList.contains('a-kan')&&document.querySelector('${cell(jo, 1)}').textContent.includes('zelf')`), "Jo's planner answer shows in the grid, zelf");
   // Noor's own row: Alles kan, as herself.
   const noorId = await V.ev(`return +[...document.querySelectorAll('#prikGrid tr[data-member]')].find(r=>r.querySelector('td.n b').textContent==='Noor').dataset.member`);
+  // The planner's cycle on Noor's A: no answer → kan → misschien.
+  await V.click(cell(noorId, 0));
+  await V.until(`return document.querySelector('${cell(noorId, 0)}')?.classList.contains('a-kan')`);
+  await V.click(cell(noorId, 0));
+  check(await V.until(`return document.querySelector('${cell(noorId, 0)}')?.classList.contains('a-misschien')`), "the planner's cycle: no answer → kan → misschien");
   await V.click(`#prikGrid tr[data-member="${noorId}"] .all`);
   check(await V.until(`return [...document.querySelectorAll('#prikGrid tr[data-member="${noorId}"] .cell')].every(c=>c.classList.contains('a-kan')&&c.textContent.includes('zelf'))`), "Noor's own row: Alles kan, marked zelf");
   check(await V.ev(`return document.body.innerText.includes('3 van 3 ingevuld')`), 'the count: 3 van 3 ingevuld');
@@ -170,7 +172,7 @@ try {
   check(await J.until(`return document.querySelector('#plPrik .prikcard')?.textContent.includes('3 van 3 ingevuld')`), 'the card updates: 3 van 3 ingevuld');
   await J.click('#plPrik [data-prik=grid]');
   check(await J.until(`return document.querySelectorAll('#prikAppGrid tbody tr').length===3&&document.querySelector('#prikAppGrid tbody tr').classList.contains('me')`), 'Invullen: the same grid in the app, Jo\'s row first');
-  check(await J.ev(`return document.querySelector('.prikgrid .rank li')?.textContent.startsWith('A ')`), 'the standing ranks the given answers');
+  check(await J.ev(`return document.querySelectorAll('.prikgrid .rank li').length===2&&/^[AB] /.test(document.querySelector('.prikgrid .rank li').textContent)`), 'the standing ranks the given answers');
   await shots(J, 'appgrid', [[390, 844], [1440, 900]]);
   await J.size(390, 844);
   check(await reachable(J, '.prikgrid .dlga button'), '390: the grid sheet\'s last button is reachable');
