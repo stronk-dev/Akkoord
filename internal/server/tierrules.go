@@ -73,7 +73,7 @@ var tierRules = []tierRule{
 			// may withdraw or mute it; every other kind and action stays a lid's.
 			"POST /api/threads/change", "POST /api/threads/{id}/decision"}},
 	{Key: ruleStemmen, Invaller: true, Dutch: "Stemmen over voorstellen en besluiten",
-		Routes: []string{"POST /api/threads/{id}/vote", "POST /api/convs/{id}/vote", "DELETE /api/threads/{id}/vote/{member}"}},
+		Routes: []string{"POST /api/threads/{id}/vote", "POST /api/convs/{id}/vote"}},
 	// Wie betaalde wat (wbw.go) is the person's at an evening they went to,
 	// like aanhang's; a coach is never a candidate for the band's own side
 	// (store: coach = 0).
@@ -89,9 +89,7 @@ var tierRules = []tierRule{
 	// changes only the links they made; a plain invaller makes none.
 	{Key: ruleLesbrief, Invaller: false, Coach: true, Dutch: "Een lesbrief maken: de set als link voor leerlingen, zonder account",
 		Routes: []string{"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "PUT /api/setlists/{id}/lesbrief/{ref}", "DELETE /api/setlists/{id}/lesbrief/{ref}",
-			"PUT /api/setlists/{id}/lesbrief/{ref}/oefenen", "POST /api/setlists/{id}/lesbrief/voorbeeld",
-			"PUT /api/setlists/{id}/lesbrief/{ref}/inbox", "GET /api/setlists/{id}/lesbrief/{ref}/inbox", // Opnames van leerlingen (lessoninbox.go): the maker only
-			"DELETE /api/setlists/{id}/lesbrief/{ref}/inbox/pupils/{pupil}", "POST /api/setlists/{id}/lesbrief/{ref}/inbox/pupils/{pupil}/block"}},
+			"PUT /api/setlists/{id}/lesbrief/{ref}/oefenen", "POST /api/setlists/{id}/lesbrief/voorbeeld"}},
 	{Key: ruleBandnaam, Dutch: "De bandnaam en het logo wijzigen",
 		Routes: []string{"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo"}},
 	{Key: ruleBandagenda, Dutch: "De agenda-link van de band (band-ics) maken, delen of intrekken",
@@ -145,7 +143,7 @@ var tierRules = []tierRule{
 			// The band's channel (posts.go): only lids post, edit, switch replies and hide.
 			"POST /api/band/posts", "PUT /api/band/posts/{id}", "DELETE /api/band/posts/{id}", "GET /api/band/posts/log",
 			"POST /api/posts/{id}/replies/{msg}/hide",
-			"PUT /api/recordings/archive", "PUT /api/nights/{id}/archive", // archiving an evening is a lid's call (16 Dec)
+			"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
 			// The pot (pot.go): an invaller only reads their own lines (store.PotView)
 			// and books room slots; money is a lid's call.
 			"POST /api/pot/entries", "PUT /api/pot/entries/{id}", "DELETE /api/pot/entries/{id}", "GET /api/pot/export",

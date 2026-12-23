@@ -15,7 +15,6 @@ import { approveDevice, returnToInvite } from './login.ts';
 import { onSigninState, drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 import { drawAdminBox } from './beheer.ts';
 import { padBeforeSignOut } from './kladblok.ts';
-import { draftsBeforeSignOut, clearDrafts } from './drafts.ts';
 import { pairRow, row } from './settingsui.ts';
 import { t, lang, locale, fmtDate } from './i18n.ts';
 import { phraseWords } from './recoverywords.ts';
@@ -58,7 +57,7 @@ export function accountRowsHtml(): string {
 /** The rows of the Apparaten group. */
 export function devicesRowsHtml(): string {
   if (!app.me) return '';
-  return row({ id: 'devices', label: t('account.devicesH'), labelId: 'myDevices', valueId: 'devVal', more: t('set.view'), words: 'apparaten devices ingelogd apparaat sessies afmelden uitloggen push meldingen',
+  return row({ id: 'devices', label: t('account.devicesH'), labelId: 'myDevices', valueId: 'devVal', more: t('set.view'), words: 'apparaten devices sessies afmelden uitloggen push meldingen',
       editor: `<p class="small">${t('account.devicesNote')} ${uiText('uiIk.meldingenBijGeslotenBrowserGaan')}</p><div id="devices"></div>` })
     + row({ id: pairRow.id, labelId: pairRow.id, label: pairRow.label(), hint: t('account.signInElsewhereTip'), words: uiText('uiIk.anderApparaatInloggenKoppelenGoedkeuren'),
       action: `<button class="sm" data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${pairRow.action('dev')}</button>
@@ -179,13 +178,10 @@ async function signOut(b: HTMLButtonElement) {
   b.disabled = true;
   // Kladblok lines still on this device: say so before they are left behind.
   if (!(await padBeforeSignOut())) { b.disabled = false; return }
-  // Half-written comments and posts on this device (W54): said before, removed after.
-  if (!(await draftsBeforeSignOut())) { b.disabled = false; return }
   await flushCollections();
   const result = await api('POST', '/api/logout');
   if (!result.ok && result.status !== 401) { b.disabled = false; toast(t('account.outFailed'), 6000, 'shake'); return }
   clearOffline();
-  clearDrafts(); // a shared device keeps nobody's half-written text
   forgetDevice(); // notify.ts: no notifications for a signed-out device
   setBand('');
   history.replaceState(null, '', '/');

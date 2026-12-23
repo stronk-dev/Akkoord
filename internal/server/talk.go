@@ -52,7 +52,6 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	s.pleinRoutes(mux)
 	s.pleinReportRoutes(mux)
 	s.announceRoutes(mux)
-	s.songRemarkRoutes(mux)
 }
 
 // ---------- live pings, to the conversation's audience only ----------
@@ -469,17 +468,6 @@ func (s *server) convPeople(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		serverErr(w, err)
 		return
-	}
-	if m.Tier == store.TierAanhang && c.Scope != store.ScopeDirect && c.Scope != store.ScopePlein {
-		// Aanhang see only who plays in their band (G26 Q2): not the other aanhang reading along.
-		shown := s.shownToAanhang(r)
-		kept := ps[:0]
-		for _, p := range ps {
-			if shown[p.ID] {
-				kept = append(kept, p)
-			}
-		}
-		ps = kept
 	}
 	writeJSON(w, http.StatusOK, ps)
 }
@@ -922,31 +910,6 @@ func (s *server) vote(w http.ResponseWriter, r *http.Request) {
 	}
 	if t.Decision != nil && t.Decision.State == "applied" {
 		s.decisionChanged(member(r).Workspace.ID, t.Decision)
-	}
-	s.pingConv(r, t)
-	writeJSON(w, http.StatusOK, t)
-}
-
-// undoLinkVote: take back a vote given via de groepslink (S89, Q3): the
-// member or any other voter of the band, one tap, until the proposal closes.
-func (s *server) undoLinkVote(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	target, err := strconv.ParseInt(r.PathValue("member"), 10, 64)
-	if err != nil || target <= 0 {
-		writeErr(w, http.StatusNotFound, "not found")
-		return
-	}
-	t, err := s.st.UndoLinkVote(r.Context(), member(r), id, target)
-	if errors.Is(err, store.ErrConflict) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "closed", "current": t})
-		return
-	}
-	if err != nil {
-		storeErr(w, err)
-		return
 	}
 	s.pingConv(r, t)
 	writeJSON(w, http.StatusOK, t)
