@@ -1,5 +1,6 @@
 // Two independent members, plus a second device. Start in an empty band.
 import { stagePassage } from './stagepassage.mjs';
+import { stageSwap } from './stageswap.mjs';
 import { songChoice } from './songchoice.mjs';
 import { sources } from './song-actions.mjs';
 import {page, check, finish, sleep} from './cdp.mjs';
@@ -840,6 +841,7 @@ try {
   await setDoorSamen(a,b);
   await stagePassage({a,b,add,key,action,status,settled,shots});
   await songChoice({a,b,add,action,shots});
+  await stageSwap({a,b,add,action,status,shots});
 } catch(e){finish(e)}
 finish();
 

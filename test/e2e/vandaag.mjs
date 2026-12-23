@@ -351,6 +351,7 @@ try {
       await B.ev(`document.querySelector('#jdTiles>[data-w=${nu.id}]>.tmenu').click()`);
       await B.until(`return !!${menuItem('/Uitzetten op Vandaag/')}`); await B.ev(`${menuItem('/Uitzetten op Vandaag/')}.click()`);
       check(await B.until(`const t=document.querySelector('#jdTiles>[data-w=${nu.id}]');return !!t&&/Je had dit uitgezet/.test(t.textContent)&&!!document.querySelector('#jdHidden')`, 8000), `tiles: ${nu.id} hidden but Nu still shows and says so`);
+      check(await toast(B, /blijft staan zolang het dringend is/), `tiles: switching off ${nu.id} at Nu says it stays while urgent`);
       if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
         await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
         await B.ev(`const t=document.querySelector('#jdTiles>[data-w=${nu.id}]');t.scrollIntoView({block:'start'});scrollBy(0,-80)`); await sleep(150);

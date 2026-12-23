@@ -20,7 +20,7 @@
 // later builds that name something outside the app add their case here
 // (E26: a night's own page; E61: the place's name on the public agenda's card;
 // E58: the walk-in's invite for the next time, sent from the night list;
-// O20: the organiser's stop link, tapped twice or cut short).
+// O20: the organiser's stop link, tapped twice or cut short; E98: the press kit's link).
 // usage: node test/e2e/buiten.mjs <baseURL> <new band invite> <direct invite> <bin> <db> <mail dir>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -111,6 +111,15 @@ try {
   await previews('the release page', rel.public_url);
   // O10: a card made on the server (1200×630) from the band's photo or logo, else the drawn sleeve.
   await previews('the band page', '/p/' + slug);
+  // E98: the press kit's link, pasted in a mail or chat to a venue: its own card, only ticked parts.
+  await call(A, 'PATCH', '/api/band', { bio: 'Wij spelen liedjes van de kade.' });
+  check((await call(A, 'PUT', '/api/band/presskit', { on: true, tracks: true, contact_text: 'Boekingen: Geheimpje 0612' })).status === 200, 'the press kit on, Muziek ticked, a contact typed but not ticked');
+  await previews('the press kit', `/p/${slug}/perskit`);
+  const kitTags = metaTags((await fetchAs(BASE, `/p/${slug}/perskit`, CRAWLERS.whatsapp)).text);
+  check(/^Perskit · /.test(kitTags['og:title'] || '') && kitTags['og:url']?.endsWith(`/p/${slug}/perskit`) && !/kade|Geheimpje/.test(JSON.stringify(kitTags)), 'the press kit card: "Perskit · band", its own URL; the unticked bio and contact stay out', kitTags);
+  await call(A, 'PUT', '/api/band/presskit', { on: true, bio: true, tracks: true, contact_text: '' });
+  const kitBio = metaTags((await fetchAs(BASE, `/p/${slug}/perskit`, CRAWLERS.whatsapp)).text);
+  check((kitBio['og:description'] || '').includes('liedjes van de kade'), 'with Stukje ticked the card carries the bio', kitBio);
   await previews('the public agenda', '/uitagenda');
   // A night's own page (P0-40, E26): the link a jam host pastes in a group chat or a story.
   // Its own day: an evening already planned on ASK would take the date ask below.

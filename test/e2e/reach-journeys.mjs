@@ -286,6 +286,12 @@ export const JOURNEYS = c => {
     // E88 (segment C20, coverbands): the second song of the set runs on from the first, one medley slot: the row's controls, Medley met vorige.
     J('cover-medley', 'leider', 'weekly', 'desk', 'Make two songs of the set one medley: one slot, one count-in (E88)', { home: 'the setlist → the row → Medley met vorige', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, act: true,
       start: `/setlijsten/${c.demo.set}`, steps: [tap('#lItems li[data-i="1"] .n')], goal: '#lItems li[data-i="1"] .led:not([hidden]) [data-a=join][aria-pressed=false]' }),
+    // E89 (segment C20, coverbands): an evening of sets split by the breaks; each set's length against its own target, changed from its line.
+    J('cover-sets', 'leider', 'weekly', 'desk', 'See how long each set of the evening runs and give the second set its own target (E89)', { home: 'the setlist → the set\'s line → van 45 min', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, act: true,
+      start: `/setlijsten/${c.demo.set}`, steps: [tap('#lItems li.lset[data-set="2"] [data-a=target]')], goal: 'dialog.dlg[open] input[type=number]' }),
+    // E90 (segment C20, coverbands): on stage the room wants something else: swap the next song from Podium (Meer, or Wissel on a wide screen).
+    J('cover-swap', 'leider', 'weekly', 'phone', 'On stage, swap the next song for one that fits the room (E90)', { home: 'Podium → Meer → the next song\'s section', moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 2, act: true,
+      start: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=playall]'), stageMenu, tap('#stageSwap .swbtn', {vp:1440})], goal: '#stageSwap .swbody [data-sw-song]' }),
     J('leider-date-lineup', 'leider', 'monthly', 'desk', 'Switch a player off for one date and see who can take each part', { home: 'the afspraak page → Bezetting aanpassen', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       steps: [tap('#tStraks a.tmain'), tap('#vAfspraak [data-b=kom] [data-a=lineup]')], goal: 'dialog.lued .luedl .luedm' }),
     // K07 (UX §4an): a link in the group chat to a setlist that was deleted. The gone page says so and leads to the list.
@@ -2157,6 +2163,13 @@ export const JOURNEYS = c => {
       noPath: 'A next-of-kin request starts outside the app and requires identity checks by the operator.' }),
     J('zaal-first', 'leider', 'rare', 'desk', 'Give the rehearsal room what we need: copy the list for the room staff', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: 'R12', home: 'the rehearsal → Wat we nodig hebben → Lijst voor de ruimte kopiëren',
       start:`/afspraak/${c.veraEv}`, steps:[],goal:'#vAfspraak .ndBox [data-nd=copy]' }),
+    // E98 (C29): the press kit. A programmer gets the band's link in a mail (the kit itself) or finds it on the band page;
+    // the booking line answers "who do I call". Sanne copies the kit's link from Band → Bandpagina.
+    J('zaal-perskit', 'bezoeker', 'rare', 'phone', 'A programmer checks a band from its press kit: music, then who to contact', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, who: 'R12', home: '/p/{slug} → Perskit (or the kit link the band sent) → Contact',
+      start: `/p/${c.slug}`, steps: [tap('#kitLink')], goal: '#kitContactText',
+      trigger: { kind: 'the press-kit link in a mail from the band', path: `/p/${c.slug}/perskit`, steps: [] } }),
+    J('leider-perskit', 'leider', 'monthly', 'desk', 'Send a venue our press kit: copy its link', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Bandpagina → Perskit → Link kopiëren', act: true,
+      steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: '#bpKitUrl [data-bp=kitcopy]' }),
     J('machine-first', 'lid', 'rare', 'desk', 'The machine owner sees what their own machine does for the server', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: 'R22', home: 'Ik → Mijn machine', prep: c.ownerStatus,
       steps: [...ik], goal: {t:'Kan uit', sel:'[data-my-machine] strong'} }),
     J('minder-report', 'bezoeker', 'rare', 'desk', 'Someone reports that a member is younger than 16', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: 'M3', home: 'Melden → Jonger dan 16',

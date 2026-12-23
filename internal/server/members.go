@@ -78,6 +78,10 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		s.joinMusician(w, r, strings.TrimSpace(req.Token), name, req.Instruments, req.Region, req.Age16)
 		return
 	}
+	// A seat claim (seatclaim.go) keeps the seat's own name: what was typed plays no part.
+	if in, err := s.st.Invite(r.Context(), req.Token); err == nil && in.Seat != "" {
+		name = ""
+	}
 	acct := s.signedInAccount(r)
 	// The confirmation in an open tab may have become stale. Re-read the
 	// invitation with the current session before using its token.
@@ -147,7 +151,8 @@ func (s *server) joinOpen(w http.ResponseWriter, r *http.Request, token string) 
 	in, err := s.st.Invite(r.Context(), token)
 	// A personal invite (DESIGN §6.1) admits at once, so it is held back
 	// like an approval invite; only setup links skip this.
-	if err != nil || in.Device || (!in.Approval && in.For == "") {
+	// A seat claim (seatclaim.go) takes over a member the band has: no growth.
+	if err != nil || in.Device || in.Seat != "" || (!in.Approval && in.For == "") {
 		return true // unknown codes fail in Join as before
 	}
 	return s.growthOpen(w, r, in.Workspace.ID, true)

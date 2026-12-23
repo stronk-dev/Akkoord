@@ -62,9 +62,10 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	s.publicAgendaRoutes(mux, lim) // the public agenda (publicagenda.go)
 	s.fanRoutes(mux, lim)          // Aanhang worden (fanrequests.go)
 	s.secretRoutes(mux, lim)
-	s.publicReleaseRoutes(mux, lim) // public releases, the feed and Melden (publicrelease.go)
-	s.mailFollowRoutes(mux, lim)    // Volgen per e-mail (mailfollow.go)
-	s.publicPhotoRoutes(mux, lim)   // photos of the night (publicphotos.go)
+	s.publicReleaseRoutes(mux, lim)  // public releases, the feed and Melden (publicrelease.go)
+	s.mailFollowRoutes(mux, lim)     // Volgen per e-mail (mailfollow.go)
+	s.publicPhotoRoutes(mux, lim)    // photos of the night (publicphotos.go)
+	s.pressKitPublicRoutes(mux, lim) // the press kit (presskit.go)
 }
 
 // rateLimit counts every request per client address and for the server, per minute.
@@ -164,6 +165,7 @@ type publicView struct {
 	Door                                                publicDoor         // the place's name and the public overviews (publichouse.go)
 	Follow                                              *followBlock       // Volgen per e-mail (mailfollow.go)
 	Nights, Earlier                                     []publicNightBlock // photos of the night (publicphotos.go)
+	Kit                                                 bool               // the press kit is on (presskit.go)
 }
 
 type publicLink struct{ Kind, Label, Href string }
@@ -326,19 +328,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	}
 	v.Nights, v.Earlier = s.publicPhotoBlock(ctx, ws, p)
 	v.Upcoming = s.publicUpcoming(ctx, ws, p.Public.Slug)
-	for _, c := range s.publicReleases(ctx, ws) { // public releases: eigen werk only (publicrelease.go)
-		x, href := c.x, "/p/"+p.Public.Slug+"/r/"+strconv.FormatInt(c.x.ID, 10)
-		rel := publicRel{Title: x.Title, Date: t.Long(x.Day), Href: href}
-		if s.recDir != "" || c.video.ID != 0 {
-			rel.Audio = s.relURL(p.Public.Slug, ws, x.ID, "a")
-		}
-		if x.Cover == "image" && x.CoverV > 0 {
-			rel.Cover = href + "/cover?v=" + strconv.FormatInt(x.CoverV, 10)
-		} else if x.Cover == "logo" && b.Logo != 0 {
-			rel.Cover = href + "/cover?v=" + strconv.FormatInt(b.Logo, 10)
-		}
-		v.Releases = append(v.Releases, rel)
-	}
+	v.Releases = s.publicRelRows(ctx, ws, p.Public.Slug, b.Logo, t)
 	names, _ := s.st.PublicNames(ctx, ws)
 	for _, x := range s.publicPosts(ctx, ws, publicPostsOnPage, true) { // public posts (publicpost.go)
 		v.Posts = append(v.Posts, publicPostLine{Author: postAuthor(x, b.Name, names), Date: t.Long(msDay(x.At)), Text: clipRunes(x.Body, 280),
@@ -371,6 +361,9 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	// An organiser can ask for an evening through a mediator (/avond) only
 	// while the server has one; otherwise Vraag het de band is the door (E59).
 	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On && s.st.HasMediator(ctx)
+	if k, err := s.st.PressKitOf(ctx, ws); err == nil && k.On {
+		v.Kit = true
+	}
 	v.Follow = s.mailFollowBlock(r, p, b.Name, "/p/"+p.Public.Slug+"/volgen")
 	if v.Image == "" {
 		v.Image = base + "/brand/icon-512.png"
@@ -405,6 +398,26 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	if err := publicTmpl.Execute(w, t, v); err != nil {
 		serverErr(w, err)
 	}
+}
+
+// publicRelRows: the band's public releases (eigen werk only,
+// publicrelease.go) as rows with a signed player URL and the cover.
+func (s *server) publicRelRows(ctx context.Context, ws int64, slug string, logo int64, t pubText) []publicRel {
+	var out []publicRel
+	for _, c := range s.publicReleases(ctx, ws) {
+		x, href := c.x, "/p/"+slug+"/r/"+strconv.FormatInt(c.x.ID, 10)
+		rel := publicRel{Title: x.Title, Date: t.Long(x.Day), Href: href}
+		if s.recDir != "" || c.video.ID != 0 {
+			rel.Audio = s.relURL(slug, ws, x.ID, "a")
+		}
+		if x.Cover == "image" && x.CoverV > 0 {
+			rel.Cover = href + "/cover?v=" + strconv.FormatInt(x.CoverV, 10)
+		} else if x.Cover == "logo" && logo != 0 {
+			rel.Cover = href + "/cover?v=" + strconv.FormatInt(logo, 10)
+		}
+		out = append(out, rel)
+	}
+	return out
 }
 
 func bandInitials(name string) string {
