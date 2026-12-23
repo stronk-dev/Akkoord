@@ -42,9 +42,9 @@ import { readyRows, readyDay, type Readiness } from './bandoverzicht.ts';
 import { crewButton, crewSummary } from './crew.ts';
 import { crewRole } from './firstday.ts';
 import { euro } from './potmoney.ts';
-import { delen, shareButton } from './delen.ts';
+import { shareButton } from './delen.ts';
 import { learnFromGig, learnFromGigShown, LEARN_GIG_CSS } from './learngig.ts';
-import { dateLine } from './delenpure.ts';
+import { shareDate } from './groepslink.ts';
 
 type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string;
   bill?: { id: number; role: string; with: string; state: string; other?: string; first?: boolean } };
@@ -477,10 +477,10 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
   return ids;
 }
 
-/** Naar de groepsapp (E11): the date's line and a link that opens this page with Kom je? on top. */
+/** Naar de groepsapp (E11): the date's line with its group link, answered signed out (G22). */
 function share() {
   const e = ev;
-  if (e) return delen(dateLine(e, today()), afspraakPath(e.id) + '?kom=1', `${eventName(e.kind) ?? e.kind} · Akkoord`);
+  if (e) return shareDate(e, today(), `${eventName(e.kind) ?? e.kind} · Akkoord`);
 }
 
 function onClick(ev0: MouseEvent) {
