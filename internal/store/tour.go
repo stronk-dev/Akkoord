@@ -150,4 +150,32 @@ func (s *Store) HelpSeen(ctx context.Context, acct int64, place string) error {
 var tourGone = []string{
 	`DELETE FROM tour_progress WHERE account_id = ?`,
 	`DELETE FROM help_seen WHERE account_id = ?`,
+	`DELETE FROM tour_line WHERE account_id = ?`,
+}
+
+// TourLine is the line on top of Vandaag that offers the tour (I20 F18,
+// design §5.1) for one membership (member 0: the account without a band).
+// Existing: the membership was there before the tour (it reads "Nieuw: …"
+// and goes once the tour is opened from it). Hidden: × or, for an existing
+// one, opened; it does not come back for that membership.
+type TourLine struct {
+	Existing bool `json:"existing"`
+	Hidden   bool `json:"hidden"`
+}
+
+// TourLine reads the line of one membership; no row: a new one, shown.
+func (s *Store) TourLine(ctx context.Context, acct, member int64) TourLine {
+	var l TourLine
+	var hidden sql.NullInt64
+	s.DB.QueryRowContext(ctx, `SELECT existing, hidden_at FROM tour_line WHERE account_id = ? AND member = ?`, acct, member).Scan(&l.Existing, &hidden)
+	l.Hidden = hidden.Valid
+	return l
+}
+
+// HideTourLine: × on the line (or an existing one's tour opened from it).
+// The membership's choice is kept; it stays at Hulp.
+func (s *Store) HideTourLine(ctx context.Context, acct, member int64) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO tour_line(account_id, member, hidden_at) VALUES (?, ?, ?)
+		ON CONFLICT(account_id, member) DO UPDATE SET hidden_at = coalesce(tour_line.hidden_at, excluded.hidden_at)`, acct, member, s.nowTime().UnixMilli())
+	return err
 }

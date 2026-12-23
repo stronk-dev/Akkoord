@@ -44,15 +44,13 @@ export async function checkOverlays(a, song) {
       await a.click('#sImport');
       await dismiss('import','#songImport','#imClose');
       // The tour's card (I20 F10): inside the safe area, Later verder by touch.
-      await a.go('/ik');
-      await a.until(`return !!document.querySelector('#ikTour:not([hidden])')`);
+      await a.go('/hulp');
+      await a.until(`return !!document.querySelector('#vHulp.active #hulpTour [data-chapter=akkoord]')`, 10000);
       // A new page: the same notch and corners again.
       await a.ev(`for(const [k,v] of Object.entries({t:${t},r:${r},b:${b},l:${l}}))
         document.documentElement.style.setProperty('--safe-'+k,v+'px');
         dispatchEvent(new Event('resize'))`);
-      await a.click('#ikTour');
-      await a.until(`return !!document.querySelector('#tourBook [data-chapter=akkoord]')`);
-      await a.click('#tourBook [data-chapter=akkoord]');
+      await a.click('#hulpTour [data-chapter=akkoord]');
       check(await a.until(`return !!document.querySelector('#appTour[data-ready]')`, 15000), `${w}×${h} the tour's first step is drawn`);
       check(await a.ev(`const c=document.querySelector('#appTour .tourCard').getBoundingClientRect();
         return c.top>=${t}-1&&c.left>=${l}-1&&c.right<=innerWidth-${r}+1&&c.bottom<=innerHeight-${b}+1`), `${w}×${h} the tour card stays inside the safe area`,

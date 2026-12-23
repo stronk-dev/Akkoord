@@ -33,7 +33,7 @@ fw_connector fw_objects problem_reports public_notices push_marks push_subscript
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
 topic_follows shared_costs double_bills scene_people social_events space_bands space_invites space_items spaces tunebook
-take_file_unattributed tour_progress tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
+take_file_unattributed tour_line tour_progress tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
 webauthn_challenges
 `
 

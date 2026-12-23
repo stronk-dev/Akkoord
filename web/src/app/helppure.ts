@@ -26,16 +26,16 @@ const ROUTES: Row[] = [
   [/^\/opnames\/?$/, 'opnames'],
   [/^\/overleg(\/.*)?$/, 'overleg', 'overleg', 12],
   [/^\/band\/statistiek\/?$/, 'bandStatistiek', 'bandStatistiek'],
-  [/^\/band(\/(leden|bandpagina|pot|podium|podiumplan|spullen|instellingen))?\/?$/, 'band'],
-  [/^\/ik(\/(agenda|wiebetaaldwat|muzikantkaart|instellingen))?\/?$/, 'ik'],
+  [/^\/band(\/(leden|bandpagina|pot|geld|podium|podiumplan|spullen|instellingen))?\/?$/, 'band'],
+  [/^\/ik(\/(agenda|wiebetaaldwat|geld|muzikantkaart|instellingen))?\/?$/, 'ik'],
   [/^\/scene\/\d+\/?$/, 'avond', 'avond', 18],
   [/^\/scene(\/(spelen|prikbord|pleinen|muzikanten))?\/?$/, 'scene'],
   [/^\/beheer\/?$/, 'beheer'],
 ];
 // Places that share a slot: the sub-address decides the words.
 const SUB: Record<string, Record<string, [string, number?]>> = {
-  band: { '': ['bandOverzicht', 11], leden: ['bandLeden', 11], bandpagina: ['bandPagina', 13], pot: ['bandPot', 10], podium: ['bandPodiumplan', 9], podiumplan: ['bandPodiumplan', 9], spullen: ['bandSpullen', 9], instellingen: ['bandInstellingen'] },
-  ik: { '': ['ikOverzicht', 14], agenda: ['ikAgenda', 8], wiebetaaldwat: ['ikWbw', 10], muzikantkaart: ['ikKaart', 20], instellingen: ['ikInstellingen', 14] },
+  band: { '': ['bandOverzicht', 11], leden: ['bandLeden', 11], bandpagina: ['bandPagina', 13], pot: ['bandPot', 10], geld: ['bandPot', 10], podium: ['bandPodiumplan', 9], podiumplan: ['bandPodiumplan', 9], spullen: ['bandSpullen', 9], instellingen: ['bandInstellingen'] },
+  ik: { '': ['ikOverzicht', 14], agenda: ['ikAgenda', 8], wiebetaaldwat: ['ikWbw', 10], geld: ['ikWbw', 10], muzikantkaart: ['ikKaart', 20], instellingen: ['ikInstellingen', 14] },
   scene: { '': ['sceneVoorJou', 20], spelen: ['sceneUitagenda', 18], prikbord: ['scenePrikbord', 20], pleinen: ['scenePleinen'], muzikanten: ['sceneGids', 20] },
   beheer: { overzicht: ['beheerOverzicht', 21], bewaken: ['beheerBackup', 21], toelaten: ['beheerToelaten', 21], moderatie: ['beheerModeratie', 21] },
 };
@@ -70,4 +70,12 @@ export function placeOf(path: string, search = '', kind = '', tier = 'lid'): Hel
   }
   const sub = SUB[slot]?.[key];
   return sub ? { slot, id: sub[0], chapter: sub[1] } : null;
+}
+
+/** The tour chapter of an explanation (Laat het zien on Hulp, F18); undefined: none. */
+export function chapterOfHelp(id: string): number | undefined {
+  if (id in INLINE) return INLINE[id];
+  for (const [, , rid, ch] of ROUTES) if (rid === id) return ch;
+  for (const t of Object.values(SUB)) for (const [sid, ch] of Object.values(t)) if (sid === id) return ch;
+  return ({ afspraak: 8, optreden: 9, opnames: 7, opnamesAanhang: 17 } as Record<string, number>)[id];
 }

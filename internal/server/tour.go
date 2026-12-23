@@ -17,12 +17,14 @@ import (
 // steps and the examples live in the client (web/src/app/tourbook.ts,
 // tour/*.ts); the server never sees an example.
 //
-//	GET /api/me/tour   {chapters, resume, help_seen, for_you, host_event}
+//	GET /api/me/tour   {chapters, resume, help_seen, for_you, host_event, line}
+//	                   line: the line on top of Vandaag for this membership (F18)
 //	                   ?place=scene: the list opened in Scene (no band: Een avond organiseren first)
 //	PUT /api/me/tour   {chapter, step, shown}   Later verder: paused at step (its index), shown as
 //	                                    number shown on the card (one resume point)
 //	                   {chapter, done}   Klaar or Nu echt
 //	                   {help}            a place opened its explanation once
+//	                   {line: "hide"}    × on the line on Vandaag, for this membership (F18)
 //	GET /api/tour/audio/{song}   the generated backing of Kortjakje or Oh Susanna
 //	                   (internal/samples, public domain), which Meespelen and the take in
 //	                   the music chapters play softly after the person's tap (F12)
@@ -167,18 +169,72 @@ func (s *server) tourFacts(r *http.Request, t store.TourState, hostEv int64) tou
 	return f
 }
 
+// tourLine is the line on top of Vandaag (I20 F18, design §5.1): whether it
+// shows for this membership (not hidden; the client also hides it once the
+// chapters Voor jou are done), whether the membership was there before the
+// tour (it reads "Nieuw: …"), and the persona its sentence is for (§4).
+type tourLine struct {
+	Show     bool   `json:"show"`
+	Existing bool   `json:"existing"`
+	Persona  string `json:"persona"`
+}
+
+// lineMember: the membership the line belongs to; 0 for an account without a
+// band (or only waiting or a former member there).
+func lineMember(r *http.Request) int64 {
+	m := member(r)
+	if m.Workspace.ID == 0 || !slices.Contains([]string{"lid", "invaller", "aanhang"}, m.Tier) {
+		return 0
+	}
+	return m.ID
+}
+
+// linePersona: whose sentence the line says (design §4, P1–P10).
+func linePersona(f tourFacts, coach bool) string {
+	switch f.Tier {
+	case "lid":
+		switch {
+		case f.Founder && f.Songs < 5:
+			return "founder_empty"
+		case f.Founder:
+			return "founder"
+		case f.Songs < 5:
+			return "lid_few"
+		}
+		return "lid"
+	case "invaller":
+		if coach {
+			return "coach"
+		}
+		return "invaller"
+	case "aanhang":
+		return "aanhang"
+	}
+	switch {
+	case f.Admin:
+		return "admin"
+	case f.Host:
+		return "host"
+	}
+	return "noband"
+}
+
 func (s *server) writeTour(w http.ResponseWriter, r *http.Request) {
-	t, err := s.st.Tour(r.Context(), member(r).Account)
+	m := member(r)
+	t, err := s.st.Tour(r.Context(), m.Account)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	hostEv := s.hostEvent(r, member(r).Account)
+	hostEv := s.hostEvent(r, m.Account)
+	f := s.tourFacts(r, t, hostEv)
+	l := s.st.TourLine(r.Context(), m.Account, lineMember(r))
 	writeJSON(w, http.StatusOK, struct {
 		store.TourState
 		ForYou    []string `json:"for_you"`
 		HostEvent int64    `json:"host_event,omitempty"`
-	}{t, tourOrder(s.tourFacts(r, t, hostEv)), hostEv})
+		Line      tourLine `json:"line"`
+	}{t, tourOrder(f), hostEv, tourLine{Show: !l.Hidden, Existing: l.Existing, Persona: linePersona(f, m.Coach && f.Tier == "invaller")}})
 }
 
 func (s *server) getTour(w http.ResponseWriter, r *http.Request) { s.writeTour(w, r) }
@@ -190,6 +246,7 @@ func (s *server) putTour(w http.ResponseWriter, r *http.Request) {
 		Shown   int    `json:"shown"`
 		Done    bool   `json:"done"`
 		Help    string `json:"help"`
+		Line    string `json:"line"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -197,6 +254,13 @@ func (s *server) putTour(w http.ResponseWriter, r *http.Request) {
 	ctx, acct := r.Context(), member(r).Account
 	var err error
 	switch {
+	case req.Line != "":
+		// × on the line on Vandaag (or an existing member's tour opened from it).
+		if req.Line != "hide" || req.Chapter != "" || req.Help != "" {
+			err = store.ErrBadChoice
+		} else {
+			err = s.st.HideTourLine(ctx, acct, lineMember(r))
+		}
 	case req.Help != "" && req.Chapter == "":
 		err = s.st.HelpSeen(ctx, acct, req.Help)
 	case req.Chapter != "" && req.Done && req.Step == nil:
@@ -207,7 +271,7 @@ func (s *server) putTour(w http.ResponseWriter, r *http.Request) {
 		err = store.ErrBadChoice
 	}
 	if errors.Is(err, store.ErrBadChoice) {
-		writeErr(w, http.StatusBadRequest, "chapter with step or done, or help")
+		writeErr(w, http.StatusBadRequest, "chapter with step or done, help, or line")
 		return
 	}
 	if err != nil {

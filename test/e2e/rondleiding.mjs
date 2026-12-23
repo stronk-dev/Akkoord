@@ -75,8 +75,9 @@ try {
   const a = await page(base);
   await a.size(390, 844);
   await a.join(founder, 'Merel');
-  check(await a.until(present('#jdBegin [data-tour-start]')) && await a.ev('return !document.querySelector("#appTour,#tourBook")'), 'a founder chooses whether to start: nothing opens by itself');
-  await click(a, '#jdBegin [data-tour-start]');
+  // The line on Vandaag (F18) offers the tour; Begin hier has no button of its own for it.
+  check(await a.until(present('#tourLine #tourLineGo')) && await a.ev('return !document.querySelector("#appTour,#tourBook")&&!document.querySelector("#jdBegin [data-tour-start]")'), 'a founder chooses whether to start: nothing opens by itself');
+  await click(a, '#tourLineGo');
   check(await a.until(`const d=document.querySelector('dialog#tourBook[open]');if(!d)return false;const r=d.getBoundingClientRect();
     return r.height>=innerHeight-60&&r.width>=innerWidth-2&&d.querySelector('#tourBookH').textContent===${JSON.stringify(nl['tour.bookTitle'])}&&d.textContent.includes(${JSON.stringify(nl['tour.bookIntro'])})`),
     '390: Rondleiding opens the chapter list as a sheet of full height, with what it is', await a.ev(`return document.querySelector('#tourBook')?.getBoundingClientRect()`));
@@ -127,15 +128,13 @@ try {
   const ua = await b.ev('return navigator.userAgent');
   await b.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'de' });
   await b.size(1440, 900);
-  await b.go('/ik');
+  await b.go('/vandaag');
   const de = cat('de');
-  check(await b.until(`return document.documentElement.lang==='de'&&!!document.querySelector('#ikTour:not([hidden])')`), 'device B: Ik offers the tour, in German');
-  await click(b, '#ikTour');
-  const resume = de['tour.bookResume'].replace('{chapter}', de['tour.chAkkoord']).replace('{n}', '3'); // step 3 of 3
-  check(await b.until(`const d=document.querySelector('dialog#tourBook[open]'),r=d?.getBoundingClientRect();return !!d&&Math.abs(r.width-420)<=2&&r.right>=innerWidth-1&&d.querySelector('[data-resume]')?.textContent.trim()===${JSON.stringify(resume)}`),
-    '1440: the list is a 420 px panel on the right and offers Verder waar je was at the same step', await b.ev(`return [document.querySelector('#tourBook')?.getBoundingClientRect().width,document.querySelector('#tourBook [data-resume]')?.textContent]`));
-  if (shots) await b.shot(`${shots}/rondleiding-boek-1440.png`);
-  await click(b, '#tourBook [data-resume]');
+  // The line on Vandaag (F18) says Weiter: <chapter>, Schritt 3 and resumes at once.
+  const goOn = de['tour.lineGoOn'].replace('{chapter}', de['tour.chAkkoord']).replace('{n}', '3'); // step 3 of 3
+  check(await b.until(`return document.documentElement.lang==='de'&&document.querySelector('#tourLineGo')?.textContent.trim()===${JSON.stringify(goOn)}`),
+    'device B, German: the line on Vandaag offers Verder at the same step', await b.ev(`return document.querySelector('#tourLine')?.textContent`));
+  await click(b, '#tourLineGo');
   await step(b, 2, 3, 3, 'de', 1440);
   const desk = await b.ev(`const s=document.querySelector('#appTour .tourStrip'),r=s.getBoundingClientRect(),c=document.querySelector('#appTour .tourCard');
     const t={wide:r.width>=innerWidth-1,text:s.querySelector('.tsText').textContent===${JSON.stringify(de['tour.cardStrip'].replace('{chapter}', de['tour.chAkkoord']).replace('{n}', '3').replace('{total}', '3'))},
@@ -161,16 +160,20 @@ try {
   await step(b, 2, 3, 3, 'de', 1440);
   // The examples go: a view that still holds one is loaded anew (F11), and focus comes back to Rundgang.
   await leaving(b, () => click(b, '#appTour [data-next]'));
-  check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/ik')&&document.activeElement?.id==='ikTour'`), 'Klaar returns to Ik, focus back on Rundgang');
+  check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/vandaag')&&document.activeElement?.id==='tourLineGo'`, 8000), 'Klaar returns to Vandaag, focus back on the line');
   st = await b.until(`const s=await (await fetch('/api/me/tour')).json();return !s.resume&&s.chapters.some(c=>c.chapter==='akkoord'&&c.done_at)&&s`);
   check(!!st, 'Klaar: the chapter is done in the account and the resume point is gone', await tourState(b));
-  await click(b, '#ikTour');
+  await click(b, '#tourLineGo');
+  check(await b.until(`const d=document.querySelector('dialog#tourBook[open]'),r=d?.getBoundingClientRect();return !!d&&Math.abs(r.width-420)<=2&&r.right>=innerWidth-1`),
+    '1440: the list is a 420 px panel on the right', await b.ev(`return document.querySelector('#tourBook')?.getBoundingClientRect().width`));
+  if (shots) await b.shot(`${shots}/rondleiding-boek-1440.png`);
   check(await b.until(`const r=document.querySelector('#tourBook [data-chapter=akkoord]');return !!r&&!!r.querySelector('.tbDone')&&!document.querySelector('#tourBook [data-resume]')`), 'the list ticks the chapter, no Verder');
   await b.ev(`document.querySelector('#tourBook [data-close]').click()`);
 
   // ---- The back button on device A: Later verder ----
   await a.go('/vandaag');
-  await click(a, '#jdBegin [data-tour-start]');
+  await a.until(present('#tourLineGo'), 8000);
+  await click(a, '#tourLineGo');
   await click(a, '#tourBook [data-chapter=akkoord]');
   await step(a, 0, 1, 3, 'nl', 390);
   await leaving(a, () => a.ev('history.back()'));
@@ -192,10 +195,10 @@ try {
   await n.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   check(await n.ev(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.tour.'))`), 'and the old key is gone from the device');
   const en = cat('en');
-  await n.go('/ik');
-  await click(n, '#ikTour');
-  check(await n.until(`const r=document.querySelector('#tourBook [data-list=voor-jou] [data-chapter=akkoord]');return !!r&&!!r.querySelector('.tbDone')`), 'a new member of a nearly empty band: Zo werkt Akkoord first in For you, ticked');
-  await click(n, '#tourBook [data-chapter=akkoord]');
+  // Hulp (F18): the chapters on the page itself.
+  await n.go('/hulp');
+  check(await n.until(`const r=document.querySelector('#vHulp.active #hulpTour [data-list=voor-jou] [data-chapter=akkoord]');return !!r&&!!r.querySelector('.tbDone')`), 'a new member of a nearly empty band: Zo werkt Akkoord first in For you on Help, ticked');
+  await click(n, '#hulpTour [data-chapter=akkoord]');
   await step(n, 0, 1, 3, 'en', 390);
   await click(n, '#appTour [data-next]');
   await step(n, 1, 2, 3, 'en', 390);
@@ -204,7 +207,7 @@ try {
     'the round names the statuses as the app shows them', await n.text('#tourText'));
   // Later verder by its button.
   await click(n, '#appTour .tourCard [data-later]');
-  check(await n.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/ik')`), 'Continue later returns to where the chapter began');
+  check(await n.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/hulp')`), 'Continue later returns to where the chapter began');
   check(await n.until(`const s=await (await fetch('/api/me/tour')).json();return s.resume?.chapter==='akkoord'&&s.resume.step===1`), 'and keeps step 2');
   finish();
 } catch (e) { finish(e) }

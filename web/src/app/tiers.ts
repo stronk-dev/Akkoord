@@ -64,7 +64,7 @@ const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(
 
 /** Views aanhang may open; anything else goes to Overleg (a planner link to Agenda). */
 export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
-  if (!app.me || v === 'live' || v === 'beheer' || v === 'aanvragen' || v === 'aanhang' || v === 'over' || v === 'avond' || v === 'bemiddeling') return v; // the account's, not the band's (the server checks)
+  if (!app.me || v === 'live' || v === 'beheer' || v === 'aanvragen' || v === 'aanhang' || v === 'over' || v === 'avond' || v === 'bemiddeling' || v === 'hulp') return v; // the account's, not the band's (the server checks)
   const t = tier();
   // geen: the no-band start page (Vandaag), Ik and their own Gesprekken; ever let in, also Scene (the home, UX §4q3).
   if (t === 'geen') return v === 'ik' || v === 'overleg' || v === 'vandaag' || (v === 'scene' && !!app.me.home) ? v : 'vandaag' as V;

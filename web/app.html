@@ -1183,8 +1183,6 @@ a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 #vGone{overflow:auto}#goneBox h2{display:flex;gap:8px;align-items:center;margin:0}#goneBox code{overflow-wrap:anywhere}
 .ikpane h2{margin-bottom:2px}
 #jdBegin [data-tour-start]{min-height:44px;margin-block:-5px;color:var(--accent-text)}
-#ikTour{min-height:44px}
-#ikFoot:has(#ikTour:not([hidden])){align-items:center}
 /* The tour (I20, tour.ts): a shade with a hole per ring, the ring, the card;
    at 1440 a strip on top and the card beside the ring with an arrow. */
 #appTour{position:fixed;inset:0;z-index:950;pointer-events:none}
@@ -2788,6 +2786,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   <div class="view" id="vFan"><div class="fjwrap" id="fjWrap"></div></div>
   <div class="view" id="vAvond"><div class="avwrap" id="avWrap"></div></div>
   <div class="view" id="vMed"><div class="medwrap" id="medWrap"></div></div>
+  <div class="view" id="vHulp"><div class="hulpwrap" id="hulpWrap"></div></div>
   <div class="view" id="vGone"><div class="pagewrap"><section id="goneBox" aria-labelledby="goneH"></section></div></div>
   <div class="view" id="vBand"><div class="pagewrap"><section id="bBand"></section></div></div>
   <div class="view" id="vOver"><div class="pagewrap">
@@ -2813,7 +2812,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
     <section id="ikAgenda" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>
     <section id="ikWbw" class="ikpane" hidden></section>
-    <footer class="ikfoot small" id="ikFoot"><button type="button" class="sm" data-tour-start id="ikTour" data-i18n="tour.replay" hidden>Rondleiding starten</button><a href="/over" data-i18n="landing.footAbout">Over Akkoord</a><a href="/afspraken" data-i18n="invite.age16Terms">Huisregels van de server</a><a href="/nieuw" data-i18n="menu.news">Wat is nieuw</a></footer>
+    <footer class="ikfoot small" id="ikFoot"><a href="/hulp" id="ikTour" data-i18n="tour.helpLink">Hulp en rondleiding</a><a href="/over" data-i18n="landing.footAbout">Over Akkoord</a><a href="/afspraken" data-i18n="invite.age16Terms">Huisregels van de server</a><a href="/nieuw" data-i18n="menu.news">Wat is nieuw</a></footer>
   </div></div>
 </main>
 

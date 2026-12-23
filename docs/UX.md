@@ -465,16 +465,41 @@ lid (R4), anyone in English, German or French (M1), next of kin (M4).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Eerste keer | Take a chapter of the tour (*Rondleiding*), choose roles, save the recovery code, add another way in and install. | Vandaag → *Begin hier* and *Voor jou*; *Rondleiding* in Begin hier and in the footer of Ik, where a paused chapter continues on any device. |
+| 1. Eerste keer | Take a chapter of the tour (*Rondleiding*), choose roles, save the recovery code, add another way in and install. | Vandaag → the line in the Kop (*Rondleiding*, *Verder: …*), *Begin hier* and *Voor jou*; Hulp (avatar menu, the footer of Ik), where a paused chapter continues on any device. |
 | 2. Binnenkomen | Passkey, password, device code, recovery by code or e-mail; *Ik had al een account* folds a fresh account into the earlier one; the last resort is the admin's return code. A second way in is asked right after joining and the evening before the first gig. | Ik → Instellingen → *Account*, *Apparaten*; the sheet *Kom je er ook in als je telefoon kwijt is?* |
 | 3. Instellen | Display, listening, players, Spotify link, offline songs. | Ik → Instellingen → *Weergave*, *Luisteren*, *Dit apparaat* |
 | 4. Wat bereikt me | Per kind: bell, push on this device, e-mail. | Ik → Instellingen → *Meldingen instellen* |
 | 5. Mijn gegevens | Privacy choices, download, delete the account. | Ik → Instellingen → *Privacy*, *Je gegevens*, *Ingrijpend* |
-| 6. Hulp | What is new, a problem for the admin, the house rules. | Avatar menu → *Wat is nieuw*, *Probleem melden*; Over Akkoord |
+| 6. Hulp | The tour, the explanation of every place (*Hoe werkt …*, with search), *Begin hier* back, *Uitleg bij het eerste bezoek*, what is new, a problem for the admin, the house rules. | Avatar menu → *Hulp* (`/hulp`), *Wat is nieuw*, *Probleem melden*; Ik → *Hulp en rondleiding*; Zoeken; Over Akkoord |
 
 **Optional first visit.** The tour (*Rondleiding*) is a book of short
-chapters of three to five steps (I20). *Rondleiding* in the heading of
-*Begin hier* and in the footer of Ik opens the chapter list: a sheet of full
+chapters of three to five steps (I20). It is offered in three places (F18):
+a line in the Kop of Vandaag, above the first tile, with a compass, a
+sentence for the person's role and band (*Je band is nog leeg…*, *Nieuw in
+De Wolven?…*, *Invallen voor …?*), *Rondleiding* (44 px; *Verder: Plannen,
+stap 3* when a chapter is paused, which resumes it at once), *Alleen het
+hoognodige* for a lid, and without a band *Zonder band* and *Een avond
+organiseren*; *Hulp* in the avatar menu (question mark, "Rondleiding, uitleg
+per plek, wat is nieuw"), above *Wat is nieuw* and *Probleem melden*; and
+the page `/hulp`, also behind *Hulp en rondleiding* in the footer of Ik.
+The line comes for a new account and for every new membership (lid,
+invaller, aanhang, coach), also on an existing account, and for a band one
+started; it stays until the chapters *Voor jou* are done or it is wiped
+away with ×, which says "De rondleiding staat altijd bij Hulp, achter je
+avatar." and holds for that membership on every device. Members who were
+there before the tour see it once, as *Nieuw: een rondleiding in korte
+hoofdstukken*: until × or until they open the tour from it. The line never
+starts a chapter; *Begin hier* below it is about doing, the line about
+learning, and *Hoe?* on a row of *Begin hier* starts that row's chapter.
+`/hulp` (one column on a phone, two on a wide screen) holds the chapter
+list (*Verder waar je was*, *Voor jou* with ticks, *Alle hoofdstukken*; a
+tap starts the chapter), *Hoe werkt …*: every place's explanation from
+*Hoe werkt dit?* per domain, with a search field and *Ga erheen* and *Laat
+het zien*, *Begin hier weer tonen* per band, the setting *Uitleg bij het
+eerste bezoek*, and *Wat is nieuw*, *Probleem melden* and *Over Akkoord*.
+Zoeken finds the chapters and the explanations ("pot" finds Band → Geld).
+The line or a `[data-tour-start]` control opens the chapter list as a
+dialog: a sheet of full
 height on a phone, a panel of 420 px beside the page on a wide screen. It
 starts with *Verder waar je was* when a chapter is paused, then *Voor jou*,
 the chapters for the person's role and the band's state in a recommended
@@ -505,7 +530,7 @@ removed is skipped, never pointed at the wrong control.
 
 **Measured by.**
 
-- **8.1 Eerste keer** · `new-first`, `nieuw-rondleiding`, `lid-eerste-set`, `oprichter-lijst-importeren`, `nieuw-kom-je`, `lid-begin-hier-voortgang`, `oprichter-begin-hier`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
+- **8.1 Eerste keer** · `new-first`, `nieuw-rondleiding-vind`, `nieuw-rondleiding`, `lid-eerste-set`, `oprichter-lijst-importeren`, `nieuw-kom-je`, `lid-begin-hier-voortgang`, `oprichter-begin-hier`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
   `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
   `new-invite-set`, `laag-first`, `taal-first`
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
@@ -517,7 +542,7 @@ removed is skipped, never pointed at the wrong control.
   `taal-de-unread`
 - **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
 - **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
-- **8.6 Hulp** · `lid-news`, `lid-report`, `lid-rondleiding`, `inv-rondleiding`, `stil-hoognodige`
+- **8.6 Hulp** · `later-hulp`, `lid-news`, `lid-report`, `lid-rondleiding`, `inv-rondleiding`, `stil-hoognodige`
 
 **Flows.** Every flow's exit by account deletion (*Actief lid* 5,
 *Muzikant in meerdere bands* 3, *Vertrekkend lid* 4), *Onder de 16* (16
@@ -4802,13 +4827,15 @@ opened once.
   see (opening the leerlijst or the gig's page, sharing a night's link,
   opening the Avondlijst or Scene → Voor jou) the app reports once as a mark,
   without content.
-  - *Hoe?* on an open row shows the tour's chapter, or the place's *Hoe werkt
-    dit?*; while neither exists, the row has no *Hoe?*.
+  - *Hoe?* on an open row starts the tour's chapter for that row, or else
+    opens the place's explanation on Hulp (F18). The tile has no
+    *Rondleiding* button of its own: the line above it in the Kop offers the
+    tour (§8 *Optional first visit*).
   - The ⋯ menu has *Niet meer tonen*: the toast "Begin hier staat uit voor
     De Wolven. Terugzetten kan bij Hulp." with *Ongedaan maken* for 15 s. The
     choice is kept on the server per membership (`begin_hidden`; per account
-    for the lists without a band), so it holds on every device. Hulp (for now
-    on Ik → Overzicht) lists what was hidden, one *Weer tonen* per band.
+    for the lists without a band), so it holds on every device. Hulp (`/hulp`,
+    F18) lists what was hidden, one *Weer tonen* per band.
   - When the last row is done the tile says, for one day, "Klaar. Alles van
     Begin hier is gedaan. De rondleiding en uitleg per plek vind je bij
     Hulp.", then it goes for good. A list that was never shown (an existing

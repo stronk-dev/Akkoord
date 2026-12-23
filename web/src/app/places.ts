@@ -93,9 +93,11 @@ function base(): Place[] {
   ];
 }
 
-let extra: () => Place[] = () => [];
-/** The settings list of Ik → Instellingen adds its fields (ik.ts). */
-export function registerPlaces(p: Place[] | (() => Place[])) { extra = typeof p === 'function' ? p : () => p }
+const providers = new Map<string, () => Place[]>();
+const extra = () => [...providers.values()].flatMap(f => f());
+/** More places, one list per source: the settings list of Ik → Instellingen adds its fields
+ *  (ik.ts), Hulp its chapters and explanations (hulp.ts). The same key replaces its list. */
+export function registerPlaces(p: Place[] | (() => Place[]), key = 'ik') { providers.set(key, typeof p === 'function' ? p : () => p) }
 
 export const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9#♯♭ ]+/g, ' ');
 

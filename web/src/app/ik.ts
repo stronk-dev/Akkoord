@@ -208,6 +208,8 @@ export function whoItems(): CtxItem[] {
     { label: t('menu.settings') },
     ...setTabs(state()).map(x => ({ label: x.label, icon: x.icon, danger: x.danger, on: onTab === x.id, run: () => nav('/ik/instellingen#' + x.id) } as CtxItem)),
     '-',
+    // Hulp (I20 F18, design §5.2): the tour, the explanation per place and what is new, on /hulp.
+    { label: t('menu.help'), icon: 'help', hint: t('menu.helpHint'), on: path === '/hulp', run: () => nav('/hulp') },
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
     { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
     // The evening's kladblok, also outside an evening (a loose evening of today).

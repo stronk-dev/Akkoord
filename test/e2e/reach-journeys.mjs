@@ -1064,15 +1064,17 @@ export const JOURNEYS = c => {
       steps: [nav('band'), tap('#bRelTile a.tmain', { vp: 1440 }), tap('#bSecs [data-tab=bandpagina]', { vp: 390 })], goal: '#relNums' }),
     J('lid-news', 'lid', 'rare', 'desk', "What's new in Akkoord", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Wat is nieuw',
       steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
-    // I20 F10: the chapter list stays in Ik's footer (Hulp, F18, opens the same list).
-    J('lid-rondleiding', 'lid', 'rare', 'phone', 'Open the tour later: the chapter list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Rondleiding starten',
-      steps: [...ik, tap('#ikTour')], goal: '#tourBook [data-chapter=akkoord]' }),
+    // I20 F18: the chapter list is on Hulp: from the avatar menu (later-hulp) and from Ik's footer, Hulp en rondleiding.
+    J('lid-rondleiding', 'lid', 'rare', 'phone', 'Open the tour later: the chapter list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Hulp en rondleiding',
+      steps: [...ik, tap('#ikTour')], goal: '#hulpTour [data-chapter=akkoord]' }),
+    J('later-hulp', 'lid', 'rare', 'phone', 'Find the tour and the explanation of a place later', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'avatar menu → Hulp',
+      steps: [...who, menu('^Hulp')], goal: '#hulpTour [data-chapter=akkoord]' }),
     // I20 F15: the role chapters. A stand-in finds Invallen first in Voor jou; a quiet
     // member finds Het hoognodige under Per rol.
-    J('inv-rondleiding', 'invaller', 'once', 'phone', 'The tour for a stand-in: my leerlijst, the gig, their version, the night', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Rondleiding starten → Voor jou → Invallen',
-      steps: [...ik, tap('#ikTour')], goal: '#tourBook [data-list=voor-jou] [data-chapter=invallen]' }),
-    J('stil-hoognodige', 'lid', 'rare', 'phone', 'Only the essentials: say if I come, the set on paper, the dates in my own calendar', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Ik → Rondleiding starten → Per rol → Het hoognodige',
-      steps: [...ik, tap('#ikTour'), tap({ t: 'Per rol', in: '#tourBook', sel: 'summary' })], goal: '#tourBook [data-chapter=hoognodige]' }),
+    J('inv-rondleiding', 'invaller', 'once', 'phone', 'The tour for a stand-in: my leerlijst, the gig, their version, the night', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Hulp en rondleiding → Voor jou → Invallen',
+      steps: [...ik, tap('#ikTour')], goal: '#hulpTour [data-list=voor-jou] [data-chapter=invallen]' }),
+    J('stil-hoognodige', 'lid', 'rare', 'phone', 'Only the essentials: say if I come, the set on paper, the dates in my own calendar', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Ik → Hulp en rondleiding → Per rol → Het hoognodige (a new lid: Alleen het hoognodige on the line on Vandaag)',
+      steps: [...ik, tap('#ikTour'), tap({ t: 'Per rol', in: '#hulpTour', sel: 'summary' })], goal: '#hulpTour [data-chapter=hoognodige]' }),
     J('lid-report', 'lid', 'rare', 'desk', 'Report a problem to the admin', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Probleem melden', act: true,
       steps: [...who], goal: { t: 'Probleem melden', in: '.pop', sel: '[role=menuitem],button' } }),
     // A musician without a band chooses the public space and its introduction topic before writing. Entering Scene alone must not put them straight into a public composer.
@@ -1597,22 +1599,25 @@ export const JOURNEYS = c => {
       steps: [tap('#bandBtn')], goal: { t: 'Uit de aanhang', in: '.pop', sel: '[role=menuitem],button' } }),
 
     // ---------------- a new member (Kees, just joined as lid) ----------------
-    // I20 F10: Rondleiding opens the chapter list; Zo werkt Akkoord starts on Vandaag.
+    // I20 F18: the line on Vandaag offers the tour (one tap to the chapters); Zo werkt Akkoord starts on Vandaag.
+    J('nieuw-rondleiding-vind', 'nieuw', 'once', 'phone', 'Find the tour on my first day', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, home: 'Vandaag → the line in the Kop → Rondleiding', prep: c.tourFresh,
+      steps: [tap('#tourLineGo')], goal: '#tourBook [data-chapter=akkoord]' }),
     J('nieuw-rondleiding', 'nieuw', 'once', 'phone', 'Start the first chapter of the tour', {
-      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → Begin hier → Rondleiding → Zo werkt Akkoord',
-      steps: [tap('#jdBegin [data-tour-start]'), tap('#tourBook [data-chapter=akkoord]')], goal: '#appTour[data-step="akkoord.0"][data-ready] [data-next]' }),
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → the line → Rondleiding → Zo werkt Akkoord', prep: c.tourFresh,
+      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=akkoord]')], goal: '#appTour[data-step="akkoord.0"][data-ready] [data-next]' }),
     // I20 F12: a new member's first set, through the tour's chapter De set en het podium (Voor jou in a full band).
     J('lid-eerste-set', 'nieuw', 'once', 'phone', 'Learn the set from the tour', {
-      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → Begin hier → Rondleiding → De set en het podium',
-      steps: [tap('#jdBegin [data-tour-start]'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next]' }),
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → the line → Rondleiding → De set en het podium', prep: c.tourFresh,
+      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next]' }),
     // I20 F12: the founder's song list into the band; chapter Liedjes erin ends on Nu echt with the same import.
     J('oprichter-lijst-importeren', 'leider', 'once', 'phone', 'Import the band’s song list in one go', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Liedjes → + Liedje → Hele map of zip (also the tour: Liedjes erin → Nu echt)', act: true,
       steps: [nav('liedjes'), tap('#sAdd'), menu('^Hele map of zip')], goal: '#bulkImport[open] #biDrop' }),
     // I20 F13: chapter 8 Plannen of the tour reaches Kom je? (8.3) on the band's own next date.
     J('nieuw-kom-je', 'nieuw', 'once', 'phone', 'Learn how to say whether I come, in the tour', {
-      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Vandaag → Begin hier → Rondleiding → Plannen → Kom je?',
-      steps: [tap('#jdBegin [data-tour-start]'), tap('#tourBook [data-chapter=plannen]'), tap('#appTour[data-step="plannen.0"][data-ready] [data-next]'), tap('#appTour[data-step="plannen.1"][data-ready] [data-next]')],
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Vandaag → the line → Rondleiding → Plannen → Kom je?', prep: c.tourFresh,
+      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=plannen]'), tap('#appTour[data-step="plannen.0"][data-ready] [data-next]'), tap('#appTour[data-step="plannen.1"][data-ready] [data-next]')],
       goal: '#appTour[data-anchor="plan-kom"][data-ready] [data-next]' }),
     J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier (first week and recovery), Voor jou (inloggen zonder dit apparaat)',
       steps: [], goal: '#jdBegin .trow' }),

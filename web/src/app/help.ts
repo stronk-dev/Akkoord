@@ -232,6 +232,15 @@ export function initHelp() {
   addEventListener('popstate', schedule);
 }
 
+/** The four parts of a place's explanation, as on its card (Hulp → Hoe werkt …, F18). */
+export function helpBody(id: string): string {
+  css();
+  const x = text(id);
+  return `<p><b>${words(x.w)}</b></p><p class="small"><b>${esc(t('help.when'))}</b> ${words(x.wn)}</p>
+    <p class="small"><b>${esc(t('help.how'))}</b></p><ul class="helpz">${x.z.map(z => `<li>${words(z)}</li>`).join('')}</ul>
+    <p class="small"><b>${esc(t('help.after'))}</b> ${words(x.d)}</p>`;
+}
+
 /** The explanation of a place as an inline block (Zoeken, the bell): the same words, folded. */
 export function helpDetails(id: string, open = false): string {
   css();

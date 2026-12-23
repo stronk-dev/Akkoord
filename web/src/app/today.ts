@@ -6,7 +6,7 @@
 // and Wat heb ik gemist?. Opening the page marks nothing read.
 import { bindDemo, demoButton } from './demo.ts';
 import { $, api, app, esc, full, toast, band, mascot, load, store, owner, type Me } from './core.ts';
-import { tourOffer } from './tour.ts';
+import { tourLine } from './tourline.ts';
 import { t as tr, tn, locale, lang } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
@@ -292,7 +292,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     }
     // Begin hier (startbegin.go): a newcomer's first jobs as steps of the loop, or a new band's set-up.
     // Begin hier per role (startbegin.go, beginhier.ts): the band's list; an organiser's evening; no band.
-    case 'begin': return beginTile(d as BeginList, attrs, s.bands.length > 1, tourOffer());
+    case 'begin': return beginTile(d as BeginList, attrs, s.bands.length > 1);
     case 'begin_host': case 'begin_noband': return beginTile(d as BeginList, attrs);
     case 'decide': return L('jdDecide', tr('firstday.decide'), bandGroups(d.rows as Todo[]));
     case 'todo': return L('jdTodo', tr('firstday.todo'), todoGroups(d.rows as Todo[], band()));
@@ -567,6 +567,8 @@ export async function showToday() {
   // A live refresh while reading must keep the same panel and scroll position.
   const current = root.querySelector('#jdAgreement');
   draw(root, r.j);
+  // The line that offers the tour (F18, design §5.1): in the Kop, above the first tile.
+  void tourLine(root, active);
   if (current && full()) root.querySelector('.tkop')!.after(current);
   else if (rules?.ok && full() && key === welcomeKey(owner()) && load(key, false)) {
     localStorage.removeItem(key);

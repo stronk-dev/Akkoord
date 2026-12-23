@@ -72,7 +72,9 @@ const cardText = p => p.ev(`return (document.querySelector('#appTour #tourTitle'
 const vb = p => p.ev(`return document.querySelectorAll('.vbchip').length+(document.getElementById('vbStrip')?1:0)`);
 async function open(p, ch) {
   await p.go('/ik');
-  await click(p, '#ikTour');
+  await p.until(present('#vIk.active'), 10000);
+  // The book as a dialog: the line on Vandaag or [data-tour-start] opens it (Hulp shows the same list on its page, F18).
+  await p.ev(`document.getElementById('probeStart')?.remove();const b=document.createElement('button');b.type='button';b.dataset.tourStart='';b.id='probeStart';b.textContent='Rondleiding';document.body.append(b);b.click()`);
   await click(p, `#tourBook [data-chapter=${ch}]`);
 }
 

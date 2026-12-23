@@ -30,8 +30,9 @@ const shot = async (p, name) => { if (shots) await p.shot(`${shots}/rondleidingr
 async function book(p, from = '/ik') {
   await p.go(from);
   if (from !== '/ik') await p.ev(`document.querySelector('#appTour')?.remove()`);
-  if (from === '/ik') { await p.until(present('#ikTour'), 8000); await p.click('#ikTour') }
-  else await p.ev(`const b=document.createElement('button');b.dataset.tourStart='';b.id='probeStart';document.body.append(b);b.click()`);
+  // The book as a dialog: the line on Vandaag or [data-tour-start] opens it (Hulp shows the same list on its page, F18).
+  if (from === '/ik') await p.until(present('#vIk.active'), 8000);
+  await p.ev(`document.getElementById('probeStart')?.remove();const b=document.createElement('button');b.dataset.tourStart='';b.id='probeStart';document.body.append(b);b.click()`);
   await p.until(`return !!document.querySelector('dialog#tourBook[open]')`, 8000);
   return p.ev(`return [...document.querySelectorAll('#tourBook [data-list=voor-jou] [data-chapter]')].map(b=>b.dataset.chapter)`);
 }

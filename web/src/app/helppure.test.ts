@@ -24,6 +24,9 @@ test('each address names the explanation of its place (I20 design §7.3)', () =>
     ['/overleg/inbox', '', '', 'lid', 'overleg', 12],
     ['/band', '', '', 'lid', 'bandOverzicht', 11],
     ['/band/pot', '', '', 'lid', 'bandPot', 10],
+    // I09: Band → Pot became Band → Geld, Ik → Wie betaalde wat became Ik → Geld (the address the app shows).
+    ['/band/geld', '', '', 'lid', 'bandPot', 10],
+    ['/ik/geld', '', '', 'lid', 'ikWbw', 10],
     ['/band/podiumplan', '', '', 'lid', 'bandPodiumplan', 9],
     ['/band/statistiek', '', '', 'lid', 'bandStatistiek', undefined],
     ['/band/videos', '', '', 'lid', null, undefined],
