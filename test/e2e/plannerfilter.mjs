@@ -63,16 +63,20 @@ try {
   check(lay.side, '1440: the list stands beside the month', lay);
   const dn = await A.ev(`const d=document.querySelector('.pday[data-day="${D(5)}"]'),b=d.querySelector('.dn');const r=d.getBoundingClientRect(),q=b.getBoundingClientRect();return {cover:Math.abs(r.width-q.width)<3&&Math.abs(r.height-q.height)<3,cur:getComputedStyle(b).cursor,pp:getComputedStyle(d.querySelector('.pp')).cursor}`);
   check(dn.cover && dn.cur === 'pointer' && dn.pp === 'pointer', '1440: the date button covers the whole cell; the pointer shows on it and on the parts', dn);
-  // A mouse that hovers (the headless browser reports none by itself).
-  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }, { name: 'any-hover', value: 'hover' }, { name: 'any-pointer', value: 'fine' }] });
   const c5 = await box(A, `.pday[data-day="${D(5)}"] .dnn`);
   await A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c5.cx + 30, y: c5.cy + 2, button: 'none', buttons: 0 });
   await sleep(350);
-  const hov = await A.ev(`const d=document.querySelector('.pday[data-day="${D(5)}"]');return {o:getComputedStyle(d.querySelector('.dno')).opacity,text:d.querySelector('.dno').textContent.trim(),ring:getComputedStyle(d).boxShadow,hover:matchMedia('(hover:hover)').matches,on:d.matches(':hover'),at:document.elementFromPoint(${c5.cx + 30},${c5.cy + 2})?.className}`);
-  check(hov.o === '1' && /Openen/.test(hov.text) && hov.ring !== 'none', '1440: hovering a day outlines it and says Openen ›', hov);
+  // A headless browser has no hovering pointer, so (hover:hover) never matches there. Check that
+  // the mouse is over the day, then apply the page's own hover rules as they are to see their effect.
+  const hov = await A.ev(`const d=document.querySelector('.pday[data-day="${D(5)}"]');const on=d.matches(':hover');const out=[];
+    for(const sh of document.styleSheets){let rs;try{rs=sh.cssRules}catch{continue}for(const r of rs)if(r.media&&/hover:\\s*hover/.test(r.conditionText||'')&&/\\.pday:hover/.test(r.cssText))for(const x of r.cssRules)out.push(x.cssText)}
+    if(!matchMedia('(hover:hover)').matches){const st=document.createElement('style');st.id='hoverNow';st.textContent=out.join('');document.head.append(st)}
+    await new Promise(r=>setTimeout(r,250));
+    return {on,rules:out.length,o:getComputedStyle(d.querySelector('.dno')).opacity,text:d.querySelector('.dno').textContent.trim(),ring:getComputedStyle(d).boxShadow,cursor:getComputedStyle(d.querySelector('.dn')).cursor}`);
+  check(hov.on && hov.rules >= 2 && hov.o === '1' && /Openen/.test(hov.text) && hov.ring !== 'none', '1440: hovering a day outlines it and says Openen ›', hov);
   if (SHOTS) { await A.shot(`${SHOTS}/g24-hover-1440-light.png`) }
+  await A.ev(`document.getElementById('hoverNow')?.remove()`);
   await A.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5, button: 'none', buttons: 0 });
-  await A.send('Emulation.setEmulatedMedia', { features: [] });
   await A.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await A.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await A.ev(`document.querySelector('.pday[data-day="${D(5)}"] .dn').focus()`);
