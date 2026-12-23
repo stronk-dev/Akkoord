@@ -146,7 +146,9 @@ export function onShowMe(start: (chapter: number) => void) { startChapter = star
 
 interface Visit { key: string; place: Place; mode: Mode; auto: boolean; marked: boolean; userMode: boolean; showing: string;
   /** Closed: where the button stands (F22, UX §8): the head when it fits, else the place's ⋯ menu, else its own row. Decided once per width. */
-  where?: 'head' | 'menu' | 'none'; at?: number; tries?: number }
+  where?: 'head' | 'menu' | 'none'; at?: number; tries?: number;
+  /** The ⋯ menu offered the button (S53): it stays there for this visit, so it never shows in both. */
+  pinned?: boolean }
 let visit: Visit | null = null;
 let host: HTMLElement | null = null;
 
@@ -246,7 +248,7 @@ function sync() {
     // A page still settling (fonts, its list, the view switch) may not fit yet: look again twice.
     if (visit.where !== 'head' && head && (visit.tries ?? 0) < 2) {
       const v = visit; v.tries = (v.tries ?? 0) + 1;
-      setTimeout(() => { if (visit === v && v.where !== 'head' && v.mode === 'closed') { v.where = undefined; schedule() } }, 700);
+      setTimeout(() => { if (visit === v && v.where !== 'head' && v.mode === 'closed' && !v.pinned) { v.where = undefined; schedule() } }, 700);
     }
   }
   if (more) more.toggleAttribute('data-help', visit.where === 'menu');
@@ -290,9 +292,10 @@ function fits([parent, ref]: [Element, Node | null]): string {
 export function helpMenuItem(): CtxItem | null {
   // Decide once more as the menu opens (S53): a head that settled since (fonts, the status chip) may
   // hold the button by now, and then the menu offers no second door beside it.
-  if (visit?.where === 'menu' && visit.mode === 'closed') { visit.where = undefined; sync() }
+  if (visit?.where === 'menu' && visit.mode === 'closed' && !visit.pinned) { visit.where = undefined; sync() }
   const v = visit, more = menuButton(v?.place);
   if (!v || v.where !== 'menu' || !more?.hasAttribute('data-help')) return null;
+  v.pinned = true;
   return { label: t('help.button'), icon: 'info', run: () => { v.mode = 'open'; v.userMode = true; v.where = undefined; sync(); draw(v, true) } };
 }
 

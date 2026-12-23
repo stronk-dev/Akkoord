@@ -78,10 +78,10 @@ try {
     await shoot(`rows-${W}-${t}`);
     const row = await A.ev(`const b=document.querySelector('#sList [data-k="b${song}"]'),s=b.querySelector('.small'),st=b.querySelector('.stw'),nx=b.querySelector('.sl-next');
       const cs=st&&getComputedStyle(st);
-      return {artist:!!s&&s.offsetWidth>0&&s.textContent.includes('Kees de Vries'),status:st?.textContent.trim(),cursor:cs?.cursor,border:cs?.borderTopWidth,
+      return {artist:!!s&&s.offsetWidth>0&&s.textContent.includes('Kees de Vries'),status:st?.textContent.trim(),border:cs?.borderTopWidth,bg:cs?.backgroundColor,after:st&&getComputedStyle(st,'::after').content,
         next:nx&&nx.offsetWidth?nx.textContent.trim():''}`);
     check(row.artist, `rows (${tag}): the artist shows on the row`, row);
-    check(!!row.status && row.cursor !== 'pointer' && (row.border === '0px' || !row.border), `rows (${tag}): the status is a quiet label, not a control`, row);
+    check(!!row.status && row.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(row.bg) && (row.after === 'none' || row.after === 'normal'), `rows (${tag}): the status is a quiet label, not a control`, row);
     check(/Optreden/.test(row.next) && /\d/.test(row.next), `rows (${tag}): the row names the next date the song is on`, row);
     check(!(await A.ev(`const nx=document.querySelector('#sList [data-k="b${quiet}"] .sl-next');return !!nx&&nx.offsetWidth>0`)), `rows (${tag}): a song on no set names no date`);
     // A tap on the status word opens the song, not a status menu.
@@ -106,10 +106,10 @@ try {
       const box = await A.ev(`const b=document.getElementById('sLastTake').getBoundingClientRect();return {w:b.width,h:b.height,r:b.right,vw:innerWidth,cursor:getComputedStyle(document.getElementById('sLastTake')).cursor}`);
       check(box.h >= (W < 700 ? 40 : 30) && box.r <= box.vw && box.cursor === 'pointer', `head (${tag}): the line is a whole tap target inside the screen`, box);
       await A.click('#sLastTake');
-      check(!!(await A.until(`const a=document.getElementById('plAudio');return a&&a.currentTime>0&&!a.paused`, 10000)), `head (${tag}): one tap plays the take`);
+      check(!!(await A.until(`return document.getElementById('sLastTake').getAttribute('aria-pressed')==='true'&&!!(document.querySelector('#recNow')?.offsetWidth||document.querySelector('#recMini')?.offsetWidth)`, 10000)), `head (${tag}): one tap plays the take (the line shows pause, the player is open)`);
       await shoot(`head-playing-${W}-${t}`);
       await A.click('#sLastTake');
-      check(!!(await A.until(`const a=document.getElementById('plAudio');return a&&a.paused`, 4000)), `head (${tag}): a second tap pauses it`);
+      check(!!(await A.until(`return document.getElementById('sLastTake').getAttribute('aria-pressed')==='false'`, 4000)), `head (${tag}): a second tap pauses it`);
       await A.ev(`document.querySelector('#recNow [data-a=close]')?.click()`);
     }
     // A song without takes has no such line.

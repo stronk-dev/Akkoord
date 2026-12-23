@@ -68,7 +68,7 @@ try {
   const copyToBand = async () => {
     // One way to another band (S53): Naar een andere band… ▸ Een eigen kopie voor ▸ Koperkapel.
     await songAction(A,'otherband');
-    const to = `[...document.querySelectorAll('.pop:not([hidden]) [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Koperkapel'))`;
+    const to = `[...document.querySelectorAll('.pop:not([hidden]) [role=menuitem]')].find(b=>b.textContent.includes('Koperkapel'))`;
     check(await A.until(`return !!${to}?.offsetWidth`), 'song: copy to Koperkapel offered');
     await A.ev(`${to}.click()`);
   };
