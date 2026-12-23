@@ -26,7 +26,8 @@ export function carryWhat(c: { recordings: number; grips: number; ink: number })
 /** The row's hint: what is yours alone here, the rule, and what waits for your place. */
 export function carryHint(c: CarryState): string {
   const what = carryWhat(c);
-  const lines = [what ? t('carry.mine', { what: esc(what) }) : t('carry.nothing'), t('carry.hint')];
+  // While a bundle's items wait for this place, "nothing of your own yet" would read as a contradiction.
+  const lines = [what ? t('carry.mine', { what: esc(what) }) : c.held ? '' : t('carry.nothing'), t('carry.hint')].filter(Boolean);
   if (c.held) {
     const w = esc(carryWhat(c.held));
     lines.unshift(c.held.from ? t('carry.held', { what: w, when: esc(fmtDate(c.held.from, { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) })
