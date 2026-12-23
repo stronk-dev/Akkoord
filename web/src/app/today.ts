@@ -311,7 +311,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
           `<div class="trows">${links.slice(0,extra ? 3 : links.length).join('')}${extra}</div>`,
         back: p2?.line ? { q: sender(p2), v: '“' + p2.line + '”' } : undefined,
         more: { href: '/overleg/inbox', label: tr('firstday.talk') },
-      }).replace('</section>', `<button type="button" class="sm tmenu" id="jdChatMenu" aria-haspopup="menu" aria-label="${esc(tr('firstday.chatMenu'))}" data-tip="${esc(tr('firstday.chatMenu'))}">${icon('dots')}</button></section>`);
+      });
     }
     case 'practise': {
       const ps = (d.items ?? []) as Start['practice'];
@@ -397,21 +397,53 @@ export function tiled(ws: Widget[], s: Start): string {
   const html = ws.map(w => {
     const dp = desk.get(w.id), pp = phone.get(w.id), word = UWORD()[w.u];
     const attrs = `data-w="${w.id}" data-u="${w.u}" data-sd="${dp?.size}" data-sp="${pp?.size}"${w.id === master ? ' data-master' : ''}${w.mine ? ' data-mine' : ''} style="--dc:${area(dp)};--dr:${rows(dp)};--pc:${area(pp)};--pr:${rows(pp)}"${word ? ` data-word="${word}"` : ''}`;
-    return widgetTile(w, s, attrs);
+    return withMenu(widgetTile(w, s, attrs), w);
   }).filter(Boolean);
   return html.length ? `<div class="tgrid tiled" id="jdTiles">${html.join('')}</div>` : '';
 }
 
+/** Each hideable widget's name, for its ⋯ and the page foot (the catalogue's Hideable ids, startwidgets.go). */
+const TILE_NAME: Record<string, () => string> = {
+  live: () => tr('firstday.live'), learn: () => tr('firstday.learn'), straks: () => tr('firstday.next'), gigs: () => tr('firstday.gigs'),
+  chat: () => tr('firstday.whoWrote'), practise: () => tr('rail.oefenen'), takes: () => tr('firstday.listen'), afscheid: () => tr('firstday.bye'),
+  coach: () => tr('coach.title'), missed: () => tr('firstday.missed'), demo: () => tr('firstday.music'), card: () => tr('firstday.musician'),
+  account: () => tr('firstday.forYou'), quick: () => tr('firstday.quick'), jubilee: () => tr('firstday.jubilee'),
+};
+/** Where a switched-off tile's content still lives (the ⋯ item's hint); the rest: only Vandaag changes. */
+const OFF_HINT: Record<string, () => string> = {
+  chat: () => tr('firstday.chatOffHint'), straks: () => tr('firstday.offHintStraks'), gigs: () => tr('firstday.offHintGigs'),
+  practise: () => tr('firstday.offHintPractise'), learn: () => tr('firstday.offHintLearn'), takes: () => tr('firstday.offHintTakes'),
+};
+const tileName = (id: string) => TILE_NAME[id]?.() ?? id;
 /** Widgets this person switched off (UX §4af Personalisation; synced, key start.hidden). */
 const offList = (): string[] => Array.isArray(settings.start?.hidden) ? settings.start.hidden.filter(x => typeof x === 'string') : [];
+/** A hideable tile's quiet ⋯ (UX §4af Personalisation), the section's last child; a tile switched off that is
+ *  back because it is Nu says so first. */
+function withMenu(html: string, w: Widget): string {
+  if (!html || !w.hideable) return html;
+  const i = html.lastIndexOf('</section>');
+  if (i < 0) return html;
+  const label = esc(tr('firstday.tileMenu', { name: tileName(w.id) }));
+  const was = w.hidden || (w.u === 1 && offList().includes(w.id)) ? `<p class="small twasoff">${icon('belloff')}<span>${tr('firstday.wasOff')}</span></p>` : '';
+  return html.slice(0, i) + was + `<button type="button" class="sm tmenu"${w.id === 'chat' ? ' id="jdChatMenu"' : ''} data-tmenu="${esc(w.id)}" aria-haspopup="menu" aria-label="${label}" data-tip="${label}">${icon('dots')}</button>` + html.slice(i);
+}
+/** The page foot while tiles are off: one by name with Weer aanzetten, several counted with a menu of them. */
+function offFoot(): string {
+  const off = offList().filter(id => TILE_NAME[id]);
+  if (!off.length) return '';
+  const one = off.length === 1;
+  return `<p class="small jdoff" id="jdHidden">${icon('belloff')}<span>${one ? tr('firstday.tileIsOff', { name: tileName(off[0]) }) : tr('firstday.tilesOff', { n: off.length })}</span>` +
+    `<button type="button" class="sm" ${one ? `data-unhide="${esc(off[0])}"` : 'data-unhide-menu aria-haspopup="menu"'}>${tr('firstday.tileOn')}</button></p>`;
+}
 /** The widgets of an older response (before the composer): none, so the page draws nothing but the Kop.
  *  A widget switched off here leaves at once, before the server has the setting (it drops it too, unless Nu). */
 const widgetsOf = (s: Start): Widget[] => (s.widgets ?? []).filter(w => !(w.hideable && w.u !== 1 && offList().includes(w.id)));
-/** Switch a widget off or back on, for this person on every device; the page draws again once the server has it. */
+/** Switch a widget off or back on ('' = all back on), for this person on every device; the page draws again once
+ *  the server has it. */
 async function switchWidget(id: string, off: boolean) {
-  const now = offList().filter(x => x !== id);
+  const now = id ? offList().filter(x => x !== id) : [];
   setSetting('start', { ...settings.start, hidden: off ? [...now, id] : now });
-  toast(tr(off ? 'firstday.chatOffToast' : 'firstday.chatOnToast'), 5000, 'nod');
+  toast(id ? tr(off ? 'firstday.tileOffToast' : 'firstday.tileOnToast', { name: tileName(id) }) : tr('firstday.allOnToast'), 5000, 'nod');
   await syncSettings();
   void showToday();
 }
@@ -448,7 +480,7 @@ function draw(root: HTMLElement, s: Start) {
     ${tiled(ws, s)}
     ${bandFull ? `<section id="jdWrapUp" class="jcard" aria-live="polite" hidden></section>
     <section id="jdCatchup" aria-live="polite"></section>` : ''}
-    ${offList().includes('chat') ? `<p class="small jdoff" id="jdHidden">${icon('belloff')}<span>${tr('firstday.chatIsOff')}</span><button type="button" class="sm" data-unhide="chat">${tr('firstday.chatOn')}</button></p>` : ''}
+    ${offFoot()}
   </div>`;
   root.querySelector('.tkop')?.classList.toggle('long', k.text.length > 60);
   bindDemo(root);
@@ -605,11 +637,19 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     switchTo(slug, a.getAttribute('href')!);
   });
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
-  // Wie schreef me is each person's choice (E70): on while there is something new, Uitzetten in its ⋯ menu.
-  root.querySelector<HTMLButtonElement>('#jdChatMenu')?.addEventListener('click', e => menu(e.currentTarget as HTMLElement, [
-    { label: tr('firstday.chatOff'), hint: tr('firstday.chatOffHint'), icon: 'belloff', run: () => void switchWidget('chat', true) },
-  ], tr('firstday.whoWrote'), 'end'));
+  // Every hideable tile is each person's choice (E70, F24): Uitzetten in its ⋯ menu; a tile switched off that is
+  // back because it is Nu offers Weer aanzetten there.
+  root.querySelectorAll<HTMLButtonElement>('#jdTiles [data-tmenu]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.tmenu!;
+    menu(b, [offList().includes(id)
+      ? { label: tr('firstday.tileOn'), icon: 'bell', run: () => void switchWidget(id, false) }
+      : { label: tr('firstday.tileOff'), hint: (OFF_HINT[id] ?? (() => tr('firstday.tileOffHint')))(), icon: 'belloff', run: () => void switchWidget(id, true) }], tileName(id), 'end');
+  }));
   root.querySelector<HTMLButtonElement>('#jdHidden [data-unhide]')?.addEventListener('click', e => void switchWidget((e.currentTarget as HTMLElement).dataset.unhide!, false));
+  root.querySelector<HTMLButtonElement>('#jdHidden [data-unhide-menu]')?.addEventListener('click', e => menu(e.currentTarget as HTMLElement, [
+    ...offList().filter(id => TILE_NAME[id]).map(id => ({ label: tileName(id), icon: 'bell', run: () => void switchWidget(id, false) })),
+    '-', { label: tr('firstday.allOn'), icon: 'check', run: () => void switchWidget('', false) },
+  ], tr('firstday.offMenu')));
   // Kom je? (I09): the day sheet over Vandaag, in this band; another band's question opens there.
   root.querySelector<HTMLButtonElement>('#tKom')?.addEventListener('click', e => {
     const b = e.currentTarget as HTMLButtonElement, id = +b.dataset.kom!, day = b.dataset.day!, slug = b.dataset.slug!;
