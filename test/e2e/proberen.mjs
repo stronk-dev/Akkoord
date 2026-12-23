@@ -112,7 +112,7 @@ try {
   await A.until(`return document.querySelectorAll('#pages .ak-c').length>=6`);
   await A.click('#sState');
   await A.until(`return !!document.querySelector('.pop [role=menuitemradio]')`);
-  await A.ev(`[...document.querySelectorAll('.pop [role=menuitemradio],.pop [role=menuitem]')].find(b=>/^Oefenen/.test(b.textContent)).click()`);
+  await A.ev(`[...document.querySelectorAll('.pop [role=menuitemradio],.pop [role=menuitem]')].find(b=>b.dataset.status==='oefenen'||/^Oefenen/.test(b.textContent)).click()`);
   check(await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.status==='oefenen'`), 'setup: Oefenen chosen by hand');
   await sleep(300);
   await A.ev(`document.getElementById('toast').hidden=true`);
