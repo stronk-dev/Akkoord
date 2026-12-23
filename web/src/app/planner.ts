@@ -335,7 +335,7 @@ function drawHead() {
   withAgendaTabs($('plHead'), agendaTabs('maand'), `
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
-      <div class="plconf"><button class="sm" data-a="range">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
+      <div class="plconf"><button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span></div>
       <span class="sp"></span>
       <button data-a="prev" aria-label="${esc(tr('firstday.prev'))}" data-tip="${esc(tr('firstday.prev'))}">${icon('left')}</button>
@@ -841,7 +841,7 @@ function komHtml(e: Ev, ask: boolean) {
   return `<div class="plkom" data-part="${e.part}" data-ev="${e.id}" role="group" aria-label="${esc(ask ? `${tr('agenda.answerLink')} ${what}, ${when}` : `${what}, ${when}`)}">
     <div class="plkh"><span class="plkt">${ask ? `<b>${tr('agenda.answerLink')}${round ? ' · ' + esc(app.me?.workspace.name) : ''}</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}${e.state === 'bevestigd' && e.state_by ? `<span class="small plkby">${icon('check')} ${esc(tr('agenda.confirmedBy', { name:e.state_by }))}</span>` : ''}</span>
       ${n ? `<button type="button" class="plkmore" data-a="manage" aria-haspopup="menu" aria-label="${esc(tr('firstday.moreDay'))}" data-tip="${esc(tr('firstday.moreTip'))}">${icon('dots')}</button>` : ''}</div>
-    ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}"${round?.saving ? ' disabled' : ''} aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>` : ''}
+    ${ask ? `<div class="plkans" data-tour="komje">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}"${round?.saving ? ' disabled' : ''} aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>` : ''}
     ${ask && mine ? viaMine(e.day, e.part, 'plkvia') : ''}
     ${round ? roundNext(round) : ask && mine ? nextHtml(e.day) : ''}
     ${komConfirm(e) ? `<button type="button" class="pri plkconf" data-a="state" data-to="bevestigd" data-id="${e.id}" data-tip="${esc(tr('firstday.go'))}">${icon('check')} ${tr('agenda.confirm')}</button>` : ''}

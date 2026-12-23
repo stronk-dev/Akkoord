@@ -1085,7 +1085,7 @@ web/src/app/tour.ts             rondleiding keyboard review reach
 web/src/app/tourbook.ts         rondleiding reach
 web/src/app/tourplan.ts         rondleiding review
 web/src/app/tourplan.test.ts    NONE
-web/src/app/tour/**             rondleiding reach
+web/src/app/tour/**             rondleiding rondleidingband reach
 internal/server/tour.go         rondleiding datarights
 internal/server/tour_test.go    NONE
 internal/store/tour.go          rondleiding datarights
@@ -1093,8 +1093,8 @@ web/src/app/today.ts            rondleiding
 web/src/app/tiles.ts            rondleiding
 web/src/app/ik.ts               rondleiding
 test/e2e/rondleidingvoorbeeld.mjs SELF
-web/src/app/tourmock.ts         rondleidingvoorbeeld
-web/src/app/tourmockdata.ts     rondleidingvoorbeeld
+web/src/app/tourmock.ts         rondleidingvoorbeeld rondleiding rondleidingband rondleidingmuziek
+web/src/app/tourmockdata.ts     rondleidingvoorbeeld rondleidingband rondleidingmuziek
 web/src/app/tourmocksongs.ts    rondleidingvoorbeeld
 test/e2e/rondleidingmuziek.mjs SELF
 web/src/app/tour/liedjes.ts               rondleidingmuziek rondleidingvoorbeeld
@@ -1104,6 +1104,7 @@ web/src/app/tour/kiezen.ts                rondleidingmuziek rondleidingvoorbeeld
 web/src/app/tour/set.ts                   rondleidingmuziek rondleidingvoorbeeld
 web/src/app/tour/opnemen.ts               rondleidingmuziek rondleidingvoorbeeld
 testdata/tour/**                NONE
+test/e2e/rondleidingband.mjs    SELF
 test/e2e/journeys.mjs SELF
 web/src/app/today.ts journeys
 web/src/app/prepare.ts journeys practice

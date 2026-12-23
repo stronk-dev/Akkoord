@@ -6,3 +6,7 @@ import './oefenen.ts';
 import './kiezen.ts';
 import './set.ts';
 import './opnemen.ts';
+import './plannen.ts';
+import './optreden.ts';
+import './geld.ts';
+import './band.ts';

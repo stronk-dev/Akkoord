@@ -41,6 +41,7 @@ const JOBS = {
   rondleidingvoorbeeld: { est: 45, setup: c => [c.newBand('Leegband'), c.direct(1), c.db] },
   // The tour's music chapters (F12): an empty band (examples) and a full band (real, the sample songs).
   rondleidingmuziek: { est: 300, setup: c => [c.newBand('Leegmuziek'), c.newBand('Volmuziek')] },
+  rondleidingband: { est: 60, setup: c => [c.newBand('Leegband'), c.newBand('Volband')] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },

@@ -271,7 +271,7 @@ function draw() {
   card.querySelector('#tourText')!.innerHTML = `<b>${esc(text(s, 'lead'))}</b> ${esc(text(s, 'text'))}`;
   const tryLine = card.querySelector<HTMLElement>('#tourTry')!;
   tryLine.hidden = s.kind !== 'probeer';
-  tryLine.innerHTML = s.kind === 'probeer' && s.try ? (r.tried ? esc(t(s.try.done)) : `<b>${esc(t('tour.cardTry'))}</b> ${esc(t(s.try.say))}`) : '';
+  tryLine.innerHTML = s.kind === 'probeer' && s.try ? (r.tried ? esc(t(s.try.done, s.vars?.())) : `<b>${esc(t('tour.cardTry'))}</b> ${esc(t(s.try.say, s.vars?.()))}`) : '';
   const prev = card.querySelector<HTMLButtonElement>('[data-prev]')!, next = card.querySelector<HTMLButtonElement>('[data-next]')!;
   prev.disabled = nextPresent(r.present, r.i, -1) < 0;
   const fw = forward(s.kind, r.tried, last);

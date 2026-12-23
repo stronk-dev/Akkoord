@@ -1600,6 +1600,11 @@ export const JOURNEYS = c => {
     J('oprichter-lijst-importeren', 'leider', 'once', 'phone', 'Import the band’s song list in one go', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Liedjes → + Liedje → Hele map of zip (also the tour: Liedjes erin → Nu echt)', act: true,
       steps: [nav('liedjes'), tap('#sAdd'), menu('^Hele map of zip')], goal: '#bulkImport[open] #biDrop' }),
+    // I20 F13: chapter 8 Plannen of the tour reaches Kom je? (8.3) on the band's own next date.
+    J('nieuw-kom-je', 'nieuw', 'once', 'phone', 'Learn how to say whether I come, in the tour', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Vandaag → Begin hier → Rondleiding → Plannen → Kom je?',
+      steps: [tap('#jdBegin [data-tour-start]'), tap('#tourBook [data-chapter=plannen]'), tap('#appTour[data-step="plannen.0"][data-ready] [data-next]'), tap('#appTour[data-step="plannen.1"][data-ready] [data-next]')],
+      goal: '#appTour[data-anchor="plan-kom"][data-ready] [data-next]' }),
     J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier (first week and recovery), Voor jou (inloggen zonder dit apparaat)',
       steps: [], goal: '#jdBegin .trow' }),
     // K54: stolen phone, back in tonight with a new invite: the earlier account comes back with
