@@ -83,7 +83,6 @@ const P: Record<string, string> = {
   // Chords over a lyric with a guide: the Uitlijnen mode.
   align: '<rect x="4" y="4" width="5" height="5" rx="1"/><rect x="14" y="4" width="5" height="5" rx="1"/><path d="M6.5 9v5M16.5 9v5"/><path d="M3 18h18"/>',
   redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
-  back15: '<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 3.5V7h3.5"/><path d="M8.5 10.5 10 9.5v6M12.5 9.5h3M12.5 9.5v2.5h1.3a1.5 1.5 0 0 1 0 3h-1.3"/>',
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
@@ -96,7 +95,6 @@ const P: Record<string, string> = {
   gain: '<path d="M6 20V10M12 20V4M18 20v-7"/><path d="M4 10h4M10 7h4M16 13h4"/>',
   rew: '<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 3.5V7h3.5"/>',
   ffw: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3.5V7h-3.5"/>',
-  fwd15: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3.5V7h-3.5"/><path d="M8.5 10.5 10 9.5v6M12.5 9.5h3M12.5 9.5v2.5h1.3a1.5 1.5 0 0 1 0 3h-1.3"/>',
   // Conversations: reactions, channels, spaces, notices.
   thumb: '<path d="M7 11v9H4v-9z"/><path d="M7 11l4-7a2 2 0 0 1 3 1.7L13 10h5.5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.3 20H7"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5v.01"/>',

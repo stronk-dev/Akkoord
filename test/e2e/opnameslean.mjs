@@ -25,6 +25,13 @@ const upload = (p, meta, secs = 6) => p.ev(`${WAV(secs)}
   const r=await (await fetch('/api/recordings',{method:'POST',headers:h,body:JSON.stringify({...${JSON.stringify(meta)},size:b.length,type:'audio/wav'})})).json();
   await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
   return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
+// The list redraws when the uploads' jobs finish; a tap that lands mid-redraw is retried.
+const tapList = async (p, sel) => {
+  for (let i = 0; ; i++) {
+    try { await p.until(`return !!document.querySelector('${sel}')?.offsetWidth`, 4000); return await p.click(sel) }
+    catch (e) { if (i >= 4) throw e; await sleep(300) }
+  }
+};
 const items = p => p.ev(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].filter(x=>x.offsetWidth).map(x=>x.textContent.trim())`);
 
 try {
@@ -62,14 +69,12 @@ try {
       `${tag}: Zomerregen's button plays its newest take (not the original), 44 px, a pointer`);
     await shot(a, `list-${t}-${w}`);
     if (t === 'light') {
-      // The list redraws when the uploads' jobs finish: wait for the button again before the tap.
-      await a.until(`return !!document.querySelector('#rList .rs-play[data-lplay="${newest.id}"]')?.offsetWidth`, 8000);
-      await a.click(`#rList .rs-play[data-lplay="${newest.id}"]`);
+      await tapList(a, `#rList .rs-play[data-lplay="${newest.id}"]`);
       check(await a.until(`const el=document.querySelector('#recAudio');return el&&!el.paused&&el.currentTime>0&&el.currentSrc.includes('/recordings/${newest.id}/')`, 8000),
         `${w}: one tap plays the newest take of Zomerregen`);
       check(await a.ev(`return !location.pathname.includes('/opnames/liedje/')`), `${w}: playing does not open the song's takes`);
       await a.ev(`document.querySelector('#recAudio').pause()`);
-      await a.click(`#rList .rs-row[data-song="${songs.Lantaarn}"]`);
+      await tapList(a, `#rList .rs-row[data-song="${songs.Lantaarn}"]`);
       check(await a.until(`return location.pathname.endsWith('/opnames/liedje/${songs.Lantaarn}')`, 8000), `${w}: the rest of the card opens the song's takes`);
       await a.go('/opnames');
       await a.until(`return !!document.querySelector('#vRec.active .rs-card')`, 8000);
