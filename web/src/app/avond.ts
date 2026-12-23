@@ -344,6 +344,9 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
   if (r.status === 404) { keep(''); await drawForm(root); toast(uiText('uiAgenda.dieCodeKennenWeNiet'), 6000, 'shake'); return }
   if (!r.ok) { root.innerHTML = `<section><p>${r.status === 429 ? uiText('common.tooMany') : uiText('common.offline')}</p></section>`; return }
   const s = r.j, c = s.card, list=s.requests??[], multiple=list.length>1;
+  // A slot the Bemiddelaar seeks is its own request in the programme's code group: the code opens the programme.
+  const prog=list.find(q=>q.mode==='programma');
+  if (!request && !again && prog && s.mode!=='programma') { await drawStatus(root,code,undefined,prog.id); return }
   const key={code,request:s.request};
   const picker=multiple ? `<label for="avRequests">${uiText('uiAgenda.mijnAanvragen')}</label><select id="avRequests">${list.map(q=>`<option value="${q.id}"${s.request===q.id?' selected':''}>${esc(eveningDay(q.day))} · ${esc(q.start)} · ${esc(q.town)} · ${esc(KIND[q.kind]??q.kind)}${q.mode==='programma'?' · '+uiText('prog.word'):''}</option>`).join('')}</select>`:'';
   if (s.mode === 'programma' && code) {
