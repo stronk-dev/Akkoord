@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_FILTER, cleanFilter, filterActive, filterCount, fadeWhy, whySaid, partState, facesOf, bestCan, listOf, foldedWeeks, filterRoles, weekLink, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, cleanFilter, filterActive, filterCount, fadeWhy, whySaid, partState, facesOf, bestCan, listOf, filterRoles, weekLink, type PlanFilter } from './plannerpure.ts';
 import type { Answer, Part } from './quorum.ts';
 
 // The fictional band of the G24 mock: Jules plays drums too, Noor and Bram both sing.
@@ -104,15 +104,6 @@ test('the list: appointments on top, answered parts that pass, then the two fold
   assert.deepEqual(l.rows.map(x => x.day), ['2027-01-07']);
   assert.deepEqual(l.none.map(x => x.day), ['2027-01-08']);
   assert.deepEqual(l.faded.map(x => x.day), ['2027-01-09']);
-});
-
-test('weeks that are wholly past fold; a month that is wholly past keeps its grid', () => {
-  const grid = Array.from({ length: 35 }, (_, i) => { const d = new Date(Date.UTC(2026, 11, 28 + i)); return d.toISOString().slice(0, 10) });
-  assert.equal(foldedWeeks(grid, '2027-01-07'), 1); // 28 dec – 3 jan
-  assert.equal(foldedWeeks(grid, '2027-01-04'), 1); // Monday: that week is today's
-  assert.equal(foldedWeeks(grid, '2027-01-12'), 2);
-  assert.equal(foldedWeeks(grid, '2026-12-20'), 0);
-  assert.equal(foldedWeeks(grid, '2027-03-01'), 0); // every week past: nothing folds
 });
 
 test('the role chips come from the members\' current roles; a stored role nobody plays is dropped', () => {

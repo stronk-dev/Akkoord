@@ -97,15 +97,6 @@ export function listOf<T extends ListPart>(parts: T[]) {
   return { events: by('event'), rows: by('answered'), none: by('none'), faded: by('fade') };
 }
 
-/** How many leading weeks of a month grid are wholly past (they fold into one
- *  line). A grid that is wholly past keeps every week: it is history to read. */
-export function foldedWeeks(grid: string[], today: string): number {
-  const weeks = Math.floor(grid.length / 7);
-  let n = 0;
-  while (n < weeks && grid[n * 7 + 6] < today) n++;
-  return n === weeks ? 0 : n;
-}
-
 /** An old Week link (/planner/week/YYYY-MM-DD): the month of the named day and
  *  where its week starts in that month; without a valid day, this week. */
 export function weekLink(s: string | null | undefined, today: string): { month: string; from: string } {
