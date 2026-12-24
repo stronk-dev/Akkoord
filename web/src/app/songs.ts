@@ -371,7 +371,7 @@ function ownPartCtx(): OwnPartCtx | null {
     locked: kantLock() || (ownWritable() ? '' : uiText('uiLiedjes.deTekstStaatNuOp2')),
     // Lies reads her alto part in E♭ (J85): her own view, not the band's text. She writes her
     // lane as she reads it; Akkoord converts it to the band's key (S92), and the sheet says so.
-    concert: ownWritable() && !edHost.editable() ? uiText('own.concert') : '',
+    concert: () => ownWritable() && !edHost.editable() ? uiText('own.concert') : '',
     open: (openParts ?? []).filter(p => p.state === 'open' && p.own_part !== false && !p.players.some(a => !a.offer)).length,
     write: (row, part) => void insertTab(row, undefined, part),
     editLane: (row, end) => { for (let i = row + 1; i < end; i++) if (editTabAt(i)) return; caretAt(row) },
@@ -798,7 +798,11 @@ function render() {
   drawHead();
   const v = makeView(), o = printOpts(v);
   drawStrip(v);
+  const wasTransformed = $('vSongs').classList.contains('transformed');
   $('vSongs').classList.toggle('transformed', v.semis !== 0 || !!v.reading);
+  // Joining a part in E♭ transforms the view only on the next render, after the open own-part
+  // sheet drew: draw it again so it says the lane is converted to the band's key (S92).
+  if (wasTransformed !== $('vSongs').classList.contains('transformed')) refreshOwnPart(openParts as PartRow[] | null);
   drawMine();
   partChoice(v);
   v.preview=view.sheet==='screen';

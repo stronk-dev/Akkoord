@@ -29,8 +29,8 @@ export interface OwnPartCtx {
   lanes: (name: string, word: string) => { section: string; row: number; end: number }[];
   /** Why the text cannot be changed now (read-only band, an old version, offline): '' when it can. */
   locked: string;
-  /** Said above the lines when my view differs from the band's key ('' when it does not). */
-  concert: string;
+  /** Said above the lines when my view differs from the band's key ('' when it does not); read at every draw, since the view may change while the sheet is open (S92). */
+  concert: () => string;
   /** Open parts in the Bezetting (no player yet). */
   open: number;
   write: (row: number, part: string) => void;
@@ -106,7 +106,8 @@ export function openOwnPart(c: OwnPartCtx) {
     const secs = c.sections.length ? c.sections : [{ name: t('own.start'), row: 0 }];
     const at = secs.find(s => s.row === c.inView) ?? secs[0];
     const write = (s: OwnSection) => `<button type="button" data-own="write" data-row="${s.row}">${icon('plus')} ${esc(t('own.write', { part: name, section: s.name }))}</button>`;
-    box.innerHTML = (c.concert ? `<p class="opNote">${esc(c.concert)}</p>` : '') + mine.map(l => `<button type="button" data-own="lane" data-row="${l.row}" data-end="${l.end}">${icon('pencil')} ${esc(t('own.openLane', { section: l.section || t('own.start') }))}</button>`).join('')
+    const concert = c.concert();
+    box.innerHTML = (concert ? `<p class="opNote">${esc(concert)}</p>` : '') + mine.map(l => `<button type="button" data-own="lane" data-row="${l.row}" data-end="${l.end}">${icon('pencil')} ${esc(t('own.openLane', { section: l.section || t('own.start') }))}</button>`).join('')
       + write(at)
       + (secs.length > 1 ? `<details><summary>${esc(t('own.otherSection'))}${icon('down')}</summary><div>${secs.filter(s => s !== at).map(s => `<button type="button" data-own="write" data-row="${s.row}">${esc(s.name)}</button>`).join('')}</div></details>` : '');
   }
