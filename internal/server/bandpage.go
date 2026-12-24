@@ -440,14 +440,23 @@ func (s *server) cardTakeAudio(w http.ResponseWriter, r *http.Request) {
 	s.serveTakeFile(w, r, rec)
 }
 
-// serveTakeFile streams a take's file with Range support, never cached.
+// serveTakeFile streams a take's public copy (pubcopy.go: the audio
+// without its container tags) with Range support, never cached. Public,
+// share, directory, space, scene and jam links use it; only the band's own
+// recording route serves the original (serveOriginalFile).
 func (s *server) serveTakeFile(w http.ResponseWriter, r *http.Request, rec store.Recording) {
-	// Public, directory, space and jam links can only play the original.
 	// The authenticated recording route handles member parts separately.
 	if strings.HasPrefix(r.URL.Query().Get("v"), "part:") {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
+	f, err := s.publicCopy(r.Context(), s.recPublic(rec))
+	servePublicFile(w, r, f, err, rec.Mime, time.Unix(rec.CreatedAt, 0))
+}
+
+// serveOriginalFile streams the uploaded original, for the band's own
+// recording route only.
+func (s *server) serveOriginalFile(w http.ResponseWriter, r *http.Request, rec store.Recording) {
 	f, err := s.original(r.Context(), rec.ID, rec.Ext)
 	if err != nil {
 		audioReadError(w, err)

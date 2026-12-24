@@ -498,7 +498,7 @@ func (s *server) derivedTotals(ctx context.Context) ([]derivedBand, error) {
 			switch {
 			case chapterRender.MatchString(n):
 				b.Chapter += info.Size()
-			case derivedAudio.MatchString(n) && strings.HasSuffix(n, ".webm"):
+			case publicCopyName.MatchString(n) || derivedAudio.MatchString(n) && strings.HasSuffix(n, ".webm"): // listening and public copies
 				b.Proxy += info.Size()
 			case derivedAudio.MatchString(n):
 				b.Peaks += info.Size()

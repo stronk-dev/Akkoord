@@ -177,6 +177,9 @@ func traceFiles(ctx context.Context, db *sql.DB, findings map[string]*fileFindin
 			if proxy != "" {
 				attach(prefix+"proxy."+proxy, "proxy")
 			}
+			if ext != "" {
+				attach(prefix+"pub."+ext, "public")
+			}
 			if rate > 0 {
 				for _, n := range peakLevels {
 					attach(prefix+"peaks."+strconv.Itoa(n), "peaks")

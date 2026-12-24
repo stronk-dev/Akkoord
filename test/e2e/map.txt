@@ -2923,3 +2923,7 @@ web/src/app/lineupedit.ts        dagbezetting
 web/src/app/practice.ts          dagbezetting
 web/src/app/tiers.ts             dagbezetting
 web/src/app/planner.ts           dagbezetting
+
+# W83: the public copy of recordings (every outward audio route)
+internal/server/pubcopy.go       publicrelease signedout buiten profile recordings muzikantpagina release lesbrief
+internal/server/takefiles.go     recordings bestanden jobs backups ownrec

@@ -469,6 +469,15 @@ func (s *server) hideCardReply(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+// cardPublicDownload: the public download of a card release, its public
+// copy without container tags (pubcopy.go).
+func (s *server) cardPublicDownload(w http.ResponseWriter, r *http.Request, c releaseCtx) {
+	f, err := s.publicCopy(r.Context(), s.cardPublic(personalSample{CardRecording: c.take}))
+	w.Header().Set("Content-Disposition", "attachment; filename=uitgave-"+strconv.FormatInt(c.x.ID, 10)+"."+c.take.Ext)
+	servePublicFile(w, r, f, err, c.take.Mime, time.Time{})
+}
+
+// cardDownload: the owner's own download, the original.
 func (s *server) cardDownload(w http.ResponseWriter, r *http.Request, c releaseCtx) {
 	f, err := s.cardOriginal(r.Context(), c.take)
 	if err != nil {
