@@ -305,7 +305,7 @@ try {
   { const ua = await A.ev('return navigator.userAgent');
     await A.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'en' }); await A.send('Page.reload', {}); await sleep(800);
     check(await A.until(`const b=document.getElementById('sRecBtn');return !!b&&!b.hidden&&b.getAttribute('aria-label')==='Sources of this song · 2 recordings'&&b.querySelector('.tkn')?.textContent==='2 recordings'&&/from 2 recordings\\)/.test(b.dataset.tip||'')`, 9000), 'W63: the Bronnen count in English, no Dutch opnames', await A.ev(`const b=document.getElementById('sRecBtn');return [b?.getAttribute('aria-label'),b?.textContent,b?.dataset.tip]`));
-    if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(300); await A.ev(`document.getElementById('sRecBtn')?.scrollIntoView({block:'center'})`); await A.shot(`${SHOTS}/w63-bronnen-en-${w}.png`) }
+    if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(300); await A.ev(`const p=document.getElementById('sPrepare');if(p)p.hidden=false;document.getElementById('sRecBtn')?.scrollIntoView({block:'center'})`); await sleep(150); await A.shot(`${SHOTS}/w63-bronnen-en-${w}.png`) }
     await A.send('Emulation.clearDeviceMetricsOverride', {});
     await A.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' }); await A.send('Page.reload', {}); await sleep(800);
     check(await A.until(`const b=document.getElementById('sRecBtn');return !!b&&!b.hidden&&b.textContent.includes('2 opnames')`, 9000), 'W63: back in Dutch'); }
