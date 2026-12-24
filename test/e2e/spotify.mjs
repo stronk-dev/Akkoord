@@ -352,6 +352,7 @@ try {
     await A.until(`return !!document.querySelector('[data-sp=unlink]')`, 8000);
     await A.click('[data-sp=unlink]');
     check(await A.until(`const d=[...document.querySelectorAll('dialog.dlg')].find(d=>d.textContent.includes('Spotify ontkoppelen?'));return !!d&&d.textContent.includes('blijven in Spotify staan')`), `${w}: unlink asks first`);
+    if (shots) { await sleep(250); await A.shot(`${shots}/e74-spotify-unlink-${w}.png`) }
     await A.ev(`[...document.querySelectorAll('dialog.dlg')].find(d=>d.textContent.includes('Spotify ontkoppelen?')).querySelector('.pri').click()`);
     check(await A.until(`return !!document.querySelector('[data-sp-state=none]')`, 6000), `${w}: unlinked, the card says Niet gekoppeld`);
     const after = await call(A, 'GET', '/api/spotify/playlist?kind=setlist&id=' + set.id);

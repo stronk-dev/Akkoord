@@ -108,7 +108,7 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
     const name = slotName(c);
     const at = (kind: string, html: string) => `<div class="bs-cell" data-col="${c}" data-cell="${kind}" data-name="${esc(name)}">${html}</div>`;
     const view = slotsOf(r.song).find(v => v.id === c)!;
-    if (view.state === 'linked') return at('linked', 'Gekoppeld');
+    if (view.state === 'linked') return at('linked', esc(uiText('uiOpnames.gekoppeld')));
     if (r.skip) return at('skip', '—');
     if (c === 'youtube') return at('off', `<span data-tip="${uiAttribute('uiLiedjes.youtubeZoekenKostDagbudgetZoek')}">${uiText('uiLiedjes.perLiedje')}</span>`);
     if (!chosen.has(c as BulkService)) return at('off', uiText('uiLiedjes.nietGezocht'));
