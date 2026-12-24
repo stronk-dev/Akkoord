@@ -21,8 +21,15 @@ export async function songAction(p, action) {
   if (own && await p.until(`return !!document.querySelector(${JSON.stringify(own)})?.checkVisibility()`, own === '#sRecBtn' || own === '#sPractice' ? 3000 : 600)) { await p.click(own); return }
   await songMenu(p);
   const target = '.pop [role=menuitem][data-a="'+action+'"]';
-  if (!await p.ev(`return !!document.querySelector(${JSON.stringify(target)})?.offsetWidth`))
+  if (!await p.ev(`return !!document.querySelector(${JSON.stringify(target)})?.offsetWidth`)) {
+    // songMenu may first have closed a phone's full-screen editor: the study row shows again, so ⋯ leaves it out.
+    if (own && await p.ev(`return !!document.querySelector(${JSON.stringify(own)})?.checkVisibility()`)) {
+      await p.ev(`document.querySelector('.pop [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      await p.until(`return !document.querySelector('.pop [role=menuitem]')`, 2000);
+      await p.click(own); return;
+    }
     throw Error('Missing song action: '+action);
+  }
   await p.click(target);
 }
 

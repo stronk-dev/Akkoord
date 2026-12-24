@@ -62,6 +62,7 @@ export function minDesk(w: TileIn): [number, number] {
 }
 /** Minimum rows of 64 px at 390. */
 export function minPhone(w: TileIn): number {
+  if (w.snug) return 2; // as tall as its content: the auto rows grow to it (Nu live, Leren voor's count and lines)
   if (w.fill === 'track') return 6;
   if (w.fill === 'checks') return 4;
   if (w.fill === 'faces' && w.bar) return 3;
