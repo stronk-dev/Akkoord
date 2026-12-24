@@ -544,7 +544,7 @@ try {
     }
     await A.ev(`document.documentElement.dataset.theme='light'`);
   }
-  check(await A.ev(`return document.getElementById('sLearnOf').textContent.trim()`)==='Op leerlijst…','W30: a song on nobody\'s leerlijst offers Op leerlijst… to a lid');
+  check(await A.ev(`return document.getElementById('sLearnOf').textContent.trim()`)==='Op leerlijst van…','W30: a song on nobody\'s leerlijst offers Op leerlijst van… to a lid');
   // W30: a drummer's row has no Oefen grepen; it waits in ⋯ under Meer (folded, one tap further).
   await B.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:['drums']})})`);
   await B.size(390,844); await B.go('/liedjes/'+id);
@@ -552,7 +552,8 @@ try {
   await studyRow(B,check,390,['sRecBtn','sPractice'],['sTrain']);
   await B.click('#vSongs .objmore');
   check(await B.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(b=>/^Meer/.test(b.innerText.trim()))`), 'W30: Oefen grepen folds under Meer for a drummer');
-  await B.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
+  await B.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await B.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await B.send('Emulation.clearDeviceMetricsOverride').catch(()=>{});
   await B.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:[]})})`);
   await A.size(1500,950);await sleep(250);

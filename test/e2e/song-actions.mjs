@@ -83,7 +83,9 @@ export async function studyRow(p,check,w,want,not=[]) {
     const page={sources:'sRecBtn',practice:'sPractice',train:'sTrain',learn:'sLearnOf',print:'sPrint',talk:'sTalk'};
     const visible=Object.entries(page).filter(([,id])=>document.getElementById(id)?.checkVisibility()).map(([a])=>a);
     return {acts,visible,twice:acts.filter(a=>visible.includes(a)),hiddenPrint:!document.getElementById('sPrint')?.checkVisibility()&&!acts.includes('print')}`);
-  await p.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
-  await p.until(`return !document.querySelector('.pop [role=menuitem]')?.offsetWidth`,2000);
+  await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  if(!await p.until(`return !document.querySelector('.pop [role=menuitem]')?.offsetWidth`,2000))
+    throw Error('The song menu did not close');
   check(!menu.twice.length&&!menu.hiddenPrint,`W30: ⋯ repeats no verb on the page and keeps the ones it hides at ${w}`,menu);
 }
