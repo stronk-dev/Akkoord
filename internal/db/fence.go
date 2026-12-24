@@ -42,7 +42,7 @@ var fenceFree = map[string]bool{
 // Columns a read stamps on a fenced table (UPDATE of only these passes).
 var fenceFreeColumns = map[string][]string{
 	"members": {"opened_at", "catchup_seen", "planner_seen_at", "drift_noticed_at"},
-	"notices": {"read_at"},
+	"notices": {"read_at", "path"}, // path: where the notice lands, stored at its first read (noticepath.go)
 }
 
 // fenceTargets lists every fenced table with the SQL that names its band
