@@ -143,7 +143,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
   `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`,
   `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`, `lid-upload`,
-  `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`, `lid-band-videos`
+  `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`, `lid-band-videos`, `lid-losse-opname-koppelen`
 
 **Flows.** *Actief lid* 2 (songs, recordings), *Invaller* 2–3 (the
 briefing, the leerlijst, the gig), *De regelaar* 2 (the first songs);

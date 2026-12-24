@@ -300,10 +300,12 @@ INSERT INTO recordings(id, workspace_id, day, part, event_id, uploaded_by, size,
 		t.Fatal(err)
 	}
 	s := &Store{DB: conn}
-	// The readers of this binary need the nights table; with no night_id
-	// set they read exactly the old addresses (atNightSQL), so "before" is
-	// read at 0263 with the backfilled night ids held aside.
-	if err := db.MigrateTo(ctx, conn, 263); err != nil {
+	// The readers of this binary need its whole schema (the nights table,
+	// later tables such as lesson_pupil_takes); with no night_id set they
+	// read exactly the old addresses (atNightSQL), so "before" is read with
+	// the backfilled night ids held aside. Every row predates 0263, so the
+	// later nights_writers migration changes none of them.
+	if err := db.Migrate(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(`CREATE TABLE keep_nights AS SELECT id, night_id FROM recordings; UPDATE recordings SET night_id = NULL`); err != nil {
