@@ -404,7 +404,13 @@ export function bindRemarks(h: RemarkHost) {
   h.box.addEventListener('scroll', () => { if (shown) place() }, { passive: true });
   $('stage').addEventListener('scroll', () => { if (shown) place() }, { passive: true });
   addEventListener('resize', () => { if (shown) place() });
-  onRemarks(() => { if (shown && shown.id !== 'draft' && !markBox(shown.root, shown.id) && !shown.at) close(); else if (shown) place() });
+  onRemarks(() => {
+    if (shown && shown.id !== 'draft' && !markBox(shown.root, shown.id) && !shown.at) { close(); return }
+    if (!shown) return;
+    // A redraw makes the written lines anew: the open one stays lit.
+    shown.root.querySelector(`.ak-rmn[data-remark="${shown.id}"]`)?.classList.add('lit');
+    place();
+  });
 }
 export const remarkOpen = () => !!shown;
 export const closeRemark = close;
