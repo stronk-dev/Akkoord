@@ -3,7 +3,7 @@
 
 /** One date as the start page sends it (startRegel). */
 export interface Regel {
-  slug: string; event: number; day: string; part: string; kind: string; state: string; start?: string; rev: number;
+  slug: string; band?: string; event: number; day: string; part: string; kind: string; state: string; start?: string; rev: number;
   n: number; names?: string[]; kan: number; maybe: number; niet: number;
   remind?: boolean; reminded?: boolean; confirm?: boolean;
 }

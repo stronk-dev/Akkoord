@@ -17,6 +17,7 @@ import (
 // date that everyone answered asks nothing and has no line.
 type startRegel struct {
 	Slug  string   `json:"slug"`
+	Band  string   `json:"band"`
 	Event int64    `json:"event"`
 	Day   string   `json:"day"`
 	Part  string   `json:"part"`
@@ -87,7 +88,7 @@ func (s *server) startRegelFor(r *http.Request, bands []store.MyBand, agenda []s
 		first := !slot[key]
 		slot[key] = true
 		a := k.Ready.Avail
-		row := startRegel{Slug: e.Slug, Event: e.ID, Day: e.Day, Part: e.Part, Kind: e.Kind, State: e.State, Start: e.Start,
+		row := startRegel{Slug: e.Slug, Band: e.Band, Event: e.ID, Day: e.Day, Part: e.Part, Kind: e.Kind, State: e.State, Start: e.Start,
 			N: len(k.Ready.Waiting), Names: k.Ready.Waiting, Kan: a.Kan, Maybe: a.Misschien, Niet: a.Niet}
 		open := e.State == "voorstel" || e.State == "optie"
 		switch {
