@@ -32,10 +32,10 @@ function keysOf(files: string[]): string[] {
   return [...out];
 }
 
-/** Each module's messages, in Dutch, never use the old word. */
+/** Each module's messages, in Dutch, never use the old word ({placeholders} are names, not words). */
 function noOldWord(files: string[], old: RegExp, min: number, extra: string[] = []) {
   const keys = [...new Set([...keysOf(files), ...extra])];
-  const bad = keys.filter(k => old.test(nl[k])).map(k => `${k}: ${nl[k]}`);
+  const bad = keys.filter(k => old.test(nl[k].replace(/\{\w+\}/g, ''))).map(k => `${k}: ${nl[k]}`);
   assert.deepEqual(bad, []);
   assert.ok(keys.length >= min, `the check reads the modules' messages (${keys.length})`);
 }
@@ -110,14 +110,21 @@ test('the glossary carries each decided word, and the screens use its translatio
     Voorwaarden: ['bill.card', 'booking.title', 'firstday.agreements'],
     Bandregels: ['bandset.rules'],
     'Mijn agenda': ['agenda.mine'],
-    Programma: ['runband.plan', 'firstday.programme'],
-    Klussen: ['uiBand.taken'],
-    'Mijn klussen': ['myCrew.title'],
+    Oefenruimte: ['venue.find', 'daypanel.room'],
+  };
+  // No glossary term for Programma (the server program in Beheer shares the
+  // Dutch word) or Klussen (an invaller's paid dates are klussen in Ik →
+  // Invalwerk, translated as jobs): their screens are checked by key.
+  const own: Record<string, Record<string, string>> = {
+    'runband.plan': { en: 'Programme', de: 'Programm', fr: 'Programme' },
+    'firstday.programme': { en: 'Programme', de: 'Programm', fr: 'Programme' },
+    'uiBand.taken': { en: 'Tasks', de: 'Aufgaben', fr: 'Tâches' },
+    'myCrew.title': { en: 'My tasks', de: 'Meine Aufgaben', fr: 'Mes tâches' },
   };
   for (const l of ['en', 'de', 'fr']) {
     const g = glossary(l), c = cat(l);
+    for (const [k, by] of Object.entries(own)) assert.equal(c[k], by[l], `${l} ${k}`);
     assert.ok(!('Repetitieplan' in g), `${l}: the glossary names no Repetitieplan`);
-    assert.ok(g.Oefenruimte, `${l}: the glossary names Oefenruimte`);
     for (const [term, keys] of Object.entries(uses)) {
       assert.ok(g[term], `${l}: the glossary names ${term}`);
       for (const k of keys) assert.ok(c[k].toLowerCase().includes(g[term].toLowerCase()), `${l} ${k} uses ${g[term]}: ${c[k]}`);

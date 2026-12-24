@@ -280,7 +280,7 @@ try {
   check(await A.ev(`const a=document.querySelector('#ovWait a');return /^(\\d+ dingen wachten op je|1 ding wacht op je|Niets dat op je wacht) · Vandaag ›$/.test(a.textContent.trim())&&a.getAttribute('href').endsWith('/vandaag')`), 'one line to Vandaag with its count', await A.ev(`return document.querySelector('#ovWait')?.textContent`));
   check(await A.ev(`return !document.querySelector('#ikOverview .tlist,#ikOverview .trow') &&
     document.querySelectorAll('#ikOverview #ikCrew[aria-haspopup=dialog]').length===1 &&
-    document.querySelector('#ikCrew b')?.textContent==='Mijn taken'`), 'one row opens gig tasks without copying the Vandaag task list');
+    document.querySelector('#ikCrew b')?.textContent==='Mijn klussen'`), 'one row opens gig tasks without copying the Vandaag task list');
   check(await A.ev(`return document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight&&document.getElementById('ovAccount').getBoundingClientRect().bottom<=innerHeight`), '1440: the bands and the account above the fold');
   check(await fits(A), '1440: Overzicht fits');
   await shot(A, 'overzicht-1440');
@@ -353,7 +353,7 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#ikSetTabs a')].every(a=>a.offsetWidth>0&&a.getBoundingClientRect().right<=innerWidth)&&document.getElementById('ikBack').offsetWidth>0&&![...document.querySelectorAll('.sgback')].some(b=>b.offsetWidth)`), '360: the four tabs fit, one way back');
   await A.size(1440, 900); await A.go('/b/de-wolven/ik');
   check(await A.until(`return document.getElementById('ikTabs').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!document.getElementById('ikBack').offsetWidth`), '1440: the tabs stay, no list or back row');
-  // Invalwerk (E92) at 1440: Bram is an invaller in Koperkapel without jobs yet. A row beside Mijn taken
+  // Invalwerk (E92) at 1440: Bram is an invaller in Koperkapel without jobs yet. A row beside Mijn klussen
   // (bands, card and account stay one row of tiles), which opens the empty page with Klus toevoegen.
   check(await A.until(`const d=document.getElementById('ovDeps');return d?.offsetWidth>0&&d.closest('.ovActions')&&d.textContent.includes('Invalwerk')&&d.textContent.includes('je klussen als invaller, alleen van jou')`), '1440: the Invalwerk row beside Mijn taken',
     await A.ev(`return document.getElementById('ovDeps')?.textContent`));

@@ -284,7 +284,7 @@ try {
   await I.click('#prHelpLink');
   await I.until(`return !!document.getElementById('prText-helpen')`);
   const helpText = await I.ev(`return document.getElementById('prText-helpen').value`);
-  check(/Help je mee op Buurtfeest Oosterpark van .+\? Zet je naam bij een taak: http/.test(helpText), 'the group text with the link', helpText);
+  check(/Help je mee op Buurtfeest Oosterpark van .+\? Zet je naam bij een klus: http/.test(helpText), 'the group text with the link', helpText);
   const helpen = new URL(helpText.match(/https?:\/\/\S+/)[0]).pathname;
   await I.ev(`Object.defineProperty(navigator,'share',{value:undefined,configurable:true});Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>window.copied=t},configurable:true})`);
   await I.click('#prOpenText');

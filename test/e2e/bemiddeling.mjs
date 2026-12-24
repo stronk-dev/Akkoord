@@ -233,7 +233,7 @@ try {
   check(await K.ev(`return document.querySelector('#afAgreement .afcard').textContent.includes('Iets om op te dansen')`), 'the organiser’s wishes are on the gig');
   const kraw = await K.ev(`const r=await fetch('/api/band/bemiddeling/${kp[0].mediated}/card');return r.text()`);
   check(!/"fee":15000/.test(kraw) && /"fee_hidden":true/.test(kraw) && /"fee":40000/.test(kraw), 'Kees: the server sends no other line\'s amount', kraw.slice(0, 300));
-  await both(K, 'card', '#afAgreement .afcard', 'Afspraken van de avond');
+  await both(K, 'card', '#afAgreement .afcard', 'Voorwaarden van de avond');
   await K.ev(`document.querySelector('#afAgreement .afline.mine [data-confirm]').click()`);
   check(await K.until(`return !!document.querySelector('#afAgreement .afline.mine .ok')`), 'Kees: the band\'s line Bevestigd');
   check(!((await call(K, 'GET', '/api/me/start')).j?.todo ?? []).some(t => t.kind === 'regel'), 'confirmed: Bevestig jullie regel leaves Vandaag');

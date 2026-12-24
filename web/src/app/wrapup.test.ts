@@ -16,9 +16,9 @@ test('a rehearsal says what came out, without ticks or a werklijst chore', () =>
 
 test('open agenda points are carried, not ticked', () => {
   const r = night({ kind: 'repetitie', agenda_open: 2 });
-  assert.deepEqual(lines(r), [['notities', '2 agendapunten open']]);
-  assert.deepEqual(lines(r, { carried: 2, nextDay: 'di 24 dec' }), [['notities', '2 agendapunten mee naar di 24 dec']]);
-  assert.deepEqual(lines(night({ kind: 'repetitie', agenda_open: 0 }), { carried: 1, nextDay: 'di 24 dec' }), [['notities', '1 agendapunt mee naar di 24 dec']]);
+  assert.deepEqual(lines(r), [['notities', '2 programmapunten open']]);
+  assert.deepEqual(lines(r, { carried: 2, nextDay: 'di 24 dec' }), [['notities', '2 programmapunten mee naar di 24 dec']]);
+  assert.deepEqual(lines(night({ kind: 'repetitie', agenda_open: 0 }), { carried: 1, nextDay: 'di 24 dec' }), [['notities', '1 programmapunt mee naar di 24 dec']]);
 });
 
 test('rehearsal costs show only when someone entered them', () => {

@@ -31,15 +31,15 @@ async function overview(p, state) {
   for(const [w,h] of [[1440,900],[390,844]]){
     await p.size(w,h);
     const fit=await p.ev(`const b=document.querySelector('#ikCrew');b.scrollIntoView({block:'center'});
-      const r=b.getBoundingClientRect();return b.offsetWidth&&b.innerText.includes('Mijn taken')&&
+      const r=b.getBoundingClientRect();return b.offsetWidth&&b.innerText.includes('Mijn klussen')&&
         b.innerText.includes('${state==='empty'?'Bij optredens':'Bevestigd · 1'}')&&
         b.scrollWidth<=b.clientWidth+1&&r.height>=44&&r.right<=innerWidth&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`);
-    check(fit, `${w}: Mijn taken is a reachable row (${state})`);
+    check(fit, `${w}: Mijn klussen is a reachable row (${state})`);
     if(shots)await p.shot(`${shots}/crew-row-${state}-${w}.png`);
     await p.click('#ikCrew');
-    check(await p.until(`return document.querySelector('#crewBody')?.innerText.includes('${state==='empty'?'Je hebt op dit moment geen taken.':'Daan bij de bar'}')`),w+': personal task board '+state);
+    check(await p.until(`return document.querySelector('#crewBody')?.innerText.includes('${state==='empty'?'Je hebt op dit moment geen klussen.':'Daan bij de bar'}')`),w+': personal task board '+state);
     await press(p,'close');
-    check(await p.until(`return document.activeElement?.id==='ikCrew'`),w+': focus back on Mijn taken');
+    check(await p.until(`return document.activeElement?.id==='ikCrew'`),w+': focus back on Mijn klussen');
   }
 }
 try {
@@ -110,7 +110,7 @@ try {
   await g.go('/vandaag');
   check(await g.until(`const a=document.querySelector('#vToday.active a[data-kind=crew]');return !!a?.offsetWidth&&a.innerText.includes('Geluid')&&a.href.endsWith('/ik?crew=${id}')`),'Vandaag names the confirmed role and points to its task');
   await g.click('#vToday.active a[data-kind=crew]');
-  check(await g.until(`return location.pathname.endsWith('/ik')&&document.querySelector('#ikCrew')&&document.activeElement?.dataset.crewJob==='${id}'`),'Te doen focuses the selected assignment in Mijn taken');
+  check(await g.until(`return location.pathname.endsWith('/ik')&&document.querySelector('#ikCrew')&&document.activeElement?.dataset.crewJob==='${id}'`),'Te doen focuses the selected assignment in Mijn klussen');
   await wait(g,'.crewBrief');
   const handover=await g.text('#crewDialog');
   check(handover.includes('Daan bij de bar') && handover.includes('17:45') && !handover.includes('Andere persoon') && !handover.includes('05990000'),'confirmed helper sees selected contact and times only',handover);
@@ -136,7 +136,7 @@ try {
   // Removing a helper asks in the app's own dialog (K14), never the browser's confirm.
   await h.ev("window.confirm=()=>{throw new Error('native confirm')}");
   await press(h,'remove');
-  check(await h.until("const t=document.querySelector('dialog.dlg[open]:not(#crewDialog)')?.textContent||'';return t.includes('van de taak halen?')&&t.includes('toegang')"),'removing a helper asks in the app dialog and says access ends');
+  check(await h.until("const t=document.querySelector('dialog.dlg[open]:not(#crewDialog)')?.textContent||'';return t.includes('van de klus halen?')&&t.includes('toegang')"),'removing a helper asks in the app dialog and says access ends');
   await h.ev("document.querySelector('dialog.dlg[open]:not(#crewDialog) .pri').click()");
   check(await h.until("return document.getElementById('crewMessage')?.textContent.includes('weer open')"),'host can reopen the task');
   await g.send('Page.bringToFront');

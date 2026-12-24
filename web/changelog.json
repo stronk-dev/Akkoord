@@ -1,12 +1,22 @@
 [
   {
+    "id": "2026-12-24-een-woord-per-ding",
+    "date": "2026-12-24",
+    "title": "Agenda en Band: één woord per ding",
+    "items": [
+      "Een afspraak is één datum. Wat de band met een organisator of een andere band vastlegt, heet nu Voorwaarden; waar de leden over stemmen, heet Bandregels.",
+      "Ik → Agenda heet Mijn agenda. Wat jullie op een repetitie doen, is het Programma (was Repetitieplan), en de zaal die jullie huren de Oefenruimte.",
+      "Wat een helper bij een optreden doet, is een klus: Klussen bij het optreden en Mijn klussen in Ik."
+    ]
+  },
+  {
     "id": "2026-12-24-vraag-tot-optreden",
     "date": "2026-12-24",
     "title": "Een vraag via de bandpagina wordt een optreden",
     "items": [
-      "Stelt iemand jullie een vraag via de bandpagina, dan kan een lid bij die vraag in Algemeen antwoorden en er met één tik een optreden van maken. Het optreden staat als voorstel in de agenda, met de vraagsteller al ingevuld als organisator bij de afspraken.",
-      "Wie de vraag stelde, krijgt een code en ziet daarmee jullie antwoord, het optreden en, zodra je een code voor de afspraken maakt, de afspraken om te bevestigen.",
-      "Zijn jullie gekozen voor een bemiddelde avond, dan zet je onder de afspraken met één vinkje jullie podiumplan op de pagina van de organisator, en eventueel je telefoonnummer voor de dag zelf."
+      "Stelt iemand jullie een vraag via de bandpagina, dan kan een lid bij die vraag in Algemeen antwoorden en er met één tik een optreden van maken. Het optreden staat als voorstel in de agenda, met de vraagsteller al ingevuld als organisator bij de voorwaarden.",
+      "Wie de vraag stelde, krijgt een code en ziet daarmee jullie antwoord, het optreden en, zodra je een code voor de voorwaarden maakt, de voorwaarden om te bevestigen.",
+      "Zijn jullie gekozen voor een bemiddelde avond, dan zet je onder de voorwaarden met één vinkje jullie podiumplan op de pagina van de organisator, en eventueel je telefoonnummer voor de dag zelf."
     ]
   },
   {

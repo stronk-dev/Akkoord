@@ -60,7 +60,7 @@ func crewRoleName(role string) string {
 	if n, ok := crewRoleNames[role]; ok {
 		return n
 	}
-	return "Taak"
+	return "Klus"
 }
 
 // crewRole: the task's name in the page's language.

@@ -81,7 +81,7 @@ const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ik
 const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), wiebetaaldwat: () => t('ik.tabWbw'), opnames: () => t('ov.own'), invalwerk: () => t('dep.title'), aantekeningen: () => t('keptNotes.title') };
 let tab: Pane = 'overzicht';
 /** The Ik tabs as the avatar menu names them (the same words and icons as #ikTabs). */
-const TAB_LABEL: Partial<Record<Pane, () => string>> = { agenda: () => t('rail.agenda'), wiebetaaldwat: () => t('ik.tabWbw'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), opnames: () => t('ov.own'), invalwerk: () => t('dep.title'), aantekeningen: () => t('keptNotes.title') };
+const TAB_LABEL: Partial<Record<Pane, () => string>> = { agenda: () => t('agenda.mine'), wiebetaaldwat: () => t('ik.tabWbw'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), opnames: () => t('ov.own'), invalwerk: () => t('dep.title'), aantekeningen: () => t('keptNotes.title') };
 const TAB_ICON: Partial<Record<Pane, string>> = { agenda: 'calendar', wiebetaaldwat: 'euro', muzikantkaart: 'note', uitnodigen: 'users', opnames: 'mic', invalwerk: 'card', aantekeningen: 'pencil' };
 /** The own jobs (W27, S97 §1 row 11): Mijn opnames, Invalwerk and Eigen aantekeningen get a desk tab and an
  *  avatar row once the person has any, as the overview says (overzicht.go: own, deps, notes_kept). */
@@ -198,7 +198,7 @@ function ikList(o?: Overzicht): string {
   const card: SecRow = { tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' };
   const invite: SecRow = { tab: 'uitnodigen', href: '/ik/uitnodigen', icon: 'users', name: t('ik.tabInvite'), sum: '' };
   const rows: SecRow[] = none && !app.me.home ? [] : [
-    { tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('rail.agenda'), sum: agendaSum?.who === app.me.id ? agendaSum.text : '' },
+    { tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('agenda.mine'), sum: agendaSum?.who === app.me.id ? agendaSum.text : '' },
     { tab: 'wiebetaaldwat', href: '/ik/geld', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
     card, invite,
   ];

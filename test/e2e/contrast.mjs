@@ -60,7 +60,7 @@ async function run() {
     ['Band', '/band', `return document.querySelector('.view.active')?.innerText.trim().length>20`],
     ['Band → Leden', '/band/leden', `return document.querySelector('.view.active')?.innerText.trim().length>20`],
     ['Bandpagina', '/band/bandpagina', `return document.querySelector('.view.active')?.innerText.trim().length>20`],
-    ['Ik → Agenda', '/ik/agenda', `return document.querySelector('.view.active')?.innerText.trim().length>20`],
+    ['Ik → Mijn agenda', '/ik/agenda', `return document.querySelector('.view.active')?.innerText.trim().length>20`],
     ['Muzikantkaart', '/ik/muzikantkaart', `return document.querySelector('.view.active')?.innerText.trim().length>20`],
     ['Scene → Spelen', '/scene/spelen', `return document.querySelector('.view.active')?.innerText.trim().length>20`],
     ['Prikbord', '/scene/prikbord', `return document.querySelector('.view.active')?.innerText.trim().length>20`],

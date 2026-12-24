@@ -212,7 +212,7 @@ try {
     check(await a.until(`const c=document.querySelector('#vAfspraak.active #rnCheck:not([hidden])');return c&&document.querySelector('#vAfspraak #rSum')&&!c.querySelector('[data-wrap=notities],[data-check-carry]')`),width+': an empty agenda adds nothing');
     await b.ev(`const r=await fetch('${url}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({rev:${agenda.rev},items:${JSON.stringify(items)}})});if(!r.ok)throw Error(await r.text())`);
     const button='#vAfspraak.active #rnCheck [data-check-carry]';
-    const label=width===390?'1 agendapunt open':'2 agendapunten open';
+    const label=width===390?'1 programmapunt open':'2 programmapunten open';
     check(await a.until(`const b=document.querySelector('${button}');return b&&b.offsetWidth&&b.closest('li').textContent.includes('${label}')&&b.textContent.includes('Naar volgende repetitie')`),width+': count only the live open agenda items');
     if(width===390) check(await a.ev(`const b=document.querySelector('${button}'),t=b.closest('li').querySelector(':scope > span');return b.offsetHeight>=44&&t.offsetHeight<30&&t.getBoundingClientRect().bottom<=b.getBoundingClientRect().top`),'phone: agenda count fits one line above a full tap target');
     await shot(a,width,'agenda-carry','#vAfspraak #rnCheck');

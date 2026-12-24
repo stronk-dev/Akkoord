@@ -354,7 +354,7 @@ function drawSent(root: HTMLElement, code: string, pending=false, title=uiText('
   root.querySelector('[data-q=status]')!.addEventListener('click', () => drawStatus(root, code));
 }
 
-const STEPS: [string, string][] = uiTable(() => ([['nieuw', uiText('chart.received')], ['gebeld', 'In behandeling'], ['voorstel', uiText('firstday.proposal')], ['afspraken', uiText('search.events')], ['rond', 'Rond']]));
+const STEPS: [string, string][] = uiTable(() => ([['nieuw', uiText('chart.received')], ['gebeld', 'In behandeling'], ['voorstel', uiText('firstday.proposal')], ['afspraken', uiText('bill.card')], ['rond', 'Rond']]));
 
 function claimForm(root:HTMLElement, back=()=>void drawForm(root)) {
   root.innerHTML=`<section><h2>${uiText('uiAgenda.aanvragenOvernemen')}</h2>
