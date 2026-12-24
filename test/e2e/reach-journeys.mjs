@@ -218,7 +218,21 @@ export const JOURNEYS = c => {
     trigger: { ...openSet, steps:[startStage, ...steps] }
   });
   // The lease belongs to the page that leads (its client id): its own pagehide path stops it, as leaving the page does.
-  const stopLeading = p => p.ev(`dispatchEvent(new Event('pagehide'))`).then(() => new Promise(r => setTimeout(r, 300))).catch(()=>{});
+  // Stop leading through Samen's own menu (Stoppen): the run's page keeps its client id across the
+  // next run's in-app navigation, so a lease left behind reads as "Jij leidt" and Samen leiden is gone.
+  // pagehide (stop with keepalive) is the fallback when the menu is not there.
+  const stopLeading = async p => {
+    try {
+      if (await p.ev(`return document.getElementById('samen')?.dataset.mode==='lead'`)) {
+        await p.ev(`document.getElementById('samen').click()`);
+        await p.until(`return [...document.querySelectorAll('.pop [role=menuitem],.pop button')].some(b=>/^Stoppen/.test(b.textContent.trim()))`, 3000);
+        await p.ev(`[...document.querySelectorAll('.pop [role=menuitem],.pop button')].find(b=>/^Stoppen/.test(b.textContent.trim()))?.click()`);
+        await p.until(`return document.getElementById('samen')?.dataset.mode!=='lead'`, 5000);
+      }
+      if (await p.ev(`return document.getElementById('samen')?.dataset.mode==='lead'`)) await p.ev(`dispatchEvent(new Event('pagehide'))`);
+      await new Promise(r => setTimeout(r, 300));
+    } catch {}
+  };
   const leadSection = [startStage, {...stageMenu, pre:true}, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6)];
   const openSet = { kind: 'the open setlist before the first song', path: `/setlijsten/${c.demo.set}` };
   const J = (id, persona, freq, device, title, o) => {

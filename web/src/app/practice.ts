@@ -48,6 +48,9 @@ type PracticeDate = {error:'missing'|'retry'} | {
 let dated:PracticeDate|undefined, practiceSeq=0;
 async function loadDate(q:URLSearchParams):Promise<PracticeDate|undefined> {
   if(!q.has('event') || !q.has('voor') || q.has('bron') || q.has('wissel') || q.has('item'))return;
+  // A leerlijst link (Leren voor dit optreden, #prLearnG) opens the member's leerlijst when they have one;
+  // without one it opens the date's parts like the date page's Oefenen.
+  if(location.hash==='#prLearnG' && data.work.some(w=>w.learn))return;
   const event=Number(q.get('event')), set=Number(/^setlist:(\d+)$/.exec(q.get('voor')!)?.[1]);
   if(!Number.isSafeInteger(event)||event<=0||!Number.isSafeInteger(set)||set<=0||!full())return {error:'missing'};
   const [day,roles]=await Promise.all([
