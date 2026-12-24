@@ -126,7 +126,7 @@ func (e *exporter) history(rec int64) ([]recEdit, error) {
 // rest reads everything after the assets: it refers to songs, recordings,
 // photos, events and people by their bundle ids.
 func (e *exporter) rest() error {
-	for _, step := range []func() error{e.tags, e.availability, e.agreements, e.refs, e.roles, e.played, e.gear, e.comments, e.ratings, e.nights, e.shares, e.settings} {
+	for _, step := range []func() error{e.tags, e.reserve, e.availability, e.agreements, e.refs, e.roles, e.played, e.gear, e.comments, e.ratings, e.nights, e.shares, e.settings} {
 		if err := step(); err != nil {
 			return err
 		}
@@ -148,6 +148,27 @@ func (e *exporter) tags() error {
 		}
 		if s := byID[e.songs[id]]; s != nil {
 			s.Tags = append(s.Tags, x)
+		}
+		return nil
+	}, e.ws)
+}
+
+// reserve: the band's Achter de hand list (W74), on each root it marks.
+func (e *exporter) reserve() error {
+	byID := map[int64]*song{}
+	for i := range e.m.Songs {
+		byID[e.m.Songs[i].ID] = &e.m.Songs[i]
+	}
+	return e.query(`SELECT r.song_id, coalesce(r.member_id, 0), r.created_at FROM band_reserve r JOIN songs s ON s.id = r.song_id
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL ORDER BY r.song_id`, func(r *sql.Rows) error {
+		var id, by int64
+		var x reserveMark
+		if err := r.Scan(&id, &by, &x.At); err != nil {
+			return err
+		}
+		x.By = e.people[by]
+		if s := byID[e.songs[id]]; s != nil {
+			s.Reserve = &x
 		}
 		return nil
 	}, e.ws)

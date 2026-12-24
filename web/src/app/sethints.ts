@@ -56,9 +56,10 @@ export interface Candidate { id: number; title: string; status: string; duration
  * not on the set yet, longest-unplayed first (never played before all), each
  * added while it still fits (60 s slack). Stops once within a minute.
  */
-export function fillTo(cands: Candidate[], onSet: Set<number>, need: number): Candidate[] {
+export function fillTo(cands: Candidate[], onSet: Set<number>, need: number, prefer: Set<number> = new Set()): Candidate[] {
+  // The band's Achter de hand songs for the evening come first (W74); then the longest not played.
   const pool = cands.filter(c => c.status === 'klaar' && c.duration > 0 && !onSet.has(c.id))
-    .sort((a, b) => (a.last ?? '').localeCompare(b.last ?? '') || a.title.localeCompare(b.title, locale()));
+    .sort((a, b) => +prefer.has(b.id) - +prefer.has(a.id) || (a.last ?? '').localeCompare(b.last ?? '') || a.title.localeCompare(b.title, locale()));
   const out: Candidate[] = [];
   let left = need;
   for (const c of pool) {

@@ -38,6 +38,7 @@ import { pickFiles, shotButton, albumHtml, mountAlbums } from './media.ts';
 import { mountPad } from './kladblok.ts';
 import { nightKey } from './mediapure.ts';
 import { eventPath } from './destinations.ts';
+import { evening, type ReserveMark, type SetReserve } from './reserve.ts';
 import { objectHead, dropObjectHead } from './objectpage.ts';
 import { onLive } from './live.ts';
 import { bandSongs } from './played.ts';
@@ -489,17 +490,22 @@ async function drawSet(el: HTMLElement, e: Ev) {
   }
   const who = owner();
   el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || tr('agenda.setlist'))}</h3><p class="small">${tr('common.loading')}</p>`;
-  const [r, songs] = await Promise.all([api<{ items: { song?: number; version?: number; break?: boolean }[]; version_names?: Record<number, string> }>('GET', `/api/setlists/${e.setlist}`, undefined, true), bandSongs()]);
+  const [r, songs, rl] = await Promise.all([api<{ items: { song?: number; version?: number; break?: boolean }[]; version_names?: Record<number, string>; reserve?: SetReserve }>('GET', `/api/setlists/${e.setlist}`, undefined, true), bandSongs(),
+    api<{ songs: ReserveMark[] }>('GET', '/api/setlists/reserve', undefined, true)]);
   if (!el.isConnected || owner() !== who) return;
   const titles = new Map(songs.map(s => [s.id, s.title]));
   const items = r.ok ? r.j.items.filter(i => i.song) : [];
+  // Achter de hand (W74): what the band keeps ready for this evening, one line under the set (R2 knows on Tuesday what may come up).
+  const byId = new Map(songs.map(s => [s.id, s]));
+  const extra = r.ok && rl.ok ? evening(rl.j.songs ?? [], r.j, id => byId.get(id), (a, b) => a.localeCompare(b, locale())) : [];
+  const reserveLine = extra.length ? `<p class="small afreserve"><a href="/setlijsten/${e.setlist}?event=${e.id}#lReserve">${tr('reserve.onDate')}</a> ${esc(extra.slice(0, 4).map(x => titles.get(x.song) || '').join(', '))}${extra.length > 4 ? ' ' + esc(tr('reserve.onDateMore', { n: extra.length - 4 })) : ''}</p>` : '';
   const names = r.ok ? r.j.version_names : undefined;
   el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || tr('agenda.setlist'))} <span class="small">${tn('firstday.song', items.length)}</span></h3>
     ${items.length ? `<ol class="afset">${items.slice(0, 30).map(i => {
       const song = i.song!, version = names?.[i.version || song];
       const label = [titles.get(song) || tr('firstday.song'), version].filter(Boolean).join(' · ');
       return `<li><a href="${esc(setSongPath(song, i.version, e.setlist, e.id))}">${esc(label)}</a></li>`;
-    }).join('')}</ol>${items.length > 30 ? `<p class="small afmore">${esc(tr('learn.gigMore', { n: items.length - 30 }))}</p>` : ''}` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}
+    }).join('')}</ol>${items.length > 30 ? `<p class="small afmore">${esc(tr('learn.gigMore', { n: items.length - 30 }))}</p>` : ''}` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}${reserveLine}
     <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} ${tr('firstday.openSet')}</a><a class="btn sm" href="${esc(setPracticePath(e.setlist, e.id))}">${icon('flag')} ${tr('rail.oefenen')}</a>${pickSetButton(e)}</div>
     ${e.kind === 'optreden' ? '<div class="afroles"></div>' : ''}
     ${learnFromGigShown(e) ? '<div id="afLearn" class="aflearnbox" hidden></div>' : ''}`;

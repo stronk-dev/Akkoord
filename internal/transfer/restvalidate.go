@@ -45,6 +45,9 @@ func (m manifest) validateRest(add func(int64) error, people map[int64]bool, son
 			}
 			seen[t.Name] = true
 		}
+		if r := s.Reserve; r != nil && (r.At <= 0 || s.VersionOf != 0 || !who(r.By)) {
+			return fmt.Errorf("song %d: invalid reserve mark", s.ID)
+		}
 	}
 	ser := map[int64]bool{}
 	for _, s := range m.Series {
