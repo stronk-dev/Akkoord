@@ -2808,3 +2808,8 @@ web/src/app/recordings.ts       opmerking
 
 # One audio transport (S94): the helper every caller script imports.
 test/e2e/onetransport.mjs        lesbrief muzikantpagina profile recordings overleg
+
+# W23: Vandaag's regelaar lines and Komend's gaps as taps.
+internal/server/startregel.go            vandaag reach
+web/src/app/regelpure.ts                 vandaag reach
+web/src/app/setpick.ts                   afspraak setlists
