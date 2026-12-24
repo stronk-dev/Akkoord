@@ -124,7 +124,7 @@ function drawOver(body: HTMLElement, a: About) {
       <ul class="ovlist">
         <li>${uiText('uiLanding.deBandgenootDieDeEerste')}</li>
         ${a.contributors.length ? `<li>${uiText('uiLanding.gemaaktDoor')} ${esc(a.contributors.join(', '))}.</li>` : ''}
-        <li>Go, SQLite (via modernc.org) en esbuild, en de andere software op de <a href="/licenties" target="_blank" rel="noopener">licentielijst</a>.</li>
+        <li>${uiText('uiLanding.builtWith', { list: `<a href="/licenties" target="_blank" rel="noopener">${esc(uiText('uiLanding.licenceList'))}</a>` })}</li>
         <li>${uiText('uiLanding.deLettertypesArchivoEnInter')}</li>
         ${a.catalog ? `<li>${uiText('uiLanding.deAkkoordencatalogusLmdChordsVan')}</li>` : ''}
         <li>${uiText('uiLanding.lrclibVoorSongtekstenMusicBrainzITunes')}</li>

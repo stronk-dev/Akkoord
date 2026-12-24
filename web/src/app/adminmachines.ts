@@ -1139,7 +1139,7 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
         clearInterval(timer);
         linked=m.id;
         const t=offerText(m.offers||{});
-        wait.innerHTML=`${icon('check')} <span><b>${esc(n)} is gekoppeld</b>${t.host?' · '+esc(t.host):''} · ${esc(t.make)} · ${esc(t.pools)}</span>`;
+        wait.innerHTML=`${icon('check')} <span><b>${esc(uiText('adminMsg.machineLinked', { name: n }))}</b>${t.host?' · '+esc(t.host):''} · ${esc(t.make)} · ${esc(t.pools)}</span>`;
         wait.dataset.linked='';
         close.textContent=`${uiText('uiLiedjes.naar')} ${n}`;
         close.dataset.goto=m.id;

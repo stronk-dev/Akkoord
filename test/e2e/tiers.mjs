@@ -56,6 +56,7 @@ async function invite(A, approver, P, tier, name) {
   await P.send('Page.bringToFront');
   await P.go(link);
   await P.until(`return !document.querySelector('#inbName').hidden`);
+  const ban = await P.ev(`return document.getElementById('inbT').textContent`);
   await P.type('#inbName', name); await P.age16(); await P.click('#inbA .pri');
   const pin = await P.until(`return document.querySelector('#inbT .plate')?.textContent`);
   await approver.send('Page.bringToFront');
@@ -64,7 +65,7 @@ async function invite(A, approver, P, tier, name) {
   await approver.ev(`[...document.querySelectorAll('#requests .grant')].find(g=>g.querySelector('.plate')?.textContent===${JSON.stringify(pin)}).querySelector('[data-allow]').click()`);
   await P.send('Page.bringToFront');
   await P.until(`return document.getElementById('who')?.textContent.includes(${JSON.stringify(name)})`, 9000);
-  return { txt, grant };
+  return { txt, grant, ban };
 }
 
 const agreement = 'Iedereen geeft toestemming voor het delen van een opname. <stemmen>';
@@ -154,6 +155,8 @@ try {
   const g = await invite(A, A, G, 'aanhang', 'Groupie');
   check(/als <b>aanhang<\/b>|als aanhang/i.test(g.txt), 'invite aanhang: the link says what it grants', g.txt);
   check(/wil erbij als aanhang/.test(g.grant), 'invite aanhang: the request names the tier', g.grant);
+  // C16: aanhang is the inner circle; the invite says who that is, never "fan".
+  check(/kring rond de band: partners, familie en goede vrienden/.test(g.ban) && !/\bfans?\b/i.test(g.ban), 'invite aanhang: the banner explains aanhang as the inner circle', g.ban);
   check(await tierOf(G) === 'aanhang', 'invite aanhang: in at once, as aanhang');
   check(await G.ev(`return !document.querySelector('#jdAgreement')`),'no band rules on a supporter welcome');
 
@@ -270,7 +273,8 @@ try {
   }
 
   // ---- a second lid: a one-lid band lets the lid decide alone ----
-  await invite(A, A, B, 'lid', 'Bas');
+  const bas = await invite(A, A, B, 'lid', 'Bas');
+  check(!bas.ban.includes('kring rond de band'), 'invite lid: no aanhang line', bas.ban);
   check(await tierOf(B) === 'lid', 'invite lid in a one-lid band: in at once');
 
   await welcome(B,'lid',1440);

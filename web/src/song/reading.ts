@@ -7,9 +7,12 @@ import { inkIdentity } from './layout.ts';
 import { kantsOn, rowOf, sameHead, type Section, type Line } from './parse.ts';
 
 export type ReadingMode = 'auto' | 'chords' | 'lyrics' | 'roman' | 'nashville';
+/** A catalogue key with its values, translated where it is shown; or text
+ *  that reads the same in every language (an instrument's pitch, Nashville). */
+export type ReadingNote = { key: string; vars?: Record<string, string> } | { text: string };
 export interface Reading {
   key: string;
-  note: string;
+  note: ReadingNote;
   notation?: Partial<Notation>;
   lyrics?: boolean;
 }
@@ -20,19 +23,19 @@ export function sheetReading(mode: ReadingMode, inst: Inst | undefined, sourceKe
   const shift = t + capo;
   const concert = shift ? transposeKey(sourceKey, shift) : sourceKey;
   if (mode === 'lyrics' || mode === 'auto' && inst?.family === 'vocals')
-    return { key: concert, note: 'Alleen tekst', lyrics: true };
+    return { key: concert, note: { key: 'set.readingLyrics' }, lyrics: true };
   if (mode === 'roman' || mode === 'nashville') {
     const key = parseChord(sourceKey.trim());
     if (key && key.bass === null && /^(m|mi|min|maj|M|-)?$/.test(key.quality)) {
-      return { key: concert, note: mode === 'roman' ? 'Romeins' : 'Nashville', notation: { degrees: { key, system: mode } } };
+      return { key: concert, note: mode === 'roman' ? { key: 'set.readingRoman' } : { text: 'Nashville' }, notation: { degrees: { key, system: mode } } };
     }
-    return { key: concert, note: 'Vul de toonsoort in bij Key: voor cijfers', notation: { shift } };
+    return { key: concert, note: { key: 'chart.needKey' }, notation: { shift } };
   }
   if (mode !== 'auto' || !inst?.written) return;
-  if (inst.written === 'ask') return { key: concert, note: 'Kies je type sax bij Instrument', notation: { shift } };
+  if (inst.written === 'ask') return { key: concert, note: { key: 'chart.pickSax' }, notation: { shift } };
   const semis = shift + writtenSemis(inst), key = transposeKey(sourceKey, semis);
   const label = inst.written.replace('b', '♭');
-  return { key, note: concert ? `${label} · klinkt in ${concert}` : label, notation: { shift: semis, flats: prefersFlats(key) } };
+  return { key, note: concert ? { key: 'chart.written', vars: { label, key: concert } } : { text: label }, notation: { shift: semis, flats: prefersFlats(key) } };
 }
 
 /** Keep the form, timing, performance cues and lyric anchors. Project after

@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 
 const areas = {
-  Liedjes: /^(aanvullen|akkoorden|arrange|bronnen|bulk|changeproposal|choose|chordpro|clicksettings|demaat|dupes|edition|editor|gereedschap|grepen|histdiff|import|ink|instpick|instrumentfor|kantbar|kiezen|lanefold|lesbrief|lookup|meetikken|metronome|oefenmaten|part|performance|pitch|practice|prepare|repertoire|roleicon|secbar|seclist|set|sheet|sing|song|source|speed|staff|stage|tabedit|takenrol|tuner|versions|volgen|work|wrapup)/,
+  Liedjes: /^(aanvullen|akkoorden|arrange|bronnen|bulk|changeproposal|choose|chordpro|clicksettings|demaat|dupes|edition|editor|gereedschap|grepen|histdiff|import|ink|instpick|instrumentfor|kantbar|kiezen|lanefold|lesbrief|lookup|meetikken|metronome|oefenmaten|part|performance|pitch|practice|prepare|reading|repertoire|roleicon|secbar|seclist|set|sheet|sing|song|source|speed|staff|stage|tabedit|takenrol|tuner|versions|volgen|work|wrapup)/,
   Agenda: /^(afspraak|afspraken|aftellen|agenda|availability|avond|brief|draaiboek|firstday|gigannounce|hostnight|invaller|invalreason|lineup|needs|planner|played|playlog|quorum|reeks|rehearsal|reminders|repetitie|reppure|sessies|session|travel|upcoming|weekly)/,
   Opnames: /^(archive|audio|camera|capture|embedhint|fwhls|knip|listen|media|mic|mini|moments|nowplaying|ownlibrary|playback|player|playstate|plot|premiere|rec(?!laim|ommend)|release|spoor|spotify(?!admin)|stemload|strook|take(?!nrol)|thumbwave|toonmix|track|uitlijnen|video|wavegesture)/,
   Overleg: /^(conv|emoji|filespanel|gesprek|kanaal|overleg|plein|talk|threads)/,
@@ -19,7 +19,7 @@ export function areaOf(file) {
   return Object.keys(areas).find(key => areas[key].test(name)) ?? 'Shell';
 }
 
-const dutch = /\b(?:speelt|opent|maakt|analyseren|bewaard|uitvoeringen?|gepubliceerde|(?<!-)voorstel|verstuurd|aan|alle|alleen|alles|als|al|ander[es]?|anders|andere|ben|bezig|bij|binnen|buiten|deze|dit|doen|door|een|eerste|geen|gebruiken|geef|geweest|heb|hebben|heeft|het|hoe|hier|iedereen|iets|ik|is er|je|jij|jouw|kan|kies|klaar|klopt|kom|komt|krijg|kun|later|laatste|leden|liever|maar|mijn|misschien|moet|naar|niet|niets|nog|nu|of je|om te|onze|ook|opnieuw|over|per liedje|persoon|stap|terug|toe|uit|uitnodigen|van|verder|voor|waar|waarom|wanneer|wat|wel|wij|wil|wordt|zien|zijn|zo|zonder|zou|afspraak|afspraken|afspelen|akkoorden|annuleren|antwoord|bandlid|bandleden|bedrag|beheer|bevestigen|bewerken|bijwerken|delen|dempen|gesprek|gewijzigd|greep|grepen|instellingen|koppelen|laden|leeg|liedjes?|luisteren|maand|maken|meer|melding|mislukt|naam|nieuw|nieuwe|oefenen|omlaag|omhoog|opname[ns]?|opslaan|optreden|opnieuw|overleg|plaatsen|privé|repetitie|sessie|setlijst|sluiten|speel|spelen|spreken|stemmen|toevoegen|verwijderen|volgen|volgende|voorbeeld|vorige|wijzigen|wacht|wachtwoord|zang|zoeken)\b/iu;
+const dutch = /\b(?:speelt|opent|maakt|analyseren|bewaard|uitvoeringen?|gepubliceerde|(?<!-)voorstel|verstuurd|gekoppeld|ontkoppeld|koppeling|aan|alle|alleen|alles|als|al|ander[es]?|anders|andere|ben|bezig|bij|binnen|buiten|deze|dit|doen|door|een|eerste|geen|gebruiken|geef|geweest|heb|hebben|heeft|het|hoe|hier|iedereen|iets|ik|is er|je|jij|jouw|kan|kies|klaar|klopt|kom|komt|krijg|kun|later|laatste|leden|liever|maar|mijn|misschien|moet|naar|niet|niets|nog|nu|of je|om te|onze|ook|opnieuw|over|per liedje|persoon|stap|terug|toe|uit|uitnodigen|van|verder|voor|waar|waarom|wanneer|wat|wel|wij|wil|wordt|zien|zijn|zo|zonder|zou|afspraak|afspraken|afspelen|akkoorden|annuleren|antwoord|bandlid|bandleden|bedrag|beheer|bevestigen|bewerken|bijwerken|delen|dempen|gesprek|gewijzigd|greep|grepen|instellingen|koppelen|laden|leeg|liedjes?|luisteren|maand|maken|meer|melding|mislukt|naam|nieuw|nieuwe|oefenen|omlaag|omhoog|opname[ns]?|opslaan|optreden|opnieuw|overleg|plaatsen|privé|repetitie|sessie|setlijst|sluiten|speel|spelen|spreken|stemmen|toevoegen|verwijderen|volgen|volgende|voorbeeld|vorige|wijzigen|wacht|wachtwoord|zang|zoeken)\b/iu;
 
 // Source only (never the rendered check, where French and English share
 // them): short Dutch words that join a sentence around a value (W63).
@@ -37,6 +37,9 @@ export const ALLOW = new Set([
 
 // Letter pairs English words seldom have and Dutch words often do.
 const dutchSpelling = /ij|ee|oe|aa|uu|ui|sch|eu/i;
+
+// A sentence may name a website (spotify.com); that alone is not code.
+const site = text => / /.test(text) ? text.replace(/\b[a-z][\w-]*\.(?:com|nl|org|net|io)\b/g, 'site') : text;
 
 export function scan(source, shell = false) {
   const found = [];
@@ -58,7 +61,7 @@ export function scan(source, shell = false) {
     for (const [kind, pattern] of Object.entries(patterns)) {
       for (const [, raw] of line.matchAll(pattern)) {
         const text = raw.replace(/\$\{[^{}]*\}/g, '…').trim().replace(/\s+/g, ' ');
-        if (!(dutch.test(text) || dutchSource.test(text) || (kind === 'argument' && dutchSpelling.test(text))) || seen.has(text) || ALLOW.has(text) || /[{};]|^[./#]|\w\.\w|\w\(|=>|\b(?:const|return|data-|if\s*\()/.test(text) || /^[a-z0-9-]+(?: [a-z0-9-]+)*$/.test(text) && text.includes('-')) continue;
+        if (!(dutch.test(text) || dutchSource.test(text) || (kind === 'argument' && dutchSpelling.test(text))) || seen.has(text) || ALLOW.has(text) || /[{};]|^[./#]|\w\.\w|\w\(|=>|\b(?:const|return|data-|if\s*\()/.test(site(text)) || /^[a-z0-9-]+(?: [a-z0-9-]+)*$/.test(text) && text.includes('-')) continue;
         // One word counts when it is a fragment joined to a value (' opnames').
         if (kind === 'literal' && (raw.length < 3 || !text.includes(' ') && raw === raw.trim())) continue;
         if (kind === 'template' && text.endsWith('-') && /\.download\s*=/.test(line)) continue; // filename prefix
@@ -70,11 +73,17 @@ export function scan(source, shell = false) {
   return found;
 }
 
-export function sources() {
-  const root = new URL('../', import.meta.url);
-  const files = ['web/app.html', ...readdirSync(new URL('web/src/app/', root)).sort()
+const root = new URL('../', import.meta.url);
+// The app's files, plus the pure modules whose return values are shown as
+// they are (the sheet notes of reading.ts, E74).
+export function appFiles() {
+  return ['web/app.html', ...readdirSync(new URL('web/src/app/', root)).sort()
     .filter(name => name.endsWith('.ts') && !name.endsWith('.test.ts') && !/^(?:emojidata|icons|netherlands)\.ts$/.test(name))
-    .map(name => 'web/src/app/' + name)];
+    .map(name => 'web/src/app/' + name), 'web/src/song/reading.ts'];
+}
+
+export function sources() {
+  const files = appFiles();
   const counts = {}, snippets = [];
   for (const file of files) {
     const matches = scan(readFileSync(new URL(file, root), 'utf8'), file.endsWith('.html'));

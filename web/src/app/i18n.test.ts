@@ -101,7 +101,8 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   const ns = [...new Set(Object.keys(nl).map(k => k.split('.')[0]))].join('|');
   const literal = new RegExp(`'((?:${ns})\\.\\w+)'`, 'g');
   // The tour's chapters (tour/*.ts) carry their own keys.
-  const files = [...readdirSync(dir), ...readdirSync(new URL('tour/', dir)).map(f => 'tour/' + f)];
+  // The sheet notes of song/reading.ts are keys, translated in songs.ts (E74).
+  const files = [...readdirSync(dir), ...readdirSync(new URL('tour/', dir)).map(f => 'tour/' + f), '../song/reading.ts'];
   for (const f of files.filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const m of src.matchAll(/\btn\(\s*'([\w.]+)'/g)) used.add(m[1] + '_other');
@@ -599,4 +600,30 @@ test('the tracking promise names every needed cookie, not one (leader 24 Dec, W6
       assert.ok(!/enige cookie houdt|only cookie keeps|einzige Cookie|seul cookie/i.test(s), `${l} ${key}: the old single-cookie promise`);
     }
   }
+});
+
+// C16 (leader, 22 Dec): Aanhang is the inner circle (partners, family, close
+// friends with an account); fans follow a band as Volgers. The invite says so.
+test('Aanhang is described as the inner circle, never as fans, and the invite explains it', () => {
+  const keys = ['landing.rFanP', 'tier.aanhang', 'talk.audAanhangTip', 'uiBand.partnersCrewFansHetKanaal', 'uiOverleg.ookFansPartnersEnCrew', 'invite.aanhangWhat'];
+  for (const l of LANGS) {
+    const c = cat(l);
+    for (const k of keys) {
+      assert.ok(c[k], `${l}: ${k}`);
+      assert.doesNotMatch(c[k], /\bfans?\b/i, `${l}: ${k} calls the aanhang fans: ${c[k]}`);
+    }
+  }
+  assert.match(nl['invite.aanhangWhat'], /partners/i);
+  assert.match(nl['landing.rFanP'], /goede vriend/);
+});
+
+// C18: the Leerlijst (what the band gives a member to learn, the first group
+// of the werklijst, UX §4ap) keeps one name per language.
+test('the Leerlijst has one glossary name in each language', () => {
+  for (const l of shipped) {
+    const g: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
+    assert.ok(g.Leerlijst, `${l}: glossary entry for Leerlijst`);
+    for (const k of ['bandset.learn', 'learn.gigHead', 'songs.learnOf', 'delen.listFor']) assert.ok(cat(l)[k].toLowerCase().includes(g.Leerlijst.toLowerCase()), `${l}: ${k}`);
+  }
+  for (const k of ['learn.gigHint', 'learn.gigMade', 'delen.listFor']) assert.match(nl[k], /leerlijst/i, k);
 });
