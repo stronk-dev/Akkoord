@@ -120,6 +120,10 @@ const CSS = `
 .lnk{border:0;background:none;padding:0;min-height:0;color:var(--sup);font-size:13px;cursor:pointer}
 /* cards: an embed with the type, the title, its facts and an action */
 .cvcard{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--line);border-left:4px solid var(--sup);border-radius:10px;padding:9px 12px;background:var(--card);max-width:460px;margin-top:3px}
+.cvqrow{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}.cvqrow :is(button,.btn){min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.cvqform{display:grid;gap:6px;margin:6px 0}.cvqform[hidden]{display:none}.cvqform label{display:grid;gap:4px;font-size:13px;min-width:0}
+.cvqform textarea{width:100%;min-height:72px;font-size:16px;box-sizing:border-box}.cvqform input{min-height:44px;font-size:16px}.cvqform button{min-height:44px}
+.cvqa{display:block;margin:4px 0;padding:6px 8px;border-radius:8px;background:color-mix(in srgb,var(--accent-text) 7%,transparent)}
 .cvcard.k-event{border-left-color:#2f9e44}.cvcard.k-recording{border-left-color:var(--acc)}.cvcard.k-setlist{border-left-color:#b07cd8}
 .cvcard.gone{opacity:.7;border-left-color:var(--line)}
 .cvci{width:34px;height:34px;border-radius:9px;background:var(--bg);display:inline-flex;align-items:center;justify-content:center;color:var(--sup);flex:none}

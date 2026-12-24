@@ -29,6 +29,10 @@ type DirectCard struct {
 	Code      string      `json:"code,omitempty"`
 	EventRev  int64       `json:"event_rev,omitempty"`
 	Workspace int64       `json:"-"`
+	// AskedBy: the gig was made from this visitor's question on the public
+	// band page (W34); they see the card on their status page once shared.
+	// The band's view only.
+	AskedBy string `json:"asked_by,omitempty"`
 }
 
 type DirectEdit struct {
@@ -102,6 +106,11 @@ func (s *Store) directAgreement(ctx context.Context, ws, event int64, hash []byt
 			out.EventRev = eventRev
 		}
 		terms := DirectTerms{SetStart: c.Start}
+		if hash == nil {
+			// Made from a visitor's question: they are the organiser to start with.
+			tx.QueryRowContext(ctx, `SELECT name FROM band_questions WHERE event_id = ? AND workspace_id = ? AND created_at > ?`, event, ws, nowMS()-BandQuestionKeep).Scan(&out.AskedBy)
+			terms.Label = out.AskedBy
+		}
 		if body != "" {
 			if err = json.Unmarshal([]byte(body), &terms); err != nil {
 				return err

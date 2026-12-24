@@ -841,8 +841,11 @@ internal/server/publicpage.go   profile agenda publicphotos
 internal/server/publicposter.go profile agenda publicphotos
 internal/server/regions.go      profile pleinen jam
 internal/store/bandpage.go      profile publicphotos
-internal/store/bandquestions.go profile
-internal/server/publicquestion.go profile
+internal/store/bandquestions.go profile reach
+internal/server/publicquestion.go profile reach
+# W34: a question's status page, prefill, the organiser's run sheet (questionstatus.go, eveningday.go)
+internal/server/questionstatus.go profile bemiddeling reach
+internal/store/eveningday.go    bemiddeling reach
 internal/store/muzikant.go      profile samenspelen
 internal/server/cardrec.go      profile thuis
 internal/store/cardrec.go       profile thuis
