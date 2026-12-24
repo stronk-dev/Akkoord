@@ -47,10 +47,17 @@ func readingFor(roles []string) briefReading {
 	return r
 }
 
-// briefPart: whose lanes a sheet opens. With no roles every lane is open.
-type briefPart struct{ Roles []string }
+// briefPart: whose lanes a sheet opens. With no roles every lane is open;
+// Out (they sit this song out, W86) folds every lane.
+type briefPart struct {
+	Roles []string
+	Out   bool
+}
 
 func (p briefPart) own(lane string) bool {
+	if p.Out {
+		return false
+	}
 	if len(p.Roles) == 0 || lane == "Iedereen" { // web/src/song/lanes.ts LEGACY_SHARED_PART
 		return true
 	}

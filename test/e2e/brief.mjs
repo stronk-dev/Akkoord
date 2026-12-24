@@ -18,6 +18,9 @@
 // confirmed rehearsal's page Briefing sits on the line-up row too, without a
 // fee; the page says Repetitie, when it begins, where and the set as scat;
 // the crew and room link stays a gig's.
+// Met echte tekst (W85): ticked on Tess's link, her page alone shows the
+// lyrics; withdrawn it shows nothing. Per song (W86): Vera sits out the song
+// whose bass Anna takes that evening.
 // usage: node test/e2e/brief.mjs <baseURL> <invite> <db> (screenshots: E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkOrganiserSet } from './organiser-set.mjs';
@@ -244,6 +247,53 @@ try {
   check(await A.until(`return !/Ruben/.test(document.querySelector('${open}')?.textContent||'x')`), 'the row drops the name once withdrawn');
   check(await A.until(`return document.querySelector('${row}')?.dataset.state==='open'`), 'revoking the confirmed link opens the part again', await A.ev(`return document.querySelector('${row}')?.outerHTML`));
 
+  // ---------- W85: Met echte tekst on one person's link (AGENTS.md rule 1) ----------
+  // Tess fills in on guitar and sings a backing line: the lid ticks Met echte
+  // tekst; only her link shows the lyrics, and withdrawing it stops it.
+  await A.size(390, 844);
+  await A.ev(`window.__shared=null`);
+  await A.click(open);
+  await A.until(`return !!document.querySelector('#pbDlg[open] [data-b=share]')`);
+  const tick = await A.ev(`const i=document.getElementById('pbLyrics');return {on:!!i, checked:!!i?.checked, line:document.getElementById('pbLyr')?.innerText||''}`);
+  check(tick.on && !tick.checked && /Met echte tekst/.test(tick.line) && /Alleen deze link toont dan de songtekst/.test(tick.line), 'the sheet offers Met echte tekst, off, with one plain line', tick);
+  await A.type('#pbName', 'Tess');
+  await A.click('#pbLyrics');
+  check(await A.until(`return /met de songtekst/.test(document.querySelector('#pbDlg .pbhas')?.innerText||'')`), 'ticked: the list says the chords come with the lyrics', await A.text('#pbDlg .pbhas'));
+  for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(250);
+    check(await A.ev(`const d=document.querySelector('#pbDlg'),l=document.getElementById('pbLyr').getBoundingClientRect();return d.scrollWidth<=d.clientWidth+1&&l.right<=d.getBoundingClientRect().right+1&&l.height>=20`), `${w} ${theme}: the tick and its line fit the sheet`);
+    if (SHOTS) await A.shot(`${SHOTS}/brief-lyrics-tick-${w}-${theme}.png`);
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await A.click('#pbDlg [data-b=share]');
+  const tessUrl = await A.until(`return window.__shared?.url`);
+  check(await A.ev(`return document.getElementById('pbLyrics').disabled`), 'once made, the tick is fixed for that link (a change is a new link)');
+  await A.ev(`document.getElementById('pbDlg').close()`);
+  check((await A.ev(req('GET', `/api/planner/events/${ev.id}/briefs`))).j.links.some(l => l.person === 'Tess' && l.lyrics === true), 'the tick is stored on Tess\'s link');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await O.size(w, h);
+    await O.send('Page.navigate', { url: tessUrl }); await sleep(800);
+    const tp = await O.ev(`return {all:document.body.innerText,robots:document.querySelector('meta[name=robots]')?.content,fits:document.documentElement.scrollWidth<=innerWidth}`);
+    check(/vlinderkoorts in de stille straat/.test(tp.all) && /Met de songtekst/.test(tp.all) && tp.robots === 'noindex' && tp.fits, `${w}: Tess's page shows the lyrics, says they are for her, noindex, fits`, tp);
+    if (SHOTS) for (const theme of ['light', 'dark']) {
+      await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(200);
+      await O.shot(`${SHOTS}/brief-lyrics-page-${w}-${theme}.png`);
+    }
+  }
+  await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await O.size(390, 844);
+  await A.size(390, 844);
+  await A.click(open);
+  await A.until(`return !!document.querySelector('#pbDlg[open] #pbOld:not([hidden]) [data-b=revoke]')`);
+  check(/met echte tekst/.test(await A.text('#pbDlg #pbOld')), 'the sheet says the existing link carries the lyrics', await A.text('#pbDlg #pbOld'));
+  await A.click('#pbDlg [data-b=revoke]'); await sleep(100);
+  await A.click('#pbDlg [data-b=revoke]');
+  await A.until(`return document.querySelector('#pbDlg #pbOld').hidden`);
+  await A.ev(`document.getElementById('pbDlg').close()`);
+  await O.send('Page.navigate', { url: tessUrl }); await sleep(800);
+  const gone = await O.ev(`return document.body.innerText`);
+  check(/werkt niet meer/.test(gone) && !/vlinderkoorts/.test(gone), 'withdrawn, the ticked link shows nothing', gone);
+
   // ---------- what changed (S87, A1 proposal 1F) ----------
   // Vera, the band's invaller, plays bass on this gig; the room gets one link
   // with the times, the set, the stage plot and what the band needs from it.
@@ -325,6 +375,17 @@ try {
   await O.send('Page.navigate', { url: url2 }); await sleep(800);
   const cPage = await O.ev(`return document.querySelector('.changed')?.textContent||''`);
   check(/: tijden$/.test(cPage), 'a link without the set says only that the times changed', cPage);
+
+  // W86: the brief follows each song's own Bezetting. Anna takes the bass in
+  // Havenlicht that evening: Vera's page says she sits that song out.
+  const evening = `?set=${set.id}&event=${ev.id}`;
+  const roles = (await A.ev(req('GET', `/api/songroles/${song2}${evening}`))).j;
+  const bas = roles.parts.find(p => p.label === 'bas');
+  check(!!bas && (await A.ev(req('PUT', `/api/songroles/${song2}${evening}`, { base: roles.base, key: bas.key, part: { ...bas, players: [{ id: annaId }] } }))).status === 200, 'Anna takes the bass in Havenlicht that evening');
+  await O.send('Page.navigate', { url: veraUrl }); await sleep(800);
+  const perSong = await O.ev(`return {s1:document.querySelector('#s1')?.innerText||'',s2:document.querySelector('#s2')?.innerText||'',who:document.querySelector('.who')?.innerText||''}`);
+  check(/Havenlicht/.test(perSong.s1) && /niet mee/.test(perSong.s1) && !/niet mee/.test(perSong.s2) && /bas/.test(perSong.who), "Vera's page follows each song's part: she sits out Havenlicht, plays bass in Kadelicht", perSong);
+  if (SHOTS) { await O.shot(`${SHOTS}/brief-songpart-390.png`); await O.size(1440, 900); await sleep(200); await O.shot(`${SHOTS}/brief-songpart-1440.png`); await O.size(390, 844) }
 
   // ---------- W33: the personal briefing for a rehearsal ----------
   const RDAY = ymd(new Date(Date.now() + 6 * 864e5));

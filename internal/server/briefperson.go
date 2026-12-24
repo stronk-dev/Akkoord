@@ -21,7 +21,9 @@ import (
 // outsider, made from the gig's line-up for one invaller or quiet member,
 // so they know what to play without an account. The routes are in brief.go.
 // What the page may show is the allowlist below (personalView); song text
-// leaves only as scat (rule 1, scat.Sheet seeded per link and song).
+// leaves only as scat (rule 1, scat.Sheet seeded per link and song), unless a
+// lid ticked *Met echte tekst* for this one person's link (W85, the rule's
+// one exception): then that link alone shows the band's own sheet.
 
 // briefSong: one song of the gig's set as a personal brief resolves it.
 type briefSong struct {
@@ -180,6 +182,8 @@ type personalView struct {
 	Changed                        store.GigChange // set and times changed since the link was made (S87)
 	Reading                        briefReading    // how their part reads the sheet (W81)
 	Folded                         bool            // some lane of another part is folded
+	Lyrics                         bool            // a lid ticked Met echte tekst for this link (W85)
+	Varies                         bool            // their part differs per song (W86)
 }
 
 type personalSong struct {
@@ -192,6 +196,10 @@ type personalSong struct {
 	Written string     // the written key's label ("B♭") when the sheet is in it
 	Concert string     // the key it sounds in
 	Form    []formStep // the road map before the sheet
+	// W86: the part in this song's own Bezetting.
+	Part  briefPart
+	Roles []string // what they play in this song, when it follows the Bezetting
+	Out   bool     // they sit this song out
 }
 
 func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, ev store.Event, b store.Brief) (personalView, error) {
@@ -218,6 +226,18 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 	} else if b.Role != "" {
 		v.Roles = []string{b.Role}
 	}
+	// W86: a member's part follows each song's own Bezetting for that
+	// evening (the date's swap per role, W71, and a decision per song); the
+	// line-up's roles stay when the Bezetting has them in no song.
+	var songParts map[[2]int64]store.SongPartsOf
+	perSong := false
+	if b.Member != 0 {
+		var err error
+		if songParts, perSong, err = s.st.EventSongParts(ctx, ws.ID, ev.ID, b.Member); err != nil {
+			return v, err
+		}
+	}
+	v.Lyrics = b.Lyrics
 	v.Fee = b.Fee
 	if b.MemberFee > 0 {
 		v.Fee = b.MemberFee
@@ -237,21 +257,49 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 	}
 	sc := store.LessonBrief{Scat: true, Ref: b.Ref} // the scat sheet, seeded per link and song
 	v.Reading = readingFor(v.Roles)
-	part := briefPart{Roles: v.Roles}
-	for _, x := range set {
+	if perSong { // the head names what they play in the set's songs
+		if !slices.ContainsFunc(set, func(x briefSong) bool { return len(songParts[[2]int64{x.Item.Song, x.Item.Version}].Labels) > 0 }) {
+			perSong = false
+		} else {
+			v.Roles, v.NotInLineup, v.Reading = nil, false, briefReading{}
+		}
+	}
+	var first []string
+	for i, x := range set {
 		sv := s.lessonSong(x.Doc, x.Item, sc)
+		if b.Lyrics { // the band's own sheet, for this one person (W85)
+			sv.Sheet = scat.TransposeChart(strings.TrimRight(scat.Text(x.Doc.Body), "\n"), x.Item.Transpose, scat.FlatKey(sv.Key))
+		}
 		sv.Grips, sv.Moved = nil, false
 		ps := personalSong{Song: x.Item.Song, lessonSongView: sv, Join: x.Join, Medley: x.Item.Medley}
-		if n := v.Reading.Semis; n != 0 { // the written key, as Blad lezen Automatisch
-			ps.Written, ps.Concert = v.Reading.Label, sv.Key
+		reading := v.Reading
+		ps.Part = briefPart{Roles: v.Roles}
+		if perSong {
+			own := songParts[[2]int64{x.Item.Song, x.Item.Version}]
+			ps.Roles, ps.Out = own.Labels, len(own.Labels) == 0
+			ps.Part = briefPart{Roles: own.Words, Out: ps.Out}
+			reading = readingFor(own.Words)
+			v.Reading.Ask = v.Reading.Ask || reading.Ask
+			for _, r := range own.Labels {
+				if !slices.ContainsFunc(v.Roles, func(x string) bool { return strings.EqualFold(x, r) }) {
+					v.Roles = append(v.Roles, r)
+				}
+			}
+			if i == 0 {
+				first = own.Labels
+			}
+			v.Varies = v.Varies || !slices.Equal(first, own.Labels)
+		}
+		if n := reading.Semis; n != 0 { // the written key, as Blad lezen Automatisch
+			ps.Written, ps.Concert = reading.Label, sv.Key
 			if sv.Key != "" {
 				ps.Key = scat.TransposeKey(sv.Key, n)
 			}
 			ps.Sheet = scat.TransposeChart(sv.Sheet, n, scat.FlatKey(ps.Key))
 		}
-		ps.Form = briefForm(ps.Sheet, part)
+		ps.Form = briefForm(ps.Sheet, ps.Part)
 		for _, l := range scat.SheetLanes(ps.Sheet) {
-			v.Folded = v.Folded || !part.own(l.Name)
+			v.Folded = v.Folded || !ps.Part.own(l.Name)
 		}
 		if ref, ok := refs[x.Item.Song]; ok {
 			var rec store.Recording
@@ -305,6 +353,7 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .ref{margin:8px 0 0}.ref audio{display:block;width:100%;margin-top:4px}
 .form{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:4px 0 10px}.form li{border:1px solid #d8d2ca;border-radius:999px;padding:3px 10px;font-weight:650;white-space:nowrap}
 .form li.mine{background:#141210;border-color:#141210;color:#fff}.form .n,.form .x{font-weight:500;color:#6b645c}.form li.mine .n,.form li.mine .x{color:#e9e4dd}
+.songpart{margin:0 0 6px;font-size:15px}.songpart.out{color:#6b645c;font-style:italic}.cue{margin:4px 0 2px;font-size:13px;font-style:italic;color:#6b645c}
 .lane{margin:4px 0;border-left:2px solid #d8d2ca;padding-left:8px}.lane.mine{border-left-color:#141210}
 .lane summary{display:flex;align-items:center;gap:4px;min-height:44px;font-size:13px;font-weight:700;color:#6b645c;list-style:none}.lane summary::-webkit-details-marker{display:none}
 .lane summary::before{content:"";width:0;height:0;border:5px solid transparent;border-left:6px solid currentColor;border-right:0;margin-right:6px;transition:transform .15s}.lane[open]>summary::before{transform:rotate(90deg)}.lane.mine summary{color:#141210}.lane summary span{font-weight:500}
@@ -442,7 +491,11 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 				sb.WriteString(`</li>`)
 			}
 		}
-		sb.WriteString(`</ol><p class="meta">` + e(t.T("pub.g.scatNote")) + `</p>`)
+		note := "pub.g.scatNote"
+		if v.Lyrics {
+			note = "pub.g.lyricsNote"
+		}
+		sb.WriteString(`</ol><p class="meta">` + e(t.T(note)) + `</p>`)
 		if v.Reading.Ask {
 			sb.WriteString(`<p class="meta concert">` + e(t.T("pub.g.concert")) + `</p>`)
 		}
@@ -476,9 +529,15 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			if len(meta) > 0 {
 				sb.WriteString(`<p class="meta">` + strings.Join(meta, " · ") + `</p>`)
 			}
+			switch { // W86: their part in this song, when it is not the same in every song
+			case x.Out:
+				sb.WriteString(`<p class="songpart out">` + e(t.T("pub.g.sitOut")) + `</p>`)
+			case v.Varies:
+				sb.WriteString(`<p class="songpart">` + e(t.T("pub.g.yourPart")) + ` <b>` + e(strings.Join(t.roleNames(x.Roles), ", ")) + `</b></p>`)
+			}
 			sb.WriteString(formHTML(t, x.Form))
 			if strings.TrimSpace(x.Sheet) != "" {
-				sb.WriteString(chartPartHTML(t, x.Sheet, &briefPart{Roles: v.Roles}))
+				sb.WriteString(chartPartHTML(t, x.Sheet, &x.Part))
 			}
 			switch x.Ref {
 			case "play":
@@ -489,7 +548,11 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			sb.WriteString(`</section>`)
 		}
 	}
-	sb.WriteString(`<p class="foot">` + e(t.T("pub.g.footPersonal", "until", v.Until)) + `</p>` + langSwitchHTML(t, r) + `</body></html>`)
+	foot := "pub.g.footPersonal"
+	if v.Lyrics {
+		foot = "pub.g.footPersonalLyrics"
+	}
+	sb.WriteString(`<p class="foot">` + e(t.T(foot, "until", v.Until)) + `</p>` + langSwitchHTML(t, r) + `</body></html>`)
 	return sb.String()
 }
 

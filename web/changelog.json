@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-24-echte-tekst-voor-een-persoon",
+    "date": "2026-12-24",
+    "title": "De songtekst voor één invaller",
+    "items": [
+      "Maak je een briefing voor één persoon, dan kun je Met echte tekst aanvinken. Alleen die link toont dan de songtekst in plaats van klanken. Intrekken kan altijd, en na de datum werkt de link niet meer.",
+      "Wie zonder account meeleest, ziet nu ook de aanwijzingen van de band voor zang en toetsen, zoals Zang: lead en Toetsen: orgel.",
+      "De briefing van een invaller volgt per nummer de Bezetting. Speelt hij in één nummer bas, dan staat daar de baspartij open; bij een nummer zonder hem staat dat hij niet meespeelt."
+    ]
+  },
+  {
     "id": "2026-12-24-wie-zingt-welke-regel",
     "date": "2026-12-24",
     "title": "Wie zingt welke regel, en welke klank op de toetsen",
@@ -17,7 +27,7 @@
       "Boven elk nummer staat eerst de opbouw: de delen op volgorde, het aantal maten en hoe vaak een deel herhaalt. Waar zijn eigen partij speelt, is gemarkeerd.",
       "Zijn eigen partij staat open, de partijen van de anderen zijn ingeklapt. Tik erop om ze ook te zien.",
       "Is het een saxofoon zonder type, dan blijven de akkoorden in concert. Maak de link dan voor alt- of tenorsax.",
-      "De tekst blijft klanken. Een invaller zonder account ziet nooit de songtekst."
+      "De tekst blijft klanken, tenzij de band voor die ene link Met echte tekst aanvinkt."
     ]
   },
   {

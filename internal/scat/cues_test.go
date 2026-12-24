@@ -50,18 +50,18 @@ func TestPartCueCases(t *testing.T) {
 	}
 }
 
-// Who sings which line reaches the scat sheet as roles; names become numbered
-// singers, the same name the same number. A keys sound and the band's other
-// notes go along as written: band text, not lyrics (W85, leader 24 Dec).
+// Part cues are band text and reach the scat sheet as written (W85, leader
+// 24 Dec): who sings which line in role words with names as typed, and the
+// keys sound. A plain note stays band-only.
 func TestScatKeepsVoicesAsStructure(t *testing.T) {
 	src := "Title: Rondje\n[Couplet]\n> Toetsen: orgel\n> Zang: Merel\nAm      F\nlantaarn in de nacht\n> Zang: Joris + 2e stem\nde haven is stil\n> zachter\n[Refrein]\n> Zang: Merel\nfietsen naar huis\n"
 	out := Render(src, 3)
-	for _, want := range []string{"> Toetsen: orgel\n", "> zachter\n", "> Zang: zanger 1\n", "> Zang: zanger 2 + 2e stem\n", "[Refrein]\n> Zang: zanger 1\n"} {
+	for _, want := range []string{"> Toetsen: orgel\n", "> Zang: Merel\n", "> Zang: Joris + 2e stem\n", "[Refrein]\n> Zang: Merel\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("scat lacks %q:\n%s", want, out)
 		}
 	}
-	for _, bad := range []string{"Merel", "merel", "Joris", "lantaarn", "haven", "fietsen"} {
+	for _, bad := range []string{"zachter", "lantaarn", "haven", "fietsen"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("scat contains %q:\n%s", bad, out)
 		}
@@ -80,9 +80,9 @@ func TestScatKeepsVoicesAsStructure(t *testing.T) {
 	if strip(out) != plain {
 		t.Errorf("cues changed the scat of the sung lines:\n%s\nvs\n%s", out, plain)
 	}
-	// The chord chart has no sung lines, so no voices either; the band's
-	// notes go along.
-	if c := Chart(src); strings.Contains(c, "Zang") || !strings.Contains(c, "> Toetsen: orgel") || !strings.Contains(c, "> zachter") {
+	// The chord chart has no sung lines, so no voices either; the keys
+	// sound goes along.
+	if c := Chart(src); strings.Contains(c, "Zang") || strings.Contains(c, "zachter") || !strings.Contains(c, "> Toetsen: orgel") {
 		t.Errorf("chart cues:\n%s", c)
 	}
 }

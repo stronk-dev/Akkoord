@@ -71,9 +71,10 @@ export async function briefSection(host: HTMLElement, ev: Ev) {
 // ---------- one link per outsider (E14, DESIGN §13) ----------
 // A personal gig brief for one invaller or quiet member, made from a row of
 // the gig's line-up: Brief, then Delen (two taps; an open part asks a name).
-// The server builds the page; this only sends who it is for and the fee.
+// The server builds the page; this only sends who it is for, the fee and
+// whether a lid ticked Met echte tekst (W85: that one link shows the lyrics).
 
-interface Person { member: number; person: string; role: string; fee: number; ref: string; created_at: number; answer?: 'ja' | 'nee' }
+interface Person { member: number; person: string; role: string; fee: number; lyrics?: boolean; ref: string; created_at: number; answer?: 'ja' | 'nee' }
 interface Briefs { links: (Brief & Partial<Person>)[]; until: string; fees: Record<string, number>; songs: number; refs: number; cut: boolean }
 interface Gig { id: number; day: string; kind: string; state?: string }
 
@@ -124,7 +125,7 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
   d.id = 'pbDlg'; d.className = 'dlg'; d.setAttribute('aria-labelledby', 'pbT');
   let old = info.links.find(l => mine(l, member, role));
   const name = () => (member ? known : d.querySelector<HTMLInputElement>('#pbName')?.value.trim()) || '';
-  const parts = [uiText('pbrief.has1'), uiText('pbrief.has2'), uiText('pbrief.has3')];
+  const parts = [uiText('pbrief.has1'), uiText('pbrief.has2'), uiText(old?.lyrics ? 'pbrief.has3Lyrics' : 'pbrief.has3')];
   if (info.refs) parts.push(uiText('pbrief.hasRefs', { n: info.refs, total: info.songs }));
   d.innerHTML = `<form method="dialog">
     <h2 id="pbT">${icon('link')} ${member ? esc(uiText('pbrief.title', { name: known })) : esc(uiText('pbrief.titleOpen', { role }))}</h2>
@@ -133,7 +134,8 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
     ${member ? '' : `<label class="field"><span>${uiText('pbrief.name')}</span><input id="pbName" maxlength="60" autocomplete="off" required placeholder="${esc(uiText('pbrief.namePh'))}" value="${esc(old?.person ?? '')}"></label>`}
     ${reh ? '' : memberFee ? `<p class="small" id="pbFeeFixed">${icon('euro')} ${esc(uiText('pbrief.feeFixed', { fee: euro(memberFee) }))}</p>`
       : `<label class="field"><span>${uiText('pbrief.fee')}</span><input id="pbFee" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${old?.fee ? (old.fee / 100).toFixed(2).replace('.', ',') : ''}"></label>`}
-    <p class="small" id="pbOld"${old ? '' : ' hidden'}>${old ? esc(uiText('pbrief.old', { name: old.person ?? '', day: new Date(old.created_at * 1000).toLocaleDateString(locale()) })) : ''}
+    ${info.songs ? `<label class="check" id="pbLyr"><input type="checkbox" id="pbLyrics"${old?.lyrics ? ' checked' : ''}><span>${uiText('pbrief.lyrics')}<span class="small">${esc(uiText('pbrief.lyricsLine'))}</span></span></label>` : ''}
+    <p class="small" id="pbOld"${old ? '' : ' hidden'}>${old ? esc(uiText('pbrief.old', { name: old.person ?? '', day: new Date(old.created_at * 1000).toLocaleDateString(locale()) }) + (old.lyrics ? ` (${uiText('pbrief.withLyrics')})` : '')) : ''}
       ${old && !member ? `<b class="pbans">${esc(outsider(old))}</b>` : ''}
       ${old ? `<button type="button" class="sm" data-b="revoke">${uiText('firstchannel.withdraw')}</button>` : ''}</p>
     <div role="status" id="pbResult" hidden></div>
@@ -141,6 +143,11 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
   </form>`;
   document.body.append(d);
   const result = d.querySelector<HTMLElement>('#pbResult')!;
+  // The has-list follows the tick: chords with sounds, or with the lyrics.
+  const has3 = d.querySelectorAll<HTMLElement>('.pbhas li')[2];
+  d.querySelector<HTMLInputElement>('#pbLyrics')?.addEventListener('change', e => {
+    if (has3) has3.innerHTML = `${icon('check')} ${esc(uiText((e.target as HTMLInputElement).checked ? 'pbrief.has3Lyrics' : 'pbrief.has3'))}`;
+  });
   d.onclose = () => { d.remove(); if (b.isConnected) { b.focus({ preventScroll: true }); const host = b.closest<HTMLElement>('.plslots')?.parentElement; if (host) void markBriefs(host, ev.id) } };
   d.addEventListener('click', async e => {
     const t = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-b]');
@@ -162,13 +169,16 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
       const fee = raw ? Math.round(+raw * 100) : 0;
       if (!Number.isFinite(fee) || fee < 0 || fee > 10_000_000) { result.hidden = false; result.textContent = uiText('gigsub.invalid'); return }
       t.disabled = true;
-      const m = await api<{ url: string; ref: string }>('POST', base, { person: { member, name: member ? '' : who, role, fee } });
+      const lyrics = !!d.querySelector<HTMLInputElement>('#pbLyrics')?.checked;
+      const m = await api<{ url: string; ref: string }>('POST', base, { person: { member, name: member ? '' : who, role, fee, lyrics } });
       t.disabled = false;
       result.hidden = false;
       if (!m.ok) { result.textContent = m.status === 409 ? uiText('uiAgenda.alleenEenBevestigdOptredenKrijgt') : uiText('firstday.noLink'); return }
-      old = { ref: m.j.ref, person: who, member, role, fee, created_at: Date.now() / 1000 };
+      old = { ref: m.j.ref, person: who, member, role, fee, lyrics, created_at: Date.now() / 1000 };
       d.querySelector<HTMLElement>('#pbOld')!.hidden = true;
       d.querySelectorAll<HTMLInputElement>('#pbName,#pbFee').forEach(i => { i.readOnly = true }); // the link is made: a change is a new link
+      const tick = d.querySelector<HTMLInputElement>('#pbLyrics');
+      if (tick) tick.disabled = true;
       result.innerHTML = `<label class="field"><span>${uiText('pbrief.link', { name: who })}</span><input id="pbUrl" readonly value="${esc(m.j.url)}"></label>
         <div class="row"><button type="button" class="sm" data-b="copy">${icon('copy')} ${uiText('gigsub.copy')}</button><a class="btn sm" href="${esc(m.j.url)}" target="_blank" rel="noopener">${icon('eye')} ${uiText('pbrief.view')}</a></div>`;
       t.innerHTML = `${icon('share')} ${uiText('pbrief.shareAgain')}`;
