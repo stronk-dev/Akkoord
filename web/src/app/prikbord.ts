@@ -321,14 +321,14 @@ async function showBoard(main: HTMLElement, pre?: Board) {
   const label = support ? uiText('uiScene.gezochtVoorEenAvond') : area ? uiText('uiScene.wilSpelen') : uiText('landing.ss2H');
   document.title = label + ' · Akkoord';
   main.innerHTML = `<header>${area ? back(full() ? '/scene/spelen' : '/scene/prikbord', uiText('venue.back')) : icon('flag')}<h2>${label}</h2><span class="sp"></span>
-      <span class="tkacts"><button class="sm pri" id="pkPlace" aria-haspopup="menu">${icon('plus')}<span> ${uiText('firstchannel.post')}</span></button></span></header>
+      <span class="tkacts"><button class="sm pri caret" id="pkPlace" aria-haspopup="menu">${icon('plus')}<span> ${uiText('firstchannel.post')}</span></button></span></header>
     <div class="pkwrap" id="pkBoard"><p class="small">${uiText('firstguide.loading')}</p></div>`;
   // Uitagenda has one destination. Its first tap must already work while
   // the list is loading. Only the general menu needs the board's choices.
   lastBoard = null;
   const wrap = $('pkBoard'), place = $('pkPlace');
   if (area) {
-    place.removeAttribute('aria-haspopup');
+    place.removeAttribute('aria-haspopup'); place.classList.remove('caret'); // one destination, no menu
     if (support && !may('beheer')) place.hidden = true;
     place.onclick = () => go(`/scene/spelen/${area}/nieuw`);
   } else place.hidden = true;

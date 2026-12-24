@@ -76,12 +76,8 @@ const ALLOW = [
 const KNOWN = [
   ['Avond (Erna)', 'div.sk-lanes-in>button.sk-b', 'hover', 'W43'],
   ['Avond (Erna)', '#kladblok', 'cursor,hover,keyboard', 'W43'],
-  ['Overleg → gesprek', '#tMute', 'marker', 'W40'],
-  ['Overleg → gesprek at 390', '#tMute', 'marker', 'W40'],
   ['Overleg → gesprek at 390', 'button.cvtb[data-a=attmenu]', 'marker', 'W37'],
   ['Overleg → gesprek', 'div.cv>ol.cvl', 'cursor,hover', 'W37'],
-  ['Prikbord', '#pkPlace', 'marker', 'W40'],
-  ['Prikbord at 390', '#pkPlace', 'marker', 'W40'],
   ['Podium', '#samen', 'marker', 'W35'],
   ['Band → statistiek', 'svg>g.stbar', 'cursor', 'W51 note, no owner yet'],
   ['Band → bandpagina', '#bpState', 'cursor,hover,keyboard', 'W51 note, no owner yet'],

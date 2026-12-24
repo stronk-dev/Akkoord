@@ -471,7 +471,7 @@ function muteItems(id: number, now: string): CtxItem[] {
 function muteButton(c: Chan) {
   const lv = muteLevel(c), [, label, hint] = muteLevels().find(x => x[0] === lv)!;
   const tip = tr('context.channelTip', { label, hint });
-  return `<button class="sm" data-a="chmute" data-id="${c.id}" id="tMute" data-level="${lv}" aria-haspopup="menu" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${esc(lv === 'quiet' ? tr('context.quietShort') : label)}</span></button>`;
+  return `<button class="sm caret" data-a="chmute" data-id="${c.id}" id="tMute" data-level="${lv}" aria-haspopup="menu" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${esc(lv === 'quiet' ? tr('context.quietShort') : label)}</span></button>`;
 }
 
 // ---------- a 1-on-1 (Privé) ----------
