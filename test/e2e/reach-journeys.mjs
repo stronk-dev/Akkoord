@@ -1278,18 +1278,19 @@ export const JOURNEYS = c => {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → select the word → Opmerking', act: true,
       steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), selword('boot'), tap('#rmSel [data-rs=remark]')], goal: '#rmPop:not([hidden]) form[data-rp-form=new] input',
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [selword('boot'), tap('#rmSel [data-rs=remark]')] } }),
-    // W29 (G25 B7, R2 Lies comparing her sax break with the original: "over een deel van youtube"): playing along
-    // with the song's YouTube original (Luisteren, then YouTube: opening a chart never starts an outside player),
-    // the reference lane and its composer sit right under the player. YouTube picked before on this device starts by itself.
-    J('lid-opmerking-origineel', 'lid', 'weekly', 'desk', 'Say something about part of the original (YouTube) while playing along', {
-      moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 2, prep: c.ytStub, home: 'Song → Luisteren → YouTube → the composer under its player (Opmerking bij YouTube 1:12…, Van and Tot)',
-      steps: [...songs, T('Lantaarn', {sel:'[data-k]'}), tap('#sLinks [data-play]'), tap('#dkSrc [data-src=m0]', { ifShown: true, opt: true })], goal: '#dkLanes.dk-ref .rfs form.rcbar textarea[placeholder^="Opmerking bij YouTube"]',
-      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.lantaarn}`, steps: [tap('#sLinks [data-play]'), tap('#dkSrc [data-src=m0]', { ifShown: true, opt: true })] } }),
     // After finding the song, the member opens Meespelen and chooses the external source. Opening a chart cannot consent to playback.
     J('lid-luister-youtube-telefoon', 'lid', 'weekly', 'phone', 'Choose the YouTube source from the open song', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Luisteren → YouTube', act: true,
       steps: [...songs, T('Lantaarn', {sel:'[data-k]'}), tap('#sLinks [data-play]')], goal: {t:'YouTube', sel:'#dkSrc [data-src]'},
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.lantaarn}`, steps: [tap('#sLinks [data-play]')] } }),
+    // W29 (G25 B7, R2 Lies comparing her sax break with the original: "over een deel van youtube"): playing along
+    // with the song's YouTube original (Luisteren, then YouTube: opening a chart never starts an outside player),
+    // the reference lane and its composer sit right under the player. Its prep forgets this device's pick for the song,
+    // so every measurement starts as the first time (and runs after lid-luister-youtube-telefoon, which needs no pick).
+    J('lid-opmerking-origineel', 'lid', 'weekly', 'desk', 'Say something about part of the original (YouTube) while playing along', {
+      moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 2, prep: c.ytStub, home: 'Song → Luisteren → YouTube → the composer under its player (Opmerking bij YouTube 1:12…, Van and Tot)',
+      steps: [...songs, T('Lantaarn', {sel:'[data-k]'}), tap('#sLinks [data-play]'), tap('#dkSrc [data-src=m0]', { ifShown: true, opt: true })], goal: '#dkLanes.dk-ref .rfs form.rcbar textarea[placeholder^="Opmerking bij YouTube"]',
+      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.lantaarn}`, steps: [tap('#sLinks [data-play]'), tap('#dkSrc [data-src=m0]', { ifShown: true, opt: true })] } }),
     J('lid-song-work', 'lid', 'weekly', 'phone', 'Add the open song to my practice list', {
       moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, prep:c.sheetShown, home:'Song → ⋯ → Werklijst',
       steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),...songMore,tap('.pop [data-a=practice]')], goal:'#prBar',

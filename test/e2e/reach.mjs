@@ -1102,6 +1102,7 @@ async function fixture() {
     P.prototype.setVolume=function(){};P.prototype.mute=function(){};P.prototype.unMute=function(){};P.prototype.destroy=function(){clearInterval(this.iv);this.el.remove()};
     window.YT={Player:P,PlayerState:{PLAYING:1,PAUSED:2}};window.onYouTubeIframeAPIReady&&window.onYouTubeIframeAPIReady()})();`;
   const ytStub = async p => {
+    await p.ev(`try{localStorage.removeItem('akkoord.play.src')}catch(e){}`);
     if (ytTabs.has(p.sessionId)) return;
     ytTabs.add(p.sessionId);
     listeners.add(m => {
