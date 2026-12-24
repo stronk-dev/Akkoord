@@ -1,3 +1,4 @@
+import { WIDE } from './widths.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 import { bandReadonly } from './bandgate.ts';
 import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type Commitment, holdsYou } from './destinations.ts';
@@ -27,7 +28,7 @@ const CSS = `
 #bandBtn .ic{width:14px;height:14px;flex:none;opacity:.8}
 #bandBtn .bdot{min-width:16px;height:16px;border-radius:8px;background:var(--action);color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 4px}
 .bmark{--s:22px;width:var(--s);height:var(--s);border-radius:6px;flex:none;display:inline-grid;place-items:center;background:#6b645c;color:#fff;font-size:11px;font-weight:700;object-fit:cover}
-.agFeed{margin:8px 0 12px}.agFeed summary{cursor:pointer;font-weight:600;display:flex;gap:6px;align-items:center}.agFeed textarea{width:100%;min-height:3.2em}
+.agFeed{margin:8px 0 12px}.agFeed summary{cursor:pointer;font-weight:600;display:flex;gap:6px;align-items:center;min-height:40px;border-radius:8px}.agFeed summary:hover{text-decoration:underline}.agFeed summary:focus-visible{outline:3px solid var(--sup);outline-offset:2px}.agFeed summary .agFeedChev{transition:transform .15s}.agFeed[open] summary .agFeedChev{transform:rotate(180deg)}.agFeed textarea{width:100%;min-height:3.2em}
 #agOpen:empty{display:none}
 #agOpen{margin:12px 0}
 #agOpen summary{cursor:pointer;min-height:44px;padding-block:10px;color:var(--accent-text)}
@@ -254,7 +255,7 @@ export async function showAgenda(root: HTMLElement) {
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   root.innerHTML = `<h2>${t('agenda.mine')}</h2><div id="agOpen"></div><p class="small">${t('agenda.mineIntro')}</p>
     <p class="small agHow">${icon('auto')} ${t('agenda.mineHow')}</p>
-    <details id="agFeed" class="agFeed"><summary>${icon('calendar')} ${t('firstday.subscribe')}</summary><div id="agFeedB" class="small">${t('common.loading')}</div></details><div id="agBody" class="small">${t('common.loading')}</div>`;
+    <details id="agFeed" class="agFeed"><summary>${icon('calendar')} ${t('firstday.subscribe')} <span class="agFeedChev" aria-hidden="true">${icon('down')}</span></summary><div id="agFeedB" class="small">${t('common.loading')}</div></details><div id="agBody" class="small">${t('common.loading')}</div>`;
   void agendaQuestions(root.querySelector<HTMLElement>('#agOpen')!, iso(from));
   feedPanel(root.querySelector<HTMLDetailsElement>('#agFeed')!);
   const r = await api<MyEvent[]>('GET', `/api/me/agenda?from=${iso(from)}&to=${iso(to)}`);
@@ -298,7 +299,7 @@ export async function showAgenda(root: HTMLElement) {
     }).join('')}</span>`).join('')}`).join('');
     return `<div class="aglanes" role="table" aria-label="${esc(weekName(w))}" style="--n:${names.length}"><span role="columnheader"></span>${head}${rows}</div>`;
   };
-  const view = () => matchMedia('(min-width:1100px)').matches && localStorage.getItem('akkoord.agendaView') === 'week' ? 'week' : 'list';
+  const view = () => matchMedia(WIDE).matches && localStorage.getItem('akkoord.agendaView') === 'week' ? 'week' : 'list';
   const draw = () => {
     const v = view();
     root.querySelector('#agWeeks')!.innerHTML = [...weeks].map(([w, es]) => {
@@ -338,8 +339,9 @@ function feedPanel(d: HTMLDetailsElement) {
     if (!r.ok) { b.textContent = uiText('firstday.load'); return }
     d.dataset.loaded = '1'; on = r.j.on; draw();
   });
-  b.onclick = async e => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-af]');
+  // The panel's buttons, delegated from the fold itself: the text around them is no control (W27, affordance).
+  d.onclick = async e => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('#agFeedB [data-af]');
     if (!el) return;
     const make = async () => {
       const r = await api<{ url: string }>('POST', '/api/me/agenda/feed');

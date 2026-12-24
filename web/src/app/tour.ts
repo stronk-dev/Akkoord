@@ -8,6 +8,7 @@
 // resumes on any device. The engine never clicks the real control for the
 // person, starts a player or microphone, or saves anything but its own
 // progress; examples (F11) live in the browser only.
+import { PHONE } from './widths.ts';
 import { $, app, esc, formDialog, here, on, owner, pagePath, removeStored, toast } from './core.ts';
 import { t, tn } from './i18n.ts';
 import { icon } from './icons.ts';
@@ -25,7 +26,7 @@ interface TourState { chapters: Progress[]; resume: { chapter: string; step: num
 let routeFn: Route = async () => {};
 let state: TourState | null = null;
 const empty = (): TourState => ({ chapters: [], resume: null, help_seen: [], for_you: [] });
-const phone = () => matchMedia('(max-width:700px)').matches;
+const phone = () => matchMedia(PHONE).matches;
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const frame = () => new Promise(requestAnimationFrame);
 const nameOf = (id: string) => { const c = chapter(id); return c ? t(c.name) : id };

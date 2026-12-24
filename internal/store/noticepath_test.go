@@ -38,6 +38,10 @@ func TestNoticePathTable(t *testing.T) {
 		{Notice{Kind: "comment", Recording: 3, At2: at(12.5), Message: 44}, "/opnames/3?t=12.5#m44"},
 		{Notice{Kind: "comment", Recording: 3, At2: at(0)}, "/opnames/3?t=0"},
 		{Notice{Kind: "comment", Recording: 3, Message: 45}, "/opnames/3#m45"},
+		// A pupil's take: its take page; a full lesbrief: its panel (S98 P5).
+		{Notice{Kind: "lesinbox", What: "take", Recording: 8}, "/opnames/8"},
+		{Notice{Kind: "lesinbox", What: "full", Page: "/setlijsten/4?lesbrief=1"}, "/setlijsten/4?lesbrief=1"},
+		{Notice{Kind: "lesinbox", What: "full", Page: "/elders"}, "/setlijsten"},
 		{Notice{Kind: "judge", Night: "n2026-12-12_avond_0"}, "/opnames/sessie/n2026-12-12_avond_0?beoordelen=1"},
 		{Notice{Kind: "fotos", Night: "n2026-12-12_avond_5", What: "pub"}, "/opnames/album/n2026-12-12_avond_5"},
 		{Notice{Kind: "fotos", Night: "../x", What: "req"}, "/overleg"},

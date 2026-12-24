@@ -627,7 +627,7 @@ Decided 16 Dec 2026 (§6.5, *Decisions around the app*): policy pages reflect th
 
 **Mijn gegevens downloaden** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); `GET /api/account/export`, any tier, `personalRoutes`). A zip streamed from the server (`archive/zip` straight to the response, revision texts a page of 200 at a time, files copied from disk with `Store`): `README.txt`, `account.json` (account dates, username, whether a recovery phrase is set, passkeys by name and dates only, devices by coarse label and dates, settings), `bands.json` (memberships, tier, instrument, roles, joined/left), `liedjes.json` + `liedjes/<band>/<titel>-<id>/<rev>.txt` (every revision the person saved), `berichten.json` (own messages, not deleted ones), `beschikbaarheid.json`, `collecties.json` (personal collecties), `inkt.json` (own ink layers: band, title, artist, strokes; never song text), `opnames.json` + the originals of own recordings (private ones too; condensed children are left out), `fotos-en-videos.json` + own originals, `eigen-opnames.json` + `eigen-opnames/<id>-<naam>.<ext>` (own recordings on the Muzikantkaart: name, `created_at`, `day`, duration, which one is *Zo klinkt het*; the original streamed wherever its placement keeps it, local, S3 or a machine, else `missing`; `TestMyExportCardRecordings`), `muzikantkaart.json` (the own Muzikantkaart as filled in: shown, name, instruments with levels, region, genres, availability, about, ticked bands by name, show_photo, Zo klinkt het by kind and name, updated_at; never who follows or viewed it), `muzikantpagina.json` (page settings, releases, posts, cards followed, saved releases and credits), `profiel/foto-<band>.*`. Only rows the person authored, uploaded or answered: never another member's recording, message or revision; never hashes, keys or tokens (`TestMyExportOwnDataOnly`). Authored rows are found by account, not by member: messages, message reactions, conversations, recordings, media, revisions and the Wie betaalde wat rows carry the account next to the member they were made as (`author_account`, `owner_account`, …; migration 0108, kept in step by triggers on insert, member merge and reclaim), so a person's songs, messages, recordings and photos stay in their export after their member row in a band is gone (`TestMyExportByAccount`).
 
-**Account verwijderen** (Ik → Instellingen → Ingrijpend (`/ik/instellingen#ingrijpend`); `GET /api/account/delete` says which bands would lose their last lid and lists `bands` (each membership but a waiting one: name, slug, tier, the person's name there, and for a lid or invaller the songs with their ink), `POST /api/account/delete {confirm:"verwijderen", orphan_ok, bands:{<band id>:{name, ink:{<song>:choice}}}}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst* (the personal export holds `inkt.json`, the person's ink layers, which is what *Meenemen* keeps). What it does (`store.DeleteAccount`, one transaction):
+**Account verwijderen** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); `GET /api/account/delete` says which bands would lose their last lid and lists `bands` (each membership but a waiting one: name, slug, tier, the person's name there, and for a lid or invaller the songs with their ink), `POST /api/account/delete {confirm:"verwijderen", orphan_ok, bands:{<band id>:{name, ink:{<song>:choice}}}}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst* (the personal export holds `inkt.json`, the person's ink layers, which is what *Meenemen* keeps). What it does (`store.DeleteAccount`, one transaction):
 - **the farewell per band first** (U15, the same choices as the Vertrek, §10.2b): a lid or invaller gets a finished departure with their ink choice per song (`keep`, the default; `give`; `take`) and becomes `oud-lid`, so the Kroniek shows their joining and leaving and kept parts carry their name. Per band the person chooses whether their name in that band's history (songs, revisions, messages, recordings, kept parts, a space's "accepted by") stays or becomes `Oud-lid` (`name: keep | oud-lid`; `members.display_name`, `band_parts.label`, `space_bands.accepted_name`). An omitted band keeps the member's name and ink by default. A choice about another band, a song without the person's ink or an unknown value is 400 `ErrBadFarewell` and nothing happens;
 - passkeys, password and username, recovery phrase, link code, WebAuthn handle and challenges, sessions (every device signed out), pairings, alerts, account settings and open join requests are deleted; the admin flag goes;
 - every membership then ends (`members.removed_at`): a deleted account is in no band, so nothing that asks "is this person still around" (gesprekken, votes to wake, reclaims, the invallerlijst) sees them; their invite links and profile picture go, as when a lid removes someone;
@@ -2617,6 +2617,14 @@ adds it on purpose. On the allowed routes the data is filtered:
   grid, no other members' answers, and `setlist_titles` (titles, never a
   song body or setlist note); the unseen badge counts gigs only; `MyAgenda`
   (Ik) likewise, and the personal `.ics` feed carries only their confirmed gigs (§7.0.1).
+  Each gig on their Agenda is whole (W32): the draaiboek's public part already in the planner
+  shows as the doors and the address (load-in, soundcheck and curfew stay off the row); *Kom je?*
+  (`rsvp: {mine}`) only on a gig the band shared with the aanhang or the hub as a scene event,
+  answered as the scene RSVP as publiek (*Ik kom*, then *Je gaat* with *Toch niet*); *In je agenda*
+  is that gig alone (`GET /api/planner/events/{id}/ics`: the feeds' UID, stripped as the feed,
+  a confirmed gig only for aanhang); and `watch`, the night's one watch link (`/kijken/{key}`),
+  only while Live is on for an audience they belong to (a past gig once a stream of it started).
+  Nothing to maintain: every part derives from the draaiboek, the scene sharing and the Live block.
 - *Recordings*: `visibleSQL` / `CanSee` give aanhang only band takes marked
   `for_aanhang` (set with `PUT /api/recordings/{id}/aanhang` by the uploader
   or a lid); no sources, rounds, drafts or condensed children.
@@ -3566,7 +3574,11 @@ every notice it writes (`notices`, `scene_notices`, approvals per band); the
 dispatcher gathers them (0.8 s), re-reads each person's bell, keeps a
 watermark per person (`push_marks`: the newest band and scene notice ids
 already considered; the first subscription starts it at the newest, so
-nothing old is sent; notices older than 15 minutes never go) and sends each
+nothing old is sent; notices older than 15 minutes never go; the marks move
+only over notices the person may see, so one its audience rule holds back,
+such as a remark on a take that is still private, goes once it may be seen,
+within those 15 minutes, and never before; one pass at a time reads the
+marks) and sends each
 new alert to every subscription of that person whose kinds include it and
 whose device has no page open (`hub.sessionOpen`: that page shows it
 itself). Messages: RFC 8291 aes128gcm (one record, a fresh sender key and
@@ -4929,6 +4941,14 @@ UX in docs/UX.md §4k.
   longer than the link works. Nobody needs to maintain it: the part, fee and
   set are read when the page opens, and the line-up row says which person
   has a link (*Briefing: Ruben*).
+  **A rehearsal's briefing** (W33, A1 3F): a confirmed rehearsal gets the
+  same personal link from its line-up row, never the crew or room link
+  (`store.Briefable`: a gig gets every link, a rehearsal only one person's;
+  409 otherwise). Its page reads *Repetitie · {band}*, *Begint {tijd}* in
+  place of the draaiboek's times, the place, the part and the set as above,
+  no fee (the sheet asks none), and `repetitie.ics`; *Speel je mee?* and a
+  member's answer work as for a gig, and the bell says *speelt mee op de
+  repetitie van {dag}*.
   **What changed** (S87, migration 0264; A1 proposal 1F): the gig keeps two
   stamps, `set_changed_at` (another setlist linked, or the linked setlist's
   items changed: songs, order, key, capo, tempo, notes, breaks; a rename is

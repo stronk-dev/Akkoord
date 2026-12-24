@@ -118,7 +118,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
   `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`,
-  `lid-woord-opmerking`
+  `lid-woord-opmerking`, `leider-opmerking-in-tekst`
 - **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
@@ -138,7 +138,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`
-- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`,
+- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`, `lid-take-openen`,
   `lid-new-take`, `lid-nieuwe-takes`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
   `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`,
@@ -287,7 +287,7 @@ zonder account (R9), the host of a jam or scene evening (R14).
   `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `vis-instagram`, `lid-tijdreactie`, `leider-releases`,
   `lid-cijfers`, `lid-delen-insta`, `leider-post`
 - **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-binnenkort`, `aan-niet-volgen`, `aan-onderweg`, `aan-event-nonames`,
-  `aan-rsvp`, `aan-unfollow`, `vis-fan`, `lid-kijklink-maken`, `fam-kijklink`
+  `aan-rsvp`, `aanhang-waar-wanneer`, `aanhang-kijken`, `aan-unfollow`, `vis-fan`, `lid-kijklink-maken`, `fam-kijklink`
 - **4.4 Volgen** · `lid-nu-live`, `lid-band-live`, `lid-terugkijken`, `fam-kijken`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
   `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`, `leider-live-delen`, `fan-kijklink-vooraf`, `fan-volg-release`, `fan-optreden-agenda`
 - **4.5 De scene** · `host-jam-night`, `host-binnenloper`, `host-bord`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
@@ -368,7 +368,7 @@ publicly*, *Muzikant in meerdere bands* 1–2, *Vertrekkend lid* 2,
 
 - **6.1 Aanvragen** · `org-request`, `org-geen-bemiddelaar`, `org-status`, `org-next`, `org-transfer`, `org-delete`
 - **6.2 Bemiddelen** · `med-queue`, `med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`,
-  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`, `bem-band-gevraagd`
+  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`, `bem-band-gevraagd`, `bem-zonder-band`
 - **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`, `bem-regel-bevestigen`
 - **6.4 Een ruimte delen** · `ruimte-first`, `ruimte-often`
 - **6.5 De ruimte vragen** · `zaal-first`
@@ -561,7 +561,7 @@ removed is skipped, never pointed at the wrong control.
 
 - **8.1 Eerste keer** · `new-first`, `nieuw-rondleiding-vind`, `nieuw-rondleiding`, `lid-eerste-set`, `oprichter-lijst-importeren`, `nieuw-kom-je`, `lid-begin-hier-voortgang`, `oprichter-begin-hier`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
   `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
-  `new-invite-set`, `laag-first`, `taal-first`
+  `new-invite-set`, `nieuw-eerste-repetitie`, `laag-first`, `taal-first`
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
   `lid-account-veilig`, `lid-recovery`, `lid-passkey`, `lid-second-way`, `new-had-account`,
   `lid-link-accounts`, `lid-otherdevice`, `lid-approve-device`
@@ -569,7 +569,7 @@ removed is skipped, never pointed at the wrong control.
   `lid-offline`, `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-refused`,
   `lid-spotify-whole`, `lid-spotify-device`, `lid-spotify-playlist`, `taal-often`, `taal-en-recordings`,
   `taal-de-unread`
-- **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
+- **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`, `lid-mail-meldingen`
 - **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
 - **8.6 Hulp** · `later-hulp`, `lid-news`, `lid-report`, `lid-rondleiding`, `inv-rondleiding`, `stil-hoognodige`
 
@@ -2643,6 +2643,15 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   `track:t{id}` / `track:g{group}`). Without a pick the **Origineel** starts,
   else the first link, else the first track. The sheet follows the track's
   clock like any source.
+- **Takes beside the sheet** (G25 B3). The play-along dock has *Takes ▾*
+  beside its source chip for a song with takes: it opens the picker on the
+  song's takes, newest first, each with how many remarks it has (only those
+  the member may read). Picking one loads it in the dock with its lane and the
+  composer under the waveform, the same as on the take page (a click is a
+  moment, a drag or Van/Tot a stretch, a tap on a stretch repeats it), so a
+  remark is two taps while playing along. *Naar de take* opens the take page for
+  rating, A/B, Knip and the whole list. In Opnames a take row opens the take;
+  its play button only plays, and the row shows its remarks too.
 - **Practising.** *A guitarist at home, instrument on the lap, phone on the
   stand, wants the bridge again until it sits: hands stay on the instrument,
   so one coarse tap or a foot, never a drag* (K77). **Herhaal sectie** is one
@@ -5032,6 +5041,7 @@ line or a link to the home, never a second copy.
 | invaller | Until when am I in this band? | **Band → Leden** (my row) | Ik's *Mijn bands* tile line |
 | invaller | What is the set and when do I arrive? | **the event** (gig pack) | Vandaag → *Straks* links there, and to the next event's setlist (*Setlijst · {name}*) |
 | aanhang | When do they play next? | **Vandaag** (aanhang start page) → *Optredens* | Agenda (`/agenda`, the full list) |
+| aanhang | Where exactly, what time? Put it in my calendar; say I come; watch it | **Agenda** → the gig: the address and *Deuren*, *Kom je?*, *In je agenda*, *Kijken* (W32) | Vandaag → *Te doen* (Kom je?) |
 | aanhang, lid, invaller | Is there anything new to hear? Where is the recording of Thursday? | **the evening** (the appointment on *Erna*: its takes, photos and videos; I09). **Opnames** stays the library for "that song" and search, with one line *Laatste avond: do 18 dec ›* on top and a *Video's* view (Band → Video's folded) | Vandaag → *Net geweest* (three days after an evening with recordings) and *Sinds je laatste keer* for players, *Nieuw om te horen* for aanhang (to the evening); a song's recordings show "do 18 dec ›" to the evening; old session links land on the evening |
 | aanhang | Did I say I'm coming? A task I took? | **Vandaag** → *Te doen* | — |
 | musician without a band | How do I get into a band? | **Vandaag** (no-band start page: code, *Band aanvragen*, prikbord) | band chip *Bij een band komen* |
@@ -5139,12 +5149,13 @@ opened once.
     *Ongedaan maken*, and the row ticks itself off; on a read-only band the
     buttons are left out. The title opens the day sheet over Vandaag on
     that date for *Misschien* and who comes, as Straks's *Kom je?* line
-    does; another band's row opens it in that band), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
+    does; another band's row opens it in that band), *Bekijk de set voor het optreden van vr 25 dec* (W33: the
+    band's next date with a set, a rehearsal as much as a gig: *voor de repetitie van …*), *Luister de repetitie van do 17
     dec terug*, *Zet je eigen instrumenten*, *Zet een liedje op je
     werklijst*, *Zorg dat je er altijd in komt* (a second way in);
   - lid in a band with fewer than five songs when they joined: *Zet er een
     liedje in, of stel er een voor* ("Nu 2 liedjes · de band kiest samen"),
-    *Zeg of je komt*, *Zet je eigen instrumenten*, *Stel een datum voor* (only
+    *Zeg of je komt*, *Bekijk de set voor …* (W33: once a coming date has a set, or once opened), *Zet je eigen instrumenten*, *Stel een datum voor* (only
     while nothing is planned, or once they did), *Zorg dat je er altijd in
     komt*;
   - invaller: *Zeg of je komt*, *Bekijk wat je moet leren* (with a
@@ -5361,9 +5372,11 @@ gelezen markeren*.
 - **Kop.** A date block in place of a picture. The context line names
   your bands, at most three, then "+n".
 - **Tiles.**
-  - *Leren voor {gig}* (wide, accent, first; U48): only while the tab
-    band's leerlijst has open songs, so in practice for an invaller or a
-    new member. "Leren voor do 24 dec", what is left, "1 van 2 afgevinkt
+  - *Leren voor {gig}* (wide, accent, first; U48): only while a leerlijst
+    has open songs, so in practice for an invaller or a new member. Every
+    band the person plays in is read, not only the tab's (W33, a dep in a
+    second band): the soonest gig's list leads, and another band's tile
+    names that band and opens its Oefenen there. "Leren voor do 24 dec", what is left, "1 van 2 afgevinkt
     · De Kade", then up to four open songs with a tick box and a *Reeks*
     button. Ticking here is the same private tick as on Oefenen and Leden;
     the tile steps aside once all is ticked. It sits above the fold at 390,
@@ -8672,7 +8685,7 @@ dag*, after it *Erna*), switchable at any time, kept in `?fase=`.
 | Phase | Rehearsal | Gig |
 |---|---|---|
 | Vóór | Kom je? · Repetitieplan · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Wat we nodig hebben · Overleg |
-| De dag | Repetitieplan (Nu bezig) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek · Opnemen · Kom je? · Wat we nodig hebben · Opnames · Overleg |
+| De dag | Repetitieplan (Nu bezig) · Setlijst (W33) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek (with the set and its times) · Opnemen · Kom je? · Wat we nodig hebben · Opnames · Overleg |
 | Erna | Opnames · Afronden · Repetitieplan (summary, Doorschuiven) · Overleg | Opnames · Afronden · Overleg |
 
 A cancelled appointment says *gaat niet door* and keeps only its takes and

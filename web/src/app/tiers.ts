@@ -31,16 +31,17 @@ import { t as uiText } from './i18n.ts';
 //     Vandaag, Agenda, Opnames, Overleg and Scene, without Meer. The third
 //     slot is the account's choice (settings.bar3, under Meer "… in de balk
 //     zetten" or Ik → Instellingen), by default Automatisch (E51): Oefenen,
-//     or the Scene for someone who opens it on most days (bar3pure.ts). Ik is the avatar, Grepen is reached from the song and from
+//     and Meer suggests the Scene to someone who opens it on most days; it never moves by itself (S97 V1, bar3pure.ts). Ik is the avatar, Grepen is reached from the song and from
 //     Oefenen. Meer gets a dot when a tab inside it has a badge, and an
 //     invaller's Oefenen counts the leerlijst songs to go (a dot on Meer when
 //     Oefenen sits there);
 //   - a badge counts only what needs you (open answers in the planner),
 //     never changes since your last visit;
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, esc, here, may, on, tier, toast, bar3, settings, account, setSetting, type Me, type Tier } from './core.ts';
+import { $, api, app, bp, esc, here, may, on, store, tier, toast, bar3, settings, type Me, type Tier } from './core.ts';
+import { PHONE } from './widths.ts';
+import { serverProblem } from './serverproblem.ts';
 import { showGeweest } from './sessies.ts';
-import { settingsReady } from './prefs.ts';
 import { deMaat, maatRange, positionMaat } from './demaat.ts';
 export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
@@ -59,7 +60,9 @@ const HINT: Partial<Record<Tier, string>> = { lid: 'tier.lid', invaller: 'tier.i
 import { crewButton } from './crew.ts';
 import { leaveCurrent } from './bands.ts';
 
-interface Gig extends UpcomingDate { note?: string; details?: { address?: string; load_in?: string; set_end?: string }; id: number; state: string; rev?: number; creator?: number; state_by?: string; kind?: string; day: string; part: string; start: string; place: string; setlist?: number; setlist_name?: string; setlist_titles?: string[] }
+interface Gig extends UpcomingDate { note?: string; details?: { address?: string; doors?: string; load_in?: string; set_end?: string };
+  /** W32: Kom je? (the gig shared with the aanhang) with the viewer's answer, and the night's watch link; aanhang's planner only. */
+  rsvp?: { mine: string }; watch?: string; id: number; state: string; rev?: number; creator?: number; state_by?: string; kind?: string; day: string; part: string; start: string; place: string; setlist?: number; setlist_name?: string; setlist_titles?: string[] }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -82,11 +85,29 @@ export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wa
   return v;
 }
 
+/** Kom je? on a gig the band shared with its aanhang (W32): Ik kom, or the
+ *  answer with Toch niet. The answer is the scene RSVP as publiek, as on Vandaag. */
+function comeHTML(g: Gig) {
+  if (!g.rsvp) return '';
+  const mine = g.rsvp.mine;
+  if (!mine) return `<span class="gigq">${t('agenda.comeQ')}</span><button type="button" class="sm pri" data-gig-come="${g.id}">${icon('check')} ${t('uiScene.ikKom')}</button>`;
+  const word = mine === 'going' ? t('firstscene.going') : mine === 'waitlist' ? t('uiScene.wachtlijst') : t('agenda.requested');
+  return `<span class="gigq gigyes" data-gig-coming>${mine === 'going' ? icon('check') : ''}${esc(word)}</span><button type="button" class="sm" data-gig-uncome="${g.id}">${t('agenda.notAfterAll')}</button>`;
+}
+
+/** One gig for aanhang (W32, R8 "where exactly, what time"): the place, the
+ *  day and when they play, the doors and the address (the draaiboek's public
+ *  part), then Kom je?, the gig in their own calendar and the night's watch
+ *  link. A past gig keeps only the watch link (watching back). */
 function gigHTML(g: Gig, past: boolean) {
-  const titles = g.setlist_titles ?? [];
+  const titles = g.setlist_titles ?? [], d = g.details ?? {};
+  const watch = g.watch ? `<a class="btn sm" data-gig-watch href="${esc(g.watch)}">${icon('video')} ${t('firstday.liveWatch')}</a>` : '';
+  const acts = past ? watch : comeHTML(g) + `<a class="btn sm" data-gig-ics href="${esc(bp(`/api/planner/events/${g.id}/ics`))}">${icon('calendar')} ${t('uiScene.inJeAgenda')}</a>` + watch;
   return `<li class="gig${past ? ' past' : ''}" data-gig="${g.id}"><h3>${esc(g.place || t('agenda.gig'))}</h3>
-    <span class="small">${esc(longDay(g.day))} · ${esc([g.start, g.details?.set_end].filter(Boolean).join('–') || t(g.part === 'middag' ? 'agenda.afternoon' : 'agenda.evening'))}</span>
-    ${crewButton(g)}
+    <span class="small">${esc(longDay(g.day))} · ${esc([g.start, d.set_end].filter(Boolean).join('–') || t(g.part === 'middag' ? 'agenda.afternoon' : 'agenda.evening'))}</span>
+    ${d.doors && !past ? `<div class="small" data-gig-doors>${esc(t('firstday.doors'))} ${esc(d.doors)}</div>` : ''}
+    ${d.address ? `<div class="gigwhere" data-gig-where>${icon('compass')}<span>${esc(d.address)}</span></div>` : ''}
+    ${acts || crewButton(g) ? `<div class="gigacts">${acts}${crewButton(g)}</div>` : ''}
     ${titles.length ? `<div class="small">${g.setlist_name ? t('agenda.setlistNamed', { name: esc(g.setlist_name) }) : t('agenda.setlist')}:</div><ol>${titles.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`
       : g.setlist_name ? `<div class="small">${t('agenda.setlistNamed', { name: esc(g.setlist_name) })}</div>` : ''}</li>`;
 }
@@ -354,6 +375,24 @@ export async function showAgenda() {
     const selected = box.querySelector<HTMLElement>(`[data-gig="${target}"]`);
     if (selected) { selected.tabIndex = -1; selected.focus({preventScroll:true}); selected.scrollIntoView({block:'center'}) }
   }
+  box.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-gig-come],[data-gig-uncome]'); if (b) void answerGig(box, b) };
+}
+
+/** Vandaag's "Nee" to a Kom je? on this device (today.ts noKey: the same key). */
+const noKey = (id: number) => 'akkoord.rsvp.nee.' + id;
+
+/** Ik kom / Toch niet on aanhang's Agenda (W32): the scene RSVP (social.go),
+ *  then the row again with focus on its new button. Toch niet also keeps
+ *  Vandaag's Kom je? quiet on this device, as its Nee does. */
+async function answerGig(box: HTMLElement, b: HTMLButtonElement) {
+  const come = b.dataset.gigCome !== undefined, id = Number(b.dataset.gigCome ?? b.dataset.gigUncome);
+  b.disabled = true;
+  const r = await api<{ status?: string }>(come ? 'PUT' : 'DELETE', `/api/scene/events/${id}/rsvp`, come ? { category: 'publiek', show_name: false } : undefined, true);
+  if (!r.ok) { b.disabled = false; toast(serverProblem(r.j) ?? t('firstday.answerFail'), 5000, 'shake'); return }
+  if (come) localStorage.removeItem(noKey(id)); else store(noKey(id), true);
+  toast(!come ? t('firstday.declined') : r.j?.status === 'waitlist' ? t('uiScene.volJeStaatOpDe') : r.j?.status === 'going' ? t('firstday.accepted') : t('uiScene.gevraagdDeHostLaatHet'), 4500, 'nod');
+  await showAgenda();
+  box.querySelector<HTMLElement>(`[data-gig="${id}"] :is([data-gig-come],[data-gig-uncome])`)?.focus();
 }
 
 /** The waiting screen: in the band, but a second lid has not approved yet. */
@@ -432,26 +471,14 @@ function moreDot() {
     if (more.classList.contains('unread') !== on) more.classList.toggle('unread', on);
   };
   new MutationObserver(draw).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true });
-  matchMedia('(max-width:700px)').addEventListener('change', draw);
+  matchMedia(PHONE).addEventListener('change', draw);
   on('me', () => requestAnimationFrame(draw));
   // The third slot moved (SC16): Meer's dot, and Meer lit when the page's own tab went in or out.
   on('settings', () => requestAnimationFrame(() => { draw(); more.classList.toggle('on', moreTabs().some(a => a.classList.contains('on'))) }));
 }
 
-/** Automatisch moved the phone bar's third slot (E51): say so once, on a phone, with where the other went.
- *  Before E51 a lid's slot was the Scene: someone who used the Scene then is told it moved under Meer;
- *  someone who never opened it has nothing to look for, and nothing is said. */
-const SCENE_MEMO = ['sceneWelcome', 'prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'listeningFilter', 'topicMine', 'sceneEverywhere', 'musiciansView', 'bandsView'];
-async function sayBar3Moved() {
-  if (!app.me || settings.bar3 || !['lid', 'invaller'].includes(tier()) || !matchMedia('(max-width:700px)').matches) return;
-  await settingsReady(); // on a new device: the account's days first, not this device's empty ones
-  if (!app.me || settings.bar3) return;
-  // What the bar showed last: recorded once something was said, else Oefenen, or the Scene for a lid who used it before E51.
-  const now = bar3(), was = settings.bar3Shown || (tier() === 'lid' && SCENE_MEMO.some(k => k in account) ? 'scene' : 'oefenen');
-  if (now === was) return;
-  setSetting('bar3Shown', now);
-  toast(t('rail.autoMoved', { name: t('rail.' + now), other: t('rail.' + was) }), 8000, 'nod');
-}
+// Automatisch never moves the phone bar's third slot (S97 V1): the bar keeps what it showed (bar3Shown, set
+// by the person through Meer's suggestion or swap row), so nothing is announced here any more.
 
 /** My tier may have changed (a lid changed it, or approved me): reload into the new shape. */
 async function recheck() {
@@ -466,10 +493,9 @@ export function initTiers() {
     document.body.dataset.tier = app.me ? tier() : '';
     document.body.toggleAttribute('data-home', !!app.me?.home);
     document.body.dataset.bar3 = bar3();
-    sayBar3Moved();
     learnBadge();
   });
-  on('settings', () => { if (document.body.dataset.bar3 !== bar3()) document.body.dataset.bar3 = bar3(); sayBar3Moved() });
+  on('settings', () => { if (document.body.dataset.bar3 !== bar3()) document.body.dataset.bar3 = bar3() });
   moreDot();
   onLive(e => {
     if (e.type !== 'changed') return;

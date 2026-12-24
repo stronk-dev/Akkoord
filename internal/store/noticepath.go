@@ -20,17 +20,17 @@ import (
 // notices made before then get theirs on their first read.
 
 var (
-	reLivePage     = regexp.MustCompile(`^/live/[1-9]\d*$`)
-	reReleasePage  = regexp.MustCompile(`^/scene/(?:bands/\d+/r/\d+|muzikanten/\d+(?:/r/\d+)?)$`)
-	reBandRelease  = regexp.MustCompile(`^/scene/bands/\d+/r/\d+$`)
-	reRecPage      = regexp.MustCompile(`^/scene/(?:bands|muzikanten)/\d+/r/\d+(?:#releaseComments)?$`)
-	reProblemPage  = regexp.MustCompile(`^/hulp\?melding=\d+$`)
-	reChannelPage  = regexp.MustCompile(`^/scene/(?:bands|muzikanten)/\d+/bericht/\d+$`)
-	rePleinPage    = regexp.MustCompile(`^/scene/(?:plein|onderwerp)/\d+$`)
-	reLesbriefPage = regexp.MustCompile(`^/setlijsten/\d+\?lesbrief=1$`)
-	reNight        = regexp.MustCompile(`^n\d{4}-\d{2}-\d{2}_(?:middag|avond|)_\d+$`)
-	reDigits       = regexp.MustCompile(`^\d+$`)
-	reDay          = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
+	reLivePage    = regexp.MustCompile(`^/live/[1-9]\d*$`)
+	reReleasePage = regexp.MustCompile(`^/scene/(?:bands/\d+/r/\d+|muzikanten/\d+(?:/r/\d+)?)$`)
+	reBandRelease = regexp.MustCompile(`^/scene/bands/\d+/r/\d+$`)
+	reRecPage     = regexp.MustCompile(`^/scene/(?:bands|muzikanten)/\d+/r/\d+(?:#releaseComments)?$`)
+	reProblemPage = regexp.MustCompile(`^/hulp\?melding=\d+$`)
+	reChannelPage = regexp.MustCompile(`^/scene/(?:bands|muzikanten)/\d+/bericht/\d+$`)
+	rePleinPage   = regexp.MustCompile(`^/scene/(?:plein|onderwerp)/\d+$`)
+	reLessonPanel = regexp.MustCompile(`^/setlijsten/\d+\?lesbrief=1$`)
+	reNight       = regexp.MustCompile(`^n\d{4}-\d{2}-\d{2}_(?:middag|avond|)_\d+$`)
+	reDigits      = regexp.MustCompile(`^\d+$`)
+	reDay         = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
 )
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
@@ -190,6 +190,17 @@ func NoticePath(n Notice) string {
 			p += "#m" + itoa(n.Message)
 		}
 		return p
+	case "lesinbox": // a pupil's take: its take page; a full link: its lesbrief panel (S98 P5)
+		if n.What == "full" {
+			if reLessonPanel.MatchString(n.Page) {
+				return n.Page
+			}
+			return "/setlijsten"
+		}
+		if n.Recording > 0 {
+			return "/opnames/" + itoa(n.Recording)
+		}
+		return "/opnames"
 	case "judge":
 		if n.Night != "" {
 			return "/opnames/sessie/" + url.PathEscape(n.Night) + "?beoordelen=1"
@@ -199,17 +210,6 @@ func NoticePath(n Notice) string {
 		case n.Recording > 0 && n.Event > 0:
 			return AfspraakPath(n.Event) + "?fase=erna&take=" + itoa(n.Recording)
 		case n.Recording > 0:
-			return "/opnames/" + itoa(n.Recording)
-		}
-		return "/opnames"
-	case "lesinbox": // a pupil's take on its page; a full lesbrief its panel (S98 P5)
-		if n.What == "full" {
-			if reLesbriefPage.MatchString(n.Page) {
-				return n.Page
-			}
-			return "/setlijsten"
-		}
-		if n.Recording > 0 {
 			return "/opnames/" + itoa(n.Recording)
 		}
 		return "/opnames"

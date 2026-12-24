@@ -1,3 +1,4 @@
+import { DESK } from './widths.ts';
 import { lastAttachText } from './convattach.ts';
 import { bandReadonly } from './bandgate.ts';
 import { serverProblem } from './serverproblem.ts';
@@ -224,7 +225,7 @@ export async function showTalk() {
     // Overleg always lands on the Inbox (U99c), at every width and for any
     // number of unread messages: "who wrote to me?" has one answer. On a phone
     // /overleg/kanalen (the back button) stays the channel list itself.
-    const desk = matchMedia('(min-width:701px)').matches;
+    const desk = matchMedia(DESK).matches;
     if (desk || here() !== '/overleg/kanalen') { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
   }
   v.classList.toggle('open', route.kind !== 'home');
@@ -934,7 +935,7 @@ async function submit(e: SubmitEvent) {
 let notices: Notice[] = [];
 
 /** A personal brief's answer (E14): the name typed on the link and the gig. */
-const briefAnswer = (n: { what?: string; subject?: string; day?: string }) => esc(uiText(n.what === 'playing' ? 'pbrief.noticePlaying' : 'pbrief.noticeNotPlaying', {
+const briefAnswer = (n: { what?: string; subject?: string; day?: string; event_kind?: string }) => esc(uiText(n.event_kind === 'repetitie' ? (n.what === 'playing' ? 'pbrief.noticePlayingReh' : 'pbrief.noticeNotPlayingReh') : n.what === 'playing' ? 'pbrief.noticePlaying' : 'pbrief.noticeNotPlaying', {
   name: n.subject ?? '', day: n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '' }));
 /** A gig's set changed, told to its invallers (S87): the day and who, never a title. */
 const setChanged = (n: { day?: string; by?: string }) => `<b>${esc(uiText('pbrief.noticeSet', {
