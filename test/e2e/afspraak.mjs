@@ -147,7 +147,7 @@ try {
       await B.ev(`return [...document.querySelectorAll('#vAfspraak .afb')].filter(x=>x.offsetHeight).map(x=>x.dataset.b+':'+Math.round(x.getBoundingClientRect().top)).join()`));
     await shot(B, `optreden-voor-${w}`);
     await B.click('#vAfspraak [data-b=crew] [data-crew-event]');
-    check(await B.until(`return !!document.querySelector('dialog[open], .modal:not([hidden])')`), `gig: Taken opens the crew dialog (${w})`);
+    check(await B.until(`return !!document.querySelector('dialog[open], .modal:not([hidden])')`), `gig: Klussen opens the crew dialog (${w})`);
     await B.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27}); await B.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27}); await B.ev("document.querySelectorAll('dialog[open]').forEach(d=>d.close())");
     check(await B.until(`const strip=document.querySelector('#vAfspraak .afphase + .afcues');
       return strip?.querySelector('svg[role=img]')?.getAttribute('aria-label').includes('Nog 5 dagen') &&

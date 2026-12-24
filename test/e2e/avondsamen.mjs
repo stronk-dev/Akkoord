@@ -69,7 +69,7 @@ try {
   check(await L.until(`return location.pathname.endsWith('/afspraak/${gig.id}')&&!!document.querySelector('${card}')`, 10000), 'it lands on the gig with its one card', await L.ev(`return location.pathname`));
   await both(L, 'host-new', async w => {
     const t = await cardText(L);
-    check(/Afspraken van de avond/.test(t) && /Café De Kroon/.test(t) && /Wacht op Zoutwater/.test(t), `${w}: the card head: day, place, "Wacht op Zoutwater"`, t.slice(0, 160));
+    check(/Voorwaarden van de avond/.test(t) && /Café De Kroon/.test(t) && /Wacht op Zoutwater/.test(t), `${w}: the card head: day, place, "Wacht op Zoutwater"`, t.slice(0, 160));
     check(/18:00\s+Laden/.test(t) && /20:30\s+Zoutwater · 45 min/.test(t) && /21:15\s+Ombouw · 15 min/.test(t) && /21:30\s+De Wolven · 60 min/.test(t) && /23:00\s+Einde/.test(t), `${w}: the running order, as the mock`, t);
     check(/Alleen een lid van Zoutwater bevestigt deze regel/.test(t) && /Bevestigd · Lars/.test(t), `${w}: De Wolven's line is confirmed by Lars; Zoutwater's waits for Zoutwater`);
     check(/Eén stream voor de avond/.test(t) && /De Wolven \+ gast/.test(t), `${w}: streaming per set and the listing "De Wolven + gast"`);

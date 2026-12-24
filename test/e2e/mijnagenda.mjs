@@ -1,8 +1,8 @@
-// Browser test of the personal agenda feed (Ik → Agenda → Abonneren,
+// Browser test of the personal agenda feed (Ik → Mijn agenda → Abonneren,
 // DESIGN §7.0.1): Anna is lid of De Wolven and aanhang of Koperkapel. She
 // makes one secret .ics link for both bands: De Wolven's rehearsal and optie
 // are in it, of Koperkapel only the confirmed gig (no optie, no rehearsal, no
-// note), never a proposal; Ik → Agenda shows aanhang the same. The link is shown once; a new link stops the old
+// note), never a proposal; Ik → Mijn agenda shows aanhang the same. The link is shown once; a new link stops the old
 // one, and Intrekken gives 404.
 // usage: node test/e2e/mijnagenda.mjs <baseURL> <newWolven> <newKoperkapel> <directKoperkapel> <db> <directWolven>   (see run.sh)
 import { execFileSync } from 'node:child_process';
@@ -20,7 +20,7 @@ const plan = async (p, slug, kind, state, place, note = '') =>
   check((await call(p, 'POST', `/api/b/${slug}/planner/events`, { day: DAY, part: 'avond', kind, state, place, note, start: '20:00' })).status === 201, `setup: ${kind} ${state} at ${place}`);
 const openFeed = async A => {
   await A.go('/b/de-wolven/ik/agenda');
-  check(await A.until(`return !!document.getElementById('agFeed')`), 'Ik → Agenda shows Abonneren');
+  check(await A.until(`return !!document.getElementById('agFeed')`), 'Ik → Mijn agenda shows Abonneren');
   await A.ev(`document.querySelector('#agFeed summary').click()`);
   return A.until(`return document.querySelector('#agFeedB [data-af=new]')?.textContent`);
 };
@@ -51,8 +51,8 @@ try {
   // ---------- make the link ----------
   check(await openFeed(A) === 'Link maken', 'no link yet: Link maken');
   // In the app too, aanhang see only Koperkapel's confirmed gig.
-  check(await A.until(`const t=document.querySelector('.agList')?.textContent||'';return t.includes('Paradiso Zaal')&&t.includes('Wolvenoptie')`), 'Ik → Agenda lists both bands');
-  check(await A.ev(`const t=document.querySelector('.agList').textContent;return !t.includes('Koperoptie')&&!t.includes('Koperhok')`), 'Ik → Agenda: no optie or rehearsal of the aanhang band');
+  check(await A.until(`const t=document.querySelector('.agList')?.textContent||'';return t.includes('Paradiso Zaal')&&t.includes('Wolvenoptie')`), 'Ik → Mijn agenda lists both bands');
+  check(await A.ev(`const t=document.querySelector('.agList').textContent;return !t.includes('Koperoptie')&&!t.includes('Koperhok')`), 'Ik → Mijn agenda: no optie or rehearsal of the aanhang band');
   check(await A.until(`return document.querySelectorAll('#agOpen a').length===1 && !!document.querySelector('#agOpen a[href^="/b/de-wolven/planner/"]')`),
     'one answer covers three bookings in De Wolven, aanhang never gets asked');
   await A.click('#agFeedB [data-af=new]');
