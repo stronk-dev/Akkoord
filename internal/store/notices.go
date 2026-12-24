@@ -45,6 +45,12 @@ type Notice struct {
 	CrewStart  string   `json:"crew_start,omitempty"`
 	CrewPart   string   `json:"crew_part,omitempty"`
 	At2        *float64 `json:"t,omitempty"`          // comment: its time in the take
+	// A remark about a song (mention, reply, comment; G25 B10): the song and
+	// the remark (the top message of its thread), so the notice opens the
+	// song at that remark (noticepath.go). Zero when the message is no remark
+	// with a place, or the take has no song.
+	Song   int64 `json:"song,omitempty"`
+	Remark int64 `json:"remark,omitempty"`
 	Request    int64    `json:"request,omitempty"`    // approval: the tier request; scene-inval: the invaller request
 	Instrument string   `json:"instrument,omitempty"` // scene-inval: the instrument asked for
 	Subject    string   `json:"subject,omitempty"`    // approval: who would get the tier
@@ -462,6 +468,10 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 				continue
 			}
 			n.ConvTitle = c.Title
+			if c.Event != 0 && c.Item != "" && (n.Kind == "mention" || n.Kind == "reply") {
+				// A rehearsal note (W37): it lands on the rehearsal's agenda, where the note sits.
+				n.Page = "/repetitie/" + strconv.FormatInt(c.Event, 10)
+			}
 			if c.Scope == ScopeKanaal {
 				n.ConvTitle, n.Page = "het kanaal", PostPage(c.ws, c.ID)
 			}
@@ -492,6 +502,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 			if n.Count == 0 {
 				continue
 			}
+		}
+		if n.Conv != 0 && n.Message != 0 && stored[n.ID] == "" && (n.Kind == "mention" || n.Kind == "reply" || n.Kind == "comment") {
+			n.Song, n.Remark = s.remarkSpot(ctx, m, n.Conv, n.Message)
 		}
 		if n.Kind == "comment" {
 			r, err := s.Recording(ctx, m.Workspace.ID, n.Recording)

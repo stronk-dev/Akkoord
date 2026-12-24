@@ -602,7 +602,7 @@ ${BILL_CSS}
   #vAfspraak .ritem>.rmain:has(>.jlinks+.rnote){display:flex;flex-wrap:wrap}
   #vAfspraak .ritem>.rmain>:is(.ritemHead,.rctl){flex-basis:100%}
   #vAfspraak .ritem>.rmain>.jlinks+.rnote{flex:1 1 248px;min-width:0}
-  #vAfspraak .ritem>.rmain>.jlinks+.rnote input{min-width:0}
+  #vAfspraak .ritem>.rmain>.jlinks+.rnote .mfw{min-width:0}
 }
 /* On wide screens the review stays beside the receipt through a long split.
    Keep the two columns independent of the programme and its thread below. */

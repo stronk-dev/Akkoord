@@ -138,7 +138,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`, `lid-podium-mijn-opmerkingen`
-- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`, `lid-take-openen`,
+- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`, `lid-take-openen`, `lid-lange-opmerking-bewaard`,
   `lid-new-take`, `lid-nieuwe-takes`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
   `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`,
@@ -245,7 +245,7 @@ moderators (R17), musicians across bands (R10, R6).
 - **3.2 Bespreken** · `lid-topic`, `lid-change-deadline`, `lid-wat-is-open`, `lid-vote`
 - **3.3 Bijblijven** · `lid-first`, `lid-waits`, `lid-missed`, `lid-missed-topic`, `lid-missed-take`,
   `lid-terug-na-week`, `lid-gone`, `lid-inbox`, `lid-search`, `lid-search-phone`, `lid-mute-channel`, `lid-scene-open`, `nob-voorjou`,
-  `inv-voorjou`, `leider-voorjou`, `nob-day1`, `lid-prikbord-replies`, `lid-notice-on-song`
+  `inv-voorjou`, `leider-voorjou`, `nob-day1`, `lid-prikbord-replies`, `lid-notice-on-song`, `lid-melding-naar-opmerking`
 - **3.4 Eén op één** · `lid-dm`, `lid-ask-bandmate`, `inv-dm-notice`
 - **3.5 Tussen bands** · `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-plein`,
   `lid-cafe-read`, `nob-cafe`, `nob-plein-propose`, `nob-firstpost`, `lid-space`, `buur-first`,
@@ -4043,7 +4043,7 @@ chrome stays line icons; emoji are only what members type or react with.
 | Reactions: any emoji, count, who | yes | yes | one per person | yes | likes (+plugin) | fixed 8 | any emoji, quick row of 6, tooltip lists who |
 | Hover / long-press message actions | yes | yes | long-press | yes | under the post | ⋯ menu | toolbar on hover/focus, menu on right-click/long-press |
 | Edit own, marked edited | yes | yes | yes (15 min) | yes | yes (history) | yes | yes, "(bewerkt)"; ↑ edits the last |
-| Delete own, with a confirmation | yes | yes | yes | yes | yes | yes | yes, in place; a stub stays when it has answers |
+| Delete own | with a confirmation | with a confirmation | with a confirmation | with a confirmation | with a confirmation | with a confirmation | at once with *Ongedaan maken* for 7 s, sent only then (W37, `undo.ts`); a stub stays when it has answers |
 | Grouping of one author's messages | yes | yes | yes | yes | no (posts) | no | yes (5 min, same day) |
 | Day separators | yes | yes | yes | yes | time gap notes | no | yes |
 | Unread line | "New" | "NEW" | "unread messages" | read marker | blue bar | no | *Nieuw* |
@@ -4051,6 +4051,17 @@ chrome stays line icons; emoji are only what members type or react with.
 | Older messages keep the scroll position | yes | yes | yes | yes | yes | — | yes |
 | Link to a message | yes | yes | no | yes | yes | yes | *Link naar bericht kopiëren* (`#m<id>`) |
 | Drafts per conversation | yes | yes | yes | yes | yes | yes | yes, on this device |
+
+**One composer (W37, A1 4C).** Every other place where a member writes words for
+others writes in the same field (`composer.ts`): take comments, rehearsal
+notes, the band's channel and its replies, a release's responses, the
+prikbord and a plein's new topic. Each keeps its draft on this device across a
+reload (`drafts.ts`), speaks the reader's language, grows with the text and
+deletes with *Ongedaan maken* (`undo.ts`). Mentions only where the server tells
+named people: a take's comments (its conversation) and a rehearsal note (the
+band; the notice opens `/repetitie/{id}`); a channel, a release and the
+prikbord reach followers or one other band, so they have no picker. Who may
+read what stays each place's own rule.
 | Link unfurls / embeds | yes | yes | yes | yes | onebox | yes | cards (live, privacy-checked), via *Delen…* or a pasted app link |
 | Replies | threads (side panel) | inline quote-reply + threads | inline quote-reply | inline quote-reply + threads | flat topic, "in reply to" | nested one level | inline quote-reply; a subject is its own conversation |
 | Phone: list → conversation, composer above the keyboard | yes | yes | yes | yes | yes | yes | yes |
@@ -9349,6 +9360,7 @@ The band leader: *"in de render bij het woord willen zien alsof je met een penne
 - **Read and answer.** A tap on the written line opens the remark beside it (at a desk to the right of the written lines, else where it covers no mark; on a phone the pane's width under or over the line, the pane scrolling only as far as needed): who, the part, where ("Refrein · regel 1 · ‘Zout’"), the remark, the replies, *Reageer…*, and **Klaar** (the mark leaves the sheet; *Ongedaan maken* in the toast), **Op het blad zetten** (it becomes the band's kanttekening over its lines, one saved revision, and the remark is settled), **Speel hier** for a take's remark (a range loops until you stop it).
 - **Find every remark.** *Opmerkingen n ▾* in the song head (at 390 a speech bubble with the count) lists *Open op het blad* in sheet order, *Zonder plek op het blad* (a take's time without alignment, which plays from the list, and *Plek kwijt*: words that were rewritten, never drawn at a guess) and *Afgerond*.
 - **Over part of the original** (G25 B7, W29). Playing along with the song's YouTube or Spotify original (*Luisteren*), a lane sits under the player with the band's remarks on that original: a moment as an avatar, a stretch as a bar. A tap on a stretch repeats it until a second tap or pause; a moment plays from just before it. Under the lane, the remark the playhead is in reads in one line, and a tap opens its thread. The composer under it (*Opmerking bij YouTube 1:12…*, *Van* and *Tot*) writes one at the original's time; a click in the lane is a moment, a drag a stretch. The lane shows only while the clock is the original's: an embed that plays, or a whole Spotify song, never the manual clock or a 30 s preview. Nothing new goes to YouTube or Spotify. When nobody maintains it: the lane is drawn from the remarks on every play; when the band replaces the link, the old link's remarks stay in *Opmerkingen n ▾* (and at their section by the `@` times), never moved onto the new video.
+- **From a notice or Overleg** (G25 B10, J6). *Noor noemde je in Zoutwater* opens the song at that remark, its popover open at the mark; a reply to your remark lands on it. A take's remark also loads the take in the dock at its moment, paused, the stretch on repeat: one tap on play loops it. In Overleg's song thread each remark shows where it is (*Refrein · regel 2*, *Opname · 0:48–1:04*, *Plek kwijt*, *Afgerond*); a tap opens the song there.
 - **My part.** The sheet and Podium show *Hele band* and my own part's remarks; *Andere partijen* in Opmaak shows all of them. On Podium a tap shows the remark read only; settled remarks never show there.
 - **A lane per part** (G25 B8, W35; leader Q3 *"Blad + Podium, eigen rol, tot klaar"*). On a take and on the original's lane, remarks for a part (Sax, 2e stem, Drums) sit in that part's own lane under *Hele band*, in its pen colour and named at the left; my own part first. At a desk every lane is open. On a phone only mine stays open: the others are thin strips with their initial and marks, and *+ 2 rollen* opens them (*Alleen mijn partij* folds them again). A click or drag in a part's lane starts a remark for that part; the composer's chip (*Hele band* or a part of the Bezetting) says for whom, and the toast confirms it (*Geplaatst voor Sax · 0:42*). Selecting words on the sheet gives the same chip, set to the part whose lane the words are in. Journey: `lid-podium-mijn-opmerkingen`.
 - **From listening onto the sheet** (G25 B8, W35). Once the band aligned a take or the original with the sheet, a remark said at a time there is drawn on the lines sung then, dotted, its written line starting with *▸ 0:03*; on Podium too, for whoever plays that part, until Klaar. Before the alignment it stays under *Zonder plek op het blad* and plays from there.

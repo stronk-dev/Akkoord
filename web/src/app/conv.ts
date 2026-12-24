@@ -42,6 +42,10 @@ import { attachmentsHtml, pickedHtml, outboxHtml, outbox, onOutbox, queue, retry
   type Att, type OutItem, type OutEntry, type Rec } from './convattach.ts';
 import { openLightbox, type MItem } from './media.ts';
 import { gated } from './bandgate.ts';
+import { layerOf, loadRemarks, remarkInk } from './remarkmarks.ts';
+import { anchorWords } from './remarkpop.ts';
+import { deleteLater, deleting } from './undo.ts';
+import { grow } from './composer.ts';
 
 export { cardHtml, playCard, viewCard, type Card } from './convcards.ts';
 
@@ -54,6 +58,8 @@ export interface Msg {
   at?: number; end?: number; deleted?: boolean; reactions?: Reaction[]; promoted?: number; section?: string; song?: number;
   /** The part a remark is for (G25 B8); absent: Hele band. */
   role?: string;
+  /** A remark's own place on the song (G25 B4): the chip names it and opens the song there (B10). */
+  anchor?: { kind: string };
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
   /** Hidden by a moderator (moderated: by beheer after a report, a stub for everyone; else a plein's moderator); or written by a member you blocked (trust layer). */
   hidden?: boolean; moderated?: boolean; blocked?: boolean;
@@ -155,11 +161,14 @@ class View implements ConvView {
   /** The composer sends a Mededeling (announce mode). */
   announcing = false;
   editing = 0;
-  confirmDel = 0;
   pending = false;
   loadingOlder = false;
   unseen = 0;
   io: IntersectionObserver | null = null;
+  /** The song's text for the remarks' chips, on the revision the layer was read on. */
+  chipText: { song: number; rev: number; text: string } | null = null;
+  /** The newest remark the chips were read for. */
+  chipsFor = 0;
   ac: Ac | null = null;
   scroller: HTMLElement | null = null;
   readonly who = owner();
@@ -217,6 +226,31 @@ class View implements ConvView {
     this.markVisible();
   }
 
+  /** A song's thread with remarks on the sheet (G25 B10): read the song's layer and text once,
+   *  so each remark shows where it is ("Refrein · regel 2") and opens the song there. */
+  loadChips() {
+    const c = this.info, song = c?.song;
+    if (!song || c.recording || c.space || !['band', 'internal'].includes(c.scope)) return;
+    // Once per song, and again when a remark arrives that the layer does not have yet.
+    const last = Math.max(0, ...this.list.filter(m => m.anchor && !m.parent).map(m => m.id));
+    if (!last || this.chipsFor >= last) return;
+    this.chipsFor = last;
+    void Promise.all([loadRemarks(song, true), api<{ body: string; rev: number }>('GET', `/api/songs/${song}`, undefined, true)]).then(([, d]) => {
+      if (!d.ok || this.info?.song !== song || !views.has(this)) return;
+      this.chipText = { song, rev: d.j.rev, text: d.j.body };
+      this.redraw();
+    });
+  }
+  chipHtml(m: Msg): string {
+    const song = this.info?.song, t = this.chipText;
+    if (!song || !t || t.song !== song || !m.anchor || m.parent || m.deleted || m.moderated || m.blocked) return '';
+    const l = layerOf(song), r = l?.items.find(x => x.id === m.id);
+    if (!l || !r) return '';
+    const same = t.rev === l.rev;
+    const label = r.state === 'done' ? uiText('remark.doneState') : anchorWords(r.anchor, same ? r.place ?? null : null, t.text, !!r.lost || !same, false);
+    return `<a class="cvanc" style="--rmc:${remarkInk(r.role).paint}" href="/liedjes/${song}?opmerking=${m.id}" data-tip="${esc(uiText('remark.chipGo', { place: label }))}" aria-label="${esc(uiText('remark.chipGo', { place: label }))}">${icon('marker')}<span>${esc(label)}</span></a>`;
+  }
+
   track(ms: Msg[]) {
     for (const m of ms) this.synced = Math.max(this.synced, m.updated_at);
   }
@@ -268,10 +302,7 @@ class View implements ConvView {
     }
   }
 
-  grow(ta: HTMLTextAreaElement) {
-    ta.style.height = 'auto';
-    ta.style.height = Math.min(ta.scrollHeight + 2, Math.round(innerHeight * 0.4)) + 'px';
-  }
+  grow(ta: HTMLTextAreaElement) { grow(ta) } // the one composer field's rule (composer.ts)
 
   saveDraft(ta: HTMLTextAreaElement) {
     try { ta.value.trim() ? localStorage.setItem(this.draftKey, ta.value) : localStorage.removeItem(this.draftKey) } catch { /* full */ }
@@ -281,18 +312,21 @@ class View implements ConvView {
     const ul = this.el.querySelector<HTMLElement>('.cvl');
     if (!ul || !this.info) return;
     const f = document.activeElement as HTMLElement | null;
-    if (!force && (this.editing || this.confirmDel || (f && ul.contains(f) && f.matches('textarea,select,input')))) { this.pending = true; return }
+    if (!force && (this.editing || (f && ul.contains(f) && f.matches('textarea,select,input')))) { this.pending = true; return }
     this.pending = false;
+    this.loadChips();
     const top = this.el.querySelector<HTMLElement>('.cvtop')!;
     top.innerHTML = this.more ? `<button type="button" class="sm cvmore" data-a="older">${uiText('uiOverleg.oudereBerichten')}</button>` : '';
-    const nu = firstUnread(this.list.map(m => ({ ...m, mine: this.isMine(m) })), this.readAt, this.meId());
+    // A delete waiting for its Ongedaan maken (undo.ts) is off the screen already.
+    const list = this.list.filter(m => !deleting(`/api/messages/${m.id}`));
+    const nu = firstUnread(list.map(m => ({ ...m, mine: this.isMine(m) })), this.readAt, this.meId());
     const focused = f && ul.contains(f) ? (f.closest<HTMLElement>('li[data-c]')?.dataset.c ?? '') : '';
     let out = '', day = '';
-    this.list.forEach((m, i) => {
+    list.forEach((m, i) => {
       const k = dayKey(m.created_at);
       if (k !== day) { day = k; out += `<li class="cvday" role="separator"><span>${esc(dayLabel(m.created_at))}</span></li>` }
       if (i === nu) out += `<li class="cvnew" role="separator" aria-label="${uiAttribute('uiOverleg.nieuweBerichten')}"><span>${uiText('uiLiedjes.nieuw2')}</span></li>`;
-      const prev = this.list[i - 1];
+      const prev = list[i - 1];
       out += this.msgHtml(m, i !== nu && continues(prev, m));
     });
     const me = app.me ? { id: this.meId(), name: app.me.name } : { id: 0, name: '' };
@@ -351,12 +385,11 @@ class View implements ConvView {
       ${mentionWrap(`<textarea name="t" rows="2" maxlength="4000" aria-label="${uiAttribute('uiOverleg.berichtBewerken')}">${esc(m.body)}</textarea>`)}
       <div class="row"><button class="sm pri">${uiText('firstday.save')}</button><button type="button" class="sm" data-a="ccancel">${uiText('firstsub.cancel')}</button><span class="small">${touch() ? '' : uiText('uiOverleg.enterOpslaanEscAnnuleren')}</span></div></form></div></li>`;
     const people = this.people ?? [];
-    const quote = m.quote ? `<button type="button" class="cvq" data-a="jump" data-to="${m.parent}" aria-label="${uiAttribute('uiOverleg.antwoordOp')} ${esc(m.quote.author)}${uiAttribute('uiOverleg.naarDatBericht')}">${icon('reply')} <b>${esc(m.quote.author)}</b> <span>${m.quote.deleted ? '<i>verwijderd bericht</i>' : esc(plainBody(m.quote.body).slice(0, 140))}</span></button>` : '';
+    const quote = m.quote ? `<button type="button" class="cvq" data-a="jump" data-to="${m.parent}" aria-label="${uiAttribute('uiOverleg.antwoordOp')} ${esc(m.quote.author)}${uiAttribute('uiOverleg.naarDatBericht')}">${icon('reply')} <b>${esc(m.quote.author)}</b> <span>${m.quote.deleted ? `<i>${uiText('uiOverleg.verwijderdBericht')}</i>` : esc(plainBody(m.quote.body).slice(0, 140))}</span></button>` : '';
     const reacts = (m.reactions ?? []).map(r => {
       const k = reactKey(r.key), who = r.who.join(', ');
       return `<button type="button" class="cvr${r.mine ? ' on' : ''}" data-react="${esc(k)}" aria-pressed="${!!r.mine}" aria-label="${esc(`${k} ${r.who.length}: ${who}`)}" data-tip="${esc(`${who} (:${nameOf(k).replace(/ /g, '_')}:)`)}"><span class="e">${esc(k)}</span><span>${r.who.length}</span></button>`;
     }).join('');
-    const confirm = this.confirmDel === m.id ? `<div class="cvconfirm" role="alert">${uiText('uiOverleg.berichtVerwijderenDitKanNiet')}<button type="button" class="sm danger" data-a="cdelyes">${uiText('firstday.delete')}</button><button type="button" class="sm" data-a="cdelno">${uiText('firstsub.cancel')}</button></div>` : '';
     const bar = `<div class="cvbar" role="toolbar" aria-label="${uiAttribute('uiOverleg.actiesVoorDitBericht')}">
       ${react ? `${QUICK.slice(0, 3).map(e => `<button type="button" class="cvtb e" data-react="${e}" aria-label="${uiAttribute('uiOverleg.reageerMet')} ${e}">${e}</button>`).join('')}
       <button type="button" class="cvtb" data-a="reactpick" aria-label="${uiAttribute('uiOverleg.reactieToevoegen')}" data-tip="${uiAttribute('uiOverleg.reactieToevoegen')}">${icon('smile')}</button>` : ''}
@@ -365,12 +398,12 @@ class View implements ConvView {
       <button type="button" class="cvtb" data-a="more" aria-label="${uiAttribute('firstday.more')}" data-tip="${uiAttribute('uiOverleg.meerKopierenLinkVerwijderen')}">${icon('dots')}</button></div>`;
     const extra = this.o.extra?.(m) ?? '';
     const hid = m.hidden ? `<p class="small cvhid" role="note">${icon('eye')} <i>${uiText('uiOverleg.verborgenDoor')} ${esc(m.hidden_by || uiText('uiOverleg.eenModerator'))}${m.hidden_reason ? `: ${esc(m.hidden_reason)}` : ''}</i>${m.body ? ` <span>${uiText('uiOverleg.alleenJijZietDitNog')}</span>` : ''}${m.hidden_reason && mine && !m.moderated && this.o.share === 'plein' ? ` <button class="sm" type="button" data-a="appeal">${uiText('uiOverleg.bezwaarMaken')}</button>` : ''}</p>` : '';
-    return `<li data-c="${m.id}" id="m${m.id}" class="${cls}${m.hidden ? ' hid' : ''}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${quote}${hid}
+    return `<li data-c="${m.id}" id="m${m.id}" class="${cls}${m.hidden ? ' hid' : ''}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${this.chipHtml(m)}${quote}${hid}
       ${m.body ? `<div class="tkbody cvbody">${renderBody(m.body, people, me, replaceCodes)}${cont ? edited : ''}</div>` : ''}
       ${m.card ? cardHtml(m.card, this.info!) : ''}
       ${m.attachments?.length ? attachmentsHtml(m.attachments) : ''}
       ${reacts ? `<div class="cvrs">${reacts}${react ? `<button type="button" class="cvr add" data-a="reactpick" aria-label="${uiAttribute('uiOverleg.reactieToevoegen')}" data-tip="${uiAttribute('uiOverleg.reactieToevoegen')}">${icon('smile')}<span>+</span></button>` : ''}</div>` : ''}
-      ${extra ? `<div class="row cvextra">${extra}</div>` : ''}${confirm}</div>${bar}</li>`;
+      ${extra ? `<div class="row cvextra">${extra}</div>` : ''}</div>${bar}</li>`;
   }
 
   drawCtx() {
@@ -592,8 +625,6 @@ class View implements ConvView {
       case 'jump': this.jump(+b.dataset.to!); return;
       case 'cedit': if (m) this.edit(m); return;
       case 'ccancel': this.editing = 0; this.redraw(true); this.ta()?.focus(); return;
-      case 'cdelyes': if (m) { this.confirmDel = 0; this.del(m) } return;
-      case 'cdelno': this.confirmDel = 0; this.redraw(true); return;
       case 'cardplay': if (m?.card) playCard(m.card); return;
       case 'cardtake': if (m?.card) playCard(m.card, +(b.dataset.k ?? 0)); return;
       case 'cardview': if (m?.card) viewCard(m.card); return;
@@ -677,15 +708,21 @@ class View implements ConvView {
     toast(answer === 'kan' ? uiText('uiOverleg.jeKuntDoorgegeven') : answer === 'niet' ? uiText('uiOverleg.jeKuntNietDoorgegeven') : uiText('uiOverleg.misschienDoorgegeven'), 3000, 'nod');
   }
 
-  askDelete(m: Msg) { if (this.lockedTopic) return; this.confirmDel = m.id; this.redraw(true); this.el.querySelector<HTMLElement>('.cvconfirm .danger')?.focus() }
-
-  async del(m: Msg) {
-    const r = await api('DELETE', `/api/messages/${m.id}`);
-    if (!r.ok && r.status !== 404) { toast(uiText('uiBand.verwijderenLukteNiet')); return }
-    await this.sync();
-    if (r.status === 404) this.list = this.list.filter(x => x.id !== m.id);
-    this.redraw(true);
-    this.o.changed?.();
+  /** Delete my message at once, with a moment to take it back (undo.ts, W37). */
+  askDelete(m: Msg) {
+    if (this.lockedTopic) return;
+    deleteLater({
+      path: `/api/messages/${m.id}`, label: uiText('undo.messageDeleted'),
+      hide: () => this.redraw(true),
+      restore: () => this.redraw(true),
+      done: async (ok, status) => {
+        if (!ok) return;
+        await this.sync();
+        if (status === 404) this.list = this.list.filter(x => x.id !== m.id);
+        this.redraw(true);
+        this.o.changed?.();
+      },
+    });
   }
 
   put(m: Msg) {
@@ -896,7 +933,7 @@ export function mountConv(el: HTMLElement, id: number, o: ConvOpts = {}): ConvVi
   el.onclick = e => { v.click(e) };
   el.onsubmit = e => { v.submit(e) };
   el.onkeydown = e => v.listKeys(e);
-  el.onfocusout = () => setTimeout(() => { if (v.pending && !v.editing && !v.confirmDel) v.redraw() }, 120);
+  el.onfocusout = () => setTimeout(() => { if (v.pending && !v.editing) v.redraw() }, 120);
   if (!el.dataset.ctx) { el.dataset.ctx = '1'; onCtx(el, t => [...views].find(x => x.el === el)?.menu(t) ?? null) }
   if (!liveHooked) {
     liveHooked = true;

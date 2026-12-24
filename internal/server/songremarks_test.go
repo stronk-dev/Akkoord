@@ -235,3 +235,56 @@ func TestSongRemarksLayer(t *testing.T) {
 		}
 	}
 }
+
+// G25 B10 (J6): a notice about a remark on the song (a mention in it, a
+// reply to it) opens the song at that remark, in the bell, push and mail
+// alike: /liedjes/{song}?opmerking={the remark}, a reply landing on its
+// remark. Plain talk about the song as a whole stays in its Overleg thread;
+// push and mail never carry the remark's words.
+func TestRemarkNoticeOpensSong(t *testing.T) {
+	ts, st := setup(t)
+	ctx := t.Context()
+	ws, _ := st.CreateWorkspace(ctx, "Kraaien")
+	a := joined(t, ts, st, ws, "Noor")
+	b := joined(t, ts, st, ws, "Bram")
+	song, rev := mkSong(t, a, zoutwater)
+	path := "/api/songs/" + itoa(song) + "/comments"
+	text := map[string]any{"kind": "text", "rev": rev, "row": 5, "col": 10, "row2": 5, "col2": 14}
+	var posted remarkItem
+	want(t, a.do("POST", path, map[string]any{"text": "@Bram langer aanhouden ZEEWIER", "anchor": text}, &posted), 201)
+	at := "/liedjes/" + itoa(song) + "?opmerking=" + itoa(posted.ID)
+	ns := notices(t, b, "mention")
+	if len(ns) != 1 || ns[0].Path != at {
+		t.Fatalf("mention in a remark: %+v, want path %q", ns, at)
+	}
+	if al := ns[0].Alert; al == nil || !strings.HasSuffix(al.Path, at) || !strings.HasPrefix(al.Path, "/b/") || strings.Contains(al.Title+al.Body, "ZEEWIER") {
+		t.Fatalf("push/mail alert %+v", al)
+	}
+	// A reply lands on the remark it answers.
+	var reply remarkItem
+	want(t, b.do("POST", path, map[string]any{"text": "tot de G?", "parent": posted.ID}, &reply), 201)
+	if ns := notices(t, a, "reply"); len(ns) != 1 || ns[0].Path != at || ns[0].Message != reply.ID {
+		t.Fatalf("reply to a remark: %+v, want path %q", ns, at)
+	}
+	// Stored with the notice, so it keeps that landing.
+	var stored string
+	st.DB.QueryRow(`SELECT coalesce(path, '') FROM notices WHERE kind = 'reply' AND message_id = ?`, reply.ID).Scan(&stored)
+	if stored != at {
+		t.Fatalf("stored %q", stored)
+	}
+	// A section thread's message is about that section: the song there too.
+	var sec struct{ ID int64 }
+	want(t, a.do("POST", "/api/convs", map[string]any{"kind": "topic", "song": song, "section": "Brug", "title": "De brug", "text": "Over de brug"}, &sec), 201)
+	want(t, a.do("POST", "/api/convs/"+itoa(sec.ID)+"/messages", map[string]any{"text": "@Bram stop of doorspelen?"}, nil), 201)
+	ns = notices(t, b, "mention")
+	if len(ns) != 2 || !strings.HasPrefix(ns[0].Path, "/liedjes/"+itoa(song)+"?opmerking=") {
+		t.Fatalf("mention in a section thread: %+v", ns)
+	}
+	// Talk about the song as a whole (no place) stays in the conversation.
+	var talk remarkItem
+	want(t, a.do("POST", path, map[string]any{"text": "@Bram mooi nummer"}, &talk), 201)
+	ns = notices(t, b, "mention")
+	if len(ns) != 3 || ns[0].Path != "/overleg/"+itoa(talk.Conv)+"#m"+itoa(talk.ID) {
+		t.Fatalf("talk mention: %+v", ns[0])
+	}
+}

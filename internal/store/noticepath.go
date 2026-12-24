@@ -27,6 +27,7 @@ var (
 	reProblemPage = regexp.MustCompile(`^/hulp\?melding=\d+$`)
 	reChannelPage = regexp.MustCompile(`^/scene/(?:bands|muzikanten)/\d+/bericht/\d+$`)
 	rePleinPage   = regexp.MustCompile(`^/scene/(?:plein|onderwerp)/\d+$`)
+	reAgendaPage  = regexp.MustCompile(`^/repetitie/\d+$`)
 	reLessonPanel = regexp.MustCompile(`^/setlijsten/\d+\?lesbrief=1$`)
 	reNight       = regexp.MustCompile(`^n\d{4}-\d{2}-\d{2}_(?:middag|avond|)_\d+$`)
 	reDigits      = regexp.MustCompile(`^\d+$`)
@@ -102,7 +103,7 @@ func OpsPath(what, label string, count int) string {
 // convPath: a conversation at its message; a band's or musician's channel
 // post, or a plein, where those live.
 func convPath(n Notice) string {
-	if reChannelPage.MatchString(n.Page) {
+	if reChannelPage.MatchString(n.Page) || reAgendaPage.MatchString(n.Page) {
 		return n.Page
 	}
 	p := "/overleg/" + itoa(n.Conv)
@@ -134,6 +135,11 @@ func NoticePath(n Notice) string {
 	vraag := ""
 	if n.Request > 0 {
 		vraag = "?vraag=" + itoa(n.Request)
+	}
+	// A remark about a song (G25 B10, J6): the song at that remark, its
+	// popover open and a take's stretch ready in the dock.
+	if n.Song > 0 && n.Remark > 0 && (n.Kind == "mention" || n.Kind == "reply" || n.Kind == "comment") {
+		return "/liedjes/" + itoa(n.Song) + "?opmerking=" + itoa(n.Remark)
 	}
 	switch n.Kind {
 	case "reminder":

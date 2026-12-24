@@ -23,7 +23,7 @@ import { kantRows, placeOf, type Place, type RemarkAnchor, type TextAnchor } fro
 import { rolesOf, onRoles } from './remarkroles.ts';
 import { roleChipHtml, roleKey } from './rolelanes.ts';
 import { parseSong } from '../song/parse.ts';
-import { colAt, forMe, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, settleRemark, surfaceOf, textHost, textNote, textSelection, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
+import { colAt, forMe, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, setLitRemark, settleRemark, surfaceOf, textHost, textNote, textSelection, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
 
 export interface RemarkHost {
   /** The rendered sheet of the song page. */
@@ -95,7 +95,7 @@ const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60))
 const linesOf = (src: string) => src.replace(/\r\n?/g, '\n').split('\n');
 
 /** Where a remark is, in words: "Refrein · regel 2 · ‘zout’", "Opname · 0:48–1:04". */
-export function anchorWords(a: RemarkAnchor | undefined, place: Place | null, src: string, lost = false): string {
+export function anchorWords(a: RemarkAnchor | undefined, place: Place | null, src: string, lost = false, quote = true): string {
   if (!a) return uiText('remark.wholeSong');
   if (a.kind === 'take') return typeof a.at === 'number' ? `${uiText('remark.take')} · ${clock(a.at)}${a.end !== undefined && a.end > a.at ? '–' + clock(a.end) : ''}` : uiText('remark.take');
   if (a.kind === 'ref') return `${a.link.startsWith('sp:') ? 'Spotify' : 'YouTube'} · ${clock(a.at)}${a.end !== undefined && a.end > a.at ? '–' + clock(a.end) : ''}`;
@@ -107,7 +107,7 @@ export function anchorWords(a: RemarkAnchor | undefined, place: Place | null, sr
   else {
     if (sec?.first !== undefined) bits.push(uiText('remark.line', { n: Math.max(1, sheetLineCount(src, sec.first, row)) }));
     const sp = place.spans[0], words = Array.from(linesOf(src)[sp.row] ?? '').slice(sp.from, sp.to).join('').trim();
-    if (words && place.spans.length === 1 && words.length <= 40) bits.push(`‘${words}’`);
+    if (quote && words && place.spans.length === 1 && words.length <= 40) bits.push(`‘${words}’`);
   }
   return bits.join(' · ');
 }
@@ -121,6 +121,7 @@ async function repliesOf(r: Remark): Promise<{ author_name: string; body: string
 }
 function close() {
   shown = null; pop.hidden = true; pop.innerHTML = '';
+  setLitRemark(0);
   document.querySelectorAll('.ak-rmn.lit').forEach(e => e.classList.remove('lit'));
   if (remarkDraft()) setDraft(null);
 }
@@ -142,7 +143,9 @@ function place(scroll = false) {
   if (!shown) return;
   const m = markBox(shown.root, shown.id), at = m?.mark ?? shown.at;
   if (!at) { close(); return }
-  const vh = visualViewport?.height ?? innerHeight, pane = (shown.root.id === 'stage' || isText(shown.root) ? shown.root : host?.box ?? shown.root).getBoundingClientRect();
+  // The dock (the mini player) is the foot of the view while it shows: the popover stays above it.
+  const mini = document.getElementById('recMini'), mr = mini && !mini.hidden ? mini.getBoundingClientRect() : null;
+  const vh = Math.min(visualViewport?.height ?? innerHeight, mr && mr.height ? mr.top : Infinity), pane = (shown.root.id === 'stage' || isText(shown.root) ? shown.root : host?.box ?? shown.root).getBoundingClientRect();
   if (phone()) {
     const w = Math.min(innerWidth - 16, Math.max(260, pane.width - 16));
     pop.style.width = `${w}px`;
@@ -193,6 +196,7 @@ async function open(root: HTMLElement, song: number, id: number | 'draft', opts:
   css();
   const c = ctxOf(root);
   shown = { id, root, song, read: !!opts.read, at: opts.at };
+  setLitRemark(typeof id === 'number' ? id : 0);
   document.querySelectorAll('.ak-rmn.lit').forEach(e => e.classList.remove('lit'));
   root.querySelector(`.ak-rmn[data-remark="${id}"]`)?.classList.add('lit');
   const src = c?.text ?? '';
@@ -255,6 +259,20 @@ export function openRemark(song: number, id: number, trigger?: HTMLElement) {
     return;
   }
   void open(host.box, song, id, { at: trigger?.getBoundingClientRect() ?? host.box.getBoundingClientRect() });
+}
+
+/** A notice or an Overleg chip lands here (/liedjes/{song}?opmerking={id}, G25 B10, J6): the
+ *  sheet at the remark with its popover open; a take's remark also loads that take in the dock
+ *  at its moment, paused, its stretch on repeat, so one tap on play loops it. */
+export async function landRemark(song: number, id: number): Promise<boolean> {
+  await loadRemarks(song);
+  const r = itemOf(song, id);
+  if (!r || r.deleted) { toast(uiText('remark.gone'), 6000); return false }
+  if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') await loopTake(r.rec, r.anchor.at, r.anchor.end, false);
+  // The marks are drawn once the sheet has rendered (the layer may already be here, read by Overleg's chips).
+  for (let i = 0; i < 80 && !host?.box.querySelector(`.ak-rmn[data-remark="${id}"]`) && r.state === 'open' && forMe(r); i++) await new Promise(f => setTimeout(f, 50));
+  openRemark(song, id);
+  return true;
 }
 
 async function post(form: HTMLFormElement) {
@@ -475,7 +493,13 @@ export function bindRemarks(h: RemarkHost) {
     for (const t of ['select', 'selectionchange', 'keyup', 'mouseup']) th.ta.addEventListener(t, onSelection);
   }
   addEventListener('resize', () => { if (shown) place() });
-  onRemarks(() => { if (shown && shown.id !== 'draft' && !markBox(shown.root, shown.id) && !shown.at) close(); else if (shown) place() });
+  onRemarks(() => {
+    if (shown && shown.id !== 'draft' && !markBox(shown.root, shown.id) && !shown.at) { close(); return }
+    if (!shown) return;
+    // A redraw makes the written lines anew: the open one stays lit.
+    shown.root.querySelector(`.ak-rmn[data-remark="${shown.id}"]`)?.classList.add('lit');
+    place();
+  });
 }
 export const remarkOpen = () => !!shown;
 export const closeRemark = close;

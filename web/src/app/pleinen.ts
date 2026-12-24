@@ -29,6 +29,7 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { t } from './i18n.ts';
 import { $, esc, api, app, owner, musician, toast, menu, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
 import { bindDraft, dropDraft, sceneOwner } from './drafts.ts';
+import { bindComposer, sent } from './composer.ts';
 import { icon } from './icons.ts';
 import { firstStep } from './firststep.ts';
 import { reauth } from './security.ts';
@@ -202,7 +203,9 @@ function newTopic(d: Data, current?: Plein) {
   similar.onclick = e => { if ((e.target as HTMLElement).closest('a')) closeInspector() };
   // A half-written topic stays on this device under the account (W54): the Scene is not one band's.
   const who = sceneOwner(), text = form.querySelector('textarea')!;
-  bindDraft(title, 'plein', 'newtitle', who); bindDraft(text, 'plein', 'new', who);
+  // One composer (W37): the text field is the shared one (draft, growing); the title keeps its own draft.
+  const textDraft = { kind: 'plein' as const, id: 'new', who };
+  bindDraft(title, 'plein', 'newtitle', who); bindComposer(text, { draft: textDraft });
   title.addEventListener('input', suggest);
   const load = async () => {
     topics = []; suggest();
@@ -224,7 +227,7 @@ function newTopic(d: Data, current?: Plein) {
     btn.disabled = false;
     if (!form.isConnected) return;
     if (!r.ok) { form.querySelector('[role=alert]')!.textContent = serverProblem(r.j, 'forum') ?? uiText('uiOverleg.plaatsenLukteNiet'); return }
-    dropDraft('plein', 'newtitle', who); dropDraft('plein', 'new', who);
+    dropDraft('plein', 'newtitle', who); sent(text, textDraft);
     closeInspector();
     go('/scene/onderwerp/' + r.j.id);
   };
@@ -335,7 +338,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   main.innerHTML = topic ? `<header><a class="btn sm tkback" href="/scene/plein/${id}">${icon('back')} ${esc(p.title)}</a>
     <span class="sp"></span><span class="tkacts"><button class="sm" id="plFollow"></button>
       <button class="sm" id="plTopicMenu" aria-haspopup="menu" aria-label="${uiAttribute('uiOverleg.actiesVoorDitOnderwerp')}">${icon('dots')}</button></span></header>
-    ${topic.pinned || topic.region ? `<div class="small">${topic.pinned ? 'Vastgezet ' : ''}${regionChip(data!, topic.region)}</div>` : ''}
+    ${topic.pinned || topic.region ? `<div class="small">${topic.pinned ? uiText('plein.pinned') + ' ' : ''}${regionChip(data!, topic.region)}</div>` : ''}
     <h2 class="pltitle">${esc(topic.title)}</h2>
     ${topic.guide==='rules' ? `<p>${uiText('uiOverleg.behandelElkaarMetRespectVraag')}</p>` : ''}
     ${topic.guide==='intro' ? `<p>${uiText('uiOverleg.watSpeelJeEnMet')}</p>` : ''}
@@ -459,11 +462,11 @@ function topicMenu(btn: HTMLElement, p: Plein, t: Topic, refresh: () => void) {
       label, icon, run: () => changeTopic(p, t, action, label, targets, refresh)
     });
     if (t.locked) item('unlock', uiText('learn.reopen'), 'reply');
-    else item('lock', 'Op slot', 'lock');
+    else item('lock', uiText('plein.lock'), 'lock');
     if (targets.length) item('move', uiText('setlist.move'), 'move');
-    if (t.pinned) item('unpin', 'Losmaken', 'x');
+    if (t.pinned) item('unpin', uiText('plein.unpin'), 'x');
     else item('pin', uiText('uiOverleg.vastzetten'), 'star');
-    item('rename', 'Titel aanpassen', 'pencil');
+    item('rename', uiText('plein.rename'), 'pencil');
     items.push('-');
   }
   items.push({ label: uiText('uiOverleg.logboekVanHetPlein'), icon: 'list', run: () => showReaderLog(p) });
@@ -552,7 +555,7 @@ function appeal(p: Plein, m: Msg, t?: Topic) {
 }
 
 function askHide(p: Plein, m: Msg) {
-  const b = inspector('Bericht verbergen');
+  const b = inspector(uiText('plein.hideMessage'));
   b.innerHTML = `<form class="form" id="plHide"><p class="small">${uiText('venue.from')} <b>${esc(m.author_name)}</b>${m.band && !m.as_band ? ` · ${esc(m.band)}` : ''}: “${esc(m.body.slice(0, 160))}”</p>
     <label class="field"><span>${uiText('uiOverleg.redenVoorDeSchrijverEn')}</span><input name="reason" maxlength="200" required placeholder="${uiAttribute('uiOverleg.bvGeenReclameBuitenDe')}"></label>
     <div class="actions"><button class="pri danger">${uiText('uiAgenda.verbergen')}</button><button type="button" data-x>${uiText('firstsub.cancel')}</button></div></form>`;

@@ -369,6 +369,12 @@ try {
   await K.type('#pkReactForm textarea','We spelen een half uur.');
   await K.click('#pkReactForm button');
   check(await K.until(`return document.querySelector('#pkReact')?.textContent.includes('Verstuurd')`), 'band reply sent');
+  // W37 (A1 4C): taking a reaction back can be undone for a moment.
+  await K.click('#pkReact [data-a=unreact]');
+  check(await K.until(`return !!document.querySelector('#toast:not([hidden]) button.undo')`, 4000), 'Terugnemen offers Ongedaan maken', await K.ev(`return document.getElementById('toast')?.textContent`));
+  if (await K.ev(`return !!document.querySelector('#toast:not([hidden]) button.undo')`)) await K.ev(`document.querySelector('#toast:not([hidden]) button.undo').click()`);
+  await sleep(9000);
+  check(await K.until(`return document.querySelector('#pkReact')?.textContent.includes('Verstuurd')`), 'after Ongedaan maken the reaction is still sent');
   await A.go(`/scene/prikbord/${supportId}`);
   check(await A.until(`return document.querySelector('#pkReactions [data-accept]')?.textContent.includes('Ruimte openen') && document.querySelector('#pkReactions').textContent.includes('half uur')`), 'existing link opens the band reply');
   await K.go('/scene/spelen');
@@ -421,5 +427,21 @@ try {
   await A.until(`return !!document.querySelector('#inspB [data-tier-seg="${trial.id}"] [data-tier="lid"]')`);
   await A.ev(`document.querySelector('#inspB [data-tier-seg="${trial.id}"] [data-tier="lid"]').click()`);
   check(await K.until(`const m=await (await fetch('/api/b/wolven/me')).json();return m.id===${trial.id}&&m.tier==='lid'&&m.bands.length===2`),'permanent membership uses the same musician and both bands');
+  // W37 (A1 4C): a half-written post survives a reload of the form.
+  await A.send('Page.bringToFront');
+  await A.go('/scene/prikbord/nieuw?soort=gezocht');
+  await A.until(`return !!document.querySelector('#pkForm [name=text]')`);
+  await A.type('#pkForm [name=text]', 'We zoeken een drummer die van brushes houdt en op zondag kan.');
+  await sleep(300);
+  await A.go('/scene/prikbord/nieuw?soort=gezocht');
+  check(await A.until(`return document.querySelector('#pkForm [name=text]')?.value.includes('brushes')`, 8000), 'form: a half-written post is still there after a reload', await A.ev(`return document.querySelector('#pkForm [name=text]')?.value`));
+  for (const lang of ['en']) {
+    await A.ev(`localStorage.setItem('akkoord.settings',JSON.stringify({...JSON.parse(localStorage.getItem('akkoord.settings')||'{}'),lang:'${lang}'}))`);
+    await A.go('/scene/prikbord/nieuw?soort=ruimte');
+    await A.until(`return document.documentElement.lang==='${lang}'&&!!document.querySelector('#pkForm [name=title]')`, 8000);
+    const ph = await A.ev(`return document.querySelector('#pkForm [name=title]').placeholder`);
+    check(!/^bv\. /.test(ph), `form (${lang}): the title example is not Dutch`, ph);
+    await A.ev(`localStorage.setItem('akkoord.settings',JSON.stringify({...JSON.parse(localStorage.getItem('akkoord.settings')||'{}'),lang:'nl'}))`);
+  }
 } catch (e) { finish(e) }
 finish();

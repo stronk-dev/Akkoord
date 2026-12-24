@@ -25,6 +25,7 @@ import { rolesOf, onRoles, type RoleSet } from './remarkroles.ts';
 import { remarkInk } from './remarkmarks.ts';
 import { roleLaneView, roleChipHtml, ROLELANE_CSS } from './rolelanes.ts';
 import { keepDraft, takeDraft, dropDraft } from './drafts.ts';
+import { deleteLater, deleting } from './undo.ts';
 
 export interface Cm { id: number; parent?: number; at?: number; end?: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; edited?: boolean; role?: string }
 interface Host {
@@ -199,9 +200,11 @@ export async function loadComments(id: number) {
 
 // Time order, so a new comment sits at its moment; general remarks after the timed ones.
 const byTime = (a: Cm, b: Cm) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.id - b.id;
-const top = () => list.filter(c => !c.parent && (!timedOnly || c.at != null)).sort(byTime);
-const replies = (id: number) => list.filter(c => c.parent === id);
-const who = (c: Cm) => ({ id: c.member, name: c.name || 'Oud lid' });
+// A delete waiting for its Ongedaan maken (undo.ts) is off the lane and the list already.
+const shown = () => list.filter(c => !deleting(`/api/messages/${c.id}`));
+const top = () => shown().filter(c => !c.parent && (!timedOnly || c.at != null)).sort(byTime);
+const replies = (id: number) => shown().filter(c => c.parent === id);
+const who = (c: Cm) => ({ id: c.member, name: c.name || uiText('uiOpnames.oudLid') });
 
 const isRange = (c: Cm) => c.at != null && c.end != null && c.end > c.at;
 /** Where a comment sits: 0:48, or 0:48–1:04 for a stretch. */
@@ -217,7 +220,7 @@ function pinsHtml(cs: readonly Cm[], a: number, b: number): string {
   return cs.filter(c => c.at != null && (isRange(c) ? c.end! >= a && c.at <= b : c.at >= a && c.at <= b)).map(c => {
     const at = c.at!;
     const n = replies(c.id).length;
-    const tip = `${esc(c.name)} ${uiText('uiLiedjes.bij')} ${spot(c)}: ${esc(c.deleted ? '(verwijderd)' : c.body.slice(0, 80))}${n ? ` · ${n} ${n === 1 ? 'reactie' : 'reacties'}` : ''}`;
+    const tip = `${esc(c.name)} ${uiText('uiLiedjes.bij')} ${spot(c)}: ${esc(c.deleted ? uiText('uiOpnames.verwijderdeOpmerking') : c.body.slice(0, 80))}${n ? ` · ${esc(tn('remark.replies', n))}` : ''}`;
     const label = `${uiAttribute('uiOpnames.opmerkingVan')} ${esc(c.name)} ${uiText('uiLiedjes.bij')} ${spot(c)}${c.role ? ` · ${esc(c.role)}` : ''}`;
     if (isRange(c)) {
       const s = spanPct(at, c.end!, a, b)!;
@@ -344,20 +347,20 @@ export function barTick() {
 function formHtml(at: number | undefined, value = '', label = uiText('firstchannel.post'), kind = 'new') {
   return `<form class="rcf" data-cf="${kind}">
     ${kind === 'new' ? `<span class="small">${at != null ? `${uiText('uiOpnames.opmerkingBij')} <b class="rtime">${host.clock(at)}</b>` : uiText('uiOpnames.opmerkingOverDeHeleOpname')}</span>` : ''}
-    ${mentionWrap(`<textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? 'Reageer…' : uiText('uiOpnames.watValtJeOpBijvoorbeeld')}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(composer?.draft ?? value)}</textarea>`)}
+    ${mentionWrap(`<textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? uiAttribute('remark.replyPlaceholder') : uiAttribute('uiOpnames.watValtJeOpBijvoorbeeld')}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(composer?.draft ?? value)}</textarea>`)}
     <span class="row"><button class="pri sm" type="submit" ${composer?.posting ? 'disabled' : ''}>${label}</button><button class="sm" type="button" data-a="cmcancel">${uiText('firstsub.cancel')}</button></span></form>`;
 }
 
 function itemHtml(c: Cm, reply = false): string {
   const mine = c.member === app.me?.id && !c.deleted, editing = composer?.edit === c.id;
-  const edited = c.edited ? ' <span class="small">(bewerkt)</span>' : '';
+  const edited = c.edited ? ` <span class="small">(${uiText('copy.edited')})</span>` : '';
   return `<li data-cmi="${c.id}" class="${reply ? 'rr' : ''}${focus === c.id ? ' on' : ''}">
     ${avatar(who(c), reply ? 22 : 28)}
     <div class="rcb">
-      <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${!reply && c.role ? ` <span class="rcrt" style="--rlc:${remarkInk(c.role).paint}">${esc(c.role)}</span>` : ''}${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}"${isRange(c) ? ` data-end="${c.end}" data-tip="${uiAttribute('rcbar.repeat')}"` : ` data-tip="${uiAttribute('uiOpnames.hierheenSpoelen')}"`}>${spot(c)}</button>`}${edited}</div>
+      <div class="rch"><b>${esc(c.name || uiText('uiOpnames.oudLid'))}</b>${!reply && c.role ? ` <span class="rcrt" style="--rlc:${remarkInk(c.role).paint}">${esc(c.role)}</span>` : ''}${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}"${isRange(c) ? ` data-end="${c.end}" data-tip="${uiAttribute('rcbar.repeat')}"` : ` data-tip="${uiAttribute('uiOpnames.hierheenSpoelen')}"`}>${spot(c)}</button>`}${edited}</div>
       ${editing ? formHtml(c.at, c.body, uiText('firstcard.save'), 'edit') : c.deleted ? `<p class="small"><i>${uiText('uiOpnames.verwijderdeOpmerking')}</i></p>` : `<div class="cvbody">${renderBody(c.body, people, app.me?.id ?? 0, replaceCodes)}</div>`}
       ${editing ? '' : `<span class="rca">${!reply && !c.deleted && !pupilTake() ? `<button class="lnk" data-a="cmreply">${uiText('uiOpnames.reageren')}</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">${uiText('firstchannel.edit')}</button><button class="lnk" data-a="cmdel">${uiText('firstday.delete')}</button>` : ''}</span>`}
-      ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', 'Reageren', 'reply')}</li>` : ''}</ul>` : ''}
+      ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', uiText('uiOpnames.reageren'), 'reply')}</li>` : ''}</ul>` : ''}
     </div></li>`;
 }
 
@@ -459,10 +462,15 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
     case 'cmreply': composer = { at: list.find(c => c.id === id)?.at, parent: id }; redrawList(); return true;
     case 'cmedit': composer = { edit: id }; redrawList(); return true;
     case 'cmdel': {
-      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = uiText('setlist.really'); setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = uiText('firstday.delete') } }, 4000); return true }
-      const r = await api('DELETE', `/api/messages/${id}`);
-      if (!r.ok) { toast(uiText('uiLiedjes.verwijderenLukteNiet')); return true }
-      await loadComments(forRec); redrawList(); return true;
+      // At once, with a moment to take it back (W37): the lane and the list leave it out meanwhile.
+      const rec = forRec;
+      deleteLater({
+        path: `/api/messages/${id}`, label: uiText('undo.remarkDeleted'),
+        hide: () => { if (focus === id) focus = 0; redrawList(false) },
+        restore: () => { if (forRec === rec) redrawList(false) },
+        done: async ok => { if (ok && forRec === rec) { await loadComments(rec); redrawList(false) } },
+      });
+      return true;
     }
   }
   return false;

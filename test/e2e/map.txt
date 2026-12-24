@@ -2834,6 +2834,12 @@ web/src/app/remarkpop.ts        opmerking songs kant reach
 web/src/song/remarkanchor.ts    opmerking
 web/src/app/songs.ts            opmerking
 web/src/app/recordings.ts       opmerking
+# W36 (G25 B10): remark notices open the song at the remark; Overleg's remark chips.
+web/src/app/conv.ts             opmerking
+web/src/app/convcss.ts          opmerking
+web/src/app/recplayer.ts        opmerking
+internal/store/noticepath.go    opmerking notify recordings reach
+internal/store/songremarks.go   opmerking recordings
 web/src/app/editor.ts           opmerking reach
 
 # One audio transport (S94): the helper every caller script imports.
@@ -2870,3 +2876,13 @@ internal/server/catchup_since_test.go    catchup notify
 web/src/app/today.ts                     catchup vandaag reach
 internal/store/takes.go                  notify recordings
 internal/store/recordings.go             notify recordings
+# W37 (A1 4C): one composer field and delete with Ongedaan maken for every place people write.
+web/src/app/composer.ts         composer recordings rehearse kanaal prikbord pleinen overleg social noemen
+web/src/app/undo.ts             composer recordings rehearse kanaal prikbord pleinen overleg social gesprek
+web/src/app/conv.ts             composer
+web/src/app/reccomments.ts      composer
+web/src/app/repetitie.ts        composer
+web/src/app/releasecomments.ts  composer kanaal release
+web/src/app/kanaal.ts           composer
+web/src/app/draftspure.ts       composer
+internal/server/overleg.go      composer

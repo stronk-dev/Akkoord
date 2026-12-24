@@ -37,6 +37,11 @@ const CSS = `
 .cvbody del{opacity:.75}
 .cvat{font-weight:600;color:var(--sup)}.cvat.me{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:4px;padding:0 2px;color:inherit}
 .cvq{display:flex;gap:5px;align-items:center;text-align:left;border:0;border-left:3px solid var(--line);background:none;border-radius:0;padding:0 0 0 8px;min-height:0;font-size:12.5px;font-weight:400;color:var(--mut);max-width:100%;cursor:pointer;overflow:hidden}
+.cvanc{display:inline-flex;justify-self:start;width:fit-content;align-items:center;gap:5px;max-width:100%;min-height:28px;margin:2px 0;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:inherit;font-size:12.5px;font-weight:500;text-decoration:none;line-height:1.2}
+.cvanc:hover,.cvanc:focus-visible{border-color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,var(--bg))}
+.cvanc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.cvanc .ic{width:14px;height:14px;flex:none;color:var(--rmc,currentColor)}
+:root[data-theme=dark] .cvanc{--ak-ink-0:#f4efe9;--ak-ink-1:#ff8a7a;--ak-ink-2:#8fb0ff;--ak-ink-3:#6fdc9a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .cvanc{--ak-ink-0:#f4efe9;--ak-ink-1:#ff8a7a;--ak-ink-2:#8fb0ff;--ak-ink-3:#6fdc9a}}
 .cvq span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.cvq b{flex:none}
 .cvq .ic{width:13px;height:13px;flex:none}
 .cvrs{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
@@ -53,8 +58,6 @@ const CSS = `
 .cvtb .ic{width:17px;height:17px}.cvtb.e{font-size:16px}
 .cvtb code{font:600 11.5px ui-monospace,Menlo,monospace;background:none;border:0;padding:0}
 .cvextra{gap:6px}
-.cvconfirm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:color-mix(in srgb,var(--acc) 12%,var(--bg));border-radius:8px;padding:6px 8px;font-size:13px}
-.cvconfirm button.danger{background:#c33620;border-color:#c33620;color:#fff}
 .cvedit{display:grid;gap:6px}
 .cvedit textarea,.cvf textarea{width:100%;border:0;background:none;padding:8px 10px;resize:none;line-height:1.45;min-height:40px;max-height:40vh;outline:none;display:block}
 .cvedit textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg)}

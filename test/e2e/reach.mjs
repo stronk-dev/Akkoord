@@ -732,6 +732,16 @@ async function fixture() {
       await must(sender, 'POST', `/api/convs/${conv}/messages`, {text:'Na dit nummer een korte pauze?'});
     } finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
   };
+  // G25 B10 (J6): Sanne's remark at Zomerregen's Refrein names Jules; again for each width, so a
+  // notice already opened never stands in for a new one.
+  const remarkNotice = async () => {
+    const sender = await restore('Sanne');
+    try {
+      const s = await must(sender, 'GET', `/api/songs/${demo.ids.zomerregen}`), rows = s.body.replace(/\r\n?/g, '\n').split('\n');
+      const row = Math.max(rows.findIndex(l => l.trim() === '[Refrein]'), rows.findIndex(l => /^\[.+\]$/.test(l.trim())));
+      await must(sender, 'POST', `/api/songs/${demo.ids.zomerregen}/comments`, { text: '@Jules hier samen inzetten, op de tel', anchor: { kind: 'section', rev: s.rev, row } });
+    } finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
+  };
   // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
   const jules = acct('Jules');
   // These players joined after the demo's first rehearsal. Share fresh audio
@@ -1058,6 +1068,17 @@ async function fixture() {
   // A published take of Zomerregen (the take page's own journeys, U90).
   const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
   const take = takeRec?.id ?? 0;
+  // W37 (A1 4C): a long remark typed under the take's lane, then the page left (a reload, a closed tab).
+  const LONG_TAKE = 'Bij de tweede stem in het refrein gaan we samen omhoog, maar de bas blijft op de grondtoon hangen; donderdag eerst vanaf de brug langzaam.';
+  const dropTakeDrafts = async p => { await p.ev(`for (const k of Object.keys(localStorage)) if (k.startsWith('akkoord.draft.') && k.includes('.take.')) localStorage.removeItem(k)`).catch(() => {}) };
+  const longTake = async p => {
+    await dropTakeDrafts(p);
+    await open(p, `/opnames/${take}`);
+    await p.until(`return !!document.querySelector('#rCf > form.rcbar textarea')`, 15000);
+    await p.ev(`document.querySelector('#rCf > form.rcbar textarea').focus()`);
+    await p.send('Input.insertText', { text: LONG_TAKE });
+    await sleep(400);
+  };
   // The song has a known attribution. Each route starts without a prior
   // release for this take, even when it runs twice at different widths.
   let previousRelease=0;
@@ -1260,7 +1281,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { askedYesterday, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand, backSong: back.id, backFromWeek, ytStub, podiumDrums, podiumZang };
+  return { askedYesterday, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand, backSong: back.id, backFromWeek, ytStub, podiumDrums, podiumZang, remarkNotice, longTake, dropTakeDrafts };
 }
 
 // ---------------------------------------------------------------------------
