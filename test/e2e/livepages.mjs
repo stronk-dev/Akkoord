@@ -53,7 +53,9 @@ try {
   // ---- R10: Femke leaves the band she came in through and keeps her home, Muzikantkaart on ----
   const femke = (await call(F, 'GET', '/api/me')).j.id;
   check((await call(A, 'PUT', `/api/members/${femke}/tier`, { tier: 'aanhang' })).status === 200, 'setup: Femke is aanhang of De Wolven');
-  check((await call(F, 'POST', '/api/band/leave')).status === 200, 'setup: Femke leaves her only band');
+  // The app moves her page as soon as she is out (live 'bands'): the call may not see its answer.
+  await call(F, 'POST', '/api/band/leave').catch(() => null);
+  await sleep(1500);
   await F.go('/vandaag');
   check((await call(F, 'GET', '/api/me')).j?.tier === 'geen', 'setup: Femke is in no band', (await call(F, 'GET', '/api/me')).j?.tier);
   check((await call(F, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['bas'], region: 'utrecht' })).status === 200, 'setup: Femke turns her Muzikantkaart on');
