@@ -5,7 +5,7 @@
 // the keyboard stand off, copies the text for the room (counts only) and
 // marks it asked; a changed answer then shows the difference. Two devices
 // editing different lines both keep theirs; the same line asks. The shared
-// room's list (Pot) fills "Oefenruimte heeft" and a second band in the room sees
+// room's list (Pot) fills "Ruimte heeft" and a second band in the room sees
 // that list but none of De Kade's lines. The planner chip, Vandaag task and
 // a stand-in's read-only view follow. Nothing reaches the calendar feed.
 // usage: node test/e2e/needs.mjs <base> <newKade> <d1> <d2> <d3> <d4> <newBuren> <bin> <db>   (see runner.mjs)
@@ -128,7 +128,7 @@ try {
   check(await other({ op: 'room', key: 'drumstel', state: 'heeft' }) === 200, 'Bram: the room has a kit (other device)');
   await A.click('dialog.ndSheet [data-step="-1"]');
   await A.ev(`document.querySelector('dialog.ndSheet button[value=save]').click()`);
-  check(await A.until(`return document.querySelector('.ndBox [data-key="di"]')?.textContent.includes('1 kanaal op de PA') && document.querySelector('.ndBox [data-key="drumstel"]')?.textContent.includes('Oefenruimte heeft')`), 'different lines: both changes kept');
+  check(await A.until(`return document.querySelector('.ndBox [data-key="di"]')?.textContent.includes('1 kanaal op de PA') && document.querySelector('.ndBox [data-key="drumstel"]')?.textContent.includes('Ruimte heeft')`), 'different lines: both changes kept');
   await A.ev(`document.querySelector('.ndBox [data-key="di"] button').click()`);
   await A.until(`return document.querySelector('dialog.ndSheet [data-step="1"]')`);
   await other({ op: 'count', key: 'di', n: 3 });
@@ -179,8 +179,8 @@ try {
   check(await A.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('2 gitaarversterkers')`, 8000), 'room list saved');
   await shots(A, 'room', '.ndRoomGear', '#vAfspraak');
   await A.go(session);
-  check(await A.until(`return document.querySelector('.ndBox [data-key="versterker:gitaar"]')?.textContent.includes('Oefenruimte heeft')`, 10000), 'guitar amp line: Oefenruimte heeft');
-  check((await block(A)).includes('gedeelde oefenruimte De Kelder'), 'the block names the shared room');
+  check(await A.until(`return document.querySelector('.ndBox [data-key="versterker:gitaar"]')?.textContent.includes('Ruimte heeft')`, 10000), 'guitar amp line: Ruimte heeft');
+  check((await block(A)).includes('gedeelde ruimte De Kelder'), 'the block names the shared room');
   const code = (await call(A, 'POST', `/api/rooms/${room.id}/code`)).j.code;
   check((await call(N, 'POST', '/api/rooms/join', { code })).status === 200, 'Buren join the room');
   const neighbours=(await call(N,'POST','/api/planner/events',{day:DAY,part:'avond',kind:'repetitie',start:'20:00'})).j;
@@ -199,7 +199,7 @@ try {
   await A.click(`[data-needs="${ev.id}"]`);
   check(await A.until(atNeeds, 10000), 'the planner chip opens this rehearsal’s room list');
   await A.go('/vandaag');
-  check(await A.until(`return [...document.querySelectorAll('#jdTodo a')].some(a=>a.textContent.includes('Spullen regelen'))`, 10000), 'Vandaag: Spullen regelen for the one who asked', await A.ev(`return {todo:document.querySelector('#jdTodo')?.innerText.slice(0,600),tasks:await (await fetch('/api/needs/tasks')).json(),path:location.pathname}`));
+  check(await A.until(`return [...document.querySelectorAll('#jdTodo a')].some(a=>a.textContent.includes('Spullen regelen'))`, 10000), 'Vandaag: Spullen regelen for the one who asked');
   await A.ev(`[...document.querySelectorAll('#jdTodo a')].find(a=>a.textContent.includes('Spullen regelen')).click()`);
   check(await A.until(atNeeds, 10000), 'the task opens the block in view');
   await A.size(390, 844);

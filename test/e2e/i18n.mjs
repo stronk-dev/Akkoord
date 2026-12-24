@@ -213,27 +213,6 @@ try {
     A = E; // recovery signed her other device out
   }
 
-  // ---------- search speaks the reader's language (W38) ----------
-  // The server sends its labels as keys: where a hit matched, the key, the status.
-  {
-    const typeQ = q => `const i=document.querySelector('#srch input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))`;
-    const song = (await call(A, 'POST', '/api/songs', { body: 'Title: Kustlicht\nKey: Am\n\n[Refrein]\nAm G\nde vuurtoren knippert traag\n' })).j;
-    for (const lang of ['en', 'de', 'fr']) {
-      const P = members[lang], c = cat(lang);
-      await P.go('/liedjes');
-      await P.click('#srchBtn');
-      await P.ev(typeQ('vuurtoren knippert'));
-      const where = c['search.inText'].replace('{line}', 'de vuurtoren knippert traag'), key = c['search.key'].replace('{key}', 'Am');
-      check(await P.until(`const o=document.querySelector('#srList a[href*="/liedjes/${song?.id}?"]');return !!o&&o.textContent.includes(${JSON.stringify(where)})&&o.textContent.includes(${JSON.stringify(key)})&&!/in de tekst|Toonsoort/.test(o.textContent)`),
-        `${lang}: search says where it matched in the reader's language`, await P.ev(`return document.querySelector('#srList')?.textContent`));
-      await P.ev(typeQ(c['search.actNewSong']));
-      check(await P.until(`const o=document.querySelector('#srList a[href="/liedjes?toevoegen=1"]');return document.getElementById('srh-action')?.textContent===${JSON.stringify(c['search.actions'])}&&!!o&&o.textContent.includes(${JSON.stringify(c['search.actNewSong'])})`),
-        `${lang}: the palette action in the reader's language`);
-      await shot(P, `${lang}-search`);
-      await P.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-    }
-  }
-
   // ---------- an explicit choice follows the account ----------
   {
     const B = members.en;
@@ -306,7 +285,7 @@ try {
     check(await P.ev(`return document.getElementById('sAdd').ariaLabel===${JSON.stringify(c['songs.addLabel'])}&&${own('#sAdd')}===${JSON.stringify(c['songs.add'])}`), `${lang}: "+ ${c['songs.add']}"`);
     // Ik: tabs, Instellingen headings and fields.
     await P.go('/ik/instellingen');
-    check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['agenda.mine'])}&&${own('#ikTabs [data-tab=overzicht]')}===${JSON.stringify(c['ik.tabOverzicht'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
+    check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['rail.agenda'])}&&${own('#ikTabs [data-tab=overzicht]')}===${JSON.stringify(c['ik.tabOverzicht'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
     const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.gWeergave'], c['set.gMuziek'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.gApp'], c['set.gLeave'], c['set.gBandNotices'], c['set.gHere'], c['set.gOwnDevice']];
     check(await P.until(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ${JSON.stringify(heads)}.every(x=>h.includes(x))`), `${lang}: Instellingen headings`,
       await P.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));

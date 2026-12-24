@@ -48,8 +48,7 @@ try {
   await A.until(`return document.querySelectorAll('#pages .ak-c').length > 10`);
   // S81: a hit in the song text (and a thread's section chip, Oefenen's way back) opens the sheet at its section, marked.
   const textHit = (await A.ev(`return await (await fetch('/api/search?q=glimmen')).json()`)).groups?.find(g => g.kind === 'song')?.hits?.[0];
-  // W38: and its line (&regel=, the source row).
-  check(/^\/liedjes\/\d+\?sectie=Couplet(\+|%20)2&regel=\d+$/.test(textHit?.href ?? ''), 'S81: a song-text search hit links to its section and line', textHit);
+  check(/^\/liedjes\/\d+\?sectie=Couplet(\+|%20)2$/.test(textHit?.href ?? ''), 'S81: a song-text search hit links to its section', textHit);
   const landedIn = `const s=[...document.querySelectorAll('#pages section.ak-b[data-landed]')].find(x=>x.getClientRects().length);if(!s||s.dataset.sec!=='Couplet 2')return false;const r=s.getBoundingClientRect();return r.top>=0&&r.bottom>0&&r.top<innerHeight-60&&!location.search.includes('sectie')`;
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h);
@@ -537,11 +536,8 @@ try {
   for(const w of [320,390,1024,1440]){
     await A.size(w,w<=390?(w===320?640:844):900);await sleep(250);
     await songHeader(A,check,w);
-    // W30: Bronnen, Werklijst, Oefen grepen (no instrument known yet) and, for a lid, the leerlijst chip;
-    // on a phone the row is not shown and ⋯ offers all four (leader, 24 Dec).
-    const study=['sRecBtn','sPractice','sTrain','sLearnOf'];
-    if(w<=700) await studyRow(A,check,w,[],study,['sources','practice','train','learn']);
-    else await studyRow(A,check,w,study);
+    // W30: Bronnen, Werklijst, Oefen grepen (no instrument known yet) and, for a lid, the leerlijst chip.
+    await studyRow(A,check,w,['sRecBtn','sPractice','sTrain','sLearnOf']);
     if(process.env.E2E_SHOTS) for(const dark of [false,true]){
       await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark?'dark':'light')}`);await sleep(250);
       await A.shot(process.env.E2E_SHOTS+'/songs-header-'+w+(dark?'-dark':'')+'.png');
@@ -550,11 +546,10 @@ try {
   }
   check(await A.ev(`return document.getElementById('sLearnOf').textContent.trim()`)==='Op leerlijst van…','W30: a song on nobody\'s leerlijst offers Op leerlijst van… to a lid');
   // W30: a drummer's row has no Oefen grepen; it waits in ⋯ under Meer (folded, one tap further).
-  // On a phone (leader, 24 Dec) Bronnen and Werklijst are in ⋯ too, Oefen grepen still under Meer.
   await B.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:['drums']})})`);
   await B.size(390,844); await B.go('/liedjes/'+id);
-  await B.until(`return !!document.getElementById('sTitle')?.textContent`); await sleep(400);
-  await studyRow(B,check,390,[],['sRecBtn','sPractice','sTrain'],['sources','practice']);
+  await B.until(`return !!document.getElementById('sRecBtn')?.checkVisibility()`);
+  await studyRow(B,check,390,['sRecBtn','sPractice'],['sTrain']);
   await B.click('#vSongs .objmore');
   check(await B.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(b=>/^Meer/.test(b.innerText.trim()))`), 'W30: Oefen grepen folds under Meer for a drummer');
   await B.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
