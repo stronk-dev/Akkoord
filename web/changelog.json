@@ -10,6 +10,46 @@
     ]
   },
   {
+    "id": "2026-12-24-woorden-liedje",
+    "date": "2026-12-24",
+    "title": "Eén woord per ding bij een liedje",
+    "items": [
+      "De losse partijen van een opname, zoals zang, drums en bas, heten nu overal Partijen, net als in de Bezetting. Spoor is alleen nog de route op Vandaag. Origineel, Instrumentaal en Karaoke staan bij Bronnen onder hun eigen naam.",
+      "Een notitie die alleen jij ziet heet Mijn notitie, in de kantlijn, in het menu bij een regel en onder Meer → Mijn notities. Een Kanttekening is altijd voor de band en staat in de liedtekst.",
+      "De opmerking achter een sectienaam heet Kopnotitie, en een regel met > boven een regel heet in de editor Aanwijzing.",
+      "Bij een take heet wat je schrijft een opmerking, ook als je meldt dat de knip niet klopt. Het paneel met eerdere versies van de tekst heet Geschiedenis."
+    ]
+  },
+  {
+    "id": "2026-12-24-rollen-opmerkingen",
+    "date": "2026-12-24",
+    "title": "Opmerkingen voor jouw partij",
+    "items": [
+      "Op een take en onder het origineel krijgt elke partij een eigen strook voor opmerkingen, onder die van de hele band. Jouw eigen partij staat bovenaan. Op een telefoon zie je alleen die van jou open; met + 2 rollen klap je de andere open.",
+      "Bij een nieuwe opmerking kies je voor wie hij is: Hele band of een partij uit de Bezetting, zoals Sax of 2e stem. Op het blad staat de partij al goed als je woorden in die partij selecteert.",
+      "Heeft de band een take of het origineel gelijkgezet met het blad, dan staat een opmerking bij een moment ook op het blad bij de regels die je dan zingt, gestippeld. Op Podium zie je alleen die voor jouw partij, tot iemand hem afrondt."
+    ]
+  },
+  {
+    "id": "2026-12-24-liedje-instuderen",
+    "date": "2026-12-24",
+    "title": "Instuderen vanaf het liedje zelf",
+    "items": [
+      "Onder de knoppen van een liedje staan nu Bronnen, Werklijst en Oefen grepen. Je hoeft ze niet meer onder Meer te zoeken. Oefen grepen staat er als je een akkoordinstrument speelt; anders vind je het onder Meer.",
+      "Leden zien bij het liedje op wiens leerlijst het staat, bijvoorbeeld Leerlijst: Vera. Staat het op niemands lijst, dan zet je het met Op leerlijst van… in één tik op die van een invaller of nieuw lid.",
+      "Selecteer je woorden op het blad, dan kies je nu ook Mijn notitie: een aantekening die alleen jij ziet. Kanttekening schrijft voortaan voor de hele band. Tik je een akkoord aan, dan opent Alle grepen voor dat akkoord de greepbibliotheek."
+    ]
+  },
+  {
+    "id": "2026-12-24-opmerking-origineel",
+    "date": "2026-12-24",
+    "title": "Opmerkingen bij het origineel op YouTube of Spotify",
+    "items": [
+      "Speel je mee met het origineel van een liedje op YouTube of Spotify, dan staan de opmerkingen van de band op een strook onder de speler. Tik op een stuk en het herhaalt tot je stopt.",
+      "Onder de strook schrijf je zelf iets bij een moment of een stuk van het origineel, met Van en Tot terwijl het speelt."
+    ]
+  },
+  {
     "id": "2026-12-24-opmerkingen-in-tekst",
     "date": "2026-12-24",
     "title": "Opmerkingen ook in de tekst",

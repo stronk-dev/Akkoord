@@ -11,9 +11,9 @@ register({
   mock: ['worklist', 'songs'],
   steps: [
     { anchor: 'worklist', wayfinder: 'oefenen', route: '/oefenen', kind: 'kijk', title: 'tour.oefenen1Title', lead: 'tour.oefenen1Lead', text: 'tour.oefenen1Text' },
-    // The song's Meer holds Op mijn werklijst (a take in Opnames has the same button).
-    { anchor: 'sheet-more', route: () => '/liedjes/' + pick.song, kind: 'probeer', title: 'tour.oefenen2Title', lead: 'tour.oefenen2Lead', text: 'tour.oefenen2Text',
-      try: { anchor: 'sheet-more', say: 'tour.oefenen2Try', done: 'tour.oefenen2Done', until: () => tapped('.pop [data-a=practice]') },
+    // Werklijst is in the song's study row under the head (W30; a take in Opnames has the same button).
+    { anchor: 'sheet-work', route: () => '/liedjes/' + pick.song, kind: 'probeer', title: 'tour.oefenen2Title', lead: 'tour.oefenen2Lead', text: 'tour.oefenen2Text',
+      try: { anchor: 'sheet-work', say: 'tour.oefenen2Try', done: 'tour.oefenen2Done', until: () => tapped('#sPractice') },
       after: forget },
     { anchor: 'trainer', route: '/oefenen', kind: 'probeer', title: 'tour.oefenen3Title', lead: 'tour.oefenen3Lead', text: 'tour.oefenen3Text',
       try: { anchor: 'trainer', say: 'tour.oefenen3Try', done: 'tour.oefenen3Done', until: () => !!document.querySelector('#vPrac.active #prWissel:not([hidden])') },

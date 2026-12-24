@@ -265,6 +265,55 @@ try {
   await A.ev(`window.__yt.players[0].t=9.8`);
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'the player\'s clock drives section follow');
 
+  // W29 (G25 B7): the reference lane under the YouTube player. A remark over part of the original ("over een deel van
+  // youtube") is stored at the original's own time with the link's id (the S80 ref anchor), drawn on the lane, repeats
+  // until stopped, and is read under the lane. AGENTS rule 5: nothing new goes to YouTube, the embed is only sought.
+  const refHits = hits.length;
+  check(await A.until(`return !!document.querySelector('#dkLanes.dk-ref:not([hidden]) .rcl')&&document.querySelector('#dkLanes .rfs form.rcbar textarea')?.placeholder.startsWith('Opmerking bij YouTube Music')`), 'YouTube: the reference lane and its composer sit under the player', await A.ev(`return document.getElementById('dkLanes')?.outerHTML.slice(0,300)`));
+  await A.ev(`__yt.players[0].t=40`); await sleep(150);
+  await A.click('#dkLanes [data-rf=van]');
+  await A.ev(`__yt.players[0].t=48`); await sleep(150);
+  await A.click('#dkLanes [data-rf=tot]');
+  check(await A.until(`const t=document.querySelector('#dkLanes .rcb2:not([hidden]) .rcst')?.textContent||'';return t.includes('0:40')&&t.includes('0:48')`), 'Van and Tot while it plays make a stretch 0:40–0:48 on the original\'s clock', await A.ev(`return document.querySelector('#dkLanes .rcb2')?.textContent`));
+  await A.type('#dkLanes .rfs textarea', 'luister naar de hihat');
+  await A.click('#dkLanes .rfs [type=submit]');
+  check(await A.until(`return !!document.querySelector('#dkLanes .rcl .rcm.rng')&&/Geplaatst · 0:40(\\.\\d)?–0:48(\\.\\d)?/.test(document.getElementById('toast').textContent)`), 'posted: the stretch is a bar on the lane, the toast says where', await A.ev(`return document.getElementById('toast').textContent`));
+  check(await A.until(`return document.querySelector('#dkLanes .rfs textarea').value===''&&document.querySelector('#dkLanes .rfs .rcb2').hidden`), 'the composer is empty again after posting, ready for the next');
+  const refItem = await A.ev(`const j=await (await fetch('/api/songs/${s1.id}/comments')).json();return j.items.find(i=>i.body==='luister naar de hihat')`);
+  check(refItem?.anchor?.kind === 'ref' && refItem.anchor.link === 'yt:' + YT_ID && Math.abs(refItem.anchor.at - 40) < 0.5 && Math.abs(refItem.anchor.end - 48) < 0.5, 'stored as a ref anchor: the link\'s id and the original\'s times, never a URL', refItem?.anchor);
+  check(!JSON.stringify(refItem?.anchor ?? {}).includes('http'), 'the anchor carries no URL');
+  await A.ev(`__yt.players[0].t=100`); await sleep(200);
+  await A.click('#dkLanes .rcl .rcm.rng');
+  check(await A.until(`return document.querySelector('#dkLanes .rcm.rng')?.getAttribute('aria-pressed')==='true'&&__yt.players[0].t>=39.5&&__yt.players[0].t<49&&dkSec.getAttribute('aria-pressed')==='true'`), 'a tap on the stretch repeats 0:40–0:48 in the embed (seekTo), Herhalen on', await A.ev(`return [__yt.players[0].t, __yt.calls.slice(-3)]`));
+  check(await A.until(`return /luister naar de hihat/.test(document.querySelector('#dkLanes .rf-now')?.textContent||'')`), 'the remark the playhead is in reads under the lane');
+  await A.ev(`__yt.players[0].t=48.4`);
+  check(await A.until(`return __yt.players[0].t<45`), 'at its end it goes back to 0:40 (Herhalen tot je stopt)');
+  if (shots) {
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      await A.size(w, h); await sleep(400);
+      await A.ev(`document.getElementById('dkLanes')?.scrollIntoView({block:'center'})`); await sleep(200);
+      await shot(`w29-reflane-${w}-${dark ? 'dark' : 'light'}`);
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    await A.size(1366, 860); await sleep(300);
+  }
+  await A.click('#dkLanes .rcl .rcm.rng');
+  check(await A.until(`return document.querySelector('#dkLanes .rcm.rng')?.getAttribute('aria-pressed')==='false'&&dkSec.getAttribute('aria-pressed')==='false'`), 'a second tap stops repeating');
+  // From the sheet: the remark's written line (a ref remark sits on its section by the @ times) → Speel hier repeats it in the dock.
+  check(await A.until(`return !!document.querySelector('#pages .ak-rmn[data-remark="${refItem?.id}"]')`), 'the remark is written on the sheet at its section (by the @ times)');
+  await A.click(`#pages .ak-rmn[data-remark="${refItem?.id}"]`);
+  check(await A.until(`return /YouTube · 0:40–0:48/.test(document.querySelector('#rmPop:not([hidden]) .rp-anc')?.textContent||'')&&!!document.querySelector('#rmPop [data-rp=play]')`), 'its popover names YouTube 0:40–0:48 and offers Speel hier', await A.ev(`return document.getElementById('rmPop')?.textContent`));
+  await A.click('#rmPop [data-rp=play]');
+  check(await A.until(`return document.querySelector('#dkLanes .rcm.rng')?.getAttribute('aria-pressed')==='true'&&__yt.players[0].t>=39.5&&__yt.players[0].t<49`), 'Speel hier repeats the stretch in the YouTube player');
+  await A.click('#dkLanes .rcl .rcm.rng');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
+  // Stopping the repeat pauses, as on a take; the stage checks below expect it playing.
+  await A.until(`return document.getElementById('dkPlay').dataset.on==='false'`);
+  await A.click('#dkPlay');
+  await A.until(`return window.__yt.players[0].s===1`);
+  check(hits.length === refHits, 'rule 5: the lane sent nothing new to YouTube', hits.slice(refHits));
+
   // Stage: the source by name, compact play/pause and time; the player folds away and keeps playing.
   await A.click('#sStage');
   check(await A.until(`const s=document.getElementById('stageSrc');return s&&!s.hidden&&s.textContent.includes('YouTube Music')`), 'stage bar names the source: YouTube Music');
@@ -308,6 +357,7 @@ try {
   await A.click('#dkSources');
   await A.click('#recNow.np-along [data-src=m1]');
   check(await A.until(`return window.__sp?.uris.at(-1)==='spotify:track:${SP_ID}'&&!!document.querySelector('#dkMedia iframe.sp-stub')`), 'Spotify: the iFrame API controller loads the track uri');
+  check(await A.until(`return document.getElementById('dkLanes').hidden&&!document.querySelector('#dkLanes .rcm')`), 'Spotify preview: no reference lane (its 30 s clock is not the original\'s), and YouTube\'s remark is not drawn on it (W29)');
   check(hits.some(u => u.startsWith('https://open.spotify.com/embed/iframe-api/v1')), 'Spotify API script from open.spotify.com/embed/iframe-api/v1', hits);
   check(await A.until(`return dkRate.hidden&&!dkRateNote.hidden&&dkRateNote.textContent.includes('Spotify')`),'Spotify explains why speed cannot be changed');
   await A.click('#dkPrac [data-pitch]');

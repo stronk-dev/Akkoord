@@ -149,6 +149,10 @@ const JOBS = {
   eigenpartij:    { est: 8,  setup: c => [c.newBand('De Kraaien'), c.direct(1)] },
   // Opmerkingen at the words (G25 B5): a leader and a member who sings.
   opmerking:      { est: 10, setup: c => [c.newBand('Zoutband'), c.direct(1)] },
+  // Role lanes, mapping through alignment, Podium for my part (G25 B8): a leader and the second voice.
+  rolelanes:      { est: 12, setup: c => [c.newBand('Havenband'), c.direct(1)] },
+  // The leader's words on the song page, editor and sources (W45, W41): one member.
+  songwords:      { est: 6,  setup: c => [c.newBand('Woordband')] },
   pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
   inkband:        { est: 4,  setup: c => [c.newBand('Gumband'), c.direct(1)] },
   printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
