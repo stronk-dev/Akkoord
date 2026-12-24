@@ -121,6 +121,11 @@ try {
     await A.until(`return !!document.querySelector('#vAfspraak [data-fase=dag]')`);
     await A.click('#vAfspraak [data-fase=dag]');
     check(await A.until(`return location.search==='?fase=dag'&&!!document.querySelector('#vAfspraak [data-b=agenda] #vReh')&&!!document.querySelector('#vAfspraak [data-b=opnemen] a[href*="microfoon=1"]')`), `De dag: the agenda (Nu bezig) and Opnemen (${w})`);
+    // W33: the rehearsal's set on the day, as a gig has it in its Draaiboek: the songs, Openen and Oefenen.
+    check(await A.until(`const s=document.querySelector('#vAfspraak [data-b=set]');return !!s&&/Zomerregen/.test(s.textContent)&&!!s.querySelector('a[href*="/setlijsten/${set}"]')&&!!s.querySelector('a[href*="voor=setlist:${set}"]')`, 8000),
+      `De dag of a rehearsal: the set block with its songs (${w})`, await A.ev(`return [...document.querySelectorAll('#vAfspraak [data-b]')].map(b=>b.dataset.b)`));
+    check(await A.ev(`const s=document.querySelector('#vAfspraak [data-b=set]').getBoundingClientRect(),v=document.getElementById('vAfspraak');return s.width>0&&s.right<=innerWidth+1&&v.scrollWidth<=v.clientWidth+1`), `De dag: the set block fits (${w})`);
+    if (process.env.E2E_SHOTS) { await A.ev(`document.querySelector('#vAfspraak [data-b=set]').scrollIntoView({block:'center'})`); await shots(A, `w33-reh-dag-set-${w}`) }
     await A.click('#vAfspraak [data-fase=erna]');
     check(await A.until(`return !!document.querySelector('#vAfspraak [data-b=takes] .aftakes h3')&&!!document.querySelector('#vAfspraak [data-b=afronden] #rnCheck')&&!document.querySelector('#vAfspraak [data-b=kom]')`), `Erna: takes and Afronden, no Kom je? (${w})`);
     // The evening's thread.

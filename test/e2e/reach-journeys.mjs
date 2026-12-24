@@ -1731,6 +1731,12 @@ export const JOURNEYS = c => {
     J('new-invite-set', 'uitgenodigd', 'once', 'phone', 'The set for the next gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → De set voor {dag}',
       prep: c.unseen, steps: [tap('#jdBegin a[data-kind=begin_set]')], alts: [[straksSet]], goal: '[data-a=playall]',
       trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#jdBegin a[data-kind=begin_set]')] } }),
+    // W33 (A1 3F, F18): new before the first rehearsal, Mila wants that rehearsal's songs. Begin hier's set row is
+    // the next date with a set, a rehearsal as much as a gig, and says so; it pointed to the next gig only.
+    J('nieuw-eerste-repetitie', 'uitgenodigd', 'once', 'phone', 'The set of my first rehearsal, from Begin hier (W33)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, budget: 1,
+      home: 'Vandaag → Begin hier → Bekijk de set voor de repetitie van {dag}', now: 'Begin hier pointed to the next gig only; the rehearsal\'s set: Agenda → the rehearsal → Setlijst (3)',
+      prep: c.unseen, steps: [tap({ t: 'de repetitie van', sel: '#jdBegin a[data-kind=begin_set]' })], goal: '[data-a=playall]',
+      trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap({ t: 'de repetitie van', sel: '#jdBegin a[data-kind=begin_set]' })] } }),
 
     // ---------------- musicians invite musicians (SC08, DESIGN §6.4) ----------------
     // Jules knows a guitarist who is not on Akkoord: Ik → Uitnodigen, a link with a note, shared in WhatsApp.

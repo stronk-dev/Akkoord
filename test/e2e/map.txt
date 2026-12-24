@@ -2833,3 +2833,12 @@ web/src/app/afspraak.ts          nightlos
 web/src/app/main.ts              nightlos sessionpage gone kladblok
 internal/store/nightindex.go     nightlos recordings
 internal/store/planner.go        nightlos sessies
+
+# W33: rehearsals equal to gigs (Begin hier's set row, the set on the day, the rehearsal briefing, Leren voor for every band).
+internal/server/rehearsalparity_test.go NONE
+internal/store/begin.go                  beginhier
+internal/store/brief.go                  brief
+internal/server/briefperson.go           brief
+web/src/app/afspraakpure.ts              afspraak
+web/src/app/brief.ts                     brief afspraak
+web/src/app/today.ts                     vandaag
