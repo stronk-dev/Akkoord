@@ -94,6 +94,8 @@ const JOBS = {
   opnameslean:     { est: 10,  setup: c => [c.newBand('Trio'), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
+  // S96 B5: one answer covers every date of its dagdeel (Geldt voor beide); two members of one band.
+  dagdeel:         { est: 15, setup: c => [c.newBand('Dagdeelband'), c.direct(1)] },
   // The evening's kladblok (E81): two leden live, a third who becomes invaller and aanhang by sqlite3, and Anna's second band.
   kladblok:        { est: 40, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.db, c.newBand('Koperkapel')] },
   bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.db] },

@@ -30,6 +30,7 @@ import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
 import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
 import { regelAction, regelRows, regelStanding, type Regel } from './regelpure.ts';
+import { coversSaid } from './plannerpure.ts';
 import { sendReminder } from './reminders.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
@@ -154,10 +155,12 @@ export function waitingLine(w: Waiting, next: Commitment[]): string {
 export function regelLine(r: Regel, w55 = false): string {
   const wd = cap(new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(new Date(r.day + 'T12:00')).replace(/\.$/, ''));
   const days = Math.round((+new Date(r.day + 'T12:00') - +new Date(isoLocal(new Date()) + 'T12:00')) / 864e5);
-  const day = [days === 0 ? cap(tr('firstday.today')) : days === 1 ? cap(tr('firstday.tomorrow')) : wd, r.start].filter(Boolean).join(' ');
-  const open = r.state === 'voorstel' || r.state === 'optie';
+  // An evening with two or more dates (S96 B5) is one line: the times go with the dates it names.
+  const evening = [r, ...(r.also ?? [])], folded = evening.length > 1;
+  const day = [days === 0 ? cap(tr('firstday.today')) : days === 1 ? cap(tr('firstday.tomorrow')) : wd, folded ? evening.map(x => x.start).filter(Boolean).join(' + ') : r.start].filter(Boolean).join(' ');
+  const open = !folded && (r.state === 'voorstel' || r.state === 'optie');
   const when = open ? `${tr(r.state === 'optie' ? 'firstday.optionWord' : 'firstday.proposal')} ${day.charAt(0).toLowerCase() + day.slice(1)}` : day;
-  const kind = cap(commitmentLabel({ kind: r.kind } as Commitment));
+  const kind = cap(evening.map(x => commitmentLabel({ kind: x.kind } as Commitment)).join(' + '));
   const st = regelStanding(r);
   const names = (r.names ?? []).slice(0, 3).join(', ') + ((r.names?.length ?? 0) > 3 ? ' ' + tr('agenda.asksMore', { n: r.names!.length - 3 }) : '');
   // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
@@ -173,6 +176,13 @@ export function regelLine(r: Regel, w55 = false): string {
   return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
     <b>${esc(head)}</b> <span>${esc(rest.filter(Boolean).join(' · '))}</span>${btn ? '' : icon('right')}</a>${btn ? `<span class="tkans">${btn}</span>` : ''}</div>`;
 }
+/** S96 B5 (leader 23 Dec, Q2): Kan or Kan niet here answers for the dagdeel, so with two or more
+ *  dates in it the line under them says so and names them (*Geldt voor beide: repetitie 19:00 ·
+ *  optreden 21:30*), as the day sheet's Kom je? does. Nothing for a dagdeel with one date. */
+export function komCovers(ask: Commitment): string {
+  const said = coversSaid(ask.covers ?? [], e => [eventName(e.kind).toLocaleLowerCase(locale()), e.start].filter(Boolean).join(' '));
+  return said ? `<p class="tkcov small">${icon('layers')} <span>${esc(tr(said[0], said[1]))}</span></p>` : '';
+}
 export function straksPointers(next: Commitment[], night?: Night, money?: Money, waiting?: Waiting, regel?: Regel[]): string {
   const lines: string[] = [];
   // Your own Kom je? comes first: answering is the primary act; the regelaar's lines for others follow (integ-90).
@@ -186,7 +196,7 @@ export function straksPointers(next: Commitment[], night?: Night, money?: Money,
   // two buttons on one row, so a live stream below still shows on the first screen.
   const same = !!ask && next[0]?.id === ask.id && next[0]?.slug === ask.slug;
   if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}${ans && same ? ' same' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog" aria-label="${esc(tr('agenda.answerLink') + ' ' + label)}">
-    <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}</div>`);
+    <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}${komCovers(ask)}</div>`);
   const rg = regelRows(regel, waiting);
   lines.push(...rg.shown.map(r => regelLine(r, r === rg.waitingIn)));
   if (rg.more) lines.push(`<a class="tline" id="tRegelMore" href="/agenda">${esc(tn('firstday.regelMore', rg.more))} ${icon('right')}</a>`);
