@@ -35,7 +35,7 @@ test('Klaar voor: the set as a bar with counts in words, the open titles, answer
   assert.match(html, /12 klaar.*2 oefenen.*0 uitzoeken/s);
   assert.match(html, /Avondrood.*Zwerver/s);
   assert.match(html, /4 kunnen · 1 open/);
-  assert.match(html, /Taken open:<\/b> geluid/);
+  assert.match(html, /Klussen open:<\/b> geluid/);
   assert.match(html, /href="\/planner\/2026-12\?event=7"/);
   // Nothing planned: one plain line to the Planner, never an empty tile.
   assert.match(tile(readyTile(undefined, now)), /Nog niets gepland/);

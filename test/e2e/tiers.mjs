@@ -385,7 +385,7 @@ try {
       const open = (await call(C, 'GET', `/api/planner/open?today=${day(0)}`)).j;
       check(open?.count === 0 && !open.asks?.length, 'S93 coach: the planner badge asks nothing', open);
       const agOpen = (await call(C, 'GET', `/api/me/agenda?open=${day(0)}`)).j;
-      check(Array.isArray(agOpen) && !agOpen.length, 'S93 coach: Ik → Agenda has no Nog jouw antwoord', agOpen);
+      check(Array.isArray(agOpen) && !agOpen.length, 'S93 coach: Ik → Mijn agenda has no Nog jouw antwoord', agOpen);
       const ag = (await call(C, 'GET', `/api/me/agenda?from=${day(0)}&to=${day(30)}`)).j ?? [];
       check(ag.length >= 2 && ag.every(e => !e.waits && !e.asked), 'S93 coach: the band dates are listed, none asks him or counts for a clash', ag.map(e => [e.day, e.kind, e.waits, e.asked]));
       await call(C, 'PUT', '/api/planner/availability', { day: gig.day, part: 'avond', answer: 'kan' });
@@ -401,7 +401,7 @@ try {
       await looks(C, 'coach-vandaag');
       await C.go('/ik/agenda');
       check(await C.until(`return !!document.querySelector('#ikAgenda #agWeeks .agWeek')`) && await C.ev(`return !document.querySelector('#agOpen a')&&!document.querySelector('#ikAgenda .clash,#ikAgenda .agclash')`),
-        'S93 coach: Ik → Agenda lists the dates without Nog jouw antwoord or a clash', await C.ev(`return document.getElementById('ikAgenda')?.innerText.slice(0,400)`));
+        'S93 coach: Ik → Mijn agenda lists the dates without Nog jouw antwoord or a clash', await C.ev(`return document.getElementById('ikAgenda')?.innerText.slice(0,400)`));
       await looks(C, 'coach-agenda');
       await C.go(`/planner/${gig.day.slice(0, 7)}`);
       check(await C.until(`return !!document.querySelector('.pday[data-day="${gig.day}"]')`) && await C.ev(`return !document.querySelector('.plrow.asks,#plAsk:not([hidden]) a,#plHead [data-a=confirmAll],#plHead [data-a=range]')`), 'S93 coach: the planner asks him nothing (no Alles klopt nog or Meerdere dagen)');
@@ -545,7 +545,7 @@ try {
     const one = (await call(V, 'GET', `/api/planner/open?today=${day(0)}`)).j;
     check(one?.count === 1 && one.asks[0].event === gig.id, 'S93 invaller: the badge asks only the gig she plays', one);
     const agOpen = (await call(V, 'GET', `/api/me/agenda?open=${day(0)}`)).j ?? [];
-    check(agOpen.length === 1 && agOpen[0].id === gig.id, 'S93 invaller: Ik → Agenda asks only the gig', agOpen);
+    check(agOpen.length === 1 && agOpen[0].id === gig.id, 'S93 invaller: Ik → Mijn agenda asks only the gig', agOpen);
     const ag = (await call(V, 'GET', `/api/me/agenda?from=${day(0)}&to=${day(30)}`)).j ?? [];
     check(ag.filter(e => e.asked).map(e => e.id).join() === String(gig.id) && ag.some(e => e.kind === 'repetitie' && !e.asked && !e.waits), 'S93 invaller: only the gig counts for clashes, the rehearsal neither asks nor counts', ag.map(e => [e.day, e.kind, e.waits, e.asked]));
     const pl = (await call(A, 'GET', `/api/planner?from=${day(0)}&to=${day(30)}`)).j;
@@ -556,7 +556,7 @@ try {
       await V.ev(`return [document.getElementById('planBadge').textContent,document.getElementById('gigBadge').textContent]`));
     await looks(V, 'invaller-vandaag');
     await V.go('/ik/agenda');
-    check(await V.until(`const a=[...document.querySelectorAll('#agOpen a[data-askday]')];return a.length===1&&a[0].dataset.askday==='${gig.day}'`), 'S93 invaller: Ik → Agenda shows one Nog jouw antwoord, the gig',
+    check(await V.until(`const a=[...document.querySelectorAll('#agOpen a[data-askday]')];return a.length===1&&a[0].dataset.askday==='${gig.day}'`), 'S93 invaller: Ik → Mijn agenda shows one Nog jouw antwoord, the gig',
       await V.ev(`return document.getElementById('agOpen')?.innerText`));
     await looks(V, 'invaller-agenda');
     await V.go(`/planner/${gig.day.slice(0, 7)}`);

@@ -41,8 +41,8 @@ test('amounts and status read naturally', () => {
   assert.equal(amount(lines[5], 2), '2× congas');
   assert.equal(amount(lines[2], 1), '1 zangmicrofoon op de PA');
   assert.equal(status(lines[1]), 'Cas neemt mee');
-  assert.equal(status({ ...lines[0], room: 'heeft' }), 'Ruimte heeft');
-  assert.equal(status({ ...lines[2], room: 'deels', room_has: 1, open: 1 }), 'Ruimte heeft 1, nog 1 regelen');
+  assert.equal(status({ ...lines[0], room: 'heeft' }), 'Oefenruimte heeft');
+  assert.equal(status({ ...lines[2], room: 'deels', room_has: 1, open: 1 }), 'Oefenruimte heeft 1, nog 1 regelen');
   assert.equal(status(lines[0]), 'Nog regelen');
   assert.equal(andList(['a', 'b', 'c']), 'a, b en c');
 });

@@ -130,7 +130,7 @@ try {
       if (kind === 'song' || kind === 'set') {
         // The band row opens the band chip's menu in the same sheet.
         await A.click('.pop.sheet [data-a=objectBand]');
-        const bm = await A.until(`const m=[...document.querySelectorAll('.pop[role=menu]')].at(-1);return !!m&&!!m.querySelector('[aria-current=true]')&&/Agenda van al je bands/.test(m.textContent)&&m.textContent`);
+        const bm = await A.until(`const m=[...document.querySelectorAll('.pop[role=menu]')].at(-1);return !!m&&!!m.querySelector('[aria-current=true]')&&/Mijn agenda: al je bands/.test(m.textContent)&&m.textContent`);
         check(bm && bm.includes(me.workspace.name), `390: ${kind}: the band row lists the band (current marked) and the shared agenda`, bm);
         if (kind === 'song') await shot(A, 'shell-band-390');
         // Escape the band menu, then the sheet under it (one level at a time, as a person would).

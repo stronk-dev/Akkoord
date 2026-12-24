@@ -84,7 +84,7 @@ function draw(box: HTMLElement, v: NeedsView) {
   const asked = v.asked ? new Date(v.asked.at * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '';
   box.innerHTML = `<div class="ndHead"><h3>${icon('equipment')} ${msg('daypanel.gear')}</h3>
       ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</div>
-    <p class="small">${v.kan} ${v.kan === 1 ? msg('daypanel.yes') : msg('daypanel.yesMany')}${v.maybe ? `, ${v.maybe} ${msg('agenda.fxMaybe')}` : ''} · ${msg('daypanel.who',{source:v.source === 'bezetting' ? msg('daypanel.lineup') : msg('daypanel.fixed')})}${v.room ? ` · gedeelde ruimte ${esc(v.room.name)}` : ''}</p>
+    <p class="small">${v.kan} ${v.kan === 1 ? msg('daypanel.yes') : msg('daypanel.yesMany')}${v.maybe ? `, ${v.maybe} ${msg('agenda.fxMaybe')}` : ''} · ${msg('daypanel.who',{source:v.source === 'bezetting' ? msg('daypanel.lineup') : msg('daypanel.fixed')})}${v.room ? ` · ${uiText('uiAgenda.gedeeldeOefenruimte', { name: esc(v.room.name) })}` : ''}</p>
     ${v.carried ? `<p class="small">${uiText('uiAgenda.begintBijDeLijstVan')} ${esc(fmtDay(v.carried.day))}${uiText('uiAgenda.watJeWeghaaltBlijftOok')}</p>` : ''}
     ${!v.profile ? `<p class="ndWarn">${icon('warn')} <span>${msg('daypanel.gearSetup')} ${may('beheer') ? `<a href="/band/spullen#needs">${msg('daypanel.gearLink')}</a>` : msg('daypanel.gearMember')}</span></p>` :
       v.unmapped.length ? `<p class="ndWarn">${icon('warn')} <span>${v.unmapped.map(r => esc(r)).join(', ')}${uiText('uiAgenda.watIsNodig')} ${may('beheer') ? `<a href="/band/spullen#needs">${uiText('uiAgenda.instellen')}</a>` : ''}</span></p>` : ''}

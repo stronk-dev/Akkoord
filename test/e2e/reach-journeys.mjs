@@ -286,7 +286,7 @@ export const JOURNEYS = c => {
       steps: daySheet(null, c.announcedGig), goal: `#insp .plev[data-ev="${c.announcedGig}"] [data-share]`,
       trigger: { kind: 'the day view', path: `/planner/${c.day(40).slice(0, 7)}?event=${c.announcedGig}`, steps: [] } }),
     // K47: preparing a rehearsal at the desk: its programme (until now under Opnames) on the same page.
-    J('leider-date-prep', 'leider', 'weekly', 'desk', 'Prepare the coming rehearsal: the programme and what we need (K47)', { home: 'the afspraak page → Vóór → Repetitieplan', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+    J('leider-date-prep', 'leider', 'weekly', 'desk', 'Prepare the coming rehearsal: the programme and what we need (K47)', { home: 'the afspraak page → Vóór → Programma', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak [data-b=agenda] #rAdd' }),
     // K47 step 2: one answer to "who plays?": every part of the date and who plays it, on the date's page.
     J('lid-wie-speelt', 'lid', 'weekly', 'phone', 'Who plays on the next date: every part and who plays it (K47)', { home: 'the afspraak page → Kom je? → the parts', moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3,
@@ -708,10 +708,10 @@ export const JOURNEYS = c => {
       steps:[nav('overleg'),tap('#tTopics'),tap('#bTalk [data-new=change]')], alts:[[nav('overleg'),tap('.tkback',{vp:390}),tap('#tTopics'),tap('#bTalk [data-new=change]')]], goal:'.tkChange[open] [name=target]' }),
     J('lid-topic', 'lid', 'monthly', 'desk', 'Start a topic or proposal', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Overleg → Onderwerpen', act: true,
       steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: '#bTalk [data-new=topic]' }),
-    J('lid-agenda', 'lid', 'weekly', 'desk', 'See all my appointments', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Ik → Agenda',
-      steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')], [nav('vandaag'), T('Mijn agenda', { sel: 'a' })]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
-    J('lid-ics', 'lid', 'rare', 'desk', 'Subscribe to my agenda in a calendar app', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Agenda → In je eigen agenda', act: true,
-      steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'In je eigen agenda', sel: '#agFeed > summary' } }),
+    J('lid-agenda', 'lid', 'weekly', 'desk', 'See all my appointments', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Ik → Mijn agenda',
+      steps: [...ik, ikSec('agenda', '^Mijn agenda')], alts: [[tap('#bandBtn'), menu('Mijn agenda: al je bands')], [nav('vandaag'), T('Mijn agenda', { sel: 'a' })]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
+    J('lid-ics', 'lid', 'rare', 'desk', 'Subscribe to my agenda in a calendar app', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Mijn agenda → In je eigen agenda', act: true,
+      steps: [...ik, ikSec('agenda', '^Mijn agenda')], alts: [[tap('#bandBtn'), menu('Mijn agenda: al je bands')]], goal: { t: 'In je eigen agenda', sel: '#agFeed > summary' } }),
     // J36: the event's Kosten form, in Ik too, the evening optional (strings, a taxi: no event).
     J('lid-gigkosten','lid','monthly','phone','Book an expense after the show: on the band\'s own evening it goes into the band\'s Geld (I09)',{
       moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,
@@ -1597,7 +1597,7 @@ export const JOURNEYS = c => {
       goal: { t: 'Jules', sel: 'dialog[open] #setPaper [data-pwhohint]' } }),
     J('leider-direct-terms', 'leider', 'rare', 'desk', 'Record what was agreed when a café called the band directly', {
       moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, act:true,
-      home:'Afspraak → Afspraken met de organisator', start:`/afspraak/${c.announcedGig}`,
+      home:'Afspraak → Voorwaarden met de organisator', start:`/afspraak/${c.announcedGig}`,
       steps:[tap('#afAgreement summary')], goal:'#afTerms [name=label]' }),
     J('lid-organiser-set', 'lid', 'rare', 'phone', 'Give the venue the titles and composers after the gig', {
       moment:'one-hand', hands:'one', eyes:'screen', noise:'stage', momentBudget:2, act:true,
@@ -1685,7 +1685,7 @@ export const JOURNEYS = c => {
     // K17 (band leader, 20 Dec 2026): the invaller rule as one list; booking the shared room is hers too.
     J('leider-venue','leider','monthly','phone','Compare room size and equipment before making a call', {
       moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,
-      home:'Afspraak → Oefenruimte → Ruimte zoeken',start:`/afspraak/${c.veraEv}#oefenruimte`,
+      home:'Afspraak → Oefenruimte → Oefenruimte zoeken',start:`/afspraak/${c.veraEv}#oefenruimte`,
       steps:[tap('#afRooms [data-venue] summary')],goal:'#afRooms [data-v=call]'}),
     J('leider-room','leider','weekly','phone','Check a shared room slot from the rehearsal', {moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,home:'Afspraak → Oefenruimte',start:`/afspraak/${c.veraEv}`, steps:[],goal:'#afRooms .roomBook button'}),
     // The rehearsal is already known. Use its room list directly on desktop, or open the day actions first on a phone. Booking remains an explicit act.
@@ -1694,7 +1694,7 @@ export const JOURNEYS = c => {
       steps: [...daySheet(c.veraDay, c.veraEv), tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimterooster', { vp: 390 })],
       goal: { t: 'Inplannen', in: '#afRooms', sel: 'button' },
       trigger: { kind: 'the rehearsal (direct link)', path: `/planner/${c.veraDay.slice(0, 7)}?event=${c.veraEv}`, steps: [tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimterooster', { vp: 390 })] } }),
-    J('lid-mediated-gig', 'lid', 'rare', 'phone', 'Check the agreed set and venue and confirm our own line on the gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'The gig → Afspraken van de avond → Mijn regel bevestigen',
+    J('lid-mediated-gig', 'lid', 'rare', 'phone', 'Check the agreed set and venue and confirm our own line on the gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'The gig → Voorwaarden van de avond → Mijn regel bevestigen',
       start: `/afspraak/${c.mediatedGig}`, steps: [tap('#afAgreement summary')], goal: '#afAgreement .afline.mine [data-confirm]' }),
     J('leider-card-ownfee', 'leider', 'rare', 'desk', 'Open the organiser\'s agreement card for Saturday: our fee and the times, not the other band\'s fee (K12)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'The gig → Afspraken van de avond → Jullie gage',
       start: `/afspraak/${c.mediatedGig}`, steps: [tap('#afAgreement summary')], goal: '#afAgreement #afOwnFee' }),
@@ -1722,7 +1722,7 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Geld', { sel: '[data-tab=pot]' })], goal: { t: 'jouw deel', in: '#potList', sel: '.potamt' } }),
     // E92: the dep's own ledger across bands; the fixture gives Vera a played gig with an invaller fee.
     J('dep-ledger', 'invaller', 'monthly', 'phone', 'Was I paid for that gig? My jobs as a stand-in, fee and paid, across bands (Invalwerk, E92)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4,
-      home: 'Ik → Invalwerk (the Overzicht row beside Mijn taken from 701 px, the section row on a phone): Nog niet betaald, one tap Betaald',
+      home: 'Ik → Invalwerk (the Overzicht row beside Mijn klussen from 701 px, the section row on a phone): Nog niet betaald, one tap Betaald',
       steps: [...ik, tap('#ovDeps', { vp: 1440 }), tap('#ikSecs [data-tab=invalwerk]', { vp: 390 })], goal: '#dpOpen .dprow [data-dp=paid][aria-pressed=false]' }),
 
     // ---------------- aanhang (Joris) ----------------
@@ -1746,7 +1746,7 @@ export const JOURNEYS = c => {
       // Overleg lands on the Inbox for aanhang too, even with one channel (U99c): predictable.
       steps: [nav('overleg'), T('^Aanhang$', { in: '#talkIndex', sel: 'b' })], goal: 'textarea' }),
     J('aan-crew', 'aanhang', 'rare', 'phone', 'Take a task at a gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 6, home: 'the gig → Taken', act: true,
-      steps: [nav('agenda')], goal: { t: 'Taken', sel: 'button[data-crew-event]' } }),
+      steps: [nav('agenda')], goal: { t: 'Klussen', sel: 'button[data-crew-event]' } }),
     // W32 (A1 3E, F3): Joris (R8), the singer's partner, the week of a gig: "where exactly, what time".
     // The aanhang Agenda shows the gig whole: address, doors, In je agenda, Kom je? and its watch link.
     J('aanhang-waar-wanneer', 'aanhang', 'monthly', 'phone', 'Where exactly and what time is the gig? (W32)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, budget: 1, maxTaps: 1,
@@ -1935,9 +1935,9 @@ export const JOURNEYS = c => {
 
     // ---------------- a member of two bands (Anna) ----------------
     J('two-week', 'tweebands', 'weekly', 'phone', "What's on this week in both bands?", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → dagstrook (both bands, U58)',
-      steps: [nav('vandaag')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Koperkapel|De Demoband', in: '#jdRibbonNext,#jdRibbon', sel: 'p,a,small' } }),
-    J('two-clash', 'tweebands', 'weekly', 'phone', 'Do my bands clash in the coming weeks?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Ik → Agenda (by week, clashes marked)',
-      steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
+      steps: [nav('vandaag')], alts: [[tap('#bandBtn'), menu('Mijn agenda: al je bands')]], goal: { t: 'Koperkapel|De Demoband', in: '#jdRibbonNext,#jdRibbon', sel: 'p,a,small' } }),
+    J('two-clash', 'tweebands', 'weekly', 'phone', 'Do my bands clash in the coming weeks?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Ik → Mijn agenda (by week, clashes marked)',
+      steps: [...ik, ikSec('agenda', '^Mijn agenda')], alts: [[tap('#bandBtn'), menu('Mijn agenda: al je bands')]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
     // A coach of eight bands (E97, C25): ten minutes before band five's slot, what did they do since last week?
     // Vandaag's Coaching tile lists every coached band with its news and next date; the row opens it.
     J('coach-acht', 'coach', 'weekly', 'phone', 'A coach of eight bands: what is new in band five before its slot? (E97)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, who: '2.26',
@@ -1949,8 +1949,8 @@ export const JOURNEYS = c => {
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
     // The player chooses the combined agenda, then a named band and day. An answer must not silently apply to both bands. From the agenda it is two taps.
-    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Ik → Agenda → Nog jouw antwoord → Kom je? (all bands)', act: true,
-      steps: [tap('#bandBtn'), menu('Agenda van al je bands'), otherBandAsk],
+    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Ik → Mijn agenda → Nog jouw antwoord → Kom je? (all bands)', act: true,
+      steps: [tap('#bandBtn'), menu('Mijn agenda: al je bands'), otherBandAsk],
       trigger: { kind: 'two bands waiting in my personal agenda', path: '/ik/agenda', steps: [otherBandAsk] },
       goal: `#inspB .plkom[data-ev="${c.koperAsk}"][data-part="avond"] [data-ans=kan]` }),
     // J38 (band leader, 20 Dec 2026): another band sees only "bezet"; per band Anna may show its name.
@@ -2341,7 +2341,7 @@ export const JOURNEYS = c => {
       goal:'#memDlg[open] #memGo',act:true }),
     J('nabestaand-often', 'admin', 'rare', 'desk', 'Next of kin asks the operator about an abandoned account', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: 'M4', home: 'Beheer → Mensen; a lid invite from the operator',
       noPath: 'A next-of-kin request starts outside the app and requires identity checks by the operator.' }),
-    J('zaal-first', 'leider', 'rare', 'desk', 'Give the rehearsal room what we need: copy the list for the room staff', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: 'R12', home: 'the rehearsal → Wat we nodig hebben → Lijst voor de ruimte kopiëren',
+    J('zaal-first', 'leider', 'rare', 'desk', 'Give the rehearsal room what we need: copy the list for the room staff', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: 'R12', home: 'the rehearsal → Wat we nodig hebben → Lijst voor de oefenruimte kopiëren',
       start:`/afspraak/${c.veraEv}`, steps:[],goal:'#vAfspraak .ndBox [data-nd=copy]' }),
     // E98 (C29): the press kit. A programmer gets the band's link in a mail (the kit itself) or finds it on the band page;
     // the booking line answers "who do I call". Sanne copies the kit's link from Band → Bandpagina.
@@ -2370,7 +2370,7 @@ export const JOURNEYS = c => {
     J('lid-report-message', 'lid', 'rare', 'desk', 'Report one message to the admin (3.6 Melden on a message)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'the message → Melden',
       start:`/overleg/${c.spaceChat}`,steps:[ctx(`#m${c.sharedPost}`),menu('Melden'),tap('#reportDlg [name=cat][value=spam]')],
       goal:'#reportDlg:has([name=cat][value=spam]:checked) #reportSend',act:true }),
-    J('leider-avond-confirm', 'leider', 'rare', 'desk', 'Confirm our line on the evening\'s agreement card (6.3 Afspreken)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'The gig → Afspraken van de avond → Mijn regel bevestigen',
+    J('leider-avond-confirm', 'leider', 'rare', 'desk', 'Confirm our line on the evening\'s agreement card (6.3 Afspreken)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'The gig → Voorwaarden van de avond → Mijn regel bevestigen',
       start: `/afspraak/${c.mediatedGig}`, steps: [tap('#afAgreement summary')], goal: '#afAgreement .afline.mine [data-confirm]' }),
     J('adm-setup', 'admin', 'once', 'desk', 'Install the server and become its admin (7.1 Opzetten)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'the setup link; akkoord admin claim',
       noPath: 'Initial server setup is complete before the first browser session. The runner claims the administrator through the CLI.' }),

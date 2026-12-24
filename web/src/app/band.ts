@@ -478,7 +478,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       <a class="btn sm" href="/band/leden#ledenlijst">${uiText('bandtab.leden')}</a>
       <a class="btn sm" href="/band/leden#links">${lid ? uiText('uiBand.linksEnZoeken') : uiText('uiBand.iemandZoeken')}</a>
       <a class="btn sm" href="/band/leden#bezetting">${uiText('firstday.standing')}</a>
-      <a class="btn sm" href="/band/leden#afspraken">${uiText('search.events')}</a>
+      <a class="btn sm" href="/band/leden#afspraken">${titleText('bandset.rules')}</a>
       <a class="btn sm" href="/band/leden#leerlijst">${uiText('bandset.learn')}</a>
     </nav>
     <section id="wacht" class="lnwacht" aria-labelledby="wachtH" data-tour="wacht"><h3 id="wachtH">${icon('bell')} ${uiText('bandset.waiting')}</h3>
