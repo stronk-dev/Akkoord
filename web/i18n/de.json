@@ -3399,7 +3399,7 @@
   "slot.saved": "Adresse gelöscht. Die Person wurde benachrichtigt.",
   "slot.error": "Spotify-Anfragen konnten nicht geladen werden.",
   "slot.disable": "Alle Spotify-Verknüpfungen der Mitglieder und offenen Anfragen werden sofort gelöscht. Die Playlists bleiben in den Spotify-Konten der Mitglieder erhalten.",
-  "slot.seats": "Wie viel Spotify-Zugang",
+  "slot.seats": "Konten mit Spotify-Zugang",
   "slot.dashboard": "Spotify-Dashboard öffnen",
   "slot.tier": "App-Art bei Spotify",
   "slot.tierPersonal": "Persönlich (Entwicklungsmodus)",
