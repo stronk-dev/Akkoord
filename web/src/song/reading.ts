@@ -57,7 +57,7 @@ export function lyricsOnly(sections: Section[]): Section[] {
       if (l.kind === 'chords' || l.kind === 'tab') return;
       if (id) keys.push(id.keys[i]);
       if (l.kind !== 'pair') { lines.push(l); return }
-      const lyric: Line = { kind: 'lyric', lyric: l.lyric }, row = rowOf.get(l), kant = kantsOn.get(l);
+      const lyric: Line = { kind: 'lyric', lyric: l.lyric, ...(l.voice ? { voice: l.voice } : {}) }, row = rowOf.get(l), kant = kantsOn.get(l);
       if (row !== undefined) rowOf.set(lyric, row + 1);
       if (kant) kantsOn.set(lyric, kant);
       lines.push(lyric);

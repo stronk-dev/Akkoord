@@ -2923,3 +2923,15 @@ web/src/app/lineupedit.ts        dagbezetting
 web/src/app/practice.ts          dagbezetting
 web/src/app/tiers.ts             dagbezetting
 web/src/app/planner.ts           dagbezetting
+
+# ---- part cues: who sings which line, keys sound per section (W79, W80) ------
+test/e2e/partcues.mjs                     SELF
+web/src/song/cues.ts                      partcues songs instruments signedout
+web/src/song/cues.test.ts                 NONE
+web/src/app/ownsounds.ts                  partcues
+internal/scat/cues.go                     partcues signedout songs
+internal/scat/cues_test.go                NONE
+internal/store/ownsounds.go               partcues
+internal/server/ownsounds_test.go         NONE
+internal/db/migrations/0272_own_sounds.sql partcues
+testdata/cues/**                          partcues songs signedout

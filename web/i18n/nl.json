@@ -17716,5 +17716,14 @@
   "verGone.more": "en nog {n}",
   "verGone.askOk": "Toch verwijderen",
   "verGone.askKeep": "Laten staan",
-  "verSet.line": "Versie {name}, zoals de set hem speelt"
+  "verSet.line": "Versie {name}, zoals de set hem speelt",
+  "sounds.own": "Jouw klank, alleen jij ziet dit",
+  "sounds.add": "+ Jouw klank",
+  "sounds.title": "Jouw klank bij ‘{word}’",
+  "sounds.note": "Het nummer of de naam van de klank op jouw eigen toetsenbord. Alleen jij ziet dit, naast het woord van de band in dit liedje. Het komt niet in de liedtekst.",
+  "sounds.field": "Klank op jouw toetsenbord",
+  "sounds.save": "Bewaren",
+  "sounds.saved": "Jouw klank is bewaard. Alleen jij ziet hem.",
+  "sounds.cleared": "Jouw klank is weggehaald.",
+  "sounds.failed": "Niet bewaard. Gebruik hoogstens 40 tekens."
 }

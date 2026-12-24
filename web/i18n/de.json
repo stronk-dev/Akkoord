@@ -17716,5 +17716,14 @@
   "verGone.more": "und {n} weitere",
   "verGone.askOk": "Trotzdem löschen",
   "verGone.askKeep": "Behalten",
-  "verSet.line": "Version {name}, wie die Setliste sie spielt"
+  "verSet.line": "Version {name}, wie die Setliste sie spielt",
+  "sounds.own": "Dein Klang, nur du siehst ihn",
+  "sounds.add": "+ Dein Klang",
+  "sounds.title": "Dein Klang für ‚{word}‘",
+  "sounds.note": "Die Nummer oder der Name des Klangs auf deinem eigenen Keyboard. Nur du siehst ihn, neben dem Wort der Band in diesem Lied. Er kommt nicht in den Liedtext.",
+  "sounds.field": "Klang auf deinem Keyboard",
+  "sounds.save": "Speichern",
+  "sounds.saved": "Dein Klang ist gespeichert. Nur du siehst ihn.",
+  "sounds.cleared": "Dein Klang ist entfernt.",
+  "sounds.failed": "Nicht gespeichert. Höchstens 40 Zeichen."
 }

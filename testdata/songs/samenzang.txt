@@ -1,0 +1,37 @@
+Title: Samenzang
+Artist: De Testband
+Key: G
+Tempo: 104
+
+[Intro]
+> Toetsen: piano
+| G | D | Em | C |
+
+[Couplet 1]
+> Zang: lead
+G              D
+De trein vertrekt om half acht
+Em             C
+ik heb mijn jas nog aan
+> Zang: Mila
+G              D
+de lampen gaan een voor een aan
+C              D
+en niemand die ons ziet
+
+[Refrein]
+> Toetsen: orgel
+> Zang: samen
+G       D        Em
+Rijden, rijden door de nacht
+> Zang: lead + 2e stem
+C       D        G
+tot de ochtend ons weer wacht
+
+[Brug]
+> Toetsen: warm pad
+> Zang: 2e stem
+Em          C
+oeh, oeh, oeh
+> allemaal stil
+N.C.

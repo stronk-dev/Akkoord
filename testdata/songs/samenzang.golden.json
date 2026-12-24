@@ -1,0 +1,142 @@
+{
+ "title": "Samenzang",
+ "artist": "De Testband",
+ "meta": {
+  "title": "Samenzang",
+  "artist": "De Testband",
+  "key": "G",
+  "tempo": "104"
+ },
+ "grips": [],
+ "sections": [
+  {
+   "name": "Intro",
+   "lines": [
+    {
+     "kind": "note",
+     "text": "Toetsen: piano"
+    },
+    {
+     "kind": "chords",
+     "chords": "| G | D | Em | C |"
+    }
+   ]
+  },
+  {
+   "name": "Couplet 1",
+   "lines": [
+    {
+     "kind": "note",
+     "text": "Zang: lead"
+    },
+    {
+     "kind": "pair",
+     "chords": "G              D",
+     "lyric": "De trein vertrekt om half acht",
+     "voice": [
+      "lead"
+     ]
+    },
+    {
+     "kind": "pair",
+     "chords": "Em             C",
+     "lyric": "ik heb mijn jas nog aan",
+     "voice": [
+      "lead"
+     ]
+    },
+    {
+     "kind": "note",
+     "text": "Zang: Mila"
+    },
+    {
+     "kind": "pair",
+     "chords": "G              D",
+     "lyric": "de lampen gaan een voor een aan",
+     "voice": [
+      "name:mila"
+     ]
+    },
+    {
+     "kind": "pair",
+     "chords": "C              D",
+     "lyric": "en niemand die ons ziet",
+     "voice": [
+      "name:mila"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Refrein",
+   "lines": [
+    {
+     "kind": "note",
+     "text": "Toetsen: orgel"
+    },
+    {
+     "kind": "note",
+     "text": "Zang: samen"
+    },
+    {
+     "kind": "pair",
+     "chords": "G       D        Em",
+     "lyric": "Rijden, rijden door de nacht",
+     "voice": [
+      "all"
+     ]
+    },
+    {
+     "kind": "note",
+     "text": "Zang: lead + 2e stem"
+    },
+    {
+     "kind": "pair",
+     "chords": "C       D        G",
+     "lyric": "tot de ochtend ons weer wacht",
+     "voice": [
+      "lead",
+      "2"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Brug",
+   "lines": [
+    {
+     "kind": "note",
+     "text": "Toetsen: warm pad"
+    },
+    {
+     "kind": "note",
+     "text": "Zang: 2e stem"
+    },
+    {
+     "kind": "pair",
+     "chords": "Em          C",
+     "lyric": "oeh, oeh, oeh",
+     "voice": [
+      "2"
+     ]
+    },
+    {
+     "kind": "note",
+     "text": "allemaal stil"
+    },
+    {
+     "kind": "chords",
+     "chords": "N.C."
+    }
+   ]
+  }
+ ],
+ "order": [],
+ "chords": [
+  "G",
+  "D",
+  "Em",
+  "C"
+ ],
+ "warnings": []
+}

@@ -1,0 +1,92 @@
+// Part cues (W79, W80; DESIGN §4 "Part cues"): a performance note addressed
+// to a part, "> Zang: 2e stem" or "> Toetsen: orgel". The text stays an
+// ordinary note line, so older readers show it as a pencil note and the
+// source keeps one format. Shared with internal/scat (testdata/cues).
+import { familyOf, instOf } from '../music/instruments.ts';
+import { lanePart } from './lanes.ts';
+
+/** Who sings: "lead", "2".."9" (the n-th voice), "all" (samen) or "name:<lower-case name>". */
+export type Voice = string;
+export interface Cue { part: 'vocals' | 'keys'; label: string; text: string; voices?: Voice[]; sound?: string }
+
+const LEAD = /^(?:lead|leadzang|lead ?zang|lead ?vocals?|hoofdstem|1e(?: stem)?|1ste stem|eerste stem|stem 1|zang 1)$/;
+const NTH: [RegExp, string][] = [
+  [/^(?:2(?:e|de|nd)?(?: stem)?|stem 2|zang 2|tweede(?: stem)?|second(?: voice)?|harmonie|harmony)$/, '2'],
+  [/^(?:3(?:e|de|rd)?(?: stem)?|stem 3|zang 3|derde(?: stem)?|third(?: voice)?)$/, '3'],
+];
+const ALL = /^(?:samen|allen|allemaal|iedereen|tutti|unisono|all|together|everyone)$/;
+// A singer's name: one or two capitalised words ("Mila", "Anne-Fleur", "Jo de Vries" is too long by design).
+const NAME = /^\p{Lu}[\p{L}'’-]{0,23}(?: \p{Lu}[\p{L}'’-]{0,23})?$/u;
+const SINGER = /^zanger\s+\d{1,2}$/i;
+const SPLIT = /\s*(?:\+|,|&|\/|\s(?:en|and)\s)\s*/i;
+
+/** The voice a role word names, or '' when it names none. */
+function role(word: string): Voice {
+  const w = word.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (LEAD.test(w)) return 'lead';
+  for (const [re, n] of NTH) if (re.test(w)) return n;
+  if (/^([4-9])(?:e|de|th)?(?: stem)?$/.test(w)) return w[0];
+  return ALL.test(w) ? 'all' : '';
+}
+
+/** The voice a vocal part's own label names when the cue gives no text: Zang → lead, Zang 2 / Tweede stem → 2. */
+function labelVoice(part: string): Voice {
+  return role(part) || (instOf(part)?.id === 'backing' ? '2' : /\d/.test(part) ? part.replace(/\D+/g, '') : 'lead');
+}
+
+/** Read a note's text as a part cue; null leaves it a plain pencil note. */
+export function partCue(note: string): Cue | null {
+  const at = note.indexOf(':');
+  if (at < 1) return null;
+  const label = note.slice(0, at).trim(), text = note.slice(at + 1).trim();
+  if (label.length > 30) return null;
+  const part = lanePart(label);
+  if (!part) return null;
+  const family = /^zang \d+$/i.test(part) ? 'vocals' : familyOf(part);
+  if (family === 'keys') return text && text.length <= 40 ? { part: 'keys', label: part, text, sound: text } : null;
+  if (family !== 'vocals') return null;
+  if (!text) return { part: 'vocals', label: part, text, voices: [labelVoice(part)] };
+  const voices: Voice[] = [];
+  for (const word of text.split(SPLIT)) {
+    if (!word) continue;
+    // A numbered singer ("zanger 1") is how the scat sheet writes a name back.
+    const r = role(word) || (NAME.test(word.trim()) || SINGER.test(word.trim()) ? 'name:' + word.trim().toLowerCase().replace(/\s+/g, ' ') : '');
+    if (!r) return null;
+    if (!voices.includes(r)) voices.push(r);
+  }
+  return voices.length ? { part: 'vocals', label: part, text, voices } : null;
+}
+
+const NOTE_LINE = /^\s*(?:>(?!>)\s?(.*)|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:\s*(.*?)\s*\})\s*$/i;
+/** A source line that is a part cue (a note line whose text partCue reads); never a lane label. */
+export function cueLine(line: string): Cue | null {
+  const m = NOTE_LINE.exec(line);
+  return m ? partCue((m[1] ?? m[2] ?? '').trim()) : null;
+}
+
+/**
+ * The voices a member sings in a song: their parts (the Bezetting labels and
+ * instruments, sheetParts().mine) and their name. Zang or Zang 1 is the lead,
+ * Zang 2 or Tweede stem the second voice; any vocal part sings "samen".
+ */
+export function myVoices(parts: readonly string[], name = ''): Set<Voice> {
+  const out = new Set<Voice>();
+  for (const p of parts) {
+    const vocal = /^zang \d+$/i.test(p.trim()) || familyOf(p) === 'vocals';
+    if (!vocal) continue;
+    out.add('all');
+    out.add(labelVoice(p.trim()));
+  }
+  const n = name.trim().toLowerCase();
+  if (n) { out.add('name:' + n); out.add('name:' + n.split(/\s+/)[0]) }
+  return out;
+}
+
+/** Is a line with these voices one the member sings? */
+export const sings = (voices: readonly Voice[] | undefined, mine: ReadonlySet<Voice>) => !!voices?.some(v => mine.has(v));
+
+/** Does the member play keys in this song (their parts, or their instrument when the song has none)? */
+export const playsKeys = (parts: readonly string[], inst?: string) => parts.some(p => familyOf(p) === 'keys') || (!!inst && familyOf(inst) === 'keys');
+
+/** The key a personal sound is kept under: the band's word, case and spacing aside. */
+export const soundKey = (sound: string) => sound.trim().toLowerCase().replace(/\s+/g, ' ');

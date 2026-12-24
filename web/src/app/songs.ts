@@ -25,7 +25,9 @@ import { expandParts } from '../song/partview.ts';
 import { visibleParts } from '../song/lanes.ts';
 import { mergeLanes, type LaneMerge } from '../song/laneops.ts';
 import { withoutSolo } from '../song/solo.ts';
-import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts } from '../song/render.ts';
+import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts, type CueView } from '../song/render.ts';
+import { myVoices, playsKeys } from '../song/cues.ts';
+import { ownSounds, setOwnSound, onOwnSounds } from './ownsounds.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
 import { transposeSource, NEW_SONG, STATUSES, statusLabel, statusFromText } from '../song/edit.ts';
@@ -350,7 +352,7 @@ const bandKind = () => cur?.kind === 'band' && !!app.me;
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
 import { initSongRoles, songRoles, showMyParts, onSongParts, songPartsReady, type SongPart } from './songroles.ts';
-import { setSongParts, playing, sheetGrips, laneChoices, asPerson, personSettings, type PrintPerson } from './core.ts';
+import { setSongParts, playing, sheetGrips, laneChoices, asPerson, personSettings, standIn, type PrintPerson } from './core.ts';
 import { lineSel } from './searchlabel.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
 let openParts: readonly SongPart[] | null = null;
@@ -431,6 +433,7 @@ export function initSongs() {
     drawFacts();
   });
   initSongRoles();
+  onOwnSounds(() => { if ($('vSongs').classList.contains('active') || !$('stage').hidden) render() });
   onSongParts(parts => {
     const changed = JSON.stringify(parts)!==JSON.stringify(openParts);
     openParts=parts;
@@ -494,7 +497,7 @@ function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
  */
 const revealedParts = new Set<number>();
 const viewNotation = (v: View) => ({ ...notation(), ...v.reading?.notation });
-interface View { reading?: Reading; mine?: string[]; preview?: boolean; paper?: boolean; song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
+interface View { sid?: number; cues?: { sung: string[]; inst?: string }; reading?: Reading; mine?: string[]; preview?: boolean; paper?: boolean; song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
 /** The layout a view is shown with: a layout being tried in the bar, else the song's own line. */
 const layOf = (v: View): SheetLayout => v.layout ?? parseLayout(v.song.meta.layout).layout;
 /** Opmaak being tried for the open song (not saved yet), keyed to that song. */
@@ -512,12 +515,14 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const semis = sounding ? t + c : t + c - g;
   const { mine, names } = laneChoices();
   const place = sheetGrips() ? settings.grips : 'off', part = partLine(); // an instrument without grips (zang, sax) shows none
+  // Part cues (W79, W80): the Bezetting's labels name my voice (Zang 2; the part's instrument word zang would read as the lead).
+  const pl = playing(), cues = { sung: pl.source === 'song' && pl.parts.length ? pl.parts : mine, inst: pl.inst?.id };
   const reading = sheetReading(settings.sheetReading, playing().inst, base.meta.key || '', t, c);
   if (reading) {
     const meta = { ...base.meta, key: reading.key, capo: '' };
-    return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: reading.note, part, mine, reading };
+    return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: reading.note, part, mine, reading, cues };
   }
-  if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part, mine };
+  if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part, mine, cues };
   const tabWarn: string[] = [];
   // View-only fill keeps every chord on its syllable, even inside a word (never saved).
   let txt = semis ? transposeSource(src, semis, tabWarn, { fill: FILL }) : src;
@@ -534,7 +539,7 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
     song: vs, mine, semis, note: notes.join(' · '),
     // Grips are guitar shapes: with the capo gone they no longer apply.
     chords: sounding ? [] : semis ? transposeSheet(chords, base.chords, vs.chords, semis) : chords,
-    grips: sounding ? 'off' : place, part,
+    grips: sounding ? 'off' : place, part, cues,
   };
 }
 // Apply gig settings only to this reader. Never write them to the
@@ -555,7 +560,26 @@ function makeView(extra = 0): View {
   const gig=sheetGig(), l = layHere();
   const v = trying ? viewOf(text(), song, trying.chords, extra)
     : gigView(viewOf(text(), song, sheet.chords, (gig?.transpose ?? mine.semis) + extra, mine.capo ?? gig?.capo ?? capoOf(song)),gig?.bpm);
-  return l ? { ...v, layout: l } : v;
+  const sid = cur?.kind === 'band' ? cur.id : undefined;
+  return { ...v, ...(l ? { layout: l } : {}), ...(sid ? { sid } : {}) };
+}
+
+/**
+ * Part cues for this reader (W79, W80): the voices I sing in this song (my
+ * Bezetting parts and my name), whether I play keys, and my own sounds per
+ * band cue. A print for a bandmate (Voor wie) reads their parts and name and
+ * never carries my sounds.
+ */
+function cueView(v: View, edit: boolean): CueView {
+  const who = standIn(), parts = v.mine ?? [];
+  const keys = playsKeys(parts, v.cues?.inst);
+  return {
+    voices: myVoices(v.cues?.sung ?? parts, who ? who.name : app.me?.name ?? ''),
+    keys,
+    sounds: keys && !who ? ownSounds(v.sid) : {},
+    edit: edit && keys && !who && !!v.sid && !bandLocked(),
+    words: { own: tr('sounds.own'), add: tr('sounds.add') },
+  };
 }
 
 /** Sections to show, with tab staves (all, or only a solo's) dropped when asked. */
@@ -662,7 +686,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [v.part, head.sub].filter(Boolean).join(' · ');
   // The leader may start Samen on an already mounted sheet.
   const units = cur?.kind === 'band' || samenRole() === 'follow' ? sightUnits(nsec ? [nsec, ...body] : body, nsec ? -1 : 0) : undefined;
-  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, units, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
+  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, units, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, cues: cueView(v, unit === 'px'), ...paperOpts }) };
 }
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
@@ -3774,7 +3798,8 @@ function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal =
   const m = personal ? e.mine : undefined;
   const v = gigView(viewOf(e.body, base, e.chords, (personal ? entrySteps(e) : e.transpose) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
   // A deleted pin (W69) is said in the sheet's head line, never played silently as the Bandversie.
-  return e.gone ? { ...v, note: [tr('verGone.tag', { name: e.gone }), v.note].filter(Boolean).join(' · ') } : v;
+  const w = e.id ? { ...v, sid: e.id } : v;
+  return e.gone ? { ...w, note: [tr('verGone.tag', { name: e.gone }), w.note].filter(Boolean).join(' · ') } : w;
 }
 const curEntry = () => (queue ? queue[qi] : soloEntry);
 // The explicit song arrows skip breaks. Page turns and the pedal still
@@ -3990,7 +4015,7 @@ function chunkStage(v: View): number {
     // A screen smaller than the breaks were cut for: the smallest text first, then it scrolls inside this page.
     if (f.over || f.pages > 1) f = stageFit(c.sections, frame, { ...o, maxFont: floorOf(me.k) }, false, env.extra, nt);
     const over = f.over || f.pages > 1;
-    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), units, foot: false, sectionStrip: env.strips })
+    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), units, foot: false, sectionStrip: env.strips, cues: cueView(v, false) })
       .replace(/class="ak-page/g, 'class="ak-cp ak-page').replace(/ data-page="\d+"/g, '');
     const cur = chunkCur >= x && chunkCur < y;
     return `<div class="ak-chunk${cur ? ' cur' : ''}${over ? ' over' : ''}" data-chunk="${x}" data-last="${y - 1}">${headHtml(h, rs)}<div class="ak-cb">${page}</div></div>`;
@@ -5450,6 +5475,13 @@ function bind() {
   // While a tool is active the sheet does not drag chords or bars.
   for (const ev of ['pointerdown', 'mousedown', 'touchstart'] as const) $('pages').addEventListener(ev, e => { if (tools?.active()) e.stopPropagation() }, { capture: true, passive: true });
   $('pages').addEventListener('click', e => {
+    // My own sound beside the band's keys cue (W80): personal, never in the song.
+    const cue=(e.target as Element).closest<HTMLElement>('.ak-cue[data-sound]');
+    if(cue && !tools?.active() && cur?.kind==='band' && (cue.querySelector('.ak-patchadd') || cue.querySelector('.ak-patch'))) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      void editSound(cur.id, cue.dataset.sound!, cue.querySelector('span')?.textContent ?? cue.dataset.sound!);
+      return;
+    }
     const chip=(e.target as Element).closest<HTMLElement>('[data-showparts]');
     if(chip) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -6325,4 +6357,14 @@ export async function addGripToSong(id: number, g: Grip): Promise<(() => Promise
     if (!now.ok || !now.j.sheet || JSON.stringify(whole(now.j.sheet.chords)) !== JSON.stringify(mine)) return false;
     return !!await put(c => pick(c, g.n, prev, null), now.j.sheet);
   };
+}
+
+/** Ask for my own sound for a band cue of a song (W80) and keep it. */
+async function editSound(song: number, key: string, word: string) {
+  const now = ownSounds(song)[key] ?? '';
+  const got = await modal({ title: tr('sounds.title', { word }), icon: 'sliders', note: esc(tr('sounds.note')),
+    field: { label: tr('sounds.field'), value: now, optional: true }, ok: tr('sounds.save') });
+  if (typeof got !== 'string' || got.trim() === now) return;
+  if (await setOwnSound(song, key, got.trim())) toast(got.trim() ? tr('sounds.saved') : tr('sounds.cleared'));
+  else toast(tr('sounds.failed'), 5000, 'sad');
 }

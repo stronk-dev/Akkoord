@@ -9182,6 +9182,32 @@ above; the list and the resolver by `internal/instruments` and
 lyrics-only view and Nashville numbers (I2); hits, stops and pushes (I3);
 part lanes (J58, J60); a keyboard diagram (I5).
 
+### Who sings which line, and the keys sound (W79, W80, built 24 Dec 2026)
+
+**Singers.** Fenna sings lead, Lies the second voice. Whoever writes the song
+puts a short line above where the singing changes: `> Zang: lead`,
+`> Zang: 2e stem`, `> Zang: samen` or a name, `> Zang: Lies` (DESIGN §4,
+*Part cues*). On the sheet each cue is a small chip with the microphone mark;
+from there to the next cue in the section the lines belong to that voice.
+Fenna opens the song and her lines, the lead lines and the ones sung together,
+are bold on a light marker, with her chips in the chord colour; Lies sees her
+named lines, the samen lines and the 2e stem lines. It follows the Bezetting
+(*Zang* is the lead, *Zang 2* the second voice) and the singer's own name,
+on the sheet, Podium and paper, also in Alleen tekst. A share link's scat
+sheet shows the same chips with roles only (*lead*, *2e stem*, *samen*,
+*zanger 1*), never a name. Not built: hearing your own part alone or muted
+(it needs a stem per voice).
+
+**Keys.** The band writes the sound it wants under a header:
+`> Toetsen: orgel`, `> Toetsen: warm pad`. Everyone reads the chip, so a
+dep on another keyboard knows what should sound. Noor plays keys in the song:
+the chip is hers, and beside it *+ Jouw klank* asks for what she dials on her
+own keyboard (*Klank op jouw toetsenbord*, e.g. `A12 Hammond`). It then
+stands beside the band's word on her sheet, Podium and own paper, for her
+alone; tapping it changes or clears it. It never goes into the song text, and
+a bandmate, the band export and a print for someone else never see it.
+
+
 ## 4ax. Naar de groepsapp: Delen on a date, a set, a werklijst and a take (E11, 22 Dec 2026)
 
 **Who and when.** The regelaar (R1) has just proposed Thursday's rehearsal and wants the band to answer; the band talks in its WhatsApp group, where the quiet member (R4) and the passive one (R3) read along. Akkoord does not compete with that chat: it feeds it. The regelaar is on a phone, one hand free, between other things.
