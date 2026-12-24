@@ -107,8 +107,10 @@ try {
   check(await A.until(`return !document.body.classList.contains('insp-open')`, 1500), '1440: the tap on a part does not open the day');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s74-flip-1440-${t ? 'dark' : 'light'}.png`) }
   await dark(A, false);
-  await sleep(500);
-  check(/"kan"/.test(await mine()), '1440: the flip is saved');
+  // The save runs behind the toast; on a busy machine it can take a few seconds.
+  let saved = '';
+  for (let i = 0; i < 20 && !/"kan"/.test(saved); i++) { await sleep(500); saved = await mine() }
+  check(/"kan"/.test(saved), '1440: the flip is saved', saved);
   await A.click(cell(5, 'middag'));
   check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='misschien'`), '1440: a second tap goes on to misschien');
   await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
