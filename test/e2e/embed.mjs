@@ -217,6 +217,9 @@ try {
     check(!fit.moved.length && fit.hit === fit.of, `${w}: nothing scales the frame or covers its speaker, play button, time, seek bar and full screen`, fit);
     // At 768 px high the dock grows about 30 px while it holds a video (leader 24 Dec), so the whole frame shows there too.
     check(fit.low === 2 && fit.inView, `${w}×${h}: the whole frame is in the dock, its bottom row too`, fit);
+    const sh = process.env.E2E_SHOTS || process.env.SHOTS;
+    if (sh) for (const t of [false, true]) { await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t ? 'dark' : 'light' }] }); await sleep(200); await A.shot(`${sh}/w65-dock-${w}x${h}-${t ? 'dark' : 'light'}.png`) }
+    await A.send('Emulation.setEmulatedMedia', { features: [] });
   }
   await A.size(1366, 860);
   check(await A.ev(`return document.querySelector('#dkMedia iframe.pl-yt').referrerPolicy==='strict-origin-when-cross-origin'`), 'the embed sends the origin as referrer (else YouTube error 153)');
