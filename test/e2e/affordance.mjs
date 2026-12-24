@@ -82,7 +82,6 @@ const KNOWN = [
   ['Overleg → gesprek', 'div.cv>ol.cvl', 'cursor,hover', 'W37'],
   ['Prikbord', '#pkPlace', 'marker', 'W40'],
   ['Prikbord at 390', '#pkPlace', 'marker', 'W40'],
-  ['Podium', '#samen', 'marker', 'W35'],
   ['Band → statistiek', 'svg>g.stbar', 'cursor', 'W51 note, no owner yet'],
   ['Band → bandpagina', '#bpState', 'cursor,hover,keyboard', 'W51 note, no owner yet'],
   ['Band → bandpagina', '#bpPhotoRow', 'keyboard', 'W51 note, no owner yet'],

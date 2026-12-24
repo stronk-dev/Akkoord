@@ -40,7 +40,10 @@ const lanes = `(()=>{const main=document.getElementById('rCl');if(!main)return n
   const rows=[...document.querySelectorAll('#vRec .rcroles > .rcrw')].map(r=>{const l=r.querySelector('.rcl'),b=l.getBoundingClientRect(),n=l.querySelector('.rcrn');
     return {role:r.dataset.role,fold:r.classList.contains('fold'),h:Math.round(b.height),name:n?.textContent??'',pins:pins(l),label:l.getAttribute('aria-label'),over:!!r.querySelector('.rcd')}});
   const more=document.querySelector('#vRec .rcroles > .rcrmore');
-  return {whole:pins(main),head:main.querySelector('.rcrn')?.textContent??'',rows,more:more?more.textContent:null}})()`;
+  const clash=[main,...document.querySelectorAll('#vRec .rcroles > .rcrw:not(.fold) > .rcl')].some(l=>{const n=l.querySelector(':scope > .rcrn');if(!n||!n.offsetWidth)return false;const r=n.getBoundingClientRect();
+    return [...l.querySelectorAll(':scope > [data-cm]')].some(p=>{const b=p.getBoundingClientRect();return b.left<r.right&&b.right>r.left})});
+  const tall=[main,...document.querySelectorAll('#vRec .rcroles > .rcrw:not(.fold) > .rcl')].every(l=>[...l.querySelectorAll(':scope > [data-cm]')].every(p=>{const a=p.getBoundingClientRect(),b=l.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1}));
+  return {whole:pins(main),head:main.querySelector('.rcrn')?.textContent??'',rows,more:more?more.textContent:null,clash,tall}})()`;
 
 const selectWord = async (p, word) => {
   const r = await p.until(`const w=document.createTreeWalker(document.querySelector('#pages'),NodeFilter.SHOW_TEXT);
@@ -90,6 +93,7 @@ try {
   check(!!l1 && l1.rows.map(r => r.role).join('|') === 'Zang 2|Drums' && l1.rows.every(r => !r.fold && r.h >= 26 && r.name === r.role), '1440: a lane per part with remarks, her own part first, open and named at the left', l1?.rows);
   check(!!l1 && l1.rows[0].pins[0] === zang2.id && l1.rows[1].pins[0] === drums.id && l1.rows[0].label === 'Opmerkingen voor Zang 2', '1440: each part\'s remark is a pin in its own lane, the lane named for screen readers', l1?.rows);
   check(l1?.more === null, '1440: nothing is folded at a desk');
+  check(await lies.until(`const s=${lanes};return s&&!s.clash&&s.tall`, 2000), '1440: no lane\'s name sits under a pin, and every pin stays inside its lane', await lies.ev(`return ${lanes}`));
   for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `take-1440-${dark ? 'dark' : 'light'}`) }
   await theme(lies, false);
 
@@ -123,6 +127,7 @@ try {
   const z = p1?.rows.find(r => r.role === 'Zang 2'), folded = p1?.rows.filter(r => r.fold) ?? [];
   check(!!z && !z.fold && p1.rows[0].role === 'Zang 2' && folded.map(r => r.role).sort().join('|') === 'Drums|Sax' && folded.every(r => r.h <= 14 && r.pins.length === 1 && r.name.length === 1), '390: Zang 2 is open; Drums and Sax are thin strips with their initial and their marks', p1?.rows);
   check(p1?.more === '+ 2 rollen', '390: "+ 2 rollen" says what is folded', p1?.more);
+  check(await lies.until(`const s=${lanes};return s&&!s.clash&&s.tall`, 2000), '390: no lane\'s name sits under a pin (Hele band\'s moves right of its pin at 0:01), and every pin stays inside its 44 px lane', await lies.ev(`return ${lanes}`));
   for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `take-390-${dark ? 'dark' : 'light'}`) }
   await theme(lies, false);
   await lies.ev(`document.querySelector('#vRec .rcrmore').click()`);

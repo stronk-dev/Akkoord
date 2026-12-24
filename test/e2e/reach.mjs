@@ -836,7 +836,9 @@ async function fixture() {
   const haven = await must(S, 'POST', '/api/songs', { body: ['Title: Havenlicht', '', '[Couplet]', 'G         C', 'De haven slaapt', 'D         G', 'het licht gaat aan'].join('\n') });
   demo.ids.havenlicht = haven.id;
   const havenRoles = await must(S, 'GET', '/api/songroles/' + haven.id);
-  await must(S, 'PUT', '/api/songroles/' + haven.id, { key: '', base: havenRoles.base, part: { label: 'Drums', instrument: 'drums', cue: '', players: [{ id: +id('Jules') }], state: 'assigned' } });
+  // As on Waterpoort: take over the usual drum part, so Jules has one Drums part, not two.
+  const havenDrums = havenRoles.parts.find(p => p.instrument === 'drums');
+  await must(S, 'PUT', '/api/songroles/' + haven.id, { key: havenDrums?.key ?? '', base: havenRoles.base, part: { label: 'Drums', instrument: 'drums', cue: '', players: [{ id: +id('Jules') }], state: 'assigned' } });
   const havenTake = +sql(`INSERT INTO recordings(workspace_id,song_id,kind,day,size,state,duration,visibility,shared_at)
     SELECT workspace_id,id,'home','${day(-2)}',10,'published',60,'band',unixepoch() FROM songs WHERE id=${haven.id} RETURNING id`);
   const havenAlign = (await must(S, 'GET', `/api/songs/${haven.id}/alignments`)).items.find(a => a.source === 't' + havenTake);
