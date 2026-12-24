@@ -279,8 +279,18 @@ func (s *server) songTracks(w http.ResponseWriter, r *http.Request) {
 			serverErr(w, err)
 			return
 		}
+		marks, err := s.st.VisibleCommentMarks(r.Context(), m)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
 		for i, t := range takes {
 			takes[i].PartsReady = s.hasParts(store.Recording{PartsModel: t.PartsModel})
+			if t.Kind == "session" {
+				takes[i].Comments = marks.CountIn(t.Recording, t.Start, t.End)
+			} else {
+				takes[i].Comments = marks.Count(t.Recording)
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"tracks": out, "takes": takes})
 		return

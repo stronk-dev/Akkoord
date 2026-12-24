@@ -138,7 +138,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`
-- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`,
+- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`, `lid-take-openen`,
   `lid-new-take`, `lid-nieuwe-takes`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
   `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`,
@@ -2635,6 +2635,15 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   `track:t{id}` / `track:g{group}`). Without a pick the **Origineel** starts,
   else the first link, else the first track. The sheet follows the track's
   clock like any source.
+- **Takes beside the sheet** (G25 B3). The play-along dock has *Takes ▾*
+  beside its source chip for a song with takes: it opens the picker on the
+  song's takes, newest first, each with how many remarks it has (only those
+  the member may read). Picking one loads it in the dock with its lane and the
+  composer under the waveform, the same as on the take page (a click is a
+  moment, a drag or Van/Tot a stretch, a tap on a stretch repeats it), so a
+  remark is two taps while playing along. *Naar de take* opens the take page for
+  rating, A/B, Knip and the whole list. In Opnames a take row opens the take;
+  its play button only plays, and the row shows its remarks too.
 - **Practising.** *A guitarist at home, instrument on the lap, phone on the
   stand, wants the bridge again until it sits: hands stay on the instrument,
   so one coarse tap or a foot, never a drag* (K77). **Herhaal sectie** is one

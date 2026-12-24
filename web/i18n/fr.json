@@ -12415,8 +12415,6 @@
   "uiShell.kiesGeluidsbron": "Choisir la source audio",
   "uiShell.meespelen2": "Jouer avec ·",
   "uiShell.nieuwsteTakeDieJeGoed": "Dernière prise que tu as notée Bien.",
-  "uiShell.kiesEenTake": "Choisir une prise (",
-  "uiShell.eenSpecifiekeTakeKiezen": "Choisir une prise précise",
   "uiShell.nogGeenYouTubeOfSpotify": "Aucun lien YouTube ou Spotify sur cette chanson. Trouvez un lien de jeu ou collez-en un vous-même. Choisissez Enregistrer et jouer avec.",
   "uiShell.youtubeOfSpotify": "YouTube ou Spotify…",
   "uiShell.speeltHierIngeslotenHetBlad": "est lu ici dans le lecteur intégré. La grille suit la lecture.",
@@ -17331,5 +17329,11 @@
   "lbinbox.noticeFull": "Ta fiche de cours est pleine : les élèves ne peuvent plus rien envoyer pour l’instant.",
   "lbinbox.noticeFullHint": "Efface ce que tu as déjà écouté dans Reçus.",
   "lbinbox.adminCount": "Enregistrements d’élèves",
-  "lbinbox.adminHint": "Seul leur professeur les écoute ; tu ne vois que le nombre."
+  "lbinbox.adminHint": "Seul leur professeur les écoute ; tu ne vois que le nombre.",
+  "takeReach.comments_one": "{n} commentaire",
+  "takeReach.comments_many": "{n} commentaires",
+  "takeReach.comments_other": "{n} commentaires",
+  "takeReach.chip": "Prises",
+  "takeReach.chipTip": "Les prises de ce morceau, la plus récente d’abord : choisis-en une pour écouter et commenter à côté de la grille",
+  "takeReach.list": "Prises, la plus récente d’abord"
 }

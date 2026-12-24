@@ -50,6 +50,8 @@ const lastEvening = tap('#gw .snPast a.snLine[href*="/afspraak/"]');
 const takeSong = (t = '^Zomerregen') => T(t, { in: '.view.active', sel: '.rs-row' });
 const songTakes = t => [nav('opnames'), takeSong(t)];
 const takePage = tap({ sel: '.sRecs .sr-t[data-take] .sr-o', in: '.view.active' });
+// W25: the take row itself opens the take (here its length, away from the row's links and buttons).
+const takeRow = tap({ sel: '.sRecs li.sr-t[data-take] > .rtime', in: '.view.active' });
 const SEE = 'h1,h2,h3,h4,legend,label,summary,button,a,th,dt,b,strong,p,li,[role=tab],[role=switch],input,select,textarea';
 const see = (t, o = {}) => ({ t, sel: SEE, ...o });
 // E87: the repertoire filters are kept on the device; a journey that sets them clears them again.
@@ -530,6 +532,14 @@ export const JOURNEYS = c => {
       home: 'The take → the composer under its lane (Opmerking bij 1:12…, Van and Tot)',
       steps: [...songTakes(), takePage], goal: '#rCf > form.rcbar textarea[placeholder^="Opmerking bij"]',
       trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
+    // W25 (G25 B3): from Opnames or the song to a take's composer in two taps (3 to 4 before). In Opnames the song's
+    // row, then the take row itself (its play button only plays). Playing along on the song page (the dock open, a
+    // step before the moment): Takes ▾ beside the dock's source chip, then a take; it loads in the dock with its lane
+    // and composer, beside the sheet.
+    J('lid-take-openen', 'lid', 'weekly', 'phone', 'Open a take to comment on it, from Opnames or while playing along with the song (G25 B3)', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2,
+      home: 'Opnames → the song → the take row (playing along: Takes ▾ in the dock → the take)', start: '/opnames', maxTaps: 2,
+      steps: [takeSong(), takeRow], goal: '#rCf > form.rcbar textarea, #dkLanes .rcfs > form.rcbar textarea',
+      trigger: { kind: 'playing along on the song page', path: `/liedjes/${c.ids.zomerregen}`, maxTaps: 2, steps: [tap('#sLinks [data-play]', { pre: true }), tap('#dkTakes'), tap('#dkTake .dk-take')] } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {

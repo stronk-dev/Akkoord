@@ -5,6 +5,8 @@ export interface PracticeTake extends Span {
   kind: 'take' | 'session' | 'home'; recording: number; chapter: string; skips: Span[]; day: string;
   title: string; name: string; audio_rev: number; reference?: boolean;
   private?: boolean; helping?: boolean; good?: boolean; parts_ready?: boolean;
+  /** the remarks this member may read on it (G25 B3) */
+  comments?: number;
 }
 /** The same band's song on its sheet or in a set. No member or band can
  * inherit a private recording preference from a different identity. */

@@ -197,7 +197,7 @@ try {
   check(await A.until(`return ${cue}?.includes('laatste halte')`),'first take is in its repeated chorus');
   const chooseTake=async key=>{
     await A.click('#dkSources');
-    await A.ev(`dkTake.value=${JSON.stringify(key)}; dkTake.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await A.ev(`document.querySelector('#dkTake [data-src="'+${JSON.stringify(key)}+'"]').click()`);
   };
   await chooseTake(source);
   check(await A.until(`return !plAudio.seeking&&plAudio.paused&&Math.abs(plAudio.currentTime-81)<.1&&${cue}?.includes('laatste halte')`),'switch lands at the later, second chorus and stays paused');
