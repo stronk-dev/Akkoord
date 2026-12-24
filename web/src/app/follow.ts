@@ -766,7 +766,7 @@ function takePicker() {
   // with its lane and composer, beside the sheet.
   const rows = takes.map(t => {
     const on = !!activeTake && specific(activeTake) === specific(t);
-    return `<button type="button" class="dk-take" data-src="${esc(specific(t))}" aria-pressed="${on}"><span class="dk-taked">${esc(takeDescription(t))}${t.parts_ready ? ' · Sporen' : ''}</span>${t.comments ? `<span class="dk-takecm">${icon('chat')} ${esc(tn('takeReach.comments', t.comments))}</span>` : ''}</button>`;
+    return `<button type="button" class="dk-take" data-src="${esc(specific(t))}" aria-pressed="${on}"><span class="dk-taked">${esc(takeDescription(t))}${t.parts_ready ? ' · ' + uiText('music.stems') : ''}</span>${t.comments ? `<span class="dk-takecm">${icon('chat')} ${esc(tn('takeReach.comments', t.comments))}</span>` : ''}</button>`;
   }).join('');
   return `<div class="dk-picks">${choices}</div>
     <div id="dkTake" class="dk-takes" role="group" aria-label="${uiAttribute('takeReach.list')}"><b class="small">${uiText('takeReach.list')}</b>${rows}</div>`;
@@ -930,7 +930,7 @@ function drawMix() {
   el.hidden = false;
   if (el.dataset.src !== mediaId) {
     el.dataset.src = mediaId;
-    el.innerHTML = `<span class="small dk-mixt">${icon('sliders')} ${uiText('uiBeheer.sporen')}</span>` + mix.stems.map((st, i) => `<span class="dk-stem" data-i="${i}"><b>${esc(st.label)}</b>` +
+    el.innerHTML = `<span class="small dk-mixt">${icon('sliders')} ${uiText('music.stems')}</span>` + mix.stems.map((st, i) => `<span class="dk-stem" data-i="${i}"><b>${esc(st.label)}</b>` +
       `<button class="sm" data-a="mute" aria-label="${esc(st.label)} ${uiAttribute('uiShell.uit')}" data-tip="${uiAttribute('uiShell.uitzettenMute')}">M</button>` +
       `<button class="sm" data-a="solo" aria-label="${esc(st.label)} ${uiAttribute('uiShell.alleen')}" data-tip="${uiAttribute('uiShell.alleenDitSpoorSolo')}">S</button>` +
       `<input type="range" min="0" max="1" step="0.05" value="${st.vol}" data-vol="${i}" aria-label="${uiAttribute('uiShell.volume')} ${esc(st.label)}"></span>`).join('');

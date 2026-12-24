@@ -2567,7 +2567,7 @@ export async function studioCard(el: HTMLElement, day: string, event: number) {
   if (!el.isConnected) return;
   const stems = l.filter(r => r.kind === 'stem').length, mixes = l.length - stems, songs = new Set(l.map(r => r.song).filter(Boolean)).size;
   const n = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`;
-  const facts = [songs ? n(songs, 'liedje', 'liedjes') : '', mixes ? n(mixes, 'mix', 'mixen') : '', stems ? n(stems, 'stem', 'stems') : ''].filter(Boolean).join(' · ');
+  const facts = [songs ? n(songs, 'liedje', 'liedjes') : '', mixes ? n(mixes, 'mix', 'mixen') : '', stems ? n(stems, 'partij', 'partijen') : ''].filter(Boolean).join(' · ');
   el.innerHTML = `<h3>${icon('layers')} ${uiText('agenda.studio')}${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</h3>
     ${l.length ? `<ul class="afstudio">${l.map(r => `<li class="${r.kind === 'stem' ? 'k-stem' : 'k-mix'}"><button class="sm" data-studio-play="${r.id}" aria-label="${esc((r.song_title || r.name) + ' afspelen')}">${icon('play')}</button>
       <a href="/opnames/${r.id}">${nameHtml(nameOf(r), 'span')}</a><span class="small">${esc([r.kind === 'stem' ? (r.stem_label || 'stem') : 'mix', r.duration ? clock(r.duration) : ''].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`

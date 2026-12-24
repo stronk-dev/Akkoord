@@ -17,7 +17,7 @@ export interface Kinded { kind?: string; origin?:string; master?:boolean; releas
 
 export const KIND_NL: Record<Kind, string> = uiTable(() => ({
   session: uiText('uiOpnames.heleOpnameVanEenAvond'), home: 'Thuisopname', original: 'Origineel',
-  backing: 'Instrumentaal', karaoke: 'Karaoke', stem: 'Los spoor',
+  backing: 'Instrumentaal', karaoke: 'Karaoke', stem: 'Losse partij',
 }));
 /** Short labels for chips and filters. */
 export const KIND_SHORT: Record<Kind, string> = uiTable(() => ({ session: uiText('uiOpnames.heleOpname'), home: 'Thuis', original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', stem: uiText('uiOpnames.stem2') }));
@@ -161,7 +161,8 @@ export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: num
     out.push(...g.map(r => line(r, r.stem_label || uiText('uiOpnames.stem2'))));
   }
   out.push(`<li class="sp-more"><button class="sm" data-tadd="stem" data-tip="${esc(KIND_TIP.stem)}">${icon('layers')} ${uiText('uiOpnames.sporenToevoegen')}</button><button class="sm" data-tadd="home" data-tip="${esc(KIND_TIP.home)}">${icon('mic')} ${uiText('uiOpnames.thuisopnameToevoegen')}</button></li>`);
-  return `<section class="sporen" aria-label="${musicText('music.stems')}"><p class="srh small"><span class="srh-n">${icon('layers')} ${musicText('music.stems')}</span><span>origineel, instrumentaal, karaoke en sporen</span></p><ol class="rsong sp-l">${out.join('')}</ol></section>`;
+  // Song tracks go by their kind, with no group word (W41): the line names the kinds.
+  return `<section class="sporen" aria-label="${musicText('music.trackKinds')}"><p class="srh small"><span class="srh-n">${icon('layers')} ${musicText('music.trackKinds')}</span></p><ol class="rsong sp-l">${out.join('')}</ol></section>`;
 }
 
 export const TRACKS_CSS = `

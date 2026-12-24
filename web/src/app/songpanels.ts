@@ -99,7 +99,7 @@ export function songHelp() {
     <h3>${uiText('uiLiedjes.maten')}</h3>
     <p><code>| &nbsp; || &nbsp; |: &nbsp; :|</code> ${esc(uiText('writing.bars'))}</p>
     <p><code>| HIT . . STOP |</code> ${esc(uiText('writing.hits'))}</p>
-    <h3>${uiText('uiAgenda.notities')}</h3>
+    <h3>${uiText('writing.notesH')}</h3>
     <p>${esc(uiText('writing.note',{note:insert(uiText('uiLiedjes.notitie'))}))}</p>
     <h3>${uiText('uiLiedjes.kanttekeningen')}</h3>
     <p>${esc(uiText('writing.margin'))}</p>
