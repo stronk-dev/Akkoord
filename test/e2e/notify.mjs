@@ -207,12 +207,12 @@ try {
   check(slot?.event === event.id && slot?.day === day && slot.what === 'avond', 'only a slot reminder');
   check((await call(L, 'POST', '/api/reminders', question)).j.already, 'another sender cannot repeat the same question');
   check(await L.until(`return window.__notes.some(n=>n.path?.includes('?event=${event.id}')&&n.actions?.length===2)`, 8000), 'the new date asked Lars at once on this device, Datumvragen on by default, with Kan and Kan niet', await notes(L));
+  // W24 (A1 2C): one path for the bell, push and mail, on the answer.
+  check(slot?.path === `/planner/${day.slice(0, 7)}?event=${event.id}&antwoord=avond` && slot?.alert?.path?.endsWith('/planner/' + day.slice(0, 7) + '?event=' + event.id + '&antwoord=avond') && /^\/b\/[a-z0-9-]+\/planner\//.test(slot.alert.path),
+    'the reminder carries one path: the bell and push/mail both land on its answer', [slot?.path, slot?.alert?.path]);
   await follow(slot);
-  // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je? line; the answer is
-  // given on the day sheet it opens (I09: one home for Kom je?).
-  check(await L.until(`return !!document.querySelector('#vAfspraak .afkomline[data-ev="${event.id}"]')`), 'slot reminder opens the right event');
-  await L.click(`#vAfspraak .afkomline[data-ev="${event.id}"]`);
-  await L.until(`return !!document.querySelector('#inspB .plkom[data-ev="${event.id}"] [data-ans=misschien]')`);
+  // The reminder lands on the answer: Kom je? on that date's day sheet (I09: one home for Kom je?).
+  check(await L.until(`return !!document.querySelector('#inspB .plkom[data-ev="${event.id}"] [data-ans=misschien]')&&location.search.includes('event=${event.id}')`), 'slot reminder lands on its Kom je?', await L.ev(`return location.href`));
   await L.click(`#inspB .plkom[data-ev="${event.id}"] [data-ans=misschien]`);
   check(await L.until(`return !(await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder')`), 'an answer clears the reminder');
 
