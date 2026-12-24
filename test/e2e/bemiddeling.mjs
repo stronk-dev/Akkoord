@@ -299,7 +299,8 @@ try {
   check(await M.until(`return document.querySelector('.afstate')?.dataset.s==='rond'&&!document.querySelector('.afcard [data-reopened]')`), 'confirmed again: Rond');
 
   // A revised band line reaches the open gig, including the end time.
-  await M.ev(`document.querySelector('.afline[data-party=band] [data-edit]').click()`);
+  // The card redraws once more when the confirmation's live update lands: wait for its band line's edit button.
+  check(await M.until(`const b=document.querySelector('.afline[data-party=band] [data-edit]');if(!b)return false;b.click();return true`, 10000), 'the band line can be edited again', await M.ev(`return document.querySelector('.afcard')?.innerText.slice(0,300)`));
   await M.until(`return !!document.querySelector('.afline[data-party=band] form [name=set_start]')`);
   await M.ev(`const f=document.querySelector('.afline[data-party=band] form');f.elements.set_start.value='22:30';f.elements.set_end.value='23:30';f.requestSubmit()`);
   check(await K.until(`return document.querySelector('#vAfspraak .afhead')?.textContent.includes('22:30–23:30')&&!!document.querySelector('#afAgreement .afline.mine [data-confirm]')`,10000), 'the open gig follows the new times and asks for a fresh confirmation');
