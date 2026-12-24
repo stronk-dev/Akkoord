@@ -292,7 +292,7 @@ try {
   await lies.until(`return !!document.querySelector('#inspB li[data-c="${ring.id}"] .cvanc')`, 10000);
   await lies.click(`#inspB li[data-c="${ring.id}"] .cvanc`);
   const fromChip = await lies.until(`const p=document.getElementById('rmPop');return location.pathname.endsWith('/liedjes/${id}')&&p&&!p.hidden&&p.textContent.includes('langer aanhouden')&&!!document.querySelector('#pages .ak-rmn.lit[data-remark="${ring.id}"]')`, 10000);
-  check(fromChip, '1440: the chip opens the song with that remark\'s popover open at its mark');
+  check(fromChip, '1440: the chip opens the song with that remark\'s popover open at its mark', fromChip || await lies.ev(`const p=document.getElementById('rmPop');return {url:location.pathname+location.search,pop:p&&!p.hidden&&p.textContent.slice(0,80),lit:!!document.querySelector('#pages .ak-rmn.lit'),notes:document.querySelectorAll('#pages .ak-rmn').length}`));
   await lies.ev(`document.querySelector('#rmPop [data-rp=x]')?.click()`);
 
   // Podium: Hele band and my part, open only, read only (Q3).

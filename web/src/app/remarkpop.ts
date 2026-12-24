@@ -222,8 +222,8 @@ export async function landRemark(song: number, id: number): Promise<boolean> {
   const r = itemOf(song, id);
   if (!r || r.deleted) { toast(uiText('remark.gone'), 6000); return false }
   if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') await loopTake(r.rec, r.anchor.at, r.anchor.end, false);
-  // The marks are drawn on the next frames after the layer arrives.
-  for (let i = 0; i < 20 && !host?.box.querySelector(`.ak-rmn[data-remark="${id}"]`) && r.state === 'open'; i++) await new Promise(f => setTimeout(f, 50));
+  // The marks are drawn once the sheet has rendered (the layer may already be here, read by Overleg's chips).
+  for (let i = 0; i < 80 && !host?.box.querySelector(`.ak-rmn[data-remark="${id}"]`) && r.state === 'open' && forMe(r); i++) await new Promise(f => setTimeout(f, 50));
   openRemark(song, id);
   return true;
 }
