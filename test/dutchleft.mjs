@@ -75,11 +75,11 @@ export function scan(source, shell = false) {
 
 const root = new URL('../', import.meta.url);
 // The app's files, plus the pure modules whose return values are shown as
-// they are (the sheet notes of reading.ts, E74).
+// they are (the sheet notes of reading.ts and vorm.ts, E74).
 export function appFiles() {
   return ['web/app.html', ...readdirSync(new URL('web/src/app/', root)).sort()
     .filter(name => name.endsWith('.ts') && !name.endsWith('.test.ts') && !/^(?:emojidata|icons|netherlands)\.ts$/.test(name))
-    .map(name => 'web/src/app/' + name), 'web/src/song/reading.ts'];
+    .map(name => 'web/src/app/' + name), 'web/src/song/reading.ts', 'web/src/song/vorm.ts'];
 }
 
 export function sources() {
