@@ -119,6 +119,7 @@ try {
   await A.until(`return document.getElementById('stage').hidden`, 5000);
   if (SHOTS) {
     const theme = on => A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+    await A.ev(`for (const b of document.querySelectorAll('button')) if (b.textContent.trim() === 'Gezien' && b.offsetWidth) b.click()`); // the admin notice would cover the head
     for (const t of ['light', 'dark']) {
       await theme(t === 'dark');
       for (const w of [390, 900, 1024, 1100, 1220, 1280, 1440]) {
