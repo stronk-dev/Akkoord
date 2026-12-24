@@ -681,6 +681,13 @@ function refreshOpen() {
   if (st) { const html = stateHtml(p); st.innerHTML = html; st.hidden = !html }
   document.title = `${p.title} · Pleinen · Akkoord`;
 }
+/** The overview of all pleinen follows a new, changed or livelier plein (W39: R10 on Pleinen),
+ *  unless someone types in it (a proposal); keepview keeps the open proposal box and the scroll. */
+function refreshOverview() {
+  const main = document.getElementById('plAll')?.closest<HTMLElement>('#scMain');
+  if (!main || openPlein || (document.activeElement as HTMLElement | null)?.closest('#plAll form')) return;
+  void showPleinen(main, redrawSide);
+}
 /** After a moderator answered a report: the open count on the Meldingen button follows. */
 async function refreshReports() { if (await loadPleinen()) reportCount() }
 function reportCount() {
@@ -698,7 +705,7 @@ export function initPleinen(onChange: () => void) {
     const conv = /^\/api\/convs\/(\d+)$/.exec(e.path ?? '')?.[1];
     if (e.path !== '/api/pleinen' && !(conv && data.pleinen.some(p => p.conv === +conv && p.joined))) return;
     clearTimeout(liveTimer);
-    liveTimer = window.setTimeout(async () => { if (await loadPleinen()) { refreshOpen(); markPleinTab(); onChange() } }, 400);
+    liveTimer = window.setTimeout(async () => { if (await loadPleinen()) { refreshOpen(); refreshOverview(); markPleinTab(); onChange() } }, 400);
   });
 }
 

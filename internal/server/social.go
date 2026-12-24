@@ -811,6 +811,9 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if create {
+		if e.Effective == store.VisHub {
+			s.agendaChanged(r) // a new open evening: the Uitagenda shows it now (W39)
+		}
 		writeJSON(w, http.StatusCreated, e)
 		return
 	}
