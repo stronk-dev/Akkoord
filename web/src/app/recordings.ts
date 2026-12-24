@@ -1,4 +1,5 @@
 import { locale, tn } from './i18n.ts';
+import { consentLine } from './lesbrief.ts';
 import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { showGone, goneLine, isGone } from './gone.ts';
@@ -114,8 +115,13 @@ function verTag(song: number | undefined, v: number | undefined): string {
 }
 interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State; probed?: boolean }
 interface Job extends Work { recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'rlow' | 'short' | 'chapter' | 'publish' | 'parts' | 'align' | 'align-vocal'; error?: string }
+/** A pupil's take through a lesbrief, as its teacher's take page shows it (S98 P5). */
+export interface PupilHead { pupil: number; label: string; n: number; task?: number; task_title?: string; delete_at: number; created_at: number;
+  age?: string; consent_by?: string; consent_at?: number; ref?: string; setlist?: number; blocked?: boolean }
 export interface Rec {
   channels?:number; continuation_of?:number;
+  /** A pupil's take (S98): its teacher alone hears it; pupil_take is its head. */
+  pupil?: boolean; pupil_take?: PupilHead;
   id: number; name: string; day: string; part: string; event?: number; event_kind?: string;
   /** The home night (S96): the evening whose page shows it, also a losse opname added to an afspraak. */
   night?: number; setlist?: number; own_setlist?: number; setlist_name?: string;
@@ -237,6 +243,7 @@ const songTitle = (id?: number) => songs.find(s => s.id === id)?.title ?? '';
 const chName = (c: { title?: string; song?: number; start?: number }, fb = uiText('firstday.untitled')) => takeName(c, id => songTitle(id), fb);
 /** A recording's name: a take by its chapter (the server's derived name as fallback), else its own name. */
 function nameOf(r: Rec): TakeName {
+  if (r.pupil) return { title: r.pupil_take?.label || uiText('lbinbox.pupil'), subtitle: '' }; // the name the teacher knows the pupil by
   if (!r.take || !r.chapters[0]) return { title: recTitle(r), subtitle: '' };
   const c = r.chapters[0], st = songTitle(c.song) || (c.song && c.song === r.song ? r.song_title ?? '' : '');
   return takeName(c, () => st, r.name || recTitle(r));
@@ -1234,6 +1241,7 @@ const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l &&
  * - a recording shared whole with the band: the player with its chapters.
  */
 function playerHtml(r: Rec) {
+  if (r.pupil) return pupilHtml(r);
   const t = now();
   const setLabel = r.setlist ? `<a href="/setlijsten/${r.setlist}">${esc(r.setlist_name || 'setlijst')}</a>` : '';
   const meta = [fmtDay(r.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), PARTS[r.part]?.toLowerCase(),
@@ -1337,6 +1345,37 @@ function playerHtml(r: Rec) {
     <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
 }
 /**
+ * A pupil's take (S98 P5): the teacher listens and answers. The head names the pupil, the assignment,
+ * the consent and when it goes; the comment bar says the pupil sees it. Nothing that would make it the
+ * band's: no share, publish, Naar de band, Partijen, rating, markers or Bewerken (the server refuses them).
+ */
+function pupilHtml(r: Rec) {
+  const p = r.pupil_take, playingHere = mine() && P.isPlaying(), loop = mine() ? P.currentLoop() : null;
+  const sent = new Date((p?.created_at ?? r.created_at) * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+  const gone = p ? new Date(p.delete_at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '';
+  const task = p?.task_title || (p?.task ? uiText('lbinbox.task', { n: p.task }) : uiText('lbinbox.free'));
+  const meta = [task, sent, p ? consentLine(p) : '', r.duration ? clock(r.duration) : ''].filter(Boolean);
+  const back = p?.setlist ? `<a class="btn sm" href="/setlijsten/${p.setlist}?lesbrief=1">${icon('list')} ${uiText('lbinbox.back')}</a>` : '';
+  const wave = `<div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="${uiAttribute('uiOpnames.golfvorm')} ${waveHint}"></canvas>
+      <div class="rclw"><div class="rcl" id="rCl"></div>${laneOverlayHtml()}</div><div id="rCf">${composerHtml()}</div></div>`;
+  return `
+    <div class="rhead rpupil">
+      <div class="rc-badge"></div>
+      <h2><span>${esc(p?.label || uiText('lbinbox.pupil'))}</span> <span class="rbadge own">${icon('lock')} ${uiText('lbinbox.pupilTake')}</span></h2>
+      <p class="small">${meta.map(m => esc(m)).join(' · ')}</p>
+      <p class="rnote small">${icon('eye')} ${uiText('lbinbox.only')}${gone ? ` ${esc(uiText('lbinbox.goneOn', { day: gone }))}` : ''}</p>
+    </div>${wave}${transHtml(r, playingHere, loop, shortOf(r), true)}<div class="rhead rhead-after">
+      <div class="row rbar">${back}
+        <button data-a="del">${icon('x')} ${uiText('lbinbox.erase')}</button>
+        ${p ? `<button data-a="pupilerase">${esc(uiText('lbinbox.erasePupil', { name: p.label }))}</button>${p.blocked ? `<span class="small">${uiText('lbinbox.blocked')}</span>` : `<button data-a="pupilblock">${uiText('lbinbox.block')}</button>`}` : ''}
+        <span class="small" id="rState"></span>
+      </div>
+      <div class="small" id="rJobs">${jobsHtml(r)}</div>
+      <p class="small" id="rAnTxt"></p>
+    </div>
+    <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
+}
+/**
  * The player's ⋯ (S54): what a band member rarely needs while practising. The click over the take,
  * and Alles afspelen (also the talk the editor skips) when the recording has skips or a condensed version.
  */
@@ -1348,7 +1387,7 @@ function playerMenu(b: HTMLElement, r: Rec) {
   menu(b, items, uiText('uiOpnames.meerBijHetAfspelen'), 'end');
 }
 /** The transport under the waveform: play, time, speed, loop, markers, volume; the click and Alles afspelen in its ⋯ (S54). */
-function transHtml(r: Rec, playingHere: boolean, loop: ReturnType<typeof P.currentLoop>, sh: ReturnType<typeof shortOf>) {
+function transHtml(r: Rec, playingHere: boolean, loop: ReturnType<typeof P.currentLoop>, sh: ReturnType<typeof shortOf>, pupil = false) {
   const t = now();
   return `
     <div class="rtrans" data-lv-scope>
@@ -1359,10 +1398,10 @@ function transHtml(r: Rec, playingHere: boolean, loop: ReturnType<typeof P.curre
       ${speedPicker('rSpeed',P.recordingSpeed())} ${pitchSlot(r.id)}
       ${volHtml({ id: 'rVol' })}
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="${uiAttribute('uiOpnames.herhalenRHetHoofdstukDat')}">${repeatLabel(loop)}</button>
-      <button class="sm" data-a="mark" data-tip="${uiAttribute('uiOpnames.markeringOpDeAfspeelpositieBv')}">${icon('flag')} ${uiText('uiOpnames.markering')}</button>
+      ${pupil ? '' : `<button class="sm" data-a="mark" data-tip="${uiAttribute('uiOpnames.markeringOpDeAfspeelpositieBv')}">${icon('flag')} ${uiText('uiOpnames.markering')}</button>`}
       <button class="sm" data-a="cmnew" aria-label="${uiAttribute('uiOpnames.opmerkingBijDeAfspeelpositie')}" data-tip="${uiAttribute('uiOpnames.opmerkingBijDeAfspeelpositieC')}">${icon('chat')}</button>
       <button class="sm" data-a="pmore" aria-haspopup="menu" aria-label="${uiAttribute('uiOpnames.meerBijHetAfspelen')}" data-tip="${uiAttribute('uiOpnames.meerBijHetAfspelenTip')}">${icon('dots')}</button>
-      ${r.state !== 'uploading' ? partsSlot(r.id, 'rParts') : ''}
+      ${r.state !== 'uploading' && !pupil ? partsSlot(r.id, 'rParts') : ''}
     </div>`;
 }
 /** A source's summary: what was published from it and the room it takes (the editor has the details). */
@@ -1831,7 +1870,7 @@ function drawNightParts() {
 /** The recording's line: on a phone the collapsed recording (play, what, length, chapters); the night's recordings to pick. */
 function recBarHtml(r: Rec, n: Night | null) {
   const whole = n ? n.rows.filter(x => !x.take) : [];
-  const what = isLoose(r) ? recordingKind(r) : r.take ? uiText('context.take') : isSource(r) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname');
+  const what = r.pupil ? uiText('lbinbox.pupilTake') : isLoose(r) ? recordingKind(r) : r.take ? uiText('context.take') : isSource(r) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname');
   const chs = !r.take && !isLoose(r) && r.chapters.length ? `${r.chapters.length} ${r.chapters.length === 1 ? 'hoofdstuk' : 'hoofdstukken'}` : '';
   const facts = [what, r.duration ? clock(r.duration) : '', chs, r.channels ? (r.channels===1?'1 ingangskanaal':r.channels+' ingangskanalen') : ''].filter(Boolean).join(' · ');
   const pick = whole.length > 1 || (r.take && whole.length) ? `<span class="rn-pick" role="group" aria-label="${uiAttribute('uiOpnames.deOpnamesVanDezeAvond')}">${whole.map(x => `<button class="sm" data-a="npick" data-id="${x.id}" aria-pressed="${x.id === r.id}" data-tip="${esc(x.name || uiText('firstcard.recording'))}">${icon(isSource(x) ? 'wave' : 'listen')} ${isSource(x) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname')}${whole.length > 1 ? `: ${esc(x.name || uiText('firstcard.recording'))}` : ''}</button>`).join('')}</span>` : '';
@@ -1911,7 +1950,8 @@ export async function openRec(id: number | null, push = true, t?: number, edit =
   newForm = null; markFor = null; nightUrl = false; groupHi = 0;
   await loadCur(id, edit, t, following,current);
   if(!current())return;
-  const key = cur ? nightOf(cur) : '';
+  // A pupil's take (S98 P5) belongs to no night of the band: never a night's header or takes.
+  const key = cur && !cur.pupil ? nightOf(cur) : '';
   if (!key) nightCur = null;
   else {
     const [n,match]=await Promise.all([nightCur?.key===key?nightCur:loadNight(key),sessionGroups(key)]);
@@ -2400,6 +2440,20 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'unpublish': c.state = 'draft'; queueSave(); drawMain(); break;
     case 'del': arm(b, c.state === 'uploading' ? uiText('uiOpnames.echtWeggooien') : c.published?.length ? uiText('uiOpnames.bronWissenDeGepubliceerdeNummers') : uiText('setlist.really'), () => withRecorderLock(c.id, () => deleteRec(c))); break;
     case 'srcdel': await withRecorderLock(c.id, () => processRecording(c)); break;
+    case 'pupilerase': case 'pupilblock': {
+      // Alles van deze leerling wissen / Dit apparaat blokkeren (S98 P5): the link's own routes.
+      const p = c.pupil_take, erase = a === 'pupilerase';
+      if (!p?.setlist || !p.ref) break;
+      arm(b, erase ? uiText('lbinbox.erasePupilSure', { name: p.label }) : uiText('lbinbox.blockSure'), async () => {
+        const url = `/api/setlists/${p.setlist}/lesbrief/${encodeURIComponent(p.ref!)}/inbox/pupils/${p.pupil}${erase ? '' : '/block'}`;
+        const d = await api(erase ? 'DELETE' : 'POST', url);
+        if (!d.ok && d.status !== 404) { toast(uiText('lbinbox.failed')); return }
+        toast(erase ? uiText('lbinbox.erased', { name: p.label }) : uiText('lbinbox.blockedToast'), 4000, 'nod');
+        if (erase) { nav(`/setlijsten/${p.setlist}?lesbrief=1`); return }
+        p.blocked = true; drawMain();
+      });
+      break;
+    }
     case 'edpub': await publishSelection(c); break;
     case 'pubupd': await publishSelection(c, false); break;
     case 'release': if (await releaseTake(c)) drawMain(); break;
@@ -3472,6 +3526,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
   .rnight .sessionLinks>div{flex-basis:100%}
   .rnight.rec-open:not(.editing) #rnBody{display:flex;flex-direction:column}
   #rnBody>.rhead{order:6}#rnBody>.rwave{order:1;margin-top:0}#rnBody>.rtrans{order:2}#rnBody>.rhead-after{order:3}
+  #rnBody>.rhead.rpupil{order:0}
   #rnBody>.rtmarks{order:4}#rnBody>h3,#rnBody>#rChaps{order:5}#rnBody>#rCms{order:7}
   #rnBody .rbar>:not([data-a=practiceTake],[data-a=alongTake],.rfav,.pri,#rState),#rnBody .rmore{display:none}
   #rnBody .rbar:not(:has(>[data-a=practiceTake],>[data-a=alongTake],>.rfav,>.pri)){display:none}
@@ -3768,7 +3823,7 @@ export function initRecordings() {
       repeat.innerHTML = repeatLabel(loop);
     }
   });
-  initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur,
+  initComments({ recId: () => cur?.id ?? 0, pupil: () => !!cur?.pupil, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur,
     // A stretch comment repeats until stopped (S82, "Herhalen tot je stopt"): the player's own loop, drawn on the waveform.
     loop: r => {
       if (!r) { if (mine()) { P.setLoop(null); P.pause() } tickUI(); return }

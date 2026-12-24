@@ -316,6 +316,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /optreden/{token}/antwoord", limits.limit(s.publicBriefAnswer))
 	mux.HandleFunc("GET /lesbrief/{token}", limits.limit(s.publicLesson))
 	mux.HandleFunc("GET /lesbrief/{token}/opname/{n}", limits.limit(s.publicLessonTake))
+	s.lessonInboxRoutes(mux) // a pupil's take to the teacher (lessoninbox.go)
 
 	mux.HandleFunc("POST /api/recover", limits.limit(s.recoverAccount))
 	mux.HandleFunc("GET /koppel/{code}", s.page(s.app)) // pairing: the URL in the QR on the waiting device

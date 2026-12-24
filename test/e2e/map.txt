@@ -548,12 +548,21 @@ internal/store/brief.go         brief
 internal/server/briefperson.go  brief reach buiten setlists
 internal/db/migrations/0204_brief_person.sql brief reach
 test/e2e/briefbuiten.mjs        brief
-web/src/app/lesbrief.ts         lesbrief
+web/src/app/lesbrief.ts         lesbrief lesinbox
 web/src/song/lessongrips.ts     lesbrief
 web/src/song/lessongrips.test.ts NONE
 web/src/app/setlists.ts         lesbrief
-internal/server/lesbrief.go     lesbrief
-internal/store/lesbrief.go      lesbrief publicrelease
+internal/server/lesbrief.go     lesbrief lesinbox
+internal/store/lesbrief.go      lesbrief publicrelease lesinbox
+internal/server/lessoninbox.go  lesinbox lesbrief
+internal/store/lessoninbox.go   lesinbox
+# W58: the teacher's side of pupil takes (S98 P5): the take page head, the comment bar's label, the bell, the admin count.
+web/src/app/recordings.ts       lesinbox
+web/src/app/reccomments.ts      lesinbox
+web/src/app/talkview.ts         lesinbox
+web/src/app/destinations.ts     lesinbox
+internal/server/push.go         lesinbox
+internal/server/datarights.go   lesinbox admin
 internal/scat/chart.go          lesbrief
 internal/scat/chart_test.go     NONE
 web/src/app/settimes.ts         gig afspraak printfor

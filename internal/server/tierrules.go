@@ -89,7 +89,9 @@ var tierRules = []tierRule{
 	// changes only the links they made; a plain invaller makes none.
 	{Key: ruleLesbrief, Invaller: false, Coach: true, Dutch: "Een lesbrief maken: de set als link voor leerlingen, zonder account",
 		Routes: []string{"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "PUT /api/setlists/{id}/lesbrief/{ref}", "DELETE /api/setlists/{id}/lesbrief/{ref}",
-			"PUT /api/setlists/{id}/lesbrief/{ref}/oefenen", "POST /api/setlists/{id}/lesbrief/voorbeeld"}},
+			"PUT /api/setlists/{id}/lesbrief/{ref}/oefenen", "POST /api/setlists/{id}/lesbrief/voorbeeld",
+			"PUT /api/setlists/{id}/lesbrief/{ref}/inbox", "GET /api/setlists/{id}/lesbrief/{ref}/inbox", // Opnames van leerlingen (lessoninbox.go): the maker only
+			"DELETE /api/setlists/{id}/lesbrief/{ref}/inbox/pupils/{pupil}", "POST /api/setlists/{id}/lesbrief/{ref}/inbox/pupils/{pupil}/block"}},
 	{Key: ruleBandnaam, Dutch: "De bandnaam en het logo wijzigen",
 		Routes: []string{"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo"}},
 	{Key: ruleBandagenda, Dutch: "De agenda-link van de band (band-ics) maken, delen of intrekken",

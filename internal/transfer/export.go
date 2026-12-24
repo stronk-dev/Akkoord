@@ -772,7 +772,8 @@ func (e *exporter) own(songs, people map[int64]int64, members []int64) error {
 		var queries []string
 		if consent {
 			queries = append(queries, `SELECT `+recCols+`, 0 FROM recordings r WHERE r.workspace_id = ?1 AND r.uploaded_by = ?2 AND r.visibility = 'private'
-				AND r.parent_id IS NULL AND r.state != 'uploading' AND r.release_master = 0 ORDER BY r.id`)
+				AND r.parent_id IS NULL AND r.state != 'uploading' AND r.release_master = 0
+				AND NOT EXISTS (SELECT 1 FROM lesson_pupil_takes pt WHERE pt.recording_id = r.id) ORDER BY r.id`) // a pupil's take never travels (S98)
 		}
 		queries = append(queries, `SELECT `+recCols+`, 1 FROM recordings r JOIN seat_carry c ON c.recording_id = r.id
 			WHERE r.workspace_id = ?1 AND c.member_id = ?2 ORDER BY c.id`)
