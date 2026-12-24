@@ -660,6 +660,8 @@ async function measure(page, lang, name, selector) {
   if (name === 'learning') translated.drill = c['songs.train'] + ': Maanlied';
   // The phone bar's third slot, when left to Automatisch, names what it picked: "Automatisch (Üben)".
   if (name === 'settings') translated.bar3 = `${c['set.auto']} (${c['rail.oefenen']})`;
+  // Overal shows Grepen en akkoorden at 390 (S97 §4): the instrument row says where it comes from, "· {nothing yet}".
+  if (name === 'settings') translated.instFrom = '· ' + c['set.instDefault'];
   const composed = {};
   if (name === 'my-recordings') composed.retention = c['copy.keepAudio'] + ' ' + c['uiIk.opJe'];
   if (name === 'settings') {

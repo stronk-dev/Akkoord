@@ -191,7 +191,11 @@ async function measure(p, name, retry = false) {
   const { root } = await p.send('DOM.getDocument', { depth: 0 });
   const { nodeIds } = await p.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-s45i]' });
   const tagged = rows.filter(r => r.i !== undefined);
-  if (nodeIds.length !== tagged.length) check(false, `${name}: tagged ${tagged.length} candidates, CDP found ${nodeIds.length}`);
+  if (nodeIds.length !== tagged.length) {
+    // Say which tagged candidates left the page between the walk and the query (a redraw), and how many the page still holds.
+    const gone = await p.ev(`return ${JSON.stringify(tagged.map(r => [r.i, r.path]))}.filter(([i])=>!document.querySelector('[data-s45i="'+i+'"]')).map(([,p])=>p).slice(0,8).concat([document.querySelectorAll('[data-s45i]').length+' in the page'])`).catch(() => []);
+    check(false, `${name}: tagged ${tagged.length} candidates, CDP found ${nodeIds.length}`, gone);
+  }
   for (let k = 0; k < tagged.length && k < nodeIds.length; k++) {
     const r = tagged[k], nodeId = nodeIds[k];
     const snap = () => p.ev(`const I=${r.i};${SNAP}`);
