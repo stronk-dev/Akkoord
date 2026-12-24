@@ -801,7 +801,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
   body>#recNow.np-along:not(.np-more) #dkSources{min-height:44px}
   body>#recNow.np-along:not(.np-more) #dkMore{grid-area:1/4}
   body>#recNow.np-along:not(.np-more) [data-n=close]{grid-area:1/5}
-  body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNoFollow,#dkNote){grid-column:1/-1}
+  body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNoFollow,#dkNote,#dkLanes){grid-column:1/-1;min-width:0}
   body>#recNow.np-along:not(.np-more) #dkMedia:has(iframe){position:absolute;left:-10000px;visibility:hidden;width:100%}
   body>#recNow.np-along:not(.np-more) #dkSources .np-ctx{font-size:14px}
   /* Repeating: a second row says what repeats (tap to play on) with the slower step beside it.
