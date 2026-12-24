@@ -158,24 +158,6 @@ try {
   check(bp && bp.name === 'De Wolven' && picRe.test(bp.src), 'other band: a post als band shows the band logo', bp);
   if (process.env.PLEIN_SHOT) await K.shot(process.env.PLEIN_SHOT); // a look at the pictures (optional)
 
-  // ---- W37 (A1 4C): deleting your own message can be undone for a moment ----
-  await S.send('Page.bringToFront');
-  await S.go(`/scene/plein/${gear.id}`);
-  await S.until(`return !!document.getElementById('plHat')`);
-  await S.ev(`document.getElementById('plHat').value='me'`);
-  await post(S, 'Oeps, dit hoort op een ander plein');
-  const oops = await msgOf(S, 'Oeps, dit hoort');
-  await S.ev(`document.querySelector('#tConv [data-c="${oops.id}"] [data-a=more]').click()`);
-  await S.until(`return [...document.querySelectorAll('.ctx [role=menuitem]')].some(b=>b.textContent.includes('Verwijderen'))`);
-  await S.ev(`[...document.querySelectorAll('.ctx [role=menuitem]')].find(b=>b.textContent.includes('Verwijderen')).click()`);
-  if (await S.until(`return !!document.querySelector('#tConv .cvconfirm [data-a=cdelyes]')`, 800)) await S.click('#tConv .cvconfirm [data-a=cdelyes]');
-  check(await S.until(`return !!document.querySelector('#toast:not([hidden]) button.undo')`, 4000), 'plein: deleting your message offers Ongedaan maken', await S.ev(`return document.getElementById('toast')?.textContent`));
-  check(await S.until(`const m=document.querySelector('#tConv [data-c="${oops.id}"]');return !m||m.classList.contains('del')`), 'plein: the message leaves at once');
-  if (await S.ev(`return !!document.querySelector('#toast:not([hidden]) button.undo')`)) await S.ev(`document.querySelector('#toast:not([hidden]) button.undo').click()`);
-  check(await S.until(`const m=document.querySelector('#tConv [data-c="${oops.id}"]');return !!m&&!m.classList.contains('del')&&m.textContent.includes('Oeps')`), 'plein: Ongedaan maken brings it back');
-  await sleep(9000);
-  check(!(await call(S, 'GET', `/api/convs/${gear.conv}/messages`)).j?.messages?.find(m => m.id === +oops.id)?.deleted, 'plein: after Ongedaan maken the message is still there');
-
   // ---- the overview as rows with activity (U56 #20): words, never a count;
   // the last line only for a joined plein; proposing folded; Rust in Instellingen ----
   await S.send('Page.bringToFront');
@@ -196,6 +178,24 @@ try {
   check(await S.until(`return !!document.querySelector('#plDigest[href="/ik#week"]')`), 'Pleinen points to my single weekly overview');
   await S.click('#plDigest');
   check(await S.until(`return document.querySelector('#ovWeek')?.open&&!!document.querySelector('#ovWeekBody a[href$="#plRustH"]')`), 'Pleinen opens this week inside Ik');
+
+  // ---- W37 (A1 4C): deleting your own message can be undone for a moment ----
+  await S.send('Page.bringToFront');
+  await S.go(`/scene/plein/${gear.id}`);
+  await S.until(`return !!document.getElementById('plHat')`);
+  await S.ev(`document.getElementById('plHat').value='me'`);
+  await post(S, 'Oeps, dit hoort op een ander plein');
+  const oops = await msgOf(S, 'Oeps, dit hoort');
+  await S.ev(`document.querySelector('#tConv [data-c="${oops.id}"] [data-a=more]').click()`);
+  await S.until(`return [...document.querySelectorAll('.ctx [role=menuitem]')].some(b=>b.textContent.includes('Verwijderen'))`);
+  await S.ev(`[...document.querySelectorAll('.ctx [role=menuitem]')].find(b=>b.textContent.includes('Verwijderen')).click()`);
+  if (await S.until(`return !!document.querySelector('#tConv .cvconfirm [data-a=cdelyes]')`, 800)) await S.click('#tConv .cvconfirm [data-a=cdelyes]');
+  check(await S.until(`return !!document.querySelector('#toast:not([hidden]) button.undo')`, 4000), 'plein: deleting your message offers Ongedaan maken', await S.ev(`return document.getElementById('toast')?.textContent`));
+  check(await S.until(`const m=document.querySelector('#tConv [data-c="${oops.id}"]');return !m||m.classList.contains('del')`), 'plein: the message leaves at once');
+  if (await S.ev(`return !!document.querySelector('#toast:not([hidden]) button.undo')`)) await S.ev(`document.querySelector('#toast:not([hidden]) button.undo').click()`);
+  check(await S.until(`const m=document.querySelector('#tConv [data-c="${oops.id}"]');return !!m&&!m.classList.contains('del')&&m.textContent.includes('Oeps')`), 'plein: Ongedaan maken brings it back');
+  await sleep(9000);
+  check(((await call(S, 'GET', `/api/convs/${gear.conv}/messages`)).j?.messages ?? []).some(m => m.id === +oops.id && !m.deleted), 'plein: after Ongedaan maken the message is still there');
 
   // ---- aanhang: musicians only; with the Muzikantkaart on she is one ----
   await A.send('Page.bringToFront');

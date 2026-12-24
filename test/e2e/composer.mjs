@@ -106,10 +106,10 @@ try {
   if (await A.ev(`return !!${undoBtn}`)) await A.ev(`${undoBtn}.click()`);
   check(await A.until(`return [...document.querySelectorAll('#rCms [data-cmi] .cvbody')].some(e=>e.textContent.includes('grondtoon'))`), 'take: Ongedaan maken brings the remark back');
   await sleep(9000);
-  check(!(await call(B, 'GET', `/api/convs/${conv}/messages?all=1`)).j.messages.find(m => m.id === mine)?.deleted, 'take: after Ongedaan maken the remark was never deleted on the server');
+  check((await call(B, 'GET', `/api/convs/${conv}/messages?all=1`)).j.messages.some(m => m.id === mine && !m.deleted), 'take: after Ongedaan maken the remark was never deleted on the server');
   await del();
   await A.until(`return !!${undoBtn}`, 4000);
-  check(await B.until(`return !!(await (await fetch('/api/convs/${conv}/messages?all=1')).json()).messages.find(m=>m.id===${mine})?.deleted`, 15000), 'take: left alone, the delete goes through');
+  check(await B.until(`return !(await (await fetch('/api/convs/${conv}/messages?all=1')).json()).messages.some(m=>m.id===${mine}&&!m.deleted)`, 15000), 'take: left alone, the delete goes through');
 
   // ---- 2. A rehearsal note ----
   const ev = (await call(A, 'POST', '/api/planner/events', { day: day(2), part: 'avond', kind: 'repetitie' })).j;
