@@ -3482,6 +3482,7 @@
   "firstday.canOf_other": "{n} sur {total} peuvent",
   "firstday.canOf_many": "{n} sur {total} peuvent",
   "firstday.remindedToday": "Relancé aujourd’hui",
+  "firstday.remindedShort": "Relancé",
   "firstday.regelMore_one": "Encore {n} date dans À venir",
   "firstday.regelMore_other": "Encore {n} dates dans À venir",
   "firstday.regelMore_many": "Encore {n} dates dans À venir",

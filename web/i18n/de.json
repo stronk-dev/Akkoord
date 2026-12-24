@@ -3561,6 +3561,7 @@
   "firstday.canOf_one": "{n} von {total} kann",
   "firstday.canOf_other": "{n} von {total} können",
   "firstday.remindedToday": "Heute erinnert",
+  "firstday.remindedShort": "Erinnert",
   "firstday.regelMore_one": "Noch {n} Termin in Demnächst",
   "firstday.regelMore_other": "Noch {n} Termine in Demnächst",
   "firstday.option": "Option",

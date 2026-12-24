@@ -629,7 +629,7 @@ try {
   await B.go('/b/de-wolven/'); await ready(B);
   const waitLine = () => B.until(`const a=document.querySelector('#tStraks #tWaiting');return a?{t:a.textContent.replace(/\\s+/g,' ').trim(),h:a.getAttribute('href')}:null`, 9000);
   const wait = await waitLine();
-  check(!!wait && /^1 nog geen antwoord/.test(wait.t) && /Vera/.test(wait.t) && wait.h.endsWith(`/afspraak/${gig.id}?kom=1`), 'lid (manager): Straks says who has not answered for the gig, linked to its Kom je?', wait);
+  check(!!wait && /^(Za|Zo|Ma|Di|Wo|Do|Vr|Vandaag|Morgen)\b[^·]*· 1 nog geen antwoord/.test(wait.t) && /Vera/.test(wait.t) && wait.h.endsWith(`/afspraak/${gig.id}?kom=1`), 'lid (manager): Straks says who has not answered for the gig, linked to its Kom je?', wait);
   if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
     await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
     await B.ev(`document.querySelector('#tStraks #tWaiting')?.scrollIntoView({block:'center'})`); await sleep(150);
@@ -654,12 +654,14 @@ try {
   const reh = (await call(B, 'POST', '/api/b/de-wolven/planner/events', { day: DAY(3), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenhok' })).j;
   const kprop = (await call(K, 'POST', '/api/b/koperkapel/planner/events', { day: DAY(5), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Zolder' })).j;
   check(!!reh?.id && !!kprop?.id, 'setup W23: a rehearsal this week and a Koperkapel proposal', { reh, kprop });
+  // Bram is De Wolven's only lid (his own date counts as covered, E95): Vera in its line-up is who it waits for.
+  check((await call(B, 'PUT', `/api/b/de-wolven/planner/events/${reh.id}/lineup`, { slots: [{ role: 'gitaar', member: +bramId }, { role: 'bas', member: +veraId }] })).status < 300, 'setup W23: Vera plays bass at the rehearsal');
   for (const p of [K, B, J]) await call(p, 'PUT', '/api/b/koperkapel/planner/availability', { day: DAY(5), part: 'avond', answer: 'kan' });
   const regel = id => B.until(`const r=document.querySelector('#tStraks [data-regel="${id}"]');return r?{t:r.textContent.replace(/\\s+/g,' ').trim(),remind:!!r.querySelector('[data-regel-remind]'),done:!!r.querySelector('.tregeldone'),confirm:!!r.querySelector('[data-regel-confirm]'),h:r.querySelector('a')?.getAttribute('href')}:null`, 9000);
   await B.size(390, 844);
   await B.go('/b/de-wolven/'); await ready(B);
   let rl = await regel(reh.id);
-  check(!!rl && /nog geen antwoord/.test(rl.t) && /Repetitie/.test(rl.t) && rl.done && !rl.remind, 'W23: a new rehearsal: its line says who has not answered and that the band was asked today (planning asks once)', rl);
+  check(!!rl && /^(Ma|Di|Wo|Do|Vr|Za|Zo|Vandaag|Morgen) 19:30 · 1 nog geen antwoord/.test(rl.t) && /Repetitie/.test(rl.t) && /Vera/.test(rl.t) && rl.done && !rl.remind, 'W23: a new rehearsal: its line says who has not answered and that the band was asked today (planning asks once)', rl);
   sql(`UPDATE reminder_days SET day='${DAY(-1)}'`);
   await B.go('/b/de-wolven/'); await ready(B);
   rl = await regel(reh.id);

@@ -3442,6 +3442,7 @@
   "firstday.canOf_one": "{n} of {total} can",
   "firstday.canOf_other": "{n} of {total} can",
   "firstday.remindedToday": "Reminded today",
+  "firstday.remindedShort": "Reminded",
   "firstday.regelMore_one": "{n} more date in Upcoming",
   "firstday.regelMore_other": "{n} more dates in Upcoming",
   "firstday.option": "On hold",
