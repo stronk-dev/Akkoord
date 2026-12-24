@@ -4928,7 +4928,13 @@ UX in docs/UX.md §4k.
   (`/optreden/{token}/agenda.ics`: the public draaiboek part only, no note,
   contact or setlist name), the set in order with title, artist, key, capo
   and tempo as the setlist sets them, each chart as the scat sheet
-  (`scat.Sheet`, seeded per link and song, rule 1), the band's reference take
+  (`scat.Sheet`, seeded per link and song, rule 1) read for the person's
+  part (W81): in the written key of a transposing part as Blad lezen
+  Automatisch reads it (a saxophone without a type stays in concert and
+  says so), the song's form first (sections, bars, ×N, where their lane
+  plays; `briefForm`, to follow the W78 Vorm reading), their own lane open
+  and the other parts folded behind a tap (`<details>`, no script; every
+  lane open for a link without a part), the band's reference take
   per song (`/optreden/{token}/referentie/{song}`: only a chapter of a
   recording the whole band sees and never a release master, served as the
   chapter's cut, which the server asks for when the link is made, or the

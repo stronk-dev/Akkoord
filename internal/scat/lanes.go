@@ -349,3 +349,29 @@ func cleanLanes(lines []string, tabs []int, header func(string) (string, bool)) 
 		}
 	}
 }
+
+// Lane is one part's lane in a sheet (Sheet's or Chart's output): its label
+// row and the row after its last line.
+type Lane struct {
+	Name     string // the part word as the label shows it ("Bas", "Blazers")
+	Row, End int
+}
+
+// SheetLanes finds the lanes of a rendered sheet, by the one end rule above,
+// so a page can show a reader's own part apart from the others (W81).
+func SheetLanes(sheet string) []Lane {
+	lines := strings.Split(sheet, "\n")
+	header := func(l string) (string, bool) {
+		if m := reHeader.FindStringSubmatch(l); m != nil {
+			return strings.TrimSpace(m[1]), true
+		}
+		return "", false
+	}
+	var out []Lane
+	for _, r := range laneRanges(lines, tabRows(lines), header) {
+		if r.end > r.row+1 {
+			out = append(out, Lane{Name: r.name, Row: r.row, End: r.end})
+		}
+	}
+	return out
+}

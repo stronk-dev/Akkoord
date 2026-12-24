@@ -4257,7 +4257,10 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   who never opens the app) nothing. **Delen** makes Ruben's own link and opens
   the phone's share sheet (two taps from the row). Ruben sees his part, the
   times, place and contact, *In je agenda zetten*, his fee and the set with
-  keys and tempos, the chords as scat and the band's reference takes; never
+  keys and tempos, the chords as scat and the band's reference takes, read
+  for his part (W81): a trumpet's chords and horn line in B♭ with *klinkt
+  in C*, each song's form first (sections, bars, ×2, his sections marked),
+  his own lane open and the other parts folded until he taps one; never
   lyrics, other members or other fees. His page asks *Speel je mee?*: one tap
   on **Ik speel mee** tells the band (the leader gets a notice) and only then
   the guitar part counts as filled; *Toch niet* takes it back until the gig.

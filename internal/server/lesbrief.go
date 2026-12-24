@@ -1191,12 +1191,50 @@ func lessonDateHTML(t pubText, d lessonDate) string {
 // sections of bars: a bar per "| … |" on a chord line, else a cell per chord,
 // with repeat marks ("x2") beside them. Other lines (the scat syllables, tab)
 // stay as they are, monospaced.
-func chartHTML(sheet string) string {
+func chartHTML(sheet string) string { return chartPartHTML(pubText{}, sheet, nil) }
+
+// chartPartHTML is chartHTML that, given a part (the personal brief, W81),
+// draws each lane as a fold of its own: open for the reader's part, closed
+// for the others, a tap opens it (no script). A lane's lines stay as they are.
+func chartPartHTML(pt pubText, sheet string, p *briefPart) string {
 	e := html.EscapeString
 	var sb strings.Builder
 	open := false
-	for _, l := range strings.Split(sheet, "\n") {
+	lanes := map[int]scat.Lane{}
+	if p != nil {
+		for _, l := range scat.SheetLanes(sheet) {
+			lanes[l.Row] = l
+		}
+	}
+	laneEnd := -1
+	for i, l := range strings.Split(sheet, "\n") {
+		if i == laneEnd {
+			sb.WriteString(`</details>`)
+			laneEnd = -1
+		}
+		if ln, ok := lanes[i]; ok {
+			if !open {
+				sb.WriteString(`<div class="sec">`)
+				open = true
+			}
+			switch {
+			case len(p.Roles) == 0:
+				sb.WriteString(`<details class="lane" open><summary>` + e(ln.Name) + `</summary>`)
+			case p.own(ln.Name):
+				sb.WriteString(`<details class="lane mine" open><summary>` + e(ln.Name) + ` <span>· ` + e(pt.T("pub.g.laneMine")) + `</span></summary>`)
+			default:
+				sb.WriteString(`<details class="lane"><summary>` + e(ln.Name) + `</summary>`)
+			}
+			laneEnd = ln.End
+			continue
+		}
 		t := strings.TrimSpace(l)
+		if laneEnd >= 0 {
+			if t != "" {
+				sb.WriteString(`<div class="ln">` + e(l) + `</div>`)
+			}
+			continue
+		}
 		switch {
 		case t == "":
 			continue
@@ -1225,6 +1263,9 @@ func chartHTML(sheet string) string {
 			sb.WriteString(`<span class="rep">` + e(rep) + `</span>`)
 		}
 		sb.WriteString(`</div>`)
+	}
+	if laneEnd >= 0 {
+		sb.WriteString(`</details>`)
 	}
 	if open {
 		sb.WriteString(`</div>`)

@@ -353,5 +353,36 @@ try {
   check(!/Optreden ·|Gage|geheimpje|vlinderkoorts|stille straat|Winterset|Anna/.test(rv.t) && rv.fits && rv.yes, 'no fee, lyrics, notes or names; Ik speel mee; fits a phone', rv);
   if (SHOTS) { for (const theme of ['light', 'dark']) { await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await O.size(390, 844); await sleep(200); await O.shot(`${SHOTS}/w33-brief-reh-page-390-${theme}.png`); await O.size(1440, 900); await sleep(200); await O.shot(`${SHOTS}/w33-brief-reh-page-1440-${theme}.png`) } }
   await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+
+  // ---------- W81: the brief follows the invaller's own part ----------
+  // R5 Tess stands in on trumpet and has no account: she opens her link from
+  // the chat and reads the form first, the chords and the horn line in B-flat,
+  // her lane open and the band's other parts folded; a tap opens one.
+  const lanes = (await A.ev(req('POST', '/api/songs', { body: 'Title: Drie sporen\nKey: C\nTempo: 100\n\n[Intro]\n| C . . . | G . . . |\n\n[Refrein]\nC            G\nzeppelinwolken boven het kanaal\nDrums: let op "kanaal"\nHH|x-x-x-x-|\nSD|--o---o-|\nBD|o---o---| x4\nBlazers:\n| F#  A  B  . | A  .  .  . |\n\n[Refrein]\nC            G\nzeppelinwolken boven het kanaal\n' }))).j.id;
+  const lset = (await A.ev(req('POST', '/api/setlists', { name: 'Koperset', items: [{ song: lanes }] }))).j;
+  const lgig = (await A.ev(req('POST', '/api/planner/events', { day: ymd(new Date(Date.now() + 9 * 864e5)), part: 'avond', kind: 'optreden', start: '21:00', place: 'Het Veerhuis', setlist: lset.id }))).j;
+  const mk = async (name, role) => (await A.ev(req('POST', `/api/planner/events/${lgig.id}/briefs`, { person: { name, role } }))).j?.url;
+  const tess = await mk('Tess', 'trompet'), dries = await mk('Dries', 'drums');
+  check(tess && dries, 'personal links for a trumpet and a drum part', [tess, dries]);
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url: tess }); await sleep(800);
+  const tv = await O.ev(`const s=document.querySelector('#s1');const f=s.querySelector('.form'),sec=s.querySelector('.sec');
+    return {t:document.body.innerText,meta:s.querySelector('.meta')?.textContent||'',formFirst:!!f&&!!sec&&(f.compareDocumentPosition(sec)&Node.DOCUMENT_POSITION_FOLLOWING)>0,
+      form:f?.textContent||'',mine:[...s.querySelectorAll('.form li.mine')].map(l=>l.textContent),
+      open:[...s.querySelectorAll('details.lane[open] summary')].map(x=>x.textContent),shut:[...s.querySelectorAll('details.lane:not([open]) summary')].map(x=>x.textContent),
+      horns:s.querySelector('details.lane.mine .ln')?.textContent||'',bars:[...s.querySelectorAll('.bar')].map(b=>b.textContent),fits:document.documentElement.scrollWidth<=390}`);
+  check(/Toonsoort D/.test(tv.meta) && /B♭ · klinkt in C/.test(tv.meta) && tv.bars.includes('D') && !tv.bars.includes('C') && /G#/.test(tv.horns) && !/F#/.test(tv.horns), 'Tess reads the chords and her horn line in B♭, and what it sounds in', tv);
+  check(tv.formFirst && /Intro\s*2 maten/.test(tv.form) && /Refrein\s*×2/.test(tv.form) && tv.mine.some(m => /Refrein/.test(m)), 'the form comes first, with bars, repeats and where she plays', tv);
+  check(tv.open.length === 1 && /Blazers/.test(tv.open[0]) && /jouw partij/.test(tv.open[0]) && tv.shut.some(x => /Drums/.test(x)) && /tik op een andere partij/.test(tv.t), 'her lane is open, the drum lane folded', tv);
+  check(!/zeppelin|wolken|kanaal|let op/.test(tv.t) && tv.fits, 'never a lyric or a lane remark quoting one; fits a phone', tv.t);
+  const shoot = async name => { if (!SHOTS) return; for (const theme of ['light', 'dark']) { await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); for (const [w, h] of [[390, 844], [1440, 900]]) { await O.size(w, h); await sleep(200); await O.ev(`document.getElementById('s1').scrollIntoView()`); await O.shot(`${SHOTS}/w81-${name}-${w}-${theme}.png`) } } await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await O.size(390, 844) };
+  await shoot('trompet');
+  await O.click('#s1 details.lane:not([open]) summary');
+  check(await O.until(`return document.querySelectorAll('#s1 details.lane[open]').length===2&&/HH\\|/.test(document.querySelector('#s1').innerText)`), 'a tap on Drums shows that part too');
+  await shoot('trompet-alles');
+  await O.send('Page.navigate', { url: dries }); await sleep(800);
+  const dv = await O.ev(`const s=document.querySelector('#s1');return {meta:s.querySelector('.meta')?.textContent||'',open:[...s.querySelectorAll('details.lane[open] summary')].map(x=>x.textContent),bars:[...s.querySelectorAll('.bar')].map(b=>b.textContent)}`);
+  check(/Toonsoort C/.test(dv.meta) && !/klinkt in/.test(dv.meta) && dv.bars.includes('C') && dv.open.length === 1 && /Drums/.test(dv.open[0]), 'Dries reads concert pitch with only his drum lane open', dv);
+  await shoot('drums');
   finish();
 } catch (e) { finish(e) }
