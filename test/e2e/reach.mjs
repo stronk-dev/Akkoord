@@ -949,6 +949,21 @@ async function fixture() {
       f.elements.budget.value='900';f.elements.name.value='Olga';f.elements.phone.value='06 1234 5678';document.getElementById('avAdult').checked=true;f.requestSubmit()`);
     code = await O.until(`return document.getElementById('avCode')?.textContent`, 15000) || '';
   } catch (e) { console.log('note: no evening request', e.message) }
+  // W34: Olga also asked the band directly on its public page (Vraag het de band). The band answered, made
+  // it a gig far ahead (outside every Komend and Straks window) and shared its agreement (org-aanvraag-tot-optreden).
+  if (slug && (!ONLY.length || ONLY.includes('org-aanvraag-tot-optreden'))) try {
+    await open(O, `/p/${slug}`);
+    await O.ev(`const f=document.getElementById('askForm');f.name.value='Olga';f.contact.value='06 1234 5678';f.period.value='juni';f.body.value='Spelen jullie op ons zomerfeest?'`);
+    await sleep(4300); // the form's token is at least 4 seconds old
+    await O.ev(`window.__leaving=true;document.getElementById('askForm').submit()`);
+    await O.until(`return !window.__leaving&&/^VRAAG-/.test(document.getElementById('avCode')?.textContent||'')`, 15000);
+    const q = +sql(`SELECT max(id) FROM band_questions`);
+    await must(S, 'POST', `/api/band/vragen/${q}/antwoord`, { answer: 'Graag! De afspraken staan hieronder.' });
+    const qe = await must(S, 'POST', `/api/band/vragen/${q}/optreden`, { day: day(200), start: '21:00' });
+    const qs = await must(S, 'POST', `/api/planner/events/${qe.id}/agreements`, { action: 'save', rev: 0, event_rev: qe.rev, terms: { label: 'Olga', set_start: '21:00', fee: 30000 } });
+    await must(S, 'POST', `/api/planner/events/${qe.id}/agreements`, { action: 'share', rev: qs.card.rev, event_rev: qe.rev });
+    sql(`UPDATE notices SET read_at=created_at WHERE kind='vraag'`);
+  } catch (e) { console.log('note: no band question', e.message) }
   people.Olga = O;
   await park('Olga');
   console.log(`${shard}: evening request ready`);

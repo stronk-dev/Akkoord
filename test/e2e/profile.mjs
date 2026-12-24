@@ -181,16 +181,57 @@ try {
   if (SHOTS) for (const w of [390, 1440]) { await V.size(w, w === 390 ? 844 : 1000); await V.ev(`document.getElementById('vraag').scrollIntoView({block:'start'})`); await sleep(150); await V.shot(`${SHOTS}/poster-ask-${w}.png`) }
   await sleep(4200); // the form's token is at least 4 seconds old (no script, no captcha)
   await V.ev(`document.getElementById('askForm').submit()`);
-  check(await V.until(`return location.search.includes('vraag=verstuurd')&&!!document.getElementById('askSent')`, 8000), 'sent: the page says Verstuurd');
+  // W34: sending lands on the asker's own status page on /avond, with a private code to keep (shown once, kept on this device, not in the address).
+  check(await V.until(`return location.pathname==='/avond'&&/^VRAAG-/.test(document.getElementById('avCode')?.textContent||'')&&document.querySelector('#avState')?.dataset.state==='verstuurd'&&/Profielband/.test(document.getElementById('avH')?.textContent||'')&&/buurtfeest/.test(document.getElementById('avQuestion')?.textContent||'')`, 10000), 'W34 sent: the asker lands on their status page with a VRAAG code, the band and their question');
+  check(await V.ev(`return /^VRAAG-/i.test(localStorage.getItem('akkoord.vraag')||'')&&!location.href.includes('VRAAG')&&!document.body.innerText.includes('mila@example.org')`), 'W34 the code is kept on this device, not in the address, and the page shows no contact');
+  const shotsQ = async (name) => { if (!SHOTS) return; for (const dark of [false, true]) for (const w of [390, 1440]) { await V.size(w, w === 390 ? 844 : 1000); await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(200); await V.shot(`${SHOTS}/vraag-status-${name}-${w}${dark ? '-dark' : ''}.png`) } await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }) };
+  await shotsQ('sent');
   await A.send('Page.bringToFront');
   const alg = await A.until(`const l=await (await fetch('/api/convs')).json();return l.find(c=>c.title==='Algemeen')?.id`);
   await A.go(`/overleg/${alg}`);
   check(await A.until(`const c=document.querySelector('.cvcard.k-vraag');return c&&/Mila Voorbeeld/.test(c.textContent)&&c.querySelector('a[href="mailto:mila@example.org"]')&&/buurtfeest/.test(c.textContent)&&/zaterdag 14 maart/.test(c.textContent)`, 10000), 'the question lands in Algemeen as a card: name, a mail link, when and the question');
   check(await A.ev(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='vraag'&&n.conv===${alg})`), 'every lid gets a notice');
-  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await A.ev(`document.querySelector('.cvcard.k-vraag').scrollIntoView({block:'center'})`); await sleep(150); await A.shot(`${SHOTS}/vraag-card-${w}.png`) }
+  // W34: the lid answers on the card; the answer shows on the asker's status page.
+  check(await A.until(`return !!document.querySelector('.cvcard.k-vraag [data-vraag-reply]')&&!!document.querySelector('.cvcard.k-vraag [data-vraag-gig]')`), 'W34 the card offers Antwoorden and Maak er een optreden van to a lid');
+  if (SHOTS) for (const dark of [false, true]) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await A.ev(`document.querySelector('.cvcard.k-vraag').scrollIntoView({block:'center'})`); await sleep(150); await A.shot(`${SHOTS}/vraag-card-${w}${dark ? '-dark' : ''}.png`) }
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await A.size(1280, 900);
+  await A.click('.cvcard.k-vraag [data-vraag-reply]');
+  await A.ev(`const f=document.querySelector('.cvcard.k-vraag [data-vraag-replyform]');f.querySelector('textarea').value='Leuk! We bellen je deze week.';f.requestSubmit()`);
+  check(await A.until(`return /We bellen je/.test(document.querySelector('.cvcard.k-vraag [data-vraag-answer]')?.textContent||'')`), 'W34 Antwoorden: the card shows the band\'s answer');
+  await V.send('Page.bringToFront');
+  await V.click('[data-q=again]');
+  check(await V.until(`return document.querySelector('#avState')?.dataset.state==='antwoord'&&/We bellen je/.test(document.getElementById('avAnswerBand')?.textContent||'')`), 'W34 the asker sees the band\'s answer on the status page');
+  await shotsQ('answer');
+  // W34: Maak er een optreden van: a voorstel on the day the lid picks, then the gig's page; the agreement starts with the asker as organiser.
+  await A.send('Page.bringToFront');
+  await A.click('.cvcard.k-vraag [data-vraag-gig]');
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await A.ev(`document.querySelector('.cvcard.k-vraag [data-vraag-gigform]').scrollIntoView({block:'center'})`); await sleep(150); await A.shot(`${SHOTS}/vraag-card-gig-${w}.png`) }
+  await A.size(1280, 900);
+  await A.ev(`const f=document.querySelector('.cvcard.k-vraag [data-vraag-gigform]');f.day.value='2099-06-13';f.start.value='21:00';f.requestSubmit()`);
+  check(await A.until(`return location.pathname.startsWith('/afspraak/')`, 10000), 'W34 Maak er een optreden van opens the new gig');
+  const qGig = +(await A.ev(`return location.pathname.split('/')[2]`));
+  const qEv = await A.ev(req('GET', `/api/planner/events/${qGig}`));
+  check(qEv.j?.kind === 'optreden' && qEv.j?.state === 'voorstel' && qEv.j?.day === '2099-06-13' && qEv.j?.agreement === 'direct', 'W34 the gig is a voorstel on that day with a direct agreement', qEv.j);
+  const qAg = await A.ev(req('GET', `/api/planner/events/${qGig}/agreements`));
+  check(qAg.j?.asked_by === 'Mila Voorbeeld' && qAg.j?.card?.lines?.[0]?.label === 'Mila Voorbeeld', 'W34 the agreement starts with the asker as organiser', qAg.j);
+  const qSaved = await A.ev(req('POST', `/api/planner/events/${qGig}/agreements`, { action: 'save', rev: 0, event_rev: qEv.j.rev, terms: { label: 'Mila Voorbeeld', set_start: '21:00', fee: 25000, included: 'Eigen geluid' } }));
+  const shared = await A.ev(req('POST', `/api/planner/events/${qGig}/agreements`, { action: 'share', rev: qSaved.j?.card?.rev, event_rev: qEv.j.rev }));
+  check(shared.status === 200 && shared.j?.shared, 'the band shares the agreement', shared);
+  await V.send('Page.bringToFront');
+  await V.click('[data-q=again]');
+  check(await V.until(`return document.querySelector('#avState')?.dataset.state==='afspraken'&&!!document.querySelector('.afcard.direct [data-confirm]')&&/250/.test(document.querySelector('.afcard.direct')?.textContent||'')`), 'W34 once shared, the asker sees the agreement on the same status page, with their line to confirm');
+  await shotsQ('card');
+  await V.click('.afcard.direct [data-confirm]');
+  check(await V.until(`return document.querySelector('#avState')?.dataset.state==='rond'`), 'W34 the asker confirms their line: Rond');
+  await A.send('Page.bringToFront');
+  await A.go(`/overleg/${alg}`);
+  check(await A.until(`const c=document.querySelector('.cvcard.k-vraag');return !!c&&c.querySelector('[data-vraag-gigopen]')?.getAttribute('href')==='/afspraak/${qGig}'&&!c.querySelector('[data-vraag-gig]')`, 10000), 'W34 the card now leads to its gig instead of making another');
   await A.click('.cvcard.k-vraag [data-vraag-del]');
   check(await A.until(`return document.querySelector('.cvcard.k-vraag.gone')&&!document.querySelector('a[href="mailto:mila@example.org"]')`), 'Nu weghalen: the card says it is gone');
+  await V.send('Page.bringToFront');
+  await V.click('[data-q=again]');
+  check(await V.until(`return document.querySelector('#avState')?.dataset.state==='weg'&&!localStorage.getItem('akkoord.vraag')`), 'W34 a removed question: the status page says so and forgets the code');
   await A.go('/band/bandpagina');
   await A.until(`return document.getElementById('bpAskBlk')`, 8000);
   if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await A.ev(`scrollTo(0,0);document.getElementById('bPageBox').scrollIntoView({block:'start'})`); await sleep(200); await A.shot(`${SHOTS}/bp-editor-${w}.png`) }
@@ -208,6 +249,19 @@ try {
   check(await V.ev(`return (await fetch(${JSON.stringify(audioSrc)},{headers:{Range:'bytes=0-15'}})).status`) === 206, 'its signed URL answers Range requests');
   const ics = await V.ev(`return await (await fetch('${url}/agenda.ics')).text()`);
   check(/BEGIN:VEVENT/.test(ics) && /20990314/.test(ics) && !/Café De Kroeg|Geheime/.test(ics), 'the public .ics has the date and excludes both private location and note');
+  // W34 (F5): without Vraag het de band and without a mediator, the page says how to reach the band.
+  check(await V.ev(`return !document.getElementById('boeken')`), 'W34 no booking line beside the question form');
+  await A.send('Page.bringToFront');
+  const pg = await A.ev(req('GET', '/api/band/page'));
+  await A.ev(req('PUT', '/api/band/page', { ...pg.j.page, public: { ...pg.j.page.public, ask: false } }));
+  await V.send('Page.bringToFront');
+  await visit(V, url);
+  check(await V.ev(`return !document.getElementById('askForm')&&!!document.querySelector('#boeken #bookLinks')&&!!document.querySelector('#boeken a[href="https://open.spotify.com/artist/abc"]')&&document.getElementById('bookDoor')?.getAttribute('href')?.startsWith('/avond')`), 'W34 Vraag off: the booking line points at the band\'s own links and at bands that take questions');
+  if (SHOTS) for (const w of [390, 1440]) { await V.size(w, w === 390 ? 844 : 1000); await V.ev(`document.getElementById('boeken').scrollIntoView({block:'center'})`); await sleep(150); await V.shot(`${SHOTS}/poster-booking-${w}.png`) }
+  await A.send('Page.bringToFront');
+  await A.ev(req('PUT', '/api/band/page', { ...pg.j.page, public: { ...pg.j.page.public, ask: true } }));
+  await V.send('Page.bringToFront');
+  await visit(V, url);
 
   // ----- a public post (U47): on the page under Berichten, its own page, the feed; never replies or song text -----
   await A.send('Page.bringToFront');

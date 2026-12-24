@@ -28,14 +28,19 @@ import { organiserCard } from './booking.ts';
 import { t as tr } from './i18n.ts';
 import { solve } from './pow.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, labelled, eveningDay, type EveningCard } from './afspraken.ts';
-import { schedule, bandWish } from './avondplan.ts';
+import { schedule, bandWish, prefillFields, type Prefill } from './avondplan.ts';
 import { verb } from './touch.ts';
 import { languageSelect, chooseLanguage } from './language.ts';
 import { drawProgrammeForm, showProgramme } from './programma.ts';
 
 const KEY = 'akkoord.avond';
+// The code of a question asked on a band page (Vraag het de band, W34): kept
+// beside the request code, so asking a band never loses an evening's code.
+const QKEY = 'akkoord.vraag';
 interface Ask { slug: string; name: string; region?: string; genres?: string[]; boekbaar?: boolean }
 interface Form { mediator?: boolean; bands?: Ask[]; musicians?: Ask[]; mail: boolean; bits: number; challenge: string; min_seconds: number; kinds: [string, string][]; present: [string, string][]; regions: { id: string; name: string }[] }
+interface QStatus { band: string; slug?: string; ask?: boolean; name: string; period?: string; body: string; at: number; until: number; answer?: string; answer_at?: number;
+  gig_day?: string; gig_start?: string; gig_state?: string; card?: { card: EveningCard } }
 interface Status { mode?: string; request?: number; requests?: {id:number; day:string; kind:string; start:string; town:string; mode?: string}[]; mail?:boolean; subscription?: string; state: string; kind: string; day: string; start: string; end: string; town: string; place: string; mediator?: string; note?: string; answer?: string; card?: EveningCard }
 
 const CSS = `
@@ -81,6 +86,11 @@ const CSS = `
 .avdoor .btn{min-height:44px;display:inline-flex;align-items:center;gap:6px}
 .avtag{justify-self:start;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--accent-text);color:var(--accent-text)}
 #avDoor select{font-size:16px;min-height:44px;width:100%}
+.avq{margin:0;padding:10px 12px;border-left:3px solid var(--line);white-space:pre-line;overflow-wrap:anywhere}
+.avanswer{white-space:pre-line;overflow-wrap:anywhere}
+.avcontact a{font-weight:700;color:var(--accent-text)}
+.avlinks{margin-top:4px}.avlinks :is(a,button){min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.avplot{overflow-x:auto;margin-top:6px}
 .avdel button.danger{color:light-dark(#a11e18,#ff9789);border-color:currentColor}
 @media(max-width:700px){.avwrap{padding:8px}.avcode{font-size:19px}}
 #vAvond.active{display:block}#avLang{padding-bottom:0;justify-items:end}#avLang .langSel{display:inline-flex;align-items:center;gap:6px;color:var(--mut)}#avLang .langSel .ic{width:16px;height:16px}#avLang select{min-height:44px;font-size:16px}
@@ -90,6 +100,12 @@ function style() { if (styled) return; styled = true; const s = document.createE
 
 const saved = () => { try { return localStorage.getItem(KEY) ?? '' } catch { return '' } };
 const keep = (c: string) => { try { if (c) localStorage.setItem(KEY, c); else localStorage.removeItem(KEY) } catch { /* storage off */ } };
+const savedQ = () => { try { return localStorage.getItem(QKEY) ?? '' } catch { return '' } };
+const keepQ = (c: string) => { try { if (c) localStorage.setItem(QKEY, c); else localStorage.removeItem(QKEY) } catch { /* storage off */ } };
+const isQ = (c: string) => /^vraag-/i.test(c.trim());
+/** "Je vraag aan de band" beside the other code buttons, while this device keeps a question's code. */
+const qButton = () => savedQ() ? `<button type="button" data-q="vraag">${icon('chat')} ${uiText('vraag.open')}</button>` : '';
+function bindQ(root: HTMLElement) { root.querySelector('[data-q=vraag]')?.addEventListener('click', () => void drawQuestion(root, savedQ())) }
 
 let work: Promise<string> | null = null, form: Form | null = null, fetched = 0;
 
@@ -115,6 +131,11 @@ export async function showAvond() {
     history.replaceState(null, '', '/avond');
     await drawStatus($('avWrap'), m[1]); return;
   }
+  if (m && isQ(m[1])) { // a question just asked on a band page, or its code in a link: keep it here, not in the address
+    const sent = location.hash === '#verstuurd';
+    keepQ(m[1]); history.replaceState(null, '', '/avond');
+    await drawQuestion($('avWrap'), m[1], sent); return;
+  }
   if (m) { keep(m[1]); history.replaceState(null, '', '/avond') } // a code in a link: keep it here, not in the address
   const root = $('avWrap');
   const news = new URLSearchParams(location.hash.slice(1)).get('nieuws');
@@ -127,6 +148,7 @@ export async function showAvond() {
   const code = saved();
   if (bandWish(location.search)) { await drawForm(root, code); return }
   if (code) { await drawStatus(root, code); return }
+  if (savedQ()) { await drawQuestion(root, savedQ()); return }
   await drawForm(root);
 }
 
@@ -156,14 +178,15 @@ function bindEntry(root: HTMLElement, code = '') {
 async function drawForm(root: HTMLElement, code = '') {
   const wish=bandWish(location.search);
   root.innerHTML = `<section><p class="small">${uiText('firstguide.loading')}</p></section>`;
-  const r = await api<Form>('GET', '/api/avond/form', undefined, true);
+  // Nieuwe aanvraag under a code starts from the last request (W34): fetched with the form, filled before anyone types.
+  const [r, last] = await Promise.all([api<Form>('GET', '/api/avond/form', undefined, true), code && !wish ? api<Prefill>('POST', '/api/avond/prefill', { code }, true) : Promise.resolve(null)]);
   if (!r.ok) { root.innerHTML = `<section><p>${uiText('common.offline')}</p></section>`; return }
   if (r.j.mediator === false) { drawDoor(root, r.j); return }
   form = r.j; fetched = Date.now();
   work = solve(form.challenge, form.bits);
   const via = new URLSearchParams(location.search).get('via') ?? '';
   const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
-  root.innerHTML = `<div class="avrow"><button type="button" data-q="other">${icon('key')} ${tr('firstday.code')}</button></div>${progEntry()}<section><h2 id="avH">${icon('calendar')} ${uiText('landing.d4Btn')}</h2>
+  root.innerHTML = `<div class="avrow"><button type="button" data-q="other">${icon('key')} ${tr('firstday.code')}</button>${qButton()}</div>${progEntry()}<section><h2 id="avH">${icon('calendar')} ${uiText('landing.d4Btn')}</h2>
     <p>${uiText('uiAgenda.jeVerteltWatJeHebt')}</p>
     ${code ? `<p>${uiText('uiAgenda.dezeAanvraagKomtBijJe')}</p><div class="avrow"><button data-q="back">${uiText('uiAgenda.mijnAanvragen')}</button><button data-q="separate">${uiText('uiAgenda.aparteCodeGebruiken')}</button></div>` : ''}
     <form id="avForm" autocomplete="on">
@@ -202,6 +225,7 @@ async function drawForm(root: HTMLElement, code = '') {
       </fieldset>
       <div class="hp" aria-hidden="true"><label for="avSite">${uiText('uiAgenda.website')}</label><input id="avSite" name="website" tabindex="-1" autocomplete="off"></div>
       <input type="hidden" name="via" value="${esc(via)}">
+      <p class="small" id="avPrefilled" hidden>${uiText('avond.prefilled')}</p>
       <p class="small">${code ? uiText('uiAgenda.bewaarJeBestaandeCode') : uiText('uiAgenda.naHetVersturenKrijgJe')} ${uiText('uiAgenda.daarmeeVolgJeHierJe')}</p>
       <button class="pri" id="avSend">${icon('send')} ${uiText('uiAgenda.aanvraagVersturen')}</button>
       <div id="avMsg" role="alert"></div>
@@ -215,6 +239,25 @@ async function drawForm(root: HTMLElement, code = '') {
   root.querySelector('[data-q=other]')!.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
   $<HTMLFormElement>('avForm').onsubmit = e => { e.preventDefault(); send(root,code) };
   bindDateWords($<HTMLInputElement>('avDay'), $('avDayWords'), $<HTMLInputElement>('avStart'), $<HTMLInputElement>('avEnd'));
+  bindQ(root);
+  if (last?.ok) prefill(last.j);
+}
+
+// Nieuwe aanvraag under a code (W34): the next evening of a season starts
+// from the last one (place, kind, times, what is there, who you are); the
+// date and the wishes are this evening's own and stay empty.
+function prefill(p: Prefill) {
+  const f = $<HTMLFormElement>('avForm');
+  for (const [name, v] of prefillFields(p)) {
+    const els = [...f.querySelectorAll<HTMLInputElement>(`[name="${name}"]`)];
+    for (const el of els) {
+      if (Array.isArray(v)) el.checked = v.includes(el.value);
+      else if (typeof v === 'boolean') el.checked = v;
+      else if (el.type === 'radio') el.checked = el.value === v;
+      else if (v !== '' || name === 'budget') el.value = v;
+    }
+  }
+  $('avPrefilled').hidden = false;
 }
 
 // Without a Bemiddelaar nobody would read a request (E59): the same door
@@ -233,7 +276,7 @@ function drawDoor(root: HTMLElement, f: Form) {
   };
   document.title = `${tr('door.h')} · Akkoord`;
   const list = (h: string, items: Ask[], kind: 'band' | 'musician') => items.length ? `<h3>${tr(h)}</h3><ul class="avdoor" data-kind="${kind}">${items.map(a => row(a, kind)).join('')}</ul>` : '';
-  root.innerHTML = `<div class="avrow"><button type="button" data-q="other">${icon('key')} ${tr('firstday.code')}</button></div>${progEntry()}
+  root.innerHTML = `<div class="avrow"><button type="button" data-q="other">${icon('key')} ${tr('firstday.code')}</button>${qButton()}</div>${progEntry()}
     <section id="avDoor"><h2 id="avH">${icon('users')} ${tr('door.h')}</h2>
     <p>${tr('door.lead')}</p>
     ${bands.length || musicians.length ? `${used.length > 1 ? `<label for="avDoorRegion">${tr('firstsub.region')}</label><select id="avDoorRegion"><option value="">${tr('door.all')}</option>${used.map(r => `<option value="${esc(r)}">${esc(regions.get(r)!)}</option>`).join('')}</select>` : ''}
@@ -243,6 +286,7 @@ function drawDoor(root: HTMLElement, f: Form) {
     <p class="small">${tr('door.agreement')}</p></section>`;
   root.querySelector('[data-q=other]')!.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
   bindEntry(root);
+  bindQ(root);
   const pick = root.querySelector<HTMLSelectElement>('#avDoorRegion');
   if (pick) pick.onchange = () => {
     let shown = 0;
@@ -255,7 +299,13 @@ function drawDoor(root: HTMLElement, f: Form) {
 function otherCode(root: HTMLElement) {
   root.innerHTML = `<section><h2>${icon('key')} ${tr('firstday.code')}</h2><label for="avTyped">${tr('login.code')}</label>
     <input id="avTyped" autocomplete="off" spellcheck="false" style="font-size:16px;min-height:44px"><div class="avrow"><button class="pri" id="avOpen">${tr('set.open')}</button><button id="avBack">${tr('context.back')}</button></div></section>`;
-  $('avOpen').onclick = () => { const c = $<HTMLInputElement>('avTyped').value.trim(); if (c) { if (!/^direct-/i.test(c)) keep(c); drawStatus(root, c) } };
+  $('avOpen').onclick = () => {
+    const c = $<HTMLInputElement>('avTyped').value.trim();
+    if (!c) return;
+    if (isQ(c)) { keepQ(c); void drawQuestion(root, c); return }
+    if (!/^direct-/i.test(c)) keep(c);
+    drawStatus(root, c);
+  };
   $('avBack').onclick = () => drawForm(root);
 }
 
@@ -306,7 +356,7 @@ function drawSent(root: HTMLElement, code: string, pending=false, title=uiText('
 
 const STEPS: [string, string][] = uiTable(() => ([['nieuw', uiText('chart.received')], ['gebeld', 'In behandeling'], ['voorstel', uiText('firstday.proposal')], ['afspraken', uiText('search.events')], ['rond', 'Rond']]));
 
-function claimForm(root:HTMLElement) {
+function claimForm(root:HTMLElement, back=()=>void drawForm(root)) {
   root.innerHTML=`<section><h2>${uiText('uiAgenda.aanvragenOvernemen')}</h2>
     <p>${uiText('uiAgenda.gebruikDeOverdrachtscodeVanHet')}</p>
     <form id="avClaim">
@@ -317,7 +367,7 @@ function claimForm(root:HTMLElement) {
       <div role="alert" id="avMsg"></div>
       <div class="avrow"><button class="pri">${uiText('songKey.use')}</button><button type="button" id="avBack">${uiText('venue.back')}</button></div>
     </form></section>`;
-  $('avBack').onclick=()=>drawForm(root);
+  $('avBack').onclick=back;
   $<HTMLFormElement>('avClaim').onsubmit=async e=>{
     e.preventDefault();
     const f=e.currentTarget as HTMLFormElement, b=f.querySelector('button')!;
@@ -329,13 +379,42 @@ function claimForm(root:HTMLElement) {
   };
 }
 
+const telHref = (s: string) => { const n = s.replace(/[^\d+]/g, ''); return n.length >= 6 ? `tel:${n}` : '' };
+/** An aanspreekpunt "Name · phone": the phone as a link to call. */
+function contactHtml(contact: string) {
+  const [name, phone] = contact.split(' · ');
+  const tel = phone ? telHref(phone) : '';
+  return `<p class="avcontact" data-contact>${uiText('avond.contact')}: ${esc(name)}${phone ? ` · ${tel ? `<a href="${esc(tel)}">${esc(phone)}</a>` : esc(phone)}` : ''}</p>`;
+}
+
+// The organiser's run sheet (O5, W34): each band's own page, the stage plot
+// and input list it ticked for her, and its aanspreekpunt for the day; the
+// mediator who arranged it. Nothing a band did not put there itself.
 function runSheet(c:EveningCard) {
   if(c.cancelled_at) return '';
   const lines=schedule(c);
   return `<section id="avSchedule"><h3>${uiText('firstday.run')}${c.state==='rond'?'':' · voorlopig'}</h3>
     <p>${esc(eveningDay(c.day))} · ${esc(c.start)}–${esc(c.end)} · ${esc([c.place,c.town].filter(Boolean).join(', '))}</p>
-    <ol>${lines.map(l=>`<li><time>${esc(l.time)}</time><div><b>${esc(l.label)}</b>${l.confirmed?'':` ${uiText('uiAgenda.nogTeBevestigen')}`}${l.included?`<p>${esc(l.included)}</p>`:''}</div></li>`).join('')}</ol>
+    <ol>${lines.map(l=>`<li data-line="${l.line}"><time>${esc(l.time)}</time><div><b>${esc(l.label)}</b>${l.confirmed?'':` ${uiText('uiAgenda.nogTeBevestigen')}`}${l.included?`<p>${esc(l.included)}</p>`:''}
+      ${l.contact ? contactHtml(l.contact) : ''}
+      ${l.slug || l.plot ? `<div class="avrow avlinks">${l.slug ? `<a class="btn" href="/p/${esc(l.slug)}" target="_blank" rel="noopener">${icon('users')} ${uiText('avond.bandPage')}</a>` : ''}${l.plot ? `<button type="button" data-plot="${l.line}" aria-expanded="false">${icon('layout')} ${uiText('avond.plot')}</button>` : ''}</div>
+        ${l.plot ? `<div class="avplot" id="avPlot${l.line}" hidden></div>` : ''}` : ''}</div></li>`).join('')}</ol>
+    ${c.mediator ? `<p class="small" id="avMediator">${esc(uiText('avond.mediator', { name: c.mediator }))}</p>` : ''}
     <p class="small">${uiText('uiAgenda.jeCodeWerktTot30')}</p></section>`;
+}
+
+/** Podiumplan en inputlijst on the run sheet: the band's plot, loaded when opened. */
+function bindPlots(root: HTMLElement, key: { code: string; request?: number }) {
+  root.querySelectorAll<HTMLButtonElement>('[data-plot]').forEach(b => b.onclick = async () => {
+    const box = $(`avPlot${b.dataset.plot}`);
+    const open = box.hidden;
+    box.hidden = !open;
+    b.setAttribute('aria-expanded', String(open));
+    if (!open || box.dataset.loaded) return;
+    const r = await api<{ html: string }>('POST', '/api/avond/plot', { ...key, line: +b.dataset.plot! }, true);
+    box.dataset.loaded = r.ok ? '1' : '';
+    box.innerHTML = r.ok ? r.j.html : `<p class="small">${r.status === 404 ? uiText('avond.plotNone') : uiText('common.offline')}</p>`;
+  });
 }
 
 async function drawStatus(root: HTMLElement, code: string, again?: Status, request=0) {
@@ -383,7 +462,8 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
     ${c?runSheet(c):''}${card}${answer ? `<section>${answer}</section>` : ''}
     ${code ? `<section class="avnews">${news}<div id="avMsg" role="alert"></div><div class="avrow">
       <button data-q="again">${uiText('uiAgenda.opnieuwKijken')}</button><button data-q="new">${uiText('uiAgenda.nieuweAanvraag')}</button>
-      <button data-q="other">${tr('firstday.code')}</button>
+      <button data-q="other">${tr('firstday.code')}</button>${qButton()}
+      <button data-q="claim">${uiText('avond.claim')}</button>
       <button data-q="forget">${uiText('uiAgenda.codeVergetenOpDitApparaat')}</button><button data-q="delete">${icon('x')} ${uiText('uiAgenda.aanvraagVerwijderen')}</button></div>
       <details id="avOffer"><summary>${uiText('uiAgenda.aanvragenOverdragen')}</summary>
         <p>${uiText(multiple ? 'copy.passRequests' : 'copy.passRequest', {n: list.length})} ${uiText('uiAgenda.overDeelDeOverdrachtscodeAlleen')}</p>
@@ -399,6 +479,9 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
       <div class="avrow"><button class="danger" data-q="delyes">${icon('x')} ${uiText('uiAgenda.jaVerwijderen')}</button><button data-q="delno">${uiText('uiAgenda.latenStaan')}</button></div></section>` : `<section><p>${uiText('uiAgenda.jeKijktViaEenMaillink')}</p><a href="/avond">${uiText('uiAgenda.verderMetEenCode')}</a></section>`}`;
   if (!code) return;
   if (multiple) $<HTMLSelectElement>('avRequests').onchange=e=>drawStatus(root,code,undefined,+(e.target as HTMLSelectElement).value);
+  bindPlots(root, key);
+  bindQ(root);
+  root.querySelector('[data-q=claim]')!.addEventListener('click', () => claimForm(root, () => void drawStatus(root, code, undefined, s.request)));
   for(const action of ['offer','revoke']){
     root.querySelector<HTMLButtonElement>(`[data-q=${action}]`)!.onclick=async()=>{
       const res=await api<{claim:string}>('POST','/api/avond/offer',{code,revoke:action==='revoke'},true);
@@ -458,6 +541,7 @@ function programmeFoot(root: HTMLElement, el: HTMLElement, code: string, multipl
   const key = { code, request: Number($<HTMLSelectElement>('avRequests')?.value) || undefined };
   el.innerHTML = `<section class="avnews"><div id="avMsg" role="alert"></div><div class="avrow">
       <button data-q="new">${uiText('uiAgenda.nieuweAanvraag')}</button><button data-q="other">${tr('firstday.code')}</button>
+      <button data-q="claim">${uiText('avond.claim')}</button>
       <button data-q="forget">${uiText('uiAgenda.codeVergetenOpDitApparaat')}</button><button data-q="delete">${icon('x')} ${uiText('prog.delete')}</button></div>
       <details id="avOffer"><summary>${uiText('uiAgenda.aanvragenOverdragen')}</summary>
         <p>${uiText(multiple ? 'copy.passRequests' : 'copy.passRequest', {n})} ${uiText('uiAgenda.overDeelDeOverdrachtscodeAlleen')}</p>
@@ -473,6 +557,7 @@ function programmeFoot(root: HTMLElement, el: HTMLElement, code: string, multipl
   };
   el.querySelector('[data-q=new]')!.addEventListener('click', () => drawForm(root, code));
   el.querySelector('[data-q=other]')!.addEventListener('click', () => otherCode(root));
+  el.querySelector('[data-q=claim]')!.addEventListener('click', () => claimForm(root, () => void drawStatus(root, code, undefined, key.request)));
   el.querySelector('[data-q=forget]')!.addEventListener('click', () => { keep(''); drawForm(root) });
   el.querySelector('[data-q=delete]')!.addEventListener('click', () => { const d = $('avDelete'); d.hidden = false; d.scrollIntoView({ block: 'nearest' }); d.querySelector<HTMLButtonElement>('[data-q=delno]')!.focus() });
   el.querySelector('[data-q=delno]')!.addEventListener('click', () => { $('avDelete').hidden = true });
@@ -485,5 +570,74 @@ function programmeFoot(root: HTMLElement, el: HTMLElement, code: string, multipl
     root.innerHTML = `<section><h2 id="avH">${icon('calendar')} ${uiText('prog.word')}</h2><p id="avState" class="avstate" data-state="verwijderd">${uiText('uiAgenda.verwijderd')}</p>
       <p>${uiText('prog.deletedLead')}</p><div class="avrow"><button data-q="new">${uiText('prog.make')}</button></div></section>`;
     root.querySelector('[data-q=new]')!.addEventListener('click', () => drawForm(root));
+  });
+}
+
+// Vraag het de band, the asker's side (W34): what they asked, the band's
+// answer, the gig the band made of it and, once the band shared it, the
+// agreement with their own line to confirm. The code is shown once right
+// after sending and kept in this browser; Vraag verwijderen takes the
+// question and their details away from the band.
+async function drawQuestion(root: HTMLElement, code: string, sent = false, again?: QStatus) {
+  const r = again ? { ok: true, status: 200, j: again } : await api<QStatus>('POST', '/api/avond/vraag', { code }, true);
+  if (r.status === 404) {
+    keepQ('');
+    root.innerHTML = `<section><h2 id="avH">${icon('chat')} ${uiText('vraag.titlePlain')}</h2><p id="avState" class="avstate" data-state="weg">${uiText('vraag.gone')}</p>
+      <div class="avrow"><button data-q="home">${uiText('context.back')}</button></div></section>`;
+    root.querySelector('[data-q=home]')!.addEventListener('click', () => void showAvond());
+    return;
+  }
+  if (!r.ok) { root.innerHTML = `<section><p>${r.status === 429 ? uiText('common.tooMany') : uiText('common.offline')}</p></section>`; return }
+  const q = r.j, card = q.card?.card;
+  document.title = `${uiText('vraag.title', { band: q.band })} · Akkoord`;
+  const day = (ms: number) => eveningDay(new Date(ms).toISOString().slice(0, 10));
+  const gigDay = q.gig_day ? `${eveningDay(q.gig_day)}${q.gig_start ? ' · ' + q.gig_start : ''}` : '';
+  const state = card?.state === 'rond' ? 'rond' : card ? 'afspraken' : q.gig_day ? 'optreden' : q.answer ? 'antwoord' : 'verstuurd';
+  const line = state === 'rond' ? uiText('vraag.rond')
+    : state === 'afspraken' ? uiText('vraag.cardLead')
+    : state === 'optreden' ? (q.gig_state === 'bevestigd' ? uiText('vraag.gigFirm', { band: q.band, day: gigDay }) : uiText('vraag.gigProposal', { band: q.band, day: gigDay }))
+    : state === 'antwoord' ? uiText('vraag.stateAnswer', { band: q.band }) : uiText('vraag.waiting');
+  root.innerHTML = `${sent ? `<section id="avSent"><h2>${icon('check')} ${uiText('vraag.sent')}</h2><p>${uiText('vraag.keep')}</p>
+      <div class="avcode" id="avCode">${esc(code.toUpperCase())}</div>
+      <div class="avrow"><button data-q="copy">${icon('copy')} ${uiText('gigsub.copy')}</button></div>
+      <p class="small">${esc(uiText('vraag.device', { where: location.host + '/avond' }))}</p></section>` : ''}
+    <section><h2 id="avH">${icon('chat')} ${uiText('vraag.title', { band: q.band })}</h2>
+      <p id="avState" class="avstate" data-state="${state}">${esc(line)}</p>
+      <p class="small">${esc(uiText('vraag.asked', { day: day(q.at) }))}${q.period ? ' · ' + esc(q.period) : ''} · ${esc(uiText('vraag.until', { day: day(q.until) }))}</p>
+      <p class="avq" id="avQuestion">${esc(q.body)}</p></section>
+    ${q.answer ? `<section id="avAnswerBand"><h3>${uiText('vraag.answerH', { band: q.band })}</h3><p class="avanswer">${esc(q.answer)}</p>${q.answer_at ? `<p class="small">${esc(day(q.answer_at))}</p>` : ''}</section>` : ''}
+    ${card ? cardHtml(card, { canConfirm: () => true }) : ''}
+    <section class="avnews"><div id="avMsg" role="alert"></div><div class="avrow">
+      <button data-q="again">${uiText('uiAgenda.opnieuwKijken')}</button>
+      ${q.slug ? `<a class="btn" href="/p/${esc(q.slug)}${q.ask ? '#vraag' : ''}" id="avBandPage">${icon('users')} ${q.ask ? uiText('vraag.askAgain') : uiText('vraag.bandPage')}</a>` : ''}
+      <button data-q="other">${tr('firstday.code')}</button>${saved() ? `<button data-q="mine">${uiText('uiAgenda.mijnAanvragen')}</button>` : ''}
+      <button data-q="forget">${uiText('uiAgenda.codeVergetenOpDitApparaat')}</button><button data-q="delete">${icon('x')} ${uiText('vraag.delete')}</button></div></section>
+    <section class="avdel" id="avDelete" hidden aria-labelledby="avDelH"><h3 id="avDelH">${uiText('vraag.deleteH')}</h3><p>${uiText('vraag.deleteWhat')}</p>
+      <div class="avrow"><button class="danger" data-q="delyes">${icon('x')} ${uiText('uiAgenda.jaVerwijderen')}</button><button data-q="delno">${uiText('uiAgenda.latenStaan')}</button></div></section>`;
+  root.querySelector('[data-q=copy]')?.addEventListener('click', async () => toast(await copy(code.toUpperCase()) ? uiText('copy.codeDone') : uiText('copy.codeAbove')));
+  root.querySelector('[data-q=again]')!.addEventListener('click', () => void drawQuestion(root, code));
+  root.querySelector('[data-q=other]')!.addEventListener('click', () => otherCode(root));
+  root.querySelector('[data-q=mine]')?.addEventListener('click', () => void drawStatus(root, saved()));
+  root.querySelector('[data-q=forget]')!.addEventListener('click', () => { keepQ(''); void showAvond() });
+  root.querySelector('[data-confirm]')?.addEventListener('click', async e => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    const x = await api<QStatus>('POST', '/api/avond/vraag', { code, confirm: true, rev: card!.rev }, true);
+    if (x.ok) { mascot('nod'); await drawQuestion(root, code, false, x.j); return }
+    b.disabled = false;
+    $('avMsg').textContent = x.status === 409 ? uiText('uiAgenda.erIsIntussenIetsVeranderd') : uiText('uiAgenda.datLukteNietProbeerHet');
+    mascot('shake');
+    if (x.status === 409) setTimeout(() => void drawQuestion(root, code), 1200);
+  });
+  root.querySelector('[data-q=delete]')!.addEventListener('click', () => { const d = $('avDelete'); d.hidden = false; d.scrollIntoView({ block: 'nearest' }); d.querySelector<HTMLButtonElement>('[data-q=delno]')!.focus() });
+  root.querySelector('[data-q=delno]')!.addEventListener('click', () => { $('avDelete').hidden = true });
+  root.querySelector('[data-q=delyes]')!.addEventListener('click', async () => {
+    const x = await api('POST', '/api/avond/vraag', { code, delete: true }, true);
+    if (!x.ok && x.status !== 404) { $('avMsg').textContent = x.status === 429 ? uiText('common.tooMany') : uiText('uiAgenda.verwijderenLukteNietProbeerHet'); mascot('shake'); return }
+    keepQ('');
+    mascot('nod');
+    root.innerHTML = `<section><h2 id="avH">${icon('chat')} ${uiText('vraag.titlePlain')}</h2><p id="avState" class="avstate" data-state="verwijderd">${uiText('uiAgenda.verwijderd')}</p>
+      <p>${uiText('vraag.deleted')}</p><div class="avrow"><button data-q="home">${uiText('context.back')}</button></div></section>`;
+    root.querySelector('[data-q=home]')!.addEventListener('click', () => void showAvond());
   });
 }
