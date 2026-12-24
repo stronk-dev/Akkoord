@@ -44,7 +44,7 @@ try {
   await L.size(1280, 1000);
   await L.go('/ik/instellingen');
   check(await L.until(`return !!document.getElementById('ntOn')`), 'Instellingen: a "Meldingen op dit apparaat" section');
-  check(await L.ev(`return document.getElementById('ntHead').textContent==='Op dit apparaat'&&document.getElementById('ntHead').closest('[data-group]')?.dataset.group==='meldingen'`), 'the row says so, in the Meldingen group');
+  check(await L.ev(`return document.getElementById('ntHead').textContent==='Op dit apparaat'&&document.getElementById('ntHead').closest('[data-group]')?.dataset.group==='hier'`), 'the row says so, in Dit apparaat → Meldingen op dit apparaat (S97 §4)');
   check(await L.ev(`return document.querySelector('[data-row=notify] .srv').textContent==='Uit'`), 'the row says Uit');
   check(await L.ev(`return !document.getElementById('ntOn').checked && document.getElementById('ntGrid')?.dataset.devoff==='1'`), 'off by default; the grid says this device is off');
   // Wat komt waar: one grid, kinds down, channels across, "Zoals standaard" on top, unfolded.
@@ -110,10 +110,12 @@ try {
   await L.size(390, 844);
   await L.go('/ik/instellingen#meldingen');
   await L.until(`return !!document.getElementById('ntOn')`);
-  check(await L.ev(`return document.getElementById('ntHead').offsetWidth>0&&!document.getElementById('ikJump').offsetWidth&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'`), 'phone: #meldingen opens Dit apparaat at Meldingen');
+  check(await L.until(`return document.getElementById('ntGrid').offsetWidth>0&&!document.getElementById('ikJump').offsetWidth&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='overal'`), 'phone: #meldingen opens Overal at Meldingen (the kinds act on every device)');
   await L.ev(`document.getElementById('ntGrid').scrollIntoView()`);
   check(await L.ev(`const g=document.getElementById('ntGrid').getBoundingClientRect();return g.right<=innerWidth+1&&g.width>300`), 'phone: the grid fits the width');
   if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-grid-390.png`) }
+  await L.go('/ik/instellingen#hier');
+  check(await L.until(`return document.getElementById('ntHead')?.offsetWidth>0&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'`), 'phone: #hier opens Dit apparaat at this browser\'s own switch');
   await L.ev(`const b=document.querySelector('[data-unfold=notify]');if(b.getAttribute('aria-expanded')==='false')b.click();document.getElementById('ntHead').scrollIntoView()`);
   const wide = await L.ev(`return document.documentElement.scrollWidth - innerWidth`);
   check(wide <= 1, 'phone: no sideways scroll', wide);
@@ -137,8 +139,8 @@ try {
   if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-grid-1440.png`) }
   await L.size(1280, 1000);
 
-  // ---------- Ik → Instellingen → Meldingen: the device, removable ----------
-  await L.go('/ik/instellingen#meldingen');
+  // ---------- Ik → Instellingen → Dit apparaat → Meldingen op dit apparaat: the device, removable ----------
+  await L.go('/ik/instellingen#hier');
   await L.until(`return !!document.querySelector('#ntDevices')`);
   await L.click('#ntDevices');
   const dev = await L.until(`const d=document.querySelector('#devices .grant');return d?.offsetWidth&&d.querySelector('[data-current]')&&d.textContent`);

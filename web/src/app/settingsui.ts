@@ -257,7 +257,7 @@ export function settingsCss() {
   #ikGroups #pwForm .field-pair{align-items:end}
   #ikGroups #pwForm input:not([type=checkbox]){min-height:44px}
 }
-@media (max-width:720px){
+@media (max-width:700px){
   .iksetbody{grid-template-columns:minmax(0,1fr)}
   .ikjump{position:static;gap:0}
   .ikjump a{display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:56px;border-bottom:1px solid var(--line);border-radius:0;padding:6px 2px}

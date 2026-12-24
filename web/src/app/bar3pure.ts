@@ -1,10 +1,11 @@
 // The phone bar's third slot follows the person (E51, UX §3): a lid or
-// invaller gets Oefenen, the band's own loop (practise, takes), unless they
-// mostly open the Scene. The app derives this from the days each was opened
-// in the last four weeks; a choice the person made always wins, and
-// "Automatisch" hands it back to the derivation. Days are counted, not
-// visits, so one long evening in the café weighs as much as one practice day.
-// Today's opens never count: the bar does not move while someone uses it.
+// invaller gets Oefenen, the band's own loop (practise, takes). A choice the
+// person made always wins. "Automatisch" never moves the slot by itself (S97
+// §3, the band leader's decision V1 of 23 Dec 2026: nothing moves under the
+// thumb); it keeps what the bar showed and, when the person mostly opens the
+// Scene, Meer suggests the swap (suggest). The derivation counts the days each
+// was opened in the last four weeks, not visits, so one long evening in the
+// café weighs as much as one practice day. Today's opens never count.
 
 export type Slot = 'scene' | 'oefenen';
 export type Days = { scene?: string[]; oefenen?: string[] };
@@ -31,9 +32,18 @@ export function derive(days: Days | undefined, today: Date): Slot {
   return s >= MIN_SCENE_DAYS && s >= 2 * o ? 'scene' : 'oefenen';
 }
 
-/** The slot: the person's own choice, else derived. */
-export function slot(choice: string | undefined, days: Days | undefined, today: Date): Slot {
-  return choice === 'scene' || choice === 'oefenen' ? choice : derive(days, today);
+const isSlot = (s: string | undefined): s is Slot => s === 'scene' || s === 'oefenen';
+/** The slot: the person's own choice, else what the bar showed (Automatisch never moves it), else Oefenen. */
+export function slot(choice: string | undefined, shown: string | undefined): Slot {
+  return isSlot(choice) ? choice : isSlot(shown) ? shown : 'oefenen';
+}
+
+/** Automatisch's suggestion for Meer: the derived slot when it differs from the one in the bar, else null.
+ *  A choice the person made is never second-guessed. */
+export function suggest(choice: string | undefined, shown: Slot, days: Days | undefined, today: Date): Slot | null {
+  if (isSlot(choice)) return null;
+  const d = derive(days, today);
+  return d === shown ? null : d;
 }
 
 /** Record that `kind` was opened today. Returns the new days, or null when today was already recorded (nothing to save). Old days drop out. */

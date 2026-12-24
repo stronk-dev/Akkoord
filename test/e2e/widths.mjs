@@ -1,0 +1,65 @@
+// Browser guard for the one breakpoint set (S97 §5, the band leader's decision
+// V3 of 23 Dec 2026, web/src/app/widths.ts). Anna founds a band and runs the
+// server. At each width around the three switches (700/701, 1099/1100,
+// 1279/1280) the navigation shows one model, never two:
+//   - ≤ 700 the bottom bar, Ik's section list, Instellingen's phone tabs
+//     (two columns, the groups whole) and Beheer's select;
+//   - ≥ 701 the rail, Ik's desk tabs, Instellingen's four tabs in a row with a
+//     jump list, Beheer's tabs; at 701 and 720 too (the old 720 seam);
+//   - the inspector covers the page up to 1279 and docks beside it from 1280.
+// The node test widths.test.ts guards the source; this one guards the result.
+// usage: node test/e2e/widths.mjs <baseURL> <newBand> <bin> <db>   (see runner.mjs)
+import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, NEW, BIN, DB] = process.argv.slice(2);
+const SHOTS = process.env.E2E_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
+const cli = (...a) => execFileSync(BIN, ['admin', ...a, '-data', DB], { encoding: 'utf8' }).trim();
+
+try {
+  const A = await newPage(BASE);
+  await A.join(NEW, 'Anna');
+  const me = await A.ev(`return (await (await fetch('/api/me')).json())`);
+  cli('grant', '-account', String(me.account));
+  const shown = sel => `const e=document.querySelector(${JSON.stringify(sel)});return !!e&&e.getClientRects().length>0&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'`;
+  for (const w of [390, 700, 701, 720, 1024, 1099, 1100, 1279, 1280, 1440]) {
+    const phone = w <= 700;
+    await A.size(w, 900);
+    sql(`UPDATE sessions SET auth_at = unixepoch()`); // Beheer asks a fresh sign-in
+    // The bar or the rail.
+    await A.go('/liedjes');
+    await A.until(`return document.getElementById('vSongs').classList.contains('active')`);
+    check(await A.ev(`return getComputedStyle(document.querySelector('nav.rail')).flexDirection`) === (phone ? 'row' : 'column'), `${w}: the ${phone ? 'bottom bar' : 'rail'}`);
+    // Ik: the section list or the desk tabs, never both.
+    await A.go('/ik');
+    await A.until(`return document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikOverview .tkop')`);
+    await sleep(300);
+    const ik = await A.ev(`return {tabs:(${'()=>{' + shown('#ikTabs') + '}'})(),list:!!document.getElementById('ikSecs')&&document.getElementById('ikSecs').getClientRects().length>0}`);
+    check(ik.tabs === !phone && ik.list === phone, `${w}: Ik shows ${phone ? 'the section list' : 'the desk tabs'} only`, ik);
+    // Instellingen: the same model as Ik at every width (the 701–720 seam is gone).
+    await A.go('/ik/instellingen#overal');
+    await A.until(`return document.querySelectorAll('#ikSetTabs a').length>0`);
+    await sleep(200);
+    const set = await A.ev(`const t=document.getElementById('ikSetTabs');return {cols:getComputedStyle(t).gridTemplateColumns.split(' ').length,jump:(()=>{const j=document.getElementById('ikJump');return !!j&&j.getClientRects().length>0&&getComputedStyle(j).display!=='none'})()}`);
+    check(set.cols === (phone ? 2 : 4) && set.jump === (!phone && w >= 701), `${w}: Instellingen ${phone ? 'as the phone tabs' : 'as four tabs in a row with the jump list'}`, set);
+    // Beheer: the select or the tabs.
+    await A.go('/beheer');
+    await A.until(`return !!document.querySelector('.admtabs,.admSelect')`, 8000);
+    const adm = await A.ev(`return {tabs:(()=>{${shown('.admtabs')}})(),select:(()=>{${shown('.admSelect')}})()}`);
+    check(adm.tabs === !phone && adm.select === phone, `${w}: Beheer shows ${phone ? 'the select' : 'the tabs'} only`, adm);
+    // The inspector: covering up to 1279, docked from 1280 (the bell opens it).
+    if (!phone) {
+      await A.go('/liedjes');
+      await A.until(`return document.getElementById('vSongs').classList.contains('active')`);
+      await A.click('#noticeBtn');
+      await A.until(`return !document.getElementById('insp').hidden`);
+      const pos = await A.ev(`return getComputedStyle(document.getElementById('insp')).position`);
+      check((pos === 'fixed') === (w < 1280), `${w}: the inspector ${w < 1280 ? 'covers the page' : 'docks beside it'}`, pos);
+      await A.ev(`document.getElementById('inspX')?.click()`);
+    }
+    if (SHOTS && [701, 1099, 1100, 1280].includes(w)) { await A.go('/ik/instellingen#overal'); await sleep(400); await A.shot(`${SHOTS}/widths-instellingen-${w}.png`) }
+  }
+} catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
+finish();

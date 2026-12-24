@@ -3,6 +3,7 @@
 // live summary, and a section opens with a back row. From 701 px the tabs stay
 // and both are hidden (app.html, `.seclist`, `.secback`). Rows carry the tab's
 // data-tab, so a tap on either finds the same section. Pure builders.
+import { PHONE } from './widths.ts';
 import { icon } from './icons.ts';
 
 export interface SecRow { tab: string; href: string; icon: string; name: string; sum?: string }
@@ -29,4 +30,4 @@ export function setSums(root: ParentNode, sums: Record<string, string | undefine
 }
 
 /** The width at which the lists replace the tabs (app.html uses the same). */
-export const secPhone = () => matchMedia('(max-width:700px)').matches;
+export const secPhone = () => matchMedia(PHONE).matches;
