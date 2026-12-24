@@ -139,7 +139,7 @@ function drawAfspraken(body: HTMLElement, a: About) {
   body.innerHTML = `<section id="ovPromises"><h2>${icon('check')} ${labelText('invite.age16Terms')}</h2>
       <ul class="ovpromises">
         ${promise(uiText('uiLanding.geenAdvertenties'), uiText('uiLanding.nuNietEnLaterNiet'))}
-        ${promise(uiText('uiLanding.geenTracking'), uiText('uiLanding.weVolgenNietWatJe'))}
+        ${promise(uiText('uiLanding.geenTracking'), uiText('uiLanding.weVolgenNietWatJe', { cookies: `<a href="/cookies" data-cookies-link>${uiText('common.cookies')}</a>` }))}
         ${promise(uiText('uiLanding.geenAITraining'), uiText('uiLanding.weTrainenGeenAIOp'))}
         ${promise(uiText('uiLanding.tekstenZijnNooitOpenbaar'), uiText('uiLanding.alleenJeBandZietZe'))}
         ${promise(uiText('landing.prAge') + '.', `${uiText('uiLanding.akkoordIsVoorMensenVan')} ${uiText('uiLanding.leerlingenOnder16KrijgenNooit')}`)}

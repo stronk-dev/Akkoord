@@ -883,7 +883,7 @@ function afspraken() {
   <div class="prom">
     ${pr('lock', t('landing.afH'), t('landing.afLead'))}
     ${pr('off', t('landing.promiseAds'), t('landing.prAdsS'))}
-    ${pr('eye', t('landing.promiseTracking'), t('landing.prTrackS'))}
+    ${pr('eye', t('landing.promiseTracking'), t('landing.prTrackS', { cookies: `<a href="/cookies">${t('common.cookies')}</a>` }))}
     ${pr('x', t('landing.promiseAi'), t('landing.prAiS'))}
     ${pr('bell', t('landing.prOff'), t('landing.prOffS'))}
     ${pr('download', t('landing.prMine'), t('landing.prMineS'))}
