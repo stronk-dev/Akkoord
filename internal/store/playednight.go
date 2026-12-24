@@ -37,15 +37,18 @@ type nightEvent struct {
 // an event's entry.
 var nightMu sync.Mutex
 
-// bandNightRec: a recording of this night that the whole band sees.
-// A shared session without an explicit appointment must identify exactly
-// one calendar entry in its day part (or whole day when part is unknown).
+// bandNightRec: a recording of this night that the whole band sees: one
+// whose home night is the afspraak's (S96: also a losse opname added to it,
+// never one taken loose with Loshalen). A recording without a night yet (an
+// older writer) without an explicit appointment must identify exactly one
+// calendar entry in its day part (or whole day when part is unknown).
 // Loose recordings and song tracks (kind != 'session', migration 0040) are no night's.
 const bandNightRec = `r.workspace_id = e.workspace_id AND r.parent_id IS NULL AND r.state != 'uploading' AND r.visibility = 'band' AND r.kind = 'session'
-	AND (r.event_id = e.id OR (r.event_id IS NULL AND r.day = e.day
+	AND CASE WHEN r.night_id IS NOT NULL THEN EXISTS (SELECT 1 FROM nights g WHERE g.id = ` + recHomeSQL + ` AND g.event_id = e.id)
+	ELSE (r.event_id = e.id OR (r.event_id IS NULL AND r.day = e.day
 		AND (r.part = e.part OR coalesce(r.part,'') = '')
 		AND NOT EXISTS (SELECT 1 FROM events o WHERE o.workspace_id = e.workspace_id AND o.day = e.day
-			AND o.id != e.id AND (coalesce(r.part,'') = '' OR o.part = r.part))))`
+			AND o.id != e.id AND (coalesce(r.part,'') = '' OR o.part = r.part)))) END`
 
 // syncNights brings the entries of the band's events (or only event `only`)
 // in line with their recordings and returns each event's derived songs.
@@ -376,6 +379,9 @@ func (s *Store) reconcile(ctx context.Context, ws int64, e nightEvent, derived [
 			return nil, err
 		}
 		id, _ = res.LastInsertId()
+		if err := syncNights(ctx, tx, ws, 0, nightPlayed.name); err != nil {
+			return nil, err
+		}
 	case len(items) == 0:
 		if _, err := tx.ExecContext(ctx, `DELETE FROM played WHERE id = ?`, id); err != nil {
 			return nil, err

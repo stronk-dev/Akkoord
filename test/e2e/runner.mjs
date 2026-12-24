@@ -210,6 +210,7 @@ const JOBS = {
   partijen:       { est: 17, server: ['-fake-parts', '-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Oefenruimte'), c.direct(1), c.newBand('Andere band')] },
   playerfull:     { est: 15,  setup: c => [c.newBand('Luisterclub')] },
   nightpage:      { est: 40,  setup: c => [c.newBand('Nachtband'), c.direct(1)] },
+  nightlos:       { est: 30,  setup: c => [c.newBand('Losband'), c.direct(1), c.db] },
   signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },
   // The landing page (J63): a band to seed a public gig, the admin CLI for Band aanvragen and the operator's name.
   landing:        { est: 30,  setup: c => [c.newBand('De Wolven'), c.bin, c.db] },

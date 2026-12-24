@@ -115,7 +115,9 @@ interface Short { id: number; duration: number; cuts?: Span[]; type: string; siz
 interface Job extends Work { recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'rlow' | 'short' | 'chapter' | 'publish' | 'parts' | 'align' | 'align-vocal'; error?: string }
 export interface Rec {
   channels?:number; continuation_of?:number;
-  id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;
+  id: number; name: string; day: string; part: string; event?: number; event_kind?: string;
+  /** The home night (S96): the evening whose page shows it, also a losse opname added to an afspraak. */
+  night?: number; setlist?: number; own_setlist?: number; setlist_name?: string;
   uploader: number; uploaded_by: string; ext: string; type: string; size: number; received: number; state: State; duration: number;
   chapters: RChapter[]; skips: Span[]; peaks?: number[]; rev: number; created_at: number; updated_at: number; short?: Short | null;
   visibility: 'private' | 'band'; helpers: number[]; unread?: boolean; shared_at?: number;
@@ -163,6 +165,8 @@ const KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiOpnam
 let list: Rec[] = [], listAt = 0;
 // The tour's examples ended (tourmock.ts): read the list from the server again.
 addEventListener('akkoord-tour-cleared', () => { listAt = 0 });
+// A night was put on an afspraak or taken loose (afspraaklos.ts): the recordings' home nights changed.
+addEventListener('akkoord-nights-changed', () => { listAt = 0 });
 let cur: Rec | null = null;
 let songs: SongInfo[] = [];
 let sets: SetInfo[] = [];
@@ -2457,10 +2461,14 @@ function shuttleKey(k: 'j' | 'k' | 'l') {
 
 // ---------- hooks for other views ----------
 /** Planner day inspector: this day's recordings and a way to add one. */
-export async function dayRecordings(el: HTMLElement, day: string, event?: number) {
+export async function dayRecordings(el: HTMLElement, day: string, event?: number, night?: number) {
   if (!app.me) return;
-  const l = (await listCached()).filter(r => (event ? r.event === event : r.day === day) && !isLoose(r)); // loose recordings are no night's
-  if (event && !l.length) { el.hidden = true; return }
+  // On an evening's page (an afspraak, or a losse opname's /afspraak/los/{night}) its recordings are those of its
+  // night (S96), the losse opnames added to it included; in the Planner's day, the day's.
+  const mine = (r: Rec) => night ? r.night === night || (!!event && r.event === event) : event ? r.event === event : r.day === day;
+  const page = !!(event || night);
+  const l = (await listCached()).filter(r => mine(r) && !isLoose(r)); // loose recordings are no night's
+  if (page && !l.length) { el.hidden = true; return }
   if (!el.isConnected) return;
   // One row per sessie (its takes together), then the other recordings of the day. On the evening's own
   // page (event) the row is a heading: the page is the night (I09), its takes are links.
@@ -2470,13 +2478,13 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
     if (seen.has(r.batch)) continue;
     seen.add(r.batch);
     const ts = l.filter(x => x.batch === r.batch), nw = ts.some(x => x.unread);
-    rows.push(`<${event ? 'div' : 'a'} class="rday${nw ? ' new' : ''}"${event ? '' : ` href="${esc(sessieHref(r))}"`}><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `${uiText('uiOpnames.gepubliceerdDoor2')} ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></${event ? 'div' : 'a'}>
+    rows.push(`<${page ? 'div' : 'a'} class="rday${nw ? ' new' : ''}"${page ? '' : ` href="${esc(sessieHref(r))}"`}><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `${uiText('uiOpnames.gepubliceerdDoor2')} ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></${page ? 'div' : 'a'}>
       <ul class="rdaytakes">${ts.map(t => `<li><a href="/opnames/${t.id}">${nameHtml(nameOf(t))}</a>${pillsOf(t, ['sessie', 'event', 'uploader'])}</li>`).join('')}</ul>`);
   }
   // On an evening's page (Erna), its whole recording first (J69): what it is, how far it is cut, and Opdelen or Bewerken one tap away
   // for its uploader and helpers. The Planner's day keeps its plain links.
   const me = app.me?.id ?? 0;
-  const whole = event ? l.filter(r => !r.take && r.kind !== 'stem' && !r.song && r.state !== 'uploading') : [];
+  const whole = page ? l.filter(r => !r.take && r.kind !== 'stem' && !r.song && r.state !== 'uploading') : [];
   const wholeRows = whole.map(r => {
     const n = r.chapters?.length ?? 0, edit = isMine(r) || (r.helpers ?? []).includes(me);
     return `<div class="rday rwhole" data-whole="${r.id}"><a href="/opnames/${r.id}"><b>${icon('wave')} ${uiText('uiOpnames.heleOpname3')} ${esc(r.name || uiText('firstcard.recording'))}${r.unread ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b>
@@ -2486,7 +2494,7 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
   const rest = l.filter(r => !(r.take && r.batch) && !whole.includes(r));
   el.innerHTML = `<h3>${icon('wave')} ${uiText('rail.opnames')}</h3>
     ${wholeRows.join('')}${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `${uiText('uiOpnames.gedeeldDoor')} ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
-    ${event ? '' : `<a class="rday add" href="/opnames?dag=${day}" data-tip="${uiAttribute('uiOpnames.toevoegenInOpnamesMetDeze')}">${icon('upload')} ${uiText('firstbook.add')}</a>`}`;
+    ${page ? '' : `<a class="rday add" href="/opnames?dag=${day}" data-tip="${uiAttribute('uiOpnames.toevoegenInOpnamesMetDeze')}">${icon('upload')} ${uiText('firstbook.add')}</a>`}`;
   return new Set(l.flatMap(r => r.take && r.song ? [r.song] : []));
 }
 

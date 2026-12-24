@@ -9,8 +9,9 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// nightIndex is the member's session history. /api/sessies is the older
-// recording batch API and still has its original audience.
+// nightIndex is the member's history of evenings (Agenda → Geweest), at
+// GET /api/nights and its alias GET /api/sessions. /api/sessies is the
+// older recording batch API and still has its original audience.
 func (s *server) nightIndex(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	if !store.Full(m.Tier) {
@@ -43,6 +44,16 @@ func (s *server) nightIndex(w http.ResponseWriter, r *http.Request) {
 			*param.value = n
 		}
 	}
+	// night: one evening by its night id (the loose afspraak page's Afronden).
+	if raw := p.Get("night"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			writeErr(w, http.StatusBadRequest, "bad night")
+			return
+		}
+		q.Night, q.NightID = true, id
+	}
+	q.Archived = p.Get("archived") == "1"
 	// key: one night only (the session page's Afronden checklist).
 	if k := p.Get("key"); k != "" {
 		n, ok := store.ParseNight(k)
@@ -58,6 +69,12 @@ func (s *server) nightIndex(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "search term too long")
 			return
 		}
+	}
+	// Rows an older writer left without a night get theirs: every evening
+	// is listed by its night id.
+	if err := s.st.SyncNights(r.Context(), m.Workspace.ID, m.ID); err != nil {
+		serverErr(w, err)
+		return
 	}
 	out, err := s.st.NightIndex(r.Context(), m, q)
 	if err != nil {

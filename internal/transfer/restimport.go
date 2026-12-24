@@ -107,7 +107,8 @@ func restGraph(m manifest) (store.ImportRest, error) {
 	}
 	for _, n := range m.Nights {
 		g.Nights = append(g.Nights, store.ImportNight{Day: n.Day, Part: n.Part, Event: n.Event, AanhangBy: n.AanhangBy, AanhangAt: n.AanhangAt, Cover: n.Cover,
-			CoverBy: n.CoverBy, CoverAt: n.CoverAt, ArchivedBy: n.ArchivedBy, ArchivedAt: n.ArchivedAt, Aanhang: n.Aanhang, Archived: n.Archived})
+			CoverBy: n.CoverBy, CoverAt: n.CoverAt, ArchivedBy: n.ArchivedBy, ArchivedAt: n.ArchivedAt, Aanhang: n.Aanhang, Archived: n.Archived,
+			Loose: n.Loose, Merged: n.Merged})
 	}
 	for _, s := range m.Shares {
 		d := s.Detail

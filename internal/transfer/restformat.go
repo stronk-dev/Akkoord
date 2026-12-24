@@ -227,7 +227,11 @@ type rating struct {
 	At        int64  `json:"at"`
 }
 
-// A night's settings: the aanhang tick, the cover photo and the archive mark.
+// A night's settings: the aanhang tick, the cover photo and the archive
+// mark. Loose marks a losse opname (a night without an afspraak) that has
+// content; Merged is the afspraak it was added to (Bij een afspraak zetten,
+// S96). A bundle without any Loose entry comes from before nights, and its
+// loose nights are grouped as the nights migration grouped them.
 type night struct {
 	Day        string `json:"day"`
 	Part       string `json:"part,omitempty"`
@@ -241,6 +245,8 @@ type night struct {
 	Archived   bool   `json:"archived,omitempty"`
 	ArchivedBy int64  `json:"archived_by,omitempty"`
 	ArchivedAt int64  `json:"archived_at,omitempty"`
+	Loose      bool   `json:"loose,omitempty"`
+	Merged     int64  `json:"merged,omitempty"`
 }
 
 // What was shared, never the token: a lid shares it again on the target.
