@@ -197,6 +197,8 @@ test('the personal tabs, account settings and Spotify request use their glossary
     Muzikantkaart: ['ik.tabCard', 'firstday.musician'],
     'Mijn opnames': ['ov.own'],
     'Grepen en akkoorden': ['set.gMuziek'],
+    'Ik als muzikant': ['set.tabMusician'],
+    'Account en veiligheid': ['set.tabSecurity'],
     'Luisteren en diensten': ['set.gLuisteren'],
     Ingrijpend: ['set.gIngrijpend'],
     'Een plek voor Spotify vragen': ['slot.title'],

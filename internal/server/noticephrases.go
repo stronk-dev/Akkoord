@@ -21,8 +21,6 @@ var noticePhrases = map[string][4]string{
 	"avond":   {"avond", "evening", "abends", "soir"},
 	"mention": {"%s noemde je%s", "%s mentioned you%s", "%s hat dich%s erwähnt", "%s t’a mentionné%s"},
 	"reply":   {"%s antwoordde je%s", "%s replied to you%s", "%s hat dir%s geantwortet", "%s t’a répondu%s"},
-	"comment": {"%s reageerde op %s die je volgt", "%s replied to %s that you follow", "%s hat auf %s geantwortet, dem du folgst", "%s a répondu à %s que tu suis"},
-	"aTake":   {"een take", "a take", "einen Take", "une prise"},
 	"first": {
 		"%s plaatste een eerste bericht in %s.",
 		"%s posted for the first time in %s.",
@@ -180,8 +178,6 @@ var noticePhrases = map[string][4]string{
 	},
 	"forGig":       {" voor het optreden van %s", " for the gig on %s", " für den Auftritt am %s", " pour le concert du %s"},
 	"question":     {"Een vraag via jullie bandpagina", "A question from your band page", "Eine Frage über eure Bandseite", "Une question via la page de votre groupe"},
-	"lesinbox":     {"Nieuwe opname via je lesbrief", "A new take through your lesson sheet", "Eine neue Aufnahme über dein Unterrichtsblatt", "Un nouvel enregistrement via ta fiche de cours"},
-	"lesinboxFull": {"Je lesbrief is vol: leerlingen kunnen even niets meer sturen", "Your lesson sheet is full: pupils cannot send takes for now", "Dein Unterrichtsblatt ist voll: Schüler können gerade nichts mehr schicken", "Ta fiche de cours est pleine : les élèves ne peuvent plus rien envoyer pour l’instant"},
 	"cardQuestion": {"Een vraag via je muzikantenpagina", "A question from your musician page", "Eine Frage über deine Musikerseite", "Une question via ta page de musicien"},
 	// Mediation (mediation.go): the day only, never the organiser, the place or a reason.
 	"mediation": {"Bemiddeling", "Booking", "Vermittlung", "Programmation"},

@@ -545,8 +545,7 @@ func (s *server) mediatorOnly(h http.HandlerFunc) http.Handler {
 			return
 		}
 		m, err := s.st.SessionMember(r.Context(), c.Value)
-		// A mediator in no band (W27) passes too: auth lets the role's routes through (tiers.go bandlessGate).
-		if (err != nil && !errors.Is(err, store.ErrNoMembership)) || !s.st.IsMediator(r.Context(), m.Account) {
+		if err != nil || !s.st.IsMediator(r.Context(), m.Account) {
 			http.NotFound(w, r)
 			return
 		}
@@ -562,7 +561,7 @@ func (s *server) mediatorPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := s.st.SessionMember(r.Context(), c.Value)
-	if (err != nil && !errors.Is(err, store.ErrNoMembership)) || !s.st.IsMediator(r.Context(), m.Account) {
+	if err != nil || !s.st.IsMediator(r.Context(), m.Account) {
 		http.NotFound(w, r)
 		return
 	}

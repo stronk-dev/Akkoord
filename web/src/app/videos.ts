@@ -149,7 +149,6 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
       input.value='';
     };
     const list=root.querySelector<HTMLElement>('.vlist')!;
-    let wire=()=>{};
     videoMenu(list);
     const draw=()=>{
       const rows=lib.items.filter(x=>(x.name+' '+x.uploaded_by).toLocaleLowerCase().includes(query.toLocaleLowerCase().trim()));
@@ -162,7 +161,6 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
         const it=rows.find(x=>x.id===Number(el.dataset.videoId));
         if (it) bindArchive(el.querySelector<HTMLElement>('.vactions')!,it,srcOf(it.src.s),refresh);
       }
-      wire();
     };
     const index=requested?lib.items.findIndex(it=>it.id===requested):-1;
     if(index>=0)page=Math.floor(index/12)+1;
@@ -174,7 +172,7 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
     }
     const search=root.querySelector<HTMLInputElement>('[type=search]');
     if(search) search.oninput=()=>{query=search.value;page=1;draw()};
-    const click=async(e:MouseEvent)=>{
+    root.onclick=async e=>{
       const b=(e.target as HTMLElement).closest<HTMLElement>('[data-video-action]');
       if(!b || who!==owner()) return;
       const a=b.dataset.videoAction!;
@@ -183,9 +181,6 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
       const it=lib.items.find(x=>x.id===Number(b.closest<HTMLElement>('[data-video-id]')?.dataset.videoId));
       if(it) await act(it,a,lib.card);
     };
-    // Delegated only while there is something to act on: an empty list is text, not a control (W27, affordance).
-    wire=()=>{root.onclick=root.querySelector('[data-video-action]')?click:null};
-    wire();
     if (lib.items.some(x=>x.state==='processing')) setTimeout(()=>{
       if(n===seq && mounts.get(root)===load && root.isConnected && root.getClientRects().length) void load();
     },2500);

@@ -118,7 +118,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
   `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`,
-  `lid-woord-opmerking`, `leider-opmerking-in-tekst`
+  `lid-woord-opmerking`
 - **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
@@ -138,12 +138,12 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`
-- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`, `lid-take-openen`,
+- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`,
   `lid-new-take`, `lid-nieuwe-takes`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
   `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`,
   `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`, `lid-upload`,
-  `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`, `lid-band-videos`, `lid-losse-opname-koppelen`
+  `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`, `lid-band-videos`
 
 **Flows.** *Actief lid* 2 (songs, recordings), *Invaller* 2–3 (the
 briefing, the leerlijst, the gig), *De regelaar* 2 (the first songs);
@@ -368,7 +368,7 @@ publicly*, *Muzikant in meerdere bands* 1–2, *Vertrekkend lid* 2,
 
 - **6.1 Aanvragen** · `org-request`, `org-geen-bemiddelaar`, `org-status`, `org-next`, `org-transfer`, `org-delete`
 - **6.2 Bemiddelen** · `med-queue`, `med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`,
-  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`, `bem-band-gevraagd`, `bem-zonder-band`
+  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`, `bem-band-gevraagd`
 - **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`, `bem-regel-bevestigen`
 - **6.4 Een ruimte delen** · `ruimte-first`, `ruimte-often`
 - **6.5 De ruimte vragen** · `zaal-first`
@@ -569,7 +569,7 @@ removed is skipped, never pointed at the wrong control.
   `lid-offline`, `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-refused`,
   `lid-spotify-whole`, `lid-spotify-device`, `lid-spotify-playlist`, `taal-often`, `taal-en-recordings`,
   `taal-de-unread`
-- **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`, `lid-mail-meldingen`
+- **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
 - **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
 - **8.6 Hulp** · `later-hulp`, `lid-news`, `lid-report`, `lid-rondleiding`, `inv-rondleiding`, `stil-hoognodige`
 
@@ -2635,15 +2635,6 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   `track:t{id}` / `track:g{group}`). Without a pick the **Origineel** starts,
   else the first link, else the first track. The sheet follows the track's
   clock like any source.
-- **Takes beside the sheet** (G25 B3). The play-along dock has *Takes ▾*
-  beside its source chip for a song with takes: it opens the picker on the
-  song's takes, newest first, each with how many remarks it has (only those
-  the member may read). Picking one loads it in the dock with its lane and the
-  composer under the waveform, the same as on the take page (a click is a
-  moment, a drag or Van/Tot a stretch, a tap on a stretch repeats it), so a
-  remark is two taps while playing along. *Naar de take* opens the take page for
-  rating, A/B, Knip and the whole list. In Opnames a take row opens the take;
-  its play button only plays, and the row shows its remarks too.
 - **Practising.** *A guitarist at home, instrument on the lap, phone on the
   stand, wants the bridge again until it sits: hands stay on the instrument,
   so one coarse tap or a foot, never a drag* (K77). **Herhaal sectie** is one
@@ -8662,8 +8653,7 @@ page behind it, Back lands in Komend (a past date: Geweest), not the month.
 
 **Entries.** The day sheet's *Afspraak openen* and the event's permalink;
 Vandaag's *Straks* and the day ribbon (`commitmentPath`), also Ik → Agenda; a
-notice about a gig's set, who plays or a shared evening (a moved date and a
-*Herinner* land on Kom je? in the day sheet instead, A1 2C); a thread's
+notice about an event and a *Herinner* reminder (`noticePath`); a thread's
 "Repetitie do 12 dec" anchor. Aanhang opening a page link lands in the band's
 Agenda. `/repetitie/{id}` keeps opening the session plan until step 5.
 
@@ -8912,7 +8902,7 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 
 **Where things are**
 
-- *Agenda → Geweest* (`/agenda/geweest`, a tab next to Komend and Maand at every width; `/sessies` and `/opnames?tab=momenten` land here): every past evening newest first, under a month heading, in the Sessies timeline row (faces of who said *kan*, songs played as chips, a small wave when recorded). Each row says what was captured: "2 liedjes gespeeld · 1 opname · 3 foto’s · Kosten verrekend", or *Niets vastgelegd*. Every evening is a normal row, also one without a recording, and opens its date page (K47) on *Erna*. A recording without an appointment is a *Losse opname* row with *Afspraak van maken*; it opens its own page, `/afspraak/los/{night}` (S96 B4): the afspraak page with only *Erna* (the avondstrook, its takes, foto's and kladblok), headed *Losse opname* and named like a loose evening (*Avond do 17 dec*), with *Bij een afspraak zetten* (a sheet of that day's afspraken; a lid or invaller) and *Afspraak van maken*. After *Bij een afspraak zetten* the afspraak's *Erna* says *Ook van deze avond: 1 opname van Bas* with *Loshalen*, which makes it a losse opname again (both with Ongedaan maken). A losse opname on a day with one afspraak joins it by itself (leader 23 Dec 2026). Archived evenings leave the timeline; *Gearchiveerd (n)* lists them with who archived them and *Terughalen* (a lid). Search and Filters (liedje, plek, wie zei kan) work there. No *Open punten* filter and no labels of what is left to do per evening (leader 22 Dec 2026, with C16): a row shows only the facts and the date's own state (Voorstel, Optie, Geschrapt). *Avond vastleggen* sits on top (and stays in Vandaag → Snel): it logs an evening the planner did not have (a jam) and opens its page. An invaller sees only her own dates (the index is per viewer).
+- *Agenda → Geweest* (`/agenda/geweest`, a tab next to Komend and Maand at every width; `/sessies` and `/opnames?tab=momenten` land here): every past evening newest first, under a month heading, in the Sessies timeline row (faces of who said *kan*, songs played as chips, a small wave when recorded). Each row says what was captured: "2 liedjes gespeeld · 1 opname · 3 foto’s · Kosten verrekend", or *Niets vastgelegd*. Every evening is a normal row, also one without a recording, and opens its date page (K47) on *Erna*. A recording without an appointment is a *Losse opname* row with *Afspraak van maken*. Search and Filters (liedje, plek, wie zei kan) work there. No *Open punten* filter and no labels of what is left to do per evening (leader 22 Dec 2026, with C16): a row shows only the facts and the date's own state (Voorstel, Optie, Geschrapt). *Avond vastleggen* sits on top (and stays in Vandaag → Snel): it logs an evening the planner did not have (a jam) and opens its page. An invaller sees only her own dates (the index is per viewer).
 - *The night page* (`/opnames/sessie/{key}`) is only *Alle opnames van de avond*: the recordings of that evening, with *De avond* back to Erna. Its plan, notes, Gespeeld and costs are on the date page; old `?deel=` links go there.
 - *Its name* (W43, leader 23 Dec, G26 Q6, one word per meaning): the night page, its tab and its batch are named for the afspraak, kind first and the short day (*Repetitie do 17 dec*, `nightname.ts`), a night without an afspraak for its day part (*Avond do 17 dec*); the recorder's file is *Hele opname*; a take's back label names the night, the phone's ⋯ reads *Meer van deze avond*, and a loose night's back reads *Geweest*. No screen says *Sessie*.
 - *Vorige keer*, `/repetitie/{id}`, *Wie betaalde wat* and a song's *Alle keren* open the date page on Erna (costs and Gespeeld at `#afronden`).
