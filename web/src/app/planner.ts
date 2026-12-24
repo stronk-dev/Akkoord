@@ -1597,7 +1597,9 @@ function drawAll() {
   }
   $('plLegend').hidden = false;
   drawHead(); drawGrid();
-  if (openDay) drawDay();
+  // A refresh that was already on its way when Plannen or Bewerken opened the form must not draw the form
+  // again: that drops what was typed and ticked (Elke week) before it is saved.
+  if (openDay && !(editing && document.getElementById('plForm')?.isConnected)) drawDay();
 }
 
 export async function showPlanner(m: string | null, following?:()=>boolean, wk?: string | null) {
