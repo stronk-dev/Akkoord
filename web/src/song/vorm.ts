@@ -121,10 +121,15 @@ export function vormSections(sections: Section[], ctx: VormCtx = vormContext(sec
   return sections.map(s => project(s, ctx));
 }
 
-/** A placed block of the band's fit as a section of its own, with its ink identity. */
-function pieceOf(b: Block): Section {
-  const s = b.section, piece = sameHead(s, { ...s });
-  inkIdentity.set(piece, { name: b.name ?? s.name, occ: b.part ? b.inkOcc ?? b.occ : b.occ, keys: b.keys ?? lineKeys(s.lines) });
+type Slices = Map<Line, { start: number }[]>;
+/** A placed block of the band's fit as a section of its own, with its ink identity. A wrapped staff
+ *  repeats its label and rows as layout copies (a slice that starts past 0): Vorm lays its own lines
+ *  out again, so only the source lines go in. */
+function pieceOf(b: Block, flow?: Slices): Section {
+  const s = b.section, keys = b.keys ?? lineKeys(s.lines);
+  const own = s.lines.map((l, i) => [l, i] as const).filter(([l]) => !((flow?.get(l)?.[0]?.start ?? 0) > 0));
+  const piece = sameHead(s, { ...s, lines: own.map(([l]) => l) });
+  inkIdentity.set(piece, { name: b.name ?? s.name, occ: b.part ? b.inkOcc ?? b.occ : b.occ, keys: own.map(([, i]) => keys[i] ?? '') });
   return piece;
 }
 
@@ -140,7 +145,7 @@ export function vormPages<F extends Fit>(band: F, ctx: VormCtx, refit: (sections
     const on = band.placed.filter(x => x.page === p);
     if (!on.length) { page++; continue }
     const src = on.map(x => band.blocks[x.block]);
-    const g = refit(vormSections(src.map(pieceOf), ctx), p);
+    const g = refit(vormSections(src.map(b => pieceOf(b, (band as { flow?: Slices }).flow)), ctx), p);
     const gf = (g as { flow?: Map<unknown, unknown> }).flow;
     if (gf) { flow ??= new Map(); for (const [k, v] of gf) flow.set(k, v) }
     for (const q of g.placed) {

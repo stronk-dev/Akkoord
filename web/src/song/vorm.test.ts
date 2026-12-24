@@ -174,6 +174,29 @@ test('written bars count measures and repeats; any line without bars leaves the 
   assert.equal(writtenBars(s('[Intro]\nla la')), null);
 });
 
+test('a drum staff that wraps on a phone shows once: the band layout’s repeated rows do not come along', () => {
+  const groove = 'x-x-x-x-'.repeat(1);
+  const song = parseSong([
+    '[Couplet]',
+    '| Am | F | C | G | Am | F | C | G |',
+    'Drums: groove',
+    'HH|' + Array(8).fill(groove).join('|') + '|',
+    'SD|' + Array(8).fill('----o---').join('|') + '|',
+    'BD|' + Array(8).fill('o-------').join('|') + '|',
+    ...Array.from({ length: 12 }, (_, i) => `Am F\nregel ${i} van het couplet`),
+  ].join('\n'));
+  const secs = arranged(song), frame = { width: 390, height: 760, margin: 18, gutter: 32, headRows: 3.2 };
+  const o = { minFont: 12, readable: 20, maxFont: 46, step: 1, columns: [1, 2, 3], charWidth: 0.6, lineHeight: 1.2 };
+  const band = stageFit(secs, frame, o, false);
+  const labels = (f: Fit & { flow?: Map<Line, { start: number }[]> }) => f.blocks.flatMap(b => b.section.lines)
+    .filter(l => l.kind === 'label' && (f.flow?.get(l)?.[0]?.start ?? 0) === 0).length;
+  assert.equal(labels(band), 1);
+  assert.ok(band.blocks.flatMap(b => b.section.lines).filter(l => l.kind === 'label').length > 1, 'the band’s staff wraps at 390');
+  const mine = vormPages(band, vormContext(secs), (sections, page) => stageFit(sections, page ? { ...frame, headRows: 0 } : frame,
+    { ...o, minFont: band.font, readable: band.font, maxFont: band.font, columns: [band.columns] }, false));
+  assert.equal(labels(mine), 1);
+});
+
 // A long song with lyrics on every line: the drummer's Vorm sheet turns where the band's sheet turns.
 const long = (() => {
   const lines = ['Title: Lange avond', 'Tempo: 96', ''];

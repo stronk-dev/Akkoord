@@ -515,7 +515,8 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const place = sheetGrips() ? settings.grips : 'off', part = partLine(); // an instrument without grips (zang, sax) shows none
   const reading = sheetReading(settings.sheetReading, playing().inst, base.meta.key || '', t, c, base.meta.time);
   if (reading) {
-    const meta = { ...base.meta, key: reading.key, capo: '' };
+    // Vorm names no chords, so the head leaves the key out: tempo, time and the count-in fit a phone.
+    const meta = { ...base.meta, key: reading.vorm ? '' : reading.key, capo: '' };
     return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: reading.note, part, mine, reading };
   }
   if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part, mine };

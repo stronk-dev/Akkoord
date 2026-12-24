@@ -64,7 +64,8 @@ try {
     check(await T.until(`return [...document.querySelectorAll('#pages .ak-s')].some(e=>/Vorm · aftellen 4/.test(e.textContent))`, 10000), `${w}: the head says Vorm · aftellen 4 next to the tempo`,
       await T.ev(`return [...document.querySelectorAll('#pages .ak-s')].map(e=>e.textContent)`));
     const s = await T.ev(sheet('#pages'));
-    check(/96 bpm/.test(s.sub) && /4\/4/.test(s.sub), `${w}: tempo and time stay in the head`, s.sub);
+    check(/96 bpm/.test(s.sub) && /4\/4/.test(s.sub) && !/Toonsoort/.test(s.sub), `${w}: tempo and time stay in the head, the key (no chords) goes`, s.sub);
+    check(await T.ev(`return [...document.querySelectorAll('#pages .ak-s')].every(e=>e.scrollWidth<=e.clientWidth+1)`), `${w}: the head line is whole, not cut off`);
     check(s.heads.some(t => /^Intro\s*x2 · 8 maten/.test(t)), `${w}: the intro head shows ×2 and its written bars`, s.heads);
     check(/regel 1\.0 van/.test(s.text) && !/regel 1\.1 van/.test(s.text) && /zing het refrein 1/.test(s.text) && !/nog een regel/.test(s.text),
       `${w}: one sung line per section as the cue, the rest of the words off`);
@@ -84,6 +85,7 @@ try {
     await T.until(`return !stage.hidden&&!!document.querySelector('#stage .ak-page [data-seq]')`, 10000);
     await sleep(300);
     const r = await T.ev(sheet('#stage'));
+    r.drums = await T.ev(`return [...document.querySelectorAll('#stage .ak-page')].filter(p=>/HH/.test(p.textContent)).map(p=>(p.textContent.match(/groove/g)||[]).length)`);
     await T.ev(`document.getElementById('stageX')?.click()`); await sleep(200);
     if (!(await T.ev(`return stage.hidden`))) await T.ev(`document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     return r;
@@ -119,6 +121,7 @@ try {
     const v = vorm[k], b = band[k];
     check(b.pages >= 2, `${k}: the band's sheet turns at least once (the example is long enough)`, b.pages);
     check(v.pages === b.pages && JSON.stringify(v.firsts) === JSON.stringify(b.firsts), `${k}: Vorm has the band's pages, each opening on the same section`, { vorm: v.firsts, band: b.firsts });
+    if (v.drums) check(v.drums.reduce((a, n) => a + n, 0) === 1, `${k}: his drum lane shows once (the band layout's repeated rows stay out)`, { vorm: v.drums, band: b.drums });
     check(v.text.length < b.text.length * 0.6, `${k}: less text on those pages`, { vorm: v.text.length, band: b.text.length });
     check(/regel 2\.6 van/.test(b.text) && !/regel 2\.6 van/.test(v.text), `${k}: the band reads every line, Vorm only the cue`);
   }
