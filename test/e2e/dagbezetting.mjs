@@ -207,12 +207,13 @@ try {
   // The agenda's learn links keep the date (a leerlijst for Thursday's set).
   check((await api(N, 'POST', '/api/leerlijsten', { member: sam, event: thu.id })).ok, 'setup: Noor gives Sam a leerlijst for Thursday');
   await S.size(1440, 900);
-  for (const path of ['/planner', '/agenda']) {
+  // The rehearsal page's leerlijst line (planner.ts learnLine) must exist; the agenda's (tiers.ts, gigs only) keeps the date when shown.
+  for (const [path, must] of [[`/afspraak/${thu.id}`, true], ['/agenda', false]]) {
     await S.go(path);
-    await sleep(1200);
-    const links = await S.ev(`return [...document.querySelectorAll('a[href*="/oefenen?voor=setlist"]')].map(a=>a.getAttribute('href'))`);
+    const links = must ? await S.until(`const l=[...document.querySelectorAll('a.pllearn')].map(a=>a.getAttribute('href'));return l.length&&l`, 8000) || []
+      : (await sleep(1200), await S.ev(`return [...document.querySelectorAll('a[href*="/oefenen?voor=setlist"]')].map(a=>a.getAttribute('href'))`));
     log('oefenen-links' + path, links);
-    check(links.length && links.every(hf => hf.includes('event=')), `${path}: the leerlijst's Oefenen link for a set keeps the date`, links);
+    check((!must || links.length) && links.every(hf => hf.includes('event=')), `${path}: the leerlijst's Oefenen link for a set keeps the date`, links);
   }
   finish();
 } catch (e) { finish(e) }
