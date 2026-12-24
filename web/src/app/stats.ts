@@ -165,7 +165,7 @@ const CSS = `
 .stchart .grid{stroke:var(--line);stroke-width:1}.stchart .ax{fill:var(--mut);font-size:11px}.stchart .yr{font-size:10px}
 .stchart .ttl{font-size:11px}.stchart .val{fill:var(--ink);font-size:12px;font-weight:600}
 .stchart path{fill:var(--acc)}.stchart .hit{fill:transparent}
-.stchart .stbar{cursor:pointer}.stchart .stbar:hover path,.stchart .stbar:focus path{fill:var(--ink)}.stchart .stbar:focus{outline:none}.stchart .stbar:focus .hit{stroke:var(--sup);stroke-width:2}
+.stchart .stbar{cursor:pointer}.stchart .stbar:hover .hit{fill:color-mix(in srgb,var(--ink) 7%,transparent)}.stchart .stbar:hover path,.stchart .stbar:focus path{fill:var(--ink)}.stchart .stbar:focus{outline:none}.stchart .stbar:focus .hit{stroke:var(--sup);stroke-width:2}
 .sttable{border-collapse:collapse;font-size:13px;margin-top:4px}.sttable td,.sttable th{padding:2px 10px;border-bottom:1px solid var(--line);text-align:left}
 .stlog{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .stlog li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}

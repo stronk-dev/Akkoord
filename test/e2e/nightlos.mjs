@@ -70,7 +70,7 @@ try {
   await A.ev(`[...document.querySelectorAll('.pop [role=menuitem]')].find(b=>b.textContent.includes('Oefenruimte Zuid')).click()`);
   check(await A.until(`return ${path}==='/afspraak/${reh.id}'&&new URLSearchParams(location.search).get('fase')==='erna'&&document.querySelector('#vAfspraak .afmerged')?.textContent.includes('Ook van deze avond')`),
     'it lands on the rehearsal\'s Erna with an "Ook van deze avond" line');
-  check(await A.ev(`const l=document.querySelector('#vAfspraak .afmerged');return l.textContent.includes('van Anna')&&!!l.querySelector('[data-unmerge]')&&document.getElementById('vAfspraak').textContent.includes('Avondjam')`),
+  check(await A.until(`const l=document.querySelector('#vAfspraak .afmerged');return l&&l.textContent.includes('van Anna')&&!!l.querySelector('[data-unmerge]')&&document.getElementById('vAfspraak').textContent.includes('Avondjam')`),
     'the line names who made it and offers Loshalen; the jam is among the takes');
   await shots(A, 'joined', '#vAfspraak .afmerged', 'center');
 

@@ -87,7 +87,7 @@ try {
   check(await A.ev(`return (await fetch('/api/media/clock?recording=${src.id}',{method:'PUT',headers:${H},body:JSON.stringify({start:${START},src:'start'})})).ok`), 'the recording\'s clock is set');
 
   // ----- the album on the sessie page: drop photos (and a video) -----
-  await A.go(`/opnames/sessie/${NIGHT}`);
+  await A.go(`/opnames/sessie/${NIGHT}?deel=opnames`); // the library page (W60: without deel a loose night opens /afspraak/los)
   check(await A.until(`return document.querySelector('#rMain .malb[data-night="${NIGHT}"] [data-m=add]')`), 'the night\'s sessie page (library v2 key): an album with "Foto\'s/video\'s toevoegen"');
   check(await A.ev(`return document.querySelector('#rMain .malb [data-m=add]').textContent.includes("Foto's/video's toevoegen")`), 'the add button says so in Dutch');
   check(await A.ev(MAKE_FILES(clip)) === nFiles, 'photos (and a video) made in the page');
@@ -101,7 +101,7 @@ try {
   check(solo?.taken_src === 'file' && solo.taken_at === START + 4000, 'the capture time read before upload (file time without EXIF)', solo);
 
   // Bas: nothing, not even through the API.
-  await B.go(`/opnames/sessie/${NIGHT}`);
+  await B.go(`/opnames/sessie/${NIGHT}?deel=opnames`); // the library page (W60: without deel a loose night opens /afspraak/los)
   check(await B.until(`return document.querySelector('#rMain .malb .mempty')`), 'Bas: the album is empty');
   const braw = await B.ev(`return JSON.stringify([await (await fetch('/api/media?night=${NIGHT}')).json(),await (await fetch('/api/media/nights')).json()])`);
   check(!braw.includes('geheim') && !braw.includes('"id":' + secret.id) && !braw.includes('solo'), 'Bas: the raw JSON holds none of Anna\'s tray', braw.slice(0, 300));
