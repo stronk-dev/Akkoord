@@ -753,6 +753,9 @@ async function fixture() {
   console.log(`${shard}: checked departures`);
   check((await call(olaf, 'GET', '/api/me')).j?.tier === 'geen', 'fixture: Olaf is in no band');
   admin('grant', '-account', olafAcct);
+  // W27 bem-zonder-band: Olaf also mediates for that journey only (R18 in tier geen).
+  const olafMediates=async()=>sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${olafAcct}`);
+  const olafMediatesOff=async()=>sql(`UPDATE accounts SET mediator_at=NULL WHERE id=${olafAcct}`);
   await park('Olaf');
   await resume('Noor');
   await resume('Finn');
@@ -1053,6 +1056,8 @@ async function fixture() {
   // use on); nothing is sent, and the server is back to having no mail afterwards.
   const mailFollowOn=async()=>sql(`INSERT OR REPLACE INTO server_settings(key,value) VALUES('mail_relay','{"host":"smtp.voorbeeld.nl","port":587,"mode":"starttls","from":"akkoord@voorbeeld.nl","test_ok":true,"fans":true}')`);
   const mailFollowOff=async()=>sql(`DELETE FROM server_settings WHERE key='mail_relay'`);
+  // W27 lid-mail-meldingen: a relay whose notices use is on, so Wat komt waar has its e-mail column; nothing is sent.
+  const mailNoticesOn=async()=>sql(`INSERT OR REPLACE INTO server_settings(key,value) VALUES('mail_relay','{"host":"smtp.voorbeeld.nl","port":587,"mode":"starttls","from":"akkoord@voorbeeld.nl","test_ok":true,"notices":true}')`);
   // K27: "that take from October": the month of the fixture's take, as a member would type it.
   const takeMonth = takeRec?.day ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+takeRec.day.slice(5, 7) - 1] : '';
   // K27: an idea without a song, Jules's own (a phone memo), for Jams en losse stukken.
@@ -1186,7 +1191,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
+  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
 }
 
 // ---------------------------------------------------------------------------

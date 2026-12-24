@@ -89,12 +89,6 @@ const KNOWN = [
   ['Band → statistiek', 'svg>g.stbar', 'cursor', 'W51 note, no owner yet'],
   ['Band → bandpagina', '#bpState', 'cursor,hover,keyboard', 'W51 note, no owner yet'],
   ['Band → bandpagina', '#bpPhotoRow', 'keyboard', 'W51 note, no owner yet'],
-  ['Ik → agenda', '#agFeed>summary', 'marker', 'W27'],
-  ['Ik → agenda', '#agFeedB', 'cursor,hover,keyboard', 'W27'],
-  ['Ik → muzikantkaart', 'li>label.ivsw', 'cursor,keyboard', 'W27'],
-  ['Ik → opnames', '#ownVideos', 'cursor,hover,keyboard', 'W27'],
-  // No verb in view at either moment: the path is '(verbs)'.
-  ['Ik → aantekeningen', '(verbs)', 'verbs', 'W27'],
 ];
 // Pages whose purpose is reading (the band's history): no verb is expected in view.
 const READ = new Set(['Band → kroniek']);
@@ -305,7 +299,7 @@ async function phoneMarkers(p, name, path, ready, enter) {
 }
 
 // For the visual review: one control per page shown under a forced :hover, light and dark at 1440.
-const HOVER = { Vandaag: '#jdAccount a.jdrow', Liedjes: '#sAdd', Liedje: '#sStage', Setlijst: '#lItems button.hd', Agenda: '#agList a.agset', Opnames: '#rNew', Take: '#rPlay', Band: '#bReady>a', 'Ik → Instellingen': '#ntDevices', Hulp: '.hulpplace>summary', Beheer: '#admSetup summary', Landing: '#lndInvite', Bandpagina: '#login', Privacy: 'header nav a' };
+const HOVER = { Vandaag: '#jdAccount a.jdrow', Liedjes: '#sAdd', Liedje: '#sStage', Setlijst: '#lItems button.hd', Agenda: '#agList a.agset', Opnames: '#rNew', Take: '#rPlay', Band: '#bReady>a', 'Ik → Instellingen': '#ikJump a[data-jump=meldingen]', Hulp: '.hulpplace>summary', Beheer: '#admSetup summary', Landing: '#lndInvite', Bandpagina: '#login', Privacy: 'header nav a' };
 async function hoverShots(p, name) {
   if (!SHOTS || !HOVER[name]) return;
   const dir = join(SHOTS, 'affordance'); mkdirSync(dir, { recursive: true });

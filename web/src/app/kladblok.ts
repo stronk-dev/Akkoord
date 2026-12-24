@@ -19,6 +19,7 @@
 // without signal loses nothing (nog niet verstuurd); the time is when it was
 // typed. Afterwards the lines are at the evening (Agenda → Geweest → the
 // evening, mountPad), searchable there; a line can be sent on, it never has to.
+import { PHONE } from './widths.ts';
 import { t, tn, dateFormatter } from './i18n.ts';
 import { $, api, app, band, owner, full, load, store, removeStored, toast, actToast, copy, menu, modal, formDialog, esc, on, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
@@ -47,7 +48,7 @@ interface NightInfo extends PadEvent {}
 const time = dateFormatter({ hour: '2-digit', minute: '2-digit' });
 const dayFmt = dateFormatter({ weekday: 'short', day: 'numeric', month: 'short' });
 const k = (name: string) => `akkoord.pad.${name}.${band()}.${owner()}`;
-const phone = () => matchMedia('(max-width:700px)').matches;
+const phone = () => matchMedia(PHONE).matches;
 
 let today: { day: string; events: PadEvent[] } | null = null;
 let night: NightInfo | null = null, choices: PadEvent[] = [], running = false;

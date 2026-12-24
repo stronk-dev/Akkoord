@@ -1,3 +1,4 @@
+import { isPhone } from './widths.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 // Talking at the words (G25 B5, DESIGN §4f, UX §4bc): select a word or a few
 // in the render and a small bar offers Opmerking (and Kanttekening); the mark
@@ -110,7 +111,7 @@ function markBox(root: HTMLElement, id: number | 'draft'): { mark: DOMRect; note
   }
   return { mark: new DOMRect(l, t, r - l, b - t), note };
 }
-const phone = () => innerWidth <= 700;
+const phone = () => isPhone();
 /** Place the popover: beside every written line in view at a desk, under (or over) the line on a phone. */
 function place(scroll = false) {
   if (!shown) return;

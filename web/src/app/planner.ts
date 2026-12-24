@@ -1,3 +1,4 @@
+import { DESK, PHONE } from './widths.ts';
 import { billLabel } from './doublebill.ts';
 import { delen, shareButton } from './delen.ts';
 import { shareDate as shareGroupDate } from './groepslink.ts';
@@ -623,7 +624,7 @@ async function goNextAsk(n: { day: string; event?: number }) {
 function jumpToAsk(d: string) {
   const part = askDays().find(x => x.day === d)?.parts[0];
   openDayPanel(d);
-  if (matchMedia('(min-width:701px)').matches) document.querySelector(`.pday[data-day="${d}"]`)?.scrollIntoView({ block: 'nearest' });
+  if (matchMedia(DESK).matches) document.querySelector(`.pday[data-day="${d}"]`)?.scrollIntoView({ block: 'nearest' });
   // Kom je? on top is the answer, at every width (U87, U99a).
   const kom = $('inspB').querySelector<HTMLElement>(`.plkom[data-part="${part}"]`);
   if (kom) { kom.tabIndex = -1; kom.focus({ preventScroll: true }); return }
@@ -633,10 +634,10 @@ function jumpToAsk(d: string) {
 function notesHtml() {
   // One row per day part ("do 24 dec, avond: Noor kan, Finn kan niet"), newest first; four on a phone.
   const groups = [...unseen.reduce((m, c) => { const k = c.day + ' ' + c.part; m.set(k, [...(m.get(k) ?? []), c]); return m }, new Map<string, Change[]>()).values()];
-  const shown = groups.slice(0, matchMedia('(max-width:700px)').matches ? 4 : 8), rest = groups.slice(shown.length).reduce((n, g) => n + g.length, 0);
+  const shown = groups.slice(0, matchMedia(PHONE).matches ? 4 : 8), rest = groups.slice(shown.length).reduce((n, g) => n + g.length, 0);
   // One line above the grid ("9 wijzigingen · Gezien"); the list unfolds on
   // a tap. Open by default where there is room beside the grid.
-  const open = chgOpen ?? matchMedia('(min-width:701px)').matches;
+  const open = chgOpen ?? matchMedia(DESK).matches;
   const faces = [...new Map(unseen.map(c => [c.member, { id: c.member, name: c.name }])).values()];
   const changes = unseen.length ? `<details class="plchg" role="status"${open ? ' open' : ''}><summary><span class="plchgs">${icon('bulb')} <b>${tn('firstday.changed', unseen.length)}</b> <span class="small plsince">${tr('firstday.since')}</span> ${avatarStack(faces, 18, 4)}</span><span class="sp"></span>
       <button class="sm" data-a="seen" data-tip="${esc(tr('firstday.clearMarks'))}">${tr('firstday.seen')}</button></summary>

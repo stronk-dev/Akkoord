@@ -245,7 +245,8 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
   for (const x of extra) shown.add(x);
   const rows = [...shown].sort((a, b) => res.instruments.indexOf(a) - res.instruments.indexOf(b));
   const blocked = !res.can.ok, any = o.instruments.length > 0;
-  const sw = (inst: string) => `<li><label class="ivsw${blocked && !o.instruments.includes(inst) ? ' dim' : ''}"><span><b>${tx('firstsub.available')} <span class="ivinst">${esc(storedInstrument(inst))}</span></b></span>
+  // A switch that cannot be used says so (aria-disabled), so the row never poses as a control (W27, affordance).
+  const sw = (inst: string) => `<li><label class="ivsw${blocked && !o.instruments.includes(inst) ? ' dim" aria-disabled="true' : ''}"><span><b>${tx('firstsub.available')} <span class="ivinst">${esc(storedInstrument(inst))}</span></b></span>
     <input type="checkbox" class="ivtg" role="switch" data-inst="${esc(inst)}"${o.instruments.includes(inst) ? ' checked' : ''}${blocked && !o.instruments.includes(inst) ? ' disabled' : ''} aria-label="${tx('firstsub.available')} ${esc(storedInstrument(inst))}"></label></li>`;
   el.innerHTML = `<section class="ivsec" id="ivList" aria-labelledby="ivListH">
     <h3 id="ivListH">${icon('users')} ${tx('firstsub.list')}</h3>
@@ -257,7 +258,7 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
     </div>
     ${rows.length ? `<ul class="ivsws" id="ivSws">${rows.map(sw).join('')}</ul>` : ''}
     <div class="ivadd"><select id="ivAdd" aria-label="${esc(tx('firstsub.add'))}"${blocked ? ' disabled' : ''}><option value="">${rows.length ? tx('firstsub.more') : tx('firstsub.choose')}</option>${instOptions(res.instruments.filter(x => !shown.has(x)))}</select></div>
-    <ul class="ivsws"><li><label class="ivsw${!any ? ' dim' : ''}"><span><b>${tx('firstsub.last')}</b><span class="small">${tx('firstsub.urgent')}</span></span>
+    <ul class="ivsws"><li><label class="ivsw${!any || blocked ? ' dim" aria-disabled="true' : ''}"><span><b>${tx('firstsub.last')}</b><span class="small">${tx('firstsub.urgent')}</span></span>
       <input type="checkbox" class="ivtg" role="switch" id="ivLast"${o.last_minute ? ' checked' : ''}${!any || blocked ? ' disabled' : ''} aria-label="${esc(tx('firstsub.lastLabel'))}"></label></li></ul>
     ${freeHtml(res, any, blocked)}
     <p class="ivfine">${tx('firstsub.privacy', { max: res.ask_max })}</p>

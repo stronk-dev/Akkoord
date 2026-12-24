@@ -1,3 +1,4 @@
+import { PHONE } from './widths.ts';
 import { locale, tn } from './i18n.ts';
 import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
@@ -2544,7 +2545,7 @@ export async function eveningStrook(el: HTMLElement, key: string, focus = 0) {
     }));
   };
   const draw = () => {
-    const v = matchMedia('(max-width:700px)').matches;
+    const v = matchMedia(PHONE).matches;
     const w = Math.max(240, (el.clientWidth || 600) - 50);
     const lay = strookLayout(lanes, v ? { orient: 'v' } : { orient: 'h', width: w });
     // On a phone a lane takes the width there is (names stay readable), up to 240 px.
@@ -2587,7 +2588,7 @@ export async function eveningStrook(el: HTMLElement, key: string, focus = 0) {
   };
   const tick = () => { if (!el.isConnected) return; head(); requestAnimationFrame(() => setTimeout(tick, 250)) };
   tick();
-  const ro = new ResizeObserver(() => { if (!el.isConnected) { ro.disconnect(); return } const v = matchMedia('(max-width:700px)').matches, w = Math.max(240, (el.clientWidth || 600) - 50); if (`${v}:${w}` !== drawnFor) draw() });
+  const ro = new ResizeObserver(() => { if (!el.isConnected) { ro.disconnect(); return } const v = matchMedia(PHONE).matches, w = Math.max(240, (el.clientWidth || 600) - 50); if (`${v}:${w}` !== drawnFor) draw() });
   ro.observe(el);
 }
 
