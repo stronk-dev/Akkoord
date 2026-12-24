@@ -199,7 +199,7 @@ try {
   await A.click(`[data-needs="${ev.id}"]`);
   check(await A.until(atNeeds, 10000), 'the planner chip opens this rehearsal’s room list');
   await A.go('/vandaag');
-  check(await A.until(`return [...document.querySelectorAll('#jdTodo a')].some(a=>a.textContent.includes('Spullen regelen'))`, 10000), 'Vandaag: Spullen regelen for the one who asked', await A.ev(`return {todo:document.querySelector('#jdTodo')?.innerText.slice(0,600),tasks:await (await fetch('/api/needs/tasks')).json(),path:location.pathname}`));
+  check(await A.until(`return [...document.querySelectorAll('#jdTodo a')].some(a=>a.textContent.includes('Spullen regelen'))`, 10000), 'Vandaag: Spullen regelen for the one who asked', await A.ev(`return {todo:document.querySelector('#jdTodo')?.innerText.slice(0,600),tasks:await (await fetch('/api/needs/tasks')).json(),late:(await (await fetch('/api/me/start')).json()).late,path:location.pathname}`));
   await A.ev(`[...document.querySelectorAll('#jdTodo a')].find(a=>a.textContent.includes('Spullen regelen')).click()`);
   check(await A.until(atNeeds, 10000), 'the task opens the block in view');
   await A.size(390, 844);

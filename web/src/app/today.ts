@@ -28,7 +28,8 @@ import { diffHtml } from './histdiff.ts';
 import { diffSong } from '../song/diff.ts';
 import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
-import { beginTile, bindBegin, answerKom, readOnly, coversLine, type BeginList } from './beginhier.ts';
+import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
+import { coversLine } from './coverline.ts';
 import { regelAction, regelRows, regelStanding, type Regel } from './regelpure.ts';
 import { sendReminder } from './reminders.ts';
 
@@ -47,6 +48,8 @@ export interface Todo {
 }
 interface Gig { slug: string; band: string; id: number; day: string; start?: string; place?: string; songs?: number }
 export interface Start {
+  /** Providers that missed the server's deadline (start.go): their tiles are missing this time. */
+  late?: string[];
   shape: Shape;
   context: string;
   summary: { text: string; kind: Kind };
@@ -678,6 +681,8 @@ function showAgreement(root: HTMLElement, body: string) {
   root.querySelector('.tkop')!.after(box);
 }
 
+/** Reloads after a start page with late providers (a busy server): at most two in a row. */
+let lateTries = 0;
 export async function showToday() {
   style();
   const turn = ++render, root = $('vToday'), who = app.me?.id;
@@ -711,6 +716,10 @@ export async function showToday() {
   if (focus) document.getElementById(focus)?.focus();
   bind(root, r.j, active);
   flips(root, active);
+  // A provider past the server's deadline left its tiles out (Te doen, Straks…): ask again
+  // shortly instead of showing a Vandaag with nothing to do until the next visit.
+  if (r.j.late?.length && lateTries < 2) { lateTries++; setTimeout(() => { if (active()) void showToday() }, 1200) }
+  else if (!r.j.late?.length) lateTries = 0;
   const wrap = root.querySelector<HTMLElement>('#jdWrapUp'), gem = root.querySelector<HTMLElement>('#jdCatchup');
   await Promise.all([wrap ? wrapUp(wrap) : null, gem ? catchup(gem, active, r.j.band_state) : null]);
 }

@@ -10,9 +10,9 @@
 import { api, band as tabBand, esc, menu, undoToast, toast } from './core.ts';
 import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
-import { t, tn, locale } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 import { dayText, eventName } from './firstday.ts';
-import { coversSaid } from './plannerpure.ts';
+import { coversLine, type Covered } from './coverline.ts';
 
 export interface BeginRow {
   kind: string; icon: string; title: string; hint?: string; href: string; group?: string; band?: string;
@@ -24,17 +24,6 @@ export interface BeginList {
   /** The band takes no changes now (the server's band status, any band; S49). */
   readonly?: boolean;
   total: number; done: number; open: number; klaar?: boolean; new?: boolean;
-}
-
-/** One date an answer for the day part covers (the server's store.Covered). */
-export interface Covered { id: number; kind: string; start?: string; state?: string }
-/** S96 B5 (leader 23 Dec, Q2): Kan or Kan niet answers for the whole dagdeel, so with two or more
- *  live dates in it the line under the buttons names them (*Geldt voor beide: repetitie 19:00 ·
- *  optreden 21:30*). Vandaag's Kom je? (cls tkcov) and Begin hier's Zeg of je komt (bgcov) draw
- *  the same line; nothing for a dagdeel with one date. */
-export function coversLine(covers: Covered[] | undefined, cls: string): string {
-  const said = coversSaid(covers ?? [], e => [eventName(e.kind).toLocaleLowerCase(locale()), e.start].filter(Boolean).join(' '));
-  return said ? `<p class="${cls} small">${icon('layers')} <span>${esc(t(said[0], said[1]))}</span></p>` : '';
 }
 
 // ---- Hoe? (the tour chapter, F10; or the place's Hoe werkt dit?, F17) ----
