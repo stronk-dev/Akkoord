@@ -213,6 +213,27 @@ try {
     A = E; // recovery signed her other device out
   }
 
+  // ---------- search speaks the reader's language (W38) ----------
+  // The server sends its labels as keys: where a hit matched, the key, the status.
+  {
+    const typeQ = q => `const i=document.querySelector('#srch input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))`;
+    const song = (await call(A, 'POST', '/api/songs', { body: 'Title: Kustlicht\nKey: Am\n\n[Refrein]\nAm G\nde vuurtoren knippert traag\n' })).j;
+    for (const lang of ['en', 'de', 'fr']) {
+      const P = members[lang], c = cat(lang);
+      await P.go('/liedjes');
+      await P.click('#srchBtn');
+      await P.ev(typeQ('vuurtoren knippert'));
+      const where = c['search.inText'].replace('{line}', 'de vuurtoren knippert traag'), key = c['search.key'].replace('{key}', 'Am');
+      check(await P.until(`const o=document.querySelector('#srList a[href*="/liedjes/${song?.id}?"]');return !!o&&o.textContent.includes(${JSON.stringify(where)})&&o.textContent.includes(${JSON.stringify(key)})&&!/in de tekst|Toonsoort/.test(o.textContent)`),
+        `${lang}: search says where it matched in the reader's language`, await P.ev(`return document.querySelector('#srList')?.textContent`));
+      await P.ev(typeQ(c['search.actNewSong']));
+      check(await P.until(`const o=document.querySelector('#srList a[href="/liedjes?toevoegen=1"]');return document.getElementById('srh-action')?.textContent===${JSON.stringify(c['search.actions'])}&&!!o&&o.textContent.includes(${JSON.stringify(c['search.actNewSong'])})`),
+        `${lang}: the palette action in the reader's language`);
+      await shot(P, `${lang}-search`);
+      await P.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    }
+  }
+
   // ---------- an explicit choice follows the account ----------
   {
     const B = members.en;

@@ -351,6 +351,7 @@ const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
 import { initSongRoles, songRoles, showMyParts, onSongParts, songPartsReady, type SongPart } from './songroles.ts';
 import { setSongParts, playing, sheetGrips, laneChoices, asPerson, personSettings, type PrintPerson } from './core.ts';
+import { lineSel } from './searchlabel.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
 let openParts: readonly SongPart[] | null = null;
 /** Jouw partij (G25 B9): the sheet behind the "Jij: …" chip, also from the section panel and the editor's Partijen. */
@@ -2648,18 +2649,26 @@ function scrollToSection(name: string) {
   el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center', inline: 'center' });
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el?.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1400 });
 }
-/** Arriving at a section from a link: scrolled to and marked until the next tap. */
-let landed: { song: number; sec: string; o: string } | null = null;
+/** Arriving at a section from a link: scrolled to and marked until the next tap.
+ *  A search hit in the text also names its line (?regel=, the source row, W38): that line is marked
+ *  inside the section and brought into view. */
+let landed: { song: number; sec: string; o: string; row?: number } | null = null;
 function markLanded() {
   const on = landed && cur?.kind === 'band' && cur.id === landed.song ? landed : null;
   // Its first occurrence, all columns of it; a later repeat stays plain.
-  for (const x of document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')) x.toggleAttribute('data-landed', !!on && x.dataset.sec === on.sec && (x.dataset.o ?? '') === on.o);
+  for (const x of document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')) x.toggleAttribute('data-landed', !!on && !!on.sec && x.dataset.sec === on.sec && (x.dataset.o ?? '') === on.o);
+  for (const x of document.querySelectorAll<HTMLElement>('#pages [data-landed-line]')) x.removeAttribute('data-landed-line');
+  if (on?.row !== undefined) for (const x of document.querySelectorAll<HTMLElement>(lineSel(on.row))) x.setAttribute('data-landed-line', '');
 }
-function landSection(name: string) {
-  const el = [...document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')].find(x => x.dataset.sec === name);
-  if (!el || cur?.kind !== 'band') return;
-  landed = { song: cur.id, sec: name, o: el.dataset.o ?? '' }; markLanded();
-  el.scrollIntoView({ behavior: 'instant', block: 'start', inline: 'center' });
+function landSection(name: string, row?: number) {
+  if (cur?.kind !== 'band') return;
+  const el = name ? [...document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')].find(x => x.dataset.sec === name) : undefined;
+  const line = row !== undefined ? document.querySelector<HTMLElement>(lineSel(row)) : null;
+  if (!el && !line) return;
+  landed = { song: cur.id, sec: el ? name : '', o: el?.dataset.o ?? '', row: line ? row : undefined }; markLanded();
+  el?.scrollIntoView({ behavior: 'instant', block: 'start', inline: 'center' });
+  // The line in view too: a long section can hold it below the fold.
+  if (line) { const r = line.getBoundingClientRect(); if (!el || r.bottom > innerHeight - 80 || r.top < 0) line.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' }) }
   document.addEventListener('pointerdown', () => { landed = null; markLanded() }, { once: true });
 }
 // ---------- panes: song list | editor (Tekst / Grepen) | sheet ----------
@@ -6140,6 +6149,9 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
     history.replaceState(null, '', q0);
     if (app.me) setTimeout(() => void proposeSong(pre), 0);
   }
+  // ?toevoegen=1 (search's Nieuw liedje, W38): the + Liedje menu, the ways to add a song.
+  const addNow = q0.searchParams.has('toevoegen');
+  if (addNow) { q0.searchParams.delete('toevoegen'); history.replaceState(null, '', q0) }
   // The preloaded rows are already usable while the library refreshes.
   // A tap can start a chart request before cur is set. Do not let this
   // older route (including the desktop default) supersede that choice.
@@ -6153,6 +6165,8 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
     const u = new URL(location.href); u.searchParams.delete('status'); history.replaceState(history.state, '', u);
   }
   drawList();
+  // The menu opens from its own button, so a read-only band (bandgate.ts hides it) gets nothing.
+  if (addNow && !id && full()) requestAnimationFrame(() => { const b = $('sAdd'); if (b.getClientRects().length && !b.closest('[hidden]')) b.click() });
   const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
   if (id && app.me) {
     const current = cur;
@@ -6213,10 +6227,11 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   }
   // A thread's section chip, Oefenen's way back or a hit in the song text
   // (/liedjes/5?sectie=Refrein): the sheet open at that section, marked.
-  const sectie = route.searchParams.get('sectie');
-  if (sectie && !following && id && cur?.kind === 'band' && cur.id === id && $('vSongs').classList.contains('active')) {
-    route.searchParams.delete('sectie'); history.replaceState(history.state, '', route);
-    showSong(true); renderNow(); landSection(sectie);
+  // A search hit in the text adds its line (&regel=9, the source row; W38).
+  const sectie = route.searchParams.get('sectie'), regel = /^\d{1,5}$/.test(route.searchParams.get('regel') ?? '') ? +route.searchParams.get('regel')! : undefined;
+  if ((sectie || regel !== undefined) && !following && id && cur?.kind === 'band' && cur.id === id && $('vSongs').classList.contains('active')) {
+    route.searchParams.delete('sectie'); route.searchParams.delete('regel'); history.replaceState(history.state, '', route);
+    showSong(true); renderNow(); landSection(sectie ?? '', regel);
   }
   // A remark's notice or its chip in Overleg (/liedjes/5?opmerking=12, G25 B10): the sheet at
   // that remark, its popover open, a take's stretch ready in the dock.

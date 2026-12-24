@@ -1,27 +1,36 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
 // Global search (docs/UX.md §4g): Ctrl/⌘ K, or the magnifier in the top bar,
-// opens a dialog over the app. One server query (GET /api/search) over songs,
-// setlists, events, recordings, conversations, collections, chords and members. The server
-// decides what this member may see. Keyboard first: type, ↓/↑ through the
-// results, Enter opens one in the app, Esc closes.
+// opens a dialog over the app. One server query (GET /api/search) over songs
+// and their versions, setlists, events, rehearsal notes, recordings,
+// conversations, collections, chords and members. The server decides what
+// this member may see and sends its labels as i18n keys (searchlabel.ts).
+// Local groups come at once: palette actions (Nieuw liedje, Opname starten)
+// and pages and settings. Keyboard first: type, ↓/↑ through the results,
+// Enter opens one in the app, Esc closes.
 
 import { helpDetails } from './help.ts';
-import { $, esc, api, app, on, may, owner, musician, homeOnly } from './core.ts';
+import { $, esc, api, app, on, may, owner, musician, homeOnly, full } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { takePills, type TakeCtx } from './takepills.ts';
-import { placeHits, preferredHit, land, type Place } from './places.ts';
+import { placeHits, preferredHit, land, keywords, type Place } from './places.ts';
 import { libraryChord } from './grepen.ts';
+import { bandWritable } from './bandgate.ts';
+import { labelText, factsText, labelDeps, ACTIONS, type Label } from './searchlabel.ts';
 import { proposeSong } from './kiezen.ts';
 
 /** The last option for a lid: propose what you typed as a song (Kiezen, kiezen.ts). */
 const PROPOSE = '#voorstellen';
 
 import { eventName, partName } from './firstday.ts';
-interface Hit { band?: string; event?: { kind: string; place?: string; day: string; time: string; note?: string }; place?: Place; kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean; subtitle?: string; ctx?: TakeCtx }
+interface Hit { band?: string; event?: { kind: string; place?: string; day: string; time: string; note?: string }; place?: Place; kind: string; id: number; title: string; sub?: string; hit?: string; facts?: Label[]; hitl?: Label; icon?: string; href: string; t?: number; take?: boolean; kept?: boolean; subtitle?: string; ctx?: TakeCtx }
+
+/** A hit's title when it has none of its own (an untitled song, set or topic-less note). */
+const untitled = (kind: string) => tr(kind === 'song' ? 'songs.untitled' : kind === 'setlist' ? 'search.setlistUntitled' : kind === 'note' ? 'search.noteUntitled' : 'songs.untitled');
 interface Res { q: string; groups: { kind: string; hits: Hit[] }[] }
 
 const head = (): Record<string, [string, string]> => ({
+  action: [tr('search.actions'), 'plus'], note: [tr('search.notes'), 'list'],
   grip: [tr('rail.grepen'), 'chords'], chord: [tr('search.chords'), 'chords'], member: [tr('bandtab.leden'), 'people'],
   propose: [tr('search.proposeHead'), 'bulb'], song: [tr('rail.liedjes'), 'note'], setlist: [tr('rail.setlijsten'), 'list'], event: [tr('search.events'), 'calendar'],
   recording: [tr('rail.opnames'), 'listen'], conv: [tr('rail.overleg'), 'chat'], collectie: [tr('search.collections'), 'chords'], place: [tr('search.places'), 'sliders'],
@@ -127,6 +136,8 @@ async function run() {
     return true;
   }).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
   const local = gripGroups(q);
+  const acts = actionHits(q);
+  if (acts.length) local.push({ kind: 'action', hits: acts });
   if (places.length) local.push({ kind: 'place', hits: places });
   if (local.length) draw({ q, groups: local }); // at once, before the server answers
   const r = await api<Res>('GET', `/api/search?q=${encodeURIComponent(q)}`, undefined, true);
@@ -146,6 +157,14 @@ async function run() {
   }
 }
 
+/** Palette actions whose words match q, for whom the control they open is there (searchlabel.ts ACTIONS). */
+function actionHits(q: string): Hit[] {
+  const who = { full: full(), writable: bandWritable() };
+  const acts = ACTIONS.filter(a => a.may(who));
+  const list = acts.map(a => ({ title: tr(a.title), where: tr(a.sub), href: a.href, words: [a.title, a.words].map(k => keywords(k as Parameters<typeof keywords>[0])).join(' ') }));
+  return placeHits(q, list, 2).map(p => ({ kind: 'action', id: 0, title: p.title, sub: p.where, href: p.href, icon: acts.find(a => a.href === p.href)?.icon }));
+}
+
 function draw(res: Res | null, failed = false) {
   hits = []; sel = 0;
   inp.removeAttribute('aria-activedescendant');
@@ -161,9 +180,12 @@ function draw(res: Res | null, failed = false) {
     return `<h3 id="srh-${g.kind}">${title}</h3><div role="group" aria-labelledby="srh-${g.kind}">${g.hits.map(h => {
       const i = hits.push(h) - 1;
       const e = h.event;
+      if (h.facts) h = { ...h, sub: factsText(h.facts, labelDeps) };
+      if (h.hitl) h = { ...h, hit: labelText(h.hitl, labelDeps) };
+      if (!h.title && g.kind !== 'place' && g.kind !== 'action') h = { ...h, title: untitled(g.kind) };
       if (e) h = { ...h, title: [eventName(e.kind), e.place].filter(Boolean).join(' · '),
-        sub: [e.day, partName(e.time)].filter(Boolean).join(' · '), hit: e.note ? tr('firstday.note').toLowerCase() + ': ' + e.note : '' };
-      return `<a class="sropt" role="option" id="sro${i}" data-i="${i}" href="${esc(h.href)}" aria-selected="${i === 0}">${icon(ic)}<span>${h.band ? `<span class="srband">${esc(h.band)}</span>` : ''}<b>${esc(h.title)}</b>${h.subtitle ? ` <span class="tsub">${esc(h.subtitle)}</span>` : ''}
+        sub: [labelDeps.day(e.day), partName(e.time)].filter(Boolean).join(' · '), hit: e.note ? tr('firstday.note').toLowerCase() + ': ' + e.note : '' };
+      return `<a class="sropt" role="option" id="sro${i}" data-i="${i}" href="${esc(h.href)}" aria-selected="${i === 0}">${icon(h.icon ?? ic)}<span>${h.band ? `<span class="srband">${esc(h.band)}</span>` : ''}<b>${esc(h.title)}</b>${h.subtitle ? ` <span class="tsub">${esc(h.subtitle)}</span>` : ''}
         ${h.sub || (h.kept && !h.ctx) ? `<span class="small">${esc([h.sub, h.kept && !h.ctx ? tr('search.kept') : ''].filter(Boolean).join(' · '))}</span>` : ''}${h.hit ? `<span class="small">${esc(h.hit)}</span>` : ''}${h.ctx ? takePills(h.ctx) : ''}</span></a>`;
     }).join('')}</div>`;
   }).join('');
