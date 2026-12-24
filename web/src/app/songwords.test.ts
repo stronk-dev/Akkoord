@@ -52,7 +52,7 @@ test('the glossary names the decided words and no longer "Sporen"', () => {
 });
 
 test('the separated audio of a take is Partijen in every language, never Sporen or stems', () => {
-  const OLD: Record<string, RegExp> = { nl: /\bsporen\b|\bspoor\b|\bstems?\b/i, en: /\bstems?\b/i };
+  const OLD: Record<string, RegExp> = { nl: /\bsporen\b|\bspoor\b|\bstems\b/i, en: /\bstems?\b/i }; // nl stem is a vote or a voice part
   const bad: string[] = [];
   for (const l of ['nl', 'en'] as const) {
     for (const [k, v] of Object.entries(cats[l])) {

@@ -3487,7 +3487,7 @@ async function historyPanel() {
   };
   const sv = shownVersion();
   if (cur !== c) return;
-  const b = inspector(uiText('musicMsg.versions'), () => { if (!viewing?.trying) leaveViewing() });
+  const b = inspector(uiText('uiLiedjes.geschiedenis'), () => { if (!viewing?.trying) leaveViewing() });
   const merges = (versionList()?.merges ?? []).filter(m => m.undoable);
   const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (' + uiText('copy.currentRev') + ')' : ''} · ${esc(revWhat(v))}</option>`;
   b.innerHTML = (sv ? `<p class="small">${uiText('uiLiedjes.deGeschiedenisVanDeVersie')} ${esc(sv.name)}${sv.band ? ' (de bandversie)' : ''}${uiText('uiLiedjes.elkeVersieHeeftZijnEigen')}</p>` : '') +
@@ -5567,7 +5567,9 @@ function bind() {
     if (why) return [{ label: uiText('uiLiedjes.kanttekening'), icon: 'pencil', hint: why, off: true }];
     if (has) return [{ label: uiText('uiLiedjes.kanttekeningBewerken'), icon: 'pencil', hint: has.text, run: () => kant.edit(has.row) },
       { label: uiText('copy.removeNote'), icon: 'x', danger: true, run: () => sheetEdit(removeKant(src().value, has.row), uiText('bandEdit.noteRemoved')) }];
-    return [{ label: uiText('uiLiedjes.kanttekening'), icon: 'pencil', hint: head ? uiText('uiLiedjes.eenNotitieInDeKantlijn2') : uiText('uiLiedjes.eenNotitieInDeKantlijn3'), run: () => kant.start(row) }];
+    // Kanttekening is the band's text, Mijn notitie the private one (W41): each opens the bar on its own reader.
+    return [{ label: uiText('uiLiedjes.kanttekening'), icon: 'pencil', hint: head ? uiText('uiLiedjes.eenNotitieInDeKantlijn2') : uiText('uiLiedjes.eenNotitieInDeKantlijn3'), run: () => kant.start(row, { aud: 'band' }) },
+      ...(kant.ownable() ? [{ label: uiText('remark.myNote'), icon: 'lock', hint: uiText('ownNotes.lineTip'), run: () => kant.start(row, { aud: 'me' }) }] : [])];
   };
   const titleAt = (name:string, row:number) => ({
     name, remark: song.sections.find(x => headRow.get(x) === row)?.remark,
@@ -5587,7 +5589,7 @@ function bind() {
     return { ...titleAt(s,hr), note:kant.ofHead(hr)?.text, groups:[{label:'',items:[
       ...(drill ? [{...practice, top:practice===drill?tr('learn.sequence'):tr('lesson.repeat')}] : []),
       ...(work ? [{...work, top:uiText('uiOpnames.werklijst'), ...practiceTile(s,openParts ?? [])}] : []),
-      ...(note ? [{...note, top:'Kanttekening'}] : []),
+      ...(note ? [{...note, top:uiText('uiLiedjes.kanttekening')}] : []),
       ...(ownWritable() ? [{...ownItem(hr),top:uiText('own.here')}] : []),
       ...(edHost.editable() ? [{...tabItem(hr),top:uiText('copy.tab')}] : []),
     ]}] };
