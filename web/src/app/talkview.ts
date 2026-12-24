@@ -12,7 +12,6 @@ import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
 import { pendingShare } from './spaceshare.ts';
 import { guide } from './guide.ts';
-import { noticePath } from './destinations.ts';
 import { batch } from './batch.ts';
 // The Overleg area (/overleg): the band's channels, the subject threads and
 // proposals (overleg.ts), shared spaces with other bands, and the notice list
@@ -63,7 +62,7 @@ interface Profile { use_profile?: boolean; band: number; name: string; listed: b
   names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; new_day?: string; subject_id?: number; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; seat?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
+export interface Notice { path?: string; crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; new_day?: string; subject_id?: number; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; seat?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -1121,7 +1120,9 @@ export async function visitNotice(n: Notice) {
   await api('POST', '/api/notices/seen', { ids: [n.id] }, true);
   refreshTalk();
   closeInspector();
-  const path = noticePath(n);
+  // Where it lands comes with the notice (store/noticepath.go): the same
+  // place push and mail open.
+  const path = n.path || '/overleg';
   if (n.home_slug && n.home_slug !== band()) switchTo(n.home_slug, path);
   else go(path);
 }

@@ -60,14 +60,17 @@ type Notice struct {
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
 	// A moved event (kind event, what moved): where it is now, read from the
 	// event itself, so the bell, push and mail say the new day, time and place.
-	NewDay     string `json:"new_day,omitempty"`
-	NewPart    string `json:"new_part,omitempty"`
-	NewStart   string `json:"new_start,omitempty"`
-	NewPlace   string `json:"new_place,omitempty"`
-	Post       int64  `json:"post,omitempty"`       // scene notices of the prikbord: the post
-	PlanLabel  string `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
-	Page       string `json:"page,omitempty"`       // release: the release's page
-	Plein      int64  `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
+	NewDay    string `json:"new_day,omitempty"`
+	NewPart   string `json:"new_part,omitempty"`
+	NewStart  string `json:"new_start,omitempty"`
+	NewPlace  string `json:"new_place,omitempty"`
+	Post      int64  `json:"post,omitempty"`       // scene notices of the prikbord: the post
+	PlanLabel string `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
+	Page      string `json:"page,omitempty"`       // release: the release's page
+	// Path: where the notice lands, band-relative (noticepath.go). The bell,
+	// push, mail and search all go there.
+	Path       string `json:"path,omitempty"`
+	Plein      int64  `json:"plein,omitempty"` // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
 	PleinTitle string `json:"plein_title,omitempty"`
 	// Follow notices (scene-release, scene-post; following.go): the owner
 	// to stop following (a band, or a Muzikantkaart's id) and whether the
@@ -333,7 +336,7 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(bm.display_name, ''), coalesce(bw.name, ''),
 		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL,
 		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.recording_id, 0), msg.at, coalesce(n.tier_request_id, 0),
-		coalesce(n.event_id, 0), n.day, n.what, coalesce(ev.day, ''), coalesce(ev.part, ''), coalesce(ev.start, ''), coalesce(ev.place, '')
+		coalesce(n.event_id, 0), n.day, n.what, coalesce(ev.day, ''), coalesce(ev.part, ''), coalesce(ev.start, ''), coalesce(ev.place, ''), coalesce(n.path, '')
 		FROM notices n LEFT JOIN members bm ON bm.id = n.by_member LEFT JOIN workspaces bw ON bw.id = bm.workspace_id
 		LEFT JOIN events ev ON ev.id = n.event_id AND n.kind = 'event' AND ev.workspace_id = ?
 		LEFT JOIN spaces sp ON sp.id = n.space_id LEFT JOIN messages msg ON msg.id = n.message_id
@@ -343,13 +346,14 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		return nil, err
 	}
 	var all []Notice
+	stored := map[int64]string{}
 	for rows.Next() {
 		var n Notice
 		var del bool
-		var from string
+		var from, path string
 		var atMS sql.NullFloat64
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.By, &n.Band, &n.Conv, &n.Space, &n.SpaceName, &n.Message, &n.Excerpt, &del,
-			&n.Connection, &n.State, &from, &n.Recording, &atMS, &n.Request, &n.Event, &n.Day, &n.What, &n.NewDay, &n.NewPart, &n.NewStart, &n.NewPlace); err != nil {
+			&n.Connection, &n.State, &from, &n.Recording, &atMS, &n.Request, &n.Event, &n.Day, &n.What, &n.NewDay, &n.NewPart, &n.NewStart, &n.NewPlace, &path); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -374,6 +378,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		if atMS.Valid && n.Kind == "comment" {
 			t := atMS.Float64
 			n.At2 = &t
+		}
+		if path != "" {
+			stored[n.ID] = path
 		}
 		all = append(all, n)
 	}
@@ -494,6 +501,11 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		}
 		out = append(out, n)
 	}
+	ps := make([]*Notice, len(out))
+	for i := range out {
+		ps[i] = &out[i]
+	}
+	s.settlePaths(ctx, "notices", ps, stored)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At > out[j].At })
 	return out, nil
 }

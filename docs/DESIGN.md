@@ -524,7 +524,7 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 - with the optional version check on (§7, *Optional version check*), a release newer than the running one (`version`, with its tag), once per tag.
 The server checks every 5 minutes and right after an admin-visible change (a request or a report came in, one was handled). **One notice per condition until it is resolved**: `ops_conditions` (key, since, noticed_at) remembers each active condition; a second request while the first waits adds nothing. Once a condition clears its row goes, its unread notices read as done, and the next occurrence is news again. The notice carries a fixed Dutch line, the disk or machine name and the relevant screen (Beheer → Toelaten → Aanvragen (`/beheer?tab=toelaten&view=aanvragen`), Beheer → Moderatie → Meldingen (`/beheer?tab=moderatie&view=meldingen`), Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) or Beheer → Machines (`/beheer?tab=machines`)); never an address, a requester's name or note, a path on disk or a secret. The bell shows it only while the person is an admin; an admin added later hears of the next condition.
 
-*Open the item itself* (S86). With exactly one report, problem report or plan request waiting, the condition's label carries its id and the notice's path ends in `&item=<id>`; Beheer puts that item first, marked (`admfocus`), and scrolls to it. With more waiting the path opens the open list. The same holds for Vandaag's Beheer line (`start.go` `adminRole`): one kind waiting opens that kind's place (and with one item, the item); several kinds open Overzicht. `GET /api/admin` adds `first` {problems, plans, reports}: the id when exactly one waits. A held invite opens Toelaten → Uitnodigingen (`focus=admHeld`), failed jobs Bewaken → Taken with `jobs=failed`. The client's `opsPath` (`destinations.ts`) mirrors `opsItemPath`.
+*Open the item itself* (S86). With exactly one report, problem report or plan request waiting, the condition's label carries its id and the notice's path ends in `&item=<id>`; Beheer puts that item first, marked (`admfocus`), and scrolls to it. With more waiting the path opens the open list. The same holds for Vandaag's Beheer line (`start.go` `adminRole`): one kind waiting opens that kind's place (and with one item, the item); several kinds open Overzicht. `GET /api/admin` adds `first` {problems, plans, reports}: the id when exactly one waits. A held invite opens Toelaten → Uitnodigingen (`focus=admHeld`), failed jobs Bewaken → Taken with `jobs=failed`. Bell, push and mail take it from `store.OpsPath`, the one notice path table.
 
 *Lid aanwijzen* (S86; Beheer → Bands (`/beheer?tab=bands`), a band, `POST /api/admin/bands/{id}/lid {member}`, admin, fresh sign-in). A band with no lid left whose account still exists (§6.7 *Last lid*; `GET /api/admin/bands/{id}` says `no_lid`) shows *Geen lid meer* with its remaining signed-up members (no seat without an account, no waiting request); the admin picks one and confirms. The member becomes lid (coach label off); a band made read-only with `store.OrphanNote` opens again (`reopened`); any other state stays. Refused with 409 `{has_lid}` while the band has a lid, 404 for a member not in the band. Audit `band_lid_appointed` (band and member, who did it). The new lid is told in the bell (band leader's decision, 23 Dec 2026): band notice kind `lid` (migration `0266_problem_reply` widens `notices.kind` in place), *Je bent nu lid van {band}*, which opens the band's page (`/band`); push and mail follow that person's own choices under *requests*, with the same fixed line in their language and the band as title. The band, the member's pages and the plein sweep refresh. A seat without an account is still handed out with `akkoord claim-seat`.
 
@@ -3409,6 +3409,22 @@ The bell says the new day too ("… is verplaatst naar za 14 feb", the weekday,
 day and month in the reader's language), so its list matches the mail without
 opening the date. `GET /api/notices`
 carries each notice's `alert`, so the open tab says the same as a push.
+
+**One path per notice** (A1 2C). Where a notice lands is decided once, on
+the server, by one table (`store.NoticePath`, `internal/store/noticepath.go`)
+and kept on the notice (`notices.path`, `scene_notices.path`, migration
+`0267_notice_path`, written at the notice's first read; a trigger clears it
+when the notice is refreshed in place, a follow notice that points at the
+latest live release keeps none). `GET /api/notices` carries it as `path`
+(band-relative): the bell opens it, switching to the notice's band first;
+`alertOf` puts `/b/{band}` in front for push and mail; search's event hits use
+the same `EventPath`. A notice that asks something lands on the answer: a
+date ask on its Kom je? with the day part (`/planner/{month}?event=&antwoord=`),
+a moved, changed or cancelled date on its day sheet where Kom je? is asked
+again; what changed on the gig itself (its set, who plays, a shared evening's
+agreement) opens its page. A comment on a take reaches its followers by push
+and mail too, under *Berichten* (`talk`): who and which take ("Bas reageerde
+op Repetitie die je volgt"), never the comment's words.
 
 **Answer from the notice** (band leader's decision, 22 Dec 2026: "Kan en
 Kan niet in de melding"; `internal/server/askanswer.go`). A date ask (an

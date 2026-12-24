@@ -666,7 +666,7 @@ func adminWaitPath(w adminWait) string {
 		if w.Item > 0 {
 			label = strconv.FormatInt(w.Item, 10)
 		}
-		return opsItemPath(w.Key, label, w.N)
+		return store.OpsPath(w.Key, label, w.N)
 	}
 	return "/beheer"
 }
