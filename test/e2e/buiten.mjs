@@ -223,7 +223,7 @@ try {
   await A.size(390, 844);
   await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
   check(plShare && shareLine(plShare) === dateLine, 'the day sheet shares the same date line and group link', plShare);
-  // A set, a werklijst and a take: Delen in at most two taps, a line and a link that opens the page.
+  // A set, a leerlijst and a take: Delen in at most two taps, a line and a link that opens the page.
   const viaSheet = async (path, label) => {
     await A.go(path);
     await A.ev(`window.__shared.length=0`);
@@ -238,15 +238,15 @@ try {
   const setURL = (setLineTxt.match(/https?:\/\/\S+/) || [])[0];
   if (setURL) await previews('the shared set link', new URL(setURL).pathname);
   const lars = +sql("SELECT id FROM members WHERE display_name='Lars'");
-  check((await call(A, 'POST', '/api/leerlijsten', { member: lars, predecessor: 0 })).status < 300, 'Anna makes a werklijst for Lars from the gig');
+  check((await call(A, 'POST', '/api/leerlijsten', { member: lars, predecessor: 0 })).status < 300, 'Anna makes a leerlijst for Lars from the gig');
   await A.go('/band/leden#leerlijst');
   await A.ev(`window.__shared.length=0`);
   const listShare = await A.until(`const b=document.querySelector('[data-learn-share="${lars}"]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
   const listLineTxt = listShare ? shareLine(listShare) : '';
   const listURL = (listLineTxt.match(/https?:\/\/\S+/) || [])[0];
-  check(/Werklijst voor Lars/.test(listLineTxt) && /1 liedje/.test(listLineTxt) && listURL && new URL(listURL).pathname.endsWith('/oefenen'), 'the werklijst shares whose list, how many songs and a link', listLineTxt);
+  check(/Leerlijst voor Lars/.test(listLineTxt) && /1 liedje/.test(listLineTxt) && listURL && new URL(listURL).pathname.endsWith('/oefenen'), 'the leerlijst shares whose list, how many songs and a link', listLineTxt);
   if (listURL) {
-    await previews('the shared werklijst link', new URL(listURL).pathname + new URL(listURL).search);
+    await previews('the shared leerlijst link', new URL(listURL).pathname + new URL(listURL).search);
     await plain(L, listURL);
     check(await L.until(`return document.body.dataset.ready==='1'&&document.querySelector('#prLearnG')?.offsetWidth&&/Kadelicht/.test(document.querySelector('#prLearnG').innerText)`, 10000), 'signed in, Lars opens his werklijst from the link', await L.ev(`return location.pathname+location.search`));
   }
