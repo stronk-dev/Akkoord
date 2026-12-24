@@ -470,7 +470,8 @@ export const rehearsalPanel=()=>panel;
 export const rehearsalBusy=()=>!!(queue.length||editingNote||promoting);
 export async function showRehearsal(id: number) {
   overlegCss(); convCss(); // notes show mentions as the conversation does
-  void bandPeople().then(() => { if (ag && visible()) draw() });
+  // Names only change how a note with an @ reads: redraw for those alone, so the page does not reflow under the reader.
+  void bandPeople().then(() => { if (ag && visible() && [...ag.notes, ...Object.values(ag.carried ?? {}).flat()].some(n => n.body.includes('@'))) draw() });
   requested=id;
   closeTools();
   const v = $('vReh');

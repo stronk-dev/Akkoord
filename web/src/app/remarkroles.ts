@@ -20,7 +20,8 @@ export const onRoles = (f: () => void) => { changed.push(f) };
 
 /** The parts of a song as they stand: the chip's names and my own; null until read (and then a redraw). */
 export function rolesOf(song: number): RoleSet | null {
-  if (!song || !app.me) return null;
+  // Aanhang hear shared takes but never read a Bezetting (403): no parts, so no part lanes or chip.
+  if (!song || !app.me || app.me.tier === 'aanhang') return null;
   const k = `${owner()}/${song}`, s = sets.get(k);
   if (s && (s.loading || Date.now() - s.at < TTL)) return s.set;
   const e = s ?? { at: 0, set: null };

@@ -737,7 +737,9 @@ function renderScreen(v: View) {
   const tall = box.clientHeight > box.clientWidth * 1.1 && box.clientWidth > 0;
   // A phone-sized layout panel must not scale a landscape page to the remaining height.
   const reading = phoneWidth() && $('pLay').getAttribute('aria-expanded') === 'true';
-  const continuous = !!previewCaret || reading || stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
+  // On a phone the pane always reads as one scroll: a row above it (the study row, a last take) must not
+  // turn the sheet into a page scaled to the leftover height (integ-91: 360 px showed a tiny page).
+  const continuous = !!previewCaret || reading || stageMode() === 'scroll' || (settings.stageLayout === 'auto' && (tall || phoneWidth()));
   const size = stageSize();
   const width = continuous ? Math.max(180, box.clientWidth - 8) : size.width;
   const { f, html, frame } = stageLayout(v, continuous, width, size.height);
