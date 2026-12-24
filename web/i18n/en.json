@@ -17415,5 +17415,6 @@
   "verGone.askMany": "The sets {sets} play {name}. After deleting, they say the version is gone and play the band version until someone chooses another. Under Old versions the sets keep working as they are.",
   "verGone.more": "and {n} more",
   "verGone.askOk": "Delete anyway",
-  "verGone.askKeep": "Keep it"
+  "verGone.askKeep": "Keep it",
+  "verSet.line": "Version {name}, as the set plays it"
 }

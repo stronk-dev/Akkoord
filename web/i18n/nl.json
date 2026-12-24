@@ -17415,5 +17415,6 @@
   "verGone.askMany": "De sets {sets} spelen {name}. Na verwijderen staat daar dat de versie weg is en spelen ze de bandversie, tot iemand een andere kiest. Onder Oude versies blijven de sets gewoon werken.",
   "verGone.more": "en nog {n}",
   "verGone.askOk": "Toch verwijderen",
-  "verGone.askKeep": "Laten staan"
+  "verGone.askKeep": "Laten staan",
+  "verSet.line": "Versie {name}, zoals de set hem speelt"
 }

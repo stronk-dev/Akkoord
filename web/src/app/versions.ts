@@ -73,7 +73,8 @@ export function drawVersions() {
     html = `${icon('warn')}<span class="vt">${uiText('verGone.sheet', { name: `<b>${esc(gone.name)}</b>`, band: `<b>${esc(bandName())}</b>` })}</span>
       ${set > 0 ? `<a class="btn sm pri" href="/setlijsten/${set}${event > 0 ? `?event=${event}` : ''}">${uiText('verGone.toSet')}</a>` : ''}`;
   } else if (setPinned) {
-    html = '';
+    // One quiet line, no buttons: the chip is cut short on a phone, so the version is still named.
+    html = `${icon('branch')}<span class="vt">${uiText('verSet.line', { name: `<b>${esc(v!.name)}</b>` })}</span>`;
   } else if (alt) {
     html = `${icon('branch')}<span class="vt">${uiText('uiLiedjes.jeBekijkt')} <b>${esc(v!.name)}</b>${v!.old ? ` ${uiText('uiLiedjes.eenOudeVersie')}` : ''}${uiText('musicMsg.defaultVersion',{band:`<b>${esc(bandName())}</b>`})}</span>
       <button class="sm" data-vn="back">${uiText('uiLiedjes.naarDeBandversie')}</button><button class="pri sm" data-vn="band">${uiText('uiLiedjes.maakDitDeBandversie')}</button>`;

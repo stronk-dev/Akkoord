@@ -233,7 +233,7 @@ try {
         && [...document.querySelectorAll('#vSongs.active #pages .ak-ly')].some(l=>l.offsetWidth&&l.textContent.includes('${expected}'))`);
     check(ok, `${via} ${index+1} at ${width}: actual chart contains ${expected}`, await A.ev(`return [location.href,document.querySelector('#pages')?.textContent.slice(0,160)]`));
     // W70: the set already chose this version; no "Naar de bandversie / Maak dit de bandversie" bar over it.
-    if (index === 0 && !bandFast) check(await A.until(`const n=document.getElementById('verNote');return n.hidden||!n.offsetHeight`), `${via} 1 at ${width}: no bandversie bar over the chart the set pinned`, await A.ev(`return document.getElementById('verNote').textContent.trim().slice(0,120)`));
+    if (index === 0 && !bandFast) check(await A.until(`const n=document.getElementById('verNote');return !n.querySelector('[data-vn]')&&n.textContent.includes('Snel')&&n.offsetHeight<60`), `${via} 1 at ${width}: no bandversie bar over the chart the set pinned, one line names Snel`, await A.ev(`return document.getElementById('verNote').textContent.trim().slice(0,120)`));
     if (index === 0 && !bandFast && (via === 'date' || via === 'title')) await both(A, `versions-pinned-${via}-${width}`);
   }
   await A.size(390,844);
@@ -307,7 +307,7 @@ try {
     await A.size(w, h);
     await A.go(setPath);
     const row = `#lItems li[data-i="0"]`;
-    const tag = await A.until(`const t=document.querySelector('${row} .vertag.gone');return t&&t.offsetWidth&&t.textContent.trim()`);
+    const tag = await A.until(`const t=document.querySelector('${row} .vertag.gone'),r=t?.getBoundingClientRect(),l=t?.closest('.lsub').getBoundingClientRect();return t&&t.offsetWidth&&r.right<=l.right+1&&r.bottom<=l.bottom+1&&t.textContent.trim()`);
     check(tag && tag.includes('Snel') && /verwijderd/.test(tag), `the set row says Snel is deleted at ${w}`, tag);
     await both(A, `versions-gone-row-${w}`);
     await A.click(row + ' a.t');
@@ -317,6 +317,7 @@ try {
     await A.go(datePath);
     const dl = await A.until(`const a=document.querySelector('#vAfspraak .afset li:nth-child(1)');return a&&/verwijderd/.test(a.textContent)&&a.textContent.replace(/\\s+/g,' ').trim()`);
     check(dl && dl.includes('Snel'), `the date page says Snel is deleted at ${w}`, dl || await A.ev(`return document.querySelector('#vAfspraak .afset')?.textContent`));
+    await A.ev(`document.querySelector('#vAfspraak .afset')?.scrollIntoView({block:'center'})`);
     await both(A, `versions-gone-date-${w}`);
     const remark = await A.ev(`return (await (await fetch('/api/threads?song=${a.id}')).json()).find(x=>x.id===${topic.id})`);
     check(remark?.version_name==='Snel' && remark.version_gone, 'the remark keeps the version name, marked gone', remark && {v:remark.version, n:remark.version_name, g:remark.version_gone});

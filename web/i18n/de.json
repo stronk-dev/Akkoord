@@ -17415,5 +17415,6 @@
   "verGone.askMany": "Die Setlisten {sets} spielen {name}. Nach dem Löschen steht dort, dass die Version weg ist, und sie spielen die Bandversion, bis jemand eine andere wählt. Unter Alte Versionen funktionieren die Setlisten weiter wie bisher.",
   "verGone.more": "und {n} weitere",
   "verGone.askOk": "Trotzdem löschen",
-  "verGone.askKeep": "Behalten"
+  "verGone.askKeep": "Behalten",
+  "verSet.line": "Version {name}, wie die Setliste sie spielt"
 }

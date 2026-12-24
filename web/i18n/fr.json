@@ -17608,5 +17608,6 @@
   "verGone.askMany": "Les setlists {sets} jouent {name}. Après la suppression, elles indiquent que la version n’existe plus et jouent la version du groupe jusqu’à ce que quelqu’un en choisisse une autre. Dans Anciennes versions, les setlists continuent de fonctionner comme avant.",
   "verGone.more": "et {n} de plus",
   "verGone.askOk": "Supprimer quand même",
-  "verGone.askKeep": "Garder"
+  "verGone.askKeep": "Garder",
+  "verSet.line": "Version {name}, telle que la setlist la joue"
 }
