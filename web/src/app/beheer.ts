@@ -317,7 +317,7 @@ ${versionCheckCSS}
   .admSelect{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;font-size:14px}
   .admSelect select{width:100%;font-size:16px}
 }
-@container admin (max-width:700px){
+@container admin (max-width:660px){
   .admwrap{padding:12px;gap:12px}
   .admwrap h2{font-size:19px}
   .admtabs button{font-size:13px;padding-inline:3px}

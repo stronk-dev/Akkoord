@@ -609,11 +609,12 @@ function start() {
     links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!));
     // The bar's third slot (SC16): the one of Scene and Oefenen that sits here can take the other's place in one tap.
     // Automatisch never moves it (S97 V1): when the person mostly opens the other one, this row asks instead, and a
-    // tap keeps Automatisch with the new slot (bar3Shown). A suggestion is never news: Meer gets no dot for it.
+    // tap keeps Automatisch with the new slot (bar3Shown); any other swap is the person's own choice (bar3).
+    // A suggestion is never news: Meer gets no dot for it.
     const now = bar3(), other = now === 'scene' ? 'oefenen' : 'scene', auto = !settings.bar3, asks = auto && bar3Suggestion() === other;
     const swap: CtxItem[] = ['lid', 'invaller'].includes(document.body.dataset.tier ?? '') && links.some(a => a.dataset.nav === other)
       ? ['-', { label: t(asks ? 'rail.suggestBar' : 'rail.toBar', { name: t('rail.' + other) }), hint: asks ? t('rail.suggestBarHint', { name: t('rail.' + other), other: t('rail.' + now) }) : t('rail.toBarHint', { name: t('rail.' + now) }), icon: 'move',
-        run: () => { setSetting(auto ? 'bar3Shown' : 'bar3', other); toast(t('rail.toBarDone', { name: t('rail.' + other), other: t('rail.' + now) }), 4000, 'nod') } }]
+        run: () => { setSetting(asks ? 'bar3Shown' : 'bar3', other); toast(t('rail.toBarDone', { name: t('rail.' + other), other: t('rail.' + now) }), 4000, 'nod') } }]
       : [];
     menu(b, [...links.flatMap((a, i): CtxItem[] => {
       const g = group(a.dataset.nav!), prev = i ? group(links[i-1].dataset.nav!) : -1;

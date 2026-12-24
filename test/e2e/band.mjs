@@ -53,7 +53,7 @@ try {
   for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
   items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
   check((items||[]).some(t => t.startsWith('Probleem melden')), 'ik-menu: right click opens it too', items);
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>/^Account\b/.test(b.textContent.trim())).click()`);
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>(b.querySelector('.mi-l')?.firstChild?.textContent??b.textContent).trim()==='Account').click()`);
   check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!!document.querySelector('#ikAccount #personal')&&document.getElementById('ikAccount').offsetWidth>0`), 'ik-menu: Account opens recovery');
   await A.click('nav.rail a[data-nav=ik]');
   await A.until(`return !!document.querySelector('#ikTabs a[data-tab=instellingen]')&&document.getElementById('vIk').classList.contains('active')`);
