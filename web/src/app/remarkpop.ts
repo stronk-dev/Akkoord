@@ -302,15 +302,20 @@ function hideSel() { sel.hidden = true; picked = null }
 /** The selection on the song page's sheet (or in its text) as a text anchor on its saved revision, or null. */
 function selectionAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect; root: HTMLElement } | null {
   if (!host || host.busy()) return null;
-  const ts = textSelection();
-  if (ts) {
-    const c = host.ctx();
-    if (!c) return null;
-    const lines = linesOf(c.text), w = wholeWords(lines, ts.row, ts.col, ts.row2, ts.col2);
-    if (w.row2 < w.row || (w.row2 === w.row && w.col2 <= w.col)) return null;
-    const anchor: TextAnchor = { kind: 'text', rev: c.rev, row: w.row, col: w.col, row2: w.row2, col2: w.col2 };
-    return placeOf(anchor, c.text) ? { song: c.song, anchor, rect: ts.rect, root: textHost()!.wrap } : null;
-  }
+  return sheetSelection() ?? textAnchor();
+}
+/** A selection in the textarea of Bewerken (Tekst), shown and focused. */
+function textAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect; root: HTMLElement } | null {
+  const ts = textSelection(), c = ts && host?.ctx();
+  if (!ts || !c) return null;
+  const lines = linesOf(c.text), w = wholeWords(lines, ts.row, ts.col, ts.row2, ts.col2);
+  if (w.row2 < w.row || (w.row2 === w.row && w.col2 <= w.col)) return null;
+  const anchor: TextAnchor = { kind: 'text', rev: c.rev, row: w.row, col: w.col, row2: w.row2, col2: w.col2 };
+  return placeOf(anchor, c.text) ? { song: c.song, anchor, rect: ts.rect, root: textHost()!.wrap } : null;
+}
+/** A selection on the rendered sheet. */
+function sheetSelection(): { song: number; anchor: TextAnchor; rect: DOMRect; root: HTMLElement } | null {
+  if (!host) return null;
   const s = getSelection();
   if (!s || s.isCollapsed || !s.rangeCount) return null;
   const rg = s.getRangeAt(0);

@@ -630,11 +630,11 @@ export function textReveal(row: number) {
 }
 /** The editor's selection as source rows and columns, or null (none, empty, or the editor not focused). */
 export function textSelection(): { row: number; col: number; row2: number; col2: number; rect: DOMRect } | null {
-  if (!tv || document.activeElement !== tv.ta || tv.ta.selectionStart === tv.ta.selectionEnd || tv.ta.readOnly) return null;
+  if (!tv || document.activeElement !== tv.ta || !tv.wrap.clientWidth || !tv.ta.clientWidth || tv.ta.selectionStart === tv.ta.selectionEnd || tv.ta.readOnly) return null;
   const v = tv.ta.value, rc = (pos: number) => { const before = v.slice(0, pos), row = before.split('\n').length - 1; return { row, col: Array.from(before.slice(before.lastIndexOf('\n') + 1)).length } };
   const a = rc(tv.ta.selectionStart), b = rc(tv.ta.selectionEnd);
   const rects = [...textRects(a.row, a.col, a.row === b.row ? b.col : Infinity), ...(b.row !== a.row ? textRects(b.row, 0, b.col) : [])];
-  if (!rects.length) return null;
+  if (!rects.some(x => x.width > 0)) return null;
   let l = Infinity, t = Infinity, r = -Infinity, bt = -Infinity;
   for (const x of rects) { l = Math.min(l, x.left); t = Math.min(t, x.top); r = Math.max(r, x.right); bt = Math.max(bt, x.bottom) }
   return { row: a.row, col: a.col, row2: b.row, col2: b.col, rect: new DOMRect(l, t, r - l, bt - t) };
