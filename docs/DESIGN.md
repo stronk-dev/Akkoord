@@ -1763,8 +1763,32 @@ store a night revision (`MergeNight`, `UnmergeNight`, `MakeAfspraak`); the
 archive is the night's own (`archived_at/by`). Content that arrives for a
 night someone took loose stays with it. A band bundle marks its losse
 opnames and the afspraak each was added to; a bundle from before nights is
-grouped as the migration grouped existing data. The routes and pages that
-use night ids come next (S96 B3, B4).
+grouped as the migration grouped existing data. Readers place every row
+at its *home* night (`merged_into` or itself; `recHomeSQL`), at the
+afspraak's day and part when the home has one, so a losse opname added to
+an afspraak counts on that afspraak's row in Geweest, its Gespeeld and its
+Erna. A losse opname on a day with exactly one confirmed afspraak of its
+part joins it when that afspraak is planned, confirmed or moved there
+(leader 23 Dec 2026, `joinDayNights`), unless it was taken loose before or
+is archived; *Loshalen* undoes it.
+
+Routes (S96 B3): `GET /api/nights` is the night index (`/api/sessions` stays
+its alias; `night=<id>` narrows to one, `archived=1` lists the archived
+ones, every response counts them in `archived`), `GET /api/nights/{id}` the
+night page (only for a member who sees the night or one merged into it;
+otherwise 404, as an unknown id), `GET /api/nights/afspraak/{event}` the
+afspraak's night with the losse opnames on it, and `GET /api/nights/resolve`
+the old text key's own and home night. `POST /api/nights/{id}/merge`
+`{event, base}`, `POST /api/nights/{id}/unmerge` `{base}` and `POST
+/api/nights/{id}/afspraak` `{base, part, kind, time, place, title}` are for
+lid and invaller; `PUT /api/nights/{id}/archive` for a lid. Each writes on
+the night's current revision; a stale base answers 409 with the current
+night. Pages (S96 B4): `/afspraak/los/{night}` is the afspraak page with
+only its Erna blocks (avondstrook, takes, album, kladblok) for a losse
+opname, with *Bij een afspraak zetten* and *Afspraak van maken*; an
+afspraak's Erna lists the losse opnames on it with *Loshalen*; Geweest
+offers *Gearchiveerd (n)* with *Terughalen*. An old `/opnames/sessie/{key}`
+opens the evening its night is at now.
 
 - **Partijen** (migration 0066). Completing or replacing an eligible original, including a private one, queues a `parts` job. Startup reconciles older originals. A dedicated lane claims only this kind. Without a worker jobs wait and ordinary playback continues. A runner can yield a lease without spending a failure. The optional [Partijen runner](../deploy/stems/README.md) uses a separate, authenticated loopback listener. The public handler exposes no runner routes. Only the worker fetches inputs by opaque lease, with a matching row, attempt and deadline. It reports progress every 15 seconds. The server verifies all eight AAC files together, including the bundle checksum, byte boundaries, container and duration, plus codec and channels when ffprobe is available. The final transaction fences the source revision, policy and lease. The runner retains private checkpoints on yield and sweeps abandoned ones after 24 hours. An absent worker leaves completed sets playable. The explicit test flag `-fake-parts` is for disposable databases only. It splits short synthetic PCM WAVs by frequency.
 - **Automatic selection** (migration 0067). The `part_sources` view selects complete originals, including published takes with their own audio. The default `all` preserves previous behavior. Under `takes`, published takes, home recordings, original songs and explicitly requested sources qualify. Backfill, upload completion, estimates and claims use this selection. Deferred jobs keep their attempts and delay. A policy edit preserves leases and installed sets. Admins read, preview and save via GET, POST and PUT on `/api/admin/parts-policy`. A stale policy revision returns 409. Each revision snapshots the default and overrides. Preview counts can change as work finishes.
