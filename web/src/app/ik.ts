@@ -310,7 +310,7 @@ function settingsList(): [string, Field[]][] {
     [t('songs.sheetLabel'), []],
     [t('set.chords'), [
       ['accidentals', t('set.accidentals'), [['auto', t('set.asWritten')], ['sharp', t('set.alwaysSharp')], ['flat', t('set.alwaysFlat')]]],
-      ['sheetReading', t('set.reading'), [['auto', t('set.readingAuto')], ['chords', t('set.readingChords')], ['lyrics', t('set.readingLyrics')], ['nashville', 'Nashville'], ['roman', t('set.readingRoman')]], t('set.readingHint')],
+      ['sheetReading', t('set.reading'), [['auto', t('set.readingAuto')], ['chords', t('set.readingChords')], ['lyrics', t('set.readingLyrics')], ['vorm', t('set.readingVorm')], ['nashville', 'Nashville'], ['roman', t('set.readingRoman')]], t('set.readingHint')],
       ['capoView', t('set.capo'), [['shapes', t('set.capoShapes')], ['sounding', t('set.capoSounding')]], t('set.capoHint')],
       ['hNotation', t('set.hNotation'), YN, t('set.hNotationHint')],
       ['chordColor', t('set.color'), [['red', t('set.red')], ['blue', t('set.blue')], ['ink', t('set.black')]]],

@@ -161,6 +161,8 @@ const JOBS = {
   pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
   inkband:        { est: 4,  setup: c => [c.newBand('Gumband'), c.direct(1)] },
   printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
+  // W78: a drummer reads Vorm on Blad, Podium and paper, turning on the band's lines; a guitarist picks it to read cold.
+  vorm:           { est: 40, setup: c => [c.newBand('Vormband'), c.direct(1)] },
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband'), c.direct(1)] },
   reeks:          { est: 10,  setup: c => [c.newBand('Reeksband')] },

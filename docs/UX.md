@@ -135,7 +135,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
   `lid-print`, `leider-setbinder`, `leider-print-stil-lid`, `leider-set-flow`, `leider-welke-set`, `cover-medley`, `cover-sets`, `cover-swap`, `inv-chart`,
   `leider-lesbrief`, `leider-oefenlijst`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
-  `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
+  `drummer-stop`, `drummer-vorm`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`, `lid-podium-mijn-opmerkingen`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`, `lid-take-openen`, `lid-lange-opmerking-bewaard`,
@@ -9170,6 +9170,27 @@ for any instrument. Nashville and Roman degrees use the tonic in `Key:`
 as 1 or I, including in natural minor, and convert slash basses too.
 A missing key leaves chords visible with a hint. Screen, print and Podium
 measure the displayed symbols. Shared stage breaks keep source line numbers.
+
+*Vorm: the same sheet, less text (W78).* A drummer reads the song's road
+map, not its words: Automatisch gives drums and percussion *Vorm*, and any
+member may pick it to read a song cold. Each section keeps its head with its
+own ×N and, when every chord line has bar marks, the written bar count
+("Refrein · 8 maten"); bar lines with their beats, repeats and the shared
+directions (HIT, STOP, PUSH, N.C., TACET, FERMATE) without chord names;
+labels, `>` notes and kanttekeningen (a brace whose lines are gone stays as
+a note); the reader's own lane and drum rows; and only the first sung line,
+as a cue. The header shows tempo and time as before, plus *Vorm · aftellen N*
+(one bar of the time signature, as the click counts in). The ending is the
+last section's bars and holds. Page turns are the band's: Blad, Podium and
+paper lay out the band's sheet first, at its size, and show each of its pages
+with less text, so "vanaf het tweede refrein" and a pedal turn land on the
+same line as on the guitarist's page of the same size; in Samen the chunks
+and each screen's grouping are cut from the band's sheet and only the
+display is Vorm. Scrolling has no turns, so there the map simply runs
+shorter. Signed out, a shared song is still scat, built by the server
+(hard rules 1 and 2); Vorm only leaves lines out. Pure logic in
+`web/src/song/vorm.ts` with `testdata/vorm/`; measured by
+`test/e2e/instruments.mjs`.
 
 Measured by `test/e2e/instruments.mjs` (390 and 1440) and the reach journeys
 above; the list and the resolver by `internal/instruments` and

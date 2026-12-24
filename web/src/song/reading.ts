@@ -4,21 +4,28 @@ import { writtenSemis, type Inst } from '../music/instruments.ts';
 import { hasRhythm, rhythmMark, parseChord, prefersFlats, transposeKey } from './chord.ts';
 import type { Notation } from './display.ts';
 import { inkIdentity } from './layout.ts';
+import { vormNote } from './vorm.ts';
 import { kantsOn, rowOf, sameHead, type Section, type Line } from './parse.ts';
 
-export type ReadingMode = 'auto' | 'chords' | 'lyrics' | 'roman' | 'nashville';
+export type ReadingMode = 'auto' | 'chords' | 'lyrics' | 'vorm' | 'roman' | 'nashville';
 export interface Reading {
   key: string;
   note: string;
   notation?: Partial<Notation>;
   lyrics?: boolean;
+  /** Vorm (W78): the road map on the band's pages, song/vorm.ts. */
+  vorm?: boolean;
 }
 
 /** t is the sounding change (my view or set entry, plus any stage step).
- *  A guitarist's personal capo only changes guitar shapes, never this view. */
-export function sheetReading(mode: ReadingMode, inst: Inst | undefined, sourceKey: string, t: number, capo: number): Reading | undefined {
+ *  A guitarist's personal capo only changes guitar shapes, never this view.
+ *  time is the song's Time: line, for the count-in Vorm shows. */
+export function sheetReading(mode: ReadingMode, inst: Inst | undefined, sourceKey: string, t: number, capo: number, time = ''): Reading | undefined {
   const shift = t + capo;
   const concert = shift ? transposeKey(sourceKey, shift) : sourceKey;
+  // Drums and percussion read the road map; anyone may pick it, e.g. to read a song cold.
+  if (mode === 'vorm' || mode === 'auto' && inst?.family === 'drums')
+    return { key: concert, note: vormNote(time), vorm: true };
   if (mode === 'lyrics' || mode === 'auto' && inst?.family === 'vocals')
     return { key: concert, note: 'Alleen tekst', lyrics: true };
   if (mode === 'roman' || mode === 'nashville') {

@@ -18,6 +18,7 @@ import { renameSection, repeatSection, moveSection, duplicateSection } from '../
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { headRows, lineKeys, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { lyricsOnly, sheetReading, type Reading } from '../song/reading.ts';
+import { vormContext, vormPages, vormSections } from '../song/vorm.ts';
 import { chordTones } from '../song/chordlook.ts';
 import { showChord } from '../song/display.ts';
 import { instOf, partWord } from '../music/instruments.ts';
@@ -512,7 +513,7 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const semis = sounding ? t + c : t + c - g;
   const { mine, names } = laneChoices();
   const place = sheetGrips() ? settings.grips : 'off', part = partLine(); // an instrument without grips (zang, sax) shows none
-  const reading = sheetReading(settings.sheetReading, playing().inst, base.meta.key || '', t, c);
+  const reading = sheetReading(settings.sheetReading, playing().inst, base.meta.key || '', t, c, base.meta.time);
   if (reading) {
     const meta = { ...base.meta, key: reading.key, capo: '' };
     return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: reading.note, part, mine, reading };
@@ -651,8 +652,20 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   // Kanttekeningen get a margin beside every column: wide on paper and wide screens, a marker strip on a phone.
   if (hasKant(secs)) fr = { ...fr, kant: unit === 'pt' ? KANT_SIDE : kantMargin(fr.width) };
   const extra = secStrip && ((b: Block, colW: number) => secStrip!(b, colW).height);
-  const screen = unit === 'px' ? stageFit(secs, fr, o, scroll, extra, n) : undefined;
-  const f = screen ?? paperFit(secs, fr, o, extra, n);
+  let screen = unit === 'px' ? stageFit(secs, fr, o, scroll, extra, n) : undefined;
+  let f = screen ?? paperFit(secs, fr, o, extra, n);
+  // Vorm (W78): the band's pages at the band's size, each with less text, so every turn falls on the band's
+  // line. Scrolling has no turns: there the road map simply runs shorter.
+  if (v.reading?.vorm) {
+    const ctx = vormContext(secs), whole = fr;
+    if (screen && scroll) f = screen = stageFit(vormSections(secs, ctx), fr, o, scroll, extra, n);
+    else {
+      const at = (p: number): StageFrame => p ? { ...whole, headRows: 0, headExtra: 0, stripWidth: 0 } : whole;
+      const one: FitOptions = { ...o, minFont: f.font, readable: f.font, maxFont: f.font, columns: [f.columns], maxPages: undefined, fill: false };
+      if (screen) f = screen = vormPages(screen, ctx, (pieces, p) => stageFit(pieces, at(p), one, false, extra, n));
+      else f = vormPages(f, ctx, (pieces, p) => paperFit(pieces, at(p), one, extra, n));
+    }
+  }
   if (screen) fr = { ...fr, height: screen.height };
   // The head's words in the reader's language (inSpeech: a bandmate's, E33); the song itself never translates.
   const head = headInfo(v.song, { key: tr('chart.key'), capo: tr('musicMsg.capo'), tuning: tr('uiLiedjes.tuning') });
@@ -3871,7 +3884,7 @@ export function podiumScreen(): ChunkScreen {
   const available = z.width < 600 && samenRole() === 'follow' ? Math.min(h, z.height - 64) : h;
   return screenOfSize(z.width, available, settings.stageScale, SCREEN_MARGIN[settings.screenMargin] ?? 18, CW, settings.diaSize);
 }
-function chunkEnv(v: View): ChunkEnv & { strips?: (b: Block, colW: number) => { html: string; height: number } } {
+function chunkEnv(v: View): ChunkEnv & { strips?: (b: Block, colW: number) => { html: string; height: number }; show?: (sections: Section[]) => Section[] } {
   // The song's notes lead, as on the sheet (data-seq -1); grips go over the chunk, or by the sections
   // (one diagram size on every screen, so the same breaks fit everywhere).
   // Use the same row numbers on every device. Different visible parts
@@ -3885,7 +3898,9 @@ function chunkEnv(v: View): ChunkEnv & { strips?: (b: Block, colW: number) => { 
   };
   const items = gk && v.grips === 'top' ? chordStrip(v.song, v.chords).filter(i => i.section === null) : [];
   const ss = gk && v.grips === 'sections' ? sectionStrips(v, 36 * settings.diaSize * gk, 'px') : undefined;
-  return { secs, us, notation: viewNotation(v), project: lanes || v.reading?.lyrics ? project : undefined, titleRows: headRows(v.song), gk: gk || 1, opts: o => withLayout(o, layOf(v), false), seqOff: nsec ? -1 : 0,
+  // Vorm (W78) only changes what a screen shows: its chunks and screens are cut from the band's sheet, so it turns with the band.
+  const vctx = v.reading?.vorm ? vormContext(lanes || v.reading?.lyrics ? project(secs) : secs) : undefined;
+  return { show: vctx && (sections => vormSections(sections, vctx)), secs, us, notation: viewNotation(v), project: lanes || v.reading?.lyrics ? project : undefined, titleRows: headRows(v.song), gk: gk || 1, opts: o => withLayout(o, layOf(v), false), seqOff: nsec ? -1 : 0,
     extra: ss && ((b, colW) => ss(b, colW).height), strips: ss,
     diagrams: r => { const c = chordsIn(secs, us, r); return items.filter(i => c.includes(i.sym)).length } };
 }
@@ -3984,6 +3999,7 @@ function chunkStage(v: View): number {
   const screenHtml = (j: number) => {
     const [x, y] = scr[j], rs = cs.slice(x, y), c = chunkCut(env.secs, env.us, rs[0]?.[0] ?? 0, rs[rs.length - 1]?.[1] ?? 0), h = chunkHead(env, me, width, rs, x === 0);
     if (env.project) c.sections = env.project(c.sections);
+    if (env.show) c.sections = env.show(c.sections);
     const frame: StageFrame = { width, height: me.h - h.height, margin: me.m, gutter: 32, headRows: 0, ...(hasKant(c.sections) ? { kant: kantMargin(width) } : {}) };
     const base = stageOpts(me.k, CW, font / me.k), o: FitOptions = { ...withLayout(base, layOf(v), false), charWidth: CW, minFont: base.minFont, readable: base.readable, maxFont: base.maxFont };
     let f = stageFit(c.sections, frame, o, false, env.extra, nt);

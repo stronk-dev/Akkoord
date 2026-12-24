@@ -2125,7 +2125,10 @@ web/src/app/today.ts             adminnoband
 test/e2e/adminnoband.mjs         adminnoband
 # ---- J57: one list of instruments, and which one I play per song ------------
 test/e2e/instruments.mjs                  SELF
-web/src/song/reading.ts                  instruments songs chords layout gig practice reach
+web/src/song/reading.ts                  instruments vorm songs chords layout gig practice reach
+test/e2e/vorm.mjs                         SELF
+web/src/song/vorm.ts                      vorm instruments songs followset printfor layout
+web/src/song/vorm.test.ts                 NONE
 web/src/song/reading.test.ts             NONE
 web/src/song/display.ts                  instruments songs chords layout gig practice reach
 web/src/song/chunks.ts                   instruments
