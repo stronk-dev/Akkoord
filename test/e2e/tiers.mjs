@@ -57,7 +57,12 @@ async function invite(A, approver, P, tier, name) {
   await P.go(link);
   await P.until(`return !document.querySelector('#inbName').hidden`);
   const ban = await P.ev(`return document.getElementById('inbT').textContent`);
-  if (process.env.E2E_SHOTS && tier === 'aanhang') for (const [w, h] of [[390, 844], [1440, 900]]) { await P.size(w, h); await sleep(300); await P.shot(`${process.env.E2E_SHOTS}/e74-invite-aanhang-${w}.png`) }
+  // E74 shots: the aanhang line in Dutch, then in English (the ak_lang cookie), then back.
+  if (process.env.E2E_SHOTS && tier === 'aanhang') for (const lang of ['nl', 'en']) {
+    if (lang === 'en') { await P.ev(`document.cookie='ak_lang=en;path=/'`); await P.go(link); await P.until(`return document.documentElement.lang==='en'&&!document.querySelector('#inbName').hidden`) }
+    for (const [w, h] of [[390, 844], [1440, 900]]) { await P.size(w, h); await sleep(300); await P.shot(`${process.env.E2E_SHOTS}/e74-invite-aanhang-${lang}-${w}.png`) }
+    if (lang === 'en') { await P.ev(`document.cookie='ak_lang=;path=/;max-age=0'`); await P.go(link); await P.until(`return document.documentElement.lang==='nl'&&!document.querySelector('#inbName').hidden`) }
+  }
   await P.type('#inbName', name); await P.age16(); await P.click('#inbA .pri');
   const pin = await P.until(`return document.querySelector('#inbT .plate')?.textContent`);
   await approver.send('Page.bringToFront');
