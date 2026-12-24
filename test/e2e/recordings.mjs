@@ -301,6 +301,14 @@ try {
   }
   await A.go('/liedjes/' + s2.id);
   check(await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden&&b.textContent.includes('2')`), 'song bar: an Opnames button with a count');
+  // W63: the count is one plural message in the reader's language.
+  { const ua = await A.ev('return navigator.userAgent');
+    await A.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'en' }); await A.send('Page.reload', {}); await sleep(800);
+    check(await A.until(`const b=document.getElementById('sRecBtn');return !!b&&!b.hidden&&b.getAttribute('aria-label')==='Sources of this song · 2 recordings'&&b.querySelector('.tkn')?.textContent==='2 recordings'&&/from 2 recordings\\)/.test(b.dataset.tip||'')`, 9000), 'W63: the Bronnen count in English, no Dutch opnames', await A.ev(`const b=document.getElementById('sRecBtn');return [b?.getAttribute('aria-label'),b?.textContent,b?.dataset.tip]`));
+    if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(300); await A.ev(`const p=document.getElementById('sPrepare');if(p)p.hidden=false;document.getElementById('sRecBtn')?.scrollIntoView({block:'center'})`); await sleep(150); await A.shot(`${SHOTS}/w63-bronnen-en-${w}.png`); if (w === 1440) check(await A.ev(`const c=document.querySelector('#sRecBtn .tkn');return !!c&&c.getClientRects().length===1&&c.getBoundingClientRect().height<24`), 'W63: 2 recordings stays on one line at a desk', await A.ev(`return document.querySelector('#sRecBtn .tkn')?.getBoundingClientRect().height`)) }
+    await A.send('Emulation.clearDeviceMetricsOverride', {});
+    await A.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' }); await A.send('Page.reload', {}); await sleep(800);
+    check(await A.until(`const b=document.getElementById('sRecBtn');return !!b&&!b.hidden&&b.textContent.includes('2 opnames')`, 9000), 'W63: back in Dutch'); }
   await sources(A);
   check(await A.until(`return document.querySelector('#sRecs .rrefh')?.textContent.includes('Referentie')&&document.querySelectorAll('#sRecs .rtl > li [data-rp]').length===2`), 'the song\'s Opnames: the reference on top, both versions on a timeline', await A.ev(`const l=await (await fetch('/api/recordings')).json();return {hrefs:[...document.querySelectorAll('#sRecs .rtl a')].map(a=>a.getAttribute('href')),recs:l.map(r=>({id:r.id,take:r.take,pub:r.published,ch:r.chapters.map(c=>[c.id,c.song])}))}`));
   check(await A.ev(`const ls=[...document.querySelectorAll('#sRecs .rtl > li.sr-t .sr-o')].map(a=>a.getAttribute('href'));return ls.length===2&&ls[0].startsWith('/opnames/${take.id}?')&&ls[1].startsWith('/opnames/${id}?')`), 'the reference on top, then the rest newest first (the take, then the source chapter)');

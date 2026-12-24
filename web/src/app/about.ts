@@ -338,7 +338,7 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
     saved(await adm('PUT', '/api/admin/public-house', { name, intro }), name ? uiText('uiLanding.huisSaved', { name }) : uiText('uiLanding.huisCleared'));
   };
   const sendNotice = async (message: string, until: number) => {
-    if (saved(await adm('PUT', '/api/admin/notice', { message, until }), message ? 'De mededeling staat erop.' : 'De mededeling is weg.')) {
+    if (saved(await adm('PUT', '/api/admin/notice', { message, until }), message ? uiText('uiBeheer.mededelingStaat') : uiText('uiBeheer.mededelingWeg'))) {
       if (!message) for (const i of nf.querySelectorAll('input')) i.value = '';
       nf.querySelector<HTMLButtonElement>('#admNoticeClear')!.disabled = !message;
       nf.querySelector('[role=status]')!.textContent = message ? uiText('uiLanding.nuZichtbaar') : uiText('uiLanding.erStaatNuNiets');

@@ -3,6 +3,7 @@
 // a band row carries only what the band itself put there for the organiser
 // (its public page, a ticked stage plot, an aanspreekpunt with a phone; W34).
 import type { EveningCard } from './afspraken.ts';
+import { t } from './i18n.ts';
 
 export function schedule(c: EveningCard) {
   function order(time: string) {
@@ -13,7 +14,7 @@ export function schedule(c: EveningCard) {
   return c.lines.filter(l => !l.cancelled_at && (l.party === 'band' || l.party === 'productie'))
     .map(l => {
       const band = l.party === 'band';
-      return { line:l.id, label:l.label, time:[l.set_start,l.set_end].filter(Boolean).join('–') || 'Tijd volgt', start:l.set_start, included:l.included, confirmed:!!l.confirmed_at,
+      return { line:l.id, label:l.label, time:[l.set_start,l.set_end].filter(Boolean).join('–') || t('avond.timeFollows'), start:l.set_start, included:l.included, confirmed:!!l.confirmed_at,
         slug: band ? l.public_slug ?? '' : '', plot: band && !!l.plot, contact: band ? l.contact ?? '' : '' };
     })
     .sort((a,b) => order(a.start)-order(b.start));

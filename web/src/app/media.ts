@@ -336,7 +336,7 @@ async function send(u: Up) {
       u.sent = j.received; wait = 1500; u.err = ''; drawRow(u); continue;
     }
     if (res?.status===403 && j?.capability==='video')return fail(u,blockedVideo);
-    if (res?.status===413 && j?.max)return fail(u,'Te groot (maximaal '+fmtBytes(j.max)+').');
+    if (res?.status===413 && j?.max)return fail(u,uiText('uiOpnames.teGrootMax',{max:fmtBytes(j.max)}));
     if (res?.status === 415) { setPend(pend().filter(p => p.id !== u.id)); return fail(u, MSG415[j?.code] ?? MSG415.type) }
     if (res?.status === 422) return fail(u, uiText('uiOpnames.ditBestandVerschiltVanWat'));
     if (res && [401, 403, 404].includes(res.status)) return fail(u, uiText('uiOpnames.dezeUploadBestaatNietMeer'));
@@ -355,7 +355,7 @@ async function send(u: Up) {
       u.state = 'done'; changed(u.key); return;
     }
     if (c.status===403 && c.j?.capability==='video')return fail(u,blockedVideo);
-    if (c.status===413 && c.j?.max)return fail(u,'Te groot (maximaal '+fmtBytes(c.j.max)+').');
+    if (c.status===413 && c.j?.max)return fail(u,uiText('uiOpnames.teGrootMax',{max:fmtBytes(c.j.max)}));
     if (c.status === 415) return fail(u, MSG415[c.j?.code] ?? MSG415.unreadable);
     if (c.status === 404 || c.status === 403) return fail(u, uiText('uiOpnames.dezeUploadBestaatNietMeer'));
     u.err = uiText('uiOpnames.afrondenLukteNogNietIk'); drawRow(u);

@@ -19,7 +19,7 @@ export function warnCost(form:HTMLFormElement,costs:EventCost[],list=false){
   if(confirm.dataset.key!==key){confirm.checked=false;confirm.dataset.key=key}
   confirm.required=!!match;
   confirm.closest('label')!.hidden=!match;
-  const line=(c:EventCost)=>`${esc(c.description||uiText('uiLiedjes.kosten'))} · ${euro(c.amount)} · ${c.ledger==='pot'?'in de pot':uiText('uiBand.inWieBetaaldeWat')}`;
+  const line=(c:EventCost)=>`${esc(c.description||uiText('uiLiedjes.kosten'))} · ${euro(c.amount)} · ${c.ledger==='pot'?uiText('uiBand.inDePot'):uiText('uiBand.inWieBetaaldeWat')}`;
   const message=match?`<b>${uiText('uiBand.staatDitErAl')}</b> ${line(match)}`:
     list&&costs.length?`<b>${uiText('uiBand.alBijDezeAvond')}</b><ul>${costs.map(c=>`<li>${line(c)}</li>`).join('')}</ul>`:'';
   note.hidden=!message;

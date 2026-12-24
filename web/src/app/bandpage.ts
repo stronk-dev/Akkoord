@@ -305,7 +305,7 @@ function heroBlock(d: Doc) {
       <div class="actions"><button class="pri">${icon('check')} ${uiText('firstcard.save')}</button><button type="button" data-bp="noedit">${uiText('firstsub.cancel')}</button></div>
     </form>` : '';
   return `<section class="bpblk bphero2${off ? ' bpoff' : ''}" id="overdeband" aria-label="${uiAttribute('uiBand.deKopVanDePagina')}">
-    <div class="bpbh"><h4>${uiText('uiBand.bandprofiel')}</h4>${vis('logo', 'Logo en foto')}${vis('bio', 'Stukje')}${editing === 'hero' ? '' : pencil('hero', 'Bandprofiel')}</div>
+    <div class="bpbh"><h4>${uiText('uiBand.bandprofiel')}</h4>${vis('logo', uiText('uiBand.logoEnFoto'))}${vis('bio', 'Stukje')}${editing === 'hero' ? '' : pencil('hero', 'Bandprofiel')}</div>
     <div class="bpart">${bandLogoImg(b, 88)}${photoImg(b)}</div>
     <div class="bphtext"><h2>${esc(b.name)}</h2>${factChips(chips, 'bpChips')}
       ${b.bio ? `<p class="bbio${view === 'public' && !p.public.bio ? ' bpitemoff' : ''}" id="bpBio">${esc(b.bio)}</p>` : `<p class="small">${uiText('uiBand.nogGeenStukjeOverDe')}${lid() ? ` ${uiText('uiBand.tikOpHetPotlood')}` : ''}</p>`}</div>
@@ -513,7 +513,7 @@ async function shrinkWide(f: Blob): Promise<Blob> {
 
 async function uploadPhoto(f: File): Promise<number> {
   if (!f.type.startsWith('image/')) { toast(uiText('uiBand.datIsGeenAfbeelding'), 5000, 'shake'); return 0 }
-  if (f.size > 25 << 20) { toast('Die foto is te groot (max. 25 MB).', 5000, 'shake'); return 0 }
+  if (f.size > 25 << 20) { toast(uiText('uiBand.fotoTeGroot'), 5000, 'shake'); return 0 }
   let img: Blob;
   try { img = await shrinkWide(f) } catch { toast(uiText('uiBand.dezeAfbeeldingKanDeBrowser'), 6000, 'shake'); return 0 }
   const who = owner();

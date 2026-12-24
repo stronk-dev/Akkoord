@@ -26,7 +26,7 @@ const categories = (): [string, string, string][] => [
   ['anders', uiText('uiAgenda.anders'), uiText('uiShell.ietsAndersWatNietHoort')],
 ];
 /** Only on a release (releases.ts): someone else's work. */
-const COPYRIGHT: [string, string, string] = uiTable(() => (['auteursrecht', 'Auteursrecht', uiText('uiShell.ditIsWerkVanEen')]));
+const COPYRIGHT: [string, string, string] = uiTable(() => (['auteursrecht', uiText('uiShell.auteursrecht'), uiText('uiShell.ditIsWerkVanEen')]));
 
 const pending = new Map<string, ReportOpts>();
 

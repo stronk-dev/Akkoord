@@ -1,4 +1,4 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { t as uiText, tn, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // The server computes preview and eligibility. Admins see counts, never recording names.
 import { esc, toast, type ApiRes } from './core.ts';
@@ -16,7 +16,7 @@ interface Preview {
 }
 const path = '/api/admin/parts-policy';
 const labels = uiTable(() => ({ all: uiText('talk.all'), takes: uiText('uiLiedjes.alleenTakesEnLiedtracks') }));
-const recordings = (n: number) => n + (n === 1 ? ' opname' : ' opnames');
+const recordings = (n: number) => tn('songs.sourcesCount', n);
 
 export const partPolicyCSS = `
 #admPartPolicy h3{margin-right:auto}

@@ -126,7 +126,7 @@ export async function analyseTake(o: AnalyseOpts): Promise<TakeAnalysis | null> 
   const line = takeLine(take), notes: string[] = [];
   const progress = o.progress ?? (() => {});
   const cancelled = o.cancelled ?? (() => false);
-  progress(0, 'Timing en golfvorm ophalen…');
+  progress(0, uiText('uiOpnames.timingOphalen'));
   const [blocks, peaks] = await Promise.all([takeTiming(o.song, take, o.version), peaksOver(take.recording, line.lo, line.hi)]);
   if (!blocks.length) notes.push(uiText('uiOpnames.zonderTimingVanDezeTake'));
   let onset: readonly number[] | undefined, onsetStart = 0, from: 'peaks' | 'audio' = 'peaks';
