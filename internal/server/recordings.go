@@ -1414,11 +1414,11 @@ func (s *server) recordingAudio(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if rec.Proxy == "" {
-			s.serveTakeFile(w, r, rec)
+			s.serveOriginalFile(w, r, rec)
 			return
 		}
 	} else if r.URL.Query().Get("v") != "proxy" {
-		s.serveTakeFile(w, r, rec)
+		s.serveOriginalFile(w, r, rec)
 		return
 	}
 	if rec.Proxy == "" {

@@ -191,18 +191,11 @@ func (s *server) pubReleaseDownload(w http.ResponseWriter, r *http.Request) {
 		s.serveReleaseSound(w, r, c, true)
 		return
 	}
-	f, err := s.original(r.Context(), c.rec.ID, c.rec.Ext)
-	if err != nil {
-		audioReadError(w, err)
-		return
-	}
-	defer f.Close()
+	f, err := s.publicCopy(r.Context(), s.recPublic(c.rec)) // without its container tags (pubcopy.go)
 	h := w.Header()
-	h.Set("Content-Type", c.rec.Mime)
-	h.Set("Cache-Control", "private, no-store")
 	h.Set("X-Robots-Tag", "noindex")
 	h.Set("Content-Disposition", `attachment; filename="`+fileName(c.x.Title)+"."+c.rec.Ext+`"`)
-	http.ServeContent(w, r, "", time.Unix(c.rec.CreatedAt, 0), f)
+	servePublicFile(w, r, f, err, c.rec.Mime, time.Unix(c.rec.CreatedAt, 0))
 }
 
 // fileName: a title as a safe file name.
@@ -459,7 +452,7 @@ func (s *server) pubFeed(w http.ResponseWriter, r *http.Request) {
 			GUID:    rssGUID{Value: fmt.Sprintf("release-%d@%s", c.x.ID, host)},
 			PubDate: at.Format(time.RFC1123Z)}
 		if s.recDir != "" || c.video.ID != 0 {
-			it.Enclosure = &podEnclosed{URL: base + s.relURL(slug, ws, c.x.ID, "f"), Length: c.rec.Size, Type: c.rec.Mime}
+			it.Enclosure = &podEnclosed{URL: base + s.relURL(slug, ws, c.x.ID, "f"), Length: s.publicSize(c.rec), Type: c.rec.Mime}
 		}
 		items = append(items, dated{at, it})
 	}

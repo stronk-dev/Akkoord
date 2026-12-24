@@ -181,6 +181,9 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 			if proxy != "" {
 				expect[prefix+"proxy."+proxy] = item{&a.Derived, -1, true}
 			}
+			if ext != "" { // made on the first public request (pubcopy.go)
+				expect[prefix+"pub."+ext] = item{&a.Derived, -1, false}
+			}
 			if rate > 0 {
 				for _, n := range peakLevels {
 					expect[prefix+"peaks."+strconv.Itoa(n)] = item{&a.Derived, -1, true}

@@ -557,5 +557,34 @@ try {
   const filmSecret=await A.until(`return document.querySelector('#relSecret [data-issued] input')?.value`);
   await plain(V,filmSecret);
   check(await V.ev(`return document.body.innerText.includes('Alleen geluid')&&!!document.querySelector('audio')&&!document.querySelector('video,[download],iframe')&&!document.body.innerHTML.includes('/api/media/')`),'video preview gives only a revocable listening copy when Frameworks is off');
+
+  // ----- W83: a phone recording released as it is keeps its place and phone to the band -----
+  // The phone wrote where and on what it recorded into the file (a RIFF LIST/INFO
+  // comment here). Shared with the band and released for everyone, the public audio
+  // and download carry none of it; the band's own recording route still has the original.
+  const LOC = '+52.0907+005.1214/', DEV = 'Pixel 8 Pro';
+  const phone = await A.ev(`${MAKE_WAV}
+    const t=new TextEncoder().encode(${JSON.stringify(LOC + ' ' + DEV)}), pl=t.length+t.length%2;
+    const list=new Uint8Array(20+pl), lv=new DataView(list.buffer), put=(o,s)=>[...s].forEach((c,i)=>list[o+i]=c.charCodeAt(0));
+    put(0,'LIST');lv.setUint32(4,12+pl,true);put(8,'INFO');put(12,'ICMT');lv.setUint32(16,t.length,true);list.set(t,20);
+    const w=new Uint8Array(b.length+list.length);w.set(b);w.set(list,b.length);new DataView(w.buffer).setUint32(4,w.length-8,true);
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Telefoon',day:'${DAY}',part:'avond',size:w.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:w});
+    r=await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json();
+    await fetch('/api/recordings/'+r.id+'/share',{method:'POST',headers:${H},body:JSON.stringify({band:true})});
+    return r`);
+  await A.until(`const r=await (await fetch('/api/recordings/${phone.id}')).json();return r.state!=='uploading'&&r.visibility==='band'`, 30000);
+  const own = await A.ev(`const b=new Uint8Array(await (await fetch('/api/recordings/${phone.id}/audio')).arrayBuffer());return new TextDecoder('latin1').decode(b).includes(${JSON.stringify(LOC)})`);
+  check(own, "the band's own route still serves the original with its tags");
+  const phoneRel = await A.ev(req('POST', '/api/band/releases', { recording: phone.id, title: 'Telefoon', audience: 'public', rights: true, own_work: true, download: true }));
+  check(phoneRel.status === 201 && phoneRel.j?.public_url, 'the phone recording is released for everyone', phoneRel);
+  const relHTML = await (await get(phoneRel.j.public_url)).text();
+  const urls = [...relHTML.matchAll(/(?:src|href)="(\/p\/[^"]+\/(?:audio|download)\?[^"]+)"/g)].map(m => m[1].replaceAll('&amp;', '&'));
+  check(urls.length === 2, 'the release page links its audio and download', urls);
+  for (const u of urls) {
+    const res = await get(u);
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await res.arrayBuffer()));
+    check(res.status === 200 && text.startsWith('RIFF') && text.includes('data') && !text.includes(LOC) && !text.includes(DEV), `a visitor's ${u.includes('/download') ? 'download' : 'audio'} carries no location or device`, res.status);
+  }
   finish();
 } catch (e) { finish(e) }

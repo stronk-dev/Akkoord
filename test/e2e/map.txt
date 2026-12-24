@@ -2956,3 +2956,7 @@ testdata/cues/**                          partcues songs signedout
 # ---- real lyrics on a personal link (W85), the brief per song (W86) --------
 internal/server/brieflyrics_test.go       NONE
 internal/db/migrations/0275_brief_lyrics.sql brief invaller
+
+# W83: the public copy of recordings (every outward audio route)
+internal/server/pubcopy.go       publicrelease signedout buiten profile recordings muzikantpagina release lesbrief
+internal/server/takefiles.go     recordings bestanden jobs backups ownrec
