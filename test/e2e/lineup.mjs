@@ -211,6 +211,8 @@ try {
   await A.go('/band#kroniek');
   const kr = await A.until(`const t=document.getElementById('bKron')?.textContent||'';return t.includes('De band gaat rusten')&&t`);
   check(kr && kr.includes('Sanne neemt afscheid (drums)') && kr.includes('Eerste liedje') && kr.includes('Nina komt erbij'), 'rust: the Kroniek shows', kr);
+  // The shared upload's day reads as an evening (W44), never "Sessie".
+  check(kr && /Avond opgenomen \(\d+ opnames?\)/.test(kr) && !/sessie/i.test(kr), 'kroniek: a recorded day reads Avond opgenomen', kr);
 
   // ---- Wekken: the oud-lid and Bas, two former lids ----
   await S.go('/afscheid');
