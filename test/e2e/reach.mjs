@@ -331,6 +331,9 @@ async function runStep(p, s, vp) {
     const key = s.key || 'PageDown', max = s.max || 1;
     let n = 0, done = false;
     if (s.input==='pedal') rec.turns = [];
+    // A state the person sees before turning (Samen leading: the band's chunks are on screen); a start that
+    // the server answers late otherwise turns the leader's own screens instead.
+    if (s.ready) rec.ready = !!await p.until(s.ready, STEP_WAIT).catch(() => false);
     while (n < max && !done) {
       const from = rec.turns && await stagePlace(p);
       await inPage(p, `document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},code:${JSON.stringify(key)},bubbles:true,cancelable:true}))`);
@@ -366,7 +369,18 @@ async function runStep(p, s, vp) {
         await inPage(p, `window.__reachMeer=1;document.getElementById('railMore').click()`);
         item = await locate(p, spec, STEP_WAIT);
       }
-      if (!item) { rec.error = `${label} not in Meer`; return rec }
+      if (!item) {
+        // The bar's slots follow the band (bar3, the tier): right after a band switch the item can move from Meer
+        // into the bar while the sheet is open. A person then taps it in the bar.
+        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
+        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
+        const moved = await inPage(p, `const a=document.querySelector('nav.rail [data-nav=${s.name}]');return a&&a.offsetWidth&&shown(a)?desc(a):null`);
+        if (!moved) { rec.error = `${label} not in Meer`; return rec }
+        await inPage(p, `document.querySelector('nav.rail [data-nav=${s.name}]').click()`);
+        Object.assign(rec, { target: moved.text, inView: moved.inView, where: 'nav', taps: 2, ok: true, movedToBar: true });
+        await settle(p);
+        return rec;
+      }
       await act(p, spec, 'click');
       Object.assign(rec, { target: 'Meer → ' + label, inView: more.inView && item.inView, where: 'menu', taps: 2, ok: true });
     }

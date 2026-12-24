@@ -101,7 +101,7 @@ const bell = { kind: 'bell', path: '/liedjes', steps: [tap('#noticeBtn')] };
 // From the start page (U70): Straks links to the next event's setlist; Gemist opens a new recording on the evening strip.
 const straksSet = tap('#tStraks [data-setlist]');
 // A page-turn pedal on Podium (PageDown), pressed until the page shows what `until` checks.
-const pedalTo = (until, max = 12) => ({ op: 'press', key: 'PageDown', input: 'pedal', until, max });
+const pedalTo = (until, max = 12, ready) => ({ op: 'press', key: 'PageDown', input: 'pedal', until, max, ...(ready ? { ready } : {}) });
 const newRec = tap('#jdCatchup [data-news=recording][href^="/afspraak/"]');
 // A Liedjes row's takes ("2 takes"): a tap opens the song with its takes in Bronnen (J40).
 const rowTakes = id => `#sList [data-k="b${id}"] [data-takes]`;
@@ -233,7 +233,7 @@ export const JOURNEYS = c => {
       await new Promise(r => setTimeout(r, 300));
     } catch {}
   };
-  const leadSection = [startStage, {...stageMenu, pre:true}, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6)];
+  const leadSection = [startStage, {...stageMenu, pre:true}, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6, `return !!document.querySelector('#stage .ak-chunk.cur')`)];
   const openSet = { kind: 'the open setlist before the first song', path: `/setlijsten/${c.demo.set}` };
   const J = (id, persona, freq, device, title, o) => {
     checkMoment(id, o);
