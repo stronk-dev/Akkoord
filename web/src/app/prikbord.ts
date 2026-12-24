@@ -21,8 +21,10 @@ import { viewSwitch, type Mode } from './regionmap.ts';
 // may do what and trims every answer (internal/server/prikbord.go); this file
 // only draws and sends.
 
-import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting, tier, musician, suggestedInstruments } from './core.ts';
-import { bindDraft, dropDraft } from './drafts.ts';
+import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting, tier, musician, suggestedInstruments, owner } from './core.ts';
+import { bindDraft, dropDraft, sceneOwner } from './drafts.ts';
+import { bindComposer, sent } from './composer.ts';
+import { deleteLater } from './undo.ts';
 import { listOf } from './quorum.ts';
 import { instOptions, instGroups } from './instpick.ts';
 import { icon } from './icons.ts';
@@ -436,7 +438,7 @@ async function showSearches(main: HTMLElement) {
   $('pkSearches').onclick = async e => {
     const t = e.target as HTMLElement, p = t.closest<HTMLElement>('[data-pause]'), d = t.closest<HTMLElement>('[data-del]');
     if (p) { await api('PUT', `/api/prikbord-searches/${p.dataset.pause}`, { paused: p.dataset.on === '1' }); showSearches(main) }
-    if (d) { await api('DELETE', `/api/prikbord-searches/${d.dataset.del}`); toast('Verwijderd.', 3000, 'nod'); showSearches(main) }
+    if (d) { await api('DELETE', `/api/prikbord-searches/${d.dataset.del}`); toast(uiText('musicMsg.deleted'), 3000, 'nod'); showSearches(main) }
   };
 }
 
@@ -507,7 +509,7 @@ function viewerHtml(c: Page): string {
   if (!c.can.interest.ok) return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} ${uiText('uiScene.interesse')}</h3><p class="small">${esc(boardReason(c.can.interest))}</p></section>`;
   return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} ${uiText('uiScene.interesse')}</h3>
     <form id="pkInterestForm" class="form">
-      <p>${uiText('uiOpnames.tik')} <b>${uiText('uiScene.interesse')}</b> namens ${esc(app.me?.workspace.name ?? uiText('login.yourBand'))}${uiText('uiScene.dezeMuzikantZietEenBand')}${c.about?.length ? uiText('uiScene.enHetBerichtDatJe') : ''}${uiText('uiScene.maarNietJullieNaamPas')}</p>
+      <p>${uiText('uiOpnames.tik')} <b>${uiText('uiScene.interesse')}</b> ${esc(uiText('prikbord.onBehalf', { band: app.me?.workspace.name ?? uiText('login.yourBand') }))}${uiText('uiScene.dezeMuzikantZietEenBand')}${c.about?.length ? uiText('uiScene.enHetBerichtDatJe') : ''}${uiText('uiScene.maarNietJullieNaamPas')}</p>
       ${c.about?.length ? `<label class="field"><span>${uiText('uiScene.laatDitBerichtVanJullie')}</span><select name="about"><option value="0">${uiText('uiAgenda.geen')}</option>${c.about.map(a => `<option value="${a.id}">${esc(a.title)}</option>`).join('')}</select></label>` : ''}
       <div class="actions"><button class="pri" id="pkInterestBtn">${icon('heart')} ${uiText('uiScene.interesse')}</button></div></form></section>`;
 }
@@ -571,8 +573,17 @@ async function click(e: MouseEvent, main: HTMLElement) {
     ], uiText('firstcard.close'));
     return;
   }
-  if (a === 'unreact') { await api('DELETE', `/api/prikbord/${p.id}/react`); toast('Teruggenomen.', 3000); return reload() }
-  if (a === 'uninterest') { await api('DELETE', `/api/prikbord/${p.id}/interest`); toast('Teruggenomen.', 3000); return reload() }
+  // Taking a reaction or interest back: at once, with a moment to undo it (W37).
+  if (a === 'unreact' || a === 'uninterest') {
+    const sec = t.closest<HTMLElement>('.pksec');
+    deleteLater({
+      path: `/api/prikbord/${p.id}/${a === 'unreact' ? 'react' : 'interest'}`, label: uiText('prikbord.takenBack'),
+      hide: () => { if (sec) sec.hidden = true },
+      restore: () => { if (sec?.isConnected) sec.hidden = false },
+      done: ok => { if (ok) void reload() },
+    });
+    return;
+  }
   const fromBill = t.closest<HTMLElement>('[data-bill-from]');
   if (fromBill) { await billFromReaction(+fromBill.dataset.billFrom!); return }
   const acc = t.closest<HTMLElement>('[data-accept]'), ign = t.closest<HTMLElement>('[data-ignore]'), ans = t.closest<HTMLElement>('[data-answer]'), more = t.closest<HTMLElement>('[data-rmore]');
@@ -610,7 +621,7 @@ async function click(e: MouseEvent, main: HTMLElement) {
   }
   async function close(outcome: string) {
     const r = await api('POST', `/api/prikbord/${p.id}/close`, { outcome });
-    toast(r.ok ? (outcome === 'gevonden' ? uiText('uiScene.geslotenGevondenVeelPlezier') : 'Gesloten.') : errMsg(r, uiText('uiScene.sluitenLukteNiet')), 4000, r.ok ? 'nod' : 'shake');
+    toast(r.ok ? (outcome === 'gevonden' ? uiText('uiScene.geslotenGevondenVeelPlezier') : uiText('uiOverleg.gesloten')) : errMsg(r, uiText('uiScene.sluitenLukteNiet')), 4000, r.ok ? 'nod' : 'shake');
     reload();
   }
 }
@@ -624,7 +635,7 @@ async function submit(e: SubmitEvent, main: HTMLElement) {
     const r = await api('POST', `/api/prikbord/${p.id}/react`, { text });
     if (!r.ok) { toast(p.kind === 'support' && r.status === 409 && !r.j?.full ? uiText('uiScene.jullieBandHeeftAlGereageerd') : r.j?.full ? uiText('uiScene.netVolDeBandHeeft') : errMsg(r, uiText('firstcard.sendFail')), 5000, 'shake'); return }
     dropDraft('prikbord', 'react' + p.id);
-    toast('Verstuurd.', 3500, 'nod');
+    toast(uiText('uiBand.verstuurd'), 3500, 'nod');
     return showPost(main, p.id);
   }
   if (f.id === 'pkInterestForm') {
@@ -655,6 +666,8 @@ async function showForm(main: HTMLElement, id: number) {
   let kind = edit?.kind ?? (board.kinds.includes(wantKind) ? wantKind : 'gezocht');
   let asBand = edit ? !!edit.band : kind !== 'beschikbaar';
   document.title = `${edit ? uiText('firstchannel.edit') : uiText('firstchannel.post')} · ${area ? tx('landing.ss1H') : uiText('landing.ss2H')} · Akkoord`;
+  // The draft of a new post: as this band's member, or the account outside a band.
+  const postDraft = { kind: 'prikbord' as const, id: 'new', who: owner() || sceneOwner() };
   const v = edit ?? { commitments: [] as string[], instruments: [] as string[], region: '', genres: [] as string[], title: '', text: '', rhythm: '', gigs: 0, trial: '' } as Partial<Post>;
   // A draft from elsewhere (a moment card, moments.ts): ?inst=basgitaar,zang&vorm=vast prefill the form; nothing is placed until Plaatsen.
   if (!edit) {
@@ -696,7 +709,7 @@ async function showForm(main: HTMLElement, id: number) {
     const instReq = kind === 'gezocht' || kind === 'beschikbaar' || kind === 'les';
     main.innerHTML = `<header>${back(edit ? postLink(edit) : area ? '/scene/spelen/'+area : '/scene/prikbord', uiText('venue.back'))}${icon(edit ? 'pencil' : 'plus')}<h2>${edit ? uiText('uiOverleg.berichtBewerken') : area === 'support' ? uiText('uiScene.supportOfDoubleBill') : area ? uiText('uiScene.wilSpelen') : uiText('uiScene.opHetPrikbordPlaatsen')}</h2></header>
     <form class="form pkform" id="pkForm" novalidate>
-      ${area ? `<p class="small">${esc(KIND_HINT[kind])}</p>` : edit ? `<p class="small">${esc(KIND[kind])}${edit.band ? ` · namens ${esc(edit.band_name)}` : ` ${uiText('uiScene.alsJezelf')}`}</p>` : `<fieldset class="field"><legend>${uiText('uiScene.watWilJePlaatsen')}</legend>
+      ${area ? `<p class="small">${esc(KIND_HINT[kind])}</p>` : edit ? `<p class="small">${esc(KIND[kind])}${edit.band ? ` · ${esc(uiText('prikbord.onBehalf', { band: edit.band_name ?? '' }))}` : ` ${uiText('uiScene.alsJezelf')}`}</p>` : `<fieldset class="field"><legend>${uiText('uiScene.watWilJePlaatsen')}</legend>
         <div class="seg" role="radiogroup" aria-label="${uiAttribute('firstday.type')}">${board.kinds.map(k => `<button type="button" role="radio" aria-checked="${k === kind}" class="${k === kind ? 'on' : ''}" data-kind="${k}">${esc(k === 'support' ? 'Support ↗' : KIND_SHORT[k])}</button>`).join('')}</div>
         <span class="small">${esc(KIND_HINT[kind])}</span></fieldset>
       ${!bandOnly && !personOnly ? `<fieldset class="field"><legend>${uiText('uiScene.namens')}</legend><div class="checks">
@@ -707,17 +720,17 @@ async function showForm(main: HTMLElement, id: number) {
       ${kind === 'gezocht' ? `<fieldset class="field"><legend>${uiText('uiScene.waarvoor')}</legend><div class="checks cols">${forms.map(c => `<label class="check"><input type="radio" name="commit" value="${c}"${commits[0] === c ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
       ${kind === 'beschikbaar' ? `<fieldset class="field"><legend>${uiText('uiScene.waarZoekJeNaarMeer')}</legend><div class="checks cols">${forms.map(c => `<label class="check"><input type="checkbox" name="commit" value="${c}"${commits.includes(c) ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
       ${!area && !edit && (kind === 'beschikbaar' || kind === 'gezocht') ? `<a href="/scene/spelen/wil-spelen">${uiText('uiScene.jammenOfEenAvondNaar')}</a>` : ''}
-      ${kind !== 'gezocht' && kind !== 'beschikbaar' ? `<label class="field"><span>${kind === 'teleen' ? uiText('uiAgenda.wat') : kind === 'ruimte' ? uiText('uiScene.welkeRuimte') : kind === 'support' ? 'Waarvoor' : uiText('uiScene.onderwerpNietVerplicht')}</span><input name="title" maxlength="60" value="${esc(v.title ?? '')}" placeholder="${kind === 'teleen' ? uiText('uiScene.bvBasversterkerPAVoorEen') : kind === 'ruimte' ? 'bv. Oefenruimte op dinsdagavond' : kind === 'support' ? 'bv. Voorprogramma op 14 maart' : uiText('uiScene.bvZanglesVoorBeginners')}"></label>` : ''}
+      ${kind !== 'gezocht' && kind !== 'beschikbaar' ? `<label class="field"><span>${kind === 'teleen' ? uiText('uiAgenda.wat') : kind === 'ruimte' ? uiText('uiScene.welkeRuimte') : kind === 'support' ? uiText('uiScene.waarvoor') : uiText('uiScene.onderwerpNietVerplicht')}</span><input name="title" maxlength="60" value="${esc(v.title ?? '')}" placeholder="${kind === 'teleen' ? uiText('uiScene.bvBasversterkerPAVoorEen') : kind === 'ruimte' ? uiAttribute('prikbord.exRoom') : kind === 'support' ? uiAttribute('prikbord.exSupport') : uiText('uiScene.bvZanglesVoorBeginners')}"></label>` : ''}
       <fieldset class="field"><legend>${kind === 'gezocht' ? uiText('firstcard.which') : kind === 'beschikbaar' ? uiText('uiScene.watSpeelJe') : uiText('firstcard.instruments')}${instReq ? '' : ` ${uiText('uiScene.nietVerplicht')}`}</legend>
         ${instGroups(board.instruments).map(([fam, ws]) => `<div class="pkfam"><span class="small">${esc(fam)}</span><div class="pkinst">${ws.map(i => `<label><input type="checkbox" name="inst" value="${esc(i)}"${v.instruments?.includes(i) ? ' checked' : ''}>${esc(i)}</label>`).join('')}</div></div>`).join('')}</fieldset>
       <div class="field-pair">
         <label class="field"><span>${uiText('firstsub.region')}${kind === 'gezocht' || kind === 'beschikbaar' ? '' : ` ${uiText('uiScene.nietVerplicht')}`}</span><select name="region">${regionOptions(v.region ?? '', uiText('uiScene.kiesEenRegio'))}</select></label>
-        <label class="field"><span>${uiText('uiScene.genresKommaSErtussen')}</span><input name="genres" maxlength="200" value="${esc((v.genres ?? []).join(', '))}" placeholder="bv. folk, americana"></label>
+        <label class="field"><span>${uiText('uiScene.genresKommaSErtussen')}</span><input name="genres" maxlength="200" value="${esc((v.genres ?? []).join(', '))}" placeholder="${uiAttribute('prikbord.exGenres')}"></label>
       </div>
       ${kind === 'gezocht' ? `<fieldset class="pkexpect" id="pkExpect"${commits[0] === 'vast' ? '' : ' hidden'}><legend>${uiText('uiScene.watJullieVerwachtenVanEen')}</legend>
         <div class="field-pair">
           <label class="field"><span>${uiText('uiOpnames.repetities')}</span><input name="rhythm" maxlength="80" value="${esc(v.rhythm ?? '')}" placeholder="${uiAttribute('uiScene.bvDonderdagavond2PerMaand')}"></label>
-          <label class="field"><span>${uiText('uiScene.optredensPerJaarOngeveer')}</span><input name="gigs" type="number" min="0" max="300" inputmode="numeric" value="${v.gigs || ''}" placeholder="bv. 6"></label>
+          <label class="field"><span>${uiText('uiScene.optredensPerJaarOngeveer')}</span><input name="gigs" type="number" min="0" max="300" inputmode="numeric" value="${v.gigs || ''}" placeholder="${uiAttribute('prikbord.exGigs')}"></label>
         </div>
         <label class="field"><span>${uiText('uiScene.proefrepetitieNietVerplicht')}</span><input name="trial" maxlength="120" value="${esc(v.trial ?? '')}" placeholder="${uiAttribute('uiScene.bvEenKeerMeespelenIn')}"><span class="small">${uiText('uiScene.spreekAfInEenOefenruimte')}</span></label>
       </fieldset>` : ''}
@@ -727,6 +740,8 @@ async function showForm(main: HTMLElement, id: number) {
     </form>`;
     const f = $<HTMLFormElement>('pkForm');
     const left = () => { const t = f.elements.namedItem('text') as HTMLTextAreaElement; $('pkLeft').textContent = `${600 - t.value.length} ${uiText('uiScene.tekensOver')}` };
+    // One composer (W37): a new post's words survive a reload; no mentions on a public board.
+    if (!edit) bindComposer(f.elements.namedItem('text') as HTMLTextAreaElement, { draft: postDraft });
     left();
     f.oninput = e => { if ((e.target as HTMLElement).getAttribute('name') === 'text') left() };
     f.onclick = e => {
@@ -755,6 +770,7 @@ async function showForm(main: HTMLElement, id: number) {
       const r = edit ? await api<Post>('PUT', `/api/prikbord/${edit.id}`, body) : await api<Post>('POST', '/api/prikbord', body);
       if (!r.ok) { toast(r.j?.limit ? (kind === 'gezocht' ? uiText('uiScene.jullieHebbenAl3Open') : `${uiText('uiScene.erStaatAlEenOpen')}`) : errMsg(r, uiText('uiOverleg.plaatsenLukteNiet')), 6000, 'shake'); return }
       lastBoard = null;
+      if (!edit) sent(null, postDraft);
       toast(edit ? uiText('firstsub.saved') : sectionOf(r.j) ? tx('publish.adPlaced') : uiText('uiScene.geplaatstHetStaat30Dagen'), 4000, 'nod');
       go(postLink(r.j));
     };

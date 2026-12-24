@@ -779,3 +779,41 @@ func TestCarriedNotes(t *testing.T) {
 		t.Fatalf("first rehearsal has a prev: %+v", g.Prev)
 	}
 }
+
+// A rehearsal note is written in the one composer (W37): an @mention tells the
+// member named, the notice lands on the rehearsal's agenda, and nobody else
+// (no reply, no follower notice) hears of a note.
+func TestNoteMentionTells(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws1, _ := st.CreateWorkspace(ctx, "One")
+	a := joined(t, ts, st, ws1, "Anna")
+	b := joined(t, ts, st, ws1, "Bas")
+	c := joined(t, ts, st, ws1, "Cor")
+	ev := mkEvent(t, a, "2026-12-20", "avond", "repetitie")
+	path := "/api/agenda/" + itoa(ev.ID)
+	var g agendaRes
+	want(t, a.do("PUT", path, map[string]any{"rev": 0, "items": []map[string]any{{"id": "a1", "topic": "Inzingen"}}}, &g), 200)
+	want(t, a.do("POST", path+"/notes", map[string]any{"item": "a1", "text": "Neem de capo mee @Bas"}, nil), 201)
+	type notice struct {
+		Kind string `json:"kind"`
+		Path string `json:"path"`
+	}
+	var ns []notice
+	want(t, b.do("GET", "/api/notices", nil, &ns), 200)
+	var got []notice
+	for _, n := range ns {
+		if n.Kind == "mention" {
+			got = append(got, n)
+		}
+	}
+	if len(got) != 1 || got[0].Path != "/repetitie/"+itoa(ev.ID) {
+		t.Fatalf("Bas's mention = %+v, want one landing on /repetitie/%d", got, ev.ID)
+	}
+	want(t, c.do("GET", "/api/notices", nil, &ns), 200)
+	for _, n := range ns {
+		if n.Kind == "mention" || n.Kind == "reply" {
+			t.Fatalf("Cor was told of a note that does not name him: %+v", n)
+		}
+	}
+}

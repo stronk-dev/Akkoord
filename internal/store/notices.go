@@ -464,6 +464,10 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 				continue
 			}
 			n.ConvTitle = c.Title
+			if c.Event != 0 && c.Item != "" && (n.Kind == "mention" || n.Kind == "reply") {
+				// A rehearsal note (W37): it lands on the rehearsal's agenda, where the note sits.
+				n.Page = "/repetitie/" + strconv.FormatInt(c.Event, 10)
+			}
 			if c.Scope == ScopeKanaal {
 				n.ConvTitle, n.Page = "het kanaal", PostPage(c.ws, c.ID)
 			}

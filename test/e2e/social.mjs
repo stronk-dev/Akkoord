@@ -74,10 +74,10 @@ try {
   await A.click('#tConv .cvl li[data-c] [data-a=more]');
   check(await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem]')].map(b=>b.textContent).join('|').includes('Link naar bericht kopiëren')`), 'menu: copy text, copy link, edit, delete');
   await A.ev(`[...document.querySelectorAll('.ctx [role=menuitem]')].find(b=>b.textContent.includes('Verwijderen'))?.click()`);
-  check(await A.until(`return !!document.querySelector('#tConv .cvconfirm [data-a=cdelyes]')`), 'delete: asks first, in place');
-  await A.click('#tConv .cvconfirm [data-a=cdelyes]');
+  // W37: no question first; the message goes at once with Ongedaan maken, and only then reaches the server.
+  check(await A.until(`return !!document.querySelector('#toast:not([hidden]) button.undo')`), 'delete: at once, with Ongedaan maken');
   await B.send('Page.bringToFront');
-  check(await B.until(`const l=${msgs('#tConv')}[0];return l.classList.contains('del')&&!l.textContent.includes('zondag')`), 'delete: B sees a stub, the text is gone');
+  check(await B.until(`const l=${msgs('#tConv')}[0];return l.classList.contains('del')&&!l.textContent.includes('zondag')`, 15000), 'delete: B sees a stub, the text is gone');
 
   // Cards: a song via the picker, an event with RSVP; they follow the data.
   const song = (await call(A, 'POST', '/api/songs', { body: SONG })).j;
