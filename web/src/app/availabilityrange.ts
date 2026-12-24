@@ -69,7 +69,7 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
   const selection = () => rangeDays(from.value, to.value, weekdays);
   function update() {
     const days = new Set(selection());
-    form.querySelector('[data-filter]')!.textContent = weekdays.size ? week.filter(i => weekdays.has(i)).map(i => names[i]).join(', ') : 'Elke dag';
+    form.querySelector('[data-filter]')!.textContent = weekdays.size ? week.filter(i => weekdays.has(i)).map(i => names[i]).join(', ') : uiText('uiAgenda.elkeDag');
     for (const b of form.querySelectorAll<HTMLButtonElement>('[aria-pressed],[data-date]')) {
       const t = b.dataset;
       b.setAttribute('aria-pressed', String(t.date ? days.has(t.date) : t.weekday ? weekdays.has(+t.weekday) : t.part ? part === t.part : answer === t.answer));
@@ -170,7 +170,7 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
       return;
     }
     void refresh();
-    if (!count) { d.close(); toast('Wijzigingen ongedaan gemaakt.'); return }
+    if (!count) { d.close(); toast(uiText('uiAgenda.wijzigingenOngedaan')); return }
     step(`<h2 id="rangeTitle">${icon('check')} ${uiText('uiAgenda.beschikbaarheidOpgeslagen')}</h2>
       <p>${count} ${count === 1 ? 'dagdeel' : 'dagdelen'} ${uiText('uiAgenda.ingevuldJeKuntDitHier')}</p>
       <p role="alert"></p><div class="dlga"><button type="button" data-undo>${uiText('uiAgenda.ongedaanMaken')}</button><button type="button" class="pri" data-close>${labelText('runband.finish')}</button></div>`);

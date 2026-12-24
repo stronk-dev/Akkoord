@@ -459,11 +459,11 @@ function topicMenu(btn: HTMLElement, p: Plein, t: Topic, refresh: () => void) {
       label, icon, run: () => changeTopic(p, t, action, label, targets, refresh)
     });
     if (t.locked) item('unlock', uiText('learn.reopen'), 'reply');
-    else item('lock', 'Op slot', 'lock');
+    else item('lock', uiText('uiOverleg.opSlot'), 'lock');
     if (targets.length) item('move', uiText('setlist.move'), 'move');
     if (t.pinned) item('unpin', 'Losmaken', 'x');
     else item('pin', uiText('uiOverleg.vastzetten'), 'star');
-    item('rename', 'Titel aanpassen', 'pencil');
+    item('rename', uiText('uiOverleg.titelAanpassen'), 'pencil');
     items.push('-');
   }
   items.push({ label: uiText('uiOverleg.logboekVanHetPlein'), icon: 'list', run: () => showReaderLog(p) });

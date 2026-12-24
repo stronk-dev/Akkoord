@@ -441,7 +441,7 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
   root.querySelector('[data-q=delyes]')!.addEventListener('click', async () => {
     const x = await api<{ state: string }>('POST', '/api/avond/delete',key, true);
     if (!x.ok && x.status !== 404) { $('avMsg').textContent = x.status === 429 ? uiText('common.tooMany') : uiText('uiAgenda.verwijderenLukteNietProbeerHet'); mascot('shake'); return }
-    if (multiple) { toast('Aanvraag verwijderd.'); await drawStatus(root,code); return }
+    if (multiple) { toast(uiText('uiAgenda.aanvraagVerwijderd')); await drawStatus(root,code); return }
     keep('');
     mascot('nod');
     root.innerHTML = `<section><h2 id="avH">${icon('calendar')} ${uiText('landing.d4Btn')}</h2><p id="avState" class="avstate" data-state="verwijderd">${uiText('uiAgenda.verwijderd')}</p>

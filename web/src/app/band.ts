@@ -1019,7 +1019,7 @@ export function initBand() {
     }
     if (t.name === 'secondLid') { saveSecondLid(t.value === '1'); return }
     if (t.name === 'bandKind') { saveKind(t.value === 'solo' ? 'solo' : 'band'); return }
-    if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
+    if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast(uiText('uiBand.bandnaamOpgeslagen')); draw() } return }
   });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load().then(lineupPane) });
   // Klaar voor follows the planner, the songs' statuses, the setlists and Gespeeld.

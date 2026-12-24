@@ -140,7 +140,7 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
       : song ? uiText('uiOpnames.voegEenUitlegOfVoorbeeld') : uiText('uiOpnames.voorUitlegCoversEnDemo');
     root.innerHTML=`<div class="vbar"><h3>${icon('video')} ${title}</h3>
       ${lib.caps.video?`<label class="btn sm pri vadd">${icon('plus')} ${label}<input type="file" accept="video/*,.mov,.mp4" multiple aria-label="${label}"></label>`:''}
-      ${song ? action('link','Bestaande video kiezen') : ''}</div>
+      ${song ? action('link',uiText('uiOpnames.bestaandeVideoKiezen')) : ''}</div>
       <p class="small">${note}</p>${lib.items.length>12||query ? `<input type="search" aria-label="${esc(tx('firstmovie.search'))}" placeholder="${esc(tx('firstmovie.find'))}" value="${esc(query)}">` : ''}
       <div class="vlist"></div>`;
     const input=root.querySelector<HTMLInputElement>('[type=file]');
@@ -194,7 +194,7 @@ async function existing(song:number) {
   if(!r.ok)return;
   const candidates=r.j.items.filter(x=>x.state==='ready'&&!x.warn&&!x.song);
   if(!candidates.length){toast(uiText('uiOpnames.erZijnGeenVideoS'));return}
-  const picked=await choose('Bestaande video kiezen',candidates.map(x=>({id:x.id,name:videoName(x),detail:x.shared ? x.uploaded_by : tx('firstmovie.private')})));
+  const picked=await choose(uiText('uiOpnames.bestaandeVideoKiezen'),candidates.map(x=>({id:x.id,name:videoName(x),detail:x.shared ? x.uploaded_by : tx('firstmovie.private')})));
   if(picked) await link(picked.id,song,0);
 }
 async function link(id:number,song:number,previous:number) {

@@ -125,7 +125,7 @@ export function postItem(p: Post) {
   css();
   return `<li data-post="${p.id}"><span class="knmeta small"><b>${esc(p.author)}</b> · ${esc(when(p.at))}${p.audience === 'aanhang' ? ` · ${icon('eye')} ${AUD.aanhang}` : ''}${p.replies === 'off' ? ` ${uiText('uiOverleg.reactiesUit')}` : ''}</span>
     ${p.hidden ? `<p class="knbody small"><i>${uiText('uiOverleg.verborgenDoorBeheer')}</i></p>` : `<p class="knbody">${esc(clip(p.body, 280))}</p>`}
-    <span class="knmeta small">${p.release ? `<a href="${esc(p.release.page)}">${icon('send')} ${esc(p.release.title)}</a>` : ''}${p.public ? `<a href="${esc(p.public)}" class="knpublic" target="_blank" rel="noopener">${icon('globe')} ${uiText('firstchannel.everyone')}</a>` : ''}<a href="${esc(p.page)}" class="knopen">${icon('reply')} ${p.may_reply ? 'Lezen en reageren' : uiText('uiOverleg.lezen')}</a></span></li>`;
+    <span class="knmeta small">${p.release ? `<a href="${esc(p.release.page)}">${icon('send')} ${esc(p.release.title)}</a>` : ''}${p.public ? `<a href="${esc(p.public)}" class="knpublic" target="_blank" rel="noopener">${icon('globe')} ${uiText('firstchannel.everyone')}</a>` : ''}<a href="${esc(p.page)}" class="knopen">${icon('reply')} ${p.may_reply ? uiText('uiOverleg.lezenEnReageren') : uiText('uiOverleg.lezen')}</a></span></li>`;
 }
 
 function wireComposer(el: HTMLElement, band: number) {

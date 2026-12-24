@@ -188,6 +188,7 @@ try{
   await fam.size(390,844);
   await fam.send('Page.bringToFront');await fam.send('Page.navigate',{url:base+homeLink});await sleep(500);
   check(await fam.until(`return document.querySelector('header h1')?.textContent==='Een livestream'`,8000),'the home link page reads Een livestream');
+  check(await fam.ev(`return document.querySelector('[data-kijk]')?.textContent`)==='Via een kijklink','W63: a person\'s link reads Via een kijklink, not the band\'s');
   check((await leaks(fam)).length===0,'the home link page shows no name',await leaks(fam));
   for(const [w,h] of [[390,844],[1440,900]])for(const dk of [false,true]){
     await fam.size(w,h);

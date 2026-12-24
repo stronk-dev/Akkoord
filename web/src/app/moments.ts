@@ -108,7 +108,7 @@ export function momentWords(c: MomentCard): Words {
         to: `/scene/prikbord/nieuw?soort=gezocht&vorm=vast${c.instruments?.length ? `&inst=${encodeURIComponent(c.instruments.join(','))}` : ''}` }];
       if (c.event && c.day) acts.push({ label: `${uiText('uiOpnames.invallerVoor')} ${day(c.day)}`, icon: 'users', to: plannerTo(c) });
       return {
-        icon: 'users', kicker: c.band ?? 'Jullie band',
+        icon: 'users', kicker: c.band ?? uiText('uiBand.jullieBand'),
         title: `${c.name} ${uiText('uiOpnames.isUitDeBandEen')}`,
         why: `${plays.length ? `${c.name} speelde ${list(plays)}. ` : ''}${uiText('uiOpnames.jeMaaktEerstEenConcept')}${c.event ? ` ${uiText('uiOpnames.ofZoekEenInvallerVoor')} ${evWord(c)} ${uiText('uiAgenda.van')} ${day(c.day!, true)}.` : ''}`,
         actions: acts,
@@ -132,7 +132,7 @@ export function momentWords(c: MomentCard): Words {
       };
     case 'be_found':
       return {
-        icon: 'globe', kicker: c.band ?? 'Jullie band',
+        icon: 'globe', kicker: c.band ?? uiText('uiBand.jullieBand'),
         title: uiText('copy.discovery'),
         why: uiText('uiOpnames.jullieStaanNogNietIn'),
         actions: [{ label: uiText('copy.directory'), icon: 'globe', pri: true, to: '/band/bandpagina#bandgids' }, { label: t('landing.ss1H'), icon: 'calendar', to: '/scene/spelen' }],

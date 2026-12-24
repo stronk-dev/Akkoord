@@ -81,7 +81,7 @@ export async function closePane(box: HTMLElement) {
       arm(b, b.id === 'closeUndo' ? uiText('uiBand.echtTerugdraaien') : uiText('uiBand.echtNiet'), async () => {
         const r = await api<{ undone: boolean }>('DELETE', '/api/band/opheffen');
         if (!r.ok) { toast(uiText('firstsub.failed'), 4000, 'shake'); closePane(box); return }
-        if (r.j.undone) { toast('Teruggedraaid. De band blijft bestaan.', 6000, 'nod'); setTimeout(() => location.reload(), 600); return }
+        if (r.j.undone) { toast(uiText('uiBand.sluitenTeruggedraaid'), 6000, 'nod'); setTimeout(() => location.reload(), 600); return }
         toast(uiText('uiBand.hetVoorstelIsVanTafel'), 5000, 'nod');
         closePane(box);
       });

@@ -27,7 +27,7 @@ export function size(n:number) {
 }
 export function span(s:number) {
   s = Math.max(0, Math.round(s));
-  if (s < 60) return 'minder dan 1 min';
+  if (s < 60) return uiText('uiBeheer.minderDanMinuut');
   const h = Math.floor(s/3600), m = Math.round((s % 3600)/60);
   return h ? `${h} u${m ? ' ' + m + ' min' : ''}` : `${m} min`;
 }

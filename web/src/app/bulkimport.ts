@@ -181,10 +181,10 @@ function bind(d: HTMLDialogElement) {
 // Only XML property lists, with a small type whitelist. Preferences and
 // binary blobs are never interpreted as song texts.
 function plist(source: string): unknown {
-  if (/<!ENTITY/i.test(source)) throw new Error('Onleesbare plist.');
+  if (/<!ENTITY/i.test(source)) throw new Error(uiText('uiLiedjes.plistOnleesbaar'));
   const doc = new DOMParser().parseFromString(source, 'application/xml');
   function value(el: Element, depth: number): unknown {
-    if (depth > 12) throw new Error('Te veel niveaus in plist.');
+    if (depth > 12) throw new Error(uiText('uiLiedjes.plistTeDiep'));
     if (el.tagName === 'string') return el.textContent;
     const children = [...el.children];
     if (el.tagName === 'array') return children.map(x => value(x,depth+1));

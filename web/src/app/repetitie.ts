@@ -273,7 +273,7 @@ function summaryHtml() {
   return `<details class="rsum" id="rSum"${(past || completed && !s.open.length) ? ' open' : ''}><summary>${msg('daypanel.summary')}</summary>
     <p class="small">${s.done.length} ${uiText('uiAgenda.van')} ${a.items.length} gedaan${s.planned ? ` · ${s.doneMinutes} ${uiText('uiAgenda.van')} ${s.planned} min gepland` : ''} · ${a.notes.length} notitie${a.notes.length === 1 ? '' : 's'}</p>
     ${completed && a.event.state === 'bevestigd' ? `<button class="sm" data-a="reconcile">${icon('check')} ${uiText('uiAgenda.vergelijkMetGespeeld')}</button>` : ''}
-    ${block(uiText('firstscene.done'), s.done)}${block(uiText('talk.openVotes'), s.open)}${block('Doorgeschoven', s.moved)}
+    ${block(uiText('firstscene.done'), s.done)}${block(uiText('talk.openVotes'), s.open)}${block(uiText('uiAgenda.doorgeschoven'), s.moved)}
     ${loose.length ? `<h3>${uiText('uiAgenda.losseNotities')}</h3><ul class="rsl">${loose.map(n => `<li>${esc(n.body)} <span class="small">${esc(n.author_name)}</span></li>`).join('')}</ul>` : ''}
     ${s.open.length ? carryHtml(a, s.open.length) : ''}
   </details>`;

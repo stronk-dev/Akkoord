@@ -252,7 +252,7 @@ try {
   await M.ev(`document.querySelector('.afline[data-party=productie] [data-edit]').click()`);
   check(await M.until(`return !!document.querySelector('.afline[data-party=productie] form [name=fee]')`), 'Wijzigen: the line opens for editing');
   await M.ev(`const i=document.querySelector('.afline[data-party=productie] form [name=fee]');i.value='175';i.closest('form').requestSubmit()`);
-  check(await M.until(`return !!document.querySelector('.afcard [data-reopened]')&&document.querySelector('.afstate').textContent.includes('Gewijzigd na rond')`), 'the card: "Was rond. De optredens blijven bevestigd", "Gewijzigd na rond"', await M.ev(`return document.querySelector('.afcard')?.textContent.replace(/\\s+/g,' ').slice(0,400)`));
+  check(await M.until(`return /alleen de (gewijzigde regel vraagt|\\d+ gewijzigde regels vragen) een nieuwe bevestiging/.test(document.querySelector('.afcard [data-reopened]')?.textContent||'')&&document.querySelector('.afstate').textContent.includes('Gewijzigd na rond')`), 'the card: "Was rond. De optredens blijven bevestigd", "Gewijzigd na rond"', await M.ev(`return document.querySelector('.afcard')?.textContent.replace(/\\s+/g,' ').slice(0,400)`));
   check(await M.ev(`return !!document.querySelector('.afline[data-party=productie] .afchg')&&!!document.querySelector('.afline[data-party=band] .ok')`), 'only the changed line asks again; the band line stays Bevestigd');
   check((await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0].state === 'bevestigd', 'Kraaien: the gig stays bevestigd');
   await both(M, 'reopened', '.afcard', 'Gewijzigd na rond');

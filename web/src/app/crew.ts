@@ -86,8 +86,8 @@ function hostControls(j:Job,seats:Seat[]) {
   const people = j.people??[];
   const row = (p:Person) => `<div class="crewPerson">
     <span><b>${esc(p.name)}</b> ${p.guest?`<small>${t('crewLink.guest')}</small>`:p.outside?`<small>${uiText('uiBand.gast')}</small>`:''}<br><small>${p.state==='asked'?t('crewSeat.asked'):p.state==='confirmed'?uiText('venue.confirmed'):p.state==='declined'?uiText('myCrew.declined'):j.filled?'Reserve':uiText('myCrew.pending')}</small></span>
-    ${p.state==='pending' ? button('accept',j.filled?'In plaats hiervan kiezen':uiText('agenda.confirm'),!j.filled,p.id)+button('decline','Afwijzen',false,p.id)
-    : p.state==='confirmed' ? (p.guest?button('unguest','Plek vrijmaken'):button('remove','Plek vrijmaken',false,p.id)) : ''}
+    ${p.state==='pending' ? button('accept',j.filled?'In plaats hiervan kiezen':uiText('agenda.confirm'),!j.filled,p.id)+button('decline',uiText('uiScene.afwijzen'),false,p.id)
+    : p.state==='confirmed' ? (p.guest?button('unguest',uiText('uiBand.plekVrijmaken')):button('remove',uiText('uiBand.plekVrijmaken'),false,p.id)) : ''}
   </div>`;
   const declined = people.filter(p=>p.state==='declined');
   return `${people.filter(p=>p.state==='confirmed').map(row).join('')}
@@ -432,7 +432,7 @@ function openBoard(event?:EventRef, target=0, token='', standing=false) {
     const name = j.people?.find(p=>p.id===person)?.name;
     const replacing = j.people?.find(p=>p.state==='confirmed');
     const guest = j.people?.find(p=>p.guest)?.name ?? '';
-    const nm = esc(name ?? 'de helper'), prev = esc(replacing?.name ?? uiText('uiBand.deVorigeHelper'));
+    const nm = esc(name ?? uiText('uiBand.deHelper')), prev = esc(replacing?.name ?? uiText('uiBand.deVorigeHelper'));
     const question:Record<string,{title:string;ok:string;note:string}|undefined> = {
       cancel:{title:uiText('uiBand.taakSchrappen'), ok:uiText('uiBand.taakSchrappen2'), note:uiText('uiBand.deTaakEnAlleAanmeldingen')},
       withdraw:j.mine==='confirmed'?{title: uiText('copy.leave'), ok: uiText('uiScene.afmelden'), note:uiText('uiBand.deTaakKomtWeerVrij')}:undefined,

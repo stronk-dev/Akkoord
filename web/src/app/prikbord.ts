@@ -48,7 +48,7 @@ interface Page { post: Post; cap: number; lid: boolean; reactions?: Reaction[]; 
 interface Search { id: number; kind: string; commitment: string; instrument: string; region: string; region_name?: string; genre: string; paused: boolean; created_at: number }
 
 export const KIND: Record<string, string> = uiTable(() => ({ gezocht: uiText('landing.pinWanted'), beschikbaar: uiText('landing.pinAvail'), support: uiText('uiScene.supportOfCoHeadliner'), ruimte: uiText('uiScene.ruimteTeDelen'), teleen: uiText('uiScene.teLeen'), les: 'Les' }));
-const KIND_SHORT: Record<string, string> = uiTable(() => ({ gezocht: uiText('landing.pinWanted'), beschikbaar: uiText('landing.pinAvail'), support: 'Support', ruimte: uiText('uiScene.ruimte'), teleen: 'Te leen', les: 'Les' }));
+const KIND_SHORT: Record<string, string> = uiTable(() => ({ gezocht: uiText('landing.pinWanted'), beschikbaar: uiText('landing.pinAvail'), support: 'Support', ruimte: uiText('uiScene.ruimte'), teleen: uiText('uiScene.teLeen'), les: 'Les' }));
 const KIND_HINT: Record<string, string> = uiTable(() => ({
   gezocht: uiText('uiScene.jullieBandZoektEenMuzikant'),
   beschikbaar: uiText('uiScene.jijZoektEenBandJe'),
@@ -348,7 +348,7 @@ async function showBoard(main: HTMLElement) {
       <button type="button" id="pkSave" ${support || (area ? shortTerm(filter.commitment) : anyFilter) ? '' : 'disabled '}data-tip="${esc(b.can.search.ok ? uiText('uiScene.bewaarDezeFiltersJeKrijgt') : boardReason(b.can.search))}">${icon('bell')} ${uiText('uiScene.laatMeWeten')}</button></div>
     <form class="pkfilters" id="pkFilters" aria-label="${uiAttribute('uiOpnames.filters')}" onsubmit="return false"${filtersOpen ? '' : ' hidden'}>
       ${support ? '' : `<div class="pkfrow" role="group" aria-label="${uiAttribute('firstday.type')}"><span class="lbl">${uiText('firstday.type')}</span>${chip('kind', '', uiText('talk.all'))}${b.kinds.filter(k => area ? k === 'gezocht' || k === 'beschikbaar' : k !== 'support').map(k => chip('kind', k, KIND_SHORT[k])).join('')}</div>`}
-      ${showCommit ? `<div class="pkfrow" role="group" aria-label="${uiAttribute('uiScene.vorm')}"><span class="lbl">${uiText('uiScene.vorm')}</span>${chip('commitment', '', 'Elke vorm')}${commits.map(c => chip('commitment', c, COMMIT[c][0])).join('')}</div>` : ''}
+      ${showCommit ? `<div class="pkfrow" role="group" aria-label="${uiAttribute('uiScene.vorm')}"><span class="lbl">${uiText('uiScene.vorm')}</span>${chip('commitment', '', uiText('uiScene.elkeVorm'))}${commits.map(c => chip('commitment', c, COMMIT[c][0])).join('')}</div>` : ''}
       <div class="pkfrow"><span class="lbl">${uiText('uiScene.watEnWaar')}</span>
         <select name="instrument" aria-label="${uiAttribute('firstguide.instrument')}"><option value="">${uiText('uiScene.elkInstrument')}</option>${instOptions(b.instruments, filter.instrument)}</select>
         <select name="region" aria-label="${uiAttribute('firstsub.region')}">${regionOptions(filter.region, uiText('firstguide.anywhere'))}</select>
@@ -435,7 +435,7 @@ async function showSearches(main: HTMLElement) {
   $('pkSearches').onclick = async e => {
     const t = e.target as HTMLElement, p = t.closest<HTMLElement>('[data-pause]'), d = t.closest<HTMLElement>('[data-del]');
     if (p) { await api('PUT', `/api/prikbord-searches/${p.dataset.pause}`, { paused: p.dataset.on === '1' }); showSearches(main) }
-    if (d) { await api('DELETE', `/api/prikbord-searches/${d.dataset.del}`); toast('Verwijderd.', 3000, 'nod'); showSearches(main) }
+    if (d) { await api('DELETE', `/api/prikbord-searches/${d.dataset.del}`); toast(uiText('musicMsg.deleted'), 3000, 'nod'); showSearches(main) }
   };
 }
 
@@ -623,7 +623,7 @@ async function submit(e: SubmitEvent, main: HTMLElement) {
     const r = await api('POST', `/api/prikbord/${p.id}/react`, { text });
     if (!r.ok) { toast(p.kind === 'support' && r.status === 409 && !r.j?.full ? uiText('uiScene.jullieBandHeeftAlGereageerd') : r.j?.full ? uiText('uiScene.netVolDeBandHeeft') : errMsg(r, uiText('firstcard.sendFail')), 5000, 'shake'); return }
     dropDraft('prikbord', 'react' + p.id);
-    toast('Verstuurd.', 3500, 'nod');
+    toast(uiText('uiBand.verstuurd'), 3500, 'nod');
     return showPost(main, p.id);
   }
   if (f.id === 'pkInterestForm') {
