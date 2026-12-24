@@ -219,6 +219,7 @@ type startOut struct {
 
 	missedHere int              // Gemist in the tab's band
 	waiting    *startWaiting    // Wie antwoordt nog: the next gig the viewer may manage (S97 P1)
+	regel      []startRegel     // the regelaar's dates in the coming week (W23)
 	agenda     []store.MyEvent  // the account's coming dates (the coach rows' next date)
 	proposals  []loopProposal   // the band's open proposals (startBand → startLoop)
 	chatRows   []startTodo      // direct and channel links, separate from tasks and their count
@@ -488,6 +489,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out.waiting = s.startWaitingFor(r, out.agenda, now)
+	out.regel = s.startRegelFor(r, bands, out.agenda, now)
 	coachRows(&out, now)
 	// Sub-requests remember their band as this device's: put the tab's back.
 	if tab != "" {

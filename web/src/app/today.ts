@@ -27,6 +27,8 @@ import { eventPath } from './destinations.ts';
 import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
 import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
+import { regelAction, regelRows, regelStanding, type Regel } from './regelpure.ts';
+import { sendReminder } from './reminders.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -143,9 +145,35 @@ export function waitingLine(w: Waiting, next: Commitment[]): string {
   return `<a class="tline twait" id="tWaiting" href="/b/${esc(w.slug)}${afspraakPath(w.event)}?kom=1" data-band-link data-wait="${w.event}" data-day="${esc(w.day)}" data-slug="${esc(w.slug)}">
     <b>${esc(tn('firstday.noAnswerYet', w.n))}</b> <span>${esc([when, names].filter(Boolean).join(' · '))}</span>${icon('right')}</a>`;
 }
-export function straksPointers(next: Commitment[], night?: Night, money?: Money, waiting?: Waiting): string {
+/** De regelaar's week (W23, A1 2B): per date of the coming week the viewer may manage, one line while it needs
+ *  them: *2 nog geen antwoord · Do 19:30 · Repetitie* with Herinner, or *Voorstel za · iedereen kan* with Bevestigen.
+ *  The line opens the date's Kom je? (the day sheet over Vandaag, another band's date on its page). The next gig's
+ *  line keeps Wie antwoordt nog's id (W55, tWaiting), so it is the same line with Herinner beside it. */
+export function regelLine(r: Regel, w55 = false): string {
+  const wd = cap(new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(new Date(r.day + 'T12:00')).replace(/\.$/, ''));
+  const days = Math.round((+new Date(r.day + 'T12:00') - +new Date(isoLocal(new Date()) + 'T12:00')) / 864e5);
+  const day = [days === 0 ? cap(tr('firstday.today')) : days === 1 ? cap(tr('firstday.tomorrow')) : wd, r.start].filter(Boolean).join(' ');
+  const open = r.state === 'voorstel' || r.state === 'optie';
+  const when = open ? `${tr(r.state === 'optie' ? 'firstday.optionWord' : 'firstday.proposal')} ${day.charAt(0).toLowerCase() + day.slice(1)}` : day;
+  const kind = cap(commitmentLabel({ kind: r.kind } as Commitment));
+  const st = regelStanding(r);
+  const names = (r.names ?? []).slice(0, 3).join(', ') + ((r.names?.length ?? 0) > 3 ? ' ' + tr('agenda.asksMore', { n: r.names!.length - 3 }) : '');
+  const head = r.n > 0 ? tn('firstday.noAnswerYet', r.n) : `${when} · ${st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}`;
+  const rest = r.n > 0 ? [when, kind, names] : [kind];
+  const act = regelAction(r), aria = `${head} · ${when}`;
+  const btn = act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
+    : act === 'reminded' ? `<span class="small tregeldone">${icon('check')} ${esc(tr('firstday.remindedToday'))}</span>`
+    : act === 'confirm' ? `<button type="button" class="sm pri" data-regel-confirm="${r.event}" data-slug="${esc(r.slug)}" data-rev="${r.rev}" aria-label="${esc(tr('agenda.confirmAria', { what: `${kind} ${when}` }))}">${icon('check')} ${esc(tr('agenda.confirm'))}</button>` : '';
+  const hook = w55 ? `id="tWaiting" data-wait="${r.event}"` : `data-regel-open="${r.event}"`;
+  return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
+    <b>${esc(head)}</b> <span>${esc(rest.filter(Boolean).join(' · '))}</span>${btn ? '' : icon('right')}</a>${btn ? `<span class="tkans">${btn}</span>` : ''}</div>`;
+}
+export function straksPointers(next: Commitment[], night?: Night, money?: Money, waiting?: Waiting, regel?: Regel[]): string {
   const lines: string[] = [];
-  if (waiting?.n) lines.push(waitingLine(waiting, next));
+  const rg = regelRows(regel, waiting);
+  lines.push(...rg.shown.map(r => regelLine(r, r === rg.waitingIn)));
+  if (rg.more) lines.push(`<a class="tline" id="tRegelMore" href="/agenda">${esc(tn('firstday.regelMore', rg.more))} ${icon('right')}</a>`);
+  if (waiting?.n && !rg.waitingIn) lines.push(waitingLine(waiting, next));
   const ask = straksAsk(next);
   // Kom je?: the line opens the day sheet (Misschien, who comes); Kan and Kan niet answer in place,
   // as the push does (leader 23 Dec, S49). Left out on a read-only band.
@@ -297,7 +325,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'learn': return T(learnTile(d as Learn));
     case 'straks': {
       const next = (d.next ?? []) as Commitment[];
-      const pointers = straksPointers(next, d.night as Night | undefined, d.money as Money | undefined, d.waiting as Waiting | undefined);
+      const pointers = straksPointers(next, d.night as Night | undefined, d.money as Money | undefined, d.waiting as Waiting | undefined, d.regel as Regel[] | undefined);
       if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], extra: pointers || undefined, more: { href: '/planner', label: tr('firstday.planner') } });
       const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
       // The band's readiness for this gig: one line that points to its home, the top of the gig's own page (I09).
@@ -709,6 +737,22 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || a.dataset.slug !== band()) return;
     e.preventDefault(); e.stopPropagation();
     void import('./planner.ts').then(m => m.openKomSheet(+a.dataset.wait!, a.dataset.day!));
+  });
+  // De regelaar's week (W23): the line opens the date's Kom je? like Wie antwoordt nog; Herinner and Bevestigen act in place.
+  root.querySelectorAll<HTMLAnchorElement>('#tStraks [data-regel-open]').forEach(a => a.addEventListener('click', e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || a.dataset.slug !== band()) return;
+    e.preventDefault(); e.stopPropagation();
+    void import('./planner.ts').then(m => m.openKomSheet(+a.dataset.regelOpen!, a.dataset.day!));
+  }));
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-remind]').forEach(b => b.onclick = () =>
+    void sendReminder(b, { event: +b.dataset.regelRemind!, day: b.dataset.day!, part: b.dataset.part! }, b.dataset.slug));
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-confirm]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const res = await api('PUT', `/api/b/${encodeURIComponent(b.dataset.slug!)}/planner/events/${b.dataset.regelConfirm}/state`, { state: 'bevestigd', rev: +b.dataset.rev! }, true);
+    if (!active()) return;
+    if (!res.ok) { b.disabled = false; toast(tr(res.status === 409 ? 'firstday.lost' : 'agenda.confirmFailed'), 6000, 'shake'); if (res.status === 409) void showToday(); return }
+    mascot('nod'); toast(tr('agenda.confirmDone'), 3000);
+    void showToday();
   });
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-kom-ans]').forEach(b => b.onclick = () => void answerKom(b.dataset.slug!, b, b.dataset.komAns!, () => void showToday()));
   bindBegin(root, () => void showToday());
