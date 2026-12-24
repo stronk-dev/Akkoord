@@ -424,7 +424,7 @@ try {
   await A.until(`return document.querySelector('${row23} a.agmiss')?.getAttribute('href')==='/afspraak/${w23.id}?mist=bas'`);
   await A.ev(`document.querySelector('${row23}').scrollIntoView({block:'center'})`);
   await A.click(`${row23} a.agmiss`);
-  check(await A.until(`const k=document.querySelector('#vAfspraak [data-b=kom]');return location.pathname.endsWith('/afspraak/${w23.id}')&&!!k&&k.style.order==='0'&&!!k.querySelector('.plslot')`), 'W23: Mist: bas opens the gig with Kom je? on top');
+  check(await A.until(`const k=document.querySelector('#vAfspraak [data-b=kom]');return location.pathname.endsWith('/afspraak/${w23.id}')&&!!k&&(k.style.order||k.style.getPropertyValue('--o'))==='0'&&!!k.querySelector('.plslot')`), 'W23: Mist: bas opens the gig with Kom je? on top');
   await sleep(400);
   check(await A.ev(`const r=document.querySelector('#vAfspraak [data-b=kom]').getBoundingClientRect();return r.top<innerHeight&&r.bottom>0`), 'W23: and Kom je? is in view');
   await shots(A, 'w23-mist-1440');

@@ -175,10 +175,7 @@ export function regelLine(r: Regel, w55 = false): string {
 }
 export function straksPointers(next: Commitment[], night?: Night, money?: Money, waiting?: Waiting, regel?: Regel[]): string {
   const lines: string[] = [];
-  const rg = regelRows(regel, waiting);
-  lines.push(...rg.shown.map(r => regelLine(r, r === rg.waitingIn)));
-  if (rg.more) lines.push(`<a class="tline" id="tRegelMore" href="/agenda">${esc(tn('firstday.regelMore', rg.more))} ${icon('right')}</a>`);
-  if (waiting?.n && !rg.waitingIn) lines.push(waitingLine(waiting, next));
+  // Your own Kom je? comes first: answering is the primary act; the regelaar's lines for others follow (integ-90).
   const ask = straksAsk(next);
   // Kom je?: the line opens the day sheet (Misschien, who comes); Kan and Kan niet answer in place,
   // as the push does (leader 23 Dec, S49). Left out on a read-only band.
@@ -190,6 +187,10 @@ export function straksPointers(next: Commitment[], night?: Night, money?: Money,
   const same = !!ask && next[0]?.id === ask.id && next[0]?.slug === ask.slug;
   if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}${ans && same ? ' same' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog" aria-label="${esc(tr('agenda.answerLink') + ' ' + label)}">
     <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}</div>`);
+  const rg = regelRows(regel, waiting);
+  lines.push(...rg.shown.map(r => regelLine(r, r === rg.waitingIn)));
+  if (rg.more) lines.push(`<a class="tline" id="tRegelMore" href="/agenda">${esc(tn('firstday.regelMore', rg.more))} ${icon('right')}</a>`);
+  if (waiting?.n && !rg.waitingIn) lines.push(waitingLine(waiting, next));
   if (night) {
     const what = [night.takes ? tn('onehome.takes', night.takes) : night.recordings ? tn('onehome.recordings', night.recordings) : '',
       night.photos ? tn('onehome.photos', night.photos) : '', night.videos ? tn('onehome.videosN', night.videos) : ''].filter(Boolean).join(' · ');

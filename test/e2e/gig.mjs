@@ -277,7 +277,9 @@ try {
     await A.size(w,w===390?844:900);
     check(await A.until(`const r=document.querySelector('#agList [data-gig="${ev.id}"] .agline');
       const marks=[...r?.querySelectorAll('.agmark')??[]],drum=marks.find(m=>m.textContent.includes('Jules'));
-      return marks.length===4 && drum?.classList.contains('maybe') && drum.querySelectorAll('svg').length===2 && r.textContent.includes('+ 1?')&&!/Mist:.*drums/i.test(r.textContent) && r.textContent.includes('bas')`,3000),'a drummer who also sings appears once, doubtful, while bass is missing at '+w);
+      // W23: for whoever may manage the date the missing parts are a tap of their own (.agmiss), beside the line.
+      const gap=document.querySelector('#agList [data-gig="${ev.id}"] .agmiss')?.textContent??'', all=(r?.textContent??'')+' '+gap;
+      return marks.length===4 && drum?.classList.contains('maybe') && drum.querySelectorAll('svg').length===2 && r.textContent.includes('+ 1?')&&!/Mist:.*drums/i.test(all) && all.includes('bas')`,3000),'a drummer who also sings appears once, doubtful, while bass is missing at '+w);
     if(process.env.E2E_SHOTS){await A.ev(`document.querySelector('#agList [data-gig="${ev.id}"]')?.scrollIntoView()`);await A.shot(`${process.env.E2E_SHOTS}/gig-komend-${w}.png`)}
   }
   await A.go('/band/podiumplan');
