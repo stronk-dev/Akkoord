@@ -103,7 +103,7 @@ try {
   check(studio?.id > 0 && studio.kind === 'studio', 'a studio day is an appointment kind', studio);
   await A.go(`/afspraak/${studio.id}?fase=erna`);
   const card = await A.until(`const c=document.querySelector('#vAfspraak [data-b=studio]');return c&&c.querySelector('.afstudio')&&{text:c.querySelector('h3').textContent,stems:c.querySelectorAll('.afstudio .k-stem').length,play:!!c.querySelector('[data-studio-play]')}`, 8000);
-  check(card && /Studiodag/.test(card.text) && /2 stems/.test(card.text) && card.stems === 2 && card.play, 'Erna of the studio day: the studio card ("Studiodag · … · 2 stems") with both stems to play', card ?? { stemDay, text: await A.ev(`return document.querySelector('#vAfspraak [data-b=studio]')?.textContent`) });
+  check(card && /Studiodag/.test(card.text) && /2 partijen/.test(card.text) && card.stems === 2 && card.play, 'Erna of the studio day: the studio card ("Studiodag · … · 2 partijen", W45) with both stems to play', card ?? { stemDay, text: await A.ev(`return document.querySelector('#vAfspraak [data-b=studio]')?.textContent`) });
 
   // ----- the editor on a loose recording -----
   await A.go(`/opnames/${home}`);

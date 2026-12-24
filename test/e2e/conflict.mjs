@@ -50,9 +50,9 @@ try{
       return ['[Refrein]','> Zacht beginnen','| C','| G','e|--0--3--|'].every(s=>sample.includes(s))&&d.textContent.includes('Akkoorden meeschuiven met tekst')`),'the guide illustrates notation and names the actual chord movement control at '+w);
     await key(a,'Escape',27);
     await a.until("return !document.querySelector('#edGuide[open]')");
-    for(const [choice,needle,expected] of [['Sectie','[Refrein]','[Intro]\n\n[Refrein]'],['Notitie','Zie de kust','> \nC    F\nZie de kust']]){
+    for(const [choice,needle,expected] of [['Sectie','[Refrein]','[Intro]\n\n[Refrein]'],['Aanwijzing','Zie de kust','> \nC    F\nZie de kust']]){
       await a.ev(`const t=document.getElementById('src');t.focus();const i=t.value.indexOf('${needle}');t.setSelectionRange(i,i)`);
-      await a.click(w===1440 && choice==='Notitie'?'#edNote':'#edAdd');
+      await a.click(w===1440 && choice==='Aanwijzing'?'#edNote':'#edAdd');
       if(w===390)await chooseEditorItem(a,choice);
       if(choice==='Sectie')await chooseEditorItem(a,'Intro');
       check(await a.until(`const t=document.getElementById('src');return document.activeElement===t && t.value.includes(${JSON.stringify(expected)})`),

@@ -78,7 +78,7 @@ try {
   check(await A.until('return !recAudio.paused && recAudio.currentTime>0 && !recAudio.src.includes("part:")'), 'original starts without waiting');
   await denied(B,path,'another band member during private processing');
   check(await A.until("return !!document.querySelector('#rParts [data-parts-state=ready]')",15000),'ready from live job completion without reloading');
-  check(await A.until(`const li=document.querySelector('#rJobs li[data-kind=parts]');return li?.dataset.state==='done'&&li.textContent.includes('Sporen')&&li.textContent.includes('Klaar')`), 'Verwerking uses the live, authorised Sporen status');
+  check(await A.until(`const li=document.querySelector('#rJobs li[data-kind=parts]');return li?.dataset.state==='done'&&li.textContent.includes('Partijen')&&li.textContent.includes('Klaar')`), 'Verwerking uses the live, authorised Partijen status (W45)');
   const result = await get(A,parts);
   check(result.json?.state==='ready' && result.json?.bytes>0 && !!result.json.model, 'model provenance and bytes recorded',result.json);
   await denied(B,path,'another member after processing');
