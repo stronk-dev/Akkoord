@@ -2847,3 +2847,10 @@ internal/server/briefperson.go           brief
 web/src/app/afspraakpure.ts              afspraak
 web/src/app/brief.ts                     brief afspraak
 web/src/app/today.ts                     vandaag
+
+# W31: Sinds je laatste keer on Vandaag; the take notice kind.
+internal/store/catchupsince.go           catchup vandaag reach
+internal/server/catchup_since_test.go    catchup notify
+web/src/app/today.ts                     catchup vandaag reach
+internal/store/takes.go                  notify recordings
+internal/store/recordings.go             notify recordings

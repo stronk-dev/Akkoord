@@ -1139,6 +1139,13 @@ async function fixture() {
   // come after it, so under load it fell below the three newest lines.
   const missedTopic = async () => sql(`UPDATE workspaces SET catchup_seq=catchup_seq+1 WHERE id=(SELECT workspace_id FROM conversations WHERE id=${songTopic.id});
     UPDATE conversations SET catchup_seq=(SELECT w.catchup_seq FROM workspaces w WHERE w.id=conversations.workspace_id) WHERE id=${songTopic.id}`);
+  // W31 (lid-terug-na-week): Jules practised Terugweg a week ago; Sanne changed a chord in it since. The prep
+  // puts Jules's last Gezien a month back, as after a week away.
+  const back = await must(S, 'POST', `/api/b/${slug}/songs`, { body: 'Title: Terugweg\n\n[Vers]\nG        D\nlangs de dijk\n\n[Refrein]\nEm\nnaar huis\n' });
+  sql(`UPDATE revisions SET created_at=unixepoch()-20*86400 WHERE song_id=${back.id};
+    INSERT INTO practice_log(workspace_id,member_id,song_id,at) VALUES (${ws},${id('Jules')},${back.id},unixepoch()-8*86400)`);
+  await must(S, 'PUT', `/api/b/${slug}/songs/${back.id}`, { body: 'Title: Terugweg\n\n[Vers]\nG        C\nlangs de dijk\n\n[Refrein]\nEm\nnaar huis\n', base: back.rev });
+  const backFromWeek = async () => sql(`UPDATE members SET catchup_at=(unixepoch()-30*86400)*1000 WHERE id=${id('Jules')}`);
   // This set repeats a song. Only the second entry has the short arrangement.
   let pinnedSet;
   if (!ONLY.length || ONLY.includes('lid-j10-pin')) {
@@ -1200,7 +1207,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { askedYesterday, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
+  return { askedYesterday, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand, backSong: back.id, backFromWeek };
 }
 
 // ---------------------------------------------------------------------------

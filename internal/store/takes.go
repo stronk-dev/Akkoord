@@ -72,7 +72,10 @@ func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Rec
 		if k, _ := res.RowsAffected(); k != 1 {
 			return ErrNotFound
 		}
-		return snapshotEdit(ctx, tx, ws, id, by, false)
+		if err := snapshotEdit(ctx, tx, ws, id, by, false); err != nil {
+			return err
+		}
+		return noticeTakes(ctx, tx, ws, id)
 	}, install)
 }
 
@@ -132,6 +135,9 @@ func (s *Store) ReplaceTake(ctx context.Context, ws int64, old, t Recording, shi
 			return err
 		}
 		if err := inviteJudge(ctx, tx, ws, take); err != nil {
+			return err
+		}
+		if err := noticeTakes(ctx, tx, ws, take); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM recording_seen WHERE recording_id=?", take); err != nil {
@@ -249,6 +255,9 @@ func (s *Store) PublishTake(ctx context.Context, ws, id int64) error {
 		return ErrConflict
 	}
 	if err := snapshotEdit(ctx, tx, ws, id, 0, false); err != nil {
+		return err
+	}
+	if err := noticeTakes(ctx, tx, ws, id); err != nil {
 		return err
 	}
 	return tx.Commit()
