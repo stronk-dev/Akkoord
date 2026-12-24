@@ -336,6 +336,7 @@ const JOBS = {
   prikbord:       { est: 35,  setup: c => { const w = c.newBand('Wolven'), v = c.newBand('Vlaam'); return [w, v, c.bin, c.db] } },
   avondsamen:     { est: 45, setup: c => { const w = c.newBand('De Wolven'), z = c.newBand('Zoutwater'); return [w, z, c.direct(1), c.bin, c.db] } },
   pleinen:        { est: 30,  setup: c => { const w = c.newBand('De Wolven'), s = c.direct(1), k = c.newBand('Koperkapel'); return [w, s, k, c.bin, c.db] } },
+  livepages:      { est: 60,  setup: c => { const w = c.newBand('De Wolven'), b = c.direct(1), f = c.direct(1), v = c.newBand('Vlaam'); return [w, b, f, v, c.bin, c.db] } },
   // A backup stamp file (the script ages it) for the Server panel; Bas becomes admin by the CLI.
   datarights:     { est: 30,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.db + '.stamp', c.bin, c.db] },
   // Stops this server (SERVER_PID) and starts its own on the same address and data.
