@@ -10,13 +10,15 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // remark: open on the sheet, without a place (a take's time, Plek kwijt), and
 // Klaar. Posting never moves the reader's place (G25 §4.4): nothing scrolls,
 // except on a phone just enough to show a popover beside its line.
+// In Bewerken (Tekst, G25 B6) the editor is a third root: its written lines
+// open the same popover, and a selection in the textarea shows the same bar.
 
 import { $, api, app, esc, menu, toast, undoToast, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { loopTake } from './recordings.ts';
 import { addKant, sectionRange, sheetLineCount } from '../song/kant.ts';
 import { kantRows, placeOf, type Place, type RemarkAnchor, type TextAnchor } from '../song/remarkanchor.ts';
-import { colAt, forMe, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, settleRemark, surfaceOf, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
+import { colAt, forMe, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, settleRemark, surfaceOf, textHost, textNote, textSelection, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
 
 export interface RemarkHost {
   /** The rendered sheet of the song page. */
@@ -63,7 +65,11 @@ const sel = document.createElement('div');
 const pop = document.createElement('div');
 /** What the popover shows: a remark (id) on a surface, or the draft. */
 let shown: { id: number | 'draft'; root: HTMLElement; song: number; read: boolean; at?: DOMRect } | null = null;
-let picked: { song: number; anchor: TextAnchor; row: number } | null = null;
+let picked: { song: number; anchor: TextAnchor; row: number; root: HTMLElement } | null = null;
+/** The editor's box when root is the text view (Bewerken, Tekst). */
+const isText = (root: HTMLElement) => !!textHost() && root === textHost()!.wrap;
+/** The context of a root: the song page (its sheet or its text), else a registered surface (Podium). */
+const ctxOf = (root: HTMLElement): RemarkCtx | null => root === host?.box || isText(root) ? host?.ctx() ?? null : surfaceOf(root);
 
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
 const linesOf = (src: string) => src.replace(/\r\n?/g, '\n').split('\n');
@@ -116,7 +122,7 @@ function place(scroll = false) {
   if (!shown) return;
   const m = markBox(shown.root, shown.id), at = m?.mark ?? shown.at;
   if (!at) { close(); return }
-  const vh = visualViewport?.height ?? innerHeight, pane = (shown.root.id === 'stage' ? shown.root : host?.box ?? shown.root).getBoundingClientRect();
+  const vh = visualViewport?.height ?? innerHeight, pane = (shown.root.id === 'stage' || isText(shown.root) ? shown.root : host?.box ?? shown.root).getBoundingClientRect();
   if (phone()) {
     const w = Math.min(innerWidth - 16, Math.max(260, pane.width - 16));
     pop.style.width = `${w}px`;
@@ -124,10 +130,11 @@ function place(scroll = false) {
     const h = pop.offsetHeight, top = Math.max(at.top, m?.note?.top ?? at.top), bottom = Math.max(at.bottom, m?.note?.bottom ?? at.bottom);
     let y = bottom + 8;
     if (y + h > vh - 8 && top - h - 8 >= Math.max(8, pane.top)) y = top - h - 8;
-    else if (y + h > vh - 8 && scroll && shown.root === host?.box) {
+    else if (y + h > vh - 8 && scroll && (shown.root === host?.box || isText(shown.root))) {
       // Only as far as needed to show the line and the popover together.
       const need = Math.min(y + h - (vh - 8), Math.max(0, top - pane.top - 8));
-      if (need > 0) { host.box.scrollTop += need; requestAnimationFrame(() => place()); }
+      const scroller = isText(shown.root) ? textHost()!.ta : host!.box;
+      if (need > 0) { scroller.scrollTop += need; requestAnimationFrame(() => place()); }
       y -= need;
     }
     pop.style.top = `${Math.max(8, Math.min(y, vh - h - 8))}px`;
@@ -156,7 +163,7 @@ function who(name: string, role?: string): string {
 }
 async function open(root: HTMLElement, song: number, id: number | 'draft', opts: { read?: boolean; at?: DOMRect; scroll?: boolean } = {}) {
   css();
-  const c = root === host?.box ? host.ctx() : surfaceOf(root);
+  const c = ctxOf(root);
   shown = { id, root, song, read: !!opts.read, at: opts.at };
   document.querySelectorAll('.ak-rmn.lit').forEach(e => e.classList.remove('lit'));
   root.querySelector(`.ak-rmn[data-remark="${id}"]`)?.classList.add('lit');
@@ -181,7 +188,7 @@ async function open(root: HTMLElement, song: number, id: number | 'draft', opts:
     if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number')
       acts.push(`<button type="button" data-rp="play">${icon('repeat')}${uiText(r.anchor.end !== undefined && r.anchor.end > r.anchor.at ? 'remark.playLoop' : 'remark.playHere')}</button>`);
     acts.push(`<button type="button" data-rp="done">${icon('check')}${uiText('remark.done')}</button>`);
-    if (pl && (pl.shape !== 'dotted') && c && !c.stage && root === host?.box && !host.kantLock()) acts.push(`<button type="button" data-rp="sheet">${icon('pencil')}${uiText('remark.toSheet')}</button>`);
+    if (pl && (pl.shape !== 'dotted') && c && !c.stage && host && (root === host.box || isText(root)) && !host.kantLock()) acts.push(`<button type="button" data-rp="sheet">${icon('pencil')}${uiText('remark.toSheet')}</button>`);
   }
   pop.innerHTML = `${x}${who(r.author_name, r.role)}<div class="rp-anc">${esc(anchorWords(r.anchor, pl, src, r.lost))}</div><p class="rp-body"></p>
     ${opts.read ? '' : '<ul class="rp-reps"></ul>'}
@@ -202,6 +209,14 @@ async function open(root: HTMLElement, song: number, id: number | 'draft', opts:
 /** Open the remark on the song page (the head list, a notice later): its mark when drawn, else beside the trigger. */
 export function openRemark(song: number, id: number, trigger?: HTMLElement) {
   if (!host) return;
+  // In Bewerken (Tekst) the remark opens at its mark in the text, scrolled into view.
+  const tn = textNote(id), th = textHost();
+  if (tn && th) {
+    const r = tn.getBoundingClientRect(), b = th.wrap.getBoundingClientRect();
+    if (r.top < b.top || r.bottom > b.bottom) { th.ta.scrollTop += r.top - b.top - b.height / 3; th.ta.dispatchEvent(new Event('scroll')) }
+    void open(th.wrap, song, id);
+    return;
+  }
   const note = host.box.querySelector<HTMLElement>(`.ak-rmn[data-remark="${id}"]`);
   if (note) {
     const r = note.getBoundingClientRect(), b = host.box.getBoundingClientRect();
@@ -284,9 +299,18 @@ pop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagati
 
 // ---------- the selection bar ----------
 function hideSel() { sel.hidden = true; picked = null }
-/** The selection on the song page's sheet as a text anchor on its saved revision, or null. */
-function selectionAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect } | null {
+/** The selection on the song page's sheet (or in its text) as a text anchor on its saved revision, or null. */
+function selectionAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect; root: HTMLElement } | null {
   if (!host || host.busy()) return null;
+  const ts = textSelection();
+  if (ts) {
+    const c = host.ctx();
+    if (!c) return null;
+    const lines = linesOf(c.text), w = wholeWords(lines, ts.row, ts.col, ts.row2, ts.col2);
+    if (w.row2 < w.row || (w.row2 === w.row && w.col2 <= w.col)) return null;
+    const anchor: TextAnchor = { kind: 'text', rev: c.rev, row: w.row, col: w.col, row2: w.row2, col2: w.col2 };
+    return placeOf(anchor, c.text) ? { song: c.song, anchor, rect: ts.rect, root: textHost()!.wrap } : null;
+  }
   const s = getSelection();
   if (!s || s.isCollapsed || !s.rangeCount) return null;
   const rg = s.getRangeAt(0);
@@ -299,7 +323,7 @@ function selectionAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect } 
   const w = wholeWords(lines, a.row, a.col, b.row, b.col);
   const anchor: TextAnchor = { kind: 'text', rev: c.rev, row: w.row, col: w.col, row2: w.row2, col2: w.col2 };
   if (!placeOf(anchor, c.text)) return null;
-  return { song: c.song, anchor, rect: rg.getBoundingClientRect() };
+  return { song: c.song, anchor, rect: rg.getBoundingClientRect(), root: host.box };
 }
 let selT = 0;
 function onSelection() {
@@ -308,7 +332,7 @@ function onSelection() {
     const x = selectionAnchor();
     if (!x) { hideSel(); return }
     css();
-    picked = { song: x.song, anchor: x.anchor, row: x.anchor.row };
+    picked = { song: x.song, anchor: x.anchor, row: x.anchor.row, root: x.root };
     sel.innerHTML = `<button type="button" data-rs="remark">${icon('chat')}${uiText('remark.makeShort')}</button><button type="button" data-rs="kant">${icon('pencil')}${uiText('uiLiedjes.kanttekening')}</button>`;
     sel.hidden = false;
     const w = sel.offsetWidth, h = sel.offsetHeight, coarse = matchMedia('(pointer:coarse)').matches;
@@ -325,14 +349,15 @@ sel.addEventListener('click', e => {
   const a = (e.target as HTMLElement).closest<HTMLElement>('[data-rs]')?.dataset.rs;
   if (!a || !picked || !host) return;
   const p = picked, c = host.ctx();
-  hideSel(); getSelection()?.removeAllRanges();
+  hideSel();
+  if (isText(p.root)) { const ta = textHost()!.ta; ta.setSelectionRange(ta.selectionEnd, ta.selectionEnd) } else getSelection()?.removeAllRanges();
   if (a === 'kant') { host.kant(p.row); return }
   if (!c || c.song !== p.song) return;
   if (!c.saved) { toast(uiText('remark.saveFirst'), 6000, 'shake'); return }
   const place = placeOf(p.anchor, c.text);
   if (!place) return;
   setDraft({ song: p.song, anchor: p.anchor, place });
-  void open(host.box, p.song, 'draft');
+  void open(p.root, p.song, 'draft');
 });
 
 // ---------- the head list ----------
@@ -372,7 +397,7 @@ export function bindRemarks(h: RemarkHost) {
     const b = (e.target as Element | null)?.closest?.<HTMLElement>('.ak-rmn');
     if (!b) return;
     e.stopPropagation(); e.preventDefault();
-    const root = b.closest<HTMLElement>('#stage') ?? host!.box, c = root === host!.box ? host!.ctx() : surfaceOf(root);
+    const root = b.closest<HTMLElement>('#stage') ?? (b.closest<HTMLElement>('.edwrap') && textHost()?.wrap) ?? host!.box, c = ctxOf(root);
     const id = b.dataset.remark === 'draft' ? 'draft' : +b.dataset.remark!;
     if (!c) return;
     if (shown?.id === id && shown.root === root) { close(); return }
@@ -387,6 +412,12 @@ export function bindRemarks(h: RemarkHost) {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && shown && !pop.contains(e.target as Node)) close() });
   h.box.addEventListener('scroll', () => { if (shown) place() }, { passive: true });
   $('stage').addEventListener('scroll', () => { if (shown) place() }, { passive: true });
+  const th = textHost();
+  if (th) {
+    th.ta.addEventListener('scroll', () => { if (shown) place(); if (!sel.hidden) hideSel() }, { passive: true });
+    // A selection in the textarea need not reach the document's selectionchange.
+    for (const t of ['select', 'selectionchange', 'keyup', 'mouseup']) th.ta.addEventListener(t, onSelection);
+  }
   addEventListener('resize', () => { if (shown) place() });
   onRemarks(() => { if (shown && shown.id !== 'draft' && !markBox(shown.root, shown.id) && !shown.at) close(); else if (shown) place() });
 }
