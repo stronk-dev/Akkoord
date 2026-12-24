@@ -12,7 +12,7 @@ import { esc } from './core.ts';
 import { bindLane, roleLanes, type Range } from './lanes.ts';
 import { remarkInk } from './remarkmarks.ts';
 import { normWord } from '../music/instruments.ts';
-import { isPhone } from './widths.ts';
+import { isPhone, PHONE } from './widths.ts';
 import type { RoleSet } from './remarkroles.ts';
 
 export interface RoleLaneHooks<T extends { role?: string }> {
@@ -88,6 +88,7 @@ export function roleLaneView<T extends { role?: string }>(h: RoleLaneHooks<T>) {
       box.append(more);
     } else more?.remove();
     if (!g.lanes.length) box.remove();
+    requestAnimationFrame(() => clearNames([lane, ...(box?.isConnected ? box.querySelectorAll<HTMLElement>(':scope > .rcrw:not(.fold) > .rcl') : [])]));
   }
 
   /** A part's lane: a click is a moment for that part, a drag a stretch; a folded strip opens the others. */
@@ -125,17 +126,34 @@ export function roleLaneView<T extends { role?: string }>(h: RoleLaneHooks<T>) {
   return { draw, repaint, toggle, reset() { open = false; drawn = null } };
 }
 
+/** A lane's name never sits under a pin: at the left, else at the right, else only in the lane's label. */
+function clearNames(lanes: readonly HTMLElement[]) {
+  for (const l of lanes) {
+    const n = l.querySelector<HTMLElement>(':scope > .rcrn');
+    if (!n) continue;
+    n.classList.remove('end', 'off');
+    const pins = [...l.querySelectorAll<HTMLElement>(':scope > [data-cm]')].map(p => p.getBoundingClientRect());
+    const hit = () => { const r = n.getBoundingClientRect(); return pins.some(p => p.left < r.right + 2 && p.right > r.left - 2) };
+    if (!hit()) continue;
+    n.classList.add('end');
+    if (hit()) n.classList.replace('end', 'off');
+  }
+}
+
 export const ROLELANE_CSS = `
 .rcl .rcrn{position:absolute;left:6px;top:50%;transform:translateY(-50%);font:600 11px Inter,system-ui,sans-serif;color:var(--mut);pointer-events:none;white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 .rcroles{display:grid;gap:2px;max-width:1400px;margin:-2px 0 4px}
 .rcrw .rcl{margin:0;height:28px;background:color-mix(in srgb,var(--rlc) 9%,var(--card));box-shadow:inset 3px 0 0 var(--rlc)}
 .rcrw .rcrn{color:var(--rlc)}
-.rcrw .rcm.rng{background:color-mix(in srgb,var(--rlc) 22%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rlc) 60%,transparent)}
+.rcrw .rcl .rcm.rng{background:color-mix(in srgb,var(--rlc) 22%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rlc) 60%,transparent)}
 .rcrw.fold .rcl{height:12px;cursor:pointer}
 .rcrw.fold .rcrn{left:4px;font-size:9px;line-height:1}
 .rcrw.fold .rcm{top:3px;height:6px;width:4px;min-width:4px;border-radius:2px;background:var(--rlc);box-shadow:none;pointer-events:none;overflow:hidden;padding:0}
 .rcrw.fold .rcm>*{display:none}
 .rcrw .rcd{inset:0}
+.rcl .rcrn.end{left:auto;right:6px}
+.rcl .rcrn.off{display:none}
+@media ${PHONE}{html body .rcrw:not(.fold) .rcl{height:44px}html body .rcrw.fold .rcl{height:14px}html body .rcrw.fold .rcl .rcm{top:4px;height:6px;width:4px}}
 .rcrmore{justify-self:start;min-height:32px;padding:4px 2px}
 .rcrole select{min-height:32px;padding:2px 24px 2px 8px;border-radius:16px;font-size:13px;max-width:12em}
 .rcrt{font-size:12px;font-weight:600;color:var(--rlc);border:1px solid color-mix(in srgb,var(--rlc) 55%,transparent);border-radius:9px;padding:0 6px}
