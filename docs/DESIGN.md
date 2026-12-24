@@ -5126,7 +5126,7 @@ UX in docs/UX.md §4k.
   *Leerling ziet dit*, without replies, mentions or a role chip, and
   *Jouw opnames* shows those remarks read only. The bell `lesinbox` goes to
   the maker alone; push and mail say *Nieuwe opname via je lesbrief* and
-  never the label. Beheer → Server shows only *Leerlingopnames · n · size*.
+  never the label. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows only *Leerlingopnames · n · size*.
   **Recording in the page (S98 P4).** Once the device has consented, the
   file form loads one self-hosted, content-hashed bundle
   (`web/src/lessonsend/`, `lessonsend.js`) and nothing else: CSP
