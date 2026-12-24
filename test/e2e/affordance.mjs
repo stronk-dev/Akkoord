@@ -358,6 +358,12 @@ async function walk(p, pages, all) {
     if (!ok) {
       all[name] = { path, open: false, rows: [], bad: [] };
       if (SHOTS) await p.shot(`${SHOTS}/affordance-notopen-${name.replace(/\W+/g, '-')}-1440.png`).catch(() => {});
+      if (enter) { // why the state did not come: the page's flags, then whether a second click gets there
+        const st = `const v=document.getElementById('vSongs');return JSON.stringify({ds:{...(v?.dataset||{})},body:document.body.className,samen:document.getElementById('samen')?.dataset.mode,focus:document.activeElement?.id||document.activeElement?.tagName,dlg:!!document.querySelector('dialog[open]')})`;
+        console.log(`affordance: ${name} state ${await p.ev(st).catch(e => e.message)}`);
+        await p.ev(`document.querySelector(${JSON.stringify(enter.click)})?.click()`);
+        console.log(`affordance: ${name} after a second click ${await p.until(enter.ready, 4000) ? 'ready' : 'not ready'} ${await p.ev(st).catch(e => e.message)}`);
+      }
       continue;
     }
     try {
