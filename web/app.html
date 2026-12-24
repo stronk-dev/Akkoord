@@ -2388,8 +2388,9 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs #songButtons button,#vSongs #sFacts button{min-height:44px;padding-inline:3px;min-width:0}
   #vSongs #songButtons button{width:100%;font-size:clamp(12px,3.3vw,15px);gap:4px}
   #vSongs #songButtons #sStage{padding-inline:8px}
-  #vSongs #sPrepare{gap:4px;margin-top:2px}
-  #vSongs #sPrepare>button:not([hidden]){flex:1 1 auto;min-height:44px;min-width:0;padding-inline:6px;font-size:clamp(12px,3.3vw,15px)}
+  /* Leader 24 Dec: on a phone the study row (Bronnen, Werklijst, Oefen grepen, Leerlijst) stays in ⋯ (pageActions
+     lists what is not on screen), so the sheet starts where it did; the row shows from tablet width up. */
+  #vSongs #sPrepare{display:none}
   #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:inline-block;width:15px;height:15px;margin:0}
   #vSongs #sFacts{flex:1 1 100%;justify-content:space-between}
   #vSongs #sFacts .score-key{height:24px}
@@ -2415,7 +2416,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 /* S72: with Tekenen the phone row has four equal buttons beside Podium; words before icons. */
 @media(max-width:480px){
   #vSongs #songButtons:has(#pInk:not([hidden])) :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
-  #vSongs #sPrepare>button .ic{display:none}
 }
 @media(max-width:375px){
   #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}

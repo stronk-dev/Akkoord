@@ -249,10 +249,11 @@ try {
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await B.until(`return document.getElementById('insp').hidden`), 'phone: Esc closes the sheet');
 
-  // On a phone Bronnen is in the study row under the head (W30), with the count; its name says what it counts.
-  await shot(B, 'header-390');
-  check(await B.until(`const b=document.getElementById('sRecBtn');return !!b?.checkVisibility()&&/Bronnen/.test(b.innerText)&&!!b.querySelector('.tkn')?.offsetWidth&&/opname/.test(b.getAttribute('aria-label')||'')`),'phone shows Bronnen with the count, named for what it counts');
+  // On a phone the study row stays in ⋯ (leader, 24 Dec): Bronnen is in the song's sheet, with the count and what it means.
+  check(await B.ev(`return !document.getElementById('sRecBtn')?.checkVisibility()`),'phone: no study row under the head');
   await B.click('.view.active .objhead .objmore');
+  await shot(B, 'header-390');
+  check(await B.until(`const b=[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(b=>/^Bronnen/.test(b.textContent.trim()));return !!b&&!!b.querySelector('.mi-b')&&/opname/.test(b.textContent)`),'phone shows Bronnen in ⋯ with what the recording count means');
   await B.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   check(await B.ev(`const bar=document.querySelector('#songButtons');return bar.scrollWidth<=bar.clientWidth+1`),'phone song row fits');
   if (ff) {

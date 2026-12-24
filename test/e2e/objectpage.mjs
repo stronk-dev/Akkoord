@@ -66,7 +66,7 @@ const SONG = `const shown=e=>{if(!e)return false;const r=e.getBoundingClientRect
   // The song's last take (S53): one line under the buttons when the band has one; Bram at home wants it there.
   const lt=document.getElementById('sLastTake'),ltr=shown(lt)?lt.getBoundingClientRect():null;
   const lastTake=ltr?Math.round(ltr.height+parseFloat(getComputedStyle(lt).marginTop)):0;
-  // The study row (W30, A1 3C: Bronnen, Werklijst, Oefen grepen, Leerlijst on the page, at every width).
+  // The study row (W30, A1 3C): from tablet width up only; on a phone its verbs are in ⋯ (leader, 24 Dec).
   const sp=document.getElementById('sPrepare'),spr=shown(sp)?sp.getBoundingClientRect():null;
   const study=spr?Math.round(spr.height+parseFloat(getComputedStyle(sp).marginTop)):0;
   return {w:innerWidth,h:innerHeight,topH,barTop,backs,sheetTop,controls,lastTake,study,
@@ -209,8 +209,8 @@ try {
     check(s.podium && s.podium.h >= 40 && s.podium.bottom <= s.barTop, `${w}: song: Podium is a big visible action`, s.podium);
     check(!s.sideways.length && !s.pageX, `${w}: song: nothing scrolls sideways`, s);
     // The budget holds for the head itself; the last-take line (S53) adds its own height, no more.
-    // The budget holds for the head; the last-take line (S53) and W30's study row (at most two rows) add their own height, no more.
-    check(s.sheetTop <= 160 + s.lastTake + s.study && s.contentShare >= 70 - Math.ceil(100 * (s.lastTake + s.study) / s.h) && s.lastTake <= 52 && s.study <= 104, `${w}: song: the sheet starts high (content ${s.contentShare}%, last take ${s.lastTake}px, study row ${s.study}px)`, s);
+    // W30's study row is not on a phone (leader, 24 Dec): it takes nothing from the sheet here.
+    check(!s.study && s.sheetTop <= 160 + s.lastTake && s.contentShare >= 70 - Math.ceil(100 * s.lastTake / s.h) && s.lastTake <= 52, `${w}: song: the sheet starts high (content ${s.contentShare}%, last take ${s.lastTake}px, study row ${s.study}px)`, s);
     // The status chip opens the status choice.
     await A.click('.view.active .objhead [data-objchip]');
     check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitemradio]').length===5&&/Oefenen|Klaar|Uitzoeken|Suggestie/.test(m.querySelector('[aria-checked=true]')?.textContent)`), `${w}: song: the status chip opens the four steps and Niet meer as a sheet, the current one marked`);
@@ -229,9 +229,8 @@ try {
     check(lay, `${w}: song: Opmaak opens Dit scherm with Rand and Solonoten, keeping the sheet scrollable`);
     await A.click('#pLay');
     await A.until(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`);
-    // Bronnen and Werklijst are on the page (W30's study row), so ⋯ does not repeat them.
-    const sh = await sheet(A, ['Afdrukken', 'Op setlijst', 'Versies en geschiedenis', 'Tekst importeren', 'Zoeken']);
-    check(sh && !sh.labels.some(l => /^(Bronnen|Op mijn werklijst)/.test(l)), `${w}: song: ⋯ leaves Bronnen and Werklijst to the study row`, sh);
+    // On a phone the study row's verbs are in ⋯ (leader, 24 Dec): Bronnen and Werklijst with the others.
+    const sh = await sheet(A, ['Afdrukken', 'Op mijn werklijst', 'Bronnen', 'Op setlijst', 'Versies en geschiedenis', 'Tekst importeren', 'Zoeken']);
     check(await A.ev(`return /^Meer( · |$)/.test(document.querySelector('#vSongs .objmore')?.getAttribute('aria-label'))`) &&
       sh && sh.labels.includes('Link naar dit liedje'), `${w}: Meer provides the song link`,sh);
     check(sh && !sh.labels.some(l => /^(Bewerken|Opmaak|Podium|Luisteren|Meespelen|Alle liedacties|Aanvullen|Kanttekening)/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without a duplicate action, with Geschiedenis and Tekst importeren`, sh);

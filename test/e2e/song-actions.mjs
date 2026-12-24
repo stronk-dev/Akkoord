@@ -18,7 +18,9 @@ const ON_PAGE={sources:'#sRecBtn',practice:'#sPractice',train:'#sTrain',learn:'#
 export async function songAction(p, action) {
   const own=ON_PAGE[action];
   // Right after a page load the study row (W30) may not be drawn yet; ⋯ leaves out what the page shows, so wait for it a moment.
-  if (own && await p.until(`return !!document.querySelector(${JSON.stringify(own)})?.checkVisibility()`, own === '#sRecBtn' || own === '#sPractice' ? 3000 : 600)) { await p.click(own); return }
+  // On a phone the study row is not shown (leader, 24 Dec): its verbs are in ⋯ at once.
+  const phone = await p.ev(`return matchMedia('(max-width:700px)').matches`);
+  if (own && !phone && await p.until(`return !!document.querySelector(${JSON.stringify(own)})?.checkVisibility()`, own === '#sRecBtn' || own === '#sPractice' ? 3000 : 600)) { await p.click(own); return }
   await songMenu(p);
   const target = '.pop [role=menuitem][data-a="'+action+'"]';
   if (!await p.ev(`return !!document.querySelector(${JSON.stringify(target)})?.offsetWidth`)) {
@@ -71,7 +73,8 @@ export async function songHeader(p,check,w) {
 // Bronnen, Werklijst, Oefen grepen (a chord player, or no known instrument) and, for a lid,
 // whose leerlijst. Each is visible, whole, tappable and in view, and ⋯ does not repeat it.
 // want: the ids that must show (e.g. ['sRecBtn','sPractice','sTrain','sLearnOf']); not: ids that must not.
-export async function studyRow(p,check,w,want,not=[]) {
+// menuWant: actions ⋯ must offer because the page hides them (on a phone the whole row, leader 24 Dec).
+export async function studyRow(p,check,w,want,not=[],menuWant=[]) {
   const row=await p.ev(`const ids=${JSON.stringify([...want,...not])};
     const vis=e=>!!e&&e.checkVisibility()&&e.getClientRects().length>0;
     const out={};
@@ -90,10 +93,10 @@ export async function studyRow(p,check,w,want,not=[]) {
   const menu=await p.ev(`const acts=[...document.querySelectorAll('.pop [role=menuitem][data-a]')].map(b=>b.dataset.a);
     const page={sources:'sRecBtn',practice:'sPractice',train:'sTrain',learn:'sLearnOf',print:'sPrint',talk:'sTalk'};
     const visible=Object.entries(page).filter(([,id])=>document.getElementById(id)?.checkVisibility()).map(([a])=>a);
-    return {acts,visible,twice:acts.filter(a=>visible.includes(a)),hiddenPrint:!document.getElementById('sPrint')?.checkVisibility()&&!acts.includes('print')}`);
+    return {acts,visible,twice:acts.filter(a=>visible.includes(a)),hiddenPrint:!document.getElementById('sPrint')?.checkVisibility()&&!acts.includes('print'),missing:${JSON.stringify(menuWant)}.filter(a=>!acts.includes(a))}`);
   await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   if(!await p.until(`return !document.querySelector('.pop [role=menuitem]')?.offsetWidth`,2000))
     throw Error('The song menu did not close');
-  check(!menu.twice.length&&!menu.hiddenPrint,`W30: ⋯ repeats no verb on the page and keeps the ones it hides at ${w}`,menu);
+  check(!menu.twice.length&&!menu.hiddenPrint&&!menu.missing.length,`W30: ⋯ repeats no verb on the page and keeps the ones it hides at ${w}`,menu);
 }
