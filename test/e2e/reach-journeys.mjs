@@ -2297,6 +2297,12 @@ export const JOURNEYS = c => {
     // P0-22: on a phone a song page hides the top bar; the bell lives in the object header's ⋯ (with its count).
     J('lid-notice-on-song', 'lid', 'weekly', 'phone', 'A song is open on stage and a bandmate writes to me: I see it and read it', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 2, home: 'the song page → ⋯ (count) → Meldingen',
       prep:c.stageNotice,start:`/liedjes/${c.ids.zomerregen}`,steps:[objMore,tap('.pop.sheet [data-a=objectNotices]',{vp:390}),tap('#noticeBtn',{vp:1440})],goal:see('Sanne.*stuurde je (een bericht|[0-9]+ berichten)',{sel:'#inspB .ntl li'}) }),
+    // W36 (G25 B10, J6): Jules is named in a remark on a song: the notice opens the song at that remark,
+    // its popover open on the mark, where he answers or leaves it. Today it opened the top of an Overleg thread.
+    J('lid-melding-naar-opmerking', 'lid', 'weekly', 'phone', 'A bandmate names me in a remark on a song: the notice opens the song at that remark (J6)', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2,
+      home: 'bell / push / mail → the song at the remark, its popover open (Reageer, Klaar)',
+      prep: c.remarkNotice, steps: [tap('#noticeBtn'), T('Sanne noemde je in', { in: '#inspB', sel: '.ntl li' })], goal: see('hier samen inzetten', { sel: '#rmPop .rp-body' }),
+      trigger: { kind: 'bell (Sanne noemde je in Zomerregen)', path: '/liedjes', steps: [tap('#noticeBtn'), T('Sanne noemde je in', { in: '#inspB', sel: '.ntl li' })] } }),
     J('lid-prikbord-replies', 'lid', 'weekly', 'phone', 'Did anyone answer our band\'s Gezocht post?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Te doen (Kennismaken / Laten liggen)',
       noPath: 'The demo post is an invitation for support acts from another band. It has no reply to a Gezocht post owned by this band.' }),
 

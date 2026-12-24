@@ -228,6 +228,71 @@ try {
   await theme(lies, false);
   await lies.ev(`document.querySelector('#rmPop [data-rp=x]').click()`);
 
+  // W36 (G25 B10, J6): a notice about a remark opens the song at it, a take's remark with the take ready
+  // in the dock (paused, its stretch on repeat); in Overleg each remark names its place and opens it there.
+  const now = (await call(noor, 'GET', `/api/songs/${id}`)).j, hr = now.body.replace(/\r\n?/g, '\n').split('\n').findIndex(l => l.startsWith('Het water staat hoog'));
+  const ment = (await call(noor, 'POST', `/api/songs/${id}/comments`, { text: '@Lies hier inademen', anchor: { kind: 'text', rev: now.rev, row: hr, col: 0, row2: hr, col2: 3 } })).j;
+  const mn = await lies.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='mention'&&n.message===${ment?.id})`, 8000);
+  check(mn?.path === `/liedjes/${id}?opmerking=${ment?.id}` && !!mn.alert?.path?.endsWith(mn.path) && !/inademen/.test((mn.alert?.title ?? '') + (mn.alert?.body ?? '')),
+    'W36: a mention in a remark lands on the song at that remark, in the bell, push and mail alike (never its words in push or mail)', mn);
+  await lies.size(1440, 900);
+  await lies.go('/liedjes');
+  await lies.click('#noticeBtn');
+  await lies.until(`return !!document.querySelector('#inspB [data-n="${mn?.id}"]')`, 8000);
+  await lies.click(`#inspB [data-n="${mn?.id}"]`);
+  const landed = await lies.until(`const p=document.getElementById('rmPop');if(!p||p.hidden||!location.pathname.endsWith('/liedjes/${id}')||location.search.includes('opmerking'))return;
+    const m=${markBox('#pages', ment?.id)},r=p.getBoundingClientRect();return {text:p.textContent,mark:!!m,lit:!!document.querySelector('#pages .ak-rmn.lit[data-remark="${ment?.id}"]'),inView:!!m&&m.t>=0&&m.b<=innerHeight,popIn:r.top>=0&&r.bottom<=innerHeight}`, 10000);
+  check(!!landed && landed.text.includes('hier inademen') && landed.text.includes('Couplet 1') && landed.mark && landed.lit && landed.inView && landed.popIn,
+    '1440: the notice opens the song with that remark\'s popover open at its mark, both in view (J6)', landed);
+  for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `notice-1440-${dark ? 'dark' : 'light'}`) }
+  await theme(lies, false);
+  await lies.ev(`document.querySelector('#rmPop [data-rp=x]').click()`);
+
+  // A reply on Lies's take remark: the song at it, the take loaded in the dock at 0:02, paused; one tap loops 0:02–0:05.
+  const tr = (await call(noor, 'POST', `/api/songs/${id}/comments`, { text: 'klinkt al goed', parent: take.id })).j;
+  const rpn = await lies.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='reply'&&n.message===${tr?.id})`, 8000);
+  check(rpn?.path === `/liedjes/${id}?opmerking=${take.id}`, 'W36: a reply lands on the remark it answers, here a take\'s', rpn);
+  await lies.size(390, 844);
+  await lies.go('/liedjes');
+  await lies.go(rpn?.path ?? '/liedjes');
+  const ready = await lies.until(`const p=document.getElementById('rmPop'),a=document.getElementById('recAudio'),m=document.getElementById('recMini');
+    if(!p||p.hidden||!m||m.hidden||!a.src.includes('/${rec}/')||!p.textContent.includes('klinkt al goed'))return;const r=p.getBoundingClientRect(),q=m.getBoundingClientRect();
+    return {text:p.textContent,paused:a.paused,t:a.currentTime,play:!!m.querySelector('[data-m=play]'),overlap:r.bottom>q.top+1&&r.top<q.bottom-1}`, 12000);
+  check(!!ready && ready.text.includes('hier de 2e stem') && ready.text.includes('0:02–0:05') && ready.paused && Math.abs(ready.t - 2) < 0.4 && ready.play,
+    '390: the reply\'s notice opens the song at the take remark, the take ready in the dock at 0:02, paused (J6)', ready);
+  check(ready?.overlap === false, '390: the popover and the dock do not cover each other', ready);
+  for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `notice-take-390-${dark ? 'dark' : 'light'}`) }
+  await theme(lies, false);
+  await lies.ev(`document.querySelector('#recMini [data-m=play]').click()`);
+  check(await lies.until(`const a=document.getElementById('recAudio');return !a.paused&&a.currentTime>=1.9`, 6000), 'one tap on play starts the take at the remark');
+  await sleep(3800);
+  const looped2 = await lies.ev(`const a=document.getElementById('recAudio');return {t:a.currentTime,paused:a.paused}`);
+  check(!looped2.paused && looped2.t >= 1.9 && looped2.t <= 5.2, 'and repeats 0:02–0:05 until stopped (Herhalen on, Q4)', looped2);
+  await lies.ev(`document.getElementById('recAudio').pause();document.querySelector('#rmPop [data-rp=x]')?.click();document.querySelector('#recMini [data-m=x]')?.click()`);
+
+  // Overleg: the song's thread shows each remark's place as a chip; a tap opens the song there.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await lies.size(w, h);
+    await lies.go('/liedjes');
+    await lies.go(`/overleg/onderwerpen?onderwerp=${ring.conv}`);
+    const chips = await lies.until(`const g=i=>document.querySelector('#inspB li[data-c="'+i+'"] .cvanc');const r=g(${ring.id});if(!r)return;const b=r.getBoundingClientRect();
+      return {ring:r.textContent.trim(),href:r.getAttribute('href'),caret:g(${caret.id})?.textContent.trim(),wavy:g(${wavy.id})?.textContent.trim(),zang:g(${zang.id})?.textContent.trim(),
+        aria:r.getAttribute('aria-label'),h:b.height,inside:b.left>=0&&b.right<=innerWidth,talk:document.querySelectorAll('#inspB li.cvm .cvanc').length}`, 10000);
+    check(!!chips && chips.ring === 'Refrein · regel 1' && chips.href === `/liedjes/${id}?opmerking=${ring.id}` && /^Couplet 1 · regel \d$/.test(chips.caret ?? '') && chips.wavy === 'Afgerond' && chips.zang === 'Plek kwijt',
+      `${w}: in Overleg each remark names its place (Refrein · regel 1, Couplet 1 · regel n, Afgerond, Plek kwijt)`, chips);
+    check(!!chips && chips.inside && chips.h >= 24 && /Refrein · regel 1/.test(chips.aria ?? ''), `${w}: the chip fits, is tappable and says where it leads`, chips);
+    for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `overleg-chip-${w}-${dark ? 'dark' : 'light'}`) }
+    await theme(lies, false);
+  }
+  await lies.size(1440, 900);
+  await lies.go('/liedjes');
+  await lies.go(`/overleg/onderwerpen?onderwerp=${ring.conv}`);
+  await lies.until(`return !!document.querySelector('#inspB li[data-c="${ring.id}"] .cvanc')`, 10000);
+  await lies.click(`#inspB li[data-c="${ring.id}"] .cvanc`);
+  const fromChip = await lies.until(`const p=document.getElementById('rmPop');return location.pathname.endsWith('/liedjes/${id}')&&p&&!p.hidden&&p.textContent.includes('langer aanhouden')&&!!document.querySelector('#pages .ak-rmn.lit[data-remark="${ring.id}"]')`, 10000);
+  check(fromChip, '1440: the chip opens the song with that remark\'s popover open at its mark');
+  await lies.ev(`document.querySelector('#rmPop [data-rp=x]')?.click()`);
+
   // Podium: Hele band and my part, open only, read only (Q3).
   await lies.size(1440, 900);
   await lies.go('/liedjes/' + id);

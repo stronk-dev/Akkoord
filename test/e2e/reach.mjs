@@ -732,6 +732,16 @@ async function fixture() {
       await must(sender, 'POST', `/api/convs/${conv}/messages`, {text:'Na dit nummer een korte pauze?'});
     } finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
   };
+  // G25 B10 (J6): Sanne's remark at Zomerregen's Refrein names Jules; again for each width, so a
+  // notice already opened never stands in for a new one.
+  const remarkNotice = async () => {
+    const sender = await restore('Sanne');
+    try {
+      const s = await must(sender, 'GET', `/api/songs/${demo.ids.zomerregen}`), rows = s.body.replace(/\r\n?/g, '\n').split('\n');
+      const row = Math.max(rows.findIndex(l => l.trim() === '[Refrein]'), rows.findIndex(l => /^\[.+\]$/.test(l.trim())));
+      await must(sender, 'POST', `/api/songs/${demo.ids.zomerregen}/comments`, { text: '@Jules hier samen inzetten, op de tel', anchor: { kind: 'section', rev: s.rev, row } });
+    } finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
+  };
   // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
   const jules = acct('Jules');
   // These players joined after the demo's first rehearsal. Share fresh audio
@@ -1186,7 +1196,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
+  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, remarkNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
 }
 
 // ---------------------------------------------------------------------------

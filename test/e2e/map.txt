@@ -2805,6 +2805,12 @@ web/src/app/remarkpop.ts        opmerking songs kant reach
 web/src/song/remarkanchor.ts    opmerking
 web/src/app/songs.ts            opmerking
 web/src/app/recordings.ts       opmerking
+# W36 (G25 B10): remark notices open the song at the remark; Overleg's remark chips.
+web/src/app/conv.ts             opmerking
+web/src/app/convcss.ts          opmerking
+web/src/app/recplayer.ts        opmerking
+internal/store/noticepath.go    opmerking notify recordings reach
+internal/store/songremarks.go   opmerking recordings
 
 # One audio transport (S94): the helper every caller script imports.
 test/e2e/onetransport.mjs        lesbrief muzikantpagina profile recordings overleg
