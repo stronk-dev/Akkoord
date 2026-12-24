@@ -1,4 +1,4 @@
-import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Pot (/band/pot): the band's money as a ledger (DESIGN §10.6). Income per
 // gig split among who played (minus that gig's costs first), costs (room,
 // gear, studio, driving), balances per member and "verrekend" (a settlement
