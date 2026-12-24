@@ -62,3 +62,16 @@ test('find: every word in title or artist, not on the set, not retired', () => {
   assert.deepEqual(findSongs(all, 'nacht kade', new Set([1])).map(c => c.id), []);
   assert.deepEqual(findSongs(all, ' ', new Set()), []);
 });
+
+test('insert (W74): a song from Achter de hand goes in before the next song, never inside a medley; at the end it is last', () => {
+  const items: It[] = [{ song: 1 }, { song: 2, medley: 'M' }, { song: 3, join: true }, { song: 4 }];
+  assert.deepEqual(ids(applyOp(items, 1, { kind: 'insert', song: 9 })), ['1', '9', '2=M', '3+', '4']);
+  assert.deepEqual(ids(applyOp(items, 2, { kind: 'insert', song: 9 })), ['1', '2=M', '3+', '9', '4'], 'not between the songs of a medley');
+  assert.deepEqual(ids(applyOp(items, 4, { kind: 'insert', song: 9 })), ['1', '2=M', '3+', '4', '9']);
+});
+
+test('suggestions put the evening\'s Achter de hand songs first (W74)', () => {
+  const all = [{ id: 1, title: 'A', key: 'G', tempo: 120, status: 'klaar' }, { id: 2, title: 'B', key: 'Eb', tempo: 70, status: 'klaar' }];
+  assert.deepEqual(suggestions(all, { key: 'G', tempo: 120 }, new Set()).map(c => c.id), [1, 2]);
+  assert.deepEqual(suggestions(all, { key: 'G', tempo: 120 }, new Set(), 4, new Set([2])).map(c => c.id), [2, 1]);
+});

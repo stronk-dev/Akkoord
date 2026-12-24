@@ -38,6 +38,48 @@ type setBody struct {
 	// Targets: minutes per set of the evening (sets split by breaks), by set
 	// number; 0 or missing is the default of 45 (E89).
 	Targets []int `json:"targets,omitempty"`
+	// Reserve: this evening's own changes to the band's Achter de hand list
+	// (W74): songs added for this set only, and band reserve songs left out
+	// tonight. A change here is a change of the set, with its revision.
+	Reserve *setReserve `json:"reserve,omitempty"`
+}
+
+// setReserve is one set's adjustment of the band's reserve list (W74).
+type setReserve struct {
+	Add  []int64 `json:"add,omitempty"`
+	Skip []int64 `json:"skip,omitempty"`
+}
+
+// maxReserve bounds each list of a set's reserve adjustment.
+const maxReserve = 60
+
+// clean drops ids that cannot be songs and repeats; a song both added and
+// left out is added. Nil when nothing is left.
+func (r *setReserve) clean() (*setReserve, string) {
+	if r == nil {
+		return nil, ""
+	}
+	if len(r.Add) > maxReserve || len(r.Skip) > maxReserve {
+		return nil, "too many reserve songs (max 60)"
+	}
+	seen := map[int64]bool{}
+	out := &setReserve{}
+	for _, id := range r.Add {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			out.Add = append(out.Add, id)
+		}
+	}
+	for _, id := range r.Skip {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			out.Skip = append(out.Skip, id)
+		}
+	}
+	if len(out.Add)+len(out.Skip) == 0 {
+		return nil, ""
+	}
+	return out, ""
 }
 
 type setReq struct {
@@ -91,6 +133,11 @@ func (q *setReq) validate() (string, []byte, string) {
 			return "", nil, "a set target must be 5 to 300 minutes"
 		}
 	}
+	res, bad := q.Reserve.clean()
+	if bad != "" {
+		return "", nil, bad
+	}
+	b.Reserve = res
 	b.Targets = append([]int(nil), q.Targets...)
 	for len(b.Targets) > 0 && b.Targets[len(b.Targets)-1] == 0 {
 		b.Targets = b.Targets[:len(b.Targets)-1]
@@ -180,6 +227,9 @@ func setOut(sl store.Setlist) map[string]any {
 	out := map[string]any{"id": sl.ID, "name": sl.Name, "rev": sl.Rev, "date": b.Date, "place": b.Place, "items": b.Items, "updated_at": sl.UpdatedAt}
 	if len(b.Targets) > 0 {
 		out["targets"] = b.Targets
+	}
+	if b.Reserve != nil {
+		out["reserve"] = b.Reserve
 	}
 	return out
 }
@@ -389,6 +439,14 @@ func (s *server) putSetlist(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "rev required")
 		return
 	}
+	prior, _ := s.st.Setlist(r.Context(), member(r).Workspace.ID, id)
+	if req.Reserve == nil {
+		// A save that does not name the evening's reserve (an older tab, a
+		// quick add elsewhere) keeps the one the set has.
+		var pb setBody
+		json.Unmarshal(prior.Body, &pb)
+		req.Reserve = pb.Reserve
+	}
 	name, body, msg := req.validate()
 	if msg == "" {
 		body, msg = s.setVersions(r.Context(), member(r).Workspace.ID, body)
@@ -397,7 +455,6 @@ func (s *server) putSetlist(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	prior, _ := s.st.Setlist(r.Context(), member(r).Workspace.ID, id)
 	sl, err := s.st.UpdateSetlist(r.Context(), member(r).Workspace.ID, id, req.Rev, name, body)
 	if err == nil && setItemsChanged(prior.Body, body) {
 		// The gig's invallers hear that the set changed (S87); a rename alone is no change.

@@ -1342,6 +1342,7 @@ web/src/app/objectpage.ts                setphone
 web/src/app/setgig.ts                    setlists setphone
 test/e2e/setphone.mjs                    SELF
 test/e2e/setlists.mjs                    SELF
+test/e2e/achterdehand.mjs                SELF
 web/src/app/medley.ts                    setlists setphone followset
 # Het verloop (J53-1) and the shared music-sign renderer (J53-0)
 web/src/app/setcurve.ts                  setphone journeys
@@ -2905,6 +2906,16 @@ internal/server/catchup_since_test.go    catchup notify
 web/src/app/today.ts                     catchup vandaag reach
 internal/store/takes.go                  notify recordings
 internal/store/recordings.go             notify recordings
+
+# Achter de hand (W74): the band's reserve list under every set, on the date page and on Podium.
+web/src/app/reserve.ts          achterdehand
+internal/store/reserve.go       achterdehand setlists
+internal/server/reserve.go      achterdehand
+web/src/app/setlists.ts         achterdehand
+web/src/app/stageswap.ts        achterdehand
+web/src/app/afspraak.ts         achterdehand
+web/src/app/sethints.ts         achterdehand
+internal/server/setlists.go     achterdehand
 test/e2e/ikwoorden.mjs          SELF
 # S96 B5 (W67): one answer covers every date of its dagdeel, Geldt voor beide.
 web/src/app/plannerpure.ts               dagdeel

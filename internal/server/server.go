@@ -475,6 +475,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/songs/samples", s.auth(s.removeSamples)) // samples.go
 	s.alignmentRoutes(mux)
 	s.songTagRoutes(mux) // songtags.go: the band's labels on songs (E87)
+	s.reserveRoutes(mux) // reserve.go: the band's Achter de hand list (W74)
 	mux.Handle("GET /api/songs/{id}", s.auth(s.getSong))
 	mux.Handle("PUT /api/songs/{id}", s.auth(s.putSong))
 	mux.Handle("PATCH /api/songs/{id}", s.auth(s.patchSong))

@@ -46,18 +46,25 @@ import { gigOfSet, whenOfSet, seenItems, setChanges, type SetGig, type SeenItem,
 import { choose } from './choose.ts';
 import { eventName } from './firstday.ts';
 import { addDays } from './weekpure.ts';
+import * as R from './reserve.ts';
+import { cachedLog, playedLog, STALE_MONTHS } from './played.ts';
+import { lastPlayed } from './playlog.ts';
 
 /** join: runs on from the song before it (one medley slot, E88); medley: that medley's name, on its first song. */
 interface Item { bpm?:number; song?: number; version?: number; gone?: { id: number; name: string }; break?: boolean; transpose?: number; capo?: number; note?: string; join?: boolean; medley?: string }
 /** targets: minutes per set of the evening (sets split by breaks), 0 or missing = 45 (E89). */
 interface SetDoc { timing?: Record<number, {tempo?: string; duration?: string}>; id: number; name: string; rev: number; date: string; place: string; items: Item[]; targets?: number[]; updated_at: number;
+  /** This evening's own changes to the band's Achter de hand list (W74): saved with the set; sent only once touched. */
+  reserve?: R.SetReserve;
   /** The appointments this set belongs to (S52, derived on read; never sent back). */
   events?: SetGig[] }
-interface SongInfo { rev:number; id: number; title: string; artist: string; key: string; status: string; versions?: number }
+interface SongInfo { rev:number; id: number; title: string; artist: string; key: string; status: string; versions?: number; tempo?: number; duration?: number; archived_at?: number }
 type VerName = { id: number; name: string; band: boolean; old?: number }
 interface SongDoc { title?: string; id: number; rev:number; body: string; sheet: { chords: Grip[] } | null }
 
 let sets: SetDoc[] = [];
+/** The band's Achter de hand list (W74): one per band, under every set. */
+let reserveList: R.ReserveMark[] = [];
 let cur: SetDoc | null = null;
 let songs: SongInfo[] = [];
 const docs = new Map<number, SongDoc>();
@@ -199,8 +206,9 @@ const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString(loc
 // ---------- data ----------
 async function refresh() {
   if (!app.me) { sets = []; return }
-  const [r, s] = await Promise.all([api<SetDoc[]>('GET', navigator.onLine ? '/api/setlists?timing=1' : '/api/setlists'), loadBandSongs(), loadLearnOwners()]);
+  const [r, s, rl] = await Promise.all([api<SetDoc[]>('GET', navigator.onLine ? '/api/setlists?timing=1' : '/api/setlists'), loadBandSongs(), api<{ songs: R.ReserveMark[] }>('GET', '/api/setlists/reserve', undefined, true), loadLearnOwners()]);
   if (r.ok) sets = r.j;
+  if (rl.ok) reserveList = rl.j.songs ?? [];
   songs = s as any;
   songIndex = new Map(songs.map(song => [song.id, song]));
   vers.clear();
@@ -247,7 +255,7 @@ async function save() {
   clearTimeout(saveT);
   const c = cur, version = serial, key = draftKey(c.id), snapshot = JSON.stringify(c);
   $('lState').textContent = msg('setlist.saving');
-  const request = api<SetDoc>('PUT', `/api/setlists/${c.id}`, { name: c.name, date: c.date, place: c.place, items: c.items, targets: c.targets ?? [], rev: c.rev });
+  const request = api<SetDoc>('PUT', `/api/setlists/${c.id}`, { name: c.name, date: c.date, place: c.place, items: c.items, targets: c.targets ?? [], ...(c.reserve ? { reserve: c.reserve } : {}), rev: c.rev });
   saving = request.then(() => {});
   const r = await request;
   saving = null;
@@ -271,13 +279,16 @@ async function save() {
 function bandEdit(label: string, change: (c: SetDoc) => void) {
   const c = cur;
   if (!c || trial) return;
-  const snap = () => JSON.stringify([c.items, c.targets ?? []]);
+  const snap = () => JSON.stringify([c.items, c.targets ?? [], c.reserve ?? null]);
   const before = snap();
   change(c); const after = snap(); queueSave(); drawMain();
   undoToast(forBand(label), () => {
     if (cur !== c) { toast(msg('setlist.otherOpen')); return }
     if (snap() !== after) { toast(msg('setlist.changed')); return }
-    [c.items, c.targets] = JSON.parse(before); queueSave(); drawMain(); toast(msg('setlist.undone'), 2500);
+    let r: R.SetReserve | null;
+    [c.items, c.targets, r] = JSON.parse(before);
+    if (r || c.reserve) c.reserve = r ?? {};
+    queueSave(); drawMain(); toast(msg('setlist.undone'), 2500);
   });
 }
 /** "… voor de band." (J11 §4): every band change names its scope; offline it says when it goes. */
@@ -539,7 +550,7 @@ function rowHtml(it: Item, i: number, n: number, event: number, p?: M.Place) {
     <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>
       <span class="tr" data-tip="${esc(msg('setlist.transpose'))}"><button data-a="dn" aria-label="${esc(msg('setlist.stepDown'))}">−½</button><b data-tip="${tr ? msg(tr > 0 ? 'setlist.higher' : 'setlist.lowerBy', {steps:tn('setlist.steps',Math.abs(tr))}) : msg('setlist.orig')}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="${esc(msg('setlist.stepUp'))}">+½</button></span>
       ${ver}<label class="cp" data-tip="${esc(msg('setlist.capoHint'))}">capo <select data-a="capo"><option value="">${msg('setlist.song')}</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? msg('setlist.none') : c}</option>`).join('')}</select></label>
-      ${join}${note}<button data-a="play" data-tip="${esc(msg('setlist.stageFrom'))}">${icon('play')} ${msg('setlist.from')}</button>${move}${rm}
+      ${join}${note}<button data-a="play" data-tip="${esc(msg('setlist.stageFrom'))}">${icon('play')} ${msg('setlist.from')}</button>${move}${rm}${app.me ? `<button data-a="toreserve" class="toreserve" data-tip="${esc(msg('reserve.fromSetHint'))}">${icon('down')} ${msg('reserve.title')}</button>` : ''}
       <p class="small lcolhelp">${msg('setlist.gigHint')}</p></div>${listenLine(it)}</li>`;
 }
 /** A length in the reader's words ("48 min", "2 u 14 min"), with ≈ when an estimate is in it (E89, rule 7). */
@@ -708,6 +719,7 @@ function drawMain() {
     <div class="lfill"><span data-tip="${esc(msg('setlist.fillHint'))}">${msg('setlist.fill')}</span>
       <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="${esc(msg('setlist.minutes'))}"> min <button class="sm" data-a="fill">${msg('setlist.suggest')}</button></div>
     ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? msg('setlist.last',{day:fmtDate(f.last)}) : msg('setlist.never'))}">${icon('plus')} ${esc(f.title || msg('songs.untitled'))} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">${msg('setlist.addAll')}</button>` : `<span class="small">${msg('setlist.nothing')}</span>`}<button class="sm" data-a="fillx" aria-label="${esc(msg('setlist.close'))}">${icon('x')}</button></div>` : ''}
+    ${reserveHtml(c)}
     <p id="lMoveHelp" hidden>${msg('setlist.moveHint')}</p>`;
   fitCurve();
   if (trial) {
@@ -721,6 +733,96 @@ function drawMain() {
   head();
   if (app.me&&count&&!dirty) roleSummary($('lRoles'),c.id,fromEvent||undefined);
 }
+// ---------- Achter de hand (W74, I15): the band's reserve list under every set ----------
+const reserveSong = (id: number) => songOf(id);
+const reserveRows = (c: SetDoc) => R.evening(reserveList, c, reserveSong, (a, b) => a.localeCompare(b, locale()));
+const shortDate = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+/** When a song was last played, from the Gespeeld log (loaded once; the block redraws when it is there). */
+function lastDays(): Map<number, string> | null {
+  const log = cachedLog();
+  if (!log) { void playedLog().then(() => { if (cur && !dirty) drawMain() }); return null }
+  return lastPlayed(log);
+}
+/** A reserve song's facts: artist, key, tempo, length, who put it there (or "alleen vanavond") and, when long ago, the last time played. */
+function reserveMeta(row: R.ReserveRow, last: Map<number, string> | null) {
+  const s = songOf(row.song)!;
+  const when = last?.get(row.song);
+  const long = last && (!when || Date.parse(when + 'T12:00') <= Date.now() - STALE_MONTHS * 30.44 * 864e5);
+  return [s.artist, s.key, s.tempo ? s.tempo + ' bpm' : '', s.duration ? clock(s.duration) : '',
+    row.only ? msg('reserve.only') : row.by ? msg('reserve.by', { name: row.by, day: shortDate(row.at!) }) : '',
+    long ? (when ? msg('reserve.longAgo', { day: shortDay(when) }) : msg('reserve.never')) : ''].filter(Boolean).join(' · ');
+}
+/** The block under the set: the evening's list (not counted in the length), what is left out tonight, Akkoord's suggestion and the add field. */
+function reserveHtml(c: SetDoc): string {
+  if (!app.me || !c.id) return '';
+  const rows = reserveRows(c), left = R.leftOut(reserveList, c, reserveSong), can = bandWritable(), last = lastDays();
+  const onSet = new Set(c.items.flatMap(it => it.song ? [it.song] : []));
+  const sugg = can && last ? R.suggest(songs, new Set([...reserveList.map(m => m.song), ...rows.map(r => r.song)]), onSet, last, today()) : [];
+  const list = rows.map(r => {
+    const s = songOf(r.song)!;
+    return `<li data-song="${r.song}"${r.only ? ' class="only"' : ''}><span class="tw"><a class="t" href="${esc(setSongPath(r.song, undefined, c.id, setEvent()))}"><i class="dot st-${s.status}" aria-hidden="true"></i><b>${esc(s.title || msg('songs.untitled'))}</b></a><span class="small lsub">${esc(reserveMeta(r, last))}</span></span>${can ? `<span class="lract"><button type="button" class="sm" data-r="toset" data-write data-tip="${esc(msg('reserve.toSetHint'))}">${icon('plus')} ${msg('reserve.toSet')}</button><button type="button" class="sm lrmore" data-r="more" data-write aria-haspopup="menu" aria-label="${esc(msg('reserve.more', { title: s.title || msg('songs.untitled') }))}">${icon('dots')}</button></span>` : ''}</li>`;
+  }).join('');
+  const leftLine = left.length ? `<p class="small lrleft">${msg('reserve.leftOut')} ${left.map(id => `<span class="lrl">${esc(songOf(id)?.title || msg('songs.untitled'))}${can ? ` <button type="button" class="sm" data-r="back" data-song="${id}" data-write>${msg('reserve.back')}</button>` : ''}</span>`).join(' ')}</p>` : '';
+  const suggLine = sugg.length ? `<div class="lrsugg"><span class="small">${msg('reserve.suggest')}</span>${sugg.map(s => `<button type="button" class="sm" data-r="suggest" data-song="${s.id}" data-write data-tip="${esc(s.last ? msg('setlist.last', { day: fmtDate(s.last) }) : msg('setlist.never'))}">${icon('plus')} ${esc(s.title || msg('songs.untitled'))}<span class="small"> · ${esc(s.last ? shortDay(s.last) : msg('reserve.neverShort'))}</span></button>`).join('')}</div>` : '';
+  return `<section class="lreserve" id="lReserve" aria-labelledby="lReserveH">
+    <div class="lrhead"><h3 id="lReserveH">${icon('list')} ${msg('reserve.title')}${rows.length ? ` <span class="small">${tn('setlist.songs', rows.length)}</span>` : ''}</h3>${can ? `<button type="button" class="sm lredit" data-r="edit">${msg('reserve.edit')}</button>` : ''}</div>
+    <p class="small lrnote">${msg(rows.length ? 'reserve.note' : 'reserve.empty')}</p>
+    ${rows.length ? `<ul class="lrlist">${list}</ul>` : ''}
+    ${leftLine}${suggLine}
+    ${can ? `<div class="lradd"><div class="lsearch"><input id="lResAdd" data-write placeholder="${esc(msg('reserve.find'))}" autocomplete="off" aria-label="${esc(msg('reserve.find'))}"><div id="lResRes" class="lres" hidden></div></div><label class="lronly"><input type="checkbox" id="lResOnly" data-write> ${msg('reserve.onlyTonight')}</label></div>` : ''}
+  </section>`;
+}
+function drawReserveResults() {
+  const inp = document.getElementById('lResAdd') as HTMLInputElement | null, box = document.getElementById('lResRes');
+  if (!inp || !box || !cur) return;
+  const shown = new Set([...reserveRows(cur).map(r => r.song), ...cur.items.flatMap(it => it.song ? [it.song] : [])]);
+  const q = inp.value.trim();
+  const res = q ? songMatches(songs, q).filter(s => !shown.has(s.id)).slice(0, 8) : [];
+  box.hidden = !res.length;
+  box.innerHTML = res.map((s, i) => `<button type="button" data-r="pick" data-song="${s.id}" class="${i === 0 ? 'on' : ''}"><i class="dot st-${s.status}"></i><b>${esc(s.title || msg('songs.untitled'))}</b><span class="small">${esc([s.artist, s.key, statusLabel(s.status)].filter(Boolean).join(' · '))}</span></button>`).join('');
+}
+/** Put a song on the band's list or take it off (no revision: band data beside the song), with undo. */
+async function reserveMark(id: number, on: boolean, undo = true) {
+  const title = songOf(id)?.title || msg('songs.untitled'), before = reserveList;
+  reserveList = on ? [...reserveList.filter(m => m.song !== id), { song: id, by: app.me?.name, at: Date.now() }] : reserveList.filter(m => m.song !== id);
+  if (cur) drawMain();
+  const r = await api(on ? 'PUT' : 'DELETE', `/api/setlists/reserve/${id}`);
+  if (!r.ok) { reserveList = before; if (cur) drawMain(); toast(msg('reserve.fail')); return }
+  const text = msg(on ? 'reserve.added' : 'reserve.removed', { title });
+  if (undo) undoToast(text, () => void reserveMark(id, !on, false)); else toast(text, 2500);
+}
+/** A reserve action under the set. Band list changes go to the band at once; the evening's changes are a change of the set (bandEdit, a revision). */
+async function reserveAct(b: HTMLElement) {
+  const c = cur;
+  if (!c || trial) return;
+  const id = Number(b.dataset.song ?? b.closest<HTMLElement>('[data-song]')?.dataset.song ?? 0), title = songOf(id)?.title || msg('songs.untitled');
+  const onBand = reserveList.some(m => m.song === id);
+  switch (b.dataset.r) {
+    case 'edit': setArrange(true); drawMain(); document.getElementById('lReserve')?.scrollIntoView({ block: 'start' }); return;
+    case 'toset':
+      bandEdit(msg('reserve.toSetDone', { title }), c => { c.items.push({ song: id }) });
+      void loadDocs([id]).then(() => { if (cur === c) drawMain() });
+      return;
+    case 'back': bandEdit(msg('reserve.backDone', { title }), c => { c.reserve = R.backTonight(c.reserve, id) }); return;
+    case 'suggest': void reserveMark(id, true); return;
+    case 'pick': {
+      const only = (document.getElementById('lResOnly') as HTMLInputElement | null)?.checked;
+      if (onBand || only) bandEdit(msg(onBand ? 'reserve.backDone' : 'reserve.tonightDone', { title }), c => { c.reserve = R.addTonight(c.reserve, id, onBand) });
+      else void reserveMark(id, true);
+      document.getElementById('lResAdd')?.focus();
+      return;
+    }
+    case 'more': {
+      const only = !onBand;
+      openMenu([
+        { label: msg('reserve.notTonight'), icon: 'x', hint: msg(only ? 'reserve.notTonightOnly' : 'reserve.notTonightHint'), run: () => bandEdit(msg('reserve.notTonightDone', { title }), c => { c.reserve = R.notTonight(c.reserve, id) }) },
+        ...(only ? [] : [{ label: msg('reserve.offList'), icon: 'archive', hint: msg('reserve.offListHint'), danger: true, run: () => void reserveMark(id, false) }]),
+      ], { anchor: b, align: 'end' }, title);
+      return;
+    }
+  }
+}
+
 /**
  * The page's object header on a phone (objectpage.ts, U89): the set's name, its gig line (date · place · songs ·
  * minutes), back to where you came from (else Setlijsten), and ⋯ with everything that is not reading or playing,
@@ -872,7 +974,7 @@ export async function liveEntries(id: number, rev: number, current: () => boolea
 // played) and goes to the band when the network returns; a conflict then
 // becomes the set page's own draft with its usual choice.
 export type StageSave = { rev: number; entries: SetEntry[]; queued: boolean } | { error: 'conflict' | 'song' | 'fail' };
-interface StagePending { id: number; base: number; items: Item[]; name: string; date: string; place: string; targets?: number[] }
+interface StagePending { id: number; base: number; items: Item[]; name: string; date: string; place: string; targets?: number[]; reserve?: R.SetReserve }
 const stageKey = (id: number) => `akkoord.set.stage.${owner()}.${id}`;
 /** Song documents for swaps, kept for this page (the suggestions are fetched ahead so a swap works offline). */
 const swapDocs = new Map<number, SongDoc>();
@@ -888,11 +990,23 @@ async function stageBase(id: number, rev: number): Promise<StagePending | 'confl
   if (pending?.id === id && pending.base === rev) return pending;
   // A copy this page already has at that revision is enough: the save names its base, so a newer set is a 409, never overwritten.
   const known = (cur?.id === id && cur.rev === rev && !dirty ? cur : undefined) ?? sets.find(x => x.id === id && x.rev === rev);
-  if (known) return { id, base: rev, items: known.items, name: known.name, date: known.date, place: known.place, targets: known.targets };
+  if (known) return { id, base: rev, items: known.items, name: known.name, date: known.date, place: known.place, targets: known.targets, reserve: known.reserve };
   const r = await api<SetDoc>('GET', '/api/setlists/' + id, undefined, true);
-  if (r.ok && r.j?.id === id && r.j.rev === rev) return { id, base: rev, items: r.j.items, name: r.j.name, date: r.j.date, place: r.j.place, targets: r.j.targets };
+  if (r.ok && r.j?.id === id && r.j.rev === rev) return { id, base: rev, items: r.j.items, name: r.j.name, date: r.j.date, place: r.j.place, targets: r.j.targets, reserve: r.j.reserve };
   // Online and newer: someone changed the set. Offline the service worker's copy may be older: no decision then.
   return r.ok && r.j?.id === id && navigator.onLine && r.j.rev > rev ? 'conflict' : null;
+}
+/**
+ * The evening's Achter de hand songs of the set Podium plays (W74): the band's
+ * list with the set's own adds and leave-outs, minus its songs. Read when the
+ * stage opens its swap section; an empty list when it cannot be read.
+ */
+export async function stageReserve(id: number, rev: number): Promise<number[]> {
+  const [base, list, all] = await Promise.all([stageBase(id, rev), api<{ songs: R.ReserveMark[] }>('GET', '/api/setlists/reserve', undefined, true), songs.length ? songs : loadBandSongs() as Promise<SongInfo[]>]);
+  if (!base || base === 'conflict') return [];
+  if (list.ok) reserveList = list.j.songs ?? [];
+  const index = songs.length ? songIndex : new Map(all.map(s => [s.id, s]));
+  return R.evening(reserveList, base, id => index.get(id), (a, b) => a.localeCompare(b, locale())).map(r => r.song);
 }
 /** Write the changed set; a network failure keeps it on this device. */
 async function stagePut(p: StagePending): Promise<{ rev: number } | 'conflict' | 'queued'> {
@@ -901,7 +1015,7 @@ async function stagePut(p: StagePending): Promise<{ rev: number } | 'conflict' |
     removeStored(stageKey(p.id));
     const doc: SetDoc = { ...r.j, items: p.items };
     sets = sets.map(x => x.id === p.id ? { ...x, ...doc } : x);
-    if (cur?.id === p.id && !dirty && !saving) { Object.assign(cur, doc); if ($('vSets').classList.contains('active')) { drawMain(); drawList() } }
+    if (cur?.id === p.id && !dirty && !saving) { Object.assign(cur, doc); cur.reserve = doc.reserve; if ($('vSets').classList.contains('active')) { drawMain(); drawList() } }
     return { rev: r.j.rev };
   }
   if (r.status === 409) return 'conflict';
@@ -1003,6 +1117,8 @@ export async function openSet(id: number | null, push = true) {
   // Opened: a newcomer's Begin hier on Vandaag drops "De set voor …" (startbegin.go).
   if (cur && app.me && full()) void api('POST', `/api/setlists/${cur.id}/seen`, undefined, true);
   if (cur) { await loadDocs(itemDocs(cur.items)); drawMain() }
+  // From the date page's Achter de hand line (W74): the block under the set.
+  if (cur && location.hash === '#lReserve') document.getElementById('lReserve')?.scrollIntoView({ block: 'start' });
 }
 
 function toggleRow(li: HTMLElement) {
@@ -1076,6 +1192,15 @@ function bind() {
     }
   });
   m.addEventListener('focusin', e => { if ((e.target as HTMLElement).id === 'lAdd') drawResults() });
+  m.addEventListener('input', e => { if ((e.target as HTMLElement).id === 'lResAdd') drawReserveResults() });
+  m.addEventListener('focusout', e => { if ((e.target as HTMLElement).id === 'lResAdd') setTimeout(() => { const b = document.getElementById('lResRes'); if (b && document.activeElement !== document.getElementById('lResAdd')) b.hidden = true }, 150) });
+  m.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('#lResRes')) e.preventDefault() });
+  m.addEventListener('keydown', e => {
+    const t = e.target as HTMLElement;
+    if (t.id !== 'lResAdd' || e.key !== 'Enter') return;
+    const first = document.querySelector<HTMLElement>('#lResRes [data-r=pick]');
+    if (first) { e.preventDefault(); void reserveAct(first) }
+  });
   m.addEventListener('focusout', e => { if ((e.target as HTMLElement).id === 'lAdd') setTimeout(() => { const b = document.getElementById('lAddRes'); if (b && document.activeElement !== $('lAdd')) b.hidden = true }, 150) });
   m.addEventListener('keydown', e => {
     const t = e.target as HTMLElement;
@@ -1125,6 +1250,8 @@ function bind() {
       if (pos !== undefined) focusPosition(id, pos);
       return;
     }
+    const res = t.closest<HTMLElement>('#lReserve [data-r]');
+    if (res) { void reserveAct(res); return }
     const add = t.closest<HTMLElement>('[data-add]');
     if (add) { addSong(+add.dataset.add!); return }
     const b = t.closest<HTMLElement>('[data-a]');
@@ -1182,6 +1309,15 @@ function bind() {
       }
       case 'mvup': case 'mvdn': { const j = moveRow(i, b.dataset.a === 'mvup' ? -1 : 1); if (j < 0) return; const f = document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`); (f && !(f as HTMLButtonElement).disabled ? f : document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a=expand]`))?.focus(); break }
       case 'rm': openRows.clear(); bandEdit(msg('setlist.removed',{title:titleOf(it)}), c => { c.items = M.remove(c.items, i) }); break;
+      // From the set to Achter de hand (W74, I15 moment 7): off the set, onto the band's list with the member's name; no vote.
+      case 'toreserve': {
+        const id = it?.song;
+        if (!id) break;
+        openRows.clear();
+        bandEdit(msg('reserve.moved', { title: titleOf(it) }), c => { c.items = M.remove(c.items, i); if (c.reserve?.skip?.includes(id)) c.reserve = R.backTonight(c.reserve, id) });
+        if (!reserveList.some(m => m.song === id)) void reserveMark(id, true, false);
+        break;
+      }
       // A medley (E88): this song runs on from the one before it, or no longer (the medley splits here).
       case 'join': {
         const on = !it.join;
@@ -1244,7 +1380,7 @@ function bind() {
         b.setAttribute('disabled', '');
         // The last set (E89): the fill adds to the end, so it fills the last set to that set's target.
         const lastSet = evOf(c).sets.at(-1);
-        fillSugg = await suggestFill(fillMin, onSet, lastSet?.sec ?? 0);
+        fillSugg = await suggestFill(fillMin, onSet, lastSet?.sec ?? 0, new Set(reserveRows(c).map(r => r.song)));
         drawMain(); break;
       }
       // Alles toevoegen adds many rows at once: a trial first (J11 §3 row 36).
@@ -1296,7 +1432,7 @@ function bind() {
       case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, () => whenLine(c).filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }
       case 'del': arm(b, msg('setlist.really'), () => void removeSet(c)); break;
       case 'arrangedone': setArrange(false); break;
-      case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;
+      case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); c.reserve = conflict.reserve; conflict = null; dirty = false; drawMain(); drawList() } break;
       case 'mine': if (conflict) {
         const other = conflict;
         if ([...c.items,...other.items].some(x=>x.bpm) && !await modal({title:msg('setlist.overwrite'),note:msg('setlist.overwriteHint'),ok:msg('setlist.saveMine')})) break;
@@ -1409,7 +1545,7 @@ export function initSets() {
     if (cur && changed!=='setlists' && !dirty && !saving && !$('lMain').contains(document.activeElement)) { await loadDocs(itemDocs(cur.items)); drawMain() }
     if (dirty || saving || !cur) return;
     const r = await api<SetDoc>('GET', `/api/setlists/${cur.id}`);
-    if (r.ok && cur && r.j.id === cur.id && r.j.rev > cur.rev && !dirty && !saving) { Object.assign(cur, r.j); markSeen(cur, false); await loadDocs(itemDocs(cur.items)); drawMain(); drawList() }
+    if (r.ok && cur && r.j.id === cur.id && r.j.rev > cur.rev && !dirty && !saving) { Object.assign(cur, r.j); cur.reserve = r.j.reserve; markSeen(cur, false); await loadDocs(itemDocs(cur.items)); drawMain(); drawList() }
   };
   addEventListener('visibilitychange', pull);
   onLive(e => { if (e.type === 'changed' && (e.topic === 'setlists' || e.topic === 'songs' || e.topic === 'planner')) pull(e.topic) });
@@ -1464,6 +1600,32 @@ a.lgig>.ic:first-child{color:var(--acc)}
 a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
 .lchanged{display:flex;align-items:flex-start;gap:8px;margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--acc) 9%,var(--card));max-width:1200px}
 .lchanged>.ic{flex:none;margin-top:2px;color:var(--acc)}
+/* Achter de hand (W74): the band's reserve under the set, quieter than the set (dashed edge), never counted in its length. */
+.lreserve{max-width:1200px;margin:14px 0 8px;padding:10px 12px;border:1px dashed var(--line);border-radius:12px;background:color-mix(in srgb,var(--card) 55%,transparent)}
+.lreserve .lrhead{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.lreserve h3{display:flex;align-items:center;gap:6px;margin:0;font-size:15px}
+.lreserve h3 .ic{width:18px;height:18px;color:var(--mut)}
+.lreserve h3 .small{font-weight:500;color:var(--mut)}
+.lreserve .lredit{display:none}
+.lreserve .lrnote{margin:4px 0 6px;color:var(--mut)}
+.lrlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.lrlist>li{display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 8px;border-radius:10px;background:var(--card)}
+.lrlist>li.only{box-shadow:inset 3px 0 0 var(--acc)}
+.lrlist .tw{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.lrlist .t{display:flex;align-items:center;gap:6px;color:inherit;text-decoration:none;min-width:0}
+.lrlist .t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrlist .lsub{color:var(--mut);overflow-wrap:anywhere}
+.lrlist .lract{display:inline-flex;gap:6px;flex:none}
+.lrlist .lract button{min-height:40px}
+.lrleft{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:8px 0 0}
+.lrleft .lrl{display:inline-flex;align-items:center;gap:4px;text-decoration:line-through;text-decoration-color:var(--mut)}
+.lrleft .lrl button{text-decoration:none;min-height:32px}
+.lrsugg{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.lradd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px}
+.lradd .lsearch{flex:1 1 220px;max-width:420px}
+.lradd input[type=text],.lradd #lResAdd{width:100%;min-height:40px;box-sizing:border-box}
+.lronly{display:inline-flex;align-items:center;gap:6px;font-size:13px;min-height:40px}
+.litems .led .toreserve{white-space:nowrap}
 @media(max-width:700px){
   #vSets:has(.setl>.objhead) #lBack{display:none}
   .setl:has(>.objhead){display:flex;flex-direction:column;padding-bottom:0}
@@ -1485,6 +1647,12 @@ a.lgig>.ic:last-child{color:var(--mut);width:16px;height:16px}
   .setl:has(>.objhead) #lTry{order:2;top:44px}
   .setl:has(>.objhead) :is(.ladd,.lfill,.lsugg){order:4;margin-bottom:8px}
   .setl:has(>.objhead) .vlwrap{order:5}
+  .setl:has(>.objhead) #lReserve{order:4;margin-top:10px}
+  /* Read mode (S43): the reserve reads; changing it is in Volgorde aanpassen, one tap away on Aanpassen. */
+  .setl:not(.arrange) .lreserve :is(.lract,.lrleft button,.lrsugg,.lradd){display:none}
+  .setl:not(.arrange) .lreserve .lredit{display:inline-flex;min-height:40px}
+  .lrlist .lract button{min-height:44px}
+  .lradd #lResAdd{min-height:44px}
   .setl:has(>.objhead) .lhead>p{order:6;margin:6px 0}
   .setl:has(>.objhead) #lOptions,.setl:has(>.objhead) .lplay [data-a=options]{display:none}
   .setl:has(>.objhead) .lplay{order:99;margin-top:auto;position:sticky;bottom:0;z-index:5;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none;gap:8px;

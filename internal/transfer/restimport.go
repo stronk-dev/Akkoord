@@ -39,6 +39,9 @@ func restGraph(m manifest) (store.ImportRest, error) {
 		for _, t := range s.Tags {
 			g.Tags = append(g.Tags, store.ImportTag{Song: s.ID, At: t.At, Name: t.Name})
 		}
+		if r := s.Reserve; r != nil {
+			g.Reserve = append(g.Reserve, store.ImportReserve{Song: s.ID, At: r.At, By: r.By})
+		}
 	}
 	for _, r := range m.Refs {
 		g.Refs = append(g.Refs, store.ImportRef{Song: r.Song, Recording: r.Recording, Version: r.Version, By: r.By, At: r.At, Chapter: r.Chapter})
