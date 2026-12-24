@@ -141,7 +141,7 @@ try {
   check(await A.ev('return dkSrc.hidden&&recNow.offsetHeight<=72'),'opening on the phone does not cover the song with the picker');
   await tap('#dkPlay');
   await A.ev("dispatchEvent(new Event('judgechange'))");
-  check(await A.until(`return document.querySelectorAll('#dkSrc [data-src^=t]').length===3&&!!document.querySelector('#dkSrc [data-src^=g]')`, 8000),
+  check(await A.until(`return document.querySelectorAll('#dkSrc [data-src^=t]:not([data-src^="take:"])').length===3&&!!document.querySelector('#dkSrc [data-src^=g]')`, 8000),
     'Meespelen: Origineel, Instrumentaal, Karaoke and the stem group are sources',
     await A.ev(`return document.getElementById('dkSrc')?.textContent`));
   check(await A.until(`const b=document.querySelector('#dkSrc [aria-pressed=true]');return b&&b.dataset.src==='t${ids.orig}'&&document.getElementById('plAudio')?.src.includes('/recordings/${ids.orig}/audio')`),
