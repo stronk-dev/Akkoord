@@ -1235,6 +1235,11 @@ export const JOURNEYS = c => {
     J('band-support-reply', 'lid', 'monthly', 'desk', 'Reply to a support request on behalf of the band', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Scene → Uitagenda → Gezocht voor een avond → Wij willen wel',
       steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scAgenda [href="/scene/spelen/support"]'),tap(`#pkList [data-post="${c.supportCall}"]`)],
       trigger:{kind:'the call in a saved search notice',path:`/scene/prikbord/${c.supportCall}`,steps:[]},goal:'#pkReactForm textarea' }),
+    // W40 (A1 4F, F27): R15 Koperkapel wants a support slot. Its lid puts the ask up where bands put notes, the Prikbord's Plaatsen, as the band.
+    J('band-gezocht-avond', 'tweebands', 'monthly', 'desk', 'Ask other bands for an evening to play support, as our band', { who:'R15', moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:6, act:true,
+      home:'Koperkapel → Scene → Prikbord → Plaatsen → Gezocht voor een avond',
+      steps:[tap('#bandBtn'), menu('Koperkapel'), nav('scene'), T('^Prikbord$', { sel: '[data-tab=prikbord]' }), tap('#pkPlace'), menu('Gezocht voor een avond')],
+      goal:'#pkForm:has(#pkSubmit:enabled) input[name=title]' }),
     // The stand-in chooses the short-term board before placing an anonymous offer. Keep the board choice distinct from looking for a permanent band. On a phone Scene is under Meer.
     J('inv-wilspelen', 'invaller', 'once', 'phone', 'Offer to play a session without publishing my name', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, home:'Scene → Uitagenda → Wil spelen → Plaatsen',
       holdResponse:'/api/prikbord',

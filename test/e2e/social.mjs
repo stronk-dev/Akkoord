@@ -350,6 +350,16 @@ try {
   if (process.env.SHOT_DIR) { await A.shot(`${process.env.SHOT_DIR}/newspace-1440.png`); }
   await A.go('/scene/bands');
   check(await A.until(`return document.querySelector('#tDir [data-a=connect]')&&document.querySelector('#tDir').textContent.includes('Zwolle')`), 'directory: Anna sees the band');
+  // W40 (A1 4F, F12/F22): an invaller of the band never sees Contact vragen; the server refuses it, so a line says who asks.
+  const basId = (await call(A, 'GET', '/api/members')).j.find(m => m.name === 'Bas').id;
+  const setBas = async tier => { const r = await call(A, 'PUT', `/api/members/${basId}/tier`, { tier }); check(r.status === 200, `W40: Bas is ${tier}`, r) };
+  await setBas('invaller');
+  await B.go('/scene/bands');
+  check(await B.until(`const d=document.getElementById('tDir');return d?.textContent.includes('Zwolle')&&!d.querySelector('[data-a=connect],[data-a=decide],[data-a=block]')&&/vraagt een lid van/.test(document.getElementById('tDirLid')?.textContent||'')`), 'W40: directory for an invaller: no Contact vragen or Blokkeren, a line that a lid asks', await B.ev(`return document.querySelector('#vScene .tkpanel')?.innerText.slice(0,500)`));
+  await B.go(`/scene/bands/${xBand}`);
+  check(await B.until(`return !!document.getElementById('tCardName')&&!document.querySelector('#tCardConnect,[data-a=connect]')&&/vraagt een lid van/.test(document.getElementById('tCardLid')?.textContent||'')`), 'W40: band card for an invaller: no Contact vragen, the same line', await B.ev(`return document.querySelector('#vScene .tkcard')?.innerText.slice(-400)`));
+  check((await call(B, 'POST', '/api/connections', { band: xBand })).status === 403, 'W40: the server still refuses an invaller\'s contact request');
+  await setBas('lid');
   await A.click('#tDir [data-a=connect]');
   await A.until(`return !!document.querySelector('.tkask input')`);
   await A.type('.tkask input', 'Samen een avond?');
@@ -378,6 +388,15 @@ try {
   check(await X.until(`return !document.getElementById('inbox').hidden&&document.getElementById('inbT').textContent.includes('Samen spelen')`), 'invite: Xena sees the invitation');
   await X.age16(); await X.click('#inbA .pri');
   check(await X.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/ruimte/${sp}'&&document.querySelector('#vTalk .tkcards')?.textContent.includes('geaccepteerd door Xena')`), 'invite: accepted, who accepted is recorded');
+  // W40 (A1 4F, F27): the Ruimte links back to the other band's card; an invaller sees no lid-only buttons there.
+  await A.go(`/overleg/ruimte/${sp}`);
+  check(await A.until(`const l=[...document.querySelectorAll('#vTalk .tkcards a.tknsb')];return l.length===1&&l[0].getAttribute('href').endsWith('/scene/bands/${xBand}')&&l[0].textContent.trim().length>0`), 'W40: Ruimte: the other band\'s name links to its band card (not our own)', await A.ev(`return [...document.querySelectorAll('#vTalk .tkcards a')].map(a=>a.getAttribute('href'))`));
+  await A.click('#vTalk .tkcards a.tknsb');
+  check(await A.until(`return /\\/scene\\/bands\\/${xBand}$/.test(location.pathname)&&!!document.getElementById('tCardName')?.textContent.trim()`), 'W40: the link opens the band card', await A.ev('return location.pathname'));
+  await setBas('invaller');
+  await B.go(`/overleg/ruimte/${sp}`);
+  check(await B.until(`return !!document.querySelector('#vTalk .tkcards a.tknsb')&&!document.querySelector('#vTalk [data-a=invite],#vTalk [data-a=srename],#vTalk [data-a=leave],#vTalk [data-a=block]')`), 'W40: Ruimte for an invaller: the band card link, no Uitnodigen, Hernoemen, Verlaten or Blokkeren', await B.ev(`return document.querySelector('#vTalk .tkmain')?.innerText.slice(0,400)`));
+  await setBas('lid');
 
   // Forms: every Overleg settings screen fits a phone and its fields share one left edge.
   const aligned = `const out=[];for(const f of document.querySelectorAll('#vTalk .form, #vScene .form, #gevonden .form')){if(!f.offsetParent)continue;
