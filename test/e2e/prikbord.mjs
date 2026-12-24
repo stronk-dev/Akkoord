@@ -81,6 +81,15 @@ try {
   check(await A.until(`return !!document.getElementById('pkForm')&&!document.getElementById('pkFormWhy')`),'the established member can recruit immediately');
   sql(`UPDATE workspaces SET created_at = created_at - 15*86400`);
 
+  // ---- W40 (A1 4F, F27): a band asks for an evening from the Prikbord's own Plaatsen ----
+  await A.go('/scene/prikbord');
+  await A.until(`return !!document.querySelector('#pkPlace:not([hidden])')&&!!document.getElementById('pkFilters')`);
+  await A.click('#pkPlace');
+  check(await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>/Gezocht voor een avond/.test(x.textContent)&&!x.disabled)`), 'W40: Plaatsen on the Prikbord offers Gezocht voor een avond to a lid', await A.ev(`return [...document.querySelectorAll('.pop [role=menuitem]')].map(x=>x.textContent.trim())`));
+  await A.ev(`[...document.querySelectorAll('.pop [role=menuitem]')].find(x=>/Gezocht voor een avond/.test(x.textContent))?.click()`);
+  check(await A.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/scene/spelen/support/nieuw'&&!!document.querySelector('#pkForm [name=title]')&&!!document.querySelector('#pkSubmit:enabled')&&!document.getElementById('pkFormWhy')`), 'W40: it opens the band\'s Gezocht voor een avond form, ready to place', await path(A));
+  check(await A.ev(`return /avond om in het voorprogramma te spelen/.test(document.getElementById('pkForm').textContent)`), 'W40: the form says a band may look for a support slot, not only offer one', await A.ev(`return document.querySelector('#pkForm p.small')?.textContent`));
+
   // ---- Anna places a Gezocht: vast bandlid with expectations ----
   await A.go('/scene/prikbord/nieuw?soort=gezocht');
   await A.until(`return !!document.getElementById('pkForm')&&!document.getElementById('pkFormWhy')`);
