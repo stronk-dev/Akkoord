@@ -482,7 +482,6 @@ web/src/app/practice.ts         spotify practice reeks widescreen walkthrough
 web/src/app/reeks.ts            reeks practice
 web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search objectpage phonebar reach
-web/src/app/searchlabel.ts      search i18n recordings reach
 web/src/app/played.ts           played songs versions
 web/src/app/playlog.ts          played songs
 web/src/app/songscore.ts        played songs objectpage songroles setphone tempo
@@ -2821,15 +2820,6 @@ web/src/app/prikbord.ts         bandswitch
 web/src/app/pleinen.ts          bandswitch
 
 test/e2e/opmerking.mjs          SELF
-test/e2e/rolelanes.mjs          SELF
-web/src/app/rolelanes.ts        rolelanes recordings songrecs embed
-web/src/app/remarkroles.ts      rolelanes opmerking
-web/src/app/lanes.ts            rolelanes recordings embed
-web/src/app/reccomments.ts      rolelanes
-web/src/app/reflane.ts          rolelanes embed
-web/src/app/remarkpop.ts        rolelanes
-internal/store/remarkalign.go   rolelanes opmerking
-internal/store/songremarks.go   rolelanes opmerking
 web/src/app/remarkmarks.ts      opmerking songs pen kant editview reach
 web/src/app/remarkpop.ts        opmerking songs kant reach
 web/src/song/remarkanchor.ts    opmerking
@@ -2857,26 +2847,6 @@ web/src/app/main.ts              nightlos sessionpage gone kladblok
 internal/store/nightindex.go     nightlos recordings
 internal/store/planner.go        nightlos sessies
 
-# W23: Vandaag's regelaar lines and Komend's gaps as taps.
-internal/server/startregel.go            vandaag reach
-web/src/app/regelpure.ts                 vandaag reach
-web/src/app/setpick.ts                   afspraak setlists
-
-# W33: rehearsals equal to gigs (Begin hier's set row, the set on the day, the rehearsal briefing, Leren voor for every band).
-internal/server/rehearsalparity_test.go NONE
-internal/store/begin.go                  beginhier
-internal/store/brief.go                  brief
-internal/server/briefperson.go           brief
-web/src/app/afspraakpure.ts              afspraak
-web/src/app/brief.ts                     brief afspraak
-web/src/app/today.ts                     vandaag
-
-# W31: Sinds je laatste keer on Vandaag; the take notice kind.
-internal/store/catchupsince.go           catchup vandaag reach
-internal/server/catchup_since_test.go    catchup notify
-web/src/app/today.ts                     catchup vandaag reach
-internal/store/takes.go                  notify recordings
-internal/store/recordings.go             notify recordings
 # W37 (A1 4C): one composer field and delete with Ongedaan maken for every place people write.
 web/src/app/composer.ts         composer recordings rehearse kanaal prikbord pleinen overleg social noemen
 web/src/app/undo.ts             composer recordings rehearse kanaal prikbord pleinen overleg social gesprek
@@ -2903,3 +2873,24 @@ internal/server/pleinen.go      livepages
 internal/server/social.go       livepages
 internal/server/planner.go      livepages
 internal/store/pleinen.go       livepages
+
+# W23: Vandaag's regelaar lines and Komend's gaps as taps.
+internal/server/startregel.go            vandaag reach
+web/src/app/regelpure.ts                 vandaag reach
+web/src/app/setpick.ts                   afspraak setlists
+
+# W33: rehearsals equal to gigs (Begin hier's set row, the set on the day, the rehearsal briefing, Leren voor for every band).
+internal/server/rehearsalparity_test.go NONE
+internal/store/begin.go                  beginhier
+internal/store/brief.go                  brief
+internal/server/briefperson.go           brief
+web/src/app/afspraakpure.ts              afspraak
+web/src/app/brief.ts                     brief afspraak
+web/src/app/today.ts                     vandaag
+
+# W31: Sinds je laatste keer on Vandaag; the take notice kind.
+internal/store/catchupsince.go           catchup vandaag reach
+internal/server/catchup_since_test.go    catchup notify
+web/src/app/today.ts                     catchup vandaag reach
+internal/store/takes.go                  notify recordings
+internal/store/recordings.go             notify recordings

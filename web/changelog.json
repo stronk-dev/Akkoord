@@ -1,20 +1,13 @@
 [
   {
-    "id": "2026-12-24-overal-je-eigen-taal",
+    "id": "2026-12-24-pagina-volgt-mee",
     "date": "2026-12-24",
-    "title": "Minder Nederlands tussen andere talen",
+    "title": "Pagina's volgen mee als een ander iets verandert",
     "items": [
-      "Wie Akkoord in het Engels, Duits of Frans gebruikt, ziet minder losse Nederlandse woorden: bij Bronnen, een afspraak die opnieuw bevestigd moet worden, een set zonder tijd, meldingen en knoppen op meer plekken.",
-      "Een kijklink naar je eigen livestream zegt Via een kijklink, niet meer Kijklink van de band."
-    ]
-  },
-  {
-    "id": "2026-12-24-zoeken-op-de-plek",
-    "date": "2026-12-24",
-    "title": "Zoeken brengt je naar de regel",
-    "items": [
-      "Weet je alleen nog een regel uit een liedje? Zoek hem: het liedje opent bij dat stuk, met de regel gemarkeerd. Ook de tekst van een andere versie en notities van repetities vind je zo, en een notitie opent bij de repetitie.",
-      "In het zoekvak kun je meteen een nieuw liedje toevoegen of een opname starten: typ Nieuw liedje of Opname starten."
+      "Sta je op Band → Leden terwijl een bandgenoot een aanvraag weigert of een link intrekt, dan verdwijnt die meteen uit je lijst. Je tikt niet meer op Toelaten bij iets wat al beslist is.",
+      "Op de Bandpagina zie je een nieuw stukje, logo of link van een bandgenoot meteen. Wat je zelf aan het typen bent blijft staan.",
+      "Maakt een bandgenoot een nieuwe versie van een liedje, of geeft die een andere naam, dan zie je dat meteen in de versiekeuze en in het open Versies-paneel.",
+      "Op het Prikbord, bij Pleinen en in de Uitagenda komen nieuwe berichten, pleinen en avonden erbij zonder dat je de pagina opnieuw opent. Toont een band interesse in jouw bericht, dan zie je dat meteen. Dat werkt ook als je in geen band zit."
     ]
   },
   {
@@ -34,35 +27,6 @@
     "items": [
       "Noemt iemand je in een opmerking bij een liedje, of reageert iemand op jouw opmerking, dan opent de melding het liedje op die plek, met de opmerking open bij de woorden. Gaat de opmerking over een stuk van een take, dan staat die take onderin klaar op dat moment: één tik op afspelen en het stukje herhaalt.",
       "In Overleg staat bij een opmerking over het liedje waar die over gaat, zoals Refrein · regel 2. Tik erop en je zit in het liedje op die plek."
-    ]
-  },
-  {
-    "id": "2026-12-24-rollen-opmerkingen",
-    "date": "2026-12-24",
-    "title": "Opmerkingen voor jouw partij",
-    "items": [
-      "Op een take en onder het origineel krijgt elke partij een eigen strook voor opmerkingen, onder die van de hele band. Jouw eigen partij staat bovenaan. Op een telefoon zie je alleen die van jou open; met + 2 rollen klap je de andere open.",
-      "Bij een nieuwe opmerking kies je voor wie hij is: Hele band of een partij uit de Bezetting, zoals Sax of 2e stem. Op het blad staat de partij al goed als je woorden in die partij selecteert.",
-      "Heeft de band een take of het origineel gelijkgezet met het blad, dan staat een opmerking bij een moment ook op het blad bij de regels die je dan zingt, gestippeld. Op Podium zie je alleen die voor jouw partij, tot iemand hem afrondt."
-    ]
-  },
-  {
-    "id": "2026-12-24-liedje-instuderen",
-    "date": "2026-12-24",
-    "title": "Instuderen vanaf het liedje zelf",
-    "items": [
-      "Onder de knoppen van een liedje staan nu Bronnen, Werklijst en Oefen grepen. Je hoeft ze niet meer onder Meer te zoeken. Oefen grepen staat er als je een akkoordinstrument speelt; anders vind je het onder Meer.",
-      "Leden zien bij het liedje op wiens leerlijst het staat, bijvoorbeeld Leerlijst: Vera. Staat het op niemands lijst, dan zet je het met Op leerlijst van… in één tik op die van een invaller of nieuw lid.",
-      "Selecteer je woorden op het blad, dan kies je nu ook Mijn notitie: een aantekening die alleen jij ziet. Kanttekening schrijft voortaan voor de hele band. Tik je een akkoord aan, dan opent Alle grepen voor dat akkoord de greepbibliotheek."
-    ]
-  },
-  {
-    "id": "2026-12-24-opmerking-origineel",
-    "date": "2026-12-24",
-    "title": "Opmerkingen bij het origineel op YouTube of Spotify",
-    "items": [
-      "Speel je mee met het origineel van een liedje op YouTube of Spotify, dan staan de opmerkingen van de band op een strook onder de speler. Tik op een stuk en het herhaalt tot je stopt.",
-      "Onder de strook schrijf je zelf iets bij een moment of een stuk van het origineel, met Van en Tot terwijl het speelt."
     ]
   },
   {

@@ -221,14 +221,6 @@ func (s *Store) SongRemarks(ctx context.Context, m Member, song int64) (SongRema
 		}
 		srcs = append(srcs, src{conv: cs[0], rec: rec, spans: spans})
 	}
-	// The aligned sources, read once and only when a remark has a time (mapping through alignment, remarkalign.go).
-	var clocks map[string][]remarkClock
-	timed := func() map[string][]remarkClock {
-		if clocks == nil {
-			clocks = s.remarkClocks(ctx, m, song, texts, doc.Body, doc.Rev)
-		}
-		return clocks
-	}
 	for _, sc := range srcs {
 		ms, err := s.messages(ctx, m, `m.conversation_id = ? AND m.parent_id IS NULL AND m.deleted = 0`, sc.conv.ID)
 		if err != nil {
@@ -239,7 +231,7 @@ func (s *Store) SongRemarks(ctx context.Context, m Member, song int64) (SongRema
 				continue
 			}
 			it := SongRemark{Message: msg, Rec: sc.rec}
-			s.placeRemark(ctx, &it, sc.section, sc.lost, texts, doc.Body, doc.Rev, timed)
+			s.placeRemark(ctx, &it, sc.section, sc.lost, texts, doc.Body, doc.Rev)
 			out.Items = append(out.Items, it)
 		}
 	}
@@ -292,12 +284,8 @@ func (s *Store) sectionRef(ctx context.Context, c Conv, texts *revText, head str
 
 // placeRemark sets an item's anchor, state and place: its own anchor, else
 // its take time, else its section thread's header; when that has no place,
-// its second anchor's. A take's or the original's time is first mapped
-// through the band's shared alignment of that source (timed, computed once
-// per layer): dotted at the lines sung then, moved to the head like a text
-// anchor; without one a take time has no place and the original's sits at
-// its section by the `@` times.
-func (s *Store) placeRemark(ctx context.Context, it *SongRemark, section *remark.Anchor, sectionLost bool, texts *revText, head string, headRev int64, timed func() map[string][]remarkClock) {
+// its second anchor's.
+func (s *Store) placeRemark(ctx context.Context, it *SongRemark, section *remark.Anchor, sectionLost bool, texts *revText, head string, headRev int64) {
 	var a *remark.Anchor
 	own := false
 	switch {
@@ -324,20 +312,15 @@ func (s *Store) placeRemark(ctx context.Context, it *SongRemark, section *remark
 	}
 	var p *remark.Place
 	lost := false
-	if (a.Kind == remark.KindTake || a.Kind == remark.KindRef) && timed != nil {
-		p = mappedPlace(*a, head, timed())
-	}
-	switch {
-	case p != nil: // mapped through its source's alignment: the lines sung then
-	case own:
+	if own {
 		var n *remark.Anchor
 		p, lost, n = s.placeAt(ctx, it.ID, "anchor_json", *a, texts, head, headRev)
 		if n != nil {
 			it.Anchor = json.RawMessage(anchorJSON(*n))
 		}
-	case a == section && sectionLost:
+	} else if a == section && sectionLost {
 		lost = true
-	default:
+	} else {
 		p = remark.PlaceOf(*a, head, nil)
 	}
 	if p == nil && len(it.Second) > 0 {

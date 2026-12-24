@@ -56,8 +56,6 @@ export interface Msg {
   mine?: boolean;
   card?: Card; parent?: number; quote?: { id: number; author: string; body: string; deleted?: boolean }; replies?: number;
   at?: number; end?: number; deleted?: boolean; reactions?: Reaction[]; promoted?: number; section?: string; song?: number;
-  /** The part a remark is for (G25 B8); absent: Hele band. */
-  role?: string;
   /** A remark's own place on the song (G25 B4): the chip names it and opens the song there (B10). */
   anchor?: { kind: string };
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
