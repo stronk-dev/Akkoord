@@ -1451,7 +1451,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageSrc [data-pitch],#stageAudio [data-pitch]{max-width:124px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:44px;min-width:44px}
 #stageSrc:has(+ #stageAudio:not([hidden])) [data-pitch]{display:none}
 /* Fixed page-turn rail. The active source sits above it, outside the five slots. */
-#stageNav{position:fixed;inset:auto var(--safe-r) calc(var(--safe-end) + 4px) var(--safe-l);z-index:51;--paper:#fff;--pad:#f6f3ef;--type:#141210;--border:#e4dfd8;--chosen:#141210;--contrast:#fff}
+#stageNav{position:fixed;inset:auto var(--safe-r) calc(var(--safe-end) + 4px) var(--safe-l);z-index:51;container:stagenav/inline-size;--paper:#fff;--pad:#f6f3ef;--type:#141210;--border:#e4dfd8;--chosen:#141210;--contrast:#fff}
 #stageNav,#stageTools{font:600 12px/1.2 Inter,system-ui,sans-serif;color:var(--type);background:var(--paper)}
 #stageNav button{display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;min-width:32px;min-height:40px;padding:2px 6px;font:inherit;color:var(--type);background:var(--pad);border:1px solid var(--border);border-radius:10px}
 #stageNav button .ic{width:18px;height:18px}
@@ -1489,7 +1489,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageNextTitle:not(:empty):before{content:' · '}
 #stageTools #samenGroup{margin:0;max-width:78px}
 #stageTools #samenGroup button{white-space:normal;min-width:0}
-@media(min-width:1221px){
+@media(min-width:1280px){
  #stageSheetTools{order:1}
  #stageSongTools{order:2}
  #stageLights{order:3}
@@ -1539,8 +1539,9 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageNav #stageDesk #stageKeyName{max-width:none}
 #stageNav #stageDesk #stageShare .lbl-long{display:inline}
 #stageNav #stageDesk #stageShare .lbl-short{display:none}
-@media(min-width:1221px) and (max-width:1439px){
- #stageNav{font-size:11px}
+/* The desk strip on a narrower desk steps its labels down (a container query on the bar). */
+@media(min-width:1280px){@container stagenav (max-width:1439px){
+ #stageNav>*{font-size:11px}
  #stageNav #stageStrip button{padding-inline:3px}
  #stageNav #stageStrip :is(.grp,section),#stageStrip{gap:2px}
  #stageNav #stagePosition{max-width:58px}
@@ -1557,8 +1558,8 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stageStrip .grp{gap:0}
  #stageNav #stageStrip,#stageNav #stageStrip section{gap:1px}
  #stageNav #stageStrip{padding-inline:2px}
-}
-@media(max-width:1220px){
+}}
+@media(max-width:1279px){
  #stageStrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:3px;padding-inline:3px}
  #stageStrip:has(#stageSkip[hidden]) #stagePosition{grid-column:span 2}
  #stageStrip:not(:has(#stageSkip[hidden])) #stagePosition{display:none}
@@ -1818,10 +1819,16 @@ dialog.pdfsplit:not([open]){display:none}
 @media (max-width:1099px){
   #vSongs[data-edit="1"][data-prev="1"] .sbody{grid-template-columns:minmax(0,1fr)}
   #vSongs[data-edit="1"] .prev,#vSongs[data-edit="1"] .split{display:none}
-  #pList{display:none}}
-@media (max-width:900px){#vSets.active{grid-template-columns:minmax(0,1fr)}#vSets.has-set .slist{display:none}#vSets:not(.has-set) .setl{display:none}#lBack{display:inline-block}
+  #pList{display:none}
+  #vSets.active{grid-template-columns:minmax(0,1fr)}#vSets.has-set .slist{display:none}#vSets:not(.has-set) .setl{display:none}#lBack{display:inline-block}
   #vSongs.active{grid-template-columns:minmax(0,1fr)}
   #vSongs.has-song .slist{display:none}#vSongs:not(.has-song) .song{display:none}#sBack{display:inline-block}}
+/* One pane under the desk navigation (S97 V3): the song carries its own head (back, title,
+   status, ⋯, objectpage.ts) and not the desk title row as well; the top bar stays. */
+@media (min-width:701px) and (max-width:1099px){
+  #vSongs .song>.objhead{margin:0;padding-inline:6px}
+  #vSongs #songTitleRow :is(#sBack,.strow,#sSub,#sState,#sInfo,.sp){display:none}
+  #vSongs:not([data-edit="1"]) #songTitleRow:not(:has(.warn)){display:none}}
 @media (max-width:700px){body,body.insp-open{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   nav.rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:4px}
   nav.rail a{flex:1;padding:6px 2px}
@@ -1888,7 +1895,7 @@ dialog.pdfsplit:not([open]){display:none}
   .sbody{flex:1 0 250px}
   .edtools{padding:3px}
 }
-@media(max-width:900px){#vSongs .vgrip.at-lw{display:none}}
+@media(max-width:1099px){#vSongs .vgrip.at-lw{display:none}}
 @media(max-width:1279px){#insp>.vgrip{display:none}}
 .vgrip:focus-visible::after{background:var(--sup);width:3px}
 #railMore{display:none}

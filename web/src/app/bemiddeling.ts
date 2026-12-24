@@ -1,3 +1,4 @@
+import { isWide } from './widths.ts';
 import { serverProblem } from './serverproblem.ts';
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Bemiddeling (/bemiddeling): the mediator's screen (store/mediation.go).
@@ -59,7 +60,7 @@ const CSS = `
 .medfacts{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}
 .medfacts dt{color:var(--mut)}.medfacts dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .medtel{display:inline-block;padding-block:10px;margin-block:-10px;font-weight:600;color:var(--accent-text)}.medcontact{display:block}
-@media(max-width:900px){.medwrap{grid-template-columns:1fr;padding:8px}.medcols{grid-template-columns:1fr}}
+@media(max-width:1099px){.medwrap{grid-template-columns:1fr;padding:8px}.medcols{grid-template-columns:1fr}}
 ${CARD_CSS}`;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
@@ -142,7 +143,7 @@ async function refresh() {
   if (!r.ok) { root.innerHTML = `<section class="medq"><p>${r.status === 404 ? uiText('uiScene.bemiddelingIsErAlleenVoor') : uiText('uiScene.nietBereikbaarProbeerHetZo')}</p></section>`; return }
   regions = Object.fromEntries(r.j.regions.map(x => [x.id, x.name]));
   const reqs = r.j.requests;
-  if (!current && reqs.length && innerWidth > 900) current = reqs[0].id;
+  if (!current && reqs.length && isWide()) current = reqs[0].id;
   const open = reqs.filter(x => !['rond', 'afgezegd', 'afgewezen'].includes(x.state)), closed = reqs.filter(x => !open.includes(x));
   const row = (x: Req) => `<button class="mq${x.id === current ? ' on' : ''}" data-req="${x.id}"${x.id === current ? ' aria-current="true"' : ''}>
       <b>${esc(eveningDay(x.day))} · ${esc(x.town)}</b><span>${esc(KIND[x.kind] ?? x.kind)} · ${esc(stateOf(x))}</span>
