@@ -2232,6 +2232,10 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 .gig h3{margin:0 0 2px;font-size:16px}
 .gig ol{margin:8px 0 0;padding-left:22px}
 .gig.past{color:var(--mut)}.gig.past :is(img,svg,.av){opacity:.7}
+/* W32: the gig whole for aanhang: the address, then Kom je?, In je agenda and Kijken in one wrapping row. */
+.gigwhere{display:flex;gap:6px;align-items:flex-start;margin-top:4px;overflow-wrap:anywhere}.gigwhere svg{flex:none;margin-top:2px;width:16px;height:16px}
+.gigacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}.gigacts :is(a.btn,button){min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.gigq{font-weight:600;display:inline-flex;align-items:center;gap:4px}.gigyes{color:var(--ok)}
 /* Gig tasks stay inside a single modal. Only the body scrolls. */
 .gig [data-crew-event]{margin-top:8px;background:var(--bg);display:flex;align-items:center;gap:6px;min-height:40px}
 #crewDialog[open]{inset:calc(var(--safe-y) + 10px) calc(var(--safe-r) + 10px) calc(var(--safe-end) + 10px) calc(var(--safe-l) + 10px);margin:auto;width:min(596px,calc(var(--safe-w) - 20px));max-height:calc(var(--safe-h) - 20px);display:flex;flex-direction:column;overflow:hidden;overflow-wrap:anywhere;border-radius:16px;border:1px solid var(--line);font-size:14px}

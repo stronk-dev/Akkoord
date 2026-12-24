@@ -2617,6 +2617,14 @@ adds it on purpose. On the allowed routes the data is filtered:
   grid, no other members' answers, and `setlist_titles` (titles, never a
   song body or setlist note); the unseen badge counts gigs only; `MyAgenda`
   (Ik) likewise, and the personal `.ics` feed carries only their confirmed gigs (§7.0.1).
+  Each gig on their Agenda is whole (W32): the draaiboek's public part already in the planner
+  shows as the doors and the address (load-in, soundcheck and curfew stay off the row); *Kom je?*
+  (`rsvp: {mine}`) only on a gig the band shared with the aanhang or the hub as a scene event,
+  answered as the scene RSVP as publiek (*Ik kom*, then *Je gaat* with *Toch niet*); *In je agenda*
+  is that gig alone (`GET /api/planner/events/{id}/ics`: the feeds' UID, stripped as the feed,
+  a confirmed gig only for aanhang); and `watch`, the night's one watch link (`/kijken/{key}`),
+  only while Live is on for an audience they belong to (a past gig once a stream of it started).
+  Nothing to maintain: every part derives from the draaiboek, the scene sharing and the Live block.
 - *Recordings*: `visibleSQL` / `CanSee` give aanhang only band takes marked
   `for_aanhang` (set with `PUT /api/recordings/{id}/aanhang` by the uploader
   or a lid); no sources, rounds, drafts or condensed children.
