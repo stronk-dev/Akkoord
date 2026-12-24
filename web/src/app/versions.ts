@@ -12,7 +12,8 @@ import { verb } from './touch.ts';
 
 export interface Version { id: number; name: string; band: boolean; old?: number; rev: number; title: string; key: string; updated_at: number; updated_by: string; fork_of?: number; fork_rev?: number; created_at: number }
 export interface Merge { id: number; song: number; from: number; name: string; by: string; at: number; undoable: boolean }
-export interface VerList { song: number; band: number; versions: Version[]; merges: Merge[] }
+/** gone: deleted versions, by id and name, for a set pin that still names one (W69). */
+export interface VerList { song: number; band: number; versions: Version[]; merges: Merge[]; gone?: { id: number; name: string }[] }
 type Counts = { chapters: number; takes: number; tracks: number; threads: number; setlist_items: number; played: number; favourites: number; refs: number; share_links: number; versions: number };
 type Brief = { id: number; title: string; artist: string; key: string; versions: number; status: string };
 
@@ -63,7 +64,17 @@ export function drawVersions() {
     chip.dataset.tip = alt ? `${uiText('musicMsg.preview',{name:v.name,band:bandName()})} ${verb('click')} ${uiText('uiLiedjes.voorDeAndereVersies')}` : `${uiText('musicMsg.bandVersion',{name:v.name})} ${verb('click')} ${uiText('uiLiedjes.voorDeAndereVersies')}`;
   }
   let html = '';
-  if (alt) {
+  // A set or date chose this version (?set&event&versie): no offer to go elsewhere over it (W70);
+  // the chip still names it. Opened from a set whose pin was deleted (?weg): say so (W69).
+  const q = new URLSearchParams(location.search), set = +(q.get('set') ?? 0), event = +(q.get('event') ?? 0);
+  const setPinned = alt && set > 0 && event > 0 && +(q.get('versie') ?? 0) === c?.v;
+  const gone = c && !c.v && vl?.song === c.id ? vl.gone?.find(g => g.id === +(q.get('weg') ?? 0)) : undefined;
+  if (gone) {
+    html = `${icon('warn')}<span class="vt">${uiText('verGone.sheet', { name: `<b>${esc(gone.name)}</b>`, band: `<b>${esc(bandName())}</b>` })}</span>
+      ${set > 0 ? `<a class="btn sm pri" href="/setlijsten/${set}${event > 0 ? `?event=${event}` : ''}">${uiText('verGone.toSet')}</a>` : ''}`;
+  } else if (setPinned) {
+    html = '';
+  } else if (alt) {
     html = `${icon('branch')}<span class="vt">${uiText('uiLiedjes.jeBekijkt')} <b>${esc(v!.name)}</b>${v!.old ? ` ${uiText('uiLiedjes.eenOudeVersie')}` : ''}${uiText('musicMsg.defaultVersion',{band:`<b>${esc(bandName())}</b>`})}</span>
       <button class="sm" data-vn="back">${uiText('uiLiedjes.naarDeBandversie')}</button><button class="pri sm" data-vn="band">${uiText('uiLiedjes.maakDitDeBandversie')}</button>`;
   } else if (c) {
@@ -218,7 +229,16 @@ export async function versionsPanel() {
       }
     } else if (a === 'back') { if (await patch({ old: false })) { drawVersions(); toast(`${v.name} ${uiText('uiLiedjes.isTerugBijDeVersies')}`, 3000, 'nod') } }
     else if (a === 'del') arm(t, uiText('setlist.really'), async () => {
-      const r = await api<VerList>('DELETE', `/api/songs/${c.id}/versions/${id}`);
+      let r = await api<VerList & { sets?: { id: number; name: string }[] }>('DELETE', `/api/songs/${c.id}/versions/${id}`);
+      // A set still plays it (W69): say which, then delete only on a yes. The set keeps the pin as gone.
+      if (r.status === 409 && r.j?.sets?.length) {
+        const names = r.j.sets.map(s => `<b>${esc(s.name)}</b>`), shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ' ' + uiText('verGone.more', { n: names.length - 3 }) : '');
+        const yes = await modal({ title: uiText('verGone.askTitle', { name: v.name }), icon: 'warn',
+          note: uiText(names.length === 1 ? 'verGone.askOne' : 'verGone.askMany', { sets: shown, name: `<b>${esc(v.name)}</b>` }),
+          ok: uiText('verGone.askOk'), cancel: uiText('verGone.askKeep') });
+        if (yes !== true) return;
+        r = await api('DELETE', `/api/songs/${c.id}/versions/${id}?confirm=1`);
+      }
       if (!r.ok) { toast(r.status === 403 ? uiText('uiLiedjes.alleenEenLidVerwijdertEen') : uiText('uiLiedjes.verwijderenLukteNiet'), 5000, 'shake'); return }
       vl = r.j; draw();
       if (now.v === id) await host.open(c.id);

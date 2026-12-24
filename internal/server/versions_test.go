@@ -591,8 +591,9 @@ func TestDeleteVersionKeepsPinsAndRemarks(t *testing.T) {
 	if got.Items[0].Gone == nil || got.Items[0].Gone.Name != "Akoestisch" {
 		t.Fatalf("save dropped the gone mark: %+v", got.Items[0])
 	}
-	band := versionsOf(t, a, s.ID).Band
-	body = map[string]any{"name": "Donderdag", "rev": got.Rev, "items": []map[string]any{{"song": s.ID, "version": band, "gone": map[string]any{"id": f.ID, "name": "Akoestisch"}}, {"song": s.ID}}}
+	band, rev := versionsOf(t, a, s.ID).Band, got.Rev
+	got.Items = nil
+	body = map[string]any{"name": "Donderdag", "rev": rev, "items": []map[string]any{{"song": s.ID, "version": band, "gone": map[string]any{"id": f.ID, "name": "Akoestisch"}}, {"song": s.ID}}}
 	want(t, a.do("PUT", "/api/setlists/"+itoa(sl.ID), body, &got), 200)
 	if got.Items[0].Gone != nil || got.Items[0].Version != band {
 		t.Fatalf("a new pick kept the gone mark: %+v", got.Items[0])

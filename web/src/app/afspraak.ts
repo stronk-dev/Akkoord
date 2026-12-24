@@ -489,16 +489,17 @@ async function drawSet(el: HTMLElement, e: Ev) {
   }
   const who = owner();
   el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || tr('agenda.setlist'))}</h3><p class="small">${tr('common.loading')}</p>`;
-  const [r, songs] = await Promise.all([api<{ items: { song?: number; version?: number; break?: boolean }[]; version_names?: Record<number, string> }>('GET', `/api/setlists/${e.setlist}`, undefined, true), bandSongs()]);
+  const [r, songs] = await Promise.all([api<{ items: { song?: number; version?: number; gone?: { id: number; name: string }; break?: boolean }[]; version_names?: Record<number, string> }>('GET', `/api/setlists/${e.setlist}`, undefined, true), bandSongs()]);
   if (!el.isConnected || owner() !== who) return;
   const titles = new Map(songs.map(s => [s.id, s.title]));
   const items = r.ok ? r.j.items.filter(i => i.song) : [];
   const names = r.ok ? r.j.version_names : undefined;
   el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || tr('agenda.setlist'))} <span class="small">${tn('firstday.song', items.length)}</span></h3>
     ${items.length ? `<ol class="afset">${items.slice(0, 30).map(i => {
-      const song = i.song!, version = names?.[i.version || song];
+      const song = i.song!, gone = !i.version ? i.gone : undefined, version = gone ? '' : names?.[i.version || song];
       const label = [titles.get(song) || tr('firstday.song'), version].filter(Boolean).join(' · ');
-      return `<li><a href="${esc(setSongPath(song, i.version, e.setlist, e.id))}">${esc(label)}</a></li>`;
+      // A deleted pin (W69): said on the row; the set's own page picks again.
+      return `<li><a href="${esc(setSongPath(song, i.version, e.setlist, e.id, gone?.id))}">${esc(label)}</a>${gone ? ` <a class="vertag gone" href="/setlijsten/${e.setlist}?event=${e.id}" data-tip="${esc(tr('verGone.pick'))}">${icon('warn')}${esc(tr('verGone.tag', { name: gone.name }))}</a>` : ''}</li>`;
     }).join('')}</ol>${items.length > 30 ? `<p class="small afmore">${esc(tr('learn.gigMore', { n: items.length - 30 }))}</p>` : ''}` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}
     <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} ${tr('firstday.openSet')}</a><a class="btn sm" href="${esc(setPracticePath(e.setlist, e.id))}">${icon('flag')} ${tr('rail.oefenen')}</a>${pickSetButton(e)}</div>
     ${e.kind === 'optreden' ? '<div class="afroles"></div>' : ''}

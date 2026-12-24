@@ -18,7 +18,7 @@ import (
 //	POST   /api/songs/{id}/versions {from, base, name}  Nieuwe versie: 201 the version; 409 stale base
 //	PUT    /api/songs/{id}/band {version, base, retire}  Maak dit de bandversie; 409 when base is no longer the Bandversie
 //	PATCH  /api/songs/{id}/versions/{vid} {name?, old?}  rename, Oude versies (or back)
-//	DELETE /api/songs/{id}/versions/{vid}            a lid; never the Bandversie
+//	DELETE /api/songs/{id}/versions/{vid}[?confirm=1] a lid; never the Bandversie; 409 {sets} while a set pins it, unless confirmed
 //	GET    /api/songs/{id}/merge?with={other}        Samenvoegen als versies: what moves
 //	POST   /api/songs/{id}/merge {with, into_name, from_name}  {id, version, counts}
 //	POST   /api/merges/{mid}/undo                    split it back: {song, from}
@@ -50,7 +50,11 @@ func (s *server) versionsOut(ctx context.Context, ws int64, d store.SongDoc) (ma
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"song": d.ID, "band": d.BandVersion, "versions": vs, "merges": ms}, nil
+	gone, err := s.st.GoneVersions(ctx, ws, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"song": d.ID, "band": d.BandVersion, "versions": vs, "merges": ms, "gone": gone}, nil
 }
 
 func (s *server) listVersions(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +201,13 @@ func (s *server) deleteVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if err := s.st.DeleteVersion(r.Context(), m.Workspace.ID, d.ID, vid); err != nil {
+	// While a set pins the version, ask first (W69): 409 {sets}; ?confirm=1 deletes.
+	sets, err := s.st.DeleteVersion(r.Context(), m.Workspace.ID, d.ID, vid, r.URL.Query().Get("confirm") == "1")
+	if errors.Is(err, store.ErrPinned) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "pinned", "sets": sets})
+		return
+	}
+	if err != nil {
 		versionErr(w, err)
 		return
 	}

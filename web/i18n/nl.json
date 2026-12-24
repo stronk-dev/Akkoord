@@ -17404,5 +17404,16 @@
   "uiBeheer.selecteerOpdracht": "Selecteer en kopieer de opdracht.",
   "uiLiedjes.plistOnleesbaar": "Onleesbare plist.",
   "uiLiedjes.plistTeDiep": "Te veel niveaus in plist.",
-  "watch.kijkViaOwn": "Via een kijklink"
+  "watch.kijkViaOwn": "Via een kijklink",
+  "verGone.tag": "Versie {name} is verwijderd",
+  "verGone.option": "{name} (verwijderd)",
+  "verGone.pick": "Kies een andere versie voor deze set",
+  "verGone.sheet": "De set speelde versie {name}, maar die is verwijderd. Je ziet de bandversie {band}.",
+  "verGone.toSet": "Andere versie kiezen",
+  "verGone.askTitle": "{name} staat vast in een set",
+  "verGone.askOne": "Set {sets} speelt {name}. Na verwijderen staat daar dat de versie weg is en speelt de set de bandversie, tot iemand een andere kiest. Onder Oude versies blijft de set gewoon werken.",
+  "verGone.askMany": "De sets {sets} spelen {name}. Na verwijderen staat daar dat de versie weg is en spelen ze de bandversie, tot iemand een andere kiest. Onder Oude versies blijven de sets gewoon werken.",
+  "verGone.more": "en nog {n}",
+  "verGone.askOk": "Toch verwijderen",
+  "verGone.askKeep": "Laten staan"
 }

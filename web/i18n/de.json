@@ -17404,5 +17404,16 @@
   "uiBeheer.selecteerOpdracht": "Markiere und kopiere den Befehl.",
   "uiLiedjes.plistOnleesbaar": "Unlesbare plist.",
   "uiLiedjes.plistTeDiep": "Zu viele Ebenen in der plist.",
-  "watch.kijkViaOwn": "Über einen Zuschaulink"
+  "watch.kijkViaOwn": "Über einen Zuschaulink",
+  "verGone.tag": "Version {name} wurde gelöscht",
+  "verGone.option": "{name} (gelöscht)",
+  "verGone.pick": "Eine andere Version für diese Setliste wählen",
+  "verGone.sheet": "Die Setliste spielte Version {name}, aber sie wurde gelöscht. Du siehst die Bandversion {band}.",
+  "verGone.toSet": "Andere Version wählen",
+  "verGone.askTitle": "{name} ist in einer Setliste festgelegt",
+  "verGone.askOne": "Die Setliste {sets} spielt {name}. Nach dem Löschen steht dort, dass die Version weg ist, und sie spielt die Bandversion, bis jemand eine andere wählt. Unter Alte Versionen funktioniert die Setliste weiter wie bisher.",
+  "verGone.askMany": "Die Setlisten {sets} spielen {name}. Nach dem Löschen steht dort, dass die Version weg ist, und sie spielen die Bandversion, bis jemand eine andere wählt. Unter Alte Versionen funktionieren die Setlisten weiter wie bisher.",
+  "verGone.more": "und {n} weitere",
+  "verGone.askOk": "Trotzdem löschen",
+  "verGone.askKeep": "Behalten"
 }

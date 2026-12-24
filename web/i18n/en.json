@@ -17404,5 +17404,16 @@
   "uiBeheer.selecteerOpdracht": "Select and copy the command.",
   "uiLiedjes.plistOnleesbaar": "Unreadable plist.",
   "uiLiedjes.plistTeDiep": "Too many levels in plist.",
-  "watch.kijkViaOwn": "Through a watch link"
+  "watch.kijkViaOwn": "Through a watch link",
+  "verGone.tag": "Version {name} was deleted",
+  "verGone.option": "{name} (deleted)",
+  "verGone.pick": "Choose another version for this set",
+  "verGone.sheet": "The set played version {name}, but it was deleted. You are seeing the band version {band}.",
+  "verGone.toSet": "Choose another version",
+  "verGone.askTitle": "{name} is pinned in a set",
+  "verGone.askOne": "Set {sets} plays {name}. After deleting, the set says the version is gone and plays the band version until someone chooses another. Under Old versions the set keeps working as it is.",
+  "verGone.askMany": "The sets {sets} play {name}. After deleting, they say the version is gone and play the band version until someone chooses another. Under Old versions the sets keep working as they are.",
+  "verGone.more": "and {n} more",
+  "verGone.askOk": "Delete anyway",
+  "verGone.askKeep": "Keep it"
 }

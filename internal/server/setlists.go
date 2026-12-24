@@ -26,6 +26,9 @@ type SetItem struct {
 	Note      string `json:"note,omitempty"`
 	Join      bool   `json:"join,omitempty"`
 	Medley    string `json:"medley,omitempty"`
+	// Gone: the version this item was pinned to was deleted (W69). The item
+	// plays the Bandversie and says so until someone picks again.
+	Gone *store.GoneVersion `json:"gone,omitempty"`
 }
 
 type setBody struct {
@@ -69,6 +72,14 @@ func (q *setReq) validate() (string, []byte, string) {
 		}
 		it.Note = cleanName(it.Note, 200)
 		it.Medley = cleanName(it.Medley, 60)
+		if it.Gone != nil {
+			g := store.GoneVersion{ID: it.Gone.ID, Name: cleanName(it.Gone.Name, 60)}
+			if it.Version > 0 || it.Break || g.ID <= 0 || g.Name == "" {
+				it.Gone = nil
+			} else {
+				it.Gone = &g
+			}
+		}
 		b.Items = append(b.Items, it)
 	}
 	tidyMedleys(b.Items)

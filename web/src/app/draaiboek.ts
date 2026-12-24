@@ -59,7 +59,7 @@ function dayTitle(e:SetEntry) {
 }
 interface Loaded { entries: SetEntry[]; ins: PlanIn[]; source?: { id:number; rev:number } }
 async function loadSet(id: number): Promise<Loaded | null> {
-  const r = await api<{ rev:number; items: { bpm?:number; song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string }[] }>('GET', `/api/setlists/${id}`);
+  const r = await api<{ rev:number; items: { bpm?:number; song?: number; version?: number; gone?: { id: number; name: string }; break?: boolean; transpose?: number; capo?: number; note?: string }[] }>('GET', `/api/setlists/${id}`);
   if (!r.ok) return null;
   const who = owner(), ids = [...new Set(r.j.items.flatMap(i => i.song ? [i.version || i.song] : []))];
   const my = await api<{ song:number; semis:number; capo:number|null }[]>('GET','/api/myviews',undefined,true);
@@ -72,7 +72,7 @@ async function loadSet(id: number): Promise<Loaded | null> {
     const d = docs.get(it.version || it.song!);
     if (!d) continue;
     const s = parseSong(d.body);
-    entries.push({ kind: 'song', id: it.song, rev:d.rev,version:it.version,bpm:it.bpm,occurrence:`${id}:${r.j.rev}:${index}`, title: s.title || uiText('firstday.untitled'), body: d.body, chords: d.sheet?.chords ?? [], mine: views.get(it.song!), transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' });
+    entries.push({ kind: 'song', id: it.song, rev:d.rev,version:it.version,bpm:it.bpm,occurrence:`${id}:${r.j.rev}:${index}`, title: s.title || uiText('firstday.untitled'), body: d.body, chords: d.sheet?.chords ?? [], mine: views.get(it.song!), transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', ...(!it.version && it.gone ? { gone: it.gone.name } : {}) });
     ins.push({ song: true, title: s.title || uiText('firstday.untitled'), seconds: Math.round(parseClock(s.meta.duration || '') ?? 0) });
   }
   return { entries, ins, source: entries.length===r.j.items.length ? {id,rev:r.j.rev} : undefined };

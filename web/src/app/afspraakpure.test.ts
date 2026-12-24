@@ -15,6 +15,9 @@ test('the page opens on the phase of the date, or the one asked for', () => {
 test('a set entry opens its exact chart, with the date only for a dated set', () => {
   assert.equal(setSongPath(2, 8), '/liedjes/2?versie=8');
   assert.equal(setSongPath(2, undefined, 5), '/liedjes/2');
+  // A deleted pin (W69) opens the Bandversie with weg=, never as if nothing happened; a live pin wins.
+  assert.equal(setSongPath(2, undefined, 5, 9, 8), '/liedjes/2?weg=8&set=5&event=9');
+  assert.equal(setSongPath(2, 7, 5, 9, 8), '/liedjes/2?versie=7&set=5&event=9');
   assert.equal(setSongPath(2, 8, 5, 6), '/liedjes/2?versie=8&set=5&event=6');
   assert.equal(setSongPath(2, undefined, 5, 6), '/liedjes/2?set=5&event=6');
   assert.equal(setPracticePath(5), '/oefenen?voor=setlist:5');
