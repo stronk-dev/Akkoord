@@ -36,6 +36,7 @@ func TestPressKitClip(t *testing.T) {
 	get := func() {
 		t.Helper()
 		doc.Clips, doc.ClipOK = nil, false
+		doc.Kit.ClipKind, doc.Kit.ClipID, doc.Kit.ClipStart = "", 0, 0
 		want(t, a.do("GET", "/api/band/presskit", nil, &doc), 200)
 	}
 	save := func(c *client, body map[string]any) int {
@@ -69,6 +70,7 @@ func TestPressKitClip(t *testing.T) {
 	if len(doc.Clips) != 1 || doc.Clips[0].Kind != "release" || itoa(doc.Clips[0].ID) != f.id || doc.Clips[0].Title != "Nachtbus" {
 		t.Fatalf("clip choices = %+v", doc.Clips)
 	}
+	rel := doc.Clips[0].ID
 	if code := save(a, map[string]any{"clip_kind": "take", "clip_id": f.take}); code != http.StatusUnprocessableEntity {
 		t.Errorf("a clip from a take that is not public = %d", code)
 	}
@@ -77,12 +79,12 @@ func TestPressKitClip(t *testing.T) {
 	}
 
 	// Only a lid picks it.
-	if code := save(f.fan, map[string]any{"clip_kind": "release", "clip_id": f.id}); code != http.StatusForbidden && code != http.StatusNotFound {
+	if code := save(f.fan, map[string]any{"clip_kind": "release", "clip_id": rel}); code != http.StatusForbidden && code != http.StatusNotFound {
 		t.Errorf("aanhang picks a clip = %d", code)
 	}
 
 	// A lid picks the release: both pages play it through its signed route, from the chosen second.
-	want(t, save(a, map[string]any{"clip_kind": "release", "clip_id": f.id, "clip_start": 0}), 200)
+	want(t, save(a, map[string]any{"clip_kind": "release", "clip_id": rel, "clip_start": 0}), 200)
 	get()
 	if doc.Kit.ClipKind != "release" || itoa(doc.Kit.ClipID) != f.id || !doc.ClipOK {
 		t.Fatalf("saved clip = %+v ok=%v", doc.Kit, doc.ClipOK)
@@ -95,13 +97,13 @@ func TestPressKitClip(t *testing.T) {
 		t.Error("the public page lacks the release clip")
 	}
 	// Switching another part keeps the clip.
-	want(t, save(a, map[string]any{"clip_kind": "release", "clip_id": f.id, "bio": true}), 200)
+	want(t, save(a, map[string]any{"clip_kind": "release", "clip_id": rel, "bio": true}), 200)
 	if !shows(kit, "kitClip", relSrc) {
 		t.Error("ticking a part lost the clip")
 	}
 
 	// The take, once Openbaar.
-	want(t, a.do("PUT", "/api/band/page/takes/"+take, map[string]any{"public": true, "own_work": true}, nil), 200)
+	want(t, a.do("PUT", "/api/band/page/takes/"+take, map[string]any{"public": true, "own_work": true}, nil), 204)
 	get()
 	if len(doc.Clips) != 2 {
 		t.Fatalf("clip choices with a public take = %+v", doc.Clips)
@@ -112,7 +114,7 @@ func TestPressKitClip(t *testing.T) {
 		t.Error("the take clip is missing")
 	}
 	// The take no longer public: the clip disappears at once, the editor says why.
-	want(t, a.do("PUT", "/api/band/page/takes/"+take, map[string]any{"public": false}, nil), 200)
+	want(t, a.do("PUT", "/api/band/page/takes/"+take, map[string]any{"public": false}, nil), 204)
 	if shows(kit, "kitClip", "") || shows(page, "pubClip", "") {
 		t.Error("the clip of a take that is no longer public still shows")
 	}
@@ -124,16 +126,16 @@ func TestPressKitClip(t *testing.T) {
 	want(t, save(a, map[string]any{"clip_kind": "take", "clip_id": f.take, "contact": true}), 200)
 
 	// Back to the release, then it is withdrawn: gone from both pages.
-	want(t, save(a, map[string]any{"clip_kind": "release", "clip_id": f.id}), 200)
+	want(t, save(a, map[string]any{"clip_kind": "release", "clip_id": rel}), 200)
 	if !shows(kit, "kitClip", relSrc) {
 		t.Fatal("release clip missing before the withdrawal")
 	}
 	// The kit switched off: the public page no longer plays the kit's clip.
-	want(t, a.do("PUT", "/api/band/presskit", map[string]any{"on": false, "clip_kind": "release", "clip_id": f.id}, nil), 200)
+	want(t, a.do("PUT", "/api/band/presskit", map[string]any{"on": false, "clip_kind": "release", "clip_id": rel}, nil), 200)
 	if shows(page, "pubClip", "") {
 		t.Error("the public page plays the clip of a kit that is off")
 	}
-	want(t, save(a, map[string]any{"clip_kind": "release", "clip_id": f.id}), 200)
+	want(t, save(a, map[string]any{"clip_kind": "release", "clip_id": rel}), 200)
 	want(t, a.do("PUT", "/api/band/releases/"+f.id, map[string]any{"state": "withdrawn"}, nil), 200)
 	if shows(kit, "kitClip", "") || shows(page, "pubClip", "") {
 		t.Error("the clip of a withdrawn release still shows")

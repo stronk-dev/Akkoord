@@ -2656,6 +2656,8 @@ internal/server/presskitpage.go publicrelease signedout i18n buiten
 internal/store/presskit.go      publicrelease signedout
 internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten reach
 internal/server/presskit_test.go NONE
+internal/db/migrations/0272_presskit_clip.sql publicrelease signedout i18n buiten reach
+internal/server/presskitclip_test.go NONE
 web/src/app/profile.ts meenemen
 
 # ---- Datum prikken with one group link (G18) ----
