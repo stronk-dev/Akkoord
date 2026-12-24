@@ -125,9 +125,9 @@ function drawSlot(el: HTMLElement, id: number) {
   }
   const h = el.dataset.h === 'h3' ? 'h3' : 'h4';
   const booked=(p.pot_costs??[]).map(cost=>`<li class="wbwx" data-booked="${cost.id}">
-    <div class="wbwline"><b class="wbwdesc">${esc(cost.description||'Bandkosten')}</b>
+    <div class="wbwline"><b class="wbwdesc">${esc(cost.description||uiText('wbwView.bandCosts'))}</b>
       <span class="wbwamt">${euro(cost.amount)}</span></div>
-    <div class="small">${uiText('uiBand.betaaldDoor2')} ${esc(cost.payer)} · <a href="/band/geld">${icon('check')} in de pot</a></div>
+    <div class="small">${uiText('uiBand.betaaldDoor2')} ${esc(cost.payer)} · <a href="/band/geld">${icon('check')} ${uiText('wbwView.inPot')}</a></div>
   </li>`);
   el.innerHTML = `<${h}>${icon('euro')} ${uiText('uiLiedjes.kosten')}</${h}>
     ${p.expenses.length||booked.length ? `<ul class="wbwlist">${p.expenses.map(x => expenseHtml(x, st.open === x.id)).join('')}${booked.join('')}</ul>` : `<p class="small wbwnone">${uiText('uiBand.nogGeenKostenIngevuld')}</p>`}

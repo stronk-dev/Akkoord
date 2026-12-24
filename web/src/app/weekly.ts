@@ -18,7 +18,7 @@ interface Week {
 const pad = (h: number) => String(h).padStart(2, '0') + ':00';
 const summary = (p: Prefs) => [
   p.quiet ? `${uiText('context.silent')} ${pad(p.from)}–${pad(p.to)}` : uiText('uiAgenda.geenStilleUren'),
-  !p.band && !p.scene && !p.digest ? uiText('uiAgenda.weekoverzichtUit') : p.legacy ? 'weekoverzicht in app en per e-mail' : p.email ? 'weekoverzicht per e-mail' : 'weekoverzicht in de app',
+  !p.band && !p.scene && !p.digest ? uiText('uiAgenda.weekoverzichtUit') : uiText(p.legacy ? 'weeklyView.summaryBoth' : p.email ? 'weeklyView.summaryMail' : 'weeklyView.summaryApp'),
 ].join(' · ');
 const url = '/api/me/notifications';
 
@@ -33,7 +33,7 @@ function form(p: Prefs): string {
     </div>
     <p class="small">${uiText('uiAgenda.danWachtenMeldingenOpAl')}</p>
     <div data-weekly><b>${uiText('uiAgenda.weekoverzicht')}</b>
-      ${tick('band', 'Band · repetities en optredens', p.band)}
+      ${tick('band', uiText('weeklyView.band'), p.band)}
       ${tick('scene', pubText('publish.digest'), p.scene)}
       ${tick('digest', uiText('uiAgenda.pleinenNieuwsUitJePleinen'), p.digest)}
       <label class="field"><span>${uiText('chart.received')}</span><select name="channel">

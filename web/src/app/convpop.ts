@@ -183,7 +183,7 @@ export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, labe
   const opts = plein ? await pleinOptions() : await shareOptions(space);
   if (!el.isConnected) return;
   let filter: Filter = '';
-  const tabs: [Filter, string][] = plein ? [['', uiText('talk.all')], ['song', uiText('rail.liedjes')], ['event', uiText('firstday.gigs')], ['recording', 'Takes in de hub']]
+  const tabs: [Filter, string][] = plein ? [['', uiText('talk.all')], ['song', uiText('rail.liedjes')], ['event', uiText('firstday.gigs')], ['recording', uiText('convpop.hubTakes')]]
     : [['', uiText('talk.all')], ['song', uiText('rail.liedjes')], ['setlist', uiText('rail.setlijsten')], ['event', uiText('search.events')], ['recording', uiText('rail.opnames')]];
   el.innerHTML = `<div class="shhead"><div class="cvpopline"><b>${uiText('setlist.share')}</b>${dismiss}</div><span class="small">${plein ? uiText('uiOverleg.iedereenInDitPleinZiet') : space ? uiText('uiOverleg.deAndereBandZietAlleen') : uiText('uiOverleg.alsKaartInDitGesprek')}</span></div>
     <input type="search" placeholder="${uiAttribute('uiLiedjes.zoeken')}" aria-label="${uiAttribute('uiOverleg.zoekIetsOmTeDelen')}" autocomplete="off">

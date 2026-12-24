@@ -72,7 +72,7 @@ function card(g:Item,b:GearBoard,date:string) {
       <button class="pri">${uiText('uiBand.aanvragen')}</button><span class="small" role="status"></span></form>
     </details>`:''}
     ${past.length?`<details class="gearPast"><summary>${uiText('uiBand.recenteAanvragen')}</summary>${past.sort((a,b)=>b.at-a.at).map(l=>
-      `<p>${esc(l.who)} · ${dates(l)}<br><span class="small">${names[l.state]}${l.by?' door '+esc(l.by):''} · ${new Date(l.at*1000).toLocaleDateString(locale())}</span></p>`).join('')}</details>`:''}
+      `<p>${esc(l.who)} · ${dates(l)}<br><span class="small">${l.by?esc(uiText('gearView.stateBy',{state:names[l.state],name:l.by})):names[l.state]} · ${new Date(l.at*1000).toLocaleDateString(locale())}</span></p>`).join('')}</details>`:''}
     ${buttons(g.actions)?`<div class="gearMoves">${buttons(g.actions)}</div>`:''}
   </article>`;
 }

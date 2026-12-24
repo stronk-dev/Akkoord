@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { t as uiText, tn } from './i18n.ts';
 import { esc } from './core.ts';
 import { arranged, fmtClock, headerLine, headerName, parseSong } from '../song/parse.ts';
 import { vocalNames, planImport, type Imported, type MergeOptions } from '../song/import.ts';
@@ -68,7 +68,7 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
       if (i) for (const step of [-1,1]) {
         const button=document.createElement('button');
         button.type='button'; button.className='sm'; button.textContent=step<0?'−1':'+1';
-        button.title=part.name+' één regel '+(step<0?'eerder':'later')+' laten beginnen';
+        button.title=uiText(step<0?'arrange.startEarlier':'arrange.startLater',{name:part.name});
         button.setAttribute('aria-label',button.title);
         button.disabled=step<0?part.start<=plan.mapping[i-1].start+1:part.start+1>=part.end;
         button.onclick=()=>{
@@ -100,7 +100,7 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
         other.name.replace(/ \d+$/,'')===part.name.replace(/ \d+$/,'') && part.end-part.start>2*(other.end-other.start)));
       if (long) {
         const after=plan.order[plan.order.indexOf(long.name)+1];
-        notice.textContent+=' Controleer '+long.name+' ('+(long.end-long.start)+' regels).';
+        notice.textContent+=' '+tn('arrange.checkLong',long.end-long.start,{name:long.name});
         if (after && names.includes(after) && !opts.voices?.includes(after)) {
           notice.textContent+=` ${uiText('uiLiedjes.kiesOok')} `+after+` ${uiText('uiLiedjes.alsDaarGezongenWordt')}`;
           const include=document.createElement('button');

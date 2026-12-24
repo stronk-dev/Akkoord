@@ -447,7 +447,7 @@ function segHtml(): string {
       <form class="re-mkf" data-mkf><input maxlength="60" placeholder="${uiAttribute('uiOpnames.markeringOpDeAfspeelpositie')}" aria-label="${uiAttribute('uiOpnames.naamVanDeMarkering')}"><button class="sm" type="submit">${icon('flag')} ${uiText('uiOpnames.zetten')}</button></form></div></div>` : ''}
     <div class="re-acts">
       <button class="sm" data-e="segplay">${icon('play')} ${uiText('context.play')}</button>
-      ${s.skip || ss[i - 1]?.skip || ss[i + 1]?.skip ? `<button class="sm" data-e="audition" data-tip="De knip beluisteren zoals de band hem hoort: 3 seconden ervoor, eroverheen springen, 3 seconden erna (A)">${icon('hop')} ${uiText('uiOpnames.knipBeluisteren')}</button>` : ''}
+      ${s.skip || ss[i - 1]?.skip || ss[i + 1]?.skip ? `<button class="sm" data-e="audition" data-tip="${uiAttribute('recStudio.auditionTip')}">${icon('hop')} ${uiText('uiOpnames.knipBeluisteren')}</button>` : ''}
     </div>
   </section>`;
 }

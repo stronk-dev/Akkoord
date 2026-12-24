@@ -38,7 +38,7 @@ export async function showPrivacy(el: HTMLElement) {
   const { privacy: p, blocks, live_blocks: liveBlocks=[] } = r.j, busy = r.j.busy_names ?? [];
   const notes = [
     p.probation_until ? `<p class="pvnote" id="pvProbation">${icon('lock')} ${uiText('uiLanding.jeAccountIsNieuwTot')} ${day(p.probation_until)} ${uiText('uiLanding.kunJeInGedeeldePlekken')}</p>` : '',
-    p.frozen_until ? `<p class="pvnote warn" id="pvFrozen">${icon('warn')} ${uiText('uiLanding.beheerHeeftJeBerichtenIn')}${p.frozen_until < 253402300000 ? ' tot ' + day(p.frozen_until) : ''}${uiText('uiLanding.waaromStaatBijJeMeldingen')}</p>` : '',
+    p.frozen_until ? `<p class="pvnote warn" id="pvFrozen">${icon('warn')} ${p.frozen_until < 253402300000 ? uiText('privacyView.frozenUntil', { date: day(p.frozen_until) }) : uiText('privacyView.frozen')}</p>` : '',
   ].join('');
   const band = tier() !== 'geen';
   const count = (n: number) => n ? String(n) : uiText('uiAgenda.geen');

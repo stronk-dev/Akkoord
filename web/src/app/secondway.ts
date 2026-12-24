@@ -70,7 +70,7 @@ export async function openSecondWay(reason: 'join' | 'gig' | 'row' = 'row') {
   const [ar, mr, pk] = await Promise.all([api<Acc>('GET', '/api/account'), api<MailState>('GET', '/api/mail', undefined, true), serverPasskeys()]);
   if (!ar.ok) return;
   const a = ar.j, mail = mr.ok && mr.j.available ? mr.j : null;
-  const lead = reason === 'join' ? `${uiText('firstscene.welcome')}${app.me.workspace?.name ? ' bij ' + esc(app.me.workspace.name) : ''}${uiText('uiShell.nuJeErinZitZorg')}`
+  const lead = reason === 'join' ? (app.me.workspace?.name ? uiText('secondWay.welcomeBand', { band: esc(app.me.workspace.name) }) : uiText('secondWay.welcome'))
     : reason === 'gig' ? uiText('uiShell.jeEersteOptredenKomtEraan')
     : uiText('uiShell.raakJeDitApparaatKwijt');
   const d = dialog('secondWay', uiText('uiShell.komJeErOokIn'), 'lock', `

@@ -7,7 +7,7 @@ import { choose } from './choose.ts';
 export async function assignSong(song: number, title: string) {
   const members = await api<{ id: number; name: string; tier?: string; roles?: string[] }[]>('GET','/api/members');
   if (!members.ok) { toast(uiText('uiLiedjes.ledenLadenLukteNiet')); return }
-  const who = await choose('Op leerlijst · ' + title, members.j
+  const who = await choose(uiText('prepare.toLearnList', { title }), members.j
     .filter(m => !m.tier || m.tier === 'lid' || m.tier === 'invaller')
     .map(m => ({ id: m.id, name: m.name, detail: m.roles?.join(' · ') })));
   if (!who) return;

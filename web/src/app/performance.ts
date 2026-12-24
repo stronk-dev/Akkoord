@@ -103,7 +103,7 @@ export function editTiming(h:Host){
     <main>
     <div class="te-notice small" hidden></div>
     <p class="te-purpose small" id="tePurpose"><b>${esc(tr('timing.question'))}</b> ${esc(tr('timing.align'))}</p>
-    <div class="te-row">${btn('undo','Ongedaan')}${btn('preview','Bekijk met blad')}</div>
+    <div class="te-row">${btn('undo',uiText('performance.undo'))}${btn('preview',uiText('performance.previewSheet'))}</div>
     <div class="te-options">
     ${list.length?`<details class="te-copy" ${h.copy?'open':''}><summary>${uiText('uiOpnames.beginVanaf')}</summary><p class="small">${uiText('uiLiedjes.neemDeIndelingOverVerschuif')}</p><div class="te-row">
       <select aria-label="${uiAttribute('uiLiedjes.bronOmTeKopieren')}">${list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
@@ -160,7 +160,7 @@ export function editTiming(h:Host){
     const timing=performanceLines(h.song,blocks,length);
     el('.te-handles').innerHTML=blocks.map((b,i)=>`<button class="te-edge ${selected===i?'on':''}" aria-label="${uiAttribute('uiLiedjes.grens')} ${i+1} · ${esc(names(b))}" data-edge="${i}" style="left:${position(b.start)}"><i>${i+1}</i></button>`).join('');
     action('undo').disabled=!history.length||preview;
-    action('preview').textContent=preview?uiText('firstchannel.edit'):'Bekijk met blad';
+    action('preview').textContent=preview?uiText('firstchannel.edit'):uiText('performance.previewSheet');
     action('tap').hidden=preview;
     action('tap').textContent=line>=0?uiText('uiLiedjes.regelBegintNu'):uiText('uiLiedjes.begintNu');
     el('.te-options').hidden=preview;

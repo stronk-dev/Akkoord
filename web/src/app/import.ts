@@ -1,5 +1,5 @@
 import { MISMATCH, UNCHECKABLE } from '../song/plausible.ts';
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { t as uiText, tn, uiAttribute } from './i18n.ts';
 import {t} from './i18n.ts';
 import { localPreview, previewFrom, stopPreview } from './preview.ts';
 import { $, esc, app, on, overlay } from './core.ts';
@@ -77,7 +77,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <div class="imActions"><button class="pri" id="imFind">${opts.linksOnly?uiText('uiLiedjes.linksZoeken'):current?uiText('uiLiedjes.opnamesZoeken'):t('cover.search')}</button>
           <button type="button" id="imChordFind" data-tip="${uiAttribute('uiLiedjes.zoekZonderExterneDiensten')}">${uiText('uiLiedjes.alleenLokaal')}</button></div>
         <span class="small">${navigator.onLine?
-          (opts.linksOnly?'MusicBrainz zoekt op artiest en titel.':t('cover.notice'))+' '+t('cover.local'):
+          (opts.linksOnly?uiText('importer.mbSearch'):t('cover.notice'))+' '+t('cover.local'):
           uiText('uiLiedjes.offlinePlakTekstOfKies')}</span>
         <div id="imNotice" class="small"></div>
         <span role="status" class="small"></span>
@@ -201,7 +201,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     if(cover)el('Stats').textContent=coverSummary(next.title,next.artist,vocals,next.chords.length,extras());
     const notes = [
       `${uiText('uiLiedjes.volgorde2')} ` + (order.join(' → ') || uiText('uiLiedjes.geenSecties')),
-      [timed+(timed===1?' sectie':' secties')+' met tijd', next.meta['line times'] && 'regeltijden', next.meta['word times'] && 'woordtijden'].filter(Boolean).join(' · ')
+      [tn('importer.timedSections',timed), next.meta['line times'] && uiText('importer.lineTimes'), next.meta['word times'] && uiText('importer.wordTimes')].filter(Boolean).join(' · ')
     ];
     const updating = updates();
     let loose: string[] = [];
@@ -215,21 +215,21 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         const g = resolve(sym,section.name,active,next).grip;
         if (!g || !active.includes(g)) continue;
         used.add(g);
-        if (g.s && g.s !== section.name) inherited.add(sym+' in '+section.name+' uit '+g.s);
+        if (g.s && g.s !== section.name) inherited.add(uiText('importer.inheritedFrom',{chord:sym,section:section.name,from:g.s}));
       }
       picks.forEach((g,i) => { if (g.s !== was[i].s) changes.add(was[i].s+' → '+g.s) });
-      loose = active.filter(g => !used.has(g)).map(g => [g.n,g.s].filter(Boolean).join(' in '));
+      loose = active.filter(g => !used.has(g)).map(g => g.s ? uiText('importer.chordIn',{chord:g.n,section:g.s}) : g.n);
       notes.unshift(`${uiText('uiLiedjes.bestaandBlad')} `+used.size+` ${uiText('uiLiedjes.gekozenGrepenInGebruikVoor')}`);
       if (changes.size) notes.push(`${uiText('uiLiedjes.grepenVerhuizenMee')} `+[...changes].join(', '));
-      if (inherited.size) notes.push('Overgenomen · '+[...inherited].join(', '));
+      if (inherited.size) notes.push(uiText('importer.inherited',{list:[...inherited].join(', ')}));
       if (loose.length) notes.push(`${uiText('uiLiedjes.bewaardMaarNietGebruikt')} `+loose.join(', '));
-      if (current.meta['word times'] && !next.meta['word times']) notes.push('Oude woordtijden vervallen.');
-      if (current.meta['line times'] && !next.meta['line times']) notes.push('Oude regeltijden vervallen.');
+      if (current.meta['word times'] && !next.meta['word times']) notes.push(uiText('importer.oldWordTimes'));
+      if (current.meta['line times'] && !next.meta['line times']) notes.push(uiText('importer.oldLineTimes'));
     } else if (current) notes.push(uiText('uiLiedjes.nieuwBladHetVorigeBlad'));
     const details=el<HTMLDetailsElement>('Changes');
     const count=(n:number,single:string,multiple:string)=>n+' '+(n===1?single:multiple);
-    details.querySelector('summary')!.textContent=[count(order.length,'deel','delen'),count(vocals,'zangregel','zangregels'),
-      count(next.chords.length,'akkoord','akkoorden'),loose.length?count(loose.length,uiText('uiLiedjes.ongebruikteGreep'),uiText('uiLiedjes.ongebruikteGrepen')):''].filter(Boolean).join(' · ');
+    details.querySelector('summary')!.textContent=[tn('importer.parts',order.length),tn('importer.vocalLines',vocals),
+      tn('importer.chords',next.chords.length),loose.length?count(loose.length,uiText('uiLiedjes.ongebruikteGreep'),uiText('uiLiedjes.ongebruikteGrepen')):''].filter(Boolean).join(' · ');
     details.querySelector('div')!.textContent=notes.join('\n');
     const check=el<HTMLDetailsElement>('Check');
     if (mode.value!=='merge' && !mode.value.startsWith('chart') && mode.value!=='loop' && el('Listen').hidden) { check.hidden=true;return }
@@ -247,7 +247,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       if (history.length>30) history.shift();
       undo.disabled=false;
       setDraft(result.body,result.caret);
-      if (result.count>1) el('Error').textContent=result.count+' regels aangepast.';
+      if (result.count>1) el('Error').textContent=tn('importer.linesChanged',result.count);
     } catch (e) { message(e) }
   }
   undo.onclick=()=>{
@@ -383,8 +383,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         if(opts.current && current && !current.chords.length){
           const into=place(opts.current.body);
           drafts.extend=into.body;
-          schemeOption((misfit?`${uiText('uiLiedjes.pastNiet2')} `:'')+`${uiText('uiLiedjes.akkoordenIn')} `+(current.title||uiText('uiLiedjes.ditLiedje'))+' zetten · '+progression.source,'extend');
-          placement+=' '+into.plan.map(r=>r.section+(r.part?' ← '+partLabel(r.part):'')+(r.action==='over'?' ('+r.lines+' regels)':r.action==='none'?` ${uiText('uiLiedjes.geenDeel')}`:'')).join(', ')+'.';
+          schemeOption((misfit?`${uiText('uiLiedjes.pastNiet2')} `:'')+uiText('importer.chordsInto',{title:current.title||uiText('uiLiedjes.ditLiedje'),source:progression.source}),'extend');
+          placement+=' '+into.plan.map(r=>r.section+(r.part?' ← '+partLabel(r.part):'')+(r.action==='over'?' ('+tn('importer.lines',r.lines)+')':r.action==='none'?` ${uiText('uiLiedjes.geenDeel')}`:'')).join(', ')+'.';
         }
       }catch{ /* A bad catalogue chart must never block the import. */ }
       const proposals=new Map<string,{chart:Chart; mismatch:boolean; timed:boolean; shift:number; clean:boolean}>();
@@ -474,7 +474,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         if(cover){
           el('ModeLabel').hidden=mode.hidden=mode.options.length===1;
         }else el('ModeLabel').hidden=mode.hidden=false;
-        el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? data.cues.length+' regels' : '',data.cues.some(c=>c.words?.length)?'Woordtijden':''].filter(Boolean).join(' · ');
+        el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? tn('importer.lines',data.cues.length) : '',data.cues.some(c=>c.words?.length)?uiText('importer.wordTimesCap'):''].filter(Boolean).join(' · ');
         el('Hint').textContent = merge ? (planner?.existing?`${uiText('uiLiedjes.deGekozenZangregelsWordenVervangen')} `:'')+uiText('uiLiedjes.controleerDeGeschatteIndelingEn') : why;
         if (timingOnly) el('Hint').textContent=`${uiText('songs.all')} `+data.cues.length+` ${uiText('uiLiedjes.zangregelsKomenOvereenAlleenDe')}`;
         else if (timing && mode.value==='new') el('Hint').textContent+=` ${uiText('uiLiedjes.jeKuntOokAlleenDe')}`;
@@ -495,9 +495,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           el('ShiftLabel').hidden=!p.timed;
           el<HTMLInputElement>('Shift').value=String(p.shift);
           el<HTMLInputElement>('Clean').checked=p.clean;
-          el('ChartInfo').textContent='Bron · '+p.chart.artist+' · '+p.chart.title+' · '+fmtClock(p.chart.centiseconds/100)+' → '+destination;
+          el('ChartInfo').textContent=uiText('importer.chartInfo',{artist:p.chart.artist,title:p.chart.title,time:fmtClock(p.chart.centiseconds/100),destination});
           el('Hint').textContent=chosen==='other' ? uiText('uiLiedjes.andereArtiestControleerDeUitvoering') :
-            (p.mismatch?'De duur wijkt sterk af. ':'')+
+            (p.mismatch?uiText('importer.durationOff')+' ':'')+
             (p.timed?uiText('uiLiedjes.akkoordenBijDeZangGeplaatst'):
               data.cues.length?uiText('uiLiedjes.geenTijdcodesDeWisselsZijn'):uiText('uiLiedjes.controleerDeGeschatteAkkoordenEn'));
         } else if (mode.value==='loop') el('Hint').textContent=uiText('uiLiedjes.eigenSchemaControleerDeWissels');
@@ -635,7 +635,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const choose = async (file?: File) => {
     if (!file) return;
     tab('Text');
-    if (file.size>1024*1024) { message(new Error('Bestand te groot (maximaal 1 MB).')); return }
+    if (file.size>1024*1024) { message(new Error(uiText('importer.tooBig'))); return }
     try { input.value = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()); preview(input.value,file.name) }
     catch { message(new Error(uiText('uiLiedjes.gebruikEenUTF8Tekstbestand'))) }
   };

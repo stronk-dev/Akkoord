@@ -1,4 +1,4 @@
-import { locale, t as uiText } from './i18n.ts';
+import { locale, t as uiText, tn } from './i18n.ts';
 // Words for a catalogue dataset's build: which step, how far, since when and
 // why it stopped. Pure, so every state is unit tested. Only measured numbers
 // are shown; an estimate only where bytes move at a measured rate.
@@ -33,7 +33,7 @@ export function span(s:number) {
 }
 const clock = (t:number) => new Date(t*1000).toLocaleTimeString('nl-NL', {hour:'2-digit', minute:'2-digit'});
 const day = (t:number) => new Date(t*1000).toLocaleString(locale(), {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
-const rows = (n:number) => n >= 1e6 ? nl(n/1e6) + ' mln. regels' : n.toLocaleString('nl-NL') + ' regels';
+const rows = (n:number) => n >= 1e6 ? uiText('beheer.rowsMillion', {n: nl(n/1e6)}) : tn('beheer.rows', n, {count: n.toLocaleString(locale())});
 
 export interface Line {
   state:'running'|'interrupted'|'failed'|'done'|'idle';
@@ -51,7 +51,7 @@ const sameDay = (a:number, b:number) => new Date(a*1000).toDateString() === new 
 // When the next automatic attempt starts: '' within the minute.
 export function when(next:number, now:number) {
   if (next <= now + 60) return '';
-  return sameDay(next, now) ? 'om ' + clock(next) : 'op ' + day(next);
+  return sameDay(next, now) ? uiText('beheer.atClock', {time: clock(next)}) : uiText('beheer.onDay', {day: day(next)});
 }
 
 // now in seconds.
@@ -115,7 +115,7 @@ export function moveWait(ds:DatasetStatus[], enabled:(id:string)=>boolean, now:n
     if (d.running) return 'bezig';
     if (d.error) {
       const at = d.next ? when(d.next, now) : '';
-      return d.cause === 'interrupted' ? 'onderbroken, gaat ' + (at ? 'verder ' + at : uiText('uiBeheer.zoVerder')) : `${uiText('uiBeheer.misluktVolgendePoging')} ` + (at || uiText('uiBeheer.binnenEenMinuut'));
+      return d.cause === 'interrupted' ? (at ? uiText('beheer.interruptedResumes', {when: at}) : uiText('beheer.interruptedSoon')) : `${uiText('uiBeheer.misluktVolgendePoging')} ` + (at || uiText('uiBeheer.binnenEenMinuut'));
     }
     if (!d.rows || !d.last) return uiText('uiBeheer.nogNietBegonnen');
   }

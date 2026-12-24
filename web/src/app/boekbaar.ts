@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { dateFormatter, t as uiText, uiAttribute } from './i18n.ts';
+import { dateFormatter, t as uiText, tn, uiAttribute } from './i18n.ts';
 // Boekbaar and the band's side of a mediated evening (store/mediation.go).
 // Bandinstellingen → Boekbaar (lid, off by default): the kinds of evening,
 // region, for fun or paid, minimum fee per musician, own sound, set length
@@ -62,8 +62,8 @@ export function askHtml(a: BandAsk, may: boolean): string {
   return `<article class="bkreq" data-ask="${a.request}">
     <h4>${icon('calendar')} ${a.programme ? `${uiText('prog.word')} · ${esc(a.programme)}` : `${uiText('uiScene.bemiddeling')} ${a.again ? uiText('uiScene.nogSteedsVrij') : uiText('uiScene.eenAvond')}`}</h4>
     <span><b>${esc(KIND[a.kind] ?? a.kind)} · ${esc(eveningDay(a.day))} · ${esc(a.start)}–${esc(a.end)}</b></span>
-    <span>${esc(a.town)}${a.place ? ' · ' + esc(a.place) : ''} · ${a.indoor ? 'binnen' : 'buiten'} · ${a.guests} gasten</span>
-    <span>${esc(fee)}</span><span>${esc(pa)}${a.present.length ? ' · er is: ' + esc(a.present.map(p => PRESENT[p] ?? p).join(', ')) : ''}</span>
+    <span>${esc(a.town)}${a.place ? ' · ' + esc(a.place) : ''} · ${uiText(a.indoor ? 'mediation.indoor' : 'mediation.outdoor')} · ${tn('mediation.guests', a.guests)}</span>
+    <span>${esc(fee)}</span><span>${esc(pa)}${a.present.length ? ' · ' + esc(uiText('mediation.present', { list: a.present.map(p => PRESENT[p] ?? p).join(', ') })) : ''}</span>
     ${a.wishes?.length ? `<span class="small">${uiText('uiScene.wensenVanDeOrganisator')} ${esc(a.wishes.join(' · '))}</span>` : ''}
     ${ask ? `<span class="small">${uiText('uiScene.waaromJullieHetPastBij')} ${esc(short.format(new Date(a.deadline * 1000)))}.</span>` : ''}
     ${state}

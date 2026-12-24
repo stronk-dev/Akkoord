@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Verhuizen naar Akkoord (bulk import, docs/UX.md §4s): drop a folder or a
 // zip (read in the browser, zip.ts) of ChordPro, OnSong, plain text and PDFs.
 // A review list marks each file nieuw / mogelijk dubbel (title match) /
@@ -328,8 +328,9 @@ function draw() {
   }).join('');
   const n = rows.filter(r => r.take && !r.done && r.song).length;
   const go = $<HTMLButtonElement>('biGo');
-  const selection = [n && `${n} liedje${n===1?'':'s'}`, setCount && `${setCount} setlijst${setCount===1?'':'en'}`].filter(Boolean).join(' en ');
-  go.textContent = selection ? selection+' importeren' : uiText('uiLiedjes.nietsGekozen');
+  const songs = n ? tn('bulkimport.songs', n) : '', lists = setCount ? tn('bulkimport.setlists', setCount) : '';
+  const selection = songs && lists ? uiText('bulkimport.songsAndSetlists', { songs, lists }) : songs || lists;
+  go.textContent = selection ? uiText('bulkimport.importSelection', { selection }) : uiText('uiLiedjes.nietsGekozen');
   go.disabled = !selection || busy;
 }
 
@@ -363,9 +364,9 @@ async function run() {
     if (saved) sets++;
   }
   busy = false;
-  $('biProgress').textContent = `${ok} ${uiText('uiAgenda.van')} ${todo.length} geïmporteerd.${wanted.length ? ' Setlijsten: '+sets+' van '+wanted.length+'.' : ''}${todo.length - ok ? ` ${uiText('uiLiedjes.probeerDeMislukteLaterOpnieuw')}` : ''}`;
+  $('biProgress').textContent = `${uiText('bulkimport.progress', { ok, total: todo.length })}${wanted.length ? ' '+uiText('bulkimport.setlistProgress', { done: sets, total: wanted.length }) : ''}${todo.length - ok ? ` ${uiText('uiLiedjes.probeerDeMislukteLaterOpnieuw')}` : ''}`;
   draw();
-  if (ok) { toast(`${ok} liedje${ok === 1 ? '' : 's'} ${uiText('uiLiedjes.verhuisdNaarAkkoord')}`, 5000, 'nod'); mascot('sing', 2000) }
+  if (ok) { toast(tn('bulkimport.moved', ok), 5000, 'nod'); mascot('sing', 2000) }
   window.dispatchEvent(new Event('akkoord:songs'));
 }
 
@@ -399,8 +400,8 @@ export function openOvertypen(song: number, f: FileInfo) {
   document.getElementById('pdfSplit')?.remove();
   const { dialog: d, show: showForm } = formDialog('panel');
   d.id = 'pdfSplit'; d.className = 'pdfsplit';
-  d.setAttribute('aria-label', 'Overtypen naast de PDF');
-  d.innerHTML = `<div class="row"><h2>${icon('file')} Overtypen: ${esc(host.title() || f.name)}</h2><span class="sp"></span>
+  d.setAttribute('aria-label', uiText('bulkimport.retypeLabel'));
+  d.innerHTML = `<div class="row"><h2>${icon('file')} ${esc(uiText('bulkimport.retypeTitle', { title: host.title() || f.name }))}</h2><span class="sp"></span>
       <a class="btn sm" href="${esc(bp(`/api/songs/${song}/files/${f.id}`))}" target="_blank" rel="noopener">${uiText('copy.separatePDF')}</a>
       <button data-o="del" class="sm">${uiText('uiLiedjes.bijlageVerwijderen')}</button><button data-o="x" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>
     <div class="ps-panes">

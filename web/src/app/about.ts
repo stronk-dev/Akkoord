@@ -318,7 +318,7 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
       </div>
       <h3>${icon('heart')} ${uiText('uiLanding.steunAkkoord')}</h3>
       <div class="checks" role="radiogroup" aria-label="${uiAttribute('uiLanding.steunAkkoord')}">
-        <label class="check"><input type="radio" name="support_mode" value=""${a.support_mode === '' ? ' checked' : ''}><span>${uiText('uiLanding.deLinksVanAkkoord')}${esc(defs.map(l => l.label).join(' en '))})</span></label>
+        <label class="check"><input type="radio" name="support_mode" value=""${a.support_mode === '' ? ' checked' : ''}><span>${esc(uiText('aboutView.akkoordLinks', { links: new Intl.ListFormat(locale(), { type: 'conjunction' }).format(defs.map(l => l.label)) }))}</span></label>
         <label class="check"><input type="radio" name="support_mode" value="hidden"${a.support_mode === 'hidden' ? ' checked' : ''}><span>${uiText('uiAgenda.verbergen')}</span></label>
         <label class="check"><input type="radio" name="support_mode" value="custom"${a.support_mode === 'custom' ? ' checked' : ''}><span>${uiText('uiLanding.eigenLinksBijvoorbeeldDeKosten')}</span></label>
       </div>

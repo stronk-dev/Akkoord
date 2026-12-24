@@ -450,7 +450,7 @@ export async function showAfscheid() {
   const name = f?.band ?? app.me?.workspace.name ?? uiText('firstday.theBand');
   box.innerHTML = `<akkoord-mascot follow></akkoord-mascot>
     <h2 id="byeTitle">${uiText('uiAgenda.oudLidVan')} ${esc(name)}</h2>
-    <p>${uiText('uiAgenda.jeHebt')} ${f?.left ? 'op ' + msDay(f.left) + ' ' : ''}${uiText('uiAgenda.afscheidGenomenWatJeDeed')}${f?.open ? uiText('uiAgenda.behalveJeAfscheidsmap') : ''}.</p>
+    <p>${esc(f?.left ? uiText('lineupBye.leftOn', { day: msDay(f.left), except: f?.open ? uiText('uiAgenda.behalveJeAfscheidsmap') : '' }) : uiText('lineupBye.left', { except: f?.open ? uiText('uiAgenda.behalveJeAfscheidsmap') : '' }))}</p>
     <p class="row"><a class="btn" id="byeOwn" href="/ik/opnames">${icon('mic')} ${esc(t('ov.own'))}</a>${notes ? `<a class="btn" id="byeNotes" href="/ik/aantekeningen">${icon('pencil')} ${esc(t('keptNotes.title'))}</a>` : ''}</p>
     ${f?.departure ? `<p><a class="btn" href="${bp('/api/afscheid/takeaway')}" download>${icon('download')} ${uiText('uiAgenda.watIkMeenamDownloaden')}</a></p>` : ''}
     ${f?.open ? `<section class="lnbye" id="byeMap"><h3>${uiText('uiAgenda.afscheidsmap')}</h3>

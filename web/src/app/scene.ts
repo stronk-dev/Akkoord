@@ -239,13 +239,13 @@ export async function showScene(main: HTMLElement, r: SceneRoute) {
 /** Only the names visible to this profile. */
 function facesHtml(i: Item) {
   if (!i.faces?.length) return '';
-  return `<span class="scwho scfaces">${uiText('uiScene.gaan')} ${esc(i.faces.map(x => x.name).join(', '))}${i.others ? ' en anderen' : ''}</span>`;
+  return `<span class="scwho scfaces">${esc(uiText(i.others ? 'sceneView.goingOthers' : 'sceneView.going', { names: i.faces.map(x => x.name).join(', ') }))}</span>`;
 }
 
 function seriesButton(e: Ev, host?: boolean) {
   if (!e.series || (!e.series.following && (host || e.kind !== 'jam' || e.state !== 'bevestigd' || e.effective === 'band'))) return '';
   const on = !!e.series.following;
-  const title = `${uiText('uiScene.vasteAvondVan')} ${e.band_name}, ${monthlyLabel(e.series)}${on ? ` ${uiText('uiScene.nietMeerVolgen')}` : ' volgen'}`;
+  const title = uiText(on ? 'sceneView.seriesUnfollow' : 'sceneView.seriesFollow', { band: e.band_name, when: monthlyLabel(e.series) });
   return `<button type="button" class="sm" data-series="${e.id}" aria-pressed="${on}" aria-label="${esc(title)}">${icon(on ? 'check' : 'star')} ${liveText(on ? 'publish.following' : 'publish.follow')}</button>`;
 }
 
@@ -729,8 +729,8 @@ function publicHtml(p: HostPage) {
   if (!p.public_agenda || e.state !== 'bevestigd') return '';
   // A night hosted by a person (no band): its host's name is shown where a
   // band's would be, never the venue, the address or who comes.
-  return `${p.page_gig ? `<p class="small" id="scPageGig">${uiText('uiScene.ookOpenbaarViaDe')} <a href="/band/bandpagina">bandpagina</a>${uiText('uiScene.pasDaarDePublicatieAan')}</p>` : ''}
-    <div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>Openbaar
+  return `${p.page_gig ? `<p class="small" id="scPageGig">${uiText('sceneView.alsoOnBandPage')}</p>` : ''}
+    <div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>${liveText('live.public')}
       <span class="small">${uiText('uiScene.ookZichtbaarVoorMensenZonder')} <a href="/uitagenda" target="_blank" rel="noopener">${uiText('uiScene.openbareAgenda')}</a> ${uiText(e.band ? 'uiScene.vanDezeServerMetSoort' : 'uiScene.vanDezeServerPersoon')}</span></span></label>
     </div>`;
 }

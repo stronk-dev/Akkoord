@@ -46,7 +46,7 @@ function webcam(o: { facing: 'user' | 'environment'; title: string; done: (f: Fi
   d.setAttribute('aria-labelledby', 'camDlgT');
   const mirror = o.facing === 'user';
   d.innerHTML = `<form method="dialog"><h2 id="camDlgT">${icon('camera')}<span>${esc(o.title)}</span></h2>
-    <div class="camv${mirror ? ' mirror' : ''}"><video autoplay playsinline muted aria-label="${uiAttribute('uiOpnames.camerabeeld')}"></video><canvas hidden aria-label="De gemaakte foto"></canvas>
+    <div class="camv${mirror ? ' mirror' : ''}"><video autoplay playsinline muted aria-label="${uiAttribute('uiOpnames.camerabeeld')}"></video><canvas hidden aria-label="${uiAttribute('cameraDlg.photo')}"></canvas>
       <p class="camwait small">${uiText('uiOpnames.cameraAanzetten')}</p></div>
     <p class="small camerr" role="alert" hidden></p>
     <p class="small camnote">${uiText('uiOpnames.watBinnenHetVierkantValt')}</p>

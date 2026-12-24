@@ -139,7 +139,7 @@ export function orderAgenda(view:View) {
     }
     view.apply(moveBeside(id,other,to>from));
     const i=view.items().findIndex(it=>it.id===id);
-    status.textContent=view.title(view.items()[i])+', plek '+(i+1)+' van '+view.items().length;
+    status.textContent=uiText('agendaTools.position',{title:view.title(view.items()[i]),n:i+1,total:view.items().length});
   };
   list.onclick=e=>{
     const b=(e.target as HTMLElement).closest<HTMLElement>('[data-step]');

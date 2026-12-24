@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Chord library UI pieces, shared by the song inspector and the Grepen view:
 // grip grid (families), detail (big diagram, notes, embellishments) and the fret editor.
 
@@ -37,7 +37,7 @@ export function gridHtml(items: LibItem[], fam: string, selected: Grip | null, r
     if (fam !== 'Alle' && x.fam !== fam) return;
     if (x.grp !== last) { h += (last ? '</div>' : '') + `<div class="grp">${esc(x.grp)}</div><div class="hs">`; last = x.grp }
     const c = rename ? { ...x.c, n: rename } : x.c;
-    const simple = x.c.dropped?.length ? `${uiText('uiShell.vereenvoudigdZonder')} ${x.c.dropped.join(' en ')}` : '';
+    const simple = x.c.dropped?.length ? `${uiText('uiShell.vereenvoudigdZonder')} ${new Intl.ListFormat(locale(), { type: 'conjunction' }).format(x.c.dropped)}` : '';
     h += `<button class="gb${sameShape(x.c, selected) ? ' cur' : ''}" data-i="${i}"${simple ? ` title="${esc(simple)}"` : ''} aria-label="${esc(c.n)}, ${esc(x.grp)}, ${esc(simple || x.cap)}">${dia(c, { ...look(), title: false })}<span class="cap">${esc(x.cap)}</span></button>`;
   });
   return h + (last ? '</div>' : '');
@@ -184,7 +184,8 @@ export class Detail {
 }
 const staleKey = (tok: string) => `${['E', 'A', 'D', 'G', 'B', 'e'].indexOf(tok[0])}/${tok.slice(1)}`;
 
-const FN: [number, string, string][] = [[0, '–', 'geen'], [1, '1', 'wijsvinger'], [2, '2', 'middelvinger'], [3, '3', 'ringvinger'], [4, '4', 'pink'], [5, 'Duim', 'duim']];
+/** Finger value, button label (a message key for the thumb) and the message key of its name. */
+const FN: [number, string, string][] = [[0, '–', 'setlist.none'], [1, '1', 'learn.index'], [2, '2', 'learn.middle'], [3, '3', 'learn.ring'], [4, '4', 'learn.little'], [5, 'picker.thumb', 'learn.thumb']];
 
 /** Fret editor: tap to place a finger, drag to move, tap above the nut for open/muted. */
 export class FretEditor {
@@ -272,7 +273,7 @@ export class FretEditor {
   draw() {
     this.el.querySelector('.big')!.innerHTML = dia(this.ed, { ...look(), edit: true, title: false });
     this.el.querySelector('.bv')!.textContent = String(this.ed.b);
-    this.el.querySelector('.fing')!.innerHTML = `<span class="small">${uiText('uiShell.vinger')}</span>` + FN.map(([v, l, a]) => `<button class="sm${this.pf === v ? ' on' : ''}" data-f="${v}" aria-pressed="${this.pf === v}" aria-label="${uiAttribute('uiShell.vinger2')} ${a}">${l}</button>`).join('');
+    this.el.querySelector('.fing')!.innerHTML = `<span class="small">${uiText('uiShell.vinger')}</span>` + FN.map(([v, l, a]) => `<button class="sm${this.pf === v ? ' on' : ''}" data-f="${v}" aria-pressed="${this.pf === v}" aria-label="${uiAttribute('uiShell.vinger2')} ${uiAttribute(a)}">${v === 5 ? esc(uiText(l)) : l}</button>`).join('');
     const rt = this.el.querySelector<HTMLElement>('.rootT')!;
     rt.classList.toggle('on', this.rootMode); rt.textContent = this.rootMode ? uiText('uiShell.tikNuDeGrondtoon') : uiText('uiShell.grondtoonAanwijzen');
   }

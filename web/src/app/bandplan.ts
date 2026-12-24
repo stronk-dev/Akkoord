@@ -55,7 +55,7 @@ function bar(name: string, used: number, max: number, bytes = true) {
   const fmt = (n: number) => bytes ? size(n) : String(n);
   const pct = max > 0 ? Math.round(used * 100 / max) : 0;
   return `<div class="bplbar${pct >= 80 ? ' near' : ''}" data-use="${esc(name)}"><span class="small">${esc(name)}</span>
-    <span><b>${fmt(used)}</b>${max ? ' van ' + fmt(max) : ` ${uiText('uiBand.geenLimiet')}`}</span>
+    <span>${max ? uiText('bandPlan.usedOf', { used: `<b>${fmt(used)}</b>`, max: fmt(max) }) : `<b>${fmt(used)}</b> ${uiText('uiBand.geenLimiet')}`}</span>
     ${max ? `<progress aria-label="${esc(name)}: ${pct}%" value="${Math.min(max, used)}" max="${max}"></progress>` : ''}</div>`;
 }
 
@@ -69,9 +69,9 @@ function features(p: BandPlan) {
   // Live is not built yet: no band reads it as something their plan lacks.
   return `<ul class="bplfeat" aria-label="${uiAttribute('uiBand.watJulliePlanBevat')}">
     ${row(f.parts !== 'off', a.parts, musicText('music.stems'), PARTS[f.parts])}
-    ${row(f.video, a.video, 'Video’s verwerken')}
-    ${row(f.alignment, a.alignment, 'Automatisch uitlijnen')}
-    ${a.live ? row(f.live, a.live, 'Live uitzenden') : ''}
+    ${row(f.video, a.video, uiText('bandPlan.processVideos'))}
+    ${row(f.alignment, a.alignment, uiText('bandPlan.autoAlign'))}
+    ${a.live ? row(f.live, a.live, uiText('bandPlan.goLive')) : ''}
     ${row(p.may_invite, true, uiText('uiBand.nieuweMensenUitnodigen'))}
     ${row(p.may_public, true, uiText('uiBand.openbareBandpagina'))}
   </ul>`;
@@ -104,7 +104,7 @@ function request(p: BandPlan) {
 /** The plan in one line, for the row above the pane: "Basis · 3,2 GB van 20 GB". */
 export function planLine(p: BandPlan) {
   const nl = (n: number) => size(n).replace('.', ',');
-  return `${p.plan.label} · ${nl(p.storage)}${p.storage_max ? ' van ' + nl(p.storage_max) : ''}`;
+  return `${p.plan.label} · ${p.storage_max ? uiText('bandPlan.usedOf', { used: nl(p.storage), max: nl(p.storage_max) }) : nl(p.storage)}`;
 }
 
 export async function bandPlanPane(el: HTMLElement): Promise<BandPlan | null> {

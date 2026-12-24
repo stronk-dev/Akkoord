@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Bronnen aanvullen for many songs at once (docs/UX.md, Bronnen): from a
 // setlist's Meer or the repertoire filter "Zonder bronnen". Opening the
 // dialog asks no music service. The member's Start is the request: one song
@@ -55,7 +55,7 @@ const SKIP: Record<Exclude<Skip, ''>, string> = uiTable(() => ({
   titel: uiText('uiLiedjes.zonderTitelNietOpgezocht'),
   compleet: uiText('uiLiedjes.allesAlGekoppeld'),
 }));
-const SERVICE_NAME: Record<string, string> = uiTable(() => ({ ids: 'op code', musicbrainz: uiText('uiLiedjes.bijMusicBrainz'), deezer: uiText('uiLiedjes.bijDeezer'), spotify: uiText('uiLiedjes.bijSpotify') }));
+const SERVICE_NAME: Record<string, string> = uiTable(() => ({ ids: uiText('bulkbronnen.byCode'), musicbrainz: uiText('uiLiedjes.bijMusicBrainz'), deezer: uiText('uiLiedjes.bijDeezer'), spotify: uiText('uiLiedjes.bijSpotify') }));
 const hitLine = (s: Suggestion) => {
   const h = s.hit;
   return h ? [h.title, h.artist, h.album, h.year, h.duration ? fmtClock(h.duration) : ''].filter(Boolean).join(' · ') : '';
@@ -115,8 +115,8 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
     const s = r.found?.suggestions.find(x => x.slot === c);
     if (s) {
       const on = r.take.has(c), lock = running || r.state === 'gewijzigd';
-      return at(s.match, `<label><input type="checkbox" data-take="${r.id}" data-slot="${c}"${on ? ' checked' : ''}${lock ? ' disabled' : ''}> ${s.match === 'zeker' ? 'Zeker' : 'Waarschijnlijk'}</label>
-        <span class="small">${esc([hitLine(s), viaText(s.via) || (s.via === 'zoeken' ? 'op titel gezocht' : '')].filter(Boolean).join(' · '))}</span>
+      return at(s.match, `<label><input type="checkbox" data-take="${r.id}" data-slot="${c}"${on ? ' checked' : ''}${lock ? ' disabled' : ''}> ${s.match === 'zeker' ? uiText('bulkbronnen.sure') : uiText('bulkbronnen.likely')}</label>
+        <span class="small">${esc([hitLine(s), viaText(s.via) || (s.via === 'zoeken' ? uiText('bulkbronnen.byTitle') : '')].filter(Boolean).join(' · '))}</span>
         ${c === 'spotify' && spotifyOpen(viewURL(s), 'icon') || `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(viewURL(s))}">${uiText('uiLiedjes.bekijk')}</a>`}`);
     }
     if (r.state === 'bezig') return at('wait', '…');
@@ -134,7 +134,7 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
       case 'fout': return uiText('uiLiedjes.bewarenLukteNiet');
     }
     const n = r.found?.suggestions.length || 0;
-    return n ? n + (n === 1 ? ' voorstel' : ' voorstellen') : !r.song.artist.trim() && !r.found?.searched.length ? uiText('uiLiedjes.zonderArtiestAlleenOpCode') : uiText('uiLiedjes.nietsGevonden');
+    return n ? tn('bulkbronnen.suggestions', n) : !r.song.artist.trim() && !r.found?.searched.length ? uiText('uiLiedjes.zonderArtiestAlleenOpCode') : uiText('uiLiedjes.nietsGevonden');
   }
   function rowHtml(r: Row) {
     const canTake = !running && r.take.size > 0 && r.state !== 'gewijzigd';

@@ -45,11 +45,11 @@ function roomHtml(r: Room) {
   const month = new Date().toISOString().slice(0, 7);
   const total = r.bands.reduce((s, b) => s + b.share, 0);
   const manage = may('beheer');
-  return `<li class="potroom" data-room="${r.id}"><div class="row"><b>${esc(r.name)}</b>${manage ? `<span class="small">${r.rent ? euro(r.rent) + ` ${uiText('uiBand.perMaand2')}` : uiText('uiBand.geenHuurIngevuld')}</span>` : `<span class="small">met ${esc(r.bands.filter(b => !b.mine).map(b => b.name).join(', ') || uiText('uiBand.alleenJullie'))}</span>`}</div>
+  return `<li class="potroom" data-room="${r.id}"><div class="row"><b>${esc(r.name)}</b>${manage ? `<span class="small">${r.rent ? euro(r.rent) + ` ${uiText('uiBand.perMaand2')}` : uiText('uiBand.geenHuurIngevuld')}</span>` : `<span class="small">${esc(uiText('potView.roomWith', { bands: r.bands.filter(b => !b.mine).map(b => b.name).join(', ') || uiText('uiBand.alleenJullie') }))}</span>`}</div>
     ${manage ? `<form class="roomShares potgrid" data-room="${r.id}">
       <label>${uiText('set.name')} <input name="name" maxlength="60" value="${esc(r.name)}"></label>
       <label>${uiText('uiBand.huurPerMaand')} <input name="rent" inputmode="decimal" value="${r.rent ? euro(r.rent).replace('€ ', '') : ''}"></label>
-      ${r.bands.map(b => `<label>${esc(b.name)}${b.mine ? ' (jullie)' : ''} · deel <input type="number" min="0" max="1000" data-share="${b.id}" value="${b.share}">
+      ${r.bands.map(b => `<label>${esc(b.mine ? uiText('potView.ourBand', { band: b.name }) : b.name)} · ${uiText('potView.roomShare')} <input type="number" min="0" max="1000" data-share="${b.id}" value="${b.share}">
         <span class="small">${total && r.rent ? '≈ ' + euro(Math.round(r.rent * b.share / total)) : ''}</span></label>`).join('')}
       <div class="row"><button class="sm">${uiText('firstday.save')}</button></div></form>
     <div class="row">

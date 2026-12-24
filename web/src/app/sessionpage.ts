@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { t as uiText, tn, uiAttribute } from './i18n.ts';
 // A section URL is a read destination. It never submits an edit or starts media.
 import { t as labelText } from './i18n.ts';
 import { api, app, esc, full, may, modal, owner, tier, toast } from './core.ts';
@@ -250,17 +250,17 @@ export async function processSource(id: number, current: () => boolean, bytes: (
     incomplete: uiText('uiAgenda.nietAlleTakesHebbenEen'),
   };
   if (!p.token || p.blocked) { toast(unavailable[p.blocked ?? ''] || unavailable.incomplete, 9000, 'shake'); return }
-  const kept = p.takes.map(t => [esc(t.name || uiText('firstday.untitled')), t.faved && 'favoriet', t.reference && 'referentie', t.private && 'eigen ronde'].filter(Boolean).join(' · '));
-  const loss = [p.shorts && 'de ingekorte versie', p.comments && (p.comments === 1 ? '1 reactie' : `${p.comments} reacties`), uiText('uiAgenda.deBewerkingenEnAlleOngepubliceerde')].filter(Boolean).join(', ');
+  const kept = p.takes.map(t => [esc(t.name || uiText('firstday.untitled')), t.faved && uiText('takeReview.favourite'), t.reference && uiText('copy.reference'), t.private && uiText('sessionPage.ownRound')].filter(Boolean).join(' · '));
+  const loss = [p.shorts && uiText('sessionPage.shortVersion'), p.comments && tn('remark.replies', p.comments), uiText('uiAgenda.deBewerkingenEnAlleOngepubliceerde')].filter(Boolean).join(', ');
   const missing = p.unpublished === 1 ? ` ${uiText('uiAgenda.eenHoofdstukHeeftGeenTake')}`
-    : p.unpublished ? ` ${p.unpublished} ${uiText('uiAgenda.vanDe')} ${p.chapters} ${uiText('uiAgenda.hoofdstukkenHebbenGeenTakeVoor')}` : '';
+    : p.unpublished ? ` ${uiText('sessionPage.chaptersMissing', { n: p.unpublished, total: p.chapters })}` : '';
   const accepted = await modal({
     title: uiText('uiAgenda.heleOpnameVerwerken'), icon: 'warn', ok: uiText('uiAgenda.bronDefinitiefWissen'), cancel: uiText('firstsub.cancel'),
-    note: `<b>${esc(p.name || uiText('uiOpnames.heleOpname'))}</b> · ${bytes(p.bytes)}${p.shared ? ' · gedeeld met de band' : ' · eigen ronde'}<br><br>
+    note: `<b>${esc(p.name || uiText('uiOpnames.heleOpname'))}</b> · ${bytes(p.bytes)} · ${uiText(p.shared ? 'sessionPage.sharedWithBand' : 'sessionPage.ownRound')}<br><br>
       <b id="keptTakes">${uiText('uiAgenda.blijftBewaard')}</b><br><span role="list" aria-labelledby="keptTakes">${kept.map(name => `<span role="listitem">${name}</span>`).join('<br>')}</span><br>
-      De losse takes houden hun eigen audio, reacties, favorieten en referenties.<br><br>
+      ${uiText('sessionPage.takesKeep')}<br><br>
       <strong>${uiText('uiAgenda.gaatDefinitiefWeg')}</strong><br>${uiText('uiAgenda.deHeleBronopname')} ${loss}.${missing} ${uiText('uiAgenda.ookLuisterkopieenEnSporenVan')}<br><br>
-      Je kunt daarna geen knip meer aanpassen of opnieuw publiceren uit deze bron.`,
+      ${uiText('sessionPage.noMoreCuts')}`,
   });
   if (!accepted || !current()) return;
   const result = await api('POST', url, { token: p.token, confirm: true }, true);

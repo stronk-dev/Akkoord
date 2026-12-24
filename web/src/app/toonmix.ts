@@ -74,7 +74,7 @@ export function drawMixSheet(dialog: HTMLDialogElement, t: Session, sound: PlayR
       ${!t.setKey ? `<label class="small">${uiText('uiOpnames.tijdelijkVoorMijTonen')} <select data-steps>${range(12, key)}</select></label>` : ''}` : ''}
       ${sound.notes.length ? `<p class="small tmNote">${sound.notes.map(esc).join(' ')}</p>` : ''}
       ${t.alt ? `<p class="small tmAlt"><span>${esc(uiText(t.alt.id === 'file' ? 'tm.altNone' : 'tm.altHint'))}</span> <button type="button" class="sm" data-tm-alt="${esc(t.alt.id)}">${esc(t.alt.id === 'file' ? uiText('tm.altFile') : uiText('tm.altPlay', { name: t.alt.label }))}</button></p>` : ''}
-      ${t.match && (sound.follow != null || t.matching) ? `<button class="sm" data-match>${t.matching ? uiText('uiOpnames.mijnBladTerug') : `${uiText('uiOpnames.bladIn')} ` + esc(t.base || 'de originele toonhoogte') + ` ${uiText('uiOpnames.zolangDitSpeelt')}`}</button>` : ''}
+      ${t.match && (sound.follow != null || t.matching) ? `<button class="sm" data-match>${t.matching ? uiText('uiOpnames.mijnBladTerug') : `${uiText('uiOpnames.bladIn')} ` + esc(t.base || uiText('toonmix.originalPitch')) + ` ${uiText('uiOpnames.zolangDitSpeelt')}`}</button>` : ''}
     </section>
     ${t.audio ? `<section><h3>${uiText('uiOpnames.opnameKlinkt')}</h3>
     <output data-heard aria-live="polite"></output>

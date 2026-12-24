@@ -40,12 +40,12 @@ function instructions() {
   d.innerHTML = `<form method="dialog">
     <h2 id="installTitle">${icon('device')}${t('set.install')}</h2>
     <ol class="install-steps">${apple ? `
-      <li>${uiText('uiIk.openAkkoordIn')} <b>${uiText('uiIk.safari')}</b> en tik op <b>${uiText('uiIk.deel')}</b> (soms onder <b>${uiText('firstday.more')}</b>).</li>
+      <li>${uiText('install.safariShare', { browser: `<b>${uiText('uiIk.safari')}</b>`, share: `<b>${uiText('uiIk.deel')}</b>`, more: `<b>${uiText('firstday.more')}</b>` })}</li>
       <li>${uiText('uiIk.kies')} <b>${uiText('uiIk.zetOpBeginscherm')}</b>${uiText('uiIk.scrolZoNodigOmlaag')}</li>
       <li>${uiText('uiLiedjes.zet')} <b>${uiText('uiIk.openAlsWebapp')}</b> ${uiText('uiIk.aanAlsJeDieOptie')} <b>${uiText('uiIk.voegToe')}</b>.</li>` : `
-      <li>${uiText('uiIk.openAkkoordIn')} <b>${uiText('uiIk.chrome')}</b> en tik op <b>⋮</b> naast de adresbalk.</li>
+      <li>${uiText('install.chromeMenu', { browser: `<b>${uiText('uiIk.chrome')}</b>` })}</li>
       <li>${uiText('uiIk.kies')} <b>${uiText('uiIk.installerenEnSnelkoppelingMaken')}</b> of <b>${uiText('uiIk.toevoegenAanStartscherm')}</b>.</li>
-      <li>${uiText('uiIk.tikOp')} <b>${uiText('uiIk.installeren')}</b> en volg de stappen.</li>`}
+      <li>${uiText('install.chromeInstall', { button: `<b>${uiText('uiIk.installeren')}</b>` })}</li>`}
     </ol>
     ${app.me && full() ? `<p class="small">${uiText('uiIk.openAkkoordViaHetNieuwe')} <b>${uiText('uiIk.ikInstellingenWatErKomt')}</b>.</p>` : ''}
     <div class="dlga"><button class="pri">${uiText('uiIk.begrepen')}</button></div>

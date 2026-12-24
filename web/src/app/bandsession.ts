@@ -192,7 +192,7 @@ function openControl(anchor:HTMLElement){
     for(const l of sessions){
       const who=name(l.leader);
       if(l!==s)items.push({label:uiText('object.leads',{name:who})},{label:uiText('roomPlay.silent'),hint: uiText('copy.follow') + ' '+who,run:()=>join(l)});
-      if(d)items.push({label:uiText('songKey.use'),hint:`${uiText('uiBand.neemHetOverVan')} `+who+' bij '+describe(d),run:()=>void takeOver(l,d)});
+      if(d)items.push({label:uiText('songKey.use'),hint:uiText('bandSession.takeOverHint',{name:who,what:describe(d)}),run:()=>void takeOver(l,d)});
     }
     if(!sessions.some(x=>x.leader===app.me?.id))items.push(d?
       {label:uiText('uiBand.samenStarten'),hint:describe(d)+` ${uiText('uiBand.ledenEnInvallersKunnenVolgen')}`,run:()=>void send('start')}:

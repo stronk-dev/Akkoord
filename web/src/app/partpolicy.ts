@@ -118,11 +118,11 @@ export async function drawPartPolicy(box: HTMLElement,
     }
     const p = r.j;
     if (p.rev !== report.rev) return load(true);
-    const impact = (n: number, bytes: number, action: string, delta: string) =>
-      `<p><b>${recordings(n)}</b> ${action}${bytes ? ' · circa ' + size(bytes) + ' ' + delta + ' opslag nodig' : ''}</p>`;
+    const impact = (n: number, bytes: number, action: string, storage: string) =>
+      `<p><b>${recordings(n)}</b> ${action}${bytes ? ' · ' + uiText(storage, { size: size(bytes) }) : ''}</p>`;
     status.innerHTML = `<div data-impact>
-      ${p.defer ? impact(p.defer, p.defer_bytes, uiText('uiLiedjes.uitDeWachtrij'), 'minder') : ''}
-      ${p.resume ? impact(p.resume, p.resume_bytes, 'extra in de wachtrij', 'meer') : ''}
+      ${p.defer ? impact(p.defer, p.defer_bytes, uiText('uiLiedjes.uitDeWachtrij'), 'partPolicy.lessStorage') : ''}
+      ${p.resume ? impact(p.resume, p.resume_bytes, uiText('partPolicy.extraQueued'), 'partPolicy.moreStorage') : ''}
       ${!p.defer && !p.resume ? `<p>${uiText('copy.sameQueue')}</p>` : ''}
       ${p.unknown ? `<p class="small">${uiText('uiLiedjes.duurOnbekendVoor')} ${recordings(p.unknown)}${uiText('uiLiedjes.dieTellenNietMeeIn')}</p>` : ''}
       <p class="small">${uiText('uiLiedjes.bestaandeSporenBlijvenBewaardDeze')}</p>

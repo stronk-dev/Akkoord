@@ -9,7 +9,7 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // why others are not), Vragen, the Interesse answers, composing the
 // proposal and, once sent, the agreement card (afspraken.ts).
 import { $, api, esc, toast, mascot } from './core.ts';
-import { t } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, euro, eveningDay, cardState, type EveningCard, type CardLine } from './afspraken.ts';
@@ -171,8 +171,8 @@ async function act(path: string, body: object = {}, method = 'POST') {
 }
 
 function reason(c: Cand, r: Req) {
-  const fee = r.for_fun ? uiText('uiScene.voorDeLol') : `${euro(c.fee_low)}–${euro(c.fee_high)} p.p. ✓`;
-  return [KIND[r.kind] ?? r.kind, regions[c.region] ?? c.region, fee, c.own_pa ? `eigen PA tot ${c.own_pa}` : '', c.set_length, c.wider ? uiText('uiScene.speeltOokBuitenDeRegio') : ''].filter(Boolean).join(' · ');
+  const fee = r.for_fun ? uiText('uiScene.voorDeLol') : uiText('mediation.feePerPerson', { low: euro(c.fee_low), high: euro(c.fee_high) });
+  return [KIND[r.kind] ?? r.kind, regions[c.region] ?? c.region, fee, c.own_pa ? uiText('mediation.ownPaUpTo', { size: c.own_pa }) : '', c.set_length, c.wider ? uiText('uiScene.speeltOokBuitenDeRegio') : ''].filter(Boolean).join(' · ');
 }
 
 /** A phone number as a tel: link: digits and a leading + only in the href, the number as typed in the text. */
@@ -189,12 +189,12 @@ async function detail() {
   const closed = !!q.cancelled_at || q.state === 'afgewezen';
   // A phone number is a tel: link (one tap on a phone); everything else is text.
   const facts: [string, string, string?][] = [
-    [uiText('firstcard.when'), `${eveningDay(q.day)} · ${q.start}–${q.end}${q.recurring ? ' · terugkerend' : ''}`],
-    [uiText('tabsheet.where'), `${q.has_place ? q.place || 'eigen plek' : uiText('uiScene.nogGeenPlek')} · ${q.town} (${regions[q.region] ?? q.region}) · ${q.indoor ? 'binnen' : 'buiten'} · ${q.guests} gasten`],
-    [uiText('uiScene.isErAl'), q.present.map(p => PRESENT[p] ?? p).join(', ') || 'niets'],
-    [uiText('firstday.evening'), `${KIND[q.kind] ?? q.kind}${q.style ? ' · ' + q.style : ''} · ${q.bands} band${q.bands > 1 ? 's' : ''}`],
-    ['Budget', q.for_fun ? uiText('uiAgenda.voorDeLolEtenEn') : euro(q.budget) + ` ${uiText('uiScene.voorAlleMuziek')}`],
-    ['Wensen', q.wishes ? q.wishes.split('\n').join(' · ') : '–'],
+    [uiText('firstcard.when'), `${eveningDay(q.day)} · ${q.start}–${q.end}${q.recurring ? ` · ${uiText('mediation.recurring')}` : ''}`],
+    [uiText('tabsheet.where'), `${q.has_place ? q.place || uiText('mediation.ownPlace') : uiText('uiScene.nogGeenPlek')} · ${q.town} (${regions[q.region] ?? q.region}) · ${uiText(q.indoor ? 'mediation.indoor' : 'mediation.outdoor')} · ${tn('mediation.guests', q.guests)}`],
+    [uiText('uiScene.isErAl'), q.present.map(p => PRESENT[p] ?? p).join(', ') || uiText('mediation.nothing')],
+    [uiText('firstday.evening'), `${KIND[q.kind] ?? q.kind}${q.style ? ' · ' + q.style : ''} · ${tn('mediation.bands', q.bands)}`],
+    [uiText('mediation.budget'), q.for_fun ? uiText('uiAgenda.voorDeLolEtenEn') : euro(q.budget) + ` ${uiText('uiScene.voorAlleMuziek')}`],
+    [uiText('mediation.wishes'), q.wishes ? q.wishes.split('\n').join(' · ') : '–'],
     [uiText('booking.organiser'), q.purged_at ? uiText('uiScene.verlopenNaamTelefoonEnWensen') : q.deleted_at ? uiText('uiScene.verwijderdDoorDeOrganisatorNaam') : `${q.name}${q.org ? ' (' + q.org + ')' : ''} · ${q.phone}${q.email ? ` · ${q.email}` : ''}${q.via ? ' · via ' + q.via : ''}${q.same_client > 1 ? ` · ${q.same_client} ${uiText('uiScene.aanvragenVanDitNetwerkIn')}` : ''}`,
       q.purged_at || q.deleted_at ? undefined : `${esc(q.name)}${q.org ? ' (' + esc(q.org) + ')' : ''} · ${telLink(q.phone, 'medOrgTel')}${q.email ? ` · ${esc(q.email)}` : ''}${q.via ? ' · via ' + esc(q.via) : ''}${q.same_client > 1 ? ` · ${q.same_client} ${esc(uiText('uiScene.aanvragenVanDitNetwerkIn'))}` : ''}`],
   ];
@@ -204,7 +204,7 @@ async function detail() {
   const asks = v.asks, interest = asks.filter(a => a.answer === 'interesse');
   const askedLeft = v.ask_max - q.asked;
   const cands = closed ? '' : v.candidates.map(x => `<div class="medband"><label><input type="checkbox" data-pick="${x.band}"${sel.has(x.band) ? ' checked' : ''}${q.state === 'nieuw' ? ' disabled' : ''}> ${esc(x.name)}</label>
-      <span class="small">${esc(reason(x, q))}</span></div>`).join('') || `<p class="small">${uiText('uiScene.geenBoekbareBandIn')} ${esc(regions[q.region] ?? q.region)} is vrij op ${esc(eveningDay(q.day))}${uiText('uiScene.belDeOrganisatorRuimereRegio')}</p>`;
+      <span class="small">${esc(reason(x, q))}</span></div>`).join('') || `<p class="small">${esc(uiText('mediation.noBandFree', { region: regions[q.region] ?? q.region, day: eveningDay(q.day) }))}</p>`;
   const askRows = asks.map(a => `<div class="medband" data-ask="${a.band}"><b>${esc(a.name)}</b>
       <span class="small">${a.answer === 'interesse' ? `<span class="int">${uiText('uiScene.interesse')}</span>${a.availability ? ` · <span class="medFree">${t('mediation.free', { count: a.availability.yes, total: a.availability.total })}</span>` : ''}${a.note ? ' · “' + esc(a.note) + '”' : ''}` : `${uiText('uiScene.gevraagdWachtTot')} ` + esc(new Date(a.deadline * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }))}
       ${a.role === 'gekozen' ? ` ${uiText('uiScene.inHetVoorstel2')}` : a.role === 'reserve' ? (a.again ? ` ${uiText('uiScene.reservelijstNogSteedsVrijGevraagd')}` : ' · reservelijst') : ''} · ${euro(a.fee_low)}–${euro(a.fee_high)} p.p.</span>

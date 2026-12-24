@@ -1035,7 +1035,7 @@ async function toSong(id: number) {
   if (!pick || !pick.id) return;
   if (r.take) {
     const g = await api<{ rev: number; chapter: { start: number; end: number }; error?: string; uploader?: string }>('GET', `/api/recordings/${id}/recut`, undefined, true);
-    if (!g.ok) { toast(g.status === 403 ? `${uiText('uiOpnames.alleen')} ${g.j?.uploader || 'wie hem opnam'} ${uiText('uiOpnames.kanDezeTakeBijEen')}` : uiText('uiOpnames.datLuktNuNiet'), 5000); return }
+    if (!g.ok) { toast(g.status === 403 ? `${uiText('uiOpnames.alleen')} ${g.j?.uploader || uiText('knip.whoRecorded')} ${uiText('uiOpnames.kanDezeTakeBijEen')}` : uiText('uiOpnames.datLuktNuNiet'), 5000); return }
     const p = await api('POST', `/api/recordings/${id}/recut`, { rev: g.j.rev, start: g.j.chapter.start, end: g.j.chapter.end, song: pick.id });
     if (!p.ok) { toast(p.status === 409 ? uiText('uiOpnames.deOpnameIsIntussenGewijzigd2') : uiText('firstsub.failed')); return }
   } else {
@@ -2551,7 +2551,7 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
   });
   const rest = l.filter(r => !(r.take && r.batch) && !whole.includes(r));
   el.innerHTML = `<h3>${icon('wave')} ${uiText('rail.opnames')}</h3>
-    ${wholeRows.join('')}${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `${uiText('uiOpnames.gedeeldDoor')} ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
+    ${wholeRows.join('')}${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? uiText('sessionPage.ownRound') : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `${uiText('uiOpnames.gedeeldDoor')} ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
     ${page ? '' : `<a class="rday add" href="/opnames?dag=${day}" data-tip="${uiAttribute('uiOpnames.toevoegenInOpnamesMetDeze')}">${icon('upload')} ${uiText('firstbook.add')}</a>`}`;
   return new Set(l.flatMap(r => r.take && r.song ? [r.song] : []));
 }
