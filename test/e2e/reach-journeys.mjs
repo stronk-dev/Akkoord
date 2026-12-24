@@ -1264,6 +1264,25 @@ export const JOURNEYS = c => {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → select the word → Opmerking', act: true,
       steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), selword('boot'), tap('#rmSel [data-rs=remark]')], goal: '#rmPop:not([hidden]) form[data-rp-form=new] input',
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [selword('boot'), tap('#rmSel [data-rs=remark]')] } }),
+    // G25 B6 (leader 23 Dec: "text is backbone ... we moeten iets nieuws bedenken voor text versie"):
+    // Noor edits a line someone asked about; in Bewerken the same pen mark sits at the word in the
+    // text, and its written line opens the same popover there, without leaving the editor.
+    J('leider-opmerking-in-tekst', 'leider', 'weekly', 'desk', 'Read the remark at the line I am editing, in the text', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → Bewerken → the written line beside the word', act: true,
+      prep: async p => {
+        await p.go('/liedjes');
+        await c.sheetShown(p);
+        // A bandmate's open remark on "vaart" of Waterpoort, on the song's current revision (once).
+        await p.ev(`const s=await (await fetch('/api/songs/${c.ids.waterpoort}')).json();
+          const l=(await (await fetch('/api/songs/${c.ids.waterpoort}/comments')).json()).items||[];
+          if(l.some(r=>r.body==='Hier langer aanhouden?'&&r.state==='open'))return;
+          const rows=s.body.split('\\n'),row=rows.findIndex(x=>x.includes('vaart')),col=row<0?-1:rows[row].indexOf('vaart');
+          if(row<0)return;
+          await fetch('/api/songs/${c.ids.waterpoort}/comments',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},
+            body:JSON.stringify({text:'Hier langer aanhouden?',anchor:{kind:'text',rev:s.rev,row,col,row2:row,col2:col+5}})})`);
+      },
+      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), editText(), tap('#textPane .edwrap .ak-rmn')], goal: { t: 'Hier langer aanhouden', sel: '#rmPop:not([hidden]) .rp-body' },
+      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [editText(), tap('#textPane .edwrap .ak-rmn')] } }),
     // After finding the song, the member opens Meespelen and chooses the external source. Opening a chart cannot consent to playback.
     J('lid-luister-youtube-telefoon', 'lid', 'weekly', 'phone', 'Choose the YouTube source from the open song', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Luisteren → YouTube', act: true,
