@@ -1,0 +1,48 @@
+Title: Zomeravond
+Artist: De Testband
+Key: G
+Tempo: 112
+Time: 4/4
+Order: Intro, Couplet, Refrein, Couplet, Refrein, Brug, Refrein, Slot
+
+[Intro] x2
+| G . . . | C . HIT . |
+
+[Couplet]
+>> alleen hi-hat
+G              C
+Langs de dijk fietst iemand naar huis
+Em             D
+de lucht kleurt oranje boven het dak
+G              C
+een hond blaft twee keer bij de sluis
+Em             D
+en verder blijft alles stil en zacht
+Drums: groove
+HH|x-x-x-x-|x-x-x-x-|
+SD|----o---|----o---|
+BD|o-------|o-o-----|
+
+[Refrein]
+| G | D | Em | C PUSH |
+Blijf nog even hier
+| G | D | C | C STOP |
+de avond is nog jong
+> volle band, crash op de 1
+
+[Brug] rustig
+Am             C
+Niemand die het merkt
+Am             D
+niemand die het weet
+e|-----3-----|
+B|---1---1---|
+G|-0-------0-|
+D|-----------|
+A|-----------|
+E|-----------|
+
+[Slot]
+G              C
+Langs de dijk en dan naar huis
+| G | D | G | FERMATE |

@@ -1088,6 +1088,10 @@ export const JOURNEYS = c => {
       steps:[...songs,T('Waterpoort',{sel:'[data-k]'}),tap('#sStage')].map(step=>({...step,pre:true})),
       trigger:{kind:'on stage',path:`/liedjes/${c.ids.waterpoort}`,steps:[tap('#sStage',{pre:true})]},
       goal:see('STOP',{sel:'#stage .ak-rhythm[data-rhythm="STOP"]'}) }),
+    // W78: Finn plays drums; Blad lezen Automatisch gives him Vorm, the road map, on first opening a song.
+    J('drummer-vorm', 'moderator', 'weekly', 'phone', 'A drummer opens a song and reads its road map (Vorm), not the whole text', { moment: 'glance', hands: 'one', eyes: 'chart', noise: 'rehearsal', momentBudget: 2, home: 'Liedjes → the song (Blad lezen Automatisch: Vorm)',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: { t: 'Vorm · aftellen', sel: '#pages .ak-s' },
+      trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [T('Zomerregen', { sel: '[data-k]' })] } }),
     J('drummer-click', 'moderator', 'weekly', 'phone', 'Follow the main beats and grouped accents on Podium with both hands occupied', { moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Meespelen → Klik instellen → Podium',
       noPath:'needs a running audio clock and a grouped 7/8 song, covered by tempo.mjs at 390 and 1024 with zero actions while playing' }),
     J('drummer-play', 'moderator', 'weekly', 'phone', 'A drummer plays a song from the list on the stage', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song row menu → Spelen → Op het podium (song page: Podium)', act: true,

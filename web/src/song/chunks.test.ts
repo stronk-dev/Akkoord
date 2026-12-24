@@ -8,6 +8,7 @@ import { headRows } from './layout.ts';
 import { stageFit } from './stage.ts';
 import { units, cut, chordsIn, breaks, screens, screenAt, fitScreen, head, floorOf, encode, decode, screenOfSize, type Env, type Screen } from './chunks.ts';
 import { planHead } from './strip.ts';
+import { sheetReading, samenReading } from './reading.ts';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/chunks');
 const S: Record<string, Screen> = {
@@ -141,4 +142,24 @@ test('chunks: a song without lines is one empty screen', () => {
   assert.deepEqual(chunks, []);
   assert.deepEqual(screens(e, S.tab, chunks), [[0, 0]]);
   assert.equal(typeof fitScreen(e, S.tab, [], true).ok, 'boolean');
+});
+
+test('Samen: a shortened reading on the leader cuts the band\'s chunks; it only changes what a screen shows (W87)', () => {
+  const scr = SETS.jam.map(k => S[k]);
+  for (const f of songs()) {
+    const band = env(f), { chunks } = breaks(band, scr);
+    for (const mode of ['lyrics', 'vorm'] as const) {
+      const r = sheetReading(mode, undefined, 'C', 0, 0), samen = samenReading(r, band.secs);
+      const lead = { ...band, ...samen };
+      assert.equal(encode(breaks(lead, scr).chunks), encode(chunks), `${f}: ${mode} cuts the band's chunks`);
+      for (const s of scr) assert.deepEqual(screens(lead, s, chunks), screens(band, s, chunks), `${f}: ${mode} groups the band's screens on ${s.w}`);
+      // What the reader sees is still shortened.
+      const shown = samen.show!(cut(band.secs, band.us, 0, band.us.length).sections);
+      if (mode === 'lyrics') assert.ok(shown.every(x => x.lines.every(l => l.kind !== 'pair' && l.kind !== 'tab')), `${f}: Alleen tekst shows no chords over words`);
+    }
+  }
+  // The reader's own parts still shape the band's sheet (rows stay the band's, lanes are theirs).
+  const band = env('zomerregen.txt'), parts = (x: typeof band.secs) => x;
+  assert.ok(samenReading(undefined, band.secs, parts).project);
+  assert.equal(samenReading(undefined, band.secs).project, undefined);
 });
