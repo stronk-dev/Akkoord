@@ -92,11 +92,17 @@ func (s *Store) Catchup(ctx context.Context, m Member, receipt string) (out Catc
 		if err := out.songChanges(ctx, tx, m, s.nowTime().Format("2006-01-02")); err != nil {
 			return err
 		}
+		said := map[int64]bool{}
 		for _, it := range remarks {
 			if it.At > out.Since {
 				since = append(since, it)
+				if it.Thread > 0 {
+					said[it.Thread] = true
+				}
 			}
 		}
+		// A new topic that a listed remark opened is that remark: one row, under the remarks.
+		out.Items = slices.DeleteFunc(out.Items, func(it BandChange) bool { return it.Kind == "topic" && said[it.Thread] })
 		out.Items = append(out.Items, since...)
 		if len(out.Items) > 0 {
 			digest := sha256.New()

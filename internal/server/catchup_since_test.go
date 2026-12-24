@@ -91,6 +91,11 @@ func TestCatchupSinceLastTime(t *testing.T) {
 	if r := of(k, "remark"); len(r) != 1 || r[0].Song != zout || r[0].Label != "Drums" || r[0].Title != "Stop na het refrein" || r[0].By != "Lars" || r[0].Message != rm.ID {
 		t.Fatalf("Kees: the open remark for his part: %+v", r)
 	}
+	for _, it := range of(k, "topic") {
+		if it.Thread == of(k, "remark")[0].Thread {
+			t.Fatalf("the topic the remark opened is listed twice: %+v", it)
+		}
+	}
 	if r := of(get(jeroen), "remark"); len(r) != 0 {
 		t.Fatalf("Jeroen plays no drums: %+v", r)
 	}
