@@ -207,13 +207,16 @@ try {
   // top-right speaker runs over the play button, the seek bar and Bekijken op YouTube. At 540×304 it clears them.
   const ytFit = `const f=document.querySelector('#dkMedia iframe.pl-yt'),r=f.getBoundingClientRect();
     const moved=[];for(let e=f;e;e=e.parentElement){const c=getComputedStyle(e);if(c.transform!=='none'||c.scale!=='none'||c.rotate!=='none'||(c.zoom&&c.zoom!=='1'))moved.push(e.id||e.className)}
-    const pts=[[.9,.08],[.95,.04],[.1,.95],[.5,.8],[.9,.95],[.5,.5]],hit=pts.filter(([x,y])=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)===f).length;
-    return {w:Math.round(r.width),h:Math.round(r.height),moved,hit,of:pts.length,inView:r.top>=-1&&r.bottom<=innerHeight+1&&r.left>=-1&&r.right<=innerWidth+1}`;
+    const at=([x,y])=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)===f;
+    const top=[[.9,.08],[.95,.04],[.5,.5],[.5,.8],[.1,.72],[.9,.72]],low=[[.1,.95],[.9,.95]];
+    return {w:Math.round(r.width),h:Math.round(r.height),moved,hit:top.filter(at).length,of:top.length,low:low.filter(at).length,inView:r.top>=-1&&r.bottom<=innerHeight+1&&r.left>=-1&&r.right<=innerWidth+1}`;
   for (const [w, h] of [[1366, 860], [1024, 768]]) {
     await A.size(w, h); await sleep(300);
     const fit = await A.ev(ytFit);
     check(fit.w >= 540 && fit.h >= 304 && Math.abs(fit.w / fit.h - 16 / 9) < 0.05, `${w}: the docked video is at least 540×304 (16:9), out of YouTube's small mode`, fit);
-    check(!fit.moved.length && fit.hit === fit.of && fit.inView, `${w}: nothing scales the frame or covers its speaker, seek bar and controls`, fit);
+    check(!fit.moved.length && fit.hit === fit.of && fit.inView, `${w}: nothing scales the frame or covers its speaker, play button, time, seek bar and full screen`, fit);
+    // At 768 px high the dock (48dvh) shows the frame down to its seek bar; YouTube's link-and-logo row needs a short scroll (W65, open choice).
+    if (h >= 860) check(fit.low === 2, `${w}×${h}: the whole frame is in the dock, its bottom row too`, fit);
   }
   await A.size(1366, 860);
   check(await A.ev(`return document.querySelector('#dkMedia iframe.pl-yt').referrerPolicy==='strict-origin-when-cross-origin'`), 'the embed sends the origin as referrer (else YouTube error 153)');
@@ -228,7 +231,7 @@ try {
     await A.click('#recNow [data-n=full]');
     check(await A.until(`return !!document.querySelector('#playerFull[open] #dkMedia iframe')&&firstFrame===dkMedia.querySelector('iframe').contentWindow`),'full-screen keeps the original provider window');
     const ff = await A.ev(ytFit);
-    check(ff.w >= 540 && ff.h >= 304 && !ff.moved.length && ff.hit === ff.of, '1024: full screen gives the video at least 540×304, uncovered', ff);
+    check(ff.w >= 540 && ff.h >= 304 && !ff.moved.length && ff.hit === ff.of && ff.low === 2, '1024: full screen gives the video at least 540×304, uncovered', ff);
     await A.size(1366, 860);
     await A.click('#playerFull [data-exit]');
     check(await A.ev(`return firstFrame===dkMedia.querySelector('iframe').contentWindow&&window.__yt.players.length===1`),'leaving full-screen does not recreate the provider');

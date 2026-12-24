@@ -313,13 +313,16 @@ export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, labe
     // from the API's state (getVolume/isMuted, kept current by the frame; nothing is sent), a
     // change there becomes the listening volume, so the dock's control shows it and the next
     // video starts there instead of undoing it. Only a change in what YouTube reports counts
-    // (a player that ignores setVolume, as on iOS, never resets the listening volume), and not
-    // while our own push is on its way to the frame (a moment; the grace ends once it arrives).
-    let sent = { volume: -1, mute: false }, grace = 0, readT = 0, seen: { v: number; m: boolean } | null = null;
+    // (a player that ignores setVolume, as on iOS, never resets the listening volume), not
+    // while our own push is on its way to the frame (a moment; the grace ends once it arrives),
+    // and what came from YouTube is never pushed back to it.
+    let sent = { volume: -1, mute: false }, grace = 0, readT = 0, seen: { v: number; m: boolean } | null = null, adopting = false;
     const vol = () => {
       try {
         const y = youtubeVol(listenVol(), listenMuted());
-        sent = y; grace = performance.now() + 1500;
+        sent = y;
+        if (adopting) return; // the change came from YouTube: never pushed back while the member drags there
+        grace = performance.now() + 1500;
         p.setVolume?.(y.volume); if (y.mute) p.mute?.(); else p.unMute?.();
       } catch { /* gone */ }
     };
@@ -332,9 +335,9 @@ export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, labe
         if (now.v === sent.volume && now.m === sent.mute) { grace = 0; return }
         if (!was || (was.v === now.v && was.m === now.m) || performance.now() < grace) return;
         const own = youtubeOwn(now.v, now.m, listenVol());
-        sent = youtubeVol(own.volume, own.mute);
-        if (own.volume !== listenVol()) setListenVol(own.volume);
-        setListenMuted(own.mute);
+        adopting = true;
+        try { if (own.volume !== listenVol()) setListenVol(own.volume); setListenMuted(own.mute) } finally { adopting = false }
+        sent = { volume: now.v, mute: now.m };
       } catch { /* gone */ }
     };
     vol();
