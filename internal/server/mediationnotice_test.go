@@ -57,6 +57,9 @@ func TestMediationTellsPeople(t *testing.T) {
 	// An invaller of the Kraaien: reads asks, never asked to answer them.
 	inv := joined(t, w.srv, st, w.ws["De Kraaien"], "Iris")
 	st.DB.Exec(`UPDATE members SET tier = 'invaller' WHERE display_name = 'Iris'`)
+	// A coach of the Kraaien: never asked (S93), so the asks are nothing for them to do.
+	coach := joined(t, w.srv, st, w.ws["De Kraaien"], "Dirk")
+	st.DB.Exec(`UPDATE members SET tier = 'invaller', coach = 1 WHERE display_name = 'Dirk'`)
 
 	// 1. A new request reaches every mediator's bell, without the organiser's name or phone.
 	code, out := w.organiser(nil)
@@ -107,6 +110,25 @@ func TestMediationTellsPeople(t *testing.T) {
 	}
 	if n := bandBemiddeling(t, w.uil); len(n) != 0 {
 		t.Fatalf("an unasked band got a notice: %+v", n)
+	}
+
+	// Vandaag: the invaller reads the ask under Te doen; the coach sees no row.
+	asks := func(c *client) int {
+		var s startOut
+		want(t, c.do("GET", "/api/me/start", nil, &s), 200)
+		n := 0
+		for _, td := range s.Todo {
+			if td.Kind == "ask" {
+				n++
+			}
+		}
+		return n
+	}
+	if n := asks(inv); n != 1 {
+		t.Fatalf("invaller's Vandaag asks: %d, want 1", n)
+	}
+	if n := asks(coach); n != 0 {
+		t.Fatalf("coach's Vandaag lists %d mediation asks, want none", n)
 	}
 
 	// 3. The mediator's ask row carries the Boekbaar contact and phone; the band's view does not.
