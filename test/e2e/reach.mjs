@@ -356,9 +356,16 @@ async function runStep(p, s, vp) {
       const label = await inPage(p, `const a=document.querySelector('nav.rail [data-nav=${s.name}]');return a&&!a.hidden?[...a.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim():null`);
       const more = await inPage(p, `const b=document.getElementById('railMore');return b&&shown(b)?desc(b):null`);
       if (!label || !more) { rec.error = `no ${s.name} in the navigation`; return rec }
-      await inPage(p, `document.getElementById('railMore').click()`);
+      // A step before may have started a reload (a band switch does): the marker tells a sheet that went with the
+      // old page from a sheet that never had the item, and only then is Meer opened again on the new page.
+      await inPage(p, `window.__reachMeer=1;document.getElementById('railMore').click()`);
       const spec = { t: '(^|\\s)' + label + '(\\s|$)', in: '.pop', sel: '[role=menuitem],button' };
-      const item = await locate(p, spec, STEP_WAIT); // the sheet can take seconds to draw on a busy runner (2.5 s missed it twice in integ-95)
+      let item = await locate(p, spec, STEP_WAIT);
+      if (!item && !await inPage(p, `return !!window.__reachMeer`).catch(() => true)) {
+        await p.until(`return document.body.dataset.ready==='1'&&!!document.getElementById('railMore')`, STEP_WAIT);
+        await inPage(p, `window.__reachMeer=1;document.getElementById('railMore').click()`);
+        item = await locate(p, spec, STEP_WAIT);
+      }
       if (!item) { rec.error = `${label} not in Meer`; return rec }
       await act(p, spec, 'click');
       Object.assign(rec, { target: 'Meer → ' + label, inView: more.inView && item.inView, where: 'menu', taps: 2, ok: true });

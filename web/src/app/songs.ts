@@ -802,6 +802,7 @@ function renderScreen(v: View) {
     w.style.cssText = `width:${Math.floor(width * s)}px;height:${Math.floor(frame.height * s)}px`;
     p.style.transform = `scale(${s})`;
     p.style.setProperty('--ak-px', strokeFloor(s));
+    p.style.setProperty('--ak-s', String(s)); // a 44 px target inside the scaled page stays 44 px on screen (W88)
     w.append(p);
     return w;
   }));
@@ -875,6 +876,7 @@ function render() {
     w.style.cssText = `width:${Math.floor(pageW * s)}px;height:${Math.floor(pageH * s)}px`;
     (p as HTMLElement).style.transform = `scale(${s})`;
     (p as HTMLElement).style.setProperty('--ak-px', strokeFloor(s));
+    (p as HTMLElement).style.setProperty('--ak-s', String(s)); // a 44 px target inside the scaled page stays 44 px on screen (W88)
     w.append(p);
     return w;
   }));

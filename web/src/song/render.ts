@@ -349,7 +349,7 @@ export const PAGE_CSS = `
    grows and the first line below stays clear (W88). */
 .ak-showparts{position:relative;max-width:60%;vertical-align:text-top;box-sizing:border-box;font-size:.75em;color:var(--accent-text);background:var(--bg);border:1px solid var(--line);border-radius:1em;padding:0 .6em;margin:0;height:1.35em;min-height:0;line-height:calc(1.35em - 2px)}
 .ak-showparts>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ak-showparts::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%);z-index:1}
+.ak-showparts::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,calc(44px / var(--ak-s,1)));height:max(100%,calc(44px / var(--ak-s,1)));transform:translate(-50%,-50%);z-index:1}
 /* The head clips its text sideways only, so the hit area reaches above and below its row; the controls around it stay on top. */
 .ak-b>.ak-sh:has(.ak-showparts){overflow-x:clip;overflow-y:visible}
 .ak-page:has(.ak-showparts) :is(.ak-patchadd,.ak-kc,.ak-c[data-c],.ak-dg){position:relative;z-index:2}

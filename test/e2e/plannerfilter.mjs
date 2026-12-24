@@ -119,8 +119,10 @@ try {
   await A.click(cell(5, 'middag')); await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine==='niet'`);
   await A.click(cell(5, 'middag'));
   check(await A.until(`return document.querySelector(${JSON.stringify(cell(5, 'middag'))})?.dataset.mine===''`), '1440: the round ends empty again (kan, misschien, kan niet, open)');
-  await sleep(600);
-  check(await mine() === was, '1440: back to no answer on the server', { was, now: await mine() });
+  // The taps' saves go out one after another (planner putChain): wait for the last to land, not a fixed pause.
+  let end5 = await mine();
+  for (const t0 = Date.now(); end5 !== was && Date.now() - t0 < 15000; end5 = await mine()) await sleep(300);
+  check(end5 === was, '1440: back to no answer on the server', { was, now: end5 });
   // The date opens the day.
   const d5 = await box(A, `.pday[data-day="${D(5)}"] .dnn`);
   await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: d5.cx, y: d5.cy, button: 'left', buttons: 1, clickCount: 1 });
