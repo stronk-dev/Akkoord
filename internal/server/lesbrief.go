@@ -1258,6 +1258,10 @@ func chartPartHTML(pt pubText, sheet string, p *briefPart) string {
 		}
 		bars, rep, ok := chordBars(t)
 		if !ok {
+			if p != nil && p.Lyrics && !strings.Contains(t, "|") { // a sung line on a ticked personal link
+				sb.WriteString(`<div class="ly">` + e(t) + `</div>`)
+				continue
+			}
 			sb.WriteString(`<div class="ln">` + e(l) + `</div>`)
 			continue
 		}

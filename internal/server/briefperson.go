@@ -273,11 +273,11 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 		sv.Grips, sv.Moved = nil, false
 		ps := personalSong{Song: x.Item.Song, lessonSongView: sv, Join: x.Join, Medley: x.Item.Medley}
 		reading := v.Reading
-		ps.Part = briefPart{Roles: v.Roles}
+		ps.Part = briefPart{Roles: v.Roles, Lyrics: b.Lyrics}
 		if perSong {
 			own := songParts[[2]int64{x.Item.Song, x.Item.Version}]
 			ps.Roles, ps.Out = own.Labels, len(own.Labels) == 0
-			ps.Part = briefPart{Roles: own.Words, Out: ps.Out}
+			ps.Part = briefPart{Roles: own.Words, Out: ps.Out, Lyrics: b.Lyrics}
 			reading = readingFor(own.Words)
 			v.Reading.Ask = v.Reading.Ask || reading.Ask
 			for _, r := range own.Labels {
@@ -353,7 +353,7 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .ref{margin:8px 0 0}.ref audio{display:block;width:100%;margin-top:4px}
 .form{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:4px 0 10px}.form li{border:1px solid #d8d2ca;border-radius:999px;padding:3px 10px;font-weight:650;white-space:nowrap}
 .form li.mine{background:#141210;border-color:#141210;color:#fff}.form .n,.form .x{font-weight:500;color:#6b645c}.form li.mine .n,.form li.mine .x{color:#e9e4dd}
-.songpart{margin:0 0 6px;font-size:15px}.songpart.out{color:#6b645c;font-style:italic}.cue{margin:4px 0 2px;font-size:13px;font-style:italic;color:#6b645c}
+.songpart{margin:0 0 6px;font-size:15px}.songpart.sitout{color:#6b645c;font-style:italic}.cue{margin:4px 0 2px;font-size:13px;font-style:italic;color:#6b645c}.ly{margin:2px 0 6px;font-size:16px;line-height:1.45;overflow-wrap:anywhere}
 .lane{margin:4px 0;border-left:2px solid #d8d2ca;padding-left:8px}.lane.mine{border-left-color:#141210}
 .lane summary{display:flex;align-items:center;gap:4px;min-height:44px;font-size:13px;font-weight:700;color:#6b645c;list-style:none}.lane summary::-webkit-details-marker{display:none}
 .lane summary::before{content:"";width:0;height:0;border:5px solid transparent;border-left:6px solid currentColor;border-right:0;margin-right:6px;transition:transform .15s}.lane[open]>summary::before{transform:rotate(90deg)}.lane.mine summary{color:#141210}.lane summary span{font-weight:500}
@@ -531,7 +531,7 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			}
 			switch { // W86: their part in this song, when it is not the same in every song
 			case x.Out:
-				sb.WriteString(`<p class="songpart out">` + e(t.T("pub.g.sitOut")) + `</p>`)
+				sb.WriteString(`<p class="songpart sitout">` + e(t.T("pub.g.sitOut")) + `</p>`)
 			case v.Varies:
 				sb.WriteString(`<p class="songpart">` + e(t.T("pub.g.yourPart")) + ` <b>` + e(strings.Join(t.roleNames(x.Roles), ", ")) + `</b></p>`)
 			}
