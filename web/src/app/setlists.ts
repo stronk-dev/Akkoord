@@ -1,4 +1,3 @@
-import { WIDE } from './widths.ts';
 import { t as msg, tn, locale } from './i18n.ts';
 import { bandReadonly, bandWritable, gated } from './bandgate.ts';
 import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared, spotifyStatus, playGranted } from './spotify.ts';
@@ -612,7 +611,7 @@ function fitCurve() {
 }
 function nextPreview() {
   const next = nextDated(sets.map(s => ({ s, date: whenOfSet(s, today()).day })), today())?.s;
-  if (!next || !app.me || !matchMedia(WIDE).matches) return '';
+  if (!next || !app.me || !matchMedia('(min-width:1100px)').matches) return '';
   const items = curveItems(next, true);
   const c = curveLayout(items, Math.max($('lMain').clientWidth, 56 * items.length + 20));
   const jump = biggestChange(items);

@@ -1,4 +1,3 @@
-import { DESK } from './widths.ts';
 import { lastAttachText } from './convattach.ts';
 import { bandReadonly } from './bandgate.ts';
 import { serverProblem } from './serverproblem.ts';
@@ -13,6 +12,7 @@ import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
 import { pendingShare } from './spaceshare.ts';
 import { guide } from './guide.ts';
+import { noticePath } from './destinations.ts';
 import { batch } from './batch.ts';
 // The Overleg area (/overleg): the band's channels, the subject threads and
 // proposals (overleg.ts), shared spaces with other bands, and the notice list
@@ -63,7 +63,7 @@ interface Profile { use_profile?: boolean; band: number; name: string; listed: b
   names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { path?: string; crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; new_day?: string; subject_id?: number; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; seat?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
+export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; new_day?: string; subject_id?: number; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; seat?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -225,7 +225,7 @@ export async function showTalk() {
     // Overleg always lands on the Inbox (U99c), at every width and for any
     // number of unread messages: "who wrote to me?" has one answer. On a phone
     // /overleg/kanalen (the back button) stays the channel list itself.
-    const desk = matchMedia(DESK).matches;
+    const desk = matchMedia('(min-width:701px)').matches;
     if (desk || here() !== '/overleg/kanalen') { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
   }
   v.classList.toggle('open', route.kind !== 'home');
@@ -935,7 +935,7 @@ async function submit(e: SubmitEvent) {
 let notices: Notice[] = [];
 
 /** A personal brief's answer (E14): the name typed on the link and the gig. */
-const briefAnswer = (n: { what?: string; subject?: string; day?: string; event_kind?: string }) => esc(uiText(n.event_kind === 'repetitie' ? (n.what === 'playing' ? 'pbrief.noticePlayingReh' : 'pbrief.noticeNotPlayingReh') : n.what === 'playing' ? 'pbrief.noticePlaying' : 'pbrief.noticeNotPlaying', {
+const briefAnswer = (n: { what?: string; subject?: string; day?: string }) => esc(uiText(n.what === 'playing' ? 'pbrief.noticePlaying' : 'pbrief.noticeNotPlaying', {
   name: n.subject ?? '', day: n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '' }));
 /** A gig's set changed, told to its invallers (S87): the day and who, never a title. */
 const setChanged = (n: { day?: string; by?: string }) => `<b>${esc(uiText('pbrief.noticeSet', {
@@ -1098,9 +1098,6 @@ NOTICE_TEXT['lesinbox'] = n => n.what === 'full' ? `<b>${esc(uiText('lbinbox.not
   : `<b>${esc(n.subject ? uiText('lbinbox.noticeFrom', { name: n.subject }) : uiText('lbinbox.notice'))}</b> ${esc(uiText('lbinbox.noticeHint'))}`;
 // Photos of the night on the band page (mediapublic.ts): bell only.
 const fotoDay = (n: Notice) => n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-// New takes of a night (W31, store/notices.go noticeTakes): bell only, never pushed or mailed. n.count: the
-// night's takes not heard yet.
-NOTICE_TEXT['take'] = n => `<b>${esc(uiText('takeNotice.shared', { by: n.by || uiText('pubphotos.aMember') }))}</b> ${esc([n.rec_name, n.count ? tn('takeNotice.unheard', n.count) : '', n.day ? fotoDay(n) : ''].filter(Boolean).join(' · '))}`;
 NOTICE_TEXT['fotos'] = n => ({
   pub: `<b>${esc(tn('pubphotos.nPub', n.count ?? 1, { by: n.by || uiText('pubphotos.aMember'), date: fotoDay(n) }))}</b> ${uiText('pubphotos.nPubHint')}`,
   weg: `<b>${esc(uiText('pubphotos.nDown', { by: n.by || uiText('pubphotos.aMember'), date: fotoDay(n) }))}</b>`,
@@ -1108,7 +1105,7 @@ NOTICE_TEXT['fotos'] = n => ({
   nee: `<b>${esc(uiText('pubphotos.nNo', { name: n.subject ?? '', date: fotoDay(n) }))}</b>`,
   req: `<b>${esc(uiText('pubphotos.nReq', { date: fotoDay(n) }))}</b> ${uiText(n.state ? 'pubphotos.nReqDone' : 'pubphotos.nReqHint')}`,
 } as Record<string, string>)[n.what ?? ''] ?? uiText('uiOverleg.melding');
-const NOTICE_ICON: Record<string, string> = { bemiddeling: 'calendar', 'scene-bemiddeling': 'calendar', 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-problem': 'reply', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', lid: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user', lesinbox: 'mic', take: 'listen' };
+const NOTICE_ICON: Record<string, string> = { bemiddeling: 'calendar', 'scene-bemiddeling': 'calendar', 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-problem': 'reply', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', lid: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user', lesinbox: 'mic' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -1128,9 +1125,7 @@ export async function visitNotice(n: Notice) {
   await api('POST', '/api/notices/seen', { ids: [n.id] }, true);
   refreshTalk();
   closeInspector();
-  // Where it lands comes with the notice (store/noticepath.go): the same
-  // place push and mail open.
-  const path = n.path || '/overleg';
+  const path = noticePath(n);
   if (n.home_slug && n.home_slug !== band()) switchTo(n.home_slug, path);
   else go(path);
 }

@@ -524,7 +524,7 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 - with the optional version check on (§7, *Optional version check*), a release newer than the running one (`version`, with its tag), once per tag.
 The server checks every 5 minutes and right after an admin-visible change (a request or a report came in, one was handled). **One notice per condition until it is resolved**: `ops_conditions` (key, since, noticed_at) remembers each active condition; a second request while the first waits adds nothing. Once a condition clears its row goes, its unread notices read as done, and the next occurrence is news again. The notice carries a fixed Dutch line, the disk or machine name and the relevant screen (Beheer → Toelaten → Aanvragen (`/beheer?tab=toelaten&view=aanvragen`), Beheer → Moderatie → Meldingen (`/beheer?tab=moderatie&view=meldingen`), Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) or Beheer → Machines (`/beheer?tab=machines`)); never an address, a requester's name or note, a path on disk or a secret. The bell shows it only while the person is an admin; an admin added later hears of the next condition.
 
-*Open the item itself* (S86). With exactly one report, problem report or plan request waiting, the condition's label carries its id and the notice's path ends in `&item=<id>`; Beheer puts that item first, marked (`admfocus`), and scrolls to it. With more waiting the path opens the open list. The same holds for Vandaag's Beheer line (`start.go` `adminRole`): one kind waiting opens that kind's place (and with one item, the item); several kinds open Overzicht. `GET /api/admin` adds `first` {problems, plans, reports}: the id when exactly one waits. A held invite opens Toelaten → Uitnodigingen (`focus=admHeld`), failed jobs Bewaken → Taken with `jobs=failed`. Bell, push and mail take it from `store.OpsPath`, the one notice path table.
+*Open the item itself* (S86). With exactly one report, problem report or plan request waiting, the condition's label carries its id and the notice's path ends in `&item=<id>`; Beheer puts that item first, marked (`admfocus`), and scrolls to it. With more waiting the path opens the open list. The same holds for Vandaag's Beheer line (`start.go` `adminRole`): one kind waiting opens that kind's place (and with one item, the item); several kinds open Overzicht. `GET /api/admin` adds `first` {problems, plans, reports}: the id when exactly one waits. A held invite opens Toelaten → Uitnodigingen (`focus=admHeld`), failed jobs Bewaken → Taken with `jobs=failed`. The client's `opsPath` (`destinations.ts`) mirrors `opsItemPath`.
 
 *Lid aanwijzen* (S86; Beheer → Bands (`/beheer?tab=bands`), a band, `POST /api/admin/bands/{id}/lid {member}`, admin, fresh sign-in). A band with no lid left whose account still exists (§6.7 *Last lid*; `GET /api/admin/bands/{id}` says `no_lid`) shows *Geen lid meer* with its remaining signed-up members (no seat without an account, no waiting request); the admin picks one and confirms. The member becomes lid (coach label off); a band made read-only with `store.OrphanNote` opens again (`reopened`); any other state stays. Refused with 409 `{has_lid}` while the band has a lid, 404 for a member not in the band. Audit `band_lid_appointed` (band and member, who did it). The new lid is told in the bell (band leader's decision, 23 Dec 2026): band notice kind `lid` (migration `0266_problem_reply` widens `notices.kind` in place), *Je bent nu lid van {band}*, which opens the band's page (`/band`); push and mail follow that person's own choices under *requests*, with the same fixed line in their language and the band as title. The band, the member's pages and the plein sweep refresh. A seat without an account is still handed out with `akkoord claim-seat`.
 
@@ -627,7 +627,7 @@ Decided 16 Dec 2026 (§6.5, *Decisions around the app*): policy pages reflect th
 
 **Mijn gegevens downloaden** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); `GET /api/account/export`, any tier, `personalRoutes`). A zip streamed from the server (`archive/zip` straight to the response, revision texts a page of 200 at a time, files copied from disk with `Store`): `README.txt`, `account.json` (account dates, username, whether a recovery phrase is set, passkeys by name and dates only, devices by coarse label and dates, settings), `bands.json` (memberships, tier, instrument, roles, joined/left), `liedjes.json` + `liedjes/<band>/<titel>-<id>/<rev>.txt` (every revision the person saved), `berichten.json` (own messages, not deleted ones), `beschikbaarheid.json`, `collecties.json` (personal collecties), `inkt.json` (own ink layers: band, title, artist, strokes; never song text), `opnames.json` + the originals of own recordings (private ones too; condensed children are left out), `fotos-en-videos.json` + own originals, `eigen-opnames.json` + `eigen-opnames/<id>-<naam>.<ext>` (own recordings on the Muzikantkaart: name, `created_at`, `day`, duration, which one is *Zo klinkt het*; the original streamed wherever its placement keeps it, local, S3 or a machine, else `missing`; `TestMyExportCardRecordings`), `muzikantkaart.json` (the own Muzikantkaart as filled in: shown, name, instruments with levels, region, genres, availability, about, ticked bands by name, show_photo, Zo klinkt het by kind and name, updated_at; never who follows or viewed it), `muzikantpagina.json` (page settings, releases, posts, cards followed, saved releases and credits), `profiel/foto-<band>.*`. Only rows the person authored, uploaded or answered: never another member's recording, message or revision; never hashes, keys or tokens (`TestMyExportOwnDataOnly`). Authored rows are found by account, not by member: messages, message reactions, conversations, recordings, media, revisions and the Wie betaalde wat rows carry the account next to the member they were made as (`author_account`, `owner_account`, …; migration 0108, kept in step by triggers on insert, member merge and reclaim), so a person's songs, messages, recordings and photos stay in their export after their member row in a band is gone (`TestMyExportByAccount`).
 
-**Account verwijderen** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); `GET /api/account/delete` says which bands would lose their last lid and lists `bands` (each membership but a waiting one: name, slug, tier, the person's name there, and for a lid or invaller the songs with their ink), `POST /api/account/delete {confirm:"verwijderen", orphan_ok, bands:{<band id>:{name, ink:{<song>:choice}}}}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst* (the personal export holds `inkt.json`, the person's ink layers, which is what *Meenemen* keeps). What it does (`store.DeleteAccount`, one transaction):
+**Account verwijderen** (Ik → Instellingen → Ingrijpend (`/ik/instellingen#ingrijpend`); `GET /api/account/delete` says which bands would lose their last lid and lists `bands` (each membership but a waiting one: name, slug, tier, the person's name there, and for a lid or invaller the songs with their ink), `POST /api/account/delete {confirm:"verwijderen", orphan_ok, bands:{<band id>:{name, ink:{<song>:choice}}}}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst* (the personal export holds `inkt.json`, the person's ink layers, which is what *Meenemen* keeps). What it does (`store.DeleteAccount`, one transaction):
 - **the farewell per band first** (U15, the same choices as the Vertrek, §10.2b): a lid or invaller gets a finished departure with their ink choice per song (`keep`, the default; `give`; `take`) and becomes `oud-lid`, so the Kroniek shows their joining and leaving and kept parts carry their name. Per band the person chooses whether their name in that band's history (songs, revisions, messages, recordings, kept parts, a space's "accepted by") stays or becomes `Oud-lid` (`name: keep | oud-lid`; `members.display_name`, `band_parts.label`, `space_bands.accepted_name`). An omitted band keeps the member's name and ink by default. A choice about another band, a song without the person's ink or an unknown value is 400 `ErrBadFarewell` and nothing happens;
 - passkeys, password and username, recovery phrase, link code, WebAuthn handle and challenges, sessions (every device signed out), pairings, alerts, account settings and open join requests are deleted; the admin flag goes;
 - every membership then ends (`members.removed_at`): a deleted account is in no band, so nothing that asks "is this person still around" (gesprekken, votes to wake, reclaims, the invallerlijst) sees them; their invite links and profile picture go, as when a lid removes someone;
@@ -2617,14 +2617,6 @@ adds it on purpose. On the allowed routes the data is filtered:
   grid, no other members' answers, and `setlist_titles` (titles, never a
   song body or setlist note); the unseen badge counts gigs only; `MyAgenda`
   (Ik) likewise, and the personal `.ics` feed carries only their confirmed gigs (§7.0.1).
-  Each gig on their Agenda is whole (W32): the draaiboek's public part already in the planner
-  shows as the doors and the address (load-in, soundcheck and curfew stay off the row); *Kom je?*
-  (`rsvp: {mine}`) only on a gig the band shared with the aanhang or the hub as a scene event,
-  answered as the scene RSVP as publiek (*Ik kom*, then *Je gaat* with *Toch niet*); *In je agenda*
-  is that gig alone (`GET /api/planner/events/{id}/ics`: the feeds' UID, stripped as the feed,
-  a confirmed gig only for aanhang); and `watch`, the night's one watch link (`/kijken/{key}`),
-  only while Live is on for an audience they belong to (a past gig once a stream of it started).
-  Nothing to maintain: every part derives from the draaiboek, the scene sharing and the Live block.
 - *Recordings*: `visibleSQL` / `CanSee` give aanhang only band takes marked
   `for_aanhang` (set with `PUT /api/recordings/{id}/aanhang` by the uploader
   or a lid); no sources, rounds, drafts or condensed children.
@@ -3460,22 +3452,6 @@ day and month in the reader's language), so its list matches the mail without
 opening the date. `GET /api/notices`
 carries each notice's `alert`, so the open tab says the same as a push.
 
-**One path per notice** (A1 2C). Where a notice lands is decided once, on
-the server, by one table (`store.NoticePath`, `internal/store/noticepath.go`)
-and kept on the notice (`notices.path`, `scene_notices.path`, migration
-`0269_notice_path`, written at the notice's first read; a trigger clears it
-when the notice is refreshed in place, a follow notice that points at the
-latest live release keeps none). `GET /api/notices` carries it as `path`
-(band-relative): the bell opens it, switching to the notice's band first;
-`alertOf` puts `/b/{band}` in front for push and mail; search's event hits use
-the same `EventPath`. A notice that asks something lands on the answer: a
-date ask on its Kom je? with the day part (`/planner/{month}?event=&antwoord=`),
-a moved, changed or cancelled date on its day sheet where Kom je? is asked
-again; what changed on the gig itself (its set, who plays, a shared evening's
-agreement) opens its page. A comment on a take reaches its followers by push
-and mail too, under *Berichten* (`talk`): who and which take ("Bas reageerde
-op Repetitie die je volgt"), never the comment's words.
-
 **Answer from the notice** (band leader's decision, 22 Dec 2026: "Kan en
 Kan niet in de melding"; `internal/server/askanswer.go`). A date ask (an
 availability reminder for an appointment, *reminders*) carries
@@ -3574,11 +3550,7 @@ every notice it writes (`notices`, `scene_notices`, approvals per band); the
 dispatcher gathers them (0.8 s), re-reads each person's bell, keeps a
 watermark per person (`push_marks`: the newest band and scene notice ids
 already considered; the first subscription starts it at the newest, so
-nothing old is sent; notices older than 15 minutes never go; the marks move
-only over notices the person may see, so one its audience rule holds back,
-such as a remark on a take that is still private, goes once it may be seen,
-within those 15 minutes, and never before; one pass at a time reads the
-marks) and sends each
+nothing old is sent; notices older than 15 minutes never go) and sends each
 new alert to every subscription of that person whose kinds include it and
 whose device has no page open (`hub.sessionOpen`: that page shows it
 itself). Messages: RFC 8291 aes128gcm (one record, a fresh sender key and
@@ -4058,12 +4030,6 @@ Tests: Go `TestSongKeyNormalisation`, `TestRepertoireOptInAndNoTitles`,
 Migration 0070 adds preparation checks to the existing moment switch, dismissal and mute controls. A rehearsal can show its checks inline without consuming the weekly suggestion. Planner proposals within seven days supply date warnings. Room checks use the booking and location available in the planner. Other checks cover missing parts, songs still in *Uitzoeken* and the absence of a next rehearsal. These are links back to the underlying records.
 
 Vandaag uses a separate per-membership receipt. The baseline is the migration or membership start. Restoring membership resets the baseline. The server projects applied decisions, role changes, newly shared band recordings and new song topics for assigned players. Creating a band or members-only topic advances the existing clock inside the creation transaction. Replies and edits leave it alone. The read checks the live song, version, audience, mute settings and effective lineup, including fixed instruments and exceptions. It returns the topic title and song context without message bodies. Each newly shared recording has one listening row even if it has several chapters or the viewer has multiple parts. New references for assigned songs take precedence and retain their distinct start times in a whole session. A published take can stand alone without a song. No private rounds, helper-only material or personal practice activity enter that list. A visit never advances it. The member expands any remaining rows and acknowledges the visible set. Concurrent changes invalidate the receipt and force a refresh. This is independent of notification and conversation read state.
-
-**Sinds je laatste keer** (W31, A1 3D). The same card is one union per member, in four groups: *Wacht op je antwoord* (the dates of this band that wait for the member's answer, `MyOpenAgenda`; not news: they leave when answered, never by the acknowledgement, and do not count in the Gemist tile), *Anders dan toen je ze speelde* (songs changed since the member last played them), *Opmerkingen voor jouw partij* (open remarks of the song layer, §4f, whose part is one the member plays in the Bezetting, by label or instrument; read through `SongRemarks`, so a take remark shows only while the take may be seen; not Klaar, not the member's own) and *Nieuw in de band* (the rows above, new takes among them). `GET /api/catchup` adds `waiting` and the item kinds `song` (`base`, the revision the member last played, `head`, `by`, who changed it last, `via` and `day`, how and when they last played it) and `remark` (`message`, `thread`, `label`, `by`; a take remark's `recording` and `start`). Songs and remarks are part of the receipt: the acknowledgement reads them, and a song comes back when someone changes it again, still marked from the last time the member played it. *Last played* is derived (`store/catchupsince.go`): the latest of the member's practice of the song (`practice_log`) and a confirmed date they answered *kan* for whose set or Gespeeld had it; a date they missed or did not answer does not count, so a missed rehearsal never hides what changed there. A song the member never played is not listed (new songs come in as band changes); changes by the member alone do not count. *Wat is er anders* on the row reads the two revisions and draws the history compare's diff in place (`histdiff.ts`). Nothing is pushed: it is a pull surface, the passive member gets no new channel.
-
-*When nobody maintains it.* Everything is derived: practice, answers, revisions, remarks and dates. A band that never answers dates or practises in Akkoord sees no song rows (no false "changed since"), only the rest.
-
-**New takes in the bell** (W31). A take the band may hear now (published, shared or shared again: `PublishTake`, `CreateTake`, `ReplaceTake`, `ChangeAudience`) makes one notice of kind `take` per lid and invaller who may hear it (not its uploader, not aanhang, who have *Nieuw om te horen*), keyed on the night (`what`, the night address); while unread it moves to the newest take (`recording_id`, `by_member`, `created_at`), so a night of twelve takes is one line. The bell says who shared new takes and how many of the night the member has not heard, and opens the newest take on the evening strip (`store.NoticePath`). It is read only while the take may be seen (`CanSee`); a take made private again takes its notice away. Bell only: `alertOf` has no case for it, so it is never pushed or mailed. Migration `0270_take_notices` (provisional number) widens the `notices.kind` CHECK.
 
 ### 10.13 Moment cards (built Dec 2026; SOCIAL §8.5, Decision 4)
 
@@ -4941,14 +4907,6 @@ UX in docs/UX.md §4k.
   longer than the link works. Nobody needs to maintain it: the part, fee and
   set are read when the page opens, and the line-up row says which person
   has a link (*Briefing: Ruben*).
-  **A rehearsal's briefing** (W33, A1 3F): a confirmed rehearsal gets the
-  same personal link from its line-up row, never the crew or room link
-  (`store.Briefable`: a gig gets every link, a rehearsal only one person's;
-  409 otherwise). Its page reads *Repetitie · {band}*, *Begint {tijd}* in
-  place of the draaiboek's times, the place, the part and the set as above,
-  no fee (the sheet asks none), and `repetitie.ics`; *Speel je mee?* and a
-  member's answer work as for a gig, and the bell says *speelt mee op de
-  repetitie van {dag}*.
   **What changed** (S87, migration 0264; A1 proposal 1F): the gig keeps two
   stamps, `set_changed_at` (another setlist linked, or the linked setlist's
   items changed: songs, order, key, capo, tempo, notes, breaks; a rename is
@@ -5094,8 +5052,8 @@ UX in docs/UX.md §4k.
 - `lesson_pupils`, `lesson_pupil_takes` (migration 0268, S98): a pupil
   sends a take to the teacher. Off per link until its maker switches
   *Opnames van leerlingen ontvangen* on (`inbox_at`); then the page links
-  every assignment and one block to `/lesbrief/{token}/stuur`. The steps
-  are pages without script. First send from a device: the name the teacher knows
+  every assignment and one block to `/lesbrief/{token}/stuur`, a page
+  without script. First send from a device: the name the teacher knows
   the pupil by (at most 30 characters), *16 or older?* (never a date of
   birth), then the pupil's own tick, or under 16 a parent's tick on the
   same device; nothing is kept before it. The consent record holds the
@@ -5116,38 +5074,6 @@ UX in docs/UX.md §4k.
   maintains it:** a take goes 4 months after it was sent or with its link
   (revoked, expired, hidden, the band read-only, the maker gone), at the
   latest at the hourly sweep; a consent without a take goes after a week.
-  **The teacher's side (S98 P5).** The switch sits under each of the
-  maker's own live links in the Lesbrief panel (`PUT …/inbox`; another
-  lid's link has none) with *Ingeleverd* per pupil label: assignment, day,
-  length, *nieuw*, *Beantwoord* or not, *Weg op*, *Alles van … wissen*,
-  *Dit apparaat blokkeren*, and *Alles wissen* when switched off with takes
-  left. A take opens on its own page named after the pupil, never inside a
-  night, with none of the band's controls; the comment bar reads
-  *Leerling ziet dit*, without replies, mentions or a role chip, and
-  *Jouw opnames* shows those remarks read only. The bell `lesinbox` goes to
-  the maker alone; push and mail say *Nieuwe opname via je lesbrief* and
-  never the label. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows only *Leerlingopnames · n · size*.
-  **Recording in the page (S98 P4).** Once the device has consented, the
-  file form loads one self-hosted, content-hashed bundle
-  (`web/src/lessonsend/`, `lessonsend.js`) and nothing else: CSP
-  `script-src 'self'; connect-src 'self'; media-src 'self' blob:`,
-  `Permissions-Policy: microphone=(self)`, the words in the page's
-  language in `data-text`. *Opnemen* records with the browser's own
-  MediaRecorder (webm/opus, mp4/aac or ogg, whatever the browser makes),
-  with a level meter from an AnalyserNode and a clock that stops at
-  15:00; *Luister terug* plays the take from a `blob:` address in the
-  page, *Opnieuw* drops it, *Versturen* posts it with a progress bar to
-  the same `POST …/stuur` as the form, with the browser's measured length
-  (`len`). A failed send keeps the take in the page; a refusal shows the
-  server's own line. The file picker stays below (*Of kies een bestand*)
-  and gets the same progress bar. A denied microphone or a browser
-  without MediaRecorder leaves the file picker with *Neem op met je
-  telefoon en kies het bestand.* Without script the page is the plain
-  form. Length: ffprobe's reading; a webm that carries none (as a
-  browser's recording does) or a server without ffprobe takes `len`,
-  and over 15 minutes is refused; the waveform job measures it later. The
-  steps before consent and *Jouw opnames* load no script. Every request
-  goes to this server; no audio leaves the browser before *Versturen*.
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.

@@ -1,4 +1,3 @@
-import { PHONE } from './widths.ts';
 import { locale, tn } from './i18n.ts';
 import { consentLine } from './lesbrief.ts';
 import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
@@ -1359,7 +1358,7 @@ function pupilHtml(r: Rec) {
   const meta = [task, sent, p ? consentLine(p) : '', r.duration ? clock(r.duration) : ''].filter(Boolean);
   const back = p?.setlist ? `<a class="btn sm" href="/setlijsten/${p.setlist}?lesbrief=1">${icon('list')} ${uiText('lbinbox.back')}</a>` : '';
   const wave = `<div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="${uiAttribute('uiOpnames.golfvorm')} ${waveHint}"></canvas>
-      <div class="rclw"><div class="rcl" id="rCl"></div>${laneOverlayHtml()}</div><div id="rCf" class="rcfs">${composerHtml()}</div></div>`;
+      <div class="rclw"><div class="rcl" id="rCl"></div>${laneOverlayHtml()}</div><div id="rCf">${composerHtml()}</div></div>`;
   return `
     <div class="rhead rpupil">
       <div class="rc-badge"></div>
@@ -1819,7 +1818,7 @@ function drawNight(m: HTMLElement) {
 }
 /**
  * The page's object header on a phone (objectpage.ts): the session or the take as its title, back to where you
- * came from (else the night page, the afspraak's Erna, Agenda → Geweest or Opnames), and ⋯ with what the phone folds away: the session's actions
+ * came from (else the session, Sessies or Opnames), and ⋯ with what the phone folds away: the session's actions
  * (Takes beoordelen, Alles afspelen, Bron bewerken, Archiveren, Opname toevoegen, Ook voor aanhang) and the
  * recording's or take's own (Bewerken, Bewaard, Downloaden, Referentie, A/B, Meer).
  */
@@ -2609,7 +2608,7 @@ export async function eveningStrook(el: HTMLElement, key: string, focus = 0) {
     }));
   };
   const draw = () => {
-    const v = matchMedia(PHONE).matches;
+    const v = matchMedia('(max-width:700px)').matches;
     const w = Math.max(240, (el.clientWidth || 600) - 50);
     const lay = strookLayout(lanes, v ? { orient: 'v' } : { orient: 'h', width: w });
     // On a phone a lane takes the width there is (names stay readable), up to 240 px.
@@ -2652,7 +2651,7 @@ export async function eveningStrook(el: HTMLElement, key: string, focus = 0) {
   };
   const tick = () => { if (!el.isConnected) return; head(); requestAnimationFrame(() => setTimeout(tick, 250)) };
   tick();
-  const ro = new ResizeObserver(() => { if (!el.isConnected) { ro.disconnect(); return } const v = matchMedia(PHONE).matches, w = Math.max(240, (el.clientWidth || 600) - 50); if (`${v}:${w}` !== drawnFor) draw() });
+  const ro = new ResizeObserver(() => { if (!el.isConnected) { ro.disconnect(); return } const v = matchMedia('(max-width:700px)').matches, w = Math.max(240, (el.clientWidth || 600) - 50); if (`${v}:${w}` !== drawnFor) draw() });
   ro.observe(el);
 }
 

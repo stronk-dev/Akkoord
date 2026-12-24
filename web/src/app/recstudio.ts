@@ -1,4 +1,3 @@
-import { DESK } from './widths.ts';
 import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // The recording editor ("Bewerken", /opnames/{id}/bewerken): a full-window
 // shell over the app for one recording (UX §4d). Listening stays the simple
@@ -1209,7 +1208,7 @@ const studioBackground = new Set<HTMLElement>();
 let studioReturn: HTMLElement | null = null;
 /** Docked: on desktop and tablet the editor opens in the Opnames detail column, next to the (resizable,
  *  hideable) library, and is not modal; on a phone it is a full window over the app. */
-const wide = matchMedia(DESK);
+const wide = matchMedia('(min-width:701px)');
 const docked = () => wide.matches && !!root.parentElement?.closest('#vRec');
 /** Make everything but the editor inert (full window only): its ancestors' siblings, up to the body. */
 function modal(on: boolean) {

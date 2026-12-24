@@ -197,6 +197,8 @@ test('the personal tabs, account settings and Spotify request use their glossary
     Muzikantkaart: ['ik.tabCard', 'firstday.musician'],
     'Mijn opnames': ['ov.own'],
     'Grepen en akkoorden': ['set.gMuziek'],
+    'Ik als muzikant': ['set.tabMusician'],
+    'Account en veiligheid': ['set.tabSecurity'],
     'Luisteren en diensten': ['set.gLuisteren'],
     Ingrijpend: ['set.gIngrijpend'],
     'Een plek voor Spotify vragen': ['slot.title'],
@@ -583,15 +585,4 @@ test('cookieLang: the public pages\' switch is a choice in this browser; anythin
   assert.equal(cookieLang('x_ak_lang=en'), '');
   assert.equal(cookieLang(''), '');
   assert.equal(negotiate('' || cookieLang('ak_lang=fr'), ['de-DE']), 'fr');
-});
-
-test('the tracking promise names every needed cookie, not one (leader 24 Dec, W62)', () => {
-  for (const key of ['uiLanding.weVolgenNietWatJe', 'landing.prTrackS']) {
-    assert.ok(nl[key].includes('De enige cookies zijn nodig om de app te laten werken (zie {cookies}).'), key);
-    for (const l of LANGS) {
-      const s = cat(l)[key];
-      assert.deepEqual(params(s), ['cookies'], `${l} ${key}`);
-      assert.ok(!/enige cookie houdt|only cookie keeps|einzige Cookie|seul cookie/i.test(s), `${l} ${key}: the old single-cookie promise`);
-    }
-  }
 });

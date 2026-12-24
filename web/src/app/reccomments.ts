@@ -30,12 +30,12 @@ interface Host {
   win(): readonly [number, number]; duration(): number;
   /** Repeat a stretch until stopped (null: stop and pause); whether that stretch is repeating now. */
   loop(r: { start: number; end: number } | null): void; looping(r: { start: number; end: number }): boolean;
-  /** A pupil's take (S98 P5): the bar says the pupil sees it; no replies, no mentions. */
-  pupil?(): boolean;
   /** Where its lane, composer and list live (the take page's view, or the song dock): every query stays inside. */
   root(): ParentNode;
   /** Bekijken after posting, where there is no list (the dock opens the take page). */
   view?(id: number): void;
+  /** A pupil's take (S98 P5): the bar says the pupil sees it; no replies, no mentions. */
+  pupil?(): boolean;
 }
 const pupilTake = () => !!host?.pupil?.();
 

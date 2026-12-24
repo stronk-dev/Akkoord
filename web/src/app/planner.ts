@@ -1,4 +1,3 @@
-import { DESK, PHONE } from './widths.ts';
 import { billLabel } from './doublebill.ts';
 import { delen, shareButton } from './delen.ts';
 import { shareDate as shareGroupDate } from './groepslink.ts';
@@ -230,7 +229,7 @@ const CSS = `
 #inspB .plextra :is(button,.btn){width:100%;min-height:40px;white-space:normal;justify-content:center}
 #inspB .plactions{display:flex;flex-wrap:wrap}#inspB .plactions>*{flex:1 1 125px}#inspB .plactions>.plmorebtn{flex:0 0 auto;width:auto;min-width:44px}
 /* The day sheet (U87, U99a): "Kom je?" sticks on top at every width and is
-   the sheet's one place to answer (UX §4ad); that part's own answer row goes. On a
+   the one place to answer (UX §4ad); that part's own answer row goes. On a
    phone management sits behind its ⋯ as one grouped bottom sheet. */
 #inspB .plkom{display:grid;gap:8px;position:sticky;top:-12px;z-index:3;margin:-12px -16px 12px;padding:10px 16px 12px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 12px -10px #0005}
 .plkh{display:flex;align-items:center;gap:8px;min-width:0}
@@ -624,7 +623,7 @@ async function goNextAsk(n: { day: string; event?: number }) {
 function jumpToAsk(d: string) {
   const part = askDays().find(x => x.day === d)?.parts[0];
   openDayPanel(d);
-  if (matchMedia(DESK).matches) document.querySelector(`.pday[data-day="${d}"]`)?.scrollIntoView({ block: 'nearest' });
+  if (matchMedia('(min-width:701px)').matches) document.querySelector(`.pday[data-day="${d}"]`)?.scrollIntoView({ block: 'nearest' });
   // Kom je? on top is the answer, at every width (U87, U99a).
   const kom = $('inspB').querySelector<HTMLElement>(`.plkom[data-part="${part}"]`);
   if (kom) { kom.tabIndex = -1; kom.focus({ preventScroll: true }); return }
@@ -634,10 +633,10 @@ function jumpToAsk(d: string) {
 function notesHtml() {
   // One row per day part ("do 24 dec, avond: Noor kan, Finn kan niet"), newest first; four on a phone.
   const groups = [...unseen.reduce((m, c) => { const k = c.day + ' ' + c.part; m.set(k, [...(m.get(k) ?? []), c]); return m }, new Map<string, Change[]>()).values()];
-  const shown = groups.slice(0, matchMedia(PHONE).matches ? 4 : 8), rest = groups.slice(shown.length).reduce((n, g) => n + g.length, 0);
+  const shown = groups.slice(0, matchMedia('(max-width:700px)').matches ? 4 : 8), rest = groups.slice(shown.length).reduce((n, g) => n + g.length, 0);
   // One line above the grid ("9 wijzigingen · Gezien"); the list unfolds on
   // a tap. Open by default where there is room beside the grid.
-  const open = chgOpen ?? matchMedia(DESK).matches;
+  const open = chgOpen ?? matchMedia('(min-width:701px)').matches;
   const faces = [...new Map(unseen.map(c => [c.member, { id: c.member, name: c.name }])).values()];
   const changes = unseen.length ? `<details class="plchg" role="status"${open ? ' open' : ''}><summary><span class="plchgs">${icon('bulb')} <b>${tn('firstday.changed', unseen.length)}</b> <span class="small plsince">${tr('firstday.since')}</span> ${avatarStack(faces, 18, 4)}</span><span class="sp"></span>
       <button class="sm" data-a="seen" data-tip="${esc(tr('firstday.clearMarks'))}">${tr('firstday.seen')}</button></summary>
@@ -1072,7 +1071,7 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
         ${gaps.filter(g=>takeable(g,c.slots)).map(g=>`<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(g.role)}">${icon('check')} ${gaps.length>1 ? esc(tr('firstday.cover', { role:g.role })) : tr('firstday.takeOver')}</button>`).join('')}
         ${gaps.length && ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-roles="${esc(JSON.stringify(gaps.map(g=>g.role)))}">${icon('users')} ${tr('firstday.find')}</button>` : ''}
         ${gaps.length && may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} ${tr('firstday.invite')}</button>` : ''}
-        ${brief ? briefButton(ev.id, who ? member : 0, x.role, who?.name ?? '', ev.kind) : ''}</span>` : ''}
+        ${brief ? briefButton(ev.id, who ? member : 0, x.role, who?.name ?? '') : ''}</span>` : ''}
     </li>`;
   }).join('');
   // The replacement owns the part. Keep the absent player alongside it
@@ -1927,10 +1926,9 @@ function drawKom() {
   fillInval(host);
   void markBriefs(host, e.id);
 }
-/** Kom je? on the afspraak page (I09): the page does not answer itself. It
- *  says how you and the band stand in one line; a tap opens the day sheet
- *  over the page, the answer is given there, and the line follows it.
- *  (Elsewhere Vandaag, Begin hier, the month, Week and the list answer in place.) */
+/** Kom je? on the afspraak page (I09): you answer on the day sheet only. The
+ *  page says how you and the band stand in one line; a tap opens the sheet
+ *  over the page, and the line follows the answer. */
 function komLine(e: Ev) {
   const mine = answers.get(key(me(), e.day, e.part)), c = cov(e.day, e.part), ask = komAsks(e);
   const you = mine ? tr('onehome.you', { answer: answerLabels()[mine].toLowerCase() }) : ask ? tr('agenda.answerLink') : '';
