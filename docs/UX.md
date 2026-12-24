@@ -118,7 +118,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
   `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`,
-  `lid-woord-opmerking`
+  `lid-woord-opmerking`, `leider-opmerking-in-tekst`
 - **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
@@ -368,7 +368,7 @@ publicly*, *Muzikant in meerdere bands* 1–2, *Vertrekkend lid* 2,
 
 - **6.1 Aanvragen** · `org-request`, `org-geen-bemiddelaar`, `org-status`, `org-next`, `org-transfer`, `org-delete`
 - **6.2 Bemiddelen** · `med-queue`, `med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`,
-  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`, `bem-band-gevraagd`
+  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`, `bem-band-gevraagd`, `bem-zonder-band`
 - **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`, `bem-regel-bevestigen`
 - **6.4 Een ruimte delen** · `ruimte-first`, `ruimte-often`
 - **6.5 De ruimte vragen** · `zaal-first`
@@ -569,7 +569,7 @@ removed is skipped, never pointed at the wrong control.
   `lid-offline`, `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-refused`,
   `lid-spotify-whole`, `lid-spotify-device`, `lid-spotify-playlist`, `taal-often`, `taal-en-recordings`,
   `taal-de-unread`
-- **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
+- **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`, `lid-mail-meldingen`
 - **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
 - **8.6 Hulp** · `later-hulp`, `lid-news`, `lid-report`, `lid-rondleiding`, `inv-rondleiding`, `stil-hoognodige`
 
