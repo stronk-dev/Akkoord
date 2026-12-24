@@ -1,6 +1,7 @@
 // Fixed controls keep their existing parent, listeners and playback session.
 // Measure visible slots, not combinations of controls or guessed bar heights.
 // Navigation is already in the shell grid, so only reserve the rows above it.
+import { PHONE } from './widths.ts';
 import { $ } from './core.ts';
 
 // Some tools, including the pen palette, mount on first use.
@@ -16,7 +17,7 @@ export function initBottom() {
   const main = document.querySelector<HTMLElement>('body > main')!;
   const stage = $('stageNav'), player = $('recNow'), mini = $('recMini');
   const ink = $('inkBar'), toast = $('toast'), inspector = $('insp');
-  const phone = matchMedia('(max-width:700px)');
+  const phone = matchMedia(PHONE);
   const gap = 6;
   bottomTool(ink);
   let frame = 0, phoneMini = 0;

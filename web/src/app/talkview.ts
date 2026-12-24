@@ -1,3 +1,4 @@
+import { DESK } from './widths.ts';
 import { lastAttachText } from './convattach.ts';
 import { bandReadonly } from './bandgate.ts';
 import { serverProblem } from './serverproblem.ts';
@@ -224,7 +225,7 @@ export async function showTalk() {
     // Overleg always lands on the Inbox (U99c), at every width and for any
     // number of unread messages: "who wrote to me?" has one answer. On a phone
     // /overleg/kanalen (the back button) stays the channel list itself.
-    const desk = matchMedia('(min-width:701px)').matches;
+    const desk = matchMedia(DESK).matches;
     if (desk || here() !== '/overleg/kanalen') { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
   }
   v.classList.toggle('open', route.kind !== 'home');

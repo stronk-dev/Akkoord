@@ -1,3 +1,4 @@
+import { PHONE } from './widths.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 // The listening volume: one per device (localStorage), shared by every player
 // of band audio: the recording and take player (recplayer.ts, with the mini
@@ -199,7 +200,7 @@ export interface VolOpts {
   label?: string;
   id?: string;
 }
-const phone = matchMedia('(max-width:700px)');
+const phone = matchMedia(PHONE);
 const isPop = (el: HTMLElement) => el.classList.contains('vc-pop') || (el.classList.contains('vc-auto') && phone.matches);
 const ICONS = { off: 'voloff', low: 'vollow', mid: 'volmid', high: 'volhigh' } as const;
 const btnIcon = () => icon(ICONS[V.level(vol, muted)]);

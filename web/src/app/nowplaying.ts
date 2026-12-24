@@ -1,3 +1,4 @@
+import { PHONE } from './widths.ts';
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { TAKEDOCK_CSS } from './takedock.ts';
 import { t as musicText } from './i18n.ts';
@@ -76,7 +77,7 @@ let drag: { v: number; host: 'wave' | 'mini'; from?: number } | null = null;
 let bubT = 0;
 let abA: number | null = null; // A set (recording time), waiting for B
 let waveKey = '';
-const phone = matchMedia('(max-width:700px)');
+const phone = matchMedia(PHONE);
 
 export const nowOpen = () => open;
 
