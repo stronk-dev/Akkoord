@@ -7,6 +7,9 @@
 //     most one solid tile, the ribbon 14 days wide at 1440 and 7 at 390; live
 //     tiles flip now and then, never with reduced motion.
 //   - Vera is invaller in De Wolven: no lid rows; the line on top offers her tour (I20 F18).
+//   - Leren voor for every band (W33, a dep in a second band): Bram's De
+//     Wolven leerlijst shows on Vandaag while Koperkapel's tab is open, names
+//     De Wolven and opens its Oefenen there.
 //   - Joris follows De Wolven as aanhang: Optredens with the song count, a
 //     Kom je? answered in place, never lyrics or rehearsals; then he joins
 //     Koperkapel and gets the mixed page.
@@ -476,6 +479,24 @@ try {
   await V.size(1280, 900);
   await tiling(V, 'invaller-leerlijst');
   await call(B, 'DELETE', `/api/b/de-wolven/leerlijsten/${vera}`);
+
+  // W33: Leren voor for every band, not only the tab's. Bram's De Wolven list, seen with Koperkapel's tab open.
+  const bramW = sql(`SELECT m.id FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.display_name='Bram' AND w.slug='de-wolven'`);
+  check((await call(B, 'POST', '/api/b/de-wolven/leerlijsten', { member: +bramW })).status === 200, 'setup: a De Wolven leerlijst for Bram');
+  await B.go('/b/koperkapel/vandaag');
+  check(await ready(B) && await B.until(`return !!document.querySelector('#tLeren .tmain')`, 8000), 'another band: Leren voor shows with Koperkapel\'s tab open', await B.ev(`return [...document.querySelectorAll('#jdTiles>[data-w]')].map(e=>e.dataset.w)`));
+  const lt = await B.ev(`const a=document.querySelector('#tLeren .tmain');return {t:a.textContent.replace(/\\s+/g,' '),href:new URL(a.href).pathname+new URL(a.href).search,band:a.hasAttribute('data-band-link')}`);
+  check(/De Wolven/.test(lt.t) && /Avondrood/.test(lt.t) && lt.href === '/b/de-wolven/oefenen?lijst=1' && lt.band, 'the tile names De Wolven, its song, and opens De Wolven\'s Oefenen', lt);
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    check(await B.ev(`const r=document.querySelector('#tLeren').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+2`), `another band's Leren voor fits at ${w} (${dark ? 'dark' : 'light'})`);
+    if (SHOTS) { await B.ev(`document.querySelector('#tLeren').scrollIntoView({block:'center'})`); await sleep(150); await B.shot(`${SHOTS}/w33-leren-other-band-${w}-${dark ? 'dark' : 'light'}.png`) }
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await B.size(1280, 900); await sleep(200);
+  await B.click('#tLeren .tmain');
+  check(await B.until(`return location.pathname==='/b/de-wolven/oefenen'`, 8000), 'the tile opens Oefenen in De Wolven', await B.ev(`return location.pathname`));
+  await call(B, 'DELETE', `/api/b/de-wolven/leerlijsten/${bramW}`);
 
   // The day of the gig, from three hours before: Straks and its Setlijst come first for Bram, above
   // his vote and the line (J44, UX §4af). Outside that window his vote leads.

@@ -25,7 +25,7 @@ type startView struct {
 	}
 	Practice []struct{ Title, Hint, Href string }
 	Learn    *struct {
-		Slug, Day, Place string
+		Slug, Band, Day, Place string
 		Total, Done, Own int
 		Items            []struct {
 			Song  int64

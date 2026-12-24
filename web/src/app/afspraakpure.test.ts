@@ -39,6 +39,17 @@ test('on the day of a gig the Draaiboek comes first; a rehearsal keeps its agend
   assert.ok(blocksFor('optreden', 'dag').includes('opnemen'));
 });
 
+test('on the day a rehearsal and a studio day show their set (W33); a gig keeps it in the Draaiboek with the set times', () => {
+  for (const kind of ['repetitie', 'studio']) {
+    const b = blocksFor(kind, 'dag');
+    assert.ok(b.includes('set'), kind);
+    assert.ok(b.indexOf('set') < b.indexOf('opnemen'), `${kind}: the set before Opnemen`);
+  }
+  assert.deepEqual(blocksFor('repetitie', 'dag').slice(0, 3), ['agenda', 'prik', 'set']);
+  assert.ok(!blocksFor('optreden', 'dag').includes('set'));
+  assert.ok(!blocksFor('repetitie', 'dag', 'geschrapt').includes('set'));
+});
+
 test('a rehearsal evening has the open date round (G21) under its agenda; a gig, a studio day and other phases do not', () => {
   assert.deepEqual(blocksFor('repetitie', 'dag').slice(0, 2), ['agenda', 'prik']);
   for (const [kind, phase] of [['optreden', 'dag'], ['studio', 'dag'], ['repetitie', 'voor'], ['repetitie', 'erna']] as const)
