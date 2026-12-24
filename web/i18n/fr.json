@@ -17335,5 +17335,8 @@
   "takeReach.comments_other": "{n} commentaires",
   "takeReach.chip": "Prises",
   "takeReach.chipTip": "Les prises de ce morceau, la plus récente d’abord : choisis-en une pour écouter et commenter à côté de la grille",
-  "takeReach.list": "Prises, la plus récente d’abord"
+  "takeReach.list": "Prises, la plus récente d’abord",
+  "refLane.label": "Remarques sur {src}",
+  "refLane.at": "Remarque sur {src} à {t}…",
+  "refLane.openRemark": "Ouvrir la remarque de {name} à {t}"
 }

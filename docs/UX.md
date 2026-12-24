@@ -118,7 +118,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
   `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`,
-  `lid-woord-opmerking`
+  `lid-woord-opmerking`, `lid-opmerking-origineel`
 - **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
@@ -9288,12 +9288,14 @@ The band leader: *"in de render bij het woord willen zien alsof je met een penne
 - **Say something about a word.** Select it in the render (double click, drag across words, or long press on a phone): a small bar offers **Opmerking** and **Kanttekening**. *Opmerking* draws the mark dashed and opens a field beside it; *Plaatsen* (or Enter) posts it, the mark goes solid, nothing scrolls. *Kanttekening* opens the kanttekening bar on that line.
 - **Read and answer.** A tap on the written line opens the remark beside it (at a desk to the right of the written lines, else where it covers no mark; on a phone the pane's width under or over the line, the pane scrolling only as far as needed): who, the part, where ("Refrein · regel 1 · ‘Zout’"), the remark, the replies, *Reageer…*, and **Klaar** (the mark leaves the sheet; *Ongedaan maken* in the toast), **Op het blad zetten** (it becomes the band's kanttekening over its lines, one saved revision, and the remark is settled), **Speel hier** for a take's remark (a range loops until you stop it).
 - **Find every remark.** *Opmerkingen n ▾* in the song head (at 390 a speech bubble with the count) lists *Open op het blad* in sheet order, *Zonder plek op het blad* (a take's time without alignment, which plays from the list, and *Plek kwijt*: words that were rewritten, never drawn at a guess) and *Afgerond*.
+- **Over part of the original** (G25 B7, W29). Playing along with the song's YouTube or Spotify original (*Luisteren*), a lane sits under the player with the band's remarks on that original: a moment as an avatar, a stretch as a bar. A tap on a stretch repeats it until a second tap or pause; a moment plays from just before it. Under the lane, the remark the playhead is in reads in one line, and a tap opens its thread. The composer under it (*Opmerking bij YouTube 1:12…*, *Van* and *Tot*) writes one at the original's time; a click in the lane is a moment, a drag a stretch. The lane shows only while the clock is the original's: an embed that plays, or a whole Spotify song, never the manual clock or a 30 s preview. Nothing new goes to YouTube or Spotify. When nobody maintains it: the lane is drawn from the remarks on every play; when the band replaces the link, the old link's remarks stay in *Opmerkingen n ▾* (and at their section by the `@` times), never moved onto the new video.
 - **My part.** The sheet and Podium show *Hele band* and my own part's remarks; *Andere partijen* in Opmaak shows all of them. On Podium a tap shows the remark read only; settled remarks never show there.
 - **Never on paper.** Opmerkingen do not print, share or reach a gig sheet; *Op het blad zetten* is the way onto paper.
 
 | Journey | Before | Now, 390 | Now, 1440 |
 |---|---|---|---|
 | Lies says something about one word (`lid-woord-opmerking`) | not possible: a remark only on a take or a whole section, elsewhere | Song → select the word → Opmerking: 2 | same |
+| Lies says something about part of the original (`lid-opmerking-origineel`) | not possible: "over een deel van YouTube" could be said nowhere | Song → Luisteren → the composer under the player: 1 | same |
 
 *When nobody maintains it.* Marks are derived on every render from the anchor and the current text; a remark nobody settles stays open; a remark whose words were rewritten leaves the sheet and waits under *Zonder plek op het blad* (*Plek kwijt*).
 

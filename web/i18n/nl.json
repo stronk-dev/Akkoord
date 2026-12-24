@@ -17155,5 +17155,8 @@
   "takeReach.comments_other": "{n} opmerkingen",
   "takeReach.chip": "Takes",
   "takeReach.chipTip": "De takes van dit liedje, nieuwste eerst: kies er een om naast het blad te luisteren en te reageren",
-  "takeReach.list": "Takes, nieuwste eerst"
+  "takeReach.list": "Takes, nieuwste eerst",
+  "refLane.label": "Opmerkingen bij {src}",
+  "refLane.at": "Opmerking bij {src} {t}…",
+  "refLane.openRemark": "Opmerking van {name} bij {t} openen"
 }

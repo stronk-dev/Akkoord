@@ -17155,5 +17155,8 @@
   "takeReach.comments_other": "{n} Bemerkungen",
   "takeReach.chip": "Takes",
   "takeReach.chipTip": "Die Takes dieses Lieds, neueste zuerst: Wählen Sie einen, um neben dem Songblatt zu hören und zu kommentieren",
-  "takeReach.list": "Takes, neueste zuerst"
+  "takeReach.list": "Takes, neueste zuerst",
+  "refLane.label": "Anmerkungen zu {src}",
+  "refLane.at": "Anmerkung zu {src} bei {t}…",
+  "refLane.openRemark": "Anmerkung von {name} bei {t} öffnen"
 }
