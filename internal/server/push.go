@@ -512,6 +512,10 @@ type pusher struct {
 	now  func() time.Time
 	zone *time.Location
 	held map[int64]map[string]bool
+	// One read of the marks at a time: two passes for the same person that
+	// read the same marks would both send what is new (the dispatcher runs
+	// one at a time; a direct call, as in tests, may overlap with it).
+	marks sync.Mutex
 }
 
 func (p *pusher) quiet(ctx context.Context, acct int64) bool {
@@ -635,6 +639,8 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 	if err != nil || len(subs) == 0 {
 		return
 	}
+	p.marks.Lock()
+	defer p.marks.Unlock()
 	bandMark, sceneMark := p.s.st.PushMarks(ctx, acct)
 	ns, err := p.s.st.AccountNotices(ctx, acct) // the audience rules, as for the bell
 	if err != nil {

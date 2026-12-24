@@ -278,7 +278,8 @@ function draw() {
       <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} ${tr('firstday.record')}</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a></div>`;
     if (b === 'strook') { el.hidden = true; void eveningStrook(el, key, +(new URLSearchParams(location.search).get('take') ?? 0)) }
     if (b === 'studio') void studioCard(el, e.day, e.id);
-    if (b === 'album') { el.innerHTML = `<h3>${icon('image')} ${tr('onehome.album')}</h3>${albumHtml(key)}`; mountAlbums(el) }
+    // The album draws its own head (name, count, Toevoegen): no second one above it.
+    if (b === 'album') { el.innerHTML = albumHtml(key); mountAlbums(el) }
     if (b === 'takes') takes = drawTakes(el, e, key);
     if (b === 'afronden') {
       el.id = 'afronden';
@@ -639,6 +640,7 @@ ${BILL_CSS}
 @media(max-width:1100px){
 }
 #vAfspraak .afb{min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);display:grid;gap:8px;align-content:start}
+#vAfspraak .afb>.malb{margin:0;padding:0}
 #vAfspraak .afb:empty{display:none}
 #vAfspraak .afb[hidden]{display:none}
 #vAfspraak .af-strook{overflow:hidden}
