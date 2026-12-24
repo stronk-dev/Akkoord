@@ -36,6 +36,11 @@ test('anchors become links', () => {
     ['song', 'Zon', '/liedjes/3'], ['section', 'Brug', '/liedjes/3?sectie=Brug'], ['setlist', 'Zaterdag', '/setlijsten/2'], ['event', 'Repetitie 20 dec', '/afspraak/9']]);
   assert.deepEqual(anchors(t, false).map(a => a.kind), ['section', 'setlist', 'event']);
   assert.deepEqual(anchors(th({})), []);
+  // The song chip names the version (W70), and keeps a deleted one's name (W69).
+  const v = anchors(th({ song: 3, song_title: 'Zon', version: 6, version_name: 'Akoestisch' }))[0];
+  assert.deepEqual([v.label, v.version, v.gone, v.href], ['Zon', 'Akoestisch', undefined, '/liedjes/3?versie=6']);
+  const g = anchors(th({ song: 3, song_title: 'Zon', version_name: 'Akoestisch', version_gone: true }))[0];
+  assert.deepEqual([g.version, g.gone, g.href], ['Akoestisch', true, '/liedjes/3']);
 });
 
 test('list filters', () => {

@@ -12,9 +12,11 @@ export const afspraakPath = (id: number, phase?: Phase) => '/afspraak/' + id + (
 
 /** Pins are deliberate even when the pinned version is today's default.
  *  A dated set also carries the appointment for the player's role. */
-export function setSongPath(song: number, version?: number, set?: number, event?: number) {
+/** gone: the version the set had pinned was deleted (W69); the sheet opens the Bandversie and says so. */
+export function setSongPath(song: number, version?: number, set?: number, event?: number, gone?: number) {
   const q = new URLSearchParams();
   if (version) q.set('versie', String(version));
+  else if (gone) q.set('weg', String(gone));
   if (set && event) { q.set('set', String(set)); q.set('event', String(event)) }
   return '/liedjes/' + song + (q.size ? '?' + q : '');
 }

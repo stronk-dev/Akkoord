@@ -17921,5 +17921,17 @@
   "uiBeheer.selecteerOpdracht": "Sélectionnez et copiez la commande.",
   "uiLiedjes.plistOnleesbaar": "plist illisible.",
   "uiLiedjes.plistTeDiep": "Trop de niveaux dans la plist.",
-  "watch.kijkViaOwn": "Via un lien de visionnage"
+  "watch.kijkViaOwn": "Via un lien de visionnage",
+  "verGone.tag": "La version {name} a été supprimée",
+  "verGone.option": "{name} (supprimée)",
+  "verGone.pick": "Choisir une autre version pour cette setlist",
+  "verGone.sheet": "La setlist jouait la version {name}, mais elle a été supprimée. Tu vois la version du groupe {band}.",
+  "verGone.toSet": "Choisir une autre version",
+  "verGone.askTitle": "{name} est fixée dans une setlist",
+  "verGone.askOne": "La setlist {sets} joue {name}. Après la suppression, elle indique que la version n’existe plus et joue la version du groupe jusqu’à ce que quelqu’un en choisisse une autre. Dans Anciennes versions, la setlist continue de fonctionner comme avant.",
+  "verGone.askMany": "Les setlists {sets} jouent {name}. Après la suppression, elles indiquent que la version n’existe plus et jouent la version du groupe jusqu’à ce que quelqu’un en choisisse une autre. Dans Anciennes versions, les setlists continuent de fonctionner comme avant.",
+  "verGone.more": "et {n} de plus",
+  "verGone.askOk": "Supprimer quand même",
+  "verGone.askKeep": "Garder",
+  "verSet.line": "Version {name}, telle que la setlist la joue"
 }
