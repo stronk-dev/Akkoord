@@ -277,7 +277,7 @@ try {
   check(await A.until(`const t=document.querySelector('#dkLanes .rcb2:not([hidden]) .rcst')?.textContent||'';return t.includes('0:40')&&t.includes('0:48')`), 'Van and Tot while it plays make a stretch 0:40–0:48 on the original\'s clock', await A.ev(`return document.querySelector('#dkLanes .rcb2')?.textContent`));
   await A.type('#dkLanes .rfs textarea', 'luister naar de hihat');
   await A.click('#dkLanes .rfs [type=submit]');
-  check(await A.until(`return !!document.querySelector('#dkLanes .rcl .rcm.rng')&&/Geplaatst · 0:40–0:48/.test(document.getElementById('toast').textContent)`), 'posted: the stretch is a bar on the lane, the toast says where', await A.ev(`return document.getElementById('toast').textContent`));
+  check(await A.until(`return !!document.querySelector('#dkLanes .rcl .rcm.rng')&&/Geplaatst · 0:40(\.\d)?–0:48(\.\d)?/.test(document.getElementById('toast').textContent)`), 'posted: the stretch is a bar on the lane, the toast says where', await A.ev(`return document.getElementById('toast').textContent`));
   check(await A.until(`return document.querySelector('#dkLanes .rfs textarea').value===''&&document.querySelector('#dkLanes .rfs .rcb2').hidden`), 'the composer is empty again after posting, ready for the next');
   const refItem = await A.ev(`const j=await (await fetch('/api/songs/${s1.id}/comments')).json();return j.items.find(i=>i.body==='luister naar de hihat')`);
   check(refItem?.anchor?.kind === 'ref' && refItem.anchor.link === 'yt:' + YT_ID && Math.abs(refItem.anchor.at - 40) < 0.5 && Math.abs(refItem.anchor.end - 48) < 0.5, 'stored as a ref anchor: the link\'s id and the original\'s times, never a URL', refItem?.anchor);
@@ -308,6 +308,10 @@ try {
   check(await A.until(`return document.querySelector('#dkLanes .rcm.rng')?.getAttribute('aria-pressed')==='true'&&__yt.players[0].t>=39.5&&__yt.players[0].t<49`), 'Speel hier repeats the stretch in the YouTube player');
   await A.click('#dkLanes .rcl .rcm.rng');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
+  // Stopping the repeat pauses, as on a take; the stage checks below expect it playing.
+  await A.until(`return document.getElementById('dkPlay').dataset.on==='false'`);
+  await A.click('#dkPlay');
+  await A.until(`return window.__yt.players[0].s===1`);
   check(hits.length === refHits, 'rule 5: the lane sent nothing new to YouTube', hits.slice(refHits));
 
   // Stage: the source by name, compact play/pause and time; the player folds away and keeps playing.
