@@ -358,7 +358,7 @@ async function runStep(p, s, vp) {
       if (!label || !more) { rec.error = `no ${s.name} in the navigation`; return rec }
       await inPage(p, `document.getElementById('railMore').click()`);
       const spec = { t: '(^|\\s)' + label + '(\\s|$)', in: '.pop', sel: '[role=menuitem],button' };
-      const item = await locate(p, spec, 2500);
+      const item = await locate(p, spec, STEP_WAIT); // the sheet can take seconds to draw on a busy runner (2.5 s missed it twice in integ-95)
       if (!item) { rec.error = `${label} not in Meer`; return rec }
       await act(p, spec, 'click');
       Object.assign(rec, { target: 'Meer → ' + label, inView: more.inView && item.inView, where: 'menu', taps: 2, ok: true });

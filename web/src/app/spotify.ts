@@ -189,7 +189,9 @@ export function wireSpotify(root: HTMLElement, redraw: () => void) {
       const account = owner(), request = b.dataset.sp === 'ask';
       const email = request ? await modal({ title:t('slot.title'), field:{ label:t('slot.email'), type:'email' },
         note:esc(t('slot.consent')), ok:t('slot.ask') }) : null;
-      if (account !== owner() || !b.isConnected || (request && typeof email !== 'string')) return;
+      // The settings may redraw behind the dialog (a live update, a late load): the button is then a stale copy, but
+      // the request stands. Only another account in this tab drops it.
+      if (account !== owner() || (request && typeof email !== 'string')) return;
       b.disabled = true;
       const r = request ? await api('POST', '/api/spotify/slot', {email})
         : await api('DELETE', '/api/spotify/slot/' + b.dataset.slot);
