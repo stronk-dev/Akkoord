@@ -340,6 +340,65 @@ try {
   await V.send('Emulation.setEmulatedMedia', { media: '', features: [] });
   await V.size(1280, 900);
 
+  // The clip (W75, leader 24 Dec): a lid picks one short clip from the public release in the
+  // Perskit block; the kit and the public band page play it from the chosen second, without song
+  // text; when the release stops being public (beheer hides it, below) the clip is gone from both.
+  check(!(await (await get(`/p/${slug}/perskit`)).text()).includes('id="kitClip"') && !(await (await get(`/p/${slug}`)).text()).includes('id="pubClip"'), 'clip: none until a lid picks one');
+  await A.send('Page.bringToFront');
+  await A.go('/band/bandpagina#bpKitBlk');
+  check(await A.until(`const s=document.querySelector('#bpClipForm select[name=clip]');return !!s&&[...s.options].some(o=>o.value.startsWith('release:')&&o.textContent.includes('Lantaarn'))&&s.value===''`, 10000), 'clip: the Perskit block offers the public release, no clip yet', await A.ev(`return document.getElementById('bpClipForm')?.outerHTML.slice(0,600)`));
+  await A.ev(`const s=document.querySelector('#bpClipForm select[name=clip]');s.value=[...s.options].find(o=>o.value.startsWith('release:')).value;s.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await A.ev(`const i=document.querySelector('#bpClipForm [name=start]');i.value='';i.focus()`);
+  await A.type('#bpClipForm [name=start]', '0:02');
+  await A.ev(`document.getElementById('bpClipForm').requestSubmit()`);
+  check(await A.until(`return document.querySelector('#bpClipForm select')?.value.startsWith('release:')&&document.querySelector('#bpClipForm [name=start]').value==='0:02'&&!document.getElementById('bpClipForm').dataset.dirty`, 8000), 'clip: picked and kept in the editor', await A.ev(toast));
+  const clipKit = (await A.ev(req('GET', '/api/band/presskit'))).j;
+  check(clipKit?.kit?.clip_kind === 'release' && clipKit.kit.clip_start === 2 && clipKit.clip_ok === true, 'clip: saved for the band, from 0:02', clipKit?.kit);
+  if (SHOTS) for (const [w, h] of [[1440, 1000], [390, 844]]) for (const scheme of ['light', 'dark']) {
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await A.size(w, h);
+    await sleep(300);
+    await A.ev(`document.getElementById('bpClipForm').scrollIntoView({block:'center'})`);
+    await sleep(200);
+    check(await A.ev(fits), `clip editor fits at ${w} ${scheme}`);
+    await A.shot(`${SHOTS}/perskit-clip-editor-${w}-${scheme}.png`);
+    check(await A.ev(`const b=document.querySelector('#bpClipForm button.pri');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.height>=32&&!!e&&b.contains(e)`), `clip editor: Clip bewaren reachable and tappable at ${w} ${scheme}`);
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
+  await A.size(1280, 900);
+  const clipPlays = `const a=document.querySelector(SEL+' audio');if(!a)return 'no player';if(!/\\/audio\\?/.test(a.src)||!/#t=2,\\d+$/.test(a.src))return a.src;a.preload='metadata';a.load();
+    for(let i=0;i<60&&a.readyState<1;i++)await new Promise(r=>setTimeout(r,100));return a.readyState>=1&&Math.abs(a.currentTime-2)<0.5?'ok':'state '+a.readyState+' at '+a.currentTime`;
+  await plain(V, `/p/${slug}/perskit`);
+  const kitClip = await V.ev(clipPlays.replace('SEL', `'#kitClip'`));
+  check(kitClip === 'ok' && await V.ev(`return document.getElementById('kitClip').textContent.includes('Lantaarn')&&document.getElementById('kitClip').textContent.includes('0:02')`), 'clip: the kit plays the release from 0:02 through its signed route', kitClip);
+  check(!(await V.ev(`return document.body.innerText`)).includes(LYRIC), 'clip: no song text in the kit');
+  if (SHOTS) for (const [w, h] of [[1440, 1000], [390, 844]]) for (const scheme of ['light', 'dark']) {
+    await V.send('Page.bringToFront');
+    await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await V.size(w, h);
+    await sleep(250);
+    await V.ev(`document.getElementById('kitClip').scrollIntoView({block:'center'})`);
+    check(await V.ev(fits), `kit with clip fits at ${w} ${scheme}`);
+    await V.shot(`${SHOTS}/perskit-clip-page-${w}-${scheme}.png`);
+  }
+  await V.send('Emulation.setEmulatedMedia', { media: 'print' });
+  check(await V.ev(`const vis=e=>!!e&&getComputedStyle(e).display!=='none';return vis(document.getElementById('kitClip'))&&!vis(document.querySelector('#kitClip audio'))&&getComputedStyle(document.querySelector('#kitClip a'),'::after').content.includes('/r/')`), 'clip print: the title and the release link written out, no player');
+  await V.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await V.size(1280, 900);
+  await plain(V, `/p/${slug}`);
+  const pageClip = await V.ev(clipPlays.replace('SEL', `'#pubClip'`));
+  check(pageClip === 'ok', 'clip: the public band page plays it too', pageClip);
+  if (SHOTS) for (const [w, h] of [[1440, 1000], [390, 844]]) for (const scheme of ['light', 'dark']) {
+    await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await V.size(w, h);
+    await sleep(250);
+    await V.ev(`scrollTo(0,0)`);
+    check(await V.ev(fits), `band page with clip fits at ${w} ${scheme}`);
+    await V.shot(`${SHOTS}/perskit-clip-bandpage-${w}-${scheme}.png`);
+  }
+  await V.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await V.size(1280, 900);
+
   // The feed: an item with an enclosure that plays.
   const feed = await (await get(`/p/${slug}/feed.rss`)).text();
   const enc = /<enclosure url="([^"]+)"/.exec(feed)?.[1]?.replaceAll('&amp;', '&');
@@ -465,6 +524,11 @@ try {
   await shot(V, 'decided');
   check((await get(pub)).status === 404, 'the release page is gone');
   check(!/Lantaarn/.test(await (await get(`/p/${slug}/feed.rss`)).text()), 'and out of the feed');
+  // W75: the clip's source is no longer public, so the clip is gone from the kit and the band page; the editor says why.
+  check(!(await (await get(`/p/${slug}/perskit`)).text()).includes('id="kitClip"') && !(await (await get(`/p/${slug}`)).text()).includes('id="pubClip"'), 'clip: gone from the kit and the band page once its release is hidden');
+  await A.go('/band/bandpagina#bpKitBlk');
+  check(await A.until(`return !!document.getElementById('bpClipGone')`, 10000), 'clip: the editor says the source is no longer public');
+  if (SHOTS) { await A.size(390, 844); await A.ev(`document.getElementById('bpClipForm').scrollIntoView({block:'center'})`); await sleep(200); await A.shot(`${SHOTS}/perskit-clip-gone-390.png`); await A.size(1280, 900) }
   for (const p of ['/luisteren','/luisteren/feed.rss']) {
     const response = await get(p);
     check(response.status===200 && !(await response.text()).includes('Lantaarn'), 'moderation removes the release from '+p);
