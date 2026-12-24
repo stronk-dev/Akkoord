@@ -142,6 +142,13 @@ async function refresh() {
 // Inside a session page: the gone page's words (goneinfo.ts), in this panel.
 const gone = () => `<div class="rwrap"><p>${esc(goneLine('rehearsal'))}</p><button data-a="back">${icon('back')} ${esc(goneCopy('rehearsal').backLabel)}</button></div>`;
 
+/** A note found in search (/afspraak/5#n12, W38): marked on every redraw until the next tap. */
+let landedNote = 0;
+export function landNote(id: number) {
+  landedNote = id;
+  document.addEventListener('pointerdown', () => { landedNote = 0; for (const li of document.querySelectorAll('#vReh li[data-landed], .rnotes li[data-landed]')) li.removeAttribute('data-landed') }, { once: true });
+}
+
 function notesHtml(it: Item, compact = false) {
   const ns = ag!.notes.filter(n => n.item === it.id);
   if (!ns.length) return '';
@@ -150,7 +157,7 @@ function notesHtml(it: Item, compact = false) {
     if (editingNote === n.id) return `<li><form class="rnedit" data-note="${n.id}"><input name="t" maxlength="2000" value="${esc(n.body)}" aria-label="${uiAttribute('firstday.note')}"><button class="sm pri">${uiText('firstday.save')}</button><button type="button" class="sm" data-a="ncancel">${uiText('firstsub.cancel')}</button></form></li>`;
     const promo = it.song && !compact ? (n.promoted ? `<span class="small rin">${icon('check')} ${uiText('uiAgenda.inHetLiedje')}</span>`
       : promoting === n.id ? promoteForm(it, n) : `<button class="sm" data-a="promote" data-note="${n.id}" data-tip="${uiText('copy.addNote')}">${uiText('uiAgenda.alsNotitieInHetLiedje')}</button>`) : '';
-    return `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(ago(Date.now() - n.created_at))}${n.edited_at ? ', bewerkt' : ''}</span></span>
+    return `<li data-note="${n.id}"${n.id === landedNote ? ' data-landed' : ''}><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(ago(Date.now() - n.created_at))}${n.edited_at ? ', bewerkt' : ''}</span></span>
       <span class="rntext">${esc(n.body)}</span>
       ${compact ? '' : `<span class="row">${promo}${mine ? `<button class="sm" data-a="nedit" data-note="${n.id}">${icon('pencil')} ${uiText('firstchannel.edit')}</button><button class="sm" data-a="ndel" data-note="${n.id}">${uiText('firstday.delete')}</button>` : ''}</span>`}</li>`;
   }).join('')}</ul>`;
@@ -164,7 +171,7 @@ function carriedHtml(it: Item) {
   if (!ns.length) return '';
   const last = ns[0].event_day;
   return `<details class="rprev" data-id="${esc(it.id)}"><summary>${uiText('uiAgenda.vorigeKeer')}${last ? ` · ${esc(shortDay(last))}` : ''} · ${count(ns.length, 'notitie', 'notities')}</summary>
-    <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
+    <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"${n.id === landedNote ? ' data-landed' : ''}><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
       <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>`;
 }
 /** Items of an earlier rehearsal that went to a rehearsal cancelled since:
@@ -181,7 +188,7 @@ function bouncedHtml() {
       <span class="small rback">${uiText('uiAgenda.terugDieRepetitieGingNiet')}</span> <span class="small">${uiText('uiAgenda.van')} <a href="${afspraakPath(g.source.id, 'erna')}">${esc(shortDay(g.source.day))}</a></span>
       <button class="sm" data-a="takeback" data-src="${g.source.id}" data-id="${esc(it.id)}">${icon('plus')} ${msg('runband.planAdd')}</button></div>
       ${ns.length ? `<details class="rprev" data-id="${esc(key)}"><summary>${uiText('uiAgenda.notities2')} ${count(ns.length, 'notitie', 'notities')}</summary>
-        <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
+        <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"${n.id === landedNote ? ' data-landed' : ''}><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
         <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>` : ''}
     </div>`;
   }).join('')).join('')}</section>`;

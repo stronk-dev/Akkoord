@@ -23,7 +23,7 @@ import { CARD_CSS } from './afspraken.ts';
 import { mountBill, mountBillStart, billLabel, BILL_CSS } from './doublebill.ts';
 import { bandCard } from './boekbaar.ts';
 import { mountDraaiboek, type Details } from './draaiboek.ts';
-import { showRehearsal, rehearsalPanel } from './repetitie.ts';
+import { showRehearsal, rehearsalPanel, landNote } from './repetitie.ts';
 import { rehearsalRooms } from './potrooms.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { roleSummary } from './songroles.ts';
@@ -253,9 +253,8 @@ function draw() {
         const li = n ? panel.querySelector<HTMLElement>(`li[data-note="${n}"]`) : null;
         if (li && el.contains(panel)) {
           for (let d = li.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
-          li.setAttribute('data-landed', '');
+          landNote(+n!); li.setAttribute('data-landed', ''); // repetitie.ts keeps it through redraws
           requestAnimationFrame(() => li.scrollIntoView({ block: 'center' }));
-          document.addEventListener('pointerdown', () => li.removeAttribute('data-landed'), { once: true });
         }
       }));
     }
