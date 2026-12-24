@@ -199,7 +199,7 @@ try {
     check(await G.ev(`const t=${row}.innerText;return !t.includes('18:30')&&!t.includes('maanlichtdans')`), 'W32: no soundcheck or planner note on the row', await G.ev(`return ${row}?.innerText`));
     const href = await G.ev(`return ${row}.querySelector('a[data-gig-ics]')?.getAttribute('href')`);
     check(/^\/api\/b\/[a-z0-9-]+\/planner\/events\/\d+\/ics$/.test(href || ''), 'W32: In je agenda links the gig alone', href);
-    const ics = href ? await G.ev(`const r=await fetch(${JSON.stringify(href)});return {s:r.status,ct:r.headers.get('content-type'),t:(await r.text()).replace(/\r\n /g,'')}`) : {};
+    const ics = href ? await G.ev(`const r=await fetch(${JSON.stringify(href)});return {s:r.status,ct:r.headers.get('content-type'),t:(await r.text()).replace(/\\r\\n /g,'')}`) : {};
     check(ics.s === 200 && /text\/calendar/.test(ics.ct) && ics.t.includes('LOCATION:Paradiso') && ics.t.includes('Weteringschans 6') && ics.t.includes('Deuren 20:00') &&
       !/maanlichtdans|vlinderkoorts|Zomertour/.test(ics.t) && (ics.t.match(/BEGIN:VEVENT/g) || []).length === 1, 'W32: the .ics holds that gig with place, address and doors, no note or set', ics);
     check(await G.until(`return ${row}.querySelector('[data-gig-come]')?.textContent.includes('Ik kom')`), 'W32: Kom je? with Ik kom on a gig the band shared with the aanhang', await G.ev(`return ${row}?.innerText`));
