@@ -1199,7 +1199,7 @@ internal/server/songs.go        followset
 web/src/app/sessionroute.ts     followset
 web/src/app/sessionpanes.ts     followset
 internal/server/bandsession.go  followset
-web/src/app/songs.ts            followset
+web/src/app/songs.ts            followset samenreading
 web/src/app/stagepack.ts        followset performance
 web/src/app/setlists.ts         followset
 web/src/app/draaiboek.ts        followset
@@ -1388,7 +1388,7 @@ web/src/app/follow.ts             tempo tracksplay gig play followset player set
 web/src/app/audioClick.ts         tracksplay player
 web/src/music/clickgrid.ts        tracksplay player
 web/src/song/stage.ts             layout
-web/src/song/chunks.ts            layout followset
+web/src/song/chunks.ts            layout followset samenreading
 web/src/song/strip.ts             layout gig tabsheet followset
 web/src/song/layout.ts            layout
 web/src/song/staff.ts             layout tabedit gig followset
@@ -2125,7 +2125,8 @@ web/src/app/today.ts             adminnoband
 test/e2e/adminnoband.mjs         adminnoband
 # ---- J57: one list of instruments, and which one I play per song ------------
 test/e2e/instruments.mjs                  SELF
-web/src/song/reading.ts                  instruments vorm songs chords layout gig practice reach
+web/src/song/reading.ts                  instruments vorm samenreading songs chords layout gig practice reach
+test/e2e/samenreading.mjs                 SELF
 test/e2e/vorm.mjs                         SELF
 web/src/song/vorm.ts                      vorm instruments songs followset printfor layout
 web/src/song/vorm.test.ts                 NONE
