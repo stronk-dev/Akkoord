@@ -36,6 +36,11 @@ func (s *server) resolveNight(w http.ResponseWriter, r *http.Request) {
 		Home  int64 `json:"home,omitempty"`
 	}{nightLocation: nightLocation{next.Key(), next.Event}}
 	if m := member(r); store.Full(m.Tier) {
+		// Rows an older binary wrote have no night yet; give them one first.
+		if err := s.st.SyncNights(r.Context(), m.Workspace.ID, m.ID); err != nil {
+			serverErr(w, err)
+			return
+		}
 		if own, home, err := s.st.ResolveNightID(r.Context(), m, n.Key(), mayViewMedia); err == nil {
 			out.Night, out.Home = own.ID, home.ID
 			// An address whose evening was added to an afspraak opens that afspraak.

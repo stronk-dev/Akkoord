@@ -819,8 +819,11 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 		return cur, err
 	}
 	s.billAfterEventChange(ctx, m, e.ID)
-	if err := s.JoinDayNights(ctx, m.Workspace.ID, e.Day, m.ID); err != nil {
-		return cur, err
+	// Moved to another day part: a losse opname there may now have its afspraak (S96 Q1).
+	if old.Day != e.Day || old.Part != e.Part {
+		if err := s.JoinDayNights(ctx, m.Workspace.ID, e.Day, m.ID); err != nil {
+			return cur, err
+		}
 	}
 	return cur, logChange(ctx, s.DB, m, e.Day, e.Part, "gewijzigd", e.Kind)
 }
