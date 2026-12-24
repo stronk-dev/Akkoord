@@ -1358,6 +1358,11 @@ fieldset.field{border:0;padding:0;margin:0}fieldset.field>legend{padding:0;margi
 .check>span{display:grid;gap:1px;min-width:0}.check .small{font-size:12.5px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 input[type=checkbox],input[type=radio]{min-height:0;accent-color:var(--acc)}
+/* A tick beside a long label never shrinks to a dot (W57): in a flex label the text wraps, the box keeps its size. */
+label:has(>input:is([type=checkbox],[type=radio]))>input:is([type=checkbox],[type=radio]){flex-shrink:0}
+/* A row whose tick is disabled is not tapped (W57): no pointer, no hover. */
+label:has(>input:is([type=checkbox],[type=radio]):disabled){cursor:default}
+:where(label:has(>input:is([type=checkbox],[type=radio]):disabled)):where(:hover,:active){box-shadow:none}
 textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:8px 10px;font:inherit;color:inherit}
 .field .seg{justify-self:start;flex-wrap:wrap}
 [data-field=sheetReading] .seg{flex-wrap:wrap;max-width:100%}
