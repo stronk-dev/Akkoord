@@ -77,6 +77,8 @@ func TestNoticePathTable(t *testing.T) {
 		{Notice{Kind: "reply", Conv: 7, Message: 3, Page: "/scene/bands/2/bericht/7"}, "/scene/bands/2/bericht/7"},
 		{Notice{Kind: "reply", Conv: 7, Message: 3, Page: "/scene/plein/5"}, "/scene/plein/5#m3"},
 		{Notice{Kind: "mention", Conv: 7, Page: "/scene/onderwerp/7"}, "/scene/onderwerp/7"},
+		// A mention in a rehearsal note (W37): the rehearsal's agenda, where the note sits.
+		{Notice{Kind: "mention", Conv: 9, Message: 31, Page: "/repetitie/12"}, "/repetitie/12"},
 		// The Scene.
 		{Notice{Kind: "scene-aanhang", FollowBand: 5}, "/scene/luisteren"},
 		{Notice{Kind: "scene-digest"}, "/ik#week"},

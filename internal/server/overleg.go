@@ -221,6 +221,10 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if conv, err := s.st.Conv(r.Context(), m, c.Conv); err == nil {
+		// A note is written in the composer every message uses (W37): an @mention
+		// tells the member named, as in Overleg; only people who can read it.
+		people, _ := s.st.People(r.Context(), m, conv)
+		s.pingTold(r, s.st.NotifyMessage(r.Context(), m, conv, c, people))
 		s.pingConv(r, conv)
 	}
 	writeJSON(w, http.StatusCreated, c)

@@ -4033,7 +4033,7 @@ chrome stays line icons; emoji are only what members type or react with.
 | Reactions: any emoji, count, who | yes | yes | one per person | yes | likes (+plugin) | fixed 8 | any emoji, quick row of 6, tooltip lists who |
 | Hover / long-press message actions | yes | yes | long-press | yes | under the post | ⋯ menu | toolbar on hover/focus, menu on right-click/long-press |
 | Edit own, marked edited | yes | yes | yes (15 min) | yes | yes (history) | yes | yes, "(bewerkt)"; ↑ edits the last |
-| Delete own, with a confirmation | yes | yes | yes | yes | yes | yes | yes, in place; a stub stays when it has answers |
+| Delete own | with a confirmation | with a confirmation | with a confirmation | with a confirmation | with a confirmation | with a confirmation | at once with *Ongedaan maken* for 7 s, sent only then (W37, `undo.ts`); a stub stays when it has answers |
 | Grouping of one author's messages | yes | yes | yes | yes | no (posts) | no | yes (5 min, same day) |
 | Day separators | yes | yes | yes | yes | time gap notes | no | yes |
 | Unread line | "New" | "NEW" | "unread messages" | read marker | blue bar | no | *Nieuw* |
@@ -4041,6 +4041,17 @@ chrome stays line icons; emoji are only what members type or react with.
 | Older messages keep the scroll position | yes | yes | yes | yes | yes | — | yes |
 | Link to a message | yes | yes | no | yes | yes | yes | *Link naar bericht kopiëren* (`#m<id>`) |
 | Drafts per conversation | yes | yes | yes | yes | yes | yes | yes, on this device |
+
+**One composer (W37, A1 4C).** Every other place where a member writes words for
+others writes in the same field (`composer.ts`): take comments, rehearsal
+notes, the band's channel and its replies, a release's responses, the
+prikbord and a plein's new topic. Each keeps its draft on this device across a
+reload (`drafts.ts`), speaks the reader's language, grows with the text and
+deletes with *Ongedaan maken* (`undo.ts`). Mentions only where the server tells
+named people: a take's comments (its conversation) and a rehearsal note (the
+band; the notice opens `/repetitie/{id}`); a channel, a release and the
+prikbord reach followers or one other band, so they have no picker. Who may
+read what stays each place's own rule.
 | Link unfurls / embeds | yes | yes | yes | yes | onebox | yes | cards (live, privacy-checked), via *Delen…* or a pasted app link |
 | Replies | threads (side panel) | inline quote-reply + threads | inline quote-reply | inline quote-reply + threads | flat topic, "in reply to" | nested one level | inline quote-reply; a subject is its own conversation |
 | Phone: list → conversation, composer above the keyboard | yes | yes | yes | yes | yes | yes | yes |

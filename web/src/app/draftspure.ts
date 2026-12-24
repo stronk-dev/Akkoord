@@ -15,7 +15,7 @@ export const SONG_PREFIX = 'akkoord.songs.draft.';
 /** Drafts older than this are dropped at start-up. */
 export const MAX_AGE = 30 * 864e5;
 
-export type Kind = 'conv' | 'song' | 'take' | 'post' | 'reply' | 'prikbord' | 'plein' | 'release' | 'livechat';
+export type Kind = 'conv' | 'song' | 'take' | 'post' | 'reply' | 'prikbord' | 'plein' | 'release' | 'livechat' | 'note';
 export interface Draft { v: string; t: number; m?: Record<string, number | string | boolean> }
 
 /** The storage key of a draft. band: the band's slug, only for kind 'song'. */

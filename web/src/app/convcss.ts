@@ -58,8 +58,6 @@ const CSS = `
 .cvtb .ic{width:17px;height:17px}.cvtb.e{font-size:16px}
 .cvtb code{font:600 11.5px ui-monospace,Menlo,monospace;background:none;border:0;padding:0}
 .cvextra{gap:6px}
-.cvconfirm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:color-mix(in srgb,var(--acc) 12%,var(--bg));border-radius:8px;padding:6px 8px;font-size:13px}
-.cvconfirm button.danger{background:#c33620;border-color:#c33620;color:#fff}
 .cvedit{display:grid;gap:6px}
 .cvedit textarea,.cvf textarea{width:100%;border:0;background:none;padding:8px 10px;resize:none;line-height:1.45;min-height:40px;max-height:40vh;outline:none;display:block}
 .cvedit textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg)}
