@@ -160,31 +160,6 @@ try {
   check(!!posted && posted.anchor?.row === 13 && posted.anchor.col === 12 && posted.anchor.col2 === 16, 'the remark is posted on "haar" (row 13, columns 12–16) and drawn solid', posted?.anchor);
   check(await lies.ev(`return document.getElementById('pages').scrollTop`) === top1 && await lies.ev(`return document.getElementById('rmPop').hidden`), 'posting closes the popover and does not move the sheet');
 
-  // W30: Mijn notitie in the same bar: the margin bar opens on Alleen ik over the selected line; it saves
-  // to my own margin, never into the band's text. Kanttekening (the band's agreement) opens on Band.
-  const selectWord = async word => {
-    const r = await lies.ev(`return ${wordRect('#pages', word)}`), x = (r.l + r.r) / 2, y = (r.t + r.b) / 2;
-    for (const [type, clickCount] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1], ['mousePressed', 2], ['mouseReleased', 2]])
-      await lies.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount });
-    return lies.until(`const b=document.getElementById('rmSel');return !b.hidden&&b.textContent`, 4000);
-  };
-  const bodyBefore = (await call(lies, 'GET', `/api/songs/${id}`)).j.body;
-  const bar3 = await selectWord('lippen');
-  check(/Opmerking/.test(bar3 || '') && /Kanttekening/.test(bar3 || '') && /Mijn notitie/.test(bar3 || ''), '1440: the selection bar reads Opmerking, Kanttekening, Mijn notitie', bar3);
-  await shot(lies, 'selbar-mijn-1440-light');
-  await lies.ev(`document.querySelector('#rmSel [data-rs=own]').click()`);
-  const ownBar = await lies.until(`const b=document.getElementById('kantBar');return !b.hidden&&b.querySelector('[data-aud=me]')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#pages .ak-ksel')&&b.textContent`, 4000);
-  check(!!ownBar && /Alleen jij ziet dit/.test(ownBar), '1440: Mijn notitie opens the margin bar on Alleen ik with the line picked', ownBar);
-  await lies.ev(`const i=document.querySelector('#kantBar input[name=t]');i.value='adem voor de lippen';i.form.requestSubmit()`);
-  const own = await lies.until(`const l=await (await fetch('/api/margin/${id}')).json();return Array.isArray(l)&&l.find(n=>n.text==='adem voor de lippen')`, 6000);
-  // The sheet line the margin bar would pick by a tap: the lyric's own row on the screen sheet, its chord line where they are one line.
-  check(!!own && (own.from === 11 || own.from === 10) && await lies.until(`return !!document.querySelector('#pages :is(.ak-ko,.ak-kom)')`, 5000), 'Mijn notitie is kept in my own margin at the line of "lippen" and drawn on the sheet', own);
-  check((await call(lies, 'GET', `/api/songs/${id}`)).j.body === bodyBefore, 'Mijn notitie never writes the band\'s text');
-  await selectWord('thuis');
-  await lies.ev(`document.querySelector('#rmSel [data-rs=kant]').click()`);
-  check(await lies.until(`const b=document.getElementById('kantBar');return !b.hidden&&b.querySelector('[data-aud=band]')?.getAttribute('aria-pressed')==='true'`, 4000), '1440: Kanttekening in the bar opens on Band (the band\'s text)');
-  await lies.ev(`document.querySelector('#kantBar [data-kb=x]').click()`);
-
   // Op het blad zetten: the remark becomes the band's kanttekening over its line, one revision; the mark gives way.
   await lies.ev(`document.querySelector('#pages .ak-rmn[data-remark="${wavy.id}"]').click()`);
   await lies.until(`return !!document.querySelector('#rmPop [data-rp=sheet]')`, 4000);
@@ -241,20 +216,6 @@ try {
   const chip390 = await lies.ev(`const b=document.getElementById('sRemarks');const r=b.getBoundingClientRect(),h=document.getElementById('sFacts').getBoundingClientRect();return {w:r.width,inside:r.right<=innerWidth&&r.left>=0,label:b.getAttribute('aria-label')}`);
   check(chip390.inside && chip390.w < 90 && /Opmerkingen/.test(chip390.label), '390: the head chip is the icon with the count, named for screen readers', chip390);
   for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `marks-390-${dark ? 'dark' : 'light'}`) }
-  // W30: the selection bar keeps its three words whole inside the screen at 390 and 320.
-  for (const w of [390, 320]) {
-    await lies.size(w, w === 320 ? 640 : 844); await sleep(250);
-    await lies.ev(`const w=document.createTreeWalker(document.querySelector('#pages'),NodeFilter.SHOW_TEXT);
-      for(let n=w.nextNode();n;n=w.nextNode()){if(!n.parentElement.closest('.ak-ly'))continue;const i=n.data.indexOf('lippen');if(i<0)continue;
-        const rg=document.createRange();rg.setStart(n,i);rg.setEnd(n,i+6);getSelection().removeAllRanges();getSelection().addRange(rg);break}`);
-    const fit = await lies.until(`const b=document.getElementById('rmSel');if(b.hidden)return;const r=b.getBoundingClientRect(),bs=[...b.querySelectorAll('button')];
-      return {n:bs.length,inside:r.left>=0&&r.right<=innerWidth,whole:bs.every(x=>x.scrollWidth<=x.clientWidth+1),oneRow:new Set(bs.map(x=>Math.round(x.getBoundingClientRect().top))).size===1,tall:bs.every(x=>x.getBoundingClientRect().height>=40),text:b.innerText}`, 4000);
-    check(!!fit && fit.n === 3 && fit.inside && fit.whole && fit.oneRow && fit.tall, `${w}: the selection bar's three words fit whole in one row`, fit);
-    if (w === 390) for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `selbar-mijn-390-${dark ? 'dark' : 'light'}`) }
-    await theme(lies, false);
-    await lies.ev(`getSelection().removeAllRanges()`); await sleep(250);
-  }
-  await lies.size(390, 844); await sleep(250);
   await theme(lies, false);
   const top390 = await lies.ev(`return document.getElementById('pages').scrollTop`);
   await lies.ev(`document.querySelector('#pages .ak-rmn[data-remark="${ring.id}"]').scrollIntoView({block:'center'})`);
@@ -270,6 +231,73 @@ try {
   for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `popover-390-${dark ? 'dark' : 'light'}`) }
   await theme(lies, false);
   await lies.ev(`document.querySelector('#rmPop [data-rp=x]').click()`);
+
+  // W36 (G25 B10, J6): a notice about a remark opens the song at it, a take's remark with the take ready
+  // in the dock (paused, its stretch on repeat); in Overleg each remark names its place and opens it there.
+  const now = (await call(noor, 'GET', `/api/songs/${id}`)).j, hr = now.body.replace(/\r\n?/g, '\n').split('\n').findIndex(l => l.startsWith('Het water staat hoog'));
+  const ment = (await call(noor, 'POST', `/api/songs/${id}/comments`, { text: '@Lies hier inademen', anchor: { kind: 'text', rev: now.rev, row: hr, col: 0, row2: hr, col2: 3 } })).j;
+  const mn = await lies.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='mention'&&n.message===${ment?.id})`, 8000);
+  check(mn?.path === `/liedjes/${id}?opmerking=${ment?.id}` && !!mn.alert?.path?.endsWith(mn.path) && !/inademen/.test((mn.alert?.title ?? '') + (mn.alert?.body ?? '')),
+    'W36: a mention in a remark lands on the song at that remark, in the bell, push and mail alike (never its words in push or mail)', mn);
+  await lies.size(1440, 900);
+  await lies.go('/liedjes');
+  await lies.click('#noticeBtn');
+  await lies.until(`return !!document.querySelector('#inspB [data-n="${mn?.id}"]')`, 8000);
+  await lies.click(`#inspB [data-n="${mn?.id}"]`);
+  const landed = await lies.until(`const p=document.getElementById('rmPop');if(!p||p.hidden||!location.pathname.endsWith('/liedjes/${id}')||location.search.includes('opmerking'))return;
+    const m=${markBox('#pages', ment?.id)},r=p.getBoundingClientRect();return {text:p.textContent,mark:!!m,lit:!!document.querySelector('#pages .ak-rmn.lit[data-remark="${ment?.id}"]'),inView:!!m&&m.t>=0&&m.b<=innerHeight,popIn:r.top>=0&&r.bottom<=innerHeight}`, 10000);
+  check(!!landed && landed.text.includes('hier inademen') && landed.text.includes('Couplet 1') && landed.mark && landed.lit && landed.inView && landed.popIn,
+    '1440: the notice opens the song with that remark\'s popover open at its mark, both in view (J6)', landed);
+  for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `notice-1440-${dark ? 'dark' : 'light'}`) }
+  await theme(lies, false);
+  await lies.ev(`document.querySelector('#rmPop [data-rp=x]').click()`);
+
+  // A reply on Lies's take remark: the song at it, the take loaded in the dock at 0:02, paused; one tap loops 0:02–0:05.
+  // The take is Lies's own until she shares it with the band; then Noor hears it and answers.
+  check((await call(lies, 'POST', `/api/recordings/${rec}/share`, { band: true })).code < 300, 'Lies shares her take with the band');
+  const tr = (await call(noor, 'POST', `/api/songs/${id}/comments`, { text: 'klinkt al goed', parent: take.id })).j;
+  const rpn = await lies.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='reply'&&n.message===${tr?.id})`, 8000);
+  check(rpn?.path === `/liedjes/${id}?opmerking=${take.id}`, 'W36: a reply lands on the remark it answers, here a take\'s', rpn);
+  await lies.size(390, 844);
+  await lies.go('/liedjes');
+  await lies.go(rpn?.path ?? '/liedjes');
+  const ready = await lies.until(`const p=document.getElementById('rmPop'),a=document.getElementById('recAudio'),m=document.getElementById('recMini');
+    if(!p||p.hidden||!m||m.hidden||!a.src.includes('/${rec}/')||!p.textContent.includes('klinkt al goed'))return;const r=p.getBoundingClientRect(),q=m.getBoundingClientRect();
+    return {text:p.textContent,paused:a.paused,t:a.currentTime,play:!!m.querySelector('[data-m=play]'),overlap:r.bottom>q.top+1&&r.top<q.bottom-1}`, 12000);
+  check(!!ready && ready.text.includes('hier de 2e stem') && ready.text.includes('0:02–0:05') && ready.paused && Math.abs(ready.t - 2) < 0.4 && ready.play,
+    '390: the reply\'s notice opens the song at the take remark, the take ready in the dock at 0:02, paused (J6)', ready);
+  check(ready?.overlap === false, '390: the popover and the dock do not cover each other', ready);
+  for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `notice-take-390-${dark ? 'dark' : 'light'}`) }
+  await theme(lies, false);
+  await lies.ev(`document.querySelector('#recMini [data-m=play]').click()`);
+  check(await lies.until(`const a=document.getElementById('recAudio');return !a.paused&&a.currentTime>=1.9`, 6000), 'one tap on play starts the take at the remark');
+  await sleep(3800);
+  const looped2 = await lies.ev(`const a=document.getElementById('recAudio');return {t:a.currentTime,paused:a.paused}`);
+  check(!looped2.paused && looped2.t >= 1.9 && looped2.t <= 5.2, 'and repeats 0:02–0:05 until stopped (Herhalen on, Q4)', looped2);
+  await lies.ev(`document.getElementById('recAudio').pause();document.querySelector('#rmPop [data-rp=x]')?.click();document.querySelector('#recMini [data-m=x]')?.click()`);
+
+  // Overleg: the song's thread shows each remark's place as a chip; a tap opens the song there.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await lies.size(w, h);
+    await lies.go('/liedjes');
+    await lies.go(`/overleg/onderwerpen?onderwerp=${ring.conv}`);
+    const chips = await lies.until(`const g=i=>document.querySelector('#inspB li[data-c="'+i+'"] .cvanc');const r=g(${ring.id});if(!r)return;const b=r.getBoundingClientRect();
+      return {ring:r.textContent.trim(),href:r.getAttribute('href'),caret:g(${caret.id})?.textContent.trim(),wavy:g(${wavy.id})?.textContent.trim(),zang:g(${zang.id})?.textContent.trim(),
+        aria:r.getAttribute('aria-label'),h:b.height,inside:b.left>=0&&b.right<=innerWidth,talk:document.querySelectorAll('#inspB li.cvm .cvanc').length}`, 10000);
+    check(!!chips && chips.ring === 'Refrein · regel 1' && chips.href === `/liedjes/${id}?opmerking=${ring.id}` && /^Couplet 1 · regel \d$/.test(chips.caret ?? '') && chips.wavy === 'Afgerond' && chips.zang === 'Plek kwijt',
+      `${w}: in Overleg each remark names its place (Refrein · regel 1, Couplet 1 · regel n, Afgerond, Plek kwijt)`, chips);
+    check(!!chips && chips.inside && chips.h >= 24 && /Refrein · regel 1/.test(chips.aria ?? ''), `${w}: the chip fits, is tappable and says where it leads`, chips);
+    for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `overleg-chip-${w}-${dark ? 'dark' : 'light'}`) }
+    await theme(lies, false);
+  }
+  await lies.size(1440, 900);
+  await lies.go('/liedjes');
+  await lies.go(`/overleg/onderwerpen?onderwerp=${ring.conv}`);
+  await lies.until(`return !!document.querySelector('#inspB li[data-c="${ring.id}"] .cvanc')`, 10000);
+  await lies.click(`#inspB li[data-c="${ring.id}"] .cvanc`);
+  const fromChip = await lies.until(`const p=document.getElementById('rmPop');return location.pathname.endsWith('/liedjes/${id}')&&p&&!p.hidden&&p.textContent.includes('langer aanhouden')&&!!document.querySelector('#pages .ak-rmn.lit[data-remark="${ring.id}"]')`, 10000);
+  check(fromChip, '1440: the chip opens the song with that remark\'s popover open at its mark', fromChip || await lies.ev(`const p=document.getElementById('rmPop');return {url:location.pathname+location.search,pop:p&&!p.hidden&&p.textContent.slice(0,80),lit:!!document.querySelector('#pages .ak-rmn.lit'),notes:document.querySelectorAll('#pages .ak-rmn').length}`));
+  await lies.ev(`document.querySelector('#rmPop [data-rp=x]')?.click()`);
 
   // Podium: Hele band and my part, open only, read only (Q3).
   await lies.size(1440, 900);

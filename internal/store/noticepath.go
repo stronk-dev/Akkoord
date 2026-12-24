@@ -135,6 +135,11 @@ func NoticePath(n Notice) string {
 	if n.Request > 0 {
 		vraag = "?vraag=" + itoa(n.Request)
 	}
+	// A remark about a song (G25 B10, J6): the song at that remark, its
+	// popover open and a take's stretch ready in the dock.
+	if n.Song > 0 && n.Remark > 0 && (n.Kind == "mention" || n.Kind == "reply" || n.Kind == "comment") {
+		return "/liedjes/" + itoa(n.Song) + "?opmerking=" + itoa(n.Remark)
+	}
 	switch n.Kind {
 	case "reminder":
 		if n.Conv > 0 { // a vote on an open proposal
@@ -205,14 +210,6 @@ func NoticePath(n Notice) string {
 		if n.Night != "" {
 			return "/opnames/sessie/" + url.PathEscape(n.Night) + "?beoordelen=1"
 		}
-	case "take": // new takes of a night (W31): the newest on the evening strip, as Sinds je laatste keer opens it
-		switch {
-		case n.Recording > 0 && n.Event > 0:
-			return AfspraakPath(n.Event) + "?fase=erna&take=" + itoa(n.Recording)
-		case n.Recording > 0:
-			return "/opnames/" + itoa(n.Recording)
-		}
-		return "/opnames"
 	case "fotos":
 		if reNight.MatchString(n.Night) {
 			return "/opnames/album/" + n.Night

@@ -437,6 +437,8 @@ export function play() {
   if (mixing) { mixing.source.setRate!(au.playbackRate); mixing.source.play() }
   else au.play().catch(e => { if (e.name !== 'AbortError' && preset === 'all') toast(uiText('uiOpnames.afspelenLukteNiet')) });
 }
+/** Show the loaded recording in the mini player, paused, ready for one tap on play (a notice landing at a take's remark, G25 J6). */
+export function ready() { if (!rec || follow) return; started = true; drawMini() }
 export const pause = () => { if (follow) follow.pause(); else if (mixing) mixing.source.pause(); else au.pause() };
 export function toggle() { if (!rec) return; if (isPlaying()) pause(); else play() }
 /** ±s on the context's line: clamped to a chapter, never into a skip (playline.ts). */
