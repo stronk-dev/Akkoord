@@ -28,7 +28,7 @@ import { bandCard } from './boekbaar.ts';
 import { mountDraaiboek, editDetails, type Details } from './draaiboek.ts';
 import { pickSetFor } from './setpick.ts';
 import { presetInval } from './invaller.ts';
-import { showRehearsal, rehearsalPanel } from './repetitie.ts';
+import { showRehearsal, rehearsalPanel, landNote } from './repetitie.ts';
 import { rehearsalRooms } from './potrooms.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { roleSummary } from './songroles.ts';
@@ -270,6 +270,14 @@ function draw() {
         // Erna: the summary (what was done, Doorschuiven) opens by itself.
         const sum = panel.querySelector<HTMLDetailsElement>('#rSum');
         if (phase === 'erna' && sum && el.contains(panel)) sum.open = true;
+        // A rehearsal note found in search (/afspraak/5#n12, W38): that note in view, marked until the next tap.
+        const n = /^#n(\d+)$/.exec(location.hash)?.[1];
+        const li = n ? panel.querySelector<HTMLElement>(`li[data-note="${n}"]`) : null;
+        if (li && el.contains(panel)) {
+          for (let d = li.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+          landNote(+n!); li.setAttribute('data-landed', ''); // repetitie.ts keeps it through redraws
+          requestAnimationFrame(() => li.scrollIntoView({ block: 'center' }));
+        }
       }));
     }
     if (b === 'needs') {
@@ -651,6 +659,7 @@ ${BILL_CSS}
 #afRooms .potclash,.potclashtxt{color:var(--warn,#b3541e)}
 #vAfspraak .afb[data-b=needs] .ndBox{margin:0}
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
+#vAfspraak .rnotes li[data-landed]{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px;background:color-mix(in srgb,var(--acc) 8%,transparent)}
 @media (max-width:640px){
   #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){min-height:44px}
 }

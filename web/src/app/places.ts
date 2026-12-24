@@ -16,7 +16,7 @@ const P = (...parts: string[]) => parts.join(' → ');
 /** The fixed places, in the interface language where the screen is translated
  *  (titles and paths as the member sees them; the Dutch title stays a keyword). */
 // Preserve Dutch search aliases even when the displayed setting is translated.
-function keywords(key: keyof typeof nl) {
+export function keywords(key: keyof typeof nl) {
   return [t(key), nl[key]].join(' ');
 }
 

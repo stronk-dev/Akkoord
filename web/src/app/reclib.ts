@@ -45,6 +45,7 @@ import { avatar } from './avatar.ts';
 import { practiceLater } from './prepare.ts';
 import { songsTabHtml, observeSongLines, RECSONGS_CSS, draftsOf, draftsHtml, archiveHtml, type Overview, type OverviewScope, type OverviewRequest, type OvDraft, type OvArchived } from './recsongs.ts';
 import { afspraakPath } from './afspraakpure.ts';
+import { labelText, labelDeps, type Label } from './searchlabel.ts';
 import { parseNight } from './mediapure.ts';
 import { thumbSvg } from './thumbwave.ts';
 import { mountVideos } from './videos.ts';
@@ -67,7 +68,7 @@ export interface LibGroup {
   uploaded_by?: string; text?: string; title?: string; unread?: number; archived?: boolean; archived_by?: string; archived_at?: number;
   batches?: { id: number; uploaded_by: string; text?: string; processed?: boolean }[]; recordings?: LibRec[];
 }
-interface Page { rows: LibRow[]; total: number; count: number; next?: number; archived?: number; groups?: Record<string, LibGroup>; hits?: Record<string, { hit: string; t?: number }> }
+interface Page { rows: LibRow[]; total: number; count: number; next?: number; archived?: number; groups?: Record<string, LibGroup>; hits?: Record<string, { hit: Label; t?: number }> }
 /** One session: its description and its rows (takes in the order of the night, then the other recordings). */
 export interface Session { g: LibGroup; rows: LibRow[] }
 
@@ -760,7 +761,7 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   const wave = r.thumb?.length ? `<button type="button" class="rl-wave" data-sa="at" tabindex="-1" aria-label="${uiAttribute('uiOpnames.afspelenVanafDezePlek')}" data-tip="${uiAttribute('uiOpnames.tikWaarJeWiltBeginnen')}">${thumbSvg(r.thumb)}</button>` : '';
   return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}${wave ? ' has-wave' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
     <button class="sm rl-play" data-sa="one" aria-label="${uiAttribute('context.playFrom')}" tabindex="-1">${icon('play')}</button>
-    <span class="rl-tn">${face}${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
+    <span class="rl-tn">${face}${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(labelText(h.hit, labelDeps))}</span>` : ''}</span>
     <span class="rl-tp">${pills}</span>
     <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
     <span class="rl-tf">${flagsHtml(r)}${r.take && r.visibility==='band' && may('beheer')?`<button type="button" class="sm" data-sa="release" data-release-take="${r.id}" aria-label="${uiAttribute('publish.action')}" data-tip="${uiAttribute('publish.action')}">${icon('send')}</button>`:''}</span>
@@ -798,7 +799,7 @@ function rowHtml(r: LibRow, i: number, cur: number) {
   const h = hits[String(r.id)];
   const nrs = !r.take && r.chapters ? `<span class="small rl-nrs">${plural(r.chapters, 'nummer', 'nummers')}</span>` : '';
   return `<div class="rl-row rl-item${r.id === cur ? ' cur' : ''}" role="row" tabindex="-1" data-id="${r.id}" data-i="${i}" aria-selected="${r.id === cur}">
-    <span class="c-name"><span class="rnm">${nameHtml(rowName(r))}${host.badge(r)}</span>${nrs}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
+    <span class="c-name"><span class="rnm">${nameHtml(rowName(r))}${host.badge(r)}</span>${nrs}${h ? `<span class="small rl-hit">${icon('search')} ${esc(labelText(h.hit, labelDeps))}</span>` : ''}</span>
     <span class="c-ctx">${pills}</span>
     <span class="c-day small">${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}</span>
     <span class="c-len small rtime">${r.duration ? host.clock(r.duration) : ''}</span>

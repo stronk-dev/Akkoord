@@ -11,11 +11,16 @@ type searchRes struct {
 	Groups []struct {
 		Kind string
 		Hits []struct {
-			Kind, Band, Title, Sub, Hit, Href string
-			Event                             *struct{ Kind, Place, Day, Time, Note string }
-			ID                                int64
-			T                                 *float64
-			Take                              bool
+			Kind, Band, Title, Href string
+			Facts                   []struct{ K, T string }
+			Hitl                    *struct {
+				K string
+				A map[string]string
+			}
+			Event *struct{ Kind, Place, Day, Time, Note string }
+			ID    int64
+			T     *float64
+			Take  bool
 		}
 	}
 }
@@ -107,9 +112,9 @@ func TestSearchPrivacy(t *testing.T) {
 	post(t, a, priv.ID, map[string]any{"text": "verborgenwoord hier"})
 	post(t, a, channel(t, a, "Algemeen").ID, map[string]any{"text": "wie neemt de capodaster mee"})
 
-	// Lyrics are found for members, as "in de tekst"; never another band's song.
+	// Lyrics are found for members, as "in de tekst" (search.inText); never another band's song.
 	res, raw := searchFor(t, b, "zoutwater")
-	if res.kinds("song") != 1 || !strings.Contains(raw, "Havenlicht") || !strings.Contains(raw, "in de tekst") || strings.Contains(raw, "Vreemdlied") {
+	if res.kinds("song") != 1 || !strings.Contains(raw, "Havenlicht") || !strings.Contains(raw, `"k":"search.inText"`) || strings.Contains(raw, "Vreemdlied") {
 		t.Fatalf("lyrics search = %s", raw)
 	}
 	if _, raw := searchFor(t, x, "Havenlicht"); strings.Contains(raw, "Havenlicht") {
@@ -117,10 +122,10 @@ func TestSearchPrivacy(t *testing.T) {
 	}
 	// The band recording by marker (with its time) and by comment.
 	res, raw = searchFor(t, b, "gitaarsolo")
-	if res.kinds("recording") != 1 || !strings.Contains(raw, "?t=92") || !strings.Contains(raw, "markering gitaarsolo op 1:32") {
+	if res.kinds("recording") != 1 || !strings.Contains(raw, "?t=92") || !strings.Contains(raw, `{"k":"search.marker","a":{"at":"1:32","label":"gitaarsolo"}}`) {
 		t.Fatalf("marker search = %s", raw)
 	}
-	if res, raw = searchFor(t, a, "basloopje"); res.kinds("recording") != 1 || !strings.Contains(raw, "opmerking op 2:00") {
+	if res, raw = searchFor(t, a, "basloopje"); res.kinds("recording") != 1 || !strings.Contains(raw, `"k":"search.commentAt","a":{"at":"2:00"`) {
 		t.Fatalf("comment search = %s", raw)
 	}
 	// The private round: not by name, chapter, marker or comment; not for its uploader either.
@@ -189,7 +194,7 @@ func TestSearchBands(t *testing.T) {
 		want(t, b.do("POST", "/api/sheets", map[string]any{"name": map[bool]string{true: "Persoonlijk", false: "Schema"}[private], "personal": private,
 			"chords": []Grip{{N: "Cm7", B: 1}, {N: "Cm7", B: 2}, {N: "CM7", B: 3}}}, nil), 201)
 	}
-	if h := search("cm7&kind=chord"); h.kinds("chord") != 1 || h.Groups[0].Hits[0].Title != "Schema" || h.Groups[0].Hits[0].Sub != "Cm7" ||
+	if h := search("cm7&kind=chord"); h.kinds("chord") != 1 || h.Groups[0].Hits[0].Title != "Schema" || len(h.Groups[0].Hits[0].Facts) != 1 || h.Groups[0].Hits[0].Facts[0].T != "Cm7" ||
 		!strings.HasPrefix(h.Groups[0].Hits[0].Href, "/b/strijkers/grepen?collectie=") {
 		t.Fatalf("saved chord: %+v", h)
 	}

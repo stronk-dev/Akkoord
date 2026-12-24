@@ -4110,16 +4110,28 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
 - **Open.** Ctrl/⌘ K anywhere (except inside a text area, where it stays the
   link shortcut of the composer and editor), or the magnifier in the top bar
   (left of the bell; the way in on a touch screen). A dialog over the app:
-  one input, results grouped *Liedjes*, *Setlijsten*, *Afspraken*, *Opnames*,
-  *Overleg*, *Collecties*, *Opgeslagen akkoorden* and *Leden*. Each group
+  one input, results grouped *Doen* (palette actions), *Liedjes*,
+  *Setlijsten*, *Afspraken*, *Repetitienotities*, *Opnames*, *Overleg*,
+  *Collecties*, *Opgeslagen akkoorden* and *Leden*. Each group
   shows up to eight matches per band, labeled with the band. The current
   band comes first. Results include their facts and, when the
   match is not the title, where it matched (*in de tekst: …*, *markering
   solo op 1:32*, *opmerking op 2:00: …*, the message line, *met <liedje>*).
+  The server sends these labels as i18n keys with their arguments
+  (`store.Label`), so they read in the member's language; names, places
+  and quoted lines stay as written (W38).
+- **Doen.** *Nieuw liedje* opens the + Liedje menu (`/liedjes?toevoegen=1`),
+  *Opname starten* the recorder (`/opnames?microfoon=1`), for a lid or
+  invaller of a band that takes changes; typing their words (also the
+  Dutch ones in another language) lists them first.
 - **Keys.** Type (from 2 characters, debounced); ↓/↑ move, Enter opens the
   result in the app, Esc closes (focus goes back). A click or tap opens too;
   Ctrl/⌘-click opens a new tab. On a phone the dialog fills the width.
-- **Where it leads.** A song, setlist or recording opens on its page; a hit
+- **Where it leads.** A song, setlist or recording opens on its page; a
+  hit in the song text opens it at that section with the line marked
+  (`?sectie=…&regel=<row>`), a version's own text that version
+  (`?versie=…`); a rehearsal note its rehearsal page at the note
+  (`/afspraak/{id}#n{note}`); a hit
   at a moment opens the recording there (`/opnames/{id}?t=…`); a message
   opens its conversation at the message (`/overleg/{id}#m{message}`); an
   event the planner month; a collection Grepen. A member opens their
@@ -4128,7 +4140,9 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
   a unique song title and pressing Enter opens the chart even when a
   recording shares its name. Matching charts in two bands await a choice.
 - **What it searches** (the server decides; nothing is filtered in the
-  browser): song titles, artist, key and the song text (members only);
+  browser): song titles, artist, key and the song text (members only), and
+  a version's name and own text; rehearsal notes (members, by the
+  conversation rule; not aanhang);
   setlist names and their song titles; event kind, place, notes and day;
   recordings the band sees by name, day, song and chapter titles, marker
   labels and comment text (never a private round, not even your own); the
