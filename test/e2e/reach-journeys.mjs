@@ -1348,21 +1348,24 @@ export const JOURNEYS = c => {
       moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 2, prep: c.ytStub, home: 'Song → Luisteren → YouTube → the composer under its player (Opmerking bij YouTube 1:12…, Van and Tot)',
       steps: [...songs, T('Lantaarn', {sel:'[data-k]'}), tap('#sLinks [data-play]'), tap('#dkSrc [data-src=m0]', { ifShown: true, opt: true })], goal: '#dkLanes.dk-ref .rfs form.rcbar textarea[placeholder^="Opmerking bij YouTube"]',
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.lantaarn}`, steps: [tap('#sLinks [data-play]'), tap('#dkSrc [data-src=m0]', { ifShown: true, opt: true })] } }),
-    // W30: Werklijst is a study verb on the song page (the row under the head), no longer behind ⋯.
+    // W30: Werklijst is a study verb on the song page (the row under the head) from tablet width up;
+    // on a phone the row stays in ⋯ so the sheet keeps its room (leader, 24 Dec).
     J('lid-song-work', 'lid', 'weekly', 'phone', 'Add the open song to my practice list', {
-      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, prep:c.sheetShown, home:'Song → Werklijst (the study row)',
-      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sPractice')], goal:'#prBar',
-      trigger:{kind:'on the song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sPractice')]} }),
-    // W30 (A1 3C): R2 studying a song drills its changes from its page. Sanne plays guitar, so Oefen grepen is in her row.
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:2, prep:c.sheetShown, home:'Song → Werklijst (the study row; on a phone ⋯ → Op mijn werklijst)',
+      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sPractice',{vp:1440}),objMore,tap('.pop [data-a=practice]',{vp:390})], goal:'#prBar',
+      trigger:{kind:'on the song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sPractice',{vp:1440}),objMore,tap('.pop [data-a=practice]',{vp:390})]} }),
+    // W30 (A1 3C): R2 studying a song drills its changes from its page. Sanne plays guitar, so Oefen grepen is in her row;
+    // on a phone it is in the song's ⋯ (leader, 24 Dec).
     J('lid-oefen-grepen', 'leider', 'weekly', 'phone', 'Drill the chord changes of the song I am studying, from its page', {
-      moment:'one-hand', hands:'one', eyes:'screen', noise:'quiet', momentBudget:1, prep:c.sheetShown, home:'Song → Oefen grepen (the study row)', act:true,
-      steps:[...songs,T('Zomerregen',{sel:'[data-k]'})], goal:'#sTrain',
-      trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[]} }),
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'quiet', momentBudget:2, prep:c.sheetShown, home:'Song → Oefen grepen (the study row; on a phone ⋯ → Oefen grepen)', act:true,
+      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),objMore], goal:'#sPrepare #sTrain, .pop [role=menuitem][data-a=train]',
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[objMore]} }),
     // W30 (A1 3C): R1 with a stand-in puts the song she has open on the stand-in's leerlijst; the chip says whose list it is on.
+    // On a phone the chip's action is in ⋯ (leader, 24 Dec).
     J('leider-leerlijst-geven', 'leider', 'monthly', 'desk', "Put the open song on the stand-in's leerlijst", {
-      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, prep:c.sheetShown, home:'Song → Leerlijst chip (lids) → Vera', act:true, fold:true,
-      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sLearnOf')], goal:{t:'Vera',sel:'[data-choice]'},
-      trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sLearnOf')]} }),
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, prep:c.sheetShown, home:'Song → Leerlijst chip (lids) → Vera (on a phone ⋯ → Op leerlijst van…)', act:true, fold:true,
+      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sLearnOf',{vp:1440}),objMore,tap('.pop [data-a=learn]',{vp:390})], goal:{t:'Vera',sel:'[data-choice]'},
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sLearnOf',{vp:1440}),objMore,tap('.pop [data-a=learn]',{vp:390})]} }),
     J('lid-song-click', 'lid', 'weekly', 'phone', 'Start the chart tempo while picking up an instrument', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'Song → tempo beside the key signature', act: true,
       steps: [...songs,T('Zomerregen', {sel:'[data-k]'})], goal: '#sFacts [data-fact=bpm]',

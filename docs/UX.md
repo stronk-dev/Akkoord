@@ -876,7 +876,7 @@ the sheet is the main screen for most members, the text its backbone).
 Narrower, the editor has its own Tekst · Blad tabs.
 
 **The study row** (W30, A1 3C, 24 Dec 2026). Under the head, beside
-*Laatste take* at a desk and on its own line on a phone, the song's study
+*Laatste take*, from tablet width up (wider than 700 px), the song's study
 verbs stand on the page: *Bronnen* with the number of takes, *Werklijst*
 (the song or a section on my own list), *Oefen grepen* (the trainer on this
 song, only for a member with a chord instrument or no instrument known yet;
@@ -884,7 +884,10 @@ for the others it folds under ⋯ → Meer) and, for a lid, the leerlijst chip:
 *Leerlijst: Vera* when the song is on someone's leerlijst, *Op leerlijst van…*
 when it is on nobody's; one tap opens the assign dialog. A member studying a
 song (R2) and a lid with a new stand-in (R1) each reach their verb in one
-tap; nothing new is stored. Grepen opens from the song too: a chord on the
+tap; nothing new is stored. On a phone the row is not shown (band leader's
+decision, 24 Dec 2026: on its own line it took about 100 px and the sheet
+started at 57 % of a 390 px screen): its verbs are in the song's ⋯, which
+lists every verb the screen does not show, so there each is two taps. Grepen opens from the song too: a chord on the
 sheet offers *Alle grepen voor Am*, the library on that chord. The selection
 bar on the sheet reads *Opmerking · Kanttekening · Mijn notitie*:
 *Kanttekening* writes the band's text (it opens on *Band*), *Mijn notitie*
@@ -7599,7 +7602,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
 | Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Tekst importeren (opens Bewerken with the words' card, §4al); Bronnen is in the study row and Tekenen in the song's row (S72, W30) |
-| Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Stemmen; Werklijst, Oefen grepen and the leerlijst chip are in the study row (W30); Oefen grepen folds under Meer for a member without a chord instrument |
+| Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Stemmen; Werklijst, Oefen grepen and the leerlijst chip are in the study row (W30; in ⋯ on a phone); Oefen grepen folds under Meer for a member without a chord instrument |
 | Delen | Link naar dit liedje, Naar een andere band ▸ | Link naar dit liedje, Naar een andere band ▸ (or Naar de band for a song only on this device), Delen zonder tekst, ChordPro |
 | Samen | – | Overleg (phone) |
 | Versies | – | Versies en geschiedenis… |
