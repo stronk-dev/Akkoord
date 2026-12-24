@@ -225,7 +225,7 @@ func TestHostedUsage(t *testing.T) {
 	exec(`INSERT INTO placement_machines(machine_id, subject, created_at) VALUES ('m-nas', 'class:recordings', 1)`)
 	want(t, a.do("PUT", "/api/admin/card", map[string]any{"fields": map[string]any{"machine:m-nas:owner": map[string]any{"value": "Bas", "was": ""}}}, nil), 200)
 	want(t, a.do("GET", fmt.Sprintf("/api/admin/hosting/template?kind=terms&lang=nl&band=%d", wolven), nil, &d), 200)
-	for _, s := range []string{"Oefencomplex De Kelder", "beheer@kelder.example", "Band: Wolven", "Plan: Plus. Meer opslag.", "leden: tot 15", "opslag (opnames, sporen, foto's en video's): 2 GB", "/huisregels", "Als deze server ooit stopt"} {
+	for _, s := range []string{"Oefencomplex De Kelder", "beheer@kelder.example", "Band: Wolven", "Plan: Plus. Meer opslag.", "leden: tot 15", "opslag (opnames, partijen, foto's en video's): 2 GB", "/huisregels", "Als deze server ooit stopt"} {
 		if !strings.Contains(d.Text, s) {
 			t.Fatalf("terms miss %q:\n%s", s, d.Text)
 		}

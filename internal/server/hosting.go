@@ -86,7 +86,7 @@ func longDate(lang string, t time.Time) string {
 // hostingWords: the few generated phrases per language.
 var hostingWords = map[string]map[string]string{
 	"nl": {
-		"members": "leden: tot %d", "storage": "opslag (opnames, sporen, foto's en video's): %s", "media": "waarvan foto's en video's: %s",
+		"members": "leden: tot %d", "storage": "opslag (opnames, partijen, foto's en video's): %s", "media": "waarvan foto's en video's: %s",
 		"live": "live uitzenden: %d uur per maand", "fw": "video bij Frameworks: %d GB", "nolimit": "geen eigen limiet van het plan; de grenzen van de server gelden",
 		"host": "de hosting van de server: %s", "hostOpen": "de hosting van de server: [[hostingbedrijf en land, of: bij de beheerder thuis]]",
 		"fw2":     "Frameworks (%s): video's en live-uitzendingen van de band, onder willekeurige namen, zonder namen, titels of songtekst",
