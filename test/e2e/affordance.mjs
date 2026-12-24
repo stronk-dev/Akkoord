@@ -74,6 +74,9 @@ const ALLOW = [
 // Known findings on the pages W51 added: page name (with ' at 390' for the phone's marker check), the end of
 // the element's path as the walk prints it, the missing checks (comma separated) and the item that fixes it.
 const KNOWN = [
+  ['Afspraak (optreden)', 'details.ndWho>summary', 'marker', 'W22'],
+  ['Afspraak (repetitie)', 'details.ndWho>summary', 'marker', 'W22'],
+  ['Afspraak (repetitie)', 'details.ndPreview>summary', 'marker', 'W22'],
   ['Avond (Erna)', 'div.sk-lanes-in>button.sk-b', 'hover', 'W43'],
   ['Avond (Erna)', '#kladblok', 'cursor,hover,keyboard', 'W43'],
   ['Overleg → gesprek', '#tMute', 'marker', 'W40'],
@@ -338,9 +341,6 @@ async function open(p, path, ready, enter) {
   await p.go(path);
   if (!await p.until(ready, 9000)) return false;
   if (!enter) return true;
-  // The probe on an earlier page clicks every button, #pEdit included, and the song page keeps its panes
-  // (saveView): the editor can already be open here, and a click would close it again. Enter only when out.
-  if (await p.ev(enter.ready).catch(() => false)) return true;
   await p.ev(`window.__affErr=[];addEventListener('error',e=>__affErr.push(String(e.message)));addEventListener('unhandledrejection',e=>__affErr.push(String(e.reason?.stack||e.reason)))`);
   await p.ev(`document.querySelector(${JSON.stringify(enter.click)})?.click()`);
   return p.until(enter.ready, 9000);
