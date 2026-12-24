@@ -414,7 +414,7 @@ internal/samples/**             samples
 internal/server/samples.go      samples
 internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor kant pen
-web/src/app/kantbar.ts          kant songs editview
+web/src/app/kantbar.ts          kant songs editview songwords
 test/e2e/eigenpartij.mjs        SELF
 web/src/app/ownpart.ts          eigenpartij songroles
 web/src/app/ownpartpure.ts      eigenpartij songroles
@@ -2814,6 +2814,7 @@ web/src/app/pleinen.ts          bandswitch
 
 test/e2e/opmerking.mjs          SELF
 test/e2e/rolelanes.mjs          SELF
+test/e2e/songwords.mjs          SELF
 web/src/app/rolelanes.ts        rolelanes recordings songrecs embed
 web/src/app/remarkroles.ts      rolelanes opmerking
 web/src/app/lanes.ts            rolelanes recordings embed
