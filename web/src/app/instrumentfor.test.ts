@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { instrumentFor, sheetParts, profileInstruments, ownInstrument, type PartLite } from './instrumentfor.ts';
+import { instrumentFor, sheetParts, profileInstruments, ownInstrument, gripPlace, type PartLite } from './instrumentfor.ts';
+import { byId } from '../music/instruments.ts';
 
 const part = (label: string, instrument: string, ids: number[], offer = false): PartLite =>
   ({ label, instrument, state: ids.length ? 'assigned' : 'open', players: ids.map(id => ({ id, offer })) });
@@ -66,4 +67,17 @@ test('asked once (P0-30): the grips follow the fixed role, then the card, unless
   // The sheet uses the same answer: a card-only bassist gets bass grips.
   assert.deepEqual(pick(instrumentFor(BRAM, null, { card: ['bas'], account: 'guitar' })), ['bass', 'band']);
   assert.deepEqual(profileInstruments({ card: ['contrabas'] }), ['contrabas']);
+});
+
+test('grip placement follows the part (P59 B5): bass reads none unless the member chose a place', () => {
+  assert.equal(gripPlace(byId('guitar'), undefined, 'top'), 'top', 'gitaar keeps the default');
+  assert.equal(gripPlace(byId('ukulele'), undefined, 'sections'), 'sections');
+  assert.equal(gripPlace(byId('bass'), undefined, 'top'), 'off', 'bas: none by default');
+  assert.equal(gripPlace(byId('bass5'), undefined, 'top'), 'off');
+  assert.equal(gripPlace(byId('bass'), 'top', 'top'), 'top', 'an explicit Blad → Scherm choice wins');
+  assert.equal(gripPlace(byId('bass'), 'sections', 'top'), 'sections');
+  assert.equal(gripPlace(byId('guitar'), 'off', 'top'), 'off');
+  assert.equal(gripPlace(byId('altosax'), 'top', 'top'), 'off', 'an instrument without grips never shows any');
+  assert.equal(gripPlace(byId('vocals'), undefined, 'top'), 'off');
+  assert.equal(gripPlace(undefined, undefined, 'top'), 'top', 'nothing known: the account\'s grips');
 });

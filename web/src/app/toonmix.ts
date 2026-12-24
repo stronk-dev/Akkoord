@@ -5,7 +5,7 @@ import { t as musicText } from './i18n.ts';
 import { app, esc, settings } from './core.ts';
 import { splitCents, joinCents, fmtCents, type PlayResolved } from '../music/playsettings.ts';
 import { fmtSteps } from '../song/chord.ts';
-import { PRESETS, withoutMe, type PartPreset } from '../music/parts.ts';
+import { PRESETS, withoutMe, meNote, type PartPreset } from '../music/parts.ts';
 import { audioClickSlot, hasAudioClick } from './audioClick.ts';
 import { partsSlot, partsReady } from './recparts.ts';
 import type { Session } from './playstate.ts';
@@ -37,8 +37,10 @@ const heardCorrection = (t: Session) => t.preview ?? t.mine ?? t.tuning?.cents ?
 function presets(c: MixControls) {
   const me = withoutMe(app.me?.roles ?? [], app.me?.instrument || settings.instrument);
   const keys = Object.keys(PRESETS) as PartPreset[];
-  const order = [me, ...keys.filter(k => k !== me)];
-  return `<div class="row">${order.map(k => `<button type="button" class="sm" data-tm-part="${k}" aria-pressed="${c.preset === k}">${k === me ? `${uiText('uiOpnames.zonderMij')} ` : ''}${PRESETS[k]}</button>`).join('')}</div>`;
+  const order = me ? [me, ...keys.filter(k => k !== me)] : keys;
+  const note = meNote(me);
+  return `<div class="row">${order.map(k => `<button type="button" class="sm" data-tm-part="${k}" aria-pressed="${c.preset === k}">${k === me ? `${uiText('uiOpnames.zonderMij')} ` : ''}${PRESETS[k]}</button>`).join('')}</div>`
+    + (note ? `<p class="small" data-me-note="${note}">${uiText(note === 'shared' ? 'uiOpnames.zonderMijRest' : 'uiOpnames.zonderMijZang')}</p>` : '');
 }
 
 function mixer(mix: StemMix) {

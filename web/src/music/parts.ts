@@ -12,15 +12,25 @@ export type PartFile = Part | Exclude<PartPreset, 'mix' | 'all'>;
 export const singleFile = (k: unknown): k is Exclude<PartPreset, 'mix' | 'all'> =>
   typeof k === 'string' && k !== 'all' && k !== 'mix' && Object.hasOwn(PRESETS, k);
 
-/** Use a band role first, then the member's instrument. */
-export function withoutMe(roles: string[], instrument: string): PartPreset {
-  // The section of the one list (instruments.ts); other families are in Rest.
+/**
+ * Zonder mij (W82): the preset that mutes the member's own stem. The first
+ * known band role decides, else the instrument. Only vocals, drums and bass
+ * have a stem of their own; guitar, keys, horns, strings and electronics share
+ * Rest with each other, so for them there is none (null) and the app says so
+ * instead of muting bandmates too.
+ */
+export function withoutMe(roles: string[], instrument: string): PartPreset | null {
   for (const role of [...roles, instrument]) {
     const s = sectionOf(role);
+    if (!s) continue;
     if (s === 'vocals') return 'no-vocals';
     if (s === 'bass') return 'no-bass';
     if (s === 'drums' || s === 'percussion') return 'no-drums';
-    if (s === 'guitar' || s === 'keys') return 'no-rest';
+    return null;
   }
-  return 'no-rest';
+  return null;
 }
+/** What to say next to Zonder mij: 'shared' when the own part sits in Rest,
+ *  'vocals' because lead and backing vocals are one stem, else nothing. */
+export const meNote = (me: PartPreset | null): '' | 'shared' | 'vocals' =>
+  me === null ? 'shared' : me === 'no-vocals' ? 'vocals' : '';

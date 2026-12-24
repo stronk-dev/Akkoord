@@ -129,7 +129,7 @@ func rhythmMark(text string) string {
 		}
 	}
 	switch strings.ToUpper(word) {
-	case "HIT", "STOP", "PUSH", "N.C.", "TACET", "FERMATE":
+	case "HIT", "STOP", "PUSH", "N.C.", "TACET", "FERMATE", "VAMP":
 		return strings.ToUpper(word)
 	}
 	return ""

@@ -1,7 +1,8 @@
 // One list of instruments and which one I play per song (J57, UX §4aw).
 // Bram plays bass and sings one song: on stage each song of the set shows
-// his part from its Bezetting ("Jij: Bas" with bass grips, "Jij: Zang" with
-// none), without a tap between songs. Lies plays alto sax: she sets it once
+// his part from its Bezetting ("Jij: Bas", "Jij: Zang"), without a tap
+// between songs. Bassists rarely read grip diagrams, so his sheet shows none
+// until he chooses a place in Blad → Scherm (P59 B5, W82). Lies plays alto sax: she sets it once
 // in Ik → Instellingen from the list grouped by family. Anna, the leader,
 // gives a song's parts their instrument at the desk with the same list and
 // "Andere…" for what it lacks. At 390 and 1440.
@@ -33,7 +34,7 @@ try {
   check(r.parts.some(p => p.label === 'Zang' && p.players.some(x => x.id === bram)), 'song 2: Bram sings, Anna plays bass');
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Vrijdag', items: [{ song: s1 }, { song: s2 }] })).j.id;
 
-  // 1. Bram on stage: each song shows his part and its grips, nothing to switch.
+  // 1. Bram on stage: each song shows his part, nothing to switch; no grips (P59 B5).
   for (const [w, h] of [[390, 844], [360, 780], [1440, 900]]) {
     await B.size(w, h);
     await B.go('/setlijsten/' + set);
@@ -43,7 +44,7 @@ try {
     // S51: the stand-in reads the whole title and her part at a glance; nothing in the head ends in "…".
     check(await B.until(HEAD_WHOLE, 4000), `stage ${w}: the title and "Jij: Bas" are whole in the head, not cut off (S51)`, await B.ev(HEAD_SIZES));
     let st = await stageNow(B);
-    check(st.grips > 0, `stage ${w}: song 1 has grips (the bass's)`, st);
+    check(st.grips === 0, `stage ${w}: song 1, the bass part: no grips by default (P59 B5)`, st);
     if (shotDir) await B.shot(`${shotDir}/instruments-stage-bas-${w}.png`);
     await key(B, 'ArrowRight');
     check(await B.until(`return stageQ.textContent.startsWith('2/2')&&[...document.querySelectorAll('#stage .ak-s')].some(e=>e.textContent.includes('Jij: Zang'))`, 6000), `stage ${w}: song 2 says "Jij: Zang" after one page turn`, await stageNow(B));
@@ -52,7 +53,7 @@ try {
     check(await B.ev(`return !!document.querySelector('#stage .ak-ly')&&!document.querySelector('#stage .ak-c')`), `stage ${w}: voice shows lyrics without chords`);
     if (shotDir) await B.shot(`${shotDir}/instruments-stage-zang-${w}.png`);
     await key(B, 'ArrowLeft');
-    check(await B.until(`return stageQ.textContent.startsWith('1/2')&&document.querySelectorAll('#stage .ak-grips svg').length>0`, 6000), `stage ${w}: back to song 1, the bass grips return`, await stageNow(B));
+    check(await B.until(`return stageQ.textContent.startsWith('1/2')&&[...document.querySelectorAll('#stage .ak-s')].some(e=>e.textContent.includes('Jij: Bas'))`, 6000)&&(await stageNow(B)).grips===0, `stage ${w}: back to song 1, still no grips`, await stageNow(B));
     await B.ev(`document.getElementById('stageX')?.click()`); await sleep(200);
     if (!(await B.ev(`return stage.hidden`))) await key(B, 'Escape');
   }
@@ -111,7 +112,34 @@ try {
     !chordLook.querySelector('svg,button')`),'the singer sees the notes of the chord without a guitar picker');
   await B.click('#inspX');
   await B.go('/liedjes/' + s1);
-  check(await B.until(`return sRoles.textContent.includes('Jij: Bas')&&!!document.querySelector('#pages .ak-grips svg')`, 8000), 'song page: Havenlicht, "Jij: Bas", grips');
+  check(await B.until(`return sRoles.textContent.includes('Jij: Bas')&&!!document.querySelector('#pages .ak-c')`, 8000)&&await B.ev(`return !document.querySelector('#pages .ak-grips svg')`), 'song page: Havenlicht, "Jij: Bas", chords without grips (P59 B5)');
+  // Blad → Scherm says so (Grepen: Geen), and one tap there brings the bass grips back, stored as his choice.
+  await B.size(1440, 900);
+  await B.go('/liedjes/' + s1);
+  await B.until(`return sRoles.textContent.includes('Jij: Bas')`, 8000);
+  if (await B.ev(`return pLay.getAttribute('aria-expanded')!=='true'`)) await B.click('#pLay');
+  await B.until(`return !!document.getElementById('pLayBar').offsetWidth`);
+  check(await B.until(`return !!document.querySelector('#pLayBar [data-ps=grips][data-v=off].on')&&!document.querySelector('#pLayBar [data-ps=grips][data-v=top].on')`), 'Blad: Grepen shows Geen for the bassist');
+  if (shotDir) await B.shot(`${shotDir}/w82-bas-geen-1440.png`);
+  await B.click('#pLayBar [data-ps=grips][data-v=top]');
+  check(await B.until(`return !!document.querySelector('#pages .ak-grips svg')&&!!document.querySelector('#pLayBar [data-ps=grips][data-v=top].on')`, 6000), 'Boven: the bass grips appear');
+  // Grepen is a choice for this screen (Blad → Scherm): kept on this device and still winning after a reload.
+  check(await B.until(`return JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').grips==='top'`), 'the choice is stored on this device');
+  await B.go('/liedjes/' + s1);
+  check(await B.until(`return sRoles.textContent.includes('Jij: Bas')&&!!document.querySelector('#pages .ak-grips svg')`, 8000), 'after a reload the chosen grips stay');
+  if (await B.ev(`return pLay.getAttribute('aria-expanded')!=='true'`)) await B.click('#pLay');
+  await B.until(`return !!document.getElementById('pLayBar').offsetWidth`);
+  if (shotDir) await B.shot(`${shotDir}/w82-bas-boven-1440.png`);
+  if (shotDir) { // W82 visual review: Blad with the bassist's Grepen row at 390 and 1440, light and dark
+    const dark = on => B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      await B.size(w, h); await sleep(300);
+      if (await B.ev(`return !document.getElementById('pLayBar').offsetWidth`)) { if (await B.ev(`return !!document.getElementById('pLay')?.offsetWidth`)) await B.click('#pLay'); await sleep(300) }
+      await B.ev(`document.querySelector('#pLayBar [data-ps=grips]')?.scrollIntoView({block:'center'})`); await sleep(200);
+      await B.shot(`${shotDir}/w82-blad-${w}.png`); await dark(true); await sleep(300); await B.shot(`${shotDir}/w82-blad-${w}-dark.png`); await dark(false);
+    }
+  }
+  await B.size(390, 844);
 
   // 2. Lies sets alto sax once, from the list grouped by family (390).
   await L.size(390, 844);
@@ -232,5 +260,22 @@ try {
   check(await B.until(`return !!document.querySelector('#mkTabs a.on[data-mktab=gevonden]')&&!!document.querySelector('#ivList')?.offsetWidth`, 8000), 'a moment card\'s link to the invallerlijst opens Gevonden worden');
   await B.go('/ik/muzikantkaart#mkPosts');
   check(await B.until(`return !!document.querySelector('#mkTabs a.on[data-mktab=eigenwerk]')`, 8000), 'Mijn opnames → Muzikantkaart (#mkPosts) opens Eigen werk');
+
+  // W82: "refrein tot de zanger stopt". Anna writes VAMP in the bars; Bram reads it on the sheet and on stage.
+  const vamp = (await call(A, 'POST', '/api/songs', { body: 'Title: Kadeblues\nKey: A\n\n[Refrein]\n|: Am | F | vamp :|\nRegen op het water\n' })).j.id;
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await B.size(w, h);
+    await B.go('/liedjes/' + vamp);
+    check(await B.until(`const m=document.querySelector('#pages .ak-rhythm[data-rhythm=VAMP]');return !!m&&m.textContent==='VAMP'&&m.title==='Herhalen tot de cue'&&m.checkVisibility()`, 8000), `${w}: VAMP shows as a direction with its meaning`);
+    if (shotDir) {
+      const dark = on => B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+      await B.shot(`${shotDir}/w82-vamp-${w}.png`); await dark(true); await sleep(300); await B.shot(`${shotDir}/w82-vamp-${w}-dark.png`); await dark(false);
+    }
+  }
+  const share = (await call(A, 'POST', '/api/songs/' + vamp + '/share', {})).j;
+  const out = await page(base);
+  await out.go(share.path);
+  check(await out.until(`return !!document.querySelector('.ak-rhythm[data-rhythm=VAMP]')&&!document.body.textContent.includes('Regen op het water')`, 8000), 'the scat share keeps VAMP as structure, never the words', await out.ev(`return document.body.innerText.slice(0,400)`));
+  await out.closeTab();
 } catch (e) { check(false, 'script error', String(e?.stack || e)) }
 finish();

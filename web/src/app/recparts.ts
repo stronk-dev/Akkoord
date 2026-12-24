@@ -8,7 +8,7 @@ import { partsStep } from './work.ts';
 import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
 import * as P from './recplayer.ts';
-import { PARTS, PRESETS, singleFile, withoutMe, type PartPreset } from '../music/parts.ts';
+import { PARTS, PRESETS, singleFile, withoutMe, meNote, type PartPreset } from '../music/parts.ts';
 
 interface Status {
   state: 'deferred' | 'queued' | 'running' | 'ready' | 'failed';
@@ -135,6 +135,7 @@ function open(id: number, anchor: string) {
   </header>
   <div class="rp-body">
     <div class="rp-choices" role="group" aria-label="${uiAttribute('uiOpnames.kiesEenVersie')}">${presets}</div>
+    ${meNote(me) ? `<p class="small" data-me-note="${meNote(me)}">${uiText(meNote(me) === 'shared' ? 'uiOpnames.zonderMijRest' : 'uiOpnames.zonderMijZang')}</p>` : ''}
     <section class="rp-mixer" aria-label="${uiAttribute('uiOpnames.mixer')}" hidden>
       ${rows}
       <p class="small">${uiText('uiOpnames.mDemptEenSpoorMet')}</p>

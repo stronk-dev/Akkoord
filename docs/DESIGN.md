@@ -75,8 +75,9 @@ la la la la la
   calls a strike on beat one and a stop on beat four. A chord or a
   direction counts one beat, each dot another. `PUSH` anticipates its
   beat by a subdivision (an eighth against a quarter-note click by
-  default). `N.C.` means no chord, `TACET` means lay out, and `FERMATE`
-  means hold for a cue. The click continues through stops and holds.
+  default). `N.C.` means no chord, `TACET` means lay out, `FERMATE`
+  means hold for a cue, and `VAMP` means repeat the bars until the cue
+  (an open repeat: "chorus until the singer stops"). The click continues through stops and holds.
   A marked grid stays visible even after another player's staff or in
   the lyrics view. Outside written bars only `N.C.` is unambiguous.
   A bare sung “stop” stays private. Scat and chord charts keep only
