@@ -54,8 +54,11 @@ try {
   const femke = (await call(F, 'GET', '/api/me')).j.id;
   check((await call(A, 'PUT', `/api/members/${femke}/tier`, { tier: 'aanhang' })).status === 200, 'setup: Femke is aanhang of De Wolven');
   // The app moves her page as soon as she is out (live 'bands'): the call may not see its answer.
-  await call(F, 'POST', '/api/band/leave').catch(() => null);
-  await sleep(1500);
+  await sleep(800);
+  for (let i = 0; i < 4 && (await call(F, 'GET', '/api/me').catch(() => null))?.j?.tier !== 'geen'; i++) {
+    await call(F, 'POST', '/api/band/leave').catch(() => null);
+    await sleep(1200);
+  }
   await F.go('/vandaag');
   check((await call(F, 'GET', '/api/me')).j?.tier === 'geen', 'setup: Femke is in no band', (await call(F, 'GET', '/api/me')).j?.tier);
   check((await call(F, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['bas'], region: 'utrecht' })).status === 200, 'setup: Femke turns her Muzikantkaart on');
@@ -146,7 +149,7 @@ try {
   // ---- R10 Femke on the Uitagenda: Kees organises an open evening ----
   await F.go('/scene/spelen');
   check(await F.until(`return !!document.getElementById('scAgenda')&&!!document.getElementById('scList')`, 9000), 'Uitagenda: Femke sees the agenda');
-  const night = await call(K, 'POST', '/api/scene/avonden', { visibility: 'hub', day: day(3), part: 'avond', start: '20:00', region: 'utrecht', venue: 'Café De Vlaamse Hoek', city: 'Utrecht', kind: 'jam', blurb: 'Iedereen welkom' });
+  const night = await call(K, 'POST', '/api/scene/avonden', { visibility: 'hub', day: day(3), part: 'avond', start: '20:00', region: 'utrecht', venue: 'Café De Vlaamse Hoek', city: 'Utrecht', kind: 'jam', blurb: 'Iedereen welkom', instruments: { bas: 1 } });
   check(night.status === 200 || night.status === 201, 'Kees organises an open evening', night);
   check(await F.until(`return document.getElementById('scList')?.textContent.includes('Vlaamse Hoek')`, LIVE), 'Uitagenda: the evening appears for Femke live', await F.ev(`return document.getElementById('scList')?.innerText.slice(0,400)`));
   await shots(F, 'uitagenda', '#scList');
