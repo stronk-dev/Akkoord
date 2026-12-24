@@ -91,7 +91,7 @@ func (s *server) dayOneMay(ctx context.Context, m store.Member, what string) pri
 	switch what {
 	case "beschikbaar", "react", "search", "list", "answer":
 		return prikCan{OK: true}
-	case "gezocht":
+	case "gezocht", "avond":
 		if s.st.CanRecruit(ctx, m.Workspace.ID) {
 			return prikCan{OK: true}
 		}
@@ -99,9 +99,15 @@ func (s *server) dayOneMay(ctx context.Context, m store.Member, what string) pri
 	return refuseUntil("probation", "Dit kan na je proeftijd op "+prikDate(until)+". Je kunt al wel Beschikbaar plaatsen en reageren op Gezocht, zonder links.", until)
 }
 
+// postAction names the prikMay action for placing or editing a post. A
+// support post (Gezocht voor een avond) is a band post that follows Gezocht's
+// young-band rule (band leader's decision, 24 Dec 2026).
 func postAction(kind string, band bool) string {
 	if kind == "gezocht" || kind == "beschikbaar" {
 		return kind
+	}
+	if kind == "support" && band {
+		return "avond"
 	}
 	if band {
 		return "band"
@@ -128,7 +134,7 @@ func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikC
 	if !store.Full(m.Tier) && !home {
 		return refuse("tier", "Het prikbord is er voor leden en invallers.")
 	}
-	if home && (what == "support" || what == "band" || what == "gezocht" || what == "interest") {
+	if home && (what == "support" || what == "band" || what == "gezocht" || what == "avond" || what == "interest") {
 		return refuse("band", "Dat doe je namens een band waarin je speelt. Als jezelf kun je plaatsen en reageren.")
 	}
 	if c := s.dayOneMay(ctx, m, what); !c.OK {
@@ -139,11 +145,11 @@ func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikC
 		if !tierMay(m.Tier, ruleBeheer) {
 			return refuse("lid", "Een lid reageert namens de band.")
 		}
-	case "band", "gezocht":
+	case "band", "gezocht", "avond":
 		if !tierMay(m.Tier, ruleBeheer) {
 			return refuse("lid", "Namens de band plaatst een lid.")
 		}
-		if ok, until := s.st.BandAgeOK(ctx, m.Workspace.ID); !ok && (what != "gezocht" || !s.st.CanRecruit(ctx, m.Workspace.ID)) {
+		if ok, until := s.st.BandAgeOK(ctx, m.Workspace.ID); !ok && (what == "band" || !s.st.CanRecruit(ctx, m.Workspace.ID)) {
 			return refuseUntil("young", "Jullie band is nog nieuw op deze server. Namens de band plaatsen kan vanaf "+prikDate(until)+".", until)
 		}
 	case "person", "beschikbaar":
@@ -180,7 +186,7 @@ func (s *server) prikBoard(w http.ResponseWriter, r *http.Request) {
 	searches, _ := s.st.Searches(ctx, m.Account)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"posts": posts,
-		"can": map[string]prikCan{"gezocht": s.prikMay(ctx, m, "gezocht"), "beschikbaar": s.prikMay(ctx, m, "beschikbaar"), "band": s.prikMay(ctx, m, "band"), "person": s.prikMay(ctx, m, "person"), "react": s.prikMay(ctx, m, "react"),
+		"can": map[string]prikCan{"gezocht": s.prikMay(ctx, m, "gezocht"), "beschikbaar": s.prikMay(ctx, m, "beschikbaar"), "band": s.prikMay(ctx, m, "band"), "avond": s.prikMay(ctx, m, "avond"), "person": s.prikMay(ctx, m, "person"), "react": s.prikMay(ctx, m, "react"),
 			"interest": s.prikMay(ctx, m, "interest"), "search": s.prikMay(ctx, m, "search")},
 		"kinds": store.PostKinds, "commitments": store.Commitments, "instruments": store.PrikInstruments, "regions": regionList(),
 		"searches": len(searches), "searches_max": store.SearchesMax, "cap": store.ReactionCap, "days": store.PostDays,
