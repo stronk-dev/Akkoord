@@ -1,3 +1,4 @@
+import { PHONE } from './widths.ts';
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { TAKEDOCK_CSS } from './takedock.ts';
 import { REFLANE_CSS } from './reflane.ts';
@@ -77,7 +78,7 @@ let drag: { v: number; host: 'wave' | 'mini'; from?: number } | null = null;
 let bubT = 0;
 let abA: number | null = null; // A set (recording time), waiting for B
 let waveKey = '';
-const phone = matchMedia('(max-width:700px)');
+const phone = matchMedia(PHONE);
 
 export const nowOpen = () => open;
 
@@ -237,7 +238,7 @@ export function mountAlong(folded:boolean) {
   el.innerHTML=markup({
     song:true, title:uiText('uiOpnames.meespelen'), unit:'sectie',
     // G25 B3: Takes ▾ beside the source chip opens the picker on the song's takes (follow.ts shows it when there are any).
-    context:`<span class="dk-ctxrow"><button id="dkSources" data-a="sources" aria-controls="dkSrc" aria-expanded="true" data-tip="${uiAttribute('uiOpnames.geluidsbronKiezen')}"><span class="np-ctx"></span>${icon('down')}</button><button type="button" id="dkTakes" class="sm dk-takesbtn" data-a="takes" aria-controls="dkSrc" aria-expanded="false" data-tip="${uiAttribute('takeReach.chipTip')}" hidden>${icon('wave')} ${uiText('takeReach.chip')}${icon('down')}</button></span>`,
+    context:`<span class="dk-ctxrow"><button id="dkSources" data-a="sources" aria-controls="dkSrc" aria-expanded="true" data-tip="${uiAttribute('uiOpnames.geluidsbronKiezen')}"><span class="np-ctx"></span>${icon('down')}</button><button type="button" id="dkTakes" class="sm dk-takesbtn" data-a="takes" aria-controls="dkSrc" aria-expanded="false" aria-label="${uiAttribute('takeReach.chip')}" data-tip="${uiAttribute('takeReach.chipTip')}" hidden>${icon('wave')}<span class="dk-takesl"> ${uiText('takeReach.chip')}</span>${icon('down')}</button></span>`,
     overview:`<div class="np-source">
         <div id="dkSrc" class="dk-src" role="group" aria-label="${uiAttribute('uiOpnames.geluidsbron')}"></div>
         <input type="file" id="dkFile" accept="audio/*,video/*" hidden>
@@ -832,7 +833,11 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .dk-ctxrow>#dkSources{flex:0 1 auto}
 .dk-takesbtn{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 10px;border-radius:16px;flex:none}
 .dk-takesbtn .ic{width:15px;height:15px}.dk-takesbtn[aria-expanded=true] .ic:last-child{transform:rotate(180deg)}
-@media (max-width:700px){.dk-takesbtn{min-height:44px}}
+/* The phone's compact dock keeps one row (play, source, Takes, Meer): Takes shows its icon, the source chip gives way. */
+@media (max-width:700px){.dk-takesbtn{min-height:44px;min-width:44px;justify-content:center;padding:0 6px}
+  body>#recNow.np-along:not(.np-more) .dk-ctxrow{flex-wrap:nowrap}
+  body>#recNow.np-along:not(.np-more) .dk-ctxrow>#dkSources{min-width:0;overflow:hidden}
+  body>#recNow.np-along:not(.np-more) .dk-takesl{display:none}}
 .dk-takes{display:grid;gap:2px;width:100%;min-width:0;max-height:min(40vh,260px);overflow-y:auto;padding:6px 8px;background:var(--card);border-radius:10px}
 .dk-takes>b{color:var(--mut);font-weight:600;padding:0 2px 2px}
 .dk-take{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px;width:100%;min-height:44px;height:auto;padding:6px 8px;text-align:left;white-space:normal;border:1px solid transparent;border-radius:8px;background:none;color:var(--ink)}

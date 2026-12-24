@@ -1,3 +1,4 @@
+import { PHONE } from './widths.ts';
 import { t as uiText } from './i18n.ts';
 // Object pages on a phone (U90, docs/UX.md "Object pages on a phone"): a song,
 // a setlist, a session, a take. On a phone such a page drops the global top bar
@@ -118,7 +119,7 @@ export interface ObjectHead {
   scroll?: HTMLElement | null;
 }
 
-export const phoneWidth = () => matchMedia('(max-width:700px)').matches;
+export const phoneWidth = () => matchMedia(PHONE).matches;
 
 /** The previous history entry belongs to this app (core.ts stamps every entry it pushes). */
 const cameFromApp = () => ((history.state as { akEntry?: number } | null)?.akEntry ?? 1) > 1;

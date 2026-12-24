@@ -86,7 +86,7 @@ try {
   {
     const nl = cat('nl');
     check(await A.ev(`return ${own('[data-nav=liedjes]')}==='Liedjes'&&${own('[data-nav=ik]')}==='Ik'&&${own('#ikTabs [data-tab=instellingen]')}==='Instellingen'&&document.getElementById('railIk').dataset.tip===${JSON.stringify(nl['rail.ikTip'])}`), 'Dutch member: rail and Ik tabs unchanged');
-    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Luisteren en diensten','Meldingen instellen','Privacy','Account','Apparaten','App en offline','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))&&!h.includes('Pen')&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Dit apparaat|Ik als muzikant|Account en veiligheid|Ingrijpend'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
+    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Luisteren en diensten','Meldingen instellen','Privacy','Account','Apparaten','App en offline','Je gegevens en hulp','Vertrekken','Meldingen per band','Meldingen op dit apparaat','Anders op dit apparaat'].every(x=>h.includes(x))&&!h.includes('Pen')&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Overal|Per band|Dit apparaat|Account'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
       await A.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
   }
   // Anna's Dutch recovery words, used later from an English page.
@@ -286,7 +286,7 @@ try {
     // Ik: tabs, Instellingen headings and fields.
     await P.go('/ik/instellingen');
     check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['rail.agenda'])}&&${own('#ikTabs [data-tab=overzicht]')}===${JSON.stringify(c['ik.tabOverzicht'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
-    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.gWeergave'], c['set.gMuziek'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.gApp'], c['set.gIngrijpend']];
+    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.gWeergave'], c['set.gMuziek'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.gApp'], c['set.gLeave'], c['set.gBandNotices'], c['set.gHere'], c['set.gOwnDevice']];
     check(await P.until(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ${JSON.stringify(heads)}.every(x=>h.includes(x))`), `${lang}: Instellingen headings`,
       await P.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
     check(await P.ev(`return document.getElementById('ikFilter')?.placeholder===${JSON.stringify(c['set.filter'])}&&document.querySelector('[data-row=notify] .srlab')?.textContent===${JSON.stringify(c['set.notifyRow'])}`), `${lang}: the filter and the rows in ${lang}`);
@@ -660,10 +660,12 @@ async function measure(page, lang, name, selector) {
   if (name === 'learning') translated.drill = c['songs.train'] + ': Maanlied';
   // The phone bar's third slot, when left to Automatisch, names what it picked: "Automatisch (Üben)".
   if (name === 'settings') translated.bar3 = `${c['set.auto']} (${c['rail.oefenen']})`;
+  // Overal shows Grepen en akkoorden at 390 (S97 §4): the instrument row says where it comes from, "· {nothing yet}".
+  if (name === 'settings') translated.instFrom = '· ' + c['set.instDefault'];
   const composed = {};
   if (name === 'my-recordings') composed.retention = c['copy.keepAudio'] + ' ' + c['uiIk.opJe'];
   if (name === 'settings') {
-    // Dit apparaat shows the notification grid at 390 (P0-30): its default line and foot are composed.
+    // Overal shows the notification grid at 390 (P0-30, S97 §4): its default line and foot are composed.
     composed.ntDefault = `${c['uiIk.apparaatAllesBehalve']} ${c['set.ntReminders']} ${c['uiBeheer.en']} ${c['set.ntFollow']}.`;
     composed.ntFoot = `${c['uiIk.deBelInAkkoordToont']} ${c['uiIk.ditApparaatStaatUitJe']}`;
   }
@@ -731,9 +733,9 @@ async function localizedSections(p,lang,section) {
     // On the phone a missing recovery method can lead straight into
     // account settings. Also check the full list reached via Settings.
     if(phone && !band) await p.go('/ik/instellingen');
-    // Ik's Instellingen has four tabs (P0-30): every tab label must fit, the last one included.
+    // Ik's Instellingen has four tabs by scope (P0-30, S97 §4): every tab label must fit, the last one included.
     const expected=band ? ['rail.band','bandset.access','bandset.plan','bandset.data','set.gIngrijpend'] :
-      ['set.device','set.tabMusician','set.tabSecurity','set.gIngrijpend'];
+      ['set.tabEverywhere','set.tabPerBand','set.device','menu.account'];
     const titles=band?'#b'+(phone?'Jump a .jt':'Groups .sgroup>.sgh>span'):'#ikSetTabs a';
     check(await p.until(`const labels=[...document.querySelectorAll('${titles}')].filter(a=>a.offsetWidth);
       const names=labels.map(a=>a.textContent.trim()), expected=${JSON.stringify(expected.map(k=>c[k]))};

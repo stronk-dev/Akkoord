@@ -1,3 +1,4 @@
+import { PHONE } from './widths.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 // The section panel stays clear of the section it describes. Reading shows
 // personal practice and annotation tiles. Editing exposes the title,
@@ -174,7 +175,7 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
   const place = () => {
     const sec = find(), area = rect?.() ?? (sec?.getClientRects().length ? sec.getBoundingClientRect() : null);
     if (!area) { close(); return }
-    const phone = matchMedia('(max-width:700px)').matches;
+    const phone = matchMedia(PHONE).matches;
     b.classList.toggle('sheet', phone);
     b.style.left = b.style.top = b.style.maxHeight = '';
     if (phone) {
@@ -254,7 +255,7 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
   };
   let raf = 0;
   const again = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!rect && !find()) { close(); return } lit(); place() }) };
-  const onScroll = (e: Event) => { if (!b.contains(e.target as Node) && !matchMedia('(max-width:700px)').matches) again() };
+  const onScroll = (e: Event) => { if (!b.contains(e.target as Node) && !matchMedia(PHONE).matches) again() };
   const obs = new MutationObserver(again);
   const close = (focusBack = false) => {
     if (b.hidden) return;

@@ -1,3 +1,4 @@
+import { PHONE } from './widths.ts';
 import { dateFormatter, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Play along: a mode in Nu speelt with shared transport, count-in,
 // tempo and metronome over a local file, a permitted take or chapter, the song's
@@ -729,7 +730,7 @@ function updateTransport() {
   const choice = mode === 'none' ? '' : mediaId || mode;
   if (dock.dataset.choice !== choice) {
     dock.dataset.choice = choice;
-    showSources(!choice && !matchMedia('(max-width:700px)').matches);
+    showSources(!choice && !matchMedia(PHONE).matches);
   }
   // For a chapter the audio element covers the whole recording, whereas
   // media.duration() has already removed the pre-roll and any skipped spans.

@@ -363,9 +363,9 @@ func (s *Store) searchEvents(ctx context.Context, ws int64, m Member, q string) 
 		}
 		h.Sub = joinFacts(day, start)
 		h.Event = &EventLabel{Kind: kind, Place: place, Day: day, Time: start}
-		if len(day) >= 7 {
-			h.Href = "/planner/" + day[:7] + "?event=" + strconv.FormatInt(h.ID, 10)
-		}
+		// The same landing as the date's notices: its day sheet, at Kom je?
+		// (noticepath.go, the one path table).
+		h.Href = EventPath(day, h.ID, 0)
 		if contains(note, q) && !contains(place, q) {
 			h.Event.Note = snippet(note, q)
 			h.Hit = "notitie: " + h.Event.Note

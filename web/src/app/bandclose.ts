@@ -61,7 +61,10 @@ export async function closePane(box: HTMLElement) {
           <div class="row"><button class="danger" id="closeGo"${c.fresh ? '' : ' disabled'}>${icon('leave')} ${uiText('uiBand.bandOpheffenVoorstellen')}</button></div></li>
       </ol>`;
   }
+  // A redraw (the settings reload when the band changes) keeps *Wat er gebeurt* open for whoever is reading it.
+  const reading = !!box.querySelector<HTMLDetailsElement>('#closeWhat')?.open;
   box.innerHTML = `<section id="opheffen"><h3 id="closeH">${uiText('bandset.close')}</h3>${body}</section>`;
+  if (reading) { const w = box.querySelector<HTMLDetailsElement>('#closeWhat'); if (w) w.open = true }
   box.onclick = e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('button, a#closeExport');
     if (!t) return;

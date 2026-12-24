@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -385,14 +386,26 @@ func TestPushRespectsRecordingVisibility(t *testing.T) {
 	if n := len(fp.messages("/bas")); n != 0 {
 		t.Fatalf("pushed a notice about a private recording: %+v", fp.messages("/bas"))
 	}
-	// Shared with the band: now Bas may read it, and the next one is pushed.
+	// Shared with the band: now Bas may read it. The marks move only over
+	// notices Bas may see, so the one made while it was private was held,
+	// never dropped: it goes now, once, by whichever pass reads it first
+	// (the dispatcher kicked by the share, or this one).
 	share(t, anna, rec.ID)
+	p.deliver(ctx, basAcct)
+	p.wg.Wait()
+	if got := fp.messages("/bas"); len(got) != 1 || got[0].Tag != "akkoord-n1" {
+		t.Fatalf("after sharing, the held notice: %+v", got)
+	}
+	// The next one is pushed, once.
 	forge()
-	if got := fp.messages("/bas"); len(got) != 1 || got[0].Body != "Anna noemde je in "+got[0].Body[len("Anna noemde je in "):] {
+	got := fp.messages("/bas")
+	if len(got) != 2 || got[1].Tag != "akkoord-n2" || !strings.HasPrefix(got[1].Body, "Anna noemde je in ") {
 		t.Fatalf("after sharing: %+v", got)
 	}
-	if strings.Contains(fp.messages("/bas")[0].Body, "intro te snel") {
-		t.Fatal("comment text in a push")
+	for _, m := range got {
+		if strings.Contains(m.Body, "intro te snel") {
+			t.Fatal("comment text in a push")
+		}
 	}
 }
 
@@ -557,5 +570,121 @@ func TestAlertApprovalQueryBeforeHash(t *testing.T) {
 	b := alertOf(store.BandNotice{Notice: store.Notice{ID: 8, Kind: "approval", Request: 43, Subject: "Mira", Joining: true}, HomeSlug: "wolven"})
 	if b == nil || b.Path != "/b/wolven/band/leden?vraag=43" {
 		t.Fatalf("path %+v", b)
+	}
+}
+
+// One notice path table (A1 2C): for every kind, push and mail open the
+// notice's own path (store.NoticePath, what the bell opens), in its band;
+// they say it under the person's existing choice for that kind, or never;
+// and a named test proves who may see it.
+func TestNoticePathPerKind(t *testing.T) {
+	at := 0.4
+	for _, c := range []struct {
+		n    store.Notice
+		push string // the device and mail choice it falls under; "" never pushed or mailed
+		who  string // the test that proves the audience
+	}{
+		{store.Notice{Kind: "mention", Conv: 3, Message: 4, By: "Anna"}, "talk", "catchup_test.go"},
+		{store.Notice{Kind: "reply", Conv: 3, Message: 4, By: "Anna"}, "talk", "cardpublish_test.go"},
+		{store.Notice{Kind: "dm", Conv: 3, Message: 4, By: "Anna"}, "talk", "bericht_test.go"},
+		{store.Notice{Kind: "mededeling", Conv: 3, Message: 4, By: "Anna"}, "mededeling", "announce_test.go"},
+		{store.Notice{Kind: "vraag", Conv: 3}, "requests", "publicquestion_test.go"},
+		{store.Notice{Kind: "share", Conv: 3, Message: 4}, "", "push_test.go"},
+		{store.Notice{Kind: "connect"}, "", "noticepath_test.go"},
+		{store.Notice{Kind: "space", Space: 2}, "", "noticepath_test.go"},
+		{store.Notice{Kind: "comment", Recording: 5, At2: &at, Message: 9, By: "Bas", RecName: "Repetitie"}, "talk", "noticepath_test.go"},
+		{store.Notice{Kind: "judge", Night: "n2026-12-12_avond_0", Count: 2}, "", "judge_test.go"},
+		{store.Notice{Kind: "fotos", Night: "n2026-12-12_avond_5", What: "pub"}, "", "publicphotos_test.go"},
+		{store.Notice{Kind: "approval", Request: 7, Subject: "Kees", Tier: "invaller", Joining: true}, "requests", "tiers_test.go"},
+		{store.Notice{Kind: "approval", Request: 7, Subject: "Kees", OneLid: true}, "requests", "tiers_test.go"},
+		{store.Notice{Kind: "aanvraag", What: "binnen", Subject: "Kees", For: "Kees"}, "requests", "personal_test.go"},
+		{store.Notice{Kind: "aanvraag", Subject: "Kees", Day: "2027-01-02"}, "requests", "links_test.go"},
+		{store.Notice{Kind: "reminder", Event: 7, Day: "2027-01-02", What: "avond"}, "datum", "reminders_test.go"},
+		{store.Notice{Kind: "reminder", Conv: 8}, "reminders", "reminders_test.go"},
+		{store.Notice{Kind: "event", Event: 7, Day: "2027-01-02", What: "moved", EventKind: "repetitie", NewDay: "2027-02-05"}, "events", "noticepath_test.go"},
+		{store.Notice{Kind: "event", Event: 7, Day: "2027-01-02", What: "cancelled", EventKind: "optreden"}, "events", "noticepath_test.go"},
+		{store.Notice{Kind: "event", Day: "2027-01-02", What: "cancelled", EventKind: "optreden"}, "events", "noticepath_test.go"},
+		{store.Notice{Kind: "event", Event: 7, Day: "2027-01-02", What: "changed", EventKind: "optreden"}, "events", "mediationnotice_test.go"},
+		{store.Notice{Kind: "event", Event: 7, Day: "2027-01-02", What: "set", EventKind: "optreden"}, "events", "briefchange_test.go"},
+		{store.Notice{Kind: "event", Event: 7, Day: "2027-01-02", What: "playing", EventKind: "optreden", Subject: "Vera"}, "events", "briefperson_test.go"},
+		{store.Notice{Kind: "event", Event: 7, Day: "2027-01-02", What: "samenGevraagd", EventKind: "optreden"}, "events", "samen_test.go"},
+		{store.Notice{Kind: "invullen", Event: 7, Day: "2027-01-02"}, "", "availabilityfor_test.go"},
+		{store.Notice{Kind: "crew", What: "host:4", Event: 7, Day: "2027-01-02"}, "", "crew_test.go"},
+		{store.Notice{Kind: "plan", What: "approved"}, "requests", "push_test.go"},
+		{store.Notice{Kind: "invaller", What: "ended", Subject: "Kees"}, "requests", "invallerend_test.go"},
+		{store.Notice{Kind: "release", Subject: "Covers", Page: "/scene/bands/2/r/9"}, "requests", "releases_test.go"},
+		{store.Notice{Kind: "opheffen"}, "requests", "bandclose_test.go"},
+		{store.Notice{Kind: "plein", What: "orphan", Plein: 3, PleinTitle: "Gear"}, "requests", "pleinhandover_test.go"},
+		{store.Notice{Kind: "plein", What: "admin", Plein: 3, PleinTitle: "Gear"}, "requests", "pleinhandover_test.go"},
+		{store.Notice{Kind: "plein", What: "report", Plein: 3, PleinTitle: "Gear"}, "", "pleinreports_test.go"},
+		{store.Notice{Kind: "leerlijst", Count: 2, Day: "2027-01-02"}, "requests", "lineup_test.go"},
+		{store.Notice{Kind: "stil", SubjectID: 4, Day: "2027-01-02"}, "", "drift_test.go"},
+		{store.Notice{Kind: "roles"}, "", "eventlineup_test.go"},
+		{store.Notice{Kind: "lid"}, "requests", "admincalls_test.go"},
+		{store.Notice{Kind: "bemiddeling", Day: "2027-02-06"}, "requests", "mediationnotice_test.go"},
+		{store.Notice{Kind: "lesinbox", What: "take", Recording: 8, Subject: "Pim"}, "requests", "lessoninbox_teacher_test.go"},
+		{store.Notice{Kind: "lesinbox", What: "full", Page: "/setlijsten/4?lesbrief=1"}, "requests", "lessoninbox_teacher_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-rsvp", Event: 3}, "", "social_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-event", What: "moved", Event: 3, Band: "Wolven", Day: "2027-01-02"}, "events", "gigannounce_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-event", What: "series", Event: 3}, "", "eventseries_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-request", Event: 3, Band: "Wolven"}, "requests", "push_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-digest"}, "", "following_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-wbw", What: "expense", Expense: 4, Band: "Kees"}, "wbw", "settle_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-wbw", What: "verrekenen", Band: "Wolven"}, "wbw", "settle_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-prikbord", What: "reaction", Post: 3, Day: "2027-01-02"}, "requests", "prikbord_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-samen", Event: 3}, "", "samen_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-inval", What: "kan", Event: 3, Request: 2, Day: "2027-01-02", Band: "Wolven", Instrument: "bas"}, "requests", "invaller_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-inval", What: "ask", Request: 2, Day: "2027-01-02", Band: "Wolven", Instrument: "bas"}, "requests", "invaller_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-release", Page: "/scene/bands/2/r/9", Band: "Wolven"}, "volgen", "following_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-post", FollowBand: 2, Band: "Wolven"}, "volgen", "following_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-live", What: "broadcast", Page: "/live/4", Band: "Wolven"}, "volgen", "broadcast_followers_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-rec", Page: "/scene/bands/2/r/9", Band: "Wolven"}, "volgen", "recs_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-release_comment", Page: "/scene/bands/2/r/9#releaseComments"}, "", "releasecomments_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-credit", Page: "/scene/bands/2/r/9"}, "", "releaseinfo_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-aanhang", FollowBand: 2}, "", "aanhang_follow_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-spotify", What: "ready"}, "", "spotify_slots_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-server", What: "problems", Band: "4", Count: 1}, "beheer", "opsnotices_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-problem", Page: "/hulp?melding=4"}, "talk", "admincalls_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-vraag"}, "requests", "organiserdoor_test.go"},
+		{store.Notice{ID: -1, Kind: "scene-bemiddeling", What: "nieuw", Request: 4, Day: "2027-02-06"}, "requests", "mediationnotice_test.go"},
+	} {
+		name := c.n.Kind + " " + c.n.What
+		if c.n.ID == 0 {
+			c.n.ID = 1
+		}
+		path := store.NoticePath(c.n)
+		a := alertOf(store.BandNotice{Notice: c.n, Home: "Wolven", HomeSlug: "wolven"})
+		if c.push == "" {
+			if a != nil {
+				t.Errorf("%s: pushed and mailed, but it stays in the bell: %+v", name, a)
+			}
+		} else if a == nil || a.Kind != c.push || a.Path != "/b/wolven"+path || noticeNL.mailKindLabel(a.Kind) == "" {
+			t.Errorf("%s: want %s at /b/wolven%s, got %+v", name, c.push, path, a)
+		}
+		// A stored path is what push and mail open, as the bell does.
+		if c.push != "" {
+			c.n.Path = "/stored"
+			if a := alertOf(store.BandNotice{Notice: c.n, HomeSlug: "wolven"}); a == nil || a.Path != "/b/wolven/stored" {
+				t.Errorf("%s: stored path not used: %+v", name, a)
+			}
+		}
+		found := false
+		for _, dir := range []string{".", "../store", "../db"} {
+			if _, err := os.Stat(filepath.Join(dir, c.who)); err == nil {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: no audience test %s", name, c.who)
+		}
+	}
+	// Never a comment's words in push or mail, only who and which take.
+	a := alertOf(store.BandNotice{Notice: store.Notice{ID: 2, Kind: "comment", Recording: 5, By: "Bas", RecName: "Repetitie", Excerpt: "GEHEIM"}, HomeSlug: "wolven"})
+	if a == nil || a.Body != "Bas reageerde op Repetitie die je volgt" || strings.Contains(a.Title+a.Body, "GEHEIM") {
+		t.Fatalf("comment alert %+v", a)
+	}
+	// A pupil's take never names the pupil outside the bell (S98 P5).
+	if a := alertOf(store.BandNotice{Notice: store.Notice{ID: 3, Kind: "lesinbox", What: "take", Recording: 8, Subject: "Pim"}, HomeSlug: "wolven"}); a == nil || strings.Contains(a.Title+a.Body, "Pim") || a.Path != "/b/wolven/opnames/8" {
+		t.Fatalf("lesinbox alert %+v", a)
 	}
 }

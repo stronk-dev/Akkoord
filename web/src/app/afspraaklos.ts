@@ -94,7 +94,7 @@ function draw(n: NightPage) {
     <section class="afb af-strook" data-b="strook" hidden></section>
     <div class="afcols" id="afPanel"><div class="afmain">
       <section class="afb af-main" data-b="takes"></section>
-      <section class="afb af-main" data-b="album"><h3>${icon('image')} ${esc(tr('onehome.album'))}</h3>${albumHtml(n.key)}</section>
+      <section class="afb af-main" data-b="album">${albumHtml(n.key)}</section>
       <section class="afb af-main" data-b="kladblok" id="kladblok"></section>
     </div></div></div>`;
   const wrap = v.querySelector<HTMLElement>('.afwrap')!;

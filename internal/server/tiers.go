@@ -358,8 +358,9 @@ var (
 	coachPlusGate = gateMux(coachPlus)
 	oudLidGate    = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
 	homeGate      = gateMux(homeRoutes)
-	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
-	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes)
+	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken;
+	// a mediator also Bemiddeling (the role is the account's, mediatorOnly checks it).
+	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, mediatorRoutes)
 	gesprekGate  = gateMux(bandlessGesprekRoutes)
 )
 

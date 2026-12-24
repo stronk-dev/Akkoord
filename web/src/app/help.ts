@@ -20,6 +20,7 @@
 // What nobody maintains (builder rule 7): the card is derived from the page
 // itself. A place whose container is gone simply shows no card; an empty
 // state follows the list that the page draws.
+import { isPhone } from './widths.ts';
 import { app, api, esc, here, nav, on, tier, toast, type CtxItem } from './core.ts';
 import { bandMoving, bandReadonly } from './bandgate.ts';
 import { t, has } from './i18n.ts';
@@ -68,7 +69,7 @@ const inHead = (sel: string): At => () => { const el = q(sel), r = el?.getBoundi
 const click = (sel: string) => () => { document.querySelector<HTMLElement>(sel)?.click() };
 /** Right after el inside its parent (a head row whose last control wraps to a line of its own on a phone). */
 const afterIn = (sel: string): At => () => { const el = q(sel), r = el?.parentElement?.getBoundingClientRect(); return el?.parentElement && r && r.width > 2 ? [el.parentElement, el.nextSibling] : null };
-const wide = () => innerWidth > 700;
+const wide = () => !isPhone();
 /** A ⋯ button of the page that is on screen. */
 const moreAt = (sel: string) => () => { const b = q(sel); return b && shown(b) ? b : null };
 /** A day head (.tkop): the button right after the mascot, on its first row, before a line Vandaag adds below. */
@@ -100,12 +101,12 @@ const SLOTS: Record<string, Slot> = {
   // markeren has a line of its own, at the end of the title's line (F23).
   bandStatistiek: { at: top('#bStats'), head: () => wide() ? inHead('#bStats > .sthead')() : afterIn('#bStats > .sthead > .sp')() },
   band: { at: after('#bBand #bHeadBox'), head: either(inHead('#vBand .secback:not([hidden])'), inHead('#bHeadBox > header.bhead')) },
-  ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), (() => innerWidth > 700 ? inKop('#ikOverview:not([hidden]) > .tkop')() : null), inHead('.pagewrap #ikTabs')) },
+  ik: { at: after('.pagewrap #ikTabs'), head: either(inHead('#ikBack:not([hidden])'), (() => !isPhone() ? inKop('#ikOverview:not([hidden]) > .tkop')() : null), inHead('.pagewrap #ikTabs')) },
   avond: { at: before('#scNight') },
   // Never inside a tab strip (#scGuide) or, on a wide screen, beside the Scene tabs: a button that comes or
   // goes there moves the tabs under the pointer and changes the tab bar's edges from one Scene page to the next.
   // The page's own header; on a phone also the Scene head's second row (Voor jou has no header).
-  scene: { at: after('.scpage .rsSceneHead'), more: moreAt('#scMain > header #scMore'), head: () => innerWidth > 700 ? inHead('#scMain > header:first-child')() : either(inHead('#scMain > header:first-child'), inHead('.scpage > .rsSceneHead'))() },
+  scene: { at: after('.scpage .rsSceneHead'), more: moreAt('#scMain > header #scMore'), head: () => !isPhone() ? inHead('#scMain > header:first-child')() : either(inHead('#scMain > header:first-child'), inHead('.scpage > .rsSceneHead'))() },
   beheer: { at: before('#admWrap #admBody') },
 };
 
@@ -286,7 +287,7 @@ function fits([parent, ref]: [Element, Node | null]): string {
   const beside = document.elementFromPoint(Math.min(innerWidth - 1, b.right + 10), b.top + b.height / 2)?.closest('button, a, [role=button]');
   const wedged = !!beside && !parent.contains(beside) && !host.contains(beside);
   const why = over ? 'overlaps' : wedged ? 'wedged' : b.right > innerWidth + 1 || !b.width ? 'off screen' : lines(title) !== before.title ? 'title wraps'
-    : !sameRow(tops()) ? 'a control moves' : Math.round(parent.getBoundingClientRect().height) > Math.max(before.h + 10, innerWidth > 700 ? 46 : 0) ? 'head grows' : '';
+    : !sameRow(tops()) ? 'a control moves' : Math.round(parent.getBoundingClientRect().height) > Math.max(before.h + 10, !isPhone() ? 46 : 0) ? 'head grows' : '';
   if (why) { host.classList.remove('inhead'); host.remove() }
   return why;
 }

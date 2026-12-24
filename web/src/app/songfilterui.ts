@@ -6,6 +6,7 @@
 // The choice is the person's, on this device, per band (localStorage).
 // Pure logic: songfilter.ts.
 
+import { isPhone } from './widths.ts';
 import { esc, load, store, app } from './core.ts';
 import { icon } from './icons.ts';
 import { t as tr, tn } from './i18n.ts';
@@ -161,7 +162,7 @@ export function closeFilters() { if (open) setOpen(false) }
 function place(p: HTMLElement) {
   const btn = document.querySelector<HTMLElement>('#sFilter [data-ff]'), col = document.getElementById('sFilter')?.parentElement;
   const room = col ? innerWidth - col.getBoundingClientRect().right : 0;
-  const pop = open && innerWidth > 700 && !!btn && room >= 336;
+  const pop = open && !isPhone() && !!btn && room >= 336;
   p.classList.toggle('sfPop', pop);
   if (!pop) { p.style.cssText = ''; return }
   const c = col!.getBoundingClientRect(), b = btn!.getBoundingClientRect();
