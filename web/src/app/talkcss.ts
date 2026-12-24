@@ -89,7 +89,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .rbtn{justify-self:start;display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 9px;font-size:13px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:inherit;text-decoration:none;font-weight:500}
 .rbtn .ic{width:15px;height:15px}
 #sRecBtn[hidden]{display:none}#sTalk,#sRecBtn{display:inline-flex;align-items:center;gap:4px;position:relative}#sTalk .ic,#sRecBtn .ic{width:18px;height:18px}
-#sTalk .tkn,#sRecBtn .tkn{font-size:12px;font-weight:700;background:var(--line);border-radius:9px;padding:0 6px}
+#sTalk .tkn,#sRecBtn .tkn{font-size:12px;font-weight:700;background:var(--line);border-radius:9px;padding:0 6px;white-space:nowrap}
 #sTalk.unread::after,.udot{content:"";position:absolute;top:4px;right:4px;width:9px;height:9px;border-radius:50%;background:var(--acc)}
 .udot{top:50%;right:8px;left:auto;margin-top:-4px}
 @media (max-width:1100px){#sTalk .tkl,#sRecBtn .tkl{display:none}}
