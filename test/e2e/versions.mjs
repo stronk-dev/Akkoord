@@ -29,6 +29,14 @@ const UPLOAD = (meta) => `
   return rec.id;`;
 const stageText = p => p.ev(`return document.getElementById('stage').hidden ? '' : document.getElementById('stage').textContent`);
 const esc = p => p.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
+// Light and dark shots of one screen (W69/W70 visual review).
+const both = async (p, name) => {
+  if (!SHOTS) return;
+  await p.shot(`${SHOTS}/${name}-light.png`);
+  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await sleep(300);
+  await p.shot(`${SHOTS}/${name}-dark.png`);
+  await p.send('Emulation.setEmulatedMedia', { features: [] }); await sleep(150);
+};
 
 try {
   const A = await page(BASE);
@@ -226,6 +234,7 @@ try {
     check(ok, `${via} ${index+1} at ${width}: actual chart contains ${expected}`, await A.ev(`return [location.href,document.querySelector('#pages')?.textContent.slice(0,160)]`));
     // W70: the set already chose this version; no "Naar de bandversie / Maak dit de bandversie" bar over it.
     if (index === 0 && !bandFast) check(await A.until(`const n=document.getElementById('verNote');return n.hidden||!n.offsetHeight`), `${via} 1 at ${width}: no bandversie bar over the chart the set pinned`, await A.ev(`return document.getElementById('verNote').textContent.trim().slice(0,120)`));
+    if (index === 0 && !bandFast && (via === 'date' || via === 'title')) await both(A, `versions-pinned-${via}-${width}`);
   }
   await A.size(390,844);
   for (const i of [1,0]) await chart('date', i, false, 390);
@@ -252,7 +261,7 @@ try {
     await A.go(`/overleg/onderwerpen?onderwerp=${topic.id}`);
     const chip = await A.until(`const a=[...document.querySelectorAll('.tkthread .chips a')].find(x=>x.offsetWidth&&x.getAttribute('href').startsWith('/liedjes/${a.id}?'));return a&&a.textContent.replace(/\\s+/g,' ').trim()`);
     check(chip && chip.includes('Maybe in Time') && chip.includes('Snel'), `the topic page names the version at ${w}`, chip);
-    if (SHOTS) await A.shot(`${SHOTS}/versions-topic-${w}.png`);
+    await both(A, `versions-topic-${w}`);
   }
   await A.size(1440, 900);
   await chart('title', 1, false, 1440);
@@ -290,7 +299,7 @@ try {
   await A.click(delBtn);
   const ask = await A.until(`const d=document.querySelector('dialog.dlg[open]');return d&&d.textContent.replace(/\\s+/g,' ')`);
   check(ask && ask.includes('Twee inzetten') && ask.includes('Snel'), 'the delete asks first, naming the set that plays the version', ask);
-  if (SHOTS) await A.shot(`${SHOTS}/versions-delete-ask-1440.png`);
+  await both(A, `versions-delete-ask-1440`);
   await A.click('dialog.dlg[open] button.pri');
   const after = await A.until(`const s=await (await fetch('/api/setlists/${repeated.id}')).json();return s.items[0].gone&&s`);
   check(after && !after.items[0].version && after.items[0].gone.id===snel.id && after.items[0].gone.name==='Snel' && after.rev>repeated.rev && !after.items[1].gone, 'the set keeps the pin as gone, named', after?.items);
@@ -300,15 +309,15 @@ try {
     const row = `#lItems li[data-i="0"]`;
     const tag = await A.until(`const t=document.querySelector('${row} .vertag.gone');return t&&t.offsetWidth&&t.textContent.trim()`);
     check(tag && tag.includes('Snel') && /verwijderd/.test(tag), `the set row says Snel is deleted at ${w}`, tag);
-    if (SHOTS) await A.shot(`${SHOTS}/versions-gone-row-${w}.png`);
+    await both(A, `versions-gone-row-${w}`);
     await A.click(row + ' a.t');
     const sheet = await A.until(`const n=document.getElementById('verNote');return [...document.querySelectorAll('#vSongs.active #pages .ak-ly')].some(l=>l.offsetWidth&&l.textContent.includes('het eerste licht'))&&!n.hidden&&n.offsetHeight&&n.textContent.replace(/\\s+/g,' ').trim()`);
     check(sheet && sheet.includes('Snel') && /verwijderd/.test(sheet), `the title opens the Bandversie and says Snel is deleted at ${w}`, sheet || await A.ev(`return [location.href,document.getElementById('verNote').textContent]`));
-    if (SHOTS) await A.shot(`${SHOTS}/versions-gone-sheet-${w}.png`);
+    await both(A, `versions-gone-sheet-${w}`);
     await A.go(datePath);
     const dl = await A.until(`const a=document.querySelector('#vAfspraak .afset li:nth-child(1)');return a&&/verwijderd/.test(a.textContent)&&a.textContent.replace(/\\s+/g,' ').trim()`);
     check(dl && dl.includes('Snel'), `the date page says Snel is deleted at ${w}`, dl || await A.ev(`return document.querySelector('#vAfspraak .afset')?.textContent`));
-    if (SHOTS) await A.shot(`${SHOTS}/versions-gone-date-${w}.png`);
+    await both(A, `versions-gone-date-${w}`);
     const remark = await A.ev(`return (await (await fetch('/api/threads?song=${a.id}')).json()).find(x=>x.id===${topic.id})`);
     check(remark?.version_name==='Snel' && remark.version_gone, 'the remark keeps the version name, marked gone', remark && {v:remark.version, n:remark.version_name, g:remark.version_gone});
     await A.go(`/overleg/onderwerpen?onderwerp=${topic.id}`);
@@ -321,7 +330,7 @@ try {
   await A.click('#lItems li[data-i="0"] [data-a=play]');
   const stage = await A.until(`const t=document.getElementById('stage').hidden?'':document.getElementById('stage').textContent;return t.includes('het eerste licht')&&/verwijderd/.test(t)&&t`);
   check(stage && stage.includes('Snel'), 'Podium plays the Bandversie and says Snel is deleted', (await stageText(A)).slice(0, 200));
-  if (SHOTS) await A.shot(`${SHOTS}/versions-gone-podium-1440.png`);
+  await both(A, `versions-gone-podium-1440`);
   await esc(A);
   await A.go(pin);
   check(await A.until(`return !!document.querySelector('#vGone.active[data-kind=song]') && !document.querySelector('#vSongs.active') && location.search==='?versie=${snel.id}'`), 'an old version link never opens a different chart');
