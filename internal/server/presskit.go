@@ -54,8 +54,8 @@ func (s *server) pressKitRoutes(mux *http.ServeMux) {
 
 func (s *server) pressKitPublicRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /p/{slug}/perskit", lim.wrap(s.pressKitPage))
-	mux.HandleFunc("GET /p/{slug}/perskit/photo", lim.wrap(s.pressKitImage))
-	mux.HandleFunc("GET /p/{slug}/perskit/logo", lim.wrap(s.pressKitImage))
+	mux.HandleFunc("GET /p/{slug}/perskit/photo", lim.image(s.pressKitImage))
+	mux.HandleFunc("GET /p/{slug}/perskit/logo", lim.image(s.pressKitImage))
 }
 
 // kitHas: which parts have something to show, so the editor can say so.
