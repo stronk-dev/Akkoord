@@ -117,7 +117,8 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-aanvullen-tool`, `lid-uitlijnen`, `lid-aanvullen-bron`, `lid-aanvullen-tab`,
   `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
-  `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`
+  `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`,
+  `lid-woord-opmerking`
 - **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
@@ -138,7 +139,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`,
-  `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
+  `lid-new-take`, `lid-nieuwe-takes`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
   `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`,
   `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`, `lid-upload`,
@@ -195,12 +196,13 @@ helper (R11), the room's technician (R12), a band after a death (M4).
   `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-invite-date`, `leider-remind`,
   `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
   `inv-room`, `leider-room`, `leider-venue`, `leider-answer-for`, `leider-delen-groepsapp`,
-  `passief-kom-je-groepslink`
-- **2.5 Optreden regelen** · `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`,
+  `passief-kom-je-groepslink`, `lid-maand-invullen`
+- **2.5 Optreden regelen** · `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-wie-nog-niet`, `leider-crew`, `aan-crew`,
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
   `leider-direct-terms`, `lid-organiser-set`, `leider-live-mods`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
-  `dep-set-gewijzigd`, `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`
+  `dep-set-gewijzigd`, `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`,
+  `leider-set-van-optreden`, `leider-draaiboek`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`, `lid-rekeningnummer`, `dep-ledger`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`, `lid-pad-read`
@@ -357,7 +359,7 @@ publicly*, *Muzikant in meerdere bands* 1–2, *Vertrekkend lid* 2,
 |---|---|---|
 | 1. Aanvragen | An organiser requests an evening with a private code. A band link prefills an editable wish. A second request can share the code. A new committee can take over with a one-use invitation. | `/avond` (linked from `/uitagenda` and band pages). Without a Bemiddelaar on the server the same door lists the bands and musicians to ask on their own page (*Vraag het de band*, *Vraag deze muzikant* on `/muzikant/{slug}`); a band that agrees sends the direct agreement card (E59) |
 | 1b. Een programma maken | A committee runs an afternoon with several bands itself, on every server: a time schedule, an invitation link per set, one helpers link, a read-only draaiboek with *Uitloop* on the day, a commissielink and *Volgend jaar opnieuw*. *Zoek een band voor ons* only with a Bemiddelaar. | `/avond` → *Programma maken*; bands on `/avond/plek/{token}`, volunteers on `/avond/helpen/{token}`, the sound person on `/avond/draaiboek/{token}`; a lid's yes lands on the gig (`/afspraak/{id}`, *Programma van de middag*) |
-| 2. Bemiddelen | The mediator calls, asks available bands that are Boekbaar and composes one proposal. An organiser can confirm an address for read-only updates on this request. | Bemiddeling (`/bemiddeling`); the band sets *Boekbaar* on Bandpagina and answers requests on Vandaag |
+| 2. Bemiddelen | The mediator calls, asks available bands that are Boekbaar and composes one proposal. An organiser can confirm an address for read-only updates on this request. | Bemiddeling (`/bemiddeling`); the band sets *Boekbaar* on Bandpagina and answers requests on Vandaag. The asked band's lids and the mediator hear of each step in the bell (S85) |
 | 3. Afspreken | Each side confirms its line. The organiser can read the run sheet for 30 days after the evening. The selected band's gig shows its slot, venue and Draaiboek. | `/avond` status page and the gig under Agenda → *Afspraken van de avond* (`/afspraak/{id}`) |
 | 4. Een ruimte delen | A room joined by code, slots, rent split and *Wat staat er*. | Agenda → Repetitie, Band → Pot for rent and membership |
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
@@ -366,8 +368,8 @@ publicly*, *Muzikant in meerdere bands* 1–2, *Vertrekkend lid* 2,
 
 - **6.1 Aanvragen** · `org-request`, `org-geen-bemiddelaar`, `org-status`, `org-next`, `org-transfer`, `org-delete`
 - **6.2 Bemiddelen** · `med-queue`, `med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`,
-  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`
-- **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`
+  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`, `bem-band-gevraagd`
+- **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`, `bem-regel-bevestigen`
 - **6.4 Een ruimte delen** · `ruimte-first`, `ruimte-often`
 - **6.5 De ruimte vragen** · `zaal-first`
 
@@ -707,7 +709,13 @@ map replaces).
   the tool on phone and desktop. `/grepen` still works.
 - **Planning and readiness (2.4, 2.5).** *Kom je?* on the day sheet
   records the answer. *Nog jouw antwoord*, the badge, a reminder and
-  Vandaag all lead there. *Klaar voor …?* in Band → Overzicht brings the
+  Vandaag all lead there. Who is asked follows role and dates (G26 Q4,
+  `internal/store/askedrule.go`): a lid always; an invaller only for a date
+  in their line-up, a leerlijst or Bezetting for that evening, an
+  appointment they planned, or up to their last day; a coach never, and a
+  coach's answer never counts. Anyone may still answer on the day sheet.
+  Ik → Agenda marks a clash, and a booking holds you in another band, only
+  on dates that ask you. *Klaar voor …?* in Band → Overzicht brings the
   next gig's open questions together. The date itself opens the crew board
   and Draaiboek. A crew assignment also appears under Vandaag → Te doen.
 - **A band of one, and a duo (E95).** *Band aanvragen* asks *Wat begin
@@ -2157,8 +2165,8 @@ keeps the author in the conversation when someone answers.
   *Begint*: the planner event itself; everyone who answered gets "is verplaatst"), who sees it
   (*Scene* only once confirmed), kind, region (a select from the one list), address, text, places for publiek, places to play (open repetitie),
   instruments with places (jam, "drums:2, gitaar:4"), house rules, *Aanmeldingen goedkeuren*,
-  *Tekst delen met deelnemers* and *Stemmen sluiten* (jam). Below: every answer with
-  *Goedkeuren* / *Afmelden*, the pool controls (*In de pool*, *eigen nummer*, remove) and the
+  *Tekst delen met deelnemers* (its line: players of other bands then see the real lyrics of the band's songs marked eigen werk on the night; covers stay chords and scat; eigen werk is set on the song) and *Stemmen sluiten* (jam). Below: every answer with
+  *Goedkeuren* / *Afmelden*, the pool controls (*In de pool*, remove; a host song marked eigen werk reads *eigen werk van de host*) and the
   night's takes to share. Viewing from another band of yours: *Beheren als <band>*.
 - **Openbaar** (DESIGN §7.0.3). A confirmed gig has one audience line linking to *Laten weten*.
   For a jam or open rehearsal, *Organiseren* shows an indented box with a red edge
@@ -4209,7 +4217,9 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   himself at a slower tempo (Opnames). He wants pupils and parents to know
   when and where, what to practise and how it sounds, without an app, an
   account or anything about the children on it.
-  1. On the setlist he opens *Meer → Lesbrief…* (lid only). The panel says
+  1. On the setlist he opens *Meer → Lesbrief…* (lid only; once a link of the
+     set still works, a *Lesbrief · tot {dag}* chip beside Podium and Luisteren
+     opens it in one tap, S97 P4, for resending the evening before). The panel says
      what goes along and what never does (lyrics, names, photos; the lyrics
      he prints himself with Afdrukken).
   2. He fills in *Wanneer* ("dinsdag 15:00–16:00") and *Waar* (prefilled
@@ -4996,7 +5006,7 @@ line or a link to the home, never a second copy.
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
 | lid, invaller | Is the band ready for the gig? | **the gig's page** → *Klaar voor …?* (the first block on Vóór: set learnt, who comes, crew, gear; I09) | Vandaag → *Straks*: one line "Klaar voor vrijdag? 12 van 14 ›" for a gig this week; Band → Overzicht: one line "Volgende optreden: za 26 · 9 van 12 klaar ›". Both open the gig's page. Oefenen's ring answers another question ("Jij: 2 van 7 afgevinkt") |
 | lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer; *Meer dagen tegelijk* at its foot) | the bar badge (count); Vandaag → *Straks*: one question line "Kom je? do 24 · Repetitie ›" that opens the day sheet over Vandaag, and carries *Kan* and *Kan niet* that answer in place with *Ongedaan maken*, as the push does; while it asks a date, Begin hier leaves its *Zeg of je komt* row for that date out, so a date is asked once on Vandaag; with Straks off, that row carries the same two buttons (leader's decision 23 Dec 2026, S49: two more exceptions to I09 §2); the appointment page: one line "Jij: kan · 4 van 5 komen ›"; Agenda → *Komend*: one line *Nog jouw antwoord: do 24, za 26* (*Alles klopt nog* once, on top of Komend); *Maand*: the outlined row in the list with the three answers (G24); notices open the day sheet, a push has *Kan* and *Kan niet*; a chat card answers in place and has *Wie komt ›* (I09) |
-| band leader (lid) | Who still has to answer for that day? | **Agenda** (the day part) | Band's gig tile: "4 ja · 1 open" |
+| band leader (lid) | Who still has to answer for that day? | **Agenda** (the day part, its day sheet: *Geen antwoord* with the faces that remind) | Vandaag → *Straks*: "2 nog geen antwoord · Jan, Mo ›" for the next gig in the asking window, only for who may manage it (a lid, or the invaller who planned it), opening that day sheet (S97 P1); Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
 | band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
 | band leader | What did we release, and how many follow us? | **Band → Bandpagina** → *Releases* | Band's *Releases* tile (lid, totals) |
@@ -9242,6 +9252,22 @@ Akkoord sends nothing itself; silence still counts for nothing.
 | The passive member says whether they come (`passief-kom-je-groepslink`) | the link in the chat → an answer on their row | 2 |
 | The passive member votes on a song proposal (`passief-stemmen-groepslink`) | the link in the chat → a vote on their row | 2 |
 | The organiser shares a date or a proposal | the date → Delen; the proposal → Delen | 1–2 |
+
+## 4bc. Opmerkingen op het blad: a pen mark at the word (G25 B5, W26, 23 Dec 2026; DESIGN §4f)
+
+The band leader: *"in de render bij het woord willen zien alsof je met een pennetje iets heb aangemerkt"*, and *"gewoon een woord selecteren en dan een opmerking"*. A remark sits on the rendered sheet at its words, the way a musician pencils a printed part: a ring round one word or chord, a wavy line under several, a caret for a point between words, a bracket over tab bars, a line under a section's name. Beside it, in the same ink, the written line: the writer's initial in a circle, the first words, *· 2* when there are replies; only the initial where the line leaves no room. *Hele band* writes in the red pen, each part in its own pen colour.
+
+- **Say something about a word.** Select it in the render (double click, drag across words, or long press on a phone): a small bar offers **Opmerking** and **Kanttekening**. *Opmerking* draws the mark dashed and opens a field beside it; *Plaatsen* (or Enter) posts it, the mark goes solid, nothing scrolls. *Kanttekening* opens the kanttekening bar on that line.
+- **Read and answer.** A tap on the written line opens the remark beside it (at a desk to the right of the written lines, else where it covers no mark; on a phone the pane's width under or over the line, the pane scrolling only as far as needed): who, the part, where ("Refrein · regel 1 · ‘Zout’"), the remark, the replies, *Reageer…*, and **Klaar** (the mark leaves the sheet; *Ongedaan maken* in the toast), **Op het blad zetten** (it becomes the band's kanttekening over its lines, one saved revision, and the remark is settled), **Speel hier** for a take's remark (a range loops until you stop it).
+- **Find every remark.** *Opmerkingen n ▾* in the song head (at 390 a speech bubble with the count) lists *Open op het blad* in sheet order, *Zonder plek op het blad* (a take's time without alignment, which plays from the list, and *Plek kwijt*: words that were rewritten, never drawn at a guess) and *Afgerond*.
+- **My part.** The sheet and Podium show *Hele band* and my own part's remarks; *Andere partijen* in Opmaak shows all of them. On Podium a tap shows the remark read only; settled remarks never show there.
+- **Never on paper.** Opmerkingen do not print, share or reach a gig sheet; *Op het blad zetten* is the way onto paper.
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Lies says something about one word (`lid-woord-opmerking`) | not possible: a remark only on a take or a whole section, elsewhere | Song → select the word → Opmerking: 2 | same |
+
+*When nobody maintains it.* Marks are derived on every render from the anchor and the current text; a remark nobody settles stays open; a remark whose words were rewritten leaves the sheet and waits under *Zonder plek op het blad* (*Plek kwijt*).
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

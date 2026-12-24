@@ -764,6 +764,10 @@ function drawMini() {
   if (!el) return;
   const show = miniShown();
   el.hidden = !show;
+  // Nothing plays: the mini player's place may offer to go on where you were (W54, resume.ts).
+  const o = !show ? offer?.html() ?? '' : '';
+  if (o) { el.hidden = false; el.dataset.offer = '1'; el.setAttribute('aria-label', uiText('resume.region')); el.innerHTML = o; miniHook?.(false); return }
+  delete el.dataset.offer;
   if (!show || !rec) { miniHook?.(false); return }
   const broadcast=follow?.livePage?.();
   if (broadcast) {
@@ -804,6 +808,16 @@ function drawMiniTime() {
   }
   miniHook?.(true);
 }
+// ---------- where you were (W54) ----------
+let offer: { html(): string; tap(m: string): void } | null = null;
+/** resume.ts: the offer drawn in the mini player's place while nothing plays. */
+export function setResumeOffer(o: typeof offer) { offer = o; drawMini() }
+export const redrawMini = () => drawMini();
+/** The take in the player, to keep for Verder luisteren: only a band recording that played, never a preview, release, local file or Meespelen. */
+export function resumeSpot(): { id: number; name: string; t: number; duration: number } | null {
+  if (!rec || rec.id <= 0 || !started || preview || rec.release || follow || srcOverride || edit) return null;
+  return { id: rec.id, name: rec.name, t: pos(), duration: rec.duration || dur() };
+}
 /** Nu speelt (nowplaying.ts) draws the mini player's bar and follows the mini player (shown: false when it hides). */
 let miniHook: ((shown: boolean) => void) | null = null;
 export function setMiniHook(f: (shown: boolean) => void) { miniHook = f }
@@ -825,6 +839,15 @@ const CSS = `
 @media (max-width:700px){#recMini{right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}#recMini .vc{display:none}
   #recMini{gap:4px}#recMini button{min-width:40px;min-height:40px;padding:0 6px}}
 @media(max-width:350px){#recMini :is([data-m=back],[data-m=fwd]){display:none}}
+#recMini[data-offer]{display:grid;gap:2px;padding:4px 6px}
+#recMini .rmo{display:flex;align-items:center;gap:4px;min-width:0}
+#recMini .rmo .rmgo{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:10px;justify-content:flex-start;text-align:left;border:0;background:none;color:inherit;padding:2px 6px;border-radius:10px}
+#recMini .rmo .rmgo:hover{background:var(--card)}
+#recMini .rmo .rmgo>.ic{flex:none;width:32px;height:32px;padding:7px;border-radius:50%;background:var(--action);color:#fff}
+#recMini .rmo .rmgo>span{display:grid;min-width:0;line-height:1.25}
+#recMini .rmo .rmgo b,#recMini .rmo .rmgo small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recMini .rmo .rmgo b{font-variant-numeric:tabular-nums}#recMini .rmo .rmgo small{color:var(--mut);font-size:13px}
+#recMini .rmo .rmx{min-width:44px;min-height:44px}
 @media print{#recMini{display:none!important}}`;
 
 export function initPlayer() {
@@ -841,6 +864,7 @@ export function initPlayer() {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-m]');
     if (!b) return;
     const m = b.dataset.m;
+    if (m?.startsWith('resume')) { offer?.tap(m); return }
     if (m === 'open') return; // an in-app link: the router opens the recording, the player keeps playing
     if (m === 'play') toggle();
     if (m === 'back') skipBy(-15); // one skip size in every recording player (±15)

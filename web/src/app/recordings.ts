@@ -295,7 +295,12 @@ let selectedTime:number|undefined;
 export function recordingPoint(id?:number){
   if(cur?.visibility==='band' && !editing && cur.id===id)return selectedTime;
 }
+// A cue tapped while the open recording is read again (the page still
+// shows the previous read's controls) waits for that read: the old copy can
+// be private or about to be replaced, so the band would never see it.
+let curLoad=0, heldCue=false;
 function selectedAt(t:number){
+  if(curLoad){heldCue=true;return}
   if(!cur||editing||cur.visibility!=='band'||!Number.isFinite(t)||!cur.duration)return;
   selectedTime=Math.min(cur.duration,Math.max(0,Math.round(t*10)/10));
   emit('destination');
@@ -1843,6 +1848,18 @@ async function flushRecording() {
 
 /** Load recording id as the page's recording (cur): the player takes it when idle; edit: for the editor. */
 async function loadCur(id: number | null, edit: boolean, t?: number, following?:()=>boolean, current?:()=>boolean) {
+  const load=++curLoad; heldCue=false;
+  let done=false;
+  try { done=await readCur(id, edit, t, following, current) }
+  finally {
+    if (load === curLoad) {
+      curLoad = 0;
+      const held = heldCue; heldCue = false;
+      if (done && held && mine()) selectedAt(P.pos());
+    }
+  }
+}
+async function readCur(id: number | null, edit: boolean, t?: number, following?:()=>boolean, current?:()=>boolean): Promise<boolean> {
   selectedTime=undefined;
   if (cur?.id !== id) { helpersOpen = false; moreOpen = false }
   if (id === null) { cur = null }
@@ -1855,10 +1872,10 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
       r = await api<Rec>('GET', `/api/recordings/${id}`);
       if (r.ok && isSource(r.j) && !isLoose(r.j)) edit = true;
     }
-    if(following && !following())return;
-    if(current&&!current())return;
+    if(following && !following())return false;
+    if(current&&!current())return false;
     if(following && (!r.ok || r.j.visibility!=='band')){
-      cur=null; toast(uiText('uiOpnames.nietBeschikbaar')); return;
+      cur=null; toast(uiText('uiOpnames.nietBeschikbaar')); return false;
     }
     cur = r.ok ? r.j : null;
     if (cur && !cur.peaks?.length) cur.peaks = undefined;
@@ -1875,6 +1892,7 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
   if (t !== undefined && Number.isFinite(t)) {
     if (!following) seek(t); else if (!mine()) idleT=t;
   }
+  return true;
 }
 /** A recording (/opnames/{id}): on its night's page, in the recording's place (a take highlighted among the takes). */
 export async function openRec(id: number | null, push = true, t?: number, edit = false, following?:()=>boolean) {
@@ -3102,6 +3120,17 @@ export async function playLastTake(t: LastTake) {
   const g = await api<Rec>('GET', `/api/recordings/${t.rec}`);
   if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return }
   P.loadRec(toP(g.j)); P.setLoop(null); P.seek(t.start); P.setUntil(t.end); P.play();
+}
+/** Speel hier (G25 B5, Q4): a remark's stretch of a take in the dock: a range loops until
+ *  stopped, a moment plays from just before it. false: the take could not be loaded. */
+export async function loopTake(rec: number, at: number, end?: number): Promise<boolean> {
+  const g = await api<Rec>('GET', `/api/recordings/${rec}`);
+  if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return false }
+  P.loadRec(toP(g.j));
+  if (end !== undefined && end > at + 0.2) { P.setLoop({ start: at, end }); P.seek(at) }
+  else { P.setLoop(null); P.seek(Math.max(0, at - 2)) }
+  P.setUntil(null); P.play();
+  return true;
 }
 /** Redraw when the player starts or stops. */
 export const onPlayerState = (f: () => void) => P.onPlayer(e => { if (e === 'state') f() });

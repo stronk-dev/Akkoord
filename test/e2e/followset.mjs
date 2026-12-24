@@ -172,13 +172,26 @@ try {
     }
     return old(u,o);
   }`);
+  // The leader's own page reads the recording again too. Hold that read: the
+  // page still shows the controls of the leader's private visit (W56).
+  await a.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
+    if(location.pathname.endsWith('/opnames/${rec}') && String(u).endsWith('/api/recordings/${rec}') && (!o?.method||o.method==='GET') && !window.releaseLead){
+      await new Promise(resolve=>window.releaseLead=resolve);
+    }
+    return old(u,o);
+  }`);
   await nav(a,'/opnames/'+rec);
   check(await at(b,'/opnames/'+rec)&&await b.until('return !!window.releaseRecording'),'shared recording starts loading');
-  check(await a.until("return !!document.querySelector('#rMain [data-a=f15]') && samen.textContent.includes('Opname')"),'leader can cue while a peer loads');
+  check(await a.until("return !!window.releaseLead && !!document.querySelector('#rMain [data-a=f15]') && samen.textContent.includes('Opname')"),'leader can cue while a peer loads');
   check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'no read receipt or playback');
   await a.click('#rMain [data-a=f15]');
+  await sleep(120);
+  await a.ev('window.releaseLead()');
   const cued="return document.getElementById('rSamen')?.textContent.includes('0:15') && document.getElementById('rTime')?.textContent.includes('0:15')";
-  check(await b.until(cued),'the new position can open before the stale read completes');
+  const cueDiag=async()=>JSON.stringify({b:await b.ev("return [location.pathname,document.getElementById('rTime')?.textContent,document.getElementById('rSamen')?.textContent,samen.textContent,!!window.releaseRecording]"),
+    server:await a.ev("const r=await fetch('/api/live/sessions');return (await r.json()).map(s=>({seq:s.seq,target:s.target}))"),
+    a:await a.ev("return [location.pathname,document.getElementById('rTime')?.textContent,samen.textContent,document.querySelector('#rMain [data-a=f15]')?.disabled]")});
+  check(await b.until(cued),'the new position can open before the stale read completes',await cueDiag());
   await b.ev('window.releaseRecording?.()');
   await sleep(180);
   check(await b.ev(cued),'a deliberate recording cue updates the idle view',await b.ev("return [document.getElementById('rTime')?.textContent,document.getElementById('rSamen')?.textContent,samen.textContent]"));
@@ -515,7 +528,8 @@ try {
   await a.click('#recMini [data-m=qnext]');
   check(await b.until(row(3))&&await a.until(row(3)),'same take after a break marks its distinct occurrence');
   check(await a.until("return document.querySelector('#plAudio')?.readyState>=1 && plAudio.paused && plAudio.currentTime<.1"),'a manual advance prepares the repeated take paused at its own start');
-  check(await b.ev("return recAudio.paused && recMini.hidden && !document.getElementById('plAudio')"),'following a listening queue stays silent');
+  check(await b.ev("return recAudio.paused && recMini.hidden && !document.getElementById('plAudio')"),'following a listening queue stays silent',
+    await b.ev("return {paused:recAudio.paused,mini:recMini.hidden,offer:recMini.dataset.offer||'',text:recMini.textContent.trim().slice(0,80),pl:!!document.getElementById('plAudio')}"));
   if(shots)await b.shot(shots+'/listening-390.png');
   await a.click('#recMini [data-m=x]');
   check(await b.until("return !document.querySelector('#lItems [aria-current=step]')"),'closing the queue clears the cue');

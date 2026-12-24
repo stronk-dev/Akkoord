@@ -32,6 +32,15 @@ const leak = p => p.ev(`const w=${JSON.stringify(SECRET)};const hit=s=>w.find(x=
   const ls=Object.keys(localStorage).filter(k=>hit(localStorage.getItem(k)));return {dom:dom||'',net,ls}`);
 const forbidden = p => p.ev(`return (window.__net||[]).filter(n=>n[1]===403).map(n=>n[0])`);
 const railShown = p => p.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none').map(a=>a.dataset.nav)`);
+// S93 shots: one page at 390 and 1440, light and dark (E2E_SHOTS only).
+const looks = async (p, name) => {
+  if (!process.env.E2E_SHOTS) return;
+  for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.size(w, h); await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(400);
+    await p.shot(`${process.env.E2E_SHOTS}/s93-${name}-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await p.send('Emulation.setEmulatedMedia', { features: [] });
+};
 
 // invite: the lid A picks a tier in Band → Leden and makes a link; who joins
 // with it asks with a name; the approver compares the number and lets them in.
@@ -95,6 +104,19 @@ async function afscheidPath(P, who) {
     `${who}: /afscheid lands on Vandaag`, await P.ev(`return location.pathname+' '+(document.querySelector('main .active,section.active')?.innerText||'').slice(0,120)`));
 }
 
+// S90 review shots: 390 and 1440, light and dark, only with E2E_SHOTS.
+const s90shots = async (P, name, sel) => {
+  if (!process.env.E2E_SHOTS) return;
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await P.size(w, w === 390 ? 844 : 1000);
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await P.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
+    await new Promise(r => setTimeout(r, 400));
+    await P.shot(`${process.env.E2E_SHOTS}/s90-${name}-${w}-${theme}.png`);
+  }
+  await P.send('Emulation.setEmulatedMedia', { features: [] });
+  await P.send('Emulation.clearDeviceMetricsOverride');
+};
 try {
   const A = await page(), B = await page(), G = await page(), V = await page(), W = await page();
   await G.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
@@ -187,6 +209,25 @@ try {
   }
   let lk = await leak(G);
   check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang: no lyric in the DOM, the network or storage', lk);
+  // ---- aanhang see only who plays (G26 Q2): never another aanhang, a tier or a seat ----
+  {
+    const X = await page();
+    await invite(A, A, X, 'aanhang', 'Xandra');
+    check(await tierOf(X) === 'aanhang', 'second aanhang: Xandra is in');
+    const ms = await call(G, 'GET', '/api/members');
+    const raw = JSON.stringify(ms.j);
+    check(ms.status === 200 && ms.j.map(m => m.name).join(',') === 'Anna' && !/Xandra|Groupie|"tier"|"seat"|"coach"|"joined"/.test(raw),
+      'aanhang: the member list is who plays (Anna), without the other aanhang, tiers or seats', raw);
+    const all = await call(A, 'GET', '/api/members');
+    check(all.j.some(m => m.name === 'Xandra' && m.tier === 'aanhang'), 'a lid still sees the aanhang with their tier');
+    const aanPeople = await call(G, 'GET', `/api/convs/${aan.id}/people`);
+    check(!JSON.stringify(aanPeople.j).includes('Xandra'), 'aanhang: the Aanhang channel names no other aanhang', aanPeople.j);
+    await G.go('/agenda');
+    check(await G.until(`return document.getElementById('vAgenda').textContent.includes('wie er speelt')`), 'aanhang: the Agenda says they see who plays');
+    await s90shots(G, 'aanhang-agenda', '#vAgenda');
+    check((await call(X, 'POST', '/api/band/leave')).status === 200, 'second aanhang leaves again');
+    await X.closeTab?.();
+  }
 
   // ---- a second lid: a one-lid band lets the lid decide alone ----
   await invite(A, A, B, 'lid', 'Bas');
@@ -289,6 +330,34 @@ try {
     const pot = await call(C, 'GET', '/api/pot');
     const roles = await call(C, 'PUT', '/api/planner/roles', { roles: ['drums'] });
     check(vote.status === 403 && pot.status === 403 && roles.status === 403 && vote.j?.coach === true, 'coach: the server refuses a vote, the pot and roles', [vote.status, pot.status, roles.status]);
+    // S93 (G26 Q4): a coach is never asked about a date and never counts.
+    {
+      const open = (await call(C, 'GET', `/api/planner/open?today=${day(0)}`)).j;
+      check(open?.count === 0 && !open.asks?.length, 'S93 coach: the planner badge asks nothing', open);
+      const agOpen = (await call(C, 'GET', `/api/me/agenda?open=${day(0)}`)).j;
+      check(Array.isArray(agOpen) && !agOpen.length, 'S93 coach: Ik → Agenda has no Nog jouw antwoord', agOpen);
+      const ag = (await call(C, 'GET', `/api/me/agenda?from=${day(0)}&to=${day(30)}`)).j ?? [];
+      check(ag.length >= 2 && ag.every(e => !e.waits && !e.asked), 'S93 coach: the band dates are listed, none asks him or counts for a clash', ag.map(e => [e.day, e.kind, e.waits, e.asked]));
+      await call(C, 'PUT', '/api/planner/availability', { day: gig.day, part: 'avond', answer: 'kan' });
+      const pl = (await call(A, 'GET', `/api/planner?from=${day(0)}&to=${day(30)}`)).j;
+      check(pl && !pl.members.some(m => m.id === cme.id) && !pl.availability.some(a => a.member === cme.id) && pl.events.every(e => !(e.asked ?? []).includes(cme.id)),
+        'S93 coach: not in the planner, his answer does not count, no date waits for him', pl && { members: pl.members.map(m => m.name), asked: pl.events.map(e => e.asked) });
+      await C.go('/vandaag');
+      await C.until(`return document.body.dataset.ready==='1'`);
+      await sleep(600);
+      check(await C.ev(`return document.getElementById('planBadge').hidden&&document.getElementById('gigBadge').hidden`), 'S93 coach: no badge on Planner or Agenda');
+      check(await C.ev(`return !document.body.innerText.includes('Nog jouw antwoord')&&!document.querySelector('#vToday [data-ask],#vToday .kom')`), 'S93 coach: Vandaag and Begin hier ask nothing',
+        await C.ev(`return document.querySelector('#vToday')?.innerText.slice(0,400)`));
+      await looks(C, 'coach-vandaag');
+      await C.go('/ik/agenda');
+      check(await C.until(`return !!document.querySelector('#ikAgenda #agWeeks .agWeek')`) && await C.ev(`return !document.querySelector('#agOpen a')&&!document.querySelector('#ikAgenda .clash,#ikAgenda .agclash')`),
+        'S93 coach: Ik → Agenda lists the dates without Nog jouw antwoord or a clash', await C.ev(`return document.getElementById('ikAgenda')?.innerText.slice(0,400)`));
+      await looks(C, 'coach-agenda');
+      await C.go(`/planner/${gig.day.slice(0, 7)}`);
+      check(await C.until(`return !!document.querySelector('.pday[data-day="${gig.day}"]')`) && await C.ev(`return !document.querySelector('.plrow.asks,#plAsk:not([hidden]) a,#plHead [data-a=confirmAll],#plHead [data-a=range]')`), 'S93 coach: the planner asks him nothing (no Alles klopt nog or Meerdere dagen)');
+      await looks(C, 'coach-planner');
+      await C.size(390, 844);
+    }
     // Anna sees the label in Leden and on the card.
     const rid = cme.id;
     await A.send('Page.bringToFront');
@@ -416,8 +485,38 @@ try {
   }
   check(!(await railShown(V)).includes('agenda'), 'invaller: the full rail (planner, not Agenda)');
 
-  // ---- the invaller's gig sheet (U49): the gig pack first, her leerlijst, no band management ----
+  // ---- S93 (G26 Q4): an invaller is asked only about the dates in her line-up (or up to her end date) ----
   const veraId = (await call(V, 'GET', '/api/me')).j.id;
+  {
+    const none = (await call(V, 'GET', `/api/planner/open?today=${day(0)}`)).j;
+    check(none?.count === 0, 'S93 invaller: no line-up, no end date, nothing asks her', none);
+    const me0 = (await call(A, 'GET', '/api/me')).j.id;
+    check((await call(A, 'PUT', `/api/planner/events/${gig.id}/lineup`, { slots: [{ role: 'zang', member: me0 }, { role: 'bas', member: veraId }] })).status === 200, 'S93: Anna puts Vera in the gig\'s line-up');
+    const one = (await call(V, 'GET', `/api/planner/open?today=${day(0)}`)).j;
+    check(one?.count === 1 && one.asks[0].event === gig.id, 'S93 invaller: the badge asks only the gig she plays', one);
+    const agOpen = (await call(V, 'GET', `/api/me/agenda?open=${day(0)}`)).j ?? [];
+    check(agOpen.length === 1 && agOpen[0].id === gig.id, 'S93 invaller: Ik → Agenda asks only the gig', agOpen);
+    const ag = (await call(V, 'GET', `/api/me/agenda?from=${day(0)}&to=${day(30)}`)).j ?? [];
+    check(ag.filter(e => e.asked).map(e => e.id).join() === String(gig.id) && ag.some(e => e.kind === 'repetitie' && !e.asked && !e.waits), 'S93 invaller: only the gig counts for clashes, the rehearsal neither asks nor counts', ag.map(e => [e.day, e.kind, e.waits, e.asked]));
+    const pl = (await call(A, 'GET', `/api/planner?from=${day(0)}&to=${day(30)}`)).j;
+    check(pl.events.every(e => (e.asked ?? []).includes(veraId) === (e.id === gig.id)), 'S93: the planner waits for Vera only on the gig', pl.events.map(e => [e.day, e.asked]));
+    await V.go('/vandaag');
+    await V.until(`return document.body.dataset.ready==='1'`);
+    check(await V.until(`return document.getElementById('planBadge').textContent==='1'||document.getElementById('gigBadge').textContent==='1'`), 'S93 invaller: the badge says 1',
+      await V.ev(`return [document.getElementById('planBadge').textContent,document.getElementById('gigBadge').textContent]`));
+    await looks(V, 'invaller-vandaag');
+    await V.go('/ik/agenda');
+    check(await V.until(`const a=[...document.querySelectorAll('#agOpen a[data-askday]')];return a.length===1&&a[0].dataset.askday==='${gig.day}'`), 'S93 invaller: Ik → Agenda shows one Nog jouw antwoord, the gig',
+      await V.ev(`return document.getElementById('agOpen')?.innerText`));
+    await looks(V, 'invaller-agenda');
+    await V.go(`/planner/${gig.day.slice(0, 7)}`);
+    await V.until(`return !!document.querySelector('.pday[data-day="${gig.day}"]')`);
+    await looks(V, 'invaller-planner');
+    await V.send('Emulation.clearDeviceMetricsOverride');
+    // Back to the standing line-up, as the rest of this script expects.
+    check((await call(A, 'PUT', `/api/planner/events/${gig.id}/lineup`, { slots: null })).status === 200, 'S93: the gig follows the standing line-up again');
+  }
+  // ---- the invaller's gig sheet (U49): the gig pack first, her leerlijst, no band management ----
   check((await call(A, 'POST', '/api/leerlijsten', { member: veraId, song: song.id })).status === 204, 'gig sheet: the lid puts the set\'s song on Vera\'s leerlijst');
   await V.go('/agenda');
   check(await V.until(`const r=document.querySelector('#agList [data-gig="${gig.id}"]');return r&&!r.classList.contains('agother')&&r.querySelector('.aglearn')?.textContent.includes('1 te gaan')&&document.querySelector('#agList .agother')?.textContent.includes('Oefenhok')`), 'upcoming: the stand-in’s set comes before the other band dates, with her own learning progress');

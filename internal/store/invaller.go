@@ -180,7 +180,7 @@ func (s *Store) FreeOn(ctx context.Context, acct int64, day, part string) bool {
 
 func (s localCells) freeOn(ctx context.Context, acct int64, day, part string) bool {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.kind, e.state FROM members m JOIN events e ON e.workspace_id = m.workspace_id
-		WHERE m.account_id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') AND e.day = ? AND e.part = ?`, acct, day, part)
+		WHERE m.account_id = ? AND m.removed_at IS NULL AND e.day = ? AND e.part = ? AND `+askedOf("m"), acct, day, part)
 	if err != nil {
 		return false
 	}

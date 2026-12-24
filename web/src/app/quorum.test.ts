@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isStale, effective, ageLabel, ago, type Answer, type QMember } from './quorum.ts';
+import { nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isStale, effective, ageLabel, ago, asksMember, type Answer, type QMember } from './quorum.ts';
 
 const band: QMember[] = [
   { id: 1, name: 'Anna', roles: ['zang', 'gitaar'] },
@@ -196,4 +196,12 @@ test('the count rule follows the lids: alone, both, a majority', () => {
   assert.equal(lidRule(2), 'both');
   assert.equal(lidRule(3), 'majority');
   assert.equal(lidRule(0), 'majority');
+});
+
+test('a date asks a lid always, an invaller only when listed, nobody outside the planner (G26 Q4)', () => {
+  assert.equal(asksMember({ id: 1, tier: 'lid' }, []), true);
+  assert.equal(asksMember({ id: 1 }, []), true);
+  assert.equal(asksMember({ id: 7, tier: 'invaller' }, []), false);
+  assert.equal(asksMember({ id: 7, tier: 'invaller' }, [3, 7]), true);
+  assert.equal(asksMember(undefined, [7]), false); // a coach or aanhang is no planner member
 });

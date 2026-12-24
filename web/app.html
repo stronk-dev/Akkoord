@@ -1791,7 +1791,7 @@ dialog.pdfsplit:not([open]){display:none}
 .gsbrief{border-top:1px solid var(--line);margin-top:10px;padding-top:4px}.gsbrief .gbpick{border:0;padding:0;margin:6px 0;display:flex;flex-wrap:wrap;gap:4px 14px}.gsbrief #gbUrl{flex:1;min-width:0}
 .pplinks{padding-left:0;list-style:none}.pplinks li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ppwrap>label{display:grid;gap:4px}.ppwrap #ppUrl{flex:1;min-width:0}
 .lbpanel label{display:block;margin:8px 0}.lbpanel label.field{display:grid;gap:4px}.lbpanel fieldset{border:0;padding:0;margin:10px 0}.lbpanel .lbtake{justify-content:space-between;flex-wrap:wrap;gap:6px;margin:6px 0}.lbpanel .lbtake select{max-width:100%}.lbpanel #lbUrl{flex:1;min-width:0}
-.lbpanel .lbwhole{flex-basis:100%;display:grid;gap:4px}.lbpanel .lbwhole audio{width:100%;max-width:100%}
+.lbpanel .lbwhole{flex-basis:100%;display:grid;gap:4px}.lbpanel .lbwhole ak-preview{width:100%;max-width:100%}
 .lbpanel .lbtask{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0}.lbpanel .lbtask label.field{margin:0}.lbpanel .lbtask select{width:100%;min-height:44px}.lbpanel .lbtask .small,.lbpanel .lbtask button{grid-column:1/-1;justify-self:start}
 .lbpanel .lbpreview{display:block;width:100%;height:70vh;border:1px solid var(--line);border-radius:10px;margin:8px 0;background:#fff}.lbpanel .lbpreview[hidden]{display:none}.lbpanel .lbcheck{color:var(--warn,#b8321c)}
 #print{display:none}
@@ -2343,6 +2343,10 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #sFacts #sRoles{display:inline-flex;align-items:center;gap:4px}
 #sFacts #sRoles>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #sFacts #sRoles>.ic{flex:none}
+#sFacts #sRemarks{display:inline-flex;align-items:center;gap:4px;border-radius:999px;font-size:13px}
+#sFacts #sRemarks[hidden]{display:none}
+#sFacts #sRemarks>.ic{flex:none}
+@container song (max-width:735px){#sFacts #sRemarks .rmw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 #pLpScreen .panes{flex-wrap:wrap}
 #pLpScreen .panes button{min-height:36px}
 @container song (max-width:1120px){
@@ -2772,6 +2776,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
               <button id="sDn" class="sm" data-tip="Bekijk het liedje een halve toon lager, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omlaag bekijken (alleen voor jou)" data-i18n-tip="songs.downTip" data-i18n-label="songs.downLabel">−½</button><span id="sKeyT" class="fkey"></span><button id="sUp" class="sm" data-tip="Bekijk het liedje een halve toon hoger, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omhoog bekijken (alleen voor jou)" data-i18n-tip="songs.upTip" data-i18n-label="songs.upLabel">+½</button>
             </div>
             <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts" data-i18n="songs.roles"><span data-ic="users"></span> Bezetting</button>
+            <button id="sRemarks" class="sm" hidden aria-haspopup="menu"></button>
             <span id="scoreTime"></span>
           </div>
           <div id="songButtons">

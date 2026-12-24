@@ -93,7 +93,7 @@ func (s *server) adminBandDetail(w http.ResponseWriter, r *http.Request) {
 	for _, id := range workers {
 		processors = append(processors, map[string]string{"id": id, "name": names[id]})
 	}
-	writeJSON(w, 200, map[string]any{"band": b, "members": members, "parts_policy": policy, "parts_processors": processors, "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20})
+	writeJSON(w, 200, map[string]any{"band": b, "members": members, "no_lid": s.st.NoLid(r.Context(), id), "parts_policy": policy, "parts_processors": processors, "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20})
 }
 
 // attention is Overzicht's "Vraagt de server iets van mij?" beyond the

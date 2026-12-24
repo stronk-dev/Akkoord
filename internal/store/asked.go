@@ -2,17 +2,18 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"strings"
 )
 
 // Who a date waits for (UX §4ad, *Compleet*). A lid is always expected. An
-// invaller of the band is expected only on a date the band asked them for:
-// a leerlijst made for that event, a Bezetting saved for that evening that
-// assigns them a part, or an event they planned themselves. Without such an
-// ask an invaller's silence never keeps a date from being complete, and
-// nobody reminds them; a "kan" they give anyway still covers what they play.
+// invaller of the band is expected only on a date that asks them
+// (askedRule, G26 Q4): up to their end date, in that date's line-up, a
+// leerlijst made for that event, a Bezetting saved for that evening that
+// assigns them a part, or an event they planned themselves. A coach is
+// never expected. Without such an ask an invaller's silence never keeps a
+// date from being complete, and nobody reminds them; a "kan" they give
+// anyway still covers what they play.
 // A substitute found through Invaller zoeken counts with their instrument,
 // and so does someone outside the band who confirmed a personal brief.
 
@@ -75,74 +76,20 @@ func (s *Store) eventAsks(ctx context.Context, ws int64, ids []int64) (plannedAs
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
-	inval := map[int64]bool{}
-	rows, err = s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND tier = 'invaller' AND removed_at IS NULL`, ws)
-	if err != nil {
-		return out, err
-	}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return out, err
-		}
-		inval[id] = true
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil || len(inval) == 0 {
-		return out, err
-	}
-	add := func(ev, member int64) {
-		if inval[member] && !slices.Contains(out.asked[ev], member) {
-			out.asked[ev] = append(out.asked[ev], member)
-		}
-	}
-	pairs := func(q string) error {
-		rows, err := s.DB.QueryContext(ctx, q, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var ev, member int64
-			if err := rows.Scan(&ev, &member); err != nil {
-				return err
-			}
-			add(ev, member)
-		}
-		return rows.Err()
-	}
-	if err := pairs(`SELECT event_id, member_id FROM learn_lists WHERE workspace_id = ? AND event_id IN (` + in + `)`); err != nil {
-		return out, err
-	}
-	if err := pairs(`SELECT id, created_by FROM events WHERE workspace_id = ? AND created_by IS NOT NULL AND id IN (` + in + `)`); err != nil {
-		return out, err
-	}
-	// The Bezetting saved for that evening only (its newest revision per song).
-	rows, err = s.DB.QueryContext(ctx, `SELECT event_id, body FROM song_role_revisions WHERE id IN (SELECT max(id) FROM song_role_revisions
-		WHERE workspace_id = ? AND retired = 0 AND event_id IN (`+in+`) GROUP BY song_id, version_id, setlist_id, event_id)`, args...)
+	// The invallers each date asks (askedRule, the one rule): never a coach.
+	rows, err = s.DB.QueryContext(ctx, `SELECT e.id, m.id FROM events e JOIN members m ON m.workspace_id = e.workspace_id
+		AND m.tier = 'invaller' AND m.removed_at IS NULL
+		WHERE e.workspace_id = ? AND e.id IN (`+in+`) AND `+askedOf("m")+` ORDER BY e.id, m.id`, args...)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var ev int64
-		var body string
-		if err := rows.Scan(&ev, &body); err != nil {
+		var ev, member int64
+		if err := rows.Scan(&ev, &member); err != nil {
 			return out, err
 		}
-		var parts []SongPart
-		if json.Unmarshal([]byte(body), &parts) != nil {
-			continue
-		}
-		for _, p := range parts {
-			if p.State != "assigned" {
-				continue
-			}
-			for _, pl := range p.Players {
-				add(ev, pl.ID)
-			}
-		}
+		out.asked[ev] = append(out.asked[ev], member)
 	}
 	return out, rows.Err()
 }

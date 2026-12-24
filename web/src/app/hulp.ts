@@ -9,8 +9,8 @@
 //   5. Wat is nieuw, Probleem melden, Over Akkoord.
 // 390: one column; 1440: two. ?hoofdstuk=<id> and ?uitleg=<id> (from Zoeken)
 // point at one chapter or one explanation. Nothing here starts by itself.
-import { $, app, esc, nav, tier } from './core.ts';
-import { t, tn } from './i18n.ts';
+import { $, api, app, esc, nav, tier } from './core.ts';
+import { locale, t, tn } from './i18n.ts';
 import { icon } from './icons.ts';
 import { CATALOGUE, DOMAINS, chapter } from './tourbook.ts';
 import { chapterName, myChapters, startNumber, startTour, tourEligible, tourParts, goOnParts, goOnHtml, wireGoOn, GOON_CSS } from './tour.ts';
@@ -46,6 +46,7 @@ export async function showHulp() {
           <div class="hulplinks"><a href="/nieuw">${icon('star')} ${esc(t('menu.news'))}</a>
           <button type="button" data-hulp="problem">${icon('flag')} ${esc(t('menu.problem'))}</button>
           <a href="/over">${icon('info')} ${esc(t('landing.footAbout'))}</a></div></section>
+        <section class="jcard" id="hulpMine" aria-labelledby="hulpMineH" hidden></section>
       </div>
       <div class="hulpcol">
         <section class="jcard" id="hulpPlaces" aria-labelledby="hulpPlacesH"><h2 id="hulpPlacesH">${icon('info')} ${esc(t('hulp.places'))}</h2>
@@ -54,6 +55,8 @@ export async function showHulp() {
       </div>
     </div>`;
   bind(root);
+  const melding = Number(q.get('melding')) || 0;
+  void drawMine(root.querySelector<HTMLElement>('#hulpMine')!, melding, active);
   beginStyle();
   void beginHidden(root.querySelector<HTMLElement>('#hulpBegin')!);
   void loadHelpSwitch(() => { const b = root.querySelector('.hulpset'); if (b) b.innerHTML = helpSwitchHtml() });
@@ -170,7 +173,13 @@ export function initHulp() {
   onHowTo((_n, place) => { if (!place || !helpIds().includes(place)) return false; nav(`/hulp?uitleg=${place}`); return true });
 }
 
-const HULP_CSS = `.hulpwrap{max-width:1200px;width:100%;box-sizing:border-box;align-self:flex-start;margin:0 auto;padding:12px 16px 32px;display:grid;gap:12px}
+const HULP_CSS = `
+.hulpmine{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.hulpmine li{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.hulpmine li.on{border-color:var(--accent,var(--ink));box-shadow:0 0 0 2px var(--accent,var(--ink))}
+.hulpmine p{margin:0}
+.hulpmine .hulpnote{white-space:pre-wrap;overflow-wrap:anywhere}
+.hulpmine blockquote{margin:0;padding:6px 10px;border-inline-start:3px solid var(--accent,var(--ink));white-space:pre-wrap;overflow-wrap:anywhere}.hulpwrap{max-width:1200px;width:100%;box-sizing:border-box;align-self:flex-start;margin:0 auto;padding:12px 16px 32px;display:grid;gap:12px}
 .hulphead h1{display:flex;align-items:center;gap:8px;margin:0;font-size:24px}.hulphead h1 .ic{width:24px;height:24px}
 .hulphead p{margin:4px 0 0}
 .hulpcols{display:grid;gap:12px}.hulpcol{display:grid;gap:12px;align-content:start;min-width:0}
@@ -194,6 +203,30 @@ const HULP_CSS = `.hulpwrap{max-width:1200px;width:100%;box-sizing:border-box;al
 .hulplinks .ic{width:18px;height:18px}
 #hulpBegin{display:grid;gap:6px;justify-items:start}#hulpBegin[hidden]{display:none}#hulpBegin h3{margin:0;font-size:15px;color:var(--ink)}
 #hulpBegin p{margin:0}#hulpBegin .row{display:flex;flex-wrap:wrap;gap:8px}#hulpBegin button{min-height:44px}`;
+interface MyProblem { id: number; note: string; created: number; done?: number; reply?: string; reply_at?: number }
+/** Jouw meldingen (S86): what you reported, whether it was handled and the
+ *  admin's answer. Hidden while you have none. From the answer's notice it
+ *  stands on top of the page with that report marked. */
+async function drawMine(box: HTMLElement, melding: number, active: () => boolean) {
+  if (!app.me) return;
+  const r = await api<MyProblem[]>('GET', '/api/problems', undefined, true);
+  if (!active() || !r.ok || !r.j.length) return;
+  const day = (s?: number) => s ? new Date(s * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  box.innerHTML = `<h2 id="hulpMineH">${icon('flag')} ${esc(t('adminCalls.mineTitle'))}</h2>
+    <ul class="hulpmine">${r.j.map(p => `<li id="hulpMine-${p.id}" tabindex="-1"${p.id === melding ? ' class="on"' : ''}>
+      <p class="small">${esc(day(p.created))} · <b>${esc(t(p.done ? 'adminCalls.mineDone' : 'adminCalls.mineOpen'))}</b></p>
+      <p class="hulpnote">${esc(p.note)}</p>
+      ${p.reply ? `<p class="small">${esc(t('adminCalls.mineAnswer'))}, ${esc(day(p.reply_at))}</p><blockquote>${esc(p.reply)}</blockquote>` : ''}</li>`).join('')}</ul>`;
+  box.hidden = false;
+  const target = melding ? box.querySelector<HTMLElement>('#hulpMine-' + melding) : null;
+  if (target) {
+    // Opened from the answer: the reports first in the first column.
+    box.parentElement!.prepend(box);
+    target.scrollIntoView({ block: 'center' });
+    target.focus({ preventScroll: true });
+  }
+}
+
 function css() {
   if (!document.getElementById('hulpCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'hulpCss', textContent: HULP_CSS + GOON_CSS }));
 }
