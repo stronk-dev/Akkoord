@@ -282,6 +282,7 @@ func TestCleanAudioFormats(t *testing.T) {
 	for name, in := range map[string][]byte{
 		"mp3": fixtureMP3(), "aac": fixtureAAC(), "flac": fixtureFLAC(), "wav": fixtureWAV(),
 		"m4a": fixtureM4A(), "webm": fixtureWebM(), "opus": fixtureOpus(), "vorbis": fixtureVorbis(),
+		"mp3 with junk before the first frame": append(append(id3v2(tagMarkers()), "\x00\x00junk"...), append(mpegFrames(), id3v1(tagDevice)...)...),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !bytes.Contains(in, []byte(tagLocation[:10])) || !bytes.Contains(in, []byte(tagDevice)) {

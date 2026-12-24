@@ -200,7 +200,8 @@ func cleanAudio(src io.ReaderAt, size int64, dst *os.File) error {
 			return err
 		}
 		return blankMatroska(dst)
-	case len(head) >= 2 && head[0] == 0xFF && head[1]&0xE0 == 0xE0: // MPEG audio or ADTS frames
+	case len(head) >= 2 && head[0] == 0xFF && head[1]&0xE0 == 0xE0, // MPEG audio or ADTS frames
+		start > 0: // after ID3v2 tags (an mp3 by its sniff), even when junk precedes the first frame
 		return section(start, end)
 	}
 	return errors.New("unknown container")
