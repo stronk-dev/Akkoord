@@ -545,16 +545,21 @@ try {
   }
   const newsText = fanNews.map(m => m.text).join('\n');
   check(/Havenlicht/.test(newsText) && /Zaal West/.test(newsText) && !/Kadelicht|De Kroeg/.test(newsText), 'the fan gets the new release and the new gig, nothing from before', fanNews.map(m => m.subject));
+  // The public routes share one limiter per address and wall-clock minute (60 requests), and this
+  // script has fetched every preview from the same address by now: a 429 here says when the window
+  // was full, not whether a fan's link opens. A fan clicks from their own address, so retry once
+  // in the next minute window.
+  const fresh = async f => { let r = await f(); if (r?.status === 429) { await sleep(60500 - Date.now() % 60000); r = await f() } return r };
   for (const m of fanNews) {
     check(!mailHeaderProblems(m, BASE).length, 'a fan mail has a subject, a text part with a link and one-click List-Unsubscribe', mailHeaderProblems(m, BASE));
     check(!leaks(m.subject + m.text + m.html, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length, 'a fan mail has no lyrics, member names, notes, address, contact or set', leaks(m.text + m.html, [...LYRIC, ...PRIVATE]));
     for (const u of mailLinks(m, BASE).filter(u => !u.includes('/m/volg-stop/'))) {
-      const r = await fetchAs(BASE, new URL(u).pathname, 'Mozilla/5.0');
+      const r = await fresh(() => fetchAs(BASE, new URL(u).pathname, 'Mozilla/5.0'));
       check(r.status === 200, 'a link in the fan mail opens without an account: ' + new URL(u).pathname, r.status);
     }
   }
   const fstop = fanNews[0]?.hdr('List-Unsubscribe').slice(1, -1);
-  const fone = fstop && await fetch(fstop, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
+  const fone = fstop && await fresh(() => fetch(fstop, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' }));
   check(fone?.ok && sql("SELECT count(*) FROM mail_follows WHERE lower(address) LIKE 'fan@%'") === '0', 'one click from the mail program deletes the fan address', fone?.status);
 
   // ---------- 5. brief and lesson links: the set without lyrics ----------
