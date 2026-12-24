@@ -20,6 +20,8 @@ export interface Commitment {
   readonly?: boolean;
   /** Under way: the clock time it began (the start page sets it, S60). */
   since?: string;
+  /** The band dates of this day part when it holds two or more (S96 B5): one answer covers them all. */
+  covers?: { id: number; kind: string; start?: string; state: string }[];
   /** The date asks you (store askedRule: a lid; an invaller for their own dates; never a coach or aanhang). */
   asked?: boolean;
 }

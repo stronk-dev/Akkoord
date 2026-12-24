@@ -3476,6 +3476,8 @@
   "firstday.proposal": "Proposition",
   "firstday.optionWord": "Option",
   "firstday.allCan": "tout le monde peut",
+  "firstday.coversBoth": "Vaut pour les deux : {list}",
+  "firstday.coversAll": "Vaut pour les {n} : {list}",
   "firstday.canOf_one": "{n} sur {total} peut",
   "firstday.canOf_other": "{n} sur {total} peuvent",
   "firstday.canOf_many": "{n} sur {total} peuvent",

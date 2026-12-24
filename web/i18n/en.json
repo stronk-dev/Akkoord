@@ -3437,6 +3437,8 @@
   "firstday.proposal": "Proposal",
   "firstday.optionWord": "On hold",
   "firstday.allCan": "everyone can",
+  "firstday.coversBoth": "Counts for both: {list}",
+  "firstday.coversAll": "Counts for all {n}: {list}",
   "firstday.canOf_one": "{n} of {total} can",
   "firstday.canOf_other": "{n} of {total} can",
   "firstday.remindedToday": "Reminded today",

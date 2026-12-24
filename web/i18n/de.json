@@ -3556,6 +3556,8 @@
   "firstday.proposal": "Vorschlag",
   "firstday.optionWord": "Option",
   "firstday.allCan": "alle können",
+  "firstday.coversBoth": "Gilt für beide: {list}",
+  "firstday.coversAll": "Gilt für alle {n}: {list}",
   "firstday.canOf_one": "{n} von {total} kann",
   "firstday.canOf_other": "{n} von {total} können",
   "firstday.remindedToday": "Heute erinnert",

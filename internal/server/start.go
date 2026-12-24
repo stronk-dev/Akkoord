@@ -402,6 +402,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 					o.Ribbon = append(o.Ribbon, startDay{MyEvent: e, Mark: ribbonMark(e)})
 				}
 			}
+			coverNext(o.Next, o.agenda)
 		}
 	}})
 	// Per band, with that band's own tier rules; the tab's band last.
@@ -1779,4 +1780,26 @@ func coachRows(out *startOut, now time.Time) {
 		}
 		return a.Band < b.Band
 	})
+}
+
+// coverNext: on a date that waits, the band dates of its day part when there
+// are two or more (S96 B5, leader 23 Dec Q2: availability is per day part, so
+// one answer covers them all). agenda holds no cancelled date; Scene evenings
+// and invaller requests (Source) are not the band's and stay out.
+func coverNext(next, agenda []store.MyEvent) {
+	for i := range next {
+		e := &next[i]
+		if !e.Waits || e.Source != "" {
+			continue
+		}
+		var c []store.Covered
+		for _, a := range agenda {
+			if a.Source == "" && a.Slug == e.Slug && a.Day == e.Day && a.Part == e.Part && a.State != "geschrapt" {
+				c = append(c, store.Covered{ID: a.ID, Kind: a.Kind, Start: a.Start, State: a.State})
+			}
+		}
+		if len(c) >= 2 {
+			e.Covers = c
+		}
+	}
 }

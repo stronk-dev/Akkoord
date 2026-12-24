@@ -106,3 +106,20 @@ export function fadedHead(faded: { part: Part; why: FadeWhy | null }[]): { off: 
   const parts = new Set(own.map(x => x.part));
   return { off, n: own.length, part: parts.size === 1 ? [...parts][0] : null };
 }
+
+/** S96 B5 (leader 23 Dec, Q2): availability is per dagdeel, so one answer covers
+ *  every live afspraak of its dagdeel. The dates it covers, in clock order (no
+ *  start keeps the given order), or none when there is only one: then there is
+ *  nothing to say. A cancelled date asks nothing and is left out. */
+export function coveredBy<T extends { state?: string; start?: string }>(evs: T[]): T[] {
+  const live = evs.filter(e => e.state !== 'geschrapt');
+  return live.length < 2 ? [] : live.map((e, i) => ({ e, i })).sort((a, b) => (a.e.start ?? '').localeCompare(b.e.start ?? '') || a.i - b.i).map(x => x.e);
+}
+/** The line under the answer: *Geldt voor beide: repetitie 19:00 · try-out 21:30*,
+ *  or *Geldt voor alle 3: …*; null for a dagdeel with one date. label names a date. */
+export function coversSaid<T extends { state?: string; start?: string }>(evs: T[], label: (e: T) => string): Said | null {
+  const c = coveredBy(evs);
+  if (!c.length) return null;
+  const list = c.map(label).join(' · ');
+  return c.length === 2 ? ['firstday.coversBoth', { list }] : ['firstday.coversAll', { n: c.length, list }];
+}

@@ -196,6 +196,18 @@ type MyEvent struct {
 	// Since: set by the start page while an appointment of today is under
 	// way (from its start for its window): the clock time it began (S60).
 	Since string `json:"since,omitempty"`
+	// Covers: set by the start page on a date that waits when its day part
+	// holds two or more live band dates (S96 B5): availability is per day
+	// part, so one answer covers them all; Straks's Kom je? names them.
+	Covers []Covered `json:"covers,omitempty"`
+}
+
+// Covered is one band date an answer covers (MyEvent.Covers).
+type Covered struct {
+	ID    int64  `json:"id"`
+	Kind  string `json:"kind"`
+	Start string `json:"start,omitempty"`
+	State string `json:"state"`
 }
 
 func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to, today string) ([]MyEvent, error) {
