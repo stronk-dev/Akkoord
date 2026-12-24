@@ -92,5 +92,35 @@ try{
   await b.click('.prepCheck[data-check=date] [data-hide]');
   check(await b.until('return !document.querySelector(".prepCheck[data-check=date]")'),'personal dismissal');
   check(!(await call(b,'GET','/api/momenten/checks/'+night)).some(c=>c.check==='date'),'dismissal persisted');
+  // W31 · Sinds je laatste keer (A1 3D): Pim back from a week away. The song he practised changed, a remark is
+  // for his part, a date waits for his answer, and new takes sit with the band's news; one union on Vandaag.
+  const me=await call(b,'GET','/api/me');
+  const zout=await call(a,'POST','/api/songs',{body:'Title: Zout\n\n[Vers]\nC        G\nzout op je huid\n\n[Refrein]\nAm\nlaat maar\n'});
+  sql(`UPDATE revisions SET created_at=unixepoch()-20*86400 WHERE song_id=${zout.id};
+    INSERT INTO practice_log(workspace_id,member_id,song_id,at) SELECT workspace_id,${me.id},${zout.id},unixepoch()-8*86400 FROM songs WHERE id=${zout.id}`);
+  await call(a,'PUT','/api/songs/'+zout.id,{body:'Title: Zout\n\n[Vers]\nC        F\nzout op je huid\n\n[Refrein]\nAm\nlaat maar\n',base:zout.rev});
+  const remark=await call(a,'POST',`/api/songs/${zout.id}/comments`,{text:'Stop na het refrein',role:'gitaar'});
+  const songRow=`#jdCatchup [data-since-song="${zout.id}"]`;
+  for (const [w,h] of [[1440,900],[390,844]]) {
+    await b.size(w,h);
+    await b.go('/vandaag');
+    check(await shown(b,`${songRow} a.jdrow[href="/liedjes/${zout.id}"]`),'W31: the song changed since I practised it, at '+w);
+    check(await b.ev(`const t=document.querySelector('${songRow}').textContent;return t.includes('Zout')&&t.includes('Anna')&&t.includes('oefende')`),'W31: who changed it and when I last played it, at '+w,await b.ev(`return document.querySelector('${songRow}')?.textContent`));
+    await b.click(`${songRow} [data-diff]`);
+    check(await shown(b,`${songRow} .jddiff:not([hidden]) .hdiff .d-chg`),'W31: the changed line is marked, at '+w);
+    check(await b.ev(`const d=document.querySelector('${songRow} .hdiff');const r=d.getBoundingClientRect();return d.querySelectorAll('.d-chg').length===1&&r.right<=innerWidth+1&&!d.textContent.includes('laat maar')`),'W31: only the changed line and its neighbour, inside the screen, at '+w);
+    check(await shown(b,`#jdCatchup a[data-since=remark][href="/overleg/${remark.conv}#m${remark.id}"]`),'W31: the open remark for my part, at '+w);
+    check(await shown(b,'#jdCatchup a[data-since=date][href*="antwoord=avond"]'),'W31: the date that waits for my answer, at '+w);
+    check(await b.ev(`const h=[...document.querySelectorAll('#jdCatchup .jdsub')].map(x=>x.textContent);return h[0]==='Wacht op je antwoord'&&h.includes('Opmerkingen voor jouw partij')&&document.querySelector('#jdCatchup h3').textContent==='Sinds je laatste keer'`),'W31: one card, dates first, at '+w);
+  }
+  await shots(b,'since','#jdCatchup');
+  await b.click(`#jdCatchup a[data-since=remark]`);
+  check(await b.until(`return location.pathname==='/overleg/${remark.conv}'`),'W31: the remark opens where it was said');
+  // Alles als gelezen: the song and the remark are read, the date still waits for the answer.
+  await b.go('/vandaag');
+  check(await shown(b,'#jdCatchup [data-catchup]'),'W31: read button');
+  while (await b.ev(`return document.querySelector('#jdCatchup [data-catchup]')?.dataset.catchup==='more'`)) await b.click('#jdCatchup [data-catchup=more]');
+  await b.click('#jdCatchup [data-catchup=read]');
+  check(await b.until(`return !document.querySelector('${songRow}')&&!document.querySelector('#jdCatchup [data-since=remark]')&&!!document.querySelector('#jdCatchup [data-since=date]')`),'W31: read: song and remark gone, the date still waits');
 }catch(e){finish(e)}
 finish();

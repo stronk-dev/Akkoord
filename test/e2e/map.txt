@@ -2833,3 +2833,10 @@ web/src/app/afspraak.ts          nightlos
 web/src/app/main.ts              nightlos sessionpage gone kladblok
 internal/store/nightindex.go     nightlos recordings
 internal/store/planner.go        nightlos sessies
+
+# W31: Sinds je laatste keer on Vandaag; the take notice kind.
+internal/store/catchupsince.go           catchup vandaag reach
+internal/server/catchup_since_test.go    catchup notify
+web/src/app/today.ts                     catchup vandaag reach
+internal/store/takes.go                  notify recordings
+internal/store/recordings.go             notify recordings
