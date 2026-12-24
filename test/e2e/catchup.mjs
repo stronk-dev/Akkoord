@@ -114,6 +114,19 @@ try{
     check(await b.ev(`const h=[...document.querySelectorAll('#jdCatchup .jdsub')].map(x=>x.textContent);return h[0]==='Wacht op je antwoord'&&h.includes('Opmerkingen voor jouw partij')&&document.querySelector('#jdCatchup h3').textContent==='Sinds je laatste keer'`),'W31: one card, dates first, at '+w);
   }
   await shots(b,'since','#jdCatchup');
+  // Visual review: the card at 390 and 1440, light and dark, the song's lines open.
+  if (process.env.CATCHUP_SHOTS) for (const dark of [false,true]) for (const [w,h] of [[1440,900],[390,844]]) {
+    await b.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:dark?'dark':'light'}]});
+    await b.size(w,h);
+    await b.go('/vandaag');
+    await shown(b,`${songRow} [data-diff]`);
+    await b.click(`${songRow} [data-diff]`);
+    await shown(b,`${songRow} .hdiff`);
+    await b.ev(`document.querySelector('#jdCatchup').scrollIntoView({block:'start'})`);
+    await sleep(300);
+    await b.shot(`${process.env.CATCHUP_SHOTS}/w31-since-${w}-${dark?'dark':'light'}.png`);
+  }
+  await b.send('Emulation.setEmulatedMedia',{features:[]});
   await b.click(`#jdCatchup a[data-since=remark]`);
   check(await b.until(`return location.pathname==='/overleg/${remark.conv}'`),'W31: the remark opens where it was said');
   // Alles als gelezen: the song and the remark are read, the date still waits for the answer.
