@@ -82,12 +82,12 @@ export async function showInvites(el: HTMLElement) {
       <span class="small">${uiText('uiBand.eenKeerTeGebruiken14')}</span>
       <div class="row">${'share' in navigator ? `<button class="pri" data-iv="share">${icon('share')} ${uiText('setlist.share')}</button>` : ''}<button data-iv="copy"${'share' in navigator ? '' : ' class="pri"'}>${icon('copy')} ${uiText('gigsub.copy')}</button></div></div>` : ''}
     <div class="accountBox"><b>${uiText('uiBand.jeOpenUitnodigingen')}</b>
-      <span class="ivslots" aria-label="${used} ${uiText('uiBand.van')} ${m.quota} in gebruik">${slots} <span class="small">${m.free} ${uiText('uiBand.van')} ${m.quota} vrij</span></span>
+      <span class="ivslots" aria-label="${esc(uiText('invites.slotsUsed', {n: used, total: m.quota}))}">${slots} <span class="small">${esc(uiText('invites.slotsFree', {n: m.free, total: m.quota}))}</span></span>
       ${why ? `<p class="ivnote" data-iv="why">${why}</p>`
         : can ? `<form class="ivnew" id="ivNew"><label class="field" style="flex:1 1 220px"><span>${uiText('uiBand.notitieVoorJezelfOptioneel')}</span><input id="ivNote" maxlength="60" placeholder="${uiAttribute('uiBand.voorFemkeGitaar')}" autocomplete="off"></label>
           <button class="pri">${icon('plus')} ${uiText('uiBand.uitnodigingMaken')}</button></form>`
         : `<p class="small" data-iv="full">${uiText('uiBand.alleUitnodigingenZijnInGebruik')}</p>`}
-      <div id="ivOpen">${m.open.map(o => `<div class="ivrow" data-ref="${esc(o.ref)}"><span><b>${esc(o.note || uiText('uiBand.uitnodiging'))}</b><br><span class="small">${uiText('set.phraseOn')} ${day(o.created)} · geldig tot ${day(o.expires)}</span></span>
+      <div id="ivOpen">${m.open.map(o => `<div class="ivrow" data-ref="${esc(o.ref)}"><span><b>${esc(o.note || uiText('uiBand.uitnodiging'))}</b><br><span class="small">${uiText('set.phraseOn')} ${day(o.created)} · ${uiText('invitesView.validUntil', { date: day(o.expires) })}</span></span>
         <button class="sm" data-iv="revoke" data-ref="${esc(o.ref)}">${icon('x')} ${uiText('firstchannel.withdraw')}</button></div>`).join('')}</div></div>
     <div class="accountBox"><b>${uiText('uiBand.wieJijUitnodigde')}</b>
       ${m.invitees.length ? m.invitees.map(v => `<div class="ivrow"><span><b>${esc(v.name || uiText('firstcard.musician'))}</b></span><span class="small">${v.gone ? 'account verwijderd' : v.probation ? `${uiText('uiBand.nogInProeftijdTot')} ${day(v.probation)})` : `${uiText('uiBand.binnenSinds')} ${day(v.since)}`}</span></div>`).join('')

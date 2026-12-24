@@ -245,7 +245,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
   if (paste) paste.onsubmit = e => {
     e.preventDefault();
     const raw = paste.querySelector<HTMLInputElement>('input')!.value, value = pasted(o.slot, raw);
-    if (!value) { msg.textContent = o.slot === 'musicbrainz' ? 'Plak een link naar een opname op musicbrainz.org.' : o.slot === 'cover' ? uiText('uiLiedjes.plakEenLinkUitHet') : `${uiText('uiLiedjes.plakEen')} ` + name + '-link die begint met https://'; return }
+    if (!value) { msg.textContent = o.slot === 'musicbrainz' ? uiText('bronnen.pasteMusicbrainz') : o.slot === 'cover' ? uiText('uiLiedjes.plakEenLinkUitHet') : uiText('bronnen.pasteLink', { name }); return }
     void o.pick({ slot: o.slot, value, how: 'handmatig' });
   };
   (form?.querySelector<HTMLButtonElement>('[data-go]:not(:disabled)') ?? el.querySelector<HTMLInputElement>('[data-paste] input') ?? el.querySelector<HTMLElement>('[data-back]'))?.focus();
@@ -409,7 +409,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     return '';
   }
   /** The band's own chord loop: one for the verses, optionally one for the refreinen, through the same preview. */
-  const LOOP_LABEL = 'Akkoordenloop in de tekst gezet';
+  const LOOP_LABEL = uiText('bronnen.loopPlaced');
   let loop: { verse: string; chorus: string } | null = null;
   function drawLoop() {
     const l = loop!, ro = host.readonly();
@@ -450,9 +450,9 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       note = uiText('uiLiedjes.akkoordenloopInDeTekstGezet');
       draw();
       undoToast(LOOP_LABEL, async () => {
-        const back = await host.commit(body => body === after ? before : body, 'Akkoordenloop ongedaan gemaakt');
+        const back = await host.commit(body => body === after ? before : body, uiText('bronnen.loopUndone'));
         if (back || host.body() !== before) throw new Error(back || 'changed');
-        revs = await host.revisions(); note = 'Akkoordenloop weer weggehaald.'; draw();
+        revs = await host.revisions(); note = uiText('bronnen.loopRemoved'); draw();
       });
     };
   }

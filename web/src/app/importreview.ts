@@ -1,4 +1,4 @@
-import {t} from './i18n.ts';
+import {t, tn} from './i18n.ts';
 import type { Change, Hints } from '../music/estimate.ts';
 import { placements } from '../song/review.ts';
 import {slotName, isLinkSlot, type Change as Source} from '../song/slots.ts';
@@ -63,7 +63,7 @@ export function reviewAudio(root:HTMLElement, changes:Change[], hints:Hints, see
     return list;
   }
   if (hints.tempos?.length) {
-    const list=group('Tempowissels · '+hints.tempos.length+' delen');
+    const list=group(tn('importReview.tempoChanges',hints.tempos.length));
     for (const s of hints.tempos) list.append(button(fmtClock(s.start)+' · '+s.bpm+' BPM',()=>seek(s.start)));
   }
   for (const p of hints.patterns||[]) {
@@ -71,7 +71,7 @@ export function reviewAudio(root:HTMLElement, changes:Change[], hints:Hints, see
     for (const start of p.starts) list.append(button(fmtClock(changes[start].at),()=>seek(changes[start].at)));
   }
   if (hints.uncertain.length) {
-    const list=group('Controleer '+hints.uncertain.length+' akkoordwissels');
+    const list=group(tn('importReview.checkChanges',hints.uncertain.length));
     for (const t of hints.uncertain) list.append(button(fmtClock(t),()=>seek(t-1)));
   }
 }

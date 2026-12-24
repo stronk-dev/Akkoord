@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // The recording and the editor share one per-member review queue. Never
 // advance its cursor when merely mounting the badge or dismissing the dialog.
 import { t as labelText } from './i18n.ts';
@@ -55,8 +55,8 @@ export async function changeBadge(el: HTMLElement, rec: Rec, host: Host) {
   const items=review(history);
   if(!items.length)return;
   const authors=[...new Set(items.map(author))];
-  const count=items.length===1?'1 wijziging':items.length+' wijzigingen';
-  el.innerHTML=`<div><span>${count} ${uiText('uiOpnames.sindsJeLaatsteKeer')} <small>${uiText('uiAgenda.door')} ${esc(authors[0])}${authors.length>1?' en anderen':''}</small></span>
+  const count=tn('recChanges.count',items.length);
+  el.innerHTML=`<div><span>${count} ${uiText('uiOpnames.sindsJeLaatsteKeer')} <small>${uiText('uiAgenda.door')} ${esc(authors[0])}${authors.length>1?' '+uiText('recChanges.andOthers'):''}</small></span>
     <button class="sm">${uiText('uiOpnames.wijzigingenBekijken')} ${icon('right')}</button></div>`;
   el.querySelector('button')!.onclick=()=>{
     if(!host.current() || rec.rev!==rev || !host.canReview()) {toast(uiText('uiOpnames.wachtTotDeOpnameIs'));return}

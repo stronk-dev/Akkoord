@@ -371,7 +371,7 @@ export function listHtml(): string {
   if (!general || !timed) timedOnly = false;
   const t = top();
   return `<h3>${icon('chat')} ${uiText('uiOpnames.opmerkingen')} <span class="small">${t.length || ''}</span></h3>
-    ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="${uiAttribute('uiOpnames.eenOpmerkingBijDeAfspeelpositie')} ${verb('clickLow')} in de strook onder de golfvorm.">${icon('chat')} ${uiText('uiOpnames.opmerkingHier')}</button>
+    ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="${esc(uiText('recComments.hereTip', { verb: verb('clickLow') }))}">${icon('chat')} ${uiText('uiOpnames.opmerkingHier')}</button>
       <button class="sm" data-a="cmgeneral" data-tip="${uiAttribute('uiOpnames.eenOpmerkingOverDeHele')}">${uiText('uiOpnames.algemeneOpmerking')}</button>
       ${general && timed ? `<button class="sm${timedOnly ? ' on' : ''}" data-a="cmtimed" aria-pressed="${timedOnly}">${uiText('uiOpnames.alleenOpTijd')}</button>` : ''}</span>`}
     <ul class="rcms">${t.map(c => itemHtml(c)).join('') || `<li class="small pad">${uiText('uiOpnames.nogGeenOpmerkingen')} ${byPointer(uiText('uiOpnames.klikInDeStrookOnder'), uiText('uiOpnames.tikInDeStrookOnder'))}</li>`}</ul>`;

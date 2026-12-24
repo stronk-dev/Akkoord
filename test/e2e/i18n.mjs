@@ -521,6 +521,33 @@ try {
     const words=['fw.hours','fw.concurrent','fw.gb'].map(k=>cat(lang)[k]);
     check(await A.until(`const root=document.querySelector('#admFW');return root&&${JSON.stringify(words)}.every(s=>root.innerText.includes(s))&&root.scrollWidth<=root.clientWidth+1`),lang+' video administration uses translated plan limits');
     if(lang!=='fr')await localizedBroadcast(members[lang],lang,rehearsal.j.id,today);
+    // W64: Beheer and the song importer in English and French (shots when on).
+    if (lang !== 'de') {
+      for (const [w, h] of [[390, 844], [1440, 900]]) {
+        await A.size(w, h);
+        for (const [name, path] of [['overview', '/beheer'], ['accounts', '/beheer?tab=mensen'], ['bands', '/beheer?tab=bands&band=1'], ['storage', '/beheer?tab=bewaken'], ['lifecycle', '/beheer?tab=inrichten&view=overdragen']]) {
+          await A.go(path);
+          await A.until(`return document.querySelector('#admWrap')?.innerText.trim().length > 0`, 10000);
+          await shot(A, `w64-${lang}-beheer-${name}-${w}`);
+        }
+        await A.go('/liedjes');
+        await A.until(`return !!document.getElementById('sAdd')`);
+        await A.click('#sAdd');
+        await A.until(`return document.querySelectorAll('.pop.ctx [role=menuitem]').length >= 4`);
+        await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].at(-2).click()`);
+        const opened = await A.until(`return document.querySelector('#songImport')?.open`, 8000);
+        check(opened, `${lang}: Plakken of bestand opens the importer at ${w}`);
+        if (opened) {
+          await A.type('#imRaw', '[Verse]\nC G Am F\nLa la la la\n\n[Chorus]\nF G C\nNa na na');
+          await A.click('#imShow');
+          // The importer finds its panes by id, never by a translated word (French broke here).
+          check(await A.until(`return document.getElementById('imReview')?.hidden === false && document.getElementById('imStart')?.hidden === true`, 8000), `${lang}: the importer reaches its review at ${w}`);
+          await shot(A, `w64-${lang}-import-${w}`);
+          await A.ev(`const d=document.querySelector('#songImport');d?.close();d?.remove()`);
+        }
+      }
+      await A.size(390, 844);
+    }
   }
   // ---------- E98: the press kit in the visitor's language, its editor in the lid's ----------
   {

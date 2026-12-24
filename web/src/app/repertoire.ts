@@ -100,13 +100,13 @@ export async function bandRepertoire(el: HTMLElement) {
     <label class="rpsw${lid ? '' : ' dim'}"><span><b>${uiText('uiLiedjes.overlapTonenBijInvallersPrikbord')}</b><span class="small">${lid ? uiText('uiLiedjes.geldtVoorDeHeleBand') : uiText('uiLiedjes.eenLidZetDitAan')}</span></span>
       <input type="checkbox" class="rptg" role="switch" id="rpOn"${i.on ? ' checked' : ''}${lid ? '' : ' disabled'} aria-label="${uiAttribute('uiLiedjes.overlapTonenBijInvallersPrikbord')}"></label>
     <ul class="rpfacts">
-      <li>${icon('check')}<span>${uiText('uiLiedjes.akkoordVergelijktDe')} <b>titel en artiest</b> ${uiText('uiLiedjes.vanJullieNummersAlleenOp')}</span></li>
+      <li>${icon('check')}<span>${uiText('uiLiedjes.akkoordVergelijktDe')} <b>${uiText('repertoire.titleArtist')}</b> ${uiText('uiLiedjes.vanJullieNummersAlleenOp')}</span></li>
       <li class="no">${icon('lock')}<span>${uiText('uiLiedjes.nooitSongtekstenAkkoordenOfGrepen')}</span></li>
       <li class="no">${icon('lock')}<span>${uiText('uiLiedjes.eigenNummersZonderArtiestOf')}</span></li>
       <li>${icon('lock')}<span>${uiText('uiLiedjes.bijJullieOpenJamsZiet')}</span></li>
       <li>${icon('users')}<span>${uiText('uiLiedjes.andersomTellenJullieNummersMee')}</span></li>
     </ul>
-    ${i.on ? `<div class="rpstat" id="rpStat"><div><b>${i.songs}</b><span>actieve nummers</span></div><div><b>${i.songs - i.originals}</b><span>covers</span></div><div><b>${i.originals}</b><span>eigen nummers</span></div></div>
+    ${i.on ? `<div class="rpstat" id="rpStat"><div><b>${i.songs}</b><span>${uiText('repertoire.activeSongs')}</span></div><div><b>${i.songs - i.originals}</b><span>${uiText('repertoire.covers')}</span></div><div><b>${i.originals}</b><span>${uiText('repertoire.ownSongs')}</span></div></div>
       ${i.taken_at ? `<p class="rpnote">${icon('calendar')}<span>${uiText('uiLiedjes.vergelekenWordtDeLijstVan')} ${esc(when(i.taken_at))}${uiText('uiLiedjes.watJullieDaarnaToevoegenOf')} ${esc(when(i.next!))}.</span></p>` : ''}` : ''}
     <p class="rpfine">${uiText('uiLiedjes.eenGetalVerschijntPasBij')} ${i.min_list} ${uiText('uiLiedjes.nummersEnAlsIemandEr')} ${i.min_shown} ${uiText('uiLiedjes.vanKentAndersStaatEr')} ${i.per_day} ${uiText('uiLiedjes.verschillendeLijstenZoKanNiemand')}</p>
   </section>`;

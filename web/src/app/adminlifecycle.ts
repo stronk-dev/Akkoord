@@ -44,16 +44,16 @@ export function lifecycleCards(admins: number, sd: Shutdown | null | undefined) 
   if (admins < 2) out += `<section class="admcard" id="admNudge"><h3>${icon('users')} ${uiText('uiBeheer.jeBentDeEnigeBeheerder')}</h3>
     <p>${uiText('uiBeheer.benJijErEvenNiet')}</p>
     <div class="admrow">${link(uiText('uiBeheer.tweedeBeheerderKiezen'), 'mensen', { view: 'accounts' }, 'admjump')}</div></section>`;
-  if (sd) out += `<section class="admcard on" id="admShutdownNote"><h3>${icon('archive')} De server stopt</h3><p>${esc(shutdownState(sd))}</p>
-    <div class="admrow">${link('Bekijken of afblazen', 'inrichten', { view: 'overdragen' }, 'admjump')}</div></section>`;
+  if (sd) out += `<section class="admcard on" id="admShutdownNote"><h3>${icon('archive')} ${uiText('beheer.shutdownHead')}</h3><p>${esc(shutdownState(sd))}</p>
+    <div class="admrow">${link(uiText('beheer.shutdownReview'), 'inrichten', { view: 'overdragen' }, 'admjump')}</div></section>`;
   return out;
 }
 
 const CHECKS: Record<string, [ok: string, missing: string, fix?: [string, string, Record<string, string>]]> = uiTable(() => ({
   second_admin: [uiText('uiBeheer.erIsMeerDanEen'), uiText('uiBeheer.jijBentDeEnigeBeheerder'), [uiText('uiBeheer.tweedeBeheerderKiezen'), 'mensen', { view: 'accounts' }]],
-  operator: [uiText('uiBeheer.naamEnContactVanWie'), uiText('uiBeheer.opOverAkkoordStaatNog'), ['Invullen', 'publiek', { view: 'informatie' }]],
+  operator: [uiText('uiBeheer.naamEnContactVanWie'), uiText('uiBeheer.opOverAkkoordStaatNog'), [uiText('plf.fillIn'), 'publiek', { view: 'informatie' }]],
   privacy: [uiText('uiBeheer.dePrivacytekstIsGeschreven'), uiText('uiBeheer.dePrivacytekstIsNogHet'), [uiText('firstscene.write'), 'publiek', { view: 'beleid' }]],
-  backup: ['De back-up is recent.', uiText('uiBeheer.geenRecenteBackUpGezien')],
+  backup: [uiText('beheer.backupRecent'), uiText('uiBeheer.geenRecenteBackUpGezien')],
   public_url: [uiText('uiBeheer.hetOpenbareAdresIsIngesteld'), uiText('uiBeheer.erIsGeenOpenbaarAdres')],
   card: [t('card.checkOk'), t('card.checkMissing')],
 }));
@@ -68,7 +68,7 @@ export async function drawLifecycle(body: HTMLElement, adm: Adm, saved: Saved, d
     const jump = c.key === 'card' && !c.ok ? ` <a href="#admCard" data-card-jump>${esc(t('card.jump'))}</a>` : '';
     return `<li data-check="${esc(c.key)}" data-ok="${c.ok}">${icon(c.ok ? 'check' : 'warn')}<span>${esc(c.ok ? ok : missing)}${!c.ok && fix ? ' ' + link(fix[0], fix[1] as any, fix[2]) : ''}${jump}</span></li>`;
   };
-  body.innerHTML = `<p class="small">${uiText('uiBeheer.tweeDingenDieJeHopelijk')} <code>akkoord admin</code> op de server.</p>
+  body.innerHTML = `<p class="small">${uiText('beheer.lifecycleIntro', { cmd: '<code>akkoord admin</code>' })}</p>
     <section class="admcard" id="admCard" aria-live="polite"></section>
     <section class="admcard" id="admHandover"><h3>${icon('key')} ${t('terms.server')}</h3>
       <p class="small">${uiText('uiBeheer.neemtIemandAndersDeServer')}</p>

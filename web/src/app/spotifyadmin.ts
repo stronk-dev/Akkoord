@@ -37,9 +37,9 @@ export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?
       ${tier('personal','slot.tierPersonal','slot.tierPersonalHint')}${tier('business','slot.tierBusiness','slot.tierBusinessHint')}</fieldset>
     ${biz?'':`<label class="catField">${esc(t('slot.seats'))}<input type="number" min="1" max="100" value="${c.seats}" data-spa-seats></label>`}
     <p class="small">${uiText('uiBeheer.redirectURIInJeSpotify')} <code data-spa-redirect>${esc(c.redirect)}</code> <button class="sm" data-spa-copy>${uiText('gigsub.copy')}</button></p>
-    <p data-spa-used><b>${biz?esc(t('slot.linkedCount',{n:c.used})):`${uiText('uiBeheer.gekoppeld')} ${c.used} ${uiText('uiBeheer.van')} ${c.seats}`}</b></p>
+    <p data-spa-used><b>${biz?esc(t('slot.linkedCount',{n:c.used})):uiText('beheer.spLinkedOf', {used: c.used, seats: c.seats})}</b></p>
     ${!biz&&c.used>c.seats?`<p role="status" class="small" data-spa-over>${esc(t('slot.overSeats'))}</p>`:''}
-    ${c.linked.length?`<ul class="small" data-spa-list>${c.linked.map(l=>`<li>${esc(l.name||uiText('uiBeheer.iemandZonderBand'))} · ${l.ended_at?'verlopen op '+day(l.ended_at):'sinds '+day(l.linked_at)+', verloopt '+day(l.expires_at)}</li>`).join('')}</ul>`:''}
+    ${c.linked.length?`<ul class="small" data-spa-list>${c.linked.map(l=>`<li>${esc(l.name||uiText('uiBeheer.iemandZonderBand'))} · ${esc(l.ended_at?uiText('beheer.spExpiredOn', {day: day(l.ended_at)}):uiText('beheer.spSince', {since: day(l.linked_at), expires: day(l.expires_at)}))}</li>`).join('')}</ul>`:''}
     <p class="small">${uiText('uiBeheer.wieOntkoppeltMaaktHierEen')}</p>
     ${c.linked.length?`<div class="admrow"><button data-spa-all>${uiText('uiBeheer.alleKoppelingenVerbreken')}</button></div>`:''}
     ${c.refused.length?`<h4>${esc(t('slot.refusedHeading'))}</h4><p class="small">${esc(t('slot.refusedExplain'))}</p>

@@ -8,11 +8,11 @@ export const tabs = [
 ] as const;
 export type Tab = typeof tabs[number][0];
 export const views: Partial<Record<Tab, string[][]>> = uiTable(() => ({
-  bewaken: [['status',t('beheerRoute.statusBackups')],['taken','Taken'],['problemen','Problemen']],
-  inrichten: [['liedjes','Liedjes'],['spotify','Spotify'],['partijen','Sporen'],['meldingen','Meldingen'],['email','E-mail'],['video',t('uiBeheer.videoEnLive')],['overdragen',t('terms.lifecycle')]],
-  publiek: [['informatie',t('beheerRoute.serverSupport')],['agenda','Agenda'],['luisteren','Luisteren'],['covers',t('uiBeheer.coversUitbrengen')],['beleid','Beleid']],
-  mensen: [['accounts','Accounts'],['keten','Keten']],
-  moderatie: [['meldingen','Meldingen'],['pleinen','Pleinen'],['geschiedenis','Geschiedenis']],
+  bewaken: [['status',t('beheerRoute.statusBackups')],['taken',t('beheerRoute.jobs')],['problemen',t('beheerRoute.problems')]],
+  inrichten: [['liedjes',t('beheerRoute.songs')],['spotify','Spotify'],['partijen',t('uiBeheer.sporen')],['meldingen',t('beheerRoute.notices')],['email',t('beheerRoute.email')],['video',t('uiBeheer.videoEnLive')],['overdragen',t('terms.lifecycle')]],
+  publiek: [['informatie',t('beheerRoute.serverSupport')],['agenda',t('beheerRoute.agenda')],['luisteren',t('beheerRoute.listening')],['covers',t('uiBeheer.coversUitbrengen')],['beleid',t('beheerRoute.policy')]],
+  mensen: [['accounts',t('beheerRoute.accounts')],['keten',t('beheer.chain')]],
+  moderatie: [['meldingen',t('beheerRoute.reports')],['pleinen',t('talk.pleinen')],['geschiedenis',t('beheerRoute.history')]],
 }));
 const legacy: Record<string,[Tab,string?]> = {
   algemeen:['overzicht'], aanvragen:['toelaten','aanvragen'], beheerders:['mensen','accounts'],

@@ -1,82 +1,16 @@
 {
+  "Band": {
+    "web/src/app/band.ts": 1
+  },
   "Liedjes": {
-    "web/src/app/aanvullen.ts": 2,
-    "web/src/app/arrange.ts": 2,
-    "web/src/app/bronnen.ts": 3,
-    "web/src/app/bulkbronnen.ts": 3,
-    "web/src/app/bulkimport.ts": 3,
-    "web/src/app/changeproposal.ts": 1,
     "web/src/app/dupes.ts": 1,
-    "web/src/app/import.ts": 10,
-    "web/src/app/importreview.ts": 1,
-    "web/src/app/importsheet.ts": 2,
     "web/src/app/instpick.ts": 1,
-    "web/src/app/partpolicy.ts": 1,
-    "web/src/app/performance.ts": 3,
-    "web/src/app/prepare.ts": 1,
-    "web/src/app/repertoire.ts": 2,
-    "web/src/app/songroles.ts": 2,
     "web/src/app/songs.ts": 12
   },
-  "Landing": {
-    "web/src/app/about.ts": 1,
-    "web/src/app/privacy.ts": 1,
-    "web/src/app/trialinvite.ts": 2
-  },
-  "Beheer": {
-    "web/src/app/adminlifecycle.ts": 4,
-    "web/src/app/adminmachines.ts": 3,
-    "web/src/app/beheer.ts": 44,
-    "web/src/app/catstatus.ts": 4,
-    "web/src/app/spotifyadmin.ts": 1
+  "Opnames": {
+    "web/src/app/recordings.ts": 15
   },
   "Agenda": {
-    "web/src/app/afspraakpure.ts": 1,
-    "web/src/app/agendatools.ts": 1,
-    "web/src/app/lineup.ts": 1,
-    "web/src/app/lineupedit.ts": 1,
-    "web/src/app/needstext.ts": 2,
-    "web/src/app/repetitie.ts": 1,
-    "web/src/app/sessionpage.ts": 4,
-    "web/src/app/weekly.ts": 2
-  },
-  "Opnames": {
-    "web/src/app/audioClick.ts": 1,
-    "web/src/app/camera.ts": 1,
-    "web/src/app/knip.ts": 1,
-    "web/src/app/recchanges.ts": 1,
-    "web/src/app/reccomments.ts": 1,
-    "web/src/app/recordings.ts": 17,
-    "web/src/app/recstudio.ts": 1,
-    "web/src/app/toonmix.ts": 1,
-    "web/src/app/tracks.ts": 1
-  },
-  "Band": {
-    "web/src/app/band.ts": 1,
-    "web/src/app/bandplan.ts": 4,
-    "web/src/app/bandsession.ts": 1,
-    "web/src/app/gear.ts": 1,
-    "web/src/app/pot.ts": 7,
-    "web/src/app/potmix.ts": 1,
-    "web/src/app/potrooms.ts": 2,
-    "web/src/app/uitnodigen.ts": 1,
-    "web/src/app/wbw.ts": 1
-  },
-  "Scene": {
-    "web/src/app/bemiddeling.ts": 3,
-    "web/src/app/boekbaar.ts": 1,
-    "web/src/app/scene.ts": 3
-  },
-  "Overleg": {
-    "web/src/app/convpop.ts": 1
-  },
-  "Ik": {
-    "web/src/app/install.ts": 5
-  },
-  "Shell": {
-    "web/src/app/judge.ts": 1,
-    "web/src/app/picker.ts": 2,
-    "web/src/app/scat.ts": 1,
-    "web/src/app/secondway.ts": 1
+    "web/src/app/repetitie.ts": 1
   }
 }

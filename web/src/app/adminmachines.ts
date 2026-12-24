@@ -820,7 +820,7 @@ const moveBlocked:Record<string,string>=uiTable(() => ({
   inventory:uiText('uiBeheer.wachtTotDeControleVan'),
   receipt:uiText('uiBeheer.erOntbreektEenGeldigeKopie'),
   mirror:uiText('uiBeheer.kiesEerstKopieHierZodra'),
-  remote_space:'Op de machine is te weinig ruimte of de vrije ruimte is onbekend.',
+  remote_space:uiText('beheer.remoteSpace'),
   local_space:uiText('uiBeheer.opDezeServerIsTe'),
   media_space:uiText('uiBeheer.controleerDeBeschikbareRuimteVoor'),
 }));
@@ -836,7 +836,7 @@ function reviewMove(p:MovePlan,m:OvMachine,mode:string,o:Overview):Promise<boole
   const {dialog:d,show}=formDialog('ask');
   d.className='dlg';d.id='admStoragePlan';d.setAttribute('aria-labelledby','admStoragePlanTitle');
   d.innerHTML=`<form method="dialog"><h2 id="admStoragePlanTitle">${icon('archive')}<span>${title}</span></h2>
-    <p>${p.band?`<b>${esc(p.band)}</b>`:`<b>${uiText('uiBeheer.alleBandsZonderEigenKeuze')}</b>`}<br>${place(p.from)} → ${place(p.to)}${mode==='inherit'?' (zoals de server)':''}</p>
+    <p>${p.band?`<b>${esc(p.band)}</b>`:`<b>${uiText('uiBeheer.alleBandsZonderEigenKeuze')}</b>`}<br>${place(p.from)} → ${place(p.to)}${mode==='inherit'?' '+uiText('beheer.likeServerParen'):''}</p>
     ${local?'':storageWarning(o)}
     ${p.blocked?`<p role="alert">${esc(moveBlocked[p.blocked]||dutyErr[p.blocked]||uiText('uiBeheer.opnieuwControlerenIsNodig'))}</p>`:''}
     <p data-move-bytes>${p.to_remote?`<b>${bytes(p.to_remote)}</b> ${uiText('uiBeheer.naar')} ${name}. `:''}${p.to_local?`<b>${bytes(p.to_local)}</b> ${uiText('uiBeheer.naarDezeServer')} `:''}
@@ -1075,9 +1075,9 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
     const {code,name:n,expires}=r.j, from:InstallFrom=r.j;
     const until=new Date(expires*1000).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
     const route=(label:string,text:string,id:string)=>`<div class="route"><span class="small">${label}</span><div><code data-copy-text="${id}">${esc(text)}</code>
-      <button type="button" class="sm" data-copy="${id}" aria-label="${esc(label)} kopiëren">${icon('copy')}</button></div></div>`;
+      <button type="button" class="sm" data-copy="${id}" aria-label="${esc(uiText('beheer.copyLabel', {label}))}">${icon('copy')}</button></div></div>`;
     form.onsubmit=e=>{e.preventDefault(); end()};
-    d.querySelector('#admMachineDlgH span')!.textContent=n+' toevoegen';
+    d.querySelector('#admMachineDlgH span')!.textContent=uiText('beheer.addNamed', {name:n});
     form.innerHTML=`
       ${route(`${uiText('uiBeheer.koppelcodeEenKeerTeGebruiken')} ${until}`,code,'code')}
       <p class="small">${uiText('uiBeheer.installeerAkkoordOpDieMachine')}</p>

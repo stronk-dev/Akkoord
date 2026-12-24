@@ -84,7 +84,7 @@ export async function proposeChange(target:{song?:number;setlist?:number;steps?:
         fields.innerHTML=`${from?'':`<label>${uiText('uiLiedjes.liedje')}<select name="add" required>${option('',uiText('uiLiedjes.kiesEenLiedje'))}${list.map(s=>option(s.id,title(s))).join('')}</select></label>`}
           <label>${uiText('uiLiedjes.naar')}<select name="to" required>${option('',uiText('uiLiedjes.kiesEenPlek'))}
             ${sl.items.map((_,i)=>i+1===from?'':option(i+1,uiText('musicMsg.position',{n:i+1,name:itemName(i)}))).join('')}
-            ${from?option(0,uiText('uiLiedjes.uitDeSetlijst')):option(sl.items.length+1,'Achteraan')}</select></label>`;
+            ${from?option(0,uiText('uiLiedjes.uitDeSetlijst')):option(sl.items.length+1,uiText('changeProposal.atEnd'))}</select></label>`;
       };
       field('from').onchange=positions;
       positions();
