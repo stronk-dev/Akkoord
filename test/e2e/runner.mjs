@@ -155,6 +155,7 @@ const JOBS = {
   rolelanes:      { est: 12, setup: c => [c.newBand('Havenband'), c.direct(1)] },
   // The leader's words on the song page, editor and sources (W45, W41): one member.
   songwords:      { est: 6,  setup: c => [c.newBand('Woordband')] },
+  ikwoorden:      { est: 8,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
   inkband:        { est: 4,  setup: c => [c.newBand('Gumband'), c.direct(1)] },
   printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
