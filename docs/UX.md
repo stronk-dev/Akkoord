@@ -4289,6 +4289,47 @@ For bands that play out. The set, clock and page controls work locally. Live fol
      than point at the wrong song, and the link shows *Controleer
      oefenlijst* in the panel. After the lesson day the page says the list
      was for that lesson and that none is set for the next one yet.
+  11. *Opnames van leerlingen* (S98; band leader's decision, 23 Dec 2026:
+     4 months, a name or nickname once, a parent's tick on the child's
+     device, no parent data). Today takes go into the school's WhatsApp
+     group, where every parent hears every child. Under his own link Joost
+     switches on *Opnames van leerlingen ontvangen* (off by default; the line
+     under it says only he hears them, under 16 a parent consents first, and
+     they go after 4 months or with the link).
+  12. The evening before the lesson Mila (15) opens the lesbrief on her
+     phone; under assignment 2 sits **Stuur je opname** (one block lower
+     down for anything else). The first time on this device: *Hoe noemt je
+     docent je?* (`Mila`), *Ben je 16 jaar of ouder?* → *Nee, jonger dan 16*,
+     then *Voor een ouder of verzorger*: four lines (only the teacher hears
+     it; the take, the name and the consent are kept, no e-mail, phone or
+     date of birth; gone after 4 months; *Toestemming intrekken* erases
+     everything), one tick, **Toestemming geven**. Nothing to type for the
+     parent, no account for anyone.
+  13. Then the recorder, on the phone on her music stand: a big round
+     **Opnemen** (1 tap; the browser asks for the microphone once), a
+     level meter so she sees the keyboard is heard, a clock to 15:00, **Stop**;
+     *Luister terug* plays it in the page, *Opnieuw* or **Versturen** with a
+     progress bar. A voice memo she already made goes through *Of kies een
+     bestand* below it, which is also all she sees when the microphone is
+     refused or the page runs without script. A failed send keeps the take
+     on the page to try again. Tap budget from the lesbrief, after the first
+     time: Stuur je opname, Opnemen, Stop, Versturen (4).
+  14. *Verstuurd naar je docent. Alleen je docent hoort hem. Weg op …* and
+     *Bewaar je eigen link*: her receipt *Jouw opnames*, which also works on
+     another device. Joost's bell says *Nieuwe opname van Mila via je
+     lesbrief* (push and mail never name her). Monday evening he opens
+     *Ingeleverd* where he made the link, listens on the take's own page
+     (no band controls, *Alleen jij hoort deze opname*), marks 0:48–1:04
+     *hier sneller* in the comment bar that says *Leerling ziet dit*;
+     Ingeleverd then reads *Beantwoord*. Wednesday Mila's lesbrief says
+     *1 met een reactie*; the receipt plays her take with his remark at its
+     time.
+  15. Her father wants it gone: *Toestemming intrekken* on the receipt
+     erases every take, the name and the consent at once. Joost can do the
+     same with *Alles van Mila wissen*, or *Dit apparaat blokkeren* for a
+     forwarded link. **When nobody maintains it:** each take goes 4 months
+     after it was sent, or sooner with the link; an unused consent goes
+     after a week.
 - **Samen.** Open Agenda and choose *Samen → Samen starten*. On Podium,
   with nobody leading, the button reads *Samen leiden* and its first tap
   starts the session (J40). Even
