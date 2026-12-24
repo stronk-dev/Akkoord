@@ -535,10 +535,10 @@ answer is given there. The day sheet is the whole home of an answer
 tegelijk*); Kan and Kan niet also answer in place on Vandaag's question line
 and in Begin hier's *Zeg of je komt*, a tap on a day part in Maand or Week
 flips the member's own answer (S74, S79), and the list beside the month gives
-each row their own three buttons. In flight (W22, not on master yet; band
-leader's decision, 24 Dec 2026): the date page's Kom block also fills in a
+each row their own three buttons. The date page's Kom block also fills in a
 bandmate's answer heard in the group chat (*via*) and offers *Herinner*
-under the line, as the day sheet does.
+under the line, as the day sheet does (W22; band leader's decision, 24 Dec
+2026).
 In *Overleg* the step about topics and proposals lets the person try *Ja*
 on a suggested song (the example Lantaarn in an empty band; Ja · Nee ·
 Maakt niet uit), shown and never sent; a change proposal (*Voorstel met
@@ -3331,7 +3331,7 @@ to the conversation. They do not notify people who have yet to vote.
     upload page), a cut night with pieces not shared yet or changed since (opens the editor). An
     uncut night is not in it: Hele opnames already puts it first as *Nog op te delen*; home
     recordings and tracks stay where Per liedje and Jams list them. *Archief (n)* sits folded at
-    the foot, with the line **"sessies die de band niet meer nodig heeft. Hun takes staan niet
+    the foot, with the line **"avonden die de band niet meer nodig heeft. Hun takes staan niet
     meer bij de liedjes, behalve favorieten en referenties. Terughalen kan altijd."**: the
     archived nights the member sees a recording of (a night with only someone's private round
     never shows), newest first, 40 at a time with *Meer uit het archief*, each with who archived
