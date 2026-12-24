@@ -2887,3 +2887,11 @@ web/src/app/releasecomments.ts  composer kanaal release
 web/src/app/kanaal.ts           composer
 web/src/app/draftspure.ts       composer
 internal/server/overleg.go      composer
+# S96 B5 (W67): one answer covers every date of its dagdeel, Geldt voor beide.
+web/src/app/plannerpure.ts               dagdeel
+web/src/app/planner.ts                   dagdeel
+web/src/app/today.ts                     dagdeel
+web/src/app/regelpure.ts                 dagdeel
+internal/server/start.go                 dagdeel
+internal/server/startregel.go            dagdeel
+internal/store/accounts.go               dagdeel

@@ -126,3 +126,21 @@ test('the fold\'s head counts what the fold lists: a part off by name, then the 
   assert.deepEqual(fadedHead([{ part: 'middag', why: min }, { part: 'avond', why: min }]), { off: [], n: 2, part: null });
   assert.deepEqual(fadedHead([]), { off: [], n: 0, part: null });
 });
+
+// S96 B5 (leader 23 Dec, Q2: availability per dagdeel): one answer covers every live afspraak of its dagdeel.
+test('one answer covers two dates: Geldt voor beide, or alle n, naming each by kind and time; never for one', async () => {
+  const { coveredBy, coversSaid } = await import('./plannerpure.ts');
+  const reh = { id: 1, kind: 'repetitie', start: '19:00', state: 'bevestigd' };
+  const tryout = { id: 2, kind: 'optreden', start: '21:30', state: 'voorstel' };
+  const late = { id: 3, kind: 'optreden', start: '23:00', state: 'optie' };
+  const off = { id: 4, kind: 'repetitie', start: '20:00', state: 'geschrapt' };
+  const name = (e: { kind: string; start?: string }) => [e.kind, e.start].filter(Boolean).join(' ');
+  assert.deepEqual(coveredBy([reh]), [], 'one date: nothing to say');
+  assert.deepEqual(coveredBy([reh, off]), [], 'a cancelled date is not covered');
+  assert.deepEqual(coveredBy([tryout, reh]).map(e => e.id), [1, 2], 'in clock order');
+  assert.equal(coversSaid([reh], name), null);
+  assert.deepEqual(coversSaid([tryout, off, reh], name), ['firstday.coversBoth', { list: 'repetitie 19:00 · optreden 21:30' }]);
+  assert.deepEqual(coversSaid([late, reh, tryout], name), ['firstday.coversAll', { n: 3, list: 'repetitie 19:00 · optreden 21:30 · optreden 23:00' }]);
+  // Without a start the dagdeel's own time orders it (no time sorts by the given order, stably).
+  assert.deepEqual(coveredBy([{ id: 5, kind: 'repetitie', state: 'bevestigd' }, { id: 6, kind: 'optreden', state: 'bevestigd' }]).map(e => e.id), [5, 6]);
+});
