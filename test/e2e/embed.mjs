@@ -215,8 +215,8 @@ try {
     const fit = await A.ev(ytFit);
     check(fit.w >= 540 && fit.h >= 304 && Math.abs(fit.w / fit.h - 16 / 9) < 0.05, `${w}: the docked video is at least 540×304 (16:9), out of YouTube's small mode`, fit);
     check(!fit.moved.length && fit.hit === fit.of, `${w}: nothing scales the frame or covers its speaker, play button, time, seek bar and full screen`, fit);
-    // At 768 px high the dock (48dvh) shows the frame down to its seek bar; YouTube's link-and-logo row needs a short scroll (W65, open choice).
-    if (h >= 860) check(fit.low === 2 && fit.inView, `${w}×${h}: the whole frame is in the dock, its bottom row too`, fit);
+    // At 768 px high the dock grows about 30 px while it holds a video (leader 24 Dec), so the whole frame shows there too.
+    check(fit.low === 2 && fit.inView, `${w}×${h}: the whole frame is in the dock, its bottom row too`, fit);
   }
   await A.size(1366, 860);
   check(await A.ev(`return document.querySelector('#dkMedia iframe.pl-yt').referrerPolicy==='strict-origin-when-cross-origin'`), 'the embed sends the origin as referrer (else YouTube error 153)');
