@@ -120,6 +120,14 @@ try {
   await shot(lies, 'drag-1440-light');
   await lies.ev(`document.querySelector('#vRec form.rcbar [data-a=cmcancel]').click()`);
 
+  // 1280 (the docked inspector's width): the same lanes, all open, names clear of the pins.
+  await lies.size(1280, 800);
+  await lies.go('/opnames/' + rec);
+  const m1 = await lies.until(`const s=${lanes};return s&&s.rows.length===3&&s`, 12000);
+  check(!!m1 && m1.rows.every(r => !r.fold) && !m1.clash && m1.tall && m1.more === null, '1280: Zang 2, Drums and Sax lanes open under Hele band, names clear of the pins', m1);
+  for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `take-1280-${dark ? 'dark' : 'light'}`) }
+  await theme(lies, false);
+
   // 390: only her own part's lane is open; the others fold; + 2 rollen opens them.
   await lies.size(390, 844);
   await lies.go('/opnames/' + rec);
@@ -165,6 +173,12 @@ try {
   check(!!ro && ro.text.includes('deze 2e stem hier') && ro.text.includes('Zang 2') && !ro.form && !ro.done, 'on Podium a tap shows it read only, with its part', ro);
   for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `stage-1440-${dark ? 'dark' : 'light'}`) }
   await theme(lies, false);
+  await lies.size(1280, 800);
+  await sleep(400);
+  check(await lies.until(`return !!document.querySelector('#stage .ak-rmn[data-remark="${zang2.id}"]')&&!document.querySelector('#stage .ak-rmk [data-remark="${drums.id}"]')`, 4000), '1280: Podium still draws only her part\'s mark');
+  for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `stage-1280-${dark ? 'dark' : 'light'}`) }
+  await theme(lies, false);
+  await lies.size(1440, 900);
   // Klaar: it leaves Podium.
   check((await call(noor, 'POST', `/api/comments/${zang2.id}/done`, { done: true })).code === 200, 'Noor sets it Klaar after rehearsal');
   await lies.go('/liedjes/' + id);
