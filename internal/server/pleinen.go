@@ -808,14 +808,16 @@ func (s *server) pleinAvatar(w http.ResponseWriter, r *http.Request) {
 // ---------- live ----------
 
 // pingPlein tells everyone who may read the plein's conversation that it
-// changed. Only the topic and path travel (never who is in the audience).
+// changed. Only the topic and path travel (never who is in the audience). The
+// pleinen are the person's, so it goes to their accounts (W39): every page of
+// a musician, in any band tab or in no band (R10's home), once.
 func (s *server) pingPlein(r *http.Request, c store.Conv) {
 	if _, err := s.st.PleinByID(r.Context(), c.Plein); err != nil {
 		return
 	}
 	m := member(r)
 	ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(c.ID, 10), Member: m.ID, Client: clientID(r)}
-	s.hub.publishMembers(s.st.PleinAudience(r.Context()), ev)
+	s.hub.publishAccounts(s.st.MusicianAccounts(r.Context()), ev, sceneTier)
 	if c.Kind == store.KindTopic {
 		s.pingPleinList(r, store.Plein{})
 	}
@@ -823,7 +825,7 @@ func (s *server) pingPlein(r *http.Request, c store.Conv) {
 
 // pingPleinList: a plein's settings changed (or a new one opened).
 func (s *server) pingPleinList(r *http.Request, p store.Plein) {
-	s.hub.publishMembers(s.st.PleinAudience(r.Context()), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: clientID(r)})
+	s.hub.publishAccounts(s.st.MusicianAccounts(r.Context()), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: clientID(r)}, sceneTier)
 }
 
 // releaseHeld delivers held plein notices whose quiet hours are over.
@@ -1064,7 +1066,7 @@ func (s *server) sweepPleinen(client string) {
 		s.adminChanged()
 	}
 	if len(changed) > 0 {
-		s.hub.publishMembers(s.st.PleinAudience(ctx), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: client})
+		s.hub.publishAccounts(s.st.MusicianAccounts(ctx), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: client}, sceneTier)
 	}
 }
 

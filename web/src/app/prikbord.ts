@@ -28,6 +28,7 @@ import { deleteLater } from './undo.ts';
 import { listOf } from './quorum.ts';
 import { instOptions, instGroups } from './instpick.ts';
 import { icon } from './icons.ts';
+import { onLive } from './live.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
 import { choosePair, pairPath, type PairRes } from './gesprek.ts';
@@ -314,7 +315,7 @@ function placeMenu(b: Board): CtxItem[] {
   return items;
 }
 
-async function showBoard(main: HTMLElement) {
+async function showBoard(main: HTMLElement, pre?: Board) {
   const area = section(), support = area === 'support';
   const label = support ? uiText('uiScene.gezochtVoorEenAvond') : area ? uiText('uiScene.wilSpelen') : uiText('landing.ss2H');
   document.title = label + ' · Akkoord';
@@ -330,7 +331,7 @@ async function showBoard(main: HTMLElement) {
     if (support && !may('beheer')) place.hidden = true;
     place.onclick = () => go(`/scene/spelen/${area}/nieuw`);
   } else place.hidden = true;
-  const [r] = await Promise.all([api<Board>('GET', '/api/prikbord' + query()), loadRegions()]);
+  const [r] = await Promise.all([pre ? { ok: true, status: 200, j: pre } : api<Board>('GET', '/api/prikbord' + query()), loadRegions()]);
   if (!wrap.isConnected || area !== section()) return;
   if (!r.ok) { wrap.innerHTML = `<p>${r.status === 403 ? uiText('uiScene.hetPrikbordIsErVoor') : uiText('firstday.load')}</p>`; return }
   const b = lastBoard = r.j;
@@ -397,6 +398,39 @@ async function showBoard(main: HTMLElement) {
     else toast(s.j?.already ? uiText('uiScene.dezeZoekopdrachtHadJeAl') : s.status === 409 ? `${uiText('uiScene.jeHebtErAl')} ${b.searches_max}${uiText('uiScene.haalErEerstEenWeg')}` : errMsg(s, uiText('firstchannel.saveError')), 6000, 'shake');
     if (s.ok) showBoard(main);
   };
+}
+
+// ---------- live (W39) ----------
+// R10 on the Prikbord: a new or closed post (prikbord.go boardChanged, a bare
+// ping) and a reaction or Interesse on her own post (its notices ping) show
+// without leaving the page. The page is redrawn only when what it shows
+// changed, never while someone types in it; keepview.ts keeps focus, scroll
+// and what was opened. Band → Leden's own posts follow the same way.
+let liveT = 0;
+onLive(e => {
+  if (e.type !== 'changed' || (e.topic !== 'prikbord' && e.topic !== 'notices')) return;
+  clearTimeout(liveT);
+  liveT = window.setTimeout(() => void prikLive(e.topic === 'prikbord'), 300);
+});
+async function prikLive(board: boolean) {
+  const leden = document.getElementById('lnPrikbord');
+  if (leden?.isConnected && !leden.closest('[hidden]')) void ledenPrikbord(leden);
+  const main = document.getElementById('scMain');
+  if (!main || !document.getElementById('vScene')?.classList.contains('active')) return;
+  if ((document.activeElement as HTMLElement | null)?.closest('#scMain form')) return; // typing: their next step decides
+  const r = prikRoute(here());
+  if (r?.kind === 'prikPost' && !r.edit && cur?.post.id === r.id && document.getElementById('pkPost')) {
+    const was = JSON.stringify(cur);
+    const now = await api<Page>('GET', `/api/prikbord/${r.id}`, undefined, true);
+    if (main.isConnected && prikRoute(here())?.kind === 'prikPost' && (!now.ok || JSON.stringify(now.j) !== was)) await showPost(main, r.id);
+    return;
+  }
+  if (r?.kind !== 'prikbord') return;
+  if (r.view === 'mine' && document.getElementById('pkMineList')) { await showMine(main); return }
+  if (r.view !== 'board' || !board || !lastBoard || !document.getElementById('pkList')) return;
+  const was = JSON.stringify(lastBoard), area = section();
+  const now = await api<Board>('GET', '/api/prikbord' + query(), undefined, true);
+  if (now.ok && main.isConnected && area === section() && document.getElementById('pkList') && JSON.stringify(now.j) !== was) await showBoard(main, now.j);
 }
 
 // ---------- my posts ----------
