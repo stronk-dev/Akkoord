@@ -17489,5 +17489,10 @@
   "beheer.featLive": "Live über Frameworks",
   "beheer.machinePaused": "Maschine pausiert",
   "beheer.modelMissing": "Modell fehlt",
-  "beheer.machineOffline": "Maschine offline"
+  "beheer.machineOffline": "Maschine offline",
+  "bulkimport.maybeDupes_one": "{n} mögliches Duplikat",
+  "bulkimport.maybeDupes_other": "{n} mögliche Duplikate",
+  "bulkimport.skipped_one": "{n} übersprungen",
+  "bulkimport.skipped_other": "{n} übersprungen",
+  "bulkimport.skippedKind": "übersprungen"
 }
