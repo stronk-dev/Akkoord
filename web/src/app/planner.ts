@@ -459,6 +459,8 @@ async function confirmMine(monthOnly: boolean) {
   await load(); drawAll();
 }
 
+/** The saves of one day part in flight, chained (setAnswer). */
+const putChain = new Map<string, Promise<unknown>>();
 async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   const k = key(me(), day, part), before = answers.get(k);
   const round = activeRound();
@@ -474,7 +476,11 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   drawGrid(); if (openDay === day) drawDay();
   ++loadSeq; // a refresh already on its way would bring back the old answer
   saves++;
-  const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true).finally(() => saves--);
+  // Quick flips (S74) send one save per tap: they go out one after another per day part, so the
+  // server ends on the last tap, also when a slow answer would otherwise overtake the next save.
+  const put = (putChain.get(k) ?? Promise.resolve()).then(() => api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true));
+  putChain.set(k, put.catch(() => undefined));
+  const r = await put.finally(() => saves--);
   if (current) {
     if (r.ok) await refreshRound(current);
     current.saving = false;
