@@ -30,9 +30,18 @@ interface Host {
   win(): readonly [number, number]; duration(): number;
   /** Repeat a stretch until stopped (null: stop and pause); whether that stretch is repeating now. */
   loop(r: { start: number; end: number } | null): void; looping(r: { start: number; end: number }): boolean;
+  /** A pupil's take (S98 P5): the bar says the pupil sees it; no replies, no mentions. */
+  pupil?(): boolean;
+  /** Where its lane, composer and list live (the take page's view, or the song dock): every query stays inside. */
+  root(): ParentNode;
+  /** Bekijken after posting, where there is no list (the dock opens the take page). */
+  view?(id: number): void;
 }
+const pupilTake = () => !!host?.pupil?.();
 
 let host: Host;
+let pageHost: Host; // the take page's; the song dock borrows the composer while it plays a take (G25 B3)
+const $in = <T extends Element = HTMLElement>(sel: string) => host?.root().querySelector<T>(sel) ?? null;
 let list: Cm[] = [];
 let through = 0, request = 0;
 let forRec = 0;
@@ -45,9 +54,9 @@ let composer: { at?: number; parent?: number; edit?: number; draft?: string; pos
 let bar: { at?: number; end?: number; van?: number; posting?: boolean } = {};
 let barDraft = '';
 let preview: Range | null = null; // a drag along the lane, under way
-const FIELD = ':is(#rCms,#rCf) .rcf textarea';
-const LIST_FIELD = '#rCms .rcf textarea';
-const BAR = '#rCf > form.rcbar';
+const FIELD = ':is(.rcmsec,.rcfs) .rcf textarea';
+const LIST_FIELD = '.rcmsec .rcf textarea';
+const BAR = '.rcfs > form.rcbar';
 const tenth = (t: number) => Math.max(0, Math.round(t * 10) / 10);
 let focus = 0;
 let player: { path: string; recording: number; refresh(): void } | undefined;
@@ -56,6 +65,7 @@ let player: { path: string; recording: number; refresh(): void } | undefined;
 let people: MentionPerson[] = [];
 let peopleFor = '';
 async function recPeople(): Promise<MentionPerson[]> {
+  if (pupilTake()) return []; // nobody else may be told of a pupil's take
   const key = `${forRec}:${conv}`;
   if (peopleFor === key) return people;
   const r = await api<MentionPerson[]>('GET', conv ? `/api/convs/${conv}/people` : '/api/members', undefined, true);
@@ -66,13 +76,16 @@ async function recPeople(): Promise<MentionPerson[]> {
 }
 
 export const comments = () => list;
+/** Lend the composer and lane to another place (the song dock), or give them back to the take page (null). */
+export function useCommentHost(h: Host | null) { host = h ?? pageHost }
+export const commentHostIs = (h: Host) => host === h;
 export function initComments(h: Host) {
-  host = h;
+  host = pageHost = h;
   convCss(); // posted bodies use the conversation's styles (mentions, code, links)
   mentionAuto(FIELD, ta => ({ people: recPeople, me: () => app.me?.id ?? 0, edit: ta.closest<HTMLElement>('form')?.dataset.cf === 'edit' }));
   document.addEventListener('input', e => {
     const t = e.target;
-    if (!(t instanceof HTMLTextAreaElement) || !t.matches(FIELD)) return;
+    if (!(t instanceof HTMLTextAreaElement) || !t.matches(FIELD) || !host.root().contains(t)) return;
     if (t.closest('.rcbar')) {
       barDraft = t.value;
       // The time freezes when you start typing (G25 §4.3).
@@ -202,7 +215,7 @@ export const laneOverlayHtml = () => `<div class="rcd" id="rCd" aria-hidden="tru
 
 /** Draw the draft on the lane (no rebuild, so a grip being dragged keeps its pointer). */
 export function paintDraft() {
-  const over = document.getElementById('rCd');
+  const over = $in('.rcd');
   if (!over || !host) return;
   const [a, b] = host.win(), w = b - a || 1;
   const rng = over.querySelector<HTMLElement>('.rcdr')!, pin = over.querySelector<HTMLElement>('.rcdp')!;
@@ -218,7 +231,7 @@ export function paintDraft() {
 
 /** Bind the lane's pointer gestures (recordings.ts, once per page render). */
 export function bindCommentLane(lane: HTMLElement, enabled: () => boolean, time: (x: number, w: number) => number) {
-  const over = document.getElementById('rCd');
+  const over = $in('.rcd');
   if (!over) return;
   const ghost = over.querySelector<HTMLElement>('.rgh')!;
   bindLane(lane, over, {
@@ -253,15 +266,15 @@ export function composerHtml() {
   const me = app.me ? { id: app.me.id, name: app.me.name } : { id: 0, name: '' };
   const open = bar.at != null || bar.van != null;
   return `<form class="rcf rcbar" data-cf="bar"${bar.at != null ? ` data-at="${bar.at}"` : ''}${bar.end != null ? ` data-end="${bar.end}"` : ''}>
-    <div class="rcb1">${avatar(me, 24)}${mentionWrap(`<textarea maxlength="2000" rows="1" placeholder="${esc(barPlaceholder())}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(barDraft)}</textarea>`)}
+    ${pupilTake() ? `<p class="small rcsees" id="rcSees">${icon('eye')} ${uiText('lbinbox.composer')}</p>` : ''}<div class="rcb1">${avatar(me, 24)}${mentionWrap(`<textarea maxlength="2000" rows="1" placeholder="${esc(barPlaceholder())}" aria-label="${uiAttribute('uiOpnames.opmerking')}"${pupilTake() ? ' aria-describedby="rcSees"' : ''}>${esc(barDraft)}</textarea>`)}
       <button type="button" class="sm" data-a="cmvan" aria-pressed="${bar.van != null}" data-tip="${uiAttribute('rcbar.vanTip')}">${uiText('rcbar.van')}</button><button type="button" class="sm" data-a="cmtot" ${bar.van == null ? 'disabled' : ''} data-tip="${uiAttribute('rcbar.totTip')}">${uiText('rcbar.tot')}</button></div>
     <div class="rcb2"${open ? '' : ' hidden'}>${barRow2()}</div></form>`;
 }
 /** Update the composer in place: the typed text and the focus stay. */
 function paintBar() {
   keepBar(forRec);
-  const f = document.querySelector<HTMLFormElement>(BAR);
-  if (!f) { const slot = document.getElementById('rCf'); if (slot) slot.innerHTML = composerHtml(); return }
+  const f = $in<HTMLFormElement>(BAR);
+  if (!f) { const slot = $in('.rcfs'); if (slot) slot.innerHTML = composerHtml(); return }
   if (bar.at != null) f.dataset.at = String(bar.at); else delete f.dataset.at;
   if (bar.end != null) f.dataset.end = String(bar.end); else delete f.dataset.end;
   const ta = f.querySelector('textarea')!, ph = barPlaceholder();
@@ -272,7 +285,7 @@ function paintBar() {
   row.hidden = bar.at == null && bar.van == null;
   row.innerHTML = barRow2();
 }
-function barField() { return document.querySelector<HTMLTextAreaElement>(`${BAR} textarea`) }
+function barField() { return $in<HTMLTextAreaElement>(`${BAR} textarea`) }
 function pinBar(b: typeof bar) {
   bar = b; paintBar(); paintDraft();
   barField()?.focus({ preventScroll: true });
@@ -304,7 +317,7 @@ function itemHtml(c: Cm, reply = false): string {
     <div class="rcb">
       <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}"${isRange(c) ? ` data-end="${c.end}" data-tip="${uiAttribute('rcbar.repeat')}"` : ` data-tip="${uiAttribute('uiOpnames.hierheenSpoelen')}"`}>${spot(c)}</button>`}${edited}</div>
       ${editing ? formHtml(c.at, c.body, uiText('firstcard.save'), 'edit') : c.deleted ? `<p class="small"><i>${uiText('uiOpnames.verwijderdeOpmerking')}</i></p>` : `<div class="cvbody">${renderBody(c.body, people, app.me?.id ?? 0, replaceCodes)}</div>`}
-      ${editing ? '' : `<span class="rca">${!reply && !c.deleted ? `<button class="lnk" data-a="cmreply">${uiText('uiOpnames.reageren')}</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">${uiText('firstchannel.edit')}</button><button class="lnk" data-a="cmdel">${uiText('firstday.delete')}</button>` : ''}</span>`}
+      ${editing ? '' : `<span class="rca">${!reply && !c.deleted && !pupilTake() ? `<button class="lnk" data-a="cmreply">${uiText('uiOpnames.reageren')}</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">${uiText('firstchannel.edit')}</button><button class="lnk" data-a="cmdel">${uiText('firstday.delete')}</button>` : ''}</span>`}
       ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', 'Reageren', 'reply')}</li>` : ''}</ul>` : ''}
     </div></li>`;
 }
@@ -326,11 +339,11 @@ export function listHtml(): string {
 // the focus without scrolling, and nothing here scrolls the page. The composer
 // under the lane is updated in place, never rebuilt, so its text and focus stay.
 function redrawList(focusList = true) {
-  const el = document.getElementById('rCms');
+  const el = $in('.rcmsec');
   if (el) el.innerHTML = listHtml();
   paintBar();
   host.redraw();
-  const ta = document.querySelector<HTMLTextAreaElement>(LIST_FIELD);
+  const ta = $in<HTMLTextAreaElement>(LIST_FIELD);
   if (ta && composer && focusList) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length) }
 }
 
@@ -342,7 +355,7 @@ function inView(el: Element | null) {
 /** Start a new comment at t: in the composer under the strip when it is in view (a click in
  * it, or C), else in the list (Opmerking hier, or C with the strip scrolled away). */
 export function compose(t: number, fromList = false) {
-  if (!fromList && inView(document.getElementById('rCl')) && document.querySelector(BAR)) { pinBar({ at: tenth(t) }); return }
+  if (!fromList && inView($in('.rcl')) && $in(BAR)) { pinBar({ at: tenth(t) }); return }
   composer = { at: tenth(t) };
   redrawList();
 }
@@ -362,14 +375,15 @@ export function show(id: number) {
   if (isRange(c)) { toggleRepeat(c); redrawList(false); return }
   if (c.at != null) host.seek(c.at);
   redrawList();
-  document.querySelector(`#rCms [data-cmi="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  $in(`.rcmsec [data-cmi="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 /** Bekijken: the one way the page goes to the list, asked for. */
 function reveal(id: number) {
   focus = id;
+  if (host.view) { host.view(id); return }
   redrawList(false);
-  document.querySelector(`#rCms [data-cmi="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  $in(`.rcmsec [data-cmi="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 /** Clicks in the main pane; true when it was a comment action. */
@@ -400,7 +414,7 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
       if (bar.at == null || bar.end == null) return true;
       const edge = b.dataset.edge === 'end' ? 'end' : 'at', r = nudge({ at: bar.at, end: bar.end }, edge, b.dataset.d === '-1' ? -1 : 1, host.duration());
       bar = { at: r.at, end: r.end }; paintBar(); paintDraft();
-      document.querySelector<HTMLElement>(`${BAR} [data-a=cmstep][data-edge=${edge}][data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true });
+      $in(`${BAR} [data-a=cmstep][data-edge=${edge}][data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true });
       return true;
     }
     case 'cmreply': composer = { at: list.find(c => c.id === id)?.at, parent: id }; redrawList(); return true;
@@ -440,7 +454,7 @@ export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
   c.posting = false;
   if (!r.ok) {
     if (c === composer) {
-      const btn = document.querySelector<HTMLButtonElement>('#rCms .rcf [type=submit]');
+      const btn = $in<HTMLButtonElement>('.rcmsec .rcf [type=submit]');
       if (btn) btn.disabled = false;
     }
     toast(r.status === 0 ? uiText('uiOpnames.geenVerbindingPlaatsenLukteNiet') : uiText('uiOpnames.plaatsenLukteNiet'), 6000, 'shake');
@@ -457,7 +471,7 @@ export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
   if (current()) {
     if (!composer) redrawList();
     else {
-      const btn = document.querySelector<HTMLButtonElement>('#rCms .rcf [type=submit]');
+      const btn = $in<HTMLButtonElement>('.rcmsec .rcf [type=submit]');
       if (btn && composer === c) btn.disabled = false;
       host.redraw();
     }
@@ -485,7 +499,7 @@ async function postBar(f: HTMLFormElement) {
   if (!current()) return;
   sent.posting = false;
   if (!r.ok) {
-    if (bar === sent) document.querySelector<HTMLButtonElement>(`${BAR} [type=submit]`)?.removeAttribute('disabled');
+    if (bar === sent) $in(`${BAR} [type=submit]`)?.removeAttribute('disabled');
     toast(r.status === 0 ? uiText('uiOpnames.geenVerbindingPlaatsenLukteNiet') : uiText('uiOpnames.plaatsenLukteNiet'), 6000, 'shake');
     return;
   }
@@ -510,7 +524,7 @@ export async function commentsChanged(id: number) {
   if (id !== forRec) return;
   await loadComments(id);
   if (forRec !== id) return;
-  const typing = document.activeElement?.closest('#rCms .rcf');
+  const typing = document.activeElement?.closest('.rcmsec .rcf');
   if (!typing) redrawList(); else host.redraw();
 }
 
@@ -528,6 +542,7 @@ export const COMMENT_CSS = `
 .rcd .rgrip{display:none;position:absolute;top:50%;width:30px;height:48px;transform:translate(-50%,-50%);pointer-events:auto;cursor:ew-resize;touch-action:none}
 .rcd .rgrip::before{content:"";position:absolute;left:50%;top:50%;width:10px;height:32px;transform:translate(-50%,-50%);border-radius:5px;background:var(--acc);box-shadow:0 0 0 2px var(--bg),0 1px 4px rgba(0,0,0,.35)}
 .rcd .rcdr.grips .rgrip{display:block}.rcd .rgrip[data-grip=at]{left:0}.rcd .rgrip[data-grip=end]{left:100%}
+.rcbar .rcsees{margin:2px 2px 0;display:flex;gap:4px;align-items:center;color:var(--acc);font-weight:600}
 .rcf.rcbar{display:grid;gap:4px;max-width:1400px;margin:2px 0 8px;border:1px solid var(--line);border-radius:10px;padding:4px 6px;background:var(--bg);color:var(--ink)}
 .rcbar:focus-within{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 25%,transparent)}
 .rcb1{display:flex;gap:6px;align-items:center;min-height:36px}.rcb1>.mfw{flex:1;min-width:0}
@@ -545,4 +560,4 @@ export const COMMENT_CSS = `
 .rcb{flex:1;display:grid;gap:2px}.rcb p{margin:0;overflow-wrap:anywhere}
 .rch{display:flex;gap:8px;align-items:baseline}
 .rca{display:flex;gap:10px}.lnk{border:0;background:none;padding:0;min-height:0;color:var(--sup);font-size:13px;cursor:pointer}
-.rcf{display:grid;gap:6px;max-width:820px}#rCf{color:var(--ink)}#rCf:empty{display:none}.rcf textarea{width:100%;min-height:54px;resize:vertical;border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:var(--bg)}`;
+.rcf{display:grid;gap:6px;max-width:820px}.rcfs{color:var(--ink)}.rcfs:empty{display:none}.rcf textarea{width:100%;min-height:54px;resize:vertical;border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:var(--bg)}`;

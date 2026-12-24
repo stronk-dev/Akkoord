@@ -554,7 +554,11 @@ const styles = `
 .ndChanged p{margin:4px 0 8px}
 .ndWho ul,.ndRemoved ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:6px}
 .ndWho li,.ndRemoved li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.ndBox summary,.ndRoomGear summary{cursor:pointer;min-height:40px;display:flex;align-items:center}
+.ndBox summary,.ndRoomGear summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;list-style:none}
+.ndBox summary::-webkit-details-marker,.ndRoomGear summary::-webkit-details-marker{display:none}
+.ndBox summary::before,.ndRoomGear summary::before{content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+.ndBox details[open]>summary::before,.ndRoomGear details[open]>summary::before{transform:rotate(45deg)}
+@media (prefers-reduced-motion:reduce){.ndBox summary::before,.ndRoomGear summary::before{transition:none}}
 .ndText{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--card);padding:10px;border-radius:10px;margin:6px 0 0}
 .ndActions button,.ndAsk button,.ndBox .seg button{min-height:44px}
 .ndSheet{max-width:min(480px,calc(100vw - 24px))}

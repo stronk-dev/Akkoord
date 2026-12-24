@@ -14,6 +14,9 @@ type noticeDoc struct {
 	Count     int
 	Recording int64
 	RecName   string `json:"rec_name"`
+	Path      string
+	Message   int64
+	Alert     *Alert
 }
 
 func notices(t *testing.T, c *client, kind string) []noticeDoc {
@@ -372,5 +375,46 @@ func TestTakeFollowers(t *testing.T) {
 		if !found {
 			t.Fatalf("the take's discussion is not a topic: %+v", ts)
 		}
+	}
+}
+
+// A1 2C: a comment on a take reaches its followers in the bell, and by push
+// and mail under their Berichten choice (talk), all three at the same place:
+// the take at that comment. Never the comment's words outside the bell; never
+// someone who does not follow the take, nor one who cannot see it.
+func TestTakeCommentPathPushMail(t *testing.T) {
+	f := newTakeFixture(t)
+	a, b, c := f.a, f.b, f.c
+	f.publish(t)
+	take := f.takes(t)[f.src.Chapters[0].ID].Take
+	if code := b.do("POST", "/api/recordings/"+itoa(take)+"/comments", map[string]any{"at": 0.3, "body": "mooi intro ZWEMBAD"}, nil); code != 201 {
+		t.Fatalf("comment = %d", code)
+	}
+	ns := notices(t, a, "comment")
+	if len(ns) != 1 {
+		t.Fatalf("uploader's notices %+v", ns)
+	}
+	n := ns[0]
+	want := "/opnames/" + itoa(take) + "?t=0.3#m" + itoa(n.Message)
+	if n.Message == 0 || n.Path != want {
+		t.Fatalf("bell path %q, want %q", n.Path, want)
+	}
+	// Push and mail (both say the notice's alert): talk, the same place in its band.
+	if n.Alert == nil || n.Alert.Kind != "talk" || n.Alert.Path != "/b/one"+want || !strings.Contains(n.Alert.Body, "Bas") ||
+		strings.Contains(n.Alert.Title+n.Alert.Body, "ZWEMBAD") || strings.Contains(n.Alert.Body, "mooi") {
+		t.Fatalf("alert %+v", n.Alert)
+	}
+	if noticeNL.mailKindLabel(n.Alert.Kind) == "" {
+		t.Fatal("not mailable under its choice")
+	}
+	// Stored with the notice: the same path on the next read.
+	var stored string
+	f.st.DB.QueryRow(`SELECT coalesce(path, '') FROM notices WHERE kind = 'comment' AND message_id = ?`, n.Message).Scan(&stored)
+	if stored != want {
+		t.Fatalf("stored path %q", stored)
+	}
+	// Cor follows nothing: no notice, so no push and no mail.
+	if ns := notices(t, c, "comment"); len(ns) != 0 {
+		t.Fatalf("non-follower told %+v", ns)
 	}
 }

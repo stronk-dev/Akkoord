@@ -150,8 +150,9 @@ try {
   check(await Q.until(modal) && await Q.ev(`return !!document.querySelector('#vSkel .skwave')&&document.title==='Opnames · Akkoord'&&document.querySelector('[data-nav=opnames]').classList.contains('on')`), 'deep link signed out: the Opnames skeleton under the dialog');
   const code2 = await deviceCode(A);
   await signIn(Q, code2);
-  check(await Q.until(`return location.pathname==='/b/${slug}/opnames/sessie/${night}'&&document.body.dataset.ready==='1'&&document.getElementById('vRec').classList.contains('active')&&!document.getElementById('loginCard')?.open`, 12000),
-    'deep link: /opnames/sessie/… keeps its route after sign-in', await Q.ev(`return location.pathname`));
+  // The old address follows its night after sign-in (W60): a loose night opens its own page, /afspraak/los/{id}.
+  check(await Q.until(`return (location.pathname==='/b/${slug}/opnames/sessie/${night}'&&document.getElementById('vRec').classList.contains('active')||/^\\/b\\/${slug}\\/afspraak\\/los\\/\\d+$/.test(location.pathname)&&document.getElementById('vAfspraak')?.classList.contains('active'))&&document.body.dataset.ready==='1'&&!document.getElementById('loginCard')?.open`, 12000),
+    'deep link: /opnames/sessie/… leads to its night after sign-in', await Q.ev(`return location.pathname`));
 
   // ---------- phone: a bottom sheet over the skeleton ----------
   const R = await page();

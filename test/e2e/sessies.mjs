@@ -175,6 +175,18 @@ try{
   await a.click('#snPast .snLoose [data-link-night]');
   check(await a.until("return !!document.querySelector('#sessionForm')"),'Afspraak van maken opens the appointment form');
   await a.ev("document.querySelector('#sessionForm')?.closest('dialog')?.close()");
+  // S96 B4: the row opens the losse opname's own evening page, /afspraak/los/{night}.
+  const looseNight=await a.until(`return Number(document.querySelector('#snPast .snLoose a.snLine')?.getAttribute('href').match(/\\/afspraak\\/los\\/(\\d+)$/)?.[1])`);
+  check(looseNight,'a Losse opname row opens /afspraak/los/{night}');
+  // F20: archiving hides the evening from the timeline; Gearchiveerd (n) lists it with who did it, and Terughalen.
+  await call(a,'PUT','/api/nights/'+looseNight+'/archive',{archived:true});
+  await a.go('/vandaag'); await a.go('/agenda/geweest');
+  check(await a.until("const b=document.getElementById('snArch');return b&&!b.hidden&&b.textContent.includes('Gearchiveerd (1)')&&!document.querySelector('#snPast .snLoose')"),'Geweest offers Gearchiveerd (1) and no longer lists the evening');
+  await a.click('#snArch');
+  check(await a.until("const r=document.querySelector('#snPast .snArch');return r&&r.textContent.includes('Gearchiveerd door Anna')&&!!r.querySelector('[data-restore-night]')&&snArch.getAttribute('aria-pressed')==='true'"),'Gearchiveerd lists the evening, who archived it and Terughalen');
+  await shots(a,'geweest-archived','#gw');
+  await a.click('#snPast [data-restore-night]');
+  check(await a.until("return !!document.querySelector('#snPast .snLoose:not(.snArch)')&&snArch.hidden&&snArch.getAttribute('aria-pressed')==='false'"),'Terughalen puts it back in the timeline');
   execFileSync('sqlite3',[db,'.timeout 3000',"DELETE FROM recordings WHERE name='Losse jam'"]);
   await a.go('/agenda/geweest');
   check(await count(20),'back on Geweest');

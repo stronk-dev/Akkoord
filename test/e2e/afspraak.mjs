@@ -9,6 +9,8 @@ const day = n => iso(new Date(Date.now() + n * 86400000));
 const api = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
   body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});const t=await r.text();return {ok:r.ok,status:r.status,j:t?JSON.parse(t):null}`);
 const shot = async (p, name) => { if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/afspraak-${name}.png`) };
+// The same view in the light and the dark theme (W22's visual review).
+const shots = async (p, name) => { if (!process.env.E2E_SHOTS) return; await shot(p, name); await p.ev(`document.documentElement.dataset.theme='dark'`); await sleep(200); await shot(p, name + '-dark'); await p.ev(`delete document.documentElement.dataset.theme`); await sleep(100) };
 // The element is on the first screen, outside any menu, and nothing scrolls sideways.
 const onScreen = (p, sel) => p.ev(`const el=document.querySelector(${JSON.stringify(sel)});if(!el)return false;const r=el.getBoundingClientRect(), v=document.getElementById('vAfspraak');
   return r.width>0&&r.top>=0&&r.bottom<=innerHeight&&v.scrollWidth<=v.clientWidth+1`);
@@ -318,6 +320,71 @@ try {
     await A.go('/afspraak/'+reh.id);
     check(await A.until(`return document.querySelector('#vAfspraak .plslot[data-member="${pim}"]')?.innerText.includes('kan niet') && !!document.querySelector('#vAfspraak .plslot[data-member="${annaId}"]')`),'the rehearsal retains the absence next to the replacement at '+w);
   }
+  // ----- W22 (A1 2A): the gig page writes what it shows -----
+  // R1, the setlist maker and planner: set, run sheet, Herinner and via on the page, without the planner.
+  const w22 = (await api(A, 'POST', '/api/planner/events', { day: day(15), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:30', place: 'Zaal Noord' })).j;
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    await A.go(`/afspraak/${w22.id}`);
+    check(await A.until(`const b=document.querySelector('#vAfspraak [data-b=set] [data-a=pickset]');return !!b&&b.offsetWidth>0&&/^Setlijst kiezen of maken/.test(b.textContent.trim())&&!document.querySelector('#vAfspraak [data-b=set]').textContent.includes('Koppel er een via')`),
+      `W22 ${w}: the set block offers Setlijst kiezen of maken, no pointer to the planner`);
+    check(await A.until(`const d=document.querySelector('#vAfspraak [data-b=draaiboek]'),b=d?.querySelector('[data-g=edit]');return !!b&&b.textContent.includes('Tijden invullen')&&!d.textContent.includes('vul het draaiboek in bij het optreden')`),
+      `W22 ${w}: the Draaiboek offers Tijden invullen and no dead-end text`);
+    check(await A.until(`const b=document.querySelector('#vAfspraak [data-b=kom] .plwait [data-remind="${w22.id}"]');return !!b&&b.offsetWidth>0`), `W22 ${w}: Herinner beside who has not answered, on the page`);
+    check(await A.until(`return !!document.querySelector('#vAfspraak [data-b=kom] .plwho [data-for="${pim}"]')`), `W22 ${w}: an open face fills in for the bandmate (via)`);
+    check(await A.ev(`const a=document.querySelector('#vAfspraak .objback');return a.getAttribute('href')==='/agenda'&&a.dataset.tip.includes('Agenda')`), `W22 ${w}: opened cold, Back falls back to Komend`);
+    await shots(A, `w22-voor-${w}`);
+    await A.ev(`document.querySelector('#vAfspraak [data-b=set]').scrollIntoView({block:'start'})`);
+    await shots(A, `w22-set-${w}`);
+    await A.ev(`document.querySelector('#vAfspraak [data-b=kom]').scrollIntoView({block:'start'})`);
+    await shots(A, `w22-kom-${w}`);
+  }
+  // Setlijst kiezen: two taps, the set block fills in place.
+  await A.click('#vAfspraak [data-b=set] [data-a=pickset]');
+  await A.until(`return !!document.querySelector('dialog.choose [data-choice="${set}"]')`);
+  await shots(A, 'w22-pickset-1440');
+  await A.click(`dialog.choose [data-choice="${set}"]`);
+  check(await A.until(`return document.querySelector('#vAfspraak [data-b=set] h3')?.textContent.includes('Zaterdag')&&(await (await fetch('/api/planner/events/${w22.id}')).json()).setlist===${set}`), 'W22: a set picked on the page is linked and shown there');
+  check(await A.until(`return document.querySelector('#vAfspraak [data-b=set] [data-a=pickset]')?.textContent.includes('Andere setlijst')`), 'W22: with a set, Andere setlijst');
+  // Tijden invullen: the planner form's own fields over the page; the block redraws with the times.
+  await A.until(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] [data-g=edit]')`);
+  await A.click('#vAfspraak [data-b=draaiboek] [data-g=edit]');
+  check(await A.until(`const d=document.getElementById('dbEdit');return !!d?.open&&!!d.querySelector('.pldb [name=d_load_in]')&&d.querySelector('[name=d_set_start]').value==='20:30'`), 'W22: Tijden invullen opens the draaiboek fields, set start from the date');
+  await A.ev(`const d=document.getElementById('dbEdit');d.querySelector('[name=d_load_in]').value='18:15';d.querySelector('[name=d_address]').value='Noordkade 9'`);
+  await shots(A, 'w22-tijden-1440');
+  await A.click('#dbEdit [type=submit]');
+  check(await A.until(`const d=document.querySelector('#vAfspraak [data-b=draaiboek]');return !document.getElementById('dbEdit')&&d?.textContent.includes('18:15')&&d.textContent.includes('Noordkade 9')&&d.querySelector('[data-g=edit]')?.textContent.includes('Draaiboek aanpassen')`), 'W22: the times are saved and shown on the page');
+  check(await A.until(`const e=await (await fetch('/api/planner/events/${w22.id}')).json();return e.details?.load_in==='18:15'&&e.setlist===${set}&&e.place==='Zaal Noord'`), 'W22: only the details changed (set and place kept)');
+  await A.ev(`document.querySelector('#vAfspraak [data-b=draaiboek]').scrollIntoView({block:'start'})`);
+  await shots(A, 'w22-filled-1440');
+  // Via: Anna fills in what Pim said in the group chat.
+  await A.until(`return !!document.querySelector('#vAfspraak [data-b=kom] .plwho [data-for="${pim}"]')`);
+  await A.click(`#vAfspraak [data-b=kom] .plwho [data-for="${pim}"]`);
+  await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>x.textContent.trim()==='Kan')`);
+  await A.ev(`[...document.querySelectorAll('.pop [role=menuitem]')].find(x=>x.textContent.trim()==='Kan').click()`);
+  check(await A.until(`return document.querySelector('#vAfspraak [data-b=kom] .plwho')?.textContent.includes('via Anna')`), 'W22: the answer filled in on the page reads via Anna');
+  await A.size(390, 844);
+  await A.ev(`document.querySelector('#vAfspraak [data-b=kom]').scrollIntoView({block:'start'})`);
+  await shots(A, 'w22-via-390');
+  await A.size(1440, 900);
+  // Herinner (another open date, so somebody still has to answer).
+  const w22b = (await api(A, 'POST', '/api/planner/events', { day: day(16), part: 'avond', kind: 'optreden', state: 'bevestigd', place: 'Zaal Zuid' })).j;
+  await A.go(`/afspraak/${w22b.id}`);
+  await A.until(`return !!document.querySelector('#vAfspraak [data-b=kom] [data-remind="${w22b.id}"]')`);
+  await A.click(`#vAfspraak [data-b=kom] [data-remind="${w22b.id}"]`);
+  check(await A.until(`const b=document.querySelector('#vAfspraak [data-b=kom] [data-remind="${w22b.id}"]');return b?.hasAttribute('disabled')&&b.textContent.includes('herinnerd')`), 'W22: Herinner on the page sends the reminder');
+  // Nieuwe setlijst: made, linked and opened; its back returns to the date.
+  await A.until(`return !!document.querySelector('#vAfspraak [data-b=set] [data-a=pickset]')`);
+  await A.click('#vAfspraak [data-b=set] [data-a=pickset]');
+  await A.until(`return !!document.querySelector('dialog.choose [data-new]')`);
+  await A.click('dialog.choose [data-new]');
+  check(await A.until(`return [...document.querySelectorAll('dialog.dlg input[name=v]')].some(i=>i.value.includes('Zaal Zuid'))`), 'W22: Nieuwe setlijst is named after the date');
+  await A.ev(`[...document.querySelectorAll('dialog.dlg')].find(d=>d.querySelector('input[name=v]')).querySelector('.pri').click()`);
+  check(await A.until(`return location.pathname.includes('/setlijsten/')&&location.search.includes('event=${w22b.id}')`), 'W22: the new set opens to add songs');
+  check(await A.until(`const e=await (await fetch('/api/planner/events/${w22b.id}')).json();return e.setlist>0&&e.setlist!==${set}`), 'W22: the new set is linked to the date');
+  await A.ev(`history.back()`);
+  check(await A.until(`return location.pathname.endsWith('/afspraak/${w22b.id}')`), 'W22: back from the set returns to the date');
+
   // A missing appointment says so.
   await A.go('/afspraak/999999');
   check(await A.until(`return document.getElementById('vAfspraak').textContent.includes('bestaat niet')`), 'an unknown appointment says it does not exist');

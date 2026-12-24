@@ -25,6 +25,8 @@ type PracticeTake struct {
 	AudioRev   int64          `json:"audio_rev"`
 	PartsModel string         `json:"-"`
 	PartsReady bool           `json:"parts_ready,omitempty"`
+	// Comments: the remarks the viewer may read on this take (VisibleCommentMarks).
+	Comments int `json:"comments,omitempty"`
 }
 type PracticeSkip struct {
 	Start float64 `json:"start"`

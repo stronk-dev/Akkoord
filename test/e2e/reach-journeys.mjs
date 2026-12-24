@@ -50,6 +50,8 @@ const lastEvening = tap('#gw .snPast a.snLine[href*="/afspraak/"]');
 const takeSong = (t = '^Zomerregen') => T(t, { in: '.view.active', sel: '.rs-row' });
 const songTakes = t => [nav('opnames'), takeSong(t)];
 const takePage = tap({ sel: '.sRecs .sr-t[data-take] .sr-o', in: '.view.active' });
+// W25: the take row itself opens the take (here its length, away from the row's links and buttons).
+const takeRow = tap({ sel: '.sRecs li.sr-t[data-take] > .rtime', in: '.view.active' });
 const SEE = 'h1,h2,h3,h4,legend,label,summary,button,a,th,dt,b,strong,p,li,[role=tab],[role=switch],input,select,textarea';
 const see = (t, o = {}) => ({ t, sel: SEE, ...o });
 // E87: the repertoire filters are kept on the device; a journey that sets them clears them again.
@@ -530,6 +532,14 @@ export const JOURNEYS = c => {
       home: 'The take → the composer under its lane (Opmerking bij 1:12…, Van and Tot)',
       steps: [...songTakes(), takePage], goal: '#rCf > form.rcbar textarea[placeholder^="Opmerking bij"]',
       trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
+    // W25 (G25 B3): from Opnames or the song to a take's composer in two taps (3 to 4 before). In Opnames the song's
+    // row, then the take row itself (its play button only plays). Playing along on the song page (the dock open, a
+    // step before the moment): Takes ▾ beside the dock's source chip, then a take; it loads in the dock with its lane
+    // and composer, beside the sheet.
+    J('lid-take-openen', 'lid', 'weekly', 'phone', 'Open a take to comment on it, from Opnames or while playing along with the song (G25 B3)', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2,
+      home: 'Opnames → the song → the take row (playing along: Takes ▾ in the dock → the take)', start: '/opnames', maxTaps: 2,
+      steps: [takeSong(), takeRow], goal: '#rCf > form.rcbar textarea, #dkLanes .rcfs > form.rcbar textarea',
+      trigger: { kind: 'playing along on the song page', path: `/liedjes/${c.ids.zomerregen}`, maxTaps: 2, steps: [tap('#sLinks [data-play]', { pre: true }), tap('#dkTakes'), tap('#dkTake .dk-take')] } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
@@ -583,6 +593,10 @@ export const JOURNEYS = c => {
     J('lid-studio-mixes', 'lid', 'monthly', 'phone', 'After the studio day: hear its mixes and stems', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 4, act: true,
       home: 'Agenda → Geweest → the studio day → Erna: the studio card (K27, 20 Dec)',
       steps: [...sessions, tap(`#gw .snPast a.snLine[href*="/afspraak/${c.studio}"]`)], goal: '#vAfspraak [data-b=studio] [data-studio-play]' }),
+    // S96 B4 (leader 23 Dec: members and invallers may link): a jam recorded that evening without an afspraak belongs with the studio day.
+    J('lid-losse-opname-koppelen', 'lid', 'monthly', 'phone', 'This recording from that evening belongs with the afspraak of that day: put it there', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 5, act: true,
+      home: 'Agenda → Geweest → the Losse opname → Bij een afspraak zetten → the afspraak (S96 B4)', prep: c.looseJam,
+      steps: [...sessions, tap('#gw .snPast .snLoose a.snLine[href*="/afspraak/los/"]'), tap('#vAfspraak [data-los=merge]'), sheetItem('Studio Noord')], goal: '#vAfspraak .afmerged [data-unmerge]' }),
     // K27 moment 1 and 5: "how did the bridge sound on Thursday": the evening as a strip, a tap on the block plays it.
     J('lid-evening-strip', 'lid', 'weekly', 'phone', 'Hear one song of last rehearsal from its evening strip (K27)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Wat heb ik gemist? → opname → the song\'s block in the avondstrook (one tap plays it)', act: true,
       prep: c.unheard, steps: [newRec], alts: [[...sessions, lastEvening]], goal: '#vAfspraak .af-strook .sk-b[data-strook-play]' }),
@@ -2327,21 +2341,19 @@ export const JOURNEYS = c => {
       steps: month, alts: [[...upcoming, tap('#vAgenda [data-agseg=week]')]],
       goal: '#plGrid .pday:not(.past):not(.out) .pp[aria-label], #plGrid .plwd .plwp [data-a=flip]' }),
     // L2/L6 (R1 the setlist maker, per gig): the gig is confirmed, now its set. Linking it from the gig page
-    // itself, not through the planner's day sheet (F7: 5 to 6 taps and a context switch today).
+    // itself, not through the planner's day sheet (F7: 5 to 6 taps and a context switch before W22).
     J('leider-set-van-optreden', 'leider', 'monthly', 'phone', 'Attach the set to a confirmed gig from the gig\'s own page', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 4, maxTaps: 4, act: true,
       home: 'the gig page → Setlijst → Setlijst kiezen of maken',
       steps: [...upcoming, tap(`#agList [data-gig="${c.announcedGig}"] a.agwhen`)],
       goal: { t: '^Setlijst (kiezen|maken)', in: '#vAfspraak [data-b=set]', sel: 'button,a' },
-      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] },
-      gap: 'W22: the set block only points to the planner (Koppel er een via In de Agenda → Bewerken); no Setlijst kiezen or maken on the gig page' }),
-    // L7 (R1, per gig): the run sheet's times, address and contact. The block says "vul het draaiboek in bij
-    // het optreden" on the gig page, which has no edit; writing is in the planner form behind ⋯ → Bewerken.
+      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] } }),
+    // L7 (R1, per gig): the run sheet's times, address and contact, on the gig page itself (W22: Tijden
+    // invullen opens the planner form's draaiboek fields; before, only the planner form behind ⋯ → Bewerken).
     J('leider-draaiboek', 'leider', 'monthly', 'desk', 'Fill in the gig\'s run sheet (load-in, set start, address, contact) on the gig page', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, maxTaps: 4, act: true,
       home: 'the gig page → Draaiboek → Tijden invullen (the same details form)',
       steps: [...upcoming, tap(`#agList [data-gig="${c.announcedGig}"] a.agwhen`)],
       goal: { t: '^Tijden invullen', in: '#vAfspraak [data-b=draaiboek]', sel: 'button,a' },
-      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] },
-      gap: 'W22: the Draaiboek block says Nog geen tijden: vul het draaiboek in bij het optreden, with no edit on that page' }),
+      trigger: { kind: 'the gig page (from its notice or Komend)', path: `/afspraak/${c.announcedGig}`, steps: [] } }),
   ];
 };
 // W50: the journeys the consolidation owes, with the item that brings each (A1 synthesis §4, product/A1/waves.md).

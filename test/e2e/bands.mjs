@@ -223,6 +223,19 @@ try {
   check(await A.ev(`const l=document.querySelector('[data-a=copyable]').closest('label');return l.dataset.copyLyrics==='no'&&l.textContent.includes('akkoorden en scat, zonder tekst')`), 'space: the tick says a cover goes without lyrics',
     await A.ev(`return document.querySelector('[data-a=copyable]').closest('label').textContent`));
   await s90shots(A, 'space-tick', '#tItems');
+  // W57: the space's copy tick is a whole checkbox (no squeezed dot) on a 44 px row at 390, in both themes.
+  {
+    const was = await A.ev(`return [innerWidth, innerHeight]`);
+    await A.size(390, 844); await sleep(250);
+    for (const theme of ['light', 'dark']) {
+      await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await sleep(100);
+      const b = await A.ev(`const i=document.querySelector('[data-a=copyable]'),r=i.getBoundingClientRect(),l=i.closest('label').getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height),row:Math.round(l.height)}`);
+      check(b.w >= 13 && b.h >= 13 && Math.abs(b.w - b.h) <= 2 && b.row >= 44, 'space: the copy tick is a whole checkbox on a 44 px row at 390 (' + theme + ')', b);
+      if (process.env.E2E_SHOTS) { await A.ev(`document.querySelector('[data-a=copyable]').scrollIntoView({block:'center'})`); await A.shot(`${process.env.E2E_SHOTS}/w57-space-tick-390-${theme}.png`) }
+    }
+    await A.ev(`delete document.documentElement.dataset.theme`);
+    await A.size(was[0], was[1]); await sleep(200);
+  }
   await A.click('[data-a=copyable]');
   check(await A.until(`const r=await (await fetch('/api/spaces/${sp.id}')).json();return r.items.some(i=>i.copyable)`), 'space: the sharing band allows a copy');
   await A.go(`/b/koperkapel/overleg/ruimte/${sp.id}`);

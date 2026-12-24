@@ -1164,6 +1164,20 @@ const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
+	stored := map[int64]string{}
+	out, err := s.listSceneNotices(ctx, acct, stored)
+	if err != nil {
+		return nil, err
+	}
+	ps := make([]*Notice, len(out))
+	for i := range out {
+		ps[i] = &out[i].Notice
+	}
+	s.settlePaths(ctx, "scene_notices", ps, stored)
+	return out, nil
+}
+
+func (s *Store) listSceneNotices(ctx context.Context, acct int64, stored map[int64]string) ([]BandNotice, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, CASE WHEN n.stream_id IS NOT NULL THEN coalesce(mc.name,host.name,'') ELSE n.band_name END, coalesce(n.post_id, 0),
 		coalesce(n.request_id, 0), coalesce(w.name, sw.name, ''), coalesce(w.slug, sw.slug, ''),
 		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), coalesce(n.stream_id,0), n.detail,
@@ -1172,7 +1186,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		n.stream_id IS NOT NULL AND EXISTS (SELECT 1 FROM members m WHERE m.workspace_id = n.workspace_id AND m.account_id = n.account_id AND m.removed_at IS NULL AND m.tier IN ('lid','invaller')),
 		coalesce(n.conversation_id, 0), coalesce(n.message_id, 0), coalesce(am.display_name, msg.author_label, ''), coalesce(msg.body, ''),
 		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0),
-        coalesce(crew_w.name,''),coalesce(crew_e.day,''),coalesce(crew_e.part,''),coalesce(crew_e.start,'')
+        coalesce(crew_w.name,''),coalesce(crew_e.day,''),coalesce(crew_e.part,''),coalesce(crew_e.start,''), coalesce(n.path, '')
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
 		LEFT JOIN workspaces sw ON sw.id = n.workspace_id AND n.kind = 'wbw' -- Verrekenen: the band whose Pot it is
         LEFT JOIN crew_seats crew_s ON crew_s.id=n.crew_seat
@@ -1191,13 +1205,16 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	own := false // a notice about the person's own conversation: checked below
 	for rows.Next() {
 		var n Notice
-		var home, slug, detail, crewBand, crewDay, crewPart, crewStart string
+		var home, slug, detail, crewBand, crewDay, crewPart, crewStart, path string
 		var release int64
 		var following, ownBand, gone bool
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug,
-			&n.FollowBand, &n.FollowCard, &release, &n.stream, &detail, &following, &ownBand, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone, &crewBand, &crewDay, &crewPart, &crewStart); err != nil {
+			&n.FollowBand, &n.FollowCard, &release, &n.stream, &detail, &following, &ownBand, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone, &crewBand, &crewDay, &crewPart, &crewStart, &path); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if path != "" {
+			stored[n.ID] = path
 		}
 		n.ID = -n.ID
 		if n.Kind == "crew" {
