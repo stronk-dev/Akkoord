@@ -112,7 +112,7 @@ func (s *server) createBriefLink(w http.ResponseWriter, r *http.Request) {
 	tok, ref, err := s.st.NewBriefLink(r.Context(), m, id, req.BriefShow, p)
 	switch {
 	case errors.Is(err, store.ErrNotBriefable):
-		writeErr(w, http.StatusConflict, "only a confirmed gig gets a brief link")
+		writeErr(w, http.StatusConflict, "only a confirmed gig gets a brief link, and a confirmed rehearsal one person's own")
 		return
 	case errors.Is(err, store.ErrBriefPerson):
 		writeErr(w, http.StatusBadRequest, "a personal link is for a member of the band or a named person, with a fee from 0 to 100000 euro")
@@ -249,7 +249,7 @@ func (s *server) briefByToken(w http.ResponseWriter, r *http.Request) (store.Wor
 		return store.Workspace{}, store.Event{}, store.Brief{}, false
 	}
 	ws, ev, b, err := s.st.BriefByToken(r.Context(), tok)
-	if errors.Is(err, store.ErrNotFound) || err == nil && !store.BriefOpen(ev, time.Now().Format("2006-01-02")) {
+	if errors.Is(err, store.ErrNotFound) || err == nil && !store.BriefOpen(ev, b.Personal(), time.Now().Format("2006-01-02")) {
 		briefGonePage(w, r)
 		return ws, ev, b, false
 	}

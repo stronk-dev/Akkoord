@@ -17160,5 +17160,12 @@
   "lbinbox.noticeFull": "Dein Unterrichtsblatt ist voll: Schüler können gerade nichts mehr schicken.",
   "lbinbox.noticeFullHint": "Lösche unter Eingereicht, was du schon gehört hast.",
   "lbinbox.adminCount": "Schüleraufnahmen",
-  "lbinbox.adminHint": "Nur ihre Lehrkraft hört sie; du siehst nur die Anzahl."
+  "lbinbox.adminHint": "Nur ihre Lehrkraft hört sie; du siehst nur die Anzahl.",
+  "pub.p.rehearsal": "Probe",
+  "pub.g.begins": "Beginn",
+  "begin.setForReh": "Sieh dir das Set für die Probe am {day} an",
+  "begin.setForGig": "Sieh dir das Set für den Auftritt am {day} an",
+  "pbrief.noticePlayingReh": "{name} spielt bei der Probe am {day} mit",
+  "pbrief.noticeNotPlayingReh": "{name} spielt bei der Probe am {day} nicht mit",
+  "pbrief.tipReh": "Ein eigener Link für diese Person, ohne Konto: wann, wo und das Set"
 }
