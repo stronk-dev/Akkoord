@@ -2313,8 +2313,7 @@ export const JOURNEYS = c => {
     J('lid-maand-invullen', 'lid', 'monthly', 'phone', 'Answer a month of dates after a week away: one tap per date part, not three', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 4, maxTaps: 4, act: true,
       home: 'Agenda → Week or Maand → my answer on the part (one tap flips it, Ongedaan maken)',
       steps: month, alts: [[...upcoming, tap('#vAgenda [data-agseg=week]')]],
-      goal: '#plGrid .pday:not(.past):not(.out) .pp[aria-label], #plGrid .plwd .plwp [data-a=flip]',
-      gap: 'S79: on a phone neither Maand nor a Week list answers a part in one tap; the part opens the day sheet' }),
+      goal: '#plGrid .pday:not(.past):not(.out) .pp[aria-label], #plGrid .plwd .plwp [data-a=flip]' }),
     // L2/L6 (R1 the setlist maker, per gig): the gig is confirmed, now its set. Linking it from the gig page
     // itself, not through the planner's day sheet (F7: 5 to 6 taps and a context switch today).
     J('leider-set-van-optreden', 'leider', 'monthly', 'phone', 'Attach the set to a confirmed gig from the gig\'s own page', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 4, maxTaps: 4, act: true,

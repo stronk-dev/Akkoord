@@ -354,7 +354,11 @@ async function walk(p, pages, all) {
   for (const [name, path, ready, enter] of pages) {
     const ok = await open(p, path, ready, enter);
     check(ok, `${name}: the page opens at 1440`, await p.ev(`return location.pathname+location.search`));
-    if (!ok) { all[name] = { path, open: false, rows: [], bad: [] }; continue }
+    if (!ok) {
+      all[name] = { path, open: false, rows: [], bad: [] };
+      if (SHOTS) await p.shot(`${SHOTS}/affordance-notopen-${name.replace(/\W+/g, '-')}-1440.png`).catch(() => {});
+      continue;
+    }
     try {
       await shots(p, name, path, ready, enter); // before the probe, which may leave the page in another state
       await p.ev(`if(!document.getElementById('s45still')){const s=document.createElement('style');s.id='s45still';s.textContent='*,*::before,*::after{transition:none!important;animation:none!important}';document.head.append(s)}`);

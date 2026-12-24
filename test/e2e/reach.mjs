@@ -624,6 +624,8 @@ async function fixture() {
   await must(S, 'PUT', `/api/members/${id('Vera')}/tier`, { tier: 'invaller' });
   await must(S, 'PUT', `/api/members/${id('Vera')}/invaller`, { until: day(12), after: 'aanhang' });
   await must(S, 'PUT', `/api/members/${id('Anna')}/tier`, { tier: 'invaller' });
+  // A plain invaller is asked up to her last day (S93, G26 Q4): Anna deps for the demo band this season.
+  await must(S, 'PUT', `/api/members/${id('Anna')}/invaller`, { until: day(60), after: 'aanhang' });
   await must(S, 'PUT', `/api/members/${id('Joris')}/tier`, { tier: 'aanhang' });
   // Vera's leerlijst: two songs of the gig's set.
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Vera'), song: demo.ids[k] });

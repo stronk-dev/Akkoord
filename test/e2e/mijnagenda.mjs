@@ -92,7 +92,8 @@ try {
   check((await call(A, 'GET', '/api/me/agenda/feed')).j?.on === false, 'state: off');
   // One trip through two bands. Both play on the same evening, so automatic
   // busy hints must not swallow a hand answer, including the same answer.
-  sql(`UPDATE members SET tier = 'invaller' WHERE display_name = 'Anna' AND workspace_id = (SELECT id FROM workspaces WHERE slug = 'koperkapel')`);
+  // A plain invaller is asked up to her last day (S93, G26 Q4): Anna deps for Koperkapel this season.
+  sql(`UPDATE members SET tier = 'invaller', invaller_until = date('now', '+90 days') WHERE display_name = 'Anna' AND workspace_id = (SELECT id FROM workspaces WHERE slug = 'koperkapel')`);
   await A.go('/b/de-wolven/ik/agenda');
   check(await A.until(`return document.querySelectorAll('#agOpen a').length===2`), 'an invaller can answer too');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
