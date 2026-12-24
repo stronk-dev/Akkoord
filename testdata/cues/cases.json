@@ -1,5 +1,5 @@
 {
-  "about": "Part cues in performance notes (W79, W80; DESIGN §4 'Part cues'). note: the text after '>' (or inside {c: }); cue: what both parsers read, null when it stays a plain pencil note; scat: the line the scat sheet keeps (internal/scat), null when it drops it. Names are numbered by first appearance in the song, so scat uses one counter per song; each case here is its own song.",
+  "about": "Part cues in performance notes (W79, W80; DESIGN §4 'Part cues'). note: the text after '>' (or inside {c: }); cue: what both parsers read, null when it stays a plain pencil note; scat: the line the scat sheet keeps (internal/scat): a vocal cue as roles, any other note as written (band text, W85). Names are numbered by first appearance in the song, so scat uses one counter per song; each case here is its own song.",
   "cases": [
     { "note": "Zang: lead", "cue": { "part": "vocals", "voices": ["lead"] }, "scat": "> Zang: lead" },
     { "note": "Zang: 2e stem", "cue": { "part": "vocals", "voices": ["2"] }, "scat": "> Zang: 2e stem" },
@@ -14,15 +14,15 @@
     { "note": "Zang: zanger 2", "cue": { "part": "vocals", "voices": ["name:zanger 2"] }, "scat": "> Zang: zanger 1" },
     { "note": "Zang 2:", "cue": { "part": "vocals", "voices": ["2"] }, "scat": "> Zang: 2e stem" },
     { "note": "Zang:", "cue": { "part": "vocals", "voices": ["lead"] }, "scat": "> Zang: lead" },
-    { "note": "Zang: zachter", "cue": null, "scat": null },
-    { "note": "Zang: zachter zingen", "cue": null, "scat": null },
-    { "note": "allemaal stil", "cue": null, "scat": null },
-    { "note": "Zang: Mila zingt hier zachter dan normaal", "cue": null, "scat": null },
-    { "note": "Toetsen: orgel", "cue": { "part": "keys", "sound": "orgel" }, "scat": null },
-    { "note": "Keys: warm pad", "cue": { "part": "keys", "sound": "warm pad" }, "scat": null },
-    { "note": "Piano: rhodes", "cue": { "part": "keys", "sound": "rhodes" }, "scat": null },
-    { "note": "Toetsen:", "cue": null, "scat": null },
-    { "note": "Bas: alleen grondtonen", "cue": null, "scat": null },
-    { "note": "Mila: let op", "cue": null, "scat": null }
+    { "note": "Zang: zachter", "cue": null, "scat": "> Zang: zachter" },
+    { "note": "Zang: zachter zingen", "cue": null, "scat": "> Zang: zachter zingen" },
+    { "note": "allemaal stil", "cue": null, "scat": "> allemaal stil" },
+    { "note": "Zang: Mila zingt hier zachter dan normaal", "cue": null, "scat": "> Zang: Mila zingt hier zachter dan normaal" },
+    { "note": "Toetsen: orgel", "cue": { "part": "keys", "sound": "orgel" }, "scat": "> Toetsen: orgel" },
+    { "note": "Keys: warm pad", "cue": { "part": "keys", "sound": "warm pad" }, "scat": "> Keys: warm pad" },
+    { "note": "Piano: rhodes", "cue": { "part": "keys", "sound": "rhodes" }, "scat": "> Piano: rhodes" },
+    { "note": "Toetsen:", "cue": null, "scat": "> Toetsen:" },
+    { "note": "Bas: alleen grondtonen", "cue": null, "scat": "> Bas: alleen grondtonen" },
+    { "note": "Mila: let op", "cue": null, "scat": "> Mila: let op" }
   ]
 }
