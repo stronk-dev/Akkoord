@@ -498,8 +498,8 @@ async function drawSet(el: HTMLElement, e: Ev) {
     ${items.length ? `<ol class="afset">${items.slice(0, 30).map(i => {
       const song = i.song!, gone = !i.version ? i.gone : undefined, version = gone ? '' : names?.[i.version || song];
       const label = [titles.get(song) || tr('firstday.song'), version].filter(Boolean).join(' · ');
-      // A deleted pin (W69): said on the row; the set's own page picks again.
-      return `<li><a href="${esc(setSongPath(song, i.version, e.setlist, e.id, gone?.id))}">${esc(label)}</a>${gone ? ` <a class="vertag gone" href="/setlijsten/${e.setlist}?event=${e.id}" data-tip="${esc(tr('verGone.pick'))}">${icon('warn')}${esc(tr('verGone.tag', { name: gone.name }))}</a>` : ''}</li>`;
+      // A deleted pin (W69): said on the row; the sheet (title) and the set page pick again.
+      return `<li><a href="${esc(setSongPath(song, i.version, e.setlist, e.id, gone?.id))}">${esc(label)}</a>${gone ? ` <span class="vertag gone">${icon('warn')}${esc(tr('verGone.tag', { name: gone.name }))}</span>` : ''}</li>`;
     }).join('')}</ol>${items.length > 30 ? `<p class="small afmore">${esc(tr('learn.gigMore', { n: items.length - 30 }))}</p>` : ''}` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}
     <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} ${tr('firstday.openSet')}</a><a class="btn sm" href="${esc(setPracticePath(e.setlist, e.id))}">${icon('flag')} ${tr('rail.oefenen')}</a>${pickSetButton(e)}</div>
     ${e.kind === 'optreden' ? '<div class="afroles"></div>' : ''}
