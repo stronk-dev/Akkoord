@@ -110,6 +110,7 @@ try{
     check(await shown(b,`${songRow} .jddiff:not([hidden]) .hdiff .d-chg`),'W31: the changed line is marked, at '+w);
     check(await b.ev(`const d=document.querySelector('${songRow} .hdiff');const r=d.getBoundingClientRect();return d.querySelectorAll('.d-chg').length===1&&r.right<=innerWidth+1&&!d.textContent.includes('laat maar')`),'W31: only the changed line and its neighbour, inside the screen, at '+w);
     check(await shown(b,`#jdCatchup a[data-since=remark][href="/overleg/${remark.conv}#m${remark.id}"]`),'W31: the open remark for my part, at '+w);
+    check(await b.ev(`return document.querySelectorAll('#jdCatchup a[href^="/overleg/${remark.conv}"]').length`)===1,'W31: the topic the remark opened is one row, at '+w);
     check(await shown(b,'#jdCatchup a[data-since=date][href*="antwoord=avond"]'),'W31: the date that waits for my answer, at '+w);
     check(await b.ev(`const h=[...document.querySelectorAll('#jdCatchup .jdsub')].map(x=>x.textContent);return h[0]==='Wacht op je antwoord'&&h.includes('Opmerkingen voor jouw partij')&&document.querySelector('#jdCatchup h3').textContent==='Sinds je laatste keer'`),'W31: one card, dates first, at '+w);
   }
