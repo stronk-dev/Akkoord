@@ -829,6 +829,20 @@ async function fixture() {
   // part would leave both musicians assigned to the original one.
   const drums = currentRoles.parts.find(p => p.instrument === 'drums');
   await must(S,'PUT',rolesPath,{key:drums.key,base:currentRoles.base,part:{label:'Drums',instrument:'drums',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
+  // W35 (G25 B8, leader Q3 "Blad + Podium, eigen rol, tot klaar"): Havenlicht's take from Thursday is
+  // aligned with the sheet; Sanne said "stop op de 1" at 0:02.5 for the drums (Jules's part) and
+  // "tweede stem erbij" at 0:05.5 for the singers. On Podium Jules reads the drums one at the line
+  // sung then, not the singers'.
+  const haven = await must(S, 'POST', '/api/songs', { body: ['Title: Havenlicht', '', '[Couplet]', 'G         C', 'De haven slaapt', 'D         G', 'het licht gaat aan'].join('\n') });
+  demo.ids.havenlicht = haven.id;
+  const havenRoles = await must(S, 'GET', '/api/songroles/' + haven.id);
+  await must(S, 'PUT', '/api/songroles/' + haven.id, { key: '', base: havenRoles.base, part: { label: 'Drums', instrument: 'drums', cue: '', players: [{ id: +id('Jules') }], state: 'assigned' } });
+  const havenTake = +sql(`INSERT INTO recordings(workspace_id,song_id,kind,day,size,state,duration,visibility,shared_at)
+    SELECT workspace_id,id,'home','${day(-2)}',10,'published',60,'band',unixepoch() FROM songs WHERE id=${haven.id} RETURNING id`);
+  const havenAlign = (await must(S, 'GET', `/api/songs/${haven.id}/alignments`)).items.find(a => a.source === 't' + havenTake);
+  await must(S, 'PUT', `/api/songs/${haven.id}/alignments`, { source: havenAlign.source, rev: havenAlign.rev, song_rev: havenAlign.song_rev, signature: havenAlign.signature, blocks: [{ seq: 0, start: 0, lines: [2, 5] }] });
+  const podiumDrums = (await must(S, 'POST', `/api/songs/${haven.id}/comments`, { text: 'stop op de 1', role: 'Drums', anchor: { kind: 'take', rec: havenTake, at: 2.5 } })).id;
+  const podiumZang = (await must(S, 'POST', `/api/songs/${haven.id}/comments`, { text: 'tweede stem erbij', role: 'Zang', anchor: { kind: 'take', rec: havenTake, at: 5.5 } })).id;
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
@@ -1217,7 +1231,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { ytStub, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
+  return { ytStub, podiumDrums, podiumZang, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
 }
 
 // ---------------------------------------------------------------------------

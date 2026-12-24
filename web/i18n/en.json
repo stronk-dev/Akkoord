@@ -17183,5 +17183,12 @@
   "adm.reauthGo": "Confirm",
   "adm.reauthNone": "No passkey, password or recovery code yet? Add one under",
   "adm.reauthWhere": "Me → Settings → Account",
-  "keptNotes.toSongs": "To your songs"
+  "keptNotes.toSongs": "To your songs",
+  "roleLane.whole": "Whole band",
+  "roleLane.for": "For",
+  "roleLane.label": "Remarks for {role}",
+  "roleLane.more_one": "+ {n} part",
+  "roleLane.more_other": "+ {n} parts",
+  "roleLane.less": "Only my part",
+  "roleLane.posted": "Posted for {role} · {t}"
 }

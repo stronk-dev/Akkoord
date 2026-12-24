@@ -292,7 +292,11 @@ func (s *Store) sectionRef(ctx context.Context, c Conv, texts *revText, head str
 
 // placeRemark sets an item's anchor, state and place: its own anchor, else
 // its take time, else its section thread's header; when that has no place,
-// its second anchor's.
+// its second anchor's. A take's or the original's time is first mapped
+// through the band's shared alignment of that source (timed, computed once
+// per layer): dotted at the lines sung then, moved to the head like a text
+// anchor; without one a take time has no place and the original's sits at
+// its section by the `@` times.
 func (s *Store) placeRemark(ctx context.Context, it *SongRemark, section *remark.Anchor, sectionLost bool, texts *revText, head string, headRev int64, timed func() map[string][]remarkClock) {
 	var a *remark.Anchor
 	own := false

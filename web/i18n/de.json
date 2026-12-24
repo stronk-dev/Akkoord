@@ -17183,5 +17183,12 @@
   "adm.reauthGo": "Bestätigen",
   "adm.reauthNone": "Noch kein Passkey, Passwort oder Wiederherstellungscode? Füge einen hinzu unter",
   "adm.reauthWhere": "Ich → Einstellungen → Konto",
-  "keptNotes.toSongs": "Zu deinen Liedern"
+  "keptNotes.toSongs": "Zu deinen Liedern",
+  "roleLane.whole": "Ganze Band",
+  "roleLane.for": "Für",
+  "roleLane.label": "Anmerkungen für {role}",
+  "roleLane.more_one": "+ {n} Stimme",
+  "roleLane.more_other": "+ {n} Stimmen",
+  "roleLane.less": "Nur meine Stimme",
+  "roleLane.posted": "Gepostet für {role} · {t}"
 }

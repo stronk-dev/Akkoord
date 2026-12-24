@@ -6,6 +6,8 @@
 // on the server. The pure helpers are tested in lanes.test.ts; bindLane only
 // wires pointer events and never scrolls anything.
 
+import { normWord } from '../music/instruments.ts';
+
 /** The shortest stretch; anything shorter is a moment. */
 export const MIN_RANGE = 0.5;
 /** One tap on a ± beside an end moves it this far. */
@@ -92,6 +94,41 @@ export function atPlayhead<T extends RefAt>(rs: readonly T[], t: number): T | un
   return hit;
 }
 
+// ---------- role lanes (G25 B8) ----------
+// A remark may be for one part ("deze 2e stem hier" for Zang 2): under the
+// take or the original, Hele band keeps the lane everyone writes in, and each
+// part that has remarks gets its own lane below it. At a desk every lane is
+// open; on a phone only my own part's (and the one being written), the
+// others fold to a thin strip that still shows how many there are.
+
+/** One part's lane: its name as the band wrote it, its remarks, and whether it is open. */
+export interface RoleLane<T> { role: string; items: T[]; open: boolean }
+
+/** Hele band's remarks, the parts' lanes (mine first, then the Bezetting's order, then as they come) and how many are folded. */
+export function roleLanes<T extends { role?: string }>(items: readonly T[], o: { mine: readonly string[]; names: readonly string[]; wide: boolean; open: boolean; draft?: string }) {
+  const key = (r: string) => normWord(r.trim());
+  const mine = new Set(o.mine.map(key)), byKey = new Map<string, RoleLane<T>>(), whole: T[] = [];
+  const lane = (role: string) => { const k = key(role); let l = byKey.get(k); if (!l) byKey.set(k, l = { role: role.trim(), items: [], open: false }); return l };
+  for (const it of items) if (it.role?.trim()) lane(it.role).items.push(it); else whole.push(it);
+  if (o.draft?.trim()) lane(o.draft);
+  const rank = (l: RoleLane<T>) => { const k = key(l.role), n = o.names.findIndex(x => key(x) === k); return mine.has(k) ? -1 : n < 0 ? o.names.length : n };
+  const lanes = [...byKey.values()].map((l, i) => ({ l, i })).sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i).map(x => x.l);
+  const draft = o.draft?.trim() ? key(o.draft) : '';
+  for (const l of lanes) l.open = o.wide || o.open || mine.has(key(l.role)) || key(l.role) === draft;
+  return { whole, lanes, folded: lanes.filter(l => !l.open).length };
+}
+
+/** The parts a remark can be for: the song's Bezetting (or the band's line-up), each once, never a skipped part. */
+export function roleNames(parts: readonly { label: string; state?: string }[]): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const p of parts) {
+    const l = p.label?.trim(), k = l ? normWord(l) : '';
+    if (!l || p.state === 'skip' || seen.has(k)) continue;
+    seen.add(k); out.push(l);
+  }
+  return out;
+}
+
 interface LaneHooks {
   /** The time under x CSS px from the lane's left, for a lane w px wide. */
   time(x: number, w: number): number;
@@ -116,7 +153,7 @@ interface LaneHooks {
  * the lane's click (a moment). Vertical swipes on a phone stay a page scroll
  * (touch-action: pan-y in CSS).
  */
-export function bindLane(lane: HTMLElement, over: HTMLElement, h: LaneHooks) {
+export function bindLane(lane: HTMLElement, over: HTMLElement, h: LaneHooks, grips = true) {
   let press: { id: number; x0: number; left: number; w: number; moved: boolean } | null = null;
   let grip: { id: number; edge: 'at' | 'end'; left: number; w: number } | null = null;
   let swallowUntil = 0;
@@ -157,7 +194,8 @@ export function bindLane(lane: HTMLElement, over: HTMLElement, h: LaneHooks) {
   };
   lane.addEventListener('pointerup', e => end(e, false));
   lane.addEventListener('pointercancel', e => end(e, true));
-  // The grips of the draft stretch (30 × 44 px targets at its ends).
+  // The grips of the draft stretch (30 × 44 px targets at its ends), bound once per overlay.
+  if (!grips) return;
   over.addEventListener('pointerdown', e => {
     const g = (e.target as HTMLElement).closest<HTMLElement>('[data-grip]');
     if (!g || e.button !== 0) return;

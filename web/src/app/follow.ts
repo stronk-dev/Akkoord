@@ -955,7 +955,7 @@ function drawTakeLanes() {
   if (t) {
     dockTake(document.getElementById('dkLanes'), {
       recording: t.recording, line: takeLine(t), now, seek, playing, play: () => void play(), pause,
-      loop: () => loop, setLoop: l => { loop = l; draw() }, clock: fmtClock,
+      loop: () => loop, setLoop: l => { loop = l; draw() }, clock: fmtClock, song: shownSource()?.song ?? 0,
     });
   } else if (r) {
     dockRef(document.getElementById('dkLanes'), {

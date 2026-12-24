@@ -65,7 +65,7 @@ import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from 
 import * as P from './recplayer.ts';
 import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
-import { initComments, useCommentHost, loadComments, laneHtml, composerHtml, laneOverlayHtml, paintDraft, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
+import { initComments, useCommentHost, loadComments, drawLanes, composerHtml, laneOverlayHtml, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -2177,7 +2177,7 @@ function drawWave() {
   if (!d) return;
   const [wa, wb] = win(), key = `${wa.toFixed(2)}|${wb.toFixed(2)}|${W}`;
   const lane = document.getElementById('rCl');
-  if (lane && key !== laneKey) { laneKey = key; lane.innerHTML = laneHtml(wa, wb) + (cur ? marksLaneHtml(cur.id, wa, wb) : ''); paintDraft() }
+  if (lane && key !== laneKey) { laneKey = key; drawLanes(lane, cur ? marksLaneHtml(cur.id, wa, wb) : '') }
   const cs = getComputedStyle(cv), ink = cs.color, mut = getComputedStyle(cv.parentElement!).color;
   const top = LANE + 2, bottom = H - 6, mid = (top + bottom) / 2, amp = (bottom - top) / 2;
   if (!hatch) {
@@ -3837,7 +3837,10 @@ export function initRecordings() {
       repeat.innerHTML = repeatLabel(loop);
     }
   });
-  initComments({ recId: () => cur?.id ?? 0, pupil: () => !!cur?.pupil, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur, root: () => $('vRec'),
+  initComments({ recId: () => cur?.id ?? 0, pupil: () => !!cur?.pupil,
+    // The song sung at t: its chapter's, else the take's own (its parts are the remarks' role lanes, G25 B8).
+    song: t => { if (!cur) return 0; const c = cur.chapters.find(x => x.song && t >= x.start && t < x.end) ?? (cur.chapters.length === 1 ? cur.chapters[0] : undefined); return c?.song || cur.song || 0 },
+    seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur, root: () => $('vRec'),
     // A stretch comment repeats until stopped (S82, "Herhalen tot je stopt"): the player's own loop, drawn on the waveform.
     loop: r => {
       if (!r) { if (mine()) { P.setLoop(null); P.pause() } tickUI(); return }
