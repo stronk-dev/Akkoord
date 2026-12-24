@@ -3556,6 +3556,8 @@
   "firstday.proposal": "Voorstel",
   "firstday.optionWord": "Optie",
   "firstday.allCan": "iedereen kan",
+  "firstday.coversBoth": "Geldt voor beide: {list}",
+  "firstday.coversAll": "Geldt voor alle {n}: {list}",
   "firstday.canOf_one": "{n} van {total} kan",
   "firstday.canOf_other": "{n} van {total} kunnen",
   "firstday.remindedToday": "Vandaag herinnerd",

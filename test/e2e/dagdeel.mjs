@@ -91,8 +91,8 @@ try {
   for (const [w, h] of SIZES) {
     await A.size(w, h); await sleep(300);
     const r = await A.ev(`const rows=[...document.querySelectorAll('.tregel')].filter(x=>x.querySelector('[data-day="${D}"]'));
-      return {n:rows.length,text:rows[0]?.textContent.replace(/\\s+/g,' ').trim()??'',remind:rows[0]?.querySelectorAll('[data-regel-remind]').length??0,all:[...document.querySelectorAll('.tregel')].map(x=>x.textContent.replace(/\\s+/g,' ').trim())}`);
-    check(r.n === 1 && r.remind === 1, `regelaar ${w}: the evening is one line with one Herinner`, r);
+      return {n:rows.length,text:rows[0]?.textContent.replace(/\\s+/g,' ').trim()??'',remind:rows[0]?.querySelectorAll('[data-regel-remind],.tregeldone').length??0,all:[...document.querySelectorAll('.tregel')].map(x=>x.textContent.replace(/\\s+/g,' ').trim())}`);
+    check(r.n === 1 && r.remind === 1, `regelaar ${w}: the evening is one line with one Herinner (or Herinnerd: the new date already asked today)`, r);
     check(/Repetitie/i.test(r.text) && /Optreden/i.test(r.text) && /19:00/.test(r.text) && /21:30/.test(r.text), `regelaar ${w}: the line names both dates`, r);
     await shots(A, `regel-${w}`);
   }
@@ -102,7 +102,7 @@ try {
   await B.click('[data-kom-ans=kan]');
   const av = await B.until(`const j=await (await fetch('/api/planner?from=${D}&to=${D}')).json();const a=j.availability.filter(x=>x.member===${pim}&&x.day==='${D}');return a.length?a:false`);
   check(av && av.length === 1 && av[0].part === 'avond' && av[0].answer === 'kan', 'one tap stores one answer: the evening', av);
-  const start = (await api(B, 'GET', '/api/start')).j;
+  const start = (await api(B, 'GET', '/api/me/start')).j;
   check(!(start.next ?? []).some(e => e.day === D && e.waits), 'neither date waits for Pim any more', start.next);
   await vandaag(B);
   check(!(await B.ev(`return [...document.querySelectorAll('#tKom')].some(k=>k.dataset.day==='${D}')`)), 'Vandaag no longer asks about that evening');
