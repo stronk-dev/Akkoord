@@ -28,7 +28,7 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 const dark = (p, on) => p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
 const shot = async (p, name) => { if (SHOTS) { await sleep(300); await p.shot(`${SHOTS}/achterdehand-${name}.png`); await dark(p, true); await sleep(300); await p.shot(`${SHOTS}/achterdehand-${name}-dark.png`); await dark(p, false) } };
 const song = (title, key, tempo, dur) => `Title: ${title}\nArtist: Voorbeeld\nKey: ${key}\nTempo: ${tempo}\nDuur: ${dur}\n\n[Couplet]\n${key} ${key}\nla la la\n`;
-const ROWS = `return [...document.querySelectorAll('#lReserve .lrlist>li')].map(li=>li.querySelector('.t b').textContent)`;
+const ROWX = `[...document.querySelectorAll('#lReserve .lrlist>li')].map(li=>li.querySelector('.t b').textContent)`, ROWS = 'return ' + ROWX;
 const settle = p => p.until(`return /^Opgeslagen/.test(document.getElementById('lState')?.textContent||'')`, 8000);
 const menuPick = (p, re) => p.until(`const b=[...document.querySelectorAll('[role=menuitem]')].find(x=>x.offsetWidth&&${re}.test(x.textContent));if(b){b.click();return true}`);
 
@@ -81,13 +81,14 @@ try {
   const want = ['Avondrood', 'Zoutwater'].filter(t => ids[t] !== first)[0];
   const rev0 = (await saved(A)).rev;
   await addVia(want, false);
-  check(await A.until(`return ${ROWS}.includes(${JSON.stringify(want)})`), `1440: ${want} added from the field is under the set`, await A.ev(ROWS));
+  check(await A.until(`return ${ROWX}.includes(${JSON.stringify(want)})`), `1440: ${want} added from the field is under the set`, await A.ev(ROWS));
   check((await band(A)).some(m => m.song === ids[want]), `band list: ${want} is on the band's list`);
   await addVia('Kerstnacht', true);
-  check(await A.until(`return ${ROWS}.includes('Kerstnacht')`), '1440: Kerstnacht added for this evening only', await A.ev(ROWS));
+  check(await A.until(`return ${ROWX}.includes('Kerstnacht')`), '1440: Kerstnacht added for this evening only', await A.ev(ROWS));
   await settle(A);
   const s1 = await saved(A);
   check(s1.rev > rev0 && JSON.stringify(s1.reserve?.add) === JSON.stringify([ids.Kerstnacht]) && !(await band(A)).some(m => m.song === ids.Kerstnacht), 'evening only: saved with the set as a new revision, not on the band list', s1);
+  check(await A.until(`return ![...document.querySelectorAll('#lReserve .lrsugg [data-r=suggest]')].some(b=>/Kerstnacht/.test(b.textContent))`), '1440: Akkoord no longer suggests a song already under the set tonight');
   check(/alleen deze avond/.test(await A.ev(`return [...document.querySelectorAll('#lReserve .lrlist li')].find(li=>/Kerstnacht/.test(li.textContent)).textContent`)), '1440: the row says it is for this evening only');
   check((await A.text('#lMain .lhead>p')).split(' · ').filter(x => !/Opgeslagen|Wordt|Nog niet/.test(x)).join() === lenBefore.split(' · ').filter(x => !/Opgeslagen|Wordt|Nog niet/.test(x)).join(), '1440: the list never counts in the set\'s length', [lenBefore, await A.text('#lMain .lhead>p')]);
   check(await A.ev(`return !/liever niet/i.test(document.body.textContent)`), 'no silent "liever niet" anywhere on the set page');
@@ -95,19 +96,19 @@ try {
 
   // ---------- one list for the band: under another set, and live at a bandmate's ----------
   await B.go('/setlijsten/' + other.id);
-  check(await B.until(`const r=${ROWS};return r.length===2&&!r.includes('Kerstnacht')`), 'another set: the band list stands under it too, without the first set\'s evening-only song', await B.ev(ROWS));
+  check(await B.until(`const r=${ROWX};return r.length===2&&!r.includes('Kerstnacht')`), 'another set: the band list stands under it too, without the first set\'s evening-only song', await B.ev(ROWS));
   await B.go('/setlijsten/' + set.id);
-  check(await B.until(`return ${ROWS}.length===3`), 'bandmate: the same three under the first set', await B.ev(ROWS));
+  check(await B.until(`return ${ROWX}.length===3`), 'bandmate: the same three under the first set', await B.ev(ROWS));
 
   // ---------- Niet vanavond and Terug: this evening only ----------
   await A.ev(`[...document.querySelectorAll('#lReserve .lrlist li')].find(li=>li.textContent.includes(${JSON.stringify(want)})).querySelector('[data-r=more]').click()`);
   check(await menuPick(A, /Niet vanavond/), '1440: the row\'s menu offers Niet vanavond');
-  check(await A.until(`return !${ROWS}.includes(${JSON.stringify(want)})&&/Niet vanavond:/.test(document.querySelector('#lReserve .lrleft')?.textContent||'')`), '1440: left out tonight, named under the list with Terug', await A.ev(`return document.getElementById('lReserve').textContent`));
+  check(await A.until(`return !${ROWX}.includes(${JSON.stringify(want)})&&/Niet vanavond:/.test(document.querySelector('#lReserve .lrleft')?.textContent||'')`), '1440: left out tonight, named under the list with Terug', await A.ev(`return document.getElementById('lReserve').textContent`));
   await settle(A);
   check((await saved(A)).reserve?.skip?.includes(ids[want]) && (await band(A)).some(m => m.song === ids[want]), 'Niet vanavond: saved with the set; the band list keeps the song');
-  check(await B.until(`return !${ROWS}.includes(${JSON.stringify(want)})`, 8000), 'bandmate: the evening change shows live', await B.ev(ROWS));
+  check(await B.until(`return !${ROWX}.includes(${JSON.stringify(want)})`, 8000), 'bandmate: the evening change shows live', await B.ev(ROWS));
   await A.click('#lReserve .lrleft [data-r=back]');
-  check(await A.until(`return ${ROWS}.includes(${JSON.stringify(want)})&&!document.querySelector('#lReserve .lrleft')`), '1440: Terug brings it back under this set');
+  check(await A.until(`return ${ROWX}.includes(${JSON.stringify(want)})&&!document.querySelector('#lReserve .lrleft')`), '1440: Terug brings it back under this set');
   await settle(A);
 
   // ---------- from the set to the list, and from the list onto the set ----------
@@ -115,11 +116,11 @@ try {
   await A.until(`return !document.querySelector('#lItems li[data-i="3"] .led').hidden`);
   check(await A.ev(`const b=document.querySelector('#lItems li[data-i="3"] .led [data-a=toreserve]');return !!b&&b.offsetWidth>0`), '1440: a set row offers Achter de hand');
   await A.click('#lItems li[data-i="3"] .led [data-a=toreserve]');
-  check(await A.until(`return ${ROWS}.includes('Slotlied')&&![...document.querySelectorAll('#lItems li[data-i] .t b')].some(b=>b.textContent==='Slotlied')`), '1440: Slotlied is off the set and under it, Achter de hand', await A.ev(ROWS));
+  check(await A.until(`return ${ROWX}.includes('Slotlied')&&![...document.querySelectorAll('#lItems li[data-i] .t b')].some(b=>b.textContent==='Slotlied')`), '1440: Slotlied is off the set and under it, Achter de hand', await A.ev(ROWS));
   check(await A.until(`return (await (await fetch('/api/setlists/reserve')).json()).songs.some(m=>m.song===${ids.Slotlied}&&m.by==='Sanne')`), 'band list: Slotlied with the member\'s name');
   await settle(A);
   await A.ev(`[...document.querySelectorAll('#lReserve .lrlist li')].find(li=>li.textContent.includes('Slotlied')).querySelector('[data-r=toset]').click()`);
-  check(await A.until(`return [...document.querySelectorAll('#lItems li[data-i] .t b')].at(-1)?.textContent==='Slotlied'&&!${ROWS}.includes('Slotlied')`), '1440: Op de set puts it at the end of the set; the list no longer shows it tonight');
+  check(await A.until(`return [...document.querySelectorAll('#lItems li[data-i] .t b')].at(-1)?.textContent==='Slotlied'&&!${ROWX}.includes('Slotlied')`), '1440: Op de set puts it at the end of the set; the list no longer shows it tonight');
   await settle(A);
   check((await band(A)).some(m => m.song === ids.Slotlied), 'Op de set: the band list keeps the song for other evenings');
 
