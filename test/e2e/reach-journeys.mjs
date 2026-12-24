@@ -412,7 +412,10 @@ export const JOURNEYS = c => {
     J('lid-pad-samen', 'lid', 'weekly', 'phone', 'While leading or following: a line without leaving Samen (E81)', {
       moment:'one-hand', hands:'one', eyes:'glance', noise:'rehearsal', momentBudget:3, act:true,
       home:'Samen → Kladblok van vanavond (following goes on)', // Start leading first unless this member still leads from an earlier run.
-      ...onStage([{ ...stageMenu, pre:true }, tap('#samen[data-mode=start]', { pre:true, ifShown:true, wait:2500 }), tap('#samen'), menu('^Kladblok van vanavond')]),
+      ...onStage([{ ...stageMenu, pre:true }, tap('#samen[data-mode=start]', { pre:true, ifShown:true, wait:2500 }),
+        // Samen's menu has the kladblok only once this page leads or follows: on a busy server the start
+        // answers after the tap, and a tap before it opens the menu of a page that only watches.
+        tap('#samen:is([data-mode=lead],[data-mode=follow],[data-mode=paused])'), menu('^Kladblok van vanavond')]),
       goal:'#pad:not([hidden]) #padIn' }),
     J('lid-pad-loose', 'lid', 'monthly', 'phone', 'A jam outside the agenda: jot a line on a loose evening (E81)', {
       moment:'one-hand', hands:'one', eyes:'glance', noise:'rehearsal', momentBudget:3, act:true,
