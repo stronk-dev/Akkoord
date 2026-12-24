@@ -427,6 +427,9 @@ async function run() {
   const sanne = /^(\d+)\s/m.exec(cli('list', '-q', 'Sanne').split('\n').slice(1).find(l => l.includes('Sanne')) ?? '')?.[1];
   check(sanne, 'setup: Sanne\'s account id for the admin role', sanne);
   if (sanne) cli('grant', '-account', sanne);
+  // The admin overview wants a sign-in from the last ten minutes (store.FreshFor); the walk above takes longer
+  // than that on a small slot, so the session proves its credential again here, as signing in would.
+  if (sanne) execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, `UPDATE sessions SET auth_at = unixepoch() WHERE account_id = ${sanne}`]);
   await walk(p, [['Beheer', '/beheer', `return !!document.querySelector('#admWrap [data-tab]')`]], all);
 
   await p.ev(`await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:true,bio:true,takes:true,gigs:true}})})`).catch(() => {});
