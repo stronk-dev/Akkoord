@@ -86,9 +86,21 @@ try {
   await A.until(`return !!document.querySelector('#pkPlace:not([hidden])')&&!!document.getElementById('pkFilters')`);
   await A.click('#pkPlace');
   check(await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>/Gezocht voor een avond/.test(x.textContent)&&!x.disabled)`), 'W40: Plaatsen on the Prikbord offers Gezocht voor een avond to a lid', await A.ev(`return [...document.querySelectorAll('.pop [role=menuitem]')].map(x=>x.textContent.trim())`));
+  const w40shots = async (name, before) => {
+    if (!SHOTS) return;
+    for (const dark of [false, true]) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(350); if (before) await before(); await A.shot(`${SHOTS}/w40-${name}-${w}-${dark ? 'dark' : 'light'}.png`) }
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await A.size(1440, 900); await sleep(200);
+  };
+  // The menu closes on a resize: open it again for each shot.
+  await w40shots('plaatsen-menu', async () => { await A.ev(`document.querySelector('.pop')?.remove()`); await A.click('#pkPlace'); await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>/Gezocht voor een avond/.test(x.textContent))`) });
+  if (SHOTS && !(await A.ev(`return !!document.querySelector('.pop [role=menuitem]')`))) { await A.click('#pkPlace'); await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>/Gezocht voor een avond/.test(x.textContent))`) }
   await A.ev(`[...document.querySelectorAll('.pop [role=menuitem]')].find(x=>/Gezocht voor een avond/.test(x.textContent))?.click()`);
   check(await A.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/scene/spelen/support/nieuw'&&!!document.querySelector('#pkForm [name=title]')&&!!document.querySelector('#pkSubmit:enabled')&&!document.getElementById('pkFormWhy')`), 'W40: it opens the band\'s Gezocht voor een avond form, ready to place', await path(A));
   check(await A.ev(`return /avond om in het voorprogramma te spelen/.test(document.getElementById('pkForm').textContent)`), 'W40: the form says a band may look for a support slot, not only offer one', await A.ev(`return document.querySelector('#pkForm p.small')?.textContent`));
+  await w40shots('avond-formulier');
 
   // ---- Anna places a Gezocht: vast bandlid with expectations ----
   await A.go('/scene/prikbord/nieuw?soort=gezocht');
