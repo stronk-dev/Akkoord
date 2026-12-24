@@ -173,7 +173,8 @@ try {
   check(!!ownBar && /Alleen jij ziet dit/.test(ownBar), '1440: Mijn notitie opens the margin bar on Alleen ik with the line picked', ownBar);
   await lies.ev(`const i=document.querySelector('#kantBar input[name=t]');i.value='adem voor de lippen';i.form.requestSubmit()`);
   const own = await lies.until(`const l=await (await fetch('/api/margin/${id}')).json();return Array.isArray(l)&&l.find(n=>n.text==='adem voor de lippen')`, 6000);
-  check(!!own && own.from === 10, 'Mijn notitie is kept in my own margin at that sheet line (the chord line over "lippen", row 10)', own);
+  // The sheet line the margin bar would pick by a tap: the lyric's own row on the screen sheet, its chord line where they are one line.
+  check(!!own && (own.from === 11 || own.from === 10) && await lies.until(`return !!document.querySelector('#pages :is(.ak-ko,.ak-kom)')`, 5000), 'Mijn notitie is kept in my own margin at the line of "lippen" and drawn on the sheet', own);
   check((await call(lies, 'GET', `/api/songs/${id}`)).j.body === bodyBefore, 'Mijn notitie never writes the band\'s text');
   await selectWord('thuis');
   await lies.ev(`document.querySelector('#rmSel [data-rs=kant]').click()`);
