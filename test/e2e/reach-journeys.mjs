@@ -1694,6 +1694,15 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), T('^Aanhang$', { in: '#talkIndex', sel: 'b' })], goal: 'textarea' }),
     J('aan-crew', 'aanhang', 'rare', 'phone', 'Take a task at a gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 6, home: 'the gig → Taken', act: true,
       steps: [nav('agenda')], goal: { t: 'Taken', sel: 'button[data-crew-event]' } }),
+    // W32 (A1 3E, F3): Joris (R8), the singer's partner, the week of a gig: "where exactly, what time".
+    // The aanhang Agenda shows the gig whole: address, doors, In je agenda, Kom je? and its watch link.
+    J('aanhang-waar-wanneer', 'aanhang', 'monthly', 'phone', 'Where exactly and what time is the gig? (W32)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, budget: 1, maxTaps: 1,
+      home: 'Agenda → the gig: the address, Deuren, In je agenda, Kom je?', now: 'asks in the group chat (the Agenda showed only the place and the start)',
+      steps: [nav('agenda')], goal: { t: 'Werfkade 4', in: `#gigsNext [data-gig="${c.demo.gig}"]`, sel: '[data-gig-where]' } }),
+    J('aanhang-kijken', 'aanhang', 'monthly', 'phone', 'Watch the gig I cannot make, from the Agenda (W32)', {
+      liveNow: true, act: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2,
+      home: 'Agenda → the gig → Kijken (the night\'s watch link)', now: 'waits for the link in the group chat',
+      steps: [nav('agenda')], goal: `#gigsNext a[data-gig-watch][href="${c.watchLink}"]` }),
     J('aan-unfollow', 'aanhang', 'rare', 'desk', 'Leave the band’s entourage', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Per band → Vertrekken (band menu keeps it)', now: 'band chip menu', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Uit de aanhang', in: '.pop', sel: '[role=menuitem],button' } }),
 

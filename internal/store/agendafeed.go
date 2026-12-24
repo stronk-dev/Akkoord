@@ -95,7 +95,7 @@ func (s *Store) AccountFeedEvents(ctx context.Context, acct int64, from, to stri
 			return nil, err
 		}
 		if m.Tier == TierAanhang {
-			evs = aanhangFeed(evs)
+			evs = AanhangFeed(evs)
 		}
 		out = append(out, FeedBand{Name: m.Workspace.Name, Slug: m.Workspace.Slug, Tier: m.Tier, Events: evs})
 	}
@@ -129,8 +129,9 @@ func (s *Store) AccountFeedEvents(ctx context.Context, acct int64, from, to stri
 	return out, nil
 }
 
-// aanhangFeed keeps the confirmed gigs, stripped to what aanhang may read.
-func aanhangFeed(evs []Event) []Event {
+// AanhangFeed keeps the confirmed gigs, stripped to what aanhang may read
+// (the personal feed, and one gig's calendar entry: planner.go eventICS).
+func AanhangFeed(evs []Event) []Event {
 	out := []Event{}
 	for _, e := range evs {
 		if e.Kind != "optreden" || e.State != "bevestigd" {

@@ -509,6 +509,40 @@ func (s *server) getPlannerEvent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, ev)
 }
 
+// eventICS: GET /api/planner/events/{id}/ics, one date as a calendar entry
+// (W32: *In je agenda* on aanhang's Agenda). The band and personal feeds'
+// UID, so a feed subscribed to later updates the same entry. Aanhang get a
+// confirmed gig only, stripped as in their feed (store.AanhangFeed: times,
+// address and parking; no note, setlist name or contact), linking back to
+// their Agenda; others the date page.
+func (s *server) eventICS(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	ev, err := s.st.Event(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	evs, base := []store.Event{ev}, s.baseURL(r)
+	link := base + bandPath(m.Workspace.Slug, "/afspraak/"+strconv.FormatInt(ev.ID, 10))
+	if !store.Full(m.Tier) {
+		evs = store.AanhangFeed(evs)
+		link = base + bandPath(m.Workspace.Slug, "/agenda?event="+strconv.FormatInt(ev.ID, 10)+"&dag="+ev.Day)
+	}
+	if len(evs) == 0 || ev.State == "voorstel" { // a candidate date is in nobody's calendar yet
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/calendar; charset=utf-8")
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("Content-Disposition", `attachment; filename="`+ev.Kind+`-`+ev.Day+`.ics"`)
+	w.Write([]byte(ics(m.Workspace.Name, r.Host, evs, func(store.Event) string { return link })))
+}
+
 func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 	var req eventReq
 	if !readJSON(w, r, &req) {
