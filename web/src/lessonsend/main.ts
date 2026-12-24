@@ -31,7 +31,7 @@ function start(main: HTMLElement, form: HTMLFormElement) {
 
   let state: 'idle' | 'asking' | 'recording' | 'done' | 'sending' = 'idle';
   let stream: MediaStream | undefined, rec: MediaRecorder | undefined, ctx: AudioContext | undefined;
-  let chunks: Blob[] = [], take: Blob | undefined, url = '', seconds = 0, started = 0, timer = 0, raf = 0, wake: any;
+  let chunks: Blob[] = [], take: Blob | undefined, url = '', seconds = 0, started = 0, timer = 0, wake: any;
   const history: number[] = new Array(BARS).fill(0);
 
   const supported = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
@@ -45,6 +45,7 @@ function start(main: HTMLElement, form: HTMLFormElement) {
   const meterHTML = () => `<div class="meter" role="meter" aria-label="${esc(say('level'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">${'<i></i>'.repeat(BARS)}</div>`;
   function draw(note = '', err = '') {
     const rd = state === 'recording', done = state === 'done' || (state === 'sending' && !!take);
+    const hint = note || (state === 'idle' ? say('recHint') : state === 'asking' ? say('asking') : state === 'recording' ? say('recording') : '');
     box.dataset.state = state;
     box.innerHTML =
       (done ? '' : `<div class="recrow">
@@ -58,7 +59,7 @@ function start(main: HTMLElement, form: HTMLFormElement) {
           <button type="button" id="lbGo" ${state === 'sending' ? 'disabled' : ''}>${esc(say('send'))}</button></div>` : '') +
       (state === 'sending' ? `<div class="up"><progress id="lbProg" max="100" value="0"></progress><span id="lbPct" class="meta" aria-live="polite">${esc(say('sending', { pct: 0 }))}</span></div>` : '') +
       (err ? `<p class="err" role="alert">${esc(err)}</p>` : '') +
-      `<p class="hint" id="lbRecNote" aria-live="polite">${esc(note || (state === 'idle' ? say('recHint') : state === 'asking' ? say('asking') : state === 'recording' ? say('recording') : ''))}</p>`;
+      `<p class="hint" id="lbRecNote" aria-live="polite"${hint ? '' : ' hidden'}>${esc(hint)}</p>`;
     box.querySelector<HTMLButtonElement>('button.recbtn')?.addEventListener('click', () => rd ? stop() : record());
     box.querySelector('#lbAgain')?.addEventListener('click', again);
     box.querySelector('#lbGo')?.addEventListener('click', () => { if (take) upload(takeForm(take), true) });
@@ -75,10 +76,13 @@ function start(main: HTMLElement, form: HTMLFormElement) {
 
   async function record() {
     state = 'asking'; draw();
+    // The meter's audio context is made inside the tap, so the browser lets it run.
+    try { ctx = new AudioContext() } catch { ctx = undefined }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch {
       stream = undefined;
+      release();
       denied();
       return;
     }
@@ -98,30 +102,25 @@ function start(main: HTMLElement, form: HTMLFormElement) {
     history.fill(0);
     state = 'recording'; draw();
     try { wake = await (navigator as any).wakeLock?.request('screen') } catch { wake = undefined }
+    let sample = () => {};
     try {
-      ctx = new AudioContext();
+      if (!ctx) throw new Error('no audio context');
+      ctx.resume().catch(() => {});
       const an = ctx.createAnalyser();
       an.fftSize = 512;
       ctx.createMediaStreamSource(stream).connect(an);
       const buf = new Uint8Array(an.fftSize);
-      let last = 0;
-      const tick = (now: number) => {
-        if (state !== 'recording') return;
-        if (now - last > 70) {
-          an.getByteTimeDomainData(buf);
-          history.push(level(buf)); history.shift();
-          paintMeter(); last = now;
-        }
-        raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
+      sample = () => { an.getByteTimeDomainData(buf); history.push(level(buf)); history.shift(); paintMeter() };
     } catch { /* no meter, the recording still runs */ }
+    let n = 0;
     timer = window.setInterval(() => {
+      sample();
+      if (n++ % 3) return;
       seconds = (performance.now() - started) / 1000;
       const c = box.querySelector('#lbClock');
       if (c) c.textContent = `${clock(seconds)} / ${clock(MAX_SECONDS)}`;
       if (seconds >= MAX_SECONDS) stop(say('maxReached'));
-    }, 250);
+    }, 80);
   }
 
   let stopNote = '';
@@ -129,7 +128,7 @@ function start(main: HTMLElement, form: HTMLFormElement) {
     if (state !== 'recording' || !rec) return;
     stopNote = note;
     seconds = Math.min(MAX_SECONDS, (performance.now() - started) / 1000);
-    clearInterval(timer); cancelAnimationFrame(raf);
+    clearInterval(timer);
     rec.stop();
   }
 

@@ -259,6 +259,7 @@ try {
   check(await rfits(), 'the recorder fits a phone, with 44 px targets');
   check(await R.ev(`const b=document.querySelector('.recbtn').getBoundingClientRect();return b.width>=72&&b.left>=0&&b.right<=innerWidth`), 'the record button is big and in reach at 390');
   await rshots('klaar');
+  await R.send('Page.bringToFront'); // the pupil's phone has this page in front
   await tap('.recbtn');
   check(await R.until(`return document.querySelector('#lbRec')?.dataset.state==='recording'`, 8000), 'a tap starts recording');
   await sleep(2600);
