@@ -47,6 +47,8 @@ async function tabs(p,id,first,w) {
     return {x:r.x,y:r.y,width:r.width,height:r.height,fit:links.length>1&&links.every(a=>{
       const b=a.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&a.scrollWidth<=a.clientWidth+1&&b.height>=40}),
       hit:last.contains(document.elementFromPoint(end.x+end.width/2,end.y+end.height/2)),end:last.dataset.tab}`);
+  // Ik's own-job tabs come with /api/me/overzicht; measure once the page has that answer.
+  if(id==='ikTabs')check(await p.until(`return !!document.querySelector('#ikTabs[data-doors]')`),w+' Ik tabs know the own jobs in '+id);
   const a=await rect();
   check(a.fit&&a.hit&&a.end==='instellingen',w+' last tab is wholly visible and clickable in '+id,a);
   await p.ev(`document.querySelector('#${id} a[data-tab=instellingen]').focus()`);

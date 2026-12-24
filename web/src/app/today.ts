@@ -471,8 +471,8 @@ export function tiled(ws: Widget[], s: Start): string {
   };
   const px = (w: Widget) => w.id === 'straks' ? 150 + extra(w.data) + after(w.data?.next)
     : w.id === 'gigs' && !w.fill ? 150 + after(w.data?.gigs) : undefined;
-  // Nu live holds a name, a line and Kijken: on a phone it is only as tall as that (S60).
-  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, mine: !!w.mine, r: w.r, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w), snug: w.id === 'live' || undefined }));
+  // Nu live holds a name, a line and Kijken, Leren voor a count and two lines: on a phone each is only as tall as that (S60, integ-91).
+  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, mine: !!w.mine, r: w.r, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w), snug: w.id === 'live' || w.id === 'learn' || undefined }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
   const master = order(ins.filter(w => !w.quick))[0]?.id;
   const area = (p?: Place) => p ? `${p.c}/span ${p.cs}` : 'auto';

@@ -215,3 +215,11 @@ test('Nu live as the master on a phone takes the height its content needs, so St
   // Without snug the master keeps the four rows of Nu.
   assert.deepEqual(describe(layout(ws.map(w => ({ ...w, snug: undefined })), 'phone')), ['live c1+4 r1+4 xl', 'straks c1+4 r5+2 m']);
 });
+
+test('Leren voor as the master on a phone is as tall as its count and two lines, no empty accent under them', () => {
+  const ws: TileIn[] = [
+    { id: 'learn', u: 1, b: 1, d: 2, r: 0, fill: '', snug: true },
+    { id: 'straks', u: 2, b: 2, d: 0, r: 0, mine: true, px: 238 },
+  ];
+  assert.deepEqual(describe(layout(ws, 'phone')), ['learn c1+4 r1+2 m', 'straks c1+4 r3+2 m']);
+});
