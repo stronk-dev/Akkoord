@@ -1474,8 +1474,8 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageTools #stageParts{max-width:75px;white-space:normal}
 #stageTools #stageShare{max-width:80px;white-space:normal}
 #stageShare .lbl-short{display:none}
-/* On the Podium bar Samen has 62 px: no room for the menu chevron (S45), as in the phone top bar next to it. */
-#stageTools #samen.caret::after{display:none}
+/* On the Podium bar Samen has 62 px: a narrow chevron still says it opens a menu (S45, W51). */
+#stageTools #samen.caret::after{width:.34em;height:.34em;margin:0 0 0 .3em;border-width:0 1.5px 1.5px 0}
 #stageTransport{max-width:100%;overflow:hidden}
 #stageAudio{min-width:0}
 #stageAudio .np-speed{width:auto;min-width:0;min-height:38px;max-width:145px;color:var(--type);background:var(--paper)}
@@ -2387,6 +2387,8 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs #songButtons button,#vSongs #sFacts button{min-height:44px;padding-inline:3px;min-width:0}
   #vSongs #songButtons button{width:100%;font-size:clamp(12px,3.3vw,15px);gap:4px}
   #vSongs #songButtons #sStage{padding-inline:8px}
+  #vSongs #sPrepare{gap:4px;margin-top:2px}
+  #vSongs #sPrepare>button:not([hidden]){flex:1 1 auto;min-height:44px;min-width:0;padding-inline:6px;font-size:clamp(12px,3.3vw,15px)}
   #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:inline-block;width:15px;height:15px;margin:0}
   #vSongs #sFacts{flex:1 1 100%;justify-content:space-between}
   #vSongs #sFacts .score-key{height:24px}
@@ -2412,6 +2414,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 /* S72: with Tekenen the phone row has four equal buttons beside Podium; words before icons. */
 @media(max-width:480px){
   #vSongs #songButtons:has(#pInk:not([hidden])) :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
+  #vSongs #sPrepare>button .ic{display:none}
 }
 @media(max-width:375px){
   #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
@@ -2625,6 +2628,14 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 #sLastTake span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sLastTake:hover{background:color-mix(in srgb,var(--acc) 10%,var(--card))}
 #sLastTake[aria-pressed=true]{border-color:var(--acc)}
+/* W30: the song's study verbs on the page (Bronnen, Werklijst, Oefen grepen, whose leerlijst), under the head at every width; at a desk beside Laatste take. */
+#sPrepare{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;margin:6px 0 0}
+#sPrepare:not(:has(>button:not([hidden]))),#sPrepare>:is(#sourceChips,#sMineParts),#sPrepare>[hidden]{display:none}
+#sPrepare>button:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:0 10px;white-space:nowrap}
+#sPrepare>button .ic{width:16px;height:16px;flex:none}
+#sPrepare #sRecBtn>.tkl{display:inline}
+@media(max-width:1100px){#sPrepare #sRecBtn .tkn .tkl{display:none}}
+@media(min-width:701px){#sPrepare{width:auto}}
 @media(min-width:701px){#sLastTake{width:auto;max-width:100%;min-height:36px;display:inline-flex}}
 /* The next date whose set has the song (S53): "Optreden za 26 dec", Jules the night before. */
 .sl-next{display:inline-flex;align-items:center;gap:3px;color:var(--ink)}.sl-next .ic{color:var(--accent-text)}
@@ -2806,7 +2817,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         </div>
         <button id="sLastTake" class="lasttake" type="button" hidden></button>
         <span id="sMine" class="minechip" hidden><span id="sMineT"></span><button id="sMineX" aria-label="Terug naar de toonsoort van de band" data-tip="Terug naar de toonsoort van de band" data-i18n-tip="songs.mineBackTip" data-i18n-label="songs.mineBackTip">×</button></span><button id="sApply" class="sm" hidden data-tip="Eerst proberen: je ziet de nieuwe tekst met de gewijzigde akkoorden gemarkeerd, en kiest dan of het voor de hele band wordt" data-i18n="songs.applyBand" data-i18n-tip="songs.applyBandTip">Toepassen voor de band…</button>
-        <div id="sPrepare" hidden><small id="sMineParts" hidden></small>
+        <div id="sPrepare" role="group" aria-label="Voorbereiden" data-i18n-label="setlist.prepare"><small id="sMineParts" hidden></small>
           <button id="sRecBtn" class="sm" aria-label="Bronnen van dit liedje" data-tip="Bronnen · luisteren en koppelen" data-i18n-tip="songs.sourcesTip" data-i18n-label="songs.sourcesLabel"><span data-ic="wave"></span><span class="tkl" data-i18n="songs.sources"> Bronnen</span></button><div id="sourceChips" class="row"><span id="sourceLinks"></span><span id="sFiles"></span></div>
           <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Kies hier om het op een leerlijst te zetten" data-i18n-tip="sheetUI.assign"></button>
         </div>

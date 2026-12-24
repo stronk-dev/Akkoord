@@ -12,16 +12,24 @@ var stamped = regexp.MustCompile(`^(.*?)\s*((?:@\s*\d{1,4}(?::\d{1,2}){0,2}(?:\.
 // package's existing private line classifier. Links are only from the
 // metadata area. Never include these results in a scat render.
 func AlignmentShape(body string) (counts []int, links []string) {
-	counts, links, _ = alignmentShape(body, false)
+	counts, links, _, _ = alignmentShape(body, false)
 	return
+}
+
+// AlignmentRows returns, in arranged order, the source rows (0-based, of the
+// body as given) of each section's sung lines: the line an alignment's
+// Lines[j] of block Seq times is rows[Seq][j]. Rows only, never text.
+func AlignmentRows(body string) [][]int {
+	_, _, _, rows := alignmentShape(body, false)
+	return rows
 }
 
 // AlignmentWeights returns only relative sung-line lengths in arranged order.
 func AlignmentWeights(body string) [][]int {
-	_, _, weights := alignmentShape(body, true)
+	_, _, weights, _ := alignmentShape(body, true)
 	return weights
 }
-func alignmentShape(body string, weighted bool) (counts []int, links []string, weights [][]int) {
+func alignmentShape(body string, weighted bool) (counts []int, links []string, weights [][]int, rows [][]int) {
 	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n", "\t", "    ").Replace(body), "\n")
 	var header lineMatcher = reBareHeader
 	for i, l := range lines {
@@ -71,6 +79,7 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 			}
 			byName[strings.ToLower(name)] = len(counts)
 			counts = append(counts, 0)
+			rows = append(rows, nil)
 			continue
 		}
 		if strings.TrimSpace(l) == "" {
@@ -81,9 +90,11 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 				weights = append(weights, nil)
 			}
 			counts = append(counts, 0)
+			rows = append(rows, nil)
 		}
 		if !reNote.MatchString(l) && tabs[i] == 0 && !reLabel.MatchString(l) && !isChordLine(l) {
 			counts[len(counts)-1]++
+			rows[len(rows)-1] = append(rows[len(rows)-1], first+i)
 			if weighted {
 				i := len(weights) - 1
 				weights[i] = append(weights[i], max(1, Syllables(l, false)))
@@ -91,7 +102,7 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 		}
 	}
 	var ordered []int
-	var result [][]int
+	var result, orderedRows [][]int
 	hasOrder := false
 	for _, n := range strings.Split(order, ",") {
 		n = strings.ToLower(strings.TrimSpace(n))
@@ -101,6 +112,7 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 		hasOrder = true
 		if i, ok := byName[n]; ok {
 			ordered = append(ordered, counts[i])
+			orderedRows = append(orderedRows, rows[i])
 			if weighted {
 				result = append(result, weights[i])
 			}
@@ -109,6 +121,7 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 	if hasOrder {
 		counts = ordered
 		weights = result
+		rows = orderedRows
 	}
 	return
 }

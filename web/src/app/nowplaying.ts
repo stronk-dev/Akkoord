@@ -1,6 +1,7 @@
 import { PHONE } from './widths.ts';
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { TAKEDOCK_CSS } from './takedock.ts';
+import { REFLANE_CSS } from './reflane.ts';
 import { t as musicText } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 import { partsSlot } from './recparts.ts';
@@ -253,7 +254,8 @@ export function mountAlong(folded:boolean) {
       <div id="dkNote" class="dk-note small" role="status" hidden></div>
       <div id="dkHint" class="small" hidden>${uiText('uiOpnames.dezeSpelerGeeftGeenPositie')}</div>
       <div id="dkNoFollow" class="small" hidden>${uiText('uiOpnames.spotifyLooptNietMee')}</div>`,
-    // G25 B3: a take picked under Takes shows its lane and composer right under the waveform (takedock.ts).
+    // G25 B3: a take picked under Takes shows its lane and composer right under the waveform (takedock.ts);
+    // G25 B7: the song's YouTube or Spotify original its reference lane, with the band's remarks on it (reflane.ts).
     lanes:`<div id="dkLanes" class="dk-lanes" hidden></div>`,
     time:`<span id="dkTime" class="dk-time"></span><button class="sm dk-sec" id="dkSec" data-a="loop" aria-pressed="false" aria-keyshortcuts="R" disabled>${icon('repeat')}<span class="dk-secn">·</span><span class="dk-secr" hidden></span></button><button class="sm" id="dkSlow" data-a="slower" aria-keyshortcuts="Shift+R" data-tip="${uiAttribute('uiOpnames.eenStapLangzamerDeToonhoogte2')}" hidden>${uiText('learn.slower')} <b>100%</b></button><button class="sm" id="dkMore" data-n="more" aria-label="${uiAttribute('uiOpnames.meerAfspeelopties')}" aria-controls="dkOpts dkTools" aria-expanded="false">${uiText('firstday.more')}</button>`,
     options:`<div id="dkPrac" class="dk-row" hidden>
@@ -1013,7 +1015,7 @@ export function initNowPlaying() {
   bub = Object.assign(document.createElement('div'), { id: 'npBub', hidden: true });
   bub.setAttribute('aria-hidden', 'true');
   document.body.append(el, bub);
-  document.head.append(Object.assign(document.createElement('style'), { id: 'recNowCss', textContent: CSS + FULL_CSS + TAKEDOCK_CSS }));
+  document.head.append(Object.assign(document.createElement('style'), { id: 'recNowCss', textContent: CSS + FULL_CSS + TAKEDOCK_CSS + REFLANE_CSS }));
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement, b = t.closest<HTMLElement>('[data-n]');
     if (t.closest('[data-np=go]') && phone.matches) { open = false; queueMicrotask(draw) } // a link on the phone: the sheet steps aside

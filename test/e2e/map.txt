@@ -2820,6 +2820,15 @@ web/src/app/prikbord.ts         bandswitch
 web/src/app/pleinen.ts          bandswitch
 
 test/e2e/opmerking.mjs          SELF
+test/e2e/rolelanes.mjs          SELF
+web/src/app/rolelanes.ts        rolelanes recordings songrecs embed
+web/src/app/remarkroles.ts      rolelanes opmerking
+web/src/app/lanes.ts            rolelanes recordings embed
+web/src/app/reccomments.ts      rolelanes
+web/src/app/reflane.ts          rolelanes embed
+web/src/app/remarkpop.ts        rolelanes
+internal/store/remarkalign.go   rolelanes opmerking
+internal/store/songremarks.go   rolelanes opmerking
 web/src/app/remarkmarks.ts      opmerking songs pen kant editview reach
 web/src/app/remarkpop.ts        opmerking songs kant reach
 web/src/song/remarkanchor.ts    opmerking

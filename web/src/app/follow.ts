@@ -34,6 +34,8 @@ import { plan, next, fallbackNote, stopsWhole, previewOffer, EndWatch, type Way,
 import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
 import { previewNote, cookieHint, thisBrowser } from './embedhint.ts';
 import { dockTake, dockTakeTick, closeDockTake } from './takedock.ts';
+import { dockRef, dockRefTick, closeDockRef } from './reflane.ts';
+import { refKey } from './lanes.ts';
 import { aliases, runTake, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
 import { songTracks, type TrackSource } from './trackplay.ts';
 import { loopJump, type Loop } from '../music/stems.ts';
@@ -698,7 +700,7 @@ function tick() {
   if (!stageOpen()) staged = -1;
   const d = mode === 'media' ? media?.duration() : null;
   $('dkTime').textContent = `${fmtClock(Math.max(0, t))}${d ? ' / ' + fmtClock(d) : ''}`;
-  dockTakeTick();
+  dockTakeTick(); dockRefTick();
   const latency = $('dkLatency');
   latency.hidden = !metro;
   if (metro) {
@@ -941,15 +943,57 @@ function drawMix() {
     sp.dataset.gain = String(g[i]); sp.classList.toggle('off', g[i] === 0);
   }
 }
-/** A take in the dock: its lane and composer under the waveform (G25 B3, takedock.ts). Members only, as on the take page. */
+/** A take in the dock: its lane and composer under the waveform (G25 B3, takedock.ts). Members only, as on the take page.
+ *  The song's original (a YouTube video or Spotify track) gets the reference lane instead (G25 B7, reflane.ts). */
 function drawTakeLanes() {
   // Only beside the song's sheet: elsewhere the dock is folded, and a take page has its own composer.
-  const t = mode === 'media' && media && activeTake && full() && !detached() && $('vSongs').classList.contains('active') ? activeTake : undefined;
-  if (!t) { closeDockTake(); return }
-  dockTake(document.getElementById('dkLanes'), {
-    recording: t.recording, line: takeLine(t), now, seek, playing, play: () => void play(), pause,
-    loop: () => loop, setLoop: l => { loop = l; draw() }, clock: fmtClock,
-  });
+  const beside = mode === 'media' && !!media && full() && !detached() && $('vSongs').classList.contains('active');
+  const t = beside && activeTake ? activeTake : undefined;
+  if (!t) closeDockTake();
+  const r = beside && !t ? refPlaying() : null;
+  if (!r) closeDockRef();
+  if (t) {
+    dockTake(document.getElementById('dkLanes'), {
+      recording: t.recording, line: takeLine(t), now, seek, playing, play: () => void play(), pause,
+      loop: () => loop, setLoop: l => { loop = l; draw() }, clock: fmtClock, song: shownSource()?.song ?? 0,
+    });
+  } else if (r) {
+    dockRef(document.getElementById('dkLanes'), {
+      song: r.song, link: r.link, label: r.label, now, seek, playing, play: () => void play(), pause,
+      duration: () => media?.duration() || 0, loop: () => loop, setLoop: l => { loop = l; draw() }, clock: fmtClock,
+    });
+  }
+}
+/** The band song's original on the original's own clock: a working embed (never the manual clock) of a
+ *  YouTube video, or a Spotify track played whole (a 30 s preview has no `via` and its own clock). */
+function refPlaying(): { song: number; link: string; label: string } | null {
+  const s = shownSource();
+  if (!s?.song || !app.me || !media?.synced || !/^m\d+$/.test(mediaId)) return null;
+  if (media.kind !== 'youtube' && !(media.kind === 'spotify' && media.via)) return null;
+  const l = mediaLinks()[+mediaId.slice(1)], link = l ? refKey(l.m) : '';
+  return link ? { song: s.song, link, label: l!.label } : null;
+}
+// A remark on the original asked to be heard (the popover's Speel hier, G25 §0.3): the
+// dock plays that link and repeats the stretch (Q4), or plays from just before a moment.
+let wantLoop: { link: string; a: number; b?: number } | null = null;
+function applyWantLoop() {
+  const w = wantLoop, r = refPlaying();
+  if (!w || !r || r.link !== w.link) return false;
+  wantLoop = null;
+  if (w.b != null && w.b > w.a + 0.2) { loop = { a: w.a, b: w.b }; seek(w.a) } else { loop = null; seek(Math.max(0, w.a - 2)) }
+  if (!playing()) void play();
+  draw();
+  return true;
+}
+/** Play the song's link named by a `ref` anchor in the dock, repeating [at, end] until stopped. */
+export function playRef(link: string, at: number, end?: number): boolean {
+  const i = mediaLinks().findIndex(l => refKey(l.m) === link);
+  if (i < 0) return false;
+  wantLoop = { link, a: at, b: end };
+  if (applyWantLoop()) return true;
+  if (!dock) openDock({ source: mediaLinks()[i].clock, play: true });
+  else { wantPlay = true; void choose('m' + i, true) }
+  return true;
 }
 /** Meezingen: members only (never aanhang, guests or signed out: AGENTS rule 1), only with lines to sing, never over Spotify (O29). */
 const canSing = () => !!app.me && full() && sungLines(song) > 0 && !spotifyPlays();
@@ -1322,6 +1366,7 @@ function startWanted() {
   const seq = wantRepeat; wantRepeat = null;
   if (!media?.synced) return;
   if (resumeAt != null) { seek(resumeAt); resumeAt = null } // Verder meespelen (W54): from where it was
+  if (applyWantLoop()) return;
   // A section's name was tapped while the source loaded: repeat that one, from its start.
   if (seq !== null && mode === 'media') {
     const index = passes.length ? passes.findIndex(x => x.seq === seq) : seq;
@@ -1682,7 +1727,7 @@ function unmount() {
   stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing();
   setDoing('sing', false); setDoing('play', false);
   mappingEpoch++;mappings=[];activeMap=undefined;mappingPath='';mapChange++;
-  closeDockTake(); unmountAlong(); dock = null; cur = -1; wantPlay = false; wantRepeat = null; resumeAt = null; paint(); drawStage();
+  closeDockTake(); closeDockRef(); wantLoop = null; unmountAlong(); dock = null; cur = -1; wantPlay = false; wantRepeat = null; resumeAt = null; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;
 

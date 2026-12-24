@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -629,6 +630,8 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		Announce bool `json:"announce"`
 		// Photos, videos, a voice message or files (attachments.go).
 		Attachments []int64 `json:"attachments"`
+		// The part a take's remark is for (G25 B8 role lanes); '' = Hele band.
+		Role string `json:"role"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -645,6 +648,14 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := store.Message{Conv: id, Body: text, Parent: req.Parent, Announce: req.Announce}
+	if role := strings.TrimSpace(req.Role); role != "" {
+		// Only a take's own remark is for a part; a reply follows its remark.
+		if c.Recording == 0 || req.Parent != 0 || utf8.RuneCountInString(role) > 40 || strings.ContainsAny(role, "\r\n") {
+			writeErr(w, http.StatusBadRequest, "a part is for a take's remark")
+			return
+		}
+		msg.Role = role
+	}
 	var attach []int64
 	if len(req.Attachments) > 0 {
 		if attach, ok = s.takeAttachments(w, r, c, req.Attachments); !ok {

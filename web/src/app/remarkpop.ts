@@ -17,8 +17,12 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 import { $, api, app, esc, menu, toast, undoToast, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { loopTake } from './recordings.ts';
+import { playRef } from './follow.ts';
 import { addKant, sectionRange, sheetLineCount } from '../song/kant.ts';
 import { kantRows, placeOf, type Place, type RemarkAnchor, type TextAnchor } from '../song/remarkanchor.ts';
+import { rolesOf, onRoles } from './remarkroles.ts';
+import { roleChipHtml, roleKey } from './rolelanes.ts';
+import { parseSong } from '../song/parse.ts';
 import { colAt, forMe, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, settleRemark, surfaceOf, textHost, textNote, textSelection, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
 
 export interface RemarkHost {
@@ -30,8 +34,11 @@ export interface RemarkHost {
   kantLock(): string;
   /** Write the band's text and save it now: the new revision, or null when it did not save. */
   promote(next: string): Promise<number | null>;
-  /** Start a kanttekening on the line at row (kantbar.ts). */
-  kant(row: number): void;
+  /** Start a margin note over the sheet lines from row to `to` (kantbar.ts): aud band for the
+   *  band's kanttekening, me for Mijn notitie (W30). */
+  kant(row: number, o?: { to?: number; aud?: 'me' | 'band' }): void;
+  /** Whether my own notes can be kept on this song now (Mijn notitie in the selection bar). */
+  ownable?(): boolean;
   /** Busy with the pen, an editor tool or a menu: no selection bar. */
   busy(): boolean;
 }
@@ -42,6 +49,7 @@ const CSS = `
 #rmSel button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:inherit;font:600 14px/1 Inter,system-ui,sans-serif}
 #rmSel button:hover,#rmSel button:focus-visible{background:color-mix(in srgb,var(--bg,#fff) 16%,transparent)}
 #rmSel svg{width:16px;height:16px}
+@media(max-width:480px){#rmSel button{padding:0 8px;gap:4px}#rmSel button svg{display:none}}
 #rmPop{position:fixed;z-index:62;width:320px;max-width:calc(100vw - 16px);max-height:min(70vh,520px);overflow:auto;padding:10px 12px 12px;border-radius:12px;background:var(--bg,#fff);color:var(--ink,#141210);border:1px solid var(--line);box-shadow:0 8px 24px #0003;font:14px/1.4 Inter,system-ui,sans-serif}
 #rmPop[hidden]{display:none}
 #rmPop .rp-x{position:absolute;right:4px;top:4px;min-height:36px;min-width:36px;padding:0;border:0;background:none;color:var(--mut)}
@@ -51,7 +59,9 @@ const CSS = `
 #rmPop .rp-body{margin:6px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
 #rmPop .rp-reps{list-style:none;margin:6px 0 0;padding:0}
 #rmPop .rp-reps li{border-top:1px solid var(--line);padding:6px 0 0;margin-top:6px;font-size:13.5px;overflow-wrap:anywhere}
-#rmPop form{display:flex;gap:6px;margin-top:8px}
+#rmPop form{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#rmPop form:has(.rcrole) input{flex:1 1 100%}
+#rmPop form .rcrole{flex:1}
 #rmPop form input{flex:1;min-width:0;min-height:40px}
 #rmPop .rp-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 #rmPop .rp-acts button{display:inline-flex;align-items:center;gap:5px;min-height:40px}
@@ -66,7 +76,16 @@ const sel = document.createElement('div');
 const pop = document.createElement('div');
 /** What the popover shows: a remark (id) on a surface, or the draft. */
 let shown: { id: number | 'draft'; root: HTMLElement; song: number; read: boolean; at?: DOMRect } | null = null;
-let picked: { song: number; anchor: TextAnchor; row: number; root: HTMLElement } | null = null;
+/** The part the draft is for (G25 B8): '' Hele band; it starts on the part lane the words are in (Drums: …). */
+let draftRole = '';
+/** The part whose lane (a `Sax:` label and its lines) holds source row `row`, or ''. */
+function laneRoleAt(src: string, row: number, names: readonly string[]): string {
+  try {
+    for (const sec of parseSong(src, [...names]).sections) for (const l of sec.lanes ?? []) if (row >= l.row && row < l.end) return names.find(n => roleKey(n) === roleKey(l.part)) ?? l.part;
+  } catch { /* an unparsable text has no lanes */ }
+  return '';
+}
+let picked: { song: number; anchor: TextAnchor; row: number; root: HTMLElement; line?: number; line2?: number } | null = null;
 /** The editor's box when root is the text view (Bewerken, Tekst). */
 const isText = (root: HTMLElement) => !!textHost() && root === textHost()!.wrap;
 /** The context of a root: the song page (its sheet or its text), else a registered surface (Podium). */
@@ -181,8 +200,10 @@ async function open(root: HTMLElement, song: number, id: number | 'draft', opts:
   if (id === 'draft') {
     const d = remarkDraft();
     if (!d) return;
+    const names = rolesOf(song)?.names ?? [];
+    draftRole = d.anchor.kind === 'text' || d.anchor.kind === 'bars' ? laneRoleAt(src, d.anchor.row, names) : '';
     pop.innerHTML = `${x}${who(app.me?.name ?? '')}<div class="rp-anc">${esc(anchorWords(d.anchor, d.place, src))}</div>
-      <form data-rp-form="new"><input name="t" maxlength="4000" autocomplete="off" placeholder="${uiAttribute('remark.placeholder')}" aria-label="${uiAttribute('remark.label')}"><button class="pri" type="submit">${uiText('remark.post')}</button></form>`;
+      <form data-rp-form="new"><input name="t" maxlength="4000" autocomplete="off" placeholder="${uiAttribute('remark.placeholder')}" aria-label="${uiAttribute('remark.label')}">${roleChipHtml(names, draftRole, 'data-rp-role')}<button class="pri" type="submit">${uiText('remark.post')}</button></form>`;
     pop.setAttribute('aria-label', uiText('remark.label'));
     pop.hidden = false; place(opts.scroll ?? true);
     pop.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
@@ -194,7 +215,7 @@ async function open(root: HTMLElement, song: number, id: number | 'draft', opts:
   const done = r.state === 'done';
   const acts: string[] = [];
   if (!opts.read && !done) {
-    if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number')
+    if ((r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') || r.anchor?.kind === 'ref')
       acts.push(`<button type="button" data-rp="play">${icon('repeat')}${uiText(r.anchor.end !== undefined && r.anchor.end > r.anchor.at ? 'remark.playLoop' : 'remark.playHere')}</button>`);
     acts.push(`<button type="button" data-rp="done">${icon('check')}${uiText('remark.done')}</button>`);
     if (pl && (pl.shape !== 'dotted') && c && !c.stage && host && (root === host.box || isText(root)) && !host.kantLock()) acts.push(`<button type="button" data-rp="sheet">${icon('pencil')}${uiText('remark.toSheet')}</button>`);
@@ -245,10 +266,12 @@ async function post(form: HTMLFormElement) {
   if (form.dataset.rpForm === 'new') {
     const d = remarkDraft();
     if (!d) return;
-    const res = await api<Remark>('POST', `/api/songs/${song}/comments`, { text, anchor: d.anchor });
+    const role = draftRole.trim();
+    const res = await api<Remark>('POST', `/api/songs/${song}/comments`, { text, anchor: d.anchor, ...(role ? { role } : {}) });
     btn.disabled = false;
     if (!res.ok) { toast(res.status === 0 ? uiText('remark.offline') : uiText('remark.failed'), 6000, 'shake'); return }
-    const r: Remark = { ...res.j, anchor: d.anchor, state: 'open', place: d.place, replies: 0 };
+    const r: Remark = { ...res.j, anchor: d.anchor, state: 'open', place: d.place, replies: 0, ...(role ? { role } : {}) };
+    draftRole = '';
     const l = layerOf(song);
     if (l && l.rev !== d.anchor.rev) void loadRemarks(song, true);
     shown = null; pop.hidden = true; setDraft(null);
@@ -291,6 +314,13 @@ async function toSheet(song: number, r: Remark) {
 }
 
 pop.addEventListener('submit', e => { e.preventDefault(); void post(e.target as HTMLFormElement) });
+// The parts arrived after the draft opened: its chip joins the form.
+onRoles(() => {
+  const f = shown?.id === 'draft' ? pop.querySelector<HTMLFormElement>('form[data-rp-form=new]') : null;
+  const names = shown ? rolesOf(shown.song)?.names ?? [] : [];
+  if (f && names.length && !f.querySelector('[data-rp-role]')) f.querySelector('button[type=submit]')?.insertAdjacentHTML('beforebegin', roleChipHtml(names, draftRole, 'data-rp-role'));
+});
+pop.addEventListener('change', e => { const t = e.target as HTMLElement; if (t instanceof HTMLSelectElement && t.hasAttribute('data-rp-role')) draftRole = t.value });
 pop.addEventListener('click', e => {
   const a = (e.target as HTMLElement).closest<HTMLElement>('[data-rp]')?.dataset.rp;
   if (!a || !shown) return;
@@ -298,6 +328,8 @@ pop.addEventListener('click', e => {
   const song = shown.song, r = typeof shown.id === 'number' ? itemOf(song, shown.id) : undefined;
   if (!r) return;
   if (a === 'play' && r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') void loopTake(r.rec, r.anchor.at, r.anchor.end);
+  // A remark on the original (G25 B7): the dock plays that YouTube or Spotify link and repeats the stretch.
+  if (a === 'play' && r.anchor?.kind === 'ref') playRef(r.anchor.link, r.anchor.at, r.anchor.end);
   if (a === 'done') {
     close();
     void setDone(song, r, true).then(ok => ok && undoToast(uiText('remark.doneToast'), () => setDone(song, r, false)));
@@ -309,7 +341,7 @@ pop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagati
 // ---------- the selection bar ----------
 function hideSel() { sel.hidden = true; picked = null }
 /** The selection on the song page's sheet (or in its text) as a text anchor on its saved revision, or null. */
-function selectionAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect; root: HTMLElement } | null {
+function selectionAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect; root: HTMLElement; line?: number; line2?: number } | null {
   if (!host || host.busy()) return null;
   return sheetSelection() ?? textAnchor();
 }
@@ -323,7 +355,7 @@ function textAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect; root: 
   return placeOf(anchor, c.text) ? { song: c.song, anchor, rect: ts.rect, root: textHost()!.wrap } : null;
 }
 /** A selection on the rendered sheet. */
-function sheetSelection(): { song: number; anchor: TextAnchor; rect: DOMRect; root: HTMLElement } | null {
+function sheetSelection(): { song: number; anchor: TextAnchor; rect: DOMRect; root: HTMLElement; line?: number; line2?: number } | null {
   if (!host) return null;
   const s = getSelection();
   if (!s || s.isCollapsed || !s.rangeCount) return null;
@@ -337,7 +369,14 @@ function sheetSelection(): { song: number; anchor: TextAnchor; rect: DOMRect; ro
   const w = wholeWords(lines, a.row, a.col, b.row, b.col);
   const anchor: TextAnchor = { kind: 'text', rev: c.rev, row: w.row, col: w.col, row2: w.row2, col2: w.col2 };
   if (!placeOf(anchor, c.text)) return null;
-  return { song: c.song, anchor, rect: rg.getBoundingClientRect(), root: host.box };
+  return { song: c.song, anchor, rect: rg.getBoundingClientRect(), root: host.box, line: sheetLineRow(rg.startContainer), line2: sheetLineRow(rg.endContainer) };
+}
+/** The start row of the sheet line a node is in (a lyric under its chord line: the chord line), as the margin bar picks lines. */
+function sheetLineRow(n: Node): number | undefined {
+  const d = (n.nodeType === 3 ? n.parentElement : n as Element)?.closest<HTMLElement>('.ak-b > div');
+  if (!d) return undefined;
+  const own = d.dataset.r ?? d.dataset.ln ?? (d.classList.contains('ak-ly') ? (d.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined);
+  return own !== undefined ? +own : undefined;
 }
 let selT = 0;
 function onSelection() {
@@ -346,8 +385,10 @@ function onSelection() {
     const x = selectionAnchor();
     if (!x) { hideSel(); return }
     css();
-    picked = { song: x.song, anchor: x.anchor, row: x.anchor.row, root: x.root };
-    sel.innerHTML = `<button type="button" data-rs="remark">${icon('chat')}${uiText('remark.makeShort')}</button><button type="button" data-rs="kant">${icon('pencil')}${uiText('uiLiedjes.kanttekening')}</button>`;
+    picked = { song: x.song, anchor: x.anchor, row: x.anchor.row, root: x.root, line: x.line, line2: x.line2 };
+    rolesOf(x.song); // the draft's part chip is ready by the time Opmerking is tapped
+    sel.innerHTML = `<button type="button" data-rs="remark">${icon('chat')}${uiText('remark.makeShort')}</button><button type="button" data-rs="kant">${icon('pencil')}${uiText('uiLiedjes.kanttekening')}</button>` +
+      (host?.ownable?.() ? `<button type="button" data-rs="own">${icon('lock')}${uiText('remark.myNote')}</button>` : '');
     sel.hidden = false;
     const w = sel.offsetWidth, h = sel.offsetHeight, coarse = matchMedia('(pointer:coarse)').matches;
     // On a touch screen the phone's own copy menu sits above a selection: the bar goes below it.
@@ -365,7 +406,8 @@ sel.addEventListener('click', e => {
   const p = picked, c = host.ctx();
   hideSel();
   if (isText(p.root)) { const ta = textHost()!.ta; ta.setSelectionRange(ta.selectionEnd, ta.selectionEnd) } else getSelection()?.removeAllRanges();
-  if (a === 'kant') { host.kant(p.row); return }
+  // Kanttekening is the band's text; Mijn notitie my own margin (W30), both over the selected lines.
+  if (a === 'kant' || a === 'own') { host.kant(p.line ?? p.row, { to: p.line2 ?? p.line ?? p.row, aud: a === 'own' ? 'me' : 'band' }); return }
   if (!c || c.song !== p.song) return;
   if (!c.saved) { toast(uiText('remark.saveFirst'), 6000, 'shake'); return }
   const place = placeOf(p.anchor, c.text);
@@ -391,7 +433,7 @@ export function remarkList(trigger: HTMLElement, song: number) {
   const done = mine.filter(r => r.state === 'done');
   if (onSheet.length) items.push({ label: uiText('remark.listOpen') }, ...onSheet.map(r => row(r, anchorWords(r.anchor, c ? placeOn(r, c, l) : null, c?.text ?? ''), () => openRemark(song, r.id, trigger))));
   if (noPlace.length) items.push(...(items.length ? ['-' as CtxItem] : []), { label: uiText('remark.listNoPlace') }, ...noPlace.map(r => row(r, anchorWords(r.anchor, null, c?.text ?? '', !!r.lost || r.anchor?.kind === 'text' || r.anchor?.kind === 'bars' || r.anchor?.kind === 'section'),
-    () => { if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') void loopTake(r.rec, r.anchor.at, r.anchor.end); openRemark(song, r.id, trigger) })));
+    () => { if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') void loopTake(r.rec, r.anchor.at, r.anchor.end); if (r.anchor?.kind === 'ref') playRef(r.anchor.link, r.anchor.at, r.anchor.end); openRemark(song, r.id, trigger) })));
   if (done.length) items.push(...(items.length ? ['-' as CtxItem] : []), { label: uiText('remark.listDone') }, ...done.map(r => row(r, r.promoted ? uiText('remark.doneOnSheet') : uiText('remark.doneState'), () => openRemark(song, r.id, trigger))));
   if (!items.length) items.push({ label: uiText('remark.none') });
   menu(trigger, items, uiText('remark.listTitle'), 'start');
