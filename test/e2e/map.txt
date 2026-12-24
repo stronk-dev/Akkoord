@@ -2914,3 +2914,12 @@ web/src/app/regelpure.ts                 dagdeel
 internal/server/start.go                 dagdeel
 internal/server/startregel.go            dagdeel
 internal/store/accounts.go               dagdeel
+# J12 (W71, W72): one date's agreement in the rehearsal, set, Oefenen and line-up.
+test/e2e/dagbezetting.mjs        SELF
+internal/store/songroles.go      dagbezetting
+internal/store/eventlineup.go    dagbezetting
+internal/store/practice.go       dagbezetting
+web/src/app/lineupedit.ts        dagbezetting
+web/src/app/practice.ts          dagbezetting
+web/src/app/tiers.ts             dagbezetting
+web/src/app/planner.ts           dagbezetting

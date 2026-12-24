@@ -264,6 +264,12 @@ func TestCatchupSongTopics(t *testing.T) {
 		t.Fatal(r)
 	}
 	want(t, k.do("POST", "/api/catchup", map[string]string{"receipt": c.Receipt}, nil), 409)
+	// A substitute plays a song by agreement only, never by a usual role
+	// (J12): Kees agrees to the drums on it first (his own change is no news).
+	var sr store.SongRoles
+	want(t, k.do("GET", "/api/songroles/"+itoa(song), nil, &sr), 200)
+	drums := store.SongPart{Key: "role:drums", Label: "drums", Instrument: "drums", State: "assigned", Players: []store.SongPlayer{{ID: b.ids["Kees"]}}}
+	want(t, k.do("PUT", "/api/songroles/"+itoa(song), store.RoleEdit{Base: sr.Base, Key: "role:drums", Part: &drums}, nil), 200)
 	exec("UPDATE members SET tier='invaller' WHERE id=?", b.ids["Kees"])
 	if r := get(k); len(r.Items) != 1 || r.Items[0].Thread != id {
 		t.Fatal("internal topic visible to substitute", r)
