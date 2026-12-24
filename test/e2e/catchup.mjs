@@ -127,6 +127,7 @@ try{
     await b.shot(`${process.env.CATCHUP_SHOTS}/w31-since-${w}-${dark?'dark':'light'}.png`);
   }
   await b.send('Emulation.setEmulatedMedia',{features:[]});
+  await b.ev(`document.querySelector('#jdCatchup a[data-since=remark]').scrollIntoView({block:'center'})`);
   await b.click(`#jdCatchup a[data-since=remark]`);
   check(await b.until(`return location.pathname==='/overleg/${remark.conv}'`),'W31: the remark opens where it was said');
   // Alles als gelezen: the song and the remark are read, the date still waits for the answer.
