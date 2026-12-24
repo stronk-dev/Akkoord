@@ -19,6 +19,8 @@ export async function localizedTab(p,lang,check,shot) {
   await p.until(`return src.offsetWidth&&src.value.includes('${title}')`);
   await p.ev('src.focus();src.setSelectionRange(src.value.length,src.value.length)');
   await newTab(p);
+  // insertTab waits for the song's parts (partsReady) before the editor opens.
+  await p.until(`return !!document.querySelector('#tabEdit .tgmh [data-a=menu]')`, 6000);
   await p.click('#tabEdit .tgmh [data-a=menu]');
   const menu=await p.ev(`return [tabEdit.querySelector('.tgops').innerText,tabEdit.querySelector('.tgx').ariaLabel,tabEdit.querySelector('[data-a=menu]').ariaLabel].join(' ')`);
   check(lang==='nl'?menu.includes('Maat ervoor'):!/Maat ervoor|maat \d|plek \d|aanpassen|Kopie erna/.test(menu),lang+': measure menu and cell names use the interface language',menu);
