@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-24-zoeken-op-de-plek",
+    "date": "2026-12-24",
+    "title": "Zoeken brengt je naar de regel",
+    "items": [
+      "Weet je alleen nog een regel uit een liedje? Zoek hem: het liedje opent bij dat stuk, met de regel gemarkeerd. Ook de tekst van een andere versie en notities van repetities vind je zo, en een notitie opent bij de repetitie.",
+      "In het zoekvak kun je meteen een nieuw liedje toevoegen of een opname starten: typ Nieuw liedje of Opname starten."
+    ]
+  },
+  {
     "id": "2026-12-24-een-plek-per-melding",
     "date": "2026-12-24",
     "title": "Een melding opent overal dezelfde plek",

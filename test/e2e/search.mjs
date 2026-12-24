@@ -99,6 +99,17 @@ try {
   const rowOf = (body, word) => body.split('\n').findIndex(l => l.includes(word));
   const longBody = (await call(A, 'GET', `/api/songs/${long.id}`)).j;
   const row = rowOf(longBody.body, 'ochtendzon');
+  // Shots in light and dark (E2E_SHOTS only) for the visual review.
+  const shots = async name => {
+    if (!process.env.E2E_SHOTS) return;
+    mkdirSync(process.env.E2E_SHOTS, { recursive: true });
+    for (const dark of [false, true]) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      await sleep(250);
+      await A.shot(`${process.env.E2E_SHOTS}/${name}-${dark ? 'dark' : 'light'}.png`);
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  };
   const landed = word => `const l=document.querySelector('#pages [data-landed-line]'),r=l?.getBoundingClientRect();return !!l&&l.textContent.includes(${JSON.stringify(word)})&&r.top>=0&&r.bottom<=innerHeight&&!location.search.includes('regel')`;
   for (const [w, h] of [[1400, 900], [390, 844]]) {
     await A.size(w, h);
@@ -107,11 +118,12 @@ try {
     await A.ev(typeQ('ochtendzon'));
     check(await A.until(`const o=document.querySelector('#srList a[href^="/liedjes/${long.id}?"]');return o?.getAttribute('href')==='/liedjes/${long.id}?sectie=Refrein&regel=${row}'&&o.textContent.includes('in de tekst: het duurt tot de ochtendzon')`),
       `${w}: a line of the text points at its section and line`, await A.ev(`return [...document.querySelectorAll('#srList a')].map(a=>a.getAttribute('href'))`));
+    await shots(`search-hits-${w}`);
     await A.ev(key('Enter'));
     check(await A.until(`return location.pathname.endsWith('/liedjes/${long.id}')&&!!document.querySelector('#pages section[data-landed][data-sec="Refrein"]')`), `${w}: Enter opens the song at the Refrein, marked`);
     check(await A.until(landed('ochtendzon')), `${w}: the line itself is marked and in view`,
       await A.ev(`const l=document.querySelector('#pages [data-landed-line]');return l&&[l.textContent,JSON.stringify(l.getBoundingClientRect()),innerHeight]`));
-    if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); await A.shot(`${process.env.E2E_SHOTS}/search-line-${w}.png`) }
+    await shots(`search-line-${w}`);
   }
   await A.size(1400, 900);
   // A version with text of its own.
@@ -140,10 +152,12 @@ try {
   await A.ev(key('Enter'));
   check(await A.until(`const li=document.querySelector('#vAfspraak li[data-note="${note.id}"][data-landed]'),r=li?.getBoundingClientRect();return location.pathname.endsWith('/afspraak/${ev.id}')&&!!li&&r.top>=0&&r.bottom<=innerHeight`, 12000),
     'Enter opens the rehearsal at the note, marked and in view');
+  await shots('search-note-1400');
   // The palette: Nieuw liedje and Opname starten.
   await A.click('#srchBtn');
   await A.ev(typeQ('nieuw liedje'));
   check(await A.until(`return document.getElementById('srh-action')?.textContent==='Doen'&&document.querySelector('#srList .sropt[aria-selected=true]')?.getAttribute('href')==='/liedjes?toevoegen=1'`), '"nieuw liedje" offers the action first');
+  await shots('search-action-1400');
   await A.ev(key('Enter'));
   check(await A.until(`return location.pathname.endsWith('/liedjes')&&!location.search.includes('toevoegen')&&[...document.querySelectorAll('.pop [role=menuitem]')].some(b=>b.textContent.includes('Leeg liedblad'))`), 'Nieuw liedje opens the ways to add a song');
   await A.ev(key('Escape'));
