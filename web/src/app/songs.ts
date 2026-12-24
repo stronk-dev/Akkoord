@@ -3726,7 +3726,8 @@ let prevPage = 0; // screen shown in the podium preview
 // ---------- sets: a queue of songs (and breaks) on stage and in print ----------
 /** A set entry: the gig's transpose/capo (band, "voor dit optreden"), and my own view of the song (mine) on stage. */
 /** join: the song runs on from the entry before it, one medley slot (E88); medley: the medley's name, on its first song. */
-export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView; join?: boolean; medley?: string } | { kind: 'break'; note: string };
+/** gone: the name of a pinned version that was deleted (W69); the entry plays the Bandversie and says so. */
+export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; gone?: string; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView; join?: boolean; medley?: string } | { kind: 'break'; note: string };
 /** Where entry i sits among the set's slots on stage (E88): a medley is one slot; breaks count as before.
  *  skipped: entries skipped for tonight (E90); a slot whose every song is skipped is not counted. */
 export function entrySlot(entries: SetEntry[], i: number, skipped?: (k: number) => boolean) {
@@ -3771,7 +3772,9 @@ function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal =
   useTuning(parseTuning(base.meta.tuning));
   setSongParts(e.id ? setParts.get(e.id) ?? null : null);
   const m = personal ? e.mine : undefined;
-  return gigView(viewOf(e.body, base, e.chords, (personal ? entrySteps(e) : e.transpose) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
+  const v = gigView(viewOf(e.body, base, e.chords, (personal ? entrySteps(e) : e.transpose) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
+  // A deleted pin (W69) is said in the sheet's head line, never played silently as the Bandversie.
+  return e.gone ? { ...v, note: [tr('verGone.tag', { name: e.gone }), v.note].filter(Boolean).join(' · ') } : v;
 }
 const curEntry = () => (queue ? queue[qi] : soloEntry);
 // The explicit song arrows skip breaks. Page turns and the pedal still
@@ -4451,7 +4454,7 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
   let html = '', k = 0;
   if (settings.setIndex) {
     let n = 0;
-    const facts1 = (e: Extract<SetEntry, { kind: 'song' }>) => `${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}`;
+    const facts1 = (e: Extract<SetEntry, { kind: 'song' }>) => `${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}${e.gone ? ` <i class="vgone">${esc(tr('verGone.tag', { name: e.gone }))}</i>` : ''}`;
     // A medley is one numbered slot with its songs under it, each with its own facts (E88).
     const rows = entries.map((e, i) => {
       if (e.kind === 'break') return `<li class="brk">${tr('context.pause')}${e.note ? ' · ' + esc(e.note) : ''}</li>`;

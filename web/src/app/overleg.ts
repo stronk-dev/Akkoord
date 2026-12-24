@@ -29,7 +29,7 @@ import { mountConv, type ConvView, type Msg } from './conv.ts';
 import { sectionNames } from './agenda.ts';
 import { takeName, takeLine } from '../music/takename.ts';
 import {
-  decisionLabel, type Thread, type Kind, type Choice, type Filter, type Vote, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, filterThreads, turnout, tally,
+  decisionLabel, type Thread, type Kind, type Choice, type Filter, type Vote, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, type Anchor, filterThreads, turnout, tally,
 } from './threads.ts';
 
 interface Talk { threads: number; comments: number; unread: number; proposals: number }
@@ -145,7 +145,7 @@ function rowHtml(t: Thread, withSong: boolean, buttons = false) {
   const poll = !t.decision && st && !t.recording ? pollHtml(t, buttons) : '';
   return `<li${poll ? ' class="tkpl"' : ''}><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
     <span class="tki">${icon(t.decision?'users':kindIcon(t.kind, !!t.recording))}</span>
-    <span class="tkm"><b>${t.decision?(t.decision.change?`${uiText('uiOverleg.voorstel')} `:`${uiText('uiOverleg.bezetting')} `):t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? uiText('songs.stSuggestie') : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="${uiAttribute('uiOverleg.overDeVersie')} ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
+    <span class="tkm"><b>${t.decision?(t.decision.change?`${uiText('uiOverleg.voorstel')} `:`${uiText('uiOverleg.bezetting')} `):t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? uiText('songs.stSuggestie') : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag${t.version_gone ? ' gone' : ''}" title="${uiAttribute('uiOverleg.overDeVersie')} ${esc(t.version_name)}">${icon(t.version_gone ? 'warn' : 'branch')}${esc(t.version_gone ? uiText('verGone.option', { name: t.version_name }) : t.version_name)}</span>` : ''}
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
       ${t.last_body || t.last_attach ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body || lastAttachText(t.last_attach))}</span>` : ''}</span>
     <span class="small tkago">${esc(ago(Date.now() - t.last_at))}${t.messages ? ` · ${t.messages}` : ''}</span>
@@ -220,6 +220,12 @@ function proposalHtml(t: Thread) {
   </div>`;
 }
 
+/** The song chip names the version the topic is about (W70), and keeps a deleted one's name (W69). */
+function anchorVersion(a: Anchor) {
+  if (!a.version) return '';
+  const text = a.gone ? uiText('verGone.option', { name: a.version }) : a.version;
+  return ` <span class="vertag${a.gone ? ' gone' : ''}" title="${uiAttribute('uiOverleg.overDeVersie')} ${esc(a.version)}">${icon(a.gone ? 'warn' : 'branch')}${esc(text)}</span>`;
+}
 function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
   const t = p.thread, me = app.me?.id, mineOnly = !t.decision && t.created_by === me && (view?.messages() ?? []).every(m => m.author === me);
   const an = anchors(t);
@@ -228,7 +234,7 @@ function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
     <div class="small tkkind">${t.decision?icon('users')+(t.decision.change?` ${uiText(t.decision.guest&&t.created_by===app.me?.id?'guestProposal.kind':'uiOverleg.voorstelAlleenLeden')}`:` ${uiText('uiOverleg.bezettingAlleenLeden')}`):icon(kindIcon(t.kind))+' '+KIND_LABEL[t.kind]}</div>
     ${t.decision?`<h3 class="tkh">${esc(t.title)}</h3>`:renaming ? `<form class="tkren row"><input name="title" maxlength="120" required value="${esc(t.title)}" aria-label="${uiAttribute('daypanel.topic')}"><button class="sm pri">${uiText('firstday.save')}</button><button type="button" class="sm" data-a="noren">${uiText('firstsub.cancel')}</button></form>`
       : `<h3 class="tkh">${esc(t.title)} <button class="sm" data-a="rename" aria-label="${uiAttribute('uiOverleg.onderwerpWijzigen')}" data-tip="${uiAttribute('uiOverleg.onderwerpWijzigenMagIedereen')}">${icon('pencil')}</button></h3>`}
-    ${an.length ? `<div class="chips">${an.map(a => a.href ? `<a class="rsec" href="${esc(a.href)}">${esc(a.label)}</a>` : `<span class="rsec">${esc(a.label)}</span>`).join('')}</div>` : ''}
+    ${an.length ? `<div class="chips">${an.map(a => { const inner = esc(a.label) + anchorVersion(a); return a.href ? `<a class="rsec" href="${esc(a.href)}">${inner}</a>` : `<span class="rsec">${inner}</span>` }).join('')}</div>` : ''}
     <p class="small">${uiText('uiOverleg.gestartDoor')} ${esc(t.creator || '?')}, ${esc(ago(Date.now() - t.created_at))}</p>
     ${t.decision?decisionHtml(t,waitingHtml(t)+(t.waiting?.some(v=>v.member!==me)?reminderButton(t.id,true):'')):t.kind !== 'topic' ? proposalHtml(t) :
       canPropose()&&(t.scope==='band'||t.scope==='internal')&&!t.recording&&!t.song_archived?`<button class="sm" data-new="change">${icon('calendar')} ${uiText('setlist.proposal')}</button>`:''}

@@ -375,31 +375,99 @@ func (s *Store) SetVersion(ctx context.Context, ws, song, row, author int64, nam
 	return tx.Commit()
 }
 
+// PinnedSet is a set that plays a version (W69): named before that version
+// is deleted.
+type PinnedSet struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// ErrPinned: the version is pinned in a set and the delete was not confirmed.
+var ErrPinned = errors.New("version pinned in a set")
+
 // DeleteVersion removes a version that is not the Bandversie (soft, like a
-// song); links tagged with it lose the tag.
-func (s *Store) DeleteVersion(ctx context.Context, ws, song, row int64) error {
+// song). While a set pins it, an unconfirmed delete changes nothing and
+// answers those sets with ErrPinned. A confirmed delete keeps each such pin
+// as gone ({"gone":{"id","name"}}: the set plays the Bandversie and says so,
+// never silently, J10/W69), and a remark about the version keeps its name
+// (the conversation keeps version_id; readers see the name, marked gone).
+// Other links tagged with it lose the tag.
+func (s *Store) DeleteVersion(ctx context.Context, ws, song, row int64, confirmed bool) ([]PinnedSet, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	band, _, err := songRoot(ctx, tx, ws, song)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if _, _, err := versionRow(ctx, tx, song, row); err != nil {
-		return err
+	name, _, err := versionRow(ctx, tx, song, row)
+	if err != nil {
+		return nil, err
 	}
 	if row == band {
-		return ErrBandVersion
+		return nil, ErrBandVersion
+	}
+	pinned, err := pinnedSets(ctx, tx, song, row)
+	if err != nil {
+		return nil, err
+	}
+	if len(pinned) > 0 && !confirmed {
+		return pinned, ErrPinned
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE songs SET deleted_at = ? WHERE id = ?`, now(), row); err != nil {
-		return err
+		return nil, err
 	}
-	if err := clearTags(ctx, tx, song, row); err != nil {
-		return err
+	if err := goneTags(ctx, tx, song, row, name); err != nil {
+		return nil, err
 	}
-	return tx.Commit()
+	return pinned, tx.Commit()
+}
+
+// pinnedSets: the sets with an item pinned to version row of song.
+func pinnedSets(ctx context.Context, tx *sql.Tx, song, row int64) ([]PinnedSet, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, name FROM setlists l WHERE EXISTS (SELECT 1 FROM json_each(l.body_json, '$.items') j
+		WHERE json_extract(j.value, '$.song') = ? AND json_extract(j.value, '$.version') = ?) ORDER BY id`, song, row)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PinnedSet{}
+	for rows.Next() {
+		var p PinnedSet
+		if err := rows.Scan(&p.ID, &p.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// GoneVersion: a deleted version of a song, by id and name, for a set pin or
+// a remark that still names it.
+type GoneVersion struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// GoneVersions lists the deleted versions of song.
+func (s *Store) GoneVersions(ctx context.Context, ws, song int64) ([]GoneVersion, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT v.id, v.version_name FROM songs v JOIN songs s ON s.id = v.version_of
+		WHERE s.workspace_id = ? AND s.id = ? AND v.deleted_at IS NOT NULL ORDER BY v.id`, ws, song)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []GoneVersion{}
+	for rows.Next() {
+		var g GoneVersion
+		if err := rows.Scan(&g.ID, &g.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
 }
 
 // ---------- tags and links ----------
@@ -430,6 +498,35 @@ func clearTags(ctx context.Context, tx *sql.Tx, song, row int64) error {
 	}, nil)
 }
 
+// goneTags is clearTags for a deleted version: a set item pinned to it keeps
+// the pin as gone (id and name) and a conversation keeps its version_id, so
+// neither loses what it was about; every other link loses the tag.
+func goneTags(ctx context.Context, tx *sql.Tx, song, row int64, name string) error {
+	for _, t := range tagTables {
+		if t.table == "conversations" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE `+t.table+` SET version_id = NULL WHERE `+t.col+` = ? AND version_id = ?`+t.where, song, row); err != nil {
+			return err
+		}
+	}
+	drop := func(o map[string]any, songKey, verKey string) bool {
+		if num(o[songKey]) == song && num(o[verKey]) == row {
+			delete(o, verKey)
+			return true
+		}
+		return false
+	}
+	mark := func(o map[string]any, songKey, verKey string) bool {
+		if !drop(o, songKey, verKey) {
+			return false
+		}
+		o["gone"] = map[string]any{"id": row, "name": name}
+		return true
+	}
+	return rewriteJSONLinksSets(ctx, tx, song, drop, mark, nil)
+}
+
 func num(v any) int64 {
 	switch x := v.(type) {
 	case json.Number:
@@ -452,6 +549,11 @@ type jsonTouched struct {
 // items. f answers whether it changed the object. Changed rows get rev + 1
 // so nobody saves over them unknowingly.
 func rewriteJSONLinks(ctx context.Context, tx *sql.Tx, song int64, f func(o map[string]any, songKey, verKey string) bool, touched *jsonTouched) error {
+	return rewriteJSONLinksSets(ctx, tx, song, f, f, touched)
+}
+
+// rewriteJSONLinksSets is rewriteJSONLinks with its own f for setlist items (fSet).
+func rewriteJSONLinksSets(ctx context.Context, tx *sql.Tx, song int64, f, fSet func(o map[string]any, songKey, verKey string) bool, touched *jsonTouched) error {
 	if touched == nil {
 		touched = &jsonTouched{}
 	}
@@ -552,7 +654,7 @@ func rewriteJSONLinks(ctx context.Context, tx *sql.Tx, song int64, f func(o map[
 		items, _ := body["items"].([]any)
 		n := 0
 		for _, it := range items {
-			if o, ok := it.(map[string]any); ok && f(o, "song", "version") {
+			if o, ok := it.(map[string]any); ok && fSet(o, "song", "version") {
 				n++
 			}
 		}

@@ -48,7 +48,7 @@ import { eventName } from './firstday.ts';
 import { addDays } from './weekpure.ts';
 
 /** join: runs on from the song before it (one medley slot, E88); medley: that medley's name, on its first song. */
-interface Item { bpm?:number; song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string; join?: boolean; medley?: string }
+interface Item { bpm?:number; song?: number; version?: number; gone?: { id: number; name: string }; break?: boolean; transpose?: number; capo?: number; note?: string; join?: boolean; medley?: string }
 /** targets: minutes per set of the evening (sets split by breaks), 0 or missing = 45 (E89). */
 interface SetDoc { timing?: Record<number, {tempo?: string; duration?: string}>; id: number; name: string; rev: number; date: string; place: string; items: Item[]; targets?: number[]; updated_at: number;
   /** The appointments this set belongs to (S52, derived on read; never sent back). */
@@ -213,7 +213,8 @@ async function loadDocs(ids: number[]) {
   const ticket = opening, who = owner();
   const current = () => opening === ticket && owner() === who;
   // An old pin is still readable when only one live arrangement remains.
-  const pinned = new Set(cur?.items.filter(it => it.version).map(it => it.song));
+  // A deleted pin (W69) also needs the names, to pick again.
+  const pinned = new Set(cur?.items.filter(it => it.version || it.gone).map(it => it.song));
   const multi = [...new Set(ids)].filter(id => (pinned.has(id) || (songOf(id)?.versions ?? 0) > 1) && !vers.has(id));
   await batch(multi, async id => {
     const r = await api<{ versions: VerName[] }>('GET', `/api/songs/${id}/versions`, undefined, true);
@@ -524,11 +525,16 @@ function rowHtml(it: Item, i: number, n: number, event: number, p?: M.Place) {
   if (it.version && !options.some(v => v.id === it.version)) {
     options.push({ id: it.version, name: msg('setlist.version') + ' ' + it.version, band: false });
   }
-  const ver = vs.length > 1 || it.version ? `<label class="cp ver" data-tip="${esc(msg('setlist.verHint'))}">${msg('setlist.version')} <select data-a="ver"><option value="">${msg('setlist.bandVersion')}${(n => n ? ` (${esc(n)})` : '')(vs.find(v => v.band)?.name)}</option>${options.map(v => `<option value="${v.id}"${it.version === v.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
+  // A deleted pin (W69) stays named and selected until someone picks again.
+  const gone = !it.version && it.gone ? it.gone : undefined;
+  const goneOpt = gone ? `<option value="gone" disabled selected>${esc(msg('verGone.option', { name: gone.name }))}</option>` : '';
+  const ver = vs.length > 1 || it.version || gone ? `<label class="cp ver" data-tip="${esc(msg('setlist.verHint'))}">${msg('setlist.version')} <select data-a="ver">${goneOpt}<option value="">${msg('setlist.bandVersion')}${(n => n ? ` (${esc(n)})` : '')(vs.find(v => v.band)?.name)}</option>${options.map(v => `<option value="${v.id}"${it.version === v.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
+  // A tap on it opens the row at its version choice (the row's own toggle stays the keyboard way).
+  const goneTag = gone ? `<span class="vertag gone" data-a="pickver" data-tip="${esc(msg('verGone.pick'))}">${icon('warn')}${esc(msg('verGone.tag', { name: gone.name }))}</span>` : '';
   const status = s ? `<i class="dot st-${s.status}" aria-hidden="true"></i><span class="vh">${esc(statusLabel(s.status))}</span>` : '';
   const medCls = med ? ` med${p!.pos === p!.size - 1 ? ' med-end' : ''}` : '';
   return `<li class="${open ? 'open' : ''}${medCls}" draggable="true" data-i="${i}"${med ? ` data-med="${p!.start}"` : ''}>${handle}<span class="n">${med ? '' : n}</span>
-    <span class="tw"><span class="tl"><a class="t" href="${esc(setSongPath(it.song!, it.version, cur?.id, event))}" data-tip="${esc(msg('setlist.openSong'))}">${status}<b>${esc(s?.title || msg('setlist.gone'))}</b></a>${learnFaces(it.song)}</span><span class="small lsub">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? msg('setlist.version'))}</span>` : ''}${noteLine ? (s?.artist || it.version ? ' · ' : '') + noteLine : ''}</span></span>
+    <span class="tw"><span class="tl"><a class="t" href="${esc(setSongPath(it.song!, it.version, cur?.id, event, gone?.id))}" data-tip="${esc(msg('setlist.openSong'))}">${status}<b>${esc(s?.title || msg('setlist.gone'))}</b></a>${learnFaces(it.song)}</span><span class="small lsub${gone ? ' lgone' : ''}">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? msg('setlist.version'))}</span>` : goneTag ? (s?.artist ? ' · ' : '') + goneTag : ''}${noteLine ? (s?.artist || it.version || gone ? ' · ' : '') + noteLine : ''}</span></span>
     <span class="lmeta"><span class="ktr" data-tip="${esc(msg('setlist.stepHint'))}"><button type="button" data-a="dn" aria-label="${msg('setlist.stepDown')}: ${esc(s?.title || msg('setlist.song'))}">−½</button><button type="button" data-a="up" aria-label="${msg('setlist.stepUp')}: ${esc(s?.title || msg('setlist.song'))}">+½</button></span><button type="button" class="key slotKey" data-a="keyopen" aria-controls="lEd${i}" data-tip="${esc(msg('setlist.keyHint'))}">${keyFor(it) || '<span class="small">–</span>'}${it.capo ? ` <span class="small">capo ${it.capo}</span>` : ''}</button>${tempoButton(it)}<span class="dur" data-tip="${esc(msg('setlist.duration'))}">${sec ? clock(sec) : '–:–'}</span></span>${toggle}
     <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>
       <span class="tr" data-tip="${esc(msg('setlist.transpose'))}"><button data-a="dn" aria-label="${esc(msg('setlist.stepDown'))}">−½</button><b data-tip="${tr ? msg(tr > 0 ? 'setlist.higher' : 'setlist.lowerBy', {steps:tn('setlist.steps',Math.abs(tr))}) : msg('setlist.orig')}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="${esc(msg('setlist.stepUp'))}">+½</button></span>
@@ -827,7 +833,7 @@ function stageEntries(c: SetDoc, from: number, docs: Map<number, SongDoc>, views
     prev = at;
     const head = M.places(c.items)[at];
     return [{ kind: 'song', id: it.song, version:it.version,rev:d.rev, bpm:it.bpm,occurrence:`${c.id}:${c.rev}:${at}`, title: title(it.song!) || msg('songs.untitled'), body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!),
-      ...(join ? { join: true } : {}), ...(head.size > 1 && head.pos === 0 && M.nameOf(c.items, head) ? { medley: M.nameOf(c.items, head) } : {}) }];
+      ...(!it.version && it.gone ? { gone: it.gone.name } : {}), ...(join ? { join: true } : {}), ...(head.size > 1 && head.pos === 0 && M.nameOf(c.items, head) ? { medley: M.nameOf(c.items, head) } : {}) }];
   });
 }
 
@@ -1061,7 +1067,7 @@ function bind() {
     if (cur && t.dataset.a === 'ver') {
       const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, v = +t.value, it = cur.items[i];
       const name = vers.get(it.song!)?.find(x => x.id === v)?.name;
-      bandEdit(msg('setlist.gigChange',{title:titleOf(it), change:v ? `${msg('setlist.version')} ${name}` : msg('setlist.versionGig')}), c => { const x = c.items[i]; if (v) x.version = v; else delete x.version });
+      bandEdit(msg('setlist.gigChange',{title:titleOf(it), change:v ? `${msg('setlist.version')} ${name}` : msg('setlist.versionGig')}), c => { const x = c.items[i]; if (v) x.version = v; else delete x.version; delete x.gone });
       void loadDocs(itemDocs(cur.items)).then(drawMain);
     }
     if (cur && t.dataset.a === 'capo') {
@@ -1132,6 +1138,8 @@ function bind() {
     const li = b.closest<HTMLElement>('[data-i]'), i = li ? +li.dataset.i! : -1, it = c.items[i];
     switch (b.dataset.a) {
       case 'expand': if (li) toggleRow(li); break;
+      // A deleted pin (W69): open the row at its version choice.
+      case 'pickver': if (li) { if (!openRows.has(i)) toggleRow(li); li.querySelector<HTMLElement>('.led select[data-a=ver]')?.focus() } break;
       // The key in the read row opens the row's controls with the half-tone step focused (U62).
       case 'keyopen': if (li) { if (!openRows.has(i)) toggleRow(li); li.querySelector<HTMLElement>('.led [data-a=up]')?.focus() } break;
       case 'grab': break;
@@ -1319,7 +1327,7 @@ function bind() {
     const p = M.places(c.items)[i], first = p.start === 0, last = p.end === n;
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: msg('setlist.playHere'), icon: 'play', run: () => act(i, 'play') },
-      { label: msg('context.song'), icon: 'open', run: () => { nav(setSongPath(it.song!, it.version, c.id, setEvent())) } },
+      { label: msg('context.song'), icon: 'open', run: () => { nav(setSongPath(it.song!, it.version, c.id, setEvent(), it.gone?.id)) } },
       ...(bandReadonly() ? [] : [
       ...(may('beheer') ? [{ label: msg('context.assign'), icon: 'people', hint: learnOwners[it.song!]?.length ? msg('setlist.current', {names: learnOwners[it.song!].join(', ')}) : undefined,
         run: () => void assignSong(it.song!, titleOf(it)).then(async () => { await loadLearnOwners(); drawMain() }) }] : []),
@@ -1361,7 +1369,7 @@ export async function showSets(id: number | null, following?:()=>boolean) {
   openRows.clear();
   if (id !== (cur?.id ?? null) || !cur) await openSet(id, false);
   else {
-    // Deleting a version clears its saved pins, including while we were on the sheet.
+    // Deleting a version marks its saved pins gone (W69), including while we were on the sheet.
     const latest = sets.find(s => s.id === id);
     if (!dirty && !saving && !trial && latest && latest.rev > cur.rev) cur = latest;
     await loadDocs(itemDocs(cur.items)); drawList(); drawMain();

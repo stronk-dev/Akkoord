@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-24-verwijderde-versie-blijft-zichtbaar",
+    "date": "2026-12-24",
+    "title": "Een verwijderde versie verdwijnt niet stil uit je set",
+    "items": [
+      "Verwijder je een versie die nog op een set staat, dan vraagt Akkoord eerst welke set hem speelt. Onder Oude versies blijft de set gewoon werken.",
+      "Verwijder je hem toch, dan staat bij dat liedje in de set, op de afspraak en op het podium dat de versie weg is. De set speelt dan de bandversie tot iemand een andere kiest. Tik op de melding in de set om een andere versie te kiezen.",
+      "Een onderwerp in Overleg over een verwijderde versie houdt de naam van die versie.",
+      "Op de pagina van een onderwerp staat nu ook over welke versie het gaat.",
+      "Open je een liedje vanuit een set die een versie vastzette, dan staat er geen balk meer boven het blad die je naar de bandversie stuurt."
+    ]
+  },
+  {
     "id": "2026-12-24-youtube-groter",
     "date": "2026-12-24",
     "title": "YouTube-video groot genoeg voor zijn eigen knoppen",
