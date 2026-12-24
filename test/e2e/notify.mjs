@@ -326,6 +326,7 @@ try {
     VALUES(${ws},date('now','-1 day'),'avond','session',${joris},1,'published','private','[{"start":0,"end":60,"id":"a"},{"start":60,"end":120,"id":"b"}]','Avond') RETURNING id`);
   const takes = ['a', 'b'].map(c => sql(`INSERT INTO recordings(workspace_id,day,part,kind,uploaded_by,size,received,state,visibility,chapters_json,source_id,source_chapter,source_rev,name)
     VALUES(${ws},date('now','-1 day'),'avond','session',${joris},1,1,'published','private',${chap(c)},${src},'${c}',1,'Take ${c}') RETURNING id`));
+  await J.go('/liedjes'); // /privacy runs no script and allows no fetch
   for (const t of takes) check((await call(J, 'POST', `/api/recordings/${t}/share`, { band: true })).status === 200, 'Joris shares take ' + t);
   const tn = await L.until(`const ns=(await (await fetch('/api/notices')).json()).filter(n=>n.kind==='take');return ns.length?ns:false`, 15000);
   check(tn && tn.length === 1 && tn[0].recording === +takes[1] && tn[0].count === 2 && tn[0].by === 'Joris' && !tn[0].alert && tn[0].path === '/opnames/' + takes[1],
