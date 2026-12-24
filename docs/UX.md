@@ -2627,13 +2627,13 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   `track:t{id}` / `track:g{group}`). Without a pick the **Origineel** starts,
   else the first link, else the first track. The sheet follows the track's
   clock like any source.
-- **Takes beside the sheet** (G25 B3). The song head has *Takes n* beside
-  *Luisteren* for a band song with takes: it opens the dock on the song's
-  takes, newest first, each with how many remarks it has (only those the
-  member may read). Picking one loads it in the dock with its lane and the
+- **Takes beside the sheet** (G25 B3). The play-along dock has *Takes ▾*
+  beside its source chip for a song with takes: it opens the picker on the
+  song's takes, newest first, each with how many remarks it has (only those
+  the member may read). Picking one loads it in the dock with its lane and the
   composer under the waveform, the same as on the take page (a click is a
   moment, a drag or Van/Tot a stretch, a tap on a stretch repeats it), so a
-  remark is two taps from the song. *Naar de take* opens the take page for
+  remark is two taps while playing along. *Naar de take* opens the take page for
   rating, A/B, Knip and the whole list. In Opnames a take row opens the take;
   its play button only plays, and the row shows its remarks too.
 - **Practising.** *A guitarist at home, instrument on the lap, phone on the

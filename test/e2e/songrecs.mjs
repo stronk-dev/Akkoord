@@ -289,7 +289,7 @@ try {
       if (w === 1440 && theme === 'light') {
         // The play button only plays: the page stays.
         await B.click(`${rowSel} [data-rp]`);
-        check(await B.until(`return !recAudio.paused && location.pathname.startsWith('/opnames') && !/^\\/opnames\\/\\d+/.test(${strip})`, 8000), 'W25: the row\'s play button plays and stays in the list', await B.ev(`return ${strip}`));
+        check(await B.until(`return !recAudio.paused && ${strip}.startsWith('/opnames') && !/^\\/opnames\\/\\d+/.test(${strip})`, 8000), 'W25: the row\'s play button plays and stays in the list', await B.ev(`return ${strip}`));
         await B.ev(`recAudio.pause()`);
       }
       // A tap on the row (its length, away from links and buttons) opens the take, not playing yet, its composer there.
@@ -297,15 +297,19 @@ try {
       check(await B.until(`return ${strip}==='/opnames/${takes[1]}' && !!document.querySelector('#vRec .rcfs > form.rcbar textarea[placeholder^="Opmerking bij"]')`, 8000),
         `W25 ${w} ${theme}: the row opens the take with its composer`, await B.ev(`return ${strip}`));
     }
-    // From the song: Takes n beside Luisteren, then the take; it loads in the dock with its lane and composer.
-    for (const [w, theme] of [[1440, 'light'], [390, 'dark'], [1440, 'dark'], [390, 'light']]) {
+    // Playing along on the song page: Takes ▾ beside the dock's source chip, then the take; it loads in the dock
+    // with its lane and composer, beside the sheet.
+    const runs = [[1440, 'light'], [390, 'dark'], [1440, 'dark'], [390, 'light']];
+    for (const [w, theme] of runs) {
       await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await B.size(w, w === 390 ? 844 : 900);
       await B.go('/liedjes/' + song);
-      check(await B.until(`return document.querySelector('#sLinks [data-play] + [data-takes-dock]')?.textContent.trim()==='Takes'`, 8000),
-        `W25 ${w}: the song head has Takes beside Luisteren`, await B.ev(`return document.querySelector('#sLinks')?.textContent`));
-      await B.click('#sLinks [data-takes-dock]');
-      check(await B.until(`const rows=[...document.querySelectorAll('#dkTake .dk-take')];return rows.length===3&&rows[1].dataset.src.startsWith('take:${takes[1]}:')&&rows[1].textContent.includes('2 opmerkingen')&&!rows[0].querySelector('.dk-takecm')`, 8000),
+      await B.until(`return !!document.querySelector('#sLinks [data-play]')`, 8000);
+      await B.click('#sLinks [data-play]');
+      check(await B.until(`return !!document.querySelector('#recNow.np-along #dkTakes:not([hidden])')`, 8000),
+        `W25 ${w}: Takes beside the dock's source chip`, await B.ev(`return document.querySelector('#recNow .np-h')?.textContent`));
+      await B.click('#dkTakes');
+      check(await B.until(`const rows=[...document.querySelectorAll('#dkSrc:not([hidden]) #dkTake .dk-take')];return rows.length===3&&rows[1].dataset.src.startsWith('take:${takes[1]}:')&&rows[1].textContent.includes('2 opmerkingen')&&!rows[0].querySelector('.dk-takecm')`, 8000),
         `W25 ${w} ${theme}: the dock lists the takes newest first with their remarks`,
         await B.ev(`return [...document.querySelectorAll('#dkTake .dk-take')].map(b=>b.dataset.src+' '+b.textContent)`));
       await shot(B, `w25-dock-takes-${w}-${theme}`);
@@ -314,7 +318,7 @@ try {
         `W25 ${w} ${theme}: the take loads in the dock with its two remarks on the lane, the composer and Naar de take`,
         await B.ev(`return document.querySelector('#dkLanes')?.outerHTML.slice(0,400)`));
       await shot(B, `w25-dock-lane-${w}-${theme}`);
-      if (w === 390 && theme === 'dark') {
+      if (w === 390 && theme === 'light') {
         // Writing in the dock posts on the take at the recording's moment; the page and the sheet stay.
         await B.ev(`const ta=document.querySelector('#dkLanes .rcbar textarea');ta.focus();ta.value='vanuit het blad';ta.dispatchEvent(new Event('input',{bubbles:true}))`);
         await B.click('#dkLanes .rcbar [type=submit]');
@@ -331,7 +335,7 @@ try {
     await A.go('/opnames');
     await A.until(`return !!document.querySelector('.view.active .rs-row[data-song="${song}"]')`, 8000);
     await A.click(`.view.active .rs-row[data-song="${song}"]`);
-    check(await A.until(`const r=document.querySelector('#rSongPane li.sr-t[data-k^="${ownRec}:"]');return !!r&&!r.querySelector('.sr-cmn')&&document.querySelector(${JSON.stringify(rowSel + ' .sr-cmn')})?.textContent.trim()==='2 opmerkingen'`, 8000), 'W25: the uploader\'s round row claims no remarks; the take row has its two');
+    check(await A.until(`const r=document.querySelector('#rSongPane li.sr-t[data-k^="${ownRec}:"]');return !!r&&!r.querySelector('.sr-cmn')&&document.querySelector(${JSON.stringify(rowSel + ' .sr-cmn')})?.textContent.trim()==='3 opmerkingen'`, 8000), 'W25: the uploader\'s round row claims no remarks; the take row has its three (one written in the dock)');
   }
   // The other theme: the panel uses the theme's colours.
   await A.size(1440, 900);

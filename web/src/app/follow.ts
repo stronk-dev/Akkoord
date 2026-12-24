@@ -655,12 +655,9 @@ export function localSources(){
   showSources(true);
   $('dkSources').focus({preventScroll:true});
 }
-/** Takes on the song page (G25 B3): the dock opens on the song's takes, without starting anything. */
+/** Takes ▾ in the dock (G25 B3): the picker opens on the song's takes, the first focused; a take is the second tap. */
 let focusTakes = false;
-export function openTakes() {
-  if (!shownSource()?.song) return;
-  if (detached()) closeDock();
-  if (!dock) openDock({ pickOnly: true }); else expand();
+function openTakes() {
   showSources(true);
   focusTakes = true;
   drawSources();
@@ -782,6 +779,9 @@ function drawSources() {
     addLinkButton(links.length) +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="${uiAttribute('uiShell.eenOpnameVanDitApparaat')}">${icon('file')} ${uiText('uiShell.bestand')}</button>` +
     `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="${uiAttribute('uiShell.klikInHetTempoVan')}">${icon('metro')} ${uiText('uiShell.metronoom')}</button>`;
+  // Takes ▾ beside the source chip, for a member and a song with takes.
+  const tb = document.getElementById('dkTakes');
+  if (tb) { tb.hidden = !takes.length || !full(); tb.setAttribute('aria-expanded', String(!$('dkSrc').hidden && focusTakes)) }
   // Opened from Takes: the list in view and its first take focused, once the takes are here.
   const list = focusTakes ? $('dkSrc').querySelector<HTMLElement>('#dkTake') : null;
   if (list) { focusTakes = false; list.scrollIntoView({ block: 'nearest' }); list.querySelector<HTMLElement>('.dk-take')?.focus({ preventScroll: true }) }
@@ -1474,6 +1474,7 @@ export function openDock(o: { lesson?: Lesson; prepared?:boolean; pickOnly?:bool
     }
     switch (b.dataset.a) {
       case 'sources': showSources($('dkSrc').hidden); break;
+      case 'takes': openTakes(); break;
       case 'close': closeDock(); break;
       case 'align': alignSource(); break;
       case 'copyTiming': alignSource(true); break;
@@ -1718,7 +1719,7 @@ export function initFollow(h: FollowHooks) {
         (takes.some(t => t.recording === e.data.recording) || tracks.some(t => t.tracks.some(x => x.id === e.data.recording)))) recheck();
     } else if (/^\/api\/recordings\/(?:refs|judge|archive|takes|\d+(?:\/(?:share|helpers|track|publish|keep))?)$/.test(e.path ?? '')) recheck();
   });
-  $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-takes-dock]')) { openTakes(); return } if ((e.target as HTMLElement).closest('[data-play]')) {
+  $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) {
     // Only offer the initial link picker on a first visit. A saved take,
     // track or link still goes through openDock's availability checks.
     const s = shownSource();

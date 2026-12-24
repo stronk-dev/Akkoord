@@ -235,7 +235,8 @@ export function mountAlong(folded:boolean) {
   open=!folded;
   el.innerHTML=markup({
     song:true, title:uiText('uiOpnames.meespelen'), unit:'sectie',
-    context:`<button id="dkSources" data-a="sources" aria-controls="dkSrc" aria-expanded="true" data-tip="${uiAttribute('uiOpnames.geluidsbronKiezen')}"><span class="np-ctx"></span>${icon('down')}</button>`,
+    // G25 B3: Takes ▾ beside the source chip opens the picker on the song's takes (follow.ts shows it when there are any).
+    context:`<span class="dk-ctxrow"><button id="dkSources" data-a="sources" aria-controls="dkSrc" aria-expanded="true" data-tip="${uiAttribute('uiOpnames.geluidsbronKiezen')}"><span class="np-ctx"></span>${icon('down')}</button><button type="button" id="dkTakes" class="sm dk-takesbtn" data-a="takes" aria-controls="dkSrc" aria-expanded="false" data-tip="${uiAttribute('takeReach.chipTip')}" hidden>${icon('wave')} ${uiText('takeReach.chip')}${icon('down')}</button></span>`,
     overview:`<div class="np-source">
         <div id="dkSrc" class="dk-src" role="group" aria-label="${uiAttribute('uiOpnames.geluidsbron')}"></div>
         <input type="file" id="dkFile" accept="audio/*,video/*" hidden>
@@ -824,7 +825,12 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .np-along .dk-picks{display:flex;flex-wrap:wrap;gap:6px;min-width:0;width:100%;padding:8px;background:var(--card);border-radius:10px}
 .np-along .dk-picks button{flex:1 1 auto;white-space:normal;height:auto}
 .np-along #dkTakePart{min-width:0;max-width:100%;min-height:44px;padding:4px 8px;text-overflow:ellipsis}
-/* G25 B3: the song's takes, newest first, each a row with its remarks. */
+/* G25 B3: Takes ▾ beside the source chip; the song's takes, newest first, each a row with its remarks. */
+.dk-ctxrow{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;min-width:0}
+.dk-ctxrow>#dkSources{flex:0 1 auto}
+.dk-takesbtn{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 10px;border-radius:16px;flex:none}
+.dk-takesbtn .ic{width:15px;height:15px}.dk-takesbtn[aria-expanded=true] .ic:last-child{transform:rotate(180deg)}
+@media (max-width:700px){.dk-takesbtn{min-height:44px}}
 .dk-takes{display:grid;gap:2px;width:100%;min-width:0;max-height:min(40vh,260px);overflow-y:auto;padding:6px 8px;background:var(--card);border-radius:10px}
 .dk-takes>b{color:var(--mut);font-weight:600;padding:0 2px 2px}
 .dk-take{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px;width:100%;min-height:44px;height:auto;padding:6px 8px;text-align:left;white-space:normal;border:1px solid transparent;border-radius:8px;background:none;color:var(--ink)}
