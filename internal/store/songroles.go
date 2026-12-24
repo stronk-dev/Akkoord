@@ -41,6 +41,9 @@ type SongPart struct {
 	Players    []SongPlayer `json:"players"`
 	Source     string       `json:"source,omitempty"`
 	Review     bool         `json:"review,omitempty"`
+	// Follow (stored only): this scope keeps just its offers; the players
+	// are the inherited part's, so an offer never freezes the others (J12).
+	Follow bool `json:"follow,omitempty"`
 }
 type RoleMember struct {
 	ID     int64    `json:"id"`
@@ -91,9 +94,10 @@ type rolePlan struct {
 	snapshots        map[SongRoleTarget]roleSnapshot
 	day, slot        string
 	eventRev, setRev int64
-	// sub: for an evening, who plays instead of whom (the date's line-up,
-	// K47 step 3): inherited song decisions follow the date.
-	sub map[int64]int64
+	// sub: for an evening, per role who plays it instead of whom (the
+	// date's line-up, K47 step 3): inherited song decisions follow the date
+	// on that role only (J12: Ivo takes Sam's bass, not Sam's shaker).
+	sub map[string]map[int64]int64
 }
 type roleSong struct {
 	title, versionName string
@@ -140,7 +144,10 @@ func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, ws int64) error 
 		}
 		person := &p.members[len(p.members)-1]
 		person.Roles = append(person.Roles, role)
-		if !usual {
+		// A dep's usual role is what they can play, never a part before an
+		// agreement (J12): only a lid's usual roles make the standing parts,
+		// as in the automatic line-up (autoLineup).
+		if !usual || a.Tier != TierLid {
 			continue
 		}
 		var voice *bool
@@ -371,7 +378,11 @@ func (p *rolePlan) resolve(t SongRoleTarget) SongRoles {
 			}
 			part = p.current(part)
 			part.Source = scope.scope()
-			if i := indexPart(r.Parts, part.Key); i >= 0 {
+			i := indexPart(r.Parts, part.Key)
+			if part.Follow {
+				part = withOffers(r.Parts, i, part)
+			}
+			if i >= 0 {
 				r.Parts[i] = part
 			} else {
 				r.Parts = append(r.Parts, part)
@@ -380,6 +391,36 @@ func (p *rolePlan) resolve(t SongRoleTarget) SongRoles {
 	}
 	r.Base = hex.EncodeToString(hash.Sum(nil))
 	return r
+}
+
+// withOffers: a part that keeps only offers, on top of the inherited part
+// parts[i] (whatever the layers below say now: the date's swap, a later
+// song decision). An offer from who already plays it drops.
+func withOffers(parts []SongPart, i int, own SongPart) SongPart {
+	offers := own.Players
+	if i >= 0 {
+		key, source := own.Key, own.Source
+		own = parts[i]
+		own.Key, own.Source = key, source
+	} else {
+		own.Players = nil
+	}
+	players := slices.Clone(own.Players)
+	for _, a := range offers {
+		if !slices.ContainsFunc(players, func(x SongPlayer) bool { return x.ID == a.ID }) {
+			players = append(players, a)
+		}
+	}
+	own.Players, own.Follow = players, false
+	if own.Players == nil {
+		own.Players = []SongPlayer{}
+	}
+	if len(players) > 0 && own.State != "skip" {
+		own.State = "assigned"
+	} else if len(players) == 0 && own.State == "assigned" {
+		own.State = "open"
+	}
+	return own
 }
 
 func (p *rolePlan) history(ctx context.Context, tx *sql.Tx, ws int64, r *SongRoles) error {
@@ -489,6 +530,7 @@ func (p *rolePlan) prepare(m Member, r SongRoles, edit RoleEdit, dst *roleSnapsh
 		v.Key = key
 		v.Source = ""
 		v.Review = false
+		v.Follow = false
 		valid := func(s string, n int) bool {
 			return utf8.RuneCountInString(s) <= n && strings.IndexFunc(s, unicode.IsControl) < 0
 		}
@@ -528,6 +570,20 @@ func (p *rolePlan) prepare(m Member, r SongRoles, edit RoleEdit, dst *roleSnapsh
 				return ErrForbidden
 			}
 		}
+		// An offer (or its withdrawal) on an inherited part is no decision
+		// about the other players: keep only the offers (J12).
+		if effective >= 0 && (i < 0 || parts[i].Follow) {
+			if offers, ok := offersOnly(r.Parts[effective], v); ok {
+				if len(offers) == 0 {
+					if i >= 0 {
+						parts = slices.Delete(parts, i, i+1)
+					}
+					dst.parts, dst.key = parts, key
+					return nil
+				}
+				v.Players, v.State, v.Follow = offers, "assigned", true
+			}
+		}
 		if i >= 0 {
 			parts[i] = v
 		} else {
@@ -539,6 +595,34 @@ func (p *rolePlan) prepare(m Member, r SongRoles, edit RoleEdit, dst *roleSnapsh
 	}
 	dst.parts, dst.key = parts, key
 	return nil
+}
+
+// offersOnly: the edit v differs from the part old only in its offers.
+func offersOnly(old, v SongPart) ([]SongPlayer, bool) {
+	sameVoice := (old.OwnPart == nil) == (v.OwnPart == nil) && (old.OwnPart == nil || *old.OwnPart == *v.OwnPart)
+	if old.State == "skip" || v.State == "skip" || !sameVoice || old.Label != v.Label || old.Cue != v.Cue || old.Instrument != v.Instrument {
+		return nil, false
+	}
+	firm := func(players []SongPlayer) []int64 {
+		var ids []int64
+		for _, a := range players {
+			if !a.Offer {
+				ids = append(ids, a.ID)
+			}
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	if !slices.Equal(firm(old.Players), firm(v.Players)) {
+		return nil, false
+	}
+	offers := []SongPlayer{}
+	for _, a := range v.Players {
+		if a.Offer {
+			offers = append(offers, a)
+		}
+	}
+	return offers, true
 }
 
 func (p *rolePlan) change(ctx context.Context, tx *sql.Tx, m Member, r SongRoles, edit RoleEdit) error {
@@ -669,7 +753,7 @@ func (p *rolePlan) followDate(ctx context.Context, tx *sql.Tx, ws, ev int64) err
 	if err != nil || !own && !set {
 		return err // the automatic line-up: the parts stay everyone's usual roles
 	}
-	p.sub = map[int64]int64{}
+	p.sub = map[string]map[int64]int64{}
 	used := map[int]bool{}
 	for _, d := range date {
 		for j, b := range band {
@@ -678,7 +762,11 @@ func (p *rolePlan) followDate(ctx context.Context, tx *sql.Tx, ws, ev int64) err
 			}
 			used[j] = true
 			if b.Member != 0 && d.Member != 0 && b.Member != d.Member {
-				p.sub[b.Member] = d.Member
+				role := NormRole(d.Role)
+				if p.sub[role] == nil {
+					p.sub[role] = map[int64]int64{}
+				}
+				p.sub[role][b.Member] = d.Member
 			}
 			break
 		}
@@ -705,14 +793,31 @@ func (p *rolePlan) followDate(ctx context.Context, tx *sql.Tx, ws, ev int64) err
 	return nil
 }
 
-// followSub: an inherited part with the date's players.
+// followSub: an inherited part with the date's players on that part's role
+// (its line-up key, instrument or name); a part of another role keeps its
+// players.
 func (p *rolePlan) followSub(v SongPart) SongPart {
 	if len(p.sub) == 0 {
 		return v
 	}
+	var sub map[int64]int64
+	names := []string{v.Instrument, v.Label}
+	for _, prefix := range []string{"role:", "voice:"} {
+		if r, ok := strings.CutPrefix(v.Key, prefix); ok {
+			names = append([]string{r}, names...)
+		}
+	}
+	for _, n := range names {
+		if sub = p.sub[NormRole(n)]; sub != nil {
+			break
+		}
+	}
+	if sub == nil {
+		return v
+	}
 	players := make([]SongPlayer, 0, len(v.Players))
 	for _, a := range v.Players {
-		if to, ok := p.sub[a.ID]; ok {
+		if to, ok := sub[a.ID]; ok {
 			a.ID = to
 		}
 		if !slices.ContainsFunc(players, func(x SongPlayer) bool { return x.ID == a.ID }) {
