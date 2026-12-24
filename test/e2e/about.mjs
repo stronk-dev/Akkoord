@@ -95,6 +95,7 @@ try {
   check(await P.until(`return document.querySelector('#ovPromises h2')?.textContent.includes('Huisregels van de server')`), 'the server rules are distinct from band rules');
   check(await P.until(`return document.getElementById('ovPromises')?.textContent.includes('Geen AI-training')`), '/afspraken readable signed out: the promises');
   check(await P.ev(`return document.getElementById('ovPromises').textContent.includes('16 jaar en ouder')`), '/afspraken: Akkoord is for 16 and older (U12)');
+  check(await P.ev(`const t=document.getElementById('ovPromises').textContent;return t.includes('Vanaf 16 jaar.')&&t.includes('Leerlingen onder 16 krijgen nooit een account')&&t.includes('toestemming')`), '/afspraken: pupils under 16 get no account and send a take only with a parent\'s consent (S98)');
   check(await P.ev(`return document.getElementById('ovShutdown').textContent.includes('3 maanden')`), '/afspraken: Als het stopt (the default terms)');
   check(await P.ev(`return document.querySelector('#ovTabs a.on')?.dataset.tab`) === 'afspraken', '/afspraken: its tab is current');
 

@@ -142,7 +142,7 @@ function drawAfspraken(body: HTMLElement, a: About) {
         ${promise(uiText('uiLanding.geenTracking'), uiText('uiLanding.weVolgenNietWatJe'))}
         ${promise(uiText('uiLanding.geenAITraining'), uiText('uiLanding.weTrainenGeenAIOp'))}
         ${promise(uiText('uiLanding.tekstenZijnNooitOpenbaar'), uiText('uiLanding.alleenJeBandZietZe'))}
-        ${promise('Vanaf 16 jaar.', uiText('uiLanding.akkoordIsVoorMensenVan'))}
+        ${promise(uiText('landing.prAge') + '.', `${uiText('uiLanding.akkoordIsVoorMensenVan')} ${uiText('uiLanding.leerlingenOnder16KrijgenNooit')}`)}
         ${promise(uiText('uiLanding.jullieDataIsVanJullie'), uiText('uiLanding.elkLiedjeIsGewoonTekst'))}
       </ul></section>
     <section id="ovShutdown"><h2>${icon('archive')} ${uiText('uiLanding.alsHetStopt')}</h2>${textBlock(a.shutdown)}

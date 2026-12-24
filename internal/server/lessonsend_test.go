@@ -115,3 +115,29 @@ func TestLessonSendBundle(t *testing.T) {
 		t.Fatalf("the receipt carries script")
 	}
 }
+
+// The words around pupil takes (S98 P6): the privacy page names what is
+// kept, who hears it, how long, and that recording stays in the browser
+// until Versturen; the cookie page names the lesbrief's cookies; every
+// server shows them, because the feature exists everywhere.
+func TestLessonInboxPolicyWords(t *testing.T) {
+	ts, st := setupWith(t)
+	ws, _ := st.CreateWorkspace(t.Context(), "Bandklas")
+	joined(t, ts, st, ws, "Docentnaam")
+	out := newClient(t, ts.URL)
+	get := func(path string) string { _, b, _ := out.raw("GET", path, nil, nil); return string(b) }
+	privacy := get("/privacy")
+	for _, w := range []string{"Opnames van leerlingen via een lesbrief", "zonder account", "of die 16 of ouder is", "Alleen de docent die de lesbrief maakte",
+		"Weg na 4 maanden", "Toestemming intrekken", "de microfoon staat alleen aan tijdens het opnemen", "pas iets naar de server bij <em>Versturen</em>",
+		"Leerlingen onder 16 krijgen nooit een account"} {
+		if !strings.Contains(privacy, w) {
+			t.Fatalf("/privacy lacks %q", w)
+		}
+	}
+	cookies := get("/cookies")
+	for _, w := range []string{"(ak_lb)", "(ak_lbn)", "alleen voor die ene lesbrief", "Toestemming intrekken"} {
+		if !strings.Contains(cookies, w) {
+			t.Fatalf("/cookies lacks %q", w)
+		}
+	}
+}

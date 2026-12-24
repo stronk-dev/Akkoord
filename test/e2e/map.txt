@@ -556,6 +556,10 @@ internal/server/lesbrief.go     lesbrief lesinbox
 internal/store/lesbrief.go      lesbrief publicrelease lesinbox
 internal/server/lessoninbox.go  lesinbox lesbrief
 internal/store/lessoninbox.go   lesinbox
+# W61: the pupil's in-page recorder (S98 P4), its own bundle.
+web/src/lessonsend/main.ts      lesinbox
+web/src/lessonsend/pure.ts      lesinbox
+web/src/lessonsend/pure.test.ts NONE
 # W58: the teacher's side of pupil takes (S98 P5): the take page head, the comment bar's label, the bell, the admin count.
 web/src/app/recordings.ts       lesinbox
 web/src/app/reccomments.ts      lesinbox
