@@ -75,10 +75,10 @@ export function tokenize(line: string): Token[] {
 
 /** Reserved directions within written bars. A sung "stop" or "A hit"
  * outside a grid remains a lyric. Mirrored by internal/scat/classify.go. */
-export type RhythmMark = 'HIT' | 'STOP' | 'PUSH' | 'N.C.' | 'TACET' | 'FERMATE';
+export type RhythmMark = 'HIT' | 'STOP' | 'PUSH' | 'N.C.' | 'TACET' | 'FERMATE' | 'VAMP';
 export function rhythmMark(text: string): RhythmMark | undefined {
   const word = text.replace(/^\|+|\|+$/g, '');
-  if (/^(?:hit|stop|push|n\.c\.|tacet|fermate)$/i.test(word)) return word.toUpperCase() as RhythmMark;
+  if (/^(?:hit|stop|push|n\.c\.|tacet|fermate|vamp)$/i.test(word)) return word.toUpperCase() as RhythmMark;
 }
 export const hasRhythm = (line: string) => tokenize(line).some(t => rhythmMark(t.text));
 

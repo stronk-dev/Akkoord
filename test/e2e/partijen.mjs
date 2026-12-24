@@ -89,7 +89,8 @@ try {
   await denied(B,path,'a former helper');
 
   await click(A,'[data-pitch="'+id+'"]');
-  check(await A.until(`return pitchDialog.querySelector('[data-tm-part]')?.textContent.includes('Zonder mij')`),'the player sheet offers the personal minus-one preset first');
+  check(await A.until(`return pitchDialog.querySelector('[data-tm-part]')?.textContent.includes('Zonder mij')&&pitchDialog.querySelector('[data-tm-part="no-bass"]')?.textContent.includes('Zonder mij')`),'the player sheet offers the personal minus-one preset first: the bassist\'s own stem');
+  check(await A.ev(`return !pitchDialog.querySelector('[data-me-note]')`),'a stem of her own: nothing to explain');
   await click(A,'#pitchDialog [data-tm-part="no-drums"]');
   check(await A.until(`return decodeURIComponent(recAudio.src).includes('part:no-drums')&&pitchDialog.querySelector('[data-tm-part="no-drums"]').getAttribute('aria-pressed')==='true'`),'the sheet selects a playable part');
   await click(A,'#pitchDialog [data-tm-part="all"]');
@@ -163,9 +164,24 @@ try {
   check(await visitor.ev(`return !document.querySelector('[data-parts-open],a[href*="part:"]')`),'the song share has no parts controls or downloads');
   await denied(visitor,path,'a signed-out share visitor');
   await visitor.closeTab();
+  // W82: a sax player has no stem of his own (horns sit in Rest with guitar and keys):
+  // Zonder mij mutes nobody else and the dialog says so plainly.
+  await request(B,'PUT','/api/planner/roles',{roles:['saxofoon']});
   await B.go('/opnames/'+id);
   await click(B,'#rPlay');
   await click(B,'#rParts [data-parts-open]');
+  check(await B.until(`return document.querySelector('#parts [data-me-note=shared]')?.textContent.includes('geen eigen partij')`),'sax: the dialog says his instrument has no part of its own');
+  check(await B.ev(`return ![...document.querySelectorAll('#parts [data-preset]')].some(b=>b.textContent.includes('(jij)'))`),'sax: no preset is marked as his');
+  const dark = on => B.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:on?'dark':'light'}]});
+  for (const w of [390,1440]) { await B.size(w,w===390?844:900); await fit(B,w); await shot(B,'w82-sax-'+w); await dark(true); await shot(B,'w82-sax-'+w+'-dark'); await dark(false); }
+  await B.size(1440,900);
+  // A backing singer: Zonder zang is his, and it says that lead and backing vocals are one part.
+  await request(B,'PUT','/api/planner/roles',{roles:['tweede stem']});
+  await B.go('/opnames/'+id);
+  await click(B,'#rPlay');
+  await click(B,'#rParts [data-parts-open]');
+  check(await B.until(`return document.querySelector('#parts [data-preset=no-vocals]')?.textContent.includes('(jij)')&&document.querySelector('#parts [data-me-note=vocals]')?.textContent.includes('één partij')`),'backing vocals: Zonder zang is his, with the plain note that all singing goes');
+  await shot(B,'w82-zang-1440');
   await use(B,'mix');
   await audience(false);
   check(await B.until(`return !document.querySelector('#parts[open], audio.rp-stem')`), 'withdrawal closes the mixer');

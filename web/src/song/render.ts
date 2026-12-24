@@ -16,6 +16,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 const direction: Record<RhythmMark, string> = {
   HIT: 'Samen aanslaan', STOP: 'Samen stoppen', PUSH: 'Net vóór de tel inzetten',
   'N.C.': 'Geen akkoord', TACET: 'Niet spelen', FERMATE: 'Aanhouden tot het teken',
+  VAMP: 'Herhalen tot de cue',
 };
 function markHtml(text: string, tok: number) {
   const cue = rhythmMark(text);

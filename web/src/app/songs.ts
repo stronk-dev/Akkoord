@@ -350,7 +350,7 @@ const bandKind = () => cur?.kind === 'band' && !!app.me;
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
 import { initSongRoles, songRoles, showMyParts, onSongParts, songPartsReady, type SongPart } from './songroles.ts';
-import { setSongParts, playing, sheetGrips, laneChoices, asPerson, personSettings, type PrintPerson } from './core.ts';
+import { setSongParts, playing, sheetGrips, sheetGripPlace, laneChoices, asPerson, personSettings, type PrintPerson } from './core.ts';
 import { lineSel } from './searchlabel.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
 let openParts: readonly SongPart[] | null = null;
@@ -511,7 +511,7 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const c = capoOf(base), sounding = settings.capoView === 'sounding' && g > 0;
   const semis = sounding ? t + c : t + c - g;
   const { mine, names } = laneChoices();
-  const place = sheetGrips() ? settings.grips : 'off', part = partLine(); // an instrument without grips (zang, sax) shows none
+  const place = sheetGripPlace(), part = partLine(); // none for zang, sax, drums; none for bas unless chosen (P59 B5)
   const reading = sheetReading(settings.sheetReading, playing().inst, base.meta.key || '', t, c);
   if (reading) {
     const meta = { ...base.meta, key: reading.key, capo: '' };
@@ -1059,7 +1059,9 @@ function drawPaperRows(root: HTMLElement) {
 }
 function drawPaperRowsAs(root: HTMLElement, who: PrintPerson | null) {
   for (const b of root.querySelectorAll<HTMLElement>('[data-ps]')) {
-    const on = String(settings[b.dataset.ps as keyof typeof settings]) === b.dataset.v;
+    // Grepen shows what the sheet does: a bassist without an own choice reads Geen (P59 B5).
+    const now = b.dataset.ps === 'grips' && sheetGrips() ? sheetGripPlace() : settings[b.dataset.ps as keyof typeof settings];
+    const on = String(now) === b.dataset.v;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
     // With every tab hidden, Solonoten has nothing left to hide.
     if (b.dataset.ps === 'hideSolos') { (b as HTMLButtonElement).disabled = settings.hideTabs; b.title = settings.hideTabs ? uiText('uiLiedjes.alleTabsZijnAlVerborgen') : '' }

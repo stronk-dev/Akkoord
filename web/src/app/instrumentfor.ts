@@ -100,3 +100,14 @@ export function sheetParts(member: number, parts: readonly PartLite[] | null, pr
   const names = new Set((parts ?? []).flatMap(p => [p.label, p.instrument]).filter(Boolean));
   return { mine: [...own], names: [...new Set([...names, ...own])], fallback };
 }
+
+/** Where grip diagrams go on the sheet and Podium (P59 B5). An instrument
+ *  without grips (zang, sax, drums, toetsen) shows none. A place the member
+ *  chose in Blad → Scherm (explicit) always wins; without one a gitaar keeps
+ *  the default and bas (grips exist, but bassists rarely read them) shows none. */
+export type GripPlace = 'top' | 'sections' | 'off';
+export function gripPlace(inst: Inst | undefined, explicit: GripPlace | undefined, fallback: GripPlace): GripPlace {
+  if (inst && !inst.grip) return 'off';
+  if (explicit) return explicit;
+  return inst && !inst.chordal ? 'off' : fallback;
+}
