@@ -17,7 +17,8 @@ export async function songMenu(p) {
 const ON_PAGE={sources:'#sRecBtn',practice:'#sPractice',train:'#sTrain',learn:'#sLearnOf'};
 export async function songAction(p, action) {
   const own=ON_PAGE[action];
-  if (own && await p.ev(`return !!document.querySelector(${JSON.stringify(own)})?.checkVisibility()`)) { await p.click(own); return }
+  // Right after a page load the study row (W30) may not be drawn yet; ⋯ leaves out what the page shows, so wait for it a moment.
+  if (own && await p.until(`return !!document.querySelector(${JSON.stringify(own)})?.checkVisibility()`, own === '#sRecBtn' || own === '#sPractice' ? 3000 : 600)) { await p.click(own); return }
   await songMenu(p);
   const target = '.pop [role=menuitem][data-a="'+action+'"]';
   if (!await p.ev(`return !!document.querySelector(${JSON.stringify(target)})?.offsetWidth`))

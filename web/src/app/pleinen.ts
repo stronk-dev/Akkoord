@@ -269,7 +269,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
       <p class="small" id="plRustLink">${icon('bell')} ${uiText('uiOverleg.rustEnWeekoverzicht')} <a href="/ik/instellingen#plRustH">${t('rail.ik')} → ${t('menu.settings')} → ${t('set.gMeldingen')}</a>.</p>
     </div>`;
   main.querySelector('#plNew')?.addEventListener('click', () => newTopic(d));
-  const root = $('plAll');
+  const root = main.querySelector<HTMLElement>('#plAll')!; // main may already be off the page when a later view replaced it
   root.onclick = async e => {
     // The first-day block's *Stel een plein voor*: unfold the one proposal form, ready to type.
     if ((e.target as HTMLElement).closest('[data-first=propose]')) {

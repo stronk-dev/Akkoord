@@ -1355,7 +1355,7 @@ export const JOURNEYS = c => {
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[]} }),
     // W30 (A1 3C): R1 with a stand-in puts the song she has open on the stand-in's leerlijst; the chip says whose list it is on.
     J('leider-leerlijst-geven', 'leider', 'monthly', 'desk', "Put the open song on the stand-in's leerlijst", {
-      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, home:'Song → Leerlijst chip (lids) → Vera', act:true, fold:true,
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, prep:c.sheetShown, home:'Song → Leerlijst chip (lids) → Vera', act:true, fold:true,
       steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sLearnOf')], goal:{t:'Vera',sel:'[data-choice]'},
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sLearnOf')]} }),
     J('lid-song-click', 'lid', 'weekly', 'phone', 'Start the chart tempo while picking up an instrument', {
