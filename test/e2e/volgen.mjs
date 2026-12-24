@@ -144,6 +144,8 @@ try {
   check((await X.ev(req('GET', `/api/directory/${wolven}`))).j?.followed === false, 'he no longer follows');
 
   // ----- the release page: Volgen there too -----
+  // The bell redraws after Niet meer volgen: wait for its De Wolven row before the tap.
+  await X.until(`return [...document.querySelectorAll('.ntl li')].some(l=>/De Wolven/.test(l.textContent)&&l.querySelector('button[data-n]'))`, 8000);
   await X.ev(`[...document.querySelectorAll('.ntl li')].find(l=>/De Wolven/.test(l.textContent)).querySelector('button[data-n]').click()`);
   check(await X.until(`return document.getElementById('relTitle')?.textContent==='Avondrood'`, 8000), 'the notice opens the latest release');
   check(await X.until(`const b=document.querySelector('#relPage [data-volg=band]');return b&&b.getAttribute('aria-pressed')==='false'`), 'the release page offers Volgen');
