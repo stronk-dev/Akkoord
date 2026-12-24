@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-24-een-of-twee-panelen",
+    "date": "2026-12-24",
+    "title": "Eén of twee panelen, op een vaste breedte",
+    "items": [
+      "Op een tablet of in een smal venster (tot 1100 pixels breed) zie je Liedjes en Setlijsten als één paneel: eerst de lijst, dan het liedje of de set over de hele breedte. Pas vanaf 1100 pixels staan ze naast elkaar.",
+      "Een liedje heeft in die breedte zijn eigen kop, zoals op een telefoon: terug, de titel, de status en ⋯. De menubalk bovenaan blijft gewoon staan.",
+      "Podium toont de volledige knoppenbalk vanaf 1280 pixels; smaller krijg je de korte balk met Meer, zoals op een telefoon."
+    ]
+  },
+  {
     "id": "2026-12-24-overal-je-eigen-taal",
     "date": "2026-12-24",
     "title": "Minder Nederlands tussen andere talen",
