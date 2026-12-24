@@ -120,6 +120,7 @@ test('the private round has helpers who Meehelpen; Meekijken is live viewing onl
 test('what people report is Gemeld; Meldingen stays the bell', () => {
   assert.equal(nl['beheerRoute.reports'], 'Gemeld');
   assert.equal(nl['beheerRoute.notices'], 'Meldingen', 'the notification settings keep the bell word');
+  assert.doesNotMatch(src('beheer.ts'), /list\(\{title:uiText\('shell\.noticesLabel'\)/, "Beheer's reports list is headed Gemeld, not the bell's word");
   assert.equal(nl['modr.button'], 'Gemeld');
   assert.match(nl['modr.title'], /^Gemeld · \{plein\}$/);
   const bad = Object.entries(nl).filter(([k, v]) => k.startsWith('modr.') && /\bmelding(en)?\b/i.test(v)).map(([k, v]) => `${k}: ${v}`);

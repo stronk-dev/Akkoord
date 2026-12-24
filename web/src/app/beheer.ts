@@ -1365,7 +1365,7 @@ async function drawReports(body: HTMLElement) {
   const r = await adm<Report[]>('GET','/api/admin/reports');
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = uiText('firstday.load'); return }
-  const ui=list({title:uiText('shell.noticesLabel'),placeholder:uiText('uiBeheer.naamBandOfCategorie'),category:'open',categories:{open:uiText('uiBeheer.open'),actioned:'Maatregel',dismissed:uiText('myCrew.declined'),all:uiText('songs.all')}});
+  const ui=list({title:uiText('beheerRoute.reports'),placeholder:uiText('uiBeheer.naamBandOfCategorie'),category:'open',categories:{open:uiText('uiBeheer.open'),actioned:'Maatregel',dismissed:uiText('myCrew.declined'),all:uiText('songs.all')}});
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   // A notice for one report opens that report (S86): first, marked.
   const item = positive(route().params.get('item'));

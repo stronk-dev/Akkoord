@@ -58,6 +58,8 @@ try {
     await A.go('/beheer?tab=moderatie');
     const subs = await A.until(`const n=document.querySelector('.admsubs');return n&&[...n.querySelectorAll('a')].map(a=>a.textContent.trim())`, 8000);
     check(subs && subs[0] === 'Gemeld', `${w}: Beheer → Moderatie starts with Gemeld`, subs);
+    const head = await A.until(`return document.querySelector('.admfilters h3')?.firstChild?.textContent.trim()`, 8000);
+    check(head === 'Gemeld', `${w}: the reports list is headed Gemeld, not the bell's Meldingen`, head);
     await shoot(A, `gemeld-${w}`);
     // Beheer → Inrichten: the separated parts are Partijen.
     await A.go('/beheer?tab=inrichten&view=partijen');
