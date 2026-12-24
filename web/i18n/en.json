@@ -17710,5 +17710,14 @@
   "verGone.more": "and {n} more",
   "verGone.askOk": "Delete anyway",
   "verGone.askKeep": "Keep it",
-  "verSet.line": "Version {name}, as the set plays it"
+  "verSet.line": "Version {name}, as the set plays it",
+  "sounds.own": "Your sound, only you see this",
+  "sounds.add": "+ Your sound",
+  "sounds.title": "Your sound for ‘{word}’",
+  "sounds.note": "The number or name of the sound on your own keyboard. Only you see it, next to the band's word in this song. It never goes into the song text.",
+  "sounds.field": "Sound on your keyboard",
+  "sounds.save": "Save",
+  "sounds.saved": "Your sound is saved. Only you see it.",
+  "sounds.cleared": "Your sound is removed.",
+  "sounds.failed": "Not saved. Use at most 40 characters."
 }

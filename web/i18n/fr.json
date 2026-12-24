@@ -17935,5 +17935,14 @@
   "verGone.more": "et {n} de plus",
   "verGone.askOk": "Supprimer quand même",
   "verGone.askKeep": "Garder",
-  "verSet.line": "Version {name}, telle que la setlist la joue"
+  "verSet.line": "Version {name}, telle que la setlist la joue",
+  "sounds.own": "Ton son, toi seul le vois",
+  "sounds.add": "+ Ton son",
+  "sounds.title": "Ton son pour « {word} »",
+  "sounds.note": "Le numéro ou le nom du son sur ton propre clavier. Toi seul le vois, à côté du mot du groupe dans ce morceau. Il n'entre jamais dans le texte du morceau.",
+  "sounds.field": "Son sur ton clavier",
+  "sounds.save": "Enregistrer",
+  "sounds.saved": "Ton son est enregistré. Toi seul le vois.",
+  "sounds.cleared": "Ton son est retiré.",
+  "sounds.failed": "Pas enregistré. 40 caractères au maximum."
 }
