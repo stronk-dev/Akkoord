@@ -607,7 +607,7 @@ try {
   check((await call(V, 'POST', '/api/b/de-wolven/problems', { note: 'De speler stopt' })).status === 200, 'setup: a problem report');
   await K.go('/');
   await K.go('/b/koperkapel/'); await ready(K);
-  check(await K.until(`const r=document.querySelector('.troles [data-role=admin]');return r&&r.textContent.includes('1 probleem')&&r.getAttribute('href')==='/beheer'`, 9000), 'admin: one Beheer line', await K.ev(`return document.querySelector('.troles')?.textContent`));
+  check(await K.until(`const r=document.querySelector('.troles [data-role=admin]');return r&&r.textContent.includes('1 probleem')&&r.getAttribute('href').startsWith('/beheer?tab=bewaken&view=problemen')`, 9000), 'admin: one Beheer line, opening the waiting report (S86)', await K.ev(`return document.querySelector('.troles')?.textContent`));
   cli('mediator', '-account', acct('Vera'));
   sql(`INSERT INTO evening_requests(status_hash,kind,day,start,end_time,name,phone,created_at,expires_at) VALUES (randomblob(32),'feest','${DAY(40)}','20:00','23:00','Olga','0600000000',strftime('%s','now'),strftime('%s','now')+86400*60)`);
   await V.go('/');

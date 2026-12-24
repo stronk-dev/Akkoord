@@ -528,7 +528,8 @@ try {
   await a.click('#recMini [data-m=qnext]');
   check(await b.until(row(3))&&await a.until(row(3)),'same take after a break marks its distinct occurrence');
   check(await a.until("return document.querySelector('#plAudio')?.readyState>=1 && plAudio.paused && plAudio.currentTime<.1"),'a manual advance prepares the repeated take paused at its own start');
-  check(await b.ev("return recAudio.paused && recMini.hidden && !document.getElementById('plAudio')"),'following a listening queue stays silent');
+  check(await b.ev("return recAudio.paused && recMini.hidden && !document.getElementById('plAudio')"),'following a listening queue stays silent',
+    await b.ev("return {paused:recAudio.paused,mini:recMini.hidden,offer:recMini.dataset.offer||'',text:recMini.textContent.trim().slice(0,80),pl:!!document.getElementById('plAudio')}"));
   if(shots)await b.shot(shots+'/listening-390.png');
   await a.click('#recMini [data-m=x]');
   check(await b.until("return !document.querySelector('#lItems [aria-current=step]')"),'closing the queue clears the cue');
