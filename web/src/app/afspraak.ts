@@ -688,6 +688,8 @@ ${BILL_CSS}
 #vAfspraak .afkomgo{display:inline-flex;align-items:center;gap:4px;color:var(--accent-text);font-weight:600;white-space:nowrap}
 #vAfspraak .afset{margin:0;padding-inline-start:22px;columns:2 180px;column-gap:18px;font-size:14px}
 #vAfspraak .afset a{color:var(--ink);overflow-wrap:anywhere}
+#vAfspraak .afreserve{margin:6px 0 0}
+#vAfspraak .afreserve a{color:var(--ink);font-weight:600}
 #vAfspraak .afstudio{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 #vAfspraak .afstudio li{display:flex;align-items:center;gap:8px;min-height:40px;border-bottom:1px solid var(--line)}
 #vAfspraak .afstudio a{color:var(--ink);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}

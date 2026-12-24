@@ -757,7 +757,7 @@ function reserveHtml(c: SetDoc): string {
   if (!app.me || !c.id) return '';
   const rows = reserveRows(c), left = R.leftOut(reserveList, c, reserveSong), can = bandWritable(), last = lastDays();
   const onSet = new Set(c.items.flatMap(it => it.song ? [it.song] : []));
-  const sugg = can && last ? R.suggest(songs, new Set(reserveList.map(m => m.song)), onSet, last, today()) : [];
+  const sugg = can && last ? R.suggest(songs, new Set([...reserveList.map(m => m.song), ...rows.map(r => r.song)]), onSet, last, today()) : [];
   const list = rows.map(r => {
     const s = songOf(r.song)!;
     return `<li data-song="${r.song}"${r.only ? ' class="only"' : ''}><span class="tw"><a class="t" href="${esc(setSongPath(r.song, undefined, c.id, setEvent()))}"><i class="dot st-${s.status}" aria-hidden="true"></i><b>${esc(s.title || msg('songs.untitled'))}</b></a><span class="small lsub">${esc(reserveMeta(r, last))}</span></span>${can ? `<span class="lract"><button type="button" class="sm" data-r="toset" data-write data-tip="${esc(msg('reserve.toSetHint'))}">${icon('plus')} ${msg('reserve.toSet')}</button><button type="button" class="sm lrmore" data-r="more" data-write aria-haspopup="menu" aria-label="${esc(msg('reserve.more', { title: s.title || msg('songs.untitled') }))}">${icon('dots')}</button></span>` : ''}</li>`;
