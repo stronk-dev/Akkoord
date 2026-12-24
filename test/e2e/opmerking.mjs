@@ -286,9 +286,11 @@ try {
   await noor.ev(`document.querySelector('#textPane .edwrap .ak-rmn[data-remark="${ring.id}"]').click()`);
   const tp = await noor.until(`const p=document.getElementById('rmPop');if(!p||p.hidden)return;const r=p.getBoundingClientRect();
     const notes=[...document.querySelectorAll('#textPane .edwrap .ak-rmn')].map(n=>n.getBoundingClientRect()),ov=${overlaps};
-    return {text:p.textContent,covers:notes.filter(n=>ov({l:r.left,t:r.top,r:r.right,b:r.bottom},{l:n.left,t:n.top,r:n.right,b:n.bottom})).length,done:!!p.querySelector('[data-rp=done]'),reply:!!p.querySelector('form[data-rp-form=reply]')}`, 5000);
+    const sheet=[...document.querySelectorAll('#pages .ak-rmn,#pages .ak-rmk path')].map(n=>n.getBoundingClientRect()).filter(n=>n.width||n.height);
+    return {text:p.textContent,covers:notes.filter(n=>ov({l:r.left,t:r.top,r:r.right,b:r.bottom},{l:n.left,t:n.top,r:n.right,b:n.bottom})).length,sheet:sheet.filter(n=>ov({l:r.left,t:r.top,r:r.right,b:r.bottom},{l:n.left,t:n.top,r:n.right,b:n.bottom})).length,done:!!p.querySelector('[data-rp=done]'),reply:!!p.querySelector('form[data-rp-form=reply]')}`, 5000);
   check(!!tp && tp.text.includes('langer aanhouden') && tp.text.includes('‘Zout’') && tp.done && tp.reply, 'Tekst 1440: the written line opens the same popover (the remark, its place, Reageer, Klaar)', tp);
   check(tp?.covers === 0, 'Tekst 1440: the popover covers no written line', tp);
+  check(tp?.sheet === 0, 'Tekst 1440: the popover hides no mark on the render beside the text', tp);
   check(await noor.ev(`return document.getElementById('src').scrollTop`) === st0, 'Tekst 1440: opening it does not scroll the text');
   for (const dark of [false, true]) { await theme(noor, dark); await shot(noor, `tekst-popover-1440-${dark ? 'dark' : 'light'}`) }
   await theme(noor, false);

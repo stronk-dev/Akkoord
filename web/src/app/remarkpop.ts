@@ -144,11 +144,19 @@ function place(scroll = false) {
     // its line: the place that covers the fewest marks and written lines (none, where it can).
     pop.style.width = '320px';
     const W = 320, h = pop.offsetHeight, top = Math.min(at.top, m?.note?.top ?? at.top), bottom = Math.max(at.bottom, m?.note?.bottom ?? at.bottom);
-    const avoid = [...shown.root.querySelectorAll<Element>('.ak-rmn,.ak-rmk path,.ak-kt')].map(e => e.getBoundingClientRect()).filter(r => r.width || r.height);
-    const far = Math.max(m?.note?.right ?? at.right, ...avoid.filter(r => r.bottom > top - h && r.top < bottom + h).map(r => r.right));
+    const MARKS = '.ak-rmn,.ak-rmk path,.ak-kt';
+    const own = [...shown.root.querySelectorAll<Element>(MARKS)].map(e => e.getBoundingClientRect()).filter(r => r.width || r.height);
+    // From the text the render pane is beside it (W28): its marks, the same remarks, stay in view too.
+    const beside = isText(shown.root) && host?.box ? [...host.box.querySelectorAll<Element>(MARKS)].map(e => e.getBoundingClientRect()).filter(r => (r.width || r.height) && r.bottom > 0 && r.top < vh) : [];
+    const avoid = [...own, ...beside];
+    const far = Math.max(m?.note?.right ?? at.right, ...own.filter(r => r.bottom > top - h && r.top < bottom + h).map(r => r.right));
     const clampX = (x: number) => Math.max(8, Math.min(innerWidth - W - 8, x)), clampY = (y: number) => Math.max(8, Math.min(vh - h - 8, y));
+    // Beside the written lines, a little lower when that clears the marks there (at most a few lines down).
+    const lower = avoid.filter(r => r.right > far + 16 && r.left < far + 16 + W && r.bottom > top - 10 && r.bottom + 8 - top < 200)
+      .map(r => ({ x: far + 16, y: clampY(r.bottom + 8), fit: far + 16 + W <= innerWidth - 8 && r.bottom + 8 + h <= vh - 8 }));
     const cands = [
       { x: far + 16, y: clampY(top - 10), fit: far + 16 + W <= innerWidth - 8 },
+      ...lower,
       { x: at.left - W - 16, y: clampY(top - 10), fit: at.left - W - 16 >= 8 },
       { x: clampX(at.left), y: bottom + 8, fit: bottom + 8 + h <= vh - 8 },
       { x: clampX(at.left), y: top - h - 8, fit: top - h - 8 >= 8 },
