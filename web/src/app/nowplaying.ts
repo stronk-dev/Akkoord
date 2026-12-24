@@ -1,4 +1,5 @@
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { TAKEDOCK_CSS } from './takedock.ts';
 import { t as musicText } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 import { partsSlot } from './recparts.ts';
@@ -142,7 +143,7 @@ function audioOptions(line?: Line) {
  * changes can rebuild them. A song session keeps them mounted until close
  * because recreating a provider iframe would restart the performance. */
 type Panel = {
-  context:string; title:string; pills?:string; overview?:string; time:string;
+  context:string; title:string; pills?:string; overview?:string; lanes?:string; time:string;
   unit:string; options:string; extra?:string; song?:boolean; chapter?:boolean;
   recording?:P.PRec; line?:Line;
 };
@@ -159,6 +160,7 @@ function markup(p:Panel) {
     ${p.song?'<section id="dkReview" hidden></section>':''}
     ${p.overview||''}
     ${timelineBar(!!p.chapter,p.recording,p.line)}
+    ${p.lanes||''}
     <div class="np-time">${p.time}</div>
     ${transport(p.unit,P.isPlaying(),p.song ? 'along' : 'recording')}
     <div class="np-opts" ${p.song?'id="dkOpts"':''}>${p.options}</div>
@@ -249,6 +251,8 @@ export function mountAlong(folded:boolean) {
       <div id="dkNote" class="dk-note small" role="status" hidden></div>
       <div id="dkHint" class="small" hidden>${uiText('uiOpnames.dezeSpelerGeeftGeenPositie')}</div>
       <div id="dkNoFollow" class="small" hidden>${uiText('uiOpnames.spotifyLooptNietMee')}</div>`,
+    // G25 B3: a take picked under Takes shows its lane and composer right under the waveform (takedock.ts).
+    lanes:`<div id="dkLanes" class="dk-lanes" hidden></div>`,
     time:`<span id="dkTime" class="dk-time"></span><button class="sm dk-sec" id="dkSec" data-a="loop" aria-pressed="false" aria-keyshortcuts="R" disabled>${icon('repeat')}<span class="dk-secn">·</span><span class="dk-secr" hidden></span></button><button class="sm" id="dkSlow" data-a="slower" aria-keyshortcuts="Shift+R" data-tip="${uiAttribute('uiOpnames.eenStapLangzamerDeToonhoogte2')}" hidden>${uiText('learn.slower')} <b>100%</b></button><button class="sm" id="dkMore" data-n="more" aria-label="${uiAttribute('uiOpnames.meerAfspeelopties')}" aria-controls="dkOpts dkTools" aria-expanded="false">${uiText('firstday.more')}</button>`,
     options:`<div id="dkPrac" class="dk-row" hidden>
         ${audioOptions()}
@@ -819,8 +823,15 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .np-along .dk-src [aria-pressed=true],.np-along .dk-row button[aria-pressed=true]:not([data-lvb]){background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .np-along .dk-picks{display:flex;flex-wrap:wrap;gap:6px;min-width:0;width:100%;padding:8px;background:var(--card);border-radius:10px}
 .np-along .dk-picks button{flex:1 1 auto;white-space:normal;height:auto}
-.np-along #dkTake,.np-along #dkTakePart{min-width:0;max-width:100%;min-height:44px;padding:4px 8px;text-overflow:ellipsis}
-.np-along #dkTake{width:100%}
+.np-along #dkTakePart{min-width:0;max-width:100%;min-height:44px;padding:4px 8px;text-overflow:ellipsis}
+/* G25 B3: the song's takes, newest first, each a row with its remarks. */
+.dk-takes{display:grid;gap:2px;width:100%;min-width:0;max-height:min(40vh,260px);overflow-y:auto;padding:6px 8px;background:var(--card);border-radius:10px}
+.dk-takes>b{color:var(--mut);font-weight:600;padding:0 2px 2px}
+.dk-take{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px;width:100%;min-height:44px;height:auto;padding:6px 8px;text-align:left;white-space:normal;border:1px solid transparent;border-radius:8px;background:none;color:var(--ink)}
+.dk-take:hover{background:color-mix(in srgb,var(--sup) 8%,transparent)}
+.dk-take[aria-pressed=true]{border-color:var(--sup);background:var(--bg)}
+.dk-taked{min-width:0;overflow-wrap:anywhere}
+.dk-takecm{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--mut);white-space:nowrap}.dk-takecm .ic{width:13px;height:13px}
 .np-along #dkTakeInfo{overflow-wrap:anywhere;line-height:1.35}
 .np-along #dkPartLabel{display:flex;gap:6px;align-items:center;min-width:0;max-width:100%}
 .np-along .dk-media:empty{display:none}
@@ -991,7 +1002,7 @@ export function initNowPlaying() {
   bub = Object.assign(document.createElement('div'), { id: 'npBub', hidden: true });
   bub.setAttribute('aria-hidden', 'true');
   document.body.append(el, bub);
-  document.head.append(Object.assign(document.createElement('style'), { id: 'recNowCss', textContent: CSS + FULL_CSS }));
+  document.head.append(Object.assign(document.createElement('style'), { id: 'recNowCss', textContent: CSS + FULL_CSS + TAKEDOCK_CSS }));
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement, b = t.closest<HTMLElement>('[data-n]');
     if (t.closest('[data-np=go]') && phone.matches) { open = false; queueMicrotask(draw) } // a link on the phone: the sheet steps aside

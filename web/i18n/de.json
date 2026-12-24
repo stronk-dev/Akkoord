@@ -12268,8 +12268,6 @@
   "uiShell.kiesGeluidsbron": "Audioquelle wählen",
   "uiShell.meespelen2": "Mitspielen ·",
   "uiShell.nieuwsteTakeDieJeGoed": "Letzter Take mit deiner Bewertung Gut.",
-  "uiShell.kiesEenTake": "Take auswählen (",
-  "uiShell.eenSpecifiekeTakeKiezen": "Einen bestimmten Take wählen",
   "uiShell.nogGeenYouTubeOfSpotify": "Noch kein YouTube- oder Spotify-Link zu diesem Song. Finde einen Playlink oder füge ihn selbst ein.",
   "uiShell.youtubeOfSpotify": "YouTube oder Spotify…",
   "uiShell.speeltHierIngeslotenHetBlad": "wird hier im eingebetteten Player abgespielt. Das Songblatt folgt der Wiedergabe.",
@@ -16914,5 +16912,10 @@
   "rcbar.view": "Ansehen",
   "uiScene.eenAvondSamen": "Ein Abend",
   "uiOverleg.avond": "Abend",
-  "uiOpnames.avond": "Abend"
+  "uiOpnames.avond": "Abend",
+  "takeReach.comments_one": "{n} Bemerkung",
+  "takeReach.comments_other": "{n} Bemerkungen",
+  "takeReach.chip": "Takes",
+  "takeReach.chipTip": "Die Takes dieses Lieds, neueste zuerst: Wählen Sie einen, um neben dem Songblatt zu hören und zu kommentieren",
+  "takeReach.list": "Takes, neueste zuerst"
 }

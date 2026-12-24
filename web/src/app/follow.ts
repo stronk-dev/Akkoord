@@ -1,4 +1,4 @@
-import { dateFormatter, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { dateFormatter, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Play along: a mode in Nu speelt with shared transport, count-in,
 // tempo and metronome over a local file, a permitted take or chapter, the song's
 // YouTube/Spotify link (embedded player, or a new tab with a manual clock when
@@ -32,6 +32,7 @@ import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spot
 import { plan, next, fallbackNote, stopsWhole, previewOffer, EndWatch, type Way, type Reason } from './spotifyplay.ts';
 import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
 import { previewNote, cookieHint, thisBrowser } from './embedhint.ts';
+import { dockTake, dockTakeTick, closeDockTake } from './takedock.ts';
 import { aliases, runTake, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
 import { songTracks, type TrackSource } from './trackplay.ts';
 import { loopJump, type Loop } from '../music/stems.ts';
@@ -654,6 +655,16 @@ export function localSources(){
   showSources(true);
   $('dkSources').focus({preventScroll:true});
 }
+/** Takes on the song page (G25 B3): the dock opens on the song's takes, without starting anything. */
+let focusTakes = false;
+export function openTakes() {
+  if (!shownSource()?.song) return;
+  if (detached()) closeDock();
+  if (!dock) openDock({ pickOnly: true }); else expand();
+  showSources(true);
+  focusTakes = true;
+  drawSources();
+}
 function tick() {
   if (setSource && (stageOpen() || $('vSongs').matches('.active.has-song'))) {
     setSource = null;
@@ -685,6 +696,7 @@ function tick() {
   if (!stageOpen()) staged = -1;
   const d = mode === 'media' ? media?.duration() : null;
   $('dkTime').textContent = `${fmtClock(Math.max(0, t))}${d ? ' / ' + fmtClock(d) : ''}`;
+  dockTakeTick();
   const latency = $('dkLatency');
   latency.hidden = !metro;
   if (metro) {
@@ -746,10 +758,14 @@ function takePicker() {
     const hint = id === 'favourite' ? `${uiText('uiShell.nieuwsteTakeDieJeGoed')} ` : '';
     return `<button class="sm" data-src="${id}" aria-pressed="${mediaId === id && !!activeTake && sameTake(activeTake, t)}" data-tip="${esc(hint + takeDescription(t))}">${esc(label)}</button>`;
   }).join('');
-  return `<div class="dk-picks">${choices}
-    <select id="dkTake" aria-label="${uiAttribute('uiShell.eenSpecifiekeTakeKiezen')}"><option value="">${uiText('uiShell.kiesEenTake')}${takes.length})…</option>${takes.map(t =>
-      `<option value="${esc(specific(t))}"${specific(t)===mediaId ? ' selected' : ''}>${esc(takeDescription(t))}${t.parts_ready ? ' · Sporen' : ''}</option>`).join('')}</select>
-  </div>`;
+  // G25 B3: the song's takes, newest first (the server's order), each with its remarks; one tap loads it here,
+  // with its lane and composer, beside the sheet.
+  const rows = takes.map(t => {
+    const on = !!activeTake && specific(activeTake) === specific(t);
+    return `<button type="button" class="dk-take" data-src="${esc(specific(t))}" aria-pressed="${on}"><span class="dk-taked">${esc(takeDescription(t))}${t.parts_ready ? ' · Sporen' : ''}</span>${t.comments ? `<span class="dk-takecm">${icon('chat')} ${esc(tn('takeReach.comments', t.comments))}</span>` : ''}</button>`;
+  }).join('');
+  return `<div class="dk-picks">${choices}</div>
+    <div id="dkTake" class="dk-takes" role="group" aria-label="${uiAttribute('takeReach.list')}"><b class="small">${uiText('takeReach.list')}</b>${rows}</div>`;
 }
 // "YouTube of Spotify…" for a song without such a link: the song's own Link toevoegen (search in a new tab, paste the link).
 let awaitLink = -1;
@@ -766,6 +782,9 @@ function drawSources() {
     addLinkButton(links.length) +
     `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="${uiAttribute('uiShell.eenOpnameVanDitApparaat')}">${icon('file')} ${uiText('uiShell.bestand')}</button>` +
     `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="${uiAttribute('uiShell.klikInHetTempoVan')}">${icon('metro')} ${uiText('uiShell.metronoom')}</button>`;
+  // Opened from Takes: the list in view and its first take focused, once the takes are here.
+  const list = focusTakes ? $('dkSrc').querySelector<HTMLElement>('#dkTake') : null;
+  if (list) { focusTakes = false; list.scrollIntoView({ block: 'nearest' }); list.querySelector<HTMLElement>('.dk-take')?.focus({ preventScroll: true }) }
 }
 const TRACK_TIP: Record<TrackSource['kind'], string> = uiTable(() => ({
   original: uiText('uiShell.hetOrigineelGeuploadBijDit'),
@@ -804,6 +823,7 @@ function draw() {
   if (!dock) return;
   drawSources();
   drawPractice();
+  drawTakeLanes();
   $('dkCount').setAttribute('aria-pressed', String(countOn));
   drawTempo();
   $('dkHint').hidden = !(mode === 'media' && media && !media.synced);
@@ -915,6 +935,16 @@ function drawMix() {
     sp.querySelector('[data-a=solo]')!.setAttribute('aria-pressed', String(st.solo));
     sp.dataset.gain = String(g[i]); sp.classList.toggle('off', g[i] === 0);
   }
+}
+/** A take in the dock: its lane and composer under the waveform (G25 B3, takedock.ts). Members only, as on the take page. */
+function drawTakeLanes() {
+  // Only beside the song's sheet: elsewhere the dock is folded, and a take page has its own composer.
+  const t = mode === 'media' && media && activeTake && full() && !detached() && $('vSongs').classList.contains('active') ? activeTake : undefined;
+  if (!t) { closeDockTake(); return }
+  dockTake(document.getElementById('dkLanes'), {
+    recording: t.recording, line: takeLine(t), now, seek, playing, play: () => void play(), pause,
+    loop: () => loop, setLoop: l => { loop = l; draw() }, clock: fmtClock,
+  });
 }
 /** Meezingen: members only (never aanhang, guests or signed out: AGENTS rule 1), only with lines to sing, never over Spotify (O29). */
 const canSing = () => !!app.me && full() && sungLines(song) > 0 && !spotifyPlays();
@@ -1429,12 +1459,6 @@ export function openDock(o: { lesson?: Lesson; prepared?:boolean; pickOnly?:bool
   $('dkVol').oninput = e => setVolume(+(e.target as HTMLInputElement).value);
   $('dkFile').onchange = e => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) useFile(f) };
   $('dkRate').onchange = e => changeRate(+(e.target as HTMLSelectElement).value || 1);
-  $('dkSrc').onchange = e => {
-    const el = e.target as HTMLSelectElement;
-    if (el.id !== 'dkTake' || !el.value) return;
-    showSources(false); $('dkSources').focus({ preventScroll: true });
-    void choose(el.value, true);
-  };
   $('dkTakePart').onchange = e => changePart((e.target as HTMLSelectElement).value as PartPreset);
   $('dkMix').addEventListener('input', e => {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-vol]');
@@ -1651,7 +1675,7 @@ function unmount() {
   stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing();
   setDoing('sing', false); setDoing('play', false);
   mappingEpoch++;mappings=[];activeMap=undefined;mappingPath='';mapChange++;
-  unmountAlong(); dock = null; cur = -1; wantPlay = false; wantRepeat = null; paint(); drawStage();
+  closeDockTake(); unmountAlong(); dock = null; cur = -1; wantPlay = false; wantRepeat = null; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;
 /** Meespelen plays (or is about to): a band change to the song waits for the end of it (J11 §5). */
@@ -1694,7 +1718,7 @@ export function initFollow(h: FollowHooks) {
         (takes.some(t => t.recording === e.data.recording) || tracks.some(t => t.tracks.some(x => x.id === e.data.recording)))) recheck();
     } else if (/^\/api\/recordings\/(?:refs|judge|archive|takes|\d+(?:\/(?:share|helpers|track|publish|keep))?)$/.test(e.path ?? '')) recheck();
   });
-  $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) {
+  $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-takes-dock]')) { openTakes(); return } if ((e.target as HTMLElement).closest('[data-play]')) {
     // Only offer the initial link picker on a first visit. A saved take,
     // track or link still goes through openDock's availability checks.
     const s = shownSource();

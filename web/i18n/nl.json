@@ -12268,8 +12268,6 @@
   "uiShell.kiesGeluidsbron": "Kies geluidsbron",
   "uiShell.meespelen2": "Meespelen ·",
   "uiShell.nieuwsteTakeDieJeGoed": "Nieuwste take die je Goed vond.",
-  "uiShell.kiesEenTake": "Kies een take (",
-  "uiShell.eenSpecifiekeTakeKiezen": "Een specifieke take kiezen",
   "uiShell.nogGeenYouTubeOfSpotify": "Nog geen YouTube- of Spotify-link bij dit liedje. Zoek een afspeellink of plak er zelf een. Kies Bewaar en speel om mee te spelen.",
   "uiShell.youtubeOfSpotify": "YouTube of Spotify…",
   "uiShell.speeltHierIngeslotenHetBlad": "speelt hier, ingesloten. Het blad volgt de speler.",
@@ -16914,5 +16912,10 @@
   "rcbar.view": "Bekijken",
   "uiScene.eenAvondSamen": "Eén avond",
   "uiOverleg.avond": "Avond",
-  "uiOpnames.avond": "Avond"
+  "uiOpnames.avond": "Avond",
+  "takeReach.comments_one": "{n} opmerking",
+  "takeReach.comments_other": "{n} opmerkingen",
+  "takeReach.chip": "Takes",
+  "takeReach.chipTip": "De takes van dit liedje, nieuwste eerst: kies er een om naast het blad te luisteren en te reageren",
+  "takeReach.list": "Takes, nieuwste eerst"
 }

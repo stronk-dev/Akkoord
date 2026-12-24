@@ -82,7 +82,7 @@ import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { objectHead, dropObjectHead, phoneWidth, withHelpItem } from './objectpage.ts';
 import { lessonFrom, practicePart } from '../music/workplay.ts';
 import { reportSkips } from './stageskips.ts';
-import { initFollow, alongPlaying, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
+import { initFollow, openTakes, alongPlaying, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
 import { filterButton, mountFilters, drawFilters, passes, anyFilter, emptyFiltered, clearFilters, toggleOpen, closeFilters, onClear, labelHit } from './songfilterui.ts';
@@ -1168,6 +1168,12 @@ function sheetRoles(song: number) {
     : { song, version: version || shownVersion()?.id };
 }
 
+/** G25 B3: Takes beside Luisteren, for a band song with takes: one tap opens the dock on its takes,
+ *  newest first with their remarks; a second loads one there, with its lane and composer, beside the sheet. */
+function takesChip() {
+  const n = cur?.kind === 'band' && full() && !viewing ? rowExtra?.takes.get(cur.id) ?? 0 : 0;
+  return n ? `<button class="sm lnk" data-takes-dock aria-haspopup="true" data-tip="${esc(tr('takeReach.chipTip'))}">${icon('wave')}<span class="lbl">${esc(tr('takeReach.chip'))}</span>${icon('down')}</button>` : '';
+}
 function drawHead() {
   const t = song.title || uiText('firstday.untitled');
   $('sTitle').textContent = t;
@@ -1178,7 +1184,7 @@ function drawHead() {
   const emb = embedsAllowed();
   // "Link: … · live": the label follows the service name on the chip.
   const chip = (l: string) => esc(linkName(l) + (song.linkLabels?.[l] ? ' · ' + song.linkLabels[l] : ''));
-  $('sLinks').innerHTML = playButton();
+  $('sLinks').innerHTML = playButton() + takesChip();
   $('sourceLinks').innerHTML = links.map(l => mediaOf(l)
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${esc(uiText(emb ? 'copy.sourcePlay' : 'copy.sourceOpen', {name: linkName(l)}))} ${uiAttribute('uiLiedjes.rechtsklikInNieuwTabbladKopieren')}">${icon('listen')} ${chip(l)}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="${uiAttribute('uiLiedjes.opent')} ${esc(linkName(l))} ${uiText('uiLiedjes.inEenNieuwTabblad2')} ${verb('context')}${uiAttribute('uiLiedjes.meer')}">${icon('listen')} ${chip(l)} ↗</a>`).join(' ') +
@@ -1851,6 +1857,7 @@ async function loadRowExtra() {
   const [takes, l] = await Promise.all([songTakeCounts(), api<{ items?: { song: number; done: boolean }[] }>('GET', '/api/leerlijst', undefined, true)]);
   rowExtra = { takes, learn: new Map((l.ok ? l.j?.items ?? [] : []).map(i => [i.song, i.done])) };
   drawMeta();
+  if (cur) $('sLinks').innerHTML = playButton() + takesChip();
 }
 /** Late data (played log, takes, leerlijst) updates the rows' quiet lines in place, so a row's menu stays open. */
 function drawMeta() {

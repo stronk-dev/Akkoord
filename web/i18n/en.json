@@ -12268,8 +12268,6 @@
   "uiShell.kiesGeluidsbron": "Choose audio source",
   "uiShell.meespelen2": "Play along ·",
   "uiShell.nieuwsteTakeDieJeGoed": "Latest take you rated Good.",
-  "uiShell.kiesEenTake": "Choose a take (",
-  "uiShell.eenSpecifiekeTakeKiezen": "Choose a specific take",
   "uiShell.nogGeenYouTubeOfSpotify": "No YouTube or Spotify link on this song yet. Find a playlink or paste one yourself. Choose Save and play with it.",
   "uiShell.youtubeOfSpotify": "YouTube or Spotify…",
   "uiShell.speeltHierIngeslotenHetBlad": "plays here in the embedded player. The chart follows playback.",
@@ -16914,5 +16912,10 @@
   "rcbar.view": "View",
   "uiScene.eenAvondSamen": "One evening",
   "uiOverleg.avond": "Evening",
-  "uiOpnames.avond": "Evening"
+  "uiOpnames.avond": "Evening",
+  "takeReach.comments_one": "{n} remark",
+  "takeReach.comments_other": "{n} remarks",
+  "takeReach.chip": "Takes",
+  "takeReach.chipTip": "This song's takes, newest first: pick one to listen and comment beside the sheet",
+  "takeReach.list": "Takes, newest first"
 }

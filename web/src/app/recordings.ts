@@ -63,7 +63,7 @@ import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from 
 import * as P from './recplayer.ts';
 import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
-import { initComments, loadComments, laneHtml, composerHtml, laneOverlayHtml, paintDraft, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
+import { initComments, useCommentHost, loadComments, laneHtml, composerHtml, laneOverlayHtml, paintDraft, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -126,6 +126,7 @@ export interface Rec {
   sample?: boolean; take?: boolean; kept?: boolean; archived?: boolean; published?: ChapterPub[]; disk?: number; has_takes?: boolean; processed?: boolean;
   // for the editor's links: the visible takes of a source, a take's source (its uploader only)
   editions?: { id: number; name: string }[]; source?: { id: number; name: string } | null;
+  comments?: number; // in the list: the remarks this member may read on it (G25 B3)
   gain?: number; norm?: boolean; peak_ref?: number | null; // levels (the editor's Niveau)
   // a take's publish batch ("sessie"), my favourite, the band's reference for its song, edited only by its uploader and helpers
   batch?: number; faved?: boolean; reference?: boolean; read_only?: boolean;
@@ -1286,7 +1287,7 @@ function playerHtml(r: Rec) {
   // A take leads with its waveform and play (U56 #7): listen first, then decide who may hear it.
   const waveFirst = !!r.take;
   const wave = `<div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="${uiAttribute('uiOpnames.golfvorm')} ${waveHint}"></canvas>
-      <div class="rclw"><div class="rcl" id="rCl"></div>${laneOverlayHtml()}</div><div id="rCf">${composerHtml()}</div></div>`;
+      <div class="rclw"><div class="rcl" id="rCl"></div>${laneOverlayHtml()}</div><div id="rCf" class="rcfs">${composerHtml()}</div></div>`;
   return `
     <div class="rhead">
       <div class="rc-badge"></div>
@@ -1848,6 +1849,7 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
   if (id === null) { cur = null }
   else {
     if (cur?.id !== id) exportOpen = false;
+    useCommentHost(null); // the take page's own lane and composer, also after the song dock borrowed them
     let [r] = await Promise.all([api<Rec>('GET', `/api/recordings/${id}`), loadComments(id)]);
     // A small upload can finish while this first read waits on comments.
     // Its old uploading snapshot would prevent applyAnalysis from saving.
@@ -2828,13 +2830,17 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const pills = h.r.take || h.r.visibility === 'band' ? pillsOf(h.r, ['song', 'sessie', 'kept', 'faved', 'uploader']) : '';
     const badges = `${h.r.visibility === 'private' ? `<span class="rbadge own">${uiText('uiOpnames.eigenRonde')}</span>` : ''}${h.r.state === 'draft' ? `<span class="rbadge">${uiText('uiOpnames.concept')}</span>` : ''}`;
     const tip = `${h.r.take ? uiText('context.take') : recTitle(h.r)} openen`;
+    // G25 B3: how many remarks the take has (the server counts only what this member may read).
+    // A chapter of a whole recording shares that recording's remarks, so it shows none of its own.
+    const cmN = (h.r.take || h.r.chapters.length <= 1) ? h.r.comments ?? 0 : 0;
+    const cmChip = cmN ? `<span class="sr-cmn">${icon('chat')} ${tn('takeReach.comments', cmN)}</span>` : '';
     const version=(h.c as RChapter).version;
     const timing=full()&&h.chapter&&(!h.r.take||isMine(h.r)||helped.has(h.r.id))
       ? `<a class="sr-timing" href="/liedjes/${songId}?${version?`versie=${version}&amp;`:''}uitlijnen=${h.r.id}:${esc(h.chapter)}">${uiText('uiOpnames.timing')}</a>` : '';
-    return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}${gsel === key(h) ? ' glsel' : ''}" data-k="${esc(key(h))}"${h.r.take ? ' data-take' : ''}>
+    return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}${gsel === key(h) ? ' glsel' : ''}" data-k="${esc(key(h))}"${h.r.take ? ' data-take' : ''} data-open="/opnames/${h.r.id}?t=${h.c.start}">
       <button class="sm rl-play" data-rp="${i}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.dezeVersieVanHetLiedje')}">${icon(on(h) ? 'pause' : 'play')}</button>
       <span class="rl-when"><a href="${esc(h.r.event && h.r.day && full() ? nightHref(nightKey(h.r.day, h.r.part, h.r.event)) : sessieHref(h.r))}" data-tip="${uiAttribute('uiOpnames.naarDeAvondVanDie')}"${h.r.event && full() ? ' data-night' : ''}>${dayShort(h)}${h.r.event && full() ? ' ›' : ''}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
-      <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || `<span class="rl-kind">${uiText('context.take')}</span>`}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${h.r.master ? `<span class="rchip" data-master>${icon('flag')} ${uiText('songWork.master')}</span>` : ''}${pills}</span>
+      <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || `<span class="rl-kind">${uiText('context.take')}</span>`}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${h.r.master ? `<span class="rchip" data-master>${icon('flag')} ${uiText('songWork.master')}</span>` : ''}${cmChip}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="${uiAttribute('learn.reference')}" data-tip="${isRef ? uiText('uiOpnames.deReferentieVanDeBand4') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.maakDitDeReferentieVan2')}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="${uiAttribute('uiOpnames.mijnFavorieteTake')}" data-tip="${mine ? uiText('uiOpnames.jouwFavorieteTake2') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.kiesDitAlsJouwFavoriete2')}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="${uiAttribute('uiOpnames.vergelijkenKiesTweeVersiesA')}">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="${uiAttribute('uiLiedjes.herhalen')}" data-tip="${uiAttribute('uiOpnames.herhalenOmMeeTeOefenen')}">${icon('repeat')}</button><button class="sm" data-rm="${i}" aria-label="${uiAttribute('context.takeMore')}" data-tip="${uiAttribute('uiOpnames.knipAanpassenMeespelenNaarDe')}">${icon('dots')}</button></span>
       <span class="sr-wave" data-wk="${esc(key(h))}" aria-hidden="true">${waveHtml(h)}</span>
@@ -2987,7 +2993,12 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       looping = ''; await start(h, false); return;
     }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rp],[data-rl],[data-rf],[data-rr],[data-ab],[data-abx],[data-abc]');
-    if (!b) return;
+    if (!b) {
+      // G25 B3: the rest of a take row opens the take (its page, not playing yet); play keeps its own button.
+      const row = (e.target as HTMLElement).closest<HTMLElement>('li.sr-t[data-open]');
+      if (row && !(e.target as HTMLElement).closest('a,button,input,select,label,summary,details,.rjrow') && !getSelection()?.toString()) nav(row.dataset.open!);
+      return;
+    }
     if (b.dataset.rp) {
       const i = +b.dataset.rp;
       if (on(hits[i])) { P.pause(); return }
@@ -3534,6 +3545,8 @@ h2 .rbadge{font-size:12px}
 .sRecs li.sr-g{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;margin:14px 0 2px;padding:0 6px;border-radius:0;background:none;font-size:12.5px;color:var(--mut)}
 .sRecs li.sr-g:first-child{margin-top:0}.sRecs li.sr-g b{color:var(--ink);font-weight:650}.sRecs li.sr-g .ic{width:14px;height:14px;flex:none}
 .sRecs li.sr-g.rrefh .ic{color:light-dark(#1c6fc2,#74b5ff)}
+.sRecs li.sr-t[data-open]{cursor:pointer}.sRecs li.sr-t[data-open]:hover{background:color-mix(in srgb,var(--sup) 7%,transparent)}
+.sr-cmn{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--mut);white-space:nowrap;margin-left:6px}.sr-cmn .ic{width:13px;height:13px}
 .sRecs li.sr-t{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;grid-template-areas:"p w w t" "p i a a";gap:2px 8px;align-items:center;padding:6px;border-radius:8px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
 .sRecs li.sr-t:hover,.sRecs li.sr-t.on{background:var(--card)}
 .sRecs li.sr-t.isref{box-shadow:inset 3px 0 0 light-dark(#1c6fc2,#74b5ff)}
@@ -3731,7 +3744,7 @@ export function initRecordings() {
       repeat.innerHTML = repeatLabel(loop);
     }
   });
-  initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur,
+  initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur, root: () => $('vRec'),
     // A stretch comment repeats until stopped (S82, "Herhalen tot je stopt"): the player's own loop, drawn on the waveform.
     loop: r => {
       if (!r) { if (mine()) { P.setLoop(null); P.pause() } tickUI(); return }

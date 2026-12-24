@@ -503,9 +503,15 @@ func (s *server) listRecordings(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	marks, err := s.st.VisibleCommentMarks(r.Context(), m)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	out := make([]recView, len(rs))
 	for i, rec := range rs {
 		out[i] = s.captureView(rec, m.ID)
+		out[i].Comments = marks.Count(rec.ID)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -553,20 +559,22 @@ type recView struct {
 	Channels       int   `json:"channels,omitempty"`
 	ContinuationOf int64 `json:"continuation_of,omitempty"`
 
-	PartsReady bool         `json:"parts_ready,omitempty"`
-	Jobs       []jobView    `json:"jobs,omitempty"`
-	Published  []chapterPub `json:"published,omitempty"`
-	HasTakes   bool         `json:"has_takes,omitempty"`
-	Processed  bool         `json:"processed,omitempty"`
-	Editions   []takeRef    `json:"editions,omitempty"`  // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
-	SourceRef  *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
-	ReadOnly   bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
-	Disk       int64        `json:"disk,omitempty"`
-	Hub        bool         `json:"hub,omitempty"`        // a take the band put in the hub (pleinen.go): plein cards may carry it
-	BandPage   string       `json:"band_page,omitempty"`  // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
-	Release    int64        `json:"release,omitempty"`    // a live release, or a reservation for lids only
-	ReleaseAt  int64        `json:"release_at,omitempty"` // scheduled time for that reservation
-	File       *fileMeta    `json:"file_meta,omitempty"`  // what the recorder wrote in the file, only in the uploader's /complete answer
+	PartsReady bool `json:"parts_ready,omitempty"`
+	// Comments: in the list, the remarks the viewer may read on it (G25 B3).
+	Comments  int          `json:"comments,omitempty"`
+	Jobs      []jobView    `json:"jobs,omitempty"`
+	Published []chapterPub `json:"published,omitempty"`
+	HasTakes  bool         `json:"has_takes,omitempty"`
+	Processed bool         `json:"processed,omitempty"`
+	Editions  []takeRef    `json:"editions,omitempty"`  // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
+	SourceRef *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
+	ReadOnly  bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
+	Disk      int64        `json:"disk,omitempty"`
+	Hub       bool         `json:"hub,omitempty"`        // a take the band put in the hub (pleinen.go): plein cards may carry it
+	BandPage  string       `json:"band_page,omitempty"`  // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
+	Release   int64        `json:"release,omitempty"`    // a live release, or a reservation for lids only
+	ReleaseAt int64        `json:"release_at,omitempty"` // scheduled time for that reservation
+	File      *fileMeta    `json:"file_meta,omitempty"`  // what the recorder wrote in the file, only in the uploader's /complete answer
 }
 
 // takeRef names a take or a take's source.
