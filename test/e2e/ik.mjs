@@ -354,8 +354,8 @@ try {
   await A.size(1440, 900); await A.go('/b/de-wolven/ik');
   check(await A.until(`return document.getElementById('ikTabs').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!document.getElementById('ikBack').offsetWidth`), '1440: the tabs stay, no list or back row');
   // Invalwerk (E92) at 1440: Bram is an invaller in Koperkapel without jobs yet. A row beside Mijn klussen
-  // (bands, card and account stay one row of tiles), which opens the empty page with Klus toevoegen.
-  check(await A.until(`const d=document.getElementById('ovDeps');return d?.offsetWidth>0&&d.closest('.ovActions')&&d.textContent.includes('Invalwerk')&&d.textContent.includes('je klussen als invaller, alleen van jou')`), '1440: the Invalwerk row beside Mijn taken',
+  // (bands, card and account stay one row of tiles), which opens the empty page with Invalbeurt toevoegen.
+  check(await A.until(`const d=document.getElementById('ovDeps');return d?.offsetWidth>0&&d.closest('.ovActions')&&d.textContent.includes('Invalwerk')&&d.textContent.includes('je invalbeurten, alleen van jou')`), '1440: the Invalwerk row beside Mijn taken',
     await A.ev(`return document.getElementById('ovDeps')?.textContent`));
   await A.click('#ovDeps');
   check(await A.until(`return location.pathname==='/b/de-wolven/ik/invalwerk'&&document.getElementById('dpEmpty')?.textContent.includes('komen ze hier vanzelf')&&!!document.querySelector('#ikDeps [data-dp=new]')&&!document.querySelector('#ikDeps [data-dp=csv]')`), '1440: empty Invalwerk says the jobs come by themselves; Klus toevoegen, no CSV yet');

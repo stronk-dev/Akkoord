@@ -6273,7 +6273,7 @@ paid. Context, moments and journeys: the queue's E92 notes.
   Wie betaalde wat ends with a line to it for anyone else, and Zoeken finds
   it.
 - **What it shows.** A summary (still to receive, from which bands; this
-  year's total and count; jobs to come), *Klus toevoegen*, *Downloaden
+  year's total and count; jobs to come), *Invalbeurt toevoegen* (W47: an invaller's paid dates are *Invalbeurten*; *Klussen* are crew tasks), *Downloaden
   (CSV)*, then *Nog niet betaald* (oldest first), *Komend* (soonest first)
   and *Betaald* (folded, newest first). A row: date, band, part, place, the
   amount or "geen gage genoteerd", where it comes from (*via Akkoord*,

@@ -144,3 +144,17 @@ test('the note with a scene answer is a Toelichting', () => {
   assert.equal(nl['uiScene.opmerkingBijJeAntwoord'], 'Toelichting bij je antwoord');
   for (const l of LANGS) assert.ok(cats[l]['uiScene.opmerkingMagLeeg'], l);
 });
+
+test("an invaller's paid dates are Invalbeurten; Klussen stay the crew's tasks", () => {
+  const dep = Object.keys(nl).filter(k => /^(dep\.|ov\.dep|help\.ikInvalwerk\.|hulp\.w\.ikInvalwerk)/.test(k));
+  assert.ok(dep.length > 15, 'the Invalwerk keys are found');
+  assert.deepEqual(dep.filter(k => /\bklus(sen)?\b/i.test(nl[k])), [], 'no klus in Invalwerk');
+  assert.equal(nl['dep.add'], 'Invalbeurt toevoegen');
+  assert.match(nl['dep.intro'], /^Je invalbeurten/);
+  assert.equal(nl['myCrew.title'], 'Mijn klussen', 'crew tasks keep Klussen');
+  for (const [l, c, crew, word] of [['en', cats.en, /\btasks?\b/i, /stand-in gig/i], ['de', cats.de, /Aufgabe/, /Aushilfseinsatz|Aushilfseinsätze/], ['fr', cats.fr, /tâche/i, /date(s)? de remplacement/]] as const) {
+    assert.match(c['dep.add'], word, `${l}: dep.add`);
+    for (const k of dep) assert.doesNotMatch(c[k], crew, `${l}: ${k} does not borrow the crew's word`);
+  }
+  assert.doesNotMatch(readFileSync(new URL('../../../internal/server/datarights.go', import.meta.url), 'utf8'), /klussen als invaller/);
+});

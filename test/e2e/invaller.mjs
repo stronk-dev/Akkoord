@@ -287,7 +287,7 @@ try {
   const fits = p => p.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('ikDeps').scrollWidth<=document.getElementById('ikDeps').clientWidth+1`);
   await K.size(1440, 900);
   await K.go('/ik');
-  check(await K.until(`const d=document.getElementById('ovDeps');return d&&d.textContent.includes('Invalwerk')&&d.textContent.includes('nog één klus te gaan')`, 10000), 'Ik → Overzicht: the Invalwerk row, one job to come',
+  check(await K.until(`const d=document.getElementById('ovDeps');return d&&d.textContent.includes('Invalwerk')&&d.textContent.includes('nog één invalbeurt te gaan')`, 10000), 'Ik → Overzicht: the Invalwerk row, one job to come',
     await K.ev(`return document.getElementById('ovDeps')?.textContent.replace(/\\s+/g,' ')`));
   await K.click('#ovDeps');
   const kRow = `#dpComing .dprow`;
@@ -304,7 +304,7 @@ try {
   await K.ev(`const f=document.getElementById('dpForm');f.elements.fee.value='140';f.elements.note.value='Plus reiskosten';f.requestSubmit()`);
   check(await K.until(`const r=document.querySelector('#dpPaid .dprow');return r&&r.textContent.includes('€ 140,00')&&r.textContent.includes('de band noteerde € 125,50')&&r.textContent.includes('Plus reiskosten')`), 'his own amount and note; the band\'s figure as a hint');
 
-  // Journey 390: avatar (1) → Ik (2) → the Invalwerk row (3) → Klus toevoegen (4) → Opslaan (5): a job of a band off Akkoord.
+  // Journey 390: avatar (1) → Ik (2) → the Invalwerk row (3) → Invalbeurt toevoegen (4) → Opslaan (5): a job of a band off Akkoord.
   await K.size(390, 844);
   await K.go('/ik');
   check(await K.until(`const r=document.querySelector('#ikSecs a[data-tab=invalwerk]');return r?.offsetWidth>0&&r`), '390: Invalwerk is a row of the section list');
