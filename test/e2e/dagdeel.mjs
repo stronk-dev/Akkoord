@@ -19,12 +19,15 @@ const day = n => iso(new Date(Date.now() + n * 86400000));
 const api = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
   body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});const t=await r.text();return {ok:r.ok,status:r.status,j:t?JSON.parse(t):null}`);
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
-const shots = async (p, name) => {
+/** Light and dark (the system scheme), with sel scrolled into the middle of its view. */
+const shots = async (p, name, sel) => {
   if (!SHOTS) return;
-  await p.shot(`${SHOTS}/dagdeel-${name}.png`);
-  await p.ev(`document.documentElement.dataset.theme='dark'`); await sleep(200);
-  await p.shot(`${SHOTS}/dagdeel-${name}-dark.png`);
-  await p.ev(`delete document.documentElement.dataset.theme`); await sleep(100);
+  if (sel) await p.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
+  for (const dark of [false, true]) {
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+    await p.shot(`${SHOTS}/dagdeel-${name}${dark ? '-dark' : ''}.png`);
+  }
+  await p.send('Emulation.setEmulatedMedia', { features: [] });
 };
 const SIZES = [[390, 844], [1440, 900]];
 const text = (p, sel) => p.ev(`return document.querySelector(${JSON.stringify(sel)})?.textContent.replace(/\\s+/g,' ').trim()??''`);
@@ -58,7 +61,7 @@ try {
     check(v.kom === 1 && v.ans === 2, `Vandaag ${w}: one Kom je? with Kan and Kan niet for the evening, not one per date`, v);
     check(BOTH.test(v.cov), `Vandaag ${w}: Geldt voor beide names both dates under Kom je?`, v);
     check(await fits(B, '.tkcov'), `Vandaag ${w}: the line fits, nothing scrolls sideways`);
-    await shots(B, `vandaag-${w}`);
+    await shots(B, `vandaag-${w}`, '#tKom');
   }
 
   // ---------- the day sheet: the line under Kom je?'s answers ----------
@@ -83,7 +86,7 @@ try {
     const cov = await B.until(`const c=document.querySelector('#vAfspraak .afkomcov');return c&&c.textContent.replace(/\\s+/g,' ').trim()`);
     check(BOTH.test(cov || ''), `afspraak page ${w}: Geldt voor beide under the Kom je? line`, cov);
     check(await fits(B, '#vAfspraak .afkomcov'), `afspraak page ${w}: the line fits`);
-    await shots(B, `afspraak-${w}`);
+    await shots(B, `afspraak-${w}`, '#vAfspraak .afkomcov');
   }
 
   // ---------- Anna, who may manage: one regelaar line for the evening (W23) ----------
@@ -94,7 +97,7 @@ try {
       return {n:rows.length,text:rows[0]?.textContent.replace(/\\s+/g,' ').trim()??'',remind:rows[0]?.querySelectorAll('[data-regel-remind],.tregeldone').length??0,all:[...document.querySelectorAll('.tregel')].map(x=>x.textContent.replace(/\\s+/g,' ').trim())}`);
     check(r.n === 1 && r.remind === 1, `regelaar ${w}: the evening is one line with one Herinner (or Herinnerd: the new date already asked today)`, r);
     check(/Repetitie/i.test(r.text) && /Optreden/i.test(r.text) && /19:00/.test(r.text) && /21:30/.test(r.text), `regelaar ${w}: the line names both dates`, r);
-    await shots(A, `regel-${w}`);
+    await shots(A, `regel-${w}`, '.tregel');
   }
 
   // ---------- Pim answers Kan on Vandaag: one answer covers both ----------
