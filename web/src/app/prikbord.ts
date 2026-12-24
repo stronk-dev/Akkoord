@@ -28,6 +28,7 @@ import { deleteLater } from './undo.ts';
 import { listOf } from './quorum.ts';
 import { instOptions, instGroups } from './instpick.ts';
 import { icon } from './icons.ts';
+import { onLive } from './live.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
 import { choosePair, pairPath, type PairRes } from './gesprek.ts';
@@ -302,35 +303,36 @@ function placeMenu(b: Board): CtxItem[] {
   const items: CtxItem[] = [];
   const reasons = new Set<string>();
   for (const k of b.kinds) {
-    if (k === 'support') continue;
     const who = k === 'beschikbaar' || k === 'gezocht' ? b.can[k] : (k === 'support' || k === 'ruimte') ? b.can.band : (b.can.band.ok ? b.can.band : b.can.person);
     const reason = !who.ok && boardReason(who);
     if (reason && !reasons.has(reason)) {
       reasons.add(reason);
       items.push({ label: reason, off:true, run: () => {} });
     }
+    // Gezocht voor een avond (W40, A1 4F): a band asks for or offers an evening where bands put their notes; it lives on Uitagenda's list.
+    if (k === 'support') { items.push({ label: uiText('uiScene.gezochtVoorEenAvond'), icon: 'users', hint: who.ok ? KIND_HINT[k] : undefined, off: !who.ok, run: () => go('/scene/spelen/support/nieuw') }); continue }
     items.push({ label: KIND[k], icon: k === 'beschikbaar' ? 'user' : 'users', hint: who.ok ? KIND_HINT[k] : undefined, off: !who.ok, run: () => go(`/scene/prikbord/nieuw?soort=${k}`) });
   }
   return items;
 }
 
-async function showBoard(main: HTMLElement) {
+async function showBoard(main: HTMLElement, pre?: Board) {
   const area = section(), support = area === 'support';
   const label = support ? uiText('uiScene.gezochtVoorEenAvond') : area ? uiText('uiScene.wilSpelen') : uiText('landing.ss2H');
   document.title = label + ' · Akkoord';
   main.innerHTML = `<header>${area ? back(full() ? '/scene/spelen' : '/scene/prikbord', uiText('venue.back')) : icon('flag')}<h2>${label}</h2><span class="sp"></span>
-      <span class="tkacts"><button class="sm pri" id="pkPlace" aria-haspopup="menu">${icon('plus')}<span> ${uiText('firstchannel.post')}</span></button></span></header>
+      <span class="tkacts"><button class="sm pri caret" id="pkPlace" aria-haspopup="menu">${icon('plus')}<span> ${uiText('firstchannel.post')}</span></button></span></header>
     <div class="pkwrap" id="pkBoard"><p class="small">${uiText('firstguide.loading')}</p></div>`;
   // Uitagenda has one destination. Its first tap must already work while
   // the list is loading. Only the general menu needs the board's choices.
   lastBoard = null;
   const wrap = $('pkBoard'), place = $('pkPlace');
   if (area) {
-    place.removeAttribute('aria-haspopup');
+    place.removeAttribute('aria-haspopup'); place.classList.remove('caret'); // one destination, no menu
     if (support && !may('beheer')) place.hidden = true;
     place.onclick = () => go(`/scene/spelen/${area}/nieuw`);
   } else place.hidden = true;
-  const [r] = await Promise.all([api<Board>('GET', '/api/prikbord' + query()), loadRegions()]);
+  const [r] = await Promise.all([pre ? { ok: true, status: 200, j: pre } : api<Board>('GET', '/api/prikbord' + query()), loadRegions()]);
   if (!wrap.isConnected || area !== section()) return;
   if (!r.ok) { wrap.innerHTML = `<p>${r.status === 403 ? uiText('uiScene.hetPrikbordIsErVoor') : uiText('firstday.load')}</p>`; return }
   const b = lastBoard = r.j;
@@ -397,6 +399,39 @@ async function showBoard(main: HTMLElement) {
     else toast(s.j?.already ? uiText('uiScene.dezeZoekopdrachtHadJeAl') : s.status === 409 ? `${uiText('uiScene.jeHebtErAl')} ${b.searches_max}${uiText('uiScene.haalErEerstEenWeg')}` : errMsg(s, uiText('firstchannel.saveError')), 6000, 'shake');
     if (s.ok) showBoard(main);
   };
+}
+
+// ---------- live (W39) ----------
+// R10 on the Prikbord: a new or closed post (prikbord.go boardChanged, a bare
+// ping) and a reaction or Interesse on her own post (its notices ping) show
+// without leaving the page. The page is redrawn only when what it shows
+// changed, never while someone types in it; keepview.ts keeps focus, scroll
+// and what was opened. Band → Leden's own posts follow the same way.
+let liveT = 0;
+onLive(e => {
+  if (e.type !== 'changed' || (e.topic !== 'prikbord' && e.topic !== 'notices')) return;
+  clearTimeout(liveT);
+  liveT = window.setTimeout(() => void prikLive(e.topic === 'prikbord'), 300);
+});
+async function prikLive(board: boolean) {
+  const leden = document.getElementById('lnPrikbord');
+  if (leden?.isConnected && !leden.closest('[hidden]')) void ledenPrikbord(leden);
+  const main = document.getElementById('scMain');
+  if (!main || !document.getElementById('vScene')?.classList.contains('active')) return;
+  if ((document.activeElement as HTMLElement | null)?.closest('#scMain form')) return; // typing: their next step decides
+  const r = prikRoute(here());
+  if (r?.kind === 'prikPost' && !r.edit && cur?.post.id === r.id && document.getElementById('pkPost')) {
+    const was = JSON.stringify(cur);
+    const now = await api<Page>('GET', `/api/prikbord/${r.id}`, undefined, true);
+    if (main.isConnected && prikRoute(here())?.kind === 'prikPost' && (!now.ok || JSON.stringify(now.j) !== was)) await showPost(main, r.id);
+    return;
+  }
+  if (r?.kind !== 'prikbord') return;
+  if (r.view === 'mine' && document.getElementById('pkMineList')) { await showMine(main); return }
+  if (r.view !== 'board' || !board || !lastBoard || !document.getElementById('pkList')) return;
+  const was = JSON.stringify(lastBoard), area = section();
+  const now = await api<Board>('GET', '/api/prikbord' + query(), undefined, true);
+  if (now.ok && main.isConnected && area === section() && document.getElementById('pkList') && JSON.stringify(now.j) !== was) await showBoard(main, now.j);
 }
 
 // ---------- my posts ----------

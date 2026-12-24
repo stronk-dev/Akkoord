@@ -970,8 +970,20 @@ async function submit(e: SubmitEvent) {
   if (f.id === 'scHost') await saveHost(f,cur.event,e.submitter?.id === 'scCancelNight');
 }
 
-/** Live: an event page that changed reloads (unless someone is typing in it). */
+/** Live: an event page that changed reloads (unless someone is typing in it);
+ *  the Uitagenda reloads on any evening's change it hears of (W39: the bare
+ *  agenda ping of social.go agendaChanged, or an event of the viewer's band). */
+let agendaT = 0;
 export function sceneLive(path: string | undefined) {
+  const agenda = document.getElementById('scAgenda'), main = agenda?.closest<HTMLElement>('#scMain');
+  if (main && path && (path === '/api/scene/agenda' || path.startsWith('/api/scene/events/')) && $('vScene').classList.contains('active')) {
+    clearTimeout(agendaT);
+    agendaT = window.setTimeout(() => {
+      if (!main.isConnected || !document.getElementById('scAgenda') || (document.activeElement as HTMLElement | null)?.closest('#scMain form')) return;
+      void showAgenda(main);
+    }, 300);
+    return;
+  }
   if (!cur || !path || path !== `/api/scene/events/${cur.event.id}`) return;
   const typing = (document.activeElement as HTMLElement | null)?.closest('#scEvent form');
   if (!typing && $('vScene').classList.contains('active') && document.getElementById('scEvent')) redraw();

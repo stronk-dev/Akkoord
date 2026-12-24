@@ -2857,6 +2857,33 @@ web/src/app/main.ts              nightlos sessionpage gone kladblok
 internal/store/nightindex.go     nightlos recordings
 internal/store/planner.go        nightlos sessies
 
+# W37 (A1 4C): one composer field and delete with Ongedaan maken for every place people write.
+web/src/app/composer.ts         composer recordings rehearse kanaal prikbord pleinen overleg social noemen
+web/src/app/undo.ts             composer recordings rehearse kanaal prikbord pleinen overleg social gesprek
+web/src/app/conv.ts             composer
+web/src/app/reccomments.ts      composer
+web/src/app/repetitie.ts        composer
+web/src/app/releasecomments.ts  composer kanaal release
+web/src/app/kanaal.ts           composer
+web/src/app/draftspure.ts       composer
+internal/server/overleg.go      composer
+
+# W39: live on the pages that show band and scene data (Leden, Bandpagina, Versies, Prikbord, Pleinen, Uitagenda)
+web/src/app/links.ts            livepages
+web/src/app/band.ts             livepages
+web/src/app/bandpage.ts         livepages
+web/src/app/versions.ts         livepages
+web/src/app/prikbord.ts         livepages
+web/src/app/scene.ts            livepages
+web/src/app/sceneview.ts        livepages
+web/src/app/pleinen.ts          livepages
+internal/server/links.go        livepages
+internal/server/prikbord.go     livepages
+internal/server/pleinen.go      livepages
+internal/server/social.go       livepages
+internal/server/planner.go      livepages
+internal/store/pleinen.go       livepages
+
 # W23: Vandaag's regelaar lines and Komend's gaps as taps.
 internal/server/startregel.go            vandaag reach
 web/src/app/regelpure.ts                 vandaag reach
@@ -2877,13 +2904,3 @@ internal/server/catchup_since_test.go    catchup notify
 web/src/app/today.ts                     catchup vandaag reach
 internal/store/takes.go                  notify recordings
 internal/store/recordings.go             notify recordings
-# W37 (A1 4C): one composer field and delete with Ongedaan maken for every place people write.
-web/src/app/composer.ts         composer recordings rehearse kanaal prikbord pleinen overleg social noemen
-web/src/app/undo.ts             composer recordings rehearse kanaal prikbord pleinen overleg social gesprek
-web/src/app/conv.ts             composer
-web/src/app/reccomments.ts      composer
-web/src/app/repetitie.ts        composer
-web/src/app/releasecomments.ts  composer kanaal release
-web/src/app/kanaal.ts           composer
-web/src/app/draftspure.ts       composer
-internal/server/overleg.go      composer

@@ -9,6 +9,7 @@ import { overlay, $, esc, api, toast, undoToast, inspector, closeInspector, moda
 import { icon } from './icons.ts';
 import { dupeGroups, dupeKey, type DupeGroup } from './dupes.ts';
 import { verb } from './touch.ts';
+import { onLive } from './live.ts';
 
 export interface Version { id: number; name: string; band: boolean; old?: number; rev: number; title: string; key: string; updated_at: number; updated_by: string; fork_of?: number; fork_rev?: number; created_at: number }
 export interface Merge { id: number; song: number; from: number; name: string; by: string; at: number; undoable: boolean }
@@ -96,6 +97,7 @@ export function versionTabs(panel: HTMLElement, active: 'versions' | 'history') 
 
 export function initVersions(h: VerHost) {
   host = h;
+  onLive(e => { if (e.type === 'changed' && e.topic === 'songs') versionsLive(e.path) });
   $('sVer').onclick = () => void versionsPanel();
   $('verNote').onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-vn]'), c = host.cur();
@@ -165,6 +167,8 @@ export async function versionsPanel() {
   await loadVersions(c.id);
   if (host.cur()?.id !== c.id) return;
   const b = inspector(uiText('musicMsg.versions'));
+  // A bandmate's version change redraws the open panel (versionsLive), while it shows this song's Versies.
+  panelDraw = () => { if (b.isConnected && host.cur()?.id === c.id && b.querySelector('.vtabs [data-va="versions"][aria-pressed="true"]')) draw() };
   const draw = () => {
     const shown = shownVersion();
     const row = (v: Version) => `<li data-ver="${v.id}" class="${shown?.id === v.id ? 'on' : ''}">
@@ -225,6 +229,26 @@ export async function versionsPanel() {
       toast(uiText('musicMsg.removed',{name:v.name}), 4000);
     });
   };
+}
+
+// ---------- live (W39) ----------
+// A bandmate makes, renames, retires or picks a version of the open song, or
+// merges it: the switcher, the note under the bar and an open Versies panel
+// follow. The open text itself follows through songs.ts poll(); a version
+// being edited here is never swapped (songs.ts opens only on a tap).
+let panelDraw: (() => void) | null = null, liveT = 0;
+function versionsLive(path?: string) {
+  const c = host?.cur(), m = /^\/api\/(?:songs\/(\d+)\/(?:versions|band|merge)|merges\/\d+)/.exec(path ?? '');
+  if (!c || !m || (m[1] && +m[1] !== c.id)) return;
+  clearTimeout(liveT);
+  liveT = window.setTimeout(async () => {
+    if (host.cur()?.id !== c.id) return;
+    const was = JSON.stringify(vl);
+    await loadVersions(c.id);
+    if (host.cur()?.id !== c.id || JSON.stringify(vl) === was) return;
+    drawVersions();
+    panelDraw?.();
+  }, 250);
 }
 
 // ---------- duplicates ----------
