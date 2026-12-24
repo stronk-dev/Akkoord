@@ -17155,5 +17155,8 @@
   "takeReach.comments_other": "{n} remarks",
   "takeReach.chip": "Takes",
   "takeReach.chipTip": "This song's takes, newest first: pick one to listen and comment beside the sheet",
-  "takeReach.list": "Takes, newest first"
+  "takeReach.list": "Takes, newest first",
+  "refLane.label": "Remarks on {src}",
+  "refLane.at": "Remark on {src} at {t}…",
+  "refLane.openRemark": "Open the remark by {name} at {t}"
 }

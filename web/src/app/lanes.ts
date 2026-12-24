@@ -50,6 +50,48 @@ export function spanPct(at: number, end: number, a: number, b: number): { left: 
   return { left: ((l - a) / w) * 100, width: Math.max(0, ((r - l) / w) * 100) };
 }
 
+// ---------- the reference lanes (G25 B7) ----------
+// The song's YouTube or Spotify original in the play-along dock gets the same
+// lane: a remark over part of the original ("over een deel van youtube") is
+// stored at the original's own time with the link's provider and id (the S80
+// `ref` anchor), never a URL and never fetched. Only a clock that is the
+// original's counts: a YouTube video, or a Spotify track (an album or
+// playlist plays many songs on one clock).
+
+type RefMedia = { kind: 'youtube'; id: string } | { kind: 'spotify'; type: string; id: string };
+const REF_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The `ref` anchor's link for a song link (`yt:<id>`, `sp:<id>`), or '' when it has no original clock. */
+export function refKey(m: RefMedia): string {
+  if (!REF_ID.test(m.id)) return '';
+  if (m.kind === 'youtube') return 'yt:' + m.id;
+  return m.type === 'track' ? 'sp:' + m.id : '';
+}
+
+interface RefItem { id: number; state?: string; deleted?: boolean; anchor?: { kind: string; link?: string; at?: number; end?: number } }
+type RefAt = { anchor: { at: number; end?: number } };
+
+/** The remarks a link's lane shows: said on that link, open (on the sheet or not), not deleted; in time order. */
+export function refOn<T extends RefItem>(items: readonly T[], link: string): (T & RefAt)[] {
+  if (!link) return [];
+  return items.filter((r): r is T & RefAt => !!r.anchor && r.anchor.kind === 'ref' && r.anchor.link === link && typeof r.anchor.at === 'number'
+    && !r.deleted && r.state !== 'done' && r.state !== 'talk')
+    .sort((a, b) => a.anchor.at - b.anchor.at || a.id - b.id);
+}
+
+/** How long a moment's remark stays "under the playhead" after its time. */
+export const MOMENT_HOLD = 3;
+
+/** The remark the playhead is in: a stretch while it plays, a moment for a few seconds after it; the latest start wins. */
+export function atPlayhead<T extends RefAt>(rs: readonly T[], t: number): T | undefined {
+  let hit: T | undefined;
+  for (const r of rs) {
+    const { at, end } = r.anchor, to = end != null && end > at ? end : at + MOMENT_HOLD;
+    if (t >= at && t <= to && (!hit || at >= hit.anchor.at)) hit = r;
+  }
+  return hit;
+}
+
 interface LaneHooks {
   /** The time under x CSS px from the lane's left, for a lane w px wide. */
   time(x: number, w: number): number;

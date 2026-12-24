@@ -14,6 +14,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 import { $, api, app, esc, menu, toast, undoToast, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { loopTake } from './recordings.ts';
+import { playRef } from './follow.ts';
 import { addKant, sectionRange, sheetLineCount } from '../song/kant.ts';
 import { kantRows, placeOf, type Place, type RemarkAnchor, type TextAnchor } from '../song/remarkanchor.ts';
 import { colAt, forMe, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, settleRemark, surfaceOf, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
@@ -178,7 +179,7 @@ async function open(root: HTMLElement, song: number, id: number | 'draft', opts:
   const done = r.state === 'done';
   const acts: string[] = [];
   if (!opts.read && !done) {
-    if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number')
+    if ((r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') || r.anchor?.kind === 'ref')
       acts.push(`<button type="button" data-rp="play">${icon('repeat')}${uiText(r.anchor.end !== undefined && r.anchor.end > r.anchor.at ? 'remark.playLoop' : 'remark.playHere')}</button>`);
     acts.push(`<button type="button" data-rp="done">${icon('check')}${uiText('remark.done')}</button>`);
     if (pl && (pl.shape !== 'dotted') && c && !c.stage && root === host?.box && !host.kantLock()) acts.push(`<button type="button" data-rp="sheet">${icon('pencil')}${uiText('remark.toSheet')}</button>`);
@@ -274,6 +275,8 @@ pop.addEventListener('click', e => {
   const song = shown.song, r = typeof shown.id === 'number' ? itemOf(song, shown.id) : undefined;
   if (!r) return;
   if (a === 'play' && r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') void loopTake(r.rec, r.anchor.at, r.anchor.end);
+  // A remark on the original (G25 B7): the dock plays that YouTube or Spotify link and repeats the stretch.
+  if (a === 'play' && r.anchor?.kind === 'ref') playRef(r.anchor.link, r.anchor.at, r.anchor.end);
   if (a === 'done') {
     close();
     void setDone(song, r, true).then(ok => ok && undoToast(uiText('remark.doneToast'), () => setDone(song, r, false)));
@@ -352,7 +355,7 @@ export function remarkList(trigger: HTMLElement, song: number) {
   const done = mine.filter(r => r.state === 'done');
   if (onSheet.length) items.push({ label: uiText('remark.listOpen') }, ...onSheet.map(r => row(r, anchorWords(r.anchor, c ? placeOn(r, c, l) : null, c?.text ?? ''), () => openRemark(song, r.id, trigger))));
   if (noPlace.length) items.push(...(items.length ? ['-' as CtxItem] : []), { label: uiText('remark.listNoPlace') }, ...noPlace.map(r => row(r, anchorWords(r.anchor, null, c?.text ?? '', !!r.lost || r.anchor?.kind === 'text' || r.anchor?.kind === 'bars' || r.anchor?.kind === 'section'),
-    () => { if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') void loopTake(r.rec, r.anchor.at, r.anchor.end); openRemark(song, r.id, trigger) })));
+    () => { if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') void loopTake(r.rec, r.anchor.at, r.anchor.end); if (r.anchor?.kind === 'ref') playRef(r.anchor.link, r.anchor.at, r.anchor.end); openRemark(song, r.id, trigger) })));
   if (done.length) items.push(...(items.length ? ['-' as CtxItem] : []), { label: uiText('remark.listDone') }, ...done.map(r => row(r, r.promoted ? uiText('remark.doneOnSheet') : uiText('remark.doneState'), () => openRemark(song, r.id, trigger))));
   if (!items.length) items.push({ label: uiText('remark.none') });
   menu(trigger, items, uiText('remark.listTitle'), 'start');
