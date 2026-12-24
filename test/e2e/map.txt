@@ -2831,3 +2831,8 @@ web/src/app/afspraak.ts          nightlos
 web/src/app/main.ts              nightlos sessionpage gone kladblok
 internal/store/nightindex.go     nightlos recordings
 internal/store/planner.go        nightlos sessies
+
+# W23: Vandaag's regelaar lines and Komend's gaps as taps.
+internal/server/startregel.go            vandaag reach
+web/src/app/regelpure.ts                 vandaag reach
+web/src/app/setpick.ts                   afspraak setlists

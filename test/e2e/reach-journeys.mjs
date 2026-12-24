@@ -1466,6 +1466,10 @@ export const JOURNEYS = c => {
     J('leider-wie-nog-niet', 'leider', 'weekly', 'phone', 'Who has not answered for the next gig, from Vandaag (S97)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, budget: 2,
       home: 'Vandaag → Straks: n nog geen antwoord → the day sheet: Geen antwoord with their names (Herinneren beside it)', now: 'Band → Overzicht → Klaar voor → the gig → Kom je? (4–5)',
       steps: [tap('#tStraks #tWaiting')], goal: '#inspB .plwho dt.a-geen + dd .pname' }),
+    // W23 (A1 2B): Vandaag carries the regelaar's dates: per date of the coming week, one line while it needs her.
+    J('leider-week-regelen', 'leider', 'weekly', 'phone', 'This week\'s dates from Vandaag: chase who has not answered, confirm a ready proposal (W23)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, budget: 1, maxTaps: 1, act: true,
+      home: 'Vandaag → Straks: *2 nog geen antwoord · Voorstel do 19:30* with Herinner (or *Voorstel za · iedereen kan* with Bevestigen)', now: 'Agenda → Komend → the date → the day sheet → Herinneren (3–4), nothing on Vandaag',
+      prep: c.askedYesterday, steps: [], goal: '#tStraks .tregel [data-regel-remind]' }),
     J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → the Klaar voor line → the gig page', act: true,
       steps: [nav('band')], goal: '#bReady a[href*="/afspraak/"]' }),
     // K24: Compleet waits for every lid, and for an invaller only on a date the band asked them for.

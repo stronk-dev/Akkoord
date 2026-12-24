@@ -46,6 +46,7 @@ export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
 import { rehearsalRuns, periodFor, upcomingCoverage, type UpcomingPlan, type UpcomingDate } from './upcoming.ts';
 import { afspraakPath } from './afspraakpure.ts';
+import { pickSetFor } from './setpick.ts';
 import { roleIcon } from './roleicon.ts';
 import { groupByMember, PLAYED, partName } from './lineuppure.ts';
 import { countLabel, isStale } from './quorum.ts';
@@ -58,7 +59,7 @@ const HINT: Partial<Record<Tier, string>> = { lid: 'tier.lid', invaller: 'tier.i
 import { crewButton } from './crew.ts';
 import { leaveCurrent } from './bands.ts';
 
-interface Gig extends UpcomingDate { details?: { address?: string; load_in?: string; set_end?: string }; id: number; state: string; rev?: number; creator?: number; state_by?: string; kind?: string; day: string; part: string; start: string; place: string; setlist?: number; setlist_name?: string; setlist_titles?: string[] }
+interface Gig extends UpcomingDate { note?: string; details?: { address?: string; load_in?: string; set_end?: string }; id: number; state: string; rev?: number; creator?: number; state_by?: string; kind?: string; day: string; part: string; start: string; place: string; setlist?: number; setlist_name?: string; setlist_titles?: string[] }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -186,10 +187,14 @@ async function showBandAgenda(tick?: Set<string>) {
     const invited = status.expected || r.j.gigs?.[e.id]?.to_learn !== undefined;
     (tier() === 'invaller' && !invited ? others : primary).push(e);
   }
+  // W23: for whoever may change the date, *mist: drums* is a tap to the fix on the gig page (Kom je? on top:
+  // Herinner for who has not answered, Invaller zoeken on a part whose player cannot), not a word in the row.
+  const fixes = mayPlan();
+  const missOf = (e: Gig) => coverage.get(e.id)!.slots.filter(s => s.state === 'wacht' || s.state === 'open');
   const lineup = (e: Gig) => {
     const c = coverage.get(e.id)!;
-    const required = c.slots.filter(s => s.state === 'wacht' || s.state === 'open');
-    const missing = required.map(s => partName(s, r.j.members));
+    const required = missOf(e);
+    const missing = fixes ? [] : required.map(s => partName(s, r.j.members));
     const people = groupByMember(c.slots.map(s => ({ ...s, member: s.state === 'invaller' ? 0 : s.by || s.member || 0 })));
     const marks = people.map(({member, slots}) => {
       const player = r.j.members.find(m => m.id === member);
@@ -221,7 +226,9 @@ async function showBandAgenda(tick?: Set<string>) {
     const ready = progress && progress.total > 0 ? t('agenda.ready', { done: progress.klaar, total:progress.total }) : '';
     const load = e.kind === 'optreden' ? [e.details?.load_in && t('agenda.loadIn',{time:e.details.load_in}), e.details?.address].filter(Boolean).join(' · ') : '';
     const set = e.setlist ? `<a class="agset" href="/setlijsten/${e.setlist}?event=${e.id}" data-setlist="${e.setlist}">${icon('list')}<span>${esc(e.setlist_name ? t('agenda.setlistNamed', { name: e.setlist_name }) : t('agenda.setlist'))}${ready ? ` · ${esc(ready)}` : ''}</span></a>`
-      : e.kind === 'optreden' ? `<span class="small agnoset">${t('agenda.noSet')}</span>` : '';
+      : e.kind === 'optreden' ? (fixes ? `<button type="button" class="sm agfix agnoset" data-pickset="${e.id}" aria-haspopup="dialog" data-tip="${esc(t('firstday.pickSet'))}">${icon('list')} ${t('agenda.noSet')}</button>` : `<span class="small agnoset">${t('agenda.noSet')}</span>`) : '';
+    const miss = fixes ? missOf(e) : [];
+    const gap = miss.length ? `<a class="btn sm agfix agmiss" href="${afspraakPath(e.id)}?mist=${encodeURIComponent(miss.filter(s => s.state === 'open' && s.role).map(s => s.role).join(','))}" data-tip="${esc(miss.some(s => s.state === 'open') ? t('firstday.find') : t('firstday.remind'))}">${icon('users')} ${esc(t('agenda.missing', { parts: miss.map(s => partName(s, r.j.members)).join(', ') }))}</a>` : '';
     const learn = progress?.to_learn === undefined ? '' : `<a class="aglearn small" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}#prLearnG` : '/oefenen?lijst=1#prLearnG'}">${icon('flag')} ${esc(t('agenda.learnGig'))} · ${esc(progress.to_learn ? t('agenda.toLearn',{n:progress.to_learn}) : t('agenda.learned'))}</a>`;
     const k = e.day + ' ' + e.part, hand = conf.has(k), old = hand && isOld(k);
     const needsAnswer = !ans && asking.has(k);
@@ -239,7 +246,7 @@ async function showBandAgenda(tick?: Set<string>) {
         <div class="aginfo"><h4>${esc(kind)}${e.place ? ' · ' + esc(e.place) : ''}</h4>
           <span class="small">${esc(time)}</span>${e.kind === 'repetitie' && exceptions.has(e.id) ? `<strong class="small">${esc(t('agenda.exception'))}</strong>` : ''}${load ? `<span class="small agload">${esc(load)}</span>` : ''}</div>
         ${lineup(e)}
-      </a>${set || learn ? `<div class="agpack">${set}${learn}</div>` : ''}
+      </a>${set || learn || gap ? `<div class="agpack">${set}${gap}${learn}</div>` : ''}
       <div class="agacts">${you}${answer}${conf2}</div></li>`;
   };
   const month = new Intl.DateTimeFormat(locale(), {month:'long',year:'numeric'});
@@ -301,6 +308,13 @@ async function showBandAgenda(tick?: Set<string>) {
     if (!r.ok) { b.disabled = false; toast(t(r.status === 409 ? 'agenda.confirmStale' : 'agenda.confirmFailed'), 5000, 'shake'); void showBandAgenda(); return }
     toast(t('agenda.confirmDone'), 3000, 'nod');
     void showBandAgenda();
+  }));
+  // Nog geen setlijst (W23): the gig page's Setlijst kiezen of maken, here in place.
+  box.querySelectorAll<HTMLButtonElement>('[data-pickset]').forEach(b => b.addEventListener('click', () => {
+    const e = evs.find(x => x.id === +b.dataset.pickset!);
+    if (!e) return;
+    const label = new Date(e.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+    void pickSetFor(e, label, { still: () => b.isConnected, done: () => void showBandAgenda(), stale: () => void showBandAgenda() });
   }));
   if (target > 0) {
     const selected = box.querySelector<HTMLElement>(`[data-gig="${target}"]`);
