@@ -1,5 +1,6 @@
 // A shared cue contains only relative positions and a few known read panels.
 // Each device renders its own permitted contents. Never copy DOM or filters.
+import { isWide } from './widths.ts';
 import { $, closeInspector, inspectorOpen } from './core.ts';
 import { followPanes } from './songs.ts';
 import type { Destination } from './sessionroute.ts';
@@ -31,7 +32,7 @@ function scroll(el:Area,at=0){
 export function withPanes(d?:Destination):Destination|undefined{
   if(!d || d.podium || d.view==='slot')return d;
   if(d.view==='song'){
-    d.library=innerWidth>900?($('vSongs').dataset.list==='1'?'open':'closed'):undefined;
+    d.library=isWide()?($('vSongs').dataset.list==='1'?'open':'closed'):undefined;
     d.panel=songPanel();
   }
   const {main,side,panel}=areas(d);

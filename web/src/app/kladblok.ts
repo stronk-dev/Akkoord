@@ -644,5 +644,5 @@ const CSS = `
 #stageNav #stagePad[hidden]{display:none}
 /* The narrow Podium strip is a grid of five; with Kladblok it is six, so Sluiten keeps its place in the row. */
 /* Six slots are narrower: the labels step down a little so Notizblock or Bloc-notes stays whole (S44). */
-@media(max-width:1220px){#stageStrip:has(#stagePad:not([hidden])){grid-template-columns:repeat(6,minmax(0,1fr))}#stageNav #stageStrip:has(#stagePad:not([hidden]))>button{font-size:clamp(10px,2.9vw,12px)}}
+@media(max-width:1279px){#stageStrip:has(#stagePad:not([hidden])){grid-template-columns:repeat(6,minmax(0,1fr))}#stageNav #stageStrip:has(#stagePad:not([hidden]))>button{font-size:clamp(10px,2.9vw,12px)}}
 `;

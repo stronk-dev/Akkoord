@@ -111,5 +111,8 @@ try {
     check(st.more && st.lock === desk && st.target === (desk ? 'stageDesk' : 'stageTools'), `${w}: Podium shows ${desk ? 'the desk strip' : 'the phone bar with Meer as a sheet'}`, st);
     if (SHOTS) await A.shot(`${SHOTS}/widths-podium-${w}.png`);
   }
+  // The bar is a query container for its own labels; a fixed panel inside it (Wisselen's list) still sits on the viewport.
+  check(await A.ev(`const d=document.createElement('div');d.style.cssText='position:fixed;top:0;left:0;width:10px;height:10px';document.getElementById('stageStrip').append(d);
+    const r=d.getBoundingClientRect();d.remove();return r.top===0&&r.left===0`), 'Podium: a fixed panel inside the bar is placed on the viewport, not the bar');
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
 finish();

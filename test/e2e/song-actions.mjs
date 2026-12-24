@@ -53,7 +53,8 @@ export async function songHeader(p,check,w) {
     const clipped=[tools,...tools.querySelectorAll('*')].filter(e=>e.clientWidth &&
       (e.scrollWidth>e.clientWidth+1 || e.getBoundingClientRect().right>innerWidth+1 || e.getBoundingClientRect().left<0));
     return {labels:buttons.map(b=>b.innerText.trim()),clipped:clipped.map(e=>e.id||e.className),
-      centers:buttons.map(mid),facts:mid(sFacts),title:mid(sInfo),
+      centers:buttons.map(mid),facts:mid(sFacts),title:mid(sInfo.offsetWidth?sInfo:document.querySelector('#vSongs .song>.objhead')), // 701–1099: the song's own head (S97 V3)
+      
       reachable:buttons.every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,mid(b)))&&
         Math.min(r.width,r.height)>=(innerWidth<=700?44:32)})}`);
   // At a narrow desk (1024) the facts row may take its own line between the

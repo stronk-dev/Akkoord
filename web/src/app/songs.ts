@@ -1,4 +1,4 @@
-import { DESK, NARROW, PHONE } from './widths.ts';
+import { DESK, NARROW, PHONE, isWide } from './widths.ts';
 import { editShapesHint } from './settingsui.ts';
 import { bandReadonly, bandWritable } from './bandgate.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
@@ -1380,7 +1380,8 @@ function songHead() {
   const chip = h.querySelector<HTMLElement>('.objchip')!;
   chip.classList.add('stat');
   if (info) chip.dataset.v = info.status; else delete chip.dataset.v;
-  if (phoneWidth()) chip.before(version); else $('sTitle').after(version);
+  // Up to 1099 the head stands in for the desk title row (S97 V3), so the version chip moves with it.
+  if (matchMedia(NARROW).matches) chip.before(version); else $('sTitle').after(version);
   const more = h.querySelector<HTMLElement>('.objmore')!;
   const n = document.querySelector('#sTalk:not([hidden]) .tkn')?.textContent;
   if (n) more.dataset.count = n; else delete more.dataset.count;
@@ -2722,7 +2723,7 @@ function drawPanes() {
     $('pages').removeAttribute('role');$('pages').removeAttribute('aria-labelledby');
   }
   const showPrev = !!previewCaret || !!followedPane || (view.prev && !(narrow() && showEdit));
-  const showList = innerWidth<=900 || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
+  const showList = !isWide() || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
   v.toggleAttribute('data-library-only',followedPane==='only');
   if (!showPrev) $('pLay').setAttribute('aria-expanded', 'false');
   view.sheet = layTab === 'paper' && $('pLay').getAttribute('aria-expanded') === 'true' ? 'paper' : 'screen';
@@ -4235,13 +4236,13 @@ const SWAP_CSS = `
 #stageSwap .swlist button b{font:700 14px/1.2 Inter,system-ui,sans-serif}
 #stageSwap .swlist button small{font:500 12px/1.2 Inter,system-ui,sans-serif;opacity:.85}
 #stageSwap .swfind input{width:100%;min-height:44px;box-sizing:border-box;padding:0 10px;font:500 15px Inter,system-ui,sans-serif;color:var(--type);background:var(--pad);border:1px solid var(--border);border-radius:10px}
-@media(min-width:1221px){
+@media(min-width:1280px){
  #stageSwap{position:relative}
  #stageSwap.open .swbody{display:flex;position:fixed;right:12px;bottom:calc(var(--safe-end,0px) + 60px);width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;padding:12px 14px 14px;background:var(--paper);color:var(--type);border:1px solid var(--border);border-radius:16px;box-shadow:0 10px 36px #0004;font-size:14px;z-index:30}
  #stageSwap.open .swbtn{background:var(--chosen);color:var(--contrast)}
  #stageSwap .swbtn{flex-direction:column;gap:1px;padding-inline:6px}
 }
-@media(max-width:1220px){
+@media(max-width:1279px){
  #stageTools #stageToolsHead{order:-2}
  #stageTools #stageSwap{order:-1}
  #stageSwap .swbtn{display:none}
@@ -5495,12 +5496,13 @@ function bind() {
   onPlayerState(paintLastTake);
   // A desktop preview beside the library is not a request to open the
   // song on a phone. Keep deliberate navigation and ongoing work intact.
-  matchMedia('(max-width:900px)').addEventListener('change', e => {
+  matchMedia(NARROW).addEventListener('change', e => {
     if (!$('vSongs').classList.contains('active') || !/\/liedjes\/?$/.test(location.pathname)) return;
     if (cur?.kind !== 'band' || dirty || trying || followedPane || view.edit || !$('stage').hidden || $('pLay').getAttribute('aria-expanded') === 'true') return;
     showSong(!e.matches);
   });
   matchMedia(PHONE).addEventListener('change', songHead);
+  matchMedia(NARROW).addEventListener('change', songHead);
   $('sFacts').onclick = factClick;
   $('sMineParts').addEventListener('chip', drawFacts);
   on('route', stopMetro);
@@ -6104,12 +6106,12 @@ async function flushGrips() {
 }
 
 function openFirst(forLayout = false) {
-  if (forLayout || innerWidth > 900) {
+  if (forLayout || isWide()) {
     if (app.me && band.length) return openBand([...band].sort((a, b) => b.updated_at - a.updated_at)[0].id, false);
     if (local.length) return openLocal(local[0].lid, !forLayout);
   }
   if (cur || creating) return; // typed before loading finished: keep it
-  setText(NEW_SONG); showSong(innerWidth > 900);
+  setText(NEW_SONG); showSong(isWide());
   status(uiText('uiLiedjes.beginMetTypenOmEen'));
 }
 
@@ -6182,7 +6184,7 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   else if (!cur && !following) await openFirst(q0.searchParams.get('opmaak') === 'scherm');
   // On desktop the existing sheet stays visible next to the library.
   // Keep the selection in sync with what a leader is actually reading.
-  else showSong(!!cur && !following && innerWidth>900);
+  else showSong(!!cur && !following && isWide());
   if(following){
     if(!following())return;
     // The first cue can include a panel. Bind its song before opening it.

@@ -1,4 +1,4 @@
-import { PHONE } from './widths.ts';
+import { DESK, NARROW, PHONE } from './widths.ts';
 import { t as uiText } from './i18n.ts';
 // Object pages on a phone (U90, docs/UX.md "Object pages on a phone"): a song,
 // a setlist, a session, a take. On a phone such a page drops the global top bar
@@ -57,6 +57,7 @@ export function objectBand(row: () => CtxItem | null) { bandRow = row }
 /** The top bar's controls the object header stands in for on a phone, for ⋯'s sheet. */
 function shellItems(): CtxItem[] {
   const out: CtxItem[] = [];
+  if (!phoneWidth()) return out; // the desk top bar still holds them
   const b = bell();
   if (b) {
     const n = b.querySelector('.nb')?.textContent?.trim();
@@ -71,8 +72,8 @@ function shellItems(): CtxItem[] {
 
 /** The unread count on ⋯: the bell's number, or a dot for news in another band. */
 function paintUnread(more: HTMLButtonElement) {
-  const n = bell()?.querySelector('.nb')?.textContent?.trim() ?? '';
-  const elsewhere = !n && !!document.querySelector('#bandBtn .bdot');
+  const n = phoneWidth() ? bell()?.querySelector('.nb')?.textContent?.trim() ?? '' : '';
+  const elsewhere = !n && phoneWidth() && !!document.querySelector('#bandBtn .bdot');
   let badge = more.querySelector<HTMLElement>('.objnb');
   if (!n && !elsewhere) { badge?.remove(); more.setAttribute('aria-label', more.dataset.label ?? tr('rail.more')); return }
   if (!badge) { badge = document.createElement('span'); badge.className = 'objnb'; badge.setAttribute('aria-hidden', 'true'); more.append(badge) }
@@ -240,10 +241,9 @@ function ensureCss() {
   if (css) return; css = true;
   document.head.append(Object.assign(document.createElement('style'), { id: 'objCss', textContent: CSS }));
 }
-const CSS = `
-.objhead{display:none}
-@media(max-width:700px){
-  body:has(.view.active .objhead) > header.top{display:none}
+// The head itself; on a phone it replaces the top bar, and between 701 and 1099 the song's
+// one pane carries it under the desk top bar instead of the desk title row (S97 V3).
+const HEAD = `
   .objhead{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px;position:sticky;top:0;z-index:7;
     margin:0 0 8px;padding:calc(4px + var(--safe-t,0px)) 2px 4px;background:var(--bg);border-bottom:1px solid var(--line)}
   .objhead:has(>.objtool:not([hidden])),.objhead:has(>.objpad:not([hidden])){grid-template-columns:44px minmax(0,1fr) 44px 44px}
@@ -282,5 +282,12 @@ const CSS = `
   .objsub{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px}
   .objhead.min .objsub{display:none}
   .objhead.min{padding-bottom:2px}
-}
+`;
+const CSS = `
+.objhead{display:none}
+@media${PHONE}{
+  body:has(.view.active .objhead) > header.top{display:none}
+${HEAD}}
+@media${DESK} and ${NARROW}{#vSongs .song{
+${HEAD}}}
 `;
