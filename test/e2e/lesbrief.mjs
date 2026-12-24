@@ -19,6 +19,7 @@
 // assignment, the page hides it and the panel says Controleer oefenlijst.
 // No attendance, no names, no lyrics.
 // usage: node test/e2e/lesbrief.mjs <baseURL> <invite> [screenshot dir]
+import { oneTransport } from './onetransport.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkPublicLanguage } from './publang.mjs';
 const [BASE, INV] = process.argv.slice(2), SHOTS = process.argv[4] || process.env.E2E_SHOTS;
@@ -52,6 +53,8 @@ try {
   // ---------- the teacher makes the link from the setlist ----------
   await A.go('/setlijsten/' + set.id);
   await A.until(`return document.querySelector('[data-a=options]')`);
+  await sleep(600);
+  check(!(await A.ev(`return !!document.querySelector('#lMain [data-brief-chip]')`)), 'S97 P4: a set without a lesbrief shows no Lesbrief chip (Lesbrief stays under Meer)');
   await A.click('[data-a=options]');
   await A.until(`return document.querySelector('[data-a=lesbrief]')`);
   await A.click('[data-a=lesbrief]');
@@ -79,6 +82,23 @@ try {
   if (SHOTS) await A.shot(SHOTS + '/lesbrief-panel-390.png');
   check(await A.ev(`const p=document.getElementById('lbPanel');const b=p.querySelector('[data-b=make]').getBoundingClientRect();return b.right<=391&&p.scrollWidth<=p.clientWidth+1`), 'the panel fits a phone');
   await A.size(1440, 900);
+
+  // ---------- S97 P4: the evening before the lesson, the set page shows the link as a chip ----------
+  // Pieter (R16) resends or checks the lesbrief: the chip sits beside Podium and Luisteren, no Meer.
+  const chipSel = '#lMain [data-brief-chip]';
+  const chipAt = async w => {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/setlijsten/' + set.id);
+    const t = await A.until(`const b=document.querySelector(${JSON.stringify(chipSel)});if(!b)return '';const r=b.getBoundingClientRect();return r.width>0&&r.top>=0&&r.bottom<=innerHeight&&b.textContent.trim()`, 8000);
+    check(/^Lesbrief · tot \d+ \S+/.test(t || ''), `the Lesbrief chip on the set page at ${w} px, on the first screen, with its last day`, t);
+    check(await A.ev(`const b=document.querySelector(${JSON.stringify(chipSel)}).getBoundingClientRect();return b.height>=(${w}===390?40:28)&&document.documentElement.scrollWidth<=innerWidth`), `the chip is a real target and nothing overflows at ${w} px`);
+    if (SHOTS) await A.shot(SHOTS + `/lesbrief-chip-${w}.png`);
+    if (SHOTS) { await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await sleep(300); await A.shot(SHOTS + `/lesbrief-chip-${w}-dark.png`); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await sleep(150) }
+  };
+  await chipAt(390);
+  await A.click(chipSel);
+  check(await A.until(`return document.querySelector('#lbLinks [data-b=revoke]')`, 8000), 'one tap on the chip opens the panel with the link');
+  await chipAt(1440);
 
   // ---------- signed out: what a pupil or parent sees ----------
   const O = await newPage(BASE); // a fresh browser context: signed out
@@ -131,6 +151,8 @@ try {
   await A.click('#lbLinks [data-b=revoke]'); await sleep(100);
   await A.click('#lbLinks [data-b=revoke]');
   check(await A.until(`const r=await (await fetch('/api/setlists/${set.id}/lesbrief')).json();return r.links.length===0`), 'Intrekken removes the link');
+  await A.go('/setlijsten/' + set.id); await A.until(`return document.querySelector('[data-a=options]')`); await sleep(600);
+  check(!(await A.ev(`return !!document.querySelector('#lMain [data-brief-chip]')`)), 'S97 P4: once the link is revoked the chip is gone');
   await O.send('Page.navigate', { url }); await sleep(800);
   check(/werkt niet meer/.test(await O.ev(`return document.body.innerText`)), 'the revoked Lesbrief no longer works');
   check(await A.ev(`return (await fetch(${JSON.stringify(audio)},{credentials:'omit'})).status===404`), 'nor does its audio');
@@ -150,7 +172,8 @@ try {
   check(await A.until(`return document.querySelector('#lbPanel .lbpractice select[name=for]')?.value===${JSON.stringify(day(3))}`, 4000), 'Oefenen voor de volgende les: the next confirmed lesson of the set is picked', await A.ev(`return document.querySelector('#lbPanel select[name=for]')?.outerHTML.slice(0,300)`));
   await A.ev(`const t=document.querySelector('#lbPanel input[name=times]');t.value='Dinsdag 15:00-16:00'`);
   await pick(`#lbPanel select[name="take-${own}"]`, 'docent');
-  check(await A.ev(`const w=document.querySelector('#lbPanel .lbtake[data-id="${own}"] .lbwhole');return !!w&&!w.hidden&&/hele opname/.test(w.textContent)&&!!w.querySelector('audio[src="/api/recordings/${own}/audio"]')`), 'Je deelt de hele opname, with its length and a player to listen first');
+  check(await A.ev(`const w=document.querySelector('#lbPanel .lbtake[data-id="${own}"] .lbwhole');return !!w&&!w.hidden&&/hele opname/.test(w.textContent)&&(w.querySelector('ak-preview')?.dataset.url||'').endsWith('/recordings/${own}/audio')`), 'Je deelt de hele opname, with its length and a player to listen first');
+  await oneTransport(A, 'lesbrief', `#lbPanel .lbtake[data-id="${own}"] .lbwhole`);
   await A.click('#lbPanel [data-b=addtask]');
   check(await A.until(`return document.querySelectorAll('#lbPanel .lbtask').length===1`), 'Opdracht toevoegen adds an assignment of fixed choices');
   check(await A.ev(`const r=document.querySelector('#lbPanel .lbtask');return !r.querySelector('input[type=text],textarea')&&[...r.querySelector('[data-f=item]').options].map(o=>o.textContent).join('|')`) === '1. Kadelicht · G|2. Tweede Liedje · Eb|3. Kadelicht · G', 'the positions of the set, the same song twice by its place', await A.ev(`return [...document.querySelector('#lbPanel .lbtask [data-f=item]').options].map(o=>o.textContent).join('|')`));

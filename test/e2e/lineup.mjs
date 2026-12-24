@@ -136,8 +136,8 @@ try {
   await listenShots(S, 'farewell', '#byeMap ak-preview');
   check(await S.ev(`return !document.querySelector('#byeMap [data-rec="${solo.id}"]')`), 'the personal round is outside the farewell folder');
   await S.click('#byeOwn');
-  check(await S.until(`return location.pathname.endsWith('/ik/opnames') && !!document.querySelector('#ownRecs [data-rec="${solo.id}"] audio')`), 'farewell links to the private recording');
-  check(await S.ev(`return (await fetch(document.querySelector('#ownRecs audio').src)).ok`), 'the departed owner still hears the private recording');
+  check(await S.until(`return location.pathname.endsWith('/ik/opnames') && !!document.querySelector('#ownRecs [data-rec="${solo.id}"] ak-preview')`), 'farewell links to the private recording');
+  check(await S.ev(`return (await fetch(document.querySelector('#ownRecs ak-preview').dataset.url)).ok`), 'the departed owner still hears the private recording');
   check((await call(A, 'GET', `/api/recordings/${solo.id}/audio`)).status === 404, 'the former band has no access to the private original');
   await S.go('/liedjes');
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: Liedjes leads to the farewell page');
@@ -213,6 +213,15 @@ try {
   check(kr && kr.includes('Sanne neemt afscheid (drums)') && kr.includes('Eerste liedje') && kr.includes('Nina komt erbij'), 'rust: the Kroniek shows', kr);
   // The shared upload's day reads as an evening (W44), never "Sessie".
   check(kr && /Avond opgenomen \(\d+ opnames?\)/.test(kr) && !/sessie/i.test(kr), 'kroniek: a recorded day reads Avond opgenomen', kr);
+  const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
+    await A.size(w, h);
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await A.ev(`const r=[...document.querySelectorAll('#bKron *')].find(e=>e.children.length===0&&/Avond opgenomen/.test(e.textContent));r?.scrollIntoView({block:'center'})`);
+    await sleep(300);
+    await A.shot(`${SHOTS}/w44-kroniek-${w}-${theme}.png`);
+  }
+  if (SHOTS) { await A.size(1440, 900); await A.send('Emulation.setEmulatedMedia', { features: [] }) }
 
   // ---- Wekken: the oud-lid and Bas, two former lids ----
   await S.go('/afscheid');

@@ -416,10 +416,12 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/planner/seen", s.auth(s.plannerSeen))
 	mux.Handle("PUT /api/planner/roles", s.auth(s.putRoles(false)))
 	mux.Handle("PUT /api/planner/required", s.auth(s.putRoles(true)))
+	// /api/sessions is the alias of /api/nights for one release (S96 B3).
 	mux.Handle("GET /api/sessions", s.auth(s.nightIndex))
 	mux.Handle("POST /api/sessions/link", s.auth(s.linkNight))
 	s.padRoutes(mux)
 	mux.Handle("GET /api/sessions/resolve", s.auth(s.resolveNight))
+	s.nightRoutes(mux)
 	mux.Handle("GET /api/planner/events/{id}", s.auth(s.getPlannerEvent))
 	mux.Handle("POST /api/planner/events", s.auth(s.createEvent))
 	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))

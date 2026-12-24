@@ -55,7 +55,7 @@ const BILL_NOTICE: Record<string, string> = { samen: 'bill.nStart', samenja: 'bi
 interface Chan extends ConvInfo { unread: number; last_at: number; messages?: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
-interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
+interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean; with_lyrics?: boolean }
 interface Profile { use_profile?: boolean; band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean; followed?: boolean;
   // The band page (bandpage.ts), when the band lets us see it.
   bio?: string; logo?: number; region?: string; region_name?: string; genres?: string[]; links?: Record<string, string>;
@@ -535,8 +535,8 @@ async function showSpace(main: HTMLElement, id: number) {
       <h3>${uiText('uiOverleg.gedeeld')}${items.length})</h3>
       <ul class="tkcards" id="tItems">${items.map(it => `<li data-item="${it.item}">${cardHtml(it, { scope: 'space' })}<span class="acts"><span class="small">${esc(it.shared_by)}, ${esc(ago(Date.now() - it.created_at))}</span>
         ${it.gone ? '' : `<button class="sm" data-a="discuss" data-item="${it.item}">${icon('chat')} ${uiText('uiOverleg.bespreken')}</button>`}${it.mine ? `<button class="sm" data-a="unshare" data-item="${it.item}">${uiText('uiOverleg.nietMeerDelen')}</button>` : ''}${it.kind === 'song' && !it.gone ? (it.mine
-          ? `<label class="small"><input type="checkbox" data-a="copyable" data-item="${it.item}"${it.copyable ? ' checked' : ''}> ${uiText('uiOverleg.magGekopieerdWordenMetTekst')}</label>`
-          : it.copyable ? `<button class="sm" data-a="takecopy" data-item="${it.item}">${icon('copy')} ${uiText('uiOverleg.kopieNemen')}</button>` : '') : ''}</span></li>`).join('') || `<li class="small"><span class="grow">${uiText('uiOverleg.nogNietsGedeeldDeelIets')} <b>${uiText('talk.share')}</b> ${uiText('uiOverleg.inEenKanaalHierboven')}</span></li>`}</ul>
+          ? `<label class="small" data-copy-lyrics="${it.with_lyrics ? 'yes' : 'no'}"><input type="checkbox" data-a="copyable" data-item="${it.item}"${it.copyable ? ' checked' : ''}> ${uiText(it.with_lyrics ? 'uiOverleg.copyWithLyrics' : 'uiOverleg.copyScatOnly')}</label>`
+          : it.copyable ? `<button class="sm" data-a="takecopy" data-item="${it.item}">${icon('copy')} ${uiText('uiOverleg.kopieNemen')}</button><span class="small" data-copy-lyrics="${it.with_lyrics ? 'yes' : 'no'}">${uiText(it.with_lyrics ? 'uiOverleg.copyGetsLyrics' : 'uiOverleg.copyGetsScat')}</span>` : '') : ''}</span></li>`).join('') || `<li class="small"><span class="grow">${uiText('uiOverleg.nogNietsGedeeldDeelIets')} <b>${uiText('talk.share')}</b> ${uiText('uiOverleg.inEenKanaalHierboven')}</span></li>`}</ul>
     </div>`;
 }
 
@@ -1060,8 +1060,18 @@ NOTICE_TEXT['scene-inval'] = n => ({
 // The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
 const OPS_DISK: Record<string, string> = uiTable(() => ({ db: uiText('socialMsg.database'), recordings: uiText('uiOverleg.deOpnames'), media: uiText('socialMsg.photos') }));
 // Vraag deze muzikant (musicianquestion.go): only that a question came in; its words are in Ik → Muzikantkaart.
+// An admin answered your problem report (S86): the answer itself shows as the excerpt.
+// Lid aanwijzen in Beheer (S86): the person who is lid of the band now.
+NOTICE_TEXT['lid'] = n => `<b>${esc(tr('adminCalls.madeLid', { band: n.home || '' }))}</b>`;
+NOTICE_TEXT['scene-problem'] = () => `<b>${uiText('firstday.admin')}</b>: ${esc(tr('adminCalls.replied'))}`;
 NOTICE_TEXT['scene-vraag'] = () => `<b>${esc(tr('cardask.notice'))}</b> ${esc(tr('cardask.noticeOpen'))}`;
 NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
+// Mediation (store/mediation.go): the asked band's lids (until a lid answers), and the mediator's own requests.
+// The day and, for a cancellation, the band; never the organiser, the place or a reason.
+const medDay = (n: Notice) => n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' }) : '';
+NOTICE_TEXT['bemiddeling'] = n => `<b>${esc(tr('mediation.askNotice', { day: medDay(n) }))}</b> ${esc(tr('mediation.askOpen'))}`;
+NOTICE_TEXT['scene-bemiddeling'] = n => `<b>${esc(tr('mediation.title'))}</b>: ${esc(n.what === 'afgezegd' ? tr('mediation.bandOffNotice', { band: n.band ?? '', day: medDay(n) })
+  : n.what === 'ingetrokken' ? tr('mediation.offNotice', { day: medDay(n) }) : tr('mediation.newNotice', { day: medDay(n) }))}`;
 NOTICE_TEXT['scene-server'] = n => {
   const c = n.count ?? 1;
   switch (n.what) {
@@ -1069,6 +1079,10 @@ NOTICE_TEXT['scene-server'] = n => {
     case 'musicians': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1AanvraagVanEenMuzikant') : `${c} ${uiText('uiOverleg.aanvragenVanMuzikantenWachten')}`} ${uiText('uiOverleg.opJeBesluit')}`;
     case 'requests': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1BandaanvraagWacht') : uiText('socialMsg.requests', {n:c})} ${uiText('uiOverleg.opJeBesluit')}`;
     case 'reports': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1MeldingWacht') : uiText('socialMsg.reports', {n:c})} ${uiText('socialMsg.review')}`;
+    case 'problems': return `<b>${uiText('firstday.admin')}</b>: ${esc(tn('adminCalls.problems', c, {n: c}))}`;
+    case 'plans': return `<b>${uiText('firstday.admin')}</b>: ${esc(tn('adminCalls.plans', c, {n: c}))}`;
+    case 'held': return `<b>${uiText('firstday.admin')}</b>: ${esc(tn('adminCalls.held', c, {n: c}))}`;
+    case 'jobs': return `<b>${uiText('firstday.admin')}</b>: ${esc(tn('adminCalls.jobs', c, {n: c}))}`;
     case 'backup_none': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.erIsGeenBackUp')}`;
     case 'backup_stale': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deBackUpIsTe')}`;
     case 'backup_sheet': return `<b>${uiText('firstday.admin')}</b>${uiText('recsheet.notice')}`;
@@ -1087,7 +1101,7 @@ NOTICE_TEXT['fotos'] = n => ({
   nee: `<b>${esc(uiText('pubphotos.nNo', { name: n.subject ?? '', date: fotoDay(n) }))}</b>`,
   req: `<b>${esc(uiText('pubphotos.nReq', { date: fotoDay(n) }))}</b> ${uiText(n.state ? 'pubphotos.nReqDone' : 'pubphotos.nReqHint')}`,
 } as Record<string, string>)[n.what ?? ''] ?? uiText('uiOverleg.melding');
-const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user' };
+const NOTICE_ICON: Record<string, string> = { bemiddeling: 'calendar', 'scene-bemiddeling': 'calendar', 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-problem': 'reply', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', lid: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

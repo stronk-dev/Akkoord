@@ -1,4 +1,5 @@
 import { listenShots, MAKE_WAV } from './listenshots.mjs';
+import { oneTransport } from './onetransport.mjs';
 // Browser test of the band page and the public band page (DESIGN §6.5, docs/SOCIAL.md §6; band leader, 16 Dec
 // 2026: "a walled garden for SIGNED IN. but some public features like a public profile, with specific
 // recordings, or links to spotify"): a lid edits the profile in Band → Bandpagina (bio, region, genres, links),
@@ -436,7 +437,8 @@ try {
     const i=document.getElementById('ownFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   const own = await A.until(`const d=await (await fetch('/api/me/opnames')).json();const r=d.recordings[0];return r&&r.state==='ready'&&!r.working&&r.shareable&&r.id`, 30000);
   check(own, 'the recording is uploaded and ready to share');
-  check(await A.until(`return /Oefenen thuis/.test(document.getElementById('ownRecs')?.textContent)&&!!document.querySelector('#ownRecs audio')`), 'the library lists the upload with a player');
+  check(await A.until(`return /Oefenen thuis/.test(document.getElementById('ownRecs')?.textContent)&&!!document.querySelector('#ownRecs ak-preview')`), 'the library lists the upload with a player');
+  await oneTransport(A, 'Ik → Opnames', `#ownRecs [data-rec="${own}"]`);
   await A.go('/ik/muzikantkaart');
   check(await A.until(`return !!document.querySelector('#mkSample option[value="o:${own}"]')`), 'the recording is offered for Zo klinkt het');
   check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 404, 'private: another band cannot play it before it is chosen');
@@ -444,8 +446,11 @@ try {
   await A.size(1280, 900);
   await A.ev(`const s=document.getElementById('mkSample');s.value='o:${own}';s.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#mkForm .pri').click()`);
   check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return d.card.sample_rec===${own}&&d.card.sample===0`), 'chosen as Zo klinkt het');
+  check(await A.until(`return !!document.querySelector('#mkListen ak-preview')`), 'the card plays the chosen recording to check it');
+  await oneTransport(A, 'Muzikantkaart → Zo klinkt het', '#mkListen');
   await X.go('/scene/muzikanten/' + annaCard);
-  check(await X.until(`const s=document.getElementById('mpSample');return s&&/Oefenen thuis/.test(s.textContent)&&/eigen opname/.test(s.textContent)&&s.querySelector('audio')?.getAttribute('src').endsWith('/muzikanten/${annaCard}/opname')&&!s.querySelector('a')`), 'her page plays her own recording as Zo klinkt het');
+  check(await X.until(`const s=document.getElementById('mpSample');return s&&/Oefenen thuis/.test(s.textContent)&&/eigen opname/.test(s.textContent)&&(s.querySelector('ak-preview')?.dataset.url||'').endsWith('/muzikanten/${annaCard}/opname')&&!s.querySelector('a')`), 'her page plays her own recording as Zo klinkt het');
+  await oneTransport(X, 'musician page → Zo klinkt het', '#mpSample');
   check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 200, 'another band hears it once chosen');
   if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-own-sample-${w}.png`) }
   await X.size(1280, 900);
@@ -472,7 +477,7 @@ try {
   check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 404, 'nobody else hears it once the card is gone');
   // Deleting one own recording also asks in the app dialog.
   await A.go('/ik/opnames');
-  check(await A.until(`return !!document.querySelector('#ownRecs [data-upload="true"] audio')`), 'the recording stays in Mijn opnames after deleting the card');
+  check(await A.until(`return !!document.querySelector('#ownRecs [data-upload="true"] ak-preview')`), 'the recording stays in Mijn opnames after deleting the card');
   await A.ev(`document.querySelector('#ownRecs [data-upload="true"] [data-drop-rec="${own}"]').click()`);
   check(await A.until(`const t=document.querySelector('dialog.dlg[open]')?.textContent||'';return /Oefenen thuis verwijderen\\?/.test(t)&&/niet ongedaan/.test(t)`), 'deleting an own recording asks in the app dialog');
   await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);

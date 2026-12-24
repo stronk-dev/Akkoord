@@ -21,6 +21,7 @@ import { viewSwitch, type Mode } from './regionmap.ts';
 // only draws and sends.
 
 import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting, tier, musician, suggestedInstruments } from './core.ts';
+import { bindDraft, dropDraft } from './drafts.ts';
 import { listOf } from './quorum.ts';
 import { instOptions, instGroups } from './instpick.ts';
 import { icon } from './icons.ts';
@@ -469,6 +470,9 @@ async function showPost(main: HTMLElement, id: number) {
   const root = $('pkPost');
   root.onclick = e => click(e, main);
   root.onsubmit = e => submit(e, main);
+  // A half reaction to a band's post survives a reload or a band switch (W54); it is written as this band.
+  const react = root.querySelector<HTMLTextAreaElement>('#pkReactForm textarea');
+  if (react) bindDraft(react, 'prikbord', 'react' + p.id);
 }
 
 function viewerHtml(c: Page): string {
@@ -618,6 +622,7 @@ async function submit(e: SubmitEvent, main: HTMLElement) {
     const text = (f.elements.namedItem('text') as HTMLTextAreaElement).value;
     const r = await api('POST', `/api/prikbord/${p.id}/react`, { text });
     if (!r.ok) { toast(p.kind === 'support' && r.status === 409 && !r.j?.full ? uiText('uiScene.jullieBandHeeftAlGereageerd') : r.j?.full ? uiText('uiScene.netVolDeBandHeeft') : errMsg(r, uiText('firstcard.sendFail')), 5000, 'shake'); return }
+    dropDraft('prikbord', 'react' + p.id);
     toast('Verstuurd.', 3500, 'nod');
     return showPost(main, p.id);
   }

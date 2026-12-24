@@ -156,6 +156,10 @@ func (s *Store) SetPublicNight(ctx context.Context, m Member, night string, item
 	if len(items) > PublicPhotosMax {
 		return res, ErrPhotoLimit
 	}
+	at, ok := ParseNight(night)
+	if !ok {
+		return res, ErrBadChoice
+	}
 	now := s.nowMilli()
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var cur int64
@@ -201,7 +205,8 @@ func (s *Store) SetPublicNight(ctx context.Context, m Member, night string, item
 			}
 			chosen[c.ID] = true
 			var ok bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m WHERE m.id=? AND m.workspace_id=? AND 'n'||m.day||'_'||m.part||'_'||m.event_id=? AND `+eligibleSQL+`)`, c.ID, ws, night).Scan(&ok); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m WHERE m.id=?1 AND m.workspace_id=?2 AND `+mediaAtNight("m", "?3", "?4", "?5")+` AND `+eligibleSQL+`)`,
+				c.ID, ws, at.Day, at.Part, at.Event).Scan(&ok); err != nil {
 				return err
 			}
 			if !ok {
@@ -215,7 +220,8 @@ func (s *Store) SetPublicNight(ctx context.Context, m Member, night string, item
 			switch {
 			case !exists:
 				maxPos++
-				if _, err := tx.ExecContext(ctx, `INSERT INTO media_public(media_id, workspace_id, night, pos, basis, state, by_member, at) VALUES (?,?,?,?,?,?,?,?)`,
+				if _, err := tx.ExecContext(ctx, `INSERT INTO media_public(media_id, workspace_id, night, night_id, pos, basis, state, by_member, at)
+					VALUES (?1,?2,?3,(SELECT night_id FROM media WHERE id=?1),?4,?5,?6,?7,?8)`,
 					c.ID, ws, night, maxPos, c.Basis, state, m.ID, now); err != nil {
 					return err
 				}
@@ -261,7 +267,7 @@ func (s *Store) SetPublicNight(ctx context.Context, m Member, night string, item
 			return err
 		}
 		res.Key = key
-		return nil
+		return syncNights(ctx, tx, ws, m.ID, "public_nights", "media_public")
 	})
 	return res, err
 }
@@ -375,7 +381,7 @@ func (s *Store) CreatePhotoAsk(ctx context.Context, m Member, night, label strin
 				return err
 			}
 		}
-		return nil
+		return syncNights(ctx, tx, ws, m.ID, "photo_asks")
 	})
 	return code, err
 }
@@ -519,7 +525,9 @@ type PubPagePhoto struct {
 // first, each with its public photos in page order.
 func (s *Store) PublicNights(ctx context.Context, ws int64) ([]PubPage, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.night, n.key, n.caption, n.since, p.pos, p.media_id, coalesce(m.uploader_id,0), m.width, m.height
-		FROM public_nights n JOIN media_public p ON p.workspace_id=n.workspace_id AND p.night=n.night JOIN media m ON m.id=p.media_id
+		FROM public_nights n JOIN media_public p ON p.workspace_id=n.workspace_id
+		  AND CASE WHEN p.night_id IS NOT NULL AND n.night_id IS NOT NULL THEN p.night_id=n.night_id ELSE p.night=n.night END
+		JOIN media m ON m.id=p.media_id
 		WHERE n.workspace_id=? AND p.state='on' AND `+eligibleSQL+` ORDER BY substr(n.night,2,10) DESC, n.night DESC, p.pos`, ws)
 	if err != nil {
 		return nil, err

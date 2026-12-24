@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stronk-dev/akkoord/internal/scat"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -362,7 +363,8 @@ func mustBands(s *server, r *http.Request, acct int64) []store.MyBand {
 }
 
 // setCopyable {copyable}: the band that shared a song into a space lets the
-// other bands take a copy (with its text) into their own band.
+// other bands take a copy into their own band: with its text only when the
+// song is marked eigen werk, else chords and scat (CopySpaceSong).
 func (s *server) setCopyable(w http.ResponseWriter, r *http.Request) {
 	it, ok := s.spaceItem(w, r)
 	if !ok {
@@ -393,7 +395,9 @@ func (s *server) copySpaceSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	d, err := s.st.CopySpaceSong(r.Context(), m, it.Space, it.ID)
+	d, err := s.st.CopySpaceSong(r.Context(), m, it.Space, it.ID, func(body, seed string) string {
+		return scat.Render(body, scatSeed("space\x00"+seed)) // the same scat the space view shows
+	})
 	if errors.Is(err, store.ErrForbidden) {
 		writeErr(w, http.StatusForbidden, "this song may not be copied")
 		return

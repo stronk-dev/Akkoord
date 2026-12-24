@@ -63,6 +63,8 @@ import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, devic
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { erasedList, restoreErased, type InkErased, inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
 import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
+import { attachRemarks, layerOf, loadRemarks, onRemarks, setMineParts, type RemarkCtx } from './remarkmarks.ts';
+import { bindRemarks, closeRemark, openCount, remarkList } from './remarkpop.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip } from './picker.ts';
 import { openOwnPart, refreshOwnPart, type OwnPartCtx } from './ownpart.ts';
@@ -235,6 +237,35 @@ function pageOwnCtx(): OwnCtx | null {
   if (cur?.kind !== 'band' || viewing || sheetGig()) return null;
   const t = text();
   return { song: cur.id, row: cur.v || cur.id, rev: cur.rev, text: t, saved: !dirty && t === saved };
+}
+/** The song page as a surface for opmerkingen (remarkmarks.ts): the band's song itself (not a
+ *  named version, an old revision or a gig's sheet), its saved revision and the text shown. */
+function pageRemarkCtx(): RemarkCtx | null {
+  if (cur?.kind !== 'band' || cur.v || viewing || sheetGig() || !app.me || !full()) return null;
+  const t = text();
+  return { song: cur.id, rev: cur.rev, text: t, saved: !dirty && t === saved, savedText: saved };
+}
+/** Podium: the open song, or a set's song at the same revision; read only (G25 Q3). */
+function stageRemarkCtx(e: SetEntry | undefined): RemarkCtx | null {
+  if (!app.me || !full()) return null;
+  if (!e) { const c = pageRemarkCtx(); return c && { ...c, stage: true } }
+  if (e.kind !== 'song' || !e.id || !e.rev || e.version) return null;
+  return { song: e.id, rev: e.rev, text: e.body, saved: true, savedText: e.body, stage: true };
+}
+/** Opmerkingen n ▾ in the song head: every remark of the song for me (open, without a place, Klaar). */
+let remarkSong = 0;
+function drawRemarkChip() {
+  const b = document.getElementById('sRemarks');
+  if (!b) return;
+  const id = cur?.kind === 'band' && !cur.v && app.me && full() ? cur.id : 0, l = id ? layerOf(id) : null;
+  if (id !== remarkSong) { remarkSong = id; closeRemark() }
+  const any = !!l?.items.some(r => r.state !== 'talk' && !r.deleted);
+  b.hidden = !any;
+  if (!any) return;
+  const n = openCount(id);
+  const label = uiText('remark.chip', { n });
+  b.setAttribute('aria-label', label);
+  b.innerHTML = `${icon('chat')}<span class="rmw">${esc(uiText('remark.chipWord'))}</span>${n ? ` <span class="rmn">${n}</span>` : ''}${icon('down')}`;
 }
 /** Podium: the set's song (its own version and text), else the open song. Shown only, never re-anchored here. */
 function stageOwnCtx(e: SetEntry | undefined): OwnCtx | null {
@@ -744,6 +775,7 @@ function renderScreen(v: View) {
   }
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   ownAttach(box, pageOwnCtx());
+  attachRemarks(box, pageRemarkCtx());
   layShown = { pages: layShown.pages, columns: f.columns, font: f.font, paper: false };
   const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
   if (f.over) info.push(uiText('uiLiedjes.teGrootVoorPaginaS'));
@@ -802,6 +834,7 @@ function render() {
   box.scrollTop = fit === 'width' ? top : 0;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null, who ? who.id : 'me');
   ownAttach(box, who ? null : pageOwnCtx());
+  attachRemarks(box, who ? null : pageRemarkCtx());
   layShown = { pages: f.pages, columns: f.columns, font: f.font, paper: true };
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${+f.font.toFixed(2)}pt`];
   if (who) w.push(`<b>${esc(tr('chart.printForCover', { name: who.name }))}</b>`);
@@ -1210,6 +1243,7 @@ function drawHead() {
   drawFacts();
   drawPanes();
   drawVersions();
+  drawRemarkChip();
 }
 
 // ---------- the facts strip (U56) ----------
@@ -3933,6 +3967,7 @@ function chunkStage(v: View): number {
   const e = curEntry();
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null); // ink on the chunks, anchored to the whole song's lines
   ownAttach(st, stageOwnCtx(e));
+  attachRemarks(st, stageRemarkCtx(e));
   stagePages = pages;
   stagePage = Math.max(0, Math.min(pages - 1, screenAt(scr, reading ?? chunkCur)));
   if (!scrolling) showStagePage(); else { chunkScroll(); showLabel() }
@@ -4458,6 +4493,7 @@ function stageRender() {
   st.innerHTML = html;
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null);
   ownAttach(st, stageOwnCtx(e));
+  attachRemarks(st, stageRemarkCtx(e));
   if (scrolling) st.scrollTop = top;
   stagePages = f.pages;
   if (!scrolling) showStagePage();
@@ -5475,6 +5511,23 @@ function bind() {
       }});
     },
   });
+  // Opmerkingen at the words (G25 B5, remarkpop.ts): the selection bar, the popover at a mark,
+  // Op het blad zetten as one band revision, and the head's list.
+  setMineParts(() => [...laneChoices(openParts).mine, ...(openParts ?? []).filter(p => p.state === 'assigned' && p.players.some(a => a.id === app.me?.id && !a.offer)).flatMap(p => [p.label, p.instrument]).filter(Boolean)]);
+  bindRemarks({
+    box: $('pages'), ctx: pageRemarkCtx, kantLock,
+    promote: async next => {
+      const c = cur;
+      if (c?.kind !== 'band' || kantLock()) return null;
+      sheetEdit(next, uiText('bandEdit.noteSaved'));
+      await save();
+      return cur === c && !dirty && src().value === next ? c.rev : null;
+    },
+    kant: row => kant.start(row),
+    busy: () => document.body.matches('.inking,.tooling') || !!document.querySelector('#kantBar:not([hidden])'),
+  });
+  onRemarks(drawRemarkChip);
+  $('sRemarks').addEventListener('click', e => { if (cur?.kind === 'band') remarkList(e.currentTarget as HTMLElement, cur.id) });
   const kantRow = (t: HTMLElement): number | undefined => {
     const el = t.closest<HTMLElement>('.ak-b > div');
     if (!el) return undefined;

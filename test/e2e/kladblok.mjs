@@ -235,7 +235,8 @@ try {
   await write(B, 'jam: die groove van Pim onthouden');
   await B.until(`const l=[...document.querySelectorAll('#pad .padLines li')].find(l=>l.textContent.includes('die groove'));return !!l&&!l.textContent.includes('nog niet verstuurd')`);
   const loose = `n${evening()}__0`;
-  check((await api(A, 'GET', '/api/pad/night/' + loose)).j.lines.some(l => l.body.includes('die groove')), 'the loose evening keeps its band line');
+  const looseLines = (await api(A, 'GET', '/api/pad/night/' + loose)).j;
+  check(looseLines.lines.some(l => l.body.includes('die groove')), 'the loose evening keeps its band line', [looseLines, (await api(A, 'GET', '/api/nights/resolve?key=' + loose)).j]);
   await B.ev(`document.getElementById('padScrim').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`);
   check(await B.until(`return document.getElementById('pad').hidden`), '390: a tap on the sheet above folds it away');
   await B.go('/opnames/sessie/' + loose);

@@ -208,7 +208,7 @@ func detachOwnTx(ctx context.Context, tx *sql.Tx, ws, member int64) error {
 		for _, q := range []string{
 			`DELETE FROM jobs WHERE media_id` + ids,
 			`UPDATE media_copies SET workspace_id=0 WHERE media_id` + ids + ` OR retired_id` + ids,
-			`UPDATE media SET workspace_id=NULL, uploader_id=NULL, event_id=0, song_id=NULL WHERE id` + ids,
+			`UPDATE media SET workspace_id=NULL, uploader_id=NULL, event_id=0, song_id=NULL, night_id=NULL WHERE id` + ids,
 		} {
 			if _, err := tx.ExecContext(ctx, q, media); err != nil {
 				return err

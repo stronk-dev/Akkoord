@@ -624,8 +624,30 @@ func TestSongCopyBetweenBands(t *testing.T) {
 			Origin string
 		}
 	}
+	// Not marked eigen werk (G26 Q1): the copy carries chords and the
+	// space's scat, never the words, and both bands are told so.
+	if !strings.Contains(string(body), `"with_lyrics":false`) {
+		t.Fatalf("space view says what a copy carries: %s", body)
+	}
+	if c := z.do("POST", "/api/spaces/"+itoa(sp.ID)+"/items/"+item+"/copy", nil, &zc); c != 201 || strings.Contains(zc.Song.Body, "Geheime") || zc.Song.Origin != "De Wolven" {
+		t.Fatalf("a cover's space copy carries no words = %d %+v", c, zc)
+	}
+	var view struct{ Body string }
+	z.do("GET", "/api/spaces/"+itoa(sp.ID)+"/items/"+item, nil, &view)
+	if zc.Song.Body != view.Body {
+		t.Fatalf("a cover's copy is the space's own scat:\n%s\n---\n%s", zc.Song.Body, view.Body)
+	}
+	// Marked eigen werk: the copy carries the words.
+	var cur struct{ Rev int64 }
+	a.do("GET", "/api/b/"+s1+"/songs/"+itoa(sd.ID), nil, &cur)
+	if c := a.do("PATCH", "/api/b/"+s1+"/songs/"+itoa(sd.ID), map[string]any{"work": "own", "base": cur.Rev}, nil); c != 200 {
+		t.Fatalf("mark eigen werk = %d", c)
+	}
+	if _, body, _ := z.raw("GET", "/api/spaces/"+itoa(sp.ID)+"/items/"+item, nil, nil); !strings.Contains(string(body), `"with_lyrics":true`) || strings.Contains(string(body), "Geheime") {
+		t.Fatalf("space view of eigen werk: %s", body)
+	}
 	if c := z.do("POST", "/api/spaces/"+itoa(sp.ID)+"/items/"+item+"/copy", nil, &zc); c != 201 || !strings.Contains(zc.Song.Body, "Geheime tekst") || zc.Song.Origin != "De Wolven" {
-		t.Fatalf("space copy = %d %+v", c, zc)
+		t.Fatalf("space copy of eigen werk = %d %+v", c, zc)
 	}
 	// Public links still get scat only (unchanged), and the copy is band 3's.
 	if c := a.do("GET", "/api/b/"+s1+"/songs/"+itoa(zc.Song.ID), nil, nil); c != 404 {

@@ -152,32 +152,42 @@ func TestSessionGroups(t *testing.T) {
 		want(t, c.do("GET", "/api/sessions?today=2026-12-17"+filter, nil, &p), 200)
 		return p.Past
 	}
-	check := func(c *client, k, plan string, groups ...string) {
+	// at: where the address opens (S96: a losse opname that joined an
+	// afspraak opens the afspraak); the address itself when empty.
+	checkAt := func(c *client, k, at, plan string, groups ...string) {
 		t.Helper()
 		var result struct {
 			Key, Plan string
 			Groups    []string
 		}
 		want(t, c.do("GET", "/api/sessions/resolve?groups=1&key="+k, nil, &result), 200)
-		if result.Key != k || result.Plan != plan || !eq(result.Groups, groups...) {
+		if at == "" {
+			at = k
+		}
+		if result.Key != at || result.Plan != plan || !eq(result.Groups, groups...) {
 			t.Fatalf("groups for %s: %+v", k, result)
 		}
 	}
+	check := func(c *client, k, plan string, groups ...string) { t.Helper(); checkAt(c, k, "", plan, groups...) }
 	src := nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,uploaded_by,size,state,visibility,chapters_json)
  VALUES(?,?,'middag',?,1,'published','private','[{"id":"a","title":"Blauw"}]')`, ws, day, owner)
-	check(a, loose, "")
+	checkAt(a, loose, key, "") // S96 Q1: her round is on the day's only afspraak
 	check(b, key, "")
-	recorded(a, false)
+	recorded(a, true)
 	recorded(b, false)
-	if aRows, bRows := page(a, ""), page(b, ""); len(aRows) != 2 || len(bRows) != 1 || bRows[0].Recordings != 0 {
-		t.Fatal("private round grouped or exposed")
+	// S96 Q1: the round joins the day's only afspraak, for its uploader
+	// alone; Bas sees the evening without it.
+	if aRows, bRows := page(a, ""), page(b, ""); len(aRows) != 1 || aRows[0].Recordings != 1 || len(bRows) != 1 || bRows[0].Recordings != 0 {
+		t.Fatal("private round exposed, or not on its evening for its uploader")
 	}
 	nightExec(t, st, "UPDATE recordings SET visibility='band' WHERE id=?", src)
 	nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,uploaded_by,size,state,visibility,source_id,source_rev,source_chapter,chapters_json)
  VALUES(?,?,'middag',?,1,'published','band',?,1,'a','[{"title":"Blauw"}]')`, ws, day, owner, src)
 	nightExec(t, st, `INSERT INTO media(workspace_id,day,part,uploader_id,kind,state,size,created_at,updated_at) VALUES(?,?,'middag',?,'photo','ready',1,1,1)`, ws, day, owner)
-	check(b, key, key, loose)
-	check(b, loose, key, loose)
+	// S96: the losse opname joined the afspraak, so the afspraak's own group
+	// holds what Bas sees of it.
+	check(b, key, key, key, loose)
+	checkAt(b, loose, key, key, key, loose)
 	check(outsider, loose, "")
 	check(outsider, key, "")
 	for _, filter := range []string{"", "&place=Hal&song=Blauw&limit=1"} {
@@ -191,36 +201,80 @@ func TestSessionGroups(t *testing.T) {
 	}
 	nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,size,state,visibility)
  VALUES(?,?,'middag',?,?,1,'draft','private')`, ws, day, ev, owner)
-	check(a, loose, key, key, loose)
-	check(b, loose, key, loose)
+	checkAt(a, loose, key, key, key, loose)
+	checkAt(b, loose, key, key, key, loose)
 	recorded(b, true)
 	if p := eventPlayed(t, b, ev); p == nil || len(p.Items) != 1 {
 		t.Fatal("missing automatic play")
 	}
-	// Only the matching part is relevant. No part requires a unique day.
-	evening := event("avond")
-	check(b, key, key, loose)
-	nightExec(t, st, "UPDATE recordings SET part=NULL WHERE workspace_id=? AND event_id IS NULL", ws)
-	check(b, key, "")
-	nightExec(t, st, "DELETE FROM events WHERE id=?", evening)
-	check(b, key, key, "n2026-12-13__0")
-	nightExec(t, st, "UPDATE recordings SET part='middag' WHERE workspace_id=? AND event_id IS NULL", ws)
-	second := event("middag")
-	recorded(a, true)
-	recorded(b, false)
-	check(b, key, "")
-	check(b, loose, "")
-	if p := page(b, ""); len(p) != 3 {
-		t.Fatalf("ambiguous day: %+v", p)
+	// Address matching (a part, a unique day) ended with nights: what a
+	// losse opname joins is TestLooseJoinsSoleAfspraak's.
+}
+
+// S96 Q1 (leader 23 Dec 2026): a losse opname joins the only confirmed
+// afspraak of its day part when that afspraak is planned or moved there;
+// with two afspraken it stays loose, and one taken loose stays loose.
+func TestLooseJoinsSoleAfspraak(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Samen")
+	a, b := joined(t, ts, st, ws, "Anna"), joined(t, ts, st, ws, "Bas")
+	rec := func(day string) {
+		nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,uploaded_by,size,state,visibility,kind,chapters_json)
+ VALUES(?,?,'avond',?,1,'published','band','session','[]')`, ws, day, meID(a))
 	}
-	if eventPlayed(t, b, ev) != nil || eventPlayed(t, b, second) != nil {
-		t.Fatal("ambiguous recording counted")
+	home := func(day string) (loose, event int) {
+		t.Helper()
+		var p store.NightIndexPage
+		want(t, b.do("GET", "/api/nights?today=2026-12-20&limit=50", nil, &p), 200)
+		for _, r := range p.Past {
+			if r.Day == day && r.Recordings > 0 {
+				if r.Event != 0 {
+					event++
+				} else {
+					loose++
+				}
+			}
+		}
+		return
 	}
-	nightExec(t, st, "DELETE FROM events WHERE id=?", second)
-	nightExec(t, st, "UPDATE events SET state='optie' WHERE id=?", ev)
-	check(b, key, "")
-	if p := page(b, ""); len(p) != 2 {
-		t.Fatalf("unconfirmed event: %+v", p)
+	plan := func(day string) int64 {
+		var ev struct{ ID, Rev int64 }
+		if code := a.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "repetitie", "state": "bevestigd"}, &ev); code != 201 && code != 200 {
+			t.Fatalf("plan %s = %d", day, code)
+		}
+		return ev.ID
+	}
+	rec("2026-12-10")
+	if l, e := home("2026-12-10"); l != 1 || e != 0 {
+		t.Fatalf("before the afspraak: loose %d, event %d", l, e)
+	}
+	ev := plan("2026-12-10")
+	if l, e := home("2026-12-10"); l != 0 || e != 1 {
+		t.Fatalf("planned afterwards, the recording joins it: loose %d, event %d", l, e)
+	}
+	// Loshalen keeps it loose, also when the afspraak is saved again.
+	var pg store.NightPage
+	want(t, b.do("GET", "/api/nights/afspraak/"+itoa(ev), nil, &pg), 200)
+	if len(pg.Merged) != 1 {
+		t.Fatalf("merged: %+v", pg.Merged)
+	}
+	want(t, b.do("POST", "/api/nights/"+itoa(pg.Merged[0].ID)+"/unmerge", map[string]any{"base": pg.Merged[0].Rev}, nil), 200)
+	var cur struct{ Rev int64 }
+	a.do("GET", "/api/planner/events/"+itoa(ev), nil, &cur)
+	want(t, a.do("PUT", "/api/planner/events/"+itoa(ev), map[string]any{"day": "2026-12-11", "part": "avond", "kind": "repetitie", "rev": cur.Rev}, nil), 200)
+	a.do("GET", "/api/planner/events/"+itoa(ev), nil, &cur)
+	want(t, a.do("PUT", "/api/planner/events/"+itoa(ev), map[string]any{"day": "2026-12-10", "part": "avond", "kind": "repetitie", "rev": cur.Rev}, nil), 200)
+	if l, _ := home("2026-12-10"); l != 1 {
+		t.Fatalf("taken loose, it stays loose: loose %d", l)
+	}
+	// Two afspraken that evening: nothing joins.
+	rec("2026-12-12")
+	home("2026-12-12")
+	nightExec(t, st, `INSERT INTO events(workspace_id,day,part,kind,place,state) VALUES(?,'2026-12-12','avond','repetitie','Hal','bevestigd')`, ws)
+	plan("2026-12-12")
+	if l, _ := home("2026-12-12"); l != 1 {
+		t.Fatalf("two afspraken: loose %d", l)
 	}
 }
 

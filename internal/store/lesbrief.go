@@ -399,6 +399,14 @@ func wantKind(ts []LessonTake, id int64) string {
 	return ""
 }
 
+// LessonBriefsLive: how many lesbrief links of the set still work, and the
+// last day one does (unix seconds); the set page's Lesbrief chip (S97 P4).
+func (s *Store) LessonBriefsLive(ctx context.Context, ws, setlist int64) (n int, until int64, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(max(expires_at), 0) FROM lesson_brief_links WHERE workspace_id = ? AND setlist_id = ? AND expires_at > ?`,
+		ws, setlist, time.Now().Unix()).Scan(&n, &until)
+	return n, until, err
+}
+
 // LessonBriefs lists the Lesbrief links of one setlist, expired ones too.
 func (s *Store) LessonBriefs(ctx context.Context, ws, setlist int64) ([]LessonBrief, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+lessonBriefCols+` WHERE l.workspace_id = ? AND l.setlist_id = ? ORDER BY l.created_at, l.ref`, ws, setlist)

@@ -16,6 +16,7 @@ import { bindDemo } from './demo.ts';
 // never an account-level picture); other bands only when ticked.
 
 import { formDialog, $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments, setBandInstrument } from './core.ts';
+import { previewHtml } from './preview.ts';
 import { icon } from './icons.ts';
 import { firstStep } from './firststep.ts';
 import { storedInstrument, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
@@ -114,7 +115,7 @@ const MK_CSS = `
 .mpchannel summary::after{content:'+';margin-left:auto}.mpchannel [open]>summary::after{content:'−'}
 .mpchannel .mptrack{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
 .mpchannel .mptrack span.grow{flex:1 1 144px;min-width:0}
-.mpchannel audio{width:100%;height:44px}
+.mpchannel .mptrack ak-preview{flex:none}.mpchannel .mptrack ak-preview[data-current]{flex:1 1 100%}
 .mpchannel .mptrack a{display:inline-flex;align-items:center;min-height:44px}
 .mpchannel #mkCompose{border-top:1px solid var(--line);padding-top:14px}
 
@@ -126,9 +127,9 @@ const MK_CSS = `
 .mpsec{display:grid;gap:8px}
 .mpsec h3{margin:0;font-size:15px;display:flex;gap:6px;align-items:center}
 .mpsample{display:grid;gap:6px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
-.mpsample audio{width:100%}
+.mpsample ak-preview{width:100%}
 .mkwave{display:block;width:100%;height:28px;color:var(--mut)}
-#mkListen audio{width:100%;height:40px}
+#mkListen ak-preview{width:100%}
 .mpbands{display:flex;flex-wrap:wrap;gap:6px}
 .mpfine{font-size:12px;color:var(--mut);margin:0}
 .ivcard{display:grid;gap:10px}
@@ -234,7 +235,7 @@ export async function showMusician(main: HTMLElement, id: number) {
       <section id="mpLive" hidden></section>
       ${s ? `<section class="mpsec" id="mpSample"><h3>${icon('play')} ${tx('firstcard.sound')}</h3>
         <div class="mpsample"><span><b>${esc(s.title)}</b> <span class="small">· ${s.own ? tx('firstcard.own') : esc(s.band_name)} · ${esc(longDay(s.day))}</span></span>
-          ${s.own ? waveSvg(s.peaks, 'mpWave') : ''}<audio controls preload="none" src="${esc(bp(s.audio))}"></audio>
+          ${s.own ? waveSvg(s.peaks, 'mpWave') : ''}${previewHtml(bp(s.audio), s.title, tx('firstcard.sound'), s.duration || 0, true)}
           ${s.own ? '' : `<a class="small" href="${esc(s.page)}">${tx('firstcard.goRelease')}</a>`}</div></section>` : ''}
       ${p.videos?.length ? `<section class="mpsec" id="mpVideos"></section>` : ''}
       ${c.bands.length ? `<section class="mpsec" id="mpBands"><h3>${icon('people')} ${tx('firstcard.plays')}</h3>
@@ -476,7 +477,7 @@ export async function showCardEditor() {
   const listen = () => {
     if (!own) return;
     const x = own.recordings.find(r => key(r) === v('sample'));
-    $('mkListen').innerHTML = x ? `<audio controls preload="none" aria-label="${esc(x.name)}" src="${esc(bp(x.audio))}"></audio>` : '';
+    $('mkListen').innerHTML = x ? previewHtml(bp(x.audio), x.name || tx('firstcard.recording'), tx('firstcard.sound'), 0, true) : '';
   };
   const drawSample = (keep: string) => {
     const t = ticked(), opts = samples.filter(s => t.includes(s.band)), mine = (own?.recordings ?? []).filter(x => x.shareable);

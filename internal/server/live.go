@@ -102,6 +102,7 @@ func cleanDoing(v string) string {
 type liveConn struct {
 	ws      int64
 	tier    string         // the member's tier: what the stream may hear (liveFor, tiers.go)
+	coach   bool           // the coach label (coach.go): not someone who plays, so aanhang do not see them here
 	acct    int64          // the person (docs/BANDS.md)
 	mine    map[int64]bool // all the person's members, for their notices in any band
 	sess    string         // the session's token hash: this device has Akkoord open (push.go)
@@ -155,8 +156,9 @@ type hub struct {
 
 // leftMark: a member who just left, shown as "net nog hier" until grace ends.
 type leftMark struct {
-	name string
-	at   time.Time
+	name   string
+	at     time.Time
+	player bool // a lid or invaller who plays: aanhang see them (G26 Q2)
 }
 
 func newHub() *hub {
@@ -300,7 +302,7 @@ func (h *hub) leave(c *liveConn) {
 		if h.left[c.ws] == nil {
 			h.left[c.ws] = map[int64]leftMark{}
 		}
-		h.left[c.ws][c.pres.Member] = leftMark{name: c.pres.Name, at: now}
+		h.left[c.ws][c.pres.Member] = leftMark{name: c.pres.Name, at: now, player: c.plays()}
 	}
 	grace, rejoin := h.grace, h.rejoin
 	h.mu.Unlock()
@@ -450,14 +452,15 @@ func (h *hub) count() int {
 }
 
 // presence sends band ws who has a page open. Full members (lid, invaller)
-// get where each page is and what it is doing; aanhang only who is there,
-// as before presence detail (liveFor keeps wacht out altogether). A hidden
+// get where each page is and what it is doing; aanhang only who of the
+// players is there (G26 Q2), as before presence detail (liveFor keeps wacht out altogether). A hidden
 // page and a member who just left carry their state and never where or doing.
 func (h *hub) presence(ws int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := time.Now()
 	here, bare, shown := []livePresence{}, []livePresence{}, map[int64]bool{}
+	player := map[int64]bool{} // members who play: the only ones aanhang see (G26 Q2)
 	for c := range h.byWS[ws] {
 		if c.shown(now, h.awayMax) {
 			p := c.pres
@@ -470,6 +473,7 @@ func (h *hub) presence(ws int64) {
 			here = append(here, p)
 			bare = append(bare, livePresence{Client: p.Client, Member: p.Member, Name: p.Name, State: p.State})
 			shown[p.Member] = true
+			player[p.Member] = player[p.Member] || c.plays()
 		}
 	}
 	for id, l := range h.left[ws] {
@@ -479,6 +483,7 @@ func (h *hub) presence(ws int64) {
 		}
 		p := livePresence{Member: id, Name: l.name, State: "left"}
 		here, bare = append(here, p), append(bare, p)
+		player[id] = l.player
 	}
 	if len(h.left[ws]) == 0 {
 		delete(h.left, ws)
@@ -491,12 +496,29 @@ func (h *hub) presence(ws int64) {
 		if !liveFor(c.tier, ev) {
 			continue
 		}
-		if store.Full(c.tier) {
+		switch {
+		case store.Full(c.tier):
 			send(c, fullMsg)
-		} else {
+		case c.tier == store.TierAanhang:
+			// Who plays, and the viewer's own pages; never the other aanhang.
+			mine := []livePresence{}
+			for _, p := range bare {
+				if player[p.Member] || p.Member == c.pres.Member {
+					mine = append(mine, p)
+				}
+			}
+			b, _ := json.Marshal(liveEvent{Type: "presence", Here: mine})
+			send(c, []byte("data: "+string(b)+"\n\n"))
+		default:
 			send(c, thinMsg)
 		}
 	}
+}
+
+// plays: the stream is of someone who plays in the band (lid or invaller, not
+// a coach).
+func (c *liveConn) plays() bool {
+	return (c.tier == store.TierLid || c.tier == store.TierInvaller) && !c.coach
 }
 
 // setShowWhere applies the person's presence-detail switch to their open
@@ -594,7 +616,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 			mine[o.ID] = true
 		}
 	}
-	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, hide: hide, sess: string(store.HashToken(sessionToken(r))), bg: bg, awayAt: awayAt, ch: make(chan []byte, 64), revoked: make(chan struct{}),
+	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, coach: m.Coach, acct: m.Account, mine: mine, hide: hide, sess: string(store.HashToken(sessionToken(r))), bg: bg, awayAt: awayAt, ch: make(chan []byte, 64), revoked: make(chan struct{}),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
 	s.streams.mu.Lock()
 	if !s.streams.add(c) {
