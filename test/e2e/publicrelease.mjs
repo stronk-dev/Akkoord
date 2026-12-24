@@ -500,9 +500,9 @@ try {
   // and download carry none of it; the band's own recording route still has the original.
   const LOC = '+52.0907+005.1214/', DEV = 'Pixel 8 Pro';
   const phone = await A.ev(`${MAKE_WAV}
-    const t=new TextEncoder().encode(${JSON.stringify(LOC + ' ' + DEV)}), n=t.length+t.length%2;
-    const list=new Uint8Array(20+n), lv=new DataView(list.buffer), put=(o,s)=>[...s].forEach((c,i)=>list[o+i]=c.charCodeAt(0));
-    put(0,'LIST');lv.setUint32(4,12+n,true);put(8,'INFO');put(12,'ICMT');lv.setUint32(16,t.length,true);list.set(t,20);
+    const t=new TextEncoder().encode(${JSON.stringify(LOC + ' ' + DEV)}), pl=t.length+t.length%2;
+    const list=new Uint8Array(20+pl), lv=new DataView(list.buffer), put=(o,s)=>[...s].forEach((c,i)=>list[o+i]=c.charCodeAt(0));
+    put(0,'LIST');lv.setUint32(4,12+pl,true);put(8,'INFO');put(12,'ICMT');lv.setUint32(16,t.length,true);list.set(t,20);
     const w=new Uint8Array(b.length+list.length);w.set(b);w.set(list,b.length);new DataView(w.buffer).setUint32(4,w.length-8,true);
     let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Telefoon',day:'${DAY}',part:'avond',size:w.length,type:'audio/wav'})})).json();
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:w});
