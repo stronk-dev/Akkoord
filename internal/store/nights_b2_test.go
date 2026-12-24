@@ -106,6 +106,17 @@ func TestWritersSetNightID(t *testing.T) {
 	if got := nightIDOf(t, s, "recordings", moved.ID); got != home {
 		t.Errorf("moved recording night %d, want %d", got, home)
 	}
+	// A writer that knows nothing of nights moves a loose photo to another
+	// day: the row drops its night (trigger) and is read at its own day,
+	// while a row on the afspraak keeps its night whatever day it says.
+	nightExec(t, s, `UPDATE media SET day='2026-12-13' WHERE id=?`, loosePhoto.ID)
+	nightExec(t, s, `UPDATE media SET day='2026-12-01' WHERE id=?`, photo.ID)
+	if got := nightIDOf(t, s, "media", loosePhoto.ID); got != 0 {
+		t.Errorf("moved loose photo keeps night %d", got)
+	}
+	if got := nightIDOf(t, s, "media", photo.ID); got != home {
+		t.Errorf("afspraak photo night %d, want %d", got, home)
+	}
 	if c := nightCount(t, s, `SELECT count(*) FROM nights n WHERE NOT EXISTS (SELECT 1 FROM night_revisions r WHERE r.night_id=n.id AND r.rev=n.rev)`); c != 0 {
 		t.Errorf("%d nights without a revision", c)
 	}
