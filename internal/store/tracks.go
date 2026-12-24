@@ -64,7 +64,7 @@ func (s *Store) SetTrack(ctx context.Context, ws, id, author int64, t TrackMeta)
 	}
 	part, event, setlist := any(nullable(cur.Part)), any(nullable(cur.Event)), any(nullable(cur.OwnSetlist))
 	if t.Kind != KindSession {
-		part, event, setlist = nil, nil, nil // a loose recording is no night's
+		part, event, setlist = nil, nil, nil // a loose recording is no night's (and has no night_id, S96)
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -75,9 +75,9 @@ func (s *Store) SetTrack(ctx context.Context, ws, id, author int64, t TrackMeta)
 		return cur, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE recordings SET name = ?, kind = ?, song_id = ?, stem_group = ?, stem_label = ?, own_work = ?,
-		chapters_json = ?, part = ?, event_id = ?, setlist_id = ?, rev = rev + 1, updated_at = ?, version_id = ?
+		chapters_json = ?, part = ?, event_id = ?, setlist_id = ?, night_id = CASE WHEN ? = 'session' THEN night_id END, rev = rev + 1, updated_at = ?, version_id = ?
 		WHERE workspace_id = ? AND id = ? AND parent_id IS NULL AND source_rev = 0 AND rev=?`,
-		t.Name, t.Kind, nullable(t.Song), nullable(t.StemGroup), t.StemLabel, t.OwnWork, chapters, part, event, setlist, now(), nullable(t.Version), ws, id, cur.Rev)
+		t.Name, t.Kind, nullable(t.Song), nullable(t.StemGroup), t.StemLabel, t.OwnWork, chapters, part, event, setlist, t.Kind, now(), nullable(t.Version), ws, id, cur.Rev)
 	if err != nil {
 		return cur, err
 	}

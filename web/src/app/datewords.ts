@@ -39,3 +39,17 @@ export function bindDateWords(input: HTMLInputElement | null, out: HTMLElement |
   for (const f of [input, start, end]) if (f) { f.addEventListener('input', draw); f.addEventListener('change', draw) }
   draw();
 }
+
+/** A fixed day with a begin and end being edited: "zaterdag 6 februari 2027 · 14:00–18:00", or the one time set. */
+export function spanWords(day: string, start = '', end = ''): string {
+  const a = timeWords(start), b = timeWords(end);
+  return [dateWords(day), a && b ? `${a}–${b}` : a || b].filter(Boolean).join(' · ');
+}
+
+/** Keep out in step with a row's begin and end time fields on a fixed day (a programme row, a volunteer task). */
+export function bindTimeWords(day: string, out: HTMLElement | null, start: HTMLInputElement | null, end: HTMLInputElement | null) {
+  if (!out || !start || !end) return;
+  const draw = () => { out.textContent = spanWords(day, start.value, end.value) };
+  for (const f of [start, end]) { f.addEventListener('input', draw); f.addEventListener('change', draw) }
+  draw();
+}

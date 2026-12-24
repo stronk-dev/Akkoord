@@ -146,19 +146,15 @@ func TestNightLinkPrivate(t *testing.T) {
 	if err != nil || moved.Night.Part != "middag" || moved.Night.Event != location.Event || moved.SharedAt != 0 || moved.State != "uploading" {
 		t.Fatalf("tray %+v %v", moved, err)
 	}
-	// A later loose upload does not silently inherit this appointment or
-	// become invisible behind its redirect. Only its uploader sees it.
+	// A later loose upload on that day joins its only afspraak (S96 Q1,
+	// leader 23 Dec 2026; Loshalen undoes it), still only its uploader's.
 	fresh := insert(meID(b))
-	checkLocation(t, b, key, key)
+	checkLocation(t, b, key, location.Key)
 	checkLocation(t, a, key, location.Key)
 	item, err := st.MediaByID(ctx, ws, fresh)
-	if err != nil || item.Night.Key() != key {
+	if err != nil || item.Night.Key() != key || item.Uploader != meID(b) || item.SharedAt != 0 {
 		t.Fatalf("fresh upload %+v %v", item, err)
 	}
-	var second nightLocation
-	want(t, b.do("POST", "/api/sessions/link", req, &second), 201)
-	checkLocation(t, b, key, second.Key)
-	checkLocation(t, a, key, location.Key)
 }
 
 func TestNightLinkRollback(t *testing.T) {

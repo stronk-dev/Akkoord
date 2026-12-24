@@ -108,7 +108,7 @@ func (s *Store) FinishSessionAudio(ctx context.Context, a SessionAudio, size int
 		if id != 0 {
 			var ok bool
 			err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM recordings r JOIN live_streams l ON l.device_recording=r.id
-    WHERE l.id=? AND r.id=? AND r.workspace_id=? AND r.uploaded_by=? AND r.day=? AND r.part=? AND r.event_id=? AND r.state!='uploading' AND r.kind='session')`,
+    WHERE l.id=?1 AND r.id=?2 AND r.workspace_id=?3 AND r.uploaded_by=?4 AND `+recAtNight("?5", "?6", "?7")+` AND r.state!='uploading' AND r.kind='session')`,
 				a.SourceStream, id, a.Workspace, a.Uploader, a.Night.Day, a.Night.Part, a.Night.Event).Scan(&ok)
 			if err != nil {
 				return err
@@ -127,6 +127,9 @@ func (s *Store) FinishSessionAudio(ctx context.Context, a SessionAudio, size int
 				return err
 			}
 			if id, err = res.LastInsertId(); err != nil {
+				return err
+			}
+			if err = syncNights(ctx, tx, a.Workspace, a.Uploader, nightRecordings.name); err != nil {
 				return err
 			}
 			if err = install(id); err != nil {

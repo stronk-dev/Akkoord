@@ -48,7 +48,7 @@ export interface Start {
   shape: Shape;
   context: string;
   summary: { text: string; kind: Kind };
-  bands: { slug: string; name: string; tier: string }[];
+  bands: { slug: string; name: string; tier: string; coach?: boolean }[];
   roles: RoleLine[];
   next: Commitment[];
   todo: Todo[];
@@ -532,8 +532,9 @@ function startHeading(s: Start) {
   if (lang() === 'nl') return k;
   const bands = s.bands.filter(b => b.tier !== 'wacht'), first = bands[0];
   const name = bands.map(b => b.name).join(', ');
+  // A coach is an invaller with the coach label (tierLabel): the head says coach, never invaller.
   const context = !first ? tr('firstday.noBand') : bands.length === 1 && first.tier === 'invaller'
-    ? tr('firstday.fillIn', { name }) : s.shape === 'aanhang' ? tr('firstday.supporters', { name }) : name;
+    ? tr(first.coach ? 'firstday.coachOf' : 'firstday.fillIn', { name }) : s.shape === 'aanhang' ? tr('firstday.supporters', { name }) : name;
   if (k.welcome && k.steps) return { ...k, context, title:tr('firstday.welcome', { name:k.welcome }), text:tn('firstday.start', k.steps) };
   const n = s.todo.length, e = s.next[0], g = s.gigs[0];
   const next = e ? [dayText(e.day), e.start, commitmentLabel(e), e.band, e.place] :

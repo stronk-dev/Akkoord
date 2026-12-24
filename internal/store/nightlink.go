@@ -10,10 +10,12 @@ import (
 // audience switch and media in the same snapshot as the recording checks.
 type NightMediaAccess func(viewer int64, tier string, item Media, aanhang bool) bool
 
+// seesNight: m sees something of night n (its address; read through the
+// rows' nights, so an afspraak's address finds its night on any day).
 func seesNight(ctx context.Context, tx *sql.Tx, m Member, n Night, media NightMediaAccess) (bool, error) {
 	var visible bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM recordings r
- WHERE r.workspace_id=?1 AND r.day=?2 AND coalesce(r.part,'')=?3 AND coalesce(r.event_id,0)=?4
+ WHERE r.workspace_id=?1 AND `+recAtNight("?2", "?3", "?4")+`
  AND r.kind='session' AND r.parent_id IS NULL AND (r.state!='uploading' OR r.uploaded_by=?5)
  AND `+visibleSQL("?5")+`)`, m.Workspace.ID, n.Day, n.Part, n.Event, m.ID).Scan(&visible)
 	if err != nil || visible {
@@ -24,7 +26,7 @@ func seesNight(ctx context.Context, tx *sql.Tx, m Member, n Night, media NightMe
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT coalesce(i.uploader_id,0),coalesce(i.shared_at,0),i.state,i.warn,coalesce(s.aanhang,0)
  FROM media i LEFT JOIN media_nights s USING(workspace_id,day,part,event_id)
- WHERE i.workspace_id=? AND i.day=? AND i.part=? AND i.event_id=?`, m.Workspace.ID, n.Day, n.Part, n.Event)
+ WHERE i.workspace_id=?1 AND `+mediaAtNight("i", "?2", "?3", "?4"), m.Workspace.ID, n.Day, n.Part, n.Event)
 	if err != nil {
 		return false, err
 	}
@@ -139,7 +141,9 @@ func visibleTarget(ctx context.Context, tx *sql.Tx, m Member, n Night, media Nig
 }
 
 // LinkNight attaches a whole loose session, including in-progress uploads
-// and private rounds. Only its grouping changes. No files are moved or shared.
+// and private rounds, by its address: every loose night of that day part
+// becomes one, the night of the new afspraak (makeAfspraak). Only its
+// grouping changes. No files are moved or shared.
 func (s *Store) LinkNight(ctx context.Context, m Member, n Night, e Event, media NightMediaAccess) (Night, error) {
 	if n.Event != 0 || e.Day != n.Day || (n.Part != "" && n.Part != e.Part) || e.Setlist != 0 || !Full(m.Tier) {
 		return Night{}, ErrConflict
@@ -152,16 +156,14 @@ func (s *Store) LinkNight(ctx context.Context, m Member, n Night, e Event, media
 	defer tx.Rollback()
 	// Take the writer lock before checking visibility. A racing conversion
 	// cannot create a second appointment or change a private round's audience.
-	id, err := insertEvent(ctx, tx, m, e)
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE nights SET rev=rev WHERE 0`); err != nil {
 		return Night{}, err
 	}
-	var active bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE workspace_id=? AND id=? AND tier IN ('lid','invaller') AND removed_at IS NULL)`, ws, m.ID).Scan(&active); err != nil {
+	if ok, err := activeFullMember(ctx, tx, m); err != nil || !ok {
+		if err == nil {
+			err = ErrNotFound
+		}
 		return Night{}, err
-	}
-	if !active {
-		return Night{}, ErrNotFound
 	}
 	ok, err := seesNight(ctx, tx, m, n, media)
 	if err != nil {
@@ -177,92 +179,84 @@ func (s *Store) LinkNight(ctx context.Context, m Member, n Night, e Event, media
 		}
 		return Night{}, ErrNotFound
 	}
-	next := Night{Day: n.Day, Part: e.Part, Event: id}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO night_links(workspace_id,old_key,new_key,event_id)
- VALUES (?,?,?,?)`, ws, n.Key(), next.Key(), id); err != nil {
+	if err := syncNights(ctx, tx, ws, m.ID); err != nil {
 		return Night{}, err
 	}
-	for _, stmt := range []string{
-		`UPDATE media SET event_id=?1, part=?2 WHERE workspace_id=?3 AND day=?4 AND part=?5 AND event_id=0`,
-		`UPDATE media_nights SET event_id=?1, part=?2 WHERE workspace_id=?3 AND day=?4 AND part=?5 AND event_id=0`,
-		// The evening's kladblok goes along, every line, also the private ones.
-		`UPDATE pad_lines SET event_id=?1, part=?2 WHERE workspace_id=?3 AND day=?4 AND part=?5 AND event_id IS NULL`,
-	} {
-		if _, err := tx.ExecContext(ctx, stmt, id, e.Part, ws, n.Day, n.Part); err != nil {
-			return Night{}, err
-		}
-	}
-	// The archive, judging, the public page and its consent links go along
-	// (S96 M6: a public page left on the loose key showed nothing).
-	if err := rekeyNight(ctx, tx, ws, n.Key(), next.Key()); err != nil {
+	night, err := absorbLooseNights(ctx, tx, ws, n, m.ID)
+	if err != nil {
 		return Night{}, err
 	}
-	if err := attachNightRecordings(ctx, tx, m, n, next); err != nil {
-		return Night{}, err
-	}
-	if err := linkNightRow(ctx, tx, m, n, next); err != nil {
+	next, err := makeAfspraak(ctx, tx, m, night, e)
+	if err != nil {
 		return Night{}, err
 	}
 	return next, tx.Commit()
 }
 
-// linkNightRow: the loose night becomes the new afspraak's night. One row
-// changes, as a night revision; content rows that had no night yet get it.
-func linkNightRow(ctx context.Context, tx *sql.Tx, m Member, n, next Night) error {
-	ws := m.Workspace.ID
-	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT k.night_id FROM night_keys k JOIN nights g ON g.id=k.night_id
- WHERE k.workspace_id=? AND k.key=? AND g.event_id IS NULL`, ws, n.Key()).Scan(&id)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		if id, err = nightOf(ctx, tx, ws, next.Event, m.ID); err != nil {
-			return err
+// absorbLooseNights gathers every loose night at address n into one (the
+// night the address was given to, else the oldest), as LinkNight moves the
+// whole address. Nights left empty stay, unlisted.
+func absorbLooseNights(ctx context.Context, tx *sql.Tx, ws int64, n Night, by int64) (NightRow, error) {
+	ids, err := nightsAtKey(ctx, tx, ws, n.Key())
+	if err != nil {
+		return NightRow{}, err
+	}
+	if len(ids) == 0 {
+		id, err := newNight(ctx, tx, ws, n.Day, n.Part, 0, 0, by)
+		if err != nil {
+			return NightRow{}, err
 		}
-	case err != nil:
-		return err
-	default:
-		if _, err := tx.ExecContext(ctx, `UPDATE nights SET event_id=?, part=?, merged_into=NULL, rev=rev+1 WHERE id=?`, next.Event, next.Part, id); err != nil {
-			return err
+		ids = []int64{id}
+	}
+	keep := ids[0]
+	var owner int64
+	if err := tx.QueryRowContext(ctx, `SELECT night_id FROM night_keys WHERE workspace_id=? AND key=?`, ws, n.Key()).Scan(&owner); err == nil {
+		for _, id := range ids {
+			if id == owner {
+				keep = id
+			}
 		}
-		if err := nightRevision(ctx, tx, id, m.ID); err != nil {
-			return err
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return NightRow{}, err
+	}
+	for _, id := range ids {
+		if id == keep {
+			continue
+		}
+		for _, t := range append([]string{"recordings", "media", "pad_lines", "media_nights", "played"}, nightKeyed...) {
+			if _, err := tx.ExecContext(ctx, `UPDATE OR IGNORE `+t+` SET night_id=? WHERE night_id=?`, keep, id); err != nil {
+				return NightRow{}, err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE judge_progress SET night_id=? WHERE night_id=?`, keep, id); err != nil {
+			return NightRow{}, err
 		}
 	}
-	if err := addNightKey(ctx, tx, ws, next.Key(), id); err != nil {
-		return err
-	}
-	for _, stmt := range []string{
-		`UPDATE recordings SET night_id=?1 WHERE workspace_id=?2 AND event_id=?3 AND kind='session' AND night_id IS NULL`,
-		`UPDATE media SET night_id=?1 WHERE workspace_id=?2 AND event_id=?3 AND night_id IS NULL`,
-		`UPDATE media_nights SET night_id=?1 WHERE workspace_id=?2 AND event_id=?3 AND night_id IS NULL`,
-		`UPDATE pad_lines SET night_id=?1 WHERE workspace_id=?2 AND event_id=?3 AND night_id IS NULL`,
-		`UPDATE public_nights SET night_id=?1 WHERE workspace_id=?2 AND night=?4 AND night_id IS NULL`,
-		`UPDATE media_public SET night_id=?1 WHERE workspace_id=?2 AND night=?4 AND night_id IS NULL`,
-		`UPDATE photo_asks SET night_id=?1 WHERE workspace_id=?2 AND night=?4 AND night_id IS NULL`,
-	} {
-		if _, err := tx.ExecContext(ctx, stmt, id, ws, next.Event, next.Key()); err != nil {
-			return err
-		}
-	}
-	return nil
+	return nightByID(ctx, tx, ws, keep)
 }
 
 // A save from an already open editor must conflict instead of detaching the
 // recording again. Keep the existing revision history and review protections.
-func attachNightRecordings(ctx context.Context, tx *sql.Tx, m Member, n, next Night) error {
+// The recordings of loose night n (and those at its address without a
+// night) take the afspraak.
+func attachNightRecordings(ctx context.Context, tx *sql.Tx, m Member, n NightRow, next Night) error {
 	ws := m.Workspace.ID
+	const mine = ` FROM recordings WHERE workspace_id=?1 AND (night_id=?5 OR (night_id IS NULL AND day=?2
+ AND coalesce(part,'')=?4 AND event_id IS NULL)) AND kind='session'`
 	// The same snapshot format as a normal save, without inviting the band
 	// to rate the same takes again. Keep previous private snapshots private.
-	const snapshot = recordingSnapshot + ` FROM recordings WHERE workspace_id=?1 AND day=?2
- AND coalesce(part,'')=?4 AND coalesce(event_id,0)=?5 AND kind='session'
- AND parent_id IS NULL AND state!='uploading' ON CONFLICT(recording_id,rev) DO NOTHING`
-	if _, err := tx.ExecContext(ctx, snapshot, ws, n.Day, 0, n.Part, n.Event); err != nil {
+	const snapshot = recordingSnapshot + mine + ` AND parent_id IS NULL AND state!='uploading' ON CONFLICT(recording_id,rev) DO NOTHING`
+	if _, err := tx.ExecContext(ctx, snapshot, ws, n.Day, 0, n.Part, n.ID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE recordings SET event_id=?,part=?,rev=rev+1,updated_at=?
- WHERE workspace_id=? AND day=? AND coalesce(part,'')=? AND event_id IS NULL AND kind='session'`, next.Event, next.Part, now(), ws, n.Day, n.Part); err != nil {
+ WHERE workspace_id=? AND (night_id=? OR (night_id IS NULL AND day=? AND coalesce(part,'')=? AND event_id IS NULL)) AND kind='session'`,
+		next.Event, next.Part, now(), ws, n.ID, n.Day, n.Part); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, snapshot, ws, next.Day, m.ID, next.Part, next.Event)
+	// The afspraak is new: every recording on it came from this night.
+	const after = recordingSnapshot + ` FROM recordings WHERE workspace_id=?1 AND event_id=?2
+ AND kind='session' AND parent_id IS NULL AND state!='uploading' ON CONFLICT(recording_id,rev) DO NOTHING`
+	_, err := tx.ExecContext(ctx, after, ws, next.Event, m.ID)
 	return err
 }
