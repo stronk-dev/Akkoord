@@ -171,7 +171,16 @@ async function startPlayer(p,d) {
   await navigate(p,'/liedjes/'+d.song,objects.song.target);
   await sources(p);
   const play='#sRecs [data-rp]';
-  if(!await p.until(`return !!document.querySelector('${play}')?.offsetWidth`))throw Error('Missing playable recording');
+  // The list draws after five requests; on a busy runner it can miss the
+  // first wait, or a settling route closes the inspector: open it once more.
+  if(!await p.until(`return !!document.querySelector('${play}')?.offsetWidth`,12000)){
+    const seen=await p.ev(`const b=document.querySelector('#sRecs');return {open:!!b?.offsetWidth,path:location.pathname,text:(b?.innerText||'').slice(0,300)}`).catch(e=>String(e));
+    console.log('startPlayer: no play button yet',JSON.stringify(seen));
+    await p.ev(`document.querySelector('#inspX')?.click()`).catch(()=>{});
+    await sources(p);
+    if(!await p.until(`return !!document.querySelector('${play}')?.offsetWidth`,12000))
+      throw Error('Missing playable recording '+JSON.stringify(await p.ev(`const b=document.querySelector('#sRecs');return {open:!!b?.offsetWidth,path:location.pathname,text:(b?.innerText||'').slice(0,300)}`).catch(e=>String(e))));
+  }
   await p.send('Runtime.evaluate',{expression:`document.querySelector('${play}').click()`,userGesture:true});
   if(!await p.until('return !recAudio.paused&&!!recMini.offsetWidth'))throw Error('Recording did not start');
   await p.click('#recMini [data-m=play]');

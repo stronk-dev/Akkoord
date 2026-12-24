@@ -368,15 +368,22 @@ async function runStep(p, s, vp) {
   }
   if (s.op === 'selword') {
     // Select one word of the rendered sheet as a person does: a double click on it (G25 B5).
-    const pt = await p.until(`const frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const where = () => p.until(`const frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       const w=document.createTreeWalker(document.querySelector(${JSON.stringify(s.in || '#pages')}),NodeFilter.SHOW_TEXT);
       for(let n=w.nextNode();n;n=w.nextNode()){const a=(' '+n.data.replace(/\u00a0/g,' ')+' ').indexOf(' '+${JSON.stringify(s.word)}+' ');if(a<0||!n.parentElement.closest('.ak-page .ak-ly'))continue;
         const rg=document.createRange();rg.setStart(n,a);rg.setEnd(n,a+${s.word.length});
         let r=rg.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight){n.parentElement.scrollIntoView({block:'center'});await frames();r=rg.getBoundingClientRect()}
         return {x:r.left+r.width/2,y:r.top+r.height/2,inView:r.top>=0&&r.bottom<=innerHeight}}`, s.wait ?? STEP_WAIT).catch(() => null);
+    let pt = await where();
     if (!pt) { rec.error = 'word not on the sheet: ' + s.word; return rec }
-    for (const [type, clickCount] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1], ['mousePressed', 2], ['mouseReleased', 2]])
-      await p.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount });
+    // A redraw that lands right after the double click (the song's remarks or a live update on a busy
+    // server) drops the selection and its bar; a person selects the word again (at most twice more).
+    for (let n = 0; n < 3; n++) {
+      for (const [type, clickCount] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1], ['mousePressed', 2], ['mouseReleased', 2]])
+        await p.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount });
+      if (await p.until(`const b=document.getElementById('rmSel');return !!b&&!b.hidden&&!!getSelection().toString().trim()`, 1500).catch(() => false)) break;
+      if (n < 2) { console.log(`selword: ${s.word}: no selection bar after try ${n + 1}`); pt = (await where()) || pt }
+    }
     Object.assign(rec, { target: 'word ' + s.word, inView: pt.inView, where: 'page', taps: 1, ok: true });
     await settle(p);
     return rec;
