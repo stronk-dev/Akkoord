@@ -7,7 +7,8 @@
 import * as M from './medley.ts';
 import { keySignature } from '../music/keysig.ts';
 
-export type StageOp = { kind: 'swap'; song: number } | { kind: 'later' };
+/** insert (W74): a song from Achter de hand goes in before index `at` (at = the end: after the last song). */
+export type StageOp = { kind: 'swap'; song: number } | { kind: 'later' } | { kind: 'insert'; song: number };
 export interface SwapItem extends M.SlotItem { version?: number; transpose?: number; capo?: number; bpm?: number; note?: string }
 
 /**
@@ -18,6 +19,14 @@ export interface SwapItem extends M.SlotItem { version?: number; transpose?: num
  * does not apply (not a song, already last).
  */
 export function applyOp<T extends SwapItem>(items: T[], at: number, op: StageOp): T[] | null {
+  if (op.kind === 'insert') {
+    // Never inside a medley: past the songs that run on from the one before.
+    let i = Math.max(0, Math.min(at, items.length));
+    while (i < items.length && items[i].join && i > 0) i++;
+    const out = items.map(x => ({ ...x }));
+    out.splice(i, 0, { song: op.song } as T);
+    return M.tidy(out);
+  }
   const it = items[at];
   if (!it?.song || it.break) return null;
   const p = M.places(items)[at];
@@ -48,12 +57,13 @@ export function keySteps(a?: string, b?: string): number | null {
  * At most n songs to swap in for the next song: the band's ready songs (then
  * the ones being practised) not already in the set, the nearest key first (the
  * same key, then a fifth or the relative key) and the nearest tempo; a song
- * without a key or tempo comes after the ones that match.
+ * without a key or tempo comes after the ones that match. Songs the band keeps
+ * Achter de hand tonight (W74, `prefer`) come first.
  */
-export function suggestions(all: Cand[], next: { key?: string; tempo?: number }, onSet: Set<number>, n = 4): Cand[] {
+export function suggestions(all: Cand[], next: { key?: string; tempo?: number }, onSet: Set<number>, n = 4, prefer: Set<number> = new Set()): Cand[] {
   const score = (c: Cand) => {
     const k = keySteps(c.key, next.key), t = c.tempo && next.tempo ? Math.abs(c.tempo - next.tempo) : null;
-    return (k === null ? 40 : k * 10) + (t === null ? 15 : Math.min(t, 80) / 4) + (c.status === 'klaar' ? 0 : 25);
+    return (k === null ? 40 : k * 10) + (t === null ? 15 : Math.min(t, 80) / 4) + (c.status === 'klaar' ? 0 : 25) - (prefer.has(c.id) ? 1000 : 0);
   };
   return all
     .filter(c => !onSet.has(c.id) && (c.status === 'klaar' || c.status === 'oefenen'))

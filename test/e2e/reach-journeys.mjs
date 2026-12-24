@@ -317,6 +317,12 @@ export const JOURNEYS = c => {
     // E90 (segment C20, coverbands): on stage the room wants something else: swap the next song from Podium (Meer, or Wissel on a wide screen).
     J('cover-swap', 'leider', 'weekly', 'phone', 'On stage, swap the next song for one that fits the room (E90)', { home: 'Podium → Meer → the next song\'s section', moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 2, act: true,
       start: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=playall]'), stageMenu, tap('#stageSwap .swbtn', {vp:1440})], goal: '#stageSwap .swbody [data-sw-song]' }),
+    // W74 (I15): the set runs short or the room calls a song; the band's Achter de hand list is in the same
+    // section, and one tap puts a song in before the next one. The band keeps Amazing Grace there for the journey.
+    J('cover-achter-de-hand', 'leider', 'weekly', 'phone', 'On stage, add a song the band keeps Achter de hand (W74)', { home: 'Podium → Meer → Achter de hand', moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 2, act: true,
+      prep: async p => p.ev(`await fetch('/api/setlists/reserve/${c.ids['amazing-grace']}',{method:'PUT',headers:{'X-Akkoord':'1'}})`),
+      cleanup: async p => p.ev(`await fetch('/api/setlists/reserve/${c.ids['amazing-grace']}',{method:'DELETE',headers:{'X-Akkoord':'1'}})`),
+      start: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=playall]'), stageMenu, tap('#stageSwap .swbtn', {vp:1440})], goal: '#stageSwap .swres [data-sw-add]' }),
     J('leider-date-lineup', 'leider', 'monthly', 'desk', 'Switch a player off for one date and see who can take each part', { home: 'the afspraak page → Bezetting aanpassen', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       steps: [tap('#tStraks a.tmain'), tap('#vAfspraak [data-b=kom] [data-a=lineup]')], goal: 'dialog.lued .luedl .luedm' }),
     // K07 (UX §4an): a link in the group chat to a setlist that was deleted. The gone page says so and leads to the list.

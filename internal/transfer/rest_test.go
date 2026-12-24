@@ -77,6 +77,8 @@ func addRest(t *testing.T, st *store.Store, x restIDs) []string {
 
 	// Tags, and the reference recording of each song (one is private).
 	exec(`INSERT INTO song_tags(song_id, fold, tag, created_at) VALUES (?, 'rustig', 'Rustig', 1767000000), (?, 'feest', 'feest', 1767000001), (?, 'weg', 'weg', 1767000002)`, x.head, x.second, x.trashed)
+	// Achter de hand (W74): one mark by a member, one by someone who left, one on a song in the trash.
+	exec(`INSERT INTO band_reserve(song_id, member_id, created_at) VALUES (?, ?, 1767000000000), (?, ?, 1767000001000), (?, ?, 1767000002000)`, x.head, x.a, x.second, x.gone, x.trashed, x.a)
 	exec(`INSERT INTO song_refs(workspace_id, song_id, recording_id, version_id, chapter, set_by, set_at) VALUES (?, ?, 1, ?, 'aaaa1111', ?, 1767200500000)`, ws, x.head, x.fork, x.a)
 	exec(`INSERT INTO song_refs(workspace_id, song_id, recording_id, chapter, set_by, set_at) VALUES (?, ?, 2, '', ?, 1767200600000)`, ws, x.second, x.a)
 
@@ -182,6 +184,8 @@ func carried(t *testing.T, conn *sql.DB, ws int64) map[string]int {
 		"agreements":         `SELECT count(*) FROM band_agreements WHERE workspace_id = ?1`,
 		"votes":              `SELECT count(*) FROM agreement_votes v JOIN band_agreements a ON a.id = v.agreement_id JOIN members m ON m.id = v.member_id AND m.removed_at IS NULL WHERE a.workspace_id = ?1`,
 		"tags":               `SELECT count(*) FROM song_tags t JOIN songs s ON s.id = t.song_id WHERE s.workspace_id = ?1 AND s.deleted_at IS NULL`,
+		"reserve":            `SELECT count(*) FROM band_reserve r JOIN songs s ON s.id = r.song_id WHERE s.workspace_id = ?1 AND s.deleted_at IS NULL`,
+		"reserve by member":  `SELECT count(*) FROM band_reserve r JOIN songs s ON s.id = r.song_id JOIN members m ON m.id = r.member_id AND m.removed_at IS NULL WHERE s.workspace_id = ?1 AND s.deleted_at IS NULL`,
 		"refs":               `SELECT count(*) FROM song_refs f JOIN recordings r ON r.id = f.recording_id AND r.visibility = 'band' WHERE f.workspace_id = ?1`,
 		"roles":              `SELECT count(*) FROM song_role_revisions WHERE workspace_id = ?1`,
 		"required":           `SELECT count(*) FROM required_roles WHERE workspace_id = ?1`,

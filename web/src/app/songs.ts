@@ -4217,15 +4217,18 @@ function swapSection(): HTMLElement {
   sec = document.createElement('section');
   sec.id = 'stageSwap'; sec.hidden = true;
   sec.innerHTML = `<button type="button" class="swbtn" aria-expanded="false" aria-controls="stageSwapBody">${icon('repeat')}<span>${esc(tr('stageSwap.open'))}</span></button>
-    <div class="swbody" id="stageSwapBody" role="group"><h3></h3><div class="swacts"><button type="button" data-sw="later">${icon('down')} ${esc(tr('stageSwap.later'))}</button><button type="button" data-sw="skip">${icon('x')} ${esc(tr('stageSwap.skip'))}</button></div>
+    <div class="swbody" id="stageSwapBody" role="group"><div class="swnext"><h3></h3><div class="swacts"><button type="button" data-sw="later">${icon('down')} ${esc(tr('stageSwap.later'))}</button><button type="button" data-sw="skip">${icon('x')} ${esc(tr('stageSwap.skip'))}</button></div>
     <p class="swhint">${esc(tr('stageSwap.instead'))}</p><div class="swlist"></div>
-    <label class="swfind"><span class="vh">${esc(tr('stageSwap.find'))}</span><input id="swFind" type="search" autocomplete="off" placeholder="${esc(tr('stageSwap.findHint'))}"></label></div>`;
+    <label class="swfind"><span class="vh">${esc(tr('stageSwap.find'))}</span><input id="swFind" type="search" autocomplete="off" placeholder="${esc(tr('stageSwap.findHint'))}"></label></div>
+    <div class="swres" hidden><p class="swhint"><b>${esc(tr('reserve.title'))}</b> · <span class="swreswhen"></span></p><div class="swlist swreslist"></div></div></div>`;
   $('stageToolsHead').after(sec);
   sec.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t.closest('.swbtn')) { swapOpen(!sec!.classList.contains('open')); return }
     const song = t.closest<HTMLElement>('[data-sw-song]')?.dataset.swSong;
     if (song) { void stageOp({ kind: 'swap', song: +song }); return }
+    const extra = t.closest<HTMLElement>('[data-sw-add]')?.dataset.swAdd;
+    if (extra) { void stageOp({ kind: 'insert', song: +extra }); return }
     const a = t.closest<HTMLElement>('[data-sw]')?.dataset.sw;
     if (a === 'later') void stageOp({ kind: a });
     if (a === 'skip') skipTonight();
@@ -4238,6 +4241,10 @@ function swapSection(): HTMLElement {
 const SWAP_CSS = `
 #stageTools #stageSwap[hidden]{display:none}
 #stageSwap .swbody{display:none;flex-direction:column;gap:8px;text-align:left}
+#stageSwap :is(.swnext,.swres){display:flex;flex-direction:column;gap:8px}
+#stageSwap :is(.swnext,.swres)[hidden]{display:none}
+#stageSwap .swres{padding-top:6px;border-top:1px dashed var(--border)}
+#stageSwap .swres .swhint b{font-weight:800;opacity:1}
 #stageSwap h3{display:block;margin:0;font:700 14px/1.3 Archivo,Inter,system-ui,sans-serif}
 #stageSwap h3 b{font-weight:800}
 #stageSwap h3 small{display:inline;font:500 12.5px/1.2 Inter,system-ui,sans-serif;opacity:.8}
@@ -4277,25 +4284,50 @@ function swapClose() {
 function swapLine(c: { key?: string; tempo?: number }) {
   return [c.key, c.tempo ? c.tempo + ' bpm' : ''].filter(Boolean).join(' · ');
 }
+// The evening's Achter de hand songs of the set on stage (W74), read once per revision.
+let reserveFor = '', reserveIds: number[] = [], bandAsked = false;
 function drawSwap(list = false) {
-  const sec = swapSection(), n = swapNext();
-  const can = !!(queue && stageSrc && n && samenRole() !== 'follow' && !$('stage').hidden);
+  const sec = swapSection(), n = swapNext(), src = stageSrc;
+  const lead = !!(queue && src && samenRole() !== 'follow' && !$('stage').hidden);
+  if (lead && src && reserveFor !== `${src.id}:${src.rev}`) {
+    const at = reserveFor = `${src.id}:${src.rev}`;
+    void import('./setlists.ts').then(m => m.stageReserve(src.id, src.rev)).then(ids => { if (reserveFor === at) { reserveIds = ids; drawSwap(true) } }, () => {});
+  }
+  if (!band.length && lead && !bandAsked) { bandAsked = true; void loadBandSongs().then(() => { bandAsked = false; if (band.length) drawSwap(true) }) }
+  const onSet = new Set((queue ?? []).flatMap(e => e.kind === 'song' && e.id ? [e.id] : []));
+  const cands = band.filter(b => !b.version_of).map(b => ({ id: b.id, title: b.title || tr('songs.untitled'), artist: b.artist, key: b.key, tempo: b.tempo || undefined, status: b.status }));
+  const keep = new Set(reserveIds.filter(id => !onSet.has(id)));
+  const extra = cands.filter(c => keep.has(c.id));
+  // The set runs short or someone calls a song: Achter de hand stays at the last song too (I15 moments 1 and 4).
+  const can = lead && (!!n || extra.length > 0);
   sec.hidden = !can;
-  if (!can || !n || !queue) { sec.classList.remove('open'); return }
-  const base = parsed.get(n.e.body) ?? parseSong(n.e.body);
-  const key = base.meta.key ? transposeKey(base.meta.key, n.e.transpose) : '', tempo = n.e.bpm ?? facts(n.e.body).tempo ?? undefined;
+  if (!can || !queue) { sec.classList.remove('open'); return }
+  const ref = n ? n.e : curEntry();
+  const refSong = ref?.kind === 'song' ? ref : undefined;
+  const base = refSong ? parsed.get(refSong.body) ?? parseSong(refSong.body) : null;
+  const key = base?.meta.key ? transposeKey(base.meta.key, refSong!.transpose) : '', tempo = refSong ? refSong.bpm ?? facts(refSong.body).tempo ?? undefined : undefined;
+  const next = sec.querySelector<HTMLElement>('.swnext')!;
+  next.hidden = !n;
+  const res = sec.querySelector<HTMLElement>('.swres')!;
+  res.hidden = !extra.length;
+  sec.querySelector('.swreswhen')!.textContent = tr(n ? 'reserve.stageBefore' : 'reserve.stageEnd', { title: n?.e.title || '' });
+  const rbox = sec.querySelector<HTMLElement>('.swreslist')!, rshown = swapSuggest(extra.map(c => ({ ...c, status: c.status === 'oefenen' ? 'oefenen' : 'klaar' })), { key, tempo }, onSet, 6);
+  const rsig = rshown.map(c => c.id).join();
+  if (list || rbox.dataset.sig !== rsig) {
+    rbox.dataset.sig = rsig;
+    rbox.innerHTML = rshown.map(c => `<button type="button" data-sw-add="${c.id}"><b>${icon('plus')} ${esc(c.title)}</b><small>${esc(swapLine(c) || tr('stageSwap.unknown'))}</small></button>`).join('');
+    void import('./setlists.ts').then(m => m.prefetchSwap(rshown.map(c => c.id)));
+  }
+  if (!n) return;
   sec.querySelector('h3')!.innerHTML = `${esc(tr('stageSwap.next'))}: <b>${esc(n.e.title || tr('songs.untitled'))}</b>${swapLine({ key, tempo }) ? ` <small>${esc(swapLine({ key, tempo }))}</small>` : ''}`;
   const later = sec.querySelector<HTMLButtonElement>('[data-sw=later]')!;
   later.disabled = !applyOp(queueItemsForSwap(), n.at, { kind: 'later' });
-  if (!band.length) void loadBandSongs().then(() => { if (!sec.hidden) drawSwap(true) });
-  const onSet = new Set(queue.flatMap(e => e.kind === 'song' && e.id ? [e.id] : []));
   const q = (sec.querySelector('#swFind') as HTMLInputElement).value;
-  const cands = band.filter(b => !b.version_of).map(b => ({ id: b.id, title: b.title || tr('songs.untitled'), artist: b.artist, key: b.key, tempo: b.tempo || undefined, status: b.status }));
-  const shown = q.trim() ? findSongs(cands, q, onSet) : swapSuggest(cands, { key, tempo }, onSet);
-  const box = sec.querySelector<HTMLElement>('.swlist')!, sig = shown.map(c => c.id).join() + '|' + q;
+  const shown = q.trim() ? findSongs(cands, q, onSet) : swapSuggest(cands, { key, tempo }, onSet, 4, keep);
+  const box = sec.querySelector<HTMLElement>('.swnext .swlist')!, sig = shown.map(c => c.id).join() + '|' + q;
   if (list || box.dataset.sig !== sig) {
     box.dataset.sig = sig;
-    box.innerHTML = shown.length ? shown.map(c => `<button type="button" data-sw-song="${c.id}"><b>${esc(c.title)}</b><small>${esc(swapLine(c) || tr('stageSwap.unknown'))}</small></button>`).join('')
+    box.innerHTML = shown.length ? shown.map(c => `<button type="button" data-sw-song="${c.id}"><b>${esc(c.title)}</b><small>${esc([swapLine(c) || tr('stageSwap.unknown'), keep.has(c.id) ? tr('reserve.title') : ''].filter(Boolean).join(' · '))}</small></button>`).join('')
       : `<p class="swnone">${esc(tr(q.trim() ? 'stageSwap.noMatch' : 'stageSwap.none'))}</p>`;
     void import('./setlists.ts').then(m => m.prefetchSwap(shown.map(c => c.id)));
   }
@@ -4342,19 +4374,21 @@ function carrySkips(from: SetEntry[], to: SetEntry[]) {
 type SwapItems = Parameters<typeof applyOp>[0];
 async function stageOp(op: StageOp | { kind: 'undo'; items: SwapItems; label: string }) {
   const src = stageSrc, n = swapNext(), entries = queue;
-  if (!entries || !src || swapBusy || (op.kind !== 'undo' && !n)) return;
+  if (!entries || !src || swapBusy || (op.kind !== 'undo' && op.kind !== 'insert' && !n)) return;
   swapBusy = true;
   swapClose();
   const keep = swapOcc(curEntry() ?? undefined);
   let before: SwapItems | undefined;
-  const label = op.kind === 'undo' ? op.label : op.kind === 'swap'
+  const label = op.kind === 'undo' ? op.label : op.kind === 'insert'
+    ? tr(n ? 'reserve.inserted' : 'reserve.insertedEnd', { title: band.find(b => b.id === op.song)?.title || tr('songs.untitled'), next: n?.e.title || '' })
+    : op.kind === 'swap'
     ? tr('stageSwap.swapped', { title: band.find(b => b.id === op.song)?.title || tr('songs.untitled'), old: n!.e.title })
     : tr(op.kind === 'later' ? 'stageSwap.laterDone' : 'stageSwap.skipped', { title: n!.e.title });
   try {
     const { stageChange } = await import('./setlists.ts');
     const res = await holdCues(stageChange(src.id, src.rev, entries, items => {
       before = items.map(x => ({ ...x }));
-      return op.kind === 'undo' ? op.items.map(x => ({ ...x })) : applyOp(items, n!.at, op);
+      return op.kind === 'undo' ? op.items.map(x => ({ ...x })) : applyOp(items, op.kind === 'insert' ? (n ? n.at : items.length) : n!.at, op);
     }));
     if (stageSrc !== src || queue !== entries) return;
     if ('error' in res) { stageToast(tr(res.error === 'conflict' ? 'stageSwap.conflict' : res.error === 'song' ? 'stageSwap.noSong' : 'stageSwap.fail'), 6000); return }
