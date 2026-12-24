@@ -626,4 +626,9 @@ test('the Leerlijst has one glossary name in each language', () => {
     for (const k of ['bandset.learn', 'learn.gigHead', 'songs.learnOf', 'delen.listFor']) assert.ok(cat(l)[k].toLowerCase().includes(g.Leerlijst.toLowerCase()), `${l}: ${k}`);
   }
   for (const k of ['learn.gigHint', 'learn.gigMade', 'delen.listFor']) assert.match(nl[k], /leerlijst/i, k);
+  // A line about the leerlijst alone never uses the werklijst's word.
+  for (const l of shipped) {
+    const g: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8')), c = cat(l);
+    for (const [k, v] of Object.entries(nl)) if (/leerlijst/i.test(v) && !/werklijst/i.test(v) && c[k]) assert.ok(!c[k].toLowerCase().includes(g.Werklijst.toLowerCase()), `${l}: ${k} says “${g.Werklijst}” for a leerlijst: ${c[k]}`);
+  }
 });

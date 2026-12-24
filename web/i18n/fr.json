@@ -13480,7 +13480,7 @@
   "journeyToday.ready": "Le répertoire du groupe",
   "journeyToday.arrange": "Créer la grille, choisir la tonalité et répartir les parties",
   "journeyToday.practice": "Chez toi avec « {along} », ensemble en répétition",
-  "journeyToday.learn": "{n} sur ta liste de travail",
+  "journeyToday.learn": "{n} sur ta liste d'apprentissage",
   "journeyToday.perform": "Jouer en concert avec la setlist et le mode {stage}",
   "journeyToday.inSet": "{n} dans le set",
   "journeyToday.listen": "Réécouter les enregistrements et renvoyer les prises vers « {practice} »",
