@@ -28,7 +28,7 @@ alles wat er komt
 `;
 const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes(${JSON.stringify(text)}))`;
 const header = name => `[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith(${JSON.stringify(name)}))`;
-const esc = p => p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+const esc = p => p.ev("(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
 const plusOn = (p, el) => p.until(`const e=${el};const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}));
   const b=document.getElementById('kantPlus');return b&&!b.hidden&&b.textContent.trim()`, 3000);
 const pressPlus = p => p.ev(`const b=document.getElementById('kantPlus'),r=b.getBoundingClientRect(),o={bubbles:true,pointerType:'mouse',pointerId:1,clientX:r.left+5,clientY:r.top+5};
@@ -77,7 +77,7 @@ try {
       const items = await lineMenu(p);
       check(items && items.indexOf('Mijn notitie') === items.indexOf('Kanttekening') + 1, `${w}: the line menu offers Kanttekening and Mijn notitie`, items);
       for (const dark of [false, true]) { await theme(p, dark); await shot(p, `menu-${w}-${dark ? 'dark' : 'light'}`) }
-      await esc(p); await p.until("return !document.querySelector('.ctx')", 2000);
+      await esc(p); check(await p.until("return !document.querySelector('.ctx')", 2000), `${w}: Escape closes the line menu`);
     }
 
     // The section header in Bewerken: Naam en kopnotitie (1440, as kant.mjs).
