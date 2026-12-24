@@ -1,10 +1,12 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -23,7 +25,8 @@ import (
 //     text is on it (songs, sheets, setlists, practice, ink, played, agenda,
 //     spaces, share links, song copies): AGENTS rule 1 holds by construction
 //     for every endpoint added later too. The allowed routes filter what they
-//     return: the planner (gigs only, setlist titles, no notes or answers),
+//     return: the planner (gigs only, setlist titles, no notes or answers;
+//     their own Kom je? and the night's watch link), one gig's .ics,
 //     recordings (store.CanSee / visibleSQL: takes marked for aanhang),
 //     conversations (the audience rule: the Aanhang channel and private ones
 //     without anchors), photos and videos (mayViewMedia: nights marked for
@@ -251,6 +254,8 @@ var aanhangRoutes = []string{
 	"GET /api/crew/{id}/plot", "GET /api/crew/{id}/media/{asset}",
 	"GET /api/members", "GET /api/members/{id}/avatar", "GET /api/bands/resolve",
 	"GET /api/planner", "GET /api/planner/unseen", "POST /api/planner/seen",
+	// One gig as a calendar entry (W32): a confirmed gig, stripped as in the feed.
+	"GET /api/planner/events/{id}/ics",
 	"GET /api/search", "GET /api/notices", "POST /api/notices/seen",
 	// Overleg: conversations go through CanSeeConversation (tier-aware).
 	"GET /api/convs", "GET /api/convs/counts", "GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people",
@@ -743,6 +748,10 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 	p.StaleDays, p.MyStale, p.MyConfirmed = 0, 0, 0
 	evs := []store.Event{}
 	gig := map[string]bool{} // day+part of a confirmed gig: the only changes aanhang see
+	ctx, m := r.Context(), member(r)
+	fw, err := s.st.Frameworks(ctx)
+	watchable := err == nil && fw.Ready() && !s.publicOff // /kijken is a public page
+	today := s.now().Format(time.DateOnly)
 	for _, e := range p.Events {
 		if e.Kind != "optreden" || e.State != "bevestigd" {
 			continue // aanhang see confirmed gigs only, never an optie or voorstel
@@ -765,6 +774,10 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 				}
 			}
 		}
+		e.RSVP = s.gigRSVP(ctx, e.ID, m.Account)
+		if watchable {
+			e.Watch = s.gigWatch(ctx, m, e, today)
+		}
 		evs = append(evs, e)
 	}
 	p.Events = evs
@@ -775,4 +788,45 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 		}
 	}
 	p.Changes = ch
+}
+
+// gigRSVP: *Kom je?* on aanhang's Agenda (W32). Only for a gig the band
+// shared with the aanhang or the hub as a scene event (the rule of
+// Vandaag's Kom je? todo, start.go), with the viewer's own answer; nil when
+// there is none to give, or the host removed them.
+func (s *server) gigRSVP(ctx context.Context, event, acct int64) *store.GigRSVP {
+	var vis string
+	s.st.DB.QueryRowContext(ctx, `SELECT visibility FROM social_events WHERE event_id = ?`, event).Scan(&vis)
+	if vis != store.VisAanhang && vis != store.VisHub {
+		return nil
+	}
+	out := &store.GigRSVP{}
+	if mine, ok := s.st.MyRSVP(ctx, event, acct); ok {
+		if mine.Status == "removed" {
+			return nil
+		}
+		out.Mine = mine.Status
+	}
+	return out
+}
+
+// gigWatch: the night's one watch link (watchlink.go) for aanhang's Agenda
+// (W32), while Live is on for an audience the viewer belongs to; a past gig
+// only once a stream of it started (the page then offers what may be
+// watched back). The page repeats every check.
+func (s *server) gigWatch(ctx context.Context, m store.Member, e store.Event, today string) string {
+	key := s.st.NightWatchKey(ctx, e.ID)
+	if key == "" {
+		return ""
+	}
+	set, err := s.st.LiveSettings(ctx, e.ID)
+	if err != nil || !set.Enabled || !s.broadcastAudience(ctx, store.LiveStream{LiveSettings: set, Workspace: m.Workspace.ID, Event: e.ID}, m.Account) {
+		return ""
+	}
+	if e.Day < today {
+		if ids, err := s.st.WatchStreams(ctx, store.WatchLink{Event: e.ID}); err != nil || len(ids) == 0 {
+			return ""
+		}
+	}
+	return "/kijken/" + key
 }
