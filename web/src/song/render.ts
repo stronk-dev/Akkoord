@@ -120,7 +120,7 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
   const chip = kv && !side && kv.first && s.kant ? ` <span class="ak-kc"${kh} role="button" tabindex="0" title="${esc(s.kant)}">${PENCIL}${esc(s.kant)}</span>` : '';
   // A comment after the header ("[Refrein] fuzz aan"), quieter than the name.
   const remark = s.remark && first ? ` <span class="ak-rm">${esc(s.remark)}</span>` : '';
-  const showParts = s.hiddenParts?.length && first ? ` <button type="button" class="ak-showparts" data-showparts="${hr??-1}" aria-label="Toon ${esc(s.hiddenParts.join(', '))} in ${esc(s.name)}">${esc(s.hiddenParts.join(', '))} verborgen</button>` : '';
+  const showParts = s.hiddenParts?.length && first ? ` <button type="button" class="ak-showparts" data-showparts="${hr??-1}" aria-label="Toon ${esc(s.hiddenParts.join(', '))} in ${esc(s.name)}"><span>${esc(s.hiddenParts.join(', '))} verborgen</span></button>` : '';
   let h = s.name || showParts ? `<div class="ak-sh"${hr !== undefined ? ` data-hr="${hr}"` : ''} style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${remark}${badge}${chip}${showParts}</div>` : showParts;
   let y = s.name || showParts ? ROWS.header : 0;
   if (strip?.height) { h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`; y += strip.height / row }
@@ -347,7 +347,11 @@ export const PAGE_CSS = `
 .ak-b>div{white-space:pre;overflow:hidden}
 /* The chip rides inside the section head's one row: no taller than the name's own text, top-aligned to it, so the line box never
    grows and the first line below stays clear (W88). */
-.ak-showparts{max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:text-top;box-sizing:border-box;font-size:.75em;color:var(--accent-text);background:var(--bg);border:1px solid var(--line);border-radius:1em;padding:0 .6em;margin:0;height:1.35em;min-height:0;line-height:calc(1.35em - 2px)}
+.ak-showparts{position:relative;max-width:60%;vertical-align:text-top;box-sizing:border-box;font-size:.75em;color:var(--accent-text);background:var(--bg);border:1px solid var(--line);border-radius:1em;padding:0 .6em;margin:0;height:1.35em;min-height:0;line-height:calc(1.35em - 2px)}
+.ak-showparts>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ak-showparts::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%);z-index:1}
+.ak-page .ak-patchadd,.ak-page .ak-kc{position:relative;z-index:2}
+.ak-page .ak-b>.ak-kd{z-index:2}
 .ak-sh{font-weight:700;color:#6b645c;font-family:Archivo,Inter,system-ui,sans-serif}
 .ak-rhythm{color:var(--ak-chord,#b63521);font-weight:800;text-decoration:underline;text-underline-offset:.12em}
 .ak-rhythm[data-rhythm=STOP],.ak-rhythm[data-rhythm=TACET]{outline:.08em solid currentColor;outline-offset:.04em;text-decoration:none}
