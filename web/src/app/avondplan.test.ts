@@ -26,18 +26,6 @@ test('only a band wish prefills the form, never a generic referral', () => {
   assert.equal(bandWish('?via=A&band=A%26B%0AClub'), 'A&B Club');
 });
 
-test('a set without a time and a reopened agreement read in the chosen language (W63)', () => {
-  const en = JSON.parse(readFileSync(new URL('../../i18n/en.json', import.meta.url), 'utf8'));
-  useLanguage('en', en);
-  try {
-    const rows = schedule({ start: '20:00', end: '23:00', lines: [{ label: 'Volgt', party: 'band' }] } as EveningCard);
-    assert.equal(rows[0].time, 'Time to be confirmed');
-    assert.match(tn('uiAgenda.reopened', 1), /^Was settled\. .*only the changed line needs confirming again\.$/);
-    assert.match(tn('uiAgenda.reopened', 3), /only the 3 changed lines need/);
-    assert.equal(tn('songs.sourcesUnit', 1) + ' / ' + tn('songs.sourcesUnit', 2), 'recording / recordings');
-  } finally { useLanguage('nl', null) }
-});
-
 test('a band row on the run sheet carries what the band put there for the organiser: its page, stage plot and aanspreekpunt (W34)', () => {
   const c = {start:'20:00', end:'01:00', lines:[
     {id:7,label:'De Wolven',party:'band',set_start:'21:00',public_slug:'de-wolven',plot:true,contact:'Bram · 06 1234 5678'},
@@ -62,4 +50,16 @@ test('Nieuwe aanvraag fills the form from the last request but never its date or
   assert.equal(m.get('for_fun'), '1');
   assert.equal(m.has('day'), false);
   assert.equal(m.has('wishes'), false);
+});
+
+test('a set without a time and a reopened agreement read in the chosen language (W63)', () => {
+  const en = JSON.parse(readFileSync(new URL('../../i18n/en.json', import.meta.url), 'utf8'));
+  useLanguage('en', en);
+  try {
+    const rows = schedule({ start: '20:00', end: '23:00', lines: [{ label: 'Volgt', party: 'band' }] } as EveningCard);
+    assert.equal(rows[0].time, 'Time to be confirmed');
+    assert.match(tn('uiAgenda.reopened', 1), /^Was settled\. .*only the changed line needs confirming again\.$/);
+    assert.match(tn('uiAgenda.reopened', 3), /only the 3 changed lines need/);
+    assert.equal(tn('songs.sourcesUnit', 1) + ' / ' + tn('songs.sourcesUnit', 2), 'recording / recordings');
+  } finally { useLanguage('nl', null) }
 });

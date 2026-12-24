@@ -375,6 +375,10 @@ func (s *Store) Comment(ctx context.Context, m Member, id int64) (Comment, error
 
 // noteThread finds (or starts) the conversation of an agenda item's notes:
 // titled after the item's topic, or "Repetitienotities" on a song item.
+// noteThreadTitle: the stored title of an agenda item's notes without a
+// topic (Overleg shows it; search names such a note in the reader's language).
+const noteThreadTitle = "Repetitienotities"
+
 func (s *Store) noteThread(ctx context.Context, m Member, c Message) (int64, error) {
 	ws := m.Workspace.ID
 	if _, err := s.Event(ctx, ws, c.Event); err != nil {
@@ -392,7 +396,7 @@ func (s *Store) noteThread(ctx context.Context, m Member, c Message) (int64, err
 	if !errors.Is(err, sql.ErrNoRows) {
 		return id, err
 	}
-	title := "Repetitienotities"
+	title := noteThreadTitle
 	if c.Song == 0 {
 		var topic sql.NullString
 		s.DB.QueryRowContext(ctx, `SELECT json_extract(j.value, '$.topic') FROM agendas a, json_each(a.body_json, '$.items') j

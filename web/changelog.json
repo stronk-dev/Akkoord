@@ -13,13 +13,13 @@
     ]
   },
   {
-    "id": "2026-12-24-overal-je-eigen-taal",
+    "id": "2026-12-24-een-woord-per-ding",
     "date": "2026-12-24",
-    "title": "Minder Nederlands tussen andere talen",
+    "title": "Agenda en Band: één woord per ding",
     "items": [
-      "Wie Akkoord in het Engels, Duits of Frans gebruikt, ziet minder losse Nederlandse woorden: bij Bronnen, een afspraak die opnieuw bevestigd moet worden, een set zonder tijd, meldingen en knoppen op meer plekken.",
-      "Een kijklink naar je eigen livestream zegt Via een kijklink, niet meer Kijklink van de band.",
-      "Beheer, liedjes importeren, de pot, bemiddeling, het installeren van de app en nog veel meer plekken spreken nu helemaal je eigen taal, met het juiste enkelvoud of meervoud bij aantallen."
+      "Een afspraak is één datum. Wat de band met een organisator of een andere band vastlegt, heet nu Voorwaarden; waar de leden over stemmen, heet Bandregels.",
+      "Ik → Agenda heet Mijn agenda. Wat jullie op een repetitie doen, is het Programma (was Repetitieplan), en de zaal die jullie huren de Oefenruimte.",
+      "Wat een helper bij een optreden doet, is een klus: Klussen bij het optreden en Mijn klussen in Ik."
     ]
   },
   {
@@ -31,35 +31,6 @@
       "Een notitie die alleen jij ziet heet Mijn notitie, in de kantlijn, in het menu bij een regel en onder Meer → Mijn notities. Een Kanttekening is altijd voor de band en staat in de liedtekst.",
       "De opmerking achter een sectienaam heet Kopnotitie, en een regel met > boven een regel heet in de editor Aanwijzing.",
       "Bij een take heet wat je schrijft een opmerking, ook als je meldt dat de knip niet klopt. Het paneel met eerdere versies van de tekst heet Geschiedenis."
-    ]
-  },
-  {
-    "id": "2026-12-24-rollen-opmerkingen",
-    "date": "2026-12-24",
-    "title": "Opmerkingen voor jouw partij",
-    "items": [
-      "Op een take en onder het origineel krijgt elke partij een eigen strook voor opmerkingen, onder die van de hele band. Jouw eigen partij staat bovenaan. Op een telefoon zie je alleen die van jou open; met + 2 rollen klap je de andere open.",
-      "Bij een nieuwe opmerking kies je voor wie hij is: Hele band of een partij uit de Bezetting, zoals Sax of 2e stem. Op het blad staat de partij al goed als je woorden in die partij selecteert.",
-      "Heeft de band een take of het origineel gelijkgezet met het blad, dan staat een opmerking bij een moment ook op het blad bij de regels die je dan zingt, gestippeld. Op Podium zie je alleen die voor jouw partij, tot iemand hem afrondt."
-    ]
-  },
-  {
-    "id": "2026-12-24-liedje-instuderen",
-    "date": "2026-12-24",
-    "title": "Instuderen vanaf het liedje zelf",
-    "items": [
-      "Onder de knoppen van een liedje staan nu Bronnen, Werklijst en Oefen grepen. Je hoeft ze niet meer onder Meer te zoeken. Oefen grepen staat er als je een akkoordinstrument speelt; anders vind je het onder Meer.",
-      "Leden zien bij het liedje op wiens leerlijst het staat, bijvoorbeeld Leerlijst: Vera. Staat het op niemands lijst, dan zet je het met Op leerlijst van… in één tik op die van een invaller of nieuw lid.",
-      "Selecteer je woorden op het blad, dan kies je nu ook Mijn notitie: een aantekening die alleen jij ziet. Kanttekening schrijft voortaan voor de hele band. Tik je een akkoord aan, dan opent Alle grepen voor dat akkoord de greepbibliotheek."
-    ]
-  },
-  {
-    "id": "2026-12-24-opmerking-origineel",
-    "date": "2026-12-24",
-    "title": "Opmerkingen bij het origineel op YouTube of Spotify",
-    "items": [
-      "Speel je mee met het origineel van een liedje op YouTube of Spotify, dan staan de opmerkingen van de band op een strook onder de speler. Tik op een stuk en het herhaalt tot je stopt.",
-      "Onder de strook schrijf je zelf iets bij een moment of een stuk van het origineel, met Van en Tot terwijl het speelt."
     ]
   },
   {
@@ -84,6 +55,24 @@
     ]
   },
   {
+    "id": "2026-12-24-overal-je-eigen-taal",
+    "date": "2026-12-24",
+    "title": "Minder Nederlands tussen andere talen",
+    "items": [
+      "Wie Akkoord in het Engels, Duits of Frans gebruikt, ziet minder losse Nederlandse woorden: bij Bronnen, een afspraak die opnieuw bevestigd moet worden, een set zonder tijd, meldingen en knoppen op meer plekken.",
+      "Een kijklink naar je eigen livestream zegt Via een kijklink, niet meer Kijklink van de band."
+    ]
+  },
+  {
+    "id": "2026-12-24-zoeken-op-de-plek",
+    "date": "2026-12-24",
+    "title": "Zoeken brengt je naar de regel",
+    "items": [
+      "Weet je alleen nog een regel uit een liedje? Zoek hem: het liedje opent bij dat stuk, met de regel gemarkeerd. Ook de tekst van een andere versie en notities van repetities vind je zo, en een notitie opent bij de repetitie.",
+      "In het zoekvak kun je meteen een nieuw liedje toevoegen of een opname starten: typ Nieuw liedje of Opname starten."
+    ]
+  },
+  {
     "id": "2026-12-24-een-schrijfvak",
     "date": "2026-12-24",
     "title": "Overal hetzelfde schrijfvak",
@@ -103,13 +92,32 @@
     ]
   },
   {
-    "id": "2026-12-24-een-woord-per-ding",
+    "id": "2026-12-24-rollen-opmerkingen",
     "date": "2026-12-24",
-    "title": "Agenda en Band: één woord per ding",
+    "title": "Opmerkingen voor jouw partij",
     "items": [
-      "Een afspraak is één datum. Wat de band met een organisator of een andere band vastlegt, heet nu Voorwaarden; waar de leden over stemmen, heet Bandregels.",
-      "Ik → Agenda heet Mijn agenda. Wat jullie op een repetitie doen, is het Programma (was Repetitieplan), en de zaal die jullie huren de Oefenruimte.",
-      "Wat een helper bij een optreden doet, is een klus: Klussen bij het optreden en Mijn klussen in Ik."
+      "Op een take en onder het origineel krijgt elke partij een eigen strook voor opmerkingen, onder die van de hele band. Jouw eigen partij staat bovenaan. Op een telefoon zie je alleen die van jou open; met + 2 rollen klap je de andere open.",
+      "Bij een nieuwe opmerking kies je voor wie hij is: Hele band of een partij uit de Bezetting, zoals Sax of 2e stem. Op het blad staat de partij al goed als je woorden in die partij selecteert.",
+      "Heeft de band een take of het origineel gelijkgezet met het blad, dan staat een opmerking bij een moment ook op het blad bij de regels die je dan zingt, gestippeld. Op Podium zie je alleen die voor jouw partij, tot iemand hem afrondt."
+    ]
+  },
+  {
+    "id": "2026-12-24-liedje-instuderen",
+    "date": "2026-12-24",
+    "title": "Instuderen vanaf het liedje zelf",
+    "items": [
+      "Op een tablet of computer staan onder de knoppen van een liedje nu Bronnen, Werklijst en Oefen grepen. Je hoeft ze niet meer onder Meer te zoeken. Oefen grepen staat er als je een akkoordinstrument speelt; anders vind je het onder Meer. Op een telefoon blijven ze onder ⋯, zodat het blad zijn ruimte houdt.",
+      "Leden zien bij het liedje op wiens leerlijst het staat, bijvoorbeeld Leerlijst: Vera. Staat het op niemands lijst, dan zet je het met Op leerlijst van… in één tik op die van een invaller of nieuw lid.",
+      "Selecteer je woorden op het blad, dan kies je nu ook Mijn notitie: een aantekening die alleen jij ziet. Kanttekening schrijft voortaan voor de hele band. Tik je een akkoord aan, dan opent Alle grepen voor dat akkoord de greepbibliotheek."
+    ]
+  },
+  {
+    "id": "2026-12-24-opmerking-origineel",
+    "date": "2026-12-24",
+    "title": "Opmerkingen bij het origineel op YouTube of Spotify",
+    "items": [
+      "Speel je mee met het origineel van een liedje op YouTube of Spotify, dan staan de opmerkingen van de band op een strook onder de speler. Tik op een stuk en het herhaalt tot je stopt.",
+      "Onder de strook schrijf je zelf iets bij een moment of een stuk van het origineel, met Van en Tot terwijl het speelt."
     ]
   },
   {
@@ -117,9 +125,9 @@
     "date": "2026-12-24",
     "title": "Een vraag via de bandpagina wordt een optreden",
     "items": [
-      "Stelt iemand jullie een vraag via de bandpagina, dan kan een lid bij die vraag in Algemeen antwoorden en er met één tik een optreden van maken. Het optreden staat als voorstel in de agenda, met de vraagsteller al ingevuld als organisator bij de voorwaarden.",
-      "Wie de vraag stelde, krijgt een code en ziet daarmee jullie antwoord, het optreden en, zodra je een code voor de voorwaarden maakt, de voorwaarden om te bevestigen.",
-      "Zijn jullie gekozen voor een bemiddelde avond, dan zet je onder de voorwaarden met één vinkje jullie podiumplan op de pagina van de organisator, en eventueel je telefoonnummer voor de dag zelf."
+      "Stelt iemand jullie een vraag via de bandpagina, dan kan een lid bij die vraag in Algemeen antwoorden en er met één tik een optreden van maken. Het optreden staat als voorstel in de agenda, met de vraagsteller al ingevuld als organisator bij de afspraken.",
+      "Wie de vraag stelde, krijgt een code en ziet daarmee jullie antwoord, het optreden en, zodra je een code voor de afspraken maakt, de afspraken om te bevestigen.",
+      "Zijn jullie gekozen voor een bemiddelde avond, dan zet je onder de afspraken met één vinkje jullie podiumplan op de pagina van de organisator, en eventueel je telefoonnummer voor de dag zelf."
     ]
   },
   {

@@ -68,6 +68,7 @@ test('the separated audio of a take is Partijen in every language, never Sporen 
   }
   assert.deepEqual(bad, []);
   for (const k of KNOWN) assert.match(nl[k], /sporen|spoor/i, `${k} was fixed: take it off KNOWN`);
+  for (const p of KNOWN_PREFIX) assert.ok(Object.entries(nl).some(([k, v]) => k.startsWith(p) && OLD.nl.test(v)), `${p} was fixed: take it off KNOWN_PREFIX`);
   assert.equal(nl['music.stems'], 'Partijen');
   for (const l of LANGS) assert.equal(cats[l]['music.stems'], cats[l]['uiLiedjes.partijen2'], `${l}: the take's parts and the sheet's parts share one word`);
 });

@@ -3680,10 +3680,17 @@ list, `store.PrikInstruments`), region (the one region list,
 | | read | band post | person post | react / Interesse | saved search |
 |---|---|---|---|---|---|
 | tier | anyone with a home | lid | anyone with a home | anyone with a home can reply, lid or invaller for outgoing Interesse | anyone with a home |
-| probation | yes | Gezocht for eligible bands | Beschikbaar | one link-free response per Gezocht, no outgoing Interesse | yes |
+| probation | yes | Gezocht and Gezocht voor een avond for eligible bands | Beschikbaar | one link-free response per Gezocht, no outgoing Interesse | yes |
 | frozen | yes | no | no | no | search yes |
-| band ≥ 14 days | | except Gezocht for approved bands or bands with an established full member | | | |
+| band ≥ 14 days | | except Gezocht and Gezocht voor een avond for approved bands or bands with an established full member | | | |
 | Muzikantkaart on | | | needed | | |
+
+*Gezocht voor een avond* (a `support` post, placed from the Prikbord's
+*Plaatsen*, Uitagenda's *Gezocht voor een avond* or a gig announcement) follows
+Gezocht's rule (band leader's decision, 24 Dec 2026): a band that may already
+recruit (`store.CanRecruit`) posts it at once; otherwise it waits like a Gezocht.
+The board's `can.avond` carries its own answer, so the *Plaatsen* menu greys it
+with the same date line as the refusal.
 
 Aanhang and former members use their personal home for the board. A
 person who has only ever waited for admission cannot enter. Only a lid

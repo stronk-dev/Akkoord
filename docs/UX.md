@@ -119,7 +119,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
   `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`,
   `lid-woord-opmerking`, `leider-opmerking-in-tekst`, `lid-opmerking-origineel`
-- **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
+- **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`, `lid-oefen-grepen`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
   `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note`, `lid-song-work`,
@@ -129,7 +129,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
 - **1.5 Spelen** · `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`,
   `lid-agenda-last`, `lid-chart`, `lid-song-en`, `leider-song-de`,
   `lid-opmaak-letters`, `lid-mijn-partij-tik`,
-  `lid-luister-youtube-telefoon`, `lid-chart-search`, `cover-filter`, `lid-tab-read`, `lid-j10-pin`, `lid-setlist`, `lid-stage-mypart`,
+  `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-zoek-regel`, `cover-filter`, `lid-tab-read`, `lid-j10-pin`, `lid-setlist`, `lid-stage-mypart`,
   `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-ink-donker`, `lid-stage-slot`, `lid-stage-key`,
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
@@ -189,7 +189,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 - **2.2 Erbij halen** · `leider-invite`, `aanhang-uitnodigen-zien`, `leider-requests`, `leider-links`, `wacht-status`,
   `wacht-remind`, `leider-remind-waiting`, `nieuw-lid-persoonlijk`
 - **2.3 Wie speelt wat** · `leider-tier`, `leider-band-lineup`, `lid-members`, `lid-roles`,
-  `leider-leerlijst`, `invaller-40`, `inv-until`, `leider-until`
+  `leider-leerlijst`, `leider-leerlijst-geven`, `invaller-40`, `inv-until`, `leider-until`
 - **2.4 Plannen** · `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`,
   `lid-next`, `lid-answer`, `passief-antwoord-push`, `stil-antwoord-mail`, `lid-day-who`, `lid-which`, `inv-answer`, `inv-which`, `inv-begin-answer`,
   `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`, `lid-date-page`, `leider-date-prep`,
@@ -876,7 +876,7 @@ the sheet is the main screen for most members, the text its backbone).
 Narrower, the editor has its own Tekst · Blad tabs.
 
 **The study row** (W30, A1 3C, 24 Dec 2026). Under the head, beside
-*Laatste take* at a desk and on its own line on a phone, the song's study
+*Laatste take*, from tablet width up (wider than 700 px), the song's study
 verbs stand on the page: *Bronnen* with the number of takes, *Werklijst*
 (the song or a section on my own list), *Oefen grepen* (the trainer on this
 song, only for a member with a chord instrument or no instrument known yet;
@@ -884,7 +884,10 @@ for the others it folds under ⋯ → Meer) and, for a lid, the leerlijst chip:
 *Leerlijst: Vera* when the song is on someone's leerlijst, *Op leerlijst van…*
 when it is on nobody's; one tap opens the assign dialog. A member studying a
 song (R2) and a lid with a new stand-in (R1) each reach their verb in one
-tap; nothing new is stored. Grepen opens from the song too: a chord on the
+tap; nothing new is stored. On a phone the row is not shown (band leader's
+decision, 24 Dec 2026: on its own line it took about 100 px and the sheet
+started at 57 % of a 390 px screen): its verbs are in the song's ⋯, which
+lists every verb the screen does not show, so there each is two taps. Grepen opens from the song too: a chord on the
 sheet offers *Alle grepen voor Am*, the library on that chord. The selection
 bar on the sheet reads *Opmerking · Kanttekening · Mijn notitie*:
 *Kanttekening* writes the band's text (it opens on *Band*), *Mijn notitie*
@@ -4118,16 +4121,28 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
 - **Open.** Ctrl/⌘ K anywhere (except inside a text area, where it stays the
   link shortcut of the composer and editor), or the magnifier in the top bar
   (left of the bell; the way in on a touch screen). A dialog over the app:
-  one input, results grouped *Liedjes*, *Setlijsten*, *Afspraken*, *Opnames*,
-  *Overleg*, *Collecties*, *Opgeslagen akkoorden* and *Leden*. Each group
+  one input, results grouped *Doen* (palette actions), *Liedjes*,
+  *Setlijsten*, *Afspraken*, *Repetitienotities*, *Opnames*, *Overleg*,
+  *Collecties*, *Opgeslagen akkoorden* and *Leden*. Each group
   shows up to eight matches per band, labeled with the band. The current
   band comes first. Results include their facts and, when the
   match is not the title, where it matched (*in de tekst: …*, *markering
   solo op 1:32*, *opmerking op 2:00: …*, the message line, *met <liedje>*).
+  The server sends these labels as i18n keys with their arguments
+  (`store.Label`), so they read in the member's language; names, places
+  and quoted lines stay as written (W38).
+- **Doen.** *Nieuw liedje* opens the + Liedje menu (`/liedjes?toevoegen=1`),
+  *Opname starten* the recorder (`/opnames?microfoon=1`), for a lid or
+  invaller of a band that takes changes; typing their words (also the
+  Dutch ones in another language) lists them first.
 - **Keys.** Type (from 2 characters, debounced); ↓/↑ move, Enter opens the
   result in the app, Esc closes (focus goes back). A click or tap opens too;
   Ctrl/⌘-click opens a new tab. On a phone the dialog fills the width.
-- **Where it leads.** A song, setlist or recording opens on its page; a hit
+- **Where it leads.** A song, setlist or recording opens on its page; a
+  hit in the song text opens it at that section with the line marked
+  (`?sectie=…&regel=<row>`), a version's own text that version
+  (`?versie=…`); a rehearsal note its rehearsal page at the note
+  (`/afspraak/{id}#n{note}`); a hit
   at a moment opens the recording there (`/opnames/{id}?t=…`); a message
   opens its conversation at the message (`/overleg/{id}#m{message}`); an
   event the planner month; a collection Grepen. A member opens their
@@ -4136,7 +4151,9 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
   a unique song title and pressing Enter opens the chart even when a
   recording shares its name. Matching charts in two bands await a choice.
 - **What it searches** (the server decides; nothing is filtered in the
-  browser): song titles, artist, key and the song text (members only);
+  browser): song titles, artist, key and the song text (members only), and
+  a version's name and own text; rehearsal notes (members, by the
+  conversation rule; not aanhang);
   setlist names and their song titles; event kind, place, notes and day;
   recordings the band sees by name, day, song and chapter titles, marker
   labels and comment text (never a private round, not even your own); the
@@ -7591,7 +7608,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
 | Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Tekst importeren (opens Bewerken with the words' card, §4al); Bronnen is in the study row and Tekenen in the song's row (S72, W30) |
-| Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Stemmen; Werklijst, Oefen grepen and the leerlijst chip are in the study row (W30); Oefen grepen folds under Meer for a member without a chord instrument |
+| Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Stemmen; Werklijst, Oefen grepen and the leerlijst chip are in the study row (W30; in ⋯ on a phone); Oefen grepen folds under Meer for a member without a chord instrument |
 | Delen | Link naar dit liedje, Naar een andere band ▸ | Link naar dit liedje, Naar een andere band ▸ (or Naar de band for a song only on this device), Delen zonder tekst, ChordPro |
 | Samen | – | Overleg (phone) |
 | Versies | – | Versies en geschiedenis… |

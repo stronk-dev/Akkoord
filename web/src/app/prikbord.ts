@@ -303,7 +303,8 @@ function placeMenu(b: Board): CtxItem[] {
   const items: CtxItem[] = [];
   const reasons = new Set<string>();
   for (const k of b.kinds) {
-    const who = k === 'beschikbaar' || k === 'gezocht' ? b.can[k] : (k === 'support' || k === 'ruimte') ? b.can.band : (b.can.band.ok ? b.can.band : b.can.person);
+    // Gezocht voor een avond follows Gezocht's young-band rule (leader, 24 Dec): its own can, its own date.
+    const who = k === 'beschikbaar' || k === 'gezocht' ? b.can[k] : k === 'support' ? (b.can.avond ?? b.can.band) : k === 'ruimte' ? b.can.band : (b.can.band.ok ? b.can.band : b.can.person);
     const reason = !who.ok && boardReason(who);
     if (reason && !reasons.has(reason)) {
       reasons.add(reason);
@@ -738,7 +739,7 @@ async function showForm(main: HTMLElement, id: number) {
     const bandOnly = kind === 'gezocht' || kind === 'support' || kind === 'ruimte', personOnly = kind === 'beschikbaar';
     if (bandOnly) asBand = true;
     if (personOnly) asBand = false;
-    const can = kind === 'beschikbaar' || kind === 'gezocht' ? board.can[kind] : asBand ? board.can.band : board.can.person;
+    const can = kind === 'beschikbaar' || kind === 'gezocht' ? board.can[kind] : kind === 'support' ? (board.can.avond ?? board.can.band) : asBand ? board.can.band : board.can.person;
     const forms = board.commitments.filter(c => edit || shortTerm(c) === (area === 'wil-spelen' || !!v.commitments?.some(shortTerm)));
     const commits = v.commitments?.length ? v.commitments : kind === 'gezocht' ? ['vast'] : kind === 'beschikbaar' ? ['vast'] : [];
     const instReq = kind === 'gezocht' || kind === 'beschikbaar' || kind === 'les';

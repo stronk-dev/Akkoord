@@ -136,6 +136,10 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
     for (const m of src.matchAll(/\.N\("(pub\.[\w.]+)"/g)) used.add(m[1] + '_other');
   }
   for (const k of Object.keys(nl)) if (/^pub\.(part|r\.kind|plot|crew)\./.test(k)) used.add(k);
+  // Global search's labels come from the server as keys (store/search.go, W38): every "search." key
+  // there must exist (a plural through N: its _other), and song statuses by their code (statusKey).
+  const searchGo = readFileSync(new URL('../../../internal/store/search.go', dir), 'utf8');
+  for (const m of searchGo.matchAll(/"(search\.\w+)"/g)) used.add(m[1] + (m[1] + '_other' in nl ? '_other' : ''));
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
   // Hoe werkt dit? (help.ts) reads help.{place}.w, .wn, .z1… and .d by the place's id.

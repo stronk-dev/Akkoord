@@ -119,7 +119,7 @@ func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
 	if req.Support != nil {
 		choice.WithdrawSupport = !*req.Support && current.Support != 0
 		if *req.Support && current.Support == 0 {
-			if can := s.prikMay(ctx, m, "band"); !can.OK {
+			if can := s.prikMay(ctx, m, "avond"); !can.OK { // a support post follows Gezocht's young-band rule
 				prikRefused(w, can)
 				return
 			}

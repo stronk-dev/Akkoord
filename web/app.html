@@ -671,6 +671,7 @@ textarea#src[readonly]{caret-color:transparent}
 #tryPropose{background:none;border:0;color:inherit;text-decoration:underline;text-underline-offset:2px;padding-inline:4px;cursor:pointer}
 #tryBar[data-state=queued] #tryT,#tryBar[data-state=stale] #tryT{font-weight:600}
 #pages [data-landed]{outline:2px solid var(--acc);outline-offset:4px;border-radius:4px;background:color-mix(in srgb,var(--acc) 7%,transparent)}
+#pages [data-landed-line]{background:color-mix(in srgb,var(--acc) 22%,transparent);box-shadow:-6px 0 0 color-mix(in srgb,var(--acc) 22%,transparent),6px 0 0 color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
 #vSongs.trying #pages{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:-3px}
 #srcHl .h-on{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
 #srcHl .h-a{background:linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text))) 0 0/1.5px 40% no-repeat}#srcHl .h-a.h-on{background-size:100% 100%,1.5px 40%;background-image:linear-gradient(color-mix(in srgb,var(--acc) 22%,transparent),color-mix(in srgb,var(--acc) 22%,transparent)),linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text)))}
@@ -1512,7 +1513,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stageShare{max-width:64px}
  #stageNav #stageShare .lbl-long{display:none}
  #stageNav #stageShare .lbl-short{display:inline}
- #stageTools #samenGroup{max-width:64px}
+ #stageTools #samenGroup{max-width:72px}
  #stageTools #samenGroup button{hyphens:auto;line-height:1.15;padding-inline:3px;font-size:11px}
  #stageNav #stagePosition{flex-shrink:0}
  #stageTools .grp>span{flex-shrink:0}
@@ -1546,7 +1547,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageTools .stageSpeedName{display:block;max-width:60px;white-space:normal;overflow-wrap:anywhere;hyphens:auto;line-height:1}
  #stageTools #stageKeyName{max-width:76px;font-size:10px}
  #stageNav #stageSkip{min-width:60px}
- #stageTools #samenGroup{max-width:62px}
+ #stageTools #samenGroup{max-width:70px}
  #stageNav #stageStrip #samen{font-size:11px}
  #stageTools #stageLockBtn{font-size:10px}
  #stageNav #stageParts,#stageNav #stageShare{max-width:64px}
@@ -2387,8 +2388,9 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs #songButtons button,#vSongs #sFacts button{min-height:44px;padding-inline:3px;min-width:0}
   #vSongs #songButtons button{width:100%;font-size:clamp(12px,3.3vw,15px);gap:4px}
   #vSongs #songButtons #sStage{padding-inline:8px}
-  #vSongs #sPrepare{gap:4px;margin-top:2px}
-  #vSongs #sPrepare>button:not([hidden]){flex:1 1 auto;min-height:44px;min-width:0;padding-inline:6px;font-size:clamp(12px,3.3vw,15px)}
+  /* Leader 24 Dec: on a phone the study row (Bronnen, Werklijst, Oefen grepen, Leerlijst) stays in ⋯ (pageActions
+     lists what is not on screen), so the sheet starts where it did; the row shows from tablet width up. */
+  #vSongs #sPrepare{display:none}
   #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:inline-block;width:15px;height:15px;margin:0}
   #vSongs #sFacts{flex:1 1 100%;justify-content:space-between}
   #vSongs #sFacts .score-key{height:24px}
@@ -2414,7 +2416,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 /* S72: with Tekenen the phone row has four equal buttons beside Podium; words before icons. */
 @media(max-width:480px){
   #vSongs #songButtons:has(#pInk:not([hidden])) :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
-  #vSongs #sPrepare>button .ic{display:none}
 }
 @media(max-width:375px){
   #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
