@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/scat"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -177,6 +178,8 @@ type personalView struct {
 	Answer                         string          // the person's reply: "ja", "nee" or ""
 	CanAnswer                      bool            // until the gig's day
 	Changed                        store.GigChange // set and times changed since the link was made (S87)
+	Reading                        briefReading    // how their part reads the sheet (W81)
+	Folded                         bool            // some lane of another part is folded
 }
 
 type personalSong struct {
@@ -185,6 +188,10 @@ type personalSong struct {
 	Ref    string // "play", "wait" or ""
 	Join   bool   // runs on from the song before it: the same medley slot (E88)
 	Medley string // the medley's name, on its first song
+	// W81: the person's own part.
+	Written string     // the written key's label ("B♭") when the sheet is in it
+	Concert string     // the key it sounds in
+	Form    []formStep // the road map before the sheet
 }
 
 func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, ev store.Event, b store.Brief) (personalView, error) {
@@ -228,11 +235,24 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 	if err != nil {
 		return v, err
 	}
-	scat := store.LessonBrief{Scat: true, Ref: b.Ref} // the scat sheet, seeded per link and song
+	sc := store.LessonBrief{Scat: true, Ref: b.Ref} // the scat sheet, seeded per link and song
+	v.Reading = readingFor(v.Roles)
+	part := briefPart{Roles: v.Roles}
 	for _, x := range set {
-		sv := s.lessonSong(x.Doc, x.Item, scat)
+		sv := s.lessonSong(x.Doc, x.Item, sc)
 		sv.Grips, sv.Moved = nil, false
 		ps := personalSong{Song: x.Item.Song, lessonSongView: sv, Join: x.Join, Medley: x.Item.Medley}
+		if n := v.Reading.Semis; n != 0 { // the written key, as Blad lezen Automatisch
+			ps.Written, ps.Concert = v.Reading.Label, sv.Key
+			if sv.Key != "" {
+				ps.Key = scat.TransposeKey(sv.Key, n)
+			}
+			ps.Sheet = scat.TransposeChart(sv.Sheet, n, scat.FlatKey(ps.Key))
+		}
+		ps.Form = briefForm(ps.Sheet, part)
+		for _, l := range scat.SheetLanes(ps.Sheet) {
+			v.Folded = v.Folded || !part.own(l.Name)
+		}
 		if ref, ok := refs[x.Item.Song]; ok {
 			var rec store.Recording
 			var c recChapter
@@ -283,6 +303,10 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .bars{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 4px}.bar{min-width:64px;flex:0 1 auto;border-left:2px solid #141210;padding:4px 10px 4px 8px;background:#f6f3ef;border-radius:0 6px 6px 0;font-weight:650;white-space:nowrap}
 .bar+.bar{border-left-color:#d8d2ca}.rep{align-self:center;font-size:12px;font-weight:700;color:#6b645c;padding:0 4px}.ln{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;margin:2px 0;color:#6b645c}
 .ref{margin:8px 0 0}.ref audio{display:block;width:100%;margin-top:4px}
+.form{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:4px 0 10px}.form li{border:1px solid #d8d2ca;border-radius:999px;padding:3px 10px;font-weight:650;white-space:nowrap}
+.form li.mine{background:#141210;border-color:#141210;color:#fff}.form .n,.form .x{font-weight:500;color:#6b645c}.form li.mine .n,.form li.mine .x{color:#e9e4dd}
+.lane{margin:4px 0;border-left:2px solid #d8d2ca;padding-left:8px}.lane.mine{border-left-color:#141210}
+.lane summary{display:flex;align-items:center;gap:4px;min-height:44px;font-size:13px;font-weight:700;color:#6b645c}.lane.mine summary{color:#141210}.lane summary span{font-weight:500}
 .rsvp{background:#f6f3ef;border-radius:10px;padding:10px 12px;margin:10px 0}.rsvp p{margin:0 0 8px}.rsvp form{display:flex;flex-wrap:wrap;gap:8px}
 .said.yes b{color:#1d7a46}.said.no b{color:#b0341f}
 .btn{min-height:44px;padding:0 16px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:#141210;font:650 15px Inter,system-ui,sans-serif;cursor:pointer}
@@ -418,6 +442,12 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			}
 		}
 		sb.WriteString(`</ol><p class="meta">` + e(t.T("pub.g.scatNote")) + `</p>`)
+		if v.Reading.Ask {
+			sb.WriteString(`<p class="meta concert">` + e(t.T("pub.g.concert")) + `</p>`)
+		}
+		if v.Folded {
+			sb.WriteString(`<p class="meta lanes">` + e(t.T("pub.g.lanesNote")) + `</p>`)
+		}
 		for i, x := range v.Songs {
 			pos[slot[i]]++
 			sb.WriteString(`<section class="song" id="s` + strconv.Itoa(i+1) + `"><h3>` + strconv.Itoa(slot[i]) + `. ` + e(x.Title) + `</h3>`)
@@ -431,6 +461,11 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			if x.Key != "" {
 				meta = append(meta, e(t.T("pub.g.key", "key", x.Key)))
 			}
+			if x.Written != "" && x.Concert != "" {
+				meta = append(meta, e(t.T("pub.g.written", "written", x.Written, "concert", x.Concert)))
+			} else if x.Written != "" {
+				meta = append(meta, e(x.Written))
+			}
 			if x.Capo > 0 {
 				meta = append(meta, e(t.T("pub.g.capo", "n", x.Capo)))
 			}
@@ -440,8 +475,9 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			if len(meta) > 0 {
 				sb.WriteString(`<p class="meta">` + strings.Join(meta, " · ") + `</p>`)
 			}
+			sb.WriteString(formHTML(t, x.Form))
 			if strings.TrimSpace(x.Sheet) != "" {
-				sb.WriteString(chartHTML(x.Sheet))
+				sb.WriteString(chartPartHTML(t, x.Sheet, &briefPart{Roles: v.Roles}))
 			}
 			switch x.Ref {
 			case "play":
