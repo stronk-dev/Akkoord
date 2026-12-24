@@ -1,3 +1,4 @@
+import { COVERING } from './widths.ts';
 import { t as msg, locale } from './i18n.ts';
 // The stage pack (docs/UX.md §4b3): a pedal test and mapping page (which key
 // does your pedal send → next/previous page or song), Podiumlicht (red or
@@ -165,11 +166,11 @@ function closeStageMenu() {
   for (const m of [$('stageTools'), document.getElementById('stageDesk')]) if (m?.matches(':popover-open')) m.hidePopover();
 }
 /**
- * From 1221 px the bar keeps what a player needs between two songs (next song,
+ * From 1280 px (widths.ts XL) the bar keeps what a player needs between two songs (next song,
  * where we are, letters, lock, close, and the tools the band uses in the room)
  * and puts the rare controls behind the same Meer as on a phone, in the same
  * groups (S51): Toon and Delen (Dit liedje), Pagina's (Blad), the four lights
- * (Licht), Tekenen and Pedaal (Gereedschap). Below 1221 they go back to their
+ * (Licht), Tekenen and Pedaal (Gereedschap). Below 1280 they go back to their
  * place in the phone sheet. The nodes move, so their handlers and state stay.
  */
 function deskMenu() {
@@ -200,7 +201,7 @@ function deskMenu() {
   return { box, head, place };
 }
 function initStageMenu() {
-  const narrow = matchMedia('(max-width:1220px)');
+  const narrow = matchMedia(COVERING);
   const tools = $('stageTools'), more = $('stageMore') as HTMLButtonElement;
   const desk = deskMenu();
   overlay({kind:'menu', root:tools, head:$('stageToolsHead'), opener:more, onDismiss:closeStageMenu});

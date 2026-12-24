@@ -2,10 +2,10 @@
 // than Dutch ones, so the densest bars and rows are measured in English,
 // German and French with the label checks of labels.mjs (S37): no label cut
 // off by its box, no one-line button label broken over two lines. Screens:
-// the Podium desk bar (alone, leading Samen, Wissel open) at 1221, 1280 and
+// the Podium desk bar (alone, leading Samen, Wissel open) at 1280 and
 // 1440; the phone stage sheet (Meer) at 390, alone and leading; the planner
 // head, the Vandaag tiles, the set page, Beheer overzicht and the side rail
-// (the bottom bar on a phone) at 390, 1221, 1280 and 1440. Every control stays where it is (no control moves into a
+// (the bottom bar on a phone) at 390, 1280 and 1440. Every control stays where it is (no control moves into a
 // menu); a long word may break with a hyphen or a label may take two lines
 // only where its box was made for that. Screens in each language at those
 // widths, light and dark, when E2E_SHOTS is set. The phone stage bar at 390
@@ -13,7 +13,7 @@
 // shortened with an ellipsis and named in full, never cut off vertically.
 // Vandaag's week strip (S75): every day's label (Vandaag, Morgen, the short
 // weekday) sits whole inside its own day and apart from its neighbours at
-// 390, 1221 and 1440 in all four languages; "AUJOURD'HUI" never runs into
+// 390, 1280 and 1440 in all four languages; "AUJOURD'HUI" never runs into
 // "DEMAIN".
 // usage: node test/e2e/labelslang.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { mkdirSync } from 'node:fs';
@@ -23,7 +23,7 @@ import { clipped, wrapped, widths, trunc, joined } from './labels.mjs';
 const [BASE, INV, BIN, DB] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
-const WIDE = [1221, 1280, 1440], ALL = [390, ...WIDE];
+const WIDE = [1280, 1440], ALL = [390, ...WIDE];
 const height = w => w <= 390 ? 844 : 900;
 
 const p = await page(BASE);
@@ -102,7 +102,7 @@ try {
     await p.go('/vandaag');
     check(await p.until("return document.querySelectorAll('#jdRibbon li.rd').length===14", 12000), `${l}: the week strip on Vandaag`);
     await seen();
-    for (const w of [390, 1221, 1440]) {
+    for (const w of [390, 1280, 1440]) {
       await resize(w);
       const cut = await p.ev(clipped('#jdRibbon ol')), join = await p.ev(joined('#jdRibbon ol')), days = await p.ev(dayLabels);
       check(!cut.length && !join.length && !days.length, `${l} week strip at ${w}: every day label whole and apart from the next`, { cut, join, days });
@@ -149,7 +149,7 @@ try {
       await p.click('#stageMore');
       check(await p.until("return !!document.getElementById('stageDesk')?.matches(':popover-open')"), `${l}: Meer opens the desk menu at ${w}`);
       await labels('#stageDesk', `desk stage menu (Meer) at ${w}`);
-      if (w === 1440 || w === 1221) await shot(`desk-meer-${w}`);
+      if (w === 1440 || w === 1280) await shot(`desk-meer-${w}`);
       await p.ev("const t=document.getElementById('stageDesk');if(t?.matches(':popover-open'))t.hidePopover()");
     }
     if (l === 'nl') {
@@ -180,7 +180,7 @@ try {
     for (const w of WIDE) {
       await resize(w);
       await labels('#stageStrip', `Podium bar leading at ${w}`);
-      if (w === 1221) await shot(`lead-${w}`);
+      if (w === 1280) await shot(`lead-${w}`);
     }
     await resize(390);
     await p.click('#stageMore');

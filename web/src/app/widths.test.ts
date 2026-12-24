@@ -6,8 +6,8 @@
 //      navigation switches in one place.
 //   3. Any other viewport width in script is a known content-fitting case below;
 //      a new one should be a container query on its component instead.
-// The known lists only shrink: an entry that no longer matches fails too, so the
-// list is pruned as P5b (the pane widths, after G25's song-page wave) lands.
+// The known lists only shrink: an entry that no longer matches fails too. The pane
+// widths (Liedjes, Setlijsten, the song head, Podium) are on the set since P5b.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -18,18 +18,8 @@ const scripts = readdirSync(new URL('src/app/', web)).filter(f => f.endsWith('.t
 const SET = [700, 701, 1099, 1100, 1279, 1280];
 const NAV = /nav\.rail|#railMore|\.seclist|\.secback|#ikTabs|#bTabs|\.admtabs|\.admSelect|#insp\b|\.iksettabs|\.ikjump|#vSongs|#vSets|#stage/g;
 
-/** Media rules on navigation or panes outside the set, as "file | query": known until P5b or a container query replaces them. */
+/** Media rules on navigation or panes outside the set, as "file | query": known until a container query replaces them. */
 const KNOWN_CSS = [
-  // P5b: the Podium strip's labels (1220/1221/1439 → 1280).
-  'app.html | @media(min-width:1221px){',
-  'app.html | @media(min-width:1221px) and (max-width:1439px){',
-  'app.html | @media(max-width:1220px){',
-  'src/app/kladblok.ts | @media(max-width:1220px){',
-  'src/app/songs.ts | @media(min-width:1221px){',
-  'src/app/songs.ts | @media(max-width:1220px){',
-  // P5b: Liedjes and Setlijsten one pane below 900 (→ 1100).
-  'app.html | @media (max-width:900px){',
-  'app.html | @media(max-width:900px){',
   // Content fitting inside a page on very small or short phones (container queries later).
   'app.html | @media(max-width:520px){',
   'app.html | @media(max-width:740px){',
@@ -42,10 +32,8 @@ const KNOWN_CSS = [
   'src/app/objectpage.ts | @media(max-width:420px){',
 ];
 
-/** Viewport widths spelled in script, as "file N": content fitting, or P5b's pane widths. */
+/** Viewport widths spelled in script, as "file N": content fitting. */
 const KNOWN_TS = [
-  'src/app/bemiddeling.ts 900', 'src/app/sessionpanes.ts 900', 'src/app/songs.ts 900', 'src/app/songs.ts 900', 'src/app/songs.ts 900', 'src/app/songs.ts 900', 'src/app/songs.ts 900', // P5b
-  'src/app/stagepack.ts 1220', // P5b
   'src/app/convpop.ts 520', 'src/app/landing.ts 1000', 'src/app/planner.ts 420', 'src/app/playerfull.ts 980', 'src/app/regionmap.ts 620', 'src/app/songs.ts 600',
 ];
 

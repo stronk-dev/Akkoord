@@ -23,7 +23,7 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   const order = (...names) => JSON.stringify(names.map(n => n === 'P' ? 'P' : String(ids[n])));
   // Narrow: Meer opens with the section on top. Wide: the strip's Wissel opens the panel. One tap either way.
   const panel = async p => {
-    // A desk bar has its own Meer too (S51); the Wissel section lives in the phone sheet only at ≤1220.
+    // A desk bar has its own Meer too (S51); the Wissel section lives in the phone sheet only at ≤1279.
     if (await p.ev("return document.getElementById('stageMore').offsetWidth>0&&!!document.getElementById('stageTools').popover")) {
       if (!await p.ev("return document.getElementById('stageTools').matches(':popover-open')")) await p.click('#stageMore');
     } else if (!await p.ev("return document.getElementById('stageSwap')?.classList.contains('open')")) await p.click('#stageSwap .swbtn');
@@ -43,7 +43,7 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/')&&stageNextTitle.textContent==='Lantaarn'"), 'stage swap: the phone follows the set, Lantaarn next');
 
   // S37: with Wissel in the strip, no label of the leader's bar is cut off at a desk width.
-  for (const w of [1440, 1280, 1221]) {
+  for (const w of [1440, 1280]) {
     await a.size(w, 900); await sleep(250);
     const cut = await a.ev(clipped('#stageStrip'));
     check(cut.length === 0, `stage swap ${w}: no label in the bar is cut off (Wissel shown)`, cut);

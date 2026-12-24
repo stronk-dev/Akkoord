@@ -808,7 +808,7 @@ try {
   await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await p.click('#lMain [data-a=playall]');
   await p.until("return !!document.querySelector('#stage.in-set .ak-page')");
-  for (const [w,h] of [...sizes,[1221,800],[1220,800],[844,390],[390,844]]) {
+  for (const [w,h] of [...sizes,[1280,800],[1279,800],[844,390],[390,844]]) {
     await resize(w,h);
     const state=await endOfStage('Set '+w+'×'+h,true);
     check(state?.w===w && state?.scroll===false, 'Podium turns pages at '+w+'×'+h+' (portrait too)',state);
@@ -816,13 +816,13 @@ try {
       const rects=controls.map(e=>e.getBoundingClientRect());
       const fits=rects.every((r,i)=>r.left>=0 && r.right<=innerWidth+1 && r.height>=36 && rects.every((b,j)=>i===j||b.right<=r.left+1||b.left>=r.right-1));
       return stageStrip.scrollWidth<=stageStrip.clientWidth+1 && fits && stagePrev.disabled && !stageSkip.disabled &&
-        (innerWidth<=1220 ? controls.map(e=>e.id).filter(id=>id!=='stagePad').join()==='stagePrev,stageSkip,stagePlay,stageMore,stageX' && rects.every(r=>r.height===48)
+        (innerWidth<=1279 ? controls.map(e=>e.id).filter(id=>id!=='stagePad').join()==='stagePrev,stageSkip,stagePlay,stageMore,stageX' && rects.every(r=>r.height===48)
                          : stageMore.offsetWidth>0&&stageBigger.offsetWidth>0&&stageLockBtn.offsetWidth>0&&stageTune.offsetWidth>0&&stagePlayAlong.offsetWidth>0)`),
       'set bar shows complete, distinct buttons at '+w);
     { const cut=await p.ev(clipped('#stageStrip')); check(cut.length===0,'set bar at '+w+': no label cut off (S37)',cut);
       if(cut.length) for(const part of (await p.ev(widths('#stageStrip'))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths '+w+': '+part.trim()); }
     await shot('set-'+w);
-    if(w>1220) {
+    if(w>1279) {
       // S51: between two songs the desk bar shows what a glance needs; Toon, Delen, Pagina's,
       // Licht, Tekenen and Pedaal wait behind Meer, in the phone sheet's groups.
       const RARE="['stageUp','stageDn','stageShare','stageLay','stageLight','stageInk','stagePedal']";
@@ -847,7 +847,7 @@ try {
       await p.click('#stageMore');
       check(await p.until(`return !document.getElementById('stageDesk').matches(':popover-open') && !stage.hidden`),'desk Meer at '+w+': Meer again closes the menu, Podium stays open');
     }
-    if(w<=1220) {
+    if(w<=1279) {
       check(await p.ev("return !!stageMore.offsetWidth && !stageTune.offsetWidth"),'secondary controls use More at '+w);
       await p.click('#stageMore');
       check(await p.ev(`return !!stageTune.offsetWidth && !!stageLay.offsetWidth && stageTools.scrollWidth<=stageTools.clientWidth+1 &&
