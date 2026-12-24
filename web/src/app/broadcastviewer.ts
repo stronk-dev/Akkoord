@@ -1,3 +1,4 @@
+import { PHONE } from './widths.ts';
 import {$,api,app,esc,on,owner,modal,toast} from './core.ts';
 import {icon} from './icons.ts';
 import {txt,path,mark,clip,shareButton,wireShare,type Status,type Archive} from './broadcastcontrols.ts';
@@ -245,7 +246,7 @@ function viewer(id:number){
           if(!video.getAttribute('src')){
             stopMedia();
             video.controls=true;video.muted=false;video.classList.remove('bc-hidden');
-            video.src=url+'/archive/file?v='+(a.low&&matchMedia('(max-width: 700px)').matches?'z':'s');
+            video.src=url+'/archive/file?v='+(a.low&&matchMedia(PHONE).matches?'z':'s');
             video.onplaying=()=>{b.hidden=true;message('')};
           }
           void video.play().catch(()=>{b.hidden=false});

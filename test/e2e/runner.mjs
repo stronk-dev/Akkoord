@@ -243,6 +243,7 @@ const JOBS = {
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
   sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
+  widths:         { est: 25,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   contrast:       { est: 90,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   // Everything tappable looks tappable at a desk (S45): cursor, hover, focus and the menu marker, every page.
   affordance:     { est: 700, timeout: 2400, env: () => ({ TZ: 'Europe/Amsterdam' }), server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },

@@ -54,6 +54,8 @@ test/dutchleft.mjs              i18n
 test/dutchleft.json             NONE
 test/goshard.sh                 NONE
 test/e2e/sectiontabs.mjs        SELF
+test/e2e/widths.mjs             SELF
+web/src/app/widths.ts           widths sectiontabs ik phonebar admin layout widescreen setphone
 test/e2e/noemen.mjs             SELF
 web/src/app/mentionfield.ts     noemen overleg recordings songrecs pleinen gesprek
 web/src/app/sectiontabs.ts      sectiontabs phonebar recfind
@@ -1809,7 +1811,7 @@ web/src/app/conv.ts             bandclose
 web/src/app/tiers.ts            bandclose
 web/src/app/overleg.ts          bandclose
 # ---- Ik → Instellingen with structure (U40a) ----
-web/src/app/settingsui.ts       ik notify i18n spotify signedout thuis search band
+web/src/app/settingsui.ts       ik notify i18n spotify signedout thuis search band widths
 web/src/app/settingsui.test.ts  NONE
 web/src/app/ik.ts               ik
 web/src/app/ikoverzicht.ts      ik thuis tiers band crew
@@ -2816,6 +2818,7 @@ web/src/app/remarkpop.ts        opmerking songs kant reach
 web/src/song/remarkanchor.ts    opmerking
 web/src/app/songs.ts            opmerking
 web/src/app/recordings.ts       opmerking
+web/src/app/editor.ts           opmerking reach
 
 # One audio transport (S94): the helper every caller script imports.
 test/e2e/onetransport.mjs        lesbrief muzikantpagina profile recordings overleg

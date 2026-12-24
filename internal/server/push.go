@@ -87,6 +87,8 @@ func clip(s string, n int) string {
 
 // alertOf: the notification for a notice, or nil when its kind is never
 // notified (shares, takes, the weekly digest, anything like a moment card).
+// Its path is the notice's own (store.NoticePath), so push, mail and the
+// bell land in the same place.
 func alertOf(n store.BandNotice) *Alert { return noticeNL.alertOf(n) }
 
 func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
@@ -100,45 +102,27 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		}
 		return ""
 	}
-	conv := "/overleg/" + strconv.FormatInt(n.Conv, 10)
-	if n.Message > 0 {
-		conv += "#m" + strconv.FormatInt(n.Message, 10)
-	}
-	if (strings.HasPrefix(n.Page, "/scene/bands/") || strings.HasPrefix(n.Page, "/scene/muzikanten/")) && strings.Contains(n.Page, "/bericht/") {
-		conv = n.Page // a reply on the band's channel (posts.go)
-	}
-	if strings.HasPrefix(n.Page, "/scene/plein/") || strings.HasPrefix(n.Page, "/scene/onderwerp/") {
-		conv = n.Page // a mention or reply in a plein (the Scene's Pleinen)
-		if n.Message > 0 {
-			conv += "#m" + strconv.FormatInt(n.Message, 10)
-		}
-	}
-	scene := func() (string, string) {
+	scene := func() string {
 		label := n.Band
 		if n.Day != "" {
 			label += ", " + l.day(n.Day)
 		}
-		if n.Event != 0 {
-			return label, "/scene/" + strconv.FormatInt(n.Event, 10)
-		}
-		return label, "/scene"
+		return label
 	}
 	switch n.Kind {
 	case "reminder":
 		a.Kind = "reminders"
 		if n.Conv > 0 {
 			a.Body = l.line("vote")
-			a.Path = "/overleg/onderwerpen?onderwerp=" + strconv.FormatInt(n.Conv, 10)
 		} else {
 			// A date ask (Kun je?, E13): its own kind, on by default.
 			a.Kind = "datum"
 			a.Body = l.line("available", l.day(n.Day), l.part(n.What))
-			a.Path = "/planner/" + n.Day[:min(7, len(n.Day))] + "?event=" + strconv.FormatInt(n.Event, 10) + "&antwoord=" + n.What
 		}
 	case "mention":
-		a.Kind, a.Body, a.Path = "talk", l.line("mention", n.By, in()), conv
+		a.Kind, a.Body = "talk", l.line("mention", n.By, in())
 	case "reply":
-		a.Kind, a.Body, a.Path = "talk", l.line("reply", n.By, in()), conv
+		a.Kind, a.Body = "talk", l.line("reply", n.By, in())
 		switch n.What {
 		case "first-post":
 			a.Body = l.line("first", n.By, n.PleinTitle)
@@ -152,7 +136,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if who == "" {
 			who = l.line("someone")
 		}
-		a.Kind, a.Body, a.Path = "mededeling", l.line("announcement", who, in()), conv
+		a.Kind, a.Body = "mededeling", l.line("announcement", who, in())
 	case "dm":
 		// A Gesprek (band leader, 20 Dec 2026: always told): who and from
 		// which band, how many, the path; never the text.
@@ -166,7 +150,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if band != "" {
 			a.Title = clip(band, 60)
 		}
-		a.Kind, a.Path = "talk", conv
+		a.Kind = "talk"
 		if n.Count > 1 {
 			a.Body = l.line("dms", who, n.Count)
 		} else {
@@ -182,7 +166,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		}
 		if n.OneLid {
 			a.Body = l.line("oneApproval", n.Subject)
-			a.Kind, a.Path = "requests", "/band/instellingen#toegang"
+			a.Kind = "requests"
 			break
 		}
 		if n.Joining && n.Tier == store.TierAanhang { // asked on the public band page (fanrequests.go)
@@ -192,7 +176,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		} else {
 			a.Body = l.line("tier", n.Subject, tier)
 		}
-		a.Kind, a.Path = "requests", "/band/leden"
+		a.Kind = "requests"
 	case "aanvraag":
 		if n.What == "geweigerd" {
 			return nil // refused already: the notice list says by whom
@@ -208,7 +192,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 				tier = l.line("entourage")
 			}
 			a.Body = l.line("personal", n.Subject, tier, n.For)
-			a.Kind, a.Path = "requests", "/band/leden#wacht"
+			a.Kind = "requests"
 			break
 		}
 		// A join request that waited a day (store/invites.go): who, since when.
@@ -216,16 +200,15 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if n.Day != "" {
 			a.Body = l.line("since", n.Subject, l.day(n.Day))
 		}
-		a.Kind, a.Path = "requests", "/band/leden"
+		a.Kind = "requests"
 	case "scene-request":
-		label, p := scene()
-		a.Kind, a.Body, a.Path = "requests", l.line("request", label), p
+		a.Kind, a.Body = "requests", l.line("request", scene())
 	case "scene-event":
 		if n.What == "series" {
 			return nil
 		} // Weekly prompts, like the scene digest, stay in the app.
-		label, p := scene()
-		a.Kind, a.Path = "events", p
+		label := scene()
+		a.Kind = "events"
 		switch n.What {
 		case "announced", "cancelled":
 			a.Body = l.line(n.What, label)
@@ -237,16 +220,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if key == "" {
 			key = "event"
 		}
-		// The day itself (UX §4ad): ?event= below opens the event's day
-		// sheet; a deleted event (no id left) opens the day it was on.
-		day := n.Day
-		if n.What == "moved" && n.NewDay != "" {
-			day = n.NewDay // the month the event is in now
-		}
-		a.Kind, a.Path = "events", "/planner/"+day[:min(7, len(day))]
-		if n.Event == 0 && n.Day != "" {
-			a.Path += "?dag=" + n.Day
-		}
+		a.Kind = "events"
 		a.Body = l.line(key, l.day(n.Day))
 		switch n.What {
 		case "moved":
@@ -268,7 +242,6 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			if strings.HasPrefix(n.What, "samen") && n.Event != 0 { // one evening, two bands (doublebill.go)
 				a.Body = l.line(n.What, a.Body)
-				a.Path = "/afspraak/" + strconv.FormatInt(n.Event, 10) + "?afspraken=1"
 			}
 		}
 		if n.By != "" {
@@ -287,11 +260,11 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			return nil
 		}
-		a.Kind, a.Path = "requests", "/band/instellingen#plan"
+		a.Kind = "requests"
 	case "release":
 		// The operator's covers switch made a cover release aanhang-only (releases.go).
 		a.Body = l.line("release", n.Subject)
-		a.Kind, a.Path = "requests", n.Page
+		a.Kind = "requests"
 	case "invaller":
 		// An invaller's end date (invallerend.go): never a note, only the date.
 		next := l.line("entourage")
@@ -305,7 +278,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		} else {
 			a.Body = l.line("until", n.Subject, l.day(n.Day), next)
 		}
-		a.Kind, a.Path = "requests", "/band/leden"
+		a.Kind = "requests"
 	case "leerlijst":
 		// Songs on your Leerlijst (store/transitions.go): who, how many and
 		// the gig's day; never a title or anything of a song's text.
@@ -322,20 +295,32 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if n.Day != "" {
 			a.Body += l.line("forGig", l.day(n.Day))
 		}
-		a.Kind, a.Path = "requests", "/oefenen"
+		a.Kind = "requests"
+	case "comment":
+		// A comment on a take you follow (A1 2C): who and which take, under
+		// the person's own Berichten choice; never the comment's words.
+		take := l.line("aTake")
+		if n.RecName != "" {
+			take = clip(n.RecName, 60)
+		}
+		who := n.By
+		if who == "" {
+			who = l.line("someone")
+		}
+		a.Kind, a.Body = "talk", l.line("comment", who, take)
 	case "vraag":
 		// A visitor's question from the public band page (bandquestions.go):
 		// only that one came in, never the visitor's name or text.
-		a.Kind, a.Body, a.Path = "requests", l.line("question"), conv
+		a.Kind, a.Body = "requests", l.line("question")
 	case "bemiddeling":
 		// A mediator asked the band (store/mediation.go): the day only; the
 		// card on Vandaag says the rest. Gone once a lid answered.
-		a.Kind, a.Body, a.Path = "requests", l.line("medAsk", l.day(n.Day)), "/vandaag"
+		a.Kind, a.Body = "requests", l.line("medAsk", l.day(n.Day))
 	case "scene-bemiddeling":
 		// The mediator's own requests (store/mediation.go): new, a band that
 		// cancelled, the organiser calling off. The band and the day, never
 		// the organiser, the place or a reason.
-		a.Kind, a.Title, a.Path = "requests", l.line("mediation"), n.Page
+		a.Kind, a.Title = "requests", l.line("mediation")
 		switch n.What {
 		case "nieuw":
 			a.Body = l.line("medNew", l.day(n.Day))
@@ -349,23 +334,23 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 	case "lid":
 		// Lid aanwijzen in Beheer (store/admincalls.go): a fixed line, the band
 		// as title; it opens Band.
-		a.Kind, a.Body, a.Path = "requests", l.line("madeLid", n.Home), "/band"
+		a.Kind, a.Body = "requests", l.line("madeLid", n.Home)
 	case "opheffen":
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.
-		a.Kind, a.Body, a.Path = "requests", l.line("dissolve"), "/band/instellingen#opheffen"
+		a.Kind, a.Body = "requests", l.line("dissolve")
 	case "plein":
 		// A plein without a moderator, or offered to you (store/pleinhandover.go):
 		// only a name, the plein's name and the path. "assigned" and "report"
 		// (a report for its moderators, store/pleinreports.go) stay in the bell.
-		title, plein := clip(n.PleinTitle, 60), store.PleinPage(n.Plein)
+		title := clip(n.PleinTitle, 60)
 		switch n.What {
 		case "orphan":
-			a.Body, a.Path = l.line("orphan", title), plein
+			a.Body = l.line("orphan", title)
 		case "admin":
-			a.Body, a.Path = l.line("assign", title), "/beheer?tab=moderatie&view=pleinen"
+			a.Body = l.line("assign", title)
 		case "offer":
-			a.Body, a.Path = l.line("offer", clip(n.Subject, 60), title), plein
+			a.Body = l.line("offer", clip(n.Subject, 60), title)
 		default:
 			return nil
 		}
@@ -376,20 +361,14 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		case "expense", "payment", "klopt", "klopt_niet":
 			what = l.line(n.What)
 		}
-		a.Kind, a.Title, a.Path = "wbw", l.line("wbw"), "/ik/wiebetaaldwat"
-		if n.Expense > 0 {
-			a.Path += "?uitgave=" + strconv.FormatInt(n.Expense, 10)
-		}
+		a.Kind, a.Title = "wbw", l.line("wbw")
 		// Never the expense's description: no user-written text goes through
 		// a push service (band leader, 16 Dec 2026). The app shows it.
 		a.Body = n.Band + " " + what
 		if n.What == "verrekenen" || n.What == "betaald" {
 			// Verrekenen (DESIGN §10.6): the band and a fixed line, never the
 			// amount, a name or a note; it opens that band's Pot.
-			a.Title, a.Body, a.Path = l.line("settle"), n.Band+" "+l.line("settle."+n.What), "/band/geld"
-			if n.HomeSlug != "" {
-				a.Path = "/b/" + n.HomeSlug + a.Path
-			}
+			a.Title, a.Body = l.line("settle"), n.Band+" "+l.line("settle."+n.What)
 		}
 	case "scene-prikbord":
 		// Saved-search matches are quiet: a bell notice, never a push
@@ -397,7 +376,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// text of a post or a reaction; the title comes from typed fields.
 		switch n.What {
 		case "reaction", "interest", "mutual", "accepted":
-			a.Kind, a.Title, a.Body, a.Path = "requests", l.line("board"), l.line(n.What)+" ("+n.Day+")", "/scene/prikbord/"+strconv.FormatInt(n.Post, 10)
+			a.Kind, a.Title, a.Body = "requests", l.line("board"), l.line(n.What)+" ("+n.Day+")"
 		default:
 			return nil
 		}
@@ -427,35 +406,28 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if n.Kind == "scene-live" && (n.What == "broadcast" && n.OwnBand || n.What == "replay") {
 			a.Kind = "events"
 		}
-		switch {
-		case n.Page != "":
-			a.Path = n.Page
-		case n.FollowBand != 0:
-			a.Path = "/scene/bands/" + strconv.FormatInt(n.FollowBand, 10)
-		default:
-			a.Path = "/scene/muzikanten"
-		}
 	case "lesinbox":
 		// A pupil's take through a lesbrief (lessoninbox.go), to its maker
-		// alone: a fixed line, never the pupil's name.
-		a.Kind, a.Body, a.Path = "requests", l.line("lesinbox"), "/opnames/"+strconv.FormatInt(n.Recording, 10)
+		// alone: a fixed line, never the pupil's name. It lands on the take,
+		// or a full link's lesbrief panel (store.NoticePath).
+		a.Kind, a.Body = "requests", l.line("lesinbox")
 		if n.What == "full" {
-			a.Body, a.Path = l.line("lesinboxFull"), n.Page
+			a.Body = l.line("lesinboxFull")
 		}
 	case "scene-vraag":
 		// Vraag deze muzikant (musicianquestion.go): only that a question came
 		// in, never the visitor's name, contact or words.
-		a.Kind, a.Body, a.Path = "requests", l.line("cardQuestion"), "/ik/muzikantkaart#mkVragen"
+		a.Kind, a.Body = "requests", l.line("cardQuestion")
 	case "scene-problem":
 		// An admin answered a problem report (datarights.go): only that an
 		// answer came, never its words; it opens the report in Hulp.
-		a.Kind, a.Title, a.Body, a.Path = "talk", l.line("admin"), l.line("problemReply"), n.Page
+		a.Kind, a.Title, a.Body = "talk", l.line("admin"), l.line("problemReply")
 	case "scene-server":
 		// The operator's notices (opsnotices.go): a fixed line and the place
 		// in Beheer where it is answered. Never an address or a secret; the
 		// label is a disk ("db") or a machine's name.
 		a.Kind, a.Title = "beheer", l.line("admin")
-		a.Body, a.Path = l.opsAlert(n.What, n.Band, n.Count)
+		a.Body = l.opsAlert(n.What, n.Band, n.Count)
 		if a.Body == "" {
 			return nil
 		}
@@ -477,35 +449,23 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			return nil
 		}
-		a.Kind, a.Title, a.Path = "requests", l.line("subs"), "/scene"
+		a.Kind, a.Title = "requests", l.line("subs")
 		if n.What == "kan" {
-			a.Title, a.Path = "Akkoord", "/planner/"+n.Day[:min(7, len(n.Day))]
+			a.Title = "Akkoord"
 			if n.Home != "" {
 				a.Title = n.Home
-			}
-			if n.HomeSlug != "" {
-				a.Path = "/b/" + n.HomeSlug + a.Path
 			}
 		}
 	default:
 		return nil
 	}
-	if (n.Kind == "event" || n.Kind == "scene-inval" && n.What == "kan") && n.Event > 0 {
-		a.Path += "?event=" + strconv.FormatInt(n.Event, 10)
-		if n.Kind == "scene-inval" && n.Request > 0 {
-			a.Path += "&vraag=" + strconv.FormatInt(n.Request, 10)
-		}
-	} else if n.Kind == "scene-inval" && n.Request > 0 && n.What != "kan" {
-		a.Path += "?vraag=" + strconv.FormatInt(n.Request, 10)
+	// Where it lands: the notice's own path (store/noticepath.go), the one
+	// the bell opens; a band's notice in that band.
+	a.Path = n.Path
+	if a.Path == "" {
+		a.Path = store.NoticePath(n.Notice)
 	}
-	if n.Kind == "approval" && n.Request > 0 { // the query goes before an anchor (#toegang), or the page never sees it
-		path, frag, _ := strings.Cut(a.Path, "#")
-		a.Path = path + "?vraag=" + strconv.FormatInt(n.Request, 10)
-		if frag != "" {
-			a.Path += "#" + frag
-		}
-	}
-	if n.HomeSlug != "" && n.ID > 0 {
+	if n.HomeSlug != "" {
 		a.Path = "/b/" + n.HomeSlug + a.Path
 	}
 	if n.ID < 0 {
@@ -552,6 +512,10 @@ type pusher struct {
 	now  func() time.Time
 	zone *time.Location
 	held map[int64]map[string]bool
+	// One read of the marks at a time: two passes for the same person that
+	// read the same marks would both send what is new (the dispatcher runs
+	// one at a time; a direct call, as in tests, may overlap with it).
+	marks sync.Mutex
 }
 
 func (p *pusher) quiet(ctx context.Context, acct int64) bool {
@@ -675,6 +639,8 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 	if err != nil || len(subs) == 0 {
 		return
 	}
+	p.marks.Lock()
+	defer p.marks.Unlock()
 	bandMark, sceneMark := p.s.st.PushMarks(ctx, acct)
 	ns, err := p.s.st.AccountNotices(ctx, acct) // the audience rules, as for the bell
 	if err != nil {

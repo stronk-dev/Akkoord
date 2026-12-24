@@ -1,3 +1,4 @@
+import { DESK, NARROW, PHONE } from './widths.ts';
 import { editShapesHint } from './settingsui.ts';
 import { bandReadonly, bandWritable } from './bandgate.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
@@ -197,7 +198,7 @@ let local: LocalSong[] = load(LS_LOCAL, []);
 const saveLocal = () => store(LS_LOCAL, local);
 const view = { strip: false, list: true, edit: false, prev: true, tab: 'text' as 'text' | 'grips', sheet: 'screen' as 'paper' | 'screen', fit: 'page' as 'page' | 'all' | 'width', split: 0.5, filter: '', focus: '' as string, ...load<any>(LS_VIEW, {}) };
 if ('mode' in view) { view.edit = view.mode !== 'read'; view.tab = view.mode === 'grips' ? 'grips' : 'text'; delete (view as any).mode } // older layout setting
-const narrow = () => innerWidth <= 1100;
+const narrow = () => matchMedia(NARROW).matches;
 const saveView = () => store(LS_VIEW, view);
 
 let band: Info[] = [];
@@ -865,7 +866,7 @@ let layShown = { pages: 1, columns: 1, font: 0, paper: false };
  */
 function placeLayBar() {
   const prev = document.querySelector<HTMLElement>('#vSongs .prev')!;
-  const mode = matchMedia('(max-width:700px)').matches ? 'sheet' : prev.clientWidth >= 820 ? 'side' : 'top';
+  const mode = matchMedia(PHONE).matches ? 'sheet' : prev.clientWidth >= 820 ? 'side' : 'top';
   if (prev.dataset.lay !== mode) prev.dataset.lay = mode;
 }
 /**
@@ -2465,7 +2466,7 @@ function drawMatrix() {
   };
   gmModel = { syms, secs: secs.map(x => x.name) };
   const sugg = syms.filter(s => resolve(s, null, sheet.chords, song).source === 'library').length;
-  const help = $('gm').querySelector<HTMLDetailsElement>('.gmHelp')?.open ?? matchMedia('(min-width:701px)').matches;
+  const help = $('gm').querySelector<HTMLDetailsElement>('.gmHelp')?.open ?? matchMedia(DESK).matches;
   $('gm').innerHTML = `<details class="gmHelp"${help ? ' open' : ''}><summary>${uiText('firstday.help')}</summary><p>${uiText('uiLiedjes.linksStaatDeGreepVoor')} <b>${uiText('uiLiedjes.heleLiedje2')}</b>${uiText('uiLiedjes.tikOp')} <b>=</b> ${uiText('uiLiedjes.omInEenSectieEen')} <b>Shift</b> ${uiText('uiLiedjes.omMeerdereCellenTeKiezen')} <b>Alt</b> ${uiText('uiLiedjes.omEenGreepNaarEen')}</p></details><div id="gmSel" hidden></div>` +
     (sugg ? `<p><button id="gmFix" data-tip="${uiAttribute('uiLiedjes.zetAlleVoorstellenVastAls')}">${sugg} voorstel${sugg > 1 ? 'len' : ''} vastzetten</button></p>` : '') +
     `<table><thead><tr><th class="sym">${uiText('uiLiedjes.akkoord')}</th><th data-tip="${uiAttribute('uiLiedjes.greepDieOveralGeldtTenzij')}">${uiText('uiLiedjes.heleLiedje')}</th>` +
@@ -5345,6 +5346,7 @@ function bind() {
   initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, stageEnded: sourceEnded, addLink: linkPop });
   initEditor({
     metadata: editData,
+    remarks: pageRemarkCtx,
     parts: () => laneChoices(openParts),
     ownPart: () => {
       const c = ownPartCtx();
@@ -5470,7 +5472,7 @@ function bind() {
     if (cur?.kind !== 'band' || dirty || trying || followedPane || view.edit || !$('stage').hidden || $('pLay').getAttribute('aria-expanded') === 'true') return;
     showSong(!e.matches);
   });
-  matchMedia('(max-width:700px)').addEventListener('change', songHead);
+  matchMedia(PHONE).addEventListener('change', songHead);
   $('sFacts').onclick = factClick;
   $('sMineParts').addEventListener('chip', drawFacts);
   on('route', stopMetro);

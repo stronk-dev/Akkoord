@@ -1,3 +1,4 @@
+import { WIDE } from './widths.ts';
 import { saveProblem } from './serverproblem.ts';
 import { beginMark } from './beginhier.ts';
 import { t as msg, tn, locale } from './i18n.ts';
@@ -596,7 +597,7 @@ function itemHtml(w: WorkItem, i: number, n: number): string {
     <div class="prExtra" id="prExtra${w.id}" hidden>
       ${extra}</div></li>`;
 }
-const meterSize = matchMedia('(min-width:1100px)');
+const meterSize = matchMedia(WIDE);
 function drawMeter() {
   const el = document.getElementById('prMaten');
   if (!el || !app.me) return;
