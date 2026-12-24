@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-24-avond-heet-naar-afspraak",
+    "date": "2026-12-24",
+    "title": "Een avond in Opnames heet zoals de afspraak",
+    "items": [
+      "Een avond met opnames heet nu zoals de afspraak, bijvoorbeeld ‘Repetitie do 17 dec’, op zijn pagina, in de tab van je browser en bij de takes. Een avond zonder afspraak heet ‘Avond do 17 dec’.",
+      "De opname van de hele avond heet overal Hele opname, ook bij Hele opname verwerken. Het woord sessie zie je in Opnames niet meer.",
+      "Op de telefoon heet het menu van de avond Meer van deze avond, en Terug noemt de avond waar je vandaan kwam.",
+      "Een liedje op de avondstrook licht op als je er met de muis overheen gaat."
+    ]
+  },
+  {
     "id": "2026-12-24-losse-opname",
     "date": "2026-12-24",
     "title": "Een losse opname bij de afspraak van die avond zetten",

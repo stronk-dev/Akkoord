@@ -1,14 +1,14 @@
 // Sample backing tracks (make samples): renders an instrumental for each
 // sample song from its own chords, sections, tempo and time signature (a
 // strummed guitar, a soft pad, a bass root and a quiet click), and the
-// Voorbeeld-sessie from two of them. No npm dependencies: Node's TS stripping
+// Voorbeeldopname from two of them. No npm dependencies: Node's TS stripping
 // runs it, the song parser is the app's own (web/src/song), and the local
 // ffmpeg encodes the WAV to Opus in WebM (mono). It writes:
 //
 //   songs/*.txt         section stamps ([Verse 1 @0:02]) that match the audio,
 //                       so Meezingen and Meespelen follow it exactly
 //   audio/<slug>.webm   one backing track per song
-//   audio/sessie.webm   the Voorbeeld-sessie
+//   audio/sessie.webm   the Voorbeeldopname
 //   audio/manifest.json durations, overview peaks and the session's chapters
 //
 // Timing contract (song/linetime.ts, song/timeline.ts): one bar of count-in
@@ -30,7 +30,7 @@ import { headerRows, stampHeader, unstampHeader } from '../../web/src/song/timel
 const DIR = dirname(fileURLToPath(import.meta.url));
 const FFMPEG = process.argv[2] || 'ffmpeg';
 const SR = 48000;
-const SESSION = ['2-kortjakje', '4-auld-lang-syne']; // the Voorbeeld-sessie: these two, a pause between
+const SESSION = ['2-kortjakje', '4-auld-lang-syne']; // the Voorbeeldopname: these two, a pause between
 
 // A tiny deterministic random source: the same song gives the same file.
 function rng(seed: number) {
@@ -234,7 +234,7 @@ try {
     manifest[slug] = { file: slug + '.webm', duration: Math.round((a.length / SR) * 1000) / 1000, ...peaks(a) };
     console.log(`${slug}.webm  ${(a.length / SR).toFixed(1)} s  ${Math.round(size / 1024)} KB`);
   }
-  // The Voorbeeld-sessie: two songs with a quiet pause (room tone) between, a chapter each.
+  // The Voorbeeldopname: two songs with a quiet pause (room tone) between, a chapter each.
   const gap = 3, noise = rng(99);
   const parts = SESSION.map(k => rendered.get(k)!);
   const total = parts.reduce((n, p) => n + p.a.length, 0) + gap * SR;

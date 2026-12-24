@@ -16,6 +16,7 @@ import { $, api, app, esc, full, nav, owner, toast, undoToast, menu, type CtxIte
 import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
 import { eventName } from './firstday.ts';
+import { nightName } from './nightname.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { objectHead, dropObjectHead } from './objectpage.ts';
 import { dayRecordings, eveningStrook } from './recordings.ts';
@@ -40,12 +41,8 @@ export const loosePath = (night: number) => '/afspraak/los/' + night;
 
 const fmt = (day: string, o: Intl.DateTimeFormatOptions) => new Date(day + 'T12:00').toLocaleDateString(locale(), o);
 const partName = (part?: string) => part === 'middag' ? tr('firstday.afternoon') : part === 'avond' ? tr('firstday.evening') : '';
-/** The evening's name, as Opnames names a night without an afspraak (W43): "Avond do 17 dec". */
-export function looseName(n: { day: string; part?: string }) {
-  const thisYear = n.day.slice(0, 4) === String(new Date().getFullYear());
-  const day = fmt(n.day, { weekday: 'short', day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
-  return [partName(n.part), day].filter(Boolean).join(' ');
-}
+/** The evening's name, as Opnames names a night without an afspraak (W43's nightName): "Avond do 17 dec". */
+export const looseName = (n: { day: string; part?: string }) => nightName({ day: n.day, part: n.part });
 /** One afspraak of the sheet: "Repetitie · do 17 dec · avond · Oefenruimte Noord". */
 export function afspraakLine(a: NightAfspraak, day: string) {
   return [eventName(a.kind) ?? a.kind, fmt(day, { weekday: 'short', day: 'numeric', month: 'short' }), a.start || partName(a.part).toLowerCase(), a.place].filter(Boolean).join(' · ');

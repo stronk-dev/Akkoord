@@ -694,5 +694,21 @@ try {
     await solo.go('/ik/opnames');
     check(await solo.until(`return !!document.querySelector('#ikOpnames [data-release-start]')`),'same entry from Mijn opnames');
   }
+  // One word per meaning (W44): Vandaag, Agenda → Geweest and the shell show
+  // no "Sessie" in their text, tips or labels, at both widths and both themes.
+  const sessieShown = p => p.ev(`const bits=[document.body.innerText,document.title,...[...document.querySelectorAll('[title],[aria-label],[data-tip],[placeholder]')].flatMap(e=>['title','aria-label','data-tip','placeholder'].map(a=>e.getAttribute(a)||''))];
+    return bits.filter(t=>/sessie/i.test(t)).map(t=>t.slice(0,80))`);
+  for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
+    await B.size(w, h);
+    await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await B.go('/b/de-wolven/'); await ready(B);
+    const today = await sessieShown(B);
+    check(today.length === 0, `W44: Vandaag shows no Sessie at ${w} ${theme}`, today);
+    if (SHOTS) await B.shot(`${SHOTS}/w44-vandaag-${w}-${theme}.png`);
+    await B.go('/b/de-wolven/agenda/geweest');
+    const past = await B.until(`return document.getElementById('vAgenda')?.classList.contains('active')&&!!document.getElementById('gw')`, 9000) && await sessieShown(B);
+    check(Array.isArray(past) && past.length === 0, `W44: Agenda → Geweest shows no Sessie at ${w} ${theme}`, past);
+    if (SHOTS) await B.shot(`${SHOTS}/w44-geweest-${w}-${theme}.png`);
+  }
   finish();
 } catch (e) { finish(e) }

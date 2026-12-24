@@ -112,7 +112,7 @@ func TestSamplesAddIdempotentAndRemove(t *testing.T) {
 			t.Fatalf("audio of %s = %d %q", key, code, hdr.Get("Content-Type"))
 		}
 	}
-	// The Voorbeeld-sessie: its chapters link the songs.
+	// The Voorbeeldopname: its chapters link the songs.
 	var recs []struct {
 		ID       int64
 		Name     string
@@ -126,7 +126,7 @@ func TestSamplesAddIdempotentAndRemove(t *testing.T) {
 	}
 	var sess int64
 	for _, r := range recs {
-		if r.Name == "Voorbeeld-sessie" {
+		if r.Name == "Voorbeeldopname" {
 			sess = r.ID
 			if !r.Sample || r.Kind != "session" || r.State != "published" || len(r.Chapters) != 2 || r.Chapters[0].Song == 0 || r.Chapters[1].Song == 0 {
 				t.Fatalf("session = %+v", r)
@@ -134,7 +134,7 @@ func TestSamplesAddIdempotentAndRemove(t *testing.T) {
 		}
 	}
 	if sess == 0 {
-		t.Fatalf("no Voorbeeld-sessie among %d recordings", len(recs))
+		t.Fatalf("no Voorbeeldopname among %d recordings", len(recs))
 	}
 
 	// A recording of the band's own survives removing.

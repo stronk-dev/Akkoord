@@ -98,7 +98,7 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
       title = i >= 0 ? chTitle(r, i) : here || title;
       break;
     }
-    case 'session': ctx = full ? `${uiText('uiOpnames.sessie')} ${recLink}` : `${uiText('uiOpnames.heleSessieZonderOvergeslagenStukken')} ${recLink}`; title = here || title; break;
+    case 'session': ctx = full ? `${uiText('uiOpnames.heleOpnamePunt')} ${recLink}` : `${uiText('uiOpnames.heleOpnameZonderOvergeslagenStukken')} ${recLink}`; title = here || title; break;
     case 'short': ctx = `Ingekorte versie · ${recLink}`; title = here || title; break;
     default: ctx = `${r.skips.length ? uiText('uiOpnames.heleOpnameOokDeOvergeslagen') : uiText('uiOpnames.heleOpname')}${r.chapters.length ? ` · ${recLink}` : ''}`; title = here && here !== title ? here : title;
   }
@@ -113,7 +113,7 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
     if (x.followed === false) links.push(followButton(x.card ? 'card' : 'band', x.card || x.band, false, x.owner));
   }
   if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? uiText('uiOpnames.naarDeTake') : uiText('uiOpnames.naarDeOpname')}</a>`);
-  if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="${nightHref(nightKey(r.day, r.part, r.event), playerTier())}" data-np="go">${icon('calendar')} ${uiText('uiOpnames.sessie2')}</a>`);
+  if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="${nightHref(nightKey(r.day, r.part, r.event), playerTier())}" data-np="go">${icon('calendar')} ${uiText('uiOpnames.avond')}</a>`);
   const song = kind === 'chapter' ? (r.chapters[P.boundChapter()] as { song?: number } | undefined)?.song : kind === 'take' ? r.song : undefined;
   if (song) links.push(`<a href="/liedjes/${song}" data-np="go">${icon('note')} ${uiText('uiLiedjes.liedje')}</a>`);
   return { ctx, title, links: links.join('') };
