@@ -63,7 +63,7 @@ import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from 
 import * as P from './recplayer.ts';
 import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
-import { initComments, loadComments, laneHtml, laneFormHtml, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
+import { initComments, loadComments, laneHtml, composerHtml, laneOverlayHtml, paintDraft, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -71,6 +71,7 @@ import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '..
 import { onPeaks, drawPeaks, envelope, forgetPeaks, levelsOf, coarse } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
 import { takePills, nameHtml, songFacts, sessieHref, type PillKind } from './takepills.ts';
+import { nightName } from './nightname.ts';
 import { libraryTabFromUrl, libraryOverviewStale, markLibrarySong } from './reclib.ts';
 import { initLibrary, drawRatings, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, libHome, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, nightMeta, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
@@ -656,7 +657,7 @@ async function processRecording(c: Rec) {
   if (!current()) return;
   nightCur = null;
   await openRec(take);
-  toast(uiText('uiOpnames.sessieVerwerktDeBronIs'), 6000, 'nod');
+  toast(uiText('uiOpnames.heleOpnameVerwerktDeBronIs'), 6000, 'nod');
 }
 
 // ---------- upload ----------
@@ -931,7 +932,7 @@ const nrsLabel = (r: Rec) => r.take || !r.chapters.length ? '' : `${r.chapters.l
 const takeSong = (r: Rec) => r.chapters[0]?.song ?? 0;
 /** What a sessie was, from its first take: "di 3 jun 2025 · avond · Optreden · Melkweg". */
 function batchLabel(r?: Pick<Rec, 'day' | 'part' | 'event_kind' | 'setlist_name'>) {
-  return r ? [fmtDay(r.day), PARTS[r.part]?.toLowerCase(), r.event_kind ? KIND[r.event_kind] ?? r.event_kind : '', r.setlist_name ?? ''].filter(Boolean).join(' · ') : uiText('uiOpnames.sessie2');
+  return r ? [fmtDay(r.day), PARTS[r.part]?.toLowerCase(), r.event_kind ? KIND[r.event_kind] ?? r.event_kind : '', r.setlist_name ?? ''].filter(Boolean).join(' · ') : uiText('uiOpnames.avond');
 }
 /** The highlight follows the open recording or sessie (the rows stay). */
 function drawList() { bulletin(); markLibrary() }
@@ -1259,7 +1260,7 @@ function playerHtml(r: Rec) {
     if (r.visibility === 'band' && isMine(r)) more.push(`<button class="sm" data-a="unshare" data-tip="${uiAttribute('uiOpnames.alleenJijEnWieMeekijkt2')}">${uiText('uiOpnames.terugNaarEigenRonde')}</button>`);
   }
   if (!loose && !r.take && (r.has_takes || pub.length)) {
-    if (isMine(r)) more.push(`<button class="sm" data-a="srcdel" data-tip="${uiAttribute('uiOpnames.bekijkWatJeBewaartEn')}"${publishing.has(r.id) ? ' disabled' : ''}>${icon('check')} ${uiText('uiOpnames.sessieVerwerken')}</button>`);
+    if (isMine(r)) more.push(`<button class="sm" data-a="srcdel" data-tip="${uiAttribute('uiOpnames.bekijkWatJeBewaartEn')}"${publishing.has(r.id) ? ' disabled' : ''}>${icon('check')} ${uiText('uiOpnames.heleOpnameVerwerken')}</button>`);
   } else if (r.visibility === 'band' || isMine(r)) more.push(`<button class="sm" data-a="del">${uiText('firstday.delete')}</button>`);
   const helps = isMine(r) || r.helpers.includes(app.me?.id ?? 0);
   // A loose recording (a home take, a track of a song): the take's listening page, plus publishing it and what it is.
@@ -1285,7 +1286,7 @@ function playerHtml(r: Rec) {
   // A take leads with its waveform and play (U56 #7): listen first, then decide who may hear it.
   const waveFirst = !!r.take;
   const wave = `<div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="${uiAttribute('uiOpnames.golfvorm')} ${waveHint}"></canvas>
-      <div class="rcl" id="rCl" data-tip="${verb('click')} ${uiAttribute('uiOpnames.hierOmEenOpmerkingOp')}"></div><div id="rCf">${laneFormHtml()}</div></div>`;
+      <div class="rclw"><div class="rcl" id="rCl"></div>${laneOverlayHtml()}</div><div id="rCf">${composerHtml()}</div></div>`;
   return `
     <div class="rhead">
       <div class="rc-badge"></div>
@@ -1300,7 +1301,7 @@ function playerHtml(r: Rec) {
       ${refHtml(r)}
       ${r.take ? `<div id="rRating">${ratingLine(judged(r.id))}</div>` : ''}
       ${r.take && r.source ? `<p class="small rsrc">${uiText('uiOpnames.editieVan')} <a href="/opnames/${r.source.id}">${esc(r.source.name)}</a> ${uiText('uiOpnames.jeEigenBronAlleenJij2')}</p>` : ''}
-      ${r.processed ? `<p class="small rsrc">${uiText('uiOpnames.sessieVerwerktDeBronIs2')}</p>` : ''}
+      ${r.processed ? `<p class="small rsrc">${uiText('uiOpnames.heleOpnameVerwerktDeBronIs2')}</p>` : ''}
       ${src ? roundHtml(r) : ''}
       ${loose ? '' : src ? summaryHtml(r) : publishedHtml(r)}
       <div class="row rbar">
@@ -1480,7 +1481,7 @@ export async function openBatch(id: number) {
   }
   if (g.ok && g.j.night) { await openNight(g.j.night, false, { group: id }); return }
   if (g.ok || isGone(g.status)) { showGone('session'); return }
-  toast(uiText('uiOpnames.sessieLadenLukteNietControleer'));
+  toast(uiText('uiOpnames.avondLadenLukteNiet'));
   await openRec(null, false); history.replaceState(null, '', libHome());
 }
 /** The night of a recording (store.NightKey), '' for one without a day. */
@@ -1503,7 +1504,7 @@ function pageUrl(): string {
   return cur ? `/opnames/${cur.id}${editing ? '/bewerken' : ''}` + libQS() : libHome();
 }
 function pageTitle() {
-  const t = cur && (!nightUrl || !nightCur || cur.id !== wholeOf(nightCur, editing)) ? takeLine(nameOf(cur)) : nightCur ? `${uiText('uiOpnames.sessie2')} ` + nightTitle(nightCur.g) : uiText('rail.opnames');
+  const t = cur && (!nightUrl || !nightCur || cur.id !== wholeOf(nightCur, editing)) ? takeLine(nameOf(cur)) : nightCur ? nightTitle(nightCur.g) : uiText('rail.opnames');
   document.title = `${t}${editing ? ' bewerken' : ''} · Akkoord`;
 }
 /** Opening a night reads its publications (as the sessie page did). */
@@ -1774,16 +1775,16 @@ function drawNight(m: HTMLElement) {
  */
 function headSpec(): ObjectHead {
   const n = nightCur, r = cur;
-  const when = (g: { day?: string; event_kind?: string }) => nightTitle({ day: g.day, part: '', event_kind: g.event_kind, setlist_name: '' });
+  const when = (g: { day?: string; part?: string; event_kind?: string }) => nightName(g);
   const take = !!r && (r.take || !n || r.id !== wholeOf(n, editing));
   const more = () => sheetItems(take);
   if (take && r) return {
     title: takeLine(nameOf(r)), sub: [r.take ? uiText('context.take') : '', n ? when(n.g) : fmtDay(r.day, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · '),
-    back: n ? nightHref(n.key, full()) : '/opnames', backLabel: n ? (parseNight(n.key)?.event && full() ? uiText('onehome.theNight') : uiText('uiOpnames.deSessie')) : uiText('rail.opnames'), more, moreLabel: r.take ? uiText('context.takeMore') : uiText('uiOpnames.meerBijDezeOpname'),
+    back: n ? nightHref(n.key, full()) : '/opnames', backLabel: n ? (parseNight(n.key)?.event && full() ? uiText('onehome.theNight') : when(n.g)) : uiText('rail.opnames'), more, moreLabel: r.take ? uiText('context.takeMore') : uiText('uiOpnames.meerBijDezeOpname'),
   };
   if (n) return {
     title: when(n.g), sub: [PARTS[n.g.part ?? ''], n.g.setlist_name, nightMeta(n)].filter(Boolean).join(' · '),
-    back: parseNight(n.key)?.event && full() ? afspraakPath(parseNight(n.key)!.event!, 'erna') : '/opnames?tab=momenten', backLabel: parseNight(n.key)?.event && full() ? uiText('uiOpnames.deAvond') : 'Momenten', more, moreLabel: uiText('uiOpnames.meerBijDezeSessie'),
+    back: parseNight(n.key)?.event && full() ? afspraakPath(parseNight(n.key)!.event!, 'erna') : '/opnames?tab=momenten', backLabel: parseNight(n.key)?.event && full() ? uiText('onehome.theNight') : uiText('agenda.past'), more, moreLabel: uiText('uiOpnames.meerVanDezeAvond'),
   };
   return { title: r ? takeLine(nameOf(r)) : uiText('firstcard.recording'), back: '/opnames', backLabel: uiText('rail.opnames'), more, moreLabel: uiText('uiOpnames.meerBijDezeOpname') };
 }
@@ -1798,7 +1799,7 @@ function sheetItems(take: boolean): CtxItem[] {
   const recording = [...q('#rnBody .rbar > :is(button,a):not([data-a=more],[data-a=practiceTake],[data-a=alongTake],.rfav,.pri)'), ...q('#rnBody .rmore > :is(button,a)')];
   group(take ? (cur?.take ? uiText('context.take') : uiText('firstcard.recording')) : uiText('firstcard.recording'), take ? [...recording, ...q('#rnRec .rn-pick > button')] : recording);
   const aanhang = document.querySelector<HTMLInputElement>('#rnMedia input[data-m=aanhang]');
-  group(uiText('uiOpnames.sessie2'), [...q('#rnHead .rbar > :is(button,a):not(.rn-same-edit)'), ...q('#rnSession .sessUpload > :is(a,button)')],
+  group(uiText('uiOpnames.avond'), [...q('#rnHead .rbar > :is(button,a):not(.rn-same-edit)'), ...q('#rnSession .sessUpload > :is(a,button)')],
     aanhang ? [{ label: uiText('uiOpnames.ookVoorAanhang'), icon: 'heart', on: aanhang.checked, run: () => aanhang.click() }] : []);
   return out;
 }
@@ -1970,6 +1971,7 @@ function tickUI() {
   // keep the playhead in view when zoomed
   if (zoom > 1 && on && !loopDraft) { const w = d / zoom; if (t < viewStart || t > viewStart + w) viewStart = Math.max(0, Math.min(d - w, t - w * 0.1)) }
   drawWave();
+  barTick();
 }
 function toggleLoop() {
   if (!cur || !ensure()) return;
@@ -2013,10 +2015,14 @@ function setupCanvas() {
   cv = document.getElementById('rCanvas') as HTMLCanvasElement;
   if (!cv) return;
   const lane = document.getElementById('rCl')!;
+  const enabled = () => !!cur && !!dur() && !bandMoving();
+  // A click is a moment; a drag along the lane a stretch, and the ghost pin at a desk (S82, lanes.ts).
   lane.onclick = e => {
-    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !cur || !dur() || bandMoving()) return;
-    compose(tOf(e.offsetX, lane.clientWidth));
+    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !enabled()) return;
+    const box = lane.getBoundingClientRect();
+    compose(tOf(Math.max(0, Math.min(box.width, e.clientX - box.left)), box.width));
   };
+  bindCommentLane(lane, enabled, (x, w) => tOf(x, w));
   laneKey = '';
   loopDraft = null;
   waveGestures(cv, (e, box) => {
@@ -2106,7 +2112,7 @@ function drawWave() {
   if (!d) return;
   const [wa, wb] = win(), key = `${wa.toFixed(2)}|${wb.toFixed(2)}|${W}`;
   const lane = document.getElementById('rCl');
-  if (lane && key !== laneKey) { laneKey = key; lane.innerHTML = laneHtml(wa, wb) + (cur ? marksLaneHtml(cur.id, wa, wb) : '') }
+  if (lane && key !== laneKey) { laneKey = key; lane.innerHTML = laneHtml(wa, wb) + (cur ? marksLaneHtml(cur.id, wa, wb) : ''); paintDraft() }
   const cs = getComputedStyle(cv), ink = cs.color, mut = getComputedStyle(cv.parentElement!).color;
   const top = LANE + 2, bottom = H - 6, mid = (top + bottom) / 2, amp = (bottom - top) / 2;
   if (!hatch) {
@@ -2827,7 +2833,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       ? `<a class="sr-timing" href="/liedjes/${songId}?${version?`versie=${version}&amp;`:''}uitlijnen=${h.r.id}:${esc(h.chapter)}">${uiText('uiOpnames.timing')}</a>` : '';
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}${gsel === key(h) ? ' glsel' : ''}" data-k="${esc(key(h))}"${h.r.take ? ' data-take' : ''}>
       <button class="sm rl-play" data-rp="${i}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.dezeVersieVanHetLiedje')}">${icon(on(h) ? 'pause' : 'play')}</button>
-      <span class="rl-when"><a href="${esc(h.r.event && h.r.day && full() ? nightHref(nightKey(h.r.day, h.r.part, h.r.event)) : sessieHref(h.r))}" data-tip="${uiAttribute('uiOpnames.naarDeSessieVanDie')}"${h.r.event && full() ? ' data-night' : ''}>${dayShort(h)}${h.r.event && full() ? ' ›' : ''}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
+      <span class="rl-when"><a href="${esc(h.r.event && h.r.day && full() ? nightHref(nightKey(h.r.day, h.r.part, h.r.event)) : sessieHref(h.r))}" data-tip="${uiAttribute('uiOpnames.naarDeAvondVanDie')}"${h.r.event && full() ? ' data-night' : ''}>${dayShort(h)}${h.r.event && full() ? ' ›' : ''}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || `<span class="rl-kind">${uiText('context.take')}</span>`}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${h.r.master ? `<span class="rchip" data-master>${icon('flag')} ${uiText('songWork.master')}</span>` : ''}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="${uiAttribute('learn.reference')}" data-tip="${isRef ? uiText('uiOpnames.deReferentieVanDeBand4') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.maakDitDeReferentieVan2')}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="${uiAttribute('uiOpnames.mijnFavorieteTake')}" data-tip="${mine ? uiText('uiOpnames.jouwFavorieteTake2') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.kiesDitAlsJouwFavoriete2')}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="${uiAttribute('uiOpnames.vergelijkenKiesTweeVersiesA')}">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="${uiAttribute('uiLiedjes.herhalen')}" data-tip="${uiAttribute('uiOpnames.herhalenOmMeeTeOefenen')}">${icon('repeat')}</button><button class="sm" data-rm="${i}" aria-label="${uiAttribute('context.takeMore')}" data-tip="${uiAttribute('uiOpnames.knipAanpassenMeespelenNaarDe')}">${icon('dots')}</button></span>
@@ -3440,7 +3446,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
   .rnight.take-open #rnBody>.rtrans{margin-bottom:8px}
   /* Collapsed on a phone, the recording still shows its chapter waveform (U56 #15); the rest opens with the bar. */
   #vRec .rnight:not(.rec-open) .rn-body>:not(.rwave),.rnight.rec-open .rn-play{display:none}
-  .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}.rnight:not(.rec-open) .rn-body>.rwave canvas{height:72px}.rnight:not(.rec-open) .rn-body>.rwave .rcl{display:none}
+  .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}.rnight:not(.rec-open) .rn-body>.rwave canvas{height:72px}.rnight:not(.rec-open) .rn-body>.rwave :is(.rclw,#rCf){display:none}
   #vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:0}
   .rnight .malb{margin:0;padding:0}
   .rnight .malb-h{margin:0;gap:4px 8px}
@@ -3709,6 +3715,7 @@ export function initRecordings() {
   P.onPlayer(e => {
     if (!active()) return;
     if (mine() && e==='cue') selectedAt(P.pos());
+    if (e === 'state') laneKey = ''; // a stretch comment shows whether it repeats
     if (mine()) tickUI();
     if (e !== 'state') return;
     if (nightCur) drawNightParts();
@@ -3724,7 +3731,15 @@ export function initRecordings() {
       repeat.innerHTML = repeatLabel(loop);
     }
   });
-  initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() } });
+  initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur,
+    // A stretch comment repeats until stopped (S82, "Herhalen tot je stopt"): the player's own loop, drawn on the waveform.
+    loop: r => {
+      if (!r) { if (mine()) { P.setLoop(null); P.pause() } tickUI(); return }
+      if (!ensure()) return;
+      P.setLoop(r); P.seek(r.start); if (!P.isPlaying()) P.play();
+      tickUI();
+    },
+    looping: r => { const l = mine() ? P.currentLoop() : null; return !!l && Math.abs(l.start - r.start) < 0.05 && Math.abs(l.end - r.end) < 0.05 } });
   onMarks(() => { laneKey = ''; if (cur && active()) drawWave() });
   initRecorder({
     opened: async id => {

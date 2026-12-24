@@ -10,6 +10,46 @@
     ]
   },
   {
+    "id": "2026-12-24-avond-heet-naar-afspraak",
+    "date": "2026-12-24",
+    "title": "Een avond in Opnames heet zoals de afspraak",
+    "items": [
+      "Een avond met opnames heet nu zoals de afspraak, bijvoorbeeld ‘Repetitie do 17 dec’, op zijn pagina, in de tab van je browser en bij de takes. Een avond zonder afspraak heet ‘Avond do 17 dec’.",
+      "De opname van de hele avond heet overal Hele opname, ook bij Hele opname verwerken. Het woord sessie zie je in Opnames niet meer.",
+      "Op de telefoon heet het menu van de avond Meer van deze avond, en Terug noemt de avond waar je vandaan kwam.",
+      "Een liedje op de avondstrook licht op als je er met de muis overheen gaat."
+    ]
+  },
+  {
+    "id": "2026-12-23-sessie-weg",
+    "date": "2026-12-23",
+    "title": "Geen ‘sessie’ meer: elk ding z’n eigen woord",
+    "items": [
+      "Samen spelen start je nu met *Samen starten*. Meldingen zeggen wat er veranderde: het liedje, wie er leidt, of dat Samen stopte.",
+      "Een opname van een hele avond heet *Hele opname*. Een gedeelde avond in Overleg heet *Avond*, en op Wil spelen bied je *Eén avond* aan.",
+      "Bij meezingen tellen correcties nu *voor deze take*."
+    ]
+  },
+  {
+    "id": "2026-12-23-opnames-archief",
+    "date": "2026-12-23",
+    "title": "Het archief en je halve werk terug in Opnames",
+    "items": [
+      "Onderaan Opnames staat weer Archief, met hoeveel avonden erin zitten. Klap het open: per avond wie hem archiveerde en wanneer, een link naar de avond en Terughalen, dat de takes weer bij hun liedjes zet.",
+      "Bovenaan staat Verder werken als je zelf iets niet af hebt: een upload die onderbrak, of een geknipte avond waarvan stukken nog niet gedeeld of sindsdien gewijzigd zijn. Eén tik opent de upload of de editor. Alleen jij ziet dit, en wie je helpt."
+    ]
+  },
+  {
+    "id": "2026-12-23-opmerking-stuk",
+    "date": "2026-12-23",
+    "title": "Een opmerking over een stuk van een take",
+    "items": [
+      "Onder elke take staat nu altijd een regel om iets te zeggen, met de tijd erbij: Opmerking bij 1:12…. Zodra je typt, blijft die tijd staan.",
+      "Over een heel stuk ('deze 2e stem hier'): sleep aan een groot scherm langs de strook onder de golfvorm, of tik op de telefoon Van als het stuk begint en Tot als het eindigt. Met de grepen en de knoppen − en + schuif je het begin en eind een halve seconde.",
+      "Tik je op zo'n stuk, dan herhaalt het tot je nog eens tikt of op pauze drukt. Na Plaatsen blijft alles staan waar het was; Bekijken toont je opmerking in de lijst."
+    ]
+  },
+  {
     "id": "2026-12-23-privacy-randen",
     "date": "2026-12-23",
     "title": "Een stem via de groepslink terugdraaien, en minder namen naar buiten",

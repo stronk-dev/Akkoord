@@ -61,7 +61,7 @@ export const COMMIT: Record<string, [string, string]> = uiTable(() => ({
   invaller: [uiText('firstday.sub'), uiText('uiScene.eenOfMeerOptredens')],
   project: ['Project', uiText('uiScene.eenOpnameOfEenShow')],
   jammen: ['Jammen', uiText('uiScene.zonderVerplichting')],
-  sessie: [uiText('uiOpnames.sessie2'), uiText('uiScene.eenLosseSpeelsessieOfOpname')],
+  sessie: [uiText('uiScene.eenAvondSamen'), uiText('uiScene.eenKeerSamenSpelenOfOpnemen')],
 }));
 const COLOR: Record<string, string> = { gezocht: 'var(--acc)', beschikbaar: '#1f8a70', support: '#7a5af5', ruimte: '#b7791f', teleen: '#3b6fb6', les: '#b23a8e' };
 
@@ -700,7 +700,7 @@ async function showForm(main: HTMLElement, id: number) {
       <p class="pknote">${asBand ? `${uiText('uiScene.iedereenDieAlsLidOf')} <b>${esc(edit?.band_name ?? app.me?.workspace.name ?? '')}</b>${uiText('uiScene.reactiesLezenJullieLedenEn')}` : uiText('uiScene.jeBerichtToontGeenNaam')}</p>
       ${kind === 'gezocht' ? `<fieldset class="field"><legend>${uiText('uiScene.waarvoor')}</legend><div class="checks cols">${forms.map(c => `<label class="check"><input type="radio" name="commit" value="${c}"${commits[0] === c ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
       ${kind === 'beschikbaar' ? `<fieldset class="field"><legend>${uiText('uiScene.waarZoekJeNaarMeer')}</legend><div class="checks cols">${forms.map(c => `<label class="check"><input type="checkbox" name="commit" value="${c}"${commits.includes(c) ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
-      ${!area && !edit && (kind === 'beschikbaar' || kind === 'gezocht') ? `<a href="/scene/spelen/wil-spelen">${uiText('uiScene.jammenOfEenSessieNaar')}</a>` : ''}
+      ${!area && !edit && (kind === 'beschikbaar' || kind === 'gezocht') ? `<a href="/scene/spelen/wil-spelen">${uiText('uiScene.jammenOfEenAvondNaar')}</a>` : ''}
       ${kind !== 'gezocht' && kind !== 'beschikbaar' ? `<label class="field"><span>${kind === 'teleen' ? uiText('uiAgenda.wat') : kind === 'ruimte' ? uiText('uiScene.welkeRuimte') : kind === 'support' ? 'Waarvoor' : uiText('uiScene.onderwerpNietVerplicht')}</span><input name="title" maxlength="60" value="${esc(v.title ?? '')}" placeholder="${kind === 'teleen' ? uiText('uiScene.bvBasversterkerPAVoorEen') : kind === 'ruimte' ? 'bv. Oefenruimte op dinsdagavond' : kind === 'support' ? 'bv. Voorprogramma op 14 maart' : uiText('uiScene.bvZanglesVoorBeginners')}"></label>` : ''}
       <fieldset class="field"><legend>${kind === 'gezocht' ? uiText('firstcard.which') : kind === 'beschikbaar' ? uiText('uiScene.watSpeelJe') : uiText('firstcard.instruments')}${instReq ? '' : ` ${uiText('uiScene.nietVerplicht')}`}</legend>
         ${instGroups(board.instruments).map(([fam, ws]) => `<div class="pkfam"><span class="small">${esc(fam)}</span><div class="pkinst">${ws.map(i => `<label><input type="checkbox" name="inst" value="${esc(i)}"${v.instruments?.includes(i) ? ' checked' : ''}>${esc(i)}</label>`).join('')}</div></div>`).join('')}</fieldset>

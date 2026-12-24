@@ -186,7 +186,7 @@ export const JOURNEYS = c => {
   const releaseGoal=see('Zomerregen',{sel:'#relDone[open] h3'});
   const releaseRoute={moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:6,prep:c.prepareRelease,cleanup:c.clearRelease,goal:releaseGoal};
   const reviewSource = [tap('#rMain [data-a=more]', { vp: 1440 }), tap('#rMain [data-a=srcdel]', { vp: 1440 }),
-    objMore, sheetItem('^Sessie verwerken', { vp: 390 })];
+    objMore, sheetItem('^Hele opname verwerken', { vp: 390 })];
   const cutMenu = tap('.sRecs .sr-t[data-take] [data-rm]', { opener: true });
   const chooseInstrument = [tap('.songRoles [data-role=add]'), tap('.songRoles .srExtra summary'),
     pick('.songRoles .srExtra[open] select[name=instrument]', 'zang')];
@@ -523,6 +523,12 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('.cvf [data-a=announce]')], goal: '.cvf.ann .cvsend' }),
     J('lid-mute-channel', 'lid', 'rare', 'desk', 'Silence a noisy channel; @mentions and Mededelingen still reach me', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Overleg → the channel → Meldingen → Stil or Ook vermeldingen stil (per band: Ik → Instellingen → Meldingen instellen → Bandgesprekken stil)', act: true,
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('#tMute')], goal: { t: '^Stil', in: '.pop', sel: '[role=menuitem]' } }),
+    // S82 (G25 B2): listening back to Thursday's take on a phone, a lid marks "deze 2e stem hier": the composer under the
+    // take's lane is there on arrival, labelled with the playhead time, with Van and Tot for a stretch.
+    J('lid-take-comment', 'lid', 'weekly', 'phone', 'Say something about a stretch of a take while it plays ("deze 2e stem hier")', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3,
+      home: 'The take → the composer under its lane (Opmerking bij 1:12…, Van and Tot)',
+      steps: [...songTakes(), takePage], goal: '#rCf > form.rcbar textarea[placeholder^="Opmerking bij"]',
+      trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
@@ -627,7 +633,7 @@ export const JOURNEYS = c => {
     // permanent loss. Count the explicit confirmation without ever performing it.
     J('lid-process-session', 'lid', 'monthly', 'desk', 'Check whether I can remove the whole recording and keep its takes', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, act: true,
-      home: 'Opnames → search name and month → Meer → Sessie verwerken',
+      home: 'Opnames → search name and month → Meer → Hele opname verwerken',
       steps: [nav('opnames'), type('#rlQ', `repetitie ${c.oldMonth}`, { enter: true }), ...reviewSource],
       trigger: { kind: 'reviewing the original recording after publishing its takes', path: `/opnames/${c.wholeOld}`, steps: reviewSource },
       goal: { t: '^Bron definitief wissen', sel: 'dialog.dlg[open]:has([aria-labelledby=keptTakes] [role=listitem]):has(strong) button[value=ok]:enabled' } }),
@@ -2133,7 +2139,7 @@ export const JOURNEYS = c => {
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#samen', { vp: 1440, opener: true }), objMore] },
       goal: { t: 'Deel dit nummer', in: '.pop', sel: '[role=menuitem]' } }),
     // P54b: leading on Podium in Samen, the pedal turns the band's chunk; followers need nothing (followset.mjs).
-    J('leider-lead-section', 'leider', 'weekly', 'desk', 'Turn the shared chart in Samen and distinguish a new chunk from a song change', { stageCheck:'lead', moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'stage', momentBudget: 0, home: 'Podium → Samen → Sessie starten, then the pedal',
+    J('leider-lead-section', 'leider', 'weekly', 'desk', 'Turn the shared chart in Samen and distinguish a new chunk from a song change', { stageCheck:'lead', moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'stage', momentBudget: 0, home: 'Podium → Samen → Samen starten, then the pedal',
       // J40: on Podium with nobody leading, Samen reads Samen leiden and the first tap leads (no menu).
       steps: [...nextSet.map(s => ({ ...s, pre: true })), ...leadSection],
       alts: [[{ ...straksSet, pre: true }, ...leadSection]],

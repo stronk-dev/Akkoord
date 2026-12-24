@@ -137,7 +137,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`
-- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`,
+- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`,
   `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
   `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`,
@@ -1359,7 +1359,7 @@ and also browsable on its own.
 - **An empty band** (16 Dec 2026): under the mascot's "Nog geen liedjes", a
   lid sees *Voorbeeldliedjes toevoegen*. It adds a few public-domain songs
   (DESIGN §4c), each with a small *Voorbeeld* pill in the list and a generated
-  *Instrumentaal* to play and sing along with, plus a *Voorbeeld-sessie* in
+  *Instrumentaal* to play and sing along with, plus a *Voorbeeldopname* in
   Opnames (badge *Voorbeeld*, no nudge to publish takes). While samples are
   there, a row under the list says so with *Voorbeelden verwijderen* (lid only;
   a second click confirms), which takes all of them out again.
@@ -3317,6 +3317,15 @@ to the conversation. They do not notify people who have yet to vote.
     liedjes, behalve favorieten en referenties. Terughalen kan altijd."** (a block after the
     grid). Its rows say who archived it and when; *Terughalen* undoes it. Nothing archives by
     itself and nothing is deleted.
+  - **Since K27 (per song), Archief and Verder werken are sections of Opnames → Liedjes** (S88, A1
+    proposal 1G; the session mode stays gone). *Archief (n)* sits folded at the foot: the archived
+    nights the member sees a recording of (a night with only someone's private round never shows),
+    each with who archived it and when, its takes, a link to the night page and *Terughalen*.
+    *Verder werken (n)* sits folded at the top, only for the member's own and helped sources: an
+    interrupted upload (opens its upload page), a cut night with pieces not shared yet or changed
+    since (opens the editor). An uncut night is not in it: Hele opnames already puts it first as
+    *Nog op te delen*; home recordings and tracks stay where Per liedje and Jams list them. Both
+    hide while searching and fill in after the list, without redrawing it.
   - **Paging.** The server pages by session (40 sessions, every row of them); more as you scroll
     (an `IntersectionObserver`, plus *Meer laden*); a session's lines render when it opens.
   - **Keys**: `/` search, ↓/↑ (j/k) Home/End PgUp/PgDn over sessions and the lines of the open
@@ -3469,7 +3478,7 @@ to the conversation. They do not notify people who have yet to vote.
   picked it and when) and *Delen met andere band…* (a space channel; only takes cross).
 - **The source's listening view is minimal**: the player, one summary line (*5 nummers
   gepubliceerd · neemt 120 MB in*), *Bewerken* (primary) and *Downloaden*; *Meekijken*, *Hele bron
-  delen* and *Sessie verwerken…* under *Meer*. Only the uploader can process a source
+  delen* and *Hele opname verwerken…* under *Meer*. Only the uploader can process a source
   with published takes. The confirmation lists the retained recordings and their
   favourites and references. It explains which audio, edits, comments and unpublished
   parts will disappear. *Annuleren* keeps the source. *Bron definitief wissen* opens
@@ -3571,7 +3580,7 @@ to the conversation. They do not notify people who have yet to vote.
     The inspector stays alongside. On phones swipe down from the header to collapse.
     Page height and sheet scale stay fixed. Scroll the last controls clear of the overlay.
   - **Header.** A context line saying what this is: *Take · za 12 dec*, *Hoofdstuk 2 van Repetitie
-    vr 12 dec*, *Hele sessie, zonder overgeslagen stukken*, *Ingekorte versie*, *Hele opname* (with
+    vr 12 dec*, *Hele opname, zonder overgeslagen stukken*, *Ingekorte versie*, *Hele opname* (with
     *n van m in de rij* in a queue); the title (the chapter, following the playhead in a session);
     links *Naar de take/opname*, *Sessie* (the night page) and *Liedje*.
   - **Waveform** (104 px, 120 on a phone): the context's line only, chapters as tinted bands with
@@ -4254,7 +4263,7 @@ For bands that play out. The set, clock and page controls work locally. Live fol
      than point at the wrong song, and the link shows *Controleer
      oefenlijst* in the panel. After the lesson day the page says the list
      was for that lesson and that none is set for the next one yet.
-- **Samen.** Open Agenda and choose *Samen → Sessie starten*. On Podium,
+- **Samen.** Open Agenda and choose *Samen → Samen starten*. On Podium,
   with nobody leading, the button reads *Samen leiden* and its first tap
   starts the session (J40). Even
   without songs, a set or a second member online, *Jij leidt* identifies
@@ -8886,6 +8895,7 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 
 - *Agenda → Geweest* (`/agenda/geweest`, a tab next to Komend and Maand at every width; `/sessies` and `/opnames?tab=momenten` land here): every past evening newest first, under a month heading, in the Sessies timeline row (faces of who said *kan*, songs played as chips, a small wave when recorded). Each row says what was captured: "2 liedjes gespeeld · 1 opname · 3 foto’s · Kosten verrekend", or *Niets vastgelegd*. Every evening is a normal row, also one without a recording, and opens its date page (K47) on *Erna*. A recording without an appointment is a *Losse opname* row with *Afspraak van maken*. Search and Filters (liedje, plek, wie zei kan) work there. No *Open punten* filter and no labels of what is left to do per evening (leader 22 Dec 2026, with C16): a row shows only the facts and the date's own state (Voorstel, Optie, Geschrapt). *Avond vastleggen* sits on top (and stays in Vandaag → Snel): it logs an evening the planner did not have (a jam) and opens its page. An invaller sees only her own dates (the index is per viewer).
 - *The night page* (`/opnames/sessie/{key}`) is only *Alle opnames van de avond*: the recordings of that evening, with *De avond* back to Erna. Its plan, notes, Gespeeld and costs are on the date page; old `?deel=` links go there.
+- *Its name* (W43, leader 23 Dec, G26 Q6, one word per meaning): the night page, its tab and its batch are named for the afspraak, kind first and the short day (*Repetitie do 17 dec*, `nightname.ts`), a night without an afspraak for its day part (*Avond do 17 dec*); the recorder's file is *Hele opname*; a take's back label names the night, the phone's ⋯ reads *Meer van deze avond*, and a loose night's back reads *Geweest*. No screen says *Sessie*.
 - *Vorige keer*, `/repetitie/{id}`, *Wie betaalde wat* and a song's *Alle keren* open the date page on Erna (costs and Gespeeld at `#afronden`).
 - *A studio day is an appointment*, a third kind next to Repetitie and Optreden (Plannen → *Studiodag*). It is planned like a rehearsal: Kom je?, its programme, the set, the line-up and an invaller; no Wat we nodig hebben. Afterwards Erna shows the *studio card*: that day's mixes and stems (its own and those with origin studio of that date), each with play and its page, and "N liedjes · N mixen · N stems". Ideas and home demos are no appointment: they stay in Opnames → *Nog zonder liedje*.
 - *Gespeeld without a recording*: Afronden on Erna offers *Zoals de setlijst* while nothing is logged and the date has a set, one tap that logs the set as played. *Gespeeld bijwerken* then takes out what was skipped; the inspector offers the same button on top of the set's songs. A song skipped that night on Podium (*Overslaan*, S55) is left out already and shows under the set's songs not played as *overgeslagen*, one + away.

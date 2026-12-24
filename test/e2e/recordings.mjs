@@ -161,11 +161,11 @@ try {
   await A.go('/opnames/' + id);
   check(await A.until(`return document.querySelector('#rMain .reds')?.textContent.includes('1 nummer gepubliceerd')`, 20000), 'the source\'s summary: what was published');
   await A.click('#rMain [data-a=more]');
-  check(await A.until(`return document.querySelector('#rMain .rmore [data-a=srcdel]')`), 'Meer offers to free the source\'s space (Sessie verwerken)');
+  check(await A.until(`return document.querySelector('#rMain .rmore [data-a=srcdel]')`), 'Meer offers to free the source\'s space (Hele opname verwerken)');
   check(await A.until(`const r=await fetch('/api/recordings/${id}/process');return r.ok&&(await r.json()).token`, 15000),
     'the preview is ready after the source work finishes');
   await A.click('#rMain .rmore [data-a=srcdel]');
-  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return d?.textContent.includes('Sessie verwerken?') &&
+  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return d?.textContent.includes('Hele opname verwerken?') &&
     d.textContent.includes('Tweede nummer') && d.textContent.includes('favorieten en referenties') && d.textContent.includes('ongepubliceerde stukken')`),
     'the uploader sees the named take and the cost of removing the whole recording');
   await A.click('dialog.dlg[open] button[value=""]');
@@ -420,7 +420,7 @@ try {
     await B.go('/opnames/' + warm.id);
     check(await B.until(`const h=document.querySelector('#rMain .rhead h2');return h?.querySelector('.tname')?.textContent==='Eerste nummer'&&h.querySelector('.tsub')?.textContent==='warmup'`), 'take page: song title with subtitle "warmup"');
     const hp = await pillTexts(B, '#rMain .rpills');
-    check((hp.includes('Eerste nummer') || hp.includes('Referentie')) && hp.some(t => t.startsWith('Sessie ')) && hp.includes('Repetitieset') && hp.includes('Anna'), 'take page: song, sessie, setlist and uploader pills', hp);
+    check((hp.includes('Eerste nummer') || hp.includes('Referentie')) && hp.some(t => t.startsWith('Avond ')) && hp.includes('Repetitieset') && hp.includes('Anna'), 'take page: song, sessie, setlist and uploader pills', hp);
     // No pill reveals the source: none points at it, none names it.
     const hrefs = await B.ev(`return [...document.querySelectorAll('.tpill[data-href]')].map(p=>p.dataset.href)`);
     check(hrefs.length && !hrefs.some(h => h.startsWith('/opnames/${id}')) && !(await B.ev(`return [...document.querySelectorAll('.tpill')].some(p=>p.textContent.includes(${JSON.stringify(src.name)}+' ')||p.textContent===${JSON.stringify(src.name)})`)), 'no pill points at or names the source', hrefs);
@@ -437,7 +437,7 @@ try {
     check(await B.until(`const a=document.querySelector('#rnTakes .rl-bg.hi[data-batch="${batch}"] .rl-t[data-id="${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.querySelector('.tpill')`), 'sessie page (an old batch URL: the night page): the take with its subtitle and pills, its group highlighted', await B.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
     await B.ev(`return (await fetch('/api/convs/${alg}/messages',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({card:{kind:'recording',id:${warm.id}}})})).status`);
     await B.go('/overleg/' + alg);
-    check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Sessie ')))`), 'Overleg card: name, subtitle and pills');
+    check(await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>c.querySelector('.cvctitle')?.textContent.startsWith('Eerste nummer')&&c.querySelector('.tsub')?.textContent==='warmup'&&[...c.querySelectorAll('.tpill')].some(p=>p.textContent.startsWith('Avond ')))`), 'Overleg card: name, subtitle and pills');
     // ⌘K search.
     await B.click('#srchBtn');
     await B.ev(`const i=document.querySelector('#srch input');i.value='warmup';i.dispatchEvent(new Event('input',{bubbles:true}))`);
@@ -651,6 +651,114 @@ try {
     const timed = order.filter(t => t != null), firstGeneral = order.indexOf(null);
     check(order.length >= 4 && timed.every((t, i) => !i || timed[i - 1] <= t) && (firstGeneral < 0 || order.slice(firstGeneral).every(t => t == null)),
       'the comment list is in time order, general remarks after the timed ones', order);
+    await B.size(1400, 900); await sleep(300);
+  }
+  // S82 (G25 B2, leader 23 Dec: "de comment balk zelf onder een audio is niet duidelijk dat het een iets is waar
+  // je kan commenten", "over een range commenten kan handig zijn 'deze 2e stem hier'", "Herhalen tot je stopt").
+  // The composer is always there under the lane, labelled with the playhead time; at a desk a ghost pin follows
+  // the pointer and a drag along the lane makes a stretch; on a phone Van and Tot make one while it plays, then
+  // grips and ±0,5 s adjust it. The stretch is posted with its end, drawn as a bar on the lane, and a tap on it
+  // repeats it until stopped. Posting moves nothing and says "Geplaatst · 0:52 · Bekijken".
+  {
+    const place = `const s=document.querySelector('section.recm'),c=document.getElementById('rCanvas');return s&&c?[Math.round(s.scrollTop),Math.round(c.getBoundingClientRect().top)]:null`;
+    const theme = v => B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] });
+    const shoot = async n => { if (!SHOTS) return; for (const v of ['light', 'dark']) { await theme(v); await sleep(250); await B.shot(`${SHOTS}/s82-${n}-${v}.png`) } await theme('light'); await sleep(150) };
+    const msgs = async () => B.ev(`const c=await (await fetch('/api/convs?recording=${take.id}')).json();if(!c.length)return [];return (await (await fetch('/api/convs/'+c[0].id+'/messages?all=1')).json()).messages.filter(m=>!m.deleted&&!m.parent)`);
+    const bar = '#rCf > form.rcbar';
+    const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    const dur = take.duration;
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await B.size(w, h); await sleep(500);
+      await B.until(`return document.getElementById('rCl')&&${au}.readyState>=1`);
+      await B.ev(`${au}.pause();document.querySelector('section.recm').scrollTop=0;document.activeElement?.blur()`); await sleep(300);
+      // Always there, under the strip, in view, saying where the comment goes.
+      const shown = await B.until(`const f=document.querySelector('${bar}'),t=f?.querySelector('textarea'),l=document.getElementById('rCl');if(!f||!t)return null;const r=f.getBoundingClientRect();return {ph:t.placeholder,top:r.top,bottom:r.bottom,lane:l.getBoundingClientRect().bottom,h:innerHeight,van:!!f.querySelector('[data-a=cmvan]'),tot:!!f.querySelector('[data-a=cmtot]')}`);
+      check(shown && /^Opmerking bij \d+:\d\d…$/.test(shown.ph) && shown.top >= shown.lane - 1 && shown.bottom <= shown.h && shown.van && shown.tot,
+        `${w}: the composer is always under the strip, in view, labelled "Opmerking bij 0:00…", with Van and Tot`, shown);
+      // The label follows the playhead while it plays.
+      await B.ev(`${au}.currentTime=${(dur * 0.1).toFixed(1)}`);
+      await tap(B, '#rPlay');
+      await B.until(`return !${au}.paused&&${au}.currentTime>${(dur * 0.1 + 1.2).toFixed(1)}`, 8000);
+      const follow = await B.ev(`return [document.querySelector('${bar} textarea').placeholder,${au}.currentTime]`);
+      check(follow && follow[0].includes(fmt(follow[1])) || follow[0].includes(fmt(follow[1] - 1)), `${w}: the composer's time follows the playhead while it plays`, follow);
+      const before = await B.ev(place);
+      if (w === 390) {
+        // Van … Tot while it plays, with a thumb.
+        await tap(B, `${bar} [data-a=cmvan]`);
+        check(await B.until(`return document.querySelector('${bar} [data-a=cmvan]')?.getAttribute('aria-pressed')==='true'`), '390: Van is on while the stretch is open');
+        const van = await B.ev(`return ${au}.currentTime`);
+        await B.until(`return ${au}.currentTime>${van + 2.2}`, 8000);
+        await tap(B, `${bar} [data-a=cmtot]`);
+        await B.ev(`${au}.pause()`);
+        const r = await B.until(`const f=document.querySelector('${bar}'),g=[...document.querySelectorAll('#rCd [data-grip]')].map(e=>{const b=e.getBoundingClientRect();return {w:b.width,h:b.height,vis:b.width>0}});
+          const at=f?.dataset.at,end=f?.dataset.end;return at&&end&&g.length===2&&g.every(x=>x.vis)&&{at:+at,end:+end,g,steps:f.querySelectorAll('[data-a=cmstep]').length}`);
+        check(r && Math.abs(r.at - van) < 0.6 && r.end - r.at > 1.6 && r.g.every(x => x.w >= 28 && x.h >= 44) && r.steps === 4, '390: Tot closes the stretch; two grips (30 × 44+) on its ends and ±0,5 s on each', { r, van });
+        await tap(B, `${bar} [data-a=cmstep][data-edge=end][data-d="1"]`);
+        check(await B.until(`return Math.abs(+document.querySelector('${bar}').dataset.end-${r.end + 0.5})<0.01`), '390: + moves the end half a second later');
+        await tap(B, `${bar} [data-a=cmstep][data-edge=at][data-d="-1"]`);
+        check(await B.until(`return Math.abs(+document.querySelector('${bar}').dataset.at-${r.at - 0.5})<0.01`), '390: − moves the start half a second earlier');
+        // A grip drags its end.
+        const gp = await B.ev(`const g=document.querySelector('#rCd [data-grip=end]').getBoundingClientRect(),l=document.getElementById('rCl').getBoundingClientRect();return {x:g.left+g.width/2,y:g.top+g.height/2,w:l.width}`);
+        await B.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: gp.x, y: gp.y, button: 'left', buttons: 1, clickCount: 1 });
+        for (let k = 1; k <= 4; k++) await B.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: gp.x + gp.w * 0.05 * k / 4, y: gp.y, button: 'left', buttons: 1 });
+        await B.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: gp.x + gp.w * 0.05, y: gp.y, button: 'left', buttons: 0, clickCount: 1 });
+        const dragged = await B.ev(`return +document.querySelector('${bar}').dataset.end`);
+        check(dragged > r.end + 0.5 + dur * 0.03, '390: dragging the end grip moves the end', { dragged, was: r.end + 0.5 });
+        await shoot('range-390');
+      } else {
+        await B.ev(`${au}.pause()`);
+        // The ghost pin follows the pointer at a desk.
+        const lb = await B.ev(`const l=document.getElementById('rCl').getBoundingClientRect();return {x:l.left,y:l.top+l.height/2,w:l.width}`);
+        await B.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lb.x + lb.w * 0.62, y: lb.y });
+        const ghost = await B.until(`const g=document.querySelector('#rCd .rgh');if(!g||g.hidden)return null;const r=g.getBoundingClientRect();if(!r.width||getComputedStyle(g).display==='none')return null;return {t:g.textContent,cur:getComputedStyle(document.getElementById('rCl')).cursor,x:r.left+r.width/2}`);
+        check(ghost && /^\+ \d+:\d\d$/.test(ghost.t) && ghost.t.includes(fmt(dur * 0.62).slice(0, -1)) && ghost.cur === 'pointer', '1440: hovering the lane shows a ghost pin "+ 0:00" at the pointer, the cursor a pointer', { ghost, want: fmt(dur * 0.62) });
+        if (SHOTS) for (const v of ['light', 'dark']) { await theme(v); await sleep(250); await B.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lb.x + lb.w * 0.62, y: lb.y }); await sleep(150); await B.shot(`${SHOTS}/s82-ghost-1440-${v}.png`) }
+        if (SHOTS) { await theme('light'); await sleep(150) }
+        // A drag along the lane makes a stretch.
+        await B.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: lb.x + lb.w * 0.3, y: lb.y, button: 'left', buttons: 1, clickCount: 1 });
+        for (let k = 1; k <= 6; k++) await B.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lb.x + lb.w * (0.3 + 0.15 * k / 6), y: lb.y, button: 'left', buttons: 1 });
+        await B.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: lb.x + lb.w * 0.45, y: lb.y, button: 'left', buttons: 0, clickCount: 1 });
+        const r = await B.until(`const f=document.querySelector('${bar}');return f?.dataset.end&&{at:+f.dataset.at,end:+f.dataset.end,focus:document.activeElement===f.querySelector('textarea'),label:f.querySelector('.rtime')?.textContent}`);
+        check(r && Math.abs(r.at - dur * 0.3) < dur * 0.02 && Math.abs(r.end - dur * 0.45) < dur * 0.02 && r.focus && r.label === `${fmt(r.at)}–${fmt(r.end)}`, '1440: a drag along the lane makes a stretch and puts the cursor in the composer', { r, want: [dur * 0.3, dur * 0.45] });
+        check(await B.ev(`const d=document.querySelector('#rCd .rcdr');return !!d&&!d.hidden&&d.getBoundingClientRect().width>${lb.w * 0.1}`), '1440: the stretch is drawn on the lane while it is written');
+      }
+      const opened = await B.ev(place);
+      check(JSON.stringify(opened) === JSON.stringify(before), `${w}: making a stretch leaves the page and the waveform where they were`, { before, opened });
+      const want = await B.ev(`const f=document.querySelector('${bar}');return {at:+f.dataset.at,end:+f.dataset.end}`);
+      const n0 = (await msgs()).length;
+      const text = w === 390 ? 'deze 2e stem hier' : 'hier valt de bas weg';
+      await B.ev(`const t=document.querySelector('${bar} textarea');t.value=${JSON.stringify(text)};t.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('${bar} [type=submit]').click()`);
+      const stored = await B.until(`const c=await (await fetch('/api/convs?recording=${take.id}')).json();const m=(await (await fetch('/api/convs/'+c[0].id+'/messages?all=1')).json()).messages.find(m=>m.body===${JSON.stringify(text)});return m&&{at:m.at,end:m.end}`);
+      check(stored && Math.abs(stored.at - want.at) < 0.01 && Math.abs(stored.end - want.end) < 0.01, `${w}: the stretch is posted with its start and end (seconds)`, { stored, want });
+      const toastOk = await B.until(`const t=document.getElementById('toast');return !t.hidden&&t.textContent.includes('Geplaatst · ${fmt(want.at)}–${fmt(want.end)}')&&!!t.querySelector('button')&&t.textContent.includes('Bekijken')`);
+      check(toastOk, `${w}: posting says "Geplaatst · ${fmt(want.at)}–${fmt(want.end)}" with Bekijken`, await B.ev(`return document.getElementById('toast').textContent`));
+      await sleep(600);
+      const posted = await B.ev(place);
+      check(JSON.stringify(posted) === JSON.stringify(before), `${w}: posting the stretch leaves the page and the waveform where they were`, { before, posted });
+      check((await msgs()).length === n0 + 1, `${w}: one comment more`);
+      const rng = await B.until(`const c=[...document.querySelectorAll('#rCl .rcm.rng')].find(b=>b.dataset.tip?.includes(${JSON.stringify(text)}));if(!c)return null;const r=c.getBoundingClientRect(),l=document.getElementById('rCl').getBoundingClientRect();return {w:r.width,lw:l.width,left:r.left-l.left}`);
+      check(rng && Math.abs(rng.w / rng.lw - (want.end - want.at) / dur) < 0.02 && Math.abs(rng.left / rng.lw - want.at / dur) < 0.02, `${w}: the stretch shows as a bar on the lane, from its start to its end`, { rng, want });
+      check(await B.ev(`const f=document.querySelector('${bar}');return !f.dataset.end&&!f.querySelector('textarea').value&&/^Opmerking bij/.test(f.querySelector('textarea').placeholder)`), `${w}: after posting the composer follows the playhead again`);
+      await shoot(`posted-${w}`);
+      // A tap on the stretch repeats it until stopped.
+      await B.ev(`[...document.querySelectorAll('#rCl .rcm.rng')].find(b=>b.dataset.tip?.includes(${JSON.stringify(text)})).click()`);
+      check(await B.until(`return !${au}.paused&&${au}.currentTime>=${want.at - 0.2}&&${au}.currentTime<${want.end + 0.2}`, 6000), `${w}: a tap on the stretch plays it`, await B.ev(`return [${au}.paused,${au}.currentTime]`));
+      await B.ev(`${au}.currentTime=${(want.end - 0.4).toFixed(2)}`);
+      check(await B.until(`const t=${au}.currentTime;return !${au}.paused&&t>=${want.at - 0.05}&&t<${want.at + 1.2}`, 6000), `${w}: at its end it starts again (repeats until stopped)`, await B.ev(`return [${au}.paused,${au}.currentTime]`));
+      if (w === 1440) await shoot('loop-1440');
+      await B.ev(`[...document.querySelectorAll('#rCl .rcm.rng')].find(b=>b.dataset.tip?.includes(${JSON.stringify(text)})).click()`);
+      check(await B.until(`return ${au}.paused`, 4000), `${w}: a second tap stops it`);
+      const still = await B.ev(place);
+      check(JSON.stringify(still) === JSON.stringify(before), `${w}: playing the stretch leaves the page where it was`, { before, still });
+    }
+    // A click is still a moment, and Bekijken is the one thing that goes to the list, on purpose.
+    await B.ev(`const l=document.getElementById('rCl'),r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width*0.8,clientY:r.top+10}))`);
+    const mo = await B.until(`const f=document.querySelector('${bar}');return f?.dataset.at&&!f.dataset.end&&{at:+f.dataset.at,label:f.querySelector('.rtime')?.textContent}`);
+    check(mo && Math.abs(mo.at - dur * 0.8) < dur * 0.02 && mo.label === fmt(mo.at), '1440: a click in the lane is a moment in the composer', mo);
+    await B.ev(`const t=document.querySelector('${bar} textarea');t.value='Mooi slot';t.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('${bar} [type=submit]').click()`);
+    check(await B.until(`const t=document.getElementById('toast');return !t.hidden&&t.textContent.includes('Geplaatst · ${fmt(mo?.at ?? 0)}')`), '1440: a moment says "Geplaatst · 0:00"', await B.ev(`return document.getElementById('toast').textContent`));
+    await B.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Bekijken'))?.click()`);
+    check(await B.until(`const li=[...document.querySelectorAll('#rCms .rcms>li.on')].find(l=>l.textContent.includes('Mooi slot'));if(!li)return false;const r=li.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`, 5000), '1440: Bekijken shows the new comment in the list, highlighted');
     await B.size(1400, 900); await sleep(300);
   }
   await goRec(id);
