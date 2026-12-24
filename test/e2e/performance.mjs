@@ -269,14 +269,15 @@ try {
     const scheme=on=>A.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:on?'dark':'light'}]});
     const CHIP=`const c=document.querySelector('#pages [data-showparts]'),h=c?.closest('.ak-sh'),n=h?.nextElementSibling;if(!c||!n)return null;
       const cr=c.getBoundingClientRect(),hr=h.getBoundingClientRect(),nr=n.getBoundingClientRect(),t=document.createRange();t.selectNodeContents(h.firstChild);const tr=t.getBoundingClientRect();
-      return {text:c.textContent,chip:[cr.top,cr.bottom],head:[hr.top,hr.bottom],name:[tr.top,tr.bottom],next:nr.top,grow:h.scrollHeight-h.clientHeight}`;
+      const plain=[...document.querySelectorAll('#pages .ak-sh')].find(x=>!x.querySelector('[data-showparts]'));
+      return {text:c.textContent,chip:[cr.top,cr.bottom],head:[hr.top,hr.bottom],name:[tr.top,tr.bottom],next:nr.top,grow:h.scrollHeight-h.clientHeight,plain:plain?plain.scrollHeight-plain.clientHeight:0}`;
     for(const [w,h] of [[360,780],[390,844],[1440,900]]){
       await A.size(w,h);
       await A.go('/liedjes/'+chart.id);
       check(await A.until("return /Drums/.test(document.querySelector('#pages [data-showparts]')?.textContent||'')"),'the guitarist sees Drums verborgen on the verse at '+w);
       await sleep(200);
       const r=await A.ev(CHIP);
-      check(!!r&&r.chip[0]>=r.head[0]-1&&r.chip[1]<=r.head[1]+1&&r.grow<=1,'the hidden-lane chip fits inside its section head at '+w,r);
+      check(!!r&&r.chip[0]>=r.head[0]-1&&r.chip[1]<=r.head[1]+1&&r.grow<=r.plain+1,'the hidden-lane chip fits inside its section head (the head grows no more than one without a chip) at '+w,r);
       check(!!r&&r.name[1]<=r.next+1&&r.chip[1]<=r.next+1,'the section name and the chip stay above the first line at '+w,r);
       for(const on of [false,true]){await scheme(on);await sleep(250);await shot(`w88-chip-${w}${on?'-dark':''}`)}
       await scheme(false);
