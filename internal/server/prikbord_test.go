@@ -645,3 +645,41 @@ func TestPrikbordDayOne(t *testing.T) {
 		t.Fatalf("progress %+v", page)
 	}
 }
+
+// Gezocht voor een avond (a support post) follows Gezocht's young-band rule
+// (band leader's decision, 24 Dec 2026; DESIGN §10.9): a band that may
+// already recruit posts it at once, any other young band waits until it is
+// 14 days old, and the board's menu gets the same date as the refusal.
+func TestPrikbordSupportFollowsGezocht(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	wolven, _ := st.CreateWorkspace(ctx, "Wolven")
+	vlaam, _ := st.CreateWorkspace(ctx, "Vlaam")
+	anna := joined(t, ts, st, wolven, "Anna")
+	kees := joined(t, ts, st, vlaam, "Kees")
+	support := map[string]any{"kind": "support", "region": "utrecht", "title": "Voorprogramma op 14 maart", "text": "Wie opent?"}
+
+	// A new account in a new band: Gezocht and Gezocht voor een avond wait alike.
+	b := board(t, kees, "")
+	if b.Can["avond"].OK || b.Can["avond"].Code != b.Can["gezocht"].Code || b.Can["avond"].AvailableFrom != b.Can["gezocht"].AvailableFrom {
+		t.Fatalf("avond %+v, gezocht %+v", b.Can["avond"], b.Can["gezocht"])
+	}
+	want(t, kees.do("POST", "/api/prikbord", support, nil), 403)
+
+	// Anna is established, so her young band may recruit: both go at once,
+	// while Ruimte te delen still waits for the band's 14 days.
+	trusted(t, st, anna)
+	b = board(t, anna, "")
+	if !b.Can["gezocht"].OK || !b.Can["avond"].OK || b.Can["band"].Code != "young" {
+		t.Fatalf("established can = %+v", b.Can)
+	}
+	want(t, anna.do("POST", "/api/prikbord", support, nil), 201)
+
+	// Kees, still new himself, waits as for a Gezocht even once his band is old.
+	aged(t, st, vlaam)
+	if c := board(t, kees, "").Can; c["avond"].OK || c["avond"].Code != c["gezocht"].Code {
+		t.Fatalf("aged band, new account can = %+v", c)
+	}
+	trusted(t, st, kees)
+	want(t, kees.do("POST", "/api/prikbord", support, nil), 201)
+}

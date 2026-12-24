@@ -79,6 +79,16 @@ try {
   check(await A.until(`return !!document.getElementById('bGezocht')`), 'Band → Leden: "Gezocht plaatsen"');
   await A.ev(`document.getElementById('bGezocht').click()`);
   check(await A.until(`return !!document.getElementById('pkForm')&&!document.getElementById('pkFormWhy')`),'the established member can recruit immediately');
+  // Leader 24 Dec: Gezocht voor een avond follows Gezocht's young-band rule. The band is still
+  // young, but its established lid may recruit: the evening is offered, Ruimte te delen waits.
+  await A.go('/scene/prikbord');
+  await A.until(`return !!document.querySelector('#pkPlace:not([hidden])')&&!!document.getElementById('pkFilters')`);
+  await A.click('#pkPlace');
+  const youngMenu = `return [...document.querySelectorAll('.pop [role=menuitem]')].map(x=>[x.textContent.trim(),x.disabled||x.getAttribute('aria-disabled')==='true'])`;
+  await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>/Gezocht voor een avond/.test(x.textContent))`);
+  const ym = await A.ev(youngMenu);
+  check(ym.some(([t, off]) => /Gezocht voor een avond/.test(t) && !off) && ym.some(([t, off]) => /Ruimte/.test(t) && off), 'young band that may recruit: Gezocht voor een avond at once, Ruimte te delen waits', ym);
+  await A.ev(`document.querySelector('.pop')?.remove()`);
   sql(`UPDATE workspaces SET created_at = created_at - 15*86400`);
 
   // ---- W40 (A1 4F, F27): a band asks for an evening from the Prikbord's own Plaatsen ----
