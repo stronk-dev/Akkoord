@@ -81,6 +81,8 @@ audio{display:block;width:100%;height:44px;margin-top:4px}
 .plotsec .stage,.plotsec .front{max-width:760px}
 .plotsec .stage{margin-top:6px}
 .plotsec .note{margin-top:4px}
+.clip{margin-bottom:clamp(28px,4vw,44px);max-width:640px}.clip p{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.clip p a,.clip p b{font-weight:700;font-size:18px}.clip p a{display:inline-flex;align-items:center;min-height:44px}
 .empty{padding:20px;border:1px dashed var(--line);border-radius:14px}
 .printurl{display:none}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:12px 34px;font-size:14px;border-top:1px solid var(--line);margin-top:28px}
@@ -100,8 +102,9 @@ svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stro
  .hero .lg{box-shadow:none}
  audio,.dl,.foot,.noprint,.langs{display:none!important}
  .printurl{display:block;margin-top:8pt;font-size:10pt}
- .rel a,.lives a,.contact a{display:block;min-height:0;text-decoration:none}
- .rel a:after,.lives a:after,.contact a:after{content:attr(href);display:block;font-weight:400;font-size:9pt;color:#333;overflow-wrap:anywhere}
+ .rel a,.lives a,.contact a,.clip a{display:block;min-height:0;text-decoration:none}
+ .clip{margin-bottom:16pt}
+ .rel a:after,.lives a:after,.contact a:after,.clip a:after{content:attr(href);display:block;font-weight:400;font-size:9pt;color:#333;overflow-wrap:anywhere}
  .btn.pri{background:none;color:#000;font-weight:700}
  .grid{display:block}.grid>section+section{margin-top:16pt}
  section{page-break-inside:avoid}
@@ -127,6 +130,9 @@ svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 </div></header>
 <main class="wrap">
 {{if .Empty}}<p class="empty muted" id="kitEmpty">{{t "pub.kit.empty"}}</p>{{end}}
+{{with .Clip}}<section class="clip" id="kitClip" aria-labelledby="kitClipH"><h2 id="kitClipH">{{t "pub.kit.clip"}}</h2>
+<p>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}<b>{{.Title}}</b>{{end}}<span class="muted">{{.Span}}{{if .Date}} · {{.Date}}{{end}}</span></p>
+<audio controls preload="none" src="{{.Src}}" aria-label="{{t "pub.listenTo" "name" .Title}}"></audio></section>{{end}}
 {{if or .Photo .Logo}}<p class="dl noprint" id="kitDownloads">{{if .Photo}}<a class="btn" href="{{.Photo}}" download>{{t "pub.kit.photoDownload"}}</a>{{end}}{{if .Logo}}<a class="btn" href="{{.Logo}}" download>{{t "pub.kit.logoDownload"}}</a>{{end}}</p>{{end}}
 {{if or .Releases .Replays}}<div class="grid">
 {{if .Releases}}<section id="kitTracks" aria-labelledby="kitTracksH"><h2 id="kitTracksH">{{t "pub.kit.tracks"}}</h2><ul class="rels">{{range .Releases}}<li class="rel">
