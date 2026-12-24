@@ -62,6 +62,11 @@ try {
     check(BOTH.test(v.cov), `Vandaag ${w}: Geldt voor beide names both dates under Kom je?`, v);
     check(await fits(B, '.tkcov'), `Vandaag ${w}: the line fits, nothing scrolls sideways`);
     await shots(B, `vandaag-${w}`, '#tKom');
+    // Begin hier's Zeg of je komt answers in place too (W67 open point, integ-93): the same line.
+    const bg = await B.ev(`const r=document.querySelector('#jdBegin .bgrow.bgask');return r?{ans:r.querySelectorAll('[data-begin-ans]').length,cov:r.querySelector('.bgcov')?.textContent.replace(/\\s+/g,' ').trim()??''}:null`);
+    check(bg && bg.ans === 2 && BOTH.test(bg.cov), `Begin hier ${w}: Zeg of je komt carries Kan and Kan niet and Geldt voor beide`, bg);
+    check(await fits(B, '#jdBegin .bgcov'), `Begin hier ${w}: the line fits`);
+    await shots(B, `begin-${w}`, '#jdBegin .bgask');
   }
 
   // ---------- the day sheet: the line under Kom je?'s answers ----------

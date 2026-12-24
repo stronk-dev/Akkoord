@@ -10,19 +10,31 @@
 import { api, band as tabBand, esc, menu, undoToast, toast } from './core.ts';
 import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
-import { t, tn } from './i18n.ts';
+import { t, tn, locale } from './i18n.ts';
 import { dayText, eventName } from './firstday.ts';
+import { coversSaid } from './plannerpure.ts';
 
 export interface BeginRow {
   kind: string; icon: string; title: string; hint?: string; href: string; group?: string; band?: string;
   done?: boolean; chapter?: number; place?: string;
-  details?: { day?: string; part?: string; kind?: string; state?: string; start?: string; name?: string; place?: string; n?: number };
+  details?: { day?: string; part?: string; kind?: string; state?: string; start?: string; name?: string; place?: string; n?: number; covers?: Covered[] };
 }
 export interface BeginList {
   kind: string; band?: string; slug?: string; rows: BeginRow[];
   /** The band takes no changes now (the server's band status, any band; S49). */
   readonly?: boolean;
   total: number; done: number; open: number; klaar?: boolean; new?: boolean;
+}
+
+/** One date an answer for the day part covers (the server's store.Covered). */
+export interface Covered { id: number; kind: string; start?: string; state?: string }
+/** S96 B5 (leader 23 Dec, Q2): Kan or Kan niet answers for the whole dagdeel, so with two or more
+ *  live dates in it the line under the buttons names them (*Geldt voor beide: repetitie 19:00 ·
+ *  optreden 21:30*). Vandaag's Kom je? (cls tkcov) and Begin hier's Zeg of je komt (bgcov) draw
+ *  the same line; nothing for a dagdeel with one date. */
+export function coversLine(covers: Covered[] | undefined, cls: string): string {
+  const said = coversSaid(covers ?? [], e => [eventName(e.kind).toLocaleLowerCase(locale()), e.start].filter(Boolean).join(' '));
+  return said ? `<p class="${cls} small">${icon('layers')} <span>${esc(t(said[0], said[1]))}</span></p>` : '';
 }
 
 // ---- Hoe? (the tour chapter, F10; or the place's Hoe werkt dit?, F17) ----
@@ -111,9 +123,10 @@ function rowHtml(r: BeginRow, list: string, slug = '', ro = false): string {
   const how = !ans && !r.done && r.chapter && hasHowTo()
     ? `<button type="button" class="sm bghow" data-how="${r.chapter}" data-place="${esc(r.place ?? '')}" data-href="${esc(r.href)}" aria-label="${esc(t('begin.how') + ': ' + title)}">${esc(t('begin.how'))}</button>` : '';
   const kom = ev ? ` data-kom="${ev}" data-day="${esc(d!.day!)}"` : '';
-  return `<div class="jdrow trow bgrow${r.done ? ' done' : ''}${ans ? ' bgask' : ''}"><a class="rl" href="${esc(r.href)}" data-kind="${esc(r.kind)}"${r.done ? ' data-done' : ''}${kom}>
+  const cov = ans ? coversLine(d?.covers, 'bgcov') : '';
+  return `<div class="jdrow trow bgrow${r.done ? ' done' : ''}${ans ? ' bgask' : ''}${cov ? ' bgcovd' : ''}"><a class="rl" href="${esc(r.href)}" data-kind="${esc(r.kind)}"${r.done ? ' data-done' : ''}${kom}>
     <span class="ri">${icon(r.done ? 'check' : r.icon)}</span><span class="rt"><b>${esc(title)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span>
-    ${r.done ? `<span class="sr">${esc(t('begin.doneRow'))}</span>` : ''}</a>${ans || how}</div>`;
+    ${r.done ? `<span class="sr">${esc(t('begin.doneRow'))}</span>` : ''}</a>${ans || how}${cov}</div>`;
 }
 
 /** One Begin hier tile. extra: more buttons in the head. The tour itself is offered by the line
@@ -251,6 +264,9 @@ const BEGIN_CSS = `
 .bghier .bghow{flex:none;min-height:44px;min-width:44px}
 .bghier .bgans{flex:none;display:flex;gap:8px}
 .bghier .bgans button{min-height:44px;min-width:44px}
+.bghier .bgrow.bgcovd{flex-wrap:wrap;padding-bottom:8px}
+.bghier .bgcov{flex-basis:100%;display:flex;align-items:flex-start;gap:6px;margin:-4px 0 0;padding-left:32px;color:var(--mut);overflow-wrap:anywhere}
+.bghier .bgcov svg{width:14px;height:14px;flex:none;margin-top:2px}
 @media(max-width:700px){.bghier .bgrow.bgask{flex-wrap:wrap;padding-bottom:8px}.bghier .bgrow.bgask .bgans{flex-basis:100%;padding-left:32px}.bghier .bgrow.bgask .bgans button{flex:1}}
 .bghier .bgklaar{margin:6px 0 0;font-size:15px}
 @media(min-width:701px){.bghier .bghow{background:none;border:0;color:var(--accent-text);font-weight:600;text-decoration:underline}}
