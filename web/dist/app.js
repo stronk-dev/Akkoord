@@ -3335,6 +3335,9 @@ button.cvctitle{color:inherit;font-size:15px}
 .rcrw.fold .rcm>*{display:none}
 .rcrw .rcd{inset:0}
 .rcl .rcrn.end{left:auto;right:6px}
+/* The parts' pen colours in their dark counterparts (as the sheet's ink in app.html), so the black pen still reads. */
+:root[data-theme=dark] .rcroles{--ak-ink-0:#f4efe9;--ak-ink-1:#ff8a7a;--ak-ink-2:#8fb0ff;--ak-ink-3:#6fdc9a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .rcroles{--ak-ink-0:#f4efe9;--ak-ink-1:#ff8a7a;--ak-ink-2:#8fb0ff;--ak-ink-3:#6fdc9a}}
 .rcl .rcrn.off{display:none}
 @media ${Fn}{html body .rcrw:not(.fold) .rcl{height:44px}html body .rcrw.fold .rcl{height:14px}html body .rcrw.fold .rcl .rcm{top:4px;height:6px;width:4px}}
 .rcrmore{justify-self:start;min-height:32px;padding:4px 2px}
