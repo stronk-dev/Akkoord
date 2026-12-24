@@ -972,7 +972,7 @@ button.alt{background:transparent;color:var(--ink);border:1px solid var(--line);
 .recgot{margin:0;display:flex;gap:10px;align-items:baseline}.rec audio{width:100%}
 .recacts{display:flex;gap:10px;flex-wrap:wrap}.recacts button{flex:1 1 140px}
 .up{display:grid;gap:4px}.up progress{width:100%;height:12px;accent-color:var(--acc)}
-.or{font-weight:700;margin:4px 0 8px}.rec :focus:not(:focus-visible){outline:none}`
+.or{font-weight:700;margin:4px 0 8px}.rec :focus:not(:focus-visible){outline:none}.rec .err,.rec .hint{margin:0}`
 
 // page writes the send pages' frame: the band, the heading and the body.
 func (x *lessonSend) page(w http.ResponseWriter, code int, head, body string) {
