@@ -1270,6 +1270,8 @@ try {
       const brk = Object.entries(r).filter(([, v]) => !v.ok);
       // A journey with maxTaps (a decided reach, P0-30) fails on any start path that takes more.
       if (j.maxTaps != null) for (const [k, v] of Object.entries(r)) if (v.ok && k.startsWith('start') && v.taps > j.maxTaps) brk.push([k, { error: `${v.taps} taps, at most ${j.maxTaps}: ${v.steps.filter(s => s.taps).map(s => s.target).concat(j.act ? ['the act'] : []).join(' → ')}` }]);
+      // A trigger with its own maxTaps (W25: from the song page, already open) is held to it too.
+      if (j.trigger?.maxTaps != null) for (const [k, v] of Object.entries(r)) if (v.ok && k.startsWith('trigger') && v.taps > j.trigger.maxTaps) brk.push([k, { error: `${v.taps} taps, at most ${j.trigger.maxTaps}: ${v.steps.filter(s => s.taps).map(s => s.target).join(' → ')}` }]);
       // Hands-free: any tap or key press in the moment fails, on every path that arrived (start and trigger).
       const busy = j.hands === 'none' ? Object.entries(r).filter(([, v]) => v.ok && v.overMoment) : [];
       if (busy.length) row.handsFree = busy.map(([k, v]) => `${k}: ${v.momentTaps}`).join(', ');
