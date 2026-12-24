@@ -87,7 +87,8 @@ func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show Br
 	if err != nil {
 		return "", "", err
 	}
-	if !Briefable(e, p.Personal()) {
+	// A member's link gets its name below; it is one person's link already.
+	if !Briefable(e, p.Member != 0 || p.Personal()) {
 		return "", "", ErrNotBriefable
 	}
 	if p.Member != 0 {
