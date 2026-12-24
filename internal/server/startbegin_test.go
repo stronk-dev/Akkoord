@@ -156,7 +156,7 @@ func TestBeginRowsPerRole(t *testing.T) {
 	if p.Title != "Zeg of je komt: repetitie wo 23 dec" || p.Hint != "Kom je? · voorstel · 19:30" || p.Href != "/planner/2026-12?event=7" || p.Group != band.Slug || p.Chapter != 8 || p.Place != "agenda" {
 		t.Fatalf("planner row = %+v", p)
 	}
-	if s := b.Rows[1]; s.Title != "Bekijk de set voor vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" || s.Chapter != 6 {
+	if s := b.Rows[1]; s.Title != "Bekijk de set voor het optreden van vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" || s.Chapter != 6 {
 		t.Fatalf("set row = %+v", s)
 	}
 	if h := b.Rows[2]; h.Title != "Luister de repetitie van do 17 dec terug" || h.Href != "/opnames/11" || h.Chapter != 7 {
@@ -324,20 +324,21 @@ func TestStartBegin(t *testing.T) {
 	kees := newClient(t, ts.URL)
 	inviteAs(t, sanne, sanne, kees, "lid", "Kees")
 	v, raw = startOf(t, kees, slug)
-	if got := beginOf(t, v); got != "lid_few 0/4:begin_add,begin_planner,roles,recovery" {
+	// The gig has a set: a nearly empty band's list has the set row too (W33).
+	if got := beginOf(t, v); got != "lid_few 0/5:begin_add,begin_planner,begin_set,roles,recovery" {
 		t.Fatalf("new lid rows = %s (%s)", got, raw)
 	}
 	// Zeg of je komt carries the day part, so Kan and Kan niet answer on the row itself (S49).
 	if !regexp.MustCompile(`"details":\{"day":"` + gigDay + `","kind":"optreden"[^}]*"part":"avond"[^}]*\},"kind":"begin_planner"`).MatchString(raw) {
 		t.Fatalf("begin_planner without its day part: %s", raw)
 	}
-	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vier dingen om mee te beginnen." {
+	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vijf dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", v.Kop)
 	}
-	// Kees proposes a song and answers the gig: two of four.
+	// Kees proposes a song and answers the gig: two of five.
 	want(t, kees.do("POST", "/api/b/"+slug+"/threads", map[string]any{"kind": "add", "title": "Haven bij nacht"}, nil), 201)
 	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/availability", map[string]any{"day": gigDay, "part": "avond", "answer": "kan"}, nil), 204)
-	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "lid_few 2/4:roles,recovery,+begin_add,+begin_planner" {
+	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "lid_few 2/5:begin_set,roles,recovery,+begin_add,+begin_planner" {
 		t.Fatalf("after proposing and answering: %s (%s)", beginOf(t, v), raw)
 	}
 	// Muziek maken is on Band → Overzicht (P0-24): Zo staat de band ervoor tells a newcomer without roles how the band stands.
@@ -362,7 +363,7 @@ func TestStartBegin(t *testing.T) {
 		t.Fatalf("Kees's choice is his own: Sanne still sees hers")
 	}
 	want(t, kees.do("PUT", "/api/b/"+slug+"/begin/hidden", map[string]bool{"hidden": false}, nil), 204)
-	if v, _ := startOf(t, kees, slug); beginOf(t, v) != "lid_few 2/4:roles,recovery,+begin_add,+begin_planner" {
+	if v, _ := startOf(t, kees, slug); beginOf(t, v) != "lid_few 2/5:begin_set,roles,recovery,+begin_add,+begin_planner" {
 		t.Fatalf("back from Hulp: %s", beginOf(t, v))
 	}
 
@@ -379,8 +380,9 @@ func TestStartBegin(t *testing.T) {
 	// Every row done: Klaar for one day, then gone.
 	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/roles", map[string]any{"roles": []string{"gitaar"}}, nil), 200)
 	st.DB.Exec(`UPDATE accounts SET recovery_hash = x'00' WHERE id = (SELECT account_id FROM members WHERE workspace_id = ? AND display_name = 'Kees')`, ws)
+	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(sl.ID)+"/seen", nil, nil), 204) // opening the gig's set ticks its row (W33)
 	v, raw = startOf(t, kees, slug)
-	if beginOf(t, v) != "lid_few 4/4:+begin_add,+begin_planner,+roles,+recovery" || !strings.Contains(raw, `"klaar":true`) {
+	if beginOf(t, v) != "lid_few 5/5:+begin_add,+begin_planner,+begin_set,+roles,+recovery" || !strings.Contains(raw, `"klaar":true`) {
 		t.Fatalf("all done: Klaar: %s (%s)", beginOf(t, v), raw)
 	}
 	st.DB.Exec(`UPDATE begin_hidden SET done_at = done_at - 2*86400`)
