@@ -3,7 +3,6 @@ package scat
 import (
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -14,14 +13,16 @@ import (
 // to a part, "> Zang: 2e stem" or "> Toetsen: orgel". Shared with
 // web/src/song/cues.ts through testdata/cues/cases.json.
 //
-// The scat sheet keeps who sings which line as structure only (hard rule 2):
-// the roles in fixed words, and a singer's name as "zanger N", numbered by
-// first appearance in the song. A keys sound is free band text, a
-// performance note like any other, and is dropped.
+// A part cue is band text, not lyrics, and the scat sheet keeps it as
+// written (W85, leader 24 Dec 2026: "gewoon niet zo moeilijk doen"): who
+// sings which line in fixed role words with a singer's name as typed, and the
+// keys sound. It never depends on the sung lines (hard rule 2). Any other
+// performance note stays band-only.
 
 type cue struct {
 	part   string   // "vocals" or "keys"
 	voices []string // "lead", "2".."9", "all", "name:<lower-case name>"
+	names  []string // per voice, a singer's name as typed ("" for a role)
 	sound  string
 }
 
@@ -99,9 +100,9 @@ func partCue(note string) (cue, bool) {
 		return cue{}, false
 	}
 	if text == "" {
-		return cue{part: "vocals", voices: []string{cueLabelVoice(word)}}, true
+		return cue{part: "vocals", voices: []string{cueLabelVoice(word)}, names: []string{""}}, true
 	}
-	var voices []string
+	var voices, names []string
 	for _, w := range cueSplit.Split(text, -1) {
 		if w == "" {
 			continue
@@ -116,12 +117,17 @@ func partCue(note string) (cue, bool) {
 		}
 		if !slices.Contains(voices, r) {
 			voices = append(voices, r)
+			name := ""
+			if strings.HasPrefix(r, "name:") {
+				name = cueSpace.ReplaceAllString(strings.TrimSpace(w), " ")
+			}
+			names = append(names, name)
 		}
 	}
 	if len(voices) == 0 {
 		return cue{}, false
 	}
-	return cue{part: "vocals", voices: voices}, true
+	return cue{part: "vocals", voices: voices, names: names}, true
 }
 
 // noteText is the text of a performance note line, ok false for any other line.
@@ -149,26 +155,34 @@ func isCueLine(l string) bool {
 // singers numbers singer names by first appearance in one song.
 type singers map[string]int
 
-// scatCue is the line the scat sheet keeps for a note, or "" to drop it.
+// vocal reads a note as a vocal part cue.
+func (s singers) vocal(note string) (cue, bool) {
+	c, ok := partCue(note)
+	return c, ok && c.part == "vocals"
+}
+
+// scatCue is the line the scat sheet keeps for a note, or "" to drop it. A
+// part cue is band text and goes along as written (W85, leader 24 Dec 2026):
+// a vocal cue in its fixed role words with a singer's name as typed, a keys
+// cue with its sound. Any other note stays band-only.
 func (s singers) scatCue(note string) string {
 	c, ok := partCue(note)
-	if !ok || c.part != "vocals" {
+	if !ok {
 		return ""
 	}
+	if c.part == "keys" {
+		label, _, _ := strings.Cut(note, ":")
+		return "> " + strings.TrimSpace(label) + ": " + c.sound
+	}
 	words := make([]string, 0, len(c.voices))
-	for _, v := range c.voices {
+	for i, v := range c.voices {
 		switch {
 		case v == "lead":
 			words = append(words, "lead")
 		case v == "all":
 			words = append(words, "samen")
 		case strings.HasPrefix(v, "name:"):
-			n, ok := s[v]
-			if !ok {
-				n = len(s) + 1
-				s[v] = n
-			}
-			words = append(words, "zanger "+strconv.Itoa(n))
+			words = append(words, c.names[i])
 		default:
 			words = append(words, v+"e stem")
 		}

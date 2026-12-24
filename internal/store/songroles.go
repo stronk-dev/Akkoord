@@ -830,3 +830,61 @@ func (p *rolePlan) followSub(v SongPart) SongPart {
 	v.Players = players
 	return v
 }
+
+// SongPartsOf: what one member plays in one song: the parts' labels as the
+// band named them ("bas", "shaker") and every word a lane may match
+// (labels and instruments).
+type SongPartsOf struct {
+	Labels []string
+	Words  []string
+}
+
+// EventSongParts: per song of an evening, what one member plays in it: the
+// song's Bezetting for that date (the date's line-up, a song or set decision
+// with W71's per-role swap, a decision for that evening), offers left out.
+// The key is the set item's song and version, as the set names them. plays
+// is false when the member plays in no song that evening (or the evening has
+// no songs), so a caller keeps the line-up's roles (the personal brief, W86).
+func (s *Store) EventSongParts(ctx context.Context, ws, event, member int64) (parts map[[2]int64]SongPartsOf, plays bool, err error) {
+	var p rolePlan
+	err = s.snapshot(ctx, func(tx *sql.Tx) error {
+		if err := p.loadMembers(ctx, tx, ws); err != nil {
+			return err
+		}
+		return p.loadTargets(ctx, tx, ws, SongRoleTarget{Event: event})
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	parts = map[[2]int64]SongPartsOf{}
+	add := func(list []string, n string) []string {
+		if n = strings.TrimSpace(n); n == "" || slices.ContainsFunc(list, func(r string) bool { return strings.EqualFold(r, n) }) {
+			return list
+		}
+		return append(list, n)
+	}
+	for _, t := range p.targets {
+		key := [2]int64{t.Song, t.Version}
+		if _, seen := parts[key]; seen {
+			continue
+		}
+		var x SongPartsOf
+		for _, part := range p.resolve(t).Parts {
+			if part.State != "assigned" || !slices.ContainsFunc(part.Players, func(y SongPlayer) bool { return y.ID == member && !y.Offer }) {
+				continue
+			}
+			label := part.Label
+			if strings.TrimSpace(label) == "" {
+				label = part.Instrument
+			}
+			x.Labels = add(x.Labels, label)
+			x.Words = add(add(x.Words, part.Label), part.Instrument)
+		}
+		parts[key] = x
+		plays = plays || len(x.Labels) > 0
+	}
+	return parts, plays, nil
+}

@@ -17,8 +17,8 @@ import (
 // person shows the real text only with *Met echte tekst* ticked for that
 // link; without the tick it stays scat. A revoked link shows nothing. Every
 // other view without login stays scat: the crew's link, the open share
-// link, the Lesbrief and the public band page. The band's cue text (the keys
-// sound, a note) goes along on the scat sheet as plain band text.
+// link and the Lesbrief. The band's part cues (the keys sound) go along on
+// the scat sheet as plain band text; a plain pencil note does not.
 func TestPersonalBriefLyricsTick(t *testing.T) {
 	ts, st, _ := setupRec(t, 1<<20)
 	ws, _ := st.CreateWorkspace(t.Context(), "De Band")
@@ -85,10 +85,10 @@ func TestPersonalBriefLyricsTick(t *testing.T) {
 		if code != 200 {
 			t.Fatalf("%s's page = %d", who, code)
 		}
-		if m := lyric.FindString(page); m != "" {
-			t.Fatalf("%s's unticked page leaks %q:\n%s", who, m, page)
+		if m := lyric.FindString(page); m != "" || strings.Contains(page, "zachter") {
+			t.Fatalf("%s's unticked page leaks %q or the plain note:\n%s", who, m, page)
 		}
-		for _, w := range []string{"Toetsen: orgel", "zachter", "klanken (geen songtekst)"} {
+		for _, w := range []string{"Toetsen: orgel", "klanken (geen songtekst)"} {
 			if !strings.Contains(page, w) {
 				t.Fatalf("%s's unticked page lacks %q:\n%s", who, w, page)
 			}
@@ -98,6 +98,7 @@ func TestPersonalBriefLyricsTick(t *testing.T) {
 	// The crew's link cannot carry the tick: the request's flag is ignored.
 	var crew link
 	want(t, a.do("POST", base, map[string]any{"setlist": true, "lyrics": true}, &crew), 201)
+	list.Links = nil
 	want(t, a.do("GET", base, nil, &list), 200)
 	if i := slices.IndexFunc(list.Links, func(l store.BriefLink) bool { return l.Ref == crew.Ref }); i < 0 || list.Links[i].Lyrics {
 		t.Fatalf("crew link = %+v", list.Links)
@@ -105,7 +106,7 @@ func TestPersonalBriefLyricsTick(t *testing.T) {
 
 	// Every other view without login stays scat.
 	var share struct{ Token, Path string }
-	want(t, a.do("POST", "/api/songs/"+itoa(song)+"/share", map[string]any{}, &share), 201)
+	want(t, a.do("POST", "/api/songs/"+itoa(song)+"/share", map[string]any{}, &share), 200)
 	var les []string
 	for _, scat := range []bool{true, false} {
 		var l struct{ Path string }

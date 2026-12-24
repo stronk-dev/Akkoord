@@ -4261,7 +4261,15 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   for his part (W81): a trumpet's chords and horn line in B♭ with *klinkt
   in C*, each song's form first (sections, bars, ×2, his sections marked),
   his own lane open and the other parts folded until he taps one; never
-  lyrics, other members or other fees. His page asks *Speel je mee?*: one tap
+  other members or other fees. The lyrics only when the lid ticks **Met echte
+  tekst** in the sheet (off by default; W85, AGENTS.md rule 1): the singer
+  who fills in at the last moment, or a dep who reads along with the words,
+  then gets the band's own sheet on that link alone, and the page says it is
+  for him only. Without the tick the words stay sounds; the band's part cues
+  (*Toetsen: orgel*, *Zang: lead*) show either way. A member with a link reads
+  each song's own part (W86): Ivo, who takes the bass in one song only, sees
+  the bass lane open there and *Dit nummer speel je niet mee* where he sits
+  out. His page asks *Speel je mee?*: one tap
   on **Ik speel mee** tells the band (the leader gets a notice) and only then
   the guitar part counts as filled; *Toch niet* takes it back until the gig.
   Until he confirms the row reads *Briefing: Ruben, nog niet bevestigd*; the

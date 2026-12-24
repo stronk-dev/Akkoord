@@ -107,7 +107,8 @@ try {
   await N.click('dialog.dlg[open] button.pri');
   check(await N.until(`return !!document.querySelector('#pages .ak-cue[data-sound=orgel] .ak-patchadd')`, 6000), 'an empty sound removes it: "+ Jouw klank" again');
 
-  // Rule 2: the share link's scat sheet keeps who sings as roles, never names or the keys word.
+  // Rules 1 and 2 (W85): the share link's scat sheet keeps the part cues as
+  // written (who sings, names as typed, the keys sound), never a lyric.
   const link = (await call(A, 'POST', `/api/songs/${song}/share`, {})).j;
   const url = link?.url || link?.path || (link?.code ? '/s/' + link.code : '');
   if (url) {
@@ -115,8 +116,8 @@ try {
     await S.go(url.replace(/^https?:\/\/[^/]+/, ''));
     check(await S.until(`return !!document.querySelector('#scatView .ak-page')`, 8000), 'share link: the scat sheet');
     const txt = await S.ev(`return document.querySelector('#scatView').textContent`);
-    check(/lead/.test(txt) && /samen/.test(txt) && /zanger 1/.test(txt) && /2e stem/.test(txt), 'share link: lead, samen, zanger 1 and 2e stem survive as roles', txt.slice(0, 400));
-    check(!/Lies|orgel|trein|lampen/i.test(txt), 'share link: no name, no keys word, no lyric', txt.slice(0, 400));
+    check(/lead/.test(txt) && /samen/.test(txt) && /Lies/.test(txt) && /2e stem/.test(txt) && /orgel/.test(txt), 'share link: lead, samen, the singer Lies, 2e stem and the keys sound go along as band text', txt.slice(0, 400));
+    check(!/trein|lampen/i.test(txt), 'share link: no lyric', txt.slice(0, 400));
     if (shotDir) { await S.size(390, 844); await sleep(200); await S.shot(`${shotDir}/partcues-scat-390.png`) }
   } else check(false, 'share link: created', link);
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }

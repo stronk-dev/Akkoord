@@ -4,6 +4,7 @@ Key: G
 Tempo: 104
 
 [Intro]
+> Toetsen: piano
 | G | D | Em | C |
 
 [Couplet 1]
@@ -12,13 +13,14 @@ G           D
 dap la ya-ya shoo doo ooh
 Em            C
 di da shoo bop da waa
-> Zang: zanger 1
+> Zang: Mila
 G                D
 bam bee-shoo bop da da bop baa
 C               D
 dum bee-dum dee doo waa
 
 [Refrein]
+> Toetsen: orgel
 > Zang: samen
 G      D        Em
 dum-da doo-da bam ba waa
@@ -27,6 +29,7 @@ C        D       G
 da shoo bop-da la da yaa
 
 [Brug]
+> Toetsen: warm pad
 > Zang: 2e stem
 Em        C
 bee dee yaa

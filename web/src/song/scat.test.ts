@@ -17,7 +17,7 @@ const inputs = [
   ...readdirSync(join(root, 'songs')).filter(f => f.endsWith('.txt')).map(f => join(root, 'songs', f)),
 ];
 
-// Who sings a line survives as structure (W79): the roles, and singers numbered by first appearance.
+// Who sings a line survives (W79, W85): the roles, and each singer by first appearance.
 const voiceShape = () => {
   const names = new Map<string, number>();
   return (l: Line) => ('voice' in l && l.voice ? l.voice.map(v => v.startsWith('name:') ? 'n' + (names.get(v) ?? names.set(v, names.size + 1).get(v)) : v).join('+') : '');
@@ -25,7 +25,8 @@ const voiceShape = () => {
 const shapeWith = (voice: (l: Line) => string) => (l: Line) => (l.kind === 'pair' || l.kind === 'chords'
   ? `${l.kind}:${tokenize(l.chords).filter(t => t.chord).map(t => t.text).join(' ')}`
   : l.kind) + (voice(l) ? '@' + voice(l) : '');
-const vocalCue = (l: Line) => l.kind === 'note' && !!partCue(l.text)?.voices;
+// A part cue is band text and goes along as written (W85): who sings, the keys sound.
+const bandCue = (l: Line) => l.kind === 'note' && !!partCue(l.text);
 
 test('scat goldens parse like their source', () => {
   assert.ok(inputs.length >= 6);
@@ -46,10 +47,10 @@ test('scat goldens parse like their source', () => {
     const sa = shapeWith(voiceShape()), sb = shapeWith(voiceShape());
     src.sections.forEach((s, i) => {
       // Dropped notes may leave a blank behind; blanks aside, every line keeps its kind and voice.
-      const a = s.lines.filter(l => (l.kind !== 'note' || vocalCue(l)) && l.kind !== 'blank').map(sa);
+      const a = s.lines.filter(l => (l.kind !== 'note' || bandCue(l)) && l.kind !== 'blank').map(sa);
       const b = out.sections[i].lines.filter(l => l.kind !== 'blank').map(sb);
       assert.deepEqual(b, a, `${name} [${s.name}]`);
-      assert.ok(out.sections[i].lines.every(l => l.kind !== 'note' || vocalCue(l)), name);
+      assert.ok(out.sections[i].lines.every(l => l.kind !== 'note' || bandCue(l)), name);
     });
   }
 });

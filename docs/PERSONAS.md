@@ -193,7 +193,7 @@ outside services, and outside contributors.
 4. **Refuses.** An account per tool, passwords, updates.
 5. **What Akkoord offers today.** Built.
    - **His answer through a bandmate:** the regelaar fills in what he said, marked *via Noor* (UX §4ay). The planner no longer shows him as unanswered.
-   - **His own briefing** (*Briefing voor Henk*, a link `/optreden/{token}`): his part, the times, place, address and contact, the set in order with key and tempo, each chart as a scat sheet, the band's reference take per song, a calendar entry and *Ik speel mee* or *Toch niet* on the page. No account, no lyrics (DESIGN §13, `briefperson.go`).
+   - **His own briefing** (*Briefing voor Henk*, a link `/optreden/{token}`): his part, the times, place, address and contact, the set in order with key and tempo, each chart as a scat sheet, the band's reference take per song, a calendar entry and *Ik speel mee* or *Toch niet* on the page. No account; the lyrics only when the regelaar ticks *Met echte tekst* for his link (W85; DESIGN §6, §13, `briefperson.go`), so Henk can sing along from the same page.
    - *Kan* and *Kan niet* in a mail, signed out, when he has a confirmed address (UX §4az).
    - Print layouts (DESIGN §5), the offline library (DESIGN §9d), the band calendar feed, a device code to sign in once on another device (BANDS §15), printable recovery words (DESIGN §6.2), the sheet's text size up to extra large.
    - **Printed for him by a bandmate:** *Voor wie* in the print dialog of a song and a setlist prints with his part, key, capo and paper size; the band's pen and his own layer go along, the printer's own layer does not (E33, `web/src/app/songs.ts`, `web/src/app/setlists.ts`).
@@ -218,7 +218,7 @@ outside services, and outside contributors.
 3. **Today's tools.** A PDF and a Spotify playlist in a DM, a bank transfer.
 4. **Refuses.** An account, an approval wait, lyrics she does not need, band politics.
 5. **What Akkoord offers today.** Built.
-   - **Without an account:** her own briefing from a row of the gig's line-up, with her part, times, place, the set with scat sheets, reference takes, the fee and *Ik speel mee* (DESIGN §13, `briefperson.go`).
+   - **Without an account:** her own briefing from a row of the gig's line-up, with her part, times, place, the set with scat sheets, reference takes, the fee and *Ik speel mee* (DESIGN §13, `briefperson.go`). With an account on the line-up her brief follows each song's own part (W86): a song where she sits out says so. The lyrics only when a lid ticks *Met echte tekst* for her link (W85), for a dep who sings; off by default, so she gets none she does not need.
    - **With an account:** a personal invite admits her at once (DESIGN §6.1); the invaller tier gives songs with lyrics, setlists, the planner, practice, recordings and the band chat except *Alleen leden* (DESIGN §10.2, `tierrules.go`).
    - The leerlijst with her predecessor's part (DESIGN §10.2b), the invaller's gig sheet, the Vandaag tile *Leren voor {gig}*.
    - *Invaller zoeken*, the invallerlijst opt-in and the jam call (DESIGN §10.11, `invaller.go`); a trial invite from a match (`web/src/app/trialinvite.ts`).

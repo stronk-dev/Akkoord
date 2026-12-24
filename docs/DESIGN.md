@@ -222,12 +222,13 @@ tot de ochtend wacht
   (it follows the word, never a guess) and the player adds it again.
 - **Lanes.** A part cue is never a lane label: `> Toetsen: piano` directly above
   an instrumental grid leaves the grid shared (TS `laneRanges`, Go `laneLabel`).
-- **Scat (rule 2).** The scat sheet keeps a vocal cue as structure only: the
-  roles in fixed words (`lead`, `2e stem`, `samen`) and every name as
-  `zanger N`, numbered by first appearance in the song, so which lines one
-  singer shares stays visible and no letter of a name leaves the band. The chord
-  chart has no sung lines and drops vocal cues. A keys sound is free band text
-  and is dropped like any note. Both parsers read `zanger N` back as a singer.
+- **Scat (rules 1 and 2; W85, band leader 24 Dec 2026).** A part cue is band
+  text, not lyrics, and the scat sheet keeps it as written: a vocal cue in the
+  fixed role words (`lead`, `2e stem`, `samen`) with a singer's name as typed
+  (`> Zang: Mila + 2e stem`), and the keys sound (`> Toetsen: orgel`). It never
+  depends on the sung lines. The chord chart has no sung lines and drops vocal
+  cues; it keeps the keys sound. Any other note stays band-only. Both parsers
+  still read an older sheet's `zanger N` as a singer.
 - **ChordPro** round-trips cues as `{comment: Zang: 2e stem}` (no standard
   directive exists). **Revisions and merge**: a cue is an ordinary shared line;
   a stale save that adds a cue merges with another member's part edit, and two
@@ -439,11 +440,12 @@ chord grids still pass the server's notation classifiers.
   - chords anchor to **syllable index**, not character column; the chord line is re-spaced over the scat line, and the scat line is padded where chord names are wider than the syllables under them,
   - output is the same plain-text format, so the normal parser and renderer draw it (a Node test checks the goldens in `testdata/scat` parse into the same structure),
   - generated **on the server** at request time from the current head (it follows edits); the real text never reaches the client,
-  - performance notes (`> …`, `{c: …}`) and the metadata `Notes`, `Credits`, `Link`, `Status`, `Opmaak` and unknown fields are dropped, like lyrics; remarks like `(stil)` on chord lines too. Title, artist, key, capo, tuning, tempo, time, duration, order and grip lines stay,
+  - performance notes (`> …`, `{c: …}`), kanttekeningen (`>> …`) and the metadata `Notes`, `Credits`, `Link`, `Status`, `Opmaak` and unknown fields are dropped, like lyrics; remarks like `(stil)` on chord lines too. A part cue (§4 *Part cues*: who sings which line, the keys sound) is band text and goes along as written (W85, band leader 24 Dec 2026: "gewoon niet zo moeilijk doen"); the chord chart keeps the keys sound. Title, artist, key, capo, tuning, tempo, time, duration, order and grip lines stay,
   - the seed is derived from the link's random `ref`, which link holders never see, so nobody can test guessed lyrics against the scat,
   - section names keep only their known type plus a number (`internal/scat/sections.go`): Intro, Couplet, Refrein, Pre-refrein, Brug, Solo, Outro, Tussenspel, Instrumentaal and the English words (Verse, Chorus, Bridge, Pre-chorus, Interlude, Break, Coda, Riff, Ending…), and short codes like `V1` or `C`. Any other name becomes *Deel n*, numbered by first appearance. Free text never passes, so `[Refrein: zing de nacht]` reads `[Refrein]`; start times are dropped. Two different names never share one public name (a second one gets a number), and `Order:` is rewritten through the same names, so the structure stays.
 - **Song scat links**: in a band song's ⋯ panel, *Delen zonder tekst* makes a `share_links` row (`kind='song'`, `rights='public-scat'`, optional expiry 7/30 days) via `POST /api/songs/{id}/share`. `GET /api/s/{token}` then returns only `{kind:'scat', title, artist, key, capo, body: <scat>, chords: <song grips>}`; `/s/<token>` shows it read-only with the banner "Gedeelde versie zonder songtekst". Revocable in Band → Leden → Links (`/band/leden#links`) ("Zonder tekst"); deleting the song removes its links.
 - Original songs owned by the band may be shared with real lyrics by explicit choice.
+- **Real text on a personal link** (W85; AGENTS.md rule 1's one exception, band leader 24 Dec 2026). A link made for one named person may show the band's own sheet (`scat.Text`: the source without its metadata block, real section names, lyrics and part cues; notes as written) when a lid ticks *Met echte tekst* while making it. Today that is the personal brief (§13: an invaller's or a quiet member's gig or rehearsal briefing, `event_brief_links.lyrics`, migration 0273); there is no other link made for one named person. Off by default; stored per link, so a new link for the same person starts from the dialog's choice and replaces the old one; revoked, replaced, expired (the day after the date) or swept, it shows nothing. The page stays `noindex`, `no-store` and `no-referrer`, and says the text is there for that person only. Never on a link without a person (crew, the room's gig link), a public page, a release, the Scene, an open share link (`/s/`, `ak2-` codes), a Lesbrief or a link preview: those keep scat.
 - Chord progressions, section structure, titles and voicing sheets are fine to share publicly.
 
 **Link previews of app pages (E11).** A member pastes an app link (a date, a set, a werklijst, a take) in a group chat; the chat app's crawler fetches it without a session. Every app page's head carries OpenGraph and Twitter tags naming only the kind of page and one generic image (`/og/akkoord.jpg`), in the crawler's Accept-Language (Dutch fallback): never the band, a title, a day, a place, a member name or lyrics. The line the member shares (UX §4ax) carries the details, typed into their own chat by the OS share sheet or the clipboard, both local.
@@ -5001,12 +5003,19 @@ UX in docs/UX.md §4k.
   cents) is that person's own gig brief, made from a row of the gig's
   line-up for an invaller found outside Akkoord or a quiet member who will
   not open the app. Its page shows the person's part (a member's follows the
-  date's line-up live; off the line-up it says so instead), the times, place,
+  date's line-up live, and per song the song's own Bezetting for that date,
+  W86: the date's swap per role (W71) and any decision for a song, so Ivo on
+  bass in one song only reads the bass lane open there and folded elsewhere,
+  a song without their part says *Dit nummer speel je niet mee* with every
+  lane folded, and the head names every part they play that night; when the
+  Bezetting has them in no song the line-up's roles stay; off both it says
+  so instead), the times, place,
   address, parking, contact and catering, a calendar entry
   (`/optreden/{token}/agenda.ics`: the public draaiboek part only, no note,
   contact or setlist name), the set in order with title, artist, key, capo
   and tempo as the setlist sets them, each chart as the scat sheet
-  (`scat.Sheet`, seeded per link and song, rule 1) read for the person's
+  (`scat.Sheet`, seeded per link and song, rule 1; with *Met echte tekst*
+  ticked for this link the band's own sheet, `scat.Text`, §6 W85) read for the person's
   part (W81): in the written key of a transposing part as Blad lezen
   Automatisch reads it (a saxophone without a type stays in concert and
   says so), the song's form first (sections, bars, ×N, where their lane
