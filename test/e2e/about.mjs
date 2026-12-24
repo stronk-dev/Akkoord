@@ -97,6 +97,14 @@ try {
   check(await P.ev(`return document.getElementById('ovPromises').textContent.includes('16 jaar en ouder')`), '/afspraken: Akkoord is for 16 and older (U12)');
   check(await P.ev(`const t=document.getElementById('ovPromises').textContent;return t.includes('Vanaf 16 jaar.')&&t.includes('Leerlingen onder 16 krijgen nooit een account')&&t.includes('toestemming')`), '/afspraken: pupils under 16 get no account and send a take only with a parent\'s consent (S98)');
   check(await P.ev(`return document.getElementById('ovShutdown').textContent.includes('3 maanden')`), '/afspraken: Als het stopt (the default terms)');
+  if (SHOTS) {
+    await P.ev(`document.getElementById('ovPromises').scrollIntoView()`);
+    for (const dark of [false, true]) {
+      await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      for (const w of [390, 1440]) { await P.size(w, w === 390 ? 844 : 900); await shot(P, `afspraken-${w}${dark ? '-dark' : ''}`) }
+    }
+    await P.send('Emulation.setEmulatedMedia', { features: [] }); await P.size(1440, 900);
+  }
   check(await P.ev(`return document.querySelector('#ovTabs a.on')?.dataset.tab`) === 'afspraken', '/afspraken: its tab is current');
 
   // ---- Wat is nieuw: once after a change, never on a first visit ----
