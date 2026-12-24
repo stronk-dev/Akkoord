@@ -607,6 +607,7 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 		if social {
 			s.sceneChanged(r, before, false)
 		}
+		s.agendaAfter(r, before, false)
 		if (old.Kind == "optreden" && old.State == "bevestigd") || (cur.Kind == "optreden" && cur.State == "bevestigd") {
 			s.pingCrewDates(r)
 		}
@@ -680,6 +681,7 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 		if social {
 			s.sceneChanged(r, before, false)
 		}
+		s.agendaAfter(r, before, false)
 		if old.Kind == "optreden" && (old.State == "bevestigd" || req.State == "bevestigd") {
 			s.pingCrewDates(r)
 		}
@@ -892,6 +894,7 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	if social {
 		s.sceneNotify(r, before, "event", accts, "cancelled")
 	}
+	s.agendaAfter(r, before, true)
 	s.pingLinkedBands(r)
 	w.WriteHeader(http.StatusNoContent)
 }

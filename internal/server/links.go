@@ -95,7 +95,16 @@ func (s *server) decide(w http.ResponseWriter, r *http.Request) {
 		linkError(w, err)
 		return
 	}
+	s.requestsChanged(r) // a refusal says nothing else; a newcomer let in also pings members when they arrive
 	w.WriteHeader(204)
+}
+
+// requestsChanged: a request was decided or a link withdrawn, so the other
+// lids' open Leden pages refetch their lists now (W39: R1 must not tap Toelaten
+// on a request a bandmate already refused). A bare ping: no id, no name;
+// liveFor keeps it to the players, and GET /api/requests decides what each sees.
+func (s *server) requestsChanged(r *http.Request) {
+	s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "requests", Client: clientID(r)})
 }
 
 func (s *server) links(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +121,7 @@ func (s *server) revoke(w http.ResponseWriter, r *http.Request) {
 		linkError(w, err)
 		return
 	}
+	s.requestsChanged(r)
 	w.WriteHeader(204)
 }
 
@@ -228,5 +238,8 @@ func (s *server) refusePersonal(w http.ResponseWriter, r *http.Request) {
 	}
 	s.hub.disconnect(id)
 	s.sweepPleinen(clientID(r))
+	// The refused newcomer is out: the other lids' Net binnen and member list follow.
+	s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "members", Client: clientID(r)})
+	s.requestsChanged(r)
 	w.WriteHeader(http.StatusNoContent)
 }
