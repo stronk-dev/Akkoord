@@ -159,7 +159,7 @@ try {
   // ----- the cover in the library, the aanhang switch -----
   // K27 (20 Dec): the evenings are in Agenda → Geweest; the night's row says what was captured, its photos included.
   await B.go('/agenda/geweest');
-  check(await B.until(`const r=[...document.querySelectorAll('#snPast a.snLine')].find(a=>a.getAttribute('href').includes('${NIGHT}'));return !!r&&/\\d+ (foto|video)/.test(r.textContent)`, 8000), 'Geweest row: the night says its photos',
+  check(await B.until(`const r=[...document.querySelectorAll('#snPast a.snLine')].find(a=>a.getAttribute('href').includes('${NIGHT}')||/\\/afspraak\\/los\\/\\d+/.test(a.getAttribute('href'))&&a.textContent.includes('12 dec'));return !!r&&/\\d+ (foto|video)/.test(r.textContent)`, 8000), 'Geweest row: the night says its photos (W60: a loose night links its own page)',
     await B.ev(`return document.querySelector('#snPast')?.textContent.slice(0,600)`));
   await A.go(`/opnames/album/${NIGHT}`);
   check(await A.until(`return ${bare}==='/opnames/album/${NIGHT}'&&document.querySelectorAll('#rMain .malb .mgrid .mtile').length>=${nFiles - 1}`), 'the album page of the night');
