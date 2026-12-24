@@ -85,7 +85,7 @@ try {
       const g = await L.ev(groups);
       check(g.inFaq && /koor/.test(g.q) && g.miss.length === 0 && g.talk === true && g.fit, `${tag}: the FAQ says which groups Akkoord does not serve yet, without a route while no contact is set`, g);
       if (SHOTS) {
-        for (const s of ['top', 'lnd-doet', 'lnd-erbij', 'lnd-afspraken']) {
+        for (const s of ['top', 'lnd-doet', 'lnd-rollen', 'lnd-erbij', 'lnd-afspraken']) {
           await L.ev(`const v=document.getElementById('vLanding');${s === 'top' ? "v.scrollTo({top:0,behavior:'instant'})" : `document.getElementById('${s}').scrollIntoView({block:'start',behavior:'instant'})`}`);
           await sleep(250);
           await L.shot(`${SHOTS}/landing-${w}-${scheme}-${s}.png`);
