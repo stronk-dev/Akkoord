@@ -238,6 +238,38 @@ try {
   check(await K.until(`return !!document.querySelector('#afAgreement .afline.mine .ok')`), 'Kees: the band\'s line Bevestigd');
   check(!((await call(K, 'GET', '/api/me/start')).j?.todo ?? []).some(t => t.kind === 'regel'), 'confirmed: Bevestig jullie regel leaves Vandaag');
 
+  // ---------- W34: the band puts its stage plot and an aanspreekpunt on the organiser's run sheet ----------
+  check(await K.until(`return !!document.querySelector('#afAgreement #bkOrg [name=plot]')&&!!document.querySelector('#afAgreement #bkOrg [name=phone]')`), 'W34 Kees: Voor de organisator under the card: the stage plot tick and a phone for the day');
+  await call(K, 'PUT', '/api/stageplot', { body: { items: [{ k: 'drums', x: 50, y: 20 }], inputs: [{ ch: 1, src: 'Kick', mic: 'Beta 52' }] }, rev: 0 });
+  await K.ev(`const f=document.getElementById('bkOrg');f.plot.checked=true;f.phone.value='06 5555 0101';f.requestSubmit()`);
+  check(await toast(K, '/organisator/'), 'W34 Kees: saved for the organiser');
+  await both(K, 'orgline', '#bkOrg', 'Voor de organisator');
+  await O.ev(`document.querySelector('[data-q=again]').click()`);
+  check(await O.until(`const c=document.querySelector('#avSchedule [data-contact]');const a=c?.querySelector('a[href^="tel:"]');return !!a&&a.getAttribute('href')==='tel:0655550101'&&/Kees/.test(c.textContent)&&!!document.querySelector('#avSchedule [data-plot]')`, 8000),
+    'W34 Olga: the run sheet names the band\'s aanspreekpunt with a tel: link and offers its stage plot', await O.ev(`return document.getElementById('avSchedule')?.innerText`));
+  await O.click('#avSchedule [data-plot]');
+  check(await O.until(`return /Beta 52/.test(document.querySelector('#avSchedule .avplot')?.textContent||'')`, 8000), 'W34 Olga: Podiumplan en inputlijst opens the band\'s plot and inputs');
+  check(await O.ev(`return !!document.querySelector('#avSchedule a[href^="/p/"]')===false||[...document.querySelectorAll('#avSchedule a[href^="/p/"]')].every(a=>a.target==='_blank')`), 'W34 a band page on the run sheet opens beside the status page');
+  await both(O, 'schedule-band', '#avSchedule', 'Run sheet with the band\'s plot and contact');
+  // ---------- W34: Overnemen on the status page; Nieuwe aanvraag starts from the last request ----------
+  check(await O.ev(`return !!document.querySelector('.avnews [data-q=claim]')`), 'W34 the status page offers Aanvragen overnemen');
+  await O.click('.avnews [data-q=claim]');
+  check(await O.until(`return !!document.getElementById('avClaim')`), 'W34 Overnemen opens the transfer form from the status page');
+  await O.click('#avBack');
+  check(await O.until(`return !!document.getElementById('avState')`, 8000), 'W34 Terug from Overnemen returns to the status page');
+  await O.click('.avnews [data-q=new]');
+  await O.until(`return !!document.getElementById('avForm')`, 8000);
+  check(await O.until(`const f=document.getElementById('avForm');return f.elements.town.value==='Houten'&&f.elements.name.value==='Olga'&&f.elements.place.value==='Feestkeet De Hooiberg'&&f.elements.day.value===''&&f.elements.wishes.value===''&&!document.getElementById('avPrefilled').hidden`, 8000),
+    'W34 Nieuwe aanvraag: the place, town and who you are from the last request; the date and wishes empty', await O.ev(`const f=document.getElementById('avForm');return [f.elements.town.value,f.elements.name.value,f.elements.day.value]`));
+  await both(O, 'prefill', '#avPrefilled', 'Nieuwe aanvraag, prefilled');
+  await O.click('[data-q=back]');
+  await O.until(`return !!document.getElementById('avState')`, 8000);
+  // Kees takes the plot and the contact off again: the run sheet loses them.
+  await K.ev(`const f=document.getElementById('bkOrg');f.plot.checked=false;f.phone.value='';f.requestSubmit()`);
+  await toast(K, '/organisator/');
+  await O.ev(`document.querySelector('[data-q=again]').click()`);
+  check(await O.until(`return !!document.getElementById('avSchedule')&&!document.querySelector('#avSchedule [data-contact]')&&!document.querySelector('#avSchedule [data-plot]')`, 8000), 'W34 unticked: the contact and the plot leave the run sheet');
+
   // ---------- Marit: the production line; Rond ----------
   await M.go('/bemiddeling');
   await M.until(`return !!document.querySelector('.afline[data-party=productie] [data-confirm]')`, 8000);

@@ -65,7 +65,7 @@ import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from 
 import * as P from './recplayer.ts';
 import { changeBadge, checkReview, CHANGES_CSS } from './recchanges.ts';
 import { volHtml } from './listen.ts';
-import { initComments, useCommentHost, loadComments, laneHtml, composerHtml, laneOverlayHtml, paintDraft, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
+import { initComments, useCommentHost, loadComments, drawLanes, composerHtml, laneOverlayHtml, bindCommentLane, barTick, listHtml as commentsHtml, compose, show as showComment, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
@@ -1819,7 +1819,7 @@ function drawNight(m: HTMLElement) {
 }
 /**
  * The page's object header on a phone (objectpage.ts): the session or the take as its title, back to where you
- * came from (else the session, Sessies or Opnames), and ⋯ with what the phone folds away: the session's actions
+ * came from (else the night page, the afspraak's Erna, Agenda → Geweest or Opnames), and ⋯ with what the phone folds away: the session's actions
  * (Takes beoordelen, Alles afspelen, Bron bewerken, Archiveren, Opname toevoegen, Ook voor aanhang) and the
  * recording's or take's own (Bewerken, Bewaard, Downloaden, Referentie, A/B, Meer).
  */
@@ -2177,7 +2177,7 @@ function drawWave() {
   if (!d) return;
   const [wa, wb] = win(), key = `${wa.toFixed(2)}|${wb.toFixed(2)}|${W}`;
   const lane = document.getElementById('rCl');
-  if (lane && key !== laneKey) { laneKey = key; lane.innerHTML = laneHtml(wa, wb) + (cur ? marksLaneHtml(cur.id, wa, wb) : ''); paintDraft() }
+  if (lane && key !== laneKey) { laneKey = key; drawLanes(lane, cur ? marksLaneHtml(cur.id, wa, wb) : '') }
   const cs = getComputedStyle(cv), ink = cs.color, mut = getComputedStyle(cv.parentElement!).color;
   const top = LANE + 2, bottom = H - 6, mid = (top + bottom) / 2, amp = (bottom - top) / 2;
   if (!hatch) {
@@ -2567,7 +2567,7 @@ export async function studioCard(el: HTMLElement, day: string, event: number) {
   if (!el.isConnected) return;
   const stems = l.filter(r => r.kind === 'stem').length, mixes = l.length - stems, songs = new Set(l.map(r => r.song).filter(Boolean)).size;
   const n = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`;
-  const facts = [songs ? n(songs, 'liedje', 'liedjes') : '', mixes ? n(mixes, 'mix', 'mixen') : '', stems ? n(stems, 'stem', 'stems') : ''].filter(Boolean).join(' · ');
+  const facts = [songs ? n(songs, 'liedje', 'liedjes') : '', mixes ? n(mixes, 'mix', 'mixen') : '', stems ? n(stems, 'partij', 'partijen') : ''].filter(Boolean).join(' · ');
   el.innerHTML = `<h3>${icon('layers')} ${uiText('agenda.studio')}${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</h3>
     ${l.length ? `<ul class="afstudio">${l.map(r => `<li class="${r.kind === 'stem' ? 'k-stem' : 'k-mix'}"><button class="sm" data-studio-play="${r.id}" aria-label="${esc((r.song_title || r.name) + ' afspelen')}">${icon('play')}</button>
       <a href="/opnames/${r.id}">${nameHtml(nameOf(r), 'span')}</a><span class="small">${esc([r.kind === 'stem' ? (r.stem_label || 'stem') : 'mix', r.duration ? clock(r.duration) : ''].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`
@@ -3197,13 +3197,16 @@ export async function playLastTake(t: LastTake) {
 }
 /** Speel hier (G25 B5, Q4): a remark's stretch of a take in the dock: a range loops until
  *  stopped, a moment plays from just before it. false: the take could not be loaded. */
-export async function loopTake(rec: number, at: number, end?: number): Promise<boolean> {
+/** Load a take in the dock at a remark's moment, its stretch on repeat; play: start now
+ *  (a tap on the remark), else wait paused for one tap on play (a notice, G25 J6). */
+export async function loopTake(rec: number, at: number, end?: number, play = true): Promise<boolean> {
   const g = await api<Rec>('GET', `/api/recordings/${rec}`);
   if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return false }
   P.loadRec(toP(g.j));
   if (end !== undefined && end > at + 0.2) { P.setLoop({ start: at, end }); P.seek(at) }
   else { P.setLoop(null); P.seek(Math.max(0, at - 2)) }
-  P.setUntil(null); P.play();
+  P.setUntil(null);
+  if (play) P.play(); else P.ready();
   return true;
 }
 /** Redraw when the player starts or stops. */
@@ -3837,7 +3840,10 @@ export function initRecordings() {
       repeat.innerHTML = repeatLabel(loop);
     }
   });
-  initComments({ recId: () => cur?.id ?? 0, pupil: () => !!cur?.pupil, seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur, root: () => $('vRec'),
+  initComments({ recId: () => cur?.id ?? 0, pupil: () => !!cur?.pupil,
+    // The song sung at t: its chapter's, else the take's own (its parts are the remarks' role lanes, G25 B8).
+    song: t => { if (!cur) return 0; const c = cur.chapters.find(x => x.song && t >= x.start && t < x.end) ?? (cur.chapters.length === 1 ? cur.chapters[0] : undefined); return c?.song || cur.song || 0 },
+    seek, now, clock, redraw: () => { laneKey = ''; drawWave() }, win, duration: dur, root: () => $('vRec'),
     // A stretch comment repeats until stopped (S82, "Herhalen tot je stopt"): the player's own loop, drawn on the waveform.
     loop: r => {
       if (!r) { if (mine()) { P.setLoop(null); P.pause() } tickUI(); return }

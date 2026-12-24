@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +45,12 @@ type Notice struct {
 	CrewStart  string   `json:"crew_start,omitempty"`
 	CrewPart   string   `json:"crew_part,omitempty"`
 	At2        *float64 `json:"t,omitempty"`          // comment: its time in the take
+	// A remark about a song (mention, reply, comment; G25 B10): the song and
+	// the remark (the top message of its thread), so the notice opens the
+	// song at that remark (noticepath.go). Zero when the message is no remark
+	// with a place, or the take has no song.
+	Song   int64 `json:"song,omitempty"`
+	Remark int64 `json:"remark,omitempty"`
 	Request    int64    `json:"request,omitempty"`    // approval: the tier request; scene-inval: the invaller request
 	Instrument string   `json:"instrument,omitempty"` // scene-inval: the instrument asked for
 	Subject    string   `json:"subject,omitempty"`    // approval: who would get the tier
@@ -436,6 +443,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		if n.Kind == "bemiddeling" && !s.mediationAskNotice(ctx, m, tier, &n) {
 			continue // answered, past its deadline, the evening off, or no longer a lid (mediation.go)
 		}
+		if n.Kind == "take" && (!Full(tier) || !s.takeNotice(ctx, m, &n)) {
+			continue // new takes of a night, while m may hear the newest (W31)
+		}
 		if n.Kind == "lesinbox" && !s.lessonNotice(ctx, m, &n) {
 			continue // a pupil's take, or a full lesbrief inbox, for the link's maker (lessoninbox.go)
 		}
@@ -458,6 +468,10 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 				continue
 			}
 			n.ConvTitle = c.Title
+			if c.Event != 0 && c.Item != "" && (n.Kind == "mention" || n.Kind == "reply") {
+				// A rehearsal note (W37): it lands on the rehearsal's agenda, where the note sits.
+				n.Page = "/repetitie/" + strconv.FormatInt(c.Event, 10)
+			}
 			if c.Scope == ScopeKanaal {
 				n.ConvTitle, n.Page = "het kanaal", PostPage(c.ws, c.ID)
 			}
@@ -488,6 +502,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 			if n.Count == 0 {
 				continue
 			}
+		}
+		if n.Conv != 0 && n.Message != 0 && stored[n.ID] == "" && (n.Kind == "mention" || n.Kind == "reply" || n.Kind == "comment") {
+			n.Song, n.Remark = s.remarkSpot(ctx, m, n.Conv, n.Message)
 		}
 		if n.Kind == "comment" {
 			r, err := s.Recording(ctx, m.Workspace.ID, n.Recording)
@@ -664,4 +681,53 @@ func (s *Store) gigInvallers(ctx context.Context, ws, event int64) []int64 {
 		}
 	}
 	return out
+}
+
+// takeAudienceSQL: members of band ?1 who may hear recording ?2 (r), its
+// uploader not: lid and invaller (aanhang have Nieuw om te horen).
+var takeAudienceSQL = `SELECT m.id FROM members m, recordings r WHERE r.id = ?2 AND r.workspace_id = ?1 AND m.workspace_id = ?1
+	AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') AND m.id IS NOT r.uploaded_by AND ` + visibleSQL("m.id")
+
+// noticeTakes: take id can be heard by the band now (published, shared, or
+// shared again). New takes (W31, A1 3D): one bell notice per member and
+// night, moved to the newest take while unread; never pushed or mailed
+// (alertOf has no case for it: the passive member gets no extra channel).
+// The bell counts the night's takes they have not heard yet.
+func noticeTakes(ctx context.Context, tx *sql.Tx, ws, id int64) error {
+	var night, day string
+	var by, event sql.NullInt64
+	err := tx.QueryRowContext(ctx, `SELECT `+NightSQL+`, r.day, r.uploaded_by, r.event_id FROM recordings r
+		WHERE r.workspace_id = ? AND r.id = ? AND r.visibility = 'band' AND r.parent_id IS NULL AND r.state != 'uploading' AND r.source_rev > 0`, ws, id).Scan(&night, &day, &by, &event)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	at := nowMS()
+	if _, err := tx.ExecContext(ctx, `UPDATE notices SET recording_id = ?2, by_member = ?3, event_id = ?4, day = ?5, created_at = ?6
+		WHERE kind = 'take' AND what = ?7 AND read_at IS NULL AND member_id IN (`+takeAudienceSQL+`)`, ws, id, by, event, day, at, night); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO notices(member_id, kind, by_member, recording_id, event_id, day, what, created_at)
+		SELECT a.id, 'take', ?3, ?2, ?4, ?5, ?7, ?6 FROM (`+takeAudienceSQL+`) a
+		WHERE NOT EXISTS (SELECT 1 FROM notices n WHERE n.member_id = a.id AND n.kind = 'take' AND n.what = ?7 AND n.read_at IS NULL)`, ws, id, by, event, day, at, night)
+	return err
+}
+
+// takeNotice fills a take notice for the bell (false: drop it): its newest
+// take while m may hear it, and how many takes of its night m has not heard.
+func (s *Store) takeNotice(ctx context.Context, m Member, n *Notice) bool {
+	r, err := s.Recording(ctx, m.Workspace.ID, n.Recording)
+	if err != nil || r.SourceRev == 0 {
+		return false
+	}
+	if ok, err := s.CanSee(ctx, m.Workspace.ID, r, m.ID); err != nil || !ok {
+		return false
+	}
+	n.Night, n.What, n.RecName = n.What, "", r.Name
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM recordings r WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND r.state != 'uploading' AND r.source_rev > 0
+		AND `+NightSQL+` = ?3 AND `+visibleSQL("?2")+` AND NOT EXISTS (SELECT 1 FROM recording_seen v WHERE v.recording_id = r.id AND v.member_id = ?2)`,
+		m.Workspace.ID, m.ID, n.Night).Scan(&n.Count)
+	return true
 }

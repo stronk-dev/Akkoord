@@ -380,8 +380,10 @@ func TestTakeFollowers(t *testing.T) {
 
 // A1 2C: a comment on a take reaches its followers in the bell, and by push
 // and mail under their Berichten choice (talk), all three at the same place:
-// the take at that comment. Never the comment's words outside the bell; never
-// someone who does not follow the take, nor one who cannot see it.
+// the song at that remark, the take ready in the dock (G25 B10, J6), or the
+// take at that comment when the take has no song. Never the comment's words
+// outside the bell; never someone who does not follow the take, nor one who
+// cannot see it.
 func TestTakeCommentPathPushMail(t *testing.T) {
 	f := newTakeFixture(t)
 	a, b, c := f.a, f.b, f.c
@@ -395,7 +397,7 @@ func TestTakeCommentPathPushMail(t *testing.T) {
 		t.Fatalf("uploader's notices %+v", ns)
 	}
 	n := ns[0]
-	want := "/opnames/" + itoa(take) + "?t=0.3#m" + itoa(n.Message)
+	want := "/liedjes/" + itoa(f.song) + "?opmerking=" + itoa(n.Message)
 	if n.Message == 0 || n.Path != want {
 		t.Fatalf("bell path %q, want %q", n.Path, want)
 	}
@@ -416,5 +418,14 @@ func TestTakeCommentPathPushMail(t *testing.T) {
 	// Cor follows nothing: no notice, so no push and no mail.
 	if ns := notices(t, c, "comment"); len(ns) != 0 {
 		t.Fatalf("non-follower told %+v", ns)
+	}
+	// A take without a song: the take at that comment.
+	f.st.DB.Exec(`UPDATE recordings SET chapters_json = json_set(chapters_json, '$[0].song', 0), song_id = NULL WHERE id = ?`, take)
+	if code := b.do("POST", "/api/recordings/"+itoa(take)+"/comments", map[string]any{"at": 0.5, "body": "en hier"}, nil); code != 201 {
+		t.Fatalf("comment = %d", code)
+	}
+	ns = notices(t, a, "comment")
+	if len(ns) != 2 || ns[0].Path != "/opnames/"+itoa(take)+"?t=0.5#m"+itoa(ns[0].Message) {
+		t.Fatalf("take without a song: %+v", ns)
 	}
 }

@@ -14,6 +14,10 @@
 // What changed (S87): the room link ticks what the band needs from the room;
 // a set change tells Vera, the invaller on the gig, in her bell, and her
 // page and the room's say "Gewijzigd op {dag}: set, tijden" on top.
+// A rehearsal briefing (W33, R4 Henk who reads paper, R5 a dep): on a
+// confirmed rehearsal's page Briefing sits on the line-up row too, without a
+// fee; the page says Repetitie, when it begins, where and the set as scat;
+// the crew and room link stays a gig's.
 // usage: node test/e2e/brief.mjs <baseURL> <invite> <db> (screenshots: E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkOrganiserSet } from './organiser-set.mjs';
@@ -321,5 +325,33 @@ try {
   await O.send('Page.navigate', { url: url2 }); await sleep(800);
   const cPage = await O.ev(`return document.querySelector('.changed')?.textContent||''`);
   check(/: tijden$/.test(cPage), 'a link without the set says only that the times changed', cPage);
+
+  // ---------- W33: the personal briefing for a rehearsal ----------
+  const RDAY = ymd(new Date(Date.now() + 6 * 864e5));
+  const reh = (await A.ev(req('POST', '/api/planner/events', { day: RDAY, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenruimte Noord', note: 'geheimpje van de band', setlist: set.id }))).j;
+  check((await A.ev(req('PUT', `/api/planner/events/${reh.id}/lineup`, { slots: [{ role: 'zang', member: annaId }, { role: 'bas', member: veraId }] }))).status === 200, 'Vera plays bass at the rehearsal');
+  check((await A.ev(req('POST', `/api/planner/events/${reh.id}/briefs`, { contact: true }))).status === 409, 'a rehearsal has no crew or room link');
+  await A.size(390, 844);
+  await A.go(`/afspraak/${reh.id}?fase=voor`);
+  const rb = `.plslot [data-a=brief][data-member="${veraId}"]`;
+  check(await A.until(`return !!document.querySelector('${rb}')`, 8000), "the rehearsal's line-up row offers Briefing", await A.ev(`return document.querySelector('.plslots')?.innerText`));
+  await A.ev(`window.__shared=null;Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.__shared=d}})`);
+  await A.ev(`document.querySelector('${rb}').scrollIntoView({block:'center'})`);
+  await A.click(rb);
+  check(await A.until(`return !!document.querySelector('#pbDlg[open] [data-b=share]')`), 'the briefing sheet opens on a rehearsal');
+  check(await A.ev(`return !document.querySelector('#pbDlg #pbFee,#pbDlg #pbFeeFixed')`), 'a rehearsal briefing asks no fee', await A.text('#pbDlg'));
+  check(await A.ev(`const d=document.querySelector('#pbDlg');return d.scrollWidth<=d.clientWidth+1&&document.querySelector('#pbDlg [data-b=share]').offsetHeight>=44`), '390: the rehearsal sheet fits');
+  if (SHOTS) await A.shot(SHOTS + '/w33-brief-reh-sheet-390.png');
+  await A.click('#pbDlg [data-b=share]');
+  const rehUrl = await A.until(`return window.__shared?.url`);
+  check(/\/optreden\//.test(rehUrl || '') && /Vera/.test((await A.ev(`return window.__shared?.text`)) || ''), "Vera's rehearsal briefing went out", rehUrl);
+  await A.ev(`document.getElementById('pbDlg').close()`);
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url: rehUrl }); await sleep(800);
+  const rv = await O.ev(`return {t:document.body.innerText,fits:document.documentElement.scrollWidth<=390,yes:!!document.querySelector('#meedoen button[value=ja]')}`);
+  check(/Repetitie · Gigband/.test(rv.t) && /Oefenruimte Noord/.test(rv.t) && /Begint/.test(rv.t) && /19:30/.test(rv.t) && /Havenlicht/.test(rv.t) && /bas/i.test(rv.t), 'Vera reads Repetitie, when it begins, where, her part and the set', rv.t);
+  check(!/Optreden ·|Gage|geheimpje|vlinderkoorts|stille straat|Winterset|Anna/.test(rv.t) && rv.fits && rv.yes, 'no fee, lyrics, notes or names; Ik speel mee; fits a phone', rv);
+  if (SHOTS) { for (const theme of ['light', 'dark']) { await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await O.size(390, 844); await sleep(200); await O.shot(`${SHOTS}/w33-brief-reh-page-390-${theme}.png`); await O.size(1440, 900); await sleep(200); await O.shot(`${SHOTS}/w33-brief-reh-page-1440-${theme}.png`) } }
+  await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   finish();
 } catch (e) { finish(e) }

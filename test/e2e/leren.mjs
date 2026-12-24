@@ -68,11 +68,13 @@ try {
 
   // ---- the song page: whose list, lids only ----
   await A.go(`/liedjes/${songs[1]}`);
-  check(await A.until(`const b=document.getElementById('sLearnOf');return b&&!b.hidden&&b.textContent.includes('Vera')`), 'lid: the song page says Leerlijst: Vera');
+  check(await A.until(`const b=document.getElementById('sLearnOf');return b&&b.checkVisibility()&&b.textContent.includes('Vera')`), 'lid: the song page shows Leerlijst: Vera (W30: visible in the study row)');
   await V.go(`/liedjes/${songs[1]}`);
   await V.until(`return !!document.getElementById('sTitle')?.textContent`);
   await sleep(400);
-  check(await V.ev(`return document.getElementById('sLearnOf').hidden`), 'invaller: no Op leerlijst van… on the song page');
+  check(await V.ev(`return !document.getElementById('sLearnOf').checkVisibility()`), 'invaller: no Op leerlijst van… on the song page');
+  // W30: the invaller studies from the same row (Bronnen, Werklijst), without the lid's chip.
+  check(await V.ev(`return ['sRecBtn','sPractice'].every(id=>document.getElementById(id)?.checkVisibility())`), 'invaller: Bronnen and Werklijst are on the song page');
   check((await call(V, 'GET', '/api/leerlijsten/liedjes')).status === 403, 'invaller: whose list a song is on is for lids');
 
   // ---- Vera at 390: the bell (tap 1), the notice (tap 2) opens Oefenen with tick boxes ----

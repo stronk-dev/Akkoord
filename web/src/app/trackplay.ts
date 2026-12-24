@@ -54,7 +54,7 @@ export function trackSources(ts: Track[]): TrackSource[] {
       const label = KIND_NAME[k] + (of.length > 1 && t.name ? ': ' + t.name : '');
       out.push({ id: 't' + t.id, label, kind: k, tracks: [t] });
       if (k === 'original' && t.parts_ready && app.me && full()) {
-        out.push({ id: `t${t.id}-parts`, label: label + ' · sporen', kind: 'parts', tracks: [t] });
+        out.push({ id: `t${t.id}-parts`, label: label + ' · ' + uiText('music.stems').toLowerCase(), kind: 'parts', tracks: [t] });
         out.push({ id: `t${t.id}-no-vocals`, label: label + ` ${uiText('uiOpnames.zonderZang')}`, kind: 'no-vocals', tracks: [t] });
       }
     }
@@ -64,7 +64,7 @@ export function trackSources(ts: Track[]): TrackSource[] {
   for (const [g, list] of groups) {
     // A stable mixer order: by label, so "Bas" is always in the same place.
     list.sort((a, b) => (a.stem_label || a.name).localeCompare(b.stem_label || b.name, 'nl'));
-    out.push({ id: 'g' + g, label: `Sporen (${list.length})` + (groups.size > 1 ? ': ' + g : ''), kind: 'stems', tracks: list });
+    out.push({ id: 'g' + g, label: `${uiText('music.stems')} (${list.length})` + (groups.size > 1 ? ': ' + g : ''), kind: 'stems', tracks: list });
   }
   const home = ts.filter(t => t.kind === 'home');
   for (const t of home) out.push({ id: 't' + t.id, label: KIND_NAME.home + (t.name ? ': ' + t.name : ''), kind: 'home', tracks: [t] });

@@ -9,6 +9,7 @@ import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HI
 import { pairCode, grouped } from './login.ts';
 import { refusedText } from './badges.ts';
 import { verb } from './touch.ts';
+import { onLive } from './live.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number; asked?: number; tier?: Tier }
 /** A raise to invaller or lid waiting for a second lid (store/tiers.go). */
@@ -304,6 +305,8 @@ export function initAccess(onMembers: () => void) {
     if (app.me) refreshAccess();
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAccess() });
+  // A bandmate decided a request or withdrew a link (links.go requestsChanged): the lists follow now, not at the next poll.
+  onLive(e => { if (e.type === 'changed' && e.topic === 'requests') refreshAccess() });
   setInterval(() => {
     if (document.hidden || !app.me) return;
     refreshAccess();

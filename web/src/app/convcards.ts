@@ -5,9 +5,10 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // on the server (cards.go): never lyrics, nothing the viewer may not see.
 
 import { t as tr } from './i18n.ts';
-import { esc, api, toast, bp } from './core.ts';
+import { esc, api, toast, bp, nav } from './core.ts';
 import { icon } from './icons.ts';
 import { eventPath } from './destinations.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { clock } from './convtext.ts';
 import { loadRec, seek, play, setUntil, playQueue, type PRec } from './recplayer.ts';
 import { showScat } from './scat.ts';
@@ -24,6 +25,7 @@ export interface Card {
   subtitle?: string; ctx?: TakeCtx; song_meta?: SongFacts; // a recording: its subtitle, context pills (band cards only) and its song's key facts
   promo?: boolean; region?: string; cancelled?: boolean; // a plein: the band's promo (one a week); a gig card there shows the region, never the place, and says when it is off
   contact?: string; period?: string; body?: string; at?: number; until?: number; may_delete?: boolean; // vraag: a visitor's question from the public band page
+  answer_at?: number; event?: number; // vraag (W34): the band's answer on the asker's status page (in `answer`), the gig made of it (with `day`)
 }
 
 export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen', sessie: 'wave', vraag: 'chat' };
@@ -90,6 +92,7 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
       const ct = c.contact ?? '', mail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ct), tel = ct.replace(/[^\d+]/g, '');
       const href = mail ? `mailto:${ct}` : tel.length >= 6 ? `tel:${tel}` : '';
       more = `<span class="cvcf">${href ? `<a href="${esc(href)}" data-vraag-contact>${esc(ct)}</a>` : esc(ct)}</span>${c.body ? `<span class="cvq" style="display:block;white-space:pre-line;margin:4px 0">${esc(c.body)}</span>` : ''}
+        ${vraagMore(c)}
         <span class="small">${uiText('uiOverleg.bewaardTot')} ${esc(c.until ? shortDay(new Date(c.until).toISOString().slice(0, 10)) : '')}${uiText('uiOverleg.alleenJullieBandZietDit')}${c.may_delete ? ` <button type="button" class="lnk" data-vraag-del="${c.id}">${uiText('uiOverleg.nuWeghalen')}</button>` : ''}</span>`;
       break;
     }
@@ -100,6 +103,25 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
   }
   return `<div class="cvcard k-${c.kind}${c.cancelled ? ' off' : ''}">${side}<div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind]}${from}</span>${title}
     ${facts.length ? `<span class="cvcf">${facts.join('<i aria-hidden="true"> · </i>')}</span>` : ''}${more}</div></div>`;
+}
+
+/** A visitor's question, W34: the band's answer (shown on the asker's status
+ *  page) and its gig. A lid answers (Antwoorden) and makes the gig (Maak er
+ *  een optreden van: a voorstel on the day they pick); an invaller reads. */
+function vraagMore(c: Card): string {
+  const lid = !!c.may_delete, id = c.id ?? 0;
+  const answer = c.answer ? `<span class="cvqa" data-vraag-answer><b>${uiText('vraag.answered')}</b> <span style="white-space:pre-line">${esc(c.answer)}</span></span>` : '';
+  const gig = c.event ? `<a class="btn sm" data-vraag-gigopen href="${esc(afspraakPath(c.event))}">${icon('calendar')} ${uiText('vraag.gigOpen')}${c.day ? ` · ${esc(shortDay(c.day))}` : ''}</a>` : '';
+  if (!lid) return `${answer}${gig ? `<div class="row cvqrow">${gig}</div>` : ''}`;
+  const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  return `${answer}<div class="row cvqrow">
+      <button type="button" class="sm" data-vraag-reply="${id}" aria-expanded="false">${icon('chat')} ${uiText(c.answer ? 'vraag.answerChange' : 'vraag.answer')}</button>
+      ${gig || `<button type="button" class="sm" data-vraag-gig="${id}" aria-expanded="false">${icon('calendar')} ${uiText('vraag.gig')}</button>`}</div>
+    <form class="cvqform" data-vraag-replyform="${id}" hidden><label>${uiText('vraag.answerLabel')}<textarea name="answer" maxlength="1000" rows="3">${esc(c.answer ?? '')}</textarea></label>
+      <div class="row"><button class="pri sm">${icon('send')} ${uiText('vraag.answerSend')}</button></div></form>
+    <form class="cvqform" data-vraag-gigform="${id}" hidden><div class="row"><label>${uiText('vraag.gigDay')}<input type="date" name="day" min="${tomorrow}" required></label>
+      <label>${uiText('vraag.gigStart')}<input type="time" name="start"></label></div>
+      <div class="row"><button class="pri sm">${icon('calendar')} ${uiText('vraag.gigMake')}</button></div></form>`;
 }
 
 /** Play a recording card in the shared player: a band recording through its
@@ -134,6 +156,44 @@ export async function viewCard(c: Card) {
   if (r.j.kind === 'scat') { showScat(r.j, () => document.getElementById('scatView')?.remove()); return }
   toast(`${r.j.title || uiText('agenda.setlist')}: ${(r.j.songs ?? []).map((s: any) => s.title).join(', ') || 'leeg'}`, 9000);
 }
+
+// Antwoorden and Maak er een optreden van on a visitor's question (a lid, W34).
+document.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-vraag-reply],[data-vraag-gig]');
+  if (!b) return;
+  const card = b.closest('.cvcard')!, reply = b.dataset.vraagReply;
+  const f = card.querySelector<HTMLFormElement>(reply ? `[data-vraag-replyform="${reply}"]` : `[data-vraag-gigform="${b.dataset.vraagGig}"]`);
+  if (!f) return;
+  f.hidden = !f.hidden;
+  b.setAttribute('aria-expanded', String(!f.hidden));
+  if (!f.hidden) f.querySelector<HTMLElement>('textarea,input')?.focus();
+});
+document.addEventListener('submit', async e => {
+  const f = (e.target as HTMLElement).closest<HTMLFormElement>('[data-vraag-replyform],[data-vraag-gigform]');
+  if (!f) return;
+  e.preventDefault();
+  const btn = f.querySelector<HTMLButtonElement>('button')!, fd = new FormData(f), answer = f.dataset.vraagReplyform;
+  btn.disabled = true;
+  const r = answer
+    ? await api<{ answer?: string; event?: number; event_day?: string }>('POST', `/api/band/vragen/${answer}/antwoord`, { answer: String(fd.get('answer') ?? '') }, true)
+    : await api<{ id: number; day: string }>('POST', `/api/band/vragen/${f.dataset.vraagGigform}/optreden`, { day: String(fd.get('day') ?? ''), start: String(fd.get('start') ?? '') }, true);
+  btn.disabled = false;
+  if (!r.ok) { toast(uiText('vraag.failed'), 4000, 'shake'); return }
+  const card = f.closest('.cvcard')!;
+  if (answer) {
+    const q = r.j as { answer?: string; event?: number; event_day?: string };
+    const c: Card = { kind: 'vraag', id: +answer, may_delete: true, answer: q.answer, event: q.event, day: q.event_day };
+    card.querySelectorAll('[data-vraag-answer],.cvqrow,.cvqform').forEach(x => x.remove());
+    card.querySelector('.cvq')?.insertAdjacentHTML('afterend', vraagMore(c));
+    if (!card.querySelector('.cvq')) card.querySelector('.cvcf')?.insertAdjacentHTML('afterend', vraagMore(c));
+    toast(uiText('uiShell.opgeslagen'), 2500);
+    return;
+  }
+  const ev = r.j as { id: number; day: string };
+  const name = card.querySelector('.cvctitle')?.textContent ?? '';
+  toast(uiText('vraag.gigMade', { name }), 7000, 'nod');
+  nav(afspraakPath(ev.id));
+});
 
 // "Nu weghalen" on a visitor's question (a lid): removed for the whole band; the card says it is gone.
 document.addEventListener('click', async e => {

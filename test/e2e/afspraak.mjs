@@ -121,6 +121,14 @@ try {
     await A.until(`return !!document.querySelector('#vAfspraak [data-fase=dag]')`);
     await A.click('#vAfspraak [data-fase=dag]');
     check(await A.until(`return location.search==='?fase=dag'&&!!document.querySelector('#vAfspraak [data-b=agenda] #vReh')&&!!document.querySelector('#vAfspraak [data-b=opnemen] a[href*="microfoon=1"]')`), `De dag: the agenda (Nu bezig) and Opnemen (${w})`);
+    // W33: the rehearsal's set on the day, as a gig has it in its Draaiboek: the songs, Openen and Oefenen.
+    check(await A.until(`const s=document.querySelector('#vAfspraak [data-b=set]');return !!s&&/Zomerregen/.test(s.textContent)&&!!s.querySelector('a[href*="/setlijsten/${set}"]')&&!!s.querySelector('a[href*="voor=setlist:${set}"]')`, 8000),
+      `De dag of a rehearsal: the set block with its songs (${w})`, await A.ev(`return [...document.querySelectorAll('#vAfspraak [data-b]')].map(b=>b.dataset.b)`));
+    check(await A.ev(`const s=document.querySelector('#vAfspraak [data-b=set]').getBoundingClientRect(),v=document.getElementById('vAfspraak');return s.width>0&&s.right<=innerWidth+1&&v.scrollWidth<=v.clientWidth+1`), `De dag: the set block fits (${w})`);
+    if (process.env.E2E_SHOTS) { await A.ev(`document.querySelector('#vAfspraak [data-b=set]').scrollIntoView({block:'center'})`); await shots(A, `w33-reh-dag-set-${w}`) }
+    // integ-90 on W33: at a desk the side column asks Kom je? before the set; the phone keeps the set under the agenda.
+    check(await A.until(`const k=document.querySelector('#vAfspraak [data-b=kom]'),s=document.querySelector('#vAfspraak [data-b=set]');if(!k||!s||!k.offsetHeight)return false;const desk=innerWidth>900,above=k.getBoundingClientRect().top<s.getBoundingClientRect().top;return desk?above&&k.parentElement===s.parentElement&&k.parentElement.classList.contains('afside'):!above`, 8000),
+      `De dag of a rehearsal: Kom je? ${w > 900 ? 'above' : 'below'} the set (${w})`, await A.ev(`return [...document.querySelectorAll('#vAfspraak .afb')].filter(x=>x.offsetHeight).map(x=>x.dataset.b+':'+Math.round(x.getBoundingClientRect().top)).join()`));
     await A.click('#vAfspraak [data-fase=erna]');
     check(await A.until(`return !!document.querySelector('#vAfspraak [data-b=takes] .aftakes h3')&&!!document.querySelector('#vAfspraak [data-b=afronden] #rnCheck')&&!document.querySelector('#vAfspraak [data-b=kom]')`), `Erna: takes and Afronden, no Kom je? (${w})`);
     // The evening's thread.
@@ -235,7 +243,7 @@ try {
     const row = id => `#agList [data-gig="${id}"]`;
     check(await A.until(`return !!document.querySelector('${row(prop.id)} .agconf[data-confirm="${prop.id}"]')&&!!document.querySelector('${row(opt.id)} .agconf[data-confirm="${opt.id}"]')`), `Komend: Bevestigen on each open date, outside any menu (${w})`);
     check(await A.ev(`const b=document.querySelector('${row(prop.id)} .agconf'),r=b.getBoundingClientRect();return r.width>0&&r.height>=40&&r.right<=innerWidth+1&&!b.closest('.pop')`), `Komend: the button is a real target (${w})`);
-    check(await A.ev(`const r=document.querySelector('${row(gig.id)}');return r?.querySelector('.agload')?.textContent.includes('Laden 17:30 · Brugstraat 4') && r.querySelector('.agset')?.textContent.includes('van 1 klaar') && r.querySelector('.agline')?.textContent.includes('Mist') && !!document.querySelector('#agList .agperiod')`), `gig row: load-in, address, set progress and line-up at ${w}`);
+    check(await A.ev(`const r=document.querySelector('${row(gig.id)}');return r?.querySelector('.agload')?.textContent.includes('Laden 17:30 · Brugstraat 4') && r.querySelector('.agset')?.textContent.includes('van 1 klaar') && r.querySelector('a.agmiss')?.textContent.includes('Mist') && !r.querySelector('.agline')?.textContent.includes('Mist') && !!document.querySelector('#agList .agperiod')`), `gig row: load-in, address, set progress and line-up at ${w}`);
     check(await A.ev(`const s=document.querySelector('#vAgenda ol.deMaat'), n=s?.querySelector('[data-note="${gig.id}"]');
       const weeks=[...(s?.children||[])].filter(x=>x.offsetWidth);
       return weeks.length===${w===390?8:16} && (${w}>390 || s.scrollWidth>s.clientWidth)
@@ -384,6 +392,42 @@ try {
   check(await A.until(`const e=await (await fetch('/api/planner/events/${w22b.id}')).json();return e.setlist>0&&e.setlist!==${set}`), 'W22: the new set is linked to the date');
   await A.ev(`history.back()`);
   check(await A.until(`return location.pathname.endsWith('/afspraak/${w22b.id}')`), 'W22: back from the set returns to the date');
+
+  // ----- W23 (A1 2B, F7): Komend's gaps are taps to the fix, for whoever may change the date -----
+  // R1 scanning Komend: *Nog geen setlijst* opens the gig page's Setlijst kiezen in place; *Mist: bas* opens the
+  // gig page with Kom je? on top (Herinner for who has not answered, Invaller zoeken on a part whose player cannot).
+  const w23 = (await api(A, 'POST', '/api/planner/events', { day: day(40), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Zaal Oost' })).j;
+  const row23 = `#agList [data-gig="${w23.id}"]`;
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    await A.go('/agenda');
+    await A.until(`return !!document.querySelector('${row23}')`);
+    await A.ev(`document.querySelector('${row23}').scrollIntoView({block:'center'})`);
+    check(await A.until(`const r=document.querySelector('${row23}'),b=r?.querySelector('button.agnoset[data-pickset]'),m=r?.querySelector('a.agmiss');if(!b||!m)return false;const x=b.getBoundingClientRect(),y=m.getBoundingClientRect();
+      return /Nog geen setlijst/.test(b.textContent)&&/^Mist: bas/.test(m.textContent.trim())&&x.height>=44&&y.height>=44&&x.right<=innerWidth+1&&y.right<=innerWidth+1&&!r.querySelector('a.agwhen').textContent.includes('Mist:')&&document.documentElement.scrollWidth<=innerWidth+1`),
+      `W23 ${w}: Komend's Nog geen setlijst and Mist: bas are 44 px taps outside the row's link`);
+    await shots(A, `w23-komend-${w}`);
+  }
+  check(await A.ev(`return document.querySelector('${row23} a.agmiss').getAttribute('href')==='/afspraak/${w23.id}?mist='`), 'W23: a part that waits for an answer opens the gig with no part to search for');
+  // Nog geen setlijst: the set sheet in place; the row then shows the set.
+  await A.go('/agenda');
+  await A.until(`return !!document.querySelector('${row23} [data-pickset]')`);
+  await A.ev(`document.querySelector('${row23}').scrollIntoView({block:'center'})`);
+  await A.click(`${row23} [data-pickset]`);
+  check(await A.until(`return !!document.querySelector('dialog.choose [data-choice="${set}"]')`), 'W23: Nog geen setlijst opens Setlijst kiezen');
+  await A.click(`dialog.choose [data-choice="${set}"]`);
+  check(await A.until(`return !!document.querySelector('${row23} a.agset')&&!document.querySelector('${row23} [data-pickset]')&&(await (await fetch('/api/planner/events/${w23.id}')).json()).setlist===${set}`), 'W23: the set is linked from Komend and the row shows it');
+  check(await A.until(`const e=await (await fetch('/api/planner/events/${w23.id}')).json();return e.place==='Zaal Oost'&&e.start==='21:00'`), 'W23: linking keeps the date as it was');
+  // Mist: bas, once the bass player cannot: the gig page with Kom je? on top and Invaller zoeken on bas.
+  await api(B, 'PUT', '/api/planner/availability', { day: w23.day, part: 'avond', answer: 'niet' });
+  await A.go('/agenda');
+  await A.until(`return document.querySelector('${row23} a.agmiss')?.getAttribute('href')==='/afspraak/${w23.id}?mist=bas'`);
+  await A.ev(`document.querySelector('${row23}').scrollIntoView({block:'center'})`);
+  await A.click(`${row23} a.agmiss`);
+  check(await A.until(`const k=document.querySelector('#vAfspraak [data-b=kom]');return location.pathname.endsWith('/afspraak/${w23.id}')&&!!k&&(k.style.order||k.style.getPropertyValue('--o'))==='0'&&!!k.querySelector('.plslot')`), 'W23: Mist: bas opens the gig with Kom je? on top');
+  await sleep(400);
+  check(await A.ev(`const r=document.querySelector('#vAfspraak [data-b=kom]').getBoundingClientRect();return r.top<innerHeight&&r.bottom>0`), 'W23: and Kom je? is in view');
+  await shots(A, 'w23-mist-1440');
 
   // A missing appointment says so.
   await A.go('/afspraak/999999');

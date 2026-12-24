@@ -56,7 +56,7 @@ type libDoc struct {
 		}
 	}
 	Hits map[string]struct {
-		Hit string
+		Hit *struct{ K string }
 		T   *float64
 	}
 }
@@ -230,7 +230,7 @@ func TestLibrary(t *testing.T) {
 		t.Fatalf("kept filter %+v", d)
 	}
 	// Search: the global search's matcher (a marker of the take), with where it matched.
-	if d, _ := lib(t, b, "q="+url.QueryEscape("solo")); d.Total != 1 || d.Rows[0].ID != t1 || d.Hits[itoa(t1)].T == nil {
+	if d, _ := lib(t, b, "q="+url.QueryEscape("solo")); d.Total != 1 || d.Rows[0].ID != t1 || d.Hits[itoa(t1)].T == nil || d.Hits[itoa(t1)].Hit == nil || d.Hits[itoa(t1)].Hit.K != "search.marker" {
 		t.Fatalf("search %+v", d)
 	}
 	if d, _ := lib(t, b, "q=x"); d.Count != 32 {

@@ -1,6 +1,8 @@
 import { t, uiAttribute } from './i18n.ts';
-import { api, arm, esc } from './core.ts';
-import { bindDraft, dropDraft, sceneOwner } from './drafts.ts';
+import { api, esc } from './core.ts';
+import { sceneOwner } from './drafts.ts';
+import { bindComposer, sent } from './composer.ts';
+import { deleteLater, deleting } from './undo.ts';
 import { icon } from './icons.ts';
 import { previewFrom } from './preview.ts';
 import { clock } from './recplayer.ts';
@@ -79,7 +81,9 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
   const cancel=form.querySelector<HTMLButtonElement>('[data-unreply]')!;
   const writing=form.querySelector('[data-writing]')!;
   // A half reaction stays on this device under the signed-in account (W54); signed out there is none.
-  bindDraft(text, 'release', x.id, sceneOwner());
+  const draft = { kind: 'release' as const, id: x.id, who: sceneOwner() };
+  bindComposer(text, { draft }); // no mentions: the listeners are not people the band tells
+  const linePath = (l: Line) => path + '/' + l.id;
   function select(ms?: number, reply?: Line) {
     parent=reply; at=ms;
     writing.textContent=(reply ? t('uiOpnames.antwoordOp')+' '+reply.name : t('discussion.write'))+(ms===undefined?'':' · '+stamp(ms));
@@ -110,7 +114,7 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
   if (pins) new ResizeObserver(placePins).observe(pins);
   function render() {
     const byId = new Map(lines.map(l => [l.id,l]));
-    list.innerHTML = lines.map(l => {
+    list.innerHTML = lines.filter(l => !deleting(linePath(l))).map(l => {
       const parent = l.parent && byId.get(l.parent);
       const time = l.at===undefined ? '' : `<button class="sm" data-jump="${l.at}" aria-label="${uiAttribute('uiOpnames.beluisterVanaf')} ${stamp(l.at)}">${icon('play')} ${stamp(l.at)}</button>`;
       return `<article ${l.post?'data-post-line':'data-line'}="${l.id}" tabindex="-1">
@@ -126,7 +130,7 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
         </div></article>`;
     }).join('');
     if (!pins) return;
-    marks = [...new Set(lines.flatMap(l => !l.hidden&&l.at!==undefined?[l.at]:[]))].sort((a,b)=>a-b);
+    marks = [...new Set(lines.flatMap(l => !l.hidden&&l.at!==undefined&&!deleting(linePath(l))?[l.at]:[]))].sort((a,b)=>a-b);
     pins.hidden = !marks.length;
     placePins();
     const ticks = timeline!.querySelector('.relScrub')!;
@@ -168,7 +172,7 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
       error.textContent = r.j?.lyrics ? t('uiOpnames.geenSongtekstInReacties') : r.status === 403 ? t('uiOpnames.jeKuntDezeReactieNu') : t('uiOpnames.plaatsenLukteNietControleerOf');
       return;
     }
-    text.value = ''; dropDraft('release', x.id, sceneOwner()); select();
+    sent(text, draft); select();
     await load();
     list.querySelector<HTMLElement>(`[${post?'data-post-line':'data-line'}="${r.j.id}"]`)?.focus();
   };
@@ -180,9 +184,8 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
     if (!l) return;
     if (b.hasAttribute('data-jump')&&l.at!==undefined) { show(l.at); previewFrom(root, l.at / 1000) }
     if (b.matches('[data-answer],[data-answer-post]')) { select(l.at,l); focus() }
-    if (b.hasAttribute('data-remove-comment')) arm(b, t('uiOpnames.zekerVerwijderen'), async () => {
-      if ((await api('DELETE',path + '/' + l.id)).ok) await load();
-    });
+    // At once, with a moment to take it back (W37).
+    if (b.hasAttribute('data-remove-comment')) deleteLater({ path: linePath(l), label: t('undo.responseDeleted'), hide: render, restore: render, done: ok => { if (ok) void load() } });
     if (b.hasAttribute('data-hide-comment') && (await api('PUT',path + '/' + l.id, { hide: !l.hidden })).ok) await load();
     if (b.hasAttribute('data-report-line')) {
       const earlier = lines.slice(0,lines.indexOf(l)).filter(x => !x.hidden&&!x.post).slice(-3).map(x => ({ id:x.id, who:x.name, text:x.body }));

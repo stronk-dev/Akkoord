@@ -82,7 +82,7 @@ export async function showInvites(el: HTMLElement) {
       <span class="small">${uiText('uiBand.eenKeerTeGebruiken14')}</span>
       <div class="row">${'share' in navigator ? `<button class="pri" data-iv="share">${icon('share')} ${uiText('setlist.share')}</button>` : ''}<button data-iv="copy"${'share' in navigator ? '' : ' class="pri"'}>${icon('copy')} ${uiText('gigsub.copy')}</button></div></div>` : ''}
     <div class="accountBox"><b>${uiText('uiBand.jeOpenUitnodigingen')}</b>
-      <span class="ivslots" aria-label="${used} ${uiText('uiBand.van')} ${m.quota} in gebruik">${slots} <span class="small">${m.free} ${uiText('uiBand.van')} ${m.quota} vrij</span></span>
+      <span class="ivslots" aria-label="${esc(uiText('invites.slotsUsed', {n: used, total: m.quota}))}">${slots} <span class="small">${esc(uiText('invites.slotsFree', {n: m.free, total: m.quota}))}</span></span>
       ${why ? `<p class="ivnote" data-iv="why">${why}</p>`
         : can ? `<form class="ivnew" id="ivNew"><label class="field" style="flex:1 1 220px"><span>${uiText('uiBand.notitieVoorJezelfOptioneel')}</span><input id="ivNote" maxlength="60" placeholder="${uiAttribute('uiBand.voorFemkeGitaar')}" autocomplete="off"></label>
           <button class="pri">${icon('plus')} ${uiText('uiBand.uitnodigingMaken')}</button></form>`

@@ -298,7 +298,7 @@ function heroBlock(d: Doc) {
       <label class="field"><span>${uiText('uiBand.overDeBand')}</span><textarea id="bBio" name="bio" maxlength="600" rows="4" placeholder="${uiAttribute('uiBand.wieZijnJullieWatSpelen')}">${esc(b.bio)}</textarea></label>
       <div class="field-pair">
         <label class="field"><span>${uiText('firstsub.region')}</span><select name="region">${regionOptions(p.region)}</select></label>
-        <label class="field"><span>${uiText('firstcard.genres')}</span><input name="genres" maxlength="200" value="${esc(p.genres.join(', '))}" placeholder="bv. folk, americana"></label>
+        <label class="field"><span>${uiText('firstcard.genres')}</span><input name="genres" maxlength="200" value="${esc(p.genres.join(', '))}" placeholder="${uiAttribute('prikbord.exGenres')}"></label>
       </div>
       <label class="field"><span>${uiText('uiBand.plaatsAlleenInDeBandgids')}</span><input name="city" maxlength="60" autocomplete="address-level2" value="${esc(d.city)}"></label>
       </div>

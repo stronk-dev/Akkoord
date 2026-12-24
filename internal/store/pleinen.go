@@ -706,13 +706,12 @@ func (s *Store) PromoSince(ctx context.Context, conv, ws, since int64) bool {
 	return ok
 }
 
-// PleinAudience: every member who may read the pleinen (for live pings):
-// lids and invallers, and aanhang whose account is a musician (Musician).
-func (s *Store) PleinAudience(ctx context.Context) []int64 {
-	q := `SELECT id FROM members WHERE removed_at IS NULL AND (tier IN ('lid', 'invaller')
-		OR tier = 'aanhang' AND (account_id IN (SELECT account_id FROM musician_cards WHERE shown = 1)
-			OR account_id IN (SELECT account_id FROM members WHERE removed_at IS NULL AND tier IN ('lid', 'invaller'))))`
-	rows, err := s.DB.QueryContext(ctx, q)
+// MusicianAccounts: every account Musician says yes to (a lid or invaller in
+// any band, or a Muzikantkaart that is on), the people who may read the
+// pleinen whichever band tab they have open, also in no band (the home).
+func (s *Store) MusicianAccounts(ctx context.Context) []int64 {
+	rows, err := s.DB.QueryContext(ctx, `SELECT account_id FROM members WHERE removed_at IS NULL AND tier IN ('lid', 'invaller') AND account_id IS NOT NULL
+		UNION SELECT account_id FROM musician_cards WHERE shown = 1`)
 	if err != nil {
 		return nil
 	}

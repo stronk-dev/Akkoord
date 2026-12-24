@@ -81,6 +81,27 @@ try {
   check(await A.until(`return !!document.getElementById('pkForm')&&!document.getElementById('pkFormWhy')`),'the established member can recruit immediately');
   sql(`UPDATE workspaces SET created_at = created_at - 15*86400`);
 
+  // ---- W40 (A1 4F, F27): a band asks for an evening from the Prikbord's own Plaatsen ----
+  await A.go('/scene/prikbord');
+  await A.until(`return !!document.querySelector('#pkPlace:not([hidden])')&&!!document.getElementById('pkFilters')`);
+  await A.click('#pkPlace');
+  check(await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>/Gezocht voor een avond/.test(x.textContent)&&!x.disabled)`), 'W40: Plaatsen on the Prikbord offers Gezocht voor een avond to a lid', await A.ev(`return [...document.querySelectorAll('.pop [role=menuitem]')].map(x=>x.textContent.trim())`));
+  const w40shots = async (name, before) => {
+    if (!SHOTS) return;
+    for (const dark of [false, true]) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(350); if (before) await before(); await A.shot(`${SHOTS}/w40-${name}-${w}-${dark ? 'dark' : 'light'}.png`) }
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await A.size(1440, 900); await sleep(200);
+  };
+  // The menu closes on a resize: open it again for each shot.
+  await w40shots('plaatsen-menu', async () => { await A.ev(`document.querySelector('.pop')?.remove()`); await A.click('#pkPlace'); await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>/Gezocht voor een avond/.test(x.textContent))`) });
+  if (SHOTS && !(await A.ev(`return !!document.querySelector('.pop [role=menuitem]')`))) { await A.click('#pkPlace'); await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(x=>/Gezocht voor een avond/.test(x.textContent))`) }
+  await A.ev(`[...document.querySelectorAll('.pop [role=menuitem]')].find(x=>/Gezocht voor een avond/.test(x.textContent))?.click()`);
+  check(await A.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/scene/spelen/support/nieuw'&&!!document.querySelector('#pkForm [name=title]')&&!!document.querySelector('#pkSubmit:enabled')&&!document.getElementById('pkFormWhy')`), 'W40: it opens the band\'s Gezocht voor een avond form, ready to place', await path(A));
+  check(await A.ev(`return /avond om in het voorprogramma te spelen/.test(document.getElementById('pkForm').textContent)`), 'W40: the form says a band may look for a support slot, not only offer one', await A.ev(`return document.querySelector('#pkForm p.small')?.textContent`));
+  await w40shots('avond-formulier');
+
   // ---- Anna places a Gezocht: vast bandlid with expectations ----
   await A.go('/scene/prikbord/nieuw?soort=gezocht');
   await A.until(`return !!document.getElementById('pkForm')&&!document.getElementById('pkFormWhy')`);
@@ -369,6 +390,12 @@ try {
   await K.type('#pkReactForm textarea','We spelen een half uur.');
   await K.click('#pkReactForm button');
   check(await K.until(`return document.querySelector('#pkReact')?.textContent.includes('Verstuurd')`), 'band reply sent');
+  // W37 (A1 4C): taking a reaction back can be undone for a moment.
+  await K.click('#pkReact [data-a=unreact]');
+  check(await K.until(`return !!document.querySelector('#toast:not([hidden]) button.undo')`, 4000), 'Terugnemen offers Ongedaan maken', await K.ev(`return document.getElementById('toast')?.textContent`));
+  if (await K.ev(`return !!document.querySelector('#toast:not([hidden]) button.undo')`)) await K.ev(`document.querySelector('#toast:not([hidden]) button.undo').click()`);
+  await sleep(9000);
+  check(await K.until(`return document.querySelector('#pkReact')?.textContent.includes('Verstuurd')`), 'after Ongedaan maken the reaction is still sent');
   await A.go(`/scene/prikbord/${supportId}`);
   check(await A.until(`return document.querySelector('#pkReactions [data-accept]')?.textContent.includes('Ruimte openen') && document.querySelector('#pkReactions').textContent.includes('half uur')`), 'existing link opens the band reply');
   await K.go('/scene/spelen');
@@ -421,5 +448,21 @@ try {
   await A.until(`return !!document.querySelector('#inspB [data-tier-seg="${trial.id}"] [data-tier="lid"]')`);
   await A.ev(`document.querySelector('#inspB [data-tier-seg="${trial.id}"] [data-tier="lid"]').click()`);
   check(await K.until(`const m=await (await fetch('/api/b/wolven/me')).json();return m.id===${trial.id}&&m.tier==='lid'&&m.bands.length===2`),'permanent membership uses the same musician and both bands');
+  // W37 (A1 4C): a half-written post survives a reload of the form.
+  await A.send('Page.bringToFront');
+  await A.go('/scene/prikbord/nieuw?soort=gezocht');
+  await A.until(`return !!document.querySelector('#pkForm [name=text]')`);
+  await A.type('#pkForm [name=text]', 'We zoeken een drummer die van brushes houdt en op zondag kan.');
+  await sleep(300);
+  await A.go('/scene/prikbord/nieuw?soort=gezocht');
+  check(await A.until(`return document.querySelector('#pkForm [name=text]')?.value.includes('brushes')`, 8000), 'form: a half-written post is still there after a reload', await A.ev(`return document.querySelector('#pkForm [name=text]')?.value`));
+  for (const lang of ['en']) {
+    await A.ev(`localStorage.setItem('akkoord.settings',JSON.stringify({...JSON.parse(localStorage.getItem('akkoord.settings')||'{}'),lang:'${lang}'}))`);
+    await A.go('/scene/prikbord/nieuw?soort=ruimte');
+    await A.until(`return document.documentElement.lang==='${lang}'&&!!document.querySelector('#pkForm [name=title]')`, 8000);
+    const ph = await A.ev(`return document.querySelector('#pkForm [name=title]').placeholder`);
+    check(!/^bv\. /.test(ph), `form (${lang}): the title example is not Dutch`, ph);
+    await A.ev(`localStorage.setItem('akkoord.settings',JSON.stringify({...JSON.parse(localStorage.getItem('akkoord.settings')||'{}'),lang:'nl'}))`);
+  }
 } catch (e) { finish(e) }
 finish();

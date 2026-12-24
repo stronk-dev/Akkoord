@@ -503,6 +503,15 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_take_notices.sql") {
+		// New takes of a night in the bell (store/notices.go, noticeTakes).
+		if err := widenChecks(ctx, tx, [][3]string{
+			// After the lesson inbox's 'lesinbox' (migration 0268).
+			{"notices", `'lid', 'lesinbox')`, `'lid', 'lesinbox', 'take')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_roles.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"notices", `'aanvraag', 'mededeling')`, `'aanvraag', 'mededeling', 'roles')`},

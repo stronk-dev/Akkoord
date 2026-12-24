@@ -117,6 +117,19 @@ const s90shots = async (P, name, sel) => {
   await P.send('Emulation.setEmulatedMedia', { features: [] });
   await P.send('Emulation.clearDeviceMetricsOverride');
 };
+// W32 review shots: the aanhang gig row at 390 and 1440, light and dark, only with E2E_SHOTS.
+const w32shots = async (P, name, sel) => {
+  if (!process.env.E2E_SHOTS) return;
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await P.size(w, w === 390 ? 844 : 1000);
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await P.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
+    await new Promise(r => setTimeout(r, 400));
+    await P.shot(`${process.env.E2E_SHOTS}/w32-${name}-${w}-${theme}.png`);
+  }
+  await P.send('Emulation.setEmulatedMedia', { features: [] });
+  await P.size(1280, 860);
+};
 try {
   const A = await page(), B = await page(), G = await page(), V = await page(), W = await page();
   await G.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
@@ -125,7 +138,9 @@ try {
   const song = (await call(A, 'POST', '/api/songs', { body: SONG })).j;
   const sl = (await call(A, 'POST', '/api/setlists', { name: 'Zomertour', items: [{ song: song.id, note: 'vlinderkoorts intro' }] })).j;
   const gig = (await call(A, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'optreden', place: 'Paradiso', note: 'maanlichtdans als toegift', setlist: sl.id,
-    details: { soundcheck: '18:30', address: 'Weteringschans 6' } })).j;
+    details: { soundcheck: '18:30', doors: '20:00', address: 'Weteringschans 6' } })).j;
+  // W32: the band shares the gig with its aanhang (a scene event), so Kom je? is theirs to answer.
+  await call(A, 'PUT', `/api/scene/events/${gig.id}`, { visibility: 'aanhang', kind: 'gig' });
   await call(A, 'POST', '/api/planner/events', { day: day(8), part: 'avond', kind: 'repetitie', place: 'Oefenhok', note: 'zilverspoor oefenen' });
   const chans = (await call(A, 'GET', '/api/convs?kind=channel')).j;
   const alg = chans.find(c => c.title === 'Algemeen'), aan = chans.find(c => c.title === 'Aanhang');
@@ -176,6 +191,31 @@ try {
   check(await G.until(`return document.getElementById('vAgenda').classList.contains('active')&&document.querySelector('#gigsNext .gig')?.textContent.includes('Paradiso')`), 'agenda: the gig');
   check(await G.ev(`const t=document.getElementById('vAgenda').textContent;return t.includes('Nachtvlucht')&&t.includes('Zomertour')&&!t.includes('Oefenhok')`), 'agenda: setlist titles, no rehearsal',
     await G.ev(`return document.getElementById('vAgenda').textContent`));
+  // W32 (A1 3E): the gig whole for aanhang: address, doors, In je agenda and Kom je?; never the soundcheck or the note.
+  {
+    const row = `document.querySelector('#gigsNext [data-gig="${gig.id}"]')`;
+    check(await G.until(`const r=${row};return !!r&&r.querySelector('[data-gig-where]')?.textContent.includes('Weteringschans 6')&&r.querySelector('[data-gig-doors]')?.textContent.includes('Deuren 20:00')`),
+      'W32: the gig row shows the address and the doors', await G.ev(`return ${row}?.innerText`));
+    check(await G.ev(`const t=${row}.innerText;return !t.includes('18:30')&&!t.includes('maanlichtdans')`), 'W32: no soundcheck or planner note on the row', await G.ev(`return ${row}?.innerText`));
+    const href = await G.ev(`return ${row}.querySelector('a[data-gig-ics]')?.getAttribute('href')`);
+    check(/^\/api\/b\/[a-z0-9-]+\/planner\/events\/\d+\/ics$/.test(href || ''), 'W32: In je agenda links the gig alone', href);
+    const ics = href ? await G.ev(`const r=await fetch(${JSON.stringify(href)});return {s:r.status,ct:r.headers.get('content-type'),t:(await r.text()).replace(/\\r\\n /g,'')}`) : {};
+    check(ics.s === 200 && /text\/calendar/.test(ics.ct) && ics.t.includes('LOCATION:Paradiso') && ics.t.includes('Weteringschans 6') && ics.t.includes('Deuren 20:00') &&
+      !/maanlichtdans|vlinderkoorts|Zomertour/.test(ics.t) && (ics.t.match(/BEGIN:VEVENT/g) || []).length === 1, 'W32: the .ics holds that gig with place, address and doors, no note or set', ics);
+    check(await G.until(`return ${row}.querySelector('[data-gig-come]')?.textContent.includes('Ik kom')`), 'W32: Kom je? with Ik kom on a gig the band shared with the aanhang', await G.ev(`return ${row}?.innerText`));
+    await G.click(`#gigsNext [data-gig="${gig.id}"] [data-gig-come]`);
+    check(await G.until(`const r=${row};return r?.querySelector('[data-gig-coming]')?.textContent.includes('Je gaat')&&!!r.querySelector('[data-gig-uncome]')`), 'W32: after Ik kom the row says Je gaat, with Toch niet');
+    const mine = ((await call(G, 'GET', `/api/planner?from=${day(0)}&to=${day(30)}`)).j?.events ?? []).find(e => e.id === gig.id)?.rsvp?.mine;
+    check(mine === 'going', 'W32: the answer is the scene RSVP as publiek', mine);
+    await w32shots(G, 'aanhang-gig', `#gigsNext [data-gig="${gig.id}"]`);
+    await G.click(`#gigsNext [data-gig="${gig.id}"] [data-gig-uncome]`);
+    check(await G.until(`return !!${row}?.querySelector('[data-gig-come]')`), 'W32: Toch niet takes it back');
+    const fit = await G.ev(`const r=${row}.getBoundingClientRect();return [...${row}.querySelectorAll('[data-gig-ics],[data-gig-come],[data-gig-uncome],[data-gig-watch]')].filter(b=>b.offsetWidth).every(b=>{const x=b.getBoundingClientRect();return x.height>=44&&x.right<=r.right+1})&&document.scrollingElement.scrollWidth<=innerWidth+1`);
+    check(fit, 'W32: the gig row\'s taps are 44 px and fit');
+    await G.size(390, 844);
+    check(await G.until(`return document.scrollingElement.scrollWidth<=innerWidth+1&&[...${row}.querySelectorAll('[data-gig-ics],[data-gig-come],[data-gig-uncome],[data-gig-watch]')].filter(b=>b.offsetWidth).every(b=>{const x=b.getBoundingClientRect();return x.height>=44&&x.right<=innerWidth+1})`), 'W32: at 390 the row fits, taps 44 px');
+    await G.size(1280, 860);
+  }
   await G.go('/planner');
   check(await G.until(`${path}==='/agenda'`), 'aanhang: the planner is Agenda');
   await G.go('/setlijsten/' + sl.id);

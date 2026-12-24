@@ -11,7 +11,7 @@ import { t as uiText, tn } from './i18n.ts';
 
 import { esc, nav } from './core.ts';
 import { icon } from './icons.ts';
-import { useCommentHost, commentHostIs, loadComments, laneHtml, laneOverlayHtml, composerHtml, paintDraft, bindCommentLane, barTick, commentAction, commentSubmit, comments, compose } from './reccomments.ts';
+import { useCommentHost, commentHostIs, loadComments, drawLanes, laneOverlayHtml, composerHtml, bindCommentLane, barTick, commentAction, commentSubmit, comments, compose } from './reccomments.ts';
 import { toR, toV, type Line } from '../music/playline.ts';
 
 /** What the dock (follow.ts) gives: the take's line, its clock in take time, and its loop. */
@@ -22,6 +22,8 @@ export interface DockTake {
   now(): number; seek(v: number): void; playing(): boolean; play(): void; pause(): void;
   loop(): { a: number; b: number } | null; setLoop(l: { a: number; b: number } | null): void;
   clock(t: number): string;
+  /** The band song on the sheet beside it (its parts are the remarks' role lanes, G25 B8). */
+  song?: number;
 }
 
 let box: HTMLElement | null = null;
@@ -32,6 +34,7 @@ let laneKey = '';
 const root = () => box ?? document.createElement('div');
 const host = {
   recId: () => take?.recording ?? 0,
+  song: () => take?.song ?? 0,
   // The remarks are in the recording's time; the dock's clock is the take's (pre-roll and skips taken out).
   now: () => take ? toR(take.line, take.now()) : 0,
   seek: (t: number) => { if (take) take.seek(toV(take.line, t)) },
@@ -64,7 +67,7 @@ function drawLane() {
   if (!box || !take) return;
   const lane = box.querySelector<HTMLElement>('.rcl');
   const [a, b] = host.win(), key = `${shown}|${a}|${b}|${comments().length}|${lane?.clientWidth}`;
-  if (lane && key !== laneKey) { laneKey = key; lane.innerHTML = laneHtml(a, b); paintDraft() }
+  if (lane && key !== laneKey) { laneKey = key; drawLanes(lane) }
   const foot = box.querySelector<HTMLElement>('.dk-lanesf');
   if (foot) foot.innerHTML = footHtml();
 }

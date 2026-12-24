@@ -83,9 +83,12 @@ run_job() {
     cp -R bin/e2e/last/reach/. /work/shots/
   fi
   if ((result)); then
+    mkdir -p /work/shots
     if [[ -d /work/shots ]]; then
-      for log in bin/e2e/last/reach-*.log; do
-        if [[ -f "$log" ]]; then cp "$log" /work/shots/; fi
+      # The reach logs, and the log of every script with a failed check, so a
+      # failure can be read without a second run.
+      for log in bin/e2e/last/*.log; do
+        if [[ -f "$log" ]] && { [[ "$log" == */reach-*.log ]] || grep -qE '^(FAIL|Error:|TypeError:|ReferenceError:)' "$log"; }; then cp "$log" /work/shots/; fi
       done
     fi
     grep -hE '^(FAIL|Error:|TypeError:|ReferenceError:|panic:)' bin/e2e/last/*.log 2>/dev/null | cut -c1-240 | head -40 || :

@@ -1029,6 +1029,14 @@ export function initBand() {
     const plan = document.querySelector<HTMLElement>('#bConf [data-slot="plan-settings"][data-bound]');
     if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members' || e.topic === 'recordings' || e.topic === 'media') && plan && open() && tab === 'instellingen') bandPlanPane(plan).then(planValue);
   });
+  // The band page editor follows a bandmate's save (W39): bio, logo, photo, links, picked gigs and takes, who is named.
+  // showBandPage keeps a half-typed block form (bandpage.ts); keepview keeps what was opened, focused and scrolled to.
+  let pageT = 0;
+  onLive(e => {
+    if (e.type !== 'changed' || !['band', 'members', 'planner', 'recordings'].includes(e.topic ?? '') || !open() || tab !== 'bandpagina') return;
+    clearTimeout(pageT);
+    pageT = window.setTimeout(() => { if (open() && tab === 'bandpagina' && document.getElementById('bPageBox')) void showBandPage($('bPageBox')) }, 300);
+  });
   on('band', () => { if (open()) lineupPane() });
   // The band page's hero (bandpage.ts) changed the bio, logo or photo: the header follows.
   on('band', () => { if (open() && tab === 'bandpagina') void api<Band>('GET', '/api/band').then(r => { if (r.ok && app.me) { band = r.j; put($('bHeadBox'), header(app.me)); fillFacts() } }) });

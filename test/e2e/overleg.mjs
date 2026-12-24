@@ -65,7 +65,7 @@ try {
 
   // B adds a note on the song item; A sees it and promotes it into the song.
   await B.send('Page.bringToFront');
-  await B.type(`.rnote[data-id="${i1}"] input`, 'samen stoppen op 4');
+  await B.type(`.rnote[data-id="${i1}"] textarea`, 'samen stoppen op 4');
   await B.ev(`document.querySelector('.rnote[data-id="${i1}"]').requestSubmit()`);
   check(await B.until(`return document.querySelector('.ritem[data-id="${i1}"] .rnotes')?.textContent.includes('samen stoppen op 4')`), 'B: note added');
   await A.send('Page.bringToFront');
@@ -117,7 +117,7 @@ try {
   check(await A.ev(`return document.getElementById('rPrev')?.textContent.trim()`) === `Vorige keer, ${await A.ev(`return new Date(${JSON.stringify(day(3))}+'T12:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})`)}: 1 van 2 gedaan · 1 doorgeschoven · 2 notities`, 'next rehearsal: the "vorige keer" line at the top', await A.text('#rPrev'));
   check(await A.ev(`return document.querySelector('#rPrev a')?.getAttribute('href')`) === `/afspraak/${ev.id}?fase=erna`, 'vorige keer: links to that rehearsal (its Erna, K27)');
   // Tonight's note goes under it as usual; the redraw keeps the fold open.
-  await A.type(`.rnote[data-id="${nid}"] input`, 'gekozen: Zon');
+  await A.type(`.rnote[data-id="${nid}"] textarea`, 'gekozen: Zon');
   await A.ev(`document.querySelector('.rnote[data-id="${nid}"]').requestSubmit()`);
   check(await A.until(`const r=document.querySelector('.ritem[data-id="${nid}"]');return r.querySelector(':scope .rmain>.rnotes')?.textContent.includes('gekozen: Zon')&&r.querySelector('details.rprev').open`), 'a new note goes under the item and the fold stays open');
   await A.size(390, 844);

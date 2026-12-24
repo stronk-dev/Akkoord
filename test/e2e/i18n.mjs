@@ -213,6 +213,27 @@ try {
     A = E; // recovery signed her other device out
   }
 
+  // ---------- search speaks the reader's language (W38) ----------
+  // The server sends its labels as keys: where a hit matched, the key, the status.
+  {
+    const typeQ = q => `const i=document.querySelector('#srch input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))`;
+    const song = (await call(A, 'POST', '/api/songs', { body: 'Title: Kustlicht\nKey: Am\n\n[Refrein]\nAm G\nde vuurtoren knippert traag\n' })).j;
+    for (const lang of ['en', 'de', 'fr']) {
+      const P = members[lang], c = cat(lang);
+      await P.go('/liedjes');
+      await P.click('#srchBtn');
+      await P.ev(typeQ('vuurtoren knippert'));
+      const where = c['search.inText'].replace('{line}', 'de vuurtoren knippert traag'), key = c['search.key'].replace('{key}', 'Am');
+      check(await P.until(`const o=document.querySelector('#srList a[href*="/liedjes/${song?.id}?"]');return !!o&&o.textContent.includes(${JSON.stringify(where)})&&o.textContent.includes(${JSON.stringify(key)})&&!/in de tekst|Toonsoort/.test(o.textContent)`),
+        `${lang}: search says where it matched in the reader's language`, await P.ev(`return document.querySelector('#srList')?.textContent`));
+      await P.ev(typeQ(c['search.actNewSong']));
+      check(await P.until(`const o=document.querySelector('#srList a[href="/liedjes?toevoegen=1"]');return document.getElementById('srh-action')?.textContent===${JSON.stringify(c['search.actions'])}&&!!o&&o.textContent.includes(${JSON.stringify(c['search.actNewSong'])})`),
+        `${lang}: the palette action in the reader's language`);
+      await shot(P, `${lang}-search`);
+      await P.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    }
+  }
+
   // ---------- an explicit choice follows the account ----------
   {
     const B = members.en;
@@ -500,8 +521,8 @@ try {
     const words=['fw.hours','fw.concurrent','fw.gb'].map(k=>cat(lang)[k]);
     check(await A.until(`const root=document.querySelector('#admFW');return root&&${JSON.stringify(words)}.every(s=>root.innerText.includes(s))&&root.scrollWidth<=root.clientWidth+1`),lang+' video administration uses translated plan limits');
     if(lang!=='fr')await localizedBroadcast(members[lang],lang,rehearsal.j.id,today);
-    // W64: Beheer and the song importer for a visual check in English and French.
-    if (SHOTS && lang !== 'de') {
+    // W64: Beheer and the song importer in English and French (shots when on).
+    if (lang !== 'de') {
       for (const [w, h] of [[390, 844], [1440, 900]]) {
         await A.size(w, h);
         for (const [name, path] of [['overview', '/beheer'], ['accounts', '/beheer?tab=mensen'], ['bands', '/beheer?tab=bands&band=1'], ['storage', '/beheer?tab=bewaken'], ['lifecycle', '/beheer?tab=inrichten&view=overdragen']]) {
@@ -514,12 +535,15 @@ try {
         await A.click('#sAdd');
         await A.until(`return document.querySelectorAll('.pop.ctx [role=menuitem]').length >= 4`);
         await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].at(-2).click()`);
-        if (await A.until(`return document.querySelector('#songImport')?.open`, 8000)) {
+        const opened = await A.until(`return document.querySelector('#songImport')?.open`, 8000);
+        check(opened, `${lang}: Plakken of bestand opens the importer at ${w}`);
+        if (opened) {
           await A.type('#imRaw', '[Verse]\nC G Am F\nLa la la la\n\n[Chorus]\nF G C\nNa na na');
           await A.click('#imShow');
-          await sleep(600);
+          // The importer finds its panes by id, never by a translated word (French broke here).
+          check(await A.until(`return document.getElementById('imReview')?.hidden === false && document.getElementById('imStart')?.hidden === true`, 8000), `${lang}: the importer reaches its review at ${w}`);
           await shot(A, `w64-${lang}-import-${w}`);
-          await A.ev(`document.querySelector('#songImport')?.close()`);
+          await A.ev(`const d=document.querySelector('#songImport');d?.close();d?.remove()`);
         }
       }
       await A.size(390, 844);

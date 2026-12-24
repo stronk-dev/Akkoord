@@ -136,6 +136,8 @@ var tierRules = []tierRule{
 			"GET /api/band/presskit", "PUT /api/band/presskit", // the press kit (presskit.go): what leaves the band for venues is a lid's call
 			// The group photo next to the logo, and a visitor's question from the public page (Weghalen).
 			"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
+			// Its answer on the visitor's status page and Maak er een optreden van (questionstatus.go).
+			"POST /api/band/vragen/{id}/antwoord", "POST /api/band/vragen/{id}/optreden",
 			// Releases (releases.go): only lids release, edit and withdraw for the band.
 			"GET /api/band/releases/audience", "GET /api/band/releases/drafts", "POST /api/band/releases/drafts",
 			"PUT /api/band/releases/drafts/{id}/edit", "DELETE /api/band/releases/drafts/{id}",
@@ -177,7 +179,7 @@ var tierRules = []tierRule{
 			"POST /api/songs/samples", "DELETE /api/songs/samples",
 			// The mediated evening (mediation.go): Boekbaar, answers, the band's card line, the gage.
 			"PUT /api/band/boekbaar", "POST /api/band/bemiddeling/{id}", "POST /api/band/bemiddeling/{id}/confirm",
-			"POST /api/band/bemiddeling/{id}/afzeggen", "POST /api/pot/gage/{id}",
+			"POST /api/band/bemiddeling/{id}/afzeggen", "POST /api/band/bemiddeling/{id}/organisator", "POST /api/pot/gage/{id}",
 			// Invaller zoeken (invaller.go): asking the pool, picking who said
 			// Kan, closing the search and the jam-oproep are for the band.
 			"POST /api/planner/events/{id}/invaller", "POST /api/invaller/verzoeken/{id}/pick", "POST /api/invaller/verzoeken/{id}/prikbord", "POST /api/invaller/verzoeken/{id}/close",

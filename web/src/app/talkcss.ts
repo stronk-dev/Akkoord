@@ -80,7 +80,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .rprev{font-size:13px;color:var(--mut)}.rprev summary{cursor:pointer;display:flex;align-items:center;min-height:32px;width:max-content;max-width:100%}
 .rprev .rnotes li{border-left-style:dashed}.rprev .rntext{color:var(--ink)}.rprevline{margin:0}.rprevline a{color:inherit;font-weight:600}
 @media (max-width:700px){.rprev summary{min-height:44px}}
-#vReh .rnote,.rnedit,#rTopicF{display:flex;gap:6px}#vReh .rnote input,.rnedit input,#rTopic{flex:1;min-height:32px}
+#vReh .rnote,.rnedit,#rTopicF{display:flex;gap:6px;align-items:flex-start}#vReh .rnote .mfw,.rnedit .mfw,#rTopic{flex:1;min-width:0;min-height:32px}#vReh .rnote textarea,.rnedit textarea{display:block;width:100%;min-height:32px;resize:none;overflow-y:auto;line-height:1.35}
 .radd{display:grid;gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @media (max-width:700px){.radd{grid-template-columns:minmax(0,1fr)}}
 .rsum{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
@@ -213,7 +213,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
   .rctl:has(select) .rmin{margin:0}
   .rctl select{flex:1 1 calc(100% - 100px);min-width:102px;max-width:calc(100% - 98px)}
   .ritem .rnedit{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .ritem .rnedit input{grid-column:1/-1}
+  .ritem .rnedit .mfw{grid-column:1/-1}
   .rprom{flex-basis:100%}
   .rprom label{flex:1 1 100%;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
   .rnotes li>.row{max-width:100%}
@@ -221,8 +221,8 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
   .ritem .rctl,.ritem .rnotes li{gap:5px}
   .ritem .rctl button,.ritem .rnotes button,.ritem .rctl input,.ritem .rctl select,.ritem .rnote button{min-height:36px}
   .ritem .rctl button,.ritem .rnotes button{padding-inline:7px;min-width:36px}
-  .rnote input,.rnedit input,#rTopic,#rAdd{min-width:0;font-size:16px}
-  #vReh .rnote input{min-height:38px}
+  .rnote textarea,.rnedit textarea,#rTopic,#rAdd{min-width:0;font-size:16px}
+  #vReh .rnote textarea{min-height:38px}
   #vReh .rnowbar{gap:4px 6px;padding:7px}
   .rnowbar:not(.idle)>span:first-child{flex-basis:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.2}
   .rnowbar .rleft{font-size:12px}

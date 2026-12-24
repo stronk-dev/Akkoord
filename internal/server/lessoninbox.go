@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -264,6 +265,9 @@ type lessonSend struct {
 	rcpt  string // the pupil's receipt token
 	t     pubText
 	base  string // /lesbrief/{token}
+	// The file form only (S98 P4): the recorder bundle and its words.
+	script string // hashed /assets/ path of lessonsend.js
+	words  string // JSON of the recorder's words, for data-text
 }
 
 func lessonSendHeaders(w http.ResponseWriter) {
@@ -533,6 +537,7 @@ func (s *server) lessonSendConsent(w http.ResponseWriter, r *http.Request) {
 // sendForm: the file form (with a consented device).
 func (s *server) sendForm(w http.ResponseWriter, r *http.Request, x *lessonSend, task int, msg string, code int) {
 	t := x.t
+	s.withRecorder(w, x)
 	n, title := s.lessonTask(r.Context(), x, task)
 	var sb strings.Builder
 	if title != "" {
@@ -662,21 +667,36 @@ func (s *server) lessonSendTake(w http.ResponseWriter, r *http.Request) {
 		s.sendForm(w, r, x, task, t.T("pub.ls.full"), http.StatusInsufficientStorage)
 		return
 	}
-	// The length: measured with ffprobe here; without it the size cap holds.
+	// The length: measured with ffprobe here. A take recorded in the page
+	// (P4) may carry no length in its container (a browser's webm), and
+	// without ffprobe nothing is measured: then the browser's own reading
+	// (len) counts, and the size cap holds; the waveform job measures it later.
 	var duration float64
+	told, _ := strconv.ParseFloat(form["len"], 64)
+	if told != told || told < 0 { // NaN or negative: not a reading
+		told = 0
+	}
 	if s.ff.ffprobe != "" {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		d, _, err := s.ff.probe(ctx, tmp.Name())
 		cancel()
-		if err != nil || d <= 0 {
+		if err != nil {
 			s.sendForm(w, r, x, task, t.T("pub.ls.notAudio"), http.StatusUnsupportedMediaType)
 			return
 		}
-		if d > lessonMaxSeconds {
-			s.sendForm(w, r, x, task, t.T("pub.ls.tooLong"), http.StatusBadRequest)
+		if d > 0 {
+			told = d
+		} else if told == 0 && !strings.EqualFold(ext, "webm") {
+			s.sendForm(w, r, x, task, t.T("pub.ls.notAudio"), http.StatusUnsupportedMediaType)
 			return
 		}
-		duration = roundMS(d)
+	}
+	if told > lessonMaxSeconds {
+		s.sendForm(w, r, x, task, t.T("pub.ls.tooLong"), http.StatusBadRequest)
+		return
+	}
+	if s.ff.ffprobe != "" {
+		duration = roundMS(told)
 	}
 	rec, n, err := s.st.AddPupilTake(r.Context(), x.b, x.ws.ID, *x.pupil, task, size, store.SessionDay(time.Now()))
 	if err != nil {
@@ -939,7 +959,20 @@ button.alt{background:transparent;color:var(--ink);border:1px solid var(--line);
 .ok{background:var(--okbg);color:var(--ok);border-radius:10px;padding:10px 12px;margin:0 0 14px}.ok p{margin:4px 0 0}
 .task{font-weight:700;margin:0 0 10px}.takes{list-style:none;padding:0;margin:14px 0;display:grid;gap:12px}
 .take{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:4px}.take audio{width:100%;margin:4px 0}.take form{margin:6px 0 0}
-.remarks{margin:4px 0;padding-left:18px}.remarks li{margin:2px 0}`
+.remarks{margin:4px 0;padding-left:18px}.remarks li{margin:2px 0}
+.rec{gap:10px}.recrow{display:flex;align-items:center;gap:16px}.recside{flex:1;min-width:0;display:grid;gap:8px}
+.rec{--recbg:#c8381f;--recfg:#fff}@media(prefers-color-scheme:dark){.rec{--recbg:#f0943d;--recfg:#15100c}}
+.recbtn{flex:none;width:88px;height:88px;border-radius:50%;background:var(--recbg);color:var(--recfg);padding:0;display:grid;place-items:center;align-content:center;gap:2px;box-shadow:0 0 0 4px color-mix(in srgb,var(--recbg) 22%,transparent)}
+.recbtn .dot{width:26px;height:26px;border-radius:50%;background:currentColor}.recbtn.on .dot{border-radius:4px;width:22px;height:22px}.recbtn .lbl{font-size:13px;font-weight:700}
+.recbtn.on{animation:recpulse 1.6s ease-in-out infinite}@keyframes recpulse{50%{box-shadow:0 0 0 10px color-mix(in srgb,var(--recbg) 18%,transparent)}}
+@media(prefers-reduced-motion:reduce){.recbtn.on{animation:none}}
+.clock{font:700 22px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.meter{display:flex;align-items:flex-end;gap:2px;height:40px}.meter i{flex:1;min-width:2px;border-radius:2px;background:var(--acc);height:8%;opacity:.85}
+.rec[data-state=idle] .meter i,.rec[data-state=asking] .meter i{background:var(--line)}
+.recgot{margin:0;display:flex;gap:10px;align-items:baseline}.rec audio{width:100%}
+.recacts{display:flex;gap:10px;flex-wrap:wrap}.recacts button{flex:1 1 140px}
+.up{display:grid;gap:4px}.up progress{width:100%;height:12px;accent-color:var(--acc)}
+.or{font-weight:700;margin:4px 0 8px}.rec :focus:not(:focus-visible){outline:none}.rec .err,.rec .hint{margin:0}`
 
 // page writes the send pages' frame: the band, the heading and the body.
 func (x *lessonSend) page(w http.ResponseWriter, code int, head, body string) {
@@ -947,8 +980,48 @@ func (x *lessonSend) page(w http.ResponseWriter, code int, head, body string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	io.WriteString(w, `<!doctype html><html lang="`+t.Lang+`"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark">`+
-		`<title>`+e(head)+` · `+e(t.T("pub.l.title"))+`</title><style>`+lessonSendCSS+tapCSS+`</style></head><body><main id="lessonSend">`+
+		`<title>`+e(head)+` · `+e(t.T("pub.l.title"))+`</title><style>`+lessonSendCSS+tapCSS+`</style>`+x.scriptTag()+`</head><body><main id="lessonSend"`+x.textAttr()+`>`+
 		`<p class="sub">`+e(t.T("pub.l.title"))+` · `+e(x.ws.Name)+`</p><h1>`+e(head)+`</h1>`+body+`</main></body></html>`)
+}
+
+func (x *lessonSend) scriptTag() string {
+	if x.script == "" {
+		return ""
+	}
+	return `<script src="/assets/` + x.e(x.script) + `" defer></script>`
+}
+
+func (x *lessonSend) textAttr() string {
+	if x.script == "" {
+		return ""
+	}
+	return ` data-text="` + x.e(x.words) + `"`
+}
+
+// lessonRecorderWords: the recorder's words in the page's language, by the
+// short names lessonsend.js asks for.
+var lessonRecorderWords = map[string]string{"rec": "pub.ls.rec.rec", "stop": "pub.ls.rec.stop", "recHint": "pub.ls.rec.recHint", "asking": "pub.ls.rec.asking",
+	"recording": "pub.ls.rec.recording", "level": "pub.ls.rec.level", "listen": "pub.ls.rec.listen", "again": "pub.ls.rec.again", "sending": "pub.ls.rec.sending",
+	"failed": "pub.ls.rec.failed", "micDenied": "pub.ls.rec.micDenied", "noRecorder": "pub.ls.rec.noRecorder", "maxReached": "pub.ls.rec.maxReached", "or": "pub.ls.rec.or",
+	"send": "pub.ls.send"}
+
+// withRecorder lets the file form load the recorder (S98 P4): its own
+// script, its upload to this route, blob: audio of the take just made and
+// this page's microphone; nothing beyond this server.
+func (s *server) withRecorder(w http.ResponseWriter, x *lessonSend) {
+	name := s.assets.hashed["lessonsend.js"]
+	if name == "" {
+		return
+	}
+	words := map[string]string{}
+	for k, key := range lessonRecorderWords {
+		words[k] = x.t.T(key)
+	}
+	b, _ := json.Marshal(words)
+	x.script, x.words = name, string(b)
+	h := w.Header()
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	h.Set("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
 }
 
 func bytesReader(b []byte) io.Reader { return strings.NewReader(string(b)) }
