@@ -493,43 +493,15 @@ func (s *server) cardOriginal(ctx context.Context, c store.CardRecording) (io.Re
 
 // ---------- tags cut out without ffmpeg ----------
 
-// strippedAudio is the audio of an mp3 without its ID3v2, APEv2 and ID3v1
-// tags, or a wav with only its fmt and data chunks (LIST, id3 and other
-// chunks dropped), as a seekable view of the original.
+// strippedAudio is the audio of an mp3 without its ID3v2 (leading or
+// appended), APEv2 and ID3v1 tags, or a wav with only its fmt and data
+// chunks (LIST, id3 and other chunks dropped), as a seekable view of the
+// original.
 func strippedAudio(f io.ReadSeeker, ext string, size int64) (io.ReadSeeker, error) {
 	at := readerAt(f)
 	switch ext {
 	case "mp3":
-		start, end := int64(0), size
-		head := make([]byte, 10)
-		for start+10 <= end {
-			if _, err := at.ReadAt(head, start); err != nil || string(head[:3]) != "ID3" {
-				break
-			}
-			n := int64(head[6]&0x7f)<<21 | int64(head[7]&0x7f)<<14 | int64(head[8]&0x7f)<<7 | int64(head[9]&0x7f)
-			start += 10 + n
-			if head[5]&0x10 != 0 { // footer present
-				start += 10
-			}
-		}
-		tail := make([]byte, 128)
-		if end-start >= 128 {
-			if _, err := at.ReadAt(tail, end-128); err == nil && string(tail[:3]) == "TAG" {
-				end -= 128
-			}
-		}
-		ape := make([]byte, 32)
-		if end-start >= 32 {
-			if _, err := at.ReadAt(ape, end-32); err == nil && string(ape[:8]) == "APETAGEX" {
-				n := int64(binary.LittleEndian.Uint32(ape[12:16]))
-				if binary.LittleEndian.Uint32(ape[20:24])&(1<<31) != 0 {
-					n += 32 // a header too
-				}
-				if n <= end-start {
-					end -= n
-				}
-			}
-		}
+		start, end := tagBounds(at, size) // pubcopy.go
 		if start >= end {
 			return nil, errors.New("no audio")
 		}

@@ -133,7 +133,7 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 				s.serveReleaseSound(w, r, c, true)
 				return
 			}
-			s.cardDownload(w, r, c)
+			s.cardPublicDownload(w, r, c)
 		case "/og.jpg":
 			s.serveReleasePreview(w, r, c)
 		case "/cover":
