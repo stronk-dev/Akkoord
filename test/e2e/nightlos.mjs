@@ -51,9 +51,22 @@ try {
   await shots(A, 'page', '#vAfspraak');
 
   // Bij een afspraak zetten: the sheet lists that day's afspraken.
+  // The sheet at both widths and themes (a resize closes it, so it opens per shot).
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const scheme of ['light', 'dark']) {
+    await A.size(w, h);
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await sleep(300);
+    await A.click('#vAfspraak [data-los=merge]');
+    await A.until(`return !!document.querySelector('.pop [role=menuitem]')`);
+    await sleep(250);
+    await A.shot(`${process.env.E2E_SHOTS}/nightlos-sheet-${w}-${scheme}.png`);
+    await A.ev(`document.querySelector('.pop [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await A.until(`return !document.querySelector('.pop')`);
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
+  await A.size(390, 844);
   await A.click('#vAfspraak [data-los=merge]');
-  check(await A.until(`const s=document.querySelector('.pop');return s&&s.textContent.includes('Oefenruimte Zuid')`), 'the sheet offers the rehearsal of that day');
-  await shots(A, 'sheet', '.pop');
+  check(await A.until(`const s=document.querySelector('.pop');return s&&s.textContent.includes('Oefenruimte Zuid')`), 'the sheet offers the rehearsal of that day, its button in sight on a phone');
   await A.ev(`[...document.querySelectorAll('.pop [role=menuitem]')].find(b=>b.textContent.includes('Oefenruimte Zuid')).click()`);
   check(await A.until(`return ${path}==='/afspraak/${reh.id}'&&new URLSearchParams(location.search).get('fase')==='erna'&&document.querySelector('#vAfspraak .afmerged')?.textContent.includes('Ook van deze avond')`),
     'it lands on the rehearsal\'s Erna with an "Ook van deze avond" line');

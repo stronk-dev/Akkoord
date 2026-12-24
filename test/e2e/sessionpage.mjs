@@ -142,7 +142,7 @@ try {
   check(await hidden(), 'private before conversion');
   // S96 B4: the old address of a losse opname opens its own evening page, /afspraak/los/{night}.
   await a.go(bookmark);
-  check(await a.until("return /\\/afspraak\\/los\\/\\d+$/.test(location.pathname)&&!!document.querySelector('#vAfspraak [data-los=make]')&&document.getElementById('vAfspraak').textContent.includes('Privéronde')"), 'loose recording\'s old address opens its evening page with Afspraak van maken');
+  check(await a.until("return /\\/afspraak\\/los\\/\\d+$/.test(location.pathname)&&!!document.querySelector('#vAfspraak [data-los=make]')&&document.getElementById('vAfspraak').textContent.includes('Privéronde')"), 'loose recording\'s old address opens its evening page with Afspraak van maken', await a.ev(`return location.pathname+' '+document.getElementById('vAfspraak')?.innerText.slice(0,200)`));
   await a.click('#vAfspraak [data-los=make]');
   check(await a.ev("return sessionForm.elements.day.disabled&&sessionForm.elements.part.disabled"), 'original day and part are fixed');
   await a.type('#sessionForm [name=place]', 'De Kade');

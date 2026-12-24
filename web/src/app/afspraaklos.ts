@@ -19,7 +19,7 @@ import { eventName } from './firstday.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { objectHead, dropObjectHead } from './objectpage.ts';
 import { dayRecordings, eveningStrook } from './recordings.ts';
-import { albumHtml, mountAlbums, pickFiles } from './media.ts';
+import { albumHtml, mountAlbums } from './media.ts';
 import { mountPad } from './kladblok.ts';
 import { sessionHref } from './sessionpage.ts';
 import { makeAppointment } from './sessies.ts';
@@ -93,7 +93,7 @@ function draw(n: NightPage) {
   const acts = mayChange() ? `<div class="row afacts afLosActs">${n.afspraken.length ? `<button type="button" class="sm pri" data-los="merge" aria-haspopup="menu">${icon('calendar')} ${esc(tr('pad.link'))}</button>` : ''}<button type="button" class="sm" data-los="make">${icon('plus')} ${esc(tr('context.newEvent'))}</button></div>` : '';
   v.innerHTML = `<div class="afwrap los" data-kind="los">
     <header class="afhead"><div class="afkind small">${icon('wave')} ${esc(tr('uiAgenda.losseOpname'))}</div>
-      <h2>${esc(name)}</h2><p class="small">${esc(when)}</p>${acts}</header>
+      <h2>${esc(name)}</h2><p class="small">${esc(when)}</p></header>${acts}
     <section class="afb af-strook" data-b="strook" hidden></section>
     <div class="afcols" id="afPanel"><div class="afmain">
       <section class="afb af-main" data-b="takes"></section>
@@ -132,8 +132,7 @@ async function drawTakes(el: HTMLElement, n: NightPage) {
     box.innerHTML = `<h3>${icon('wave')} ${tr('rail.opnames')}</h3><p class="small">${tr('firstday.noTakes')}</p>`;
   }
   const add = mayChange() && n.day <= isoLocal(new Date());
-  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(n.key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${add ? `<a class="btn sm" href="/opnames?dag=${n.day}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a><button type="button" class="sm" data-los-media>${icon('camera')} ${tr('wrap.photos')}</button>` : ''}</div>`);
-  el.querySelector('[data-los-media]')?.addEventListener('click', () => pickFiles(n.key));
+  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(n.key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${add ? `<a class="btn sm" href="/opnames?dag=${n.day}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a>` : ''}</div>`);
 }
 
 /** Bij een afspraak zetten: the day's afspraken, one tap each; then that afspraak's Erna, with Ongedaan maken. */
@@ -203,6 +202,8 @@ async function unmerge(m: MergedNight, event: number, b: HTMLButtonElement) {
 export const LOS_CSS = `
 #vAfspraak .afwrap.los .afcols{grid-template-columns:minmax(0,1fr);max-width:820px}
 #vAfspraak .afLosActs .pri{font-weight:650}
+#vAfspraak .afLosActs{margin:0 0 4px}
+#vAfspraak .afLosActs button{min-height:44px}
 #vAfspraak .afmerged{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 0;color:var(--mut)}
 #vAfspraak .afmerged .ic{width:16px;height:16px}
 #vAfspraak .afmerged button{min-height:40px}
