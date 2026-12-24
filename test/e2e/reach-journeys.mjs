@@ -536,6 +536,13 @@ export const JOURNEYS = c => {
     // row, then the take row itself (its play button only plays). Playing along on the song page (the dock open, a
     // step before the moment): Takes ▾ beside the dock's source chip, then a take; it loads in the dock with its lane
     // and composer, beside the sheet.
+    // W37 (A1 4C): R1 writes a long remark under Thursday's take, the page reloads (a tap on a notice, a closed
+    // tab, the phone's memory); back on the take the remark is still in the composer, with nothing to redo.
+    J('lid-lange-opmerking-bewaard', 'lid', 'weekly', 'phone', 'Come back to a long take remark after a reload: it is still in the composer', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3,
+      home: 'The take → the composer under its lane, the remark still in it',
+      prep: c.longTake, cleanup: c.dropTakeDrafts,
+      steps: [...songTakes(), takePage], goal: { sel: '#rCf > form.rcbar textarea', t: 'grondtoon hangen' },
+      trigger: { kind: 'the take page, reopened', path: `/opnames/${c.take}`, steps: [] } }),
     J('lid-take-openen', 'lid', 'weekly', 'phone', 'Open a take to comment on it, from Opnames or while playing along with the song (G25 B3)', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2,
       home: 'Opnames → the song → the take row (playing along: Takes ▾ in the dock → the take)', start: '/opnames', maxTaps: 2,
       steps: [takeSong(), takeRow], goal: '#rCf > form.rcbar textarea, #dkLanes .rcfs > form.rcbar textarea',

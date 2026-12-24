@@ -121,6 +121,8 @@ const JOBS = {
   overlegblik:    { est: 10,  setup: c => [c.newBand('Blikband'), c.direct(1)] },
   // Tagging someone while typing (F25): the @ picker and the in-field highlight in Overleg and a recording comment.
   noemen:         { est: 30,  setup: c => [c.newBand('Noemband'), c.direct(1)] },
+  // W37 (A1 4C): one composer: take comments and rehearsal notes keep drafts, tag, speak the language, undo a delete.
+  composer:       { est: 12,  setup: c => [c.newBand('Schrijfband'), c.direct(1)] },
   kiezen:         { est: 10,  setup: c => [c.newBand('Kiesband'), c.direct(1)] },
   // E87: a coverband's 300 songs, filtered by key, tempo and label at 390 and 1440.
   repfilter:      { est: 40,  setup: c => [c.newBand('Kermisband'), c.direct(1)] },
