@@ -256,6 +256,13 @@ try {
   check(await M.ev(`return !!document.querySelector('.afline[data-party=productie] .afchg')&&!!document.querySelector('.afline[data-party=band] .ok')`), 'only the changed line asks again; the band line stays Bevestigd');
   check((await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0].state === 'bevestigd', 'Kraaien: the gig stays bevestigd');
   await both(M, 'reopened', '.afcard', 'Gewijzigd na rond');
+  // W63: the reopened line is one message in the reader's language, never Dutch fragments.
+  { const ua = await M.ev('return navigator.userAgent');
+    await M.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'en' }); await M.send('Page.reload', {}); await sleep(800);
+    check(await M.until(`return /only the changed line needs confirming again\\.$/.test(document.querySelector('.afcard [data-reopened]')?.textContent.trim()||'')`, 9000), 'W63: the reopened line in English, no Dutch fragment', await M.ev(`return document.querySelector('.afcard [data-reopened]')?.textContent`));
+    await both(M, 'reopened-en', '.afcard', 'Reopened line in English');
+    await M.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' }); await M.send('Page.reload', {}); await sleep(800);
+    check(await M.until(`return !!document.querySelector('.afcard .afline[data-party=productie] [data-confirm]')&&/Was rond/.test(document.querySelector('.afcard [data-reopened]')?.textContent||'')`, 9000), 'W63: back in Dutch'); }
   await M.ev(`document.querySelector('.afline[data-party=productie] [data-confirm]').click()`);
   check(await M.until(`return document.querySelector('.afstate')?.dataset.s==='rond'&&!document.querySelector('.afcard [data-reopened]')`), 'confirmed again: Rond');
 

@@ -196,6 +196,14 @@ try{
     await sleep(250);
     await shot(fam,'home-anon'+(dk?'-dark':''),w);
   }
+  // W63: the same page in English says it is a watch link, not the band's.
+  { const ua=await fam.ev('return navigator.userAgent');
+    await fam.send('Emulation.setUserAgentOverride',{userAgent:ua,acceptLanguage:'en'});
+    await fam.send('Emulation.setEmulatedMedia',{features:[]});
+    await fam.send('Page.navigate',{url:base+homeLink});await sleep(500);
+    check(await fam.until(`return document.querySelector('[data-kijk]')?.textContent==='Through a watch link'`,8000),'W63: the home link in English reads Through a watch link',await fam.ev(`return document.querySelector('[data-kijk]')?.textContent`));
+    for(const [w,h] of [[390,844],[1440,900]]){await fam.size(w,h);await sleep(250);await shot(fam,'home-anon-en',w)}
+    await fam.send('Emulation.setUserAgentOverride',{userAgent:ua,acceptLanguage:'nl'}); }
   // S84: after the night the family's link points on: the band page, and
   // following the band by mail. The band page and mail follow are on now.
   sql("UPDATE plans SET may_public=1 WHERE key='basis'");
