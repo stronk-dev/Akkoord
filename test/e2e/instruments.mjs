@@ -123,7 +123,12 @@ try {
   if (shotDir) await B.shot(`${shotDir}/w82-bas-geen-1440.png`);
   await B.click('#pLayBar [data-ps=grips][data-v=top]');
   check(await B.until(`return !!document.querySelector('#pages .ak-grips svg')&&!!document.querySelector('#pLayBar [data-ps=grips][data-v=top].on')`, 6000), 'Boven: the bass grips appear');
-  check(await B.until(`return (await (await fetch('/api/me/settings')).json()).settings.grips==='top'`), 'the choice is stored and wins from now on');
+  // Grepen is a choice for this screen (Blad → Scherm): kept on this device and still winning after a reload.
+  check(await B.until(`return JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').grips==='top'`), 'the choice is stored on this device');
+  await B.go('/liedjes/' + s1);
+  check(await B.until(`return sRoles.textContent.includes('Jij: Bas')&&!!document.querySelector('#pages .ak-grips svg')`, 8000), 'after a reload the chosen grips stay');
+  if (await B.ev(`return pLay.getAttribute('aria-expanded')!=='true'`)) await B.click('#pLay');
+  await B.until(`return !!document.getElementById('pLayBar').offsetWidth`);
   if (shotDir) await B.shot(`${shotDir}/w82-bas-boven-1440.png`);
   if (shotDir) { // W82 visual review: Blad with the bassist's Grepen row at 390 and 1440, light and dark
     const dark = on => B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
