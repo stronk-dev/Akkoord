@@ -925,6 +925,13 @@ export const JOURNEYS = c => {
       steps:[...songs,T('Waterpoort',{sel:'[data-k]'}),tap('#sStage')].map(step=>({...step,pre:true})),
       trigger:{kind:'on stage',path:`/liedjes/${c.ids.waterpoort}`,steps:[tap('#sStage',{pre:true})]},
       goal:see('Drums',{sel:'#stage:not(:has(.ak-part ~ .ak-part, .ak-showparts)):has(.ak-st) .ak-part'}) }),
+    // W35 (G25 B8, leader Q3 "Blad + Podium, eigen rol, tot klaar"): R2 on stage reads the remark said on
+    // the aligned take for his own part, dotted at the line sung then; the singers' remark is not on his stand.
+    J('lid-podium-mijn-opmerkingen', 'lid', 'weekly', 'phone', 'See the remarks for my own part on stage, at their words', {
+      moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Havenlicht → Podium',
+      steps:[...songs,T('Havenlicht',{sel:'[data-k]'}),tap('#sStage')].map(step=>({...step,pre:true})),
+      trigger:{kind:'on stage',path:`/liedjes/${c.ids.havenlicht}`,steps:[tap('#sStage',{pre:true})]},
+      goal:`#stage:not(:has(.ak-rmk [data-remark="${c.podiumZang}"])):has(.ak-rmk path[data-remark="${c.podiumDrums}"][stroke-dasharray]) .ak-rmn[data-remark="${c.podiumDrums}"]` }),
     J('invaller-ziet-baslijn', 'invaller', 'weekly', 'phone', 'Play the bass part as a stand-in without a song assignment', {
       moment:'hands-free', hands:'none', eyes:'chart', noise:'rehearsal', momentBudget:0, home:'Liedjes → Waterpoort',
       steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})),

@@ -17183,5 +17183,12 @@
   "adm.reauthGo": "Bevestigen",
   "adm.reauthNone": "Nog geen passkey, wachtwoord of herstelcode? Voeg er een toe onder",
   "adm.reauthWhere": "Ik → Instellingen → Account",
-  "keptNotes.toSongs": "Naar je liedjes"
+  "keptNotes.toSongs": "Naar je liedjes",
+  "roleLane.whole": "Hele band",
+  "roleLane.for": "Voor",
+  "roleLane.label": "Opmerkingen voor {role}",
+  "roleLane.more_one": "+ {n} rol",
+  "roleLane.more_other": "+ {n} rollen",
+  "roleLane.less": "Alleen mijn partij",
+  "roleLane.posted": "Geplaatst voor {role} · {t}"
 }

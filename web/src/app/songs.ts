@@ -5532,7 +5532,12 @@ function bind() {
   });
   // Opmerkingen at the words (G25 B5, remarkpop.ts): the selection bar, the popover at a mark,
   // Op het blad zetten as one band revision, and the head's list.
-  setMineParts(() => [...laneChoices(openParts).mine, ...(openParts ?? []).filter(p => p.state === 'assigned' && p.players.some(a => a.id === app.me?.id && !a.offer)).flatMap(p => [p.label, p.instrument]).filter(Boolean)]);
+  // My parts for the song shown: on Podium a set's song has its own Bezetting (G25 B8, Q3), else the open song's.
+  setMineParts(() => {
+    const e = !$('stage').hidden ? curEntry() : undefined;
+    const parts = e?.kind === 'song' && e.id ? setParts.get(e.id) ?? (cur?.kind === 'band' && e.id === cur.id ? openParts : null) : openParts;
+    return [...laneChoices(parts).mine, ...(parts ?? []).filter(p => p.state === 'assigned' && p.players.some(a => a.id === app.me?.id && !a.offer)).flatMap(p => [p.label, p.instrument]).filter(Boolean)];
+  });
   bindRemarks({
     box: $('pages'), ctx: pageRemarkCtx, kantLock,
     promote: async next => {

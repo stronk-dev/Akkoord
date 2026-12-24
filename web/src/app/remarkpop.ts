@@ -20,6 +20,9 @@ import { loopTake } from './recordings.ts';
 import { playRef } from './follow.ts';
 import { addKant, sectionRange, sheetLineCount } from '../song/kant.ts';
 import { kantRows, placeOf, type Place, type RemarkAnchor, type TextAnchor } from '../song/remarkanchor.ts';
+import { rolesOf, onRoles } from './remarkroles.ts';
+import { roleChipHtml, roleKey } from './rolelanes.ts';
+import { parseSong } from '../song/parse.ts';
 import { colAt, forMe, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, settleRemark, surfaceOf, textHost, textNote, textSelection, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
 
 export interface RemarkHost {
@@ -56,7 +59,9 @@ const CSS = `
 #rmPop .rp-body{margin:6px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
 #rmPop .rp-reps{list-style:none;margin:6px 0 0;padding:0}
 #rmPop .rp-reps li{border-top:1px solid var(--line);padding:6px 0 0;margin-top:6px;font-size:13.5px;overflow-wrap:anywhere}
-#rmPop form{display:flex;gap:6px;margin-top:8px}
+#rmPop form{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#rmPop form:has(.rcrole) input{flex:1 1 100%}
+#rmPop form .rcrole{flex:1}
 #rmPop form input{flex:1;min-width:0;min-height:40px}
 #rmPop .rp-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 #rmPop .rp-acts button{display:inline-flex;align-items:center;gap:5px;min-height:40px}
@@ -71,6 +76,15 @@ const sel = document.createElement('div');
 const pop = document.createElement('div');
 /** What the popover shows: a remark (id) on a surface, or the draft. */
 let shown: { id: number | 'draft'; root: HTMLElement; song: number; read: boolean; at?: DOMRect } | null = null;
+/** The part the draft is for (G25 B8): '' Hele band; it starts on the part lane the words are in (Drums: …). */
+let draftRole = '';
+/** The part whose lane (a `Sax:` label and its lines) holds source row `row`, or ''. */
+function laneRoleAt(src: string, row: number, names: readonly string[]): string {
+  try {
+    for (const sec of parseSong(src, [...names]).sections) for (const l of sec.lanes ?? []) if (row >= l.row && row < l.end) return names.find(n => roleKey(n) === roleKey(l.part)) ?? l.part;
+  } catch { /* an unparsable text has no lanes */ }
+  return '';
+}
 let picked: { song: number; anchor: TextAnchor; row: number; root: HTMLElement; line?: number; line2?: number } | null = null;
 /** The editor's box when root is the text view (Bewerken, Tekst). */
 const isText = (root: HTMLElement) => !!textHost() && root === textHost()!.wrap;
@@ -186,8 +200,10 @@ async function open(root: HTMLElement, song: number, id: number | 'draft', opts:
   if (id === 'draft') {
     const d = remarkDraft();
     if (!d) return;
+    const names = rolesOf(song)?.names ?? [];
+    draftRole = d.anchor.kind === 'text' || d.anchor.kind === 'bars' ? laneRoleAt(src, d.anchor.row, names) : '';
     pop.innerHTML = `${x}${who(app.me?.name ?? '')}<div class="rp-anc">${esc(anchorWords(d.anchor, d.place, src))}</div>
-      <form data-rp-form="new"><input name="t" maxlength="4000" autocomplete="off" placeholder="${uiAttribute('remark.placeholder')}" aria-label="${uiAttribute('remark.label')}"><button class="pri" type="submit">${uiText('remark.post')}</button></form>`;
+      <form data-rp-form="new"><input name="t" maxlength="4000" autocomplete="off" placeholder="${uiAttribute('remark.placeholder')}" aria-label="${uiAttribute('remark.label')}">${roleChipHtml(names, draftRole, 'data-rp-role')}<button class="pri" type="submit">${uiText('remark.post')}</button></form>`;
     pop.setAttribute('aria-label', uiText('remark.label'));
     pop.hidden = false; place(opts.scroll ?? true);
     pop.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
@@ -250,10 +266,12 @@ async function post(form: HTMLFormElement) {
   if (form.dataset.rpForm === 'new') {
     const d = remarkDraft();
     if (!d) return;
-    const res = await api<Remark>('POST', `/api/songs/${song}/comments`, { text, anchor: d.anchor });
+    const role = draftRole.trim();
+    const res = await api<Remark>('POST', `/api/songs/${song}/comments`, { text, anchor: d.anchor, ...(role ? { role } : {}) });
     btn.disabled = false;
     if (!res.ok) { toast(res.status === 0 ? uiText('remark.offline') : uiText('remark.failed'), 6000, 'shake'); return }
-    const r: Remark = { ...res.j, anchor: d.anchor, state: 'open', place: d.place, replies: 0 };
+    const r: Remark = { ...res.j, anchor: d.anchor, state: 'open', place: d.place, replies: 0, ...(role ? { role } : {}) };
+    draftRole = '';
     const l = layerOf(song);
     if (l && l.rev !== d.anchor.rev) void loadRemarks(song, true);
     shown = null; pop.hidden = true; setDraft(null);
@@ -296,6 +314,13 @@ async function toSheet(song: number, r: Remark) {
 }
 
 pop.addEventListener('submit', e => { e.preventDefault(); void post(e.target as HTMLFormElement) });
+// The parts arrived after the draft opened: its chip joins the form.
+onRoles(() => {
+  const f = shown?.id === 'draft' ? pop.querySelector<HTMLFormElement>('form[data-rp-form=new]') : null;
+  const names = shown ? rolesOf(shown.song)?.names ?? [] : [];
+  if (f && names.length && !f.querySelector('[data-rp-role]')) f.querySelector('button[type=submit]')?.insertAdjacentHTML('beforebegin', roleChipHtml(names, draftRole, 'data-rp-role'));
+});
+pop.addEventListener('change', e => { const t = e.target as HTMLElement; if (t instanceof HTMLSelectElement && t.hasAttribute('data-rp-role')) draftRole = t.value });
 pop.addEventListener('click', e => {
   const a = (e.target as HTMLElement).closest<HTMLElement>('[data-rp]')?.dataset.rp;
   if (!a || !shown) return;
@@ -361,6 +386,7 @@ function onSelection() {
     if (!x) { hideSel(); return }
     css();
     picked = { song: x.song, anchor: x.anchor, row: x.anchor.row, root: x.root, line: x.line, line2: x.line2 };
+    rolesOf(x.song); // the draft's part chip is ready by the time Opmerking is tapped
     sel.innerHTML = `<button type="button" data-rs="remark">${icon('chat')}${uiText('remark.makeShort')}</button><button type="button" data-rs="kant">${icon('pencil')}${uiText('uiLiedjes.kanttekening')}</button>` +
       (host?.ownable?.() ? `<button type="button" data-rs="own">${icon('lock')}${uiText('remark.myNote')}</button>` : '');
     sel.hidden = false;

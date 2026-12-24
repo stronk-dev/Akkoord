@@ -17365,5 +17365,13 @@
   "adm.reauthGo": "Confirmer",
   "adm.reauthNone": "Pas encore de passkey, de mot de passe ou de code de récupération ? Ajoutes-en un sous",
   "adm.reauthWhere": "Moi → Réglages → Compte",
-  "keptNotes.toSongs": "Vers tes morceaux"
+  "keptNotes.toSongs": "Vers tes morceaux",
+  "roleLane.whole": "Tout le groupe",
+  "roleLane.for": "Pour",
+  "roleLane.label": "Remarques pour {role}",
+  "roleLane.more_one": "+ {n} partie",
+  "roleLane.more_many": "+ {n} parties",
+  "roleLane.more_other": "+ {n} parties",
+  "roleLane.less": "Seulement ma partie",
+  "roleLane.posted": "Publié pour {role} · {t}"
 }

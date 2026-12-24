@@ -52,6 +52,8 @@ export interface Msg {
   mine?: boolean;
   card?: Card; parent?: number; quote?: { id: number; author: string; body: string; deleted?: boolean }; replies?: number;
   at?: number; end?: number; deleted?: boolean; reactions?: Reaction[]; promoted?: number; section?: string; song?: number;
+  /** The part a remark is for (G25 B8); absent: Hele band. */
+  role?: string;
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
   /** Hidden by a moderator (moderated: by beheer after a report, a stub for everyone; else a plein's moderator); or written by a member you blocked (trust layer). */
   hidden?: boolean; moderated?: boolean; blocked?: boolean;
