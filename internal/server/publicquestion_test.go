@@ -91,14 +91,11 @@ func TestBandQuestion(t *testing.T) {
 	}
 	ok := form(map[string]string{"t": tok(20 * time.Second), "contact": "mila@example.org"})
 	code, loc, _ := postAsk(t, base, f.slug, ok)
-	if code != 303 || loc != "/p/"+f.slug+"?vraag=verstuurd#vraag" {
-		t.Fatalf("question = %d %q", code, loc)
+	if code != 303 || !strings.HasPrefix(loc, "/avond/VRAAG-") || strings.Contains(loc, "mila") {
+		t.Fatalf("question = %d %q", code, loc) // W34: the visitor's status page with their code
 	}
 	if code, _, _ := postAsk(t, base, f.slug, ok); code != 400 {
 		t.Fatalf("the same form twice = %d", code)
-	}
-	if _, page, _ := pubGet(t, base+loc, nil); !strings.Contains(page, `id="askSent"`) || strings.Contains(page, "mila@") {
-		t.Fatal("the page does not say Verstuurd, or shows the visitor's address")
 	}
 	f.st.DB.QueryRow(`SELECT count(*) FROM band_questions`).Scan(&n)
 	if n != 1 {

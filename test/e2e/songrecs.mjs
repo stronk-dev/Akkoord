@@ -202,9 +202,11 @@ try {
   check(await A.until(`return document.getElementById('insp').hidden`), 'Esc closes the panel');
   check(await A.ev(`return ${strip}==='/liedjes/${song}'`), 'and the song stays open');
 
+  // W30: Bronnen is on the page with its count; ⋯ no longer repeats it.
+  check(await A.ev(`const b=document.getElementById('sRecBtn'),n=b?.querySelector('.tkn');
+    return b?.checkVisibility() && n?.offsetWidth>0 && /[0-9]/.test(n.textContent) && b.getBoundingClientRect().right<=innerWidth`),'recording count shows on Bronnen in the study row');
   await songMenu(A);
-  check(await A.ev(`const n=document.querySelector('.pop [data-a=sources] .mi-b');
-    return n?.offsetWidth>0 && /[0-9]/.test(n.textContent) && n.getBoundingClientRect().right<=innerWidth`),'recording count fits in the song menu');
+  check(await A.ev(`return !document.querySelector('.pop [data-a=sources]')`),'the song menu does not repeat Bronnen');
   await A.send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
   await A.send('Input.dispatchKeyEvent', {type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
   await shot(A, 'header-1440');
@@ -247,10 +249,10 @@ try {
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await B.until(`return document.getElementById('insp').hidden`), 'phone: Esc closes the sheet');
 
-  // On a phone (U86) Bronnen is in the song's ⋯ sheet, with the count and what it means.
-  await B.click('.view.active .objhead .objmore');
+  // On a phone Bronnen is in the study row under the head (W30), with the count; its name says what it counts.
   await shot(B, 'header-390');
-  check(await B.until(`const b=[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(b=>/^Bronnen/.test(b.textContent.trim()));return !!b&&!!b.querySelector('.mi-b')&&/opname/.test(b.textContent)`),'phone shows what the recording count means');
+  check(await B.until(`const b=document.getElementById('sRecBtn');return !!b?.checkVisibility()&&/Bronnen/.test(b.innerText)&&!!b.querySelector('.tkn')?.offsetWidth&&/opname/.test(b.getAttribute('aria-label')||'')`),'phone shows Bronnen with the count, named for what it counts');
+  await B.click('.view.active .objhead .objmore');
   await B.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   check(await B.ev(`const bar=document.querySelector('#songButtons');return bar.scrollWidth<=bar.clientWidth+1`),'phone song row fits');
   if (ff) {

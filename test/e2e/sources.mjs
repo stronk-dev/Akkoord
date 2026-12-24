@@ -74,9 +74,10 @@ try {
     !document.querySelector('#sInfo').closest('[inert],[aria-busy=true]')`), 'the first song enables its actions');
   await A.ev(STUB);
   await songMenu(A);
-  check(await A.ev(`return !!document.querySelector('.pop [data-a=lyrics]') && document.querySelectorAll('.pop [data-a=sources]').length===1`),
-    'one Bronnen action alongside Tekst importeren');
-  await A.click('.pop [data-a=sources]');
+  check(await A.ev(`return !!document.querySelector('.pop [data-a=lyrics]') && !document.querySelector('.pop [data-a=sources]') && sRecBtn.checkVisibility()`),
+    'one Bronnen action: on the page (W30), with Tekst importeren in the menu');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
+  await A.click('#sRecBtn');
   check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen van Fietspad' && document.querySelectorAll('#inspB .bron').length===6`), 'the card has one slot per source: YouTube, Spotify, Deezer, MusicBrainz, Hoes, Akkoorden',
     await A.ev(`return [...document.querySelectorAll('#inspB .bron')].map(s=>s.dataset.slot).join()`));
   // One panel, two parts: Luisteren first, Koppelen below.
@@ -157,8 +158,8 @@ try {
   await A.go('/liedjes/' + id);
   await A.until(`return document.querySelector('#src')?.value.includes('Tempo: 99')`);
   await A.ev(STUB);
-  check(await A.ev(`return !document.getElementById('sAddLink') && !sRecBtn.offsetWidth`),
-    'no duplicate Bronnen shortcut in the header');
+  check(await A.ev(`return !document.getElementById('sAddLink') && sRecBtn.checkVisibility() && !!sRecBtn.closest('#sPrepare') && document.querySelectorAll('#songButtons [id*=Rec]').length===0`),
+    'one Bronnen in the study row under the head, none in the head (W30)');
   await sources(A);
   check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen van Fietspad' && !!document.querySelector('#inspB [data-act=own-on]') && local.length>0`), 'the menu opens the same panel, Koppelen included');
   check(await A.ev(`return document.getElementById('inspB').scrollTop===0 && document.getElementById('bronPL').getBoundingClientRect().top<document.getElementById('bronPK').getBoundingClientRect().top`), 'the menu opens at Luisteren');

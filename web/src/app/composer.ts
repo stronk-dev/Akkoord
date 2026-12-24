@@ -57,6 +57,9 @@ export function bindComposer(ta: HTMLTextAreaElement, o: Bind = {}) {
   if (o.people) mentionField(ta, { people: o.people, me: o.me, edit: o.edit });
   if (ta.value) requestAnimationFrame(() => grow(ta));
   ta.addEventListener('input', () => grow(ta));
+  // A narrower field (a phone turned, a pane opened) wraps the same words on more lines.
+  let width = 0;
+  if ('ResizeObserver' in window) new ResizeObserver(() => { if (ta.clientWidth !== width) { width = ta.clientWidth; if (ta.value) grow(ta) } }).observe(ta);
   if (o.enterSends) ta.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.defaultPrevented || touch() || fieldOf(ta)?.isOpen()) return;
     e.preventDefault();

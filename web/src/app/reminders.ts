@@ -14,15 +14,16 @@ export function reminderButton(id: number, vote = false, allowed = may('beheer')
   return `<button type="button" class="sm" data-a="remind" data-remind="${id}" aria-label="${label}" data-tip="${label}${uiAttribute('uiAgenda.eenKeerPerDagIeder')}">${icon('bell')} ${uiText('firstday.remind')}</button>`;
 }
 
-export async function sendReminder(button: HTMLElement, question: Question) {
+/** slug: another band's question (Vandaag's regelaar lines, W23); left out for the tab's band. */
+export async function sendReminder(button: HTMLElement, question: Question, slug?: string) {
   button.setAttribute('disabled', '');
-  const r = await api<{ already: boolean }>('POST', '/api/reminders', question);
+  const r = await api<{ already: boolean }>('POST', slug ? `/api/b/${encodeURIComponent(slug)}/reminders` : '/api/reminders', question);
   if (!r.ok) {
     button.removeAttribute('disabled');
     toast(r.status === 404 ? uiText('uiAgenda.dezeVraagStaatNietMeer') : uiText('uiAgenda.herinnerenLukteNietProbeerHet'));
     return;
   }
-  button.textContent = 'Vandaag herinnerd';
+  button.textContent = uiText('firstday.remindedToday');
   button.removeAttribute('aria-label');
   button.removeAttribute('data-tip');
   const who = 'conv' in question ? uiText('uiAgenda.wieNogNietHeeftGestemd') : uiText('uiAgenda.wieNogNietHeeftGeantwoord');

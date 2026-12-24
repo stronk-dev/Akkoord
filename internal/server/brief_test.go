@@ -158,19 +158,24 @@ func TestEventBriefExpiry(t *testing.T) {
 	today := "2027-03-10"
 	gig := func(day, kind, state string) store.Event { return store.Event{Day: day, Kind: kind, State: state} }
 	for _, c := range []struct {
-		e    store.Event
-		open bool
+		e        store.Event
+		open     bool
+		personal bool
 	}{
-		{gig("2027-03-20", "optreden", "bevestigd"), true},
-		{gig("2027-03-10", "optreden", "bevestigd"), true},
-		{gig("2027-03-09", "optreden", "bevestigd"), true},
-		{gig("2027-03-08", "optreden", "bevestigd"), false},
-		{gig("2027-03-20", "optreden", "optie"), false},
-		{gig("2027-03-20", "optreden", "geschrapt"), false},
-		{gig("2027-03-20", "repetitie", "bevestigd"), false},
-		{gig("", "optreden", "bevestigd"), false},
+		{gig("2027-03-20", "optreden", "bevestigd"), true, false},
+		{gig("2027-03-10", "optreden", "bevestigd"), true, false},
+		{gig("2027-03-09", "optreden", "bevestigd"), true, false},
+		{gig("2027-03-08", "optreden", "bevestigd"), false, false},
+		{gig("2027-03-20", "optreden", "optie"), false, false},
+		{gig("2027-03-20", "optreden", "geschrapt"), false, false},
+		{gig("2027-03-20", "repetitie", "bevestigd"), false, false},
+		{gig("2027-03-20", "repetitie", "bevestigd"), true, true}, // one person's rehearsal briefing (W33)
+		{gig("2027-03-20", "repetitie", "voorstel"), false, true},
+		{gig("2027-03-08", "repetitie", "bevestigd"), false, true},
+		{gig("2027-03-20", "studio", "bevestigd"), false, true},
+		{gig("", "optreden", "bevestigd"), false, false},
 	} {
-		if got := store.BriefOpen(c.e, today); got != c.open {
+		if got := store.BriefOpen(c.e, c.personal, today); got != c.open {
 			t.Errorf("%+v open = %v, want %v", c.e, got, c.open)
 		}
 	}

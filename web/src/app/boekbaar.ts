@@ -42,6 +42,9 @@ const CSS = `
 .bkprog .was{display:block;font-size:12px;color:var(--mut);text-decoration:line-through;font-weight:400}
 .bkprog .chips{display:flex;flex-wrap:wrap;gap:6px}.bkprog .chips label{display:inline-flex;gap:6px;align-items:center;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:99px}
 .bkprog .late{font-weight:700;color:var(--accent-text)}
+.bkorg{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;background:var(--card);margin-top:10px}
+.bkorg .check{display:flex;gap:8px;align-items:flex-start;min-height:44px}.bkorg .check input{margin-top:3px}
+.bkorg .field{display:grid;gap:4px}.bkorg input[type=tel]{min-height:44px;font-size:16px;max-width:320px;width:100%;box-sizing:border-box}.bkorg button{min-height:44px}
 ${CARD_CSS}`;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
@@ -99,7 +102,19 @@ export async function bandCard(slot: HTMLElement, id: number, after: () => void)
   const { card: c, may, band, programme: p } = r.j;
   if (Number(slot.querySelector<HTMLElement>('.afcard')?.dataset.rev ?? 0) > c.rev) return;
   const mine = (l: { party: string; band?: number }) => l.party === 'band' && l.band === band;
-  slot.innerHTML = (p ? programmeBlock(p, c, band, may, r.j.brings_list ?? []) : '') + cardHtml(c, { mine, canConfirm: l => may && mine(l) && !c.cancelled_at, cancellable: l => may && mine(l) && !c.cancelled_at, links: true });
+  slot.innerHTML = (p ? programmeBlock(p, c, band, may, r.j.brings_list ?? []) : '') + cardHtml(c, { mine, canConfirm: l => may && mine(l) && !c.cancelled_at, cancellable: l => may && mine(l) && !c.cancelled_at, links: true })
+    + (p ? '' : organiserBlock(c, band, may));
+  const of = slot.querySelector<HTMLFormElement>('#bkOrg');
+  if (of) of.onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(of), btn = of.querySelector('button')!;
+    btn.disabled = true;
+    const x = await api('POST', `/api/band/bemiddeling/${id}/organisator`, { plot: !!fd.get('plot'), phone: String(fd.get('phone') ?? '') }, true);
+    btn.disabled = false;
+    if (!x.ok) { toast(x.status === 400 ? uiText('orgline.phoneBad') : uiText('firstsub.failed'), 5000, 'shake'); return }
+    toast(uiText('orgline.saved'));
+    if (slot.isConnected) void bandCard(slot, id, after);
+  };
   const bf = slot.querySelector<HTMLFormElement>('#bkBrings');
   if (bf) bf.onchange = async () => {
     const fd = new FormData(bf);
@@ -124,6 +139,20 @@ export async function bandCard(slot: HTMLElement, id: number, after: () => void)
     }
     void post('afzeggen', { reason: slot.querySelector<HTMLInputElement>('[data-why]')?.value ?? '' });
   });
+}
+
+/** A mediated evening (W34): what the band puts on the organiser's run sheet,
+ *  its stage plot and input list, and an aanspreekpunt for the day (the lid
+ *  who saves it, only with a phone). A lid of a band with a live line only. */
+function organiserBlock(c: EveningCard, band: number, may: boolean): string {
+  const line = c.lines.find(l => l.party === 'band' && l.band === band && !l.cancelled_at);
+  if (!line || !may || c.cancelled_at) return '';
+  const phone = (line.contact ?? '').split(' · ')[1] ?? '';
+  return `<form id="bkOrg" class="bkorg"><b>${uiText('orgline.h')}</b>
+    <label class="check"><input type="checkbox" name="plot"${line.plot ? ' checked' : ''}> <span>${uiText('orgline.plot')}</span></label>
+    <label class="field"><span>${uiText('orgline.phone')}</span><input name="phone" type="tel" maxlength="30" autocomplete="tel" value="${esc(phone)}"></label>
+    <p class="small">${uiText('orgline.hint')}</p>
+    <div class="row"><button class="pri sm" type="submit">${uiText('orgline.save')}</button></div></form>`;
 }
 
 const BRING: Record<string, string> = { drumstel: 'bill.bringDrums', basversterker: 'bill.bringBassAmp', gitaarversterker: 'bill.bringGuitarAmp', pa: 'bill.bringPa', toetsen: 'bill.bringKeys', monitors: 'bill.bringMonitors', licht: 'bill.bringLight' };

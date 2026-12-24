@@ -6,6 +6,8 @@
 // on the server. The pure helpers are tested in lanes.test.ts; bindLane only
 // wires pointer events and never scrolls anything.
 
+import { normWord } from '../music/instruments.ts';
+
 /** The shortest stretch; anything shorter is a moment. */
 export const MIN_RANGE = 0.5;
 /** One tap on a ± beside an end moves it this far. */
@@ -50,6 +52,83 @@ export function spanPct(at: number, end: number, a: number, b: number): { left: 
   return { left: ((l - a) / w) * 100, width: Math.max(0, ((r - l) / w) * 100) };
 }
 
+// ---------- the reference lanes (G25 B7) ----------
+// The song's YouTube or Spotify original in the play-along dock gets the same
+// lane: a remark over part of the original ("over een deel van youtube") is
+// stored at the original's own time with the link's provider and id (the S80
+// `ref` anchor), never a URL and never fetched. Only a clock that is the
+// original's counts: a YouTube video, or a Spotify track (an album or
+// playlist plays many songs on one clock).
+
+type RefMedia = { kind: 'youtube'; id: string } | { kind: 'spotify'; type: string; id: string };
+const REF_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The `ref` anchor's link for a song link (`yt:<id>`, `sp:<id>`), or '' when it has no original clock. */
+export function refKey(m: RefMedia): string {
+  if (!REF_ID.test(m.id)) return '';
+  if (m.kind === 'youtube') return 'yt:' + m.id;
+  return m.type === 'track' ? 'sp:' + m.id : '';
+}
+
+interface RefItem { id: number; state?: string; deleted?: boolean; anchor?: { kind: string; link?: string; at?: number; end?: number } }
+type RefAt = { anchor: { at: number; end?: number } };
+
+/** The remarks a link's lane shows: said on that link, open (on the sheet or not), not deleted; in time order. */
+export function refOn<T extends RefItem>(items: readonly T[], link: string): (T & RefAt)[] {
+  if (!link) return [];
+  return items.filter((r): r is T & RefAt => !!r.anchor && r.anchor.kind === 'ref' && r.anchor.link === link && typeof r.anchor.at === 'number'
+    && !r.deleted && r.state !== 'done' && r.state !== 'talk')
+    .sort((a, b) => a.anchor.at - b.anchor.at || a.id - b.id);
+}
+
+/** How long a moment's remark stays "under the playhead" after its time. */
+export const MOMENT_HOLD = 3;
+
+/** The remark the playhead is in: a stretch while it plays, a moment for a few seconds after it; the latest start wins. */
+export function atPlayhead<T extends RefAt>(rs: readonly T[], t: number): T | undefined {
+  let hit: T | undefined;
+  for (const r of rs) {
+    const { at, end } = r.anchor, to = end != null && end > at ? end : at + MOMENT_HOLD;
+    if (t >= at && t <= to && (!hit || at >= hit.anchor.at)) hit = r;
+  }
+  return hit;
+}
+
+// ---------- role lanes (G25 B8) ----------
+// A remark may be for one part ("deze 2e stem hier" for Zang 2): under the
+// take or the original, Hele band keeps the lane everyone writes in, and each
+// part that has remarks gets its own lane below it. At a desk every lane is
+// open; on a phone only my own part's (and the one being written), the
+// others fold to a thin strip that still shows how many there are.
+
+/** One part's lane: its name as the band wrote it, its remarks, and whether it is open. */
+export interface RoleLane<T> { role: string; items: T[]; open: boolean }
+
+/** Hele band's remarks, the parts' lanes (mine first, then the Bezetting's order, then as they come) and how many are folded. */
+export function roleLanes<T extends { role?: string }>(items: readonly T[], o: { mine: readonly string[]; names: readonly string[]; wide: boolean; open: boolean; draft?: string }) {
+  const key = (r: string) => normWord(r.trim());
+  const mine = new Set(o.mine.map(key)), byKey = new Map<string, RoleLane<T>>(), whole: T[] = [];
+  const lane = (role: string) => { const k = key(role); let l = byKey.get(k); if (!l) byKey.set(k, l = { role: role.trim(), items: [], open: false }); return l };
+  for (const it of items) if (it.role?.trim()) lane(it.role).items.push(it); else whole.push(it);
+  if (o.draft?.trim()) lane(o.draft);
+  const rank = (l: RoleLane<T>) => { const k = key(l.role), n = o.names.findIndex(x => key(x) === k); return mine.has(k) ? -1 : n < 0 ? o.names.length : n };
+  const lanes = [...byKey.values()].map((l, i) => ({ l, i })).sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i).map(x => x.l);
+  const draft = o.draft?.trim() ? key(o.draft) : '';
+  for (const l of lanes) l.open = o.wide || o.open || mine.has(key(l.role)) || key(l.role) === draft;
+  return { whole, lanes, folded: lanes.filter(l => !l.open).length };
+}
+
+/** The parts a remark can be for: the song's Bezetting (or the band's line-up), each once, never a skipped part. */
+export function roleNames(parts: readonly { label: string; state?: string }[]): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const p of parts) {
+    const l = p.label?.trim(), k = l ? normWord(l) : '';
+    if (!l || p.state === 'skip' || seen.has(k)) continue;
+    seen.add(k); out.push(l);
+  }
+  return out;
+}
+
 interface LaneHooks {
   /** The time under x CSS px from the lane's left, for a lane w px wide. */
   time(x: number, w: number): number;
@@ -74,7 +153,7 @@ interface LaneHooks {
  * the lane's click (a moment). Vertical swipes on a phone stay a page scroll
  * (touch-action: pan-y in CSS).
  */
-export function bindLane(lane: HTMLElement, over: HTMLElement, h: LaneHooks) {
+export function bindLane(lane: HTMLElement, over: HTMLElement, h: LaneHooks, grips = true) {
   let press: { id: number; x0: number; left: number; w: number; moved: boolean } | null = null;
   let grip: { id: number; edge: 'at' | 'end'; left: number; w: number } | null = null;
   let swallowUntil = 0;
@@ -115,7 +194,8 @@ export function bindLane(lane: HTMLElement, over: HTMLElement, h: LaneHooks) {
   };
   lane.addEventListener('pointerup', e => end(e, false));
   lane.addEventListener('pointercancel', e => end(e, true));
-  // The grips of the draft stretch (30 × 44 px targets at its ends).
+  // The grips of the draft stretch (30 × 44 px targets at its ends), bound once per overlay.
+  if (!grips) return;
   over.addEventListener('pointerdown', e => {
     const g = (e.target as HTMLElement).closest<HTMLElement>('[data-grip]');
     if (!g || e.button !== 0) return;

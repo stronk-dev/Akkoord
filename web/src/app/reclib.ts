@@ -1,35 +1,33 @@
 import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
-// The Opnames library (/opnames, docs/UX.md §4d), v2: one entry per session.
+// The Opnames library (/opnames, docs/UX.md §4d). Opnames is per song only
+// (K27; band leader's decision of 20 Dec 2026): o.mode is always 'liedjes'
+// and the page is drawn by recsongs.ts, one search over three scopes (Per
+// liedje, Hele opnames, Jams en losse stukken; scope, page and search in the
+// URL). The past evenings are Agenda → Geweest.
+//
+//   top       title, the one search, Video's (a lid or invaller: the band's
+//             videos in place of the list, ?weergave=video), Toevoegen, and
+//             (next to an open recording) a button that hides the library
+//   extras    Verder werken (n) folded at the top and Archief (n) folded at
+//             the foot (S88), for a lid or invaller while the search is empty:
+//             my unfinished sources, and the archived nights I see with who
+//             archived them and Terughalen
+//   archive   by hand: any lid archives a night (Archiveren in the night
+//             page's header, nightHtml → sessActions); its takes leave the
+//             song's lists except favourites, kept ones and references (the
+//             server's rule). Nothing archives itself, nothing is deleted.
+//
 // A session is a night, (day, part, planner event): the sources the member
 // sees and every take published from that night, by anyone, together
 // (store.NightKey; docs/SESSION_PHOTOS.md hangs photo albums on the same
-// key). The server pages by session (GET /api/recordings/library); this module
-// draws a page at a time as you scroll and keeps the filters, search,
-// grouping, sort and view the member chose.
-//
-//   top       title and count, the one search (Liedjes only: the past evenings are Agenda → Geweest)
-//             (K27: Opnames opens on Liedjes, recsongs.ts), Filters for the
-//             moments (a sheet on a phone), Toevoegen, and (next to an open
-//             recording) a button that hides the library
-//   rows      an accordion (the default): every session collapsed, one open
-//             at a time; its header carries the night's whole recording (its
-//             facts, Bekijken, Bewerken); open, its takes as compact lines
-//             under each publisher's line
-//   grid      session cards with a cover slot; a card opens the night page
-//             next to the library (/opnames/sessie/{night}, recordings.ts)
-//   archive   by hand: any lid archives a session (Archiveren) when the
-//             band no longer needs it; archived sessions sit in a collapsed
-//             "Archief (n)" section at the end, saying so in words, and
-//             Terughalen brings one back. Their takes leave the song's lists
-//             except favourites, kept ones and references (the server's rule)
-//   notice    whatever a filter hides is counted, with "Alles tonen"
-//
-// Per liedje is the same accordion by song; "niet" groups nothing (a table).
-// The open session is in the URL (?open=…), so back/forward and reload keep it.
-// Keys: ↑/↓ (j/k) move, → opens a session (again: into its takes), ← closes
-// it (from a take: back to its session), Enter or Space opens, Home/End,
-// PgUp/PgDn, / searches.
+// key). The night page reuses this module's session pieces (nightHtml,
+// nightTakesHtml, sessActions, sessionClick, loadNight). The session
+// accordion, the cards, the Filters sheet and the flat table further down
+// belong to the former session mode: a stored choice is set back to per song
+// on load, so those branches no longer draw the library.
+// Keys on Liedjes: Enter in the search opens one song or the only matching
+// recording, ↓ moves to the song rows, ↓/↑ between them, Enter or Space opens.
 
 import { releaseDialog, type Release, manageReleasePath } from './releases.ts';
 import { esc, api, may, owner, load, store, app, toast, onCtx, full, nav } from './core.ts';

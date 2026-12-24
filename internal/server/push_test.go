@@ -624,6 +624,7 @@ func TestNoticePathPerKind(t *testing.T) {
 		{store.Notice{Kind: "bemiddeling", Day: "2027-02-06"}, "requests", "mediationnotice_test.go"},
 		{store.Notice{Kind: "lesinbox", What: "take", Recording: 8, Subject: "Pim"}, "requests", "lessoninbox_teacher_test.go"},
 		{store.Notice{Kind: "lesinbox", What: "full", Page: "/setlijsten/4?lesbrief=1"}, "requests", "lessoninbox_teacher_test.go"},
+		{store.Notice{Kind: "take", Recording: 5, Event: 7, Night: "n2026-12-12_avond_7", Count: 2, By: "Bas"}, "", "catchup_since_test.go"},
 		{store.Notice{ID: -1, Kind: "scene-rsvp", Event: 3}, "", "social_test.go"},
 		{store.Notice{ID: -1, Kind: "scene-event", What: "moved", Event: 3, Band: "Wolven", Day: "2027-01-02"}, "events", "gigannounce_test.go"},
 		{store.Notice{ID: -1, Kind: "scene-event", What: "series", Event: 3}, "", "eventseries_test.go"},
