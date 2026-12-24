@@ -10,7 +10,7 @@
 import { api, esc, toast, mascot, copy, actToast, $ } from './core.ts';
 import { icon } from './icons.ts';
 import { t as tr } from './i18n.ts';
-import { bindDateWords } from './datewords.ts';
+import { bindDateWords, bindTimeWords } from './datewords.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, eveningDay, euro, type EveningCard } from './afspraken.ts';
 import { solve } from './pow.ts';
 import { inOrder, overlaps, rowName, stateText, dmText, openText, tasksInOrder, uitloopOpen, nowRow, shifted, type Programme, type Slot, type Task } from './programmaplan.ts';
@@ -240,6 +240,8 @@ export async function drawProgramme(root: HTMLElement, key: ProgKey, head = '', 
   root.querySelectorAll<HTMLButtonElement>('[data-task-edit]').forEach(b => b.onclick = () => { editingTask = editingTask === +b.dataset.taskEdit! ? -1 : +b.dataset.taskEdit!; void redraw(v) });
   const tf = root.querySelector<HTMLFormElement>('#prTaskForm');
   if (tf) {
+    // The browser's own time field may show 02:00 PM: the day and times also read in words beside it (W57).
+    bindTimeWords(v.day, tf.querySelector<HTMLElement>('#prTaskWords'), tf.querySelector<HTMLInputElement>('[name=start]'), tf.querySelector<HTMLInputElement>('[name=end]'));
     tf.querySelectorAll<HTMLInputElement>('[name=chip]').forEach(c => c.onchange = () => { const other = c.value === 'anders'; tf.querySelector<HTMLElement>('#prTaskOther')!.hidden = !other; if (!other) tf.querySelector<HTMLInputElement>('[name=label]')!.value = tr(TASK[c.value]) });
     tf.onsubmit = e => {
       e.preventDefault();
@@ -342,9 +344,10 @@ function editorHtml(v: View, r: Slot): string {
   const dm = r.link ? dmText(v, r, day, linkOf('plek', r.link), (k, p) => tr(k, p)) : '';
   const bands = (v.bands ?? []);
   return `<form class="predit" data-slot="${r.id}">
-    <div class="grid"><label>${tr('live.from')}<input type="time" name="start" value="${esc(r.start)}"></label><label>${tr('firstday.end')}<input type="time" name="end" value="${esc(r.end)}"></label>
+    <div class="grid"><label>${tr('live.from')}<input type="time" name="start" value="${esc(r.start)}" aria-describedby="prRowWords${r.id}"></label><label>${tr('firstday.end')}<input type="time" name="end" value="${esc(r.end)}" aria-describedby="prRowWords${r.id}"></label>
       ${r.kind === 'onderdeel' ? `<label>${tr('prog.partName')}<input name="label" maxlength="80" value="${esc(r.label)}" required></label>` : ''}
-      ${set ? `<label>${tr('prog.fee')}<input type="number" name="fee" min="0" step="5" inputmode="numeric" value="${r.fee ? r.fee / 100 : ''}"></label>` : ''}</div>
+      ${set ? `<label>${tr('prog.fee')}<input type="number" name="fee" min="0" step="5" inputmode="numeric" value="${r.fee ? r.fee / 100 : ''}"></label>` : ''}
+      <span class="small avwords" id="prRowWords${r.id}"></span></div>
     <div class="prrow"><button class="pri" data-save>${tr('firstcard.save')}</button>${!r.line ? `<button type="button" data-remove>${icon('x')} ${tr('prog.remove')}</button>` : ''}<button type="button" data-close>${tr('context.back')}</button></div>
     ${set && r.state === 'uitgenodigd' || set && r.state === 'geenantwoord' ? `<label for="prDm${r.id}">${tr('prog.dmLabel')}</label><textarea readonly class="prdm" id="prDm${r.id}">${esc(dm)}</textarea>
       <div class="prrow"><button type="button" class="pri" data-share="prDm${r.id}">${icon('send')} ${tr('prog.share')}</button><button type="button" data-copy="prDm${r.id}">${icon('copy')} ${tr('gigsub.copy')}</button><button type="button" data-who="open">${tr('prog.otherBand')}</button></div>` : ''}
@@ -361,6 +364,7 @@ function editorHtml(v: View, r: Slot): string {
 
 function bindEditor(f: HTMLFormElement, v: View, post: (a: string, b?: object, ok?: (nv: View) => void) => Promise<View | null>, redraw: (nv?: View) => Promise<void>) {
   const id = +f.dataset.slot!, r = v.slots.find(s => s.id === id)!;
+  bindTimeWords(v.day, f.querySelector<HTMLElement>('.avwords'), f.querySelector<HTMLInputElement>('[name=start]'), f.querySelector<HTMLInputElement>('[name=end]'));
   f.querySelector('[data-close]')!.addEventListener('click', () => { editing = 0; void redraw(v) });
   f.onsubmit = e => {
     e.preventDefault();
@@ -426,8 +430,9 @@ function taskForm(t: Task | null): string {
   return `<form class="predit" id="prTaskForm">
     <div class="prchips" role="radiogroup" aria-label="${esc(tr('prog.taskName'))}">${[...TASKS, 'anders'].map(k => `<label><input type="radio" name="chip" value="${k}"${k === chip ? ' checked' : ''}> ${tr(k === 'anders' ? 'uiAgenda.anders' : TASK[k])}</label>`).join('')}</div>
     <label id="prTaskOther"${chip === 'anders' ? '' : ' hidden'}>${tr('prog.taskName')}<input name="label" maxlength="40" value="${esc(label)}"></label>
-    <div class="grid"><label>${tr('live.from')}<input type="time" name="start" value="${esc(t?.start ?? '')}"></label><label>${tr('firstday.end')}<input type="time" name="end" value="${esc(t?.end ?? '')}"></label>
-      <label>${tr('prog.places')}<input type="number" name="places" min="1" max="20" value="${t?.places ?? 1}" inputmode="numeric"></label></div>
+    <div class="grid"><label>${tr('live.from')}<input type="time" name="start" value="${esc(t?.start ?? '')}" aria-describedby="prTaskWords"></label><label>${tr('firstday.end')}<input type="time" name="end" value="${esc(t?.end ?? '')}" aria-describedby="prTaskWords"></label>
+      <label>${tr('prog.places')}<input type="number" name="places" min="1" max="20" value="${t?.places ?? 1}" inputmode="numeric"></label>
+      <span class="small avwords" id="prTaskWords"></span></div>
     <label>${tr('prog.info')}<textarea name="info" maxlength="300">${esc(t?.info ?? '')}</textarea></label>
     <div class="prrow"><button class="pri">${tr('firstcard.save')}</button>${t ? `<button type="button" data-task-remove>${icon('x')} ${tr('prog.remove')}</button>` : ''}<button type="button" data-task-cancel>${tr('context.back')}</button></div></form>`;
 }

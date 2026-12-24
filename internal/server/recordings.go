@@ -536,12 +536,20 @@ func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Record
 		serverErr(w, err)
 		return rec, false
 	}
+	if !pupilWall(w, r, rec) { // a pupil's take: only its own routes (lessoninbox.go)
+		return rec, false
+	}
 	return rec, s.checkCapture(w, r, rec)
 }
 
 func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
 	if rec, ok := s.recording(w, r); ok {
-		writeJSON(w, http.StatusOK, s.fullView(r, rec))
+		v := s.fullView(r, rec)
+		if rec.Pupil { // the teacher opens a pupil's take: its head, and it is seen (lessoninbox.go)
+			v.PupilTake = s.pupilHead(r.Context(), member(r).Workspace.ID, rec)
+			s.st.MarkPupilTakeSeen(r.Context(), rec.ID)
+		}
+		writeJSON(w, http.StatusOK, v)
 	}
 }
 
@@ -567,6 +575,8 @@ type recView struct {
 	Release    int64        `json:"release,omitempty"`    // a live release, or a reservation for lids only
 	ReleaseAt  int64        `json:"release_at,omitempty"` // scheduled time for that reservation
 	File       *fileMeta    `json:"file_meta,omitempty"`  // what the recorder wrote in the file, only in the uploader's /complete answer
+	// PupilTake: a pupil's take through a lesbrief, for its teacher (lessoninbox.go).
+	PupilTake *store.PupilTake `json:"pupil_take,omitempty"`
 }
 
 // takeRef names a take or a take's source.
@@ -1381,6 +1391,10 @@ func (s *server) recordingAudio(w http.ResponseWriter, r *http.Request) {
 	}
 	if rec.State == "uploading" {
 		writeErr(w, http.StatusNotFound, "upload not complete")
+		return
+	}
+	if rec.Pupil { // never the original (lessoninbox.go)
+		s.servePupilAudio(w, r, rec)
 		return
 	}
 	if name, ok := strings.CutPrefix(r.URL.Query().Get("v"), "part:"); ok {

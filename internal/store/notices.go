@@ -429,6 +429,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		if n.Kind == "bemiddeling" && !s.mediationAskNotice(ctx, m, tier, &n) {
 			continue // answered, past its deadline, the evening off, or no longer a lid (mediation.go)
 		}
+		if n.Kind == "lesinbox" && !s.lessonNotice(ctx, m, &n) {
+			continue // a pupil's take, or a full lesbrief inbox, for the link's maker (lessoninbox.go)
+		}
 		if n.Kind == "aanvraag" && !s.currentJoinNotice(ctx, m, tier, &n) {
 			continue // decided, withdrawn, or no longer a lid (invites.go)
 		}

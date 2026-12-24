@@ -232,7 +232,8 @@ func (m manifest) validateRest(add func(int64) error, people map[int64]bool, son
 	for _, n := range m.Nights {
 		k := fmt.Sprint(n.Day, n.Part, n.Event)
 		if !validDay(n.Day) || (n.Part != "" && !part(n.Part)) || !event(n.Event) || nights[k] || (n.Cover != 0 && !photos[n.Cover]) ||
-			!who(n.AanhangBy) || !who(n.CoverBy) || !who(n.ArchivedBy) || (!n.Aanhang && n.Cover == 0 && !n.Archived) {
+			!who(n.AanhangBy) || !who(n.CoverBy) || !who(n.ArchivedBy) || (!n.Aanhang && n.Cover == 0 && !n.Archived && !n.Loose) ||
+			(n.Loose && n.Event != 0) || (n.Merged != 0 && (!n.Loose || !event(n.Merged))) {
 			return fmt.Errorf("night %s: invalid settings", n.Day)
 		}
 		nights[k] = true

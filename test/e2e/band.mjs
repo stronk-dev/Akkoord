@@ -264,6 +264,26 @@ try {
   await B.go('/band/instellingen#bandgids');
   check(await B.until(`return ${rel}==='/band/bandpagina'&&!!document.querySelector('#gevonden #tProfile [name=listed]')`, 8000), 'bandpagina: the old /band/instellingen#bandgids lands on Gevonden worden');
   if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/bandpagina-390.png`);
+  // W57 (W50's affordance walk): the state line is not a click target (only its copy button is), and
+  // Mijn foto erbij looks tappable only when its tick can be used; Statistiek's month bars take a
+  // pointer, focus and Enter, which reads the month out on a phone.
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await B.size(w, w === 390 ? 844 : 900);
+    await B.go('/band/bandpagina');
+    await B.until(`return !!document.getElementById('bpPhotoRow')&&!document.getElementById('bpState')?.hidden`, 8000);
+    await B.ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await sleep(150);
+    const a = await B.ev(`const s=document.getElementById('bpState'),r=document.getElementById('bpPhotoRow'),i=document.getElementById('bpPhoto');return {stateClick:typeof s.onclick==='function',stateCursor:getComputedStyle(s).cursor,dis:i.disabled,rowCursor:getComputedStyle(r).cursor,focusable:!i.disabled&&i.tabIndex>=0}`);
+    check(!a.stateClick && /^(auto|default|text)$/.test(a.stateCursor) && (a.dis ? a.rowCursor === 'default' : a.rowCursor === 'pointer' && a.focusable), `W57 bandpagina ${w} ${theme}: the state line has no click of its own, Mijn foto erbij is tappable only when its tick works`, a);
+    if (process.env.E2E_SHOTS) { await B.ev(`document.getElementById('bpPhotoRow').scrollIntoView({block:'center'})`); await sleep(150); await B.shot(`${process.env.E2E_SHOTS}/w57-bandpagina-photo-${w}-${theme}.png`); await B.ev(`scrollTo(0,0)`); await sleep(100); await B.shot(`${process.env.E2E_SHOTS}/w57-bandpagina-state-${w}-${theme}.png`) }
+    await B.go('/band/statistiek');
+    await B.until(`return !!document.querySelector('.stchart g.stbar')`, 8000);
+    await B.ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await sleep(150);
+    const st = await B.ev(`const b=[...document.querySelectorAll('.stchart g.stbar')].at(-1);b.focus();document.querySelector('.stread').textContent='';b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));const o=document.querySelector('.stread');return {n:document.querySelectorAll('.stchart g.stbar').length,cursor:getComputedStyle(b).cursor,tab:b.tabIndex,focused:document.activeElement===b,read:o.textContent===b.getAttribute('aria-label'),shown:getComputedStyle(o).display!=='none'}`);
+    check(st.n >= 6 && st.cursor === 'pointer' && st.tab === 0 && st.focused && st.read && st.shown === (w === 390), `W57 statistiek ${w} ${theme}: a month bar takes a pointer, focus and Enter (the readout on a phone)`, st);
+    if (process.env.E2E_SHOTS) { await B.ev(`document.querySelector('.stchart').scrollIntoView({block:'center'})`); await sleep(150); await B.shot(`${process.env.E2E_SHOTS}/w57-statistiek-${w}-${theme}.png`) }
+    await B.ev(`delete document.documentElement.dataset.theme`);
+  }
+  await B.size(390, 844);
   await B.go('/band/leden');
   // Persona audit 23 Dec (S50, UX §4ad): Noor opens Leden to see or invite people, so the page reads Wacht op jullie,
   // the members with Uitnodigen and Links en zoeken, then Wie speelt wat and Vaste crew (its copy speaks to the lid).
