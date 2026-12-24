@@ -306,7 +306,8 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .form{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:4px 0 10px}.form li{border:1px solid #d8d2ca;border-radius:999px;padding:3px 10px;font-weight:650;white-space:nowrap}
 .form li.mine{background:#141210;border-color:#141210;color:#fff}.form .n,.form .x{font-weight:500;color:#6b645c}.form li.mine .n,.form li.mine .x{color:#e9e4dd}
 .lane{margin:4px 0;border-left:2px solid #d8d2ca;padding-left:8px}.lane.mine{border-left-color:#141210}
-.lane summary{display:flex;align-items:center;gap:4px;min-height:44px;font-size:13px;font-weight:700;color:#6b645c}.lane.mine summary{color:#141210}.lane summary span{font-weight:500}
+.lane summary{display:flex;align-items:center;gap:4px;min-height:44px;font-size:13px;font-weight:700;color:#6b645c;list-style:none}.lane summary::-webkit-details-marker{display:none}
+.lane summary::before{content:"";width:0;height:0;border:5px solid transparent;border-left:6px solid currentColor;border-right:0;margin-right:6px;transition:transform .15s}.lane[open]>summary::before{transform:rotate(90deg)}.lane.mine summary{color:#141210}.lane summary span{font-weight:500}
 .rsvp{background:#f6f3ef;border-radius:10px;padding:10px 12px;margin:10px 0}.rsvp p{margin:0 0 8px}.rsvp form{display:flex;flex-wrap:wrap;gap:8px}
 .said.yes b{color:#1d7a46}.said.no b{color:#b0341f}
 .btn{min-height:44px;padding:0 16px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:#141210;font:650 15px Inter,system-ui,sans-serif;cursor:pointer}
