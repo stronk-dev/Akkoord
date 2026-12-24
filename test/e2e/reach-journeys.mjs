@@ -484,7 +484,7 @@ export const JOURNEYS = c => {
       act: true, prep: c.unheard, steps: [nav('opnames')], alts: [[newRec]], goal: see('Zomerregen', { in: '.view.active' }) }),
     // J40: the row's "2 takes" in Liedjes opens the song with its takes in Bronnen.
     J('lid-take-song', 'lid', 'weekly', 'desk', "Hear the band's take from the song page", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Bronnen (Liedjes: the row\'s takes open it)',
-      steps: [...songs, tap(rowTakes(c.ids.zomerregen))], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=sources]')]], goal: '#sRecs li.sr-t a.sr-o' }),
+      steps: [...songs, tap(rowTakes(c.ids.zomerregen))], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn')]], goal: '#sRecs li.sr-t a.sr-o' }),
     // P56: the room around the sheet on this tablet, from the song page.
     J('lid-screenmargin', 'lid', 'monthly', 'desk', 'Give the sheet more room from the tablet edge (P56)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Dit scherm → Rand', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-ps=screenMargin][data-v=wide]',
@@ -1269,10 +1269,21 @@ export const JOURNEYS = c => {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Luisteren → YouTube', act: true,
       steps: [...songs, T('Lantaarn', {sel:'[data-k]'}), tap('#sLinks [data-play]')], goal: {t:'YouTube', sel:'#dkSrc [data-src]'},
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.lantaarn}`, steps: [tap('#sLinks [data-play]')] } }),
+    // W30: Werklijst is a study verb on the song page (the row under the head), no longer behind ⋯.
     J('lid-song-work', 'lid', 'weekly', 'phone', 'Add the open song to my practice list', {
-      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, prep:c.sheetShown, home:'Song → ⋯ → Werklijst',
-      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),...songMore,tap('.pop [data-a=practice]')], goal:'#prBar',
-      trigger:{kind:'on the song',path:`/liedjes/${c.ids.zomerregen}`,steps:[...songMore,tap('.pop [data-a=practice]')]} }),
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, prep:c.sheetShown, home:'Song → Werklijst (the study row)',
+      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sPractice')], goal:'#prBar',
+      trigger:{kind:'on the song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sPractice')]} }),
+    // W30 (A1 3C): R2 studying a song drills its changes from its page. Sanne plays guitar, so Oefen grepen is in her row.
+    J('lid-oefen-grepen', 'leider', 'weekly', 'phone', 'Drill the chord changes of the song I am studying, from its page', {
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'quiet', momentBudget:1, prep:c.sheetShown, home:'Song → Oefen grepen (the study row)', act:true,
+      steps:[...songs,T('Zomerregen',{sel:'[data-k]'})], goal:'#sTrain',
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[]} }),
+    // W30 (A1 3C): R1 with a stand-in puts the song she has open on the stand-in's leerlijst; the chip says whose list it is on.
+    J('leider-leerlijst-geven', 'leider', 'monthly', 'desk', "Put the open song on the stand-in's leerlijst", {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, home:'Song → Leerlijst chip (lids) → Vera', act:true, fold:true,
+      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sLearnOf')], goal:{t:'Vera',sel:'[data-choice]'},
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sLearnOf')]} }),
     J('lid-song-click', 'lid', 'weekly', 'phone', 'Start the chart tempo while picking up an instrument', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'Song → tempo beside the key signature', act: true,
       steps: [...songs,T('Zomerregen', {sel:'[data-k]'})], goal: '#sFacts [data-fact=bpm]',
@@ -1280,9 +1291,9 @@ export const JOURNEYS = c => {
     J('lid-song-facts', 'lid', 'daily', 'phone', "A song's key, tempo and my part", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Song → the facts row under the header (on a phone the header\'s second line)',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sFacts .fchip' }),
     J('lid-source-pick', 'lid', 'weekly', 'desk', 'Which take do we learn from?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Bronnen (the reference on top, each take a mini waveform with its rating)',
-      steps: [...songs, tap(rowTakes(c.ids.zomerregen))], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=sources]')]], goal: '#sRecs li.sr-t .sr-wave svg, #sRecs li.sr-t .jbar' }),
+      steps: [...songs, tap(rowTakes(c.ids.zomerregen))], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn')]], goal: '#sRecs li.sr-t .sr-wave svg, #sRecs li.sr-t .jbar' }),
     J('lid-sources', 'lid', 'weekly', 'desk', "Open a song's YouTube or Spotify source", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Bronnen', act: true,
-      steps: [...songs, tap(rowTakes(c.ids.lantaarn))], alts: [[...songs, T('Lantaarn', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=sources]')]], goal: ':is(#insp,.pop,.view.active) :is(.source-link,.bron-l) :is(a[href*="youtu"],a[href*="spotify"])' }),
+      steps: [...songs, tap(rowTakes(c.ids.lantaarn))], alts: [[...songs, T('Lantaarn', { sel: '[data-k]' }), tap('#sRecBtn')]], goal: ':is(#insp,.pop,.view.active) :is(.source-link,.bron-l) :is(a[href*="youtu"],a[href*="spotify"])' }),
     // J36: Volgen on the bandgids row; the name opens the band page, which has it too.
     J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Scene → Gids → Bands → Volgen on the row (or the band page)', act: true,
       steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), T('^Bands$', { sel: '[data-tab=bands]' })], goal: '.view.active [data-volg=band]' }),

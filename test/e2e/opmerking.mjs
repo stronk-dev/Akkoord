@@ -156,6 +156,30 @@ try {
   check(!!posted && posted.anchor?.row === 13 && posted.anchor.col === 12 && posted.anchor.col2 === 16, 'the remark is posted on "haar" (row 13, columns 12–16) and drawn solid', posted?.anchor);
   check(await lies.ev(`return document.getElementById('pages').scrollTop`) === top1 && await lies.ev(`return document.getElementById('rmPop').hidden`), 'posting closes the popover and does not move the sheet');
 
+  // W30: Mijn notitie in the same bar: the margin bar opens on Alleen ik over the selected line; it saves
+  // to my own margin, never into the band's text. Kanttekening (the band's agreement) opens on Band.
+  const selectWord = async word => {
+    const r = await lies.ev(`return ${wordRect('#pages', word)}`), x = (r.l + r.r) / 2, y = (r.t + r.b) / 2;
+    for (const [type, clickCount] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1], ['mousePressed', 2], ['mouseReleased', 2]])
+      await lies.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount });
+    return lies.until(`const b=document.getElementById('rmSel');return !b.hidden&&b.textContent`, 4000);
+  };
+  const bodyBefore = (await call(lies, 'GET', `/api/songs/${id}`)).j.body;
+  const bar3 = await selectWord('lippen');
+  check(/Opmerking/.test(bar3 || '') && /Kanttekening/.test(bar3 || '') && /Mijn notitie/.test(bar3 || ''), '1440: the selection bar reads Opmerking, Kanttekening, Mijn notitie', bar3);
+  await shot(lies, 'selbar-mijn-1440-light');
+  await lies.ev(`document.querySelector('#rmSel [data-rs=own]').click()`);
+  const ownBar = await lies.until(`const b=document.getElementById('kantBar');return !b.hidden&&b.querySelector('[data-aud=me]')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#pages .ak-ksel')&&b.textContent`, 4000);
+  check(!!ownBar && /Alleen jij ziet dit/.test(ownBar), '1440: Mijn notitie opens the margin bar on Alleen ik with the line picked', ownBar);
+  await lies.ev(`const i=document.querySelector('#kantBar input[name=t]');i.value='adem voor de lippen';i.form.requestSubmit()`);
+  const own = await lies.until(`const l=await (await fetch('/api/margin/${id}')).json();return Array.isArray(l)&&l.find(n=>n.text==='adem voor de lippen')`, 6000);
+  check(!!own && own.from === 11, 'Mijn notitie is kept in my own margin at that line (row 11)', own);
+  check((await call(lies, 'GET', `/api/songs/${id}`)).j.body === bodyBefore, 'Mijn notitie never writes the band\'s text');
+  await selectWord('thuis');
+  await lies.ev(`document.querySelector('#rmSel [data-rs=kant]').click()`);
+  check(await lies.until(`const b=document.getElementById('kantBar');return !b.hidden&&b.querySelector('[data-aud=band]')?.getAttribute('aria-pressed')==='true'`, 4000), '1440: Kanttekening in the bar opens on Band (the band\'s text)');
+  await lies.ev(`document.querySelector('#kantBar [data-kb=x]').click()`);
+
   // Op het blad zetten: the remark becomes the band's kanttekening over its line, one revision; the mark gives way.
   await lies.ev(`document.querySelector('#pages .ak-rmn[data-remark="${wavy.id}"]').click()`);
   await lies.until(`return !!document.querySelector('#rmPop [data-rp=sheet]')`, 4000);
@@ -212,6 +236,20 @@ try {
   const chip390 = await lies.ev(`const b=document.getElementById('sRemarks');const r=b.getBoundingClientRect(),h=document.getElementById('sFacts').getBoundingClientRect();return {w:r.width,inside:r.right<=innerWidth&&r.left>=0,label:b.getAttribute('aria-label')}`);
   check(chip390.inside && chip390.w < 90 && /Opmerkingen/.test(chip390.label), '390: the head chip is the icon with the count, named for screen readers', chip390);
   for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `marks-390-${dark ? 'dark' : 'light'}`) }
+  // W30: the selection bar keeps its three words whole inside the screen at 390 and 320.
+  for (const w of [390, 320]) {
+    await lies.size(w, w === 320 ? 640 : 844); await sleep(250);
+    await lies.ev(`const w=document.createTreeWalker(document.querySelector('#pages'),NodeFilter.SHOW_TEXT);
+      for(let n=w.nextNode();n;n=w.nextNode()){if(!n.parentElement.closest('.ak-ly'))continue;const i=n.data.indexOf('lippen');if(i<0)continue;
+        const rg=document.createRange();rg.setStart(n,i);rg.setEnd(n,i+6);getSelection().removeAllRanges();getSelection().addRange(rg);break}`);
+    const fit = await lies.until(`const b=document.getElementById('rmSel');if(b.hidden)return;const r=b.getBoundingClientRect(),bs=[...b.querySelectorAll('button')];
+      return {n:bs.length,inside:r.left>=0&&r.right<=innerWidth,whole:bs.every(x=>x.scrollWidth<=x.clientWidth+1),oneRow:new Set(bs.map(x=>Math.round(x.getBoundingClientRect().top))).size===1,tall:bs.every(x=>x.getBoundingClientRect().height>=40),text:b.innerText}`, 4000);
+    check(!!fit && fit.n === 3 && fit.inside && fit.whole && fit.oneRow && fit.tall, `${w}: the selection bar's three words fit whole in one row`, fit);
+    if (w === 390) for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `selbar-mijn-390-${dark ? 'dark' : 'light'}`) }
+    await theme(lies, false);
+    await lies.ev(`getSelection().removeAllRanges()`); await sleep(250);
+  }
+  await lies.size(390, 844); await sleep(250);
   await theme(lies, false);
   const top390 = await lies.ev(`return document.getElementById('pages').scrollTop`);
   await lies.ev(`document.querySelector('#pages .ak-rmn[data-remark="${ring.id}"]').scrollIntoView({block:'center'})`);

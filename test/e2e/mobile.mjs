@@ -54,7 +54,7 @@ Object.assign(routes,{
   accountDevices:['/ik/instellingen#apparaten','[data-unfold=devices]','@#devices'],
   setOptions:[set,'.lhead [data-a=options]'], played:[set,'.lhead [data-a=options]','.lhead [data-a=played]'],
   setSearch:[set,'@#lAdd','!#lAdd'],
-  practiceSong:[song,'.pop [data-a=practice]'], drill:[routes.trainer,'#prChanges [data-drill="0"]'],
+  practiceSong:[song,'#sPractice'], drill:[routes.trainer,'#prChanges [data-drill="0"]'],
   recOptions:[listen,'#rMain [data-a=more]'],
   fullSource:[listen,'#rMain [data-a=more]','#rMain [data-a=share]'],
   helpers:[listen,'#rMain [data-a=more]','#rMain [data-a=helpers]','@.rmore'],
@@ -86,7 +86,6 @@ for (const [w,h] of [[320,640],[390,844],[844,390]]) {
         if(document.getElementById('vSongs').dataset.edit==='1')document.querySelector('#pEdit').click();
         if(document.getElementById('pLay').getAttribute('aria-expanded')==='true')document.querySelector('#pLay').click()`);
       if(name==='paper')await A.click('#pLay');
-      if(name==='practiceSong')await A.click(w<=700?'#vSongs .objmore':'#sInfo');
       for (const step of steps) {
         const op=step[0], sel='@!'.includes(op)?step.slice(1).trim():step;
         if(!await A.until(`return !!document.querySelector(${JSON.stringify(sel)})`,1800))

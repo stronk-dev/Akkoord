@@ -1,4 +1,4 @@
-import { songHeader } from './song-actions.mjs';
+import { songHeader, studyRow } from './song-actions.mjs';
 // Browser test of songs: create, autosave, sheet, chord strip + grip picking
 // (song-wide and per section), transpose, status, conflicts, history, stage,
 // device-only songs, delete, "add to song" from the library.
@@ -533,11 +533,28 @@ try {
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
   // The title and status share one row, facts and actions the next.
   await A.click('#pEditX');
-  for(const w of [390,1024,1440]){
-    await A.size(w,w===390?844:900);await sleep(250);
+  for(const w of [320,390,1024,1440]){
+    await A.size(w,w<=390?(w===320?640:844):900);await sleep(250);
     await songHeader(A,check,w);
-    if(process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS+'/songs-header-'+w+'.png');
+    // W30: Bronnen, Werklijst, Oefen grepen (no instrument known yet) and, for a lid, the leerlijst chip.
+    await studyRow(A,check,w,['sRecBtn','sPractice','sTrain','sLearnOf']);
+    if(process.env.E2E_SHOTS) for(const dark of [false,true]){
+      await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark?'dark':'light')}`);await sleep(250);
+      await A.shot(process.env.E2E_SHOTS+'/songs-header-'+w+(dark?'-dark':'')+'.png');
+    }
+    await A.ev(`document.documentElement.dataset.theme='light'`);
   }
+  check(await A.ev(`return document.getElementById('sLearnOf').textContent.trim()`)==='Op leerlijst…','W30: a song on nobody\'s leerlijst offers Op leerlijst… to a lid');
+  // W30: a drummer's row has no Oefen grepen; it waits in ⋯ under Meer (folded, one tap further).
+  await B.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:['drums']})})`);
+  await B.size(390,844); await B.go('/liedjes/'+id);
+  await B.until(`return !!document.getElementById('sRecBtn')?.checkVisibility()`);
+  await studyRow(B,check,390,['sRecBtn','sPractice'],['sTrain']);
+  await B.click('#vSongs .objmore');
+  check(await B.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(b=>/^Meer/.test(b.innerText.trim()))`), 'W30: Oefen grepen folds under Meer for a drummer');
+  await B.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
+  await B.send('Emulation.clearDeviceMetricsOverride').catch(()=>{});
+  await B.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:[]})})`);
   await A.size(1500,950);await sleep(250);
   check(await A.ev(`return document.querySelector('#sState').getAttribute('aria-label')?.startsWith('Status:')
     && document.querySelector('#sInfo').getAttribute('aria-label')==='Meer'`),
@@ -546,9 +563,10 @@ try {
   const menu = await A.ev(`return {groups:[...document.querySelectorAll('.pop .ctxh')].map(e=>e.textContent).join(','), acts:[...document.querySelectorAll('.pop [data-a]')].map(b=>b.dataset.a)}`);
   check(await A.ev(`return document.querySelector('.pop [data-a=link]')?.textContent.includes('Link naar dit liedje')`), 'a song link is distinct from a recording link');
   // S53: Samenvoegen met… sits under Beheren (no heading), so a desk has no Samen group; one Naar een andere band.
-  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Versies,Delen' && ['sources','setlist','versions','merge','del','practice','train','otherband'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along','kant','fill','copyto','space'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
-    'Liedacties groups each action once and leaves out the visible row', menu);
-  await A.click('.pop [data-a=sources]');
+  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Versies,Delen' && ['setlist','versions','merge','del','otherband'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along','kant','fill','copyto','space','sources','practice','train','learn'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
+    'Liedacties groups each action once and leaves out the visible row and the study row (W30)', menu);
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
+  await A.click('#sRecBtn');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);
   await A.click('#inspB .bron[data-slot=youtube] [data-act=search]');
   await A.until(`return !!document.querySelector('#inspB [data-paste] input')`);
@@ -565,7 +583,7 @@ try {
   await A.go('/liedjes/' + id);
   await A.until(`return document.querySelector('#sourceLinks a[data-inapp]')`);
   await A.ev(`window.open=(...args)=>{window.link=args}`);
-  await A.click('#sInfo'); await A.click('.pop [data-a=sources]');
+  await A.click('#sRecBtn');
   await A.click('#sourceLinks a[data-inapp]');
   check(await A.until(`return window.link?.[0]?.includes('dQw4w9WgXcQ') && !document.querySelector('#dkMedia iframe') && !!document.querySelector('#dkMedia a[target="_blank"]')`), 'link opens outside Akkoord with a manual clock and reopen link');
   await A.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`); await sleep(200);

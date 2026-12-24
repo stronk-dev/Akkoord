@@ -202,9 +202,11 @@ try {
   check(await A.until(`return document.getElementById('insp').hidden`), 'Esc closes the panel');
   check(await A.ev(`return ${strip}==='/liedjes/${song}'`), 'and the song stays open');
 
+  // W30: Bronnen is on the page with its count; ⋯ no longer repeats it.
+  check(await A.ev(`const b=document.getElementById('sRecBtn'),n=b?.querySelector('.tkn');
+    return b?.checkVisibility() && n?.offsetWidth>0 && /[0-9]/.test(n.textContent) && b.getBoundingClientRect().right<=innerWidth`),'recording count shows on Bronnen in the study row');
   await songMenu(A);
-  check(await A.ev(`const n=document.querySelector('.pop [data-a=sources] .mi-b');
-    return n?.offsetWidth>0 && /[0-9]/.test(n.textContent) && n.getBoundingClientRect().right<=innerWidth`),'recording count fits in the song menu');
+  check(await A.ev(`return !document.querySelector('.pop [data-a=sources]')`),'the song menu does not repeat Bronnen');
   await A.send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
   await A.send('Input.dispatchKeyEvent', {type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
   await shot(A, 'header-1440');
