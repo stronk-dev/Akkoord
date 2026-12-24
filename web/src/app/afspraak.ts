@@ -707,7 +707,7 @@ ${BILL_CSS}
 #vAfspraak .gs-songs{margin:0;padding-inline-start:22px}
 #vAfspraak .gs-songs .t{display:inline-block;min-width:48px;color:var(--mut);font-variant-numeric:tabular-nums}
 @media(max-width:900px){#vAfspraak .afcols{grid-template-columns:minmax(0,1fr)}
-  #vAfspraak .afcols,#vAfspraak .afwrap.one .afcols{display:flex;flex-direction:column;gap:12px}
+  #vAfspraak .afcols,#vAfspraak .afwrap.one .afcols{display:flex;flex-direction:column;align-items:stretch;gap:12px}
   #vAfspraak .afmain,#vAfspraak .afside{display:contents}}
 @media(max-width:700px){
   #vAfspraak .afwrap{padding:0 10px 24px;gap:10px}
