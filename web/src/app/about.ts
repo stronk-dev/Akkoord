@@ -139,10 +139,10 @@ function drawAfspraken(body: HTMLElement, a: About) {
   body.innerHTML = `<section id="ovPromises"><h2>${icon('check')} ${labelText('invite.age16Terms')}</h2>
       <ul class="ovpromises">
         ${promise(uiText('uiLanding.geenAdvertenties'), uiText('uiLanding.nuNietEnLaterNiet'))}
-        ${promise(uiText('uiLanding.geenTracking'), uiText('uiLanding.weVolgenNietWatJe'))}
+        ${promise(uiText('uiLanding.geenTracking'), uiText('uiLanding.weVolgenNietWatJe', { cookies: `<a href="/cookies" data-cookies-link>${uiText('common.cookies')}</a>` }))}
         ${promise(uiText('uiLanding.geenAITraining'), uiText('uiLanding.weTrainenGeenAIOp'))}
         ${promise(uiText('uiLanding.tekstenZijnNooitOpenbaar'), uiText('uiLanding.alleenJeBandZietZe'))}
-        ${promise('Vanaf 16 jaar.', uiText('uiLanding.akkoordIsVoorMensenVan'))}
+        ${promise(uiText('landing.prAge') + '.', `${uiText('uiLanding.akkoordIsVoorMensenVan')} ${uiText('uiLanding.leerlingenOnder16KrijgenNooit')}`)}
         ${promise(uiText('uiLanding.jullieDataIsVanJullie'), uiText('uiLanding.elkLiedjeIsGewoonTekst'))}
       </ul></section>
     <section id="ovShutdown"><h2>${icon('archive')} ${uiText('uiLanding.alsHetStopt')}</h2>${textBlock(a.shutdown)}

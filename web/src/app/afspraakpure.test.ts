@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dayLines } from './settimes.ts';
-import { setPracticePath, setSongPath, cueLayout, afspraakPath, phaseOf, blocksFor, agendaTitle } from './afspraakpure.ts';
+import { setPracticePath, setSongPath, cueLayout, afspraakPath, phaseOf, blocksFor, agendaTitle, sideBlocks, sideOrder } from './afspraakpure.ts';
 
 test('the page opens on the phase of the date, or the one asked for', () => {
   assert.equal(phaseOf('2027-03-12', '2027-03-10'), 'voor');
@@ -37,6 +37,17 @@ test('on the day of a gig the Draaiboek comes first; a rehearsal keeps its agend
   assert.ok(blocksFor('repetitie', 'dag').includes('needs'));
   assert.ok(blocksFor('optreden', 'dag').includes('needs'));
   assert.ok(blocksFor('optreden', 'dag').includes('opnemen'));
+});
+
+test('on the day a rehearsal and a studio day show their set (W33); a gig keeps it in the Draaiboek with the set times', () => {
+  for (const kind of ['repetitie', 'studio']) {
+    const b = blocksFor(kind, 'dag');
+    assert.ok(b.includes('set'), kind);
+    assert.ok(b.indexOf('set') < b.indexOf('opnemen'), `${kind}: the set before Opnemen`);
+  }
+  assert.deepEqual(blocksFor('repetitie', 'dag').slice(0, 3), ['agenda', 'prik', 'set']);
+  assert.ok(!blocksFor('optreden', 'dag').includes('set'));
+  assert.ok(!blocksFor('repetitie', 'dag', 'geschrapt').includes('set'));
 });
 
 test('a rehearsal evening has the open date round (G21) under its agenda; a gig, a studio day and other phases do not', () => {
@@ -106,4 +117,13 @@ test('the Draaiboek drives ordinal marks, a wide set and the cursor across midni
   assert.equal(cueLayout([],370,0,600,false).cursor,null);
   const tie = cueLayout([{cue:'B',at:'16:00',what:'Check'},{cue:'C',at:'16:00',what:'Deuren'}],370,0,960,false);
   assert.equal(tie.cursor,tie.marks[1].x);
+});
+
+test('at a desk the rehearsal day\'s side column asks Kom je? before the set (integ-90 on W33)', () => {
+  const side = sideBlocks('repetitie'), dag = blocksFor('repetitie', 'dag');
+  const o = sideOrder(dag, side);
+  assert.ok(o.indexOf('kom') < o.indexOf('set'), o.join(' '));
+  assert.ok(dag.indexOf('set') < dag.indexOf('kom'), 'the phone keeps the set first, under the agenda');
+  assert.deepEqual(sideOrder(blocksFor('repetitie', 'voor'), side), blocksFor('repetitie', 'voor').filter(b => side.includes(b)));
+  assert.deepEqual(sideOrder(blocksFor('optreden', 'dag'), sideBlocks('optreden')), blocksFor('optreden', 'dag').filter(b => sideBlocks('optreden').includes(b)));
 });

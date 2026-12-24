@@ -5,7 +5,7 @@ import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { cardHtml, type EveningCard } from './afspraken.ts';
 
-type Booking = { card: EveningCard; shared: boolean; event_rev?: number; code?: string };
+type Booking = { card: EveningCard; shared: boolean; event_rev?: number; code?: string; asked_by?: string };
 const copied = async (value: string) => toast(await copy(value) ? tr('firstday.copied') : tr('booking.copyFail'));
 
 export async function directAgreement(box: HTMLElement, event: number, revision?: number) {
@@ -41,6 +41,7 @@ export async function directAgreement(box: HTMLElement, event: number, revision?
       `<label>${label}<input name="${name}" ${attrs} value="${esc(value)}"></label>`;
     box.innerHTML = `<form id="afTerms">
       <p class="small">${tr('booking.scope')}</p>
+      ${b.asked_by ? `<p class="small" data-asked-by>${esc(tr('booking.askedBy', { name: b.asked_by }))}</p>` : ''}
       ${field('label', tr('booking.organiser'), l.label, 'required maxlength="100"')}
       ${field('set_start', tr('booking.start'), l.set_start, 'type="time"')}
       ${field('set_end', tr('booking.end'), l.set_end, 'type="time"')}
@@ -67,6 +68,7 @@ export async function directAgreement(box: HTMLElement, event: number, revision?
     if (!b.card.rev) return edit(b);
     box.innerHTML = `${cardHtml(b.card)}
       <p class="small">${tr('booking.access')}</p>
+      ${b.asked_by ? `<p class="small" data-asked-by>${esc(tr('booking.askedBy', { name: b.asked_by }))}</p>` : ''}
       ${b.code ? `<div class="row"><code data-direct-code>${esc(b.code)}</code><button data-copy>${icon('copy')} ${tr('firstday.copy')}</button></div>` : ''}
       <div class="row">
         <button data-change>${icon('pencil')} ${tr('set.change')}</button>

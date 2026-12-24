@@ -133,8 +133,9 @@ const cookiesTemplate = `## Alleen wat nodig is
 Akkoord gebruikt geen tracking. Daarom vragen we niets en tonen we geen cookiebanner.
 
 ## Wat er op je apparaat staat
-- **Eén cookie** (ak_s): zodat je op dit apparaat ingelogd blijft. Alleen voor deze server, niet leesbaar voor scripts, 400 dagen geldig of tot je uitlogt.
+- **Ingelogd blijven** (ak_s): een cookie zodat je op dit apparaat ingelogd blijft. Alleen voor deze server, niet leesbaar voor scripts, 400 dagen geldig of tot je uitlogt.
 - **De taal die je koos** (ak_lang), alleen als je onderaan een openbare pagina of in de app een taal kiest. Alleen voor deze server, 400 dagen geldig; kies je *Automatisch*, dan verdwijnt hij.
+- **Op een lesbrief, als je je docent een opname stuurt** (ak_lb): onthoudt op dit apparaat de toestemming en je eigen pagina *Jouw opnames*, alleen voor die ene lesbrief. Niet leesbaar voor scripts, 400 dagen geldig, weg met *Toestemming intrekken*. Tijdens de eerste stappen staat er even een tweede (ak_lbn) die de formulieren aan deze browser koppelt; die verdwijnt als je de browser sluit of toestemming geeft.
 - **Lokale opslag** (localStorage) met dingen als de band die je het laatst gebruikte, hints die je al zag en concepten van liedjes die nog niet verstuurd zijn.
 - **Op een openbare releasepagina of in een ingesloten speler**: na 30 seconden luisteren één notitie in de lokale opslag dat je die release beluisterde, zodat je maar één keer meetelt. Er gaat geen cookie of id mee.
 - **Een offline-kopie** (service worker): de app zelf, en als je *Offline bewaren* kiest de liedjes van je band, zodat ze ook zonder verbinding werken. Uitloggen haalt de bandkopieën weg.

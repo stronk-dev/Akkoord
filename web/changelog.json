@@ -30,6 +30,56 @@
     ]
   },
   {
+    "id": "2026-12-24-vraag-tot-optreden",
+    "date": "2026-12-24",
+    "title": "Een vraag via de bandpagina wordt een optreden",
+    "items": [
+      "Stelt iemand jullie een vraag via de bandpagina, dan kan een lid bij die vraag in Algemeen antwoorden en er met één tik een optreden van maken. Het optreden staat als voorstel in de agenda, met de vraagsteller al ingevuld als organisator bij de afspraken.",
+      "Wie de vraag stelde, krijgt een code en ziet daarmee jullie antwoord, het optreden en, zodra je een code voor de afspraken maakt, de afspraken om te bevestigen.",
+      "Zijn jullie gekozen voor een bemiddelde avond, dan zet je onder de afspraken met één vinkje jullie podiumplan op de pagina van de organisator, en eventueel je telefoonnummer voor de dag zelf."
+    ]
+  },
+  {
+    "id": "2026-12-24-sinds-je-laatste-keer",
+    "date": "2026-12-24",
+    "title": "Sinds je laatste keer: wat er voor jou veranderde",
+    "items": [
+      "Op Vandaag staat Sinds je laatste keer: de data die op je antwoord wachten, de liedjes die anders zijn dan toen je ze speelde, opmerkingen voor jouw partij en wat er nieuw is in de band.",
+      "Tik bij een liedje op Wat is er anders om de veranderde regels te zien, zonder het liedje te openen.",
+      "Deelt iemand nieuwe takes van een avond, dan staat er één regel in je meldingen, met hoeveel je nog niet hebt gehoord. Je krijgt er geen pushbericht of mail voor."
+    ]
+  },
+  {
+    "id": "2026-12-24-aanhang-optreden",
+    "date": "2026-12-24",
+    "title": "Waar en hoe laat: het hele optreden voor aanhang",
+    "items": [
+      "Ben je aanhang? In de Agenda staat bij elk optreden nu het adres en hoe laat de deuren opengaan, naast de dag en de speeltijd.",
+      "Heeft de band het optreden met de aanhang gedeeld, dan tik je er op Ik kom. Met In je agenda zet je het optreden in de agenda van je telefoon.",
+      "Zet de band het optreden live, dan staat er Kijken: zo kijk je mee als je er niet bij kunt zijn."
+    ]
+  },
+  {
+    "id": "2026-12-24-repetitie-als-optreden",
+    "date": "2026-12-24",
+    "title": "Een repetitie krijgt wat een optreden krijgt",
+    "items": [
+      "Nieuw in de band? Bij Begin hier staat de set van je eerste repetitie, niet alleen die van het volgende optreden. Op de avond zelf staat de set ook op de pagina van de repetitie.",
+      "Een bandgenoot zonder app of een invaller krijgt ook voor een repetitie een eigen briefing: wanneer, waar, de partij en de set met akkoorden, zonder songtekst. Maak hem bij de naam in Wie komt er?.",
+      "Speel je in meer bands? Leren voor staat op Vandaag, ook als je net in je andere band zit."
+    ]
+  },
+  {
+    "id": "2026-12-24-regelaar-vandaag",
+    "date": "2026-12-24",
+    "title": "Wie komt er deze week, zonder na te bellen",
+    "items": [
+      "Regel je de repetities of optredens? Op Vandaag staat bij Straks per datum van deze week één regel zolang die iets van je vraagt: hoeveel mensen nog niet hebben geantwoord en wie, met Herinner ernaast.",
+      "Heeft iedereen een voorstel beantwoord, dan staat er bijvoorbeeld Voorstel za · iedereen kan, met Bevestigen. Ook voor je andere band, zonder te wisselen.",
+      "In Komend tik je op Nog geen setlijst om er meteen een te kiezen of te maken, en op Mist: bas om naar het optreden te gaan, met Kom je? bovenaan: herinneren of een invaller zoeken."
+    ]
+  },
+  {
     "id": "2026-12-24-opmerkingen-in-tekst",
     "date": "2026-12-24",
     "title": "Opmerkingen ook in de tekst",
@@ -115,7 +165,7 @@
     "date": "2026-12-23",
     "title": "Een leerling stuurt de docent een opname via de lesbrief",
     "items": [
-      "Docent? Zet in het Lesbrief-paneel Opnames van leerlingen ontvangen aan. Bij elke opdracht staat dan Stuur je opname: een leerling stuurt zonder account een spraakmemo, alleen naar jou. Je krijgt een melding; onder Ingeleverd zie je per leerling wat binnenkwam en wat je al beantwoordde.",
+      "Docent? Zet in het Lesbrief-paneel Opnames van leerlingen ontvangen aan. Bij elke opdracht staat dan Stuur je opname: een leerling neemt zonder account op in de pagina, of kiest een spraakmemo, en stuurt hem alleen naar jou. Je krijgt een melding; onder Ingeleverd zie je per leerling wat binnenkwam en wat je al beantwoordde.",
       "De leerling vult één keer een naam of bijnaam in. Onder 16 geeft een ouder eerst toestemming op het apparaat van het kind; we bewaren geen gegevens van de ouder.",
       "Zet bij de opname een opmerking op een moment of een stuk: de leerling ziet hem op Jouw opnames. De band, andere leerlingen en de beheerder horen de opname niet. Na 4 maanden is hij weg, of eerder als de lesbrief stopt."
     ]

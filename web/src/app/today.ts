@@ -3,7 +3,7 @@
 // widgets per band tier and account role and orders them by urgency
 // (GET /api/me/start, start.go, startwidgets.go); this page draws each by id
 // on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
-// and Wat heb ik gemist?. Opening the page marks nothing read.
+// and Sinds je laatste keer. Opening the page marks nothing read.
 import { bindDemo, demoButton } from './demo.ts';
 import { $, api, app, esc, full, toast, band, mascot, load, store, owner, menu, settings, setSetting, type Me } from './core.ts';
 import { pull as syncSettings } from './prefs.ts';
@@ -24,9 +24,13 @@ import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, typ
 import { layout, order, quickRepeats, ribbonSide, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
 import { readyLink, type Readiness } from './bandoverzicht.ts';
 import { eventPath } from './destinations.ts';
+import { diffHtml } from './histdiff.ts';
+import { diffSong } from '../song/diff.ts';
 import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
 import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
+import { regelAction, regelRows, regelStanding, type Regel } from './regelpure.ts';
+import { sendReminder } from './reminders.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -75,7 +79,7 @@ export interface Coach { slug: string; band: string; new: number; take?: number;
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
-export interface Learn { slug: string; day?: string; place?: string; total: number; done: number; own?: number; items: { song: number; title: string; done: boolean; reference?: number }[]; spoor?: string }
+export interface Learn { slug: string; band?: string; day?: string; place?: string; total: number; done: number; own?: number; items: { song: number; title: string; done: boolean; reference?: number }[]; spoor?: string }
 
 let render = 0;
 const empty = (text: string) => `<p class="small">${esc(text)}</p>`;
@@ -143,9 +147,35 @@ export function waitingLine(w: Waiting, next: Commitment[]): string {
   return `<a class="tline twait" id="tWaiting" href="/b/${esc(w.slug)}${afspraakPath(w.event)}?kom=1" data-band-link data-wait="${w.event}" data-day="${esc(w.day)}" data-slug="${esc(w.slug)}">
     <b>${esc(tn('firstday.noAnswerYet', w.n))}</b> <span>${esc([when, names].filter(Boolean).join(' · '))}</span>${icon('right')}</a>`;
 }
-export function straksPointers(next: Commitment[], night?: Night, money?: Money, waiting?: Waiting): string {
+/** De regelaar's week (W23, A1 2B): per date of the coming week the viewer may manage, one line while it needs
+ *  them: *2 nog geen antwoord · Do 19:30 · Repetitie* with Herinner, or *Voorstel za · iedereen kan* with Bevestigen.
+ *  The line opens the date's Kom je? (the day sheet over Vandaag, another band's date on its page). The next gig's
+ *  line keeps Wie antwoordt nog's id (W55, tWaiting), so it is the same line with Herinner beside it. */
+export function regelLine(r: Regel, w55 = false): string {
+  const wd = cap(new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(new Date(r.day + 'T12:00')).replace(/\.$/, ''));
+  const days = Math.round((+new Date(r.day + 'T12:00') - +new Date(isoLocal(new Date()) + 'T12:00')) / 864e5);
+  const day = [days === 0 ? cap(tr('firstday.today')) : days === 1 ? cap(tr('firstday.tomorrow')) : wd, r.start].filter(Boolean).join(' ');
+  const open = r.state === 'voorstel' || r.state === 'optie';
+  const when = open ? `${tr(r.state === 'optie' ? 'firstday.optionWord' : 'firstday.proposal')} ${day.charAt(0).toLowerCase() + day.slice(1)}` : day;
+  const kind = cap(commitmentLabel({ kind: r.kind } as Commitment));
+  const st = regelStanding(r);
+  const names = (r.names ?? []).slice(0, 3).join(', ') + ((r.names?.length ?? 0) > 3 ? ' ' + tr('agenda.asksMore', { n: r.names!.length - 3 }) : '');
+  // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
+  const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}`;
+  // Another band's date names its band (R6 runs dates in two bands).
+  const other = r.slug !== band() ? r.band ?? '' : '';
+  const rest = r.n > 0 ? [kind, other, names] : [kind, other];
+  const act = regelAction(r), aria = head;
+  const btn = act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
+    : act === 'reminded' ? `<span class="small tregeldone" data-tip="${esc(tr('firstday.remindedToday'))}">${icon('check')} ${esc(tr('firstday.remindedShort'))}</span>`
+    : act === 'confirm' ? `<button type="button" class="sm pri" data-regel-confirm="${r.event}" data-slug="${esc(r.slug)}" data-rev="${r.rev}" aria-label="${esc(tr('agenda.confirmAria', { what: `${kind} ${when}` }))}">${icon('check')} ${esc(tr('agenda.confirm'))}</button>` : '';
+  const hook = w55 ? `id="tWaiting" data-wait="${r.event}"` : `data-regel-open="${r.event}"`;
+  return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
+    <b>${esc(head)}</b> <span>${esc(rest.filter(Boolean).join(' · '))}</span>${btn ? '' : icon('right')}</a>${btn ? `<span class="tkans">${btn}</span>` : ''}</div>`;
+}
+export function straksPointers(next: Commitment[], night?: Night, money?: Money, waiting?: Waiting, regel?: Regel[]): string {
   const lines: string[] = [];
-  if (waiting?.n) lines.push(waitingLine(waiting, next));
+  // Your own Kom je? comes first: answering is the primary act; the regelaar's lines for others follow (integ-90).
   const ask = straksAsk(next);
   // Kom je?: the line opens the day sheet (Misschien, who comes); Kan and Kan niet answer in place,
   // as the push does (leader 23 Dec, S49). Left out on a read-only band.
@@ -157,6 +187,10 @@ export function straksPointers(next: Commitment[], night?: Night, money?: Money,
   const same = !!ask && next[0]?.id === ask.id && next[0]?.slug === ask.slug;
   if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}${ans && same ? ' same' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog" aria-label="${esc(tr('agenda.answerLink') + ' ' + label)}">
     <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}</div>`);
+  const rg = regelRows(regel, waiting);
+  lines.push(...rg.shown.map(r => regelLine(r, r === rg.waitingIn)));
+  if (rg.more) lines.push(`<a class="tline" id="tRegelMore" href="/agenda">${esc(tn('firstday.regelMore', rg.more))} ${icon('right')}</a>`);
+  if (waiting?.n && !rg.waitingIn) lines.push(waitingLine(waiting, next));
   if (night) {
     const what = [night.takes ? tn('onehome.takes', night.takes) : night.recordings ? tn('onehome.recordings', night.recordings) : '',
       night.photos ? tn('onehome.photos', night.photos) : '', night.videos ? tn('onehome.videosN', night.videos) : ''].filter(Boolean).join(' · ');
@@ -173,12 +207,14 @@ export function straksPointers(next: Commitment[], night?: Night, money?: Money,
  * off in the one list on Oefenen, where the member's own items are too. */
 export function learnTile(l: Learn, when: (day: string) => string = dayText): Tile {
   const open = l.items.filter(i => !i.done), max = 3, own = l.own ?? 0;
+  // Another band's list (W33, a dep in a second band): the tile names that band and opens its Oefenen.
+  const other = !!l.slug && l.slug !== band();
   return {
     id: 'tLeren', title: l.day ? tr('firstday.learnFor', { when: when(l.day) }) : tr('firstday.learn'), wide: true, accent: true,
     value: tn('firstday.songsLeft', open.length),
-    lines: [[tr('firstday.done', { done:l.done, total:l.total }), l.place, own ? tn('firstday.own', own) : ''].filter(Boolean).join(' · '),
+    lines: [[other ? l.band : '', tr('firstday.done', { done:l.done, total:l.total }), l.place, own ? tn('firstday.own', own) : ''].filter(Boolean).join(' · '),
       open.slice(0, max).map(it => it.title).join(', ') + (open.length > max ? ' ' + tr('agenda.asksMore', { n:open.length - max }) : '')],
-    href: '/oefenen?lijst=1#prLearnG',
+    href: (other ? `/b/${l.slug}` : '') + '/oefenen?lijst=1#prLearnG', band: other,
     // An invaller's Oefenen station is this list: while it is her step, this tile stands in for the Spoor (UX §4ao).
     ...(l.spoor ? { kicker: tr('firstday.step', { step:lang() === 'nl' ? l.spoor : tr('rail.oefenen') }), attrs: `data-spoor="${esc(l.spoor.toLowerCase())}"` } : {}),
   };
@@ -297,7 +333,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'learn': return T(learnTile(d as Learn));
     case 'straks': {
       const next = (d.next ?? []) as Commitment[];
-      const pointers = straksPointers(next, d.night as Night | undefined, d.money as Money | undefined, d.waiting as Waiting | undefined);
+      const pointers = straksPointers(next, d.night as Night | undefined, d.money as Money | undefined, d.waiting as Waiting | undefined, d.regel as Regel[] | undefined);
       if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], extra: pointers || undefined, more: { href: '/planner', label: tr('firstday.planner') } });
       const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
       // The band's readiness for this gig: one line that points to its home, the top of the gig's own page (I09).
@@ -711,6 +747,22 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     e.preventDefault(); e.stopPropagation();
     void import('./planner.ts').then(m => m.openKomSheet(+a.dataset.wait!, a.dataset.day!));
   });
+  // De regelaar's week (W23): the line opens the date's Kom je? like Wie antwoordt nog; Herinner and Bevestigen act in place.
+  root.querySelectorAll<HTMLAnchorElement>('#tStraks [data-regel-open]').forEach(a => a.addEventListener('click', e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || a.dataset.slug !== band()) return;
+    e.preventDefault(); e.stopPropagation();
+    void import('./planner.ts').then(m => m.openKomSheet(+a.dataset.regelOpen!, a.dataset.day!));
+  }));
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-remind]').forEach(b => b.onclick = () =>
+    void sendReminder(b, { event: +b.dataset.regelRemind!, day: b.dataset.day!, part: b.dataset.part! }, b.dataset.slug));
+  root.querySelectorAll<HTMLButtonElement>('#tStraks [data-regel-confirm]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const res = await api('PUT', `/api/b/${encodeURIComponent(b.dataset.slug!)}/planner/events/${b.dataset.regelConfirm}/state`, { state: 'bevestigd', rev: +b.dataset.rev! }, true);
+    if (!active()) return;
+    if (!res.ok) { b.disabled = false; toast(tr(res.status === 409 ? 'firstday.lost' : 'agenda.confirmFailed'), 6000, 'shake'); if (res.status === 409) void showToday(); return }
+    mascot('nod'); toast(tr('agenda.confirmDone'), 3000);
+    void showToday();
+  });
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-kom-ans]').forEach(b => b.onclick = () => void answerKom(b.dataset.slug!, b, b.dataset.komAns!, () => void showToday()));
   bindBegin(root, () => void showToday());
   // Votes: Ja / Nee in place, with the thread's own vote call.
@@ -746,14 +798,18 @@ async function rsvp(event: number, slug?: string): Promise<boolean> {
 }
 
 interface BandChange {
-  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic';
+  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic' | 'song' | 'remark';
   at: number; title: string; label?: string; mine?: boolean;
   thread?: number; song_title?: string; recording?: number; take?: boolean; start?: number;
   song: number; version?: number; set?: number; event?: number; day?: string;
+  /** song: the revision I last played and the head; who changed it; how I last played it (oefenen, or the date's kind). */
+  base?: number; head?: number; by?: string; via?: string;
+  /** remark: its message (Title holds its first words, Label the part). */
+  message?: number;
 }
-interface Catchup { items: BandChange[]; receipt?: string; since?: number }
+interface Waiting { id: number; day: string; part: string; kind: string; start?: string }
+interface Catchup { items: BandChange[]; waiting?: Waiting[]; receipt?: string; since?: number }
 
-/** Wat heb ik gemist? for the tab's band, in full; its explicit Alles als gelezen. */
 function stateText(l: { details?:Details; icon:string; text:string }) {
   const d = l.details;
   if (!d || lang() === 'nl') return l.text;
@@ -763,6 +819,9 @@ function stateText(l: { details?:Details; icon:string; text:string }) {
   return [tr('firstday.last'), eventName(d.kind ?? ''), day].filter(Boolean).join(' · ');
 }
 
+/** Sinds je laatste keer (W31, A1 3D): the tab band's catch-up in full. Dates that wait for my answer,
+ *  songs changed since I last played them (the changed lines on request), open remarks for my part, and the
+ *  band's news (new takes among them). Only Alles als gelezen reads the news; a date leaves when answered. */
 async function catchup(box: HTMLElement, active: () => boolean, state?: Start['band_state']) {
   const res = await api<Catchup>('GET', '/api/catchup', undefined, true);
   if (!active() || !box.isConnected) return;
@@ -773,20 +832,25 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
     tileValue('—');
     return;
   }
-  const { items, receipt, since } = res.j;
+  const { items, receipt, since } = res.j, waiting = res.j.waiting ?? [];
   const when = since ? ' ' + tr('firstday.sinceWhen') + ' ' + new Date(since).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   tileValue(items.length ? tr('firstday.new', { n:items.length }) : tr('firstday.nothing'));
   const tl = document.querySelector('#tGemist .tl') ?? document.querySelector('#tGemist .tq');
   if (tl && !document.querySelector('#tGemist .tband')) tl.insertAdjacentHTML('afterend', `<span class="tl tband">in ${esc(app.me?.workspace.name ?? '')}</span>`);
+  const waitRows = waiting.map(w => {
+    const name = [eventName(w.kind), dayText(w.day), w.start].filter(Boolean).join(' · ');
+    return `<a class="jdrow" data-since="date" href="${esc(eventPath(w.day, w.id) + '&antwoord=' + w.part)}"><span><b>${esc(name)}</b><small>${esc(tr('since.kom'))}</small></span>${icon('right')}</a>`;
+  }).join('');
+  const waitGroup = waitRows ? `<h4 class="jdsub">${tr('since.waiting')}</h4>${waitRows}` : '';
   if (!items.length && state?.lines.length) {
     // No roles yet: "nothing new for your parts" would read as an empty band.
     box.className = 'jcard';
-    box.innerHTML = `<div class="jhead"><h3>${tr('firstday.state')}</h3><span class="small">${esc(state.band)}</span></div>
+    box.innerHTML = `${waitGroup ? `<div class="jhead"><h3>${title}</h3></div>${waitGroup}` : ''}<div class="jhead"><h3>${tr('firstday.state')}</h3><span class="small">${esc(state.band)}</span></div>
       ${state.lines.map(l => row({ icon: l.icon, title: stateText(l), href: l.href, data: { state: '' } })).join('')}`;
     tileValue(tr('firstday.nothing'));
     return;
   }
-  if (!items.length) {
+  if (!items.length && !waitGroup) {
     box.className = '';
     box.innerHTML = empty(tr('firstday.noChanges') + when + '.');
     return;
@@ -794,12 +858,24 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
   box.className = 'jcard';
   const describe = (it: BandChange) => {
     const day = it.day ? date().format(new Date(it.day + 'T12:00')) : '';
-    const action = { role: it.mine ? tr('firstday.yourPart') : tr('firstday.lineup'), add: tr('firstday.added'), drop: tr('firstday.removed'), topic: tr('firstday.newTopic'), recording: it.take ? tr('firstday.newPerformance') : tr('firstday.newTake'), reference: tr('firstday.newRef') }[it.kind];
+    const action = { role: it.mine ? tr('firstday.yourPart') : tr('firstday.lineup'), add: tr('firstday.added'), drop: tr('firstday.removed'), topic: tr('firstday.newTopic'), recording: it.take ? tr('firstday.newPerformance') : tr('firstday.newTake'), reference: tr('firstday.newRef'), song: '', remark: '' }[it.kind];
     const context = day || (it.set ? tr('agenda.setlist') : it.version ? tr('firstday.version') : '');
     return [action, it.song_title, it.label, context, ago(Date.now() - it.at)].filter(Boolean).join(' · ');
   };
+  const songHint = (it: BandChange) => {
+    const day = it.day ? date().format(new Date(it.day + 'T12:00')) : '';
+    const last = it.via === 'oefenen' ? tr('since.practised', { day }) : tr('since.played', { what: eventName(it.via ?? '').toLowerCase(), day });
+    return [it.by ? tr('since.changedBy', { by: it.by }) : tr('since.changed'), last, ago(Date.now() - it.at)].join(' · ');
+  };
   const rowHtml = (it: BandChange, i: number) => {
-    const hint = describe(it), name = it.title || tr('firstday.untitled');
+    const name = it.title || tr('firstday.untitled');
+    if (it.kind === 'song') return `<div class="jdsong" data-since-song="${it.song}"><a class="jdrow" data-since="song" href="/liedjes/${it.song}"><span><b>${esc(name)}</b><small>${esc(songHint(it))}</small></span>${icon('right')}</a>
+      <button type="button" class="sm jddiffb" data-diff="${i}" aria-expanded="false">${tr('since.diff')}</button><div class="jddiff" hidden></div></div>`;
+    if (it.kind === 'remark') {
+      const href = it.recording ? `/opnames/${it.recording}${it.start != null ? '?t=' + it.start : ''}#m${it.message}` : `/overleg/${it.thread}#m${it.message}`;
+      return `<a class="jdrow" data-since="remark" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc([it.song_title, it.label, it.by, ago(Date.now() - it.at)].filter(Boolean).join(' · '))}</small></span>${icon('right')}</a>`;
+    }
+    const hint = describe(it);
     if (it.kind === 'role') return `<button type="button" class="jdrow" data-change="${i}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</button>`;
     // Open the evening strip at the take or recording for that date.
     // References and standalone recordings open at the exact chapter.
@@ -808,19 +884,37 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
       : `/opnames/${it.recording}?t=${it.start || 0}`;
     return `<a class="jdrow" data-news="${it.kind}" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</a>`;
   };
-  // Do not mark unseen rows below a collapsed disclosure as read.
+  // The news in three groups, each its first three until Nog n tonen. Do not mark unseen rows below a
+  // collapsed disclosure as read.
+  const groups: [string, (it: BandChange) => boolean][] = [
+    [tr('since.songs'), it => it.kind === 'song'],
+    [tr('since.remarks'), it => it.kind === 'remark'],
+    [tr('since.news'), it => it.kind !== 'song' && it.kind !== 'remark'],
+  ];
+  const CAP = 3;
   const drawList = (all: boolean) => {
-    const n = all ? items.length : Math.min(items.length, 3);
-    box.innerHTML = `<div class="jhead"><h3>${title}</h3><span class="small">${tr('firstday.new', { n:items.length })}${esc(when)}</span></div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));column-gap:20px">${items.slice(0, n).map(rowHtml).join('')}</div>
-      <div class="row"><button class="sm" data-catchup="${n < items.length ? 'more' : 'read'}">${n < items.length ? tr('firstday.showMore', { n:items.length - n }) : tr('firstday.markAll')}</button></div>`;
+    let hidden = 0;
+    const body = groups.map(([name, f]) => {
+      const rows = items.map((it, i) => [it, i] as const).filter(([it]) => f(it));
+      if (!rows.length) return '';
+      const shown = all ? rows : rows.slice(0, CAP);
+      hidden += rows.length - shown.length;
+      return `<h4 class="jdsub">${esc(name)}</h4><div class="jdgrid">${shown.map(([it, i]) => rowHtml(it, i)).join('')}</div>`;
+    }).join('');
+    const more = hidden > 0;
+    box.innerHTML = `<div class="jhead"><h3>${title}</h3><span class="small">${items.length ? tr('firstday.new', { n:items.length }) + esc(when) : esc(tr('firstday.nothing'))}</span></div>
+      ${waitGroup}${body || `<p class="small">${esc(tr('firstday.noChanges') + when)}.</p>`}
+      ${items.length ? `<div class="row"><button class="sm" data-catchup="${more ? 'more' : 'read'}">${more ? tr('firstday.showMore', { n:hidden }) : tr('firstday.markAll')}</button></div>` : ''}`;
     box.querySelectorAll<HTMLButtonElement>('[data-change]').forEach(b => b.onclick = () => {
       if (active()) void songRoles(items[+b.dataset.change!]);
     });
-    const button = box.querySelector<HTMLButtonElement>('[data-catchup]')!;
+    box.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach(b => b.onclick = () => { if (active()) void songDiff(b, items[+b.dataset.diff!]) });
+    const button = box.querySelector<HTMLButtonElement>('[data-catchup]');
+    if (!button) return;
     button.onclick = async () => {
       if (!active()) return;
-      if (n < items.length) {
+      if (more) {
+        const n = box.querySelectorAll('.jdrow').length;
         drawList(true);
         box.querySelectorAll<HTMLElement>('.jdrow')[n]?.focus();
         return;
@@ -834,6 +928,21 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
     };
   };
   drawList(false);
+}
+
+/** The lines that changed since I last played the song, marked as in the history compare (histdiff.ts). */
+async function songDiff(b: HTMLButtonElement, it: BandChange) {
+  const box = b.nextElementSibling as HTMLElement;
+  const open = b.getAttribute('aria-expanded') !== 'true';
+  b.setAttribute('aria-expanded', String(open));
+  box.hidden = !open;
+  if (!open || box.dataset.loaded) return;
+  box.innerHTML = `<p class="small">${tr('since.loading')}</p>`;
+  const [from, to] = await Promise.all([it.base, it.head].map(r => api<{ body: string }>('GET', `/api/songs/${it.song}/revisions/${r}`, undefined, true)));
+  if (!b.isConnected) return;
+  if (!from.ok || !to.ok) { box.innerHTML = `<p class="small">${tr('since.diffFail')}</p>`; return }
+  box.dataset.loaded = '1';
+  box.innerHTML = diffHtml(diffSong(from.j.body, to.j.body));
 }
 
 // Live: reload on the events that change what waits, at most once per 5 s,

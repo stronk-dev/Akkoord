@@ -7,6 +7,9 @@
 //     most one solid tile, the ribbon 14 days wide at 1440 and 7 at 390; live
 //     tiles flip now and then, never with reduced motion.
 //   - Vera is invaller in De Wolven: no lid rows; the line on top offers her tour (I20 F18).
+//   - Leren voor for every band (W33, a dep in a second band): Bram's De
+//     Wolven leerlijst shows on Vandaag while Koperkapel's tab is open, names
+//     De Wolven and opens its Oefenen there.
 //   - Joris follows De Wolven as aanhang: Optredens with the song count, a
 //     Kom je? answered in place, never lyrics or rehearsals; then he joins
 //     Koperkapel and gets the mixed page.
@@ -477,6 +480,24 @@ try {
   await tiling(V, 'invaller-leerlijst');
   await call(B, 'DELETE', `/api/b/de-wolven/leerlijsten/${vera}`);
 
+  // W33: Leren voor for every band, not only the tab's. Bram's De Wolven list, seen with Koperkapel's tab open.
+  const bramW = sql(`SELECT m.id FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.display_name='Bram' AND w.slug='de-wolven'`);
+  check((await call(B, 'POST', '/api/b/de-wolven/leerlijsten', { member: +bramW })).status === 200, 'setup: a De Wolven leerlijst for Bram');
+  await B.go('/b/koperkapel/vandaag');
+  check(await ready(B) && await B.until(`return !!document.querySelector('#tLeren .tmain')`, 8000), 'another band: Leren voor shows with Koperkapel\'s tab open', await B.ev(`return [...document.querySelectorAll('#jdTiles>[data-w]')].map(e=>e.dataset.w)`));
+  const lt = await B.ev(`const a=document.querySelector('#tLeren .tmain');return {t:a.textContent.replace(/\\s+/g,' '),href:new URL(a.href).pathname+new URL(a.href).search,band:a.hasAttribute('data-band-link')}`);
+  check(/De Wolven/.test(lt.t) && /Avondrood/.test(lt.t) && lt.href === '/b/de-wolven/oefenen?lijst=1' && lt.band, 'the tile names De Wolven, its song, and opens De Wolven\'s Oefenen', lt);
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    check(await B.ev(`const r=document.querySelector('#tLeren').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+2`), `another band's Leren voor fits at ${w} (${dark ? 'dark' : 'light'})`);
+    if (SHOTS) { await B.ev(`document.querySelector('#tLeren').scrollIntoView({block:'center'})`); await sleep(150); await B.shot(`${SHOTS}/w33-leren-other-band-${w}-${dark ? 'dark' : 'light'}.png`) }
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await B.size(1280, 900); await sleep(200);
+  await B.click('#tLeren .tmain');
+  check(await B.until(`return location.pathname==='/b/de-wolven/oefenen'`, 8000), 'the tile opens Oefenen in De Wolven', await B.ev(`return location.pathname`));
+  await call(B, 'DELETE', `/api/b/de-wolven/leerlijsten/${bramW}`);
+
   // The day of the gig, from three hours before: Straks and its Setlijst come first for Bram, above
   // his vote and the line (J44, UX §4af). Outside that window his vote leads.
   sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${gig.id}`);
@@ -629,7 +650,7 @@ try {
   await B.go('/b/de-wolven/'); await ready(B);
   const waitLine = () => B.until(`const a=document.querySelector('#tStraks #tWaiting');return a?{t:a.textContent.replace(/\\s+/g,' ').trim(),h:a.getAttribute('href')}:null`, 9000);
   const wait = await waitLine();
-  check(!!wait && /^1 nog geen antwoord/.test(wait.t) && /Vera/.test(wait.t) && wait.h.endsWith(`/afspraak/${gig.id}?kom=1`), 'lid (manager): Straks says who has not answered for the gig, linked to its Kom je?', wait);
+  check(!!wait && /^(Za|Zo|Ma|Di|Wo|Do|Vr|Vandaag|Morgen)\b[^·]*· 1 nog geen antwoord/.test(wait.t) && /Vera/.test(wait.t) && wait.h.endsWith(`/afspraak/${gig.id}?kom=1`), 'lid (manager): Straks says who has not answered for the gig, linked to its Kom je?', wait);
   if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
     await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
     await B.ev(`document.querySelector('#tStraks #tWaiting')?.scrollIntoView({block:'center'})`); await sleep(150);
@@ -647,6 +668,43 @@ try {
   check((await call(V, 'PUT', '/api/b/de-wolven/planner/availability', { day: DAY(2), part: 'avond', answer: 'kan' })).status < 300, 'setup: Vera answers');
   await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.querySelector('#tStraks')`); await sleep(500);
   check(!(await B.ev(`return !!document.querySelector('#tWaiting')`)), 'lid: once everyone answered, the line is gone (nothing to chase)');
+
+  // ---- W23: the regelaar's week (A1 2B). Noor (R1) opens Vandaag weekly: per date of the coming week she
+  // may manage, one line while it needs her: who has not answered (with Herinner, the planner's own, once a
+  // day), or a proposal everyone answered (with Bevestigen), also for her other band, in place.
+  const reh = (await call(B, 'POST', '/api/b/de-wolven/planner/events', { day: DAY(3), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenhok' })).j;
+  const kprop = (await call(K, 'POST', '/api/b/koperkapel/planner/events', { day: DAY(5), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Zolder' })).j;
+  check(!!reh?.id && !!kprop?.id, 'setup W23: a rehearsal this week and a Koperkapel proposal', { reh, kprop });
+  // Bram is De Wolven's only lid (his own date counts as covered, E95): Vera in its line-up is who it waits for.
+  check((await call(B, 'PUT', `/api/b/de-wolven/planner/events/${reh.id}/lineup`, { slots: [{ role: 'gitaar', member: +bramId }, { role: 'bas', member: +veraId }] })).status < 300, 'setup W23: Vera plays bass at the rehearsal');
+  for (const p of [K, B, J]) await call(p, 'PUT', '/api/b/koperkapel/planner/availability', { day: DAY(5), part: 'avond', answer: 'kan' });
+  const regel = id => B.until(`const r=document.querySelector('#tStraks [data-regel="${id}"]');return r?{t:r.textContent.replace(/\\s+/g,' ').trim(),remind:!!r.querySelector('[data-regel-remind]'),done:!!r.querySelector('.tregeldone'),confirm:!!r.querySelector('[data-regel-confirm]'),h:r.querySelector('a')?.getAttribute('href')}:null`, 9000);
+  await B.size(390, 844);
+  await B.go('/b/de-wolven/'); await ready(B);
+  let rl = await regel(reh.id);
+  check(!!rl && /^(Ma|Di|Wo|Do|Vr|Za|Zo|Vandaag|Morgen) 19:30 · 1 nog geen antwoord/.test(rl.t) && /Repetitie/.test(rl.t) && /Vera/.test(rl.t) && rl.done && !rl.remind, 'W23: a new rehearsal: its line says who has not answered and that the band was asked today (planning asks once)', rl);
+  sql(`UPDATE reminder_days SET day='${DAY(-1)}'`);
+  await B.go('/b/de-wolven/'); await ready(B);
+  rl = await regel(reh.id);
+  check(!!rl?.remind && rl.h.endsWith(`/afspraak/${reh.id}?kom=1`), 'W23: the next day the line offers Herinner and opens Kom je?', rl);
+  const kl = await regel(kprop.id);
+  check(!!kl?.confirm && /^Voorstel .*iedereen kan/.test(kl.t) && kl.h.startsWith('/b/koperkapel/'), 'W23: the other band\'s proposal everyone answered: Voorstel … iedereen kan · Bevestigen', kl);
+  check(await B.ev(`const r=[...document.querySelectorAll('#tStraks .tregel')];return r.length>0&&r.every(x=>{const b=x.getBoundingClientRect();return b.height>=44&&b.right<=innerWidth+1})&&[...document.querySelectorAll('#tStraks .tregel button')].every(b=>b.getBoundingClientRect().height>=44)&&document.documentElement.scrollWidth<=innerWidth+1`), 'W23 (390): every line and button is a 44 px target, nothing sideways');
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await B.ev(`document.querySelector('#tStraks .tregel')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await B.shot(`${SHOTS}/w23-regel-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await B.size(390, 844); await sleep(300);
+  await B.click(`#tStraks [data-regel-remind="${reh.id}"]`);
+  check(await B.until(`return document.querySelector('#tStraks [data-regel-remind="${reh.id}"]')?.textContent.includes('Vandaag herinnerd')`), 'W23: Herinner in place; the button says it went');
+  check(sql(`SELECT day FROM reminder_days WHERE question='slot:${DAY(3)}:avond'`) === DAY(0), 'W23: the band\'s reminder for that day part went today');
+  await B.click(`#tStraks [data-regel-confirm="${kprop.id}"]`);
+  check(await B.until(`return !document.querySelector('#tStraks [data-regel="${kprop.id}"]')`, 9000) && sql(`SELECT state FROM events WHERE id=${kprop.id}`) === 'bevestigd', 'W23: Bevestigen in place, in Koperkapel; the line goes');
+  check(await B.ev(`return location.pathname.startsWith('/b/de-wolven/')`), 'W23: confirming another band\'s date keeps you in your tab band');
+  await V.go('/b/de-wolven/'); await ready(V); await sleep(800);
+  check(!(await V.ev(`return !!document.querySelector('#tStraks .tregel')`)), 'W23: an invaller who planned none of these dates gets no regelaar lines');
   await B.size(1280, 900);
   // A musician with no band can release a demo straight from Vandaag.
   sql("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Bram')");

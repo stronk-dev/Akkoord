@@ -320,6 +320,31 @@ try {
     stil || sql(`SELECT id, display_name, tier, opened_at, created_at, drift_noticed_at, (SELECT max(created_at) FROM messages WHERE author_id=members.id), (SELECT max(confirmed_at) FROM availability WHERE member_id=members.id AND weekly=0), (SELECT max(created_at) FROM revisions WHERE author_id=members.id) FROM members`));
   await sleep(2000);
   check(!(await notes(L)).length, 'and no notification on the open tab', await notes(L));
+  // W31 (A1 3D): Joris shares takes of last night. Lars's bell has one notice for the night, never an alert
+  // to push or mail and no notification on the open tab (the passive member gets no extra channel).
+  await L.ev(`window.__notes.length=0`);
+  const ws = `(SELECT workspace_id FROM members WHERE id=${joris})`, chap = id => `'[{"start":0,"end":60,"id":"${id}"}]'`;
+  const src = sql(`INSERT INTO recordings(workspace_id,day,part,kind,uploaded_by,size,state,visibility,chapters_json,name)
+    VALUES(${ws},date('now','-1 day'),'avond','session',${joris},1,'published','private','[{"start":0,"end":60,"id":"a"},{"start":60,"end":120,"id":"b"}]','Avond') RETURNING id`);
+  const takes = ['a', 'b'].map(c => sql(`INSERT INTO recordings(workspace_id,day,part,kind,uploaded_by,size,received,state,visibility,chapters_json,source_id,source_chapter,source_rev,name)
+    VALUES(${ws},date('now','-1 day'),'avond','session',${joris},1,1,'published','private',${chap(c)},${src},'${c}',1,'Take ${c}') RETURNING id`));
+  await J.go('/liedjes'); // /privacy runs no script and allows no fetch
+  for (const t of takes) check((await call(J, 'POST', `/api/recordings/${t}/share`, { band: true })).status === 200, 'Joris shares take ' + t);
+  const tn = await L.until(`const ns=(await (await fetch('/api/notices')).json()).filter(n=>n.kind==='take');return ns.length?ns:false`, 15000);
+  check(tn && tn.length === 1 && tn[0].recording === +takes[1] && tn[0].count === 2 && tn[0].by === 'Joris' && !tn[0].alert && tn[0].path === '/opnames/' + takes[1],
+    'one take notice for the night, at its newest take, two not heard, no alert, landing on the take', tn);
+  await L.go('/liedjes');
+  await L.click('#noticeBtn');
+  check(await L.until(`const b=document.querySelector('.ntl [data-n="${tn && tn[0].id}"]');return !!b&&b.textContent.includes('Joris deelde nieuwe takes')&&b.textContent.includes('2 nog niet gehoord')`), 'the bell says who shared new takes and how many I have not heard');
+  if (SHOTS) for (const dark of [false, true]) for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await L.size(w, h); await sleep(400); await L.shot(`${SHOTS}/w31-notify-take-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await L.send('Emulation.setEmulatedMedia', { features: [] });
+  await L.click(`.ntl [data-n="${tn && tn[0].id}"]`);
+  check(await L.until(`return location.pathname==='/opnames/${takes[1]}'||location.pathname.endsWith('/opnames/${takes[1]}')`), 'the notice opens the newest take', await L.ev('return location.href'));
+  await sleep(1500);
+  check(!(await notes(L)).some(n => (n.body || '').includes('take')), 'no notification on the open tab for new takes', await notes(L));
   void lars;
   finish();
 } catch (e) { finish(e) }

@@ -557,6 +557,13 @@ export const JOURNEYS = c => {
       moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Vandaag → Wat heb ik gemist? → nieuwe take',
       prep:c.newTake, steps:[tap(`#jdCatchup [data-news=recording][href$="take=${c.take}"]`)],
       goal:`#vAfspraak .af-strook .sk-b.sk-on[data-strook-play="take:${c.take}"]` }),
+    // W31 (A1 3D, F8): back from a week away (R2), the lid opens Vandaag. Sinds je laatste keer lists the song they
+    // practised that changed since, and one tap on Wat is er anders marks the changed line in place. Red on master
+    // (no such row): chart changes showed nowhere.
+    J('lid-terug-na-week', 'lid', 'weekly', 'phone', 'Back from a week away: what changed in a song I play since I last played it', {
+      moment:'glance', hands:'one', eyes:'screen', noise:'ambient', momentBudget:1, budget:1, home:'Vandaag → Sinds je laatste keer → the song → Wat is er anders',
+      prep:c.backFromWeek, steps:[tap(`#jdCatchup [data-since-song="${c.backSong}"] [data-diff]`)],
+      goal:`#jdCatchup [data-since-song="${c.backSong}"] .jddiff:not([hidden]) .hdiff .d-chg` }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)', act: true,
       // J40: Vandaag's Afronden box (its home) leads to the takes, without Meer on a phone.
       steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=takes]')], [tap('#jdWrapUp .snLatest')]], goal: '.view.active [data-judge-night], .view.active [data-judge-key]' }),
@@ -1473,6 +1480,10 @@ export const JOURNEYS = c => {
     J('leider-wie-nog-niet', 'leider', 'weekly', 'phone', 'Who has not answered for the next gig, from Vandaag (S97)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, budget: 2,
       home: 'Vandaag → Straks: n nog geen antwoord → the day sheet: Geen antwoord with their names (Herinneren beside it)', now: 'Band → Overzicht → Klaar voor → the gig → Kom je? (4–5)',
       steps: [tap('#tStraks #tWaiting')], goal: '#inspB .plwho dt.a-geen + dd .pname' }),
+    // W23 (A1 2B): Vandaag carries the regelaar's dates: per date of the coming week, one line while it needs her.
+    J('leider-week-regelen', 'leider', 'weekly', 'phone', 'This week\'s dates from Vandaag: chase who has not answered, confirm a ready proposal (W23)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, budget: 1, maxTaps: 1, act: true,
+      home: 'Vandaag → Straks: *2 nog geen antwoord · Voorstel do 19:30* with Herinner (or *Voorstel za · iedereen kan* with Bevestigen)', now: 'Agenda → Komend → the date → the day sheet → Herinneren (3–4), nothing on Vandaag',
+      prep: c.askedYesterday, steps: [], goal: '#tStraks .tregel [data-regel-remind]' }),
     J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → the Klaar voor line → the gig page', act: true,
       steps: [nav('band')], goal: '#bReady a[href*="/afspraak/"]' }),
     // K24: Compleet waits for every lid, and for an invaller only on a date the band asked them for.
@@ -1697,6 +1708,15 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), T('^Aanhang$', { in: '#talkIndex', sel: 'b' })], goal: 'textarea' }),
     J('aan-crew', 'aanhang', 'rare', 'phone', 'Take a task at a gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 6, home: 'the gig → Taken', act: true,
       steps: [nav('agenda')], goal: { t: 'Taken', sel: 'button[data-crew-event]' } }),
+    // W32 (A1 3E, F3): Joris (R8), the singer's partner, the week of a gig: "where exactly, what time".
+    // The aanhang Agenda shows the gig whole: address, doors, In je agenda, Kom je? and its watch link.
+    J('aanhang-waar-wanneer', 'aanhang', 'monthly', 'phone', 'Where exactly and what time is the gig? (W32)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, budget: 1, maxTaps: 1,
+      home: 'Agenda → the gig: the address, Deuren, In je agenda, Kom je?', now: 'asks in the group chat (the Agenda showed only the place and the start)',
+      steps: [nav('agenda')], goal: { t: 'Werfkade 4', in: `#gigsNext [data-gig="${c.demo.gig}"]`, sel: '[data-gig-where]' } }),
+    J('aanhang-kijken', 'aanhang', 'monthly', 'phone', 'Watch the gig I cannot make, from the Agenda (W32)', {
+      liveNow: true, act: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2,
+      home: 'Agenda → the gig → Kijken (the night\'s watch link)', now: 'waits for the link in the group chat',
+      steps: [nav('agenda')], goal: `#gigsNext a[data-gig-watch][href="${c.watchLink}"]` }),
     J('aan-unfollow', 'aanhang', 'rare', 'desk', 'Leave the band’s entourage', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Per band → Vertrekken (band menu keeps it)', now: 'band chip menu', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Uit de aanhang', in: '.pop', sel: '[role=menuitem],button' } }),
 
@@ -1770,6 +1790,12 @@ export const JOURNEYS = c => {
     J('new-invite-set', 'uitgenodigd', 'once', 'phone', 'The set for the next gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → De set voor {dag}',
       prep: c.unseen, steps: [tap('#jdBegin a[data-kind=begin_set]')], alts: [[straksSet]], goal: '[data-a=playall]',
       trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#jdBegin a[data-kind=begin_set]')] } }),
+    // W33 (A1 3F, F18): new before the first rehearsal, Mila wants that rehearsal's songs. Begin hier's set row is
+    // the next date with a set, a rehearsal as much as a gig, and says so; it pointed to the next gig only.
+    J('nieuw-eerste-repetitie', 'uitgenodigd', 'once', 'phone', 'The set of my first rehearsal, from Begin hier (W33)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, budget: 1,
+      home: 'Vandaag → Begin hier → Bekijk de set voor de repetitie van {dag}', now: 'Begin hier pointed to the next gig only; the rehearsal\'s set: Agenda → the rehearsal → Setlijst (3)',
+      prep: c.unseen, steps: [tap({ t: 'de repetitie van', sel: '#jdBegin a[data-kind=begin_set]' })], goal: '[data-a=playall]',
+      trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap({ t: 'de repetitie van', sel: '#jdBegin a[data-kind=begin_set]' })] } }),
 
     // ---------------- musicians invite musicians (SC08, DESIGN §6.4) ----------------
     // Jules knows a guitarist who is not on Akkoord: Ik → Uitnodigen, a link with a note, shared in WhatsApp.
@@ -2090,6 +2116,10 @@ export const JOURNEYS = c => {
       start:'/avond', steps:[tap('[data-q=new]')], goal:'#avForm' }),
     J('org-transfer', 'organisator', 'rare', 'desk', 'Hand over requests to the next committee', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'/avond → Aanvragen overdragen',
       start:'/avond', steps:[tap('#avOffer summary')], goal:'[data-q=offer]' }),
+    // W34 (A1 3G, F19): Olga also asked a band directly on its page; the band answered, made it a gig and shared
+    // the agreement. Her status page ends at that agreement, with her line to confirm.
+    J('org-aanvraag-tot-optreden', 'organisator', 'rare', 'phone', 'I asked a band directly: did they answer, is it a gig, and can I confirm the agreement?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, who: 'R13', act: true,
+      home: '/avond → Je vraag aan de band → the agreement → Bevestigen', start: '/avond', steps: [tap('[data-q=vraag]')], goal: '.afcard.direct [data-confirm]' }),
     J('org-delete', 'organisator', 'rare', 'phone', 'Delete my request and my contact details (U39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: '/avond → Aanvraag verwijderen', act: true,
       start: '/avond', steps: [tap('[data-q=delete]')], goal: '[data-q=delyes]' }),
 

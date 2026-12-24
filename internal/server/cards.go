@@ -270,8 +270,16 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 			return gone(sc.Kind)
 		}
 		t, _ := s.st.MemberTier(ctx, m)
-		return map[string]any{"kind": "vraag", "id": q.ID, "title": q.Name, "contact": q.Contact, "period": q.Period, "body": q.Body,
+		out := map[string]any{"kind": "vraag", "id": q.ID, "title": q.Name, "contact": q.Contact, "period": q.Period, "body": q.Body,
 			"at": q.At, "until": q.At + store.BandQuestionKeep, "may_delete": tierMay(t, ruleBeheer)}
+		// W34: the band's answer on the visitor's status page and the gig made of it.
+		if q.Answer != "" {
+			out["answer"], out["answer_at"] = q.Answer, q.AnswerAt
+		}
+		if q.Event != 0 {
+			out["event"], out["day"] = q.Event, q.EventDay
+		}
+		return out
 	}
 	return gone(sc.Kind)
 }

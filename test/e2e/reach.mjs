@@ -850,6 +850,8 @@ async function fixture() {
   // Same jam, different visibility for the host and a fan.
   await must(M, 'PUT', `/api/scene/events/${demo.jam}/rsvp`, { category: 'meespelen', instrument: 'gitaar', show_name: true, rules: true });
   // The Werf gig is public: on the poster page and on the uitagenda.
+  // W32: the gig's draaiboek has an address and doors, as a regelaar fills it in (aanhang-waar-wanneer).
+  sql(`UPDATE events SET details='{"doors":"20:00","address":"Werfkade 4, Utrecht"}' WHERE id=${demo.gig}`);
   await call(S, 'PUT', `/api/band/page/gigs/${demo.gig}`, { shared: true, public: true });
   await call(S, 'PUT', `/api/scene/events/${demo.gig}`, { visibility: 'public', kind: 'gig', region: 'utrecht', blurb: 'Live aan de kade. Twee sets met eigen werk en een paar traditionele liedjes.' });
   // The announcement journeys open this confirmed, private gig by id in
@@ -962,6 +964,21 @@ async function fixture() {
       f.elements.budget.value='900';f.elements.name.value='Olga';f.elements.phone.value='06 1234 5678';document.getElementById('avAdult').checked=true;f.requestSubmit()`);
     code = await O.until(`return document.getElementById('avCode')?.textContent`, 15000) || '';
   } catch (e) { console.log('note: no evening request', e.message) }
+  // W34: Olga also asked the band directly on its public page (Vraag het de band). The band answered, made
+  // it a gig far ahead (outside every Komend and Straks window) and shared its agreement (org-aanvraag-tot-optreden).
+  if (slug && (!ONLY.length || ONLY.includes('org-aanvraag-tot-optreden'))) try {
+    await open(O, `/p/${slug}`);
+    await O.ev(`const f=document.getElementById('askForm');f.name.value='Olga';f.contact.value='06 1234 5678';f.period.value='juni';f.body.value='Spelen jullie op ons zomerfeest?'`);
+    await sleep(4300); // the form's token is at least 4 seconds old
+    await O.ev(`window.__leaving=true;document.getElementById('askForm').submit()`);
+    await O.until(`return !window.__leaving&&/^VRAAG-/.test(document.getElementById('avCode')?.textContent||'')`, 15000);
+    const q = +sql(`SELECT max(id) FROM band_questions`);
+    await must(S, 'POST', `/api/band/vragen/${q}/antwoord`, { answer: 'Graag! De afspraken staan hieronder.' });
+    const qe = await must(S, 'POST', `/api/band/vragen/${q}/optreden`, { day: day(200), start: '21:00' });
+    const qs = await must(S, 'POST', `/api/planner/events/${qe.id}/agreements`, { action: 'save', rev: 0, event_rev: qe.rev, terms: { label: 'Olga', set_start: '21:00', fee: 30000 } });
+    await must(S, 'POST', `/api/planner/events/${qe.id}/agreements`, { action: 'share', rev: qs.card.rev, event_rev: qe.rev });
+    sql(`UPDATE notices SET read_at=created_at WHERE kind='vraag'`);
+  } catch (e) { console.log('note: no band question', e.message) }
   people.Olga = O;
   await park('Olga');
   console.log(`${shard}: evening request ready`);
@@ -1158,6 +1175,13 @@ async function fixture() {
   // come after it, so under load it fell below the three newest lines.
   const missedTopic = async () => sql(`UPDATE workspaces SET catchup_seq=catchup_seq+1 WHERE id=(SELECT workspace_id FROM conversations WHERE id=${songTopic.id});
     UPDATE conversations SET catchup_seq=(SELECT w.catchup_seq FROM workspaces w WHERE w.id=conversations.workspace_id) WHERE id=${songTopic.id}`);
+  // W31 (lid-terug-na-week): Jules practised Terugweg a week ago; Sanne changed a chord in it since. The prep
+  // puts Jules's last Gezien a month back, as after a week away.
+  const back = await must(S, 'POST', `/api/b/${slug}/songs`, { body: 'Title: Terugweg\n\n[Vers]\nG        D\nlangs de dijk\n\n[Refrein]\nEm\nnaar huis\n' });
+  sql(`UPDATE revisions SET created_at=unixepoch()-20*86400 WHERE song_id=${back.id};
+    INSERT INTO practice_log(workspace_id,member_id,song_id,at) VALUES (${ws},${id('Jules')},${back.id},unixepoch()-8*86400)`);
+  await must(S, 'PUT', `/api/b/${slug}/songs/${back.id}`, { body: 'Title: Terugweg\n\n[Vers]\nG        C\nlangs de dijk\n\n[Refrein]\nEm\nnaar huis\n', base: back.rev });
+  const backFromWeek = async () => sql(`UPDATE members SET catchup_at=(unixepoch()-30*86400)*1000 WHERE id=${id('Jules')}`);
   // This set repeats a song. Only the second entry has the short arrangement.
   let pinnedSet;
   if (!ONLY.length || ONLY.includes('lid-j10-pin')) {
@@ -1176,6 +1200,9 @@ async function fixture() {
     sql(`INSERT INTO releases(workspace_id,recording_id,title,day,release_at,announce,created_at,updated_at)
       VALUES(${ws},${jam},'Morgenlicht',date('now'),(unixepoch()+3*86400)*1000,1,unixepoch()*1000,unixepoch()*1000)`);
   };
+  // W23: the fixture planned every date today, which counts as today's ask (askDate); the regelaar's
+  // weekly look comes later, when Herinner may go again.
+  const askedYesterday = () => sql(`UPDATE reminder_days SET day=date('now','-1 day') WHERE workspace_id=${ws}`);
   // Each viewport starts with the same unread notice as a new supporter.
   const repeatAanhang = () => {
     if (!sql("SELECT name FROM sqlite_schema WHERE name='band_follow_off'")) return;
@@ -1216,7 +1243,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, remarkNotice, longTake, dropTakeDrafts, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
+  return { askedYesterday, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand, backSong: back.id, backFromWeek, remarkNotice, longTake, dropTakeDrafts };
 }
 
 // ---------------------------------------------------------------------------
