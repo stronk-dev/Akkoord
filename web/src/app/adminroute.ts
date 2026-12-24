@@ -8,9 +8,9 @@ export const tabs = [
 ] as const;
 export type Tab = typeof tabs[number][0];
 export const views: Partial<Record<Tab, string[][]>> = uiTable(() => ({
-  bewaken: [['status','Status en back-ups'],['taken','Taken'],['problemen','Problemen']],
+  bewaken: [['status',t('beheerRoute.statusBackups')],['taken','Taken'],['problemen','Problemen']],
   inrichten: [['liedjes','Liedjes'],['spotify','Spotify'],['partijen','Sporen'],['meldingen','Meldingen'],['email','E-mail'],['video',t('uiBeheer.videoEnLive')],['overdragen',t('terms.lifecycle')]],
-  publiek: [['informatie','Server en steun'],['agenda','Agenda'],['luisteren','Luisteren'],['covers',t('uiBeheer.coversUitbrengen')],['beleid','Beleid']],
+  publiek: [['informatie',t('beheerRoute.serverSupport')],['agenda','Agenda'],['luisteren','Luisteren'],['covers',t('uiBeheer.coversUitbrengen')],['beleid','Beleid']],
   mensen: [['accounts','Accounts'],['keten','Keten']],
   moderatie: [['meldingen','Meldingen'],['pleinen','Pleinen'],['geschiedenis','Geschiedenis']],
 }));

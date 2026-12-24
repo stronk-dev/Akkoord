@@ -1,4 +1,4 @@
-import { dateFormatter, t as uiText, uiTable } from './i18n.ts';
+import { dateFormatter, t as uiText, tn, uiTable } from './i18n.ts';
 // "Afspraken van de avond": the agreement card of a mediated evening
 // (store/mediation.go). One line per party; each party confirms only its
 // own line, a change clears only that line's confirmation and shows old →
@@ -135,7 +135,7 @@ export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
   return `<section class="afcard" data-card="${c.request}" data-rev="${c.rev}">
     <header><h3>${uiText('uiAgenda.afsprakenVanDeAvond')} ${esc(KIND[c.kind] ?? c.kind)} · ${esc(eveningDay(c.day))} · ${esc(c.town)}</h3>
       <span class="afstate" data-s="${c.cancelled_at ? 'afgezegd' : c.state}">${esc(st)}${c.changed_at ? ` · <span class="afchanged">${esc(changedOn(c.changed_at))}</span>` : ''}</span></header>
-    ${reopened(c) ? `<p class="afreopen" data-reopened>${icon('check')} ${uiText('uiAgenda.wasRondDeOptredensBlijven')} ${c.waiting === 1 ? 'de gewijzigde regel vraagt' : 'de gewijzigde regels vragen'} ${uiText('uiAgenda.eenNieuweBevestiging')}</p>` : ''}
+    ${reopened(c) ? `<p class="afreopen" data-reopened>${icon('check')} ${tn('uiAgenda.reopened', c.waiting)}</p>` : ''}
     ${lines}
     <div class="affoot">
       <span>${c.own_only ? `${uiText('uiAgenda.jullieGage')} <b id="afOwnFee">${euro(c.total)}</b>` : `${uiText('uiAgenda.totaal')} <b>${euro(c.total)}</b>`} · ${uiText('uiAgenda.heleAvond')} ${esc(c.start)}–${esc(c.end)}${c.place ? ' · ' + esc(c.place) : ''}</span>

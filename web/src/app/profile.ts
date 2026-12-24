@@ -217,7 +217,7 @@ async function shrink(f: Blob): Promise<Blob> {
 /** Shrink a picked image and PUT it to path. Returns the JSON reply, or null after a toast. */
 export async function uploadPicture(f: File, path: string): Promise<any | null> {
   if (!f.type.startsWith('image/')) { toast(uiText('uiBand.datIsGeenAfbeelding'), 5000, 'shake'); return null }
-  if (f.size > 25 << 20) { toast('Die foto is te groot (max. 25 MB).', 5000, 'shake'); return null }
+  if (f.size > 25 << 20) { toast(uiText('uiBand.fotoTeGroot'), 5000, 'shake'); return null }
   let img: Blob;
   try { img = await shrink(f) } catch { toast(uiText('uiIk.dezeAfbeeldingKanDeBrowser'), 6000, 'shake'); return null }
   // X-Akkoord-Owner names this tab's member, like api(): the band comes from

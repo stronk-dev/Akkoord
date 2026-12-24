@@ -186,7 +186,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
   form.querySelector<HTMLButtonElement>('#imChordFind')!.onclick=()=>{
     reset();
     if (!title.value.trim()) { status.textContent=uiText('firstbook.titleNeed'); title.focus(); return }
-    if([artist.value,title.value].some(v=>v.includes('://'))){status.textContent='Zoek lokaal op artiest en titel.';return}
+    if([artist.value,title.value].some(v=>v.includes('://'))){status.textContent=uiText('uiLiedjes.zoekLokaalArtiestTitel');return}
     if(!ctx.linksOnly)found=searchCharts(true);
     void combined(true);
   };
@@ -252,7 +252,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     const src=JSON.stringify({trackName:r.trackName,artistName:r.artistName,duration:r.duration,
       instrumental:!!r.instrumental,plainLyrics:null});
     if(!local)return selected(r,src);
-    const hit:Hit={title:r.trackName,artist:r.artistName,source:'Eigen link'};
+    const hit:Hit={title:r.trackName,artist:r.artistName,source:uiText('uiLiedjes.eigenLink')};
     if(pendingLink)hit[pendingLink.includes('spotify.com')?'spotify':'youtube']=pendingLink;
     preview(src,[],undefined,pendingLink?{hit,progressions:[]}:undefined);
   };
@@ -320,7 +320,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
       const why = !artist.value.trim() ? (sameTitle?'Titel gelijk':uiText('uiLiedjes.titelWijktAf')) :
         sameArtist && sameTitle ? uiText('uiLiedjes.titelEnArtiestGelijk') : !sameArtist ? uiText('uiLiedjes.andereArtiest') : uiText('uiLiedjes.titelWijktAf');
       if(pendingLink&&match(r.trackName,title.value)&&(!artist.value||match(r.artistName,artist.value))){
-        r.hit={title:r.trackName,artist:r.artistName,source:'Eigen link',...r.hit,
+        r.hit={title:r.trackName,artist:r.artistName,source:uiText('uiLiedjes.eigenLink'),...r.hit,
           [pendingLink.includes('spotify.com')?'spotify':'youtube']:pendingLink};
       }
       sub.textContent = [why,duration,delta===null?'':delta+' s verschil',r.id>0?kind:'',r.albumName,r.hit?.year].filter(Boolean).join(' · ');

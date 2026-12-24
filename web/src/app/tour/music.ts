@@ -116,6 +116,8 @@ anchors['sheet-layout'] = () => first('#vSongs.active #pLay');
 anchors['sheet-roles'] = () => first('#vSongs.active #sRoles');
 anchors['sheet-edit'] = () => first('#vSongs.active #pEdit');
 anchors['sheet-more'] = () => first('#vSongs.active .objhead .objmore', '#vSongs.active #sInfo');
+// The song's study row (W30): Werklijst is on the page, under the head.
+anchors['sheet-work'] = () => first('#vSongs.active #sPractice');
 // Oefenen.
 anchors['worklist'] = () => first('#vPrac.active #prLijst ul', '#vPrac.active #prLijst');
 anchors['trainer'] = () => first('#vPrac.active [data-tab=wissels]');

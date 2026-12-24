@@ -273,7 +273,7 @@ async function chooseFolder(adm:Admin,m:OvMachine,kind:string,remove:boolean){
   if(remove&&f){
     if(!await modal({title:`${uiText('uiBeheer.mapVoor')} ${name} weghalen?`,note:esc(`${m.name} ${uiText('uiBeheer.haaltDeMapAlleenWeg')}`),ok:uiText('firstbook.remove')}))return false;
     const r=await adm('PUT',url,{space:f.space,class:kind,budget_mib:f.budget_mib,rev:m.rev,remove:true});
-    toast(r.ok?uiText('journeyAdmin.workerChecking'):'De map veranderde of is in gebruik.');
+    toast(r.ok?uiText('journeyAdmin.workerChecking'):uiText('uiBeheer.mapVeranderd'));
     return true;
   }
   const grants:Space[]=(m.offers.spaces||[]).filter((g:Space)=>!f||g.id===f.space);
@@ -680,7 +680,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
     toast(await copy(b.parentElement!.querySelector('code')!.textContent||'')?uiText('firstday.copied'):uiText('uiBeheer.kopierenLukteNietSelecteerDe'),2500);
   };
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-copy-grant]'))b.onclick=async()=>{
-    toast(await copy(b.closest('[data-grant]')!.querySelector('code')!.textContent||'')?uiText('firstday.copied'):'Selecteer en kopieer de opdracht.',2500);
+    toast(await copy(b.closest('[data-grant]')!.querySelector('code')!.textContent||'')?uiText('firstday.copied'):uiText('uiBeheer.selecteerOpdracht'),2500);
   };
   for(const a of root.querySelectorAll<HTMLAnchorElement>('a[data-goto]'))a.onclick=e=>{e.preventDefault();showCard(root,a.dataset.goto!,a.dataset.row)};
   for(const c of root.querySelectorAll<HTMLInputElement>('input[data-rec]'))c.onchange=async()=>{

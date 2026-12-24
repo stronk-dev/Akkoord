@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scan, areaOf, sources, changes, remainder } from '../../../test/dutchleft.mjs';
+import { scan, areaOf, sources, changes, remainder, ALLOW } from '../../../test/dutchleft.mjs';
 
 test('Dutch source candidates include hints and controls once per line, excluding translation keys and shell fallbacks', () => {
   const found = scan(`// Geen commentaar
@@ -29,6 +29,24 @@ btn('ptr', 'pointer', PTR_TIP); toast('Saved.')`);
   assert.deepEqual(found.map(hit => [hit.line, hit.kind, hit.text]), [
     [1, 'argument', 'Streep weg'], [2, 'argument', 'Markeerstift'], [3, 'argument', 'Verwijderd.'],
   ]);
+});
+
+// W63: fragments around a count or a joined sentence slipped past the common
+// words (de, uit, volgt) and the one-word filter.
+test('a Dutch fragment joined around a count or a value is a candidate', () => {
+  const found = scan(`\${c.waiting === 1 ? 'de gewijzigde regel vraagt' : 'de gewijzigde regels vragen'}
+const label = n ? n + (n === 1 ? ' opname' : ' opnames') : '';
+tip + (label ? ' uit ' + label : '')
+.join('–') || 'Tijd volgt', start
+vraag: 'Vraag via de bandpagina' }
+const pad = 'de-DE', sep = ' · ', unit = ' bpm', key = ' en '.trim()`);
+  assert.deepEqual(found.map(hit => hit.text), ['de gewijzigde regel vraagt', 'de gewijzigde regels vragen', 'opname', 'opnames', 'uit', 'Tijd volgt', 'Vraag via de bandpagina', 'en']);
+});
+
+test('search words, music terms and fixtures on the allowlist are not candidates', () => {
+  assert.deepEqual(scan(`{ title: t('x'), words: 'de band laten rusten stoppen wekken pauze' }`), []);
+  assert.ok(ALLOW.size > 0);
+  for (const text of ALLOW) assert.deepEqual(scan(`toast('${text}')`), [], text);
 });
 
 test('one file cannot hide an increase elsewhere, including in a new file', () => {

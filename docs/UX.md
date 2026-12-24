@@ -118,8 +118,8 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
   `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`, `lid-eigen-partij-sax`,
-  `lid-woord-opmerking`, `leider-opmerking-in-tekst`
-- **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
+  `lid-woord-opmerking`, `leider-opmerking-in-tekst`, `lid-opmerking-origineel`
+- **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`, `lid-oefen-grepen`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
   `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note`, `lid-song-work`,
@@ -129,7 +129,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
 - **1.5 Spelen** · `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`,
   `lid-agenda-last`, `lid-chart`, `lid-song-en`, `leider-song-de`,
   `lid-opmaak-letters`, `lid-mijn-partij-tik`,
-  `lid-luister-youtube-telefoon`, `lid-chart-search`, `cover-filter`, `lid-tab-read`, `lid-j10-pin`, `lid-setlist`, `lid-stage-mypart`,
+  `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-zoek-regel`, `cover-filter`, `lid-tab-read`, `lid-j10-pin`, `lid-setlist`, `lid-stage-mypart`,
   `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-ink-donker`, `lid-stage-slot`, `lid-stage-key`,
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
@@ -137,7 +137,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `leider-lesbrief`, `leider-oefenlijst`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
-  `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`
+  `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`, `lid-podium-mijn-opmerkingen`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`, `lid-take-openen`, `lid-lange-opmerking-bewaard`,
   `lid-new-take`, `lid-nieuwe-takes`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
@@ -189,7 +189,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 - **2.2 Erbij halen** · `leider-invite`, `aanhang-uitnodigen-zien`, `leider-requests`, `leider-links`, `wacht-status`,
   `wacht-remind`, `leider-remind-waiting`, `nieuw-lid-persoonlijk`
 - **2.3 Wie speelt wat** · `leider-tier`, `leider-band-lineup`, `lid-members`, `lid-roles`,
-  `leider-leerlijst`, `invaller-40`, `inv-until`, `leider-until`
+  `leider-leerlijst`, `leider-leerlijst-geven`, `invaller-40`, `inv-until`, `leider-until`
 - **2.4 Plannen** · `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`,
   `lid-next`, `lid-answer`, `passief-antwoord-push`, `stil-antwoord-mail`, `lid-day-who`, `lid-which`, `inv-answer`, `inv-which`, `inv-begin-answer`,
   `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`, `lid-date-page`, `leider-date-prep`,
@@ -874,6 +874,21 @@ shows the duration or an *i*. While the editor is open at a desk (wider than
 and the text takes its room, one more brings it back (S72, leader 23 Dec 2026:
 the sheet is the main screen for most members, the text its backbone).
 Narrower, the editor has its own Tekst · Blad tabs.
+
+**The study row** (W30, A1 3C, 24 Dec 2026). Under the head, beside
+*Laatste take* at a desk and on its own line on a phone, the song's study
+verbs stand on the page: *Bronnen* with the number of takes, *Werklijst*
+(the song or a section on my own list), *Oefen grepen* (the trainer on this
+song, only for a member with a chord instrument or no instrument known yet;
+for the others it folds under ⋯ → Meer) and, for a lid, the leerlijst chip:
+*Leerlijst: Vera* when the song is on someone's leerlijst, *Op leerlijst van…*
+when it is on nobody's; one tap opens the assign dialog. A member studying a
+song (R2) and a lid with a new stand-in (R1) each reach their verb in one
+tap; nothing new is stored. Grepen opens from the song too: a chord on the
+sheet offers *Alle grepen voor Am*, the library on that chord. The selection
+bar on the sheet reads *Opmerking · Kanttekening · Mijn notitie*:
+*Kanttekening* writes the band's text (it opens on *Band*), *Mijn notitie*
+my own margin (it opens on *Alleen ik*), both over the selected lines.
 
 **Liedjes rows.** Each row shows the title, then the artist, key and tempo,
 then the status as icon and word (never colour alone, a quiet label, not a
@@ -4095,16 +4110,28 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
 - **Open.** Ctrl/⌘ K anywhere (except inside a text area, where it stays the
   link shortcut of the composer and editor), or the magnifier in the top bar
   (left of the bell; the way in on a touch screen). A dialog over the app:
-  one input, results grouped *Liedjes*, *Setlijsten*, *Afspraken*, *Opnames*,
-  *Overleg*, *Collecties*, *Opgeslagen akkoorden* and *Leden*. Each group
+  one input, results grouped *Doen* (palette actions), *Liedjes*,
+  *Setlijsten*, *Afspraken*, *Repetitienotities*, *Opnames*, *Overleg*,
+  *Collecties*, *Opgeslagen akkoorden* and *Leden*. Each group
   shows up to eight matches per band, labeled with the band. The current
   band comes first. Results include their facts and, when the
   match is not the title, where it matched (*in de tekst: …*, *markering
   solo op 1:32*, *opmerking op 2:00: …*, the message line, *met <liedje>*).
+  The server sends these labels as i18n keys with their arguments
+  (`store.Label`), so they read in the member's language; names, places
+  and quoted lines stay as written (W38).
+- **Doen.** *Nieuw liedje* opens the + Liedje menu (`/liedjes?toevoegen=1`),
+  *Opname starten* the recorder (`/opnames?microfoon=1`), for a lid or
+  invaller of a band that takes changes; typing their words (also the
+  Dutch ones in another language) lists them first.
 - **Keys.** Type (from 2 characters, debounced); ↓/↑ move, Enter opens the
   result in the app, Esc closes (focus goes back). A click or tap opens too;
   Ctrl/⌘-click opens a new tab. On a phone the dialog fills the width.
-- **Where it leads.** A song, setlist or recording opens on its page; a hit
+- **Where it leads.** A song, setlist or recording opens on its page; a
+  hit in the song text opens it at that section with the line marked
+  (`?sectie=…&regel=<row>`), a version's own text that version
+  (`?versie=…`); a rehearsal note its rehearsal page at the note
+  (`/afspraak/{id}#n{note}`); a hit
   at a moment opens the recording there (`/opnames/{id}?t=…`); a message
   opens its conversation at the message (`/overleg/{id}#m{message}`); an
   event the planner month; a collection Grepen. A member opens their
@@ -4113,7 +4140,9 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
   a unique song title and pressing Enter opens the chart even when a
   recording shares its name. Matching charts in two bands await a choice.
 - **What it searches** (the server decides; nothing is filtered in the
-  browser): song titles, artist, key and the song text (members only);
+  browser): song titles, artist, key and the song text (members only), and
+  a version's name and own text; rehearsal notes (members, by the
+  conversation rule; not aanhang);
   setlist names and their song titles; event kind, place, notes and day;
   recordings the band sees by name, day, song and chapter titles, marker
   labels and comment text (never a private round, not even your own); the
@@ -7567,8 +7596,8 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
-| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Tekst importeren (opens Bewerken with the words' card, §4al); Tekenen has its own button in the song's row (S72) |
-| Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Tekst importeren (opens Bewerken with the words' card, §4al); Bronnen is in the study row and Tekenen in the song's row (S72, W30) |
+| Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Stemmen; Werklijst, Oefen grepen and the leerlijst chip are in the study row (W30); Oefen grepen folds under Meer for a member without a chord instrument |
 | Delen | Link naar dit liedje, Naar een andere band ▸ | Link naar dit liedje, Naar een andere band ▸ (or Naar de band for a song only on this device), Delen zonder tekst, ChordPro |
 | Samen | – | Overleg (phone) |
 | Versies | – | Versies en geschiedenis… |
@@ -7597,8 +7626,11 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
   show Voorbereiden before Oefenen, Oefenen and Klaar the other way round.
   Delen and Beheren come last.
 - **One owner** (§4ad). What the song page already shows has no second entry
-  in Liedacties: the status chip, Podium, Luisteren, Bewerken, Opmaak and
-  Bezetting. The row menu keeps them as shortcuts because its journey starts
+  in Liedacties: the status chip, Podium, Luisteren, Bewerken, Opmaak,
+  Bezetting and the study row. Liedacties measures what is visible on the
+  screen, not a hidden attribute (W30): Afdrukken and Overleg come back in ⋯
+  on a phone, where the head has no room for them, and the study row's verbs
+  come back while the phone's full-screen editor hides the row. The row menu keeps them as shortcuts because its journey starts
   in the list, without opening the song (setting a status there leaves the
   open song as it is). Openen left the row menu: tapping the row opens it.
   Verwijderen stays on the song page, where you see what you delete.
@@ -9341,13 +9373,17 @@ The band leader: *"in de render bij het woord willen zien alsof je met een penne
 - **Say something about a word.** Select it in the render (double click, drag across words, or long press on a phone): a small bar offers **Opmerking** and **Kanttekening**. *Opmerking* draws the mark dashed and opens a field beside it; *Plaatsen* (or Enter) posts it, the mark goes solid, nothing scrolls. *Kanttekening* opens the kanttekening bar on that line.
 - **Read and answer.** A tap on the written line opens the remark beside it (at a desk to the right of the written lines, else where it covers no mark; on a phone the pane's width under or over the line, the pane scrolling only as far as needed): who, the part, where ("Refrein · regel 1 · ‘Zout’"), the remark, the replies, *Reageer…*, and **Klaar** (the mark leaves the sheet; *Ongedaan maken* in the toast), **Op het blad zetten** (it becomes the band's kanttekening over its lines, one saved revision, and the remark is settled), **Speel hier** for a take's remark (a range loops until you stop it).
 - **Find every remark.** *Opmerkingen n ▾* in the song head (at 390 a speech bubble with the count) lists *Open op het blad* in sheet order, *Zonder plek op het blad* (a take's time without alignment, which plays from the list, and *Plek kwijt*: words that were rewritten, never drawn at a guess) and *Afgerond*.
+- **Over part of the original** (G25 B7, W29). Playing along with the song's YouTube or Spotify original (*Luisteren*), a lane sits under the player with the band's remarks on that original: a moment as an avatar, a stretch as a bar. A tap on a stretch repeats it until a second tap or pause; a moment plays from just before it. Under the lane, the remark the playhead is in reads in one line, and a tap opens its thread. The composer under it (*Opmerking bij YouTube 1:12…*, *Van* and *Tot*) writes one at the original's time; a click in the lane is a moment, a drag a stretch. The lane shows only while the clock is the original's: an embed that plays, or a whole Spotify song, never the manual clock or a 30 s preview. Nothing new goes to YouTube or Spotify. When nobody maintains it: the lane is drawn from the remarks on every play; when the band replaces the link, the old link's remarks stay in *Opmerkingen n ▾* (and at their section by the `@` times), never moved onto the new video.
 - **From a notice or Overleg** (G25 B10, J6). *Noor noemde je in Zoutwater* opens the song at that remark, its popover open at the mark; a reply to your remark lands on it. A take's remark also loads the take in the dock at its moment, paused, the stretch on repeat: one tap on play loops it. In Overleg's song thread each remark shows where it is (*Refrein · regel 2*, *Opname · 0:48–1:04*, *Plek kwijt*, *Afgerond*); a tap opens the song there.
 - **My part.** The sheet and Podium show *Hele band* and my own part's remarks; *Andere partijen* in Opmaak shows all of them. On Podium a tap shows the remark read only; settled remarks never show there.
+- **A lane per part** (G25 B8, W35; leader Q3 *"Blad + Podium, eigen rol, tot klaar"*). On a take and on the original's lane, remarks for a part (Sax, 2e stem, Drums) sit in that part's own lane under *Hele band*, in its pen colour and named at the left; my own part first. At a desk every lane is open. On a phone only mine stays open: the others are thin strips with their initial and marks, and *+ 2 rollen* opens them (*Alleen mijn partij* folds them again). A click or drag in a part's lane starts a remark for that part; the composer's chip (*Hele band* or a part of the Bezetting) says for whom, and the toast confirms it (*Geplaatst voor Sax · 0:42*). Selecting words on the sheet gives the same chip, set to the part whose lane the words are in. Journey: `lid-podium-mijn-opmerkingen`.
+- **From listening onto the sheet** (G25 B8, W35). Once the band aligned a take or the original with the sheet, a remark said at a time there is drawn on the lines sung then, dotted, its written line starting with *▸ 0:03*; on Podium too, for whoever plays that part, until Klaar. Before the alignment it stays under *Zonder plek op het blad* and plays from there.
 - **Never on paper.** Opmerkingen do not print, share or reach a gig sheet; *Op het blad zetten* is the way onto paper.
 
 | Journey | Before | Now, 390 | Now, 1440 |
 |---|---|---|---|
 | Lies says something about one word (`lid-woord-opmerking`) | not possible: a remark only on a take or a whole section, elsewhere | Song → select the word → Opmerking: 2 | same |
+| Lies says something about part of the original (`lid-opmerking-origineel`) | not possible: "over een deel van YouTube" could be said nowhere | Song → Luisteren → YouTube → the composer under its player: 2 | same |
 
 *When nobody maintains it.* Marks are derived on every render from the anchor and the current text; a remark nobody settles stays open; a remark whose words were rewritten leaves the sheet and waits under *Zonder plek op het blad* (*Plek kwijt*).
 

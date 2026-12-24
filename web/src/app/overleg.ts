@@ -514,7 +514,7 @@ async function onClick(e: MouseEvent) {
     case 'apply': btn.setAttribute('disabled', ''); await apply(th); break;
     case 'remind': await sendReminder(btn, { conv: th.id }); break;
     case 'stemdelen': if (!await shareVote(th)) toast(uiText('delen.voteGone')); break;
-    case 'pclose': arm(btn, 'Echt afsluiten?', async () => {
+    case 'pclose': arm(btn, uiText('uiOverleg.echtAfsluiten'), async () => {
       const r = await api<any>('POST', `/api/threads/${th.id}/close`);
       if (r.ok || r.status === 409) { p.thread = r.ok ? r.j : r.j.current; draw(true); reloadBand(); refreshCounts() } else toast(uiText('uiOverleg.afsluitenLukteNiet'));
     }); break;

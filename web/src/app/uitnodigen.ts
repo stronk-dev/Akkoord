@@ -113,7 +113,7 @@ export async function showInvites(el: HTMLElement) {
   el.onclick = async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-iv]');
     if (!b) return;
-    if (b.dataset.iv === 'copy' && made) { b.innerHTML = (await copy(made.url)) ? `${icon('check')} ${uiText('gigsub.copied')}` : 'Selecteer de link en kopieer hem'; return }
+    if (b.dataset.iv === 'copy' && made) { b.innerHTML = (await copy(made.url)) ? `${icon('check')} ${uiText('gigsub.copied')}` : uiText('uiBand.selecteerLinkKopieer'); return }
     if (b.dataset.iv === 'share' && made) {
       try { await navigator.share({ title: 'Akkoord', text: uiText('uiBand.ikNodigJeUitOp'), url: made.url }) } catch { /* cancelled */ }
       return;

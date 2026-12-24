@@ -963,7 +963,7 @@ async function submit(e: SubmitEvent) {
     if (!song && !title) { toast(uiText('uiScene.kiesEenNummerOfTyp')); return }
     const r = await api('POST', evPath('/pool'), song ? { song } : { title });
     if (!r.ok) { failed(r); return }
-    toast(cur.acting ? 'In de pool.' : uiText('uiScene.voorgesteldDeHostNeemtHet'), 3000, 'nod');
+    toast(cur.acting ? uiText('uiScene.inDePool') : uiText('uiScene.voorgesteldDeHostNeemtHet'), 3000, 'nod');
     redraw();
     return;
   }

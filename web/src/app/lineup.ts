@@ -68,7 +68,7 @@ function chronText(e: Chron): string {
 const CHOICES: [Choice, string, string][] = uiTable(() => ([
   ['keep', uiText('uiAgenda.bewarenAlsPartij'), uiText('uiAgenda.blijftVoorDeBandZichtbaar')],
   ['give', uiText('uiAgenda.aanDeBandGeven'), uiText('uiAgenda.gaatNaarDeGedeeldeBandlaag')],
-  ['take', 'Meenemen', uiText('uiAgenda.gaatMeeInJeDownload')],
+  ['take', uiText('mvp.carry'), uiText('uiAgenda.gaatMeeInJeDownload')],
 ]));
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const msDay = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
@@ -429,7 +429,7 @@ function wake(btn: HTMLButtonElement, again: () => void) {
   arm(btn, 'Echt wekken?', async () => {
     const r = await api<{ changed: boolean; state: RestState }>('POST', '/api/rust/wake');
     if (!r.ok) { toast(uiText('uiAgenda.wekkenLukteNiet'), 4000, 'shake'); return }
-    if (r.j.changed) { toast('De band is wakker!', 6000, 'nod'); setTimeout(() => location.reload(), 600); return }
+    if (r.j.changed) { toast(uiText('uiBand.bandWakker'), 6000, 'nod'); setTimeout(() => location.reload(), 600); return }
     toast(uiText('uiAgenda.jeStemTeltNogEen'), 6000, 'nod');
     again();
   });
@@ -455,7 +455,7 @@ export async function showAfscheid() {
     ${f?.departure ? `<p><a class="btn" href="${bp('/api/afscheid/takeaway')}" download>${icon('download')} ${uiText('uiAgenda.watIkMeenamDownloaden')}</a></p>` : ''}
     ${f?.open ? `<section class="lnbye" id="byeMap"><h3>${uiText('uiAgenda.afscheidsmap')}</h3>
       ${f.recordings.length ? `<ul class="lnlist">${f.recordings.map(r => `<li data-rec="${r.id}"><span><b>${esc(r.name || uiText('firstcard.recording'))}</b> <span class="small">${esc(longDay(r.day))}</span></span>
-        ${previewHtml(bp(`/api/recordings/${r.id}/audio`), r.name || uiText('firstcard.recording'), 'Afscheidsmap', r.duration)}</li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.geenEigenOpnames')}</p>`}
+        ${previewHtml(bp(`/api/recordings/${r.id}/audio`), r.name || uiText('firstcard.recording'), uiText('uiAgenda.afscheidsmap'), r.duration)}</li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.geenEigenOpnames')}</p>`}
       ${f.media.length ? `<ul class="lnlist">${f.media.map(m => `<li><a href="${bp(`/api/media/${m.id}/file?v=o&dl=1`)}" download>${icon(m.kind === 'video' ? 'video' : 'image')} ${esc(m.name || uiText('set.photo'))}</a> <span class="small">${esc(longDay(m.day))}</span></li>`).join('')}</ul>` : ''}</section>`
       : `<p class="small">${uiText('uiAgenda.deBandHeeftGeenAfscheidsmap')}</p>`}
     ${agreed ? `<details class="lnagree"><summary>${t('runband.version',{n:agreed.version})}</summary><pre class="lnbody">${esc(agreed.body)}</pre></details>` : ''}

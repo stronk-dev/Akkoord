@@ -34,7 +34,7 @@ const buttons=(actions:string[]|null)=> (actions||[]).filter(a=>a!=='ask').map(a
 
 export function gearTasks(b:GearBoard) {
   return b.items.flatMap(g=>(g.loans||[]).flatMap(l=>{
-    const action = l.overdue ? 'Te laat' : l.actions?.includes('reserve') ? 'Leenverzoek' :
+    const action = l.overdue ? uiText('uiReview.late') : l.actions?.includes('reserve') ? 'Leenverzoek' :
       l.actions?.includes('handover') ? 'Meegeven' :
       l.borrower===app.me?.id && l.state==='reserved' && l.from<=b.today ? uiText('uiBand.ophalen') :
       l.state==='out' && l.borrower===app.me?.id && l.until===b.today ? 'Vandaag terugbrengen' : '';

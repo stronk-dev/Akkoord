@@ -351,6 +351,7 @@ const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
 import { initSongRoles, songRoles, showMyParts, onSongParts, songPartsReady, type SongPart } from './songroles.ts';
 import { setSongParts, playing, sheetGrips, laneChoices, asPerson, personSettings, type PrintPerson } from './core.ts';
+import { lineSel } from './searchlabel.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
 let openParts: readonly SongPart[] | null = null;
 /** Jouw partij (G25 B9): the sheet behind the "Jij: …" chip, also from the section panel and the editor's Partijen. */
@@ -736,7 +737,9 @@ function renderScreen(v: View) {
   const tall = box.clientHeight > box.clientWidth * 1.1 && box.clientWidth > 0;
   // A phone-sized layout panel must not scale a landscape page to the remaining height.
   const reading = phoneWidth() && $('pLay').getAttribute('aria-expanded') === 'true';
-  const continuous = !!previewCaret || reading || stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
+  // On a phone the pane always reads as one scroll: a row above it (the study row, a last take) must not
+  // turn the sheet into a page scaled to the leftover height (integ-91: 360 px showed a tiny page).
+  const continuous = !!previewCaret || reading || stageMode() === 'scroll' || (settings.stageLayout === 'auto' && (tall || phoneWidth()));
   const size = stageSize();
   const width = continuous ? Math.max(180, box.clientWidth - 8) : size.width;
   const { f, html, frame } = stageLayout(v, continuous, width, size.height);
@@ -2648,18 +2651,26 @@ function scrollToSection(name: string) {
   el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center', inline: 'center' });
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el?.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1400 });
 }
-/** Arriving at a section from a link: scrolled to and marked until the next tap. */
-let landed: { song: number; sec: string; o: string } | null = null;
+/** Arriving at a section from a link: scrolled to and marked until the next tap.
+ *  A search hit in the text also names its line (?regel=, the source row, W38): that line is marked
+ *  inside the section and brought into view. */
+let landed: { song: number; sec: string; o: string; row?: number } | null = null;
 function markLanded() {
   const on = landed && cur?.kind === 'band' && cur.id === landed.song ? landed : null;
   // Its first occurrence, all columns of it; a later repeat stays plain.
-  for (const x of document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')) x.toggleAttribute('data-landed', !!on && x.dataset.sec === on.sec && (x.dataset.o ?? '') === on.o);
+  for (const x of document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')) x.toggleAttribute('data-landed', !!on && !!on.sec && x.dataset.sec === on.sec && (x.dataset.o ?? '') === on.o);
+  for (const x of document.querySelectorAll<HTMLElement>('#pages [data-landed-line]')) x.removeAttribute('data-landed-line');
+  if (on?.row !== undefined) for (const x of document.querySelectorAll<HTMLElement>(lineSel(on.row))) x.setAttribute('data-landed-line', '');
 }
-function landSection(name: string) {
-  const el = [...document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')].find(x => x.dataset.sec === name);
-  if (!el || cur?.kind !== 'band') return;
-  landed = { song: cur.id, sec: name, o: el.dataset.o ?? '' }; markLanded();
-  el.scrollIntoView({ behavior: 'instant', block: 'start', inline: 'center' });
+function landSection(name: string, row?: number) {
+  if (cur?.kind !== 'band') return;
+  const el = name ? [...document.querySelectorAll<HTMLElement>('#pages section.ak-b[data-sec]')].find(x => x.dataset.sec === name) : undefined;
+  const line = row !== undefined ? document.querySelector<HTMLElement>(lineSel(row)) : null;
+  if (!el && !line) return;
+  landed = { song: cur.id, sec: el ? name : '', o: el?.dataset.o ?? '', row: line ? row : undefined }; markLanded();
+  el?.scrollIntoView({ behavior: 'instant', block: 'start', inline: 'center' });
+  // The line in view too: a long section can hold it below the fold.
+  if (line) { const r = line.getBoundingClientRect(); if (!el || r.bottom > innerHeight - 80 || r.top < 0) line.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' }) }
   document.addEventListener('pointerdown', () => { landed = null; markLanded() }, { once: true });
 }
 // ---------- panes: song list | editor (Tekst / Grepen) | sheet ----------
@@ -3311,14 +3322,21 @@ async function learnOwnersOf(id: number): Promise<string[]> {
   }
   return learnOwners[id] ?? [];
 }
+// W30: a lid sees it on the page, in the study row: whose list the song is on, or
+// *Op leerlijst…* when it is on nobody's; one tap opens the assign dialog (R1 with a stand-in).
+function drawLearnOf(who: string[]) {
+  const b = $('sLearnOf');
+  b.innerHTML = who.length ? `${icon('people')}<span>${esc(uiText('songs.learnOf', { names: who.join(', ') }))}</span>` : `${icon('people')}<span>${esc(uiText('context.assign'))}</span>`;
+  b.setAttribute('aria-label', who.length ? `${uiText('uiLiedjes.opLeerlijstVan')} ${who.join(', ')}` : uiText('context.assign'));
+}
 async function learnOf(id?: number) {
   const b = $('sLearnOf');
-  if (!id || !may('beheer')) { b.hidden = true; return }
+  if (!id || !may('beheer') || bandReadonly()) { b.hidden = true; return }
+  // What is known now first, so the row does not jump when the names arrive.
+  drawLearnOf(learnOwners?.[id] ?? []); b.hidden = false;
   const who = await learnOwnersOf(id);
   if (cur?.kind !== 'band' || cur.id !== id) return;
-  b.hidden = !who.length;
-  b.innerHTML = `${icon('list')} Leerlijst: ${esc(who.join(', '))}`;
-  b.setAttribute('aria-label', `${uiText('uiLiedjes.opLeerlijstVan')} ${who.join(', ')}`);
+  drawLearnOf(who);
 }
 function assignHere(id: number) {
   void assignSong(id, band.find(s => s.id === id)?.title || uiText('uiLiedjes.liedje')).then(() => { learnOwners = null; void learnOf(cur?.kind === 'band' ? cur.id : undefined) });
@@ -3335,9 +3353,16 @@ function pageActions(): CtxItem[] {
   const c = cur;
   if (!c) return [];
   const phone = phoneWidth(), id = c.kind === 'band' ? c.id : 0;
+  // A verb the page shows is not repeated here (J99); one it hides (CSS at this width, a fold,
+  // a closed row) is. Measured on screen, not from the hidden attribute (W30), so an audit
+  // never counts a proxy nobody can see.
   const offered = (key: string) => {
     const b = document.getElementById(key);
     return !!b && !b.hidden;
+  };
+  const onPage = (key: string) => {
+    const b = document.getElementById(key);
+    return !!b && !b.hidden && b.checkVisibility() && b.getClientRects().length > 0;
   };
   const played = id && full() ? playedSummary(drawFacts)?.get(id) : undefined;
   const count = (key: string) => document.querySelector('#' + key + ' .tkn')?.firstChild?.textContent?.trim();
@@ -3346,13 +3371,14 @@ function pageActions(): CtxItem[] {
   };
   const has = (a: string) => {
     switch (a) {
-      case 'print': return phone;
-      case 'talk': return phone && offered('sTalk');
-      case 'sources': return offered('sRecBtn');
+      case 'print': return !onPage('sPrint');
+      case 'talk': return offered('sTalk') && !onPage('sTalk');
+      case 'sources': return offered('sRecBtn') && !onPage('sRecBtn');
       case 'mynotes': return !!id && ownCount(id) > 0;
       case 'played': return !!id && full();
-      case 'practice': return offered('sPractice');
-      case 'train': return offered('sTrain');
+      case 'practice': return !!id && !!app.me && !onPage('sPractice');
+      case 'train': return !!id && !!app.me && !onPage('sTrain');
+      case 'learn': return !!id && !onPage('sLearnOf');
       case 'toband': return !id && !!app.me;
       case 'otherband': return !!id && (!!copyTargets().length || full());
       case 'tags': return !!id && full();
@@ -3368,7 +3394,7 @@ function pageActions(): CtxItem[] {
       void playedInto(b.firstElementChild as HTMLElement, id);
     },
     sources: () => bronnenPanel(), lyrics: importLyrics,
-    mynotes: () => ownNotesPanel(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
+    mynotes: () => ownNotesPanel(), practice: () => $('sPractice').click(), train: () => nav(`/oefenen?bron=song:${id}`),
     learn: () => assignHere(id), tune: () => openTuner(song.meta.tuning || '', song.title),
     talk: () => $('sTalk').click(), merge: () => pickMerge(id), versions: versionsPanel,
     link: () => navigator.clipboard?.writeText(location.origin + pagePath('/liedjes/' + id)).then(() => toast(uiText('context.copied'))),
@@ -5220,9 +5246,11 @@ function gripCtx(sym: string, sec: string | null): CtxItem[] {
   const r = resolve(sym, sec, sheet.chords, song);
   const head: CtxItem = { label: showChord(sym, notation()) + (sec ? ` · ${sec}` : '') };
   // Read-only band (S47): the grip shows on a tap (chordLook); nothing to choose, pin or reset.
-  if (bandLocked()) return [head, { label: uiText('sheetUI.details'), icon: 'chords', run: () => chordLook(sym, sec, false) }];
+  // W30: Grepen from the song: the library opens on this chord (a slash bass has no library page of its own).
+  const library: CtxItem[] = /^[A-H]/.test(sym) && !sym.includes('/') ? [{ label: uiText('songs.allGrips', { chord: showChord(sym, notation()) }), icon: 'search', run: () => nav(`/grepen?akkoord=${encodeURIComponent(sym)}`) }] : [];
+  if (bandLocked()) return [head, { label: uiText('sheetUI.details'), icon: 'chords', run: () => chordLook(sym, sec, false) }, ...library];
   const items: CtxItem[] = [head,
-    { label: uiText('uiLiedjes.greepKiezenVoorHetHele'), icon: 'chords', run: () => chordPanel(sym, null) }];
+    { label: uiText('uiLiedjes.greepKiezenVoorHetHele'), icon: 'chords', run: () => chordPanel(sym, null) }, ...library];
   if (sec) items.push({ label: `${uiText('uiLiedjes.andereGreepAlleenIn')} ${sec}`, icon: 'pencil', run: () => chordPanel(sym, sec, true) });
   if (own) items.push({ label: `${uiText('uiLiedjes.terugNaarHeleLiedje')}`, icon: 'undo', run: () => { saveSheet(c => pick(c, sym, null, sec), `${sym} in ${sec}${uiText('uiLiedjes.weerZoalsInHetHele')}`) } });
   if (r.source === 'library' && r.grip) items.push({ label: uiText('copy.pin'), icon: 'check', run: () => { saveSheet(c => pick(c, sym, r.grip!, null), `${sym}: vastgezet.`) } });
@@ -5515,7 +5543,12 @@ function bind() {
   });
   // Opmerkingen at the words (G25 B5, remarkpop.ts): the selection bar, the popover at a mark,
   // Op het blad zetten as one band revision, and the head's list.
-  setMineParts(() => [...laneChoices(openParts).mine, ...(openParts ?? []).filter(p => p.state === 'assigned' && p.players.some(a => a.id === app.me?.id && !a.offer)).flatMap(p => [p.label, p.instrument]).filter(Boolean)]);
+  // My parts for the song shown: on Podium a set's song has its own Bezetting (G25 B8, Q3), else the open song's.
+  setMineParts(() => {
+    const e = !$('stage').hidden ? curEntry() : undefined;
+    const parts = e?.kind === 'song' && e.id ? setParts.get(e.id) ?? (cur?.kind === 'band' && e.id === cur.id ? openParts : null) : openParts;
+    return [...laneChoices(parts).mine, ...(parts ?? []).filter(p => p.state === 'assigned' && p.players.some(a => a.id === app.me?.id && !a.offer)).flatMap(p => [p.label, p.instrument]).filter(Boolean)];
+  });
   bindRemarks({
     box: $('pages'), ctx: pageRemarkCtx, kantLock,
     promote: async next => {
@@ -5525,7 +5558,8 @@ function bind() {
       await save();
       return cur === c && !dirty && src().value === next ? c.rev : null;
     },
-    kant: row => kant.start(row),
+    kant: (row, o) => kant.start(row, o),
+    ownable: () => !!pageOwnCtx(),
     busy: () => document.body.matches('.inking,.tooling') || !!document.querySelector('#kantBar:not([hidden])'),
   });
   onRemarks(drawRemarkChip);
@@ -6117,6 +6151,9 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
     history.replaceState(null, '', q0);
     if (app.me) setTimeout(() => void proposeSong(pre), 0);
   }
+  // ?toevoegen=1 (search's Nieuw liedje, W38): the + Liedje menu, the ways to add a song.
+  const addNow = q0.searchParams.has('toevoegen');
+  if (addNow) { q0.searchParams.delete('toevoegen'); history.replaceState(null, '', q0) }
   // The preloaded rows are already usable while the library refreshes.
   // A tap can start a chart request before cur is set. Do not let this
   // older route (including the desktop default) supersede that choice.
@@ -6130,6 +6167,8 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
     const u = new URL(location.href); u.searchParams.delete('status'); history.replaceState(history.state, '', u);
   }
   drawList();
+  // The menu opens from its own button, so a read-only band (bandgate.ts hides it) gets nothing.
+  if (addNow && !id && full()) requestAnimationFrame(() => { const b = $('sAdd'); if (b.getClientRects().length && !b.closest('[hidden]')) b.click() });
   const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
   if (id && app.me) {
     const current = cur;
@@ -6190,10 +6229,11 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   }
   // A thread's section chip, Oefenen's way back or a hit in the song text
   // (/liedjes/5?sectie=Refrein): the sheet open at that section, marked.
-  const sectie = route.searchParams.get('sectie');
-  if (sectie && !following && id && cur?.kind === 'band' && cur.id === id && $('vSongs').classList.contains('active')) {
-    route.searchParams.delete('sectie'); history.replaceState(history.state, '', route);
-    showSong(true); renderNow(); landSection(sectie);
+  // A search hit in the text adds its line (&regel=9, the source row; W38).
+  const sectie = route.searchParams.get('sectie'), regel = /^\d{1,5}$/.test(route.searchParams.get('regel') ?? '') ? +route.searchParams.get('regel')! : undefined;
+  if ((sectie || regel !== undefined) && !following && id && cur?.kind === 'band' && cur.id === id && $('vSongs').classList.contains('active')) {
+    route.searchParams.delete('sectie'); route.searchParams.delete('regel'); history.replaceState(history.state, '', route);
+    showSong(true); renderNow(); landSection(sectie ?? '', regel);
   }
   // A remark's notice or its chip in Overleg (/liedjes/5?opmerking=12, G25 B10): the sheet at
   // that remark, its popover open, a take's stretch ready in the dock.

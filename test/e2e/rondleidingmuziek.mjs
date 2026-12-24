@@ -23,7 +23,7 @@ const origin = new URL(base).origin;
 const TRY = {
   liedjes: { 1: ['#vSongs.active #sAdd'] },
   liedblad: { 1: ['#vSongs.active #sLinks [data-play]'], 2: ['#vSongs.active #sUp'] },
-  oefenen: { 1: ['MORE', '.pop [data-a=practice]'], 2: ['#vPrac.active [data-tab=wissels]'] },
+  oefenen: { 1: ['#vSongs.active #sPractice'], 2: ['#vPrac.active [data-tab=wissels]'] },
   kiezen: { 1: ['#vSongs.active [data-kz-vote]'] },
   set: { 1: ['#vSets.active .slotKey[data-a=keyopen]'], 2: ['#vSets.active [data-a=playall]'] },
   opnemen: { 3: ['#vRec.active #rPlay'] },

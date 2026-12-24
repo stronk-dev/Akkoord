@@ -81,7 +81,7 @@ export function openTuner(tuning = '', song = '') {
     const c = Math.max(-50, Math.min(50, aim.cents));
     q('#tuNeedle').setAttribute('transform', `rotate(${(c / 50) * 60} 100 110)`);
     q('#tuNote').textContent = aim.name;
-    q('#tuCents').textContent = Math.abs(aim.cents) <= 3 ? 'zuiver' : `${aim.cents > 0 ? '+' : ''}${aim.cents} cent · ${aim.cents > 0 ? 'te hoog' : 'te laag'}`;
+    q('#tuCents').textContent = Math.abs(aim.cents) <= 3 ? 'zuiver' : `${aim.cents > 0 ? '+' : ''}${aim.cents} cent · ${aim.cents > 0 ? uiText('tune.tooHigh') : uiText('tune.tooLow')}`;
     q('#tuHz').textContent = `${hz.toFixed(1)} Hz · ${n.name}${n.octave} ${n.cents >= 0 ? '+' : ''}${n.cents}`;
     d.dataset.state = Math.abs(aim.cents) <= 3 ? 'ok' : aim.cents > 0 ? 'high' : 'low';
     d.querySelectorAll<HTMLElement>('[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s! === aim.i));
@@ -97,7 +97,7 @@ export function openTuner(tuning = '', song = '') {
   q('#tuStart').onclick = start;
   q<HTMLInputElement>('#tuA4').onchange = e => {
     const v = Math.round(+(e.target as HTMLInputElement).value);
-    if (!(v >= 415 && v <= 466)) { (e.target as HTMLInputElement).value = String(a4); toast('Stemtoon tussen 415 en 466 Hz.'); return }
+    if (!(v >= 415 && v <= 466)) { (e.target as HTMLInputElement).value = String(a4); toast(uiText('tune.pitchRange')); return }
     a4 = v; store(LS_A4, a4);
   };
   d.addEventListener('click', e => {

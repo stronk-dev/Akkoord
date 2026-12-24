@@ -444,7 +444,11 @@ export function bindKant(h: KantHost) {
 
   return {
     /** Start a new note on the line or header at `row` (a header: its section). */
-    start(row: number) { open({ from: row, to: row, text: '' }) },
+    start(row: number, o?: { to?: number; aud?: 'me' | 'band' }) {
+      // A run of lines stays in one section, as when picking lines by tapping.
+      const src = h.text(), to = Math.max(row, o?.to ?? row), same = sectionRange(src, row)?.name === sectionRange(src, to)?.name;
+      open({ from: row, to: same ? to : row, text: '', ...(o?.aud ? { aud: o.aud } : {}) });
+    },
     /** Open the bar on my own note `id`: at its place (at), or Plek kiezen when it waits (at null). */
     editOwn(song: number, id: number, at: { from: number; to: number } | null) {
       const n = ownNote(song, id);

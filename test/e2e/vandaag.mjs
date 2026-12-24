@@ -490,6 +490,9 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
     await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
     check(await B.ev(`const r=document.querySelector('#tLeren').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+2`), `another band's Leren voor fits at ${w} (${dark ? 'dark' : 'light'})`);
+    // At 390 the tile is as tall as its count and lines (integ-91: it kept the master's four rows, an empty accent under them).
+    if (w === 390) { const gap = await B.ev(`const t=document.querySelector('#tLeren'), r=t.getBoundingClientRect();return Math.round(r.bottom-Math.max(...[...t.querySelectorAll('.tmain *')].filter(e=>e.getClientRects().length&&!e.children.length).map(e=>e.getBoundingClientRect().bottom)))`);
+      check(gap <= 40, `another band's Leren voor at 390 ends under its last line (${dark ? 'dark' : 'light'})`, gap) }
     if (SHOTS) { await B.ev(`document.querySelector('#tLeren').scrollIntoView({block:'center'})`); await sleep(150); await B.shot(`${SHOTS}/w33-leren-other-band-${w}-${dark ? 'dark' : 'light'}.png`) }
   }
   await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });

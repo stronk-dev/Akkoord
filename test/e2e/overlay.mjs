@@ -31,13 +31,12 @@ try {
   await p.go('/liedjes/'+id);
   await p.until('return !!document.getElementById("sInfo")?.offsetWidth');
   const width = await p.ev('return pages.getBoundingClientRect().width');
-  await open('#sInfo');
-  await open('.pop [data-a=sources]');
+  await open('#sRecBtn');
   check(await p.until(`return !insp.hidden && insp.dataset.overlay==='panel' && document.activeElement===inspT`),'the sources action enters the inspector');
   await sleep(250);
   check(await p.ev(`return Math.abs(pages.getBoundingClientRect().width-${width})<2 && insp.getAttribute('aria-modal')==='true'`),'at 1180 the panel covers the sheet without narrowing it');
   await esc();
-  check(await p.until('return insp.hidden && document.activeElement===sInfo'),'Esc restores the song action opener');
+  check(await p.until('return insp.hidden && document.activeElement===sRecBtn'),'Esc restores the Bronnen opener');
   await open('#sState');
   check(await p.until(`return !!document.querySelector('[data-overlay=menu] [data-status]')`),'the song status uses the shared menu');
   await esc();
