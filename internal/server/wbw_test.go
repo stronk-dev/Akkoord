@@ -99,7 +99,7 @@ func TestWieBetaaldeWat(t *testing.T) {
 	foundExpense := false
 	for _, n := range notices {
 		if n.Kind == "scene-wbw" && n.Expense == x.ID {
-			foundExpense = alertOf(n).Path == "/ik/wiebetaaldwat?uitgave="+itoa(x.ID)
+			foundExpense = alertOf(n).Path == "/ik/geld?uitgave="+itoa(x.ID)
 		}
 	}
 	if !foundExpense {
