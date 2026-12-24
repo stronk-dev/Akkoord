@@ -17,7 +17,7 @@ import { openSecBar, closeSecBar, secBarJustClosed, secMenu, type SecModel, type
 import { renameSection, repeatSection, moveSection, duplicateSection } from '../song/sectionedit.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { headRows, lineKeys, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
-import { lyricsOnly, sheetReading, type Reading } from '../song/reading.ts';
+import { lyricsOnly, samenReading, sheetReading, type Reading } from '../song/reading.ts';
 import { vormContext, vormPages, vormSections } from '../song/vorm.ts';
 import { chordTones } from '../song/chordlook.ts';
 import { showChord } from '../song/display.ts';
@@ -3893,15 +3893,11 @@ function chunkEnv(v: View): ChunkEnv & { strips?: (b: Block, colW: number) => { 
   const nsec = notesSection(v.song), body = arranged(v.song), lanes = body.some(s => s.lanes?.length);
   const rows = lanes ? body : shownSections(v);
   const secs = nsec ? [nsec, ...rows] : rows, us = chunkUnits(secs), gk = gripScale(layOf(v));
-  const project = (sections: Section[]) => {
-    const visible = lanes ? shownSections(v, sections) : sections;
-    return v.reading?.lyrics ? lyricsOnly(visible) : visible;
-  };
   const items = gk && v.grips === 'top' ? chordStrip(v.song, v.chords).filter(i => i.section === null) : [];
   const ss = gk && v.grips === 'sections' ? sectionStrips(v, 36 * settings.diaSize * gk, 'px') : undefined;
-  // Vorm (W78) only changes what a screen shows: its chunks and screens are cut from the band's sheet, so it turns with the band.
-  const vctx = v.reading?.vorm ? vormContext(lanes || v.reading?.lyrics ? project(secs) : secs) : undefined;
-  return { show: vctx && (sections => vormSections(sections, vctx)), secs, us, notation: viewNotation(v), project: lanes || v.reading?.lyrics ? project : undefined, titleRows: headRows(v.song), gk: gk || 1, opts: o => withLayout(o, layOf(v), false), seqOff: nsec ? -1 : 0,
+  // Alleen tekst and Vorm (W78, W87) only change what a screen shows: chunks and screens are cut from the band's sheet, so they turn with the band.
+  const { project, show } = samenReading(v.reading, secs, lanes ? (sections => shownSections(v, sections)) : undefined);
+  return { show, secs, us, notation: viewNotation(v), project, titleRows: headRows(v.song), gk: gk || 1, opts: o => withLayout(o, layOf(v), false), seqOff: nsec ? -1 : 0,
     extra: ss && ((b, colW) => ss(b, colW).height), strips: ss,
     diagrams: r => { const c = chordsIn(secs, us, r); return items.filter(i => c.includes(i.sym)).length } };
 }

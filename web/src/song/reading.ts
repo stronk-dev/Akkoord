@@ -4,7 +4,7 @@ import { writtenSemis, type Inst } from '../music/instruments.ts';
 import { hasRhythm, rhythmMark, parseChord, prefersFlats, transposeKey } from './chord.ts';
 import type { Notation } from './display.ts';
 import { inkIdentity } from './layout.ts';
-import { vormNote } from './vorm.ts';
+import { vormContext, vormNote, vormSections } from './vorm.ts';
 import { kantsOn, rowOf, sameHead, type Section, type Line } from './parse.ts';
 
 export type ReadingMode = 'auto' | 'chords' | 'lyrics' | 'vorm' | 'roman' | 'nashville';
@@ -73,4 +73,16 @@ export function lyricsOnly(sections: Section[]): Section[] {
     if (id) inkIdentity.set(section, { ...id, keys });
     return section;
   });
+}
+
+/**
+ * Samen on Podium: how a reading enters a chunked screen. Chunks and every device's
+ * screens are cut from the band's sheet (`project`: only the reader's own parts differ),
+ * so a leader reading Alleen tekst or Vorm turns on the same lines as the band (W78, W87).
+ * A shortened reading only changes what a screen shows (`show`).
+ * parts: the reader's visible parts (lanes), when the song has any.
+ */
+export function samenReading(r: Reading | undefined, whole: Section[], parts?: (sections: Section[]) => Section[]): { project?: (sections: Section[]) => Section[]; show?: (sections: Section[]) => Section[] } {
+  if (r?.vorm) { const ctx = vormContext(parts ? parts(whole) : whole); return { project: parts, show: sections => vormSections(sections, ctx) } }
+  return { project: parts, show: r?.lyrics ? lyricsOnly : undefined };
 }
