@@ -130,7 +130,7 @@ try{
   check(await a.ev(`return !document.querySelector('#snForm [name=open]')&&!/Open punten/.test(document.getElementById('snForm').textContent)`),'Geweest has no Open punten filter',
     await a.ev(`return document.getElementById('snForm').textContent`));
   check(await a.ev(`const t=[...document.querySelectorAll('${rows}')].map(r=>r.textContent).join('|');
-    return !/beoordelen|ontbreekt|invullen|in bewerking|Open agendapunten|Open saldo/i.test(t)&&[...document.querySelectorAll('${rows} .snFlag')].every(f=>/^(Voorstel|Optie|Geschrapt)$/.test(f.textContent.trim()))`),
+    return !/beoordelen|ontbreekt|invullen|in bewerking|Open agendapunten|Open programmapunten|Open saldo/i.test(t)&&[...document.querySelectorAll('${rows} .snFlag')].every(f=>/^(Voorstel|Optie|Geschrapt)$/.test(f.textContent.trim()))`),
     'no labels of what is left to do per evening, only the date state', await a.ev(`return [...document.querySelectorAll('${rows} .snFlag')].map(f=>f.textContent).join('|')`));
   await agendaFits(a,'#vAgenda','#snResults > :last-child','Geweest');
   await a.size(390,844);await sleep(200);

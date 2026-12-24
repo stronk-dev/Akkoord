@@ -908,7 +908,7 @@ func (s *server) startSeats(r *http.Request, account int64, now time.Time, out *
 		if rows.Scan(&id, &role, &day, &band) != nil {
 			return
 		}
-		out.Todo = append(out.Todo, startTodo{Kind: "crew", Band: band, Icon: "flag", Details: &startDetails{Kind: role, Day: day}, Title: "Taak bij het optreden · " + dayNL(day, now), Hint: "Ik → Mijn taken", Href: fmt.Sprintf("/ik?crew=%d", id)})
+		out.Todo = append(out.Todo, startTodo{Kind: "crew", Band: band, Icon: "flag", Details: &startDetails{Kind: role, Day: day}, Title: "Klus bij het optreden · " + dayNL(day, now), Hint: "Ik → Mijn klussen", Href: fmt.Sprintf("/ik?crew=%d", id)})
 	}
 }
 
@@ -927,7 +927,7 @@ func (s *server) startCrew(r *http.Request, slug string, slugOf map[string]strin
 	if s.sub(r, slug, "/api/crew", &crew) == http.StatusOK {
 		for _, j := range crew.Jobs {
 			if j.Mine == "confirmed" && j.Day >= today {
-				out.Todo = append(out.Todo, startTodo{Kind: "crew", Group: slugOf[j.Band], Band: j.Band, Icon: "flag", Details: &startDetails{Kind: j.Role, Day: j.Day}, Title: "Taak bij het optreden · " + dayNL(j.Day, now), Hint: "Ik → Mijn taken", Href: fmt.Sprintf("/ik?crew=%d", j.ID)})
+				out.Todo = append(out.Todo, startTodo{Kind: "crew", Group: slugOf[j.Band], Band: j.Band, Icon: "flag", Details: &startDetails{Kind: j.Role, Day: j.Day}, Title: "Klus bij het optreden · " + dayNL(j.Day, now), Hint: "Ik → Mijn klussen", Href: fmt.Sprintf("/ik?crew=%d", j.ID)})
 			}
 		}
 	}

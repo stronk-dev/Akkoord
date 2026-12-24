@@ -160,7 +160,7 @@ func (s *server) notifyOrganiser(r *http.Request, id int64, edit bool) {
 		}
 		return
 	}
-	title := map[string]string{"gebeld": "Je aanvraag is in behandeling", "voorstel": "Je voorstel staat klaar", "gewijzigd": "De afspraken zijn gewijzigd", "rond": "Iedereen heeft bevestigd. Je draaiboek staat klaar", "afgewezen": "Je aanvraag is afgewezen"}[n.Kind]
+	title := map[string]string{"gebeld": "Je aanvraag is in behandeling", "voorstel": "Je voorstel staat klaar", "gewijzigd": "De voorwaarden zijn gewijzigd", "rond": "Iedereen heeft bevestigd. Je draaiboek staat klaar", "afgewezen": "Je aanvraag is afgewezen"}[n.Kind]
 	body := "Voor je avond op " + n.Day + "."
 	path, stop := "/avond#nieuws="+n.Read, "/m/avond-stop/"+n.Stop
 	if n.Kind == "afgewezen" {

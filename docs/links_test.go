@@ -127,7 +127,7 @@ func TestGuideScreenPaths(t *testing.T) {
 		}
 	}
 	for root, labels := range map[string][]string{
-		"Ik":   {"Agenda", "Eigen aantekeningen", "Instellingen", "Invalwerk", "Mijn opnames", "Muzikantkaart", "Uitnodigen", "Wie betaalde wat"},
+		"Ik":   {"Mijn agenda", "Eigen aantekeningen", "Instellingen", "Invalwerk", "Mijn opnames", "Muzikantkaart", "Uitnodigen", "Wie betaalde wat"},
 		"Band": {"Bandpagina", "Instellingen", "Leden", "Pot"},
 	} {
 		base := "/" + strings.ToLower(root)
