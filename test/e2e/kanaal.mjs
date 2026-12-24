@@ -192,5 +192,34 @@ try {
   await F.click('#releaseComments [type=submit]');
   check(await F.until(`const list=document.querySelector('#releaseComments [data-comments]');return list?.innerText.includes('Zaterdag weer')&&!list.querySelector('[data-jump]')&&!document.querySelector('.relPins button')`,3000),'an ordinary response adds no pin at zero');
   await shot(F,'discussion');
+  // W37 (A1 4C): deleting your own response can be undone for a moment, on a release and in the channel.
+  const undo=`document.querySelector('#toast:not([hidden]) button.undo')`;
+  const delLine=async()=>{
+    const sel=`[...document.querySelectorAll('#releaseComments article[data-line]')].find(a=>a.innerText.includes('Zaterdag weer'))?.querySelector('[data-remove-comment]')`;
+    await F.ev(`${sel}?.click()`);
+    if(await F.ev(`return !!${sel}?.dataset.armed`))await F.ev(`${sel}?.click()`);
+  };
+  const lineThere=()=>F.ev(`return [...document.querySelectorAll('#releaseComments article[data-line]')].some(a=>a.innerText.includes('Zaterdag weer'))`);
+  await delLine();
+  check(await F.until(`return !!${undo}`,4000),'release: deleting your response offers Ongedaan maken',await F.ev(toast));
+  check(await F.until(`return ![...document.querySelectorAll('#releaseComments article[data-line]')].some(a=>a.innerText.includes('Zaterdag weer'))`),'release: the response leaves the list at once');
+  if(await F.ev(`return !!${undo}`))await F.ev(`${undo}.click()`);
+  check(await F.until(`return [...document.querySelectorAll('#releaseComments article[data-line]')].some(a=>a.innerText.includes('Zaterdag weer'))`),'release: Ongedaan maken brings it back');
+  await sleep(9000);
+  check((await F.ev(req('GET','/api/releases/'+release.id+'/comments?all=1'))).j.items.some(l=>l.body.includes('Zaterdag weer')),'release: after Ongedaan maken the response is still on the server');
+  await delLine();
+  await F.until(`return !!${undo}`,4000);
+  check(await F.until(`return !(await (await fetch('/api/releases/${release.id}/comments?all=1')).json()).items.some(l=>l.body.includes('Zaterdag weer'))`,15000),'release: left alone, the delete goes through');
+  check(!(await lineThere()),'release: the response stays gone');
+  await O.send('Page.bringToFront');
+  await O.go(release.post);
+  await O.until(replyLi('blazers'));
+  const rdel=`(${replyLi('blazers').replace(/^return /,'')})?.querySelector('[data-a=rdel]')`;
+  await O.ev(`${rdel}?.click()`);
+  if(await O.ev(`return !!${rdel}?.dataset.armed`))await O.ev(`${rdel}?.click()`);
+  check(await O.until(`return !!${undo}`,4000),'channel: deleting your reply offers Ongedaan maken',await O.ev(toast));
+  check(await O.until(`return !(${replyLi('blazers').replace(/^return /,'')})`),'channel: the reply leaves the list at once');
+  if(await O.ev(`return !!${undo}`))await O.ev(`${undo}.click()`);
+  check(await O.until(replyLi('blazers')),'channel: Ongedaan maken brings the reply back');
   finish();
 } catch (e) { finish(e) }
