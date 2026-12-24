@@ -5094,8 +5094,8 @@ UX in docs/UX.md §4k.
 - `lesson_pupils`, `lesson_pupil_takes` (migration 0268, S98): a pupil
   sends a take to the teacher. Off per link until its maker switches
   *Opnames van leerlingen ontvangen* on (`inbox_at`); then the page links
-  every assignment and one block to `/lesbrief/{token}/stuur`, a page
-  without script. First send from a device: the name the teacher knows
+  every assignment and one block to `/lesbrief/{token}/stuur`. The steps
+  are pages without script. First send from a device: the name the teacher knows
   the pupil by (at most 30 characters), *16 or older?* (never a date of
   birth), then the pupil's own tick, or under 16 a parent's tick on the
   same device; nothing is kept before it. The consent record holds the
@@ -5116,6 +5116,38 @@ UX in docs/UX.md §4k.
   maintains it:** a take goes 4 months after it was sent or with its link
   (revoked, expired, hidden, the band read-only, the maker gone), at the
   latest at the hourly sweep; a consent without a take goes after a week.
+  **The teacher's side (S98 P5).** The switch sits under each of the
+  maker's own live links in the Lesbrief panel (`PUT …/inbox`; another
+  lid's link has none) with *Ingeleverd* per pupil label: assignment, day,
+  length, *nieuw*, *Beantwoord* or not, *Weg op*, *Alles van … wissen*,
+  *Dit apparaat blokkeren*, and *Alles wissen* when switched off with takes
+  left. A take opens on its own page named after the pupil, never inside a
+  night, with none of the band's controls; the comment bar reads
+  *Leerling ziet dit*, without replies, mentions or a role chip, and
+  *Jouw opnames* shows those remarks read only. The bell `lesinbox` goes to
+  the maker alone; push and mail say *Nieuwe opname via je lesbrief* and
+  never the label. Beheer → Server shows only *Leerlingopnames · n · size*.
+  **Recording in the page (S98 P4).** Once the device has consented, the
+  file form loads one self-hosted, content-hashed bundle
+  (`web/src/lessonsend/`, `lessonsend.js`) and nothing else: CSP
+  `script-src 'self'; connect-src 'self'; media-src 'self' blob:`,
+  `Permissions-Policy: microphone=(self)`, the words in the page's
+  language in `data-text`. *Opnemen* records with the browser's own
+  MediaRecorder (webm/opus, mp4/aac or ogg, whatever the browser makes),
+  with a level meter from an AnalyserNode and a clock that stops at
+  15:00; *Luister terug* plays the take from a `blob:` address in the
+  page, *Opnieuw* drops it, *Versturen* posts it with a progress bar to
+  the same `POST …/stuur` as the form, with the browser's measured length
+  (`len`). A failed send keeps the take in the page; a refusal shows the
+  server's own line. The file picker stays below (*Of kies een bestand*)
+  and gets the same progress bar. A denied microphone or a browser
+  without MediaRecorder leaves the file picker with *Neem op met je
+  telefoon en kies het bestand.* Without script the page is the plain
+  form. Length: ffprobe's reading; a webm that carries none (as a
+  browser's recording does) or a server without ffprobe takes `len`,
+  and over 15 minutes is refused; the waveform job measures it later. The
+  steps before consent and *Jouw opnames* load no script. Every request
+  goes to this server; no audio leaves the browser before *Versturen*.
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.

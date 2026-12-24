@@ -16,6 +16,7 @@ import (
 var Entries = map[string]string{
 	"watch.js":         "web/src/watch.ts",
 	"camera.js":        "web/src/camera.ts",
+	"lessonsend.js":    "web/src/lessonsend/main.ts",
 	"app.js":           "web/src/app/main.ts",
 	"pitch-worklet.js": "web/src/app/pitch-worklet.ts",
 }
