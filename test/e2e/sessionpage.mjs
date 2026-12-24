@@ -217,7 +217,7 @@ try {
     if(width===390) check(await a.ev(`const b=document.querySelector('${button}'),t=b.closest('li').querySelector(':scope > span');return b.offsetHeight>=44&&t.offsetHeight<30&&t.getBoundingClientRect().bottom<=b.getBoundingClientRect().top`),'phone: agenda count fits one line above a full tap target');
     await shot(a,width,'agenda-carry','#vAfspraak #rnCheck');
     await a.click(button);
-    check(await a.until(`const j=await(await fetch('${url}')).json();return j.items.every(i=>i.done?!i.moved:i.moved===${agenda.next.id})&&!document.querySelector('${button}')&&document.querySelector('#vAfspraak #rnCheck [data-wrap=notities]')?.textContent.includes('${width===390?'1 agendapunt mee naar':'2 agendapunten mee naar'}')`),width+': carrying turns the line into what was carried (C16)');
+    check(await a.until(`const j=await(await fetch('${url}')).json();return j.items.every(i=>i.done?!i.moved:i.moved===${agenda.next.id})&&!document.querySelector('${button}')&&document.querySelector('#vAfspraak #rnCheck [data-wrap=notities]')?.textContent.includes('${width===390?'1 programmapunt mee naar':'2 programmapunten mee naar'}')`),width+': carrying turns the line into what was carried (C16)');
     const dest=await api(a,'/api/agenda/'+agenda.next.id);
     check(dest.items.filter(i=>i.from===id).length===items.length-1,width+': only open points arrive at the next rehearsal');
   }
