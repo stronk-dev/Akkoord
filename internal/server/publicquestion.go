@@ -24,11 +24,12 @@ import (
 // per client a day (in memory only), and the store's caps per band and for
 // the server (store.BandQuestionsPerDay, BandQuestionsServerDay). No captcha
 // and no outside service. The question lands in the band's channel Algemeen
-// (store/bandquestions.go); the visitor gets "Verstuurd" and nothing else.
-// Nothing about the visitor is kept beyond what they typed, for 90 days.
+// (store/bandquestions.go); the visitor gets "Verstuurd" with a private
+// code for the question's status page (questionstatus.go, W34). Nothing
+// about the visitor is kept beyond what they typed, for 90 days.
 //
 //	POST /p/{slug}/vraag  {t, name, contact, period, body, website}
-//	                      303 to /p/{slug}?vraag=verstuurd#vraag; 400 or 429 the page again with the reason
+//	                      303 to /avond/VRAAG-…#verstuurd; 400 or 429 the page again with the reason
 
 const (
 	askMinAge    = 4 * time.Second
@@ -139,7 +140,7 @@ func (s *server) postQuestion(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	conv, told, err := s.st.AddBandQuestion(r.Context(), ws, store.BandQuestion{Name: a.Name, Contact: a.Contact, Period: a.Period, Body: a.Body})
+	conv, told, code, err := s.st.AddBandQuestion(r.Context(), ws, store.BandQuestion{Name: a.Name, Contact: a.Contact, Period: a.Period, Body: a.Body})
 	if errors.Is(err, store.ErrQuestionsFull) {
 		w.Header().Set("Retry-After", "3600")
 		again(http.StatusTooManyRequests, "pub.ask.full")
@@ -151,5 +152,7 @@ func (s *server) postQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(conv, 10)})
 	s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
-	http.Redirect(w, r, done, http.StatusSeeOther)
+	// The visitor's own status page (W34): the code opens on /avond, where
+	// the page keeps it in this browser and shows it once to write down.
+	http.Redirect(w, r, questionCode(code), http.StatusSeeOther)
 }

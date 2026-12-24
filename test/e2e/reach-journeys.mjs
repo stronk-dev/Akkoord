@@ -2109,6 +2109,10 @@ export const JOURNEYS = c => {
       start:'/avond', steps:[tap('[data-q=new]')], goal:'#avForm' }),
     J('org-transfer', 'organisator', 'rare', 'desk', 'Hand over requests to the next committee', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'/avond → Aanvragen overdragen',
       start:'/avond', steps:[tap('#avOffer summary')], goal:'[data-q=offer]' }),
+    // W34 (A1 3G, F19): Olga also asked a band directly on its page; the band answered, made it a gig and shared
+    // the agreement. Her status page ends at that agreement, with her line to confirm.
+    J('org-aanvraag-tot-optreden', 'organisator', 'rare', 'phone', 'I asked a band directly: did they answer, is it a gig, and can I confirm the agreement?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, who: 'R13', act: true,
+      home: '/avond → Je vraag aan de band → the agreement → Bevestigen', start: '/avond', steps: [tap('[data-q=vraag]')], goal: '.afcard.direct [data-confirm]' }),
     J('org-delete', 'organisator', 'rare', 'phone', 'Delete my request and my contact details (U39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: '/avond → Aanvraag verwijderen', act: true,
       start: '/avond', steps: [tap('[data-q=delete]')], goal: '[data-q=delyes]' }),
 

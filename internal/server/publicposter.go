@@ -208,6 +208,10 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
 <button class="btn askbtn" type="submit">{{t "pub.p.askSend"}}</button>
 </form>{{end}}</section>{{end}}
+{{if .NoBooking}}<section class="ask" id="boeken" aria-labelledby="boekenH"><h2 id="boekenH">{{t "pub.p.bookH"}}</h2>
+{{if .Links}}<p class="muted" id="bookLinks">{{t "pub.p.bookLinks" "name" .Name}}</p><p class="gigacts">{{range .Links}}<a href="{{.Href}}" rel="noopener noreferrer nofollow" target="_blank">{{template "linkicon" .Kind}}{{.Label}}</a>{{end}}</p>
+{{else}}<p class="muted" id="bookNone">{{t "pub.p.bookNone" "name" .Name}}</p>{{end}}
+<p class="gigacts"><a href="/avond?via={{.Name}}" id="bookDoor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/></svg>{{t "pub.p.bookDoor"}}</a></p></section>{{end}}
 {{with .Follow}}{{template "follow" .}}{{end}}
 <section class="fans" id="aanhang"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M20 33 5 18C-3 7 12-1 20 10 28-1 43 7 35 18Z"/><path d="M8 19h7l3-6 4 12 3-6h7"/></svg>
 <div><h2>{{t "pub.p.fansH"}}</h2><p>{{t "pub.p.fansText"}}</p>

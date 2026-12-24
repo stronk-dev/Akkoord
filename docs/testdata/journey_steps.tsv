@@ -34,7 +34,7 @@
 5.6	Na een band	nob-takeaway nob-farewell-recordings oud-first dep-notes
 6.1	Aanvragen	org-request org-status org-next org-transfer org-delete org-geen-bemiddelaar
 6.2	Bemiddelen	med-queue med-request med-needs leider-bandprofiel leider-boekbaar leider-avond-verlopen leider-card-ownfee adm-mediator bem-band-gevraagd bem-zonder-band
-6.3	Afspreken	lid-mediated-gig leider-avond-confirm bem-regel-bevestigen
+6.3	Afspreken	lid-mediated-gig leider-avond-confirm bem-regel-bevestigen org-aanvraag-tot-optreden
 6.4	Een ruimte delen	ruimte-first ruimte-often
 6.5	De ruimte vragen	zaal-first
 7.1	Opzetten	adm-setup beheer-eerste-dag beheer-backup-map

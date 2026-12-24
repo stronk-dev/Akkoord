@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-24-vraag-tot-optreden",
+    "date": "2026-12-24",
+    "title": "Een vraag via de bandpagina wordt een optreden",
+    "items": [
+      "Stelt iemand jullie een vraag via de bandpagina, dan kan een lid bij die vraag in Algemeen antwoorden en er met één tik een optreden van maken. Het optreden staat als voorstel in de agenda, met de vraagsteller al ingevuld als organisator bij de afspraken.",
+      "Wie de vraag stelde, krijgt een code en ziet daarmee jullie antwoord, het optreden en, zodra je een code voor de afspraken maakt, de afspraken om te bevestigen.",
+      "Zijn jullie gekozen voor een bemiddelde avond, dan zet je onder de afspraken met één vinkje jullie podiumplan op de pagina van de organisator, en eventueel je telefoonnummer voor de dag zelf."
+    ]
+  },
+  {
     "id": "2026-12-24-sinds-je-laatste-keer",
     "date": "2026-12-24",
     "title": "Sinds je laatste keer: wat er voor jou veranderde",
