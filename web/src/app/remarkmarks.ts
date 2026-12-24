@@ -54,6 +54,9 @@ export const setMineParts = (f: () => string[]) => { mineParts = f };
 export const layerOf = (song: number) => layers.get(song)?.layer ?? null;
 export const onRemarks = (f: () => void) => { changed.push(f) };
 export const remarkDraft = () => draft;
+/** The remark whose popover is open: its written line is drawn lit (remarkpop.ts). */
+let litRemark = 0;
+export const setLitRemark = (id: number) => { litRemark = id };
 
 export function loadRemarks(song: number, force = false): Promise<void> {
   let s = layers.get(song);
@@ -382,7 +385,7 @@ function drawPages(root: HTMLElement, c: RemarkCtx, list: Placed[]) {
     const room = wall - x;
     const n = it.r?.replies ?? 0;
     const btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'ak-rmn';
+    btn.type = 'button'; btn.className = 'ak-rmn' + (it.r && it.r.id === litRemark ? ' lit' : '');
     btn.style.cssText = `left:${f1(x)}px;top:${f1(y)}px;font-size:${f1(fs)}px;--rmc:${ink.paint}`;
     if (it.r) {
       btn.dataset.remark = String(it.r.id);

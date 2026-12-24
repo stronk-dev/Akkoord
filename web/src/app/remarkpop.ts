@@ -16,7 +16,7 @@ import { icon } from './icons.ts';
 import { loopTake } from './recordings.ts';
 import { addKant, sectionRange, sheetLineCount } from '../song/kant.ts';
 import { kantRows, placeOf, type Place, type RemarkAnchor, type TextAnchor } from '../song/remarkanchor.ts';
-import { colAt, forMe, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, settleRemark, surfaceOf, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
+import { colAt, forMe, setLitRemark, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, settleRemark, surfaceOf, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
 
 export interface RemarkHost {
   /** The rendered sheet of the song page. */
@@ -95,6 +95,7 @@ async function repliesOf(r: Remark): Promise<{ author_name: string; body: string
 }
 function close() {
   shown = null; pop.hidden = true; pop.innerHTML = '';
+  setLitRemark(0);
   document.querySelectorAll('.ak-rmn.lit').forEach(e => e.classList.remove('lit'));
   if (remarkDraft()) setDraft(null);
 }
@@ -160,6 +161,7 @@ async function open(root: HTMLElement, song: number, id: number | 'draft', opts:
   css();
   const c = root === host?.box ? host.ctx() : surfaceOf(root);
   shown = { id, root, song, read: !!opts.read, at: opts.at };
+  setLitRemark(typeof id === 'number' ? id : 0);
   document.querySelectorAll('.ak-rmn.lit').forEach(e => e.classList.remove('lit'));
   root.querySelector(`.ak-rmn[data-remark="${id}"]`)?.classList.add('lit');
   const src = c?.text ?? '';
