@@ -116,7 +116,9 @@ function place(scroll = false) {
   if (!shown) return;
   const m = markBox(shown.root, shown.id), at = m?.mark ?? shown.at;
   if (!at) { close(); return }
-  const vh = visualViewport?.height ?? innerHeight, pane = (shown.root.id === 'stage' ? shown.root : host?.box ?? shown.root).getBoundingClientRect();
+  // The dock (the mini player) is the foot of the view while it shows: the popover stays above it.
+  const mini = document.getElementById('recMini'), mr = mini && !mini.hidden ? mini.getBoundingClientRect() : null;
+  const vh = Math.min(visualViewport?.height ?? innerHeight, mr && mr.height ? mr.top : Infinity), pane = (shown.root.id === 'stage' ? shown.root : host?.box ?? shown.root).getBoundingClientRect();
   if (phone()) {
     const w = Math.min(innerWidth - 16, Math.max(260, pane.width - 16));
     pop.style.width = `${w}px`;
