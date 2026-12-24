@@ -297,7 +297,7 @@ function drawSets(resolve: ReturnType<typeof choices>) {
   return total;
 }
 
-const FORMAT: Record<BulkKind, string> = uiTable(() => ({ chordpro: 'ChordPro', onsong: 'OnSong', text: uiText('songs.textTab'), pdf: 'PDF', skip: 'overgeslagen' }));
+const FORMAT: Record<BulkKind, string> = uiTable(() => ({ chordpro: 'ChordPro', onsong: 'OnSong', text: uiText('songs.textTab'), pdf: 'PDF', skip: uiText('bulkimport.skippedKind') }));
 
 function draw() {
   const d = document.getElementById('bulkImport');
@@ -312,7 +312,7 @@ function draw() {
   const dups = rows.filter(r => r.verdict === 'dubbel').length, skip = count('skip');
   $('biSum').innerHTML = `<b>${rows.length} bestand${rows.length === 1 ? '' : 'en'} gevonden</b>: ${kinds.join(', ') || uiText('uiLiedjes.geenLiedjes')}${skip ? `, ${skip} overgeslagen` : ''}.` +
     (dups ? ` ${dups} ${uiText('uiLiedjes.mogelijkDubbelZelfdeTitelDie')}` : '');
-  if (lists.length) $('biSum').textContent = `${rows.filter(r=>r.song).length} ${uiText('uiLiedjes.liedjes')} ${lists.length} setlijst${lists.length===1?'':'en'}${dups?' · '+dups+' mogelijk dubbel':''}${skip?' · '+skip+' overgeslagen':''}`;
+  if (lists.length) $('biSum').textContent = `${rows.filter(r=>r.song).length} ${uiText('uiLiedjes.liedjes')} ${tn('bulkimport.setlists', lists.length)}${dups?' · '+tn('bulkimport.maybeDupes', dups):''}${skip?' · '+tn('bulkimport.skipped', skip):''}`;
   $('biList').innerHTML = rows.map((r, i) => {
     const badge = r.kind === 'skip' ? `<span class="bi-badge skip">${uiText('uiLiedjes.overgeslagen')}</span>` : r.verdict === 'dubbel' ? `<span class="bi-badge dup">${uiText('uiLiedjes.mogelijkDubbel')}</span>` : `<span class="bi-badge new">${uiText('uiLiedjes.nieuw2')}</span>`;
     const sub = r.kind === 'skip' ? esc(r.why ?? '') : [r.table ? 'Tabel' : FORMAT[r.kind], r.verify && uiText('uiLiedjes.controleerDitBestandVoorJe'), r.song?.key && 'toonsoort ' + r.song.key, r.song?.sections.length ? `${r.song.sections.length} sectie${r.song.sections.length===1?'':'s'}` : '',
@@ -328,8 +328,8 @@ function draw() {
   }).join('');
   const n = rows.filter(r => r.take && !r.done && r.song).length;
   const go = $<HTMLButtonElement>('biGo');
-  const songs = n ? tn('bulkimport.songs', n) : '', lists = setCount ? tn('bulkimport.setlists', setCount) : '';
-  const selection = songs && lists ? uiText('bulkimport.songsAndSetlists', { songs, lists }) : songs || lists;
+  const songPart = n ? tn('bulkimport.songs', n) : '', listPart = setCount ? tn('bulkimport.setlists', setCount) : '';
+  const selection = songPart && listPart ? uiText('bulkimport.songsAndSetlists', { songs: songPart, lists: listPart }) : songPart || listPart;
   go.textContent = selection ? uiText('bulkimport.importSelection', { selection }) : uiText('uiLiedjes.nietsGekozen');
   go.disabled = !selection || busy;
 }

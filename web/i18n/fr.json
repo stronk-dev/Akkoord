@@ -17704,5 +17704,12 @@
   "mediation.bands_many": "{n} groupes",
   "needsText.maybeMore_many": "Peut-être {n} personnes de plus : alors aussi {items}.",
   "needsText.maybeOnly_many": "Peut-être {n} personnes de plus.",
-  "potView.gigsWithFee_many": "{n} concerts avec cachet"
+  "potView.gigsWithFee_many": "{n} concerts avec cachet",
+  "bulkimport.maybeDupes_one": "{n} doublon possible",
+  "bulkimport.maybeDupes_other": "{n} doublons possibles",
+  "bulkimport.skipped_one": "{n} ignoré",
+  "bulkimport.skipped_other": "{n} ignorés",
+  "bulkimport.skippedKind": "ignoré",
+  "bulkimport.maybeDupes_many": "{n} doublons possibles",
+  "bulkimport.skipped_many": "{n} ignorés"
 }
