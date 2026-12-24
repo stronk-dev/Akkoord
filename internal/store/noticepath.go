@@ -194,6 +194,14 @@ func NoticePath(n Notice) string {
 		if n.Night != "" {
 			return "/opnames/sessie/" + url.PathEscape(n.Night) + "?beoordelen=1"
 		}
+	case "take": // new takes of a night (W31): the newest on the evening strip, as Sinds je laatste keer opens it
+		switch {
+		case n.Recording > 0 && n.Event > 0:
+			return AfspraakPath(n.Event) + "?fase=erna&take=" + itoa(n.Recording)
+		case n.Recording > 0:
+			return "/opnames/" + itoa(n.Recording)
+		}
+		return "/opnames"
 	case "lesinbox": // a pupil's take on its page; a full lesbrief its panel (S98 P5)
 		if n.What == "full" {
 			if reLesbriefPage.MatchString(n.Page) {

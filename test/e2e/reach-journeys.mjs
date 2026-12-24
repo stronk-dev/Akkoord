@@ -540,6 +540,13 @@ export const JOURNEYS = c => {
       moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Vandaag → Wat heb ik gemist? → nieuwe take',
       prep:c.newTake, steps:[tap(`#jdCatchup [data-news=recording][href$="take=${c.take}"]`)],
       goal:`#vAfspraak .af-strook .sk-b.sk-on[data-strook-play="take:${c.take}"]` }),
+    // W31 (A1 3D, F8): back from a week away (R2), the lid opens Vandaag. Sinds je laatste keer lists the song they
+    // practised that changed since, and one tap on Wat is er anders marks the changed line in place. Red on master
+    // (no such row): chart changes showed nowhere.
+    J('lid-terug-na-week', 'lid', 'weekly', 'phone', 'Back from a week away: what changed in a song I play since I last played it', {
+      moment:'glance', hands:'one', eyes:'screen', noise:'ambient', momentBudget:1, budget:1, home:'Vandaag → Sinds je laatste keer → the song → Wat is er anders',
+      prep:c.backFromWeek, steps:[tap(`#jdCatchup [data-since-song="${c.backSong}"] [data-diff]`)],
+      goal:`#jdCatchup [data-since-song="${c.backSong}"] .jddiff:not([hidden]) .hdiff .d-chg` }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)', act: true,
       // J40: Vandaag's Afronden box (its home) leads to the takes, without Meer on a phone.
       steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=takes]')], [tap('#jdWrapUp .snLatest')]], goal: '.view.active [data-judge-night], .view.active [data-judge-key]' }),

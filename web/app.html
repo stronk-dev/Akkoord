@@ -2528,6 +2528,11 @@ dialog#relDlg.dlg[data-overlay][open]{--ov-width:440px}
 .jdrow,button.jdrow{display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px;padding:12px 0;text-align:left;white-space:normal;text-decoration:none;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);font-size:15px}
 .jdrow>span{min-width:0;overflow-wrap:anywhere}.jdrow small{display:block;color:var(--mut);margin-top:4px}
 .jdrow:hover,.jdrow:focus-visible{color:var(--accent-text)}
+/* Sinds je laatste keer (W31): groups, a changed song with its lines on request */
+#jdCatchup .jdsub{margin:16px 0 0;font-size:13px;font-weight:600;color:var(--mut);text-transform:none}
+#jdCatchup .jdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));column-gap:20px;align-items:start}
+.jdsong{border-bottom:1px solid var(--line);min-width:0}.jdsong>.jdrow{border-bottom:0;padding-bottom:6px}
+.jdsong .jddiffb{min-height:44px;margin:0 0 10px}.jdsong .jddiff .hdiff{max-height:40dvh;margin:0 0 12px}
 @media(max-width:820px){.jdwrap{padding:14px;gap:12px}}
 /* Vandaag, the start page (UX §4ad): in every signed-in rail but the waiting one; on phones the first bottom tab. */
 body[data-tier=wacht] nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail [data-nav=vandaag],body[data-tier=""] nav.rail [data-nav=vandaag]{display:none}
