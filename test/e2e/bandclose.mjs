@@ -92,7 +92,8 @@ try {
     await N.go(link.j.path);
     await N.until(`return !!document.querySelector('#inbA .pri')`, 15000);
     await N.type('#inbName', who); await N.age16(); await N.click('#inbA .pri');
-    for (let i = 0; i < 40 && (await call(N, 'GET', '/api/me')).status !== 200; i++) {
+    // Joining reloads the newcomer's page (login.ts): a call during that reload has no page to run in, so it counts as not yet.
+    for (let i = 0; i < 40 && (await call(N, 'GET', '/api/me').catch(() => ({ status: 0 }))).status !== 200; i++) {
       const rq = (await call(B, 'GET', '/api/requests')).j;
       const x = Array.isArray(rq) && rq.find(r => r.name === who);
       if (x) await call(B, 'POST', `/api/requests/${x.id}`, { approve: true });
