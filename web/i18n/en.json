@@ -10061,7 +10061,7 @@
   "uiScene.ruimte": "Space",
   "uiScene.jullieBandZoektEenMuzikant": "Your band is looking for a new member, a stand-in or someone for a project or a jam.",
   "uiScene.jijZoektEenBandJe": "You're looking for a band. Your message doesn't show a name; bands show interest and only when you want to, you see each other's name.",
-  "uiScene.jullieZoekenEenBandOm": "You guys are looking for a band to play together for an evening, or you're offering a place in the show.",
+  "uiScene.jullieZoekenEenBandOm": "Your band is looking for an evening to play as support, a band to share an evening with, or offers a support slot.",
   "uiScene.jullieOefenruimteDelenOfEen": "Sharing your rehearsal space or subleting a regular night, just a cost-sharing, no sale.",
   "uiScene.spullenUitlenenOfLenenAlleen": "Gear lending or borrowing. Only borrowing: no sale and no payments via Akkoord.",
   "uiScene.lesGevenOfZoeken": "Offer or find lessons.",
@@ -17307,5 +17307,6 @@
   "pub.p.bookH": "Booking",
   "pub.p.bookLinks": "{name} takes no questions through this page. Reach the band through their own channels:",
   "pub.p.bookNone": "{name} takes no questions through this page and lists no channels of its own here. Looking for a band for an evening?",
-  "pub.p.bookDoor": "Bands that do take questions"
+  "pub.p.bookDoor": "Bands that do take questions",
+  "talk.contactByLid": "A member of {band} asks other bands for contact."
 }
