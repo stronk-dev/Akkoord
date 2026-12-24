@@ -107,6 +107,8 @@ try {
   await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await K.size(390, 844); await sleep(200);
   await K.click(setRow);
   check(await K.until(`return location.pathname.endsWith('/setlijsten/${winter?.id}')`, 8000), 'the row opens the rehearsal\'s set', await K.ev(`return location.pathname`));
+  // The set page tells the server it was opened once it has drawn (setlists.ts): wait for that, then Vandaag.
+  await K.until(`const s=await (await fetch('/api/me/start')).json();return !!s.begin?.rows?.some(r=>r.kind==='begin_set'&&r.done)`, 8000);
   await today(K);
   check(await K.until(`return !!document.querySelector('#jdBegin a[data-kind=begin_set][data-done]')`, 8000), 'opening the set ticks the row off', (await list(K))?.rows);
   check((await call(A, 'DELETE', `/api/planner/events/${first.id}?rev=${first.rev}`)).status === 204, 'that rehearsal is removed again (the coach part wants none with a set)');
