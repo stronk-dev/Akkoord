@@ -133,9 +133,9 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-ink-donker`, `lid-stage-slot`, `lid-stage-key`,
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
-  `lid-print`, `leider-setbinder`, `leider-print-stil-lid`, `leider-set-flow`, `leider-welke-set`, `cover-medley`, `cover-sets`, `cover-swap`, `inv-chart`,
+  `lid-print`, `leider-setbinder`, `leider-print-stil-lid`, `leider-set-flow`, `leider-welke-set`, `cover-medley`, `cover-sets`, `cover-swap`, `cover-achter-de-hand`, `inv-chart`,
   `leider-lesbrief`, `leider-oefenlijst`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
-  `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
+  `drummer-stop`, `drummer-vorm`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`, `lid-podium-mijn-opmerkingen`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`, `lid-take-comment`, `lid-take-openen`, `lid-lange-opmerking-bewaard`,
@@ -1622,6 +1622,7 @@ and also browsable on its own.
 - **A medley is one slot** (E88, coverbands): *Medley met vorige* in a row's controls (and its context menu) makes the song run on from the song before it. The medley gets one numbered line above its songs (name, how many songs, the sum of their lengths; *Naam*, one place up or down, *Opheffen*); its songs keep their own key, capo, version, tempo and note and carry no number of their own. The handle or the medley's arrows move it whole; a song's arrows move it within the medley; *Los van vorige* splits it there. *Dubbel* and *Pauze hierna* go after the medley. Derived from the order (rule 7): a mark after a break or at the top is ignored, removing the first song passes the medley on. Podium counts slots (*2/12 · medley 1/3*); inside a medley the next song starts without count-in and, with *Bladeren*, without the wait. Print, brief and personal brief show one numbered slot; readers that do not know medleys see consecutive songs. `app/medley.ts`.
 - **Set lengths** (E89): when breaks split the list, each set has one line above its first song: *Set 2 · 52 min · van 45 min · 7 min te lang* (≈ and *n geschat* when songs lack a `Duur:`), and the header names the sets, the music and the evening with its breaks. The target (*van 45 min*) is a band edit with undo; on a phone the read view shows it as plain text and it changes in *Volgorde aanpassen* (S43: a stray tap while checking the set in the van starts no band edit). *Vul aan tot* fills the last set to its own target.
 - **Quick swaps on stage** (E90): while a set runs on Podium (alone or leading Samen), *Meer* (from 1221 px the strip's *Wissel*) opens *Volgende: {song}* with *Later*, *Overslaan*, up to four suggestions near its key and tempo, and *Ander liedje…*. A swap and *Later* are revisions of the set (rule 4). *Overslaan* skips the song (a whole medley when it starts one) **for tonight only** (S43): the set is not changed, so a coverband that reuses one set for many gigs still has the song next time; *Volgende*, the arrows and the pedal pass over it, Samen carries the skip to every follower, the slot counter (*2/4*) and the set clock leave it out (integ-80), and the toast undoes it. Works offline the same way. The band learns the night's skips (S55): Gespeeld afterwards does not propose a skipped song as played (*Zoals de setlijst* leaves it out and lists it as *overgeslagen*, + adds it back), and the gig does not make it Klaar; an undone skip counts as played again. Offline the skip reaches the band when the network returns.
+- **Achter de hand** (W74, DESIGN §4e-bis): under every set the band's one reserve list (minus the set's songs), not counted in the length: per song its key, tempo, length and who put it there, *Op de set* and ⋯ (*Niet vanavond*, *Van de lijst van de band*); *Niet vanavond: … Terug* for a song left out tonight; Akkoord's suggestion (*Lang niet gespeeld. Achter de hand leggen?*); a field to put a song there, or under this set only (*Alleen deze avond*). A row's controls offer *Achter de hand* (off the set, onto the list). On a phone in read mode it reads; *Aanpassen* opens the controls. The date page has one line *Achter de hand: …* under the set; Podium's swap section lists it (*erbij vóór {next}*, also at the last song).
 - Each song has its own transpose, capo, note and tempo. Click its BPM to override the selected version for this slot. Clear the number to follow the chart. A dash means unknown.
 - A personal tempo survives rotation and pauses. The next slot starts fresh, even on a repeat. Open the saved song itself for *Als liedtempo bewaren*. Review the song, version and old and new values. A disconnected save offers review on return.
 - *Klik bij de opname* follows a playable audio source. Tap to align, mark beat one for accents, then adjust the offset. After a cut, tap again. The click leaves speed and lyric cues alone.
@@ -2090,7 +2091,7 @@ The rules are in DESIGN §6.5. In the app:
 - **Another band's card** (`/scene/bands/{id}`): logo, badges, region and genres, the bio, links, shared gigs and pinned takes with a player.
 - **The public page** `/p/{slug}` looks like a record sleeve with the public logo or the band's initials. Jump links appear only when there is music or a date to visit. The newest public take leads the listening area. Visitors can download the public gig calendar, browse opted-in names, open the Uitagenda when available and learn what Aanhang means. Admission is by private invitation. There is no public invitation form. A page that is off says *Deze bandpagina bestaat niet (meer).*
 - In the editor, *Bandpagina bekijken* opens the live page. *Link kopiëren* copies only its public URL. Publication switches save separately from the profile draft.
-- **Perskit** (E98, C29): at the end of Bandpagina, a switch (off by default) for `/p/{slug}/perskit`, six parts and a contact line. Switching it on ticks the parts the band page already shows publicly and that have content (Stukje, band photo and logo, public releases, public replays; S43), so the kit is not empty and nothing new becomes public; *Podiumplan* and *Contact* wait for a tick. A band that chose its parts before keeps its choice.
+- **Perskit** (E98, C29): at the end of Bandpagina, a switch (off by default) for `/p/{slug}/perskit`, six parts and a contact line. Switching it on ticks the parts the band page already shows publicly and that have content (Stukje, band photo and logo, public releases, public replays; S43), so the kit is not empty and nothing new becomes public; *Podiumplan* and *Contact* wait for a tick. A band that chose its parts before keeps its choice. Below the parts, *Clip* (W75): *Waaruit* lists the public releases and the takes marked *Openbaar* (or *Geen clip*), *Vanaf (m:ss)* the second it starts, *Clip bewaren*; the kit and the public band page then play at most 30 seconds from there. When the source is no longer public, the clip leaves both pages and the block says so.
 - **Mijn berichten** lives under the card page's *Eigen werk* tab (P0-30), with *Iets uitbrengen*, *Mijn releases*, going live and the videos. A musician can publish a personal upload to signed-in listeners, optionally announce it, or write a standalone post. Replies start off. Followers open the post or release from the musician’s card. The owner alone sees follower and play totals. The separate public switch enables a page and RSS feed for public posts and original releases. Availability, samples and replies stay signed-in. The photo and search indexing each need a separate opt-in.
 - **Ik → Muzikantkaart by moment (P0-30, 22 Dec 2026).** Two tabs over the page, the moments of domain 5: *Gevonden worden* (`#gevonden`, the default: the card with its preview, levels and *Zo klinkt het*, the invallerlijst, *Nummers die ik ken*, my Prikbord posts) and *Eigen werk* (`#eigenwerk`: *Iets uitbrengen*, *Mijn releases*, going live, *Mijn berichten* and the public page, videos). *Gevraagd worden* keeps its own place in Scene → Voor jou; while a band's question waits, one line above the tabs says so and links there. Old anchors land on their moment (`#invallerlijst`, `#mkPublish…` on Gevonden worden; `#mkPosts` on Eigen werk). Before: seven jobs on one long phone page.
 - **Ik → Muzikantkaart**: *Mijn Muzikantkaart laten zien* (off by default), naam, instrumenten, regio, genres, *Wanneer kun je* (typed, not from the planner), *Over jou*, and the bands to show (none ticked by default). *Foto tonen* (off by default) shows your picture from the first band on the card. Others see it under Scene → *Muzikanten* (`/scene/muzikanten`): initials, or that picture when *Foto tonen* is on.
@@ -9181,6 +9182,34 @@ for any instrument. Nashville and Roman degrees use the tonic in `Key:`
 as 1 or I, including in natural minor, and convert slash basses too.
 A missing key leaves chords visible with a hint. Screen, print and Podium
 measure the displayed symbols. Shared stage breaks keep source line numbers.
+In Samen, a leader reading lyrics only cuts the chunks, and every device
+groups its screens, from the band's sheet (only the reader's own parts
+differ); the words-only view is just what that screen shows, so a follower
+with chords never gets a page that scrolls inside or opens on another line
+(W87, `samenReading` in `web/src/song/reading.ts`, e2e `samenreading`).
+
+*Vorm: the same sheet, less text (W78).* A drummer reads the song's road
+map, not its words: Automatisch gives drums and percussion *Vorm*, and any
+member may pick it to read a song cold. Each section keeps its head with its
+own ×N and, when every chord line has bar marks, the written bar count
+("Refrein · 8 maten"); bar lines with their beats, repeats and the shared
+directions (HIT, STOP, PUSH, N.C., TACET, FERMATE) without chord names;
+labels, `>` notes and kanttekeningen (a brace whose lines are gone stays as
+a note); the reader's own lane and drum rows; and only the first sung line,
+as a cue. The header shows tempo and time as before, plus *Vorm · aftellen N*
+(one bar of the time signature, as the click counts in), and leaves the
+key out, as no chord names show; so the line fits a phone. The ending is the
+last section's bars and holds. Page turns are the band's: Blad, Podium and
+paper lay out the band's sheet first, at its size, and show each of its pages
+with less text, so "vanaf het tweede refrein" and a pedal turn land on the
+same line as on the guitarist's page of the same size; in Samen the chunks
+and each screen's grouping are cut from the band's sheet and only the
+display is Vorm. Scrolling has no turns, so there the map simply runs
+shorter. Like Alleen tekst, Vorm is a reading view: tapping to edit on the sheet points
+to Akkoorden bij Blad lezen, as for a singer. Signed out, a shared song is still scat, built by the server
+(hard rules 1 and 2); Vorm only leaves lines out. Pure logic in
+`web/src/song/vorm.ts` with `testdata/vorm/`; measured by
+`test/e2e/instruments.mjs`.
 
 Measured by `test/e2e/instruments.mjs` (390 and 1440) and the reach journeys
 above; the list and the resolver by `internal/instruments` and

@@ -1,4 +1,5 @@
 import { t as uiText, uiTable } from './i18n.ts';
+import { appleMobile } from './appledevice.ts';
 // Why the Spotify embed plays 30-second previews, told for the browser at hand.
 // The iFrame embed plays a whole track only in a desktop browser that is signed
 // in at open.spotify.com with Premium and lets Spotify's frame use its own
@@ -10,9 +11,10 @@ import { t as uiText, uiTable } from './i18n.ts';
 
 export type Browser = 'brave' | 'safari' | 'firefox' | 'edge' | 'chrome' | 'mobile' | 'other';
 
-/** The browser family, from the user agent and Brave's `navigator.brave`. */
-export function browserOf(ua: string, brave = false): Browser {
-  if (/iPhone|iPad|iPod|Android/.test(ua)) return 'mobile';
+/** The browser family, from the user agent, Brave's `navigator.brave` and
+ *  `navigator.maxTouchPoints` (an iPad in desktop mode says Macintosh). */
+export function browserOf(ua: string, brave = false, touchPoints = 0): Browser {
+  if (appleMobile(ua, touchPoints) || /Android/.test(ua)) return 'mobile';
   if (brave) return 'brave';
   if (/Firefox\//.test(ua)) return 'firefox';
   if (/Edg\//.test(ua)) return 'edge';
@@ -44,5 +46,5 @@ export function previewNote(b: Browser): string {
 
 /** The browser this page runs in. */
 export function thisBrowser(): Browser {
-  return typeof navigator === 'undefined' ? 'other' : browserOf(navigator.userAgent, !!(navigator as any).brave);
+  return typeof navigator === 'undefined' ? 'other' : browserOf(navigator.userAgent, !!(navigator as any).brave, navigator.maxTouchPoints || 0);
 }

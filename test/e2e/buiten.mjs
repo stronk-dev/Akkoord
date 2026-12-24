@@ -223,7 +223,7 @@ try {
   await A.size(390, 844);
   await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
   check(plShare && shareLine(plShare) === dateLine, 'the day sheet shares the same date line and group link', plShare);
-  // A set, a werklijst and a take: Delen in at most two taps, a line and a link that opens the page.
+  // A set, a leerlijst and a take: Delen in at most two taps, a line and a link that opens the page.
   const viaSheet = async (path, label) => {
     await A.go(path);
     await A.ev(`window.__shared.length=0`);
@@ -238,15 +238,15 @@ try {
   const setURL = (setLineTxt.match(/https?:\/\/\S+/) || [])[0];
   if (setURL) await previews('the shared set link', new URL(setURL).pathname);
   const lars = +sql("SELECT id FROM members WHERE display_name='Lars'");
-  check((await call(A, 'POST', '/api/leerlijsten', { member: lars, predecessor: 0 })).status < 300, 'Anna makes a werklijst for Lars from the gig');
+  check((await call(A, 'POST', '/api/leerlijsten', { member: lars, predecessor: 0 })).status < 300, 'Anna makes a leerlijst for Lars from the gig');
   await A.go('/band/leden#leerlijst');
   await A.ev(`window.__shared.length=0`);
   const listShare = await A.until(`const b=document.querySelector('[data-learn-share="${lars}"]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
   const listLineTxt = listShare ? shareLine(listShare) : '';
   const listURL = (listLineTxt.match(/https?:\/\/\S+/) || [])[0];
-  check(/Werklijst voor Lars/.test(listLineTxt) && /1 liedje/.test(listLineTxt) && listURL && new URL(listURL).pathname.endsWith('/oefenen'), 'the werklijst shares whose list, how many songs and a link', listLineTxt);
+  check(/Leerlijst voor Lars/.test(listLineTxt) && /1 liedje/.test(listLineTxt) && listURL && new URL(listURL).pathname.endsWith('/oefenen'), 'the leerlijst shares whose list, how many songs and a link', listLineTxt);
   if (listURL) {
-    await previews('the shared werklijst link', new URL(listURL).pathname + new URL(listURL).search);
+    await previews('the shared leerlijst link', new URL(listURL).pathname + new URL(listURL).search);
     await plain(L, listURL);
     check(await L.until(`return document.body.dataset.ready==='1'&&document.querySelector('#prLearnG')?.offsetWidth&&/Kadelicht/.test(document.querySelector('#prLearnG').innerText)`, 10000), 'signed in, Lars opens his werklijst from the link', await L.ev(`return location.pathname+location.search`));
   }
@@ -545,16 +545,21 @@ try {
   }
   const newsText = fanNews.map(m => m.text).join('\n');
   check(/Havenlicht/.test(newsText) && /Zaal West/.test(newsText) && !/Kadelicht|De Kroeg/.test(newsText), 'the fan gets the new release and the new gig, nothing from before', fanNews.map(m => m.subject));
+  // The public routes share one limiter per address and wall-clock minute (60 requests), and this
+  // script has fetched every preview from the same address by now: a 429 here says when the window
+  // was full, not whether a fan's link opens. A fan clicks from their own address, so retry once
+  // in the next minute window.
+  const fresh = async f => { let r = await f(); if (r?.status === 429) { await sleep(60500 - Date.now() % 60000); r = await f() } return r };
   for (const m of fanNews) {
     check(!mailHeaderProblems(m, BASE).length, 'a fan mail has a subject, a text part with a link and one-click List-Unsubscribe', mailHeaderProblems(m, BASE));
     check(!leaks(m.subject + m.text + m.html, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length, 'a fan mail has no lyrics, member names, notes, address, contact or set', leaks(m.text + m.html, [...LYRIC, ...PRIVATE]));
     for (const u of mailLinks(m, BASE).filter(u => !u.includes('/m/volg-stop/'))) {
-      const r = await fetchAs(BASE, new URL(u).pathname, 'Mozilla/5.0');
+      const r = await fresh(() => fetchAs(BASE, new URL(u).pathname, 'Mozilla/5.0'));
       check(r.status === 200, 'a link in the fan mail opens without an account: ' + new URL(u).pathname, r.status);
     }
   }
   const fstop = fanNews[0]?.hdr('List-Unsubscribe').slice(1, -1);
-  const fone = fstop && await fetch(fstop, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
+  const fone = fstop && await fresh(() => fetch(fstop, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' }));
   check(fone?.ok && sql("SELECT count(*) FROM mail_follows WHERE lower(address) LIKE 'fan@%'") === '0', 'one click from the mail program deletes the fan address', fone?.status);
 
   // ---------- 5. brief and lesson links: the set without lyrics ----------

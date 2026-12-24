@@ -42,7 +42,13 @@ interface Doc {
 
 /** The press kit (presskit.go): the picks, which parts have content, its link. */
 type KitPart = 'bio' | 'photos' | 'tracks' | 'live' | 'plot' | 'contact';
-interface Kit { kit: Record<KitPart | 'on', boolean> & { contact_text: string; contact_at?: number }; has: { bio: boolean; photos: boolean; tracks: number; live: number; plot: boolean; ask: boolean }; url?: string }
+/** The clip (W75): one short clip from a public release or an Openbaar take. */
+interface KitClip { kind: 'release' | 'take'; id: number; title: string; day?: string; duration?: number }
+interface Kit {
+  kit: Record<KitPart | 'on', boolean> & { contact_text: string; contact_at?: number; clip_kind: '' | KitClip['kind']; clip_id?: number; clip_start: number };
+  has: { bio: boolean; photos: boolean; tracks: number; live: number; plot: boolean; ask: boolean }; url?: string;
+  clips?: KitClip[]; clip_ok?: boolean; clip_len?: number;
+}
 
 export const LINKS: [keyof Links, string, string][] = [
   ['spotify', 'Spotify', 'https://open.spotify.com/artist/…'], ['bandcamp', 'Bandcamp', 'https://jullieband.bandcamp.com'],
@@ -172,6 +178,8 @@ const CSS = `
 .bpkit{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px 18px;min-width:0}
 .bpkit legend{font-weight:700;font-size:14px;padding:0;margin-bottom:6px}
 .bpkit i{font-style:normal;color:var(--mut)}
+#bpClipForm{margin-top:14px}#bpClipForm h5{margin:0 0 2px;font-size:14px}#bpClipForm .row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:end}#bpClipForm .row .field:first-child{flex:1 1 260px;min-width:0}#bpClipForm select{max-width:100%}
+#bpClipGone{color:var(--warn)}
 #bpKitUrl{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}#bpKitUrl a{display:inline-flex;align-items:center;gap:6px;min-height:36px;font-weight:650}
 #bpKitUrl .small{overflow-wrap:anywhere}
 .bpPublic{display:grid;min-width:0;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
@@ -190,11 +198,12 @@ export async function showBandPage(el: HTMLElement) {
   // A switch elsewhere on the page must not wipe fields being typed in a
   // block, including edits made while the refresh was in flight. Never carry
   // them across bands.
-  const draft = el.querySelector<HTMLFormElement>('#bEdit,#bpLinks'), kitDraft = el.querySelector<HTMLFormElement>('#bpKitForm');
+  const draft = el.querySelector<HTMLFormElement>('#bEdit,#bpLinks'), kitDraft = el.querySelector<HTMLFormElement>('#bpKitForm'), clipDraft = el.querySelector<HTMLFormElement>('#bpClipForm');
   doc = r.j;
   draw(el);
   if (draft?.dataset.dirty && draft.dataset.owner === who && lid()) el.querySelector(`#${draft.id}`)?.replaceWith(draft);
   if (kitDraft?.dataset.dirty && kitDraft.dataset.owner === who) el.querySelector('#bpKitForm')?.replaceWith(kitDraft);
+  if (clipDraft?.dataset.dirty && clipDraft.dataset.owner === who) el.querySelector('#bpClipForm')?.replaceWith(clipDraft);
   fillFacts();
   fillState();
   // From a plein's card picker ("Openbaar maken"): straight to the gigs.
@@ -419,13 +428,43 @@ function kitBlock(d: Doc) {
   const ticks = k.on ? `<fieldset class="bpkit" id="bpKitParts"><legend>${uiText('uiBand.kitParts')}</legend>${parts.map(([key, label, hint, has]) =>
     `<label class="check"><input type="checkbox" data-kit="${key}"${k[key] ? ' checked' : ''}><span>${esc(label)}<span class="small">${esc(hint)}${has ? '' : `${hint ? ' ' : ''}<i data-kit-empty>${uiText('uiBand.kitEmpty')}</i>`}</span></span></label>`).join('')}</fieldset>
     <form id="bpKitForm" class="form" data-owner="${owner()}"><label class="field"><span>${uiText('uiBand.kitContactLabel')}</span><textarea name="contact_text" maxlength="300" rows="2" placeholder="${uiAttribute('uiBand.kitContactPh')}">${esc(k.contact_text)}</textarea></label>
-    <div class="actions"><button class="pri">${icon('check')} ${uiText('uiBand.kitSaveContact')}</button></div></form>` : '';
+    <div class="actions"><button class="pri">${icon('check')} ${uiText('uiBand.kitSaveContact')}</button></div></form>${clipForm()}` : '';
   const link = k.on && kit.url ? `<div class="row" id="bpKitUrl"><a href="${esc(kit.url)}" target="_blank" rel="noopener" data-band-link>${icon('eye')} ${uiText('set.view')}</a>
     <button type="button" class="sm" data-bp="kitcopy">${icon('copy')} ${uiText('context.copyLink')}</button><span class="small">${esc(location.origin + kit.url)}</span></div>` : '';
   return `<section class="bpblk wide" id="bpKitBlk" aria-labelledby="bpKitH">
     <div class="bpbh"><h4 id="bpKitH">${icon('file')} ${uiText('uiBand.kitTitle')}</h4></div>
     <label class="check"><input type="checkbox" id="bpKitOn"${k.on ? ' checked' : ''}><span>${uiText('uiBand.kitOn')}<span class="small">${uiText('uiBand.kitOnHint')}</span></span></label>
     ${link}${ticks}</section>`;
+}
+
+/** m:ss (or plain seconds) to whole seconds; null when it does not read. */
+function clipSeconds(v: string): number | null {
+  const m = /^\s*(?:(\d{1,3}):)?(\d{1,4})\s*$/.exec(v);
+  if (!m) return null;
+  const min = Number(m[1] || 0), sec = Number(m[2]);
+  if (m[1] !== undefined && sec > 59) return null;
+  return min * 60 + sec;
+}
+const clipClock = (n: number) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
+
+/** Clip (W75): which public release or Openbaar take, and from which second.
+ *  The kit and the public page play at most clip_len seconds from there. */
+function clipForm() {
+  if (!kit) return '';
+  const k = kit.kit, clips = kit.clips || [];
+  const val = (c: { kind: string; id: number }) => `${c.kind}:${c.id}`;
+  const cur = k.clip_kind ? `${k.clip_kind}:${k.clip_id}` : '';
+  const opt = (c: KitClip) => `<option value="${val(c)}"${val(c) === cur ? ' selected' : ''}>${esc(c.title)}${c.duration ? ` · ${clipClock(c.duration)}` : ''}</option>`;
+  const group = (kind: KitClip['kind'], label: string) => {
+    const list = clips.filter(c => c.kind === kind);
+    return list.length ? `<optgroup label="${esc(label)}">${list.map(opt).join('')}</optgroup>` : '';
+  };
+  const gone = k.clip_kind && !kit.clip_ok ? `<p class="small warn" id="bpClipGone" role="status">${uiText('uiBand.kitClipGone')}</p>` : '';
+  const none = !clips.length ? `<p class="small" id="bpClipEmpty">${uiText('uiBand.kitClipEmpty')}</p>` : '';
+  return `<form id="bpClipForm" class="form" data-owner="${owner()}"><h5>${uiText('uiBand.kitClip')}</h5><p class="small">${uiText('uiBand.kitClipHint')}</p>${gone}${none}
+    ${clips.length || k.clip_kind ? `<div class="row"><label class="field"><span>${uiText('uiBand.kitClipLabel')}</span><select name="clip"><option value="">${uiText('uiBand.kitClipNone')}</option>${group('release', uiText('uiBand.kitClipReleases'))}${group('take', uiText('uiBand.kitClipTakes'))}</select></label>
+    <label class="field"><span>${uiText('uiBand.kitClipFrom')}</span><input name="start" inputmode="numeric" autocomplete="off" size="6" value="${clipClock(k.clip_start || 0)}"></label></div>
+    <div class="actions"><button class="pri">${icon('check')} ${uiText('uiBand.kitClipSave')}</button></div>` : ''}</form>`;
 }
 
 async function saveKit(patch: Partial<Kit['kit']>) {
@@ -546,11 +585,26 @@ export function initBandPage(el: HTMLElement) {
   const saveLogo = async (f: File) => { const j = await uploadPicture(f, '/api/band/logo'); if (j) await picChanged({ logo: j.logo }, 'Logo opgeslagen.') };
   const savePhoto = async (f: File) => { const v = await uploadPhoto(f); if (v) await picChanged({ photo: v }, 'Bandfoto opgeslagen.') };
   el.addEventListener('input', e => {
-    const f = (e.target as HTMLElement).closest<HTMLFormElement>('#bEdit,#bpLinks,#bpKitForm');
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>('#bEdit,#bpLinks,#bpKitForm,#bpClipForm');
     if (f) f.dataset.dirty = String(1 + Number(f.dataset.dirty || 0));
   });
   el.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
+    if (f.id === 'bpClipForm' && kit) {
+      e.preventDefault();
+      const pick = (f.elements.namedItem('clip') as HTMLSelectElement | null)?.value || '';
+      const start = clipSeconds((f.elements.namedItem('start') as HTMLInputElement | null)?.value || '0');
+      if (pick && start === null) { toast(uiText('uiBand.kitClipBadStart'), 4000, 'shake'); (f.elements.namedItem('start') as HTMLInputElement).focus(); return }
+      const [kind, id] = pick.split(':');
+      const r = await api<Kit['kit']>('PUT', '/api/band/presskit', { ...kit.kit, clip_kind: kind || '', clip_id: Number(id) || 0, clip_start: pick ? start : 0 });
+      if (!r.ok) { toast(r.status === 422 ? uiText('uiBand.kitClipNotPublic') : r.status === 403 ? uiText('uiBand.openbarePaginaSMogenHier') : saveProblem(r.status), 5000, 'shake'); return }
+      kit = { ...kit, kit: r.j };
+      delete f.dataset.dirty;
+      toast(pick ? uiText('uiBand.kitClipSaved') : uiText('uiBand.kitClipRemoved'), 3000, 'nod');
+      await reload();
+      el.querySelector<HTMLElement>('#bpClipForm select')?.focus();
+      return;
+    }
     if (f.id === 'bpKitForm') {
       e.preventDefault();
       const text = (f.elements.namedItem('contact_text') as HTMLTextAreaElement).value.trim();

@@ -40,6 +40,16 @@ test('source capo and temporary sounding transpose combine before written-key sp
   assert.equal(sheetReading('auto', byId('sax'), 'C', 0, 0)?.key, 'C');
 });
 
+// E74: the sheet notes are catalogue keys, translated where they are shown.
+test('the sheet note is a translation key with its values, never Dutch text', () => {
+  assert.deepEqual(sheetReading('auto', byId('altosax'), 'C', 0, 0)?.note, { key: 'chart.written', vars: { label: 'E♭', key: 'C' } });
+  assert.deepEqual(sheetReading('auto', byId('altosax'), '', 0, 0)?.note, { text: 'E♭' });
+  assert.deepEqual(sheetReading('auto', byId('sax'), 'C', 0, 0)?.note, { key: 'chart.pickSax' });
+  assert.deepEqual(sheetReading('lyrics', byId('guitar'), 'C', 0, 0)?.note, { key: 'set.readingLyrics' });
+  assert.deepEqual(sheetReading('roman', undefined, 'C', 0, 0)?.note, { key: 'set.readingRoman' });
+  assert.deepEqual(sheetReading('nashville', undefined, 'C', 0, 0)?.note, { text: 'Nashville' });
+});
+
 test('degrees follow the source tonic, including minor keys, inversions and borrowed chords', () => {
   const nums = sheetReading('nashville', byId('altosax'), 'C', 3, 2)!;
   assert.equal(nums.key, 'F');
@@ -47,7 +57,7 @@ test('degrees follow the source tonic, including minor keys, inversions and borr
   const roman = sheetReading('roman', undefined, 'Am', 0, 0)!;
   assert.deepEqual(['Am', 'C', '(E7/G#)', 'Bdim', 'Fmaj7', 'N.C.'].map(s => read(roman, s)), ['i', 'III', '(V7/♯VII)', 'ii°', 'VImaj7', 'N.C.']);
   const fallback = sheetReading('roman', undefined, '', 2, 0)!;
-  assert.match(fallback.note, /Key:/);
+  assert.deepEqual(fallback.note, { key: 'chart.needKey' });
   assert.equal(read(fallback, 'C'), 'D');
 });
 

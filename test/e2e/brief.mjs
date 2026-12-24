@@ -275,6 +275,8 @@ try {
     await O.send('Page.navigate', { url: tessUrl }); await sleep(800);
     const tp = await O.ev(`return {all:document.body.innerText,robots:document.querySelector('meta[name=robots]')?.content,fits:document.documentElement.scrollWidth<=innerWidth}`);
     check(/vlinderkoorts in de stille straat/.test(tp.all) && /Met de songtekst/.test(tp.all) && tp.robots === 'noindex' && tp.fits, `${w}: Tess's page shows the lyrics, says they are for her, noindex, fits`, tp);
+    check(await O.ev(`const l=document.querySelector('#s1 .ly');return !!l&&parseFloat(getComputedStyle(l).fontSize)>=16&&l.getBoundingClientRect().right<=innerWidth+1`), `${w}: the lyrics read as text at 16 px, inside the screen`);
+    await O.ev(`document.querySelector('#s1').scrollIntoView({block:'start'})`);
     if (SHOTS) for (const theme of ['light', 'dark']) {
       await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(200);
       await O.shot(`${SHOTS}/brief-lyrics-page-${w}-${theme}.png`);
@@ -385,6 +387,7 @@ try {
   await O.send('Page.navigate', { url: veraUrl }); await sleep(800);
   const perSong = await O.ev(`return {s1:document.querySelector('#s1')?.innerText||'',s2:document.querySelector('#s2')?.innerText||'',who:document.querySelector('.who')?.innerText||''}`);
   check(/Havenlicht/.test(perSong.s1) && /niet mee/.test(perSong.s1) && !/niet mee/.test(perSong.s2) && /bas/.test(perSong.who), "Vera's page follows each song's part: she sits out Havenlicht, plays bass in Kadelicht", perSong);
+  await O.ev(`document.querySelector('#s1').scrollIntoView({block:'start'})`);
   if (SHOTS) { await O.shot(`${SHOTS}/brief-songpart-390.png`); await O.size(1440, 900); await sleep(200); await O.shot(`${SHOTS}/brief-songpart-1440.png`); await O.size(390, 844) }
 
   // ---------- W33: the personal briefing for a rehearsal ----------

@@ -782,6 +782,9 @@ func mergeTx(ctx context.Context, tx *sql.Tx, ws, into, from, author int64, into
 	if _, err := tx.ExecContext(ctx, `INSERT INTO song_tags(song_id, fold, tag, created_at) SELECT ?, fold, tag, created_at FROM song_tags WHERE song_id = ? ON CONFLICT DO NOTHING`, into, from); err != nil {
 		return c, 0, err
 	}
+	if err := moveReserve(ctx, tx, into, from); err != nil {
+		return c, 0, err
+	}
 	rec := mergeRecord{}
 	var prevName string
 	tx.QueryRowContext(ctx, `SELECT v.version_name FROM songs s JOIN songs v ON v.id = s.band_row WHERE s.id = ?`, into).Scan(&prevName)

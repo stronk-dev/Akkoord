@@ -80,6 +80,14 @@ type song struct {
 	Grips       int64  `json:"grips,omitempty"` // the arrangement's band grips
 	Status      string `json:"status"`
 	Tags        []tag  `json:"tags,omitempty"` // a root's tags (V13)
+	// Reserve: the root is on the band's Achter de hand list (W74): when, and
+	// by whom (a person's bundle id, 0 when they left).
+	Reserve *reserveMark `json:"reserve,omitempty"`
+}
+
+type reserveMark struct {
+	At int64 `json:"at"`
+	By int64 `json:"by,omitempty"`
 }
 
 type tag struct {

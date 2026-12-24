@@ -39,6 +39,9 @@ a:hover{text-decoration-thickness:2px}
 .kicker:before{content:"";width:32px;height:3px;background:var(--orange);flex:none}
 h1{font-size:clamp(42px,6.5vw,84px);font-weight:900;line-height:1.03;letter-spacing:-.06em;margin-block:16px;text-wrap:balance}
 .bio{max-width:50ch;white-space:pre-line;font-size:clamp(16px,1.5vw,20px);color:#e1e9e0}
+.clip{margin-top:22px;max-width:52ch}.clip p{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:15px;color:#e1e9e0;margin:0 0 6px}.clip p b{color:var(--cream)}
+.cliplabel{font-size:12px;font-weight:760;letter-spacing:.13em;text-transform:uppercase;color:var(--mint)}
+.clip audio{display:block;width:100%;height:44px}
 .actions,.links,.foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .actions{margin-top:27px}
 .btn,.links a{display:inline-flex;justify-content:center;align-items:center;gap:9px;min-height:44px;font-weight:680}
@@ -151,6 +154,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <h1>{{.Name}}</h1>
 {{if .Genres}}<ul class="chips" aria-label="{{t "pub.p.genres"}}">{{range .Genres}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Bio}}<p class="bio" id="bio">{{.Bio}}</p>{{end}}
+{{with .Clip}}<div class="clip" id="pubClip"><p><span class="cliplabel">{{t "pub.kit.clip"}}</span><b>{{.Title}}</b><span>{{.Span}}</span></p><audio controls preload="none" src="{{.Src}}" aria-label="{{t "pub.listenTo" "name" .Title}}"></audio></div>{{end}}
 {{if or .Streams .Takes .Gigs .Boekbaar .Ask .Follow}}<nav class="actions" aria-label="{{t "pub.onThisPage"}}">
 {{range .Streams}}<a class="btn" href="{{.Href}}">{{if .Upcoming}}{{t "pub.p.streamUpcoming"}}{{else}}{{t "pub.p.watchLive"}}{{end}}</a>{{end}}
 {{if .Takes}}<a class="btn" href="#takes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>{{t "pub.listen"}}</a>{{end}}

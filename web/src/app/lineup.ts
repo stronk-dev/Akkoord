@@ -269,9 +269,9 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
     leerlijstPane(box, members);
   };
   box.onclick = e => {
-    // Naar de groepsapp (E11): whose werklijst, how many songs, for which gig; the link opens the reader's own werklijst.
+    // Naar de groepsapp (E11): whose leerlijst, how many songs, for which gig; the link opens the reader's own werklijst, where the leerlijst is the first group.
     const sh = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-share]'), l = sh && lists.find(x => x.member === +sh.dataset.learnShare!);
-    if (l) { void delen(listLine({ name: l.name, songs: l.total, day: l.event_day, place: l.event_place }), '/oefenen?lijst=1#prLearnG', `${t('learn.list')} · Akkoord`); return }
+    if (l) { void delen(listLine({ name: l.name, songs: l.total, day: l.event_day, place: l.event_place }), '/oefenen?lijst=1#prLearnG', `${t('bandset.learn')} · Akkoord`); return }
     const rm = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-rm]');
     if (rm) arm(rm, 'Weg?', async () => { const r = await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`); if (r.ok || r.status === 404) leerlijstPane(box, members) }); // 404: already gone
   };

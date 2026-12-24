@@ -533,13 +533,14 @@ export function factsOfBody(body: string): SongFacts {
   return f;
 }
 /** Suggestions to bring a set of `have` seconds up to `minutes`. */
-export async function suggestFill(minutes: number, onSet: number[], have: number): Promise<Candidate[]> {
+/** prefer: the evening's Achter de hand songs (W74), suggested first. */
+export async function suggestFill(minutes: number, onSet: number[], have: number, prefer: Set<number> = new Set()): Promise<Candidate[]> {
   const [all, l] = await Promise.all([bandSongs(), playedLog()]);
   const klaar = all.filter(s => s.status === 'klaar');
   const bs = await songBodies(klaar.map(s => s.id));
   const last = lastPlayed(l);
   const cands = klaar.map(s => ({ id: s.id, title: s.title, status: s.status, duration: bs.has(s.id) ? factsOfBody(bs.get(s.id)!).duration : 0, last: last.get(s.id) ?? null }));
-  return fillTo(cands, new Set(onSet), minutes * 60 - have);
+  return fillTo(cands, new Set(onSet), minutes * 60 - have, prefer);
 }
 
 const CSS = `

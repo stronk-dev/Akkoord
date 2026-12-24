@@ -16,9 +16,9 @@
     "items": [
       "Zet boven een regel wie hem zingt: > Zang: lead, > Zang: 2e stem, > Zang: samen of een naam, zoals > Zang: Mila. Het geldt tot de volgende zo'n regel in dezelfde sectie. Wie die stem in de Bezetting heeft, ziet zijn eigen regels vet en gemarkeerd, ook op het podium en op papier.",
       "Zet onder een sectiekop welke klank de toetsen spelen: > Toetsen: orgel. Iedereen ziet het woord van de band. Speel je zelf toetsen, tik dan op + Jouw klank en vul het nummer of de naam op je eigen toetsenbord in. Alleen jij ziet dat; het komt niet in het liedje."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-24-invaller-eigen-partij",
     "date": "2026-12-24",
     "title": "De briefing van een invaller toont zijn eigen partij",
@@ -28,6 +28,54 @@
       "Zijn eigen partij staat open, de partijen van de anderen zijn ingeklapt. Tik erop om ze ook te zien.",
       "Is het een saxofoon zonder type, dan blijven de akkoorden in concert. Maak de link dan voor alt- of tenorsax.",
       "De tekst blijft klanken, tenzij de band voor die ene link Met echte tekst aanvinkt."
+    ]
+  },
+  {
+    "id": "2026-12-24-samen-alleen-tekst",
+    "date": "2026-12-24",
+    "title": "Samen: dezelfde bladzijden, wat de leider ook leest",
+    "items": [
+      "Leid je Samen terwijl je Alleen tekst leest, dan krijgt de rest van de band dezelfde bladzijden als bij het gewone blad. Niemand hoeft meer binnen een bladzijde te scrollen, en iedereen begint op dezelfde regel."
+    ]
+  },
+  {
+    "id": "2026-12-24-vorm-voor-drums",
+    "date": "2026-12-24",
+    "title": "Vorm: hetzelfde blad, minder tekst",
+    "items": [
+      "Speel je drums of percussie, dan toont het blad automatisch de vorm: secties met ×2 en het aantal maten, maatstrepen, hits en stops, notities, je eigen drumregels en per sectie de eerste tekstregel. Bovenaan staan tempo en aftellen.",
+      "Je bladert op dezelfde regels als de band, op Blad, Podium en papier. Vanaf het tweede refrein is voor iedereen dezelfde plek, ook met een pedaal.",
+      "Iedereen kan Vorm kiezen, bijvoorbeeld om een nieuw nummer koud te lezen: Ik → Instellingen → Blad lezen."
+    ]
+  },
+  {
+    "id": "2026-12-24-aanhang-leerlijst",
+    "date": "2026-12-24",
+    "title": "Aanhang en leerlijst: wat ze betekenen",
+    "items": [
+      "Aanhang is de kring rond de band: partners, familie, crew en goede vrienden. Zo staat het nu op de startpagina en bij de soorten leden, en een uitnodiging als aanhang legt het in één regel uit. Fans volgen een band.",
+      "De liedjes die de band je geeft om te leren heten overal Leerlijst, ook als je hem in Leden deelt en als je hem vanuit een optreden maakt. Je eigen lijst blijft je Werklijst; de leerlijst staat daar bovenaan.",
+      "De regel boven het blad voor blazers en zangers (klinkt in, Alleen tekst, Romeins) en de Spotify-meldingen bij koppelen en ontkoppelen staan nu ook in het Engels, Duits en Frans."
+    ]
+  },
+  {
+    "id": "2026-12-24-perskit-clip",
+    "date": "2026-12-24",
+    "title": "Een korte clip in de perskit",
+    "items": [
+      "In Band → Bandpagina → Perskit kies je één korte clip uit een openbare uitgave of een openbare opname, en vanaf welke seconde. Zalen horen hem in de perskit, bezoekers bovenaan je openbare bandpagina, hoogstens 30 seconden.",
+      "Is de bron niet meer openbaar, dan verdwijnt de clip vanzelf en zegt de Perskit waarom."
+    ]
+  },
+  {
+    "id": "2026-12-24-achter-de-hand",
+    "date": "2026-12-24",
+    "title": "Achter de hand: nummers voor als de avond erom vraagt",
+    "items": [
+      "Onder elke set staat nu Achter de hand: één lijst van de band met nummers die jullie kunnen als het nodig is, als de set kort loopt, iemand een verzoek roept of voor de warming-up. Ze tellen niet mee in de speelduur.",
+      "Per avond kun je er een nummer bij zetten (Alleen deze avond) of er een weglaten (Niet vanavond); de lijst van de band blijft dan hetzelfde. Bij elk nummer staat wie het er neerlegde en wanneer.",
+      "Op Podium staat Achter de hand onder Wissel: één tik zet een nummer vóór het volgende, ook na het laatste nummer van de set. Op de pagina van het optreden staat het onder de set.",
+      "Akkoord stelt nummers voor die lang niet gespeeld zijn, maar zet nooit zelf iets op de lijst of op de set."
     ]
   },
   {

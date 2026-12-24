@@ -242,6 +242,7 @@ textarea.code{width:100%;min-height:70px;margin:8px 0;border:1px solid var(--lin
 #inbox input{background:#fff;color:#141210;border-color:#fff;width:min(220px,100%)}
 #inbExisting{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:6px}
 #inbExisting button{min-height:44px}
+#inbAanhang{display:block;margin-top:4px;font-size:.92em;opacity:.92}
 #inbox .inbage{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}#inbox .inbage[hidden]{display:none}
 #inbox .inbage a{color:#fff;text-decoration:underline}
 #inbox .inbage input{width:20px;height:20px;min-height:0;margin:0;accent-color:#141210}
@@ -2714,6 +2715,9 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
      own (the faces in the top bar). */
   html body :is(button,a.btn,[role=button],[role=tab],summary,select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden])){min-height:44px}
   html body :is(button,a.btn,[role=button],[role=tab],summary){min-width:44px}
+  /* The hidden-part chip rides in its section head's one text row, which the page layout sizes (W88): at 44 px it pushed the
+     head over the first line below. It keeps the size of the name's text. */
+  html body .ak-sh .ak-showparts{min-height:0;min-width:0}
   /* The month's day-part bars on a phone are no target of their own: the whole day is (G24). */
   html body .plgrid .pday .pp{min-height:8px;min-width:0}
   html body .plgrid .pday .dn{min-width:0}

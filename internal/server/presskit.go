@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"html/template"
 	"net/http"
 	"slices"
@@ -23,6 +25,15 @@ import (
 //	GET /p/{slug}/perskit/photo    the group photo, while Foto's is ticked
 //	GET /p/{slug}/perskit/logo     the logo, while Foto's is ticked
 //
+// The clip (W75, leader's decision 24 Dec 2026): a lid picks one short
+// clip, from one of the band's public releases or a take marked Openbaar on
+// the public page, and the second it starts at. The kit and the public band
+// page play it, while the kit is on, through the source's own signed public
+// route with a media fragment (#t=start,end): no new file, no new public
+// path, never song text. Only the pick is stored; whether the source is
+// still public is read at each request, so a withdrawn release or a take no
+// longer Openbaar drops the clip from both pages at once.
+//
 // Parts: Stukje (the band's bio), Foto's (group photo and logo, and the
 // photos of the night that are already on the public page under E77's
 // consent rules), Muziek (public releases, already public), Live (public
@@ -31,7 +42,10 @@ import (
 // dated, and the public question form when it is on). The kit goes with
 // the public page: off, hidden by beheer or not allowed is a 404 here too.
 
-const kitContactMax = 300
+const (
+	kitContactMax = 300
+	kitClipLen    = 30 // seconds: "a short clip" (the leader's example, 30 s live)
+)
 
 func (s *server) pressKitRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/band/presskit", s.auth(s.getPressKit))
@@ -77,7 +91,10 @@ func (s *server) getPressKit(w http.ResponseWriter, r *http.Request) {
 	if plot, err := s.st.StagePlot(ctx, ws); err == nil && plot.Rev > 0 {
 		has.Plot = true
 	}
-	out := map[string]any{"kit": k, "has": has}
+	out := map[string]any{"kit": k, "has": has, "clips": s.kitClipChoices(ctx, ws, p), "clip_len": kitClipLen}
+	if k.ClipKind != "" {
+		_, out["clip_ok"] = s.kitClipSource(ctx, ws, p, k.ClipKind, k.ClipID)
+	}
 	if p.Public.On && p.Public.Slug != "" && s.publicRefused(r, ws) == "" {
 		out["url"] = "/p/" + p.Public.Slug + "/perskit"
 	}
@@ -97,6 +114,36 @@ func (s *server) putPressKit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	k.Text = cleanBio(k.Text, kitContactMax)
+	switch k.ClipKind {
+	case "":
+		k.ClipID, k.ClipStart = 0, 0
+	case "release", "take":
+		ctx := r.Context()
+		old, err := s.st.PressKitOf(ctx, m.Workspace.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		p, err := s.st.BandPageOf(ctx, m.Workspace.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		src, ok := s.kitClipSource(ctx, m.Workspace.ID, p, k.ClipKind, k.ClipID)
+		// A new pick must be public now; the stored one may have gone private
+		// since (the pages leave it out) without blocking the other ticks.
+		if !ok && (old.ClipKind != k.ClipKind || old.ClipID != k.ClipID) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "the clip's source is not public", "clip": true})
+			return
+		}
+		k.ClipStart = max(k.ClipStart, 0)
+		if ok && src.Duration > 0 && float64(k.ClipStart) >= src.Duration {
+			k.ClipStart = max(int(src.Duration)-kitClipLen, 0)
+		}
+	default:
+		writeErr(w, http.StatusBadRequest, "clip_kind")
+		return
+	}
 	out, err := s.st.SavePressKit(r.Context(), m, k)
 	if err != nil {
 		serverErr(w, err)
@@ -104,6 +151,89 @@ func (s *server) putPressKit(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// kitClipChoice: one source the clip may come from, for the editor.
+type kitClipChoice struct {
+	Kind     string  `json:"kind"` // release | take
+	ID       int64   `json:"id"`
+	Title    string  `json:"title"`
+	Day      string  `json:"day,omitempty"`
+	Duration float64 `json:"duration,omitempty"`
+	src      string  // the signed public audio route
+	href     string  // the release's public page; a take has none
+}
+
+// kitClipChoices: what is public now and plays without an account: the
+// public releases (a video release by its sound, as on its own page) and,
+// while the public page shows takes, the takes marked Openbaar.
+func (s *server) kitClipChoices(ctx context.Context, ws int64, p store.BandPage) []kitClipChoice {
+	out := []kitClipChoice{}
+	slug := p.Public.Slug
+	if !p.Public.On || slug == "" {
+		return out
+	}
+	for _, c := range s.publicReleases(ctx, ws) {
+		if s.recDir == "" && c.video.ID == 0 {
+			continue
+		}
+		id := strconv.FormatInt(c.x.ID, 10)
+		out = append(out, kitClipChoice{Kind: "release", ID: c.x.ID, Title: c.x.Title, Day: c.x.Day, Duration: c.rec.Duration,
+			src: s.relURL(slug, ws, c.x.ID, "a"), href: "/p/" + slug + "/r/" + id})
+	}
+	if p.Public.Takes && s.recDir != "" {
+		takes, _ := s.st.PageTakes(ctx, ws, false)
+		for _, tk := range takes {
+			if tk.Public {
+				out = append(out, kitClipChoice{Kind: "take", ID: tk.ID, Title: tk.Name, Day: tk.Day, Duration: tk.Duration, src: s.takeURL(slug, ws, tk.ID)})
+			}
+		}
+	}
+	return out
+}
+
+// kitClipSource: the clip's source when it is public now.
+func (s *server) kitClipSource(ctx context.Context, ws int64, p store.BandPage, kind string, id int64) (kitClipChoice, bool) {
+	if kind == "" || id == 0 {
+		return kitClipChoice{}, false
+	}
+	for _, c := range s.kitClipChoices(ctx, ws, p) {
+		if c.Kind == kind && c.ID == id {
+			return c, true
+		}
+	}
+	return kitClipChoice{}, false
+}
+
+// kitClipView: the clip as the kit and the public page show it.
+type kitClipView struct {
+	Title, Date, Src, Span, Href string
+}
+
+// kitClip: the kit's clip for a page, nil without one or when its source
+// is no longer public. The player gets the source's own signed route with
+// a media fragment, so it starts at the chosen second and stops after
+// kitClipLen seconds.
+func (s *server) kitClip(ctx context.Context, ws int64, p store.BandPage, k store.PressKit, t pubText, base string) *kitClipView {
+	c, ok := s.kitClipSource(ctx, ws, p, k.ClipKind, k.ClipID)
+	if !ok {
+		return nil
+	}
+	start, end := k.ClipStart, k.ClipStart+kitClipLen
+	if c.Duration > 0 && float64(end) > c.Duration {
+		end = max(int(c.Duration+0.5), start+1)
+	}
+	v := &kitClipView{Title: c.Title, Src: fmt.Sprintf("%s#t=%d,%d", c.src, start, end), Span: mmss(start) + "–" + mmss(end)}
+	if c.Day != "" && t.words != nil {
+		v.Date = t.Long(c.Day)
+	}
+	if c.href != "" {
+		v.Href = base + c.href
+	}
+	return v
+}
+
+// mmss: whole seconds as m:ss, zero included.
+func mmss(sec int) string { return fmt.Sprintf("%d:%02d", sec/60, sec%60) }
 
 // kitReplays: the band's public replays, one per night, newest first, at most three.
 func (s *server) kitReplays(r *http.Request, ws int64, t pubText) []publicLiveRow {
@@ -162,6 +292,7 @@ type kitView struct {
 	Plot                                                          template.HTML
 	Contact, ContactDate                                          string
 	Langs                                                         []langLink
+	Clip                                                          *kitClipView // W75
 }
 
 func (s *server) pressKitPage(w http.ResponseWriter, r *http.Request) {
@@ -214,13 +345,14 @@ func (s *server) pressKitPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	v.Clip = s.kitClip(ctx, ws, p, k, t, base)
 	if k.Contact {
 		v.Contact, v.Ask = k.Text, p.Public.Ask
 		if k.TextAt > 0 && k.Text != "" {
 			v.ContactDate = t.Date(time.UnixMilli(k.TextAt).Format(time.DateOnly))
 		}
 	}
-	v.Empty = v.Bio == "" && v.Photo == "" && v.Logo == "" && len(v.Nights) == 0 && len(v.Releases) == 0 && len(v.Replays) == 0 && v.Plot == "" && v.Contact == "" && !v.Ask
+	v.Empty = v.Clip == nil && v.Bio == "" && v.Photo == "" && v.Logo == "" && len(v.Nights) == 0 && len(v.Releases) == 0 && len(v.Replays) == 0 && v.Plot == "" && v.Contact == "" && !v.Ask
 	v.Desc = v.Bio
 	if v.Desc == "" {
 		v.Desc = strings.Join(append([]string{t.T("pub.kit.forVenues")}, v.Genres...), " · ")

@@ -110,6 +110,8 @@ try {
     check(await P.ev(`return document.title===${JSON.stringify(c['landing.docTitle'])}&&document.getElementById('lndLang')?.value===${JSON.stringify(lang)}&&document.getElementById('vLanding').textContent.includes(${JSON.stringify(c['landing.promiseAds'])})`), `${lang}: title, promises and the language picker`);
     check(await P.ev(`return document.querySelector('#lnd-q-groepen summary')?.textContent===${JSON.stringify(plain(c['landing.qGroups'] ?? 'missing'))}`), `${lang}: the FAQ entry for groups not served yet`, await P.ev(`return document.querySelector('#lnd-q-groepen summary')?.textContent`));
     check(await P.ev(`return document.querySelector('.lndSheet')?.getAttribute('translate')==='no'&&document.querySelector('.lndSheet .c').textContent.includes('Em')`), `${lang}: chord names stay as written (translate=no)`);
+    // E74: the roles, Aanhang as the inner circle, in each language.
+    if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await P.size(w, h); await P.ev(`document.querySelector('#lnd-rollen .role:last-child')?.scrollIntoView({block:'center',behavior:'instant'})`); await shot(P, `${lang}-roles-${w}`) }
     await P.size(390, 844);
     await measure(P, lang, 'landing', '#vLanding');
     check(await P.ev(`await document.fonts.ready;

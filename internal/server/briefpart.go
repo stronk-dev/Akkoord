@@ -50,8 +50,9 @@ func readingFor(roles []string) briefReading {
 // briefPart: whose lanes a sheet opens. With no roles every lane is open;
 // Out (they sit this song out, W86) folds every lane.
 type briefPart struct {
-	Roles []string
-	Out   bool
+	Roles  []string
+	Out    bool
+	Lyrics bool // the band's own sheet (W85): sung lines read as text, not monospace
 }
 
 func (p briefPart) own(lane string) bool {

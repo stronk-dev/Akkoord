@@ -1199,7 +1199,7 @@ internal/server/songs.go        followset
 web/src/app/sessionroute.ts     followset
 web/src/app/sessionpanes.ts     followset
 internal/server/bandsession.go  followset
-web/src/app/songs.ts            followset
+web/src/app/songs.ts            followset samenreading
 web/src/app/stagepack.ts        followset performance
 web/src/app/setlists.ts         followset
 web/src/app/draaiboek.ts        followset
@@ -1342,6 +1342,7 @@ web/src/app/objectpage.ts                setphone
 web/src/app/setgig.ts                    setlists setphone
 test/e2e/setphone.mjs                    SELF
 test/e2e/setlists.mjs                    SELF
+test/e2e/achterdehand.mjs                SELF
 web/src/app/medley.ts                    setlists setphone followset
 # Het verloop (J53-1) and the shared music-sign renderer (J53-0)
 web/src/app/setcurve.ts                  setphone journeys
@@ -1388,7 +1389,7 @@ web/src/app/follow.ts             tempo tracksplay gig play followset player set
 web/src/app/audioClick.ts         tracksplay player
 web/src/music/clickgrid.ts        tracksplay player
 web/src/song/stage.ts             layout
-web/src/song/chunks.ts            layout followset
+web/src/song/chunks.ts            layout followset samenreading
 web/src/song/strip.ts             layout gig tabsheet followset
 web/src/song/layout.ts            layout
 web/src/song/staff.ts             layout tabedit gig followset
@@ -2125,7 +2126,11 @@ web/src/app/today.ts             adminnoband
 test/e2e/adminnoband.mjs         adminnoband
 # ---- J57: one list of instruments, and which one I play per song ------------
 test/e2e/instruments.mjs                  SELF
-web/src/song/reading.ts                  instruments songs chords layout gig practice reach
+web/src/song/reading.ts                  instruments vorm samenreading songs chords layout gig practice reach
+test/e2e/samenreading.mjs                 SELF
+test/e2e/vorm.mjs                         SELF
+web/src/song/vorm.ts                      vorm instruments songs followset printfor layout
+web/src/song/vorm.test.ts                 NONE
 web/src/song/reading.test.ts             NONE
 web/src/song/display.ts                  instruments songs chords layout gig practice reach
 web/src/song/chunks.ts                   instruments
@@ -2656,6 +2661,8 @@ internal/server/presskitpage.go publicrelease signedout i18n buiten
 internal/store/presskit.go      publicrelease signedout
 internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten reach
 internal/server/presskit_test.go NONE
+internal/db/migrations/0273_presskit_clip.sql publicrelease signedout i18n buiten reach
+internal/server/presskitclip_test.go NONE
 web/src/app/profile.ts meenemen
 
 # ---- Datum prikken with one group link (G18) ----
@@ -2905,6 +2912,16 @@ internal/server/catchup_since_test.go    catchup notify
 web/src/app/today.ts                     catchup vandaag reach
 internal/store/takes.go                  notify recordings
 internal/store/recordings.go             notify recordings
+
+# Achter de hand (W74): the band's reserve list under every set, on the date page and on Podium.
+web/src/app/reserve.ts          achterdehand
+internal/store/reserve.go       achterdehand setlists
+internal/server/reserve.go      achterdehand
+web/src/app/setlists.ts         achterdehand
+web/src/app/stageswap.ts        achterdehand
+web/src/app/afspraak.ts         achterdehand
+web/src/app/sethints.ts         achterdehand
+internal/server/setlists.go     achterdehand
 test/e2e/ikwoorden.mjs          SELF
 # S96 B5 (W67): one answer covers every date of its dagdeel, Geldt voor beide.
 web/src/app/plannerpure.ts               dagdeel
@@ -2933,9 +2950,9 @@ internal/scat/cues.go                     partcues signedout songs brief lesbrie
 internal/scat/cues_test.go                NONE
 internal/store/ownsounds.go               partcues
 internal/server/ownsounds_test.go         NONE
-internal/db/migrations/0272_own_sounds.sql partcues
+internal/db/migrations/0274_own_sounds.sql partcues
 testdata/cues/**                          partcues songs signedout
 
 # ---- real lyrics on a personal link (W85), the brief per song (W86) --------
 internal/server/brieflyrics_test.go       NONE
-internal/db/migrations/0273_brief_lyrics.sql brief invaller
+internal/db/migrations/0275_brief_lyrics.sql brief invaller
