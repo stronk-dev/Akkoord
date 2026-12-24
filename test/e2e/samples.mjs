@@ -3,7 +3,7 @@
 // click adds the public-domain songs with Voorbeeld pills, each with a
 // generated backing track that Meezingen plays with the highlighted line
 // advancing (timed by the section stamps that match the audio); the
-// Voorbeeld-sessie opens from Opnames; "Zoek karaoke op YouTube" is a plain link to
+// Voorbeeldopname opens from Opnames; "Zoek karaoke op YouTube" is a plain link to
 // YouTube's search in a new tab (Bronnen); Voorbeelden
 // verwijderen clears all of it. SHOTS=<dir>: screenshots of the empty state
 // and Meezingen.
@@ -79,13 +79,13 @@ try {
   await A.until(`return !document.getElementById('sing')`);
   await A.ev(`document.querySelector('#recNow.np-along [data-a=close]').click()`);
 
-  // ---- Opnames: the Voorbeeld-sessie ----
+  // ---- Opnames: the Voorbeeldopname ----
   const recs = (await call(A, 'GET', '/api/recordings')).j;
-  const sess = recs.find(r => r.name === 'Voorbeeld-sessie');
-  check(sess && sess.sample && sess.chapters.length === 2 && sess.chapters.every(c => c.song), 'the Voorbeeld-sessie exists, its chapters tagged to the songs', sess && sess.chapters);
+  const sess = recs.find(r => r.name === 'Voorbeeldopname');
+  check(sess && sess.sample && sess.chapters.length === 2 && sess.chapters.every(c => c.song), 'the Voorbeeldopname exists, its chapters tagged to the songs', sess && sess.chapters);
   await A.go('/opnames');
   await A.until("return !!document.querySelector('#vRec.active [data-oscope=whole]')"); await A.click('#vRec.active [data-oscope=whole]'); // S54: whole recordings have their own tab
-  check(await A.until(`const row=document.querySelector('#rList [data-whole="${sess.id}"]');return row?.querySelector('.smpb')&&row.querySelector('[data-wopen]')?.textContent==='Voorbeeld-sessie'`), 'Opnames labels the sample session');
+  check(await A.until(`const row=document.querySelector('#rList [data-whole="${sess.id}"]');return row?.querySelector('.smpb')&&row.querySelector('[data-wopen]')?.textContent==='Voorbeeldopname'`), 'Opnames labels the sample session');
   await A.click(`[data-wopen="${sess.id}"]`);
   check(await A.until(`return location.pathname.endsWith('/opnames/${sess.id}')&&document.querySelector('#rCanvas')`),'the sample recording opens from its title');
   check(!(await A.ev(`return document.body.innerText.includes('niet gepubliceerd')`)), 'no nudge to publish takes from the sample');

@@ -671,7 +671,7 @@ export function recInfo(g: LibGroup, rs: LibRow[]): string {
 /** The badges and state chips of a session: Nieuw, Gearchiveerd, Eigen ronde, what is not published or changed. */
 function sessBadges(g: LibGroup) {
   const recs = g.recordings ?? [];
-  // A sample (Voorbeeld-sessie) is the band's as a whole recording: no nudge to publish takes from it.
+  // A sample (Voorbeeldopname) is the band's as a whole recording: no nudge to publish takes from it.
   const unpub = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.unpublished ?? 0 : 0), 0), changed = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.changed ?? 0 : 0), 0);
   return (recs.length && recs.every(r => r.sample) ? `<span class="rbadge smpb" data-tip="${uiAttribute('uiOpnames.voorbeeldGemaaktBijDeVoorbeeldliedjes')}">${uiText('uiLiedjes.voorbeeld')}</span>` : '')
     + (g.unread ? `<span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : '')

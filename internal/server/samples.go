@@ -17,7 +17,7 @@ import (
 //
 //	POST   /api/songs/samples  add the sample songs, each with its generated
 //	                           backing track (a Spoor of kind backing), and the
-//	                           Voorbeeld-sessie in Opnames. Idempotent: keys the
+//	                           Voorbeeldopname in Opnames. Idempotent: keys the
 //	                           band already has are skipped. -> {added, tracks, session, songs}
 //	DELETE /api/songs/samples  soft-delete every sample song, delete every
 //	                           sample recording. -> {songs, recordings}
@@ -106,7 +106,7 @@ func (s *server) addSamples(w http.ResponseWriter, r *http.Request) {
 				chs = append(chs, recChapter{ID: newChapterID(), Start: c.Start, End: c.End, Title: c.Title, Song: have[c.Song]})
 			}
 			cj, _ := json.Marshal(chs)
-			rec := store.Recording{Name: "Voorbeeld-sessie", Day: day, Chapters: cj}
+			rec := store.Recording{Name: "Voorbeeldopname", Day: day, Chapters: cj}
 			if a.File != "" {
 				if err := s.addSampleAudio(r, samples.SessionKey, a, rec); err != nil {
 					serverErr(w, err)

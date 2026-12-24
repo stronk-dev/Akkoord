@@ -1358,7 +1358,7 @@ and also browsable on its own.
 - **An empty band** (16 Dec 2026): under the mascot's "Nog geen liedjes", a
   lid sees *Voorbeeldliedjes toevoegen*. It adds a few public-domain songs
   (DESIGN §4c), each with a small *Voorbeeld* pill in the list and a generated
-  *Instrumentaal* to play and sing along with, plus a *Voorbeeld-sessie* in
+  *Instrumentaal* to play and sing along with, plus a *Voorbeeldopname* in
   Opnames (badge *Voorbeeld*, no nudge to publish takes). While samples are
   there, a row under the list says so with *Voorbeelden verwijderen* (lid only;
   a second click confirms), which takes all of them out again.
