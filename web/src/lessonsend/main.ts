@@ -76,8 +76,6 @@ function start(main: HTMLElement, form: HTMLFormElement) {
 
   async function record() {
     state = 'asking'; draw();
-    // The meter's audio context is made inside the tap, so the browser lets it run.
-    try { ctx = new AudioContext() } catch { ctx = undefined }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch {
@@ -104,8 +102,10 @@ function start(main: HTMLElement, form: HTMLFormElement) {
     try { wake = await (navigator as any).wakeLock?.request('screen') } catch { wake = undefined }
     let sample = () => {};
     try {
-      if (!ctx) throw new Error('no audio context');
-      ctx.resume().catch(() => {});
+      // Made once the microphone is granted (a context made before it may
+      // read silence); resumed in case the browser started it suspended.
+      ctx = new AudioContext();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const an = ctx.createAnalyser();
       an.fftSize = 512;
       ctx.createMediaStreamSource(stream).connect(an);
