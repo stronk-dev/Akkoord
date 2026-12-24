@@ -649,6 +649,9 @@ async function fixture() {
   await resume('Noor');
   // The leden's instruments: the automatic line-up (K47 step 2) names a part per lid.
   for (const [n, r] of [['Sanne', 'gitaar'], ['Jules', 'drums'], ['Noor', 'zang']]) if (people[n]) await call(people[n], 'PUT', '/api/planner/roles', { roles: [r] });
+  // Jules drums and keeps the band's chart (sections, kanttekeningen, Aanvullen, a chord on stage): he reads
+  // Akkoorden. Automatisch would give him Vorm (W78), a reading view without on-sheet editing; Finn covers that.
+  if (people.Jules) { const cur = (await call(people.Jules, 'GET', '/api/me/settings')).j; await call(people.Jules, 'PUT', '/api/me/settings', { rev: cur?.rev ?? 0, settings: { ...(cur?.settings ?? {}), sheetReading: 'chords' } }) }
   await park('Jules', 'Noor');
   await resume('Femke');
   // Femke: a Muzikantkaart, then she leaves; the demo band was her only band.

@@ -4,9 +4,10 @@ import { writtenSemis, type Inst } from '../music/instruments.ts';
 import { hasRhythm, rhythmMark, parseChord, prefersFlats, transposeKey } from './chord.ts';
 import type { Notation } from './display.ts';
 import { inkIdentity } from './layout.ts';
+import { vormContext, vormNote, vormSections } from './vorm.ts';
 import { kantsOn, rowOf, sameHead, type Section, type Line } from './parse.ts';
 
-export type ReadingMode = 'auto' | 'chords' | 'lyrics' | 'roman' | 'nashville';
+export type ReadingMode = 'auto' | 'chords' | 'lyrics' | 'vorm' | 'roman' | 'nashville';
 /** A catalogue key with its values, translated where it is shown; or text
  *  that reads the same in every language (an instrument's pitch, Nashville). */
 export type ReadingNote = { key: string; vars?: Record<string, string> } | { text: string };
@@ -15,13 +16,19 @@ export interface Reading {
   note: ReadingNote;
   notation?: Partial<Notation>;
   lyrics?: boolean;
+  /** Vorm (W78): the road map on the band's pages, song/vorm.ts. */
+  vorm?: boolean;
 }
 
 /** t is the sounding change (my view or set entry, plus any stage step).
- *  A guitarist's personal capo only changes guitar shapes, never this view. */
-export function sheetReading(mode: ReadingMode, inst: Inst | undefined, sourceKey: string, t: number, capo: number): Reading | undefined {
+ *  A guitarist's personal capo only changes guitar shapes, never this view.
+ *  time is the song's Time: line, for the count-in Vorm shows. */
+export function sheetReading(mode: ReadingMode, inst: Inst | undefined, sourceKey: string, t: number, capo: number, time = ''): Reading | undefined {
   const shift = t + capo;
   const concert = shift ? transposeKey(sourceKey, shift) : sourceKey;
+  // Drums and percussion read the road map; anyone may pick it, e.g. to read a song cold.
+  if (mode === 'vorm' || mode === 'auto' && inst?.family === 'drums')
+    return { key: concert, note: vormNote(time), vorm: true };
   if (mode === 'lyrics' || mode === 'auto' && inst?.family === 'vocals')
     return { key: concert, note: { key: 'set.readingLyrics' }, lyrics: true };
   if (mode === 'roman' || mode === 'nashville') {
@@ -69,4 +76,16 @@ export function lyricsOnly(sections: Section[]): Section[] {
     if (id) inkIdentity.set(section, { ...id, keys });
     return section;
   });
+}
+
+/**
+ * Samen on Podium: how a reading enters a chunked screen. Chunks and every device's
+ * screens are cut from the band's sheet (`project`: only the reader's own parts differ),
+ * so a leader reading Alleen tekst or Vorm turns on the same lines as the band (W78, W87).
+ * A shortened reading only changes what a screen shows (`show`).
+ * parts: the reader's visible parts (lanes), when the song has any.
+ */
+export function samenReading(r: Reading | undefined, whole: Section[], parts?: (sections: Section[]) => Section[]): { project?: (sections: Section[]) => Section[]; show?: (sections: Section[]) => Section[] } {
+  if (r?.vorm) { const ctx = vormContext(parts ? parts(whole) : whole); return { project: parts, show: sections => vormSections(sections, ctx) } }
+  return { project: parts, show: r?.lyrics ? lyricsOnly : undefined };
 }

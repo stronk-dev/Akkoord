@@ -318,7 +318,9 @@ export const PAGE_CSS = `
 .ak-n{font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:2px solid var(--ak-chord,#c0392b);padding-left:.5em}
 .ak-b{position:absolute}
 .ak-b>div{white-space:pre;overflow:hidden}
-.ak-showparts{max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;font-size:.75em;color:var(--accent-text);background:var(--bg);border:1px solid var(--line);border-radius:1em;padding:0 .6em;min-height:1.55em;line-height:1.5}
+/* The chip rides inside the section head's one row: no taller than the name's own text, top-aligned to it, so the line box never
+   grows and the first line below stays clear (W88). */
+.ak-showparts{max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:text-top;box-sizing:border-box;font-size:.75em;color:var(--accent-text);background:var(--bg);border:1px solid var(--line);border-radius:1em;padding:0 .6em;margin:0;height:1.35em;min-height:0;line-height:calc(1.35em - 2px)}
 .ak-sh{font-weight:700;color:#6b645c;font-family:Archivo,Inter,system-ui,sans-serif}
 .ak-rhythm{color:var(--ak-chord,#b63521);font-weight:800;text-decoration:underline;text-underline-offset:.12em}
 .ak-rhythm[data-rhythm=STOP],.ak-rhythm[data-rhythm=TACET]{outline:.08em solid currentColor;outline-offset:.04em;text-decoration:none}
