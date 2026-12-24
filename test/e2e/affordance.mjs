@@ -10,7 +10,13 @@
 // Vandaag, Liedjes, a song, Oefenen, Setlijsten and a set, Agenda, the planner,
 // Opnames and a take, Overleg, Scene, Band, Ik and Ik → Instellingen, Beheer,
 // Hulp; signed out the landing page, the public band page, the Uitagenda and
-// the privacy page. On each page every visible tappable thing is measured:
+// the privacy page. W51 (A1 crosscut §6) adds the pages the walk skipped, where
+// hidden primary verbs went unnoticed: the afspraak page of a gig and of a
+// rehearsal, the night (Erna, and the library's night page), an Overleg thread,
+// Prikbord, the editor, Podium, every Band subpage and every Ik subpage. A page
+// that needs a tap to reach its state (the editor, Podium) names it as `enter`,
+// done again after every reload of the probe and at 390.
+// On each page every visible tappable thing is measured:
 //   - candidates: button, a[href], summary, [role=button|tab|link|menuitem|
 //     option|switch], [data-act], [tabindex≥0], a label around a checkbox or
 //     radio, and any element with a click, pointer or mouse handler of its own
@@ -28,6 +34,15 @@
 //     destructive labels skipped) shows ⋯, a chevron (› ▾) or a caret; at 390 with touch,
 //     every control that declares a menu (aria-haspopup) does too (a phone shows openers a
 //     desk hides), except the top bar next to Samen, which has no room (PHONE_ALLOW).
+//
+// Verbs per persona moment (W51): on each page the visible verbs (buttons, button links, menu items,
+// folds; not tabs, plain links or the shell's top bar and rail) are counted for the walk's lid at the desk
+// (1440, mouse) and on the phone (390, touch): in view without scrolling, and on the whole page. They go
+// to affordance.json and one `verbs` line per page, so a primary verb that moved behind a menu shows as a
+// drop in the count in view. A page with no verb in view at either moment fails.
+// Known findings (KNOWN below): an element the walk found without its affordance on a page W51 added,
+// with the item that fixes it. It prints `known <item>` instead of FAIL while it lasts and an info line
+// once it is gone, so the walk stays green on master and the gap stays visible.
 //
 // Allowlist (documented, kept small): ALLOW below, a selector and a reason each.
 // AFFORD_REPORT=1 prints every finding as `info` instead of FAIL (the scan).
@@ -55,6 +70,31 @@ const ALLOW = [
   ['#rCanvas, #rCl', 'hover,focus', 'the take\'s waveform and comment lane are scrub surfaces: the pointer answers and a tint would hide the wave; the keyboard seeks with the arrow keys on the take page and adds a comment at the playhead'],
   ['.verloop .vlb', 'hover', 'a block of the set\'s tempo curve: its width is the song\'s length; it answers with a tip, not a tint'],
 ];
+
+// Known findings on the pages W51 added: page name (with ' at 390' for the phone's marker check), the end of
+// the element's path as the walk prints it, the missing checks (comma separated) and the item that fixes it.
+const KNOWN = [
+  ['Avond (Erna)', 'div.sk-lanes-in>button.sk-b', 'hover', 'W43'],
+  ['Avond (Erna)', '#kladblok', 'cursor,hover,keyboard', 'W43'],
+  ['Overleg → gesprek', '#tMute', 'marker', 'W40'],
+  ['Overleg → gesprek at 390', '#tMute', 'marker', 'W40'],
+  ['Overleg → gesprek at 390', 'button.cvtb[data-a=attmenu]', 'marker', 'W37'],
+  ['Overleg → gesprek', 'div.cv>ol.cvl', 'cursor,hover', 'W37'],
+  ['Prikbord', '#pkPlace', 'marker', 'W40'],
+  ['Prikbord at 390', '#pkPlace', 'marker', 'W40'],
+  ['Podium', '#samen', 'marker', 'W35'],
+  ['Band → statistiek', 'svg>g.stbar', 'cursor', 'W51 note, no owner yet'],
+  ['Band → bandpagina', '#bpState', 'cursor,hover,keyboard', 'W51 note, no owner yet'],
+  ['Band → bandpagina', '#bpPhotoRow', 'keyboard', 'W51 note, no owner yet'],
+  ['Ik → agenda', '#agFeed>summary', 'marker', 'W27'],
+  ['Ik → agenda', '#agFeedB', 'cursor,hover,keyboard', 'W27'],
+  ['Ik → muzikantkaart', 'li>label.ivsw', 'cursor,keyboard', 'W27'],
+  ['Ik → opnames', '#ownVideos', 'cursor,hover,keyboard', 'W27'],
+  // No verb in view at either moment: the path is '(verbs)'.
+  ['Ik → aantekeningen', '(verbs)', 'verbs', 'W27'],
+];
+// Pages whose purpose is reading (the band's history): no verb is expected in view.
+const READ = new Set(['Band → kroniek']);
 
 // The marker icons: their paths, from icons.ts (dots, down, right, up, left).
 const ICONS = readFileSync(join(HERE, '../../web/src/app/icons.ts'), 'utf8');
@@ -123,6 +163,22 @@ const COLLECT = `
   return rows; // the allowlisted ones without an index: counted, not measured
 `;
 
+// The visible verbs on the page (W51): what a person can do here, in view and in all.
+const VERBS = `
+  const V = 'button,[role=button],a.btn,input[type=submit],[role=menuitem],summary,[role=switch]';
+  const shown = el => { if (!el.getClientRects().length || el.closest('[inert],[hidden],[aria-hidden=true]')) return false;
+    const cs = getComputedStyle(el); if (cs.visibility==='hidden' || +cs.opacity===0) return false;
+    const r = el.getBoundingClientRect(); return r.width >= 2 && r.height >= 2 };
+  const all = [...document.querySelectorAll(V)].filter(e => !e.closest('header.top,nav.rail,#tip,.toast') && !e.disabled && shown(e));
+  const inView = e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth };
+  const name = e => (e.getAttribute('aria-label') || e.innerText || e.title || '').replace(/\\s+/g,' ').trim().slice(0,32);
+  const seen = all.filter(inView);
+  return { inView: seen.length, total: all.length, labels: seen.map(name).filter(Boolean).slice(0, 40) };
+`;
+// The pages W51 added (filled in run()): only they must show a verb in view (a public page may be all links).
+const W51 = new Set();
+const MOMENT = { desk: 'lid at the desk, 1440', phone: 'lid on the phone, 390' };
+
 // What is visible about an element, its pseudo elements and its first children.
 const SNAP = `
   const el = document.querySelector('[data-s45i="'+I+'"]'); if (!el) return '';
@@ -158,7 +214,7 @@ async function measure(p, name, retry = false) {
 }
 
 // Click each remaining button once, mutating requests blocked, and see whether the shared menu opens.
-async function probe(p, name, path, rows, ready) {
+async function probe(p, name, path, rows, ready, enter) {
   const cands = rows.filter(r => r.i !== undefined && !r.menu && !r.allowed && r.tag !== 'a' && !new RegExp(DESTRUCTIVE, 'i').test(r.label + ' ' + r.path));
   for (const r of cands) {
     const res = await p.ev(`const el=document.querySelector('[data-s45i="${r.i}"]');if(!el||!el.isConnected)return 'gone';
@@ -172,16 +228,18 @@ async function probe(p, name, path, rows, ready) {
       return out`).catch(() => 'error');
     r.opens = res;
     if (res === 'screen' || res === 'error' || res === 'sheet') {
-      await p.go(path); await p.until(ready, 9000); await sleep(200);
+      await open(p, path, ready, enter); await sleep(200);
       const again = await p.ev(COLLECT); // the same page, tagged again in the same order
       if (again.length !== rows.length) break;
     }
   }
 }
 
+// A known finding matches on the page, the end of the element's path and every missing check it names.
+const knownFor = (name, path, miss) => KNOWN.find(k => k[0] === name && path.endsWith(k[1]) && k[2].split(',').every(m => miss.includes(m)));
 function report(name, rows) {
   const skip = (r, c) => r.allowed && (r.allowSkip === 'all' || r.allowSkip.split(',').includes(c));
-  const bad = [];
+  let bad = [];
   for (const r of rows) {
     if (r.allowSkip === 'all') continue;
     const miss = [];
@@ -192,44 +250,55 @@ function report(name, rows) {
     if (!skip(r, 'marker') && (r.menu || r.opens === 'menu') && !r.marker) miss.push('marker');
     if (miss.length) bad.push({ ...r, miss });
   }
+  const known = [];
   for (const r of bad) {
     const line = `${name}: ${r.path} “${r.label}” ${r.w}×${r.h} lacks ${r.miss.join(', ')}${r.opens ? ` (opens a ${r.opens})` : ''}`;
-    if (REPORT) console.log('info ' + line); else check(false, line);
+    const k = knownFor(name, r.path, r.miss);
+    if (k) { known.push(r); console.log(`known ${k[3]}: ${line}`) }
+    else if (REPORT) console.log('info ' + line); else check(false, line);
   }
+  for (const k of KNOWN.filter(k => k[0] === name && k[1] !== '(verbs)' && !bad.some(r => knownFor(name, r.path, r.miss) === k))) console.log(`info: known finding gone, drop it from KNOWN: ${k[0]} ${k[1]} (${k[3]})`);
+  bad = bad.filter(r => !known.includes(r));
   check(rows.length > 2 && (REPORT || bad.length === 0), `${name}: everything tappable looks tappable (${rows.length} measured, ${rows.filter(r => r.allowed).length} allowed, ${bad.length} without an affordance)`);
   return bad;
 }
 
-async function shots(p, name, path, ready) {
+async function shots(p, name, path, ready, enter) {
   if (!SHOTS) return;
   const dir = join(SHOTS, 'affordance'); mkdirSync(dir, { recursive: true });
   const file = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
   for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
     await p.size(w, h);
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
-    await p.go(path); await p.until(ready, 9000); await sleep(400);
+    await open(p, path, ready, enter); await sleep(400);
     await p.shot(join(dir, `${file}-${w}-${theme}.png`));
   }
   await p.size(1440, 900);
   await p.send('Emulation.setEmulatedMedia', { features: DESK });
-  await p.go(path); await p.until(ready, 9000);
+  await open(p, path, ready, enter);
 }
 // A phone shows menu openers a desk hides (Overleg's +): at 390 with touch, every control that
 // declares a menu (aria-haspopup) carries a marker. Next to Samen at ≤ 600 px the top bar has no room
 // for one, as the band chip's chevron (app.html): those four are the exception.
 const PHONE_ALLOW = 'body>.top :is(#bandBtn,#samen,#here,#whoBtn)';
-async function phoneMarkers(p, name, path, ready) {
+async function phoneMarkers(p, name, path, ready, enter) {
   await p.size(390, 844);
   await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] });
-  await p.go(path); await p.until(ready, 9000); await sleep(300);
+  await open(p, path, ready, enter); await sleep(300);
+  const verbs = await p.ev(VERBS);
   const rows = (await p.ev(COLLECT)).filter(r => r.i !== undefined && r.menu && r.tag !== 'summary');
   const top = await p.ev(`return document.getElementById('samen')?.offsetWidth ? [...document.querySelectorAll(${JSON.stringify(PHONE_ALLOW)})].map(e=>e.dataset.s45i) : []`);
   const bad = rows.filter(r => !r.marker && !(r.allowSkip || '').split(',').includes('marker') && !top.includes(String(r.i)));
-  for (const r of bad) check(false, `${name} at 390: ${r.path} “${r.label}” opens a menu without a marker`);
-  check(REPORT || bad.length === 0, `${name} at 390: every menu opener carries a marker (${rows.length} openers, ${bad.length} without)`);
+  const known = bad.filter(r => knownFor(name + ' at 390', r.path, ['marker']));
+  for (const r of bad) {
+    const k = knownFor(name + ' at 390', r.path, ['marker']);
+    if (k) console.log(`known ${k[3]}: ${name} at 390: ${r.path} “${r.label}” opens a menu without a marker`);
+    else check(false, `${name} at 390: ${r.path} “${r.label}” opens a menu without a marker`);
+  }
+  check(REPORT || bad.length === known.length, `${name} at 390: every menu opener carries a marker (${rows.length} openers, ${bad.length} without, ${known.length} known)`);
   await p.size(1440, 900);
   await p.send('Emulation.setEmulatedMedia', { features: DESK });
-  return { openers: rows.length, bad, rows: rows.map(r => ({ path: r.path, label: r.label, marker: r.marker })) };
+  return { openers: rows.length, bad, verbs, rows: rows.map(r => ({ path: r.path, label: r.label, marker: r.marker })) };
 }
 
 // For the visual review: one control per page shown under a forced :hover, light and dark at 1440.
@@ -263,27 +332,59 @@ listeners.add(m => {
   else p.send('Fetch.continueRequest', { requestId }).catch(() => {});
 });
 
+// Open a page and wait until it is ready; `enter` ({ click, ready }) then puts it in the state the walk
+// measures (the editor, Podium). This is set-up, not a journey: the click goes to the element directly.
+async function open(p, path, ready, enter) {
+  await p.go(path);
+  if (!await p.until(ready, 9000)) return false;
+  if (!enter) return true;
+  // The probe on an earlier page clicks every button, #pEdit included, and the song page keeps its panes
+  // (saveView): the editor can already be open here, and a click would close it again. Enter only when out.
+  if (await p.ev(enter.ready).catch(() => false)) return true;
+  await p.ev(`window.__affErr=[];addEventListener('error',e=>__affErr.push(String(e.message)));addEventListener('unhandledrejection',e=>__affErr.push(String(e.reason?.stack||e.reason)))`);
+  await p.ev(`document.querySelector(${JSON.stringify(enter.click)})?.click()`);
+  return p.until(enter.ready, 9000);
+}
+
 async function walk(p, pages, all) {
   blockers.set(p.sessionId, p); p.block = false;
   await p.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/*', requestStage: 'Request' }] });
   await p.send('DOM.enable'); await p.send('CSS.enable');
   await p.size(1440, 900);
   await p.send('Emulation.setEmulatedMedia', { features: DESK });
-  for (const [name, path, ready, then] of pages) {
-    await p.go(path);
-    const ok = await p.until(ready, 9000);
-    check(ok, `${name}: the page opens at 1440`, await p.ev(`return location.pathname`));
-    if (!ok) { all[name] = { path, open: false, rows: [], bad: [] }; continue }
+  for (const [name, path, ready, enter] of pages) {
+    const ok = await open(p, path, ready, enter);
+    check(ok, `${name}: the page opens at 1440`, await p.ev(`return [location.pathname+location.search, document.getElementById('vSongs')?.dataset.edit, document.getElementById('pEdit')?.getAttribute('aria-pressed'), ...(window.__affErr||[])].join(' | ')`));
+    if (!ok) {
+      all[name] = { path, open: false, rows: [], bad: [] };
+      if (SHOTS) await p.shot(`${SHOTS}/affordance-notopen-${name.replace(/\W+/g, '-')}-1440.png`).catch(() => {});
+      if (enter) { // why the state did not come: the page's flags, then whether a second click gets there
+        const st = `const v=document.getElementById('vSongs');return JSON.stringify({ds:{...(v?.dataset||{})},body:document.body.className,samen:document.getElementById('samen')?.dataset.mode,focus:document.activeElement?.id||document.activeElement?.tagName,dlg:!!document.querySelector('dialog[open]')})`;
+        const before = await p.ev(st).catch(e => e.message);
+        await p.ev(`document.querySelector(${JSON.stringify(enter.click)})?.click()`);
+        check(await p.until(enter.ready, 4000), `${name}: a second click enters it (diagnostic)`, { before, after: await p.ev(st).catch(e => e.message) });
+      }
+      continue;
+    }
     try {
-      await shots(p, name, path, ready); // before the probe, which may leave the page in another state
-      if (then) await then();
+      await shots(p, name, path, ready, enter); // before the probe, which may leave the page in another state
       await p.ev(`if(!document.getElementById('s45still')){const s=document.createElement('style');s.id='s45still';s.textContent='*,*::before,*::after{transition:none!important;animation:none!important}';document.head.append(s)}`);
       await sleep(300);
       const rows = await measure(p, name);
+      const desk = await p.ev(VERBS);
       await hoverShots(p, name);
-      if (!then) { const n = errors.length; p.block = true; try { await probe(p, name, path, rows, ready) } finally { p.block = false; errors.length = n } } // a blocked request may log an error: not the page's
+      { const n = errors.length; p.block = true; try { await probe(p, name, path, rows, ready, enter) } finally { p.block = false; errors.length = n } } // a blocked request may log an error: not the page's
       all[name] = { path, rows, bad: report(name, rows) };
-      if (!then) all[name].phone = await phoneMarkers(p, name, path, ready);
+      all[name].phone = await phoneMarkers(p, name, path, ready, enter);
+      const phone = all[name].phone.verbs;
+      all[name].verbs = { desk, phone };
+      console.log(`verbs ${name}: ${MOMENT.desk} ${desk.inView} in view of ${desk.total}; ${MOMENT.phone} ${phone.inView} in view of ${phone.total}`);
+      if (W51.has(name) && !READ.has(name)) {
+        const none = !(desk.inView > 0 && phone.inView > 0), k = knownFor(name, '(verbs)', ['verbs']);
+        if (none && k) console.log(`known ${k[3]}: ${name}: no verb in view at the desk or on the phone`);
+        else if (!none && k) console.log(`info: known finding gone, drop it from KNOWN: ${name} (verbs) (${k[3]})`);
+        else check(!none, `${name}: a verb in view at the desk and on the phone`, JSON.stringify({ desk: desk.labels.slice(0, 8), phone: phone.labels.slice(0, 8) }));
+      }
     } catch (e) {
       check(false, `${name}: the walk broke: ${e.message.slice(0, 200)}`);
       all[name] = { path, error: e.message, rows: [], bad: [] };
@@ -294,7 +395,7 @@ async function walk(p, pages, all) {
 async function run() {
   const p = await page(base);
   await p.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
-  const { song, set } = await seedDemo(p, base, invite, bin, db);
+  const { song, set, jam, later, night, channel } = await seedDemo(p, base, invite, bin, db);
   const take = (await p.ev(`return (await (await fetch('/api/recordings')).json())`)).find(r => r.take)?.id;
   const active = `return (document.querySelector('.view.active')?.innerText.trim().length ?? 0)>20`;
   const pages = [
@@ -315,7 +416,23 @@ async function run() {
     ['Ik', '/ik', `return !!document.querySelector('#vIk button, #vIk a')`],
     ['Ik → Instellingen', '/ik/instellingen', `return !!document.querySelector('.view.active .srbtn')`],
     ['Hulp', '/hulp', active],
+    // W51: the pages the walk skipped (A1 crosscut §6). Each must show a verb in view at both moments.
+    ['Afspraak (optreden)', `/afspraak/${jam}`, `return document.getElementById('vAfspraak')?.classList.contains('active')&&!!document.querySelector('#vAfspraak [data-b=draaiboek] [data-g=print]')`],
+    ['Afspraak (repetitie)', `/afspraak/${later}`, `return document.getElementById('vAfspraak')?.classList.contains('active')&&!!document.querySelector('#vAfspraak [data-b=kom] button')`],
+    ['Avond (Erna)', `/opnames/sessie/${night}`, `return document.getElementById('vAfspraak')?.classList.contains('active')&&!!document.querySelector('#vAfspraak [data-b=takes] button, #vAfspraak [data-b=takes] a')`],
+    ['Avond (opnames)', `/opnames/sessie/${night}?deel=opnames`, `return document.getElementById('vRec')?.classList.contains('active')&&!!document.querySelector('#vRec button')`],
+    ['Overleg → gesprek', `/overleg/${channel}`, `return !!document.querySelector('#vTalk .cvf textarea')`],
+    ['Prikbord', '/scene/prikbord', `return !!document.querySelector('#pkList a.pkcard')`],
+    ['Bewerken', `/liedjes/${song}`, `return !!document.getElementById('sTitle')?.textContent.trim()&&!!document.querySelector('#pages *')`,
+      { click: '#pEdit', ready: `return document.getElementById('vSongs').dataset.edit==='1'&&document.getElementById('pEdit').getAttribute('aria-pressed')==='true'` }],
+    ['Podium', `/liedjes/${song}`, `return !!document.getElementById('sTitle')?.textContent.trim()&&!!document.querySelector('#pages *')`,
+      { click: '#sStage', ready: `return !document.getElementById('stage').hidden&&!!document.querySelector('#stage .ak-c')` }],
+    ...['leden', 'instellingen', 'geld', 'spullen', 'statistiek', 'podiumplan', 'leerlijst', 'afspraken', 'kroniek', 'bandpagina', 'podium']
+      .map(sub => [`Band → ${sub}`, `/band/${sub}`, `return document.getElementById('vBand')?.classList.contains('active')&&(document.querySelector('#vBand')?.innerText.trim().length??0)>40&&!document.querySelector('#vBand .loading')`]),
+    ...['profiel', 'agenda', 'account', 'privacy', 'muzikantkaart', 'geld', 'opnames', 'invalwerk', 'aantekeningen', 'uitnodigen']
+      .map(sub => [`Ik → ${sub}`, `/ik/${sub}`, `return document.getElementById('vIk')?.classList.contains('active')&&(document.querySelector('#vIk')?.innerText.trim().length??0)>40`]),
   ];
+  for (const [name] of pages.slice(pages.findIndex(x => x[0] === 'Afspraak (optreden)'))) W51.add(name);
   const all = {};
   await walk(p, pages, all);
   // Beheer as the server's admin (the demo's first account takes the role here, after the walk above,
@@ -324,6 +441,9 @@ async function run() {
   const sanne = /^(\d+)\s/m.exec(cli('list', '-q', 'Sanne').split('\n').slice(1).find(l => l.includes('Sanne')) ?? '')?.[1];
   check(sanne, 'setup: Sanne\'s account id for the admin role', sanne);
   if (sanne) cli('grant', '-account', sanne);
+  // Beheer asks for a fresh sign-in after FreshFor; the walk above can outlast it on a loaded runner.
+  // Sanne signed in for this walk, so her sessions count as fresh again (set-up, not a journey).
+  if (sanne) execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, `UPDATE sessions SET auth_at = unixepoch() WHERE account_id = ${+sanne}`]);
   await walk(p, [['Beheer', '/beheer', `return !!document.querySelector('#admWrap [data-tab]')`]], all);
 
   await p.ev(`await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:true,bio:true,takes:true,gigs:true}})})`).catch(() => {});

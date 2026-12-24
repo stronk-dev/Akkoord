@@ -78,6 +78,9 @@ func (s *Store) CreateSampleRecording(ctx context.Context, m Member, key string,
 		return Recording{}, err
 	}
 	id, _ := res.LastInsertId()
+	if err := syncNights(ctx, s.DB, m.Workspace.ID, m.ID, nightRecordings.name); err != nil {
+		return Recording{}, err
+	}
 	// Seen by the one who added it: nothing "Nieuw" for them.
 	s.MarkRecordingSeen(ctx, m, id)
 	return s.Recording(ctx, m.Workspace.ID, id)

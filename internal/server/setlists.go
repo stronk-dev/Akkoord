@@ -304,6 +304,18 @@ func (s *server) getSetlist(w http.ResponseWriter, r *http.Request) {
 	if g := gigs[sl.ID]; len(g) > 0 {
 		out["events"] = g
 	}
+	// The Lesbrief chip (S97 P4): only for who may make lesbrieven, and only
+	// once a link of this set still works.
+	if m := member(r); memberMay(m, ruleLesbrief) {
+		n, until, err := s.st.LessonBriefsLive(r.Context(), m.Workspace.ID, sl.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if n > 0 {
+			out["lesbrief"] = map[string]int64{"n": int64(n), "until": until}
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

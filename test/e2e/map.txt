@@ -548,12 +548,21 @@ internal/store/brief.go         brief
 internal/server/briefperson.go  brief reach buiten setlists
 internal/db/migrations/0204_brief_person.sql brief reach
 test/e2e/briefbuiten.mjs        brief
-web/src/app/lesbrief.ts         lesbrief
+web/src/app/lesbrief.ts         lesbrief lesinbox
 web/src/song/lessongrips.ts     lesbrief
 web/src/song/lessongrips.test.ts NONE
 web/src/app/setlists.ts         lesbrief
-internal/server/lesbrief.go     lesbrief
-internal/store/lesbrief.go      lesbrief publicrelease
+internal/server/lesbrief.go     lesbrief lesinbox
+internal/store/lesbrief.go      lesbrief publicrelease lesinbox
+internal/server/lessoninbox.go  lesinbox lesbrief
+internal/store/lessoninbox.go   lesinbox
+# W58: the teacher's side of pupil takes (S98 P5): the take page head, the comment bar's label, the bell, the admin count.
+web/src/app/recordings.ts       lesinbox
+web/src/app/reccomments.ts      lesinbox
+web/src/app/talkview.ts         lesinbox
+web/src/app/destinations.ts     lesinbox
+internal/server/push.go         lesinbox
+internal/server/datarights.go   lesinbox admin
 internal/scat/chart.go          lesbrief
 internal/scat/chart_test.go     NONE
 web/src/app/settimes.ts         gig afspraak printfor
@@ -1309,6 +1318,8 @@ internal/server/nightlink.go             sessies sessionpage
 internal/server/nightindex.go            sessies sessionpage
 internal/store/nightlink.go              sessies sessionpage
 internal/store/nightindex.go             sessies sessionpage
+internal/store/nightsync.go              sessies sessionpage nightpage recordings photos publicphotos played
+internal/store/nightedit.go              sessies sessionpage recordings
 
 # Object pages on a phone (U90): the compact header, the session and the take
 web/src/app/objectpage.ts                objectpage sessionpage nightpage reach offline followset
@@ -2762,3 +2773,58 @@ web/src/app/scat.ts              signedout
 internal/server/scat.go          signedout
 internal/server/kijklink.go      kijklink
 internal/server/releasepreview.go publicrelease
+
+# Admin calls arrive and get answered (S86).
+test/e2e/admincalls.mjs SELF
+internal/server/opsnotices.go admincalls admin
+internal/store/admincalls.go admincalls admin
+internal/server/admincalls_test.go NONE
+internal/server/datarights.go admincalls
+internal/store/datarights.go admincalls
+internal/store/shutdown.go admincalls shutdown
+internal/server/update.go admincalls updates
+internal/store/update.go admincalls updates
+internal/server/start.go admincalls
+internal/server/jobrunner.go admincalls jobs
+internal/server/push.go admincalls notify
+internal/store/social.go admincalls notify
+web/src/app/beheer.ts admincalls
+web/src/app/hulp.ts admincalls
+web/src/app/talkview.ts admincalls
+web/src/app/destinations.ts admincalls
+web/src/app/adminupdate.ts admincalls
+internal/db/migrations/*_problem_reply.sql admincalls datarights
+
+# ---- a band switch: drafts kept per band, resume on return (W54, design S99) ----
+test/e2e/bandswitch.mjs         SELF
+web/src/app/reccomments.ts      bandswitch
+web/src/app/recplayer.ts        bandswitch
+web/src/app/follow.ts           bandswitch
+web/src/app/account.ts          bandswitch
+web/src/app/bands.ts            bandswitch
+web/src/app/kanaal.ts           bandswitch
+web/src/app/drafts.ts           bandswitch recordings overleg kanaal prikbord pleinen release live
+web/src/app/draftspure.ts       bandswitch
+web/src/app/resume.ts           bandswitch recordings
+web/src/app/resumepure.ts       bandswitch
+web/src/app/prikbord.ts         bandswitch
+web/src/app/pleinen.ts          bandswitch
+
+test/e2e/opmerking.mjs          SELF
+web/src/app/remarkmarks.ts      opmerking songs pen kant editview reach
+web/src/app/remarkpop.ts        opmerking songs kant reach
+web/src/song/remarkanchor.ts    opmerking
+web/src/app/songs.ts            opmerking
+web/src/app/recordings.ts       opmerking
+
+# One audio transport (S94): the helper every caller script imports.
+test/e2e/onetransport.mjs        lesbrief muzikantpagina profile recordings overleg
+# One night, one identity (S96 B3/B4): the loose evening page, linking and Loshalen, Gearchiveerd.
+web/src/app/afspraaklos.ts       nightlos afspraak sessionpage kladblok reach
+internal/server/nights.go        nightlos sessies sessionpage
+internal/store/nightpage.go      nightlos sessies sessionpage
+web/src/app/sessies.ts           nightlos sessies
+web/src/app/afspraak.ts          nightlos
+web/src/app/main.ts              nightlos sessionpage gone kladblok
+internal/store/nightindex.go     nightlos recordings
+internal/store/planner.go        nightlos sessies

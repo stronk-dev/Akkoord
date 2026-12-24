@@ -76,6 +76,16 @@ export function withSoleLid(members: { id: number; tier?: string }[], answerOf: 
   const one = soleLid(members);
   return one ? id => answerOf(id) ?? (id === one ? 'kan' : undefined) : answerOf;
 }
+/** The date asks this member (store askedRule, G26 Q4): a lid always; an
+ *  invaller only when the server lists them among the date's asked (its
+ *  line-up, up to their end date, a leerlijst for it, ...). A coach is never
+ *  a planner member, so never asked. Anyone may still answer themselves. */
+export function asksMember(m: { id: number; tier?: string } | undefined, asked: Iterable<number> = []): boolean {
+  if (!m) return false;
+  if (m.tier !== 'invaller') return true;
+  for (const id of asked) if (id === m.id) return true;
+  return false;
+}
 /** The count rule a band decides by, from its active lids (E95): one lid
  *  decides alone, two need both, more need a majority. The words follow it. */
 export type LidRule = 'alone' | 'both' | 'majority';

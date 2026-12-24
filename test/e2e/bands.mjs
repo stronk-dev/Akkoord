@@ -19,6 +19,19 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const path = p => p.ev(`return location.pathname`);
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' });
 
+// S90 review shots: 390 and 1440, light and dark, only with E2E_SHOTS.
+const s90shots = async (P, name, sel) => {
+  if (!process.env.E2E_SHOTS) return;
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await P.size(w, w === 390 ? 844 : 1000);
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await P.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
+    await new Promise(r => setTimeout(r, 400));
+    await P.shot(`${process.env.E2E_SHOTS}/s90-${name}-${w}-${theme}.png`);
+  }
+  await P.send('Emulation.setEmulatedMedia', { features: [] });
+  await P.send('Emulation.clearDeviceMetricsOverride');
+};
 try {
   // ---------- join a second band while signed in ----------
   const A = await page();
@@ -206,12 +219,33 @@ try {
   await call(A, 'POST', `/api/b/wolven/convs/${sAlg}/messages`, { card: { kind: 'song', id: s1.id } });
   await A.go(`/b/wolven/overleg/ruimte/${sp.id}`);
   await A.until(`return !!document.querySelector('[data-a=copyable]')`);
+  // Not marked eigen werk (G26 Q1): the tick says the copy carries chords and scat, no lyrics.
+  check(await A.ev(`const l=document.querySelector('[data-a=copyable]').closest('label');return l.dataset.copyLyrics==='no'&&l.textContent.includes('akkoorden en scat, zonder tekst')`), 'space: the tick says a cover goes without lyrics',
+    await A.ev(`return document.querySelector('[data-a=copyable]').closest('label').textContent`));
+  await s90shots(A, 'space-tick', '#tItems');
+  // W57: the space's copy tick is a whole checkbox (no squeezed dot) on a 44 px row at 390, in both themes.
+  {
+    const was = await A.ev(`return [innerWidth, innerHeight]`);
+    await A.size(390, 844); await sleep(250);
+    for (const theme of ['light', 'dark']) {
+      await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await sleep(100);
+      const b = await A.ev(`const i=document.querySelector('[data-a=copyable]'),r=i.getBoundingClientRect(),l=i.closest('label').getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height),row:Math.round(l.height)}`);
+      check(b.w >= 13 && b.h >= 13 && Math.abs(b.w - b.h) <= 2 && b.row >= 44, 'space: the copy tick is a whole checkbox on a 44 px row at 390 (' + theme + ')', b);
+      if (process.env.E2E_SHOTS) { await A.ev(`document.querySelector('[data-a=copyable]').scrollIntoView({block:'center'})`); await A.shot(`${process.env.E2E_SHOTS}/w57-space-tick-390-${theme}.png`) }
+    }
+    await A.ev(`delete document.documentElement.dataset.theme`);
+    await A.size(was[0], was[1]); await sleep(200);
+  }
   await A.click('[data-a=copyable]');
   check(await A.until(`const r=await (await fetch('/api/spaces/${sp.id}')).json();return r.items.some(i=>i.copyable)`), 'space: the sharing band allows a copy');
   await A.go(`/b/koperkapel/overleg/ruimte/${sp.id}`);
   check(await A.until(`return !!document.querySelector('[data-a=takecopy]')`), 'space: the other band sees "Kopie nemen"');
+  check(await A.ev(`return document.querySelector('[data-a=takecopy] + [data-copy-lyrics=no]')?.textContent.includes('akkoorden en scat')`), 'space: Kopie nemen says it brings chords and scat');
+  await s90shots(A, 'space-takecopy', '#tItems');
   await A.click('[data-a=takecopy]');
   check(await A.until(`const l=await (await fetch('/api/songs')).json();return l.filter(s=>s.title==='Huilen naar de maan').length===3`), 'space: the copy lands in Koperkapel');
+  const spaceCopy = await A.ev(`const l=await (await fetch('/api/songs')).json();const ids=l.filter(s=>s.title==='Huilen naar de maan').map(s=>s.id).sort((a,b)=>b-a);return (await (await fetch('/api/songs/'+ids[0])).json()).body`);
+  check(!spaceCopy.includes('het bos is stil') && spaceCopy.includes('Am'), 'space: a song not marked eigen werk is copied as chords and scat, never its words', spaceCopy);
 
   // ---------- two bands in two tabs ----------
   const A2 = await page({ with: A });

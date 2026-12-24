@@ -23,6 +23,7 @@ import { initOffline, noteNet } from './offline.ts';
 import { initLive } from './live.ts';
 import { initInk } from './ink.ts';
 import { initOwnMargin } from './ownmargin.ts';
+import { initRemarkMarks } from './remarkmarks.ts';
 import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { initSets, showSets } from './setlists.ts';
@@ -63,7 +64,9 @@ import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initBroadcasts, broadcastRoute } from './broadcastviewer.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
+import { showLooseNight, loosePath } from './afspraaklos.ts';
 import { initKladblok } from './kladblok.ts';
+import { initResume } from './resume.ts';
 import { initSessies, makeAppointment } from './sessies.ts';
 import { initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
 import { afspraakPath } from './afspraakpure.ts';
@@ -110,7 +113,7 @@ async function route(following?:()=>boolean) {
   if(concert){const to='/kijken/'+(concert[1]?'agenda/'+concert[1]:concert[2]);location.replace(app.me?to:'/?terug='+encodeURIComponent(to));return}
   if(app.me&&loginReturn()){location.replace(loginReturn());return}
   let resolvedEvent: Appointment | undefined, goneKind: GoneKind = 'page';
-  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, week: string | undefined = undefined, sub = '', edit = false, batch = 0, night = '', album = '';
+  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, week: string | undefined = undefined, sub = '', edit = false, batch = 0, night = '', album = '', loose = 0;
   // `/` is the start page for everyone signed in (UX §4ad): it reads as /vandaag.
   if (p === '/' && app.me) { v = 'vandaag'; history.replaceState(history.state, '', '/vandaag' + location.search + location.hash) }
   else if (/^\/vandaag\/?$/.test(p)) v = 'vandaag';
@@ -134,6 +137,8 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if ((m = /^\/live\/(\d+)\/?$/.exec(p))) { v = 'live'; id = +m[1] }
   else if ((m = /^\/afspraak\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; id = +m[1] }
+  // A losse opname's evening (S96 B4): the afspraak page with only its Erna blocks.
+  else if ((m = /^\/afspraak\/los\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; loose = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|bandpagina|videos|instellingen|pot|geld|spullen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
   else if ((m = /^\/ik(?:\/(profiel|instellingen|account|agenda|privacy|muzikantkaart|uitnodigen|wiebetaaldwat|geld|opnames|invalwerk|aantekeningen))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'overzicht' }
@@ -172,9 +177,19 @@ async function route(following?:()=>boolean) {
     const deel = new URLSearchParams(location.search).get('deel') ?? '';
     const to = deel === 'plan' ? afspraakPath(event ?? 0) : ['afronden', 'kosten', 'gespeeld'].includes(deel) ? afspraakPath(event ?? 0, 'erna') + '#afronden' : afspraakPath(event ?? 0, 'erna') + location.hash;
     if (event) { v = 'afspraak'; id = event; history.replaceState(history.state, '', to) }
+    // A losse opname's old address (S96): night_keys names its night; it opens that evening's page, the
+    // afspraak's Erna when it was added to one. The privacy rule is the server's: an address whose
+    // evening the viewer sees nothing of stays where it was.
+    else {
+      const asked = location.href;
+      const r = await api<{ event?: number; home?: number }>('GET', '/api/nights/resolve?key=' + encodeURIComponent(night), undefined, true);
+      if (location.href !== asked || (following && !following())) return;
+      if (r.ok && r.j.event) { v = 'afspraak'; id = r.j.event; history.replaceState(history.state, '', afspraakPath(r.j.event, 'erna') + location.hash) }
+      else if (r.ok && r.j.home) { v = 'afspraak'; loose = r.j.home; history.replaceState(history.state, '', loosePath(r.j.home) + location.hash) }
+    }
   }
   // Aanhang reads a rehearsal or gig in the band's Agenda (the afspraak page is a member's).
-  if (v === 'afspraak' && app.me && tier() === 'aanhang') { history.replaceState(null, '', '/agenda?event=' + id); v = 'agenda'; id = null }
+  if (v === 'afspraak' && app.me && tier() === 'aanhang') { history.replaceState(null, '', loose ? '/opnames' : '/agenda?event=' + id); v = loose ? 'opnames' : 'agenda'; id = null; loose = 0 }
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
   unknownAddress(v === 'gone' ? p : null);
   const tv = v === 'gone' ? v : tierView(v);
@@ -228,7 +243,7 @@ async function route(following?:()=>boolean) {
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
-  if (v === 'afspraak') await showAfspraak(id!, following);
+  if (v === 'afspraak') await (loose ? showLooseNight(loose, following, ev => showAfspraak(ev, following)) : showAfspraak(id!, following));
   if (v === 'grepen') { showGrepen(!!following); document.title = t('rail.grepen') + ' · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
   if (v === 'ik') showIk(sub as IkTab);
@@ -506,6 +521,7 @@ function start() {
   initLive();
   initInk();
   initOwnMargin();
+  initRemarkMarks();
   for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', uiText('copy.resizeList'), l.parentElement!);
   dragWidth($('insp'), '--iw', 400, 300, 760, 'left', uiText('copy.resizePane'));
   fillIcons();
@@ -548,6 +564,7 @@ function start() {
   initKladblok(); // the evening's kladblok (kladblok.ts): after Samen and the stage exist
   // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
   initNowPlaying();
+  initResume(); // W54: Verder luisteren and Verder meespelen in the mini player's place, kept per band
   initSamen(route);
   initBottom();
   on('me', drawWho);

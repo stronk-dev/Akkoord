@@ -623,6 +623,27 @@ function nextPreview() {
     <button class="pri" data-open-set>${msg('setpreview.open')} ${icon('right')}</button>
   </section>`;
 }
+/* The Lesbrief chip (S97 P4): the teacher resends or checks the lesson link the evening before. Once a
+   link of this set still works the chip sits beside Podium and Luisteren; a set without one keeps
+   Lesbrief under ⋯ only. Read from the set's own GET (only for who may make lesbrieven). */
+const briefs = new Map<number, { n: number; until: number } | null>();
+function briefChip(c: SetDoc): string {
+  if (!app.me || !may('lesbrief') || !c.id) return '';
+  if (!briefs.has(c.id)) { void loadBrief(c.id); return '' }
+  const b = briefs.get(c.id);
+  if (!b) return '';
+  const until = new Date(b.until * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+  return `<button class="sm" data-a="lesbrief" data-brief-chip data-tip="${esc(msg('setlist.lessonHint'))}">${icon('link')} ${esc(msg('setlist.lessonUntil', { date: until }))}</button>`;
+}
+async function loadBrief(id: number) {
+  briefs.set(id, null);
+  const r = await api<{ lesbrief?: { n: number; until: number } }>('GET', `/api/setlists/${id}`, undefined, true);
+  if (!r.ok) { briefs.delete(id); return }
+  briefs.set(id, r.j.lesbrief ?? null);
+  const slot = document.getElementById('lBrief');
+  if (slot && cur?.id === id) slot.innerHTML = briefChip(cur);
+}
+
 function drawMain() {
   const m = $('lMain');
   if (!cur) {
@@ -653,6 +674,7 @@ function drawMain() {
         <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? msg('setlist.less') : msg('rail.more')} ${icon('down')}</button>
         <button class="pri lklaar" data-a="arrangedone" data-tip="${esc(msg('setlist.doneHint'))}">${icon('check')} ${msg('setlist.done')}</button>
         </div>
+        <span id="lBrief" class="lbrief">${briefChip(c)}</span>
       </div>
       <div id="lOptions" ${optionsOpen ? '' : 'hidden'}>
         ${app.me && full() && c.id ? shareButton('data-a="delen"', '') : ''}
@@ -1254,7 +1276,7 @@ function bind() {
         listenMenu(b, ways, o => { if (current()) startListen(c, entries, r, o.order) });
         break;
       }
-      case 'lesbrief': void openLesbrief(c); break;
+      case 'lesbrief': briefs.delete(c.id); void openLesbrief(c); break;
       case 'linkgig': void linkGig(c); break;
       case 'delen': if (c.id) {
         // Naar de groepsapp (E11): the set's name, date, place and size, and a link to it.
@@ -1344,6 +1366,11 @@ export async function showSets(id: number | null, following?:()=>boolean) {
     await loadDocs(itemDocs(cur.items)); drawList(); drawMain();
   }
   if (id && location.hash.startsWith('#set-')) focusPosition(id, location.hash.slice(5));
+  // The bell's full lesbrief inbox (S98 P5): the setlist with its Lesbrief panel open.
+  if (id && cur?.id === id && new URLSearchParams(location.search).get('lesbrief')==='1') {
+    history.replaceState(null,'','/setlijsten/'+id);
+    void openLesbrief(cur);
+  }
   if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/setlijsten/'+id);
     if (!optionsOpen) document.querySelector<HTMLElement>('#lMain [data-a=options]')?.click();

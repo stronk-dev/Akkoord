@@ -138,7 +138,7 @@ export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
     ${reopened(c) ? `<p class="afreopen" data-reopened>${icon('check')} ${uiText('uiAgenda.wasRondDeOptredensBlijven')} ${c.waiting === 1 ? 'de gewijzigde regel vraagt' : 'de gewijzigde regels vragen'} ${uiText('uiAgenda.eenNieuweBevestiging')}</p>` : ''}
     ${lines}
     <div class="affoot">
-      <span>${c.own_only ? `${uiText('uiAgenda.jullieGage')} <b id="afOwnFee">${euro(c.total)}</b>` : `${uiText('uiAgenda.totaal')} <b>${euro(c.total)}</b>`} · Hele avond ${esc(c.start)}–${esc(c.end)}${c.place ? ' · ' + esc(c.place) : ''}</span>
+      <span>${c.own_only ? `${uiText('uiAgenda.jullieGage')} <b id="afOwnFee">${euro(c.total)}</b>` : `${uiText('uiAgenda.totaal')} <b>${euro(c.total)}</b>`} · ${uiText('uiAgenda.heleAvond')} ${esc(c.start)}–${esc(c.end)}${c.place ? ' · ' + esc(c.place) : ''}</span>
       ${c.wishes ? `<span>${uiText('uiAgenda.wensenVanDeOrganisator')} ${esc(c.wishes)}</span>` : ''}
       ${c.own_only ? `<span class="small" id="afOwnOnly">${uiText(mediated ? 'uiAgenda.jeZietAlleenJullieEigen' : 'uiAgenda.jeZietAlleenJullieEigenOrg')}</span>` : ''}
       <span>${uiText('uiAgenda.bumaSena')} ${esc(BUMA[c.buma] ?? c.buma)}</span>

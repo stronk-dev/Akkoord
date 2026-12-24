@@ -154,9 +154,10 @@ type startLearnItem struct {
 	Reference int64  `json:"reference,omitempty"`
 }
 type startBand struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-	Tier string `json:"tier"`
+	Slug  string `json:"slug"`
+	Name  string `json:"name"`
+	Tier  string `json:"tier"`
+	Coach bool   `json:"coach,omitempty"` // the coach label on the invaller tier: the head says Coach, not Invaller
 }
 type startMissed struct {
 	Slug  string `json:"slug"`
@@ -218,6 +219,7 @@ type startOut struct {
 	Loops []*startLoop `json:"-"`
 
 	missedHere int              // Gemist in the tab's band
+	waiting    *startWaiting    // Wie antwoordt nog: the next gig the viewer may manage (S97 P1)
 	agenda     []store.MyEvent  // the account's coming dates (the coach rows' next date)
 	proposals  []loopProposal   // the band's open proposals (startBand → startLoop)
 	chatRows   []startTodo      // direct and channel links, separate from tasks and their count
@@ -319,7 +321,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			oudLid = true
 		}
 		if b.Tier != store.TierOudLid {
-			out.Bands = append(out.Bands, startBand{b.Slug, b.Name, b.Tier})
+			out.Bands = append(out.Bands, startBand{b.Slug, b.Name, b.Tier, b.Coach})
 		}
 	}
 	switch {
@@ -486,6 +488,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	out.waiting = s.startWaitingFor(r, out.agenda, now)
 	coachRows(&out, now)
 	// Sub-requests remember their band as this device's: put the tab's back.
 	if tab != "" {
@@ -501,6 +504,9 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	default:
 		if len(full) == 1 && full[0].Tier == store.TierInvaller && len(fans) == 0 {
 			out.Context = "Invaller in " + full[0].Name
+			if full[0].Coach { // a coach is an invaller with the coach label (tierLabel): never called an invaller
+				out.Context = "Coach bij " + full[0].Name
+			}
 			if until, after := s.invallerUntil(r, full[0].Slug, full[0].Member); until != "" {
 				out.Context += " t/m " + dayNL(until, now) + ", daarna " + after
 			}
@@ -618,8 +624,9 @@ func (s *server) startLive(r *http.Request, acct int64, bands []store.MyBand, ou
 
 // adminWait: one kind of thing that waits for an admin, and how many.
 type adminWait struct {
-	Key string
-	N   int
+	Key  string
+	N    int
+	Item int64 // the one waiting item, when N is 1 and the queue can open it (store.AdminFirst)
 }
 
 // adminWords: the Dutch line's words per kind (the client has its own per language).
@@ -632,16 +639,40 @@ var adminWords = map[string][2]string{"requests": {"bandaanvraag", "bandaanvrage
 func adminRole(waits []adminWait) startRole {
 	var parts []string
 	counts := map[string]int{}
+	var only adminWait
 	for _, w := range waits {
 		if w.N > 0 {
 			parts = append(parts, plural(w.N, adminWords[w.Key][0], adminWords[w.Key][1]))
 			counts[w.Key] = w.N
+			only = w
 		}
 	}
 	if len(parts) == 0 {
 		return startRole{Role: "admin", Text: "Niets wacht op je · naar Beheer", Href: "/beheer", Calm: true}
 	}
-	return startRole{Role: "admin", Text: "Beheer · " + strings.Join(parts, " · "), Href: "/beheer", Counts: counts}
+	// One kind waiting: the line opens that queue, or with one item that
+	// item itself (S86). Several kinds: Overzicht, which lists each.
+	href := "/beheer"
+	if len(parts) == 1 {
+		href = adminWaitPath(only)
+	}
+	return startRole{Role: "admin", Text: "Beheer · " + strings.Join(parts, " · "), Href: href, Counts: counts}
+}
+
+// adminWaitPath: where Vandaag's Beheer line goes for one kind of wait, the
+// same place as that kind's notice (opsnotices.go).
+func adminWaitPath(w adminWait) string {
+	switch w.Key {
+	case "requests", "musicians":
+		return "/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs"
+	case "reports", "problems", "plans", "held":
+		label := ""
+		if w.Item > 0 {
+			label = strconv.FormatInt(w.Item, 10)
+		}
+		return opsItemPath(w.Key, label, w.N)
+	}
+	return "/beheer"
 }
 
 // startRoles: one line each for an admin (always, quiet when nothing waits) and a bemiddelaar (only when something needs attention).
@@ -650,12 +681,13 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 	me := member(r)
 	if s.st.IsAdmin(ctx, me.Account) {
 		var a struct {
-			Requests  int `json:"open_requests"`
-			Musicians int `json:"open_musicians"`
-			Reports   int `json:"open_reports"`
-			Held      int `json:"held_invites"`
-			Problems  int `json:"open_problems"`
-			Plans     int `json:"open_plan_requests"`
+			Requests  int              `json:"open_requests"`
+			Musicians int              `json:"open_musicians"`
+			Reports   int              `json:"open_reports"`
+			Held      int              `json:"held_invites"`
+			Problems  int              `json:"open_problems"`
+			Plans     int              `json:"open_plan_requests"`
+			First     map[string]int64 `json:"first"`
 			Attention struct {
 				Failed   int               `json:"failed_jobs"`
 				Machines []json.RawMessage `json:"offline_machines"`
@@ -669,8 +701,8 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			if a.Attention.Backup || a.Attention.NoBackup {
 				server++
 			}
-			out.Roles = append(out.Roles, adminRole([]adminWait{{"requests", a.Requests - a.Musicians}, {"musicians", a.Musicians},
-				{"plans", a.Plans}, {"held", a.Held}, {"reports", a.Reports}, {"problems", a.Problems}, {"server", server}}))
+			out.Roles = append(out.Roles, adminRole([]adminWait{{"requests", a.Requests - a.Musicians, 0}, {"musicians", a.Musicians, 0},
+				{"plans", a.Plans, a.First["plans"]}, {"held", a.Held, 0}, {"reports", a.Reports, a.First["reports"]}, {"problems", a.Problems, a.First["problems"]}, {"server", server, 0}}))
 			// A stale backup, a full disk or an offline machine is urgent (Nu).
 			out.attention = a.Attention.Backup || len(a.Attention.Disks) > 0 || len(a.Attention.Machines) > 0
 		}
@@ -1136,18 +1168,32 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		}
 	}
 	// Bemiddeling asks: answered in place (a lid may answer; an invaller reads).
+	// A coach is never asked (askedRule, S93) and gets no mediation notice
+	// (S85: lids only), so the band's asks are nothing for them to do.
 	var med struct {
 		Asks []json.RawMessage `json:"asks"`
 		May  bool              `json:"may"`
 	}
-	if s.sub(r, b.Slug, "/api/band/bemiddeling", &med) == http.StatusOK {
+	if !b.Coach && s.sub(r, b.Slug, "/api/band/bemiddeling", &med) == http.StatusOK {
 		for _, raw := range med.Asks {
 			var a struct {
-				State string `json:"state"`
-				Again bool   `json:"again"`
+				State   string `json:"state"`
+				Again   bool   `json:"again"`
+				Confirm bool   `json:"confirm"`
+				Event   int64  `json:"event"`
+				Day     string `json:"day"`
 			}
-			if json.Unmarshal(raw, &a) == nil && (a.State == "open" || a.Again) {
+			if json.Unmarshal(raw, &a) != nil {
+				continue
+			}
+			if a.State == "open" || a.Again {
 				add(startTodo{Kind: "ask", Decide: med.May, Icon: "calendar", Title: "Bemiddeling: een avond", Href: "/vandaag", Ask: &startAsk{raw, med.May}})
+			}
+			// Chosen: the band's own line on the card waits for a lid
+			// (A1 1D), confirmed on the gig's page where the card is.
+			if a.Confirm && med.May {
+				add(startTodo{Kind: "regel", Decide: true, Icon: "check", Details: &startDetails{Day: a.Day}, Title: "Bevestig jullie regel",
+					Hint: "Bemiddeling · " + dayNL(a.Day, now), Href: fmt.Sprintf("/afspraak/%d", a.Event)})
 			}
 		}
 	}
@@ -1477,6 +1523,52 @@ func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
 		}
 		out.NewTakes.Titles = append(out.NewTakes.Titles, title)
 	}
+}
+
+// startWaiting: Wie antwoordt nog (S97 P1) on Straks: who has not answered
+// for the next gig the viewer may manage, a tap from its Kom je? list.
+type startWaiting struct {
+	Slug  string   `json:"slug"`
+	Event int64    `json:"event"`
+	Day   string   `json:"day"`
+	Start string   `json:"start,omitempty"`
+	N     int      `json:"n"`
+	Names []string `json:"names"`
+}
+
+// startWaitingFor: the first gig of a band where the person plays, in the
+// asking window (store.AskWindow, the one window "Kom je?" asks in), that
+// they may manage (store.MayManageEvent: a lid, or the invaller who planned
+// it) and that still waits for an answer. The band's own route decides both
+// (bandKlaar fills Waiting only for who may manage the date); nil otherwise.
+func (s *server) startWaitingFor(r *http.Request, agenda []store.MyEvent, now time.Time) *startWaiting {
+	from, to, err := store.AskWindow(now.Format("2006-01-02"))
+	if err != nil {
+		return nil
+	}
+	evs := append([]store.MyEvent{}, agenda...)
+	sort.SliceStable(evs, func(i, j int) bool { return evs[i].Day < evs[j].Day })
+	tried := map[string]bool{}
+	for _, e := range evs {
+		if e.Source != "" || e.Kind != "optreden" || e.State == "geschrapt" || !store.Full(e.Tier) || e.Since != "" || e.Day < from || e.Day > to {
+			continue
+		}
+		if e.Tier == store.TierLid && tried[e.Slug] {
+			continue // a lid manages every gig: the band's first one was the answer
+		}
+		tried[e.Slug] = true
+		var k struct {
+			Ready *store.Readiness `json:"ready"`
+		}
+		if s.sub(r, e.Slug, fmt.Sprintf("/api/band/klaar?event=%d", e.ID), &k) != http.StatusOK || k.Ready == nil || k.Ready.Waiting == nil {
+			continue
+		}
+		if len(k.Ready.Waiting) == 0 {
+			return nil
+		}
+		return &startWaiting{Slug: e.Slug, Event: e.ID, Day: e.Day, Start: e.Start, N: len(k.Ready.Waiting), Names: k.Ready.Waiting}
+	}
+	return nil
 }
 
 // startFan: a band the person follows as aanhang: the next gigs (titles

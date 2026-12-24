@@ -48,7 +48,7 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
 import { MAKE_WAV, uploadRound } from './listenshots.mjs';
 import { seedDemo } from './demo-band.mjs';
-import { JOURNEYS, countStep, overMoment, stageEffect, EXPLORE_PATHS } from './reach-journeys.mjs';
+import { JOURNEYS, countStep, overMoment, stageEffect, EXPLORE_PATHS, OWED_JOURNEYS } from './reach-journeys.mjs';
 
 const [BASE, NEW_DEMO, BIN, DB, NEW_KOPER, NEW_MED] = process.argv.slice(2);
 const OUT = process.env.REACH_OUT || process.env.E2E_SHOTS || 'bin/e2e/reach';
@@ -366,6 +366,21 @@ async function runStep(p, s, vp) {
     await settle(p);
     return rec;
   }
+  if (s.op === 'selword') {
+    // Select one word of the rendered sheet as a person does: a double click on it (G25 B5).
+    const pt = await p.until(`const frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const w=document.createTreeWalker(document.querySelector(${JSON.stringify(s.in || '#pages')}),NodeFilter.SHOW_TEXT);
+      for(let n=w.nextNode();n;n=w.nextNode()){const a=(' '+n.data.replace(/\u00a0/g,' ')+' ').indexOf(' '+${JSON.stringify(s.word)}+' ');if(a<0||!n.parentElement.closest('.ak-page .ak-ly'))continue;
+        const rg=document.createRange();rg.setStart(n,a);rg.setEnd(n,a+${s.word.length});
+        let r=rg.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight){n.parentElement.scrollIntoView({block:'center'});await frames();r=rg.getBoundingClientRect()}
+        return {x:r.left+r.width/2,y:r.top+r.height/2,inView:r.top>=0&&r.bottom<=innerHeight}}`, s.wait ?? STEP_WAIT).catch(() => null);
+    if (!pt) { rec.error = 'word not on the sheet: ' + s.word; return rec }
+    for (const [type, clickCount] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1], ['mousePressed', 2], ['mouseReleased', 2]])
+      await p.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount });
+    Object.assign(rec, { target: 'word ' + s.word, inView: pt.inView, where: 'page', taps: 1, ok: true });
+    await settle(p);
+    return rec;
+  }
   const d = await locate(p, s.spec, s.wait ?? STEP_WAIT);
   // A step for a state that may already have passed (Samen still to start, or already leading).
   if (!d && s.ifShown) { Object.assign(rec, { taps: 0, ok: true, skipped: 'not shown' }); return rec }
@@ -609,6 +624,8 @@ async function fixture() {
   await must(S, 'PUT', `/api/members/${id('Vera')}/tier`, { tier: 'invaller' });
   await must(S, 'PUT', `/api/members/${id('Vera')}/invaller`, { until: day(12), after: 'aanhang' });
   await must(S, 'PUT', `/api/members/${id('Anna')}/tier`, { tier: 'invaller' });
+  // A plain invaller is asked up to her last day (S93, G26 Q4): Anna deps for the demo band this season.
+  await must(S, 'PUT', `/api/members/${id('Anna')}/invaller`, { until: day(60), after: 'aanhang' });
   await must(S, 'PUT', `/api/members/${id('Joris')}/tier`, { tier: 'aanhang' });
   // Vera's leerlijst: two songs of the gig's set.
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Vera'), song: demo.ids[k] });
@@ -883,6 +900,13 @@ async function fixture() {
     return event;
   };
   const mediatedGig = booking(false), expiredGig = booking(true);
+  // S85 (bem-band-gevraagd): a mediator asked the band for another evening (store/mediation.go
+  // AskBands): the open ask, and the notice NotifyAsked puts in each lid's bell, opening Vandaag.
+  const askedDay = day(70);
+  const askedRequest = +sql(`INSERT INTO evening_requests(status_hash,state,kind,day,start,end_time,town,region,name,phone,created_at,expires_at,called_at,mediator_name)
+    VALUES(randomblob(32),'gebeld','cafe','${askedDay}','20:00','23:00','Bunnik','utrecht','','',1,2,1,'Marit') RETURNING id`);
+  sql(`INSERT INTO evening_asks(request_id,workspace_id,asked_at,asked_by,deadline,fee_low,fee_high) VALUES(${askedRequest},${ws},unixepoch(),'Marit',unixepoch()+5*86400,30000,40000);
+    INSERT INTO notices(member_id,kind,day,what,created_at) SELECT id,'bemiddeling','${askedDay}','ask:${askedRequest}',unixepoch()*1000 FROM members WHERE workspace_id=${ws} AND tier='lid' AND removed_at IS NULL`);
   // An organiser's request through /avond, with its private code.
   // One real, playable release outside the listener's band. Set follows
   // before each trip so following from the player remains repeatable.
@@ -1055,6 +1079,10 @@ async function fixture() {
   for (const [name, kind, label] of [['Zomerregen mix 1', 'session', ''], ['Zomerregen bas', 'stem', 'bas']])
     sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, event_id, size, received, state, visibility, ext, mime, kind, origin, duration, song_id, stem_label)
       VALUES (${ws}, ${id('Sanne')}, '${name}', '${day(-12)}', 'middag', ${studio.id}, 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', '${kind}', 'studio', 180, ${demo.ids.zomerregen}, '${label}')`);
+  // S96 B4: that evening's jam was recorded without an afspraak; each measurement starts with it loose again.
+  sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, size, received, state, visibility, ext, mime, kind, duration, chapters_json)
+    VALUES (${ws}, ${id('Sanne')}, 'Avondjam', '${day(-12)}', 'avond', 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', 'session', 120, '[]')`);
+  const looseJam = async () => { sql(`UPDATE nights SET merged_into=NULL, rev=rev+1 WHERE workspace_id=${ws} AND day='${day(-12)}' AND part='avond' AND merged_into IS NOT NULL`) };
   // One take is for the aanhang, so "is there anything new to hear?" has an answer for Joris.
   if (take) await must(S, 'PUT', `/api/recordings/${take}/aanhang`, { on: true });
   await resume('Joris');
@@ -1162,7 +1190,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
+  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
 }
 
 // ---------------------------------------------------------------------------
@@ -1387,6 +1415,14 @@ try {
   const by = Object.groupBy(exclusions, j => j.moment);
   console.log(`reach: ${exclusions.length} runtime exclusions (noPath): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
   console.log(`reach: ${gaps.length} known gaps open (GAP, O09)`);
+  // W50: a journey an item owes and the catalogue does not have yet (OWED_JOURNEYS in reach-journeys.mjs).
+  if (!ONLY.length) {
+    const have = new Set(JOURNEYS(ctx).map(j => j.id));
+    const owed = Object.entries(OWED_JOURNEYS).filter(([id]) => !have.has(id));
+    for (const [id, item] of owed) console.log(`OWED ${id} (${item})`);
+    for (const [id] of Object.entries(OWED_JOURNEYS).filter(([id]) => have.has(id))) console.log(`info: ${id} is in the catalogue: drop it from OWED_JOURNEYS`);
+    console.log(`reach: ${owed.length} owed journeys missing (OWED, W50)`);
+  }
   console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
 } catch (e) {
   console.log(shard, e.stack, e.stderr?.toString().slice(-300));

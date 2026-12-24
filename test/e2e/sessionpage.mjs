@@ -140,9 +140,10 @@ try {
   check(rec>0, 'seeded a private loose recording');
   const hidden = () => b.ev(`return (await fetch('/api/recordings/${rec}')).status===404`);
   check(await hidden(), 'private before conversion');
+  // S96 B4: the old address of a losse opname opens its own evening page, /afspraak/los/{night}.
   await a.go(bookmark);
-  check(await a.until("return !!document.querySelector('#rnSession [data-link-night]')&&rnRec.textContent.includes('Privéronde')"), 'loose recording offers Afspraak maken');
-  await a.click('#rnSession [data-link-night]');
+  check(await a.until("return /\\/afspraak\\/los\\/\\d+$/.test(location.pathname)&&!!document.querySelector('#vAfspraak [data-los=make]')&&document.getElementById('vAfspraak').textContent.includes('Privéronde')"), 'loose recording\'s old address opens its evening page with Afspraak van maken', await a.ev(`return location.pathname+' '+document.getElementById('vAfspraak')?.innerText.slice(0,200)`));
+  await a.click('#vAfspraak [data-los=make]');
   check(await a.ev("return sessionForm.elements.day.disabled&&sessionForm.elements.part.disabled"), 'original day and part are fixed');
   await a.type('#sessionForm [name=place]', 'De Kade');
   await a.type('#sessionForm [name=time]', '20:15');
@@ -153,8 +154,8 @@ try {
   const linked = await api(a, '/api/recordings/'+rec);
   check(linked.event===event&&linked.visibility==='private', 'same recording with a planner event, still private');
   await a.go(bookmark);
-  check(await a.until(`return location.pathname.endsWith('/n${day}_avond_${event}')&&rnRec.textContent.includes('Privéronde')&&
-    !document.querySelector('[data-link-night]')&&document.querySelector('#recAudio')?.paused!==false`), 'old bookmark follows the recording without autoplay');
+  check(await a.until(`return location.pathname.endsWith('/afspraak/${event}')&&new URLSearchParams(location.search).get('fase')==='erna'&&document.getElementById('vAfspraak').textContent.includes('Privéronde')&&
+    !document.querySelector('[data-los=make]')&&[...document.querySelectorAll('audio')].every(x=>x.paused)`), 'old bookmark follows the recording to its afspraak, without autoplay');
   const other = await api(b, '/api/sessions/resolve?key='+key);
   check(other.key===key&&other.event===0&&await hidden(), 'bookmark and recording reveal no private round to bandmate');
   await b.go('/opnames/sessie/n'+day+'_avond_'+event+'?deel=opnames');
@@ -173,7 +174,7 @@ try {
   await a.go('/opnames/sessie/'+target+'?deel=opnames');
   check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href$="/afspraak/${plan.id}?fase=erna"]')&&!document.querySelector('[data-link-night]')`),'appointment reaches separately uploaded audio and links back to the evening');
   await a.go('/opnames/sessie/'+raw);
-  check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href$="/afspraak/${plan.id}?fase=erna"]')`),'old loose audio bookmark reaches the evening (and its Afronden)');
+  check(await a.until(`return location.pathname.endsWith('/afspraak/${plan.id}')&&document.getElementById('vAfspraak').textContent.includes('Bandronde')`),'old loose audio bookmark opens the evening it joined');
   seed(`INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,name,size,received,state,visibility)
     SELECT workspace_id,'${rehearsal}','middag',${plan.id},id,'Extra ronde',64,64,'published','band' FROM members WHERE id=${me.id}`);
   await a.go('/opnames/sessie/'+target+'?deel=opnames');
@@ -186,7 +187,7 @@ try {
   check(await a.until("return rnRec.textContent.includes('Bandronde')"),'switch groups without changing membership');
   await a.size(390,844);
   // U90: on a phone the player comes first, open (its waveform and transport), with the Afronden line above it.
-  await a.go('/opnames/sessie/'+raw);
+  await a.go('/opnames/sessie/'+raw+'?deel=opnames');
   check(await a.until(`const n=document.querySelector('.rnight'),c=document.querySelector('#rnBody .rwave canvas'),t=document.querySelector('#rnBody .rtrans');
     return n&&n.classList.contains('rec-open')&&c&&c.offsetHeight>60&&t&&t.offsetHeight&&document.querySelector('#rnSession a[href*="/afspraak/"]')`), 'phone: the recording opens first with its waveform and transport, De avond at hand');
   await shot(a,390,'phone-wave','#rnRec');

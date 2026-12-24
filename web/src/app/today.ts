@@ -46,7 +46,7 @@ export interface Start {
   shape: Shape;
   context: string;
   summary: { text: string; kind: Kind };
-  bands: { slug: string; name: string; tier: string }[];
+  bands: { slug: string; name: string; tier: string; coach?: boolean }[];
   roles: RoleLine[];
   next: Commitment[];
   todo: Todo[];
@@ -133,8 +133,19 @@ interface Money { slug: string; band: string; balance: number; day: string; even
 const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 /** The date Straks's Kom je? line asks (the first commitment that waits for your answer). */
 export const straksAsk = (next: Commitment[]) => next.find(e => e.waits && !e.source && e.tier !== 'aanhang');
-export function straksPointers(next: Commitment[], night?: Night, money?: Money): string {
+/** Wie antwoordt nog (S97 P1, startWaitingFor): the next gig the viewer may manage still waits for answers. */
+export interface Waiting { slug: string; event: number; day: string; start?: string; n: number; names: string[] }
+/** The line for it: the count, at most three names, and the gig's day when Straks leads with another date. */
+export function waitingLine(w: Waiting, next: Commitment[]): string {
+  const names = w.names.slice(0, 3).join(', ') + (w.names.length > 3 ? ' ' + tr('agenda.asksMore', { n: w.names.length - 3 }) : '');
+  const other = next[0]?.id !== w.event || next[0]?.slug !== w.slug;
+  const when = other ? capital(tr('agenda.gig')) + ' ' + dayText(w.day) + (w.start ? ' ' + w.start : '') : '';
+  return `<a class="tline twait" id="tWaiting" href="/b/${esc(w.slug)}${afspraakPath(w.event)}?kom=1" data-band-link data-wait="${w.event}" data-day="${esc(w.day)}" data-slug="${esc(w.slug)}">
+    <b>${esc(tn('firstday.noAnswerYet', w.n))}</b> <span>${esc([when, names].filter(Boolean).join(' · '))}</span>${icon('right')}</a>`;
+}
+export function straksPointers(next: Commitment[], night?: Night, money?: Money, waiting?: Waiting): string {
   const lines: string[] = [];
+  if (waiting?.n) lines.push(waitingLine(waiting, next));
   const ask = straksAsk(next);
   // Kom je?: the line opens the day sheet (Misschien, who comes); Kan and Kan niet answer in place,
   // as the push does (leader 23 Dec, S49). Left out on a read-only band.
@@ -286,7 +297,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'learn': return T(learnTile(d as Learn));
     case 'straks': {
       const next = (d.next ?? []) as Commitment[];
-      const pointers = straksPointers(next, d.night as Night | undefined, d.money as Money | undefined);
+      const pointers = straksPointers(next, d.night as Night | undefined, d.money as Money | undefined, d.waiting as Waiting | undefined);
       if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], extra: pointers || undefined, more: { href: '/planner', label: tr('firstday.planner') } });
       const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
       // The band's readiness for this gig: one line that points to its home, the top of the gig's own page (I09).
@@ -490,8 +501,9 @@ function startHeading(s: Start) {
   if (lang() === 'nl') return k;
   const bands = s.bands.filter(b => b.tier !== 'wacht'), first = bands[0];
   const name = bands.map(b => b.name).join(', ');
+  // A coach is an invaller with the coach label (tierLabel): the head says coach, never invaller.
   const context = !first ? tr('firstday.noBand') : bands.length === 1 && first.tier === 'invaller'
-    ? tr('firstday.fillIn', { name }) : s.shape === 'aanhang' ? tr('firstday.supporters', { name }) : name;
+    ? tr(first.coach ? 'firstday.coachOf' : 'firstday.fillIn', { name }) : s.shape === 'aanhang' ? tr('firstday.supporters', { name }) : name;
   if (k.welcome && k.steps) return { ...k, context, title:tr('firstday.welcome', { name:k.welcome }), text:tn('firstday.start', k.steps) };
   const n = s.todo.length, e = s.next[0], g = s.gigs[0];
   const next = e ? [dayText(e.day), e.start, commitmentLabel(e), e.band, e.place] :
@@ -691,6 +703,13 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     const b = e.currentTarget as HTMLButtonElement, id = +b.dataset.kom!, day = b.dataset.day!, slug = b.dataset.slug!;
     if (slug === band()) void import('./planner.ts').then(m => m.openKomSheet(id, day));
     else switchTo(slug, eventPath(day, id));
+  });
+  // Wie antwoordt nog (S97 P1): the same day sheet, its answers and who to remind; another band's date opens on its page.
+  root.querySelector<HTMLAnchorElement>('#tWaiting')?.addEventListener('click', e => {
+    const a = e.currentTarget as HTMLAnchorElement;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || a.dataset.slug !== band()) return;
+    e.preventDefault(); e.stopPropagation();
+    void import('./planner.ts').then(m => m.openKomSheet(+a.dataset.wait!, a.dataset.day!));
   });
   root.querySelectorAll<HTMLButtonElement>('#tStraks [data-kom-ans]').forEach(b => b.onclick = () => void answerKom(b.dataset.slug!, b, b.dataset.komAns!, () => void showToday()));
   bindBegin(root, () => void showToday());

@@ -21,6 +21,7 @@ import { replaceCodes } from './emoji.ts';
 import type { Msg } from './conv.ts';
 import { verb, byPointer } from './touch.ts';
 import { bindLane, rangeOf, vanTot, setEdge, nudge, spanPct, type Range } from './lanes.ts';
+import { keepDraft, takeDraft, dropDraft } from './drafts.ts';
 
 export interface Cm { id: number; parent?: number; at?: number; end?: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; edited?: boolean }
 interface Host {
@@ -33,7 +34,10 @@ interface Host {
   root(): ParentNode;
   /** Bekijken after posting, where there is no list (the dock opens the take page). */
   view?(id: number): void;
+  /** A pupil's take (S98 P5): the bar says the pupil sees it; no replies, no mentions. */
+  pupil?(): boolean;
 }
+const pupilTake = () => !!host?.pupil?.();
 
 let host: Host;
 let pageHost: Host; // the take page's; the song dock borrows the composer while it plays a take (G25 B3)
@@ -61,6 +65,7 @@ let player: { path: string; recording: number; refresh(): void } | undefined;
 let people: MentionPerson[] = [];
 let peopleFor = '';
 async function recPeople(): Promise<MentionPerson[]> {
+  if (pupilTake()) return []; // nobody else may be told of a pupil's take
   const key = `${forRec}:${conv}`;
   if (peopleFor === key) return people;
   const r = await api<MentionPerson[]>('GET', conv ? `/api/convs/${conv}/people` : '/api/members', undefined, true);
@@ -85,9 +90,10 @@ export function initComments(h: Host) {
       barDraft = t.value;
       // The time freezes when you start typing (G25 §4.3).
       if (t.value.trim() && bar.at == null && bar.van == null) { bar = { at: tenth(host.now()) }; paintBar(); paintDraft() }
+      keepBar(forRec);
       return;
     }
-    if (composer) composer.draft = t.value;
+    if (composer) { composer.draft = t.value; keepTake(forRec, composer) }
   });
   onLive(e => {
     if (e.type !== 'changed') return;
@@ -97,6 +103,27 @@ export function initComments(h: Host) {
 }
 
 const toCm = (m: Msg): Cm => ({ id: m.id, parent: m.parent, at: m.at, end: m.end, body: m.body, deleted: m.deleted, member: m.author, name: m.author_name, created_at: m.created_at, edited: !!m.edited_at });
+
+// The open composer's text stays on this device under this band and member's key
+// (W54, drafts.ts): a band switch or a reload brings it back on this take, with
+// where it was (the bar's moment or stretch, a reply, an edit). One composer per take.
+function keepTake(rec: number, c: NonNullable<typeof composer>) {
+  if (rec > 0) keepDraft('take', rec, c.draft ?? '', { ...(c.at != null ? { at: c.at } : {}), ...(c.parent ? { parent: c.parent } : {}), ...(c.edit ? { edit: c.edit } : {}) });
+}
+function keepBar(rec: number) {
+  if (rec <= 0) return;
+  // An empty bar leaves a reply's or an edit's draft alone.
+  if (!barDraft.trim()) { if (takeDraft('take', rec)?.m?.bar === true) dropDraft('take', rec); return }
+  keepDraft('take', rec, barDraft, { bar: true, ...(bar.at != null ? { at: bar.at } : {}), ...(bar.at != null && bar.end != null ? { end: bar.end } : {}) });
+}
+function takeBack(rec: number) {
+  const d = takeDraft('take', rec), m = d?.m ?? {};
+  if (!d?.v.trim()) return;
+  const n = (k: string) => typeof m[k] === 'number' ? m[k] as number : undefined;
+  const at = n('at'), end = n('end');
+  if (m.bar === true || m.lane === true) { barDraft = d.v; bar = at != null ? { at, ...(end != null ? { end } : {}) } : {}; return }
+  composer = { draft: d.v, at, parent: n('parent'), edit: n('edit') };
+}
 
 /** Read-only time index for the full player. The recording page may be
  * editing a comment on a different recording, so leave its state alone. */
@@ -126,7 +153,7 @@ export function watchTimedComments(id: number, ready: (rows: { t: number; label:
 /** Load the discussion of a recording (again). */
 export async function loadComments(id: number) {
   const ticket = ++request;
-  if (forRec !== id) { through = 0; list = []; composer = null; focus = 0; conv = 0; timedOnly = false; bar = {}; barDraft = ''; preview = null }
+  if (forRec !== id) { through = 0; list = []; composer = null; focus = 0; conv = 0; timedOnly = false; bar = {}; barDraft = ''; preview = null; takeBack(id) }
   forRec = id;
   if (!conv) {
     const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
@@ -239,12 +266,13 @@ export function composerHtml() {
   const me = app.me ? { id: app.me.id, name: app.me.name } : { id: 0, name: '' };
   const open = bar.at != null || bar.van != null;
   return `<form class="rcf rcbar" data-cf="bar"${bar.at != null ? ` data-at="${bar.at}"` : ''}${bar.end != null ? ` data-end="${bar.end}"` : ''}>
-    <div class="rcb1">${avatar(me, 24)}${mentionWrap(`<textarea maxlength="2000" rows="1" placeholder="${esc(barPlaceholder())}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(barDraft)}</textarea>`)}
+    ${pupilTake() ? `<p class="small rcsees" id="rcSees">${icon('eye')} ${uiText('lbinbox.composer')}</p>` : ''}<div class="rcb1">${avatar(me, 24)}${mentionWrap(`<textarea maxlength="2000" rows="1" placeholder="${esc(barPlaceholder())}" aria-label="${uiAttribute('uiOpnames.opmerking')}"${pupilTake() ? ' aria-describedby="rcSees"' : ''}>${esc(barDraft)}</textarea>`)}
       <button type="button" class="sm" data-a="cmvan" aria-pressed="${bar.van != null}" data-tip="${uiAttribute('rcbar.vanTip')}">${uiText('rcbar.van')}</button><button type="button" class="sm" data-a="cmtot" ${bar.van == null ? 'disabled' : ''} data-tip="${uiAttribute('rcbar.totTip')}">${uiText('rcbar.tot')}</button></div>
     <div class="rcb2"${open ? '' : ' hidden'}>${barRow2()}</div></form>`;
 }
 /** Update the composer in place: the typed text and the focus stay. */
 function paintBar() {
+  keepBar(forRec);
   const f = $in<HTMLFormElement>(BAR);
   if (!f) { const slot = $in('.rcfs'); if (slot) slot.innerHTML = composerHtml(); return }
   if (bar.at != null) f.dataset.at = String(bar.at); else delete f.dataset.at;
@@ -289,7 +317,7 @@ function itemHtml(c: Cm, reply = false): string {
     <div class="rcb">
       <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}"${isRange(c) ? ` data-end="${c.end}" data-tip="${uiAttribute('rcbar.repeat')}"` : ` data-tip="${uiAttribute('uiOpnames.hierheenSpoelen')}"`}>${spot(c)}</button>`}${edited}</div>
       ${editing ? formHtml(c.at, c.body, uiText('firstcard.save'), 'edit') : c.deleted ? `<p class="small"><i>${uiText('uiOpnames.verwijderdeOpmerking')}</i></p>` : `<div class="cvbody">${renderBody(c.body, people, app.me?.id ?? 0, replaceCodes)}</div>`}
-      ${editing ? '' : `<span class="rca">${!reply && !c.deleted ? `<button class="lnk" data-a="cmreply">${uiText('uiOpnames.reageren')}</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">${uiText('firstchannel.edit')}</button><button class="lnk" data-a="cmdel">${uiText('firstday.delete')}</button>` : ''}</span>`}
+      ${editing ? '' : `<span class="rca">${!reply && !c.deleted && !pupilTake() ? `<button class="lnk" data-a="cmreply">${uiText('uiOpnames.reageren')}</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">${uiText('firstchannel.edit')}</button><button class="lnk" data-a="cmdel">${uiText('firstday.delete')}</button>` : ''}</span>`}
       ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', 'Reageren', 'reply')}</li>` : ''}</ul>` : ''}
     </div></li>`;
 }
@@ -368,7 +396,7 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
     case 'cmtimed': timedOnly = !timedOnly; redrawList(); return true;
     case 'cmcancel':
       if (b.closest('.rcbar')) { bar = {}; barDraft = ''; const ta = barField(); if (ta) ta.value = ''; paintBar(); paintDraft(); return true }
-      composer = null; redrawList(); return true;
+      composer = null; dropDraft('take', forRec); redrawList(); return true;
     case 'cmseek':
       focus = id;
       if (b.dataset.end) { toggleRepeat({ at: +b.dataset.t!, end: +b.dataset.end }); redrawList(false); return true }
@@ -436,6 +464,7 @@ export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
   // in flight. Only the exact submitted text belongs to this response.
   if (composer === c && c.draft === text) {
     composer = null;
+    if (who === owner()) dropDraft('take', id);
     if (!c.edit && !c.parent) focus = r.j.id;
   }
   await loadComments(id);
@@ -479,6 +508,7 @@ async function postBar(f: HTMLFormElement) {
   if (bar === sent && (field?.value ?? barDraft) === text) {
     bar = {}; barDraft = '';
     if (field) field.value = '';
+    if (who === owner()) dropDraft('take', id);
   }
   focus = r.j.id;
   await loadComments(id);
@@ -512,6 +542,7 @@ export const COMMENT_CSS = `
 .rcd .rgrip{display:none;position:absolute;top:50%;width:30px;height:48px;transform:translate(-50%,-50%);pointer-events:auto;cursor:ew-resize;touch-action:none}
 .rcd .rgrip::before{content:"";position:absolute;left:50%;top:50%;width:10px;height:32px;transform:translate(-50%,-50%);border-radius:5px;background:var(--acc);box-shadow:0 0 0 2px var(--bg),0 1px 4px rgba(0,0,0,.35)}
 .rcd .rcdr.grips .rgrip{display:block}.rcd .rgrip[data-grip=at]{left:0}.rcd .rgrip[data-grip=end]{left:100%}
+.rcbar .rcsees{margin:2px 2px 0;display:flex;gap:4px;align-items:center;color:var(--acc);font-weight:600}
 .rcf.rcbar{display:grid;gap:4px;max-width:1400px;margin:2px 0 8px;border:1px solid var(--line);border-radius:10px;padding:4px 6px;background:var(--bg);color:var(--ink)}
 .rcbar:focus-within{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 25%,transparent)}
 .rcb1{display:flex;gap:6px;align-items:center;min-height:36px}.rcb1>.mfw{flex:1;min-width:0}

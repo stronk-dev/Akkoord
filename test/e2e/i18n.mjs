@@ -528,6 +528,8 @@ async function firstDay(admin, p) {
   const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
   const event = (await call(admin, 'POST', '/api/planner/events', { day, kind:'repetitie', part:'avond', state:'bevestigd', place })).j;
   check(!!event?.id, 'fr: scheduled rehearsal');
+  // The invitation books the stand-in for that rehearsal: a date asks an invaller in its line-up (S93, G26 Q4).
+  check((await call(admin, 'PUT', `/api/planner/events/${event.id}/lineup`, { slots:[{ member: who.id, role:'gitaar' }] })).status < 300, 'fr: the rehearsal books the stand-in');
   const ask = '#tStraks #tKom', panel = '#inspB .plkom'; // I09: Vandaag asks Kom je? once, in Straks
   const labels = ['can','maybe','cannot'].map(k => c['agenda.' + k]);
   for (const [w,h] of [[390,844],[1440,900]]) {

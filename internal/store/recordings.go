@@ -22,6 +22,9 @@ type Recording struct {
 	Day        string          `json:"day"`
 	Part       string          `json:"part"`
 	Event      int64           `json:"event,omitempty"`
+	// Night is the home night of a session recording (S96): the evening
+	// whose page shows it, also when it was a losse opname added there.
+	Night int64 `json:"night,omitempty"`
 	EventKind  string          `json:"event_kind,omitempty"`
 	Setlist    int64           `json:"setlist,omitempty"` // own link, else the event's setlist
 	OwnSetlist int64           `json:"own_setlist,omitempty"`
@@ -102,6 +105,10 @@ type Recording struct {
 	Origin        string `json:"origin"`
 	Master        bool   `json:"master,omitempty"`
 	ReleaseMaster bool   `json:"release_master,omitempty"` // a release upload, restricted to lids independently of the master label
+	// Pupil: a pupil's take through a lesbrief (S98, migration 0268): its
+	// uploader (the link's maker) alone sees it, nobody is ever added, and
+	// it never becomes the band's (server/lessoninbox.go).
+	Pupil bool `json:"pupil,omitempty"`
 }
 
 // The kinds of recording (migration 0040). session: a night's recording or a
@@ -229,6 +236,9 @@ func (r Recording) ReleaseSource() bool {
 // VisibleTo reports whether member m may see this recording, ignoring its
 // parent (a condensed version follows its parent: see Store.CanSee).
 func (r Recording) VisibleTo(m int64) bool {
+	if r.Pupil {
+		return r.Uploader == m
+	}
 	if r.State == "uploading" && r.Uploader != m {
 		return false
 	}
@@ -242,12 +252,18 @@ func (r Recording) VisibleTo(m int64) bool {
 // the tier rule of CanSee, for recordings alias r and the viewer's member id
 // as parameter v (e.g. "?2"): a viewer who is not lid or invaller sees only
 // published takes the band marked for aanhang.
+//
+// A pupil's take (S98) is in no list built on it: its uploader finds it in
+// the lesbrief's Ingeleverd list only (pupilFreeSQL).
 func visibleSQL(v string) string {
-	return `((r.visibility = 'band' OR r.uploaded_by = ` + v + ` OR EXISTS (SELECT 1 FROM recording_helpers h WHERE h.recording_id = r.id AND h.member_id = ` + v + `))
+	return `(` + pupilFreeSQL + ` AND ((r.visibility = 'band' OR r.uploaded_by = ` + v + ` OR EXISTS (SELECT 1 FROM recording_helpers h WHERE h.recording_id = r.id AND h.member_id = ` + v + `))
 	AND (r.release_master=0 OR EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier='lid'))
  AND (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier IN ('lid', 'invaller'))
-		OR (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier = 'aanhang') AND ` + aanhangSQL + `)))`
+		OR (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier = 'aanhang') AND ` + aanhangSQL + `))))`
 }
+
+// pupilFreeSQL: recording r is not a pupil's take (S98).
+const pupilFreeSQL = `NOT EXISTS (SELECT 1 FROM lesson_pupil_takes pt WHERE pt.recording_id = r.id)`
 
 // aanhangSQL: recording r is a published take of the band marked for aanhang.
 const aanhangSQL = `(r.for_aanhang = 1 AND r.visibility = 'band' AND r.source_rev > 0 AND r.parent_id IS NULL AND r.state != 'uploading')`
@@ -262,6 +278,9 @@ func (r Recording) ForAanhangOK() bool {
 func (s *Store) CanSee(ctx context.Context, ws int64, rec Recording, m int64) (bool, error) {
 	if rec.State == "uploading" && rec.Uploader != m {
 		return false, nil
+	}
+	if rec.Pupil { // the link's maker alone, whatever their tier (S98)
+		return rec.Uploader == m, nil
 	}
 	tier, err := s.TierOf(ctx, m)
 	if rec.ReleaseMaster && tier != TierLid {
@@ -286,7 +305,7 @@ func (s *Store) CanSee(ctx context.Context, ws int64, rec Recording, m int64) (b
 	return (!rec.ReleaseMaster || tier == TierLid) && rec.VisibleTo(m), nil
 }
 
-const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id, 0), coalesce(e.kind, ''),
+const recCols = `r.id, r.name, ` + recDaySQL + `, ` + recPartSQL + `, coalesce(r.event_id, 0), coalesce(e.kind, ''),
 	coalesce(r.setlist_id, e.setlist_id, 0), coalesce(r.setlist_id, 0), coalesce(l.name, ''),
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
 	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at,
@@ -301,7 +320,7 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 		WHERE prior.id=r.continuation_of AND prior.workspace_id=r.workspace_id AND prior.uploaded_by=r.uploaded_by)
 		THEN r.continuation_of ELSE 0 END,
 	r.sample IS NOT NULL, coalesce(r.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = r.version_id AND v.deleted_at IS NULL), ''),
-	r.origin, r.master,r.release_master`
+	r.origin, r.master,r.release_master, coalesce(` + recHomeSQL + `, 0), EXISTS (SELECT 1 FROM lesson_pupil_takes pt WHERE pt.recording_id = r.id)`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -317,7 +336,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
 		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.RLow, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.LocalToken, &r.SourceRev, &r.SourceSpec, &r.Kept,
 		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle, &r.ForAanhang,
-		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.InputChannels, &r.ContinuationOf, &r.Sample, &r.Version, &r.VersionName, &r.Origin, &r.Master, &r.ReleaseMaster}, extra...)...)
+		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.InputChannels, &r.ContinuationOf, &r.Sample, &r.Version, &r.VersionName, &r.Origin, &r.Master, &r.ReleaseMaster, &r.Night, &r.Pupil}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -637,6 +656,9 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording, requ
 			return Recording{}, err
 		}
 	}
+	if err := syncNights(ctx, tx, m.Workspace.ID, m.ID, nightRecordings.name); err != nil {
+		return Recording{}, err
+	}
 	rec, err := scanRecording(tx.QueryRowContext(ctx, `SELECT `+recCols+recFrom+` WHERE r.id=?`, id))
 	rec.Peaks = json.RawMessage(peaks)
 	if err != nil {
@@ -725,6 +747,13 @@ func (s *Store) UpdateRecording(ctx context.Context, ws, author, baseRev int64, 
 		return cur, ErrStale
 	}
 	if err := snapshotEdit(ctx, tx, ws, r.ID, author, false); err != nil {
+		return Recording{}, err
+	}
+	// Moved to another night: it gets that night.
+	if err := unpinNight(ctx, tx, nightRecordings, r.ID); err != nil {
+		return Recording{}, err
+	}
+	if err := syncNights(ctx, tx, ws, author, nightRecordings.name); err != nil {
 		return Recording{}, err
 	}
 	if err := tx.Commit(); err != nil {

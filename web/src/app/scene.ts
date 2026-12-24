@@ -632,11 +632,10 @@ function poolHtml(p: Page) {
       ${x.has_song ? `<button class="sm" data-sc="open" data-id="${x.id}">${icon('page')} ${uiText('set.view')}</button>` : ''}
       ${voter && x.added ? `<button class="sm scvote" data-sc="vote" data-id="${x.id}" aria-pressed="${x.mine}"${!x.mine && (left <= 0 || p.event.votes_locked) ? ' disabled' : ''}>${icon('heart')} ${uiText('uiScene.stem')}</button>` : ''}
       ${p.acting ? `${x.added ? '' : `<button class="sm pri" data-sc="take" data-id="${x.id}">${uiText('copy.pool')}</button>`}
-        ${x.from_host ? `<label class="small"><input type="checkbox" data-sc="orig" data-id="${x.id}"${x.original ? ' checked' : ''}> eigen nummer</label>` : ''}
         <button class="sm" data-sc="drop" data-id="${x.id}" aria-label="${uiAttribute('uiScene.uitDePool')}">${icon('x')}</button>` : ''}</li>`;
   return `<section class="scsec" id="scPool"><h3 class="scpoolhead">${icon('list')} Nummers
     ${p.pool_knows ? `<span class="scmine" data-tip="${uiAttribute('uiScene.alleenJijZietDitGebaseerd')}">${icon('lock')} ${uiText('uiScene.je')} ${knowsText(p.pool_knows)}</span>` : ''}</h3>
-    <p class="small">${uiText('uiScene.akkoordenEnScatDeTekst')}${p.lyrics_now ? ` ${uiText('uiScene.vanEigenNummersVanDe')}` : ''}${voter ? ` ${uiText('uiScene.jeHebt3StemmenNog')} ${Math.max(0, left)} over.` : ''}${p.event.votes_locked ? ` ${uiText('uiScene.stemmenIsGesloten')}` : ''}</p>
+    <p class="small">${uiText('uiScene.akkoordenEnScatDeTekst')}${p.lyrics_now ? ` ${uiText('uiScene.lyricsOwnWorkTonight')}` : ''}${voter ? ` ${uiText('uiScene.jeHebt3StemmenNog')} ${Math.max(0, left)} over.` : ''}${p.event.votes_locked ? ` ${uiText('uiScene.stemmenIsGesloten')}` : ''}</p>
     <ul class="scpool">${pool.map(item).join('') || `<li class="small">${uiText('uiScene.nogGeenNummers')}</li>`}</ul>
     ${voter || p.acting ? `<form id="scSuggest" class="row">
       ${p.acting ? `<select name="song" id="scHostSong"><option value="">${uiText('uiScene.nummerVanDeBand')}</option></select>`
@@ -712,7 +711,7 @@ function hostHtml(p: HostPage, vaste?: Vaste) {
         <span class="small">${uiText('uiScene.minstensEenInstrumentZonderAantal')}</span></fieldset>
       <label data-kinds="jam open" class="field">${uiText('landing.navAfspraken')} <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>
       <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> ${uiText('uiScene.aanmeldingenGoedkeuren')}</label>
-      ${e.band ? `<label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> ${uiText('uiScene.tekstDelenMetDeelnemers')} <span class="small">${uiText('uiScene.alleenEigenNummersAlleenOp')}</span></label>
+      ${e.band ? `<label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> <span>${uiText('uiScene.tekstDelenMetDeelnemers')}<span class="small" id="scShareLyricsHint">${uiText('uiScene.shareLyricsOwnWork')}</span></span></label>
       <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> ${uiText('uiScene.stemmenSluiten')}</label>` : ''}
       <div class="actions"><button class="pri" type="submit">${vaste ? uiText('uiScene.vasteAvondOpzetten') : e.id ? uiText('firstcard.save') : uiText('firstchannel.post')}</button>${e.id && !e.band ? `<button id="scCancelNight" type="submit">${uiText('uiScene.avondAfgelasten')}</button>` : ''}</div>
     </form>`}
@@ -795,7 +794,6 @@ async function click(e: MouseEvent) {
       if (!r.ok) failed(r);
       redraw(); return;
     }
-    case 'orig': { await api('PUT', evPath(`/pool/${id}`), { original: (b as HTMLInputElement).checked }); redraw(); return }
     case 'attach': {
       const field = b as HTMLInputElement;
       field.disabled = true;
