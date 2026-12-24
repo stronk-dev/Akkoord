@@ -612,9 +612,9 @@ ${BILL_CSS}
 #afRooms .potclash,.potclashtxt{color:var(--warn,#b3541e)}
 #vAfspraak .afb[data-b=needs] .ndBox{margin:0}
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
+#vAfspraak .rnotes li[data-landed]{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px;background:color-mix(in srgb,var(--acc) 8%,transparent)}
 @media (max-width:640px){
   #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){min-height:44px}
-  #vAfspraak .rnotes li[data-landed]{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px;background:color-mix(in srgb,var(--acc) 8%,transparent)}
 }
 #vAfspraak .afready{margin-inline-start:auto;font-size:14px;color:var(--mut);font-weight:600}
 #vAfspraak .afb[data-b=klaar]{border-color:var(--ink)}
