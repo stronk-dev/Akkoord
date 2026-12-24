@@ -919,7 +919,9 @@ want 2); before, it took Luisteren → choose.
 | Setlijst | Ordered songs and breaks, including changes for that performance. |
 | Afspraak | A calendar event with availability and optional set or rehearsal agenda. |
 | Bezetting | Who plays each part, including substitutions for one set or evening. |
-| Sporen | Separated audio tracks. Partijen are the parts musicians play. |
+| Partij | What one role plays: in the Bezetting, as lines on the sheet, and as the separated audio of a take (C15, W41). *Spoor* is the learning route; song tracks go by their kind (Origineel, Instrumentaal, Karaoke); *stem* is a voice part (*2e stem*). |
+| Opmerking | Talk at a place (words, bars, a moment in a take), with replies and *Klaar*. A **Kanttekening** is the band's agreement in the text (`>>`); **Mijn notitie** is a note only I see; a **Kopnotitie** follows a section header; a `>` line above a line is an *Aanwijzing*. |
+| Geschiedenis | The revisions of one version (the panel behind *Bewaard*). *Versies en geschiedenis* is the versions panel with both tabs. |
 | Instuderen | Song status between Uitzoeken and Klaar. Oefenen opens a personal practice list. |
 | Releases | Published band recordings. Uitgaven are expenses. |
 | Podiumplan | The band's stage plot at `/band/podiumplan`. Podium opens the sheet for playing live. |
@@ -931,7 +933,7 @@ this order:
 1. **Luisteren**: what can be played. The source context (song key,
    automatic timing), the linked YouTube and Spotify players with
    Meespelen and Timing, then references, takes, chapters, A/B and
-   favourites, then the song's tracks (Sporen). Each take shows a mini
+   favourites, then the song's tracks (Origineel, Instrumentaal, Karaoke and their parts). Each take shows a mini
    waveform with the song's sections behind it (its own timing, else
    estimated, drawn dashed) and its rating as a labelled bar (Goed, Matig,
    Weg ermee); the sheet key, source key and timing state sit behind

@@ -6,7 +6,7 @@ installation and listening checks: [tools/stems/README.md](../tools/stems/README
 
 Akkoord can split a recording into parts so a member can practise along with,
 for example, the band without the vocals. In the Dutch UI they are called
-**Sporen** (*partijen* describe who plays what, *Stemmen* is for voting).
+**Partijen**, the same word as the Bezetting's parts: what one role plays (C15, W41; *Spoor* is the learning route, *stem* a voice part, *stemmen* voting). Beheer and its machine screens still say Sporen until their own vocabulary pass.
 Without a Sporen machine nothing changes: no parts and no Sporen UI on recordings.
 Previously installed sets keep playing while the machine is away.
 

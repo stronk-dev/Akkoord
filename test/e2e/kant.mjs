@@ -118,6 +118,8 @@ try {
   await q.until("return !!document.querySelector('#pages .ak-sh[data-hr]')");
   await p.send('Page.bringToFront');
   await plusOn(lyric('onder de lamp'));
+  // W45 (W41 words): where a note can be kept for me alone, the "+" says Mijn notitie, and so does the bar.
+  check(await p.ev("return document.getElementById('kantPlus')?.textContent.trim()") === 'Mijn notitie', 'W45: the margin "+" says Mijn notitie where a new note starts as Alleen ik', await p.ev("return document.getElementById('kantPlus')?.textContent"));
   await press();
   const aud = await p.until(`const b=document.getElementById('kantBar');if(!b||b.hidden)return;const me=b.querySelector('[data-aud=me]'),band=b.querySelector('[data-aud=band]'),i=b.querySelector('input');
     return {me:me?.getAttribute('aria-pressed')||'', band:band?.getAttribute('aria-pressed')||'', meText:me?.textContent.trim(), save:b.querySelector('.pri')?.textContent.trim(), before:!!me&&!!(me.compareDocumentPosition(i)&Node.DOCUMENT_POSITION_FOLLOWING)}`, 3000);
@@ -126,7 +128,9 @@ try {
   await p.ev("document.querySelector('#kantBar [data-aud=band]')?.click()");
   const bandAud = await p.ev(`const b=document.getElementById('kantBar');return {save:b.querySelector('.pri')?.textContent.trim(), hint:b.textContent.includes('Ook invallers lezen dit')}`);
   check(bandAud.save === 'Voor de band bewaren' && bandAud.hint, 'E85: Band is one tap: Voor de band bewaren, Ook invallers lezen dit', bandAud);
+  check(await p.ev("return document.querySelector('#kantBar [data-kb-what]')?.textContent.startsWith('Kanttekening')"), 'W45: for the band the bar says Kanttekening');
   await p.ev("document.querySelector('#kantBar [data-aud=me]')?.click()");
+  check(await p.ev("return document.querySelector('#kantBar [data-kb-what]')?.textContent.startsWith('Mijn notitie bij deze regel')"), 'W45: for me alone the bar says Mijn notitie', await p.ev("return document.querySelector('#kantBar [data-kb-what]')?.textContent"));
   const textBefore = await body(id);
   await shot('own-bar-1440');
   await answer('pas na de kick', 'me');
@@ -209,6 +213,7 @@ try {
   await p.ev(`const l=${lyric('Laat maar komen')},r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
   const bm = await p.until(`const c=document.querySelector('.ctx'); if(!c) return; return [...c.querySelectorAll('button .mi-l')].map(b=>b.firstChild.textContent)`, 3000);
   check(['Kanttekening', 'Op mijn werklijst', 'Wissels drillen', 'Grepen in de tabel'].every(x => bm?.includes(x)), 'a long press in a section body keeps the section menu with Werklijst, Wissels drillen and grips', bm);
+  check(bm?.indexOf('Mijn notitie') === bm?.indexOf('Kanttekening') + 1, 'W45: the line menu offers Kanttekening for the band and Mijn notitie for me, side by side', bm);
   // Escape belongs to the focused menu item. Dispatching on document skips it.
   for (const type of ['rawKeyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await p.until("return !document.querySelector('.ctx')"), 'Escape dismisses the section menu before editing');
