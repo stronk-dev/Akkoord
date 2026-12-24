@@ -34,7 +34,7 @@ const searchWords = new Set(sources(new URL('../', import.meta.url)).flatMap(f =
 // Left for the vocabulary items that own these screens: Beheer, machines and
 // the public pages (E74, W47; W64 is moving Beheer's Dutch). Each exact key
 // still uses the old word, so the list shrinks when one is fixed.
-const KNOWN_PREFIX = ['uiBeheer.', 'machReady.', 'landing.', 'journeyAdmin.', 'basis.', 'replace.', 'hostkit.', 'uiScene.'];
+const KNOWN_PREFIX = ['uiBeheer.', 'machReady.', 'landing.', 'journeyAdmin.', 'basis.', 'replace.', 'hostkit.'];
 const KNOWN = new Set([
   'uiOpnames.sporenWachtrijEnApparaten', 'uiOpnames.geenVerbindingMetDeMachine', 'uiOpnames.sporenMakenOp', // Beheer → Machines (stemload.ts)
   'uiLiedjes.dezeSelectieGeldtVoorBands', 'uiLiedjes.bestaandeSporenBlijvenBewaardDeze', 'uiLiedjes.instellingVoorSporenBewaard', // Beheer (partpolicy.ts)
@@ -69,6 +69,7 @@ test('the separated audio of a take is Partijen in every language, never Sporen 
   }
   assert.deepEqual(bad, []);
   for (const k of KNOWN) assert.match(nl[k], /sporen|spoor/i, `${k} was fixed: take it off KNOWN`);
+  for (const p of KNOWN_PREFIX) assert.ok(Object.entries(nl).some(([k, v]) => k.startsWith(p) && OLD.nl.test(v)), `${p} was fixed: take it off KNOWN_PREFIX`);
   assert.equal(nl['music.stems'], 'Partijen');
   for (const l of LANGS) assert.equal(cats[l]['music.stems'], cats[l]['uiLiedjes.partijen2'], `${l}: the take's parts and the sheet's parts share one word`);
 });
