@@ -1,6 +1,6 @@
 // Part cues in the song text (W79, W80; DESIGN §4 "Part cues").
-// Bram sings lead and Mila the second voice: each opens the song and sees
-// their own lines stand out ("> Zang: lead", "> Zang: Mila", "> Zang: 2e
+// Fenna sings lead and Lies the second voice: each opens the song and sees
+// their own lines stand out ("> Zang: lead", "> Zang: Lies", "> Zang: 2e
 // stem"). Noor plays keys: the band's word ("> Toetsen: orgel") shows as a
 // chip, and she keeps her own patch beside it, which nobody else sees and the
 // song never carries. A share link's scat sheet keeps who sings which line as
@@ -18,7 +18,7 @@ G              D
 De trein vertrekt om half acht
 Em             C
 ik heb mijn jas nog aan
-> Zang: Mila
+> Zang: Lies
 G              D
 de lampen gaan een voor een aan
 
@@ -36,17 +36,17 @@ const MINE = `return [...document.querySelectorAll('#pages .ak-ly.ak-mine')].map
 const CHIPS = `return [...document.querySelectorAll('#pages .ak-cue')].map(e=>({cue:e.dataset.cue,text:e.querySelector('span')?.textContent,mine:e.classList.contains('ak-mine'),patch:e.querySelector('.ak-patch')?.textContent||''}))`;
 try {
   const A = await page(base), M = await page(base), N = await page(base);
-  await A.join(one, 'Bram'); await M.join(two, 'Mila'); await N.join(three, 'Noor');
+  await A.join(one, 'Fenna'); await M.join(two, 'Lies'); await N.join(three, 'Noor');
   const id = async p => (await call(p, 'GET', '/api/me')).j.id;
-  const bram = await id(A), mila = await id(M), noor = await id(N);
+  const fenna = await id(A), lies = await id(M), noor = await id(N);
   const song = (await call(A, 'POST', '/api/songs', { body: SONG })).j.id;
-  // The Bezetting: Bram Zang, Mila Zang 2, Noor Toetsen.
+  // The Bezetting: Fenna Zang, Lies Zang 2, Noor Toetsen.
   let r = (await call(A, 'GET', '/api/songroles/' + song)).j;
-  for (const [label, instrument, who] of [['Zang', 'zang', bram], ['Zang 2', 'zang', mila], ['Toetsen', 'toetsen', noor]]) {
+  for (const [label, instrument, who] of [['Zang', 'zang', fenna], ['Zang 2', 'zang', lies], ['Toetsen', 'toetsen', noor]]) {
     const have = r.parts.find(p => p.label === label);
     r = (await call(A, 'PUT', '/api/songroles/' + song, { key: have?.key ?? '', base: r.base, part: { ...(have ?? { label, instrument, cue: '' }), players: [{ id: who }], state: 'assigned' } })).j;
   }
-  check(['Zang', 'Zang 2', 'Toetsen'].every(l => r.parts.some(p => p.label === l && p.players.length === 1)), 'the Bezetting: Bram Zang, Mila Zang 2, Noor Toetsen', r.parts.map(p => [p.label, p.players]));
+  check(['Zang', 'Zang 2', 'Toetsen'].every(l => r.parts.some(p => p.label === l && p.players.length === 1)), 'the Bezetting: Fenna Zang, Lies Zang 2, Noor Toetsen', r.parts.map(p => [p.label, p.players]));
 
   const open = async (p, w) => {
     await p.size(w, w < 700 ? 844 : 900);
@@ -54,24 +54,24 @@ try {
     return p.until(`return document.querySelectorAll('#pages .ak-cue').length>=4`, 10000);
   };
   for (const w of [390, 1440]) {
-    // W79: Bram's own lines are the lead lines and the ones sung together.
-    check(await open(A, w), `${w}: Bram's sheet shows the cues as part chips`, await A.ev(CHIPS));
-    check(await A.until(MINE + `.length===3`, 6000), `${w}: Bram sees his lines stand out: the two lead lines and the one sung together`, await A.ev(MINE));
+    // W79: Fenna's own lines are the lead lines and the ones sung together.
+    check(await open(A, w), `${w}: Fenna's sheet shows the cues as part chips`, await A.ev(CHIPS));
+    check(await A.until(MINE + `.length===3`, 6000), `${w}: Fenna sees her lines stand out: the two lead lines and the one sung together`, await A.ev(MINE));
     const bm = await A.ev(MINE);
-    check(bm[0].startsWith('De trein') && bm[1].startsWith('ik heb') && bm[2].startsWith('Rijden'), `${w}: Bram: not Mila's line, not the 2e stem line`, bm);
+    check(bm[0].startsWith('De trein') && bm[1].startsWith('ik heb') && bm[2].startsWith('Rijden'), `${w}: Fenna: not Lies's line, not the 2e stem line`, bm);
     const bc = await A.ev(CHIPS);
-    check(bc.filter(c => c.mine).map(c => c.text).join('|') === 'lead|samen', `${w}: Bram's own cue chips stand out (lead, samen)`, bc);
-    check(bc.some(c => c.cue === 'keys' && c.text === 'orgel' && !c.patch), `${w}: Bram sees the band's keys word, no patch`, bc);
+    check(bc.filter(c => c.mine).map(c => c.text).join('|') === 'lead|samen', `${w}: Fenna's own cue chips stand out (lead, samen)`, bc);
+    check(bc.some(c => c.cue === 'keys' && c.text === 'orgel' && !c.patch), `${w}: Fenna sees the band's keys word, no patch`, bc);
     check(!(await A.ev(`return !!document.querySelector('#pages .ak-patchadd')`)), `${w}: a singer gets no "Jouw klank"`);
-    // Mila: her named line, the line sung together and the 2e stem line.
-    check(await open(M, w) && await M.until(MINE + `.length===3`, 6000), `${w}: Mila sees her three lines stand out`, await M.ev(MINE));
+    // Lies: her named line, the line sung together and the 2e stem line.
+    check(await open(M, w) && await M.until(MINE + `.length===3`, 6000), `${w}: Lies sees her three lines stand out`, await M.ev(MINE));
     const mm = await M.ev(MINE);
-    check(mm[0].startsWith('de lampen') && mm[1].startsWith('Rijden') && mm[2].startsWith('tot de'), `${w}: Mila: her named line, samen, 2e stem`, mm);
+    check(mm[0].startsWith('de lampen') && mm[1].startsWith('Rijden') && mm[2].startsWith('tot de'), `${w}: Lies: her named line, samen, 2e stem`, mm);
     if (shotDir) for (const theme of ['light', 'dark']) {
       for (const p of [A, M]) { await p.ev(`document.documentElement.dataset.theme='${theme}'`); }
       await sleep(250);
-      await A.shot(`${shotDir}/partcues-bram-${w}-${theme}.png`);
-      await M.shot(`${shotDir}/partcues-mila-${w}-${theme}.png`);
+      await A.shot(`${shotDir}/partcues-fenna-${w}-${theme}.png`);
+      await M.shot(`${shotDir}/partcues-lies-${w}-${theme}.png`);
     }
   }
 
@@ -91,8 +91,8 @@ try {
   // It is hers: the song, its text and the other members never carry it.
   const doc = (await call(A, 'GET', '/api/songs/' + song)).j;
   check(!doc.body.includes('A12'), 'the song text never carries her patch');
-  check((await call(A, 'GET', '/api/mysounds')).j.length === 0, "Bram's own sounds are empty: he never reads Noor's");
-  check(await open(A, 390) && !(await A.ev(`return document.querySelector('#pages').textContent.includes('A12')`)), "390: Bram's sheet does not show Noor's patch");
+  check((await call(A, 'GET', '/api/mysounds')).j.length === 0, "Fenna's own sounds are empty: she never reads Noor's");
+  check(await open(A, 390) && !(await A.ev(`return document.querySelector('#pages').textContent.includes('A12')`)), "390: Fenna's sheet does not show Noor's patch");
   for (const w of [390, 1440]) {
     check(await open(N, w) && await N.until(`return document.querySelector('#pages .ak-cue[data-sound=orgel] .ak-patch')?.textContent==='A12 Hammond'`, 6000), `${w}: after a reload Noor's patch is still there`);
     if (shotDir) for (const theme of ['light', 'dark']) {
@@ -116,7 +116,7 @@ try {
     check(await S.until(`return !!document.querySelector('#scatView .ak-page')`, 8000), 'share link: the scat sheet');
     const txt = await S.ev(`return document.querySelector('#scatView').textContent`);
     check(/lead/.test(txt) && /samen/.test(txt) && /zanger 1/.test(txt) && /2e stem/.test(txt), 'share link: lead, samen, zanger 1 and 2e stem survive as roles', txt.slice(0, 400));
-    check(!/Mila|orgel|trein|lampen/i.test(txt), 'share link: no name, no keys word, no lyric', txt.slice(0, 400));
+    check(!/Lies|orgel|trein|lampen/i.test(txt), 'share link: no name, no keys word, no lyric', txt.slice(0, 400));
     if (shotDir) { await S.size(390, 844); await sleep(200); await S.shot(`${shotDir}/partcues-scat-390.png`) }
   } else check(false, 'share link: created', link);
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }

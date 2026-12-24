@@ -497,7 +497,7 @@ function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
  */
 const revealedParts = new Set<number>();
 const viewNotation = (v: View) => ({ ...notation(), ...v.reading?.notation });
-interface View { sid?: number; reading?: Reading; mine?: string[]; preview?: boolean; paper?: boolean; song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
+interface View { sid?: number; cues?: { sung: string[]; inst?: string }; reading?: Reading; mine?: string[]; preview?: boolean; paper?: boolean; song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
 /** The layout a view is shown with: a layout being tried in the bar, else the song's own line. */
 const layOf = (v: View): SheetLayout => v.layout ?? parseLayout(v.song.meta.layout).layout;
 /** Opmaak being tried for the open song (not saved yet), keyed to that song. */
@@ -515,12 +515,14 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const semis = sounding ? t + c : t + c - g;
   const { mine, names } = laneChoices();
   const place = sheetGrips() ? settings.grips : 'off', part = partLine(); // an instrument without grips (zang, sax) shows none
+  // Part cues (W79, W80): the Bezetting's labels name my voice (Zang 2; the part's instrument word zang would read as the lead).
+  const pl = playing(), cues = { sung: pl.source === 'song' && pl.parts.length ? pl.parts : mine, inst: pl.inst?.id };
   const reading = sheetReading(settings.sheetReading, playing().inst, base.meta.key || '', t, c);
   if (reading) {
     const meta = { ...base.meta, key: reading.key, capo: '' };
-    return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: reading.note, part, mine, reading };
+    return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: reading.note, part, mine, reading, cues };
   }
-  if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part, mine };
+  if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part, mine, cues };
   const tabWarn: string[] = [];
   // View-only fill keeps every chord on its syllable, even inside a word (never saved).
   let txt = semis ? transposeSource(src, semis, tabWarn, { fill: FILL }) : src;
@@ -537,7 +539,7 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
     song: vs, mine, semis, note: notes.join(' · '),
     // Grips are guitar shapes: with the capo gone they no longer apply.
     chords: sounding ? [] : semis ? transposeSheet(chords, base.chords, vs.chords, semis) : chords,
-    grips: sounding ? 'off' : place, part,
+    grips: sounding ? 'off' : place, part, cues,
   };
 }
 // Apply gig settings only to this reader. Never write them to the
@@ -570,9 +572,9 @@ function makeView(extra = 0): View {
  */
 function cueView(v: View, edit: boolean): CueView {
   const who = standIn(), parts = v.mine ?? [];
-  const keys = playsKeys(parts, playing().inst?.id);
+  const keys = playsKeys(parts, v.cues?.inst);
   return {
-    voices: myVoices(parts, who ? who.name : app.me?.name ?? ''),
+    voices: myVoices(v.cues?.sung ?? parts, who ? who.name : app.me?.name ?? ''),
     keys,
     sounds: keys && !who ? ownSounds(v.sid) : {},
     edit: edit && keys && !who && !!v.sid && !bandLocked(),

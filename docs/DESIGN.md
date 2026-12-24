@@ -61,7 +61,7 @@ la la la la la
 - After saving an edited chart without a key, the editor can suggest one from the parsed chord symbols. Only an explicit acceptance on the unchanged document inserts `Key:`, through the ordinary undoable metadata edit and revision path. Setlist rows use the saved key.
 - Lines before the first `[Section]` are metadata (`Key: value`). Known fields, with Dutch and English names (`FIELDS` in `web/src/song/parse.ts`): Title/Titel, Artist/Artiest, Key/Toonsoort, Capo, Tuning/Stemming, Tempo/BPM, Time/Maat, Duration/Duur (m:ss), Order/Volgorde, Notes/Notities (several lines are collected), Credits, Link (several lines; a bare URL also counts; YouTube, Spotify, Deezer or any page; an optional short label after ` · `, e.g. `Link: https://… · live`), Status (kept in step with the song's funnel status; derived statuses, §4d, leave the line as written), Cover/Hoes, Chord source. Source keys identify the recording for id-only lookups (DESIGN §7.0b, AGENTS rule 5): `ISRC:`, `MusicBrainz:` (recording id) and `Bronnen: geen` (never look this song up at a music service). Links, source keys and labels are band-only: never on paper, never in scat. `Opmaak:` / `Layout:` is the song's own sheet layout (P33, P49, `web/src/song/sheetlayout.ts`): `Opmaak: 1 pagina · tekst 110% · akkoorden 70% · 2 kolommen`, every part optional. Without it the sheet fits itself (largest text for the fewest pages); a page count fills up to that many pages on paper (not on a screen, where a page is a screenful), text scales the fitted size range (the chord names above the lyrics are text and follow it), *akkoorden* sizes the grip diagrams (50–200%, or `akkoorden uit` for none on this sheet), columns fix the count. The diagrams' real size counts in the fit (the strip under the title, or above each section), so smaller diagrams can bring a song onto fewer pages. A line written before P49 with `akkoorden NN%` (then: chord names relative to the text) now sizes the diagrams; the names follow the text. A member's own *Geen grepen* (Blad → Scherm) still wins. It is band-shared like the rest of the text, saved from the Liedje tab of the sheet's Blad panel (UX §4b4) as a revision labelled "Opmaak", used by setlist print per song, and dropped from scat. A member's text size and stage size (Blad → Papier and Blad → Scherm) stay a zoom on top; paper, margins, binder holes and double-sided printing are the member's own (Blad → Papier, `web/src/song/paper.ts`). Unknown fields are kept but produce an editor warning; nothing disappears without a word.
 - Timed sections: a header may end in start times in a recording, `[Refrein @1:02]` (also `@62s`, `@1:02.5`; one per play when `Order:` repeats it: `[Refrein @1:02 @2:30]`). The section's name stays `Refrein` (for `Order:`, per-section grips and the sheet); the times are `section.at`/`section.reps`, shown as a screen-only badge and used by play-along (UX §4b).
-- Performance notes (what a band pencils in: "allemaal stil", "phaser aan"): a line `> text` anywhere in a section, or ChordPro `{c: text}`. They are rendered as pencil notes on the sheet and never pair with a chord line. Like lyrics they are band-only: the scat view must drop them.
+- Performance notes (what a band pencils in: "allemaal stil", "phaser aan"): a line `> text` anywhere in a section, or ChordPro `{c: text}`. They are rendered as pencil notes on the sheet and never pair with a chord line. Like lyrics they are band-only: the scat view must drop them. A note addressed to a vocal or keys part (`> Zang: 2e stem`, `> Toetsen: orgel`) is a part cue, below; scat keeps only a vocal cue's roles.
 - Header comments: text after a header's closing bracket, `[Refrein] fuzz aan`, is a short comment on that section (`Section.remark`), drawn after the name in quieter type (also on paper and the stage). The section's name stays `Refrein` (for `Order:`, per-section grips, Aanvullen and every match by name); start times still go inside the bracket (`[Refrein @1:02] fuzz aan`). It is a header only when the bracket is not a chord and the rest is not a chord line, so ChordPro's `[Am] words` and a chord site's `[Intro] Am G` read as before (`headerLine` in `parse.ts`, `headerMatcher` in `internal/scat`). Band-only: the scat and the chord chart keep `[Refrein]` and drop the comment; ChordPro exports it as a `{comment: …}` right after the section start (read back as a `>` note).
 - Kanttekeningen (margin notes beside a passage: "fuzz aan", "rustig opbouwen", "stop op 4"): a brace in the margin spans exactly the lines a note covers and the note stands beside it, like a pencil note on a score. Three forms, all plain text:
   - `>> text` directly under a section header: the whole section (`Section.kant`, its row in `kantRowOf`).
@@ -159,6 +159,84 @@ the position of an inserted part relative to shared lines. If edits
 make the identity or position ambiguous, use the whole-song conflict
 dialog. A competing edit to one part keeps unrelated edits on both
 sides of the choice. Never save a partial source.
+
+### Part cues: who sings which line, and the keys sound (W79, W80; band leader 24 Dec 2026)
+
+A performance note addressed to a vocal or keys part is a **part cue**. It is
+the same `>` line (or ChordPro `{c: …}`) as any Aanwijzing, with a part label
+in front, so the source stays one plain-text format and a reader that does not
+know cues shows a pencil note.
+
+```text
+[Couplet]
+> Zang: lead
+G              D
+De trein vertrekt om half acht
+> Zang: Mila
+Em             C
+ik heb mijn jas nog aan
+
+[Refrein]
+> Toetsen: orgel
+> Zang: samen
+G       D        Em
+Rijden door de nacht
+> Zang: lead + 2e stem
+C       D        G
+tot de ochtend wacht
+```
+
+- **The label** is a part word the lanes already know (`lanePart`): any vocal
+  part (`Zang`, `Zang 2`, `Vocals`, `Tweede stem`) or keys part (`Toetsen`,
+  `Keys`, `Piano`, `Orgel`, `Synth`). Any other label (`> Bas: …`, `> Mila: …`)
+  stays a plain note.
+- **Who sings** (W79). The text after the colon is one or more voices joined by
+  `+`, `,`, `&`, `/`, `en` or `and`: `lead` (also `leadzang`, `1e stem`),
+  `2e stem` (`tweede`, `harmonie`, `2`), `3e stem`, `samen` (`allen`,
+  `iedereen`, `all`), or a singer's name of one or two capitalised words
+  (`Mila`, `Anne-Fleur`). An empty text takes the label's voice (`> Zang 2:`).
+  Text with any other word (`> Zang: zachter`) stays a pencil note. A vocal cue
+  marks every sung line after it in its section (`Line.voice`), up to the next
+  vocal cue; a new section starts unmarked. A cue above each line marks line by
+  line. Alleen tekst keeps the cues and the voices.
+- **Whose line it is.** A member sings `lead` with a Bezetting part `Zang` or
+  `Zang 1`, the n-th voice with `Zang n` or `Tweede stem`/`Backing` (n = 2),
+  `samen` with any vocal part, and a name that is their own (whole or first
+  name). On their sheet, Podium and paper their lyric rows are bold on a light
+  marker and their own cue chips take the chord colour (`myVoices`, `sings`).
+  A print for a bandmate (Voor wie) marks the bandmate's lines.
+- **The keys sound** (W80). `> Toetsen: orgel` is the band's word for the sound
+  from that line on, normally right under the header so it covers the section.
+  Everyone sees it as a chip with the keys mark; for a keys player (a keys part
+  in the Bezetting, else their instrument) it is their own. Their **own sound**,
+  the patch number or name on their keyboard (`A12 Hammond`), is personal like
+  the private pen and Bekijken: `own_sounds` (member, song, the band's word in
+  lower case, at most 40 characters each; migration 0272), `GET /api/mysounds`,
+  `PUT /api/songs/{id}/mysound` (`{cue, patch}`, an empty patch removes it),
+  only ever the member's own. It stands beside the band's word on their sheet,
+  Podium and own paper; *+ Jouw klank* on the sheet adds or changes it. It is
+  never in the song text, its revisions, the band export, a share or a print for
+  someone else; the personal export lists it (`eigen-aantekeningen.json`,
+  `klanken`) and account deletion removes it. A member merge keeps the remaining
+  member's own. When the band renames its word the old patch no longer shows
+  (it follows the word, never a guess) and the player adds it again.
+- **Lanes.** A part cue is never a lane label: `> Toetsen: piano` directly above
+  an instrumental grid leaves the grid shared (TS `laneRanges`, Go `laneLabel`).
+- **Scat (rule 2).** The scat sheet keeps a vocal cue as structure only: the
+  roles in fixed words (`lead`, `2e stem`, `samen`) and every name as
+  `zanger N`, numbered by first appearance in the song, so which lines one
+  singer shares stays visible and no letter of a name leaves the band. The chord
+  chart has no sung lines and drops vocal cues. A keys sound is free band text
+  and is dropped like any note. Both parsers read `zanger N` back as a singer.
+- **ChordPro** round-trips cues as `{comment: Zang: 2e stem}` (no standard
+  directive exists). **Revisions and merge**: a cue is an ordinary shared line;
+  a stale save that adds a cue merges with another member's part edit, and two
+  edits of the shared text go to the whole-song dialog as before.
+- **When nobody maintains it.** Without cues nothing is marked and nothing is
+  guessed; a cue covers only its own section, so a stale one never runs into
+  the next. A patch whose word left the song simply no longer shows.
+- Shared examples: `testdata/cues/cases.json` (both parsers, scat form),
+  `testdata/songs/samenzang.txt` (parse, ChordPro and scat goldens).
 
 ### 4b. Song versions: Bandversie, Nieuwe versie, Samenvoegen als versies (built 16 Dec 2026)
 One song can have several named versions (an acoustic and an electric arrangement, the band's old and new take on it). Each version has its own text, grips and revision history. Title, artist and status belong to the song. Exactly one version is the **Bandversie**: the default for setlists, Podium, Meespelen/Meezingen, share links and scat. Migration `0049_song_versions.sql`.
