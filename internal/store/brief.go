@@ -49,13 +49,21 @@ func (p BriefPerson) Personal() bool { return p.Name != "" }
 // BriefFeeMax: the highest fee a link may carry, in cents (as invaller requests).
 const BriefFeeMax = 10_000_000
 
-// ErrNotBriefable: the event is not a confirmed gig.
+// ErrNotBriefable: the event is not a confirmed gig (or, for one person's
+// link, a confirmed rehearsal).
 var ErrNotBriefable = errors.New("not a confirmed gig")
 
+// Briefable: a confirmed gig gets every kind of brief link; a confirmed
+// rehearsal only one person's own (W33: the personal briefing for a
+// rehearsal; a rehearsal has no crew or room to brief).
+func Briefable(e Event, personal bool) bool {
+	return e.State == "bevestigd" && (e.Kind == "optreden" || personal && e.Kind == "repetitie")
+}
+
 // BriefOpen reports whether an event may be shown on a brief link on day
-// today (YYYY-MM-DD): a confirmed gig, until the end of the day after it.
-func BriefOpen(e Event, today string) bool {
-	if e.Kind != "optreden" || e.State != "bevestigd" {
+// today (YYYY-MM-DD): Briefable, until the end of the day after it.
+func BriefOpen(e Event, personal bool, today string) bool {
+	if !Briefable(e, personal) {
 		return false
 	}
 	d, err := time.Parse("2006-01-02", e.Day)
@@ -79,7 +87,7 @@ func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show Br
 	if err != nil {
 		return "", "", err
 	}
-	if e.Kind != "optreden" || e.State != "bevestigd" {
+	if !Briefable(e, p.Personal()) {
 		return "", "", ErrNotBriefable
 	}
 	if p.Member != 0 {
@@ -243,7 +251,7 @@ func (s *Store) AnswerBrief(ctx context.Context, token, answer, today string) (b
 	if !b.Personal() {
 		return b, e, false, ErrNotFound
 	}
-	if !BriefOpen(e, today) || e.Day < today {
+	if !BriefOpen(e, true, today) || e.Day < today {
 		return b, e, false, ErrBriefClosed
 	}
 	if b.Member != 0 {

@@ -17341,5 +17341,12 @@
   "lbinbox.noticeFull": "Ta fiche de cours est pleine : les élèves ne peuvent plus rien envoyer pour l’instant.",
   "lbinbox.noticeFullHint": "Efface ce que tu as déjà écouté dans Reçus.",
   "lbinbox.adminCount": "Enregistrements d’élèves",
-  "lbinbox.adminHint": "Seul leur professeur les écoute ; tu ne vois que le nombre."
+  "lbinbox.adminHint": "Seul leur professeur les écoute ; tu ne vois que le nombre.",
+  "pub.p.rehearsal": "Répétition",
+  "pub.g.begins": "Début",
+  "begin.setForReh": "Regarde le set de la répétition du {day}",
+  "begin.setForGig": "Regarde le set du concert du {day}",
+  "pbrief.noticePlayingReh": "{name} jouera à la répétition du {day}",
+  "pbrief.noticeNotPlayingReh": "{name} ne jouera pas à la répétition du {day}",
+  "pbrief.tipReh": "Un lien à soi pour cette personne, sans compte : quand, où et le set"
 }

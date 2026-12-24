@@ -23,6 +23,7 @@ type BeginFacts struct {
 	Events      int  // planner events ever (a rehearsal or a gig)
 	Ask         *BeginAsk
 	Gig         *BeginGig
+	Set         *BeginGig // the band's next date with a setlist, a rehearsal as much as a gig (W33)
 	Take        *BeginTake
 
 	// Begin hier per role (F16): what ticks each row off. Monotone where the
@@ -80,6 +81,7 @@ type BeginAsk struct {
 // BeginGig: the band's next gig that has a setlist, and whether the member opened that setlist.
 type BeginGig struct {
 	Event   int64
+	Kind    string // repetitie | optreden | studio (only on Set)
 	Day     string
 	Start   string
 	Place   string
@@ -143,6 +145,20 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 		ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, member, ws, today).Scan(&g.Event, &g.Day, &g.Start, &g.Place, &g.Setlist, &g.Name, &g.Songs, &g.Seen); {
 	case err == nil:
 		f.Gig = &g
+	case !errors.Is(err, sql.ErrNoRows):
+		return f, err
+	}
+	// The next date with a setlist, whatever its kind (W33): a new member's
+	// first rehearsal is where they need the set, not only the next gig.
+	var ns BeginGig
+	switch err := s.DB.QueryRowContext(ctx, `SELECT e.id, e.kind, e.day, coalesce(e.start, ''), e.place, l.id, l.name,
+		(SELECT count(*) FROM json_each(l.body_json, '$.items') i WHERE json_extract(i.value, '$.song') IS NOT NULL),
+		EXISTS(SELECT 1 FROM setlist_seen v WHERE v.member_id = ? AND v.setlist_id = l.id)
+		FROM events e JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
+		WHERE e.workspace_id = ? AND e.state != 'geschrapt' AND e.day >= ?
+		ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, member, ws, today).Scan(&ns.Event, &ns.Kind, &ns.Day, &ns.Start, &ns.Place, &ns.Setlist, &ns.Name, &ns.Songs, &ns.Seen); {
+	case err == nil:
+		f.Set = &ns
 	case !errors.Is(err, sql.ErrNoRows):
 		return f, err
 	}

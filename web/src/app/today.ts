@@ -77,7 +77,7 @@ export interface Coach { slug: string; band: string; new: number; take?: number;
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
-export interface Learn { slug: string; day?: string; place?: string; total: number; done: number; own?: number; items: { song: number; title: string; done: boolean; reference?: number }[]; spoor?: string }
+export interface Learn { slug: string; band?: string; day?: string; place?: string; total: number; done: number; own?: number; items: { song: number; title: string; done: boolean; reference?: number }[]; spoor?: string }
 
 let render = 0;
 const empty = (text: string) => `<p class="small">${esc(text)}</p>`;
@@ -204,12 +204,14 @@ export function straksPointers(next: Commitment[], night?: Night, money?: Money,
  * off in the one list on Oefenen, where the member's own items are too. */
 export function learnTile(l: Learn, when: (day: string) => string = dayText): Tile {
   const open = l.items.filter(i => !i.done), max = 3, own = l.own ?? 0;
+  // Another band's list (W33, a dep in a second band): the tile names that band and opens its Oefenen.
+  const other = !!l.slug && l.slug !== band();
   return {
     id: 'tLeren', title: l.day ? tr('firstday.learnFor', { when: when(l.day) }) : tr('firstday.learn'), wide: true, accent: true,
     value: tn('firstday.songsLeft', open.length),
-    lines: [[tr('firstday.done', { done:l.done, total:l.total }), l.place, own ? tn('firstday.own', own) : ''].filter(Boolean).join(' · '),
+    lines: [[other ? l.band : '', tr('firstday.done', { done:l.done, total:l.total }), l.place, own ? tn('firstday.own', own) : ''].filter(Boolean).join(' · '),
       open.slice(0, max).map(it => it.title).join(', ') + (open.length > max ? ' ' + tr('agenda.asksMore', { n:open.length - max }) : '')],
-    href: '/oefenen?lijst=1#prLearnG',
+    href: (other ? `/b/${l.slug}` : '') + '/oefenen?lijst=1#prLearnG', band: other,
     // An invaller's Oefenen station is this list: while it is her step, this tile stands in for the Spoor (UX §4ao).
     ...(l.spoor ? { kicker: tr('firstday.step', { step:lang() === 'nl' ? l.spoor : tr('rail.oefenen') }), attrs: `data-spoor="${esc(l.spoor.toLowerCase())}"` } : {}),
   };

@@ -43,11 +43,12 @@ func TestBeginRowsPerRole(t *testing.T) {
 		return store.BeginFacts{Joined: now.AddDate(0, 0, -2), BandCreated: now.AddDate(-1, 0, 0), Tier: store.TierLid, Others: 5, Songs: 9, SongsAtJoin: 9, Klaar: 7, Events: 4,
 			Ask:  &store.BeginAsk{Event: 7, Kind: "repetitie", Day: "2026-12-23", Part: "avond", Start: "19:30", State: "voorstel"},
 			Gig:  &store.BeginGig{Event: 8, Day: "2026-12-25", Place: "De Muziekkamer", Setlist: 3, Name: "Live aan de kade", Songs: 7},
+			Set:  &store.BeginGig{Event: 8, Kind: "optreden", Day: "2026-12-25", Place: "De Muziekkamer", Setlist: 3, Name: "Live aan de kade", Songs: 7},
 			Take: &store.BeginTake{ID: 11, Day: "2026-12-17", Kind: "repetitie", Unread: true}}
 	}
 	few := func() store.BeginFacts {
 		f := full()
-		f.Songs, f.SongsAtJoin, f.Events, f.Ask, f.Gig, f.Take = 3, 3, 0, nil, nil, nil
+		f.Songs, f.SongsAtJoin, f.Events, f.Ask, f.Gig, f.Set, f.Take = 3, 3, 0, nil, nil, nil, nil
 		return f
 	}
 	cases := []struct {
@@ -75,8 +76,11 @@ func TestBeginRowsPerRole(t *testing.T) {
 		{"lid: answered once, a new date does not undo it", full(), func(f *store.BeginFacts) { f.Answered = true },
 			"lid 1/6:begin_set,begin_take,roles,begin_work,recovery,+begin_planner"},
 		{"lid: nothing to answer, no set, no recording yet: those rows do not count", full(), func(f *store.BeginFacts) {
-			f.Ask, f.Gig, f.Take = nil, nil, nil
+			f.Ask, f.Gig, f.Set, f.Take = nil, nil, nil, nil
 		}, "lid 0/3:roles,begin_work,recovery"},
+		{"lid: a rehearsal with a set and no gig yet: the set row is the rehearsal's (W33)", full(), func(f *store.BeginFacts) {
+			f.Gig, f.Set = nil, &store.BeginGig{Event: 6, Kind: "repetitie", Day: "2026-12-22", Setlist: 4, Name: "Donderdag", Songs: 5}
+		}, "lid 0/6:begin_planner,begin_set,begin_take,roles,begin_work,recovery"},
 		{"lid: roles, werklijst, a second way in", full(), func(f *store.BeginFacts) { f.HasRoles, f.Work, f.SecondWay = true, true, true },
 			"lid 3/6:begin_planner,begin_set,begin_take,+roles,+begin_work,+recovery"},
 		{"invaller founder is not a founder's list", empty(), func(f *store.BeginFacts) { f.Tier = store.TierInvaller },
@@ -84,6 +88,9 @@ func TestBeginRowsPerRole(t *testing.T) {
 		// §8.4 Lid in een bijna lege band.
 		{"lid in a nearly empty band", few(), func(f *store.BeginFacts) {},
 			"lid_few 0/4:begin_add,roles,begin_date,recovery"},
+		{"lid_few: the first rehearsal has a set: its row comes in (W33)", few(), func(f *store.BeginFacts) {
+			f.Events, f.Set = 1, &store.BeginGig{Event: 6, Kind: "repetitie", Day: "2026-12-22", Setlist: 4, Name: "Donderdag", Songs: 2}
+		}, "lid_few 0/4:begin_add,begin_set,roles,recovery"},
 		{"lid_few: a date to answer comes in", few(), func(f *store.BeginFacts) {
 			f.Ask, f.Events = &store.BeginAsk{Event: 7, Kind: "repetitie", Day: "2026-12-23", Part: "avond", State: "voorstel"}, 1
 		}, "lid_few 0/4:begin_add,begin_planner,roles,recovery"},

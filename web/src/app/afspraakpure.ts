@@ -55,7 +55,8 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
     if (gig) out.push('draaiboek', 'opnemen', 'kom', 'podium', 'crew');
     // A rehearsal's evening: an open date round with its QR (G21), right
     // under the agenda, while the band is in the room.
-    else out.push('agenda', ...(kind === 'repetitie' ? ['prik' as const] : []), 'opnemen', 'kom');
+    // W33: a rehearsal's and a studio day's set on the day, as a gig has it in its Draaiboek (with the set times).
+    else out.push('agenda', ...(kind === 'repetitie' ? ['prik' as const] : []), 'set', 'opnemen', 'kom');
     if (gig || kind === 'repetitie') out.push('needs');
     // The evening's kladblok (kladblok.ts): its lines so far, and the way in.
     out.push('takes', 'kladblok');

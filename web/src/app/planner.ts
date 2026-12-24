@@ -1071,7 +1071,7 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
         ${gaps.filter(g=>takeable(g,c.slots)).map(g=>`<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(g.role)}">${icon('check')} ${gaps.length>1 ? esc(tr('firstday.cover', { role:g.role })) : tr('firstday.takeOver')}</button>`).join('')}
         ${gaps.length && ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-roles="${esc(JSON.stringify(gaps.map(g=>g.role)))}">${icon('users')} ${tr('firstday.find')}</button>` : ''}
         ${gaps.length && may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} ${tr('firstday.invite')}</button>` : ''}
-        ${brief ? briefButton(ev.id, who ? member : 0, x.role, who?.name ?? '') : ''}</span>` : ''}
+        ${brief ? briefButton(ev.id, who ? member : 0, x.role, who?.name ?? '', ev.kind) : ''}</span>` : ''}
     </li>`;
   }).join('');
   // The replacement owns the part. Keep the absent player alongside it

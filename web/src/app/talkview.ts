@@ -935,7 +935,7 @@ async function submit(e: SubmitEvent) {
 let notices: Notice[] = [];
 
 /** A personal brief's answer (E14): the name typed on the link and the gig. */
-const briefAnswer = (n: { what?: string; subject?: string; day?: string }) => esc(uiText(n.what === 'playing' ? 'pbrief.noticePlaying' : 'pbrief.noticeNotPlaying', {
+const briefAnswer = (n: { what?: string; subject?: string; day?: string; event_kind?: string }) => esc(uiText(n.event_kind === 'repetitie' ? (n.what === 'playing' ? 'pbrief.noticePlayingReh' : 'pbrief.noticeNotPlayingReh') : n.what === 'playing' ? 'pbrief.noticePlaying' : 'pbrief.noticeNotPlaying', {
   name: n.subject ?? '', day: n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '' }));
 /** A gig's set changed, told to its invallers (S87): the day and who, never a title. */
 const setChanged = (n: { day?: string; by?: string }) => `<b>${esc(uiText('pbrief.noticeSet', {

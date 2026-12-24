@@ -17160,5 +17160,12 @@
   "lbinbox.noticeFull": "Your lesson sheet is full: pupils cannot send takes for now.",
   "lbinbox.noticeFullHint": "Erase what you have heard under Handed in.",
   "lbinbox.adminCount": "Pupils’ takes",
-  "lbinbox.adminHint": "Only their teacher hears them; you see only the count."
+  "lbinbox.adminHint": "Only their teacher hears them; you see only the count.",
+  "pub.p.rehearsal": "Rehearsal",
+  "pub.g.begins": "Starts",
+  "begin.setForReh": "Look at the set for the rehearsal on {day}",
+  "begin.setForGig": "Look at the set for the gig on {day}",
+  "pbrief.noticePlayingReh": "{name} will play at the rehearsal on {day}",
+  "pbrief.noticeNotPlayingReh": "{name} won’t play at the rehearsal on {day}",
+  "pbrief.tipReh": "A link of their own for this player, no account needed: when, where and the set"
 }
