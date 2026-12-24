@@ -333,7 +333,11 @@ try {
   await L.go('/liedjes');
   await L.click('#noticeBtn');
   check(await L.until(`const b=document.querySelector('.ntl [data-n="${tn && tn[0].id}"]');return !!b&&b.textContent.includes('Joris deelde nieuwe takes')&&b.textContent.includes('2 nog niet gehoord')`), 'the bell says who shared new takes and how many I have not heard');
-  if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await L.size(w, h); await sleep(300); await L.shot(`${SHOTS}/notify-take-${w}.png`) }
+  if (SHOTS) for (const dark of [false, true]) for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await L.size(w, h); await sleep(400); await L.shot(`${SHOTS}/w31-notify-take-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await L.send('Emulation.setEmulatedMedia', { features: [] });
   await L.click(`.ntl [data-n="${tn && tn[0].id}"]`);
   check(await L.until(`return location.pathname==='/opnames/${takes[1]}'||location.pathname.endsWith('/opnames/${takes[1]}')`), 'the notice opens the newest take', await L.ev('return location.href'));
   await sleep(1500);
