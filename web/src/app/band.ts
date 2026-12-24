@@ -109,8 +109,10 @@ const open = () => $('vBand').classList.contains('active');
 
 const podium = () => document.getElementById('bPodium');
 
+/** Counts the jump list's taps: a group the person opened while the panes loaded is kept (no reset by showBand). */
+let jumped = 0;
 export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumplan' | 'kroniek' | 'afspraken' | 'leerlijst' = 'overzicht') {
-  const pod = podium();
+  const pod = podium(), jumps = jumped;
   if (t === 'statistiek') { if (pod) hidePlot(pod); await showStats($('vBand')); document.title = 'Statistiek · Akkoord'; return }
   // The old tabs: the parent tab at its section, under the new URL.
   if (OLD_ROUTE.test(location.pathname)) {
@@ -160,7 +162,7 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
     else toast(titleText('publish.unavailable'));
     toSection(row?.id ?? 'uitgaven');
   } else if (section && open()) { if (tt === 'instellingen') settingsAt(section); else toSection(section); section = '' }
-  else if (tt === 'instellingen' && open()) settingsAt('');
+  else if (tt === 'instellingen' && open() && jumped === jumps) settingsAt(''); // a tap on a group meanwhile wins
 }
 
 /** Scroll the Band view to a section once it has content, and again while
@@ -993,6 +995,7 @@ export function initBand() {
     const j = t.closest<HTMLAnchorElement>('#bConf [data-jump]');
     if (j && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
+      jumped++;
       const g = j.dataset.jump || '';
       const path = withTab('instellingen') + (g ? '#' + g : '');
       if (location.pathname + location.hash !== path) history.pushState(null, '', path);

@@ -217,6 +217,8 @@ export const JOURNEYS = c => {
     alts: [[{ ...straksSet, pre:true }, startStage, ...steps]],
     trigger: { ...openSet, steps:[startStage, ...steps] }
   });
+  // The lease belongs to the page that leads (its client id): its own pagehide path stops it, as leaving the page does.
+  const stopLeading = p => p.ev(`dispatchEvent(new Event('pagehide'))`).then(() => new Promise(r => setTimeout(r, 300))).catch(()=>{});
   const leadSection = [startStage, {...stageMenu, pre:true}, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6)];
   const openSet = { kind: 'the open setlist before the first song', path: `/setlijsten/${c.demo.set}` };
   const J = (id, persona, freq, device, title, o) => {
@@ -2285,6 +2287,8 @@ export const JOURNEYS = c => {
       steps: [...nextSet.map(s => ({ ...s, pre: true })), ...leadSection],
       alts: [[{ ...straksSet, pre: true }, ...leadSection]],
       trigger: { ...openSet, steps: leadSection },
+      // The run at one width leaves Sanne leading; the next run (another width, a retry) must find nobody leading.
+      cleanup: stopLeading,
       goal: '#stage .ak-chunk.cur' }),
     J('leider-who-sees', 'leider', 'weekly', 'desk', 'See the lines every follower can read and which lines fall outside', { moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Podium → Samen leiden: one common outline on the sheet',
       noPath: 'three simultaneous screens, exercised in followset.mjs: a tablet leader and two phones, one reads ahead and returns with Naar nu, 0 taps by the leader' }),
