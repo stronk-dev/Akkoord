@@ -616,9 +616,13 @@ const watch = new MutationObserver(() => { if (dock) paint() });
 let sessionRole='watch';
 /** This device runs its own stage: alone, or leading Samen. A follower's stage only shows the leader's turns. */
 const runsStage = () => sessionRole === 'watch' || sessionRole === 'lead';
+/** Following someone in Samen: this device plays nothing of its own. */
+export const samenFollowing = () => sessionRole === 'follow';
 export function sessionPlayback(role:string){
   const was=sessionRole; sessionRole=role;
   if(role==='follow')carryReset();
+  // Following someone in Samen: the mini player's place offers no Verder luisteren or meespelen (W54).
+  if((role==='follow')!==(was==='follow'))P.redrawMini();
   // Leading with Spotify already loaded: say where the music plays, unless a note already stands.
   if(role==='lead' && was!=='lead' && dock && media?.kind==='spotify' && $('dkNote').hidden)leadOutputNote($('dkMedia'));
 }

@@ -13,7 +13,7 @@ import { icon } from './icons.ts';
 import { t } from './i18n.ts';
 import * as P from './recplayer.ts';
 import { playerRec, type Rec } from './recordings.ts';
-import { alongSpot, resumeAlong, dockOpen } from './follow.ts';
+import { alongSpot, resumeAlong, dockOpen, samenFollowing } from './follow.ts';
 import { readSpot, writeSpot, resumeKey, worthKeeping, type Spot } from './resumepure.ts';
 import { sweepDrafts } from './drafts.ts';
 
@@ -44,6 +44,8 @@ function keep() {
 }
 
 function html(): string {
+  // While following Samen the leader decides what sounds: an offer to play would cut across it.
+  if (samenFollowing()) return '';
   const rows: string[] = [];
   if (offer.rec) rows.push(`<div class="rmo"><button type="button" class="rmgo" data-m="resume-rec">${icon('play')}<span><b>${esc(t('resume.listen', { time: P.clock(offer.rec.t) }))}</b><small>${esc(offer.rec.name || t('firstcard.recording'))}</small></span></button>
     <button type="button" class="sm rmx" data-m="resume-x-rec" aria-label="${esc(t('resume.dismiss'))}" data-tip="${esc(t('resume.dismiss'))}">${icon('x')}</button></div>`);
