@@ -11,7 +11,7 @@ import { t as musicText } from './i18n.ts';
 import { t } from './i18n.ts';
 import { roleKind } from './stagefill.ts';
 
-export type GroupId = 'status' | 'prepare' | 'practise' | 'play' | 'together' | 'versions' | 'share' | 'manage';
+export type GroupId = 'study' | 'status' | 'prepare' | 'practise' | 'play' | 'together' | 'versions' | 'share' | 'manage';
 /** Where an item shows: the row menu in Liedjes, or Liedacties on the song page. */
 export type Where = 'row' | 'page';
 export interface SongAct {
@@ -135,4 +135,20 @@ export function songGroups(where: Where, o: { lid: boolean; plays: Plays; status
     if (acts.length || more.length) out.push({ id: g.id, label: g.label, acts, more });
   }
   return out;
+}
+
+/** The song's study verbs, in the order of the row under the head (W30): Bronnen, Op mijn
+ *  werklijst, Oefen grepen, Op leerlijst van… */
+export const STUDY_ACTS: readonly string[] = ['sources', 'practice', 'train', 'learn'];
+/** On a phone the study row is hidden and its verbs live in ⋯ (leader 24 Dec, integ-92): they head
+ *  the sheet without a heading, as on the page, one glance away instead of under the fold in
+ *  Voorbereiden and Oefenen (no new word: Instuderen is a status, Oefenen a group). Only verbs
+ *  the sheet already offers move; one folded under Meer (Oefen grepen without a chord instrument)
+ *  stays there. Groups left empty go. */
+export function studyFirst(groups: Shown[]): Shown[] {
+  const study = groups.flatMap(g => g.acts.filter(a => STUDY_ACTS.includes(a.id)))
+    .sort((a, b) => STUDY_ACTS.indexOf(a.id) - STUDY_ACTS.indexOf(b.id));
+  if (!study.length) return groups;
+  const rest = groups.map(g => ({ ...g, acts: g.acts.filter(a => !STUDY_ACTS.includes(a.id)) })).filter(g => g.acts.length || g.more.length);
+  return [{ id: 'study', label: '', acts: study, more: [] }, ...rest];
 }
