@@ -166,6 +166,7 @@ func (s *server) briefCutRefs(r *http.Request, ws, event int64) {
 // personalView is everything a personal brief may show: the allowlist.
 type personalView struct {
 	Band, Day, Until, Place, Start string
+	Kind                           string // optreden | repetitie (W33: one person's rehearsal briefing)
 	Person                         string
 	Roles                          []string         // the parts they play that night
 	NotInLineup                    bool             // a member the line-up no longer has
@@ -188,7 +189,7 @@ type personalSong struct {
 
 func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, ev store.Event, b store.Brief) (personalView, error) {
 	ctx := r.Context()
-	v := personalView{Band: ws.Name, Day: t.Long(ev.Day), Until: t.Long(briefUntil(ev)), Place: ev.Place, Start: ev.Start, Person: b.Name,
+	v := personalView{Band: ws.Name, Kind: ev.Kind, Day: t.Long(ev.Day), Until: t.Long(briefUntil(ev)), Place: ev.Place, Start: ev.Start, Person: b.Name,
 		Answer: b.Answer, CanAnswer: ev.Day >= time.Now().Format(time.DateOnly)}
 	if ev.Details != nil {
 		v.Details = ev.Details.Public()
@@ -262,7 +263,11 @@ func (t pubText) euro(c int64) string {
 func personalBriefPage(t pubText, r *http.Request, v personalView, origin, base string) string {
 	e := html.EscapeString
 	var sb strings.Builder
-	title := t.T("pub.p.gig") + " · " + v.Band + " · " + v.Day
+	what := t.T("pub.p.gig")
+	if v.Kind == "repetitie" {
+		what = t.T("pub.p.rehearsal")
+	}
+	title := what + " · " + v.Band + " · " + v.Day
 	desc := t.T("pub.g.personalDesc", "name", v.Person)
 	sb.WriteString(`<!doctype html><html lang="` + t.Lang + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
 	sb.WriteString(linkCardMeta(origin, title, desc))
@@ -283,7 +288,7 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .btn{min-height:44px;padding:0 16px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:#141210;font:650 15px Inter,system-ui,sans-serif;cursor:pointer}
 .btn.pri{background:#141210;border-color:#141210;color:#fff}
 ` + changedCSS + langCSS + `</style></head><body>`)
-	sb.WriteString(`<h1>` + e(t.T("pub.p.gig")) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
+	sb.WriteString(`<h1>` + e(what) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
 	if v.Place != "" {
 		sb.WriteString(` · ` + e(v.Place))
 	}
@@ -326,7 +331,11 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 		d.SetStart = v.Start
 	}
 	var times []string
-	for _, x := range [][2]string{{t.T("pub.g.load"), d.LoadIn}, {t.T("pub.g.soundcheck"), d.Soundcheck}, {t.T("pub.g.doors"), d.Doors}, {t.T("pub.g.setStart"), d.SetStart}, {t.T("pub.g.setEnd"), d.SetEnd}, {t.T("pub.g.curfew"), d.Curfew}} {
+	rows := [][2]string{{t.T("pub.g.load"), d.LoadIn}, {t.T("pub.g.soundcheck"), d.Soundcheck}, {t.T("pub.g.doors"), d.Doors}, {t.T("pub.g.setStart"), d.SetStart}, {t.T("pub.g.setEnd"), d.SetEnd}, {t.T("pub.g.curfew"), d.Curfew}}
+	if v.Kind == "repetitie" { // a rehearsal has no draaiboek: only when it begins
+		rows = [][2]string{{t.T("pub.g.begins"), v.Start}}
+	}
+	for _, x := range rows {
 		if x[1] != "" {
 			times = append(times, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
@@ -461,7 +470,11 @@ func (s *server) publicBriefICS(w http.ResponseWriter, r *http.Request) {
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/calendar; charset=utf-8")
-	h.Set("Content-Disposition", `attachment; filename="optreden.ics"`)
+	name := "optreden.ics"
+	if ev.Kind == "repetitie" {
+		name = "repetitie.ics"
+	}
+	h.Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	io.WriteString(w, icsCalendar(ws.Name, r.Host, []store.FeedBand{{Name: ws.Name, UID: "brief", Events: []store.Event{x}}}, nil))
 }
 

@@ -4,7 +4,7 @@
 // without an account, at 390 px, sees Stuur je opname under the assignment,
 // types the name her teacher knows her by, says she is under 16 and hands
 // the phone to a parent, who reads what is kept and ticks consent. Without
-// script she picks a voice memo and sends it: Verstuurd naar je docent,
+// the in-page recorder she picks a voice memo and sends it: Verstuurd naar je docent,
 // only the teacher hears it, gone on a date, her own link to keep. The
 // teacher's bell says a take came in (never her name in the notification);
 // Ingeleverd lists Mila, the assignment and nieuw; the take page has the
@@ -12,8 +12,11 @@
 // Leerling ziet dit. The teacher answers with a moment; the pupil reads it on
 // Jouw opnames and the lesbrief says 1 met een reactie; Ingeleverd says
 // Beantwoord. Withdrawing erases everything. A second pupil's device is
-// blocked and erased from the panel, and the switch goes off. Every screen is
-// drawn at 390 and 1440, light and dark.
+// blocked and erased from the panel. A third pupil records in the page (the
+// lessonsend bundle): Opnemen, a level meter and a clock, Luister terug, a
+// failed send that keeps the take, Versturen with a progress bar; with the
+// microphone denied, the file picker. Then the switch goes off. Every screen
+// is drawn at 390 and 1440, light and dark.
 // usage: node test/e2e/lesinbox.mjs <baseURL> <invite> [screenshot dir]
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -115,7 +118,8 @@ try {
   const { root } = await O.send('DOM.getDocument', { depth: -1 });
   const { nodeId } = await O.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#lbFile' });
   await O.send('DOM.setFileInputFiles', { nodeId, files: [f] });
-  await submit('#lbSend');
+  await submit('#lbSend'); // with script the picked file goes up with a progress bar, then the receipt
+  await O.until(`return location.pathname.includes('/jij/')&&document.readyState==='complete'`, 15000);
   const sent = await O.ev(`return document.body.innerText`);
   check(/Verstuurd naar je docent/.test(sent) && /Alleen je docent hoort hem\. Weg op /.test(sent) && /Bewaar je eigen link/.test(sent) && /Wacht op je docent/.test(sent), 'Verstuurd: only the teacher hears it, gone on a date, her own link', sent);
   const receipt = await O.ev(`return location.pathname`);
@@ -227,6 +231,76 @@ try {
   const era = `[data-inbox="${link.ref}"] [data-b=pupilerase]`;
   await A.click(era); await sleep(150); await A.click(era);
   check(await A.until(`return (await (await fetch(${JSON.stringify(inbox)})).json()).takes.length===0&&/Nog niets ontvangen/.test(document.querySelector('[data-inbox="${link.ref}"]').innerText)`), 'Alles van Noor wissen erases her takes');
+  // ---------- a third pupil records in the page (W61, S98 P4) ----------
+  // Sam, 16+, on a phone with a microphone (the runner's fake device plays a tone).
+  const R = await newPage(BASE);
+  await R.size(390, 844);
+  const rnav = async path => { await R.send('Page.navigate', { url: BASE + path }); await sleep(700); await R.until(`return document.readyState==='complete'`) };
+  const rsubmit = async sel => { await R.ev(`document.querySelector(${JSON.stringify(sel)}).requestSubmit()`); await sleep(900); await R.until(`return document.readyState==='complete'`) };
+  const tap = sel => R.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(sel)}).click()`, userGesture: true });
+  const rshots = async name => {
+    if (!SHOTS) return;
+    for (const dark of [false, true]) {
+      await R.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      for (const [w, h] of [[390, 844], [1440, 900]]) { await R.size(w, h); await sleep(200); await R.shot(`${SHOTS}/lesinbox-rec-${name}-${w}${dark ? '-dark' : ''}.png`) }
+    }
+    await R.send('Emulation.setEmulatedMedia', { features: [] }); await R.size(390, 844);
+  };
+  const rfits = () => R.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('main button,main input:not([type=hidden]),main audio')].filter(e=>e.offsetParent).every(e=>e.getBoundingClientRect().height>=44||e.matches('audio'))`);
+  await rnav(link.path + '/stuur?taak=1');
+  check(!(await R.ev(`return !!document.querySelector('script')`)), 'the first step still has no script');
+  await R.ev(`document.getElementById('lbName').value='Sam';document.querySelector('input[value="16+"]').checked=true`);
+  await rsubmit('main form');
+  await R.ev(`document.querySelector('#lbConsent input[name=ja]').checked=true`);
+  await rsubmit('#lbConsent');
+  check(await R.until(`return document.querySelector('#lbRec')?.dataset.state==='idle'`, 5000), 'after consent the send page offers Opnemen in the page');
+  const idle = await R.ev(`const r=document.getElementById('lbRec');return {btn:r.querySelector('.recbtn')?.innerText.trim(),clock:document.getElementById('lbClock')?.textContent,meter:!!r.querySelector('[role=meter]'),or:document.querySelector('p.or')?.innerText,file:!!document.getElementById('lbFile'),order:r.compareDocumentPosition(document.getElementById('lbSend'))&4}`);
+  check(idle.btn === 'Opnemen' && idle.clock === '00:00 / 15:00' && idle.meter && idle.or === 'Of kies een bestand' && idle.file && idle.order, 'Opnemen, a clock to 15:00 and a meter above Of kies een bestand', idle);
+  check(await rfits(), 'the recorder fits a phone, with 44 px targets');
+  check(await R.ev(`const b=document.querySelector('.recbtn').getBoundingClientRect();return b.width>=72&&b.left>=0&&b.right<=innerWidth`), 'the record button is big and in reach at 390');
+  await rshots('klaar');
+  await R.send('Page.bringToFront'); // the pupil's phone has this page in front
+  await tap('.recbtn');
+  check(await R.until(`return document.querySelector('#lbRec')?.dataset.state==='recording'`, 8000), 'a tap starts recording');
+  await sleep(2600);
+  const live = await R.ev(`return {clock:document.getElementById('lbClock').textContent,btn:document.querySelector('.recbtn').innerText.trim(),peak:Math.max(...[...document.querySelectorAll('.meter i')].map(i=>parseFloat(i.style.height)||0)),now:+document.querySelector('[role=meter]').getAttribute('aria-valuenow')}`);
+  check(/^00:0[2-9] \/ 15:00$/.test(live.clock) && live.btn === 'Stop' && live.peak > 8, 'the clock runs, the button reads Stop and the meter moves', live);
+  await rshots('opnemen');
+  await tap('.recbtn');
+  check(await R.until(`return document.querySelector('#lbRec')?.dataset.state==='done'`, 5000), 'Stop ends the recording');
+  const done = await R.ev(`const r=document.getElementById('lbRec');return {src:r.querySelector('audio')?.getAttribute('src')||'',txt:r.innerText,again:!!document.getElementById('lbAgain'),go:document.getElementById('lbGo')?.innerText}`);
+  check(done.src.startsWith('blob:') && /Luister terug/.test(done.txt) && done.again && done.go === 'Versturen', 'Luister terug plays the take in the page; Opnieuw and Versturen', done);
+  check(await rfits(), 'listening back fits a phone');
+  await rshots('opgenomen');
+  // A failed send keeps the take in the page.
+  await R.ev(`window.realSend=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(){setTimeout(()=>this.onerror&&this.onerror(new ProgressEvent('error')),50)}`);
+  await tap('#lbGo');
+  check(await R.until(`return /Niet verstuurd/.test(document.querySelector('#lbRec .err')?.innerText||'')&&document.querySelector('#lbRec audio')?.src.startsWith('blob:')&&!!document.getElementById('lbGo')`, 5000), 'a failed send says so and keeps the take to try again');
+  await rshots('mislukt');
+  await R.ev(`XMLHttpRequest.prototype.send=window.realSend;sessionStorage.removeItem('prog');new MutationObserver(()=>{const p=document.getElementById('lbProg');if(p)sessionStorage.setItem('prog',document.getElementById('lbPct')?.textContent||'x')}).observe(document.body,{subtree:true,childList:true})`);
+  await tap('#lbGo');
+  check(await R.until(`return location.pathname.includes('/jij/')&&document.readyState==='complete'&&/Verstuurd naar je docent/.test(document.body.innerText)`, 15000), 'Versturen sends the take and lands on Verstuurd naar je docent');
+  check(/^Versturen… \d+%$/.test(await R.ev(`return sessionStorage.getItem('prog')||''`)), 'Versturen showed a progress bar with a percentage', await R.ev(`return sessionStorage.getItem('prog')`));
+  check(await R.ev(`return !document.querySelector('script')`), 'the receipt page has no script');
+  const extern = await R.ev(`return performance.getEntriesByType('navigation').concat(performance.getEntriesByType('resource')).map(e=>e.name).filter(u=>!u.startsWith(location.origin)&&!u.startsWith('blob:')&&!u.startsWith('data:'))`);
+  check(extern.length === 0, 'nothing loads from another host', extern);
+  const sam = ((await A.ev(req('GET', inbox))).j?.takes || []).filter(t => t.label === 'Sam');
+  check(sam.length === 1 && sam[0].consent_by === 'self' && sam[0].task === 1, 'the teacher has Sam\'s recorded take in Ingeleverd', sam);
+  // Without a microphone the file picker is the way.
+  await rnav(link.path + '/stuur');
+  await R.until(`return document.querySelector('#lbRec')?.dataset.state==='idle'`, 5000);
+  await R.ev(`navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError')}`);
+  await tap('.recbtn');
+  check(await R.until(`return document.querySelector('#lbRec')?.dataset.state==='denied'&&/Geen toegang tot de microfoon\. Neem op met je telefoon en kies het bestand\./.test(document.getElementById('lbRec').innerText)&&document.activeElement?.id==='lbFile'`, 5000), 'microphone denied: the line and the file picker');
+  await rshots('geenmicrofoon');
+  // The file picker gets a progress bar too; it lands on the same receipt.
+  const { root: r3 } = await R.send('DOM.getDocument', { depth: -1 });
+  const { nodeId: n3 } = await R.send('DOM.querySelector', { nodeId: r3.nodeId, selector: '#lbFile' });
+  await R.send('DOM.setFileInputFiles', { nodeId: n3, files: [f] });
+  await R.ev(`sessionStorage.removeItem('fprog');new MutationObserver(()=>{if(document.getElementById('lbFileProg'))sessionStorage.setItem('fprog',document.getElementById('lbFilePct')?.textContent||'x')}).observe(document.body,{subtree:true,childList:true});document.getElementById('lbSend').requestSubmit()`);
+  check(await R.until(`return location.pathname.includes('/jij/')&&document.readyState==='complete'&&/Verstuurd naar je docent/.test(document.body.innerText)`, 15000), 'a picked file is sent with a progress bar and lands on the receipt');
+  check(/^Versturen… \d+%$/.test(await R.ev(`return sessionStorage.getItem('fprog')||''`)), 'the file upload showed its progress');
+  check(((await A.ev(req('GET', inbox))).j?.takes || []).filter(t => t.label === 'Sam').length === 2, 'the teacher has both of Sam\'s takes');
   await A.click(`[data-inbox-switch="${link.ref}"]`);
   check(await A.until(`return (await (await fetch(${JSON.stringify(inbox)})).json()).on===false`), 'the teacher switches it off again');
   await nav(link.path);

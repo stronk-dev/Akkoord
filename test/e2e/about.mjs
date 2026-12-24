@@ -95,7 +95,18 @@ try {
   check(await P.until(`return document.querySelector('#ovPromises h2')?.textContent.includes('Huisregels van de server')`), 'the server rules are distinct from band rules');
   check(await P.until(`return document.getElementById('ovPromises')?.textContent.includes('Geen AI-training')`), '/afspraken readable signed out: the promises');
   check(await P.ev(`return document.getElementById('ovPromises').textContent.includes('16 jaar en ouder')`), '/afspraken: Akkoord is for 16 and older (U12)');
+  check(await P.ev(`const t=document.getElementById('ovPromises').textContent;return t.includes('Vanaf 16 jaar.')&&t.includes('Leerlingen onder 16 krijgen nooit een account')&&t.includes('toestemming')`), '/afspraken: pupils under 16 get no account and send a take only with a parent\'s consent (S98)');
   check(await P.ev(`return document.getElementById('ovShutdown').textContent.includes('3 maanden')`), '/afspraken: Als het stopt (the default terms)');
+  // Leader 24 Dec (W62): the cookies promise covers ak_s, ak_lang, ak_lb and ak_lbn, and points to Cookies.
+  check(await P.ev(`const t=document.getElementById('ovPromises').textContent, a=document.querySelector('#ovPromises a[data-cookies-link]');return t.includes('De enige cookies zijn nodig om de app te laten werken (zie Cookies).')&&!t.includes('Het enige cookie')&&a?.getAttribute('href')==='/cookies'`), '/afspraken: Geen tracking says the only cookies are needed for the app, with a link to Cookies');
+  if (SHOTS) {
+    await P.ev(`document.getElementById('ovPromises').scrollIntoView()`);
+    for (const dark of [false, true]) {
+      await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      for (const w of [390, 1440]) { await P.size(w, w === 390 ? 844 : 900); await shot(P, `afspraken-${w}${dark ? '-dark' : ''}`) }
+    }
+    await P.send('Emulation.setEmulatedMedia', { features: [] }); await P.size(1440, 900);
+  }
   check(await P.ev(`return document.querySelector('#ovTabs a.on')?.dataset.tab`) === 'afspraken', '/afspraken: its tab is current');
 
   // ---- Wat is nieuw: once after a change, never on a first visit ----

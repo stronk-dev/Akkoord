@@ -26,7 +26,8 @@ import { CARD_CSS } from './afspraken.ts';
 import { mountBill, mountBillStart, billLabel, BILL_CSS } from './doublebill.ts';
 import { bandCard } from './boekbaar.ts';
 import { mountDraaiboek, editDetails, type Details } from './draaiboek.ts';
-import { choose } from './choose.ts';
+import { pickSetFor } from './setpick.ts';
+import { presetInval } from './invaller.ts';
 import { showRehearsal, rehearsalPanel } from './repetitie.ts';
 import { rehearsalRooms } from './potrooms.ts';
 import { needsSlot, showNeeds } from './needs.ts';
@@ -43,7 +44,7 @@ import { bandSongs } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
-import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, sideBlocks, afspraakPath, type Phase, type Block } from './afspraakpure.ts';
+import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, sideBlocks, sideOrder, afspraakPath, type Phase, type Block } from './afspraakpure.ts';
 import { readyRows, readyDay, type Readiness } from './bandoverzicht.ts';
 import { crewButton, crewSummary } from './crew.ts';
 import { crewRole } from './firstday.ts';
@@ -200,12 +201,22 @@ function draw() {
   const v = root(), e = ev!;
   const blocks = blocksFor(e.kind, phase, e.state);
   // A link from the group chat (?kom=1, E11) puts Kom je? on top in every phase.
-  if (new URLSearchParams(location.search).has('kom') && blocks.includes('kom')) blocks.unshift(...blocks.splice(blocks.indexOf('kom'), 1));
+  // Komend's *mist: drums* (?mist=<roles whose player cannot>, W23) too: Herinner for who has not answered, and
+  // Invaller zoeken opened on those parts.
+  const q = new URLSearchParams(location.search), mist = q.has('mist');
+  if ((q.has('kom') || mist) && blocks.includes('kom')) blocks.unshift(...blocks.splice(blocks.indexOf('kom'), 1));
+  if (mist && blocks.includes('kom') && mistShown !== e.id) {
+    mistShown = e.id;
+    const roles = (q.get('mist') ?? '').split(',').filter(Boolean);
+    if (roles.length) presetInval(e.id, roles);
+    requestAnimationFrame(() => slot('kom')?.scrollIntoView({ block: 'start' }));
+  }
   const side = sideBlocks(e.kind);
   // The avondstrook spans the page, above both columns (K27 step 2).
-  const order = (b: Block) => ` style="${b==='afronden'?'--wrap-order':'order'}:${blocks.indexOf(b)}"`;
+  // Side blocks carry their phone order as --o: at a desk the side column keeps its DOM order (sideOrder).
+  const order = (b: Block) => ` style="${b==='afronden'?'--wrap-order':side.includes(b)?'--o':'order'}:${blocks.indexOf(b)}"`;
   const sec = (b: Block, inner = '') => `<section class="afb ${side.includes(b) ? 'af-side' : 'af-main'}" data-b="${b}"${order(b)}>${inner}</section>`;
-  const main = blocks.filter(b => !side.includes(b) && b !== 'strook' && b !== 'afronden'), aside = blocks.filter(b => side.includes(b));
+  const main = blocks.filter(b => !side.includes(b) && b !== 'strook' && b !== 'afronden'), aside = sideOrder(blocks, side);
   // A phase with nothing for the main column reads as one column.
   v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}" data-kind="${esc(e.kind)}">
     <header class="afhead"></header>
@@ -303,7 +314,7 @@ function draw() {
   // The group chat's link (?kom=1, E11) answers in one tap: the day sheet, Kom je?'s one home (I09), opens over the page once.
   if (new URLSearchParams(location.search).has('kom') && blocks.includes('kom') && full() && komOpened !== e.id) { komOpened = e.id; void openKomSheet(e.id, e.day) }
 }
-let komOpened = 0;
+let komOpened = 0, mistShown = 0;
 
 function mountCues(strip: HTMLElement, e: Ev, sheet?: ReturnType<typeof mountDraaiboek>, takes?: ReturnType<typeof drawTakes>) {
   const cues = dayLines({ ...e.details, set_start: e.details?.set_start || e.start }, null)
@@ -452,32 +463,9 @@ async function drawCrew(el: HTMLElement, e: Ev) {
 const writable = (e: Ev) => may('beheer') && !bandReadonly() && e.state !== 'geschrapt' && e.rev !== undefined;
 const pickSetButton = (e: Ev) => writable(e) ? `<button type="button" class="sm${e.setlist ? '' : ' pri'}" data-a="pickset" aria-haspopup="dialog">${icon('list')} ${tr(e.setlist ? 'firstday.otherSet' : 'firstday.pickSet')}</button>` : '';
 
-/** Save the appointment as it stands with another set (the planner form's setlist field). */
-async function linkSet(e: Ev, setlist: number) {
-  const r = await api<Ev>('PUT', `/api/planner/events/${e.id}`, { day: e.day, part: e.part, kind: e.kind, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '', setlist, rev: e.rev }, true);
-  if (r.status === 409) { toast(tr('firstday.lost'), 6000, 'shake'); void reload(); return false }
-  if (!r.ok) { toast(tr('setlist.linkGigFail'), 5000, 'shake'); return false }
-  return true;
-}
-
-/** Setlijst kiezen of maken (W22, L6): the band's sets, newest first; Nieuwe setlijst makes one named after the
- *  date, links it and opens it to add the songs (its back returns here). Picking stays on the page. */
-async function pickSet(e: Ev) {
-  const r = await api<{ id: number; name: string; date?: string; updated?: number }[]>('GET', '/api/setlists', undefined, true);
-  if (!r.ok) { toast(tr('setlist.linkGigFail'), 5000, 'shake'); return }
-  const rows = r.j.filter(x => x.id !== e.setlist).map(x => ({ id: x.id, name: x.name || tr('firstday.untitled'), detail: x.date || undefined }));
-  const name = [e.place, fmtDay(e.day, { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ');
-  const pick = await choose(tr('firstday.pickSetTitle'), rows, tr('firstday.newSet'), name);
-  if (!pick || ev?.id !== e.id) return;
-  if (!pick.id) {
-    const made = await api<{ id: number }>('POST', '/api/setlists', { name: pick.name, items: [] });
-    if (!made.ok) { toast(tr('setlist.createFail'), 5000, 'shake'); return }
-    if (await linkSet(e, made.j.id)) nav(`/setlijsten/${made.j.id}?event=${e.id}`);
-    return;
-  }
-  if (!await linkSet(e, pick.id)) return;
-  toast(tr('setlist.linkGigDone', { what: pick.name }), 4000, 'nod');
-  void reload();
+/** Setlijst kiezen of maken (W22, L6): the shared sheet (setpick.ts); picking stays on the page. */
+function pickSet(e: Ev) {
+  return pickSetFor(e, fmtDay(e.day, { day: 'numeric', month: 'short' }), { still: () => ev?.id === e.id, done: () => void reload(), stale: () => void reload() });
 }
 
 /** Tijden invullen (W22, L7): the planner form's draaiboek fields over the page. */
@@ -710,7 +698,8 @@ ${BILL_CSS}
 #vAfspraak .gs-songs .t{display:inline-block;min-width:48px;color:var(--mut);font-variant-numeric:tabular-nums}
 @media(max-width:900px){#vAfspraak .afcols{grid-template-columns:minmax(0,1fr)}
   #vAfspraak .afcols,#vAfspraak .afwrap.one .afcols{display:flex;flex-direction:column;align-items:stretch;gap:12px}
-  #vAfspraak .afmain,#vAfspraak .afside{display:contents}}
+  #vAfspraak .afmain,#vAfspraak .afside{display:contents}
+  #vAfspraak .afside>.afb{order:var(--o)}}
 @media(max-width:700px){
   #vAfspraak .afwrap{padding:0 10px 24px;gap:10px}
   #vAfspraak .afwrap>.objhead{margin:0 -10px}

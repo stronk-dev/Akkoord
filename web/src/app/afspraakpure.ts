@@ -55,7 +55,8 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
     if (gig) out.push('draaiboek', 'opnemen', 'kom', 'podium', 'crew');
     // A rehearsal's evening: an open date round with its QR (G21), right
     // under the agenda, while the band is in the room.
-    else out.push('agenda', ...(kind === 'repetitie' ? ['prik' as const] : []), 'opnemen', 'kom');
+    // W33: a rehearsal's and a studio day's set on the day, as a gig has it in its Draaiboek (with the set times).
+    else out.push('agenda', ...(kind === 'repetitie' ? ['prik' as const] : []), 'set', 'opnemen', 'kom');
     if (gig || kind === 'repetitie') out.push('needs');
     // The evening's kladblok (kladblok.ts): its lines so far, and the way in.
     out.push('takes', 'kladblok');
@@ -100,6 +101,17 @@ export function cueLayout(cues: { cue: string; at: string; what: string }[], wid
   const from = set && d >= 0 ? marks[d].x + 22 : 0;
   const to = from ? (marks[d+1]?.x ?? width) - (marks[d+1] ? 22 : 6) : 0;
   return { marks, next, cursor, from, to };
+}
+
+/** The side column's order at a desk: the blocks' own order, except that
+ *  Kom je? comes before the set. On a rehearsal's day the set sits in the side
+ *  column too, and answering is what a member comes to do there (integ-90 on
+ *  W33). The phone keeps the blocks' order, one column. */
+export function sideOrder(blocks: Block[], side: Block[]): Block[] {
+  const out = blocks.filter(b => side.includes(b));
+  const k = out.indexOf('kom'), s = out.indexOf('set');
+  if (s >= 0 && k > s) out.splice(s, 0, ...out.splice(k, 1));
+  return out;
 }
 
 /** The blocks beside the main column at 1440: for a gig the set and its plan

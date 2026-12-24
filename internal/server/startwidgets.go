@@ -266,6 +266,9 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			if out.waiting != nil {
 				data["waiting"] = out.waiting
 			}
+			if len(out.regel) > 0 {
+				data["regel"] = out.regel
+			}
 			if out.night != nil {
 				data["night"] = out.night
 			}
@@ -384,7 +387,8 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	}
 	// One answer to "wat moet ik nog oefenen?": with a Leerlijst open, its
 	// tile counts the own items too and links to the same list.
-	if len(out.Practice) > 0 && out.Learn == nil {
+	// Another band's Leerlijst (W33) does not count the tab band's own items: they keep their tile.
+	if len(out.Practice) > 0 && (out.Learn == nil || out.Learn.Slug != f.tab) {
 		add("practise", uCalm, 99, map[string]any{"items": out.Practice})
 	}
 	if (out.Shape == "aanhang" || out.Shape == "mixed") && out.NewTakes != nil && out.NewTakes.Count > 0 {

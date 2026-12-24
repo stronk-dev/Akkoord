@@ -125,7 +125,13 @@ try {
   await lies.go('/opnames/' + rec);
   const m1 = await lies.until(`const s=${lanes};return s&&s.rows.length===3&&s`, 12000);
   check(!!m1 && m1.rows.every(r => !r.fold) && !m1.clash && m1.tall && m1.more === null, '1280: Zang 2, Drums and Sax lanes open under Hele band, names clear of the pins', m1);
-  for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `take-1280-${dark ? 'dark' : 'light'}`) }
+  for (const dark of [false, true]) {
+    await theme(lies, dark); await shot(lies, `take-1280-${dark ? 'dark' : 'light'}`);
+    // Every part's name reads against its lane in both themes (the black pen turns light in dark).
+    const low = await lies.ev(`const lum=c=>{const m=c.match(/[\\d.]+/g).map(Number);const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2])};
+      const bg=lum(getComputedStyle(document.body).backgroundColor);return [...document.querySelectorAll('#vRec .rcroles .rcrn')].filter(n=>{const l=lum(getComputedStyle(n).color);return (Math.max(l,bg)+.05)/(Math.min(l,bg)+.05)<3}).map(n=>n.textContent)`);
+    check(low.length === 0, `1280 ${dark ? 'dark' : 'light'}: every part's name reads against the page (contrast ≥ 3)`, low);
+  }
   await theme(lies, false);
 
   // 390: only her own part's lane is open; the others fold; + 2 rollen opens them.

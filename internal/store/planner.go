@@ -126,6 +126,20 @@ type Event struct {
 	// instruments of substitutes found for it (asked.go). Planner only.
 	Asked []int64  `json:"asked,omitempty"`
 	Subs  []string `json:"subs,omitempty"`
+
+	// RSVP and Watch: aanhang's planner only (tiers.go plannerFor), so their
+	// Agenda shows the gig whole (W32). RSVP: *Kom je?* is theirs to answer
+	// (the band shared the gig with the aanhang or the hub as a scene event),
+	// with their own answer. Watch: the night's watch link, while its stream
+	// is for an audience they belong to.
+	RSVP  *GigRSVP `json:"rsvp,omitempty"`
+	Watch string   `json:"watch,omitempty"`
+}
+
+// GigRSVP: the viewer's scene RSVP for a gig ("" when they have not said
+// they come; going, waitlist or pending as social.go keeps it).
+type GigRSVP struct {
+	Mine string `json:"mine"`
 }
 
 // MayManageEvent: may m edit, move or delete e? A lid any event of the
