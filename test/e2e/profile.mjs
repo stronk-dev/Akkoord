@@ -220,7 +220,7 @@ try {
   check(shared.status === 200 && shared.j?.shared, 'the band shares the agreement', shared);
   await V.send('Page.bringToFront');
   await V.click('[data-q=again]');
-  check(await V.until(`return document.querySelector('#avState')?.dataset.state==='afspraken'&&!!document.querySelector('.afcard.direct [data-confirm]')&&/250/.test(document.querySelector('.afcard.direct')?.textContent||'')`), 'W34 once shared, the asker sees the agreement on the same status page, with their line to confirm');
+  check(await V.until(`return document.querySelector('#avState')?.dataset.state==='afspraken'&&!!document.querySelector('.afcard.direct [data-confirm]')&&/250/.test(document.querySelector('.afcard.direct')?.textContent||'')&&!/\\d{4}-\\d{2}-\\d{2}/.test(document.querySelector('.afcard.direct h3')?.textContent||'')`), 'W34 once shared, the asker sees the agreement on the same status page, with their line to confirm');
   await shotsQ('card');
   await V.click('.afcard.direct [data-confirm]');
   check(await V.until(`return document.querySelector('#avState')?.dataset.state==='rond'`), 'W34 the asker confirms their line: Rond');

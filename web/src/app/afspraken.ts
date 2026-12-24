@@ -126,7 +126,7 @@ export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
     </div>`;
   }).join('');
   if (direct) return `<section class="afcard direct" data-rev="${c.rev}">
-    <header><h3>${esc([c.band_name, c.place, c.day, c.start].filter(Boolean).join(' · '))}</h3></header>
+    <header><h3>${esc([c.band_name, c.place, c.day && eveningDay(c.day), c.start].filter(Boolean).join(' · '))}</h3></header>
     ${lines}
     <div class="affoot">${c.cancel_terms ? `<span>${tr('booking.cancel')}: ${esc(c.cancel_terms)}</span>` : ''}
       <span class="small">${tr('booking.record')}</span>
