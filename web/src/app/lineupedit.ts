@@ -91,6 +91,18 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
           ${plays.length?`<optgroup label="${uiAttribute('uiAgenda.speelt')} ${esc(s.role)}">${opts(plays)}</optgroup>`:''}
           ${others.length?`<optgroup label="${uiAttribute('uiAgenda.andereSpelers')}">${opts(others)}</optgroup>`:''}</select></label>`;
     };
+    // A role apart from attendance (J12): who plays this part tonight, while
+    // its usual player still comes (Ivo on bass, Sam sings).
+    const handTo = (s:Slot) => {
+      const value = replacements.get(s) ?? s.member!;
+      const {plays,others} = candidates(s);
+      const opts = (list:RolePlayer[]) => list.map(p=>`<option value="${p.id}" ${value===p.id?'selected':''}>${esc(p.name)}${p.tier==='invaller'?' · invaller':''}${o.answer?.(p.id)==='kan'?` ${uiText('uiAgenda.kan')}`:''}</option>`).join('');
+      return `<label class="lureplace luhand"><span>${esc(uiText('lineup.handTo',{role:slotLabel(s)}))}</span>
+        <select data-hand="${rows.indexOf(s)}"><option value="${s.member}" ${value===s.member?'selected':''}>${esc(label(s.member!))}</option><option value="0" ${value===0?'selected':''}>${uiText('firstday.open')}</option><option value="-1" ${value===-1?'selected':''}>${uiText('uiAgenda.nietDezeAvond')}</option>
+          ${plays.length?`<optgroup label="${uiAttribute('uiAgenda.speelt')} ${esc(s.role)}">${opts(plays)}</optgroup>`:''}
+          ${others.length?`<optgroup label="${uiAttribute('uiAgenda.andereSpelers')}">${opts(others)}</optgroup>`:''}</select></label>`;
+    };
+    const handed = (s:Slot) => { const by = replacements.get(s); return by===undefined||by===s.member ? '' : ` → ${esc(by>0?label(by):by===0?uiText('firstday.open'):uiText('uiAgenda.nietDezeAvond'))}` };
     const choices = (id:number) => {
       if(voice)return `<div class="lupick"><b>${esc(voice)}</b>${voiceKind()}<button type="button" class="sm" data-back>${uiText('firstsub.cancel')}</button></div>`;
       const chosen = (r:string) => !!id && rows.some(s=>s.member===id && normRole(s.role)===normRole(r));
@@ -104,13 +116,13 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
     const personRow = (id:number) => {
       const slots = groupByMember(rows).find(g=>g.member===id)?.slots ?? [];
       const away = off.has(id);
-      const controls = slots.filter(s=>s.role).map(s=>`<button type="button" class="sm" data-chip="${rows.indexOf(s)}" aria-expanded="${selected===s}" title="${s===slots[0]?'Hoofdrol':'Rol aanpassen'}">${roleIcon(s.role)} ${esc(slotLabel(s))}</button>`).join('');
+      const controls = slots.filter(s=>s.role).map(s=>`<button type="button" class="sm" data-chip="${rows.indexOf(s)}" aria-expanded="${selected===s}" title="${s===slots[0]?'Hoofdrol':'Rol aanpassen'}">${roleIcon(s.role)} ${esc(slotLabel(s))}${date?handed(s):''}</button>`).join('');
       const replace = away ? slots.filter(s=>s.role).map(takeover).join('') : '';
       const advice = slots.filter(s=>(proposed.get(s)??0)>0 && replacements.get(s)!==proposed.get(s));
       return `<li data-person="${id}"><div class="luhead">
         ${date?`<label class="lucheck"><input type="checkbox" class="luedm" data-play="${id}" aria-label="${esc(uiText('copy.inLineup', {name: label(id)}))}" ${away?'':'checked'}><b>${esc(label(id))}</b></label>`:`<b>${esc(label(id))}</b>`}
         ${away?'':`${controls}<button type="button" class="sm luedr" data-add="${id}" aria-label="${uiAttribute('uiAgenda.rolToevoegenVoor')} ${esc(label(id))}">+ rol</button>`}</div>
-        ${!away && selected?.member===id ? `<div class="row">${vocal(selected.role)?voiceKind(selected.own_part):''}<button type="button" class="sm" data-main>${uiText('uiAgenda.hoofdrolMaken')}</button><button type="button" class="sm" data-drop>${esc(slotLabel(selected))} weghalen</button></div>`:''}
+        ${!away && selected?.member===id ? `${date?handTo(selected):''}<div class="row">${vocal(selected.role)?voiceKind(selected.own_part):''}<button type="button" class="sm" data-main>${uiText('uiAgenda.hoofdrolMaken')}</button><button type="button" class="sm" data-drop>${esc(slotLabel(selected))} weghalen</button></div>`:''}
         ${replace}${away && advice.length?`<button type="button" class="sm" data-propose="${id}">${uiText('uiAgenda.voorstelOvernemen')} ${advice.map(s=>esc(label(proposed.get(s)!))+' op '+esc(s.role)).join(', ')}</button>`:''}
         ${picker===id?choices(id):''}</li>`;
     };
@@ -150,6 +162,11 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
         for(const [s,by] of replacements) if(off.has(by)) replacements.delete(s);
         draw();
         d.querySelector<HTMLElement>(`[data-play="${id}"]`)?.focus({preventScroll:true});
+      } else if(t.dataset.hand) {
+        const s=rows[+t.dataset.hand];
+        if(+t.value===s.member)replacements.delete(s); else replacements.set(s,+t.value);
+        draw();
+        d.querySelector<HTMLElement>(`[data-hand="${t.dataset.hand}"]`)?.focus({preventScroll:true});
       } else if(t.dataset.for) {
         replacements.set(rows[+t.dataset.for],+t.value);
         draw();
@@ -186,12 +203,16 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
     };
     d.onsubmit = e => {
       e.preventDefault();
-      const slots=cleanSlots(rows.flatMap(s=>{
-        if(s.member&&!off.has(s.member))return [s];
+      const kept=rows.flatMap(s=>{
+        if(s.member&&!off.has(s.member)&&!(date&&s.role&&replacements.has(s)))return [s];
         const by=replacements.get(s) ?? (optionalVoice(s)&&s.member?-1:0);
         if(by<0 || !s.role)return [];
         return [{...s,member:by,lead:false}];
-      }));
+      });
+      // Who handed every part away still comes that evening, without a part.
+      for(const id of new Set(rows.map(s=>s.member).filter((m):m is number=>!!m&&!off.has(m))))
+        if(!kept.some(s=>s.member===id))kept.push({role:'',member:id});
+      const slots=cleanSlots(kept);
       if(!slots.length){toast(uiText('uiAgenda.eenBezettingHeeftMinstensEen'));return}
       void save(o.base && sameLineup(slots,o.base)?null:slots);
     };

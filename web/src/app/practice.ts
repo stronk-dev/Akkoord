@@ -95,6 +95,15 @@ function dateHtml(d:PracticeDate) {
   </section>`;
 }
 
+/** Oefenen without a date (J12): one line to the next confirmed date's parts,
+ *  the same view the date page opens, so nobody needs to know it sits under Agenda. */
+function nextHtml() {
+  const n=data.next;
+  if(!n || !full())return '';
+  const day=new Date(n.day+'T12:00').toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short'});
+  return `<a id="prNext" class="prNext" href="/oefenen?voor=setlist:${n.setlist}&amp;event=${n.event}">${icon('calendar')}<span>${esc(msg('practiceDate.next',{kind:eventName(n.kind),day}))}</span>${icon('right')}</a>`;
+}
+
 function filterDate(value:string) {
   if(!dated || 'error' in dated)return;
   dated.filter=value;
@@ -113,7 +122,7 @@ interface LearnHead { id: number; made_by?: string; event_day?: string; event_pl
 /** One song of the band's list with its slot in the set (E91): which set, the key the set plays it in, capo, version. */
 interface LearnRow { item: number; song: number; title: string; done: boolean; reference?: number; part?: number; part_label?: string;
   in_set?: boolean; set_no?: number; slot_key?: string; capo?: number; version?: number; version_name?: string }
-interface Data { work: WorkItem[]; drills: Drill[]; gig: Gig | null; gigs?: Gig[]; learn?: LearnHead | null }
+interface Data { work: WorkItem[]; drills: Drill[]; gig: Gig | null; gigs?: Gig[]; learn?: LearnHead | null; next?: { event: number; setlist: number; day: string; kind: string } }
 let data: Data = { work: [], drills: [], gig: null };
 
 let songs: { id: number; title: string; status: string }[] = [];
@@ -633,7 +642,9 @@ function drawList() {
   if(!available.length || (filter!=='mine'&&!matches(available,filter,0)))filter='';
   const { open, done } = splitWork(data.work.filter(visible));
   const own = open.filter(w => !w.learn), fromBand = open.filter(w => w.learn), group = learnHtml(fromBand);
-  const options=dated?'':filterHtml(available,'prFilter',filter);
+  // The part filter only over a werklijst with items of one's own: over an empty list it filters nothing (J12).
+  const ownAll=splitWork(data.work).open.some(w=>!w.learn);
+  const options=dated||!ownAll?'':filterHtml(available,'prFilter',filter);
   // Naar Spotify (spotify.ts): only while the admin offers a member's own Spotify.
   const spot=app.me.spotify&&own.length?`<button class="sm" data-spotify-werk data-tip="${esc(msg('learn.personalSpotify'))}">${icon('listen')} ${msg('setlist.spotify')}</button>`:'';
   const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
@@ -641,7 +652,7 @@ function drawList() {
   $('prLijst').innerHTML = `${sync.count?`<div class="prSession" role="status">${sync.conflict?`
     <span>${msg('learn.conflict')} ${sync.draft?msg('learn.yourNote')+' · '+esc(sync.draft):''}</span>
     <button class="sm" id="prDiscard">${msg('learn.discard')}</button>`:`<span>${msg('learn.pending',{count:sync.count})}</span>`}
-    <button class="sm" id="prRetry">${msg('learn.retry')}</button></div>`:''}${dated?dateHtml(dated):readyHtml(open)}
+    <button class="sm" id="prRetry">${msg('learn.retry')}</button></div>`:''}${dated?dateHtml(dated):nextHtml()+readyHtml(open)}
     <section id="prMaten" aria-label="${esc(msg('learn.meter'))}"></section>
     ${group}${group ? `<h3 class="prGroupH">${icon('list')} ${msg('learn.mine')}</h3>` : ''}
     <form id="prAdd" class="pradd${addPick ? ' picked' : ''}" role="search"><div class="prAddQ">${icon('search')}<input id="prAddQ" autocomplete="off" placeholder="${esc(msg('learn.find'))}" aria-label="${esc(msg('learn.search'))}" aria-controls="prAddRes" value="${esc(addPick ? pickTitle(addPick) : '')}"${songs.length||sheets.length ? '' : ' disabled'}>
@@ -1364,6 +1375,9 @@ const CSS = `
 .prhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .prtools{display:inline-flex;gap:6px}#prGrips{display:inline-flex;align-items:center;gap:4px}
 .prReady{display:grid;gap:8px}
+.prNext{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 10px;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;color:var(--accent-text);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.prNext>span{flex:1;min-width:0}
+.prNext:is(:hover,:focus-visible){background:var(--card)}
 #prDate .jhead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 #prDate h3{margin:0;overflow-wrap:anywhere}
 #prDate button{min-height:44px}
