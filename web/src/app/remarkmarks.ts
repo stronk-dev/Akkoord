@@ -583,6 +583,11 @@ export function drawText() {
     const rects: { b: Box; row: number }[] = [];
     for (const sp of it.place.spans) for (const rc of textRects(sp.row, sp.from, sp.to)) rects.push({ row: sp.row, b: to(rc) });
     if (!rects.length) continue;
+    // One box per painted row: a word split by a chord tick's span is one word.
+    for (let i = rects.length - 1; i > 0; i--) {
+      const x = rects[i - 1].b, y = rects[i].b;
+      if (Math.abs(x.t - y.t) < 2 && Math.abs(x.b - y.b) < 2) { rects[i - 1].b = { l: Math.min(x.l, y.l), t: Math.min(x.t, y.t), r: Math.max(x.r, y.r), b: Math.max(x.b, y.b) }; rects.splice(i, 1) }
+    }
     const ink = remarkInk(it.r?.role), rnd = seed(it.r?.id ?? 1);
     const attrs = `${it.dashed ? ' class="draft"' : ''} data-remark="${it.r ? it.r.id : 'draft'}"`;
     for (const [i, { b }] of rects.entries()) svg += markPath(it.place.shape, b, i, rnd, wall + 6, attrs, ink.stored, `stroke:${ink.paint}`);

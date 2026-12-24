@@ -272,7 +272,7 @@ try {
   await noor.go('/liedjes/' + id);
   check(await noor.until(`return !!document.querySelector('#textPane .edwrap .ak-rmk path[data-remark="${ring.id}"]')`, 10000), 'Tekst 1440: the open remark is drawn in the text editor');
   const zoutEd = await noor.ev(`return ${edWord('Zout op', 'Zout')}`), ringEd = await noor.ev(`return ${edMark(ring.id)}`);
-  check(contains(ringEd, zoutEd), 'Tekst 1440: the ring is round "Zout" in the text, as on the render', { zoutEd, ringEd });
+  check(contains(ringEd, zoutEd) && ringEd.n === 1, 'Tekst 1440: one ring is round "Zout" in the text (its chord tick does not split it), as on the render', { zoutEd, ringEd });
   check(await noor.ev(`const r=${edWord('Zout op', 'Zout')};return document.elementFromPoint((r.l+r.r)/2,(r.t+r.b)/2)?.id==='src'`), 'Tekst 1440: a tap on the marked word still reaches the text (the caret goes there)');
   const edN = await noor.ev(`return ${edNote(ring.id)}`);
   check(!!edN && edN.inside && !edN.hits && edN.hit && /^N/.test(edN.text), 'Tekst 1440: the written line (N, the first words) sits past the line in the editor, covers no text and takes the tap', edN);
