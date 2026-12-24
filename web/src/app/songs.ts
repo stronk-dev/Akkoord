@@ -495,7 +495,8 @@ function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
  */
 const revealedParts = new Set<number>();
 const viewNotation = (v: View) => ({ ...notation(), ...v.reading?.notation });
-interface View { reading?: Reading; mine?: string[]; preview?: boolean; paper?: boolean; song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
+/** band: for a shortened reading (Alleen tekst, Vorm), the same reader's sheet with Akkoorden; Samen cuts chunks from it (W87). */
+interface View { reading?: Reading; band?: View; mine?: string[]; preview?: boolean; paper?: boolean; song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
 /** The layout a view is shown with: a layout being tried in the bar, else the song's own line. */
 const layOf = (v: View): SheetLayout => v.layout ?? parseLayout(v.song.meta.layout).layout;
 /** Opmaak being tried for the open song (not saved yet), keyed to that song. */
@@ -508,16 +509,17 @@ const capoOf = (s: Song) => Math.max(0, Math.min(12, parseInt(s.meta.capo || '0'
  * pitch) and played with capo g instead of the song's own capo. With "klinkend"
  * capo view the sounding chords are shown and guitar grips dropped.
  */
-function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)): View {
+function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base), plain = false): View {
   const c = capoOf(base), sounding = settings.capoView === 'sounding' && g > 0;
   const semis = sounding ? t + c : t + c - g;
   const { mine, names } = laneChoices();
   const place = sheetGrips() ? settings.grips : 'off', part = partLine(); // an instrument without grips (zang, sax) shows none
-  const reading = sheetReading(settings.sheetReading, playing().inst, base.meta.key || '', t, c, base.meta.time);
+  const reading = plain ? undefined : sheetReading(settings.sheetReading, playing().inst, base.meta.key || '', t, c, base.meta.time);
   if (reading) {
     // Vorm names no chords, so the head leaves the key out: tempo, time and the count-in fit a phone.
     const meta = { ...base.meta, key: reading.vorm ? '' : reading.key, capo: '' };
-    return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: reading.note, part, mine, reading };
+    const band = reading.lyrics || reading.vorm ? viewOf(src, base, chords, t, g, true) : undefined;
+    return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: reading.note, part, mine, reading, band };
   }
   if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part, mine };
   const tabWarn: string[] = [];
@@ -3776,7 +3778,7 @@ function entrySteps(e: Extract<SetEntry, {kind:'song'}>) {
 }
 function gigView(v:View,bpm?:number):View {
   if (!bpm) return v;
-  return {...v,song:{...v.song,meta:{...v.song.meta,tempo:String(bpm)}}};
+  return {...v,song:{...v.song,meta:{...v.song.meta,tempo:String(bpm)}},band:v.band&&gigView(v.band,bpm)};
 }
 function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal = true): View {
   let base = parsed.get(e.body);
@@ -3885,20 +3887,29 @@ export function podiumScreen(): ChunkScreen {
   const available = z.width < 600 && samenRole() === 'follow' ? Math.min(h, z.height - 64) : h;
   return screenOfSize(z.width, available, settings.stageScale, SCREEN_MARGIN[settings.screenMargin] ?? 18, CW, settings.diaSize);
 }
-function chunkEnv(v: View): ChunkEnv & { strips?: (b: Block, colW: number) => { html: string; height: number }; show?: (sections: Section[]) => Section[] } {
+interface ShowEnv { secs: Section[]; strips?: (b: Block, colW: number) => { html: string; height: number }; extra?: ChunkEnv['extra']; diagrams: ChunkEnv['diagrams'] }
+function chunkEnv(v: View): ChunkEnv & { strips?: (b: Block, colW: number) => { html: string; height: number }; show?: (sections: Section[]) => Section[]; view?: ShowEnv } {
+  // Alleen tekst and Vorm (W78, W87) only change what a screen shows: chunks and screens are cut from the
+  // same reader's sheet with Akkoorden (its lines, grips and head), so they turn with the band.
+  const b = v.band ?? v;
   // The song's notes lead, as on the sheet (data-seq -1); grips go over the chunk, or by the sections
   // (one diagram size on every screen, so the same breaks fit everywhere).
   // Use the same row numbers on every device. Different visible parts
   // must not move a follower's cue to another line or cut through a staff.
-  const nsec = notesSection(v.song), body = arranged(v.song), lanes = body.some(s => s.lanes?.length);
-  const rows = lanes ? body : shownSections(v);
-  const secs = nsec ? [nsec, ...rows] : rows, us = chunkUnits(secs), gk = gripScale(layOf(v));
-  const items = gk && v.grips === 'top' ? chordStrip(v.song, v.chords).filter(i => i.section === null) : [];
-  const ss = gk && v.grips === 'sections' ? sectionStrips(v, 36 * settings.diaSize * gk, 'px') : undefined;
-  // Alleen tekst and Vorm (W78, W87) only change what a screen shows: chunks and screens are cut from the band's sheet, so they turn with the band.
-  const { project, show } = samenReading(v.reading, secs, lanes ? (sections => shownSections(v, sections)) : undefined);
-  return { show, secs, us, notation: viewNotation(v), project, titleRows: headRows(v.song), gk: gk || 1, opts: o => withLayout(o, layOf(v), false), seqOff: nsec ? -1 : 0,
-    extra: ss && ((b, colW) => ss(b, colW).height), strips: ss,
+  const nsec = notesSection(b.song), body = arranged(b.song), lanes = body.some(s => s.lanes?.length);
+  const rows = lanes ? body : shownSections(b);
+  const secs = nsec ? [nsec, ...rows] : rows, us = chunkUnits(secs), gk = gripScale(layOf(b));
+  const items = gk && b.grips === 'top' ? chordStrip(b.song, b.chords).filter(i => i.section === null) : [];
+  const ss = gk && b.grips === 'sections' ? sectionStrips(b, 36 * settings.diaSize * gk, 'px') : undefined;
+  // What this reader's screen shows: the reading's own lines (not transposed into the Akkoorden view), no grips.
+  let view: ShowEnv | undefined;
+  if (v.band) {
+    const vn = notesSection(v.song), vb = lanes ? arranged(v.song) : shownSections(v), vs = vn ? [vn, ...vb] : vb;
+    view = { secs: chunkUnits(vs).length === us.length ? vs : secs, diagrams: () => 0 };
+  }
+  const { project, show } = samenReading(v.reading, view?.secs ?? secs, lanes ? (sections => shownSections(b, sections)) : undefined);
+  return { show, view, secs, us, notation: viewNotation(b), project, titleRows: headRows(b.song), gk: gk || 1, opts: o => withLayout(o, layOf(b), false), seqOff: nsec ? -1 : 0,
+    extra: ss && ((bl, colW) => ss(bl, colW).height), strips: ss,
     diagrams: r => { const c = chordsIn(secs, us, r); return items.filter(i => c.includes(i.sym)).length } };
 }
 const sizeKey = (s: ChunkScreen) => [s.w, s.h, s.k, s.m, s.cw.toFixed(3), s.d].join();
@@ -3992,18 +4003,20 @@ function chunkStage(v: View): number {
     const title = h.title ? `<div class="ak-ct"><div class="ak-t" style="font-size:${(row * 1.7 / 1.2).toFixed(1)}px;line-height:${(row * 1.7).toFixed(1)}px">${esc(hi.title || uiText('firstday.untitled'))}</div><div class="ak-s" style="font-size:${(row / 1.2).toFixed(1)}px;line-height:${row.toFixed(1)}px">${esc(hi.sub)}</div></div>` : '';
     return `<div class="ak-chead${h.plan.inline ? ' inline' : ''}" style="height:${h.height.toFixed(1)}px;padding:${(me.m / 2).toFixed(1)}px ${me.m}px 0">${title}${st ? `<div class="ak-cs"${h.plan.inline ? ` style="width:${h.plan.width}px"` : ''}>${st.html}</div>` : ''}</div>`;
   };
-  const units = sightUnits(env.secs, env.seqOff ?? 0);
+  const units = sightUnits(env.view?.secs ?? env.secs, env.seqOff ?? 0);
   const screenHtml = (j: number) => {
-    const [x, y] = scr[j], rs = cs.slice(x, y), c = chunkCut(env.secs, env.us, rs[0]?.[0] ?? 0, rs[rs.length - 1]?.[1] ?? 0), h = chunkHead(env, me, width, rs, x === 0);
+    // A shortened reading shows its own lines without grips on the band's chunks and screens (W87).
+    const shown = env.view ? { ...env, ...env.view, extra: env.view.extra, strips: env.view.strips } : env;
+    const [x, y] = scr[j], rs = cs.slice(x, y), c = chunkCut(shown.secs, env.us, rs[0]?.[0] ?? 0, rs[rs.length - 1]?.[1] ?? 0), h = chunkHead(shown, me, width, rs, x === 0);
     if (env.project) c.sections = env.project(c.sections);
     if (env.show) c.sections = env.show(c.sections);
     const frame: StageFrame = { width, height: me.h - h.height, margin: me.m, gutter: 32, headRows: 0, ...(hasKant(c.sections) ? { kant: kantMargin(width) } : {}) };
     const base = stageOpts(me.k, CW, font / me.k), o: FitOptions = { ...withLayout(base, layOf(v), false), charWidth: CW, minFont: base.minFont, readable: base.readable, maxFont: base.maxFont };
-    let f = stageFit(c.sections, frame, o, false, env.extra, nt);
+    let f = stageFit(c.sections, frame, o, false, shown.extra, nt);
     // A screen smaller than the breaks were cut for: the smallest text first, then it scrolls inside this page.
-    if (f.over || f.pages > 1) f = stageFit(c.sections, frame, { ...o, maxFont: floorOf(me.k) }, false, env.extra, nt);
+    if (f.over || f.pages > 1) f = stageFit(c.sections, frame, { ...o, maxFont: floorOf(me.k) }, false, shown.extra, nt);
     const over = f.over || f.pages > 1;
-    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), units, foot: false, sectionStrip: env.strips })
+    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), units, foot: false, sectionStrip: shown.strips })
       .replace(/class="ak-page/g, 'class="ak-cp ak-page').replace(/ data-page="\d+"/g, '');
     const cur = chunkCur >= x && chunkCur < y;
     return `<div class="ak-chunk${cur ? ' cur' : ''}${over ? ' over' : ''}" data-chunk="${x}" data-last="${y - 1}">${headHtml(h, rs)}<div class="ak-cb">${page}</div></div>`;
@@ -4017,7 +4030,7 @@ function chunkStage(v: View): number {
   st.innerHTML = html;
   st.dataset.chunkSong = String(chunkSet!.song);
   st.dataset.chunks = chunkSet!.code; st.dataset.cur = String(chunkCur); // the shared breaks and position, for tests and tools
-  chunkCuts(env);
+  chunkCuts(env.view ? { ...env, secs: env.view.secs } : env); // the keys of the lines on show
   const e = curEntry();
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null); // ink on the chunks, anchored to the whole song's lines
   ownAttach(st, stageOwnCtx(e));

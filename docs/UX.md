@@ -9170,6 +9170,11 @@ for any instrument. Nashville and Roman degrees use the tonic in `Key:`
 as 1 or I, including in natural minor, and convert slash basses too.
 A missing key leaves chords visible with a hint. Screen, print and Podium
 measure the displayed symbols. Shared stage breaks keep source line numbers.
+In Samen, a leader reading lyrics only cuts the chunks, and every device
+groups its screens, from the band's sheet (only the reader's own parts
+differ); the words-only view is just what that screen shows, so a follower
+with chords never gets a page that scrolls inside or opens on another line
+(W87, `samenReading` in `web/src/song/reading.ts`, e2e `samenreading`).
 
 *Vorm: the same sheet, less text (W78).* A drummer reads the song's road
 map, not its words: Automatisch gives drums and percussion *Vorm*, and any
