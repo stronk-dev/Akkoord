@@ -79,14 +79,20 @@ try {
       await esc(p); await p.until("return !document.querySelector('.ctx')", 2000);
     }
 
-    // The section header: Naam en kopnotitie.
-    await p.ev(`${header('Couplet 1')}.click()`);
-    check(await p.until("const b=document.querySelector('#secBar [data-sb=name]');if(b){b.click();return true}", 3000), `${w}: the section panel offers its name`);
-    const form = await p.until("const f=document.querySelector('#secBar [data-sb-form]');return f&&[...f.querySelectorAll('label')].map(l=>l.firstChild.textContent.trim())", 3000);
-    check(form && form.includes('Kopnotitie'), `${w}: the header's remark is the Kopnotitie`, form);
-    for (const dark of [false, true]) { await theme(p, dark); await shot(p, `kopnotitie-${w}-${dark ? 'dark' : 'light'}`) }
-    await p.ev("document.querySelector('#secBar [data-sb=cancel]')?.click()");
-    await esc(p); await sleep(200);
+    // The section header in Bewerken: Naam en kopnotitie (1440, as kant.mjs).
+    if (w === 1440) {
+      await p.click('#pEdit');
+      await p.until(`return document.getElementById('vSongs').dataset.edit==='1'&&!!${header('Couplet 1')}`, 5000);
+      await p.ev(`${header('Couplet 1')}.click()`);
+      check(await p.until("const b=document.querySelector('#secBar [data-sb=name]');if(b){b.click();return true}", 3000), `${w}: the section panel offers its name`);
+      const form = await p.until("const f=document.querySelector('#secBar [data-sb-form]');return f&&[...f.querySelectorAll('label')].map(l=>l.firstChild.textContent.trim())", 3000);
+      check(form && form.includes('Kopnotitie'), `${w}: the header's remark is the Kopnotitie`, form);
+      for (const dark of [false, true]) { await theme(p, dark); await shot(p, `kopnotitie-${w}-${dark ? 'dark' : 'light'}`) }
+      await p.ev("document.querySelector('#secBar [data-sb=cancel]')?.click()");
+      await esc(p); await sleep(200);
+      await p.click('#pEdit');
+      await p.until("return document.getElementById('vSongs').dataset.edit!=='1'", 5000);
+    }
 
     // ⋯ → Mijn notities.
     await p.click('.view.active .objhead .objmore');
