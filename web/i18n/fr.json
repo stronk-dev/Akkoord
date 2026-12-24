@@ -17370,5 +17370,12 @@
   "adm.reauthGo": "Confirmer",
   "adm.reauthNone": "Pas encore de passkey, de mot de passe ou de code de récupération ? Ajoutes-en un sous",
   "adm.reauthWhere": "Moi → Réglages → Compte",
-  "keptNotes.toSongs": "Vers tes morceaux"
+  "keptNotes.toSongs": "Vers tes morceaux",
+  "pub.p.rehearsal": "Répétition",
+  "pub.g.begins": "Début",
+  "begin.setForReh": "Regarde le set de la répétition du {day}",
+  "begin.setForGig": "Regarde le set du concert du {day}",
+  "pbrief.noticePlayingReh": "{name} jouera à la répétition du {day}",
+  "pbrief.noticeNotPlayingReh": "{name} ne jouera pas à la répétition du {day}",
+  "pbrief.tipReh": "Un lien à soi pour cette personne, sans compte : quand, où et le set"
 }

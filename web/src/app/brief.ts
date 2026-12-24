@@ -80,12 +80,13 @@ interface Gig { id: number; day: string; kind: string; state?: string }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 const euro = (cents: number) => new Intl.NumberFormat(locale(), { style: 'currency', currency: 'EUR' }).format(cents / 100);
 
-/** May this gig get personal briefs: a lid, a confirmed gig, today or later. */
-export const personalBriefs = (e: Gig) => may('beheer') && e.kind === 'optreden' && e.state === 'bevestigd' && e.day >= today();
+/** May this date get personal briefs: a lid, a confirmed gig or rehearsal (W33: a quiet member or a dep
+ *  before a rehearsal gets the same briefing as for a gig), today or later. */
+export const personalBriefs = (e: Gig) => may('beheer') && (e.kind === 'optreden' || e.kind === 'repetitie') && e.state === 'bevestigd' && e.day >= today();
 
-/** The Brief button on a line-up row (member 0: an open part). */
-export const briefButton = (event: number, member: number, role: string, name: string) =>
-  `<button class="sm" data-a="brief" data-id="${event}" data-member="${member || 0}" data-role="${esc(role)}" data-name="${esc(name)}" data-tip="${esc(uiText('pbrief.tip'))}">${icon('link')} <span>${uiText('pbrief.button')}</span></button>`;
+/** The Brief button on a line-up row (member 0: an open part); a rehearsal's says it has no fee. */
+export const briefButton = (event: number, member: number, role: string, name: string, kind = 'optreden') =>
+  `<button class="sm" data-a="brief" data-id="${event}" data-member="${member || 0}" data-role="${esc(role)}" data-name="${esc(name)}" data-tip="${esc(uiText(kind === 'repetitie' ? 'pbrief.tipReh' : 'pbrief.tip'))}">${icon('link')} <span>${uiText('pbrief.button')}</span></button>`;
 
 const mine = (l: Partial<Person>, member: number, role: string) => !!l.person && (member ? l.member === member : !l.member && (l.role ?? '') === role);
 
@@ -117,7 +118,8 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
   const base = `/api/planner/events/${ev.id}/briefs`;
   const r = await api<Briefs>('GET', base, undefined, true);
   if (!r.ok) { toast(uiText('firstday.noLink'), 4000, 'shake'); return }
-  const info = r.j, memberFee = member ? info.fees[String(member)] ?? 0 : 0;
+  // A rehearsal's briefing carries no fee (W33): the band pays for gigs.
+  const reh = ev.kind === 'repetitie', info = r.j, memberFee = member && !reh ? info.fees[String(member)] ?? 0 : 0;
   const { dialog: d, show } = formDialog('ask');
   d.id = 'pbDlg'; d.className = 'dlg'; d.setAttribute('aria-labelledby', 'pbT');
   let old = info.links.find(l => mine(l, member, role));
@@ -129,7 +131,7 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
     <p class="small">${esc(uiText('pbrief.lead', { until: until(info.until) }))}</p>
     <ul class="small pbhas">${parts.map(p => `<li>${icon('check')} ${esc(p)}</li>`).join('')}</ul>
     ${member ? '' : `<label class="field"><span>${uiText('pbrief.name')}</span><input id="pbName" maxlength="60" autocomplete="off" required placeholder="${esc(uiText('pbrief.namePh'))}" value="${esc(old?.person ?? '')}"></label>`}
-    ${memberFee ? `<p class="small" id="pbFeeFixed">${icon('euro')} ${esc(uiText('pbrief.feeFixed', { fee: euro(memberFee) }))}</p>`
+    ${reh ? '' : memberFee ? `<p class="small" id="pbFeeFixed">${icon('euro')} ${esc(uiText('pbrief.feeFixed', { fee: euro(memberFee) }))}</p>`
       : `<label class="field"><span>${uiText('pbrief.fee')}</span><input id="pbFee" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${old?.fee ? (old.fee / 100).toFixed(2).replace('.', ',') : ''}"></label>`}
     <p class="small" id="pbOld"${old ? '' : ' hidden'}>${old ? esc(uiText('pbrief.old', { name: old.person ?? '', day: new Date(old.created_at * 1000).toLocaleDateString(locale()) })) : ''}
       ${old && !member ? `<b class="pbans">${esc(outsider(old))}</b>` : ''}

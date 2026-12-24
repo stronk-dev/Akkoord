@@ -17186,5 +17186,12 @@
   "adm.reauthGo": "Bestätigen",
   "adm.reauthNone": "Noch kein Passkey, Passwort oder Wiederherstellungscode? Füge einen hinzu unter",
   "adm.reauthWhere": "Ich → Einstellungen → Konto",
-  "keptNotes.toSongs": "Zu deinen Liedern"
+  "keptNotes.toSongs": "Zu deinen Liedern",
+  "pub.p.rehearsal": "Probe",
+  "pub.g.begins": "Beginn",
+  "begin.setForReh": "Sieh dir das Set für die Probe am {day} an",
+  "begin.setForGig": "Sieh dir das Set für den Auftritt am {day} an",
+  "pbrief.noticePlayingReh": "{name} spielt bei der Probe am {day} mit",
+  "pbrief.noticeNotPlayingReh": "{name} spielt bei der Probe am {day} nicht mit",
+  "pbrief.tipReh": "Ein eigener Link für diese Person, ohne Konto: wann, wo und das Set"
 }

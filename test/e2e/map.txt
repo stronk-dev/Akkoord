@@ -2822,6 +2822,7 @@ web/src/app/editor.ts           opmerking reach
 
 # One audio transport (S94): the helper every caller script imports.
 test/e2e/onetransport.mjs        lesbrief muzikantpagina profile recordings overleg
+
 # One night, one identity (S96 B3/B4): the loose evening page, linking and Loshalen, Gearchiveerd.
 web/src/app/afspraaklos.ts       nightlos afspraak sessionpage kladblok reach
 internal/server/nights.go        nightlos sessies sessionpage
@@ -2836,3 +2837,12 @@ internal/store/planner.go        nightlos sessies
 internal/server/startregel.go            vandaag reach
 web/src/app/regelpure.ts                 vandaag reach
 web/src/app/setpick.ts                   afspraak setlists
+
+# W33: rehearsals equal to gigs (Begin hier's set row, the set on the day, the rehearsal briefing, Leren voor for every band).
+internal/server/rehearsalparity_test.go NONE
+internal/store/begin.go                  beginhier
+internal/store/brief.go                  brief
+internal/server/briefperson.go           brief
+web/src/app/afspraakpure.ts              afspraak
+web/src/app/brief.ts                     brief afspraak
+web/src/app/today.ts                     vandaag

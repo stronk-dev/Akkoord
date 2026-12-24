@@ -17186,5 +17186,12 @@
   "adm.reauthGo": "Bevestigen",
   "adm.reauthNone": "Nog geen passkey, wachtwoord of herstelcode? Voeg er een toe onder",
   "adm.reauthWhere": "Ik → Instellingen → Account",
-  "keptNotes.toSongs": "Naar je liedjes"
+  "keptNotes.toSongs": "Naar je liedjes",
+  "pub.p.rehearsal": "Repetitie",
+  "pub.g.begins": "Begint",
+  "begin.setForReh": "Bekijk de set voor de repetitie van {day}",
+  "begin.setForGig": "Bekijk de set voor het optreden van {day}",
+  "pbrief.noticePlayingReh": "{name} speelt mee op de repetitie van {day}",
+  "pbrief.noticeNotPlayingReh": "{name} speelt niet mee op de repetitie van {day}",
+  "pbrief.tipReh": "Een eigen link voor deze speler, zonder account: wanneer, waar en de set"
 }

@@ -8,6 +8,9 @@
 //   - Kees joins a band with one song: Begin hier · lid, with Zet er een liedje
 //     in, of stel er een voor; Stel een datum voor is left out (Anna planned
 //     one) and does not count.
+//   - W33: Anna links a set to a rehearsal: Kees, new before his first
+//     rehearsal, gets Bekijk de set voor de repetitie van {dag}; it opens that
+//     set and ticks itself off.
 //   - Zeg of je komt (I09: Kom je? lives only on the day sheet): the row opens
 //     the day sheet over Vandaag, as Straks's Kom je? line does.
 //   - Niet meer tonen with Ongedaan maken; hidden again, and on his second
@@ -87,6 +90,29 @@ try {
   check(k && !k.rows.includes('begin_date') && k.count === `0 van ${k.rows.length}` && k.rows.includes('recovery') && k.rows.includes('roles'),
     'Stel een datum voor is left out once Anna planned one, and does not count', k);
   if (SHOTS) await K.shot(`${SHOTS}/beginhier-lid-390.png`);
+  // W33: the set row for the next rehearsal, not only for a gig.
+  const winter = (await call(A, 'GET', '/api/setlists')).j.find(x => x.name === 'Winter');
+  const first = (await call(A, 'POST', '/api/planner/events', { day: day(3), part: 'avond', kind: 'repetitie', start: '19:30', state: 'bevestigd', setlist: winter?.id })).j;
+  check(first?.id && winter?.id, 'Anna plans a rehearsal with the Winter set', first);
+  await today(K);
+  const setRow = `#jdBegin a[data-kind=begin_set][href$="/setlijsten/${winter?.id}"]`;
+  check(await K.until(`return !!document.querySelector('${setRow}')`, 8000), 'Kees: Begin hier has the set row for the rehearsal', (await list(K))?.rows);
+  const sr = await K.ev(`const a=document.querySelector('${setRow}');return {t:a.textContent.replace(/\\s+/g,' '),h:Math.round(a.getBoundingClientRect().height),r:a.getBoundingClientRect().right<=innerWidth+1}`);
+  check(/Bekijk de set voor de repetitie van/.test(sr.t) && /Winter/.test(sr.t) && sr.h >= 44 && sr.r, 'the row says it is the rehearsal\'s set, names it, 44 px, fits', sr);
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await K.size(w, h); await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await K.ev(`document.querySelector('#jdBegin')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await K.shot(`${SHOTS}/w33-begin-set-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await K.size(390, 844); await sleep(200);
+  await K.click(setRow);
+  check(await K.until(`return location.pathname.endsWith('/setlijsten/${winter?.id}')`, 8000), 'the row opens the rehearsal\'s set', await K.ev(`return location.pathname`));
+  // The set page tells the server it was opened once it has drawn (setlists.ts): wait for that, then Vandaag.
+  await K.until(`const s=await (await fetch('/api/me/start')).json();return !!s.begin?.rows?.some(r=>r.kind==='begin_set'&&r.done)`, 8000);
+  await today(K);
+  check(await K.until(`return !!document.querySelector('#jdBegin a[data-kind=begin_set][data-done]')`, 8000), 'opening the set ticks the row off', (await list(K))?.rows);
+  check((await call(A, 'DELETE', `/api/planner/events/${first.id}?rev=${first.rev}`)).status === 204, 'that rehearsal is removed again (the coach part wants none with a set)');
+  await today(K);
   // Zeg of je komt: Anna's rehearsal asks his answer. Asked once on Vandaag (leader 23 Dec, S49): while Straks's
   // Kom je? line asks the same date, with Kan and Kan niet, Begin hier leaves its row out.
   check(!k?.rows.includes('begin_planner') && await K.ev(`return !!document.querySelector('#tStraks [data-kom-ans=kan][data-day="${day(5)}"]')`),

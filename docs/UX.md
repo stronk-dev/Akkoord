@@ -561,7 +561,7 @@ removed is skipped, never pointed at the wrong control.
 
 - **8.1 Eerste keer** · `new-first`, `nieuw-rondleiding-vind`, `nieuw-rondleiding`, `lid-eerste-set`, `oprichter-lijst-importeren`, `nieuw-kom-je`, `lid-begin-hier-voortgang`, `oprichter-begin-hier`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
   `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
-  `new-invite-set`, `laag-first`, `taal-first`
+  `new-invite-set`, `nieuw-eerste-repetitie`, `laag-first`, `taal-first`
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
   `lid-account-veilig`, `lid-recovery`, `lid-passkey`, `lid-second-way`, `new-had-account`,
   `lid-link-accounts`, `lid-otherdevice`, `lid-approve-device`
@@ -5140,12 +5140,13 @@ opened once.
     *Ongedaan maken*, and the row ticks itself off; on a read-only band the
     buttons are left out. The title opens the day sheet over Vandaag on
     that date for *Misschien* and who comes, as Straks's *Kom je?* line
-    does; another band's row opens it in that band), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
+    does; another band's row opens it in that band), *Bekijk de set voor het optreden van vr 25 dec* (W33: the
+    band's next date with a set, a rehearsal as much as a gig: *voor de repetitie van …*), *Luister de repetitie van do 17
     dec terug*, *Zet je eigen instrumenten*, *Zet een liedje op je
     werklijst*, *Zorg dat je er altijd in komt* (a second way in);
   - lid in a band with fewer than five songs when they joined: *Zet er een
     liedje in, of stel er een voor* ("Nu 2 liedjes · de band kiest samen"),
-    *Zeg of je komt*, *Zet je eigen instrumenten*, *Stel een datum voor* (only
+    *Zeg of je komt*, *Bekijk de set voor …* (W33: once a coming date has a set, or once opened), *Zet je eigen instrumenten*, *Stel een datum voor* (only
     while nothing is planned, or once they did), *Zorg dat je er altijd in
     komt*;
   - invaller: *Zeg of je komt*, *Bekijk wat je moet leren* (with a
@@ -5362,9 +5363,11 @@ gelezen markeren*.
 - **Kop.** A date block in place of a picture. The context line names
   your bands, at most three, then "+n".
 - **Tiles.**
-  - *Leren voor {gig}* (wide, accent, first; U48): only while the tab
-    band's leerlijst has open songs, so in practice for an invaller or a
-    new member. "Leren voor do 24 dec", what is left, "1 van 2 afgevinkt
+  - *Leren voor {gig}* (wide, accent, first; U48): only while a leerlijst
+    has open songs, so in practice for an invaller or a new member. Every
+    band the person plays in is read, not only the tab's (W33, a dep in a
+    second band): the soonest gig's list leads, and another band's tile
+    names that band and opens its Oefenen there. "Leren voor do 24 dec", what is left, "1 van 2 afgevinkt
     · De Kade", then up to four open songs with a tick box and a *Reeks*
     button. Ticking here is the same private tick as on Oefenen and Leden;
     the tile steps aside once all is ticked. It sits above the fold at 390,
@@ -8673,7 +8676,7 @@ dag*, after it *Erna*), switchable at any time, kept in `?fase=`.
 | Phase | Rehearsal | Gig |
 |---|---|---|
 | Vóór | Kom je? · Repetitieplan · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Wat we nodig hebben · Overleg |
-| De dag | Repetitieplan (Nu bezig) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek · Opnemen · Kom je? · Wat we nodig hebben · Opnames · Overleg |
+| De dag | Repetitieplan (Nu bezig) · Setlijst (W33) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek (with the set and its times) · Opnemen · Kom je? · Wat we nodig hebben · Opnames · Overleg |
 | Erna | Opnames · Afronden · Repetitieplan (summary, Doorschuiven) · Overleg | Opnames · Afronden · Overleg |
 
 A cancelled appointment says *gaat niet door* and keeps only its takes and

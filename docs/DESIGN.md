@@ -4927,6 +4927,14 @@ UX in docs/UX.md §4k.
   longer than the link works. Nobody needs to maintain it: the part, fee and
   set are read when the page opens, and the line-up row says which person
   has a link (*Briefing: Ruben*).
+  **A rehearsal's briefing** (W33, A1 3F): a confirmed rehearsal gets the
+  same personal link from its line-up row, never the crew or room link
+  (`store.Briefable`: a gig gets every link, a rehearsal only one person's;
+  409 otherwise). Its page reads *Repetitie · {band}*, *Begint {tijd}* in
+  place of the draaiboek's times, the place, the part and the set as above,
+  no fee (the sheet asks none), and `repetitie.ics`; *Speel je mee?* and a
+  member's answer work as for a gig, and the bell says *speelt mee op de
+  repetitie van {dag}*.
   **What changed** (S87, migration 0264; A1 proposal 1F): the gig keeps two
   stamps, `set_changed_at` (another setlist linked, or the linked setlist's
   items changed: songs, order, key, capo, tempo, notes, breaks; a rename is

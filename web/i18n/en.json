@@ -17186,5 +17186,12 @@
   "adm.reauthGo": "Confirm",
   "adm.reauthNone": "No passkey, password or recovery code yet? Add one under",
   "adm.reauthWhere": "Me → Settings → Account",
-  "keptNotes.toSongs": "To your songs"
+  "keptNotes.toSongs": "To your songs",
+  "pub.p.rehearsal": "Rehearsal",
+  "pub.g.begins": "Starts",
+  "begin.setForReh": "Look at the set for the rehearsal on {day}",
+  "begin.setForGig": "Look at the set for the gig on {day}",
+  "pbrief.noticePlayingReh": "{name} will play at the rehearsal on {day}",
+  "pbrief.noticeNotPlayingReh": "{name} won’t play at the rehearsal on {day}",
+  "pbrief.tipReh": "A link of their own for this player, no account needed: when, where and the set"
 }
