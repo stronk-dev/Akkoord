@@ -28,9 +28,8 @@ import { diffHtml } from './histdiff.ts';
 import { diffSong } from '../song/diff.ts';
 import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
-import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
+import { beginTile, bindBegin, answerKom, readOnly, coversLine, type BeginList } from './beginhier.ts';
 import { regelAction, regelRows, regelStanding, type Regel } from './regelpure.ts';
-import { coversSaid } from './plannerpure.ts';
 import { sendReminder } from './reminders.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
@@ -176,13 +175,8 @@ export function regelLine(r: Regel, w55 = false): string {
   return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
     <b>${esc(head)}</b> <span>${esc(rest.filter(Boolean).join(' · '))}</span>${btn ? '' : icon('right')}</a>${btn ? `<span class="tkans">${btn}</span>` : ''}</div>`;
 }
-/** S96 B5 (leader 23 Dec, Q2): Kan or Kan niet here answers for the dagdeel, so with two or more
- *  dates in it the line under them says so and names them (*Geldt voor beide: repetitie 19:00 ·
- *  optreden 21:30*), as the day sheet's Kom je? does. Nothing for a dagdeel with one date. */
-export function komCovers(ask: Commitment): string {
-  const said = coversSaid(ask.covers ?? [], e => [eventName(e.kind).toLocaleLowerCase(locale()), e.start].filter(Boolean).join(' '));
-  return said ? `<p class="tkcov small">${icon('layers')} <span>${esc(tr(said[0], said[1]))}</span></p>` : '';
-}
+/** S96 B5: the line under Kom je?'s Kan / Kan niet that names the dates of the dagdeel it covers. */
+export const komCovers = (ask: Commitment): string => coversLine(ask.covers, 'tkcov');
 export function straksPointers(next: Commitment[], night?: Night, money?: Money, waiting?: Waiting, regel?: Regel[]): string {
   const lines: string[] = [];
   // Your own Kom je? comes first: answering is the primary act; the regelaar's lines for others follow (integ-90).

@@ -76,6 +76,10 @@ type BeginAsk struct {
 	Part  string `json:"part"`
 	Start string `json:"start,omitempty"`
 	State string `json:"state"`
+	// Covers: the band's live dates of this day part when there are two or
+	// more (S96 B5, as MyEvent.Covers): the row's Kan or Kan niet answers for
+	// the day part, so the row names every date it covers.
+	Covers []Covered `json:"covers,omitempty"`
 }
 
 // BeginGig: the band's next gig that has a setlist, and whether the member opened that setlist.
@@ -132,6 +136,9 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 		WHERE e.workspace_id = ? AND `+askOpen+`
 		ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, append(append([]any{ws}, s.askArgs(from, until)...), member)...).Scan(&a.Event, &a.Day, &a.Part, &a.Kind, &a.Start, &a.State); {
 	case err == nil:
+		if a.Covers, err = s.dayPartDates(ctx, ws, a.Day, a.Part); err != nil {
+			return f, err
+		}
 		f.Ask = &a
 	case !errors.Is(err, sql.ErrNoRows):
 		return f, err
@@ -408,4 +415,28 @@ func (s *Store) MarkSetlistSeen(ctx context.Context, m Member, id int64) error {
 	}
 	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO setlist_seen(member_id, setlist_id, seen_at) VALUES (?, ?, ?)`, m.ID, id, time.Now().Unix())
 	return err
+}
+
+// dayPartDates: the band's live dates (not cancelled) on day and part in clock
+// order, when there are two or more; nil otherwise (S96 B5, the same dates the
+// start page's coverNext names on Straks).
+func (s *Store) dayPartDates(ctx context.Context, ws int64, day, part string) ([]Covered, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, kind, coalesce(start, ''), state FROM events
+		WHERE workspace_id = ? AND day = ? AND part = ? AND state != 'geschrapt' ORDER BY start, id`, ws, day, part)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var c []Covered
+	for rows.Next() {
+		var x Covered
+		if err := rows.Scan(&x.ID, &x.Kind, &x.Start, &x.State); err != nil {
+			return nil, err
+		}
+		c = append(c, x)
+	}
+	if err := rows.Err(); err != nil || len(c) < 2 {
+		return nil, err
+	}
+	return c, nil
 }
