@@ -155,6 +155,12 @@ try {
   await sleep(1500); // the agenda redraws after its song bodies load and on live events: the mark stays
   check(await A.ev(`const li=document.querySelector('#vAfspraak li[data-note="${note.id}"][data-landed]');return !!li&&getComputedStyle(li).outlineStyle==='solid'`), 'the note stays marked (outlined) after the agenda redraws');
   await shots('search-note-1400');
+  // The same landing on a phone (the note's link from a bookmark or a reload).
+  await A.size(390, 844);
+  await A.go(`/afspraak/${ev.id}#n${note.id}`);
+  check(await A.until(`const li=document.querySelector('#vAfspraak li[data-note="${note.id}"][data-landed]'),r=li?.getBoundingClientRect();return !!li&&r.top>=0&&r.bottom<=innerHeight&&getComputedStyle(li).outlineStyle==='solid'`, 12000), '390: the rehearsal opens at the note, outlined and in view');
+  await shots('search-note-390');
+  await A.size(1400, 900);
   // The palette: Nieuw liedje and Opname starten.
   await A.click('#srchBtn');
   await A.ev(typeQ('nieuw liedje'));
