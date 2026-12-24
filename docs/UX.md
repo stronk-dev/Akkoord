@@ -528,9 +528,17 @@ terugluisteren* (never *Invallen*: a coach has no leerlijst); aanhang in *Aanhan
 admin without a band reaches *Een server beheren*. *Jij en je account* ends
 *Voor jou* while there is no second way in. Paused on the phone, the line
 on the laptop says *Verder met de rondleiding: …* and resumes at that step.
-Where a chapter asks *Kom je?* (*Plannen*, *Het hoognodige*) it follows the
-answer's one home: the date page's Kom je? line opens the day sheet, and the
-answer is given there.
+Where a chapter asks *Kom je?* (*Plannen*, *Het hoognodige*) it uses the
+date's own page: its Kom je? line opens the day sheet over the page, and the
+answer is given there. The day sheet is the whole home of an answer
+(Misschien, who comes, a bandmate's answer filled in, *Meer dagen
+tegelijk*); Kan and Kan niet also answer in place on Vandaag's question line
+and in Begin hier's *Zeg of je komt*, a tap on a day part in Maand or Week
+flips the member's own answer (S74, S79), and the list beside the month gives
+each row their own three buttons. In flight (W22, not on master yet; band
+leader's decision, 24 Dec 2026): the date page's Kom block also fills in a
+bandmate's answer heard in the group chat (*via*) and offers *Herinner*
+under the line, as the day sheet does.
 In *Overleg* the step about topics and proposals lets the person try *Ja*
 on a suggested song (the example Lantaarn in an empty band; Ja · Nee ·
 Maakt niet uit), shown and never sent; a change proposal (*Voorstel met
@@ -3294,67 +3302,47 @@ to the conversation. They do not notify people who have yet to vote.
   the upload form for that day); the planner's day inspector lists that day's recordings with
   *Opname toevoegen* (a sessie as one row); a song's *Opnames* button (song bar) lists its takes.
   Model, API and analysis: DESIGN §9; how takes surface: docs/TAKES.md.
-- **The library** (`web/src/app/reclib.ts`; v2, 16 Dec 2026: one collapsible
-  entry per session instead of a list full of separate entries).
-  **One entry per session**, and a session is **the night**: day, part and event (day and part
-  without one). Every recording of that night, sources and takes of every uploader, is one row:
-  date · part · event · setlist, *n takes* · length · who, *Nieuw*, compact chips (*Eigen ronde*
-  for a private source, *n niet gepubliceerd*, *n gewijzigd* for its uploader and helpers) and
-  the actions *Alles afspelen*, *Bekijken* (the night page), *Bewerken* (uploader and helpers: the
-  night page in edit mode) and *Archiveren*. The night's whole recording is part of the header,
-  not a line inside it (16 Dec 2026):
-  a second meta line says *Bron* or *Hele opname* · length · *n nummers* · *x van y gepubliceerd*
-  (uploader and helpers) · who recorded it; several say *2 opnames* · total length, and the night
-  page lets you pick one. A source, its editor and its takes are never separate entries; a
-  private source is its uploader's and helpers' own row.
-  - **Rijen** (default): an accordion. All sessions closed; opening one closes the other (a quick
-    0.16 s height animation). Open, a session shows each uploader's line (*Gepubliceerd door Bas:
-    "…"*), then its takes as compact lines (play button, name · subtitle, song pill, length,
-    reference/Bewaard/favourite marks); the whole recordings are on the header, not lines (only
-    *Mijn bronnen*, which has nothing else, lists them). The open session is in the URL (`?open=n2026-12-12_avond_5`; reload and
-    back/forward restore it), and the session of the recording you open opens with it.
-  - **Raster**: a card per session with a cover slot (see docs/SESSION_PHOTOS.md), the same meta
-    (with the recording's line) and actions; a card opens the night page beside the library. *Rijen | Raster* is remembered per device.
-  - **Divider.** With something open (a recording, a session, the editor) the library is a
+- **The library** (`web/src/app/reclib.ts`, drawn by `recsongs.ts`). Opnames is per song only
+  (K27; band leader's decision, 20 Dec 2026): the page is *Liedjes*, and the past evenings,
+  recorded or not, are in Agenda → Geweest (§4au). There are no other modes: the earlier
+  *Sessies* and *Mijn bronnen* modes, the *Rijen | Raster* views, the *Filters* sheet and the
+  flat table are gone, and a stored choice for any of them is ignored. What the page holds is
+  described under *Where things are* in the Opnames section below (*Opnames opens on Per
+  liedje*): one search over three scopes, *Per liedje*, *Hele opnames* and *Jams en losse
+  stukken*, with their totals, 20 groups a page, and search, scope and page in the URL
+  (`?scope=whole`, `?page=2`, `?q=…`). Enter in the search opens one song (at the take of a
+  named month) or the only matching recording; ↓ moves from the search to the song rows and
+  ↓/↑ between them; Enter or Space opens a row. For a lid or invaller, *Video's*
+  (`?weergave=video`) shows the band's videos in place of the list.
+  - **Divider.** With something open (a recording, a night, the editor) the library is a
     sidebar with the app's splitter (`dragWidth`, `--rlw`, default 400 px, remembered per device);
-    its *Bibliotheek verbergen* button folds it away, *Bibliotheek* brings it back. On a phone it
+    its *Bibliotheek inklappen* button folds it away, *Bibliotheek tonen* brings it back. On a phone it
     is one column and the detail is a full page with *← Opnames*.
-    The open session owns its archive and playback actions. Other sessions
-    retain shortcuts in the library. When the source player is expanded,
+    The open night owns its archive and playback actions. When the source player is expanded,
     *Bewerken* lives with that source. *Bron bewerken* remains useful when
     the player shows a different take or the source is collapsed. Add photos
     from the session album.
   - **The editor lives in the night page.** On desktop and tablet *Bewerken* switches the night page
     into edit mode in place, beside the library (not modal; the library stays usable and
     resizable); on a phone edit mode is the full window, *Klaar* back.
-  - **Modes**: *Sessies* (the nights), *Per liedje* (an accordion by song, its takes with their
-    session as a pill), *Mijn bronnen* (your private sources and those you help with, one row
-    per night). *Groeperen: niet* or sorting by another column than Datum gives the flat
-    table. *Filters* includes grouping, liedje, periode, afspraak or setlist, kenmerk, door, archief
-    (bottom/hide/only). Whatever a filter or search hides is said above the list: *"3 sessies
-    verborgen door filters · Alles tonen"*, one click clears them; never an empty or short list
-    without saying why. A search opens the first session it finds and highlights the hit.
-  - **Archief** (16 Dec 2026: archiving is a manual step that marks a session as no longer
-    relevant and unlinks its takes, except the best ones).
-    *Archiveren* on a session (any member) moves it into a collapsed section at the end:
-    **"Archief (n): sessies die de band niet meer nodig heeft. Hun takes staan niet meer bij de
-    liedjes, behalve favorieten en referenties. Terughalen kan altijd."** (a block after the
-    grid). Its rows say who archived it and when; *Terughalen* undoes it. Nothing archives by
-    itself and nothing is deleted.
-  - **Since K27 (per song), Archief and Verder werken are sections of Opnames → Liedjes** (S88, A1
-    proposal 1G; the session mode stays gone). *Archief (n)* sits folded at the foot: the archived
-    nights the member sees a recording of (a night with only someone's private round never shows),
-    each with who archived it and when, its takes, a link to the night page and *Terughalen*.
-    *Verder werken (n)* sits folded at the top, only for the member's own and helped sources: an
-    interrupted upload (opens its upload page), a cut night with pieces not shared yet or changed
-    since (opens the editor). An uncut night is not in it: Hele opnames already puts it first as
-    *Nog op te delen*; home recordings and tracks stay where Per liedje and Jams list them. Both
-    hide while searching and fill in after the list, without redrawing it.
-  - **Paging.** The server pages by session (40 sessions, every row of them); more as you scroll
-    (an `IntersectionObserver`, plus *Meer laden*); a session's lines render when it opens.
-  - **Keys**: `/` search, ↓/↑ (j/k) Home/End PgUp/PgDn over sessions and the lines of the open
-    one, → opens a session or enters it, ← goes back to its header or closes it, Enter/Space
-    opens. Esc closes the detail.
+  - **Verder werken and Archief are sections of Liedjes, never a mode** (S88, A1 proposal 1G),
+    for a lid or invaller, and only while the search is empty. *Verder werken (n)* sits folded at
+    the top, only for the member's own and helped sources: an interrupted upload (opens its
+    upload page), a cut night with pieces not shared yet or changed since (opens the editor). An
+    uncut night is not in it: Hele opnames already puts it first as *Nog op te delen*; home
+    recordings and tracks stay where Per liedje and Jams list them. *Archief (n)* sits folded at
+    the foot, with the line **"sessies die de band niet meer nodig heeft. Hun takes staan niet
+    meer bij de liedjes, behalve favorieten en referenties. Terughalen kan altijd."**: the
+    archived nights the member sees a recording of (a night with only someone's private round
+    never shows), newest first, 40 at a time with *Meer uit het archief*, each with who archived
+    it and when, its number of takes, a link to the night page and *Terughalen*. Both fill in
+    after the list, without redrawing it. When the lists are empty but something is unfinished or
+    archived, the page shows these two sections around one line in words (*Alles staat in het
+    archief (hieronder).* when the archive holds it).
+  - **Archiveren** (16 Dec 2026: archiving is a manual step that marks a night as no longer
+    relevant and unlinks its takes, except favourites, kept ones and references). It sits in the
+    night page's header (any lid; the server refuses others), and the same place says
+    *Terughalen* for an archived night. Nothing archives by itself and nothing is deleted.
 - **The night page: one session page** (16 Dec 2026: links to a session led to
   different, disjointed views, the editor or a list of only the published takes; decided: one night page, the editor inside it, takes first
   on a phone). Before, there were three: the night (`/opnames/sessie/n…`), a publisher's batch
@@ -3435,11 +3423,10 @@ to the conversation. They do not notify people who have yet to vote.
   - **Eigen werk and rights.** A home take or a stem has the *Eigen werk* tick (on for a home take). An
     Origineel, Instrumentaal or Karaoke shows the rights note: it stays inside the band, like the
     lyrics.
-  - **Losse opnames.** In *Sessies*, a *Losse opnames* section follows the nights, with the same
-    accordion and lines as a night's takes: play, kind chip, date, song pill, flags. The *Soort*
-    filter shows sessies, losse opnames, thuisopnames, origineel, backing, instrumentaal, karaoke or
-    stemmen. Liedje, Door and Periode find them by song, by who and by date. *Per liedje* lists home
-    takes with the takes.
+  - **Losse opnames.** A recording without a night (a home take, an idea, a song's track) is
+    listed with its song in *Per liedje* when it has one, and in *Jams en losse stukken* when it
+    belongs to no song; the search finds it by name in both. The earlier *Losse opnames* section
+    under *Sessies* and the *Soort* filter left with the session mode (K27).
   - **Its page** is the night page without a night (the recording without a night). It has the kind
     chip, *Hoort bij {song}* and *Eigen ronde* until *Publiceren voor de band* (the whole recording,
     one step). The actions are those of a take: Favoriet, Referentie (a home take, published),
@@ -9113,7 +9100,8 @@ in the section panel and *+ Regel voor {part}* first in the editor's
 *Partijen ▾*. The Bezetting's add button reads *Iemand of een rol
 toevoegen*: it adds a player slot, not lines. When nobody keeps it up, the
 lane stays in the song as the band's text, as every part lane does.
-Remarks for my role arrive with the comment anchors (G25 B4).
+Remarks for my part show on the sheet and on Podium as pen marks: *Hele
+band* and my own part's, the rest with *Andere partijen* (G25 B4 and B5, §4bc).
 
 *Reading a part (J85).* Ik → Instellingen → Weergave → Blad lezen defaults
 to Automatisch. A singer reads words and cues. A wind player reads written
