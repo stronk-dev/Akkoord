@@ -15483,7 +15483,7 @@ ${Dw}`,Fyt=!1;function EYt(){if(Fyt)return;Fyt=!0;let e=document.createElement("
       <p class="small">${p(n("vraag.device",{where:location.host+"/avond"}))}</p></section>`:""}
     <section><h2 id="avH">${k("chat")} ${n("vraag.title",{band:o.band})}</h2>
       <p id="avState" class="avstate" data-state="${c}">${p(u)}</p>
-      <p class="small">${p(n("vraag.asked",{day:l(o.at)}))}${o.period?" · "+p(o.period):""} · ${p(n("vraag.until",{day:l(o.until)}))}</p>
+      <p class="small">${p(n("vraag.asked",{day:l(o.at)}))}${o.period?" · "+p(n("uiOverleg.wanneer"))+" "+p(o.period):""} · ${p(n("vraag.until",{day:l(o.until)}))}</p>
       <p class="avq" id="avQuestion">${p(o.body)}</p></section>
     ${o.answer?`<section id="avAnswerBand"><h3>${n("vraag.answerH",{band:o.band})}</h3><p class="avanswer">${p(o.answer)}</p>${o.answer_at?`<p class="small">${p(l(o.answer_at))}</p>`:""}</section>`:""}
     ${s?ch(s,{canConfirm:()=>!0}):""}

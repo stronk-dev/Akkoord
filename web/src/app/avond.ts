@@ -603,7 +603,7 @@ async function drawQuestion(root: HTMLElement, code: string, sent = false, again
       <p class="small">${esc(uiText('vraag.device', { where: location.host + '/avond' }))}</p></section>` : ''}
     <section><h2 id="avH">${icon('chat')} ${uiText('vraag.title', { band: q.band })}</h2>
       <p id="avState" class="avstate" data-state="${state}">${esc(line)}</p>
-      <p class="small">${esc(uiText('vraag.asked', { day: day(q.at) }))}${q.period ? ' · ' + esc(q.period) : ''} · ${esc(uiText('vraag.until', { day: day(q.until) }))}</p>
+      <p class="small">${esc(uiText('vraag.asked', { day: day(q.at) }))}${q.period ? ' · ' + esc(uiText('uiOverleg.wanneer')) + ' ' + esc(q.period) : ''} · ${esc(uiText('vraag.until', { day: day(q.until) }))}</p>
       <p class="avq" id="avQuestion">${esc(q.body)}</p></section>
     ${q.answer ? `<section id="avAnswerBand"><h3>${uiText('vraag.answerH', { band: q.band })}</h3><p class="avanswer">${esc(q.answer)}</p>${q.answer_at ? `<p class="small">${esc(day(q.answer_at))}</p>` : ''}</section>` : ''}
     ${card ? cardHtml(card, { canConfirm: () => true }) : ''}

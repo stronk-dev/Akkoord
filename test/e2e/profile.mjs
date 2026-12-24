@@ -209,8 +209,8 @@ try {
   if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await A.ev(`document.querySelector('.cvcard.k-vraag [data-vraag-gigform]').scrollIntoView({block:'center'})`); await sleep(150); await A.shot(`${SHOTS}/vraag-card-gig-${w}.png`) }
   await A.size(1280, 900);
   await A.ev(`const f=document.querySelector('.cvcard.k-vraag [data-vraag-gigform]');f.day.value='2099-06-13';f.start.value='21:00';f.requestSubmit()`);
-  check(await A.until(`return location.pathname.startsWith('/afspraak/')`, 10000), 'W34 Maak er een optreden van opens the new gig');
-  const qGig = +(await A.ev(`return location.pathname.split('/')[2]`));
+  check(await A.until(`return /\\/afspraak\\/\\d+$/.test(location.pathname)`, 10000), 'W34 Maak er een optreden van opens the new gig', await A.ev(`return location.pathname`));
+  const qGig = +(await A.ev(`return location.pathname.match(/\\/afspraak\\/(\\d+)$/)?.[1]`));
   const qEv = await A.ev(req('GET', `/api/planner/events/${qGig}`));
   check(qEv.j?.kind === 'optreden' && qEv.j?.state === 'voorstel' && qEv.j?.day === '2099-06-13' && qEv.j?.agreement === 'direct', 'W34 the gig is a voorstel on that day with a direct agreement', qEv.j);
   const qAg = await A.ev(req('GET', `/api/planner/events/${qGig}/agreements`));
