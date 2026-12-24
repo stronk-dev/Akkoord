@@ -837,6 +837,8 @@ async function fixture() {
   // Same jam, different visibility for the host and a fan.
   await must(M, 'PUT', `/api/scene/events/${demo.jam}/rsvp`, { category: 'meespelen', instrument: 'gitaar', show_name: true, rules: true });
   // The Werf gig is public: on the poster page and on the uitagenda.
+  // W32: the gig's draaiboek has an address and doors, as a regelaar fills it in (aanhang-waar-wanneer).
+  sql(`UPDATE events SET details='{"doors":"20:00","address":"Werfkade 4, Utrecht"}' WHERE id=${demo.gig}`);
   await call(S, 'PUT', `/api/band/page/gigs/${demo.gig}`, { shared: true, public: true });
   await call(S, 'PUT', `/api/scene/events/${demo.gig}`, { visibility: 'public', kind: 'gig', region: 'utrecht', blurb: 'Live aan de kade. Twee sets met eigen werk en een paar traditionele liedjes.' });
   // The announcement journeys open this confirmed, private gig by id in
