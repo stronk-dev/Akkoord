@@ -107,8 +107,7 @@ function gigHTML(g: Gig, past: boolean) {
     <span class="small">${esc(longDay(g.day))} · ${esc([g.start, d.set_end].filter(Boolean).join('–') || t(g.part === 'middag' ? 'agenda.afternoon' : 'agenda.evening'))}</span>
     ${d.doors && !past ? `<div class="small" data-gig-doors>${esc(t('firstday.doors'))} ${esc(d.doors)}</div>` : ''}
     ${d.address ? `<div class="gigwhere" data-gig-where>${icon('compass')}<span>${esc(d.address)}</span></div>` : ''}
-    ${acts ? `<div class="gigacts">${acts}</div>` : ''}
-    ${crewButton(g)}
+    ${acts || crewButton(g) ? `<div class="gigacts">${acts}${crewButton(g)}</div>` : ''}
     ${titles.length ? `<div class="small">${g.setlist_name ? t('agenda.setlistNamed', { name: esc(g.setlist_name) }) : t('agenda.setlist')}:</div><ol>${titles.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`
       : g.setlist_name ? `<div class="small">${t('agenda.setlistNamed', { name: esc(g.setlist_name) })}</div>` : ''}</li>`;
 }
