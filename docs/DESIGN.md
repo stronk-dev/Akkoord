@@ -3566,7 +3566,11 @@ every notice it writes (`notices`, `scene_notices`, approvals per band); the
 dispatcher gathers them (0.8 s), re-reads each person's bell, keeps a
 watermark per person (`push_marks`: the newest band and scene notice ids
 already considered; the first subscription starts it at the newest, so
-nothing old is sent; notices older than 15 minutes never go) and sends each
+nothing old is sent; notices older than 15 minutes never go; the marks move
+only over notices the person may see, so one its audience rule holds back,
+such as a remark on a take that is still private, goes once it may be seen,
+within those 15 minutes, and never before; one pass at a time reads the
+marks) and sends each
 new alert to every subscription of that person whose kinds include it and
 whose device has no page open (`hub.sessionOpen`: that page shows it
 itself). Messages: RFC 8291 aes128gcm (one record, a fresh sender key and
