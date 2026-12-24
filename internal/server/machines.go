@@ -1,9 +1,9 @@
 package server
 
-// The machine link (DESIGN §9, TOPOLOGY §11): enrolled, operator-owned
-// machines dial a separate private listener (-machines-listen) with mutual
-// TLS. The app owns the machine CA. Enrollment needs a single-use AKM1 code
-// from Beheer or `akkoord admin machine code`. A new machine has no duties;
+// The machine link (DESIGN §9, TOPOLOGY §11): enrolled machines, whoever
+// owns them (AGENTS.md rule 5), dial a separate private listener
+// (-machines-listen) with mutual TLS. The app owns the machine CA.
+// Enrollment needs a single-use AKM1 code from Beheer or `akkoord admin machine code`. A new machine has no duties;
 // it reports what it can do on the control lane every few seconds.
 //
 //	GET  /api/admin/machines                 the registry and the listener

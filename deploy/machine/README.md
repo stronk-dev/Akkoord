@@ -3,8 +3,12 @@
 [Service roles and deployment troubleshooting](../ROLES.md) ·
 [Partijen runtime](../stems/README.md) · DESIGN §9 · TOPOLOGY §11
 
-A machine is an operator-owned host that runs the same Akkoord release in
-machine mode (`akkoord machine`). It enrolls once with a single-use join
+A machine is a host that runs the same Akkoord release in machine mode
+(`akkoord machine`), whoever owns it: the operator's own or one lent by
+someone else (a friend's GPU). A linked machine is trusted like the
+operator's own and may take every duty, but it never manages other
+machines or the platform, and object encryption keeps what it stores
+unreadable to its owner (AGENTS.md rule 5). It enrolls once with a single-use join
 code and from then on dials the app's private machine listener over mutual
 TLS 1.3. The app never connects to a machine and there is no public
 receiver. Everything works without machines; they add room and speed.

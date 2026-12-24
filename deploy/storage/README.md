@@ -1,8 +1,8 @@
 # Storage worker (retired)
 
 The separate storage worker (`cmd/akkoord-storage`, `make storage`,
-`make storage-setup`) is retired. Recording storage on an operator-owned
-disk is now a duty of a linked machine: see
+`make storage-setup`) is retired. Recording storage on a disk is now
+a duty of a linked machine: see
 [deploy/machine/README.md](../machine/README.md).
 
 This page stays so that links in released changelog entries keep working.
