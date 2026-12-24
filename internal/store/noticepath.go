@@ -134,6 +134,11 @@ func NoticePath(n Notice) string {
 	if n.Request > 0 {
 		vraag = "?vraag=" + itoa(n.Request)
 	}
+	// A remark about a song (G25 B10, J6): the song at that remark, its
+	// popover open and a take's stretch ready in the dock.
+	if n.Song > 0 && n.Remark > 0 && (n.Kind == "mention" || n.Kind == "reply" || n.Kind == "comment") {
+		return "/liedjes/" + itoa(n.Song) + "?opmerking=" + itoa(n.Remark)
+	}
 	switch n.Kind {
 	case "reminder":
 		if n.Conv > 0 { // a vote on an open proposal

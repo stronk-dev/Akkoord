@@ -69,7 +69,7 @@ const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60))
 const linesOf = (src: string) => src.replace(/\r\n?/g, '\n').split('\n');
 
 /** Where a remark is, in words: "Refrein · regel 2 · ‘zout’", "Opname · 0:48–1:04". */
-export function anchorWords(a: RemarkAnchor | undefined, place: Place | null, src: string, lost = false): string {
+export function anchorWords(a: RemarkAnchor | undefined, place: Place | null, src: string, lost = false, quote = true): string {
   if (!a) return uiText('remark.wholeSong');
   if (a.kind === 'take') return typeof a.at === 'number' ? `${uiText('remark.take')} · ${clock(a.at)}${a.end !== undefined && a.end > a.at ? '–' + clock(a.end) : ''}` : uiText('remark.take');
   if (a.kind === 'ref') return `${a.link.startsWith('sp:') ? 'Spotify' : 'YouTube'} · ${clock(a.at)}${a.end !== undefined && a.end > a.at ? '–' + clock(a.end) : ''}`;
@@ -81,7 +81,7 @@ export function anchorWords(a: RemarkAnchor | undefined, place: Place | null, sr
   else {
     if (sec?.first !== undefined) bits.push(uiText('remark.line', { n: Math.max(1, sheetLineCount(src, sec.first, row)) }));
     const sp = place.spans[0], words = Array.from(linesOf(src)[sp.row] ?? '').slice(sp.from, sp.to).join('').trim();
-    if (words && place.spans.length === 1 && words.length <= 40) bits.push(`‘${words}’`);
+    if (quote && words && place.spans.length === 1 && words.length <= 40) bits.push(`‘${words}’`);
   }
   return bits.join(' · ');
 }
@@ -210,6 +210,20 @@ export function openRemark(song: number, id: number, trigger?: HTMLElement) {
     return;
   }
   void open(host.box, song, id, { at: trigger?.getBoundingClientRect() ?? host.box.getBoundingClientRect() });
+}
+
+/** A notice or an Overleg chip lands here (/liedjes/{song}?opmerking={id}, G25 B10, J6): the
+ *  sheet at the remark with its popover open; a take's remark also loads that take in the dock
+ *  at its moment, paused, its stretch on repeat, so one tap on play loops it. */
+export async function landRemark(song: number, id: number): Promise<boolean> {
+  await loadRemarks(song);
+  const r = itemOf(song, id);
+  if (!r || r.deleted) { toast(uiText('remark.gone'), 6000); return false }
+  if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') await loopTake(r.rec, r.anchor.at, r.anchor.end, false);
+  // The marks are drawn on the next frames after the layer arrives.
+  for (let i = 0; i < 20 && !host?.box.querySelector(`.ak-rmn[data-remark="${id}"]`) && r.state === 'open'; i++) await new Promise(f => setTimeout(f, 50));
+  openRemark(song, id);
+  return true;
 }
 
 async function post(form: HTMLFormElement) {

@@ -8105,6 +8105,8 @@
   "remark.listNoPlace": "Sans place sur la feuille",
   "remark.listDone": "Réglées",
   "remark.none": "Pas encore de remarques",
+  "remark.chipGo": "Aller à {place} dans le morceau",
+  "remark.gone": "Cette remarque n’existe plus, ou tu ne peux plus la voir.",
   "own.chipPick": "choisis ta partie",
   "own.what": "Ce que tu joues",
   "own.pickInst": "Choisis ton instrument…",

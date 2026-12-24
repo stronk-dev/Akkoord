@@ -8030,6 +8030,8 @@
   "remark.listNoPlace": "Zonder plek op het blad",
   "remark.listDone": "Afgerond",
   "remark.none": "Nog geen opmerkingen",
+  "remark.chipGo": "Naar {place} in het liedje",
+  "remark.gone": "Deze opmerking is er niet meer, of je kunt hem niet meer zien.",
   "own.chipPick": "kies je partij",
   "own.what": "Wat je speelt",
   "own.pickInst": "Kies je instrument…",

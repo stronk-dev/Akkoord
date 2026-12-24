@@ -8030,6 +8030,8 @@
   "remark.listNoPlace": "Ohne Stelle auf dem Blatt",
   "remark.listDone": "Erledigt",
   "remark.none": "Noch keine Anmerkungen",
+  "remark.chipGo": "Zu {place} im Lied",
+  "remark.gone": "Diese Anmerkung gibt es nicht mehr, oder du kannst sie nicht mehr sehen.",
   "own.chipPick": "Stimme wählen",
   "own.what": "Was du spielst",
   "own.pickInst": "Instrument wählen…",

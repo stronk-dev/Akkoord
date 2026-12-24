@@ -42,6 +42,8 @@ import { attachmentsHtml, pickedHtml, outboxHtml, outbox, onOutbox, queue, retry
   type Att, type OutItem, type OutEntry, type Rec } from './convattach.ts';
 import { openLightbox, type MItem } from './media.ts';
 import { gated } from './bandgate.ts';
+import { layerOf, loadRemarks, remarkInk } from './remarkmarks.ts';
+import { anchorWords } from './remarkpop.ts';
 
 export { cardHtml, playCard, viewCard, type Card } from './convcards.ts';
 
@@ -52,6 +54,8 @@ export interface Msg {
   mine?: boolean;
   card?: Card; parent?: number; quote?: { id: number; author: string; body: string; deleted?: boolean }; replies?: number;
   at?: number; end?: number; deleted?: boolean; reactions?: Reaction[]; promoted?: number; section?: string; song?: number;
+  /** A remark's own place on the song (G25 B4): the chip names it and opens the song there (B10). */
+  anchor?: { kind: string };
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
   /** Hidden by a moderator (moderated: by beheer after a report, a stub for everyone; else a plein's moderator); or written by a member you blocked (trust layer). */
   hidden?: boolean; moderated?: boolean; blocked?: boolean;
@@ -158,6 +162,10 @@ class View implements ConvView {
   loadingOlder = false;
   unseen = 0;
   io: IntersectionObserver | null = null;
+  /** The song's text for the remarks' chips, on the revision the layer was read on. */
+  chipText: { song: number; rev: number; text: string } | null = null;
+  /** The newest remark the chips were read for. */
+  chipsFor = 0;
   ac: Ac | null = null;
   scroller: HTMLElement | null = null;
   readonly who = owner();
@@ -213,6 +221,31 @@ class View implements ConvView {
     else this.scrollEnd();
     this.needsSeen = true;
     this.markVisible();
+  }
+
+  /** A song's thread with remarks on the sheet (G25 B10): read the song's layer and text once,
+   *  so each remark shows where it is ("Refrein · regel 2") and opens the song there. */
+  loadChips() {
+    const c = this.info, song = c?.song;
+    if (!song || c.recording || c.space || !['band', 'internal'].includes(c.scope)) return;
+    // Once per song, and again when a remark arrives that the layer does not have yet.
+    const last = Math.max(0, ...this.list.filter(m => m.anchor && !m.parent).map(m => m.id));
+    if (!last || this.chipsFor >= last) return;
+    this.chipsFor = last;
+    void Promise.all([loadRemarks(song, true), api<{ body: string; rev: number }>('GET', `/api/songs/${song}`, undefined, true)]).then(([, d]) => {
+      if (!d.ok || this.info?.song !== song || !views.has(this)) return;
+      this.chipText = { song, rev: d.j.rev, text: d.j.body };
+      this.redraw();
+    });
+  }
+  chipHtml(m: Msg): string {
+    const song = this.info?.song, t = this.chipText;
+    if (!song || !t || t.song !== song || !m.anchor || m.parent || m.deleted || m.moderated || m.blocked) return '';
+    const l = layerOf(song), r = l?.items.find(x => x.id === m.id);
+    if (!l || !r) return '';
+    const same = t.rev === l.rev;
+    const label = r.state === 'done' ? uiText('remark.doneState') : anchorWords(r.anchor, same ? r.place ?? null : null, t.text, !!r.lost || !same, false);
+    return `<a class="cvanc" style="--rmc:${remarkInk(r.role).paint}" href="/liedjes/${song}?opmerking=${m.id}" data-tip="${esc(uiText('remark.chipGo', { place: label }))}" aria-label="${esc(uiText('remark.chipGo', { place: label }))}">${icon('marker')}<span>${esc(label)}</span></a>`;
   }
 
   track(ms: Msg[]) {
@@ -281,6 +314,7 @@ class View implements ConvView {
     const f = document.activeElement as HTMLElement | null;
     if (!force && (this.editing || this.confirmDel || (f && ul.contains(f) && f.matches('textarea,select,input')))) { this.pending = true; return }
     this.pending = false;
+    this.loadChips();
     const top = this.el.querySelector<HTMLElement>('.cvtop')!;
     top.innerHTML = this.more ? `<button type="button" class="sm cvmore" data-a="older">${uiText('uiOverleg.oudereBerichten')}</button>` : '';
     const nu = firstUnread(this.list.map(m => ({ ...m, mine: this.isMine(m) })), this.readAt, this.meId());
@@ -363,7 +397,7 @@ class View implements ConvView {
       <button type="button" class="cvtb" data-a="more" aria-label="${uiAttribute('firstday.more')}" data-tip="${uiAttribute('uiOverleg.meerKopierenLinkVerwijderen')}">${icon('dots')}</button></div>`;
     const extra = this.o.extra?.(m) ?? '';
     const hid = m.hidden ? `<p class="small cvhid" role="note">${icon('eye')} <i>${uiText('uiOverleg.verborgenDoor')} ${esc(m.hidden_by || uiText('uiOverleg.eenModerator'))}${m.hidden_reason ? `: ${esc(m.hidden_reason)}` : ''}</i>${m.body ? ` <span>${uiText('uiOverleg.alleenJijZietDitNog')}</span>` : ''}${m.hidden_reason && mine && !m.moderated && this.o.share === 'plein' ? ` <button class="sm" type="button" data-a="appeal">${uiText('uiOverleg.bezwaarMaken')}</button>` : ''}</p>` : '';
-    return `<li data-c="${m.id}" id="m${m.id}" class="${cls}${m.hidden ? ' hid' : ''}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${quote}${hid}
+    return `<li data-c="${m.id}" id="m${m.id}" class="${cls}${m.hidden ? ' hid' : ''}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${this.chipHtml(m)}${quote}${hid}
       ${m.body ? `<div class="tkbody cvbody">${renderBody(m.body, people, me, replaceCodes)}${cont ? edited : ''}</div>` : ''}
       ${m.card ? cardHtml(m.card, this.info!) : ''}
       ${m.attachments?.length ? attachmentsHtml(m.attachments) : ''}

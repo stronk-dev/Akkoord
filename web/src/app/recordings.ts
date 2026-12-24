@@ -3122,13 +3122,16 @@ export async function playLastTake(t: LastTake) {
 }
 /** Speel hier (G25 B5, Q4): a remark's stretch of a take in the dock: a range loops until
  *  stopped, a moment plays from just before it. false: the take could not be loaded. */
-export async function loopTake(rec: number, at: number, end?: number): Promise<boolean> {
+/** Load a take in the dock at a remark's moment, its stretch on repeat; play: start now
+ *  (a tap on the remark), else wait paused for one tap on play (a notice, G25 J6). */
+export async function loopTake(rec: number, at: number, end?: number, play = true): Promise<boolean> {
   const g = await api<Rec>('GET', `/api/recordings/${rec}`);
   if (!g.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return false }
   P.loadRec(toP(g.j));
   if (end !== undefined && end > at + 0.2) { P.setLoop({ start: at, end }); P.seek(at) }
   else { P.setLoop(null); P.seek(Math.max(0, at - 2)) }
-  P.setUntil(null); P.play();
+  P.setUntil(null);
+  if (play) P.play(); else P.ready();
   return true;
 }
 /** Redraw when the player starts or stops. */

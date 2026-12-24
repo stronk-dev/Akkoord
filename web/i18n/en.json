@@ -8030,6 +8030,8 @@
   "remark.listNoPlace": "Without a place on the sheet",
   "remark.listDone": "Settled",
   "remark.none": "No remarks yet",
+  "remark.chipGo": "Go to {place} in the song",
+  "remark.gone": "This remark is gone, or you can no longer see it.",
   "own.chipPick": "choose your part",
   "own.what": "What you play",
   "own.pickInst": "Choose your instrument…",
