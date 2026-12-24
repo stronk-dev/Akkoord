@@ -5,7 +5,7 @@ import { STEP_NAME } from './spoor.ts';
 import { STATUSES, statusLabel, statusFromText } from '../song/edit.ts';
 import { UNTITLED_IMPORT, readImport } from '../song/import.ts';
 import assert from 'node:assert/strict';
-import { sheetTempo, playsFrom, songGroups, folded, SONG_GROUPS } from './songactions.ts';
+import { sheetTempo, playsFrom, songGroups, folded, SONG_GROUPS, studyFirst, STUDY_ACTS } from './songactions.ts';
 
 const ids = (g: ReturnType<typeof songGroups>) => g.map(x => `${x.id}: ${x.acts.map(a => a.id).join(' ')}${x.more.length ? ' | meer: ' + x.more.map(a => a.id).join(' ') : ''}`);
 
@@ -126,4 +126,21 @@ test('S53: one way to another band, Samenvoegen under Beheren', () => {
   // A song only on this device: Naar de band, nothing else to another band.
   const local = songGroups('page', { lid: false, plays: playsFrom([]), has: id => id === 'toband' || id === 'print' });
   assert.deepEqual(local.flatMap(g => g.acts.map(a => a.id)), ['print', 'toband']);
+});
+
+test('on a phone the study verbs head the song ⋯ sheet, in the row order (integ-93)', () => {
+  const groups = songGroups('page', { lid: true, plays: playsFrom(['gitaar']) });
+  const phone = studyFirst(groups);
+  assert.equal(phone[0].id, 'study');
+  assert.deepEqual(phone[0].acts.map(a => a.id), ['sources', 'practice', 'train', 'learn']);
+  const rest = phone.slice(1).flatMap(g => [...g.acts, ...g.more].map(a => a.id));
+  for (const a of STUDY_ACTS) assert.ok(!rest.includes(a), `${a} only once`);
+  assert.equal(phone.slice(1).flatMap(g => g.acts).length + 4, groups.flatMap(g => g.acts).length, 'nothing else moves or goes');
+  // A singer: Oefen grepen stays folded under Meer, the other three still lead.
+  const zang = studyFirst(songGroups('page', { lid: false, plays: playsFrom(['zang']) }));
+  assert.deepEqual(zang[0].acts.map(a => a.id), ['sources', 'practice']);
+  assert.ok(zang.some(g => g.more.some(a => a.id === 'train')));
+  // Nothing to study (the verbs are on screen): the groups stay as they are.
+  const none = songGroups('page', { lid: true, plays: playsFrom(['gitaar']), has: a => !STUDY_ACTS.includes(a) });
+  assert.deepEqual(studyFirst(none), none);
 });

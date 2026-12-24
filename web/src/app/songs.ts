@@ -51,7 +51,7 @@ import { nextDated } from './setcurve.ts';
 import { today, onPlayed, playedRhythm, playedInto, staleChip, staleList, playedSummary, STALE_FILTER } from './played.ts';
 import { originLine, copyTargets, otherBandSub } from './bands.ts';
 import { EVENT_KIND } from './convcards.ts';
-import { sheetTempo, songGroups, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
+import { sheetTempo, songGroups, studyFirst, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { choose } from './choose.ts';
 import { patternText, tempoText } from '../song/tempo.ts';
@@ -3452,14 +3452,20 @@ function pageActions(): CtxItem[] {
         : { run: () => { if (cur === c) void run[a.id]() } }) };
   };
   const items: CtxItem[] = [];
-  for (const g of songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has, readonly: !!id && bandReadonly() })) {
+  const groups = songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has, readonly: !!id && bandReadonly() });
+  // On a phone the study row is hidden (integ-92): its verbs head the sheet (studyFirst).
+  const shown = phone && id ? studyFirst(groups) : groups;
+  let afterStudy = 0;
+  for (const g of shown) {
     if (items.length) items.push('-');
-    if (g.id !== 'manage') items.push({ label: g.label });
+    if (g.id !== 'manage' && g.id !== 'study') items.push({ label: g.label });
     items.push(...g.acts.map(item));
     if (g.more.length) items.push({ label: uiText('firstday.more'), icon: 'dots', sub: g.more.map(item) });
+    if (g.id === 'study') afterStudy = items.length;
   }
   const share = phone && id && !bandReadonly() ? shareItem?.() : undefined; // read-only band: no Samen, and no empty Samen heading (S47)
-  if (share) items.unshift({ label: tr('object.together') }, share, '-');
+  // Deel dit nummer heads the sheet, after the study verbs when they lead it.
+  if (share) items.splice(afterStudy, 0, ...(afterStudy ? ['-' as const] : []), { label: tr('object.together') }, share, ...(afterStudy ? [] : ['-' as const]));
   return items;
 }
 

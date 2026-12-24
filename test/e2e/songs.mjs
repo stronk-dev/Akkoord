@@ -557,6 +557,10 @@ try {
   await studyRow(B,check,390,[],['sRecBtn','sPractice','sTrain'],['sources','practice']);
   await B.click('#vSongs .objmore');
   check(await B.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(b=>/^Meer/.test(b.innerText.trim()))`), 'W30: Oefen grepen folds under Meer for a drummer');
+  // integ-93: on a phone the study verbs head the sheet, without a heading, as on the page.
+  const phoneMenu = await B.ev(`const pop=document.querySelector('.pop');return {first:pop?.querySelector('[data-a],.ctxh')?.dataset.a??'heading',acts:[...document.querySelectorAll('.pop [data-a]')].map(b=>b.dataset.a)}`);
+  check(phoneMenu.first === 'sources' && phoneMenu.acts.slice(0, 2).join() === 'sources,practice' && phoneMenu.acts.filter(a => a === 'sources').length === 1,
+    '390: the song ⋯ sheet starts with Bronnen and Op mijn werklijst', phoneMenu);
   await B.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await B.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await B.send('Emulation.clearDeviceMetricsOverride').catch(()=>{});

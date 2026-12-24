@@ -887,7 +887,7 @@ song (R2) and a lid with a new stand-in (R1) each reach their verb in one
 tap; nothing new is stored. On a phone the row is not shown (band leader's
 decision, 24 Dec 2026: on its own line it took about 100 px and the sheet
 started at 57 % of a 390 px screen): its verbs are in the song's ⋯, which
-lists every verb the screen does not show, so there each is two taps. Grepen opens from the song too: a chord on the
+lists every verb the screen does not show, so there each is two taps. They head that sheet, without a heading as on the page (Bronnen, Op mijn werklijst, Oefen grepen, Op leerlijst van…; integ-93), so the verbs that left the page stay one glance away instead of under the fold; Oefen grepen that folds under Meer stays there. Grepen opens from the song too: a chord on the
 sheet offers *Alle grepen voor Am*, the library on that chord. The selection
 bar on the sheet reads *Opmerking · Kanttekening · Mijn notitie*:
 *Kanttekening* writes the band's text (it opens on *Band*), *Mijn notitie*
