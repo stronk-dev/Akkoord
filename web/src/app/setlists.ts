@@ -1015,7 +1015,7 @@ async function stagePut(p: StagePending): Promise<{ rev: number } | 'conflict' |
     removeStored(stageKey(p.id));
     const doc: SetDoc = { ...r.j, items: p.items };
     sets = sets.map(x => x.id === p.id ? { ...x, ...doc } : x);
-    if (cur?.id === p.id && !dirty && !saving) { Object.assign(cur, doc); if ($('vSets').classList.contains('active')) { drawMain(); drawList() } }
+    if (cur?.id === p.id && !dirty && !saving) { Object.assign(cur, doc); cur.reserve = doc.reserve; if ($('vSets').classList.contains('active')) { drawMain(); drawList() } }
     return { rev: r.j.rev };
   }
   if (r.status === 409) return 'conflict';
@@ -1432,7 +1432,7 @@ function bind() {
       case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, () => whenLine(c).filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }
       case 'del': arm(b, msg('setlist.really'), () => void removeSet(c)); break;
       case 'arrangedone': setArrange(false); break;
-      case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;
+      case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); c.reserve = conflict.reserve; conflict = null; dirty = false; drawMain(); drawList() } break;
       case 'mine': if (conflict) {
         const other = conflict;
         if ([...c.items,...other.items].some(x=>x.bpm) && !await modal({title:msg('setlist.overwrite'),note:msg('setlist.overwriteHint'),ok:msg('setlist.saveMine')})) break;
@@ -1545,7 +1545,7 @@ export function initSets() {
     if (cur && changed!=='setlists' && !dirty && !saving && !$('lMain').contains(document.activeElement)) { await loadDocs(itemDocs(cur.items)); drawMain() }
     if (dirty || saving || !cur) return;
     const r = await api<SetDoc>('GET', `/api/setlists/${cur.id}`);
-    if (r.ok && cur && r.j.id === cur.id && r.j.rev > cur.rev && !dirty && !saving) { Object.assign(cur, r.j); markSeen(cur, false); await loadDocs(itemDocs(cur.items)); drawMain(); drawList() }
+    if (r.ok && cur && r.j.id === cur.id && r.j.rev > cur.rev && !dirty && !saving) { Object.assign(cur, r.j); cur.reserve = r.j.reserve; markSeen(cur, false); await loadDocs(itemDocs(cur.items)); drawMain(); drawList() }
   };
   addEventListener('visibilitychange', pull);
   onLive(e => { if (e.type === 'changed' && (e.topic === 'setlists' || e.topic === 'songs' || e.topic === 'planner')) pull(e.topic) });
