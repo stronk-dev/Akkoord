@@ -27,8 +27,11 @@ export interface RemarkHost {
   kantLock(): string;
   /** Write the band's text and save it now: the new revision, or null when it did not save. */
   promote(next: string): Promise<number | null>;
-  /** Start a kanttekening on the line at row (kantbar.ts). */
-  kant(row: number): void;
+  /** Start a margin note over the sheet lines from row to `to` (kantbar.ts): aud band for the
+   *  band's kanttekening, me for Mijn notitie (W30). */
+  kant(row: number, o?: { to?: number; aud?: 'me' | 'band' }): void;
+  /** Whether my own notes can be kept on this song now (Mijn notitie in the selection bar). */
+  ownable?(): boolean;
   /** Busy with the pen, an editor tool or a menu: no selection bar. */
   busy(): boolean;
 }
@@ -39,6 +42,7 @@ const CSS = `
 #rmSel button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:inherit;font:600 14px/1 Inter,system-ui,sans-serif}
 #rmSel button:hover,#rmSel button:focus-visible{background:color-mix(in srgb,var(--bg,#fff) 16%,transparent)}
 #rmSel svg{width:16px;height:16px}
+@media(max-width:480px){#rmSel button{padding:0 8px;gap:4px}#rmSel button svg{display:none}}
 #rmPop{position:fixed;z-index:62;width:320px;max-width:calc(100vw - 16px);max-height:min(70vh,520px);overflow:auto;padding:10px 12px 12px;border-radius:12px;background:var(--bg,#fff);color:var(--ink,#141210);border:1px solid var(--line);box-shadow:0 8px 24px #0003;font:14px/1.4 Inter,system-ui,sans-serif}
 #rmPop[hidden]{display:none}
 #rmPop .rp-x{position:absolute;right:4px;top:4px;min-height:36px;min-width:36px;padding:0;border:0;background:none;color:var(--mut)}
@@ -63,7 +67,7 @@ const sel = document.createElement('div');
 const pop = document.createElement('div');
 /** What the popover shows: a remark (id) on a surface, or the draft. */
 let shown: { id: number | 'draft'; root: HTMLElement; song: number; read: boolean; at?: DOMRect } | null = null;
-let picked: { song: number; anchor: TextAnchor; row: number } | null = null;
+let picked: { song: number; anchor: TextAnchor; row: number; line?: number; line2?: number } | null = null;
 
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
 const linesOf = (src: string) => src.replace(/\r\n?/g, '\n').split('\n');
@@ -299,7 +303,14 @@ function selectionAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect } 
   const w = wholeWords(lines, a.row, a.col, b.row, b.col);
   const anchor: TextAnchor = { kind: 'text', rev: c.rev, row: w.row, col: w.col, row2: w.row2, col2: w.col2 };
   if (!placeOf(anchor, c.text)) return null;
-  return { song: c.song, anchor, rect: rg.getBoundingClientRect() };
+  return { song: c.song, anchor, rect: rg.getBoundingClientRect(), line: sheetLineRow(rg.startContainer), line2: sheetLineRow(rg.endContainer) };
+}
+/** The start row of the sheet line a node is in (a lyric under its chord line: the chord line), as the margin bar picks lines. */
+function sheetLineRow(n: Node): number | undefined {
+  const d = (n.nodeType === 3 ? n.parentElement : n as Element)?.closest<HTMLElement>('.ak-b > div');
+  if (!d) return undefined;
+  const own = d.dataset.r ?? d.dataset.ln ?? (d.classList.contains('ak-ly') ? (d.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined);
+  return own !== undefined ? +own : undefined;
 }
 let selT = 0;
 function onSelection() {
@@ -308,8 +319,9 @@ function onSelection() {
     const x = selectionAnchor();
     if (!x) { hideSel(); return }
     css();
-    picked = { song: x.song, anchor: x.anchor, row: x.anchor.row };
-    sel.innerHTML = `<button type="button" data-rs="remark">${icon('chat')}${uiText('remark.makeShort')}</button><button type="button" data-rs="kant">${icon('pencil')}${uiText('uiLiedjes.kanttekening')}</button>`;
+    picked = { song: x.song, anchor: x.anchor, row: x.anchor.row, line: x.line, line2: x.line2 };
+    sel.innerHTML = `<button type="button" data-rs="remark">${icon('chat')}${uiText('remark.makeShort')}</button><button type="button" data-rs="kant">${icon('pencil')}${uiText('uiLiedjes.kanttekening')}</button>` +
+      (host?.ownable?.() ? `<button type="button" data-rs="own">${icon('lock')}${uiText('remark.myNote')}</button>` : '');
     sel.hidden = false;
     const w = sel.offsetWidth, h = sel.offsetHeight, coarse = matchMedia('(pointer:coarse)').matches;
     // On a touch screen the phone's own copy menu sits above a selection: the bar goes below it.
@@ -326,7 +338,8 @@ sel.addEventListener('click', e => {
   if (!a || !picked || !host) return;
   const p = picked, c = host.ctx();
   hideSel(); getSelection()?.removeAllRanges();
-  if (a === 'kant') { host.kant(p.row); return }
+  // Kanttekening is the band's text; Mijn notitie my own margin (W30), both over the selected lines.
+  if (a === 'kant' || a === 'own') { host.kant(p.line ?? p.row, { to: p.line2 ?? p.line ?? p.row, aud: a === 'own' ? 'me' : 'band' }); return }
   if (!c || c.song !== p.song) return;
   if (!c.saved) { toast(uiText('remark.saveFirst'), 6000, 'shake'); return }
   const place = placeOf(p.anchor, c.text);

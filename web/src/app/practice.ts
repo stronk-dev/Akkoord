@@ -12,6 +12,8 @@ import { t as msg, tn, locale } from './i18n.ts';
 
 import { $, esc, api, app, owner, full, band, load, store, look, toast, on, mascot, nav, laneChoices, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
+import { bandReadonly } from './bandgate.ts';
+import { folded, playsFrom } from './songactions.ts';
 import { openSpotifyPlaylist } from './spotify.ts';
 import { openTuner } from './tuner.ts';
 import { dia } from '../music/diagram.ts';
@@ -1185,25 +1187,29 @@ let barSong: number | null = null, sectionsOf: () => string[] = () => [];
  */
 export function practiceSong(id: number | null, sections: () => string[]) {
   sectionsOf = sections;
+  // W30: Werklijst and Oefen grepen are study verbs on the page, in the row under the head
+  // (#sPrepare, after Bronnen), not hidden proxies for ⋯.
+  const row = document.getElementById('sPrepare');
   let btn = document.getElementById('sPractice');
-  const bar = $('songButtons');
-  if (!btn && bar) {
+  if (!btn && row) {
     btn = document.createElement('button');
-    btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list') + ` ${esc(msg('songs.work'))}<span class="compactLabel" aria-hidden="true">${esc(msg('songs.practiceShort'))}</span>`; btn.setAttribute('aria-label', msg('songs.workLabel'));
+    btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list') + `<span>${esc(msg('songs.work'))}</span>`; btn.setAttribute('aria-label', msg('songs.workLabel'));
     btn.dataset.tip = msg('learn.myListHint');
     btn.onclick = () => { const b = document.getElementById('prBar'); if (b && !b.hidden) b.hidden = true; else if (barSong) openBar('') };
-    $('sPrint').after(btn);
+    (document.getElementById('sRecBtn') ?? row.lastElementChild)!.after(btn);
   }
   let tr = document.getElementById('sTrain');
-  if (!tr && bar) {
+  if (!tr && row) {
     tr = document.createElement('button');
-    tr.id = 'sTrain'; tr.className = 'sm'; tr.innerHTML = icon('chords') + ` ${esc(msg('songs.train'))}<span class="compactLabel" aria-hidden="true">${esc(msg('rail.grepen'))}</span>`; tr.setAttribute('aria-label', msg('songs.train'));
+    tr.id = 'sTrain'; tr.className = 'sm'; tr.innerHTML = icon('chords') + `<span>${esc(msg('songs.train'))}</span>`; tr.setAttribute('aria-label', msg('songs.train'));
     tr.dataset.tip = msg('learn.trainSong');
     tr.onclick = () => { if (barSong) nav(`/oefenen?bron=song:${barSong}`) };
     btn!.after(tr);
   }
-  if (btn) btn.hidden = !id || !app.me;
-  if (tr) tr.hidden = !id || !app.me;
+  // Werklijst writes my own list (not for a read-only band); Oefen grepen only for who plays chords
+  // or has no instrument known yet: for the others it waits in ⋯ under Meer (songactions.ts folded).
+  if (btn) btn.hidden = !id || !app.me || bandReadonly();
+  if (tr) tr.hidden = !id || !app.me || folded({ needs: 'chords' }, playsFrom([...(app.me?.roles ?? []), ...(app.me?.usual ?? [])]));
   if (id !== barSong) { const b = document.getElementById('prBar'); if (b) b.hidden = true }
   barSong = app.me ? id : null;
   const q = new URLSearchParams(location.search);

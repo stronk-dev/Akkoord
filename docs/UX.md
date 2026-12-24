@@ -867,6 +867,21 @@ and the text takes its room, one more brings it back (S72, leader 23 Dec 2026:
 the sheet is the main screen for most members, the text its backbone).
 Narrower, the editor has its own Tekst · Blad tabs.
 
+**The study row** (W30, A1 3C, 24 Dec 2026). Under the head, beside
+*Laatste take* at a desk and on its own line on a phone, the song's study
+verbs stand on the page: *Bronnen* with the number of takes, *Werklijst*
+(the song or a section on my own list), *Oefen grepen* (the trainer on this
+song, only for a member with a chord instrument or no instrument known yet;
+for the others it folds under ⋯ → Meer) and, for a lid, the leerlijst chip:
+*Leerlijst: Vera* when the song is on someone's leerlijst, *Op leerlijst…*
+when it is on nobody's; one tap opens the assign dialog. A member studying a
+song (R2) and a lid with a new stand-in (R1) each reach their verb in one
+tap; nothing new is stored. Grepen opens from the song too: a chord on the
+sheet offers *Alle grepen voor Am*, the library on that chord. The selection
+bar on the sheet reads *Opmerking · Kanttekening · Mijn notitie*:
+*Kanttekening* writes the band's text (it opens on *Band*), *Mijn notitie*
+my own margin (it opens on *Alleen ik*), both over the selected lines.
+
 **Liedjes rows.** Each row shows the title, then the artist, key and tempo,
 then the status as icon and word (never colour alone, a quiet label, not a
 control), the next confirmed date whose set has the song ("Optreden za 26
@@ -7507,8 +7522,8 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
-| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Tekst importeren (opens Bewerken with the words' card, §4al); Tekenen has its own button in the song's row (S72) |
-| Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Tekst importeren (opens Bewerken with the words' card, §4al); Bronnen is in the study row and Tekenen in the song's row (S72, W30) |
+| Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Stemmen; Werklijst, Oefen grepen and the leerlijst chip are in the study row (W30); Oefen grepen folds under Meer for a member without a chord instrument |
 | Delen | Link naar dit liedje, Naar een andere band ▸ | Link naar dit liedje, Naar een andere band ▸ (or Naar de band for a song only on this device), Delen zonder tekst, ChordPro |
 | Samen | – | Overleg (phone) |
 | Versies | – | Versies en geschiedenis… |
@@ -7537,8 +7552,11 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
   show Voorbereiden before Oefenen, Oefenen and Klaar the other way round.
   Delen and Beheren come last.
 - **One owner** (§4ad). What the song page already shows has no second entry
-  in Liedacties: the status chip, Podium, Luisteren, Bewerken, Opmaak and
-  Bezetting. The row menu keeps them as shortcuts because its journey starts
+  in Liedacties: the status chip, Podium, Luisteren, Bewerken, Opmaak,
+  Bezetting and the study row. Liedacties measures what is visible on the
+  screen, not a hidden attribute (W30): Afdrukken and Overleg come back in ⋯
+  on a phone, where the head has no room for them, and the study row's verbs
+  come back while the phone's full-screen editor hides the row. The row menu keeps them as shortcuts because its journey starts
   in the list, without opening the song (setting a status there leaves the
   open song as it is). Openen left the row menu: tapping the row opens it.
   Verwijderen stays on the song page, where you see what you delete.
