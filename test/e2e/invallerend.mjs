@@ -147,7 +147,7 @@ try {
   check(/en nog 10 in de setlijst/.test(await A.ev(`return document.querySelector('[data-b=set]').textContent`)), 'E91 gig page: a long set says how many more');
   await shot(A, 'e91-gig-before');
   await A.click('#afLearnGo');
-  const made = await A.until(`const t=document.getElementById('toast');return t&&/Op de werklijst van Jesse/.test(t.textContent)&&t.textContent`);
+  const made = await A.until(`const t=document.getElementById('toast');return t&&/Op de leerlijst van Jesse/.test(t.textContent)&&t.textContent`);
   check(/40 liedjes/.test(made), 'E91: the toast names who and how many', made);
   const line0 = await A.until(`return ${learnLine}`, 8000);
   check(line0 === 'Jesse 40 liedjes · deelt de voortgang niet', 'E91 gig page: the list is there, its progress private', line0);
