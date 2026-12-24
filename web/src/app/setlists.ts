@@ -213,7 +213,8 @@ async function loadDocs(ids: number[]) {
   const ticket = opening, who = owner();
   const current = () => opening === ticket && owner() === who;
   // An old pin is still readable when only one live arrangement remains.
-  const pinned = new Set(cur?.items.filter(it => it.version).map(it => it.song));
+  // A deleted pin (W69) also needs the names, to pick again.
+  const pinned = new Set(cur?.items.filter(it => it.version || it.gone).map(it => it.song));
   const multi = [...new Set(ids)].filter(id => (pinned.has(id) || (songOf(id)?.versions ?? 0) > 1) && !vers.has(id));
   await batch(multi, async id => {
     const r = await api<{ versions: VerName[] }>('GET', `/api/songs/${id}/versions`, undefined, true);
