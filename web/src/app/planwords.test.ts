@@ -83,6 +83,8 @@ test('a rehearsal\'s points are its Programma: no "Repetitieplan" or "agendapunt
 test('the room a band rents is the Oefenruimte, never a bare "ruimte"', () => {
   for (const k of ['venue.find', 'venue.change', 'uiAgenda.ruimteHeeft']) assert.match(nl[k], /^Oefenruimte/, k);
   noOldWord(['needs', 'needstext', 'venue'], /(?<!oefen)ruimte/i, 60, ['tour.plannen4Text', 'socialMsg.missing']);
+  // No Dutch literal for the room either: the needs block names a shared rehearsal room through the catalogue.
+  for (const f of ['needs', 'needstext', 'venue']) assert.doesNotMatch(src(f).replace(/uiText\('[\w.]+'/g, ''), /['`][^'`\n]*(?<!oefen)ruimte/i, `${f}.ts writes a Dutch room word`);
 });
 
 test('Plek is a seat in the band only: a venue is a locatie, a point on the list a plaats', () => {

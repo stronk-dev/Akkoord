@@ -180,7 +180,7 @@ try {
   await shots(A, 'room', '.ndRoomGear', '#vAfspraak');
   await A.go(session);
   check(await A.until(`return document.querySelector('.ndBox [data-key="versterker:gitaar"]')?.textContent.includes('Oefenruimte heeft')`, 10000), 'guitar amp line: Oefenruimte heeft');
-  check((await block(A)).includes('gedeelde ruimte De Kelder'), 'the block names the shared room');
+  check((await block(A)).includes('gedeelde oefenruimte De Kelder'), 'the block names the shared room');
   const code = (await call(A, 'POST', `/api/rooms/${room.id}/code`)).j.code;
   check((await call(N, 'POST', '/api/rooms/join', { code })).status === 200, 'Buren join the room');
   const neighbours=(await call(N,'POST','/api/planner/events',{day:DAY,part:'avond',kind:'repetitie',start:'20:00'})).j;
