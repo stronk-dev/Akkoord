@@ -4794,7 +4794,7 @@
   "slot.saved": "Adresse supprimée. La personne a reçu une notification.",
   "slot.error": "Impossible de charger les demandes Spotify.",
   "slot.disable": "Toutes les associations Spotify des membres et les demandes en attente seront immédiatement supprimées. Les playlists resteront dans les comptes Spotify des membres.",
-  "slot.seats": "Combien d’accès Spotify",
+  "slot.seats": "Comptes avec accès Spotify",
   "slot.dashboard": "Ouvrir le tableau de bord Spotify",
   "slot.tier": "Type d’app chez Spotify",
   "slot.tierPersonal": "Personnel (mode développement)",

@@ -52,15 +52,15 @@ try {
     !/Nu alleen hier/.test(document.querySelector('${card('app')}').textContent)`),
     'only Locatie weghalen and Duur en formaat lezen are fixed; video copies, preparation and timing can move',
     await p.ev(`return [...document.querySelectorAll('${card('app')} [data-fixed]')].map(r=>r.dataset.row)`));
-  check(await p.ev(`return !document.querySelector('${row('app', 'job:parts')} input')&&document.querySelector('${row('app', 'job:parts')} [data-why]').textContent.includes('geen Sporen-model')`),
-    'Sporen: cannot, with the reason and who can');
+  check(await p.ev(`return !document.querySelector('${row('app', 'job:parts')} input')&&document.querySelector('${row('app', 'job:parts')} [data-why]').textContent.includes('geen Partijen-model')`),
+    'Partijen: cannot, with the reason and who can');
   check(await p.ev(`return document.querySelectorAll('${card('app')} [data-why]').length===new Set([...document.querySelectorAll('${card('app')} [data-why]')].map(e=>e.closest('[data-row]').dataset.row)).size`), 'one reason per row');
   check(await p.ev(`const t=document.querySelector('${card('app')} [data-space]')?.textContent||'';return /^\\d+(,\\d)? (kB|MB|GB|TB) vrij op schijf/.test(t)&&!/[KMGT]iB/.test(document.getElementById('admMachines').textContent)`),
     'sizes are decimal and say vrij op schijf', await p.ev(`return document.querySelector('${card('app')} [data-space]')?.textContent`));
   check(await p.ev(`return !document.querySelector('#admCompute,#admMirror,#admPlacement,#admLinked,#admThis,#admWhere,[data-where-rows]')&&
     !/Wat draait waar|Gekoppelde machines|Wat staat waar|Bewerkingen op machines|Opslag op een machine|terugval|Bewerkingsmachine|werker|Wacht op capaciteit|Eerste meting loopt/i.test(document.getElementById('admMachines').textContent)`),
     'the old role cards, Wat draait waar and Gekoppelde machines are gone');
-  check(await p.until(`const b=document.querySelector('#admMove #admStorage');return b?.querySelector('[data-durable]')?.textContent.includes('Sporen')&&b.querySelector('[data-space]')?.textContent.includes('reserve')`), 'permanent bytes and remaining reserve before a machine is linked');
+  check(await p.until(`const b=document.querySelector('#admMove #admStorage');return b?.querySelector('[data-durable]')?.textContent.includes('Partijen')&&b.querySelector('[data-space]')?.textContent.includes('reserve')`), 'permanent bytes and remaining reserve before a machine is linked');
   check(await p.ev(`return !!document.querySelector('#admMove #admStorage')&&!document.querySelector('#admMove [name=policy],#admMove #admCatWhere')&&!!document.querySelector('#admAllJobs')&&!document.querySelector('#admJobs')`),
     'Verplaatsen shows progress only, no choices; links to the one job list');
   check(await p.until(`return !!document.querySelector('${card('app')} [data-machine-jobs=app]')`),

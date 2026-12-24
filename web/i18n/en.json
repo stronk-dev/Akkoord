@@ -4722,7 +4722,7 @@
   "slot.saved": "Address deleted. The requester has been notified.",
   "slot.error": "Could not load Spotify requests.",
   "slot.disable": "All Spotify links for members and all pending requests are deleted immediately. Playlists stay in each member’s Spotify account.",
-  "slot.seats": "How much Spotify access",
+  "slot.seats": "Accounts with Spotify access",
   "slot.dashboard": "Open Spotify dashboard",
   "slot.tier": "App type at Spotify",
   "slot.tierPersonal": "Personal (development mode)",
