@@ -57,13 +57,14 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Je beschikbaarheid in de agenda**: om repetities en optredens te plannen. Grondslag: de overeenkomst.
 - **Inloggegevens**: een gebruikersnaam, een hash van je wachtwoord (argon2id, nooit het wachtwoord zelf), passkeys (alleen de publieke sleutel) en een hash van je herstelcode. Bewaard tot je ze weghaalt of je account verwijdert.
 - **Je rekeningnummer (IBAN)**, alleen als je het zelf invult onder Ik → Instellingen → Jij: zodat wie jou geld schuldig is het kan overmaken. Alleen die persoon ziet het, bij die ene overboeking in Verrekenen of Wie betaalde wat. Nooit openbaar, niet in de export van de band of van een ander. Akkoord betaalt en int zelf niets. Grondslag: je toestemming. Bewaard tot je het weghaalt of je account verwijdert.
-- **Leeftijdsverklaring**: dat je hebt aangevinkt 16 jaar of ouder te zijn, met de datum. Geen geboortedatum. Grondslag: de overeenkomst. Bewaard zolang je account bestaat.
+- **Leeftijdsverklaring**: dat je hebt aangevinkt 16 jaar of ouder te zijn, met de datum. Geen geboortedatum. Grondslag: de overeenkomst. Bewaard zolang je account bestaat. Leerlingen onder 16 krijgen nooit een account; via een lesbrief sturen ze alleen een opname, met toestemming van een ouder.
 - **Accounts die lang niet gebruikt zijn**: niets verdwijnt vanzelf. Is een account {{maanden}} maanden niet gebruikt (geen bezoek en geen inlog), dan ziet de beheerder het in een lijst en beslist per account of het weg kan. Verwijderen gaat net als *Account verwijderen*: wat je voor een band maakte blijft bij die band, onder je naam.
 - **Wanneer je je band voor het laatst opende**: per band één datum, hooguit eens per dag bijgewerkt. Heb je in een band zes weken niets geopend of beantwoord terwijl de band Akkoord gebruikt, dan krijgen de andere leden van die band één melding, zodat iemand kan vragen hoe het gaat. Rust de hele band, dan telt die tijd niet mee. Er is geen lijst of telling, en er verandert niets vanzelf. In je gegevensdownload zie je op welke dag zo'n melding over jou ging, niet wie hem kreeg. Bewaard zolang je lid bent.
-- **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Ingelogd op*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
+- **Apparaten**: per ingelogd apparaat een cookie en een grove omschrijving van dat apparaat (zoals "Firefox · Macintosh"), voor *Ingelogd op*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
 {{device}}
 {{email}}
 {{follow}}
+{{lesinbox}}
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
 - **Meldingen zonder account** (/melden, over een openbare pagina of geheime luisterlink): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
 - **Vragen aan een muzikant via diens openbare pagina** (*Vraag deze muzikant*): je naam, hoe de muzikant je bereikt (telefoon of e-mail), wanneer en je vraag. Alleen die muzikant ziet het, bij de eigen Muzikantkaart; het staat nooit op de pagina. Weg na 90 dagen, of eerder als de muzikant het weghaalt. We bewaren er geen IP-adres of apparaat bij.
@@ -103,7 +104,7 @@ Back-ups staan [[waar: "op een tweede schijf bij de beheerder thuis" of "bij (be
 ## Jouw rechten
 Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwijderen.
 - **Mijn gegevens downloaden** (Ik → Instellingen → Je gegevens en hulp) geeft je alles van jou in één zip.
-- **Account verwijderen** (Ik → Instellingen → Ingrijpend) wist je inloggegevens, apparaten, sessies, eigen opnames voor je Muzikantkaart en nooit met de band gedeelde eigen rondes, foto's en video's. Het werk van de band blijft bij de band, onder je naam of als Oud-lid.
+- **Account verwijderen** (Ik → Instellingen → Ingrijpend) wist je inloggegevens, ingelogde apparaten, eigen opnames voor je Muzikantkaart en nooit met de band gedeelde eigen rondes, foto's en video's. Het werk van de band blijft bij de band, onder je naam of als Oud-lid.
 - Een lid kan de hele band exporteren (Band → Bandinstellingen).
 Ben je het niet eens met hoe we met je gegevens omgaan? Laat het de beheerder weten. Je mag ook een klacht indienen bij de Autoriteit Persoonsgegevens.`
 
@@ -132,7 +133,7 @@ const cookiesTemplate = `## Alleen wat nodig is
 Akkoord gebruikt geen tracking. Daarom vragen we niets en tonen we geen cookiebanner.
 
 ## Wat er op je apparaat staat
-- **Eén cookie** (ak_s): je sessie, zodat je ingelogd blijft. Alleen voor deze server, niet leesbaar voor scripts, 400 dagen geldig of tot je uitlogt.
+- **Eén cookie** (ak_s): zodat je op dit apparaat ingelogd blijft. Alleen voor deze server, niet leesbaar voor scripts, 400 dagen geldig of tot je uitlogt.
 - **De taal die je koos** (ak_lang), alleen als je onderaan een openbare pagina of in de app een taal kiest. Alleen voor deze server, 400 dagen geldig; kies je *Automatisch*, dan verdwijnt hij.
 - **Lokale opslag** (localStorage) met dingen als de band die je het laatst gebruikte, hints die je al zag en concepten van liedjes die nog niet verstuurd zijn.
 - **Op een openbare releasepagina of in een ingesloten speler**: na 30 seconden luisteren één notitie in de lokale opslag dat je die release beluisterde, zodat je maar één keer meetelt. Er gaat geen cookie of id mee.

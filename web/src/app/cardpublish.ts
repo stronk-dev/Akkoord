@@ -2,6 +2,7 @@ import { serverProblem } from './serverproblem.ts';
 import { t as tx } from './i18n.ts';
 // The musician publishes as a person, independently of the active band.
 import { api, app, bp, esc, toast } from './core.ts';
+import { previewHtml } from './preview.ts';
 import { locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { coverHtml, type Release } from './releases.ts';
@@ -28,7 +29,7 @@ export function cardMusic(c: CardChannel) {
   return `<section class="mpchannel" id="mpChannel" aria-label="${esc(tx('firstchannel.channel'))}">${webLink(c.public_url)}
     ${visible.length ? `<section><div class="row"><h3>${tx('firstchannel.listen')}</h3><button data-channel-play>${icon('play')} ${tx('firstchannel.play')}</button></div>${visible.map(x => `<div class="mptrack" data-release="${x.id}">${coverHtml(x)}
       <span class="grow"><a href="${esc(x.page)}"><b>${esc(x.title)}</b></a></span>
-      <audio controls preload="none" aria-label="${esc(x.title)}" src="${esc(bp(x.audio!))}"></audio></div>`).join('')}</section>` : ''}
+      ${previewHtml(bp(x.audio!), x.title, x.band_name || tx('firstchannel.listen'), x.duration ?? 0, true)}</div>`).join('')}</section>` : ''}
     ${posts(c.channel_posts)}</section>`;
 }
 

@@ -327,6 +327,29 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// A visitor's question from the public band page (bandquestions.go):
 		// only that one came in, never the visitor's name or text.
 		a.Kind, a.Body, a.Path = "requests", l.line("question"), conv
+	case "bemiddeling":
+		// A mediator asked the band (store/mediation.go): the day only; the
+		// card on Vandaag says the rest. Gone once a lid answered.
+		a.Kind, a.Body, a.Path = "requests", l.line("medAsk", l.day(n.Day)), "/vandaag"
+	case "scene-bemiddeling":
+		// The mediator's own requests (store/mediation.go): new, a band that
+		// cancelled, the organiser calling off. The band and the day, never
+		// the organiser, the place or a reason.
+		a.Kind, a.Title, a.Path = "requests", l.line("mediation"), n.Page
+		switch n.What {
+		case "nieuw":
+			a.Body = l.line("medNew", l.day(n.Day))
+		case "afgezegd":
+			a.Body = l.line("medBandOff", clip(n.Band, 60), l.day(n.Day))
+		case "ingetrokken":
+			a.Body = l.line("medOff", l.day(n.Day))
+		default:
+			return nil
+		}
+	case "lid":
+		// Lid aanwijzen in Beheer (store/admincalls.go): a fixed line, the band
+		// as title; it opens Band.
+		a.Kind, a.Body, a.Path = "requests", l.line("madeLid", n.Home), "/band"
 	case "opheffen":
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.
@@ -412,10 +435,21 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			a.Path = "/scene/muzikanten"
 		}
+	case "lesinbox":
+		// A pupil's take through a lesbrief (lessoninbox.go), to its maker
+		// alone: a fixed line, never the pupil's name.
+		a.Kind, a.Body, a.Path = "requests", l.line("lesinbox"), "/opnames/"+strconv.FormatInt(n.Recording, 10)
+		if n.What == "full" {
+			a.Body, a.Path = l.line("lesinboxFull"), n.Page
+		}
 	case "scene-vraag":
 		// Vraag deze muzikant (musicianquestion.go): only that a question came
 		// in, never the visitor's name, contact or words.
 		a.Kind, a.Body, a.Path = "requests", l.line("cardQuestion"), "/ik/muzikantkaart#mkVragen"
+	case "scene-problem":
+		// An admin answered a problem report (datarights.go): only that an
+		// answer came, never its words; it opens the report in Hulp.
+		a.Kind, a.Title, a.Body, a.Path = "talk", l.line("admin"), l.line("problemReply"), n.Page
 	case "scene-server":
 		// The operator's notices (opsnotices.go): a fixed line and the place
 		// in Beheer where it is answered. Never an address or a secret; the

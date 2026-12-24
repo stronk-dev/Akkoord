@@ -49,7 +49,11 @@ type SpaceItem struct {
 	SharedBy  string `json:"shared_by"`
 	CreatedAt int64  `json:"created_at"`
 	Mine      bool   `json:"mine,omitempty"`     // shared by the viewer's band
-	Copyable  bool   `json:"copyable,omitempty"` // a song the other bands may take a copy of (with lyrics, into their own band)
+	Copyable  bool   `json:"copyable,omitempty"` // a song the other bands may take a copy of, into their own band
+	// WithLyrics: a song marked eigen werk (songs.work, the song part of
+	// takeWorkSQL). Only then does a copy carry its words; a cover's copy
+	// carries the space's scat (leader 23 Dec, G26 Q1).
+	WithLyrics bool `json:"with_lyrics"`
 }
 
 func randHex(n int) string {
@@ -360,9 +364,11 @@ func (s *Store) SetItemCopyable(ctx context.Context, m Member, space, id int64, 
 }
 
 // CopySpaceSong takes a copy of a song shared into a space into m's own band
-// (when the sharing band allows it). The text goes from band to band on the
-// server; the space itself still only ever shows scat.
-func (s *Store) CopySpaceSong(ctx context.Context, m Member, space, id int64) (SongDoc, error) {
+// (when the sharing band allows it). Real lyrics go from band to band only
+// for a song marked eigen werk, read now from the song itself; any other
+// song's copy carries cover(body, seed): the chords and the scat the space
+// already shows (leader 23 Dec, G26 Q1).
+func (s *Store) CopySpaceSong(ctx context.Context, m Member, space, id int64, cover func(body, seed string) string) (SongDoc, error) {
 	it, err := s.SpaceItem(ctx, m, space, id)
 	if err != nil {
 		return SongDoc{}, err
@@ -373,6 +379,9 @@ func (s *Store) CopySpaceSong(ctx context.Context, m Member, space, id int64) (S
 	src, err := s.Song(ctx, it.Band, it.Ref)
 	if err != nil {
 		return SongDoc{}, err
+	}
+	if !src.OwnWork() {
+		src.Body = cover(src.Body, it.Seed)
 	}
 	return s.copySongInto(ctx, src, it.BandName, m.Workspace.ID, m.ID)
 }
@@ -402,10 +411,11 @@ func (s *Store) SpaceItem(ctx context.Context, m Member, space, id int64) (Space
 		return SpaceItem{}, errors.Join(err, ErrNotFound)
 	}
 	var it SpaceItem
-	err := s.DB.QueryRowContext(ctx, `SELECT i.id, i.space_id, i.workspace_id, w.name, i.kind, i.ref_id, i.chapter, i.seed, coalesce(mm.display_name, ''), i.created_at, i.copyable
+	err := s.DB.QueryRowContext(ctx, `SELECT i.id, i.space_id, i.workspace_id, w.name, i.kind, i.ref_id, i.chapter, i.seed, coalesce(mm.display_name, ''), i.created_at, i.copyable,
+		coalesce((SELECT s.work = 'own' FROM songs s WHERE i.kind = 'song' AND s.id = i.ref_id AND s.workspace_id = i.workspace_id), 0)
 		FROM space_items i JOIN workspaces w ON w.id = i.workspace_id JOIN space_bands sb ON sb.space_id = i.space_id AND sb.workspace_id = i.workspace_id
 		LEFT JOIN members mm ON mm.id = i.shared_by WHERE i.id = ? AND i.space_id = ?`, id, space).Scan(
-		&it.ID, &it.Space, &it.Band, &it.BandName, &it.Kind, &it.Ref, &it.Chapter, &it.Seed, &it.SharedBy, &it.CreatedAt, &it.Copyable)
+		&it.ID, &it.Space, &it.Band, &it.BandName, &it.Kind, &it.Ref, &it.Chapter, &it.Seed, &it.SharedBy, &it.CreatedAt, &it.Copyable, &it.WithLyrics)
 	if err != nil {
 		return it, ErrNotFound
 	}

@@ -109,15 +109,16 @@ func TestPlayedFromRecording(t *testing.T) {
 		t.Fatalf("after retagging: %v", names(p))
 	}
 
-	// Night matching: a second event that day makes a recording without
-	// part or event ambiguous; it no longer counts for either.
+	// Night matching (S96 Q1): the recording without part or event joined
+	// the day's only afspraak when it was planned; a second afspraak that day
+	// does not take it away (Loshalen would), and gets nothing of it.
 	var mid struct{ ID int64 }
 	a.do("POST", "/api/planner/events", map[string]any{"day": "2026-12-12", "part": "middag", "kind": "repetitie"}, &mid)
 	if p := eventPlayed(t, b, mid.ID); p != nil {
 		t.Fatalf("other part got the night: %+v", p)
 	}
-	if p := eventPlayed(t, b, ev.ID); p != nil {
-		t.Fatalf("ambiguous recording still counted: %+v", p)
+	if p := eventPlayed(t, b, ev.ID); !eq(names(p), "Een+take", "Superstition") {
+		t.Fatalf("the joined recording left its evening: %v", names(p))
 	}
 	// Linking the recording to the event settles it.
 	a.do("GET", f.path, nil, &f.src)
@@ -219,10 +220,18 @@ func TestPlayedFromRecording(t *testing.T) {
 		t.Fatalf("reset after delete = %d %+v", code, back)
 	}
 
-	// Taking the source back into the own round (the band loses its takes
-	// too): nothing recorded is left, so the entry goes.
+	// Taking the source and its take back into the own round: nothing
+	// recorded is left, so the entry goes.
 	if code := a.do("POST", f.path+"/share", map[string]any{"band": false}, nil); code != 200 {
 		t.Fatalf("unshare = %d", code)
+	}
+	// S96: the published take keeps its source's evening and stays the
+	// band's, so the evening keeps that one song until it goes too.
+	if p = eventPlayed(t, b, ev.ID); !eq(names(p), "Een+take") {
+		t.Fatalf("the band's take left its evening: %v", names(p))
+	}
+	if code := a.do("POST", "/api/recordings/"+itoa(take)+"/share", map[string]any{"band": false}, nil); code != 200 {
+		t.Fatalf("unshare take = %d", code)
 	}
 	if p = eventPlayed(t, b, ev.ID); p != nil {
 		t.Fatalf("private again, still logged: %v", names(p))

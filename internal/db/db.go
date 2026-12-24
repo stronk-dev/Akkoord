@@ -377,6 +377,16 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_problem_reply.sql") {
+		// An admin's answer to a problem report in the reporter's bell (store/datarights.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'vraag', 'bemiddeling')`, `'vraag', 'bemiddeling', 'problem')`},
+			// Lid aanwijzen tells the member they are lid now (store/admincalls.go).
+			{"notices", `'stil', 'bemiddeling')`, `'stil', 'bemiddeling', 'lid')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_crew_seats.sql") {
 		// Crew helpers gain a second, mutually exclusive owner. Existing
 		// rows and the helper id sequence stay intact.
@@ -467,10 +477,28 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_mediation_notices.sql") {
+		// Mediation tells people: the asked band's lids and the mediator (store/mediation.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'fotos', 'stil')`, `'fotos', 'stil', 'bemiddeling')`},
+			{"scene_notices", `'aanhang', 'vraag')`, `'aanhang', 'vraag', 'bemiddeling')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_drift.sql") {
 		// Stil geworden: a bandmate quiet for six weeks, in the other lids' bell (store/drift.go).
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"notices", `'invullen', 'fotos')`, `'invullen', 'fotos', 'stil')`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_lesson_inbox.sql") {
+		// A pupil's take arrived, or a lesbrief's inbox is full: the link's maker's bell (store/lessoninbox.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			// After S85's 'bemiddeling' and S86's 'lid' (migrations 0265, 0266).
+			{"notices", `'bemiddeling', 'lid')`, `'bemiddeling', 'lid', 'lesinbox')`},
 		}); err != nil {
 			return err
 		}

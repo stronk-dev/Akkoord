@@ -86,7 +86,7 @@ the gig. Cas and Dirk joined afterwards and walked every surface at
 9. **Header layout breaks.** On the take, the title wraps behind the facts
    at 1400 px ("Mr / Magic"); on a phone the title, facts, take note, buttons
    and codec line overlap in four columns (`phone-04-take`). On the source
-   page the *Sessie verwerken…* note runs under the button stack
+   page the *Hele opname verwerken…* note runs under the button stack
    (`src-paradiso-after`).
 10. **No listening order.** The mini player plays one recording. "The best
     takes of the setlist, in order" cannot be done.
@@ -109,7 +109,7 @@ session (source)  ──chapters──►  segment (a song in the source)
 - **Session (source).** The long file from a recorder or the browser: a
   rehearsal, a gig. It is the uploader's workbench. It stays private unless
   shared as a whole (*Delen met band*), which should become rare. It is
-  deleted on request once its songs are out (*Sessie verwerken…*).
+  deleted on request once its songs are out (*Hele opname verwerken…*).
 - **Segment / chapter.** A stretch of the session: a song (linked to a band
   song and setlist position) or a pause. Only the uploader and helpers see
   them.
@@ -253,7 +253,7 @@ Members: Anna (uploads, plays keys), Bas (bass), Cas (drums, was away).
 
 ### J9. Cleaning up
 - **Entry.** Anna's sources: after publishing, the source shows what came
-  out and *Sessie verwerken…* (as now), plus a list of her sources under
+  out and *Hele opname verwerken…* (as now), plus a list of her sources under
   *Mijn bronnen* with their sizes. The band's takes: the archive does the
   rest.
 - **Shown.** Opnames → *Archief*: old takes nobody kept, favourited or put

@@ -616,9 +616,13 @@ const watch = new MutationObserver(() => { if (dock) paint() });
 let sessionRole='watch';
 /** This device runs its own stage: alone, or leading Samen. A follower's stage only shows the leader's turns. */
 const runsStage = () => sessionRole === 'watch' || sessionRole === 'lead';
+/** Following someone in Samen: this device plays nothing of its own. */
+export const samenFollowing = () => sessionRole === 'follow';
 export function sessionPlayback(role:string){
   const was=sessionRole; sessionRole=role;
   if(role==='follow')carryReset();
+  // Following someone in Samen: the mini player's place offers no Verder luisteren or meespelen (W54).
+  if((role==='follow')!==(was==='follow'))P.redrawMini();
   // Leading with Spotify already loaded: say where the music plays, unless a note already stands.
   if(role==='lead' && was!=='lead' && dock && media?.kind==='spotify' && $('dkNote').hidden)leadOutputNote($('dkMedia'));
 }
@@ -1286,6 +1290,7 @@ function startWanted() {
   wantPlay = false;
   const seq = wantRepeat; wantRepeat = null;
   if (!media?.synced) return;
+  if (resumeAt != null) { seek(resumeAt); resumeAt = null } // Verder meespelen (W54): from where it was
   // A section's name was tapped while the source loaded: repeat that one, from its start.
   if (seq !== null && mode === 'media') {
     const index = passes.length ? passes.findIndex(x => x.seq === seq) : seq;
@@ -1651,9 +1656,38 @@ function unmount() {
   stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing();
   setDoing('sing', false); setDoing('play', false);
   mappingEpoch++;mappings=[];activeMap=undefined;mappingPath='';mapChange++;
-  unmountAlong(); dock = null; cur = -1; wantPlay = false; wantRepeat = null; paint(); drawStage();
+  unmountAlong(); dock = null; cur = -1; wantPlay = false; wantRepeat = null; resumeAt = null; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;
+
+// ---------- Verder meespelen (W54) ----------
+// A band switch is a fresh page and Meespelen stops with it (the band leader's
+// choice of 23 Dec for S99). Before the page goes, resume.ts keeps the song,
+// section and second under this band's key; back in the band it offers
+// *Verder meespelen bij {sectie}*, which opens the song and plays along from there.
+let resumeAt: number | null = null;
+/** What Meespelen plays now, to keep for Verder meespelen; null when it is closed, on stage or has no song. */
+export function alongSpot(): { song: number; title: string; section: string; source: string; t: number } | null {
+  const s = dock && !stageOpen() ? shownSource() : null;
+  if (!s?.song || mode === 'none') return null;
+  const t = Math.max(0, now()), sp = tl[cur] ?? tl.find(x => t >= x.start && t < x.end);
+  const link = /^m\d+$/.test(mediaId) ? mediaLinks()[+mediaId.slice(1)]?.clock ?? '' : '';
+  return { song: s.song, title: song.title || '', section: sp?.name ?? '', source: mode === 'metro' ? 'metro' : link || mediaId, t };
+}
+/** Open Meespelen on the song on screen with the kept source and play from t. */
+export async function resumeAlong(source: string, t: number) {
+  if (dock) closeDock();
+  if (source === 'metro' || !source) {
+    openDock({ pickOnly: true });
+    await choose('metro', true);
+    if (!dock) return;
+    seek(t);
+    void play();
+    return;
+  }
+  resumeAt = t;
+  openDock({ source, play: true });
+}
 /** Meespelen plays (or is about to): a band change to the song waits for the end of it (J11 §5). */
 export const alongPlaying = () => !!dock && playingOrPending();
 

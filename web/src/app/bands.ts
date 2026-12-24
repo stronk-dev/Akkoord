@@ -1,6 +1,6 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
 import { bandReadonly } from './bandgate.ts';
-import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type Commitment } from './destinations.ts';
+import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type Commitment, holdsYou } from './destinations.ts';
 // One person, several bands (docs/BANDS.md): the band chip in the top bar and
 // its menu, switching (a full page load into /b/{slug}/…), starting a band,
 // joining another one with a code, the personal agenda over all bands,
@@ -264,15 +264,17 @@ export async function showAgenda(root: HTMLElement) {
   const PARTS = parts(), STATE = states(), FX = effects();
   // A clash: something of another band on the same day part. A cancelled
   // event never clashes; a proposal clashes softly (nothing is held yet).
+  // Only dates that hold you count (G26 Q4): a coached band's rehearsal or
+  // a gig you are not booked for never clashes.
   const busy = new Map<string, Set<string>>();
-  for (const e of r.j) if (e.state !== 'geschrapt') { const k = e.day + e.part; (busy.get(k) ?? busy.set(k, new Set()).get(k)!).add(bookingKey(e)) }
-  const othersOf = (e: MyEvent) => [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== bookingKey(e));
+  for (const e of r.j) if (e.state !== 'geschrapt' && holdsYou(e)) { const k = e.day + e.part; (busy.get(k) ?? busy.set(k, new Set()).get(k)!).add(bookingKey(e)) }
+  const othersOf = (e: MyEvent) => holdsYou(e) ? [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== bookingKey(e)) : [];
   const clashOf = (e: MyEvent) => e.state !== 'geschrapt' && othersOf(e).length > 0;
   const clashBands = (e: MyEvent) => { const o = othersOf(e); return r.j.filter(x => o.includes(bookingKey(x)) && x.day === e.day && x.part === e.part && x.state !== 'geschrapt').map(x => x.band).filter((v, i, a) => a.indexOf(v) === i).join(', ') };
   const item = (e: MyEvent) => {
     const clash = clashOf(e);
     const day = new Date(e.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
-    const fx = e.source ? '' : autoEffect(e), st = e.state ?? 'bevestigd';
+    const fx = e.source || !holdsYou(e) ? '' : autoEffect(e), st = e.state ?? 'bevestigd';
     return `<li class="st-${st}${clash ? ' clash' : ''}"${clash ? ` title="${esc(t('agenda.clashTitle'))}"` : ''}><span class="agd">${esc(day)}</span><span class="agst st-${st}">${esc(STATE[st] ?? st)}</span><span class="agw">${esc(commitmentLabel(e))} · ${esc(e.start || PARTS[e.part] || e.part)}${e.place ? ' · ' + esc(e.place) : ''}
       ${clash ? `<span class="agclash">${icon('warn')} ${t('agenda.clashWith', { bands: esc(clashBands(e)) })}</span>` : ''}
       ${fx ? `<span class="small agfx">${t('agenda.elsewhere', { fx: FX[fx] ?? fx })}</span>` : ''}</span>

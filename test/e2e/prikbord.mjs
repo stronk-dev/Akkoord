@@ -377,6 +377,13 @@ try {
   await K.until(`return !!document.querySelector('#pkList')`);
   await K.click('#pkPlace');
   check(await K.until(`return document.querySelector('#pkForm [value=jammen]')?.checked && !!document.querySelector('#pkForm [value=sessie]')`), 'Wil spelen offers jams and sessions');
+  // W42 (one word per meaning): the one-off offer reads Eén avond, never Sessie.
+  check(await K.until(`const f=document.querySelector('#pkForm');return !!f&&f.textContent.includes('Eén avond')&&!/sessie/i.test(f.textContent)`), 'Wil spelen names the one-off offer Eén avond, no Sessie', await K.text('#pkForm'));
+  if (SHOTS) for (const on of [false, true]) {
+    await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+    for (const [w, h] of [[1440, 900], [390, 844]]) { await K.size(w, h); await sleep(350); await K.ev(`document.querySelector('#pkForm [value=sessie]')?.scrollIntoView({block:'center'})`); await sleep(100); await K.shot(`${SHOTS}/w42-wilspelen-${w}-${on ? 'dark' : 'light'}.png`) }
+  }
+  if (SHOTS) { await K.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await K.size(1440, 900); await sleep(200) }
   await K.ev(`const f=document.querySelector('#pkForm');f.querySelector('[name=inst][value=basgitaar]').checked=true; f.querySelector('[value=sessie]').checked=true; f.elements.region.value='utrecht'; f.elements.text.value='Losse sessies in het weekend';f.requestSubmit()`);
   check(await K.until(`return document.querySelector('#pkPost')?.textContent.includes('Losse sessies')`), 'session availability saved');
   await A.go('/scene/spelen/wil-spelen');

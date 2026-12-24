@@ -184,6 +184,15 @@ func (s *Store) moveVideo(ctx context.Context, m Member, it Media, n Night, toCa
 		if err != nil {
 			return err
 		}
+		// Moved to another night (or to the card): it gets that night, or none.
+		if toCard {
+			_, err = tx.ExecContext(ctx, `UPDATE media SET night_id=NULL WHERE id=?`, it.ID)
+		} else if err = unpinNight(ctx, tx, nightMedia, it.ID); err == nil {
+			err = syncNights(ctx, tx, ws, uploader, nightMedia.name)
+		}
+		if err != nil {
+			return err
+		}
 		if toCard {
 			return linkCardVideo(ctx, tx, m.Account, it.ID, quota)
 		}

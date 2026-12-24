@@ -452,10 +452,21 @@ func TestOpenAgendaAcrossBands(t *testing.T) {
 		if _, err := st.DB.Exec("UPDATE members SET tier=? WHERE id=?", tier, second); err != nil {
 			t.Fatal(err)
 		}
-		if tier == "invaller" || tier == "lid" {
+		if tier == "lid" {
 			expect(alice, afternoon, other, edge)
 		} else {
+			// An invaller with no line-up and no end date is not asked (G26 Q4).
 			expect(alice, afternoon)
+		}
+		if tier == "invaller" {
+			// Up to her end date she is (askedRule): the 1st, not the 31st.
+			if _, err := st.DB.Exec("UPDATE members SET invaller_until='2027-03-01' WHERE id=?", second); err != nil {
+				t.Fatal(err)
+			}
+			expect(alice, afternoon, other)
+			if _, err := st.DB.Exec("UPDATE members SET invaller_until=NULL WHERE id=?", second); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if _, err := st.DB.Exec("UPDATE members SET removed_at=unixepoch() WHERE id=?", second); err != nil {

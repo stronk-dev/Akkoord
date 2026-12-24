@@ -581,6 +581,35 @@ func (e *exporter) nights() error {
 	if err != nil {
 		return err
 	}
+	// Every losse opname with content that travels (band recordings, shared
+	// photos and videos, the played log; never a private round), and the
+	// afspraak it was added to (rows an older writer left without a night:
+	// at their own address).
+	err = e.query(`SELECT n.day, n.part, coalesce(h.event_id, 0) FROM nights n LEFT JOIN nights h ON h.id = n.merged_into
+		WHERE n.workspace_id = ?1 AND n.event_id IS NULL AND (
+		  EXISTS (SELECT 1 FROM recordings r WHERE r.night_id = n.id AND r.parent_id IS NULL AND r.state != 'uploading' AND r.visibility = 'band')
+		  OR EXISTS (SELECT 1 FROM media i WHERE i.night_id = n.id AND i.shared_at IS NOT NULL AND i.state = 'ready')
+		  OR EXISTS (SELECT 1 FROM played p WHERE p.night_id = n.id))
+		UNION SELECT day, coalesce(part, ''), 0 FROM recordings WHERE workspace_id = ?1 AND night_id IS NULL AND kind = 'session'
+		  AND event_id IS NULL AND parent_id IS NULL AND state != 'uploading' AND visibility = 'band'
+		UNION SELECT day, part, 0 FROM media WHERE workspace_id = ?1 AND night_id IS NULL AND day != '' AND event_id = 0 AND shared_at IS NOT NULL AND state = 'ready'
+		UNION SELECT day, '', 0 FROM played WHERE workspace_id = ?1 AND night_id IS NULL AND event_id IS NULL
+		ORDER BY 1, 2, 3 DESC`, func(r *sql.Rows) error {
+		var day, part string
+		var home int64
+		if err := r.Scan(&day, &part, &home); err != nil {
+			return err
+		}
+		n := get(day, part, 0)
+		n.Loose = true
+		if x, ok := e.events[home]; ok && home != 0 && n.Merged == 0 {
+			n.Merged = x
+		}
+		return nil
+	}, e.ws)
+	if err != nil {
+		return err
+	}
 	for _, n := range got {
 		m.Nights = append(m.Nights, *n)
 	}

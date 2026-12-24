@@ -332,7 +332,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
     const j = res.j as Record<string, unknown> | null;
     if (j?.gone) { ask(MSG.gone, uiText('uiOpnames.nieuweMaken'), () => void save(true)); return }
     if (j?.relink) { if (app.me) app.me.spotify = 'expired'; ask(MSG.relink, uiText('uiOpnames.opnieuwKoppelen'), link); return }
-    if (j?.consent) { ask(MSG.consent, 'Toestemming geven', link); return }
+    if (j?.consent) { ask(MSG.consent, uiText('uiOpnames.toestemmingGeven'), link); return }
     if (j?.plek && app.me) app.me.spotify = 'none'; // the server removed the link
     out.textContent = j?.quota ? MSG.quota : j?.plek ? uiText('spotifyWhy.plekNow') : j?.refused ? uiText('spotifyWhy.refusedNow') : j?.owner ? uiText('spotifyWhy.ownerNow') : j?.premium ? uiText('spotifyWhy.premium') : j?.empty ? MSG.empty : res.status === 0 ? uiText('uiAgenda.geenVerbinding') : uiText('uiOpnames.geenVerbindingMetSpotifyProbeer');
   };

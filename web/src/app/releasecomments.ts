@@ -1,5 +1,6 @@
 import { t, uiAttribute } from './i18n.ts';
 import { api, arm, esc } from './core.ts';
+import { bindDraft, dropDraft, sceneOwner } from './drafts.ts';
 import { icon } from './icons.ts';
 import { previewFrom } from './preview.ts';
 import { clock } from './recplayer.ts';
@@ -77,6 +78,8 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
   const list = box.querySelector<HTMLElement>('[data-comments]')!, error = form.querySelector('[role=alert]')!;
   const cancel=form.querySelector<HTMLButtonElement>('[data-unreply]')!;
   const writing=form.querySelector('[data-writing]')!;
+  // A half reaction stays on this device under the signed-in account (W54); signed out there is none.
+  bindDraft(text, 'release', x.id, sceneOwner());
   function select(ms?: number, reply?: Line) {
     parent=reply; at=ms;
     writing.textContent=(reply ? t('uiOpnames.antwoordOp')+' '+reply.name : t('discussion.write'))+(ms===undefined?'':' · '+stamp(ms));
@@ -165,7 +168,7 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
       error.textContent = r.j?.lyrics ? t('uiOpnames.geenSongtekstInReacties') : r.status === 403 ? t('uiOpnames.jeKuntDezeReactieNu') : t('uiOpnames.plaatsenLukteNietControleerOf');
       return;
     }
-    text.value = ''; select();
+    text.value = ''; dropDraft('release', x.id, sceneOwner()); select();
     await load();
     list.querySelector<HTMLElement>(`[${post?'data-post-line':'data-line'}="${r.j.id}"]`)?.focus();
   };

@@ -316,9 +316,11 @@ func (s *Store) billFor(ctx context.Context, q queryer, m Member, id int64) (Bil
 	}
 	if otherEvent != 0 {
 		var yes, total int
-		q.QueryRowContext(ctx, `SELECT count(av.member_id), count(m.id) FROM members m
+		// Whoever that date asks (askedRule): never a coach, an invaller only for their own dates.
+		q.QueryRowContext(ctx, `SELECT count(av.member_id), count(m.id) FROM events e
+			JOIN members m ON m.workspace_id = e.workspace_id AND m.removed_at IS NULL AND `+askedOf("m")+`
 			LEFT JOIN availability av ON av.member_id = m.id AND av.workspace_id = m.workspace_id AND av.day = ? AND av.part = ? AND av.answer = 'kan'
-			WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller')`, c.Day, c.Part, other).Scan(&yes, &total)
+			WHERE e.workspace_id = ? AND e.id = ?`, c.Day, c.Part, other, otherEvent).Scan(&yes, &total)
 		side.Avail = "open"
 		if total > 0 && yes >= total {
 			side.Avail = "compleet"
