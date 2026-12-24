@@ -9104,7 +9104,9 @@ first, then my profile in this band (the instrument set in Ik, then my usual
 roles, which only choose among instruments with grips), then my account. A
 part played on my own kind of it keeps mine (a "bas" part on my 5-snarige
 bas). With a bass part and a vocal part, the grips follow the bass. An
-instrument without grips (zang, sax, drums) shows none on the sheet. On
+instrument without grips (zang, sax, drums) shows none on the sheet, and
+the bass shows none until the member picks a place in Blad → Grepen (P59
+B5: bassists rarely read arpeggio diagrams; an explicit choice wins). On
 stage every song of the set resolves on its own: the sheet head says
 "Jij: Bas" or "Jij: Zang", and the grips follow, without a tap.
 

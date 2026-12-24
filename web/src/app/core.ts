@@ -4,7 +4,7 @@ import { t as uiText, uiAttribute, uiTable, type Speech } from './i18n.ts';
 
 import { useInstrument } from '../music/instrument.ts';
 import { byId, gripId } from '../music/instruments.ts';
-import { instrumentFor, sheetParts, profileInstruments, ownInstrument, type PartLite, type Playing } from './instrumentfor.ts';
+import { instrumentFor, sheetParts, profileInstruments, ownInstrument, gripPlace, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
 import { t as translate } from './i18n.ts';
 import { effective, type Doc } from './prefsync.ts';
@@ -336,6 +336,13 @@ export function laneChoices(parts: readonly PartLite[] | null = songParts) {
 }
 /** Grips go with the instrument: one without (zang, sax, drums) shows none on the sheet. */
 export const sheetGrips = (p: Playing = playing()) => !p.inst || !!p.inst.grip;
+/** Where grips go on my sheet and Podium now (P59 B5): a place chosen in Blad → Scherm wins
+ *  (the bandmate's own when printing for them); without one a bassist reads none. */
+export function sheetGripPlace(p: Playing = playing()): Settings['grips'] {
+  const own = (stand ? stand.settings.grips : device.grips ?? account.grips) as unknown;
+  const explicit = own === 'top' || own === 'sections' || own === 'off' ? own : undefined;
+  return gripPlace(p.inst, explicit, DEFAULTS.grips);
+}
 function applyInst() {
   const p = playing();
   useInstrument(gripId(p.inst) ?? gripId(byId(settings.instrument)) ?? gripId(byId(account.instrument as string)) ?? 'guitar');

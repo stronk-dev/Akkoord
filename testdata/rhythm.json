@@ -3,6 +3,8 @@
   {"line":"| Am . . stop | G . . hit | x2","music":true,"marks":["STOP","HIT"]},
   {"line":"|: TACET | N.C. | fermate :|","music":true,"marks":["TACET","N.C.","FERMATE"]},
   {"line":"N.C.","music":true,"marks":["N.C."]},
+  {"line":"|: Am | F | vamp :|","music":true,"marks":["VAMP"]},
+  {"line":"| VAMP |","music":true,"marks":["VAMP"]},
   {"line":"|stop|","music":true,"marks":["STOP"]},
   {"line":"| C HIT (voorzichtig) D |","music":true,"marks":["HIT"]},
   {"line":"| C . STOP |","music":true,"marks":["STOP"]},
@@ -13,5 +15,7 @@
   {"line":"| Stop met zingen |","music":false},
   {"line":"| HIT . . STOPPEN |","music":false},
   {"line":"| TACET nog een keer |","music":false},
-  {"line":"| C (stop) |","music":false}
+  {"line":"| C (stop) |","music":false},
+  {"line":"| vamp tot de cue |","music":false},
+  {"line":"vamp","music":false}
 ]
