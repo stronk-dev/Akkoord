@@ -103,6 +103,17 @@ export function cueLayout(cues: { cue: string; at: string; what: string }[], wid
   return { marks, next, cursor, from, to };
 }
 
+/** The side column's order at a desk: the blocks' own order, except that
+ *  Kom je? comes before the set. On a rehearsal's day the set sits in the side
+ *  column too, and answering is what a member comes to do there (integ-90 on
+ *  W33). The phone keeps the blocks' order, one column. */
+export function sideOrder(blocks: Block[], side: Block[]): Block[] {
+  const out = blocks.filter(b => side.includes(b));
+  const k = out.indexOf('kom'), s = out.indexOf('set');
+  if (s >= 0 && k > s) out.splice(s, 0, ...out.splice(k, 1));
+  return out;
+}
+
 /** The blocks beside the main column at 1440: for a gig the set and its plan
  *  are the main column; Kom je?, the crew and the gear sit beside it (I09). */
 export const sideBlocks = (kind: string): Block[] => kind === 'optreden'
