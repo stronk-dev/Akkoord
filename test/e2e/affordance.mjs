@@ -341,6 +341,7 @@ async function open(p, path, ready, enter) {
   await p.go(path);
   if (!await p.until(ready, 9000)) return false;
   if (!enter) return true;
+  await p.ev(`window.__affErr=[];addEventListener('error',e=>__affErr.push(String(e.message)));addEventListener('unhandledrejection',e=>__affErr.push(String(e.reason?.stack||e.reason)))`);
   await p.ev(`document.querySelector(${JSON.stringify(enter.click)})?.click()`);
   return p.until(enter.ready, 9000);
 }
@@ -353,7 +354,7 @@ async function walk(p, pages, all) {
   await p.send('Emulation.setEmulatedMedia', { features: DESK });
   for (const [name, path, ready, enter] of pages) {
     const ok = await open(p, path, ready, enter);
-    check(ok, `${name}: the page opens at 1440`, await p.ev(`return location.pathname+location.search`));
+    check(ok, `${name}: the page opens at 1440`, await p.ev(`return [location.pathname+location.search, document.getElementById('vSongs')?.dataset.edit, document.getElementById('pEdit')?.getAttribute('aria-pressed'), ...(window.__affErr||[])].join(' | ')`));
     if (!ok) {
       all[name] = { path, open: false, rows: [], bad: [] };
       if (SHOTS) await p.shot(`${SHOTS}/affordance-notopen-${name.replace(/\W+/g, '-')}-1440.png`).catch(() => {});
