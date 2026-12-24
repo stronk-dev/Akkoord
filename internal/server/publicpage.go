@@ -38,27 +38,33 @@ import (
 //	GET /p/{slug}/member/{id}/photo the picture of a member who shows their name and photo
 //	GET /p/{slug}/bericht/{pid}   a public post (publicpost.go)
 //
-// Every path is under its own rate limiter (publicPerIP a minute per client,
-// publicGlobal for the server), counting every request.
+// Every path is under a rate limiter (publicPerIP a minute per client,
+// publicGlobal for the server), counting every request. Images a page pulls
+// in (logo, photos, covers, night photos and their thumbnails) count against
+// a budget of their own (publicImagesPerIP, publicImagesGlobal), so a
+// photo-rich page never uses up a visitor's page views (W89). Content-hashed
+// bundles and fonts are static files outside these limiters.
 
 // WithPublicPages switches the public band pages on or off for the server.
 func WithPublicPages(on bool) Option { return func(s *server) { s.publicOff = !on } }
 
 const (
 	publicPerIP, publicGlobal = 60, 1200
-	takeURLLife               = 6 * time.Hour
+	// The images' own budget: ten pages' worth of photos a minute per client.
+	publicImagesPerIP, publicImagesGlobal = 600, 12000
+	takeURLLife                           = 6 * time.Hour
 )
 
 func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	lim := &rateLimit{proxy: proxy, perIP: publicPerIP, global: publicGlobal}
 	mux.HandleFunc("GET /p/{slug}", lim.wrap(s.publicPage))
 	mux.HandleFunc("GET /p/{slug}/agenda.ics", lim.wrap(s.publicICS))
-	mux.HandleFunc("GET /p/{slug}/logo", lim.wrap(s.publicLogo))
-	mux.HandleFunc("GET /p/{slug}/photo", lim.wrap(s.publicPhoto))
+	mux.HandleFunc("GET /p/{slug}/logo", lim.image(s.publicLogo))
+	mux.HandleFunc("GET /p/{slug}/photo", lim.image(s.publicPhoto))
 	mux.HandleFunc("GET /p/{slug}/og.jpg", lim.wrap(s.publicCard))   // the link preview card (bandcard.go)
 	mux.HandleFunc("POST /p/{slug}/vraag", lim.wrap(s.postQuestion)) // Vraag het de band (publicquestion.go)
 	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
-	mux.HandleFunc("GET /p/{slug}/member/{id}/photo", lim.wrap(s.publicMemberPhoto))
+	mux.HandleFunc("GET /p/{slug}/member/{id}/photo", lim.image(s.publicMemberPhoto))
 	s.publicAgendaRoutes(mux, lim) // the public agenda (publicagenda.go)
 	s.fanRoutes(mux, lim)          // Aanhang worden (fanrequests.go)
 	s.secretRoutes(mux, lim)
@@ -76,6 +82,19 @@ type rateLimit struct {
 	minute        int64
 	total         int
 	byIP          map[netip.Addr]int
+	images        *rateLimit // the images' own budget (image), made on first use
+}
+
+// image wraps a route that serves an image a public page embeds: it counts
+// against the images' own budget, never against the page views (W89).
+func (l *rateLimit) image(next http.HandlerFunc) http.HandlerFunc {
+	l.mu.Lock()
+	if l.images == nil {
+		l.images = &rateLimit{proxy: l.proxy, perIP: publicImagesPerIP, global: publicImagesGlobal}
+	}
+	img := l.images
+	l.mu.Unlock()
+	return img.wrap(next)
 }
 
 func (l *rateLimit) wrap(next http.HandlerFunc) http.HandlerFunc {

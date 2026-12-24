@@ -65,7 +65,7 @@ func (s *server) publicPhotoRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.Handle("POST /api/media/pagina/vraag", h(s.createPhotoAsk))
 	mux.Handle("PUT /api/media/pagina/verzoek/{id}", h(s.decidePhotoRequest))
 	mux.HandleFunc("GET /p/{slug}/avond/{key}", lim.wrap(s.photoNightPage))
-	mux.HandleFunc("GET /p/{slug}/avond/{key}/{file}", lim.wrap(s.nightPhoto))
+	mux.HandleFunc("GET /p/{slug}/avond/{key}/{file}", lim.image(s.nightPhoto))
 	mux.HandleFunc("GET /p/{slug}/avond/{key}/{n}/verzoek", lim.wrap(s.photoRequestForm))
 	mux.HandleFunc("POST /p/{slug}/avond/{key}/{n}/verzoek", lim.wrap(s.photoRequestForm))
 	mux.HandleFunc("GET /toestemming/{code}", lim.wrap(s.consentPage))
