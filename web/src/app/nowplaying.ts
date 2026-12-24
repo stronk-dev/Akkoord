@@ -761,6 +761,8 @@ body.np-open #recMini{display:none!important}
 #pages .ak-ly.ak-singing{background:color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:inset 3px 0 currentColor}
 body>#recNow.np-folded{left:-10000px;right:auto;pointer-events:none;opacity:0;animation:none}
 body>#recNow.np-clock .np-wave{height:28px}
+/* W65, leader 24 Dec: on a short screen the dock grows about 30 px while it holds a video, so YouTube's whole frame shows, its link row too (1024×768). */
+@media (min-width:701px) and (max-height:829px){#recNow.np-along:has(.pl-yt){--panel-limit:max(48dvh,400px)}}
 #recNow.np-along .np-mk{container-type:inline-size}
 @container (max-width:32px){#recNow.np-along .np-mk b{display:none}}
 body>#recNow .np-h{container:player-header / inline-size;position:sticky;top:-10px;padding-block:4px;align-items:center;background:var(--bg);z-index:2}
