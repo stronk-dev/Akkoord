@@ -106,6 +106,7 @@ const JOBS = {
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   // A medley as one slot (E88): the row toggle, print, Podium with Bladeren, the briefs signed out.
   setlists:       { est: 20, setup: c => [c.newBand('Coverband')] },
+  achterdehand:   { est: 30, setup: c => [c.newBand('Coverband'), c.direct(1)] },
   setphone:       { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
