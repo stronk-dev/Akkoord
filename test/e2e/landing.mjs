@@ -53,6 +53,8 @@ try {
       check(await landing(L), `${tag}: the landing page`);
       await settled(L);
       check(await L.ev(`return /live/i.test(document.querySelector('#lnd-scene .lead').textContent)&&/live/i.test(document.querySelector('#vLanding .side:last-child ul').textContent)`),`${tag}: the Scene explains live shows and going live`);
+      // C16: the Aanhang role is the inner circle (partners, family, close friends), never fans.
+      check(await L.ev(`const t=document.getElementById('vLanding').textContent;return t.includes('Partner, familie of goede vriend')&&!t.includes('vriend of fan')`), `${tag}: Aanhang is the inner circle on the landing page`);
       const bg = await L.ev(`return getComputedStyle(document.body).backgroundColor.match(/\\d+/g).map(Number)[0]`);
       check(scheme === 'dark' ? bg < 60 : bg > 200, `${tag}: the theme follows the system`, bg);
       const missing = await L.ev(`return ${JSON.stringify(SECTIONS)}.filter(id=>{const e=document.getElementById(id);return !e||!e.closest('#vLanding')})`);
@@ -83,7 +85,7 @@ try {
       const g = await L.ev(groups);
       check(g.inFaq && /koor/.test(g.q) && g.miss.length === 0 && g.talk === true && g.fit, `${tag}: the FAQ says which groups Akkoord does not serve yet, without a route while no contact is set`, g);
       if (SHOTS) {
-        for (const s of ['top', 'lnd-doet', 'lnd-erbij', 'lnd-afspraken']) {
+        for (const s of ['top', 'lnd-doet', 'lnd-rollen', 'lnd-erbij', 'lnd-afspraken']) {
           await L.ev(`const v=document.getElementById('vLanding');${s === 'top' ? "v.scrollTo({top:0,behavior:'instant'})" : `document.getElementById('${s}').scrollIntoView({block:'start',behavior:'instant'})`}`);
           await sleep(250);
           await L.shot(`${SHOTS}/landing-${w}-${scheme}-${s}.png`);

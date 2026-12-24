@@ -5,10 +5,10 @@
   "Liedjes": {
     "web/src/app/dupes.ts": 1,
     "web/src/app/instpick.ts": 1,
-    "web/src/app/songs.ts": 12
+    "web/src/app/songs.ts": 10
   },
   "Opnames": {
-    "web/src/app/recordings.ts": 15
+    "web/src/app/recordings.ts": 7
   },
   "Agenda": {
     "web/src/app/repetitie.ts": 1

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scan, areaOf, sources, changes, remainder, ALLOW } from '../../../test/dutchleft.mjs';
+import { scan, areaOf, sources, changes, remainder, ALLOW, appFiles } from '../../../test/dutchleft.mjs';
 
 test('Dutch source candidates include hints and controls once per line, excluding translation keys and shell fallbacks', () => {
   const found = scan(`// Geen commentaar
@@ -41,6 +41,16 @@ tip + (label ? ' uit ' + label : '')
 vraag: 'Vraag via de bandpagina' }
 const pad = 'de-DE', sep = ' · ', unit = ' bpm', key = ' en '.trim()`);
   assert.deepEqual(found.map(hit => hit.text), ['de gewijzigde regel vraagt', 'de gewijzigde regels vragen', 'opname', 'opnames', 'uit', 'Tijd volgt', 'Vraag via de bandpagina', 'en']);
+});
+
+// E74: the older Spotify words (a past participle, a sentence naming a
+// website) and the sheet notes outside web/src/app slipped past the scan.
+test('a Dutch result word or a sentence that names a website is a candidate, and the sheet notes are scanned', () => {
+  const found = scan(`gekoppeld: ['Spotify gekoppeld.', 'sing'],
+toast('Spotify ontkoppeld.', 4000);
+note: 'De lijsten blijven staan. Dat doe je op spotify.com bij Apps.' });`);
+  assert.deepEqual(found.map(hit => hit.text), ['Spotify gekoppeld.', 'Spotify ontkoppeld.', 'De lijsten blijven staan. Dat doe je op spotify.com bij Apps.']);
+  assert.ok(appFiles().includes('web/src/song/reading.ts'));
 });
 
 test('search words, music terms and fixtures on the allowlist are not candidates', () => {

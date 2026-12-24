@@ -515,7 +515,7 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const reading = sheetReading(settings.sheetReading, playing().inst, base.meta.key || '', t, c);
   if (reading) {
     const meta = { ...base.meta, key: reading.key, capo: '' };
-    return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: reading.note, part, mine, reading };
+    return { song: { ...base, meta }, chords: [], grips: 'off', semis: t + c, note: 'text' in reading.note ? reading.note.text : uiText(reading.note.key, reading.note.vars), part, mine, reading };
   }
   if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part, mine };
   const tabWarn: string[] = [];
@@ -3425,7 +3425,7 @@ function pageActions(): CtxItem[] {
       local = local.filter(s => s.lid !== lid); saveLocal(); dirty = false;
       band.push(r.j); await openBand(r.j.id);
       if (ls?.grips?.length) await saveSheet(() => ls.grips!);
-      toast('Gedeeld met de band.', 5000, 'nod');
+      toast(uiText('musicMsg.sharedWithBand'), 5000, 'nod');
     },
     del: () => {
       const b = inspector(uiText('uiLiedjes.liedjeVerwijderen'));
@@ -3441,7 +3441,7 @@ function pageActions(): CtxItem[] {
           band = band.filter(s => s.id !== id); removeStored(LS_DRAFT() + id);
         } else { const lid = cur.lid; local = local.filter(s => s.lid !== lid); saveLocal() }
         cur = null; dirty = false; closeInspector(); showSong(false); history.pushState(null, '', '/liedjes');
-        toast('Verwijderd.'); drawList(); openFirst();
+        toast(uiText('musicMsg.deleted')); drawList(); openFirst();
       };
     },
   };
