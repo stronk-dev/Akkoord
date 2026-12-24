@@ -321,7 +321,7 @@ internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage tracks judge
 internal/server/admin.go        jobs workerjobs admin about trust profile pleinen datarights notify plans
 internal/store/admin.go         admin trust profile lineup datarights notify partijen plans
-web/src/app/about.ts            about admin
+web/src/app/about.ts            about admin ikwoorden
 internal/server/about.go        about
 internal/store/about.go         about
 internal/version/**             about identity
@@ -2905,3 +2905,4 @@ internal/server/catchup_since_test.go    catchup notify
 web/src/app/today.ts                     catchup vandaag reach
 internal/store/takes.go                  notify recordings
 internal/store/recordings.go             notify recordings
+test/e2e/ikwoorden.mjs          SELF

@@ -110,7 +110,7 @@ try {
   check(await S.until(`return !!document.querySelector('#scWeek a[href="/scene/${ev.id}"]')`),'Voor jou includes the jam this week');
   check(await S.ev(`const marks=document.querySelectorAll('#scWeek .scene-measure time');
     const link=document.querySelector('#scWeek .scene-measure a[data-spot][href="/scene/${ev.id}"]');
-    return marks.length===14 && link?.offsetWidth>=44 && link.offsetHeight>=44 && link.getAttribute('aria-label').includes('Plek voor jou')`),
+    return marks.length===14 && link?.offsetWidth>=44 && link.offsetHeight>=44 && link.getAttribute('aria-label').includes('Speelbeurt voor jou')`),
     'two weeks of evenings show a matching guitar place and link to that jam');
   await S.click('#scTabs [data-tab=agenda]');
   check(await S.until(`return !!document.querySelector('#scAgenda')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
@@ -118,7 +118,7 @@ try {
   check(await S.ev(`return document.querySelector('#scRegion option[value=utrecht]')?.textContent==='Utrecht e.o.'`), 'agenda: the region filter offers it by id');
   const dates = await S.ev(`return [...document.querySelectorAll('#scList [data-ev]')].filter(a=>a.textContent.includes('van de maand')).map(a=>a.dataset.ev)`);
   check(new Set(dates).size===3, 'three distinct dates on the scene agenda');
-  check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"] .scgap')?.textContent==='Plek voor gitaar'`), 'a place that matches her instrument');
+  check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"] .scgap')?.textContent==='Speelbeurt voor gitaar'`), 'a place that matches her instrument');
   for (const w of [390, 1440]) {
     await S.size(w, w === 390 ? 844 : 1000);
     check(await S.until(`const d=document.querySelector('#scDays');return d?.children.length===7 && !!d.offsetWidth===${w===1440} && document.querySelector('#scDays [data-day="${TODAY}"]:enabled') && document.documentElement.scrollWidth<=window.innerWidth`), `Uitagenda: seven-day strip only on desktop and no page overflow at ${w}`);

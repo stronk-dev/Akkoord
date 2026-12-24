@@ -928,6 +928,12 @@ want 2); before, it took Luisteren → choose.
 | Instuderen | Song status between Uitzoeken and Klaar. Oefenen opens a personal practice list. |
 | Releases | Published band recordings. Uitgaven are expenses. |
 | Podiumplan | The band's stage plot at `/band/podiumplan`. Podium opens the sheet for playing live. |
+| Plek | A seat in the band only (claim, reclaim, hand over). The Spotify app's user-list slot is **Spotify-toegang**, a turn to play at an evening a **Speelbeurt**, a venue a **Locatie**, where files live **Opslag** (W41, W47). |
+| Contact en blokkeren | The Ik → Instellingen group at `/ik/privacy`: blocks, contact requests, findability, busy in other bands. *Privacy* is the policy page. |
+| Beloftes | `/afspraken`, *Wat deze server belooft*. *Huisregels* is `/huisregels`; a jam's own rules are *Huisregels van de jam*. |
+| Berichten | A band's public posts. A *Kanaal* is a channel inside the band. |
+| Meehelpen | Members the uploader invites into a private round. *Meekijken* is live viewing. |
+| Gemeld | What people report, in Beheer → Moderatie and on a plein. *Meldingen* is the bell; *melden* stays the verb. |
 
 **Bronnen: one button, one panel.** A song has one Bronnen button. Its
 badge counts recordings. It opens one panel with two parts, always in
@@ -1271,7 +1277,7 @@ and also browsable on its own.
   and signing in on a new device, with 16+ and the first 14 days under them.
   *Zonder account*: *Je bent fan*, *Avond aanvragen* and your own server. At
   1440 the account doors share one row of four and the others one row, so no
-  door sits alone); *Huisregels van de server* (the lyrics privacy promise,
+  door sits alone); *Beloftes* (the lyrics privacy promise,
   eight more commitments and links to `/afspraken` and `/privacy`); *Zelf draaien*
   (the three commands of SELFHOST.md, guide, source, security); *Vragen*
   (among them who Akkoord is not really for yet: harmonieën, fanfares,
@@ -1783,7 +1789,7 @@ link to the shared space.
   makes you *kan niet*. Your cell's icon gets a dashed ring; in *Wie komt er?*
   your name carries *automatisch · Bezet (optie)*: the other band sees only
   that you are busy, not where (band leader's decision, 20 Dec 2026). Per
-  band you may let your other bands see its name (Ik → Instellingen → Privacy
+  band you may let your other bands see its name (Ik → Instellingen → Contact en blokkeren
   → *Bezet bij je andere bands*, off by default); then it reads *automatisch ·
   Bezet bij De Wolven (optie)*, the band name linking to that band's page
   (`/scene/bands/{id}`), where *Ruimte vragen* is one click. Your own day
@@ -3183,7 +3189,7 @@ and dropped on a `changed` ping. What can't be named shows only its area.
 - **Song editor:** "Anna bewerkt dit liedje ook. Wie als tweede opslaat,
   krijgt de keuze welke versie blijft." above the strip while a bandmate is
   *bewerkt* on the same song (not drawn while on stage).
-- **Ik → Privacy → In je band:** *Laat mijn band zien waar ik ben in
+- **Ik → Contact en blokkeren → In je band:** *Laat mijn band zien waar ik ben in
   Akkoord*, on by default (`accounts.show_where`). Off: the page sends neither
   where nor doing, the server drops them anyway (open pages at once), and the
   band sees "heeft Akkoord open".
@@ -5689,7 +5695,7 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 │ └─────────────────────› ┘ └───────────────────────────────────────────────┘                               │
 │                                                                                                           │
 │ Wat wacht er op je? 4 dingen · Vandaag ›                                                                  │
-│ Over Akkoord · Huisregels van de server · Wat is nieuw                                                              │
+│ Over Akkoord · Beloftes · Wat is nieuw                                                              │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -6056,7 +6062,7 @@ today.
 |---|---|---|---|---|
 | Date, band name, *Vernieuwen* | header | lid, invaller | daily | Kop (date block, your bands). *Vernieuwen* goes: live updates refresh it. |
 | *Eerstvolgende afspraken* (4, 90 days, across bands; *Repetitie voorbereiden*) | panel | lid, invaller | daily | **V · Straks** tile; full list **I → Agenda** |
-| *Te beantwoorden*: room needs (lid), Bemiddeling asks (inline), gear tasks (lid), contact requests, invaller questions, open votes, approval/request/connect/wbw notices | panel, this band only | lid, invaller | daily | **V · Te doen**, across bands, grouped. Each row opens its home: Spullen, Pot or the event, Ik → Instellingen → Privacy, Muzikantkaart, Overleg, Leden, Wie betaalde wat |
+| *Te beantwoorden*: room needs (lid), Bemiddeling asks (inline), gear tasks (lid), contact requests, invaller questions, open votes, approval/request/connect/wbw notices | panel, this band only | lid, invaller | daily | **V · Te doen**, across bands, grouped. Each row opens its home: Spullen, Pot or the event, Ik → Instellingen → Contact en blokkeren, Muzikantkaart, Overleg, Leden, Wie betaalde wat |
 | *Oefenen* (leerlijst link, werklijst 3) | panel | lid, invaller | daily | **Oefenen** is home; V · *Oefenen* tile (names) |
 | *Recente activiteit* (other notices, 5) | panel | lid, invaller | — | **dropped**: the bell is home (decided) |
 | *Afronden* (a quiet summary of the latest evening for three days, after a gig as long as its balance is open; hide per account) | card | lid, invaller | per session | **V · Afronden** (C16) |
@@ -6093,7 +6099,7 @@ today.
 | Tips, reminders (this band only), Meldingen op dit apparaat, e-mail kinds | Instellingen | full; mail when on | once | **I· Meldingen instellen** (reminders: one row per band) |
 | Offline, Nu bijwerken, wissen; pedal test, tuner; panel widths | Instellingen · Dit apparaat | full / all | rare | **I· App en offline** (the pedal as the *Testen* row; the tuner moved to Oefenen's header in U52 and stays in the song and stage menus) |
 | Leave a band | band menu (aanhang, wacht); Leden row (lid, invaller) | all | once | **I· Ingrijpend** (one row per band); the old places stay as shortcuts |
-| Over Akkoord, Huisregels van de server, Wat is nieuw | Ik footer | all | rare | unchanged |
+| Over Akkoord, Beloftes, Wat is nieuw | Ik footer | all | rare | unchanged |
 
 **Band**
 
@@ -6284,7 +6290,7 @@ paid. Context, moments and journeys: the queue's E92 notes.
   Wie betaalde wat ends with a line to it for anyone else, and Zoeken finds
   it.
 - **What it shows.** A summary (still to receive, from which bands; this
-  year's total and count; jobs to come), *Klus toevoegen*, *Downloaden
+  year's total and count; jobs to come), *Invalbeurt toevoegen* (W47: an invaller's paid dates are *Invalbeurten*; *Klussen* are crew tasks), *Downloaden
   (CSV)*, then *Nog niet betaald* (oldest first), *Komend* (soonest first)
   and *Betaald* (folded, newest first). A row: date, band, part, place, the
   amount or "geen gage genoteerd", where it comes from (*via Akkoord*,
@@ -7108,7 +7114,7 @@ arrangement view. It answers "when" for two bands very well but leaves
 undated things (chat, takes, money) in a plain list. Its lanes are
 proposed for Ik → Mijn agenda and the band's Agenda instead.
 
-## 4k. Over Akkoord, Huisregels van de server, Wat is nieuw and the bars (built Dec 2026)
+## 4k. Over Akkoord, Beloftes, Wat is nieuw and the bars (built Dec 2026)
 
 Rules in DESIGN §6.5. One page with tabs, like Ik, readable signed out (the
 Inloggen card steps aside, as on /aanvragen), from the footer of the Ik page
@@ -7120,12 +7126,12 @@ landing page:
   server draait* (only when the admin filled it in: name, contact; questions go
   to the admin, not the makers). *Vrij van rechten*: the Unlicense, *Broncode
   op GitHub*, *Licenties van gebruikte software* (`/licenties`, plain text),
-  Huisregels van de server. *Steun Akkoord*: GitHub Sponsors and Liberapay as plain
+  Beloftes. *Steun Akkoord*: GitHub Sponsors and Liberapay as plain
   links (new tab), unless the admin hides them or puts the server's own links
   there (then the text says the admin points there). *Met dank aan*: the
   bandmate's original single-file chord card, the contributors (from git), Go,
   SQLite and esbuild, the fonts, the chord catalogue (when built in), LRCLIB.
-- **Huisregels van de server** (`/afspraken`): five promises with a check icon (geen
+- **Beloftes** (`/afspraken`, heading *Wat deze server belooft*; W41: not *Huisregels*, which is `/huisregels`): five promises with a check icon (geen
   advertenties, geen tracking, geen AI-training, teksten nooit openbaar,
   jullie data is van jullie) and *Als het stopt*: the operator's terms, with
   "- " lines as a list, signed with the operator's name when set.
@@ -7190,7 +7196,7 @@ landing page:
   chooser of §4w for players. Someone without a band goes straight into
   a private conversation. *Door jou verstuurd* offers *Intrekken*, then
   *Naar het gesprek* or *Naar de ruimte* once accepted.
-- **Ik → Instellingen → Privacy** (`/ik/privacy`) keeps *Contactverzoeken
+- **Ik → Instellingen → Contact en blokkeren** (`/ik/privacy`) keeps *Contactverzoeken
   ontvangen*, on by default, and the block list with *Deblokkeren*, including
   for a card holder without a band. It also shows probation or freeze notices.
   In a band it includes *Vindbaar op de bandkaart* (off) and *Laat mijn band

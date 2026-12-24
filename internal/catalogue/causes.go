@@ -67,15 +67,15 @@ func explain(err error, phase string, stall time.Duration) (cause, host, text st
 	switch {
 	case errors.As(err, &se):
 		if !se.known {
-			return causeSpace, "", "Vrije ruimte onbekend, dus de download start niet."
+			return causeSpace, "", "Vrije opslag onbekend, dus de download start niet."
 		}
 		extra := ""
 		if se.others > 0 {
 			extra = " (plus " + gb(se.others) + " voor andere catalogusdownloads die nu lopen)"
 		}
-		return causeSpace, "", "Onvoldoende vrije ruimte: nodig " + gb(se.need) + extra + ", vrij " + gb(se.free) + "."
+		return causeSpace, "", "Onvoldoende vrije opslag: nodig " + gb(se.need) + extra + ", vrij " + gb(se.free) + "."
 	case errors.Is(err, errLowDisk), errors.Is(err, syscall.ENOSPC), err != nil && strings.Contains(err.Error(), "disk is full"):
-		return causeSpace, "", "Gestopt: de schijf liep vol (minder dan 1 GB vrij). Maak ruimte vrij; de volgende poging gaat verder."
+		return causeSpace, "", "Gestopt: de schijf liep vol (minder dan 1 GB vrij). Maak opslag vrij; de volgende poging gaat verder."
 	case errors.Is(err, errStalled):
 		return causeStalled, "", fmt.Sprintf("Gestopt tijdens %s: %s lang geen nieuwe bytes of regels. De volgende poging gaat verder waar hij was.", phaseNames[phase], minutes(stall))
 	case errors.Is(err, errPolicy):

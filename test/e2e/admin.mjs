@@ -122,7 +122,7 @@ try {
   const chordsJ = await A.until(journey('akkoorden'));
   check(chordsJ.state==='aan' && /Download ca\. .* · vraagt .* vrij · /.test(chordsJ.text) &&
     (chordsJ.label==='Download voorstellen' ? chordsJ.action.includes('focus=admIndex') : chordsJ.action.includes('focus=admHealth')),'chord datasets are extras proposed with the disk check', chordsJ);
-  check(await A.ev(`return [...document.querySelectorAll('#admSetup [data-item^="Akkoorden uit"], #admSetup [data-item="Lokale MusicBrainz-index"]')].every(li=>/ · past\.|maak nog .* vrij\.|vrije ruimte onbekend/.test(li.textContent))`),'every dataset says whether it fits or what to free');
+  check(await A.ev(`return [...document.querySelectorAll('#admSetup [data-item^="Akkoorden uit"], #admSetup [data-item="Lokale MusicBrainz-index"]')].every(li=>/ · past\.|maak nog .* vrij\.|vrije opslag onbekend/.test(li.textContent))`),'every dataset says whether it fits or what to free');
   const cat = (await call(A,'GET','/api/admin/catalogue')).j;
   check(!cat.config.musicbrainz && !cat.config.chordonomicon && !cat.config.choco && cat.datasets.every(d=>!d.running && !d.rows && d.need>0),'no catalogue download starts by itself', cat);
   const pub = await A.until(journey('publiek'));

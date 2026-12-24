@@ -174,7 +174,7 @@ func TestPublicNightPersonCity(t *testing.T) {
 	want(t, host.do("POST", "/api/scene/avonden", map[string]any{"visibility": "hub", "day": day, "part": "avond", "start": "20:00", "region": "utrecht", "venue": "Café De Hoek", "city": "Zeist",
 		"address": "Kade 12", "kind": "open", "blurb": "Iedereen welkom", "public": true}, &e), 201)
 	_, body, _ := pubGet(t, ts.URL+"/uitagenda/"+itoa(e.ID), nil)
-	if !strings.Contains(body, "Iris") || !strings.Contains(body, "Zeist · Regio Utrecht") || !strings.Contains(body, "Open repetitie") || !strings.Contains(body, "Er is plek om mee te spelen.") {
+	if !strings.Contains(body, "Iris") || !strings.Contains(body, "Zeist · Regio Utrecht") || !strings.Contains(body, "Open repetitie") || !strings.Contains(body, "Er zijn nog speelbeurten vrij.") {
 		t.Fatalf("person night:\n%s", body)
 	}
 	for _, private := range []string{"Kade 12", "Café De Hoek"} {

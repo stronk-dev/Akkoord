@@ -38,7 +38,7 @@ func (s *server) gesprekBandmate(w http.ResponseWriter, r *http.Request) {
 	conv, err := s.st.DirectWithBandmate(r.Context(), member(r), to)
 	switch {
 	case errors.Is(err, store.ErrBlocked):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "blocked", "message": "Je hebt deze persoon geblokkeerd. Deblokkeren kan onder Ik → Instellingen → Privacy."})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "blocked", "message": "Je hebt deze persoon geblokkeerd. Deblokkeren kan onder Ik → Instellingen → Contact en blokkeren."})
 		return
 	case errors.Is(err, store.ErrForbidden):
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "for band members", "message": "Een bericht met z'n tweeën kan tussen leden en invallers van de band."})

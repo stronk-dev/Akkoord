@@ -296,7 +296,7 @@ func TestCatalogueCauses(t *testing.T) {
 		{get(noDNS, "https://data.example.invalid/x"), netcheck.DNS, "Kan data.example.invalid niet vinden (DNS)"},
 		{fmt.Errorf("x: %w", errChecksum), causeChecksum, "controlesom"},
 		{&spaceError{need: 25 << 30, free: 3 << 30, known: true}, causeSpace, "nodig 26,8 GB, vrij 3,2 GB"},
-		{&spaceError{}, causeSpace, "Vrije ruimte onbekend"},
+		{&spaceError{}, causeSpace, "Vrije opslag onbekend"},
 		{formatError("missing MusicBrainz core tables"), causeFormat, "Onverwacht formaat"},
 		{fmt.Errorf("y: %w", context.Canceled), causeInterrupted, "herstart"},
 		{&netcheck.HostError{Host: "zenodo.org", Err: netcheck.ErrRedirect}, netcheck.Redirect, "buiten de vaste lijst"},

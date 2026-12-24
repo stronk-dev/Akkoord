@@ -660,8 +660,7 @@ function drawPlans(body:HTMLElement,focus='') {
       <form class="admrow" id="admPlanDefaults"><label class="field"><span>${uiText('uiBeheer.nieuweBandsKrijgen')}</span><select name="default_plan">${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===c.default_plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
         <label class="field"><span>${uiText('uiBeheer.respijtNaEinddatumDagen')}</span><input type="number" name="grace_days" min="0" max="365" required value="${c.plan_grace_days}"></label>
         <button class="sm">${uiText('firstday.save')}</button></form>
-      <p class="small">Opslag is het totaal van opnames, sporen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische sporen volgen de selectie onder Inrichten → Sporen.
-        Bands zien hun plan, de beschrijving en hun gebruik onder Band → Instellingen → Plan en gebruik. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
+      <p class="small">${uiText('beheer.plansNote')}
         ${esc(planText('plans.order'))}</p>
       ${ov!.ceilings.live?'':`<p class="small" data-live-later>${uiText('uiBeheer.liveViaFrameWorksStaatUit')} <a href="/beheer?tab=inrichten&amp;view=video">${uiText('uiBeheer.videoEnLive')}</a> ${uiText('uiBeheer.voorDeVerbinding')}</p>`}
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>
@@ -1366,7 +1365,7 @@ async function drawReports(body: HTMLElement) {
   const r = await adm<Report[]>('GET','/api/admin/reports');
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = uiText('firstday.load'); return }
-  const ui=list({title:uiText('shell.noticesLabel'),placeholder:uiText('uiBeheer.naamBandOfCategorie'),category:'open',categories:{open:uiText('uiBeheer.open'),actioned:'Maatregel',dismissed:uiText('myCrew.declined'),all:uiText('songs.all')}});
+  const ui=list({title:uiText('beheerRoute.reports'),placeholder:uiText('uiBeheer.naamBandOfCategorie'),category:'open',categories:{open:uiText('uiBeheer.open'),actioned:'Maatregel',dismissed:uiText('myCrew.declined'),all:uiText('songs.all')}});
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   // A notice for one report opens that report (S86): first, marked.
   const item = positive(route().params.get('item'));

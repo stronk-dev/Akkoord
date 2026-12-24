@@ -188,7 +188,7 @@ try {
   await request(A,'PUT',path+'/helpers',{members:[helper]});
   await B.go('/liedjes/'+song.id);
   await click(B,'#sLinks [data-play]');
-  check(await B.until(`return document.querySelector('#dkTake')?.textContent.includes('Meekijken')`),'helper sees invited chapters only');
+  check(await B.until(`return document.querySelector('#dkTake')?.textContent.includes('Meehelpen')`),'helper sees invited chapters only');
   await click(B,`#dkTake [data-src="${first}"]`);
   check(await B.until(`return plAudio.readyState>0&&plAudio.currentTime===2&&!dkPartLabel.hidden`),'invited chapter starts at 2s and offers its ready parts');
   await request(A,'PUT',path+'/helpers',{members:[]});
