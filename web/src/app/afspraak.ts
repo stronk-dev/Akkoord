@@ -248,6 +248,15 @@ function draw() {
         // Erna: the summary (what was done, Doorschuiven) opens by itself.
         const sum = panel.querySelector<HTMLDetailsElement>('#rSum');
         if (phase === 'erna' && sum && el.contains(panel)) sum.open = true;
+        // A rehearsal note found in search (/afspraak/5#n12, W38): that note in view, marked until the next tap.
+        const n = /^#n(\d+)$/.exec(location.hash)?.[1];
+        const li = n ? panel.querySelector<HTMLElement>(`li[data-note="${n}"]`) : null;
+        if (li && el.contains(panel)) {
+          for (let d = li.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+          li.setAttribute('data-landed', '');
+          requestAnimationFrame(() => li.scrollIntoView({ block: 'center' }));
+          document.addEventListener('pointerdown', () => li.removeAttribute('data-landed'), { once: true });
+        }
       }));
     }
     if (b === 'needs') {
@@ -606,6 +615,7 @@ ${BILL_CSS}
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
 @media (max-width:640px){
   #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){min-height:44px}
+  #vAfspraak .rnotes li[data-landed]{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px;background:color-mix(in srgb,var(--acc) 8%,transparent)}
 }
 #vAfspraak .afready{margin-inline-start:auto;font-size:14px;color:var(--mut);font-weight:600}
 #vAfspraak .afb[data-b=klaar]{border-color:var(--ink)}

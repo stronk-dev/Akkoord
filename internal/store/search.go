@@ -13,9 +13,9 @@ import (
 	"github.com/stronk-dev/akkoord/internal/scat"
 )
 
-// Global search (Ctrl/⌘ K, docs/UX.md §4g). One query over a band's songs,
-// setlists, planner events, recordings, conversations and collecties, for a
-// member of that band. Every group applies the same visibility rule as the
+// Global search (Ctrl/⌘ K, docs/UX.md §4g). One query over a band's songs
+// (and their versions), setlists, planner events, rehearsal notes,
+// recordings, conversations and collecties, for a member of that band. Every group applies the same visibility rule as the
 // item's own endpoint, and recordings are stricter than that: only what the
 // band sees (visibility 'band'), never a private round (a session source),
 // not even for its uploader or a helper, nor its chapters, markers or
@@ -25,6 +25,47 @@ import (
 //
 // SearchBands resolves the account's memberships on the server. Each
 // per-band search receives that band's own member, including their tier.
+//
+// A hit lands where it points (W38): a text hit at its section and line, a
+// version's text on that version, a rehearsal note at the note. Labels are
+// i18n keys with arguments (Label), so the reader's language renders them;
+// names, places and quoted lines stay as written.
+
+// Label is one piece of a hit's description: an i18n key (web/i18n) with its
+// arguments, and N for a plural key, or a literal T (a name, a day, a quoted
+// line, as written).
+type Label struct {
+	K string            `json:"k,omitempty"`
+	T string            `json:"t,omitempty"`
+	A map[string]string `json:"a,omitempty"`
+	N *int              `json:"n,omitempty"`
+}
+
+// lbl: key k with argument pairs (name, value, …).
+func lbl(k string, kv ...string) Label {
+	l := Label{K: k}
+	for i := 0; i+1 < len(kv); i += 2 {
+		if l.A == nil {
+			l.A = map[string]string{}
+		}
+		l.A[kv[i]] = kv[i+1]
+	}
+	return l
+}
+
+func lblp(l Label) *Label { return &l }
+
+// facts drops empty literals and keys.
+func facts(ls ...Label) []Label {
+	var out []Label
+	for _, l := range ls {
+		if l.K == "" && strings.TrimSpace(l.T) == "" {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
 
 // SearchHit is one result.
 type SearchHit struct {
@@ -32,11 +73,11 @@ type SearchHit struct {
 	// names and the (members-only) note excerpt stay as written.
 	Event *EventLabel `json:"event,omitempty"`
 	Band  string      `json:"band"`
-	Kind  string      `json:"kind"` // song | setlist | event | recording | conv | collectie | chord | member
+	Kind  string      `json:"kind"` // song | setlist | event | note | recording | conv | collectie | chord | member
 	ID    int64       `json:"id"`
-	Title string      `json:"title"`
-	Sub   string      `json:"sub,omitempty"` // facts: artist, date, …
-	Hit   string      `json:"hit,omitempty"` // where it matched, when not the title ("in de tekst: …")
+	Title string      `json:"title"`           // as written; "" for an untitled song or set (the client names it)
+	Facts []Label     `json:"facts,omitempty"` // artist, key, status, day, … (joined with " · ")
+	HitL  *Label      `json:"hitl,omitempty"`  // where it matched, when not the title (search.inText …)
 	Href  string      `json:"href"`
 	T     *float64    `json:"t,omitempty"` // a recording: seconds of the hit (marker, timed comment)
 	Take  bool        `json:"take,omitempty"`
@@ -50,7 +91,7 @@ type SearchHit struct {
 const SearchLimit = 8
 
 // SearchKinds lists the groups in display order.
-var SearchKinds = []string{"song", "setlist", "event", "recording", "conv", "collectie", "chord", "member"}
+var SearchKinds = []string{"song", "setlist", "event", "note", "recording", "conv", "collectie", "chord", "member"}
 
 // likeArg makes q a LIKE pattern (lower case, % and _ escaped with \).
 func likeArg(q string) string {
@@ -178,15 +219,15 @@ func (s *Store) Search(ctx context.Context, ws int64, m Member, q, kind string) 
 		run  func(context.Context, int64, Member, string) ([]SearchHit, error)
 	}
 	groups := []group{{"song", s.searchSongs}, {"setlist", s.searchSetlists}, {"event", s.searchEvents},
-		{"recording", s.searchRecordings}, {"conv", s.searchConvs}, {"collectie", s.searchCollecties},
+		{"note", s.searchNotes}, {"recording", s.searchRecordings}, {"conv", s.searchConvs}, {"collectie", s.searchCollecties},
 		{"chord", s.searchChords}, {"member", s.searchMembers}}
 	tier, err := s.MemberTier(ctx, m)
 	if err != nil {
 		return nil, err
 	}
 	if !Full(tier) {
-		// Aanhang: no songs (lyrics), setlists, rehearsals, recordings' markers
-		// or collecties; only their conversations and the band's gigs by place.
+		// Aanhang: no songs (lyrics), setlists, rehearsals or their notes,
+		// recordings' markers or collecties; only their conversations and the band's gigs by place.
 		groups = nil
 		if tier == TierAanhang {
 			groups = []group{{"event", s.searchGigs}, {"conv", s.searchConvs}}
@@ -207,58 +248,88 @@ func (s *Store) Search(ctx context.Context, ws int64, m Member, q, kind string) 
 	return out, nil
 }
 
-var statusNL = map[string]string{"suggestie": "Suggestie", "uitzoeken": "Uitzoeken", "oefenen": "Oefenen", "klaar": "Klaar", "nietmeer": "Niet meer"}
+// statusKey: a song status's label key (web/i18n, the status chip's words).
+var statusKey = map[string]string{"suggestie": "songs.stSuggestie", "uitzoeken": "songs.stUitzoeken", "oefenen": "songs.stOefenen", "klaar": "songs.stKlaar", "nietmeer": "songs.stNietmeer"}
 
+// searchSongs: the band's songs by title, artist, key or text, and the
+// versions by their name or own text (a version whose text is the band
+// version's is the song itself). A text hit opens at its section and line.
 func (s *Store) searchSongs(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.key, s.status, s.archived_at IS NOT NULL, coalesce(r.body, '')
-		FROM songs s LEFT JOIN revisions r ON r.id = s.head_revision_id
-		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL
-		  AND (lower(s.title) LIKE ?2 ESCAPE '\' OR lower(s.artist) LIKE ?2 ESCAPE '\' OR lower(s.key) = lower(?3) OR lower(coalesce(r.body, '')) LIKE ?2 ESCAPE '\')
-		ORDER BY lower(s.title) = lower(?3) DESC, lower(s.title) LIKE ?2 ESCAPE '\' DESC, s.archived_at IS NOT NULL, s.title COLLATE NOCASE LIMIT ?4`, ws, likeArg(q), q, SearchLimit)
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.id, coalesce(s.version_of, 0), coalesce(b.title, s.title), coalesce(b.artist, s.artist), s.key,
+		coalesce(b.status, s.status), coalesce(b.archived_at, s.archived_at) IS NOT NULL, s.version_name, s.version_old IS NOT NULL, coalesce(r.body, '')
+		FROM songs s LEFT JOIN songs b ON b.id = s.version_of AND b.workspace_id = s.workspace_id
+		LEFT JOIN revisions r ON r.id = s.head_revision_id
+		WHERE s.workspace_id = ?1 AND s.deleted_at IS NULL
+		  AND (s.version_of IS NULL OR (b.id IS NOT NULL AND b.deleted_at IS NULL AND coalesce(b.band_row, 0) != s.id))
+		  AND (CASE WHEN s.version_of IS NULL
+		    THEN lower(s.title) LIKE ?2 ESCAPE '\' OR lower(s.artist) LIKE ?2 ESCAPE '\' OR lower(s.key) = lower(?3) OR lower(coalesce(r.body, '')) LIKE ?2 ESCAPE '\'
+		    ELSE lower(s.version_name) LIKE ?2 ESCAPE '\' OR lower(coalesce(r.body, '')) LIKE ?2 ESCAPE '\' END)
+		ORDER BY s.version_of IS NOT NULL, lower(s.title) = lower(?3) DESC, lower(s.title) LIKE ?2 ESCAPE '\' DESC, coalesce(b.archived_at, s.archived_at) IS NOT NULL, coalesce(b.title, s.title) COLLATE NOCASE, s.id
+		LIMIT ?4`, ws, likeArg(q), q, 4*SearchLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []SearchHit
-	for rows.Next() {
+	lines := map[int64]string{} // a song's matched line: a version showing the same line is the song
+	for rows.Next() && len(out) < SearchLimit {
 		var h SearchHit
-		var artist, key, status, body string
-		var archived bool
-		if err := rows.Scan(&h.ID, &h.Title, &artist, &key, &status, &archived, &body); err != nil {
+		var base int64
+		var artist, key, status, vname, body string
+		var archived, old bool
+		if err := rows.Scan(&h.ID, &base, &h.Title, &artist, &key, &status, &archived, &vname, &old, &body); err != nil {
 			return nil, err
 		}
-		h.Kind, h.Href = "song", "/liedjes/"+strconv.FormatInt(h.ID, 10)
-		if h.Title == "" {
-			h.Title = "Naamloos"
+		h.Kind = "song"
+		song := h.ID
+		if base != 0 {
+			song = base
 		}
-		facts := []string{artist}
+		h.Href = "/liedjes/" + strconv.FormatInt(song, 10)
+		sep := "?"
+		if base != 0 {
+			h.Href += "?versie=" + strconv.FormatInt(h.ID, 10)
+			sep = "&"
+		}
+		var fs []Label
+		fs = append(fs, Label{T: artist})
+		if base != 0 {
+			fs = append(fs, lbl("search.version", "name", vname))
+			if old {
+				fs = append(fs, lbl("search.oldVersion"))
+			}
+		}
 		if key != "" {
-			facts = append(facts, "Toonsoort "+key)
+			fs = append(fs, lbl("search.key", "key", key))
 		}
-		facts = append(facts, statusNL[status])
+		if k := statusKey[status]; k != "" {
+			fs = append(fs, lbl(k))
+		}
 		if archived {
-			facts = append(facts, "archief")
+			fs = append(fs, lbl("search.archived"))
 		}
-		h.Sub = joinFacts(facts...)
-		if !contains(h.Title, q) && !contains(artist, q) && !strings.EqualFold(key, q) {
-			h.Hit = "in de tekst: " + snippet(body, q)
-			if sec := sectionOf(body, q); sec != "" {
-				h.Href += "?sectie=" + url.QueryEscape(sec)
+		h.Facts = facts(fs...)
+		named := base == 0 && (contains(h.Title, q) || contains(artist, q) || strings.EqualFold(key, q)) || base != 0 && contains(vname, q)
+		if !named {
+			line := snippet(body, q)
+			if base != 0 && lines[base] == line {
+				continue
+			}
+			if base == 0 {
+				lines[h.ID] = line
+			}
+			h.HitL = lblp(lbl("search.inText", "line", line))
+			if sec, row := placeOf(body, q); row >= 0 {
+				if sec != "" {
+					h.Href += sep + "sectie=" + url.QueryEscape(sec)
+					sep = "&"
+				}
+				h.Href += sep + "regel=" + strconv.Itoa(row)
 			}
 		}
 		out = append(out, h)
 	}
 	return out, rows.Err()
-}
-
-func joinFacts(fs ...string) string {
-	var keep []string
-	for _, f := range fs {
-		if f = strings.TrimSpace(f); f != "" {
-			keep = append(keep, f)
-		}
-	}
-	return strings.Join(keep, " · ")
 }
 
 // songTitles maps the band's song ids to titles.
@@ -318,12 +389,10 @@ func (s *Store) searchSetlists(ctx context.Context, ws int64, m Member, q string
 			continue
 		}
 		h.Kind, h.Href = "setlist", "/setlijsten/"+strconv.FormatInt(h.ID, 10)
-		if h.Title == "" {
-			h.Title = "Setlijst"
-		}
-		h.Sub = fmt.Sprintf("%d %s", n, map[bool]string{true: "liedje", false: "liedjes"}[n == 1])
+		count := n
+		h.Facts = []Label{{K: "search.songCount", N: &count}}
 		if !contains(h.Title, q) {
-			h.Hit = "met " + strings.Join(match, ", ")
+			h.HitL = lblp(lbl("search.with", "songs", strings.Join(match, ", ")))
 		}
 		out = append(out, h)
 	}
@@ -337,8 +406,6 @@ type EventLabel struct {
 	Time  string `json:"time"`
 	Note  string `json:"note,omitempty"`
 }
-
-var eventKindNL = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden", "studio": "Studiodag"}
 
 func (s *Store) searchEvents(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
 	like := likeArg(q)
@@ -357,18 +424,16 @@ func (s *Store) searchEvents(ctx context.Context, ws int64, m Member, q string) 
 			return nil, err
 		}
 		h.Kind = "event"
-		h.Title = joinFacts(eventKindNL[kind], place)
+		h.Title = place
 		if start == "" {
 			start = part
 		}
-		h.Sub = joinFacts(day, start)
 		h.Event = &EventLabel{Kind: kind, Place: place, Day: day, Time: start}
 		// The same landing as the date's notices: its day sheet, at Kom je?
 		// (noticepath.go, the one path table).
 		h.Href = EventPath(day, h.ID, 0)
 		if contains(note, q) && !contains(place, q) {
 			h.Event.Note = snippet(note, q)
-			h.Hit = "notitie: " + h.Event.Note
 		}
 		out = append(out, h)
 	}
@@ -397,7 +462,7 @@ func (s *Store) searchGigs(ctx context.Context, ws int64, m Member, q string) ([
 			start = part
 		}
 		h.Event = &EventLabel{Kind: "optreden", Place: place, Day: day, Time: start}
-		h.Kind, h.Title, h.Sub, h.Href = "event", joinFacts(eventKindNL["optreden"], place), joinFacts(day, start), "/agenda?event="+strconv.FormatInt(h.ID, 10)+"&dag="+day
+		h.Kind, h.Title, h.Href = "event", place, "/agenda?event="+strconv.FormatInt(h.ID, 10)+"&dag="+day
 		out = append(out, h)
 	}
 	return out, rows.Err()
@@ -446,13 +511,14 @@ func (s *Store) matchRecordings(ctx context.Context, ws int64, m Member, q strin
 	}
 	type rec struct {
 		h   SearchHit
+		day string
 		chs []searchChapter
 	}
 	var all []rec
 	for rows.Next() {
 		var x rec
 		var chs string
-		if err := rows.Scan(&x.h.ID, &x.h.Title, &x.h.Sub, &chs, &x.h.Take, &x.h.Kept); err != nil {
+		if err := rows.Scan(&x.h.ID, &x.h.Title, &x.day, &chs, &x.h.Take, &x.h.Kept); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -500,11 +566,11 @@ func (s *Store) matchRecordings(ctx context.Context, ws int64, m Member, q strin
 		if !ok {
 			continue
 		}
-		h := SearchHit{Hit: "opmerking: " + snippet(c.body, q)}
+		h := SearchHit{HitL: lblp(lbl("search.comment", "text", snippet(c.body, q)))}
 		if c.at != nil {
 			t := *c.at
 			h.T = &t
-			h.Hit = "opmerking op " + clockOf(t) + ": " + snippet(c.body, q)
+			h.HitL = lblp(lbl("search.commentAt", "at", clockOf(t), "text", snippet(c.body, q)))
 		}
 		comments[c.rec] = h
 	}
@@ -515,28 +581,32 @@ func (s *Store) matchRecordings(ctx context.Context, ws int64, m Member, q strin
 		}
 		h := x.h
 		h.Kind, h.Href = "recording", "/opnames/"+strconv.FormatInt(h.ID, 10)
-		day := h.Sub
-		h.Sub = joinFacts(day, map[bool]string{true: "take"}[h.Take])
-		hit, found := "", contains(h.Title, q) || contains(day, q)
+		day := x.day
+		h.Facts = facts(Label{T: day})
+		if h.Take {
+			h.Facts = append(h.Facts, lbl("search.take"))
+		}
+		var hit *Label
+		found := contains(h.Title, q) || contains(day, q)
 		for _, c := range x.chs {
 			if t := titles[c.Song]; !found && (t != "" && contains(t, q) || contains(c.Title, q)) {
-				found, hit = true, "nummer: "+firstNonEmpty(t, c.Title)
+				found, hit = true, lblp(lbl("search.inSong", "title", firstNonEmpty(t, c.Title)))
 			}
 			for _, mk := range c.Marks {
 				if h.T == nil && contains(mk.Label, q) {
 					t := mk.T
-					found, h.T, hit = true, &t, "markering "+mk.Label+" op "+clockOf(t)
+					found, h.T, hit = true, &t, lblp(lbl("search.marker", "label", mk.Label, "at", clockOf(t)))
 				}
 			}
 		}
-		if ch, ok := comments[h.ID]; ok && (!found || hit == "" || h.T == nil) {
+		if ch, ok := comments[h.ID]; ok && (!found || hit == nil || h.T == nil) {
 			found = true
-			hit, h.T = ch.Hit, ch.T
+			hit, h.T = ch.HitL, ch.T
 		}
 		if !found {
 			continue
 		}
-		h.Hit = hit
+		h.HitL = hit
 		if enrich {
 			if rec, err := s.Recording(ctx, ws, h.ID); err == nil {
 				c := rec.Ctx()
@@ -562,15 +632,16 @@ func firstNonEmpty(v ...string) string {
 
 // searchConvs: conversations whose title or a message matches, each checked
 // with the conversation audience rule (Store.Conv); band ones and those of
-// spaces the band is in. Recording discussions are found under recordings.
+// spaces the band is in. Recording discussions are found under recordings,
+// rehearsal notes under notes (searchNotes).
 func (s *Store) searchConvs(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
 	like := likeArg(q)
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, 0, '' FROM conversations c
-		WHERE (c.plein_id IS NOT NULL OR c.workspace_id = ?1 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?1)) AND c.recording_id IS NULL AND c.scope != 'kanaal' AND lower(c.title) LIKE ?2 ESCAPE '\'
+		WHERE (c.plein_id IS NOT NULL OR c.workspace_id = ?1 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?1)) AND c.recording_id IS NULL AND c.scope != 'kanaal' AND NOT (c.event_id IS NOT NULL AND c.item != '') AND lower(c.title) LIKE ?2 ESCAPE '\'
 		UNION ALL
 		SELECT c.id, msg.id, msg.body FROM messages msg JOIN conversations c ON c.id = msg.conversation_id
 		WHERE (c.workspace_id = ?1 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?1)) AND c.recording_id IS NULL AND c.scope != 'kanaal'
-		  AND msg.deleted = 0 AND lower(msg.body) LIKE ?2 ESCAPE '\'
+		  AND NOT (c.event_id IS NOT NULL AND c.item != '') AND msg.deleted = 0 AND lower(msg.body) LIKE ?2 ESCAPE '\'
 		ORDER BY 2 DESC LIMIT 200`, ws, like)
 	if err != nil {
 		return nil, err
@@ -605,20 +676,81 @@ func (s *Store) searchConvs(ctx context.Context, ws int64, m Member, q string) (
 			continue
 		}
 		h := SearchHit{Kind: "conv", ID: c.ID, Title: c.Title, Href: "/overleg/" + strconv.FormatInt(c.ID, 10)}
-		h.Sub = map[string]string{"channel": "Kanaal", "topic": "Onderwerp", "add": "Voorstel", "drop": "Voorstel"}[c.Kind]
+		var fs []Label
+		if k := map[string]string{"channel": "search.channel", "topic": "search.topic", "add": "search.proposal", "drop": "search.proposal"}[c.Kind]; k != "" {
+			fs = append(fs, lbl(k))
+		}
 		if c.Plein != 0 && c.Kind == KindTopic {
 			if blocked[c.CreatedBy] {
 				continue
 			}
 			h.Href = "/scene/onderwerp/" + strconv.FormatInt(c.ID, 10)
 		}
-		if c.SpaceName != "" {
-			h.Sub = joinFacts(h.Sub, c.SpaceName)
-		}
+		h.Facts = facts(append(fs, Label{T: c.SpaceName})...)
 		if r.msg != 0 {
-			h.Hit = snippet(r.body, q)
+			h.HitL = &Label{T: snippet(r.body, q)}
 			h.Href += "#m" + strconv.FormatInt(r.msg, 10)
 		}
+		out = append(out, h)
+	}
+	return out, nil
+}
+
+// searchNotes: rehearsal notes (an agenda item's conversation, messages.go
+// noteThread) by their words, each checked with the conversation audience
+// rule. A hit opens its rehearsal's page at the note (afspraak.ts #n…); its
+// title is the item's song or topic, its facts the rehearsal's day.
+func (s *Store) searchNotes(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, msg.id, msg.body, c.event_id, e.day, coalesce(sg.title, ''), c.section, c.title, c.song_id IS NOT NULL
+		FROM messages msg JOIN conversations c ON c.id = msg.conversation_id
+		JOIN events e ON e.id = c.event_id AND e.workspace_id = c.workspace_id
+		LEFT JOIN songs sg ON sg.id = c.song_id
+		WHERE c.workspace_id = ? AND c.item != '' AND c.recording_id IS NULL AND msg.deleted = 0 AND lower(msg.body) LIKE ? ESCAPE '\'
+		ORDER BY e.day DESC, msg.id DESC LIMIT 200`, ws, likeArg(q))
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		conv, msg, event     int64
+		body, day, song, sec string
+		topic                string
+		onSong               bool
+	}
+	var rs []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.conv, &r.msg, &r.body, &r.event, &r.day, &r.song, &r.sec, &r.topic, &r.onSong); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rs = append(rs, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	readable := map[int64]bool{}
+	var out []SearchHit
+	for _, r := range rs {
+		if len(out) >= SearchLimit {
+			break
+		}
+		ok, seen := readable[r.conv]
+		if !seen {
+			_, err := s.Conv(ctx, m, r.conv) // the audience rule, or nothing
+			ok = err == nil
+			readable[r.conv] = ok
+		}
+		if !ok {
+			continue
+		}
+		h := SearchHit{Kind: "note", ID: r.msg, Href: AfspraakPath(r.event) + "#n" + itoa(r.msg)}
+		h.Title = r.song
+		if !r.onSong && r.topic != noteThreadTitle {
+			h.Title = r.topic // the agenda topic the note is under (noteThread); "" names it on the client
+		}
+		h.Facts = facts(Label{T: r.sec}, lbl("search.rehearsalOn", "day", r.day))
+		h.HitL = &Label{T: snippet(r.body, q)}
 		out = append(out, h)
 	}
 	return out, nil
@@ -641,7 +773,7 @@ func (s *Store) searchCollecties(ctx context.Context, ws int64, m Member, q stri
 			return nil, err
 		}
 		h.Kind, h.Href = "collectie", "/grepen?collectie="+strconv.FormatInt(h.ID, 10)
-		h.Sub = map[bool]string{true: "persoonlijk", false: "van de band"}[mine]
+		h.Facts = []Label{lbl(map[bool]string{true: "search.personal", false: "search.ofBand"}[mine])}
 		out = append(out, h)
 	}
 	return out, rows.Err()
@@ -696,9 +828,11 @@ func (s *Store) searchChords(ctx context.Context, ws int64, m Member, q string) 
 	for rows.Next() {
 		h := SearchHit{Kind: "chord"}
 		var song, base int64
-		if err := rows.Scan(&h.ID, &h.Title, &song, &base, &h.Sub); err != nil {
+		var name string
+		if err := rows.Scan(&h.ID, &h.Title, &song, &base, &name); err != nil {
 			return nil, err
 		}
+		h.Facts = facts(Label{T: name})
 		switch {
 		case base != 0:
 			h.Href = fmt.Sprintf("/liedjes/%d?versie=%d", base, song)
@@ -720,8 +854,16 @@ var sectionTimes = regexp.MustCompile(`\s*(?:@\s*\d{1,4}(?::\d{1,2}){0,2}(?:\.\d
 // sectionOf: the name of the section whose lines hold q (the song page reads
 // it as ?sectie=), or "" when q is above the first header or a header itself.
 func sectionOf(body, q string) string {
+	sec, _ := placeOf(body, q)
+	return sec
+}
+
+// placeOf: the section (as sectionOf) and the row in body (0-based, the
+// sheet's data-r / data-ln; the song page reads it as ?regel=) of the first
+// line that holds q; row -1 when no line but a header holds it.
+func placeOf(body, q string) (string, int) {
 	name := ""
-	for _, line := range strings.Split(body, "\n") {
+	for i, line := range strings.Split(body, "\n") {
 		if m := sectionHeader.FindStringSubmatch(line); m != nil {
 			name = strings.TrimSpace(m[1])
 			if n := strings.TrimSpace(sectionTimes.ReplaceAllString(name, "")); n != "" {
@@ -730,8 +872,8 @@ func sectionOf(body, q string) string {
 			continue
 		}
 		if contains(line, q) {
-			return name
+			return name, i
 		}
 	}
-	return ""
+	return "", -1
 }

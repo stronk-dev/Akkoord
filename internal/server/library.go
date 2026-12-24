@@ -105,8 +105,8 @@ func (s *server) library(w http.ResponseWriter, r *http.Request) {
 		q.IDs, q.Text = []int64{}, t
 		for _, h := range hits {
 			q.IDs = append(q.IDs, h.ID)
-			if h.Hit != "" {
-				found[h.ID] = libHit{h.Hit, h.T}
+			if h.HitL != nil {
+				found[h.ID] = libHit{h.HitL, h.T}
 			}
 		}
 	}
@@ -157,7 +157,7 @@ func (s *server) library(w http.ResponseWriter, r *http.Request) {
 	for i := range page.Rows {
 		page.Rows[i].Thumb = thumbs[page.Rows[i].ID]
 	}
-	// Where a search matched ("markering solo op 1:32"), for the rows on this page.
+	// Where a search matched (search.marker: "markering solo op 1:32"), for the rows on this page.
 	out := struct {
 		store.LibPage
 		Hits map[int64]libHit `json:"hits,omitempty"`
@@ -173,7 +173,9 @@ func (s *server) library(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// libHit: where a search matched, as an i18n label (store.Label, the same
+// as global search's hitl).
 type libHit struct {
-	Hit string   `json:"hit"`
-	T   *float64 `json:"t,omitempty"`
+	Hit *store.Label `json:"hit"`
+	T   *float64     `json:"t,omitempty"`
 }

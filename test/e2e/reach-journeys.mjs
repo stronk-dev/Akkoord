@@ -1044,6 +1044,11 @@ export const JOURNEYS = c => {
       home:'Zoeken → Zomerregen → Enter', prep:c.sheetShown,
       steps:[tap('#srchBtn'), type('#srch input','Zomerregen',{ enter:true })],
       goal:`#vSongs.active.has-song[data-sheet-key^="b${c.ids.zomerregen}:"] #pages .ak-page` }),
+    // W38 (A1 4D): R2 remembers a line, not the title; the hit opens the song at that section with the line marked.
+    J('lid-zoek-regel', 'lid', 'weekly', 'phone', 'Find the song by a line of its text and land on that line', { moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:2,
+      home:'Zoeken → a line of the text → Enter', prep:c.sheetShown,
+      steps:[tap('#srchBtn'), type('#srch input','goot zingt',{ enter:true })],
+      goal:`#vSongs.active.has-song[data-sheet-key^="b${c.ids.zomerregen}:"] #pages section[data-landed][data-sec="Couplet 2"] [data-landed-line]` }),
     J('lid-search', 'lid', 'daily', 'desk', 'Search across the band', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Zoeken (top bar)',
       steps: [tap('#srchBtn'), type('#srch input', 'Nachtbus')], goal: '#srList [role=option], #srList a, #srList button' }),
     J('lid-chord-look', 'lid', 'weekly', 'phone', 'Look up the grip in this section with the guitar in hand', {
