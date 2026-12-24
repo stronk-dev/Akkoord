@@ -198,7 +198,9 @@ func (s *Store) AddPadLine(ctx context.Context, m Member, n Night, scope, body s
 		l, err := s.PadLineOf(ctx, m, id)
 		return l, false, err
 	}
-	if err := syncNights(ctx, s.DB, m.Workspace.ID, m.ID, nightPad.name); err != nil {
+	// A line written on the Losse avond is that choice (the kladblok offers
+	// the afspraak beside it), so it does not join the afspraak by itself.
+	if err := syncNightsWith(ctx, s.DB, m.Workspace.ID, m.ID, true, nightPad.name); err != nil {
 		return PadLine{}, false, err
 	}
 	l, err := s.PadLineOf(ctx, m, id)
