@@ -111,7 +111,7 @@ func TestOneGigLink(t *testing.T) {
 	}
 	link := invite()
 	code, page, h = get(link)
-	if code != 200 || !strings.Contains(page, "Jouw taak: <b class=\"role\">Geluid</b>") || !strings.Contains(page, "De Kelder") || !strings.Contains(page, "19:30") ||
+	if code != 200 || !strings.Contains(page, "Jouw klus: <b class=\"role\">Geluid</b>") || !strings.Contains(page, "De Kelder") || !strings.Contains(page, "19:30") ||
 		!strings.Contains(page, "Grote Markt 1") || !strings.Contains(page, "Meld je bij de zijingang.") || !strings.Contains(page, `name="name"`) ||
 		!strings.Contains(page, `property="og:title" content="Optreden · Home`) || !strings.Contains(page, `property="og:image" content="`+ts.URL+`/og/akkoord.jpg"`) ||
 		!strings.Contains(page, `name="twitter:card" content="summary_large_image"`) || h.Get("Cache-Control") != "no-store" || h.Get("X-Robots-Tag") != "noindex" ||
