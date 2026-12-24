@@ -9180,7 +9180,8 @@ directions (HIT, STOP, PUSH, N.C., TACET, FERMATE) without chord names;
 labels, `>` notes and kanttekeningen (a brace whose lines are gone stays as
 a note); the reader's own lane and drum rows; and only the first sung line,
 as a cue. The header shows tempo and time as before, plus *Vorm · aftellen N*
-(one bar of the time signature, as the click counts in). The ending is the
+(one bar of the time signature, as the click counts in), and leaves the
+key out, as no chord names show; so the line fits a phone. The ending is the
 last section's bars and holds. Page turns are the band's: Blad, Podium and
 paper lay out the band's sheet first, at its size, and show each of its pages
 with less text, so "vanaf het tweede refrein" and a pedal turn land on the
