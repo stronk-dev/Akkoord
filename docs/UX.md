@@ -9295,7 +9295,7 @@ The band leader: *"in de render bij het woord willen zien alsof je met een penne
 | Journey | Before | Now, 390 | Now, 1440 |
 |---|---|---|---|
 | Lies says something about one word (`lid-woord-opmerking`) | not possible: a remark only on a take or a whole section, elsewhere | Song → select the word → Opmerking: 2 | same |
-| Lies says something about part of the original (`lid-opmerking-origineel`) | not possible: "over een deel van YouTube" could be said nowhere | Song → Luisteren → the composer under the player: 1 | same |
+| Lies says something about part of the original (`lid-opmerking-origineel`) | not possible: "over een deel van YouTube" could be said nowhere | Song → Luisteren → YouTube → the composer under its player: 2 | same |
 
 *When nobody maintains it.* Marks are derived on every render from the anchor and the current text; a remark nobody settles stays open; a remark whose words were rewritten leaves the sheet and waits under *Zonder plek op het blad* (*Plek kwijt*).
 
