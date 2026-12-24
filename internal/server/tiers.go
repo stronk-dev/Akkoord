@@ -261,7 +261,7 @@ var aanhangRoutes = []string{
 	// Opnames: store.CanSee and visibleSQL admit only takes marked for aanhang.
 	"GET /api/recordings", "GET /api/recordings/library", "GET /api/recordings/unread", "GET /api/recordings/caps",
 	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks", "POST /api/recordings/{id}/seen",
-	"GET /api/sessions/resolve", "GET /api/sessies", "GET /api/sessies/{id}", "POST /api/sessies/{id}/seen",
+	"GET /api/sessions/resolve", "GET /api/nights/resolve", "GET /api/sessies", "GET /api/sessies/{id}", "POST /api/sessies/{id}/seen",
 	// Foto's en video's: mayViewMedia admits only shared items of nights a lid
 	// marked "Ook voor aanhang"; no uploads, sharing, deleting or settings.
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file", "GET /api/video/{id}/play",

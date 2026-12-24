@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // The Opnames library (docs/UX.md §4d): one paged, filtered, sorted and
@@ -165,10 +164,7 @@ type LibPage struct {
 // LibMax is the largest page.
 const LibMax = 500
 
-// NightSQL is a recording's night (its session key) for alias r.
-const NightSQL = `'n' || r.day || '_' || coalesce(r.part, '') || '_' || coalesce(r.event_id, 0)`
-
-// NightKey is NightSQL in Go.
+// NightKey is a night's address (NightSQL in Go).
 func NightKey(day, part string, event int64) string {
 	return "n" + day + "_" + part + "_" + strconv.FormatInt(event, 10)
 }
@@ -180,8 +176,11 @@ const spareSQL = `(r.kept = 1 OR EXISTS (SELECT 1 FROM recording_takes f WHERE f
 		OR EXISTS (SELECT 1 FROM song_refs x WHERE x.recording_id = r.id)
 		OR EXISTS (SELECT 1 FROM json_each(r.chapters_json) j WHERE json_extract(j.value, '$.keep')))`
 
-// nightArchSQL: recording r's night was archived (a loose recording has no night).
-const nightArchSQL = `(r.kind = 'session' AND EXISTS (SELECT 1 FROM archived_nights an WHERE an.workspace_id = r.workspace_id AND an.night = (` + NightSQL + `)))`
+// nightArchSQL: recording r's night, or the home night it was added to, was
+// archived (a loose recording has no night). A recording without a night yet reads the legacy archive mark.
+const nightArchSQL = `(r.kind = 'session' AND CASE WHEN r.night_id IS NULL
+	THEN EXISTS (SELECT 1 FROM archived_nights an WHERE an.workspace_id = r.workspace_id AND an.night = (` + legacyNightSQL + `))
+	ELSE EXISTS (SELECT 1 FROM nights an WHERE an.id IN (r.night_id, ` + recHomeSQL + `) AND an.archived_at IS NOT NULL) END)`
 
 // shelvedSQL: r is out of the band's lists: its night is archived and nobody kept, favoured or referenced it.
 const shelvedSQL = `(` + nightArchSQL + ` AND NOT ` + spareSQL + `)`
@@ -224,10 +223,10 @@ func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibP
 			ELSE EXISTS (SELECT 1 FROM json_each(r.chapters_json) j WHERE json_extract(j.value, '$.song') = `+v+`) END)`)
 	}
 	if q.From != "" {
-		where = append(where, `r.day >= `+p(q.From))
+		where = append(where, recDaySQL+` >= `+p(q.From))
 	}
 	if q.To != "" {
-		where = append(where, `r.day <= `+p(q.To))
+		where = append(where, recDaySQL+` <= `+p(q.To))
 	}
 	if q.Event != 0 {
 		where = append(where, `r.event_id = `+p(q.Event))
@@ -269,7 +268,12 @@ func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibP
 		where = append(where, `r.batch_id = `+p(q.Batch))
 	}
 	if q.Night != "" {
-		where = append(where, `(`+NightSQL+`) = `+p(q.Night))
+		// The recordings of that night (an afspraak's address on any day).
+		if n, ok := ParseNight(q.Night); ok {
+			where = append(where, `r.kind = 'session' AND `+recAtNight(p(n.Day), p(n.Part), p(n.Event)))
+		} else {
+			where = append(where, `(`+NightSQL+`) = `+p(q.Night))
+		}
 	}
 	if q.IDs != nil {
 		ids := make([]string, 0, len(q.IDs)+1)
@@ -336,7 +340,7 @@ func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibP
 	}
 
 	// base: the rows under the filter with their group; g: each group's day, song and archive state.
-	with := `WITH base AS (SELECT r.id AS rid, ` + group + ` AS gk, r.day AS bday, r.part = 'avond' AS bpart, r.duration AS bdur, r.source_rev > 0 AS btake, ` +
+	with := `WITH base AS (SELECT r.id AS rid, ` + group + ` AS gk, ` + recDaySQL + ` AS bday, ` + recPartSQL + ` = 'avond' AS bpart, r.duration AS bdur, r.source_rev > 0 AS btake, ` +
 		songOfSQL + ` AS bsong, ` + nightArchSQL + ` AS barch, ` + unreadSQL + ` AS bunread` + recFrom + ` WHERE ` + cond + `),
 		g AS (SELECT gk, max(bday) AS gday, max(bpart) AS gpart, max(bsong) AS gsong, CASE WHEN gk LIKE 'n%' THEN max(barch) ELSE 0 END AS garch FROM base GROUP BY gk) `
 	out := LibPage{Rows: []LibRow{}}
@@ -442,7 +446,7 @@ func (s *Store) libGroups(ctx context.Context, ws, viewer int64, with string, ar
 		in[i] = "'" + strings.ReplaceAll(k, "'", "") + "'"
 	}
 	rows, err := s.DB.QueryContext(ctx, with+`SELECT base.gk, count(*), sum(base.btake), sum(base.bdur), sum(CASE WHEN base.btake THEN base.bdur ELSE 0 END),
-		max(r.day), max(coalesce(r.part, '')), max(coalesce(r.event_id, 0)), max(coalesce(e.kind, '')), max(coalesce(l.name, '')), sum(base.bunread),
+		max(`+recDaySQL+`), max(`+recPartSQL+`), max(coalesce(r.event_id, 0)), max(coalesce(e.kind, '')), max(coalesce(l.name, '')), sum(base.bunread),
 		max(base.barch), group_concat(DISTINCT m.display_name)`+recFrom+`
 		JOIN base ON base.rid = r.id WHERE base.gk IN (`+strings.Join(in, ",")+`) GROUP BY base.gk`, args...)
 	if err != nil {
@@ -490,8 +494,7 @@ func (s *Store) libGroups(ctx context.Context, ws, viewer int64, with string, ar
 		switch k[0] {
 		case 'n':
 			if g.Archived {
-				s.DB.QueryRowContext(ctx, `SELECT coalesce(m.display_name, ''), a.archived_at FROM archived_nights a LEFT JOIN members m ON m.id = a.archived_by
-					WHERE a.workspace_id = ? AND a.night = ?`, ws, k).Scan(&g.ArchivedBy, &g.ArchivedAt)
+				g.ArchivedBy, g.ArchivedAt = s.nightArchivedBy(ctx, ws, k)
 			}
 			for _, id := range batches[k] {
 				b := LibBatch{ID: id}
@@ -529,19 +532,6 @@ func containsID(xs []int64, x int64) bool {
 
 // NightPattern is what a night key looks like (NightKey).
 var NightPattern = regexp.MustCompile(`^n\d{4}-\d{2}-\d{2}_[a-z]*_\d+$`)
-
-// ArchiveNight archives (on) or brings back a night of band ws, by member by.
-// Nothing is deleted: the night's takes leave the band's lists except those
-// someone kept, favoured or referenced (shelvedSQL).
-func (s *Store) ArchiveNight(ctx context.Context, ws int64, night string, by int64, on bool) error {
-	if !on {
-		_, err := s.DB.ExecContext(ctx, `DELETE FROM archived_nights WHERE workspace_id = ? AND night = ?`, ws, night)
-		return err
-	}
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO archived_nights(workspace_id, night, archived_by, archived_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT(workspace_id, night) DO NOTHING`, ws, night, by, time.Now().UnixMilli())
-	return err
-}
 
 // NightVisible reports whether viewer sees a recording of night (and whether the whole band sees one).
 func (s *Store) NightVisible(ctx context.Context, ws, viewer int64, night string) (mine, band bool, err error) {

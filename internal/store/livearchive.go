@@ -128,6 +128,8 @@ func (s *Store) InstallArchive(ctx context.Context, a ArchiveWork, items []Media
 				if err = linkCardVideo(ctx, tx, a.Account, it.ID, quota); err != nil {
 					return err
 				}
+			} else if err = syncNights(ctx, tx, it.Workspace, it.Uploader, nightMedia.name); err != nil {
+				return err
 			}
 			items[i] = it
 		}
