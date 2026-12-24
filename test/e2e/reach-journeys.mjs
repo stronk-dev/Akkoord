@@ -50,6 +50,8 @@ const lastEvening = tap('#gw .snPast a.snLine[href*="/afspraak/"]');
 const takeSong = (t = '^Zomerregen') => T(t, { in: '.view.active', sel: '.rs-row' });
 const songTakes = t => [nav('opnames'), takeSong(t)];
 const takePage = tap({ sel: '.sRecs .sr-t[data-take] .sr-o', in: '.view.active' });
+// W25: the take row itself opens the take (here its length, away from the row's links and buttons).
+const takeRow = tap({ sel: '.sRecs li.sr-t[data-take] > .rtime', in: '.view.active' });
 const SEE = 'h1,h2,h3,h4,legend,label,summary,button,a,th,dt,b,strong,p,li,[role=tab],[role=switch],input,select,textarea';
 const see = (t, o = {}) => ({ t, sel: SEE, ...o });
 // E87: the repertoire filters are kept on the device; a journey that sets them clears them again.
@@ -88,11 +90,11 @@ const pleinen = [nav('scene'), tap('#scTabs a[data-tab=pleinen]')];
 const utrechtPlein = T('Utrecht', { in: '#plAll', sel: '.plcard a' });
 // A known question can be found again by title even after its unread dot is gone.
 const bassQuestion = [tap('#srchBtn'), type('#srch input', 'Snaren voor de bas', { enter: true })];
-// Ik → Instellingen in four tabs (P0-30): the avatar menu opens the tab that
-// holds the group, then a folded row's Wijzigen.
-const SET_TAB = { weergave: 'Dit apparaat', meldingen: 'Dit apparaat', luisteren: 'Dit apparaat', 'dit-apparaat': 'Dit apparaat',
-  jij: 'Ik als muzikant', muziek: 'Ik als muzikant', account: 'Account en veiligheid', apparaten: 'Account en veiligheid',
-  privacy: 'Account en veiligheid', gegevens: 'Account en veiligheid', ingrijpend: 'Ingrijpend' };
+// Ik → Instellingen in four tabs by where a setting acts (P0-30, S97 §4, V2): the avatar menu
+// opens the tab that holds the group, then a folded row's Wijzigen.
+const SET_TAB = { weergave: '^Overal', meldingen: '^Overal', muziek: '^Overal', luisteren: '^Overal',
+  jij: '^Per band', bandmeldingen: '^Per band', vertrekken: '^Per band', hier: '^Dit apparaat', 'dit-apparaat': '^Dit apparaat', anders: '^Dit apparaat',
+  account: '^\\s*Account\\s*$', apparaten: '^\\s*Account\\s*$', privacy: '^\\s*Account\\s*$', gegevens: '^\\s*Account\\s*$' };
 const inst = (group, row) => [...who, menu(SET_TAB[group]), ...(row ? [tap(`[data-unfold="${row}"]`)] : [])];
 const who = [tap('#whoBtn')];
 const bell = { kind: 'bell', path: '/liedjes', steps: [tap('#noticeBtn')] };
@@ -530,6 +532,14 @@ export const JOURNEYS = c => {
       home: 'The take → the composer under its lane (Opmerking bij 1:12…, Van and Tot)',
       steps: [...songTakes(), takePage], goal: '#rCf > form.rcbar textarea[placeholder^="Opmerking bij"]',
       trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
+    // W25 (G25 B3): from Opnames or the song to a take's composer in two taps (3 to 4 before). In Opnames the song's
+    // row, then the take row itself (its play button only plays). Playing along on the song page (the dock open, a
+    // step before the moment): Takes ▾ beside the dock's source chip, then a take; it loads in the dock with its lane
+    // and composer, beside the sheet.
+    J('lid-take-openen', 'lid', 'weekly', 'phone', 'Open a take to comment on it, from Opnames or while playing along with the song (G25 B3)', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2,
+      home: 'Opnames → the song → the take row (playing along: Takes ▾ in the dock → the take)', start: '/opnames', maxTaps: 2,
+      steps: [takeSong(), takeRow], goal: '#rCf > form.rcbar textarea, #dkLanes .rcfs > form.rcbar textarea',
+      trigger: { kind: 'playing along on the song page', path: `/liedjes/${c.ids.zomerregen}`, maxTaps: 2, steps: [tap('#sLinks [data-play]', { pre: true }), tap('#dkTakes'), tap('#dkTake .dk-take')] } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
@@ -734,10 +744,17 @@ export const JOURNEYS = c => {
     J('lid-notify', 'lid', 'rare', 'phone', 'What reaches me where: kinds × this device and e-mail (U67)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen instellen → Wat komt waar',
       steps: inst('meldingen'), goal: '#ntGrid',
       trigger: { kind: 'bell', path: '/liedjes', steps: [tap('#noticeBtn'), tap('#ntSettings')] } }),
-    J('lid-push', 'lid', 'rare', 'phone', 'Turn on notifications on this phone', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Dit apparaat → Meldingen instellen (Aanzetten in the grid)', act: true,
+    J('lid-push', 'lid', 'rare', 'phone', 'Turn on notifications on this phone', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Overal → Meldingen instellen (Aanzetten in the grid)', act: true,
       steps: inst('meldingen'), goal: '#ntGrid [data-ntgo]' }),
     J('lid-mail', 'lid', 'rare', 'desk', 'Get notices by e-mail', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen instellen → Per e-mail',
       noPath: 'e-mail is off on this server (no relay configured), so the group is absent' }),
+    // W27 (S97 §1 row 14, §4; A1 F10): R3 turns the e-mail notices down on a phone, once a month, without
+    // more noise than WhatsApp. They act on every device, so they live under Overal, not Dit apparaat.
+    // The server has a relay for this journey only (the e-mail column appears in Wat komt waar).
+    J('lid-mail-meldingen', 'lid', 'monthly', 'phone', 'Turn my e-mail notices down on a phone: which kinds reach me by e-mail, on every device', { who: 'R3', moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, budget: 3,
+      home: 'avatar → Overal → Meldingen instellen → Wat komt waar (the e-mail column)', prep: c.mailNoticesOn, cleanup: c.mailFollowOff,
+      steps: inst('meldingen'), goal: '#ntGrid [data-mailkind], #ntGrid thead a[href$="#aMail"]',
+      trigger: { kind: 'bell', path: '/liedjes', steps: [tap('#noticeBtn'), tap('#ntSettings')] } }),
     J('lid-roles', 'lid', 'rare', 'desk', 'Change my roles (instruments)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Jij in {band}',
       steps: [...ik, tap('.ovpic')], goal: '[data-prole]' }),
     // E53: someone owed money (an invaller's fee, an advance) adds their own account number once; whoever owes them
@@ -766,21 +783,21 @@ export const JOURNEYS = c => {
       steps: inst('apparaten'), goal: '[data-row=pair] [data-b=dev]' }),
     J('lid-approve-device', 'lid', 'rare', 'phone', 'I have a code on my other device. Where do I enter it?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Apparaten', act: true,
       steps: inst('apparaten'), goal: '[data-row=pair] [data-b=approve]' }),
-    J('lid-export', 'lid', 'rare', 'desk', 'Download my data', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Account en veiligheid → Je gegevens', act: true,
+    J('lid-export', 'lid', 'rare', 'desk', 'Download my data', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Account → Je gegevens', act: true,
       steps: inst('gegevens'), goal: '#aExport' }),
-    J('lid-delete', 'lid', 'rare', 'desk', 'Delete my account', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend', act: true,
-      steps: inst('ingrijpend'), goal: '#aDelete' }),
-    J('lid-leave', 'lid', 'rare', 'desk', 'Leave the band (Vertrek)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend (also my row in Leden)', act: true,
-      steps: inst('ingrijpend'), goal: '[data-leave]' }),
+    J('lid-delete', 'lid', 'rare', 'desk', 'Delete my account', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Account → Je gegevens', act: true,
+      steps: inst('gegevens'), goal: '#aDelete' }),
+    J('lid-leave', 'lid', 'rare', 'desk', 'Leave the band (Vertrek)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Per band → Vertrekken (also my row in Leden)', act: true,
+      steps: inst('vertrekken'), goal: '[data-leave]' }),
     // J57: a sax player sets the instrument once, from the one list grouped by family (per band; a new band starts from it).
-    J('lid-instrument', 'lid', 'rare', 'phone', 'Set my instrument once: altsaxofoon, from every family (J57)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ik als muzikant → Grepen en akkoorden → Instrument', act: true,
+    J('lid-instrument', 'lid', 'rare', 'phone', 'Set my instrument once: altsaxofoon, from every family (J57)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Overal → Grepen en akkoorden → Instrument', act: true,
       steps: inst('muziek', 'f-instrument'), goal: '.ikinst select[name=instrument]' }),
     // P0-30, asked once: the grips follow the fixed role; the row says so, a choice for this band can be dropped again.
-    J('lid-instrument-follows', 'lid', 'rare', 'phone', 'Which instrument do my grips follow, and back to what I play', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ik als muzikant → Grepen en akkoorden → Instrument (volgt je vaste rol)',
+    J('lid-instrument-follows', 'lid', 'rare', 'phone', 'Which instrument do my grips follow, and back to what I play', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Overal → Grepen en akkoorden → Instrument (volgt je vaste rol)',
       steps: inst('muziek', 'f-instrument'), goal: '#ikInstLine' }),
-    J('lid-theme', 'lid', 'rare', 'phone', 'Switch to dark mode', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Dit apparaat → Weergave → Thema', act: true,
+    J('lid-theme', 'lid', 'rare', 'phone', 'Switch to dark mode', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Overal → Weergave → Thema', act: true,
       steps: inst('weergave'), goal: '[data-row="f-theme"] [data-set=theme][data-v=dark]' }),
-    J('lid-lefty', 'lid', 'rare', 'phone', 'Switch to left-handed grips', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Ik als muzikant → Grepen en akkoorden → Hand', act: true,
+    J('lid-lefty', 'lid', 'rare', 'phone', 'Switch to left-handed grips', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Overal → Grepen en akkoorden → Hand', act: true,
       steps: inst('muziek'), goal: '[data-row="f-lefty"] [data-set=lefty][data-v=true]' }),
     J('lid-offline', 'lid', 'rare', 'phone', 'Keep the songs on this phone for offline', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Dit apparaat',
       steps: inst('dit-apparaat'), goal: '[data-row=offline]' }),
@@ -1268,6 +1285,25 @@ export const JOURNEYS = c => {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → select the word → Opmerking', act: true,
       steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), selword('boot'), tap('#rmSel [data-rs=remark]')], goal: '#rmPop:not([hidden]) form[data-rp-form=new] input',
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [selword('boot'), tap('#rmSel [data-rs=remark]')] } }),
+    // G25 B6 (leader 23 Dec: "text is backbone ... we moeten iets nieuws bedenken voor text versie"):
+    // Noor edits a line someone asked about; in Bewerken the same pen mark sits at the word in the
+    // text, and its written line opens the same popover there, without leaving the editor.
+    J('leider-opmerking-in-tekst', 'leider', 'weekly', 'desk', 'Read the remark at the line I am editing, in the text', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → Bewerken → the written line beside the word', act: true,
+      prep: async p => {
+        await p.go('/liedjes');
+        await c.sheetShown(p);
+        // A bandmate's open remark on "vaart" of Waterpoort, on the song's current revision (once).
+        await p.ev(`const s=await (await fetch('/api/songs/${c.ids.waterpoort}')).json();
+          const l=(await (await fetch('/api/songs/${c.ids.waterpoort}/comments')).json()).items||[];
+          if(l.some(r=>r.body==='Hier langer aanhouden?'&&r.state==='open'))return;
+          const rows=s.body.split('\\n'),row=rows.findIndex(x=>x.includes('vaart')),col=row<0?-1:rows[row].indexOf('vaart');
+          if(row<0)return;
+          await fetch('/api/songs/${c.ids.waterpoort}/comments',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},
+            body:JSON.stringify({text:'Hier langer aanhouden?',anchor:{kind:'text',rev:s.rev,row,col,row2:row,col2:col+5}})})`);
+      },
+      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), editText(), tap('#textPane .edwrap .ak-rmn')], goal: { t: 'Hier langer aanhouden', sel: '#rmPop:not([hidden]) .rp-body' },
+      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [editText(), tap('#textPane .edwrap .ak-rmn')] } }),
     // After finding the song, the member opens Meespelen and chooses the external source. Opening a chart cannot consent to playback.
     J('lid-luister-youtube-telefoon', 'lid', 'weekly', 'phone', 'Choose the YouTube source from the open song', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Luisteren → YouTube', act: true,
@@ -1623,8 +1659,8 @@ export const JOURNEYS = c => {
     J('dep-vrij', 'invaller', 'monthly', 'phone', 'Mark days I am free for dep work, for bands looking for a stand-in (E94)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       home: 'Ik → Muzikantkaart → Invallerlijst → Vrij voor invalwerk', act: true,
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], goal: '#ivFree #ivFreeAdd:not([disabled])' }),
-    J('inv-leave', 'invaller', 'rare', 'desk', 'Leave the band after the last gig', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend', act: true,
-      steps: inst('ingrijpend'), goal: '[data-leave]' }),
+    J('inv-leave', 'invaller', 'rare', 'desk', 'Leave the band after the last gig', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Per band → Vertrekken', act: true,
+      steps: inst('vertrekken'), goal: '[data-leave]' }),
     J('inv-fee', 'invaller', 'rare', 'desk', 'My share of the fee', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Pot (own lines)',
       steps: [nav('band'), T('^Geld', { sel: '[data-tab=pot]' })], goal: { t: 'jouw deel', in: '#potList', sel: '.potamt' } }),
     // E92: the dep's own ledger across bands; the fixture gives Vera a played gig with an invaller fee.
@@ -1654,7 +1690,7 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), T('^Aanhang$', { in: '#talkIndex', sel: 'b' })], goal: 'textarea' }),
     J('aan-crew', 'aanhang', 'rare', 'phone', 'Take a task at a gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 6, home: 'the gig → Taken', act: true,
       steps: [nav('agenda')], goal: { t: 'Taken', sel: 'button[data-crew-event]' } }),
-    J('aan-unfollow', 'aanhang', 'rare', 'desk', 'Leave the band’s entourage', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend (band menu keeps it)', now: 'band chip menu', act: true,
+    J('aan-unfollow', 'aanhang', 'rare', 'desk', 'Leave the band’s entourage', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Per band → Vertrekken (band menu keeps it)', now: 'band chip menu', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Uit de aanhang', in: '.pop', sel: '[role=menuitem],button' } }),
 
     // ---------------- a new member (Kees, just joined as lid) ----------------
@@ -2029,6 +2065,11 @@ export const JOURNEYS = c => {
     J('med-request', 'bemiddelaar', 'weekly', 'desk', 'Open a request and ask bands', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Bemiddeling → the request',
       steps: [nav('bemiddeling'), T('Houten', { in: '.view.active', sel: 'a,button,li,[data-req]' })], goal: '#medCalled' }),
 
+    // W27 (S97 §1 row 12; A1 F22): a mediator in no band (tier geen) has no rail and no Meer; the avatar is
+    // the door on every page, as for Beheer. Olaf mediates for this journey only.
+    J('bem-zonder-band', 'beheerzonderband', 'weekly', 'phone', 'A mediator in no band: which requests wait for me?', { who: 'R18', moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3,
+      home: 'avatar → Bemiddeling (also the Vandaag role line)', prep: c.olafMediates, cleanup: c.olafMediatesOff,
+      start: '/ik', steps: [...who, menu('^Bemiddeling')], goal: 'button.mq[data-req]' }),
     J('med-needs', 'bemiddelaar', 'weekly', 'desk', 'What does this evening still need? (places to fill, U67)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Bemiddeling → the request',
       steps: [nav('bemiddeling'), T('Houten', { in: '.view.active', sel: 'a,button,li,[data-req]' })], goal: '#medSlots' }),
 
@@ -2239,7 +2280,7 @@ export const JOURNEYS = c => {
       noPath: 'A signed-out visitor cannot report an identified member. trust.mjs exercises the age report through a signed-in account.' }),
 
     // ---------------- lifecycle and shared spaces (K22) ----------------
-    J('leider-handover', 'leider', 'rare', 'desk', 'Hand the band over to another lid before I step back (2.9 Vertrek)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden → my card; Ik → Instellingen → Ingrijpend',
+    J('leider-handover', 'leider', 'rare', 'desk', 'Hand the band over to another lid before I step back (2.9 Vertrek)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden → my card; Ik → Instellingen → Per band → Vertrekken',
       steps:[nav('band'),T('^Leden',{sel:'[data-tab=leden]'}),ctx(`#bLeden li[data-mid="${c.sanneID}"]`)],
       goal:see('Ik vertrek',{in:'.pop',sel:'[role=menuitem]'}),act:true }),
     J('leider-end', 'leider', 'rare', 'desk', 'End the band for good: everyone downloads, then it closes (2.9)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Instellingen → Ingrijpend',

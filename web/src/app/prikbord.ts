@@ -1,3 +1,4 @@
+import { DESK } from './widths.ts';
 import { billFromReaction } from './doublebill.ts';
 import { serverProblem } from './serverproblem.ts';
 import { localizeLabel, locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
@@ -245,7 +246,7 @@ const errMsg = (r: { status: number; j: any }, fallback: string) => serverProble
 
 /** The view the board opens in until a member picks one (band leader, 20 Dec 2026):
  *  the board on a wide screen, the list on a phone. */
-export const PRIKBORD_VIEW = (): Mode => matchMedia('(min-width:701px)').matches ? 'bord' : 'lijst';
+export const PRIKBORD_VIEW = (): Mode => matchMedia(DESK).matches ? 'bord' : 'lijst';
 const BLANK = { kind: '', commitment: '', instrument: '', region: '', genre: '' };
 /** The filters: the account's last choice (J42), read again whenever the board is opened. */
 const filter = { ...BLANK };

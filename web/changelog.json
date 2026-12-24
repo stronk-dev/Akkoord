@@ -9,6 +9,47 @@
     ]
   },
   {
+    "id": "2026-12-24-opmerkingen-in-tekst",
+    "date": "2026-12-24",
+    "title": "Opmerkingen ook in de tekst",
+    "items": [
+      "Werk je in Bewerken aan de tekst, dan zie je de opmerkingen van de band daar ook, op hetzelfde woord als op het blad: een rondje, een lijntje of een dakje, met de beginletter en de eerste woorden achter de regel. Tik op die woorden om de opmerking te lezen, te reageren of hem af te ronden, zonder de tekst te verlaten.",
+      "Selecteer woorden in de tekst en kies Opmerking (of Kanttekening), net als op het blad.",
+      "Pas je de woorden van een opmerking aan, dan blijft het teken staan, gestippeld. Na het bewaren kijkt Akkoord of de plek nog klopt; zo niet, dan staat de opmerking onder Opmerkingen bij Zonder plek op het blad, en dat zie je meteen. De opmerking zelf komt nooit in de tekst."
+    ]
+  },
+  {
+    "id": "2026-12-24-instellingen-per-plek",
+    "date": "2026-12-24",
+    "title": "Instellingen op de plek waar ze werken",
+    "items": [
+      "Ik → Instellingen heeft nu vier tabs: Overal, Per band, Dit apparaat en Account. Wat je per e-mail of als melding krijgt staat onder Overal → Meldingen, want het geldt op al je apparaten. Per band vind je jezelf in de band, de meldingen van die band en Vertrekken. Account verwijderen staat bij Je gegevens.",
+      "Onder Dit apparaat staan alleen dingen van deze browser: of hij meldingen mag tonen, de app en offline, en Anders op dit apparaat. Daar zie je wat je hier anders hebt ingesteld en zet je het met één tik weer gelijk aan je account.",
+      "Staat de balk op je telefoon op Automatisch, dan verschuift er niets meer vanzelf. Open je de Scene vaker dan Oefenen, dan vraagt Meer of je de Scene in de balk wilt zetten.",
+      "Heb je eigen opnames, invalklussen of aantekeningen, dan staan Mijn opnames, Invalwerk en Eigen aantekeningen als tab in Ik en in het menu onder je foto. Bemiddel je tussen organisatoren en bands, dan staat Bemiddeling daar ook, ook als je zelf in geen band zit.",
+      "Vraagt Beheer of jij het bent, dan bevestig je dat op dezelfde pagina.",
+      "Wat je kunt aantikken ziet er nu ook zo uit bij Agenda op je eigen agenda, de invalschakelaars, je eigen video's en lege aantekeningen, met de muis en het toetsenbord."
+    ]
+  },
+  {
+    "id": "2026-12-24-take-openen",
+    "date": "2026-12-24",
+    "title": "In twee tikken bij een take om te reageren",
+    "items": [
+      "In Opnames opent een tik op de regel van een take die take, klaar om te reageren. De afspeelknop speelt alleen. Een take met opmerkingen zegt hoeveel het er zijn.",
+      "Speel je mee op de pagina van een liedje, dan staat Takes naast de geluidsbron: kies een take en hij speelt naast het blad, met de opmerkingen op zijn strook en het vak om er een bij te schrijven."
+    ]
+  },
+  {
+    "id": "2026-12-24-een-plek-per-melding",
+    "date": "2026-12-24",
+    "title": "Een melding opent overal dezelfde plek",
+    "items": [
+      "Reageert iemand op een take die je volgt, dan hoor je dat nu ook als melding op je telefoon en per mail, als je Berichten daar aan hebt staan. Je ziet wie er reageerde en op welke take, nooit wat er staat; één tik opent de take bij die reactie.",
+      "Of je een melding nu in de bel, op je telefoon of in je mail opent: je komt op dezelfde plek. Een vraag of je kunt komen, of een verplaatste datum, opent meteen Kom je? op die dag."
+    ]
+  },
+  {
     "id": "2026-12-24-afspraak-schrijft",
     "date": "2026-12-24",
     "title": "Het optreden zelf: set, tijden en wie komt",

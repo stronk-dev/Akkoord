@@ -1,3 +1,4 @@
+import { COVERING, PHONE } from './widths.ts';
 import { t as uiText, uiAttribute, uiTable, type Speech } from './i18n.ts';
 // Shared app plumbing: DOM helpers, API, storage, settings, toasts, inspector.
 
@@ -7,7 +8,7 @@ import { instrumentFor, sheetParts, profileInstruments, ownInstrument, type Part
 import { icon } from './icons.ts';
 import { t as translate } from './i18n.ts';
 import { effective, type Doc } from './prefsync.ts';
-import { slot as bar3Slot, note as bar3Note, type Days as Bar3Days } from './bar3pure.ts';
+import { slot as bar3Slot, suggest as bar3Suggest, note as bar3Note, type Days as Bar3Days } from './bar3pure.ts';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -245,7 +246,7 @@ export interface Settings {
   bar3: '' | 'scene' | 'oefenen'; // the phone bar's third slot (lid, invaller): '' = Automatisch (bar3(), E51), the other one sits under Meer
   bar3Days: Bar3Days; // the days of the last four weeks Scene and Oefenen were opened, for Automatisch (bar3pure.ts)
   talkThingSeen: boolean; // E70/S43: the band channel's "Begin daar" line was shown once to this person
-  bar3Shown: '' | 'scene' | 'oefenen'; // the slot the bar showed last, so a move by Automatisch is said once
+  bar3Shown: '' | 'scene' | 'oefenen'; // the slot the bar shows under Automatisch (S97 V1: it never moves by itself; Meer's suggestion or the person moves it)
   planFilter: Record<string, { min: number; roles: string[]; parts: ('middag' | 'avond')[] }>; // the planner's Filter (G24), per band id: a way of looking, only this person's
   start: StartPrefs; // Vandaag's own choices (UX §4af Personalisation): widgets switched off and pinned; the composer reads the same key (startwidgets.go)
 }
@@ -436,9 +437,12 @@ export const onBandMoved = (f: typeof movedHook) => { movedHook = f };
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 /** My tier in this tab's band ('lid' when signed out: nothing to hide then). */
 export const tier = (): Tier => app.me?.tier ?? 'lid';
-/** The phone bar's third slot for a lid or invaller (E51): the account's choice, else Automatisch: Oefenen, or the Scene for
- *  someone who opened it on most days of the last four weeks (bar3pure.ts). Today's opens never move it. */
-export const bar3 = (): 'scene' | 'oefenen' => bar3Slot(settings.bar3, settings.bar3Days, new Date());
+/** The phone bar's third slot for a lid or invaller (E51): the account's choice, else Automatisch: what the bar showed,
+ *  Oefenen at first. It never moves by itself (S97 V1); Meer suggests the Scene to someone who opens it on most days
+ *  (bar3Suggestion, bar3pure.ts). */
+export const bar3 = (): 'scene' | 'oefenen' => bar3Slot(settings.bar3, settings.bar3Shown);
+/** Automatisch's suggestion for Meer (null: none). */
+export const bar3Suggestion = (): 'scene' | 'oefenen' | null => bar3Suggest(settings.bar3, bar3(), settings.bar3Days, new Date());
 /** A lid or invaller opened the Scene or Oefenen (main.ts route): the day counts for Automatisch, saved at most once a day each. */
 export function noteBar3(kind: 'scene' | 'oefenen') {
   if (!app.me || !['lid', 'invaller'].includes(tier())) return;
@@ -731,7 +735,7 @@ export function overlay(o: OverlayOptions) {
   // Reserve only the space needed above that panel, inside the song scroller.
   const section = kind === 'panel' && opener?.closest<HTMLElement>('#pages [data-seq],#stage [data-seq]');
   if (section) requestAnimationFrame(() => {
-    if (signal.aborted || !section.isConnected || !matchMedia('(max-width:700px)').matches) return;
+    if (signal.aborted || !section.isConnected || !matchMedia(PHONE).matches) return;
     const scroller = section.closest<HTMLElement>('#pages,#stage')!;
     const top = scroller.getBoundingClientRect().top + 8;
     if (section.getBoundingClientRect().bottom > root.getBoundingClientRect().top) {
@@ -748,7 +752,7 @@ export function overlay(o: OverlayOptions) {
 
 // ---------- inspector: the one contextual panel ----------
 let inspReturn: HTMLElement | null = null;
-const covering = matchMedia('(max-width:1279px)');
+const covering = matchMedia(COVERING);
 let inspOverlay: ReturnType<typeof overlay> | undefined;
 export const dismissInspector = () => { void inspOverlay?.dismiss() };
 function inspectorMode() {
@@ -924,7 +928,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
     if (focusBack) back?.focus({ preventScroll: true });
   };
   const onBlur = () => close();
-  const sheet = !opts.dialog && matchMedia('(max-width:700px)').matches;
+  const sheet = !opts.dialog && matchMedia(PHONE).matches;
   // The trigger, or the row a context menu was opened on.
   const origin = anchor ?? opts.origin ?? null;
   const openedAt = origin?.getBoundingClientRect();

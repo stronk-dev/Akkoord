@@ -9,7 +9,7 @@
 // private notes while the person plays in that band again. Nothing is told
 // to the band. Reached from Ik → Overzicht and from the Afscheid page; no
 // tab of its own (like Mijn opnames).
-import { api, arm, esc, toast } from './core.ts';
+import { api, app, arm, esc, toast } from './core.ts';
 import { t, tn } from './i18n.ts';
 import { icon } from './icons.ts';
 
@@ -56,7 +56,7 @@ export async function showKeptNotes(root: HTMLElement) {
       ${k.back ? `<button type="button" class="sm pri" data-kn-back>${icon('undo')} ${esc(t('keptNotes.back'))}</button>` : ''}
       <button type="button" class="sm" data-kn-text>${icon('download')} ${esc(t('keptNotes.text'))}</button>
       <button type="button" class="sm danger" data-kn-all>${esc(t('keptNotes.dropAll', { band: k.band }))}</button>
-    </div></section>`).join('') : `<p class="small" id="knEmpty">${esc(t('keptNotes.empty'))}</p>`);
+    </div></section>`).join('') : `<p class="small" id="knEmpty">${esc(t('keptNotes.empty'))}</p>${app.me && app.me.tier !== 'geen' ? `<p><a class="btn sm" href="/liedjes" id="knSongs">${icon('note')} ${esc(t('keptNotes.toSongs'))}</a></p>` : ''}`);
 
   const again = () => void showKeptNotes(root);
   const failed = (status: number) => { toast(status === 409 ? t('keptNotes.changed') : t('keptNotes.failed'), 4000, 'shake'); again() };

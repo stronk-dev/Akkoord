@@ -340,6 +340,9 @@ func (s *server) bandlessMe(r *http.Request, m store.Member) map[string]any {
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true
 	}
+	if s.st.IsMediator(r.Context(), m.Account) {
+		out["mediator"] = true // Bemiddeling in the avatar menu, also in no band (W27)
+	}
 	if !s.st.ShowWhere(r.Context(), m.Account) {
 		out["hide_where"] = true
 	}

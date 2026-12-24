@@ -157,21 +157,15 @@ func (s *server) watchOps() {
 }
 
 // opsAlert words an operator notice (the bell, push and e-mail say the
-// same) and gives the place in Beheer that answers it.
-func (l noticeLanguage) opsAlert(what, label string, n int) (body, path string) {
+// same; where it lands is store.OpsPath, the one notice path table).
+func (l noticeLanguage) opsAlert(what, label string, n int) string {
 	switch what {
 	case "spotify":
-		return l.line("spotify"), "/beheer?tab=inrichten&view=spotify&focus=admSpotify"
-	case "musicians", "requests":
-		return l.pending(what, n), "/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs"
-	case "reports", "problems", "plans", "held", "jobs":
-		return l.pending(what, n), opsItemPath(what, label, n)
-	case "backup_none":
-		return l.line("backup_none"), "/beheer?tab=bewaken&focus=admBackup"
-	case "backup_stale":
-		return l.line("backup_stale"), "/beheer?tab=bewaken&focus=admBackup"
-	case "backup_sheet":
-		return l.line("backup_sheet"), "/beheer?tab=bewaken&focus=admBackup&row=recovery"
+		return l.line("spotify")
+	case "musicians", "requests", "reports", "problems", "plans", "held", "jobs":
+		return l.pending(what, n)
+	case "backup_none", "backup_stale", "backup_sheet":
+		return l.line(what)
 	case "disk":
 		d := l.line("storage")
 		switch label {
@@ -180,41 +174,15 @@ func (l noticeLanguage) opsAlert(what, label string, n int) (body, path string) 
 		case "recordings":
 			d = l.line("diskRecs")
 		}
-		return l.line("disk", d), "/beheer?tab=bewaken&focus=admDisk-" + label
+		return l.line("disk", d)
 	case "machine":
 		name := label
 		if name == "" {
 			name = l.line("machine")
 		}
-		return l.line("offline", clip(name, 40)), "/beheer?tab=machines&focus=admMachSummary"
+		return l.line("offline", clip(name, 40))
 	case "version":
-		return l.line("version", clip(label, 20)), "/beheer?tab=bewaken&focus=admVersionCheck"
+		return l.line("version", clip(label, 20))
 	}
-	return "", ""
-}
-
-// opsItemPath: the place in Beheer that answers a queue's notice. With one
-// item waiting and its id in label, the item itself (Beheer marks it and
-// scrolls to it); otherwise the open list. destinations.ts opsPath mirrors
-// this for the bell.
-func opsItemPath(what, label string, n int) string {
-	var p string
-	switch what {
-	case "reports":
-		p = "/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports"
-	case "problems":
-		p = "/beheer?tab=bewaken&view=problemen&category=open&focus=admProbs"
-	case "plans":
-		p = "/beheer?tab=plannen&focus=admPlanReqs"
-	case "held":
-		return "/beheer?tab=toelaten&view=uitnodigingen&focus=admHeld"
-	case "jobs":
-		return "/beheer?tab=bewaken&view=taken&jobs=failed&focus=admRuns"
-	default:
-		return "/beheer"
-	}
-	if id, err := strconv.ParseInt(label, 10, 64); err == nil && id > 0 && n <= 1 {
-		p += "&item=" + label
-	}
-	return p
+	return ""
 }

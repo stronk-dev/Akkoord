@@ -10,7 +10,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, onBandMoved, menu, onCtx, bar3, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, onBandMoved, menu, onCtx, bar3, bar3Suggestion, settings, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin, unknownAddress, loginReturn } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -621,10 +621,13 @@ function start() {
     const group = (nav: string) => nav === 'opnames' ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
     links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!));
     // The bar's third slot (SC16): the one of Scene and Oefenen that sits here can take the other's place in one tap.
-    const now = bar3(), other = now === 'scene' ? 'oefenen' : 'scene';
+    // Automatisch never moves it (S97 V1): when the person mostly opens the other one, this row asks instead, and a
+    // tap keeps Automatisch with the new slot (bar3Shown); any other swap is the person's own choice (bar3).
+    // A suggestion is never news: Meer gets no dot for it.
+    const now = bar3(), other = now === 'scene' ? 'oefenen' : 'scene', auto = !settings.bar3, asks = auto && bar3Suggestion() === other;
     const swap: CtxItem[] = ['lid', 'invaller'].includes(document.body.dataset.tier ?? '') && links.some(a => a.dataset.nav === other)
-      ? ['-', { label: t('rail.toBar', { name: t('rail.' + other) }), hint: t('rail.toBarHint', { name: t('rail.' + now) }), icon: 'move',
-        run: () => { setSetting('bar3', other); toast(t('rail.toBarDone', { name: t('rail.' + other), other: t('rail.' + now) }), 4000, 'nod') } }]
+      ? ['-', { label: t(asks ? 'rail.suggestBar' : 'rail.toBar', { name: t('rail.' + other) }), hint: asks ? t('rail.suggestBarHint', { name: t('rail.' + other), other: t('rail.' + now) }) : t('rail.toBarHint', { name: t('rail.' + now) }), icon: 'move',
+        run: () => { setSetting(asks ? 'bar3Shown' : 'bar3', other); toast(t('rail.toBarDone', { name: t('rail.' + other), other: t('rail.' + now) }), 4000, 'nod') } }]
       : [];
     menu(b, [...links.flatMap((a, i): CtxItem[] => {
       const g = group(a.dataset.nav!), prev = i ? group(links[i-1].dataset.nav!) : -1;

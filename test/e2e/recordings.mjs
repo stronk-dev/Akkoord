@@ -351,6 +351,9 @@ try {
   // S81: the bell opens the take at that comment, marked; a reply or mention link to the take's
   // conversation (/overleg/{conv}#m…, forwarded to the take) lands on it the same way.
   const cn = await A.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='comment'&&n.recording===${take.id})`);
+  // W24 (A1 2C): a take comment reaches push and mail too, under Berichten, at the bell's own path; never its words.
+  check(cn?.path === `/opnames/${take.id}?t=1#m${cn?.message}` && cn?.alert?.kind === 'talk' && /^\/b\/[a-z0-9-]+\/opnames\//.test(cn.alert.path) && cn.alert.path.endsWith(cn.path) && !/Mooie overgang/.test(cn.alert.title + cn.alert.body),
+    'W24: the comment notice has one path for the bell, push and mail, and push/mail say who, not what', [cn?.path, cn?.alert]);
   await A.go('/liedjes');
   await A.click('#noticeBtn');
   await A.until(`return !!document.querySelector('#inspB [data-n="${cn.id}"]')`);
