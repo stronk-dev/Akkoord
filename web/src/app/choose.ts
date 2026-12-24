@@ -3,8 +3,9 @@ import { overlay, esc, modal } from './core.ts';
 import { icon } from './icons.ts';
 
 export interface Choice { id: number; name: string; detail?: string }
-/** Search the complete list. Native dialog provides focus containment, Escape and focus return. */
-export function choose(title: string, rows: Choice[], create?: string): Promise<Choice | null> {
+/** Search the complete list. Native dialog provides focus containment, Escape and focus return.
+ *  create: a button that asks a name for a new item (picked with id 0); createName fills that name when the search is empty. */
+export function choose(title: string, rows: Choice[], create?: string, createName = ''): Promise<Choice | null> {
   const d = document.createElement('dialog');
   d.className = 'dlg choose';
   d.setAttribute('aria-label', title);
@@ -32,7 +33,7 @@ export function choose(title: string, rows: Choice[], create?: string): Promise<
     input.oninput = draw;
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) list.querySelector('button')?.click() };
     d.querySelector('[data-new]')?.addEventListener('click', async () => {
-      const name = await modal({ title: create!, field: { label: uiText('set.name'), value: input.value.trim() }, ok: uiText('uiLiedjes.makenEnToevoegen') });
+      const name = await modal({ title: create!, field: { label: uiText('set.name'), value: input.value.trim() || createName }, ok: uiText('uiLiedjes.makenEnToevoegen') });
       if (typeof name === 'string' && name.trim()) { picked = { id: 0, name: name.trim() }; d.close() }
     });
     draw(); overlay({ kind: 'panel', root: d, head: d.querySelector('header')! });

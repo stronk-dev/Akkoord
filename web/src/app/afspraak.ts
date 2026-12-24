@@ -11,9 +11,12 @@ import { announceButton, gigSheet } from './gigannounce.ts';
 // mountKom: the same parts and the same answer call), the setlist, the
 // Draaiboek inline, the rehearsal agenda and Wat we nodig hebben (until now
 // only under Opnames), the takes of the evening, Afronden and the thread.
-// Management (status, Herinner, Bewerken) stays in the Planner's day sheet.
+// The page writes what it shows (W22, A1 2A): the set is chosen or made in
+// its block, the Draaiboek's times are filled in there, and Kom je? carries
+// Herinner and Invullen voor a bandmate. Status and moving the date stay in
+// the Planner's day sheet (In de Agenda).
 
-import { $, esc, api, app, owner, full, may, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, owner, full, may, nav, toast, type CtxItem } from './core.ts';
 import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
 import { appointment, sessionHref, mountChecklist, mountWrapUp, type Appointment } from './sessionpage.ts';
@@ -22,7 +25,8 @@ import { directAgreement, organiserSet } from './booking.ts';
 import { CARD_CSS } from './afspraken.ts';
 import { mountBill, mountBillStart, billLabel, BILL_CSS } from './doublebill.ts';
 import { bandCard } from './boekbaar.ts';
-import { mountDraaiboek, type Details } from './draaiboek.ts';
+import { mountDraaiboek, editDetails, type Details } from './draaiboek.ts';
+import { choose } from './choose.ts';
 import { showRehearsal, rehearsalPanel } from './repetitie.ts';
 import { rehearsalRooms } from './potrooms.ts';
 import { needsSlot, showNeeds } from './needs.ts';
@@ -49,7 +53,7 @@ import { learnFromGig, learnFromGigShown, LEARN_GIG_CSS } from './learngig.ts';
 import { shareDate } from './groepslink.ts';
 import { mergedLines, LOS_CSS } from './afspraaklos.ts';
 
-type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string;
+type Ev = Appointment & { rev?: number; mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string;
   bill?: { id: number; role: string; with: string; state: string; other?: string; first?: boolean } };
 const today = () => isoLocal(new Date());
 
@@ -161,7 +165,8 @@ function head() {
   h?.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(e.id));
   const wrap = v.querySelector<HTMLElement>('.afwrap');
   if (wrap) objectHead(wrap, {
-    back: eventPath(e.day, e.id), backLabel: tr('firstday.planner'), title: label(e),
+    // Back returns where you came from (objectHead); opened cold (a notice, a group link), the list the date lives in.
+    back: e.day < today() ? '/agenda/geweest' : '/agenda', backLabel: tr('firstday.planner'), title: label(e),
     sub: [time, e.place, state].filter(Boolean).join(' · '),
     // Delen sits beside ⋯ unless the gig's Laten weten has that place; then it heads the sheet (2 taps).
     tool: announce ? { icon: e.day < today() ? 'users' : 'megaphone', label: e.day < today() ? tr('firstday.went') : tr('firstday.notify'),
@@ -244,7 +249,7 @@ function draw() {
     if (b === 'podium') void drawPodium(el, e);
     if (b === 'crew') void drawCrew(el, e);
     if (b === 'geld') void drawGeld(el, e);
-    if (b === 'draaiboek') sheet = mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' });
+    if (b === 'draaiboek') sheet = mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' }, writable(e) ? () => fillTimes(e) : undefined);
     if (b === 'set') void drawSet(el, e);
     if (b === 'agenda') {
       el.innerHTML = `<h3>${icon('list')} ${agendaTitle(phase)}</h3>`;
@@ -441,10 +446,48 @@ async function drawCrew(el: HTMLElement, e: Ev) {
     ${ask ? `<div class="row">${ask}</div>` : ''}`;
 }
 
+/** Whoever may change the date writes on its page (W22): a lid of a band that is not read-only, while it goes ahead
+ *  (the server's MayManageEvent also lets an invaller who planned it; the planner keeps that case). */
+const writable = (e: Ev) => may('beheer') && !bandReadonly() && e.state !== 'geschrapt' && e.rev !== undefined;
+const pickSetButton = (e: Ev) => writable(e) ? `<button type="button" class="sm${e.setlist ? '' : ' pri'}" data-a="pickset" aria-haspopup="dialog">${icon('list')} ${tr(e.setlist ? 'firstday.otherSet' : 'firstday.pickSet')}</button>` : '';
+
+/** Save the appointment as it stands with another set (the planner form's setlist field). */
+async function linkSet(e: Ev, setlist: number) {
+  const r = await api<Ev>('PUT', `/api/planner/events/${e.id}`, { day: e.day, part: e.part, kind: e.kind, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '', setlist, rev: e.rev }, true);
+  if (r.status === 409) { toast(tr('firstday.lost'), 6000, 'shake'); void reload(); return false }
+  if (!r.ok) { toast(tr('setlist.linkGigFail'), 5000, 'shake'); return false }
+  return true;
+}
+
+/** Setlijst kiezen of maken (W22, L6): the band's sets, newest first; Nieuwe setlijst makes one named after the
+ *  date, links it and opens it to add the songs (its back returns here). Picking stays on the page. */
+async function pickSet(e: Ev) {
+  const r = await api<{ id: number; name: string; date?: string; updated?: number }[]>('GET', '/api/setlists', undefined, true);
+  if (!r.ok) { toast(tr('setlist.linkGigFail'), 5000, 'shake'); return }
+  const rows = r.j.filter(x => x.id !== e.setlist).map(x => ({ id: x.id, name: x.name || tr('firstday.untitled'), detail: x.date || undefined }));
+  const name = [e.place, fmtDay(e.day, { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ');
+  const pick = await choose(tr('firstday.pickSetTitle'), rows, tr('firstday.newSet'), name);
+  if (!pick || ev?.id !== e.id) return;
+  if (!pick.id) {
+    const made = await api<{ id: number }>('POST', '/api/setlists', { name: pick.name, items: [] });
+    if (!made.ok) { toast(tr('setlist.createFail'), 5000, 'shake'); return }
+    if (await linkSet(e, made.j.id)) nav(`/setlijsten/${made.j.id}?event=${e.id}`);
+    return;
+  }
+  if (!await linkSet(e, pick.id)) return;
+  toast(tr('setlist.linkGigDone', { what: pick.name }), 4000, 'nod');
+  void reload();
+}
+
+/** Tijden invullen (W22, L7): the planner form's draaiboek fields over the page. */
+function fillTimes(e: Ev) {
+  editDetails({ ...e, rev: e.rev!, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' }, label(e), () => void reload());
+}
+
 async function drawSet(el: HTMLElement, e: Ev) {
-  const lid = may('beheer');
   if (!e.setlist) {
-    el.innerHTML = `<h3>${icon('list')} ${tr('agenda.setlist')}</h3><p class="small">${tr('firstday.noSet')}${lid ? ` ${tr('firstday.setVia')} <a href="${eventPath(e.day, e.id)}">${tr('firstday.inPlanner')}</a> → ${tr('firstday.edit')}.` : ''}</p>`;
+    const pick = pickSetButton(e);
+    el.innerHTML = `<h3>${icon('list')} ${tr('agenda.setlist')}</h3><p class="small">${tr('firstday.noSet')}</p>${pick ? `<div class="row">${pick}</div>` : ''}`;
     return;
   }
   const who = owner();
@@ -460,7 +503,7 @@ async function drawSet(el: HTMLElement, e: Ev) {
       const label = [titles.get(song) || tr('firstday.song'), version].filter(Boolean).join(' · ');
       return `<li><a href="${esc(setSongPath(song, i.version, e.setlist, e.id))}">${esc(label)}</a></li>`;
     }).join('')}</ol>${items.length > 30 ? `<p class="small afmore">${esc(tr('learn.gigMore', { n: items.length - 30 }))}</p>` : ''}` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}
-    <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} ${tr('firstday.openSet')}</a><a class="btn sm" href="${esc(setPracticePath(e.setlist, e.id))}">${icon('flag')} ${tr('rail.oefenen')}</a></div>
+    <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} ${tr('firstday.openSet')}</a><a class="btn sm" href="${esc(setPracticePath(e.setlist, e.id))}">${icon('flag')} ${tr('rail.oefenen')}</a>${pickSetButton(e)}</div>
     ${e.kind === 'optreden' ? '<div class="afroles"></div>' : ''}
     ${learnFromGigShown(e) ? '<div id="afLearn" class="aflearnbox" hidden></div>' : ''}`;
   const roles = el.querySelector<HTMLElement>('.afroles');
@@ -503,6 +546,7 @@ function share() {
 function onClick(ev0: MouseEvent) {
   const t = ev0.target as HTMLElement;
   if (t.closest('[data-a=delen]')) { void share(); return }
+  if (t.closest('[data-a=pickset]') && ev) { void pickSet(ev); return }
   const tab = t.closest<HTMLElement>('[data-fase]');
   if (tab && ev) {
     phase = tab.dataset.fase as Phase;

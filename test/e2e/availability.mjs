@@ -479,10 +479,11 @@ try {
     check(viaL === 'via Lars', 'E12 phone: Sanne now under Kan, marked via Lars', viaL);
     if (SHOTS) await L.shot(`${SHOTS}/e12-lars-390.png`);
     check(!(await ask()), 'E12: the date no longer asks Sanne (reminders and her badge stop)');
-    // The date's page reads the same answers (I09: the day sheet is where Kom je? is answered).
+    // The date's page reads the same answers and, since W22 (A1 2A: the gig page writes what it shows), offers
+    // the same fill-in on Sanne's name: the day sheet's own menu and call, not a second implementation.
     await L.go(`/b/${W}/afspraak/${ev.id}`);
-    const page = await L.until(`const k=document.querySelector('#vAfspraak [data-b=kom] .plwho');return k&&{via:k.textContent.includes('via Lars'),target:!!k.querySelector('[data-for]')}`);
-    check(page && page.via && !page.target, 'E12: the date\'s page shows "via Lars" and offers no second place to fill in', page);
+    const page = await L.until(`const k=document.querySelector('#vAfspraak [data-b=kom] .plwho');return k&&{via:k.textContent.includes('via Lars'),target:!!k.querySelector('[data-for="${sanne}"]')}`);
+    check(page && page.via && page.target, 'E12: the date\'s page shows "via Lars" and Sanne\'s name opens the same fill-in (W22)', page);
     // Sanne opens the day: Kom je? shows Kan, who filled it in, and Klopt.
     await front(S);
     await S.size(390, 844);

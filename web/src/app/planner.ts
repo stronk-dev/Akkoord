@@ -10,6 +10,7 @@ import { openCrew } from './crew.ts';
 import { showGone, isGone } from './gone.ts';
 import { roleIcon } from './roleicon.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
+import { begunAt, mayRemind } from './kompure.ts';
 import { discuss, refreshTalk } from './overleg.ts';
 import { agendaAnswerPath, eventPath, nextAgendaAsk, type AgendaAsk } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
@@ -138,10 +139,9 @@ const me = () => app.me?.id ?? 0;
 const myRoles = () => plan.members.find(m => m.id === me())?.roles ?? [];
 const nowMs = () => Date.now() + skew;
 const today = () => isoLocal(new Date());
-/** A date of today that has begun, from its start or its day part's (store.EventStart): Herinner is no
- *  longer offered, the server refuses it too (S63). The day sheet's Kom je? still takes an answer. */
-const begun = (e: { day: string; part: string; start?: string }) => e.day === today() &&
-  new Date(nowMs()).toTimeString().slice(0, 5) >= (e.start || (e.part === 'middag' ? '14:00' : '20:00'));
+const clock = () => new Date(nowMs()).toTimeString().slice(0, 5);
+/** A date of today that has begun (kompure.ts): Herinner is no longer offered; Kom je? still takes an answer. */
+const begun = (e: { day: string; part: string; start?: string }) => begunAt(e, today(), clock());
 const confirmedAt = (id: number, day: string, part: Part) => confirmed.get(key(id, day, part));
 const stale = (id: number, day: string, part: Part) => {
   const c = confirmedAt(id, day, part);
@@ -868,7 +868,7 @@ const faceWords = (): Record<FaceAnswer, string> => ({ kan: tr('firstday.can'), 
 /** May I nudge who has not answered this part (the day sheet's Herinner)? */
 function remindable(day: string, part: Part) {
   const e = liveEvent(day, part);
-  return !!e && mayManage(e) && day >= today() && !begun(e) && eventsOf(day, part).find(x => x.state !== 'geschrapt')?.id === e.id;
+  return !!e && mayRemind(e, { manage: mayManage(e), today: today(), clock: clock(), firstLive: eventsOf(day, part).find(x => x.state !== 'geschrapt')?.id });
 }
 function faceHtml(day: string, part: Part, m: PMember, a: FaceAnswer) {
   const k = key(m.id, day, part), via = vias.get(k), mine = m.id === me();
@@ -1017,7 +1017,8 @@ async function answerFor(day: string, part: Part, m: PMember, a: Answer | undefi
   else if (!undoing) undoToast(`${fmtDay(day, { weekday: 'short', day: 'numeric', month: 'short' })} · ${partName(part).toLowerCase()}: ${a ? tr('avfor.saved', { name: m.name, answer: answerLabels()[a].toLowerCase() }) : tr('avfor.cleared', { name: m.name })}`, () => answerFor(day, part, m, back, true));
   await load(); drawAll(); refreshBadge();
   if (komHost?.isConnected) drawKom();
-  document.querySelector<HTMLElement>(`#inspB .plpart[data-part="${part}"] [data-for="${m.id}"]`)?.focus({ preventScroll: true });
+  const onPage = komHost?.isConnected && komHost.closest('.view.active') ? komHost : null;
+  (onPage ?? document).querySelector<HTMLElement>(onPage ? `[data-for="${m.id}"]` : `#inspB .plpart[data-part="${part}"] [data-for="${m.id}"]`)?.focus({ preventScroll: true });
 }
 /** My own answer was filled in by a bandmate: say who, and Klopt makes it mine. */
 function viaMine(day: string, part: Part, cls: string) {
@@ -1304,8 +1305,9 @@ function komHtml(e: Ev, ask: boolean) {
  *  who is open, the nudge is the next step, not a sheet away. The same rule as
  *  the card's own Herinner (partHtml's question); from 701 px it stays on the card. */
 function komRemind(e: Ev) {
-  if (!mayManage(e) || e.state === 'geschrapt' || e.day < today() || begun(e) || deleting || editing) return false;
-  return cov(e.day, e.part).by.geen.some(m => m.id !== me()) && eventsOf(e.day, e.part).find(x => x.state !== 'geschrapt')?.id === e.id;
+  if (deleting || editing) return false;
+  return mayRemind(e, { manage: mayManage(e), today: today(), clock: clock(), firstLive: eventsOf(e.day, e.part).find(x => x.state !== 'geschrapt')?.id,
+    othersOpen: cov(e.day, e.part).by.geen.filter(m => m.id !== me()).length });
 }
 // Only links from the personal agenda opt into crossing bands. The band
 // badge and ordinary day sheet keep using the band's own open days.
@@ -1889,8 +1891,9 @@ function bindLive() {
 // ---------- the afspraak page (K47, UX §4ar): this day sheet's Kom je? for one appointment ----------
 // The page reuses the day sheet's own parts (komHtml, slotStrip, whoHtml, the
 // Invaller zoeken slot) and its calls (setAnswer, moveEvent), so the answer
-// has one implementation and one place. Management (status, Herinner,
-// Bewerken) stays in the Planner's day sheet; the page links there.
+// has one implementation and one place. The page writes what it shows (W22):
+// Herinner and Invullen voor a bandmate (via) sit here too; status and
+// moving the date stay in the Planner's day sheet, which the page links to.
 let komHost: HTMLElement | null = null, komId = 0, komLoaded = false;
 /** Mount Kom je?, the role slots and who comes for appointment id in host. */
 export async function mountKom(host: HTMLElement, id: number, day: string) {
@@ -1913,10 +1916,12 @@ function drawKom() {
   if (!e) { host.hidden = komLoaded; host.innerHTML = komLoaded ? '' : `<p class="small">${tr('common.loading')}</p>`; return }
   host.hidden = false;
   const c = cov(e.day, e.part), live = e.state !== 'geschrapt';
+  // Herinner beside who has not answered, and a face opens Wat zei Noor? (W22, as on the day sheet).
   host.innerHTML = `${live ? komLine(e) : ''}
+    ${live && komRemind(e) ? waitLine(c.by.geen, e, true) : ''}
     ${learnLine(e)}
     ${live ? slotStrip(e.day, e.part, e) : ''}
-    <h4 class="plwhoh">${tr('firstday.whoCan')}</h4>${whoHtml(e.day, e.part)}
+    <h4 class="plwhoh">${tr('firstday.whoCan')}</h4>${whoHtml(e.day, e.part, true)}
     ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}`;
   fillInval(host);
   void markBriefs(host, e.id);
@@ -1946,6 +1951,10 @@ function komClick(ev: MouseEvent) {
   const t = ev.target as HTMLElement, e = plan.events.find(x => x.id === komId);
   if (!e || t.closest('[data-inval]')) return;
   if (t.closest('[data-a=openday]')) { void openKomSheet(e.id, e.day); return }
+  const reminder = t.closest<HTMLElement>('[data-remind]');
+  if (reminder) { void sendReminder(reminder, { event: e.id, day: e.day, part: e.part }); return }
+  const forB = t.closest<HTMLElement>('[data-for]');
+  if (forB) { answerForMenu(forB, e.day, e.part, +forB.dataset.for!); return }
   const viaOk = t.closest<HTMLElement>('[data-viaok]');
   if (viaOk) { void setAnswer(e.day, e.part, viaOk.dataset.ansOf as Answer).then(drawKom); return }
   const ans = t.closest<HTMLElement>('.plkom [data-ans]');
