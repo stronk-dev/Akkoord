@@ -30,10 +30,10 @@ export function offerTrial(button: HTMLElement, who: string, conv?: number, date
     <ul class="small trialdate">
       <li>${icon('people')} ${uiText('uiLanding.staatMeteenOp')} ${esc(date.role)} ${uiText('uiLanding.inDeBezettingVan')} ${date.kind === 'repetitie' ? uiText('uiLanding.dieRepetitie') : uiText('uiLanding.datOptreden')}${uiText('uiLanding.andereDatumsBlijvenZoalsZe')}</li>
       <li>${icon('list')} ${uiText('uiLanding.krijgtEenLeerlijstMetDe')}</li>
-      <li>${icon('calendar')} Toegang tot en met ${esc(longDay(dayAfter(date.day)))}${uiText('uiLanding.daarnaWordtHetAanhang')}</li>
+      <li>${icon('calendar')} ${esc(uiText('trialInvite.accessUntil', { day: longDay(dayAfter(date.day)) }))}</li>
     </ul>
     <p class="small">${uiText('uiLanding.totDanZietEenInvaller')}</p>`
-    : `<p>${uiText('uiLanding.vraag')} ${esc(who || 'de muzikant')} ${uiText('uiIk.als')} <b>invaller</b> ${uiText('uiLanding.bij')} ${esc(band)}.</p>
+    : `<p>${who ? uiText('trialInvite.askNamed', { name: esc(who), band: esc(band) }) : uiText('trialInvite.ask', { band: esc(band) })}</p>
     <p class="small">${uiText(who ? 'personal.trialSees' : 'uiLanding.naGoedkeuringZietEenInvaller')}</p>`}
     <p class="small" id="trialCare">${esc(who ? t('personal.trialCare', { name: who }) : t('gigsub.care'))}</p>
     <div role="status" id="trialResult" hidden></div>

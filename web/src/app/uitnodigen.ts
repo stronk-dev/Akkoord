@@ -87,7 +87,7 @@ export async function showInvites(el: HTMLElement) {
         : can ? `<form class="ivnew" id="ivNew"><label class="field" style="flex:1 1 220px"><span>${uiText('uiBand.notitieVoorJezelfOptioneel')}</span><input id="ivNote" maxlength="60" placeholder="${uiAttribute('uiBand.voorFemkeGitaar')}" autocomplete="off"></label>
           <button class="pri">${icon('plus')} ${uiText('uiBand.uitnodigingMaken')}</button></form>`
         : `<p class="small" data-iv="full">${uiText('uiBand.alleUitnodigingenZijnInGebruik')}</p>`}
-      <div id="ivOpen">${m.open.map(o => `<div class="ivrow" data-ref="${esc(o.ref)}"><span><b>${esc(o.note || uiText('uiBand.uitnodiging'))}</b><br><span class="small">${uiText('set.phraseOn')} ${day(o.created)} · geldig tot ${day(o.expires)}</span></span>
+      <div id="ivOpen">${m.open.map(o => `<div class="ivrow" data-ref="${esc(o.ref)}"><span><b>${esc(o.note || uiText('uiBand.uitnodiging'))}</b><br><span class="small">${uiText('set.phraseOn')} ${day(o.created)} · ${uiText('invitesView.validUntil', { date: day(o.expires) })}</span></span>
         <button class="sm" data-iv="revoke" data-ref="${esc(o.ref)}">${icon('x')} ${uiText('firstchannel.withdraw')}</button></div>`).join('')}</div></div>
     <div class="accountBox"><b>${uiText('uiBand.wieJijUitnodigde')}</b>
       ${m.invitees.length ? m.invitees.map(v => `<div class="ivrow"><span><b>${esc(v.name || uiText('firstcard.musician'))}</b></span><span class="small">${v.gone ? 'account verwijderd' : v.probation ? `${uiText('uiBand.nogInProeftijdTot')} ${day(v.probation)})` : `${uiText('uiBand.binnenSinds')} ${day(v.since)}`}</span></div>`).join('')

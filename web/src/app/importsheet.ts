@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { t as uiText, tn, uiAttribute } from './i18n.ts';
 // The import preview as chords over lyrics, with guessed chord placements
 // marked, so they are fixed (drag, Uitlijnen) before the song is saved. Reads
 // the draft text only; every fix goes through the draft textarea.
@@ -52,7 +52,7 @@ export function drawImportSheet(root: HTMLElement, host: AlignHost) {
   const q = new Map(all.map((p, i) => [p.row, doubt.has(p.row) ? marks[i] : []]));
   const nq = [...q.values()].reduce((a, m) => a + m.filter(Boolean).length, 0);
   const how = `${verb('click')} ${uiText('uiLiedjes.opEenRegelOmDe')}`;
-  root.innerHTML = `<div class="row"><b>${uiText('uiLiedjes.akkoordenOpDeTekst')}</b><span class="small">${n ? `${n} ${n === 1 ? 'regel is' : uiText('uiLiedjes.regelsZijn')} geschat (gestreept)${nq ? `${uiText('uiLiedjes.kijkVooralNaar')} ${nq === 1 ? uiText('uiLiedjes.hetAkkoord') : `de ${nq} akkoorden`} ${uiText('uiLiedjes.metEenVraagteken')}` : ''}. ${how}` : how}</span></div>` +
+  root.innerHTML = `<div class="row"><b>${uiText('uiLiedjes.akkoordenOpDeTekst')}</b><span class="small">${n ? `${tn('importSheet.estimated', n)}${nq ? tn('importSheet.lookAt', nq) : ''}. ${how}` : how}</span></div>` +
     secs.map(s => `<div class="imSec">${s.name ? `<span class="small">${esc(s.name)}</span>` : ''}${s.pairs.map(p => {
       let c = '', at = 0;
       const mq = q.get(p.row) ?? [];

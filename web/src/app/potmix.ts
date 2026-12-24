@@ -14,7 +14,7 @@ import { staffSvg } from './staff.ts';
 
 export interface MixBal { member: number; name: string; balance: number }
 export interface Channel { member: number; name: string; balance: number; side: 'pos' | 'neg' | 'zero'; frac: number; words: string }
-export interface Master { kas: number; income: number; frac: number; lit: number; segs: number; words: string }
+export interface Master { kas: number; income: number; frac: number; lit: number; segs: number; words: string; part: string }
 export interface Mix { channels: Channel[]; master: Master | null; words: string }
 
 /** Segments in the master's VU meter. */
@@ -40,10 +40,11 @@ export function mixLayout(balances: MixBal[], kas: number, income: number, limit
     const frac = income > 0 ? r3(Math.min(1, Math.max(0, kas / income))) : 0;
     const lit = kas > 0 && income > 0 ? Math.max(1, Math.round(frac * SEGS)) : 0;
     master = { kas, income, frac, lit, segs: SEGS,
-      words: income > 0 ? uiText('socialMsg.cashFlow', {cash: euro(kas), pct: Math.round(frac * 100), total: euro(income), year}) : uiText('socialMsg.cash', {cash: euro(kas)}) };
+      words: income > 0 ? uiText('socialMsg.cashFlow', {cash: euro(kas), pct: Math.round(frac * 100), total: euro(income), year}) : uiText('socialMsg.cash', {cash: euro(kas)}),
+      part: income > 0 ? uiText('potView.mixCashFlow', {cash: euro(kas), pct: Math.round(frac * 100), total: euro(income), year}) : uiText('potView.mixCash', {cash: euro(kas)}) };
   }
   const parts = channels.map(c => c.words);
-  if (master) parts.push(master.words.replace(/^De pot: /, 'de pot ').replace(', ', ' · '));
+  if (master) parts.push(master.part);
   const words = limited ? uiText('socialMsg.balance', {value: balanceText(channels[0]?.balance ?? 0)})
     : parts.length ? uiText('socialMsg.mix', {parts: parts.join('; ')}) : uiText('socialMsg.square');
   return { channels, master, words };

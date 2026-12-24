@@ -54,7 +54,7 @@ export function clampEdges(start: number, end: number, lo: number, hi: number): 
 export async function openKnip(take: KnipTake, host: KnipHost) {
   const g = await api<Recut & { uploader?: string; error?: string }>('GET', `/api/recordings/${take.id}/recut`, undefined, true);
   if (g.status === 403) {
-    const who = g.j?.uploader || 'wie hem opnam';
+    const who = g.j?.uploader || uiText('knip.whoRecorded');
     const ok = await modal({ title: uiText('context.trim'), icon: 'scissors', note: `<p>${uiText('uiOpnames.alleen')} <b>${esc(who)}</b> ${uiText('uiOpnames.kanDezeTakeOpnieuwKnippen')} ${esc(who)}${uiText('uiOpnames.sOpnameVanDeAvond')}</p><p class="small">${uiText('uiOpnames.laatHetWetenMetEen')}</p>`,
       field: { label: uiText('copy.reaction'), value: uiText('uiOpnames.deKnipKloptNietDeze') }, ok: uiText('uiOpnames.reactiePlaatsen') });
     if (typeof ok === 'string' && ok.trim()) {

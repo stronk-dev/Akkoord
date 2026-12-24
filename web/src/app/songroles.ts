@@ -391,7 +391,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       if(res.j?.current)r=res.j.current;
       if(active())draw(res.status===409?uiText('uiLiedjes.iemandHeeftDeBezettingAangepast'):kept?uiText('uiLiedjes.geenVerbindingJeKeuzeStaat'):uiText('uiLiedjes.bewarenMisluktHoudDezePagina'));
     }else if(active()){
-      const error=document.createElement('p');error.role='alert';error.textContent='Controleer de partij en de gekozen spelers.';body.prepend(error);body.scrollTop=0;
+      const error=document.createElement('p');error.role='alert';error.textContent=uiText('songRoles.checkPart');body.prepend(error);body.scrollTop=0;
     }
   }
   function edit(initial?:SongPart,key=initial?.key??''){
@@ -529,7 +529,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
   draw();
   const surface = overlay({ kind: 'panel', root: d, head: d.querySelector<HTMLElement>('.srHead')!, busy: () => busy });
   if(revisit&&canEdit&&!pending){
-    if(!result.ok)return draw('Maak verbinding om de huidige bezetting te controleren.');
+    if(!result.ok)return draw(uiText('songRoles.connectToCheck'));
     if(r.parts.some(part=>part.label.toLowerCase()===revisit.label.toLowerCase()))
       return draw(uiText('uiLiedjes.dezePartijStaatAlIn'));
     if(r.decision_id)return draw(uiText('uiLiedjes.erLooptAlEenNieuw'));

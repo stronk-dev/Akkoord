@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { t as uiText, tn, uiAttribute } from './i18n.ts';
 // Songs shared without lyrics: a member makes a public scat link from a song;
 // anyone with the link sees a read-only sheet whose text the server already
 // replaced by scat (DESIGN §6). Nothing here ever holds the real lyrics.
@@ -91,6 +91,6 @@ export async function shareScat(songId: number, button: HTMLButtonElement, out: 
   const copied = await copy(url);
   out.hidden = false;
   out.innerHTML = `<a class="small" id="scatLink" href="${esc(r.j.path)}" target="_blank" rel="noopener">${esc(url)}</a>
-    <span class="small">${days ? `${days} dagen geldig` : uiText('uiShell.geldigTotJeHemIntrekt')} · ${version ? uiText('uiShell.volgtDezeVersie') : 'volgt de bandversie'} · kenmerk ${esc(r.j.ref.slice(0, 4))} ${uiText('uiShell.intrekkenOnderBandLedenActieve')}</span>`;
+    <span class="small">${days ? tn('scat.validDays', days) : uiText('uiShell.geldigTotJeHemIntrekt')} · ${version ? uiText('uiShell.volgtDezeVersie') : uiText('scat.followsBand')} · ${esc(uiText('scat.ref', { ref: r.j.ref.slice(0, 4) }))} ${uiText('uiShell.intrekkenOnderBandLedenActieve')}</span>`;
   toast(copied ? uiText('uiShell.linkGekopieerdWieHemOpent') : uiText('uiShell.kopieerDeLinkHieronder'), 5000, 'nod');
 }

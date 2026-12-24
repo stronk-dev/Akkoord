@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { t as uiText, tn } from './i18n.ts';
 // Pure wording for "Wat we nodig hebben" (store/needs.go). The text for the
 // room has counts and kinds only: never names, phone numbers or addresses.
 
@@ -61,8 +61,8 @@ export function roomText(lines: NeedLine[], when: string, start: string, part: s
   ]);
   if (own.length) out.push(uiText('socialMsg.bring', {items:[...new Set(own)].join(', ')}));
   const more = lines.filter(l => (l.maybe ?? 0) > 0).map(l => amount({ ...l, without: [] }, l.maybe!));
-  if (maybe && more.length) out.push(`${uiText('agenda.maybe')} ${maybe === 1 ? uiText('uiAgenda.komtEr1Persoon') : 'komen er ' + maybe + ' personen'} ${uiText('uiAgenda.bijDanOok')} ${andList(more)}.`);
-  if (maybe && !more.length) out.push(`${uiText('agenda.maybe')} ${maybe === 1 ? uiText('uiAgenda.komtEr1Persoon') : 'komen er ' + maybe + ' personen'} bij.`);
+  if (maybe && more.length) out.push(tn('needsText.maybeMore', maybe, {items:andList(more)}));
+  if (maybe && !more.length) out.push(tn('needsText.maybeOnly', maybe));
   return out.join('\n');
 }
 

@@ -1,4 +1,4 @@
-import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Performance ratings. The recording editor's edit history and timed
 // comments are independent. Never persist this projection on the device.
 import { t as labelText } from './i18n.ts';
@@ -94,8 +94,8 @@ export function suggestions(song: number, night?: string) {
   if (!may('beheer')) return '';
   const ref = takes.find(t => t.song === song && t.reference);
   return takes.filter(t => t.song === song && t.suggest && (!night || t.night === night)).map(t => {
-    const reason = ref && t.good > ref.good ? 'scoort beter dan de referentie' : t.proposals >= 2 ? `${uiText('uiShell.isDoor')} ` + t.proposals + ` ${uiText('uiShell.ledenVoorgesteld')}` : 'scoort goed';
-    return `<div class="jsuggest">${icon('flag')}<span>${uiText('uiShell.deTakeVan')} ${detail(t)} ${reason}.</span><button class="sm" data-jswitch="${esc(t.key)}">${ref ? 'Wisselen?' : uiText('uiShell.maakReferentie')}</button></div>`;
+    const reason = ref && t.good > ref.good ? uiText('judge.betterThanReference') : t.proposals >= 2 ? tn('judge.proposedBy', t.proposals) : uiText('judge.scoresWell');
+    return `<div class="jsuggest">${icon('flag')}<span>${uiText('uiShell.deTakeVan')} ${detail(t)} ${reason}.</span><button class="sm" data-jswitch="${esc(t.key)}">${ref ? uiText('judge.switch') : uiText('uiShell.maakReferentie')}</button></div>`;
   }).join('');
 }
 async function setReference(key: string) {

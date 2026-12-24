@@ -162,7 +162,7 @@ function paint(tempoChosen = false) {
   get('Shift').textContent = p.offsetMs === 0 ? '0 ms' : Math.abs(p.offsetMs) + ' ms ' + (p.offsetMs < 0 ? 'eerder' : 'later');
   get('Play').textContent = s.src.audio.paused ? uiText('context.play') : uiText('learn.pause');
   get(uiText('firstday.status')).textContent = s.interrupted ? uiText('uiOpnames.nieuwFragmentTikOpnieuwMee') :
-    s.active ? `${s.src.audio.paused ? uiText('uiOpnames.klaar') : uiText('uiOpnames.klikAan')} · ${p.bpm} bpm${p.accent ? ' · accent op tel 1' : ''}` :
+    s.active ? `${s.src.audio.paused ? uiText('uiOpnames.klaar') : uiText('uiOpnames.klikAan')} · ${p.bpm} bpm${p.accent ? ` · ${uiText('audioClick.accentOne')}` : ''}` :
     s.src.bpm === p.bpm ? uiText('uiOpnames.starttempoUitHetLiedjeOf') :
     uiText('uiOpnames.klikUitTikOpEen');
   get<HTMLButtonElement>(uiText('uiOpnames.stop')).disabled = !s.active;
