@@ -873,7 +873,7 @@ verbs stand on the page: *Bronnen* with the number of takes, *Werklijst*
 (the song or a section on my own list), *Oefen grepen* (the trainer on this
 song, only for a member with a chord instrument or no instrument known yet;
 for the others it folds under ⋯ → Meer) and, for a lid, the leerlijst chip:
-*Leerlijst: Vera* when the song is on someone's leerlijst, *Op leerlijst…*
+*Leerlijst: Vera* when the song is on someone's leerlijst, *Op leerlijst van…*
 when it is on nobody's; one tap opens the assign dialog. A member studying a
 song (R2) and a lid with a new stand-in (R1) each reach their verb in one
 tap; nothing new is stored. Grepen opens from the song too: a chord on the
