@@ -1,33 +1,35 @@
 import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
-// The Opnames library (/opnames, docs/UX.md §4d). Opnames is per song only
-// (K27; band leader's decision of 20 Dec 2026): o.mode is always 'liedjes'
-// and the page is drawn by recsongs.ts, one search over three scopes (Per
-// liedje, Hele opnames, Jams en losse stukken; scope, page and search in the
-// URL). The past evenings are Agenda → Geweest.
-//
-//   top       title, the one search, Video's (a lid or invaller: the band's
-//             videos in place of the list, ?weergave=video), Toevoegen, and
-//             (next to an open recording) a button that hides the library
-//   extras    Verder werken (n) folded at the top and Archief (n) folded at
-//             the foot (S88), for a lid or invaller while the search is empty:
-//             my unfinished sources, and the archived nights I see with who
-//             archived them and Terughalen
-//   archive   by hand: any lid archives a night (Archiveren in the night
-//             page's header, nightHtml → sessActions); its takes leave the
-//             song's lists except favourites, kept ones and references (the
-//             server's rule). Nothing archives itself, nothing is deleted.
-//
+// The Opnames library (/opnames, docs/UX.md §4d), v2: one entry per session.
 // A session is a night, (day, part, planner event): the sources the member
 // sees and every take published from that night, by anyone, together
 // (store.NightKey; docs/SESSION_PHOTOS.md hangs photo albums on the same
-// key). The night page reuses this module's session pieces (nightHtml,
-// nightTakesHtml, sessActions, sessionClick, loadNight). The session
-// accordion, the cards, the Filters sheet and the flat table further down
-// belong to the former session mode: a stored choice is set back to per song
-// on load, so those branches no longer draw the library.
-// Keys on Liedjes: Enter in the search opens one song or the only matching
-// recording, ↓ moves to the song rows, ↓/↑ between them, Enter or Space opens.
+// key). The server pages by session (GET /api/recordings/library); this module
+// draws a page at a time as you scroll and keeps the filters, search,
+// grouping, sort and view the member chose.
+//
+//   top       title and count, the one search (Liedjes only: the past evenings are Agenda → Geweest)
+//             (K27: Opnames opens on Liedjes, recsongs.ts), Filters for the
+//             moments (a sheet on a phone), Toevoegen, and (next to an open
+//             recording) a button that hides the library
+//   rows      an accordion (the default): every session collapsed, one open
+//             at a time; its header carries the night's whole recording (its
+//             facts, Bekijken, Bewerken); open, its takes as compact lines
+//             under each publisher's line
+//   grid      session cards with a cover slot; a card opens the night page
+//             next to the library (/opnames/sessie/{night}, recordings.ts)
+//   archive   by hand: any lid archives a session (Archiveren) when the
+//             band no longer needs it; archived sessions sit in a collapsed
+//             "Archief (n)" section at the end, saying so in words, and
+//             Terughalen brings one back. Their takes leave the song's lists
+//             except favourites, kept ones and references (the server's rule)
+//   notice    whatever a filter hides is counted, with "Alles tonen"
+//
+// Per liedje is the same accordion by song; "niet" groups nothing (a table).
+// The open session is in the URL (?open=…), so back/forward and reload keep it.
+// Keys: ↑/↓ (j/k) move, → opens a session (again: into its takes), ← closes
+// it (from a take: back to its session), Enter or Space opens, Home/End,
+// PgUp/PgDn, / searches.
 
 import { releaseDialog, type Release, manageReleasePath } from './releases.ts';
 import { esc, api, may, owner, load, store, app, toast, onCtx, full, nav } from './core.ts';
@@ -45,7 +47,6 @@ import { avatar } from './avatar.ts';
 import { practiceLater } from './prepare.ts';
 import { songsTabHtml, observeSongLines, RECSONGS_CSS, draftsOf, draftsHtml, archiveHtml, type Overview, type OverviewScope, type OverviewRequest, type OvDraft, type OvArchived } from './recsongs.ts';
 import { afspraakPath } from './afspraakpure.ts';
-import { labelText, labelDeps, type Label } from './searchlabel.ts';
 import { parseNight } from './mediapure.ts';
 import { thumbSvg } from './thumbwave.ts';
 import { mountVideos } from './videos.ts';
@@ -68,7 +69,7 @@ export interface LibGroup {
   uploaded_by?: string; text?: string; title?: string; unread?: number; archived?: boolean; archived_by?: string; archived_at?: number;
   batches?: { id: number; uploaded_by: string; text?: string; processed?: boolean }[]; recordings?: LibRec[];
 }
-interface Page { rows: LibRow[]; total: number; count: number; next?: number; archived?: number; groups?: Record<string, LibGroup>; hits?: Record<string, { hit: Label; t?: number }> }
+interface Page { rows: LibRow[]; total: number; count: number; next?: number; archived?: number; groups?: Record<string, LibGroup>; hits?: Record<string, { hit: string; t?: number }> }
 /** One session: its description and its rows (takes in the order of the night, then the other recordings). */
 export interface Session { g: LibGroup; rows: LibRow[] }
 
@@ -761,7 +762,7 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   const wave = r.thumb?.length ? `<button type="button" class="rl-wave" data-sa="at" tabindex="-1" aria-label="${uiAttribute('uiOpnames.afspelenVanafDezePlek')}" data-tip="${uiAttribute('uiOpnames.tikWaarJeWiltBeginnen')}">${thumbSvg(r.thumb)}</button>` : '';
   return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}${wave ? ' has-wave' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
     <button class="sm rl-play" data-sa="one" aria-label="${uiAttribute('context.playFrom')}" tabindex="-1">${icon('play')}</button>
-    <span class="rl-tn">${face}${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(labelText(h.hit, labelDeps))}</span>` : ''}</span>
+    <span class="rl-tn">${face}${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
     <span class="rl-tp">${pills}</span>
     <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
     <span class="rl-tf">${flagsHtml(r)}${r.take && r.visibility==='band' && may('beheer')?`<button type="button" class="sm" data-sa="release" data-release-take="${r.id}" aria-label="${uiAttribute('publish.action')}" data-tip="${uiAttribute('publish.action')}">${icon('send')}</button>`:''}</span>
@@ -799,7 +800,7 @@ function rowHtml(r: LibRow, i: number, cur: number) {
   const h = hits[String(r.id)];
   const nrs = !r.take && r.chapters ? `<span class="small rl-nrs">${plural(r.chapters, 'nummer', 'nummers')}</span>` : '';
   return `<div class="rl-row rl-item${r.id === cur ? ' cur' : ''}" role="row" tabindex="-1" data-id="${r.id}" data-i="${i}" aria-selected="${r.id === cur}">
-    <span class="c-name"><span class="rnm">${nameHtml(rowName(r))}${host.badge(r)}</span>${nrs}${h ? `<span class="small rl-hit">${icon('search')} ${esc(labelText(h.hit, labelDeps))}</span>` : ''}</span>
+    <span class="c-name"><span class="rnm">${nameHtml(rowName(r))}${host.badge(r)}</span>${nrs}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
     <span class="c-ctx">${pills}</span>
     <span class="c-day small">${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}</span>
     <span class="c-len small rtime">${r.duration ? host.clock(r.duration) : ''}</span>

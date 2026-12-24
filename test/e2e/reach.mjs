@@ -45,7 +45,7 @@
 // usage: node test/e2e/reach.mjs <baseURL> <newDemoband> <bin> <db> <newKoperkapel> <newBemiddelband>
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { browserSend, page as newPage, check, finish, sleep, errors, listeners } from './cdp.mjs';
+import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
 import { MAKE_WAV, uploadRound } from './listenshots.mjs';
 import { seedDemo } from './demo-band.mjs';
 import { JOURNEYS, countStep, overMoment, stageEffect, EXPLORE_PATHS, OWED_JOURNEYS } from './reach-journeys.mjs';
@@ -732,16 +732,6 @@ async function fixture() {
       await must(sender, 'POST', `/api/convs/${conv}/messages`, {text:'Na dit nummer een korte pauze?'});
     } finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
   };
-  // G25 B10 (J6): Sanne's remark at Zomerregen's Refrein names Jules; again for each width, so a
-  // notice already opened never stands in for a new one.
-  const remarkNotice = async () => {
-    const sender = await restore('Sanne');
-    try {
-      const s = await must(sender, 'GET', `/api/songs/${demo.ids.zomerregen}`), rows = s.body.replace(/\r\n?/g, '\n').split('\n');
-      const row = Math.max(rows.findIndex(l => l.trim() === '[Refrein]'), rows.findIndex(l => /^\[.+\]$/.test(l.trim())));
-      await must(sender, 'POST', `/api/songs/${demo.ids.zomerregen}/comments`, { text: '@Jules hier samen inzetten, op de tel', anchor: { kind: 'section', rev: s.rev, row } });
-    } finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
-  };
   // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
   const jules = acct('Jules');
   // These players joined after the demo's first rehearsal. Share fresh audio
@@ -839,22 +829,6 @@ async function fixture() {
   // part would leave both musicians assigned to the original one.
   const drums = currentRoles.parts.find(p => p.instrument === 'drums');
   await must(S,'PUT',rolesPath,{key:drums.key,base:currentRoles.base,part:{label:'Drums',instrument:'drums',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
-  // W35 (G25 B8, leader Q3 "Blad + Podium, eigen rol, tot klaar"): Havenlicht's take from Thursday is
-  // aligned with the sheet; Sanne said "stop op de 1" at 0:02.5 for the drums (Jules's part) and
-  // "tweede stem erbij" at 0:05.5 for the singers. On Podium Jules reads the drums one at the line
-  // sung then, not the singers'.
-  const haven = await must(S, 'POST', '/api/songs', { body: ['Title: Havenlicht', '', '[Couplet]', 'G         C', 'De haven slaapt', 'D         G', 'het licht gaat aan'].join('\n') });
-  demo.ids.havenlicht = haven.id;
-  const havenRoles = await must(S, 'GET', '/api/songroles/' + haven.id);
-  // As on Waterpoort: take over the usual drum part, so Jules has one Drums part, not two.
-  const havenDrums = havenRoles.parts.find(p => p.instrument === 'drums');
-  await must(S, 'PUT', '/api/songroles/' + haven.id, { key: havenDrums?.key ?? '', base: havenRoles.base, part: { label: 'Drums', instrument: 'drums', cue: '', players: [{ id: +id('Jules') }], state: 'assigned' } });
-  const havenTake = +sql(`INSERT INTO recordings(workspace_id,song_id,kind,day,size,state,duration,visibility,shared_at)
-    SELECT workspace_id,id,'home','${day(-2)}',10,'published',60,'band',unixepoch() FROM songs WHERE id=${haven.id} RETURNING id`);
-  const havenAlign = (await must(S, 'GET', `/api/songs/${haven.id}/alignments`)).items.find(a => a.source === 't' + havenTake);
-  await must(S, 'PUT', `/api/songs/${haven.id}/alignments`, { source: havenAlign.source, rev: havenAlign.rev, song_rev: havenAlign.song_rev, signature: havenAlign.signature, blocks: [{ seq: 0, start: 0, lines: [2, 5] }] });
-  const podiumDrums = (await must(S, 'POST', `/api/songs/${haven.id}/comments`, { text: 'stop op de 1', role: 'Drums', anchor: { kind: 'take', rec: havenTake, at: 2.5 } })).id;
-  const podiumZang = (await must(S, 'POST', `/api/songs/${haven.id}/comments`, { text: 'tweede stem erbij', role: 'Zang', anchor: { kind: 'take', rec: havenTake, at: 5.5 } })).id;
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
@@ -866,8 +840,6 @@ async function fixture() {
   // Same jam, different visibility for the host and a fan.
   await must(M, 'PUT', `/api/scene/events/${demo.jam}/rsvp`, { category: 'meespelen', instrument: 'gitaar', show_name: true, rules: true });
   // The Werf gig is public: on the poster page and on the uitagenda.
-  // W32: the gig's draaiboek has an address and doors, as a regelaar fills it in (aanhang-waar-wanneer).
-  sql(`UPDATE events SET details='{"doors":"20:00","address":"Werfkade 4, Utrecht"}' WHERE id=${demo.gig}`);
   await call(S, 'PUT', `/api/band/page/gigs/${demo.gig}`, { shared: true, public: true });
   await call(S, 'PUT', `/api/scene/events/${demo.gig}`, { visibility: 'public', kind: 'gig', region: 'utrecht', blurb: 'Live aan de kade. Twee sets met eigen werk en een paar traditionele liedjes.' });
   // The announcement journeys open this confirmed, private gig by id in
@@ -980,21 +952,6 @@ async function fixture() {
       f.elements.budget.value='900';f.elements.name.value='Olga';f.elements.phone.value='06 1234 5678';document.getElementById('avAdult').checked=true;f.requestSubmit()`);
     code = await O.until(`return document.getElementById('avCode')?.textContent`, 15000) || '';
   } catch (e) { console.log('note: no evening request', e.message) }
-  // W34: Olga also asked the band directly on its public page (Vraag het de band). The band answered, made
-  // it a gig far ahead (outside every Komend and Straks window) and shared its agreement (org-aanvraag-tot-optreden).
-  if (slug && (!ONLY.length || ONLY.includes('org-aanvraag-tot-optreden'))) try {
-    await open(O, `/p/${slug}`);
-    await O.ev(`const f=document.getElementById('askForm');f.name.value='Olga';f.contact.value='06 1234 5678';f.period.value='juni';f.body.value='Spelen jullie op ons zomerfeest?'`);
-    await sleep(4300); // the form's token is at least 4 seconds old
-    await O.ev(`window.__leaving=true;document.getElementById('askForm').submit()`);
-    await O.until(`return !window.__leaving&&/^VRAAG-/.test(document.getElementById('avCode')?.textContent||'')`, 15000);
-    const q = +sql(`SELECT max(id) FROM band_questions`);
-    await must(S, 'POST', `/api/band/vragen/${q}/antwoord`, { answer: 'Graag! De afspraken staan hieronder.' });
-    const qe = await must(S, 'POST', `/api/band/vragen/${q}/optreden`, { day: day(200), start: '21:00' });
-    const qs = await must(S, 'POST', `/api/planner/events/${qe.id}/agreements`, { action: 'save', rev: 0, event_rev: qe.rev, terms: { label: 'Olga', set_start: '21:00', fee: 30000 } });
-    await must(S, 'POST', `/api/planner/events/${qe.id}/agreements`, { action: 'share', rev: qs.card.rev, event_rev: qe.rev });
-    sql(`UPDATE notices SET read_at=created_at WHERE kind='vraag'`);
-  } catch (e) { console.log('note: no band question', e.message) }
   people.Olga = O;
   await park('Olga');
   console.log(`${shard}: evening request ready`);
@@ -1068,17 +1025,6 @@ async function fixture() {
   // A published take of Zomerregen (the take page's own journeys, U90).
   const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
   const take = takeRec?.id ?? 0;
-  // W37 (A1 4C): a long remark typed under the take's lane, then the page left (a reload, a closed tab).
-  const LONG_TAKE = 'Bij de tweede stem in het refrein gaan we samen omhoog, maar de bas blijft op de grondtoon hangen; donderdag eerst vanaf de brug langzaam.';
-  const dropTakeDrafts = async p => { await p.ev(`for (const k of Object.keys(localStorage)) if (k.startsWith('akkoord.draft.') && k.includes('.take.')) localStorage.removeItem(k)`).catch(() => {}) };
-  const longTake = async p => {
-    await dropTakeDrafts(p);
-    await open(p, `/opnames/${take}`);
-    await p.until(`return !!document.querySelector('#rCf > form.rcbar textarea')`, 15000);
-    await p.ev(`document.querySelector('#rCf > form.rcbar textarea').focus()`);
-    await p.send('Input.insertText', { text: LONG_TAKE });
-    await sleep(400);
-  };
   // The song has a known attribution. Each route starts without a prior
   // release for this take, even when it runs twice at different widths.
   let previousRelease=0;
@@ -1150,28 +1096,6 @@ async function fixture() {
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   // S50: the Pen rows show once a pen touched this device (ik.ts penSeen).
   const penSeen = async p => { await p.ev(`localStorage.setItem('akkoord.pen','1')`) };
-  // W29 (G25 B7): the song's YouTube original plays in the dock without the network. Requests to YouTube's hosts on
-  // this tab are answered here by a small IFrame API (a YT.Player with a clock), as embed.mjs does; nothing goes out.
-  const ytTabs = new Set();
-  const YT_MIN = `(function(){function P(el,o){var p=this;p.el=el;p.o=o;p.t=0;p.s=-1;p.iv=setInterval(function(){if(p.s===1)p.t+=0.1},100);setTimeout(function(){o.events.onReady&&o.events.onReady({target:p})},60)}
-    P.prototype.getAvailablePlaybackRates=function(){return [1]};P.prototype.getPlaybackRate=function(){return 1};P.prototype.setPlaybackRate=function(){};
-    P.prototype.getCurrentTime=function(){return this.t};P.prototype.getDuration=function(){return 200};P.prototype.getPlayerState=function(){return this.s};
-    P.prototype.set=function(s){this.s=s;this.o.events.onStateChange&&this.o.events.onStateChange({target:this,data:s})};
-    P.prototype.playVideo=function(){this.set(1)};P.prototype.pauseVideo=function(){this.set(2)};P.prototype.seekTo=function(t){this.t=t};
-    P.prototype.setVolume=function(){};P.prototype.mute=function(){};P.prototype.unMute=function(){};P.prototype.destroy=function(){clearInterval(this.iv);this.el.remove()};
-    window.YT={Player:P,PlayerState:{PLAYING:1,PAUSED:2}};window.onYouTubeIframeAPIReady&&window.onYouTubeIframeAPIReady()})();`;
-  const ytStub = async p => {
-    await p.ev(`try{localStorage.removeItem('akkoord.play.src')}catch(e){}`);
-    if (ytTabs.has(p.sessionId)) return;
-    ytTabs.add(p.sessionId);
-    listeners.add(m => {
-      if (m.method !== 'Fetch.requestPaused' || m.sessionId !== p.sessionId) return;
-      const { requestId, request } = m.params, api = request.url.startsWith('https://www.youtube.com/iframe_api');
-      if (!/youtube|ytimg|googlevideo/.test(new URL(request.url).hostname)) { p.send('Fetch.continueRequest', { requestId }).catch(() => {}); return }
-      p.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: api ? 'text/javascript' : 'text/html' }], body: Buffer.from(api ? YT_MIN : '<!doctype html><title>embed</title>').toString('base64') }).catch(() => {});
-    });
-    await p.send('Fetch.enable', { patterns: [{ urlPattern: '*youtube*' }, { urlPattern: '*ytimg*' }, { urlPattern: '*googlevideo*' }] });
-  };
   const sheetShown = async p => { await p.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
   // Undo must start with an actual fold, even after the previous run opened all parts.
   const foldedStaff = async p => { await p.ev("localStorage.setItem('akkoord.ed.lanes','hide')") };
@@ -1213,13 +1137,6 @@ async function fixture() {
   // come after it, so under load it fell below the three newest lines.
   const missedTopic = async () => sql(`UPDATE workspaces SET catchup_seq=catchup_seq+1 WHERE id=(SELECT workspace_id FROM conversations WHERE id=${songTopic.id});
     UPDATE conversations SET catchup_seq=(SELECT w.catchup_seq FROM workspaces w WHERE w.id=conversations.workspace_id) WHERE id=${songTopic.id}`);
-  // W31 (lid-terug-na-week): Jules practised Terugweg a week ago; Sanne changed a chord in it since. The prep
-  // puts Jules's last Gezien a month back, as after a week away.
-  const back = await must(S, 'POST', `/api/b/${slug}/songs`, { body: 'Title: Terugweg\n\n[Vers]\nG        D\nlangs de dijk\n\n[Refrein]\nEm\nnaar huis\n' });
-  sql(`UPDATE revisions SET created_at=unixepoch()-20*86400 WHERE song_id=${back.id};
-    INSERT INTO practice_log(workspace_id,member_id,song_id,at) VALUES (${ws},${id('Jules')},${back.id},unixepoch()-8*86400)`);
-  await must(S, 'PUT', `/api/b/${slug}/songs/${back.id}`, { body: 'Title: Terugweg\n\n[Vers]\nG        C\nlangs de dijk\n\n[Refrein]\nEm\nnaar huis\n', base: back.rev });
-  const backFromWeek = async () => sql(`UPDATE members SET catchup_at=(unixepoch()-30*86400)*1000 WHERE id=${id('Jules')}`);
   // This set repeats a song. Only the second entry has the short arrangement.
   let pinnedSet;
   if (!ONLY.length || ONLY.includes('lid-j10-pin')) {
@@ -1238,9 +1155,6 @@ async function fixture() {
     sql(`INSERT INTO releases(workspace_id,recording_id,title,day,release_at,announce,created_at,updated_at)
       VALUES(${ws},${jam},'Morgenlicht',date('now'),(unixepoch()+3*86400)*1000,1,unixepoch()*1000,unixepoch()*1000)`);
   };
-  // W23: the fixture planned every date today, which counts as today's ask (askDate); the regelaar's
-  // weekly look comes later, when Herinner may go again.
-  const askedYesterday = () => sql(`UPDATE reminder_days SET day=date('now','-1 day') WHERE workspace_id=${ws}`);
   // Each viewport starts with the same unread notice as a new supporter.
   const repeatAanhang = () => {
     if (!sql("SELECT name FROM sqlite_schema WHERE name='band_follow_off'")) return;
@@ -1281,7 +1195,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { askedYesterday, prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand, backSong: back.id, backFromWeek, ytStub, podiumDrums, podiumZang, remarkNotice, longTake, dropTakeDrafts };
+  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, mailFollowOn, mailFollowOff, mailNoticesOn, olafMediates, olafMediatesOff, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, looseJam, sheetShown, penSeen, foldedStaff, stageFresh, tourFresh, waitingPhone, personalInvite, crewLink, coachBand };
 }
 
 // ---------------------------------------------------------------------------

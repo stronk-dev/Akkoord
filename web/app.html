@@ -671,7 +671,6 @@ textarea#src[readonly]{caret-color:transparent}
 #tryPropose{background:none;border:0;color:inherit;text-decoration:underline;text-underline-offset:2px;padding-inline:4px;cursor:pointer}
 #tryBar[data-state=queued] #tryT,#tryBar[data-state=stale] #tryT{font-weight:600}
 #pages [data-landed]{outline:2px solid var(--acc);outline-offset:4px;border-radius:4px;background:color-mix(in srgb,var(--acc) 7%,transparent)}
-#pages [data-landed-line]{background:color-mix(in srgb,var(--acc) 22%,transparent);box-shadow:-6px 0 0 color-mix(in srgb,var(--acc) 22%,transparent),6px 0 0 color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
 #vSongs.trying #pages{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:-3px}
 #srcHl .h-on{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
 #srcHl .h-a{background:linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text))) 0 0/1.5px 40% no-repeat}#srcHl .h-a.h-on{background-size:100% 100%,1.5px 40%;background-image:linear-gradient(color-mix(in srgb,var(--acc) 22%,transparent),color-mix(in srgb,var(--acc) 22%,transparent)),linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text)))}
@@ -1475,8 +1474,8 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageTools #stageParts{max-width:75px;white-space:normal}
 #stageTools #stageShare{max-width:80px;white-space:normal}
 #stageShare .lbl-short{display:none}
-/* On the Podium bar Samen has 62 px: a narrow chevron still says it opens a menu (S45, W51). */
-#stageTools #samen.caret::after{width:.34em;height:.34em;margin:0 0 0 .3em;border-width:0 1.5px 1.5px 0}
+/* On the Podium bar Samen has 62 px: no room for the menu chevron (S45), as in the phone top bar next to it. */
+#stageTools #samen.caret::after{display:none}
 #stageTransport{max-width:100%;overflow:hidden}
 #stageAudio{min-width:0}
 #stageAudio .np-speed{width:auto;min-width:0;min-height:38px;max-width:145px;color:var(--type);background:var(--paper)}
@@ -1513,7 +1512,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stageShare{max-width:64px}
  #stageNav #stageShare .lbl-long{display:none}
  #stageNav #stageShare .lbl-short{display:inline}
- #stageTools #samenGroup{max-width:72px}
+ #stageTools #samenGroup{max-width:64px}
  #stageTools #samenGroup button{hyphens:auto;line-height:1.15;padding-inline:3px;font-size:11px}
  #stageNav #stagePosition{flex-shrink:0}
  #stageTools .grp>span{flex-shrink:0}
@@ -1547,7 +1546,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageTools .stageSpeedName{display:block;max-width:60px;white-space:normal;overflow-wrap:anywhere;hyphens:auto;line-height:1}
  #stageTools #stageKeyName{max-width:76px;font-size:10px}
  #stageNav #stageSkip{min-width:60px}
- #stageTools #samenGroup{max-width:70px}
+ #stageTools #samenGroup{max-width:62px}
  #stageNav #stageStrip #samen{font-size:11px}
  #stageTools #stageLockBtn{font-size:10px}
  #stageNav #stageParts,#stageNav #stageShare{max-width:64px}
@@ -2172,7 +2171,6 @@ body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{displa
 .agstillall{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;font-size:14px}.agstillall>span{flex:1 1 16ch;min-width:0}.agstillall>.ic{width:16px;height:16px;color:var(--ok);flex:none}.agstillall button{min-height:44px}
 .agrow .agok{display:inline-flex;align-items:center;gap:4px;color:var(--mut)}.agrow .agok .ic{width:14px;height:14px;color:var(--ok)}
 .agrow .agwhen{color:inherit;text-decoration:none;display:grid;gap:2px}
-#agList .agfix{min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px}
 .agrow .agset{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--bg);color:inherit;text-decoration:none;font-weight:600;justify-self:start;max-width:100%}
 .agrow .agset span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agrow .agset svg{width:18px;height:18px;flex:none}
@@ -2233,11 +2231,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 .gig h3{margin:0 0 2px;font-size:16px}
 .gig ol{margin:8px 0 0;padding-left:22px}
 .gig.past{color:var(--mut)}.gig.past :is(img,svg,.av){opacity:.7}
-/* W32: the gig whole for aanhang: the address, then Kom je?, In je agenda and Kijken in one wrapping row. */
-.gigwhere{display:flex;gap:6px;align-items:flex-start;margin-top:4px;overflow-wrap:anywhere}.gigwhere svg{flex:none;margin-top:2px;width:16px;height:16px}
-.gigacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}.gigacts :is(a.btn,button){min-height:44px;display:inline-flex;align-items:center;gap:6px}
-.gig .gigacts [data-crew-event]{margin-top:0}
-.gigq{font-weight:600;display:inline-flex;align-items:center;gap:4px}.gigyes{color:var(--ok)}
 /* Gig tasks stay inside a single modal. Only the body scrolls. */
 .gig [data-crew-event]{margin-top:8px;background:var(--bg);display:flex;align-items:center;gap:6px;min-height:40px}
 #crewDialog[open]{inset:calc(var(--safe-y) + 10px) calc(var(--safe-r) + 10px) calc(var(--safe-end) + 10px) calc(var(--safe-l) + 10px);margin:auto;width:min(596px,calc(var(--safe-w) - 20px));max-height:calc(var(--safe-h) - 20px);display:flex;flex-direction:column;overflow:hidden;overflow-wrap:anywhere;border-radius:16px;border:1px solid var(--line);font-size:14px}
@@ -2388,8 +2381,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs #songButtons button,#vSongs #sFacts button{min-height:44px;padding-inline:3px;min-width:0}
   #vSongs #songButtons button{width:100%;font-size:clamp(12px,3.3vw,15px);gap:4px}
   #vSongs #songButtons #sStage{padding-inline:8px}
-  #vSongs #sPrepare{gap:4px;margin-top:2px}
-  #vSongs #sPrepare>button:not([hidden]){flex:1 1 auto;min-height:44px;min-width:0;padding-inline:6px;font-size:clamp(12px,3.3vw,15px)}
   #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:inline-block;width:15px;height:15px;margin:0}
   #vSongs #sFacts{flex:1 1 100%;justify-content:space-between}
   #vSongs #sFacts .score-key{height:24px}
@@ -2415,7 +2406,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 /* S72: with Tekenen the phone row has four equal buttons beside Podium; words before icons. */
 @media(max-width:480px){
   #vSongs #songButtons:has(#pInk:not([hidden])) :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
-  #vSongs #sPrepare>button .ic{display:none}
 }
 @media(max-width:375px){
   #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
@@ -2537,11 +2527,6 @@ dialog#relDlg.dlg[data-overlay][open]{--ov-width:440px}
 .jdrow,button.jdrow{display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px;padding:12px 0;text-align:left;white-space:normal;text-decoration:none;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);font-size:15px}
 .jdrow>span{min-width:0;overflow-wrap:anywhere}.jdrow small{display:block;color:var(--mut);margin-top:4px}
 .jdrow:hover,.jdrow:focus-visible{color:var(--accent-text)}
-/* Sinds je laatste keer (W31): groups, a changed song with its lines on request */
-#jdCatchup .jdsub{margin:16px 0 0;font-size:13px;font-weight:600;color:var(--mut);text-transform:none}
-#jdCatchup .jdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));column-gap:20px;align-items:start}
-.jdsong{border-bottom:1px solid var(--line);min-width:0}.jdsong>.jdrow{border-bottom:0;padding-bottom:6px}
-.jdsong .jddiffb{min-height:44px;margin:0 0 10px}.jdsong .jddiff .hdiff{max-height:40dvh;margin:0 0 12px}
 @media(max-width:820px){.jdwrap{padding:14px;gap:12px}}
 /* Vandaag, the start page (UX §4ad): in every signed-in rail but the waiting one; on phones the first bottom tab. */
 body[data-tier=wacht] nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail [data-nav=vandaag],body[data-tier=""] nav.rail [data-nav=vandaag]{display:none}
@@ -2629,14 +2614,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 #sLastTake span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sLastTake:hover{background:color-mix(in srgb,var(--acc) 10%,var(--card))}
 #sLastTake[aria-pressed=true]{border-color:var(--acc)}
-/* W30: the song's study verbs on the page (Bronnen, Werklijst, Oefen grepen, whose leerlijst), under the head at every width; at a desk beside Laatste take. */
-#sPrepare{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;margin:6px 0 0}
-#sPrepare:not(:has(>button:not([hidden]))),#sPrepare>:is(#sourceChips,#sMineParts),#sPrepare>[hidden]{display:none}
-#sPrepare>button:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:0 10px;white-space:nowrap}
-#sPrepare>button .ic{width:16px;height:16px;flex:none}
-#sPrepare #sRecBtn>.tkl{display:inline}
-@media(max-width:1100px){#sPrepare #sRecBtn .tkn .tkl{display:none}}
-@media(min-width:701px){#sPrepare{width:auto}}
 @media(min-width:701px){#sLastTake{width:auto;max-width:100%;min-height:36px;display:inline-flex}}
 /* The next date whose set has the song (S53): "Optreden za 26 dec", Jules the night before. */
 .sl-next{display:inline-flex;align-items:center;gap:3px;color:var(--ink)}.sl-next .ic{color:var(--accent-text)}
@@ -2818,7 +2795,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         </div>
         <button id="sLastTake" class="lasttake" type="button" hidden></button>
         <span id="sMine" class="minechip" hidden><span id="sMineT"></span><button id="sMineX" aria-label="Terug naar de toonsoort van de band" data-tip="Terug naar de toonsoort van de band" data-i18n-tip="songs.mineBackTip" data-i18n-label="songs.mineBackTip">×</button></span><button id="sApply" class="sm" hidden data-tip="Eerst proberen: je ziet de nieuwe tekst met de gewijzigde akkoorden gemarkeerd, en kiest dan of het voor de hele band wordt" data-i18n="songs.applyBand" data-i18n-tip="songs.applyBandTip">Toepassen voor de band…</button>
-        <div id="sPrepare" role="group" aria-label="Voorbereiden" data-i18n-label="setlist.prepare"><small id="sMineParts" hidden></small>
+        <div id="sPrepare" hidden><small id="sMineParts" hidden></small>
           <button id="sRecBtn" class="sm" aria-label="Bronnen van dit liedje" data-tip="Bronnen · luisteren en koppelen" data-i18n-tip="songs.sourcesTip" data-i18n-label="songs.sourcesLabel"><span data-ic="wave"></span><span class="tkl" data-i18n="songs.sources"> Bronnen</span></button><div id="sourceChips" class="row"><span id="sourceLinks"></span><span id="sFiles"></span></div>
           <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Kies hier om het op een leerlijst te zetten" data-i18n-tip="sheetUI.assign"></button>
         </div>

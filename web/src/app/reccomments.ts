@@ -1,4 +1,4 @@
-import { t as uiText, tn, uiAttribute } from './i18n.ts';
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The discussion of a recording, SoundCloud style: one conversation (the
 // generic model, conv.ts / /api/convs) anchored to the recording. Messages
 // with a time sit in the lane under the waveform: a moment as an avatar, a
@@ -21,27 +21,21 @@ import { replaceCodes } from './emoji.ts';
 import type { Msg } from './conv.ts';
 import { verb, byPointer } from './touch.ts';
 import { bindLane, rangeOf, vanTot, setEdge, nudge, spanPct, type Range } from './lanes.ts';
-import { rolesOf, onRoles, type RoleSet } from './remarkroles.ts';
-import { remarkInk } from './remarkmarks.ts';
-import { roleLaneView, roleChipHtml, ROLELANE_CSS } from './rolelanes.ts';
 import { keepDraft, takeDraft, dropDraft } from './drafts.ts';
-import { deleteLater, deleting } from './undo.ts';
 
-export interface Cm { id: number; parent?: number; at?: number; end?: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; edited?: boolean; role?: string }
+export interface Cm { id: number; parent?: number; at?: number; end?: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; edited?: boolean }
 interface Host {
   recId(): number; seek(t: number): void; now(): number; clock(t: number): string; redraw(): void;
   /** The waveform's visible window [a, b] and the recording's length, seconds. */
   win(): readonly [number, number]; duration(): number;
   /** Repeat a stretch until stopped (null: stop and pause); whether that stretch is repeating now. */
   loop(r: { start: number; end: number } | null): void; looping(r: { start: number; end: number }): boolean;
+  /** A pupil's take (S98 P5): the bar says the pupil sees it; no replies, no mentions. */
+  pupil?(): boolean;
   /** Where its lane, composer and list live (the take page's view, or the song dock): every query stays inside. */
   root(): ParentNode;
   /** Bekijken after posting, where there is no list (the dock opens the take page). */
   view?(id: number): void;
-  /** A pupil's take (S98 P5): the bar says the pupil sees it; no replies, no mentions. */
-  pupil?(): boolean;
-  /** The band song sung at t on this recording (its parts are the remarks' role lanes, G25 B8); 0: none. */
-  song?(t: number): number;
 }
 const pupilTake = () => !!host?.pupil?.();
 
@@ -59,8 +53,6 @@ let composer: { at?: number; parent?: number; edit?: number; draft?: string; pos
 // moment, at and end a stretch; van is Van tapped and Tot not yet. Typing freezes the time.
 let bar: { at?: number; end?: number; van?: number; posting?: boolean } = {};
 let barDraft = '';
-// The part the bar's remark is for (G25 B8): '' is Hele band; set by the chip or by the lane it was made in.
-let barRole = '';
 let preview: Range | null = null; // a drag along the lane, under way
 const FIELD = ':is(.rcmsec,.rcfs) .rcf textarea';
 const LIST_FIELD = '.rcmsec .rcf textarea';
@@ -103,13 +95,6 @@ export function initComments(h: Host) {
     }
     if (composer) { composer.draft = t.value; keepTake(forRec, composer) }
   });
-  // The part chip (G25 B8): the remark is for that part; its lane opens and the draft moves there.
-  document.addEventListener('change', e => {
-    const t = e.target;
-    if (!(t instanceof HTMLSelectElement) || t.dataset.a !== 'cmrole' || !host?.root().contains(t)) return;
-    barRole = t.value; repaintLanes();
-  });
-  onRoles(() => { if (host && forRec) { repaintLanes(); paintBar() } });
   onLive(e => {
     if (e.type !== 'changed') return;
     if (e.topic === 'talk' && conv && e.path === `/api/convs/${conv}`) commentsChanged(forRec);
@@ -117,7 +102,7 @@ export function initComments(h: Host) {
   });
 }
 
-const toCm = (m: Msg): Cm => ({ id: m.id, parent: m.parent, at: m.at, end: m.end, body: m.body, deleted: m.deleted, member: m.author, name: m.author_name, created_at: m.created_at, edited: !!m.edited_at, ...(m.role ? { role: m.role } : {}) });
+const toCm = (m: Msg): Cm => ({ id: m.id, parent: m.parent, at: m.at, end: m.end, body: m.body, deleted: m.deleted, member: m.author, name: m.author_name, created_at: m.created_at, edited: !!m.edited_at });
 
 // The open composer's text stays on this device under this band and member's key
 // (W54, drafts.ts): a band switch or a reload brings it back on this take, with
@@ -168,7 +153,7 @@ export function watchTimedComments(id: number, ready: (rows: { t: number; label:
 /** Load the discussion of a recording (again). */
 export async function loadComments(id: number) {
   const ticket = ++request;
-  if (forRec !== id) { through = 0; list = []; composer = null; focus = 0; conv = 0; timedOnly = false; bar = {}; barDraft = ''; barRole = ''; preview = null; takeBack(id) }
+  if (forRec !== id) { through = 0; list = []; composer = null; focus = 0; conv = 0; timedOnly = false; bar = {}; barDraft = ''; preview = null; takeBack(id) }
   forRec = id;
   if (!conv) {
     const c = await api<{ id: number }[]>('GET', `/api/convs?recording=${id}`, undefined, true);
@@ -200,28 +185,22 @@ export async function loadComments(id: number) {
 
 // Time order, so a new comment sits at its moment; general remarks after the timed ones.
 const byTime = (a: Cm, b: Cm) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.id - b.id;
-// A delete waiting for its Ongedaan maken (undo.ts) is off the lane and the list already.
-const shown = () => list.filter(c => !deleting(`/api/messages/${c.id}`));
-const top = () => shown().filter(c => !c.parent && (!timedOnly || c.at != null)).sort(byTime);
-const replies = (id: number) => shown().filter(c => c.parent === id);
-const who = (c: Cm) => ({ id: c.member, name: c.name || uiText('uiOpnames.oudLid') });
+const top = () => list.filter(c => !c.parent && (!timedOnly || c.at != null)).sort(byTime);
+const replies = (id: number) => list.filter(c => c.parent === id);
+const who = (c: Cm) => ({ id: c.member, name: c.name || 'Oud lid' });
 
 const isRange = (c: Cm) => c.at != null && c.end != null && c.end > c.at;
 /** Where a comment sits: 0:48, or 0:48–1:04 for a stretch. */
 const spot = (c: { at?: number; end?: number }) => c.at == null ? '' : c.end != null && c.end > c.at ? `${host.clock(c.at)}–${host.clock(c.end)}` : host.clock(c.at);
 
-/** The parts of the song at the playhead (or the bar's moment): the chip's names, my own. */
-const rolesNow = (): RoleSet | null => host?.song ? rolesOf(host.song(bar.at ?? bar.van ?? host.now())) : null;
-const timedTop = () => list.filter(c => !c.parent && c.at != null).sort(byTime);
-
-/** Avatars along a lane, and a bar for each stretch, for the visible window [a, b]. */
-function pinsHtml(cs: readonly Cm[], a: number, b: number): string {
+/** Avatars along the waveform, and a bar for each stretch, for the visible window [a, b]. */
+export function laneHtml(a: number, b: number): string {
   const w = b - a || 1;
-  return cs.filter(c => c.at != null && (isRange(c) ? c.end! >= a && c.at <= b : c.at >= a && c.at <= b)).map(c => {
+  return top().filter(c => c.at != null && (isRange(c) ? c.end! >= a && c.at <= b : c.at >= a && c.at <= b)).map(c => {
     const at = c.at!;
     const n = replies(c.id).length;
-    const tip = `${esc(c.name)} ${uiText('uiLiedjes.bij')} ${spot(c)}: ${esc(c.deleted ? uiText('uiOpnames.verwijderdeOpmerking') : c.body.slice(0, 80))}${n ? ` · ${esc(tn('remark.replies', n))}` : ''}`;
-    const label = `${uiAttribute('uiOpnames.opmerkingVan')} ${esc(c.name)} ${uiText('uiLiedjes.bij')} ${spot(c)}${c.role ? ` · ${esc(c.role)}` : ''}`;
+    const tip = `${esc(c.name)} ${uiText('uiLiedjes.bij')} ${spot(c)}: ${esc(c.deleted ? '(verwijderd)' : c.body.slice(0, 80))}${n ? ` · ${n} ${n === 1 ? 'reactie' : 'reacties'}` : ''}`;
+    const label = `${uiAttribute('uiOpnames.opmerkingVan')} ${esc(c.name)} ${uiText('uiLiedjes.bij')} ${spot(c)}`;
     if (isRange(c)) {
       const s = spanPct(at, c.end!, a, b)!;
       const on = host.looping({ start: at, end: c.end! });
@@ -230,27 +209,6 @@ function pinsHtml(cs: readonly Cm[], a: number, b: number): string {
     return `<button class="rcm${focus === c.id ? ' on' : ''}" style="left:${((at - a) / w) * 100}%" data-cm="${c.id}" aria-label="${label}" data-tip="${tip}">${avatar(who(c), 20)}</button>`;
   }).join('');
 }
-
-/** Hele band's pins (remarks for no part), for the visible window [a, b]. */
-export function laneHtml(a: number, b: number): string {
-  return pinsHtml(timedTop().filter(c => !c.role?.trim()), a, b);
-}
-
-// ---------- role lanes (G25 B8, rolelanes.ts) ----------
-const roleView = roleLaneView<Cm>({
-  items: timedTop, pins: cs => { const [a, b] = host.win(); return pinsHtml(cs, a, b) },
-  roles: rolesNow, draft: () => barRole, setDraft: r => { barRole = r; paintBar() },
-  over: () => $in<HTMLElement>('.rcd'),
-  time: (x, w) => { const [a, b] = host.win(); return a + (x / (w || 1)) * (b - a) },
-  enabled: () => !!forRec && host.duration() > 0, duration: () => host.duration(),
-  moment: t => compose(t), preview: r => { preview = r; paintDraft() }, range: r => pinBar({ at: r.at, end: r.end }),
-});
-/** Draw the lanes for the window shown: Hele band's pins (plus the host's extra marks) and the parts' lanes under it. */
-export function drawLanes(lane: HTMLElement, extra = '') {
-  roleView.draw(lane, extra);
-  paintDraft();
-}
-function repaintLanes() { roleView.repaint(); paintDraft() }
 
 /** Above the lane: the stretch or moment being written, its grips, and the ghost pin at the pointer. */
 export const laneOverlayHtml = () => `<div class="rcd" id="rCd" aria-hidden="true"><span class="rgh" hidden></span><span class="rcdp" hidden></span><span class="rcdr" hidden><span class="rgrip" data-grip="at"></span><span class="rgrip" data-grip="end"></span></span></div>`;
@@ -278,7 +236,7 @@ export function bindCommentLane(lane: HTMLElement, enabled: () => boolean, time:
   const ghost = over.querySelector<HTMLElement>('.rgh')!;
   bindLane(lane, over, {
     time, enabled, duration: () => host.duration(),
-    hover(t, x) { ghost.hidden = t == null || over.parentElement !== lane.parentElement; if (t != null) { ghost.textContent = `+ ${host.clock(t)}`; ghost.style.left = x + 'px' } },
+    hover(t, x) { ghost.hidden = t == null; if (t != null) { ghost.textContent = `+ ${host.clock(t)}`; ghost.style.left = x + 'px' } },
     preview(r) { preview = r; paintDraft() },
     range(r) { pinBar({ at: r.at, end: r.end }) },
     grip(edge, t) {
@@ -300,7 +258,7 @@ function barSpotHtml() {
   return `<span class="rtime rcst">${step('at', -1)}<b>${host.clock(bar.at)}</b>${step('at', 1)}–${step('end', -1)}<b>${host.clock(bar.end)}</b>${step('end', 1)}</span>`;
 }
 function barRow2() {
-  return `${barSpotHtml()}${pupilTake() ? '' : roleChipHtml(rolesNow()?.names ?? [], barRole, 'data-a="cmrole"')}<span class="grow"></span><button class="sm" type="button" data-a="cmcancel">${uiText('firstsub.cancel')}</button><button class="pri sm" type="submit" ${bar.posting ? 'disabled' : ''}>${uiText('firstchannel.post')}</button>`;
+  return `${barSpotHtml()}<span class="grow"></span><button class="sm" type="button" data-a="cmcancel">${uiText('firstsub.cancel')}</button><button class="pri sm" type="submit" ${bar.posting ? 'disabled' : ''}>${uiText('firstchannel.post')}</button>`;
 }
 /** The composer under the lane, always there (S82, G25 §4.3). */
 export function composerHtml() {
@@ -347,20 +305,20 @@ export function barTick() {
 function formHtml(at: number | undefined, value = '', label = uiText('firstchannel.post'), kind = 'new') {
   return `<form class="rcf" data-cf="${kind}">
     ${kind === 'new' ? `<span class="small">${at != null ? `${uiText('uiOpnames.opmerkingBij')} <b class="rtime">${host.clock(at)}</b>` : uiText('uiOpnames.opmerkingOverDeHeleOpname')}</span>` : ''}
-    ${mentionWrap(`<textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? uiAttribute('remark.replyPlaceholder') : uiAttribute('uiOpnames.watValtJeOpBijvoorbeeld')}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(composer?.draft ?? value)}</textarea>`)}
+    ${mentionWrap(`<textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? 'Reageer…' : uiText('uiOpnames.watValtJeOpBijvoorbeeld')}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(composer?.draft ?? value)}</textarea>`)}
     <span class="row"><button class="pri sm" type="submit" ${composer?.posting ? 'disabled' : ''}>${label}</button><button class="sm" type="button" data-a="cmcancel">${uiText('firstsub.cancel')}</button></span></form>`;
 }
 
 function itemHtml(c: Cm, reply = false): string {
   const mine = c.member === app.me?.id && !c.deleted, editing = composer?.edit === c.id;
-  const edited = c.edited ? ` <span class="small">(${uiText('copy.edited')})</span>` : '';
+  const edited = c.edited ? ' <span class="small">(bewerkt)</span>' : '';
   return `<li data-cmi="${c.id}" class="${reply ? 'rr' : ''}${focus === c.id ? ' on' : ''}">
     ${avatar(who(c), reply ? 22 : 28)}
     <div class="rcb">
-      <div class="rch"><b>${esc(c.name || uiText('uiOpnames.oudLid'))}</b>${!reply && c.role ? ` <span class="rcrt" style="--rlc:${remarkInk(c.role).paint}">${esc(c.role)}</span>` : ''}${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}"${isRange(c) ? ` data-end="${c.end}" data-tip="${uiAttribute('rcbar.repeat')}"` : ` data-tip="${uiAttribute('uiOpnames.hierheenSpoelen')}"`}>${spot(c)}</button>`}${edited}</div>
+      <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}"${isRange(c) ? ` data-end="${c.end}" data-tip="${uiAttribute('rcbar.repeat')}"` : ` data-tip="${uiAttribute('uiOpnames.hierheenSpoelen')}"`}>${spot(c)}</button>`}${edited}</div>
       ${editing ? formHtml(c.at, c.body, uiText('firstcard.save'), 'edit') : c.deleted ? `<p class="small"><i>${uiText('uiOpnames.verwijderdeOpmerking')}</i></p>` : `<div class="cvbody">${renderBody(c.body, people, app.me?.id ?? 0, replaceCodes)}</div>`}
       ${editing ? '' : `<span class="rca">${!reply && !c.deleted && !pupilTake() ? `<button class="lnk" data-a="cmreply">${uiText('uiOpnames.reageren')}</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">${uiText('firstchannel.edit')}</button><button class="lnk" data-a="cmdel">${uiText('firstday.delete')}</button>` : ''}</span>`}
-      ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', uiText('uiOpnames.reageren'), 'reply')}</li>` : ''}</ul>` : ''}
+      ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', 'Reageren', 'reply')}</li>` : ''}</ul>` : ''}
     </div></li>`;
 }
 
@@ -437,7 +395,7 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
     case 'cmgeneral': composer = {}; redrawList(); return true;
     case 'cmtimed': timedOnly = !timedOnly; redrawList(); return true;
     case 'cmcancel':
-      if (b.closest('.rcbar')) { bar = {}; barDraft = ''; barRole = ''; const ta = barField(); if (ta) ta.value = ''; paintBar(); repaintLanes(); return true }
+      if (b.closest('.rcbar')) { bar = {}; barDraft = ''; const ta = barField(); if (ta) ta.value = ''; paintBar(); paintDraft(); return true }
       composer = null; dropDraft('take', forRec); redrawList(); return true;
     case 'cmseek':
       focus = id;
@@ -462,15 +420,10 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
     case 'cmreply': composer = { at: list.find(c => c.id === id)?.at, parent: id }; redrawList(); return true;
     case 'cmedit': composer = { edit: id }; redrawList(); return true;
     case 'cmdel': {
-      // At once, with a moment to take it back (W37): the lane and the list leave it out meanwhile.
-      const rec = forRec;
-      deleteLater({
-        path: `/api/messages/${id}`, label: uiText('undo.remarkDeleted'),
-        hide: () => { if (focus === id) focus = 0; redrawList(false) },
-        restore: () => { if (forRec === rec) redrawList(false) },
-        done: async ok => { if (ok && forRec === rec) { await loadComments(rec); redrawList(false) } },
-      });
-      return true;
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = uiText('setlist.really'); setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = uiText('firstday.delete') } }, 4000); return true }
+      const r = await api('DELETE', `/api/messages/${id}`);
+      if (!r.ok) { toast(uiText('uiLiedjes.verwijderenLukteNiet')); return true }
+      await loadComments(forRec); redrawList(); return true;
     }
   }
   return false;
@@ -533,7 +486,7 @@ async function postBar(f: HTMLFormElement) {
   const ta = f.querySelector('textarea')!, text = ta.value, body = text.trim();
   if (!body) { ta.focus({ preventScroll: true }); return }
   const id = forRec, who = owner(), current = () => id === forRec && who === owner();
-  const at = bar.at ?? tenth(host.now()), end = bar.at != null ? bar.end : undefined, role = barRole.trim();
+  const at = bar.at ?? tenth(host.now()), end = bar.at != null ? bar.end : undefined;
   const sent = bar;
   bar.posting = true;
   f.querySelector<HTMLButtonElement>('[type=submit]')?.setAttribute('disabled', '');
@@ -542,7 +495,7 @@ async function postBar(f: HTMLFormElement) {
     if (!current()) return;
     if (g.ok) conv = g.j.id;
   }
-  const r = conv ? await api<Msg>('POST', `/api/convs/${conv}/messages`, { text: body, at, ...(end != null ? { end } : {}), ...(role ? { role } : {}) }) : { ok: false, status: 0, j: null as unknown as Msg };
+  const r = conv ? await api<Msg>('POST', `/api/convs/${conv}/messages`, { text: body, at, ...(end != null ? { end } : {}) }) : { ok: false, status: 0, j: null as unknown as Msg };
   if (!current()) return;
   sent.posting = false;
   if (!r.ok) {
@@ -553,7 +506,7 @@ async function postBar(f: HTMLFormElement) {
   // Only the exact text that was sent leaves the composer; anything typed since stays.
   const field = barField();
   if (bar === sent && (field?.value ?? barDraft) === text) {
-    bar = {}; barDraft = ''; barRole = '';
+    bar = {}; barDraft = '';
     if (field) field.value = '';
     if (who === owner()) dropDraft('take', id);
   }
@@ -563,8 +516,7 @@ async function postBar(f: HTMLFormElement) {
   redrawList(false);
   paintDraft();
   const posted = r.j.id;
-  repaintLanes();
-  actToast(uiText(role ? 'roleLane.posted' : 'rcbar.posted', { t: spot({ at, end }), role }), [{ label: uiText('rcbar.view'), run: () => reveal(posted) }], 8000, 'nod');
+  actToast(uiText('rcbar.posted', { t: spot({ at, end }) }), [{ label: uiText('rcbar.view'), run: () => reveal(posted) }], 8000, 'nod');
 }
 
 /** Someone else changed comments of this recording. Keeps an open composer. */
@@ -576,7 +528,7 @@ export async function commentsChanged(id: number) {
   if (!typing) redrawList(); else host.redraw();
 }
 
-export const COMMENT_CSS = ROLELANE_CSS + `
+export const COMMENT_CSS = `
 .rclw{position:relative;max-width:1400px}
 .rcl{position:relative;height:28px;margin:2px 0 4px;max-width:1400px;border-radius:8px;background:color-mix(in srgb,var(--card) 60%,transparent);cursor:pointer;touch-action:pan-y}
 .rcl .rcm{position:absolute;top:2px;transform:translateX(-50%);min-height:0;height:24px;width:24px;padding:0;border:0;background:none;border-radius:50%;display:grid;place-items:center;cursor:pointer}

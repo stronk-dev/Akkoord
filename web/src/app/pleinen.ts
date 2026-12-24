@@ -29,7 +29,6 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { t } from './i18n.ts';
 import { $, esc, api, app, owner, musician, toast, menu, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
 import { bindDraft, dropDraft, sceneOwner } from './drafts.ts';
-import { bindComposer, sent } from './composer.ts';
 import { icon } from './icons.ts';
 import { firstStep } from './firststep.ts';
 import { reauth } from './security.ts';
@@ -203,9 +202,7 @@ function newTopic(d: Data, current?: Plein) {
   similar.onclick = e => { if ((e.target as HTMLElement).closest('a')) closeInspector() };
   // A half-written topic stays on this device under the account (W54): the Scene is not one band's.
   const who = sceneOwner(), text = form.querySelector('textarea')!;
-  // One composer (W37): the text field is the shared one (draft, growing); the title keeps its own draft.
-  const textDraft = { kind: 'plein' as const, id: 'new', who };
-  bindDraft(title, 'plein', 'newtitle', who); bindComposer(text, { draft: textDraft });
+  bindDraft(title, 'plein', 'newtitle', who); bindDraft(text, 'plein', 'new', who);
   title.addEventListener('input', suggest);
   const load = async () => {
     topics = []; suggest();
@@ -227,7 +224,7 @@ function newTopic(d: Data, current?: Plein) {
     btn.disabled = false;
     if (!form.isConnected) return;
     if (!r.ok) { form.querySelector('[role=alert]')!.textContent = serverProblem(r.j, 'forum') ?? uiText('uiOverleg.plaatsenLukteNiet'); return }
-    dropDraft('plein', 'newtitle', who); sent(text, textDraft);
+    dropDraft('plein', 'newtitle', who); dropDraft('plein', 'new', who);
     closeInspector();
     go('/scene/onderwerp/' + r.j.id);
   };
@@ -269,7 +266,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
       <p class="small" id="plRustLink">${icon('bell')} ${uiText('uiOverleg.rustEnWeekoverzicht')} <a href="/ik/instellingen#plRustH">${t('rail.ik')} → ${t('menu.settings')} → ${t('set.gMeldingen')}</a>.</p>
     </div>`;
   main.querySelector('#plNew')?.addEventListener('click', () => newTopic(d));
-  const root = main.querySelector<HTMLElement>('#plAll')!; // main may already be off the page when a later view replaced it
+  const root = $('plAll');
   root.onclick = async e => {
     // The first-day block's *Stel een plein voor*: unfold the one proposal form, ready to type.
     if ((e.target as HTMLElement).closest('[data-first=propose]')) {
@@ -338,7 +335,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   main.innerHTML = topic ? `<header><a class="btn sm tkback" href="/scene/plein/${id}">${icon('back')} ${esc(p.title)}</a>
     <span class="sp"></span><span class="tkacts"><button class="sm" id="plFollow"></button>
       <button class="sm" id="plTopicMenu" aria-haspopup="menu" aria-label="${uiAttribute('uiOverleg.actiesVoorDitOnderwerp')}">${icon('dots')}</button></span></header>
-    ${topic.pinned || topic.region ? `<div class="small">${topic.pinned ? uiText('plein.pinned') + ' ' : ''}${regionChip(data!, topic.region)}</div>` : ''}
+    ${topic.pinned || topic.region ? `<div class="small">${topic.pinned ? 'Vastgezet ' : ''}${regionChip(data!, topic.region)}</div>` : ''}
     <h2 class="pltitle">${esc(topic.title)}</h2>
     ${topic.guide==='rules' ? `<p>${uiText('uiOverleg.behandelElkaarMetRespectVraag')}</p>` : ''}
     ${topic.guide==='intro' ? `<p>${uiText('uiOverleg.watSpeelJeEnMet')}</p>` : ''}
@@ -462,11 +459,11 @@ function topicMenu(btn: HTMLElement, p: Plein, t: Topic, refresh: () => void) {
       label, icon, run: () => changeTopic(p, t, action, label, targets, refresh)
     });
     if (t.locked) item('unlock', uiText('learn.reopen'), 'reply');
-    else item('lock', uiText('plein.lock'), 'lock');
+    else item('lock', uiText('uiOverleg.opSlot'), 'lock');
     if (targets.length) item('move', uiText('setlist.move'), 'move');
-    if (t.pinned) item('unpin', uiText('plein.unpin'), 'x');
+    if (t.pinned) item('unpin', 'Losmaken', 'x');
     else item('pin', uiText('uiOverleg.vastzetten'), 'star');
-    item('rename', uiText('plein.rename'), 'pencil');
+    item('rename', uiText('uiOverleg.titelAanpassen'), 'pencil');
     items.push('-');
   }
   items.push({ label: uiText('uiOverleg.logboekVanHetPlein'), icon: 'list', run: () => showReaderLog(p) });
@@ -555,7 +552,7 @@ function appeal(p: Plein, m: Msg, t?: Topic) {
 }
 
 function askHide(p: Plein, m: Msg) {
-  const b = inspector(uiText('plein.hideMessage'));
+  const b = inspector('Bericht verbergen');
   b.innerHTML = `<form class="form" id="plHide"><p class="small">${uiText('venue.from')} <b>${esc(m.author_name)}</b>${m.band && !m.as_band ? ` · ${esc(m.band)}` : ''}: “${esc(m.body.slice(0, 160))}”</p>
     <label class="field"><span>${uiText('uiOverleg.redenVoorDeSchrijverEn')}</span><input name="reason" maxlength="200" required placeholder="${uiAttribute('uiOverleg.bvGeenReclameBuitenDe')}"></label>
     <div class="actions"><button class="pri danger">${uiText('uiAgenda.verbergen')}</button><button type="button" data-x>${uiText('firstsub.cancel')}</button></div></form>`;
@@ -681,13 +678,6 @@ function refreshOpen() {
   if (st) { const html = stateHtml(p); st.innerHTML = html; st.hidden = !html }
   document.title = `${p.title} · Pleinen · Akkoord`;
 }
-/** The overview of all pleinen follows a new, changed or livelier plein (W39: R10 on Pleinen),
- *  unless someone types in it (a proposal); keepview keeps the open proposal box and the scroll. */
-function refreshOverview() {
-  const main = document.getElementById('plAll')?.closest<HTMLElement>('#scMain');
-  if (!main || openPlein || (document.activeElement as HTMLElement | null)?.closest('#plAll form')) return;
-  void showPleinen(main, redrawSide);
-}
 /** After a moderator answered a report: the open count on the Meldingen button follows. */
 async function refreshReports() { if (await loadPleinen()) reportCount() }
 function reportCount() {
@@ -705,7 +695,7 @@ export function initPleinen(onChange: () => void) {
     const conv = /^\/api\/convs\/(\d+)$/.exec(e.path ?? '')?.[1];
     if (e.path !== '/api/pleinen' && !(conv && data.pleinen.some(p => p.conv === +conv && p.joined))) return;
     clearTimeout(liveTimer);
-    liveTimer = window.setTimeout(async () => { if (await loadPleinen()) { refreshOpen(); refreshOverview(); markPleinTab(); onChange() } }, 400);
+    liveTimer = window.setTimeout(async () => { if (await loadPleinen()) { refreshOpen(); markPleinTab(); onChange() } }, 400);
   });
 }
 

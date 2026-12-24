@@ -136,10 +136,6 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
     for (const m of src.matchAll(/\.N\("(pub\.[\w.]+)"/g)) used.add(m[1] + '_other');
   }
   for (const k of Object.keys(nl)) if (/^pub\.(part|r\.kind|plot|crew)\./.test(k)) used.add(k);
-  // Global search's labels come from the server as keys (store/search.go, W38): every "search." key
-  // there must exist (a plural through N: its _other), and song statuses by their code (statusKey).
-  const searchGo = readFileSync(new URL('../../../internal/store/search.go', dir), 'utf8');
-  for (const m of searchGo.matchAll(/"(search\.\w+)"/g)) used.add(m[1] + (m[1] + '_other' in nl ? '_other' : ''));
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
   // Hoe werkt dit? (help.ts) reads help.{place}.w, .wn, .z1… and .d by the place's id.
@@ -400,10 +396,9 @@ test('loadLanguage: fetches the catalogue (and English as fallback); failing, Du
 });
 
 test('musical roles, rehearsal status, recordings and releases keep distinct names', () => {
-  // C15 and W41: the separated audio of a take is Partijen; Spoor is the learning route.
   const labels: Dict = {
     'songs.stOefenen': 'Instuderen', 'rail.oefenen': 'Oefenen', 'landing.stC': 'Instuderen',
-    'learn.myParts': 'Mijn partijen', 'music.stems': 'Partijen', 'landing.hParts': 'Sporen', // landing: W47
+    'learn.myParts': 'Mijn partijen', 'music.stems': 'Sporen', 'landing.hParts': 'Sporen',
     'music.grid': 'Greeptabel', 'set.tune': 'Stemapparaat', 'learn.sequence': 'Wissels drillen',
     'lesson.repeat': 'Sectie herhalen', 'learn.start': 'Oefenronde', 'firstchannel.releases': 'Releases',
     'bandset.rules': 'Bandregels', 'talk.inbox': 'Inbox', 'talk.directs': 'Privé',
@@ -411,11 +406,11 @@ test('musical roles, rehearsal status, recordings and releases keep distinct nam
   for (const [k,v] of Object.entries(labels)) assert.equal(nl[k], v, k);
   // Narrow phrases protect terminology without outlawing legitimate homonyms
   // like the parts of an arrangement or the expenses in an account.
-  const retired = /\b(?:Bandafspraken|Alle gesprekken|Mijn bronnen|Start sessie|Nog eens samen spelen|Los spoor|losse sporen|Sporen beschikbaar|Oefenen \(vorm staat\)|Liedjes in Oefenen|Mijn rooster bevestigen)\b/i;
+  const retired = /\b(?:Bandafspraken|Alle gesprekken|Mijn bronnen|Start sessie|Nog eens samen spelen|Partijen maken|Partijen beschikbaar|losse partijen|Oefenen \(vorm staat\)|Liedjes in Oefenen|Mijn rooster bevestigen)\b/i;
   for (const [key, value] of Object.entries(nl)) assert.doesNotMatch(value, retired, key);
   for (const language of shipped) {
     const glossary: Dict = JSON.parse(readFileSync(new URL('glossary/' + language + '.json', root), 'utf8'));
-    for (const term of ['Partijen','Instuderen','Releases','Podiumplan','Greeptabel','Wissels drillen','Stemapparaat',
+    for (const term of ['Sporen','Instuderen','Releases','Podiumplan','Greeptabel','Wissels drillen','Stemapparaat',
       'Sectie herhalen','Uitagenda','Bandregels','Afgevinkt','Gereed','Afronden','Privé','Inbox','Oefenronde',
       'Berichten van de band','Wie komt er?','Kom je?','Vertrek','Liedacties','Plein overdragen','Server overdragen']) {
       assert.ok(glossary[term], language + ' ' + term);
@@ -588,15 +583,4 @@ test('cookieLang: the public pages\' switch is a choice in this browser; anythin
   assert.equal(cookieLang('x_ak_lang=en'), '');
   assert.equal(cookieLang(''), '');
   assert.equal(negotiate('' || cookieLang('ak_lang=fr'), ['de-DE']), 'fr');
-});
-
-test('the tracking promise names every needed cookie, not one (leader 24 Dec, W62)', () => {
-  for (const key of ['uiLanding.weVolgenNietWatJe', 'landing.prTrackS']) {
-    assert.ok(nl[key].includes('De enige cookies zijn nodig om de app te laten werken (zie {cookies}).'), key);
-    for (const l of LANGS) {
-      const s = cat(l)[key];
-      assert.deepEqual(params(s), ['cookies'], `${l} ${key}`);
-      assert.ok(!/enige cookie houdt|only cookie keeps|einzige Cookie|seul cookie/i.test(s), `${l} ${key}: the old single-cookie promise`);
-    }
-  }
 });

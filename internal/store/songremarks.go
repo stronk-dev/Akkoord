@@ -221,14 +221,6 @@ func (s *Store) SongRemarks(ctx context.Context, m Member, song int64) (SongRema
 		}
 		srcs = append(srcs, src{conv: cs[0], rec: rec, spans: spans})
 	}
-	// The aligned sources, read once and only when a remark has a time (mapping through alignment, remarkalign.go).
-	var clocks map[string][]remarkClock
-	timed := func() map[string][]remarkClock {
-		if clocks == nil {
-			clocks = s.remarkClocks(ctx, m, song, texts, doc.Body, doc.Rev)
-		}
-		return clocks
-	}
 	for _, sc := range srcs {
 		ms, err := s.messages(ctx, m, `m.conversation_id = ? AND m.parent_id IS NULL AND m.deleted = 0`, sc.conv.ID)
 		if err != nil {
@@ -239,7 +231,7 @@ func (s *Store) SongRemarks(ctx context.Context, m Member, song int64) (SongRema
 				continue
 			}
 			it := SongRemark{Message: msg, Rec: sc.rec}
-			s.placeRemark(ctx, &it, sc.section, sc.lost, texts, doc.Body, doc.Rev, timed)
+			s.placeRemark(ctx, &it, sc.section, sc.lost, texts, doc.Body, doc.Rev)
 			out.Items = append(out.Items, it)
 		}
 	}
@@ -292,12 +284,8 @@ func (s *Store) sectionRef(ctx context.Context, c Conv, texts *revText, head str
 
 // placeRemark sets an item's anchor, state and place: its own anchor, else
 // its take time, else its section thread's header; when that has no place,
-// its second anchor's. A take's or the original's time is first mapped
-// through the band's shared alignment of that source (timed, computed once
-// per layer): dotted at the lines sung then, moved to the head like a text
-// anchor; without one a take time has no place and the original's sits at
-// its section by the `@` times.
-func (s *Store) placeRemark(ctx context.Context, it *SongRemark, section *remark.Anchor, sectionLost bool, texts *revText, head string, headRev int64, timed func() map[string][]remarkClock) {
+// its second anchor's.
+func (s *Store) placeRemark(ctx context.Context, it *SongRemark, section *remark.Anchor, sectionLost bool, texts *revText, head string, headRev int64) {
 	var a *remark.Anchor
 	own := false
 	switch {
@@ -324,20 +312,15 @@ func (s *Store) placeRemark(ctx context.Context, it *SongRemark, section *remark
 	}
 	var p *remark.Place
 	lost := false
-	if (a.Kind == remark.KindTake || a.Kind == remark.KindRef) && timed != nil {
-		p = mappedPlace(*a, head, timed())
-	}
-	switch {
-	case p != nil: // mapped through its source's alignment: the lines sung then
-	case own:
+	if own {
 		var n *remark.Anchor
 		p, lost, n = s.placeAt(ctx, it.ID, "anchor_json", *a, texts, head, headRev)
 		if n != nil {
 			it.Anchor = json.RawMessage(anchorJSON(*n))
 		}
-	case a == section && sectionLost:
+	} else if a == section && sectionLost {
 		lost = true
-	default:
+	} else {
 		p = remark.PlaceOf(*a, head, nil)
 	}
 	if p == nil && len(it.Second) > 0 {
@@ -484,60 +467,4 @@ func atOr(at *float64) float64 {
 		return -1
 	}
 	return *at
-}
-
-// remarkSpot: the song and the remark that message msg in conversation conv
-// is about (G25 B10), so its notice opens the song at that remark: the
-// thread's top message, when it is a remark with a place in the song's layer
-// that m may see (an anchor on the song, a section thread, or a take's time
-// inside a chapter of the take's song). Otherwise 0, 0: plain talk about the
-// song stays in Overleg, and a take without a song opens the take.
-func (s *Store) remarkSpot(ctx context.Context, m Member, conv, msg int64) (song, top int64) {
-	var parent sql.NullInt64
-	if s.DB.QueryRowContext(ctx, `SELECT parent_id FROM messages WHERE id = ? AND conversation_id = ?`, msg, conv).Scan(&parent) != nil {
-		return 0, 0
-	}
-	top = msg
-	if parent.Valid && parent.Int64 != 0 {
-		top = parent.Int64
-	}
-	var anchor sql.NullString
-	var at sql.NullFloat64
-	var deleted bool
-	if s.DB.QueryRowContext(ctx, `SELECT anchor_json, at, deleted FROM messages WHERE id = ? AND conversation_id = ?`, top, conv).Scan(&anchor, &at, &deleted) != nil || deleted {
-		return 0, 0
-	}
-	c, err := s.Conv(ctx, m, conv)
-	if err != nil || !bandScope(c.Scope) || c.Space != 0 {
-		return 0, 0
-	}
-	switch {
-	case c.Recording == 0 && c.Song != 0 && songLayerConv(c, c.Song):
-		if (anchor.Valid && anchor.String != "" && anchor.String != "null") || c.Section != "" {
-			return c.Song, top
-		}
-	case c.Recording != 0 && at.Valid:
-		t := at.Float64
-		song := s.takeSong(ctx, m.Workspace.ID, c.Recording, t)
-		if song == 0 {
-			return 0, 0
-		}
-		if ok, spans, err := s.recOfSong(ctx, m.Workspace.ID, song, c.Recording, m.ID); err == nil && ok && inSpans(&t, spans) {
-			return song, top
-		}
-	}
-	return 0, 0
-}
-
-// takeSong: the song a recording's moment at belongs to (songRecsSQL's
-// match: a published take by its first chapter, a loose recording by its
-// song, a session by the chapter around at), or 0.
-func (s *Store) takeSong(ctx context.Context, ws, rec int64, at float64) int64 {
-	var song int64
-	s.DB.QueryRowContext(ctx, `SELECT coalesce(CASE WHEN r.source_rev > 0 THEN json_extract(r.chapters_json, '$[0].song')
-		WHEN r.kind != 'session' THEN r.song_id
-		ELSE (SELECT json_extract(j.value, '$.song') FROM json_each(r.chapters_json) j
-			WHERE coalesce(json_extract(j.value, '$.start'), 0) <= ?3 AND ?3 < coalesce(json_extract(j.value, '$.end'), 1e9) LIMIT 1) END, 0)
-		FROM recordings r WHERE r.id = ?2 AND r.workspace_id = ?1`, ws, rec, at).Scan(&song)
-	return song
 }
