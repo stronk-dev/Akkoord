@@ -1168,11 +1168,13 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		}
 	}
 	// Bemiddeling asks: answered in place (a lid may answer; an invaller reads).
+	// A coach is never asked (askedRule, S93) and gets no mediation notice
+	// (S85: lids only), so the band's asks are nothing for them to do.
 	var med struct {
 		Asks []json.RawMessage `json:"asks"`
 		May  bool              `json:"may"`
 	}
-	if s.sub(r, b.Slug, "/api/band/bemiddeling", &med) == http.StatusOK {
+	if !b.Coach && s.sub(r, b.Slug, "/api/band/bemiddeling", &med) == http.StatusOK {
 		for _, raw := range med.Asks {
 			var a struct {
 				State   string `json:"state"`

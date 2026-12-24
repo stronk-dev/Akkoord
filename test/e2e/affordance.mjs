@@ -338,6 +338,9 @@ async function open(p, path, ready, enter) {
   await p.go(path);
   if (!await p.until(ready, 9000)) return false;
   if (!enter) return true;
+  // The probe on an earlier page clicks every button, #pEdit included, and the song page keeps its panes
+  // (saveView): the editor can already be open here, and a click would close it again. Enter only when out.
+  if (await p.ev(enter.ready).catch(() => false)) return true;
   await p.ev(`window.__affErr=[];addEventListener('error',e=>__affErr.push(String(e.message)));addEventListener('unhandledrejection',e=>__affErr.push(String(e.reason?.stack||e.reason)))`);
   await p.ev(`document.querySelector(${JSON.stringify(enter.click)})?.click()`);
   return p.until(enter.ready, 9000);
