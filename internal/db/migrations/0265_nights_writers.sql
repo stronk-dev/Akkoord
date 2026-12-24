@@ -118,24 +118,26 @@ END;
 -- loose row to another day part) drops its night, also a writer that
 -- knows nothing of nights; readers then read the row's own address and the
 -- next syncNights gives it the right night. A row on an afspraak keeps the
--- afspraak's night whatever day it says (store.unpinNight).
+-- afspraak's night whatever day it says, and a row whose afspraak is
+-- deleted keeps its night (it becomes a losse opname, nights_event_gone);
+-- a writer that takes a row off its afspraak unpins it (store.unpinNight).
 CREATE TRIGGER recordings_night_moved AFTER UPDATE OF day, part, event_id ON recordings
-WHEN new.night_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM nights g WHERE g.id = new.night_id AND g.workspace_id IS new.workspace_id
+WHEN new.night_id IS NOT NULL AND NOT (coalesce(old.event_id, 0) != 0 AND coalesce(new.event_id, 0) = 0) AND NOT EXISTS (SELECT 1 FROM nights g WHERE g.id = new.night_id AND g.workspace_id IS new.workspace_id
   AND CASE WHEN coalesce(new.event_id,0) != 0 THEN g.event_id = coalesce(new.event_id,0) ELSE g.event_id IS NULL AND g.day = new.day AND g.part = coalesce(new.part,'') END) BEGIN
   UPDATE recordings SET night_id = NULL WHERE id = new.id;
 END;
 CREATE TRIGGER media_night_moved AFTER UPDATE OF day, part, event_id ON media
-WHEN new.night_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM nights g WHERE g.id = new.night_id AND g.workspace_id IS new.workspace_id
+WHEN new.night_id IS NOT NULL AND NOT (coalesce(old.event_id, 0) != 0 AND coalesce(new.event_id, 0) = 0) AND NOT EXISTS (SELECT 1 FROM nights g WHERE g.id = new.night_id AND g.workspace_id IS new.workspace_id
   AND CASE WHEN new.event_id != 0 THEN g.event_id = new.event_id ELSE g.event_id IS NULL AND g.day = new.day AND g.part = new.part END) BEGIN
   UPDATE media SET night_id = NULL WHERE id = new.id;
 END;
 CREATE TRIGGER pad_lines_night_moved AFTER UPDATE OF day, part, event_id ON pad_lines
-WHEN new.night_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM nights g WHERE g.id = new.night_id AND g.workspace_id IS new.workspace_id
+WHEN new.night_id IS NOT NULL AND NOT (coalesce(old.event_id, 0) != 0 AND coalesce(new.event_id, 0) = 0) AND NOT EXISTS (SELECT 1 FROM nights g WHERE g.id = new.night_id AND g.workspace_id IS new.workspace_id
   AND CASE WHEN coalesce(new.event_id,0) != 0 THEN g.event_id = coalesce(new.event_id,0) ELSE g.event_id IS NULL AND g.day = new.day AND g.part = new.part END) BEGIN
   UPDATE pad_lines SET night_id = NULL WHERE id = new.id;
 END;
 CREATE TRIGGER played_night_moved AFTER UPDATE OF day, event_id ON played
-WHEN new.night_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM nights g WHERE g.id = new.night_id AND g.workspace_id IS new.workspace_id
+WHEN new.night_id IS NOT NULL AND NOT (coalesce(old.event_id, 0) != 0 AND coalesce(new.event_id, 0) = 0) AND NOT EXISTS (SELECT 1 FROM nights g WHERE g.id = new.night_id AND g.workspace_id IS new.workspace_id
   AND CASE WHEN coalesce(new.event_id,0) != 0 THEN g.event_id = coalesce(new.event_id,0) ELSE g.event_id IS NULL AND g.day = new.day AND g.part = '' END) BEGIN
   UPDATE played SET night_id = NULL WHERE id = new.id;
 END;
