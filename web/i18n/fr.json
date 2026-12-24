@@ -5975,7 +5975,7 @@
   "uiLiedjes.bijDezeRegel": "par cette ligne",
   "uiLiedjes.kanttekening": "Note en marge",
   "uiLiedjes.bvFuzzAanRustigOpbouwen": "Par ex. fuzz activé · monter doucement",
-  "uiLiedjes.opEenAndereRegelOm": "sur une autre ligne à prendre jusqu'à présent. En marge de la feuille, sur scène et sur papier; seulement pour le groupe.",
+  "uiLiedjes.opEenAndereRegelOm": "sur une autre ligne pour aller jusque-là. Dans la marge de la feuille, sur scène et sur papier ; seulement pour le groupe.",
   "uiLiedjes.typEerstWatErIn": "Tout d'abord, tapez ce qui devrait être dans la marge.",
   "uiLiedjes.eenNotitieInDeKantlijn": "Une note en marge pour le groupe, comme fuzz activé ou monter doucement. Glisse vers le bas pour plus de lignes.",
   "uiLiedjes.alleenLedenStellenLiedjesVoor": "Seuls les membres présentent des chansons au groupe.",
@@ -17377,5 +17377,6 @@
   "music.trackKinds": "Original, instrumental, karaoké et parties",
   "ownNotes.plusTip": "Une note pour toi dans la marge, comme respirer ici. Glisse vers le bas pour plus de lignes.",
   "ownNotes.lineTip": "Toi seul la vois, à côté de cette ligne",
-  "writing.notesH": "Indications"
+  "writing.notesH": "Indications",
+  "ownNotes.barHint": "sur une autre ligne pour aller jusque-là. Toi seul la vois, sur tes propres appareils."
 }

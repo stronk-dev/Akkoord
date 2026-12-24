@@ -17194,5 +17194,6 @@
   "music.trackKinds": "Origineel, instrumentaal, karaoke en partijen",
   "ownNotes.plusTip": "Een notitie voor jezelf in de kantlijn, zoals adem hier. Sleep omlaag voor meer regels.",
   "ownNotes.lineTip": "Alleen jij ziet hem, naast deze regel",
-  "writing.notesH": "Aanwijzingen"
+  "writing.notesH": "Aanwijzingen",
+  "ownNotes.barHint": "op een andere regel om tot daar te nemen. Alleen jij ziet hem, op je eigen apparaten."
 }

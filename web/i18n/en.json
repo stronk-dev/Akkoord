@@ -5901,7 +5901,7 @@
   "uiLiedjes.bijDezeRegel": "by this line",
   "uiLiedjes.kanttekening": "Margin note",
   "uiLiedjes.bvFuzzAanRustigOpbouwen": "E.g. fuzz on · build up quietly",
-  "uiLiedjes.opEenAndereRegelOm": "on another line to take so far. In the margin of the sheet, on stage and on paper; only for the band.",
+  "uiLiedjes.opEenAndereRegelOm": "on another line to take it up to there. In the sheet’s margin, on stage and on paper; for the band only.",
   "uiLiedjes.typEerstWatErIn": "First, type what should be in the margin.",
   "uiLiedjes.eenNotitieInDeKantlijn": "A margin note for the band, like fuzz on or build up quietly. Drag down for more lines.",
   "uiLiedjes.alleenLedenStellenLiedjesVoor": "Only members present songs to the band.",
@@ -17194,5 +17194,6 @@
   "music.trackKinds": "Original, instrumental, karaoke and parts",
   "ownNotes.plusTip": "A note for yourself in the margin, like breathe here. Drag down for more lines.",
   "ownNotes.lineTip": "Only you see it, beside this line",
-  "writing.notesH": "Cues"
+  "writing.notesH": "Cues",
+  "ownNotes.barHint": "on another line to take it up to there. Only you see it, on your own devices."
 }

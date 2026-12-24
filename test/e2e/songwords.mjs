@@ -63,9 +63,10 @@ try {
     }
     const what = await p.until(`const b=document.getElementById('kantBar');return b&&!b.hidden&&b.querySelector('[data-kb-what]')?.textContent`, 3000);
     check(/^Mijn notitie bij /.test(what ?? ''), `${w}: the bar names a note for me alone Mijn notitie`, what);
+    check(await p.ev("return document.getElementById('kantBar').textContent.includes('Alleen jij ziet hem, op je eigen apparaten')"), `${w}: and says only I see it, not that it is for the band`);
     for (const dark of [false, true]) { await theme(p, dark); await shot(p, `own-bar-${w}-${dark ? 'dark' : 'light'}`) }
     await p.ev("document.querySelector('#kantBar [data-aud=band]')?.click()");
-    check(await p.until("return document.querySelector('#kantBar [data-kb-what]')?.textContent.startsWith('Kanttekening')", 2000), `${w}: for the band it says Kanttekening`);
+    check(await p.until("const b=document.getElementById('kantBar');return b.querySelector('[data-kb-what]')?.textContent.startsWith('Kanttekening')&&b.textContent.includes('alleen voor de band')", 2000), `${w}: for the band it says Kanttekening, for the band only`);
     await p.ev("document.querySelector('#kantBar [data-aud=me]')?.click()");
     await p.ev(`const i=document.querySelector('#kantBar input');i.value='adem hier';i.form.requestSubmit(i.form.querySelector('.pri'))`);
     await p.until(`const r=await fetch('/api/margin/${id}');return r.ok&&(await r.json()).some(n=>n.text==='adem hier')`, 6000);

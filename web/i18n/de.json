@@ -5901,7 +5901,7 @@
   "uiLiedjes.bijDezeRegel": "Durch diese Linie",
   "uiLiedjes.kanttekening": "Randnotiz",
   "uiLiedjes.bvFuzzAanRustigOpbouwen": "Z. B. Fuzz an · ruhig aufbauen",
-  "uiLiedjes.opEenAndereRegelOm": "auf einer anderen Linie, die man bis jetzt nehmen kann: am Rande des Blattes, auf der Bühne und auf dem Papier; nur für das Band.",
+  "uiLiedjes.opEenAndereRegelOm": "auf eine andere Zeile, um bis dorthin zu nehmen. Am Rand des Blatts, auf der Bühne und auf Papier; nur für die Band.",
   "uiLiedjes.typEerstWatErIn": "Geben Sie zunächst ein, was in der Marge sein sollte.",
   "uiLiedjes.eenNotitieInDeKantlijn": "Eine Randnotiz für die Band, etwa Fuzz an oder ruhig aufbauen. Zieh nach unten für mehr Zeilen.",
   "uiLiedjes.alleenLedenStellenLiedjesVoor": "Nur Mitglieder präsentieren Songs für die Band.",
@@ -17194,5 +17194,6 @@
   "music.trackKinds": "Original, Instrumental, Karaoke und Stimmen",
   "ownNotes.plusTip": "Eine Notiz für dich am Rand, etwa hier atmen. Zieh nach unten für mehr Zeilen.",
   "ownNotes.lineTip": "Nur du siehst sie, neben dieser Zeile",
-  "writing.notesH": "Hinweise"
+  "writing.notesH": "Hinweise",
+  "ownNotes.barHint": "auf eine andere Zeile, um bis dorthin zu nehmen. Nur du siehst sie, auf deinen eigenen Geräten."
 }

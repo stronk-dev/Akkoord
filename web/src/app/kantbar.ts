@@ -150,7 +150,7 @@ export function bindKant(h: KantHost) {
       ${aud}<p class="small kb-who">${who}</p>${ask}
       <form data-kb-form><input name="t" maxlength="200" autocomplete="off" placeholder="${uiAttribute('uiLiedjes.bvFuzzAanRustigOpbouwen')}" aria-label="${esc(word())}" value="${esc(typed ?? sel.text)}">
       <button class="pri" type="submit">${save}</button>${sel.row !== undefined || (sel.own !== undefined && !sel.placing) ? `<button type="button" class="danger" data-kb="rm">${uiText('firstbook.remove')}</button>` : ''}</form>
-      <p class="small">${verb('click')} ${uiText('uiLiedjes.opEenAndereRegelOm')}</p>`;
+      <p class="small">${verb('click')} ${uiText(own ? 'ownNotes.barHint' : 'uiLiedjes.opEenAndereRegelOm')}</p>`;
     bar.hidden = false;
   };
   /** The section of the selection is written out more than once (a reused chorus): band text there counts every time. */
