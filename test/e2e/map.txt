@@ -2848,3 +2848,19 @@ web/src/app/releasecomments.ts  composer kanaal release
 web/src/app/kanaal.ts           composer
 web/src/app/draftspure.ts       composer
 internal/server/overleg.go      composer
+
+# W39: live on the pages that show band and scene data (Leden, Bandpagina, Versies, Prikbord, Pleinen, Uitagenda)
+web/src/app/links.ts            livepages
+web/src/app/band.ts             livepages
+web/src/app/bandpage.ts         livepages
+web/src/app/versions.ts         livepages
+web/src/app/prikbord.ts         livepages
+web/src/app/scene.ts            livepages
+web/src/app/sceneview.ts        livepages
+web/src/app/pleinen.ts          livepages
+internal/server/links.go        livepages
+internal/server/prikbord.go     livepages
+internal/server/pleinen.go      livepages
+internal/server/social.go       livepages
+internal/server/planner.go      livepages
+internal/store/pleinen.go       livepages
