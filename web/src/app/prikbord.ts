@@ -303,13 +303,14 @@ function placeMenu(b: Board): CtxItem[] {
   const items: CtxItem[] = [];
   const reasons = new Set<string>();
   for (const k of b.kinds) {
-    if (k === 'support') continue;
     const who = k === 'beschikbaar' || k === 'gezocht' ? b.can[k] : (k === 'support' || k === 'ruimte') ? b.can.band : (b.can.band.ok ? b.can.band : b.can.person);
     const reason = !who.ok && boardReason(who);
     if (reason && !reasons.has(reason)) {
       reasons.add(reason);
       items.push({ label: reason, off:true, run: () => {} });
     }
+    // Gezocht voor een avond (W40, A1 4F): a band asks for or offers an evening where bands put their notes; it lives on Uitagenda's list.
+    if (k === 'support') { items.push({ label: uiText('uiScene.gezochtVoorEenAvond'), icon: 'users', hint: who.ok ? KIND_HINT[k] : undefined, off: !who.ok, run: () => go('/scene/spelen/support/nieuw') }); continue }
     items.push({ label: KIND[k], icon: k === 'beschikbaar' ? 'user' : 'users', hint: who.ok ? KIND_HINT[k] : undefined, off: !who.ok, run: () => go(`/scene/prikbord/nieuw?soort=${k}`) });
   }
   return items;
