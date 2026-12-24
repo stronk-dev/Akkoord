@@ -11,8 +11,8 @@ import { takeLine, type PracticeTake } from '../music/practicetake.ts';
 import { toR, toV } from '../music/playline.ts';
 import { videoRates } from './speed.ts';
 import { previewNote, thisBrowser } from './embedhint.ts';
-import { youtubeVol } from '../music/volume.ts';
-import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted } from './listen.ts';
+import { youtubeVol, youtubeOwn } from '../music/volume.ts';
+import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted, setListenVol, setListenMuted } from './listen.ts';
 import { api, bp, esc } from './core.ts';
 import { Interp, lostOutput, reasonOf, stopsWhole, sdkReason, viaLine, deviceKind, orderDevices, keepPick, type Reason, type SpDevice, type DeviceKind } from './spotifyplay.ts';
 import { icon } from './icons.ts';
@@ -309,9 +309,37 @@ export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, labe
     }), 12000);
     speeds.changed();
     // The listening volume, through the player's own volume (0..100: YouTube cannot boost).
-    const vol = () => { try { const y = youtubeVol(listenVol(), listenMuted()); p.setVolume?.(y.volume); if (y.mute) p.mute?.(); else p.unMute?.() } catch { /* gone */ } };
+    // YouTube's own control (the speaker at its top right) changes the same volume: read back
+    // from the API's state (getVolume/isMuted, kept current by the frame; nothing is sent), a
+    // change there becomes the listening volume, so the dock's control shows it and the next
+    // video starts there instead of undoing it. Only a change in what YouTube reports counts
+    // (a player that ignores setVolume, as on iOS, never resets the listening volume), and not
+    // while our own push is on its way to the frame (a moment; the grace ends once it arrives).
+    let sent = { volume: -1, mute: false }, grace = 0, readT = 0, seen: { v: number; m: boolean } | null = null;
+    const vol = () => {
+      try {
+        const y = youtubeVol(listenVol(), listenMuted());
+        sent = y; grace = performance.now() + 1500;
+        p.setVolume?.(y.volume); if (y.mute) p.mute?.(); else p.unMute?.();
+      } catch { /* gone */ }
+    };
+    const readBack = () => {
+      try {
+        const v = p.getVolume?.(), m = p.isMuted?.();
+        if (typeof v !== 'number' || typeof m !== 'boolean') return;
+        const now = { v: Math.round(v), m }, was = seen;
+        seen = now;
+        if (now.v === sent.volume && now.m === sent.mute) { grace = 0; return }
+        if (!was || (was.v === now.v && was.m === now.m) || performance.now() < grace) return;
+        const own = youtubeOwn(now.v, now.m, listenVol());
+        sent = youtubeVol(own.volume, own.mute);
+        if (own.volume !== listenVol()) setListenVol(own.volume);
+        setListenMuted(own.mute);
+      } catch { /* gone */ }
+    };
     vol();
     const off = onListen(vol);
+    readT = window.setInterval(readBack, 400);
     return {
       kind: 'youtube', label, synced: true, volume: 'capped',
       videoRates: speeds, setRate: speeds.request,
@@ -321,7 +349,7 @@ export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, labe
       play() { p.playVideo() },
       pause() { p.pauseVideo() },
       seek(t) { p.seekTo(Math.max(0, t), true) },
-      destroy() { speeds.listen(() => {}); off(); try { p.destroy() } catch { /* gone */ } f.remove() },
+      destroy() { speeds.listen(() => {}); off(); clearInterval(readT); try { p.destroy() } catch { /* gone */ } f.remove() },
     };
   } catch (e) { f.remove(); throw e }
 }
