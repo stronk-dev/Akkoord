@@ -27,10 +27,10 @@ import (
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
-// machineMode is `akkoord machine`: the same binary on an operator-owned
-// host, linked to the app over mutual TLS (internal/machine). It enrolls
-// with a join code from the join file (or AKKOORD_MACHINE_CODE while it has
-// no state), keeps its key and certificate in -state and heartbeats with
+// machineMode is `akkoord machine`: the same binary on a host, whoever
+// owns it (AGENTS.md rule 5), linked to the app over mutual TLS
+// (internal/machine). It enrolls with a join code from the join file (or
+// AKKOORD_MACHINE_CODE while it has no state), keeps its key and certificate in -state and heartbeats with
 // what its self-check found. Folders are the host's choice; Beheer never
 // sends a path. A new machine has no duties; it stores and runs only what
 // the app assigns.

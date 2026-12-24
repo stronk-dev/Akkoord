@@ -149,7 +149,7 @@ digest and verification. Targets:
 |---|---|---|
 | `local` | Default, self-hosters, a NAS mount | The database stays on local disk regardless. |
 | S3 | One operator-configured private bucket (`-s3-endpoint`, `-s3-bucket`, `-s3-region`) | Garage, Hetzner, B2, R2 and similar. Media is always served **through Akkoord** after the visibility check. |
-| Machine with Opnames bewaren | An operator-owned disk host (deploy/machine/README.md) | The machine initiates mutual TLS to the private machine listener; optional encryption at rest (TOPOLOGY §11, decision 7). |
+| Machine with Opnames bewaren | A linked machine's disk, the operator's own or lent (deploy/machine/README.md) | The machine initiates mutual TLS to the private machine listener; optional encryption at rest (TOPOLOGY §11, decision 7). |
 
 Derived files (proxies, peaks, renders) stay on local disk as a cache and are rebuilt when
 missing. Players stream the proxy, so remote storage is touched mainly on upload, original
