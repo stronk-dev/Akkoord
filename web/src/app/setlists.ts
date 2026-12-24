@@ -740,7 +740,8 @@ const shortDate = (ms: number) => new Date(ms).toLocaleDateString(locale(), { da
 /** When a song was last played, from the Gespeeld log (loaded once; the block redraws when it is there). */
 function lastDays(): Map<number, string> | null {
   const log = cachedLog();
-  if (!log) { void playedLog().then(() => { if (cur && !dirty) drawMain() }); return null }
+  // Draw again only once the log arrived: offline or failing, a redraw would ask again at once, without end.
+  if (!log) { void playedLog().then(() => { if (cachedLog() && cur && !dirty) drawMain() }); return null }
   return lastPlayed(log);
 }
 /** A reserve song's facts: artist, key, tempo, length, who put it there (or "alleen vanavond") and, when long ago, the last time played. */
