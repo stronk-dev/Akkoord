@@ -21,6 +21,8 @@ var noticePhrases = map[string][4]string{
 	"avond":   {"avond", "evening", "abends", "soir"},
 	"mention": {"%s noemde je%s", "%s mentioned you%s", "%s hat dich%s erwähnt", "%s t’a mentionné%s"},
 	"reply":   {"%s antwoordde je%s", "%s replied to you%s", "%s hat dir%s geantwortet", "%s t’a répondu%s"},
+	"comment": {"%s reageerde op %s die je volgt", "%s replied to %s that you follow", "%s hat auf %s geantwortet, dem du folgst", "%s a répondu à %s que tu suis"},
+	"aTake":   {"een take", "a take", "einen Take", "une prise"},
 	"first": {
 		"%s plaatste een eerste bericht in %s.",
 		"%s posted for the first time in %s.",
