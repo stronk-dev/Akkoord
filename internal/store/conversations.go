@@ -172,6 +172,7 @@ type Conv struct {
 	SongArchived  bool      `json:"song_archived,omitempty"`
 	Version       int64     `json:"version,omitempty"`      // the song version it is about (migration 0049)
 	VersionName   string    `json:"version_name,omitempty"` // its name
+	VersionGone   bool      `json:"version_gone,omitempty"` // that version was deleted: Version is 0, the name stays (W69)
 	Section       string    `json:"section,omitempty"`
 	Setlist       int64     `json:"setlist,omitempty"`
 	SetlistName   string    `json:"setlist_name,omitempty"`

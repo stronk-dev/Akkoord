@@ -511,3 +511,90 @@ func TestVersionsTiers(t *testing.T) {
 	want(t, inv.do("DELETE", path+"/versions/"+itoa(f.ID), nil, nil), 403)
 	want(t, a.do("DELETE", path+"/versions/"+itoa(f.ID), nil, nil), 200)
 }
+
+// Deleting a version a set pinned (J10, W69): the delete first names the
+// sets; once confirmed, the set keeps the pin as gone (its name, never a
+// silent swap to the Bandversie), and a remark keeps the version's name.
+func TestDeleteVersionKeepsPinsAndRemarks(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Band")
+	a := joined(t, ts, st, ws, "Anna")
+	s := newVerSong(t, a, "Title: Nachtbus\n[V]\nE\nelektrisch licht\n")
+	var f store.Version
+	want(t, a.do("POST", "/api/songs/"+itoa(s.ID)+"/versions", map[string]any{"base": s.Rev, "name": "Akoestisch"}, &f), 201)
+	type item struct {
+		Song    int64
+		Version int64
+		Gone    *struct {
+			ID   int64
+			Name string
+		}
+	}
+	var sl struct {
+		ID, Rev int64
+		Items   []item
+	}
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Donderdag", "items": []map[string]any{{"song": s.ID, "version": f.ID}, {"song": s.ID}}}, &sl), 201)
+	var cv store.Conv
+	want(t, a.do("POST", "/api/convs", map[string]any{"kind": "topic", "title": "Geen solo", "song": s.ID, "version": f.ID}, &cv), 201)
+	path := "/api/songs/" + itoa(s.ID) + "/versions/" + itoa(f.ID)
+	want(t, a.do("PATCH", path, map[string]any{"old": true}, nil), 200)
+
+	// Unconfirmed: refused, naming the set, nothing changed.
+	var pinned struct {
+		Sets []struct {
+			ID   int64
+			Name string
+		}
+	}
+	want(t, a.do("DELETE", path, nil, &pinned), 409)
+	if len(pinned.Sets) != 1 || pinned.Sets[0].ID != sl.ID || pinned.Sets[0].Name != "Donderdag" {
+		t.Fatalf("pinned sets = %+v", pinned)
+	}
+	if l := versionsOf(t, a, s.ID); len(l.Versions) != 2 {
+		t.Fatalf("an unconfirmed delete removed the version: %+v", l.Versions)
+	}
+
+	want(t, a.do("DELETE", path+"?confirm=1", nil, nil), 200)
+	var got struct {
+		Rev   int64
+		Items []item
+	}
+	want(t, a.do("GET", "/api/setlists/"+itoa(sl.ID), nil, &got), 200)
+	if got.Items[0].Version != 0 || got.Items[0].Gone == nil || got.Items[0].Gone.ID != f.ID || got.Items[0].Gone.Name != "Akoestisch" || got.Rev <= sl.Rev {
+		t.Fatalf("pin after delete = %+v rev %d (was %d)", got.Items[0], got.Rev, sl.Rev)
+	}
+	if got.Items[1].Gone != nil {
+		t.Fatalf("the following item got a gone mark: %+v", got.Items[1])
+	}
+	// The song's versions name what is gone, for a sheet opened from the set.
+	var vl struct {
+		Gone []struct {
+			ID   int64
+			Name string
+		}
+	}
+	want(t, a.do("GET", "/api/songs/"+itoa(s.ID)+"/versions", nil, &vl), 200)
+	if len(vl.Gone) != 1 || vl.Gone[0].ID != f.ID || vl.Gone[0].Name != "Akoestisch" {
+		t.Fatalf("versions gone = %+v", vl.Gone)
+	}
+	// The remark keeps the version's name, marked gone; it no longer links the chart.
+	var th struct{ Conv store.Conv }
+	want(t, a.do("GET", "/api/convs/"+itoa(cv.ID), nil, &th), 200)
+	if th.Conv.VersionName != "Akoestisch" || !th.Conv.VersionGone || th.Conv.Version != 0 {
+		t.Fatalf("remark after delete = version %d name %q gone %v", th.Conv.Version, th.Conv.VersionName, th.Conv.VersionGone)
+	}
+
+	// Saving the set keeps the mark; picking another version clears it.
+	body := map[string]any{"name": "Donderdag", "rev": got.Rev, "items": []map[string]any{{"song": s.ID, "gone": map[string]any{"id": f.ID, "name": "Akoestisch"}}, {"song": s.ID}}}
+	want(t, a.do("PUT", "/api/setlists/"+itoa(sl.ID), body, &got), 200)
+	if got.Items[0].Gone == nil || got.Items[0].Gone.Name != "Akoestisch" {
+		t.Fatalf("save dropped the gone mark: %+v", got.Items[0])
+	}
+	band := versionsOf(t, a, s.ID).Band
+	body = map[string]any{"name": "Donderdag", "rev": got.Rev, "items": []map[string]any{{"song": s.ID, "version": band, "gone": map[string]any{"id": f.ID, "name": "Akoestisch"}}, {"song": s.ID}}}
+	want(t, a.do("PUT", "/api/setlists/"+itoa(sl.ID), body, &got), 200)
+	if got.Items[0].Gone != nil || got.Items[0].Version != band {
+		t.Fatalf("a new pick kept the gone mark: %+v", got.Items[0])
+	}
+}
