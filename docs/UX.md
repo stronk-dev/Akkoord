@@ -8653,7 +8653,8 @@ page behind it, Back lands in Komend (a past date: Geweest), not the month.
 
 **Entries.** The day sheet's *Afspraak openen* and the event's permalink;
 Vandaag's *Straks* and the day ribbon (`commitmentPath`), also Ik → Agenda; a
-notice about an event and a *Herinner* reminder (`noticePath`); a thread's
+notice about a gig's set, who plays or a shared evening (a moved date and a
+*Herinner* land on Kom je? in the day sheet instead, A1 2C); a thread's
 "Repetitie do 12 dec" anchor. Aanhang opening a page link lands in the band's
 Agenda. `/repetitie/{id}` keeps opening the session plan until step 5.
 
