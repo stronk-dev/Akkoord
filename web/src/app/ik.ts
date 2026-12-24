@@ -88,7 +88,18 @@ const TAB_ICON: Partial<Record<Pane, string>> = { agenda: 'calendar', wiebetaald
 type Own = 'opnames' | 'invalwerk' | 'aantekeningen';
 const OWN: Own[] = ['opnames', 'invalwerk', 'aantekeningen'];
 let doors: { who: number; have: Set<Own>; at: number } | null = null;
-const hasOwn = (p: Pane) => !(OWN as Pane[]).includes(p) || (!!doors && doors.who === app.me?.id && doors.have.has(p as Own));
+/** The doors this device saw last (at 0: not asked yet on this page), so the first paint already has the
+ *  tabs the answer will bring and the bar does not reflow or wrap under the reader when it arrives. */
+const DOORS_KEY = 'akkoord.ikDoors';
+function remembered() {
+  const me = app.me;
+  if (doors || !me) return;
+  try {
+    const [who, list] = (localStorage.getItem(DOORS_KEY) ?? '').split(':');
+    if (Number(who) === me.id) doors = { who: me.id, have: new Set((list ?? '').split(',').filter((x): x is Own => (OWN as string[]).includes(x))), at: 0 };
+  } catch { /* storage blocked: the answer draws the tabs */ }
+}
+const hasOwn = (p: Pane) => { remembered(); return !(OWN as Pane[]).includes(p) || (!!doors && doors.who === app.me?.id && doors.have.has(p as Own)) };
 /** Remember which own jobs the overview listed (from showOverview, or a quiet fetch for the avatar menu). */
 function noteDoors(o: Overzicht) {
   const me = app.me;
@@ -97,9 +108,12 @@ function noteDoors(o: Overzicht) {
   if (o.own && o.own.recordings + o.own.media > 0) have.add('opnames'); // a door once there is something behind it, also in no band
   if (o.deps) have.add('invalwerk');
   if (o.notes_kept) have.add('aantekeningen');
+  remembered();
   const same = doors?.who === me.id && [...have].join() === [...doors.have].join();
   doors = { who: me.id, have, at: Date.now() };
+  try { localStorage.setItem(DOORS_KEY, me.id + ':' + [...have].join(',')) } catch { /* the next page asks again */ }
   if (!same && active()) drawIkTabs();
+  else if (active()) $('ikTabs').dataset.doors = '1';
 }
 async function loadDoors() {
   const me = app.me;
@@ -163,6 +177,8 @@ function drawIkTabs() {
     a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     a.hidden = !allowed(p) || (!on && !hasOwn(p));
   }
+  // Set once this page has the overview's answer (a check waits for it before measuring the bar).
+  if (doors?.at) strip.dataset.doors = '1'; else delete strip.dataset.doors;
   fitTabs(strip);
 }
 
