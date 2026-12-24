@@ -435,6 +435,13 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			a.Path = "/scene/muzikanten"
 		}
+	case "lesinbox":
+		// A pupil's take through a lesbrief (lessoninbox.go), to its maker
+		// alone: a fixed line, never the pupil's name.
+		a.Kind, a.Body, a.Path = "requests", l.line("lesinbox"), "/opnames/"+strconv.FormatInt(n.Recording, 10)
+		if n.What == "full" {
+			a.Body, a.Path = l.line("lesinboxFull"), n.Page
+		}
 	case "scene-vraag":
 		// Vraag deze muzikant (musicianquestion.go): only that a question came
 		// in, never the visitor's name, contact or words.

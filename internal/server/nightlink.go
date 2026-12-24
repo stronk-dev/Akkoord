@@ -29,7 +29,29 @@ func (s *server) resolveNight(w http.ResponseWriter, r *http.Request) {
 		nightLocation
 		Plan   string   `json:"plan,omitempty"`
 		Groups []string `json:"groups,omitempty"`
+		// Night and Home (S96 B3): the night behind the address through
+		// night_keys, and the night whose page shows it; absent when the
+		// viewer sees nothing there.
+		Night int64 `json:"night,omitempty"`
+		Home  int64 `json:"home,omitempty"`
 	}{nightLocation: nightLocation{next.Key(), next.Event}}
+	if m := member(r); store.Full(m.Tier) {
+		// Rows an older binary wrote have no night yet; give them one first.
+		if err := s.st.SyncNights(r.Context(), m.Workspace.ID, m.ID); err != nil {
+			serverErr(w, err)
+			return
+		}
+		if own, home, err := s.st.ResolveNightID(r.Context(), m, n.Key(), mayViewMedia); err == nil {
+			out.Night, out.Home = own.ID, home.ID
+			// An address whose evening was added to an afspraak opens that afspraak.
+			if home.Event != 0 && next.Event == 0 {
+				out.nightLocation = nightLocation{home.Legacy().Key(), home.Event}
+			}
+		} else if !errors.Is(err, store.ErrNotFound) {
+			serverErr(w, err)
+			return
+		}
+	}
 	if r.URL.Query().Get("groups") == "1" {
 		out.Plan, out.Groups, err = s.st.SessionGroups(r.Context(), member(r), next, mayViewMedia)
 		if err != nil {

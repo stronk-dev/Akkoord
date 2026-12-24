@@ -56,6 +56,14 @@ try {
   if (SHOTS) { await A.ev(`document.getElementById('gsBrief').scrollIntoView()`); await A.shot(SHOTS + '/brief-sheet-1440.png') }
   await A.size(390, 844); await sleep(200);
   if (SHOTS) { await A.ev(`document.getElementById('gsBrief').scrollIntoView()`); await A.shot(SHOTS + '/brief-sheet-390.png') }
+  // W57: a tick in a small label is a whole checkbox (no squeezed dot) on a 44 px row, in both themes.
+  for (const theme of ['light', 'dark']) {
+    await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await sleep(100);
+    const box = await A.ev(`return [...document.querySelectorAll('#gsBrief .gbpick input[type=checkbox]')].map(i=>{const r=i.getBoundingClientRect(),l=i.closest('label').getBoundingClientRect();return {n:i.name,w:Math.round(r.width),h:Math.round(r.height),row:Math.round(l.height)}})`);
+    check(box.length >= 3 && box.every(b => b.w >= 13 && b.h >= 13 && Math.abs(b.w - b.h) <= 2 && b.row >= 44), 'the brief\'s ticks are whole checkboxes on 44 px rows at 390 (' + theme + ')', box);
+    if (SHOTS) { await A.ev(`document.querySelector('#gsBrief .gbpick').scrollIntoView({block:'center'})`); await A.shot(SHOTS + `/w57-brief-ticks-390-${theme}.png`) }
+  }
+  await A.ev(`delete document.documentElement.dataset.theme`);
   check(await A.ev(`const b=document.querySelector('#gsBrief [data-b=make]').getBoundingClientRect();return b.right<=390&&document.getElementById('gigSheet').scrollWidth<=document.getElementById('gigSheet').clientWidth+1`), 'fits a phone without sideways scrolling');
   await A.size(1440, 900);
 

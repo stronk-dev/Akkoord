@@ -41,6 +41,10 @@ func (s *server) shortMeta(w http.ResponseWriter, r *http.Request, q *recReq) (s
 		writeErr(w, http.StatusBadRequest, "unknown recording")
 		return store.Recording{}, ""
 	}
+	if err == nil && p.Pupil { // a pupil's take stays with the teacher (lessoninbox.go)
+		writeErr(w, http.StatusForbidden, "a pupil's take stays with the teacher")
+		return store.Recording{}, ""
+	}
 	if err != nil {
 		serverErr(w, err)
 		return store.Recording{}, ""

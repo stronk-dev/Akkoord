@@ -131,6 +131,8 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;
   if (n.kind === 'judge' && n.night) return '/opnames/sessie/' + encodeURIComponent(n.night) + '?beoordelen=1';
   if (n.kind === 'takes' && n.batch) return '/opnames/sessie/' + n.batch;
+  // A pupil's take opens its take page; a full lesbrief its panel (S98 P5).
+  if (n.kind === 'lesinbox') return n.what === 'full' ? (n.page && /^\/setlijsten\/\d+\?lesbrief=1$/.test(n.page) ? n.page : '/setlijsten') : n.recording ? '/opnames/' + n.recording : '/opnames';
   if (n.kind === 'comment' && n.recording) return '/opnames/' + n.recording + (n.t != null ? '?t=' + n.t : '') + (n.message ? '#m' + n.message : '');
   if (n.conv) return '/overleg/' + n.conv + (n.message ? '#m' + n.message : '');
   return '/overleg';

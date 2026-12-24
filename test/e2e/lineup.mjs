@@ -112,7 +112,10 @@ try {
   await S.type('#depPart', 'drums');
   await S.ev(`document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').click()`);
   check(await S.until(`return document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').classList.contains('on')`), 'leave: the leaver picks "Meenemen"');
-  const dep = (await call(S, 'GET', `/api/departures/${(await call(S, 'GET', '/api/departures')).j[0].id}`)).j;
+  // The part saves on its own (debounced), apart from the choice: wait for both on the server.
+  const depId = (await call(S, 'GET', '/api/departures')).j[0].id;
+  let dep = {};
+  for (let i = 0; i < 40; i++) { dep = (await call(S, 'GET', `/api/departures/${depId}`)).j; if (dep.part === 'drums' && dep.items?.find(x => x.song === songs[1])?.choice === 'take') break; await sleep(150) }
   check(dep.part === 'drums' && dep.items?.find(i => i.song === songs[1])?.choice === 'take', 'leave: part and choice saved', dep);
   const tk = await S.ev(`const h=document.getElementById('depTake').getAttribute('href');const r=await fetch(h);return {cd:r.headers.get('Content-Disposition'),t:await r.text()}`);
   check(/attachment/.test(tk.cd) && tk.t.includes('Nachtbus') && !tk.t.includes('Havenlicht') && !tk.t.includes('la la'), 'leave: the takeaway has the taken song, no text', tk);

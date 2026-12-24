@@ -81,6 +81,8 @@ function privacyChecks(p:Policy) {
 }
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; notes?: VersionNotes; version_check?: VersionCheck; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
+  /** Pupil takes through lesbrieven (S98): a count and bytes only. */
+  pupil_takes?: { n: number; bytes: number };
   bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; folder?: string; error?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
 const PAUSES: [string, string, string][] = uiTable(() => ([
@@ -1795,6 +1797,7 @@ async function drawHealth(body: HTMLElement) {
         ${meter('recordings', uiText('rail.opnames'), h.recordings, 'Originelen, afgeleide bestanden en takes.')}
         ${meter('media', uiText('uiOpnames.fotoSEnVideoS'), h.media, 'Originelen en afgeleide bestanden.')}
         </div>
+        ${h.pupil_takes ? `<p class="small" id="admPupilTakes">${icon('mic')} <b>${uiText('lbinbox.adminCount')}</b> · ${h.pupil_takes.n} · ${size(h.pupil_takes.bytes)} <span class="admmeterhint">${uiText('lbinbox.adminHint')}</span></p>` : ''}
         <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> vrij</span></p></div>
       <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}${versionCheckHtml(h.version_check,day)}<div id="admUpdates" hidden></div></div>
     </div>

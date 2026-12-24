@@ -165,15 +165,16 @@ try {
       // I09: an evening with an appointment has one page, so its row links De avond (the appointment
       // on Erna); Sessie, the library's night page, stays only for a loose evening.
       const night = ev ? ['avond', `/afspraak/${ev}`, `a[href^="/afspraak/${ev}?fase=erna"]`, `#vAfspraak.active`]
-        : ['session', `/opnames/sessie/${key}`, `a[data-session]`, `#rnHead .rl-night`];
-      for (const [action, path, sel, landed] of [['wopen', `/opnames/${id}`, `a[data-wopen]`, `#rnHead .rl-night`], night]) {
+        // W60: the old sessie address follows its night, so a loose evening lands on its own page, /afspraak/los/{id}.
+        : ['session', `/opnames/sessie/${key}`, `a[data-session]`, `#vAfspraak.active .los`, '/afspraak/los/\\d+$'];
+      for (const [action, path, sel, landed, to] of [['wopen', `/opnames/${id}`, `a[data-wopen]`, `#rnHead .rl-night`], night]) {
         // S54: Per liedje keeps only my own evening still to cut; every whole recording is under Hele opnames.
         await p.go('/opnames?scope=whole');
         const row = `[data-whole="${id}"]`, link = `${row} ${sel}`;
         check(await p.until(`const a=document.querySelector('${link}');return a&&a.pathname.endsWith('${path}')&&a.offsetWidth&&
           !!document.querySelector('${row} [data-wedit]')===${edit}&&!!document.querySelector('${row} [data-lplay]')`), `${w}: ${action} is a link, edit rights ${edit}`);
         await p.click(link);
-        check(await p.until(`return location.pathname.endsWith('${path}')&&document.querySelector('${landed}')&&
+        check(await p.until(`return (${to ? `new RegExp(${JSON.stringify(to)}).test(location.pathname)` : `location.pathname.endsWith('${path}')`})&&document.querySelector('${landed}')&&
           (document.getElementById('recEd')?.hidden??true)&&[...document.querySelectorAll('audio,video')].every(m=>m.paused)`), `${w}: ${action} opens without editing or playing`);
       }
     }

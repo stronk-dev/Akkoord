@@ -7,7 +7,7 @@ import { dateFormatter, t as uiText, uiAttribute } from './i18n.ts';
 // row with Afspraak van maken. A row opens the evening's page on Erna. Search
 // text stays in this member's tab, outside the route and shared navigation.
 import { t as labelText } from './i18n.ts';
-import { formDialog, $, api, app, esc, full, here, may, nav, on, owner, settings, setSetting, undoToast } from './core.ts';
+import { formDialog, $, api, app, esc, full, here, may, nav, on, owner, settings, setSetting, toast, undoToast } from './core.ts';
 import { positionMaat } from './demaat.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -21,6 +21,8 @@ import { settingsReady, pull } from './prefs.ts';
 
 type Task = 'takes'|'gespeeld'|'opnames'|'notities'|'kosten';
 interface Row {
+  /** The evening's night (S96): a losse opname's page is /afspraak/los/{night}; rev its base for Afspraak van maken. */
+  night?:number; rev?:number; archived_at?:number; archived_by?:string;
   key:string; day:string; part?:string; event?:number; kind?:string; state?:string;
   title?:string; place?:string; time?:string;
   played:number; takes:number; recordings:number; photos:number; videos:number;
@@ -30,7 +32,7 @@ interface Row {
   /** Kladblok lines this member may read (kladblok.ts): a small mark, never a task. */
   pad?:number;
 }
-interface Page { next: Row[]; past: Row[]; more:boolean }
+interface Page { next: Row[]; past: Row[]; more:boolean; archived?:number }
 
 const when = dateFormatter({weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const date = (day:string) => when.format(new Date(day+'T12:00'));
@@ -38,7 +40,8 @@ const date = (day:string) => when.format(new Date(day+'T12:00'));
 const path = (key:string, section:string) => '/opnames/sessie/'+encodeURIComponent(key)+'?deel='+section;
 // A logged evening opens its page (K47).
 const page0 = (key:string) => { const ev=parseNight(key)?.event; return ev?afspraakPath(ev):path(key,'opnames') };
-const href = (r:Row) => r.event?afspraakPath(r.event,'erna'):path(r.key,'opnames');
+// Every evening opens the afspraak page (S96 B4): a losse opname its own, /afspraak/los/{night}.
+const href = (r:Row) => r.event?afspraakPath(r.event,'erna'):r.night?'/afspraak/los/'+r.night:path(r.key,'opnames');
 // A loose evening with only kladblok lines (a jam outside the agenda) is a Losse avond, not a recording.
 const kind = (r:Row) => !r.event?(r.pad&&!r.recordings&&!r.takes&&!r.photos&&!r.videos?uiText('pad.looseNight'):uiText('uiAgenda.losseOpname')):r.kind==='optreden'?uiText('firstsub.gig'):r.kind==='studio'?uiText('agenda.studio'):uiText('uiOpnames.repetitie');
 const heading = (r:Row) => [kind(r),r.title,r.place].filter(Boolean).join(' · ');
@@ -50,7 +53,7 @@ function page(filters:URLSearchParams, offset:number, size:number) {
   params.set('hour',String(now.getHours()));
   params.set('offset',String(offset));
   params.set('limit',String(size));
-  return api<Page>('GET','/api/sessions?'+params,undefined,true);
+  return api<Page>('GET','/api/nights?'+params,undefined,true);
 }
 
 /** One night's row of the index (the session page's Afronden checklist); undefined offline or unknown. */
@@ -84,7 +87,7 @@ function songChips(r:Row) {
   const rest=r.played-s.length;
   return `<span class="snSongs">${s.map(x=>`<span class="snChip">${esc(x.title)}</span>`).join('')}${rest>0?`<span class="snChip more">+${rest}</span>`:''}</span>`;
 }
-function line(r:Row, upcoming=false) {
+function line(r:Row, upcoming=false, archived=false) {
   const info=facts(r);
   const state=r.state==='voorstel'?uiText('firstday.proposal'):r.state==='optie'?uiText('firstday.option'):r.state==='geschrapt'?uiText('firstday.cancelled'):'';
   // Only the date's own state; what is left to do is no label here (C16,
@@ -98,18 +101,20 @@ function line(r:Row, upcoming=false) {
     ${wave}
     ${flag?`<span class="snFlag">${esc(flag)}</span>`:''}
     ${icon('right')}</a>`;
+  // Gearchiveerd (S96 M4): who archived it, and Terughalen (a lid's call, like archiving).
+  if(archived)return `<div class="snLoose snArch">${a}<span class="small">${esc(uiText('geweest.archivedBy',{who:r.archived_by||'—'}))}</span>${r.night&&may('beheer')&&app.me?.band_status?.state!=='readonly'?`<button class="sm" data-restore-night="${r.night}">${icon('undo')} ${uiText('context.restore')}</button>`:''}</div>`;
   // A recording without an appointment: one tap makes it an evening in the agenda.
   return !r.event&&!upcoming&&app.me?.band_status?.state!=='readonly'
-    ? `<div class="snLoose">${a}<button class="sm lidonly" data-link-night="${esc(r.key)}">${icon('calendar')} ${uiText('context.newEvent')}</button></div>` : a;
+    ? `<div class="snLoose">${a}<button class="sm lidonly" data-link-night="${esc(r.key)}"${r.night?` data-night="${r.night}" data-rev="${r.rev??0}"`:''}>${icon('calendar')} ${uiText('context.newEvent')}</button></div>` : a;
 }
 const monthName=dateFormatter({month:'long',year:'numeric'});
 /** The past as a timeline: a month heading whenever the month changes. */
-function timeline(rows:Row[]) {
+function timeline(rows:Row[], archived=false) {
   let month='';
   return rows.map(r=>{
     const m=r.day.slice(0,7), head=m!==month?`<h4 class="snMonth">${esc(monthName.format(new Date(r.day+'T12:00')))}</h4>`:'';
     month=m;
-    return head+line(r);
+    return head+line(r,false,archived);
   }).join('');
 }
 
@@ -153,12 +158,13 @@ export function initSessies() {
 
 const limit = 20;
 const blank = () => ({q:'',song:'',place:'',who:''});
-let filter=blank(), offset=0, expanded=false, filterOwner='';
+// archived: Geweest lists the archived evenings instead (Gearchiveerd (n), S96 M4).
+let filter=blank(), offset=0, expanded=false, filterOwner='', archived=false;
 let refresh: (()=>void)|undefined;
 /** Agenda → Geweest: the past evenings, newest first, by month, with search and filters. */
 export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promise<string>) {
   const who=owner();
-  if(filterOwner!==who){filterOwner=who;filter=blank();offset=0;expanded=false}
+  if(filterOwner!==who){filterOwner=who;filter=blank();offset=0;expanded=false;archived=false}
   const ro=app.me?.band_status?.state==='readonly';
   box.innerHTML=`${tabs}<div id="gw" class="jdwrap">
     <div class="jhead"><h2 id="agTitle">${uiText('agenda.past')}</h2>
@@ -168,6 +174,7 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
       <div class="snSearch">
         <input type="search" name="q" maxlength="100" placeholder="${uiAttribute('uiAgenda.zoekInWatGeweestIs')}" aria-label="${uiAttribute('uiAgenda.zoekInWatGeweestIs')}">
         <button type="button" aria-controls="snFilters" aria-expanded="${expanded}" id="snToggle">${icon('sliders')} ${uiText('uiOpnames.filters')}</button>
+        <button type="button" id="snArch" aria-pressed="${archived}" hidden>${icon('archive')} <span></span></button>
         <button type="button" class="lnk" id="snReset">${uiText('firstday.erase')}</button>
       </div>
       <div id="snFilters" ${expanded?'':'hidden'}>
@@ -195,8 +202,21 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
   box.querySelector<HTMLButtonElement>('#snNew')?.addEventListener('click',()=>makeAppointment());
   result.onclick=e=>{
     const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-link-night]');
-    if(b){e.preventDefault();makeAppointment(b.dataset.linkNight!)}
+    if(b){e.preventDefault();makeAppointment(b.dataset.linkNight!,b.dataset.night?{id:+b.dataset.night,rev:+(b.dataset.rev??0)}:undefined);return}
+    const back=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-restore-night]');
+    if(back){e.preventDefault();void restore(back)}
   };
+  const arch=$<HTMLButtonElement>('snArch');
+  arch.onclick=()=>{archived=!archived;offset=0;void draw(true)};
+  async function restore(b:HTMLButtonElement){
+    b.disabled=true;
+    const r=await api('PUT','/api/nights/'+b.dataset.restoreNight+'/archive',{archived:false},true);
+    if(!current())return;
+    if(!r.ok){b.disabled=false;toast(uiText('geweest.restoreFailed'),5000,'shake');return}
+    toast(uiText('geweest.restored'),4000,'nod');
+    dispatchEvent(new Event('akkoord-library-changed'));
+    void draw();
+  }
   let serial=0,timer=0;
   async function draw(focus=false) {
     clearTimeout(timer);
@@ -205,6 +225,7 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
     const params=new URLSearchParams();
     for(const k of names)if(filter[k].trim())params.set(k,filter[k].trim());
     $('snReset').hidden=!params.size;
+    if(archived)params.set('archived','1');
     const active=['song','place','who'].filter(k=>params.has(k)).length;
     toggle.innerHTML=icon('sliders')+' '+uiText('uiOpnames.filters')+(active?' ('+active+')':'');
     result.setAttribute('aria-busy','true');
@@ -218,10 +239,15 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
       $('snRetry').onclick=()=>void draw();
       return;
     }
-    const {past,more}=response.j;
+    const {past,more}=response.j, stored=response.j.archived??0;
     if(offset&&!past.length){offset=0;void draw(focus);return}
-    status.textContent=past.length?'':params.size?uiText('uiAgenda.nietsGevondenProbeerEenAndere'):uiText('uiAgenda.hierKomenDeRepetitiesOptredens');
-    result.innerHTML=`${past.length?`<section><div class="snPast" id="snPast" tabindex="-1">${timeline(past)}</div></section>`:''}
+    if(archived&&!stored&&!past.length){archived=false;void draw(focus);return}
+    // Gearchiveerd (n): only when there is something archived; pressed, it shows those evenings, each with Terughalen.
+    arch.hidden=!stored&&!archived;
+    arch.setAttribute('aria-pressed',String(archived));
+    arch.querySelector('span')!.textContent=archived?uiText('geweest.timeline'):uiText('geweest.archived',{n:stored});
+    status.textContent=past.length?'':params.size>(archived?1:0)?uiText('uiAgenda.nietsGevondenProbeerEenAndere'):uiText('uiAgenda.hierKomenDeRepetitiesOptredens');
+    result.innerHTML=`${past.length?`<section><div class="snPast${archived?' snArchived':''}" id="snPast" tabindex="-1">${timeline(past,archived)}</div></section>`:''}
       ${offset||more?`<div class="snPager">
         <button id="snPrev" ${offset?'':'disabled'}>${uiText('uiAgenda.nieuwer')}</button><span>${uiText('places.page')} ${1+offset/limit}</span>
         <button id="snMore" ${more?'':'disabled'}>${uiText('uiAgenda.ouder')}</button></div>`:''}`;
@@ -309,7 +335,7 @@ export async function wrapUp(box:HTMLElement) {
 
 // A spontaneous jam is a confirmed rehearsal in Planner. Only the explicit
 // action on a loose night can attach existing recordings and media to it.
-export function makeAppointment(key='') {
+export function makeAppointment(key='', night?:{id:number;rev:number}) {
   const who=owner(),fixed=parseNight(key);
   if(!who||!full()||app.me?.band_status?.state==='readonly'||dialog?.open||fixed?.event||(key&&!fixed))return;
   const now=new Date(),day=fixed?.day||sessionDay(now);
@@ -353,7 +379,10 @@ export function makeAppointment(key='') {
     d.oncancel=e=>e.preventDefault();
     fields.forEach(f=>f.disabled=true);
     alert.textContent=uiText('setlist.saving');
-    const response=key
+    // By night id (S96 B3) when the evening has one: only that losse opname becomes the afspraak's.
+    const response=night?.id
+      ?await api<{key:string;event:number}>('POST','/api/nights/'+night.id+'/afspraak',{base:night.rev,part,kind,time,place,title})
+      :key
       ?await api<{key:string;event:number}>('POST','/api/sessions/link',{key,part,kind,time,place,title})
       :await api<{id:number}>('POST','/api/planner/events',{day,part,kind,start:time,place,note:title,state:'bevestigd'});
     if(who!==owner()||!full()||!d.open)return;
@@ -375,7 +404,7 @@ export function makeAppointment(key='') {
     const result=response.j;
     const target='key' in result?result.key:nightKey(day,part,result.id);
     d.close();
-    if(key)dispatchEvent(new Event('akkoord-library-changed'));
+    if(key){dispatchEvent(new Event('akkoord-library-changed'));dispatchEvent(new Event('akkoord-nights-changed'))}
     nav(page0(target));
   };
   const surface = showForm({busy:()=>form.hasAttribute('aria-busy')});
@@ -385,6 +414,8 @@ const styles=`
 .snPad{display:inline-flex;vertical-align:-2px;color:var(--mut)}.snPad .ic{width:15px;height:15px}
 #gw{width:100%;container:sessies / inline-size;margin-top:4px}
 #gw .jhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.snArch>.small{margin:-6px 0 4px 6px}.snArch>[data-restore-night]{justify-self:start;margin:0 0 12px 6px;min-height:40px}
+#snArch[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .snLoose{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}.snLoose .snLine{border-bottom:0;min-width:0}.snLoose>[data-link-night]{justify-self:start;margin:-6px 0 12px 6px;min-height:40px}
 /* Inside the Agenda's column (app.html, J68): its padding and width are the column's, not a second frame. */
 #gw.jdwrap{grid-template-columns:minmax(0,1fr);padding:0;max-width:none}

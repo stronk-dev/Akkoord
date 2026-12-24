@@ -48,7 +48,7 @@ export interface Start {
   shape: Shape;
   context: string;
   summary: { text: string; kind: Kind };
-  bands: { slug: string; name: string; tier: string }[];
+  bands: { slug: string; name: string; tier: string; coach?: boolean }[];
   roles: RoleLine[];
   next: Commitment[];
   todo: Todo[];
@@ -160,7 +160,9 @@ export function regelLine(r: Regel, w55 = false): string {
   const names = (r.names ?? []).slice(0, 3).join(', ') + ((r.names?.length ?? 0) > 3 ? ' ' + tr('agenda.asksMore', { n: r.names!.length - 3 }) : '');
   // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
   const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}`;
-  const rest = r.n > 0 ? [kind, names] : [kind];
+  // Another band's date names its band (R6 runs dates in two bands).
+  const other = r.slug !== band() ? r.band ?? '' : '';
+  const rest = r.n > 0 ? [kind, other, names] : [kind, other];
   const act = regelAction(r), aria = head;
   const btn = act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
     : act === 'reminded' ? `<span class="small tregeldone" data-tip="${esc(tr('firstday.remindedToday'))}">${icon('check')} ${esc(tr('firstday.remindedShort'))}</span>`
@@ -530,8 +532,9 @@ function startHeading(s: Start) {
   if (lang() === 'nl') return k;
   const bands = s.bands.filter(b => b.tier !== 'wacht'), first = bands[0];
   const name = bands.map(b => b.name).join(', ');
+  // A coach is an invaller with the coach label (tierLabel): the head says coach, never invaller.
   const context = !first ? tr('firstday.noBand') : bands.length === 1 && first.tier === 'invaller'
-    ? tr('firstday.fillIn', { name }) : s.shape === 'aanhang' ? tr('firstday.supporters', { name }) : name;
+    ? tr(first.coach ? 'firstday.coachOf' : 'firstday.fillIn', { name }) : s.shape === 'aanhang' ? tr('firstday.supporters', { name }) : name;
   if (k.welcome && k.steps) return { ...k, context, title:tr('firstday.welcome', { name:k.welcome }), text:tn('firstday.start', k.steps) };
   const n = s.todo.length, e = s.next[0], g = s.gigs[0];
   const next = e ? [dayText(e.day), e.start, commitmentLabel(e), e.band, e.place] :

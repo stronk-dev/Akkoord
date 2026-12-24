@@ -154,9 +154,10 @@ type startLearnItem struct {
 	Reference int64  `json:"reference,omitempty"`
 }
 type startBand struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-	Tier string `json:"tier"`
+	Slug  string `json:"slug"`
+	Name  string `json:"name"`
+	Tier  string `json:"tier"`
+	Coach bool   `json:"coach,omitempty"` // the coach label on the invaller tier: the head says Coach, not Invaller
 }
 type startMissed struct {
 	Slug  string `json:"slug"`
@@ -321,7 +322,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			oudLid = true
 		}
 		if b.Tier != store.TierOudLid {
-			out.Bands = append(out.Bands, startBand{b.Slug, b.Name, b.Tier})
+			out.Bands = append(out.Bands, startBand{b.Slug, b.Name, b.Tier, b.Coach})
 		}
 	}
 	switch {
@@ -505,6 +506,9 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	default:
 		if len(full) == 1 && full[0].Tier == store.TierInvaller && len(fans) == 0 {
 			out.Context = "Invaller in " + full[0].Name
+			if full[0].Coach { // a coach is an invaller with the coach label (tierLabel): never called an invaller
+				out.Context = "Coach bij " + full[0].Name
+			}
 			if until, after := s.invallerUntil(r, full[0].Slug, full[0].Member); until != "" {
 				out.Context += " t/m " + dayNL(until, now) + ", daarna " + after
 			}
@@ -1166,11 +1170,13 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		}
 	}
 	// Bemiddeling asks: answered in place (a lid may answer; an invaller reads).
+	// A coach is never asked (askedRule, S93) and gets no mediation notice
+	// (S85: lids only), so the band's asks are nothing for them to do.
 	var med struct {
 		Asks []json.RawMessage `json:"asks"`
 		May  bool              `json:"may"`
 	}
-	if s.sub(r, b.Slug, "/api/band/bemiddeling", &med) == http.StatusOK {
+	if !b.Coach && s.sub(r, b.Slug, "/api/band/bemiddeling", &med) == http.StatusOK {
 		for _, raw := range med.Asks {
 			var a struct {
 				State   string `json:"state"`

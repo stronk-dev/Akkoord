@@ -583,6 +583,10 @@ export const JOURNEYS = c => {
     J('lid-studio-mixes', 'lid', 'monthly', 'phone', 'After the studio day: hear its mixes and stems', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 4, act: true,
       home: 'Agenda → Geweest → the studio day → Erna: the studio card (K27, 20 Dec)',
       steps: [...sessions, tap(`#gw .snPast a.snLine[href*="/afspraak/${c.studio}"]`)], goal: '#vAfspraak [data-b=studio] [data-studio-play]' }),
+    // S96 B4 (leader 23 Dec: members and invallers may link): a jam recorded that evening without an afspraak belongs with the studio day.
+    J('lid-losse-opname-koppelen', 'lid', 'monthly', 'phone', 'This recording from that evening belongs with the afspraak of that day: put it there', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 5, act: true,
+      home: 'Agenda → Geweest → the Losse opname → Bij een afspraak zetten → the afspraak (S96 B4)', prep: c.looseJam,
+      steps: [...sessions, tap('#gw .snPast .snLoose a.snLine[href*="/afspraak/los/"]'), tap('#vAfspraak [data-los=merge]'), sheetItem('Studio Noord')], goal: '#vAfspraak .afmerged [data-unmerge]' }),
     // K27 moment 1 and 5: "how did the bridge sound on Thursday": the evening as a strip, a tap on the block plays it.
     J('lid-evening-strip', 'lid', 'weekly', 'phone', 'Hear one song of last rehearsal from its evening strip (K27)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Wat heb ik gemist? → opname → the song\'s block in the avondstrook (one tap plays it)', act: true,
       prep: c.unheard, steps: [newRec], alts: [[...sessions, lastEvening]], goal: '#vAfspraak .af-strook .sk-b[data-strook-play]' }),

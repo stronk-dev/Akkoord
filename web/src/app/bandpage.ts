@@ -237,7 +237,9 @@ export function fillState() {
   if (slot.dataset.html !== h) { slot.dataset.html = h; slot.innerHTML = h }
   slot.hidden = !h;
   slot.dataset.on = String(on);
-  slot.onclick = e => { if ((e.target as HTMLElement).closest('[data-bp=copy]')) void copyLink(slot) };
+  // The status line itself is not tapped (W57): only its copy button is.
+  const copy = slot.querySelector<HTMLButtonElement>('[data-bp=copy]');
+  if (copy) copy.onclick = () => void copyLink(slot);
 }
 
 async function copyLink(el: HTMLElement) {

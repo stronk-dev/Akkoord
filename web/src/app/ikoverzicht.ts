@@ -21,7 +21,7 @@ import { crewInbox, myCrew } from './crew.ts';
 import { showWeek } from './weekly.ts';
 import { kop, tiles, style, bindList, type Tile, type Kind } from './tiles.ts';
 
-export interface OvBand { follow?: Supporter; slug: string; name: string; tier: string; logo?: number; roles: string[]; unread: number; until?: string; after?: string }
+export interface OvBand { follow?: Supporter; slug: string; name: string; tier: string; coach?: boolean; logo?: number; roles: string[]; unread: number; until?: string; after?: string }
 export interface Overzicht {
   machines?: {name:string; duties:number; running:number; free?:number; can_stop:boolean}[];
   bands: OvBand[];
@@ -49,7 +49,7 @@ export function contextLine(bands: OvBand[]): string {
   return bands.map(b => {
     const roles = b.roles.join(', ');
     switch (b.tier) {
-      case 'invaller': return [t('ov.ctxInvaller', { band: b.name }), untilLine(b)].filter(Boolean).join(' ');
+      case 'invaller': return [t(b.coach ? 'ov.ctxCoach' : 'ov.ctxInvaller', { band: b.name }), untilLine(b)].filter(Boolean).join(' ');
       case 'aanhang': return t('ov.ctxAanhang', { band: b.name });
       case 'wacht': return t('ov.ctxWacht', { band: b.name });
       default: return roles ? t('ov.ctxRoles', { roles: roles[0].toUpperCase() + roles.slice(1), band: b.name }) : t('ov.ctxLid', { band: b.name });
