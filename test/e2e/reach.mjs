@@ -375,7 +375,12 @@ async function runStep(p, s, vp) {
         await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
         await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
         const moved = await inPage(p, `const a=document.querySelector('nav.rail [data-nav=${s.name}]');return a&&a.offsetWidth&&shown(a)?desc(a):null`);
-        if (!moved) { rec.error = `${label} not in Meer`; return rec }
+        if (!moved) {
+          rec.error = `${label} not in Meer`;
+          // What the person saw: the sheet's items, the bar and the page's state (traced in Q32).
+          rec.seen = await inPage(p, `return {pop:[...document.querySelectorAll('.pop')].map(x=>(shown(x)?'shown ':'hidden ')+txt(x).slice(0,160)),bar:[...document.querySelectorAll('nav.rail [data-nav]')].map(a=>a.dataset.nav+(a.hidden?':hidden':a.offsetWidth?':bar':':more')),ready:document.body.dataset.ready,tier:document.body.dataset.tier,path:location.pathname}`).catch(e => String(e));
+          return rec;
+        }
         await inPage(p, `document.querySelector('nav.rail [data-nav=${s.name}]').click()`);
         Object.assign(rec, { target: moved.text, inView: moved.inView, where: 'nav', taps: 2, ok: true, movedToBar: true });
         await settle(p);

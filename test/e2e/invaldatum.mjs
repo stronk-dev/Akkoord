@@ -103,8 +103,15 @@ try {
   await shot(S, 'overnemen-1440');
   await S.click('#vAfspraak [data-b=kom] .plslot[data-role=bas] [data-a=takeover]');
   check(await S.until(`const s=document.querySelector('#vAfspraak [data-b=kom] .plslot[data-role=bas]');return s&&s.dataset.state==='speelt'&&s.textContent.includes('Sanne (jij)')`, 8000), 'one tap: Sanne plays bass that night, her answer is Kan', await slot(S, 'bas'));
-  const av = ((await api(S, 'GET', `/api/planner?from=${next.day}&to=${next.day}`)).j?.availability || []).find(a => a.member === sanne);
-  check(av?.answer === 'kan', 'Sanne\'s answer for that night is Kan', av);
+  // The take-over writes the line-up, then the answer (store.TakeOverPart): read it until it is there, and say what
+  // the planner returned when it is not (integ-95 saw no row for Sanne once under 16 lanes).
+  let pl = null, av;
+  for (const t0 = Date.now(); Date.now() - t0 < 8000; await sleep(300)) {
+    pl = await api(S, 'GET', `/api/planner?from=${next.day}&to=${next.day}`);
+    av = (pl.j?.availability || []).find(a => a.member === sanne);
+    if (av?.answer === 'kan') break;
+  }
+  check(av?.answer === 'kan', 'Sanne\'s answer for that night is Kan', { av, status: pl?.status, availability: pl?.j?.availability, toast: await S.ev(`return document.getElementById('toast')?.textContent||''`) });
   await N.go(`/afspraak/${next.id}`);
   check(await N.until(`const s=document.querySelector('#vAfspraak [data-b=kom] .plslot[data-role=bas]');return s&&s.textContent.includes('Sanne')`, 8000), 'Noor sees Sanne on bass for that gig', await slot(N, 'bas'));
   const p2 = (await api(N, 'GET', `/api/planner?from=${day(0)}&to=${day(12)}`)).j;

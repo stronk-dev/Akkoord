@@ -358,7 +358,7 @@ try {
       a.addEventListener('seeked',()=>{a.dataset.seekDone='1'},{once:true});
       a.currentTime=18`);
     check(await B.until(`const a=document.querySelector('#recAudio');
-      return a.dataset.seekDone==='1'&&!a.seeking&&a.currentTime>=18`),width+' linked take finishes seeking');
+      return a.dataset.seekDone==='1'&&!a.seeking&&a.currentTime>=18`,15000),width+' linked take finishes seeking'); // a range request on a busy server
     for (const theme of ['light','dark']) {
       await B.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('.sr-wave').scrollIntoView({block:'center',behavior:'instant'})`);
       const contrast=await B.until(`const head=document.querySelector('.sr-wave .sw-head:not([hidden])');
