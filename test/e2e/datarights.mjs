@@ -116,7 +116,8 @@ try {
   await A.type('#delWord', 'verwijderen');
   check(await A.ev(`return !document.getElementById('delGo').disabled`), 'the typed word enables it');
   await A.click('#delGo');
-  check(await A.until(`return location.pathname==='/liedjes'&&document.body.dataset.ready==='1'`, 9000), 'deleted: back to the app, signed out', await A.ev(`return location.pathname`));
+  // Deleting an account removes its rows in every band in one transaction: on a runner with 16 lanes it has taken over 9 s.
+  check(await A.until(`return location.pathname==='/liedjes'&&document.body.dataset.ready==='1'`, 30000), 'deleted: back to the app, signed out', await A.ev(`return location.pathname`));
   check(await A.ev(`return (await fetch('/api/me')).status`) === 401, 'deleted: the session is gone');
   check(await A.until(`return document.getElementById('toast')?.textContent.includes('account is verwijderd')`), 'deleted: the mascot says so');
 

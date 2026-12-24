@@ -12,6 +12,11 @@ async function click(selector, label = '') {
     if(!el)return;
     el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
     const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+    // A page still loading shifts its controls between press and release (the press then lands on one
+    // control and the release on another): only take a spot that held still for a moment.
+    await new Promise(f=>setTimeout(f,120));
+    const s=el.getBoundingClientRect();
+    if(Math.abs(s.left-r.left)>1||Math.abs(s.top-r.top)>1)return;
     return el.contains(document.elementFromPoint(x,y)) && {x,y}`);
   if (!pos) throw Error(`${width}: cannot reach ${selector} ${label} on ${await p.ev('return location.pathname')}`);
   for (const type of ['mousePressed','mouseReleased']) await p.send('Input.dispatchMouseEvent',{ type, ...pos, button:'left',clickCount:1 });

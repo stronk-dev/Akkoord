@@ -85,9 +85,12 @@ try {
   // ---- read-only from today: Bram's page follows by itself ----
   await view(1440);
   await A.type('#admShutdownRo', today);
+  // Reaching read-only reloads Bram's page (about.ts drawShutdown) once the status event arrives, which can come after
+  // the band's own read-only bar: a marker that the reload clears tells the two apart.
+  await B.ev(`window.__beforeReadOnly=1`);
   await twice(A, '#admShutdownGo', 'Echt wijzigen? Iedereen krijgt opnieuw een melding');
   check(await A.until(`return document.getElementById('admShutdownState')?.textContent.includes('alleen-lezen')`, 10000), 'read-only now');
-  check(await B.until(`return document.getElementById('bandPausedBar')?.textContent.includes('Deze server stopt')`, 20000), 'Bram\'s page shows the band read-only for the shutdown');
+  check(await B.until(`return !window.__beforeReadOnly&&document.body.dataset.ready==='1'&&document.getElementById('bandPausedBar')?.textContent.includes('Deze server stopt')`, 20000), 'Bram\'s page reloads and shows the band read-only for the shutdown');
   const refused = await call(B, 'POST', '/api/songs', song('Te laat'));
   check(refused.status === 403 && refused.j?.reason === 'shutdown', 'read-only: a save is refused', refused);
   for (const p of ['/api/band/export', '/api/account/export']) {

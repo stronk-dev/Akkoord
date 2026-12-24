@@ -226,6 +226,8 @@ try {
     await a.click(`[data-wedit="${yrec}"]`);
     check(await a.until(`return location.pathname.endsWith('/opnames/${yrec}/bewerken')&&!document.getElementById('recEd').hidden`),`${w}: cut the latest session in one tap from Opnames`);
     await a.go('/opnames');
+    // The scope bar draws once the library has loaded, after the app reports ready.
+    await a.until(`return !!document.querySelector('[data-oscope="loose"]')`, 10000);
     await a.click('[data-oscope="loose"]');
     await a.until(`return document.querySelector('[data-lplay="${tone.id}"]')`);
     await a.click(`[data-lplay="${tone.id}"]`);
