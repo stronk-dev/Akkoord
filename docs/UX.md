@@ -9188,7 +9188,8 @@ with less text, so "vanaf het tweede refrein" and a pedal turn land on the
 same line as on the guitarist's page of the same size; in Samen the chunks
 and each screen's grouping are cut from the band's sheet and only the
 display is Vorm. Scrolling has no turns, so there the map simply runs
-shorter. Signed out, a shared song is still scat, built by the server
+shorter. Like Alleen tekst, Vorm is a reading view: tapping to edit on the sheet points
+to Akkoorden bij Blad lezen, as for a singer. Signed out, a shared song is still scat, built by the server
 (hard rules 1 and 2); Vorm only leaves lines out. Pure logic in
 `web/src/song/vorm.ts` with `testdata/vorm/`; measured by
 `test/e2e/instruments.mjs`.
