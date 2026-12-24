@@ -5346,6 +5346,7 @@ function bind() {
   initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, stageEnded: sourceEnded, addLink: linkPop });
   initEditor({
     metadata: editData,
+    remarks: pageRemarkCtx,
     parts: () => laneChoices(openParts),
     ownPart: () => {
       const c = ownPartCtx();

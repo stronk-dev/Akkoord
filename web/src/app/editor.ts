@@ -27,6 +27,7 @@ import { icon } from './icons.ts';
 import { dividerItems, dividerCss, headName, type DivAt } from './sheetdrag.ts';
 import { t } from './i18n.ts';
 import { verb } from './touch.ts';
+import { attachText, textChanged, type RemarkCtx } from './remarkmarks.ts';
 
 export interface EditorHooks {
   parts(): {mine:string[];names:string[]};
@@ -54,6 +55,8 @@ export interface EditorHooks {
   toolTap?(row: number, end?: number): void;
   /** A click on a section header: open the section panel (UX §4ai) clear of `rect`, the section's rows on screen. Returns whether the gesture was handled. */
   metadata(): void;
+  /** The song as a surface for opmerkingen (G25 B6): the same pen marks drawn in the text; null: none here. */
+  remarks?(): RemarkCtx | null;
   sectionMenu(row: number, rect: () => DOMRect | null): boolean;
 }
 
@@ -112,6 +115,7 @@ export function highlight() {
   }).filter(l=>l!==null).map(l=>`<span class="h-line">${l || '&#8203;'}</span>`).join('\n') + '\n ';
   hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
   alignFoldButtons();
+  textChanged();
   const w = hooks.warnings();
   $('edWarn').hidden = !w.length;
   $('edWarn').innerHTML = w.map(x => `${icon('warn')} ${esc(x)}`).join('<br>') + (w.some(x => /Onbekend veld/.test(x)) ? ` <button data-a="fields">${uiText('uiLiedjes.welkeVelden')}</button>` : '');
@@ -957,6 +961,9 @@ export function initEditor(h: EditorHooks) {
     for(let i=lane.row+1;i<lane.end;i++) if (kinds[i]?.kind==='chord' && editTabAt(i)) return;
     folds.toggle(row);caretAt(row);
   });
+  // Opmerkingen in the text (G25 B6): the same pen marks at the same source columns; a folded row draws none.
+  attachText({ wrap: ta.parentElement!, hl, ta, ctx: () => hooks.remarks?.() ?? null,
+    lineEl: row => folds.paint(row) === null ? (hl.children[folds.screenRow(row)] as HTMLElement | undefined) ?? null : null });
   document.addEventListener('keydown', e => {
     if (e.key.toLowerCase() !== 'b' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented ||
         !ta.offsetWidth || ta.closest('[inert]') || !$('stage').hidden || document.querySelector('dialog[open]') ||
