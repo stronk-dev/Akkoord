@@ -130,7 +130,8 @@ try{
   await b.send('Emulation.setEmulatedMedia',{features:[]});
   await b.ev(`document.querySelector('#jdCatchup a[data-since=remark]').scrollIntoView({block:'center'})`);
   await b.click(`#jdCatchup a[data-since=remark]`);
-  check(await b.until(`return location.pathname==='/overleg/${remark.conv}'`),'W31: the remark opens where it was said');
+  check(await b.until(`return (location.pathname==='/overleg/${remark.conv}'||new URLSearchParams(location.search).get('onderwerp')==='${remark.conv}')&&
+    document.body.innerText.includes('Stop na het refrein')`),'W31: the remark opens where it was said',await b.ev(`return [location.pathname,location.search]`));
   // Alles als gelezen: the song and the remark are read, the date still waits for the answer.
   await b.go('/vandaag');
   check(await shown(b,'#jdCatchup [data-catchup]'),'W31: read button');
