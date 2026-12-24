@@ -235,7 +235,7 @@ try {
     const row = id => `#agList [data-gig="${id}"]`;
     check(await A.until(`return !!document.querySelector('${row(prop.id)} .agconf[data-confirm="${prop.id}"]')&&!!document.querySelector('${row(opt.id)} .agconf[data-confirm="${opt.id}"]')`), `Komend: Bevestigen on each open date, outside any menu (${w})`);
     check(await A.ev(`const b=document.querySelector('${row(prop.id)} .agconf'),r=b.getBoundingClientRect();return r.width>0&&r.height>=40&&r.right<=innerWidth+1&&!b.closest('.pop')`), `Komend: the button is a real target (${w})`);
-    check(await A.ev(`const r=document.querySelector('${row(gig.id)}');return r?.querySelector('.agload')?.textContent.includes('Laden 17:30 · Brugstraat 4') && r.querySelector('.agset')?.textContent.includes('van 1 klaar') && r.querySelector('.agline')?.textContent.includes('Mist') && !!document.querySelector('#agList .agperiod')`), `gig row: load-in, address, set progress and line-up at ${w}`);
+    check(await A.ev(`const r=document.querySelector('${row(gig.id)}');return r?.querySelector('.agload')?.textContent.includes('Laden 17:30 · Brugstraat 4') && r.querySelector('.agset')?.textContent.includes('van 1 klaar') && r.querySelector('a.agmiss')?.textContent.includes('Mist') && !r.querySelector('.agline')?.textContent.includes('Mist') && !!document.querySelector('#agList .agperiod')`), `gig row: load-in, address, set progress and line-up at ${w}`);
     check(await A.ev(`const s=document.querySelector('#vAgenda ol.deMaat'), n=s?.querySelector('[data-note="${gig.id}"]');
       const weeks=[...(s?.children||[])].filter(x=>x.offsetWidth);
       return weeks.length===${w===390?8:16} && (${w}>390 || s.scrollWidth>s.clientWidth)

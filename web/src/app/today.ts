@@ -158,11 +158,12 @@ export function regelLine(r: Regel, w55 = false): string {
   const kind = cap(commitmentLabel({ kind: r.kind } as Commitment));
   const st = regelStanding(r);
   const names = (r.names ?? []).slice(0, 3).join(', ') + ((r.names?.length ?? 0) > 3 ? ' ' + tr('agenda.asksMore', { n: r.names!.length - 3 }) : '');
-  const head = r.n > 0 ? tn('firstday.noAnswerYet', r.n) : `${when} · ${st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}`;
-  const rest = r.n > 0 ? [when, kind, names] : [kind];
-  const act = regelAction(r), aria = `${head} · ${when}`;
+  // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
+  const head = `${when} · ${r.n > 0 ? tn('firstday.noAnswerYet', r.n) : st.all ? tr('firstday.allCan') : tn('firstday.canOf', st.kan, { total: st.total })}`;
+  const rest = r.n > 0 ? [kind, names] : [kind];
+  const act = regelAction(r), aria = head;
   const btn = act === 'remind' ? `<button type="button" class="sm" data-regel-remind="${r.event}" data-slug="${esc(r.slug)}" data-day="${esc(r.day)}" data-part="${esc(r.part)}" aria-label="${esc(tr('firstday.remind') + ': ' + aria)}">${icon('bell')} ${esc(tr('firstday.remind'))}</button>`
-    : act === 'reminded' ? `<span class="small tregeldone">${icon('check')} ${esc(tr('firstday.remindedToday'))}</span>`
+    : act === 'reminded' ? `<span class="small tregeldone" data-tip="${esc(tr('firstday.remindedToday'))}">${icon('check')} ${esc(tr('firstday.remindedShort'))}</span>`
     : act === 'confirm' ? `<button type="button" class="sm pri" data-regel-confirm="${r.event}" data-slug="${esc(r.slug)}" data-rev="${r.rev}" aria-label="${esc(tr('agenda.confirmAria', { what: `${kind} ${when}` }))}">${icon('check')} ${esc(tr('agenda.confirm'))}</button>` : '';
   const hook = w55 ? `id="tWaiting" data-wait="${r.event}"` : `data-regel-open="${r.event}"`;
   return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
