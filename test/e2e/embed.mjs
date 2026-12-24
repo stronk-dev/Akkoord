@@ -74,9 +74,14 @@ const YT_STUB = `(function(){
   Player.prototype.playVideo = function(){ log.calls.push('play'); this.set(1) };
   Player.prototype.pauseVideo = function(){ log.calls.push('pause'); this.set(2) };
   Player.prototype.seekTo = function(t){ log.calls.push('seek:' + Math.round(t)); this.t = t };
-  Player.prototype.setVolume = function(v){ log.calls.push('vol:' + v) };
-  Player.prototype.mute = function(){ log.calls.push('mute') };
-  Player.prototype.unMute = function(){ log.calls.push('unmute') };
+  // Volume as the API reports it: a set reaches the frame (and getVolume) a moment later, as with the real postMessage round trip.
+  Player.prototype.setVolume = function(v){ var p = this; log.calls.push('vol:' + v); setTimeout(function(){ p.v = v }, 150) };
+  Player.prototype.mute = function(){ var p = this; log.calls.push('mute'); setTimeout(function(){ p.m = true }, 150) };
+  Player.prototype.unMute = function(){ var p = this; log.calls.push('unmute'); setTimeout(function(){ p.m = false }, 150) };
+  Player.prototype.getVolume = function(){ return this.v == null ? 100 : this.v };
+  Player.prototype.isMuted = function(){ return !!this.m };
+  // The member uses YouTube's own volume control inside the frame (no API call from the page).
+  Player.prototype.own = function(v, m){ this.v = v; this.m = !!m };
   Player.prototype.destroy = function(){ log.calls.push('destroy'); clearInterval(this.iv); this.el.remove() };
   window.YT = { Player: Player, PlayerState: { PLAYING: 1, PAUSED: 2 } };
   window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();
@@ -198,6 +203,22 @@ try {
   check(await A.until(`return window.__yt?.players.length===1&&document.querySelector('#recNow.np-along #dkMedia iframe.pl-yt')?.src.startsWith('https://www.youtube-nocookie.com/embed/${YT_ID}?')`), 'chip docks the YouTube player (youtube-nocookie, IFrame API)', hits);
   const yr = await A.ev(`const r=document.querySelector('#dkMedia iframe.pl-yt').getBoundingClientRect();return {w:r.width,h:r.height}`);
   check(yr.w >= 200 && yr.h >= 200 && await inView('#recNow.np-along #dkMedia iframe.pl-yt'), 'docked player is on screen, at least 200×200 (YouTube minimum)', yr);
+  // W65: below about 520 px YouTube switches to its small mode, where the volume slider that drops from its
+  // top-right speaker runs over the play button, the seek bar and Bekijken op YouTube. At 540×304 it clears them.
+  const ytFit = `const f=document.querySelector('#dkMedia iframe.pl-yt'),r=f.getBoundingClientRect();
+    const moved=[];for(let e=f;e;e=e.parentElement){const c=getComputedStyle(e);if(c.transform!=='none'||c.scale!=='none'||c.rotate!=='none'||(c.zoom&&c.zoom!=='1'))moved.push(e.id||e.className)}
+    const at=([x,y])=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)===f;
+    const top=[[.9,.08],[.95,.04],[.5,.5],[.5,.8],[.1,.72],[.9,.72]],low=[[.1,.95],[.9,.95]];
+    return {w:Math.round(r.width),h:Math.round(r.height),moved,hit:top.filter(at).length,of:top.length,low:low.filter(at).length,inView:r.top>=-1&&r.bottom<=innerHeight+1&&r.left>=-1&&r.right<=innerWidth+1}`;
+  for (const [w, h] of [[1366, 860], [1024, 768]]) {
+    await A.size(w, h); await sleep(300);
+    const fit = await A.ev(ytFit);
+    check(fit.w >= 540 && fit.h >= 304 && Math.abs(fit.w / fit.h - 16 / 9) < 0.05, `${w}: the docked video is at least 540×304 (16:9), out of YouTube's small mode`, fit);
+    check(!fit.moved.length && fit.hit === fit.of, `${w}: nothing scales the frame or covers its speaker, play button, time, seek bar and full screen`, fit);
+    // At 768 px high the dock (48dvh) shows the frame down to its seek bar; YouTube's link-and-logo row needs a short scroll (W65, open choice).
+    if (h >= 860) check(fit.low === 2 && fit.inView, `${w}×${h}: the whole frame is in the dock, its bottom row too`, fit);
+  }
+  await A.size(1366, 860);
   check(await A.ev(`return document.querySelector('#dkMedia iframe.pl-yt').referrerPolicy==='strict-origin-when-cross-origin'`), 'the embed sends the origin as referrer (else YouTube error 153)');
   for (let i = 0; i < 50 && !hits.some(u => u.startsWith(`https://www.youtube-nocookie.com/embed/${YT_ID}?`)); i++) await sleep(100); // the frame's request can trail the iframe
   check(hits.some(u => u.startsWith(`https://www.youtube-nocookie.com/embed/${YT_ID}?`)) && hits.every(u => u.startsWith('https://www.youtube.com/iframe_api') || u.startsWith(`https://www.youtube-nocookie.com/embed/${YT_ID}?`)), 'only the API and the video id go to YouTube', hits);
@@ -206,8 +227,12 @@ try {
   await shot('along-video');
   await A.ev(`window.firstFrame=dkMedia.querySelector('iframe').contentWindow`);
   if(await A.ev("return typeof document.body.moveBefore==='function'")){
+    await A.size(1024, 768);
     await A.click('#recNow [data-n=full]');
     check(await A.until(`return !!document.querySelector('#playerFull[open] #dkMedia iframe')&&firstFrame===dkMedia.querySelector('iframe').contentWindow`),'full-screen keeps the original provider window');
+    const ff = await A.ev(ytFit);
+    check(ff.w >= 540 && ff.h >= 304 && !ff.moved.length && ff.hit === ff.of && ff.low === 2, '1024: full screen gives the video at least 540×304, uncovered', ff);
+    await A.size(1366, 860);
     await A.click('#playerFull [data-exit]');
     check(await A.ev(`return firstFrame===dkMedia.querySelector('iframe').contentWindow&&window.__yt.players.length===1`),'leaving full-screen does not recreate the provider');
   }else{
@@ -242,6 +267,17 @@ try {
   await A.click('#dkMus [data-lvb]');
   await A.ev(`document.querySelector('#dkMus .vc-r').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
   check(await A.until(`return window.__yt.calls.slice(-2).join()==='vol:100,unmute'`), 'YouTube: unmuted and back to 100 %', await A.ev(`return window.__yt.calls.slice(-4)`));
+  // W65: a change in YouTube's own control holds, and the dock's control follows it (the next video starts there too).
+  await sleep(400);
+  await A.ev(`window.__yt.calls.length=0;__yt.players[0].own(30,false)`);
+  check(await A.until(`const l=JSON.parse(localStorage.getItem('akkoord.listen')||'{}');return Math.abs(l.v-0.3)<0.001&&!l.m&&document.querySelector('#dkMus .vc-r').value==='30'`, 3000), "YouTube's own volume (30 %) becomes the listening volume, shown in the dock", await A.ev(`return [localStorage.getItem('akkoord.listen'),document.querySelector('#dkMus .vc-r').value,__yt.calls]`));
+  await sleep(1000);
+  check(await A.ev(`return !__yt.calls.some(c=>c!=='vol:30'&&/^vol:/.test(c))&&__yt.players[0].getVolume()===30`), "Akkoord does not push YouTube's volume back", await A.ev(`return __yt.calls`));
+  await A.ev(`__yt.players[0].own(30,true)`);
+  check(await A.until(`return JSON.parse(localStorage.getItem('akkoord.listen')||'{}').m===true&&document.querySelector('#dkMus [data-lvb]').getAttribute('aria-pressed')==='true'`, 3000), "muting in YouTube's own control mutes the dock's control", await A.ev(`return [localStorage.getItem('akkoord.listen'),document.querySelector('#dkMus [data-lvb]')?.outerHTML.slice(0,160)]`));
+  await A.ev(`document.querySelector('#dkMus .vc-r').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+  check(await A.until(`return __yt.calls.slice(-2).join()==='vol:100,unmute'&&JSON.parse(localStorage.getItem('akkoord.listen')).v===1`), 'back to 100 % from the dock', await A.ev(`return __yt.calls.slice(-4)`));
+  await sleep(400);
   await countOff();
   await A.click('#dkPlay');
   check(await A.until(`return window.__yt.calls.includes('play')&&document.getElementById('dkPlay').dataset.on==='true'`), 'transport play → playVideo, shown as playing');
