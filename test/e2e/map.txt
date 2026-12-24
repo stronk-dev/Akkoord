@@ -55,7 +55,7 @@ test/dutchleft.json             NONE
 test/goshard.sh                 NONE
 test/e2e/sectiontabs.mjs        SELF
 test/e2e/widths.mjs             SELF
-web/src/app/widths.ts           widths sectiontabs ik phonebar admin mobile layout
+web/src/app/widths.ts           widths sectiontabs ik phonebar admin layout widescreen setphone
 test/e2e/noemen.mjs             SELF
 web/src/app/mentionfield.ts     noemen overleg recordings songrecs pleinen gesprek
 web/src/app/sectiontabs.ts      sectiontabs phonebar recfind
