@@ -23,6 +23,17 @@ try {
   await A.join(NEW, 'Anna');
   const me = await A.ev(`return (await (await fetch('/api/me')).json())`);
   cli('grant', '-account', String(me.account));
+  // Beheer after days without a fresh sign-in (W27, A1 F22): its confirmation dialog closed, the page itself offers
+  // Bevestigen in place, never a trip to another page.
+  sql(`UPDATE sessions SET auth_at = unixepoch() - 86400`);
+  for (const w of [390, 1440]) {
+    await A.size(w, 900);
+    await A.go('/beheer');
+    const shownNow = await A.until(`for (const d of document.querySelectorAll('dialog[open]')) d.close();
+      const s=document.getElementById('admReauth');return !!s&&s.offsetWidth>0&&!!document.getElementById('admReauthGo')?.offsetWidth&&!!s.querySelector('a[href="/ik/account"]')`, 8000);
+    check(shownNow, `${w}: Beheer with a stale sign-in shows Bevestigen in place`, await A.ev(`return document.getElementById('admWrap')?.innerText.slice(0,200)`));
+    if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/widths-beheer-reauth-${w}.png`) }
+  }
   const shown = sel => `const e=document.querySelector(${JSON.stringify(sel)});return !!e&&e.getClientRects().length>0&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'`;
   for (const w of [390, 700, 701, 720, 1024, 1099, 1100, 1279, 1280, 1440]) {
     const phone = w <= 700;

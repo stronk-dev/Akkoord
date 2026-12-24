@@ -94,7 +94,7 @@ function noteDoors(o: Overzicht) {
   const me = app.me;
   if (!me) return;
   const have = new Set<Own>();
-  if (o.own && (o.own.recordings + o.own.media > 0 || me.tier === 'geen')) have.add('opnames');
+  if (o.own && o.own.recordings + o.own.media > 0) have.add('opnames'); // a door once there is something behind it, also in no band
   if (o.deps) have.add('invalwerk');
   if (o.notes_kept) have.add('aantekeningen');
   const same = doors?.who === me.id && [...have].join() === [...doors.have].join();
