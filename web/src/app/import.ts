@@ -94,7 +94,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <span class="small">${uiText('uiLiedjes.ookZangtekstNodigImporteerEerst')}</span>
       </div>
       <div id="imText">
-      <label id="imDrop">Sleep een bestand hierheen of kies een bestand
+      <label id="imDrop">${uiText('importer.dropFile')}
         <input id="imFile" type="file" accept=".txt,.lrc,.json,.cho,.chopro,.chordpro,.crd,.pro">
         <span class="small">${uiText('uiLiedjes.tekstLRCMetTijdcodesLRCLIB')}</span>
       </label>
@@ -317,7 +317,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   el('Back').onclick = () => void page.dismiss(()=>{
     release(); previewEdited=false; clearUndo();
     el('Back').hidden=true; el('Title').textContent=uiText('uiLiedjes.waarVandaan');
-    el(uiText('learn.begin')).hidden = false; el('Review').hidden = true; el('Error').textContent = '';
+    el('Start').hidden = false; el('Review').hidden = true; el('Error').textContent = '';
     dialog.querySelector('.imWrap')!.scrollTop=0; returnTo?.focus();
     el('Where').textContent = uiText('uiLiedjes.hetVoorbeeldBlijftOpDit');
   });
@@ -578,8 +578,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         mode.add(new Option(uiText('uiLiedjes.nieuwLiedjeMetGeschatteAkkoorden'),'audio'));
         previous='audio'; mode.value='audio'; paint();
       });
-      el('Back').hidden=false; el('Title').textContent='Controleren';
-      el(uiText('learn.begin')).hidden = true; el('Review').hidden = false; dialog.querySelector('.imWrap')!.scrollTop=0; paint();
+      el('Back').hidden=false; el('Title').textContent=uiText('uiBeheer.controleren');
+      el('Start').hidden = true; el('Review').hidden = false; dialog.querySelector('.imWrap')!.scrollTop=0; paint();
       (mode.hidden?save:mode).focus({preventScroll:true});
       dialog.querySelector('.imWrap')!.scrollTop=0;
     } catch (e) { message(e) }
@@ -593,7 +593,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     const estimator=new ChordEstimator();
     const cancelled=()=>!dialog.open;
     const tooLong=()=>estimator.samples>SR*900;
-    const panel=el(el(uiText('learn.begin')).hidden?'Review':uiText('learn.begin'));
+    const panel=el(el('Start').hidden?'Review':'Start');
     panel.hidden=true;
     progress.hidden=false;
     progress.textContent=uiText('uiLiedjes.opnameLezen');
@@ -647,7 +647,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   dialog.ondrop = e => {
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
-    if (!el(uiText('learn.begin')).hidden) choose(e.dataTransfer.files[0]);
+    if (!el('Start').hidden) choose(e.dataTransfer.files[0]);
   };
   el('Show').onclick = () => preview(input.value);
   const page=overlay({root:dialog,kind:'page',head:dialog.querySelector<HTMLElement>('.imHead')!,

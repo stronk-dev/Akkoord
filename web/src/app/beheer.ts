@@ -867,7 +867,7 @@ const capacity=(name:string,used:number,max:number,bytes=true)=>{
   const fmt=(n:number)=>bytes?size(n):String(n);
   const percent=max>0?Math.round(used*100/max):0;
   return `<div class="admcapacity"><span class="small">${name}</span>
-    <span><b>${fmt(used)}</b>${max?' / '+fmt(max):' · onbeperkt'}</span>
+    <span><b>${fmt(used)}</b>${max?' / '+fmt(max):' · '+uiText('beheer.unlimited')}</span>
     ${max?`<progress aria-label="${name}" value="${Math.min(max,used)}" max="${max}"${percent>=80?' class="near"':''}></progress>`:''}</div>`;
 };
 function usage(b: ABand) {
@@ -946,7 +946,7 @@ async function drawBand(body:HTMLElement,id:number) {
       ${k==='parts'?partsOptions(choice as Parts):`<option value="on"${choice===true?' selected':''}>${uiText('common.on')}</option><option value="off"${choice===false?' selected':''}>${uiText('firstday.off')}</option>`}
       </select><small class="small">${unavailable || `${uiText('uiLiedjes.nu4')} `+capText(value)}${choice==null?'':' · eigen keuze'}</small></label>`;
   };
-  body.innerHTML=`<div class="admrow">${back}<span class="small">${uiText('rail.band')} ${id} · sinds ${day(b.created)} · ${b.last_active?'laatst actief '+day(b.last_active):uiText('uiBeheer.nogGeenActiviteit')}</span></div>
+  body.innerHTML=`<div class="admrow">${back}<span class="small">${uiText('rail.band')} ${id} · ${uiText('beheer.since',{day:day(b.created)})} · ${b.last_active?uiText('beheer.lastActiveOn',{day:day(b.last_active)}):uiText('uiBeheer.nogGeenActiviteit')}</span></div>
     <section class="admcard" id="admBand" data-band="${id}">
       <div class="admrow"><h2 class="grow">${esc(b.name)} ${bandHeading(b)}</h2>
       <button class="sm" data-statebtn>${icon('lock')} ${uiText('uiBeheer.status')}</button><button class="sm" data-badges>${icon('star')} ${uiText('uiBeheer.badges')}</button></div>
@@ -960,8 +960,8 @@ async function drawBand(body:HTMLElement,id:number) {
         ${link(uiText('uiBeheer.toegangWijzigen'),'toelaten',{focus:'admAccess'})}</p>
       ${b.invite_review?`<p class="small" data-review>${uiText('uiBeheer.nieuweUitnodigingenVanDezeBand')} ${link(uiText('set.view'),'toelaten',{view:'uitnodigingen'})} <button class="sm" data-unreview>${uiText('uiBeheer.weerVrijgeven')}</button></p>`:''}
       <div class="admusage">${usage(b)}</div>
-      <p class="small">${uiText('rail.opnames')} ${size(b.recordings)} · Sporen ${size(b.parts_bytes || 0)} · media ${size(b.media)}</p>
-      <p class="small">${uiText('uiBeheer.perOpname')} ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
+      <p class="small">${uiText('rail.opnames')} ${size(b.recordings)} · ${uiText('uiBeheer.sporen')} ${size(b.parts_bytes || 0)} · ${uiText('beheer.mediaLower')} ${size(b.media)}</p>
+      <p class="small">${uiText('uiBeheer.perOpname')} ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · ${uiText('beheer.perMediaFile')} ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
     </section>
     ${r.j.no_lid?noLidCard(members):''}
     <form class="admcard" id="admExceptions"><h3>${uiText('uiBeheer.rechtenEnUitzonderingen')}</h3>
@@ -1196,7 +1196,7 @@ async function drawChain(body: HTMLElement) {
 // ---------- admins ----------
 async function drawAdmins(body: HTMLElement) {
   const ui=list({title: uiText('copy.accounts'),form:'admAcctQ',placeholder:uiText('uiBeheer.naamGebruikersnaamOfBand'),band:true,account:true,
-    categories:{'':uiText('songs.all'),admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',mediator:'Bemiddelaars',member:uiText('uiBeheer.geenBeheerder'),inactive:uiText('uiBeheer.langNietGebruikt')},sorts:{name:uiText('set.name'),activity:uiText('uiBeheer.laatstActief'),newest:uiText('uiOpnames.nieuwsteEerst')}});
+    categories:{'':uiText('songs.all'),admin:uiText('card.factAdmins'),probation:uiText('beheer.probation'),frozen:uiText('uiBeheer.bevroren'),mediator:uiText('beheer.mediators'),member:uiText('uiBeheer.geenBeheerder'),inactive:uiText('uiBeheer.langNietGebruikt')},sorts:{name:uiText('set.name'),activity:uiText('uiBeheer.laatstActief'),newest:uiText('uiOpnames.nieuwsteEerst')}});
   const r=await adm<Page<Acct>>('GET','/api/admin/accounts?'+ui.query);
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = uiText('firstday.load'); return }
@@ -1809,7 +1809,7 @@ async function drawHealth(body: HTMLElement) {
         ${meter('media', uiText('uiOpnames.fotoSEnVideoS'), h.media, uiText('beheer.meterMedia'))}
         </div>
         ${h.pupil_takes ? `<p class="small" id="admPupilTakes">${icon('mic')} <b>${uiText('lbinbox.adminCount')}</b> · ${h.pupil_takes.n} · ${size(h.pupil_takes.bytes)} <span class="admmeterhint">${uiText('lbinbox.adminHint')}</span></p>` : ''}
-        <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> vrij</span></p></div>
+        <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> ${uiText('beheer.legendFree')}</span></p></div>
       <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}${versionCheckHtml(h.version_check,day)}<div id="admUpdates" hidden></div></div>
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">${uiText('uiBeheer.verbruikVanOpnamesEnMedia')}</span>${link(uiText('uiBeheer.bekijkPerBand'),'bands',{sort:'size'},'admjump')}</div>`;
@@ -1944,7 +1944,7 @@ async function drawLog(body:HTMLElement) {
   ui.bind(body);
 }
 async function drawHistory(body:HTMLElement) {
-  const categories:Record<string,string>={'':uiText('songs.all'),reports:uiText('shell.noticesLabel'),accounts:'Accounts',bands:uiText('firstguide.bands'),pleinen:uiText('talk.pleinen'),problems:'Problemen',other:'Overig'};
+  const categories:Record<string,string>={'':uiText('songs.all'),reports:uiText('shell.noticesLabel'),accounts:uiText('beheerRoute.accounts'),bands:uiText('firstguide.bands'),pleinen:uiText('talk.pleinen'),problems:uiText('beheerRoute.problems'),other:uiText('beheer.other')};
   const ui=list({title: uiText('copy.history'),placeholder:uiText('uiBeheer.naamActieOfReden'),categories});
   const r=await adm<Page<History>>('GET','/api/admin/moderation?'+ui.query);
   if(!body.isConnected)return;
