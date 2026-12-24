@@ -179,7 +179,7 @@ async function post(f: HTMLFormElement) {
     return;
   }
   // Only the exact text that was sent leaves the composer; anything typed since stays.
-  if (ref === r0 && bar === sent && ta.value === text) { bar = {}; ta.value = ''; paintBar(); paintDraft() }
+  if (ref?.song === song && ref.link === link && bar === sent && ta.value === text) { bar = {}; ta.value = ''; paintBar(); paintDraft() }
   focus = r.j.id;
   await loadRemarks(song, true);
   draw(true);

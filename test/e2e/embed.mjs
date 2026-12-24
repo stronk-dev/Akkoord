@@ -278,6 +278,7 @@ try {
   await A.type('#dkLanes .rfs textarea', 'luister naar de hihat');
   await A.click('#dkLanes .rfs [type=submit]');
   check(await A.until(`return !!document.querySelector('#dkLanes .rcl .rcm.rng')&&/Geplaatst · 0:40–0:48/.test(document.getElementById('toast').textContent)`), 'posted: the stretch is a bar on the lane, the toast says where', await A.ev(`return document.getElementById('toast').textContent`));
+  check(await A.until(`return document.querySelector('#dkLanes .rfs textarea').value===''&&document.querySelector('#dkLanes .rfs .rcb2').hidden`), 'the composer is empty again after posting, ready for the next');
   const refItem = await A.ev(`const j=await (await fetch('/api/songs/${s1.id}/comments')).json();return j.items.find(i=>i.body==='luister naar de hihat')`);
   check(refItem?.anchor?.kind === 'ref' && refItem.anchor.link === 'yt:' + YT_ID && Math.abs(refItem.anchor.at - 40) < 0.5 && Math.abs(refItem.anchor.end - 48) < 0.5, 'stored as a ref anchor: the link\'s id and the original\'s times, never a URL', refItem?.anchor);
   check(!JSON.stringify(refItem?.anchor ?? {}).includes('http'), 'the anchor carries no URL');
