@@ -110,7 +110,7 @@ try {
   check(await p.ev(`const o=document.getElementById('admOverview');return !o.hidden&&[...o.querySelectorAll('thead th')].map(t=>t.textContent).join('|')==='|Deze server|kelder'`), 'the overview: one column per machine');
   check(await p.ev(`const c=document.querySelector('#admOverview tr[data-subject=catalogue] [data-cell=app]');return c?.dataset.mark==='off'&&c.textContent.trim().endsWith('Uit')&&!c.textContent.includes('kan')&&
     c.querySelector('a').dataset.row==='class:catalogue'&&(c.querySelector('a').dataset.tip||'').includes('zie de kaart van Deze server')&&
-    ['geen datasets aan','uit · kies een plek'].includes(document.querySelector('${row('app', 'class:catalogue')} [data-status]').textContent)`),
+    ['geen datasets aan','uit · kies waar het draait'].includes(document.querySelector('${row('app', 'class:catalogue')} [data-status]').textContent)`),
     'the overview: the catalogue on Deze server is Uit, pointing to the card row that says why', await p.ev(`return document.querySelector('#admOverview tr[data-subject=catalogue]')?.textContent.replace(/\\s+/g,' ')`));
   check(await p.ev(`const r=s=>document.querySelector('#admOverview tr[data-subject='+s+']');return !!r('media')&&!!r('backups')&&
     !document.querySelector('${row(kid, 'class:media')}')&&!!document.querySelector('${row(kid, 'class:recordings')}')&&!!document.querySelector('${row(kid, 'class:backups')}')&&
@@ -179,7 +179,7 @@ try {
   check(t.includes('NVIDIA GeForce RTX 3060') && t.includes('2 van 3 NVENC-sessies vrij'), 'readiness: free NVENC sessions per GPU', t);
   check(t.includes('Nog nodig: htdemucs_fp16weights.onnx') && t.includes('1 van 2'), 'readiness: which Partijen model is missing', t);
   check(await p.ev(`return !!document.querySelector('${card(kid)} [data-ready] [data-ready-models] code')`), 'readiness: how to put the models in place, as a line to copy');
-  check(/Sporen wachten: te weinig vrij geheugen/i.test(t) && /Video: kan nu/i.test(t), 'readiness: the yield reason per kind of work', t);
+  check(/Partijen wachten: te weinig vrij geheugen/i.test(t) && /Video: kan nu/i.test(t), 'readiness: the yield reason per kind of work', t);
   check(/Gemeten/.test(t), 'readiness: when it was measured', t);
   if (shots) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await openReady(); await p.ev(`document.querySelector('${card(kid)} [data-ready]').scrollIntoView({block:'center',behavior:'instant'})`); await sleep(200); await p.shot(`${shots}/machines-ready-${w}.png`) }
   await p.size(1440, 900);
@@ -188,7 +188,7 @@ try {
   check(await p.until(`const t=(${readyText.replace('return ', '')});return t.includes('0 van 3 NVENC-sessies vrij')`, 15000), 'readiness follows the machine: no session free', await p.ev(readyText));
   await openReady();
   t = await p.ev(readyText);
-  check(/Video wacht: alle NVENC-sessies in gebruik/i.test(t) && /Sporen wachten: videoverwerking bezig/i.test(t) && t.includes('Sporen-modellen aanwezig (2 van 2)'), 'readiness: video and Sporen wait, with the reason; both models present', t);
+  check(/Video wacht: alle NVENC-sessies in gebruik/i.test(t) && /Partijen wachten: videoverwerking bezig/i.test(t) && t.includes('Partijen-modellen aanwezig (2 van 2)'), 'readiness: video and Sporen wait, with the reason; both models present', t);
   // No driver visible (a container started without --gpus all).
   await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'missing', gpus: [], parts: parts(true) } });
   check(await p.until(`const t=(${readyText.replace('return ', '')});return t.includes('Geen NVIDIA-stuurprogramma zichtbaar')&&t.includes('--gpus all')`, 15000), 'readiness: no driver visible, and what to do', await p.ev(readyText));
@@ -228,7 +228,7 @@ try {
   // ---- J5: a pause, in the summary and on the card ----
   await p.click(`${card(kid)} [data-machine-pause]`);
   check(await p.until(`const t=(${summary.replace('return ', '')});return document.getElementById('admMachSummary').dataset.level==='warn'&&t.startsWith('kelder is gepauzeerd sinds')&&
-    t.includes('Deze server neemt golfvormen over na 5 min')&&t.includes('Sporen wachten')`, 10000), 'the summary names the pause and what happens meanwhile', await p.ev(summary));
+    t.includes('Deze server neemt golfvormen over na 5 min')&&t.includes('Partijen wachten')`, 10000), 'the summary names the pause and what happens meanwhile', await p.ev(summary));
   check(await p.ev(`const c=document.querySelector('${card(kid)}');return !!c.querySelector('[data-paused]')&&c.querySelector('[data-consequences]')?.textContent.includes('Deze server neemt golfvormen over na 5 min')`),
     'the card lists the consequence per duty');
   if (shots) { await p.ev(`document.getElementById('admMachines').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(150); await p.shot(`${shots}/machines-paused-1440.png`) }

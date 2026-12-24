@@ -113,7 +113,7 @@ To open a screen, append its path to your Akkoord server address. For example, `
 - **Placement** follows the recording storage rules (local, S3 or the
   machine holding recordings; DESIGN §9, TOPOLOGY §11).
 - **Policy** (migration 0067): a server default and per-band overrides,
-  `all` or `takes`, revision-checked (Beheer → Inrichten → Sporen (`/beheer?tab=inrichten&view=partijen`)). With `takes`, only published takes with their own audio,
+  `all` or `takes`, revision-checked (Beheer → Inrichten → Partijen (`/beheer?tab=inrichten&view=partijen`)). With `takes`, only published takes with their own audio,
   home recordings and original song tracks are automatic. Other originals
   wait for an explicit request by the uploader or a helper
   (`POST /api/recordings/{id}/parts`), which covers that audio revision across

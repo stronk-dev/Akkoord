@@ -154,7 +154,7 @@ func TestGuideScreenPaths(t *testing.T) {
 	order, _, _ = strings.Cut(order, "]")
 	for id, label := range map[string]string{
 		"account": "Account", "apparaten": "Apparaten", "dit-apparaat": "App en offline", "gegevens": "Je gegevens en hulp", "ingrijpend": "Ingrijpend",
-		"luisteren": "Luisteren en diensten", "meldingen": "Meldingen", "privacy": "Privacy", "weergave": "Weergave", "muziek": "Grepen en akkoorden",
+		"luisteren": "Luisteren en diensten", "meldingen": "Meldingen", "privacy": "Contact en blokkeren", "weergave": "Weergave", "muziek": "Grepen en akkoorden",
 	} {
 		if strings.Contains(order, "'"+id+"'") {
 			paths["Ik → Instellingen → "+label] = paths["Ik → Instellingen"] + "#" + id

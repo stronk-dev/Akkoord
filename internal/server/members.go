@@ -138,9 +138,9 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 }
 
 // age16Err: a new account without the "Ik ben 16 of ouder" declaration
-// (U12; Huisregels van de server and the privacy text say why).
+// (U12; Beloftes and the privacy text say why).
 func age16Err(w http.ResponseWriter) {
-	writeJSON(w, http.StatusBadRequest, map[string]any{"error": "16 or older required", "age16": true, "message": "Vink aan dat je 16 jaar of ouder bent (zie Huisregels van de server)."})
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": "16 or older required", "age16": true, "message": "Vink aan dat je 16 jaar of ouder bent (zie Beloftes)."})
 }
 
 // joinOpen: may someone come in with this band invite now? Device codes

@@ -174,7 +174,7 @@ try {
     await A.send('Page.bringToFront');
     await A.size(w,h);
     await A.go('/liedjes');
-    await bell(A,'Bert vraagt een plek voor Spotify');
+    await bell(A,'Bert vraagt Spotify-toegang');
     check(await A.until(`const el=document.querySelector('#admSpotify [data-spa-request]');return el?.offsetWidth>0&&el.innerText.includes('Bert')&&el.innerText.includes('${address}')&&document.querySelector('#admSpotify').innerText.includes('Spotify Business')`),
       `${w}: the operator sees the pending address and the access options`);
     await into(A,'[data-spa-request]');
@@ -205,7 +205,7 @@ try {
       check(!(await text(B, '#toast')).includes('Spotify gekoppeld') && (await text(B, '#toast')).includes('Spotify weigerde de koppeling'), `${w} ${why}: no "gekoppeld", the toast says refused`, await text(B, '#toast'));
       const st = await call(B, 'GET', '/api/spotify');
       check(st.j?.state === 'none' && st.j?.seats?.used === 0, `${w} ${why}: nothing stored, no seat taken`, st.j);
-      if (why === 'plek') check(!!await reachable('ask'), `${w} plek: Plek vragen sits right under the reason`);
+      if (why === 'plek') check(!!await reachable('ask'), `${w} plek: Spotify-toegang vragen sits right under the reason`);
       check(await fits(B, '#ikSettings [data-field=spotify]'), `${w} ${why}: the card fits`);
       if (shots) { await into(B, '[data-sp-why]'); await sleep(150); await B.shot(`${shots}/spotify-refused-${why}-${w}.png`) }
     }
@@ -624,14 +624,14 @@ try {
   await B.size(390, 844);
   await B.go('/ik/instellingen#diensten');
   check(await B.until(`const l=document.querySelector('#sre-spotify [data-sp=link]');return !!l&&l.disabled&&!!document.querySelector('#sre-spotify [data-sp=ask]')`, 8000),
-    'Persoonlijk, full: Spotify koppelen is off and Plek vragen offered', await text(B, '#ikSettings [data-field=spotify]'));
+    'Persoonlijk, full: Spotify koppelen is off and Spotify-toegang vragen offered', await text(B, '#ikSettings [data-field=spotify]'));
   check((await call(B, 'POST', '/api/spotify/slot', { email: 'bert-biz@example.test' })).status === 201, 'Bert asks for a place');
   await A.send('Page.bringToFront');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
     await A.go('/beheer?tab=inrichten&view=spotify');
     check(await A.until(`const f=document.querySelector('#admSpotify [data-spa-tiers]');return f?.offsetWidth>0&&f.querySelector('[value=personal]').checked&&!!document.querySelector('#admSpotify [data-spa-seats]')&&document.querySelector('#admSpotify [data-spa-features]').textContent.includes('niet-commercieel')`, 10000),
-      `${w}: Beheer offers Toegang bij Spotify, Persoonlijk chosen, with seats`, await text(A, '#admSpotify'));
+      `${w}: Beheer offers Soort app bij Spotify, Persoonlijk chosen, with seats`, await text(A, '#admSpotify'));
     check(await fits(A, '#admSpotify'), `${w}: the tier choice fits`);
     if (shots) { await into(A, '#admSpotify [data-spa-tiers]'); await sleep(150); await A.shot(`${shots}/spotify-tier-personal-${w}.png`) }
   }
@@ -655,7 +655,7 @@ try {
     await B.size(w, h);
     await B.go('/ik/instellingen#diensten');
     check(!!await reachable('link') && await B.ev(`const c=document.getElementById('sre-spotify');return !c.querySelector('[data-sp=ask]')&&!c.querySelector('[data-sp-pending]')&&!c.textContent.includes('Plekken')`),
-      `${w}: Business: Spotify koppelen open, no Plek vragen, no seat count`, await text(B, '#ikSettings [data-field=spotify]'));
+      `${w}: Business: Spotify koppelen open, no Spotify-toegang vragen, no seat count`, await text(B, '#ikSettings [data-field=spotify]'));
     check(await fits(B, '#ikSettings [data-field=spotify]'), `${w}: the member card fits under Business`);
     if (shots) { await into(B, '#ikSettings [data-field=spotify]'); await sleep(150); await B.shot(`${shots}/spotify-tier-member-${w}.png`) }
   }
@@ -663,7 +663,7 @@ try {
   await fake(B, '?cmd=refuse&as=plain');
   await B.ev(`document.querySelector('#sre-spotify [data-sp=link]').click()`);
   check(await B.until(`const n=document.querySelector('[data-sp-why=weigert]');return n?.offsetWidth>0&&n.textContent.includes('Vraag de beheerder')&&!document.querySelector('#sre-spotify [data-sp=ask]')`, 12000),
-    'Business, refused for the user list: the card says ask the administrator, no Plek vragen', await text(B, '#ikSettings [data-field=spotify]'));
+    'Business, refused for the user list: the card says ask the administrator, no Spotify-toegang vragen', await text(B, '#ikSettings [data-field=spotify]'));
   await fake(B, '?cmd=refuse&as=');
   await A.send('Page.bringToFront');
   await A.go('/beheer?tab=inrichten&view=spotify');

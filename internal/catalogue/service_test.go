@@ -218,7 +218,7 @@ func TestServiceBudget(t *testing.T) {
 		t.Fatal(code, string(b))
 	}
 	d := st.Datasets[0]
-	if d.Cause != "space" || !strings.Contains(d.Error, "Onvoldoende vrije ruimte") || d.Progress == nil || d.Progress.Phase != "resolve" || d.Progress.Steps != 7 {
+	if d.Cause != "space" || !strings.Contains(d.Error, "Onvoldoende vrije opslag") || d.Progress == nil || d.Progress.Phase != "resolve" || d.Progress.Steps != 7 {
 		t.Fatalf("%+v %+v", d, d.Progress)
 	}
 }

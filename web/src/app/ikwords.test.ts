@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // One word per concept in Ik, Beheer, the Scene and the public pages
 // (leader, 23 Dec, W41; A1 synthesis §5). The song page's words are pinned in
@@ -20,6 +21,16 @@ const cat = (l: string): Cat => JSON.parse(readFileSync(new URL(`../../i18n/${l}
 const cats = Object.fromEntries(LANGS.map(l => [l, cat(l)])) as Record<(typeof LANGS)[number], Cat>;
 const nl = cats.nl;
 const src = (f: string) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8');
+function sources(dir: URL, out: string[] = []): string[] {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const u = new URL(e.name + (e.isDirectory() ? '/' : ''), dir);
+    if (e.isDirectory()) sources(u, out);
+    else if (/\.ts$/.test(e.name) && !/[._]test\.|\.d\.ts$/.test(e.name)) out.push(fileURLToPath(u));
+  }
+  return out;
+}
+// Search words are never shown and may keep the old term, so a search for it still lands.
+const searchWords = new Set(sources(new URL('../', import.meta.url)).flatMap(f => [...readFileSync(f, 'utf8').matchAll(/(?:keywords\(|words: uiText\()\s*'([\w.]+)'/g)].map(m => m[1])));
 const glossary = (l: string): Cat => JSON.parse(readFileSync(new URL(`../../i18n/glossary/${l}.json`, import.meta.url), 'utf8'));
 
 test('the glossaries name the decided words, and the catalogues use them', () => {
@@ -66,7 +77,7 @@ test('Plek is only a seat in the band on the screens of Ik, Beheer, the Scene an
     'login.recoverLast', 'login.waitBody', 'login.waitBodyAs', 'account.signedOut', 'adminMsg.request', 'adminCalls.noCandidates',
     'uiIk.zelfVanafHetAccountWaar', 'uiIk.erGaatAlleenDePlek', 'uiIk.goedgekeurdNa72UurIs', 'uiIk.jeOudeAccountZatOok', 'uiIk.vraagJePlekTerug',
     'uiIk.jePlekIn', 'uiIk.krijgenJeVraagKeurenZe', 'uiIk.goedgekeurdOver72UurGaat', 'uiIk.zettenJouwPlekInDe', 'uiIk.hetOverzettenVanJouwPlek',
-    'uiIk.inEenAndereBandWordt', 'uiIk.terugVanafHetAccountWaar', 'uiIk.gaatDePlekOver', 'uiIk.krijgJeJePlekIn', 'uiIk.zatJeOudeAccountOok',
+    'uiIk.inEenAndereBandWordt', 'uiIk.voorEenLidDatAl', 'uiIk.terugVanafHetAccountWaar', 'uiIk.gaatDePlekOver', 'uiIk.krijgJeJePlekIn', 'uiIk.zatJeOudeAccountOok',
     'landing.rolH', // your place in a band decides what you see
     'landing.sidesEye', 'landing.erLead', 'prog.makeLead', // idioms: one place, a place without spam
   ]);
@@ -78,6 +89,7 @@ test('Plek is only a seat in the band on the screens of Ik, Beheer, the Scene an
 test('the Spotify slot is Spotify-toegang, the evening slot a Speelbeurt, the venue a Locatie', () => {
   assert.equal(nl['slot.title'], 'Spotify-toegang vragen');
   assert.equal(nl['slot.ask'], 'Spotify-toegang vragen');
+  assert.equal(nl['copy.seatsSaved'], 'Spotify-toegang bewaard.');
   assert.doesNotMatch(nl['slot.tier'], /toegang/i, 'the Spotify app type is not the access');
   for (const k of ['uiScene.plekVoor', 'firstscene.spot', 'night.full', 'night.room', 'prog.shareTick', 'prog.addressLater', 'uiScene.volJeStaatOpDe2', 'uiScene.latenLiggenErIsWeer']) assert.match(nl[k], /speelbeurt/i, k);
   for (const k of ['uiAgenda.naamVanDePlekHet', 'uiAgenda.nogGeenPlek', 'uiAgenda.weHebbenEenPlek', 'uiScene.eigenPlekVanDeOrganisator', 'uiScene.nogGeenPlek', 'mediation.ownPlace', 'uiLanding.huisNaam']) assert.match(nl[k], /locatie/i, k);
@@ -86,8 +98,9 @@ test('the Spotify slot is Spotify-toegang, the evening slot a Speelbeurt, the ve
 
 test('where files live is Opslag, never the bare Ruimte that bands share', () => {
   // A Dutch value saying "ruimte" while its English says storage or disk space.
-  const STORE = /\b(storage|disk|free space|space on|space left|out of space|room for your own|enough space|too little space|room on|space or)\b/i;
-  const bad = Object.entries(nl).filter(([k, v]) => /\bruimte\b/i.test(v) && STORE.test(cats.en[k] ?? '')).map(([k, v]) => `${k}: ${v} | ${cats.en[k]}`);
+  const STORE = /\b(storage|disk|free space|space on|space left|out of space|room for your own|enough space|too little space|room on|video space)\b/i;
+  const PAPER = new Set(['uiLiedjes.extraRuimteAanDeKant']); // the print margin beside the punch holes
+  const bad = Object.entries(nl).filter(([k, v]) => !searchWords.has(k) && !PAPER.has(k) && /\bruimte\b/i.test(v) && STORE.test(cats.en[k] ?? '')).map(([k, v]) => `${k}: ${v} | ${cats.en[k]}`);
   assert.deepEqual(bad, []);
   for (const k of ['bandset.planIntro', 'uiBand.deOpslagIsVolNieuwe', 'uiIk.deOpslagVanDezeBand', 'ov.noFree', 'adminMsg.low', 'bpolicy.why_none']) assert.match(nl[k], /opslag/i, k);
 });
@@ -99,6 +112,7 @@ test('the private round has helpers who Meehelpen; Meekijken is live viewing onl
   assert.equal(nl['uiOpnames.wieMagMeekijkenEnHelpen'], 'Wie mag meehelpen?');
   const rec = src('recordings.ts');
   assert.doesNotMatch(rec, /premfilm\.join/, 'the helpers button has its own word');
+  assert.doesNotMatch(src('follow.ts'), /premfilm\.join/, "the dock names a helper's take Meehelpen");
   assert.doesNotMatch(rec, /'kijkt' : 'kijken'|Eigen ronde: |\(met \$\{/, 'no Dutch literal for the round');
   for (const l of ['en', 'de', 'fr'] as const) assert.doesNotMatch(cats[l]['uiOpnames.jijKijktMee'], /view|seh|consult/i, `${l}: a helper helps`);
 });
@@ -112,6 +126,10 @@ test('what people report is Gemeld; Meldingen stays the bell', () => {
   assert.deepEqual(bad, []);
   assert.doesNotMatch(nl['uiBeheer.meldingZonderAccountKenmerk'], /melding/i);
   assert.doesNotMatch(nl['uiBeheer.beheerVanDezeServerAanvragen'], /melding/i);
+  // The admins' bell line for reports says the same (noticephrases.go).
+  const phrases = readFileSync(new URL('../../../internal/server/noticephrases.go', import.meta.url), 'utf8');
+  assert.match(phrases, /"reports": +\{"Gemeld: %d/);
+  assert.doesNotMatch(phrases, /plek voor Spotify|melding(en)? wacht(en)? op beoordeling/);
 });
 
 test('a band public posts are Berichten; Kanaal is only a band channel inside', () => {
