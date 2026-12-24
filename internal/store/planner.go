@@ -742,6 +742,10 @@ func (s *Store) CreateEvent(ctx context.Context, m Member, e Event) (Event, erro
 	if err != nil {
 		return Event{}, err
 	}
+	// A losse opname of that day may now have its afspraak (S96 Q1).
+	if err := s.JoinDayNights(ctx, m.Workspace.ID, e.Day, m.ID); err != nil {
+		return Event{}, err
+	}
 	return s.Event(ctx, m.Workspace.ID, id)
 }
 
@@ -815,6 +819,9 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 		return cur, err
 	}
 	s.billAfterEventChange(ctx, m, e.ID)
+	if err := s.JoinDayNights(ctx, m.Workspace.ID, e.Day, m.ID); err != nil {
+		return cur, err
+	}
 	return cur, logChange(ctx, s.DB, m, e.Day, e.Part, "gewijzigd", e.Kind)
 }
 
@@ -845,6 +852,11 @@ func (s *Store) SetEventState(ctx context.Context, m Member, id, baseRev int64, 
 		return cur, err
 	}
 	s.billAfterEventChange(ctx, m, id)
+	if state == "bevestigd" {
+		if err := s.JoinDayNights(ctx, m.Workspace.ID, cur.Day, m.ID); err != nil {
+			return Event{}, err
+		}
+	}
 	what := state
 	switch {
 	case cur.State == "optie" && state == "voorstel":

@@ -143,7 +143,7 @@ var tierRules = []tierRule{
 			// The band's channel (posts.go): only lids post, edit, switch replies and hide.
 			"POST /api/band/posts", "PUT /api/band/posts/{id}", "DELETE /api/band/posts/{id}", "GET /api/band/posts/log",
 			"POST /api/posts/{id}/replies/{msg}/hide",
-			"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
+			"PUT /api/recordings/archive", "PUT /api/nights/{id}/archive", // archiving an evening is a lid's call (16 Dec)
 			// The pot (pot.go): an invaller only reads their own lines (store.PotView)
 			// and books room slots; money is a lid's call.
 			"POST /api/pot/entries", "PUT /api/pot/entries/{id}", "DELETE /api/pot/entries/{id}", "GET /api/pot/export",

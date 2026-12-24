@@ -152,32 +152,42 @@ func TestSessionGroups(t *testing.T) {
 		want(t, c.do("GET", "/api/sessions?today=2026-12-17"+filter, nil, &p), 200)
 		return p.Past
 	}
-	check := func(c *client, k, plan string, groups ...string) {
+	// at: where the address opens (S96: a losse opname that joined an
+	// afspraak opens the afspraak); the address itself when empty.
+	checkAt := func(c *client, k, at, plan string, groups ...string) {
 		t.Helper()
 		var result struct {
 			Key, Plan string
 			Groups    []string
 		}
 		want(t, c.do("GET", "/api/sessions/resolve?groups=1&key="+k, nil, &result), 200)
-		if result.Key != k || result.Plan != plan || !eq(result.Groups, groups...) {
+		if at == "" {
+			at = k
+		}
+		if result.Key != at || result.Plan != plan || !eq(result.Groups, groups...) {
 			t.Fatalf("groups for %s: %+v", k, result)
 		}
 	}
+	check := func(c *client, k, plan string, groups ...string) { t.Helper(); checkAt(c, k, "", plan, groups...) }
 	src := nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,uploaded_by,size,state,visibility,chapters_json)
  VALUES(?,?,'middag',?,1,'published','private','[{"id":"a","title":"Blauw"}]')`, ws, day, owner)
 	check(a, loose, "")
 	check(b, key, "")
 	recorded(a, false)
 	recorded(b, false)
-	if aRows, bRows := page(a, ""), page(b, ""); len(aRows) != 2 || len(bRows) != 1 || bRows[0].Recordings != 0 {
-		t.Fatal("private round grouped or exposed")
+	// S96 Q1: the round joins the day's only afspraak, for its uploader
+	// alone; Bas sees the evening without it.
+	if aRows, bRows := page(a, ""), page(b, ""); len(aRows) != 1 || aRows[0].Recordings != 1 || len(bRows) != 1 || bRows[0].Recordings != 0 {
+		t.Fatal("private round exposed, or not on its evening for its uploader")
 	}
 	nightExec(t, st, "UPDATE recordings SET visibility='band' WHERE id=?", src)
 	nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,uploaded_by,size,state,visibility,source_id,source_rev,source_chapter,chapters_json)
  VALUES(?,?,'middag',?,1,'published','band',?,1,'a','[{"title":"Blauw"}]')`, ws, day, owner, src)
 	nightExec(t, st, `INSERT INTO media(workspace_id,day,part,uploader_id,kind,state,size,created_at,updated_at) VALUES(?,?,'middag',?,'photo','ready',1,1,1)`, ws, day, owner)
-	check(b, key, key, loose)
-	check(b, loose, key, loose)
+	// S96: the losse opname joined the afspraak, so the afspraak's own group
+	// holds what Bas sees of it.
+	check(b, key, key, key, loose)
+	checkAt(b, loose, key, key, key, loose)
 	check(outsider, loose, "")
 	check(outsider, key, "")
 	for _, filter := range []string{"", "&place=Hal&song=Blauw&limit=1"} {
@@ -191,15 +201,15 @@ func TestSessionGroups(t *testing.T) {
 	}
 	nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,size,state,visibility)
  VALUES(?,?,'middag',?,?,1,'draft','private')`, ws, day, ev, owner)
-	check(a, loose, key, key, loose)
-	check(b, loose, key, loose)
+	checkAt(a, loose, key, key, key, loose)
+	checkAt(b, loose, key, key, key, loose)
 	recorded(b, true)
 	if p := eventPlayed(t, b, ev); p == nil || len(p.Items) != 1 {
 		t.Fatal("missing automatic play")
 	}
 	// Only the matching part is relevant. No part requires a unique day.
 	evening := event("avond")
-	check(b, key, key, loose)
+	check(b, key, key, key, loose)
 	nightExec(t, st, "UPDATE recordings SET part=NULL WHERE workspace_id=? AND event_id IS NULL", ws)
 	check(b, key, "")
 	nightExec(t, st, "DELETE FROM events WHERE id=?", evening)

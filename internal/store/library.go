@@ -176,11 +176,11 @@ const spareSQL = `(r.kept = 1 OR EXISTS (SELECT 1 FROM recording_takes f WHERE f
 		OR EXISTS (SELECT 1 FROM song_refs x WHERE x.recording_id = r.id)
 		OR EXISTS (SELECT 1 FROM json_each(r.chapters_json) j WHERE json_extract(j.value, '$.keep')))`
 
-// nightArchSQL: recording r's night was archived (a loose recording has no
-// night). A recording without a night yet reads the legacy archive mark.
+// nightArchSQL: recording r's night, or the home night it was added to, was
+// archived (a loose recording has no night). A recording without a night yet reads the legacy archive mark.
 const nightArchSQL = `(r.kind = 'session' AND CASE WHEN r.night_id IS NULL
 	THEN EXISTS (SELECT 1 FROM archived_nights an WHERE an.workspace_id = r.workspace_id AND an.night = (` + legacyNightSQL + `))
-	ELSE EXISTS (SELECT 1 FROM nights an WHERE an.id = r.night_id AND an.archived_at IS NOT NULL) END)`
+	ELSE EXISTS (SELECT 1 FROM nights an WHERE an.id IN (r.night_id, ` + recHomeSQL + `) AND an.archived_at IS NOT NULL) END)`
 
 // shelvedSQL: r is out of the band's lists: its night is archived and nobody kept, favoured or referenced it.
 const shelvedSQL = `(` + nightArchSQL + ` AND NOT ` + spareSQL + `)`

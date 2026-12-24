@@ -210,25 +210,38 @@ func unpinNight(ctx context.Context, q queryer, t nightTable, id int64) error {
 // legacyNightSQL: recording r's address in its own columns.
 const legacyNightSQL = `'n' || r.day || '_' || coalesce(r.part, '') || '_' || coalesce(r.event_id, 0)`
 
-// NightSQL is recording r's night (its session key), read from its night:
-// an afspraak's night is at the afspraak's day and part, also when the
-// recording's own day is older (the afspraak was moved).
-const NightSQL = `coalesce((SELECT 'n' || g.day || '_' || g.part || '_' || coalesce(g.event_id, 0) FROM nights g WHERE g.id = r.night_id), ` + legacyNightSQL + `)`
+// Readers group by a row's home night (S96 §2.1, B3): the night a losse
+// opname was added to (Bij een afspraak zetten, or the automatic match of a
+// day with one afspraak), else the row's own night. homeIDSQL is the home
+// of night x, a SQL expression; NULL when x is NULL.
+func homeIDSQL(x string) string {
+	return `(SELECT coalesce(h.merged_into, h.id) FROM nights h WHERE h.id = ` + x + `)`
+}
+
+// recHomeSQL: the home night of recording r.
+const recHomeSQL = `(SELECT coalesce(h.merged_into, h.id) FROM nights h WHERE h.id = r.night_id)`
+
+// NightSQL is recording r's night (its session key), read from its home
+// night: an afspraak's night is at the afspraak's day and part, also when
+// the recording's own day is older (the afspraak was moved), and a losse
+// opname added to an afspraak sits at that afspraak.
+const NightSQL = `coalesce((SELECT 'n' || g.day || '_' || g.part || '_' || coalesce(g.event_id, 0) FROM nights g WHERE g.id = ` + recHomeSQL + `), ` + legacyNightSQL + `)`
 
 // recDaySQL and recPartSQL: the day and part recording r is shown at, its
-// night's. A recording without a night keeps its own.
+// home night's. A recording without a night keeps its own.
 const (
-	recDaySQL  = `coalesce((SELECT g.day FROM nights g WHERE g.id = r.night_id), r.day)`
-	recPartSQL = `coalesce((SELECT g.part FROM nights g WHERE g.id = r.night_id), r.part, '')`
+	recDaySQL  = `coalesce((SELECT g.day FROM nights g WHERE g.id = ` + recHomeSQL + `), r.day)`
+	recPartSQL = `coalesce((SELECT g.part FROM nights g WHERE g.id = ` + recHomeSQL + `), r.part, '')`
 )
 
 // atNightSQL: row a (its part and event expressions) sits at the night
-// addressed by day d, part p and event e (SQL expressions): an afspraak's
-// address is the afspraak's night on any day, a loose address every loose
-// night of that day part.
+// addressed by day d, part p and event e (SQL expressions), through its
+// home night: an afspraak's address is the afspraak's night on any day,
+// with the losse opnames added to it; a loose address every loose night of
+// that day part that was not added to an afspraak.
 func atNightSQL(a, part, ev, d, p, e string) string {
 	return `(CASE WHEN ` + a + `.night_id IS NULL THEN ` + a + `.day=` + d + ` AND ` + part + `=` + p + ` AND ` + ev + `=` + e +
-		` ELSE EXISTS (SELECT 1 FROM nights g WHERE g.id=` + a + `.night_id AND CASE WHEN ` + e + `!=0 THEN g.event_id=` + e +
+		` ELSE EXISTS (SELECT 1 FROM nights g WHERE g.id=` + homeIDSQL(a+".night_id") + ` AND CASE WHEN ` + e + `!=0 THEN g.event_id=` + e +
 		` ELSE g.event_id IS NULL AND g.day=` + d + ` AND g.part=` + p + ` END) END)`
 }
 
