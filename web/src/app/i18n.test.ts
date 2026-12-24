@@ -199,7 +199,7 @@ test('the personal tabs, account settings and Spotify request use their glossary
     'Grepen en akkoorden': ['set.gMuziek'],
     'Luisteren en diensten': ['set.gLuisteren'],
     Ingrijpend: ['set.gIngrijpend'],
-    'Een plek voor Spotify vragen': ['slot.title'],
+    'Spotify-toegang vragen': ['slot.title', 'slot.ask'],
     'Vertaling verbeteren': ['lang.improve', 'lang.improveH'],
   };
   for (const l of shipped) {
@@ -399,7 +399,7 @@ test('musical roles, rehearsal status, recordings and releases keep distinct nam
   // C15 and W41: the separated audio of a take is Partijen; Spoor is the learning route.
   const labels: Dict = {
     'songs.stOefenen': 'Instuderen', 'rail.oefenen': 'Oefenen', 'landing.stC': 'Instuderen',
-    'learn.myParts': 'Mijn partijen', 'music.stems': 'Partijen', 'landing.hParts': 'Sporen', // landing: W47
+    'learn.myParts': 'Mijn partijen', 'music.stems': 'Partijen', 'landing.hParts': 'Partijen',
     'music.grid': 'Greeptabel', 'set.tune': 'Stemapparaat', 'learn.sequence': 'Wissels drillen',
     'lesson.repeat': 'Sectie herhalen', 'learn.start': 'Oefenronde', 'firstchannel.releases': 'Releases',
     'bandset.rules': 'Bandregels', 'talk.inbox': 'Inbox', 'talk.directs': 'Privé',

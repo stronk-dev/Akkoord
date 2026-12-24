@@ -1,4 +1,4 @@
-// Browser test of Over Akkoord, Huisregels van de server, Wat is nieuw and the bars
+// Browser test of Over Akkoord, Beloftes, Wat is nieuw and the bars
 // (docs/UX.md §4k): the version and (once set in /beheer) the operator on
 // Over Akkoord; Steun hides when the admin turns it off; /afspraken signed
 // out; "Nieuw in Akkoord" once after a changelog change (simulated by an
@@ -90,9 +90,9 @@ try {
   check(await P.ev(`return !document.getElementById('ovSupport')`), 'Steun Akkoord is gone once the admin hides it');
   check(await P.ev(`return document.getElementById('loginCard')?.hidden!==false`), 'Over Akkoord signed out: no Inloggen card over it');
 
-  // ---- Huisregels van de server, signed out ----
+  // ---- Beloftes, signed out ----
   await P.go('/afspraken');
-  check(await P.until(`return document.querySelector('#ovPromises h2')?.textContent.includes('Huisregels van de server')`), 'the server rules are distinct from band rules');
+  check(await P.until(`return document.querySelector('#ovPromises h2')?.textContent.includes('Wat deze server belooft')`), 'the server promises are distinct from band rules and house rules');
   check(await P.until(`return document.getElementById('ovPromises')?.textContent.includes('Geen AI-training')`), '/afspraken readable signed out: the promises');
   check(await P.ev(`return document.getElementById('ovPromises').textContent.includes('16 jaar en ouder')`), '/afspraken: Akkoord is for 16 and older (U12)');
   check(await P.ev(`const t=document.getElementById('ovPromises').textContent;return t.includes('Vanaf 16 jaar.')&&t.includes('Leerlingen onder 16 krijgen nooit een account')&&t.includes('toestemming')`), '/afspraken: pupils under 16 get no account and send a take only with a parent\'s consent (S98)');

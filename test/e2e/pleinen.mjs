@@ -606,8 +606,8 @@ try {
   await K.go('/scene/pleinen');
   await K.until(`return !document.getElementById('noticeBtn')?.hidden`);
   await K.click('#noticeBtn');
-  check(await K.until(`return [...document.querySelectorAll('#insp .ntl [data-n]')].some(b=>b.textContent.includes('Er wacht een melding in Drummers'))`, 15000), 'moderator: the bell says a report waits in Drummers', await K.ev(`return document.querySelector('#insp .ntl')?.textContent.slice(0,400)`));
-  await K.ev(`[...document.querySelectorAll('#insp .ntl [data-n]')].find(b=>b.textContent.includes('Er wacht een melding in Drummers')).click()`);
+  check(await K.until(`return [...document.querySelectorAll('#insp .ntl [data-n]')].some(b=>b.textContent.includes('Er is iets gemeld in Drummers'))`, 15000), 'moderator: the bell says a report waits in Drummers', await K.ev(`return document.querySelector('#insp .ntl')?.textContent.slice(0,400)`));
+  await K.ev(`[...document.querySelectorAll('#insp .ntl [data-n]')].find(b=>b.textContent.includes('Er is iets gemeld in Drummers')).click()`);
   const panel = await K.until(`const r=document.getElementById('plReports'),g=document.querySelector('#insp [data-mod-guide]');return location.pathname.endsWith('/scene/plein/${dr.id}')&&r&&g&&r.querySelector('[data-plrep]')&&{guideFirst:g.compareDocumentPosition(r)===Node.DOCUMENT_POSITION_FOLLOWING,guide:g.textContent,text:document.getElementById('insp').textContent,count:document.querySelector('#plReportsBtn .plcount')?.textContent}`, 15000);
   check(panel && panel.guideFirst && /Zo modereer je/.test(panel.guide) && /nooit wie er meldde/.test(panel.guide) && /bezwaar/.test(panel.guide) && /jonger dan 16/.test(panel.guide), 'moderator: the bell opens Meldingen with the short guide pinned on top', panel);
   check(panel && /Over Sanne · De Wolven/.test(panel.text) && /gratis volgers/.test(panel.text) && /Steeds dezelfde reclame/.test(panel.text) && !/Lotte/.test(panel.text) && panel.count === '1', 'moderator: the report with what was sent along, never who reported; the button counts 1', panel);

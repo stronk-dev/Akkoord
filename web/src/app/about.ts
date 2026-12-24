@@ -1,5 +1,5 @@
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
-// Over Akkoord (/over), Huisregels van de server (/afspraken) and Wat is nieuw (/nieuw):
+// Over Akkoord (/over), Beloftes (/afspraken) and Wat is nieuw (/nieuw):
 // one page with tabs, readable signed out (docs/UX.md §4k). Also the bars that
 // /api/status drives: the server-wide message from /beheer (or deploy.sh), and
 // "Nieuwe versie beschikbaar" when the server serves another bundle than this
@@ -136,7 +136,7 @@ function drawOver(body: HTMLElement, a: About) {
 
 function drawAfspraken(body: HTMLElement, a: About) {
   const promise = (title: string, text: string) => `<li>${icon('check')}<div><b>${title}</b> ${text}</div></li>`;
-  body.innerHTML = `<section id="ovPromises"><h2>${icon('check')} ${labelText('invite.age16Terms')}</h2>
+  body.innerHTML = `<section id="ovPromises"><h2>${icon('check')} ${uiText('landing.promiseH')}</h2>
       <ul class="ovpromises">
         ${promise(uiText('uiLanding.geenAdvertenties'), uiText('uiLanding.nuNietEnLaterNiet'))}
         ${promise(uiText('uiLanding.geenTracking'), uiText('uiLanding.weVolgenNietWatJe', { cookies: `<a href="/cookies" data-cookies-link>${uiText('common.cookies')}</a>` }))}

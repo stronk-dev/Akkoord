@@ -78,7 +78,7 @@ try {
   await A.click('#whoBtn');
   const item = await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem],.pop.ctx button')].find(b=>b.querySelector('.mi-l')?.firstChild?.textContent.trim()==='Hulp');
     if(!b)return null;const all=[...document.querySelectorAll('.pop.ctx button')].map(x=>x.querySelector('.mi-l')?.firstChild?.textContent.trim());
-    return {hint:b.textContent.includes('Rondleiding, uitleg per plek, wat is nieuw'),icon:!!b.querySelector('svg'),above:all.indexOf('Hulp')<all.indexOf('Probleem melden')&&all.indexOf('Hulp')<all.indexOf('Wat is nieuw'),both:all.includes('Probleem melden')&&all.includes('Wat is nieuw')}`, 6000);
+    return {hint:b.textContent.includes('Rondleiding, uitleg per pagina, wat is nieuw'),icon:!!b.querySelector('svg'),above:all.indexOf('Hulp')<all.indexOf('Probleem melden')&&all.indexOf('Hulp')<all.indexOf('Wat is nieuw'),both:all.includes('Probleem melden')&&all.includes('Wat is nieuw')}`, 6000);
   check(item?.hint && item.icon && item.above && item.both, 'the avatar menu has Hulp with its hint, above Wat is nieuw and Probleem melden (which stay)', item);
   await A.ev(`[...document.querySelectorAll('.pop.ctx button')].find(b=>b.querySelector('.mi-l')?.firstChild?.textContent.trim()==='Hulp').click()`);
   check(await A.until(`return location.pathname.endsWith('/hulp')&&!!document.querySelector('#vHulp.active #hulpTour [data-list=voor-jou] [data-chapter=akkoord]')`, 8000),

@@ -72,7 +72,7 @@ function base(): Place[] {
     { title: t('ik.tabWbw'), where: ik, href: '/ik/geld', words: keywords('uiScene.wieBetaaldeWatWbwKosten') },
     { title: t('dep.title'), where: ik, href: '/ik/invalwerk', words: keywords('dep.search') },
     { title: t('talk.contactRequests'), where: P(t('rail.overleg'), t('talk.inbox')), href: '/overleg/inbox#pvIn', words: 'contactverzoeken verzoeken beantwoorden accepteren negeren koffie' },
-    { title: t('ik.tabPrivacy'), where: set, href: '/ik/privacy', words: 'privacy blokkeren geblokkeerd vindbaar' },
+    { title: t('ik.tabPrivacy'), where: set, href: '/ik/privacy', words: 'privacy contact blokkeren geblokkeerd vindbaar' },
     { title: t('menu.account'), where: set, href: '/ik/account', words: keywords('uiScene.accountInloggenWachtwoordPasskeySleutel') },
     { title: t('account.hadBefore'), where: acc, href: '/ik/account', at: '[data-row=return]', words: t('account.hadBeforeSearch') },
     { title: t('account.phraseH'), where: acc, href: '/ik/account', words: 'herstelcode herstel recovery code kwijt' },

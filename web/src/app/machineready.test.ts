@@ -20,15 +20,15 @@ test('no report, no block: a NAS or an older machine', () => {
 test('a ready GPU host: driver, CUDA, free sessions, both kinds can start, models in place', () => {
   const t = text(readyHTML(ready({ parts: parts(true) }), opts));
   for (const s of ['NVIDIA-stuurprogramma 570.86.15 · CUDA 12.8', 'GPU 0 · NVIDIA GeForce RTX 3060', '2 van 3 NVENC-sessies vrij', '11 GB vrij geheugen',
-    'Video: kan nu', 'Sporen: kan nu', 'Sporen-modellen aanwezig (2 van 2)', 'Gemeten 22 dec. 10:00']) assert.ok(t.includes(s), s + ' in ' + t);
+    'Video: kan nu', 'Partijen: kan nu', 'Partijen-modellen aanwezig (2 van 2)', 'Gemeten 22 dec. 10:00']) assert.ok(t.includes(s), s + ' in ' + t);
   assert.ok(!/warn/.test(readyHTML(ready({ parts: parts(true) }), opts)));
 });
 
 test('waiting: every session in use, the engine busy, too little memory, no counter', () => {
   let t = text(readyHTML(ready({ gpus: [{ ...gpu, nvenc_used: 3, video: 'sessions', parts: 'video' }] }), opts));
-  assert.ok(t.includes('0 van 3 NVENC-sessies vrij') && t.includes('Video wacht: alle NVENC-sessies in gebruik') && t.includes('Sporen wachten: videoverwerking bezig'), t);
+  assert.ok(t.includes('0 van 3 NVENC-sessies vrij') && t.includes('Video wacht: alle NVENC-sessies in gebruik') && t.includes('Partijen wachten: videoverwerking bezig'), t);
   t = text(readyHTML(ready({ gpus: [{ ...gpu, nvenc_used: -1, video: 'unknown', parts: 'memory' }] }), opts));
-  assert.ok(t.includes('NVENC-sessies niet te tellen') && t.includes('Video wacht: geen meetgegevens') && t.includes('Sporen wachten: te weinig vrij geheugen'), t);
+  assert.ok(t.includes('NVENC-sessies niet te tellen') && t.includes('Video wacht: geen meetgegevens') && t.includes('Partijen wachten: te weinig vrij geheugen'), t);
 });
 
 test('a missing model is named, with the line that fetches it', () => {
@@ -36,8 +36,8 @@ test('a missing model is named, with the line that fetches it', () => {
   assert.ok(text(h).includes('1 van 2 aanwezig. Nog nodig: htdemucs_fp16weights.onnx.'));
   assert.match(h, /<code>docker run --rm -v akkoord-models:\/opt\/akkoord-stems\/models --entrypoint python ghcr\.io\/stronk-dev\/akkoord-machine:parts /);
   assert.match(h, /data-copy-models/);
-  assert.ok(text(readyHTML(ready({ parts: { ...parts(true), script: false } }), opts)).includes('Sporen-software ontbreekt'));
-  assert.ok(text(readyHTML(ready({ parts: { ...parts(true), python: false } }), opts)).includes('Python voor Sporen ontbreekt'));
+  assert.ok(text(readyHTML(ready({ parts: { ...parts(true), script: false } }), opts)).includes('Partijen-software ontbreekt'));
+  assert.ok(text(readyHTML(ready({ parts: { ...parts(true), python: false } }), opts)).includes('Python voor Partijen ontbreekt'));
 });
 
 test('no driver visible, a driver that does not answer, the GPU switched off', () => {

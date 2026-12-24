@@ -82,7 +82,7 @@ test('a dataset that does not fit opens the disk status and says what to free', 
   assert.match(j.akkoorden.action.to, /focus=admHealth/);
   assert.notEqual(j.akkoorden.action.label, 'Download voorstellen');
   f.catalogue!.free = undefined;
-  assert.match(item(byId(f).akkoorden, 'ChoCo').note, /vrije ruimte onbekend/);
+  assert.match(item(byId(f).akkoorden, 'ChoCo').note, /vrije opslag onbekend/);
 });
 
 test('enabled datasets, a storage machine and a stale processing machine are reported honestly', () => {
@@ -123,7 +123,7 @@ test('datasets follow where the catalogue lives', () => {
   f.catalogue!.location = {where: 'off'};
   const off = item(byId(f).akkoorden, 'Akkoorden uit ChoCo');
   assert.equal(off.on, false);
-  assert.equal(off.action, 'Plek kiezen');
+  assert.equal(off.action, 'Kiezen waar hij draait');
   assert.match(off.to, /tab=machines&focus=admCatWhere/);
 });
 

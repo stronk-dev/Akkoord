@@ -616,7 +616,7 @@ function rsvpHtml(p: Page) {
         <label class="check"><input type="radio" name="cat" value="meespelen"${cat === 'meespelen' ? ' checked' : ''}${p.can_play ? '' : ' disabled'}> ${uiText('uiScene.meespelen')}${p.can_play ? '' : ` <span class="small">${uiText('uiScene.alsLidOfInvallerVan')}</span>`}</label>
         <label class="check"><input type="radio" name="cat" value="publiek"${cat === 'publiek' ? ' checked' : ''}> ${uiText('uiScene.publiek')}</label></div></fieldset>` : '<input type="hidden" name="cat" value="publiek">'}
       ${jam && p.can_play ? `<label class="field">${uiText('firstguide.instrument')} <select name="instrument">${insts.map(i => `<option value="${esc(i.instrument)}"${m?.instrument === i.instrument ? ' selected' : ''}>${esc(showInst(i.instrument))}${i.full ? ' (wachtlijst)' : ''}</option>`).join('')}</select></label>` : ''}
-      ${e.rules && p.can_play ? `<div class="field"><b>${uiText('landing.navAfspraken')}</b><p class="small" id="scRules">${esc(e.rules)}</p><label class="check"><input type="checkbox" name="rules"${m?.category === 'meespelen' ? ' checked' : ''}> ${uiText('uiScene.ikKenDeHuisregelsNodig')}</label></div>` : ''}
+      ${e.rules && p.can_play ? `<div class="field"><b>${uiText('scene.jamRules')}</b><p class="small" id="scRules">${esc(e.rules)}</p><label class="check"><input type="checkbox" name="rules"${m?.category === 'meespelen' ? ' checked' : ''}> ${uiText('uiScene.ikKenDeHuisregelsNodig')}</label></div>` : ''}
       <label class="check"><input type="checkbox" name="anonymous"${m && !m.show_name ? ' checked' : ''}> ${uiText('uiScene.zonderNaamAanmelden')}</label>
       <p class="small">${aanhang ? uiText('uiScene.andereMuzikantenZienAlleenOok') : uiText('uiScene.alleenAlsJeJeMet')} ${uiText('uiScene.deOrganisatorZietAltijdJe')}</p>
       <div class="actions"><button class="pri" type="submit">${m ? uiText('uiLiedjes.bijwerken') : uiText('uiScene.ikKom')}</button>${e.approval ? `<span class="small">${uiText('uiScene.deHostKeurtAanmeldingenGoed')}</span>` : ''}</div>
@@ -709,7 +709,7 @@ function hostHtml(p: HostPage, vaste?: Vaste) {
         <ol class="scinsts">${(insts.length ? insts : [{ instrument: '', cap: 0 }]).map(i => jamRow(i.instrument, i.cap)).join('')}</ol>
         <button type="button" class="sm" data-sc="addinst">${icon('plus')} ${uiText('firstguide.instrument')}</button>
         <span class="small">${uiText('uiScene.minstensEenInstrumentZonderAantal')}</span></fieldset>
-      <label data-kinds="jam open" class="field">${uiText('landing.navAfspraken')} <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>
+      <label data-kinds="jam open" class="field">${uiText('scene.jamRules')} <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>
       <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> ${uiText('uiScene.aanmeldingenGoedkeuren')}</label>
       ${e.band ? `<label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> <span>${uiText('uiScene.tekstDelenMetDeelnemers')}<span class="small" id="scShareLyricsHint">${uiText('uiScene.shareLyricsOwnWork')}</span></span></label>
       <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> ${uiText('uiScene.stemmenSluiten')}</label>` : ''}

@@ -492,7 +492,7 @@ try {
   await A.go('/opnames/' + id);
   await A.until(`return document.querySelector('#rMain [data-a=edit]')`);
 
-  // ----- "Meekijken": Bas is invited to help (under Meer) -----
+  // ----- "Meehelpen": Bas is invited to help (under Meer) -----
   if (await A.ev(`return document.querySelector('#rMain [data-a=more]').getAttribute('aria-expanded')!=='true'`)) await A.click('#rMain [data-a=more]');
   await A.until(`return document.querySelector('#rMain [data-a=helpers]')`);
   await A.click('#rMain [data-a=helpers]');
@@ -503,7 +503,7 @@ try {
   await B.go('/opnames');
   check(await B.until(`return !document.getElementById('recBadge').hidden`), 'the helper sees it is new: a rail badge');
   await B.go('/opnames/' + id);
-  check(await B.until(`return document.getElementById('rMain').textContent.includes('jij kijkt mee')&&!document.querySelector('[data-a=share]')`), 'the helper: a note on whose round it is, no share button');
+  check(await B.until(`return document.getElementById('rMain').textContent.includes('jij helpt mee')&&!document.querySelector('[data-a=share]')`), 'the helper: a note on whose round it is, no share button');
   check(await B.until(`return document.getElementById('recBadge').hidden`), 'opening it clears the badge');
 
   check(await B.ev(`return !document.querySelector('#rMain [data-a=srcdel]') && (await fetch('/api/recordings/${id}/process')).status===403`),
