@@ -2717,7 +2717,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   html body :is(button,a.btn,[role=button],[role=tab],summary){min-width:44px}
   /* The hidden-part chip rides in its section head's one text row, which the page layout sizes (W88): at 44 px it pushed the
      head over the first line below. It keeps the size of the name's text; an invisible ::after (render.ts) gives it the full
-     44 px target without taking layout space, under the first line's own controls (.ak-patchadd, .ak-kd, .ak-kc stay on top). */
+     44 px target without taking layout space, under the controls around it (chords, grips, .ak-patchadd, .ak-kd, .ak-kc stay on top). */
   html body .ak-sh .ak-showparts{min-height:0;min-width:0}
   /* The month's day-part bars on a phone are no target of their own: the whole day is (G24). */
   html body .plgrid .pday .pp{min-height:8px;min-width:0}

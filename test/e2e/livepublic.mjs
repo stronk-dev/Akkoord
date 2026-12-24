@@ -29,7 +29,7 @@ const play=async(p,w)=>{
   await p.click('#watch');
   check(await p.until(`return window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&document.querySelector('video').srcObject?.active`,9000),w+' public playback on the signed edge');
   check(await fits(p)&&await noPrivate(p),w+' visitor playback fits with no member interface');
-  const quality=await p.ev(`return !!document.querySelector('[data-quality]')?.offsetWidth`);
+  const quality=await p.until(`return !!document.querySelector('[data-quality]')?.offsetWidth`,8000); // drawn once the player knows the stream's renditions
   check(quality,w+' viewer offers quality on live video');
   if(quality){
     await p.type('[data-quality]','audio');

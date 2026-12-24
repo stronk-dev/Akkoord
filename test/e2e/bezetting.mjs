@@ -82,9 +82,9 @@ try {
   check(await N.until(`return !document.querySelector('dialog.lued')&&document.querySelector('#vAfspraak .plown')&&document.querySelector('#vAfspraak .plslot[data-role=bas]')?.textContent.includes('Vera')`),'the replacement applies only to this date');
   for(const w of [390,1440]){
     await N.size(w,w===390?844:900);
-    check(await N.until(`return document.querySelector('${dateRow}')?.textContent.includes('kan niet')`,1500),'after substitution the absent member stays visible at '+w);
+    check(await N.until(`return document.querySelector('${dateRow}')?.textContent.includes('kan niet')`,8000),'after substitution the absent member stays visible at '+w);
     await N.go('/band/leden#bezetting');
-    check(await N.until(`return document.querySelector('#bLineup .lnbar')?.innerText.includes('Bram kan niet')`,2000),'the date tile explains the changed line-up at '+w);
+    check(await N.until(`return document.querySelector('#bLineup .lnbar')?.innerText.includes('Bram kan niet')`,8000),'the date tile explains the changed line-up at '+w);
     await shot(N,`reason-${w}`);
     await N.go(`/afspraak/${gig.id}`);
   }

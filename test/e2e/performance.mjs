@@ -275,10 +275,12 @@ try {
       const plain=[...document.querySelectorAll('#pages .ak-sh')].find(x=>!x.querySelector('[data-showparts]'));
       return {text:c.textContent,chip:[cr.top,cr.bottom],head:[hr.top,hr.bottom],name:[tr.top,tr.bottom],next:nr.top,grow:h.scrollHeight-h.clientHeight,plain:plain?plain.scrollHeight-plain.clientHeight:0}
       }finally{off.remove()}`;
-    // The full target: a 44×44 square around the chip's centre (sampled every 4 px) takes the chip's taps.
-    const TAP=`const c=document.querySelector('#pages [data-showparts]');if(!c)return null;c.scrollIntoView({block:'center'});const r=c.getBoundingClientRect(),x0=r.left+r.width/2-22,y0=r.top+r.height/2-22;let miss=[];
-      for(let y=0;y<=44;y+=4)for(let x=0;x<=44;x+=4){const px=x0+Math.min(x,43),py=y0+Math.min(y,43),e=document.elementFromPoint(px,py);if(!e||!c.contains(e))miss.push([Math.round(px-x0),Math.round(py-y0),e?.className||e?.tagName])}
-      return {w:Math.round(r.width),h:Math.round(r.height),miss:miss.slice(0,6),n:miss.length}`;
+    // The full target: a 44×44 square around the chip's centre (sampled every 4 px) takes the chip's taps, except where a
+    // neighbour's own control (a chord, a grip, a cue's button, a kanttekening) lies: those stay on top of the hit area.
+    const TAP=`const c=document.querySelector('#pages [data-showparts]');if(!c)return null;c.scrollIntoView({block:'center'});const r=c.getBoundingClientRect(),x0=r.left+r.width/2-22,y0=r.top+r.height/2-22;let miss=[],kept=0;
+      for(let y=0;y<=44;y+=4)for(let x=0;x<=44;x+=4){const px=x0+Math.min(x,43),py=y0+Math.min(y,43),e=document.elementFromPoint(px,py);if(e&&c.contains(e))continue;
+        if(e?.closest('.ak-c[data-c],[data-sym],.ak-patchadd,.ak-kd,.ak-kc')){kept++;continue}miss.push([Math.round(px-x0),Math.round(py-y0),e?.className||e?.tagName])}
+      return {w:Math.round(r.width),h:Math.round(r.height),miss:miss.slice(0,6),n:miss.length,kept}`;
     for(const [w,h] of [[360,780],[390,844],[1440,900]]){
       await A.size(w,h);
       await A.go('/liedjes/'+chart.id);
@@ -288,7 +290,7 @@ try {
       check(!!r&&r.chip[0]>=r.head[0]-1&&r.chip[1]<=r.head[1]+1&&r.grow<=r.plain+1,'the hidden-lane chip fits inside its section head (the head grows no more than one with a remark and no chip) at '+w,r);
       check(!!r&&r.name[1]<=r.next+1&&r.chip[1]<=r.next+1,'the section name and the chip stay above the first line at '+w,r);
       const tap=await A.ev(TAP);
-      check(!!tap&&tap.n===0,'the chip takes a 44×44 tap around its centre though it shows at the size of the name at '+w,tap);
+      check(!!tap&&tap.n===0,'the chip takes a 44×44 tap around its centre (neighbouring controls stay on top) though it shows at the size of the name at '+w,tap);
       for(const on of [false,true]){await scheme(on);await sleep(250);await shot(`w88-chip-${w}${on?'-dark':''}`)}
       await scheme(false);
     }

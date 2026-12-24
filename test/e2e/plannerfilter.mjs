@@ -268,8 +268,11 @@ try {
   await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
   check(await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine==='kan'`), 'week: Ongedaan maken puts kan back');
   for (const want of ['misschien', 'niet', '']) { await A.click(flip); await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine===${JSON.stringify(want)}`) }
-  await sleep(600);
-  check(await mine7() === was7, 'week: the round ends empty again on the server', { was7, now: await mine7() });
+  // The taps' saves go out one after another (planner putChain); on a busy runner the last lands seconds later.
+  // Wait for it before the page is left, as a fixed pause let the next navigation drop the queued saves.
+  let end7 = await mine7();
+  for (const t0 = Date.now(); end7 !== was7 && Date.now() - t0 < 15000; end7 = await mine7()) await sleep(300);
+  check(end7 === was7, 'week: the round ends empty again on the server', { was7, now: end7 });
   // The date opens the day; ‹ › step a week; Vandaag goes to this week.
   await openWeek(A, 1440);
   await A.click(`#plGrid .plwd[data-day="${D(4)}"] .plwdn`);
@@ -291,7 +294,7 @@ try {
   check(await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine==='kan'&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), '390 week: one tap flips my answer, with Ongedaan maken');
   await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
   check(await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine===''`), '390 week: Ongedaan maken clears it again');
-  await sleep(600);
+  for (const t0 = Date.now(); await mine7() !== was7 && Date.now() - t0 < 15000;) await sleep(300);
   const lastDay = await A.ev(`const d=[...document.querySelectorAll('#plGrid .plwd')].pop();d.scrollIntoView({block:'end'});await new Promise(x=>setTimeout(x,300));const b=d.querySelector('[data-a=flip]')?.getBoundingClientRect()??d.getBoundingClientRect();const bar=document.querySelector('nav.rail');const top=bar?bar.getBoundingClientRect().top:innerHeight;return {ok:b.bottom<=top+1,bottom:b.bottom,top}`);
   check(lastDay.ok, '390 week: Sunday can be reached above the bottom bar', lastDay);
   await A.size(1440, 900);

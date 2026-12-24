@@ -350,8 +350,10 @@ export const PAGE_CSS = `
 .ak-showparts{position:relative;max-width:60%;vertical-align:text-top;box-sizing:border-box;font-size:.75em;color:var(--accent-text);background:var(--bg);border:1px solid var(--line);border-radius:1em;padding:0 .6em;margin:0;height:1.35em;min-height:0;line-height:calc(1.35em - 2px)}
 .ak-showparts>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ak-showparts::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%);z-index:1}
-.ak-page .ak-patchadd,.ak-page .ak-kc{position:relative;z-index:2}
-.ak-page .ak-b>.ak-kd{z-index:2}
+/* The head clips its text sideways only, so the hit area reaches above and below its row; the controls around it stay on top. */
+.ak-b>.ak-sh:has(.ak-showparts){overflow-x:clip;overflow-y:visible}
+.ak-page:has(.ak-showparts) :is(.ak-patchadd,.ak-kc,.ak-c[data-c],.ak-dg){position:relative;z-index:2}
+.ak-page:has(.ak-showparts) .ak-b>.ak-kd{z-index:2}
 .ak-sh{font-weight:700;color:#6b645c;font-family:Archivo,Inter,system-ui,sans-serif}
 .ak-rhythm{color:var(--ak-chord,#b63521);font-weight:800;text-decoration:underline;text-underline-offset:.12em}
 .ak-rhythm[data-rhythm=STOP],.ak-rhythm[data-rhythm=TACET]{outline:.08em solid currentColor;outline-offset:.04em;text-decoration:none}
