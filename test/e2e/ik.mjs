@@ -216,7 +216,7 @@ try {
     await A.go('/b/de-wolven/liedjes');
     await A.click('#whoBtn');
     const rows = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`);
-    check(JSON.stringify(rows) === JSON.stringify(['Bram · 2 bands', 'Agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Overal', 'Per band', 'Dit apparaat', 'Account', 'Hulp', 'Probleem melden', 'Wat is nieuw', 'Kladblok', 'Uitloggen']), `${w}: the avatar menu lists every Ik tab, the four settings tabs under Instellingen, and Hulp (I20 F18)`, rows);
+    check(JSON.stringify(rows) === JSON.stringify(['Bram · 2 bands', 'Mijn agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Overal', 'Per band', 'Dit apparaat', 'Account', 'Hulp', 'Probleem melden', 'Wat is nieuw', 'Kladblok', 'Uitloggen']), `${w}: the avatar menu lists every Ik tab, the four settings tabs under Instellingen, and Hulp (I20 F18)`, rows);
     check(await A.ev(`const h=document.querySelector('[role=menu] .ctxh');return h?.textContent==='Instellingen'&&h.nextElementSibling?.textContent.includes('Overal')`), `${w}: Instellingen heads its four tabs`);
     check(await A.ev(`const m=document.querySelector('[role=menu]').getBoundingClientRect();return m.top>=0&&m.bottom<=innerHeight`), `${w}: the menu fits the screen`);
     await shot(A, 'avatar-' + w);
@@ -280,7 +280,7 @@ try {
   check(await A.ev(`const a=document.querySelector('#ovWait a');return /^(\\d+ dingen wachten op je|1 ding wacht op je|Niets dat op je wacht) · Vandaag ›$/.test(a.textContent.trim())&&a.getAttribute('href').endsWith('/vandaag')`), 'one line to Vandaag with its count', await A.ev(`return document.querySelector('#ovWait')?.textContent`));
   check(await A.ev(`return !document.querySelector('#ikOverview .tlist,#ikOverview .trow') &&
     document.querySelectorAll('#ikOverview #ikCrew[aria-haspopup=dialog]').length===1 &&
-    document.querySelector('#ikCrew b')?.textContent==='Mijn taken'`), 'one row opens gig tasks without copying the Vandaag task list');
+    document.querySelector('#ikCrew b')?.textContent==='Mijn klussen'`), 'one row opens gig tasks without copying the Vandaag task list');
   check(await A.ev(`return document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight&&document.getElementById('ovAccount').getBoundingClientRect().bottom<=innerHeight`), '1440: the bands and the account above the fold');
   check(await fits(A), '1440: Overzicht fits');
   await shot(A, 'overzicht-1440');
@@ -353,7 +353,7 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#ikSetTabs a')].every(a=>a.offsetWidth>0&&a.getBoundingClientRect().right<=innerWidth)&&document.getElementById('ikBack').offsetWidth>0&&![...document.querySelectorAll('.sgback')].some(b=>b.offsetWidth)`), '360: the four tabs fit, one way back');
   await A.size(1440, 900); await A.go('/b/de-wolven/ik');
   check(await A.until(`return document.getElementById('ikTabs').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!document.getElementById('ikBack').offsetWidth`), '1440: the tabs stay, no list or back row');
-  // Invalwerk (E92) at 1440: Bram is an invaller in Koperkapel without jobs yet. A row beside Mijn taken
+  // Invalwerk (E92) at 1440: Bram is an invaller in Koperkapel without jobs yet. A row beside Mijn klussen
   // (bands, card and account stay one row of tiles), which opens the empty page with Klus toevoegen.
   check(await A.until(`const d=document.getElementById('ovDeps');return d?.offsetWidth>0&&d.closest('.ovActions')&&d.textContent.includes('Invalwerk')&&d.textContent.includes('je klussen als invaller, alleen van jou')`), '1440: the Invalwerk row beside Mijn taken',
     await A.ev(`return document.getElementById('ovDeps')?.textContent`));

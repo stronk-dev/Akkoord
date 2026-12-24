@@ -148,15 +148,15 @@ try {
   await step(a, 'plannen', 4, 4, 5, 390);
   // Both blocks are taller than the phone: the ring spans their width and covers the Repetitieplan where it shows.
   check(await a.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect(),b=document.querySelector('#vAfspraak [data-b=agenda]').getBoundingClientRect();
-    return b.left>=a.left-1&&b.right<=a.right+1&&a.top<b.bottom&&b.top<a.bottom&&a.height>=60`, 6000), '390 8.4: the ring takes in the Repetitieplan', await a.ev(`return [${rect('#appTour .tourRing')},${rect('#vAfspraak [data-b=agenda]')},${rect('#vAfspraak [data-b=needs]')}]`));
+    return b.left>=a.left-1&&b.right<=a.right+1&&a.top<b.bottom&&b.top<a.bottom&&a.height>=60`, 6000), '390 8.4: the ring takes in the Programma', await a.ev(`return [${rect('#appTour .tourRing')},${rect('#vAfspraak [data-b=agenda]')},${rect('#vAfspraak [data-b=needs]')}]`));
   check(await a.until(`const t=document.querySelector('#vAfspraak [data-b=agenda]')?.innerText||'';return t.includes('Nachtbus')&&t.includes('Fietsen')`) &&
     await a.until(`return (document.querySelector('#vAfspraak [data-b=needs] .ndLines')?.textContent||'').toLowerCase().includes('basversterker')`),
-    '390 8.4: the Repetitieplan holds Nachtbus and Fietsen, Wat we nodig hebben the bass amplifier', await a.ev(`const n=document.querySelector('#vAfspraak [data-b=needs]');return [n?.querySelector('.ndLines')?.outerHTML.slice(0,300),(n?.textContent||'').replace(/\\s+/g,' ').slice(100,400)]`));
+    '390 8.4: the Programma holds Nachtbus and Fietsen, Wat we nodig hebben the bass amplifier', await a.ev(`const n=document.querySelector('#vAfspraak [data-b=needs]');return [n?.querySelector('.ndLines')?.outerHTML.slice(0,300),(n?.textContent||'').replace(/\\s+/g,' ').slice(100,400)]`));
   await next(a);
   await step(a, 'plannen', 5, 5, 5, 390);
   check(await ringAround(a, '[data-tour~=meerdere-dagen]'), '390 8.5: the ring is around Meerdere dagen');
   const t5 = await cardText(a);
-  check(t5.includes(nl['firstday.range']) && t5.includes(nl['firstday.subscribe']) && t5.includes(nl['firstday.myCalendar']), '8.5 names Meerdere dagen and Ik → Agenda → In je eigen agenda', t5);
+  check(t5.includes(nl['firstday.range']) && t5.includes(nl['firstday.subscribe']) && t5.includes(nl['firstday.myCalendar']), '8.5 names Meerdere dagen and Ik → Mijn agenda → In je eigen agenda', t5);
   const nuEcht = fill(nl['tour.cardReal'], { action: nl['tour.plannenRealPlan'] });
   check(await a.ev(`return document.querySelector('#appTour [data-real]')?.textContent===${JSON.stringify(nuEcht)}`), 'the last step offers Nu echt: plan de eerste repetitie', await a.text('#appTour .tcEnd'));
   silent('8.4–8.5');

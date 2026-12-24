@@ -64,7 +64,7 @@ ${CARD_CSS}`;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
 
-const STATE: Record<string, string> = uiTable(() => ({ nieuw: uiText('uiLiedjes.nieuw2'), gebeld: 'Gebeld', voorstel: uiText('firstday.proposal'), afspraken: uiText('search.events'), rond: 'Rond', afgezegd: 'Afgezegd', afgewezen: uiText('myCrew.declined') }));
+const STATE: Record<string, string> = uiTable(() => ({ nieuw: uiText('uiLiedjes.nieuw2'), gebeld: 'Gebeld', voorstel: uiText('firstday.proposal'), afspraken: uiText('bill.card'), rond: 'Rond', afgezegd: 'Afgezegd', afgewezen: uiText('myCrew.declined') }));
 let regions: Record<string, string> = {};
 let current = 0, live = false;
 const sel = new Set<number>();

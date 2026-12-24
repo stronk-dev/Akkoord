@@ -176,7 +176,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 | 1. Beginnen | Request a band, the operator approves, the start code makes the first lid. | `/aanvragen`; the no-band start page → *Band aanvragen* |
 | 2. Erbij halen | Invite as lid, invaller or aanhang; four eyes approve; revoke links. | Band → Leden → *Uitnodigen*, *Wacht op jullie*, *Links en zoeken* |
 | 3. Wie speelt wat | Tiers, usual roles (*Vast*, *Soms*), invallers with an end date, the leerlijst, Bandregels. | Band → Leden; Ik → Instellingen → *Jij in {band}*; Oefenen (the invaller's side) |
-| 4. Plannen | Propose a date, answer availability (also for a bandmate who answered in the group chat, §4ay), nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Repetitieplan*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Agenda → *Delen*: a few dates as a group link anyone fills in, a personal link or only text (§4bb); Band → Spullen |
+| 4. Plannen | Propose a date, answer availability (also for a bandmate who answered in the group chat, §4ay), nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Programma*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Agenda → *Delen*: a few dates as a group link anyone fills in, a personal link or only text (§4bb); Band → Spullen |
 | 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Agenda → the gig; Band → Podiumplan (`/band/podiumplan`); outsiders get one gig link `/optreden/{token}` (old `/podiumplan/{token}` links redirect) |
 | 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands; a dep's own jobs with fee and paid. | Band → Geld (was Pot); Ik → Geld (per band your stand, then Wie betaalde wat); Ik → Invalwerk (§4ad); the gig's *Gage en kosten*; Vandaag's *Geld* line after a gig (I09) |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
@@ -321,7 +321,7 @@ vertrekkend lid (R7), invaller looking for work (R5), band coach (2.26).
 | 2. Gevonden worden | The Muzikantkaart, the invallerlijst and the days you are free for dep work (E94), *Nummers die ik ken*, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart → *Gevonden worden* (the page's first tab); Scene → Prikbord |
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou; while a question waits, the Muzikantkaart has one line pointing there, never a second answer place |
 | 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* or *Mijn releases*. Live, *Iets uitbrengen*, posts, videos and the public profile in Muzikantkaart → *Eigen werk* → *Mijn berichten* · `/muzikant/{slug}` |
-| 5. Meerdere bands | One availability answer, clashes marked, switch band. A coach (DESIGN §10.2 *Coach*) sees every coached band in one tile: what is new and when next. | Vandaag (day ribbon, across bands; *Coaching*); Ik → Agenda; band chip |
+| 5. Meerdere bands | One availability answer, clashes marked, switch band. A coach (DESIGN §10.2 *Coach*) sees every coached band in one tile: what is new and when next. | Vandaag (day ribbon, across bands; *Coaching*); Ik → Mijn agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2); your own chart notes and private pen, also after an invaller's end date (E93). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames*, *Eigen aantekeningen* |
 
 A band invitation offers *Heb je al een Akkoord-account? Log in* before
@@ -697,7 +697,7 @@ map replaces).
 | Band → Spullen | 2.4 |
 | Band → Instellingen | 2.8, 2.9 |
 | Ik → Overzicht | 5.5; 8 (account state) |
-| Ik → Agenda | 5.5 |
+| Ik → Mijn agenda | 5.5 |
 | Ik → Wie betaalde wat | 2.6 |
 | Ik → Invalwerk | 2.6 |
 | Ik → Muzikantkaart and Mijn opnames | 5.2, 5.4, 5.6 |
@@ -722,7 +722,7 @@ map replaces).
   in their line-up, a leerlijst or Bezetting for that evening, an
   appointment they planned, or up to their last day; a coach never, and a
   coach's answer never counts. Anyone may still answer on the day sheet.
-  Ik → Agenda marks a clash, and a booking holds you in another band, only
+  Ik → Mijn agenda marks a clash, and a booking holds you in another band, only
   on dates that ask you. *Klaar voor …?* in Band → Overzicht brings the
   next gig's open questions together. The date itself opens the crew board
   and Draaiboek. A crew assignment also appears under Vandaag → Te doen.
@@ -742,7 +742,7 @@ map replaces).
   in Opnames. Use Agenda → Geweest for past nights and Opnames to find
   sessions and takes. `/sessies` redirects to `/agenda/geweest`.
 - **History and subscriptions (2.7, 5.5).** Band → Overzicht links to
-  Statistiek and Kroniek. Subscribe to your calendar in Ik → Agenda.
+  Statistiek and Kroniek. Subscribe to your calendar in Ik → Mijn agenda.
 - **Messages (3.3).** Overleg opens *Inbox* (`/overleg/inbox`).
   Unread conversations come first. The bell, a notice or a Te doen row
   opens the conversation directly. A band's public posts live separately
@@ -1245,7 +1245,7 @@ and also browsable on its own.
   are always per device. Sync: DESIGN §7.1.
 - **Band chip** (Dec 2026, docs/BANDS.md). Next to the logo: the band of this
   tab. Its menu lists your bands (unread counts, Alt+1…9), *Agenda van al je
-  bands* (Ik → Agenda, with links to answer), *Bij een band komen* and *Nieuwe
+  bands* (Ik → Mijn agenda, with links to answer), *Bij een band komen* and *Nieuwe
   band beginnen*. Switching loads the other band's page; two tabs can be in two
   bands.
 - **Landing page** (`/` signed out; rebuilt 20 Dec 2026, J63; `web/src/app/landing.ts`):
@@ -1656,7 +1656,7 @@ and also browsable on its own.
   and every occurrence; the Liedjes list has a *Lang niet gespeeld* filter
   (Klaar and never played, or not played for 3 months; oldest first).
 
-**Mijn agenda** (`/ik/agenda`, Ik → Agenda) brings together band events over
+**Mijn agenda** (`/ik/agenda`, Ik → Mijn agenda) brings together band events over
 the next three months, confirmed Scene attendance and selected substitute jobs,
 grouped by week (*Deze week*, *Volgende week*, *Week van …*, with how many clash
 that week). From 1100 px wide, *Week per band* shows each week as a lane per band
@@ -1744,7 +1744,7 @@ link to the shared space.
   arrows and *Vandaag*, and *Filter* beside *Delen* and *Meerdere dagen*
   (G24). What still asks for my answer is an outlined row in the list
   (*Kom je?* or *Jouw antwoord ontbreekt nog*). *Statistiek* lives in Band and
-  the agenda subscription in Ik → Agenda; the band-wide agenda link sits
+  the agenda subscription in Ik → Mijn agenda; the band-wide agenda link sits
   under *Uitleg*. Grid hints name right-click only with a mouse; on touch
   they say "tik nog eens".
 - **Decide first** (U51). For whoever may move it (a lid, or the invaller
@@ -5078,7 +5078,7 @@ line or a link to the home, never a second copy.
 
 | Who | Question | Home | Also |
 |---|---|---|---|
-| everyone with a band | When and where do I have to be next? | **Vandaag** → *Straks* | Ik → Agenda (the full list); Band's gig tile shows the date as context |
+| everyone with a band | When and where do I have to be next? | **Vandaag** → *Straks* | Ik → Mijn agenda (the full list); Band's gig tile shows the date as context |
 | lid, invaller | What waits for me, in any of my bands? | **Vandaag** → *Te doen* | bell (notices), band chip (unread) |
 | lid, invaller | What should I practise? | **Oefenen** (*Leren voor {gig}* at the top with a tick box per song, then the werklijst; Leden keeps the band's overview: decided, C9) | Vandaag → *Leren voor {gig}* tile (ticks) and *Oefenen* tile (names); the bell when a lid puts songs on the list |
 | lid, invaller | What changed since I was last here? | **Vandaag** → *Sinds je laatste keer* | — |
@@ -5112,7 +5112,7 @@ line or a link to the home, never a second copy.
 | server admin | Does the server need me? | **Beheer → Overzicht** | one line at the top of Vandaag |
 | bemiddelaar | Which requests wait for me? | **Bemiddeling** (`/bemiddeling`) | a *Bemiddeling* tile on Vandaag |
 | anyone | I open Akkoord: what do I see first? | **`/`, the start page (Vandaag)** | — |
-| member of two bands | What is on this week in both bands? | **Vandaag** (across bands) | Ik → Agenda |
+| member of two bands | What is on this week in both bands? | **Vandaag** (across bands) | Ik → Mijn agenda |
 | member of two bands | Which band am I in now, and how do I switch? | **band chip** | Ik's *Mijn bands* tile |
 | member of two bands | Do I have the same roles in both? | **Ik → Instellingen → Jij in {band}** (per band, with a switch link) | — |
 | anyone | Who wrote to me? | **Overleg → Inbox** (Overleg always lands there, unread on top; U99c) | The bell links to a message. The *Wie schreef me* tile on Vandaag links to *Inbox* |
@@ -5447,7 +5447,7 @@ gelezen markeren*.
     more on small lines, each opening its event's page (`/afspraak/{id}`,
     §4ar), which holds a rehearsal's programme too, so there is no separate
     "Repetitie voorbereiden" (K47). *Hele agenda ›*
-    opens Ik → Agenda.
+    opens Ik → Mijn agenda.
   - *Oefenen*: the next three werklijst items, by name. It opens Oefenen.
   - *Gemist*: the count for this band and one small line per other band.
     The arrow scrolls to the list.
@@ -5685,7 +5685,7 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 - Built (U43): `/ik` is Overzicht (`ikoverzicht.ts`, `GET /api/me/overzicht`).
   The picture opens Jij in {band} at `/ik/profiel`, with its rows unfolded.
   An account in no band gets Overzicht and Instellingen. Every signed-in
-  account gets a *Mijn taken* row with the number of confirmed upcoming
+  account gets a *Mijn klussen* row with the number of confirmed upcoming
   jobs. It opens the account’s crew board across bands, including pending
   applications. Vandaag → Te doen opens that same board at the selected
   job with `/ik?crew={id}`. Instructions and contacts stay on the board.
@@ -6058,7 +6058,7 @@ today.
 |---|---|---|---|---|
 | Name, photo, roles (per band) | `/ik` Profiel | full; aanhang no roles | rare | **I· Jij in {band}** (`/ik/profiel`); roles in the Ik Kop |
 | Wat neem je zelf mee | `/ik` Profiel | lid, invaller | rare | **I· Jij in {band}** |
-| Mijn taken bij optredens | `/ik` button `#ikCrew` | anyone with a task | per gig | **the event's Taken**; V · D per open task; aanhang: Agenda strip |
+| Mijn klussen bij optredens | `/ik` button `#ikCrew` | anyone with a task | per gig | **the event's Klussen**; V · D per open task; aanhang: Agenda strip |
 | Agenda of all bands, .ics feed | `/ik/agenda` | all but geen | weekly | **I → Agenda** (unchanged); V · Straks shows the next three; the feed stays on Agenda |
 | Wie betaalde wat | `/ik/wiebetaaldwat` | all | per event | **I → Wie betaalde wat**; I · *Geld* tile; V · D for *Klopt dit?* |
 | Muzikantkaart, invallerlijst, nummers die ik ken, prikbord | `/ik/muzikantkaart` | all but geen | rare | **I → Muzikantkaart**; I · tile; V · D for invaller questions |
@@ -6267,7 +6267,7 @@ paid. Context, moments and journeys: the queue's E92 notes.
 
 - **Where.** Ik → **Invalwerk** (`/ik/invalwerk`), a section without a tab
   of its own, like *Mijn opnames*. Ik → Overzicht shows it (a row beside
-  *Mijn taken* from 701 px, so bands, card and account stay one row of
+  *Mijn klussen* from 701 px, so bands, card and account stay one row of
   tiles; a row of the section list on a phone) for anyone who is or was
   an invaller in a band here, keeps a job, or is on the invallerlijst. Ik →
   Wie betaalde wat ends with a line to it for anyone else, and Zoeken finds
@@ -6622,7 +6622,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `ready` | Klaar voor {dag}? | lid, invaller with a gig in ≤ 2 days | Am I ready for tomorrow? (personal) | Nu from the day before | lead, wide | hide | 1 → the event | 1 | new |
 | `gig` | Volgend optreden | lid, invaller (gig ≤ 14 days) | Is the band ready for the gig? Who comes? | Nu ≤ 1 day; Binnenkort ≤ 7 days | lead, wide | hide | 1 → the event (gig pack) | 1 | new (from *Straks*) |
 | `straks` | Straks | everyone with a band; no band with RSVPs | When and where next? | Nu: today or tomorrow | lead, wide, card | lid: empty state; others hide | 1 → the event | 2 | built |
-| `week` | Deze week | lid, invaller, two bands | What is on this week in all my bands? | never above Binnenkort | wide, card | hide when ≤ 1 event | 1 → Agenda day; *Hele agenda* → Ik → Agenda | 4 | new |
+| `week` | Deze week | lid, invaller, two bands | What is on this week in all my bands? | never above Binnenkort | wide, card | hide when ≤ 1 event | 1 → Agenda day; *Hele agenda* → Ik → Mijn agenda | 4 | new |
 | `availability` | Kun je? | lid, invaller with open day parts | Who still has to answer? (my part) | Nu: date ≤ 3 days; else Binnenkort | card, row | hide | 1, inline *Ja/Misschien/Nee* | 2 | new (from reach `lid-answer`) |
 | `learn` | Leren voor {gig} | anyone with open leerlijst songs | What should I learn for the gig? | Nu: gig ≤ 3 days; else Binnenkort | lead, wide | hide | 1 tick inline; 2 → Oefenen | 1 | built (U48) |
 | `practise` | Oefen vandaag | lid, invaller | What should I practise? | never; Rustig, raised to Binnenkort when a setlist song for a gig ≤ 7 days has your status *nog niet* | card | hide | **1 → play-along** (the song with *Meespelen* open) | 3 | new (replaces *Oefenen* names) |
@@ -7095,7 +7095,7 @@ zoomable UIs (gestures, orientation), and a two-column act/glance split
 lane per band and one for the person, a playhead at "now", like a DAW
 arrangement view. It answers "when" for two bands very well but leaves
 undated things (chat, takes, money) in a plain list. Its lanes are
-proposed for Ik → Agenda and the band's Agenda instead.
+proposed for Ik → Mijn agenda and the band's Agenda instead.
 
 ## 4k. Over Akkoord, Beloftes, Wat is nieuw and the bars (built Dec 2026)
 
@@ -8738,7 +8738,7 @@ Agenda*, on a phone in ⋯). Opened from a notice or a group link with no app
 page behind it, Back lands in Komend (a past date: Geweest), not the month.
 
 **Entries.** The day sheet's *Afspraak openen* and the event's permalink;
-Vandaag's *Straks* and the day ribbon (`commitmentPath`), also Ik → Agenda; a
+Vandaag's *Straks* and the day ribbon (`commitmentPath`), also Ik → Mijn agenda; a
 notice about a gig's set, who plays or a shared evening (a moved date and a
 *Herinner* land on Kom je? in the day sheet instead, A1 2C); a thread's
 "Repetitie do 12 dec" anchor. Aanhang opening a page link lands in the band's
@@ -8749,9 +8749,9 @@ dag*, after it *Erna*), switchable at any time, kept in `?fase=`.
 
 | Phase | Rehearsal | Gig |
 |---|---|---|
-| Vóór | Kom je? · Repetitieplan · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Wat we nodig hebben · Overleg |
-| De dag | Repetitieplan (Nu bezig) · Setlijst (W33) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek (with the set and its times) · Opnemen · Kom je? · Wat we nodig hebben · Opnames · Overleg |
-| Erna | Opnames · Afronden · Repetitieplan (summary, Doorschuiven) · Overleg | Opnames · Afronden · Overleg |
+| Vóór | Kom je? · Programma · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Wat we nodig hebben · Overleg |
+| De dag | Programma (Nu bezig) · Setlijst (W33) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek (with the set and its times) · Opnemen · Kom je? · Wat we nodig hebben · Opnames · Overleg |
+| Erna | Opnames · Afronden · Programma (summary, Doorschuiven) · Overleg | Opnames · Afronden · Overleg |
 
 A cancelled appointment says *gaat niet door* and keeps only its takes and
 thread.
@@ -9427,7 +9427,7 @@ Open **Taken** on a confirmed gig in the Agenda. A host posts a
 role and can copy a one-use invitation. The musician signs in, checks the
 band, day and role, and chooses whether to apply. The host opens the bell
 notice to confirm one applicant or keep a reserve. Replacing a helper asks
-for confirmation. Return through **Ik → Mijn taken bij optredens**. The online
+for confirmation. Return through **Ik → Mijn klussen bij optredens**. The online
 dialog clears private content when hidden and checks access on return.
 
 Under **Band → Leden → Vaste crew**, a member chooses a role and sends a
@@ -9438,7 +9438,7 @@ helper. The helper answers and the host confirms the assignment. Only then
 can they read instructions, contact details and selected files.
 
 For a sound engineer, **Techniek delen** releases the plan for that gig only.
-The band can withdraw the release separately. **Ik → Mijn taken** combines
+The band can withdraw the release separately. **Ik → Mijn klussen** combines
 the dates and assignments across bands with a local filter. Leaving one crew
 role reopens its assignments and preserves other roles and memberships.
 
