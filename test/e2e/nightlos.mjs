@@ -14,13 +14,13 @@ const api = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringif
 const sql = q => execFileSync('sqlite3', [db, '.timeout 3000', q], { encoding: 'utf8' }).trim();
 const path = 'location.pathname.replace(/^\\/b\\/[^/]+/,"")';
 // Shots at both widths, light and dark, of what the step is about.
-const shots = async (p, name, sel) => {
+const shots = async (p, name, sel, block = 'start') => {
   if (!process.env.E2E_SHOTS) return;
   for (const [w, h] of [[390, 844], [1440, 900]]) for (const scheme of ['light', 'dark']) {
     await p.size(w, h);
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
     await sleep(300);
-    await p.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'start'})`);
+    await p.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'${block}'})`);
     await p.shot(`${process.env.E2E_SHOTS}/nightlos-${name}-${w}-${scheme}.png`);
   }
   await p.send('Emulation.setEmulatedMedia', { features: [] });
@@ -72,7 +72,7 @@ try {
     'it lands on the rehearsal\'s Erna with an "Ook van deze avond" line');
   check(await A.ev(`const l=document.querySelector('#vAfspraak .afmerged');return l.textContent.includes('van Anna')&&!!l.querySelector('[data-unmerge]')&&document.getElementById('vAfspraak').textContent.includes('Avondjam')`),
     'the line names who made it and offers Loshalen; the jam is among the takes');
-  await shots(A, 'joined', '#vAfspraak .afmerged');
+  await shots(A, 'joined', '#vAfspraak .afmerged', 'center');
 
   // Pim sees it on the rehearsal too, and the old address goes there.
   await B.go(`/opnames/sessie/n${D}_avond_0`);
