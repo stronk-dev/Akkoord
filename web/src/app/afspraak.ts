@@ -44,7 +44,7 @@ import { bandSongs } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
-import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, sideBlocks, afspraakPath, type Phase, type Block } from './afspraakpure.ts';
+import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, sideBlocks, sideOrder, afspraakPath, type Phase, type Block } from './afspraakpure.ts';
 import { readyRows, readyDay, type Readiness } from './bandoverzicht.ts';
 import { crewButton, crewSummary } from './crew.ts';
 import { crewRole } from './firstday.ts';
@@ -213,9 +213,10 @@ function draw() {
   }
   const side = sideBlocks(e.kind);
   // The avondstrook spans the page, above both columns (K27 step 2).
-  const order = (b: Block) => ` style="${b==='afronden'?'--wrap-order':'order'}:${blocks.indexOf(b)}"`;
+  // Side blocks carry their phone order as --o: at a desk the side column keeps its DOM order (sideOrder).
+  const order = (b: Block) => ` style="${b==='afronden'?'--wrap-order':side.includes(b)?'--o':'order'}:${blocks.indexOf(b)}"`;
   const sec = (b: Block, inner = '') => `<section class="afb ${side.includes(b) ? 'af-side' : 'af-main'}" data-b="${b}"${order(b)}>${inner}</section>`;
-  const main = blocks.filter(b => !side.includes(b) && b !== 'strook' && b !== 'afronden'), aside = blocks.filter(b => side.includes(b));
+  const main = blocks.filter(b => !side.includes(b) && b !== 'strook' && b !== 'afronden'), aside = sideOrder(blocks, side);
   // A phase with nothing for the main column reads as one column.
   v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}" data-kind="${esc(e.kind)}">
     <header class="afhead"></header>
@@ -697,7 +698,8 @@ ${BILL_CSS}
 #vAfspraak .gs-songs .t{display:inline-block;min-width:48px;color:var(--mut);font-variant-numeric:tabular-nums}
 @media(max-width:900px){#vAfspraak .afcols{grid-template-columns:minmax(0,1fr)}
   #vAfspraak .afcols,#vAfspraak .afwrap.one .afcols{display:flex;flex-direction:column;align-items:stretch;gap:12px}
-  #vAfspraak .afmain,#vAfspraak .afside{display:contents}}
+  #vAfspraak .afmain,#vAfspraak .afside{display:contents}
+  #vAfspraak .afside>.afb{order:var(--o)}}
 @media(max-width:700px){
   #vAfspraak .afwrap{padding:0 10px 24px;gap:10px}
   #vAfspraak .afwrap>.objhead{margin:0 -10px}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dayLines } from './settimes.ts';
-import { setPracticePath, setSongPath, cueLayout, afspraakPath, phaseOf, blocksFor, agendaTitle } from './afspraakpure.ts';
+import { setPracticePath, setSongPath, cueLayout, afspraakPath, phaseOf, blocksFor, agendaTitle, sideBlocks, sideOrder } from './afspraakpure.ts';
 
 test('the page opens on the phase of the date, or the one asked for', () => {
   assert.equal(phaseOf('2027-03-12', '2027-03-10'), 'voor');
@@ -117,4 +117,13 @@ test('the Draaiboek drives ordinal marks, a wide set and the cursor across midni
   assert.equal(cueLayout([],370,0,600,false).cursor,null);
   const tie = cueLayout([{cue:'B',at:'16:00',what:'Check'},{cue:'C',at:'16:00',what:'Deuren'}],370,0,960,false);
   assert.equal(tie.cursor,tie.marks[1].x);
+});
+
+test('at a desk the rehearsal day\'s side column asks Kom je? before the set (integ-90 on W33)', () => {
+  const side = sideBlocks('repetitie'), dag = blocksFor('repetitie', 'dag');
+  const o = sideOrder(dag, side);
+  assert.ok(o.indexOf('kom') < o.indexOf('set'), o.join(' '));
+  assert.ok(dag.indexOf('set') < dag.indexOf('kom'), 'the phone keeps the set first, under the agenda');
+  assert.deepEqual(sideOrder(blocksFor('repetitie', 'voor'), side), blocksFor('repetitie', 'voor').filter(b => side.includes(b)));
+  assert.deepEqual(sideOrder(blocksFor('optreden', 'dag'), sideBlocks('optreden')), blocksFor('optreden', 'dag').filter(b => sideBlocks('optreden').includes(b)));
 });

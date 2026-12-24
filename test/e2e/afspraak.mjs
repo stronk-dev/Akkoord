@@ -126,6 +126,9 @@ try {
       `De dag of a rehearsal: the set block with its songs (${w})`, await A.ev(`return [...document.querySelectorAll('#vAfspraak [data-b]')].map(b=>b.dataset.b)`));
     check(await A.ev(`const s=document.querySelector('#vAfspraak [data-b=set]').getBoundingClientRect(),v=document.getElementById('vAfspraak');return s.width>0&&s.right<=innerWidth+1&&v.scrollWidth<=v.clientWidth+1`), `De dag: the set block fits (${w})`);
     if (process.env.E2E_SHOTS) { await A.ev(`document.querySelector('#vAfspraak [data-b=set]').scrollIntoView({block:'center'})`); await shots(A, `w33-reh-dag-set-${w}`) }
+    // integ-90 on W33: at a desk the side column asks Kom je? before the set; the phone keeps the set under the agenda.
+    check(await A.until(`const k=document.querySelector('#vAfspraak [data-b=kom]'),s=document.querySelector('#vAfspraak [data-b=set]');if(!k||!s||!k.offsetHeight)return false;const desk=innerWidth>900,above=k.getBoundingClientRect().top<s.getBoundingClientRect().top;return desk?above&&k.parentElement===s.parentElement&&k.parentElement.classList.contains('afside'):!above`, 8000),
+      `De dag of a rehearsal: Kom je? ${w > 900 ? 'above' : 'below'} the set (${w})`, await A.ev(`return [...document.querySelectorAll('#vAfspraak .afb')].filter(x=>x.offsetHeight).map(x=>x.dataset.b+':'+Math.round(x.getBoundingClientRect().top)).join()`));
     await A.click('#vAfspraak [data-fase=erna]');
     check(await A.until(`return !!document.querySelector('#vAfspraak [data-b=takes] .aftakes h3')&&!!document.querySelector('#vAfspraak [data-b=afronden] #rnCheck')&&!document.querySelector('#vAfspraak [data-b=kom]')`), `Erna: takes and Afronden, no Kom je? (${w})`);
     // The evening's thread.
