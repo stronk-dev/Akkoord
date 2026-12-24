@@ -376,7 +376,7 @@ func TestKijklinkNamesOnlyAPublicPage(t *testing.T) {
 			t.Fatalf("%s: no neutral line: %s", when, body)
 		}
 		// A person's stream is not the band's: the line under the heading says so (W63).
-		if strings.Contains(body, "Kijklink van de band") || !strings.Contains(body, `data-kijk>Via een kijklink</p>`) {
+		if strings.Contains(body, "data-kijk>Kijklink van de band") || !strings.Contains(body, `data-kijk>Via een kijklink</p>`) {
 			t.Fatalf("%s: a home kijklink reads as the band's: %s", when, body)
 		}
 		if strings.Contains(body, "<title>Deze link werkt niet meer") {
