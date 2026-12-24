@@ -500,6 +500,30 @@ try {
     const words=['fw.hours','fw.concurrent','fw.gb'].map(k=>cat(lang)[k]);
     check(await A.until(`const root=document.querySelector('#admFW');return root&&${JSON.stringify(words)}.every(s=>root.innerText.includes(s))&&root.scrollWidth<=root.clientWidth+1`),lang+' video administration uses translated plan limits');
     if(lang!=='fr')await localizedBroadcast(members[lang],lang,rehearsal.j.id,today);
+    // W64: Beheer and the song importer for a visual check in English and French.
+    if (SHOTS && lang !== 'de') {
+      for (const [w, h] of [[390, 844], [1440, 900]]) {
+        await A.size(w, h);
+        for (const [name, path] of [['overview', '/beheer'], ['accounts', '/beheer?tab=mensen'], ['bands', '/beheer?tab=bands&band=1'], ['storage', '/beheer?tab=bewaken'], ['lifecycle', '/beheer?tab=inrichten&view=overdragen']]) {
+          await A.go(path);
+          await A.until(`return document.querySelector('#admWrap')?.innerText.trim().length > 0`, 10000);
+          await shot(A, `w64-${lang}-beheer-${name}-${w}`);
+        }
+        await A.go('/liedjes');
+        await A.until(`return !!document.getElementById('sAdd')`);
+        await A.click('#sAdd');
+        await A.until(`return document.querySelectorAll('.pop.ctx [role=menuitem]').length >= 4`);
+        await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].at(-2).click()`);
+        if (await A.until(`return document.querySelector('#songImport')?.open`, 8000)) {
+          await A.type('#imRaw', '[Verse]\nC G Am F\nLa la la la\n\n[Chorus]\nF G C\nNa na na');
+          await A.click('#imShow');
+          await sleep(600);
+          await shot(A, `w64-${lang}-import-${w}`);
+          await A.ev(`document.querySelector('#songImport')?.close()`);
+        }
+      }
+      await A.size(390, 844);
+    }
   }
   // ---------- E98: the press kit in the visitor's language, its editor in the lid's ----------
   {
