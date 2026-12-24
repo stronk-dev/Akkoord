@@ -216,7 +216,7 @@ try {
     await A.go('/b/de-wolven/liedjes');
     await A.click('#whoBtn');
     const rows = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`);
-    check(JSON.stringify(rows) === JSON.stringify(['Bram · 2 bands', 'Agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Overal', 'Per band', 'Dit apparaat', 'Account', 'Hulp', 'Probleem melden', 'Wat is nieuw', 'Kladblok', 'Uitloggen']), `${w}: the avatar menu lists every Ik tab, the four settings tabs under Instellingen, and Hulp (I20 F18)`, rows);
+    check(JSON.stringify(rows) === JSON.stringify(['Bram · 2 bands', 'Mijn agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Overal', 'Per band', 'Dit apparaat', 'Account', 'Hulp', 'Probleem melden', 'Wat is nieuw', 'Kladblok', 'Uitloggen']), `${w}: the avatar menu lists every Ik tab, the four settings tabs under Instellingen, and Hulp (I20 F18)`, rows);
     check(await A.ev(`const h=document.querySelector('[role=menu] .ctxh');return h?.textContent==='Instellingen'&&h.nextElementSibling?.textContent.includes('Overal')`), `${w}: Instellingen heads its four tabs`);
     check(await A.ev(`const m=document.querySelector('[role=menu]').getBoundingClientRect();return m.top>=0&&m.bottom<=innerHeight`), `${w}: the menu fits the screen`);
     await shot(A, 'avatar-' + w);
