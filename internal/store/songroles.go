@@ -613,7 +613,10 @@ func offersOnly(old, v SongPart) ([]SongPlayer, bool) {
 		slices.Sort(ids)
 		return ids
 	}
-	if !slices.Equal(firm(old.Players), firm(v.Players)) {
+	hasOffer := func(players []SongPlayer) bool { return slices.ContainsFunc(players, func(a SongPlayer) bool { return a.Offer }) }
+	// Saving the same players without any offer is a decision ("from now
+	// on Kees"), not an offer: it pins the inherited part.
+	if !slices.Equal(firm(old.Players), firm(v.Players)) || !hasOffer(old.Players) && !hasOffer(v.Players) {
 		return nil, false
 	}
 	offers := []SongPlayer{}
