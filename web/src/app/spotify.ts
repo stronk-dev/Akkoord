@@ -52,7 +52,7 @@ export async function startSpotifyLink(feature?: 'play', back?: string): Promise
 }
 
 const RESULT: Record<string, [string, 'sing' | undefined]> = uiTable(() => ({
-  gekoppeld: [uiText('uiOpnames.spotifyLinked'), 'sing'],
+  gekoppeld: ['Spotify gekoppeld.', 'sing'],
   geweigerd: [uiText('uiOpnames.koppelenGeannuleerdErIsNiets'), undefined],
   fout: [uiText('uiOpnames.koppelenMetSpotifyLukteNiet'), undefined],
   spelen: [uiText('uiOpnames.heleNummersViaJeSpotify'), 'sing'],
@@ -204,12 +204,12 @@ export function wireSpotify(root: HTMLElement, redraw: () => void) {
     if (b.dataset.sp === 'play') { await askWholeSongs(); return }
     if (b.dataset.sp === 'unlink') {
       const ok = await modal({ title: uiText('copy.unlinkSpotify'), ok: uiText('uiLiedjes.ontkoppelen'),
-        note: uiText('uiOpnames.spotifyUnlinkNote') });
+        note: 'Akkoord vergeet je Spotify-koppeling en de afspeellijsten die het voor je bijhield. De afspeellijsten zelf blijven in Spotify staan. Wil je Akkoord ook bij Spotify de toegang ontnemen? Dat doe je op spotify.com bij Apps.' });
       if (!ok) return;
       const r = await api('DELETE', '/api/spotify/link');
       if (!r.ok) { toast(uiText('uiOpnames.ontkoppelenLukteNietProbeerHet')); return }
       if (app.me) app.me.spotify = 'none';
-      toast(uiText('uiOpnames.spotifyUnlinked'), 4000);
+      toast('Spotify ontkoppeld.', 4000);
       status = null;
       await loadSpotify(redraw);
     }

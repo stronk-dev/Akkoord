@@ -38,7 +38,6 @@ var bandChildren = map[string]bandKey{
 	"venue_choices":         {"event_id", "events", "id"},
 	"gear_revisions":        {"item_id", "gear_items", "id"},
 	"song_tags":             {"song_id", "songs", "id"},
-	"band_reserve":          {"song_id", "songs", "id"},
 	"gear_loans":            {"item_id", "gear_items", "id"},
 	"crew_shares":           {"seat_id", "crew_seats", "id"},
 	"crew_helpers":          {"job_id", "crew_jobs", "id"},
@@ -79,4 +78,5 @@ var bandChildren = map[string]bandKey{
 	"setlist_seen":          {"setlist_id", "setlists", "id"},
 	"revisions":             {"song_id", "songs", "id"},
 	"song_views":            {"song_id", "songs", "id"},
+	"own_sounds":            {"song_id", "songs", "id"},
 }

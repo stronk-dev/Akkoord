@@ -1,0 +1,34 @@
+{title: Samenzang}
+{artist: De Testband}
+{key: G}
+{tempo: 104}
+
+{start_of_verse: Intro}
+{comment: Toetsen: piano}
+| [G]  | [D]  | [Em]   | [C]  |
+{end_of_verse}
+
+{start_of_verse: Couplet 1}
+{comment: Zang: lead}
+[G]De trein vertre[D]kt om half acht
+[Em]ik heb mijn jas[C] nog aan
+{comment: Zang: Mila}
+[G]de lampen gaan [D]een voor een aan
+[C]en niemand die [D]ons ziet
+{end_of_verse}
+
+{start_of_chorus: Refrein}
+{comment: Toetsen: orgel}
+{comment: Zang: samen}
+[G]Rijden, [D]rijden do[Em]or de nacht
+{comment: Zang: lead + 2e stem}
+[C]tot de o[D]chtend on[G]s weer wacht
+{end_of_chorus}
+
+{start_of_bridge: Brug}
+{comment: Toetsen: warm pad}
+{comment: Zang: 2e stem}
+[Em]oeh, oeh, oe[C]h
+{comment: allemaal stil}
+N.C.
+{end_of_bridge}

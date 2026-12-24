@@ -606,7 +606,7 @@ func kiezenBusy(ctx context.Context, tx *sql.Conn) error {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT m.name, f."from" FROM sqlite_schema m, pragma_foreign_key_list(m.name) f
-		WHERE m.type = 'table' AND f."table" = 'songs' AND m.name NOT IN ('revisions', 'song_views', 'conversations') ORDER BY 1, 2`)
+		WHERE m.type = 'table' AND f."table" = 'songs' AND m.name NOT IN ('revisions', 'song_views', 'own_sounds', 'conversations') ORDER BY 1, 2`)
 	if err != nil {
 		return err
 	}

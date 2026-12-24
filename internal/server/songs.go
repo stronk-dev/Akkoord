@@ -443,6 +443,45 @@ func (s *server) putMyView(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, req)
 }
 
+// listMySounds: the member's own keys sounds per band cue in this band (W80); nobody else's.
+func (s *server) listMySounds(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	out, err := s.st.MyOwnSounds(r.Context(), m.Workspace.ID, m.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// putMySound stores the member's own sound for a band cue of a song
+// ({cue, patch}; an empty patch removes it). The song never changes.
+func (s *server) putMySound(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Cue   string `json:"cue"`
+		Patch string `json:"patch"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	out, err := s.st.SetMyOwnSound(r.Context(), m.Workspace.ID, m.ID, id, req.Cue, req.Patch)
+	switch {
+	case errors.Is(err, store.ErrBadSound):
+		writeErr(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case err != nil:
+		serverErr(w, err)
+	default:
+		writeJSON(w, http.StatusOK, out)
+	}
+}
+
 // listMyViews: all of the member's song views in this band (setlists add them on stage).
 func (s *server) listMyViews(w http.ResponseWriter, r *http.Request) {
 	m := member(r)

@@ -60,6 +60,9 @@ func laneName(line string) string {
 }
 
 func laneLabel(line string) (string, laneSpec, string) {
+	if isCueLine(line) { // "> Toetsen: orgel" above a grid is the band's cue, not a keys part
+		return "", laneSpec{}, ""
+	}
 	raw, remark, ok := strings.Cut(line, ":")
 	if !ok || utf8.RuneCountInString(strings.TrimSpace(raw)) > 60 {
 		return "", laneSpec{}, ""

@@ -475,7 +475,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/songs/samples", s.auth(s.removeSamples)) // samples.go
 	s.alignmentRoutes(mux)
 	s.songTagRoutes(mux) // songtags.go: the band's labels on songs (E87)
-	s.reserveRoutes(mux) // reserve.go: the band's Achter de hand list (W74)
 	mux.Handle("GET /api/songs/{id}", s.auth(s.getSong))
 	mux.Handle("PUT /api/songs/{id}", s.auth(s.putSong))
 	mux.Handle("PATCH /api/songs/{id}", s.auth(s.patchSong))
@@ -494,6 +493,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/songs/{id}/myview", s.auth(s.getMyView))
 	mux.Handle("PUT /api/songs/{id}/myview", s.auth(s.putMyView))
 	mux.Handle("GET /api/myviews", s.auth(s.listMyViews))
+	mux.Handle("GET /api/mysounds", s.auth(s.listMySounds))
+	mux.Handle("PUT /api/songs/{id}/mysound", s.auth(s.putMySound))
 	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))
 	mux.Handle("POST /api/songs/{id}/revisions/{rid}/restore", s.auth(s.restoreRevision))
 	mux.Handle("GET /api/practice", s.auth(s.getPractice))

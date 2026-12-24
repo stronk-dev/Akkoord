@@ -66,6 +66,19 @@ func sungWords(src string) map[string]bool {
 		if !inBody || isChordLine(l) || reTab.MatchString(l) || reLabel.MatchString(l) {
 			continue
 		}
+		// A vocal part cue keeps only its role words; a singer's name is private.
+		if t, ok := noteText(l); ok {
+			if c, ok := partCue(t); ok && c.part == "vocals" {
+				for _, v := range c.voices {
+					if name, ok := strings.CutPrefix(v, "name:"); ok {
+						for _, w := range strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) }) {
+							words[w] = true
+						}
+					}
+				}
+				continue
+			}
+		}
 		// In a part marker only the vocabulary word is public. Count every
 		// word after the colon (including quoted lyrics) as private.
 		if laneName(l) != "" {

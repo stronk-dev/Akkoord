@@ -24,7 +24,6 @@ type ImportRest struct {
 	Available  []ImportAnswer
 	Agreements []ImportAgreement
 	Tags       []ImportTag
-	Reserve    []ImportReserve
 	Refs       []ImportRef
 	Roles      []ImportRoles
 	Played     []ImportPlayed
@@ -74,9 +73,6 @@ type ImportVote struct {
 	Person, At int64
 	Choice     string
 }
-
-// ImportReserve: a root on the band's Achter de hand list (W74).
-type ImportReserve struct{ Song, At, By int64 }
 
 type ImportTag struct {
 	Song, At int64
@@ -209,11 +205,6 @@ func importRest(ctx context.Context, tx *sql.Tx, ws int64, g ImportRest, seat, s
 	}
 	for _, x := range g.Tags {
 		if _, err := exec(`INSERT INTO song_tags(song_id, fold, tag, created_at) VALUES (?,?,?,?)`, song[x.Song], foldTag(x.Name), x.Name, x.At); err != nil {
-			return err
-		}
-	}
-	for _, x := range g.Reserve {
-		if _, err := exec(`INSERT INTO band_reserve(song_id, member_id, created_at) VALUES (?,?,?)`, song[x.Song], ref(seat, x.By), x.At); err != nil {
 			return err
 		}
 	}

@@ -169,7 +169,6 @@ type publicView struct {
 	Follow                                              *followBlock       // Volgen per e-mail (mailfollow.go)
 	Nights, Earlier                                     []publicNightBlock // photos of the night (publicphotos.go)
 	Kit                                                 bool               // the press kit is on (presskit.go)
-	Clip                                                *kitClipView       // the kit's clip while the kit is on and its source public (W75)
 }
 
 type publicLink struct{ Kind, Label, Href string }
@@ -392,7 +391,6 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	v.NoBooking = ask == nil && !v.Boekbaar
 	if k, err := s.st.PressKitOf(ctx, ws); err == nil && k.On {
 		v.Kit = true
-		v.Clip = s.kitClip(ctx, ws, p, k, t, base)
 	}
 	v.Follow = s.mailFollowBlock(r, p, b.Name, "/p/"+p.Public.Slug+"/volgen")
 	if v.Image == "" {

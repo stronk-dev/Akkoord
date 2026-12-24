@@ -4,7 +4,6 @@ import { t as uiText } from './i18n.ts';
 import { t } from './i18n.ts';
 import { formDialog, $, app, full, load, on, store } from './core.ts';
 import { icon } from './icons.ts';
-import { appleMobile } from './appledevice.ts';
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
@@ -12,7 +11,8 @@ interface InstallPrompt extends Event {
 }
 
 const HIDDEN = 'akkoord.install.hidden';
-const apple = appleMobile(navigator.userAgent, navigator.maxTouchPoints); // also an iPad in desktop mode
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPad desktop mode
 const mobile = apple || /Android/.test(navigator.userAgent);
 const standalone = matchMedia('(display-mode: standalone)');
 let installed = false;

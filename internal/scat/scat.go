@@ -6,7 +6,8 @@
 // The output depends only on syllable counts per word, line and section
 // structure, which lines repeat, chord anchors and the seed. It never depends
 // on the letters of the lyrics, so it cannot be turned back into them.
-// Performance notes and the Notes/Credits/Link/Status metadata are dropped.
+// Performance notes and the Notes/Credits/Link/Status metadata are dropped;
+// a vocal part cue stays as roles only (cues.go).
 package scat
 
 import (
@@ -139,7 +140,8 @@ func render(src string, seed uint64, chart, meta bool) string {
 		}
 		sec = nil
 	}
-	prev := "" // kind of the last emitted line
+	prev := ""        // kind of the last emitted line
+	sing := singers{} // singer names by first appearance (part cues)
 	for i := 0; i < len(body); i++ {
 		l := body[i]
 		if name, ok := header(l); ok {
@@ -155,7 +157,15 @@ func render(src string, seed uint64, chart, meta bool) string {
 				prev = "blank"
 			}
 		case "note":
-			// Dropped. Keep a chord-only line from pairing with the next lyric.
+			// Who sings which line stays, as structure (part cues); every other note is dropped.
+			if t, _ := noteText(l); !chart {
+				if c := sing.scatCue(t); c != "" {
+					emit(c)
+					prev = "other"
+					continue
+				}
+			}
+			// Keep a chord-only line from pairing with the next lyric.
 			if prev == "chords" {
 				emit("")
 				prev = "blank"
