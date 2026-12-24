@@ -14,6 +14,10 @@
 // remark whose words were rewritten under Zonder plek op het blad (Plek kwijt),
 // and sees only Hele band and zang marks on Podium, read only. 390 and 1440,
 // light and dark.
+// G25 B6 (W28): Noor in Bewerken (Tekst) sees the same marks at the same words
+// in the text, opens a remark from its written line, makes one from a text
+// selection, sees a mark go dashed while she types inside its word, and after the
+// save finds it under Zonder plek (Plek kwijt); nothing is written into the text.
 import { page, check, finish, sleep } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 const [base, invite, second] = process.argv.slice(2);
@@ -308,5 +312,107 @@ try {
   check(await lies.ev(`return !document.getElementById('stage').hidden`), 'the tap on Podium does not turn or leave the page');
   for (const dark of [false, true]) { await theme(lies, dark); await shot(lies, `stage-1440-${dark ? 'dark' : 'light'}`) }
   await theme(lies, false);
+
+  // ---- Tekst (G25 B6, W28): Noor edits a line someone asked about. Leader, 23 Dec: "text is
+  // backbone ... we moeten iets nieuws bedenken voor text versie". The same pen mark sits at the
+  // same word in the text, its written line opens the same popover, a selection in the text offers
+  // Opmerking, a mark goes dashed while its words are typed, and after the save a remark whose
+  // words were rewritten moves to Plek kwijt. Nothing is ever written into the text (rule 3).
+  // The client rect of `word` inside the first editor line containing `line`.
+  const edWord = (line, word) => `(()=>{for(const ln of document.querySelectorAll('#srcHl .h-line')){const w=document.createTreeWalker(ln,NodeFilter.SHOW_TEXT),acc=[];let s='';
+    for(let n=w.nextNode();n;n=w.nextNode()){acc.push([n,s.length]);s+=n.data}
+    const j=s.indexOf(${JSON.stringify(line)});if(j<0)continue;const i=s.indexOf(${JSON.stringify(word)},j);if(i<0)continue;
+    const at=k=>{for(let q=acc.length-1;q>=0;q--)if(acc[q][1]<=k)return [acc[q][0],k-acc[q][1]]};const a=at(i),b=at(i+${word.length}-1);
+    const rg=document.createRange();rg.setStart(a[0],a[1]);rg.setEnd(b[0],b[1]+1);const r=rg.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}}return null})()`;
+  // Every character written in the editor, to check a written line covers none of it.
+  const edBoxes = `[...document.querySelectorAll('#srcHl .h-line')].flatMap(ln=>{const out=[];const w=document.createTreeWalker(ln,NodeFilter.SHOW_TEXT);
+    for(let n=w.nextNode();n;n=w.nextNode()){if(!n.data.trim())continue;const a=n.data.search(/\\S/),rg=document.createRange();rg.setStart(n,a);rg.setEnd(n,n.data.trimEnd().length);
+      for(const r of rg.getClientRects())if(r.width)out.push({l:r.left,t:r.top,r:r.right,b:r.bottom})}return out})`;
+  const edNote = id => `(()=>{const n=document.querySelector('#textPane .edwrap .ak-rmn[data-remark="${id}"]');if(!n)return null;
+    const r=n.getBoundingClientRect(),wr=n.closest('.edwrap').getBoundingClientRect(),ov=${overlaps};
+    const hits=${edBoxes}.filter(b=>ov({l:r.left,t:r.top,r:r.right,b:r.bottom},b));
+    return {text:n.textContent.trim(),only:n.classList.contains('only'),inside:r.left>=wr.left-1&&r.right<=wr.right+1&&r.top>=wr.top-1&&r.bottom<=wr.bottom+1,hits:hits.length,
+      hit:n.contains(document.elementFromPoint(r.left+Math.min(8,r.width/2),r.top+r.height/2))}})()`;
+  const edMark = id => markBox('#textPane .edwrap', id);
+  await noor.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:true,tab:'text',prev:true}))");
+  await noor.size(1440, 900);
+  await noor.go('/liedjes/' + id);
+  check(await noor.until(`return !!document.querySelector('#textPane .edwrap .ak-rmk path[data-remark="${ring.id}"]')`, 10000), 'Tekst 1440: the open remark is drawn in the text editor');
+  const zoutEd = await noor.ev(`return ${edWord('Zout op', 'Zout')}`), ringEd = await noor.ev(`return ${edMark(ring.id)}`);
+  check(contains(ringEd, zoutEd) && ringEd.n === 1, 'Tekst 1440: one ring is round "Zout" in the text (its chord tick does not split it), as on the render', { zoutEd, ringEd });
+  check(await noor.ev(`const r=${edWord('Zout op', 'Zout')};return document.elementFromPoint((r.l+r.r)/2,(r.t+r.b)/2)?.id==='src'`), 'Tekst 1440: a tap on the marked word still reaches the text (the caret goes there)');
+  const edN = await noor.ev(`return ${edNote(ring.id)}`);
+  check(!!edN && edN.inside && !edN.hits && edN.hit && /^N/.test(edN.text), 'Tekst 1440: the written line (N, the first words) sits past the line in the editor, covers no text and takes the tap', edN);
+  const posted2 = await noor.ev(`return ${edMark(posted?.id ?? 0)}`);
+  check(!!posted2 && !posted2.draft, 'Tekst 1440: Lies\'s remark on "haar" is drawn in the text too', posted2);
+  for (const dark of [false, true]) { await theme(noor, dark); await shot(noor, `tekst-1440-${dark ? 'dark' : 'light'}`) }
+  await theme(noor, false);
+
+  // The written line opens the same popover, beside it; the text does not scroll.
+  const st0 = await noor.ev(`return document.getElementById('src').scrollTop`);
+  await noor.ev(`document.querySelector('#textPane .edwrap .ak-rmn[data-remark="${ring.id}"]').click()`);
+  const tp = await noor.until(`const p=document.getElementById('rmPop');if(!p||p.hidden)return;const r=p.getBoundingClientRect();
+    const notes=[...document.querySelectorAll('#textPane .edwrap .ak-rmn')].map(n=>n.getBoundingClientRect()),ov=${overlaps};
+    const sheet=[...document.querySelectorAll('#pages .ak-rmn,#pages .ak-rmk path')].map(n=>n.getBoundingClientRect()).filter(n=>n.width||n.height);
+    return {text:p.textContent,covers:notes.filter(n=>ov({l:r.left,t:r.top,r:r.right,b:r.bottom},{l:n.left,t:n.top,r:n.right,b:n.bottom})).length,sheet:sheet.filter(n=>ov({l:r.left,t:r.top,r:r.right,b:r.bottom},{l:n.left,t:n.top,r:n.right,b:n.bottom})).length,done:!!p.querySelector('[data-rp=done]'),reply:!!p.querySelector('form[data-rp-form=reply]')}`, 5000);
+  check(!!tp && tp.text.includes('langer aanhouden') && tp.text.includes('‘Zout’') && tp.done && tp.reply, 'Tekst 1440: the written line opens the same popover (the remark, its place, Reageer, Klaar)', tp);
+  check(tp?.covers === 0, 'Tekst 1440: the popover covers no written line', tp);
+  check(tp?.sheet === 0, 'Tekst 1440: the popover hides no mark on the render beside the text', tp);
+  check(await noor.ev(`return document.getElementById('src').scrollTop`) === st0, 'Tekst 1440: opening it does not scroll the text');
+  for (const dark of [false, true]) { await theme(noor, dark); await shot(noor, `tekst-popover-1440-${dark ? 'dark' : 'light'}`) }
+  await theme(noor, false);
+  await noor.ev(`document.querySelector('#rmPop [data-rp=x]').click()`);
+
+  // Selecting a word in the text offers Opmerking; the draft is dashed in the text; posting draws it solid.
+  const bw = await noor.ev(`return ${edWord('de boten', 'boten')}`);
+  const bx = (bw.l + bw.r) / 2, by = (bw.t + bw.b) / 2;
+  for (const [type, clickCount] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1], ['mousePressed', 2], ['mouseReleased', 2]])
+    await noor.send('Input.dispatchMouseEvent', { type, x: bx, y: by, button: type === 'mouseMoved' ? 'none' : 'left', clickCount });
+  const tbar = await noor.until(`const b=document.getElementById('rmSel');if(!b||b.hidden)return;const r=b.getBoundingClientRect(),t=document.getElementById('src');return {text:b.textContent,bottom:r.bottom,sel:t.value.slice(t.selectionStart,t.selectionEnd)}`, 4000);
+  check(!!tbar && /Opmerking/.test(tbar.text) && /Kanttekening/.test(tbar.text) && tbar.bottom <= bw.t + 2, 'Tekst 1440: selecting "boten" in the text shows the bar above it with Opmerking and Kanttekening', { tbar, bw });
+  await shot(noor, 'tekst-selbar-1440-light');
+  await noor.ev(`document.querySelector('#rmSel [data-rs=remark]').click()`);
+  const tdraft = await noor.until(`const p=document.getElementById('rmPop');return !p.hidden&&!!p.querySelector('form[data-rp-form=new] input')&&${edMark('draft')}`, 4000);
+  check(!!tdraft?.draft, 'Tekst 1440: Opmerking draws a dashed mark at "boten" in the text and opens the field', tdraft);
+  await noor.ev(`const i=document.querySelector('#rmPop form[data-rp-form=new] input');i.value='niet slepen';i.form.requestSubmit()`);
+  const slepen = await noor.until(`const l=(await (await fetch('/api/songs/${id}/comments')).json()).items.find(r=>r.body==='niet slepen');return l&&document.querySelector('#textPane .edwrap .ak-rmk path[data-remark="'+l.id+'"]:not(.draft)')&&l`, 6000);
+  const bodyNow = (await call(noor, 'GET', `/api/songs/${id}`)).j.body.split('\n');
+  const botenRow = bodyNow.findIndex(l => l.includes('de boten'));
+  check(!!slepen && slepen.anchor?.row === botenRow && slepen.anchor.col === 3 && slepen.anchor.col2 === 8, 'Tekst: the remark is posted on "boten" (its row, columns 3–8) and drawn solid in the text', { anchor: slepen?.anchor, botenRow });
+
+  // Typing inside "Zout": its mark stays, dashed; the untouched remark stays solid.
+  await noor.ev(`const t=document.getElementById('src'),i=t.value.indexOf('Zout op')+3;t.focus();t.setSelectionRange(i,i)`);
+  await noor.send('Input.insertText', { text: 'x' });
+  const typing = await noor.until(`const m=${edMark(ring.id)},o=${edMark(slepen?.id ?? 0)};return m&&m.draft&&o&&!o.draft&&!!document.querySelector('#textPane .edwrap .ak-rmn[data-remark="${ring.id}"]')&&{m,o}`, 3000);
+  check(!!typing, 'Tekst: while Noor types inside "Zout" its mark stays, dashed, with its written line; the other marks stay solid', typing);
+  await shot(noor, 'tekst-typing-1440-light');
+  // After the save the words are no longer certain: the remark leaves the text for Plek kwijt.
+  const lost = await noor.until(`const s=await (await fetch('/api/songs/${id}')).json();if(!s.body.includes('Zouxt op'))return;
+    return !document.querySelector('#textPane .edwrap .ak-rmk [data-remark="${ring.id}"]')&&/Plek kwijt/.test(document.getElementById('toast')?.textContent||'')&&s.body`, 10000);
+  check(!!lost, 'Tekst: after the save the rewritten remark leaves the text and a toast says Plek kwijt', lost);
+  check(!!lost && !lost.includes('langer aanhouden') && !lost.includes('niet slepen'), 'rule 3: no remark is ever written into the song text');
+  const rl = (await call(noor, 'GET', `/api/songs/${id}/comments`)).j.items.find(r => r.id === ring.id);
+  check(rl?.state === 'noplace' || rl?.lost, 'the server keeps the remark, without a place', rl);
+  await noor.ev(`document.getElementById('sRemarks').click()`);
+  const tlist = await noor.until(`const m=[...document.querySelectorAll('.pop')].find(p=>p.offsetWidth&&p.textContent.includes('Zonder plek op het blad'));return m&&m.textContent`, 4000);
+  check(!!tlist && tlist.slice(tlist.indexOf('Zonder plek op het blad')).includes('langer aanhouden'), 'Tekst: the head list has it under Zonder plek op het blad', tlist);
+
+  // 390: the same marks in the full-screen text; the written line fits or is the initial; the popover sits under its line.
+  await noor.size(390, 844);
+  await noor.go('/liedjes/' + id);
+  check(await noor.until(`return !!document.querySelector('#textPane .edwrap .ak-rmk path[data-remark="${slepen?.id ?? 0}"]')`, 10000), 'Tekst 390: the remark is drawn in the text editor');
+  const bw390 = await noor.ev(`return ${edWord('de boten', 'boten')}`), m390 = await noor.ev(`return ${edMark(slepen?.id ?? 0)}`);
+  check(!!m390 && !!bw390 && m390.l <= bw390.l + 3 && m390.r >= bw390.r - 3, 'Tekst 390: the mark is at "boten"', { bw390, m390 });
+  const n390 = await noor.ev(`return ${edNote(slepen?.id ?? 0)}`);
+  check(!!n390 && n390.inside && !n390.hits && n390.hit && (n390.only ? n390.text === 'N' : n390.text.startsWith('N')), 'Tekst 390: the written line fits in the editor (or is the initial), covers no text and takes the tap', n390);
+  for (const dark of [false, true]) { await theme(noor, dark); await shot(noor, `tekst-390-${dark ? 'dark' : 'light'}`) }
+  await theme(noor, false);
+  await noor.ev(`document.querySelector('#textPane .edwrap .ak-rmn[data-remark="${slepen?.id ?? 0}"]').click()`);
+  const tp390 = await noor.until(`const p=document.getElementById('rmPop');if(p.hidden)return;const r=p.getBoundingClientRect(),pane=document.querySelector('#textPane .edwrap').getBoundingClientRect(),m=${edMark(slepen?.id ?? 0)};
+    return {w:r.width,pane:pane.width,top:r.top,bottom:r.bottom,markT:m.t,markB:m.b,vh:innerHeight,text:p.textContent}`, 4000);
+  check(!!tp390 && tp390.text.includes('niet slepen') && tp390.w >= tp390.pane - 20 && tp390.w <= tp390.pane && (tp390.top >= tp390.markB - 1 || tp390.bottom <= tp390.markT + 1) && tp390.bottom <= tp390.vh,
+    'Tekst 390: the popover is the editor\'s width and sits under (or over) the marked line', tp390);
+  for (const dark of [false, true]) { await theme(noor, dark); await shot(noor, `tekst-popover-390-${dark ? 'dark' : 'light'}`) }
+  await theme(noor, false);
   finish();
 } catch (e) { finish(e) }

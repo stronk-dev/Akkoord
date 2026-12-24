@@ -31,16 +31,16 @@ import { t as uiText } from './i18n.ts';
 //     Vandaag, Agenda, Opnames, Overleg and Scene, without Meer. The third
 //     slot is the account's choice (settings.bar3, under Meer "… in de balk
 //     zetten" or Ik → Instellingen), by default Automatisch (E51): Oefenen,
-//     or the Scene for someone who opens it on most days (bar3pure.ts). Ik is the avatar, Grepen is reached from the song and from
+//     and Meer suggests the Scene to someone who opens it on most days; it never moves by itself (S97 V1, bar3pure.ts). Ik is the avatar, Grepen is reached from the song and from
 //     Oefenen. Meer gets a dot when a tab inside it has a badge, and an
 //     invaller's Oefenen counts the leerlijst songs to go (a dot on Meer when
 //     Oefenen sits there);
 //   - a badge counts only what needs you (open answers in the planner),
 //     never changes since your last visit;
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, esc, here, may, on, tier, toast, bar3, settings, account, setSetting, type Me, type Tier } from './core.ts';
+import { $, api, app, esc, here, may, on, tier, toast, bar3, settings, type Me, type Tier } from './core.ts';
+import { PHONE } from './widths.ts';
 import { showGeweest } from './sessies.ts';
-import { settingsReady } from './prefs.ts';
 import { deMaat, maatRange, positionMaat } from './demaat.ts';
 export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
@@ -418,26 +418,14 @@ function moreDot() {
     if (more.classList.contains('unread') !== on) more.classList.toggle('unread', on);
   };
   new MutationObserver(draw).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true });
-  matchMedia('(max-width:700px)').addEventListener('change', draw);
+  matchMedia(PHONE).addEventListener('change', draw);
   on('me', () => requestAnimationFrame(draw));
   // The third slot moved (SC16): Meer's dot, and Meer lit when the page's own tab went in or out.
   on('settings', () => requestAnimationFrame(() => { draw(); more.classList.toggle('on', moreTabs().some(a => a.classList.contains('on'))) }));
 }
 
-/** Automatisch moved the phone bar's third slot (E51): say so once, on a phone, with where the other went.
- *  Before E51 a lid's slot was the Scene: someone who used the Scene then is told it moved under Meer;
- *  someone who never opened it has nothing to look for, and nothing is said. */
-const SCENE_MEMO = ['sceneWelcome', 'prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'listeningFilter', 'topicMine', 'sceneEverywhere', 'musiciansView', 'bandsView'];
-async function sayBar3Moved() {
-  if (!app.me || settings.bar3 || !['lid', 'invaller'].includes(tier()) || !matchMedia('(max-width:700px)').matches) return;
-  await settingsReady(); // on a new device: the account's days first, not this device's empty ones
-  if (!app.me || settings.bar3) return;
-  // What the bar showed last: recorded once something was said, else Oefenen, or the Scene for a lid who used it before E51.
-  const now = bar3(), was = settings.bar3Shown || (tier() === 'lid' && SCENE_MEMO.some(k => k in account) ? 'scene' : 'oefenen');
-  if (now === was) return;
-  setSetting('bar3Shown', now);
-  toast(t('rail.autoMoved', { name: t('rail.' + now), other: t('rail.' + was) }), 8000, 'nod');
-}
+// Automatisch never moves the phone bar's third slot (S97 V1): the bar keeps what it showed (bar3Shown, set
+// by the person through Meer's suggestion or swap row), so nothing is announced here any more.
 
 /** My tier may have changed (a lid changed it, or approved me): reload into the new shape. */
 async function recheck() {
@@ -452,10 +440,9 @@ export function initTiers() {
     document.body.dataset.tier = app.me ? tier() : '';
     document.body.toggleAttribute('data-home', !!app.me?.home);
     document.body.dataset.bar3 = bar3();
-    sayBar3Moved();
     learnBadge();
   });
-  on('settings', () => { if (document.body.dataset.bar3 !== bar3()) document.body.dataset.bar3 = bar3(); sayBar3Moved() });
+  on('settings', () => { if (document.body.dataset.bar3 !== bar3()) document.body.dataset.bar3 = bar3() });
   moreDot();
   onLive(e => {
     if (e.type !== 'changed') return;

@@ -136,6 +136,14 @@ func soleAfspraak(ctx context.Context, q queryer, ws int64, day, part string) (i
 // afspraak's night; otherwise the newest loose, unmerged, unarchived night
 // of that day part. Either is created when there is none.
 func looseNight(ctx context.Context, q queryer, ws int64, day, part string, by int64) (int64, error) {
+	// A night someone took loose (Loshalen) keeps what arrives for it later.
+	var kept int64
+	err := q.QueryRowContext(ctx, `SELECT n.id FROM nights n WHERE n.workspace_id=? AND n.day=? AND n.part=? AND n.event_id IS NULL
+ AND n.merged_into IS NULL AND n.archived_at IS NULL
+ AND EXISTS (SELECT 1 FROM night_revisions r WHERE r.night_id=n.id AND r.merged_into IS NOT NULL) ORDER BY n.id DESC LIMIT 1`, ws, day, part).Scan(&kept)
+	if err == nil || !errors.Is(err, sql.ErrNoRows) {
+		return kept, err
+	}
 	ev, err := soleAfspraak(ctx, q, ws, day, part)
 	if err != nil {
 		return 0, err
@@ -260,24 +268,18 @@ func moveEventNight(ctx context.Context, q queryer, ws, event, by int64, next Ni
 	return addNightKey(ctx, q, ws, next.Key(), id)
 }
 
-// carryEventNight moves an afspraak's evening from old to next: its takes,
-// photos, kladblok and album settings (the legacy columns readers still
-// key on), the archive, judging, public page and consent links on its old
-// key, and its night row. Recordings get a new revision, so an editor
-// opened before the move conflicts instead of putting the old day back.
-// Public photos follow their media row (trigger media_public_night).
+// carryEventNight moves an afspraak's evening from old to next (S96 M2):
+// its night row, as a night revision. Recordings are not rewritten: they
+// are read at their night's day and part (recDaySQL), and a recording's own
+// day stays what it was. Rows still without a night get it first, so none
+// is left on the old day. The cheap legacy columns of photos, kladblok and
+// album settings and the text keys of the archive, judging, public page
+// and consent links are still moved along (dual write until the cleanup),
+// so an older binary reads the same evening. Public photos follow their
+// media row (trigger media_public_night).
 func carryEventNight(ctx context.Context, tx *sql.Tx, m Member, event int64, old, next Night) error {
 	ws := m.Workspace.ID
-	const snapshot = recordingSnapshot + ` FROM recordings WHERE workspace_id=?1 AND event_id=?2 AND kind='session'
- AND parent_id IS NULL AND state!='uploading' ON CONFLICT(recording_id,rev) DO NOTHING`
-	if _, err := tx.ExecContext(ctx, snapshot, ws, event, 0); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE recordings SET day=?1, part=?2, rev=rev+1, updated_at=?3 WHERE workspace_id=?4 AND event_id=?5 AND kind='session'`,
-		next.Day, next.Part, now(), ws, event); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, snapshot, ws, event, m.ID); err != nil {
+	if err := syncNights(ctx, tx, ws, m.ID); err != nil {
 		return err
 	}
 	for _, stmt := range []string{

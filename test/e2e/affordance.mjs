@@ -74,9 +74,6 @@ const ALLOW = [
 // Known findings on the pages W51 added: page name (with ' at 390' for the phone's marker check), the end of
 // the element's path as the walk prints it, the missing checks (comma separated) and the item that fixes it.
 const KNOWN = [
-  ['Afspraak (optreden)', 'details.ndWho>summary', 'marker', 'W22'],
-  ['Afspraak (repetitie)', 'details.ndWho>summary', 'marker', 'W22'],
-  ['Afspraak (repetitie)', 'details.ndPreview>summary', 'marker', 'W22'],
   ['Avond (Erna)', 'div.sk-lanes-in>button.sk-b', 'hover', 'W43'],
   ['Avond (Erna)', '#kladblok', 'cursor,hover,keyboard', 'W43'],
   ['Overleg → gesprek', '#tMute', 'marker', 'W40'],
@@ -89,12 +86,6 @@ const KNOWN = [
   ['Band → statistiek', 'svg>g.stbar', 'cursor', 'W51 note, no owner yet'],
   ['Band → bandpagina', '#bpState', 'cursor,hover,keyboard', 'W51 note, no owner yet'],
   ['Band → bandpagina', '#bpPhotoRow', 'keyboard', 'W51 note, no owner yet'],
-  ['Ik → agenda', '#agFeed>summary', 'marker', 'W27'],
-  ['Ik → agenda', '#agFeedB', 'cursor,hover,keyboard', 'W27'],
-  ['Ik → muzikantkaart', 'li>label.ivsw', 'cursor,keyboard', 'W27'],
-  ['Ik → opnames', '#ownVideos', 'cursor,hover,keyboard', 'W27'],
-  // No verb in view at either moment: the path is '(verbs)'.
-  ['Ik → aantekeningen', '(verbs)', 'verbs', 'W27'],
 ];
 // Pages whose purpose is reading (the band's history): no verb is expected in view.
 const READ = new Set(['Band → kroniek']);
@@ -197,7 +188,11 @@ async function measure(p, name, retry = false) {
   const { root } = await p.send('DOM.getDocument', { depth: 0 });
   const { nodeIds } = await p.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-s45i]' });
   const tagged = rows.filter(r => r.i !== undefined);
-  if (nodeIds.length !== tagged.length) check(false, `${name}: tagged ${tagged.length} candidates, CDP found ${nodeIds.length}`);
+  if (nodeIds.length !== tagged.length) {
+    // Say which tagged candidates left the page between the walk and the query (a redraw), and how many the page still holds.
+    const gone = await p.ev(`return ${JSON.stringify(tagged.map(r => [r.i, r.path]))}.filter(([i])=>!document.querySelector('[data-s45i="'+i+'"]')).map(([,p])=>p).slice(0,8).concat([document.querySelectorAll('[data-s45i]').length+' in the page'])`).catch(() => []);
+    check(false, `${name}: tagged ${tagged.length} candidates, CDP found ${nodeIds.length}`, gone);
+  }
   for (let k = 0; k < tagged.length && k < nodeIds.length; k++) {
     const r = tagged[k], nodeId = nodeIds[k];
     const snap = () => p.ev(`const I=${r.i};${SNAP}`);
@@ -305,7 +300,7 @@ async function phoneMarkers(p, name, path, ready, enter) {
 }
 
 // For the visual review: one control per page shown under a forced :hover, light and dark at 1440.
-const HOVER = { Vandaag: '#jdAccount a.jdrow', Liedjes: '#sAdd', Liedje: '#sStage', Setlijst: '#lItems button.hd', Agenda: '#agList a.agset', Opnames: '#rNew', Take: '#rPlay', Band: '#bReady>a', 'Ik → Instellingen': '#ntDevices', Hulp: '.hulpplace>summary', Beheer: '#admSetup summary', Landing: '#lndInvite', Bandpagina: '#login', Privacy: 'header nav a' };
+const HOVER = { Vandaag: '#jdAccount a.jdrow', Liedjes: '#sAdd', Liedje: '#sStage', Setlijst: '#lItems button.hd', Agenda: '#agList a.agset', Opnames: '#rNew', Take: '#rPlay', Band: '#bReady>a', 'Ik → Instellingen': '#ikJump a[data-jump=meldingen]', Hulp: '.hulpplace>summary', Beheer: '#admSetup summary', Landing: '#lndInvite', Bandpagina: '#login', Privacy: 'header nav a' };
 async function hoverShots(p, name) {
   if (!SHOTS || !HOVER[name]) return;
   const dir = join(SHOTS, 'affordance'); mkdirSync(dir, { recursive: true });
@@ -341,6 +336,9 @@ async function open(p, path, ready, enter) {
   await p.go(path);
   if (!await p.until(ready, 9000)) return false;
   if (!enter) return true;
+  // The probe on an earlier page clicks every button, #pEdit included, and the song page keeps its panes
+  // (saveView): the editor can already be open here, and a click would close it again. Enter only when out.
+  if (await p.ev(enter.ready).catch(() => false)) return true;
   await p.ev(`window.__affErr=[];addEventListener('error',e=>__affErr.push(String(e.message)));addEventListener('unhandledrejection',e=>__affErr.push(String(e.reason?.stack||e.reason)))`);
   await p.ev(`document.querySelector(${JSON.stringify(enter.click)})?.click()`);
   return p.until(enter.ready, 9000);

@@ -112,7 +112,10 @@ try {
   await S.type('#depPart', 'drums');
   await S.ev(`document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').click()`);
   check(await S.until(`return document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').classList.contains('on')`), 'leave: the leaver picks "Meenemen"');
-  const dep = (await call(S, 'GET', `/api/departures/${(await call(S, 'GET', '/api/departures')).j[0].id}`)).j;
+  // The part saves on its own (debounced), apart from the choice: wait for both on the server.
+  const depId = (await call(S, 'GET', '/api/departures')).j[0].id;
+  let dep = {};
+  for (let i = 0; i < 40; i++) { dep = (await call(S, 'GET', `/api/departures/${depId}`)).j; if (dep.part === 'drums' && dep.items?.find(x => x.song === songs[1])?.choice === 'take') break; await sleep(150) }
   check(dep.part === 'drums' && dep.items?.find(i => i.song === songs[1])?.choice === 'take', 'leave: part and choice saved', dep);
   const tk = await S.ev(`const h=document.getElementById('depTake').getAttribute('href');const r=await fetch(h);return {cd:r.headers.get('Content-Disposition'),t:await r.text()}`);
   check(/attachment/.test(tk.cd) && tk.t.includes('Nachtbus') && !tk.t.includes('Havenlicht') && !tk.t.includes('la la'), 'leave: the takeaway has the taken song, no text', tk);
@@ -211,6 +214,17 @@ try {
   await A.go('/band#kroniek');
   const kr = await A.until(`const t=document.getElementById('bKron')?.textContent||'';return t.includes('De band gaat rusten')&&t`);
   check(kr && kr.includes('Sanne neemt afscheid (drums)') && kr.includes('Eerste liedje') && kr.includes('Nina komt erbij'), 'rust: the Kroniek shows', kr);
+  // The shared upload's day reads as an evening (W44), never "Sessie".
+  check(kr && /Avond opgenomen \(\d+ opnames?\)/.test(kr) && !/sessie/i.test(kr), 'kroniek: a recorded day reads Avond opgenomen', kr);
+  const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
+    await A.size(w, h);
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await A.ev(`const r=[...document.querySelectorAll('#bKron *')].find(e=>e.children.length===0&&/Avond opgenomen/.test(e.textContent));r?.scrollIntoView({block:'center'})`);
+    await sleep(300);
+    await A.shot(`${SHOTS}/w44-kroniek-${w}-${theme}.png`);
+  }
+  if (SHOTS) { await A.size(1440, 900); await A.send('Emulation.setEmulatedMedia', { features: [] }) }
 
   // ---- Wekken: the oud-lid and Bas, two former lids ----
   await S.go('/afscheid');

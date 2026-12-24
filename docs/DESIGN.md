@@ -174,7 +174,7 @@ One song can have several named versions (an acoustic and an electric arrangemen
 A new band's empty Liedjes list offers *Voorbeeldliedjes toevoegen* (lid only). One click (`POST /api/songs/samples`) adds the curated public-domain songs in `internal/samples` (Amazing Grace, Altijd is Kortjakje ziek, Oh! Susanna, Auld Lang Syne; sources and reasons in its README), embedded in the binary:
 - Each is a normal song with its first revision (rule 4), marked by its sample key (`songs.sample`, migration 0045) and shown with a *Voorbeeld* pill.
 - Each gets its backing track as a Spoor of kind `backing` (*Instrumentaal*, docs/TRACKS.md), shared with the band at once. The audio (WebM/Opus, mono, about 60 kbps, 330–500 KB) is generated at dev time by `internal/samples/samplegen.ts` (`make samples`, the local ffmpeg) from the song's own chords, sections, tempo and time signature, and is ours (public domain). The generator writes matching section stamps into the song text, so Meespelen and Meezingen follow the track exactly.
-- One recording in Opnames, the *Voorbeeld-sessie*: two of the songs with a pause, a chapter tagged to each song.
+- One recording in Opnames, the *Voorbeeldopname*: two of the songs with a pause, a chapter tagged to each song.
 - Recordings are stored like finished uploads (the file next to the others, `recordings.sample`), with their duration and overview peaks precomputed, so nothing needs the server's ffmpeg; with ffmpeg the usual proxies and fine peaks are derived. Without a recordings directory only the songs are added.
 - Adding is idempotent (keys the band has are skipped; a song re-added after its deletion gets a fresh track). *Voorbeelden verwijderen* (`DELETE /api/songs/samples`, lid only, confirm) soft-deletes every sample song, as song deletion does, and deletes every sample recording with its files. Invaller and aanhang are refused (`lidOnly`).
 
@@ -628,7 +628,7 @@ Decided 16 Dec 2026 (§6.5, *Decisions around the app*): policy pages reflect th
 
 **Mijn gegevens downloaden** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); `GET /api/account/export`, any tier, `personalRoutes`). A zip streamed from the server (`archive/zip` straight to the response, revision texts a page of 200 at a time, files copied from disk with `Store`): `README.txt`, `account.json` (account dates, username, whether a recovery phrase is set, passkeys by name and dates only, devices by coarse label and dates, settings), `bands.json` (memberships, tier, instrument, roles, joined/left), `liedjes.json` + `liedjes/<band>/<titel>-<id>/<rev>.txt` (every revision the person saved), `berichten.json` (own messages, not deleted ones), `beschikbaarheid.json`, `collecties.json` (personal collecties), `inkt.json` (own ink layers: band, title, artist, strokes; never song text), `opnames.json` + the originals of own recordings (private ones too; condensed children are left out), `fotos-en-videos.json` + own originals, `eigen-opnames.json` + `eigen-opnames/<id>-<naam>.<ext>` (own recordings on the Muzikantkaart: name, `created_at`, `day`, duration, which one is *Zo klinkt het*; the original streamed wherever its placement keeps it, local, S3 or a machine, else `missing`; `TestMyExportCardRecordings`), `muzikantkaart.json` (the own Muzikantkaart as filled in: shown, name, instruments with levels, region, genres, availability, about, ticked bands by name, show_photo, Zo klinkt het by kind and name, updated_at; never who follows or viewed it), `muzikantpagina.json` (page settings, releases, posts, cards followed, saved releases and credits), `profiel/foto-<band>.*`. Only rows the person authored, uploaded or answered: never another member's recording, message or revision; never hashes, keys or tokens (`TestMyExportOwnDataOnly`). Authored rows are found by account, not by member: messages, message reactions, conversations, recordings, media, revisions and the Wie betaalde wat rows carry the account next to the member they were made as (`author_account`, `owner_account`, …; migration 0108, kept in step by triggers on insert, member merge and reclaim), so a person's songs, messages, recordings and photos stay in their export after their member row in a band is gone (`TestMyExportByAccount`).
 
-**Account verwijderen** (Ik → Instellingen → Ingrijpend (`/ik/instellingen#ingrijpend`); `GET /api/account/delete` says which bands would lose their last lid and lists `bands` (each membership but a waiting one: name, slug, tier, the person's name there, and for a lid or invaller the songs with their ink), `POST /api/account/delete {confirm:"verwijderen", orphan_ok, bands:{<band id>:{name, ink:{<song>:choice}}}}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst* (the personal export holds `inkt.json`, the person's ink layers, which is what *Meenemen* keeps). What it does (`store.DeleteAccount`, one transaction):
+**Account verwijderen** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); `GET /api/account/delete` says which bands would lose their last lid and lists `bands` (each membership but a waiting one: name, slug, tier, the person's name there, and for a lid or invaller the songs with their ink), `POST /api/account/delete {confirm:"verwijderen", orphan_ok, bands:{<band id>:{name, ink:{<song>:choice}}}}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst* (the personal export holds `inkt.json`, the person's ink layers, which is what *Meenemen* keeps). What it does (`store.DeleteAccount`, one transaction):
 - **the farewell per band first** (U15, the same choices as the Vertrek, §10.2b): a lid or invaller gets a finished departure with their ink choice per song (`keep`, the default; `give`; `take`) and becomes `oud-lid`, so the Kroniek shows their joining and leaving and kept parts carry their name. Per band the person chooses whether their name in that band's history (songs, revisions, messages, recordings, kept parts, a space's "accepted by") stays or becomes `Oud-lid` (`name: keep | oud-lid`; `members.display_name`, `band_parts.label`, `space_bands.accepted_name`). An omitted band keeps the member's name and ink by default. A choice about another band, a song without the person's ink or an unknown value is 400 `ErrBadFarewell` and nothing happens;
 - passkeys, password and username, recovery phrase, link code, WebAuthn handle and challenges, sessions (every device signed out), pairings, alerts, account settings and open join requests are deleted; the admin flag goes;
 - every membership then ends (`members.removed_at`): a deleted account is in no band, so nothing that asks "is this person still around" (gesprekken, votes to wake, reclaims, the invallerlijst) sees them; their invite links and profile picture go, as when a lid removes someone;
@@ -1767,6 +1767,48 @@ a new visible session at the original address, then a linked night with
 visible material. A private target is indistinguishable from an unknown key.
 The live notification announces only a planner change.
 
+**One night, one identity** (S96; migrations `0263_nights`, `0267_nights_writers`).
+Every dagdeel the band did something in is one `nights` row; an afspraak is
+its plan (`event_id`), a night without one is a losse opname, and a losse
+opname added to an afspraak's night points at it (`merged_into`, one hop).
+Every row that sits at a night carries `night_id`: writers set it
+(`store.syncNights`) beside the legacy address they still write until the
+cleanup, and readers read the night, so an afspraak's takes, photos and
+kladblok are found at the afspraak's current day. Moving an afspraak moves
+its night row only; a recording keeps its own day (when it was recorded)
+and is shown at its night's. *Bij een afspraak zetten*, *Loshalen* and
+*Afspraak van maken* each change one night row on its current revision and
+store a night revision (`MergeNight`, `UnmergeNight`, `MakeAfspraak`); the
+archive is the night's own (`archived_at/by`). Content that arrives for a
+night someone took loose stays with it. A band bundle marks its losse
+opnames and the afspraak each was added to; a bundle from before nights is
+grouped as the migration grouped existing data. Readers place every row
+at its *home* night (`merged_into` or itself; `recHomeSQL`), at the
+afspraak's day and part when the home has one, so a losse opname added to
+an afspraak counts on that afspraak's row in Geweest, its Gespeeld and its
+Erna. A losse opname on a day with exactly one confirmed afspraak of its
+part joins it when that afspraak is planned, confirmed or moved there
+(leader 23 Dec 2026, `joinDayNights`), unless it was taken loose before or
+is archived; *Loshalen* undoes it.
+
+Routes (S96 B3): `GET /api/nights` is the night index (`/api/sessions` stays
+its alias; `night=<id>` narrows to one, `archived=1` lists the archived
+ones, every response counts them in `archived`), `GET /api/nights/{id}` the
+night page (only for a member who sees the night or one merged into it;
+otherwise 404, as an unknown id), `GET /api/nights/afspraak/{event}` the
+afspraak's night with the losse opnames on it, and `GET /api/nights/resolve`
+the old text key's own and home night. `POST /api/nights/{id}/merge`
+`{event, base}`, `POST /api/nights/{id}/unmerge` `{base}` and `POST
+/api/nights/{id}/afspraak` `{base, part, kind, time, place, title}` are for
+lid and invaller; `PUT /api/nights/{id}/archive` for a lid. Each writes on
+the night's current revision; a stale base answers 409 with the current
+night. Pages (S96 B4): `/afspraak/los/{night}` is the afspraak page with
+only its Erna blocks (avondstrook, takes, album, kladblok) for a losse
+opname, with *Bij een afspraak zetten* and *Afspraak van maken*; an
+afspraak's Erna lists the losse opnames on it with *Loshalen*; Geweest
+offers *Gearchiveerd (n)* with *Terughalen*. An old `/opnames/sessie/{key}`
+opens the evening its night is at now.
+
 - **Partijen** (migration 0066). Completing or replacing an eligible original, including a private one, queues a `parts` job. Startup reconciles older originals. A dedicated lane claims only this kind. Without a worker jobs wait and ordinary playback continues. A runner can yield a lease without spending a failure. The optional [Partijen runner](../deploy/stems/README.md) uses a separate, authenticated loopback listener. The public handler exposes no runner routes. Only the worker fetches inputs by opaque lease, with a matching row, attempt and deadline. It reports progress every 15 seconds. The server verifies all eight AAC files together, including the bundle checksum, byte boundaries, container and duration, plus codec and channels when ffprobe is available. The final transaction fences the source revision, policy and lease. The runner retains private checkpoints on yield and sweeps abandoned ones after 24 hours. An absent worker leaves completed sets playable. The explicit test flag `-fake-parts` is for disposable databases only. It splits short synthetic PCM WAVs by frequency.
 - **Automatic selection** (migration 0067). The `part_sources` view selects complete originals, including published takes with their own audio. The default `all` preserves previous behavior. Under `takes`, published takes, home recordings, original songs and explicitly requested sources qualify. Backfill, upload completion, estimates and claims use this selection. Deferred jobs keep their attempts and delay. A policy edit preserves leases and installed sets. Admins read, preview and save via GET, POST and PUT on `/api/admin/parts-policy`. A stale policy revision returns 409. Each revision snapshots the default and overrides. Preview counts can change as work finishes.
 - **On a machine** (M08, band leader's decision, 18 Dec 2026). Partijen run only on linked machines with the duty `job:parts`, over the jobs lane `/m/v1/jobs/` of the machine link (below, *Machines*): the machine is identified by its certificate, runner id `<machine id>:parts`. Every band gets Partijen by its plan and its own choice; the former one-band limit (`-stems-workspace`, `AKKOORD_STEMS_WORKSPACE`) is retired and ignored with a log line, and `/ready` reports `workspace: 0` for older machines. The old loopback listener with its bearer token (`-stems-listen`, `-stems-token-file`) is gone. The runtime and models are in the [operator guide](../deploy/stems/README.md).
@@ -2183,7 +2225,7 @@ A band bundle (format `akkoord-band-bundle`, version 5) is a closed ZIP: one com
 - **Files with their rows.** Each asset is hashed while it is streamed into a hidden staging file in its target folder; inside the transaction the staged files are renamed to their final names, so rows and files appear together. An error removes what was renamed and staged; a retry after a kill removes the bundle's staging and replaces files no row owns. Derived files never travel: recordings arrive without probe, peaks or listening copy and the server's start-up scan makes them where it can. Storage jobs follow the placement table as for an upload.
 - **The report** names the new band id and counts (restored assets, derivations and location removals the server still does, storage jobs queued), never names, song text, paths or codes.
 - **Writing a bundle.** `akkoord export-band -data akkoord.db -workspace-id N -out bundle.zip` (with `-recordings`, `-media`) writes the bundle from one read snapshot of the database and the local folders, checks it exactly as `import-band` will, and names it only then; the file is the operator's (mode 0600: it holds the band's song texts) and the report gives only the manifest digest and counts. People are the current members; a removed member or a waiting joiner is no seat, and their revisions and uploads travel without a person. Trashed songs, private recordings, unshared media and media still waiting for location removal, personal grips, private ink and the ink layer of someone who left stay behind and are counted as omissions, except a member's own material they chose to take along (below). Open uploads, joins, departures, reclaims, a closure, queued storage moves and files that are not on this server's disk (bring them home from a machine or S3 first) block the export.
-- **The rest of the band (version 5).** Besides songs and media the bundle carries the agenda (every band event in any state with its draaiboek, line-up and weekly or monthly series; a personal night of an account never), the night a recording or photo belongs to, availability answers, the band's agreements with their votes, song tags, each song's reference recording, the Bezetting history (players as seats; the concurrency base starts empty), the required roles and the band's bio, the played log with its frozen song lines, the gear list with its loans (the audit trail starts again with one revision per row), the edits of each recording that the band saw (never a private draft; the recording's revision counter continues after the newest, and a take stays in step with its source), the discussion under each recording (band and internal threads; deleted and hidden messages, cards, scene authors, reactions and read state stay behind), take ratings (keyed again by the target recording's own judge origin), and night settings (aanhang tick, cover photo, archive mark). Anything of someone who left (an answer, vote, rating, role player, own gear) stays behind; a reference to something that stays behind is dropped; both are counted as `left_out`. **What was shared travels as an intent, never as a link**: a song, grips or set shared by link, a lesbrief, a gig brief (for an outsider without name, role or fee), the stage plan and a kijklink that still work become `share_intents` rows (kind, object, audience, expiry, who and when, the settings to pick again) that grant nothing until a lid shares again and makes a new token. The band page travels with its settings but **switched off** (no public slug); public nights, band page takes and public media stay behind and are counted as `public_surfaces`. Venue agreements (they hold a code hash), live settings, RSVPs, crew, chat channels and private conversations never travel. The manifest may be up to 16 MiB.
+- **The rest of the band (version 5).** Besides songs and media the bundle carries the agenda (every band event in any state with its draaiboek, line-up and weekly or monthly series; a personal night of an account never), the night a recording or photo belongs to, availability answers, the band's agreements with their votes, song tags, each song's reference recording, the Bezetting history (players as seats; the concurrency base starts empty), the required roles and the band's bio, the played log with its frozen song lines, the gear list with its loans (the audit trail starts again with one revision per row), the edits of each recording that the band saw (never a private draft; the recording's revision counter continues after the newest, and a take stays in step with its source), the discussion under each recording (band and internal threads; deleted and hidden messages, cards, scene authors, reactions and read state stay behind), take ratings (keyed again by the target recording's own judge origin), and night settings (aanhang tick, cover photo, archive mark, and each losse opname with the afspraak it was added to). Anything of someone who left (an answer, vote, rating, role player, own gear) stays behind; a reference to something that stays behind is dropped; both are counted as `left_out`. **What was shared travels as an intent, never as a link**: a song, grips or set shared by link, a lesbrief, a gig brief (for an outsider without name, role or fee), the stage plan and a kijklink that still work become `share_intents` rows (kind, object, audience, expiry, who and when, the settings to pick again) that grant nothing until a lid shares again and makes a new token. The band page travels with its settings but **switched off** (no public slug); public nights, band page takes and public media stay behind and are counted as `public_surfaces`. Venue agreements (they hold a code hash), live settings, RSVPs, crew, chat channels and private conversations never travel. The manifest may be up to 16 MiB.
 - **Round trip.** Bundle ids are numbered by kind in the order `import-band` writes rows (originals before takes), times are kept and no slug or row id travels, so exporting a band, importing it and exporting the result gives the same manifest once the source's omission counts are set aside (product/V08/README.md). An unchanged band exports to the same bytes.
 
 **Claiming a seat (V12).** A seat becomes a person's only through a claim code for that one seat; nothing matches by name or e-mail.
@@ -3414,7 +3456,7 @@ carries each notice's `alert`, so the open tab says the same as a push.
 **One path per notice** (A1 2C). Where a notice lands is decided once, on
 the server, by one table (`store.NoticePath`, `internal/store/noticepath.go`)
 and kept on the notice (`notices.path`, `scene_notices.path`, migration
-`0267_notice_path`, written at the notice's first read; a trigger clears it
+`0269_notice_path`, written at the notice's first read; a trigger clears it
 when the notice is refreshed in place, a follow notice that points at the
 latest live release keeps none). `GET /api/notices` carries it as `path`
 (band-relative): the bell opens it, switching to the notice's band first;
@@ -3525,7 +3567,11 @@ every notice it writes (`notices`, `scene_notices`, approvals per band); the
 dispatcher gathers them (0.8 s), re-reads each person's bell, keeps a
 watermark per person (`push_marks`: the newest band and scene notice ids
 already considered; the first subscription starts it at the newest, so
-nothing old is sent; notices older than 15 minutes never go) and sends each
+nothing old is sent; notices older than 15 minutes never go; the marks move
+only over notices the person may see, so one its audience rule holds back,
+such as a remark on a take that is still private, goes once it may be seen,
+within those 15 minutes, and never before; one pass at a time reads the
+marks) and sends each
 new alert to every subscription of that person whose kinds include it and
 whose device has no page open (`hub.sessionOpen`: that page shows it
 itself). Messages: RFC 8291 aes128gcm (one record, a fresh sender key and
@@ -5024,6 +5070,31 @@ UX in docs/UX.md §4k.
   is set; a list without a day shows when it was set. A stale list is
   never shown as this week's. Existing links carry no list until a lid
   opens *Oefenlijst* at the link.
+- `lesson_pupils`, `lesson_pupil_takes` (migration 0268, S98): a pupil
+  sends a take to the teacher. Off per link until its maker switches
+  *Opnames van leerlingen ontvangen* on (`inbox_at`); then the page links
+  every assignment and one block to `/lesbrief/{token}/stuur`, a page
+  without script. First send from a device: the name the teacher knows
+  the pupil by (at most 30 characters), *16 or older?* (never a date of
+  birth), then the pupil's own tick, or under 16 a parent's tick on the
+  same device; nothing is kept before it. The consent record holds the
+  label, the age answer, who consented, when and the text's version, and a
+  hashed receipt token that lives in an HttpOnly cookie for this link's
+  path and in the pupil's own link *Jouw opnames* (`…/jij/{receipt}`),
+  which plays their takes (listening copy, or an mp3 or wav with its tags
+  cut out; the original is served to nobody), shows the teacher's timed
+  remarks read only, erases one take or withdraws everything. A take is a
+  recording of the link's maker (`origin` les), private, with its pupil
+  row: visible to the maker alone and in no list, never shared, helped,
+  published, carried by an export, Overdracht, Verhuizen or a leaving
+  member, and every recordings route outside open, hear, waveform,
+  remarks, seen and delete answers 403. Limits: 64 MiB and 15 minutes a
+  take, 5 a day and 10 kept per pupil, 60 and 1 GiB per link,
+  `lesson_inbox_mb` per server, 10 new pupils per link a day; a blocked
+  device hears that the teacher cannot receive now. **When nobody
+  maintains it:** a take goes 4 months after it was sent or with its link
+  (revoked, expired, hidden, the band read-only, the maker gone), at the
+  latest at the hourly sweep; a consent without a take goes after a week.
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.

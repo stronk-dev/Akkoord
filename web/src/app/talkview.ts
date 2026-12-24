@@ -1,3 +1,4 @@
+import { DESK } from './widths.ts';
 import { lastAttachText } from './convattach.ts';
 import { bandReadonly } from './bandgate.ts';
 import { serverProblem } from './serverproblem.ts';
@@ -224,7 +225,7 @@ export async function showTalk() {
     // Overleg always lands on the Inbox (U99c), at every width and for any
     // number of unread messages: "who wrote to me?" has one answer. On a phone
     // /overleg/kanalen (the back button) stays the channel list itself.
-    const desk = matchMedia('(min-width:701px)').matches;
+    const desk = matchMedia(DESK).matches;
     if (desk || here() !== '/overleg/kanalen') { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
   }
   v.classList.toggle('open', route.kind !== 'home');
@@ -1091,6 +1092,10 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
+// A pupil's take through a lesbrief, or its inbox full (S98 P5): the link's maker alone. The bell names
+// the pupil; push and mail never do (server/push.go).
+NOTICE_TEXT['lesinbox'] = n => n.what === 'full' ? `<b>${esc(uiText('lbinbox.noticeFull'))}</b> ${esc(uiText('lbinbox.noticeFullHint'))}`
+  : `<b>${esc(n.subject ? uiText('lbinbox.noticeFrom', { name: n.subject }) : uiText('lbinbox.notice'))}</b> ${esc(uiText('lbinbox.noticeHint'))}`;
 // Photos of the night on the band page (mediapublic.ts): bell only.
 const fotoDay = (n: Notice) => n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '';
 NOTICE_TEXT['fotos'] = n => ({
@@ -1100,7 +1105,7 @@ NOTICE_TEXT['fotos'] = n => ({
   nee: `<b>${esc(uiText('pubphotos.nNo', { name: n.subject ?? '', date: fotoDay(n) }))}</b>`,
   req: `<b>${esc(uiText('pubphotos.nReq', { date: fotoDay(n) }))}</b> ${uiText(n.state ? 'pubphotos.nReqDone' : 'pubphotos.nReqHint')}`,
 } as Record<string, string>)[n.what ?? ''] ?? uiText('uiOverleg.melding');
-const NOTICE_ICON: Record<string, string> = { bemiddeling: 'calendar', 'scene-bemiddeling': 'calendar', 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-problem': 'reply', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', lid: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user' };
+const NOTICE_ICON: Record<string, string> = { bemiddeling: 'calendar', 'scene-bemiddeling': 'calendar', 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-problem': 'reply', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', lid: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user', lesinbox: 'mic' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

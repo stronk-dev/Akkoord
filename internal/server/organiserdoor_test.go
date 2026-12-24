@@ -232,3 +232,39 @@ func TestMusicianQuestion(t *testing.T) {
 	}
 }
 
+// A mediator in no band (W27, R18): /api/me says so and Bemiddeling answers;
+// another account in no band still gets a 404 there.
+func TestBandlessMediatorReachesBemiddeling(t *testing.T) {
+	ts, st, _ := setupMedia(t, 1<<22, 1<<30)
+	ctx := context.Background()
+	wolven, _ := st.CreateWorkspace(ctx, "De Wolven")
+	olaf := joined(t, ts, st, wolven, "Olaf")
+	femke := joined(t, ts, st, wolven, "Femke")
+	setTierDB(t, st, olaf, store.TierAanhang)
+	setTierDB(t, st, femke, store.TierAanhang)
+	var me struct{ Account int64 }
+	want(t, olaf.do("GET", "/api/me", nil, &me), 200)
+	want(t, olaf.do("POST", "/api/band/leave", nil, nil), 200)
+	want(t, femke.do("POST", "/api/band/leave", nil, nil), 200)
+	if err := st.SetMediator(ctx, store.CLI, me.Account, true); err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Tier     string
+		Mediator bool
+	}
+	want(t, olaf.do("GET", "/api/me", nil, &out), 200)
+	if out.Tier != store.TierNone || !out.Mediator {
+		t.Fatalf("bandless mediator /api/me = %+v", out)
+	}
+	var q struct{ Requests []any }
+	want(t, olaf.do("GET", "/api/bemiddeling", nil, &q), 200)
+	want(t, femke.do("GET", "/api/bemiddeling", nil, nil), 404)
+	want(t, olaf.do("GET", "/bemiddeling", nil, nil), 200)
+	want(t, femke.do("GET", "/bemiddeling", nil, nil), 404)
+	var fm struct{ Mediator bool }
+	want(t, femke.do("GET", "/api/me", nil, &fm), 200)
+	if fm.Mediator {
+		t.Fatal("an account in no band without the role is told it mediates")
+	}
+}

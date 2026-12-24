@@ -1,3 +1,4 @@
+import { WIDE } from './widths.ts';
 import { t as msg, tn, locale } from './i18n.ts';
 import { bandReadonly, bandWritable, gated } from './bandgate.ts';
 import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared, spotifyStatus, playGranted } from './spotify.ts';
@@ -611,7 +612,7 @@ function fitCurve() {
 }
 function nextPreview() {
   const next = nextDated(sets.map(s => ({ s, date: whenOfSet(s, today()).day })), today())?.s;
-  if (!next || !app.me || !matchMedia('(min-width:1100px)').matches) return '';
+  if (!next || !app.me || !matchMedia(WIDE).matches) return '';
   const items = curveItems(next, true);
   const c = curveLayout(items, Math.max($('lMain').clientWidth, 56 * items.length + 20));
   const jump = biggestChange(items);
@@ -1366,6 +1367,11 @@ export async function showSets(id: number | null, following?:()=>boolean) {
     await loadDocs(itemDocs(cur.items)); drawList(); drawMain();
   }
   if (id && location.hash.startsWith('#set-')) focusPosition(id, location.hash.slice(5));
+  // The bell's full lesbrief inbox (S98 P5): the setlist with its Lesbrief panel open.
+  if (id && cur?.id === id && new URLSearchParams(location.search).get('lesbrief')==='1') {
+    history.replaceState(null,'','/setlijsten/'+id);
+    void openLesbrief(cur);
+  }
   if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/setlijsten/'+id);
     if (!optionsOpen) document.querySelector<HTMLElement>('#lMain [data-a=options]')?.click();

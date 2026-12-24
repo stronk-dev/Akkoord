@@ -64,6 +64,7 @@ import { motion } from './staff.ts';
 import { overviewTiles, readyPointer, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
 import { tile, tiles, style as tileStyle } from './tiles.ts';
 import { afspraakPath } from './afspraakpure.ts';
+import { PHONE } from './widths.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean; /** the coach label on the invaller tier (DESIGN §10.2 "Coach") */ coach?: boolean; /** nobody signs in as this seat yet (an imported band, V12) */ seat?: boolean }
 /** The member's tier as Leden shows it: Coach for an invaller with the coach label. */
@@ -701,7 +702,7 @@ function planValue(p: Awaited<ReturnType<typeof bandPlanPane>>) {
 }
 
 // ---------- Instellingen: groups, the jump list and anchors ----------
-const phone = () => matchMedia('(max-width:720px)').matches;
+const phone = () => matchMedia(PHONE).matches;
 
 /** Open a group: on a phone as its own page, wider as a scroll to it. */
 function openGroup(g: string | null, scroll = true) {
@@ -791,7 +792,7 @@ function bandCss() {
 #bBand .bpstate{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--card);margin:4px 0 12px}
 #bBand .bpstate .ic{width:16px;height:16px}
 #bBand .bpstate[data-on="true"] .ic:first-child{color:var(--sup)}
-@media (min-width:721px){
+@media (min-width:701px){
   #bBand .bset .ikjump{display:none}
   #bBand .bset .iksetbody{grid-template-columns:minmax(0,1fr)}
 }
@@ -952,7 +953,7 @@ export function initBand() {
   initGear();
   initAccess(refreshMembers);
   // Turning a tablet or narrowing a window to a phone's width: the section list needs its summaries.
-  matchMedia('(max-width:700px)').addEventListener?.('change', () => { if (open()) void loadSums() });
+  matchMedia(PHONE).addEventListener?.('change', () => { if (open()) void loadSums() });
   const root = $('bBand');
   onCtx(root, (t) => {
     const el = t.closest<HTMLElement>('[data-mid]'), m = el && members.find(x => x.id === +el.dataset.mid!);

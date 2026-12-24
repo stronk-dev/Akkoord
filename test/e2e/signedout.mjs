@@ -150,8 +150,9 @@ try {
   check(await Q.until(modal) && await Q.ev(`return !!document.querySelector('#vSkel .skwave')&&document.title==='Opnames · Akkoord'&&document.querySelector('[data-nav=opnames]').classList.contains('on')`), 'deep link signed out: the Opnames skeleton under the dialog');
   const code2 = await deviceCode(A);
   await signIn(Q, code2);
-  check(await Q.until(`return location.pathname==='/b/${slug}/opnames/sessie/${night}'&&document.body.dataset.ready==='1'&&document.getElementById('vRec').classList.contains('active')&&!document.getElementById('loginCard')?.open`, 12000),
-    'deep link: /opnames/sessie/… keeps its route after sign-in', await Q.ev(`return location.pathname`));
+  // The old address follows its night after sign-in (W60): a loose night opens its own page, /afspraak/los/{id}.
+  check(await Q.until(`return (location.pathname==='/b/${slug}/opnames/sessie/${night}'&&document.getElementById('vRec').classList.contains('active')||/^\\/b\\/${slug}\\/afspraak\\/los\\/\\d+$/.test(location.pathname)&&document.getElementById('vAfspraak')?.classList.contains('active'))&&document.body.dataset.ready==='1'&&!document.getElementById('loginCard')?.open`, 12000),
+    'deep link: /opnames/sessie/… leads to its night after sign-in', await Q.ev(`return location.pathname`));
 
   // ---------- phone: a bottom sheet over the skeleton ----------
   const R = await page();
@@ -181,7 +182,7 @@ try {
   check(await S.until(`return !!document.querySelector('#ikAccount #restoreForm')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), '/ik/account: Account herstellen stays a full page');
   // Ik in the rail signed out: Instellingen (this device) and Account herstellen, nothing personal.
   check(await S.ev(`const a=document.querySelector('nav.rail a[data-nav=ik]');return !!a&&a.offsetWidth>0&&a.classList.contains('on')&&a.getAttribute('href').endsWith('/ik/instellingen')`), 'signed out: Ik in the rail (lit), pointing at Instellingen');
-  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`)) === '["instellingen"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group)`)) === '["weergave","luisteren","dit-apparaat","muziek","account"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikSetTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.settab)`)) === '["apparaat","muzikant","veilig"]', 'signed out: Ik shows only Instellingen, with the groups of this device, grips and chords, and Account herstellen (no Ingrijpend)', await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`));
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`)) === '["instellingen"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group)`)) === '["weergave","muziek","luisteren","dit-apparaat","account"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikSetTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.settab)`)) === '["overal","apparaat","veilig"]', 'signed out: Ik shows only Instellingen, with Weergave, grips and chords, Luisteren, this device and Account herstellen (no Per band)', await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`));
   // From there, Inloggen in the Ik menu brings the dialog back.
   await S.click('#whoBtn');
   await S.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.startsWith('Inloggen'))`);

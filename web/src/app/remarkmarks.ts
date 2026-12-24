@@ -15,10 +15,17 @@ import { t as uiText, tn } from './i18n.ts';
 // certain there waits, never drawn at a guess. Podium draws the same marks,
 // read only: Hele band and my own part, open only (leader 23 Dec, Q3).
 //
+// Bewerken (Tekst) draws the same marks at the same source columns (G25 B6):
+// the ring, line, caret or bracket in a layer between the highlight copy and
+// the transparent textarea, so a tap on a marked word still places the caret;
+// the written lines in a thin layer above the textarea, where only they take
+// taps. While the words of a mark are being typed it stays where it was,
+// dashed; after the save the server's re-anchoring decides (Plek kwijt).
+//
 // Pure placement is in ../song/remarkanchor.ts; the popover, the selection
 // bar and the head list are remarkpop.ts.
 
-import { api, app, on, settings } from './core.ts';
+import { api, app, on, settings, toast } from './core.ts';
 import { onLive } from './live.ts';
 import { inkPaint, PEN_COLORS } from './inkpen.ts';
 import { normWord } from '../music/instruments.ts';
@@ -298,6 +305,17 @@ const bracketD = (x: number, y: number, w: number, h: number) => `M${f1(x + 1)} 
 const caretD = (x: number, y: number, s: number) => `M${f1(x - s)} ${f1(y + s * 1.4)} L${f1(x)} ${f1(y)} L${f1(x + s)} ${f1(y + s * 1.4)}`;
 
 type Box = { l: number; t: number; r: number; b: number };
+/** The pen mark of one drawn line (the i-th box of a place) as an SVG path; '' when that box has none. */
+function markPath(shape: Place['shape'], b: Box, i: number, rnd: () => number, maxX: number, attrs: string, stroke: string, style: string): string {
+  const h = b.b - b.t, w = b.r - b.l;
+  const p = (dd: string, dash = '') => `<path${attrs} d="${dd}" stroke="${stroke}" stroke-width="${f1(Math.max(1.4, h * 0.09))}" style="${style}"${dash}/>`;
+  if (shape === 'ring') return p(ringD(b.l, b.t, w, h, rnd, maxX));
+  if (shape === 'wavy' || shape === 'section') return p(underD(b.l, b.b - h * 0.08, w, rnd, Math.max(1.6, h * 0.12)));
+  if (shape === 'dotted') return p(underD(b.l, b.b - h * 0.08, w, rnd, Math.max(1.6, h * 0.12)), ' stroke-dasharray="1 4"');
+  if (shape === 'caret') return p(caretD(b.l, b.b - h * 0.12, Math.max(3, h * 0.22)));
+  if (shape === 'bracket' && i === 0) return p(bracketD(b.l, b.t - h * 0.1, w, Math.max(4, h * 0.35)));
+  return '';
+}
 /** What is written on a page in its own px: every word, chord, mark and kanttekening. */
 function writtenOn(pg: HTMLElement, s: number, pr: DOMRect): Box[] {
   const to = (r: DOMRect | DOMRectReadOnly): Box => ({ l: (r.left - pr.left) / s, t: (r.top - pr.top) / s, r: (r.right - pr.left) / s, b: (r.bottom - pr.top) / s });
@@ -324,6 +342,33 @@ export function lineText(r: Remark): string {
   return pre + r.body.replace(/\s+/g, ' ').trim();
 }
 const initial = (name: string) => (Array.from(name.trim())[0] ?? '?').toUpperCase();
+
+/** The written line of a remark (or the draft's initial alone) at x, y in its layer's px. */
+function noteButton(r: Remark | null, paint: string, x: number, y: number, fs: number): HTMLButtonElement {
+  const n = r?.replies ?? 0;
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'ak-rmn' + (r && r.id === litRemark ? ' lit' : '');
+  btn.style.cssText = `left:${f1(x)}px;top:${f1(y)}px;font-size:${f1(fs)}px;--rmc:${paint}`;
+  if (r) {
+    btn.dataset.remark = String(r.id);
+    btn.setAttribute('aria-label', uiText('remark.markLabel', { name: r.author_name, text: r.body }) + (n ? ' · ' + tn('remark.replies', n) : ''));
+  } else btn.dataset.remark = 'draft';
+  const ini = `<span class="ini" aria-hidden="true">${initial(r?.author_name ?? app.me?.name ?? '?')}</span>`;
+  // The draft has no words yet: its initial alone, the field in the popover holds the text.
+  if (r) {
+    btn.innerHTML = `${ini}<span class="rt"></span>${n ? `<span class="rc">· ${n}</span>` : ''}`;
+    btn.querySelector('.rt')!.textContent = lineText(r);
+  } else { btn.innerHTML = ini; btn.classList.add('only') }
+  return btn;
+}
+/** Fit a connected written line into room: as much as it holds ending in …, or the initial alone. */
+function fitNote(btn: HTMLButtonElement, r: Remark | null, room: number, fs: number) {
+  const n = r?.replies ?? 0;
+  if (btn.scrollWidth <= room) return;
+  const minWords = fs * 4;
+  if (room - fs * 1.8 - (n ? fs * 1.5 : 0) < minWords || !r) { btn.classList.add('only'); btn.innerHTML = btn.querySelector('.ini')!.outerHTML; btn.title = r?.body ?? '' }
+  else btn.style.maxWidth = `${f1(room)}px`;
+}
 
 /** Draw the placed remarks on the pages of a surface. */
 function drawPages(root: HTMLElement, c: RemarkCtx, list: Placed[]) {
@@ -360,17 +405,8 @@ function drawPages(root: HTMLElement, c: RemarkCtx, list: Placed[]) {
     }
     const ink = remarkInk(it.r?.role), rnd = seed(it.r?.id ?? 1), cls = it.draft ? ' class="draft"' : '', id = it.r ? ` data-remark="${it.r.id}"` : ' data-remark="draft"';
     const style = `stroke:${ink.paint}`;
-    const sw = (h: number) => f1(Math.max(1.4, h * 0.09));
     const shape = it.place.shape;
-    for (const [i, { pg, b }] of rects.entries()) {
-      const o = per.get(pg)!, h = b.b - b.t, w = b.r - b.l;
-      const p = (dd: string, dash = '') => `<path${cls}${id} d="${dd}" stroke="${ink.stored}" stroke-width="${sw(h)}" style="${style}"${dash}/>`;
-      if (shape === 'ring') o.svg += p(ringD(b.l, b.t, w, h, rnd, pg.offsetWidth));
-      else if (shape === 'wavy' || shape === 'section') o.svg += p(underD(b.l, b.b - h * 0.08, w, rnd, Math.max(1.6, h * 0.12)));
-      else if (shape === 'dotted') o.svg += p(underD(b.l, b.b - h * 0.08, w, rnd, Math.max(1.6, h * 0.12)), ' stroke-dasharray="1 4"');
-      else if (shape === 'caret') o.svg += p(caretD(b.l, b.b - h * 0.12, Math.max(3, h * 0.22)));
-      else if (shape === 'bracket' && i === 0) o.svg += p(bracketD(b.l, b.t - h * 0.1, w, Math.max(4, h * 0.35)));
-    }
+    for (const [i, { pg, b }] of rects.entries()) per.get(pg)!.svg += markPath(shape, b, i, rnd, pg.offsetWidth, `${cls}${id}`, ink.stored, style);
     // The written line: beside the last mark, past the words of its line; else only the initial.
     const last = rects[rects.length - 1], o = per.get(last.pg)!, row = last.b.b - last.b.t;
     // About 0.8 of a row, at most 18 px on screen: a sheet scaled up to fill a desk keeps a handwriting size.
@@ -383,29 +419,10 @@ function drawPages(root: HTMLElement, c: RemarkCtx, list: Placed[]) {
     for (const t of o.taken) if (band(t) && x < t.r + 4) x = t.r + row * 0.4;
     const wall = Math.min(pageW - 4, ...o.boxes.filter(bx => band(bx) && bx.l > x - 1).map(bx => bx.l - 4));
     const room = wall - x;
-    const n = it.r?.replies ?? 0;
-    const btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'ak-rmn' + (it.r && it.r.id === litRemark ? ' lit' : '');
-    btn.style.cssText = `left:${f1(x)}px;top:${f1(y)}px;font-size:${f1(fs)}px;--rmc:${ink.paint}`;
-    if (it.r) {
-      btn.dataset.remark = String(it.r.id);
-      btn.setAttribute('aria-label', uiText('remark.markLabel', { name: it.r.author_name, text: it.r.body }) + (n ? ' · ' + tn('remark.replies', n) : ''));
-    } else btn.dataset.remark = 'draft';
-    const ini = `<span class="ini" aria-hidden="true">${initial(it.r?.author_name ?? app.me?.name ?? '?')}</span>`;
-    // The draft has no words yet: its initial alone, the field in the popover holds the text.
-    if (it.r) {
-      btn.innerHTML = `${ini}<span class="rt"></span>${n ? `<span class="rc">· ${n}</span>` : ''}`;
-      btn.querySelector('.rt')!.textContent = lineText(it.r);
-    } else { btn.innerHTML = ini; btn.classList.add('only') }
+    const btn = noteButton(it.r, ink.paint, x, y, fs);
     o.box.append(btn);
     if (!o.box.isConnected) last.pg.append(o.box);
-    // Fit: as much as the room holds ending in …, or the initial alone.
-    const full = btn.scrollWidth;
-    if (full > room) {
-      const minWords = fs * 4;
-      if (room - fs * 1.8 - (n ? fs * 1.5 : 0) < minWords || !it.r) { btn.classList.add('only'); btn.innerHTML = ini; btn.title = it.r?.body ?? '' }
-      else btn.style.maxWidth = `${f1(room)}px`;
-    }
+    fitNote(btn, it.r, room, fs);
     const bw = Math.min(btn.offsetWidth, btn.classList.contains('only') ? btn.offsetWidth : room);
     o.taken.push({ l: x, t: last.b.t, r: x + bw, b: last.b.b });
     o.notes.push(btn);
@@ -422,6 +439,7 @@ export function redraw() {
     if (!root.isConnected) { surfaces.delete(root); continue }
     drawRoot(root, c);
   }
+  drawText();
   for (const f of changed) f();
 }
 
@@ -431,11 +449,199 @@ export function attachRemarks(root: HTMLElement, c: RemarkCtx | null) {
   surfaces.set(root, c);
   const l = layers.get(c.song)?.layer;
   if (!l) { void loadRemarks(c.song); return }
-  // A newer revision was saved here: the places are read again once for it (drawn moved meanwhile).
-  if (c.saved && c.rev > l.rev && refetched.get(c.song) !== c.rev) { refetched.set(c.song, c.rev); void loadRemarks(c.song, true) }
+  freshen(c, l);
   drawRoot(root, c);
 }
+/** A newer revision was saved here: the places are read again once for it (drawn moved meanwhile). */
+function freshen(c: RemarkCtx, l: Layer) {
+  if (c.saved && c.rev > l.rev && refetched.get(c.song) !== c.rev) { refetched.set(c.song, c.rev); void loadRemarks(c.song, true) }
+}
 export const surfaceOf = (root: HTMLElement) => surfaces.get(root) ?? null;
+
+// ---------- the text view: Bewerken (Tekst), G25 B6 ----------
+/** The song text editor as a surface: its box, the highlight copy, the textarea, the painted
+ *  line of a source row (null while folded away), and the page's context. */
+export interface TextHost { wrap: HTMLElement; hl: HTMLElement; ta: HTMLTextAreaElement; lineEl(row: number): HTMLElement | null; ctx(): RemarkCtx | null }
+let tv: TextHost | null = null;
+/** The marks (between the highlight copy and the textarea) and the written lines (above it). */
+let tvMarks: HTMLElement, tvNotes: HTMLElement;
+/** Each remark's last certain place in the text and the text it was on: where it stays, dashed, while its words are typed. */
+const tvLast = new Map<number, { song: number; place: Place; text: string }>();
+/** Remarks drawn dashed since the last save: after it, those that lost their place are named once. */
+const tvDashed = new Set<number>();
+let tvFrame = 0, tvAgain = 0;
+
+const TCSS = `
+.edwrap>.ak-rmt{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.edwrap>.ak-rmt.n{z-index:2}
+.ak-rmt>.in{position:absolute;left:0;top:0;width:0;height:0}
+.ak-rmt .ak-rmn.edit{opacity:.75}
+`;
+function tcss() { css(); if (!document.getElementById('rmtCss')) { const s = document.createElement('style'); s.id = 'rmtCss'; s.textContent = TCSS; document.head.append(s) } }
+
+/** Bind the editor once (editor.ts); it calls textChanged after each paint and on scroll. */
+export function attachText(h: TextHost) {
+  tv = h; tcss();
+  const layer = (cls: string) => { const d = document.createElement('div'); d.className = `ak-rmk ak-rmt ${cls}`; if (cls === 'm') d.setAttribute('aria-hidden', 'true'); d.innerHTML = '<div class="in"></div>'; return d };
+  tvMarks = layer('m'); tvNotes = layer('n');
+  h.hl.after(tvMarks); h.ta.after(tvNotes);
+  h.ta.addEventListener('scroll', scrollText, { passive: true });
+  new ResizeObserver(() => textChanged()).observe(h.wrap);
+}
+export const textHost = () => tv;
+/** The editor repainted (typing, folding, a resize): redraw on the next frame. */
+export function textChanged() { if (!tvFrame) tvFrame = requestAnimationFrame(() => { tvFrame = 0; drawText() }) }
+function scrollText() {
+  if (!tv) return;
+  const tr = `translate(${-tv.ta.scrollLeft}px,${-tv.ta.scrollTop}px)`;
+  for (const l of [tvMarks, tvNotes]) (l.firstElementChild as HTMLElement).style.transform = tr;
+}
+
+/** A dashed place kept while its words are typed: the rows followed through line inserts above, columns kept inside the line. */
+function heldPlace(last: { place: Place; text: string }, text: string): Place | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n'), spans: Place['spans'] = [];
+  for (const sp of last.place.spans) {
+    const at = reanchor(last.text, text, { kind: 'text', rev: 0, row: sp.row, col: 0, row2: sp.row, col2: 0 });
+    const row = at ? at.row : sp.row;
+    if (row >= lines.length) continue;
+    const n = Array.from(lines[row]).length, to = Math.min(sp.to, n);
+    spans.push({ row, from: Math.min(sp.from, to), to });
+  }
+  return spans.length ? { shape: last.place.shape, spans } : null;
+}
+/** The open remarks for me in the text shown, in sheet order; editing: its words are being typed. */
+function placedInText(c: RemarkCtx, l: Layer): (Placed & { editing: boolean })[] {
+  const out: (Placed & { editing: boolean })[] = [];
+  const pending = !c.saved || c.rev !== l.rev;
+  for (const r of l.items) {
+    if (r.state !== 'open' || r.deleted || r.hidden || !forMe(r)) continue;
+    const place = placeOn(r, c, l);
+    if (place?.spans.length) { tvLast.set(r.id, { song: c.song, place, text: c.text }); out.push({ r, place, editing: false }); continue }
+    const k = r.anchor?.kind;
+    if (!pending || (k !== 'text' && k !== 'bars' && k !== 'section')) continue;
+    const last = tvLast.get(r.id);
+    const held = last && last.song === c.song ? heldPlace(last, c.text) : null;
+    if (held) { tvDashed.add(r.id); out.push({ r, place: held, editing: true }) }
+  }
+  return out;
+}
+
+/** Client rects of source columns [from, to) on row r of the editor (a point: zero width at from). */
+function textRects(row: number, from: number, to: number): DOMRect[] {
+  const el = tv?.lineEl(row);
+  if (!el) return [];
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), pts: { node: Text; off: number; len: number }[] = [];
+  for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+    if (n.parentElement?.closest('.h-summary')) return [];
+    let off = 0;
+    for (const ch of n.data) { if (ch !== '\u200b') pts.push({ node: n, off, len: ch.length }); off += ch.length }
+  }
+  const rg = document.createRange();
+  if (from === to || !pts.length) {
+    const c = pts[from] ?? pts[from - 1];
+    if (!c) { const b = el.getBoundingClientRect(); return [new DOMRect(b.left, b.top, 0, b.height)] }
+    rg.setStart(c.node, c.off); rg.setEnd(c.node, c.off + c.len);
+    const b = rg.getBoundingClientRect();
+    return [new DOMRect(pts[from] ? b.left : b.right, b.top, 0, b.height)];
+  }
+  const a = pts[Math.min(from, pts.length - 1)], z = pts[Math.min(to, pts.length) - 1];
+  if (!a || !z) return [];
+  rg.setStart(a.node, a.off); rg.setEnd(z.node, z.off + z.len);
+  return [...rg.getClientRects()].filter(b => b.width > 0);
+}
+
+export function drawText() {
+  if (!tv || !tvMarks) return;
+  const mIn = tvMarks.firstElementChild as HTMLElement, nIn = tvNotes.firstElementChild as HTMLElement;
+  mIn.innerHTML = ''; nIn.innerHTML = '';
+  const c = tv.ctx();
+  if (!c || !tv.wrap.clientWidth || !tv.ta.clientWidth) return;
+  const l = layerOf(c.song);
+  if (!l) { void loadRemarks(c.song); return }
+  freshen(c, l);
+  // After a save the layer is read again: remarks that were dashed and lost their place are named once.
+  if (c.saved && c.rev === l.rev && tvDashed.size) {
+    const lost = [...tvDashed].filter(id => { const r = l.items.find(x => x.id === id); return !!r && r.state !== 'done' && (r.state === 'noplace' || r.lost || !placeOn(r, c, l)) });
+    tvDashed.clear();
+    for (const id of lost) tvLast.delete(id);
+    if (lost.length) toast(tn('remark.lostAfterSave', lost.length), 6000);
+  }
+  const list = placedInText(c, l);
+  // Unsaved typing, or a save whose places are not read yet: look again shortly (the save itself does not repaint the editor).
+  if ((!c.saved || c.rev !== l.rev) && !tvAgain) tvAgain = window.setTimeout(() => { tvAgain = 0; textChanged() }, 1500);
+  const d = draft && draft.song === c.song ? draft : null;
+  if (!list.length && !d) return;
+  scrollText();
+  const { hl, ta, wrap } = tv;
+  const wr = wrap.getBoundingClientRect(), sx = ta.scrollLeft, sy = ta.scrollTop;
+  const to = (r: DOMRect): Box => ({ l: r.left - wr.left + sx, t: r.top - wr.top + sy, r: r.right - wr.left + sx, b: r.bottom - wr.top + sy });
+  const cs = getComputedStyle(hl), wall = Math.max(hl.clientWidth, hl.scrollWidth) - 6; // content px: the right edge a written line may reach
+  // What a written line must not cover beside the text: the header's boundary handle and a staff's fold buttons.
+  const obstacles = [...wrap.querySelectorAll<HTMLElement>('#srcHl .h-boundary, .edPartActions [data-staff]')].map(e => e.getBoundingClientRect()).filter(r => r.width || r.height).map(to);
+  const taken: Box[] = [];
+  let svg = '';
+  const items: { r: Remark | null; place: Place; dashed: boolean; editing: boolean }[] = list.map(p => ({ r: p.r, place: p.place, dashed: p.editing, editing: p.editing }));
+  if (d) items.push({ r: null, place: d.place, dashed: true, editing: false });
+  for (const it of items) {
+    const rects: { b: Box; row: number }[] = [];
+    for (const sp of it.place.spans) for (const rc of textRects(sp.row, sp.from, sp.to)) rects.push({ row: sp.row, b: to(rc) });
+    if (!rects.length) continue;
+    // One box per painted row: a word split by a chord tick's span is one word.
+    for (let i = rects.length - 1; i > 0; i--) {
+      const x = rects[i - 1].b, y = rects[i].b;
+      if (Math.abs(x.t - y.t) < 2 && Math.abs(x.b - y.b) < 2) { rects[i - 1].b = { l: Math.min(x.l, y.l), t: Math.min(x.t, y.t), r: Math.max(x.r, y.r), b: Math.max(x.b, y.b) }; rects.splice(i, 1) }
+    }
+    const ink = remarkInk(it.r?.role), rnd = seed(it.r?.id ?? 1);
+    const attrs = `${it.dashed ? ' class="draft"' : ''} data-remark="${it.r ? it.r.id : 'draft'}"`;
+    for (const [i, { b }] of rects.entries()) svg += markPath(it.place.shape, b, i, rnd, wall + 6, attrs, ink.stored, `stroke:${ink.paint}`);
+    // The written line: right of its source line's end, in that line's last painted row.
+    const lastRow = rects[rects.length - 1].row, el = tv.lineEl(lastRow)!;
+    const lineRg = document.createRange(); lineRg.selectNodeContents(el);
+    const lr = [...lineRg.getClientRects()].filter(b => b.width > 0), end = lr.length ? to(lr[lr.length - 1]) : rects[rects.length - 1].b;
+    const lastMark = rects[rects.length - 1].b, h = end.b - end.t || parseFloat(cs.lineHeight) || 19;
+    const band = (bx: Box) => bx.b > end.t + 1 && bx.t < end.b - 1;
+    let x = Math.max(end.r, band(lastMark) ? lastMark.r + (it.place.shape === 'ring' ? h * 0.45 : 0) : 0) + h * 0.5;
+    for (const o of obstacles) if (band(o) && o.l < x + h && o.r > end.r - 1) x = Math.max(x, o.r + 4);
+    for (const t of taken) if (band(t) && x < t.r + 4) x = t.r + h * 0.4;
+    const fs = Math.max(10, Math.min(h * 0.8, 14)), y = end.t + (h - fs * 1.3) / 2;
+    const right = Math.min(wall, ...obstacles.filter(o => band(o) && o.l > x - 1).map(o => o.l - 4));
+    const btn = noteButton(it.r, ink.paint, x, y, fs);
+    if (it.editing) { btn.classList.add('edit'); btn.setAttribute('aria-label', `${btn.getAttribute('aria-label')} · ${uiText('remark.editing')}`); btn.title = uiText('remark.editing') }
+    nIn.append(btn);
+    fitNote(btn, it.r, right - x, fs);
+    // A line that runs to the edge: the initial at the edge, over the end of the line's own row.
+    if (btn.offsetWidth > right - x + 1) btn.style.left = `${f1(Math.max(0, right - btn.offsetWidth))}px`;
+    const bl = parseFloat(btn.style.left);
+    taken.push({ l: bl, t: end.t, r: bl + btn.offsetWidth, b: end.b });
+  }
+  if (svg) mIn.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" style="width:${f1(wall + 8)}px;height:${f1(Math.max(hl.scrollHeight, ta.scrollHeight))}px">${svg}</svg>`);
+}
+/** The written line of a remark in the editor, when drawn there and the editor is shown. */
+export function textNote(id: number | 'draft'): HTMLElement | null {
+  if (!tv || !tv.wrap.clientWidth) return null;
+  return tvNotes.querySelector<HTMLElement>(`.ak-rmn[data-remark="${id}"]`);
+}
+/** Scroll the editor so source row `row` is in view (a third from the top), without moving the caret. */
+export function textReveal(row: number) {
+  const el = tv?.lineEl(row);
+  if (!tv || !el) return;
+  const r = el.getBoundingClientRect(), w = tv.ta.getBoundingClientRect();
+  if (r.top >= w.top && r.bottom <= w.bottom) return;
+  tv.ta.scrollTop += r.top - w.top - tv.ta.clientHeight / 3;
+  tv.hl.scrollTop = tv.ta.scrollTop;
+  drawText();
+}
+/** The editor's selection as source rows and columns, or null (none, empty, or the editor not focused). */
+export function textSelection(): { row: number; col: number; row2: number; col2: number; rect: DOMRect } | null {
+  if (!tv || document.activeElement !== tv.ta || !tv.wrap.clientWidth || !tv.ta.clientWidth || tv.ta.selectionStart === tv.ta.selectionEnd || tv.ta.readOnly) return null;
+  const v = tv.ta.value, rc = (pos: number) => { const before = v.slice(0, pos), row = before.split('\n').length - 1; return { row, col: Array.from(before.slice(before.lastIndexOf('\n') + 1)).length } };
+  const a = rc(tv.ta.selectionStart), b = rc(tv.ta.selectionEnd);
+  const rects = [...textRects(a.row, a.col, a.row === b.row ? b.col : Infinity), ...(b.row !== a.row ? textRects(b.row, 0, b.col) : [])];
+  if (!rects.some(x => x.width > 0)) return null;
+  let l = Infinity, t = Infinity, r = -Infinity, bt = -Infinity;
+  for (const x of rects) { l = Math.min(l, x.left); t = Math.min(t, x.top); r = Math.max(r, x.right); bt = Math.max(bt, x.bottom) }
+  return { row: a.row, col: a.col, row2: b.row, col2: b.col, rect: new DOMRect(l, t, r - l, bt - t) };
+}
 
 export function initRemarkMarks() {
   // Someone else talked on a song in view: its layer is read again (a reply, a new remark, Klaar).
@@ -443,7 +649,7 @@ export function initRemarkMarks() {
   onLive(e => {
     if (e.type !== 'changed' || (e.topic !== 'talk' && e.topic !== 'songs')) return;
     clearTimeout(t);
-    t = window.setTimeout(() => { for (const song of new Set([...surfaces.values()].map(c => c.song))) void loadRemarks(song, true) }, 400);
+    t = window.setTimeout(() => { for (const song of new Set([...surfaces.values()].map(c => c.song).concat(tv?.ctx()?.song ?? []))) void loadRemarks(song, true) }, 400);
   });
-  on('me', () => { gen++; layers.clear(); revTexts.clear(); refetched.clear(); draft = null; for (const r of surfaces.keys()) r.querySelectorAll('.ak-rmk').forEach(e => e.remove()); surfaces.clear() });
+  on('me', () => { gen++; layers.clear(); revTexts.clear(); refetched.clear(); draft = null; for (const r of surfaces.keys()) r.querySelectorAll('.ak-rmk').forEach(e => e.remove()); surfaces.clear(); tvLast.clear(); tvDashed.clear(); drawText() });
 }

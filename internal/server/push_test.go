@@ -386,14 +386,26 @@ func TestPushRespectsRecordingVisibility(t *testing.T) {
 	if n := len(fp.messages("/bas")); n != 0 {
 		t.Fatalf("pushed a notice about a private recording: %+v", fp.messages("/bas"))
 	}
-	// Shared with the band: now Bas may read it, and the next one is pushed.
+	// Shared with the band: now Bas may read it. The marks move only over
+	// notices Bas may see, so the one made while it was private was held,
+	// never dropped: it goes now, once, by whichever pass reads it first
+	// (the dispatcher kicked by the share, or this one).
 	share(t, anna, rec.ID)
+	p.deliver(ctx, basAcct)
+	p.wg.Wait()
+	if got := fp.messages("/bas"); len(got) != 1 || got[0].Tag != "akkoord-n1" {
+		t.Fatalf("after sharing, the held notice: %+v", got)
+	}
+	// The next one is pushed, once.
 	forge()
-	if got := fp.messages("/bas"); len(got) != 1 || got[0].Body != "Anna noemde je in "+got[0].Body[len("Anna noemde je in "):] {
+	got := fp.messages("/bas")
+	if len(got) != 2 || got[1].Tag != "akkoord-n2" || !strings.HasPrefix(got[1].Body, "Anna noemde je in ") {
 		t.Fatalf("after sharing: %+v", got)
 	}
-	if strings.Contains(fp.messages("/bas")[0].Body, "intro te snel") {
-		t.Fatal("comment text in a push")
+	for _, m := range got {
+		if strings.Contains(m.Body, "intro te snel") {
+			t.Fatal("comment text in a push")
+		}
 	}
 }
 
@@ -610,6 +622,8 @@ func TestNoticePathPerKind(t *testing.T) {
 		{store.Notice{Kind: "roles"}, "", "eventlineup_test.go"},
 		{store.Notice{Kind: "lid"}, "requests", "admincalls_test.go"},
 		{store.Notice{Kind: "bemiddeling", Day: "2027-02-06"}, "requests", "mediationnotice_test.go"},
+		{store.Notice{Kind: "lesinbox", What: "take", Recording: 8, Subject: "Pim"}, "requests", "lessoninbox_teacher_test.go"},
+		{store.Notice{Kind: "lesinbox", What: "full", Page: "/setlijsten/4?lesbrief=1"}, "requests", "lessoninbox_teacher_test.go"},
 		{store.Notice{ID: -1, Kind: "scene-rsvp", Event: 3}, "", "social_test.go"},
 		{store.Notice{ID: -1, Kind: "scene-event", What: "moved", Event: 3, Band: "Wolven", Day: "2027-01-02"}, "events", "gigannounce_test.go"},
 		{store.Notice{ID: -1, Kind: "scene-event", What: "series", Event: 3}, "", "eventseries_test.go"},
@@ -668,5 +682,9 @@ func TestNoticePathPerKind(t *testing.T) {
 	a := alertOf(store.BandNotice{Notice: store.Notice{ID: 2, Kind: "comment", Recording: 5, By: "Bas", RecName: "Repetitie", Excerpt: "GEHEIM"}, HomeSlug: "wolven"})
 	if a == nil || a.Body != "Bas reageerde op Repetitie die je volgt" || strings.Contains(a.Title+a.Body, "GEHEIM") {
 		t.Fatalf("comment alert %+v", a)
+	}
+	// A pupil's take never names the pupil outside the bell (S98 P5).
+	if a := alertOf(store.BandNotice{Notice: store.Notice{ID: 3, Kind: "lesinbox", What: "take", Recording: 8, Subject: "Pim"}, HomeSlug: "wolven"}); a == nil || strings.Contains(a.Title+a.Body, "Pim") || a.Path != "/b/wolven/opnames/8" {
+		t.Fatalf("lesinbox alert %+v", a)
 	}
 }

@@ -155,13 +155,20 @@ func (s *Store) OwnTotals(ctx context.Context, acct int64) (o OwnSummary, err er
 const neverSharedRound = `visibility='private' AND shared_at IS NULL
  AND kind IN ('session','home') AND parent_id IS NULL AND sample IS NULL
  AND source_id IS NULL AND source_rev=0
- AND NOT EXISTS (SELECT 1 FROM recording_revisions h WHERE h.recording_id=recordings.id AND h.band=1)`
+ AND NOT EXISTS (SELECT 1 FROM recording_revisions h WHERE h.recording_id=recordings.id AND h.band=1)
+ AND NOT EXISTS (SELECT 1 FROM lesson_pupil_takes pt WHERE pt.recording_id=recordings.id)`
 
 // detachOwnTx moves finished private originals out of a band. A zero
 // member means everyone (at final closure). Reuse the same IDs throughout
 // the transaction, including after clearing the band and member columns.
 // No audio or photo needs moving. Stored copies keep their object keys.
 func detachOwnTx(ctx context.Context, tx *sql.Tx, ws, member int64) error {
+	// A pupil's take (S98) never leaves with its teacher: it is erased with
+	// the membership, in the same transaction (the row's trigger deletes the
+	// recording and queues its files).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM lesson_pupil_takes WHERE recording_id IN (SELECT id FROM recordings WHERE workspace_id=?1 AND (?2=0 OR uploaded_by=?2))`, ws, member); err != nil {
+		return err
+	}
 	const scope = `workspace_id=?1 AND owner_account IS NOT NULL AND (?2=0 OR owner_account=(
 		SELECT account_id FROM members WHERE id=?2 AND workspace_id=?1))`
 	const ids = ` IN (SELECT value FROM json_each(?1))`
@@ -208,7 +215,7 @@ func detachOwnTx(ctx context.Context, tx *sql.Tx, ws, member int64) error {
 		for _, q := range []string{
 			`DELETE FROM jobs WHERE media_id` + ids,
 			`UPDATE media_copies SET workspace_id=0 WHERE media_id` + ids + ` OR retired_id` + ids,
-			`UPDATE media SET workspace_id=NULL, uploader_id=NULL, event_id=0, song_id=NULL WHERE id` + ids,
+			`UPDATE media SET workspace_id=NULL, uploader_id=NULL, event_id=0, song_id=NULL, night_id=NULL WHERE id` + ids,
 		} {
 			if _, err := tx.ExecContext(ctx, q, media); err != nil {
 				return err

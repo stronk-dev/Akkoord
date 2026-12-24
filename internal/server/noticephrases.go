@@ -108,7 +108,7 @@ var noticePhrases = map[string][4]string{
 	"jam":        {"jam", "jam", "Jam", "jam"},
 	"gig":        {"Het optreden van %s", "The gig on %s", "Der Auftritt am %s", "Le concert du %s"},
 	"rehearsal":  {"De repetitie van %s", "The rehearsal on %s", "Die Probe am %s", "La répétition du %s"},
-	"session":    {"De studiodag van %s", "The studio session on %s", "Der Studiotag am %s", "La séance studio du %s"},
+	"session":    {"De studiodag van %s", "The studio day on %s", "Der Studiotag am %s", "La journée studio du %s"},
 	"event":      {"De afspraak van %s", "The event on %s", "Der Termin am %s", "Le rendez-vous du %s"},
 	"change":     {"%s is gewijzigd", "%s has changed", "%s wurde geändert", "%s a changé"},
 	"setChanged": {"%s: de set is gewijzigd", "%s: the set has changed", "%s: das Set wurde geändert", "%s : le set a changé"},
@@ -180,6 +180,8 @@ var noticePhrases = map[string][4]string{
 	},
 	"forGig":       {" voor het optreden van %s", " for the gig on %s", " für den Auftritt am %s", " pour le concert du %s"},
 	"question":     {"Een vraag via jullie bandpagina", "A question from your band page", "Eine Frage über eure Bandseite", "Une question via la page de votre groupe"},
+	"lesinbox":     {"Nieuwe opname via je lesbrief", "A new take through your lesson sheet", "Eine neue Aufnahme über dein Unterrichtsblatt", "Un nouvel enregistrement via ta fiche de cours"},
+	"lesinboxFull": {"Je lesbrief is vol: leerlingen kunnen even niets meer sturen", "Your lesson sheet is full: pupils cannot send takes for now", "Dein Unterrichtsblatt ist voll: Schüler können gerade nichts mehr schicken", "Ta fiche de cours est pleine : les élèves ne peuvent plus rien envoyer pour l’instant"},
 	"cardQuestion": {"Een vraag via je muzikantenpagina", "A question from your musician page", "Eine Frage über deine Musikerseite", "Une question via ta page de musicien"},
 	// Mediation (mediation.go): the day only, never the organiser, the place or a reason.
 	"mediation": {"Bemiddeling", "Booking", "Vermittlung", "Programmation"},

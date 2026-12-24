@@ -172,7 +172,7 @@ try {
     await api(rec + '/publish', { rev: saved.rev });
     const takes = await A.until(`const r=await (await fetch('/api/${rec}')).json();return r.published?.filter(p=>p.take).length===3`, 35000);
     check(takes, 'three published takes available for the queue');
-    await A.go('/opnames/sessie/n2026-12-11_avond_0');
+    await A.go('/opnames/sessie/n2026-12-11_avond_0?deel=opnames'); // the library's night page (W60: without deel the address follows the night)
     await A.until(`return !!document.querySelector('#rnHead [data-sa=all]')`);
     await A.click('#rnHead [data-sa=all]');
     await A.until('return !recMini.hidden && !recAudio.paused');

@@ -45,16 +45,16 @@ try {
   // the rest of Ik is its rail item.
   await A.click('#whoBtn');
   let items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
-  check(['Dit apparaat', 'Ik als muzikant', 'Account en veiligheid', 'Ingrijpend', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Privacy|Account)(?! en veiligheid)/.test(t)), 'ik-menu: the four settings tabs, report, what is new, sign out (no profile or privacy)', items);
+  check(['Overal', 'Per band', 'Dit apparaat', 'Account', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Privacy|Ingrijpend)/.test(t)), 'ik-menu: the four settings tabs by scope (S97 V2), report, what is new, sign out (no profile, privacy or Ingrijpend)', items);
   check(await A.ev(`return document.querySelectorAll('#who .av').length`) === 1, 'ik-menu: one picture in the header');
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Ik als muzikant')).click()`);
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&document.querySelector('#ikSettings [data-field=instrument]')?.offsetWidth>0`), 'ik-menu: Ik als muzikant opens Instellingen at the instrument');
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Overal')).click()`);
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&document.querySelector('#ikSettings [data-field=instrument]')?.offsetWidth>0`), 'ik-menu: Overal opens Instellingen with the instrument (grips follow you everywhere)');
   const [wx, wy] = await A.ev(`const r=document.getElementById('whoBtn').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
   items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
   check((items||[]).some(t => t.startsWith('Probleem melden')), 'ik-menu: right click opens it too', items);
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Account en veiligheid')).click()`);
-  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!!document.querySelector('#ikAccount #personal')&&document.getElementById('ikAccount').offsetWidth>0`), 'ik-menu: Account en veiligheid opens recovery');
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>(b.querySelector('.mi-l')?.firstChild?.textContent??b.textContent).trim()==='Account').click()`);
+  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!!document.querySelector('#ikAccount #personal')&&document.getElementById('ikAccount').offsetWidth>0`), 'ik-menu: Account opens recovery');
   await A.click('nav.rail a[data-nav=ik]');
   await A.until(`return !!document.querySelector('#ikTabs a[data-tab=instellingen]')&&document.getElementById('vIk').classList.contains('active')`);
   check(await A.ev(`return !document.querySelector('#ikTabs a[data-tab=account],#ikTabs a[data-tab=privacy]')`), 'ik: no Account or Privacy tab (groups of Instellingen)');
@@ -264,6 +264,26 @@ try {
   await B.go('/band/instellingen#bandgids');
   check(await B.until(`return ${rel}==='/band/bandpagina'&&!!document.querySelector('#gevonden #tProfile [name=listed]')`, 8000), 'bandpagina: the old /band/instellingen#bandgids lands on Gevonden worden');
   if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/bandpagina-390.png`);
+  // W57 (W50's affordance walk): the state line is not a click target (only its copy button is), and
+  // Mijn foto erbij looks tappable only when its tick can be used; Statistiek's month bars take a
+  // pointer, focus and Enter, which reads the month out on a phone.
+  for (const w of [390, 1440]) for (const theme of ['light', 'dark']) {
+    await B.size(w, w === 390 ? 844 : 900);
+    await B.go('/band/bandpagina');
+    await B.until(`return !!document.getElementById('bpPhotoRow')&&!document.getElementById('bpState')?.hidden`, 8000);
+    await B.ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await sleep(150);
+    const a = await B.ev(`const s=document.getElementById('bpState'),r=document.getElementById('bpPhotoRow'),i=document.getElementById('bpPhoto');return {stateClick:typeof s.onclick==='function',stateCursor:getComputedStyle(s).cursor,dis:i.disabled,rowCursor:getComputedStyle(r).cursor,focusable:!i.disabled&&i.tabIndex>=0}`);
+    check(!a.stateClick && /^(auto|default|text)$/.test(a.stateCursor) && (a.dis ? a.rowCursor === 'default' : a.rowCursor === 'pointer' && a.focusable), `W57 bandpagina ${w} ${theme}: the state line has no click of its own, Mijn foto erbij is tappable only when its tick works`, a);
+    if (process.env.E2E_SHOTS) { await B.ev(`document.getElementById('bpPhotoRow').scrollIntoView({block:'center'})`); await sleep(150); await B.shot(`${process.env.E2E_SHOTS}/w57-bandpagina-photo-${w}-${theme}.png`); await B.ev(`scrollTo(0,0)`); await sleep(100); await B.shot(`${process.env.E2E_SHOTS}/w57-bandpagina-state-${w}-${theme}.png`) }
+    await B.go('/band/statistiek');
+    await B.until(`return !!document.querySelector('.stchart g.stbar')`, 8000);
+    await B.ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await sleep(150);
+    const st = await B.ev(`const b=[...document.querySelectorAll('.stchart g.stbar')].at(-1);b.focus();document.querySelector('.stread').textContent='';b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));const o=document.querySelector('.stread');return {n:document.querySelectorAll('.stchart g.stbar').length,cursor:getComputedStyle(b).cursor,tab:b.tabIndex,focused:document.activeElement===b,read:o.textContent===b.getAttribute('aria-label'),shown:getComputedStyle(o).display!=='none'}`);
+    check(st.n >= 6 && st.cursor === 'pointer' && st.tab === 0 && st.focused && st.read && st.shown === (w === 390), `W57 statistiek ${w} ${theme}: a month bar takes a pointer, focus and Enter (the readout on a phone)`, st);
+    if (process.env.E2E_SHOTS) { await B.ev(`document.querySelector('.stchart').scrollIntoView({block:'center'})`); await sleep(150); await B.shot(`${process.env.E2E_SHOTS}/w57-statistiek-${w}-${theme}.png`) }
+    await B.ev(`delete document.documentElement.dataset.theme`);
+  }
+  await B.size(390, 844);
   await B.go('/band/leden');
   // Persona audit 23 Dec (S50, UX §4ad): Noor opens Leden to see or invite people, so the page reads Wacht op jullie,
   // the members with Uitnodigen and Links en zoeken, then Wie speelt wat and Vaste crew (its copy speaks to the lid).
@@ -600,7 +620,7 @@ try {
   await D.size(390, 844);
   await D.go('/ik/instellingen');
   const screenFromSettings = async page => {
-    await page.click('#ikSetTabs a[data-settab=muzikant]'); // the sheet link lives in Ik als muzikant (P0-30)
+    await page.click('#ikSetTabs a[data-settab=overal]'); // the sheet link lives in Overal → Grepen en akkoorden (S97 §4)
     check(await page.until(`return document.querySelector('#ikMuziek a[data-blad]')?.checkVisibility() &&
       !document.querySelector('#ikSettings [data-field=stageScale], #ikSettings [data-field=stageLayout]')`), 'settings offers one link for sheet and stage layout');
     await page.click('#ikMuziek a[data-blad]');

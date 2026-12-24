@@ -165,9 +165,9 @@ func TestUpdateEventCarriesItsNight(t *testing.T) {
 			t.Errorf("%s did not move with the afspraak (%d rows at %s)", c.what, n, next.Key())
 		}
 	}
-	// An editor opened before the move must conflict, as after LinkNight.
-	if r := nightCount(t, s, `SELECT rev FROM recordings WHERE id=?`, take); r != rev+1 {
-		t.Errorf("recording rev %d, want %d", r, rev+1)
+	// B2: the recording is not rewritten; it is read at its night's day.
+	if r := nightCount(t, s, `SELECT rev FROM recordings WHERE id=?`, take); r != rev {
+		t.Errorf("recording rev %d, want %d", r, rev)
 	}
 }
 
@@ -300,6 +300,17 @@ INSERT INTO recordings(id, workspace_id, day, part, event_id, uploaded_by, size,
 		t.Fatal(err)
 	}
 	s := &Store{DB: conn}
+	// The readers of this binary need its whole schema (the nights table,
+	// later tables such as lesson_pupil_takes); with no night_id set they
+	// read exactly the old addresses (atNightSQL), so "before" is read with
+	// the backfilled night ids held aside. Every row predates 0263, so the
+	// later nights_writers migration changes none of them.
+	if err := db.Migrate(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`CREATE TABLE keep_nights AS SELECT id, night_id FROM recordings; UPDATE recordings SET night_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
 	members := []Member{{ID: 1, Tier: "lid"}, {ID: 2, Tier: "lid"}, {ID: 3, Tier: "lid"}}
 	keys := []string{"n2026-11-10_avond_0", "n2026-11-10_avond_11", "n2026-11-10_avond_12", "n2026-11-15_avond_0", "n2026-11-15_avond_13", "n2026-11-20__0"}
 	before := map[string]Night{}
@@ -313,6 +324,9 @@ INSERT INTO recordings(id, workspace_id, day, part, event_id, uploaded_by, size,
 			}
 			before[fmt.Sprint(members[i].ID, key)] = got
 		}
+	}
+	if _, err := conn.Exec(`UPDATE recordings SET night_id = (SELECT k.night_id FROM keep_nights k WHERE k.id = recordings.id); DROP TABLE keep_nights`); err != nil {
+		t.Fatal(err)
 	}
 	if err := db.Migrate(ctx, conn); err != nil {
 		t.Fatal(err)

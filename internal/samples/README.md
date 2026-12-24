@@ -19,7 +19,7 @@ sections, tempo and time signature: a strummed guitar (Karplus-Strong), a soft
 pad, a bass on the root and fifth, and a quiet click with one bar of count-in.
 No samples or recordings of anyone else are used, so the audio is ours and
 public domain (Unlicense), like the rest of Akkoord. `audio/sessie.webm` (the
-Voorbeeld-sessie in Opnames) is Kortjakje and Auld Lang Syne with three
+Voorbeeldopname in Opnames) is Kortjakje and Auld Lang Syne with three
 seconds of room tone between them. `audio/manifest.json` holds each file's
 length, overview peaks and the session's chapters.
 

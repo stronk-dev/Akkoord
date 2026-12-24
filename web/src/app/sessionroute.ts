@@ -14,7 +14,7 @@ const pages: Record<string,string> = uiTable(() => ({
 // Keep the historical cue on the wire so an older screen can follow.
 const sessionPart = (s?:string|null) => s==='afronden' ? 'gespeeld' : s && ['agenda','plan','notities','kosten','gespeeld','opnames'].includes(s) ? s : undefined;
 const details:Record<string,string> = uiTable(() => ({ planner:uiText('firstday.planner'), repetitie:uiText('uiOpnames.repetitie'), song:uiText('uiLiedjes.liedje'),
-  set:uiText('agenda.setlist'), slot:uiText('agenda.setlist'), grepen:uiText('rail.grepen'), recording:uiText('firstcard.recording'), night:uiText('uiOpnames.sessie2'),
+  set:uiText('agenda.setlist'), slot:uiText('agenda.setlist'), grepen:uiText('rail.grepen'), recording:uiText('firstcard.recording'), night:uiText('uiOpnames.avond'),
   album:uiText('uiAgenda.album'), post:uiText('landing.ss2H'), card:uiText('rail.band'), gig:uiText('rail.scene') }));
 export interface Destination {
   view:string; id?:number; version?:number; month?:string; day?:string; night?:string; offset?:number;

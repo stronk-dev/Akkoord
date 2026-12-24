@@ -10,7 +10,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, onBandMoved, menu, onCtx, bar3, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, onBandMoved, menu, onCtx, bar3, bar3Suggestion, settings, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin, unknownAddress, loginReturn } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -64,6 +64,7 @@ import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initBroadcasts, broadcastRoute } from './broadcastviewer.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
+import { showLooseNight, loosePath } from './afspraaklos.ts';
 import { initKladblok } from './kladblok.ts';
 import { initResume } from './resume.ts';
 import { initSessies, makeAppointment } from './sessies.ts';
@@ -112,7 +113,7 @@ async function route(following?:()=>boolean) {
   if(concert){const to='/kijken/'+(concert[1]?'agenda/'+concert[1]:concert[2]);location.replace(app.me?to:'/?terug='+encodeURIComponent(to));return}
   if(app.me&&loginReturn()){location.replace(loginReturn());return}
   let resolvedEvent: Appointment | undefined, goneKind: GoneKind = 'page';
-  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, week: string | undefined = undefined, sub = '', edit = false, batch = 0, night = '', album = '';
+  let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, week: string | undefined = undefined, sub = '', edit = false, batch = 0, night = '', album = '', loose = 0;
   // `/` is the start page for everyone signed in (UX §4ad): it reads as /vandaag.
   if (p === '/' && app.me) { v = 'vandaag'; history.replaceState(history.state, '', '/vandaag' + location.search + location.hash) }
   else if (/^\/vandaag\/?$/.test(p)) v = 'vandaag';
@@ -136,6 +137,8 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if ((m = /^\/live\/(\d+)\/?$/.exec(p))) { v = 'live'; id = +m[1] }
   else if ((m = /^\/afspraak\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; id = +m[1] }
+  // A losse opname's evening (S96 B4): the afspraak page with only its Erna blocks.
+  else if ((m = /^\/afspraak\/los\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; loose = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|bandpagina|videos|instellingen|pot|geld|spullen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
   else if ((m = /^\/ik(?:\/(profiel|instellingen|account|agenda|privacy|muzikantkaart|uitnodigen|wiebetaaldwat|geld|opnames|invalwerk|aantekeningen))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'overzicht' }
@@ -174,9 +177,19 @@ async function route(following?:()=>boolean) {
     const deel = new URLSearchParams(location.search).get('deel') ?? '';
     const to = deel === 'plan' ? afspraakPath(event ?? 0) : ['afronden', 'kosten', 'gespeeld'].includes(deel) ? afspraakPath(event ?? 0, 'erna') + '#afronden' : afspraakPath(event ?? 0, 'erna') + location.hash;
     if (event) { v = 'afspraak'; id = event; history.replaceState(history.state, '', to) }
+    // A losse opname's old address (S96): night_keys names its night; it opens that evening's page, the
+    // afspraak's Erna when it was added to one. The privacy rule is the server's: an address whose
+    // evening the viewer sees nothing of stays where it was.
+    else {
+      const asked = location.href;
+      const r = await api<{ event?: number; home?: number }>('GET', '/api/nights/resolve?key=' + encodeURIComponent(night), undefined, true);
+      if (location.href !== asked || (following && !following())) return;
+      if (r.ok && r.j.event) { v = 'afspraak'; id = r.j.event; history.replaceState(history.state, '', afspraakPath(r.j.event, 'erna') + location.hash) }
+      else if (r.ok && r.j.home) { v = 'afspraak'; loose = r.j.home; history.replaceState(history.state, '', loosePath(r.j.home) + location.hash) }
+    }
   }
   // Aanhang reads a rehearsal or gig in the band's Agenda (the afspraak page is a member's).
-  if (v === 'afspraak' && app.me && tier() === 'aanhang') { history.replaceState(null, '', '/agenda?event=' + id); v = 'agenda'; id = null }
+  if (v === 'afspraak' && app.me && tier() === 'aanhang') { history.replaceState(null, '', loose ? '/opnames' : '/agenda?event=' + id); v = loose ? 'opnames' : 'agenda'; id = null; loose = 0 }
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
   unknownAddress(v === 'gone' ? p : null);
   const tv = v === 'gone' ? v : tierView(v);
@@ -230,7 +243,7 @@ async function route(following?:()=>boolean) {
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
-  if (v === 'afspraak') await showAfspraak(id!, following);
+  if (v === 'afspraak') await (loose ? showLooseNight(loose, following, ev => showAfspraak(ev, following)) : showAfspraak(id!, following));
   if (v === 'grepen') { showGrepen(!!following); document.title = t('rail.grepen') + ' · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
   if (v === 'ik') showIk(sub as IkTab);
@@ -608,10 +621,13 @@ function start() {
     const group = (nav: string) => nav === 'opnames' ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
     links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!));
     // The bar's third slot (SC16): the one of Scene and Oefenen that sits here can take the other's place in one tap.
-    const now = bar3(), other = now === 'scene' ? 'oefenen' : 'scene';
+    // Automatisch never moves it (S97 V1): when the person mostly opens the other one, this row asks instead, and a
+    // tap keeps Automatisch with the new slot (bar3Shown); any other swap is the person's own choice (bar3).
+    // A suggestion is never news: Meer gets no dot for it.
+    const now = bar3(), other = now === 'scene' ? 'oefenen' : 'scene', auto = !settings.bar3, asks = auto && bar3Suggestion() === other;
     const swap: CtxItem[] = ['lid', 'invaller'].includes(document.body.dataset.tier ?? '') && links.some(a => a.dataset.nav === other)
-      ? ['-', { label: t('rail.toBar', { name: t('rail.' + other) }), hint: t('rail.toBarHint', { name: t('rail.' + now) }), icon: 'move',
-        run: () => { setSetting('bar3', other); toast(t('rail.toBarDone', { name: t('rail.' + other), other: t('rail.' + now) }), 4000, 'nod') } }]
+      ? ['-', { label: t(asks ? 'rail.suggestBar' : 'rail.toBar', { name: t('rail.' + other) }), hint: asks ? t('rail.suggestBarHint', { name: t('rail.' + other), other: t('rail.' + now) }) : t('rail.toBarHint', { name: t('rail.' + now) }), icon: 'move',
+        run: () => { setSetting(asks ? 'bar3Shown' : 'bar3', other); toast(t('rail.toBarDone', { name: t('rail.' + other), other: t('rail.' + now) }), 4000, 'nod') } }]
       : [];
     menu(b, [...links.flatMap((a, i): CtxItem[] => {
       const g = group(a.dataset.nav!), prev = i ? group(links[i-1].dataset.nav!) : -1;

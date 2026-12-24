@@ -406,6 +406,14 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if n.Kind == "scene-live" && (n.What == "broadcast" && n.OwnBand || n.What == "replay") {
 			a.Kind = "events"
 		}
+	case "lesinbox":
+		// A pupil's take through a lesbrief (lessoninbox.go), to its maker
+		// alone: a fixed line, never the pupil's name. It lands on the take,
+		// or a full link's lesbrief panel (store.NoticePath).
+		a.Kind, a.Body = "requests", l.line("lesinbox")
+		if n.What == "full" {
+			a.Body = l.line("lesinboxFull")
+		}
 	case "scene-vraag":
 		// Vraag deze muzikant (musicianquestion.go): only that a question came
 		// in, never the visitor's name, contact or words.
@@ -504,6 +512,10 @@ type pusher struct {
 	now  func() time.Time
 	zone *time.Location
 	held map[int64]map[string]bool
+	// One read of the marks at a time: two passes for the same person that
+	// read the same marks would both send what is new (the dispatcher runs
+	// one at a time; a direct call, as in tests, may overlap with it).
+	marks sync.Mutex
 }
 
 func (p *pusher) quiet(ctx context.Context, acct int64) bool {
@@ -627,6 +639,8 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 	if err != nil || len(subs) == 0 {
 		return
 	}
+	p.marks.Lock()
+	defer p.marks.Unlock()
 	bandMark, sceneMark := p.s.st.PushMarks(ctx, acct)
 	ns, err := p.s.st.AccountNotices(ctx, acct) // the audience rules, as for the bell
 	if err != nil {

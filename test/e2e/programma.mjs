@@ -200,10 +200,22 @@ try {
   const hidDe = await hidden(W);
   check(hidDe.length >= 2 && hidDe.slice(0, -1).every(t => t === 'Betrag nur für Veranstalter') && !/Mediator/.test(hidDe.at(-1)), 'S95 de: "Betrag nur für Veranstalter"', hidDe);
   await both(W, 'kaart-de', '#afAgreement .afcard', 'Agreement card, German');
+  // W57: the card's foot says the evening's span in the reader's language, never a Dutch word in de, en or fr.
+  const foot = p => p.ev(`return document.querySelector('#afAgreement .affoot')?.textContent.replace(/\\s+/g,' ').trim()??''`);
+  const footDe = await foot(W);
+  check(footDe.includes('Ganzer Abend') && !footDe.includes('Hele avond'), 'W57 de: the card\'s foot reads Ganzer Abend', footDe);
+  for (const [lng, word] of [['en', 'Whole evening'], ['fr', 'Toute la soirée']]) {
+    await W.ev(`document.cookie='ak_lang=${lng}; path=/'`);
+    await W.go('/afspraak/' + ev[0] + '?afspraken=1');
+    await W.until(`return document.documentElement.lang==='${lng}'&&!!document.querySelector('#afAgreement .affoot')`, 10000);
+    const f = await foot(W);
+    check(f.includes(word) && !f.includes('Hele avond'), `W57 ${lng}: the card's foot reads ${word}`, f);
+  }
   await W.ev(`document.cookie='ak_lang=; path=/; max-age=0'`);
   await W.go('/afspraak/' + ev[0] + '?afspraken=1');
   await W.until(`return document.documentElement.lang==='nl'&&!!document.getElementById('bkBrings')`, 10000);
   await both(W, 'kaart', '#afAgreement .afcard', 'Agreement card');
+  check((await foot(W)).includes('Hele avond'), 'W57 nl: the card\'s foot still reads Hele avond', await foot(W));
   await W.ev(`const f=document.getElementById('bkBrings');f.querySelector('[value=drumstel]').checked=true;f.dispatchEvent(new Event('change'))`);
   await toast(W, /Bewaard/);
   check(sql(`SELECT brings FROM evening_lines WHERE workspace_id=${wsW}`).includes('drumstel'), 'Neemt mee: drumstel');
@@ -227,6 +239,12 @@ try {
   const r1 = await rowOf(I, 1);
   await I.click(`#prRows>li[data-row="${r1.id}"] .prhead`);
   await I.until(`return !!document.querySelector('#prRows .predit [name=start]')`);
+  // W57: the row's begin and end read in words beside the fields (the browser's own time field may show 03:32 PM).
+  const rowWords = (form, a, b) => I.ev(`const f=document.querySelector(${JSON.stringify(form)});f.elements.start.value='${a}';f.elements.end.value='${b}';f.elements.end.dispatchEvent(new Event('input',{bubbles:true}));const o=f.querySelector('.avwords');return {words:o?.textContent.trim()??null,desc:!!o?.id&&f.elements.start.getAttribute('aria-describedby')===o.id&&f.elements.end.getAttribute('aria-describedby')===o.id}`);
+  const sw = await rowWords('#prRows .predit', '15:32', '16:24');
+  check(sw.words === longDay('nl', DAY) + ' · 15:32–16:24' && sw.desc, `W57: a row's times in words beside the fields ("${sw.words}")`, sw);
+  await both(I, 'rij-woorden', '#prRows .predit', 'Row editor, the times in words', true, () => rowWords('#prRows .predit', '15:32', '16:24'));
+  await I.size(1280, 900);
   await I.ev(`const f=document.querySelector('#prRows .predit');f.elements.start.value='15:32';f.elements.end.value='16:24';f.requestSubmit()`);
   check(await toast(I, /Wolven moet deze tijd opnieuw bevestigen/), '"Wolven moet deze tijd opnieuw bevestigen"');
   check(sql(`SELECT count(*) FROM notices n JOIN members m ON m.id=n.member_id WHERE m.display_name='Bram'`) > before, 'De Wolven\'s members get the change notice');
@@ -257,6 +275,10 @@ try {
   await I.size(390, 844);
   await I.click('#prTaskAdd');
   await I.until(`return !!document.getElementById('prTaskForm')`);
+  const tw = await rowWords('#prTaskForm', '14:00', '16:00');
+  check(tw.words === longDay('nl', DAY) + ' · 14:00–16:00' && tw.desc, `W57: a task's times in words beside the fields ("${tw.words}")`, tw);
+  await both(I, 'taak-woorden', '#prTaskForm', 'Task form, the times in words', true, () => rowWords('#prTaskForm', '14:00', '16:00'));
+  await I.size(390, 844);
   await I.ev(`const f=document.getElementById('prTaskForm');const c=f.querySelector('[name=chip][value=bar]');c.checked=true;c.dispatchEvent(new Event('change'));f.elements.start.value='14:00';f.elements.end.value='16:00';f.elements.places.value='1';f.elements.info.value='Muntjes bij de kassa';f.requestSubmit()`);
   check(await I.until(`return document.querySelector('#prTasks tr[data-task]')?.innerText.includes('Bar')`), '+ Taak: Bar 14:00–16:00, 1');
   await I.click('#prHelpLink');

@@ -16,7 +16,7 @@ import (
 // The path is stored on the notice the first time it is listed (for a band
 // member that is the push dispatcher's read right after the notice is made,
 // otherwise the bell), so a notice keeps the landing it was made with.
-// Triggers clear it when a notice is refreshed in place (migration 0267_notice_path);
+// Triggers clear it when a notice is refreshed in place (migration 0269_notice_path);
 // notices made before then get theirs on their first read.
 
 var (
@@ -27,6 +27,7 @@ var (
 	reProblemPage = regexp.MustCompile(`^/hulp\?melding=\d+$`)
 	reChannelPage = regexp.MustCompile(`^/scene/(?:bands|muzikanten)/\d+/bericht/\d+$`)
 	rePleinPage   = regexp.MustCompile(`^/scene/(?:plein|onderwerp)/\d+$`)
+	reLessonPanel = regexp.MustCompile(`^/setlijsten/\d+\?lesbrief=1$`)
 	reNight       = regexp.MustCompile(`^n\d{4}-\d{2}-\d{2}_(?:middag|avond|)_\d+$`)
 	reDigits      = regexp.MustCompile(`^\d+$`)
 	reDay         = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
@@ -194,6 +195,17 @@ func NoticePath(n Notice) string {
 			p += "#m" + itoa(n.Message)
 		}
 		return p
+	case "lesinbox": // a pupil's take: its take page; a full link: its lesbrief panel (S98 P5)
+		if n.What == "full" {
+			if reLessonPanel.MatchString(n.Page) {
+				return n.Page
+			}
+			return "/setlijsten"
+		}
+		if n.Recording > 0 {
+			return "/opnames/" + itoa(n.Recording)
+		}
+		return "/opnames"
 	case "judge":
 		if n.Night != "" {
 			return "/opnames/sessie/" + url.PathEscape(n.Night) + "?beoordelen=1"

@@ -81,6 +81,8 @@ function privacyChecks(p:Policy) {
 }
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; notes?: VersionNotes; version_check?: VersionCheck; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
+  /** Pupil takes through lesbrieven (S98): a count and bytes only. */
+  pupil_takes?: { n: number; bytes: number };
   bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; folder?: string; error?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
 const PAUSES: [string, string, string][] = uiTable(() => ([
@@ -310,12 +312,16 @@ ${versionCheckCSS}
   #admPauses .admmessage{grid-template-columns:minmax(0,1fr)}
   #admPauses .admmessage button{justify-self:start}
 }
-@container admin (max-width:660px){
-  .admwrap{padding:12px;gap:12px}
-  .admwrap h2{font-size:19px}
+/* The navigation model switches with the phone (widths.ts, S97 §5): the tabs give way to the select at 700 px,
+   like Ik, Band and Instellingen. What fits inside the panel follows the panel's own width (the container). */
+@media (max-width:700px){
   .admtabs{display:none}
   .admSelect{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;font-size:14px}
   .admSelect select{width:100%;font-size:16px}
+}
+@container admin (max-width:660px){
+  .admwrap{padding:12px;gap:12px}
+  .admwrap h2{font-size:19px}
   .admtabs button{font-size:13px;padding-inline:3px}
   .admwrap>section,.admpanel>section,.admcard{padding:12px}
   .admwrap button.sm,.admwrap :is(select,input:not([type=checkbox],[type=radio])){min-height:42px}
@@ -415,9 +421,16 @@ export async function showBeheer() {
   if (ticket!==sequence) return;
   if (r.status === 404 || !app.me?.admin) { missing(); return }
   if (!r.ok) {
-    root.innerHTML = `<section><h2>${icon('lock')} ${uiText('firstday.admin')}</h2><p>${r.status===403?`${uiText('uiBeheer.bevestigEerstDatJijHet')} <a href="/ik/account">${uiText('uiBeheer.ikInstellingenAccount')}</a>.`:uiText('uiBeheer.beheerLadenLukteNietControleer')}</p>
+    // A stale sign-in (403 reauth) whose dialog was closed: confirm again right here, never via another page (W27, A1 F22).
+    const stale = r.status === 403 && !!(r.j as any)?.reauth;
+    root.innerHTML = stale
+      ? `<section id="admReauth"><h2>${icon('lock')} ${uiText('adm.reauthTitle')}</h2><p>${uiText('adm.reauthLine')}</p>
+        <div class="admrow"><button class="pri" id="admReauthGo">${icon('key')} ${uiText('adm.reauthGo')}</button></div>
+        <p class="small">${uiText('adm.reauthNone')} <a href="/ik/account">${uiText('adm.reauthWhere')}</a>.</p></section>`
+      : `<section><h2>${icon('lock')} ${uiText('firstday.admin')}</h2><p>${r.status===403?`${uiText('uiBeheer.bevestigEerstDatJijHet')} <a href="/ik/account">${uiText('uiBeheer.ikInstellingenAccount')}</a>.`:uiText('uiBeheer.beheerLadenLukteNietControleer')}</p>
       <div class="admrow"><button class="pri" id="admRetry">${uiText('learn.retry')}</button></div></section>`;
-    $('admRetry').onclick = () => showBeheer();
+    if (stale) $('admReauthGo').onclick = async () => { if (await reauth()) await showBeheer() };
+    else $('admRetry').onclick = () => showBeheer();
     return;
   }
   ov = r.j;
@@ -1795,6 +1808,7 @@ async function drawHealth(body: HTMLElement) {
         ${meter('recordings', uiText('rail.opnames'), h.recordings, 'Originelen, afgeleide bestanden en takes.')}
         ${meter('media', uiText('uiOpnames.fotoSEnVideoS'), h.media, 'Originelen en afgeleide bestanden.')}
         </div>
+        ${h.pupil_takes ? `<p class="small" id="admPupilTakes">${icon('mic')} <b>${uiText('lbinbox.adminCount')}</b> · ${h.pupil_takes.n} · ${size(h.pupil_takes.bytes)} <span class="admmeterhint">${uiText('lbinbox.adminHint')}</span></p>` : ''}
         <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> vrij</span></p></div>
       <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}${versionCheckHtml(h.version_check,day)}<div id="admUpdates" hidden></div></div>
     </div>

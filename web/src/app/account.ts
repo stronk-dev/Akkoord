@@ -58,7 +58,7 @@ export function accountRowsHtml(): string {
 /** The rows of the Apparaten group. */
 export function devicesRowsHtml(): string {
   if (!app.me) return '';
-  return row({ id: 'devices', label: t('account.devicesH'), labelId: 'myDevices', valueId: 'devVal', more: t('set.view'), words: 'apparaten devices sessies afmelden uitloggen push meldingen',
+  return row({ id: 'devices', label: t('account.devicesH'), labelId: 'myDevices', valueId: 'devVal', more: t('set.view'), words: 'apparaten devices ingelogd apparaat sessies afmelden uitloggen push meldingen',
       editor: `<p class="small">${t('account.devicesNote')} ${uiText('uiIk.meldingenBijGeslotenBrowserGaan')}</p><div id="devices"></div>` })
     + row({ id: pairRow.id, labelId: pairRow.id, label: pairRow.label(), hint: t('account.signInElsewhereTip'), words: uiText('uiIk.anderApparaatInloggenKoppelenGoedkeuren'),
       action: `<button class="sm" data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${pairRow.action('dev')}</button>
