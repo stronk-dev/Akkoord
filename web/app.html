@@ -571,6 +571,7 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 .vernote>.ic{flex:none;width:16px;height:16px;color:var(--mut)}.vernote .vt{flex:1 1 240px;min-width:0}
 .vertag{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border-radius:999px;border:1px solid var(--line);font-size:11.5px;line-height:18px;color:var(--mut);font-weight:500;white-space:nowrap;vertical-align:1px}
 .vertag .ic{width:11px;height:11px}
+.vertag.gone{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line));background:none;font:inherit;font-size:11.5px;font-weight:500;cursor:pointer}span.vertag.gone:not([data-a]){cursor:default}.litems .lsub.lgone{white-space:normal;overflow:visible}
 .vercount{color:var(--mut);font-weight:500;font-size:12px;margin-left:6px;white-space:nowrap}
 .dupehint{display:grid;gap:6px;margin:4px 0 8px;padding:9px 10px;border:1px solid color-mix(in srgb,var(--acc) 40%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--acc) 7%,var(--bg));font-size:13px}
 .dupehint .dh{display:flex;gap:7px;align-items:flex-start}.dupehint .dh .ic{flex:none;width:16px;height:16px;margin-top:1px;color:var(--accent-text)}
@@ -1451,7 +1452,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageSrc [data-pitch],#stageAudio [data-pitch]{max-width:124px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:44px;min-width:44px}
 #stageSrc:has(+ #stageAudio:not([hidden])) [data-pitch]{display:none}
 /* Fixed page-turn rail. The active source sits above it, outside the five slots. */
-#stageNav{position:fixed;inset:auto var(--safe-r) calc(var(--safe-end) + 4px) var(--safe-l);z-index:51;--paper:#fff;--pad:#f6f3ef;--type:#141210;--border:#e4dfd8;--chosen:#141210;--contrast:#fff}
+#stageNav{position:fixed;inset:auto var(--safe-r) calc(var(--safe-end) + 4px) var(--safe-l);z-index:51;container:stagenav/inline-size;--paper:#fff;--pad:#f6f3ef;--type:#141210;--border:#e4dfd8;--chosen:#141210;--contrast:#fff}
 #stageNav,#stageTools{font:600 12px/1.2 Inter,system-ui,sans-serif;color:var(--type);background:var(--paper)}
 #stageNav button{display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;min-width:32px;min-height:40px;padding:2px 6px;font:inherit;color:var(--type);background:var(--pad);border:1px solid var(--border);border-radius:10px}
 #stageNav button .ic{width:18px;height:18px}
@@ -1489,7 +1490,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageNextTitle:not(:empty):before{content:' · '}
 #stageTools #samenGroup{margin:0;max-width:78px}
 #stageTools #samenGroup button{white-space:normal;min-width:0}
-@media(min-width:1221px){
+@media(min-width:1280px){
  #stageSheetTools{order:1}
  #stageSongTools{order:2}
  #stageLights{order:3}
@@ -1539,8 +1540,9 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageNav #stageDesk #stageKeyName{max-width:none}
 #stageNav #stageDesk #stageShare .lbl-long{display:inline}
 #stageNav #stageDesk #stageShare .lbl-short{display:none}
-@media(min-width:1221px) and (max-width:1439px){
- #stageNav{font-size:11px}
+/* The desk strip on a narrower desk steps its labels down (a container query on the bar). */
+@media(min-width:1280px){@container stagenav (max-width:1439px){
+ #stageNav>*{font-size:11px}
  #stageNav #stageStrip button{padding-inline:3px}
  #stageNav #stageStrip :is(.grp,section),#stageStrip{gap:2px}
  #stageNav #stagePosition{max-width:58px}
@@ -1557,8 +1559,8 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stageStrip .grp{gap:0}
  #stageNav #stageStrip,#stageNav #stageStrip section{gap:1px}
  #stageNav #stageStrip{padding-inline:2px}
-}
-@media(max-width:1220px){
+}}
+@media(max-width:1279px){
  #stageStrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:3px;padding-inline:3px}
  #stageStrip:has(#stageSkip[hidden]) #stagePosition{grid-column:span 2}
  #stageStrip:not(:has(#stageSkip[hidden])) #stagePosition{display:none}
@@ -1818,10 +1820,16 @@ dialog.pdfsplit:not([open]){display:none}
 @media (max-width:1099px){
   #vSongs[data-edit="1"][data-prev="1"] .sbody{grid-template-columns:minmax(0,1fr)}
   #vSongs[data-edit="1"] .prev,#vSongs[data-edit="1"] .split{display:none}
-  #pList{display:none}}
-@media (max-width:900px){#vSets.active{grid-template-columns:minmax(0,1fr)}#vSets.has-set .slist{display:none}#vSets:not(.has-set) .setl{display:none}#lBack{display:inline-block}
+  #pList{display:none}
+  #vSets.active{grid-template-columns:minmax(0,1fr)}#vSets.has-set .slist{display:none}#vSets:not(.has-set) .setl{display:none}#lBack{display:inline-block}
   #vSongs.active{grid-template-columns:minmax(0,1fr)}
   #vSongs.has-song .slist{display:none}#vSongs:not(.has-song) .song{display:none}#sBack{display:inline-block}}
+/* One pane under the desk navigation (S97 V3): the song carries its own head (back, title,
+   status, ⋯, objectpage.ts) and not the desk title row as well; the top bar stays. */
+@media (min-width:701px) and (max-width:1099px){
+  #vSongs .song>.objhead{margin:0;padding-inline:6px}
+  #vSongs #songTitleRow :is(#sBack,.strow,#sSub,#sState,#sInfo,.sp){display:none}
+  #vSongs:not([data-edit="1"]) #songTitleRow:not(:has(.warn)){display:none}}
 @media (max-width:700px){body,body.insp-open{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   nav.rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:4px}
   nav.rail a{flex:1;padding:6px 2px}
@@ -1888,7 +1896,7 @@ dialog.pdfsplit:not([open]){display:none}
   .sbody{flex:1 0 250px}
   .edtools{padding:3px}
 }
-@media(max-width:900px){#vSongs .vgrip.at-lw{display:none}}
+@media(max-width:1099px){#vSongs .vgrip.at-lw{display:none}}
 @media(max-width:1279px){#insp>.vgrip{display:none}}
 .vgrip:focus-visible::after{background:var(--sup);width:3px}
 #railMore{display:none}
@@ -2749,7 +2757,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="akRed" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><filter id="akAmber" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  .18 .35 .07 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
 <header class="top"><div id="logo" title="Akkoord!" role="link" tabindex="0" aria-label="Akkoord: naar Vandaag" data-i18n-label="shell.logoLabel"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen" data-i18n-label="object.together"><button id="samenResume" hidden data-i18n="object.resume">Weer volgen</button><button id="samen" class="caret" aria-haspopup="menu" hidden data-lines="2" data-i18n="object.together">Samen</button></div><button type="button" id="here" class="caret" hidden aria-haspopup="menu" aria-label="Nu in Akkoord" data-i18n-label="sheetUI.peopleHere"></button><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
-<div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name" data-i18n-label="invite.namePlaceholder" data-i18n-ph="invite.namePlaceholder"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT" data-i18n="invite.age16">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" data-i18n="invite.age16Terms" href="/afspraken" target="_blank" rel="noopener">Huisregels van de server</a></label><span class="row" id="inbA"></span></div></div>
+<div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name" data-i18n-label="invite.namePlaceholder" data-i18n-ph="invite.namePlaceholder"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT" data-i18n="invite.age16">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" data-i18n="invite.age16Terms" href="/afspraken" target="_blank" rel="noopener">Beloftes</a></label><span class="row" id="inbA"></span></div></div>
 
 <nav class="rail" data-tour="nav" aria-label="Hoofdmenu" data-i18n-label="rail.main">
   <a href="/vandaag" data-nav="vandaag" data-i18n="rail.vandaag"><span data-ic="star"></span>Vandaag</a>
@@ -2967,7 +2975,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   <div class="view" id="vOver"><div class="pagewrap">
     <nav class="tabs" id="ovTabs" aria-label="Over Akkoord" data-i18n-label="landing.footAbout">
       <a href="/over" data-tab="over" data-i18n="landing.footAbout"><span data-ic="info"></span> Over Akkoord</a>
-      <a href="/afspraken" data-tab="afspraken"><span data-ic="check"></span> <span data-i18n="invite.age16Terms">Huisregels van de server</span></a>
+      <a href="/afspraken" data-tab="afspraken"><span data-ic="check"></span> <span data-i18n="invite.age16Terms">Beloftes</span></a>
       <a href="/nieuw" data-tab="nieuw" data-i18n="menu.news"><span data-ic="star"></span> Wat is nieuw</a>
     </nav>
     <div id="ovBody" class="ovbody"></div>
@@ -2987,7 +2995,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
     <section id="ikAgenda" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>
     <section id="ikWbw" class="ikpane" hidden></section>
-    <footer class="ikfoot small" id="ikFoot"><a href="/hulp" id="ikTour" data-i18n="tour.helpLink">Hulp en rondleiding</a><a href="/over" data-i18n="landing.footAbout">Over Akkoord</a><a href="/afspraken" data-i18n="invite.age16Terms">Huisregels van de server</a><a href="/nieuw" data-i18n="menu.news">Wat is nieuw</a></footer>
+    <footer class="ikfoot small" id="ikFoot"><a href="/hulp" id="ikTour" data-i18n="tour.helpLink">Hulp en rondleiding</a><a href="/over" data-i18n="landing.footAbout">Over Akkoord</a><a href="/afspraken" data-i18n="invite.age16Terms">Beloftes</a><a href="/nieuw" data-i18n="menu.news">Wat is nieuw</a></footer>
   </div></div>
 </main>
 

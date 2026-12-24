@@ -1,4 +1,4 @@
-import { DESK, NARROW, PHONE } from './widths.ts';
+import { DESK, NARROW, PHONE, isWide } from './widths.ts';
 import { editShapesHint } from './settingsui.ts';
 import { bandReadonly, bandWritable } from './bandgate.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
@@ -51,7 +51,7 @@ import { nextDated } from './setcurve.ts';
 import { today, onPlayed, playedRhythm, playedInto, staleChip, staleList, playedSummary, STALE_FILTER } from './played.ts';
 import { originLine, copyTargets, otherBandSub } from './bands.ts';
 import { EVENT_KIND } from './convcards.ts';
-import { sheetTempo, songGroups, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
+import { sheetTempo, songGroups, studyFirst, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { choose } from './choose.ts';
 import { patternText, tempoText } from '../song/tempo.ts';
@@ -1384,7 +1384,8 @@ function songHead() {
   const chip = h.querySelector<HTMLElement>('.objchip')!;
   chip.classList.add('stat');
   if (info) chip.dataset.v = info.status; else delete chip.dataset.v;
-  if (phoneWidth()) chip.before(version); else $('sTitle').after(version);
+  // Up to 1099 the head stands in for the desk title row (S97 V3), so the version chip moves with it.
+  if (matchMedia(NARROW).matches) chip.before(version); else $('sTitle').after(version);
   const more = h.querySelector<HTMLElement>('.objmore')!;
   const n = document.querySelector('#sTalk:not([hidden]) .tkn')?.textContent;
   if (n) more.dataset.count = n; else delete more.dataset.count;
@@ -2726,7 +2727,7 @@ function drawPanes() {
     $('pages').removeAttribute('role');$('pages').removeAttribute('aria-labelledby');
   }
   const showPrev = !!previewCaret || !!followedPane || (view.prev && !(narrow() && showEdit));
-  const showList = innerWidth<=900 || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
+  const showList = !isWide() || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
   v.toggleAttribute('data-library-only',followedPane==='only');
   if (!showPrev) $('pLay').setAttribute('aria-expanded', 'false');
   view.sheet = layTab === 'paper' && $('pLay').getAttribute('aria-expanded') === 'true' ? 'paper' : 'screen';
@@ -3451,14 +3452,20 @@ function pageActions(): CtxItem[] {
         : { run: () => { if (cur === c) void run[a.id]() } }) };
   };
   const items: CtxItem[] = [];
-  for (const g of songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has, readonly: !!id && bandReadonly() })) {
+  const groups = songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has, readonly: !!id && bandReadonly() });
+  // On a phone the study row is hidden (integ-92): its verbs head the sheet (studyFirst).
+  const shown = phone && id ? studyFirst(groups) : groups;
+  let afterStudy = 0;
+  for (const g of shown) {
     if (items.length) items.push('-');
-    if (g.id !== 'manage') items.push({ label: g.label });
+    if (g.id !== 'manage' && g.id !== 'study') items.push({ label: g.label });
     items.push(...g.acts.map(item));
     if (g.more.length) items.push({ label: uiText('firstday.more'), icon: 'dots', sub: g.more.map(item) });
+    if (g.id === 'study') afterStudy = items.length;
   }
   const share = phone && id && !bandReadonly() ? shareItem?.() : undefined; // read-only band: no Samen, and no empty Samen heading (S47)
-  if (share) items.unshift({ label: tr('object.together') }, share, '-');
+  // Deel dit nummer heads the sheet, after the study verbs when they lead it.
+  if (share) items.splice(afterStudy, 0, ...(afterStudy ? ['-' as const] : []), { label: tr('object.together') }, share, ...(afterStudy ? [] : ['-' as const]));
   return items;
 }
 
@@ -3719,7 +3726,8 @@ let prevPage = 0; // screen shown in the podium preview
 // ---------- sets: a queue of songs (and breaks) on stage and in print ----------
 /** A set entry: the gig's transpose/capo (band, "voor dit optreden"), and my own view of the song (mine) on stage. */
 /** join: the song runs on from the entry before it, one medley slot (E88); medley: the medley's name, on its first song. */
-export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView; join?: boolean; medley?: string } | { kind: 'break'; note: string };
+/** gone: the name of a pinned version that was deleted (W69); the entry plays the Bandversie and says so. */
+export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; gone?: string; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView; join?: boolean; medley?: string } | { kind: 'break'; note: string };
 /** Where entry i sits among the set's slots on stage (E88): a medley is one slot; breaks count as before.
  *  skipped: entries skipped for tonight (E90); a slot whose every song is skipped is not counted. */
 export function entrySlot(entries: SetEntry[], i: number, skipped?: (k: number) => boolean) {
@@ -3764,7 +3772,9 @@ function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal =
   useTuning(parseTuning(base.meta.tuning));
   setSongParts(e.id ? setParts.get(e.id) ?? null : null);
   const m = personal ? e.mine : undefined;
-  return gigView(viewOf(e.body, base, e.chords, (personal ? entrySteps(e) : e.transpose) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
+  const v = gigView(viewOf(e.body, base, e.chords, (personal ? entrySteps(e) : e.transpose) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
+  // A deleted pin (W69) is said in the sheet's head line, never played silently as the Bandversie.
+  return e.gone ? { ...v, note: [tr('verGone.tag', { name: e.gone }), v.note].filter(Boolean).join(' · ') } : v;
 }
 const curEntry = () => (queue ? queue[qi] : soloEntry);
 // The explicit song arrows skip breaks. Page turns and the pedal still
@@ -4246,13 +4256,13 @@ const SWAP_CSS = `
 #stageSwap .swlist button b{font:700 14px/1.2 Inter,system-ui,sans-serif}
 #stageSwap .swlist button small{font:500 12px/1.2 Inter,system-ui,sans-serif;opacity:.85}
 #stageSwap .swfind input{width:100%;min-height:44px;box-sizing:border-box;padding:0 10px;font:500 15px Inter,system-ui,sans-serif;color:var(--type);background:var(--pad);border:1px solid var(--border);border-radius:10px}
-@media(min-width:1221px){
+@media(min-width:1280px){
  #stageSwap{position:relative}
  #stageSwap.open .swbody{display:flex;position:fixed;right:12px;bottom:calc(var(--safe-end,0px) + 60px);width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;padding:12px 14px 14px;background:var(--paper);color:var(--type);border:1px solid var(--border);border-radius:16px;box-shadow:0 10px 36px #0004;font-size:14px;z-index:30}
  #stageSwap.open .swbtn{background:var(--chosen);color:var(--contrast)}
  #stageSwap .swbtn{flex-direction:column;gap:1px;padding-inline:6px}
 }
-@media(max-width:1220px){
+@media(max-width:1279px){
  #stageTools #stageToolsHead{order:-2}
  #stageTools #stageSwap{order:-1}
  #stageSwap .swbtn{display:none}
@@ -4478,7 +4488,7 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
   let html = '', k = 0;
   if (settings.setIndex) {
     let n = 0;
-    const facts1 = (e: Extract<SetEntry, { kind: 'song' }>) => `${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}`;
+    const facts1 = (e: Extract<SetEntry, { kind: 'song' }>) => `${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}${e.gone ? ` <i class="vgone">${esc(tr('verGone.tag', { name: e.gone }))}</i>` : ''}`;
     // A medley is one numbered slot with its songs under it, each with its own facts (E88).
     const rows = entries.map((e, i) => {
       if (e.kind === 'break') return `<li class="brk">${tr('context.pause')}${e.note ? ' · ' + esc(e.note) : ''}</li>`;
@@ -5533,12 +5543,13 @@ function bind() {
   onPlayerState(paintLastTake);
   // A desktop preview beside the library is not a request to open the
   // song on a phone. Keep deliberate navigation and ongoing work intact.
-  matchMedia('(max-width:900px)').addEventListener('change', e => {
+  matchMedia(NARROW).addEventListener('change', e => {
     if (!$('vSongs').classList.contains('active') || !/\/liedjes\/?$/.test(location.pathname)) return;
     if (cur?.kind !== 'band' || dirty || trying || followedPane || view.edit || !$('stage').hidden || $('pLay').getAttribute('aria-expanded') === 'true') return;
     showSong(!e.matches);
   });
   matchMedia(PHONE).addEventListener('change', songHead);
+  matchMedia(NARROW).addEventListener('change', songHead);
   $('sFacts').onclick = factClick;
   $('sMineParts').addEventListener('chip', drawFacts);
   on('route', stopMetro);
@@ -6144,12 +6155,12 @@ async function flushGrips() {
 }
 
 function openFirst(forLayout = false) {
-  if (forLayout || innerWidth > 900) {
+  if (forLayout || isWide()) {
     if (app.me && band.length) return openBand([...band].sort((a, b) => b.updated_at - a.updated_at)[0].id, false);
     if (local.length) return openLocal(local[0].lid, !forLayout);
   }
   if (cur || creating) return; // typed before loading finished: keep it
-  setText(NEW_SONG); showSong(innerWidth > 900);
+  setText(NEW_SONG); showSong(isWide());
   status(uiText('uiLiedjes.beginMetTypenOmEen'));
 }
 
@@ -6222,7 +6233,7 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   else if (!cur && !following) await openFirst(q0.searchParams.get('opmaak') === 'scherm');
   // On desktop the existing sheet stays visible next to the library.
   // Keep the selection in sync with what a leader is actually reading.
-  else showSong(!!cur && !following && innerWidth>900);
+  else showSong(!!cur && !following && isWide());
   if(following){
     if(!following())return;
     // The first cue can include a panel. Bind its song before opening it.

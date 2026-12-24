@@ -74,7 +74,7 @@ try {
         check(await B.until(HEAD_LINES + `return !stage.hidden&&l.length===2&&l.every(e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1)&&/${l === 'de' ? 'Sie: ' : 'Jij: Bas'}/.test(l[1].textContent)`, 8000),
           `${l} stage ${w}: title and part whole (S51)`, await B.ev(HEAD_SIZES));
         await both(`s51-${l}-stage-${w}`);
-        if (w > 1220) {
+        if (w > 1279) {
           await B.click('#stageMore');
           await B.until(`return !!document.getElementById('stageDesk')?.matches(':popover-open')`);
           await both(`s51-${l}-meer-${w}`);

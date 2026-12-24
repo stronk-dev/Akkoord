@@ -767,7 +767,7 @@ Decisions of the band leader:
   shared, never the event; an account-level fact, shown only to bands you are in.
   **Replaced on 20 Dec 2026** (band leader): by default another band sees only **bezet**
   (and optie), not where. Per band the musician may let their other bands see the band's
-  name, with the link (Ik → Instellingen → Privacy → *Bezet bij je andere bands*, off by
+  name, with the link (Ik → Instellingen → Contact en blokkeren → *Bezet bij je andere bands*, off by
   default): a musician in two competing bands must be able to keep it quiet.
 
 Built (migration `0026_event_states`; DESIGN §7.0.1, UX Agenda):

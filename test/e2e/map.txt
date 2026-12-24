@@ -321,7 +321,7 @@ internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage tracks judge
 internal/server/admin.go        jobs workerjobs admin about trust profile pleinen datarights notify plans
 internal/store/admin.go         admin trust profile lineup datarights notify partijen plans
-web/src/app/about.ts            about admin
+web/src/app/about.ts            about admin ikwoorden
 internal/server/about.go        about
 internal/store/about.go         about
 internal/version/**             about identity
@@ -2916,3 +2916,21 @@ web/src/app/stageswap.ts        achterdehand
 web/src/app/afspraak.ts         achterdehand
 web/src/app/sethints.ts         achterdehand
 internal/server/setlists.go     achterdehand
+test/e2e/ikwoorden.mjs          SELF
+# S96 B5 (W67): one answer covers every date of its dagdeel, Geldt voor beide.
+web/src/app/plannerpure.ts               dagdeel
+web/src/app/planner.ts                   dagdeel
+web/src/app/today.ts                     dagdeel
+web/src/app/regelpure.ts                 dagdeel
+internal/server/start.go                 dagdeel
+internal/server/startregel.go            dagdeel
+internal/store/accounts.go               dagdeel
+# J12 (W71, W72): one date's agreement in the rehearsal, set, Oefenen and line-up.
+test/e2e/dagbezetting.mjs        SELF
+internal/store/songroles.go      dagbezetting
+internal/store/eventlineup.go    dagbezetting
+internal/store/practice.go       dagbezetting
+web/src/app/lineupedit.ts        dagbezetting
+web/src/app/practice.ts          dagbezetting
+web/src/app/tiers.ts             dagbezetting
+web/src/app/planner.ts           dagbezetting

@@ -29,6 +29,7 @@ import { diffSong } from '../song/diff.ts';
 import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
 import { beginTile, bindBegin, answerKom, readOnly, type BeginList } from './beginhier.ts';
+import { coversLine } from './coverline.ts';
 import { regelAction, regelRows, regelStanding, type Regel } from './regelpure.ts';
 import { sendReminder } from './reminders.ts';
 
@@ -47,6 +48,8 @@ export interface Todo {
 }
 interface Gig { slug: string; band: string; id: number; day: string; start?: string; place?: string; songs?: number }
 export interface Start {
+  /** Providers that missed the server's deadline (start.go): their tiles are missing this time. */
+  late?: string[];
   shape: Shape;
   context: string;
   summary: { text: string; kind: Kind };
@@ -154,10 +157,12 @@ export function waitingLine(w: Waiting, next: Commitment[]): string {
 export function regelLine(r: Regel, w55 = false): string {
   const wd = cap(new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(new Date(r.day + 'T12:00')).replace(/\.$/, ''));
   const days = Math.round((+new Date(r.day + 'T12:00') - +new Date(isoLocal(new Date()) + 'T12:00')) / 864e5);
-  const day = [days === 0 ? cap(tr('firstday.today')) : days === 1 ? cap(tr('firstday.tomorrow')) : wd, r.start].filter(Boolean).join(' ');
-  const open = r.state === 'voorstel' || r.state === 'optie';
+  // An evening with two or more dates (S96 B5) is one line: the times go with the dates it names.
+  const evening = [r, ...(r.also ?? [])], folded = evening.length > 1;
+  const day = [days === 0 ? cap(tr('firstday.today')) : days === 1 ? cap(tr('firstday.tomorrow')) : wd, folded ? evening.map(x => x.start).filter(Boolean).join(' + ') : r.start].filter(Boolean).join(' ');
+  const open = !folded && (r.state === 'voorstel' || r.state === 'optie');
   const when = open ? `${tr(r.state === 'optie' ? 'firstday.optionWord' : 'firstday.proposal')} ${day.charAt(0).toLowerCase() + day.slice(1)}` : day;
-  const kind = cap(commitmentLabel({ kind: r.kind } as Commitment));
+  const kind = cap(evening.map(x => commitmentLabel({ kind: x.kind } as Commitment)).join(' + '));
   const st = regelStanding(r);
   const names = (r.names ?? []).slice(0, 3).join(', ') + ((r.names?.length ?? 0) > 3 ? ' ' + tr('agenda.asksMore', { n: r.names!.length - 3 }) : '');
   // The date leads (the regelaar scans the week by day); on a phone the kind and names give way first.
@@ -173,6 +178,8 @@ export function regelLine(r: Regel, w55 = false): string {
   return `<div class="tkomrow tregel" data-regel="${r.event}"><a class="tline${w55 ? ' twait' : ''}" ${hook} href="/b/${esc(r.slug)}${afspraakPath(r.event)}?kom=1" data-band-link data-day="${esc(r.day)}" data-slug="${esc(r.slug)}">
     <b>${esc(head)}</b> <span>${esc(rest.filter(Boolean).join(' · '))}</span>${btn ? '' : icon('right')}</a>${btn ? `<span class="tkans">${btn}</span>` : ''}</div>`;
 }
+/** S96 B5: the line under Kom je?'s Kan / Kan niet that names the dates of the dagdeel it covers. */
+export const komCovers = (ask: Commitment): string => coversLine(ask.covers, 'tkcov');
 export function straksPointers(next: Commitment[], night?: Night, money?: Money, waiting?: Waiting, regel?: Regel[]): string {
   const lines: string[] = [];
   // Your own Kom je? comes first: answering is the primary act; the regelaar's lines for others follow (integ-90).
@@ -186,7 +193,7 @@ export function straksPointers(next: Commitment[], night?: Night, money?: Money,
   // two buttons on one row, so a live stream below still shows on the first screen.
   const same = !!ask && next[0]?.id === ask.id && next[0]?.slug === ask.slug;
   if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}${ans && same ? ' same' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog" aria-label="${esc(tr('agenda.answerLink') + ' ' + label)}">
-    <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}</div>`);
+    <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}${komCovers(ask)}</div>`);
   const rg = regelRows(regel, waiting);
   lines.push(...rg.shown.map(r => regelLine(r, r === rg.waitingIn)));
   if (rg.more) lines.push(`<a class="tline" id="tRegelMore" href="/agenda">${esc(tn('firstday.regelMore', rg.more))} ${icon('right')}</a>`);
@@ -674,6 +681,8 @@ function showAgreement(root: HTMLElement, body: string) {
   root.querySelector('.tkop')!.after(box);
 }
 
+/** Reloads after a start page with late providers (a busy server): at most two in a row. */
+let lateTries = 0;
 export async function showToday() {
   style();
   const turn = ++render, root = $('vToday'), who = app.me?.id;
@@ -707,6 +716,10 @@ export async function showToday() {
   if (focus) document.getElementById(focus)?.focus();
   bind(root, r.j, active);
   flips(root, active);
+  // A provider past the server's deadline left its tiles out (Te doen, Straks…): ask again
+  // shortly instead of showing a Vandaag with nothing to do until the next visit.
+  if (r.j.late?.length && lateTries < 2) { lateTries++; setTimeout(() => { if (active()) void showToday() }, 1200) }
+  else if (!r.j.late?.length) lateTries = 0;
   const wrap = root.querySelector<HTMLElement>('#jdWrapUp'), gem = root.querySelector<HTMLElement>('#jdCatchup');
   await Promise.all([wrap ? wrapUp(wrap) : null, gem ? catchup(gem, active, r.j.band_state) : null]);
 }

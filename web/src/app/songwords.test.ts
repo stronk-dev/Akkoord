@@ -31,14 +31,13 @@ function sources(dir: URL, out: string[] = []): string[] {
 // Search words are never shown and may keep the old term, so a search for it still lands.
 const searchWords = new Set(sources(new URL('../', import.meta.url)).flatMap(f => [...readFileSync(f, 'utf8').matchAll(/keywords\(\s*'([\w.]+)'/g)].map(m => m[1])));
 
-// Left for the vocabulary items that own these screens: Beheer, machines and
-// the public pages (E74, W47; W64 is moving Beheer's Dutch). Each exact key
-// still uses the old word, so the list shrinks when one is fixed.
-const KNOWN_PREFIX = ['uiBeheer.', 'machReady.', 'landing.', 'journeyAdmin.', 'basis.', 'replace.', 'hostkit.'];
-const KNOWN = new Set([
-  'uiOpnames.sporenWachtrijEnApparaten', 'uiOpnames.geenVerbindingMetDeMachine', 'uiOpnames.sporenMakenOp', // Beheer → Machines (stemload.ts)
-  'uiLiedjes.dezeSelectieGeldtVoorBands', 'uiLiedjes.bestaandeSporenBlijvenBewaardDeze', 'uiLiedjes.instellingVoorSporenBewaard', // Beheer (partpolicy.ts)
-]);
+// Beheer, machines and the public pages followed in W47: no key keeps the old
+// word any more. A key that must keep it goes here with its reason, and the
+// test below fails once it no longer carries it.
+const KNOWN_PREFIX: string[] = [];
+const KNOWN = new Set<string>();
+// Paths in the repository (tools/stems, deploy/stems) are names, not words.
+const words = (v: string) => v.replace(/[\w.-]+\/stems\b[\w./-]*/g, '');
 const known = (k: string) => KNOWN.has(k) || KNOWN_PREFIX.some(p => k.startsWith(p));
 // The learning route keeps its name (C15).
 const ROUTE = new Set(['firstday.step']);
@@ -57,13 +56,13 @@ test('the separated audio of a take is Partijen in every language, never Sporen 
   for (const l of ['nl', 'en'] as const) {
     for (const [k, v] of Object.entries(cats[l])) {
       if (known(k) || ROUTE.has(k) || searchWords.has(k)) continue;
-      if (OLD[l].test(v)) bad.push(`${l} ${k}: ${v}`);
+      if (OLD[l].test(words(v))) bad.push(`${l} ${k}: ${v}`);
     }
   }
   // Where the Dutch says partij, the translations say part, Stimme, partie (not track, Spur, piste).
   for (const [k, v] of Object.entries(nl)) {
     if (!/\bpartij(en)?\b/i.test(v) || searchWords.has(k)) continue;
-    if (/\b(stems?|tracks?)\b/i.test(cats.en[k] ?? '')) bad.push(`en ${k}: ${cats.en[k]}`);
+    if (/\b(stems?|tracks?)\b/i.test(words(cats.en[k] ?? ''))) bad.push(`en ${k}: ${cats.en[k]}`);
     if (/\bSpur(en)?\b/.test(cats.de[k] ?? '')) bad.push(`de ${k}: ${cats.de[k]}`);
     if (/\bpistes?\b/i.test(cats.fr[k] ?? '')) bad.push(`fr ${k}: ${cats.fr[k]}`);
   }

@@ -151,7 +151,7 @@ try {
   check(anon && anon.anon && !anon.link && /Bezet \(optie\)/.test(anon.t) && !anon.t.includes('De Wolven'), 'De Kraaien: only "Bezet (optie)", no band name or link', anon);
   const kanon = await Kp.ev(`return JSON.stringify(await (await fetch('/api/planner?from=2027-03-01&to=2027-03-31')).json())`);
   check(!kanon.includes('De Wolven') && !kanon.includes(`"band":${wolvenId}`), 'privacy: De Kraaien\'s planner data does not say where', kanon.slice(0, 400));
-  // Sanne lets her other bands see De Wolven by name: Ik → Instellingen → Privacy, per band.
+  // Sanne lets her other bands see De Wolven by name: Ik → Instellingen → Contact en blokkeren, per band.
   await front(S);
   await S.go('/ik/privacy#pvBusy');
   const boxes = await S.until(`const l=[...document.querySelectorAll('#pvBusy label')];return l.length>=2&&l.map(x=>x.textContent.trim()+'='+x.querySelector('input').checked).join('|')`);

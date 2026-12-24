@@ -79,6 +79,17 @@ type Practice struct {
 	// whose parts, shared or not) with its songs; their ticks are the
 	// learn items in Work. nil: no list.
 	Learn *LearnList `json:"learn,omitempty"`
+	// Next: the next confirmed date with a set (a rehearsal or a gig), so
+	// Oefenen links to that date's parts without a detour via the agenda (J12).
+	Next *PracticeDate `json:"next,omitempty"`
+}
+
+// PracticeDate names one event and its set for Oefenen's date view.
+type PracticeDate struct {
+	Event   int64  `json:"event"`
+	Setlist int64  `json:"setlist"`
+	Day     string `json:"day"`
+	Kind    string `json:"kind"`
 }
 
 // PracticeSong reports whether a song belongs to the band and is not deleted.
@@ -261,6 +272,17 @@ func (s *Store) Practice(ctx context.Context, m Member, today string, since int6
 	p.Gigs, err = s.UpcomingGigs(ctx, m.Workspace.ID, today, 3)
 	if len(p.Gigs) > 0 {
 		p.Gig = &p.Gigs[0]
+	}
+	if err == nil && Full(m.Tier) {
+		var n PracticeDate
+		e := s.DB.QueryRowContext(ctx, `SELECT e.id, e.setlist_id, e.day, e.kind FROM events e JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
+			WHERE e.workspace_id = ? AND e.state = 'bevestigd' AND e.day >= ?
+			ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 1`, m.Workspace.ID, today).Scan(&n.Event, &n.Setlist, &n.Day, &n.Kind)
+		if e == nil {
+			p.Next = &n
+		} else if !errors.Is(e, sql.ErrNoRows) {
+			err = e
+		}
 	}
 	return p, err
 }

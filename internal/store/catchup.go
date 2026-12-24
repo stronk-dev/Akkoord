@@ -269,11 +269,10 @@ func (r *catchupRoles) part(ctx context.Context, tx *sql.Tx, m Member, it *BandC
 // time. Neither replies nor the message body belong in the band overview.
 func (c *Catchup) topics(ctx context.Context, tx *sql.Tx, m Member, seen int64, roles *catchupRoles) error {
 	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.scope,c.title,c.created_at,c.catchup_seq,s.id,s.title,
- coalesce(c.version_id,0),coalesce(c.setlist_id,0),coalesce(c.event_id,0)
+ coalesce((SELECT v.id FROM songs v WHERE v.id=c.version_id AND v.version_of=s.id AND v.deleted_at IS NULL),0),coalesce(c.setlist_id,0),coalesce(c.event_id,0)
  FROM conversations c JOIN songs s ON s.id=c.song_id AND s.workspace_id=c.workspace_id AND s.deleted_at IS NULL
  WHERE c.workspace_id=?1 AND c.catchup_seq>?2 AND c.created_by<>?3 AND c.kind='topic'
  AND c.scope IN ('internal','band') AND c.recording_id IS NULL AND c.archived_at IS NULL
- AND (c.version_id IS NULL OR EXISTS (SELECT 1 FROM songs v WHERE v.id=c.version_id AND v.version_of=s.id AND v.deleted_at IS NULL))
  AND NOT EXISTS (SELECT 1 FROM conversation_reads WHERE conversation_id=c.id AND member_id=?3 AND muted=1)
  AND NOT EXISTS (SELECT 1 FROM members WHERE id=?3 AND talk_muted=1)
  ORDER BY c.event_id,c.setlist_id,c.id`, m.Workspace.ID, seen, m.ID)

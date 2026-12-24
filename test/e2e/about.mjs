@@ -1,4 +1,4 @@
-// Browser test of Over Akkoord, Huisregels van de server, Wat is nieuw and the bars
+// Browser test of Over Akkoord, Beloftes, Wat is nieuw and the bars
 // (docs/UX.md §4k): the version and (once set in /beheer) the operator on
 // Over Akkoord; Steun hides when the admin turns it off; /afspraken signed
 // out; "Nieuw in Akkoord" once after a changelog change (simulated by an
@@ -35,7 +35,7 @@ try {
   check(await A.ev(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth);return r[r.length-1]?.dataset.nav==='ik'&&r[r.length-1].getBoundingClientRect().top-r[r.length-2].getBoundingClientRect().bottom>40`), 'rail: Ik sits at the bottom, apart from the band\'s items');
   await A.click('nav.rail a[data-nav=ik]');
   check(await A.until(`return document.getElementById('vIk').classList.contains('active')&&document.querySelector('nav.rail a[data-nav=ik]').classList.contains('on')`), 'rail: Ik opens /ik and is lit', await A.ev(path));
-  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Overzicht', 'Mijn agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Instellingen']), 'Ik: the tabs in the decided order (Uitnodigen: SC08)', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].map(a=>a.textContent.trim())`));
+  check(JSON.stringify(await A.until(`const l=[...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim());return l.length===6&&l`, 4000) || await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Overzicht', 'Mijn agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Instellingen']), 'Ik: the tabs in the decided order (Uitnodigen: SC08)', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].map(a=>a.textContent.trim())`));
   await A.go('/ik/agenda');
   check(await A.until(`return document.querySelector('nav.rail a[data-nav=ik]').classList.contains('on')&&document.querySelector('nav.rail a.on')?.dataset.nav==='ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='agenda'`), 'rail: Ik is lit on /ik/agenda');
   await A.ev(`document.getElementById('whoBtn').click()`);
@@ -90,9 +90,9 @@ try {
   check(await P.ev(`return !document.getElementById('ovSupport')`), 'Steun Akkoord is gone once the admin hides it');
   check(await P.ev(`return document.getElementById('loginCard')?.hidden!==false`), 'Over Akkoord signed out: no Inloggen card over it');
 
-  // ---- Huisregels van de server, signed out ----
+  // ---- Beloftes, signed out ----
   await P.go('/afspraken');
-  check(await P.until(`return document.querySelector('#ovPromises h2')?.textContent.includes('Huisregels van de server')`), 'the server rules are distinct from band rules');
+  check(await P.until(`return document.querySelector('#ovPromises h2')?.textContent.includes('Wat deze server belooft')`), 'the server promises are distinct from band rules and house rules');
   check(await P.until(`return document.getElementById('ovPromises')?.textContent.includes('Geen AI-training')`), '/afspraken readable signed out: the promises');
   check(await P.ev(`return document.getElementById('ovPromises').textContent.includes('16 jaar en ouder')`), '/afspraken: Akkoord is for 16 and older (U12)');
   check(await P.ev(`const t=document.getElementById('ovPromises').textContent;return t.includes('Vanaf 16 jaar.')&&t.includes('Leerlingen onder 16 krijgen nooit een account')&&t.includes('toestemming')`), '/afspraken: pupils under 16 get no account and send a take only with a parent\'s consent (S98)');

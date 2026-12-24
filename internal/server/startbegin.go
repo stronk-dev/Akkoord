@@ -93,6 +93,8 @@ type startDetails struct {
 	Place string `json:"place,omitempty"`
 	N     int    `json:"n,omitempty"`
 	Ready int    `json:"ready,omitempty"`
+	// Covers: on Zeg of je komt, the dates of the day part its answer covers (S96 B5).
+	Covers []store.Covered `json:"covers,omitempty"`
 }
 
 type startStateLine struct {
@@ -358,7 +360,7 @@ func beginAnswer(f store.BeginFacts, now time.Time, chapter int) (startTodo, boo
 	}
 	t.Title = "Zeg of je komt: " + what + " " + dayNL(a.Day, now)
 	t.Hint = strings.Join(hint, " · ")
-	t.Details = &startDetails{Kind: a.Kind, Day: a.Day, Part: a.Part, State: a.State, Start: a.Start}
+	t.Details = &startDetails{Kind: a.Kind, Day: a.Day, Part: a.Part, State: a.State, Start: a.Start, Covers: a.Covers}
 	// The row carries Kan and Kan niet for this day part (S49), as the push does;
 	// its title opens the day sheet for Misschien and who comes (UX §4ad).
 	t.Href = fmt.Sprintf("/planner/%s?event=%d", a.Day[:min(7, len(a.Day))], a.Event)

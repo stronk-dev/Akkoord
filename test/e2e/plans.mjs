@@ -219,7 +219,7 @@ try {
   check(await A.until(`return ${card1}?.querySelector('[data-use=live]')?.textContent==='1,5 uur'`), 'hosting: the retry reads the month again');
   // Templates: an unfilled server keeps [[…]] and says what is missing.
   const tpl = `${hosting}.querySelector('#admHostTpl')`;
-  check(await A.until(`const f=${tpl};return f.elements.text.value.startsWith('SJABLOON · GEEN JURIDISCH ADVIES')&&/plekken tussen \\[\\[ \\]\\] vul je zelf in/.test(f.querySelector('[data-host-tpl-status]').textContent)`), 'templates: the terms in Dutch, marked as a template, the open places counted');
+  check(await A.until(`const f=${tpl};return f.elements.text.value.startsWith('SJABLOON · GEEN JURIDISCH ADVIES')&&/invulvelden tussen \\[\\[ \\]\\] vul je zelf in/.test(f.querySelector('[data-host-tpl-status]').textContent)`), 'templates: the terms in Dutch, marked as a template, the open places counted');
   check(await A.ev(`const m=${tpl}.querySelector('[data-host-missing]');return !m.hidden&&!!m.querySelector('a[href*="tab=publiek"]')&&!!m.querySelector('a[href*="view=overdragen"]')`), 'templates: missing name, contact and host point to where they are filled in');
   const about = await call(A, 'PUT', '/api/admin/about', { operator_name: 'Oefencomplex De Kelder', operator_contact: 'beheer@kelder.example' });
   check(about.status < 300, 'templates: the operator fills in name and contact', about.status);

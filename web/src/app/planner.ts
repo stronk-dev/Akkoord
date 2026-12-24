@@ -49,7 +49,7 @@ import {
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid, asksMember } from './quorum.ts';
 import { finePointer } from './touch.ts';
 import { bandWritable } from './bandgate.ts';
-import { NO_FILTER, bestCan, cleanFilter, fadedHead, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, listOf, partState, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, bestCan, cleanFilter, coversSaid, fadedHead, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, listOf, partState, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
 import { lineupCoverage, groupByMember, slotLabel, vocal, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
 import { briefButton, markBriefs, openPersonBrief, personalBriefs } from './brief.ts';
@@ -238,6 +238,7 @@ const CSS = `
 .plkh .plkt>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plkh .plkmore{flex:none;min-width:44px;min-height:44px;padding:0;display:inline-grid;place-items:center}
 .plkc{margin:0;overflow-wrap:anywhere}
+.plkcov,.afkomcov{display:flex;align-items:flex-start;gap:6px;margin:0;color:var(--mut);overflow-wrap:anywhere}.plkcov .ic,.afkomcov .ic{flex:none;width:14px;height:14px;margin-top:2px}.afkomcov{margin:6px 2px 0}
 .plkconf,.plkom .plknext{min-height:44px;width:100%;justify-content:center}
 .plknext[data-band-link]{white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:center}
 .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -458,6 +459,8 @@ async function confirmMine(monthOnly: boolean) {
   await load(); drawAll();
 }
 
+/** The saves of one day part in flight, chained (setAnswer). */
+const putChain = new Map<string, Promise<unknown>>();
 async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   const k = key(me(), day, part), before = answers.get(k);
   const round = activeRound();
@@ -473,7 +476,11 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   drawGrid(); if (openDay === day) drawDay();
   ++loadSeq; // a refresh already on its way would bring back the old answer
   saves++;
-  const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true).finally(() => saves--);
+  // Quick flips (S74) send one save per tap: they go out one after another per day part, so the
+  // server ends on the last tap, also when a slow answer would otherwise overtake the next save.
+  const put = (putChain.get(k) ?? Promise.resolve()).then(() => api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true));
+  putChain.set(k, put.catch(() => undefined));
+  const r = await put.finally(() => saves--);
   if (current) {
     if (r.ok) await refreshRound(current);
     current.saving = false;
@@ -1035,7 +1042,7 @@ function learnLine(e: Ev) {
   const mine = learn.event === e.id ? learn.items : learn.items.filter(i => set.has(i.song));
   if (!mine.length) return '';
   const todo = mine.filter(i => !i.done).length;
-  return `<a class="small pllearn" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}#prLearnG` : '/oefenen?lijst=1#prLearnG'}" data-tip="${esc(tr('firstday.line'))}">${icon('flag')} ${e.kind === 'optreden' ? tr('agenda.learnGig') : tr('firstday.rehearse')} · ${todo ? tr('agenda.toLearn', { n:todo }) : tr('agenda.learned').toLowerCase()}</a>`;
+  return `<a class="small pllearn" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}&amp;event=${e.id}#prLearnG` : '/oefenen?lijst=1#prLearnG'}" data-tip="${esc(tr('firstday.line'))}">${icon('flag')} ${e.kind === 'optreden' ? tr('agenda.learnGig') : tr('firstday.rehearse')} · ${todo ? tr('agenda.toLearn', { n:todo }) : tr('agenda.learned').toLowerCase()}</a>`;
 }
 const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
 const SLOT_ORDER: (Answer | 'geen')[] = ['kan', 'misschien', 'geen', 'niet'];
@@ -1295,11 +1302,20 @@ function komHtml(e: Ev, ask: boolean) {
     <div class="plkh"><span class="plkt">${ask ? `<b>${tr('agenda.answerLink')}${round ? ' · ' + esc(app.me?.workspace.name) : ''}</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}${e.state === 'bevestigd' && e.state_by ? `<span class="small plkby">${icon('check')} ${esc(tr('agenda.confirmedBy', { name:e.state_by }))}</span>` : ''}</span>
       ${n ? `<button type="button" class="plkmore" data-a="manage" aria-haspopup="menu" aria-label="${esc(tr('firstday.moreDay'))}" data-tip="${esc(tr('firstday.moreTip'))}">${icon('dots')}</button>` : ''}</div>
     ${ask ? `<div class="plkans" data-tour="komje">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}"${round?.saving ? ' disabled' : ''} aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>` : ''}
+    ${ask ? coversLine(e, 'plkcov') : ''}
     ${ask && mine ? viaMine(e.day, e.part, 'plkvia') : ''}
     ${round ? roundNext(round) : ask && mine ? nextHtml(e.day) : ''}
     ${komConfirm(e) ? `<button type="button" class="pri plkconf" data-a="state" data-to="bevestigd" data-id="${e.id}" data-tip="${esc(tr('firstday.go'))}">${icon('check')} ${tr('agenda.confirm')}</button>` : ''}
     ${e.state !== 'geschrapt' ? `<p class="plkc small"><span><b>${esc(decideCounts(c))}</b>${c.slots.length ? ` · ${c.green ? tr('firstday.all') : tr('firstday.missingLow') + ' ' + esc(c.missing.join(', '))}` : ''}</span>${komRemind(e) ? reminderButton(e.id, false, true) : ''}</p>` : ''}
   </div>`;
+}
+/** S96 B5 (leader 23 Dec, Q2): the answer is per dagdeel, so with two or more live
+ *  dates in it the line under Kom je? says what the one tap covers and names them:
+ *  *Geldt voor beide: repetitie 19:00 · optreden 21:30* (R3 Jules, R6 Anna at the
+ *  moment of answering). Nothing for a dagdeel with one date. */
+function coversLine(e: Ev, cls: string) {
+  const said = coversSaid(eventsOf(e.day, e.part).filter(x => deleting?.id !== x.id), x => [eventName(x.kind).toLocaleLowerCase(locale()), x.start].filter(Boolean).join(' '));
+  return said ? `<p class="${cls} small">${icon('layers')} <span>${esc(tr(said[0], said[1]))}</span></p>` : '';
 }
 /** Herinner beside the open count in the phone's bar, for whoever may manage
  *  the appointment, while others still have to answer (J40): the count says
@@ -1936,7 +1952,7 @@ function komLine(e: Ev) {
   const you = mine ? tr('onehome.you', { answer: answerLabels()[mine].toLowerCase() }) : ask ? tr('agenda.answerLink') : '';
   return `<button type="button" class="afkomline${ask && !mine ? ' ask' : ''}" data-a="openday" data-ev="${e.id}" aria-haspopup="dialog"${mine ? ` data-mine="${mine}"` : ''}>
     <span class="grow">${you ? `<b>${esc(you)}</b> · ` : ''}<span>${esc(decideCounts(c))}</span></span>
-    <span class="afkomgo">${esc(mine || !ask ? tr('onehome.change') : tr('onehome.answer'))} ${icon('right')}</span></button>`;
+    <span class="afkomgo">${esc(mine || !ask ? tr('onehome.change') : tr('onehome.answer'))} ${icon('right')}</span></button>${mine || ask ? coversLine(e, 'afkomcov') : ''}`;
 }
 /** The day sheet over the current page, on appointment id's Kom je? (I09):
  *  Vandaag's question line and the afspraak page open it here, in place. */

@@ -72,5 +72,72 @@ try {
     }
     if (SHOTS && [701, 1099, 1100, 1280].includes(w)) { await A.go('/ik/instellingen#overal'); await sleep(400); await A.shot(`${SHOTS}/widths-instellingen-${w}.png`) }
   }
+
+  // The panes (P5b): Liedjes and Setlijsten are one pane up to 1099 and list beside page from 1100;
+  // between 701 and 1099 the song carries its own head (back, title, status, ⋯) under the desk top bar,
+  // never the desk title row as well; Podium's desk strip (full labels, rare controls behind Meer) from 1280.
+  const req = (m, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(m)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${JSON.stringify(JSON.stringify(body))}});return await r.json()`;
+  const song = (await A.ev(req('POST', '/api/songs', { body: 'Title: Breedtewals\nArtist: De Kraaien\n\n[Couplet]\nC        G\nwe lopen door de straat\nAm       F\nen tellen tot de hoek\n' }))).id;
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Breedteset', items: [{ song }] }))).id;
+  const vis = sel => `(()=>{const e=document.querySelector(${JSON.stringify(sel)});return !!e&&e.getClientRects().length>0&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&e.getBoundingClientRect().width>0})()`;
+  for (const w of [701, 900, 1024, 1099, 1100, 1279, 1280, 1440]) {
+    const wide = w >= 1100;
+    await A.size(w, 900);
+    await A.go('/liedjes/' + song);
+    await A.until(`return document.getElementById('vSongs').classList.contains('has-song')&&!!document.querySelector('#vSongs .ak-page')`, 8000);
+    await sleep(300);
+    const s = await A.ev(`return {list:${vis('#vSongs .slist')},head:${vis('#vSongs .song>.objhead')},back:${vis('#vSongs .song>.objhead .objback')},more:${vis('#vSongs .song>.objhead .objmore')},
+      title:document.querySelector('#vSongs .objhead .objtitle')?.textContent,sBack:${vis('#sBack')},sState:${vis('#sState')},sInfo:${vis('#sInfo')},top:${vis('body>header.top')},rail:getComputedStyle(document.querySelector('nav.rail')).flexDirection}`);
+    check(s.list === wide && s.top && s.rail === 'column', `${w}: Liedjes ${wide ? 'shows the list beside the song' : 'is one pane'} under the desk navigation`, s);
+    check(wide ? !s.head && s.sState && s.sInfo : s.head && s.back && s.more && s.title === 'Breedtewals' && !s.sBack && !s.sState && !s.sInfo,
+      `${w}: the song shows ${wide ? 'the desk title row' : 'its own head (back, title, ⋯) and no desk title row'}`, s);
+    if (SHOTS && [900, 1024, 1100].includes(w)) await A.shot(`${SHOTS}/widths-song-${w}.png`);
+    await A.go('/setlijsten/' + set);
+    await A.until(`return document.getElementById('vSets').classList.contains('has-set')&&!!document.querySelector('#lMain [data-a=playall]')`, 8000);
+    const l = await A.ev(`return {list:${vis('#vSets .slist')},back:${vis('#lBack')}}`);
+    check(l.list === wide && l.back === !wide, `${w}: Setlijsten ${wide ? 'shows the list beside the set' : 'is one pane with Terug'}`, l);
+  }
+  // Podium: the phone bar with Meer as a sheet up to 1279, the desk strip from 1280.
+  await A.size(1440, 900);
+  await A.go('/setlijsten/' + set);
+  await A.until(`return !!document.querySelector('#lMain [data-a=playall]')`, 8000);
+  await A.click('#lMain [data-a=playall]');
+  await A.until(`return !!document.querySelector('#stage.in-set .ak-page')`, 8000);
+  for (const w of [1100, 1279, 1280, 1440]) {
+    await A.size(w, 900);
+    await sleep(400);
+    const st = await A.ev(`return {lock:${vis('#stageLockBtn')},more:${vis('#stageMore')},target:document.getElementById('stageMore').getAttribute('aria-controls')}`);
+    const desk = w >= 1280;
+    check(st.more && st.lock === desk && st.target === (desk ? 'stageDesk' : 'stageTools'), `${w}: Podium shows ${desk ? 'the desk strip' : 'the phone bar with Meer as a sheet'}`, st);
+    if (SHOTS) await A.shot(`${SHOTS}/widths-podium-${w}.png`);
+  }
+  // The bar is a query container for its own labels; a fixed panel inside it (Wisselen's list) still sits on the viewport.
+  check(await A.ev(`const d=document.createElement('div');d.style.cssText='position:fixed;top:0;left:0;width:10px;height:10px';document.getElementById('stageStrip').append(d);
+    const r=d.getBoundingClientRect();d.remove();return r.top===0&&r.left===0`), 'Podium: a fixed panel inside the bar is placed on the viewport, not the bar');
+  // The review set: the song, the set and Podium around each switch, light and dark.
+  await A.ev(`document.getElementById('stageX')?.click()`);
+  await A.until(`return document.getElementById('stage').hidden`, 5000);
+  if (SHOTS) {
+    const theme = on => A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+    await A.ev(`for (const b of document.querySelectorAll('button')) if (b.textContent.trim() === 'Gezien' && b.offsetWidth) b.click()`); // the admin notice would cover the head
+    for (const t of ['light', 'dark']) {
+      await theme(t === 'dark');
+      for (const w of [390, 900, 1024, 1100, 1220, 1280, 1440]) {
+        await A.size(w, w <= 390 ? 844 : 900);
+        await A.go('/liedjes/' + song);
+        await A.until(`return document.getElementById('vSongs').classList.contains('has-song')&&!!document.querySelector('#vSongs .ak-page')`, 8000);
+        await sleep(500); await A.shot(`${SHOTS}/review-song-${w}-${t}.png`);
+        await A.go('/setlijsten/' + set);
+        await A.until(`return !!document.querySelector('#lMain [data-a=playall]')`, 8000);
+        await sleep(300); await A.shot(`${SHOTS}/review-set-${w}-${t}.png`);
+        await A.click('#lMain [data-a=playall]');
+        await A.until(`return !!document.querySelector('#stage.in-set .ak-page')`, 8000);
+        await sleep(500); await A.shot(`${SHOTS}/review-podium-${w}-${t}.png`);
+        await A.ev(`document.getElementById('stageX')?.click()`);
+        await A.until(`return document.getElementById('stage').hidden`, 5000);
+      }
+    }
+    await theme(false);
+  }
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
 finish();

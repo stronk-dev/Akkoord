@@ -175,8 +175,8 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        invalwerk, en je antwoorden op invalvragen en
                        jam-oproepen zolang die vraag loopt. Of je vrij was
                        wordt verder nergens bewaard.
-  invalwerk.json       je klussen als invaller (Ik → Invalwerk): datum,
-                       band, partij, plek, de gage van de band en je eigen
+  invalwerk.json       je invalbeurten (Ik → Invalwerk): datum,
+                       band, partij, locatie, de gage van de band en je eigen
                        bedrag, of je ze op Betaald zette en je notitie.
                        Alleen van jou: geen band of beheerder ziet dit.
   nummers-die-ik-ken.json

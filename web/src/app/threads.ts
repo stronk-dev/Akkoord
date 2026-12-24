@@ -29,6 +29,7 @@ export interface Thread {
   id: number; kind: Kind; title: string; scope?: string;
   song?: number; song_title?: string; song_status?: string; song_archived?: boolean; section?: string;
   version?: number; version_name?: string; // the song version it is about (DESIGN §4b)
+  version_gone?: boolean; // that version was deleted: version is 0, the name stays (W69)
   setlist?: number; setlist_name?: string; event?: number; event_day?: string; event_kind?: string; item?: string;
   recording?: number; recording_name?: string; // a take's (or band recording's) comments
   artist?: string; link?: string;
@@ -110,13 +111,14 @@ export function applyLabel(t: Thread): string | null {
   return t.song ? uiText('uiLiedjes.naarUitzoeken') : uiText('uiOverleg.liedjeAanmaken');
 }
 
-export interface Anchor { label: string; href?: string; kind: 'song' | 'section' | 'setlist' | 'event' | 'recording' }
+/** version: on the song chip, the version the thread is about; gone when it was deleted (W69, W70). */
+export interface Anchor { label: string; href?: string; kind: 'song' | 'section' | 'setlist' | 'event' | 'recording'; version?: string; gone?: boolean }
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 /** The thread's anchors as chips/links. withSong=false: on the song's own page. */
 export function anchors(t: Thread, withSong = true): Anchor[] {
   const out: Anchor[] = [];
   const song = t.song ? `/liedjes/${t.song}${t.version ? '?versie='+t.version : ''}` : '';
-  if (song && withSong) out.push({ kind:'song', label:t.song_title || uiText('uiOverleg.liedje'), href:song });
+  if (song && withSong) out.push({ kind:'song', label:t.song_title || uiText('uiOverleg.liedje'), href:song, ...(t.version_name ? { version: t.version_name } : {}), ...(t.version_gone ? { gone: true } : {}) });
   if (t.section) out.push({kind:'section', label:t.section, href:song ? song+(t.version?'&':'?')+'sectie='+encodeURIComponent(t.section) : undefined});
   if (t.setlist) out.push({ kind: 'setlist', label: t.setlist_name || uiText('agenda.setlist'), href: `/setlijsten/${t.setlist}` });
   if (t.event) {

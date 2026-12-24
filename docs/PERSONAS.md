@@ -253,7 +253,7 @@ outside services, and outside contributors.
 5. **What Akkoord offers today.** Built.
    - One account, many members, the band switcher with tier pills (BANDS §16); tier per band (BANDS §17).
    - Ik → Agenda across bands with clashes; automatic answers across bands (DESIGN §7.0.1, BANDS §13.5); a personal `.ics` feed (Ik → Agenda → *Abonneren*).
-   - Another band sees only *bezet*; per band she may let it see the name (Ik → Instellingen → Privacy → *Bezet bij je andere bands*, off by default).
+   - Another band sees only *bezet*; per band she may let it see the name (Ik → Instellingen → Contact en blokkeren → *Bezet bij je andere bands*, off by default).
    - One bell for all bands, muting per band and channel (BANDS §5.1, DESIGN §10).
    - Person blocks and Gesprekken across bands (DESIGN §10.5, §10.10); copying a song between bands where she is full (BANDS §14); the Muzikantkaart shows only the bands she ticks (BANDS §20).
    - The dep who plays for many: Ik → Invalwerk lists every job across bands, fee and paid, private to her (UX §4ad, E92).

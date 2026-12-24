@@ -579,7 +579,7 @@ try {
   // waits for a machine: the member's recording queued its Sporen and kluis
   // only keeps backups.
   const summary = await q.ev(`return document.querySelector('#admMachSummary')?.textContent||''`);
-  check(!summary.includes('Nog niet naar het nieuwe adres') && !summary.includes('kluis is niet bereikbaar') && (/Sporen wachten/.test(summary) || await q.ev(`return document.querySelector('#admMachSummary')?.dataset.level`) === 'ok'), 'the machines summary no longer warns about kluis', summary);
+  check(!summary.includes('Nog niet naar het nieuwe adres') && !summary.includes('kluis is niet bereikbaar') && (/Partijen wachten/.test(summary) || await q.ev(`return document.querySelector('#admMachSummary')?.dataset.level`) === 'ok'), 'the machines summary no longer warns about kluis', summary);
 
   // The old server (still running here) writes to the same folder: the
   // restored one backs up nothing until an admin says it is now the server.

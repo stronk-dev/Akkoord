@@ -172,6 +172,7 @@ type Conv struct {
 	SongArchived  bool      `json:"song_archived,omitempty"`
 	Version       int64     `json:"version,omitempty"`      // the song version it is about (migration 0049)
 	VersionName   string    `json:"version_name,omitempty"` // its name
+	VersionGone   bool      `json:"version_gone,omitempty"` // that version was deleted: Version is 0, the name stays (W69)
 	Section       string    `json:"section,omitempty"`
 	Setlist       int64     `json:"setlist,omitempty"`
 	SetlistName   string    `json:"setlist_name,omitempty"`
@@ -423,7 +424,8 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	others := `CASE WHEN ` + person + ` THEN coalesce(x.author_account, 0) != ?3 ELSE coalesce(x.author_id, 0) != ?1 END`
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.scope, coalesce(c.workspace_id, 0), coalesce(c.space_id, 0), coalesce(sp.name, ''), c.kind, c.title,
 		coalesce(c.song_id, 0), coalesce(sg.title, ''), coalesce(sg.status, ''), sg.archived_at IS NOT NULL,
-		coalesce(c.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = c.version_id AND v.deleted_at IS NULL), ''),
+		coalesce((SELECT v.id FROM songs v WHERE v.id = c.version_id AND v.deleted_at IS NULL), 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = c.version_id), ''),
+		coalesce((SELECT v.deleted_at IS NOT NULL FROM songs v WHERE v.id = c.version_id), 0),
 		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), coalesce(e.kind, ''), c.item,
 		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
@@ -459,7 +461,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		var direct, changed bool
 		var payload string
 		var d Decision
-		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName,
+		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName, &c.VersionGone,
 			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.EventKind, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
 			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &payload, &d.Deadline, &d.State, &d.Muted, &c.Quiet, &changed, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
 			&c.PostAudience, &c.Replies, &c.Release, &c.Messages, &c.Unread, &last, &c.LastAttach); err != nil {

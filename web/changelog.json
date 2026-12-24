@@ -11,6 +11,71 @@
     ]
   },
   {
+    "id": "2026-12-24-een-afspraak-voor-de-avond",
+    "date": "2026-12-24",
+    "title": "Een invaller voor één avond, overal hetzelfde antwoord",
+    "items": [
+      "Een invaller speelt pas mee als het is afgesproken. Wat iemand gewoonlijk speelt, maakt die nog niet de speler op elk liedje.",
+      "Geef je op de datum de bas aan een invaller, dan gaat alleen de bas over. De bassist blijft op de datum staan en houdt de andere partijen, zoals de shaker op één liedje. Tik bij Bezetting aanpassen op de rol en kies wie die avond speelt.",
+      "Een aanbod om een partij te spelen legt de avond niet vast. Wat de datum afspreekt, geldt in de repetitie, de set en Oefenen.",
+      "Oefenen zonder datum toont bovenaan één regel naar je partijen voor de volgende afspraak. Leren-links in de agenda houden de datum vast."
+    ]
+  },
+  {
+    "id": "2026-12-24-verwijderde-versie-blijft-zichtbaar",
+    "date": "2026-12-24",
+    "title": "Een verwijderde versie verdwijnt niet stil uit je set",
+    "items": [
+      "Verwijder je een versie die nog op een set staat, dan vraagt Akkoord eerst welke set hem speelt. Onder Oude versies blijft de set gewoon werken.",
+      "Verwijder je hem toch, dan staat bij dat liedje in de set, op de afspraak en op het podium dat de versie weg is. De set speelt dan de bandversie tot iemand een andere kiest. Tik op de melding in de set om een andere versie te kiezen.",
+      "Een onderwerp in Overleg over een verwijderde versie houdt de naam van die versie.",
+      "Op de pagina van een onderwerp staat nu ook over welke versie het gaat.",
+      "Open je een liedje vanuit een set die een versie vastzette, dan staat er geen balk meer boven het blad die je naar de bandversie stuurt."
+    ]
+  },
+  {
+    "id": "2026-12-24-youtube-groter",
+    "date": "2026-12-24",
+    "title": "YouTube-video groot genoeg voor zijn eigen knoppen",
+    "items": [
+      "Bij Meespelen is de YouTube-video nu zo breed als het paneel. Was hij kleiner, dan liep de volumeschuif van YouTube over de afspeelknop en de tijdlijn. Wie het geluid zachter wilde zetten, pauzeerde of verspoelde dan de video, of opende YouTube.",
+      "Zet je het volume in de video zelf lager, dan gaat de volumeknop van Akkoord mee, en het volgende liedje begint ook op dat volume. Eerst ging het dan terug naar 100 %.",
+      "Op volledig scherm is de video ook op een kleiner laptopscherm breed genoeg."
+    ]
+  },
+  {
+    "id": "2026-12-24-een-of-twee-panelen",
+    "date": "2026-12-24",
+    "title": "Eén of twee panelen, op een vaste breedte",
+    "items": [
+      "Op een tablet of in een smal venster (tot 1100 pixels breed) zie je Liedjes en Setlijsten als één paneel: eerst de lijst, dan het liedje of de set over de hele breedte. Pas vanaf 1100 pixels staan ze naast elkaar.",
+      "Een liedje heeft in die breedte zijn eigen kop, zoals op een telefoon: terug, de titel, de status en ⋯. De menubalk bovenaan blijft gewoon staan.",
+      "Podium toont de volledige knoppenbalk vanaf 1280 pixels; smaller krijg je de korte balk met Meer, zoals op een telefoon."
+    ]
+  },
+  {
+    "id": "2026-12-24-een-antwoord-per-dagdeel",
+    "date": "2026-12-24",
+    "title": "Eén antwoord voor de hele avond",
+    "items": [
+      "Staan er twee afspraken op dezelfde avond of middag, bijvoorbeeld een repetitie en een try-out? Dan staat onder Kom je? Geldt voor beide, met beide afspraken erbij. Bij drie of meer staat er Geldt voor alle 3. Je antwoordt één keer en dat geldt voor allemaal. Dat zie je op Vandaag, in de dagkaart en op de pagina van de afspraak.",
+      "Wie de afspraken regelt, ziet op Vandaag één regel voor die avond, met één knop Herinner, in plaats van een regel per afspraak."
+    ]
+  },
+  {
+    "id": "2026-12-24-woorden-ik-beheer-scene",
+    "date": "2026-12-24",
+    "title": "Eén woord per ding in Ik, Beheer en op de Scene",
+    "items": [
+      "Blokkeren, contactverzoeken en wie je vindt staan onder Ik → Instellingen → Contact en blokkeren. Privacy is alleen nog de privacyverklaring van de server.",
+      "Wat deze server belooft heet Beloftes, onderaan elke pagina en bij het vinkje voor 16 jaar of ouder. Huisregels zijn de regels voor iedereen op de server; een jam heeft eigen huisregels.",
+      "Plek is alleen nog je plek in de band. Voor Spotify vraag je Spotify-toegang, op een jam of avond heb je een speelbeurt, en een organisator heeft een locatie.",
+      "Wat je als invaller speelt, staat onder Ik → Invalwerk als invalbeurten, met Invalbeurt toevoegen. Klussen zijn alleen nog de klussen van helpers bij een optreden.",
+      "Bestanden staan in de opslag. Beheer → Moderatie en de lijst van een plein heten Gemeld; Meldingen is alleen nog de bel.",
+      "Wie je vraagt bij een opname die nog van jou is, helpt mee: de knop heet Meehelpen. Beheer, machines en de startpagina zeggen Partijen, net als bij een liedje."
+    ]
+  },
+  {
     "id": "2026-12-24-een-woord-per-ding",
     "date": "2026-12-24",
     "title": "Agenda en Band: één woord per ding",

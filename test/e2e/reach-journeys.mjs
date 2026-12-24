@@ -217,6 +217,22 @@ export const JOURNEYS = c => {
     alts: [[{ ...straksSet, pre:true }, startStage, ...steps]],
     trigger: { ...openSet, steps:[startStage, ...steps] }
   });
+  // The lease belongs to the page that leads (its client id): its own pagehide path stops it, as leaving the page does.
+  // Stop leading through Samen's own menu (Stoppen): the run's page keeps its client id across the
+  // next run's in-app navigation, so a lease left behind reads as "Jij leidt" and Samen leiden is gone.
+  // pagehide (stop with keepalive) is the fallback when the menu is not there.
+  const stopLeading = async p => {
+    try {
+      if (await p.ev(`return document.getElementById('samen')?.dataset.mode==='lead'`)) {
+        await p.ev(`document.getElementById('samen').click()`);
+        await p.until(`return [...document.querySelectorAll('.pop [role=menuitem],.pop button')].some(b=>/^Stoppen/.test(b.textContent.trim()))`, 3000);
+        await p.ev(`[...document.querySelectorAll('.pop [role=menuitem],.pop button')].find(b=>/^Stoppen/.test(b.textContent.trim()))?.click()`);
+        await p.until(`return document.getElementById('samen')?.dataset.mode!=='lead'`, 5000);
+      }
+      if (await p.ev(`return document.getElementById('samen')?.dataset.mode==='lead'`)) await p.ev(`dispatchEvent(new Event('pagehide'))`);
+      await new Promise(r => setTimeout(r, 300));
+    } catch {}
+  };
   const leadSection = [startStage, {...stageMenu, pre:true}, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6)];
   const openSet = { kind: 'the open setlist before the first song', path: `/setlijsten/${c.demo.set}` };
   const J = (id, persona, freq, device, title, o) => {
@@ -830,7 +846,7 @@ export const JOURNEYS = c => {
     J('lid-embed', 'lid', 'rare', 'desk', 'Stop embedded YouTube/Spotify players', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen', act: true,
       steps: inst('luisteren', 'f-embeds'), goal: '[data-set=embeds]' }),
     J('lid-spotify', 'lid', 'rare', 'desk', 'Link my Spotify account', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen', noPath: 'switched off on this server (an admin enables it in Beheer); the row is absent' }),
-    J('lid-spotify-refused', 'lid', 'once', 'desk', 'See why Spotify refused my link and what to do next', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Ik → Instellingen → Luisteren en diensten', noPath: 'needs Spotify switched on and a refusing account; covered by spotify.mjs (0 taps after the consent: the card names the reason beside Plek vragen)' }),
+    J('lid-spotify-refused', 'lid', 'once', 'desk', 'See why Spotify refused my link and what to do next', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Ik → Instellingen → Luisteren en diensten', noPath: 'needs Spotify switched on and a refusing account; covered by spotify.mjs (0 taps after the consent: the card names the reason beside Spotify-toegang vragen)' }),
     J('lid-spotify-playlist', 'lid', 'monthly', 'desk', 'Put a setlist in my Spotify, off my profile', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Setlijst → Meer → Naar Spotify', noPath: 'needs a linked Spotify, switched off on this server; covered by spotify.mjs (2 taps from the setlist: Meer, Naar Spotify, then Opslaan in Spotify)' }),
     J('passief-afspeellijst', 'lid', 'monthly', 'phone', 'Hear the set in the car from the playlist a bandmate shared, without linking my own Spotify', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Setlijst (the Spotify row under the title)', noPath: 'needs Spotify switched on and a bandmate who saved and shared the set; covered by spotify.mjs (1 tap from the set the group-app link opens: the playlist row, which opens Spotify)' }),
     J('lid-spotify-whole', 'lid', 'once', 'phone', 'Hear the whole song instead of a 30 s Spotify preview', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Meespelen (the 30 s note: Zet Hele nummers aan)', noPath: 'needs a linked Spotify, switched off on this server; covered by spotify.mjs (1 tap from the note, then Spotify\'s consent)' }),
@@ -1960,7 +1976,7 @@ export const JOURNEYS = c => {
       trigger: { kind: 'two bands waiting in my personal agenda', path: '/ik/agenda', steps: [otherBandAsk] },
       goal: `#inspB .plkom[data-ev="${c.koperAsk}"][data-part="avond"] [data-ans=kan]` }),
     // J38 (band leader, 20 Dec 2026): another band sees only "bezet"; per band Anna may show its name.
-    J('two-busy-name', 'tweebands', 'rare', 'desk', 'Does my other band see where I am busy?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Privacy → Bezet bij je andere bands',
+    J('two-busy-name', 'tweebands', 'rare', 'desk', 'Does my other band see where I am busy?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Contact en blokkeren → Bezet bij je andere bands',
       steps: inst('privacy', 'pvBusy'), goal: '#pvBusy input[data-busy-member]' }),
     J('two-roles', 'tweebands', 'rare', 'desk', 'Do I have the same roles in both?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Jij in {band}',
       steps: [...ik, tap('.ovpic')], goal: '[data-prole]' }),
@@ -2291,6 +2307,8 @@ export const JOURNEYS = c => {
       steps: [...nextSet.map(s => ({ ...s, pre: true })), ...leadSection],
       alts: [[{ ...straksSet, pre: true }, ...leadSection]],
       trigger: { ...openSet, steps: leadSection },
+      // The run at one width leaves Sanne leading; the next run (another width, a retry) must find nobody leading.
+      cleanup: stopLeading,
       goal: '#stage .ak-chunk.cur' }),
     J('leider-who-sees', 'leider', 'weekly', 'desk', 'See the lines every follower can read and which lines fall outside', { moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Podium → Samen leiden: one common outline on the sheet',
       noPath: 'three simultaneous screens, exercised in followset.mjs: a tablet leader and two phones, one reads ahead and returns with Naar nu, 0 taps by the leader' }),

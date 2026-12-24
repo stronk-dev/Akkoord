@@ -94,6 +94,8 @@ const JOBS = {
   opnameslean:     { est: 10,  setup: c => [c.newBand('Trio'), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
+  // S96 B5: one answer covers every date of its dagdeel (Geldt voor beide); two members of one band.
+  dagdeel:         { est: 15, setup: c => [c.newBand('Dagdeelband'), c.direct(1)] },
   // The evening's kladblok (E81): two leden live, a third who becomes invaller and aanhang by sqlite3, and Anna's second band.
   kladblok:        { est: 40, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.db, c.newBand('Koperkapel')] },
   bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.db] },
@@ -156,6 +158,7 @@ const JOBS = {
   rolelanes:      { est: 12, setup: c => [c.newBand('Havenband'), c.direct(1)] },
   // The leader's words on the song page, editor and sources (W45, W41): one member.
   songwords:      { est: 6,  setup: c => [c.newBand('Woordband')] },
+  ikwoorden:      { est: 8,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
   inkband:        { est: 4,  setup: c => [c.newBand('Gumband'), c.direct(1)] },
   printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
@@ -246,6 +249,8 @@ const JOBS = {
   wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
   versions:       { est: 40,  setup: c => [c.newBand('Versieband'), c.direct(1)] },
+  // J12: Noor, Sam, Ivo (made an invaller by the script) and Lies; one date's agreement.
+  dagbezetting:   { est: 90,  setup: c => [c.newBand('Proefband'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS R8, R10, M2).
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
   sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
