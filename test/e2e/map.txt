@@ -2818,6 +2818,7 @@ web/src/app/remarkpop.ts        opmerking songs kant reach
 web/src/song/remarkanchor.ts    opmerking
 web/src/app/songs.ts            opmerking
 web/src/app/recordings.ts       opmerking
+web/src/app/editor.ts           opmerking reach
 
 # One audio transport (S94): the helper every caller script imports.
 test/e2e/onetransport.mjs        lesbrief muzikantpagina profile recordings overleg
