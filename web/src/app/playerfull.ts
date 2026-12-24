@@ -254,7 +254,7 @@ export const FULL_CSS = `
 #playerFull.pf-along #pfPanel .dk-picks button{white-space:normal;height:auto}
 #playerFull.pf-along #pfPanel button{min-height:44px}
 #playerFull.pf-along #dkMedia{min-width:0}
-#playerFull.pf-along #dkMedia .pl-yt{width:min(100%,65vh)}
+#playerFull.pf-along #dkMedia .pl-yt{width:min(100%,max(65vh,560px))}
 #playerFull.pf-along #dkMus .vc-s{display:flex}
 #playerFull.pf-along .pf-body{min-width:0}
 #playerFull #recNow{display:contents;animation:none}

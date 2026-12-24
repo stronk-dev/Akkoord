@@ -67,6 +67,16 @@ export function volText(v: number, muted: boolean): string {
   return `${p} % (${db > 0 ? '+' : '−'}${Math.abs(db).toFixed(1).replace('.', ',')} dB)`;
 }
 
+/**
+ * What a change in YouTube's own volume control means for the listening volume:
+ * its volume (0..100) as 0..1 and its mute. A listening volume above 100 % that
+ * YouTube shows as 100 stays where it is (YouTube cannot boost).
+ */
+export function youtubeOwn(volume: number, muted: boolean, current: number): { volume: number; mute: boolean } {
+  const v = Math.max(0, Math.min(100, Math.round(volume)));
+  return { volume: v === 100 && current > 1 ? current : v / 100, mute: muted };
+}
+
 /** What the YouTube player gets: its volume (0..100, it cannot boost) and mute. */
 export function youtubeVol(v: number, muted: boolean): { volume: number; mute: boolean } {
   const p = Math.min(100, pct(v));

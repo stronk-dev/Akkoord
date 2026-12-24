@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeup, MAX, clampVol, snapVol, stepVol, pct, gainOf, volDb, boosts, level, volText, youtubeVol } from './volume.ts';
+import { makeup, MAX, clampVol, snapVol, stepVol, pct, gainOf, volDb, boosts, level, volText, youtubeVol, youtubeOwn } from './volume.ts';
 
 test('clampVol keeps 0..200 % on a 1 % grid, junk is 100 %', () => {
   assert.equal(MAX, 2);
@@ -35,6 +35,12 @@ test('level, text and YouTube', () => {
   assert.deepEqual(youtubeVol(0.42, false), { volume: 42, mute: false });
   assert.deepEqual(youtubeVol(0.8, true), { volume: 80, mute: true });
   assert.deepEqual(youtubeVol(0, false), { volume: 0, mute: true });
+  // W65: a change in YouTube's own control, back into the listening volume.
+  assert.deepEqual(youtubeOwn(30, false, 1), { volume: 0.3, mute: false });
+  assert.deepEqual(youtubeOwn(30, true, 1), { volume: 0.3, mute: true });
+  assert.deepEqual(youtubeOwn(100, true, 1.5), { volume: 1.5, mute: true }, 'a boost YouTube shows as 100 stays');
+  assert.deepEqual(youtubeOwn(100, false, 0.4), { volume: 1, mute: false });
+  assert.deepEqual(youtubeOwn(130, false, 1), { volume: 1, mute: false }, 'clamped to 0..100');
 });
 
 test('makeup: the compressor\'s automatic gain, divided out of the boost', () => {
