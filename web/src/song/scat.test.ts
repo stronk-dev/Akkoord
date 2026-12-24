@@ -8,6 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSong, type Line } from './parse.ts';
 import { tokenize } from './chord.ts';
+import { partCue } from './cues.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata');
 const scatDir = join(root, 'scat');
@@ -16,9 +17,16 @@ const inputs = [
   ...readdirSync(join(root, 'songs')).filter(f => f.endsWith('.txt')).map(f => join(root, 'songs', f)),
 ];
 
-const shape = (l: Line) => l.kind === 'pair' || l.kind === 'chords'
+// Who sings a line survives (W79, W85): the roles, and each singer by first appearance.
+const voiceShape = () => {
+  const names = new Map<string, number>();
+  return (l: Line) => ('voice' in l && l.voice ? l.voice.map(v => v.startsWith('name:') ? 'n' + (names.get(v) ?? names.set(v, names.size + 1).get(v)) : v).join('+') : '');
+};
+const shapeWith = (voice: (l: Line) => string) => (l: Line) => (l.kind === 'pair' || l.kind === 'chords'
   ? `${l.kind}:${tokenize(l.chords).filter(t => t.chord).map(t => t.text).join(' ')}`
-  : l.kind;
+  : l.kind) + (voice(l) ? '@' + voice(l) : '');
+// A part cue is band text and goes along as written (W85): who sings, the keys sound.
+const bandCue = (l: Line) => l.kind === 'note' && !!partCue(l.text);
 
 test('scat goldens parse like their source', () => {
   assert.ok(inputs.length >= 6);
@@ -36,12 +44,13 @@ test('scat goldens parse like their source', () => {
     for (const k of ['isrc', 'musicbrainz', 'sources', 'cover']) assert.equal(out.meta[k], undefined, name + ' ' + k);
     assert.equal(out.linkLabels, undefined, name);
     assert.deepEqual(out.sections.map(s => s.name), src.sections.map(s => s.name), name);
+    const sa = shapeWith(voiceShape()), sb = shapeWith(voiceShape());
     src.sections.forEach((s, i) => {
-      // Dropped notes may leave a blank behind; blanks aside, every line keeps its kind.
-      const a = s.lines.filter(l => l.kind !== 'note' && l.kind !== 'blank').map(shape);
-      const b = out.sections[i].lines.filter(l => l.kind !== 'blank').map(shape);
+      // Dropped notes may leave a blank behind; blanks aside, every line keeps its kind and voice.
+      const a = s.lines.filter(l => (l.kind !== 'note' || bandCue(l)) && l.kind !== 'blank').map(sa);
+      const b = out.sections[i].lines.filter(l => l.kind !== 'blank').map(sb);
       assert.deepEqual(b, a, `${name} [${s.name}]`);
-      assert.ok(!out.sections[i].lines.some(l => l.kind === 'note'), name);
+      assert.ok(out.sections[i].lines.every(l => l.kind !== 'note' || bandCue(l)), name);
     });
   }
 });

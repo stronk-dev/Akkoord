@@ -1,5 +1,36 @@
 [
   {
+    "id": "2026-12-24-echte-tekst-voor-een-persoon",
+    "date": "2026-12-24",
+    "title": "De songtekst voor één invaller",
+    "items": [
+      "Maak je een briefing voor één persoon, dan kun je Met echte tekst aanvinken. Alleen die link toont dan de songtekst in plaats van klanken. Intrekken kan altijd, en na de datum werkt de link niet meer.",
+      "Wie zonder account meeleest, ziet nu ook de aanwijzingen van de band voor zang en toetsen, zoals Zang: lead en Toetsen: orgel.",
+      "De briefing van een invaller volgt per nummer de Bezetting. Speelt hij in één nummer bas, dan staat daar de baspartij open; bij een nummer zonder hem staat dat hij niet meespeelt."
+    ]
+  },
+  {
+    "id": "2026-12-24-wie-zingt-welke-regel",
+    "date": "2026-12-24",
+    "title": "Wie zingt welke regel, en welke klank op de toetsen",
+    "items": [
+      "Zet boven een regel wie hem zingt: > Zang: lead, > Zang: 2e stem, > Zang: samen of een naam, zoals > Zang: Mila. Het geldt tot de volgende zo'n regel in dezelfde sectie. Wie die stem in de Bezetting heeft, ziet zijn eigen regels vet en gemarkeerd, ook op het podium en op papier.",
+      "Zet onder een sectiekop welke klank de toetsen spelen: > Toetsen: orgel. Iedereen ziet het woord van de band. Speel je zelf toetsen, tik dan op + Jouw klank en vul het nummer of de naam op je eigen toetsenbord in. Alleen jij ziet dat; het komt niet in het liedje."
+    ]
+  },
+  {
+    "id": "2026-12-24-invaller-eigen-partij",
+    "date": "2026-12-24",
+    "title": "De briefing van een invaller toont zijn eigen partij",
+    "items": [
+      "Een invaller zonder account leest de akkoorden nu in de toonsoort van zijn instrument. Een trompettist ziet ze in B♭, een altsaxofonist in E♭, en de pagina zegt in welke toonsoort het klinkt.",
+      "Boven elk nummer staat eerst de opbouw: de delen op volgorde, het aantal maten en hoe vaak een deel herhaalt. Waar zijn eigen partij speelt, is gemarkeerd.",
+      "Zijn eigen partij staat open, de partijen van de anderen zijn ingeklapt. Tik erop om ze ook te zien.",
+      "Is het een saxofoon zonder type, dan blijven de akkoorden in concert. Maak de link dan voor alt- of tenorsax.",
+      "De tekst blijft klanken, tenzij de band voor die ene link Met echte tekst aanvinkt."
+    ]
+  },
+  {
     "id": "2026-12-24-samen-alleen-tekst",
     "date": "2026-12-24",
     "title": "Samen: dezelfde bladzijden, wat de leider ook leest",

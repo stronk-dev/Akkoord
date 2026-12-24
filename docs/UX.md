@@ -4258,8 +4258,19 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   who never opens the app) nothing. **Delen** makes Ruben's own link and opens
   the phone's share sheet (two taps from the row). Ruben sees his part, the
   times, place and contact, *In je agenda zetten*, his fee and the set with
-  keys and tempos, the chords as scat and the band's reference takes; never
-  lyrics, other members or other fees. His page asks *Speel je mee?*: one tap
+  keys and tempos, the chords as scat and the band's reference takes, read
+  for his part (W81): a trumpet's chords and horn line in B♭ with *klinkt
+  in C*, each song's form first (sections, bars, ×2, his sections marked),
+  his own lane open and the other parts folded until he taps one; never
+  other members or other fees. The lyrics only when the lid ticks **Met echte
+  tekst** in the sheet (off by default; W85, AGENTS.md rule 1): the singer
+  who fills in at the last moment, or a dep who reads along with the words,
+  then gets the band's own sheet on that link alone, and the page says it is
+  for him only. Without the tick the words stay sounds; the band's part cues
+  (*Toetsen: orgel*, *Zang: lead*) show either way. A member with a link reads
+  each song's own part (W86): Ivo, who takes the bass in one song only, sees
+  the bass lane open there and *Dit nummer speel je niet mee* where he sits
+  out. His page asks *Speel je mee?*: one tap
   on **Ik speel mee** tells the band (the leader gets a notice) and only then
   the guitar part counts as filled; *Toch niet* takes it back until the gig.
   Until he confirms the row reads *Briefing: Ruben, nog niet bevestigd*; the
@@ -9207,6 +9218,32 @@ above; the list and the resolver by `internal/instruments` and
 **Not yet (later items).** The written key for B♭, E♭ and F instruments, a
 lyrics-only view and Nashville numbers (I2); hits, stops and pushes (I3);
 part lanes (J58, J60); a keyboard diagram (I5).
+
+### Who sings which line, and the keys sound (W79, W80, built 24 Dec 2026)
+
+**Singers.** Fenna sings lead, Lies the second voice. Whoever writes the song
+puts a short line above where the singing changes: `> Zang: lead`,
+`> Zang: 2e stem`, `> Zang: samen` or a name, `> Zang: Lies` (DESIGN §4,
+*Part cues*). On the sheet each cue is a small chip with the microphone mark;
+from there to the next cue in the section the lines belong to that voice.
+Fenna opens the song and her lines, the lead lines and the ones sung together,
+are bold on a light marker, with her chips in the chord colour; Lies sees her
+named lines, the samen lines and the 2e stem lines. It follows the Bezetting
+(*Zang* is the lead, *Zang 2* the second voice) and the singer's own name,
+on the sheet, Podium and paper, also in Alleen tekst. A share link's scat
+sheet shows the same chips with roles only (*lead*, *2e stem*, *samen*,
+*zanger 1*), never a name. Not built: hearing your own part alone or muted
+(it needs a stem per voice).
+
+**Keys.** The band writes the sound it wants under a header:
+`> Toetsen: orgel`, `> Toetsen: warm pad`. Everyone reads the chip, so a
+dep on another keyboard knows what should sound. Noor plays keys in the song:
+the chip is hers, and beside it *+ Jouw klank* asks for what she dials on her
+own keyboard (*Klank op jouw toetsenbord*, e.g. `A12 Hammond`). It then
+stands beside the band's word on her sheet, Podium and own paper, for her
+alone; tapping it changes or clears it. It never goes into the song text, and
+a bandmate, the band export and a print for someone else never see it.
+
 
 ## 4ax. Naar de groepsapp: Delen on a date, a set, a werklijst and a take (E11, 22 Dec 2026)
 

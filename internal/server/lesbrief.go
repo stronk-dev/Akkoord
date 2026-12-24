@@ -993,7 +993,7 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 .dates .gig .tile{border-color:#e2462c;background:#fdf1ee}.dates .what{font-weight:700}.dates .gig .what{color:#b8321c}
 .sec{margin:8px 0}.sec h4{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b645c;margin:0 0 3px}
 .bars{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 4px}.bar{min-width:64px;flex:0 1 auto;border-left:2px solid #141210;padding:4px 10px 4px 8px;background:#f6f3ef;border-radius:0 6px 6px 0;font-weight:650;white-space:nowrap}
-.bar+.bar{border-left-color:#d8d2ca}.rep{align-self:center;font-size:12px;font-weight:700;color:#6b645c;padding:0 4px}.ln{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;margin:2px 0;color:#6b645c}
+.bar+.bar{border-left-color:#d8d2ca}.rep{align-self:center;font-size:12px;font-weight:700;color:#6b645c;padding:0 4px}.cue{margin:4px 0 2px;font-size:13px;font-style:italic;color:#6b645c}.ln{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;margin:2px 0;color:#6b645c}
 .grips{margin:10px 0 0}.grips h4{font-size:13px;margin:6px 0 4px}.dgs{display:flex;flex-wrap:wrap;gap:6px 10px;margin:0;padding:0;list-style:none}
 .dgs li{width:64px;text-align:center;font-size:12px;color:#6b645c}.dgs li b{display:block;font-size:14px;color:#141210}.dgs svg{display:block;width:64px;height:auto}
 .take{margin:8px 0}.take audio{display:block;width:100%;margin-top:4px}
@@ -1191,12 +1191,50 @@ func lessonDateHTML(t pubText, d lessonDate) string {
 // sections of bars: a bar per "| … |" on a chord line, else a cell per chord,
 // with repeat marks ("x2") beside them. Other lines (the scat syllables, tab)
 // stay as they are, monospaced.
-func chartHTML(sheet string) string {
+func chartHTML(sheet string) string { return chartPartHTML(pubText{}, sheet, nil) }
+
+// chartPartHTML is chartHTML that, given a part (the personal brief, W81),
+// draws each lane as a fold of its own: open for the reader's part, closed
+// for the others, a tap opens it (no script). A lane's lines stay as they are.
+func chartPartHTML(pt pubText, sheet string, p *briefPart) string {
 	e := html.EscapeString
 	var sb strings.Builder
 	open := false
-	for _, l := range strings.Split(sheet, "\n") {
+	lanes := map[int]scat.Lane{}
+	if p != nil {
+		for _, l := range scat.SheetLanes(sheet) {
+			lanes[l.Row] = l
+		}
+	}
+	laneEnd := -1
+	for i, l := range strings.Split(sheet, "\n") {
+		if i == laneEnd {
+			sb.WriteString(`</details>`)
+			laneEnd = -1
+		}
+		if ln, ok := lanes[i]; ok {
+			if !open {
+				sb.WriteString(`<div class="sec">`)
+				open = true
+			}
+			switch {
+			case len(p.Roles) == 0 && !p.Out:
+				sb.WriteString(`<details class="lane" open><summary>` + e(ln.Name) + `</summary>`)
+			case p.own(ln.Name):
+				sb.WriteString(`<details class="lane mine" open><summary>` + e(ln.Name) + ` <span>· ` + e(pt.T("pub.g.laneMine")) + `</span></summary>`)
+			default:
+				sb.WriteString(`<details class="lane"><summary>` + e(ln.Name) + `</summary>`)
+			}
+			laneEnd = ln.End
+			continue
+		}
 		t := strings.TrimSpace(l)
+		if laneEnd >= 0 {
+			if t != "" {
+				sb.WriteString(`<div class="ln">` + e(l) + `</div>`)
+			}
+			continue
+		}
 		switch {
 		case t == "":
 			continue
@@ -1212,8 +1250,18 @@ func chartHTML(sheet string) string {
 			sb.WriteString(`<div class="sec">`)
 			open = true
 		}
+		if cue, ok := strings.CutPrefix(t, ">"); ok { // a part cue: the band's own words (W85)
+			if cue = strings.TrimSpace(cue); cue != "" {
+				sb.WriteString(`<div class="cue">` + e(cue) + `</div>`)
+			}
+			continue
+		}
 		bars, rep, ok := chordBars(t)
 		if !ok {
+			if p != nil && p.Lyrics && !strings.Contains(t, "|") { // a sung line on a ticked personal link
+				sb.WriteString(`<div class="ly">` + e(t) + `</div>`)
+				continue
+			}
 			sb.WriteString(`<div class="ln">` + e(l) + `</div>`)
 			continue
 		}
@@ -1225,6 +1273,9 @@ func chartHTML(sheet string) string {
 			sb.WriteString(`<span class="rep">` + e(rep) + `</span>`)
 		}
 		sb.WriteString(`</div>`)
+	}
+	if laneEnd >= 0 {
+		sb.WriteString(`</details>`)
 	}
 	if open {
 		sb.WriteString(`</div>`)

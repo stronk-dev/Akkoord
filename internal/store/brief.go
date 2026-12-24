@@ -41,6 +41,10 @@ type BriefPerson struct {
 	Name   string `json:"person,omitempty"`
 	Role   string `json:"role,omitempty"`
 	Fee    int64  `json:"fee,omitempty"`
+	// Lyrics: a lid ticked *Met echte tekst* for this one person's link
+	// (W85, AGENTS.md rule 1): the page shows the real song text, not scat.
+	// Never set on a link without a person.
+	Lyrics bool `json:"lyrics,omitempty"`
 }
 
 // Personal: the link is for one person (a name is always set on one).
@@ -116,6 +120,9 @@ func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show Br
 		return "", "", err
 	}
 	defer tx.Rollback()
+	if !p.Personal() {
+		p.Lyrics = false // the real text only ever goes to one named person
+	}
 	if p.Personal() {
 		show = BriefShow{Contact: true, Setlist: true, Catering: true}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM event_brief_links WHERE workspace_id = ? AND event_id = ? AND person != ''
@@ -123,8 +130,8 @@ func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show Br
 			return "", "", err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO event_brief_links(token_hash, ref, workspace_id, event_id, show_contact, show_plot, show_setlist, show_catering, show_needs, created_by, member_id, person, role, fee)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, h, ref, m.Workspace.ID, event, show.Contact, show.Plot, show.Setlist, show.Catering, show.Needs, m.ID, nullable(p.Member), p.Name, p.Role, p.Fee)
+	_, err = tx.ExecContext(ctx, `INSERT INTO event_brief_links(token_hash, ref, workspace_id, event_id, show_contact, show_plot, show_setlist, show_catering, show_needs, created_by, member_id, person, role, fee, lyrics)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, h, ref, m.Workspace.ID, event, show.Contact, show.Plot, show.Setlist, show.Catering, show.Needs, m.ID, nullable(p.Member), p.Name, p.Role, p.Fee, p.Lyrics)
 	if err != nil {
 		return "", "", err
 	}
@@ -134,7 +141,7 @@ func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show Br
 // BriefLinks lists the brief links of one event.
 func (s *Store) BriefLinks(ctx context.Context, ws, event int64) ([]BriefLink, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT l.ref, coalesce(c.display_name, ''), l.created_at, l.show_contact, l.show_plot, l.show_setlist, l.show_catering, l.show_needs,
-		coalesce(l.member_id, 0), l.person, l.role, l.fee, l.answer
+		coalesce(l.member_id, 0), l.person, l.role, l.fee, l.lyrics, l.answer
 		FROM event_brief_links l LEFT JOIN members c ON c.id = l.created_by
 		WHERE l.workspace_id = ? AND l.event_id = ? ORDER BY l.created_at, l.ref`, ws, event)
 	if err != nil {
@@ -144,7 +151,7 @@ func (s *Store) BriefLinks(ctx context.Context, ws, event int64) ([]BriefLink, e
 	out := []BriefLink{}
 	for rows.Next() {
 		var l BriefLink
-		if err := rows.Scan(&l.Ref, &l.By, &l.CreatedAt, &l.Contact, &l.Plot, &l.Setlist, &l.Catering, &l.Needs, &l.Member, &l.Name, &l.Role, &l.Fee, &l.Answer); err != nil {
+		if err := rows.Scan(&l.Ref, &l.By, &l.CreatedAt, &l.Contact, &l.Plot, &l.Setlist, &l.Catering, &l.Needs, &l.Member, &l.Name, &l.Role, &l.Fee, &l.Lyrics, &l.Answer); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -186,12 +193,12 @@ func (s *Store) BriefByToken(ctx context.Context, token string) (Workspace, Even
 	var b Brief
 	var gone bool
 	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, l.event_id, l.ref, l.show_contact, l.show_plot, l.show_setlist, l.show_catering, l.show_needs,
-		coalesce(l.member_id, 0), l.person, l.role, l.fee, coalesce(f.fee, 0), l.answer, coalesce(l.created_by, 0), l.created_at,
+		coalesce(l.member_id, 0), l.person, l.role, l.fee, l.lyrics AND l.person != '', coalesce(f.fee, 0), l.answer, coalesce(l.created_by, 0), l.created_at,
 		l.member_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM members m WHERE m.id = l.member_id AND m.removed_at IS NULL)
 		FROM event_brief_links l JOIN workspaces w ON w.id = l.workspace_id
 		LEFT JOIN event_invaller_fees f ON f.event_id = l.event_id AND f.member_id = l.member_id
 		WHERE l.token_hash = ?`,
-		HashToken(token)).Scan(&w.ID, &w.Name, &ev, &b.Ref, &b.Contact, &b.Plot, &b.Setlist, &b.Catering, &b.Needs, &b.Member, &b.Name, &b.Role, &b.Fee, &b.MemberFee, &b.Answer, &b.By, &b.CreatedAt, &gone)
+		HashToken(token)).Scan(&w.ID, &w.Name, &ev, &b.Ref, &b.Contact, &b.Plot, &b.Setlist, &b.Catering, &b.Needs, &b.Member, &b.Name, &b.Role, &b.Fee, &b.Lyrics, &b.MemberFee, &b.Answer, &b.By, &b.CreatedAt, &gone)
 	if errors.Is(err, sql.ErrNoRows) || gone {
 		return w, Event{}, b, ErrNotFound
 	}

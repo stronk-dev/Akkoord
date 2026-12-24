@@ -1626,6 +1626,10 @@ body:has(#stage:not([hidden])) #recMini{display:none}
   #pages.screen :is(.ak-page,.ak-chead,.ak-pause){--ak-chord:var(--ak-chord-screen,#c33620)}
   :is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) :is(.ak-s,.ak-m,.ak-sh,.ak-lb,.ak-pause span,.ak-rm,.ak-tb,.ak-at){color:var(--st-label)}
   :is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) .ak-b :is(.ak-nt span,.ak-kt,.ak-kc,.ak-kd){color:var(--st-note)}
+  /* Part cues (W79, W80): the band's chip reads like a part label, mine in the chord colour, my own sound in the note colour. */
+  :is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) .ak-b .ak-nt.ak-cue>span{color:var(--st-label)}
+  :is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) .ak-b .ak-nt.ak-cue.ak-mine>span{color:var(--ak-chord)}
+  :is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) .ak-b .ak-patch{color:var(--st-note)}
   #stage:is([data-light=dark],[data-light=amber],[data-light=red]) :is(.ak-page,.ak-chead,.ak-pause){--ak-chord:var(--st-root)!important}
   /* Ink in the stage's light (E31): each stored pen colour has a counterpart that reads
      at 4.5:1 or more on the dark page, the highlighter lightens instead of multiplying.

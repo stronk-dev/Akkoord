@@ -9,6 +9,16 @@ import { ROWS, noteRows, roomy, kantRows, KANT_SIZE, contentWidth, pageLeft, isF
 import { stageHeader, stageNoteRows, type StageFrame, type Flow, type Slice } from './stage.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { staffGroups, staffRowHtml, STAFF_CSS, type StaffGroup } from './staff.ts';
+import { partCue, sings, soundKey, type Voice } from './cues.ts';
+
+/**
+ * Part cues on this reader's sheet (W79, W80): the voices they sing (their own
+ * lines stand out), whether they play keys, their own sounds per band cue
+ * (personal, never in the song), and whether a keys player may add one here
+ * (a band song on screen). Words come from the app's language.
+ */
+export interface CueView { voices?: ReadonlySet<Voice>; keys?: boolean; sounds?: Readonly<Record<string, string>>; edit?: boolean; words?: { own: string; add: string } }
+const NONE: ReadonlySet<Voice> = new Set();
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -97,7 +107,7 @@ const PENCIL = `<svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertica
 /** The margin for kanttekeningen: its width in characters (Frame.kant), the char advance in em, whether this block starts its section. */
 interface KantView { ch: number; cw: number; first: boolean }
 
-function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (text: string) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = [], flow?:Flow, k = 1, cw = 0.6, kv?: KantView, first = true, units?: Map<string, number>): string {
+function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (text: string) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = [], flow?:Flow, k = 1, cw = 0.6, kv?: KantView, first = true, units?: Map<string, number>, cv: CueView = {}): string {
   const r = (x: number) => `${(x * row).toFixed(2)}${unit}`;
   // A start time ("[Refrein @1:02]") shows as a small badge on screen, never in print.
   const badge = at !== undefined ? ` <span class="ak-at">${fmtClock(at)}</span>` : '';
@@ -142,17 +152,19 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
           return;
         }
       }
+      // My own lines stand out (W79): a sung line under a cue that names my voice.
+      const mine = 'voice' in l && sings(l.voice, cv.voices ?? NONE) ? ' ak-mine' : '';
       switch (l.kind) {
         // Ink anchors on the words: the lyric row carries the key, its chord row data-k2.
         case 'pair': {
           const p = pairHtml(l.chords, l.lyric, n, slice, k, cw), row = rowOf.get(l);
           const offset=p.offset?'data-offset="'+p.offset+'" ':'';
-          if (!p.chords && slice) { h+=ln('ak-ly',p.lyric); break }
-          h += ln('ak-cl', p.chords, k).replace(` data-k=`, ` data-k2=`).replace('<div ', row !== undefined ? `<div ${offset}data-ln="${row}" ` : '<div ') + ln('ak-ly', p.lyric || '&nbsp;');
+          if (!p.chords && slice) { h+=ln('ak-ly'+mine,p.lyric); break }
+          h += ln('ak-cl', p.chords, k).replace(` data-k=`, ` data-k2=`).replace('<div ', row !== undefined ? `<div ${offset}data-ln="${row}" ` : '<div ') + ln('ak-ly' + mine, p.lyric || '&nbsp;');
           break;
         }
         case 'chords': h += ln('ak-cl', k === 1 ? chordLineHtml(l.chords, n) : pairHtml(l.chords, '', n, undefined, k, cw).chords, k); break;
-        case 'lyric': h += ln('ak-ly', esc(l.lyric.slice(slice?.start,slice?.end))); break;
+        case 'lyric': h += ln('ak-ly' + mine, esc(l.lyric.slice(slice?.start,slice?.end))); break;
         case 'label': {
           const lane = s.lanes?.find(p => p.row === sr);
           if (!lane) { h += ln('ak-lb', esc(l.text)); break }
@@ -160,7 +172,20 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
           h += ln('ak-lb ak-part', `<b>${roleIcon(lane.part)}${esc(lane.part)}</b>${hint}`);
           break;
         }
-        case 'note': h += `<div class="ak-nt"${key}${r0} style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text))}">` + `<span>${PENCIL}${esc(l.text)}</span></div>`; y += wrap(l.text); break;
+        case 'note': {
+          const style = `min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text))}`, cue = partCue(l.text);
+          if (!cue) h += `<div class="ak-nt"${key}${r0} style="${style}">` + `<span>${PENCIL}${esc(l.text)}</span></div>`;
+          else {
+            // A part cue: the band's words as a part chip; a keys player's own sound beside the band's word.
+            const own = cue.voices ? sings(cue.voices, cv.voices ?? NONE) : !!cv.keys;
+            const sk = cue.sound ? soundKey(cue.sound) : '', patch = sk && cv.keys ? cv.sounds?.[sk] : undefined;
+            const extra = patch ? `<b class="ak-patch" title="${esc(cv.words?.own ?? '')}">${esc(patch)}</b>`
+              : sk && cv.keys && cv.edit ? `<button type="button" class="ak-patch ak-patchadd" data-sound="${esc(sk)}">${esc(cv.words?.add ?? '+')}</button>` : '';
+            h += `<div class="ak-nt ak-cue${own ? ' ak-mine' : ''}" data-cue="${cue.part}"${sk ? ` data-sound="${esc(sk)}"` : ''}${key}${r0} style="${style}">` +
+              `<span>${roleIcon(cue.part === 'keys' ? 'toetsen' : 'zang')}${esc(cue.text || cue.label)}</span>${extra}</div>`;
+          }
+          y += wrap(l.text); break;
+        }
         case 'tab': h += ln('ak-tb', esc(l.text)); break;
         case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; y += ROWS.blank; break;
       }
@@ -249,6 +274,7 @@ export interface RenderOpts {
   notation?: Notation;
   sectionStrip?: (b: Block, colW: number) => { html: string; height: number };
   units?: Map<number, Map<string, number>>; // Podium only: occurrence and line key to virtual page unit
+  cues?: CueView; // this reader's voices and keys sounds (W79, W80)
   seqBase?: number; // added to a block's seq for data-seq (e.g. -1 when a notes block leads)
   /** Paper footer in the outer corner: the page number, and the title from page 2 on; false: none.
    *  Unset: the screen's plain "1/2" in the right corner. */
@@ -284,7 +310,7 @@ export function renderPages(song: Song, f: Fit, frame: StageFrame, o: FitOptions
     const seq = b.seq !== undefined ? ` data-seq="${b.seq + (ro.seqBase ?? 0)}"` : '';
     const kch = frame.kant ?? 0, kv = kch ? { ch: kch, cw: o.charWidth, first: !b.part } : undefined;
     const tcol = colW - kch * o.charWidth * f.font, pad = kch ? `;padding-right:${(kch * o.charWidth).toFixed(3)}em` : '';
-    pages[p.page] += `<section class="ak-b${kv ? ' ak-km' : ''}" data-sec="${esc(b.section.name)}"${seq} data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}${pad}">${sectionHtml(b.section, row, unit, n, text => ro.flow ? stageNoteRows(text, f.font, tcol, o.charWidth) : noteRows(text.length, f.font, tcol, o.charWidth), ro.sectionStrip?.(b, colW), b.at, b.keys, ro.flow, ck, o.charWidth, kv, !b.part, ro.units?.get((b.seq ?? 0) + (ro.seqBase ?? 0)))}</section>`;
+    pages[p.page] += `<section class="ak-b${kv ? ' ak-km' : ''}" data-sec="${esc(b.section.name)}"${seq} data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}${pad}">${sectionHtml(b.section, row, unit, n, text => ro.flow ? stageNoteRows(text, f.font, tcol, o.charWidth) : noteRows(text.length, f.font, tcol, o.charWidth), ro.sectionStrip?.(b, colW), b.at, b.keys, ro.flow, ck, o.charWidth, kv, !b.part, ro.units?.get((b.seq ?? 0) + (ro.seqBase ?? 0)), ro.cues)}</section>`;
   }
   return pages.map((h, i) =>
     `<div class="ak-page${ck === 1 ? '' : ' ak-ck'}" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}${cw}">${h}` +
@@ -336,6 +362,14 @@ export const PAGE_CSS = `
 .ak-dg{display:inline-block;cursor:pointer}
 .ak-page .ak-b .ak-nt,.ak-page .ak-b .ak-nt span{white-space:normal;overflow-wrap:anywhere}.ak-nt{overflow:hidden}.ak-nt span{display:block;width:fit-content;max-width:100%;line-height:inherit;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:.92em;color:#2f5fa7;background:#2f5fa714;border-radius:.3em;padding:0 .35em}
 .ak-tb{color:#6b645c}
+.ak-page .ak-b .ak-cue{display:flex;align-items:center;gap:.45em;white-space:nowrap}
+.ak-page .ak-b .ak-nt.ak-cue>span{display:inline-flex;align-items:center;gap:.27em;flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:normal .8em Archivo,Inter,system-ui,sans-serif;color:#6b645c;background:none;border:1px solid currentColor;border-radius:1em;padding:0 .5em;line-height:1.28}
+.ak-cue svg{width:1.08em;height:1.08em;flex:none}
+.ak-page .ak-b .ak-nt.ak-cue.ak-mine>span{color:var(--ak-chord,#b63521);font-weight:700}
+.ak-patch{flex:none;font:600 .78em Inter,system-ui,sans-serif;color:#2f5fa7;border:1px dashed currentColor;border-radius:.35em;padding:0 .4em;line-height:1.3;background:#2f5fa70f}
+button.ak-patchadd{cursor:pointer;font-weight:500}
+@media print{button.ak-patchadd{display:none}}
+.ak-ly.ak-mine{font-weight:700;background:var(--ak-mine-bg,#f2c94c33);border-radius:.15em}
 .ak-page .ak-b>.ak-kt{position:absolute;right:0;white-space:normal;overflow:hidden;overflow-wrap:anywhere;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:${KANT_SIZE}em;color:#2f5fa7;padding-left:.75em;cursor:pointer}
 .ak-page .ak-b>.ak-kt::before{content:"";position:absolute;left:0;top:.7em;width:.5em;border-top:1px solid currentColor;opacity:.55}
 .ak-page .ak-b>.ak-ks{font-weight:700}.ak-page .ak-b>.ak-ks::before{display:none}

@@ -66,6 +66,12 @@ func sungWords(src string) map[string]bool {
 		if !inBody || isChordLine(l) || reTab.MatchString(l) || reLabel.MatchString(l) {
 			continue
 		}
+		// A part cue is band text and goes along as written (W85); it is not sung.
+		if t, ok := noteText(l); ok {
+			if _, ok := partCue(t); ok {
+				continue
+			}
+		}
 		// In a part marker only the vocabulary word is public. Count every
 		// word after the colon (including quoted lyrics) as private.
 		if laneName(l) != "" {

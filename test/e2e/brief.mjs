@@ -18,6 +18,9 @@
 // confirmed rehearsal's page Briefing sits on the line-up row too, without a
 // fee; the page says Repetitie, when it begins, where and the set as scat;
 // the crew and room link stays a gig's.
+// Met echte tekst (W85): ticked on Tess's link, her page alone shows the
+// lyrics; withdrawn it shows nothing. Per song (W86): Vera sits out the song
+// whose bass Anna takes that evening.
 // usage: node test/e2e/brief.mjs <baseURL> <invite> <db> (screenshots: E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkOrganiserSet } from './organiser-set.mjs';
@@ -244,6 +247,55 @@ try {
   check(await A.until(`return !/Ruben/.test(document.querySelector('${open}')?.textContent||'x')`), 'the row drops the name once withdrawn');
   check(await A.until(`return document.querySelector('${row}')?.dataset.state==='open'`), 'revoking the confirmed link opens the part again', await A.ev(`return document.querySelector('${row}')?.outerHTML`));
 
+  // ---------- W85: Met echte tekst on one person's link (AGENTS.md rule 1) ----------
+  // Tess fills in on guitar and sings a backing line: the lid ticks Met echte
+  // tekst; only her link shows the lyrics, and withdrawing it stops it.
+  await A.size(390, 844);
+  await A.ev(`window.__shared=null`);
+  await A.click(open);
+  await A.until(`return !!document.querySelector('#pbDlg[open] [data-b=share]')`);
+  const tick = await A.ev(`const i=document.getElementById('pbLyrics');return {on:!!i, checked:!!i?.checked, line:document.getElementById('pbLyr')?.innerText||''}`);
+  check(tick.on && !tick.checked && /Met echte tekst/.test(tick.line) && /Alleen deze link toont dan de songtekst/.test(tick.line), 'the sheet offers Met echte tekst, off, with one plain line', tick);
+  await A.type('#pbName', 'Tess');
+  await A.click('#pbLyrics');
+  check(await A.until(`return /met de songtekst/.test(document.querySelector('#pbDlg .pbhas')?.innerText||'')`), 'ticked: the list says the chords come with the lyrics', await A.text('#pbDlg .pbhas'));
+  for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
+    await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(250);
+    check(await A.ev(`const d=document.querySelector('#pbDlg'),l=document.getElementById('pbLyr').getBoundingClientRect();return d.scrollWidth<=d.clientWidth+1&&l.right<=d.getBoundingClientRect().right+1&&l.height>=20`), `${w} ${theme}: the tick and its line fit the sheet`);
+    if (SHOTS) await A.shot(`${SHOTS}/brief-lyrics-tick-${w}-${theme}.png`);
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await A.click('#pbDlg [data-b=share]');
+  const tessUrl = await A.until(`return window.__shared?.url`);
+  check(await A.ev(`return document.getElementById('pbLyrics').disabled`), 'once made, the tick is fixed for that link (a change is a new link)');
+  await A.ev(`document.getElementById('pbDlg').close()`);
+  check((await A.ev(req('GET', `/api/planner/events/${ev.id}/briefs`))).j.links.some(l => l.person === 'Tess' && l.lyrics === true), 'the tick is stored on Tess\'s link');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await O.size(w, h);
+    await O.send('Page.navigate', { url: tessUrl }); await sleep(800);
+    const tp = await O.ev(`return {all:document.body.innerText,robots:document.querySelector('meta[name=robots]')?.content,fits:document.documentElement.scrollWidth<=innerWidth}`);
+    check(/vlinderkoorts in de stille straat/.test(tp.all) && /Met de songtekst/.test(tp.all) && tp.robots === 'noindex' && tp.fits, `${w}: Tess's page shows the lyrics, says they are for her, noindex, fits`, tp);
+    check(await O.ev(`const l=document.querySelector('#s1 .ly');return !!l&&parseFloat(getComputedStyle(l).fontSize)>=16&&l.getBoundingClientRect().right<=innerWidth+1`), `${w}: the lyrics read as text at 16 px, inside the screen`);
+    await O.ev(`document.querySelector('#s1').scrollIntoView({block:'start'})`);
+    if (SHOTS) for (const theme of ['light', 'dark']) {
+      await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(200);
+      await O.shot(`${SHOTS}/brief-lyrics-page-${w}-${theme}.png`);
+    }
+  }
+  await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await O.size(390, 844);
+  await A.size(390, 844);
+  await A.click(open);
+  await A.until(`return !!document.querySelector('#pbDlg[open] #pbOld:not([hidden]) [data-b=revoke]')`);
+  check(/met echte tekst/.test(await A.text('#pbDlg #pbOld')), 'the sheet says the existing link carries the lyrics', await A.text('#pbDlg #pbOld'));
+  await A.click('#pbDlg [data-b=revoke]'); await sleep(100);
+  await A.click('#pbDlg [data-b=revoke]');
+  await A.until(`return document.querySelector('#pbDlg #pbOld').hidden`);
+  await A.ev(`document.getElementById('pbDlg').close()`);
+  await O.send('Page.navigate', { url: tessUrl }); await sleep(800);
+  const gone = await O.ev(`return document.body.innerText`);
+  check(/werkt niet meer/.test(gone) && !/vlinderkoorts/.test(gone), 'withdrawn, the ticked link shows nothing', gone);
+
   // ---------- what changed (S87, A1 proposal 1F) ----------
   // Vera, the band's invaller, plays bass on this gig; the room gets one link
   // with the times, the set, the stage plot and what the band needs from it.
@@ -326,6 +378,18 @@ try {
   const cPage = await O.ev(`return document.querySelector('.changed')?.textContent||''`);
   check(/: tijden$/.test(cPage), 'a link without the set says only that the times changed', cPage);
 
+  // W86: the brief follows each song's own Bezetting. Anna takes the bass in
+  // Havenlicht that evening: Vera's page says she sits that song out.
+  const evening = `?set=${set.id}&event=${ev.id}`;
+  const roles = (await A.ev(req('GET', `/api/songroles/${song2}${evening}`))).j;
+  const bas = roles.parts.find(p => p.label === 'bas');
+  check(!!bas && (await A.ev(req('PUT', `/api/songroles/${song2}${evening}`, { base: roles.base, key: bas.key, part: { ...bas, players: [{ id: annaId }] } }))).status === 200, 'Anna takes the bass in Havenlicht that evening');
+  await O.send('Page.navigate', { url: veraUrl }); await sleep(800);
+  const perSong = await O.ev(`return {s1:document.querySelector('#s1')?.innerText||'',s2:document.querySelector('#s2')?.innerText||'',who:document.querySelector('.who')?.innerText||''}`);
+  check(/Havenlicht/.test(perSong.s1) && /niet mee/.test(perSong.s1) && !/niet mee/.test(perSong.s2) && /bas/.test(perSong.who), "Vera's page follows each song's part: she sits out Havenlicht, plays bass in Kadelicht", perSong);
+  await O.ev(`document.querySelector('#s1').scrollIntoView({block:'start'})`);
+  if (SHOTS) { await O.shot(`${SHOTS}/brief-songpart-390.png`); await O.size(1440, 900); await sleep(200); await O.shot(`${SHOTS}/brief-songpart-1440.png`); await O.size(390, 844) }
+
   // ---------- W33: the personal briefing for a rehearsal ----------
   const RDAY = ymd(new Date(Date.now() + 6 * 864e5));
   const reh = (await A.ev(req('POST', '/api/planner/events', { day: RDAY, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenruimte Noord', note: 'geheimpje van de band', setlist: set.id }))).j;
@@ -353,5 +417,36 @@ try {
   check(!/Optreden ·|Gage|geheimpje|vlinderkoorts|stille straat|Winterset|Anna/.test(rv.t) && rv.fits && rv.yes, 'no fee, lyrics, notes or names; Ik speel mee; fits a phone', rv);
   if (SHOTS) { for (const theme of ['light', 'dark']) { await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await O.size(390, 844); await sleep(200); await O.shot(`${SHOTS}/w33-brief-reh-page-390-${theme}.png`); await O.size(1440, 900); await sleep(200); await O.shot(`${SHOTS}/w33-brief-reh-page-1440-${theme}.png`) } }
   await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+
+  // ---------- W81: the brief follows the invaller's own part ----------
+  // R5 Tess stands in on trumpet and has no account: she opens her link from
+  // the chat and reads the form first, the chords and the horn line in B-flat,
+  // her lane open and the band's other parts folded; a tap opens one.
+  const lanes = (await A.ev(req('POST', '/api/songs', { body: 'Title: Drie sporen\nKey: C\nTempo: 100\n\n[Intro]\n| C . . . | G . . . |\n\n[Refrein]\nC            G\nzeppelinwolken boven het kanaal\nDrums: let op "kanaal"\nHH|x-x-x-x-|\nSD|--o---o-|\nBD|o---o---| x4\nBlazers:\n| F#  A  B  . | A  .  .  . |\n\n[Refrein]\nC            G\nzeppelinwolken boven het kanaal\n' }))).j.id;
+  const lset = (await A.ev(req('POST', '/api/setlists', { name: 'Koperset', items: [{ song: lanes }] }))).j;
+  const lgig = (await A.ev(req('POST', '/api/planner/events', { day: ymd(new Date(Date.now() + 9 * 864e5)), part: 'avond', kind: 'optreden', start: '21:00', place: 'Het Veerhuis', setlist: lset.id }))).j;
+  const mk = async (name, role) => (await A.ev(req('POST', `/api/planner/events/${lgig.id}/briefs`, { person: { name, role } }))).j?.url;
+  const tess = await mk('Tess', 'trompet'), dries = await mk('Dries', 'drums');
+  check(tess && dries, 'personal links for a trumpet and a drum part', [tess, dries]);
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url: tess }); await sleep(800);
+  const tv = await O.ev(`const s=document.querySelector('#s1');const f=s.querySelector('.form'),sec=s.querySelector('.sec');
+    return {t:document.body.innerText,meta:s.querySelector('.meta')?.textContent||'',formFirst:!!f&&!!sec&&(f.compareDocumentPosition(sec)&Node.DOCUMENT_POSITION_FOLLOWING)>0,
+      form:f?.textContent||'',mine:[...s.querySelectorAll('.form li.mine')].map(l=>l.textContent),
+      open:[...s.querySelectorAll('details.lane[open] summary')].map(x=>x.textContent),shut:[...s.querySelectorAll('details.lane:not([open]) summary')].map(x=>x.textContent),
+      horns:s.querySelector('details.lane.mine .ln')?.textContent||'',bars:[...s.querySelectorAll('.bar')].map(b=>b.textContent),fits:document.documentElement.scrollWidth<=390}`);
+  check(/Toonsoort D/.test(tv.meta) && /B♭ · klinkt in C/.test(tv.meta) && tv.bars.includes('D') && !tv.bars.includes('C') && /G#/.test(tv.horns) && !/F#/.test(tv.horns), 'Tess reads the chords and her horn line in B♭, and what it sounds in', tv);
+  check(tv.formFirst && /Intro\s*2 maten/.test(tv.form) && /Refrein\s*×2/.test(tv.form) && tv.mine.some(m => /Refrein/.test(m)), 'the form comes first, with bars, repeats and where she plays', tv);
+  check(tv.open.length === 1 && /Blazers/.test(tv.open[0]) && /jouw partij/.test(tv.open[0]) && tv.shut.some(x => /Drums/.test(x)) && /tik op een andere partij/.test(tv.t), 'her lane is open, the drum lane folded', tv);
+  check(!/zeppelin|wolken|kanaal|let op/.test(tv.t) && tv.fits, 'never a lyric or a lane remark quoting one; fits a phone', tv.t);
+  const shoot = async name => { if (!SHOTS) return; for (const theme of ['light', 'dark']) { await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); for (const [w, h] of [[390, 844], [1440, 900]]) { await O.size(w, h); await sleep(200); await O.ev(`document.getElementById('s1').scrollIntoView()`); await O.shot(`${SHOTS}/w81-${name}-${w}-${theme}.png`) } } await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await O.size(390, 844) };
+  await shoot('trompet');
+  await O.click('#s1 details.lane:not([open]) summary');
+  check(await O.until(`return document.querySelectorAll('#s1 details.lane[open]').length===2&&/HH\\|/.test(document.querySelector('#s1').innerText)`), 'a tap on Drums shows that part too');
+  await shoot('trompet-alles');
+  await O.send('Page.navigate', { url: dries }); await sleep(800);
+  const dv = await O.ev(`const s=document.querySelector('#s1');return {meta:s.querySelector('.meta')?.textContent||'',open:[...s.querySelectorAll('details.lane[open] summary')].map(x=>x.textContent),bars:[...s.querySelectorAll('.bar')].map(b=>b.textContent)}`);
+  check(/Toonsoort C/.test(dv.meta) && !/klinkt in/.test(dv.meta) && dv.bars.includes('C') && dv.open.length === 1 && /Drums/.test(dv.open[0]), 'Dries reads concert pitch with only his drum lane open', dv);
+  await shoot('drums');
   finish();
 } catch (e) { finish(e) }

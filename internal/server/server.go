@@ -494,6 +494,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/songs/{id}/myview", s.auth(s.getMyView))
 	mux.Handle("PUT /api/songs/{id}/myview", s.auth(s.putMyView))
 	mux.Handle("GET /api/myviews", s.auth(s.listMyViews))
+	mux.Handle("GET /api/mysounds", s.auth(s.listMySounds))
+	mux.Handle("PUT /api/songs/{id}/mysound", s.auth(s.putMySound))
 	mux.Handle("GET /api/songs/{id}/revisions/{rid}", s.auth(s.getRevision))
 	mux.Handle("POST /api/songs/{id}/revisions/{rid}/restore", s.auth(s.restoreRevision))
 	mux.Handle("GET /api/practice", s.auth(s.getPractice))

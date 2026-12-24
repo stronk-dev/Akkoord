@@ -6,7 +6,10 @@
 // The output depends only on syllable counts per word, line and section
 // structure, which lines repeat, chord anchors and the seed. It never depends
 // on the letters of the lyrics, so it cannot be turned back into them.
-// Performance notes and the Notes/Credits/Link/Status metadata are dropped.
+// Performance notes and the Notes/Credits/Link/Status metadata are dropped;
+// a part cue (who sings which line, the keys sound) is band text and stays
+// as written (cues.go, W85). Text is the one exception: the real sheet, for
+// a personal link a lid ticked (AGENTS.md rule 1).
 package scat
 
 import (
@@ -51,7 +54,31 @@ func Sheet(src string, seed uint64) string { return render(src, seed, false, fal
 // no scat). Metadata is left out. Like Render it never carries lyrics.
 func Chart(src string) string { return render(src, 0, true, false) }
 
-func render(src string, seed uint64, chart, meta bool) string {
+// Text is the band's own sheet without the metadata block: the real lyrics,
+// section names, chords and notes. It is not scat. Only a personal link a lid
+// ticked *Met echte tekst* for may receive it (AGENTS.md rule 1, W85); every
+// other view without login gets Sheet, Render or Chart.
+func Text(src string) string {
+	lines, first, _ := split(src)
+	var out []string
+	for _, l := range lines[first:] {
+		if strings.TrimSpace(l) == "" && (len(out) == 0 || out[len(out)-1] == "") {
+			continue
+		}
+		out = append(out, l)
+	}
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return strings.Join(out, "\n") + "\n"
+}
+
+// split normalises a song's lines and finds where its body starts (the
+// first section header, else past the metadata block).
+func split(src string) ([]string, int, func(string) (string, bool)) {
 	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
 	src = strings.ReplaceAll(src, "\t", "    ")
 	lines := strings.Split(src, "\n")
@@ -99,6 +126,11 @@ func render(src string, seed uint64, chart, meta bool) string {
 			first = i
 		}
 	}
+	return lines, first, header
+}
+
+func render(src string, seed uint64, chart, meta bool) string {
+	lines, first, header := split(src)
 	// Section names, by first appearance in the body (DESIGN §6: type plus number only).
 	names := newSectionNames()
 	for _, l := range lines[first:] {
@@ -139,7 +171,8 @@ func render(src string, seed uint64, chart, meta bool) string {
 		}
 		sec = nil
 	}
-	prev := "" // kind of the last emitted line
+	prev := ""        // kind of the last emitted line
+	sing := singers{} // singer names by first appearance (part cues)
 	for i := 0; i < len(body); i++ {
 		l := body[i]
 		if name, ok := header(l); ok {
@@ -155,7 +188,19 @@ func render(src string, seed uint64, chart, meta bool) string {
 				prev = "blank"
 			}
 		case "note":
-			// Dropped. Keep a chord-only line from pairing with the next lyric.
+			// A part cue goes along as written (who sings which line, the keys
+			// sound; W85); every other note is dropped. The chart has no sung
+			// lines, so no vocal cues.
+			t, _ := noteText(l)
+			if _, vocal := sing.vocal(t); chart && vocal {
+				t = ""
+			}
+			if c := sing.scatCue(t); c != "" {
+				emit(c)
+				prev = "other"
+				continue
+			}
+			// Keep a chord-only line from pairing with the next lyric.
 			if prev == "chords" {
 				emit("")
 				prev = "blank"

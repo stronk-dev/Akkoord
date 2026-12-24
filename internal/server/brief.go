@@ -26,9 +26,13 @@ import (
 // brief, made from the gig's line-up: an invaller found outside the band
 // or a quiet member who will not open the app (DESIGN §13). It shows their
 // part, the times, place and contact, the set with keys, capo and tempos as
-// scat charts (rule 1: never lyrics), the band's reference takes and that
+// scat charts (rule 1: no lyrics unless ticked, below), the band's reference takes and that
 // person's fee only: the member's invaller fee for this gig, else the
 // amount typed on the link. One per person and gig: a new one replaces it.
+// A lid may tick *Met echte tekst* (person.lyrics, W85; AGENTS.md rule 1's one
+// exception): that link alone then shows the band's own sheet instead of
+// scat. It is stored per link, dies with it, and is never set on a link
+// without a person.
 //
 // The page is built from a fixed list of fields: the band name, the day, the
 // times, the place, address and parking. The contact person and phone, the
@@ -78,6 +82,7 @@ type briefPersonReq struct {
 	Name   string `json:"name"`
 	Role   string `json:"role"`
 	Fee    int64  `json:"fee"`
+	Lyrics bool   `json:"lyrics"` // Met echte tekst (W85): only on one person's link
 }
 
 func briefUntil(e store.Event) string {
@@ -102,7 +107,7 @@ func (s *server) createBriefLink(w http.ResponseWriter, r *http.Request) {
 	}
 	var p store.BriefPerson
 	if req.Person != nil {
-		p = store.BriefPerson{Member: req.Person.Member, Name: cleanName(req.Person.Name, 60), Role: cleanName(req.Person.Role, 40), Fee: req.Person.Fee}
+		p = store.BriefPerson{Member: req.Person.Member, Name: cleanName(req.Person.Name, 60), Role: cleanName(req.Person.Role, 40), Fee: req.Person.Fee, Lyrics: req.Person.Lyrics}
 		if p.Member == 0 && p.Name == "" {
 			writeErr(w, http.StatusBadRequest, "a personal link needs a name")
 			return

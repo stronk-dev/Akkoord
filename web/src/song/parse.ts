@@ -4,11 +4,13 @@
 import { parseTuning } from '../music/tuning.ts';
 import { drumRow, timingLine, laneSpec, laneRanges, lanePart, type Lane, type LaneWarning } from './lanes.ts';
 import { bareToken, isChordLine, parseChord, tokenize } from './chord.ts';
+import { partCue, type Voice } from './cues.ts';
 
 export type Line =
-  | { kind: 'pair'; chords: string; lyric: string } // chord line over lyric line, columns aligned
+  // voice: who sings a sung line, from the vocal cue above it ("> Zang: 2e stem", cues.ts); unset without one
+  | { kind: 'pair'; chords: string; lyric: string; voice?: Voice[] } // chord line over lyric line, columns aligned
   | { kind: 'chords'; chords: string } // instrumental / chord-only line
-  | { kind: 'lyric'; lyric: string } // lyric without chords
+  | { kind: 'lyric'; lyric: string; voice?: Voice[] } // lyric without chords
   | { kind: 'label'; text: string } // "Solo", "Riff x2" inside a section
   | { kind: 'tab'; text: string } // tablature staff line, kept verbatim
   | { kind: 'note'; text: string } // performance note: "> allemaal stil", "{c: phaser aan}" (band-only, like lyrics)
@@ -332,6 +334,7 @@ export function parseSong(src: string, parts: readonly string[]=[]): Song {
   if(warnings.length)song.laneWarnings=warnings.map(w=>({...w,row:w.row+first}));
   const labels = new Map(ranges.map(l=>[l.row,l]));
   let lane: Lane | undefined;
+  let voice: Voice[] | undefined; // the last vocal cue of this section
   for (let i = 0; i < body.length; i++) {
     const l = body[i];
     const h = isHeader(l);
@@ -341,6 +344,7 @@ export function parseSong(src: string, parts: readonly string[]=[]): Song {
       cur = { name, lines: [] };
       if (h[2]) cur.remark = h[2];
       open.length = 0;
+      voice = undefined;
       headRow.set(cur, first + i);
       if (times.length) { cur.at = times[0]; if (times.length > 1) cur.reps = times.slice(1) }
       song.sections.push(cur); continue;
@@ -390,12 +394,16 @@ export function parseSong(src: string, parts: readonly string[]=[]): Song {
       (cur.lanes ??= []).push(lane);
       at({kind:'label',text:l.trim()}); continue;
     }
-    if (nt) { at({ kind: 'note', text: (nt[1] ?? nt[2] ?? '').trim() }); continue }
+    if (nt) {
+      const text = (nt[1] ?? nt[2] ?? '').trim(), cue = partCue(text);
+      if (cue?.voices) voice = cue.voices;
+      at({ kind: 'note', text }); continue;
+    }
     if (tabs[i]) { at({ kind: 'tab', text: l }); continue }
     if (isChordLine(l)) {
       const next = body[i + 1];
       if (!lane && !labels.has(i+1) && next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !tabs[i + 1] && !NOTE.test(next)) {
-        const ln: Line = { kind: 'pair', chords: l, lyric: next };
+        const ln: Line = { kind: 'pair', chords: l, lyric: next, ...(voice ? { voice } : {}) };
         rowOf.set(ln, first + i); cover(ln);
         cur.lines.push(ln);
         i++;
@@ -403,7 +411,7 @@ export function parseSong(src: string, parts: readonly string[]=[]): Song {
       continue;
     }
     if (lane) { at({ kind:'note', text:l }); continue }
-    at(LABEL.test(l) ? { kind: 'label', text: l.trim() } : { kind: 'lyric', lyric: l });
+    at(LABEL.test(l) ? { kind: 'label', text: l.trim() } : { kind: 'lyric', lyric: l, ...(voice ? { voice } : {}) });
   }
 
   // Tidy blanks: none at section edges, at most one in a row.
