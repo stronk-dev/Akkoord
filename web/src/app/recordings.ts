@@ -160,7 +160,8 @@ interface Member { id: number; name: string }
 interface SongInfo { id: number; title: string; artist: string; key?: string; status?: string }
 interface SetInfo { id: number; name: string; date: string; items: { song?: number; break?: boolean }[] }
 interface EvInfo { id: number; day: string; part: string; kind: string; start: string; place: string; setlist?: number; setlist_name?: string }
-interface Up { who: string; id: number; file: File; url: string; sent: number; err: string; done: boolean; failed: boolean }
+/** opened: the finished upload handed over to the editor once (its page was open, or opened after). */
+interface Up { who: string; id: number; file: File; url: string; sent: number; err: string; done: boolean; failed: boolean; opened?: boolean }
 interface An { marks?:number[]; frac: number; state: 'run' | 'done' | 'err'; msg: string; replace: boolean; result?: { chapters: Chapter[]; skips: Span[]; peaks: number[]; duration: number; regions: Region[]; ref: number | null } }
 
 const PEND = 'akkoord.rec.pending';
@@ -744,7 +745,7 @@ async function pump(u: Up) {
       await applyAnalysis(u.id);
       libChanged();
       const loose = isLoose(r.j);
-      if (cur?.id === u.id && active() && !loose) enterEditor(); // after an upload: straight into the editor (a session)
+      if (cur?.id === u.id && active() && !loose) { u.opened = true; enterEditor() } // after an upload: straight into the editor (a session)
       else if (cur?.id === u.id) drawMain();
       toast(loose ? `${recordingKind(r.j)} ${uiText('uiOpnames.geuploadAlleenJijHoortHem')}` : uiText('uiOpnames.opnameGeuploadAlleenJijZiet'), 6000, 'nod');
       return;
@@ -1914,10 +1915,11 @@ async function readCur(id: number | null, edit: boolean, t?: number, following?:
     let [r] = await Promise.all([api<Rec>('GET', `/api/recordings/${id}`), loadComments(id)]);
     // A small upload can finish while this first read waits on comments.
     // Its old uploading snapshot would prevent applyAnalysis from saving.
-    if (r.ok && r.j.state === 'uploading' && ups.get(id)?.done) {
-      r = await api<Rec>('GET', `/api/recordings/${id}`);
-      if (r.ok && isSource(r.j) && !isLoose(r.j)) edit = true;
-    }
+    if (r.ok && r.j.state === 'uploading' && ups.get(id)?.done) r = await api<Rec>('GET', `/api/recordings/${id}`);
+    // The upload finished before this page had its recording (on a busy server the first read can
+    // even answer after /complete): the editor opens here, once, as it would have at completion.
+    const up = ups.get(id);
+    if (up?.done && !up.opened && r.ok && r.j.state !== 'uploading' && isSource(r.j) && !isLoose(r.j)) { up.opened = true; edit = true }
     if(following && !following())return false;
     if(current&&!current())return false;
     if(following && (!r.ok || r.j.visibility!=='band')){
