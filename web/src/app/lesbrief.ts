@@ -12,7 +12,8 @@ import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // along with. No free text, no pupil data, no attendance. An existing link
 // gets or changes a list only when a lid chooses to (Oefenlijst at the link).
 
-import { esc, api, app, arm, copy, toast, inspector, may } from './core.ts';
+import { esc, api, app, arm, bp, copy, toast, inspector, may } from './core.ts';
+import { previewHtml } from './preview.ts';
 import { icon } from './icons.ts';
 import { lessonGrips } from '../song/lessongrips.ts';
 import type { Grip } from '../song/resolve.ts';
@@ -100,7 +101,7 @@ export async function openLesbrief(set: { id: number; date?: string; place?: str
 
   const takeRow = (t: Own, kind: string) => `<div class="row lbtake" data-id="${t.id}"><span>${icon('listen')} ${esc(t.name || uiText('firstcard.recording'))} <span class="small">${esc(t.day)}</span></span>
     <select name="take-${t.id}" aria-label="${uiAttribute('uiLiedjes.opDeLesbrief')} ${esc(t.name || uiText('firstcard.recording'))}"><option value="">${uiText('uiLiedjes.nietOpDeLink')}</option>${t.lesson ? '' : `<option value="docent"${kind === 'docent' ? ' selected' : ''}>${uiText('uiLiedjes.mijnOefenopname')}</option>`}<option value="les"${kind === 'les' ? ' selected' : ''}>${uiText('uiLiedjes.opnameVanDeLesMet')}</option></select>
-    <div class="lbwhole small"${kind ? '' : ' hidden'}><span>${esc(uiText('lesbrief.wholeTake', { time: clock(t.duration || 0) }))}</span><audio controls preload="none" src="/api/recordings/${t.id}/audio"></audio></div></div>`;
+    <div class="lbwhole small"${kind ? '' : ' hidden'}><span>${esc(uiText('lesbrief.wholeTake', { time: clock(t.duration || 0) }))}</span>${previewHtml(bp(`/api/recordings/${t.id}/audio`), t.name || uiText('firstcard.recording'), uiText('setlist.lesson'), t.duration || 0, true)}</div></div>`;
 
   const taskRow = (k: Task) => {
     const it = items.find(x => x.item === k.item) ?? items[0];

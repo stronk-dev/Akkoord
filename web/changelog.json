@@ -21,6 +21,43 @@
     ]
   },
   {
+    "id": "2026-12-24-wie-antwoordt-nog",
+    "date": "2026-12-24",
+    "title": "Wie antwoordt nog, en de lesbrief bij de set",
+    "items": [
+      "Regel je de optredens? Op Vandaag staat bij Straks hoeveel mensen nog niet hebben gezegd of ze komen, met hun namen. Eén tik opent de dag: daar zie je wie nog open staat en tik je op een gezicht om die persoon eraan te herinneren.",
+      "Heeft een setlijst een lesbrief die nog werkt, dan staat de knop Lesbrief bovenaan de set, met de dag tot wanneer de link werkt. Zonder lesbrief vind je hem zoals altijd onder Meer."
+    ]
+  },
+  {
+    "id": "2026-12-23-een-speler",
+    "date": "2026-12-23",
+    "title": "Eén ding tegelijk horen",
+    "items": [
+      "Speelt er een opname onderin en tik je een spraakbericht aan, dan stopt de opname en hoor je alleen het bericht. Zo werkt het nu overal: bij de lesbrief, op een muzikantenpagina, bij Mijn opnames en bij Knip aanpassen. Start je daarna weer iets onderin, dan stopt het andere."
+    ]
+  },
+  {
+    "id": "2026-12-23-eigen-werk-aanhang",
+    "date": "2026-12-23",
+    "title": "Tekst naar een andere band alleen bij eigen werk, aanhang ziet wie er speelt",
+    "items": [
+      "Bij een jam met Tekst delen zien spelers van andere bands alleen de echte tekst van liedjes die bij jullie als eigen werk staan. Covers blijven akkoorden en scat. Het vinkje eigen nummer in de pool is weg: eigen werk zet je bij het liedje zelf.",
+      "Een liedje in een gedeelde ruimte dat gekopieerd mag worden, gaat alleen met tekst mee als het eigen werk is. Een cover komt bij de andere band aan als akkoorden en scat. Het vinkje en Kopie nemen zeggen welke van de twee het is.",
+      "Aanhang ziet van de band alleen wie er speelt: de leden en invallers, met naam, foto en instrument. De andere aanhang, coaches en wie wat is in de band blijven verborgen, ook in het kanaal Aanhang en bij wie er online is."
+    ]
+  },
+  {
+    "id": "2026-12-23-wie-krijgt-datumvragen",
+    "date": "2026-12-23",
+    "title": "Datumvragen alleen aan wie meespeelt",
+    "items": [
+      "Een coach krijgt geen vragen meer over repetities en optredens, en telt niet mee bij wie er kan.",
+      "Val je in? Dan krijg je alleen vragen over de data waarvoor je in de bezetting staat, of tot je laatste dag. Zelf invullen kan altijd.",
+      "Mijn agenda meldt dat iets botst alleen nog op data waar je echt voor gevraagd bent."
+    ]
+  },
+  {
     "id": "2026-12-23-sessie-weg",
     "date": "2026-12-23",
     "title": "Geen ‘sessie’ meer: elk ding z’n eigen woord",
@@ -40,6 +77,26 @@
     ]
   },
   {
+    "id": "2026-12-23-opmerking-bij-het-woord",
+    "date": "2026-12-23",
+    "title": "Een opmerking bij het woord, op het blad",
+    "items": [
+      "Selecteer een woord (of een paar) in het blad en kies Opmerking: je opmerking staat er als een pennenstreep bij, met de eerste woorden ernaast, zoals je met een potlood op je partij schrijft.",
+      "Tik op de geschreven regel om te reageren, hem op Klaar te zetten (met Ongedaan maken) of hem met Op het blad zetten als kanttekening in het liedje te zetten. Een opmerking bij een opname speelt dat stukje herhaald af.",
+      "Onder Opmerkingen bovenaan het liedje staat alles: open, zonder plek (ook als de woorden zijn veranderd) en afgerond. Op Podium zie je die voor de hele band en voor jouw partij."
+    ]
+  },
+  {
+    "id": "2026-12-23-wisselen-tussen-bands",
+    "date": "2026-12-23",
+    "title": "Wisselen tussen bands: niets kwijt, verder waar je was",
+    "items": [
+      "Ben je halverwege een opmerking bij een opname, een bericht op de bandpagina of een reactie, en wissel je naar je andere band? De tekst blijft op dit apparaat bewaard en staat er weer als je terugkomt, ook na herladen. De andere band ziet hem nooit.",
+      "Wat speelt, stopt bij het wisselen. Terug in de band staat onderin Verder luisteren met de tijd waar je was, of Verder meespelen bij het couplet of refrein waar je zat. Eén tik en het gaat verder.",
+      "Bij uitloggen zegt Akkoord hoeveel concepten er nog op dit apparaat staan en wist ze daarna."
+    ]
+  },
+  {
     "id": "2026-12-23-opmerking-stuk",
     "date": "2026-12-23",
     "title": "Een opmerking over een stuk van een take",
@@ -47,6 +104,24 @@
       "Onder elke take staat nu altijd een regel om iets te zeggen, met de tijd erbij: Opmerking bij 1:12…. Zodra je typt, blijft die tijd staan.",
       "Over een heel stuk ('deze 2e stem hier'): sleep aan een groot scherm langs de strook onder de golfvorm, of tik op de telefoon Van als het stuk begint en Tot als het eindigt. Met de grepen en de knoppen − en + schuif je het begin en eind een halve seconde.",
       "Tik je op zo'n stuk, dan herhaalt het tot je nog eens tikt of op pauze drukt. Na Plaatsen blijft alles staan waar het was; Bekijken toont je opmerking in de lijst."
+    ]
+  },
+  {
+    "id": "2026-12-23-antwoord-beheer",
+    "date": "2026-12-23",
+    "title": "Antwoord op je probleemmelding",
+    "items": [
+      "Heb je een probleem gemeld, dan kan de beheerder nu kort antwoorden. Het antwoord staat in je meldingen en onder Hulp → Jouw meldingen, met of het is afgehandeld."
+    ]
+  },
+  {
+    "id": "2026-12-23-bemiddeling-meldingen",
+    "date": "2026-12-23",
+    "title": "Bemiddeling: je hoort het zonder te bellen",
+    "items": [
+      "Vraagt een bemiddelaar jullie band voor een avond, dan krijgen de leden een melding (in de bel, en als push of mail als je die aan hebt). Eén tik opent de vraag op Vandaag. Na het antwoord van een lid verdwijnt de melding weer.",
+      "Zijn jullie gekozen, dan staat op Vandaag Bevestig jullie regel, met een link naar het optreden waar de afspraken staan. Na het bevestigen gaat hij weg.",
+      "De bemiddelaar krijgt een melding bij een nieuwe aanvraag, als een band afzegt en als de organisator de avond afzegt. Het nummer van de organisator en van de contactpersoon van elke gevraagde band zijn met één tik te bellen."
     ]
   },
   {

@@ -123,11 +123,14 @@ type UpdateStatus struct {
 	// Backup is the server's backup state for the card's hint: ok, stale
 	// or none (set by the web handler; the store does not know it).
 	Backup string `json:"backup,omitempty"`
-	Expires    int64               `json:"expires,omitempty"`
-	Newer      bool                `json:"newer"`
-	Approved   bool                `json:"approved"`
-	Reason     string              `json:"reason,omitempty"`
-	Targets    []UpdateResult      `json:"targets"`
+	// Found is the newer release tag the version check found (S86), set by
+	// the server with every status, so the helper's field starts with it.
+	Found    string         `json:"found,omitempty"`
+	Expires  int64          `json:"expires,omitempty"`
+	Newer    bool           `json:"newer"`
+	Approved bool           `json:"approved"`
+	Reason   string         `json:"reason,omitempty"`
+	Targets  []UpdateResult `json:"targets"`
 }
 
 type UpdateGrant struct {
@@ -629,4 +632,33 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		return nil, err
 	}
 	return v, tx.Commit()
+}
+
+// passDesignation moves the update decision from one admin to another at a
+// hand-over (HandOver), as `admin update designate` would: the new admin
+// approves for themselves (automatic installs off, no approval carried
+// over). During a switch that is already under way only the name moves.
+// Nothing happens when from was not the one designated.
+func (s *Store) passDesignation(ctx context.Context, a Actor, from, to int64) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	u, err := readUpdate(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if u.Operator != from {
+		return nil
+	}
+	u.Operator = to
+	if u.Confirmed == 0 {
+		u.Policy.Auto = false
+		u.Approval = ""
+	}
+	if err := s.saveUpdate(ctx, tx, a, &u, "designate"); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

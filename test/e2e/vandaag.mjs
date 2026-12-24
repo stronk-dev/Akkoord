@@ -607,7 +607,7 @@ try {
   check((await call(V, 'POST', '/api/b/de-wolven/problems', { note: 'De speler stopt' })).status === 200, 'setup: a problem report');
   await K.go('/');
   await K.go('/b/koperkapel/'); await ready(K);
-  check(await K.until(`const r=document.querySelector('.troles [data-role=admin]');return r&&r.textContent.includes('1 probleem')&&r.getAttribute('href')==='/beheer'`, 9000), 'admin: one Beheer line', await K.ev(`return document.querySelector('.troles')?.textContent`));
+  check(await K.until(`const r=document.querySelector('.troles [data-role=admin]');return r&&r.textContent.includes('1 probleem')&&r.getAttribute('href').startsWith('/beheer?tab=bewaken&view=problemen')`, 9000), 'admin: one Beheer line, opening the waiting report (S86)', await K.ev(`return document.querySelector('.troles')?.textContent`));
   cli('mediator', '-account', acct('Vera'));
   sql(`INSERT INTO evening_requests(status_hash,kind,day,start,end_time,name,phone,created_at,expires_at) VALUES (randomblob(32),'feest','${DAY(40)}','20:00','23:00','Olga','0600000000',strftime('%s','now'),strftime('%s','now')+86400*60)`);
   await V.go('/');
@@ -617,6 +617,37 @@ try {
   await ready(B);
   check(await B.ev(`return !document.querySelector('.troles')`), 'lid: no role lines');
   await both(V, 'roles', '.troles');
+
+  // ---- S97 P1: Wie antwoordt nog. Noor (R1) asks weekly "who has not answered for Saturday?" ----
+  // Straks names who the next gig still waits for, only for who may manage it (a lid, or the invaller
+  // who planned it); one tap opens the day sheet with Geen antwoord and the remind faces.
+  const memberOf = name => sql(`SELECT m.id FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.display_name='${name}' AND w.slug='de-wolven'`);
+  const veraId = memberOf('Vera'), bramId = memberOf('Bram');
+  check((await call(B, 'PUT', `/api/b/de-wolven/planner/events/${gig.id}/lineup`, { slots: [{ role: 'gitaar', member: +bramId }, { role: 'bas', member: +veraId }] })).status < 300, 'setup: Vera plays bass at the gig');
+  sql(`DELETE FROM availability WHERE member_id=${veraId} AND day='${DAY(2)}'`);
+  await B.size(390, 844);
+  await B.go('/b/de-wolven/'); await ready(B);
+  const waitLine = () => B.until(`const a=document.querySelector('#tStraks #tWaiting');return a?{t:a.textContent.replace(/\\s+/g,' ').trim(),h:a.getAttribute('href')}:null`, 9000);
+  const wait = await waitLine();
+  check(!!wait && /^1 nog geen antwoord/.test(wait.t) && /Vera/.test(wait.t) && wait.h.endsWith(`/afspraak/${gig.id}?kom=1`), 'lid (manager): Straks says who has not answered for the gig, linked to its Kom je?', wait);
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await B.ev(`document.querySelector('#tStraks #tWaiting')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await B.shot(`${SHOTS}/s97-wie-antwoordt-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await B.size(390, 844); await sleep(300);
+  check(await B.ev(`const a=document.querySelector('#tStraks #tWaiting');a.scrollIntoView({block:'center'});const r=a.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>=44&&(hit===a||a.contains(hit))&&document.documentElement.scrollWidth<=innerWidth+1`), 'lid (390): the line is a 44 px target in reach');
+  await B.click('#tStraks #tWaiting');
+  check(await B.until(`const w=document.querySelector('#inspB .plwho');return !!w&&!!w.querySelector('dt.a-geen')&&w.innerHTML.includes('Vera')&&location.pathname.endsWith('/vandaag')`, 9000), 'lid: one tap opens the day sheet over Vandaag with Geen antwoord: Vera');
+  if (SHOTS) await B.shot(`${SHOTS}/s97-wie-antwoordt-sheet-390.png`);
+  await B.click('#inspX'); await sleep(300);
+  await V.go('/b/de-wolven/'); await ready(V); await sleep(800);
+  check(await V.until(`return !!document.querySelector('#tStraks')`) && !(await V.ev(`return !!document.querySelector('#tWaiting')`)), 'invaller who did not plan the gig: no Wie antwoordt nog');
+  check((await call(V, 'PUT', '/api/b/de-wolven/planner/availability', { day: DAY(2), part: 'avond', answer: 'kan' })).status < 300, 'setup: Vera answers');
+  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.querySelector('#tStraks')`); await sleep(500);
+  check(!(await B.ev(`return !!document.querySelector('#tWaiting')`)), 'lid: once everyone answered, the line is gone (nothing to chase)');
+  await B.size(1280, 900);
   // A musician with no band can release a demo straight from Vandaag.
   sql("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Bram')");
   const solo=await newPage(BASE);

@@ -1,0 +1,11 @@
+-- Mediation tells people (store/mediation.go, A1 proposal 1D). notices.kind
+-- and scene_notices.kind gain 'bemiddeling' (db.go widens the CHECKs in place).
+--
+-- A band's lid: a mediator asked the band for an evening, what = 'ask:{request}',
+-- day = the evening's day. Asked again from the reservelijst, the same row
+-- comes back unread, so a lid has one notice per request.
+CREATE UNIQUE INDEX notices_bemiddeling ON notices(member_id, what) WHERE kind = 'bemiddeling';
+-- The mediator (an account, with or without a band): a new request
+-- (what 'nieuw'), a band that cancelled its line ('afgezegd', band_name the
+-- band) or the organiser calling the evening off ('ingetrokken'); detail is
+-- the request's id, day the evening's day.

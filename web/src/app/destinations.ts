@@ -20,7 +20,13 @@ export interface Commitment {
   readonly?: boolean;
   /** Under way: the clock time it began (the start page sets it, S60). */
   since?: string;
+  /** The date asks you (store askedRule: a lid; an invaller for their own dates; never a coach or aanhang). */
+  asked?: boolean;
 }
+/** Ik → Agenda counts a commitment in clashes and in what it does to your
+ *  other bands only where it holds you (G26 Q4): a band date that asks you,
+ *  a Scene evening you go to, or an invaller request you were picked for. */
+export const holdsYou = (e: Pick<Commitment, 'source' | 'asked'>) => !!e.source || !!e.asked;
 export type AgendaAsk = Pick<Commitment, 'id' | 'day' | 'part' | 'kind' | 'start' | 'band' | 'slug'>;
 export function agendaAnswerPath(e: AgendaAsk) {
   return '/b/' + e.slug + eventPath(e.day, e.id) + '&antwoord=' + e.part + '&van=mijnagenda';
@@ -47,12 +53,18 @@ interface Destination {
   kind: string; band?: string; night?: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
   one_lid?: boolean; subject_id?: number; page?: string; follow_band?: number; space?: number; plein?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
 }
+/** With one item waiting the server puts its id in the label: open that item (S86). */
+const opsItem = (label?: string) => label && /^[1-9]\d*$/.test(label) ? '&item=' + label : '';
 /** An operator notice (server/opsnotices.go, opsAlert): the place in Beheer that answers it. */
 export function opsPath(what?: string, label?: string): string {
   switch (what) {
     case 'spotify': return '/beheer?tab=inrichten&view=spotify&focus=admSpotify';
     case 'musicians': case 'requests': return '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs';
-    case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports';
+    case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports' + opsItem(label);
+    case 'problems': return '/beheer?tab=bewaken&view=problemen&category=open&focus=admProbs' + opsItem(label);
+    case 'plans': return '/beheer?tab=plannen&focus=admPlanReqs' + opsItem(label);
+    case 'held': return '/beheer?tab=toelaten&view=uitnodigingen&focus=admHeld';
+    case 'jobs': return '/beheer?tab=bewaken&view=taken&jobs=failed&focus=admRuns';
     case 'backup_none': case 'backup_stale': return '/beheer?tab=bewaken&focus=admBackup';
     case 'backup_sheet': return '/beheer?tab=bewaken&focus=admBackup&row=recovery';
     case 'disk': return '/beheer?tab=bewaken&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
@@ -86,13 +98,18 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'scene-live' || n.kind === 'scene-credit' || n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/(?:bands\/\d+\/r\/\d+|muzikanten\/\d+(?:\/r\/\d+)?)$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
   if (n.kind === 'scene-spotify') return '/ik/instellingen#diensten';
   if (n.kind === 'scene-server') return opsPath(n.what, n.band);
+  // An admin answered your problem report (S86): it opens in Hulp.
+  if (n.kind === 'scene-problem') return n.page && /^\/hulp\?melding=\d+$/.test(n.page) ? n.page : '/hulp';
   if (n.kind === 'scene-vraag') return '/ik/muzikantkaart#mkVragen';
+  // Mediation (store/mediation.go): the mediator's request in Bemiddeling; the asked band's card on Vandaag.
+  if (n.kind === 'scene-bemiddeling') return n.request ? '/bemiddeling?aanvraag=' + n.request : '/bemiddeling';
   if (n.kind === 'scene-digest') return '/ik#week';
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   // Moved or cancelled: the day itself; a deleted event (no id) opens the day it was on.
   if (n.kind === 'event') return n.event || !n.day ? eventPath(n.day, n.event) : eventPath(n.day) + '?dag=' + n.day;
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'roles') return '/band/leden#bezetting';
+  if (n.kind === 'lid') return '/band';
   if (n.kind === 'invaller') return '/band/leden';
   // Stil geworden (drift.go): that member's card in Leden, with what a lid can do.
   if (n.kind === 'stil') return n.subject_id ? '/band/leden?lid=' + n.subject_id + '&stil=' + encodeURIComponent(n.day ?? '') : '/band/leden';
@@ -102,6 +119,7 @@ export function noticePath(n: Destination): string {
   if (n.page && /^\/scene\/(?:plein|onderwerp)\/\d+$/.test(n.page)) return n.page + (n.message ? '#m' + n.message : '');
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';
   if (n.kind === 'opheffen') return '/band/instellingen#opheffen';
+  if (n.kind === 'bemiddeling') return '/vandaag';
   if (n.kind === 'leerlijst') return '/oefenen';
   // A bandmate filled in your answer (E12): your Kom je? on that day sheet.
   if (n.kind === 'invullen' && n.day) return eventPath(n.day, n.event);

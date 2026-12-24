@@ -45,7 +45,7 @@ import { avatar, avatarStack, initials, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
 import {
   type Answer, type Part, type QMember, PARTS,
-  nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid } from './quorum.ts';
+  nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid, asksMember } from './quorum.ts';
 import { finePointer } from './touch.ts';
 import { bandWritable } from './bandgate.ts';
 import { NO_FILTER, bestCan, cleanFilter, fadedHead, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, listOf, partState, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
@@ -514,6 +514,8 @@ async function answerUndo(day: string, ps: Part[], a: Answer | undefined) {
 }
 
 // ---------- header + roles ----------
+/** My answers count here: I am one of the planner's members (a coach is not: store askedRule, G26 Q4). */
+const counted = () => plan.members.some(m => m.id === me());
 function drawHead() {
   const [y, m] = month.split('-').map(Number);
   const title = week ? weekTitle(week) : new Date(y, m - 1, 15).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
@@ -522,8 +524,8 @@ function drawHead() {
   withAgendaTabs($('plHead'), agendaTabs(week ? 'week' : 'maand'), `
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
-      <div class="plconf"><span class="plfwrap"><button class="sm plfbtn${on ? ' on' : ''}" data-a="filter" aria-expanded="${filterOpen}" aria-controls="plFilter" data-tip="${esc(tr('plf.filterTip'))}"${on ? ` aria-label="${esc(tr('plf.filterSet', { n }))}"` : ''}>${icon('sliders')} ${tr('plf.filter')}${on ? ` <span class="plfn">${n}</span>` : ''}</button>${on && !filterOpen ? `<span class="small plfsum">${esc(filterSummary(f))} · <button type="button" class="plflink" data-a="fclear">${tr('plf.clear')}</button></span>` : ''}</span>${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-lines="2" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
-        <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span></div>
+      <div class="plconf"><span class="plfwrap"><button class="sm plfbtn${on ? ' on' : ''}" data-a="filter" aria-expanded="${filterOpen}" aria-controls="plFilter" data-tip="${esc(tr('plf.filterTip'))}"${on ? ` aria-label="${esc(tr('plf.filterSet', { n }))}"` : ''}>${icon('sliders')} ${tr('plf.filter')}${on ? ` <span class="plfn">${n}</span>` : ''}</button>${on && !filterOpen ? `<span class="small plfsum">${esc(filterSummary(f))} · <button type="button" class="plflink" data-a="fclear">${tr('plf.clear')}</button></span>` : ''}</span>${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}${counted() ? `<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-lines="2" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
+        <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span>` : ''}</div>
       <span class="sp"></span>
       <span class="plstepnav"><button data-a="prev" aria-label="${esc(prev)}" data-tip="${esc(prev)}">${icon('left')}</button>
       <button data-a="today" data-tip="${esc(week ? tr('agenda.thisWeek') : tr('firstday.reset'))}">${tr('agenda.today')}</button>
@@ -585,10 +587,12 @@ const refocus = (sel: string) => $('plHead').querySelector<HTMLElement>(`#plFilt
 /** The days in view, from today, where a rehearsal or gig (not geschrapt)
  *  asks for an answer and I have none yet, with the parts that ask. */
 function askDays() {
-  if (!plan.members.some(m => m.id === me())) return []; // aanhang: nobody asks them
+  const self = plan.members.find(m => m.id === me());
+  if (!self) return []; // aanhang or a coach: nobody asks them (store askedRule)
   if (soleLid(plan.members) === me()) return []; // a band of one: she is the band (E95, store askOpen)
   const from = today();
-  return monthGrid(month).filter(d => d >= from).map(d => ({ day: d, parts: PARTS.filter(p => !answers.has(key(me(), d, p)) && eventsOf(d, p).some(e => e.state !== 'geschrapt')) })).filter(x => x.parts.length);
+  // An invaller only for the dates that ask them (G26 Q4): e.asked.
+  return monthGrid(month).filter(d => d >= from).map(d => ({ day: d, parts: PARTS.filter(p => !answers.has(key(me(), d, p)) && eventsOf(d, p).some(e => e.state !== 'geschrapt' && asksMember(self, e.asked))) })).filter(x => x.parts.length);
 }
 /** Bevestigen in sight (band leader, 20 Dec 2026): under the month, each open
  *  voorstel or optie from today that this person may confirm, one tap each. */
@@ -876,7 +880,9 @@ function faceHtml(day: string, part: Part, m: PMember, a: FaceAnswer) {
 }
 function rowHtml(i: PInfo) {
   const { day, part, c } = i, e = liveEvent(day, part), mine = answers.get(key(me(), day, part));
-  const member = plan.members.some(m => m.id === me()), ask = member && !mine && soleLid(plan.members) !== me();
+  const self = plan.members.find(m => m.id === me()), member = !!self;
+  // Asked: a lid, or an invaller for a date that asks them (store askedRule, G26 Q4); they may still answer.
+  const ask = member && !mine && soleLid(plan.members) !== me() && (e ? asksMember(self, e.asked) : self!.tier !== 'invaller');
   const everyone = plan.members.length > 0 && c.by.kan.length === plan.members.length;
   const no = (c.by.niet as PMember[]).map(m => m.id === me() ? tr('firstday.youName') : m.name);
   const tags = [
@@ -1390,7 +1396,7 @@ function drawDay() {
     <div class="row plallday"><span class="small" data-tip="${esc(tr('firstday.allDayTip'))}">${tr('firstday.allDay')}</span>
       <div class="seg plmine" role="group" aria-label="${esc(tr('firstday.allDay'))}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${answerLabels()[a]}</button>`).join('')}<button data-all="" aria-label="${esc(tr('firstday.erase'))}" data-tip="${esc(tr('firstday.clearDay'))}">${icon('open')}</button></div></div>
     ${partOrder(d).map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section>
-    ${app.me ? `<div class="row plrangeday"><button type="button" class="sm" data-a="range" data-day="${d}">${icon('calendar')} ${tr('onehome.moreDays')}</button></div>` : ''}</div>`;
+    ${app.me && counted() ? `<div class="row plrangeday"><button type="button" class="sm" data-a="range" data-day="${d}">${icon('calendar')} ${tr('onehome.moreDays')}</button></div>` : ''}</div>`;
   void roomSummary(b,d);
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', nowHtml(d));
   // A link lands on the actual appointment before availability and other

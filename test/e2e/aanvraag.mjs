@@ -94,7 +94,7 @@ try {
   const gig = await call(L, 'POST', '/api/b/lotte-zingt/planner/events', { day: day(5), part: 'avond', kind: 'optreden', state: 'bevestigd', place: 'Café De Ruif', start: '21:00' });
   check(gig.status === 201, 'setup: a gig in five days', gig);
   check((await call(L, 'GET', '/api/planner/open?today=' + day(0))).j?.count === 0, 'the only lid is not asked about her own gig');
-  check((await call(V, 'GET', '/api/planner/open?today=' + day(0))).j?.count === 1, 'the hired invaller is asked');
+  check((await call(V, 'GET', '/api/planner/open?today=' + day(0))).j?.count === 0, 'the hired invaller is not asked while the gig does not book her (S93)');
   for (const [w, h] of sizes) {
     await L.size(w, h);
     await L.go('/vandaag');
@@ -107,6 +107,11 @@ try {
     const a = await L.ev(`const g=document.querySelector('#agList [data-gig]');return {open:!!g.querySelector('.agopen'),line:/Nog jouw antwoord/.test(document.getElementById('agWrap').textContent),ready:!!g.querySelector('.agline.ready')||/Compleet/.test(g.textContent)||!g.querySelector('.agline.missing')}`);
     check(!a.open && !a.line && a.ready, `agenda ${w}: the gig is not "missing" her and asks nothing`, a);
   }
+  // A date asks an invaller once it books her (S93, G26 Q4): Lotte puts Vera on guitar for the gig.
+  const vera = (await call(V, 'GET', '/api/me')).j?.id;
+  const put = await call(L, 'PUT', `/api/b/lotte-zingt/planner/events/${gig.j?.id}/lineup`, { slots: [{ member: vera, role: 'gitaar' }] });
+  check(put.status < 300, 'setup: Vera plays guitar on the gig', put);
+  check((await call(V, 'GET', '/api/planner/open?today=' + day(0))).j?.count === 1, 'the hired invaller is asked');
 
   // ---------- one lid: the rules read "alleen" ----------
   for (const [w, h] of sizes) {

@@ -13,6 +13,7 @@ import { api, esc, toast, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionName } from './regions.ts';
 import { refreshProfileLinks } from './bandpage.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, labelled, euro, eveningDay, type EveningCard } from './afspraken.ts';
 import { inOrder, rowName, shifted, type Programme } from './programmaplan.ts';
 
@@ -21,6 +22,8 @@ export interface BandAsk {
   for_fun: boolean; fee_low: number; fee_high: number; deadline: number; answer: string; note?: string; role?: string; again?: boolean; event?: number;
   state: 'open' | 'wacht' | 'gekozen' | 'reserve' | 'gesloten' | 'verwijderd' | 'verlopen'; card: boolean; wishes?: string[]; fee_state?: string;
   programme?: string; // a committee's programme (S39): its name
+  /** Chosen, and the band's own line still waits for a lid's confirmation (Vandaag: Bevestig jullie regel). */
+  confirm?: boolean;
 }
 interface Setting { use_profile?: boolean; on: boolean; kinds: string[]; region: string; wider: boolean; for_fun: boolean; min_fee: number; own_pa: number; set_length: string; contact: number; contact_phone: string }
 
@@ -30,6 +33,7 @@ const CSS = `
 .bkreq .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .bkreq input[type=text]{flex:1;min-width:160px;min-height:40px;font-size:15px}
 .bkreq .state{font-weight:600;color:var(--accent-text)}
+.bkreq .bkgig{justify-self:start}
 .bkkinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:2px 10px}
 .bkkinds label{display:flex;gap:6px;align-items:center;min-height:34px}
 .bkprog{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;background:var(--card);margin-bottom:10px}
@@ -63,6 +67,7 @@ export function askHtml(a: BandAsk, may: boolean): string {
     ${a.wishes?.length ? `<span class="small">${uiText('uiScene.wensenVanDeOrganisator')} ${esc(a.wishes.join(' · '))}</span>` : ''}
     ${ask ? `<span class="small">${uiText('uiScene.waaromJullieHetPastBij')} ${esc(short.format(new Date(a.deadline * 1000)))}.</span>` : ''}
     ${state}
+    ${a.event && ['wacht', 'gekozen', 'reserve'].includes(a.state) ? `<a class="btn sm bkgig" href="${afspraakPath(a.event)}" data-ask-gig="${a.event}">${icon('calendar')} ${uiText('mediation.toGig')}</a>` : ''}
     ${ask && may ? `<div class="row"><input type="text" maxlength="200" data-note placeholder="${uiAttribute('uiScene.opmerkingMagLeeg')}" aria-label="${uiAttribute('uiScene.opmerkingBijJeAntwoord')}"></div>
       <div class="row"><button class="pri" data-answer="interesse">${icon('check')} ${uiText('uiScene.interesse')}</button><button data-answer="nietnu">${uiText('common.notNow')}</button></div>
       <span class="small">${uiText('uiScene.nietAntwoordenNietGevraagdInteresse')}</span>`

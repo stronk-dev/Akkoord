@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -606,8 +607,12 @@ type Ask struct {
 	FeeLow       int64             `json:"fee_low"`
 	FeeHigh      int64             `json:"fee_high"`
 	Again        bool              `json:"again,omitempty"` // asked again from the reservelijst
-	Event        int64             `json:"-"`
-	Member       int64             `json:"-"`
+	// The band's Boekbaar contact person and phone, for the mediator only
+	// (the band's own view is BandAsk), so a confirmation is one call away.
+	ContactName  string `json:"contact_name,omitempty"`
+	ContactPhone string `json:"contact_phone,omitempty"`
+	Event        int64  `json:"-"`
+	Member       int64  `json:"-"`
 }
 
 func (s *Store) asks(ctx context.Context, q queryer, id int64, all bool) ([]Ask, error) {
@@ -616,8 +621,10 @@ func (s *Store) asks(ctx context.Context, q queryer, id int64, all bool) ([]Ask,
 		where = `AND ?2 = ?2`
 	}
 	rows, err := q.QueryContext(ctx, `SELECT a.workspace_id, w.name, CASE WHEN bp.public_on = 1 THEN coalesce(bp.public_slug, '') ELSE '' END, a.asked_at, a.deadline, a.answer, a.answer_note,
-		a.role, a.fee_low, a.fee_high, a.again, coalesce(a.event_id, 0), coalesce(a.member_id, 0)
+		a.role, a.fee_low, a.fee_high, a.again, coalesce(a.event_id, 0), coalesce(a.member_id, 0), coalesce(cm.display_name, ''), coalesce(bk.contact_phone, '')
 		FROM evening_asks a JOIN workspaces w ON w.id = a.workspace_id LEFT JOIN band_pages bp ON bp.workspace_id = a.workspace_id
+		LEFT JOIN boekbaar bk ON bk.workspace_id = a.workspace_id
+		LEFT JOIN members cm ON cm.id = bk.contact_member AND cm.workspace_id = a.workspace_id AND cm.removed_at IS NULL
 		WHERE a.request_id = ?1 `+where+` ORDER BY a.role = '', a.answer = '', a.asked_at, a.workspace_id`, id, s.clock())
 	if err != nil {
 		return nil, err
@@ -626,7 +633,7 @@ func (s *Store) asks(ctx context.Context, q queryer, id int64, all bool) ([]Ask,
 	out := []Ask{}
 	for rows.Next() {
 		var a Ask
-		if err := rows.Scan(&a.Band, &a.Name, &a.Slug, &a.Asked, &a.Deadline, &a.Answer, &a.Note, &a.Role, &a.FeeLow, &a.FeeHigh, &a.Again, &a.Event, &a.Member); err != nil {
+		if err := rows.Scan(&a.Band, &a.Name, &a.Slug, &a.Asked, &a.Deadline, &a.Answer, &a.Note, &a.Role, &a.FeeLow, &a.FeeHigh, &a.Again, &a.Event, &a.Member, &a.ContactName, &a.ContactPhone); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -788,6 +795,9 @@ type BandAsk struct {
 	Wishes      []string `json:"wishes,omitempty"`
 	FeeState    string   `json:"fee_state,omitempty"`
 	Programme   string   `json:"programme,omitempty"` // a committee's programme: its name
+	// Confirm: chosen, and the band's own line on the card still waits for
+	// its confirmation (Vandaag: Bevestig jullie regel).
+	Confirm bool `json:"confirm,omitempty"`
 }
 
 // BandAsks lists m's band's mediation requests: open ones (not past the
@@ -795,7 +805,9 @@ type BandAsk struct {
 func (s *Store) BandAsks(ctx context.Context, m Member) ([]BandAsk, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.kind, r.day, r.start, r.end_time, r.town, r.place, r.indoor, r.guests, r.present, r.for_fun, a.fee_low, a.fee_high,
 		a.deadline, a.answer, a.answer_note, a.role, a.again, coalesce(a.event_id, 0), r.state, r.proposal_at IS NOT NULL, r.wishes, a.fee_state, r.deleted_at IS NOT NULL, r.purged_at IS NOT NULL,
-		r.mode, r.title
+		r.mode, r.title,
+		r.cancelled_at IS NULL AND EXISTS (SELECT 1 FROM evening_lines l WHERE l.request_id = r.id AND l.workspace_id = a.workspace_id AND l.party = 'band'
+			AND l.cancelled_at IS NULL AND l.confirmed_at IS NULL)
 		FROM evening_asks a JOIN evening_requests r ON r.id = a.request_id
 		WHERE a.workspace_id = ?1 AND ((a.answer = '' AND a.deadline > ?2 AND r.deleted_at IS NULL) OR a.answer = 'interesse') AND r.state <> 'afgewezen'
 		ORDER BY r.day, r.id`, m.Workspace.ID, s.clock())
@@ -807,10 +819,10 @@ func (s *Store) BandAsks(ctx context.Context, m Member) ([]BandAsk, error) {
 	for rows.Next() {
 		var a BandAsk
 		var present, state, wishes string
-		var proposed, deleted, purged bool
+		var proposed, deleted, purged, waiting bool
 		var mode, title string
 		if err := rows.Scan(&a.Request, &a.Kind, &a.Day, &a.Start, &a.End, &a.Town, &a.Place, &a.Indoor, &a.Guests, &present, &a.ForFun, &a.FeeLow, &a.FeeHigh,
-			&a.Deadline, &a.Answer, &a.Note, &a.Role, &a.Again, &a.Event, &state, &proposed, &wishes, &a.FeeState, &deleted, &purged, &mode, &title); err != nil {
+			&a.Deadline, &a.Answer, &a.Note, &a.Role, &a.Again, &a.Event, &state, &proposed, &wishes, &a.FeeState, &deleted, &purged, &mode, &title, &waiting); err != nil {
 			return nil, err
 		}
 		if mode == "programma" {
@@ -839,6 +851,7 @@ func (s *Store) BandAsks(ctx context.Context, m Member) ([]BandAsk, error) {
 		default:
 			a.State = "open"
 		}
+		a.Confirm = a.State == "gekozen" && a.EveningCard && waiting && a.Event != 0 && a.Day >= s.today()
 		if a.Role != "gekozen" {
 			a.Place = ""
 		} else if w := strings.TrimSpace(wishes); w != "" {
@@ -1913,4 +1926,103 @@ func (s *Store) MediatedEvents(ctx context.Context, ws int64) (map[int64]int64, 
 		out[e] = r
 	}
 	return out, rows.Err()
+}
+
+// ---------- who is told (A1 proposal 1D) ----------
+
+// NotifyAsked puts a notice in the bell of every lid of the asked bands
+// (kind bemiddeling, what "ask:{request}"): only lids may answer, an
+// invaller reads the card on Vandaag. Asked again from the reservelijst,
+// the same notice comes back unread. It shows while the ask is open
+// (mediationAskNotice). Returns the members told.
+func (s *Store) NotifyAsked(ctx context.Context, id int64, bands []int64) []int64 {
+	var day string
+	if err := s.DB.QueryRowContext(ctx, `SELECT day FROM evening_requests WHERE id = ?`, id).Scan(&day); err != nil {
+		return nil
+	}
+	var told []int64
+	for _, ws := range bands {
+		rows, err := s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid'`, ws)
+		if err != nil {
+			continue
+		}
+		var ids []int64
+		for rows.Next() {
+			var m int64
+			rows.Scan(&m)
+			ids = append(ids, m)
+		}
+		rows.Close()
+		for _, m := range ids {
+			if _, err := s.DB.ExecContext(ctx, `INSERT INTO notices(member_id, kind, day, what, created_at) VALUES (?, 'bemiddeling', ?, ?, ?)
+				ON CONFLICT(member_id, what) WHERE kind = 'bemiddeling' DO UPDATE SET read_at = NULL, created_at = excluded.created_at, day = excluded.day`,
+				m, day, "ask:"+strconv.FormatInt(id, 10), nowMS()); err == nil {
+				s.noticed(0, m, 0)
+				told = append(told, m)
+			}
+		}
+	}
+	return told
+}
+
+// mediationAskNotice: a lid's ask notice shows while the band's ask is
+// still open (not answered, not past its deadline, or asked again from the
+// reservelijst) and the evening still on. It carries the request's id and
+// day only: the card on Vandaag says the rest.
+func (s *Store) mediationAskNotice(ctx context.Context, m Member, tier string, n *Notice) bool {
+	what, rid, ok := strings.Cut(n.What, ":")
+	id, err := strconv.ParseInt(rid, 10, 64)
+	if !ok || what != "ask" || err != nil || tier != TierLid {
+		return false
+	}
+	var open bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM evening_asks a JOIN evening_requests r ON r.id = a.request_id
+		WHERE a.request_id = ? AND a.workspace_id = ? AND a.deadline > ? AND (a.answer = '' OR (a.again = 1 AND a.role = 'reserve'))
+		AND r.deleted_at IS NULL AND r.cancelled_at IS NULL AND r.state NOT IN ('afgezegd', 'afgewezen'))`, id, m.Workspace.ID, s.clock()).Scan(&open)
+	if !open {
+		return false
+	}
+	n.What, n.Request = what, id
+	return true
+}
+
+// NotifyMediators tells the mediator about request id: what "nieuw" (a new
+// request, to every mediator), "afgezegd" (band cancelled its line) or
+// "ingetrokken" (the organiser called the evening off). A cancellation goes
+// to the mediator who took the request; nobody took it yet but it was
+// called, to every mediator; never called, to nobody (its "nieuw" notice
+// leaves the bell by itself). Only the band's name and the day travel;
+// never the organiser, the place or a reason. Returns the accounts told.
+func (s *Store) NotifyMediators(ctx context.Context, id int64, what, band string) []int64 {
+	var day string
+	var mediator sql.NullInt64
+	var called bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT r.day, CASE WHEN a.mediator_at IS NOT NULL AND a.deleted_at IS NULL THEN r.mediator_account END, r.called_at IS NOT NULL
+		FROM evening_requests r LEFT JOIN accounts a ON a.id = r.mediator_account WHERE r.id = ?`, id).Scan(&day, &mediator, &called); err != nil {
+		return nil
+	}
+	var to []int64
+	switch {
+	case what == "nieuw" || !mediator.Valid && called:
+		to = s.Mediators(ctx)
+	case mediator.Valid:
+		to = []int64{mediator.Int64}
+	}
+	var told []int64
+	for _, acct := range to {
+		if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, what, band_name, day, detail, created_at) VALUES (?, 'bemiddeling', ?, ?, ?, ?, ?)`,
+			acct, what, band, day, strconv.FormatInt(id, 10), nowMS()); err == nil {
+			s.noticed(acct, 0, 0)
+			told = append(told, acct)
+		}
+	}
+	return told
+}
+
+// EveningAhead: request id is still on (not cancelled, declined or
+// deleted) and its day has not passed. Deleting it then calls it off.
+func (s *Store) EveningAhead(ctx context.Context, id int64) bool {
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT cancelled_at IS NULL AND deleted_at IS NULL AND state <> 'afgewezen' AND day >= ? FROM evening_requests WHERE id = ?`, s.today(), id).Scan(&ok)
+	return ok
 }

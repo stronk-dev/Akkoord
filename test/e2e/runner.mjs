@@ -147,6 +147,8 @@ const JOBS = {
   kant:           { est: 9,  setup: c => [c.newBand('Kantlijnband'), c.direct(1)] },
   // Jouw partij (G25 B9): a leader and a new member on alto sax.
   eigenpartij:    { est: 8,  setup: c => [c.newBand('De Kraaien'), c.direct(1)] },
+  // Opmerkingen at the words (G25 B5): a leader and a member who sings.
+  opmerking:      { est: 10, setup: c => [c.newBand('Zoutband'), c.direct(1)] },
   pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
   inkband:        { est: 4,  setup: c => [c.newBand('Gumband'), c.direct(1)] },
   printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
@@ -181,6 +183,8 @@ const JOBS = {
   // A move needs each server's own origin (-public-url).
   verhuizenapp:   { est: 150, server: c => ['-public-url', c.base, '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Lantaarns'), c.bin, c.db, c.addr, c.db + '.mail'] },
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
+  // A band switch (W54, design S99): a fresh page, drafts kept per band, Verder luisteren and Verder meespelen on return.
+  bandswitch:     { est: 40, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k] } },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
   // Datum prikken with one group link (G18): Jo organises, Pim and Noor are lids.
@@ -305,6 +309,8 @@ const JOBS = {
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // Admin calls arrive and get answered (S86): problem report and answer, held invite, failed job, Lid aanwijzen, the found update tag.
+  admincalls:     { est: 20, server: c => ['-fake-version-check', 'v2099.01.01,v2031.01.01', '-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.newBand('Kraaien'), c.direct(2), c.bin, c.db] },
   // A band of one and a duo (E95): Band aanvragen → Solo of duo, approved by the admin (CLI grant, sqlite3 for low proof-of-work bits).
   aanvraag:       { est: 30,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.

@@ -2762,3 +2762,49 @@ web/src/app/scat.ts              signedout
 internal/server/scat.go          signedout
 internal/server/kijklink.go      kijklink
 internal/server/releasepreview.go publicrelease
+
+# Admin calls arrive and get answered (S86).
+test/e2e/admincalls.mjs SELF
+internal/server/opsnotices.go admincalls admin
+internal/store/admincalls.go admincalls admin
+internal/server/admincalls_test.go NONE
+internal/server/datarights.go admincalls
+internal/store/datarights.go admincalls
+internal/store/shutdown.go admincalls shutdown
+internal/server/update.go admincalls updates
+internal/store/update.go admincalls updates
+internal/server/start.go admincalls
+internal/server/jobrunner.go admincalls jobs
+internal/server/push.go admincalls notify
+internal/store/social.go admincalls notify
+web/src/app/beheer.ts admincalls
+web/src/app/hulp.ts admincalls
+web/src/app/talkview.ts admincalls
+web/src/app/destinations.ts admincalls
+web/src/app/adminupdate.ts admincalls
+internal/db/migrations/*_problem_reply.sql admincalls datarights
+
+# ---- a band switch: drafts kept per band, resume on return (W54, design S99) ----
+test/e2e/bandswitch.mjs         SELF
+web/src/app/reccomments.ts      bandswitch
+web/src/app/recplayer.ts        bandswitch
+web/src/app/follow.ts           bandswitch
+web/src/app/account.ts          bandswitch
+web/src/app/bands.ts            bandswitch
+web/src/app/kanaal.ts           bandswitch
+web/src/app/drafts.ts           bandswitch recordings overleg kanaal prikbord pleinen release live
+web/src/app/draftspure.ts       bandswitch
+web/src/app/resume.ts           bandswitch recordings
+web/src/app/resumepure.ts       bandswitch
+web/src/app/prikbord.ts         bandswitch
+web/src/app/pleinen.ts          bandswitch
+
+test/e2e/opmerking.mjs          SELF
+web/src/app/remarkmarks.ts      opmerking songs pen kant editview reach
+web/src/app/remarkpop.ts        opmerking songs kant reach
+web/src/song/remarkanchor.ts    opmerking
+web/src/app/songs.ts            opmerking
+web/src/app/recordings.ts       opmerking
+
+# One audio transport (S94): the helper every caller script imports.
+test/e2e/onetransport.mjs        lesbrief muzikantpagina profile recordings overleg

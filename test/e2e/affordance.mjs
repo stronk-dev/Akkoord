@@ -338,6 +338,7 @@ async function open(p, path, ready, enter) {
   await p.go(path);
   if (!await p.until(ready, 9000)) return false;
   if (!enter) return true;
+  await p.ev(`window.__affErr=[];addEventListener('error',e=>__affErr.push(String(e.message)));addEventListener('unhandledrejection',e=>__affErr.push(String(e.reason?.stack||e.reason)))`);
   await p.ev(`document.querySelector(${JSON.stringify(enter.click)})?.click()`);
   return p.until(enter.ready, 9000);
 }
@@ -350,8 +351,18 @@ async function walk(p, pages, all) {
   await p.send('Emulation.setEmulatedMedia', { features: DESK });
   for (const [name, path, ready, enter] of pages) {
     const ok = await open(p, path, ready, enter);
-    check(ok, `${name}: the page opens at 1440`, await p.ev(`return location.pathname+location.search`));
-    if (!ok) { all[name] = { path, open: false, rows: [], bad: [] }; continue }
+    check(ok, `${name}: the page opens at 1440`, await p.ev(`return [location.pathname+location.search, document.getElementById('vSongs')?.dataset.edit, document.getElementById('pEdit')?.getAttribute('aria-pressed'), ...(window.__affErr||[])].join(' | ')`));
+    if (!ok) {
+      all[name] = { path, open: false, rows: [], bad: [] };
+      if (SHOTS) await p.shot(`${SHOTS}/affordance-notopen-${name.replace(/\W+/g, '-')}-1440.png`).catch(() => {});
+      if (enter) { // why the state did not come: the page's flags, then whether a second click gets there
+        const st = `const v=document.getElementById('vSongs');return JSON.stringify({ds:{...(v?.dataset||{})},body:document.body.className,samen:document.getElementById('samen')?.dataset.mode,focus:document.activeElement?.id||document.activeElement?.tagName,dlg:!!document.querySelector('dialog[open]')})`;
+        const before = await p.ev(st).catch(e => e.message);
+        await p.ev(`document.querySelector(${JSON.stringify(enter.click)})?.click()`);
+        check(await p.until(enter.ready, 4000), `${name}: a second click enters it (diagnostic)`, { before, after: await p.ev(st).catch(e => e.message) });
+      }
+      continue;
+    }
     try {
       await shots(p, name, path, ready, enter); // before the probe, which may leave the page in another state
       await p.ev(`if(!document.getElementById('s45still')){const s=document.createElement('style');s.id='s45still';s.textContent='*,*::before,*::after{transition:none!important;animation:none!important}';document.head.append(s)}`);
@@ -427,9 +438,9 @@ async function run() {
   const sanne = /^(\d+)\s/m.exec(cli('list', '-q', 'Sanne').split('\n').slice(1).find(l => l.includes('Sanne')) ?? '')?.[1];
   check(sanne, 'setup: Sanne\'s account id for the admin role', sanne);
   if (sanne) cli('grant', '-account', sanne);
-  // The admin overview wants a sign-in from the last ten minutes (store.FreshFor); the walk above takes longer
-  // than that on a small slot, so the session proves its credential again here, as signing in would.
-  if (sanne) execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, `UPDATE sessions SET auth_at = unixepoch() WHERE account_id = ${sanne}`]);
+  // Beheer asks for a fresh sign-in after FreshFor; the walk above can outlast it on a loaded runner.
+  // Sanne signed in for this walk, so her sessions count as fresh again (set-up, not a journey).
+  if (sanne) execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, `UPDATE sessions SET auth_at = unixepoch() WHERE account_id = ${+sanne}`]);
   await walk(p, [['Beheer', '/beheer', `return !!document.querySelector('#admWrap [data-tab]')`]], all);
 
   await p.ev(`await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:true,bio:true,takes:true,gigs:true}})})`).catch(() => {});
