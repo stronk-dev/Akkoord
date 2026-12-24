@@ -114,5 +114,29 @@ try {
   // The bar is a query container for its own labels; a fixed panel inside it (Wisselen's list) still sits on the viewport.
   check(await A.ev(`const d=document.createElement('div');d.style.cssText='position:fixed;top:0;left:0;width:10px;height:10px';document.getElementById('stageStrip').append(d);
     const r=d.getBoundingClientRect();d.remove();return r.top===0&&r.left===0`), 'Podium: a fixed panel inside the bar is placed on the viewport, not the bar');
+  // The review set: the song, the set and Podium around each switch, light and dark.
+  await A.ev(`document.getElementById('stageX')?.click()`);
+  await A.until(`return document.getElementById('stage').hidden`, 5000);
+  if (SHOTS) {
+    const theme = on => A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+    for (const t of ['light', 'dark']) {
+      await theme(t === 'dark');
+      for (const w of [390, 900, 1024, 1100, 1220, 1280, 1440]) {
+        await A.size(w, w <= 390 ? 844 : 900);
+        await A.go('/liedjes/' + song);
+        await A.until(`return document.getElementById('vSongs').classList.contains('has-song')&&!!document.querySelector('#vSongs .ak-page')`, 8000);
+        await sleep(500); await A.shot(`${SHOTS}/review-song-${w}-${t}.png`);
+        await A.go('/setlijsten/' + set);
+        await A.until(`return !!document.querySelector('#lMain [data-a=playall]')`, 8000);
+        await sleep(300); await A.shot(`${SHOTS}/review-set-${w}-${t}.png`);
+        await A.click('#lMain [data-a=playall]');
+        await A.until(`return !!document.querySelector('#stage.in-set .ak-page')`, 8000);
+        await sleep(500); await A.shot(`${SHOTS}/review-podium-${w}-${t}.png`);
+        await A.ev(`document.getElementById('stageX')?.click()`);
+        await A.until(`return document.getElementById('stage').hidden`, 5000);
+      }
+    }
+    await theme(false);
+  }
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
 finish();
