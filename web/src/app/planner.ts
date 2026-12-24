@@ -229,7 +229,7 @@ const CSS = `
 #inspB .plextra :is(button,.btn){width:100%;min-height:40px;white-space:normal;justify-content:center}
 #inspB .plactions{display:flex;flex-wrap:wrap}#inspB .plactions>*{flex:1 1 125px}#inspB .plactions>.plmorebtn{flex:0 0 auto;width:auto;min-width:44px}
 /* The day sheet (U87, U99a): "Kom je?" sticks on top at every width and is
-   the one place to answer (UX §4ad); that part's own answer row goes. On a
+   the sheet's one place to answer (UX §4ad); that part's own answer row goes. On a
    phone management sits behind its ⋯ as one grouped bottom sheet. */
 #inspB .plkom{display:grid;gap:8px;position:sticky;top:-12px;z-index:3;margin:-12px -16px 12px;padding:10px 16px 12px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 12px -10px #0005}
 .plkh{display:flex;align-items:center;gap:8px;min-width:0}
@@ -1921,9 +1921,10 @@ function drawKom() {
   fillInval(host);
   void markBriefs(host, e.id);
 }
-/** Kom je? on the afspraak page (I09): you answer on the day sheet only. The
- *  page says how you and the band stand in one line; a tap opens the sheet
- *  over the page, and the line follows the answer. */
+/** Kom je? on the afspraak page (I09): the page does not answer itself. It
+ *  says how you and the band stand in one line; a tap opens the day sheet
+ *  over the page, the answer is given there, and the line follows it.
+ *  (Elsewhere Vandaag, Begin hier, the month, Week and the list answer in place.) */
 function komLine(e: Ev) {
   const mine = answers.get(key(me(), e.day, e.part)), c = cov(e.day, e.part), ask = komAsks(e);
   const you = mine ? tr('onehome.you', { answer: answerLabels()[mine].toLowerCase() }) : ask ? tr('agenda.answerLink') : '';

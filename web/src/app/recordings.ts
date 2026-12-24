@@ -1773,7 +1773,7 @@ function drawNight(m: HTMLElement) {
 }
 /**
  * The page's object header on a phone (objectpage.ts): the session or the take as its title, back to where you
- * came from (else the session, Sessies or Opnames), and ⋯ with what the phone folds away: the session's actions
+ * came from (else the night page, the afspraak's Erna, Agenda → Geweest or Opnames), and ⋯ with what the phone folds away: the session's actions
  * (Takes beoordelen, Alles afspelen, Bron bewerken, Archiveren, Opname toevoegen, Ook voor aanhang) and the
  * recording's or take's own (Bewerken, Bewaard, Downloaden, Referentie, A/B, Meer).
  */
