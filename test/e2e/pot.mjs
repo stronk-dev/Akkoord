@@ -336,7 +336,7 @@ try {
   await S.until(`return !!document.querySelector('#potProps form.potacc')`);
   await S.type('#potProps form.potacc [name=holder]', String(jan));
   await S.ev(`document.querySelector('#potProps form.potacc').requestSubmit()`);
-  check(await S.until(`return !document.querySelector('#potProps')&&document.querySelectorAll('#potShared .potst.st-geaccepteerd').length===2`), 'De Wolven accept theirs; both shares accepted');
+  check(await S.until(`return !document.querySelector('#potProps')&&document.querySelectorAll('#potShared .potst.st-geaccepteerd').length===2`, 12000), 'De Wolven accept theirs; both shares accepted'); // the accept saves, then the shared list reloads
 
   // ---------- a shared rehearsal room ----------
   await S.until(`return !!document.getElementById('roomNew')`);

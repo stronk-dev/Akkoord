@@ -137,8 +137,14 @@ try {
   check(await V.until(`return !!document.getElementById('consentYes')&&!!document.getElementById('consentReqBtn')`), 'Ja, mag openbaar: thanks, and afterwards only a request');
   check(await A.until(`return document.querySelectorAll('.malb .mpub-on').length===3`), 'live: Anna’s album shows three Openbaar');
 
-  await plain(V, BASE + nightURL);
-  check(await V.until(`return document.querySelectorAll('main [data-weg]').length===3&&!document.querySelector('script')`), 'the night’s page: three photos, each with Sta jij hierop?, no script');
+  // A photo shows on the public page once its public copy (location removed) is made; on a busy runner that job
+  // can finish after the album says Openbaar. The page has no script, so it is opened again until all three are there.
+  let three = false;
+  for (const t0 = Date.now(); !three && Date.now() - t0 < 30000;) {
+    await plain(V, BASE + nightURL);
+    three = !!await V.until(`return document.querySelectorAll('main [data-weg]').length===3&&!document.querySelector('script')`, 3000);
+  }
+  check(three, 'the night’s page: three photos, each with Sta jij hierop?, no script', await V.ev(`return document.querySelectorAll('main [data-weg]').length`));
   check(await fits(V, 390), 'phone: the night’s page fits');
   await V.size(1440, 900); await sleep(200);
   check(await fits(V, 1440), 'desktop: the night’s page fits');

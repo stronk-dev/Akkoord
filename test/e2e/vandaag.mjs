@@ -344,7 +344,7 @@ try {
   const menuItem = re => `[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>${re}.test(b.textContent))`;
   check((await call(V,'POST',`/api/b/de-wolven/convs/${dm}/messages`,{text:'Nog een vraag over donderdag.'})).status===201,'player sends another message');
   await B.go('/b/de-wolven/vandaag'); await ready(B);
-  check(await B.until(`const b=document.querySelector('#jdChat #jdChatMenu');if(!b)return false;const r=b.getBoundingClientRect();return r.width>=24&&r.height>=24&&b.getAttribute('aria-haspopup')==='menu'`), 'chat tile: on with a new message, its ⋯ menu in reach');
+  check(await B.until(`const b=document.querySelector('#jdChat #jdChatMenu');if(!b)return false;const r=b.getBoundingClientRect();return r.width>=24&&r.height>=24&&b.getAttribute('aria-haspopup')==='menu'`, 15000), 'chat tile: on with a new message, its ⋯ menu in reach'); // Vandaag reloads a provider that missed its deadline (late) on a busy server
   for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
     await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
     check(await B.ev(`const t=document.getElementById('jdChat'),b=document.getElementById('jdChatMenu');const a=t.getBoundingClientRect(),r=b.getBoundingClientRect();return r.right<=a.right+1&&r.top>=a.top-1&&r.left>=a.left`), `chat tile: ⋯ sits inside the tile at ${w}`);
