@@ -249,6 +249,8 @@ try {
   await lies.ev(`document.querySelector('#rmPop [data-rp=x]').click()`);
 
   // A reply on Lies's take remark: the song at it, the take loaded in the dock at 0:02, paused; one tap loops 0:02–0:05.
+  // The take is Lies's own until she shares it with the band; then Noor hears it and answers.
+  check((await call(lies, 'POST', `/api/recordings/${rec}/share`, { band: true })).code < 300, 'Lies shares her take with the band');
   const tr = (await call(noor, 'POST', `/api/songs/${id}/comments`, { text: 'klinkt al goed', parent: take.id })).j;
   const rpn = await lies.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='reply'&&n.message===${tr?.id})`, 8000);
   check(rpn?.path === `/liedjes/${id}?opmerking=${take.id}`, 'W36: a reply lands on the remark it answers, here a take\'s', rpn);

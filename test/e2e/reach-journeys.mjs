@@ -505,7 +505,7 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag'), tap('#tStraks a.tmain'), tap('.view.active details.rprev summary')], goal: see('brug te snel', { in: 'details.rprev[open]' }),
       trigger: { kind: 'the next rehearsal (already open)', path: `/repetitie/${c.demo.rehearsal}`, steps: [tap('.view.active details.rprev summary')] } }),
     J('lid-session', 'lid', 'weekly', 'desk', 'Listen back to the last rehearsal', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'the evening (the afspraak on Erna; I09): Vandaag → Net geweest for three days, else Agenda → Geweest', act: true,
-      prep: c.unheard, steps: [...sessions, lastEvening], alts: [[newRec], [nav('vandaag'), tap('#tNight')]], goal: '#vAfspraak .af-strook .sk-b[data-strook-play],.view.active #rPlay,.view.active [data-a=cplay]',
+      prep: c.unheard, steps: [...sessions, lastEvening], alts: [[newRec], [nav('vandaag'), tap('#tNight')]], goal: '#vAfspraak .af-strook .sk-b[data-strook-play],.view.active #rPlay,.view.active [data-a=cplay],#recMini:not([hidden]) [data-m=play]',
       trigger: { kind: 'bell (a reply on the recording)', path: '/liedjes', steps: [tap('#noticeBtn'), T('reageerde', { in: '#insp' })] } }),
     J('lid-chat-news', 'lid', 'daily', 'phone', 'Read the new messages in the band chat (U50)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Vandaag → Kanaal (sender, first line, n nieuwe berichten in Algemeen)',
       prep: c.unread, steps: [nav('vandaag'), T('nieuwe? berichte?n? in Algemeen', { in: '.view.active' })], goal: { t: 'Wie neemt de versterker mee', in: '.view.active', sel: 'p,div,span' } }),
@@ -2301,8 +2301,8 @@ export const JOURNEYS = c => {
     // its popover open on the mark, where he answers or leaves it. Today it opened the top of an Overleg thread.
     J('lid-melding-naar-opmerking', 'lid', 'weekly', 'phone', 'A bandmate names me in a remark on a song: the notice opens the song at that remark (J6)', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2,
       home: 'bell / push / mail → the song at the remark, its popover open (Reageer, Klaar)',
-      prep: c.remarkNotice, steps: [tap('#noticeBtn'), T('Sanne noemde je in', { in: '#inspB', sel: '.ntl li' })], goal: see('hier samen inzetten', { sel: '#rmPop .rp-body' }),
-      trigger: { kind: 'bell (Sanne noemde je in Zomerregen)', path: '/liedjes', steps: [tap('#noticeBtn'), T('Sanne noemde je in', { in: '#inspB', sel: '.ntl li' })] } }),
+      prep: c.remarkNotice, steps: [tap('#noticeBtn'), T('Sanne noemde je in', { in: '#insp' })], goal: see('hier samen inzetten', { sel: '#rmPop .rp-body' }),
+      trigger: { kind: 'bell (Sanne noemde je in Zomerregen)', path: '/liedjes', steps: [tap('#noticeBtn'), T('Sanne noemde je in', { in: '#insp' })] } }),
     J('lid-prikbord-replies', 'lid', 'weekly', 'phone', 'Did anyone answer our band\'s Gezocht post?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Te doen (Kennismaken / Laten liggen)',
       noPath: 'The demo post is an invitation for support acts from another band. It has no reply to a Gezocht post owned by this band.' }),
 
