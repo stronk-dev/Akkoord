@@ -926,7 +926,7 @@ async function action(a: string, b: HTMLElement) {
       let d: T.Doc | null = doc();
       if (!rejected.size) d = T.adopt(doc(), p, dur());
       else for (const s of left) d = T.accept(d!, dur(), { ...s, ch: T.suggestions(d!, p, dur()).find(x => sugKey(x) === sugKey(s))?.ch ?? -1 }) ?? d;
-      apply(d, '', null); host.dropProposal(); rejected.clear(); toast('Voorstel overgenomen.', 3000, 'nod'); drawAll(); return;
+      apply(d, '', null); host.dropProposal(); rejected.clear(); toast(uiText('uiOpnames.voorstelOvergenomen'), 3000, 'nod'); drawAll(); return;
     }
     case 'sugnone': host.dropProposal(); rejected.clear(); drawAll(); return;
     case 'assign': await host.assignSetlist(); drawAll(); return;

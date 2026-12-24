@@ -191,7 +191,7 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
         await host.browser(rc.source, rc.chapter.id, (f, msg) => { prog.textContent = `${msg} ${Math.floor(f * 100)}%` });
         toast(uiText('uiOpnames.deTakeIsOpnieuwGeknipt'), 5000, 'nod');
       } else if (r.j.state === 'queued') toast(uiText('uiOpnames.deServerKniptDeTake'), 5000, 'nod');
-      else toast('Bijgewerkt.', 3000, 'nod');
+      else toast(uiText('uiOpnames.bijgewerktPunt'), 3000, 'nod');
     } catch (err) {
       toast((err as Error).message || uiText('uiOpnames.opnieuwMakenLukteNiet'), 6000, 'shake');
     }

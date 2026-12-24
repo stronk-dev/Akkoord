@@ -67,6 +67,7 @@ type watchView struct {
 	Title, URL, Image, Desc   string // the preview card (OpenGraph)
 	Name                      string // Afgelopen, not live: the public name, or ""
 	Kijk                      bool   // a kijklink (E79): no share, follow or reminder
+	KijkVia                   string // the line under the heading: a band's link, or a person's
 	ChatLogin                 string // a kijklink live, no account: sign in to write
 	ChatWrite                 bool   // a kijklink live, signed in: write on the page
 	Agenda                    string // a kijklink before the night: its .ics
@@ -152,6 +153,11 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 	s.watchCard(r, &v, res)
 	if res.Kijk != nil {
 		v.Kijk = true
+		// An event belongs to a band; a home or musician's stream is a person's (W63).
+		v.KijkVia = labels["kijkVia"]
+		if res.Kijk.Event == 0 {
+			v.KijkVia = labels["kijkViaOwn"]
+		}
 		kijkPreview(&v, res)
 		if anon && (res.State == watchEnded || res.State == watchIdle) {
 			v.Name = labels["kijkAnon"]
@@ -328,7 +334,7 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 </style><script defer src="/assets/{{.Script}}"></script></head>
 <body><main data-key="{{.Key}}" data-link="{{.Link}}" data-state="{{.State}}" data-url="{{.URL}}" data-text="{{.Text}}" data-protocol="{{.Protocol}}" data-began="{{.Row.Started}}" data-ended="{{.Row.Stopped}}" data-expiry="{{.Row.Until}}" data-now="{{.Row.ServerNow}}" data-record="{{.Row.Recording}}" {{if .Row.PremiereStart}}data-start="{{.Row.PremiereStart}}" data-until="{{.Row.PremiereUntil}}"{{end}} data-replay="{{.Row.Replay}}" data-parts="{{.Row.Parts}}">
 {{$still := or (eq .State "ended") (eq .State "idle") (eq .State "private") (eq .State "gone") (eq .State "off") (eq .State "none") (eq .State "dark")}}
-<header><img alt="Akkoord" src="/brand/akkoord-logo.svg"><span class="tag">{{if or (eq .State "gone") (eq .State "dark")}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else if eq .State "private"}}{{.Labels.video}}{{else if .Row.Upcoming}}{{.Labels.soon}}{{else if .Row.PremiereStart}}{{.Labels.premiere}}{{else if .Row.Replay}}{{.Labels.replay}}{{else}}{{.Labels.live}}{{end}}</span><h1>{{if $still}}{{if and (ne .State "private") (ne .State "gone") (ne .State "dark")}}{{.Name}}{{end}}{{else}}{{.Row.Title}}{{end}}</h1>{{if and .Kijk (ne .State "gone") (ne .State "dark")}}<p class="via" data-kijk>{{.Labels.kijkVia}}</p>{{end}}</header>
+<header><img alt="Akkoord" src="/brand/akkoord-logo.svg"><span class="tag">{{if or (eq .State "gone") (eq .State "dark")}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else if eq .State "private"}}{{.Labels.video}}{{else if .Row.Upcoming}}{{.Labels.soon}}{{else if .Row.PremiereStart}}{{.Labels.premiere}}{{else if .Row.Replay}}{{.Labels.replay}}{{else}}{{.Labels.live}}{{end}}</span><h1>{{if $still}}{{if and (ne .State "private") (ne .State "gone") (ne .State "dark")}}{{.Name}}{{end}}{{else}}{{.Row.Title}}{{end}}</h1>{{if and .Kijk (ne .State "gone") (ne .State "dark")}}<p class="via" data-kijk>{{.KijkVia}}</p>{{end}}</header>
 <div class="viewer"><div>
 {{if .Row.Upcoming}}
 <section class="poster">

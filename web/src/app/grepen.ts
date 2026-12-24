@@ -129,7 +129,7 @@ async function gripPanel(g: Grip, from: { lib?: number; coll?: number }) {
     if ((a === 'savecoll' || a === 'rm') && fixed() || a === 'addsong' && bandReadonly()) return; // read-only band: drawn without them
     if (a === 'edit') { editing = {} as any; draw() }
     if (a === 'done') { editing = null; draw() }
-    if (a === 'savecoll' && from.coll !== undefined) { snap(); cur().chords[from.coll] = cpGrip(sel); persist(); drawColl(); editing = null; draw(); toast('Opgeslagen in de collectie.') }
+    if (a === 'savecoll' && from.coll !== undefined) { snap(); cur().chords[from.coll] = cpGrip(sel); persist(); drawColl(); editing = null; draw(); toast(uiText('uiLiedjes.opgeslagenInCollectie')) }
     if (a === 'rm' && from.coll !== undefined) { snap(); cur().chords.splice(from.coll, 1); persist(); drawColl(); closeInspector() }
     if (a === 'addcoll') {
       const id = b.querySelector<HTMLSelectElement>('[data-to="coll"]')!.value, s = st.sets.find(x => x.id === id);
@@ -286,7 +286,7 @@ function sharePanel() {
       if (path.startsWith('/s/')) {
         const r = await api('GET', '/api' + path);
         if (!r.ok || r.j.kind !== 'voicing_sheet') { msg(r.status === 429 ? uiText('uiLiedjes.wachtEenMinuutEnProbeer') : uiText('uiLiedjes.deDeellinkIsOngeldigOf')); return }
-        addCollection(clean(r.j.sheet)); msg('Collectie toegevoegd.'); return;
+        addCollection(clean(r.j.sheet)); msg(uiText('uiLiedjes.collectieToegevoegd')); return;
       }
       try { const x = await dec2(value); addCollection(x); msg(uiText('copy.addedCount', {name: cur().name, n: cur().chords.length})) }
       catch { msg(uiText('uiLiedjes.datLijktGeenGeldigeDeellink')) }
@@ -404,7 +404,7 @@ export function initGrepen() {
     const open: CtxItem = { label: uiText('sheetUI.details'), icon: 'open', run: () => gripPanel(it.c, { lib: +g.dataset.i! }) };
     if (fixed()) return [open];
     return [open,
-      { label: `${uiText('uiLiedjes.toevoegenAan')} ${cur().name || 'collectie'}`, icon: 'plus', run: () => { snap(); cur().chords.push(cpGrip(it.c)); persist(); drawColl(); toast('Toegevoegd.') } }];
+      { label: `${uiText('uiLiedjes.toevoegenAan')} ${cur().name || 'collectie'}`, icon: 'plus', run: () => { snap(); cur().chords.push(cpGrip(it.c)); persist(); drawColl(); toast(uiText('uiLiedjes.toegevoegd')) } }];
   });
   addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'z' && $('vGrepen').classList.contains('active') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) { e.preventDefault(); $('gUndo').click() }

@@ -23,7 +23,7 @@ async function inflate(raw: Uint8Array, size: number): Promise<Uint8Array> {
       at += value.length;
     }
   } finally { await reader.cancel() }
-  if (at !== size) throw new Error('Afwijkende grootte.');
+  if (at !== size) throw new Error(uiText('zip.sizeMismatch'));
   return out;
 }
 
@@ -53,7 +53,7 @@ export async function unzip(buf: ArrayBuffer | Uint8Array, include?: (name:strin
     const csize = v.getUint32(p + 20, true), usize = v.getUint32(p + 24, true);
     const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true);
     const local = v.getUint32(p + 42, true);
-    if (p + 46 + nlen + xlen + clen > b.length || nlen > 4096) throw new Error('Ongeldige bestandsnaam in de zip.');
+    if (p + 46 + nlen + xlen + clen > b.length || nlen > 4096) throw new Error(uiText('zip.badName'));
     const crc = v.getUint32(p + 16,true);
     const nameBytes = b.subarray(p + 46, p + 46 + nlen);
     const name = (flags & 0x800 ? utf8 : cp437).decode(nameBytes);
@@ -64,7 +64,7 @@ export async function unzip(buf: ArrayBuffer | Uint8Array, include?: (name:strin
     if (method !== 0 && method !== 8) { res.skipped.push({ name, why: 'onbekende compressie' }); continue }
     if (include && !include(name,usize)) continue;
     total += usize;
-    if (total > MAX_TOTAL) { res.skipped.push({ name, why: 'te groot' }); continue }
+    if (total > MAX_TOTAL) { res.skipped.push({ name, why: uiText('zip.tooLarge') }); continue }
     if (local + 30 > b.length || v.getUint32(local, true) !== 0x04034b50) { res.skipped.push({ name, why: 'beschadigd' }); continue }
     const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
     const raw = b.subarray(start, start + csize);

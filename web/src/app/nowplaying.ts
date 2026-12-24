@@ -52,7 +52,7 @@ export const NP_KEYS: [string, string][] = uiTable(() => ([
   [uiText('uiOpnames.jL'), uiText('uiOpnames.n10SecondenTerugVooruit')],
   ['K', uiText('learn.pause')],
   [', / .', uiText('uiOpnames.n1SecondeTerugVooruit')],
-  ['[ / ]', 'Vorig / volgend hoofdstuk (of take in de rij)'],
+  ['[ / ]', uiText('uiOpnames.vorigVolgendHoofdstuk')],
   ['R', uiText('uiOpnames.herhaalHetHoofdstukOfDe')],
   [uiText('uiOpnames.shiftR'), uiText('uiOpnames.eenStapLangzamerDeToonhoogte')],
   ['↑ / ↓', uiText('uiOpnames.volume5HarderZachterMet')],

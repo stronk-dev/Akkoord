@@ -28,7 +28,7 @@ function choice(s: ReviewSong) {
 export async function reviewRehearsal(event: EventLike) {
   const user = owner();
   const url = `/api/played/rehearsal/${event.id}/review`;
-  const panel = inspector('Gespeeld vergelijken');
+  const panel = inspector(uiText('uiAgenda.gespeeldVergelijken'));
   const box = document.createElement('div');
   box.id = 'rehReview';
   panel.replaceChildren(box);

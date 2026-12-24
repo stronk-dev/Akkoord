@@ -170,7 +170,7 @@ async function drawGage(el: HTMLElement) {
         f?.querySelector<HTMLInputElement>('[name=amount]')?.focus();
       }
       return;
-    } else if (form) toast('Maak de openstaande regel eerst af.');
+    } else if (form) toast(uiText('uiBand.maakRegelEerstAf'));
   }
   if (!list.length) return;
   el.innerHTML = `<h4>${uiText('uiBand.gageViaBemiddeling')}</h4>${list.map(g => `<div class="row" data-gage="${g.request}" style="flex-wrap:wrap;gap:8px;align-items:center">
@@ -597,7 +597,7 @@ function bind(el: HTMLElement) {
       case 'whoclear': who = 0; draw(); break;
       case 'cancel': form = null; draw(); break;
       case 'edit': { const en = pot?.entries.find(x => x.id === +li!.dataset.e!); if (en) { form = { kind: en.kind, entry: en }; draw(); host?.querySelector('#potForm')?.scrollIntoView({ block: 'nearest' }) } break }
-      case 'del': arm(b, uiText('uiBand.echtWeghalen'), async () => { const r = await api('DELETE', `/api/pot/entries/${li!.dataset.e}`); if (r.ok) { toast('Weggehaald.', 3000); await load() } else toast(uiText('uiBand.weghalenLukteNiet')) }); break;
+      case 'del': arm(b, uiText('uiBand.echtWeghalen'), async () => { const r = await api('DELETE', `/api/pot/entries/${li!.dataset.e}`); if (r.ok) { toast(uiText('firstsub.freeRemoved'), 3000); await load() } else toast(uiText('uiBand.weghalenLukteNiet')) }); break;
       case 'accept': accepting = +sc!.dataset.sc!; draw(); break;
       case 'noaccept': accepting = 0; draw(); break;
       case 'decline': arm(b, uiText('uiBand.echtAfwijzen'), async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast('Afgewezen.', 3000); await load() } }); break;

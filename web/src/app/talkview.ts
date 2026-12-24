@@ -774,7 +774,7 @@ async function click(e: MouseEvent) {
     case 'people': if (route.kind === 'conv') showPeople(route.id); return;
     case 'thing': void startTopic(); return;
     case 'thingoff': thingNow = 0; setSetting('talkThingSeen', true); document.getElementById('tkThing')?.remove(); return;
-    case 'tobands': arm(b, 'Ruimte met jullie bands openen?', async () => {
+    case 'tobands': arm(b, uiText('uiOverleg.ruimteBandsOpenen'), async () => {
       const r = await api<{ space: number; mode: string }>('POST', `/api/gesprekken/${id}/bands`);
       if (!r.ok) { toast(serverProblem(r.j) ?? uiText('firstsub.failed'), 5000, 'shake'); return }
       toast(uiText('uiOverleg.erIsEenGedeeldeRuimte2'), 5000, 'nod');

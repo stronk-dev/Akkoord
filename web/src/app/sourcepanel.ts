@@ -18,7 +18,7 @@ export interface SourceTiming { items: Alignment[]; automatic?: boolean; reason?
 export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: ReturnType<typeof songSources>, timing?: SourceTiming) {
   const panel = document.createElement('section');
   panel.className = 'source-panel';
-  panel.setAttribute('aria-label', 'Bronnen en timing');
+  panel.setAttribute('aria-label', uiText('uiOpnames.bronnenEnTiming'));
   const embed = embedsAllowed();
   const maps = new Map(timing?.items?.map(m => [m.source, m]));
   const status = (clock: string) => maps.has(clock) ? timingLabel(maps.get(clock)) : uiText('uiLiedjes.timingNietBeschikbaar');

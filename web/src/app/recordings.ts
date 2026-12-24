@@ -3154,10 +3154,10 @@ export async function recSong(id: number | null, context?: SourceContext) {
   if (barSong !== id) return;
   const n = mine.filter(r => r.take || r.chapters.some(c => c.song === id && !live.get(r.id)?.has(c.id))).length;
   b.dataset.audio = String(mine.length > 0); // Meespelen also accepts permitted session chapters
-  const label = n ? n + (n === 1 ? ' opname' : ' opnames') : '';
+  const label = n ? tn('songs.sourcesCount', n) : '';
   b.setAttribute('aria-label', uiText('songs.sourcesLabel') + (label ? ' · ' + label : ''));
-  b.dataset.tip = uiText('uiOpnames.bronnenLuisterenLinksTakesEn') + (label ? ' uit ' + label : '') + uiText('uiOpnames.enKoppelenYouTubeSpotifyHoes');
-  b.innerHTML = `${icon('wave')}<span class="tkl"> ${uiText('songs.sources')}</span>${n ? ` <span class="tkn">${n}<span class="tkl"> ${n===1?'opname':'opnames'}</span></span>` : ''}`;
+  b.dataset.tip = n ? tn('songs.sourcesTipCount', n) : uiText('songs.sourcesTipNone');
+  b.innerHTML = `${icon('wave')}<span class="tkl"> ${uiText('songs.sources')}</span>${n ? ` <span class="tkn">${n}<span class="tkl"> ${tn('songs.sourcesUnit', n)}</span></span>` : ''}`;
 }
 /** Per band song, how many published takes the viewer can hear: the Liedjes rows' "3 takes". */
 export async function songTakeCounts(): Promise<Map<number, number>> {
