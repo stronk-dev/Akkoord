@@ -43,11 +43,12 @@ func TestBeginRowsPerRole(t *testing.T) {
 		return store.BeginFacts{Joined: now.AddDate(0, 0, -2), BandCreated: now.AddDate(-1, 0, 0), Tier: store.TierLid, Others: 5, Songs: 9, SongsAtJoin: 9, Klaar: 7, Events: 4,
 			Ask:  &store.BeginAsk{Event: 7, Kind: "repetitie", Day: "2026-12-23", Part: "avond", Start: "19:30", State: "voorstel"},
 			Gig:  &store.BeginGig{Event: 8, Day: "2026-12-25", Place: "De Muziekkamer", Setlist: 3, Name: "Live aan de kade", Songs: 7},
+			Set:  &store.BeginGig{Event: 8, Kind: "optreden", Day: "2026-12-25", Place: "De Muziekkamer", Setlist: 3, Name: "Live aan de kade", Songs: 7},
 			Take: &store.BeginTake{ID: 11, Day: "2026-12-17", Kind: "repetitie", Unread: true}}
 	}
 	few := func() store.BeginFacts {
 		f := full()
-		f.Songs, f.SongsAtJoin, f.Events, f.Ask, f.Gig, f.Take = 3, 3, 0, nil, nil, nil
+		f.Songs, f.SongsAtJoin, f.Events, f.Ask, f.Gig, f.Set, f.Take = 3, 3, 0, nil, nil, nil, nil
 		return f
 	}
 	cases := []struct {
@@ -75,8 +76,11 @@ func TestBeginRowsPerRole(t *testing.T) {
 		{"lid: answered once, a new date does not undo it", full(), func(f *store.BeginFacts) { f.Answered = true },
 			"lid 1/6:begin_set,begin_take,roles,begin_work,recovery,+begin_planner"},
 		{"lid: nothing to answer, no set, no recording yet: those rows do not count", full(), func(f *store.BeginFacts) {
-			f.Ask, f.Gig, f.Take = nil, nil, nil
+			f.Ask, f.Gig, f.Set, f.Take = nil, nil, nil, nil
 		}, "lid 0/3:roles,begin_work,recovery"},
+		{"lid: a rehearsal with a set and no gig yet: the set row is the rehearsal's (W33)", full(), func(f *store.BeginFacts) {
+			f.Gig, f.Set = nil, &store.BeginGig{Event: 6, Kind: "repetitie", Day: "2026-12-22", Setlist: 4, Name: "Donderdag", Songs: 5}
+		}, "lid 0/6:begin_planner,begin_set,begin_take,roles,begin_work,recovery"},
 		{"lid: roles, werklijst, a second way in", full(), func(f *store.BeginFacts) { f.HasRoles, f.Work, f.SecondWay = true, true, true },
 			"lid 3/6:begin_planner,begin_set,begin_take,+roles,+begin_work,+recovery"},
 		{"invaller founder is not a founder's list", empty(), func(f *store.BeginFacts) { f.Tier = store.TierInvaller },
@@ -84,6 +88,9 @@ func TestBeginRowsPerRole(t *testing.T) {
 		// §8.4 Lid in een bijna lege band.
 		{"lid in a nearly empty band", few(), func(f *store.BeginFacts) {},
 			"lid_few 0/4:begin_add,roles,begin_date,recovery"},
+		{"lid_few: the first rehearsal has a set: its row comes in (W33)", few(), func(f *store.BeginFacts) {
+			f.Events, f.Set = 1, &store.BeginGig{Event: 6, Kind: "repetitie", Day: "2026-12-22", Setlist: 4, Name: "Donderdag", Songs: 2}
+		}, "lid_few 0/4:begin_add,begin_set,roles,recovery"},
 		{"lid_few: a date to answer comes in", few(), func(f *store.BeginFacts) {
 			f.Ask, f.Events = &store.BeginAsk{Event: 7, Kind: "repetitie", Day: "2026-12-23", Part: "avond", State: "voorstel"}, 1
 		}, "lid_few 0/4:begin_add,begin_planner,roles,recovery"},
@@ -149,7 +156,7 @@ func TestBeginRowsPerRole(t *testing.T) {
 	if p.Title != "Zeg of je komt: repetitie wo 23 dec" || p.Hint != "Kom je? · voorstel · 19:30" || p.Href != "/planner/2026-12?event=7" || p.Group != band.Slug || p.Chapter != 8 || p.Place != "agenda" {
 		t.Fatalf("planner row = %+v", p)
 	}
-	if s := b.Rows[1]; s.Title != "Bekijk de set voor vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" || s.Chapter != 6 {
+	if s := b.Rows[1]; s.Title != "Bekijk de set voor het optreden van vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" || s.Chapter != 6 {
 		t.Fatalf("set row = %+v", s)
 	}
 	if h := b.Rows[2]; h.Title != "Luister de repetitie van do 17 dec terug" || h.Href != "/opnames/11" || h.Chapter != 7 {
@@ -317,20 +324,21 @@ func TestStartBegin(t *testing.T) {
 	kees := newClient(t, ts.URL)
 	inviteAs(t, sanne, sanne, kees, "lid", "Kees")
 	v, raw = startOf(t, kees, slug)
-	if got := beginOf(t, v); got != "lid_few 0/4:begin_add,begin_planner,roles,recovery" {
+	// The gig has a set: a nearly empty band's list has the set row too (W33).
+	if got := beginOf(t, v); got != "lid_few 0/5:begin_add,begin_planner,begin_set,roles,recovery" {
 		t.Fatalf("new lid rows = %s (%s)", got, raw)
 	}
 	// Zeg of je komt carries the day part, so Kan and Kan niet answer on the row itself (S49).
 	if !regexp.MustCompile(`"details":\{"day":"` + gigDay + `","kind":"optreden"[^}]*"part":"avond"[^}]*\},"kind":"begin_planner"`).MatchString(raw) {
 		t.Fatalf("begin_planner without its day part: %s", raw)
 	}
-	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vier dingen om mee te beginnen." {
+	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vijf dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", v.Kop)
 	}
-	// Kees proposes a song and answers the gig: two of four.
+	// Kees proposes a song and answers the gig: two of five.
 	want(t, kees.do("POST", "/api/b/"+slug+"/threads", map[string]any{"kind": "add", "title": "Haven bij nacht"}, nil), 201)
 	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/availability", map[string]any{"day": gigDay, "part": "avond", "answer": "kan"}, nil), 204)
-	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "lid_few 2/4:roles,recovery,+begin_add,+begin_planner" {
+	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "lid_few 2/5:begin_set,roles,recovery,+begin_add,+begin_planner" {
 		t.Fatalf("after proposing and answering: %s (%s)", beginOf(t, v), raw)
 	}
 	// Muziek maken is on Band → Overzicht (P0-24): Zo staat de band ervoor tells a newcomer without roles how the band stands.
@@ -355,7 +363,7 @@ func TestStartBegin(t *testing.T) {
 		t.Fatalf("Kees's choice is his own: Sanne still sees hers")
 	}
 	want(t, kees.do("PUT", "/api/b/"+slug+"/begin/hidden", map[string]bool{"hidden": false}, nil), 204)
-	if v, _ := startOf(t, kees, slug); beginOf(t, v) != "lid_few 2/4:roles,recovery,+begin_add,+begin_planner" {
+	if v, _ := startOf(t, kees, slug); beginOf(t, v) != "lid_few 2/5:begin_set,roles,recovery,+begin_add,+begin_planner" {
 		t.Fatalf("back from Hulp: %s", beginOf(t, v))
 	}
 
@@ -372,8 +380,9 @@ func TestStartBegin(t *testing.T) {
 	// Every row done: Klaar for one day, then gone.
 	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/roles", map[string]any{"roles": []string{"gitaar"}}, nil), 200)
 	st.DB.Exec(`UPDATE accounts SET recovery_hash = x'00' WHERE id = (SELECT account_id FROM members WHERE workspace_id = ? AND display_name = 'Kees')`, ws)
+	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(sl.ID)+"/seen", nil, nil), 204) // opening the gig's set ticks its row (W33)
 	v, raw = startOf(t, kees, slug)
-	if beginOf(t, v) != "lid_few 4/4:+begin_add,+begin_planner,+roles,+recovery" || !strings.Contains(raw, `"klaar":true`) {
+	if beginOf(t, v) != "lid_few 5/5:+begin_add,+begin_planner,+begin_set,+roles,+recovery" || !strings.Contains(raw, `"klaar":true`) {
 		t.Fatalf("all done: Klaar: %s (%s)", beginOf(t, v), raw)
 	}
 	st.DB.Exec(`UPDATE begin_hidden SET done_at = done_at - 2*86400`)

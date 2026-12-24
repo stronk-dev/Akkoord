@@ -558,6 +558,10 @@ internal/server/lesbrief.go     lesbrief lesinbox
 internal/store/lesbrief.go      lesbrief publicrelease lesinbox
 internal/server/lessoninbox.go  lesinbox lesbrief
 internal/store/lessoninbox.go   lesinbox
+# W61: the pupil's in-page recorder (S98 P4), its own bundle.
+web/src/lessonsend/main.ts      lesinbox
+web/src/lessonsend/pure.ts      lesinbox
+web/src/lessonsend/pure.test.ts NONE
 # W58: the teacher's side of pupil takes (S98 P5): the take page head, the comment bar's label, the bell, the admin count.
 web/src/app/recordings.ts       lesinbox
 web/src/app/reccomments.ts      lesinbox
@@ -841,8 +845,11 @@ internal/server/publicpage.go   profile agenda publicphotos
 internal/server/publicposter.go profile agenda publicphotos
 internal/server/regions.go      profile pleinen jam
 internal/store/bandpage.go      profile publicphotos
-internal/store/bandquestions.go profile
-internal/server/publicquestion.go profile
+internal/store/bandquestions.go profile reach
+internal/server/publicquestion.go profile reach
+# W34: a question's status page, prefill, the organiser's run sheet (questionstatus.go, eveningday.go)
+internal/server/questionstatus.go profile bemiddeling reach
+internal/store/eveningday.go    bemiddeling reach
 internal/store/muzikant.go      profile samenspelen
 internal/server/cardrec.go      profile thuis
 internal/store/cardrec.go       profile thuis
@@ -2828,10 +2835,18 @@ web/src/app/remarkpop.ts        opmerking songs kant reach
 web/src/song/remarkanchor.ts    opmerking
 web/src/app/songs.ts            opmerking
 web/src/app/recordings.ts       opmerking
+# W36 (G25 B10): remark notices open the song at the remark; Overleg's remark chips.
+web/src/app/conv.ts             opmerking
+web/src/app/convcss.ts          opmerking
+web/src/app/recplayer.ts        opmerking
+internal/store/noticepath.go    opmerking notify recordings reach
+internal/store/songremarks.go   opmerking recordings
 web/src/app/editor.ts           opmerking reach
 
 # One audio transport (S94): the helper every caller script imports.
 test/e2e/onetransport.mjs        lesbrief muzikantpagina profile recordings overleg
+
+
 # One night, one identity (S96 B3/B4): the loose evening page, linking and Loshalen, Gearchiveerd.
 web/src/app/afspraaklos.ts       nightlos afspraak sessionpage kladblok reach
 internal/server/nights.go        nightlos sessies sessionpage
@@ -2841,3 +2856,51 @@ web/src/app/afspraak.ts          nightlos
 web/src/app/main.ts              nightlos sessionpage gone kladblok
 internal/store/nightindex.go     nightlos recordings
 internal/store/planner.go        nightlos sessies
+
+# W37 (A1 4C): one composer field and delete with Ongedaan maken for every place people write.
+web/src/app/composer.ts         composer recordings rehearse kanaal prikbord pleinen overleg social noemen
+web/src/app/undo.ts             composer recordings rehearse kanaal prikbord pleinen overleg social gesprek
+web/src/app/conv.ts             composer
+web/src/app/reccomments.ts      composer
+web/src/app/repetitie.ts        composer
+web/src/app/releasecomments.ts  composer kanaal release
+web/src/app/kanaal.ts           composer
+web/src/app/draftspure.ts       composer
+internal/server/overleg.go      composer
+
+# W39: live on the pages that show band and scene data (Leden, Bandpagina, Versies, Prikbord, Pleinen, Uitagenda)
+web/src/app/links.ts            livepages
+web/src/app/band.ts             livepages
+web/src/app/bandpage.ts         livepages
+web/src/app/versions.ts         livepages
+web/src/app/prikbord.ts         livepages
+web/src/app/scene.ts            livepages
+web/src/app/sceneview.ts        livepages
+web/src/app/pleinen.ts          livepages
+internal/server/links.go        livepages
+internal/server/prikbord.go     livepages
+internal/server/pleinen.go      livepages
+internal/server/social.go       livepages
+internal/server/planner.go      livepages
+internal/store/pleinen.go       livepages
+
+# W23: Vandaag's regelaar lines and Komend's gaps as taps.
+internal/server/startregel.go            vandaag reach
+web/src/app/regelpure.ts                 vandaag reach
+web/src/app/setpick.ts                   afspraak setlists
+
+# W33: rehearsals equal to gigs (Begin hier's set row, the set on the day, the rehearsal briefing, Leren voor for every band).
+internal/server/rehearsalparity_test.go NONE
+internal/store/begin.go                  beginhier
+internal/store/brief.go                  brief
+internal/server/briefperson.go           brief
+web/src/app/afspraakpure.ts              afspraak
+web/src/app/brief.ts                     brief afspraak
+web/src/app/today.ts                     vandaag
+
+# W31: Sinds je laatste keer on Vandaag; the take notice kind.
+internal/store/catchupsince.go           catchup vandaag reach
+internal/server/catchup_since_test.go    catchup notify
+web/src/app/today.ts                     catchup vandaag reach
+internal/store/takes.go                  notify recordings
+internal/store/recordings.go             notify recordings

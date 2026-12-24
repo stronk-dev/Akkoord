@@ -189,8 +189,12 @@ func sceneErr(w http.ResponseWriter, err error) {
 	}
 }
 
-// pingScene: the event's page changed for the host band and everyone with an answer.
+// pingScene: the event's page changed for the host band and everyone with an
+// answer; an evening on the scene's agenda also tells every open Uitagenda.
 func (s *server) pingScene(r *http.Request, e store.SceneEvent) {
+	if e.Effective == store.VisHub {
+		s.agendaChanged(r)
+	}
 	ev := liveEvent{Type: "changed", Topic: "scene", Path: "/api/scene/events/" + strconv.FormatInt(e.ID, 10), Client: clientID(r)}
 	if e.Band == 0 {
 		s.hub.publishAccount(e.HostAccount, ev)
@@ -199,6 +203,30 @@ func (s *server) pingScene(r *http.Request, e store.SceneEvent) {
 	}
 	for _, a := range s.st.RSVPAccounts(r.Context(), e.ID) {
 		s.hub.publishAccount(a, ev)
+	}
+}
+
+// agendaChanged: an evening every musician may see came, moved, filled up or
+// went, so open Uitagenda pages refetch now (W39). A bare ping (publishScene):
+// no event id, band or place; GET /api/scene/agenda shows each viewer only the
+// evenings they may see.
+func (s *server) agendaChanged(r *http.Request) {
+	s.hub.publishScene(liveEvent{Type: "changed", Topic: "scene", Path: "/api/scene/agenda", Client: clientID(r)})
+}
+
+// agendaAfter: after a planner change of an event (before: as it was), ping
+// the agenda when the event was on it or is on it now.
+func (s *server) agendaAfter(r *http.Request, before store.SceneEvent, deleted bool) {
+	if before.ID == 0 || before.Band != member(r).Workspace.ID {
+		return
+	}
+	on := before.Effective == store.VisHub
+	if !on && !deleted {
+		after, err := s.st.SceneEvent(r.Context(), before.ID)
+		on = err == nil && after.Effective == store.VisHub
+	}
+	if on {
+		s.agendaChanged(r)
 	}
 }
 
@@ -783,6 +811,9 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if create {
+		if e.Effective == store.VisHub {
+			s.agendaChanged(r) // a new open evening: the Uitagenda shows it now (W39)
+		}
 		writeJSON(w, http.StatusCreated, e)
 		return
 	}

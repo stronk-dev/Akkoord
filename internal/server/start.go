@@ -130,13 +130,16 @@ type startPractice struct {
 	Href  string `json:"href"`
 }
 
-// startLearn: the tab band's Leerlijst while songs on it are open, for the
-// Leren voor {gig} tile (UX §4ae, the invaller). The tile counts and links to
+// startLearn: a band's Leerlijst while songs on it are open, for the Leren
+// voor {gig} tile (UX §4ae, the invaller). Every band the person plays in
+// is read, not only the tab's (W33: a dep in a second band); the tile shows
+// the list whose gig comes first. The tile counts and links to
 // the one list on Oefenen, where the songs are ticked off (UX §4ap). Own: the
 // member's own open werklijst items next to it, so one tile answers "wat
 // moet ik nog oefenen?".
 type startLearn struct {
 	Slug  string           `json:"slug"`
+	Band  string           `json:"band"`
 	Day   string           `json:"day,omitempty"` // the gig it is for (from today on)
 	Place string           `json:"place,omitempty"`
 	Total int              `json:"total"`
@@ -220,6 +223,7 @@ type startOut struct {
 
 	missedHere int              // Gemist in the tab's band
 	waiting    *startWaiting    // Wie antwoordt nog: the next gig the viewer may manage (S97 P1)
+	regel      []startRegel     // the regelaar's dates in the coming week (W23)
 	agenda     []store.MyEvent  // the account's coming dates (the coach rows' next date)
 	proposals  []loopProposal   // the band's open proposals (startBand → startLoop)
 	chatRows   []startTodo      // direct and channel links, separate from tasks and their count
@@ -431,6 +435,9 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 				}
 				o.Coach = append(o.Coach, row)
 			}()
+			if b.Slug != tab {
+				o.Learn = s.startLearnOf(rc, b) // Leren voor, for every band (W33)
+			}
 			if b.Slug == tab {
 				s.startPractice(rc, b, o)
 				s.startBegin(rc, b, o, now)
@@ -489,6 +496,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out.waiting = s.startWaitingFor(r, out.agenda, now)
+	out.regel = s.startRegelFor(r, bands, out.agenda, now)
 	coachRows(&out, now)
 	// Sub-requests remember their band as this device's: put the tab's back.
 	if tab != "" {
@@ -537,7 +545,7 @@ func (o *startOut) merge(p *startOut) {
 			o.Practice = append(o.Practice, x)
 		}
 	}
-	if o.Learn == nil {
+	if p.Learn != nil && (o.Learn == nil || learnFirst(p.Learn, o.Learn)) {
 		o.Learn = p.Learn
 	}
 	o.Gigs = append(o.Gigs, p.Gigs...)
@@ -1393,30 +1401,52 @@ func gearTasks(b store.GearBoard, me int64) []startTodo {
 	return out
 }
 
-// startPractice: the tab band's Leerlijst while it has open songs (its own
-// tile, by title only), and up to three of the member's own werklijst items
-// (the Leerlijst songs are in the same list but counted by the learn tile).
-func (s *server) startPractice(r *http.Request, b store.MyBand, out *startOut) {
+// learnFirst: whether leerlijst a goes before b on the tile: the one whose
+// gig comes first; a list without a coming gig after one with a gig.
+func learnFirst(a, b *startLearn) bool {
+	switch {
+	case a.Day == b.Day:
+		return false
+	case b.Day == "":
+		return true
+	case a.Day == "":
+		return false
+	}
+	return a.Day < b.Day
+}
+
+// startLearnOf: band b's Leerlijst for the person while songs on it are
+// open, else nil; read through the band's own route as the person.
+func (s *server) startLearnOf(r *http.Request, b store.MyBand) *startLearn {
 	var learn struct {
 		EventDay   string           `json:"event_day"`
 		EventPlace string           `json:"event_place"`
 		Total      int              `json:"total"`
 		Items      []startLearnItem `json:"items"`
 	}
-	if s.sub(r, b.Slug, "/api/leerlijst", &learn) == http.StatusOK && len(learn.Items) > 0 {
-		l := &startLearn{Slug: b.Slug, Total: len(learn.Items), Items: learn.Items}
-		if learn.EventDay >= time.Now().Format("2006-01-02") {
-			l.Day, l.Place = learn.EventDay, learn.EventPlace
-		}
-		for _, it := range learn.Items {
-			if it.Done {
-				l.Done++
-			}
-		}
-		if l.Done < l.Total {
-			out.Learn = l
+	if s.sub(r, b.Slug, "/api/leerlijst", &learn) != http.StatusOK || len(learn.Items) == 0 {
+		return nil
+	}
+	l := &startLearn{Slug: b.Slug, Band: b.Name, Total: len(learn.Items), Items: learn.Items}
+	if learn.EventDay >= time.Now().Format("2006-01-02") {
+		l.Day, l.Place = learn.EventDay, learn.EventPlace
+	}
+	for _, it := range learn.Items {
+		if it.Done {
+			l.Done++
 		}
 	}
+	if l.Done >= l.Total {
+		return nil
+	}
+	return l
+}
+
+// startPractice: the tab band's Leerlijst while it has open songs (its own
+// tile, by title only), and up to three of the member's own werklijst items
+// (the Leerlijst songs are in the same list but counted by the learn tile).
+func (s *server) startPractice(r *http.Request, b store.MyBand, out *startOut) {
+	out.Learn = s.startLearnOf(r, b)
 	var p struct {
 		Work []struct {
 			ID         int64   `json:"id"`

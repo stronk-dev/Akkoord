@@ -126,6 +126,8 @@ type liveFanout interface {
 	publishAll(ev liveEvent)
 	publishMembers(ids []int64, ev liveEvent)
 	publishAccount(acct int64, ev liveEvent)
+	publishAccounts(accts []int64, ev liveEvent, tierOK func(tier string) bool)
+	publishScene(ev liveEvent)
 	disconnect(id int64)
 	disconnectAccount(acct int64)
 	setShowWhere(acct int64, show bool)
@@ -405,6 +407,48 @@ func (h *hub) publishAccount(acct int64, ev liveEvent) {
 		send(c, msg)
 	}
 }
+
+// publishAccounts sends ev once to every page of these people, in any band
+// or in none: the cross-band surfaces (Pleinen, a Prikbord post) belong to the
+// person, and a page in no band (R10's home) has no band or member index,
+// only its account. tierOK, when set, leaves out a page whose open band tab
+// may not show the surface (waiting to be let in, say).
+func (h *hub) publishAccounts(accts []int64, ev liveEvent, tierOK func(tier string) bool) {
+	msg := eventMsg(ev)
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for _, a := range accts {
+		if a == 0 {
+			continue
+		}
+		for c := range h.byAcct[a] {
+			if tierOK == nil || tierOK(c.tier) {
+				send(c, msg)
+			}
+		}
+	}
+}
+
+// publishScene sends a bare ping about a scene-wide list (the Uitagenda, the
+// Prikbord) to every open page that may show the Scene, in a band or in none.
+// It carries only the topic and the list's path, never an id, a band or a
+// name, so it tells nobody more than that the list may have changed: each page
+// refetches the list, and the server shows it only what it may see there.
+func (h *hub) publishScene(ev liveEvent) {
+	ev.By, ev.Member, ev.Data = "", 0, nil
+	msg := eventMsg(ev)
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for c := range h.conns {
+		if sceneTier(c.tier) {
+			send(c, msg)
+		}
+	}
+}
+
+// sceneTier: a page in this tier may show the Scene (everyone let in, also in
+// no band; not someone still waiting at a band's door).
+func sceneTier(tier string) bool { return tier != store.TierWacht }
 
 // disconnectAccount: every page of the person reconnects and authenticates
 // again (sign out, recovery, linking).

@@ -65,7 +65,7 @@ import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { erasedList, restoreErased, type InkErased, inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
 import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
 import { attachRemarks, layerOf, loadRemarks, onRemarks, setMineParts, type RemarkCtx } from './remarkmarks.ts';
-import { bindRemarks, closeRemark, openCount, remarkList } from './remarkpop.ts';
+import { bindRemarks, closeRemark, landRemark, openCount, remarkList } from './remarkpop.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip } from './picker.ts';
 import { openOwnPart, refreshOwnPart, type OwnPartCtx } from './ownpart.ts';
@@ -6219,6 +6219,13 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   if (sectie && !following && id && cur?.kind === 'band' && cur.id === id && $('vSongs').classList.contains('active')) {
     route.searchParams.delete('sectie'); history.replaceState(history.state, '', route);
     showSong(true); renderNow(); landSection(sectie);
+  }
+  // A remark's notice or its chip in Overleg (/liedjes/5?opmerking=12, G25 B10): the sheet at
+  // that remark, its popover open, a take's stretch ready in the dock.
+  const remark = +(route.searchParams.get('opmerking') ?? 0);
+  if (remark > 0 && !following && id && cur?.kind === 'band' && cur.id === id && $('vSongs').classList.contains('active')) {
+    route.searchParams.delete('opmerking'); history.replaceState(history.state, '', route);
+    showSong(true); renderNow(); void landRemark(id, remark);
   }
   if (id && cur?.kind === 'band' && cur.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/liedjes/'+id);

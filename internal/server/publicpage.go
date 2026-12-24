@@ -154,6 +154,9 @@ type publicView struct {
 	Genres                                              []string
 	Links                                               []publicLink
 	Logo, Indexable, Agenda, Boekbaar                   bool
+	// NoBooking: neither Vraag het de band nor a mediator takes a booking
+	// here (W34, F5); the booking line says how to reach the band instead.
+	NoBooking bool
 	Photo                                               string // the group photo's URL, behind the logo's switch
 	Ask                                                 *publicAsk
 	Gigs                                                []publicGig
@@ -385,6 +388,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	// An organiser can ask for an evening through a mediator (/avond) only
 	// while the server has one; otherwise Vraag het de band is the door (E59).
 	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On && s.st.HasMediator(ctx)
+	v.NoBooking = ask == nil && !v.Boekbaar
 	if k, err := s.st.PressKitOf(ctx, ws); err == nil && k.On {
 		v.Kit = true
 	}

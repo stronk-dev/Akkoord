@@ -69,7 +69,8 @@ export function beginText(r: BeginRow, list = ''): { title: string; hint: string
         hint: [t('begin.answerHint'), d.state === 'voorstel' ? t('begin.stateVoorstel') : d.state === 'optie' ? t('begin.stateOptie') : '', d.start ?? ''].filter(Boolean).join(' · ') };
     case 'begin_set':
       if (!d.day) return { title: t('begin.set'), hint: t('rail.setlijsten') };
-      return { title: t('begin.setFor', { day }), hint: [d.name ?? '', d.n ? tn('firstday.song', d.n) : ''].filter(Boolean).join(' · ') };
+      // W33: the next date with a set, a rehearsal as much as a gig, says which it is.
+      return { title: t(d.kind === 'repetitie' ? 'begin.setForReh' : gig ? 'begin.setForGig' : 'begin.setFor', { day }), hint: [d.name ?? '', d.n ? tn('firstday.song', d.n) : ''].filter(Boolean).join(' · ') };
     case 'begin_take':
       if (!d.day) return { title: t('begin.take'), hint: t('rail.opnames') };
       return { title: t(d.kind === 'repetitie' ? 'begin.takeReh' : gig ? 'begin.takeGig' : 'begin.takeOther', { day }), hint: t('rail.opnames') + ' · ' + day };

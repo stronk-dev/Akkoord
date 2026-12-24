@@ -1,4 +1,4 @@
-import { locale, t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute } from './i18n.ts';
 import { t as msg } from './i18n.ts';
 import { afspraakPath, setSongPath } from './afspraakpure.ts';
 import { reviewRehearsal } from './rehearsallog.ts';
@@ -20,6 +20,12 @@ import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
 import { overlegCss } from './talkcss.ts';
+import { composerHtml, bindComposer, sent } from './composer.ts';
+import { deleteLater, deleting } from './undo.ts';
+import { renderBody } from './convtext.ts';
+import { replaceCodes } from './emoji.ts';
+import { convCss } from './convcss.ts';
+import type { MentionPerson } from './mentionfield.ts';
 import {
   type AgendaDoc, type Item, type Op, newId, addItem, removeItem, patchItem, moveBeside, setCurrent, setDone, carryOver, summary,
   timeLeft, clock, isOpen, insertNote, sectionNames, revive, nextWeekDay,
@@ -45,6 +51,18 @@ let base: Agenda | null = null; // the agenda as the server last had it
 let queue: Op[] = [];            // my edits not saved yet, oldest first (ag = base + queue)
 let stale = false;               // a live update came in while saving
 let editingNote = 0, promoting = 0;
+// Who a note may tag (W37): the band's members, whom the server tells of a mention in the item's thread.
+let people: MentionPerson[] = [], peopleOf = '';
+async function bandPeople(): Promise<MentionPerson[]> {
+  if (peopleOf === owner()) return people;
+  const r = await api<MentionPerson[]>('GET', '/api/members', undefined, true);
+  if (r.ok && Array.isArray(r.j)) { people = r.j.map(p => ({ id: p.id, name: p.name, band: p.band, avatar: p.avatar })); peopleOf = owner() }
+  return people;
+}
+const noteText = (body: string) => renderBody(body, people, app.me?.id ?? 0, replaceCodes);
+const notePath = (id: number) => `/api/comments/${id}`;
+/** A note's draft on this device: per rehearsal and agenda point (drafts.ts). */
+const noteDraft = (item: string) => ({ kind: 'note' as const, id: `${ag?.event.id ?? 0}.${item}` });
 let pendingDraw = false; // a live update waits until nobody is typing
 let tick = 0;
 const revived = new Set<string>(); // items back from a rehearsal that was cancelled after they were carried there
@@ -143,19 +161,18 @@ async function refresh() {
 const gone = () => `<div class="rwrap"><p>${esc(goneLine('rehearsal'))}</p><button data-a="back">${icon('back')} ${esc(goneCopy('rehearsal').backLabel)}</button></div>`;
 
 function notesHtml(it: Item, compact = false) {
-  const ns = ag!.notes.filter(n => n.item === it.id);
+  const ns = ag!.notes.filter(n => n.item === it.id && !deleting(notePath(n.id)));
   if (!ns.length) return '';
   return `<ul class="rnotes">${ns.map(n => {
     const mine = n.author === app.me?.id;
-    if (editingNote === n.id) return `<li><form class="rnedit" data-note="${n.id}"><input name="t" maxlength="2000" value="${esc(n.body)}" aria-label="${uiAttribute('firstday.note')}"><button class="sm pri">${uiText('firstday.save')}</button><button type="button" class="sm" data-a="ncancel">${uiText('firstsub.cancel')}</button></form></li>`;
+    if (editingNote === n.id) return `<li><form class="rnedit" data-note="${n.id}">${composerHtml({ name: 't', max: 2000, value: n.body, placeholder: '', label: uiText('firstday.note') })}<button class="sm pri">${uiText('firstday.save')}</button><button type="button" class="sm" data-a="ncancel">${uiText('firstsub.cancel')}</button></form></li>`;
     const promo = it.song && !compact ? (n.promoted ? `<span class="small rin">${icon('check')} ${uiText('uiAgenda.inHetLiedje')}</span>`
       : promoting === n.id ? promoteForm(it, n) : `<button class="sm" data-a="promote" data-note="${n.id}" data-tip="${uiText('copy.addNote')}">${uiText('uiAgenda.alsNotitieInHetLiedje')}</button>`) : '';
-    return `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(ago(Date.now() - n.created_at))}${n.edited_at ? ', bewerkt' : ''}</span></span>
-      <span class="rntext">${esc(n.body)}</span>
+    return `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(ago(Date.now() - n.created_at))}${n.edited_at ? `, ${uiText('copy.edited')}` : ''}</span></span>
+      <span class="rntext cvbody">${noteText(n.body)}</span>
       ${compact ? '' : `<span class="row">${promo}${mine ? `<button class="sm" data-a="nedit" data-note="${n.id}">${icon('pencil')} ${uiText('firstchannel.edit')}</button><button class="sm" data-a="ndel" data-note="${n.id}">${uiText('firstday.delete')}</button>` : ''}</span>`}</li>`;
   }).join('')}</ul>`;
 }
-const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 /** Under a carried-over item: the notes written under it at the rehearsal(s)
  *  it came from, folded, latest rehearsal first. Read only: they belong to
  *  that evening (and to the song's Overleg thread). */
@@ -163,9 +180,9 @@ function carriedHtml(it: Item) {
   const ns = it.from ? ag!.carried?.[it.id] ?? [] : [];
   if (!ns.length) return '';
   const last = ns[0].event_day;
-  return `<details class="rprev" data-id="${esc(it.id)}"><summary>${uiText('uiAgenda.vorigeKeer')}${last ? ` · ${esc(shortDay(last))}` : ''} · ${count(ns.length, 'notitie', 'notities')}</summary>
+  return `<details class="rprev" data-id="${esc(it.id)}"><summary>${uiText('uiAgenda.vorigeKeer')}${last ? ` · ${esc(shortDay(last))}` : ''} · ${tn('reh.notes', ns.length)}</summary>
     <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
-      <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>`;
+      <span class="rntext cvbody">${noteText(n.body)}</span></li>`).join('')}</ul></details>`;
 }
 /** Items of an earlier rehearsal that went to a rehearsal cancelled since:
  *  listed here, on the next confirmed rehearsal, with their notes (the latest
@@ -180,9 +197,9 @@ function bouncedHtml() {
       <div class="rbhead"><span class="rbt"><b>${esc(title(it))}</b>${it.section ? ` · ${esc(it.section)}` : ''}</span>
       <span class="small rback">${uiText('uiAgenda.terugDieRepetitieGingNiet')}</span> <span class="small">${uiText('uiAgenda.van')} <a href="${afspraakPath(g.source.id, 'erna')}">${esc(shortDay(g.source.day))}</a></span>
       <button class="sm" data-a="takeback" data-src="${g.source.id}" data-id="${esc(it.id)}">${icon('plus')} ${msg('runband.planAdd')}</button></div>
-      ${ns.length ? `<details class="rprev" data-id="${esc(key)}"><summary>${uiText('uiAgenda.notities2')} ${count(ns.length, 'notitie', 'notities')}</summary>
+      ${ns.length ? `<details class="rprev" data-id="${esc(key)}"><summary>${uiText('uiAgenda.notities2')} ${tn('reh.notes', ns.length)}</summary>
         <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
-        <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>` : ''}
+        <span class="rntext cvbody">${noteText(n.body)}</span></li>`).join('')}</ul></details>` : ''}
     </div>`;
   }).join('')).join('')}</section>`;
 }
@@ -213,7 +230,7 @@ async function takeBack(b: HTMLElement, src: number, id: string) {
 function prevHtml() {
   const p = ag!.prev;
   if (!p?.items) return '';
-  const bits = [`${p.done} ${uiText('uiAgenda.van')} ${p.items} gedaan`, p.moved ? `${p.moved} doorgeschoven` : '', p.notes ? count(p.notes, 'notitie', 'notities') : ''].filter(Boolean);
+  const bits = [uiText('reh.doneOf', { done: p.done, total: p.items }), p.moved ? tn('reh.moved', p.moved) : '', p.notes ? tn('reh.notes', p.notes) : ''].filter(Boolean);
   return `<p class="small rprevline" id="rPrev">${uiText('uiAgenda.vorigeKeer2')} <a href="${afspraakPath(p.event.id, 'erna')}">${esc(shortDay(p.event.day))}</a>: ${bits.join(' · ')}</p>`;
 }
 function promoteForm(it: Item, n: Note) {
@@ -234,7 +251,7 @@ function itemHtml(it: Item, i: number, n: number) {
         ${it.section ? `<span class="rsec">${esc(it.section)}</span>` : ''}
         ${it.minutes ? `<span class="small">${it.minutes} min</span>` : ''}
         ${cur ? `<span class="rnow">${icon('play')} ${uiText('uiAgenda.nuBezig')}</span>` : ''}
-        ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">${uiText('uiLiedjes.naar2')} ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : uiText('uiAgenda.volgendeRepetitie')}</span>` : ''}${!it.moved && !it.done && revived.has(it.id) ? `<span class="small rback">${uiText('uiAgenda.terugDieRepetitieGingNiet')}</span>` : ''}</div>
+        ${it.from ? `<span class="small">${uiText('reh.carried')}</span>` : ''}${it.moved ? `<span class="small">${uiText('uiLiedjes.naar2')} ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : uiText('uiAgenda.volgendeRepetitie')}</span>` : ''}${!it.moved && !it.done && revived.has(it.id) ? `<span class="small rback">${uiText('uiAgenda.terugDieRepetitieGingNiet')}</span>` : ''}</div>
         ${!cur ? `<button class="sm" data-a="now" data-tip="${uiAttribute('uiAgenda.iedereenZietWaarJullieMee')}">${icon('play')} ${msg('daypanel.now')}</button>` : ''}
         <button class="sm" data-a="configure" aria-label="${uiAttribute('uiAgenda.wijzig')} ${esc(title(it))}" aria-controls="re-edit-${esc(it.id)}" aria-expanded="false" data-tip="${msg('runband.planEdit')}">${icon('pencil')}</button>
       </div>
@@ -251,7 +268,7 @@ function itemHtml(it: Item, i: number, n: number) {
       </div>` : ''}
       ${carriedHtml(it)}
       ${notesHtml(it)}
-      <form class="rnote" data-id="${esc(it.id)}"><input name="t" maxlength="2000" placeholder="${uiAttribute('uiAgenda.notitie')}" aria-label="${uiAttribute('uiAgenda.notitieBij')} ${esc(title(it))}" autocomplete="off"><button class="sm">${uiText('firstbook.add')}</button></form>
+      <form class="rnote" data-id="${esc(it.id)}">${composerHtml({ name: 't', max: 2000, placeholder: uiText('uiAgenda.notitie'), label: `${uiText('uiAgenda.notitieBij')} ${title(it)}` })}<button class="sm">${uiText('firstbook.add')}</button></form>
     </div></li>`;
 }
 
@@ -268,13 +285,13 @@ function summaryHtml() {
   const a = ag!, s = summary(a), past = a.event.day < isoLocal(new Date());
   const line = (it: Item) => `<li><b>${esc(title(it))}</b>${it.section ? ` · ${esc(it.section)}` : ''}${notesHtml(it, true)}</li>`;
   const block = (h: string, xs: Item[]) => xs.length ? `<h3>${h} <span class="small">${xs.length}</span></h3><ul class="rsl">${xs.map(line).join('')}</ul>` : '';
-  const loose = a.notes.filter(n => !a.items.some(i => i.id === n.item));
+  const loose = a.notes.filter(n => !a.items.some(i => i.id === n.item) && !deleting(notePath(n.id)));
   const completed = s.done.some(it => it.song && !it.moved);
   return `<details class="rsum" id="rSum"${(past || completed && !s.open.length) ? ' open' : ''}><summary>${msg('daypanel.summary')}</summary>
-    <p class="small">${s.done.length} ${uiText('uiAgenda.van')} ${a.items.length} gedaan${s.planned ? ` · ${s.doneMinutes} ${uiText('uiAgenda.van')} ${s.planned} min gepland` : ''} · ${a.notes.length} notitie${a.notes.length === 1 ? '' : 's'}</p>
+    <p class="small">${uiText('reh.doneOf', { done: s.done.length, total: a.items.length })}${s.planned ? ` · ${uiText('reh.minutesOf', { done: s.doneMinutes, planned: s.planned })}` : ''} · ${tn('reh.notes', a.notes.filter(n => !deleting(notePath(n.id))).length)}</p>
     ${completed && a.event.state === 'bevestigd' ? `<button class="sm" data-a="reconcile">${icon('check')} ${uiText('uiAgenda.vergelijkMetGespeeld')}</button>` : ''}
-    ${block(uiText('firstscene.done'), s.done)}${block(uiText('talk.openVotes'), s.open)}${block(uiText('uiAgenda.doorgeschoven'), s.moved)}
-    ${loose.length ? `<h3>${uiText('uiAgenda.losseNotities')}</h3><ul class="rsl">${loose.map(n => `<li>${esc(n.body)} <span class="small">${esc(n.author_name)}</span></li>`).join('')}</ul>` : ''}
+    ${block(uiText('firstscene.done'), s.done)}${block(uiText('talk.openVotes'), s.open)}${block(uiText('reh.movedHead'), s.moved)}
+    ${loose.length ? `<h3>${uiText('uiAgenda.losseNotities')}</h3><ul class="rsl">${loose.map(n => `<li><span class="cvbody">${noteText(n.body)}</span> <span class="small">${esc(n.author_name)}</span></li>`).join('')}</ul>` : ''}
     ${s.open.length ? carryHtml(a, s.open.length) : ''}
   </details>`;
 }
@@ -305,10 +322,10 @@ function draw(force = true) {
   if (!force && busy && (f.value || f.tagName === 'SELECT')) { pendingDraw = true; return }
   pendingDraw = false;
   // An empty field keeps its focus over the redraw.
-  const refocus = busy ? f.id ? `#${f.id}` : f.closest<HTMLElement>('.rnote') ? `.rnote[data-id="${CSS.escape(f.closest<HTMLElement>('.rnote')!.dataset.id!)}"] input` : '' : '';
+  const refocus = busy ? f.id ? `#${f.id}` : f.closest<HTMLElement>('.rnote') ? `.rnote[data-id="${CSS.escape(f.closest<HTMLElement>('.rnote')!.dataset.id!)}"] textarea` : '' : '';
   const a = ag, n = a.items.length;
-  const notes=[...v.querySelectorAll<HTMLInputElement>('.rnote input,.rnedit input')].filter(el=>el.value&&!el.disabled)
-    .map(el=>[el.form?.className==='rnote'?`.rnote[data-id="${CSS.escape(el.form!.dataset.id!)}"] input`:`.rnedit[data-note="${el.form!.dataset.note}"] input`,el.value] as const);
+  const notes=[...v.querySelectorAll<HTMLTextAreaElement>('.rnote textarea,.rnedit textarea')].filter(el=>el.value&&!el.disabled)
+    .map(el=>[el.form?.className==='rnote'?`.rnote[data-id="${CSS.escape(el.form!.dataset.id!)}"] textarea`:`.rnedit[data-note="${el.form!.dataset.note}"] textarea`,el.value] as const);
   const editing = new Set([...v.querySelectorAll<HTMLElement>('.ritem:has([data-a=configure][aria-expanded=true])')].map(row => row.dataset.id));
   const expanded=v.querySelector<HTMLDetailsElement>('#rSum')?.open;
   const unfolded=new Set([...v.querySelectorAll<HTMLDetailsElement>('.rprev[open]')].map(d=>d.dataset.id));
@@ -349,9 +366,12 @@ function draw(force = true) {
   }
   for(const d of v.querySelectorAll<HTMLDetailsElement>('.rprev'))if(unfolded.has(d.dataset.id))d.open=true;
   for(const [selector,value] of notes){
-    const input=v.querySelector<HTMLInputElement>(selector);
+    const input=v.querySelector<HTMLTextAreaElement>(selector);
     if(input)input.value=value;
   }
+  // One composer (W37): each note field keeps its draft on this device, tags the band, grows; Enter adds the note.
+  for (const ta of v.querySelectorAll<HTMLTextAreaElement>('.rnote textarea')) bindComposer(ta, { draft: noteDraft(ta.form!.dataset.id!), people: bandPeople, me: () => app.me?.id ?? 0, enterSends: true });
+  for (const ta of v.querySelectorAll<HTMLTextAreaElement>('.rnedit textarea')) bindComposer(ta, { people: bandPeople, me: () => app.me?.id ?? 0, edit: true, enterSends: true });
   if (refocus) v.querySelector<HTMLElement>(refocus)?.focus({preventScroll:true});
   if(action&&activeId){
     const row=v.querySelector<HTMLElement>(`.ritem[data-id="${CSS.escape(activeId)}"]`);
@@ -442,7 +462,8 @@ export const rehearsalPanel=()=>panel;
 // ---------- view ----------
 export const rehearsalBusy=()=>!!(queue.length||editingNote||promoting);
 export async function showRehearsal(id: number) {
-  overlegCss();
+  overlegCss(); convCss(); // notes show mentions as the conversation does
+  void bandPeople().then(() => { if (ag && visible()) draw() });
   requested=id;
   closeTools();
   const v = $('vReh');
@@ -544,12 +565,14 @@ function onClick(e: MouseEvent) {
     case 'order': orderAgenda(tools); break;
     case 'up': if(i>0)apply(moveBeside(id,ag.items[i-1].id,false)); break;
     case 'down': if(it&&i+1<ag.items.length)apply(moveBeside(id,ag.items[i+1].id,true)); break;
-    case 'del': arm(b, 'Echt?', () => apply(removeItem(id))); break;
-    case 'nedit': if (note) { editingNote = note.id; draw(); document.querySelector<HTMLInputElement>('.rnedit input')?.focus() } break;
+    case 'del': arm(b, uiText('setlist.really'), () => apply(removeItem(id))); break;
+    case 'nedit': if (note) { editingNote = note.id; draw(); document.querySelector<HTMLTextAreaElement>('.rnedit textarea')?.focus() } break;
     case 'ncancel': editingNote = 0; draw(); break;
-    case 'ndel': if (note) arm(b, uiText('setlist.really'), async () => {
-      const r = await api('DELETE', `/api/comments/${note.id}`);
-      if (r.ok || r.status === 404) { base!.notes = base!.notes.filter(n => n.id !== note.id); ag = shown(); draw() } else toast(uiText('uiLiedjes.verwijderenLukteNiet'));
+    // At once, with a moment to take it back (W37): the agenda leaves the note out meanwhile.
+    case 'ndel': if (note) deleteLater({
+      path: notePath(note.id), label: uiText('undo.noteDeleted'),
+      hide: () => draw(true), restore: () => draw(true),
+      done: ok => { if (ok && base) { base.notes = base.notes.filter(n => n.id !== note.id); ag = shown(); draw(true) } },
     }); break;
     case 'promote': if (note && it?.song) { promoting = note.id; loadBodies([it.song]).then(draw); draw() } break;
     case 'noprom': promoting = 0; draw(); break;
@@ -626,7 +649,7 @@ async function onSubmit(e: SubmitEvent) {
     document.getElementById('rTopic')?.focus();
     return;
   }
-  const inp = f.querySelector<HTMLInputElement>('input[name=t]');
+  const inp = f.querySelector<HTMLTextAreaElement>('[name=t]');
   if (!inp) return;
   const text = inp.value.trim();
   if (f.classList.contains('rnote')) {
@@ -634,7 +657,7 @@ async function onSubmit(e: SubmitEvent) {
     inp.disabled = true;
     const ok = await addNote(f.dataset.id!, text);
     inp.disabled = false;
-    if (ok) { inp.value = ''; draw(); document.querySelector<HTMLInputElement>(`.rnote[data-id="${CSS.escape(f.dataset.id!)}"] input`)?.focus() }
+    if (ok) { sent(inp, noteDraft(f.dataset.id!)); draw(); document.querySelector<HTMLTextAreaElement>(`.rnote[data-id="${CSS.escape(f.dataset.id!)}"] textarea`)?.focus() }
   }
   if (f.classList.contains('rnedit')) {
     const id = +f.dataset.note!;

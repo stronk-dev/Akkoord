@@ -14,9 +14,16 @@ import (
 
 // Catchup is private to one membership. Only explicit acknowledgement moves
 // the cursor, never a visit, a notification read or an opened destination.
+//
+// Sinds je laatste keer (W31, A1 3D): one union per member. Items are the
+// news (band changes, new takes and references, topics on my songs, songs
+// changed since I last played them, open remarks for my part), read with
+// Gezien; Waiting are the dates that wait for my answer, which leave when
+// answered, never by Gezien.
 type Catchup struct {
 	Since   int64        `json:"since,omitempty"`
 	Items   []BandChange `json:"items"`
+	Waiting []AgendaAsk  `json:"waiting"`
 	Receipt string       `json:"receipt,omitempty"`
 }
 
@@ -33,14 +40,29 @@ type BandChange struct {
 	Day       string  `json:"day,omitempty"`
 	Label     string  `json:"label,omitempty"`
 	Mine      bool    `json:"mine,omitempty"`
-	seq       int64
+	// song: the revision I last played (base) and the head, to mark the
+	// changed lines; by: who changed it last (not me); via: how I last
+	// played it (oefenen, or the kind of the date I came to), on Day.
+	// remark: Title is its first words, Label the part, Message its id,
+	// Thread its conversation, Recording and Start a take's place.
+	Base    int64  `json:"base,omitempty"`
+	Head    int64  `json:"head,omitempty"`
+	By      string `json:"by,omitempty"`
+	Via     string `json:"via,omitempty"`
+	Message int64  `json:"message,omitempty"`
+	seq     int64
 }
 
 // A receipt binds only visible items to this membership. Validate in the
 // same transaction as the write. A changed list requires another look.
 // No private activity can be inferred from gaps in sequence numbers.
 func (s *Store) Catchup(ctx context.Context, m Member, receipt string) (out Catchup, err error) {
-	out.Items = []BandChange{}
+	out.Items, out.Waiting = []BandChange{}, []AgendaAsk{}
+	// Before the transaction: reading the remark layer may store anchors.
+	remarks, err := s.catchupRemarks(ctx, m)
+	if err != nil {
+		return out, err
+	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		// Reserve the writer before reading, so a concurrent release
 		// cannot turn a stale acknowledgement into a busy snapshot.
@@ -64,8 +86,25 @@ func (s *Store) Catchup(ctx context.Context, m Member, receipt string) (out Catc
 				return err
 			}
 		}
+		slices.SortStableFunc(out.Items, func(a, b BandChange) int { return cmp.Compare(b.seq, a.seq) })
+		// Songs and remarks have no sequence number: newest first, after the rest.
+		var since []BandChange
+		if err := out.songChanges(ctx, tx, m, s.nowTime().Format("2006-01-02")); err != nil {
+			return err
+		}
+		said := map[int64]bool{}
+		for _, it := range remarks {
+			if it.At > out.Since {
+				since = append(since, it)
+				if it.Thread > 0 {
+					said[it.Thread] = true
+				}
+			}
+		}
+		// A new topic that a listed remark opened is that remark: one row, under the remarks.
+		out.Items = slices.DeleteFunc(out.Items, func(it BandChange) bool { return it.Kind == "topic" && said[it.Thread] })
+		out.Items = append(out.Items, since...)
 		if len(out.Items) > 0 {
-			slices.SortStableFunc(out.Items, func(a, b BandChange) int { return cmp.Compare(b.seq, a.seq) })
 			digest := sha256.New()
 			fmt.Fprintln(digest, m.Workspace.ID, m.ID)
 			for _, it := range out.Items {
@@ -85,6 +124,9 @@ func (s *Store) Catchup(ctx context.Context, m Member, receipt string) (out Catc
 		_, err = tx.ExecContext(ctx, "UPDATE members SET catchup_seen=?,catchup_at=? WHERE id=?", head, s.nowTime().UnixMilli(), m.ID)
 		return err
 	})
+	if err == nil && receipt == "" {
+		out.Waiting, err = s.catchupWaiting(ctx, m)
+	}
 	return
 }
 

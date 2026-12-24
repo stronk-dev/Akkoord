@@ -19,8 +19,10 @@ import { t as pubText } from './i18n.ts';
 // switches Reacties to Uit; any reader can Melden. Nothing is counted: no
 // numbers of replies, readers or followers anywhere.
 
-import { $, api, esc, toast, arm, owner } from './core.ts';
-import { bindDraft, dropDraft, sceneOwner } from './drafts.ts';
+import { $, api, esc, toast, owner } from './core.ts';
+import { sceneOwner } from './drafts.ts';
+import { bindComposer, sent } from './composer.ts';
+import { deleteLater, deleting } from './undo.ts';
 import { icon } from './icons.ts';
 import { bandReleases } from './releases.ts';
 import { reportButton, reportContext, blockPerson } from './report.ts';
@@ -123,16 +125,19 @@ function composerHtml(pubPage: string) {
 
 export function postItem(p: Post) {
   css();
+  if (deleting(`/api/band/posts/${p.id}`) || deleting(`/api/me/posts/${p.id}`)) return ''; // waiting for its Ongedaan maken
   return `<li data-post="${p.id}"><span class="knmeta small"><b>${esc(p.author)}</b> · ${esc(when(p.at))}${p.audience === 'aanhang' ? ` · ${icon('eye')} ${AUD.aanhang}` : ''}${p.replies === 'off' ? ` ${uiText('uiOverleg.reactiesUit')}` : ''}</span>
     ${p.hidden ? `<p class="knbody small"><i>${uiText('uiOverleg.verborgenDoorBeheer')}</i></p>` : `<p class="knbody">${esc(clip(p.body, 280))}</p>`}
-    <span class="knmeta small">${p.release ? `<a href="${esc(p.release.page)}">${icon('send')} ${esc(p.release.title)}</a>` : ''}${p.public ? `<a href="${esc(p.public)}" class="knpublic" target="_blank" rel="noopener">${icon('globe')} ${uiText('firstchannel.everyone')}</a>` : ''}<a href="${esc(p.page)}" class="knopen">${icon('reply')} ${p.may_reply ? uiText('uiOverleg.lezenEnReageren') : uiText('uiOverleg.lezen')}</a></span></li>`;
+    <span class="knmeta small">${p.release ? `<a href="${esc(p.release.page)}">${icon('send')} ${esc(p.release.title)}</a>` : ''}${p.public ? `<a href="${esc(p.public)}" class="knpublic" target="_blank" rel="noopener">${icon('globe')} ${uiText('firstchannel.everyone')}</a>` : ''}<a href="${esc(p.page)}" class="knopen">${icon('reply')} ${p.may_reply ? uiText('channel.readAndReply') : uiText('uiOverleg.lezen')}</a></span></li>`;
 }
 
 function wireComposer(el: HTMLElement, band: number) {
   const f = el.querySelector<HTMLFormElement>('#knCompose')!;
   const aud = f.elements.namedItem('audience') as HTMLSelectElement, note = f.querySelector<HTMLElement>('#knPublicNote')!;
   aud.onchange = () => { note.hidden = aud.value !== 'public' };
-  bindDraft(f.elements.namedItem('body') as HTMLTextAreaElement, 'post', band); // W54: a half post survives a reload or a band switch
+  // One composer (W37): a half post survives a reload or a band switch (W54). No mentions: the readers are followers, not people the band tells.
+  const bodyField = f.elements.namedItem('body') as HTMLTextAreaElement, postDraft = { kind: 'post' as const, id: band };
+  bindComposer(bodyField, { draft: postDraft });
   f.onsubmit = async e => {
     e.preventDefault();
     const body = (f.elements.namedItem('body') as HTMLTextAreaElement).value.trim();
@@ -148,8 +153,8 @@ function wireComposer(el: HTMLElement, band: number) {
       toast(serverProblem(r.j) ?? (r.j?.lyrics ? uiText('uiOverleg.geenSongtekstInEenOpenbaar') : r.j?.limit ? uiText('uiOverleg.genoegBerichtenVoorVandaagMorgen') : uiText('uiOverleg.plaatsenLukteNiet')), 6000, 'shake');
       return;
     }
-    dropDraft('post', band);
-    toast(r.j.public ? uiText('uiOverleg.geplaatstOokOpJullieOpenbare') : 'Geplaatst.', 3000, 'nod');
+    sent(bodyField, postDraft);
+    toast(r.j.public ? uiText('uiOverleg.geplaatstOokOpJullieOpenbare') : uiText('channel.posted'), 3000, 'nod');
     bandChannel(el, band, true);
   };
   channelLog(el, '/api/band/posts/log');
@@ -188,7 +193,7 @@ export async function showPost(main: HTMLElement, band: number, id: number, card
   const closed = card ? uiText('uiOverleg.reactiesStaanUitVoorDit') : p.replies === 'off' ? uiText('uiOverleg.deBandHeeftReactiesOp') : uiText('uiOverleg.reagerenKanHierAlleenVoor');
   main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="${uiAttribute('uiOverleg.terugNaar')} ${esc(p.band_name)}">${icon('back')}</a><h2>${esc(p.band_name)}</h2></header>
     <div class="tkpanel knpost" id="knPost" data-post="${p.id}">
-      <p class="knmeta small"><b id="knAuthor">${esc(p.author)}</b> · ${esc(when(p.at))}${p.edited_at ? ' · bewerkt' : ''} · ${icon('eye')} ${esc(AUD[p.audience] ?? p.audience)}</p>
+      <p class="knmeta small"><b id="knAuthor">${esc(p.author)}</b> · ${esc(when(p.at))}${p.edited_at ? ` · ${uiText('copy.edited')}` : ''} · ${icon('eye')} ${esc(AUD[p.audience] ?? p.audience)}</p>
       ${p.hidden ? `<p class="knbody small"><i>${uiText('uiOverleg.verborgenDoorBeheer')}</i></p>` : `<p class="knbody" id="knBody">${esc(p.body)}</p>`}
       ${p.release ? `<p class="small"><a href="${esc(p.release.page)}" id="knRelease">${icon('send')} ${esc(p.release.title)}</a></p>` : ''}
       ${p.public ? `<p class="small"><a href="${esc(p.public)}" id="knPublic" target="_blank" rel="noopener">${icon('globe')} ${uiText('uiOverleg.openbarePaginaVanDitBericht')}</a> ${uiText('uiOverleg.zonderReactiesVoorIedereen')}</p>` : ''}
@@ -205,6 +210,7 @@ export async function showPost(main: HTMLElement, band: number, id: number, card
 }
 
 function replyItem(x: Reply, p: Post) {
+  if (deleting(`/api/messages/${x.id}`)) return ''; // waiting for its Ongedaan maken
   const hidden = p.card ? uiText('uiOverleg.reactieVerborgen') : uiText('uiOverleg.verborgenDoorDeBand');
   const body = x.moderated ? `<i>${uiText('uiOverleg.verborgenDoorBeheer')}</i>`
     : x.blocked ? `<i>${uiText('uiOverleg.vanIemandDieJeBlokkeerde')}</i>`
@@ -216,7 +222,7 @@ function replyItem(x: Reply, p: Post) {
   if (p.lid && !x.mine && !x.moderated) acts.push(x.hidden ? `<button type="button" class="sm" data-a="unhide">${uiText('uiLiedjes.terugzetten')}</button>` : `<button type="button" class="sm" data-a="hide">${icon('eye')} ${uiText('uiAgenda.verbergen')}</button>`);
   if (p.lid && !x.mine && x.member) acts.push(`<button type="button" class="sm" data-a="block" data-member="${x.member}" data-name="${esc(x.author)}">${icon('block')} ${uiText('request.block')}</button>`);
   if (!x.mine && !x.moderated) acts.push(reportButton('message', x.id).replace('class="ctxi"', 'class="sm"'));
-  return `<li data-reply="${x.id}" class="${x.hidden || x.moderated ? 'hid' : ''}"><span class="knmeta small"><b>${esc(x.author)}</b> · ${esc(when(x.at))}${x.edited_at ? ' · bewerkt' : ''}</span>
+  return `<li data-reply="${x.id}" class="${x.hidden || x.moderated ? 'hid' : ''}"><span class="knmeta small"><b>${esc(x.author)}</b> · ${esc(when(x.at))}${x.edited_at ? ` · ${uiText('copy.edited')}` : ''}</span>
     <p class="knbody">${body}</p>${note}<span class="knacts">${acts.join('')}</span></li>`;
 }
 
@@ -226,7 +232,8 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
   const form = main.querySelector<HTMLFormElement>('#knReplyForm');
   // A musician's own post is outside any band: its reply draft is kept under the account (W54).
   const who = p.card ? sceneOwner() : owner();
-  if (form) bindDraft(form.elements.namedItem('text') as HTMLTextAreaElement, 'reply', p.id, who);
+  const replyDraft = { kind: 'reply' as const, id: p.id, who };
+  if (form) bindComposer(form.elements.namedItem('text') as HTMLTextAreaElement, { draft: replyDraft });
   if (form) form.onsubmit = async e => {
     e.preventDefault();
     const ta = form.elements.namedItem('text') as HTMLTextAreaElement, text = ta.value.trim();
@@ -240,7 +247,7 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
       if (r.j?.replies_off) reload();
       return;
     }
-    dropDraft('reply', p.id, who);
+    sent(ta, replyDraft);
     reload();
   };
   main.querySelector('#knPost')!.addEventListener('click', async e => {
@@ -272,27 +279,27 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
         };
         return;
       }
-      case 'delete':
-        arm(b, uiText('setlist.really'), async () => {
-          const r = await api('DELETE', `${endpoint}/${p.id}`);
-          if (!r.ok) { toast(uiText('uiBand.verwijderenLukteNiet'), 4000, 'shake'); return }
-          toast(uiText('uiOverleg.hetBerichtEnDeReacties'), 4000);
-          history.pushState(null, '', p.card ? `/scene/muzikanten/${p.card}` : `/scene/bands/${band}`); dispatchEvent(new PopStateEvent('popstate'));
+      case 'delete': {
+        // At once, with a moment to take it back (W37): the page goes back to the band, Ongedaan maken returns here.
+        const here = location.pathname + location.search;
+        const go = (to: string) => { history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate')) };
+        deleteLater({
+          path: `${endpoint}/${p.id}`, label: uiText('uiOverleg.hetBerichtEnDeReacties'),
+          hide: () => go(p.card ? `/scene/muzikanten/${p.card}` : `/scene/bands/${band}`),
+          restore: () => go(here),
         });
         return;
+      }
       case 'hide': case 'unhide': {
         const r = await api('POST', `${p.card ? endpoint : "/api/posts"}/${p.id}/replies/${rid}/hide`, { hide: b.dataset.a === 'hide' });
         if (!r.ok) { toast(uiText('firstsub.failed'), 4000, 'shake'); return }
-        toast(b.dataset.a === 'hide' ? 'Reactie verborgen.' : 'Teruggezet.', 4000, 'nod');
+        toast(b.dataset.a === 'hide' ? uiText('uiOverleg.reactieVerborgen') : uiText('copy.restored'), 4000, 'nod');
         reload();
         return;
       }
       case 'rdel':
-        arm(b, uiText('setlist.really'), async () => {
-          const r = await api('DELETE', `/api/messages/${rid}`);
-          if (!r.ok) { toast(uiText('uiBand.verwijderenLukteNiet'), 4000, 'shake'); return }
-          reload();
-        });
+        // At once, with a moment to take it back (W37).
+        deleteLater({ path: `/api/messages/${rid}`, label: uiText('undo.replyDeleted'), hide: () => li?.remove(), restore: reload, done: ok => { if (ok) reload() } });
         return;
       case 'block':
         if (await blockPerson(+b.dataset.member!, b.dataset.name!)) reload();

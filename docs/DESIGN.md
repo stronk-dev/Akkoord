@@ -333,6 +333,7 @@ A remark about a song is talk at a place: a word, a point, bars of a tab, a stre
 - **On the original** (G25 B7; `web/src/app/reflane.ts`, `lanes.ts`; UX §4bc): while the play-along dock plays the song's YouTube video or Spotify track on the original's own clock (a working embed, or a whole Spotify song; never the manual clock or a 30 s preview), the band's open `ref` remarks for that link sit on a lane under the player, drawn from the data, so YouTube's remarks show only on YouTube: a moment as an avatar, a stretch as a bar that repeats until stopped. The remark the playhead is in (or the one tapped) reads under the lane and opens its thread. The composer under it posts `{kind: 'ref', link, at, end?}` to `POST /api/songs/{id}/comments` (a click is a moment; a drag or Van/Tot a stretch). The popover's *Speel hier* on a `ref` remark plays that link in the dock and repeats the stretch. AGENTS rule 5: nothing new goes to YouTube or Spotify; the embed that already plays is only sought, played and paused, as the dock's own loop does.
 - **Mapping through alignment** (G25 B8; `store/remarkalign.go`): a `take` or `ref` remark said at a time lands on the sheet at the lines sung then once the band aligned that source with the sheet (`song_alignment_revisions`, the latest shared row for the source whose signature still matches; a member's private alignment and an unconfirmed proposal never count). The blocks' line times go to sheet rows by `scat.AlignmentRows` (the `Order`'s sections in turn), a session chapter's clock is shifted to its start with the edit's cuts taken out, and the rows move to the head like a whole-line text anchor. The place is `dotted` (`▸ 0:03 · …` on the written line), so it reads as heard, not written. Only stored timings are read: no audio, song text or request leaves the server for it (AGENTS rule 5). Without an alignment a take time stays *zonder plek* and the original's time sits at its section by the `@` times.
 - **Role lanes** (G25 B8, leader Q3 "Blad + Podium, eigen rol, tot klaar"; `web/src/app/rolelanes.ts`, `lanes.ts` `roleLanes`, `remarkroles.ts`): on a take (recording page and the play-along dock) and on the original's lane, remarks named for a part get a lane of their own under *Hele band*'s, in the part's pen colour, named at its left; my own parts first, then the Bezetting's order. At a desk every lane is open; on a phone only my own part's and the one being written, the others fold to 12 px strips with their initial and marks, and *+ n rollen* opens them (*Alleen mijn partij* folds them again). A click or drag in a part's lane starts a remark for that part; the composer's part chip (*Hele band* and the song's Bezetting parts, from `GET /api/songroles/{id}`) sends `role` with the post (`POST /api/messages` on a take's conversation, top-level only, at most 40 characters; `POST /api/songs/{id}/comments` for the sheet and the original). The sheet's draft has the same chip, preset to the part whose lane holds the selection. The sheet and Podium draw *Hele band* and my parts only (`forMe`), Podium read only and open remarks only, so a remark leaves the stand at Klaar.
+- **From a notice or Overleg** (G25 B10, J6): a mention in or reply to a remark, and a comment on a take of the song, land on `/liedjes/{song}?opmerking={remark}` in the bell, push and mail (`store.NoticePath`, the stored path); the song opens with that remark's popover at its mark, and a take's remark loads the take in the dock at its moment, paused, its stretch on repeat. Talk without a place stays in Overleg; a take without a song opens the take. In Overleg's song thread each remark carries a chip with its place (*Refrein · regel 2*, *Opname · 0:48–1:04*, *Plek kwijt*, *Afgerond*) that opens the song there.
 
 ## 5. Features by surface
 - **Grips** — current app, ported. Voicing sheets replace sets.
@@ -2620,6 +2621,14 @@ adds it on purpose. On the allowed routes the data is filtered:
   grid, no other members' answers, and `setlist_titles` (titles, never a
   song body or setlist note); the unseen badge counts gigs only; `MyAgenda`
   (Ik) likewise, and the personal `.ics` feed carries only their confirmed gigs (§7.0.1).
+  Each gig on their Agenda is whole (W32): the draaiboek's public part already in the planner
+  shows as the doors and the address (load-in, soundcheck and curfew stay off the row); *Kom je?*
+  (`rsvp: {mine}`) only on a gig the band shared with the aanhang or the hub as a scene event,
+  answered as the scene RSVP as publiek (*Ik kom*, then *Je gaat* with *Toch niet*); *In je agenda*
+  is that gig alone (`GET /api/planner/events/{id}/ics`: the feeds' UID, stripped as the feed,
+  a confirmed gig only for aanhang); and `watch`, the night's one watch link (`/kijken/{key}`),
+  only while Live is on for an audience they belong to (a past gig once a stream of it started).
+  Nothing to maintain: every part derives from the draaiboek, the scene sharing and the Live block.
 - *Recordings*: `visibleSQL` / `CanSee` give aanhang only band takes marked
   `for_aanhang` (set with `PUT /api/recordings/{id}/aanhang` by the uploader
   or a lid); no sources, rounds, drafts or condensed children.
@@ -4054,6 +4063,12 @@ Migration 0070 adds preparation checks to the existing moment switch, dismissal 
 
 Vandaag uses a separate per-membership receipt. The baseline is the migration or membership start. Restoring membership resets the baseline. The server projects applied decisions, role changes, newly shared band recordings and new song topics for assigned players. Creating a band or members-only topic advances the existing clock inside the creation transaction. Replies and edits leave it alone. The read checks the live song, version, audience, mute settings and effective lineup, including fixed instruments and exceptions. It returns the topic title and song context without message bodies. Each newly shared recording has one listening row even if it has several chapters or the viewer has multiple parts. New references for assigned songs take precedence and retain their distinct start times in a whole session. A published take can stand alone without a song. No private rounds, helper-only material or personal practice activity enter that list. A visit never advances it. The member expands any remaining rows and acknowledges the visible set. Concurrent changes invalidate the receipt and force a refresh. This is independent of notification and conversation read state.
 
+**Sinds je laatste keer** (W31, A1 3D). The same card is one union per member, in four groups: *Wacht op je antwoord* (the dates of this band that wait for the member's answer, `MyOpenAgenda`; not news: they leave when answered, never by the acknowledgement, and do not count in the Gemist tile), *Anders dan toen je ze speelde* (songs changed since the member last played them), *Opmerkingen voor jouw partij* (open remarks of the song layer, §4f, whose part is one the member plays in the Bezetting, by label or instrument; read through `SongRemarks`, so a take remark shows only while the take may be seen; not Klaar, not the member's own) and *Nieuw in de band* (the rows above, new takes among them). `GET /api/catchup` adds `waiting` and the item kinds `song` (`base`, the revision the member last played, `head`, `by`, who changed it last, `via` and `day`, how and when they last played it) and `remark` (`message`, `thread`, `label`, `by`; a take remark's `recording` and `start`). Songs and remarks are part of the receipt: the acknowledgement reads them, and a song comes back when someone changes it again, still marked from the last time the member played it. *Last played* is derived (`store/catchupsince.go`): the latest of the member's practice of the song (`practice_log`) and a confirmed date they answered *kan* for whose set or Gespeeld had it; a date they missed or did not answer does not count, so a missed rehearsal never hides what changed there. A song the member never played is not listed (new songs come in as band changes); changes by the member alone do not count. *Wat is er anders* on the row reads the two revisions and draws the history compare's diff in place (`histdiff.ts`). Nothing is pushed: it is a pull surface, the passive member gets no new channel.
+
+*When nobody maintains it.* Everything is derived: practice, answers, revisions, remarks and dates. A band that never answers dates or practises in Akkoord sees no song rows (no false "changed since"), only the rest.
+
+**New takes in the bell** (W31). A take the band may hear now (published, shared or shared again: `PublishTake`, `CreateTake`, `ReplaceTake`, `ChangeAudience`) makes one notice of kind `take` per lid and invaller who may hear it (not its uploader, not aanhang, who have *Nieuw om te horen*), keyed on the night (`what`, the night address); while unread it moves to the newest take (`recording_id`, `by_member`, `created_at`), so a night of twelve takes is one line. The bell says who shared new takes and how many of the night the member has not heard, and opens the newest take on the evening strip (`store.NoticePath`). It is read only while the take may be seen (`CanSee`); a take made private again takes its notice away. Bell only: `alertOf` has no case for it, so it is never pushed or mailed. Migration `0270_take_notices` (provisional number) widens the `notices.kind` CHECK.
+
 ### 10.13 Moment cards (built Dec 2026; SOCIAL §8.5, Decision 4)
 
 A calm card that suggests the right discovery tool when a moment calls for
@@ -4930,6 +4945,14 @@ UX in docs/UX.md §4k.
   longer than the link works. Nobody needs to maintain it: the part, fee and
   set are read when the page opens, and the line-up row says which person
   has a link (*Briefing: Ruben*).
+  **A rehearsal's briefing** (W33, A1 3F): a confirmed rehearsal gets the
+  same personal link from its line-up row, never the crew or room link
+  (`store.Briefable`: a gig gets every link, a rehearsal only one person's;
+  409 otherwise). Its page reads *Repetitie · {band}*, *Begint {tijd}* in
+  place of the draaiboek's times, the place, the part and the set as above,
+  no fee (the sheet asks none), and `repetitie.ics`; *Speel je mee?* and a
+  member's answer work as for a gig, and the bell says *speelt mee op de
+  repetitie van {dag}*.
   **What changed** (S87, migration 0264; A1 proposal 1F): the gig keeps two
   stamps, `set_changed_at` (another setlist linked, or the linked setlist's
   items changed: songs, order, key, capo, tempo, notes, breaks; a rename is
@@ -5075,8 +5098,8 @@ UX in docs/UX.md §4k.
 - `lesson_pupils`, `lesson_pupil_takes` (migration 0268, S98): a pupil
   sends a take to the teacher. Off per link until its maker switches
   *Opnames van leerlingen ontvangen* on (`inbox_at`); then the page links
-  every assignment and one block to `/lesbrief/{token}/stuur`, a page
-  without script. First send from a device: the name the teacher knows
+  every assignment and one block to `/lesbrief/{token}/stuur`. The steps
+  are pages without script. First send from a device: the name the teacher knows
   the pupil by (at most 30 characters), *16 or older?* (never a date of
   birth), then the pupil's own tick, or under 16 a parent's tick on the
   same device; nothing is kept before it. The consent record holds the
@@ -5097,6 +5120,38 @@ UX in docs/UX.md §4k.
   maintains it:** a take goes 4 months after it was sent or with its link
   (revoked, expired, hidden, the band read-only, the maker gone), at the
   latest at the hourly sweep; a consent without a take goes after a week.
+  **The teacher's side (S98 P5).** The switch sits under each of the
+  maker's own live links in the Lesbrief panel (`PUT …/inbox`; another
+  lid's link has none) with *Ingeleverd* per pupil label: assignment, day,
+  length, *nieuw*, *Beantwoord* or not, *Weg op*, *Alles van … wissen*,
+  *Dit apparaat blokkeren*, and *Alles wissen* when switched off with takes
+  left. A take opens on its own page named after the pupil, never inside a
+  night, with none of the band's controls; the comment bar reads
+  *Leerling ziet dit*, without replies, mentions or a role chip, and
+  *Jouw opnames* shows those remarks read only. The bell `lesinbox` goes to
+  the maker alone; push and mail say *Nieuwe opname via je lesbrief* and
+  never the label. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows only *Leerlingopnames · n · size*.
+  **Recording in the page (S98 P4).** Once the device has consented, the
+  file form loads one self-hosted, content-hashed bundle
+  (`web/src/lessonsend/`, `lessonsend.js`) and nothing else: CSP
+  `script-src 'self'; connect-src 'self'; media-src 'self' blob:`,
+  `Permissions-Policy: microphone=(self)`, the words in the page's
+  language in `data-text`. *Opnemen* records with the browser's own
+  MediaRecorder (webm/opus, mp4/aac or ogg, whatever the browser makes),
+  with a level meter from an AnalyserNode and a clock that stops at
+  15:00; *Luister terug* plays the take from a `blob:` address in the
+  page, *Opnieuw* drops it, *Versturen* posts it with a progress bar to
+  the same `POST …/stuur` as the form, with the browser's measured length
+  (`len`). A failed send keeps the take in the page; a refusal shows the
+  server's own line. The file picker stays below (*Of kies een bestand*)
+  and gets the same progress bar. A denied microphone or a browser
+  without MediaRecorder leaves the file picker with *Neem op met je
+  telefoon en kies het bestand.* Without script the page is the plain
+  form. Length: ffprobe's reading; a webm that carries none (as a
+  browser's recording does) or a server without ffprobe takes `len`,
+  and over 15 minutes is refused; the waveform job measures it later. The
+  steps before consent and *Jouw opnames* load no script. Every request
+  goes to this server; no audio leaves the browser before *Versturen*.
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.

@@ -23,9 +23,11 @@ import (
 // isolated player enhancement (releasepreview.go). Only eigen
 // werk is ever public: the take's tick is read again on every request, so
 // unticking it (or the operator switching covers off) takes the release off
-// at once. Shown: cover, title, band, day, the band's note and the audio.
-// Never song text, chords, scat, setlists, other takes, member names, the
-// uploader or any count.
+// at once. Shown: cover, title, band, day, the band's note, the audio and
+// the credits a visitor may read (store.Credits: a guest name the band typed,
+// and a member or card only once that person agreed and allowed the public
+// page). Never song text, chords, scat, setlists, other takes, other member
+// names, the uploader or any count.
 //
 //	GET /p/{slug}/r/{rid}                   the release page
 //	GET /p/{slug}/r/{rid}/audio?e=&t=       the take, signed (page: hours; feed: days), Range, no-store

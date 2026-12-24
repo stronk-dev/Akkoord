@@ -209,6 +209,13 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 		if t, ok := beginAnswer(f, now, 8); ok {
 			add(t)
 		}
+		// A nearly empty band can still rehearse from a set (W33): the row
+		// comes in once a coming date has one, and stays ticked once opened.
+		if f.Set != nil || f.SetSeen {
+			if t, ok := beginSet(f, now); ok {
+				add(t)
+			}
+		}
 		add(roles)
 		// Stel een datum voor: done when this member planned one; once
 		// someone else planned the band's first date there is nothing left
@@ -358,21 +365,28 @@ func beginAnswer(f store.BeginFacts, now time.Time, chapter int) (startTodo, boo
 	return t, true
 }
 
-// beginSet: "Bekijk de set" for the next gig with a setlist; done once the
-// member opened any setlist of the band.
+// beginSet: "Bekijk de set" for the band's next date with a setlist, a
+// rehearsal as much as a gig (W33: a new member needs the set of their first
+// rehearsal); done once the member opened any setlist of the band.
 func beginSet(f store.BeginFacts, now time.Time) (startTodo, bool) {
-	g := f.Gig
+	g := f.Set
 	seen := f.SetSeen || g != nil && g.Seen
 	t := beginRow("begin_set", "list", "Bekijk de set", "Setlijsten", "/setlijsten", 6, "setlijsten", seen)
 	if g == nil {
 		return t, seen
 	}
 	t.Title = "Bekijk de set voor " + dayNL(g.Day, now)
+	switch g.Kind {
+	case "repetitie":
+		t.Title = "Bekijk de set voor de repetitie van " + dayNL(g.Day, now)
+	case "optreden":
+		t.Title = "Bekijk de set voor het optreden van " + dayNL(g.Day, now)
+	}
 	t.Hint = g.Name
 	if g.Songs > 0 {
 		t.Hint += " · " + plural(g.Songs, "liedje", "liedjes")
 	}
-	t.Details = &startDetails{Name: g.Name, Day: g.Day, N: g.Songs}
+	t.Details = &startDetails{Name: g.Name, Day: g.Day, N: g.Songs, Kind: g.Kind}
 	t.Href = fmt.Sprintf("/setlijsten/%d", g.Setlist)
 	return t, true
 }

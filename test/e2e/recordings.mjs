@@ -352,13 +352,17 @@ try {
   // conversation (/overleg/{conv}#m…, forwarded to the take) lands on it the same way.
   const cn = await A.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='comment'&&n.recording===${take.id})`);
   // W24 (A1 2C): a take comment reaches push and mail too, under Berichten, at the bell's own path; never its words.
-  check(cn?.path === `/opnames/${take.id}?t=1#m${cn?.message}` && cn?.alert?.kind === 'talk' && /^\/b\/[a-z0-9-]+\/opnames\//.test(cn.alert.path) && cn.alert.path.endsWith(cn.path) && !/Mooie overgang/.test(cn.alert.title + cn.alert.body),
-    'W24: the comment notice has one path for the bell, push and mail, and push/mail say who, not what', [cn?.path, cn?.alert]);
+  // W36 (G25 B10, J6): the take is a song's, so that path is the song at the remark, the take ready in the dock.
+  const tkSong = (await A.ev(`return (await (await fetch('/api/recordings/${take.id}')).json()).chapters?.[0]?.song`)) || 0;
+  check(tkSong > 0 && cn?.path === `/liedjes/${tkSong}?opmerking=${cn?.message}` && cn?.alert?.kind === 'talk' && /^\/b\/[a-z0-9-]+\/liedjes\//.test(cn.alert.path) && cn.alert.path.endsWith(cn.path) && !/Mooie overgang/.test(cn.alert.title + cn.alert.body),
+    'W24/W36: the comment notice has one path for the bell, push and mail (the song at the remark), and push/mail say who, not what', [tkSong, cn?.path, cn?.alert]);
   await A.go('/liedjes');
   await A.click('#noticeBtn');
   await A.until(`return !!document.querySelector('#inspB [data-n="${cn.id}"]')`);
   await A.click(`#inspB [data-n="${cn.id}"]`);
-  check(await A.until(`return location.pathname.endsWith('/opnames/${take.id}')&&location.hash==='#m${cn.message}'&&!!document.querySelector('#rCms [data-cmi="${cn.message}"].on')`, 10000), 'S81: the comment notice opens the take with that comment marked', await A.ev(`return location.href+' '+(document.querySelector('#rCms')?.outerHTML.slice(0,300)??'')`));
+  check(await A.until(`const p=document.getElementById('rmPop');return location.pathname.endsWith('/liedjes/${tkSong}')&&p&&!p.hidden&&p.textContent.includes('Mooie overgang')&&!document.getElementById('recMini').hidden&&document.getElementById('recAudio').paused`, 10000),
+    'W36: the comment notice opens the song at that remark, the take ready (paused) in the dock', await A.ev(`return location.href+' '+(document.getElementById('rmPop')?.textContent??'')`));
+  await A.ev(`document.querySelector('#rmPop [data-rp=x]')?.click();document.querySelector('#recMini [data-m=x]')?.click()`);
   for (const w of [390, 1440]) {
     await A.size(w, w === 390 ? 844 : 900);
     await A.go('/liedjes'); await A.go(`/opnames/${take.id}#m${cn.message}`);

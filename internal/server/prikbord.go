@@ -406,7 +406,18 @@ func (s *server) prikCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.fillPost(&p)
+	s.boardChanged(r)
 	writeJSON(w, http.StatusCreated, p)
+}
+
+// boardChanged: a post came, changed or went, so open Prikbord pages refetch
+// now (W39: R10 sees a new Gezocht without leaving and coming back). A bare
+// ping to every page that may show the Scene: no post id, band or kind, and
+// GET /api/prikbord shows each viewer only what they may see (blocks,
+// filters, the musician rule). Reactions and Interesse already reach the
+// post's own side through their notices ping, which the post page follows.
+func (s *server) boardChanged(r *http.Request) {
+	s.hub.publishScene(liveEvent{Type: "changed", Topic: "prikbord", Path: "/api/prikbord", Client: clientID(r)})
 }
 
 // prikOwned: the post exists and m may manage it (a lid for a band post, the
@@ -460,6 +471,7 @@ func (s *server) prikUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.fillPost(&p)
+	s.boardChanged(r)
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -482,6 +494,7 @@ func (s *server) prikRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.fillPost(&p)
+	s.boardChanged(r)
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -504,6 +517,9 @@ func (s *server) prikClose(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, store.ErrBadChoice) {
 		writeErr(w, http.StatusBadRequest, "outcome must be gevonden or niet-nodig")
 		return
+	}
+	if err == nil {
+		s.boardChanged(r)
 	}
 	s.done(w, err)
 }
