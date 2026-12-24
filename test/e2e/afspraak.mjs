@@ -385,6 +385,42 @@ try {
   await A.ev(`history.back()`);
   check(await A.until(`return location.pathname.endsWith('/afspraak/${w22b.id}')`), 'W22: back from the set returns to the date');
 
+  // ----- W23 (A1 2B, F7): Komend's gaps are taps to the fix, for whoever may change the date -----
+  // R1 scanning Komend: *Nog geen setlijst* opens the gig page's Setlijst kiezen in place; *Mist: bas* opens the
+  // gig page with Kom je? on top (Herinner for who has not answered, Invaller zoeken on a part whose player cannot).
+  const w23 = (await api(A, 'POST', '/api/planner/events', { day: day(40), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Zaal Oost' })).j;
+  const row23 = `#agList [data-gig="${w23.id}"]`;
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    await A.go('/agenda');
+    await A.until(`return !!document.querySelector('${row23}')`);
+    await A.ev(`document.querySelector('${row23}').scrollIntoView({block:'center'})`);
+    check(await A.until(`const r=document.querySelector('${row23}'),b=r?.querySelector('button.agnoset[data-pickset]'),m=r?.querySelector('a.agmiss');if(!b||!m)return false;const x=b.getBoundingClientRect(),y=m.getBoundingClientRect();
+      return /Nog geen setlijst/.test(b.textContent)&&/^Mist: bas/.test(m.textContent.trim())&&x.height>=44&&y.height>=44&&x.right<=innerWidth+1&&y.right<=innerWidth+1&&!r.querySelector('a.agwhen').textContent.includes('Mist:')&&document.documentElement.scrollWidth<=innerWidth+1`),
+      `W23 ${w}: Komend's Nog geen setlijst and Mist: bas are 44 px taps outside the row's link`);
+    await shots(A, `w23-komend-${w}`);
+  }
+  check(await A.ev(`return document.querySelector('${row23} a.agmiss').getAttribute('href')==='/afspraak/${w23.id}?mist='`), 'W23: a part that waits for an answer opens the gig with no part to search for');
+  // Nog geen setlijst: the set sheet in place; the row then shows the set.
+  await A.go('/agenda');
+  await A.until(`return !!document.querySelector('${row23} [data-pickset]')`);
+  await A.ev(`document.querySelector('${row23}').scrollIntoView({block:'center'})`);
+  await A.click(`${row23} [data-pickset]`);
+  check(await A.until(`return !!document.querySelector('dialog.choose [data-choice="${set}"]')`), 'W23: Nog geen setlijst opens Setlijst kiezen');
+  await A.click(`dialog.choose [data-choice="${set}"]`);
+  check(await A.until(`return !!document.querySelector('${row23} a.agset')&&!document.querySelector('${row23} [data-pickset]')&&(await (await fetch('/api/planner/events/${w23.id}')).json()).setlist===${set}`), 'W23: the set is linked from Komend and the row shows it');
+  check(await A.until(`const e=await (await fetch('/api/planner/events/${w23.id}')).json();return e.place==='Zaal Oost'&&e.start==='21:00'`), 'W23: linking keeps the date as it was');
+  // Mist: bas, once the bass player cannot: the gig page with Kom je? on top and Invaller zoeken on bas.
+  await api(B, 'PUT', '/api/planner/availability', { day: w23.day, part: 'avond', answer: 'niet' });
+  await A.go('/agenda');
+  await A.until(`return document.querySelector('${row23} a.agmiss')?.getAttribute('href')==='/afspraak/${w23.id}?mist=bas'`);
+  await A.ev(`document.querySelector('${row23}').scrollIntoView({block:'center'})`);
+  await A.click(`${row23} a.agmiss`);
+  check(await A.until(`const k=document.querySelector('#vAfspraak [data-b=kom]');return location.pathname.endsWith('/afspraak/${w23.id}')&&!!k&&k.style.order==='0'&&!!k.querySelector('.plslot')`), 'W23: Mist: bas opens the gig with Kom je? on top');
+  await sleep(400);
+  check(await A.ev(`const r=document.querySelector('#vAfspraak [data-b=kom]').getBoundingClientRect();return r.top<innerHeight&&r.bottom>0`), 'W23: and Kom je? is in view');
+  await shots(A, 'w23-mist-1440');
+
   // A missing appointment says so.
   await A.go('/afspraak/999999');
   check(await A.until(`return document.getElementById('vAfspraak').textContent.includes('bestaat niet')`), 'an unknown appointment says it does not exist');

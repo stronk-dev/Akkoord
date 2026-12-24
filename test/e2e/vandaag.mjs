@@ -647,6 +647,41 @@ try {
   check((await call(V, 'PUT', '/api/b/de-wolven/planner/availability', { day: DAY(2), part: 'avond', answer: 'kan' })).status < 300, 'setup: Vera answers');
   await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.querySelector('#tStraks')`); await sleep(500);
   check(!(await B.ev(`return !!document.querySelector('#tWaiting')`)), 'lid: once everyone answered, the line is gone (nothing to chase)');
+
+  // ---- W23: the regelaar's week (A1 2B). Noor (R1) opens Vandaag weekly: per date of the coming week she
+  // may manage, one line while it needs her: who has not answered (with Herinner, the planner's own, once a
+  // day), or a proposal everyone answered (with Bevestigen), also for her other band, in place.
+  const reh = (await call(B, 'POST', '/api/b/de-wolven/planner/events', { day: DAY(3), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenhok' })).j;
+  const kprop = (await call(K, 'POST', '/api/b/koperkapel/planner/events', { day: DAY(5), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Zolder' })).j;
+  check(!!reh?.id && !!kprop?.id, 'setup W23: a rehearsal this week and a Koperkapel proposal', { reh, kprop });
+  for (const p of [K, B, J]) await call(p, 'PUT', '/api/b/koperkapel/planner/availability', { day: DAY(5), part: 'avond', answer: 'kan' });
+  const regel = id => B.until(`const r=document.querySelector('#tStraks [data-regel="${id}"]');return r?{t:r.textContent.replace(/\\s+/g,' ').trim(),remind:!!r.querySelector('[data-regel-remind]'),done:!!r.querySelector('.tregeldone'),confirm:!!r.querySelector('[data-regel-confirm]'),h:r.querySelector('a')?.getAttribute('href')}:null`, 9000);
+  await B.size(390, 844);
+  await B.go('/b/de-wolven/'); await ready(B);
+  let rl = await regel(reh.id);
+  check(!!rl && /nog geen antwoord/.test(rl.t) && /Repetitie/.test(rl.t) && rl.done && !rl.remind, 'W23: a new rehearsal: its line says who has not answered and that the band was asked today (planning asks once)', rl);
+  sql(`UPDATE reminder_days SET day='${DAY(-1)}'`);
+  await B.go('/b/de-wolven/'); await ready(B);
+  rl = await regel(reh.id);
+  check(!!rl?.remind && rl.h.endsWith(`/afspraak/${reh.id}?kom=1`), 'W23: the next day the line offers Herinner and opens Kom je?', rl);
+  const kl = await regel(kprop.id);
+  check(!!kl?.confirm && /^Voorstel .*iedereen kan/.test(kl.t) && kl.h.startsWith('/b/koperkapel/'), 'W23: the other band\'s proposal everyone answered: Voorstel … iedereen kan · Bevestigen', kl);
+  check(await B.ev(`const r=[...document.querySelectorAll('#tStraks .tregel')];return r.length>0&&r.every(x=>{const b=x.getBoundingClientRect();return b.height>=44&&b.right<=innerWidth+1})&&[...document.querySelectorAll('#tStraks .tregel button')].every(b=>b.getBoundingClientRect().height>=44)&&document.documentElement.scrollWidth<=innerWidth+1`), 'W23 (390): every line and button is a 44 px target, nothing sideways');
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300);
+    await B.ev(`document.querySelector('#tStraks .tregel')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await B.shot(`${SHOTS}/w23-regel-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await B.size(390, 844); await sleep(300);
+  await B.click(`#tStraks [data-regel-remind="${reh.id}"]`);
+  check(await B.until(`return document.querySelector('#tStraks [data-regel-remind="${reh.id}"]')?.textContent.includes('Vandaag herinnerd')`), 'W23: Herinner in place; the button says it went');
+  check(sql(`SELECT day FROM reminder_days WHERE question='slot:${DAY(3)}:avond'`) === DAY(0), 'W23: the band\'s reminder for that day part went today');
+  await B.click(`#tStraks [data-regel-confirm="${kprop.id}"]`);
+  check(await B.until(`return !document.querySelector('#tStraks [data-regel="${kprop.id}"]')`, 9000) && sql(`SELECT state FROM events WHERE id=${kprop.id}`) === 'bevestigd', 'W23: Bevestigen in place, in Koperkapel; the line goes');
+  check(await B.ev(`return location.pathname.startsWith('/b/de-wolven/')`), 'W23: confirming another band\'s date keeps you in your tab band');
+  await V.go('/b/de-wolven/'); await ready(V); await sleep(800);
+  check(!(await V.ev(`return !!document.querySelector('#tStraks .tregel')`)), 'W23: an invaller who planned none of these dates gets no regelaar lines');
   await B.size(1280, 900);
   // A musician with no band can release a demo straight from Vandaag.
   sql("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Bram')");
