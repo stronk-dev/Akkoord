@@ -575,7 +575,8 @@ try {
   check(await L.until(`const t=document.getElementById('toast');return !!t&&/Vaste repetitie op .*zonder einde/.test(t.textContent)`), 'M25: the toast says the standing rehearsal has no end');
   const ruleDates = async () => ((await call(L, 'GET', `/api/b/${W}/planner?from=${first}&to=${dayAfter(n + 7 * 12)}`)).j.events || []).filter(e => e.kind === 'repetitie' && e.weekly_series);
   const rd = await ruleDates();
-  check(rd.length >= 11 && rd.every((e, i) => e.day === dayAfter(n + 7 * i)), 'M25: the rule has its dates twelve weeks ahead, one a week', rd.map(e => e.day));
+  const horizon = (() => { const x = new Date(); x.setDate(x.getDate() + 77); return iso(x) })();
+  check(rd.length >= 4 && rd.every((e, i) => e.day === dayAfter(n + 7 * i)) && rd[rd.length - 1].day >= horizon, 'M25: the rule has its dates twelve weeks ahead of today, one a week', rd.map(e => e.day));
   await L.go(`/b/${W}/agenda`);
   check(await L.until(`return document.querySelector('#agList .agseries')?.querySelectorAll('.agrow').length===3 && document.querySelector('#agList > .agrow time[datetime="${last}"]')?.closest('li').textContent.includes('Uitzondering')`), 'only the first three dates fold');
   await L.click('#agList .agseries summary');
