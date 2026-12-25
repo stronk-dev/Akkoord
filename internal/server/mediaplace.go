@@ -75,7 +75,8 @@ func (s *server) mediaOriginal(ctx context.Context, it store.Media) (io.ReadSeek
 		os.Remove(tmp)
 		return f, e
 	}
-	if p.Key == "" || !p.Remote || p.Target != s.target || s.remote == nil {
+	remote := s.storeAt(p.Target)
+	if p.Key == "" || !p.Remote || remote == nil {
 		if p.Local {
 			return local()
 		}
@@ -92,7 +93,7 @@ func (s *server) mediaOriginal(ctx context.Context, it store.Media) (io.ReadSeek
 			s.jobs.placeMedia(it.ID)
 		}
 	}
-	f, err := s.remote.Get(ctx, p.Key)
+	f, err := remote.Get(ctx, p.Key)
 	if err != nil && p.Local && !preferLocal {
 		fallback, localErr := local()
 		if localErr == nil && errors.Is(err, os.ErrNotExist) && s.st.MissingRemoteMedia(ctx, it.ID, p.Key) == nil {
@@ -126,7 +127,7 @@ func (s *server) mediaSource(ctx context.Context, it store.Media) (path string, 
 // name in the media folder and checks it before anyone uses it.
 func (s *server) stageMedia(ctx context.Context, p store.MediaPlacement) (string, error) {
 	l := s.mediaLocal()
-	if !p.Remote || p.Target != store.FWTarget && (p.Target != s.target || s.remote == nil) || l == nil {
+	if !p.Remote || p.Target != store.FWTarget && s.storeAt(p.Target) == nil || l == nil {
 		return "", os.ErrNotExist
 	}
 	if free, ok := s.media.Free(); ok && free < uint64(p.Size)+diskReserve {
@@ -137,7 +138,7 @@ func (s *server) stageMedia(ctx context.Context, p store.MediaPlacement) (string
 	if p.Target == store.FWTarget {
 		f, err = s.fwDownload(ctx, p)
 	} else {
-		f, err = s.remote.Get(ctx, p.Key)
+		f, err = s.storeAt(p.Target).Get(ctx, p.Key)
 	}
 	if err != nil {
 		return "", err
@@ -181,8 +182,14 @@ func (s *server) runMediaStorage(ctx context.Context, q *job) error {
 	if err != nil {
 		return err
 	}
-	if p.Key != "" && p.Target != s.target {
+	if p.Key != "" && s.storeAt(p.Target) == nil {
 		return errTarget
+	}
+	// A copy in a store the choice no longer names moves (stores.go).
+	if p.Key != "" && p.Policy != "local" && !s.acceptsTarget(p.Store, p.Target) {
+		if err := s.rehomeMedia(ctx, it, &p); err != nil {
+			return err
+		}
 	}
 	if p.Local && p.Remote && dualPolicy(p.Policy) || p.Remote && !p.Local && p.Policy == "s3" {
 		return nil
@@ -191,7 +198,7 @@ func (s *server) runMediaStorage(ctx context.Context, q *job) error {
 		return nil
 	}
 	if p.Key != "" && p.Policy != "local" && !p.Remote {
-		if err := s.probeMirror(ctx, p.Key); err != nil {
+		if err := s.probeMirror(ctx, p.Target, p.Key); err != nil {
 			return err
 		}
 	}
@@ -212,7 +219,7 @@ func (s *server) runMediaStorage(ctx context.Context, q *job) error {
 			return errChecksum
 		}
 		if p.Policy == "s3" {
-			verified, e := checksum(ctx, s.remote, p.Key, p.Size)
+			verified, e := checksum(ctx, s.storeAt(p.Target), p.Key, p.Size)
 			if e != nil {
 				return e
 			}
@@ -237,17 +244,17 @@ func (s *server) runMediaStorage(ctx context.Context, q *job) error {
 	}
 	newKey := p.Key == ""
 	if newKey {
-		p.Key, p.Digest, p.Target, p.Size, p.Ext = rand.Text(), sum, s.target, size, it.Ext
+		p.Key, p.Digest, p.Target, p.Size, p.Ext = rand.Text(), sum, s.pickTarget(p.Store, size), size, it.Ext
 		if err := s.st.ReserveMediaCopy(ctx, q.ws, it.ID, p); err != nil {
 			return err
 		}
 	}
 	if !p.Remote {
-		if err = s.mirror(ctx, p.Key, f, p.Size, p.Digest, !newKey); err != nil {
+		if err = s.mirror(ctx, p.Target, p.Key, f, p.Size, p.Digest, !newKey); err != nil {
 			return err
 		}
 	} else {
-		remoteSum, err := checksum(ctx, s.remote, p.Key, p.Size)
+		remoteSum, err := checksum(ctx, s.storeAt(p.Target), p.Key, p.Size)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				if e := s.st.MissingRemoteMedia(ctx, it.ID, p.Key); e != nil {
@@ -271,7 +278,40 @@ func (s *server) runMediaStorage(ctx context.Context, q *job) error {
 	return s.st.UpdateMediaCopy(ctx, it.ID, p, func() error { return l.Delete(ctx, key) })
 }
 
-// cleanRetiredMedia removes retired copies from the target. A policy
+// rehomeMedia frees a media original from a store the choice no longer
+// names, like rehomeOriginal: this server's verified original first, then
+// the old copy retired for the cleanup.
+func (s *server) rehomeMedia(ctx context.Context, it store.Media, p *store.MediaPlacement) error {
+	l := s.mediaLocal()
+	key := mOrig(it.ID, it.Ext)
+	good := false
+	if p.Local {
+		if sum, err := checksum(ctx, l, key, p.Size); err == nil && sum == p.Digest {
+			good = true
+		}
+	}
+	if !good {
+		if !p.Remote {
+			return errChecksum
+		}
+		tmp, err := s.stageMedia(ctx, *p)
+		if err != nil {
+			return err
+		}
+		defer os.Remove(tmp)
+		p.Local = true
+		if err := s.st.UpdateMediaCopy(ctx, it.ID, *p, func() error { return installSynced(tmp, s.media.Path(key)) }); err != nil {
+			return err
+		}
+	}
+	if err := s.st.RetireMediaCopy(ctx, it.ID, p.Key); err != nil {
+		return err
+	}
+	p.Key, p.Target, p.Digest, p.Remote, p.Local = "", "", "", false, true
+	return nil
+}
+
+// cleanRetiredMedia removes retired copies from each store. A policy
 // retirement waits until the local original checks out; a deleted item's
 // copy has nothing left to protect.
 func (s *server) cleanRetiredMedia(ctx context.Context) {
@@ -281,15 +321,22 @@ func (s *server) cleanRetiredMedia(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	keys, err := s.st.RetiredMediaCopies(ctx, s.target)
-	if err != nil {
+	for _, target := range s.storeTargets() {
+		s.cleanRetiredMediaOn(ctx, l, target)
+	}
+}
+
+func (s *server) cleanRetiredMediaOn(ctx context.Context, l recstore.Storage, target string) {
+	st := s.storeAt(target)
+	keys, err := s.st.RetiredMediaCopies(ctx, target)
+	if err != nil || st == nil {
 		return
 	}
 	for _, key := range keys {
 		if ctx.Err() != nil {
 			return
 		}
-		if !s.st.BeginMediaRetirement(ctx, s.target, key.Key) {
+		if !s.st.BeginMediaRetirement(ctx, target, key.Key) {
 			continue
 		}
 		if key.ID != 0 {
@@ -297,16 +344,17 @@ func (s *server) cleanRetiredMedia(ctx context.Context) {
 			if err != nil || sum != key.Digest {
 				// A later policy change may have placed it again under a new key.
 				p, e := s.st.MediaPlacement(ctx, key.ID)
-				if e != nil || !p.Remote || p.Key == key.Key || p.Target != s.target || p.Digest != key.Digest {
+				next := s.storeAt(p.Target)
+				if e != nil || !p.Remote || p.Key == key.Key || next == nil || p.Digest != key.Digest {
 					continue
 				}
-				if got, e := checksum(ctx, s.remote, p.Key, key.Size); e != nil || got != key.Digest {
+				if got, e := checksum(ctx, next, p.Key, key.Size); e != nil || got != key.Digest {
 					continue
 				}
 			}
 		}
-		if err := s.remote.Delete(ctx, key.Key); err == nil {
-			_ = s.st.ForgetRetiredMedia(ctx, s.target, key.Key)
+		if err := st.Delete(ctx, key.Key); err == nil {
+			_ = s.st.ForgetRetiredMedia(ctx, target, key.Key)
 		}
 	}
 }

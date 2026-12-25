@@ -68,7 +68,8 @@ var (
 )
 
 // File is one key file to include, by its name inside the backup
-// (provider.key, storage/config.json, storage/keys/<id>.key, media/.urlkey).
+// (provider.key, storage/config.json, storage/keys/<id>.key, the same two
+// under storage/s3/ for the S3 originals, media/.urlkey).
 type File struct {
 	Name string
 	Path string
@@ -109,7 +110,7 @@ type ManifestFile struct {
 
 // media/.urlkey is the secret of the signed media links (E20): without it a
 // restored server would refuse every media link it handed out.
-var validName = regexp.MustCompile(`^(provider\.key|storage/config\.json|storage/keys/[a-zA-Z0-9_-]{1,48}\.key|media/\.urlkey)$`)
+var validName = regexp.MustCompile(`^(provider\.key|storage/(s3/)?config\.json|storage/(s3/)?keys/[a-zA-Z0-9_-]{1,48}\.key|media/\.urlkey)$`)
 
 // ---------- key ----------
 

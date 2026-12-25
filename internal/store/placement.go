@@ -17,12 +17,14 @@ type Placement struct {
 	Policy                          string
 	Key, Target, Digest, LocalToken string
 	Local, Remote                   bool
+	// Store: the band's store choice (storechoice.go).
+	Store string
 }
 
 func (s *Store) Placement(ctx context.Context, id int64) (p Placement, err error) {
-	err = s.DB.QueryRowContext(ctx, `SELECT `+s.placementSQL()+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),coalesce(c.local_ok,1),coalesce(c.s3_ok,0),r.local_token
+	err = s.DB.QueryRowContext(ctx, `SELECT `+s.placementSQL()+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),coalesce(c.local_ok,1),coalesce(c.s3_ok,0),r.local_token,`+storeSQL("coalesce(r.workspace_id,0)")+`
  FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id LEFT JOIN recording_copies c ON c.recording_id=r.id
- WHERE r.id=?`, id).Scan(&p.Policy, &p.Key, &p.Target, &p.Digest, &p.Local, &p.Remote, &p.LocalToken)
+ WHERE r.id=?`, id).Scan(&p.Policy, &p.Key, &p.Target, &p.Digest, &p.Local, &p.Remote, &p.LocalToken, &p.Store)
 	return
 }
 
@@ -55,11 +57,16 @@ type PlacementReport struct {
 	Foreign       int64           `json:"foreign"`
 }
 
-func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementReport, error) {
+// also: the other open store (M65), whose copies are not foreign.
+func (s *Store) PlacementReport(ctx context.Context, target string, also ...string) (PlacementReport, error) {
 	report := PlacementReport{Bands: []PlacementBand{}, S3: target != ""}
+	other := target
+	if len(also) > 0 && also[0] != "" {
+		other = also[0]
+	}
 	err := s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT value FROM server_settings WHERE key=?),'local'),
  (SELECT count(*) FROM recording_copies WHERE recording_id IS NULL) + (SELECT count(*) FROM media_copies WHERE media_id IS NULL) + (SELECT count(*) FROM part_retirements WHERE sweep_at<=unixepoch()) + (SELECT count(*) FROM take_file_cleanup WHERE due<=unixepoch()),
- (SELECT count(*) FROM recording_copies WHERE target!=?2) + (SELECT count(*) FROM media_copies WHERE target!='frameworks' AND target!=?2) + (SELECT count(*) FROM recording_parts WHERE target!='' AND target!=?2) + (SELECT count(*) FROM part_retirements WHERE target!='' AND target!=?2)`, storageSetting, target).Scan(&report.Default, &report.PendingDelete, &report.Foreign)
+ (SELECT count(*) FROM recording_copies WHERE target NOT IN (?2,?3)) + (SELECT count(*) FROM media_copies WHERE target!='frameworks' AND target NOT IN (?2,?3)) + (SELECT count(*) FROM recording_parts WHERE target!='' AND target NOT IN (?2,?3)) + (SELECT count(*) FROM part_retirements WHERE target!='' AND target NOT IN (?2,?3))`, storageSetting, target, other).Scan(&report.Default, &report.PendingDelete, &report.Foreign)
 	if err != nil {
 		return report, err
 	}
@@ -138,7 +145,7 @@ func (s *Store) SetPlannedPlacement(ctx context.Context, a Actor, ws int64, poli
 					return ErrConflict
 				}
 			}
-			current, err := placementPlan(ctx, tx, plan.target, ws, policy)
+			current, err := placementPlan(ctx, tx, plan.target, ws, policy, plan.also)
 			if err != nil {
 				return err
 			}

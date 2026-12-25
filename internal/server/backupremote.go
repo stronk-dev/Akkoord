@@ -76,10 +76,13 @@ func (s *server) remoteReader(kind string, id int64, key, target string) func(co
 			}
 			return s.fwDownload(ctx, p)
 		}
-		if target != s.target || s.remote == nil {
+		// Either open store (stores.go): every original is backed up
+		// wherever it lives.
+		st := s.storeAt(target)
+		if st == nil {
 			return nil, errTarget
 		}
-		return s.remote.Get(ctx, key)
+		return st.Get(ctx, key)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -13,7 +14,10 @@ const workerBinding = "recording_worker_target"
 // CheckTarget keeps a previous installation's policy from implicitly
 // enrolling a new filesystem worker (or sending its data to an S3 bucket).
 // A backend transition requires an explicit return to local storage first.
-func (s *Store) CheckTarget(ctx context.Context, target string) error {
+// also: the other store still configured beside this one (the S3 bucket
+// beside the recordings machine, or the machine beside the bucket; M65):
+// its copies stay readable where they are and are no conflict.
+func (s *Store) CheckTarget(ctx context.Context, target string, also ...string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var bound string
 		if err := tx.QueryRowContext(ctx, "SELECT coalesce((SELECT value FROM server_settings WHERE key=?),'')", workerBinding).Scan(&bound); err != nil {
@@ -25,15 +29,30 @@ func (s *Store) CheckTarget(ctx context.Context, target string) error {
 		if bound == "" && !strings.HasPrefix(target, "worker-") {
 			return nil
 		}
+		// The bucket beside the machine that holds the binding.
+		if !strings.HasPrefix(target, "worker-") && slices.Contains(also, bound) {
+			return nil
+		}
+		known := append([]string{target}, also...)
+		marks := strings.TrimSuffix(strings.Repeat("?,", len(known)), ",")
+		args := []any{storageSetting}
+		for range 5 {
+			for _, k := range known {
+				args = append(args, k)
+			}
+		}
+		// Without another store, any remote policy is a transition; beside
+		// one, only a policy left by a previous machine is.
+		policies := len(also) == 0 || strings.HasPrefix(bound, "worker-")
 		var inUse bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value!='local')
+		if err := tx.QueryRowContext(ctx, `SELECT (?2 AND (EXISTS(SELECT 1 FROM server_settings WHERE key=?1 AND value!='local')
  OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')
- OR EXISTS(SELECT 1 FROM video_policies WHERE policy NOT IN ('local','follow','frameworks','frameworks+local'))
- OR EXISTS(SELECT 1 FROM recording_copies)
- OR EXISTS(SELECT 1 FROM media_copies WHERE target!='frameworks')
- OR EXISTS(SELECT 1 FROM recording_parts WHERE target!='')
- OR EXISTS(SELECT 1 FROM part_retirements WHERE target!='')
- OR EXISTS(SELECT 1 FROM card_recordings WHERE object_key<>'' AND target<>'')`, storageSetting).Scan(&inUse); err != nil {
+ OR EXISTS(SELECT 1 FROM video_policies WHERE policy NOT IN ('local','follow','frameworks','frameworks+local'))))
+ OR EXISTS(SELECT 1 FROM recording_copies WHERE target NOT IN (`+marks+`))
+ OR EXISTS(SELECT 1 FROM media_copies WHERE target!='frameworks' AND target NOT IN (`+marks+`))
+ OR EXISTS(SELECT 1 FROM recording_parts WHERE target!='' AND target NOT IN (`+marks+`))
+ OR EXISTS(SELECT 1 FROM part_retirements WHERE target!='' AND target NOT IN (`+marks+`))
+ OR EXISTS(SELECT 1 FROM card_recordings WHERE object_key<>'' AND target<>'' AND target NOT IN (`+marks+`))`, append([]any{args[0], policies}, args[1:]...)...).Scan(&inUse); err != nil {
 			return err
 		}
 		if inUse {
@@ -44,6 +63,12 @@ func (s *Store) CheckTarget(ctx context.Context, target string) error {
 		}
 		return s.setSetting(ctx, tx, workerBinding, target)
 	})
+}
+
+// WorkerBinding: the machine target this server's recordings are bound to
+// ("" when none).
+func (s *Store) WorkerBinding(ctx context.Context) string {
+	return s.Setting(ctx, workerBinding)
 }
 
 func (s *Store) placementSQL() string {
