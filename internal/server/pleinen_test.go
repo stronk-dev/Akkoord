@@ -512,11 +512,11 @@ func TestPleinen(t *testing.T) {
 		}
 	}
 	var dg struct {
-		On      bool
+		Weekly  string
 		Pleinen []store.DigestPlein
 	}
 	want(t, inv.do("GET", "/api/pleinen/digest", nil, &dg), 200)
-	if !dg.On || len(dg.Pleinen) != 1 || dg.Pleinen[0].Title != "Gear" || len(dg.Pleinen[0].Lines) == 0 {
+	if dg.Weekly != "app" || len(dg.Pleinen) != 1 || dg.Pleinen[0].Title != "Gear" || len(dg.Pleinen[0].Lines) == 0 {
 		t.Fatalf("digest = %+v", dg)
 	}
 }

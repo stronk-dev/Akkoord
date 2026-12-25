@@ -773,6 +773,7 @@ web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam prikbord
 internal/server/gigannounce.go  gig agenda afspraak pleinen jam prikbord
 internal/store/gigannounce.go   gig agenda afspraak pleinen jam prikbord
 web/src/app/pleinen.ts          pleinen tiers thuis social overleg gesprek
+web/src/app/pleindigest.ts      pleinen notify ik
 web/src/app/pleinregions.ts     pleinen
 internal/server/pleinen.go      pleinen social overleg gesprek
 internal/server/topics.go       pleinen tiers thuis
