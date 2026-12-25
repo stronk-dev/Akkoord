@@ -456,12 +456,11 @@ try {
     // A username and password (Ik → Account; a fresh account may set its first one at once).
     check((await call(G, 'PUT', '/api/account/password', { username: 'gijs.gitaar', password: 'gijs zijn wachtwoord' })).status < 300, 'Gijs: a username and password set');
     check((await call(G, 'GET', '/api/account')).j?.username === 'gijs.gitaar', 'the account has the username');
+    // M28: Herstelcode maken shows the twelve words in the sheet itself.
     await G.ev(`document.querySelector('#secondWay [data-sw=phrase]').click()`);
-    await G.until(`return !document.querySelector('#secondWay')&&!!document.getElementById('generate')`, 9000);
-    await G.ev(`document.getElementById('generate').click()`);
-    const words = await G.until(`const w=document.querySelectorAll('#draft .words span');return w.length===12&&w.length`, 9000);
+    const words = await G.until(`const w=document.querySelectorAll('#secondWay [data-sw=words] span');return w.length===12&&w.length`, 9000);
     check(words === 12, 'second-way sheet → Herstelcode maken: 12 words shown', words);
-    await G.ev(`document.getElementById('activate').click()`);
+    await G.ev(`document.querySelector('#secondWay [data-sw=activate]').click()`);
     check(await G.until(`return (await (await fetch('/api/account')).json()).recovery===true`, 9000), 'the 12 words confirmed: the recovery phrase is active');
     // Sign out, sign in again with the username and password.
     const gAcct = (await call(G, 'GET', '/api/me')).j.account;

@@ -458,7 +458,6 @@ async function links(): Promise<boolean> {
     const noKey = (go: () => void) => {
       const b = document.createElement('button');
       b.type = 'button'; b.id = 'inbNoKey'; b.textContent = t('invite.noKey'); b.onclick = go;
-      b.style.textDecoration = 'underline';
       $('inbA').append(b);
     };
     // A2 FT-9: an old link from the chat (expired, used or withdrawn) says what happened and who
