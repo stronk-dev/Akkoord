@@ -198,7 +198,7 @@ try {
   await W.go('/afspraak/' + ev[0] + '?afspraken=1');
   await W.until(`return document.documentElement.lang==='de'&&!!document.querySelector('#afAgreement .afhid')`, 10000);
   const hidDe = await hidden(W);
-  check(hidDe.length >= 2 && hidDe.slice(0, -1).every(t => t === 'Betrag nur für Veranstalter') && !/Mediator/.test(hidDe.at(-1)), 'S95 de: "Betrag nur für Veranstalter"', hidDe);
+  check(hidDe.length >= 2 && hidDe.slice(0, -1).every(t => t === 'Betrag nur für den Veranstalter sichtbar') && !/Mediator/.test(hidDe.at(-1)), 'S95 de: "Betrag nur für den Veranstalter sichtbar"', hidDe);
   await both(W, 'kaart-de', '#afAgreement .afcard', 'Agreement card, German');
   // W57: the card's foot says the evening's span in the reader's language, never a Dutch word in de, en or fr.
   const foot = p => p.ev(`return document.querySelector('#afAgreement .affoot')?.textContent.replace(/\\s+/g,' ').trim()??''`);
