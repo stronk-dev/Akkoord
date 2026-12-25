@@ -57,7 +57,8 @@ try {
   await A.go('/vandaag'); await A.until(`return !!document.querySelector('#tStraks')`, 10000); await sleep(300);
   const fresh = await A.ev(squeezed);
   if (SHOTS) { await A.ev(`document.querySelector('#tStraks')?.scrollIntoView({block:'center'})`); await shot(A, 'straks-390') }
-  check(!fresh.length, 'Vandaag 390: Straks keeps its words on a fresh load', fresh);
+  const chain = await A.ev(`const o=[];for(let e=document.querySelector('#tStraks .tv');e&&e!==document.body;e=e.parentElement){const c=getComputedStyle(e);o.push((e.id||e.tagName.toLowerCase())+'.'+String(e.className).replace(/ /g,'.')+':'+Math.round(e.getBoundingClientRect().width)+':'+c.display+':'+c.gridTemplateColumns.slice(0,40)+':'+c.gridColumn+':'+c.gridRow)}const t=document.querySelector('#tStraks');return o.concat(t?[...t.children].map(k=>'child '+k.tagName+'.'+k.className+':'+Math.round(k.getBoundingClientRect().width)):[])`);
+  check(!fresh.length, 'Vandaag 390: Straks keeps its words on a fresh load', { fresh, chain });
   check(!afterResize.length, 'Vandaag 1440 → 390: Straks keeps its words after the window narrows', afterResize);
   await A.size(1440, 900);
 
