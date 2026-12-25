@@ -30,8 +30,9 @@ const shots = async (p, name, sel) => {
   }
   await p.ev(`delete document.documentElement.dataset.theme`);
 };
-const report = async (B, note) => {
-  await B.go('/hulp');
+// stay: open the dialog again on the same page (the error ring lives in the page).
+const report = async (B, note, stay = false) => {
+  if (!stay) await B.go('/hulp');
   await B.until(`return !!document.querySelector('[data-hulp=problem]')`, 15000);
   await B.click('[data-hulp=problem]');
   await B.until(`return !!document.getElementById('probNote')`);
@@ -59,7 +60,7 @@ try {
   sql(`DROP TRIGGER e2e_disk`);
   await B.ev(`document.getElementById('probDlg')?.close()`);
   // He tries again: the last errors now hold the server error with its id.
-  await report(B, 'De setlijst laadt niet, en melden lukte net ook niet');
+  await report(B, 'De setlijst laadt niet, en melden lukte net ook niet', true);
   check(await B.until(`const d=document.querySelector('#probDlg details pre');return !!d&&d.textContent.includes('request ${id}')&&d.textContent.includes('POST /api/problems')&&document.getElementById('probErrs').checked`),
     'Probleem melden shows the server error with its request id among the last errors', await B.ev(`return document.querySelector('#probDlg')?.textContent`));
   await B.click('#probSend');
