@@ -30,7 +30,7 @@ async function action(p, name) {
   const pick = `const b=[...document.querySelectorAll('.ctx button')].find(x=>x.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(name)});b?.click();return !!b`;
   let ok = false;
   for (let i = 0; i < 8 && !ok; i++) {
-    if (i) { await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(1000) }
+    if (i) await sleep(700); // a click on the trigger of an open menu closes it; the next one opens it afresh
     await p.click('#samen');
     ok = await p.until(pick, 1000);
   }
@@ -58,7 +58,7 @@ try {
   check(await A.until(`return !!document.querySelector('#lBandHits [data-br=pick]')`), '1440: the add field finds Zoutwater');
   await A.click('#lBandHits [data-br=pick]');
   check(await A.until(`return [...document.querySelectorAll('#lBandRes .lrlist li b')].some(b=>b.textContent==='Zoutwater')`), '1440: Zoutwater is on the band list under Setlijsten');
-  check((await band(A)).includes(ids.Zoutwater), 'band list: Zoutwater, without any set');
+  check(await A.until(`return (await (await fetch('/api/setlists/reserve')).json()).songs.some(m=>m.song===${ids.Zoutwater})`, 8000), 'band list: Zoutwater, without any set', await band(A));
   check(/door Sanne op /.test(await A.text('#lBandRes .lrlist li .lsub')), '1440: the row says who put it there', await A.text('#lBandRes .lrlist li .lsub'));
   await shot(A, 'setlijsten-1440');
   await B.go('/setlijsten');
