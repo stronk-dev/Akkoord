@@ -1,8 +1,8 @@
 tegen-de-wind.txt: 12 lines
 jam: 2 chunks · 0-8,8-12 · size from tel · turns tel 1, tab 0, lap 0
 jam +overlap: 2 chunks · 0-8,7-12 · size from tel · turns tel 1, tab 0, lap 0
-klein: 2 chunks · 0-6,6-12 · size from klein · turns klein 1, tel 1, tab 0, lap 0
-klein +overlap: 2 chunks · 0-6,5-12 · size from klein · turns klein 1, tel 1, tab 0, lap 0
+klein: 3 chunks · 0-4,4-10,10-12 · size from klein · turns klein 2, tel 2, tab 0, lap 0
+klein +overlap: 3 chunks · 0-4,3-10,9-12 · size from klein · turns klein 2, tel 2, tab 0, lap 0
 groot: 1 chunks · 0-12 · size from tab · turns tab 0, lap 0
 groot +overlap: 1 chunks · 0-12 · size from tab · turns tab 0, lap 0
 telefoon: 2 chunks · 0-8,8-12 · size from tel · turns tel 1

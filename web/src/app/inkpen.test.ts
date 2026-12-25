@@ -136,3 +136,21 @@ test('E31: every pen colour has a dark-stage counterpart, the stored colour is t
   assert.equal(inkPaint('hl'), 'var(--ak-ink-hl,#f5c400)');
   assert.equal(inkPaint('pen', '#ffe080'), '#ffe080');
 });
+
+test('pens in a one-hue stage light: each pen keeps its own line pattern (M59)', async () => {
+  const { inkDash, PEN_COLORS } = await import('./inkpen.ts');
+  const dashes = PEN_COLORS.map(c => inkDash('pen', c, 2));
+  // The default pen stays solid; the other three each get a pattern of their own.
+  assert.equal(inkDash('pen', undefined, 2), '');
+  assert.equal(dashes[1], '');
+  assert.equal(new Set(dashes).size, 4);
+  // The pattern scales with the stroke, so a thick and a thin line read alike.
+  assert.deepEqual(inkDash('pen', PEN_COLORS[2], 4).split(' ').map(Number), dashes[2].split(' ').map(n => Number(n) * 2));
+  // A gap is wider than the round cap, so it stays visible.
+  for (const d of dashes.filter(Boolean)) for (const [i, n] of d.split(' ').map(Number).entries()) if (i % 2) assert.ok(n > 2 * 1.5, d);
+  // The highlighter and a light colour from outside the palette keep a solid line.
+  assert.equal(inkDash('hl', undefined, 2), '');
+  assert.equal(inkDash('pen', '#ffeeaa', 2), '');
+  // A dark colour from outside the palette takes the nearest pen's pattern, as it takes its counterpart.
+  assert.equal(inkDash('pen', '#2a5aa0', 2), dashes[2]);
+});

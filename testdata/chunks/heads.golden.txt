@@ -1,9 +1,9 @@
-drie-akkoorden.txt (3 chords) at tel: under the title, 1 row, diagrams 35 px (100%), head 134 px
+drie-akkoorden.txt (3 chords) at tel: under the title, 1 row, diagrams 56 px (158%), head 161 px
 drie-akkoorden.txt (3 chords) at tab: beside the title, 1 row, diagrams 65 px (100%), head 97 px
 drie-akkoorden.txt (3 chords) at lap: beside the title, 1 row, diagrams 67 px (100%), head 99 px
-acht-akkoorden.txt (8 chords) at tel: under the title, 1 row, diagrams 35 px (100%), head 134 px
+acht-akkoorden.txt (8 chords) at tel: under the title, 2 rows, diagrams 56 px (158%), head 237 px
 acht-akkoorden.txt (8 chords) at tab: beside the title, 1 row, diagrams 65 px (100%), head 97 px
 acht-akkoorden.txt (8 chords) at lap: beside the title, 1 row, diagrams 67 px (100%), head 99 px
-zestien-akkoorden.txt (16 chords) at tel: under the title, 2 rows, diagrams 35 px (100%), head 182 px
+zestien-akkoorden.txt (16 chords) at tel: under the title, 4 rows, diagrams 56 px (158%), head 388 px
 zestien-akkoorden.txt (16 chords) at tab: beside the title, 2 rows, diagrams 65 px (100%), head 186 px
-zestien-akkoorden.txt (16 chords) at lap: beside the title, 1 row, diagrams 47 px (70%), head 86 px
+zestien-akkoorden.txt (16 chords) at lap: beside the title, 2 rows, diagrams 67 px (100%), head 189 px

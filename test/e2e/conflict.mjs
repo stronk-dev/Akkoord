@@ -36,6 +36,9 @@ try{
     check(await a.until(`const t=document.getElementById('src');return t.value.includes('Key: D') && t.value.includes('Artist: De Bogen') &&
       t.value.includes('Link: https://example.org/oefenen · Oefenversie') && t.value.includes('C    F')`),'Gegevens changes only header fields at '+w);
     await a.ev('document.getElementById("src").focus()');
+    // M59: the focused editor shows the focus ring, inside its edge.
+    const ring=await a.ev('const c=getComputedStyle(document.getElementById("src"));return {style:c.outlineStyle,width:parseFloat(c.outlineWidth),offset:parseFloat(c.outlineOffset)}');
+    check(ring.style!=='none'&&ring.width>=2&&ring.offset<=-ring.width+0.5,'M59: the focused song text shows its focus ring inside the editor at '+w,ring);
     await key(a,'z',90,2);
     check(await a.until(`return document.getElementById('src').value===${JSON.stringify(chart)}`),'one undo restores original song at '+w);
     await a.click('#edSaved');
@@ -78,6 +81,7 @@ try{
       check(await a.ev('return edSaved.textContent==="Bewaren…"')&&await a.ev(visible),'save state visible while typing at '+w);
       const newer=await call(b,'PUT',path,{body:theirs,base:song.rev});
       check(await a.until(fits('conflict')),'conflict panel fits '+choice+' '+w);
+      check(await a.ev(`const d=document.getElementById('conflict'),h=document.getElementById(d.getAttribute('aria-labelledby')||'');return !!h&&d.contains(h)&&h.textContent.trim()==='Conflict'`),'M59: the conflict dialog is named by its heading at '+w);
       check(await a.ev(`return /Pim bewaarde om \\d\\d:\\d\\d/.test(conflictT.textContent)&&edSaved.textContent==='Conflict'&&!!document.querySelector('#confDiff .hdiff .dl')`),'name, time and changes at '+w);
       if(choice==='mine'){
         await key(a,'Escape',27);

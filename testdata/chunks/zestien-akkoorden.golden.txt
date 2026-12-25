@@ -1,9 +1,9 @@
 zestien-akkoorden.txt: 9 lines
-jam: 2 chunks · 0-8,8-9 · size from tel · turns tel 1, tab 0, lap 0
-jam +overlap: 2 chunks · 0-8,7-9 · size from tel · turns tel 1, tab 0, lap 0
+jam: 2 chunks · 0-5,5-9 · size from tel · turns tel 1, tab 0, lap 0
+jam +overlap: 2 chunks · 0-5,4-9 · size from tel · turns tel 1, tab 0, lap 0
 klein: 2 chunks · 0-5,5-9 · size from klein · turns klein 1, tel 1, tab 0, lap 0
 klein +overlap: 2 chunks · 0-5,4-9 · size from klein · turns klein 1, tel 1, tab 0, lap 0
 groot: 1 chunks · 0-9 · size from tab · turns tab 0, lap 0
 groot +overlap: 1 chunks · 0-9 · size from tab · turns tab 0, lap 0
-telefoon: 2 chunks · 0-8,8-9 · size from tel · turns tel 1
-telefoon +overlap: 2 chunks · 0-8,7-9 · size from tel · turns tel 1
+telefoon: 2 chunks · 0-5,5-9 · size from tel · turns tel 1
+telefoon +overlap: 2 chunks · 0-5,4-9 · size from tel · turns tel 1

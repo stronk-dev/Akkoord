@@ -955,7 +955,7 @@ async function drawWissel() {
   const back = origin?.[1] === 'song' ? `<a class="btn sm" href="/liedjes/${origin[2]}${bronSec ? '?sectie='+encodeURIComponent(bronSec) : ''}">${msg('learn.sheet')}</a>`
     : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}${event ? '?event=' + event : ''}">${msg('agenda.setlist')}</a>` : '';
   el.innerHTML = `${progressHtml()}<div class="row prbron"><label for="prBron">${msg('learn.source')}</label><select id="prBron" ${inSession?'disabled':''}>${bronOptions()}</select>${back}
-    ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || msg('learn.unnamed'))}</span><button class="sm" data-a="whole" data-tip="${esc(msg('learn.wholeSong'))}">${icon('x')}</button>` : ''}
+    ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || msg('learn.unnamed'))}</span><button class="sm" data-a="whole" data-tip="${esc(msg('learn.wholeSong'))}" aria-label="${esc(msg('learn.wholeSong'))}">${icon('x')}</button>` : ''}
     <span class="sp"></span><button class="sm" id="prAddColl" hidden>${icon('list')} ${msg('learn.add')}</button><button class="sm" id="prFind" hidden data-tip="${esc(msg('learn.whereHint'))}">${msg('learn.where')}</button><button class="sm" id="prSnap" hidden data-tip="${esc(msg('learn.saveHint'))}">${icon('plus')} ${msg('learn.save')}</button></div>
     <p class="small" id="prBronNote">${msg('learn.lookup')}</p>
     <div class="seg prmodes" role="tablist" aria-label="${esc(msg('learn.type'))}">

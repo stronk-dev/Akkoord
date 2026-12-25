@@ -1,8 +1,8 @@
 acht-akkoorden.txt: 8 lines
 jam: 1 chunks · 0-8 · size from tel · turns tel 0, tab 0, lap 0
 jam +overlap: 1 chunks · 0-8 · size from tel · turns tel 0, tab 0, lap 0
-klein: 1 chunks · 0-8 · size from klein · turns klein 0, tel 0, tab 0, lap 0
-klein +overlap: 1 chunks · 0-8 · size from klein · turns klein 0, tel 0, tab 0, lap 0
+klein: 2 chunks · 0-6,6-8 · size from klein · turns klein 1, tel 0, tab 0, lap 0
+klein +overlap: 2 chunks · 0-6,5-8 · size from klein · turns klein 1, tel 0, tab 0, lap 0
 groot: 1 chunks · 0-8 · size from tab · turns tab 0, lap 0
 groot +overlap: 1 chunks · 0-8 · size from tab · turns tab 0, lap 0
 telefoon: 1 chunks · 0-8 · size from tel · turns tel 0
