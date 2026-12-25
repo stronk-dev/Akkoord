@@ -271,6 +271,8 @@ try {
   check(await p.until(`document.querySelector('#admStorage [data-refresh]')?.click();await new Promise(r=>setTimeout(r,500));
     return document.querySelector('#admStorage [data-storage-state]')?.textContent==='kelder · Verbonden'`, 20000),
     'the storage box names kelder, connected', await p.ev(`return JSON.stringify((await (await fetch('/api/admin/storage')).json()).worker)`));
+  check(await p.until(`const b=document.querySelector('#admStorage [data-seal]');return b?.dataset.on==='1'&&b.querySelector('[data-seal-line]').textContent.includes('naar kelder')&&!!b.querySelector('[data-seal-switch]')&&!document.querySelector('#admStorage [data-protection]')`, 10000),
+    'Versleuteling Aan for kelder\'s store, with its switch (W90)', await p.ev(`return document.querySelector('#admStorage [data-seal]')?.textContent`));
   check(await p.until(`const r=document.querySelector('${rec(zid)}');return !!r&&!r.querySelector('input')&&r.textContent.includes('kelder bewaart de opnames al')&&!!r.querySelector('a[data-goto="${kid}"]')`, 10000),
     'one machine per data class: zolder says kelder has it, with a link, and no control');
   check(JSON.parse(cli('list', '-json')).find(m => m.name === 'kelder').duties.join() === 'class:recordings', 'admin machine list shows the duty');

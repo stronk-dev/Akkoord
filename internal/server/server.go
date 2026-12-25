@@ -74,9 +74,14 @@ type server struct {
 	// has S3 settings (a backup target only once an admin chooses it).
 	backupS3 *recstore.S3
 	vault    *vaultService
-	target   string
-	recMax   int64
-	recLocks recLocks
+	// s3seal: the codec and storage settings that seal originals placed on
+	// the S3 bucket (objectseal.go); nil without S3.
+	s3seal *s3Seal
+	// sealCount: the last count of sealed and plain objects (objectseal.go).
+	sealCount sealCounter
+	target    string
+	recMax    int64
+	recLocks  recLocks
 	// a musician's own recordings on the card (cardrec.go)
 	cardLocks recLocks
 	cardWork  chan int64

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-25-versleuteling-opslag",
+    "date": "2026-12-25",
+    "title": "Versleuteling van de opslag aan en uit",
+    "items": [
+      "Opnames, Partijen en foto’s die op een machine of in S3-opslag staan, worden standaard versleuteld; voor S3 is dat nieuw. De beheerder zet het bij Machines → Opslag van opnames uit of weer aan, voor nieuwe bestanden, en ziet hoeveel bestanden versleuteld zijn."
+    ]
+  },
+  {
     "id": "2026-12-24-blad-per-partij",
     "date": "2026-12-24",
     "title": "Basgrepen uit, Zonder mij dempt alleen jezelf",

@@ -32,6 +32,25 @@ func WithS3(t *recstore.S3) Option {
 			}
 			s.remote = t
 			s.target = t.ID
+			// Originals on the bucket are sealed like a machine's store,
+			// under storage settings next to the database (objectseal.go).
+			data := ""
+			if f := s.st.DBFile(context.Background()); f != "" {
+				data = filepath.Dir(f)
+			}
+			if data == "" {
+				slog.Warn("S3 originals stay unencrypted: no data folder for their keys")
+				return
+			}
+			seal, err := openS3Seal(t, filepath.Join(data, "storage"))
+			if err != nil {
+				slog.Error("S3 originals are paused: check the storage settings folder next to the database", "err", err)
+				s.st.SetMirrorOnly(true)
+				s.remote, s.target = nil, ""
+				return
+			}
+			s.s3seal = seal
+			s.remote = seal.codec
 		}
 	}
 }
@@ -100,7 +119,18 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		store.PlacementReport
 		Space  recordingSpace `json:"space"`
 		Worker *vaultReport   `json:"worker,omitempty"`
-	}{report, space, s.vaultReport()})
+		Seal   *sealReport    `json:"encryption,omitempty"`
+	}{report, space, s.vaultReport(), s.sealReport(storeCopies(report))})
+}
+
+// storeCopies: how many verified copies the database knows on the store
+// away from this server (originals, Partijen sets, media).
+func storeCopies(r store.PlacementReport) int64 {
+	var n int64
+	for _, b := range r.Bands {
+		n += b.Remote + b.RemoteSets + b.RemoteMedia
+	}
+	return n
 }
 
 func (j *jobRunner) place(id int64) {

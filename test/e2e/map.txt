@@ -288,7 +288,7 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           updates machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden backups
+web/src/app/beheer.ts           updates machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden backups seal
 web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
 web/src/app/adminroute.ts       admin adminnoband jobs machines machinelink workerjobs about trust pleinen datarights plans bemiddeling spotify catworker mail backups shutdown bestanden reach
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans labelslang
@@ -297,7 +297,7 @@ internal/server/hosting.go      plans
 internal/server/hosting_text.go plans
 internal/store/usage.go         plans
 web/src/app/serversetup.ts      machines admin spotify
-web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden backups
+web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden backups seal
 web/src/app/adminruns.ts        machines jobs workerjobs bestanden machinelink admin
 web/src/app/jobsview.ts         machines jobs workerjobs bestanden machinelink
 web/src/app/filespanel.ts       bestanden
@@ -714,14 +714,14 @@ internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/recstore/*.go           jobs recordings recnoff backups
 internal/recstore/s3fake/**      backups
-internal/server/placement.go    jobs recordings datarights partijen
-internal/server/vault.go        jobs recordings datarights partijen catworker
+internal/server/placement.go    jobs recordings datarights partijen seal backups
+internal/server/vault.go        jobs recordings datarights partijen catworker seal
 internal/server/storageaudit.go jobs backups
 internal/server/recording_trace.go NONE
 internal/store/worker_storage.go jobs recordings datarights partijen
-internal/vaultlink/*.go         jobs recordings partijen catworker backups machinereplace
+internal/vaultlink/*.go         jobs recordings partijen catworker backups machinereplace seal
 internal/vaultdisk/*.go         jobs recordings partijen backups
-internal/vaultcodec/*.go        jobs recordings partijen
+internal/vaultcodec/*.go        jobs recordings partijen seal backups machinelink
 internal/store/placement.go     jobs recordings datarights partijen
 internal/store/placement_plan.go machines machinelink jobs bestanden backups
 internal/server/machinestore.go machines machinelink jobs bestanden backups
@@ -2960,3 +2960,8 @@ internal/db/migrations/0275_brief_lyrics.sql brief invaller
 # W83: the public copy of recordings (every outward audio route)
 internal/server/pubcopy.go       publicrelease signedout buiten profile recordings muzikantpagina release lesbrief
 internal/server/takefiles.go     recordings bestanden jobs backups ownrec
+
+# W90: encryption of the originals' store (machine or S3), switch and count
+internal/server/objectseal.go    seal machinelink backups
+web/src/app/adminseal.ts         seal machinelink
+test/e2e/seal.mjs                SELF

@@ -8,7 +8,7 @@ A machine is a host that runs the same Akkoord release in machine mode
 someone else (a friend's GPU). A linked machine is trusted like the
 operator's own and may take every duty, but it never manages other
 machines or the platform, and object encryption (on by default; the
-admin may switch it off) keeps what it stores unreadable to its owner
+admin may switch it off in Beheer → Machines → Opslag van opnames) keeps what it stores unreadable to its owner
 (AGENTS.md rule 5). It enrolls once with a single-use join
 code and from then on dials the app's private machine listener over mutual
 TLS 1.3. The app never connects to a machine and there is no public
