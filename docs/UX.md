@@ -5963,8 +5963,8 @@ each of those is one tap from the menu and one on the setting.
   its label: *dit apparaat*, *je account*, the band's name (*Jij in {band}*,
   the instrument when chosen for that band or taken from its roles) or *per
   band* (reminders, quiet chats). The group gives the default (Overal: the
-  account; Per band: the band; Dit apparaat: the device; Account: the
-  account), a row its own (a ticked screen setting, *Uitloggen op dit
+  account; Per band: the band; Dit apparaat: the device; in Account only
+  the privacy switches, the account by the tab's name), a row its own (a ticked screen setting, *Uitloggen op dit
   apparaat*). Signed out every row reads *dit apparaat*. Actions and links
   (*Vertrekken*, *Je gegevens en hulp*, *Blad*'s link to Opmaak) carry none;
   *Wat komt waar* says it per column. *Anders op dit apparaat* is no group:

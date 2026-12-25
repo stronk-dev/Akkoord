@@ -404,7 +404,9 @@ function groupInfo(id: GroupId): Group {
 /** Where a group's rows apply unless a row says otherwise (M58, COH-8: every setting says where).
  *  Signed out everything is this browser's. Je gegevens holds actions and links, Vertrekken leaves bands: no tag. */
 function groupScope(id: GroupId): { scope: Scope; scopeLabel?: string } {
-  if (id === 'vertrekken' || id === 'gegevens') return { scope: 'none' };
+  // Account and Apparaten are the account by their tab's name and mostly actions (koppelen, beheerder worden): a tag on
+  // each would say nothing; Uitloggen op dit apparaat says dit apparaat itself. Privacy's switches are settings: je account.
+  if (id === 'vertrekken' || id === 'gegevens' || id === 'account' || id === 'apparaten') return { scope: 'none' };
   if (state() === 'out') return { scope: id === 'account' ? 'none' : 'device' };
   if (id === 'jij') return { scope: 'band', scopeLabel: app.me?.workspace.name ?? '' };
   if (id === 'bandmeldingen') return { scope: 'band', scopeLabel: t('set.scopePerBand') };

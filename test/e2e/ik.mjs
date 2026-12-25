@@ -89,7 +89,7 @@ try {
   check(await A.until(`${tag('reminders').replace('return ', 'const v=')};return v==='per band'`) && await A.ev(tag('talkmute')) === 'per band', 'Per band: reminders and quiet chats say per band', await A.ev(tag('reminders')));
   check(await A.ev(`return !document.querySelector('[data-group=vertrekken] .scopetag')`), 'Vertrekken: leaving is an action, no tag');
   await A.click('#ikSetTabs a[data-settab=veilig]');
-  check(await A.until(`${tag('signin').replace('return ', 'const v=')};return v==='je account'`) && await A.ev(tag('out')) === 'dit apparaat' && await A.ev(`return !document.querySelector('[data-group=gegevens] .scopetag')`), 'Account: sign-in says je account, Uitloggen hier dit apparaat, Je gegevens no tags', [await A.ev(tag('signin')), await A.ev(tag('out'))]);
+  check(await A.until(`return document.querySelector('[data-row=pvOpen] > .srhead .scopetag')?.textContent.trim()==='je account'`) && await A.ev(tag('out')) === 'dit apparaat' && await A.ev(tag('signin')) === '' && await A.ev(`return !document.querySelector('[data-group=gegevens] .scopetag')`), 'Account: the privacy switches say je account, Uitloggen op dit apparaat dit apparaat; the tab\'s own rows and Je gegevens no tags', [await A.ev(tag('pvOpen')), await A.ev(tag('out')), await A.ev(tag('signin'))]);
   await A.click('#ikSetTabs a[data-settab=apparaat]');
   check(await A.until(`return document.querySelector('[data-row=own] .srv')?.textContent==='1 instelling anders'`), 'Anders op dit apparaat counts the one row', await A.ev(`return document.querySelector('[data-row=own] .srv')?.textContent`));
   await shot(A, 'm58-apparaat-1440');
