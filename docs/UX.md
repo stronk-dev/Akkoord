@@ -470,7 +470,7 @@ lid (R4), anyone in English, German or French (M1), next of kin (M4).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Eerste keer | Take a chapter of the tour (*Rondleiding*), choose roles, save the recovery code, add another way in and install. | Vandaag → the line in the Kop (*Rondleiding*, *Verder: …*), *Begin hier* and *Voor jou*; Hulp (avatar menu, the footer of Ik), where a paused chapter continues on any device. |
-| 2. Binnenkomen | Passkey, password, device code, recovery by code or e-mail; *Ik had al een account* folds a fresh account into the earlier one; the last resort is the admin's return code. A second way in is asked right after joining and the evening before the first gig. | Ik → Instellingen → *Account*, *Apparaten*; the sheet *Kom je er ook in als je telefoon kwijt is?* |
+| 2. Binnenkomen | Passkey, password, device code, recovery by code or e-mail; *Ik had al een account* folds a fresh account into the earlier one; the last resort is the admin's return code. *Meedoen* makes a passkey in the same tap (*Zonder passkey* as a link); whoever skipped is asked for a second way in after their first answer, and the evening before the first gig. | Ik → Instellingen → *Account*, *Apparaten*; the sheet *Kom je er ook in als je telefoon kwijt is?* |
 | 3. Instellen | Display, listening, players, Spotify link, offline songs. | Ik → Instellingen → *Weergave*, *Luisteren*, *Dit apparaat* |
 | 4. Wat bereikt me | Per kind: bell, push on this device, e-mail. | Ik → Instellingen → *Meldingen instellen* |
 | 5. Mijn gegevens | Privacy choices, download, delete the account. | Ik → Instellingen → *Privacy*, *Je gegevens*, *Ingrijpend* |
@@ -510,8 +510,10 @@ the chapters for the person's role and the band's state in a recommended
 order (a founder of an empty band starts with *Zo werkt Akkoord*, a member
 of a full band with *Plannen*), then *Alle hoofdstukken* by domain. Nothing
 is asked up front and nothing starts by itself.
-The first minute is the same way in for everyone: the link, then the sheet
-about a second way in, then Vandaag with the line. From the line each person
+The first minute is the same way in for everyone: the link and *Meedoen*
+(which makes the passkey in the same tap), then Vandaag with the line; the
+sheet about a second way in comes only after the first answer, for whoever
+joined without a passkey that goes along (A2 M28). From the line each person
 is in their first chapter within that minute (design I20 §4, checked per
 persona at 390 in light and 1440 in dark): the founder of an empty band in
 *Zo werkt Akkoord* (then *Liedjes erin*, *De band erin*, *Plannen*, *De set
@@ -570,7 +572,7 @@ removed is skipped, never pointed at the wrong control.
 **Measured by.**
 
 - **8.1 Eerste keer** · `new-first`, `nieuw-rondleiding-vind`, `nieuw-rondleiding`, `lid-eerste-set`, `oprichter-lijst-importeren`, `nieuw-kom-je`, `lid-begin-hier-voortgang`, `oprichter-begin-hier`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
-  `new-start`, `new-invite-landing`, `nieuw-link-tot-kan`, `nieuw-groepslink-vragen`, `nieuw-oude-link`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
+  `new-start`, `new-invite-landing`, `nieuw-link-tot-kan`, `nieuw-kan-dan-tweede-weg`, `nieuw-groepslink-vragen`, `nieuw-oude-link`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
   `new-invite-set`, `nieuw-eerste-repetitie`, `laag-first`, `taal-first`
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
   `lid-account-veilig`, `lid-recovery`, `lid-passkey`, `lid-second-way`, `new-had-account`,

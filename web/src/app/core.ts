@@ -181,6 +181,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
       // The live stream drops this tab's echoes.
       dispatchEvent(new Event('akkoord-library-changed'));
     }
+    // A2 M28: the person's own answer on a date (secondway.ts asks after the first one).
+    if (method === 'PUT' && r.ok && path === '/api/planner/availability' && !(body as { for?: number } | undefined)?.for) dispatchEvent(new Event('akkoord-answered'));
     netHook(!r.headers.get('X-Akkoord-Offline'));
     return { ok: r.ok, status: r.status, j };
   } catch { netHook(false); return { ok: false, status: 0, j: null as T } }

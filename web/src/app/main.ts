@@ -54,8 +54,8 @@ import { takeConcept } from './conceptin.ts';
 import { bareObject, type GoneKind } from './goneinfo.ts';
 type View = 'live' | 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'hulp' | 'gone';
 const VIEWS: Record<View, string> = { live:'vLive', vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', hulp: 'vHulp', gone: 'vGone' };
-import { initSecurity } from './security.ts';
-import { openSecondWay } from './secondway.ts';
+import { initSecurity, joinPasskey, serverPasskeys } from './security.ts';
+import { openSecondWay, askAfterFirstAnswer } from './secondway.ts';
 import { musicianJoin, markWelcome, welcomeDue } from './uitnodigen.ts';
 import { initMail } from './mail.ts';
 import { initReclaims } from './reclaim.ts';
@@ -324,13 +324,15 @@ function leave() {
 
 interface Pending { joining?: boolean; ticket: string; check: string; expires: number; device: boolean; band?: string; asked?: number }
 const waitingKey = 'akkoord.pending';
-function welcome(me: Me, joining: boolean) {
+// keyed: Meedoen made a passkey that goes along (A2 M28): the second way in is there, no sheet.
+function welcome(me: Me, joining: boolean, keyed = false) {
   if (joining) markBandWelcome(me);
   // A fresh page in the band just joined (also when signed in to other bands),
   // on Vandaag: for every tier the start page names the first things to do
   // (a newcomer's Begin hier, aanhang's gigs), UX §4ad.
   sessionStorage.setItem('akkoord.hello', t('invite.welcome', { band: me.workspace.name, name: me.name }));
-  sessionStorage.setItem('akkoord.joined', '1'); // bands.ts hello(): ask for a second way in
+  // A2 M28: the second-way sheet waits for the newcomer's first answer (secondway.ts).
+  if (!keyed) askAfterFirstAnswer();
   if (me.workspace.slug) { location.assign('/b/' + me.workspace.slug + '/'); return }
   app.me = me; emit('me'); closeBanner(); history.replaceState(null, '', '/'); route(); hello();
 }
@@ -420,21 +422,44 @@ async function links(): Promise<boolean> {
     // Keep the account the person saw, even if a different tab signs out or switches accounts.
     const expected = app.me?.account ?? 0;
     let sending = false;
-    const join = async (name?: string, force = false) => {
+    // A2 M28 (leader 25 Dec, "Bij Meedoen zelf"): for a new account, Meedoen also makes
+    // the passkey, in the same tap; "Zonder passkey" joins without it.
+    const join = async (name?: string, force = false, key = false) => {
       if (sending) return;
       sending = true;
       const j = await api('POST', '/api/join', { token: tok, name, force, expected_account: name ? expected : undefined, age16: $<HTMLInputElement>('inbAgeBox').checked });
       sending = false;
       if (j.status === 409 && j.j?.session_changed) { location.reload(); return }
       if (j.status === 409 && j.j?.name_taken) { // probably them, on a new device
-        banner(t('invite.nameTaken', { name: esc(name) }), [[t('invite.login'), openLogin], [t('invite.joinAnyway'), () => join(name, true)], notNow]);
+        banner(t('invite.nameTaken', { name: esc(name) }), [[t('invite.login'), openLogin], [t('invite.joinAnyway'), () => join(name, true, key)], notNow]);
         $('inbA').querySelector('button')!.id = 'inbLogin';
         return;
       }
       if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [close]); return }
       const joining = !r.j.device && !r.j.member;
       if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device, band: r.j.workspace?.name, joining });
+      else if (key) await keyThenWelcome(j.j, joining);
       else welcome(j.j, joining);
+    };
+    // The passkey right after the join signed this device in. A synced one is the
+    // second way in, so no sheet follows; anything else asks after the first answer.
+    const keyThenWelcome = async (me: Me, joining: boolean) => {
+      const made = await joinPasskey();
+      if (made === 'gesture') { // the browser wants its own tap: one more, on the strip
+        banner(`<span id="inbKeyAgain">${esc(t('invite.keyAgain'))}</span>`, [[t('invite.keyMake'), async () => {
+          const again = await joinPasskey();
+          welcome(me, joining, again === 'synced');
+        }], [t('invite.keySkip'), () => welcome(me, joining)]]);
+        return;
+      }
+      welcome(me, joining, made === 'synced');
+    };
+    // "Zonder passkey": a quiet link beside Meedoen, only where a passkey can be made.
+    const noKey = (go: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = 'inbNoKey'; b.textContent = t('invite.noKey'); b.onclick = go;
+      b.style.textDecoration = 'underline';
+      $('inbA').append(b);
     };
     // A2 FT-9: an old link from the chat (expired, used or withdrawn) says what happened and who
     // to ask; signed out, Inloggen for whoever already joined; signed in, the way to their band.
@@ -456,13 +481,15 @@ async function links(): Promise<boolean> {
       } else if (app.me) {
         banner(`${seat} ${t('seat.joinSignedIn', { name: esc(app.me.name) })}`, [[t('seat.joinGo'), () => join(r.j.seat)], notNow]);
       } else {
-        const go = () => {
+        const withKey = await serverPasskeys();
+        const go = (key = withKey) => {
           if (!$<HTMLInputElement>('inbAgeBox').checked) { $('inbAgeBox').focus(); toast(t('invite.age16Need'), 6000, 'shake'); return }
-          join(r.j.seat);
+          join(r.j.seat, false, key);
         };
         banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span><span id="inbSeat">${seat}</span>`,
-          [[t('seat.joinGo'), go], notNow], false, true);
+          [[t('seat.joinGo'), () => go()], notNow], false, true);
         $('inbLogin').onclick = openLogin;
+        if (withKey) noKey(() => go(false));
       }
     } else if (r.j.member) {
       const already = app.me && (app.me.bands ?? [app.me.workspace]).some(b => b.id === r.j.workspace.id) && app.me.name === r.j.member;
@@ -479,16 +506,19 @@ async function links(): Promise<boolean> {
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
       $<HTMLInputElement>('inbName').value = app.me.name;
     } else { // a new account: name and the 16+ tick
-      const go = () => {
+      // A request (Toegang vragen) makes no account yet: nothing to put a passkey on.
+      const withKey = !r.j.approval && await serverPasskeys();
+      const go = (key = withKey) => {
         const n = $<HTMLInputElement>('inbName').value.trim();
         if (!n) { $('inbName').focus(); return }
         if (!$<HTMLInputElement>('inbAgeBox').checked) { $('inbAgeBox').focus(); toast(t('invite.age16Need'), 6000, 'shake'); return }
-        join(n);
+        join(n, false, key);
       };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
       banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${personal}${t('invite.join', { band: esc(r.j.workspace.name), as })}${about}`,
-        [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true, true);
+        [[t(r.j.approval ? 'invite.ask' : 'invite.go'), () => go()], notNow], true, true);
       $('inbLogin').onclick = openLogin;
+      if (withKey) noKey(() => go(false));
       if (r.j.for) $<HTMLInputElement>('inbName').value = r.j.for; // the name the lid typed; theirs to change
     }
     return true;

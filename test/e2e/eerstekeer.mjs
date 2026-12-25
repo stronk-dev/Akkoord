@@ -19,7 +19,7 @@
 // usage: node test/e2e/eerstekeer.mjs <base> <founder invite (empty band)> <founder invite (full band)> <bin> <db>
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
-import { page, check, finish } from './cdp.mjs';
+import { page, check, finish, sleep } from './cdp.mjs';
 
 const [BASE, NOOR, ANNA, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
@@ -62,10 +62,10 @@ async function arrive(who, link, want) {
   await scheme(p, 'light');
   const t0 = Date.now();
   await p.join(link, who);
-  // The sheet first: a second way in (K54), before anything about the tour.
-  const sheet = await p.until(`return !!document.querySelector('#secondWay[open]')`, 10000);
-  check(!!sheet && await p.ev(`return !document.querySelector('#appTour,#tourBook')`), `${who} 390: after the link, first the sheet about a second way in, nothing of the tour on top`);
-  if (sheet) await p.click('#secondWay [data-sw=later]');
+  // A2 M28: no sheet between the link and Vandaag (it waits for the first answer), and nothing of the tour on top.
+  await p.until(`return document.body.dataset.ready==='1'&&!/^\\/i\\//.test(location.pathname)`, 10000);
+  await sleep(1500);
+  check(await p.ev(`return !document.querySelector('#secondWay[open]')&&!document.querySelector('#appTour,#tourBook')`), `${who} 390: after the link, no second-way sheet before the first answer, nothing of the tour on top`);
   if (want.leave) await want.leave(p);
   await p.go('/vandaag');
   await p.until(`return !!document.querySelector('#vToday.active .tkop')`, 10000);
