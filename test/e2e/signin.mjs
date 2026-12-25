@@ -324,35 +324,35 @@ try {
   // Mira skips the passkey: Vandaag at once, no sheet; her first answer brings it, with the twelve words in place.
   const wolvenDay = new Date(Date.now() + 4 * 864e5).toISOString().slice(0, 10);
   await call(A, 'POST', '/api/planner/events', { day: wolvenDay, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenruimte Zuid' });
-  const M = await page({ secondWay: true });
-  await M.size(390, 844);
-  const mAuth = await authenticator(M, true);
-  await joinVia(M, 'Mira', 'skip');
-  check((await call(M, 'GET', '/api/account')).j.passkeys?.length === 0, 'Zonder passkey: joined, no passkey made');
+  const Mi = await page({ secondWay: true });
+  await Mi.size(390, 844);
+  const mAuth = await authenticator(Mi, true);
+  await joinVia(Mi, 'Mira', 'skip');
+  check((await call(Mi, 'GET', '/api/account')).j.passkeys?.length === 0, 'Zonder passkey: joined, no passkey made');
   await sleep(2500);
-  check(await M.ev(`return !document.getElementById('secondWay')&&/^\\/b\\/[^/]+\\/?$|vandaag/.test(location.pathname)`), 'Zonder passkey: Vandaag, and no sheet before the first answer', await M.ev(`return location.pathname`));
-  await M.go(`/b/${slug1}/vandaag`);
-  await M.until(`return !!document.querySelector('#tKom')`, 12000);
-  await M.click('#tKom');
-  await M.until(`return !!document.querySelector('#inspB .plkom [data-ans=kan]')`, 9000);
-  await M.click('#inspB .plkom [data-ans=kan]');
-  check(await M.until(`return document.getElementById('secondWay')?.open`, 9000), 'after the first answer (Kan): the sheet asks "Kom je er ook in als je telefoon kwijt is?"');
-  check(await M.ev(`const d=document.getElementById('secondWay'),w=[...d.querySelectorAll('.swway')].map(e=>e.id);return w[0]==='swPasskey'&&d.querySelector('.swway.first')?.id==='swPasskey'&&w.at(-1)==='swPhrase'&&!!d.querySelector('[data-sw=return]')`),
-    'sheet: the synced passkey first, then e-mail (when the server sends mail), then the 12 words; and "Ik had al een account"', await M.ev(`return [...document.querySelectorAll('#secondWay .swway')].map(e=>e.id)`));
-  check(await inView(M, '#secondWay [data-sw=passkey]') && await M.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), 'phone 390: the passkey button is on screen, nothing sideways');
-  await M.click('#secondWay [data-sw=phrase]');
-  check(await M.until(`return document.querySelectorAll('#secondWay [data-sw=words] span').length===12&&location.pathname.indexOf('/ik')<0`, 9000), 'Herstelcode maken: the twelve words open in the sheet, the page stays where it was', await M.ev(`return location.pathname`));
-  await shot(M, 'm28-words-in-place-390');
-  await M.click('#secondWay [data-sw=activate]');
-  check(await M.until(`return !!document.querySelector('#secondWay [data-sw=phrase-ok]')`, 9000) && (await call(M, 'GET', '/api/account')).j.recovery === true, 'Ik heb ze opgeschreven: the words count, said in the sheet');
-  await M.click('#secondWay [data-sw=passkey]');
-  check(await M.until(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent.includes('mee naar je nieuwe telefoon')`, 9000), 'sheet: a synced passkey is made and named so',
-    await M.ev(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent`));
-  await M.click('#secondWay [data-sw=later]');
-  await M.click('#inspB .plkom [data-ans=kan]'); // a second answer: asked once, not again
+  check(await Mi.ev(`return !document.getElementById('secondWay')&&/^\\/b\\/[^/]+\\/?$|vandaag/.test(location.pathname)`), 'Zonder passkey: Vandaag, and no sheet before the first answer', await Mi.ev(`return location.pathname`));
+  await Mi.go(`/b/${slug1}/vandaag`);
+  await Mi.until(`return !!document.querySelector('#tKom')`, 12000);
+  await Mi.click('#tKom');
+  await Mi.until(`return !!document.querySelector('#inspB .plkom [data-ans=kan]')`, 9000);
+  await Mi.click('#inspB .plkom [data-ans=kan]');
+  check(await Mi.until(`return document.getElementById('secondWay')?.open`, 9000), 'after the first answer (Kan): the sheet asks "Kom je er ook in als je telefoon kwijt is?"');
+  check(await Mi.ev(`const d=document.getElementById('secondWay'),w=[...d.querySelectorAll('.swway')].map(e=>e.id);return w[0]==='swPasskey'&&d.querySelector('.swway.first')?.id==='swPasskey'&&w.at(-1)==='swPhrase'&&!!d.querySelector('[data-sw=return]')`),
+    'sheet: the synced passkey first, then e-mail (when the server sends mail), then the 12 words; and "Ik had al een account"', await Mi.ev(`return [...document.querySelectorAll('#secondWay .swway')].map(e=>e.id)`));
+  check(await inView(Mi, '#secondWay [data-sw=passkey]') && await Mi.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), 'phone 390: the passkey button is on screen, nothing sideways');
+  await Mi.click('#secondWay [data-sw=phrase]');
+  check(await Mi.until(`return document.querySelectorAll('#secondWay [data-sw=words] span').length===12&&location.pathname.indexOf('/ik')<0`, 9000), 'Herstelcode maken: the twelve words open in the sheet, the page stays where it was', await Mi.ev(`return location.pathname`));
+  await shot(Mi, 'm28-words-in-place-390');
+  await Mi.click('#secondWay [data-sw=activate]');
+  check(await Mi.until(`return !!document.querySelector('#secondWay [data-sw=phrase-ok]')`, 9000) && (await call(Mi, 'GET', '/api/account')).j.recovery === true, 'Ik heb ze opgeschreven: the words count, said in the sheet');
+  await Mi.click('#secondWay [data-sw=passkey]');
+  check(await Mi.until(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent.includes('mee naar je nieuwe telefoon')`, 9000), 'sheet: a synced passkey is made and named so',
+    await Mi.ev(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent`));
+  await Mi.click('#secondWay [data-sw=later]');
+  await Mi.click('#inspB .plkom [data-ans=kan]'); // a second answer: asked once, not again
   await sleep(2000);
-  check(await M.ev(`return !document.getElementById('secondWay')`), 'the sheet comes once, after the first answer only');
-  await M.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: mAuth });
+  check(await Mi.ev(`return !document.getElementById('secondWay')`), 'the sheet comes once, after the first answer only');
+  await Mi.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: mAuth });
 
   // Kees's phone is stolen the night before a gig. The new phone has his synced passkey (copied the
   // way the platform syncs it); he joins again with a new invite and folds this account into the old.
