@@ -128,7 +128,7 @@ input.ivtg:disabled{opacity:.45;cursor:not-allowed}
 .ivp .who .small{color:var(--mut)}
 .ivhints{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.ivhints>span{margin-left:0}
 .ivp .acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
-.ivlater{flex:1 1 100%;margin:2px 0 0 44px}.ivlater summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--mut);font-size:13px}.ivlater .small{margin:0 0 6px;color:var(--mut)}
+.ivp details.ivlater{flex:1 1 100%;margin:0 0 0 44px;border-top:0;padding-top:0}.ivlater summary{padding:13px 0;cursor:pointer;color:var(--mut);font-size:13px;font-weight:600}.ivlater .small{margin:0 0 6px;color:var(--mut)}
 .ivwait{margin:0;font-size:13px;color:var(--mut);display:flex;gap:8px;align-items:center}
 .ivwait .dot{width:8px;height:8px;border-radius:50%;background:var(--sup);flex:none;animation:ivp 1.6s ease-in-out infinite}
 @keyframes ivp{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.ivwait .dot{animation:none}}

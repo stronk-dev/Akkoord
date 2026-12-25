@@ -131,7 +131,7 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
   const parts = [uiText('pbrief.has1'), uiText('pbrief.has2'), uiText(old?.lyrics ? 'pbrief.has3Lyrics' : 'pbrief.has3')];
   if (info.refs) parts.push(uiText('pbrief.hasRefs', { n: info.refs, total: info.songs }));
   d.innerHTML = `<form method="dialog">
-    <h2 id="pbT">${icon('link')} ${member ? esc(uiText('pbrief.title', { name: known })) : esc(uiText('pbrief.titleOpen', { role }))}</h2>
+    <h2 id="pbT">${icon('link')} ${member || known ? esc(uiText('pbrief.title', { name: known })) : esc(uiText('pbrief.titleOpen', { role }))}</h2>
     <p class="small">${esc(uiText('pbrief.lead', { until: until(info.until) }))}</p>
     <ul class="small pbhas">${parts.map(p => `<li>${icon('check')} ${esc(p)}</li>`).join('')}</ul>
     ${member ? '' : `<label class="field"><span>${uiText('pbrief.name')}</span><input id="pbName" maxlength="60" autocomplete="off" required placeholder="${esc(uiText('pbrief.namePh'))}" value="${esc(old?.person ?? known)}"></label>`}
