@@ -37,7 +37,7 @@ import (
 //	GET  /api/pleinen/{id}/messages/{msg}/audio  a take card (a take in the hub)
 //	GET  /api/pleinen/{id}/messages/{msg}/avatar the author's band-member picture, or the band logo (als band)
 //	GET  /api/pleinen/prefs, PUT /api/pleinen/prefs   quiet hours, the weekly digest
-//	GET  /api/pleinen/digest                   "uit je pleinen" (joined, this week)
+//	GET  /api/pleinen/digest                   "deze week in je pleinen" (joined, per topic, + the weekly tick)
 //	GET  /api/pleinen/hubtakes                 my band's takes in the hub (the card picker)
 //	GET  /api/pleinen/promogigs                my band's bevestigde gigs to come, each with openbaar (the card picker)
 //	PUT  /api/recordings/{id}/hub {on}         a published take into the hub (uploader or lid)
@@ -381,19 +381,17 @@ func (s *server) putPleinPrefs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.st.PleinPrefsOf(r.Context(), member(r).Account))
 }
 
-// pleinDigest: "uit je pleinen", when switched on (optional, off by default).
+// pleinDigest: "deze week in je pleinen" for Scene → Pleinen, read on
+// request (also while the weekly tick is off); weekly says whether the same
+// summary is in the person's weekly overview (Ik → Instellingen).
 func (s *server) pleinDigest(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if !s.st.PleinPrefsOf(r.Context(), m.Account).Digest {
-		writeJSON(w, http.StatusOK, map[string]any{"on": false, "pleinen": []any{}})
-		return
-	}
 	d, err := s.st.Digest(r.Context(), m, s.now())
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"on": true, "pleinen": d})
+	writeJSON(w, http.StatusOK, map[string]any{"weekly": s.st.PleinPrefsOf(r.Context(), m.Account).Digest, "pleinen": d})
 }
 
 // ---------- takes in the hub ----------

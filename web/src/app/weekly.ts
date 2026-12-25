@@ -4,6 +4,7 @@ import { t as pubText } from './i18n.ts';
 // one weekly overview. Address consent stays with the verified address.
 import { api, esc, toast } from './core.ts';
 import { row, reveal } from './settingsui.ts';
+import { digestGroups, type DigestPlein } from './pleindigest.ts';
 
 interface Prefs {
   quiet: boolean; from: number; to: number; tz: number;
@@ -12,7 +13,7 @@ interface Prefs {
 }
 interface Week {
   events?: { band: string; day: string; kind: string; start: string }[];
-  pleinen?: { id: number; title: string; lines: { by: string; text: string }[] }[];
+  pleinen?: DigestPlein[];
   upcoming?: number; matches?: number; lines?: { owner: string; title: string }[];
 }
 const pad = (h: number) => String(h).padStart(2, '0') + ':00';
@@ -138,7 +139,7 @@ export async function showWeek(box: HTMLElement) {
   const html = [
     w.events?.length ? `<h3><a href="/ik/agenda">${uiText('uiAgenda.dezeWeekMetJeBand')}</a></h3>${list(w.events.map(e => [esc(e.band), esc(new Date(e.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })), esc(e.kind), esc(e.start)].filter(Boolean).join(' · ')))}` : '',
     scene.length ? `<h3><a href="/scene">${uiText('rail.scene')}</a></h3>${list(scene)}` : '',
-    ...(w.pleinen ?? []).map(p => `<h3><a href="/scene/plein/${p.id}">${esc(p.title)}</a></h3>${list(p.lines.map(l => `${esc(l.by)} · ${esc(l.text)}`))}`),
+    digestGroups(w.pleinen ?? [], 'h3'),
   ].join('');
   box.innerHTML = (html || `<p>${uiText('uiAgenda.geenNieuwsVoorJeWeekoverzicht')}</p>`) + `<p><a href="/ik/instellingen#plRustH">${uiText('uiAgenda.rustEnWeekoverzichtInstellen')}</a></p>`;
 }

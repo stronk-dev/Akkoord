@@ -912,10 +912,12 @@ func (s *Store) ReleaseHeld(ctx context.Context, now time.Time) Told {
 	return out
 }
 
-// DigestLine is one post in the weekly digest.
+// DigestLine is one topic that moved: its newest post by someone else.
 type DigestLine struct {
-	By   string `json:"by"` // "Naam · Band" or the band
-	Text string `json:"text"`
+	Topic int64  `json:"topic,omitempty"` // the topic (0: the plein's own conversation)
+	Title string `json:"title,omitempty"` // the topic's title
+	By    string `json:"by"`              // "Naam · Band" or the band
+	Text  string `json:"text"`            // the first line, at most 100 characters
 }
 
 // DigestPlein: a joined plein with something new this week, and a few lines of it.
@@ -925,10 +927,11 @@ type DigestPlein struct {
 	Lines []DigestLine `json:"lines"`
 }
 
-// Digest: "uit je pleinen", the joined pleinen with posts by others in the
-// last 7 days, at most 3 short lines each. No numbers.
+// Digest: "deze week in je pleinen", the joined (and not muted) pleinen with
+// posts by others in the last 7 days: per plein the three topics with the
+// newest such post, one line each. Topics a blocked person started and posts
+// by blocked people stay out, as in the topic list. No numbers.
 func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPlein, error) {
-	blocked := s.BlockedMembers(ctx, m.Account)
 	ps, err := s.Pleinen(ctx, m)
 	if err != nil {
 		return nil, err
@@ -939,38 +942,47 @@ func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPl
 		if !p.Joined || p.Muted {
 			continue
 		}
-		rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body, coalesce(x.author_id,0) FROM messages x
+		rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.kind = 'topic', coalesce(c.title, ''), coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body
+			FROM conversations c
+			JOIN messages x ON x.id = (SELECT max(y.id) FROM messages y WHERE y.conversation_id = c.id AND y.deleted = 0 AND y.hidden_at IS NULL AND y.mod_hidden = 0
+				AND y.created_at > ?2 AND y.body != '' AND coalesce(y.author_account, 0) != ?3
+				AND NOT EXISTS (SELECT 1 FROM person_blocks b WHERE b.account_id = ?3 AND b.blocked_member = y.author_id))
 			LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = coalesce(x.workspace_id, mm.workspace_id)
-			WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?) AND x.deleted = 0 AND x.hidden_at IS NULL AND x.mod_hidden=0 AND x.created_at > ? AND x.body != ''
-			AND coalesce(x.author_account, 0) != ? ORDER BY x.id DESC LIMIT 3`, p.space, since, m.Account)
+			WHERE c.space_id = ?1 AND NOT EXISTS (SELECT 1 FROM person_blocks b WHERE b.account_id = ?3 AND b.blocked_member = c.created_by)
+			ORDER BY x.id DESC LIMIT 3`, p.space, since, m.Account)
 		if err != nil {
 			return nil, err
 		}
 		d := DigestPlein{ID: p.ID, Title: p.Title, Lines: []DigestLine{}}
 		for rows.Next() {
-			var name, band, body string
-			var asBand bool
-			var author int64
-			if err := rows.Scan(&name, &band, &asBand, &body, &author); err != nil {
+			var conv int64
+			var topic, asBand bool
+			var title, name, band, body string
+			if err := rows.Scan(&conv, &topic, &title, &name, &band, &asBand, &body); err != nil {
 				rows.Close()
 				return nil, err
 			}
-			if blocked[author] {
-				continue
+			l := DigestLine{By: name}
+			if topic {
+				l.Topic, l.Title = conv, title
 			}
-			by := name
 			if band != "" {
-				by += " · " + band
+				l.By += " · " + band
 			}
 			if asBand {
-				by = band
+				l.By = band
 			}
-			if r := []rune(body); len(r) > 100 {
-				body = string(r[:100]) + "…"
+			l.Text, _, _ = strings.Cut(strings.TrimSpace(body), "\n")
+			if r := []rune(l.Text); len(r) > 100 {
+				l.Text = string(r[:100]) + "…"
 			}
-			d.Lines = append(d.Lines, DigestLine{By: by, Text: body})
+			d.Lines = append(d.Lines, l)
 		}
+		err = rows.Err()
 		rows.Close()
+		if err != nil {
+			return nil, err
+		}
 		if len(d.Lines) > 0 {
 			out = append(out, d)
 		}
