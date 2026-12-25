@@ -295,7 +295,7 @@ try {
       membersFirst:h.top>=v.top-2&&h.bottom<=Math.min(innerHeight,v.bottom),crewToLid:/jullie/.test(g('bCrewSeats').querySelector('p')?.textContent??'')&&!/^Je ziet/.test(g('bCrewSeats').querySelector('p')?.textContent??''),
       toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`;
   const ln = await B.until(lnCheck, 8000);
-  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Bezetting,Bandregels,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
+  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Bezetting,Bandregels,Werklijsten' && ln.order && ln.links && ln.toegang && ln.fits,
     'leden (390): nothing waits so no Wacht op jullie; the members with Uitnodigen, Links en zoeken, then Wie speelt wat and Vaste crew; chips in that order; a Toegang line', ln);
   check(ln && ln.membersFirst && ln.crewToLid, 'leden (390): the members heading in the first screen, not below the crew; Vaste crew explains itself to the lid', ln);
   // S50 visual review: Leden at 390 and 1440, light and dark, the first screen and the line-up further down.

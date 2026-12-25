@@ -2764,6 +2764,8 @@ body.midi-out #stage .ak-nt.ak-cue:has(.ak-patch:not(.ak-patchadd)){overflow:vis
   body #ovBands .tsub{min-height:44px}
   /* Chips that wrap: 36 px with 8 px between the rows, so each owns 44 px. */
   body #sFilter{row-gap:8px;margin-bottom:4px}body #sFilter button{min-height:36px}
+  /* The status chips sit in the segmented frame (M57): the frame gives them the same 8 px between rows and 4 px above and below. */
+  body #sFilter .sfstatus{row-gap:8px;padding-block:4px}
   body :is(#pInk,#pLay){z-index:1}
   /* Small buttons side by side grow to 44 px wide; a row of them gets air. */
   body :is(.prbtns,#vTalk .tkside h4,.rl-sa,.rtrans,.rtrans .np-ctl,.rtrans .seg) :is(button,a).sm,

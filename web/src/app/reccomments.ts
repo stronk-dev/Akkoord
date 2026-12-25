@@ -591,7 +591,7 @@ export const COMMENT_CSS = ROLELANE_CSS + `
 .rcd .rgrip{display:none;position:absolute;top:50%;width:30px;height:48px;transform:translate(-50%,-50%);pointer-events:auto;cursor:ew-resize;touch-action:none}
 .rcd .rgrip::before{content:"";position:absolute;left:50%;top:50%;width:10px;height:32px;transform:translate(-50%,-50%);border-radius:5px;background:var(--acc);box-shadow:0 0 0 2px var(--bg),0 1px 4px rgba(0,0,0,.35)}
 .rcd .rcdr.grips .rgrip{display:block}.rcd .rgrip[data-grip=at]{left:0}.rcd .rgrip[data-grip=end]{left:100%}
-.rcbar .rcsees{margin:2px 2px 0;display:flex;gap:4px;align-items:center;color:var(--acc);font-weight:600}
+.rcbar .rcsees{margin:2px 2px 0;display:flex;gap:4px;align-items:center;color:var(--accent-text);font-weight:600}
 .rcf.rcbar{display:grid;gap:4px;max-width:1400px;margin:2px 0 8px;border:1px solid var(--line);border-radius:10px;padding:4px 6px;background:var(--bg);color:var(--ink)}
 .rcbar:focus-within{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 25%,transparent)}
 .rcb1{display:flex;gap:6px;align-items:center;min-height:36px}.rcb1>.mfw{flex:1;min-width:0}

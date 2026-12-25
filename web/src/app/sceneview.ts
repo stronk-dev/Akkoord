@@ -112,8 +112,8 @@ const CSS = `
 }
 @media(max-width:370px){
   /* Six compact targets in the first row. Keep the first complete result
-     above the bottom bar. Longer translations may still wrap as needed. */
-  #scTabs>a{font-size:12px;letter-spacing:-.2px;padding-inline:1px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
+     above the bottom bar (Uitgebracht, M54, is the longest Dutch label). Longer translations may still wrap as needed. */
+  #scTabs>a{font-size:11.5px;letter-spacing:-.3px;padding-inline:1px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
 }
 #scForYou{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px}
 #scForYou:has(>div[hidden]){display:block}

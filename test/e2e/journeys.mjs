@@ -62,9 +62,12 @@ try {
   await p.click('.ritem [data-a=assign]');
   await see('.choose [data-choice]');
   await p.click('.choose [data-choice]');
-  check(await p.until(`return (await (await fetch('/api/leerlijst')).json()).items?.[0]?.song===${song.id}`),'assignment arrives on the learning list');
+  // One Werklijst (M54): "mij" comes first in the picker and puts the song on my own werklijst.
+  const onMine = `return (await (await fetch('/api/practice')).json()).work.filter(w=>w.song===${song.id}&&!w.done).length`;
+  check(await p.until(`${onMine}===1`),'assignment to mij arrives on my own werklijst');
   await p.click('.ritem [data-a=work]');
-  check(await p.until(`return document.getElementById('toast').textContent.includes('Staat al op je werklijst, bij de liedjes van de band')`),'the song the band gave is found, not added twice');
+  await sleep(600);
+  check(await p.until(`${onMine}===1`),'Op mijn werklijst for the same song finds it, not added twice');
   await shot('rehearsal-phone');
   await p.click('#vAfspraak [data-b=overleg] [data-topic]');
   await see('.tknew [name=title]');
@@ -79,8 +82,8 @@ try {
   await see('#rForm select[name=event]');
   check(await p.until(`return document.querySelector('#rForm select[name=event]').value==='${ev.id}'`),'upload selects this rehearsal among two events');
   await p.go('/oefenen?lijst=1');
-  // One list (UX §4ap): the assigned song is the band's row; "Op mijn werklijst" for it found that row, no second one.
-  await see('#prLearnG li[data-learn]');
+  // One list (UX §4ap): the song is one row on my werklijst; "Op mijn werklijst" for it found that row, no second one.
+  await see('#prWork li[data-id]');
   check(await p.until(`return (await (await fetch('/api/practice')).json()).work.filter(w=>w.song===${song.id}&&!w.done).length===1`),'the song is once on the one list');
   await shot('practice-phone');
   await p.go('/planner/'+day.slice(0,7)+'?event='+ev.id);
