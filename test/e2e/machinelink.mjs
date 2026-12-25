@@ -547,6 +547,16 @@ try {
   await saveAdv('203.0.113.5');
   check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('openbaar adres')&&e.textContent.includes('iedereen op internet')&&e.textContent.includes('100.64')&&document.querySelector('${adv} [name=advertise]').getAttribute('aria-invalid')==='true'`),
     'a public address is refused, saying why and which addresses work');
+  if (process.env.E2E_SHOTS) {
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const theme of ['light', 'dark']) {
+      await p.size(w, h);
+      await p.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('${adv}').scrollIntoView({block:'start',behavior:'instant'})`);
+      await sleep(200);
+      await p.shot(`${process.env.E2E_SHOTS}/machinelink-public-${w}-${theme}.png`);
+    }
+    await p.ev(`delete document.documentElement.dataset.theme`);
+    await p.size(1440, 900);
+  }
   await saveAdv('kelder.example');
   check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('Een naam kan niet')`), 'a name is refused as not an address');
   check(sql(`SELECT count(*) FROM server_settings WHERE key='machines_advertise' AND value<>''`) === '0', 'nothing refused is kept');
