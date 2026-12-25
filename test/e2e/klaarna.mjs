@@ -52,7 +52,7 @@ try {
   await shot(A, 'choices-1440');
   await A.ev(`[...[...document.querySelectorAll('.pop')].pop().querySelectorAll('button')].find(b=>b.textContent.includes('Na 2 repetities')).click()`);
   check(await A.until(`${stw(ids.Lantaarn).replace('return ', 'return (')})==='klaar'`, 8000), 'Lantaarn, played at two, is now Klaar', await A.ev(stw(ids.Lantaarn)));
-  check(/Voor de band: een liedje is Klaar na 2 repetities/.test(await A.until(`return document.querySelector('.toast')?.textContent||''`)), 'the toast says it is for the band', await A.ev(`return document.querySelector('.toast')?.textContent||''`));
+  check(/Voor de band: een liedje is Klaar na 2 repetities/.test(await A.until(`return document.getElementById('toast')?.textContent||''`)), 'the toast says it is for the band', await A.ev(`return document.getElementById('toast')?.textContent||''`));
   await A.click(`#sList [data-song-menu="${ids.Lantaarn}"]`);
   check(/^Vanzelf: 2× gespeeld op repetities/.test(await A.until(menuLine)), 'Lantaarn says why', await A.ev(menuLine));
   await closeMenus(A);
