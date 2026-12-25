@@ -99,7 +99,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("beschikbaarheid.json", x.Docs["availability"])
 	o.json("collecties.json", x.Docs["collecties"])
 	o.json("inkt.json", x.Docs["ink"])
-	o.json("eigen-aantekeningen.json", map[string]any{"inkt": x.Docs["ink_private"], "kanttekeningen": x.Docs["margin_notes"], "na_vertrek": x.Docs["own_notes_left"], "klanken": x.Docs["own_sounds"], "pdf_leesweergave": x.Docs["song_readings"]})
+	o.json("eigen-aantekeningen.json", map[string]any{"inkt": x.Docs["ink_private"], "kanttekeningen": x.Docs["margin_notes"], "na_vertrek": x.Docs["own_notes_left"], "klanken": x.Docs["own_sounds"], "klanken_per_woord": x.Docs["own_sound_words"], "pdf_leesweergave": x.Docs["song_readings"]})
 	o.json("opnames.json", x.Docs["recordings"])
 	o.json("spullen.json", map[string]any{"beheer": x.Docs["gear"], "geleend": x.Docs["gear_loans"]})
 	o.json("beoordelingen.json", x.Docs["take_ratings"])

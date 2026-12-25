@@ -50,3 +50,26 @@ test('readiness: only the member\'s own ticks count, all from the one list', asy
   assert.deepEqual(r, [{ song: 1, state: 'leren' }, { song: 2, state: 'klaar' }, { song: 3, state: 'werk' }, { song: 4, state: 'leren' }, { song: 5, state: 'open' }]);
   assert.equal(readiness([1], [w(1, 1, 9, 7), w(2, 1)])[0].state, 'klaar');
 });
+
+// M45: the take moment that goes on the werklijst.
+import { takeMoment, momentSpan } from './practice.ts';
+import { sameSource } from './workedits.ts';
+test('a take moment: the loop, else the section under the playhead, else a window around it', () => {
+  const spans = [{ start: 0, end: 30, name: 'Couplet' }, { start: 30, end: 60, name: 'Brug' }, { start: 60, end: 400, name: 'Solo' }];
+  assert.deepEqual(takeMoment(7, 40, 300, { start: 35.04, end: 44.96 }, spans), { take: 7, start: 35, end: 45, section: 'Brug' });
+  assert.deepEqual(takeMoment(7, 42, 300, null, spans), { take: 7, start: 30, end: 60, section: 'Brug' });
+  assert.deepEqual(takeMoment(7, 102, 300, null, spans), { take: 7, start: 97, end: 117, section: 'Solo' }, 'a long section: a window');
+  assert.deepEqual(takeMoment(7, 3, 10, null, []), { take: 7, start: 0, end: 10, section: '' });
+  assert.equal(takeMoment(7, 0, 300, null, spans), null, 'nothing played: the song only');
+  assert.equal(takeMoment(7, 0, 300, { start: 5, end: 5.5 }, spans), null, 'a loop shorter than a second is no moment');
+});
+test('two moments of one take are two items; the same moment is found', () => {
+  const w = { id: 1, song: 3, section: 'Brug', note: '', pos: 1, created: 0, take: 7, start: 30, end: 60 };
+  assert.ok(sameSource(w, { song: 3, section: 'Brug', take: 7, start: 30, end: 60 } as never));
+  assert.ok(!sameSource(w, { song: 3, section: 'Brug', take: 7, start: 90, end: 99 } as never));
+  assert.ok(!sameSource(w, { song: 3, section: 'Brug' } as never), 'the song without a moment is its own item');
+});
+test('a moment reads in whole seconds', () => {
+  assert.equal(momentSpan(4.5, 19), '0:04–0:19');
+  assert.equal(momentSpan(97.2, 117.1), '1:37–1:58');
+});

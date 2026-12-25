@@ -37,6 +37,8 @@ var (
 	cueSinger = regexp.MustCompile(`(?i)^zanger\s+\d{1,2}$`)
 	cueSplit  = regexp.MustCompile(`(?i)\s*(?:\+|,|&|/|\s(?:en|and)\s)\s*`)
 	cueSpace  = regexp.MustCompile(`\s+`)
+	// When a part comes in (the Bezetting's Inzet writes "> Bas: valt in"): a pencil note, never a voice or a sound.
+	cueEntry = regexp.MustCompile(`(?i)^(?:valt in|inzet|komt erbij|komt in|begint|enters?|comes? in|setzt ein|entre)$`)
 )
 
 func cueRole(word string) string {
@@ -79,7 +81,7 @@ func partCue(note string) (cue, bool) {
 	raw, text, found := strings.Cut(note, ":")
 	label := strings.TrimSpace(raw)
 	text = strings.TrimSpace(text)
-	if !found || label == "" || utf8.RuneCountInString(label) > 30 {
+	if !found || label == "" || utf8.RuneCountInString(label) > 30 || cueEntry.MatchString(text) {
 		return cue{}, false
 	}
 	word := instruments.Norm(label)
@@ -91,14 +93,18 @@ func partCue(note string) (cue, bool) {
 		family = instruments.FamilyOf(word)
 	}
 	switch family {
-	case "keys":
-		if text == "" || utf8.RuneCountInString(text) > 40 {
+	case "vocals":
+	case "":
+		return cue{}, false
+	default:
+		// A sound for a part (W80 keys; M68 every instrument): "> Toetsen: orgel", "> Gitaar: clean".
+		// At most two words with the part's name (leader 25 Dec, "Hooguit twee woorden"): one word
+		// after it; a longer line ("> Bas: alleen grondtonen", three words) stays a note. The keys
+		// keep W80's rule ("> Keys: warm pad").
+		if text == "" || utf8.RuneCountInString(text) > 40 || family != "keys" && len(strings.Fields(text)) > 1 {
 			return cue{}, false
 		}
-		return cue{part: "keys", sound: text}, true
-	case "vocals":
-	default:
-		return cue{}, false
+		return cue{part: family, sound: text}, true
 	}
 	if text == "" {
 		return cue{part: "vocals", voices: []string{cueLabelVoice(word)}, names: []string{""}}, true
@@ -143,14 +149,15 @@ func noteText(l string) (string, bool) {
 	return strings.TrimSpace(m[2]), true
 }
 
-// isCueLine: a note line that is a part cue (never a lane label).
+// isCueLine: a note line that stands for a whole part (a voice or the keys)
+// and so is never a lane label. "> Gitaar: riff A" above a staff stays a lane.
 func isCueLine(l string) bool {
 	t, ok := noteText(l)
 	if !ok {
 		return false
 	}
-	_, ok = partCue(t)
-	return ok
+	c, ok := partCue(t)
+	return ok && (c.part == "vocals" || c.part == "keys")
 }
 
 // singers numbers singer names by first appearance in one song. named keeps
@@ -177,7 +184,7 @@ func (s *singers) scatCue(note string) string {
 	if !ok {
 		return ""
 	}
-	if c.part == "keys" {
+	if c.part != "vocals" {
 		label, _, _ := strings.Cut(note, ":")
 		return "> " + strings.TrimSpace(label) + ": " + c.sound
 	}
@@ -253,4 +260,55 @@ func MyVoices(parts []string, name string) map[string]bool {
 // PlaysKeys is cues.ts playsKeys over a person's parts.
 func PlaysKeys(parts []string) bool {
 	return slices.ContainsFunc(parts, func(p string) bool { return instruments.FamilyOf(instruments.Norm(p)) == "keys" })
+}
+
+var (
+	cueRenameLine  = regexp.MustCompile(`(?i)^(\s*(?:>\s?|\{[a-z_]+\s*:\s*)[^:]*:\s*)(.*?)(\s*\}?\s*)$`)
+	cueRenameSplit = regexp.MustCompile(`(?i)\s*(?:\+|,|&|/|\s(?:en|and)\s)\s*`)
+)
+
+// RenameCueName names `to` (a role word or another name) instead of `from`
+// in every vocal cue line of a song text (M46, "vervang in alle liedjes");
+// every other line is untouched. It returns the text and how many lines
+// changed. Mirrors web/src/song/cues.ts renameCueName.
+func RenameCueName(body, from, to string) (string, int) {
+	key := cueSpace.ReplaceAllString(strings.ToLower(strings.TrimSpace(from)), " ")
+	to = strings.TrimSpace(to)
+	if key == "" || to == "" {
+		return body, 0
+	}
+	lines := strings.Split(body, "\n")
+	n := 0
+	for i, l := range lines {
+		t, ok := noteText(l)
+		if !ok {
+			continue
+		}
+		c, ok := partCue(t)
+		if !ok || !slices.Contains(c.voices, "name:"+key) {
+			continue
+		}
+		m := cueRenameLine.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		seps := cueRenameSplit.FindAllStringIndex(m[2], -1)
+		var b strings.Builder
+		prev := 0
+		word := func(w string) string {
+			if cueSpace.ReplaceAllString(strings.ToLower(strings.TrimSpace(w)), " ") == key {
+				return to
+			}
+			return w
+		}
+		for _, sp := range seps {
+			b.WriteString(word(m[2][prev:sp[0]]))
+			b.WriteString(m[2][sp[0]:sp[1]])
+			prev = sp[1]
+		}
+		b.WriteString(word(m[2][prev:]))
+		lines[i] = m[1] + b.String() + m[3]
+		n++
+	}
+	return strings.Join(lines, "\n"), n
 }

@@ -119,10 +119,14 @@ try {
   };
   await act('drummer rustiger', 'werk');
   check(await A.until(`const d=document.querySelector('dialog[open] #padWorkT');return !!d&&!!document.querySelector('dialog[open] input[name=song]')`), 'Op mijn werklijst asks which song');
-  await A.ev(`const i=document.querySelector('dialog[open] input[name=song]');i.value='Zomerregen';i.form.requestSubmit()`);
+  // M45 (A2 BC-8): the line keeps its section; the chosen song's sections are offered.
+  await A.ev(`const i=document.querySelector('dialog[open] input[name=song]');i.value='Zomerregen';i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`return document.querySelectorAll('#padWorkSecs option').length>0`), 'the song\'s own sections are offered', await A.ev(`return document.getElementById('padWorkSecs')?.innerHTML`));
+  const sec = await A.ev(`return document.querySelector('#padWorkSecs option')?.value`);
+  await A.ev(`const i=document.querySelector('dialog[open] input[name=section]');i.value=${JSON.stringify(sec)};i.form.requestSubmit()`);
   check(await A.until(`return document.body.textContent.includes('Op je werklijst gezet bij Zomerregen')`), 'Op mijn werklijst: put on the werklijst with the song');
   const work = (await api(A, 'GET', '/api/practice')).j?.work ?? [];
-  check(work.some(w => w.song === song && (w.note ?? '').includes('drummer rustiger')), 'the werklijst item carries the line as its note', work);
+  check(work.some(w => w.song === song && (w.note ?? '').includes('drummer rustiger') && w.section === sec), 'the werklijst item carries the line as its note, and its section', work);
   await act('drummer rustiger', 'overleg');
   check(await A.until(`return document.body.textContent.includes('In Overleg gezet.')`), 'In Overleg: a topic is made');
   const convs = (await api(A, 'GET', '/api/convs')).j;

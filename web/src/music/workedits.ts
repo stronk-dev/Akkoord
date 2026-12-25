@@ -1,6 +1,6 @@
 import { splitWork, type WorkItem } from './practice.ts';
 
-type Source = Pick<WorkItem,'song'|'sheet'|'section'|'part'|'part_label'|'instrument'|'change'|'shapes'>;
+type Source = Pick<WorkItem,'song'|'sheet'|'section'|'part'|'part_label'|'instrument'|'change'|'shapes'|'take'|'start'|'end'>;
 export interface WorkEdit {
   action:'add'|'order'|'tick'|'note'|'remove';
   token:string;
@@ -17,7 +17,7 @@ export interface PendingWork { edit:WorkEdit; created:number; local:number; coll
 export function sameSource(a:WorkItem,b:Source){
   return !a.done && a.song===b.song && a.sheet===b.sheet && a.section===b.section &&
     (a.part||'')===(b.part||'') && (a.shapes||'')===(b.shapes||'') &&
-    (!!a.shapes||(a.change||'')===(b.change||''));
+    (!!a.shapes||(a.change||'')===(b.change||'')) && (a.take||0)===(b.take||0) && (a.take ? (a.start||0)===(b.start||0) : true);
 }
 export function localOverlay(initial:WorkItem[], queue:PendingWork[]) {
   let list=initial.map(w=>({...w}));

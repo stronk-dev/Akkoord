@@ -105,6 +105,7 @@ const JOBS = {
   plannerfilter:  { est: 40,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1)] },
   wideobjects:    { est: 155, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   keyboard:       { est: 25, setup: c => [c.newBand('Toetsband'), c.direct(1), c.bin, c.db] },
+  werkmoment:     { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   // A medley as one slot (E88): the row toggle, print, Podium with Bladeren, the briefs signed out.
   setlists:       { est: 20, setup: c => [c.newBand('Coverband')] },
@@ -124,6 +125,8 @@ const JOBS = {
   // J57: a bassist who sings one song, a sax player and the leader in one band.
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   partcues:       { est: 8, setup: c => [c.newBand('Samenzangband'), c.direct(1), c.direct(1)] },
+  // M46: Fenna writes cues, Lies sings as Backing, Bram sings without a part in the song.
+  cuefind:        { est: 10, setup: c => [c.newBand('Nachttreinband'), c.direct(1), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   // S48: Overleg at a glance (Inbox rows, one list at 1440, the composer, Waarover? once).
   overlegblik:    { est: 10,  setup: c => [c.newBand('Blikband'), c.direct(1)] },

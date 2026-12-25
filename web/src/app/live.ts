@@ -42,6 +42,8 @@ export interface LiveEvent {
 
 let roster=new Map<number,string>();
 export const memberName=(id:number)=>roster.get(id);
+/** The band's members by name ([] until the band list arrived). */
+export const memberNames=()=>[...roster.values()];
 let es: EventSource | null = null;
 let here: NonNullable<LiveEvent['here']> = [];
 const subs: Array<(e: LiveEvent) => void> = [];

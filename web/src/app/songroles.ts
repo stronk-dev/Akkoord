@@ -12,6 +12,36 @@ import { t as tr } from './i18n.ts';
 import { practiceLater } from './prepare.ts';
 import { onLive } from './live.ts';
 import { instSelect, instValue, instStyle, wireInst, showInst, OTHER } from './instpick.ts';
+import { entryOf, sectionHeads, setEntry } from '../song/entrycue.ts';
+
+/** The song text the Inzet picker reads and writes (M46). */
+type SongText = { body: string; rev: number };
+/** The open song page offers to apply a text change through its editor (its undo, save and conflict handling);
+ *  it answers false when that song is not open for editing there. */
+let entryWriter: (song: number, edit: (body: string) => string) => boolean = () => false;
+export const setEntryWriter = (f: typeof entryWriter) => { entryWriter = f };
+const headLabel = (h: { name: string; n: number }, heads: { name: string }[]) =>
+  heads.filter(x => x.name.toLowerCase() === h.name.toLowerCase()).length > 1 ? tr('entry.nth', { name: h.name, n: String(h.n) }) : h.name;
+/** Where a part comes in, from the song text ('' when no Inzet is written). */
+export function entryText(body: string | undefined, label: string): string {
+  if (!body || !label) return '';
+  const heads = sectionHeads(body), i = entryOf(body, label);
+  return i < 0 ? '' : tr('entry.at', { section: headLabel(heads[i], heads) });
+}
+/** Write a part's Inzet into the song text: in the open editor, else as a revision on the server (one retry on a stale base). */
+async function writeEntry(song: number, edit: (body: string) => string): Promise<SongText | null | 'same'> {
+  if (entryWriter(song, edit)) return 'same';
+  for (let i = 0; i < 2; i++) {
+    const g = await api<SongText>('GET', `/api/songs/${song}`, undefined, true);
+    if (!g.ok) return null;
+    const next = edit(g.j.body);
+    if (next === g.j.body) return 'same';
+    const u = await api<SongText>('PUT', `/api/songs/${song}`, { body: next, base: g.j.rev, label: tr('entry.revision') }, true);
+    if (u.ok) return u.j;
+    if (u.status !== 409) return null;
+  }
+  return null;
+}
 
 type Source = 'lineup' | 'song' | 'version' | 'set' | 'event';
 interface Player { id:number; former_name?:string; offer?:boolean }
@@ -322,9 +352,15 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
   const body=d.querySelector<HTMLElement>('.srBody')!;
   d.addEventListener('click',e=>{if((e.target as Element).closest('.srIntro a'))d.close()});
   let pending=load<Edit|null>(draft,null);
+  // The song text for Inzet (M46): where each part comes in is read from it, and the picker writes it.
+  const textSong=r.version||r.song;
+  let text:SongText|null=null;
+  const textReady=api<SongText>('GET',`/api/songs/${textSong}`,undefined,true).then(t=>{if(t.ok){text=t.j;if(active()&&!body.querySelector('form'))draw(shownMessage)}return text});
+  let shownMessage='';
   let busy=false;
   const active=()=>dialog===d&&d.open&&same();
   function draw(message=''){
+    shownMessage=message; // the text arriving later redraws with the same message
     const card=(p:SongPart,i:number)=>{
       const mine=p.players.find(a=>a.id===me);
       const offer=p.players.find(a=>a.offer&&a.id!==me);
@@ -345,7 +381,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
           <span class="srBadge"><b>${esc(pretty(p.label))}</b>${p.own_part==null?'':`<small>${p.own_part?uiText('uiAgenda.zangEigenPartij'):uiText('uiAgenda.backingZingtMee')}</small>`}${issue?`<span class="srWarn">${esc(issue)}</span>`:''}</span>
           ${p.state!=='open'?`<p class="srNames">${esc(roster(r,p))}</p>`:''}
           ${p.source==='lineup'?'':`<span class="srFact">${esc(label[p.source??'song'])}</span>`}
-          ${p.cue?`<p class="small">${esc(p.cue)}</p>`:''}
+          ${entryText(text?.body,p.label)?`<p class="small">${esc(entryText(text?.body,p.label))}</p>`:p.cue?`<p class="small">${esc(p.cue)}</p>`:''}
         </div>${primary}
         ${secondary?`<button class="sm" data-role="more" aria-controls="srExtra${i}" aria-expanded="false" aria-label="${uiAttribute('uiLiedjes.meerVoor')} ${esc(p.label)}">${icon('dots')}</button>`:''}
         </div><template>${secondary}</template><div id="srExtra${i}" class="srActions srExtra"></div></section>`;
@@ -405,7 +441,8 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       <label class="dlgf">${uiText('learn.part')}<input name="label" maxlength="60" required value="${esc(p.label)}" placeholder="${uiAttribute('uiLiedjes.bijvTweedeStemHoog')}"></label>
       <details class="srExtra"><summary>${tr('lineup.more')}</summary>
       <label class="dlgf">${uiText('firstguide.instrument')}${instSelect({name:'instrument',value:p.instrument,empty:uiText('uiLiedjes.geenInstrument'),label:uiText('firstguide.instrument')})}</label>
-      <label class="dlgf">${uiText('uiLiedjes.inzet')} <input name="cue" maxlength="120" value="${esc(p.cue)}" placeholder="${uiAttribute('uiLiedjes.bijvTweedeRefrein')}"></label>
+      <label class="dlgf">${uiText('uiLiedjes.inzet')} <select name="entry" data-entry disabled><option value="">${esc(tr('entry.loading'))}</option></select>
+        <small class="srEntryNote">${esc(tr('entry.note'))}${p.cue?' '+esc(tr('entry.before',{text:p.cue})):''}</small></label>
       </details>
       <div data-voice></div>
       <div class="srPeople">${r.members.map(m=>{
@@ -431,6 +468,18 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       <div class="dlga"><button type="button" data-role="cancel">${uiText('firstsub.cancel')}</button><button type="submit" class="pri">${uiText('firstday.save')}</button></div>
     </form>`;
     const form=body.querySelector('form')!;
+    // Inzet (M46): the song's sections; the chosen one gets "> Label: valt in" in the text.
+    const entry=form.querySelector<HTMLSelectElement>('select[data-entry]')!;
+    let entryWas=-1;
+    void textReady.then(t=>{
+      if(!entry.isConnected)return;
+      if(!t){entry.innerHTML=`<option value="">${esc(tr('entry.offline'))}</option>`;return}
+      const heads=sectionHeads(t.body);
+      entryWas=p.label?entryOf(t.body,p.label):-1;
+      entry.innerHTML=`<option value="-1">${esc(tr('entry.none'))}</option>`+heads.map((h,i)=>`<option value="${i}" ${i===entryWas?'selected':''}>${esc(headLabel(h,heads))}</option>`).join('');
+      entry.disabled=!heads.length||!may('beheer');
+      if(!heads.length)entry.innerHTML=`<option value="-1">${esc(tr('entry.noSections'))}</option>`;
+    });
     const players=()=>[...form.querySelectorAll<HTMLSelectElement>('select[data-member]')].filter(s=>s.value).map(s=>({id:Number(s.dataset.member),offer:s.value==='offer'}));
     const deadline=form.querySelector<HTMLInputElement>('[name=deadline]');
     const submit=form.querySelector<HTMLButtonElement>('[type=submit]')!;
@@ -464,7 +513,19 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       e.preventDefault();
       const f=new FormData(form), selected=players();
       if(!active()||busy)return;
-      const change:Edit={key,base:r.base,part:{key,own_part:f.has('voiceKind')?f.get('voiceKind')==='own':undefined,label:String(f.get('label')),instrument:instValue(form.querySelector<HTMLSelectElement>('select[name=instrument]')),cue:String(f.get('cue')),players:selected,state:selected.length?'assigned':f.get('empty')==='skip'?'skip':'open'}};
+      const label=String(f.get('label')).trim(), pick=entry.disabled?entryWas:Number(entry.value||-1);
+      // Inzet lives in the text now: once picked, the old free text goes (one source).
+      const cue=pick!==entryWas||pick>=0?'':p.cue??'';
+      const change:Edit={key,base:r.base,part:{key,own_part:f.has('voiceKind')?f.get('voiceKind')==='own':undefined,label,instrument:instValue(form.querySelector<HTMLSelectElement>('select[name=instrument]')),cue,players:selected,state:selected.length?'assigned':f.get('empty')==='skip'?'skip':'open'}};
+      if(!entry.disabled&&(pick!==entryWas||(label!==p.label&&entryWas>=0))){
+        const old=p.label, edit=(body:string)=>setEntry(old&&old!==label?setEntry(body,old,-1):body,label,pick);
+        const done=await writeEntry(textSong,edit);
+        if(!active())return;
+        if(!done){const error=form.querySelector<HTMLElement>('[role=alert]')!;error.textContent=tr('entry.failed');error.hidden=false;return}
+        // Written through the open editor (it saves on its own): read the Inzet from the text as it is now.
+        text=done!=='same'?done:text&&{...text,body:edit(text.body)};
+        refreshSong?.();
+      }
       if(!deadline||deadline.disabled)return void save(change);
       const error=form.querySelector<HTMLElement>('[role=alert]')!;
       const warn=(text:string)=>{error.textContent=text;error.hidden=false;error.scrollIntoView({block:'nearest'})};

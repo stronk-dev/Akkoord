@@ -45,7 +45,7 @@ try{
       await a.click('#edMore');
       await chooseEditorItem(a,'Hulp');
     }else await a.click('#edHelp');
-    check(await a.until(fits('edGuide'))&&await a.ev('return document.querySelectorAll("#edGuide h3").length===6'),'structured writing help at '+w);
+    check(await a.until(fits('edGuide'))&&await a.ev('return document.querySelectorAll("#edGuide h3").length===7'),'structured writing help at '+w);
     check(await a.ev(`const d=document.getElementById('edGuide'),sample=d.querySelector('[data-writing-example]')?.textContent||'';
       return ['[Refrein]','> Zacht beginnen','| C','| G','e|--0--3--|'].every(s=>sample.includes(s))&&d.textContent.includes('Akkoorden meeschuiven met tekst')`),'the guide illustrates notation and names the actual chord movement control at '+w);
     await key(a,'Escape',27);
@@ -55,6 +55,7 @@ try{
       await a.click(w===1440 && choice==='Aanwijzing'?'#edNote':'#edAdd');
       if(w===390)await chooseEditorItem(a,choice);
       if(choice==='Sectie')await chooseEditorItem(a,'Intro');
+      if(choice==='Aanwijzing')await chooseEditorItem(a,'De hele band'); // M46: Aanwijzing asks for whom
       check(await a.until(`const t=document.getElementById('src');return document.activeElement===t && t.value.includes(${JSON.stringify(expected)})`),
         choice+' is inserted at the lyric pair or section with typing focus at '+w);
       await key(a,'z',90,2);

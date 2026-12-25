@@ -441,3 +441,70 @@ func TestPracticeReplay(t *testing.T) {
 		t.Fatal("replayed after deletion")
 	}
 }
+
+// M45 (A2 BC-8): a werklijst item carries a take moment (start, end) and a
+// section; only for a take the member may hear, and it never outlives that.
+func TestWorkItemTakeMoment(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	var song struct{ ID int64 }
+	a.do("POST", "/api/songs", map[string]string{"body": "Title: Oefen\n[Brug]\nAm F\nla\n"}, &song)
+	band := uploadRec(t, a, "repetitie", true)
+	private := uploadRec(t, a, "eigen", false)
+
+	add := func(c *client, body map[string]any) (int, store.WorkItem) {
+		var it store.WorkItem
+		code := c.do("POST", "/api/practice/work", body, &it)
+		return code, it
+	}
+	code, it := add(b, map[string]any{"song": song.ID, "section": "Brug", "take": band, "start": 97.5, "end": 117.5})
+	if code != 201 || it.Take != band || it.Start != 97.5 || it.End != 117.5 || it.Section != "Brug" {
+		t.Fatalf("add moment = %d %+v", code, it)
+	}
+	// Another moment of the same take is another item; the same one again is found.
+	code, other := add(b, map[string]any{"song": song.ID, "section": "Brug", "take": band, "start": 10, "end": 20})
+	if code != 201 || other.ID == it.ID {
+		t.Fatalf("second moment = %d %+v", code, other)
+	}
+	if code, again := add(b, map[string]any{"song": song.ID, "section": "Brug", "take": band, "start": 97.5, "end": 117.5}); code != 200 || again.ID != it.ID {
+		t.Fatalf("same moment = %d %+v", code, again)
+	}
+	// Someone else's private take is not Bas's to point at; bad spans are refused.
+	if code, _ := add(b, map[string]any{"song": song.ID, "take": private, "start": 1, "end": 5}); code != 404 {
+		t.Fatalf("private take = %d", code)
+	}
+	for _, bad := range []map[string]any{
+		{"song": song.ID, "take": band, "start": 5, "end": 5},
+		{"song": song.ID, "take": band, "start": -1, "end": 5},
+		{"song": song.ID, "take": band, "start": 0, "end": 700},
+		{"song": song.ID, "start": 1, "end": 5},
+	} {
+		if code, _ := add(b, bad); code != 400 {
+			t.Fatalf("bad %v = %d", bad, code)
+		}
+	}
+	// Through the offline queue too.
+	var synced struct{ Item store.WorkItem }
+	if code := b.do("POST", "/api/practice/work/sync", map[string]any{"action": "add", "token": "m45-moment-token-01", "source": map[string]any{"song": song.ID, "take": band, "start": 30, "end": 40}}, &synced); code != 200 && code != 201 {
+		t.Fatalf("sync = %d", code)
+	}
+	// A take that turns private again no longer shows on the item: the song stays.
+	var p practiceRes
+	b.do("GET", "/api/practice", nil, &p)
+	if n := len(open(p)); n != 3 {
+		t.Fatalf("open = %d", n)
+	}
+	if _, err := st.DB.Exec(`UPDATE recordings SET visibility='private' WHERE id=?`, band); err != nil {
+		t.Fatal(err)
+	}
+	var after practiceRes // a fresh value: omitted fields must not keep old ones
+	b.do("GET", "/api/practice", nil, &after)
+	for _, w := range open(after) {
+		if w.Take != 0 || w.Start != 0 || w.End != 0 {
+			t.Fatalf("hidden take leaks: %+v", w)
+		}
+	}
+}

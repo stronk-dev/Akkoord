@@ -81,3 +81,28 @@ test('grip placement follows the part (P59 B5): bass reads none unless the membe
   assert.equal(gripPlace(byId('vocals'), undefined, 'top'), 'off');
   assert.equal(gripPlace(undefined, undefined, 'top'), 'top', 'nothing known: the account\'s grips');
 });
+
+// M46 (A2 BC-16): a singer without a part is never read as the default guitar for line marks.
+import { cueParts } from './instrumentfor.ts';
+import { myVoices } from '../song/cues.ts';
+test('line marks without a part in this song follow the band roles, not the default guitar', () => {
+  const profile = { band: 'guitar', usual: ['zang'], account: 'guitar' };
+  const who = instrumentFor(7, [], profile), mine = sheetParts(7, [], profile).mine;
+  assert.deepEqual(mine, ['gitaar']);
+  const voices = myVoices(cueParts(who, mine, profile));
+  assert.ok(voices.has('lead') && voices.has('all'));
+  // A singing role that is no vaste rol counts too.
+  const loose = { band: 'guitar', roles: ['gitaar', 'zang'], account: 'guitar' };
+  assert.ok(myVoices(cueParts(instrumentFor(7, [], loose), sheetParts(7, [], loose).mine, loose)).has('lead'));
+  // Nothing known at all: no voice, and no guitar either.
+  const none = instrumentFor(7, [], { account: 'guitar' });
+  assert.equal(myVoices(cueParts(none, sheetParts(7, [], {}).mine, {})).size, 0);
+});
+
+test('a singer marked Backing in the Bezetting sings the 2e stem and samen (R2-13)', () => {
+  const parts: PartLite[] = [{ label: 'Zang', instrument: 'zang', state: 'assigned', own_part: false, players: [{ id: 7 }] }];
+  const who = instrumentFor(7, parts, {});
+  assert.deepEqual(who.backing, ['Zang']);
+  const v = myVoices(cueParts(who, [], {}), '', who.backing);
+  assert.ok(v.has('2') && v.has('all') && !v.has('lead'));
+});

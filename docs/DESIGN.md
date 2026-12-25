@@ -203,7 +203,11 @@ tot de ochtend wacht
 - **Whose line it is.** A member sings `lead` with a Bezetting part `Zang` or
   `Zang 1`, the n-th voice with `Zang n` or `Tweede stem`/`Backing` (n = 2),
   `samen` with any vocal part, and a name that is their own (whole or first
-  name). On their sheet, Podium and paper their lyric rows are bold on a light
+  name). A vocal part marked *Backing (zingt mee)* in the Bezetting sings the
+  2e stem and samen, whatever its label (band leader 25 Dec 2026, R2-13).
+  Without a part in the song the marks follow the member's roles in the band
+  (vaste rollen and the other roles), never the account's instrument alone, so
+  a singer is never read as the old default guitar (M46). On their sheet, Podium and paper their lyric rows are bold on a light
   marker and their own cue chips take the chord colour (`myVoices`, `sings`).
   A print for a bandmate (Voor wie) marks the bandmate's lines.
 - **The keys sound** (W80). `> Toetsen: orgel` is the band's word for the sound
@@ -221,8 +225,26 @@ tot de ochtend wacht
   `klanken`) and account deletion removes it. A member merge keeps the remaining
   member's own. When the band renames its word the old patch no longer shows
   (it follows the word, never a guess) and the player adds it again.
-- **Lanes.** A part cue is never a lane label: `> Toetsen: piano` directly above
-  an instrumental grid leaves the grid shared (TS `laneRanges`, Go `laneLabel`).
+- **One sound per word, every instrument (M68; band leader 25 Dec 2026, R2-14
+  "Per woord, elk instrument").** A short `>` cue for any instrument part is
+  its sound (`> Gitaar: clean`, `> Bas: zacht`, `> Drums: brushes`): at most
+  two words with the part's name (band leader 25 Dec 2026, "Hooguit twee
+  woorden"), so one word after it; `> Bas: alleen grondtonen` stays a note.
+  The keys keep W80's rule (up to 40 characters, `> Keys: warm pad`). It is the player of that part's (`meets`: a bassist owns
+  `> Bas:`, not `> Gitaar:`), from their Bezetting parts, else their
+  instrument. The own sound is kept once per word for all the member's songs
+  of the band (`own_sound_words`, migration 0283: member, word, patch), and a
+  song's own value (`own_sounds`) overrides it there; the existing per-song
+  sounds stayed as overrides. `GET /api/mysounds` lists the word's sounds with
+  `song: 0`; `PUT /api/songs/{id}/mysound` takes `all: true` for the word (and
+  drops that song's own value), else sets the song's. The dialog asks *Al je
+  liedjes* (the default) or *Alleen dit liedje*. Same privacy as above;
+  exported as `klanken_per_woord`. An entry phrase (`valt in`) and a cue above
+  a staff or grid stay what they were (a pencil note, a lane label).
+- **Lanes.** A vocal or keys cue is never a lane label: `> Toetsen: piano`
+  directly above an instrumental grid leaves the grid shared (TS `laneRanges`
+  via `laneCue`, Go `laneLabel`). Any other part's `>` label above notation
+  (`> Gitaar: riff A`) stays that part's lane, as before M68.
 - **Scat (rules 1 and 2; W85, band leader 24 Dec 2026; M31, 25 Dec 2026).** A
   part cue is band text, not lyrics, and the scat sheet keeps it: a vocal cue
   in the fixed role words (`lead`, `2e stem`, `samen`) and the keys sound
@@ -242,6 +264,22 @@ tot de ochtend wacht
   directive exists). **Revisions and merge**: a cue is an ordinary shared line;
   a stale save that adds a cue merges with another member's part edit, and two
   edits of the shared text go to the whole-song dialog as before.
+- **Writing them (M46).** *Aanwijzing* asks whom the note is for (the band;
+  Zang → lead, 2e stem, samen or a singer of the song's Bezetting by first name;
+  Toetsen) and writes the cue in the writer's language (`Zang`/`Toetsen`,
+  `Vocals`/`Keys`, `Gesang`/`Keyboards`, `Chant`/`Claviers`). The editor points
+  out a line that would be a cue but has no `>` (it is read as a sung line;
+  one tap adds the `>`), and a name in a cue that is no member of the band;
+  *Vervang in alle liedjes* names someone else or a role word in every cue of
+  the band's songs, one revision per song (`POST /api/songs/cuename`). The
+  writing guide shows cues.
+- **Inzet (band leader 25 Dec 2026, R2-12 "Inzet schrijft aanwijzing").** When
+  a part comes in is written once, in the text: the Bezetting's Inzet is a
+  picker over the song's sections that writes `> Bas: valt in` at the start of
+  the chosen section, and the Bezetting reads it back from the text. An entry
+  phrase (`valt in`, `inzet`, `komt erbij`, `enters`, …) keeps the line a
+  pencil note for every part, never a voice or sound. The older free-text
+  Inzet shows only as *Eerder genoteerd* until a section is chosen.
 - **When nobody maintains it.** Without cues nothing is marked and nothing is
   guessed; a cue covers only its own section, so a stale one never runs into
   the next. A patch whose word left the song simply no longer shows.
@@ -4755,7 +4793,7 @@ A free typed notepad per evening, not tied to a song: loose lines during a rehea
 - **Storage.** One table of its own, `pad_lines` (migration 0235), chosen over a `pad` conversation kind: band, the evening (day, part, event or none), author (member, account and a frozen name), `scope` (`me` or `band`), the text (1–2000 characters), a client id for idempotent resends, the time it was typed (`taken_at`, clamped to the server's now) and an edit time. Lines are deliberately not conversation messages, although the first design had them so: everything that reads messages (Overleg, unread counts, mentions, notices, push, e-mail, exports) would have to learn to hide private lines, and a missed reader would leak them.
 - **The evening.** Keyed like the night pages (`n<day>_<part>_<event>`). A loose evening, with no appointment, is `n<day>__0`; *Bij een afspraak zetten* links it like a Losse opname, and `LinkNight` moves its lines to the event. `GET /api/pad/today?day=` lists today's appointments (not cancelled) so the client picks the running one (an hour before its start until three hours after) or a loose evening.
 - **Who reads.** `me` lines only their author; `band` lines every lid and invaller of the band (`store.Full`). Aanhang, share links and the public never reach `/api/pad` (403, 401). A private line is not counted, searched or listed anywhere for anyone else: the Geweest index counts only lines the member may read.
-- **Routes.** `GET/POST /api/pad/night/{key}`, `PUT/DELETE /api/pad/lines/{id}` (author only: text and scope), `POST /api/pad/lines/{id}/agenda` (onto the agenda of the next rehearsal or studio day, 404 `{none:true}` when there is none). Forwarding to Overleg (`POST /api/convs`) and to the werklijst (a song picked first) uses the existing routes; the line stays.
+- **Routes.** `GET/POST /api/pad/night/{key}`, `PUT/DELETE /api/pad/lines/{id}` (author only: text and scope), `POST /api/pad/lines/{id}/agenda` (onto the agenda of the next rehearsal or studio day, 404 `{none:true}` when there is none). Forwarding to Overleg (`POST /api/convs`) and to the werklijst (a song picked first, then optionally one of its sections, M45) uses the existing routes; the line stays.
 - **Live.** A band line is pinged to the band (topic `pad`, the night path); a private one only to its author's other devices.
 - **Offline.** The client keeps every typed line in a per-band, per-account queue in local storage and sends it in order with its client id; a resend answers 200 with the same line. A line leaves the queue only when the server confirms it (2xx) or refuses it for good (no longer a member, the evening gone, a line it never takes: 400, 403, 404); then a notice says so and carries the line's text with *Tekst kopiëren*. No network, a server error, 401 (until the next sign-in), 409, 429 and a read-only band keep it queued; it is sent again on the online event, when the live stream reopens, after signing in, with the next line, or after a pause that doubles from 15 s to 5 minutes (`sendOutcome`, padnight.ts). Signing out first awaits a send already on its way (at most 3 s), then counts the lines still queued in all of the person's bands and asks first.
 - **Data rights.** The member's own export has all their lines; the band export only band lines. Deleting an account deletes its private lines; its band lines stay with the frozen name, like messages.
@@ -4812,6 +4850,21 @@ its sharing and the ticks of songs that stay; removing it drops the open
 songs and detaches the ticked ones (they stay under *Klaar*). `GET /api/leerlijst`
 answers 200 with `null` for a member without a list: no list is an answer
 (the phone badge, Liedjes and the planner ask it on every page), not a 404.
+
+**A take moment on the werklijst (M45; A2 BC-8, "de brug op 1:42 ging mis").**
+A werklijst item may carry the take it came from and a span on that take's own
+timeline (`work_items.take_id, take_start, take_end`, migration 0284; `take`,
+`start`, `end` on `POST /api/practice/work` and the offline queue's `add`).
+*Op mijn werklijst* on a take sends the moment only when the take played here:
+the loop when one is set, else the section the playhead is in by the take's
+Timing (at most two minutes), else 5 s before to 15 s after the playhead
+(`music/practice.ts takeMoment`); the section name goes along. Not played: the
+song alone, as before. The server takes a span of at most ten minutes, only on
+a take the member may hear (`RecordingVisible`, else 404), and a read shows the
+moment only while that still holds (a take made private again, or deleted,
+leaves the song item). Two moments of one take are two items. The row has
+*Speel dat moment* with its times: the take in the mini player from that start
+to that end, repeating (`recordings.ts playMoment`).
 
 **Leerlijst from one gig (E91).** `POST /api/leerlijsten {member, event}`
 makes the list from that one event's set only (any kind with a set, not
@@ -5058,7 +5111,7 @@ UX in docs/UX.md §4k.
   keeps the id with new bytes, so a reading view and the own pen (M30) stay
   attached. The file is served without `Last-Modified` and with
   `X-Akkoord-Rev`.
-- `song_readings` (migration 0276, M29): a member's choice to read a song as
+- `song_readings` (migration 0282, M29): a member's choice to read a song as
   one of its PDFs on Podium and in the set (`GET /api/readings`,
   `PUT /api/songs/{id}/reading {file}`, 0 back to the text). Personal like
   `song_views`: fence-free, kept by a member merge, in the personal export
