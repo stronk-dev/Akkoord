@@ -48,7 +48,8 @@ try {
   // ---------- Volgende: Sanne's own line ----------
   check(await A.until(`return /Lantaarn/.test(document.getElementById('stageNext')?.textContent||'')&&!!document.querySelector('#stageNext .sn-own')`, 8000), 'Volgende: Lantaarn with a line of her own', await card());
   check(await own() === 'Jij: Toetsen · Klank: orgel (A12) · 100 bpm', 'Volgende: her part, the band\'s first sound with her patch, the set\'s tempo', await own());
-  check(await A.ev(`const c=document.getElementById('stageNext'),o=c.querySelector('.sn-own');return o.getBoundingClientRect().top>=c.querySelector('.sn-t').getBoundingClientRect().bottom-2`), 'Volgende: her line sits under the title');
+  // One line (integ-97): a second line made the status row taller, which re-laid the stage out mid-song.
+  check(await A.ev(`const c=document.getElementById('stageNext'),o=c.querySelector('.sn-own'),t=c.querySelector('.sn-t').getBoundingClientRect(),r=o.getBoundingClientRect();return r.left>=t.right-1&&Math.abs(r.top-t.top)<8`), 'Volgende: her line follows the title on the card\'s one line');
   for (const [w, h] of [[1440, 900], [390, 844]]) for (const d of [false, true]) {
     await A.size(w, h); await dark(A, d); await sleep(350);
     check(await A.ev(`const c=document.getElementById('stageNext');const r=c.getBoundingClientRect();return !c.hidden&&r.right<=innerWidth+1&&r.left>=-1`), `Volgende ${w}${d ? ' dark' : ''}: the card fits`);
