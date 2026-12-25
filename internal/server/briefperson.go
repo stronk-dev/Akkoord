@@ -285,6 +285,8 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 	}
 	sc := store.LessonBrief{Scat: true, Ref: b.Ref} // the scat sheet, seeded per link and song
 	v.Reading = readingFor(v.Roles)
+	// Their part that night, kept before the Bezetting takes over the head.
+	lineup, lineupReading := v.Roles, v.Reading
 	if perSong { // the head names what they play in the set's songs
 		if !slices.ContainsFunc(set, func(x briefSong) bool { return len(songParts[[2]int64{x.Item.Song, x.Item.Version}].Labels) > 0 }) {
 			perSong = false
@@ -313,7 +315,6 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 		}
 		return ps
 	}
-	lineup, lineupReading := v.Roles, v.Reading
 	var first []string
 	for i, x := range set {
 		reading := v.Reading

@@ -39,8 +39,9 @@ func TestPersonalBriefReserve(t *testing.T) {
 	var ev store.Event
 	want(t, a.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "optreden", "start": "20:30", "place": "De Zaal", "setlist": sl.ID}, &ev), 201)
 	base := "/api/planner/events/" + itoa(ev.ID) + "/briefs"
-	var ruben, venue struct{ Path string }
+	var ruben, tess, venue struct{ Path string }
 	want(t, a.do("POST", base, map[string]any{"person": map[string]any{"name": "Ruben", "role": "gitaar"}}, &ruben), 201)
+	want(t, a.do("POST", base, map[string]any{"person": map[string]any{"name": "Tess", "role": "zang", "lyrics": true}}, &tess), 201)
 	want(t, a.do("POST", base, map[string]any{"setlist": true}, &venue), 201)
 	get := func(p string) string {
 		t.Helper()
@@ -77,6 +78,11 @@ func TestPersonalBriefReserve(t *testing.T) {
 	// The set's own numbering is untouched: one song in the set.
 	if strings.Contains(page, "2. Havenlicht") || strings.Contains(page, "2. Akkerlied") || !strings.Contains(page, "1. Nachtbus") {
 		t.Fatalf("the reserve is counted in the set:\n%s", page)
+	}
+
+	// Met echte tekst (W85, rule 1's one exception): that link alone shows the reserve's own words too.
+	if tp := get(tess.Path); !strings.Contains(tp[strings.Index(tp, `id="reserve"`):], "zilvermeeuw") {
+		t.Fatalf("Tess's ticked link lacks the reserve's text:\n%s", tp)
 	}
 
 	// The venue's brief: the set's titles, no reserve.
