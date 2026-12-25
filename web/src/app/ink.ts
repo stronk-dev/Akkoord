@@ -304,6 +304,7 @@ export async function restoreErased(id: number, ids: string[]): Promise<boolean>
 // ---------- geometry ----------
 /** Row height (px, unscaled) of the text on a page. */
 function rowOf(page: HTMLElement): number {
+  if (page.dataset.pdf) return page.offsetWidth / 40 || 16; // a PDF page (M30): rows scale with its width, never with a font
   const el = page.querySelector<HTMLElement>('.ak-cl,.ak-ly,.ak-lb,.ak-tb');
   return el?.offsetHeight || parseFloat(getComputedStyle(page).fontSize) * 1.2 || 16;
 }
@@ -1175,6 +1176,7 @@ function barClick(e: Event) {
     const drawn = drawnIds(id);
     const layer = barLayer(), l = ink(id).layers.get(layer);
     for (const s of [...(l?.strokes ?? [])]) if (!drawn.has(s.id) && ofSurface(s)) delStroke(id, layer, s.id);
+    redrawPages(); // the set-aside line on a PDF page goes with them
   }
   drawBar();
 }

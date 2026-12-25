@@ -83,7 +83,7 @@ try {
   await A.click('#sStage');
   check(await A.until(`return document.querySelectorAll('#stage .ak-pdf[data-page="1"] svg.ak-ink path').length===1&&document.querySelectorAll('#stage .ak-pdf[data-page="2"] svg.ak-ink path').length===1`, 10000), 'after a reload, at 390, each page shows its own stroke');
   const scale = await A.ev(`const e=document.querySelector('#stage .ak-pdf[data-page="1"]');const p=e.querySelector('svg.ak-ink path');return +p.getAttribute('stroke-width')/e.offsetWidth`);
-  check(scale > 0.0015 && scale < 0.003, 'the stroke scales with the page width (1/48 of it per row)', scale);
+  check(scale > 0.0021 && scale < 0.0024, 'the stroke scales with the page width (a row is 1/40 of it)', scale);
   if (SHOTS) { await A.shot(`${SHOTS}/pdfink-stage-390.png`); await dark(A, true); await sleep(200); await A.shot(`${SHOTS}/pdfink-stage-390-dark.png`); await dark(A, false) }
 
   // ---------- offline: the stroke waits on the device ----------
@@ -130,7 +130,10 @@ try {
 
   // ---------- the text sheet never counts PDF strokes as loose; removing the PDF removes them ----------
   await A.ev(`window.__song=${song}`);
-  check((await call(A, 'PUT', `/api/ink/${song}/private`, { base: (await A.ev(`const r=await (await fetch('/api/ink/${song}')).json();return r.find(l=>l.private)?.rev??0`)), strokes: [{ id: 'pdfx', tool: 'pen', w: 0.09, s: 'pdf:' + f.id, o: 0, k: 'p1', p: [[1, 1], [2, 2]] }] })).status === 200, 'a fresh PDF stroke');
+  const fresh = [{ id: 'pdfx', tool: 'pen', w: 0.09, s: 'pdf:' + f.id, o: 0, k: 'p1', p: [[1, 1], [2, 2]] }];
+  let put = await call(A, 'PUT', `/api/ink/${song}/private`, { base: 0, strokes: fresh });
+  if (put.status === 409) put = await call(A, 'PUT', `/api/ink/${song}/private`, { base: put.j?.current?.rev ?? 0, strokes: fresh });
+  check(put.status === 200, 'a fresh PDF stroke', put);
   check((await call(A, 'PUT', `/api/songs/${song}/reading`, { file: 0 })).status === 204, 'Anna reads the band\'s text again');
   await A.go('/liedjes/' + song);
   await A.click('#sStage');

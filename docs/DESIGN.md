@@ -281,7 +281,7 @@ readers.
   take the same pen, only on the private layer (the pen bar shows *Alleen ik*
   alone there; *Aanwijzen* draws). A stroke is anchored to section
   `pdf:<file id>`, occurrence = page index, line key `p<page count>`, with
-  points in rows of 1/40 of the page width (font size 1/48), so it scales
+  points in rows of 1/40 of the page width (`ink.ts rowOf`), so it scales
   with any screen and never shows on the band's text (whose *Losse krabbels*
   never count it). *Vervangen* with the same page count keeps the strokes;
   another count leaves them unplaced and one line on the page says how many

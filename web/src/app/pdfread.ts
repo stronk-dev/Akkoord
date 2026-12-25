@@ -144,7 +144,6 @@ export function paintPages(st: HTMLElement, doc: PdfDoc, at: number) {
     const key = `${w}x${h}@${dpr}`;
     el.style.width = w + 'px'; el.style.height = h + 'px';
     c.style.width = w + 'px'; c.style.height = h + 'px';
-    el.style.fontSize = (w / 48).toFixed(3) + 'px'; // the pen's row: 1/48 of the page width
     if (!want.has(i)) { if (drawn.has(c)) { c.width = c.height = 0; drawn.delete(c) } return }
     if (drawn.get(c) === key) return;
     drawn.set(c, key);
