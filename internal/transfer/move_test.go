@@ -444,10 +444,13 @@ func TestMoveBand(t *testing.T) {
 			t.Fatalf("%s after the move: %d %v", name, code, body)
 		}
 	}
+	// A members' own link (the calendar feed) explains where the band went
+	// (the band leader's decision of 25 Dec 2026, "links uitleggen"): one
+	// note naming the new server, no band events.
 	code, cal, hdr := p.old.call(t, "GET", "/cal/"+p.feed+".ics", "", nil)
 	if code != 200 || !strings.HasPrefix(hdr.Get("Content-Type"), "text/calendar") || strings.Count(fmt.Sprint(cal["_raw"]), "BEGIN:VEVENT") != 1 ||
-		strings.Contains(fmt.Sprint(cal["_raw"]), "De Kelder") || strings.Contains(fmt.Sprint(cal["_raw"]), "nieuw.example") {
-		t.Fatalf("the member calendar: one note, no band events, no target: %d %v", code, cal)
+		strings.Contains(fmt.Sprint(cal["_raw"]), "De Kelder") || !strings.Contains(fmt.Sprint(cal["_raw"]), "nieuw.example") {
+		t.Fatalf("the member calendar: one note naming the new server, no band events: %d %v", code, cal)
 	}
 	// Tokens grant nothing on the target either.
 	for _, path := range []string{"/api/s/" + p.share, "/api/invites/" + p.invite, "/lesbrief/" + p.lesson, "/cal/" + p.feed + ".ics"} {

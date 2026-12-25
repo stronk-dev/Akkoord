@@ -207,14 +207,24 @@ type MovedFollow struct {
 	Queued        int64
 }
 
-// MovedFollowKeep: a last mail that cannot go (no mail relay, refused for
-// now) is given up after this; the address goes either way.
-const MovedFollowKeep = 30 * 24 * time.Hour
+// The last mail waits until the band page is public on the new server
+// (the new server says so, band_moves.peer_public_at), at most
+// MovedFollowHold after the release (the band leader's decision of 25 Dec
+// 2026, "Mail wacht"). A last mail that cannot go then (no mail relay,
+// refused for now) is given up MovedFollowKeep after the release; the
+// address goes either way.
+const (
+	MovedFollowHold = 30 * 24 * time.Hour
+	MovedFollowKeep = MovedFollowHold + 7*24*time.Hour
+)
 
-// MovedFollows: the last mails still to send (expired ones deleted first).
+// MovedFollows: the last mails due now (expired ones deleted first): the
+// new page is public, or the wait is over.
 func (s *Store) MovedFollows(ctx context.Context) ([]MovedFollow, error) {
 	s.SweepMovedFollows(ctx)
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, move, band, address, lang, lookup, link, queued_at FROM mail_follow_moved ORDER BY id`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT f.id, f.move, f.band, f.address, f.lang, f.lookup, f.link, f.queued_at FROM mail_follow_moved f
+		LEFT JOIN band_moves m ON m.move = f.move AND m.role = 'source'
+		WHERE m.peer_public_at IS NOT NULL OR m.move IS NULL OR f.link = '' OR f.queued_at <= ? ORDER BY f.id`, s.clock()-int64(MovedFollowHold/time.Second))
 	if err != nil {
 		return nil, err
 	}
@@ -228,6 +238,13 @@ func (s *Store) MovedFollows(ctx context.Context) ([]MovedFollow, error) {
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// MovedFollowsWaiting: how many last mails of move wait for the new page.
+func (s *Store) MovedFollowsWaiting(ctx context.Context, move string) int {
+	var n int
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_follow_moved WHERE move = ?`, move).Scan(&n)
+	return n
 }
 
 // MovedFollowOf is one queued last mail.
@@ -245,5 +262,5 @@ func (s *Store) DropMovedFollow(ctx context.Context, id int64) {
 
 // SweepMovedFollows deletes the addresses whose last mail could not go in time.
 func (s *Store) SweepMovedFollows(ctx context.Context) {
-	s.DB.ExecContext(ctx, `DELETE FROM mail_follow_moved WHERE queued_at < ?`, now()-int64(MovedFollowKeep/time.Second))
+	s.DB.ExecContext(ctx, `DELETE FROM mail_follow_moved WHERE queued_at < ?`, s.clock()-int64(MovedFollowKeep/time.Second))
 }

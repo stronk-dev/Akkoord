@@ -25,7 +25,13 @@ type AppMoves struct {
 	Origin           string // this server's public origin
 	RecDir, MediaDir string
 	Now              func() time.Time
+	// Elsewhere reads originals kept on a machine, in S3 or at Frameworks
+	// (the server's, set through UseOriginals).
+	Elsewhere server.OriginalSource
 }
+
+// UseOriginals: the export reads originals kept elsewhere through src.
+func (a *AppMoves) UseOriginals(src server.OriginalSource) { a.Elsewhere = src }
 
 // NewAppMoves is the runner the server gets (cmd/akkoord: server.WithMoves).
 func NewAppMoves(dataPath, recDir, mediaDir string) func(*sql.DB, string) server.MoveRunner {
@@ -46,7 +52,7 @@ func (a *AppMoves) mover(ctx context.Context) (*mover, error) {
 		now = time.Now
 	}
 	m := &mover{ctx: ctx, conn: a.DB, st: &store.Store{DB: a.DB, Now: now}, keys: &fed.Keys{DB: a.DB, Now: now}, now: now,
-		recDir: a.RecDir, mediaDir: a.MediaDir}
+		recDir: a.RecDir, mediaDir: a.MediaDir, elsewhere: a.Elsewhere}
 	if a.Origin != "" {
 		o, err := originOf(a.Origin)
 		if err != nil {
@@ -81,7 +87,7 @@ func (a *AppMoves) Preview(ctx context.Context, ws int64) (server.MovePreview, e
 		return server.MovePreview{}, err
 	}
 	defer tx.Rollback()
-	e := &exporter{ctx: ctx, tx: tx, ws: ws, recDir: a.RecDir, mediaDir: a.MediaDir}
+	e := &exporter{ctx: ctx, tx: tx, ws: ws, recDir: a.RecDir, mediaDir: a.MediaDir, elsewhere: a.Elsewhere}
 	if err := e.collect(); err != nil {
 		return server.MovePreview{}, err
 	}

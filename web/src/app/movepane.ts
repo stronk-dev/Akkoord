@@ -16,7 +16,7 @@ interface Req {
 }
 interface MoveView { move: string; role: 'source' | 'target'; state: string; peer: string; peer_origin: string; code?: string; code_kind?: string }
 interface Preview { go: Record<string, number>; stay: Record<string, number>; blocked: Record<string, number> }
-interface State { available: boolean; origin: string; lids: number; me: number; request: Req | null; move?: MoveView; intents?: number; preview?: Preview; own?: number }
+interface State { available: boolean; origin: string; lids: number; me: number; request: Req | null; move?: MoveView; intents?: number; preview?: Preview; own?: number; page_wait?: boolean }
 interface Intent { id: number; kind: string; title: string; day?: string; for?: string; audience?: string; until?: number }
 
 const when = (s: number) => new Date(s * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -102,7 +102,10 @@ export async function movePane(box: HTMLElement | null) {
         <p class="small">${esc(uiText('mvp.after'))}${s.lids > 1 ? ' ' + esc(uiText('mvp.secondLid')) : ''}</p>
         <div class="row"><button class="pri" id="mvGo" type="submit">${icon('move')} ${esc(uiText('mvp.ask'))}</button></div></form>`;
   }
-  box.innerHTML = `<section id="verhuizen"><h3 id="mvH">${esc(uiText('mvp.title'))}</h3>${body}</section>`;
+  // Moved here: the old server's followers get their last mail once the band page is public here.
+  const wait = s.page_wait && mv ? `<p class="mvWait" id="mvPageWait">${esc(uiText('mvp.pageWait', { band: bandName(), host: mv.peer }))}
+    <a class="btn sm" href="/band/bandpagina">${icon('globe')} ${esc(uiText('mvp.pageWaitGo'))}</a></p>` : '';
+  box.innerHTML = `<section id="verhuizen"><h3 id="mvH">${esc(uiText('mvp.title'))}</h3>${wait}${body}</section>`;
   if (document.getElementById('mvIntents')) void drawIntents(box);
   const done = (msg: string) => { toast(msg, 6000, 'nod'); void movePane(box) };
   const fail = (j: any) => toast(j?.error === 'resting' ? uiText('mvp.err_resting') : j?.error?.includes?.('this server') ? uiText('mvp.err_self') : uiText('firstsub.failed'), 5000, 'shake');
@@ -212,6 +215,7 @@ export const moveCSS = `
 #verhuizen .mvPreview{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 #verhuizen .mvPreview ul,#verhuizen .mvBlocked ul{margin:4px 0 0;padding-left:18px}
 #verhuizen .mvBlocked{border-left:3px solid var(--warn,#c80);padding:4px 10px}
+#verhuizen .mvWait{border-left:3px solid var(--acc,#954627);padding:4px 10px;display:grid;gap:8px;justify-items:start}
 #verhuizen .mvCode{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:8px 0}
 #verhuizen .mvCode b{font-size:1.15em;letter-spacing:.04em}
 #verhuizen .mvCard{padding:12px;border:1px solid var(--line);border-radius:12px;display:grid;gap:8px}

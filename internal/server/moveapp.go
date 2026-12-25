@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -106,6 +107,10 @@ func (s *server) initMoves() {
 		origin = s.rp.Origin
 	}
 	s.moveRun = s.moveMk(s.st.DB, origin)
+	// Originals kept elsewhere travel too, read the way the backup reads them.
+	if o, ok := s.moveRun.(interface{ UseOriginals(OriginalSource) }); ok {
+		o.UseOriginals(s)
+	}
 }
 
 func (s *server) origin() string {
@@ -192,6 +197,12 @@ func (s *server) getBandMove(w http.ResponseWriter, r *http.Request) {
 		out["move"] = s.moveView(mv, lid)
 		if mv.Role == "target" && mv.State == store.MoveHome {
 			out["intents"] = s.st.ShareIntentCount(ctx, m.Workspace.ID)
+			// The old server's followers get their last mail once the band
+			// page is public here (at most 30 days): the lids are told,
+			// until the page is on.
+			if slices.Contains(s.st.MovesToTell(ctx, m.Workspace.ID), mv.Move) && !s.pageToTell(ctx, mv) {
+				out["page_wait"] = true
+			}
 		}
 	}
 	// What travels and what stays: only while the lids decide (a read snapshot).
