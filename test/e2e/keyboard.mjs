@@ -137,6 +137,9 @@ try {
   check(redrawn, 'Setlijst: the list shows the new name without a reload');
   const kept = await M.ev(`const e=document.activeElement;return e&&e!==document.body?(e.closest('#lList')?'list:'+e.dataset.id:(e.id||e.tagName)):'body'`);
   check(kept === 'list:' + other, 'Setlijst: keyboard focus stays on that set after the list redraws', kept);
+  // M59: the set's name field shows the focus ring like every other field.
+  const ring = await M.ev(`const e=document.getElementById('lName');if(!e)return null;e.focus();const c=getComputedStyle(e);return {focused:document.activeElement===e,style:c.outlineStyle,width:parseFloat(c.outlineWidth)}`);
+  check(ring && ring.focused && ring.style !== 'none' && ring.width >= 2, 'Setlijst: the focused set name shows the focus ring', ring);
 
   // An invaller on Bandpagina: the switches only a lid may use are locked,
   // and Tab still reaches each one with its tip saying why. Space changes

@@ -7,7 +7,7 @@ import { parseSong, arranged } from './parse.ts';
 import { headRows } from './layout.ts';
 import { stageFit } from './stage.ts';
 import { units, cut, chordsIn, breaks, screens, screenAt, fitScreen, head, floorOf, encode, decode, screenOfSize, type Env, type Screen } from './chunks.ts';
-import { planHead } from './strip.ts';
+import { planHead, SCREEN_DIA_MIN } from './strip.ts';
 import { sheetReading, samenReading } from './reading.ts';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/chunks');
@@ -129,10 +129,17 @@ test('head: metadata left, diagrams right on wide screens; wraps, shrinks or mov
   const golden = join(dir, 'heads.golden.txt'), got = lines.join('\n') + '\n';
   if (process.env.UPDATE || !existsSync(golden)) writeFileSync(golden, got);
   assert.equal(got, readFileSync(golden, 'utf8'));
-  // Wide: one row beside the title when it fits, never under 70% or 30 px.
+  // Wide: one row beside the title when it fits, never under 70% or SCREEN_DIA_MIN.
   assert.equal(planHead(3, 1144, 65).inline, true);
   assert.ok(planHead(16, 1144, 65).w >= 65 * 0.7 - 1e-9);
   assert.equal(planHead(16, 354, 35).inline, false);
+  // A phone never shrinks a diagram below what reads at arm's length on a stand (M59):
+  // more rows instead, and the floor follows the member's own diagram size.
+  assert.equal(planHead(10, 354, 35).w, SCREEN_DIA_MIN);
+  assert.equal(planHead(16, 354, 25).w, SCREEN_DIA_MIN);
+  assert.ok(planHead(16, 354, 25).rows > 2);
+  assert.equal(planHead(16, 354, 25, false, SCREEN_DIA_MIN * 0.5).w, SCREEN_DIA_MIN * 0.5);
+  assert.ok(SCREEN_DIA_MIN >= 56);
 });
 
 test('chunks: a song without lines is one empty screen', () => {

@@ -652,12 +652,13 @@ try {
       const mixed=c.map((v,i)=>m==='multiply'?v*b[i]:m==='screen'?v+b[i]-v*b[i]:v);return ratio(lum(mixed.map((v,i)=>255*(b[i]+a*(v-b[i])))),lum(p))};
     return {paper, pens:pens.length, hls:hl.length, stored:paths.map(x=>x.getAttribute('stroke')), drawn:[...new Set(pens.map(x=>getComputedStyle(x).stroke))],
       pen:+Math.min(...pens.map(x=>ratio(lum(rgb(getComputedStyle(x).stroke)),lum(paperOf(x))))).toFixed(2),
-      hl:hl.length?+Math.min(...hl.map(shown)).toFixed(2):0, blend:hl.map(x=>getComputedStyle(x).mixBlendMode)}`;
+      hl:hl.length?+Math.min(...hl.map(shown)).toFixed(2):0, blend:hl.map(x=>getComputedStyle(x).mixBlendMode),
+      dash:Object.fromEntries(pens.map(x=>[x.getAttribute('stroke'),getComputedStyle(x).strokeDasharray]))}`;
   const liveInk = `const c=[...document.querySelectorAll('#stage canvas.ak-ink-live')].find(x=>!x.hidden&&x.getClientRects().length);if(!c)return null;
     const page=c.closest('.ak-page'),rgb=v=>(v.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);
     const lum=c=>c.reduce((sum,v,i)=>{const x=v/255;return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},0);
     const s=c.getContext('2d').strokeStyle, h=[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)), bg=lum(rgb(getComputedStyle(page).backgroundColor));
-    return {style:s, blend:c.style.mixBlendMode, ratio:+((Math.max(lum(h),bg)+.05)/(Math.min(lum(h),bg)+.05)).toFixed(2)}`;
+    return {style:s, dash:c.getContext('2d').getLineDash().length, blend:c.style.mixBlendMode, ratio:+((Math.max(lum(h),bg)+.05)/(Math.min(lum(h),bg)+.05)).toFixed(2)}`;
   for (const [vw, vh] of [[1440, 900], [390, 844]]) {
     await freshTab();
     await p.size(vw, vh); await sleep(300);
@@ -690,6 +691,9 @@ try {
         for (let k = 1; k <= 5; k++) await pen('mouseMoved', x + k * 5, y + (k % 2 ? 2 : -2));
         const live = await p.ev(liveInk);
         check(live && live.ratio >= 4.5, `E31 Podium ${vw} ${light}: the ${c} pen reads at 4.5:1 while drawing`, live);
+        // M59: in a one-hue light the pen draws its own pattern while drawing too (the default red pen stays solid).
+        const patterned = light !== 'dark' && c !== '#c0392b';
+        check(live && (live.dash > 0) === patterned, `M59 Podium ${vw} ${light}: the ${c} pen is ${patterned ? 'patterned' : 'solid'} while drawing`, live);
         await pen('mouseReleased', x + 25, y); await sleep(250);
       }
       await p.ev(`document.querySelector('#inkBar [data-tool=hl]').click()`);
@@ -702,6 +706,14 @@ try {
       check(m && m.pen >= 4.5 && m.hl >= 1.8 && m.blend.every(x => x !== 'multiply'),
         `E31 Podium ${vw} ${light}: pen ink reads at 4.5:1 or more and the highlighter shows`, m);
       check(m && colours.every(c => m.stored.includes(c)) && m.stored.includes('#f5c400'), `E31 Podium ${vw} ${light}: the marks keep the colours as picked`, m && m.stored);
+      // M59: amber and red leave one hue, so each pen keeps its own line: four different patterns,
+      // the default pen solid. The dark stage keeps the colours apart and every line solid.
+      const dashes = m ? colours.map(c => m.dash[c]) : [];
+      check(light === 'dark' ? dashes.every(d => d === 'none') : new Set(dashes).size === 4 && dashes[1] === 'none' && dashes.every(Boolean),
+        `M59 Podium ${vw} ${light}: ${light === 'dark' ? 'every pen draws a solid line' : 'the four pens draw four different lines'}`, dashes);
+      const swl = await p.ev(`return [...document.querySelectorAll('#inkBar .sw')].map(b=>{const l=b.querySelector('.swl');return l&&l.getClientRects().length?(l.querySelector('path').getAttribute('stroke-dasharray')||'solid'):''})`);
+      check(light === 'dark' ? swl.every(x => !x) : new Set(swl).size === 4 && swl.every(Boolean),
+        `M59 Podium ${vw} ${light}: ${light === 'dark' ? 'the swatches are plain colours' : 'each swatch shows its pen\'s line'}`, swl);
       await p.ev(`document.querySelector('#inkBar [data-color="#c0392b"]').click()`);
       // The pen bar shows the colours as they come out on this stage, each with a ring against the bar.
       const sw = await p.ev(`return [...document.querySelectorAll('#inkBar .sw')].map(b=>({bg:getComputedStyle(b).backgroundColor, ring:getComputedStyle(b).boxShadow!=='none'}))`);

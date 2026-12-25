@@ -297,7 +297,7 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .lplay [aria-expanded=true] .ic{transform:rotate(180deg)}
 #lOptions [data-a=del]{margin-left:auto;color:var(--accent-text)}
 #lOptions{padding-block:6px;border-block:1px solid var(--line)}
-.lname{font-family:inherit;font-size:24px;font-weight:800;line-height:1.2;border:0;border-bottom:1px solid transparent;background:none;padding:2px 0;width:100%}.lname:hover,.lname:focus{border-bottom-color:var(--line);outline:none}
+.lname{font-family:inherit;font-size:24px;font-weight:800;line-height:1.2;border:0;border-bottom:1px solid transparent;background:none;padding:2px 0;width:100%}.lname:hover,.lname:focus{border-bottom-color:var(--line)}
 .litems{list-style:none;padding:0;margin:6px 0 14px;display:grid;gap:4px;max-width:1200px;grid-template-columns:auto 1.6em minmax(0,1fr) auto auto;column-gap:8px}.litems>li{grid-column:1/-1}
 /* The running order reads first: number, title, key, tempo, duration, faces. A row's controls open under it. */
 .litems>li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 8px}
@@ -834,7 +834,8 @@ dialog.dlg::backdrop{background:var(--ov-shade)}
 .gm .inh:hover{border-color:var(--acc);color:var(--accent-text)}
 .gm .na{color:var(--line)}
 .gm .x{position:absolute;top:-6px;right:-6px;width:20px;height:20px;padding:3px;border-radius:50%;display:grid;place-items:center;background:var(--action);color:#fff;border:0}
-textarea#src:focus-visible{outline:none}
+/* The editor fills its frame, so its focus ring sits inside the edge (M59). */
+textarea#src:focus-visible{outline:3px solid var(--sup);outline-offset:-3px}
 .prev{display:flex;flex-direction:column;min-height:0;background:var(--desk)}
 #pPart:not([hidden]),#pPartChoices{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 #pPart{flex-basis:100%}#pPart b{color:var(--ink);margin-right:.5em}
@@ -1651,7 +1652,12 @@ body:has(#stage:not([hidden])) #recMini{display:none}
     --ak-ink-0:#ff6a6a;--ak-ink-1:#ff3030;--ak-ink-2:#ff9a9a;--ak-ink-3:#e04a4a;--ak-ink-hl:#ff3030;--ak-ink-hlo:.45;--ak-ink-blend:screen
   }
   #stage:is([data-light=dark],[data-light=amber],[data-light=red]) .ak-cut.now::after{color:var(--st-root)}
+  /* Amber and red light leave one hue (M59): each pen also draws its own line there (ink.ts sets
+     --ak-dash per stroke from inkpen.ts), and its swatch shows that line. */
+  #stage:is([data-light=amber],[data-light=red]) svg.ak-ink path{stroke-dasharray:var(--ak-dash,none)}
 }
+:is(#inkBar,#penPal) .sw .swl{display:none}
+body:is([data-stagelight=amber],[data-stagelight=red]) :is(#inkBar,#penPal) .sw .swl{display:block;width:100%;height:100%;fill:none;stroke:#000;stroke-width:3;stroke-linecap:round}
 #stageNav[data-light=dark]{--type:white;--paper:black;--pad:#181818;--border:#4d4d4d;--chosen:white;--contrast:black}
 body[data-stagelight=dark] :is(#stagePulse,#stageClock,#stageNext,#stageLock button){background:#181818;color:white;border-color:#444}
 body[data-stagelight=dark] #stageNext :is(.sn-key,.sn-k){color:inherit}
@@ -2840,8 +2846,8 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Kies hier om het op een leerlijst te zetten" data-i18n-tip="sheetUI.assign"></button>
         </div>
       </div>
-      <dialog id="conflict" hidden>
-        <div class="confHead"><h2 data-i18n="sheetUI.conflict">Conflict</h2></div>
+      <dialog id="conflict" hidden aria-labelledby="conflictH">
+        <div class="confHead"><h2 id="conflictH" data-i18n="sheetUI.conflict">Conflict</h2></div>
         <div class="ovBody"><p id="conflictT"></p>
         <p class="small" data-i18n="sheetUI.compare">− Mijn tekst · + Hun tekst</p>
         <div id="confDiff"></div>

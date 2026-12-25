@@ -166,6 +166,14 @@ try {
       return {n:paths.length, paper, kept, blend, alpha, hl:hlc,
         pen:+Math.min(...pens.map(x=>ratio(lum(rgb(getComputedStyle(x).stroke)),lum(paper)))).toFixed(2),
         strokes:paths.map(x=>getComputedStyle(x).stroke)}`);
+  // M59: amber and red leave one hue, so the four pens draw four different lines there (the
+  // default red pen solid); the dark stage keeps every line solid and the colours apart.
+  async function penLines(label, light) {
+    const dash = await p.ev(`return ${JSON.stringify(inkPens)}.map((c,i)=>{const x=document.querySelector('#stage .ak-page:not([hidden]) svg.ak-ink path[data-id="e31p'+i+'"]');return x?getComputedStyle(x).strokeDasharray:''})`);
+    const mono = light==='amber' || light==='red';
+    check(dash.every(Boolean) && (mono ? new Set(dash).size===4 && dash[1]==='none' : dash.every(d=>d==='none')),
+      'M59: '+(mono ? 'each pen draws its own line' : 'every pen line is solid')+' on Podium, '+label, dash);
+  }
   async function stageContrast(w,light,automatic=false) {
     const label=(automatic?'automatic ':'chosen ')+light+' at '+w;
     const data=await p.ev(`const sheet=document.querySelector('#stage .ak-page:not([hidden])');
@@ -190,6 +198,7 @@ try {
     const ink = await inkOn('#stage .ak-page:not([hidden])');
     check(ink && ink.n===5 && ink.pen>=4.5 && ink.hl>=1.8 && ink.blend!=='multiply',
       'pen ink reads at 4.5:1 or more and the highlighter shows on Podium, '+label, ink);
+    await penLines(label, light);
     await shot('bass-'+w+'-'+(automatic?'auto':light));
   }
   // A typed staff is drawn: string lines, frets, bars across the staff and
@@ -260,6 +269,25 @@ try {
       await p.until("return document.getElementById('stage').hidden");
     }
   }
+  // M59: a phone held sideways on the stand, in the normal light and in red: the grip diagrams
+  // stay at least 56 px and the pens keep their own lines in red.
+  await media('light');
+  await resize(844,390);
+  for (const light of ['normal','red']) {
+    await p.ev(`const k='akkoord.settings.device';localStorage.setItem(k,JSON.stringify({...JSON.parse(localStorage.getItem(k)||'{}'),stageLight:'${light}'}))`);
+    await open(bass);
+    await p.click('#sStage');
+    const up = await p.until(`return !!document.querySelector('#stage:not([hidden]) .ak-page:not([hidden]) .ak-dg')&&document.getElementById('stage').dataset.light==='${light}'`);
+    check(up, 'M59: Podium opens sideways at 844x390 in the '+light+' light');
+    await sleep(250);
+    const dw = await p.ev(`return [...document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-dg')].map(d=>Math.round(d.getBoundingClientRect().width))`);
+    check(dw.length===2 && dw.every(x=>x>=56), 'M59: grip diagrams at least 56 px on a sideways phone, '+light, dw);
+    if (light==='red') await penLines('sideways 844x390', light);
+    await shot('bass-844x390-'+light);
+    await p.click('#stageX');
+    await p.until("return document.getElementById('stage').hidden");
+  }
+  await p.ev(`const k='akkoord.settings.device';const s=JSON.parse(localStorage.getItem(k)||'{}');delete s.stageLight;localStorage.setItem(k,JSON.stringify(s))`);
   // E31. Printed with ink (Tekenen -> Lagen -> Meeprinten) while the screen is dark:
   // the paper keeps the ink as stored, the highlighter multiplied into the paper.
   {
@@ -768,6 +796,8 @@ try {
   // P54. The head of a screen: title and facts in the left third and the grip diagrams in the right
   // two thirds on a wide screen; with many chords smaller or in two rows; on a phone under the title.
   // The head never pushes a line off the screen, on the sheet (Scherm) or on Podium.
+  // M59: a diagram is never smaller than 56 px, the size that reads from a stand at arm's length
+  // (a phone with many chords gets more rows), also on a sideways phone.
   {
     const chordsSong = (title, list) => 'Title: '+title+'\nArtist: Voorbeeld\nKey: C\nCapo: 2\nTempo: 100\n\n[Couplet]\n'+
       Array.from({length:Math.ceil(list.length/2)},(_,i)=>(list[2*i]+'          '+(list[2*i+1]||list[0]))+'\nWe zingen regel '+(i+1)+' van dit lied\n').join('')+'\n[Refrein]\n'+list[0]+'       '+list[1]+'\nEn dan nog een keer\n';
@@ -783,23 +813,25 @@ try {
         inside:lines.every(x=>x.bottom<=r.bottom+1&&x.right<=r.right+1&&!heads.some(y=>hit(x,y))),dw:Math.round(d[0]?.width||0)}`);
     for (const [name,list] of sets) {
       const c={title:name+' akkoorden'}; c.id=await post('/api/songs',{body:chordsSong(c.title,list)});
-      for (const [w,h] of [[390,844],[1180,820],[1440,900]]) {
+      for (const [w,h] of [[390,844],[844,390],[1180,820],[1440,900]]) {
         await resize(w,h); await open(c);
         await p.click('#sStage');
         await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page .ak-grips .ak-dg')");
         await sleep(250);
         const m=await heads('#stage');
         check(m && m.n===list.length && m.inside, `${name} chords on Podium at ${w}: every diagram drawn, no line under the head or off the screen`, m);
-        if (w>=1180) check(m?.beside && m.rows<=2, `${name} chords at ${w}: the diagrams sit beside the title (at most two rows)`, m);
-        else check(m?.under && m.rows<=2, `${name} chords at ${w}: the diagrams sit under the title (at most two rows)`, m);
+        check(m && m.dw>=56, `M59 ${name} chords on Podium at ${w}x${h}: every diagram at least 56 px wide`, m);
+        if (m?.w>=640) check(m?.beside && m.rows<=2, `${name} chords at ${w}: the diagrams sit beside the title (at most two rows)`, m);
+        else check(m?.under && (m.rows<=2 || m.dw<=57), `${name} chords at ${w}: the diagrams sit under the title (two rows, more only at the smallest size)`, m);
         await shot(`head-${name.toLowerCase()}-${w}`);
         await p.click('#stageX'); await p.until("return document.getElementById('stage').hidden");
         // The same head rule on the normal sheet (Scherm).
         await p.until("return !!document.querySelector('#pages .ak-page .ak-grips .ak-dg')");
         const sh=await heads('#pages');
         check(sh && sh.n===list.length && sh.inside, `${name} chords on the sheet at ${w}: every diagram drawn, no line under the head or off the page`, sh);
+        check(sh && sh.dw>=56, `M59 ${name} chords on the sheet at ${w}x${h}: every diagram at least 56 px wide`, sh);
         if (sh?.w>=640) check(sh.beside && sh.rows<=2, `${name} chords on the sheet at ${w}: beside the title (at most two rows)`, sh);
-        else check(sh?.under && sh.rows<=2, `${name} chords on the sheet at ${w}: under the title (at most two rows)`, sh);
+        else check(sh?.under && (sh.rows<=2 || sh.dw<=57), `${name} chords on the sheet at ${w}: under the title (two rows, more only at the smallest size)`, sh);
       }
     }
   }
