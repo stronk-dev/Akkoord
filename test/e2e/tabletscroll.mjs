@@ -45,6 +45,8 @@ const call = (q, method, path, body) => q.ev(`const r=await fetch(${JSON.stringi
 // Watch what a finger does: clicks, context menus, drag starts (window capture runs before any app listener).
 const WATCH = `if(!window.__ts){window.__ts={};const n=(k,e)=>{__ts[k]=(__ts[k]||0)+1;const t=e.target?.closest?.('[id],[class]');__ts[k+'At']=t?(t.id?'#'+t.id:t.localName+'.'+[...t.classList].join('.')):String(e.target?.nodeName)};
   for(const k of ['click','contextmenu','dragstart'])addEventListener(k,e=>n(k,e),true)}
+  if(!window.__tsPD){window.__tsPD=[];const pd=Event.prototype.preventDefault;Event.prototype.preventDefault=function(){if(/^(touch|pointer|gesture)/.test(this.type)&&this.cancelable){const t=this.currentTarget;__tsPD.push(this.type+' on '+(t===window?'window':t===document?'document':t?.id?'#'+t.id:(t?.localName||'?')+'.'+[...(t?.classList||[])].join('.'))+' :: '+(new Error().stack||'').split('\\n').slice(2,4).map(l=>l.trim()).join(' | '))}return pd.call(this)}}
+  __tsPD.length=0;
   for(const k of Object.keys(__ts))delete __ts[k];return true`;
 // What is open on screen that a drag must not open: a menu, a dialog, a popover, the inspector.
 const OPEN = `return [...document.querySelectorAll('[role=menu],dialog[open],.ctxm,.pop,#insp.open,.sheet.open')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').map(e=>e.id||e.className||e.localName).join(',')`;
@@ -148,9 +150,14 @@ async function sweep(p, name) {
     const before = await p.ev(pos(f.n));
     const dy = Math.min(260, Math.max(90, f.y - 90));
     await drag(p, f.x, f.y, dy);
+    const prevented = await p.ev(`return window.__tsPD.slice(0,4)`);
+    const room = await p.ev(`const e=document.querySelector('[data-tsc="${f.n}"]');return e===document.scrollingElement?e.scrollHeight-innerHeight:e.scrollHeight-e.clientHeight`);
     const after = await p.ev(pos(f.n)), seen = await p.ev(`return {...window.__ts}`), href1 = await p.ev(`return location.href`), open1 = await p.ev(OPEN);
     const what = { from: f.row, at: [f.x, f.y], dy, before, after, seen, open: open1 };
-    check(after !== null && after > before + 20, `${name}: a finger drag on ${f.name} (from “${f.row}”) scrolls it`, what);
+    // The list follows the finger about 1:1 (a few pixels and a stop is the sign of a handler that takes the gesture), unless it reached its end.
+    const want = Math.min(dy * 0.6, room - before - 2);
+    check(after !== null && after - before >= want, `${name}: a finger drag of ${dy} px on ${f.name} (from “${f.row}”) scrolls it about as far (${after - before} px)`, { ...what, room, want });
+    check(prevented.length === 0, `${name}: no touch or pointer handler cancels the drag on ${f.name}`, prevented);
     check(!seen.click && !seen.contextmenu && !seen.dragstart && href1 === href && open1 === open0, `${name}: the drag on ${f.name} selects, opens or picks up nothing`, what);
     // After the drag the row at the start point is another row; the row the finger left must not keep a tint either.
     const tinted = await p.ev(`return [...document.querySelectorAll('main .view.active *')].filter(e=>e.matches(':hover')||e.matches(':active')).filter(e=>{const cs=getComputedStyle(e);return /inset/.test(cs.boxShadow)&&!/rgba\\(0, 0, 0, 0\\)|none/.test(cs.boxShadow)}).map(e=>(e.id?'#'+e.id:e.localName+'.'+[...e.classList].join('.'))+' '+(e.textContent||'').trim().slice(0,24)).slice(0,3)`);
