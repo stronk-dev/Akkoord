@@ -17,7 +17,8 @@ assert.equal(doc.software, 'akkoord');
 assert.equal(doc.federation, 'off');
 assert.equal(doc.register, false);
 assert.deepEqual(doc.protocols, ['akkoord-fed/0']);
-assert.deepEqual(Object.keys(doc).sort(), ['federation','keys','min_peer_protocol','operator','protocol_version','protocols','register','software','version']);
+assert.deepEqual(Object.keys(doc).sort(), ['federation','keys','min_peer_protocol','operator','protocol_version','protocols','register','schema','software','version']);
+assert.ok(Number.isInteger(doc.schema) && doc.schema > 0, 'the schema a band bundle carries (M51)');
 assert.deepEqual(doc.operator, { name: '', contact: '' });
 console.log('ok   public metadata only, federation and register off');
 

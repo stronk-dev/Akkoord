@@ -422,17 +422,31 @@ func shortDate(lang string, d time.Time) string {
 	return days[lang][d.Weekday()] + " " + day + " " + months[lang][d.Month()-1]
 }
 
-// kijkICS: "Zet in mijn agenda" on a kijklink's poster: one entry with the
-// public name and the start, the link as its URL; no venue or notes.
+// kijkICS: "Zet in mijn agenda" on the poster of a kijklink or a public
+// stream's watch link (M49): one entry with the public name and the start in
+// the server's zone (TZID with its VTIMEZONE), the link as its URL; no venue
+// or notes.
 func (s *server) kijkICS(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
+	acct, _ := s.publicViewer(r)
+	labels := watchLabels()[s.watchLanguage(r, acct)]
 	res, ok := s.resolveKijk(r, key)
+	uid, stamp, summary, file := "", int64(0), "", "kijklink.ics"
+	if ok {
+		uid, stamp, summary = fmt.Sprintf("kijklink-%d", res.Kijk.ID), res.Kijk.Created, kijkHeading(labels, res.Title)
+	} else if l, err := s.st.WatchLinkByKey(r.Context(), key); err == nil && validWatchKey(key) {
+		// A public stream's poster: only a night that is public now.
+		res, ok = s.resolveWatch(r, l)
+		uid, stamp, file = "kijken-"+key, time.Now().Unix(), "kijken.ics"
+		summary = labels["soon"]
+		if res.Row.Title != "" {
+			summary += " · " + res.Row.Title
+		}
+	}
 	if !ok || res.State != watchUpcoming || res.Row.Date == "" {
 		http.NotFound(w, r)
 		return
 	}
-	acct, _ := s.publicViewer(r)
-	labels := watchLabels()[s.watchLanguage(r, acct)]
 	link := s.baseURL(r) + "/kijken/" + key
 	var b strings.Builder
 	add := func(l string) { b.WriteString(fold(l)) }
@@ -441,17 +455,19 @@ func (s *server) kijkICS(w http.ResponseWriter, r *http.Request) {
 	add("PRODID:-//Akkoord//Kijklink//NL")
 	add("CALSCALE:GREGORIAN")
 	add("METHOD:PUBLISH")
-	add("BEGIN:VEVENT")
-	add(fmt.Sprintf("UID:kijklink-%d@%s", res.Kijk.ID, icsText(r.Host)))
-	add("DTSTAMP:" + time.Unix(res.Kijk.Created, 0).UTC().Format("20060102T150405Z"))
-	if start, err := time.Parse("2006-01-02 15:04", res.Row.Date+" "+res.Row.Start); err == nil {
-		add("DTSTART:" + start.Format("20060102T150405"))
-		add("DURATION:PT2H")
-	} else if d, err := time.Parse("2006-01-02", res.Row.Date); err == nil {
-		add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
-		add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))
+	for _, l := range icsVTimezone {
+		add(l)
 	}
-	add("SUMMARY:" + icsText(kijkHeading(labels, res.Title)))
+	add("BEGIN:VEVENT")
+	add(fmt.Sprintf("UID:%s@%s", uid, icsText(r.Host)))
+	add("DTSTAMP:" + time.Unix(stamp, 0).UTC().Format("20060102T150405Z"))
+	if res.Row.Start == "" || !icsTimed(add, res.Row.Date, res.Row.Start, "") {
+		if d, err := time.Parse("2006-01-02", res.Row.Date); err == nil {
+			add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
+			add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))
+		}
+	}
+	add("SUMMARY:" + icsText(summary))
 	add("DESCRIPTION:" + icsText(link))
 	add("URL:" + link)
 	add("END:VEVENT")
@@ -459,7 +475,7 @@ func (s *server) kijkICS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="kijklink.ics"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
 	w.Write([]byte(b.String()))
 }
 

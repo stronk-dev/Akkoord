@@ -47,7 +47,7 @@ test('media and backups are Bewaren rows; the catalogue without datasets is off'
   assert.match(summaryText({summary:{...s,does:[{machine:'m1',name:'kelder',subjects:['video_original']}]}}).text,/kelder bewaart video’s/);
   assert.equal(cellText({mark: 'off', why: 'none'}), 'Uit');
   assert.equal(rowStatus({subject: 'class:backups', group: 'keep', held: true, can: true, status: 'sealed'}, false), 'versleuteld');
-  assert.match(whyText('backups_elsewhere', 'class:backups', 'Deze server'), /Vink Back-ups aan op een machine/);
+  assert.match(whyText('backups_elsewhere', 'class:backups', 'Deze server'), /Kies een back-upmap op een andere schijf of S3 bij Bewaken → Back-up, of vink Back-ups aan op een machine/);
   assert.match(whyText('media', 'class:media', 'Deze server'), /gaan mee met Opnames/);
 });
 

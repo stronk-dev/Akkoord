@@ -221,7 +221,8 @@ type publicView struct {
 	Posts                                               []publicPostLine
 	Names                                               []publicMember
 	Door                                                publicDoor         // the place's name and the public overviews (publichouse.go)
-	Follow                                              *followBlock       // Volgen per e-mail (mailfollow.go)
+	Follow                                              *followBlock       // Volgen: per e-mail (mailfollow.go), podcast, Aanhang; the page's one follow door (M49)
+	FanOpen                                             bool               // Aanhang worden: only while the band and the server take requests
 	Nights, Earlier                                     []publicNightBlock // photos of the night (publicphotos.go)
 	Kit                                                 bool               // the press kit is on (presskit.go)
 	Clip                                                *kitClipView       // the kit's clip while the kit is on and its source public (W75)
@@ -449,7 +450,25 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		v.Kit = true
 		v.Clip = s.kitClip(ctx, ws, p, k, t, base)
 	}
-	v.Follow = s.mailFollowBlock(r, p, b.Name, "/p/"+p.Public.Slug+"/volgen")
+	v.Follow = s.mailFollowBlock(r, p, b.Name, "/p/"+p.Public.Slug+"/volgen", t.Lang)
+	// One Volgen door (M49): the mail form with the other ways under it.
+	v.FanOpen = s.fanClosed(r, ws) == ""
+	var more []followLink
+	if len(v.Releases) > 0 || len(v.Posts) > 0 {
+		more = append(more, followLink{ID: "volgFeed", Href: "/p/" + p.Public.Slug + "/feed.rss", Label: t.T("pub.p.followRSS")})
+	}
+	if len(v.Gigs) > 0 {
+		more = append(more, followLink{ID: "volgICS", Href: "/p/" + p.Public.Slug + "/agenda.ics", Label: t.T("pub.p.ics")})
+	}
+	if v.FanOpen {
+		more = append(more, followLink{ID: "volgFans", Href: "#aanhang", Label: t.T("pub.p.fansJoin")})
+	}
+	if v.Follow == nil && len(more) > 0 && more[0].ID != "volgFans" { // Aanhang alone has its own block below
+		v.Follow = &followBlock{NoForm: true, Lang: t.Lang, L: map[string]string{"title": t.T("pub.p.followTitle", "name", b.Name), "jump": t.T("pub.p.follow")}}
+	}
+	if v.Follow != nil {
+		v.Follow.More, v.Follow.L["jump"] = more, t.T("pub.p.follow")
+	}
 	if v.Image == "" {
 		v.Image = base + "/brand/icon-512.png"
 	}

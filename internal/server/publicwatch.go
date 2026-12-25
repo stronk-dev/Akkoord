@@ -63,17 +63,19 @@ type watchView struct {
 	Follow                    *viewerFollow
 	Photos                    *watchPhotos // photos of the night under a replay (publicphotos.go)
 	Login, Player, Releases   string
-	State                     string // the watch link's state (watchlink.go), or "" for an item's own key
-	Key, Link                 string // the stream's key for the player; the watch link's key
-	Title, URL, Image, Desc   string // the preview card (OpenGraph)
-	Name                      string // Afgelopen, not live: the public name, or ""
-	Kijk                      bool   // a kijklink (E79): no share, follow or reminder
-	KijkVia                   string // the line under the heading: a band's link, or a person's
-	ChatLogin                 string // a kijklink live, no account: sign in to write
-	ChatWrite                 bool   // a kijklink live, signed in: write on the page
-	Agenda                    string // a kijklink before the night: its .ics
-	Page, PageLabel, Release  string // Afgelopen: where to go next
-	FollowMail                string // a kijklink after the night: the band page's mail follow
+	State                     string       // the watch link's state (watchlink.go), or "" for an item's own key
+	Key, Link                 string       // the stream's key for the player; the watch link's key
+	Title, URL, Image, Desc   string       // the preview card (OpenGraph)
+	Name                      string       // Afgelopen, not live: the public name, or ""
+	Kijk                      bool         // a kijklink (E79): no share, follow or reminder
+	KijkVia                   string       // the line under the heading: a band's link, or a person's
+	ChatLogin                 string       // a kijklink live, no account: sign in to write
+	ChatWrite                 bool         // a kijklink live, signed in: write on the page
+	Agenda                    string       // a kijklink before the night: its .ics
+	Page, PageLabel, Release  string       // Afgelopen: where to go next
+	FollowMail                string       // a kijklink after the night: the band page's mail follow
+	FollowForm                *followBlock // a public stream, signed out: Volgen per e-mail before, during and after (M49)
+	Viewer                    bool         // signed in: the chat notice says where to talk along
 	Lang                      string
 	Labels                    map[string]string
 	Text                      string
@@ -81,6 +83,7 @@ type watchView struct {
 	Grant                     publicLiveGrant
 	Script, Protocol, Message string
 	Fonts                     template.CSS
+	Langs                     template.HTML // the language row in the footer
 }
 
 func (s *server) watchLanguage(r *http.Request, viewer int64) string {
@@ -95,6 +98,7 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	h.Set("Content-Security-Policy", publicCSP("'none'"))
 	key := r.PathValue("key")
+	pageKey := key // the follow form comes back to this page
 	ctx := r.Context()
 	var row publicLiveRow
 	var ok bool
@@ -134,6 +138,7 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 	acct, valid := s.publicViewer(r)
 	lang := s.watchLanguage(r, acct)
 	labels := watchLabels()[lang]
+	langHeaders(w, r, lang)
 	if !ok || !valid || res.App != "" {
 		http.Error(w, labels["denied"], http.StatusNotFound)
 		return
@@ -144,7 +149,7 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 		row.Title = labels["kijkAnon"]
 	}
 	text, _ := json.Marshal(labels)
-	v := watchView{Lang: lang, Labels: labels, Text: string(text), Row: row, Fonts: s.fontFaces(), Script: s.assets.hashed["watch.js"], State: res.State, Key: key}
+	v := watchView{Langs: template.HTML(langSwitchHTML(textFor(lang), r)), Lang: lang, Labels: labels, Text: string(text), Row: row, Fonts: s.fontFaces(), Script: s.assets.hashed["watch.js"], State: res.State, Key: key}
 	if res.State != "" {
 		v.Link = key
 		if res.Stream != "" {
@@ -193,6 +198,7 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 			if row.Upcoming && v.Link == "" {
 				v.Login = "/live/agenda-" + strconv.FormatInt(row.Event, 10)
 			}
+			v.FollowForm = s.watchFollowMail(r, row.Band, row.Host, pageKey, lang)
 		} else {
 			v.Follow = s.watchFollow(ctx, acct, row.Band, row.Host)
 			if row.Conversation && !row.Replay {
@@ -203,6 +209,10 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 			if page, e := s.st.BandPageOf(ctx, row.Band); e == nil && page.Public.On && page.Public.Takes {
 				v.Releases = "/p/" + page.Public.Slug
 			}
+		}
+		// Before the stream: the night in one's own calendar, no account needed.
+		if row.Upcoming && row.Date != "" && v.Link != "" {
+			v.Agenda = "/kijken/ics/" + v.Link
 		}
 	}
 	switch {
@@ -220,12 +230,14 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 		s.watchNext(ctx, &v, res)
 		if acct == 0 {
 			v.Login = "/live/k-" + key
+			v.FollowForm = s.watchFollowMail(r, res.Band, res.Host, pageKey, lang)
 		} else {
 			v.Follow = s.watchFollow(ctx, acct, res.Band, res.Host)
 		}
 	case res.State == watchPrivate:
 		v.Login = "/live/k-" + key
 	}
+	v.Viewer = acct != 0
 	key = v.Key
 	if row.Replay {
 		v.Photos = s.replayPhotos(r.Context(), row)
@@ -330,11 +342,16 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 [role=log]{flex:1;overflow:auto;min-height:64px;overflow-wrap:anywhere;white-space:pre-wrap;padding:4px 0 10px}
 [role=log] p+p{margin-top:10px}[role=log] b{color:#ffb48e;margin-right:8px}
 @media(min-width:920px){.viewer:has(aside:not([hidden])){grid-template-columns:minmax(0,1fr) clamp(300px,27vw,380px)}aside{max-height:min(68dvh,54vw)}}
+.langs{display:inline-flex;flex-wrap:wrap;gap:0 12px;align-items:center}.langs a,.langs b{display:inline-flex;align-items:center;min-height:44px;padding-block:0}.langs b{font-weight:700}
+.social .volg{flex-basis:100%;margin:6px 0 0;max-width:none;text-align:left;background:rgba(255,249,237,.06);border-color:rgba(255,249,237,.16);color:#fff9ed}
+.social .volg .volgsub{color:#bad0c8}.social .volg label{text-align:left}.social .volg .volgrow{max-width:560px}.social .volg .volgmsg{color:#172523}
+.social .volg form{position:static;display:block;place-items:normal;background:none;inset:auto}
+.social .volg button{border-radius:30px}.social .acct{flex-basis:100%;margin:0;color:#bad0c8}.social .acct a{color:#fff9ed;font-weight:700}
 .photos{margin-top:22px}.photos h2{font:700 20px/1.3 Archivo,system-ui,sans-serif;margin:0 0 10px}
 .photos .strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0}.photos .strip img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
 @media(max-width:600px){header{gap:8px}header img{width:32px;height:32px}h1{flex-basis:100%}video{height:55vw}.screen{border-radius:8px}}
 </style><script defer src="/assets/{{.Script}}"></script></head>
-<body><main data-key="{{.Key}}" data-link="{{.Link}}" data-state="{{.State}}" data-url="{{.URL}}" data-text="{{.Text}}" data-protocol="{{.Protocol}}" data-began="{{.Row.Started}}" data-ended="{{.Row.Stopped}}" data-expiry="{{.Row.Until}}" data-now="{{.Row.ServerNow}}" data-record="{{.Row.Recording}}" {{if .Row.PremiereStart}}data-start="{{.Row.PremiereStart}}" data-until="{{.Row.PremiereUntil}}"{{end}} data-replay="{{.Row.Replay}}" data-parts="{{.Row.Parts}}">
+<body><main data-key="{{.Key}}" data-link="{{.Link}}" data-state="{{.State}}" data-url="{{.URL}}" data-text="{{.Text}}" data-protocol="{{.Protocol}}" data-began="{{.Row.Started}}" data-ended="{{.Row.Stopped}}" data-expiry="{{.Row.Until}}" data-now="{{.Row.ServerNow}}" data-record="{{.Row.Recording}}" {{if .Row.PremiereStart}}data-start="{{.Row.PremiereStart}}" data-until="{{.Row.PremiereUntil}}"{{end}} data-replay="{{.Row.Replay}}" data-parts="{{.Row.Parts}}"{{if .Viewer}} data-viewer{{end}}>
 {{$still := or (eq .State "ended") (eq .State "idle") (eq .State "private") (eq .State "gone") (eq .State "off") (eq .State "none") (eq .State "dark")}}
 <header><img alt="Akkoord" src="/brand/akkoord-logo.svg"><span class="tag">{{if or (eq .State "gone") (eq .State "dark")}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else if eq .State "private"}}{{.Labels.video}}{{else if .Row.Upcoming}}{{.Labels.soon}}{{else if .Row.PremiereStart}}{{.Labels.premiere}}{{else if .Row.Replay}}{{.Labels.replay}}{{else}}{{.Labels.live}}{{end}}</span><h1>{{if $still}}{{if and (ne .State "private") (ne .State "gone") (ne .State "dark")}}{{.Name}}{{end}}{{else}}{{.Row.Title}}{{end}}</h1>{{if and .Kijk (ne .State "gone") (ne .State "dark")}}<p class="via" data-kijk>{{.KijkVia}}</p>{{end}}</header>
 <div class="viewer"><div>
@@ -342,7 +359,7 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 <section class="poster">
 <strong data-countdown data-at="{{.Row.Scheduled}}" data-day="{{.Row.Date}}" data-clock="{{.Row.Start}}" data-part="{{.Row.Part}}"></strong>
 <p>{{if .Kijk}}{{.Labels.kijkWait}}{{else}}{{.Labels.opens}}{{end}}</p>
-{{if .Agenda}}<p class="next"><a href="{{.Agenda}}" data-ics download>{{.Labels.kijkAgenda}}</a></p><p>{{.Labels.kijkNoAccount}}</p>{{end}}
+{{if .Agenda}}<p class="next"><a href="{{.Agenda}}" data-ics download>{{.Labels.kijkAgenda}}</a></p>{{if .Kijk}}<p>{{.Labels.kijkNoAccount}}</p>{{end}}{{end}}
 </section>{{end}}
 {{if $still}}<section class="poster" data-still>
 <strong>{{if or (eq .State "gone") (eq .State "dark")}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else}}{{.Labels.video}}{{end}}</strong>
@@ -362,11 +379,11 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 {{if .Row.Conversation}}<p id="details"></p>{{end}}
 {{if or .Row.Conversation .Row.Upcoming (eq .State "ended") (eq .State "idle")}}
 <div class="social">
-{{if .Login}}<a href="{{.Login}}" data-signin>{{if .Row.Upcoming}}{{.Labels.remind}} · {{end}}{{.Labels.follow}} {{.Labels.account}}</a>
+{{if .Login}}{{with .FollowForm}}{{template "follow" .}}{{end}}<p class="acct" data-account>{{.Labels.haveAccount}} <a href="{{.Login}}" data-signin>{{.Labels.logIn}}</a></p>
 {{else if .Follow}}{{if .Row.Upcoming}}<button type="button" data-live-remind {{if .Follow.Following}}hidden{{end}}>{{.Labels.remind}}</button>{{end}}
 <button type="button" data-follow data-kind="{{.Follow.Kind}}" data-id="{{.Follow.ID}}" aria-pressed="{{.Follow.Following}}">{{if .Follow.Following}}{{.Labels.following}}{{else}}{{.Labels.follow}}{{end}}</button>{{end}}
 {{if .Player}}<a href="{{.Player}}" data-talk>{{.Labels.talk}}</a>{{end}}
-{{if or .Row.Upcoming (eq .State "idle")}}<p data-hint>{{if .Login}}{{.Labels.signIn}}{{else if .Follow}}{{if .Follow.Following}}{{.Labels.subscribed}}{{else}}{{.Labels.explain}}{{end}}{{end}}</p>{{end}}
+{{if and (or .Row.Upcoming (eq .State "idle")) (not .Login)}}<p data-hint>{{if .Follow}}{{if .Follow.Following}}{{.Labels.subscribed}}{{else}}{{.Labels.explain}}{{end}}{{end}}</p>{{end}}
 {{if .Releases}}<a href="{{.Releases}}" data-releases hidden>{{.Labels.releases}}</a>{{end}}
 </div>{{end}}
 {{if and .Link (ne .State "private") (not .Kijk)}}<p class="social"><button type="button" data-share>{{.Labels.share}}</button><span role="status" data-shared></span></p>{{end}}
@@ -377,5 +394,5 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 </div>
 {{with .Photos}}<section class="photos" id="replayPhotos"><h2>{{$.Labels.photos}}</h2><a class="strip" href="{{.Href}}">{{range .Thumbs}}<img src="{{.}}" alt="" loading="lazy">{{end}}</a><a href="{{.Href}}">{{$.Labels.photosAll}}</a></section>{{end}}
 <noscript>{{.Labels.javascript}}</noscript>
-<footer><span>Akkoord</span><a href="/uitagenda">{{.Labels.agenda}}</a><a href="/privacy">{{.Labels.privacy}}</a></footer>
-</main></body></html>`))
+<footer><span>Akkoord</span><a href="/uitagenda">{{.Labels.agenda}}</a><a href="/privacy">{{.Labels.privacy}}</a>{{.Langs}}</footer>
+</main></body></html>` + followTemplate))

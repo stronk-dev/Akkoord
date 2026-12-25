@@ -181,7 +181,7 @@ func (s *server) hostingFacts(ctx context.Context, lang string, band int64) (hos
 	if !s.st.PushOff(ctx) {
 		f.Processors = append(f.Processors, w["push"])
 	}
-	if s.s3seal != nil && s.remote != nil {
+	if s.s3seal != nil && s.s3Target() != "" {
 		f.Processors = append(f.Processors, w["s3"])
 	}
 	for _, m := range card.Machines {

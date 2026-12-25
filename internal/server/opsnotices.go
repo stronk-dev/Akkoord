@@ -10,12 +10,14 @@ package server
 //   - a band asks for another plan;
 //   - an invite of a band on invite review is held for an admin;
 //   - a job failed since an admin last looked at the failed jobs;
+//   - a band move could not start at its agreed moment;
 //   - no backup is set up (after a day), or the backup is stale;
 //   - a disk is more than 80% full;
 //   - a machine with a duty has been out of contact for machineOfflineNotice;
 //   - the optional version check found a newer release (versioncheck.go);
 //   - the weekly Hersteltest failed or never ran, or the last backup could
 //     not read every original kept elsewhere;
+//   - the only backup is a folder on the database's own disk (asked once);
 //   - a module fails in the background (moduleConditions): the mail relay,
 //     Frameworks, a catalogue download, Spotify's app keys, the S3 bucket,
 //     a full machine store or bucket, or provider.key that no longer opens
@@ -87,6 +89,11 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 	if n := s.st.FailedJobsUnseen(ctx); n > 0 {
 		out = append(out, store.OpsCondition{Key: "jobs", What: "jobs", Count: n})
 	}
+	// A band move that could not start at its moment (OPR-7): what blocks
+	// it is on the request in Beheer → Bands.
+	if qs, _ := s.st.BlockedMoveRequests(ctx); len(qs) > 0 {
+		out = append(out, store.OpsCondition{Key: "moves", What: "moves", Count: len(qs)})
+	}
 	bt := s.backupTruth(ctx)
 	switch bt.need() {
 	case "none":
@@ -135,6 +142,12 @@ func backupChecks(b backupTruth) []store.OpsCondition {
 	var out []store.OpsCondition
 	if b.Check != "" {
 		out = append(out, store.OpsCondition{Key: "backup_check:" + b.Check, What: "backup_check", Label: b.Check})
+	}
+	if b.OneDisk {
+		// The bell asks once for a second disk (R2-6): one notice until a
+		// copy off the database disk exists, a day after the folder was
+		// picked (the card already says it to whoever picks it).
+		out = append(out, store.OpsCondition{Key: "backup_one_disk", What: "backup_one_disk", After: backupNoneNotice})
 	}
 	if b.OriginalsAway {
 		out = append(out, store.OpsCondition{Key: "backup_away", What: "backup_away", After: backupNoneNotice})
@@ -278,7 +291,7 @@ func (l noticeLanguage) opsAlert(what, label string, n int) string {
 	switch what {
 	case "spotify":
 		return l.line("spotify")
-	case "musicians", "requests", "reports", "problems", "plans", "held", "jobs":
+	case "musicians", "requests", "reports", "problems", "plans", "held", "jobs", "moves":
 		return l.pending(what, n)
 	case "backup_none", "backup_stale", "backup_sheet":
 		return l.line(what)
@@ -304,8 +317,8 @@ func (l noticeLanguage) opsAlert(what, label string, n int) string {
 			return l.line("backup_check_never")
 		}
 		return l.line("backup_check_failed")
-	case "backup_away":
-		return l.line("backup_away")
+	case "backup_away", "backup_one_disk":
+		return l.line(what)
 	case "mail":
 		return l.line("mailDown")
 	case "frameworks":
@@ -328,6 +341,10 @@ func (l noticeLanguage) opsAlert(what, label string, n int) string {
 		return l.line("storageFull", clip(name, 40))
 	case "provider_key":
 		return l.line("providerKey")
+	case "update_ask":
+		// Another admin asks this one to decide about updates (store/update.go):
+		// only who asked.
+		return l.line("updateAsk", clip(label, 40))
 	}
 	return ""
 }

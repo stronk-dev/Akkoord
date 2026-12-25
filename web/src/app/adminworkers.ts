@@ -22,7 +22,10 @@ export interface PlacementReport {
   space: { known:boolean; free:number; reserve:number; pending:number; paused:boolean };
   transfers: { queued:number; waiting:number; running:number; access:number; checksum:number; target:number; generation:number; other:number };
   default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[];
-  encryption?:SealReport }
+  encryption?:SealReport; encryption_s3?:SealReport;
+  // Both stores at once (M65, adminstores.ts).
+  both?:boolean; store_default?:string; store_bands?:Record<string,string>;
+  s3_copies?:{id:number; remote:number; remote_bytes:number; remote_sets:number; remote_part_bytes:number; remote_media:number; remote_media_bytes:number}[] }
 
 export interface Placement { kind:string; mode:'app'|'auto'|'worker'; fallback_s:number; rev:number; queued:number; leased:number; failed:number }
 export interface JobPlacement { kinds:(Placement&{machines?:string[]})[]; worker:string[]; local?:string[]; supported:string[]; names?:Record<string,string> }

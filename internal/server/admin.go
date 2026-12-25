@@ -44,7 +44,8 @@ import (
 //	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
 //	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
 //	GET/POST/PUT /api/admin/parts-policy      Partijen policy, preview and revision-checked save
-//	GET    /api/admin/health                   disk, database, version, uptime, backup age
+//	GET    /api/admin/health                   disk, database, version, uptime, backup age, last unclean stop
+//	GET    /api/admin/serverlog                Logboek van de server: recent warnings and errors (serverlog.go)
 //	PUT    /api/admin/push           {on}      Web Push for the whole server (push.go)
 //	GET/PUT/POST /api/admin/version-check {on}  the optional version check, off by default (versioncheck.go)
 //	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go); GET /api/admin/mail/preview
@@ -73,7 +74,7 @@ var adminRoutes = []string{
 	"POST /api/admin/bands/{id}/lid", // Lid aanwijzen for a band whose only lid is gone (S86)
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
 	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
-	"GET /api/admin/storage", "PUT /api/admin/storage", "PUT /api/admin/storage/remote-only",
+	"GET /api/admin/storage", "PUT /api/admin/storage", "PUT /api/admin/storage/remote-only", "PUT /api/admin/storage/store", // stores.go
 	"PUT /api/admin/storage/encryption", "POST /api/admin/storage/encryption/count", // objectseal.go
 	"GET /api/admin/storage/derived", "POST /api/admin/storage/derived", // recfiles.go
 	"GET /api/admin/parts-policy", "POST /api/admin/parts-policy", "PUT /api/admin/parts-policy",
@@ -86,6 +87,7 @@ var adminRoutes = []string{
 	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner", "PUT /api/admin/pleinen/{id}/moderators",
 	"POST /api/admin/pleinen/starter", // pleinstarter.go
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
+	"GET /api/admin/serverlog",              // serverlog.go
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
 	"POST /api/admin/accounts/{id}/delete-inactive",
@@ -136,7 +138,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/catalogue": s.adminCatalogue, "PUT /api/admin/catalogue": s.adminCatalogue, "POST /api/admin/catalogue/refresh": s.adminCatalogue,
 		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal, "POST /api/admin/catalogue/retry": s.adminCatalogueRetry, "POST /api/admin/network-check": s.adminNetworkCheck,
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
-		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "PUT /api/admin/storage/remote-only": s.adminRemoteOnly,
+		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "PUT /api/admin/storage/remote-only": s.adminRemoteOnly, "PUT /api/admin/storage/store": s.adminStorageStore,
 		"PUT /api/admin/storage/encryption": s.adminSeal, "POST /api/admin/storage/encryption/count": s.adminSealCount,
 		"GET /api/admin/storage/derived": s.adminDerived, "POST /api/admin/storage/derived": s.adminDerived,
 		"GET /api/admin/jobs": s.adminJobs, "GET /api/admin/jobs/counts": s.adminJobCounts, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob, "POST /api/admin/jobs/{id}/cancel": s.adminCancelJob,
@@ -164,7 +166,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"PUT /api/admin/pleinen/{id}/moderators": s.adminPleinModerators,
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
-		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
+		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth, "GET /api/admin/serverlog": s.adminServerLog,
 		"PUT /api/admin/push":            s.adminPush, // browser notifications (push.go)
 		"PUT /api/admin/public-discover": s.adminPublicDiscover,
 		"PUT /api/admin/public-agenda":   s.adminPublicAgenda,  // the public agenda (publicagenda.go)

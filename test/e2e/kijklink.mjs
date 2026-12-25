@@ -95,7 +95,7 @@ try{
     await shot(fam,'live',w);
   }
   check((await call(lid,'POST','/api/live/streams/'+stream.j.id+'/chat',{action:'post',body:'Welkom familie'})).status===200,'the band writes in the chat');
-  check(await fam.until(`const log=document.querySelector('[role=log]');return log?.innerText.includes('Welkom familie')&&!document.querySelector('textarea')&&document.querySelector('aside').innerText.includes('Log in')`,9000),'family read the chat along, writing asks to sign in');
+  check(await fam.until(`const log=document.querySelector('[role=log]');return log?.innerText.includes('Welkom familie')&&!document.querySelector('textarea')&&document.querySelector('aside').innerText.includes('Meeschrijven kan met een account')`,9000),'family read the chat along; the chat says writing takes an account (M49)');
   check((await call(fam,'POST','/api/live/streams/'+stream.j.id+'/chat',{action:'post',body:'Hoi'})).status===401,'without an account nobody writes');
   check(await fam.ev(`const a=document.querySelector('aside a[data-chat-signin]');return !!a?.offsetWidth&&a.getAttribute('href')==='/live/k-${link.slice(8)}'&&!document.querySelector('aside [data-chat-form]')?.offsetWidth`),'family see Inloggen to write, no form');
   // S84: that Inloggen opens the sign-in over the landing page; Terug returns to the stream.

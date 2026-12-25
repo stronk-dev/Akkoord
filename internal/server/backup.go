@@ -142,6 +142,9 @@ func (s *server) backupKey(create bool) (dbbackup.Key, error) {
 // backupPoolID is the id the machine's backups folder carries ("" when the
 // key cannot be made).
 func (s *server) backupPoolID() string {
+	if pool := s.st.BackupPool(context.Background()); pool != "" {
+		return pool // stable across hand-overs (keyrotate.go)
+	}
 	k, err := s.backupKey(true)
 	if err != nil {
 		slog.Error("backup key unavailable", "err", err)
@@ -155,18 +158,20 @@ func (s *server) backupPoolID() string {
 func (s *server) backupFiles() []dbbackup.File {
 	data, _ := s.backupPaths()
 	out := []dbbackup.File{{Name: "provider.key", Path: filepath.Join(data, "provider.key")}}
-	dir := ""
-	if s.vault != nil && s.vault.dir != "" {
-		dir = s.vault.dir
-	} else if s.s3seal != nil {
-		dir = s.s3seal.dir // the keys of the S3 originals
-	}
-	if dir != "" {
-		out = append(out, dbbackup.File{Name: "storage/config.json", Path: filepath.Join(dir, "config.json")})
+	// One key set per store: the recordings machine's under storage/, the
+	// S3 originals' under storage/s3/ (objectseal.go).
+	pack := func(prefix, dir string) {
+		out = append(out, dbbackup.File{Name: prefix + "config.json", Path: filepath.Join(dir, "config.json")})
 		keys, _ := filepath.Glob(filepath.Join(dir, "keys", "*.key"))
 		for _, k := range keys {
-			out = append(out, dbbackup.File{Name: "storage/keys/" + filepath.Base(k), Path: k})
+			out = append(out, dbbackup.File{Name: prefix + "keys/" + filepath.Base(k), Path: k})
 		}
+	}
+	if s.vault != nil && s.vault.dir != "" {
+		pack("storage/", s.vault.dir)
+	}
+	if s.s3seal != nil {
+		pack("storage/s3/", s.s3seal.dir)
 	}
 	// The secret of the signed media links, made now if it is not yet, so a
 	// restored server still accepts the links it handed out.
@@ -307,7 +312,7 @@ func (s *server) slotAnswers(ctx context.Context, sl backupSlot) string {
 		if err != nil {
 			return backupErrCode(sl.Kind, err)
 		}
-		return backupErrCode(sl.Kind, t.ready(k))
+		return backupErrCode(sl.Kind, s.targetReady(context.Background(), t, k))
 	}
 	return ""
 }
@@ -718,7 +723,7 @@ func (s *server) adminBackupS3(w http.ResponseWriter, r *http.Request) {
 	}
 	k, err := s.backupKey(true)
 	if err == nil {
-		err = s3Target(s.backupS3).ready(k)
+		err = s.targetReady(r.Context(), s3Target(s.backupS3), k)
 	}
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "the bucket cannot be used", "reason": folderCode(err)})

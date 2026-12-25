@@ -156,6 +156,21 @@ func (s *Store) PublicEvents(ctx context.Context, from string) ([]PublicEvent, e
 	return s.publicEvents(ctx, `e.day >= ? AND `+s.openbaar()+notGuestGig, from)
 }
 
+// CardPublicEvents: "Waar speelt {naam}" on a musician's public card (M49)
+// and what their mail followers hear of (M64): the public events from day
+// from on of the bands the card links (bands, each with a public page) and
+// the nights the musician hosts, by the same Openbaar rule as the agenda
+// (at most 500).
+func (s *Store) CardPublicEvents(ctx context.Context, acct int64, bands []int64, from string) ([]PublicEvent, error) {
+	where := `e.day >= ? AND e.state = 'bevestigd' AND ` + s.openbaar() + notGuestGig + ` AND (e.owner_account = ?`
+	args := []any{from, acct}
+	for _, b := range bands {
+		where += ` OR e.workspace_id = ?`
+		args = append(args, b)
+	}
+	return s.publicEvents(ctx, where+`)`, args...)
+}
+
 // PromoGig: band ws's gig ev as a plein may show it (a promo card), by the
 // same rule and with the same fields as the public agenda: Openbaar (band
 // leader's decision of 20 Dec 2026), bevestigd or geschrapt (Cancelled), the

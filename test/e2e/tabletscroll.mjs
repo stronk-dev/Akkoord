@@ -230,7 +230,7 @@ async function run() {
 
   // iPad Safari keeps a pane's touch scroller at its old size after its content is swapped (WebKit bugs 158342, 226195):
   // on a touch screen each list pane turns its overflow off and on once after a swap, and leaves no inline style behind.
-  const SPY = `window.__rs=[];new MutationObserver(ms=>{for(const m of ms){const e=m.target;if(e.matches?.('.slist,.setl,.rl-body,.recm,.tkside,.tkmain')&&/overflow-y:\\s*hidden/.test(e.getAttribute('style')||''))__rs.push(e.id||e.className)}}).observe(document.querySelector('main'),{attributes:true,attributeFilter:['style'],subtree:true});return true`;
+  const SPY = `window.__rs=[];new MutationObserver(ms=>{for(const m of ms){const e=m.target;if(e.matches?.('.slist,.setl,.rl-body,.recm,.tkside,.tkmain')&&/overflow-y:\\s*hidden/.test(m.oldValue||''))__rs.push(e.id||e.className)}}).observe(document.querySelector('main'),{attributes:true,attributeOldValue:true,attributeFilter:['style'],subtree:true});return true`;
   const LEFT = `return [...document.querySelectorAll('main :is(.slist,.setl,.rl-body,.recm,.tkside,.tkmain)')].filter(e=>/overflow/.test(e.getAttribute('style')||'')).map(e=>(e.id||e.className)+': '+e.getAttribute('style'))`;
   for (const [w, h] of [[1024, 768], [768, 1024]]) {
     await touch(p, w, h);

@@ -38,6 +38,9 @@ func machineMode(args []string) error {
 	if len(args) > 0 && args[0] == "repoint" {
 		return machineRepoint(args[1:])
 	}
+	if len(args) > 0 && args[0] == "send-backups" {
+		return machineSendBackups(args[1:])
+	}
 	fs := flag.NewFlagSet("machine", flag.ExitOnError)
 	state := fs.String("state", "/var/lib/akkoord-machine", "folder for this machine's key, certificate and link (0700)")
 	join := fs.String("join", "/etc/akkoord-machine/join", "a file holding a join code (AKM1-…); removed after enrollment")
@@ -533,6 +536,31 @@ func machineRepoint(args []string) error {
 		fmt.Fprintln(os.Stderr, "the link is saved; the machine connects once the app listens there (-machines-listen) and still knows it")
 	}
 	return nil
+}
+
+// machineSendBackups is `akkoord machine send-backups`: a fresh server's
+// /herstel page (Van een machine) shows an AKR1 code; this sends the
+// machine's sealed backups to it, only what the restore asks for. It
+// changes nothing on this machine and never sees a key.
+func machineSendBackups(args []string) error {
+	fs := flag.NewFlagSet("machine send-backups", flag.ContinueOnError)
+	code := fs.String("code", os.Getenv("AKKOORD_RESTORE_CODE"), "the restore code (AKR1-…) from the /herstel page of the new server")
+	dir := fs.String("dir", "", "the backups folder (default: backups/ in -store, or akkoord/backups/ in a -spaces folder)")
+	storeDir := fs.String("store", "", "the same -store as the machine itself")
+	spaces := fs.String("spaces", "", "the same -spaces as the machine itself")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if strings.TrimSpace(*code) == "" {
+		return errors.New("machine send-backups needs -code AKR1-… from the /herstel page of the new server")
+	}
+	folder, err := machine.BackupsFolder(*dir, *storeDir, strings.Split(*spaces, ","))
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return machine.SendBackups(ctx, *code, folder, os.Stdout)
 }
 
 func addrList(a []netip.AddrPort) string {

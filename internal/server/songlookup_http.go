@@ -188,6 +188,10 @@ var archiveMirror = regexp.MustCompile(`^(ia|dn)[0-9]{5,8}\.[a-z]{2}\.archive\.o
 var archivePath = regexp.MustCompile(`^/[0-9]{1,3}/items/`)
 var thumbFile = regexp.MustCompile(`^-[0-9]+_thumb250\.jpg$`)
 
+// coverRedirectHost: the one host Cover Art Archive redirects to (step 1
+// below); Verbinding testen probes it beside coverartarchive.org.
+const coverRedirectHost = "archive.org"
+
 // CAA /front-250 redirects to archive.org/download, then to that exact
 // release's thumbnail on an Internet Archive file server. No other redirect
 // or origin can be reached, even if a provider returns a malicious Location.
@@ -197,7 +201,7 @@ func coverRedirect(u *url.URL, id string, step int) bool {
 	}
 	prefix := "/download/"
 	switch {
-	case step == 1 && u.Host == "archive.org":
+	case step == 1 && u.Host == coverRedirectHost:
 	case step == 2 && archiveMirror.MatchString(u.Host):
 		prefix = archivePath.FindString(u.Path)
 		if prefix == "" {

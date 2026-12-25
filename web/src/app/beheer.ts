@@ -21,6 +21,7 @@ import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { workerCSS, partsState, storageState, type StorageWorker, type PlacementBand, type PlacementReport } from './adminworkers.ts';
 import { drawRuns, runsCSS } from './adminruns.ts';
 import { sealBlock, bindSeal, sealCSS } from './adminseal.ts';
+import { storesBlock, bindStores, storesCSS } from './adminstores.ts';
 import { paintMove, drawMachineCards, linkedCSS, machinesLayout, showCard } from './adminmachines.ts';
 import type { OvMachine, Overview as MachinesOverview } from './machinesview.ts';
 import { bytes } from './units.ts';
@@ -35,6 +36,7 @@ import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './ad
 import { drawUpdate, updateCSS } from './adminupdate.ts';
 import { versionNotesHtml, versionNotesCSS, type VersionNotes, versionCheckHtml, versionCheckCSS, drawVersionCheck, type VersionCheck } from './adminversion.ts';
 import { drawBackup } from './adminbackup.ts';
+import { drawServerLog, lastStopHtml, requestIds, serverLogCSS, type LastStop } from './adminserverlog.ts';
 import { moveBar } from './movebar.ts';
 import { drawMoves } from './adminmoves.ts';
 import { drawHosting, hostingCSS } from './adminhosting.ts';
@@ -82,6 +84,8 @@ function privacyChecks(p:Policy) {
 }
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; notes?: VersionNotes; version_check?: VersionCheck; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
+  /** The previous run's unclean stop (server/serverlog.go). */
+  last_stop?: LastStop | null;
   /** Pupil takes through lesbrieven (S98): a count and bytes only. */
   pupil_takes?: { n: number; bytes: number };
   bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; folder?: string; error?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
@@ -113,6 +117,7 @@ ${dashboardStyle}
 ${stemLoadCSS}
 ${workerCSS}
 ${sealCSS}
+${storesCSS}
 ${linkedCSS}
 ${runsCSS}
 ${partPolicyCSS}
@@ -160,6 +165,7 @@ ${hostingCSS}
 .admcard.on{border-color:var(--acc)}
 .admgrid>.admwide{grid-column:1/-1}
 ${updateCSS}
+${serverLogCSS}
 ${versionNotesCSS}
 ${versionCheckCSS}
 .admver{flex-direction:row!important;flex-wrap:wrap;align-items:baseline;gap:4px 14px!important}.admver p{margin:0}
@@ -1463,14 +1469,18 @@ async function drawProblems(body: HTMLElement, item = 0) {
     <p>${esc(p.note)}</p>
     <p class="small">${uiText('places.page')} <code>${esc(p.route || '–')}</code> · versie ${esc(p.version)} · ${esc(p.browser)}${p.screen ? ' · ' + esc(p.screen) : ''}</p>
     ${p.errors ? `<pre class="small admerr">${esc(p.errors)}</pre>` : ''}
+    ${requestIds(p.errors || '').map(id => `<button type="button" class="sm" data-log-request="${id}">${icon('search')} ${esc(uiText('serverLog.findIn', { id }))}</button>`).join(' ')}
     ${p.done ? `<p class="small">${uiText('uiBeheer.afgehandeldDoor')} ${esc(p.done_by ?? '')}, ${day(p.done)}</p>` : ''}
     ${p.reply ? `<p class="small" data-replied>${esc(uiText('adminCalls.repliedBy', {name: p.reply_by ?? '', date: day(p.reply_at)}))}</p><blockquote class="admquote">${esc(p.reply)}</blockquote>` : ''}
     ${reply(p)}
     <div class="admrow">${p.done ? `<button class="sm" data-reopen="${p.id}">${uiText('uiBeheer.weerOpen')}</button>` : `<button class="sm" data-done="${p.id}">${icon('check')} ${uiText('uiBeheer.afgehandeld')}</button>`}
       <button class="sm" data-issue="${p.id}">${icon('copy')} ${uiText('uiBeheer.kopierenAlsGitHubIssue')}</button></div></div>`;
   body.innerHTML=`${ui.controls(rows)}<p class="small">${uiText('uiBeheer.technischeProblemenVanLedenControleer')}</p>
-    <div class="admgrid" id="admProbs">${items.map(card).join('')}</div>${ui.paging(rows)}`;
+    <div class="admgrid" id="admProbs">${items.map(card).join('')}</div>${ui.paging(rows)}
+    <div data-server-log></div>`;
   ui.bind(body);
+  // Logboek van de server: the server's own lines, findable by a report's request id.
+  const logged = drawServerLog(body.querySelector<HTMLElement>('[data-server-log]')!, adm);
   if (focus) requestAnimationFrame(() => document.getElementById('admProb-' + focus.id)?.scrollIntoView({block:'start'}));
   body.onsubmit = async e => {
     const f = (e.target as HTMLElement).closest<HTMLFormElement>('form[data-reply]');
@@ -1484,6 +1494,8 @@ async function drawProblems(body: HTMLElement, item = 0) {
     else f.querySelector('button')!.disabled = false;
   };
   body.onclick = async e => {
+    const find = (e.target as HTMLElement).closest<HTMLElement>('[data-log-request]');
+    if (find) { (await logged)?.find(find.dataset.logRequest!); return }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-done],[data-reopen],[data-issue]');
     if (!t) return;
     if (t.dataset.issue) { const p = r.j.find(x => x.id === +t.dataset.issue!)!; toast(await copy(issueText(p)) ? uiText('uiBeheer.gekopieerdAlsGitHubIssue') : uiText('uiBeheer.kopierenLukteNiet'), 4000, 'nod'); return }
@@ -1662,6 +1674,9 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     for(const b of data.bands)if(b.override==='s3+local')b.override='local+s3';
   }
   const totals=(...keys:(keyof PlacementBand)[])=>data.bands.reduce((n,b)=>n+keys.reduce((v,k)=>v+Number(b[k]||0),0),0);
+  // Both stores (M65): the verified copies in S3, beside the machine's.
+  type S3Copy=NonNullable<PlacementReport['s3_copies']>[number];
+  const s3Totals=(k:keyof S3Copy)=>(data.s3_copies||[]).filter(c=>data.bands.some(b=>b.id===c.id)).reduce((n,c)=>n+Number(c[k]||0),0);
   const copies=(label:string,total:number,verified:number,bytes:number,verifiedBytes:number)=>`
     <div><b>${label} · ${storageSize(bytes)}</b>
     <progress aria-label="${esc(uiText('beheer.labelChecked',{label}))}" max="${Math.max(bytes,1)}" value="${verifiedBytes}"></progress>
@@ -1686,7 +1701,9 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
   const [stLabel,stHint,stWarn]=storageState(data);
   box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} ${uiText('uiBeheer.opslagVanOpnames')}</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div>
     ${!fixed&&stHint?`<p class="small admworkerhint${stWarn?' warn':''}" data-storage-hint>${stHint}</p>`:''}
-    ${!fixed&&data.encryption?sealBlock(data.encryption,worker?.name||uiText('adminMsg.storage')):!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
+    ${!fixed&&data.encryption?sealBlock(data.encryption,worker?.name||uiText('adminMsg.storage'),!!data.both):!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
+    ${!fixed&&data.encryption_s3?sealBlock(data.encryption_s3,'S3',true):''}
+    ${storesBlock(data,worker?.name||uiText('adminMsg.storage'),fixed,band)}
     ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||uiText('uiOverleg.opDezeServer'))}</b> · ${storageSize(totals('LocalBytes'))} ${uiText('uiBeheer.aanOpnamesEn')} ${storageSize(totals('LocalPartBytes'))} ${uiText('uiBeheer.aanSporenLokaal')} ${worker?.machine?`${uiText('adminMsg.cache', {used:storageSize(worker.cache),max:storageSize(worker.limit)})}`:''}</p>`:''}
     <p class="small" data-space>${space.known?uiText('beheer.free',{size:size(space.free)}):uiText('ov.noFree')} · ${uiText('beheer.reserve',{size:size(space.reserve)})} · ${size(space.pending)} ${uiText('uiBeheer.voorLopendeUploads')}</p>
     ${space.paused?`<p role="alert">${uiText('uiBeheer.weinigSchijfruimteVerwerkingWachtTot')}</p>`:''}
@@ -1695,7 +1712,11 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
     ${copies(uiText('uiBeheer.sporen'),totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
     ${totals('Media')?copies(uiText('adminMsg.media'),totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
-    </div><p class="small">${uiText('uiBeheer.lokaleBestanden')} ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} ${uiText('uiBeheer.aanOriginelenSporenFotoS')}</p>`:''}
+    </div>${data.both?`<h4>${uiText('uiBeheer.inS3')} · ${fixed?uiText('uiBand.dezeBand'):uiText('uiBeheer.alleBands')}</h4><div class="admStorageUsage" data-s3-usage>
+    ${copies('Originelen',totals('Total'),s3Totals('remote'),totals('OriginalBytes'),s3Totals('remote_bytes'))}
+    ${copies(uiText('uiBeheer.sporen'),totals('Sets'),s3Totals('remote_sets'),totals('PartBytes'),s3Totals('remote_part_bytes'))}
+    ${totals('Media')?copies(uiText('adminMsg.media'),totals('Media'),s3Totals('remote_media'),totals('MediaBytes'),s3Totals('remote_media_bytes')):''}
+    </div>`:''}<p class="small">${uiText('uiBeheer.lokaleBestanden')} ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} ${uiText('uiBeheer.aanOriginelenSporenFotoS')}</p>`:''}
     ${worker?`<p class="small">${uiText('uiBeheer.bijEenDubbeleKopieSpeelt')}</p>`:''}
 
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">${uiText('beheer.copiesState',{running:t.running,queued:t.queued,waiting:t.waiting})}</p>`:''}
@@ -1713,11 +1734,13 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     <p class="small" role="status"></p><p class="small admderived" data-derived></p>`;
   bindStorageAudit(box);
   if(!fixed)bindSeal(box,data.encryption,worker?.session,()=>void drawStorage(box,current(),fixed,report));
+  if(!fixed)bindSeal(box,data.encryption_s3,worker?.session,()=>void drawStorage(box,current(),fixed,report));
+  if(!fixed)bindStores(box,data,worker?.name||uiText('adminMsg.storage'),worker?.session,()=>void drawStorage(box,current(),fixed,report));
   const forms=[...box.querySelectorAll<HTMLFormElement>('form')];
   const global=forms.find(f=>!f.querySelector('[name=band]')&&f.querySelector('[name=policy]'));
   const one=forms.find(f=>f.querySelector('[name=band]'))||(fixed?forms[forms.length-1]:undefined);
   if(fixed) {
-    for(const node of [...box.children]) if (!node.querySelector('h3') && node!==one && !node.hasAttribute('data-band-storage') && node.getAttribute('role')!=='status')node.remove();
+    for(const node of [...box.children]) if (!node.querySelector('h3') && node!==one && !node.hasAttribute('data-band-storage') && !node.hasAttribute('data-band-store') && node.getAttribute('role')!=='status')node.remove();
   }
   const current=()=>fixed?band:Number(one?.querySelector<HTMLSelectElement>('[name=band]')?.value)||0;
   box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current(),fixed,report);
@@ -1745,7 +1768,8 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     if(!b)return;
     const slot=one.querySelector('div');
     if(slot&&data.s3&&!onCard){slot.innerHTML=pick(b.override,true);bind(one,b.id,b.override)}
-    box.querySelector('[role=status]')!.textContent=`${tn('beheer.recCount',b.Total)} · ${uiText('beheer.localCount',{n:b.Local})} · ${uiText('beheer.checkedWhere',{n:b.Remote,where:worker?uiText('beheer.onMachine',{name:worker.name||uiText('adminMsg.storage')}):data.s3?uiText('beheer.inS3'):uiText('firstday.other')})}`+(b.Failed?` · ${b.Failed} ${uiText('uiBeheer.misluktZieVerwerking')}`:'');
+    const inS3=data.both?` · ${uiText('beheer.checkedWhere',{n:data.s3_copies?.find(c=>c.id===b.id)?.remote||0,where:uiText('beheer.inS3')})}`:'';
+    box.querySelector('[role=status]')!.textContent=`${tn('beheer.recCount',b.Total)} · ${uiText('beheer.localCount',{n:b.Local})} · ${uiText('beheer.checkedWhere',{n:b.Remote,where:worker?uiText('beheer.onMachine',{name:worker.name||uiText('adminMsg.storage')}):data.s3?uiText('beheer.inS3'):uiText('firstday.other')})}`+inS3+(b.Failed?` · ${b.Failed} ${uiText('uiBeheer.misluktZieVerwerking')}`:'');
     const extra=box.querySelector<HTMLElement>('[data-derived]');
     if(extra&&derived?.ok){
       extra.innerHTML=derivedLine(derived.j.bands.find(d=>d.id===b.id));
@@ -1812,7 +1836,7 @@ async function drawHealth(body: HTMLElement) {
         </div>
         ${h.pupil_takes ? `<p class="small" id="admPupilTakes">${icon('mic')} <b>${uiText('lbinbox.adminCount')}</b> · ${h.pupil_takes.n} · ${size(h.pupil_takes.bytes)} <span class="admmeterhint">${uiText('lbinbox.adminHint')}</span></p>` : ''}
         <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> ${uiText('beheer.legendFree')}</span></p></div>
-      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}${versionCheckHtml(h.version_check,day)}<div id="admUpdates" hidden></div></div>
+      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${lastStopHtml(h.last_stop, true)}${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}${versionCheckHtml(h.version_check,day)}<div id="admUpdates" hidden></div></div>
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">${uiText('uiBeheer.verbruikVanOpnamesEnMedia')}</span>${link(uiText('uiBeheer.bekijkPerBand'),'bands',{sort:'size'},'admjump')}</div>`;
   const mb = body.querySelector<HTMLElement>('[data-machine-backup]');

@@ -213,10 +213,13 @@ func contents(dir string, n int) (files, hidden []string, err error) {
 	return files, hidden, err
 }
 
-// Source is where a restore comes from: a backup folder and its key (from
-// backup.key, the recovery file's bundle or the code on the sheet).
+// Source is where a restore comes from: a backup folder (or From: the
+// bucket's backups prefix, or a machine sending its backups folder) and
+// its key (from backup.key, the recovery file's bundle or the code on the
+// sheet).
 type Source struct {
 	Folder   string
+	From     backupdir.Source // read instead of Folder when set
 	Key      dbbackup.Key
 	Bundle   *recovery.Bundle
 	Snapshot string // "" for the newest
@@ -235,6 +238,9 @@ type Staged struct {
 	// Token, when set, goes into the marker: the first start page shows
 	// its result only to the browser that asked for the restore.
 	Token string
+	// Skipped: newer snapshots that were damaged, when the newest was
+	// asked for and an older one restored instead (newest first).
+	Skipped []string
 }
 
 // Stage restores the source into the staging folder (an old one is
@@ -243,28 +249,49 @@ type Staged struct {
 // program knows). progress, when set, hears each file.
 func Stage(ctx context.Context, p Place, src Source, latest int, progress func(done, total int)) (Staged, error) {
 	st := Staged{Place: p}
-	if err := backupdir.Check(src.Folder, src.Key); err != nil {
+	from := src.From
+	if from == nil {
+		from = backupdir.Folder(src.Folder)
+	}
+	if err := from.Check(ctx, src.Key); err != nil {
 		return st, err
 	}
+	// The newest, unless one was named. A damaged newest snapshot (or a
+	// damaged or missing file it names) is skipped for the one before, so
+	// a target that kept older good copies still brings the server back;
+	// the page says which were skipped.
+	keys := []string{src.Snapshot}
 	if src.Snapshot == "" {
-		snaps, err := backupdir.Snapshots(src.Folder)
+		snaps, err := from.Snapshots(ctx)
 		if err != nil {
 			return st, err
 		}
 		if len(snaps) == 0 {
-			return st, fmt.Errorf("%w: no snapshot in %s", fs.ErrNotExist, src.Folder)
+			return st, fmt.Errorf("%w: no snapshot in the backup", fs.ErrNotExist)
 		}
-		src.Snapshot = snaps[0].Key
+		keys = keys[:0]
+		for _, s := range snaps {
+			keys = append(keys, s.Key)
+		}
 	}
-	st.Snapshot = src.Snapshot
 	dir := p.Staging()
-	if err := os.RemoveAll(dir); err != nil {
-		return st, err
-	}
-	r, err := backupdir.RestoreWith(ctx, src.Folder, src.Key, src.Snapshot, dir, latest, progress)
-	if err != nil {
+	var r backupdir.Restored
+	var err error
+	for i, key := range keys {
+		st.Snapshot = key
+		if err = os.RemoveAll(dir); err != nil {
+			return st, err
+		}
+		r, err = backupdir.RestoreFrom(ctx, from, src.Key, key, dir, latest, progress)
+		if err == nil {
+			break
+		}
 		os.RemoveAll(dir)
-		return st, err
+		damaged := errors.Is(err, dbbackup.ErrCorrupt) || errors.Is(err, fs.ErrNotExist)
+		if !damaged || i == len(keys)-1 || ctx.Err() != nil {
+			return st, err
+		}
+		st.Skipped = append(st.Skipped, key)
 	}
 	st.Manifest, st.Files, st.Bytes = r.Manifest, r.Files, r.Bytes
 	if src.Bundle != nil {

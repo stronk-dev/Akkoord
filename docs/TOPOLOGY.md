@@ -159,7 +159,8 @@ band and personal runners (T2/T3) are not built.
 ## 5. Storage nodes
 
 Recording originals use `internal/recstore` with local storage, one operator-configured S3
-target or a linked machine with the duty Opnames bewaren (deploy/machine/README.md); placement policy, read-back
+target, a linked machine with the duty Opnames bewaren (deploy/machine/README.md), or that machine and S3
+together, chosen per band (M65, DESIGN §9 *Two stores at once*); placement policy, read-back
 verification, per-band overrides and retirement are in DESIGN §9. Photo and video originals follow the
 same placement (DESIGN §9b); their derived files stay local as a cache. `-media-url` serves media from a separate
 origin with HMAC-signed short-lived links after the visibility check. Band-owned storage

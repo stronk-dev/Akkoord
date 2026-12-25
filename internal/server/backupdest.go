@@ -530,7 +530,7 @@ func (s *server) destOnce(ctx context.Context, t backupTarget) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := t.ready(k); err != nil {
+	if err := s.targetReady(ctx, t, k); err != nil {
 		return "", err
 	}
 	_, work := s.backupPaths()
@@ -998,7 +998,7 @@ func (s *server) destCheckOnce(ctx context.Context, t backupTarget, res restoreC
 	if err != nil {
 		return fail(err)
 	}
-	if err := t.ready(k); err != nil {
+	if err := s.targetReady(ctx, t, k); err != nil {
 		return fail(err)
 	}
 	rows, err := s.st.DBBackups(ctx, t.dest())

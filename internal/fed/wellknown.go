@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
@@ -17,8 +18,12 @@ const WellKnownPath = "/.well-known/akkoord"
 
 // Document is GET /.well-known/akkoord (docs/TOPOLOGY.md §12.2).
 type Document struct {
-	Software        string   `json:"software"`
-	Version         string   `json:"version"`
+	Software string `json:"software"`
+	Version  string `json:"version"`
+	// Schema: the database schema a band bundle of this server carries; a
+	// band moves only between servers on the same schema (0: a server from
+	// before this field, so an older one).
+	Schema          int      `json:"schema,omitempty"`
 	Protocols       []string `json:"protocols"`
 	ProtocolVersion int      `json:"protocol_version"`
 	MinPeerProtocol int      `json:"min_peer_protocol"`
@@ -48,7 +53,7 @@ func (n *Node) WellKnown(ctx context.Context) (Document, error) {
 	if err != nil {
 		return Document{}, err
 	}
-	d := Document{Software: "akkoord", Version: version.Version, Protocols: []string{Protocol}, ProtocolVersion: ProtocolVersion,
+	d := Document{Software: "akkoord", Version: version.Version, Schema: db.Latest(), Protocols: []string{Protocol}, ProtocolVersion: ProtocolVersion,
 		MinPeerProtocol: MinPeerProtocol, Keys: []DocKey{}, Federation: "off"}
 	if n.Operator != nil {
 		d.Operator = n.Operator(ctx)

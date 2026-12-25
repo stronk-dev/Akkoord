@@ -9,7 +9,7 @@ interface Rule {policy:string; delivery:boolean; small:boolean; temporary:boolea
 interface Size {frameworks_bytes:number; local:number; remote:number; kept:number}
 interface Band extends Rule,Size {band:number; name:string; override:boolean; recordings:string}
 export interface VideoReport extends Size {
-  rev:number; fw_ready:boolean; fw_days:number; target:string; machine?:string; encoder:boolean; default:Rule; bands?:Band[]; exceptions:number; recordings:string;
+  rev:number; fw_ready:boolean; fw_days:number; target:string; targets?:string[]; machine?:string; encoder:boolean; default:Rule; bands?:Band[]; exceptions:number; recordings:string;
 }
 interface Preview {
   plan:string; backup:boolean; sole_fw:boolean; fw_days:number; reason?:string;
@@ -127,7 +127,7 @@ export async function chooseVideo(adm:Admin,perBand:boolean,redraw:()=>Promise<v
     if(perBand){field('inherit').checked=!b!.override;field('inherit').parentElement!.hidden=restore}
     const dest=restore?'local':r.policy.split('+')[0];
     field('delivery').value=r.delivery&&!restore?'frameworks':'local';field('delivery').disabled=restore;
-    const choices=[restore?'':'follow','local',v.target,v.fw_ready&&!restore?'frameworks':''].filter(Boolean);
+    const choices=[restore?'':'follow','local',...(v.targets||[v.target]),v.fw_ready&&!restore?'frameworks':''].filter(Boolean);
     if(!choices.includes(dest))choices.push(dest);
     field('policy').innerHTML=choices.map(k=>`<option value="${esc(k)}">${esc(label(v,k))}</option>`).join('');
     field('policy').value=dest;field('copy').checked=r.policy.includes('+')||dest==='follow'||dest==='local';

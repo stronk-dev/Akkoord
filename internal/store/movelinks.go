@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 )
 
 // Direct hand-off between two servers (V16, product/V09/design.md §9.2,
@@ -150,11 +151,14 @@ func (s *Store) moveLinks(ctx context.Context, where string, args ...any) ([]Mov
 // PinnedKey is the public key a server at host pinned under keyID, if an
 // admin entered that server's address for a move that is still open (or
 // a waiting link that has not expired); a move that ended takes nothing
-// more. The only keys the federation
-// route of a move accepts.
+// more, except the one word that the band page is public on the new
+// server, while the old server's followers wait for it. The only keys the
+// federation route of a move accepts.
 func (s *Store) PinnedKey(ctx context.Context, host, keyID string) ([]byte, bool) {
 	links, err := s.moveLinks(ctx, `peer_key = ? AND (move IS NULL AND expires_at > ? OR move IS NOT NULL AND coalesce((SELECT state FROM band_moves m
-		WHERE m.move = band_move_links.move), 'offered') IN ('offered', 'fenced', 'received', 'accepted'))`, keyID, s.clock())
+		WHERE m.move = band_move_links.move), 'offered') IN ('offered', 'fenced', 'received', 'accepted')
+		OR move IS NOT NULL AND EXISTS (SELECT 1 FROM band_moves m WHERE m.move = band_move_links.move AND m.role = 'source'
+		AND m.state IN ('released', 'wiped') AND m.peer_public_at IS NULL AND m.released_at > ?))`, keyID, s.clock(), s.clock()-int64(MovedFollowHold/time.Second))
 	if err != nil {
 		return nil, false
 	}

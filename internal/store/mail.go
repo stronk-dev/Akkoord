@@ -260,6 +260,22 @@ func (s *Store) MailCount(ctx context.Context, acct, since int64, outcome string
 	return n
 }
 
+// MailKindCount counts the mails sent since (unix s) of the given kinds,
+// or of every other kind with exclude.
+func (s *Store) MailKindCount(ctx context.Context, since int64, kinds []string, exclude bool) int {
+	q, args := `SELECT count(*) FROM mail_sent WHERE at >= ? AND outcome = 'sent' AND kind `, []any{since}
+	if exclude {
+		q += "NOT "
+	}
+	q += "IN (" + strings.TrimSuffix(strings.Repeat("?,", len(kinds)), ",") + ")"
+	for _, k := range kinds {
+		args = append(args, k)
+	}
+	var n int
+	s.DB.QueryRowContext(ctx, q, args...).Scan(&n)
+	return n
+}
+
 // MailChosenCount counts the notice mails and digests sent to acct since (unix s).
 func (s *Store) MailChosenCount(ctx context.Context, acct, since int64) int {
 	var n int
@@ -291,7 +307,8 @@ func (s *Store) SweepMail(ctx context.Context) {
 	s.DB.ExecContext(ctx, `DELETE FROM mail_tokens WHERE expires_at < ?`, t-86400)
 	s.DB.ExecContext(ctx, `DELETE FROM mail_sent WHERE at < ?`, t-30*86400)
 	s.sweepAnswerLinks(ctx)
-	s.DB.ExecContext(ctx, `DELETE FROM mail_follows WHERE verified_at IS NULL AND asked_at < ?`, t-86400) // Volgen per e-mail, never confirmed
+	s.DB.ExecContext(ctx, `DELETE FROM mail_follows WHERE verified_at IS NULL AND asked_at < ?`, t-86400)      // Volgen per e-mail, never confirmed
+	s.DB.ExecContext(ctx, `DELETE FROM card_mail_follows WHERE verified_at IS NULL AND asked_at < ?`, t-86400) // a musician's, the same
 }
 
 // WeekEvents: the band's optie and bevestigd events from day from to to (inclusive).

@@ -114,9 +114,10 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\.(\w+)/g)) used.add('watch.' + m[1]);
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\["(\w+)"\]/g)) used.add('watch.' + m[1]);
   // The first start page (/herstel) renders on the server from its own keys.
-  const first = readFileSync(new URL('../../../internal/server/firststart.go', dir), 'utf8');
+  const first = readFileSync(new URL('../../../internal/server/firststart.go', dir), 'utf8') + readFileSync(new URL('../../../internal/server/machinepull.go', dir), 'utf8');
   for (const m of first.matchAll(/(?:\.L\.|\bl\["|\.L\[")(\w+)/g)) used.add('herstel.' + m[1]);
   for (const m of first.matchAll(/fail\("(\w+)"/g)) used.add('herstel.' + m[1]);
+  for (const m of first.matchAll(/return nil, nil, "(\w+)"/g)) used.add('herstel.' + m[1]);
   // The public night page (publicnight.go) reads its "night." keys by suffix; kinds and day parts by their code.
   const nightPage = readFileSync(new URL('../../../internal/server/publicnight.go', dir), 'utf8');
   for (const m of nightPage.matchAll(/"([\w.]+)"/g)) if ('night.' + m[1] in nl) used.add('night.' + m[1]);

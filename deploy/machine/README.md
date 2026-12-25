@@ -230,19 +230,22 @@ reaches `10.8.0.1` through the host's tunnel.
 
 ### Tailscale
 
-Put both hosts in the same tailnet (`tailscale up`). Tailscale's IPv4
-addresses (`100.64.0.0/10`) are shared address space, not private, so the
-listener refuses them and says so; use the app host's tailnet IPv6 address,
-which is private (RFC 4193):
+Put both hosts in the same tailnet (`tailscale up`) and listen on the app
+host's tailnet address. Its IPv4 address (carrier-grade NAT,
+`100.64.0.0/10`) and its IPv6 address (`fd7a:115c:a1e0::/48`, RFC 4193) are
+both private for Akkoord: the internet cannot route them.
 
 ```sh
-tailscale ip -6          # on the app host, e.g. fd7a:115c:a1e0::1234
-AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,[fd7a:115c:a1e0::1234]:42090
+tailscale ip -4          # on the app host, e.g. 100.101.102.103
+AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,100.101.102.103:42090
 ```
 
 Limit who may reach the port with a tailnet access rule (the machine's tag
 to the app host's port 42090). Docker's default bridge has no IPv6, so with
-a listener on IPv6 alone the dialog's lines add `--network host`.
+a listener on the tailnet IPv6 address alone the dialog's lines add
+`--network host`; the IPv4 address needs nothing extra. A public address is
+refused, at start and in Beheer, because anyone on the internet could reach
+it.
 
 ### Docker network (app and machine containers on one host)
 
@@ -286,9 +289,9 @@ No `network_mode: host` needed.
 Set it in **Beheer → Machines → Adres voor machines** instead of
 `AKKOORD_MACHINES_ADVERTISE` (`-machines-advertise`) when you prefer; the
 flag wins and Beheer then shows it as fixed. A bare address takes the
-listener's port. The same limits as the listener apply (loopback, private
-or link-local; Tailscale's `100.64.0.0/10` is refused, use the tailnet's
-IPv6 address). Linked machines follow a change: the control heartbeat
+listener's port. The same limits as the listener apply (loopback, private,
+link-local or carrier-grade NAT such as Tailscale's `100.64.0.0/10`; never a
+public address). Linked machines follow a change: the control heartbeat
 gives them the new address, which they keep in their state under the same
 CA pin and dial first, with the address that answered last behind it. A
 machine that was off during the change and can no longer reach the old

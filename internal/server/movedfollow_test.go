@@ -62,6 +62,16 @@ func TestMovedFollowersLastMail(t *testing.T) {
 	if left != 0 || queued != 2 {
 		t.Fatalf("at the release the followers leave the band's list: %d left, %d queued (only the confirmed)", left, queued)
 	}
+	// The last mail waits until the new server says the band page is public
+	// there (the band leader's decision of 25 Dec 2026, "Mail wacht").
+	e.m.round(ctx)
+	time.Sleep(100 * time.Millisecond)
+	if got := len(e.box.all()); got != n {
+		t.Fatalf("the last mail went while the new page is closed: %d mails", got-n)
+	}
+	if ok, err := e.st.PeerPublic(ctx, move); err != nil || !ok {
+		t.Fatalf("the word that the page is public: %v %v", ok, err)
+	}
 	e.m.round(ctx)
 	ms := e.box.wait(t, n+2)[n:]
 	link := "https://nieuw.example/verhuisd/" + move + "/page/0"
@@ -104,6 +114,13 @@ func TestMovedFollowersLastMail(t *testing.T) {
 	n = len(e.box.all())
 	quietMove := strings.Repeat("cd", 16)
 	release(quiet, quietMove, false)
+	e.m.round(ctx)
+	time.Sleep(100 * time.Millisecond)
+	if got := len(e.box.all()); got != n {
+		t.Fatalf("the last mail went before the page was public or 30 days passed: %d", got-n)
+	}
+	// Nobody switched the page on: after 30 days the mail goes anyway.
+	e.st.DB.Exec(`UPDATE mail_follow_moved SET queued_at = queued_at - ?`, int64((store.MovedFollowHold+time.Hour)/time.Second))
 	e.m.round(ctx)
 	m := e.box.wait(t, n+1)[n].msg
 	quietLink := "https://nieuw.example/verhuisd/" + quietMove + "/page/0"

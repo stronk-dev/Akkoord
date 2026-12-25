@@ -441,9 +441,13 @@ overlijden* 3 (a lid invite from the admin), *A reply is reported* 4–5,
 - **One box with Compose** (R19 on a NAS or VPS, at home in a quiet week):
   with the update helper running next to the app, the same card names the
   running release and lets the designated admin type a version and *Ophalen*.
-  When nobody is designated yet and the server has one admin, that admin
-  taps *Ik beslis over updates* (confirming it is them first); with more
-  admins the card names the server command instead.
+  The card is always there and says who decides (*Wie beslist over
+  updates*). While nobody does, any admin taps *Ik beslis over updates*
+  (confirming it is them first) or asks another admin, who says *Ja, ik
+  beslis* from the bell; the one who decides hands it on the same way.
+  Without the helper the card shows *Updaten vanuit Beheer instellen* (the
+  three compose steps). A tag whose images are not built yet reads *nog niet
+  gepubliceerd*.
   The helper fetches only that tag (or the one the operator pinned), and the
   offer shows the admin notes of every version between the running and the
   offered one, *Actie nodig* first in mind; the English developer notes
@@ -7349,7 +7353,9 @@ landing page:
   the operator. The selected band's counts show original recordings, local
   files, verified copies and failed jobs. Refresh updates the counts.
   (M10 moves the storage choices and the machine parts of this panel to
-  Machines, §4ac.) With a paired disk worker, *Opslagwerker* replaces the S3 labels. The
+  Machines, §4ac.) With a paired disk worker, *Opslagwerker* replaces the S3 labels; with
+  that machine and S3 together (M65), *Waar originelen buiten deze server staan* names the
+  store for the server and per band, and *Versleuteling* shows once per store. The
   panel reports last contact, capacity, cache use and missing copies.
   *Vertrouwen en certificaten* shows both expiries, worker certificate
   fingerprint and renewal instructions. The single mirror choice uses a

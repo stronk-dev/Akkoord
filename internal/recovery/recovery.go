@@ -40,7 +40,7 @@ const (
 )
 
 // Names a bundle may hold, relative to the data folder.
-var validName = regexp.MustCompile(`^(backup\.key|provider\.key|storage/config\.json|storage/keys/[a-zA-Z0-9_-]{1,48}\.key|media/\.urlkey)$`)
+var validName = regexp.MustCompile(`^(backup\.key|provider\.key|storage/(s3/)?config\.json|storage/(s3/)?keys/[a-zA-Z0-9_-]{1,48}\.key|media/\.urlkey)$`)
 
 // ValidName reports whether name may be in a bundle.
 func ValidName(name string) bool { return validName.MatchString(name) }

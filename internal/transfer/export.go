@@ -105,20 +105,20 @@ func (r *exportReport) run(args []string) error {
 		return errors.New("cannot open this server's database")
 	}
 	defer conn.Close()
-	_, err = r.export(ctx, conn, ws, recDir, mediaDir, dest)
+	_, err = r.export(ctx, conn, ws, recDir, mediaDir, dest, nil)
 	return err
 }
 
 // export writes the bundle of band ws to dest from one read snapshot and
 // returns the exporter (its manifest and the row → bundle id map).
-func (r *exportReport) export(ctx context.Context, conn *sql.DB, ws int64, recDir, mediaDir, dest string) (*exporter, error) {
+func (r *exportReport) export(ctx context.Context, conn *sql.DB, ws int64, recDir, mediaDir, dest string, elsewhere server.OriginalSource) (*exporter, error) {
 	// One read snapshot: every row of the bundle comes from the same moment.
 	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, errors.New("cannot read this server's database")
 	}
 	defer tx.Rollback()
-	e := &exporter{ctx: ctx, tx: tx, ws: ws, recDir: recDir, mediaDir: mediaDir}
+	e := &exporter{ctx: ctx, tx: tx, ws: ws, recDir: recDir, mediaDir: mediaDir, elsewhere: elsewhere}
 	if err := e.collect(); err != nil {
 		return nil, err
 	}
@@ -145,8 +145,10 @@ type exporter struct {
 	recDir, mediaDir string
 	m                manifest
 	next             int64
-	text             map[string][]byte // blob path → bytes held in memory
-	files            map[string]string // blob path → a local file
+	text             map[string][]byte     // blob path → bytes held in memory
+	files            map[string]string     // blob path → a local file
+	remote           map[string]remoteBlob // blob path → an original kept elsewhere
+	elsewhere        server.OriginalSource // reads originals kept elsewhere (nil: the CLI; they count as missing)
 	// Row id → bundle id of what travels (V13 refers to them).
 	people, songs, revs, sets, grips, events, recs, media map[int64]int64
 	recOrigin                                             map[int64]string          // bundle recording → judge origin (originals only)
@@ -173,6 +175,31 @@ func (e *exporter) fileBlob(id int64, path string) blob {
 	return blob{Path: p}
 }
 
+// remoteBlob is an original read from where its placement keeps it.
+type remoteBlob struct {
+	size   int64
+	digest string
+	open   func(context.Context) (io.ReadCloser, error)
+}
+
+// original is the blob of an original (kind "rec" or "media", row id):
+// the file on this host, else the copy kept elsewhere when this server can
+// read it (the way the backup does), else missing: bring it home first.
+func (e *exporter) original(id int64, kind string, row int64, path string) blob {
+	if regular(path) {
+		return e.fileBlob(id, path)
+	}
+	if e.elsewhere != nil {
+		if size, digest, open, ok := e.elsewhere.Original(e.ctx, kind, row); ok {
+			p := "blobs/" + strconv.FormatInt(id, 10)
+			e.remote[p] = remoteBlob{size: size, digest: digest, open: open}
+			return blob{Path: p}
+		}
+	}
+	e.m.Blocked.Missing++ // kept elsewhere out of reach, or lost
+	return e.fileBlob(id, path)
+}
+
 // query runs q and calls scan for every row.
 func (e *exporter) query(q string, scan func(*sql.Rows) error, args ...any) error {
 	rows, err := e.tx.QueryContext(e.ctx, q, args...)
@@ -197,7 +224,7 @@ func (e *exporter) count(q string, args ...any) int64 {
 }
 
 func (e *exporter) collect() error {
-	e.text, e.files = map[string][]byte{}, map[string]string{}
+	e.text, e.files, e.remote = map[string][]byte{}, map[string]string{}, map[string]remoteBlob{}
 	m := &e.m
 	m.Format, m.Version, m.Schema = format, version, db.Latest()
 	if err := e.tx.QueryRowContext(e.ctx, `SELECT name FROM workspaces WHERE id = ?`, e.ws).Scan(&m.Band); err != nil {
@@ -593,11 +620,7 @@ func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]i
 		if d.History, err = e.history(x.id); err != nil {
 			return err
 		}
-		path := filepath.Join(e.recDir, strconv.FormatInt(x.id, 10)+"."+x.ext)
-		if !regular(path) {
-			b.Missing++ // kept elsewhere (a machine, S3) or lost: bring it home first
-		}
-		a.File = e.fileBlob(a.ID, path)
+		a.File = e.original(a.ID, "rec", x.id, filepath.Join(e.recDir, strconv.FormatInt(x.id, 10)+"."+x.ext))
 		a.Rec = d
 		m.Assets = append(m.Assets, a)
 	}
@@ -639,11 +662,7 @@ func (e *exporter) assets(songs, people, sets map[int64]int64, items map[int64]i
 				b.Missing++
 			}
 		}
-		path := filepath.Join(e.mediaDir, server.MediaFile(id, ext, ".o"))
-		if !regular(path) {
-			b.Missing++
-		}
-		a.File = e.fileBlob(a.ID, path)
+		a.File = e.original(a.ID, "media", id, filepath.Join(e.mediaDir, server.MediaFile(id, ext, ".o")))
 		m.Assets = append(m.Assets, a)
 		return nil
 	}, ws)
@@ -680,6 +699,22 @@ func (e *exporter) write(dest string) (string, *counts, error) {
 		var bl blob
 		if data, ok := e.text[p]; ok {
 			bl, err = put(p, zip.Deflate, bytes.NewReader(data))
+		} else if rb, ok := e.remote[p]; ok {
+			// Read where it is kept and checked against the recorded size
+			// and SHA-256, as the backup does.
+			var rc io.ReadCloser
+			if rc, err = rb.open(e.ctx); err == nil {
+				bl, err = put(p, zip.Store, io.LimitReader(rc, rb.size+1))
+				rc.Close()
+				if err == nil && (bl.Size != rb.size || bl.SHA256 != rb.digest) {
+					f.Close()
+					return "", nil, fmt.Errorf("object %d: the original kept elsewhere does not match its checksum", i)
+				}
+			}
+			if err != nil {
+				f.Close()
+				return "", nil, fmt.Errorf("object %d: the original kept elsewhere could not be read (%v)", i, err)
+			}
 		} else if path, ok := e.files[p]; ok {
 			var src *os.File
 			if src, err = os.Open(path); err == nil {
@@ -813,12 +848,8 @@ func (e *exporter) own(songs, people map[int64]int64, members []int64) error {
 						c.Version = 0
 					}
 				}
-				path := filepath.Join(e.recDir, strconv.FormatInt(id, 10)+"."+ext)
-				if !regular(path) {
-					b.Missing++
-				}
 				o.ID = e.id()
-				o.File, o.Rec = e.fileBlob(o.ID, path), d
+				o.File, o.Rec = e.original(o.ID, "rec", id, filepath.Join(e.recDir, strconv.FormatInt(id, 10)+"."+ext)), d
 				m.Own = append(m.Own, o)
 				m.Omitted.PrivateRecordings--
 				return nil

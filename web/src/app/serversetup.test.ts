@@ -366,6 +366,26 @@ test('Basis: a failed or never-run Hersteltest and missing originals keep the ba
   assert.equal(basis({...green(), health: {ffmpeg: true, backup: {...kept, check: 'failed'}}}).state === 'aan', false);
 });
 
+// R2-6 (band leader, 25 Dec 2026, "Telt als 'Deels'"): the only backup on
+// the database's own disk counts for half: the item says Deels, leads to
+// the Back-up card for a second disk, and Basis is Deels, not Aan.
+test('Basis: a backup on the database disk is Deels and asks for a second disk', () => {
+  const kept = {configured: true, folder: '/srv/backup', recovery: true};
+  const one = basisItem({...green(), health: {ffmpeg: true, backup: {...kept, one_disk: true}}}, 'Back-up');
+  assert.equal(one.on, false);
+  assert.equal(one.partial, true);
+  assert.match(one.note!, /dezelfde schijf als de database/);
+  assert.equal(one.action, 'Tweede schijf kiezen');
+  assert.equal(one.to, '/beheer?tab=bewaken&focus=admBackup');
+  assert.equal(basis({...green(), health: {ffmpeg: true, backup: {...kept, one_disk: true}}}).state, 'deels');
+  // A failed Hersteltest still says that first.
+  const failed = basisItem({...green(), health: {ffmpeg: true, backup: {...kept, one_disk: true, check: 'failed'}}}, 'Back-up');
+  assert.equal(failed.partial, undefined);
+  assert.match(failed.note!, /hersteltest is mislukt/);
+  const two = basisItem({...green(), health: {ffmpeg: true, backup: {...kept}}}, 'Back-up');
+  assert.equal(two.on, true);
+});
+
 // One line under Basis: what is public on this server and who moderates it,
 // derived from the switches the server serves now (E63).
 test('the Basis line names what is public and who moderates, from the switches', () => {

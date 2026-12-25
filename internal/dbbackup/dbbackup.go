@@ -68,7 +68,8 @@ var (
 )
 
 // File is one key file to include, by its name inside the backup
-// (provider.key, storage/config.json, storage/keys/<id>.key, media/.urlkey).
+// (provider.key, storage/config.json, storage/keys/<id>.key, the same two
+// under storage/s3/ for the S3 originals, media/.urlkey).
 type File struct {
 	Name string
 	Path string
@@ -109,7 +110,7 @@ type ManifestFile struct {
 
 // media/.urlkey is the secret of the signed media links (E20): without it a
 // restored server would refuse every media link it handed out.
-var validName = regexp.MustCompile(`^(provider\.key|storage/config\.json|storage/keys/[a-zA-Z0-9_-]{1,48}\.key|media/\.urlkey)$`)
+var validName = regexp.MustCompile(`^(provider\.key|storage/(s3/)?config\.json|storage/(s3/)?keys/[a-zA-Z0-9_-]{1,48}\.key|media/\.urlkey)$`)
 
 // ---------- key ----------
 
@@ -604,4 +605,52 @@ func OpenObject(r io.Reader, k Key, w io.Writer) (int64, string, error) {
 		return n, "", err
 	}
 	return n, hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// ReplaceKey writes a new random key to p in one rename (a hand-over,
+// server/keyrotate.go). The old key is not kept.
+func ReplaceKey(p string) (Key, error) {
+	k := make([]byte, 32)
+	rand.Read(k)
+	tmp := p + ".new"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	_, err = f.WriteString(base64.StdEncoding.EncodeToString(k) + "\n")
+	if e := f.Sync(); err == nil {
+		err = e
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = os.Rename(tmp, p)
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return nil, err
+	}
+	if d, err := os.Open(filepath.Dir(p)); err == nil {
+		d.Sync()
+		d.Close()
+	}
+	return k, nil
+}
+
+// RotateKey replaces the key at p after record has noted the old one
+// (its id and pool id). No key file: nothing to rotate (false).
+func RotateKey(p string, record func(old Key) error) (bool, error) {
+	old, err := LoadKey(p, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := record(old); err != nil {
+		return false, err
+	}
+	_, err = ReplaceKey(p)
+	return err == nil, err
 }
