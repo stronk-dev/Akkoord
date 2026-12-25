@@ -19,6 +19,7 @@ import { dropInkWaiting } from './ink.ts';
 import { dropBandCollecties } from './grepen.ts';
 import { refusedText } from './badges.ts';
 import { objectBand } from './objectpage.ts';
+import { awayPanel, AWAY_CSS } from './agendaaway.ts';
 
 const CSS = `
 #bandBtn{display:flex;align-items:center;gap:6px;background:#ffffff14;border:1px solid #ffffff26;color:#f4ece4;border-radius:18px;padding:3px 10px 3px 4px;min-height:0;font-weight:600;font-size:13px;max-width:min(42vw,260px)}
@@ -69,7 +70,7 @@ const CSS = `
 .origin{font-size:12px;color:var(--mut)}
 `;
 let styled = false;
-function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
+function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS + AWAY_CSS; document.head.append(s) }
 
 export const bands = (): MyBand[] => app.me?.bands ?? [];
 export const otherBands = () => bands().filter(b => b.slug !== band());
@@ -273,9 +274,11 @@ export async function showAgenda(root: HTMLElement) {
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   root.innerHTML = `<h2>${t('agenda.mine')}</h2><div id="agOpen"></div><p class="small">${t('agenda.mineIntro')}</p>
     <p class="small agHow">${icon('auto')} ${t('agenda.mineHow')}</p>
+    <section id="agAway" aria-labelledby="agAwayH"></section>
     <details id="agFeed" class="agFeed"><summary>${icon('calendar')} ${t('firstday.subscribe')} <span class="agFeedChev" aria-hidden="true">${icon('down')}</span></summary><div id="agFeedB" class="small">${t('common.loading')}</div></details><div id="agBody" class="small">${t('common.loading')}</div>`;
   void agendaQuestions(root.querySelector<HTMLElement>('#agOpen')!, iso(from));
   feedPanel(root.querySelector<HTMLDetailsElement>('#agFeed')!);
+  void awayPanel(root.querySelector<HTMLElement>('#agAway')!).then(() => { if (location.hash === '#agAway') root.querySelector('#agAway')?.scrollIntoView({ block: 'start' }) });
   const r = await api<MyEvent[]>('GET', `/api/me/agenda?from=${iso(from)}&to=${iso(to)}`);
   const body = root.querySelector('#agBody')!;
   if (!r.ok) { body.textContent = t('agenda.loadFailed'); return }

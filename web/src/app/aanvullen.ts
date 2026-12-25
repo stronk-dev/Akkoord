@@ -224,7 +224,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   root.id = 'fillPane';
   root.className = 'fillpane';
   root.setAttribute('role', 'region');
-  root.setAttribute('aria-label', uiText('firstday.proposal'));
+  root.setAttribute('aria-label', uiText('guess.title'));
   pane.querySelector('.edwrap')?.before(root);
   pane.classList.add('filling');
   document.getElementById('edFill')?.setAttribute('aria-pressed', 'true');
@@ -529,7 +529,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     o.selectionState(selected, !!editing, !!staleNote || !selected || now() === base, n.all > 0);
     root.innerHTML =
       (toolOnly ? `<div class="fhd"><div class="fttl">${icon('brush')}<b>${esc(toolTitle)}</b><span class="small" id="fSum">${summary()}</span></div>`
-        : `<div class="fhd"><div class="fttl">${icon('fill')}<b>${uiText('firstday.proposal')}</b><span class="small" id="fSum">${summary()}</span><span class="sp"></span>` +
+        : `<div class="fhd"><div class="fttl">${icon('fill')}<b>${uiText('guess.title')}</b><span class="small" id="fSum">${summary()}</span><span class="sp"></span>` +
       `<label class="fscope"><span class="small">${uiText('uiLiedjes.deel')}</span><select id="fScope" aria-label="${uiAttribute('uiLiedjes.alleenEenDeel')}">${scopeOptions()}</select></label></div>`) +
       (staleNote ? `<div class="banner fstale" role="alert">${icon('warn')} ${uiText('uiLiedjes.iemandAndersHeeftDitLiedje')} <button class="sm pri" data-retry>${uiText('uiLiedjes.opnieuwOpDeNieuwsteVersie')}</button></div>` : '') +
       `<p class="small fplan">${plan()}</p>` +

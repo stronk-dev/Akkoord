@@ -1,5 +1,53 @@
 [
   {
+    "id": "2026-12-25-woorden",
+    "date": "2026-12-25",
+    "title": "Eén woord voor één ding",
+    "items": [
+      "Ik → Mijn notities toont alles wat alleen jij ziet: je kanttekeningen bij liedjes, je eigen kladblok en wat je uit eerdere bands meenam.",
+      "Er is één Werklijst. Wat iemand je geeft, staat erin als groep, en Op de werklijst van… begint met Mij. Een werklijst voor een optreden geef je vanaf dat optreden.",
+      "Onder elk tekstvak staat wie het leest: de band, alleen de leden, jullie twee of iedereen op een plein.",
+      "Wat Akkoord voor je raadt heet Inschatting, een bewaarde wijziging staat in de Geschiedenis, en machinewerk in Beheer heet Verwerking.",
+      "Optie loslaten en Terughalen zeggen nu dat de datum als voorstel blijft staan, met set, notities en bezetting.",
+      "Op de Scene heet het tabblad Uitgebracht, en in Instellingen staan de Spelers."
+    ]
+  },
+  {
+    "id": "2026-12-25-eigen-invaller",
+    "date": "2026-12-25",
+    "title": "Eerst je eigen invaller",
+    "items": [
+      "Valt een partij open, dan staat Vraag {naam} voor je eigen invaller die het speelt vóór Invaller zoeken. Eén tik zet die op de datum en stelt de vraag één keer.",
+      "Een verschoven of geschrapte datum hoort alleen wie die datum vraagt, niet elke invaller van de band."
+    ]
+  },
+  {
+    "id": "2026-12-25-gemist-agenda",
+    "date": "2026-12-25",
+    "title": "Gemist laat ook de agenda zien",
+    "items": [
+      "Onder Sinds je laatste keer staat nu In de agenda: één rustige regel per gewijzigde datum, en voor een avond die je miste hoeveel bandnotities erbij kwamen. Geen meldingen, alleen als je kijkt."
+    ]
+  },
+  {
+    "id": "2026-12-25-bevestigen-compleet",
+    "date": "2026-12-25",
+    "title": "Bevestigen zodra de bezetting rond is",
+    "items": [
+      "Staat elke partij van een voorstel of optie, dan kun je op Vandaag meteen bevestigen, ook als iemand nog niet antwoordde. Je ziet wie dat is.",
+      "Naast Herinner staat nu Delen: de groepslink voor de groepsapp. Herinner zegt eerlijk wie geen melding krijgt."
+    ]
+  },
+  {
+    "id": "2026-12-25-afwezig",
+    "date": "2026-12-25",
+    "title": "Afwezig, één keer voor al je bands",
+    "items": [
+      "Ben je een tijd weg? Zet het één keer in Ik → Mijn agenda → Afwezig. Het telt als kan niet in al je bands en voor invalwerk; je bands zien alleen dat je er niet bent.",
+      "Speel je toch een keer mee, geef dan in die band zelf je antwoord. Telt het in een band nooit, zet het daar uit met Telt hier niet."
+    ]
+  },
+  {
     "id": "2026-12-25-achter-de-hand-op-papier",
     "date": "2026-12-25",
     "title": "Achter de hand op papier en in het briefje",

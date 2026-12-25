@@ -452,6 +452,8 @@ var askOpen = `e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
 		AND NOT (e.day = ? AND ? >= ` + eventStartSQL + `)
 		AND EXISTS (SELECT 1 FROM members am WHERE am.id = ? AND am.workspace_id = e.workspace_id AND am.removed_at IS NULL AND ` + askedOf("am") + `
 			AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = am.id AND a.day = e.day AND a.part = e.part)
+			-- A personal afwezig (M27, away.go) that counts here is the answer kan niet.
+			AND NOT (am.away_off = 0 AND EXISTS (SELECT 1 FROM away_ranges ar WHERE ar.account_id = am.account_id AND e.day BETWEEN ar.day_from AND ar.day_to))
 			AND NOT (am.tier = 'lid' AND NOT EXISTS (SELECT 1 FROM members so
 				WHERE so.workspace_id = am.workspace_id AND so.id <> am.id AND so.removed_at IS NULL AND so.tier = 'lid')))`
 
@@ -999,7 +1001,12 @@ func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]
 	for i := range out {
 		out[i].Badges = badges[out[i].Band]
 	}
-	return out, nil
+	// A personal afwezig (M27, away.go) is one more automatic kan niet.
+	away, err := s.awayDays(ctx, ws, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, away...), nil
 }
 
 // withAuto merges the automatic answers into band ws's hand answers: for

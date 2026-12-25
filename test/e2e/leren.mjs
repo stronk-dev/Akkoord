@@ -48,15 +48,16 @@ try {
   check((await call(V, 'GET', '/api/leerlijst')).j === null, 'without a list the answer is null');
   check(await V.ev(`return document.getElementById('learnBadge').hidden`), 'invaller without a list: no learn badge');
 
-  // ---- Anna: Op leerlijst van… from the setlist row (right click / long press) ----
+  // ---- Anna: Op de werklijst van… from the setlist row (right click / long press) ----
   await A.go(`/setlijsten/${sl.id}`);
   await A.until(`return !!document.querySelector('#lItems [data-i="0"] a.t')`);
   await A.ev(`const e=document.querySelector('#lItems [data-i="0"] a.t');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+10,clientY:r.top+5}))`);
-  check(await A.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem],.pop.ctx button')].some(b=>b.textContent.includes('Op leerlijst van'))`), 'lid: the setlist row has Op leerlijst van…');
-  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem],.pop.ctx button')].find(b=>b.textContent.includes('Op leerlijst van')).click()`);
+  check(await A.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem],.pop.ctx button')].some(b=>b.textContent.includes('Op de werklijst van'))`), 'lid: the setlist row has Op de werklijst van… (M54)');
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem],.pop.ctx button')].find(b=>b.textContent.includes('Op de werklijst van')).click()`);
   check(await A.until(`return !!document.querySelector('dialog.choose [data-choice="${vid}"]')`), 'lid: pick whose list');
+  check(await A.ev(`return document.querySelector('dialog.choose [data-choice]')?.textContent.trim().startsWith('Mij (mijn eigen werklijst)')`), 'M54: mij comes first in Op de werklijst van…');
   await A.click(`dialog.choose [data-choice="${vid}"]`);
-  check(await A.until(`return document.querySelector('#lItems [data-i="0"] .lrnof')?.textContent.includes('op leerlijst van Vera')`), 'lid: the setlist row says op leerlijst van Vera');
+  check(await A.until(`return document.querySelector('#lItems [data-i="0"] .lrnof')?.textContent.includes('op de werklijst van Vera')`), 'lid: the setlist row says op de werklijst van Vera');
   check(await A.ev(`return !document.querySelector('#lItems [data-i="1"] .lrnof')`), 'lid: only on the song that is on it');
   let ns = await learnNotices(V);
   check(ns.length === 1 && ns[0].count === 1 && ns[0].by === 'Anna' && ns[0].alert?.kind === 'requests' && ns[0].alert.path.endsWith('/oefenen') && !/Zomerregen|Nachtbus/.test(ns[0].alert.body),
@@ -72,7 +73,7 @@ try {
   await V.go(`/liedjes/${songs[1]}`);
   await V.until(`return !!document.getElementById('sTitle')?.textContent`);
   await sleep(400);
-  check(await V.ev(`return !document.getElementById('sLearnOf').checkVisibility()`), 'invaller: no Op leerlijst van… on the song page');
+  check(await V.ev(`return !document.getElementById('sLearnOf').checkVisibility()`), 'invaller: no Op de werklijst van… on the song page');
   // W30: the invaller studies from the same row (Bronnen, Werklijst), without the lid's chip.
   check(await V.ev(`return ['sRecBtn','sPractice'].every(id=>document.getElementById(id)?.checkVisibility())`), 'invaller: Bronnen and Werklijst are on the song page');
   check((await call(V, 'GET', '/api/leerlijsten/liedjes')).status === 403, 'invaller: whose list a song is on is for lids');
@@ -84,7 +85,7 @@ try {
   check(await V.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden&&/\\d/.test(b.textContent)`), 'trigger: the bell shows a new notice');
   await V.click('#noticeBtn');
   const nid = ns[0].id;
-  check(await V.until(`return /Anna zette 2 liedjes op je leerlijst voor het optreden van/.test(document.querySelector('.ntl [data-n="${nid}"]')?.textContent||'')`), 'tap 1: the bell says Anna zette 2 liedjes op je leerlijst voor het optreden van …');
+  check(await V.until(`return /Anna zette 2 liedjes op je werklijst voor het optreden van/.test(document.querySelector('.ntl [data-n="${nid}"]')?.textContent||'')`), 'tap 1: the bell says Anna zette 2 liedjes op je leerlijst voor het optreden van …');
   await V.click(`.ntl [data-n="${nid}"]`);
   check(await V.until(`${path}==='/oefenen'`), 'tap 2: the notice opens Oefenen');
   // One list, one tick (UX §4ap): the band's songs are the first group of her werklijst.

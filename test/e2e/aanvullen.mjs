@@ -69,7 +69,7 @@ try {
     check(await bewerken(), 'Bewerken shows the Aanvullen icon in the editor toolbar at ' + w);
     const btn = await p.ev(`const b=document.getElementById('edFill'),r=b.getBoundingClientRect(),t=document.getElementById('edTools').getBoundingClientRect();
       return {label:b.getAttribute('aria-label'),tip:b.dataset.tip,icon:!!b.querySelector('svg'),inBar:r.top>=t.top-1&&r.bottom<=t.bottom+1,more:document.getElementById('edMore').getAttribute('aria-expanded')}`);
-    check(btn.label.startsWith('Aanvullen: ontbrekende akkoorden, maatstrepen, tekst of timing voorstellen') && btn.tip.includes('niets bewaard tot je de selectie opslaat') && btn.icon, 'icon with tooltip and label at ' + w, btn);
+    check(btn.label.startsWith('Aanvullen: ontbrekende akkoorden, maatstrepen, tekst of timing laten inschatten') && btn.tip.includes('niets bewaard tot je de selectie opslaat') && btn.icon, 'icon with tooltip and label at ' + w, btn);
     check(btn.inBar && btn.more !== 'true', 'the icon is visible without opening the toolbar\'s Meer at ' + w, btn);
     check(await p.until(`return document.getElementById('edFillN').textContent==='5' && !document.getElementById('edFillN').hidden`, 4000), 'the badge includes the two optional chord rows above lyrics (5) at ' + w, await p.text('#edFillN'));
     const n0 = (await revs(id)).length;

@@ -265,7 +265,7 @@ function changesFor(p: { slot: SlotId; value: string; isrc?: string; chart?: Pro
 const apply = (body: string, changes: Change[]) => changes.reduce(applySource, body);
 
 const stateText = (v: SlotView) => v.state === 'linked' ? 'Gekoppeld' : v.state === 'empty' ? uiText('uiLiedjes.nietGekoppeld') : v.state === 'removed' ? 'Weggehaald' :
-  [uiText('firstday.proposal'), v.suggestion!.match, viaText(v.suggestion!.via)].filter(Boolean).join(' · ');
+  [uiText('guess.title'), v.suggestion!.match, viaText(v.suggestion!.via)].filter(Boolean).join(' · ');
 function suggestionText(s: Suggestion) {
   if (s.chart) return `${esc(s.chart.source)} · ${esc(matchText(s.chart).how)} · ${s.chart.chords.slice(0, 8).map(esc).join(' ')}${s.chart.chords.length > 8 ? ' …' : ''} · ${esc(madeBy(s.chart))} · ${esc(s.chart.license)}`;
   if (s.slot === 'musicbrainz') return esc(hitText(s.hit));

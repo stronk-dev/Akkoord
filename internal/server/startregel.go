@@ -15,7 +15,8 @@ import (
 // offers Herinner, the planner's own reminder), somebody's standing answer
 // is older than six weeks (the line names them and offers Opnieuw vragen,
 // the date's group link; M22), or a voorstel or optie that everyone answered
-// (the line offers Bevestigen). A confirmed
+// or whose line-up is complete while someone is silent (the line offers
+// Bevestigen; M38). A confirmed
 // date that everyone answered asks nothing and has no line.
 type startRegel struct {
 	Slug  string   `json:"slug"`
@@ -42,7 +43,10 @@ type startRegel struct {
 	// six weeks (M22): the line asks again through the date's group link,
 	// never by push or mail (the passive member's bridge is the group app).
 	Reask   []string `json:"reask,omitempty"`
-	Confirm bool     `json:"confirm,omitempty"` // a voorstel or optie nobody owes an answer: Bevestigen
+	Confirm bool     `json:"confirm,omitempty"` // a voorstel or optie nobody owes an answer, or whose line-up is complete: Bevestigen
+	// Complete: the line-up is played while someone is still silent (M38):
+	// Bevestigen goes beside Herinner and the line names who is silent.
+	Complete bool `json:"complete,omitempty"`
 }
 
 // regelDays: the coming week, today included (the regelaar's weekly look).
@@ -104,6 +108,14 @@ func (s *server) startRegelFor(r *http.Request, bands []store.MyBand, agenda []s
 			if first {
 				s.st.DB.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM reminder_days WHERE workspace_id = ? AND question = ? AND day = ?)`,
 					id, "slot:"+e.Day+":"+e.Part, today).Scan(&row.Reminded)
+			}
+			// Bevestigen once the line-up is complete (M38, I21: silence never
+			// counts): the silent players are named, Herinner stays beside it.
+			if open && k.Ready.Lineup.Complete {
+				ev, err := s.st.Event(r.Context(), id, e.ID)
+				if err == nil {
+					row.Rev, row.Confirm, row.Complete = ev.Rev, true, true
+				}
 			}
 		case len(row.Reask) > 0:
 		case open:

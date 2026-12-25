@@ -755,7 +755,7 @@ func (s *Store) writeSlot(ctx context.Context, tx *sql.Tx, p Programme, old, nw 
 func (s *Store) notifyGigs(ctx context.Context, ch programmeChanges) []int64 {
 	var out []int64
 	for _, g := range ch.gigs {
-		out = append(out, s.NotifyEventChange(ctx, Member{Workspace: Workspace{ID: g.ws}}, g.gig, "changed")...)
+		out = append(out, s.NotifyEventChange(ctx, Member{Workspace: Workspace{ID: g.ws}}, g.gig, "changed", nil)...)
 	}
 	return out
 }

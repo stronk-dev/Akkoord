@@ -58,7 +58,7 @@ try {
   check((await block(A)).includes('4 kunnen, 1 misschien'), 'four can and one maybe', await block(A));
   await A.click('.ndBox .ndWarn a');
   check(await A.until(`return document.querySelector('#bNeeds .ndRole[data-role=gitaar] [data-np=edit]')`, 10000), 'Band → Spullen: every role in the band');
-  check((await A.text('#bNeeds .ndRole[data-role=gitaar]')).includes('voorstel: 1 gitaarversterker'), 'a suggestion from the role name, not yet saved');
+  check((await A.text('#bNeeds .ndRole[data-role=gitaar]')).includes('inschatting: 1 gitaarversterker'), 'a suggestion from the role name, not yet saved');
   await A.click('#bNeeds .ndRole[data-role=gitaar] [data-np=edit]');
   check(await A.ev(`return document.querySelector('#bNeeds .ndRole[data-role=gitaar] select').value==='versterker:gitaar'`), 'the editor starts from the suggestion');
   await shots(A, 'profile', '#bNeeds', '#vBand');

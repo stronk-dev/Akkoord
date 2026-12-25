@@ -548,7 +548,7 @@ try {
     }
     await A.ev(`document.documentElement.dataset.theme='light'`);
   }
-  check(await A.ev(`return document.getElementById('sLearnOf').textContent.trim()`)==='Op leerlijst van…','W30: a song on nobody\'s leerlijst offers Op leerlijst van… to a lid');
+  check(await A.ev(`return document.getElementById('sLearnOf').textContent.trim()`)==='Op de werklijst van…','W30, M54: a song on nobody\'s werklijst offers Op de werklijst van… to a lid');
   // W30: a drummer's row has no Oefen grepen; it waits in ⋯ under Meer (folded, one tap further).
   // On a phone (leader, 24 Dec) Bronnen and Werklijst are in ⋯ too, Oefen grepen still under Meer.
   await B.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:['drums']})})`);

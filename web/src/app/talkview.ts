@@ -89,7 +89,7 @@ const audTip = (): Record<string, string> => ({
   direct: tr('talk.audDirectTip'),
 });
 /** The inbox filters: the ids stay Dutch (they are in the URL), the buttons follow the language. */
-const groupName = (g: string) => (({ Alles: tr('talk.all'), Ongelezen: tr('talk.unread'), Privé: tr('talk.audPrivate'), Ruimtes: tr('talk.spaces'), Band: tr('rail.band'), Pleinen: tr('talk.pleinen'), Onderwerpen: tr('talk.topics'), Voorstellen: tr('talk.proposals') }) as Record<string, string>)[g] ?? g;
+const groupName = (g: string) => (({ Alles: tr('talk.all'), Ongelezen: tr('talk.unread'), Privé: tr('talk.audPrivate'), Ruimtes: tr('talk.spaces'), Band: tr('rail.band'), Pleinen: tr('talk.fromPleinen'), Onderwerpen: tr('talk.topics'), Voorstellen: tr('talk.proposals') }) as Record<string, string>)[g] ?? g;
 const go = (path: string) => { if (here() + location.search + location.hash !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
 function parse(p: string): Route {
@@ -272,10 +272,11 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
 const rowDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 
 async function showInbox(main: HTMLElement) {
-  document.title = tr('talk.inbox') + ' · Akkoord';
+  // M54 (A2 COH-7): the page is titled like its tab, Overleg; Inbox stays the name of the list's side link.
+  document.title = tr('rail.overleg') + ' · Akkoord';
   // + is the one door at every width (S48, U93): the thing first (E70), a
   // bandmate, then a space with another band (R15, rare); the list starts high.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2><span class="sp"></span><span class="tkallread"></span>${full() ? `<button type="button" class="sm tkadd caret" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}" data-tip="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('rail.overleg')}</h2><span class="sp"></span><span class="tkallread"></span>${full() ? `<button type="button" class="sm tkadd caret" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}" data-tip="${tr('talk.aboutThing')}, ${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
@@ -295,8 +296,8 @@ async function showInbox(main: HTMLElement) {
     // E70: talk at the thing first; a private message and a space after it.
     const thing: CtxItem = { label: tr('talk.aboutThing'), icon: 'chat', run: () => void startTopic() };
     // A read-only band still talks (S47): + then offers only the bandmates, no topic, channel or space.
-    if (bandReadonly()) { if (mates.length) menu(add, mates, tr('talk.inbox'), 'end', { sheet: true }); return }
-    menu(add, [thing, '-', ...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('talk.inbox'), 'end', { sheet: true });
+    if (bandReadonly()) { if (mates.length) menu(add, mates, tr('rail.overleg'), 'end', { sheet: true }); return }
+    menu(add, [thing, '-', ...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('rail.overleg'), 'end', { sheet: true });
   };
   const box = main.querySelector<HTMLElement>('#talkIndex')!;
   void showRequests(box.querySelector<HTMLElement>('#inboxRequests')!);

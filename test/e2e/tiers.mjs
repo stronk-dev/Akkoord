@@ -862,7 +862,7 @@ try {
   check(vk.length === 1 && vk[0].kanttekeningen.some(n => n.text === 'veras-eigen' && n.title === 'Nachtvlucht') && !vk[0].back, 'E93 aanhang: her own note is kept for her', vk);
   check(!((await call(A, 'GET', '/api/me/aantekeningen')).j || []).length && !(await call(A, 'GET', `/api/margin/${song.id}`)).j.some(x => x.text === 'veras-eigen'), 'E93: the band does not receive it');
   await V.go('/ik/aantekeningen');
-  check(await V.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('veras-eigen')&&t.includes('Nachtvlucht')`), 'E93 aanhang at 390: Ik → Eigen aantekeningen shows it');
+  check(await V.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('veras-eigen')&&t.includes('Nachtvlucht')`), 'E93 aanhang at 390: Ik → Mijn notities shows it');
   lk = await leak(V);
   check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang session: no lyric anywhere it went', lk);
   // Someone in no band any more (or only on a crew seat) has their own Gesprekken only.

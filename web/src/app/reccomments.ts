@@ -308,7 +308,7 @@ export function composerHtml() {
   const me = app.me ? { id: app.me.id, name: app.me.name } : { id: 0, name: '' };
   const open = bar.at != null || bar.van != null;
   return `<form class="rcf rcbar" data-cf="bar"${bar.at != null ? ` data-at="${bar.at}"` : ''}${bar.end != null ? ` data-end="${bar.end}"` : ''}>
-    ${pupilTake() ? `<p class="small rcsees" id="rcSees">${icon('eye')} ${uiText('lbinbox.composer')}</p>` : ''}<div class="rcb1">${avatar(me, 24)}${mentionWrap(`<textarea maxlength="2000" rows="1" placeholder="${esc(barPlaceholder())}" aria-label="${uiAttribute('uiOpnames.opmerking')}"${pupilTake() ? ' aria-describedby="rcSees"' : ''}>${esc(barDraft)}</textarea>`)}
+    ${pupilTake() ? `<p class="small rcsees" id="rcSees">${icon('eye')} ${uiText('lbinbox.composer')}</p>` : `<p class="small rcsees" id="rcSees">${icon('people')} ${uiText('whoSees.recording')}</p>`}<div class="rcb1">${avatar(me, 24)}${mentionWrap(`<textarea maxlength="2000" rows="1" placeholder="${esc(barPlaceholder())}" aria-label="${uiAttribute('uiOpnames.opmerking')}" aria-describedby="rcSees">${esc(barDraft)}</textarea>`)}
       <button type="button" class="sm" data-a="cmvan" aria-pressed="${bar.van != null}" data-tip="${uiAttribute('rcbar.vanTip')}">${uiText('rcbar.van')}</button><button type="button" class="sm" data-a="cmtot" ${bar.van == null ? 'disabled' : ''} data-tip="${uiAttribute('rcbar.totTip')}">${uiText('rcbar.tot')}</button></div>
     <div class="rcb2"${open ? '' : ' hidden'}>${barRow2()}</div></form>`;
 }
@@ -347,7 +347,8 @@ export function barTick() {
 function formHtml(at: number | undefined, value = '', label = uiText('firstchannel.post'), kind = 'new') {
   return `<form class="rcf" data-cf="${kind}">
     ${kind === 'new' ? `<span class="small">${at != null ? `${uiText('uiOpnames.opmerkingBij')} <b class="rtime">${host.clock(at)}</b>` : uiText('uiOpnames.opmerkingOverDeHeleOpname')}</span>` : ''}
-    ${mentionWrap(`<textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? uiAttribute('remark.replyPlaceholder') : uiAttribute('uiOpnames.watValtJeOpBijvoorbeeld')}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(composer?.draft ?? value)}</textarea>`)}
+    ${kind === 'new' ? `<span class="small rcsees" id="rcSeesForm">${icon('people')} ${uiText(pupilTake() ? 'lbinbox.composer' : 'whoSees.recording')}</span>` : ''}
+    ${mentionWrap(`<textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? uiAttribute('remark.replyPlaceholder') : uiAttribute('uiOpnames.watValtJeOpBijvoorbeeld')}" aria-label="${uiAttribute('uiOpnames.opmerking')}"${kind === 'new' ? ' aria-describedby="rcSeesForm"' : ''}>${esc(composer?.draft ?? value)}</textarea>`)}
     <span class="row"><button class="pri sm" type="submit" ${composer?.posting ? 'disabled' : ''}>${label}</button><button class="sm" type="button" data-a="cmcancel">${uiText('firstsub.cancel')}</button></span></form>`;
 }
 

@@ -16,7 +16,7 @@
 // "Zo zien leerlingen het" first and shares it on a new link. The pupil sees
 // "Oefenen voor <dag>" at the top without a tap, plays the take inside the
 // assignment and jumps to the right chords. When the set changes under an
-// assignment, the page hides it and the panel says Controleer oefenlijst.
+// assignment, the page hides it and the panel says Controleer werklijst.
 // No attendance, no names, no lyrics.
 // usage: node test/e2e/lesbrief.mjs <baseURL> <invite> [screenshot dir]
 import { oneTransport } from './onetransport.mjs';
@@ -191,7 +191,7 @@ try {
   if (SHOTS) await A.shot(SHOTS + '/lesbrief-practice-panel-1440.png');
   await A.click('#lbPanel [data-b=make]');
   const url2 = await A.until(`return document.getElementById('lbUrl')?.value`, 8000);
-  check(/\/lesbrief\//.test(url2 || '') && /oefenlijst voor .*1 opdracht/.test(await A.text('#lbLinks')), 'the link is made; the list names the practice list', await A.text('#lbLinks'));
+  check(/\/lesbrief\//.test(url2 || '') && /werklijst voor .*1 opdracht/.test(await A.text('#lbLinks')), 'the link is made; the list names the practice list', await A.text('#lbLinks'));
   await A.size(390, 844); await sleep(250);
   if (SHOTS) await A.shot(SHOTS + '/lesbrief-practice-panel-390.png');
   check(await A.ev(`const p=document.getElementById('lbPanel');return p.scrollWidth<=p.clientWidth+1&&[...p.querySelectorAll('.lbtask select')].every(s=>s.getBoundingClientRect().height>=44)`), 'the assignment fits a phone, with 44 px choices');
@@ -217,7 +217,7 @@ try {
   check(!(await O.ev(`return !!document.querySelector('#oefenen .task')`)) && /Eén opdracht staat er even niet bij/.test(await O.ev(`return document.body.innerText`)), 'the page hides the assignment instead of pointing at the wrong song');
   await openPanel();
   const warn = await A.until(`return document.querySelector('#lbLinks [data-b=practice].warn')?.textContent`, 4000);
-  check(/Controleer oefenlijst/.test(warn || ''), 'the panel asks Controleer oefenlijst', warn);
+  check(/Controleer werklijst/.test(warn || ''), 'the panel asks Controleer werklijst (M54)', warn);
   await A.click('#lbLinks [data-b=practice].warn');
   check(await A.until(`return document.querySelector('#lbPanel [data-b=save]')&&document.querySelectorAll('#lbPanel .lbtask').length===1`), 'the list opens for this link');
   await pick('#lbPanel .lbtask [data-f=item]', 0);

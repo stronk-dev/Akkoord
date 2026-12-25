@@ -2,6 +2,7 @@
 // appear in Band and on the date, without duplicate rows or searches.
 import { page, check, finish } from './cdp.mjs';
 import { migratedVoices } from './voice-fixture.mjs';
+import { execFileSync } from 'node:child_process';
 const [base, one, two, three, four, five, db] = process.argv.slice(2);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const day = n => iso(new Date(Date.now() + n * 86400000));
@@ -112,5 +113,32 @@ try {
   check((await plan(N)).lineup.filter(s=>s.member===bram&&s.own_part===false).length===2,'legacy backing voices migrate as optional');
   await N.go('/agenda');
   check(await N.until(`const r=document.querySelector('#agList [data-gig="${gig.id}"] .agline');return r?.querySelector('.agmark')&&!r.innerText.includes('Mist:')`),'an absent backing singer leaves no gap');
+  // M37 · Own regular sub first (A2 BC-4): Bram cannot play the next gig. The open bass offers
+  // Vraag Vera (the band's own invaller who plays it) before Invaller zoeken; one tap puts her on
+  // this date and asks her once; a later save of the line-up asks nobody again.
+  const sql=q=>execFileSync('sqlite3',[db,'.timeout 3000',q],{encoding:'utf8'}).trim();
+  const gig2=(await api(N,'POST','/api/planner/events',{day:day(8),part:'avond',kind:'optreden',state:'bevestigd',start:'20:30',place:'Zaal Noord'})).j;
+  await api(V,'PUT','/api/planner/roles',{roles:['basgitaar']}); // the voice fixture above rewrote the roles table
+  check((await api(N,'PUT',`/api/planner/events/${gig2.id}/lineup`,{slots:[{role:'zang',member:noor,own_part:true},{role:'bas',member:bram,own_part:true}]})).ok,'setup M37: Bram on bass for this gig');
+  await api(B,'PUT','/api/planner/availability',{day:gig2.day,part:'avond',answer:'niet'});
+  const row2=`#vAfspraak [data-b=kom] .plslot[data-member="${bram}"]`;
+  for (const dark of [false,true]) for (const [w,h] of [[1440,900],[390,844]]) {
+    await N.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:dark?'dark':'light'}]});
+    await N.size(w,h);
+    await N.go(`/afspraak/${gig2.id}`);
+    check(await N.until(`const r=document.querySelector('${row2}');const b=[...(r?.querySelectorAll('.plsacts button')||[])];const i=b.findIndex(x=>x.dataset.a==='asksub'),j=b.findIndex(x=>x.dataset.a==='findsub');
+      const q=b[i]?.getBoundingClientRect();return i>=0&&j>i&&b[i].textContent.trim()==='Vraag Vera'&&q.height>=32&&q.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`,9000),`M37: the open bass offers Vraag Vera before Invaller zoeken (${w}${dark?' dark':''})`,await slot(N,'bas'));
+    if (process.env.E2E_SHOTS) { await N.ev(`document.querySelector('${row2}').scrollIntoView({block:'center'})`); await new Promise(r=>setTimeout(r,250)); await shot(N,`m37-vraag-${w}-${dark?'dark':'light'}`) }
+  }
+  await N.send('Emulation.setEmulatedMedia',{features:[]});
+  await N.click(`${row2} [data-a=asksub]`);
+  check(await N.until(`return document.querySelector('#vAfspraak .plslot[data-role=bas]')?.textContent.includes('Vera')&&/Vera staat op bas/.test(document.getElementById('toast')?.textContent||'')`,9000),'M37: one tap puts Vera on the bass for this date',[await slot(N,'bas'),await N.ev(`return document.getElementById('toast')?.textContent`)]);
+  const asked=()=>+sql(`SELECT count(*) FROM notices WHERE member_id=${vera} AND kind='reminder' AND event_id=${gig2.id}`);
+  check(asked()===1,'M37: Vera is asked once',asked());
+  const lineup2=(await plan(N)).events.find(e=>e.id===gig2.id).lineup;
+  check(lineup2.some(s=>s.role==='bas'&&s.member===vera),'M37: the date\'s own line-up has Vera on bass',lineup2);
+  await api(N,'PUT',`/api/planner/events/${gig2.id}/lineup`,{slots:lineup2});
+  check(asked()===1,'M37: saving the line-up again asks nobody twice',asked());
+  check(await V.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder'&&n.event===${gig2.id})`,8000),'M37: Vera finds the question in her bell',[await V.ev(`return JSON.stringify(await (await fetch('/api/notices')).json()).slice(0,600)`),sql(`SELECT id,kind,event_id,day,what,by_member FROM notices WHERE member_id=${vera} ORDER BY id DESC LIMIT 3`)]);
 } catch (e) { console.error(e); check(false, 'threw: ' + e.message) }
 finish();

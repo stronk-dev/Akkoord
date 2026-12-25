@@ -86,7 +86,7 @@ try {
   {
     const nl = cat('nl');
     check(await A.ev(`return ${own('[data-nav=liedjes]')}==='Liedjes'&&${own('[data-nav=ik]')}==='Ik'&&${own('#ikTabs [data-tab=instellingen]')}==='Instellingen'&&document.getElementById('railIk').dataset.tip===${JSON.stringify(nl['rail.ikTip'])}`), 'Dutch member: rail and Ik tabs unchanged');
-    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Luisteren en diensten','Meldingen instellen','Contact en blokkeren','Account','Apparaten','App en offline','Je gegevens en hulp','Vertrekken','Meldingen per band','Meldingen op dit apparaat','Anders op dit apparaat'].every(x=>h.includes(x))&&!h.includes('Pen')&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Overal|Per band|Dit apparaat|Account'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
+    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Spelers en diensten','Meldingen instellen','Contact en blokkeren','Account','Apparaten','App en offline','Je gegevens en hulp','Vertrekken','Meldingen per band','Meldingen op dit apparaat','Anders op dit apparaat'].every(x=>h.includes(x))&&!h.includes('Pen')&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Overal|Per band|Dit apparaat|Account'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
       await A.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
   }
   // Anna's Dutch recovery words, used later from an English page.
@@ -402,11 +402,11 @@ try {
         await P.ev(`return [location.pathname, document.querySelector('.view.active')?.id, document.documentElement.scrollWidth]`));
       if (area === 'talk') {
         check(await P.until(`const h=document.querySelector('#vTalk.active .tkmain h2'), input=document.querySelector('#talkIndex input[type=search]');
-          if(!input||!h||h.textContent!==${JSON.stringify(c['talk.inbox'])}||h.scrollWidth>h.clientWidth+1)return false;
+          if(!input||!h||h.textContent!==${JSON.stringify(c['rail.overleg'])}||h.scrollWidth>h.clientWidth+1)return false;
           const style=getComputedStyle(input), ctx=document.createElement('canvas').getContext('2d');
           ctx.font=style.fontSize+' '+style.fontFamily;
           return input.placeholder===${JSON.stringify(c['talk.searchPh'])} && ctx.measureText(input.placeholder).width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)<=input.clientWidth+1`),
-          `${lang}: Inbox has room for the translated title and search hint`);
+          `${lang}: Overleg has room for the translated title and search hint (M54: the page is titled Overleg)`);
       }
       if (area === 'scene' && lang === 'fr') {
         check(await P.until(`const w=document.querySelector('#scWelcome'), s=document.querySelector('#scWeek');
@@ -678,6 +678,7 @@ async function measure(page, lang, name, selector) {
     await shot(page, `${lang}-${name}-missing-390`);
     return;
   }
+  if (name === 'admin') check(await page.ev(`const b=document.getElementById('bandBtn'),s=document.getElementById('samenGroup');return !s?.offsetWidth||b.offsetWidth>=56`), `${lang}: the band switch keeps its letters beside Samen at 390 (M54)`, await page.ev(`return [document.getElementById('bandBtn')?.offsetWidth,document.getElementById('samenGroup')?.offsetWidth]`));
   await shot(page, `${lang}-${name}-390`);
   const { fields, label } = await page.ev(`const pane=${root}, fields=[];
     const target=${control ? target : 'null'};

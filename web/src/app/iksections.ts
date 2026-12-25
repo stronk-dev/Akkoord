@@ -7,17 +7,17 @@
 export type IkSection = 'agenda' | 'wiebetaaldwat' | 'muzikantkaart' | 'uitnodigen' | 'opnames' | 'invalwerk' | 'aantekeningen' | 'instellingen';
 export const IK_SECTIONS: IkSection[] = ['agenda', 'wiebetaaldwat', 'muzikantkaart', 'uitnodigen', 'opnames', 'invalwerk', 'aantekeningen', 'instellingen'];
 
-/** The own jobs: a section once the overview names them (overzicht.go: own, deps, notes_kept). */
+/** The own jobs: a section once the overview names them (overzicht.go: own, deps, notes_kept, notes_here). */
 export type Own = 'opnames' | 'invalwerk' | 'aantekeningen';
 export const OWN: Own[] = ['opnames', 'invalwerk', 'aantekeningen'];
 
 /** Which own jobs have a section. Mijn opnames whenever the server sends it, empty
  *  too: it is the entry for a first upload, on the phone and the laptop alike. */
-export function ownDoors(o: { own?: unknown; deps?: unknown; notes_kept?: number }): Set<Own> {
+export function ownDoors(o: { own?: unknown; deps?: unknown; notes_kept?: number; notes_here?: number }): Set<Own> {
   const have = new Set<Own>();
   if (o.own) have.add('opnames');
   if (o.deps) have.add('invalwerk');
-  if (o.notes_kept) have.add('aantekeningen');
+  if (o.notes_kept || o.notes_here) have.add('aantekeningen'); // Mijn notities (M54): own words here, or kept from a band
   return have;
 }
 

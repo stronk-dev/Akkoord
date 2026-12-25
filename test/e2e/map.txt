@@ -1278,6 +1278,7 @@ internal/server/moments.go               catchup moments
 internal/server/catchup_test.go          catchup moments
 internal/store/moments.go                catchup moments
 internal/store/catchup.go                catchup moments vandaag recordings nightpage reach
+internal/store/catchupdates.go           catchup
 internal/store/conversations.go          catchup
 internal/store/notices.go                catchup
 internal/store/accounts.go               catchup
@@ -1764,6 +1765,9 @@ internal/server/agendafeed.go    mijnagenda
 internal/store/agendafeed.go     mijnagenda
 internal/server/planner.go       mijnagenda
 web/src/app/bands.ts             mijnagenda
+web/src/app/agendaaway.ts        mijnagenda
+internal/server/away.go          mijnagenda
+internal/store/away.go           mijnagenda
 web/src/app/planner.ts           mijnagenda
 web/src/app/destinations.ts      mijnagenda
 internal/server/bands.go         mijnagenda
@@ -2778,6 +2782,10 @@ web/src/app/delen.ts                groepslink
 web/src/app/delenpure.ts            groepslink
 web/src/app/afspraak.ts             groepslink
 web/src/app/planner.ts              groepslink
+internal/server/startregel.go       groepslink
+web/src/app/regelpure.ts            groepslink
+web/src/app/reminders.ts            groepslink
+internal/server/reminders.go        groepslink
 web/src/app/overleg.ts              groepslink
 web/src/app/threads.ts              groepslink
 internal/server/groepslink.go       groepslink buiten
