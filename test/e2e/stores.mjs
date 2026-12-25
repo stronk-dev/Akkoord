@@ -88,7 +88,7 @@ try {
   let mid = '';
   for (let i = 0; i < 100 && !mid; i++) { mid = sql(`SELECT id FROM machines WHERE name='kelder' AND state='active'`); if (!mid) await sleep(250) }
   check(!!mid, 'kelder enrolled', kelder.log);
-  for (let i = 0; i < 100; i++) { if (sql(`SELECT offers FROM machines WHERE id='${mid}'`).includes('"media"')) break; await sleep(250) }
+  for (let i = 0; i < 100; i++) { if (sql(`SELECT offers_json FROM machines WHERE id='${mid}'`).includes('"pools":[{')) break; await sleep(250) }
   const rev = +sql(`SELECT rev FROM machines WHERE id='${mid}'`);
   r = await api(p, 'PUT', `/api/admin/machines/${mid}/duties`, { subject: 'class:recordings', on: true, rev });
   check(r.status === 200, 'kelder holds recordings', JSON.stringify(r.j));

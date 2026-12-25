@@ -16,7 +16,22 @@ const esc=(v:string)=>v.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const day=(s:number)=>fmtDate(s,{day:'numeric',month:'long',year:'numeric'});
 // What each key file does, in the admin's words.
 const fileLine=(n:string)=>n==='backup.key'?uiText('recsheet.fileBackup'):n==='provider.key'?uiText('recsheet.fileProvider')
-  :n==='media/.urlkey'?uiText('recsheet.fileMedia'):n==='storage/config.json'?uiText('recsheet.fileStorageConfig'):uiText('recsheet.fileStorageKey');
+  :n==='media/.urlkey'?uiText('recsheet.fileMedia'):n.startsWith('storage/s3/')?uiText(n.endsWith('config.json')?'recsheet.fileS3Config':'recsheet.fileS3Key')
+  :n==='storage/config.json'?uiText('recsheet.fileStorageConfig'):uiText('recsheet.fileStorageKey');
+// The printed sheet names each storage folder once (settings and keys), so
+// two stores (the machine's and S3's, DESIGN §9) still fit one A4 page; the
+// file lists every name.
+const sheetFiles=(files:string[])=>{
+  const out:string[]=[], seen=new Set<string>();
+  for(const n of files){
+    const dir=n.startsWith('storage/s3/')?'storage/s3/':n.startsWith('storage/')?'storage/':'';
+    if(!dir){ out.push(`<li><code>${esc(n)}</code> · ${fileLine(n)}</li>`); continue }
+    if(seen.has(dir)) continue;
+    seen.add(dir);
+    out.push(`<li><code>${dir}</code> · ${uiText(dir==='storage/s3/'?'recsheet.dirS3':'recsheet.dirStorage')}</li>`);
+  }
+  return out.join('');
+};
 
 const strip=(ok:boolean, word:string, last:string)=>
   `<div class="admstrip" data-state="${ok?'ok':'warn'}" data-recovery-strip><span class="admstripword">${ok?icon('check'):icon('warn')} ${word}</span><span class="admstriplast">${last}</span></div>`;
@@ -68,7 +83,7 @@ export function sheetHtml(s:Sheet, origin:string):string {
     <p class="reccode" translate="no" data-recovery-code>${groups.slice(0,half).join(' ')}<br>${groups.slice(half).join(' ')}</p>
     <p class="recsmall">${uiText('recsheet.codeNote')}</p>
     <h2>${uiText('recsheet.filesH')}</h2>
-    <ul>${s.files.map(n=>`<li><code>${esc(n)}</code> · ${fileLine(n)}</li>`).join('')}</ul>
+    <ul>${sheetFiles(s.files)}</ul>
     <p class="recsmall">${uiText('recsheet.filesNote')}</p>
     <h2>${uiText('recsheet.restoreH')}</h2>
     <ol><li>${uiText('recsheet.step1')}</li>

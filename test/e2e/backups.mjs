@@ -149,6 +149,8 @@ try {
     // OPR-1: the real restore first, the drill last, never backup.key from the lost host.
     const way = await p.ev(`const s=document.querySelector('#print [data-recovery-sheet]'),t=s.textContent;return {herstel:t.includes(location.origin+'/herstel'),inplace:t.includes('-in-place -data'),docker:t.includes('docker compose run --rm --entrypoint akkoord'),order:t.indexOf('/herstel')<t.indexOf('-in-place')&&t.indexOf('-in-place')<t.lastIndexOf('-to '),nokey:!t.includes('-key backup.key')}`);
     check(way.herstel && way.inplace && way.docker && way.order && way.nokey, `${want}: the sheet teaches /herstel on this address, then -in-place and Docker, the drill last`, way);
+    const dirs = await p.ev(`return [...document.querySelectorAll('#print [data-recovery-sheet] li code')].map(c=>c.textContent)`);
+    check(dirs.filter(d => d === 'storage/').length === 1 && dirs.filter(d => d === 'storage/s3/').length === 1 && !dirs.some(d => d.includes('keys/')), `${want}: the sheet names each storage folder once (the machine's and S3's), not every key file`, dirs);
     check(m.shown === 'block' && m.others === 0 && m.h <= m.a4h + 1 && m.w <= m.a4w + 1, `${want}: printed, only the sheet shows and it fits one A4 page (${m.h} of ${Math.round(m.a4h)} px)`, m);
     if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/backups-recovery-sheet-${want}.png`);
     if (process.env.E2E_SHOTS && want === 'nl') for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
