@@ -51,6 +51,14 @@ try {
   check(await A.ev(`const a=document.querySelector(${JSON.stringify(line)});const r=a.getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'Vandaag 390: the line fits');
   await A.ev(`document.querySelector(${JSON.stringify(line)}).scrollIntoView({block:'center'})`);
   await shot(A, 'catchup-390');
+  // Integration (integ-97): after 1440 → 390 the Straks card's band name stood one letter per line. No text in Straks squeezed narrower than a word, after the resize and on a fresh load at 390.
+  const squeezed = `return [...document.querySelectorAll('#tStraks *')].filter(e=>{const r=e.getBoundingClientRect();return e.childElementCount===0&&(e.textContent||'').trim().length>3&&r.width>0&&r.width<24&&r.height>40}).map(e=>e.className+':'+e.textContent.trim().slice(0,20)+':'+Math.round(e.getBoundingClientRect().width))`;
+  const afterResize = await A.ev(squeezed);
+  await A.go('/vandaag'); await A.until(`return !!document.querySelector('#tStraks')`, 10000); await sleep(300);
+  const fresh = await A.ev(squeezed);
+  if (SHOTS) { await A.ev(`document.querySelector('#tStraks')?.scrollIntoView({block:'center'})`); await shot(A, 'straks-390') }
+  check(!fresh.length, 'Vandaag 390: Straks keeps its words on a fresh load', fresh);
+  check(!afterResize.length, 'Vandaag 1440 → 390: Straks keeps its words after the window narrows', afterResize);
   await A.size(1440, 900);
 
   // ---------- the set picker of a third gig ----------

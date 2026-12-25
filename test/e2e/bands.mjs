@@ -331,8 +331,8 @@ try {
   const second = (await call(B, 'POST', '/api/invites')).j;
   await E.size(390, 844);
   await E.go(second.path);
-  // The invitation card (M47): the name first, then Ik heb al een account · Inloggen; the name field takes no focus while signing in is offered.
-  check(await E.until(`const b=document.getElementById('inbLogin'),n=document.getElementById('inbName');return !!b&&!!n&&b.checkVisibility()&&document.activeElement!==n`), 'invite: Inloggen is offered beside the new name, which takes no focus');
+  // The invitation card (M47): Meedoen first with the name, and below it Heb je al een Akkoord-account? Log in.
+  check(await E.until(`const b=document.getElementById('inbLogin'),n=document.getElementById('inbName');return !!b&&!!n&&b.checkVisibility()&&!!(n.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING)`), 'invite: Log in is offered below the new name');
   await E.click('#inbLogin');
   check(await E.until(`return !!document.querySelector('#loginCard[open] #loginCode')`), 'invite: sign in without losing the invitation');
   await E.click('#loginClose');
