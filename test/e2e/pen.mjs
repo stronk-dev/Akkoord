@@ -179,6 +179,10 @@ try {
   // drew (above), and every stroke is on the sheet right after it is lifted (no reload),
   // also a quick dash, a dot, and a stroke the browser cancels (Safari on a palm or scroll).
   await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  // A finger turns on the 44 px targets above 700 px (W96): the toolbars grow and the sheet is laid
+  // out again. A real tablet has a finger from the start; here wait until the pages hold still.
+  await p.until(`const at=()=>JSON.stringify([...document.querySelectorAll('#pages .ak-page')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round)}));
+    const a=at();await new Promise(r=>setTimeout(r,400));return a===at()&&a!=='[]'`, 6000);
   const mouse = (type, x, y) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   const touch = (type, x, y) => p.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 0.5 }] });
   const dev = {
