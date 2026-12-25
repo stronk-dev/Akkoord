@@ -52,7 +52,7 @@ function onKey(e: KeyboardEvent) {
   // give it back to the same entry in the new strip.
   const key = dest.id ? `#${CSS.escape(dest.id)}` : dest.getAttribute('href') ? `:is(${STRIP}) a[href="${CSS.escape(dest.getAttribute('href')!)}"]` : '';
   // The new view may draw after a fetch: look again for a moment.
-  if (key) for (const ms of [0, 150, 400, 1000]) setTimeout(() => {
+  if (key) for (const ms of [0, 150, 400, 1000, 2000, 3500]) setTimeout(() => {
     const now = document.activeElement as HTMLElement | null;
     if (now && now !== document.body && now.getClientRects().length) return;
     [...document.querySelectorAll<HTMLElement>(key)].find(x => x.getClientRects().length)?.focus({ preventScroll: true });

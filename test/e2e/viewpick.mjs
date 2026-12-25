@@ -124,7 +124,7 @@ try {
   if (await p.until(`return !!document.querySelector('#vAgenda.active .agseg [aria-selected=true]')?.getClientRects().length`, 10000)) {
     await p.ev(`document.querySelector('#vAgenda.active .agseg [aria-selected=true]').focus()`);
     await key('ArrowRight');
-    check(await p.until(`return document.activeElement?.matches('.agseg [aria-selected=true]')&&document.activeElement.dataset.agseg!=='komend'`), '390 Agenda: Right opens the next view of the strip', await p.ev(`return location.pathname`));
+    check(await p.until(`return document.activeElement?.matches('.agseg [aria-selected=true]')&&document.activeElement.dataset.agseg!=='komend'`), '390 Agenda: Right opens the next view of the strip', await p.ev(`const a=document.activeElement;return [location.pathname,a?.outerHTML.slice(0,120),a?.getClientRects().length,[...document.querySelectorAll('.agseg [aria-selected=true]')].map(x=>x.closest('.view')?.id+':'+x.dataset.agseg+':'+x.getClientRects().length)]`));
   } else check(false, '390: Agenda shows its strip');
 
   finish();
