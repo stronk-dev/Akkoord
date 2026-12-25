@@ -340,8 +340,11 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   const q = sql => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, sql], { encoding: 'utf8' }).trim();
   const opened = async () => {
     await p.go(route);
-    // The helper reports in on its own poll: allow a loaded runner its time.
-    check(await p.until(`return !!document.querySelector('${card('[data-helper=on]')}')`, 30000), 'Beheer sees the helper next to the running release', await text(''));
+    // The helper reports in on its own poll (and a loaded runner may take a
+    // while): wait until the server knows it, then draw the card afresh.
+    if (await p.until(`return !!(await (await fetch('/api/admin/update')).json()).helper?.connected`, 30000) &&
+        !await p.ev(`return !!document.querySelector('${card('[data-helper=on]')}')`)) await p.go(route);
+    check(await p.until(`return !!document.querySelector('${card('[data-helper=on]')}')`, 15000), 'Beheer sees the helper next to the running release', await text(''));
     if (!await p.ev(`return !!document.querySelector('#admUpdates details[open]')`)) await p.click(card('summary'));
   };
   // With two admins either may take it, or ask the other, who confirms
