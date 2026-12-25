@@ -4312,6 +4312,7 @@ const SWAP_CSS = `
 #stageSwap .swacts button{flex:1 1 0;min-height:44px}
 #stageSwap .swhint,#stageSwap .swnone{margin:2px 0 0;font:500 12.5px/1.3 Inter,system-ui,sans-serif;opacity:.8}
 #stageSwap .swlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+#stageSwap .swlist .swnone{grid-column:1/-1}
 #stageSwap .swlist button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:48px;padding:4px 10px;white-space:normal;text-align:left}
 #stageSwap .swlist button b{font:700 14px/1.2 Inter,system-ui,sans-serif}
 #stageSwap .swlist button small{font:500 12px/1.2 Inter,system-ui,sans-serif;opacity:.85}

@@ -1595,7 +1595,7 @@ export function initSets() {
    move and remove, with Klaar at the bottom. From 701 px nothing here applies. */
 const PHONE_CSS = `
 /* Setlijsten by date (M19): the search over the list, the group heads. */
-#lFind{display:block;width:100%;box-sizing:border-box;min-height:44px;margin:0 0 4px;font-size:16px}
+#lFind{display:block;width:100%;box-sizing:border-box;min-height:44px;margin:0 0 12px;font-size:16px}
 #lGroups h3:first-child{margin-top:2px}
 .setl #lTry{flex-wrap:wrap;margin:0 0 8px;border:1px solid color-mix(in srgb,#d9a400 50%,transparent);border-radius:10px}
 #lTry .tryt{flex:1 1 12em;min-width:0;order:2}
