@@ -208,7 +208,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
       ? esc(uiText(t === 'aanhang' || !secondLid ? 'personal.madeHint' : 'personal.madeHintFourEyes', { name: r.j.for, until: time(r.j.expires) }))
       : uiText('uiShell.n14DagenGeldigEenLid') + (t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')) + '.'}</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
-    <div class="row">${device ? '' : `${shareButton('data-share-invite', 'sm pri')}<button type="button" class="sm" data-invite-qr>${icon('camera')} ${esc(t('prik.qrShow'))}</button>`}<button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>
+    <div class="row">${device ? '' : `${shareButton('data-share-invite', 'sm pri')}<button type="button" class="sm" data-invite-qr>${icon('camera')} ${esc(uiText('prik.qrShow'))}</button>`}<button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>
     <span class="small">${uiText('uiShell.kenmerk')} ${esc(r.j.ref.slice(0, 4))}</span></div>`;
   holder.querySelector<HTMLButtonElement>('[data-copy-link]')!.onclick = async () => {
     toast(await copy(url) ? uiText('context.copied') : uiText('copy.linkAbove'));
@@ -216,7 +216,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   // A2 FT-3: the invite leaves as a date does, by the share sheet with a ready line, or as a QR in the room.
   if (!device) {
     const band = me.workspace?.name ?? '', forName = r.j.for ?? '';
-    holder.querySelector<HTMLButtonElement>('[data-share-invite]')!.onclick = () => void shareLink(inviteLine(band, forName), url, t('delen.inviteQrTitle', { band }));
+    holder.querySelector<HTMLButtonElement>('[data-share-invite]')!.onclick = () => void shareLink(inviteLine(band, forName), url, uiText('delen.inviteQrTitle', { band }));
     holder.querySelector<HTMLButtonElement>('[data-invite-qr]')!.onclick = () => inviteQr(band, url);
   }
   holder.dataset.ref = r.j.ref;
