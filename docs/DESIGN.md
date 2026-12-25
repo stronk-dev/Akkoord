@@ -4539,7 +4539,13 @@ recipient, temporary, timeout), never the relay's answer. The uses
 (*Meldingen per e-mail*, *Weekoverzicht*, *Herstellen per e-mail*) unlock
 after a test mail that went through; a changed relay needs a new test.
 Limits: at most N mails per hour for the server (default 120) and N notice
-mails and overviews per person per day (default 12). `akkoord admin set mail
+mails and overviews per person per day (default 12). Security notices and
+recovery links never wait for the hourly cap. Mail a stranger can cause from
+a public page (the follow form's confirmation, a report's receipt and
+decision from `/melden`) has its own budget of 20 an hour and never counts
+toward the cap, so a wave of them never holds back the bands' notices (M50,
+`publicMail`). The follow form has no proof of work: the public pages run no
+script. `akkoord admin set mail
 off` (or the switch in the box) stops everything and keeps addresses and
 choices. *Server inrichten* has an *E-mail* journey.
 
