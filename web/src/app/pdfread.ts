@@ -108,8 +108,14 @@ export const readingsLoaded = () => listOwner === owner();
 
 // ---------- the stage ----------
 /** The page markup for a loaded document: one stage page per PDF page. */
+// The own pen (M30) anchors to one section per page: "pdf:<file>" with the
+// page index as its occurrence and the page count as its one line key, so a
+// replacement with another page count sets the strokes aside (ink.ts).
+export const pdfAnchor = (file: number) => 'pdf:' + file;
 export function pagesHTML(r: Reading, doc: PdfDoc): string {
-  return doc.pages.map((_, i) => `<div class="ak-page ak-pdf" data-page="${i + 1}" data-pdf="${r.file}"><canvas aria-label="${esc(r.name)} · ${i + 1}/${doc.pages.length}" role="img"></canvas>`
+  const n = doc.pages.length;
+  return doc.pages.map((_, i) => `<div class="ak-page ak-pdf" data-page="${i + 1}" data-pdf="${r.file}"><canvas aria-label="${esc(r.name)} · ${i + 1}/${n}" role="img"></canvas>`
+    + `<div class="ak-b ak-pdfanchor" data-s="${pdfAnchor(r.file)}" data-o="${i}"><div data-k="p${n}"></div></div>`
     + `<p class="ak-pdfgap" hidden>${esc(uiText('pdfRead.gap'))} <a href="${esc(fileURL(r))}" target="_blank" rel="noopener">${esc(uiText('copy.separatePDF'))}</a></p></div>`).join('');
 }
 /** A page saying why the PDF is not shown, with the native viewer as the way out. */
@@ -132,13 +138,14 @@ export function paintPages(st: HTMLElement, doc: PdfDoc, at: number) {
   const want = new Set([at, at + 1, at - 1]);
   pages.forEach((el, i) => {
     const c = el.querySelector('canvas')!;
-    if (!want.has(i)) { if (drawn.has(c)) { c.width = c.height = 0; drawn.delete(c) } return }
+    // Every page gets its size (the pen's overlay measures it); only the near ones get pixels.
     const s = pageSize(doc, i), k = Math.min(W / s.w, H / s.h);
     const w = Math.max(1, Math.floor(s.w * k)), h = Math.max(1, Math.floor(s.h * k));
     const key = `${w}x${h}@${dpr}`;
     el.style.width = w + 'px'; el.style.height = h + 'px';
     c.style.width = w + 'px'; c.style.height = h + 'px';
-    el.style.setProperty('--pdf-fs', (w / 48).toFixed(2) + 'px');
+    el.style.fontSize = (w / 48).toFixed(3) + 'px'; // the pen's row: 1/48 of the page width
+    if (!want.has(i)) { if (drawn.has(c)) { c.width = c.height = 0; drawn.delete(c) } return }
     if (drawn.get(c) === key) return;
     drawn.set(c, key);
     painting = painting.then(async () => {

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 )
 
@@ -221,7 +222,14 @@ func (s *Store) DeleteSongFile(ctx context.Context, ws, song, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	// The own pen on its pages (M30) goes with it: strokes anchored to
+	// "pdf:<id>" in every member's private layer of the song.
+	_, err = s.DB.ExecContext(ctx, `UPDATE ink_private SET
+		strokes = (SELECT coalesce(json_group_array(json(value)), '[]') FROM json_each(ink_private.strokes) WHERE json_extract(value, '$.s') IS NOT ?1),
+		rev = rev + 1, updated_at = ?3
+		WHERE song_id = ?2 AND EXISTS (SELECT 1 FROM json_each(ink_private.strokes) WHERE json_extract(value, '$.s') = ?1)`,
+		"pdf:"+strconv.FormatInt(id, 10), song, now())
+	return err
 }
 
 // ---------- stage plot ----------

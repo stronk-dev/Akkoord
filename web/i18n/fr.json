@@ -18051,5 +18051,9 @@
   "pdfRead.locked": "Ce PDF a un mot de passe.",
   "pdfRead.offline": "Ce PDF n'est pas sur cet appareil et il n'y a pas de connexion.",
   "pdfRead.bandText": "Lire le texte du groupe",
-  "pdfRead.pdfText": "Lire le PDF"
+  "pdfRead.pdfText": "Lire le PDF",
+  "pdfInk.aside_one": "1 annotation d'une autre version de ce PDF est mise de côté. Tu peux l'effacer dans Dessiner.",
+  "pdfInk.aside_other": "{n} annotations d'une autre version de ce PDF sont mises de côté. Tu peux les effacer dans Dessiner.",
+  "pdfInk.privTip": "Sur un PDF, tu dessines rien que pour toi",
+  "pdfInk.aside_many": "{n} annotations d'une autre version de ce PDF sont mises de côté. Tu peux les effacer dans Dessiner."
 }

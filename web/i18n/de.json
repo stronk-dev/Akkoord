@@ -17826,5 +17826,8 @@
   "pdfRead.locked": "Dieses PDF hat ein Passwort.",
   "pdfRead.offline": "Dieses PDF ist nicht auf diesem Gerät und es gibt keine Verbindung.",
   "pdfRead.bandText": "Bandtext lesen",
-  "pdfRead.pdfText": "PDF lesen"
+  "pdfRead.pdfText": "PDF lesen",
+  "pdfInk.aside_one": "1 Notiz zu einer anderen Version dieses PDFs liegt beiseite. Löschen kannst du sie unter Zeichnen.",
+  "pdfInk.aside_other": "{n} Notizen zu einer anderen Version dieses PDFs liegen beiseite. Löschen kannst du sie unter Zeichnen.",
+  "pdfInk.privTip": "Auf einem PDF zeichnest du nur für dich"
 }

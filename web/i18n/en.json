@@ -17826,5 +17826,8 @@
   "pdfRead.locked": "This PDF has a password.",
   "pdfRead.offline": "This PDF is not on this device and there is no connection.",
   "pdfRead.bandText": "Read the band's text",
-  "pdfRead.pdfText": "Read the PDF"
+  "pdfRead.pdfText": "Read the PDF",
+  "pdfInk.aside_one": "1 note on another version of this PDF is set aside. Clear it under Draw.",
+  "pdfInk.aside_other": "{n} notes on another version of this PDF are set aside. Clear them under Draw.",
+  "pdfInk.privTip": "On a PDF you draw for yourself only"
 }

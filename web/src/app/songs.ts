@@ -4692,6 +4692,7 @@ function stagePdf(r: Reading): number {
     st.innerHTML = html;
     stagePages = n; stagePage = Math.max(0, Math.min(want, n - 1));
     showStagePage();
+    inkAttach(st, r.song); // the own pen on the pages (M30), sized by showStagePage
     stageQueueInfo(); stageSource();
   };
   const now = pdfDocNow(r);

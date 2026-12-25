@@ -17826,5 +17826,8 @@
   "pdfRead.locked": "Deze PDF heeft een wachtwoord.",
   "pdfRead.offline": "Deze PDF staat niet op dit apparaat en er is geen verbinding.",
   "pdfRead.bandText": "Bandtekst lezen",
-  "pdfRead.pdfText": "PDF lezen"
+  "pdfRead.pdfText": "PDF lezen",
+  "pdfInk.aside_one": "1 aantekening bij een andere versie van deze PDF staat opzij. Wissen kan bij Tekenen.",
+  "pdfInk.aside_other": "{n} aantekeningen bij een andere versie van deze PDF staan opzij. Wissen kan bij Tekenen.",
+  "pdfInk.privTip": "Op een PDF teken je alleen voor jezelf"
 }

@@ -257,7 +257,30 @@ func TestSongReadings(t *testing.T) {
 		t.Fatalf("readings after clearing = %+v", rs)
 	}
 	want(t, a.do("PUT", base+"/reading", map[string]any{"file": f.ID}, nil), 204)
+	// The own pen on its pages (M30) is private ink anchored to "pdf:<id>"; it goes with the file.
+	stroke := func(id, sec, k string) map[string]any {
+		return map[string]any{"id": id, "tool": "pen", "w": 0.09, "s": sec, "o": 0, "k": k, "p": [][]float64{{1, 1}, {2, 2}}}
+	}
+	want(t, a.do("PUT", "/api/ink/"+itoa(song)+"/private", map[string]any{"base": 0, "strokes": []any{stroke("pdfa", "pdf:"+fid, "p2"), stroke("txta", "Intro", "")}}, nil), 200)
 	want(t, b.do("DELETE", base+"/files/"+fid, nil, nil), 204)
+	var layers []struct {
+		Private bool `json:"private"`
+		Strokes []struct {
+			ID string `json:"id"`
+		} `json:"strokes"`
+	}
+	want(t, a.do("GET", "/api/ink/"+itoa(song), nil, &layers), 200)
+	var left []string
+	for _, l := range layers {
+		if l.Private {
+			for _, st := range l.Strokes {
+				left = append(left, st.ID)
+			}
+		}
+	}
+	if len(left) != 1 || left[0] != "txta" {
+		t.Fatalf("private strokes after removing the PDF = %v", left)
+	}
 	want(t, a.do("GET", "/api/readings", nil, &rs), 200)
 	if len(rs) != 0 {
 		t.Fatalf("readings after removing the file = %+v", rs)

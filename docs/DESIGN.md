@@ -277,6 +277,17 @@ tap and writes the text as before. The pen starts on the **Alleen ik** layer;
 the **Band** layer stay one tap away. Existing notes and layers keep their
 readers.
 
+- **On a PDF reading view (M30).** The pages of a PDF read on Podium (§13)
+  take the same pen, only on the private layer (the pen bar shows *Alleen ik*
+  alone there; *Aanwijzen* draws). A stroke is anchored to section
+  `pdf:<file id>`, occurrence = page index, line key `p<page count>`, with
+  points in rows of 1/40 of the page width (font size 1/48), so it scales
+  with any screen and never shows on the band's text (whose *Losse krabbels*
+  never count it). *Vervangen* with the same page count keeps the strokes;
+  another count leaves them unplaced and one line on the page says how many
+  are set aside (`pdfInk.aside`), which the pen bar's *Losse krabbels wissen*
+  clears. Removing the attachment strips its strokes from every member's
+  private layer (`store.DeleteSongFile`).
 - **Storage.** `margin_notes` and `ink_private` (migration 0214),
   apart from the song text, its revisions and the shared `ink` table, so
   nothing that reads those can carry them. A note is `rev_id` plus the source

@@ -2962,14 +2962,16 @@ internal/server/pubcopy.go       publicrelease signedout buiten profile recordin
 internal/server/takefiles.go     recordings bestanden jobs backups ownrec
 
 # ---- M29: a PDF as the reading view (own PDF reader, Podium, offline) --------
-web/src/pdf/**                  pdfread
-web/src/app/pdfread.ts          pdfread
+web/src/pdf/**                  pdfread pdfink
+web/src/app/pdfread.ts          pdfread pdfink
+web/src/app/ink.ts              pdfink
+test/e2e/pdfink.mjs             SELF
 web/src/app/bulkimport.ts       pdfread
-web/src/app/songs.ts            pdfread
+web/src/app/songs.ts            pdfread pdfink
 web/src/app/stagepack.ts        pdfread
 web/src/app/offline.ts          pdfread
 web/src/app/offlineplan.ts      pdfread
 internal/server/gig.go          pdfread
-internal/store/gig.go           pdfread
+internal/store/gig.go           pdfread pdfink
 test/e2e/pdfread.mjs            SELF
 testdata/pdf/**                 pdfread

@@ -4242,6 +4242,9 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   them and go on to the next song after the last page; Samen follows the song,
   never the page. *Dit liedje* offers **Bandtekst lezen** / **PDF lezen** for
   this screen; transpose, Letters and the layout switch are hidden on a PDF.
+  The pen draws on the PDF's pages for the reader alone (M30, *Alleen ik*);
+  after *Vervangen* with another page count one line on the page says the
+  marks are set aside, and Tekenen clears them.
   Attachments: PDF only, 25 MB, 8 per song.
 - **Draaiboek** (planner, an Optreden): load-in, soundcheck, doors, set
   start, curfew, contact + phone, address, parking, catering, notes. The
