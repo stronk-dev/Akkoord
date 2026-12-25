@@ -754,12 +754,12 @@ export const JOURNEYS = c => {
       steps:[...(c.costYear===String(new Date().getFullYear())?[]:[pick('#potYear',c.costYear)]),
         tap('[data-p=new][data-kind=kosten]'),pick('#potForm [name=event]',String(c.demo.live))],
       goal:see('Huur microfoon',{sel:'#potForm [data-cost-note] li'})}),
-    J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for strings and a cab', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: "Ik → Geld → Uitgave toevoegen (evening optional; the event's Kosten too)", act: true,
-      steps: [...ik, ikSec('wiebetaaldwat', '^Geld')], goal: '#wbwAdd [data-w=new]' }),
+    J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for strings and a cab', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: "Ik → Mijn geld → Uitgave toevoegen (evening optional; the event's Kosten too)", act: true,
+      steps: [...ik, ikSec('wiebetaaldwat', '^Mijn geld')], goal: '#wbwAdd [data-w=new]' }),
     J('lid-me', 'lid', 'monthly', 'phone', 'Who am I here: my bands, roles, money, account (U43)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Overzicht',
       steps: [...ik], goal: '.ovband' }),
-    J('lid-balance', 'lid', 'monthly', 'phone', 'Do I owe anyone? ("Alles verrekend" or jij krijgt / jij geeft per person, U67)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Geld: per band, then per person (I09; Vandaag → Geld after a gig) (Ik Geld tile)',
-      steps: [...ik, ikSec('wiebetaaldwat', '^Geld')], alts: [[nav('vandaag'), tap('#tMoney')]], goal: '#wbwTotal' }),
+    J('lid-balance', 'lid', 'monthly', 'phone', 'Do I owe anyone? ("Alles verrekend" or jij krijgt / jij geeft per person, U67)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Mijn geld: per band, then per person (I09; Vandaag → Geld after a gig) (Ik Geld tile)',
+      steps: [...ik, ikSec('wiebetaaldwat', '^Mijn geld')], alts: [[nav('vandaag'), tap('#tMoney')]], goal: '#wbwTotal' }),
     // U92: on a phone Band opens on a section list with a live line per tab, so the cash is on the landing.
     ...[
       ['lid-fund-en','en','lid','Money'],
