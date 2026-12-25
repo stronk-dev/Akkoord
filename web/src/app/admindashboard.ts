@@ -11,7 +11,7 @@ import { type VersionNotes } from './adminversion.ts';
 export interface Attention {
   open_requests:number; open_musicians?:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
   attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; no_sheet?:boolean; disks?:string[]; new_version?:string;
-    backup_check?:'failed'|'never'; backup_away?:boolean; modules?:{what:string;label?:string}[] };
+    backup_check?:'failed'|'never'; backup_away?:boolean; backup_one_disk?:boolean; modules?:{what:string;label?:string}[] };
 }
 interface Check {
   ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; notes?:VersionNotes; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
@@ -66,6 +66,7 @@ function tasks(o: Attention):Task[] {
     // modules failing in the background (OPR-5): the operator's notices.
     {n:a?.backup_check?1:0,flag:true,title:a?.backup_check==='never'?uiText('opsAttn.checkNever'):uiText('opsAttn.checkFailed'),url:path('bewaken',{focus:'admBackup'}),key:'backup_check'},
     {n:a?.backup_away?1:0,flag:true,title:uiText('opsAttn.away'),url:path('bewaken',{focus:'admBackup'}),key:'backup_away'},
+    {n:a?.backup_one_disk?1:0,flag:true,title:uiText('opsAttn.oneDisk'),url:path('bewaken',{focus:'admBackup'}),key:'backup_one_disk'},
     ...(a?.modules || []).map(m=>({n:1,flag:true,title:moduleTitle(m),url:MODULE_TO[m.what]?.(m.label)||path('overzicht',{}),key:m.what})),
   ];
   return list.filter(x=>x.n>0);
@@ -106,7 +107,7 @@ function card(j:Journey, required:boolean) {
       <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${warn?' warn':''}">${STATE[j.state]}</span>${required?`<button type="button" class="sm bgmore" data-basis-menu aria-haspopup="menu" aria-label="${esc(uiText('begin.menu'))}">${icon('dots')}</button>`:''}</div>
       ${required?progress(on,j.items.length):''}
       <ul>${j.items.map(i=>`<li data-item="${esc(i.label)}" data-on="${i.on}"${i.optional?' data-optional':''}>${icon(i.on?'check':i.optional?'info':'warn')}
-        <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· ${NEED[i.need]}</span>`:''}${!i.on&&i.optional?` <span class="small">· ${uiText('journeyAdmin.optional')}</span>`:''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}${step(i)}</div></li>`).join('')}</ul>
+        <div><b>${esc(i.label)}</b>${i.partial?` <span class="small" data-partial>· ${STATE.deels}</span>`:!i.on&&!i.optional&&i.need?` <span class="small">· ${NEED[i.need]}</span>`:''}${!i.on&&i.optional?` <span class="small">· ${uiText('journeyAdmin.optional')}</span>`:''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}${step(i)}</div></li>`).join('')}</ul>
       ${required?'':go(j.action.to,j.action.label)}</article>`;
 }
 // Basis first; the card closes once every Basis item is on. Uitbreidingen

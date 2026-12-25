@@ -97,8 +97,9 @@ func TestAdminUpdatePermissions(t *testing.T) {
 	want(t, admin.do("POST", endpoint, approve, nil), 403)
 }
 
-// The only admin designates themselves in Beheer once the Compose helper is
-// connected, from a fresh session; the card's backup hint comes with it.
+// An admin takes the update decision in Beheer while nobody has it, from a
+// fresh session, with or without the Compose helper; the card's backup hint
+// comes with it.
 func TestAdminUpdateClaim(t *testing.T) {
 	ctx := t.Context()
 	ts, st := setup(t)
@@ -111,15 +112,8 @@ func TestAdminUpdateClaim(t *testing.T) {
 	const endpoint = "/api/admin/update"
 	var v store.UpdateStatus
 	want(t, admin.do("GET", endpoint, nil, &v), 200)
-	if v.Claim != "" || v.Backup != "none" {
-		t.Fatalf("no helper, no backup: %+v", v)
-	}
-	if _, err := st.Update(ctx, store.CLI, store.UpdateCommand{UpdateRequest: store.UpdateRequest{Action: "helper"}, Helper: &store.HelperReport{Step: "idle", Running: "v2031.01.01"}}); err != nil {
-		t.Fatal(err)
-	}
-	want(t, admin.do("GET", endpoint, nil, &v), 200)
-	if v.Claim != "self" {
-		t.Fatalf("the only admin may claim: %+v", v)
+	if v.Claim != "self" || v.Backup != "none" || v.Helper != nil {
+		t.Fatalf("no helper, no backup, nobody decides: %+v", v)
 	}
 	want(t, admin.do("PUT", "/api/account/password", map[string]string{"username": "nina", "password": "nina haar wachtwoord"}, nil), 200)
 	stale(t, st)

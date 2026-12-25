@@ -158,6 +158,14 @@ func ImageFor(current, tag string) string {
 	return repo + ":" + tag
 }
 
+// Unpublished tells a pull that failed because the registry has no image
+// for the tag (yet) from any other failure: Docker answers "manifest
+// unknown" or "manifest for … not found".
+func Unpublished(err error) bool {
+	m := strings.ToLower(err.Error())
+	return strings.Contains(m, "manifest unknown") || strings.Contains(m, "manifest for ") && strings.Contains(m, "not found")
+}
+
 // moving reports whether the compose file names a tag that follows
 // releases (latest, slim): the helper points it at the new image, so a later
 // `docker compose up` keeps the new release.
@@ -232,7 +240,13 @@ func (h *Helper) offer(ctx context.Context, id string, app Container, running, t
 	h.report(ctx, id, "pulling", running)
 	if err := h.Engine.Pull(ctx, ref); err != nil {
 		h.log().Warn("update helper could not fetch the release", "image", ref, "err", err)
-		h.fail("pull", tag)
+		if Unpublished(err) {
+			// The tag exists (the version check found it) before its
+			// images are built and pushed: try again later, it is no fault.
+			h.fail("unpublished", tag)
+		} else {
+			h.fail("pull", tag)
+		}
 		return
 	}
 	notes, imageID, err := h.release(ctx, ref, tag)

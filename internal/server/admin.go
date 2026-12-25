@@ -44,7 +44,8 @@ import (
 //	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
 //	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
 //	GET/POST/PUT /api/admin/parts-policy      Partijen policy, preview and revision-checked save
-//	GET    /api/admin/health                   disk, database, version, uptime, backup age
+//	GET    /api/admin/health                   disk, database, version, uptime, backup age, last unclean stop
+//	GET    /api/admin/serverlog                Logboek van de server: recent warnings and errors (serverlog.go)
 //	PUT    /api/admin/push           {on}      Web Push for the whole server (push.go)
 //	GET/PUT/POST /api/admin/version-check {on}  the optional version check, off by default (versioncheck.go)
 //	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go); GET /api/admin/mail/preview
@@ -86,6 +87,7 @@ var adminRoutes = []string{
 	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner", "PUT /api/admin/pleinen/{id}/moderators",
 	"POST /api/admin/pleinen/starter", // pleinstarter.go
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
+	"GET /api/admin/serverlog",              // serverlog.go
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
 	"POST /api/admin/accounts/{id}/delete-inactive",
@@ -164,7 +166,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"PUT /api/admin/pleinen/{id}/moderators": s.adminPleinModerators,
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
-		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
+		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth, "GET /api/admin/serverlog": s.adminServerLog,
 		"PUT /api/admin/push":            s.adminPush, // browser notifications (push.go)
 		"PUT /api/admin/public-discover": s.adminPublicDiscover,
 		"PUT /api/admin/public-agenda":   s.adminPublicAgenda,  // the public agenda (publicagenda.go)

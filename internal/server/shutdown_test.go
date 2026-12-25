@@ -196,7 +196,7 @@ func TestHandover(t *testing.T) {
 	for _, c := range lc.Checks {
 		checks[c.Key] = c.OK
 	}
-	if len(checks) != 6 || checks["second_admin"] || checks["operator"] || checks["privacy"] || checks["card"] || len(lc.Others) != 0 {
+	if len(checks) != 7 || checks["sheet"] || checks["second_admin"] || checks["operator"] || checks["privacy"] || checks["card"] || len(lc.Others) != 0 {
 		t.Fatalf("checks = %+v, others = %+v", lc.Checks, lc.Others)
 	}
 

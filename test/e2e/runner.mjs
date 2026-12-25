@@ -366,6 +366,7 @@ const JOBS = {
   // A machine listener, so Beheer shows Machines (hidden on one box since E18) and its forms are measured too.
   wideforms:      { est: 125, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Beuken'), c.direct(1), c.bin, c.db] },
   // Restarts its server behind a local reverse proxy (public address, backup stamp, trusted proxy).
+  serverlog:      { est: 12,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db, c.addr] },
   basis:          { est: 25,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Wolven'), c.bin, c.db, c.addr] },
   adminnoband:    { est: 15,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // Grants its admin and sets plans with the CLI; Bas is the band's second lid.

@@ -142,6 +142,9 @@ func (s *server) backupKey(create bool) (dbbackup.Key, error) {
 // backupPoolID is the id the machine's backups folder carries ("" when the
 // key cannot be made).
 func (s *server) backupPoolID() string {
+	if pool := s.st.BackupPool(context.Background()); pool != "" {
+		return pool // stable across hand-overs (keyrotate.go)
+	}
 	k, err := s.backupKey(true)
 	if err != nil {
 		slog.Error("backup key unavailable", "err", err)
@@ -307,7 +310,7 @@ func (s *server) slotAnswers(ctx context.Context, sl backupSlot) string {
 		if err != nil {
 			return backupErrCode(sl.Kind, err)
 		}
-		return backupErrCode(sl.Kind, t.ready(k))
+		return backupErrCode(sl.Kind, s.targetReady(context.Background(), t, k))
 	}
 	return ""
 }
@@ -718,7 +721,7 @@ func (s *server) adminBackupS3(w http.ResponseWriter, r *http.Request) {
 	}
 	k, err := s.backupKey(true)
 	if err == nil {
-		err = s3Target(s.backupS3).ready(k)
+		err = s.targetReady(r.Context(), s3Target(s.backupS3), k)
 	}
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "the bucket cannot be used", "reason": folderCode(err)})
