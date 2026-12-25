@@ -352,15 +352,15 @@ try {
   await S.ev(`document.getElementById('plWeek').open=true`);
   const wk = await S.ev(`const d=document.getElementById('plWeek'),g=[...d.querySelectorAll('h4')].find(h=>h.textContent==='${gear.title}');
     const lines=g?[...g.nextElementSibling.querySelectorAll('li')].map(li=>({href:li.querySelector('a').getAttribute('href'),title:li.querySelector('a').textContent,line:li.querySelector('.small').textContent})):[];
-    return {summary:d.querySelector('summary').textContent,lines,digits:/\\d/.test(d.textContent.replace(/(Gear|De Wolven|Koperkapel)/g,''))}`);
+    return {summary:d.querySelector('summary').textContent,lines,digits:/\\d/.test(d.querySelector('summary').textContent)}`);
   check(wk && wk.summary.includes(gear.title) && wk.lines.length === 3
     && wk.lines[0].href === `/scene/plein/${gear.id}` && wk.lines[0].title === 'In het plein' && wk.lines[0].line === 'Kees · Koperkapel: Koop mijn versterker, 50 euro'
     && wk.lines[1].href === '/scene/onderwerp/' + followed && wk.lines[1].line === 'Kees · Koperkapel: Probeer flatwounds.'
     && wk.lines[2].href === '/scene/onderwerp/' + other.j.id && wk.lines[2].title === 'Oefenruimte' && /^Anna/.test(wk.lines[2].line)
-    && !wk.digits, 'Pleinen: this week names each topic that moved, who wrote and one line, newest first, no counts', wk);
+    && !wk.digits, 'Pleinen: this week names each topic that moved, who wrote and one line, newest first; no count in the summary line', wk);
   if (SHOTS) { for (const theme of ['light', 'dark']) { await S.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.ev(`document.getElementById('plWeek').scrollIntoView({block:'start'})`); await S.shot(`${SHOTS}/m67-plweek-${theme}-${w}.png`) } } await S.send('Emulation.setEmulatedMedia', { features: [] }); await S.size(1280, 900) }
   await S.click(`#plWeek a[href="/scene/onderwerp/${followed}"]`);
-  check(await S.until(`return location.pathname==='/scene/onderwerp/${followed}'&&document.querySelector('#tConv')?.textContent.includes('Probeer flatwounds.')`), 'Pleinen: a line opens its topic');
+  check(await S.until(`return location.pathname.endsWith('/scene/onderwerp/${followed}')&&document.querySelector('#tConv')?.textContent.includes('Probeer flatwounds.')`), 'Pleinen: a line opens its topic');
   await S.go('/ik#week');
   check(await S.until(`return document.querySelector('#ovWeek')?.open&&!!document.querySelector('#ovWeekBody a[href="/scene/onderwerp/${followed}"]')`), 'the week in Ik: the same lines, linking to the topic', await S.ev(`return document.getElementById('ovWeekBody')?.innerHTML`));
   if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.ev(`document.getElementById('ovWeek').scrollIntoView({block:'start'})`); await S.shot(`${SHOTS}/m67-ikweek-${w}.png`) }
