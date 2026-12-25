@@ -1,6 +1,7 @@
 -- One set per gig (M18, migration 0276): a band at schema 0275 whose
 -- Zomerset two gigs share (last week's and next week's), a third gig
--- without a set and a set nobody plays yet. Fictional band and songs.
+-- without a set, a fourth that begins with the previous set (M19) and a
+-- set nobody plays yet. Fictional band and songs.
 INSERT INTO workspaces(id,name,slug) VALUES (1,'Kustband','kustband');
 INSERT INTO members(id,workspace_id,display_name) VALUES (1,1,'Anna');
 INSERT INTO songs(id,workspace_id,title,artist,status) VALUES
@@ -41,4 +42,5 @@ INSERT INTO setlists(id,workspace_id,name,body_json) VALUES
 INSERT INTO events(id,workspace_id,day,part,kind,state,place,setlist_id,start) VALUES
  (11,1,date('now','-7 days'),'avond','optreden','bevestigd','Strandpaviljoen',1,'21:00'),
  (12,1,date('now','+10 days'),'avond','optreden','bevestigd','Dorpsfeest',1,'21:00'),
- (13,1,date('now','+20 days'),'avond','optreden','bevestigd','Havencafé',NULL,'21:00');
+ (13,1,date('now','+20 days'),'avond','optreden','bevestigd','Havencafé',NULL,'21:00'),
+ (14,1,date('now','+30 days'),'avond','optreden','bevestigd','Feestzaal',NULL,'21:00');

@@ -2,7 +2,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 import { overlay, esc, modal } from './core.ts';
 import { icon } from './icons.ts';
 
-export interface Choice { id: number; name: string; detail?: string }
+export interface Choice { id: number; name: string; detail?: string; icon?: string }
 /** Search the complete list. Native dialog provides focus containment, Escape and focus return.
  *  create: a button that asks a name for a new item (picked with id 0); createName fills that name when the search is empty. */
 export function choose(title: string, rows: Choice[], create?: string, createName = ''): Promise<Choice | null> {
@@ -21,13 +21,13 @@ export function choose(title: string, rows: Choice[], create?: string, createNam
     const draw = () => {
       const term = input.value.toLocaleLowerCase().trim();
       const shown = rows.filter(r => (r.name + ' ' + (r.detail || '')).toLocaleLowerCase().includes(term));
-      list.innerHTML = shown.map(row => `<button data-choice="${row.id}"><span>${esc(row.name)}${row.detail ? `<small>${esc(row.detail)}</small>` : ''}</span>${icon('right')}</button>`).join('') || `<p class="small">${uiText('uiLiedjes.geenResultaten')}</p>`;
+      list.innerHTML = shown.map((row, i) => `<button data-choice="${row.id}"${row.icon ? ` data-lead="${i}"` : ''}><span>${row.icon ? icon(row.icon) + ' ' : ''}${esc(row.name)}${row.detail ? `<small>${esc(row.detail)}</small>` : ''}</span>${icon('right')}</button>`).join('') || `<p class="small">${uiText('uiLiedjes.geenResultaten')}</p>`;
     };
     d.onclose = () => { d.remove(); resolve(picked) };
     list.onclick = e => {
       const b = (e.target as Element).closest<HTMLElement>('[data-choice]');
       if (!b) return;
-      picked = rows.find(row => row.id === Number(b.dataset.choice)) ?? null;
+      picked = (b.dataset.lead ? rows.find(row => row.icon && row.id === Number(b.dataset.choice)) : rows.find(row => !row.icon && row.id === Number(b.dataset.choice))) ?? rows.find(row => row.id === Number(b.dataset.choice)) ?? null;
       d.close();
     };
     input.oninput = draw;

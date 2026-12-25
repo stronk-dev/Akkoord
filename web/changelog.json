@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-25-sets-vinden",
+    "date": "2026-12-25",
+    "title": "Begin met de vorige set, en sets vinden op datum",
+    "items": [
+      "Kies je een set voor een nieuwe datum, dan staat Begin met de vorige set bovenaan. Je krijgt een kopie van de set van de vorige keer en wisselt alleen wat anders moet.",
+      "Kopie als nieuwe set staat in het menu van elke set.",
+      "Setlijsten staat op datum: Komend, Geweest en Zonder datum. Heb je veel sets, dan zoek je op naam of plaats."
+    ]
+  },
+  {
     "id": "2026-12-25-een-set-per-avond",
     "date": "2026-12-25",
     "title": "Eén set per avond",

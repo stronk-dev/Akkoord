@@ -8025,6 +8025,23 @@ several dates shared were split once: the earliest date keeps the set, the
 others a copy, and Sinds je laatste keer says it in one quiet line (*Elk
 optreden heeft nu een eigen set*), which opens Setlijsten.
 
+**Finding and starting sets (M19, A2 BC-10).** R1 at home before the next
+gig "begins with the previous set and swaps a few" (I15 moment 13): the set
+picker of a date starts with **Begin met de vorige set** (the set of the
+latest earlier date with songs, of the same kind when there is one, named
+with its date and place); the pick links its copy and opens it to swap
+songs (*Begonnen met een kopie van «Zomerset». Wissel wat je anders
+wilt.*). **Kopie als nieuwe set** (a set's ⋯ and its row's menu in
+Setlijsten) makes a set without a date with the same order, breaks,
+medleys, keys and targets, named *{naam} (kopie)*, and opens it; the
+evening's own reserve changes stay behind. **Setlijsten** groups the sets by
+the date they are for: *Komend* (nearest first), *Geweest* (latest first),
+*Zonder datum*; from six sets a search field over name and place sits above
+the groups (*Geen set met «…».* when nothing matches). When nobody
+maintains it: the groups follow the appointments; a moved date moves its
+set, a set with neither a date nor an appointment stays under *Zonder
+datum*.
+
 **What changed since your last look (S52).** R3 the night before
 rehearsal and R5 before her gig open the set from the chat and compare it
 with what they remember. When this device showed the set before and someone

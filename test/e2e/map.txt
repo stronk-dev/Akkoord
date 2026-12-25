@@ -2974,3 +2974,4 @@ internal/server/setlists.go              oneset
 web/src/app/today.ts                     oneset
 web/src/app/planner.ts                   oneset
 web/src/app/setlists.ts                  oneset
+web/src/app/choose.ts                    oneset

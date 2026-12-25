@@ -42,7 +42,7 @@ import { installStaffCss, motion } from './staff.ts';
 import type { Candidate } from './sethints.ts';
 import * as M from './medley.ts';
 import * as L from './setlengths.ts';
-import { gigOfSet, whenOfSet, seenItems, setChanges, heldBy, type SetGig, type SeenItem, type SetChange } from './setgig.ts';
+import { gigOfSet, whenOfSet, seenItems, setChanges, heldBy, groupSets, type SetGig, type SeenItem, type SetChange } from './setgig.ts';
 import { copiedLine } from './setpick.ts';
 import { choose } from './choose.ts';
 import { eventName } from './firstday.ts';
@@ -403,14 +403,32 @@ function drawTry() {
 const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || msg('songs.add') : msg('context.pause'));
 
 // ---------- list ----------
+/** Setlijsten finds a set by its date (M19, A2 BC-10): coming sets nearest first, played ones latest first, then sets
+ *  without a date; past a handful of sets a search over name and place. One set per gig makes the list grow by a set
+ *  per date, so a band in its second year still finds last month's set in two taps. */
+const FIND_FROM = 6;
+let listTerm = '';
+function setRow(s: SetDoc) {
+  return `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || msg('songs.untitled'))}${offBadge('set', s.id, true)}</b><span class="small">${esc([...whenLine(s), tn('setlist.songs', s.items.filter(i => i.song).length)].filter(Boolean).join(' · '))}</span>${silhouette(curveItems(s, true))}</button></li>`;
+}
 function drawList() {
   // A bandmate's save redraws the list: keyboard focus on a set stays on that set.
   const list = $('lList'), had = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id : undefined;
-  list.innerHTML = app.me
-    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || msg('songs.untitled'))}${offBadge('set', s.id, true)}</b><span class="small">${esc([...whenLine(s), tn('setlist.songs', s.items.filter(i => i.song).length)].filter(Boolean).join(' · '))}</span>${silhouette(curveItems(s, true))}</button></li>`).join('')}</ul>`
-      : `<p class="small pad">${msg('setlist.empty')}</p>`)
-    : `<p class="small pad">${msg('setlist.join')}</p>`;
   $('lNew').hidden = !app.me;
+  if (!app.me || !sets.length) { listTerm = ''; list.innerHTML = `<p class="small pad">${msg(app.me ? 'setlist.empty' : 'setlist.join')}</p>`; return }
+  let find = list.querySelector<HTMLInputElement>('#lFind');
+  const wantFind = sets.length >= FIND_FROM || !!listTerm;
+  if (!wantFind) { find = null; listTerm = '' }
+  if (!find || !list.querySelector('#lGroups')) {
+    list.innerHTML = `${wantFind ? `<input id="lFind" type="search" autocomplete="off" placeholder="${esc(msg('setlist.findPh'))}" aria-label="${esc(msg('setlist.find'))}" value="${esc(listTerm)}">` : ''}<div id="lGroups"></div>`;
+    list.querySelector<HTMLInputElement>('#lFind')?.addEventListener('input', e => { listTerm = (e.target as HTMLInputElement).value; drawList() });
+  }
+  const g = groupSets(sets, today(), listTerm);
+  const parts = ([['coming', g.coming], ['past', g.past], ['loose', g.loose]] as const).filter(([, xs]) => xs.length);
+  const heads = parts.length > 1 || (parts.length === 1 && (parts[0][0] !== 'loose' || !!listTerm.trim()));
+  list.querySelector('#lGroups')!.innerHTML = parts.length
+    ? parts.map(([k, xs]) => `${heads ? `<h3 data-group="${k}">${msg(k === 'coming' ? 'setlist.groupComing' : k === 'past' ? 'setlist.groupPast' : 'setlist.groupLoose')}</h3>` : ''}<ul>${xs.map(setRow).join('')}</ul>`).join('')
+    : `<p class="small pad">${esc(msg('setlist.findNone', { q: listTerm.trim() }))}</p>`;
   if (had) (list.querySelector<HTMLElement>(`[data-id="${had}"]`) ?? list.querySelector<HTMLElement>('[data-id]') ?? $('lNew')).focus({ preventScroll: true });
 }
 
@@ -466,6 +484,15 @@ function gigHtml(c: SetDoc, fromEvent: number) {
   const old = [fmtDate(c.date), c.place].filter(Boolean).join(' · ');
   const link = mayLink(c) ? `<button type="button" class="sm lgigadd" data-a="linkgig" data-tip="${esc(msg('setlist.linkGigHint'))}">${icon('calendar')} ${msg('setlist.linkGig')}</button>` : '';
   return old || link ? `<div id="lGig" class="lgig none">${old ? `<span class="small">${esc(old)}</span>` : ''}${link}</div>` : '';
+}
+/** Kopie als nieuwe set (M19): the order, breaks, medleys, keys and targets under "{name} (kopie)", without the
+ *  evening's own reserve changes and without a date; it opens, to rename it or link it to a date. */
+async function copyAsNew(id: number, name: string) {
+  const r = await api<SetDoc>('POST', `/api/setlists/${id}/copy`, { name: msg('setlist.copyName', { name: name || msg('songs.untitled') }) });
+  if (!r.ok) { toast(msg('setlist.copyFail'), 5000, 'shake'); return }
+  sets = [r.j, ...sets.filter(x => x.id !== r.j.id)];
+  await openSet(r.j.id);
+  toast(msg('setlist.copyDone', { name: r.j.name }), 5000, 'nod');
 }
 type PlanEv = SetGig & { rev: number; note?: string; setlist?: number; setlist_name?: string; set_copied?: number };
 /** Aan afspraak koppelen: the band's coming appointments; the pick gets this set as its setlist. */
@@ -874,6 +901,7 @@ function sheetItems(): CtxItem[] {
     { label: msg('setlist.addBreak'), icon: 'pause', run: () => { setArrange(true); document.querySelector<HTMLElement>('#lMain [data-a=brk]')?.click() } },
     { label: msg('setlist.rename'), icon: 'pencil', run: () => { setArrange(true); const n = $<HTMLInputElement>('lName'); n.scrollIntoView({ block: 'center' }); n.focus() } },
     mayLink(c) && !gigOfSet(c.events, today()) ? { label: msg('setlist.linkGig'), icon: 'calendar', hint: msg('setlist.linkGigHint'), run: () => void linkGig(c) } : null,
+    c.id ? { label: msg('setlist.copyAsNew'), icon: 'copy', hint: msg('setlist.copyAsNewHint'), run: () => void copyAsNew(c.id, c.name) } : null,
   ]);
   group(msg('setlist.share'), [px('delen', 'share', msg('delen.toGroup')), px('lesbrief', 'link', msg('setlist.lesson')), px('space', 'space', msg('setlist.shareBand')), px('spotify', 'listen', msg('setlist.spotify')), px('print', 'page', msg('songs.print'))]);
   group(msg('setlist.together'), [px('discuss', 'chat', msg('rail.overleg'))]);
@@ -1491,7 +1519,8 @@ function bind() {
     const id = +b.dataset.id!;
     return [{ label: msg('set.open'), icon: 'open', run: () => openSet(id) },
       { label: msg('songs.stage'), icon: 'play', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="playall"]')?.click()) },
-      { label: msg('songs.print'), icon: 'page', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="print"]')?.click()) }];
+      { label: msg('songs.print'), icon: 'page', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="print"]')?.click()) },
+      ...(bandWritable() ? [{ label: msg('setlist.copyAsNew'), icon: 'copy', hint: msg('setlist.copyAsNewHint'), run: () => void copyAsNew(id, sets.find(x => x.id === id)?.name ?? '') }] : [])];
   });
 }
 
@@ -1565,6 +1594,9 @@ export function initSets() {
    "Volgorde aanpassen" (.arrange, also for an empty set) shows the name field, the handles, the add row and the row's
    move and remove, with Klaar at the bottom. From 701 px nothing here applies. */
 const PHONE_CSS = `
+/* Setlijsten by date (M19): the search over the list, the group heads. */
+#lFind{display:block;width:100%;box-sizing:border-box;min-height:44px;margin:0 0 4px;font-size:16px}
+#lGroups h3:first-child{margin-top:2px}
 .setl #lTry{flex-wrap:wrap;margin:0 0 8px;border:1px solid color-mix(in srgb,#d9a400 50%,transparent);border-radius:10px}
 #lTry .tryt{flex:1 1 12em;min-width:0;order:2}
 #lTryBack{order:1}
