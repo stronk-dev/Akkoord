@@ -106,7 +106,7 @@ async function tap(p, x, y) {
 // button whose box overlaps a text node outside it by more than 3 px both ways.
 const OVERLAP = `
   const view=document.querySelector('main .view.active');if(!view)return [];
-  const out=[],btns=[...view.querySelectorAll('button,a.btn,[role=button]')].filter(b=>b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden'&&!b.closest('[hidden],[inert]'));
+  const out=[],btns=[...view.querySelectorAll('button,a.btn,[role=button]')].filter(b=>b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden'&&!b.closest('[hidden],[inert],details:not([open])>:not(summary)'));
   const walker=document.createTreeWalker(view,NodeFilter.SHOW_TEXT,{acceptNode:n=>/\\S/.test(n.textContent)?1:2});
   // What of a box is visible: cut by every ancestor that clips (a scroller, overflow hidden) and by the screen.
   const clip=(el,r)=>{let l=Math.max(r.left,0),t=Math.max(r.top,0),rr=Math.min(r.right,innerWidth),b=Math.min(r.bottom,innerHeight);
@@ -213,6 +213,35 @@ async function run() {
     }
   }
   check(total >= 20, `the sweep dragged at least 20 lists (${total})`, total);
+
+  // A finger that rests on a row (a long press) never selects the row's text: on a tablet a text selection
+  // takes the drag that follows (the handles move instead of the list), and it looks like the row is chosen.
+  await touch(p, 1024, 768);
+  const rest = [
+    ['Onderwerpen', '/overleg/onderwerpen', '#bTalk button.tkrow[data-open]'],
+    ['Opnames per liedje', '/opnames', '#vRec .rs-row'],
+    ['Hele opnames', '/opnames?scope=whole', '#vRec .rs-wrow .rs-ln'],
+    ['Liedjes', '/liedjes', '#sList li button'],
+    ['Overleg', '/overleg', '#vTalk .tkside a.tch'],
+    ['Agenda', '/agenda', '#agList a'],
+  ];
+  for (const [name0, path, sel] of rest) {
+    await p.go(path);
+    await p.until(`return !!document.querySelector(${JSON.stringify(sel)})`, 9000); await sleep(400);
+    const at = await p.ev(`const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>{const r=e.getBoundingClientRect();return r.top>90&&r.bottom<innerHeight-90&&r.width>40});if(!e)return null;
+      const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT,{acceptNode:n=>/\\p{L}{3}/u.test(n.textContent)?1:2});const n=w.nextNode();if(!n)return null;const r=document.createRange();r.selectNodeContents(n);const b=r.getClientRects()[0];
+      return b?{x:Math.round(b.left+Math.min(b.width/2,30)),y:Math.round(b.top+b.height/2),t:n.textContent.trim().slice(0,30)}:null`);
+    if (!at) { console.log(`diag: ${name0}: no row text on screen for the long press`); continue }
+    await p.ev(`getSelection().removeAllRanges();` + WATCH);
+    await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y, id: 1, radiusX: 6, radiusY: 6, force: 0.5 }] });
+    await sleep(900);
+    await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(400);
+    const sel1 = await p.ev(`return getSelection().toString().trim()`);
+    check(!sel1, `${name0}: a long press on a row (“${at.t}”) selects none of its text`, { sel: sel1, at });
+    await p.ev(`getSelection().removeAllRanges();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await sleep(200);
+  }
 
   // A tap still opens: a topic row at 1024×768.
   await touch(p, 1024, 768);
