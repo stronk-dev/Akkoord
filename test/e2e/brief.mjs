@@ -19,7 +19,8 @@
 // fee; the page says Repetitie, when it begins, where and the set as scat;
 // the crew and room link stays a gig's.
 // Met echte tekst (W85): ticked on Tess's link, her page alone shows the
-// lyrics; withdrawn it shows nothing. Per song (W86): Vera sits out the song
+// lyrics, once she taps Songtekst tonen; no preview crawler, HEAD or
+// prefetch ever gets them (W91); withdrawn it shows nothing. Per song (W86): Vera sits out the song
 // whose bass Anna takes that evening.
 // usage: node test/e2e/brief.mjs <baseURL> <invite> <db> (screenshots: E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
@@ -27,6 +28,7 @@ import { checkOrganiserSet } from './organiser-set.mjs';
 import { checkBriefOutside } from './briefbuiten.mjs';
 import { checkPublicLanguage } from './publang.mjs';
 import { execFileSync } from 'node:child_process';
+import { CRAWLERS, fetchAs } from './buiten-lib.mjs';
 const [BASE, INV, DB] = process.argv.slice(2), SHOTS = process.env.E2E_SHOTS;
 const sql = q => execFileSync('sqlite3', [DB, '.timeout 3000', q], { encoding: 'utf8' }).trim();
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
@@ -270,6 +272,28 @@ try {
   check(await A.ev(`return document.getElementById('pbLyrics').disabled`), 'once made, the tick is fixed for that link (a change is a new link)');
   await A.ev(`document.getElementById('pbDlg').close()`);
   check((await A.ev(req('GET', `/api/planner/events/${ev.id}/briefs`))).j.links.some(l => l.person === 'Tess' && l.lyrics === true), 'the tick is stored on Tess\'s link');
+  // W91: no link preview ever gets the text: every chat app's crawler, a HEAD
+  // and a prefetch get the page with scat; so does a browser until Tess taps
+  // Songtekst tonen (a POST no preview fetcher makes), then her device keeps it.
+  for (const [app, ua] of Object.entries({ ...CRAWLERS, slack: 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)', discord: 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)', imessage: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0', x: 'Twitterbot/1.0' })) {
+    const r = await fetchAs(BASE, tessUrl, ua);
+    check(r.status === 200 && !/vlinderkoorts|stille straat/.test(r.text) && r.headers.get('cache-control') === 'no-store' && /noindex/.test(r.headers.get('x-robots-tag') || ''), `the ${app} preview fetch of Tess's ticked link gets no lyrics, no-store, noindex`, { status: r.status, cc: r.headers.get('cache-control') });
+  }
+  for (const [what, hdr] of [['HEAD', null], ['prefetch', { 'Sec-Purpose': 'prefetch' }]]) {
+    const r = hdr ? await fetchAs(BASE, tessUrl, 'Mozilla/5.0', hdr) : await fetch(tessUrl, { method: 'HEAD', headers: { 'User-Agent': 'Mozilla/5.0' } }).then(async x => ({ status: x.status, text: await x.text() }));
+    check(r.status === 200 && !/vlinderkoorts|stille straat/.test(r.text), `a ${what} of Tess's ticked link gets no lyrics`, r.status);
+  }
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await O.size(w, h);
+    await O.send('Page.navigate', { url: tessUrl }); await sleep(800);
+    const gate = await O.ev(`return {all:document.body.innerText,btn:!!document.querySelector('form#tekst button'),fits:document.documentElement.scrollWidth<=innerWidth}`);
+    check(gate.btn && /Songtekst tonen/.test(gate.all) && !/vlinderkoorts|stille straat/.test(gate.all) && gate.fits, `${w}: before the tap Tess's page shows scat and Songtekst tonen, no lyrics`, gate);
+    await O.ev(`document.querySelector('#tekst').scrollIntoView({block:'center'})`);
+    if (SHOTS) await O.shot(`${SHOTS}/brief-lyrics-gate-${w}.png`);
+  }
+  await O.size(390, 844);
+  await O.click('form#tekst button');
+  check(await O.until(`return /vlinderkoorts in de stille straat/.test(document.body.innerText)&&location.hash==='#s1'`), 'one tap on Songtekst tonen shows the lyrics, at the first song');
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await O.size(w, h);
     await O.send('Page.navigate', { url: tessUrl }); await sleep(800);

@@ -586,5 +586,23 @@ try {
     const text = new TextDecoder('latin1').decode(new Uint8Array(await res.arrayBuffer()));
     check(res.status === 200 && text.startsWith('RIFF') && text.includes('data') && !text.includes(LOC) && !text.includes(DEV), `a visitor's ${u.includes('/download') ? 'download' : 'audio'} carries no location or device`, res.status);
   }
+
+  // ----- W92: audio off the page budget, and a friendly page when busy -----
+  // A venue on one wifi is one address: the page views run out at 60 a minute,
+  // the audio's range requests keep their own budget, and the visitor over the
+  // limit gets a short page in Dutch with Retry-After, not a plain-text line.
+  let busy = null;
+  for (let i = 0; i < 80 && !busy; i++) { const r = await get(`/p/${slug}`); if (r.status === 429) busy = r; else await r.arrayBuffer(); }
+  check(busy && /^\d+$/.test(busy.headers.get('retry-after') || '') && +busy.headers.get('retry-after') <= 60 && /text\/html/.test(busy.headers.get('content-type') || ''), 'over the page views: 429 with Retry-After as a page', busy && [...busy.headers]);
+  const ranged = await get(urls[0], { Range: 'bytes=0-99' });
+  check(ranged.status === 206, 'with the page views used up, the audio still plays its ranges', ranged.status);
+  await plain(V, `/p/${slug}`);
+  const bp = await V.ev(`return {t:document.body.innerText,lang:document.documentElement.lang,btn:document.querySelector('a.btn')?.getAttribute('href')}`);
+  check(/Even rustig aan/.test(bp.t) && /Probeer het over \d+ seconden opnieuw/.test(bp.t) && bp.lang === 'nl' && bp.btn === `/p/${slug}`, 'the busy page says in Dutch when to try again, with Opnieuw proberen', bp);
+  if (SHOTS) for (const theme of ['light', 'dark']) {
+    await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await shot(V, `busy-${theme}`);
+  }
+  await V.send('Emulation.setEmulatedMedia', { features: [] });
   finish();
 } catch (e) { finish(e) }

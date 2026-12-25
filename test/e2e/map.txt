@@ -2965,3 +2965,9 @@ internal/server/takefiles.go     recordings bestanden jobs backups ownrec
 internal/server/objectseal.go    seal machinelink backups
 web/src/app/adminseal.ts         seal machinelink
 test/e2e/seal.mjs                SELF
+
+# W91: a ticked brief's text never in a link preview; W92: watch limits, audio budget, the busy page
+internal/server/brieftext.go       brief buiten
+internal/server/brieftext_test.go  NONE
+internal/server/watchlimit.go      livepublic kijklink livechat premiere buiten publicrelease
+internal/server/watchlimit_test.go NONE

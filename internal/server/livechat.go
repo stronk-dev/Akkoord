@@ -14,7 +14,7 @@ import (
 var releaseChatRoom func(*server, context.Context, int64, int64) (store.LiveChatRoom, error)
 
 func (s *server) liveChatRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/kijken/{key}/chat", s.publicChat)
+	mux.HandleFunc("GET /api/kijken/{key}/chat", s.watchLim.poll(s.publicChat)) // every 3 s per open page (watchlimit.go)
 	for _, method := range []string{"GET", "POST"} {
 		mux.Handle(method+" /api/live/streams/{id}/chat", s.auth(s.liveChat("stream")))
 		mux.Handle(method+" /api/releases/{id}/chat", s.auth(s.liveChat("release")))

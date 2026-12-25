@@ -23,7 +23,7 @@ func (s *server) secretRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.Handle("POST /api/me/releases/secret-links/{id}", person)
 	mux.Handle("DELETE /api/me/releases/secret-links/{id}/{ref}", person)
 	mux.HandleFunc("GET /geheim/{token}", lim.wrap(s.secretPreview))
-	mux.HandleFunc("GET /geheim/{token}/audio/{ticket}", lim.wrap(s.secretAudio))
+	mux.HandleFunc("GET /geheim/{token}/audio/{ticket}", lim.media(s.secretAudio))
 }
 
 func (s *server) adminSecretCaps(w http.ResponseWriter, r *http.Request) {
