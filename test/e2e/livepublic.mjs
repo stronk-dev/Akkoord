@@ -66,7 +66,7 @@ try{
     poster=link;
     await visitor.click('a[href^="/kijken/"]');
     check(await visitor.until(`return location.pathname==='${poster}'&&document.querySelector('[data-countdown]')?.innerText.includes('23:59')&&
-      /Heb je al een account\? Log in/.test(document.querySelector('[data-account]')?.innerText||'')&&
+      (document.querySelector('[data-account]')?.innerText||'').includes('Heb je al een account? Log in')&&
       !document.querySelector('#watch:not(:disabled),[role=log]')&&!window.edges.length`)&&await fits(visitor)&&await noPrivate(visitor),w+' private details stay off the public poster; without mail, "Heb je al een account? Log in" (M49)');
     check(await visitor.ev(`const bounds=s=>document.querySelector(s).getBoundingClientRect();
       return bounds('header').bottom<=bounds('.viewer').top&&bounds('.viewer').bottom<=bounds('footer').top&&
