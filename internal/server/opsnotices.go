@@ -335,6 +335,10 @@ func (l noticeLanguage) opsAlert(what, label string, n int) string {
 		return l.line("storageFull", clip(name, 40))
 	case "provider_key":
 		return l.line("providerKey")
+	case "update_ask":
+		// Another admin asks this one to decide about updates (store/update.go):
+		// only who asked.
+		return l.line("updateAsk", clip(label, 40))
 	}
 	return ""
 }

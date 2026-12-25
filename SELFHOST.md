@@ -387,15 +387,14 @@ On one box with Docker Compose an optional helper service updates Akkoord when y
       - akkoord
 ```
 
-The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then choose who decides. When the server has one admin, that admin taps *Ik beslis over updates* in Beheer once the helper runs (after confirming it is them; the audit log records it). With more than one admin, choose on the server (find the number with `akkoord admin list -admins`, in Docker `docker compose exec akkoord akkoord admin list -admins -data /data/akkoord.db`):
+The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then start it (`docker compose up -d`) and choose who decides, in Beheer → Bewaken → Status en back-ups, card *Wie beslist over updates*: while nobody decides, any admin taps *Ik beslis over updates* (after confirming it is them; the audit log records it) or asks another admin, who says yes from the bell. The one who decides hands it on the same way, and every admin sees who it is. On the server, `admin update designate` still chooses directly (find the number with `akkoord admin list -admins`, in Docker `docker compose exec akkoord akkoord admin list -admins -data /data/akkoord.db`):
 
 ```sh
-docker compose up -d
 echo '{"account":1}' | docker compose exec -T akkoord akkoord admin update designate -data /data/akkoord.db
 ```
 
 1. Set up a backup first: the backup folder on this server (Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`)) or a backups machine. Without one the helper does not update.
-2. In Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), the designated admin types the version (as on the releases page, `vYYYY.MM.DD`) and taps *Ophalen*. The helper fetches that tag from the image repository your compose file uses, in the same flavour (full or slim), checks the image really is that version, and offers it with the admin notes of every version since the running one. Nothing is installed yet. An older version is refused: the database cannot go back.
+2. In Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), the designated admin types the version (as on the releases page, `vYYYY.MM.DD`) and taps *Ophalen*. The helper fetches that tag from the image repository your compose file uses, in the same flavour (full or slim), checks the image really is that version (a tag whose images are still being built reads *nog niet gepubliceerd*: try again later), and offers it with the admin notes of every version since the running one. Nothing is installed yet. An older version is refused: the database cannot go back.
 3. *Deze versie goedkeuren* (or automatic approval, opt-in in the same card) lets the helper switch in the maintenance window when nobody is rehearsing, recording or uploading and no gig is near: it makes a backup, stops the app, keeps a copy of the stopped database next to it (`update-rollback/` in the data volume), starts the new version with the same settings, volumes, ports and networks, and waits up to three minutes for its health check.
 4. If the new version does not come up healthy, the helper puts the previous container and the database copy back; Beheer says so and offers *Opnieuw proberen*. If the helper itself was stopped halfway, it puts the previous version back when it starts again.
 

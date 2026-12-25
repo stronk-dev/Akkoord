@@ -46,8 +46,17 @@ try {
   admin(['grant','-account',String(account)]);
   await p.size(390,844);
   await p.go(route);
-  await wait(`const box=document.getElementById('admUpdates');return box?.dataset.state==='empty' && box.hidden && !!document.getElementById('admVersion')?.textContent`,
-    'an unconfigured installation shows only the existing version');
+  // A2 OPR-12: the card is always there, so a one-admin box learns it can
+  // update from Beheer: who decides (nobody yet) and how to set it up.
+  await wait(`const box=document.getElementById('admUpdates');return box?.dataset.state==='empty' && !box.hidden && !!document.getElementById('admVersion')?.textContent
+    && !!box.querySelector('[data-who=none] [data-update=claim]') && !!box.querySelector('[data-update-setup]')`,
+    'an unconfigured installation shows the card: nobody decides yet, and how to set up updating from Beheer');
+  await p.click('#admUpdates summary');
+  await p.ev(`document.querySelector('#admUpdates [data-update-setup]').open=true`);
+  check(await p.until(`const t=document.querySelector('#admUpdates [data-update-setup]')?.textContent||'';return t.includes('compose.yaml')&&t.includes('updater')&&t.includes('docker compose up -d')`),
+    'the setup steps name the file, the service and the command');
+  if (process.env.E2E_SHOTS) for (const w of [390, 1440]) { await p.size(w, w===390?844:920); await p.shot(`${process.env.E2E_SHOTS}/updates-setup-${w}.png`) }
+  await p.size(390,844);
 
   // Every server shows the running version and its note for the admins,
   // embedded in the binary (internal/version/adminnotes.md), with markers.
@@ -323,12 +332,23 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
     check(await p.until(`return !!document.querySelector('${card('[data-helper=on]')}')`, 15000), 'Beheer sees the helper next to the running release', await text(''));
     if (!await p.ev(`return !!document.querySelector('#admUpdates details[open]')`)) await p.click(card('summary'));
   };
-  // With two admins nobody claims the decision in Beheer: the card names
-  // the command on the server.
-  const other = Number(q('INSERT INTO accounts(admin_at) VALUES (unixepoch()) RETURNING id'));
+  // With two admins either may take it, or ask the other, who confirms
+  // (Wie beslist over updates, A2 OPR-12). Robin asks Lars; Lars's bell
+  // says so; Lars declines; nothing changed.
+  const other = Number(q("INSERT INTO accounts(admin_at, username) VALUES (unixepoch(), 'lars') RETURNING id"));
   await opened();
-  const two = await p.ev(`return {claim:!!document.querySelector('${card('[data-update=claim]')}'),cli:document.querySelector('${card('[data-claim=cli]')}')?.textContent||'',form:!!document.querySelector('${card('form[data-request]')}')}`);
-  check(!two.claim && !two.form && two.cli.includes('admin update designate'), 'with two admins the card names the server command, no button', two);
+  const two = await p.ev(`return {claim:!!document.querySelector('${card('[data-who=none] [data-update=claim]')}'),ask:[...document.querySelectorAll('${card('form[data-propose] option')}')].map(o=>o.textContent),form:!!document.querySelector('${card('form[data-request]')}'),help:document.querySelector('${card('[data-who]')}')?.textContent||''}`);
+  check(two.claim && two.ask.join() === 'lars' && !two.form && two.help.includes('andere beheerder'), 'with two admins: take it yourself or ask the other, no version field yet', two);
+  if (process.env.E2E_SHOTS) for (const w of [390, 1440]) { await p.size(w, w===390?844:920); await p.ev(`document.querySelector('${card('[data-who]')}').scrollIntoView({block:'center',behavior:'instant'})`); await p.shot(`${process.env.E2E_SHOTS}/updates-who-none-${w}.png`) }
+  await p.size(390, 844);
+  await p.click(card('form[data-propose] [data-update=propose]'));
+  check(await p.until(`return document.querySelector('${card('[data-proposal=byme]')}')?.textContent.includes('lars')`), 'Robin sees she asked Lars and that nothing changes until Lars says yes', await text('[data-who]'));
+  check(q(`SELECT count(*) FROM scene_notices WHERE account_id=${other} AND kind='server' AND what='update_ask' AND read_at IS NULL`) === '1', "Lars's bell has the question");
+  const asked = await api();
+  check(asked.proposal?.to?.id === other && !asked.designated, 'the question is open, Robin does not decide', asked.proposal);
+  await p.click(card('[data-proposal=byme] ~ .upActions [data-update=decline]'));
+  check(await p.until(`return !document.querySelector('${card('[data-proposal]')}')&&!!document.querySelector('${card('[data-who=none]')}')`), 'taking the question back closes it');
+  check(q(`SELECT count(*) FROM scene_notices WHERE account_id=${other} AND what='update_ask' AND read_at IS NULL`) === '0', "the question leaves Lars's bell");
   admin(['revoke', '-account', String(other)]);
   // The only admin designates themselves, after confirming it is them.
   check((await p.ev(`return (await fetch('/api/account/password',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({username:'robin',password:'robin haar wachtwoord'})})).status`)) === 200, 'setup: Robin has a password');
@@ -337,8 +357,8 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   for (const w of [1440, 390]) {
     await p.size(w, w === 390 ? 844 : 920);
     const fit = await p.until(`const b=document.querySelector('${card('[data-update=claim]')}');if(innerWidth!==${w}||!b)return;
-      document.querySelector('${card('[data-helper]')}').scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();
-      return {ok:r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight,help:!!b.closest('[data-helper]').textContent.includes('enige beheerder')}`);
+      document.querySelector('${card('[data-who]')}').scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();
+      return {ok:r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight,help:!!b.closest('[data-who]').textContent.includes('enige beheerder')}`);
     check(fit?.ok && fit.help, w + ': the button to decide and why it is offered fit', fit);
     if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/updates-box-claim-${w}.png`);
   }
@@ -425,11 +445,13 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/updates-box-rollback-390.png`);
 
   // An older version or one that does not exist is never installed.
-  for (const [v, problem] of [[running, 'older'], ['v2031.09.09', 'pull']]) {
+  // A tag the registry has no image for (yet) says it is not published.
+  for (const [v, problem] of [[running, 'older'], ['v2031.09.09', 'unpublished']]) {
     if (!await p.ev(`return !!document.querySelector('${card('form[data-request]')}')`)) await p.go(route), await p.click(card('summary'));
     await ask(v);
     check(await p.until(`const e=document.querySelector('${card('[data-problem]')}');return e?.dataset.problem===${JSON.stringify(problem)}&&e.textContent.includes(${JSON.stringify(v)})`, 30000),
       `${v}: Beheer says why (${problem}) and nothing changes`, await text('[data-helper]'));
   }
+  check((await text('[data-problem]')).includes('nog niet gepubliceerd'), 'a tag without images reads nog niet gepubliceerd', await text('[data-problem]'));
   check(await health() === 'ok ' + next, 'the app still runs the release it updated to');
 }

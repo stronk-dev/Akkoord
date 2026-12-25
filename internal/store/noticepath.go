@@ -115,6 +115,8 @@ func OpsPath(what, label string, count int) string {
 		return "/beheer?tab=machines&focus=admMachSummary"
 	case "provider_key":
 		return "/beheer?tab=inrichten&view=spotify&focus=admSpotify"
+	case "update_ask":
+		return "/beheer?tab=bewaken&focus=admUpdates"
 	}
 	return "/beheer"
 }

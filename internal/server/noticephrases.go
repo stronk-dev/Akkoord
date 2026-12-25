@@ -351,6 +351,12 @@ var noticePhrases = map[string][4]string{
 		"Du bist jetzt Mitglied von %s",
 		"Tu es maintenant membre de %s",
 	},
+	"updateAsk": {
+		"%s vraagt of jij over updates van de server beslist",
+		"%s asks you to decide about the server’s updates",
+		"%s fragt, ob du über die Updates des Servers entscheidest",
+		"%s te demande de décider des mises à jour du serveur",
+	},
 	"problemReply": {
 		"Beheer heeft je probleemmelding beantwoord",
 		"The admin answered your problem report",

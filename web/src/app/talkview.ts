@@ -1097,6 +1097,8 @@ NOTICE_TEXT['scene-server'] = n => {
     case 'disk': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deSchijfVan')} ${esc(OPS_DISK[n.band ?? ''] ?? uiText('uiOverleg.eenOpslag'))} ${uiText('socialMsg.almostFull')}`;
     case 'machine': return `<b>${uiText('firstday.admin')}</b>: ${esc(n.band || uiText('uiOverleg.eenMachine'))} ${uiText('socialMsg.offline')}`;
     case 'version': return `<b>${uiText('firstday.admin')}</b>: ${esc(uiText('versionCheck.notice',{tag:n.band ?? ''}))}`;
+    // Another admin asks this one to decide about updates (store/update.go): only who asked.
+    case 'update_ask': return `<b>${uiText('firstday.admin')}</b>: ${esc(uiText('update.askNotice',{name:n.band ?? ''}))}`;
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
