@@ -667,7 +667,7 @@ func (s *Store) TakeOverPart(ctx context.Context, m Member, ev int64, role strin
 	if e.State == "geschrapt" {
 		return ErrNotFound
 	}
-	if err := s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
 		slots, _, err := dateLineup(ctx, tx, m.Workspace.ID, ev)
 		if err != nil {
 			return err
@@ -696,9 +696,12 @@ func (s *Store) TakeOverPart(ctx context.Context, m Member, ev int64, role strin
 			}
 		}
 		slots[open].Member = m.ID
-		return writeDateLineup(ctx, tx, m.Workspace.ID, ev, slots)
-	}); err != nil {
-		return err
-	}
-	return s.SetAvailability(ctx, m, e.Day, e.Part, "kan")
+		if err := writeDateLineup(ctx, tx, m.Workspace.ID, ev, slots); err != nil {
+			return err
+		}
+		// One transaction (ROB-3): the line-up and the answer land together or not at
+		// all, so a dropped connection never leaves them on the part with "kan niet".
+		// A retry finds the part already theirs and writes the same again.
+		return setOwnAnswer(ctx, tx, m, e.Day, e.Part, "kan")
+	})
 }

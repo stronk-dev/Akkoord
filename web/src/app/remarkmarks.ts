@@ -28,6 +28,7 @@ import { t as uiText, tn } from './i18n.ts';
 import { api, app, on, settings, toast } from './core.ts';
 import { onLive } from './live.ts';
 import { inkPaint, PEN_COLORS } from './inkpen.ts';
+import { failGate } from './failgate.ts';
 import { normWord } from '../music/instruments.ts';
 import { tokenize } from '../song/chord.ts';
 import { placeOf, reanchor, type Place, type RemarkAnchor } from '../song/remarkanchor.ts';
@@ -51,6 +52,7 @@ const surfaces = new Map<HTMLElement, RemarkCtx>();
 const revTexts = new Map<string, string>(); // `${song}:${rev}` → that revision's text, as a page showed it saved
 const refetched = new Map<number, number>(); // song → the revision its layer was last read again for
 const changed: (() => void)[] = [];
+const loadFailed = failGate();
 let gen = 0;
 /** The remark being written: its anchor and place on the text shown, drawn dashed. */
 let draft: { song: number; anchor: RemarkAnchor; place: Place } | null = null;
@@ -70,11 +72,17 @@ export function loadRemarks(song: number, force = false): Promise<void> {
   if (!s) layers.set(song, s = { layer: null });
   if (s.loading) return s.loading;
   if (s.layer && !force) return Promise.resolve();
+  // ROB-0: a failed read (offline, the song deleted, a restart) is remembered for a while and
+  // nothing is redrawn, so drawText → loadRemarks → redraw → drawText cannot loop. A forced
+  // read (after a save, a live change) still asks.
+  if (!force && !loadFailed.mayTry(String(song))) return Promise.resolve();
   const g = gen;
+  let got = false;
   return s.loading = api<Layer>('GET', `/api/songs/${song}/comments`, undefined, true).then(r => {
     if (g !== gen) return;
-    if (r.ok && r.j && Array.isArray(r.j.items)) s!.layer = r.j;
-  }).finally(() => { if (layers.get(song) === s) s!.loading = undefined; redraw() });
+    if (r.ok && r.j && Array.isArray(r.j.items)) { s!.layer = r.j; got = true; loadFailed.ok(String(song)) }
+    else loadFailed.fail(String(song));
+  }, () => { loadFailed.fail(String(song)) }).finally(() => { if (layers.get(song) === s) s!.loading = undefined; if (got) redraw() });
 }
 /** Change one remark in place (a reply count, Klaar), or add a new one; redraws. */
 export function settleRemark(song: number, r: Remark) {
@@ -651,5 +659,5 @@ export function initRemarkMarks() {
     clearTimeout(t);
     t = window.setTimeout(() => { for (const song of new Set([...surfaces.values()].map(c => c.song).concat(tv?.ctx()?.song ?? []))) void loadRemarks(song, true) }, 400);
   });
-  on('me', () => { gen++; layers.clear(); revTexts.clear(); refetched.clear(); draft = null; for (const r of surfaces.keys()) r.querySelectorAll('.ak-rmk').forEach(e => e.remove()); surfaces.clear(); tvLast.clear(); tvDashed.clear(); drawText() });
+  on('me', () => { gen++; layers.clear(); loadFailed.clear(); revTexts.clear(); refetched.clear(); draft = null; for (const r of surfaces.keys()) r.querySelectorAll('.ak-rmk').forEach(e => e.remove()); surfaces.clear(); tvLast.clear(); tvDashed.clear(); drawText() });
 }

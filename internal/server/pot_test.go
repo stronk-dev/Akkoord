@@ -186,6 +186,17 @@ func TestSharedCostAcceptance(t *testing.T) {
 		t.Fatalf("Twee sees Een's pot: %s", raw)
 	}
 	want(t, z.do("POST", "/api/shared-costs/"+itoa(c.ID)+"/accept", map[string]any{"holder": 0, "shares": []int64{meID(z)}}, nil), 404)
+	// ROB-3: the status flip fails after the entry was written (a dropped connection, a
+	// busy writer): nothing is booked and the proposal still asks.
+	if _, err := st.DB.Exec(`CREATE TRIGGER rob3_flip BEFORE UPDATE OF status ON shared_cost_bands WHEN NEW.status = 'geaccepteerd' BEGIN SELECT RAISE(ABORT, 'dropped'); END`); err != nil {
+		t.Fatal(err)
+	}
+	want(t, x.do("POST", "/api/shared-costs/"+itoa(c.ID)+"/accept", map[string]any{"holder": xid, "shares": []int64{xid}}, nil), 500)
+	want(t, x.do("GET", "/api/pot?year=2026", nil, &p2), 200)
+	if len(p2.Proposals) != 1 || len(p2.Entries) != 0 {
+		t.Fatalf("half an accept left behind: %+v", p2)
+	}
+	st.DB.Exec(`DROP TRIGGER rob3_flip`)
 	// Twee accepts: its share becomes a cost in its pot.
 	var acc struct {
 		Cost  store.SharedCost
@@ -195,7 +206,13 @@ func TestSharedCostAcceptance(t *testing.T) {
 	if acc.Entry.Amount != 5000 || acc.Entry.Category != "gedeeld" || acc.Entry.Event != 0 || !strings.Contains(acc.Entry.Description, "gedeeld met Een") {
 		t.Fatalf("Twee's entry = %+v", acc.Entry)
 	}
-	want(t, x.do("POST", "/api/shared-costs/"+itoa(c.ID)+"/accept", map[string]any{"holder": xid, "shares": []int64{xid}}, nil), 409)
+	// The same tap again (its answer lost on the way): the same entry, never a second one.
+	first := acc.Entry.ID
+	acc.Entry = store.PotEntry{}
+	want(t, x.do("POST", "/api/shared-costs/"+itoa(c.ID)+"/accept", map[string]any{"holder": xid, "shares": []int64{xid}}, &acc), 200)
+	if acc.Entry.ID != first {
+		t.Fatalf("retry entry = %d, want %d", acc.Entry.ID, first)
+	}
 	want(t, x.do("GET", "/api/pot?year=2026", nil, &p2), 200)
 	if len(p2.Proposals) != 0 || len(p2.Entries) != 1 || balances(p2)[xid] != 0 {
 		t.Fatalf("Twee after accepting = %+v", p2)

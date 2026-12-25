@@ -58,14 +58,15 @@ const (
 )
 
 type liveEvent struct {
-	Type   string          `json:"type"`             // changed | presence | relay | job | stage | away (to one page: it no longer counts as here)
-	Topic  string          `json:"topic,omitempty"`  // songs | setlists | sheets | planner | played | ...
-	Path   string          `json:"path,omitempty"`   // the API path that changed
-	By     string          `json:"by,omitempty"`     // display name
-	Member int64           `json:"member,omitempty"` // member id
-	Client string          `json:"client,omitempty"` // the sending page, so it can skip its own echo
-	Data   json.RawMessage `json:"data,omitempty"`   // relay payload, opaque to the server
-	Here   []livePresence  `json:"here,omitempty"`   // presence list
+	Type    string          `json:"type"`              // changed | presence | relay | job | stage | away (to one page: it no longer counts as here)
+	Topic   string          `json:"topic,omitempty"`   // songs | setlists | sheets | planner | played | ...
+	Path    string          `json:"path,omitempty"`    // the API path that changed
+	By      string          `json:"by,omitempty"`      // display name
+	Member  int64           `json:"member,omitempty"`  // member id
+	Client  string          `json:"client,omitempty"`  // the sending page, so it can skip its own echo
+	Deleted bool            `json:"deleted,omitempty"` // changed: the call was a DELETE (a song gone while someone edits it names who, ROB-6)
+	Data    json.RawMessage `json:"data,omitempty"`    // relay payload, opaque to the server
+	Here    []livePresence  `json:"here,omitempty"`    // presence list
 	// aanhang: a "recordings" event aanhang may hear, because it is about a
 	// published take marked for them (recAudience, liveToAanhang). The
 	// server filters on it (liveFor); it is never sent.

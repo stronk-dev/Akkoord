@@ -1877,36 +1877,55 @@ func (s *Store) GageProposals(ctx context.Context, m Member) ([]GageProposal, er
 // DecideGage: a lid accepts the gage (a normal Gage line in the pot, all of
 // it to the pot, on the gig) or declines it (no line).
 func (s *Store) DecideGage(ctx context.Context, m Member, id int64, accept bool) (PotEntry, error) {
+	state := "afgewezen"
+	if accept {
+		state = "geaccepteerd"
+	}
 	var g GageProposal
-	err := s.DB.QueryRowContext(ctx, `SELECT r.id, r.kind, r.day, r.town, a.fee_amount, coalesce(a.event_id, 0) FROM evening_asks a JOIN evening_requests r ON r.id = a.request_id
-		WHERE a.request_id = ? AND a.workspace_id = ? AND a.fee_state = 'voorstel'`, id, m.Workspace.ID).Scan(&g.Request, &g.Kind, &g.Day, &g.Town, &g.Amount, &g.Event)
+	var cur, by string
+	err := s.DB.QueryRowContext(ctx, `SELECT r.id, r.kind, r.day, r.town, a.fee_amount, coalesce(a.event_id, 0), a.fee_state, coalesce(a.fee_by, '') FROM evening_asks a JOIN evening_requests r ON r.id = a.request_id
+		WHERE a.request_id = ? AND a.workspace_id = ? AND a.fee_state IN ('voorstel', 'geaccepteerd', 'afgewezen')`, id, m.Workspace.ID).Scan(&g.Request, &g.Kind, &g.Day, &g.Town, &g.Amount, &g.Event, &cur, &by)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PotEntry{}, ErrDecided
 	}
 	if err != nil {
 		return PotEntry{}, err
 	}
-	state := "afgewezen"
-	var entry PotEntry
-	if accept {
-		state = "geaccepteerd"
-		e := PotEntry{Kind: pot.Income, Category: "gage", Day: g.Day, Event: g.Event, Description: "Gage via bemiddeling: " + EveningKindLabel(g.Kind) + ", " + g.Town,
-			Amount: g.Amount, Split: "equal", Shares: []PotShare{{Member: pot.PotKey}}}
-		if entry, err = s.createPotEntry(ctx, m, e, 0); err != nil {
-			return PotEntry{}, err
+	desc := "Gage via bemiddeling: " + EveningKindLabel(g.Kind) + ", " + g.Town
+	if cur != "voorstel" {
+		if cur != state || by != m.DisplayName {
+			return PotEntry{}, ErrDecided
 		}
-	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE evening_asks SET fee_state = ?, fee_by = ? WHERE request_id = ? AND workspace_id = ? AND fee_state = 'voorstel'`, state, m.DisplayName, id, m.Workspace.ID)
-	if err != nil {
-		return entry, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if entry.ID != 0 {
-			s.DB.ExecContext(ctx, `DELETE FROM pot_entries WHERE id = ?`, entry.ID)
+		// A retry of a decision that landed (the answer was lost on the way): the same
+		// result, never a second entry.
+		if !accept {
+			return PotEntry{}, nil
 		}
-		return PotEntry{}, ErrDecided
+		var eid int64
+		s.DB.QueryRowContext(ctx, `SELECT id FROM pot_entries WHERE workspace_id = ? AND category = 'gage' AND description = ? AND day = ? AND amount = ? AND created_by = ? ORDER BY id DESC LIMIT 1`,
+			m.Workspace.ID, desc, g.Day, g.Amount, m.ID).Scan(&eid)
+		if eid == 0 {
+			return PotEntry{}, nil
+		}
+		return s.PotEntry(ctx, m.Workspace.ID, eid)
 	}
-	return entry, nil
+	// The entry and the decision are one transaction (ROB-3).
+	flip := func(tx *sql.Tx, _ int64) error {
+		res, err := tx.ExecContext(ctx, `UPDATE evening_asks SET fee_state = ?, fee_by = ? WHERE request_id = ? AND workspace_id = ? AND fee_state = 'voorstel'`, state, m.DisplayName, id, m.Workspace.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrDecided
+		}
+		return nil
+	}
+	if !accept {
+		return PotEntry{}, s.tx(ctx, func(tx *sql.Tx) error { return flip(tx, 0) })
+	}
+	e := PotEntry{Kind: pot.Income, Category: "gage", Day: g.Day, Event: g.Event, Description: desc,
+		Amount: g.Amount, Split: "equal", Shares: []PotShare{{Member: pot.PotKey}}}
+	return s.createPotEntryThen(ctx, m, e, 0, flip)
 }
 
 // MediatedEvents: which of ws's events came from a mediated evening (the

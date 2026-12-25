@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"sort"
 	"strings"
@@ -285,8 +286,31 @@ func (s *Store) AcceptSharedCost(ctx context.Context, m Member, id, holder int64
 			mine = b
 		}
 	}
+	if mine.Status == "geaccepteerd" && mine.DecidedBy == m.DisplayName {
+		// A retry of an accept that landed (the answer was lost on the way): the same
+		// result, never a second entry.
+		var eid int64
+		s.DB.QueryRowContext(ctx, `SELECT id FROM pot_entries WHERE workspace_id = ? AND shared_cost_id = ? ORDER BY id LIMIT 1`, m.Workspace.ID, id).Scan(&eid)
+		if eid == 0 {
+			return c, PotEntry{}, nil
+		}
+		entry, err := s.PotEntry(ctx, m.Workspace.ID, eid)
+		return c, entry, err
+	}
 	if mine.Status != "voorstel" {
 		return c, PotEntry{}, ErrDecided
+	}
+	// The entry and the status flip are one transaction (ROB-3).
+	flip := func(tx *sql.Tx, _ int64) error {
+		res, err := tx.ExecContext(ctx, `UPDATE shared_cost_bands SET status = 'geaccepteerd', decided_by = ?, decided_at = ? WHERE cost_id = ? AND workspace_id = ? AND status = 'voorstel'`,
+			m.DisplayName, now(), id, m.Workspace.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrDecided
+		}
+		return nil
 	}
 	var entry PotEntry
 	if mine.Amount > 0 {
@@ -307,18 +331,11 @@ func (s *Store) AcceptSharedCost(ctx context.Context, m Member, id, holder int64
 			desc += " (gedeeld met " + c.OriginName + ")"
 		}
 		e := PotEntry{Kind: kind, Category: cat, Day: c.Day, Event: event, Description: desc, Amount: mine.Amount, Holder: holder, Split: "equal", Shares: shares}
-		if entry, err = s.createPotEntry(ctx, m, e, c.ID); err != nil {
+		if entry, err = s.createPotEntryThen(ctx, m, e, c.ID, flip); err != nil {
 			return c, PotEntry{}, err
 		}
-	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE shared_cost_bands SET status = 'geaccepteerd', decided_by = ?, decided_at = ? WHERE cost_id = ? AND workspace_id = ? AND status = 'voorstel'`,
-		m.DisplayName, now(), id, m.Workspace.ID)
-	if err != nil {
-		return c, entry, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 && entry.ID != 0 {
-		s.DB.ExecContext(ctx, `DELETE FROM pot_entries WHERE id = ?`, entry.ID)
-		return c, PotEntry{}, ErrDecided
+	} else if err := s.tx(ctx, func(tx *sql.Tx) error { return flip(tx, 0) }); err != nil {
+		return c, PotEntry{}, err
 	}
 	c, err = s.SharedCost(ctx, m, id)
 	return c, entry, err

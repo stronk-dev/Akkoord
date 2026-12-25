@@ -302,6 +302,9 @@ func (s *server) deleteErr(w http.ResponseWriter, acct int64, err error) bool {
 // accountGone: after DeleteAccount, the account's live connections close
 // and its bands refetch their members. Returns how many bands it was in.
 func (s *server) accountGone(acct int64, d store.Deleted) int {
+	if d.Pending != nil {
+		slog.Warn("account purge deferred to maintenance", "account", acct, "err", d.Pending)
+	}
 	s.hub.disconnectAccount(acct)
 	s.sweepCardFiles(s.jobs.ctx) // own recordings on the card: their files go now (cardrec.go)
 	s.dropOwnFiles(d)            // recordings and media without a band (ownrec.go)
@@ -820,4 +823,17 @@ func goVersion() string {
 		return bi.GoVersion
 	}
 	return ""
+}
+
+// resumeAccountPurges finishes account deletions whose purge was cut short
+// (a crash, a restart) and removes the files of their media.
+func (s *server) resumeAccountPurges(ctx context.Context) {
+	media, err := s.st.ResumeAccountPurges(ctx)
+	if len(media) > 0 {
+		s.removeDeletedMedia(ctx, media)
+		s.sweepDeletedRecordings(ctx)
+	}
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("account purge deferred", "err", err)
+	}
 }
