@@ -172,19 +172,25 @@ try {
     }
     return old(u,o);
   }`);
-  // The leader's own page reads the recording again too. Hold that read: the
-  // page still shows the controls of the leader's private visit (W56).
+  // The leader's own page reads the recording again too, after the library's
+  // lists. Hold both: the page still shows the controls of the leader's private
+  // visit (W56). The cue is tapped before the read even starts, while the lists
+  // load (M74: in a loaded full run that tap was dropped and the band stayed at 0:00).
   await a.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
-    if(location.pathname.endsWith('/opnames/${rec}') && String(u).endsWith('/api/recordings/${rec}') && (!o?.method||o.method==='GET') && !window.releaseLead){
-      await new Promise(resolve=>window.releaseLead=resolve);
+    if(location.pathname.endsWith('/opnames/${rec}') && (!o?.method||o.method==='GET')){
+      if(String(u).endsWith('/api/recordings/caps') && !window.releaseList)await new Promise(resolve=>window.releaseList=resolve);
+      if(String(u).endsWith('/api/recordings/${rec}') && !window.releaseLead)await new Promise(resolve=>window.releaseLead=resolve);
     }
     return old(u,o);
   }`);
   await nav(a,'/opnames/'+rec);
   check(await at(b,'/opnames/'+rec)&&await b.until('return !!window.releaseRecording'),'shared recording starts loading');
-  check(await a.until("return !!window.releaseLead && !!document.querySelector('#rMain [data-a=f15]') && samen.textContent.includes('Opname')"),'leader can cue while a peer loads');
+  check(await a.until("return !!window.releaseList && !!document.querySelector('#rMain [data-a=f15]') && samen.textContent.includes('Opname')"),'leader can cue while a peer loads');
   check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'no read receipt or playback');
   await a.click('#rMain [data-a=f15]');
+  await sleep(120);
+  await a.ev('window.releaseList()');
+  check(await a.until('return !!window.releaseLead'),'the leader\'s page reads the recording again after the cue');
   await sleep(120);
   await a.ev('window.releaseLead()');
   const cued="return document.getElementById('rSamen')?.textContent.includes('0:15') && document.getElementById('rTime')?.textContent.includes('0:15')";
