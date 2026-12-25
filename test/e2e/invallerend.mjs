@@ -305,7 +305,8 @@ try {
   await steady(() => J.go('/ik/aantekeningen'));
   check(await J.until(`return !!document.querySelector('#ikNotes [data-kn-back]')`, 9000), 'back in the band: Terugzetten op de kaart');
   await J.ev(`document.querySelector('#ikNotes [data-kn-back]').click()`);
-  check(await J.until(`return !!document.getElementById('knEmpty')`), 'put back: the page is empty');
+  // M54: the note left the kept list and is one of his own notes here again, under Bij liedjes.
+  check(await J.until(`return !document.querySelector('#ikNotes [data-kn-back]')&&document.querySelector('#knSongsHere')?.textContent.includes('pas na de kick')`), 'put back: no longer kept, listed under Bij liedjes');
   const back = (await call(J, 'GET', `/api/margin/${song.id}`)).j || [];
   check(back.length === 1 && back[0].text === 'pas na de kick', 'put back: his own kanttekening on the chart again', back);
   check(!JSON.stringify((await call(A, 'GET', `/api/margin/${song.id}`)).j || []).includes('pas na de kick'), 'put back: still not the band\'s');
