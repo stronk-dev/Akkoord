@@ -235,10 +235,8 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkixl{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tkix:not(.unread) .tkixl{color:var(--mut)}
 .jdrow.tkix small{margin-top:0}
 .tkixl.none{color:var(--mut)}
-/* 1440 (S48): the Inbox lists every conversation with its last line, so the
-   side list beside it keeps only what the Inbox does not show (Onderwerpen,
-   the spaces; ✓ and + sit in the Inbox header); in a conversation it lists them all. */
-@media(min-width:701px){#vTalk.inbox .tkside :is(a.tch[data-conv],h4.tkdm,h4.tkch,details.tkarch){display:none}}
+/* The side list is the same on every Overleg page (M72): opening Overleg shows
+   Kanalen and Gesprekken at once, as after a tap on Onderwerpen. */
 .tkallread:empty{display:none}
 @container inbox (min-width:820px){
   .tkixm{grid-template-columns:minmax(0,34%) minmax(0,1fr) auto;column-gap:20px;align-items:center}
