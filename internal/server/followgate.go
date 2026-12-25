@@ -49,21 +49,26 @@ a{color:#b4452b}.work{display:flex;gap:10px;align-items:center}.work[hidden]{dis
 </style></head><body><main id="gatePage"><h1>{{.Title}}</h1>{{if .Wait}}<p id="gateWait">{{.WaitLine}}</p>{{end}}
 <p class="work" id="gateWork" hidden><span class="dot" aria-hidden="true"></span><span>{{.Line}}</span></p>
 <form id="gateForm" method="post" action="{{.Action}}" data-challenge="{{.Challenge}}" data-bits="{{.Bits}}" data-wait="{{.WaitMS}}">
-<input type="hidden" name="address" value="{{.Address}}"><input type="hidden" name="challenge" value="{{.Challenge}}"><input type="hidden" name="nonce" value="">
+<input type="hidden" name="address" value="{{.Address}}"><input type="hidden" name="lang" value="{{.FormLang}}"><input type="hidden" name="challenge" value="{{.Challenge}}"><input type="hidden" name="nonce" value="">
 <noscript><p>{{.NoScript}}</p><button name="slow" value="1" id="gateSlow">{{.Send}}</button></noscript></form>
 <p class="small"><a href="{{.Back}}">{{.BackText}}</a></p></main><script>` + followGateJS + `</script></body></html>`))
 
-// followBind: what a gate challenge is bound to (one band, one address).
-func followBind(ws int64, address string) string {
-	h := sha256.Sum256([]byte("volgen:" + strconv.FormatInt(ws, 10) + ":" + strings.ToLower(address)))
+// followBind: what a gate challenge is bound to (one band or one
+// musician's card, one address).
+func followBind(o followOwner, address string) string {
+	kind := "volgen:"
+	if o.Card {
+		kind = "volgm:"
+	}
+	h := sha256.Sum256([]byte(kind + strconv.FormatInt(o.ID, 10) + ":" + strings.ToLower(address)))
 	return hex.EncodeToString(h[:16])
 }
 
 // followProof: the follow POST's proof. Returns the mail kind of the
 // confirmation ("follow_confirm" for solved work, "follow_slow" for the
 // no-script path), or answers the gate page itself and returns "".
-func (s *server) followProof(w http.ResponseWriter, r *http.Request, ws int64, address, back string) string {
-	ch, nonce, bind := r.PostForm.Get("challenge"), r.PostForm.Get("nonce"), followBind(ws, address)
+func (s *server) followProof(w http.ResponseWriter, r *http.Request, o followOwner, address, back string) string {
+	ch, nonce, bind := r.PostForm.Get("challenge"), r.PostForm.Get("nonce"), followBind(o, address)
 	now := s.now().Unix()
 	wait := false
 	switch {
@@ -79,23 +84,23 @@ func (s *server) followProof(w http.ResponseWriter, r *http.Request, ws int64, a
 			return "follow_slow"
 		}
 		if err == errTooFast { // keep the challenge: the next tap is old enough
-			s.followGate(w, r, ws, address, back, ch, true)
+			s.followGate(w, r, o, address, back, ch, true)
 			return ""
 		}
 	}
-	s.followGate(w, r, ws, address, back, "", wait)
+	s.followGate(w, r, o, address, back, "", wait)
 	return ""
 }
 
 // followGate answers the gate page with a new challenge (or ch again).
-func (s *server) followGate(w http.ResponseWriter, r *http.Request, ws int64, address, back, ch string, wait bool) {
+func (s *server) followGate(w http.ResponseWriter, r *http.Request, o followOwner, address, back, ch string, wait bool) {
 	n := s.st.PowBits(r.Context())
 	if ch == "" {
-		ch = s.challengeFor(n, followBind(ws, address))
+		ch = s.challengeFor(n, followBind(o, address))
 	} else if parts := strings.Split(ch, "."); len(parts) == 5 {
 		n, _ = strconv.Atoi(parts[2])
 	}
-	l := visitorLanguage(r)
+	l := formLanguage(r) // the page the form was on
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
@@ -105,6 +110,6 @@ func (s *server) followGate(w http.ResponseWriter, r *http.Request, ws int64, ad
 		"Lang": noticeCodes[l], "Title": l.line("follow.gateTitle"), "Line": l.line("follow.gateLine"),
 		"NoScript": l.line("follow.gateNoScript"), "Send": l.line("follow.gateSend"), "Wait": wait, "WaitLine": l.line("follow.gateWait"),
 		"Action": r.URL.RequestURI(), "Challenge": ch, "Bits": n, "WaitMS": followMinAge.Milliseconds() + 1000,
-		"Address": address, "Back": back + "#volgen", "BackText": l.line("follow.gateBack"),
+		"Address": address, "FormLang": r.PostForm.Get("lang"), "Back": back + "#volgen", "BackText": l.line("follow.gateBack"),
 	})
 }

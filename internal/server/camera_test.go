@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 type cameraFixture struct {
@@ -19,11 +21,13 @@ type cameraFixture struct {
 }
 
 // A confirmed gig today with Live on, and a camera link Lars made for Lotte.
+// It starts at 00:00, so the camera window (two hours before the start,
+// never before the day) is open whenever the test runs.
 func cameraSetup(t *testing.T) *cameraFixture {
 	t.Helper()
 	f := &cameraFixture{broadcastFixture: broadcastSetup(t)}
 	var ev struct{ ID int64 }
-	want(t, f.host.do("POST", "/api/planner/events", map[string]any{"day": time.Now().Format(time.DateOnly), "part": "avond", "kind": "optreden", "state": "bevestigd", "place": "Café De Kroon"}, &ev), 201)
+	want(t, f.host.do("POST", "/api/planner/events", map[string]any{"day": time.Now().Format(time.DateOnly), "part": "avond", "start": "00:00", "kind": "optreden", "state": "bevestigd", "place": "Café De Kroon"}, &ev), 201)
 	f.gig = ev.ID
 	want(t, f.host.do("PUT", "/api/live/events/"+itoa(f.gig), map[string]any{"enabled": true, "record": true}, nil), 200)
 	f.helper = newClient(t, f.ts.URL)
@@ -357,4 +361,87 @@ func TestCameraPageLanguage(t *testing.T) {
 			t.Errorf("Accept-Language %q: %s, want %s", c.header, lang, c.want)
 		}
 	}
+}
+
+// The camera link's window (band leader's decision, 25 Dec 2026): from two
+// hours before the start until the end of the evening (06:00 the next
+// morning); a day part stands in for a missing start; never before the day.
+func TestCameraWindow(t *testing.T) {
+	at := func(s string) time.Time {
+		v, err := time.ParseInLocation("2006-01-02 15:04", s, time.Local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, c := range []struct {
+		start, part, open string
+	}{
+		{"20:30", "avond", "2027-03-14 18:30"},
+		{"", "avond", "2027-03-14 16:00"},
+		{"", "middag", "2027-03-14 10:00"},
+		{"", "", "2027-03-14 10:00"},
+		{"01:00", "avond", "2027-03-14 00:00"},
+	} {
+		open, end, ok := cameraWindow(store.SceneEvent{Day: "2027-03-14", Start: c.start, Part: c.part})
+		if !ok || !open.Equal(at(c.open)) || !end.Equal(at("2027-03-15 06:00")) {
+			t.Errorf("%q %q: %v – %v, want %s", c.start, c.part, open, end, c.open)
+		}
+	}
+	e := store.SceneEvent{Day: "2027-03-14", Start: "20:30"}
+	for _, c := range []struct {
+		now  string
+		want bool
+	}{{"2027-03-14 00:00", false}, {"2027-03-14 18:29", false}, {"2027-03-14 18:30", true}, {"2027-03-15 05:59", true}, {"2027-03-15 06:00", false}} {
+		if got := cameraOpen(e, at(c.now)); got != c.want {
+			t.Errorf("at %s: %v", c.now, got)
+		}
+	}
+}
+
+// The helper's dead ends say why and whom to ask (M49, A2 PUB-7): a gig
+// that is cancelled is afgezegd, Live switched off is liveuit, a withdrawn
+// link is ingetrokken; each page names the maker. Before the window the
+// page says when it opens.
+func TestCameraLinkDeadEnds(t *testing.T) {
+	t.Run("before: the page says when", func(t *testing.T) {
+		f := cameraSetup(t)
+		f.exec("UPDATE events SET day=date('now','localtime','+3 day'), start='20:30' WHERE id=?", f.gig)
+		f.make(f.member, "Lotte")
+		if s := f.status(f.helper); s.Phase != "before" {
+			t.Fatal("phase", s)
+		}
+		if code, body := f.page(f.helper); code != 200 || !strings.Contains(body, "vanaf 18:30 staat hier Camera aan") || strings.Contains(body, "00:00") {
+			t.Fatalf("when: %d %s", code, body)
+		}
+	})
+	t.Run("afgezegd", func(t *testing.T) {
+		f := cameraSetup(t)
+		f.make(f.member, "Lotte")
+		f.exec("UPDATE events SET state='geschrapt' WHERE id=?", f.gig)
+		if s := f.status(f.helper); s.Phase != "afgezegd" {
+			t.Fatal("phase", s)
+		}
+		code, body := f.page(f.helper)
+		if code != 410 || !strings.Contains(body, `data-phase="afgezegd"`) || !strings.Contains(body, `data-ask="Vraag het Lars."`) {
+			t.Fatalf("cancelled page: %d %s", code, body)
+		}
+	})
+	t.Run("live staat uit", func(t *testing.T) {
+		f := cameraSetup(t)
+		f.make(f.member, "Lotte")
+		want(t, f.host.do("PUT", "/api/live/events/"+itoa(f.gig), map[string]any{"enabled": false, "rev": 1}, nil), 200)
+		if s := f.status(f.helper); s.Phase != "liveuit" {
+			t.Fatal("phase", s)
+		}
+		want(t, f.helper.do("POST", f.cam_("pair"), nil, nil), 409)
+	})
+	t.Run("the maker may no longer go live", func(t *testing.T) {
+		f := cameraSetup(t)
+		f.make(f.member, "Lotte")
+		f.exec("UPDATE members SET removed_at=unixepoch() WHERE account_id=?", account(f.member))
+		if s := f.status(f.helper); s.Phase != "liveuit" {
+			t.Fatal("phase", s)
+		}
+	})
 }

@@ -44,6 +44,8 @@ type cameraView struct {
 	Fonts                                 template.CSS
 	Hello, Heading, Title, Preview        string
 	ForName, When                         string
+	Ask, AskContact                       string // the dead ends: whom to ask, and the contact when ticked
+	Langs                                 template.HTML
 }
 
 func camFill(s string, kv ...string) string {
@@ -68,7 +70,11 @@ func (s *server) cameraPage(w http.ResponseWriter, r *http.Request, tok string) 
 	// Dutch unless the browser names a language we have: a chat app's
 	// preview crawler sends none or "*", and the band is Dutch-speaking
 	// by default.
-	lang := cameraLang(r.Header.Get("Accept-Language"))
+	lang := chosenLang(r) // the page's language row, then the browser
+	if lang == "" {
+		lang = cameraLang(r.Header.Get("Accept-Language"))
+	}
+	langHeaders(w, r, lang)
 	labels := cameraLabels()[lang]
 	text, _ := json.Marshal(labels)
 	l := noticeNL
@@ -100,11 +106,29 @@ func (s *server) cameraPage(w http.ResponseWriter, r *http.Request, tok string) 
 			}
 		}
 	}
+	v.Langs = template.HTML(langSwitchHTML(textFor(lang), r))
 	v.Title = camFill(labels["title"], "band", v.Band)
 	v.Heading = camFill(labels["heading"], "band", v.Band)
 	v.Hello = camFill(labels["hello"], "name", v.Person, "maker", v.Maker)
 	v.ForName = camFill(labels["forName"], "name", v.Person)
-	v.When = camFill(labels["before"], "day", day)
+	if open, _, ok := cameraWindow(e); ok {
+		// Opens on the night's own day, or (an after-midnight start) the day before.
+		openDay := day
+		if od := open.Format(time.DateOnly); od != e.Day {
+			if d, err := time.Parse(time.DateOnly, od); err == nil {
+				openDay = noticeWeekdays[l][d.Weekday()] + " " + l.day(od)
+			}
+		}
+		v.When = camFill(labels["before"], "day", openDay, "time", open.Format("15:04"))
+	}
+	// The dead ends name who to ask: the maker, and the contact when ticked.
+	v.Ask = camFill(labels["askMaker"], "maker", v.Maker)
+	if v.Maker == "" {
+		v.Ask = labels["ask"]
+	}
+	if v.Contact != "" {
+		v.AskContact = camFill(labels["askContact"], "contact", strings.Join(nonEmpty(v.Contact, v.Phone), " · "))
+	}
 	place := v.Place
 	if place == "" {
 		place = v.Address
@@ -120,7 +144,7 @@ func (s *server) cameraPage(w http.ResponseWriter, r *http.Request, tok string) 
 	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; media-src 'self' blob: mediastream:; connect-src 'self' https:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	status := http.StatusOK
-	if v.Phase == "ingetrokken" || v.Phase == "verlopen" {
+	if v.Phase == "ingetrokken" || v.Phase == "verlopen" || v.Phase == "afgezegd" || v.Phase == "liveuit" {
 		status = http.StatusGone
 	}
 	w.WriteHeader(status)
@@ -189,6 +213,8 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}dt{c
 .state h2{font-size:24px}.state p{max-width:36ch;margin:0;color:var(--mut)}
 .trybox video{width:100%;max-height:50dvh;border-radius:12px;background:#111;object-fit:cover}
 [role=status]{min-height:1.5em}
+.langfoot{padding:8px 16px 16px;color:var(--mut);font-size:14px}.langfoot a{color:inherit}
+` + langCSS + `
 .bars{display:inline-flex;gap:2px;align-items:flex-end;height:14px}.bars i{width:3px;background:#fff;border-radius:1px}
 @media(min-width:900px){
  .scr{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;padding:24px}
@@ -199,7 +225,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}dt{c
  .cam .ov.b{grid-column:2;grid-row:1/3;background:none;justify-content:flex-end;padding:20px}
 }
 </style><script defer src="/assets/{{.Script}}"></script></head>
-<body><main data-text="{{.Text}}" data-token="{{.Token}}" data-phase="{{.Phase}}" data-day="{{.Day}}" data-band="{{.Band}}" data-maker="{{.Maker}}" data-person="{{.Person}}">
+<body><main data-text="{{.Text}}" data-token="{{.Token}}" data-phase="{{.Phase}}" data-day="{{.Day}}" data-band="{{.Band}}" data-maker="{{.Maker}}" data-person="{{.Person}}" data-ask="{{.Ask}}" data-ask-contact="{{.AskContact}}">
 <header class="hd"><b>{{.Band}}</b><small>{{.ForName}}</small></header>
 <section id="brief" class="scr">
 <div class="wide"><h1 style="font-size:26px">{{.Heading}}</h1><p class="sub">{{.Hello}}</p></div>
@@ -217,6 +243,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}dt{c
 <section id="cam" class="cam" hidden></section>
 <section id="state" hidden></section>
 <p role="status" class="sub" style="padding:0 16px"></p>
+<footer class="langfoot">{{.Langs}}</footer>
 </main></body></html>`))
 
 // cameraLang picks the page's language from the Accept-Language header.

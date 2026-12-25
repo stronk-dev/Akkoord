@@ -172,7 +172,7 @@ try {
   check(await V.until(`const a=document.getElementById('player');if(a.preload!=='metadata'){a.preload='metadata';a.load()}return a.readyState>=1&&a.duration>5`, 10000), 'visitor: the player loads the take');
   const img=await V.ev(`return document.querySelector('meta[property="og:image"]').content`);
   check((await get(img)).headers.get('Content-Type')==='image/jpeg'&&await V.ev(`const i=new Image();i.src=${JSON.stringify(img)};await i.decode();return i.naturalWidth===1200&&i.naturalHeight===630`),'social preview is a 1200 by 630 JPEG');
-  check(await V.ev(`return !!document.querySelector('#listen svg path[d]')&&document.querySelector('#follow')?.innerText.includes('Volg met je account')&&!!document.querySelector('#feed')&&!!document.querySelector('#ask[href$="#vraag"]')`),'a guest can listen, sign in to follow, subscribe or ask the band');
+  check(await V.ev(`return !!document.querySelector('#listen svg path[d]')&&document.querySelector('#followAcct')?.innerText.includes('Heb je al een account? Log in')&&!!document.querySelector('#feed')&&!!document.querySelector('#ask[href$="#vraag"]')`),'a guest can listen, sign in to follow, subscribe or ask the band');
   await V.click('#listen button');
   check(await V.until(`return player.currentTime>0 && Number(document.querySelector('#listen input')?.value)>0`),'the public waveform advances with playback');
   await V.click('#listen button');
@@ -203,7 +203,7 @@ try {
   check((await B.ev(req('PUT', '/api/account/password', { username: 'nova.luistert', password: 'een lang wachtwoord' }))).status === 200, 'Nova has a password');
   await B.ev(req('POST', '/api/logout'));
   await plain(B, pub);
-  check(await B.ev(`const a=document.querySelector('a#follow');return !!a&&a.classList.contains('pri')&&a.getAttribute('href')==='/?terug='+encodeURIComponent(${JSON.stringify(pub)})`), 'signed out without mail: Volg met je account is the release\'s own sign-in door', await B.ev(`return document.querySelector('#follow')?.outerHTML`));
+  check(await B.ev(`const a=document.querySelector('#followAcct a#follow');return !!a&&a.getAttribute('href')==='/?terug='+encodeURIComponent(${JSON.stringify(pub)})&&document.querySelectorAll('.btn.pri').length<=1`), 'signed out without mail: "Heb je al een account? Log in" is the release\'s own sign-in line, one primary button (M49)', await B.ev(`return document.querySelector('#followAcct')?.outerHTML`));
   await B.click('a#follow');
   check(await B.until(`const d=document.getElementById('loginCard');return d?.open&&!!document.getElementById('loginClose')?.offsetWidth&&!!document.getElementById('loginReturn')?.offsetWidth`, 8000), 'the sign-in opens over the landing page, closable, saying a fan without an account goes back');
   if (SHOTS) for (const dark of [false, true]) {
@@ -469,7 +469,7 @@ try {
   check((await A.ev(req('PUT', '/api/admin/mail', { rev: relay?.rev, fans: true }))).j?.fans === true, 'the admin switches Volgen per e-mail on');
   await plain(V, pub);
   check(await V.until(`const f=document.getElementById('volgForm');return !!f&&f.getAttribute('action')===${JSON.stringify(`/p/${slug}/volgen?r=${rel?.id}`)}`), 'the release page offers Volg per e-mail');
-  check(await V.ev(`const m=document.getElementById('followMail'),a=document.getElementById('follow');return !!m&&m.classList.contains('pri')&&m.getAttribute('href')==='#volgen'&&!!a&&!a.classList.contains('pri')&&!!(m.compareDocumentPosition(a)&Node.DOCUMENT_POSITION_FOLLOWING)`), 'signed out with mail: Volg per e-mail comes first, the account door beside it (S84)');
+  check(await V.ev(`const m=document.getElementById('volgForm'),a=document.querySelector('#followAcct a#follow');return !!m&&!!a&&!!(m.compareDocumentPosition(a)&Node.DOCUMENT_POSITION_FOLLOWING)&&!document.querySelector('#download.pri')&&document.querySelectorAll('.btn.pri').length===0`), 'signed out with mail: the mail form comes first, "Heb je al een account? Log in" second; Downloaden steps back (M49, R2-1)');
   await shot(V, 'follow-release');
   await V.ev(`document.getElementById('volgAddr').value='luisteraar@voorbeeld.nl';document.getElementById('volgForm').requestSubmit()`);
   check(await V.until(`return location.pathname===${JSON.stringify(pub)}&&!!document.getElementById('volgSent')`, 30000), 'sent from the release page: back on the release, asked to confirm from the mail');

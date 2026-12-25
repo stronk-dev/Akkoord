@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-25-volgen-per-mail-overal",
+    "date": "2026-12-25",
+    "title": "Volgen per e-mail bij een livestream, een release en een muzikant",
+    "items": [
+      "Kijk je zonder account naar een openbare livestream, dan kun je de band vóór, tijdens en na de stream volgen met alleen je e-mailadres. Heb je al een account, dan log je in via de regel eronder. Op een release staat het formulier ook bovenaan.",
+      "Je zet een aangekondigde stream met de juiste tijd in je agenda, en de kijkpagina en de cameralink hebben een taalkeuze onderaan.",
+      "De cameralink voor een helper werkt vanaf twee uur voor de aanvang tot het eind van de avond. De pagina zegt vanaf wanneer, en als de link niet meer werkt waarom: afgezegd, live staat uit of ingetrokken, met wie je het kunt vragen.",
+      "Een muzikant met een openbare pagina kan nu ook per e-mail gevolgd worden, onder dezelfde regels als een band: pas na bevestiging, alleen openbare releases en optredens, afmelden wist je adres, en de muzikant ziet hoeveel mensen volgen, nooit wie. Je zet het uit bij Ik → Muzikantkaart → Openbare pagina.",
+      "Op de pagina van een muzikant staat nu waar die speelt, en een gedeelde link toont een voorbeeld met naam en foto.",
+      "Op de bandpagina staat één knop Volgen, met daaronder alle manieren. Aanhang worden zie je alleen als de band nieuwe mensen aanneemt."
+    ]
+  },
+  {
     "id": "2026-12-25-opslag-machine-en-s3",
     "date": "2026-12-25",
     "title": "Opnames op een machine én in S3",

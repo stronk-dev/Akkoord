@@ -223,6 +223,8 @@ export function openLogin(code = false) {
 
 /** Signed out on an event page (from the public agenda /uitagenda): say why to sign in. */
 const sceneEvent = () => /^\/(?:overleg\/)?scene\/\d+\/?$/.test(here());
+/** The night's own public page, where a signed-out visitor came from (M49). */
+const sceneNight = () => '/uitagenda/' + (here().match(/scene\/(\d+)/)?.[1] ?? '');
 
 function drawForm() {
   const el = $('loginCard');
@@ -258,7 +260,7 @@ function drawForm() {
     </details>
     <details id="loginHelp"><summary>${t('login.lostPhone')} ${t('login.forgotQ')} ${icon('down')}</summary>
       <p class="small" id="loginForgot">${recoveryGuide()}</p></details>
-    ${ev ? `<p class="small" id="loginSceneNew">${t('login.eventNew')} <a href="/uitagenda">${t('login.eventBack')}</a></p>` : ''}
+    ${ev ? `<p class="small" id="loginSceneNew">${t('login.eventNew')} <a href="${sceneNight()}" id="loginSceneBack">${t('login.eventBack')}</a></p>` : ''}
     ${requestLink()}
     <p id="loginLegal">${policyLinks()}</p>
   </div>`;

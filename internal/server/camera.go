@@ -146,7 +146,7 @@ func (s *server) cameraHost(ctx context.Context, c store.FWConfig, cam store.Cam
 		return broadcastOptions{}, store.ErrNotFound
 	}
 	o, err := s.broadcastOptions(ctx, c, cam.Maker, cam.Event)
-	if err != nil || !o.Settings.Enabled || !o.Window || !o.Budget.Live {
+	if err != nil || !o.Settings.Enabled || !o.Window || !cameraOpen(o.Event, time.Now()) || !o.Budget.Live {
 		return o, store.ErrNotFound
 	}
 	return o, nil
@@ -283,6 +283,42 @@ func (s *server) eventCameras(w http.ResponseWriter, r *http.Request) {
 	resp["brief"] = e.Band != 0 && e.PlanKind == "optreden"
 	resp["until"] = cameraUntil(e.Day)
 	writeJSON(w, 200, resp)
+}
+
+// cameraWindow: a helper's camera link works from two hours before the
+// start until the end of the evening, 06:00 the next morning when the
+// night's live window closes (band leader's decision, 25 Dec 2026; DESIGN
+// §13). Without a start time the day part's usual start counts (middag
+// 12:00, avond 18:00); with neither, 12:00. Never before the day's 00:00,
+// when the night's live window opens. Local time, as JamWindow.
+func cameraWindow(e store.SceneEvent) (open, end time.Time, ok bool) {
+	d, err := time.ParseInLocation(time.DateOnly, e.Day, time.Local)
+	if err != nil {
+		return open, end, false
+	}
+	start := e.Start
+	if !startRe.MatchString(start) {
+		start = "12:00"
+		if e.Part == "avond" {
+			start = "18:00"
+		}
+	}
+	at, err := time.ParseInLocation("2006-01-02 15:04", e.Day+" "+start, time.Local)
+	if err != nil {
+		return open, end, false
+	}
+	// Never before the night's own live window opens (its day, 00:00).
+	open = at.Add(-2 * time.Hour)
+	if open.Before(d) {
+		open = d
+	}
+	return open, d.Add(30 * time.Hour), true
+}
+
+// cameraOpen: is now inside the camera link's window?
+func cameraOpen(e store.SceneEvent, now time.Time) bool {
+	open, end, ok := cameraWindow(e)
+	return ok && !now.Before(open) && now.Before(end)
 }
 
 // cameraUntil: the morning the live window of a night on day closes.
@@ -545,21 +581,41 @@ func (s *server) cameraLink(w http.ResponseWriter, r *http.Request) (store.Camer
 	return cam, e, true
 }
 
-// cameraPhase: where the link stands now, without saying why.
+// cameraPhase: where the link stands now. The dead ends say why, so the
+// helper knows whom to ask about what: ingetrokken (a lid withdrew the link
+// or its brief went), afgezegd (the gig is cancelled), liveuit (Live is off
+// for the night, the gig is no longer confirmed, or its maker may no longer
+// go live there), verlopen (the night is over).
 func (s *server) cameraPhase(ctx context.Context, cam store.Camera, e store.SceneEvent, now time.Time) string {
+	open, _, _ := cameraWindow(e)
 	switch {
 	case cam.Revoked != 0 || !s.cameraBriefOK(ctx, cam):
 		return "ingetrokken"
-	case e.State != "bevestigd":
+	case e.State == "geschrapt":
+		return "afgezegd"
+	case now.Format(time.DateOnly) > cameraUntil(e.Day):
 		return "verlopen"
-	case store.JamWindow(e.Day, now):
+	case e.State != "bevestigd" || !s.cameraLiveOn(ctx, cam, e):
+		return "liveuit"
+	case cameraOpen(e, now):
 		return "window"
-	case now.Format(time.DateOnly) < e.Day:
+	case now.Before(open):
 		return "before"
 	case now.Format(time.DateOnly) <= cameraUntil(e.Day):
 		return "after"
 	}
 	return "verlopen"
+}
+
+// cameraLiveOn: Live is on for the night and the link's maker may still go
+// live there (the plan's own limits are checked at the start).
+func (s *server) cameraLiveOn(ctx context.Context, cam store.Camera, e store.SceneEvent) bool {
+	ls, err := s.st.LiveSettings(ctx, e.ID)
+	if err != nil || !ls.Enabled {
+		return false
+	}
+	_, ok := s.streamHost(ctx, cam.Maker, cam.Event)
+	return ok && s.st.FrozenUntil(ctx, cam.Maker) == 0
 }
 
 func cameraDevice(r *http.Request) []byte {

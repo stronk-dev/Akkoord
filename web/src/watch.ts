@@ -382,7 +382,7 @@ if(chat){
       write.hidden=!open||!data.write;
       write.querySelector('button')!.disabled=sending||!!data.muted;
     }
-    notice.textContent=data.closed?labels.closed:!data.enabled?labels.off:write&&data.write?(data.muted?labels.muted:labels.kijkWrite):labels.read;
+    notice.textContent=data.closed?labels.closed:!data.enabled?labels.off:write&&data.write?(data.muted?labels.muted:labels.kijkWrite):'viewer' in main.dataset&&document.querySelector('[data-talk]')?labels.readIn:labels.read;
     chat!.hidden=false;
     if(follow)log.scrollTop=log.scrollHeight;
   }

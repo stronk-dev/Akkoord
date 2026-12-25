@@ -353,7 +353,7 @@ try {
     check(await A.until(`return !!document.querySelector('[data-show="${key}"]:enabled:not(:checked)') && !(await (await fetch('/api/band/page')).json()).page.public.${key}`),'visibility saved for '+key);
   }
   await visit(V,url);
-  check(await V.ev(`return !document.querySelector('.program,.actions,.links,#bio,audio,#askForm')&&!document.documentElement.outerHTML.includes('folk uit de polder')&&!!document.querySelector('#aanhang')`),'sparse profile omits disabled sections and private preview fields');
+  check(await V.ev(`return !document.querySelector('.program,.actions a:not(#volgJump),.links,#bio,audio,#askForm')&&!document.documentElement.outerHTML.includes('folk uit de polder')&&!!document.querySelector('#aanhang')`),'sparse profile omits disabled sections and private preview fields');
   for (const w of [390,1440]) {
     await V.size(w,w===390?844:1000);
     check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth&&!!document.querySelector('h1')`),'sparse poster fits at '+w);

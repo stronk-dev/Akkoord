@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as tx } from './i18n.ts';
+import { t as tx, tn } from './i18n.ts';
 // The musician publishes as a person, independently of the active band.
 import { api, app, bp, esc, toast } from './core.ts';
 import { previewHtml } from './preview.ts';
@@ -15,9 +15,11 @@ export interface CardChannel {
   public_url?: string;
 }
 export interface MyChannel extends CardChannel {
-  settings: { on: boolean; photo: boolean; indexable: boolean; ask: boolean };
+  settings: { on: boolean; photo: boolean; indexable: boolean; ask: boolean; follow: boolean };
   pages_on: boolean;
   covers_on: boolean;
+  mail_follow?: boolean; // the server's use is on (Volgen per e-mail, M64)
+  mail_followers?: number; // a count, never who
 }
 
 const webLink = (path?: string) => path ? `<a class="btn sm" href="${esc(path)}" target="_blank" rel="noopener">${icon('globe')} ${tx('firstchannel.public')}</a>` : '';
@@ -86,7 +88,9 @@ export async function publishPanel(el: HTMLElement, on: boolean) {
         <label class="check"><input type="checkbox" name="photo"${checked(p.photo)}>${tx('firstchannel.photo')}</label>
         <label class="check"><input type="checkbox" name="indexable"${checked(p.indexable)}>${tx('firstchannel.index')}</label>
         <label class="check"><input type="checkbox" name="ask"${checked(p.ask)}>${tx('cardask.toggle')}</label>
+        ${c.mail_follow ? `<label class="check"><input type="checkbox" name="follow"${checked(p.follow)}>${tx('cardfollow.toggle')}</label>` : ''}
         <button>${tx('firstchannel.save')}</button></form>
+        ${c.mail_follow && c.public_url ? `<p class="small" id="mkFollowers" data-follow-count="${c.mail_followers ?? 0}"><b>${esc(tn('cardfollow.count', c.mail_followers ?? 0, { n: c.mail_followers ?? 0 }))}</b> ${tx(p.follow ? 'cardfollow.note' : 'cardfollow.off')}</p>` : ''}
       </details></section>` : ''}
     ${c.public_url || questions.length ? asked(questions, p.ask) : ''}
     ${posts(c.channel_posts)}
@@ -111,7 +115,7 @@ export async function publishPanel(el: HTMLElement, on: boolean) {
   if (page) page.onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(page);
-    const r = await api<{ lyrics?: boolean }>('PUT', '/api/me/muzikantkaart/public', { on: f.has('on'), photo: f.has('photo'), indexable: f.has('indexable'), ask: f.has('ask') }, true);
+    const r = await api<{ lyrics?: boolean }>('PUT', '/api/me/muzikantkaart/public', { on: f.has('on'), photo: f.has('photo'), indexable: f.has('indexable'), ask: f.has('ask'), ...(c.mail_follow ? { follow: f.has('follow') } : {}) }, true);
     if (!r.ok) { toast(r.j?.lyrics ? tx('firstchannel.cardLyrics') : tx('firstchannel.saveError'), 4500, 'shake'); return }
     toast(f.has('on') ? tx('firstchannel.visible') : tx('firstchannel.paused'), 4000, 'nod');
     void refresh();
