@@ -425,7 +425,7 @@ h1 a{text-decoration:none}header img{border-radius:50%;width:116px;height:116px;
 article{border-top:1px solid var(--line);padding:16px 0}article p,header p{white-space:pre-wrap}
 .track{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:center}
 .track div{margin:0}.track audio{grid-column:1/-1}
-.live{display:flex;flex-wrap:wrap;gap:10px}.live .btn{max-width:100%}.live .ds{display:none}.live .dl{display:block}
+.live,.jumps{display:flex;flex-wrap:wrap;gap:10px}.live .btn{max-width:100%}.live .ds{display:none}.live .dl{display:block}
 footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);padding-top:16px;grid-column:1/-1}
 .ask{border-top:1px solid var(--line);padding-top:16px}.ask>*+*{margin-top:12px}
 .askf{display:grid;gap:14px}.askf label{display:grid;gap:4px;font-weight:650}.askf small{font-weight:400}
@@ -443,7 +443,7 @@ footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);pad
 {{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .Region}}<p>{{.Region}}</p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}
 {{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}
 {{if .Streams}}<nav class="live" aria-label="Live">{{range .Streams}}<a class="btn pri" href="{{.Href}}">{{if .Upcoming}}<span>{{t "pub.m.streamUpcoming"}}{{if .Date}}<span class="ds"> · {{.Short}}{{if .Start}} · {{.Start}}{{end}}</span><span class="dl">{{.Date}}{{if .Start}} · {{.Start}}{{end}}</span>{{end}}</span>{{else}}{{t "pub.m.watchLive"}}{{end}}</a>{{end}}</nav>{{end}}
-{{if or .Ask .Follow}}<p class="live">{{if .Ask}}<a class="btn pri" id="askJump" href="#vraag">{{t "pub.m.ask"}}</a>{{end}}{{with .Follow}}<a class="btn" id="volgJump" href="#volgen">{{.L.jump}}</a>{{end}}</p>{{end}}</header>
+{{if or .Ask .Follow}}<p class="jumps">{{if .Ask}}<a class="btn pri" id="askJump" href="#vraag">{{t "pub.m.ask"}}</a>{{end}}{{with .Follow}}<a class="btn" id="volgJump" href="#volgen">{{.L.jump}}</a>{{end}}</p>{{end}}</header>
 <div>{{if .Gigs}}<section id="waarspeelt" aria-labelledby="waarH"><h2 id="waarH">{{t "pub.m.where" "name" .Name}}</h2><ul class="gigs">{{range .Gigs}}<li>
 <b>{{if .Href}}<a href="{{.Href}}">{{.When}}{{if .Time}} · {{.Time}}{{end}}</a>{{else}}{{.When}}{{if .Time}} · {{.Time}}{{end}}{{end}}</b>
 <span>{{.Kind}}{{if not .Own}} · {{.Name}}{{end}}{{if .Region}} · {{.Region}}{{end}}</span></li>{{end}}</ul></section>{{end}}
