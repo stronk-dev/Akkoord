@@ -50,7 +50,9 @@ type BandChange struct {
 	By      string `json:"by,omitempty"`
 	Via     string `json:"via,omitempty"`
 	Message int64  `json:"message,omitempty"`
-	seq     int64
+	// setsplit: how many gigs got their own copy of a set they shared (M18).
+	Count int `json:"count,omitempty"`
+	seq   int64
 }
 
 // A receipt binds only visible items to this membership. Validate in the
@@ -199,6 +201,15 @@ func (c *Catchup) changes(ctx context.Context, tx *sql.Tx, m Member, seen int64)
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	// One quiet line for the sets the one-set-per-gig migration copied.
+	split := BandChange{Kind: "setsplit"}
+	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(max(catchup_seq),0),coalesce(max(at),0)*1000 FROM set_splits WHERE workspace_id=? AND catchup_seq>?`, ws, seen).
+		Scan(&split.Count, &split.seq, &split.At); err != nil {
+		return err
+	}
+	if split.Count > 0 {
+		c.Items = append(c.Items, split)
 	}
 	roles := &catchupRoles{}
 	if err := c.topics(ctx, tx, m, seen, roles); err != nil {

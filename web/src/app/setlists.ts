@@ -42,7 +42,8 @@ import { installStaffCss, motion } from './staff.ts';
 import type { Candidate } from './sethints.ts';
 import * as M from './medley.ts';
 import * as L from './setlengths.ts';
-import { gigOfSet, whenOfSet, seenItems, setChanges, type SetGig, type SeenItem, type SetChange } from './setgig.ts';
+import { gigOfSet, whenOfSet, seenItems, setChanges, heldBy, type SetGig, type SeenItem, type SetChange } from './setgig.ts';
+import { copiedLine } from './setpick.ts';
 import { choose } from './choose.ts';
 import { eventName } from './firstday.ts';
 import { addDays } from './weekpure.ts';
@@ -466,7 +467,7 @@ function gigHtml(c: SetDoc, fromEvent: number) {
   const link = mayLink(c) ? `<button type="button" class="sm lgigadd" data-a="linkgig" data-tip="${esc(msg('setlist.linkGigHint'))}">${icon('calendar')} ${msg('setlist.linkGig')}</button>` : '';
   return old || link ? `<div id="lGig" class="lgig none">${old ? `<span class="small">${esc(old)}</span>` : ''}${link}</div>` : '';
 }
-type PlanEv = SetGig & { rev: number; note?: string; setlist?: number; setlist_name?: string };
+type PlanEv = SetGig & { rev: number; note?: string; setlist?: number; setlist_name?: string; set_copied?: number };
 /** Aan afspraak koppelen: the band's coming appointments; the pick gets this set as its setlist. */
 async function linkGig(c: SetDoc) {
   const from = today();
@@ -481,6 +482,12 @@ async function linkGig(c: SetDoc) {
   const put = e && await api<PlanEv>('PUT', `/api/planner/events/${e.id}`, { day: e.day, part: e.part, kind: e.kind, start: e.start || '', place: e.place ?? '', note: e.note ?? '', setlist: c.id, rev: e.rev }, true);
   if (!put?.ok) { toast(msg('setlist.linkGigFail'), 5000, 'shake'); return }
   const d = put.j;
+  if (d.set_copied && d.setlist) {
+    // One set per gig: this set holds another date, so the pick got its own copy; open that one.
+    toast(copiedLine(c.name, heldBy(c, d.id)), 6000, 'nod');
+    nav(`/setlijsten/${d.setlist}?event=${d.id}`);
+    return;
+  }
   c.events = [...(c.events ?? []), { id: d.id, day: d.day, part: d.part, kind: d.kind, start: d.start, place: d.place, state: d.state }];
   if (cur === c) { drawMain(); drawList() }
   toast(msg('setlist.linkGigDone', { what: gigLabel(d) }), 4000, 'nod');

@@ -8009,8 +8009,21 @@ Zomerset*), and the pick sets that appointment's setlist (the planner's own
 field, the same edit as in the Agenda). The set list, the next-set preview,
 the print header and *Naar de groepsapp* use the appointment's day and
 place. When nobody maintains it: nothing to keep up; a moved appointment
-moves the set's line with it, a cancelled one drops off, and a set reused
-for three gigs always names the next.
+moves the set's line with it and a cancelled one drops off.
+
+**One set per gig (M18, band leader's decision 25 Dec 2026, "Eén set per
+avond").** A set belongs to one date. R1 who links last summer's
+*Zomerset* to a new gig, in the set picker, the planner form or *Aan
+afspraak koppelen*, gets a copy for that gig and one line that says so
+(*«Zomerset» hoort bij Optreden za 12 jul. Deze datum heeft nu een eigen
+kopie, dus wat je hier wijzigt blijft hier.*); from the set itself the copy
+opens. The picker and the planner's set field name the date a set belongs
+to (*hoort bij Optreden za 12 jul · kiezen maakt een kopie*). Tonight's
+keys, *Alleen vanavond*, swaps, *Later* and insert on Podium change only
+tonight's set, and Gespeeld of last Friday reads Friday's set. Sets that
+several dates shared were split once: the earliest date keeps the set, the
+others a copy, and Sinds je laatste keer says it in one quiet line (*Elk
+optreden heeft nu een eigen set*), which opens Setlijsten.
 
 **What changed since your last look (S52).** R3 the night before
 rehearsal and R5 before her gig open the set from the chat and compare it

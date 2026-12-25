@@ -4400,7 +4400,7 @@ function queueItemsForSwap() {
   return out;
 }
 /** Overslaan (E90, changed by S43): the next song (the whole medley when it starts one) is skipped for tonight
- *  only. Nothing is saved to the set, which a band reuses for many gigs; the toast undoes it. Works offline. */
+ *  only. Nothing is saved to the set (a gig has its own set since M18, but an unlinked set may still be played on many nights); the toast undoes it. Works offline. */
 function skipTonight(undo?: number[]) {
   const n = swapNext();
   if (!queue || (!undo && !n)) return;

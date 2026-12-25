@@ -163,6 +163,8 @@ test/e2e/run-mobile.sh          NONE
 test/e2e/voice-fixture.mjs       bezetting songroles
 test/e2e/olddb/main.go           workupgrade
 test/e2e/workupgrade.sql         workupgrade
+test/e2e/oneset.sql              oneset
+test/e2e/oneset.mjs              SELF
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
@@ -2960,3 +2962,15 @@ internal/db/migrations/0275_brief_lyrics.sql brief invaller
 # W83: the public copy of recordings (every outward audio route)
 internal/server/pubcopy.go       publicrelease signedout buiten profile recordings muzikantpagina release lesbrief
 internal/server/takefiles.go     recordings bestanden jobs backups ownrec
+# One set per gig (M18): the picker, the copy line, the upgrade's split and its line in Sinds je laatste keer.
+web/src/app/setpick.ts                   oneset
+web/src/app/setgig.ts                    oneset
+internal/store/setlists.go               oneset
+internal/store/planner.go                oneset
+internal/store/weekly.go                 oneset
+internal/store/catchup.go                oneset
+internal/store/bandimport_rest.go        oneset
+internal/server/setlists.go              oneset
+web/src/app/today.ts                     oneset
+web/src/app/planner.ts                   oneset
+web/src/app/setlists.ts                  oneset

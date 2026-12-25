@@ -216,3 +216,63 @@ func (s *Store) SetGigs(ctx context.Context, workspaceID, one int64) (map[int64]
 	}
 	return out, rows.Err()
 }
+
+// querier reads and writes inside a transaction or on the database.
+type querier interface {
+	execer
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// CopySetlist makes a new set from one of the band's sets (Kopie als nieuwe
+// set, Begin met de vorige set; M19): its order, breaks, medleys, keys and
+// targets under name (empty: the same name). The evening's own reserve
+// changes (Alleen vanavond, Niet vanavond) stay with the evening they were
+// made for.
+func (s *Store) CopySetlist(ctx context.Context, workspaceID, id int64, name string) (Setlist, error) {
+	nid, err := copySet(ctx, s.DB, workspaceID, id, name)
+	if err != nil {
+		return Setlist{}, err
+	}
+	return s.Setlist(ctx, workspaceID, nid)
+}
+
+func copySet(ctx context.Context, db querier, workspaceID, id int64, name string) (int64, error) {
+	var old, body string
+	err := db.QueryRowContext(ctx, `SELECT name, body_json FROM setlists WHERE workspace_id = ? AND id = ?`, workspaceID, id).Scan(&old, &body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if name == "" {
+		name = old
+	}
+	var b map[string]json.RawMessage
+	if json.Unmarshal([]byte(body), &b) == nil && b["reserve"] != nil {
+		delete(b, "reserve")
+		if out, err := json.Marshal(b); err == nil {
+			body = string(out)
+		}
+	}
+	t := time.Now().Unix()
+	res, err := db.ExecContext(ctx, `INSERT INTO setlists(workspace_id, name, body_json, created_at, updated_at) VALUES (?,?,?,?,?)`, workspaceID, name, body, t, t)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// ownSet is the set appointment event may link (one set per gig, A2 R1-1):
+// id itself while no other appointment holds it, else a copy. The copy keeps
+// the set's name; the set picker and Setlijsten tell them apart by date.
+func ownSet(ctx context.Context, db querier, workspaceID, event, id int64) (int64, error) {
+	if id == 0 {
+		return 0, nil
+	}
+	var held bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE setlist_id = ? AND id <> ?)`, id, event).Scan(&held); err != nil || !held {
+		return id, err
+	}
+	return copySet(ctx, db, workspaceID, id, "")
+}

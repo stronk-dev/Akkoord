@@ -191,6 +191,8 @@ const JOBS = {
   muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder'), c.db] },
   // Own work or cover after the upgrade: a band's releases written at schema 0194 (workupgrade.sql), upgraded by this binary.
   workupgrade:    { est: 30, setup: c => { c.legacy(194, 'workupgrade'); return [c.direct(1)] } },
+  // One set per gig (M18): a band at schema 0275 whose gigs share a set (oneset.sql), upgraded by this binary.
+  oneset:         { est: 35, setup: c => { c.legacy(275, 'oneset'); return [c.direct(1), c.db] } },
   publicrelease:  { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('Openband'), c.bin, c.db, c.newBand('Zandlicht'), c.db + '.mail'] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   // Moving a band (V10): this server is the old one; the script starts the new one at port+13 and runs `akkoord move-band` on both.
