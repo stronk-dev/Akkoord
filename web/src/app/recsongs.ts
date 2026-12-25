@@ -314,4 +314,7 @@ export const RECSONGS_CSS = `
 /* A phone keeps the sections short, so the songs stay near: the note folds away, De avond is its icon. */
 @media (max-width:640px){.rs-lrow{grid-template-columns:30px minmax(0,1fr) auto}.rs-lnote{display:none}.rs-la .lbl{display:none}.rs-la .btn,.rs-la .sm{padding:0 10px}.rs-la [data-wedit] .lbl,.rs-la [data-lsong] .lbl{display:inline}}
 #vRec.has-rec .rs-lrow{grid-template-columns:44px minmax(0,1fr)}#vRec.has-rec .rs-la{grid-column:2;justify-content:flex-start}
+/* M72: where a finger's buttons are 44 px (W96: any width with a coarse pointer, and a phone), the play button of Hele opnames
+   and Jams en losse stukken gets a 44 px column of its own, so it never covers the name and every row starts its name at one x. */
+@media (max-width:700px),(pointer:coarse){.rs-lrow{grid-template-columns:44px minmax(0,1fr) auto}.rs-lrow>.rl-play{width:44px;height:44px}}
 `;
