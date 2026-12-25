@@ -414,10 +414,24 @@ func importAgenda(ctx context.Context, tx *sql.Tx, ws int64, g ImportRest, seat,
 		}
 		series[s.Key], _ = res.LastInsertId()
 	}
+	held := map[int64]bool{}
 	for _, v := range g.Events {
+		setlist := ref(set, v.Setlist)
+		if id, ok := setlist.(int64); ok {
+			// One set per gig: a bundle from a server that let gigs share a
+			// set gives each later gig its own copy.
+			if held[id] {
+				c, err := copySet(ctx, tx, ws, id, "")
+				if err != nil {
+					return nil, err
+				}
+				setlist = c
+			}
+			held[id] = true
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at,
 			state, state_at, details, state_by, series_id, host_name, venue, city) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			ws, v.Day, v.Part, v.Kind, text(v.Start), v.Place, v.Note, ref(set, v.Setlist), ref(seat, v.By), ref(seat, v.By), v.At, v.At,
+			ws, v.Day, v.Part, v.Kind, text(v.Start), v.Place, v.Note, setlist, ref(seat, v.By), ref(seat, v.By), v.At, v.At,
 			v.State, v.At*1000, v.Details, ref(seat, v.By), ref(series, v.Series), v.Host, v.Venue, v.City)
 		if err != nil {
 			return nil, err

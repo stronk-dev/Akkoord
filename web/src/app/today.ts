@@ -816,7 +816,9 @@ async function rsvp(event: number, slug?: string): Promise<boolean> {
 }
 
 interface BandChange {
-  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic' | 'song' | 'remark';
+  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic' | 'song' | 'remark' | 'setsplit';
+  /** setsplit: how many dates got their own copy of a set they shared (one set per gig, M18). */
+  count?: number;
   at: number; title: string; label?: string; mine?: boolean;
   thread?: number; song_title?: string; recording?: number; take?: boolean; start?: number;
   song: number; version?: number; set?: number; event?: number; day?: string;
@@ -876,7 +878,7 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
   box.className = 'jcard';
   const describe = (it: BandChange) => {
     const day = it.day ? date().format(new Date(it.day + 'T12:00')) : '';
-    const action = { role: it.mine ? tr('firstday.yourPart') : tr('firstday.lineup'), add: tr('firstday.added'), drop: tr('firstday.removed'), topic: tr('firstday.newTopic'), recording: it.take ? tr('firstday.newPerformance') : tr('firstday.newTake'), reference: tr('firstday.newRef'), song: '', remark: '' }[it.kind];
+    const action = { role: it.mine ? tr('firstday.yourPart') : tr('firstday.lineup'), add: tr('firstday.added'), drop: tr('firstday.removed'), topic: tr('firstday.newTopic'), recording: it.take ? tr('firstday.newPerformance') : tr('firstday.newTake'), reference: tr('firstday.newRef'), song: '', remark: '', setsplit: '' }[it.kind];
     const context = day || (it.set ? tr('agenda.setlist') : it.version ? tr('firstday.version') : '');
     return [action, it.song_title, it.label, context, ago(Date.now() - it.at)].filter(Boolean).join(' · ');
   };
@@ -893,6 +895,7 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
       const href = it.recording ? `/opnames/${it.recording}${it.start != null ? '?t=' + it.start : ''}#m${it.message}` : `/overleg/${it.thread}#m${it.message}`;
       return `<a class="jdrow" data-since="remark" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc([it.song_title, it.label, it.by, ago(Date.now() - it.at)].filter(Boolean).join(' · '))}</small></span>${icon('right')}</a>`;
     }
+    if (it.kind === 'setsplit') return `<a class="jdrow" data-news="setsplit" href="/setlijsten"><span><b>${esc(tr('since.setSplit'))}</b><small>${esc(tn('since.setSplitHint', it.count ?? 1))}</small></span>${icon('right')}</a>`;
     const hint = describe(it);
     if (it.kind === 'role') return `<button type="button" class="jdrow" data-change="${i}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</button>`;
     // Open the evening strip at the take or recording for that date.

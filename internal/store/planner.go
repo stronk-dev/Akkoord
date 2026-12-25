@@ -101,6 +101,9 @@ type Event struct {
 	Note         string `json:"note"`
 	Setlist      int64  `json:"setlist,omitempty"`
 	SetlistName  string `json:"setlist_name,omitempty"`
+	// SetCopied: this save linked a copy of that set, which another
+	// appointment holds (one set per gig, M18). Only on the save's answer.
+	SetCopied int64 `json:"set_copied,omitempty"`
 	// SetlistTitles: the linked setlist's song titles (aanhang's planner only, tiers.go).
 	SetlistTitles []string `json:"setlist_titles,omitempty"`
 	CreatedBy     string   `json:"created_by"`
@@ -765,15 +768,31 @@ func (s *Store) CreateEvent(ctx context.Context, m Member, e Event) (Event, erro
 	if err := s.checkSetlist(ctx, m.Workspace.ID, e.Setlist); err != nil {
 		return Event{}, err
 	}
-	id, err := insertEvent(ctx, s.DB, m, e)
+	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
+		return Event{}, err
+	}
+	defer tx.Rollback()
+	asked := e.Setlist
+	if e.Setlist, err = ownSet(ctx, tx, m.Workspace.ID, 0, e.Setlist); err != nil {
+		return Event{}, err
+	}
+	id, err := insertEvent(ctx, tx, m, e)
+	if err != nil {
+		return Event{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return Event{}, err
 	}
 	// A losse opname of that day may now have its afspraak (S96 Q1).
 	if err := s.JoinDayNights(ctx, m.Workspace.ID, e.Day, m.ID); err != nil {
 		return Event{}, err
 	}
-	return s.Event(ctx, m.Workspace.ID, id)
+	out, err := s.Event(ctx, m.Workspace.ID, id)
+	if err == nil && out.Setlist != asked {
+		out.SetCopied = asked
+	}
+	return out, err
 }
 
 // insertEvent also participates in the atomic conversion of a loose session.
@@ -812,6 +831,10 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if err := tx.QueryRowContext(ctx, `SELECT day, part FROM events WHERE workspace_id=? AND id=?`, m.Workspace.ID, e.ID).Scan(&old.Day, &old.Part); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Event{}, err
 	}
+	asked := e.Setlist
+	if e.Setlist, err = ownSet(ctx, tx, m.Workspace.ID, e.ID, e.Setlist); err != nil {
+		return Event{}, err
+	}
 	// Moving to another day part (or changing what it is) counts as a new
 	// booking for the automatic answers in the members' other bands.
 	res, err := tx.ExecContext(ctx, `UPDATE events SET state_at = CASE WHEN day != ?1 OR part != ?2 OR kind != ?3 THEN ?12 ELSE state_at END,
@@ -823,6 +846,15 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, nowMS(), baseRev, detailsArg(e.Details))
 	if err != nil {
 		return Event{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		// Stale: nothing of this save stays, not even a copy of the set.
+		tx.Rollback()
+		cur, err := s.Event(ctx, m.Workspace.ID, e.ID)
+		if err != nil {
+			return Event{}, err
+		}
+		return cur, ErrStale
 	}
 	// Moving an afspraak takes its evening along (S96 M2): its takes,
 	// photos, kladblok and notes stay on its page.
@@ -839,8 +871,8 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if err != nil {
 		return Event{}, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return cur, ErrStale
+	if cur.Setlist != asked {
+		cur.SetCopied = asked
 	}
 	if err := checkGigSupport(ctx, s.DB, m.Workspace.ID, e.ID, s.clock()); err != nil {
 		return cur, err

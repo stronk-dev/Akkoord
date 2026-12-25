@@ -66,7 +66,7 @@ const (
 
 var tierRules = []tierRule{
 	{Key: ruleMuziek, Invaller: true, Coach: true, Dutch: "Volledige muzikale toegang: liedjes met tekst, setlijsten, plannen en voorstellen, oefenen, opnames en overleg",
-		Routes: []string{"GET /api/songs/{id}", "PUT /api/songs/{id}", "POST /api/songs", "POST /api/setlists", "PUT /api/setlists/{id}", "POST /api/planner/events",
+		Routes: []string{"GET /api/songs/{id}", "PUT /api/songs/{id}", "POST /api/songs", "POST /api/setlists", "PUT /api/setlists/{id}", "POST /api/setlists/{id}/copy", "POST /api/planner/events",
 			"PUT /api/planner/availability", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads",
 			// A change proposal (decision.go): an invaller or coach offers only a
 			// key change from the Proberen bar (J11, S66), sees only their own and

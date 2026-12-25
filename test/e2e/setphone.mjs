@@ -175,7 +175,7 @@ try {
       await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
     }
     // ---- opened from the appointment: Gespeeld joins Podium and Luisteren in the bottom bar ----
-    await A.go(`/setlijsten/${demo.set}?event=${demo.gig}`);
+    await A.go(`/setlijsten/${demo.gigSet}?event=${demo.gig}`);
     check(await A.until(`const b=[...document.querySelectorAll('#lMain .lplay>button')].filter(x=>x.checkVisibility());return b.length===3&&b.some(x=>x.dataset.a==='played')&&b.every(x=>x.scrollWidth<=x.clientWidth+1&&x.getBoundingClientRect().height>=44)`, 8000),
       `${w}: from the appointment, Gespeeld sits beside Podium and Luisteren, all three fitting`, await A.ev(`return [...document.querySelectorAll('#lMain .lplay>button')].map(x=>[x.dataset.a,x.checkVisibility(),x.scrollWidth,x.clientWidth])`));
     const gs = await sheet(A);

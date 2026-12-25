@@ -416,6 +416,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/setlists/{id}", s.auth(s.getSetlist))
 	mux.Handle("PUT /api/setlists/{id}", s.auth(s.putSetlist))
 	mux.Handle("DELETE /api/setlists/{id}", s.auth(s.deleteSetlist))
+	mux.Handle("POST /api/setlists/{id}/copy", s.auth(s.copySetlist))
 	mux.Handle("POST /api/setlists/{id}/seen", s.auth(s.seenSetlist))
 	mux.Handle("GET /api/setlists/{id}/skips", s.auth(s.setSkips))
 	mux.Handle("POST /api/setlists/{id}/skips", s.auth(s.postSetSkips))

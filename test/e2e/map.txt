@@ -163,6 +163,8 @@ test/e2e/run-mobile.sh          NONE
 test/e2e/voice-fixture.mjs       bezetting songroles
 test/e2e/olddb/main.go           workupgrade
 test/e2e/workupgrade.sql         workupgrade
+test/e2e/oneset.sql              oneset
+test/e2e/oneset.mjs              SELF
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
@@ -2666,7 +2668,7 @@ internal/db/migrations/0273_presskit_clip.sql publicrelease signedout i18n buite
 internal/server/presskitclip_test.go NONE
 # M63: the press-kit clip as-is (a public replay or a video release as video)
 internal/server/presskitclipasis_test.go NONE
-internal/db/migrations/0276_presskit_clip_asis.sql publicrelease livepublic signedout i18n buiten reach
+internal/db/migrations/0279_presskit_clip_asis.sql publicrelease livepublic signedout i18n buiten reach
 internal/server/presskit.go     livepublic
 internal/server/publicposter.go livepublic
 web/src/app/bandpage.ts livepublic
@@ -3040,3 +3042,22 @@ internal/store/readiness.go plekovername
 web/src/app/lineuppure.ts plekovername
 internal/db/migrations/0278_seat_refusal.sql plekovername tiers
 internal/store/personal.go tiers plekovername
+# One set per gig (M18): the picker, the copy line, the upgrade's split and its line in Sinds je laatste keer.
+web/src/app/setpick.ts                   oneset
+web/src/app/setgig.ts                    oneset
+internal/store/setlists.go               oneset
+internal/store/planner.go                oneset
+internal/store/weekly.go                 oneset
+internal/store/catchup.go                oneset
+internal/store/bandimport_rest.go        oneset
+internal/server/setlists.go              oneset
+web/src/app/today.ts                     oneset
+web/src/app/planner.ts                   oneset
+web/src/app/setlists.ts                  oneset
+web/src/app/choose.ts                    oneset
+# Podium: the request from search and the reader's own Volgende line (M43).
+test/e2e/podiumverzoek.mjs               SELF
+web/src/app/nextown.ts                   podiumverzoek
+web/src/app/stagepack.ts                 podiumverzoek
+web/src/app/songs.ts                     podiumverzoek
+web/src/app/ownsounds.ts                 podiumverzoek

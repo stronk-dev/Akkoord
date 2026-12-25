@@ -109,6 +109,8 @@ const JOBS = {
   // A medley as one slot (E88): the row toggle, print, Podium with Bladeren, the briefs signed out.
   setlists:       { est: 20, setup: c => [c.newBand('Coverband')] },
   achterdehand:   { est: 30, setup: c => [c.newBand('Coverband'), c.direct(1)] },
+  // Podium: a request from search (Erbij, In plaats van, also at the last song) and the reader's own Volgende line (M43).
+  podiumverzoek:  { est: 35, setup: c => [c.newBand('Coverband'), c.direct(1)] },
   setphone:       { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
@@ -193,6 +195,8 @@ const JOBS = {
   muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder'), c.db] },
   // Own work or cover after the upgrade: a band's releases written at schema 0194 (workupgrade.sql), upgraded by this binary.
   workupgrade:    { est: 30, setup: c => { c.legacy(194, 'workupgrade'); return [c.direct(1)] } },
+  // One set per gig (M18): a band at schema 0279 (just before 0280) whose gigs share a set (oneset.sql), upgraded by this binary.
+  oneset:         { est: 35, setup: c => { c.legacy(279, 'oneset'); return [c.direct(1), c.db] } },
   publicrelease:  { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('Openband'), c.bin, c.db, c.newBand('Zandlicht'), c.db + '.mail'] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   // Moving a band (V10): this server is the old one; the script starts the new one at port+13 and runs `akkoord move-band` on both.

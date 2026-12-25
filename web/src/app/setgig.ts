@@ -57,3 +57,32 @@ export function setChanges(before: SeenItem[], after: SeenItem[]): SetChange[] {
   for (const { key, x } of a) if (!now.has(key)) out.push({ kind: 'gone', song: x.s });
   return out;
 }
+
+// ---------- one set per gig (M18) and finding sets (M19) ----------
+/** A set as the list and the picker read it (GET /api/setlists). */
+export interface ListedSet { id: number; name: string; date?: string; place?: string; events?: SetGig[]; items?: { song?: number; break?: boolean }[] }
+
+/** The appointment that already holds a set, other than the one asking (event); null when the set is free.
+ *  Linking a held set gives the asking date its own copy (A2 R1-1, "één set per avond"). */
+export function heldBy(s: { events?: SetGig[] }, event: number): SetGig | null {
+  return s.events?.find(e => e.id !== event) ?? null;
+}
+
+const order = (a: SetGig, b: SetGig) => a.day.localeCompare(b.day) || +(a.part === 'avond') - +(b.part === 'avond') || (a.start ?? '').localeCompare(b.start ?? '');
+
+/** Begin met de vorige set: the set of the latest date before e that has songs, of e's kind when there is one, else of any kind. */
+export function previousSet<S extends ListedSet>(sets: S[], e: { id: number; day: string; kind?: string }): S | null {
+  const before = sets.flatMap(s => s.items?.some(it => it.song) ? (s.events ?? []).filter(g => g.id !== e.id && g.day < e.day).map(g => ({ s, g })) : [])
+    .sort((a, b) => order(b.g, a.g));
+  return (before.find(x => x.g.kind === e.kind) ?? before[0])?.s ?? null;
+}
+
+/** Setlijsten in three groups by the date a set is for: coming (nearest first), played (latest first) and sets without a date.
+ *  term searches the name and the place. */
+export function groupSets<S extends ListedSet>(sets: S[], today: string, term: string) {
+  const t = term.toLocaleLowerCase().trim();
+  const rows = sets.map(s => ({ s, w: whenOfSet(s, today) })).filter(({ s, w }) => !t || `${s.name} ${w.place}`.toLocaleLowerCase().includes(t));
+  const coming = rows.filter(r => r.w.day && r.w.day >= today).sort((a, b) => a.w.day.localeCompare(b.w.day));
+  const past = rows.filter(r => r.w.day && r.w.day < today).sort((a, b) => b.w.day.localeCompare(a.w.day));
+  return { coming: coming.map(r => r.s), past: past.map(r => r.s), loose: rows.filter(r => !r.w.day).map(r => r.s) };
+}

@@ -1,5 +1,34 @@
 [
   {
+    "id": "2026-12-25-verzoeknummer-op-het-podium",
+    "date": "2026-12-25",
+    "title": "Een verzoeknummer op het podium",
+    "items": [
+      "Roept iemand in de zaal om een nummer, zoek het dan bij Wissel op het podium. Elk liedje van de band kan erbij: Erbij zet het vóór het volgende nummer, In plaats van vervangt het volgende. Bij het laatste nummer komt het erachter.",
+      "Op de kaart Volgende staat nu jouw eigen regel: je partij in dat nummer of dat je uitzit, je eerste klank op de toetsen en het tempo."
+    ]
+  },
+  {
+    "id": "2026-12-25-sets-vinden",
+    "date": "2026-12-25",
+    "title": "Begin met de vorige set, en sets vinden op datum",
+    "items": [
+      "Kies je een set voor een nieuwe datum, dan staat Begin met de vorige set bovenaan. Je krijgt een kopie van de set van de vorige keer en wisselt alleen wat anders moet.",
+      "Kopie als nieuwe set staat in het menu van elke set.",
+      "Setlijsten staat op datum: Komend, Geweest en Zonder datum. Heb je veel sets, dan zoek je op naam of plaats."
+    ]
+  },
+  {
+    "id": "2026-12-25-een-set-per-avond",
+    "date": "2026-12-25",
+    "title": "Eén set per avond",
+    "items": [
+      "Een set hoort nu bij één datum. Koppel je een set die al bij een ander optreden hoort, dan krijgt de nieuwe datum een eigen kopie, en dat staat er in één regel bij.",
+      "Wat je voor vanavond verandert, blijft bij vanavond: een andere toonsoort, Alleen vanavond, ruilen, Later en een extra nummer op het podium. Gespeeld van vorige week leest de set van vorige week.",
+      "Deelden optredens al een set, dan heeft elk nu een eigen kopie; de vroegste datum houdt de set. Bij Sinds je laatste keer staat dat één keer."
+    ]
+  },
+  {
     "id": "2026-12-25-setlijst-in-de-groepsapp",
     "date": "2026-12-25",
     "title": "De setlijst in de groepsapp, zangers genummerd, en de clip in de perskit zoals hij is",

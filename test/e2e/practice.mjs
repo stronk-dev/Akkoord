@@ -564,12 +564,13 @@ try {
     check(await A.until(`return vSongs.classList.contains('active')&&new URLSearchParams(location.search).get('versie')==='${acoustic.id}'&&sMineParts.textContent.includes('${voice}')`),'opened the actual arrangement and its event assignment '+w);
     await A.ev('history.back()');
     check(await A.until(`return vPrac.classList.contains('active')&&prFilter.value==='i:zang'&&document.activeElement.matches('${row}')`),'back restores filter and position '+w);
-    await A.go('/setlijsten/'+concert.id+'?event='+show.id);
+    // One set per gig (M18): the show links its own copy of the rehearsal's set.
+    await A.go('/setlijsten/'+show.setlist+'?event='+show.id);
     check(await A.until(`return !!document.querySelector('[data-a="train"]')`),'set action available '+w);
     await A.click('[data-a="train"]');
     check(await A.until(`return prDate.dataset.event==='${show.id}'&&document.querySelector('${row}')?.href.includes('oefenmix=no-bass')&&!prDate.textContent.includes('${voice}')`),'other date retains fixed bass '+w);
     await A.click('#prDate [data-train-set]');
-    check(await A.until(`return !prWissel.hidden&&prBron.value==='setlist:${concert.id}'`),'explicit trainer available '+w);
+    check(await A.until(`return !prWissel.hidden&&prBron.value==='setlist:${show.setlist}'`),'explicit trainer available '+w);
     await A.click('#prWissel [data-mode="wissels"]');
     check(await A.until(`const pairs=[...document.querySelectorAll('#prChanges .prpair')].map(p=>[...p.querySelectorAll('b')].map(b=>b.textContent).sort().join('-'));
       return pairs.includes('C-G')&&pairs.includes('Am-Dm')`),'the same song contributes both the regular and pinned chord changes '+w);

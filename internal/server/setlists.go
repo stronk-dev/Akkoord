@@ -472,6 +472,28 @@ func (s *server) putSetlist(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// copySetlist: POST /api/setlists/{id}/copy {name} → the new set (Kopie als
+// nieuwe set, M19). The order, breaks, medleys, keys and targets; the
+// evening's own reserve changes stay with the set they were made for.
+func (s *server) copySetlist(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	sl, err := s.st.CopySetlist(r.Context(), member(r).Workspace.ID, id, cleanName(req.Name, 80))
+	if err != nil {
+		storeErr(w, err) // not this band's: 404
+		return
+	}
+	writeJSON(w, http.StatusCreated, setOut(sl))
+}
+
 func (s *server) deleteSetlist(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
