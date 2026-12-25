@@ -409,7 +409,7 @@ function updateNavigation() {
   }
 }
 
-function adminTab(k:Tab) { return ({overzicht:uiText('ik.tabOverzicht'),toelaten:uiText('copy.admit'),bewaken:uiText('journeyAdmin.watch'),inrichten:uiText('journeyAdmin.setup'),publiek:uiText('uiScene.publiek'),bands:uiText('firstguide.bands'),plannen:uiText('uiBeheer.plannen'),mensen:uiText('firstday.people'),moderatie:uiText('journeyAdmin.moderate'),machines:uiText('uiBeheer.machines'),logboek:uiText('uiOverleg.logboek')})[k] }
+function adminTab(k:Tab) { return ({overzicht:uiText('ik.tabOverzicht'),toelaten:uiText('copy.admit'),bewaken:uiText('journeyAdmin.watch'),inrichten:uiText('journeyAdmin.setup'),publiek:uiText('uiBeheer.tabPubliek'),bands:uiText('firstguide.bands'),plannen:uiText('uiBeheer.plannen'),mensen:uiText('firstday.people'),moderatie:uiText('journeyAdmin.moderate'),machines:uiText('uiBeheer.machines'),logboek:uiText('uiOverleg.logboek')})[k] }
 
 export async function showBeheer() {
   style();
@@ -1812,7 +1812,7 @@ async function drawHealth(body: HTMLElement) {
         </div>
         ${h.pupil_takes ? `<p class="small" id="admPupilTakes">${icon('mic')} <b>${uiText('lbinbox.adminCount')}</b> · ${h.pupil_takes.n} · ${size(h.pupil_takes.bytes)} <span class="admmeterhint">${uiText('lbinbox.adminHint')}</span></p>` : ''}
         <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> ${uiText('beheer.legendFree')}</span></p></div>
-      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}${versionCheckHtml(h.version_check,day)}<div id="admUpdates" hidden></div></div>
+      <div class="admcard admwide admver"><p><b>${uiText('copy.brand')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}${versionCheckHtml(h.version_check,day)}<div id="admUpdates" hidden></div></div>
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">${uiText('uiBeheer.verbruikVanOpnamesEnMedia')}</span>${link(uiText('uiBeheer.bekijkPerBand'),'bands',{sort:'size'},'admjump')}</div>`;
   const mb = body.querySelector<HTMLElement>('[data-machine-backup]');

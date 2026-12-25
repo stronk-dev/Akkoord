@@ -216,7 +216,7 @@ function balHtml(p: Pot) {
   const out = mix.channels.map(c => `<li data-m="${c.member}" class="pmch"><button type="button" class="pmbtn" data-p="who" data-who="${c.member}" aria-pressed="${who === c.member}" aria-label="${esc(c.words)}${uiText('uiBand.toonAlleenDeRegelsVan')} ${esc(c.name)}"><span class="pmtxt ${c.balance >= 0 ? 'potpos' : 'potneg'}">${amt(c.balance)}</span>${faderSvg(c)}<span class="pmname">${esc(c.name)}</span></button></li>`);
   if (mix.master) {
     const pb = p.balances.find(b => b.member === 0)?.balance ?? 0, m = mix.master;
-    out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">in kas <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">${uiText('uiBand.van')} <b>${euro(m.income)}</b> ${uiText('uiBand.binnen')}</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">${uiText('uiBand.dePot')}</span></li>`);
+    out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">${uiText('uiBand.inKas')} <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">${uiText('uiBand.van')} <b>${euro(m.income)}</b> ${uiText('uiBand.binnen')}</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">${uiText('uiBand.dePot')}</span></li>`);
   }
   if (!out.length) return `<p class="small">${uiText('uiBand.iedereenStaatQuitte')}</p>`;
   const mo = recall ? motion() : 'off';
@@ -293,7 +293,7 @@ function proposalHtml(c: SharedCost) {
   const mine = c.bands.find(b => b.mine);
   const members = pot?.members ?? [];
   // One evening, two bands (E80): the share comes from the shared card, with the other band named.
-  const from = c.bill ? uiText('bill.potWith', { day: fmtDay(c.day), band: c.with ?? '' }) : `${uiText('uiBand.van')} ${esc(c.origin_name)} · ${fmtDay(c.day)}`;
+  const from = c.bill ? uiText('bill.potWith', { day: fmtDay(c.day), band: c.with ?? '' }) : `${uiText('uiBand.vanAfzender')} ${esc(c.origin_name)} · ${fmtDay(c.day)}`;
   return `<div class="potprop" data-sc="${c.id}"${c.bill ? ` data-bill="${c.bill}"` : ''}><b>${esc(c.description)}</b>${c.revenue ? ` <span class="small">${uiText('bill.revenue')}</span>` : ''} <span class="small">${c.bill ? esc(from) : from} · totaal ${euro(c.amount)}</span>
     ${splitTable(c)}
     <p>${uiText(c.revenue ? 'bill.potIncome' : 'uiBand.jullieDeel')} <b>${euro(mine?.amount ?? 0)}</b></p>

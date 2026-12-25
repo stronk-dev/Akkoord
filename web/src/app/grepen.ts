@@ -116,7 +116,7 @@ async function gripPanel(g: Grip, from: { lib?: number; coll?: number }) {
         <p class="small">${uiText('uiLiedjes.inHetLiedjeGeldtHij')}${esc(sel!.n)}”.</p>` : '');
     b.innerHTML = where + `<div class="detail"></div>` +
       (keep ? '' : editing ? `<div class="row acts">${from.coll !== undefined ? `<button class="pri" data-a="savecoll">${uiText('uiLiedjes.opslaanInCollectie')}</button>` : ''}<button data-a="done">${labelText('runband.finish')}</button></div>`
-        : `<div class="row acts"><button data-a="edit">${uiText('firstchannel.edit')}</button>${from.coll !== undefined ? `<button data-a="rm">${uiText('uiLiedjes.uitCollectie2')}</button>` : ''}</div>`) +
+        : `<div class="row acts"><button data-a="edit">${uiText('firstchannel.edit')}</button>${from.coll !== undefined ? `<button data-a="rm">${uiText('uiLiedjes.uitCollectieHalen')}</button>` : ''}</div>`) +
       (adds ? `<h3>${uiText('uiLiedjes.toevoegenAan')}</h3>${adds}` : '') +
       `<details class="lookc"><summary>${uiText('agenda.view')}</summary>${lookControls()}</details>`;
     const det = b.querySelector<HTMLElement>('.detail')!;

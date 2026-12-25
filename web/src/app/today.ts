@@ -311,6 +311,18 @@ function fitRibbon(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>('#jdRibbon .wd').forEach(d => { d.classList.remove('short'); if (d.offsetWidth && d.scrollWidth > d.clientWidth + 1) d.classList.add('short') });
 }
 if (typeof document !== 'undefined') document.fonts?.ready.then(() => fitRibbon());
+/** The ribbon narrows without a window resize when a side panel opens beside
+ * Vandaag (a date's panel at a desk): measure again when its own width changes,
+ * so a kind word (fr Répétition) hides instead of being cut. */
+let ribbonWatch: ResizeObserver | undefined;
+function watchRibbon(root: ParentNode) {
+  ribbonWatch?.disconnect();
+  const r = root.querySelector<HTMLElement>('#jdRibbon');
+  if (!r || typeof ResizeObserver === 'undefined') return;
+  let w = r.clientWidth;
+  ribbonWatch = new ResizeObserver(() => { if (r.clientWidth !== w) { w = r.clientWidth; fitRibbon(root) } });
+  ribbonWatch.observe(r);
+}
 let fitT = 0;
 if (typeof window !== 'undefined') addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(() => { fitRibbon(); quickTrim() }, 150) });
 
@@ -593,6 +605,7 @@ function draw(root: HTMLElement, s: Start) {
   root.querySelector('.tkop')?.classList.toggle('long', k.text.length > 60);
   bindDemo(root);
   fitRibbon(root);
+  watchRibbon(root);
   quickTrim(root);
   root.querySelectorAll<HTMLElement>('.tlist .tgroup').forEach(h => h.classList.toggle('decide', h.closest('#jdDecide') !== null));
   bindList(root);

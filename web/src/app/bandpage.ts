@@ -224,7 +224,7 @@ export function refreshProfileLinks() {
     const dest = page?.querySelector<HTMLButtonElement>(`[data-profile-jump="${form.id}"]`);
     if (dest) {
       dest.hidden = false;
-      dest.textContent = (guide ? uiText('uiBand.bandgids') : uiText('bandset.available')) + (form.dataset.on === 'true' ? ` ${uiText('uiBand.aan')}` : ` ${uiText('uiLiedjes.uit2')}`);
+      dest.textContent = (guide ? uiText('uiBand.bandgids') : uiText('bandset.available')) + (form.dataset.on === 'true' ? ` ${uiText('uiBand.aan')}` : ` ${uiText('uiBand.uitStatus')}`);
     }
     const region = current?.page.region ?? '';
     field.textContent = !current ? uiText('uiBand.bandprofielLaden') : guide

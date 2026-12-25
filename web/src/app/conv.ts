@@ -433,7 +433,7 @@ class View implements ConvView {
     if (this.picked.length) bits.push(pickedHtml(this.picked));
     if (this.rec) bits.push(`<span class="cvchip cvrec" role="status"><span class="cvrecdot" aria-hidden="true"></span> <b class="cvrect">${fmtDur(this.rec.seconds())}</b> <span>${tr('talk.voiceRecording')}</span>
       <button type="button" class="sm" data-a="voicecancel">${tr('talk.attachDiscard')}</button><button type="button" class="sm" data-a="voicestop">${tr('talk.voiceStop')}</button><button type="button" class="sm pri" data-a="voicesend">${icon('send')} ${tr('talk.send')}</button></span>`);
-    if (this.announcing) bits.push(`<span class="cvchip cvannl" role="status">${icon('megaphone')} <span><b>${uiText('uiOverleg.mededeling')}</b>${uiText('uiOverleg.iedereenIn')} ${esc(this.info?.title || uiText('context.thisChannel'))} ${uiText('uiOverleg.krijgtEenMeldingOokWie')}</span> <button type="button" class="lnk" data-a="announce" aria-label="${uiAttribute('uiOverleg.tochEenGewoonBericht')}">${icon('x')}</button></span>`);
+    if (this.announcing) bits.push(`<span class="cvchip cvannl" role="status">${icon('megaphone')} <span><b>${uiText('uiOverleg.mededeling')}</b>${uiText('uiOverleg.iedereenIn')} ${esc(this.info?.title || uiText('uiOverleg.ditKanaalNaIedereenIn'))} ${uiText('uiOverleg.krijgtEenMeldingOokWie')}</span> <button type="button" class="lnk" data-a="announce" aria-label="${uiAttribute('uiOverleg.tochEenGewoonBericht')}">${icon('x')}</button></span>`);
     box.innerHTML = bits.join('');
     box.hidden = !bits.length;
     const f = this.el.querySelector<HTMLElement>('.cvf');

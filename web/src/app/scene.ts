@@ -628,7 +628,7 @@ function poolHtml(p: Page) {
   const pool = p.pool ?? [], left = 3 - pool.filter(x => x.mine).length;
   const voter = p.mine?.status === 'going' && p.mine.category === 'meespelen';
   const item = (x: Pool) => `<li data-pool="${x.id}"><span class="grow"><b>${esc(x.title)}</b>${x.key ? ` <span class="small">${esc(x.key)}</span>` : ''}
-      <span class="small">${x.from_host ? (x.original ? uiText('uiScene.eigenNummerVanDeHost') : uiText('uiScene.repertoireVanDeHost')) : x.band ? `${uiText('uiBand.van')} ${esc(x.band)}` : uiText('uiScene.titel')}${x.suggested_by && !x.from_host ? ` ${uiText('uiScene.voorgesteldDoor')} ${esc(x.suggested_by)}` : ''}${x.added ? '' : ` ${uiText('uiScene.wachtOpDeHost2')}`}</span></span>
+      <span class="small">${x.from_host ? (x.original ? uiText('uiScene.eigenNummerVanDeHost') : uiText('uiScene.repertoireVanDeHost')) : x.band ? `${uiText('uiScene.vanBand')} ${esc(x.band)}` : uiText('uiScene.titel')}${x.suggested_by && !x.from_host ? ` ${uiText('uiScene.voorgesteldDoor')} ${esc(x.suggested_by)}` : ''}${x.added ? '' : ` ${uiText('uiScene.wachtOpDeHost2')}`}</span></span>
       <span class="small">${tn('uiScene.aantalStemmen', x.votes)}</span>
       ${x.has_song ? `<button class="sm" data-sc="open" data-id="${x.id}">${icon('page')} ${uiText('set.view')}</button>` : ''}
       ${voter && x.added ? `<button class="sm scvote" data-sc="vote" data-id="${x.id}" aria-pressed="${x.mine}"${!x.mine && (left <= 0 || p.event.votes_locked) ? ' disabled' : ''}>${icon('heart')} ${uiText('uiScene.stem')}</button>` : ''}

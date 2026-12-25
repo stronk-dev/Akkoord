@@ -105,7 +105,7 @@ function drawOver(body: HTMLElement, a: About) {
   const op = a.operator;
   body.innerHTML = `<section id="ovAbout">
       <div class="ovhead"><img src="/brand/akkoord-logo.svg" alt="">
-        <div><h2>${uiText('uiLiedjes.akkoord')}</h2><p class="ovlead">${uiText('uiLanding.waarMuziekSamenkomt')}</p></div></div>
+        <div><h2>${uiText('copy.brand')}</h2><p class="ovlead">${uiText('uiLanding.waarMuziekSamenkomt')}</p></div></div>
       <p>${uiText('uiLanding.eenAkkoordIsTweeDingen')}</p>
       <p class="small">${uiText('firstday.version')} <b class="ovver" id="ovVersion">${esc(a.version)}</b></p>
     </section>
