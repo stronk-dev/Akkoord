@@ -21,7 +21,7 @@ import type { Span } from '../music/export.ts';
 export interface EdRec { id: number; rev: number; duration: number; size: number; visibility: string; chapters: (SelChapter & { title: string; id?: string })[]; skips: Span[] }
 /** A chapter's publication state at the source (no entry: not published). */
 export interface ChapterPub { chapter: string; state: 'published' | 'changed' | 'withdrawn'; take?: number; parts_ready?: boolean }
-export const PUB_NL: Record<ChapterPub['state'] | 'none', string> = uiTable(() => ({ none: uiText('uiLiedjes.nietGepubliceerd'), published: 'gepubliceerd', changed: uiText('uiLiedjes.gewijzigdSindsPublicatie'), withdrawn: uiText('uiLiedjes.uitDeBandGehaald') }));
+export const PUB_NL: Record<ChapterPub['state'] | 'none', string> = uiTable(() => ({ none: uiText('uiLiedjes.nietGepubliceerd'), published: uiText('uiLiedjes.gepubliceerd'), changed: uiText('uiLiedjes.gewijzigdSindsPublicatie'), withdrawn: uiText('uiLiedjes.uitDeBandGehaald') }));
 export interface Selection { omit: boolean[]; publish: boolean; text?: string; post?: boolean }
 
 /** The review dialog: which chapters go in. Resolves null when cancelled. */

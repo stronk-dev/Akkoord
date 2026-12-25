@@ -16,11 +16,11 @@ export type Kind = 'session' | 'home' | 'original' | 'backing' | 'karaoke' | 'st
 export interface Kinded { kind?: string; origin?:string; master?:boolean; release_master?:boolean; own_work?: boolean; stem_group?: string; stem_label?: string }
 
 export const KIND_NL: Record<Kind, string> = uiTable(() => ({
-  session: uiText('uiOpnames.heleOpnameVanEenAvond'), home: 'Thuisopname', original: 'Origineel',
-  backing: 'Instrumentaal', karaoke: 'Karaoke', stem: 'Losse partij',
+  session: uiText('uiOpnames.heleOpnameVanEenAvond'), home: uiText('uiOpnames.soortThuisopname'), original: uiText('uiOpnames.origineel'),
+  backing: uiText('uiOpnames.soortInstrumentaal'), karaoke: uiText('uiOpnames.soortKaraoke'), stem: uiText('uiOpnames.soortLossePartij'),
 }));
 /** Short labels for chips and filters. */
-export const KIND_SHORT: Record<Kind, string> = uiTable(() => ({ session: uiText('uiOpnames.heleOpname'), home: 'Thuis', original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', stem: uiText('uiOpnames.stem2') }));
+export const KIND_SHORT: Record<Kind, string> = uiTable(() => ({ session: uiText('uiOpnames.heleOpname'), home: uiText('uiOpnames.soortThuis'), original: uiText('uiOpnames.origineel'), backing: uiText('uiOpnames.soortInstrumentaal'), karaoke: uiText('uiOpnames.soortKaraoke'), stem: uiText('uiOpnames.stem2') }));
 export const KIND_TIP: Record<Kind, string> = uiTable(() => ({
   session: uiText('uiOpnames.eenOpnameVanEenAvond'),
   home: uiText('uiOpnames.eenTakeVanOnsThuis'),
@@ -147,13 +147,13 @@ export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: num
       <span class="small rtime">${r.duration ? clock(r.duration) : ''}</span><span class="sr-a"></span>${r.state !== 'uploading' && along ? along(r.id) : ''}</li>`;
   const add = (k: Kind, label: string) => `<li class="sr-t sp-t sp-miss"><span class="rl-play rl-ic" aria-hidden="true">${icon(KIND_IC[k])}</span>
       <span class="rl-when"><b class="sp-k">${esc(KIND_SHORT[k])}</b></span>
-      <span class="sr-i small">${uiText('uiOpnames.nogGeen')} ${esc(label)}.</span><span></span>
+      <span class="sr-i small">${esc(label)}</span><span></span>
       <span class="sr-a"><button class="sm" data-tadd="${k}" data-tip="${esc(KIND_TIP[k])}">${icon('upload')} ${uiText('firstbook.add')}</button></span></li>`;
   const out: string[] = [];
   for (const k of TRACK_KINDS) {
     const rs = t[k] ?? [];
     if (rs.length) out.push(...rs.map(r => line(r, KIND_SHORT[k])));
-    else out.push(add(k, k === 'original' ? 'origineel' : k === 'backing' ? 'instrumentale versie' : 'karaokeversie'));
+    else out.push(add(k, uiText(k === 'original' ? 'uiOpnames.nogGeenOrigineel' : k === 'backing' ? 'uiOpnames.nogGeenInstrumentaleVersie' : 'uiOpnames.nogGeenKaraokeversie')));
   }
   const groups = stemGroups(t.stem ?? []);
   for (const g of groups) {

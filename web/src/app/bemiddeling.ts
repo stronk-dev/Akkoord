@@ -149,7 +149,7 @@ async function refresh() {
       <b>${esc(eveningDay(x.day))} · ${esc(x.town)}</b><span>${esc(KIND[x.kind] ?? x.kind)} · ${esc(stateOf(x))}</span>
       <span class="mqs">${x.missing.length && x.state !== 'rond' ? 'Ontbreekt: ' + esc(x.missing.join(', ')) : ''}</span></button>`;
   const nieuw = open.filter(x => x.state === 'nieuw').length;
-  root.innerHTML = `<aside class="medq" aria-label="${uiAttribute('uiBand.aanvragen')}"><h2>${icon('calendar')} ${uiText('uiBand.aanvragen')}</h2>
+  root.innerHTML = `<aside class="medq" aria-label="${uiAttribute('uiScene.aanvragenKop')}"><h2>${icon('calendar')} ${uiText('uiScene.aanvragenKop')}</h2>
       <p class="small">${nieuw ? `${nieuw} ${uiText('plays.new')}` : uiText('firstday.nothing')} · <a href="/avond" target="_blank" rel="noopener">${uiText('uiScene.hetFormulier')}</a></p>
       ${open.map(row).join('') || `<p class="small">${uiText('uiScene.geenOpenAanvragen')}</p>`}
       ${closed.length ? `<details><summary class="small">${uiText('uiScene.afgesloten')}${closed.length})</summary>${closed.map(row).join('')}</details>` : ''}</aside>

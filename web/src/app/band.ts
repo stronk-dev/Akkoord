@@ -293,7 +293,7 @@ const untilText = (m: Member) => m.invaller_until ? `t/m ${shortDay(m.invaller_u
 function untilControl(m: Member) {
   if (!may('beheer') || m.tier !== 'invaller') return '';
   const text = untilText(m);
-  return `<button type="button" class="sm muntil" data-until-of="${m.id}" aria-expanded="${untilOpen === m.id}" data-tip="${uiAttribute('uiBand.totWanneerSpeelt')} ${esc(m.name)} ${uiAttribute('uiBand.meeAlsInvaller')}">${icon('calendar')} ${text ? esc(text) : 'Einddatum'}</button>`;
+  return `<button type="button" class="sm muntil" data-until-of="${m.id}" aria-expanded="${untilOpen === m.id}" data-tip="${esc(uiText('uiBand.totWanneerSpeeltMee', { name: m.name }))}">${icon('calendar')} ${text ? esc(text) : uiText('uiBand.einddatum')}</button>`;
 }
 
 /** The form in an invaller's card: the last day and what they become afterwards. */
@@ -346,8 +346,8 @@ async function setTier(id: number, t: TierLabel) {
   seg?.setAttribute('aria-busy', 'true');
   const r = await api('PUT', `/api/members/${id}/tier`, { tier: t });
   seg?.removeAttribute('aria-busy');
-  if (r.status === 202) toast(`${m.name} wordt ${TIER_NAME[t].toLowerCase()} ${uiText('uiBand.zodraEenAnderLidHet')}`, 6000, 'nod');
-  else if (r.ok) { m.tier = t === 'coach' ? 'invaller' : t; m.coach = t === 'coach'; toast(`${m.name} ${uiText('uiBand.isNu')} ${TIER_NAME[t].toLowerCase()}.`, 4000, 'nod') }
+  if (r.status === 202) toast(uiText('uiBand.wordtZodraGoedgekeurd', { name: m.name, tier: TIER_NAME[t].toLowerCase() }), 6000, 'nod');
+  else if (r.ok) { m.tier = t === 'coach' ? 'invaller' : t; m.coach = t === 'coach'; toast(uiText('uiBand.isNuTier', { name: m.name, tier: TIER_NAME[t].toLowerCase() }), 4000, 'nod') }
   else toast(r.j?.last_lid ? uiText('uiAgenda.deBandHoudtMinstensEen2') : r.j?.pending ? uiText('uiBand.beslisEerstOverDeOpenstaande') : uiText('uiBand.wijzigenLukteNiet'), 5000, 'shake');
   refreshAccess();
   await refreshMembers(true);
@@ -639,7 +639,7 @@ function draw() {
       <div id="bPageBox" class="bpane"></div>
       <section id="gevonden" class="bpane bsec" aria-labelledby="gevondenH"><h3 id="gevondenH">${icon('search')} ${uiText('uiBand.gevondenWorden')}</h3>
         <p class="small">${uiText('uiBand.hoeAndereBandsEnOrganisatoren')}</p>
-        <div id="bGids" class="bslot" data-slot="directory-settings" hidden></div><!-- talkview.ts: "vindbaar in de bandgids" -->
+        <div id="bGids" class="bslot" data-slot="directory-settings" hidden></div><!-- talkview.ts: band directory listing -->
         <div class="bslot" data-slot="repertoire-settings" hidden></div><!-- repertoire.ts: Repertoire-overlap -->
         <div class="bslot bsec" data-slot="boekbaar-settings" hidden></div><!-- boekbaar.ts: Boekbaar and the band's mediated evenings --></section>
       <div id="bLeden" class="bpane"></div>
@@ -883,7 +883,7 @@ function memberPanel(m: Member, focus?: string) {
     <p class="small">${esc(TIER_HINT[labelOf(m)])}</p>
     <h3>${uiText('set.roles')}</h3><p>${roleText(m)}</p>
     ${tierControl(m)}
-    ${m.invaller_until && !untilControl(m) ? `<p class="small" data-until-panel>${uiText('uiBand.invallerTotEnMet')} ${esc(longDay(m.invaller_until))}; daarna ${m.invaller_after === 'oud-lid' ? 'oud-lid' : 'aanhang'}.</p>` : ''}
+    ${m.invaller_until && !untilControl(m) ? `<p class="small" data-until-panel>${uiText('uiBand.invallerTotEnMetDaarna', { day: esc(longDay(m.invaller_until)), after: uiText(m.invaller_after === 'oud-lid' ? 'ov.afterOud' : 'ov.afterAanhang') })}</p>` : ''}
     ${untilControl(m) ? `<div class="muntilbox">${untilControl(m)}${untilOpen === m.id ? untilForm(m) : ''}</div>` : ''}
     ${acts.length || canRemove(m) ? `<div class="macts">${acts.map(btn).join('')}${canRemove(m) ? `<button type="button" class="btn mrm" data-rm="${m.id}" data-tip="${uiAttribute('uiBand.alDieApparatenWordenUitgelogd')}">${icon('x')} ${uiText('uiBand.uitDeBandHalen')}</button>` : ''}</div>` : ''}</div>`;
   b.onclick = e => {

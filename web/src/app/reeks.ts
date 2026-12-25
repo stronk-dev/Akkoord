@@ -1,4 +1,4 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { locale, t as uiText, tn, uiTable } from './i18n.ts';
 import { batch } from './batch.ts';
 // "Gebruik in liedje" (docs/PRACTICE.md §9, options B and C).
 //  B: "Waar zit deze reeks?" finds a collectie's chord order in song sections
@@ -81,7 +81,7 @@ async function onCard(cards: Card[], t: HTMLElement, redraw: () => void) {
     const st: { kept: string[] } = { kept: [] };
     const before = c.done.before;
     const r = await c.write(sheet => { const u = undoMatch(sheet, c.m, before); st.kept = u.kept; return u.sheet }, () => true);
-    if (r === 'ok') { c.done = undefined; c.note = st.kept.length ? `Teruggezet, behalve ${st.kept.join(', ')}${uiText('uiAgenda.dieHeeftIemandIntussenAnders')}` : 'Teruggezet.' }
+    if (r === 'ok') { c.done = undefined; c.note = st.kept.length ? uiText('uiAgenda.teruggezetBehalve', { list: new Intl.ListFormat(locale(), { type: 'conjunction' }).format(st.kept) }) : uiText('uiAgenda.teruggezet') }
     else toast(uiText('uiAgenda.terugzettenLukteNietOffline'), 5000, 'shake');
   }
   redraw();
@@ -134,7 +134,7 @@ export async function findPanel(c: Coll) {
   cards.sort((p, q) => order[p.m.kind] - order[q.m.kind] || q.m.hits / q.m.total - p.m.hits / p.m.total);
   const n = (k: Match['kind']) => cards.filter(x => x.m.kind === k).length;
   b.innerHTML = `<p class="small">${uiText('musicMsg.order')} ${reeks.map(g => `<b>${esc(g.n)}</b>`).join(' → ')} ${uiText('uiAgenda.alsLusInDeAkkoorden')} ${leftNote(left)}</p>
-    <p class="small" id="rkSum">${cards.length ? `${n('exact')} precies · ${n('transposed')} verschoven · ${n('partial')} bijna` : uiText('uiAgenda.dezeReeksZitNogIn')}</p>
+    <p class="small" id="rkSum">${cards.length ? uiText('uiAgenda.reeksTelling', { exact: n('exact'), moved: n('transposed'), near: n('partial') }) : uiText('uiAgenda.dezeReeksZitNogIn')}</p>
     <div id="rkList"></div>${seed}`;
   bindCards($('rkList'), cards);
   b.querySelector<HTMLElement>('[data-rk=seed]')!.onclick = () => seedPanel(c);
@@ -158,8 +158,8 @@ export function sectionPanel(h: SectionHost) {
   }
   const order = { exact: 0, transposed: 1, partial: 2 };
   cards.sort((p, q) => order[p.m.kind] - order[q.m.kind] || q.m.hits / q.m.total - p.m.hits / p.m.total);
-  b.innerHTML = `<p class="small">${uiText('uiAgenda.collectiesWaarvanDeVolgordeIn')} ${esc(h.section)} zit (${seq.map(esc).join(' → ') || uiText('uiAgenda.geenAkkoorden')}${uiText('uiAgenda.gebruikenZetAlleenDeGrepen')}</p>
-    <div id="rkList"></div>${!cards.length ? `<p class="small">${uiText('uiAgenda.geenCollectiePast')}${none ? ` (${none} bekeken)` : ''}${uiText('uiAgenda.maakErEenInGrepen')}</p>` : ''}`;
+  b.innerHTML = `<p class="small">${esc(uiText('uiAgenda.collectiesInSectie', { section: h.section, chords: seq.join(' → ') || uiText('uiAgenda.geenAkkoorden') }))}</p>
+    <div id="rkList"></div>${!cards.length ? `<p class="small">${uiText('uiAgenda.geenCollectiePast')}${none ? ` (${tn('uiAgenda.bekekenAantal', none)})` : ''}${uiText('uiAgenda.maakErEenInGrepen')}</p>` : ''}`;
   bindCards($('rkList'), cards);
 }
 

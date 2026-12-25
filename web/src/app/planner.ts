@@ -707,7 +707,7 @@ async function openEventLineup(e: Ev) {
   const r = await editLineup({
     title: `${uiText('uiAgenda.bezettingVoor')} ${fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}`, path: `/api/planner/events/${e.id}/lineup`,
     answer: answerOf(e.day,e.part), slots: e.lineup ?? plan.lineup, base: plan.lineup, own: e.lineup_own, players: lineupPlayers(plan.members), vocab: plan.role_vocab, instruments: plan.role_instruments,
-    note: `${uiText('uiAgenda.alleenVoorDeze')} ${e.kind}${uiText('uiAgenda.zetEenSpelerUitOm')}`,
+    note: uiText(e.kind === 'optreden' ? 'uiAgenda.bezettingAlleenOptreden' : e.kind === 'studio' ? 'uiAgenda.bezettingAlleenStudio' : 'uiAgenda.bezettingAlleenRepetitie'),
   });
   if (!r) return;
   e.lineup = r.lineup; e.lineup_own = r.own;

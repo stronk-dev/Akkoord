@@ -1050,8 +1050,8 @@ export function meetikken(done?: (r: DockTaps) => void) {
     if (tapHandler) { tapHandler(out); return }
     const rows = writeBars(sheet, withText(sheet, t.inputs)).edits.length;
     const bars = r.taps.length - 1;
-    toast(`${bars} ${bars === 1 ? 'maat' : 'maten'} getikt. ` + (rows
-      ? `${uiText('uiShell.maatstrepenVoor')} ${rows} ${rows === 1 ? 'akkoordregel' : 'akkoordregels'} ${uiText('uiShell.staanKlaarVoorAanvullenIn')}`
+    toast(`${tn('uiShell.matenGetikt', bars)} ` + (rows
+      ? tn('uiShell.maatstrepenVoorRegels', rows)
       : uiText('uiShell.erIsGeenAkkoordregelZonder')), 6000, 'nod');
   });
 }

@@ -118,8 +118,8 @@ export function momentWords(c: MomentCard): Words {
       const roles = c.roles ?? [];
       return {
         icon: 'calendar', kicker: `${c.event_kind === 'repetitie' ? uiText('uiOpnames.repetitie') : uiText('firstsub.gig')} · ${day(c.day!)}`,
-        title: `${uiText('uiOpnames.niemandVoor')} ${list(roles)} op ${day(c.day!)}`,
-        why: `${evWord(c)[0].toUpperCase()}${evWord(c).slice(1)} is bevestigd, en wie ${list(roles)} ${uiText('uiOpnames.speeltKanNiet')}${roles.length > 1 ? ` ${uiText('uiOpnames.ofIsErNiet')}` : ''}${uiText('uiOpnames.vraagMuzikantenVanDeInvallerlijst')}`,
+        title: uiText('uiOpnames.niemandVoorOp', {roles: list(roles), day: day(c.day!)}),
+        why: uiText(roles.length > 1 ? 'uiOpnames.bevestigdNiemandMeer' : 'uiOpnames.bevestigdNiemand', {event: `${evWord(c)[0].toUpperCase()}${evWord(c).slice(1)}`, roles: list(roles)}),
         actions: [{ label: uiText('firstsub.search'), icon: 'users', pri: true, to: plannerTo(c) }],
       };
     }

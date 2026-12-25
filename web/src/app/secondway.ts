@@ -175,7 +175,7 @@ export async function openReturn() {
     <p class="small">${uiText('uiShell.telefoonKwijtEnNetOpnieuw')}</p>
     ${pk ? `<div class="swway first"><b>${icon('key')} ${uiText('uiShell.passkeyVanJeOudeAccount')}</b><span class="small">${uiText('uiShell.eenPasskeyDieJeTelefoon')}</span>
       <div class="row"><button type="button" class="pri" data-rt="passkey">${icon('key')} ${uiText('uiShell.metPasskey')}</button></div></div>` : ''}
-    ${mailOn ? `<div class="swway"><b>${icon('send')} E-mail</b><span class="small">${uiText('uiShell.weSturenEenLinkNaar')} <i>samenvoegen</i>.</span>
+    ${mailOn ? `<div class="swway"><b>${icon('send')} E-mail</b><span class="small">${uiText('uiShell.weSturenEenLinkNaar')} <i>${uiText('uiShell.samenvoegen')}</i>.</span>
       <div class="row"><input type="email" id="rtMail" autocomplete="email" aria-label="${uiAttribute('uiShell.eMailadresVanJeOude')}"><button type="button" data-rt="mail">${uiText('uiIk.linkSturen')}</button></div></div>` : ''}
     <div class="swway"><b>${icon('key')} ${uiText('uiShell.herstelcode12Woorden')}</b><span class="small">${uiText('uiShell.deWoordenVanJeOude')}</span>
       <div class="row"><input id="rtWords" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${uiAttribute('uiShell.de12WoordenVanJe')}"><button type="button" data-rt="phrase">${uiText('talk.restore')}</button></div></div>

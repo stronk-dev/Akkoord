@@ -67,8 +67,8 @@ function page(log: Played[], songs: BandSong[]) {
     <ul class="stach">${ach.map(a => `<li class="${a.done ? 'done' : ''}">${icon(a.done ? 'check' : 'open')} ${esc(a.label)}${a.done && a.day ? ` <span class="small">${esc(fmtDay(a.day, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}</li>`).join('')}</ul></div>
   </section>
   <section class="stcard stwide"><h3 id="stGigsT">${uiText('uiBand.optredensPerMaand')}</h3>${barChart(months)}</section>
-  <section class="stcard"><h3>${uiText('uiBand.meestGespeeld2')}</h3>${most.length ? `<ol class="stlist">${most.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">${c.nights < c.n ? `${uiText('uiBand.op')} ${c.nights} ${c.nights === 1 ? 'avond' : 'avonden'} · ` : ''}${live.get(ck(c)) ?? 0}× live</span></li>`).join('')}</ol>` : `<p class="small">${uiText('uiBand.nogNietsGespeeld2')}</p>`}</section>
-  <section class="stcard"><h3>${uiText('uiBand.minstGespeeldLive')}</h3>${least.length ? `<ol class="stlist">${least.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">laatst ${esc(fmtDay(c.last, { day: 'numeric', month: 'short', year: 'numeric' }))}</span></li>`).join('')}</ol>` : `<p class="small">${uiText('uiBand.nogGeenOptredens')}</p>`}
+  <section class="stcard"><h3>${uiText('uiBand.meestGespeeld2')}</h3>${most.length ? `<ol class="stlist">${most.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">${c.nights < c.n ? `${tn('uiBand.opAvonden', c.nights)} · ` : ''}${live.get(ck(c)) ?? 0}× live</span></li>`).join('')}</ol>` : `<p class="small">${uiText('uiBand.nogNietsGespeeld2')}</p>`}</section>
+  <section class="stcard"><h3>${uiText('uiBand.minstGespeeldLive')}</h3>${least.length ? `<ol class="stlist">${least.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">${uiText('uiBand.laatstOp', { day: esc(fmtDay(c.last, { day: 'numeric', month: 'short', year: 'numeric' })) })}</span></li>`).join('')}</ol>` : `<p class="small">${uiText('uiBand.nogGeenOptredens')}</p>`}
     <h3>${uiText('uiBand.nogNooitLive')}</h3>${never.length ? `<p class="stnever">${never.slice(0, 30).map(s => `<a href="/liedjes/${s.id}" class="stchip"><i class="sd st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>${esc(s.title || uiText('firstday.untitled'))}</a>`).join('')}${never.length > 30 ? ` <span class="small">${uiText('uiLiedjes.enNog')} ${never.length - 30}</span>` : ''}</p>` : `<p class="small">${uiText('uiBand.allesIsAlEensLive')}</p>`}</section>
   <section class="stcard"><h3>${uiText('uiBand.gemiddeldeSet')}</h3><p id="stAvg">${avgHtml(averageSet(log, () => 0))}</p></section>
   <section class="stcard stwide" id="stRep"><h3>${uiText('uiBand.toonsoortenEnAkkoorden')}</h3><p class="small">${uiText('uiLiedjes.liedjesLaden')}</p></section>
@@ -80,7 +80,7 @@ function page(log: Played[], songs: BandSong[]) {
 
 function avgHtml(a: ReturnType<typeof averageSet>) {
   if (!a.gigs) return `<span class="small">${uiText('uiBand.nogGeenOptredensVastgelegd')}</span>`;
-  return `<b>${a.songs.toFixed(1).replace('.', ',')}</b> ${uiText('uiBand.liedjesPerOptreden')}${a.minutes !== null ? `, ongeveer <b>${Math.round(a.minutes)}</b> minuten` : ''} <span class="small">(${a.gigs} ${uiText('uiBand.optreden')}${a.gigs === 1 ? '' : 's'}${a.minutes === null ? uiText('uiBand.minutenZodraElkLiedjeEen') : ''})</span>`;
+  return `<b>${a.songs.toFixed(1).replace('.', ',')}</b> ${uiText('uiBand.liedjesPerOptreden')}${a.minutes !== null ? uiText('uiBand.ongeveerMinuten', { min: `<b>${Math.round(a.minutes)}</b>` }) : ''} <span class="small">(${tn('uiBand.aantalOptredens', a.gigs)}${a.minutes === null ? uiText('uiBand.minutenZodraElkLiedjeEen') : ''})</span>`;
 }
 
 function repHtml(bodies: string[]) {
@@ -105,7 +105,7 @@ export function barChart(data: { month: string; n: number }[]): string {
   const bars = data.map((d, i) => {
     const x = L + i * slot + (slot - bw) / 2, l = label(d.month), y0 = T + ph, h = y0 - y(d.n), r = Math.min(4, h, bw / 2);
     const path = h > 0 ? `<path d="M${x},${y0}V${y(d.n) + r}Q${x},${y(d.n)} ${x + r},${y(d.n)}H${x + bw - r}Q${x + bw},${y(d.n)} ${x + bw},${y(d.n) + r}V${y0}Z"/>` : '';
-    const tip = `${l.long}: ${d.n} optreden${d.n === 1 ? '' : 's'}`;
+    const tip = `${l.long}: ${tn('uiBand.aantalOptredens', d.n)}`;
     return `<g class="stbar" tabindex="0" role="listitem" aria-label="${tip}"><title>${tip}</title><rect class="hit" x="${L + i * slot}" y="${T}" width="${slot}" height="${ph}"/>${path}
       ${i === peak && d.n > 0 ? `<text class="val" x="${x + bw / 2}" y="${y(d.n) - 5}" text-anchor="middle">${d.n}</text>` : ''}
       <text class="ax" x="${x + bw / 2}" y="${T + ph + 15}" text-anchor="middle">${l.short}</text>${l.year || i === 0 ? `<text class="ax yr" x="${x + bw / 2}" y="${T + ph + 28}" text-anchor="middle">${d.month.slice(0, 4)}</text>` : ''}</g>`;

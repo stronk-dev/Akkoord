@@ -1,4 +1,4 @@
-import { locale, t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute } from './i18n.ts';
 // The agenda has one writer (repetitie.ts). These two compact views only
 // prepare operations for it. No private worklist data is posted or cached here.
 import { t as labelText } from './i18n.ts';
@@ -74,7 +74,7 @@ export async function suggestAgenda(view:View) {
   sync=()=>{
     const n=selected().length, room=100-view.items().length;
     add.disabled=!n||n>room;
-    foot.querySelector('span')!.textContent=n>room?`${uiText('uiAgenda.nogPlekVoor')} `+room+' punten':n+' gekozen';
+    foot.querySelector('span')!.textContent=n>room?tn('uiAgenda.nogPlekVoorPunten',room):tn('uiAgenda.puntenGekozen',n);
   };
   sync();
   body.onchange=sync;

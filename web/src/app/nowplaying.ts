@@ -129,7 +129,7 @@ function timelineBar(chapter: boolean, r?: P.PRec, l?: Line) {
 
 function loopButtons(l: Line) {
   const loop = P.currentLoop();
-  return `<span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="${uiAttribute('uiOpnames.herhalenUitzetten')}">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} ${uiText('uiLiedjes.uit')}</button>`
+  return `<span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="${uiAttribute('uiOpnames.herhalenUitzetten')}">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} ${uiText('uiOpnames.lusUit')}</button>`
         : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? uiText('uiOpnames.herhalenZetAOpDeze') : uiText('uiOpnames.zetBHerhaalVanA')}">${icon('repeat')} ${abA === null ? 'A–B' : uiText('musicMsg.setB',{time:clock(toV(l, abA))})}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="${uiAttribute('uiOpnames.aWissen')}">${icon('x')}</button>` : ''}`}</span>`;
 }
 

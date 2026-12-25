@@ -16,7 +16,7 @@ function choice(s: ReviewSong) {
   const name = s.missing ? uiText('uiAgenda.liedjeNietMeerBeschikbaar') : s.title || uiText('firstday.untitled');
   const sections = [...new Set(s.sections)].join(', ');
   return `<li><span><b>${esc(name)}</b>
-    <small>${s.done}× afgevinkt · ${s.logged}${uiText('uiAgenda.inGespeeld')}</small>
+    <small>${uiText('uiAgenda.afgevinktInGespeeld', { done: s.done, logged: s.logged })}</small>
     ${sections ? `<small>${esc(sections)}</small>` : ''}</span>
     ${available > 0 ? `<select data-song="${s.song}" aria-label="${uiAttribute('uiAgenda.extraKerenGespeeldVoor')} ${esc(name)}">
       <option value="0">${uiText('uiAgenda.geen')}</option>

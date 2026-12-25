@@ -155,7 +155,7 @@ export async function drawFrameworks(box:HTMLElement,adm:Admin,plans:Plan[]) {
       <section class="admcard">
 
         <h3>${uiText('uiBeheer.gebruikBijFrameWorks')}</h3>
-        <p>${uiText('copy.transfers', {count: total('count'), size: bytes(total('bytes')), queued: total('pending'), failed: total('failed')})}</p>
+        <p>${tn('copy.transfers', total('count'), { size: bytes(total('bytes')), queued: total('pending'), failed: total('failed')})}</p>
         ${s.orphans&&!s.disconnecting?`<p>${uiText('copy.orphans', {count: s.orphans, size: bytes(s.orphan_bytes)})}</p>`:''}
       </section></div><div class="fwStack"><section class="admcard">
         ${limits(plans,rows)}

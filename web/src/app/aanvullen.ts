@@ -432,7 +432,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const s = kind === 'chords' ? sources.chords : sources.text;
     if (!s || s.list.length < 2) return '';
     const cur = s.bySection?.[sec] ?? s.pick, name = song.sections[sec]?.name ?? '';
-    return `<label class="fbron"><span class="small">${kind === 'chords' ? uiText('cover.chords') : uiText('songs.textTab')} ${uiText('uiLiedjes.uit')}</span><select data-bron="${kind}:${sec}" aria-label="${uiAttribute('uiLiedjes.bronVoor')} ${kind === 'chords' ? 'akkoorden' : 'tekst'} in ${esc(name)}">` +
+    return `<label class="fbron"><span class="small">${kind === 'chords' ? uiText('cover.chords') : uiText('songs.textTab')} ${uiText('uiLiedjes.uit')}</span><select data-bron="${kind}:${sec}" aria-label="${esc(uiText(kind === 'chords' ? 'uiLiedjes.bronVoorAkkoordenIn' : 'uiLiedjes.bronVoorTekstIn', {name}))}">` +
       s.list.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.label)}</option>`).join('') + `</select></label>`;
   }
 

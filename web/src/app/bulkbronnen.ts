@@ -72,7 +72,7 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
   dialog.setAttribute('aria-labelledby', 'bsTitle');
   dialog.innerHTML = `<div class="imWrap">
     <div class="row"><h2 id="bsTitle">${uiText('setlist.sources')}</h2><span class="sp"></span><button id="bsClose" aria-label="${uiAttribute('firstcard.close')}">×</button></div>
-    <p class="small" id="bsWhat">${esc(o.title)} · ${ids.length} ${ids.length === 1 ? 'liedje' : 'liedjes'}</p>
+    <p class="small" id="bsWhat">${esc(o.title)} · ${tn('setlist.songs', ids.length)}</p>
     <div id="bsBody"><p class="small" role="status">${uiText('uiLiedjes.liedjesLaden')}</p></div></div>`;
   document.body.append(dialog);
   showForm({head:dialog.querySelector<HTMLElement>('.row')!});
@@ -158,11 +158,11 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
         ${BULK_SERVICES.map(s => `<label class="${available(s) ? '' : 'bs-off'}"><input type="checkbox" data-service="${s}"${chosen.has(s) ? ' checked' : ''}${available(s) ? '' : ' disabled'}> ${slotName(s)}${available(s) ? '' : s === 'deezer' ? ` ${uiText('uiLiedjes.staatUitOpDezeServer')}` : s === 'spotify' ? ` ${uiText('uiLiedjes.nietIngesteldOpDezeServer')}` : ` ${uiText('uiLiedjes.geenVerbinding')}`}</label>`).join('')}
         <label class="bs-off"><input type="checkbox" disabled> ${uiText('uiLiedjes.youtubeKostDagbudgetPerLiedje')}</label></fieldset>
       <p class="small">${uiText('uiLiedjes.akkoordVraagtDeDienstenPas')}</p>
-      <div class="row"><button class="pri" data-start${n && services().length ? '' : ' disabled'}>${uiText('uiLiedjes.start')} ${n} ${n === 1 ? 'liedje' : 'liedjes'} · ${estimateText(estimate(todo().map(r => r.song), services()))}</button></div>` : '';
+      <div class="row"><button class="pri" data-start${n && services().length ? '' : ' disabled'}>${uiText('uiLiedjes.start')} ${tn('setlist.songs', n)} · ${estimateText(estimate(todo().map(r => r.song), services()))}</button></div>` : '';
     const run = started ? `<div id="bsRun" role="status">${running ? `<progress max="${n}" value="${done}"></progress><span>${uiText('uiLiedjes.liedje')} ${Math.max(cur, done) + 1} ${uiText('uiAgenda.van')} ${n}${cur >= 0 && todo()[cur].service ? ' · ' + esc(SERVICE_NAME[todo()[cur].service!]) : ''}</span><button class="sm" data-stop>${icon('x')} ${uiText('learn.stop')}</button>` :
-      `<span>${stop ? 'Gestopt.' : uiText('uiLiedjes.klaarMetZoeken')} ${uiText('uiLiedjes.kijkDeVoorstellenNaZeker')}</span>`}</div>` : '';
+      `<span>${stop ? uiText('uiLiedjes.gestopt') : uiText('uiLiedjes.klaarMetZoeken')} ${uiText('uiLiedjes.kijkDeVoorstellenNaZeker')}</span>`}</div>` : '';
     body.innerHTML = `${setup}${run}
-      ${skipped || complete || missing ? `<p class="small">${[skipped ? `${skipped} eigen ${skipped === 1 ? 'nummer' : 'nummers'} ${uiText('uiLiedjes.overgeslagenBronnenGeen')}` : '', complete ? `${complete} ${uiText('uiLiedjes.alCompleet')}` : '', missing ? `${missing} ${uiText('uiLiedjes.nietTeOpenen')}` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
+      ${skipped || complete || missing ? `<p class="small">${[skipped ? tn('uiLiedjes.eigenNummersOvergeslagen', skipped) : '', complete ? `${complete} ${uiText('uiLiedjes.alCompleet')}` : '', missing ? `${missing} ${uiText('uiLiedjes.nietTeOpenen')}` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
       <div class="bs-grid" role="table" aria-label="${uiAttribute('uiLiedjes.bronnenPerLiedje')}">
         <div class="bs-row bs-head" role="row"><div>${uiText('uiLiedjes.liedje')}</div>${BULK_COLUMNS.map(c => `<div>${esc(slotName(c))}</div>`).join('')}<div></div></div>
         ${rows.map(rowHtml).join('')}</div>
@@ -218,7 +218,7 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
   }
   function summary(out: string[]) {
     const n = (k: string) => out.filter(x => x === k).length;
-    return [n('ok') ? `${n('ok')} ${n('ok') === 1 ? 'liedje' : 'liedjes'} opgeslagen` : '',
+    return [n('ok') ? tn('uiLiedjes.liedjesOpgeslagen', n('ok')) : '',
       n('gewijzigd') ? `${n('gewijzigd')} ${uiText('uiLiedjes.intussenGewijzigdEnOvergeslagenOpen')} ${n('gewijzigd') === 1 ? uiText('uiLiedjes.hetLiedje') : uiText('uiLiedjes.dieLiedjes')} ${uiText('uiLiedjes.enVulDaarAan')}` : '',
       n('fout') ? `${n('fout')} ${uiText('uiLiedjes.nietBewaardControleerJeVerbinding')}` : ''].filter(Boolean).join(' · ') + '.';
   }

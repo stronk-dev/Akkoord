@@ -1,4 +1,4 @@
-import { locale, t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute } from './i18n.ts';
 // Wie betaalde wat (DESIGN §10.7, UX §4p). Two places:
 //   - the Kosten section of an event (planner event, scene event, open jam):
 //     who paid what that night, for whom, by weight (0, ½, 1, 2, 3) or by
@@ -223,12 +223,12 @@ function preview(f: FormState, ids: number[]) {
     const s = total > 0 ? splitWeights(total, on.map(id => f.w[id] ?? 2)) : null;
     s?.forEach((v, i) => per[on[i]] = v);
     ok = !!s;
-    line = !total ? uiText('uiBand.vulEenBedragIn') : !s ? uiText('uiBand.kiesMinstensEenPersoonMet') : `${uiText('setlist.together')} ${euro(s.reduce((a, b) => a + b, 0))}${uiText('uiBand.verdeeldOver')} ${on.length} ${on.length === 1 ? 'persoon' : 'mensen'}.`;
+    line = !total ? uiText('uiBand.vulEenBedragIn') : !s ? uiText('uiBand.kiesMinstensEenPersoonMet') : tn('uiBand.samenVerdeeldOver', on.length, { amount: euro(s.reduce((a, b) => a + b, 0)) });
   } else {
     for (const id of on) per[id] = cents(f.exact[id] ?? '');
     const left = exactLeft(total, on.map(id => per[id]));
     ok = total > 0 && on.length > 0 && left === 0;
-    line = !total ? uiText('uiBand.vulEenBedragIn') : left === 0 ? `${uiText('setlist.together')} ${euro(total)}${uiText('uiBand.klopt')}` : left > 0 ? `${uiText('uiOpnames.nog')} ${euro(left)} te verdelen.` : `${euro(-left)} te veel.`;
+    line = !total ? uiText('uiBand.vulEenBedragIn') : left === 0 ? `${uiText('setlist.together')} ${euro(total)}${uiText('uiBand.klopt')}` : left > 0 ? uiText('uiBand.nogTeVerdelen', { amount: euro(left) }) : uiText('uiBand.teVeel', { amount: euro(-left) });
   }
   return { per, ok, line };
 }
@@ -358,7 +358,7 @@ async function save(el: HTMLElement, id: number, p: EventPage, f: FormState) {
     return;
   }
   slots.get(id)!.form = null;
-  toast(f.pot ? `${uiText('uiBand.inDePotVan')} ${p.pot_band} gezet.` : f.id ? uiText('livepub.saved') : uiText('uiBand.toegevoegdWieMeedeeltKrijgtEen'), 4000, 'nod');
+  toast(f.pot ? uiText('uiBand.inDePotVanGezet', { band: p.pot_band }) : f.id ? uiText('livepub.saved') : uiText('uiBand.toegevoegdWieMeedeeltKrijgtEen'), 4000, 'nod');
   if (!id) { slots.get(id)!.ev = 0; if (ikEl) await showWbw(ikEl); return } // Ik: the balances and the list change
   await loadSlot(el, id);
   el.dispatchEvent(new Event('expensechange',{bubbles:true}));
@@ -419,7 +419,7 @@ function drawIk() {
     <p class="small">${uiText('uiBand.watJeVoorAnderenVoorschoot')} <b>${uiText('uiLiedjes.kosten')}</b> ${uiText('uiBand.sessiesOfSceneEenNotitie')}</p>
     ${quits ? `<p class="wbwquits wbwwide" id="wbwTotal">${icon('check')} <b>${uiText('uiBand.allesVerrekend')}</b> <span class="small">${uiText('uiBand.metNiemandIetsOpen')}</span></p>`
     : `<section class="wbwcard wbwwide" id="wbwTotal"><h3>${icon('euro')} ${uiText('uiBand.jouwStand')}</h3><p class="wbwtot">${totalText(o.total)}</p>
-      ${o.red ? `<div class="wbwred" id="wbwRed">${icon('warn')} <div><b>${uiText('uiBand.jeStaatFlinkInHet')}</b> ${uiText('uiBand.deRodeVlagVan')} ${esc(o.band)} staat op ${euro(o.threshold).replace(' ', '&nbsp;')}). Met zo min mogelijk betalingen:
+      ${o.red ? `<div class="wbwred" id="wbwRed">${icon('warn')} <div><b>${uiText('uiBand.jeStaatFlinkInHet')}</b> ${uiText('uiBand.rodeVlagStaatOp', { band: esc(o.band), amount: euro(o.threshold).replace(' ', '&nbsp;') })}
         <ul class="wbwsug">${mineSug.map(s => `<li><span>${uiText('uiBand.jijBetaalt')} <b>${euro(s.amount)}</b> ${uiText('uiOverleg.aan')} ${esc(whoTxt(s.other))}</span> ${sugBtn(s)}</li>`).join('')}</ul></div></div>` : ''}
       ${o.people.length ? `<div class="wbwaxis small" aria-hidden="true"><span>${uiText('uiBand.jijGeeft')}</span><span>${uiText('uiBand.jijKrijgt')}</span></div><ul class="wbwbal" id="wbwPeople">${o.people.map(b => balRow(b, max)).join('')}</ul>` : ''}
       ${theirSug.length ? `<p class="small">${uiText('uiBand.wieBijJouVerIn')}</p>` : ''}
@@ -433,7 +433,7 @@ function drawIk() {
     </section>` : ''}
     <section class="wbwcard wbwwide" id="wbwList"><h3>${icon('list')} ${uiText('uiBand.uitgaven')}</h3>
       ${o.expenses.length ? `<ul class="wbwlist">${o.expenses.map(x => expenseHtml(x, false, true)).join('')}</ul>` : `<p class="small">${uiText('uiBand.nogGeenUitgavenMetJou')}</p>`}</section>
-    ${o.lid ? `<details class="wbwcard wbwwide" id="wbwRedSet"><summary>${uiText('uiBand.rodeVlagVoor')} ${esc(o.band)}: vanaf ${euro(o.threshold)}</summary>
+    ${o.lid ? `<details class="wbwcard wbwwide" id="wbwRedSet"><summary>${uiText('uiBand.rodeVlagVoorVanaf', { band: esc(o.band), amount: euro(o.threshold) })}</summary>
       <form id="wbwRedForm" class="row"><label class="small">${uiText('uiBand.vanaf')} <input name="cents" inputmode="decimal" value="${plain(o.threshold)}" size="8"></label><button class="sm">${uiText('firstday.save')}</button>
       <span class="small">${uiText('uiBand.ledenVan')} ${esc(o.band)} ${uiText('uiBand.zienEenRodeVlagAls')}</span></form></details>` : ''}
     <p class="small wbwwide" id="wbwDeps">${icon('card')} ${uiText('dep.fromWbw')} <a href="/ik/invalwerk">${uiText('dep.title')} ›</a></p>`;
@@ -455,7 +455,7 @@ function payForm(o: Overview) {
 }
 
 function payHtml(p: Payment) {
-  const line = p.from_me ? `${uiText('uiBand.jijBetaalde')} <b>${euro(p.amount)}</b> ${uiText('uiOverleg.aan')} ${who(p.to)}` : `${who(p.from)} betaalde <b>${euro(p.amount)}</b> ${uiText('uiBand.aanJou')}`;
+  const line = p.from_me ? `${uiText('uiBand.jijBetaalde')} <b>${euro(p.amount)}</b> ${uiText('uiOverleg.aan')} ${who(p.to)}` : uiText('uiBand.betaaldeAanJou', { who: who(p.from), amount: `<b>${euro(p.amount)}</b>` });
   const st = p.state === 'klopt' ? `<span class="wbwst ok">${icon('check')} ${uiText('uiBand.klopt2')}</span>` : p.state === 'klopt_niet' ? `<span class="wbwst bad">${icon('x')} ${uiText('uiBand.kloptNietTeltNietMee')}</span>` : `<span class="wbwst">${uiText('uiBand.wachtOpDeAnder')}</span>`;
   return `<li data-pay="${p.id}"><span>${line}${p.note ? ` <span class="small">(${esc(p.note)})</span>` : ''}</span>
     ${p.can_confirm && p.state === 'open' ? `<span class="row"><button class="sm pri" data-w="klopt">${icon('check')} ${uiText('uiBand.klopt3')}</button><button class="sm" data-w="kloptniet">${icon('x')} ${uiText('uiBand.kloptNiet')}</button></span>` : st}

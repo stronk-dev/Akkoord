@@ -66,7 +66,7 @@ function row(p: SamenPerson, open: boolean, jam: number) {
   if (p.mutual) {
     acts = `<span class="smboth">${icon('check')} ${uiText('uiShell.jullieAllebei')}</span>
       <button class="sm${p.space || p.conv ? '' : ' pri'}" data-sm="contact" data-m="${p.member}">${icon(p.space && !p.conv ? 'space' : 'chat')} ${p.conv ? uiText('firstsub.chat') : p.space ? uiText('firstsub.space') : uiText('uiShell.contactOpnemen')}</button>
-      <button class="smlink" data-sm="hide" data-m="${p.member}" data-on="${p.hidden ? 0 : 1}" title="${p.hidden ? uiText('uiShell.toon') : uiText('uiShell.verberg')} &quot;Speelde al met je&quot; bij ${esc(p.name)}${uiAttribute('uiShell.alleenVoorJou')}">${p.hidden ? 'Hint tonen' : 'Hint verbergen'}</button>`;
+      <button class="smlink" data-sm="hide" data-m="${p.member}" data-on="${p.hidden ? 0 : 1}" title="${esc(uiText(p.hidden ? 'uiShell.toonHintBij' : 'uiShell.verbergHintBij', { name: p.name }))}">${p.hidden ? uiText('uiShell.hintTonen') : uiText('uiShell.hintVerbergen')}</button>`;
   } else {
     acts = `<button class="sm smtick" data-sm="tick" data-m="${p.member}" aria-pressed="${p.ticked}"${open ? '' : ' disabled'}><span class="box">${icon('check')}</span>${tx('chatlabels.tick')}</button>`;
   }

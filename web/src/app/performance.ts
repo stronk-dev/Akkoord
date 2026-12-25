@@ -179,11 +179,11 @@ export function editTiming(h:Host){
       ${i!==selected?'':`<div class="te-details"><div class="te-row">
         <select data-section aria-label="${uiAttribute('uiLiedjes.sectieInHetBlad')}"><option value="-1" ${b.seq<0?'selected':''}>${uiText('uiLiedjes.nietInHetBlad')}</option>${sections.map((s,k)=>`<option value="${k}" ${k===b.seq?'selected':''}>${k+1} · ${esc(s.name)}</option>`).join('')}</select>
         <label>${uiText('uiLiedjes.startS')} <input data-start aria-label="${uiAttribute('uiLiedjes.startInSeconden')}" type="number" step=".1" min="0" value="${ms(b.start)}"></label>
-        ${btn('listen',icon('play')+' Hierheen')}${btn('repeat',uiText('uiLiedjes.herhalen'))}${btn('gap',uiText('uiLiedjes.nietInHetBlad'))}${btn('remove',uiText('tour.skip'),blocks.length===1?'disabled':'')}</div>
+        ${btn('listen',icon('play')+' '+uiText('uiLiedjes.hierheen'))}${btn('repeat',uiText('uiLiedjes.herhalen'))}${btn('gap',uiText('uiLiedjes.nietInHetBlad'))}${btn('remove',uiText('tour.skip'),blocks.length===1?'disabled':'')}</div>
         <details ${line>=0?'open':''} ${!rows.length?'hidden':''}><summary>${uiText('uiLiedjes.timingPerRegel')}${rows.length})</summary>
           ${rows.map((r,j)=>`<div class="te-row" data-line="${j}">${btn('line',esc(r.text),`aria-pressed="${line===j}" style="flex:1;text-align:left;white-space:normal;overflow-wrap:anywhere"`)}
             <input data-line-time type="number" step=".1" min="0" aria-label="${uiAttribute('align.line')} ${j+1} in seconden" value="${ms(r.start)}">
-            ${btn('now',uiText('firstday.now'),'aria-label="Regel '+(j+1)+` ${uiText('uiLiedjes.begintNu2')}`)}</div>`).join('')}</details></div>`}
+            ${btn('now',uiText('firstday.now'),`aria-label="${esc(uiText('uiLiedjes.regelNBegintNu',{n:j+1}))}"`)}</div>`).join('')}</details></div>`}
       </section>`;
     }).join('');
     active=-2;paint();tick();
@@ -249,7 +249,7 @@ export function editTiming(h:Host){
     versions.push(...r.j.items.filter(x=>x.rev<h.current.rev&&x.blocks.length));
     box.innerHTML=versions.length?`<select aria-label="${uiAttribute('uiLiedjes.versieVanDeTiming')}">${versions.map((x,i)=>
       `<option value="${i}">${uiText('firstday.version')} ${x.rev} · ${esc(x.author)}${x.stale?' · nalopen':''}</option>`).join('')}</select>
-      ${btn('restore','Inladen')}`:uiText('uiLiedjes.geenEerdereTimingBeschikbaar');
+      ${btn('restore',uiText('uiLiedjes.inladen'))}`:uiText('uiLiedjes.geenEerdereTimingBeschikbaar');
   };
   function finish(){clearInterval(timer);observer.disconnect();unsubscribe();dlg.close();dlg.remove();closeEditor=undefined}
   function exit(){

@@ -92,7 +92,7 @@ function request(p: BandPlan) {
     ${r.note ? `<p class="small" style="margin:0">“${esc(r.note)}”</p>` : ''}
     <p class="small" style="margin:0">${uiText('uiBand.deBeheerderVanDeServer')}</p>
     <div class="row"><button type="button" data-withdraw>${uiText('firstchannel.withdraw')}</button></div></div>`;
-  const last = r && r.state !== 'withdrawn' && r.decided_at ? `<p class="small" data-request="${r.state}" style="margin:0">${r.state === 'approved' ? 'Goedgekeurd' : uiText('myCrew.declined')}: ${esc(r.plan_label)}, ${when(r.decided_at)}${r.decision_note ? ` · “${esc(r.decision_note)}”` : ''}</p>` : '';
+  const last = r && r.state !== 'withdrawn' && r.decided_at ? `<p class="small" data-request="${r.state}" style="margin:0">${r.state === 'approved' ? uiText('uiBand.goedgekeurd') : uiText('myCrew.declined')}: ${esc(r.plan_label)}, ${when(r.decided_at)}${r.decision_note ? ` · “${esc(r.decision_note)}”` : ''}</p>` : '';
   if (!p.offers.length) return `${last}<p class="small" style="margin:0">${uiText('uiBand.deBeheerderBiedtGeenAnder')}</p>`;
   return `${last}<form class="bplask" id="bplAsk"><h4 style="margin:0">${uiText('uiBand.meerNodig')}</h4>
     <label class="field"><span>${uiText('uiBand.plan')}</span><select name="plan">${p.offers.map(o => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('')}</select></label>

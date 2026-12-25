@@ -6,7 +6,7 @@ import { load, store } from './core.ts';
 
 const modes = ['bars', 'scope', 'ring', 'echo', 'meter', 'off'] as const;
 type Mode = typeof modes[number];
-const labels = uiTable(() => ({ bars: 'Spectrum', scope: 'Oscilloscoop', ring: 'Cirkel', echo: 'Nabeeld', off: uiText('firstday.off'), meter: 'Niveaumeter' }));
+const labels = uiTable(() => ({ bars: uiText('uiOpnames.spectrum'), scope: uiText('uiOpnames.oscilloscoop'), ring: uiText('uiOpnames.cirkel'), echo: uiText('uiOpnames.nabeeld'), off: uiText('firstday.off'), meter: uiText('uiOpnames.niveaumeter') }));
 const key = 'akkoord.rec.visual';
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -37,7 +37,7 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
     canvas.dataset.mode = 'wave';
     root.classList.add('pf-static');
     const mode = current();
-    button.textContent = mode === 'off' ? uiText('uiOpnames.beeldUit') : 'Golfvorm';
+    button.textContent = mode === 'off' ? uiText('uiOpnames.beeldUit') : uiText('copy.waveform');
     button.title = mode === 'off' ? uiText('uiOpnames.beeldAanV') : uiText('uiOpnames.geenLivebeeldInDezeBrowser');
     button.disabled = mode !== 'off';
   }
@@ -53,7 +53,7 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
     button.textContent = labels[kind];
     button.title = !choice && motion.matches
       ? uiText('uiOpnames.jeApparaatVraagtOmMinder')
-      : 'Wissel beeld (V)';
+      : uiText('uiOpnames.wisselBeeld');
     // When jumping to another take, loadedmetadata can still precede the
     // new audio track. Capture only once this source has decoded samples.
     const waiting = audio.paused || audio.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || audio.currentSrc !== audio.src;

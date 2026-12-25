@@ -1,4 +1,4 @@
-import { dateFormatter, t as uiText, uiAttribute } from './i18n.ts';
+import { dateFormatter, t as uiText, tn, uiAttribute } from './i18n.ts';
 // The band's evenings (GET /api/sessions): Agenda → Geweest, the past half of
 // the agenda (band leader's decision of 20 Dec 2026, after the K27 journeys);
 // Vandaag's Afronden reminder; and the dialog that logs an evening the planner
@@ -66,10 +66,9 @@ export async function sessionRow(key:string):Promise<{row:Row;upcoming:boolean}|
 export type SessionRow=Row;
 
 function facts(r:Row) {
-  const n = (value:number,singular:string,plural:string) => value ? value+' '+(value===1 ? singular : plural) : '';
-  return [n(r.played,uiText('uiAgenda.liedjeGespeeld'),uiText('uiAgenda.liedjesGespeeld')),n(r.takes,'take','takes'),
-    n(r.recordings,'opname','opnames'),n(r.photos,'foto',"foto’s"),n(r.videos,'video',"video’s"),
-    r.costs ? (r.costs_open?n(r.costs,'uitgave','uitgaven'):'Kosten verrekend') : ''].filter(Boolean).join(' · ') || uiText('uiAgenda.nietsVastgelegd');
+  return [r.played?tn('uiAgenda.sessieLiedjesGespeeld',r.played):'',r.takes?tn('uiAgenda.sessieTakes',r.takes):'',
+    r.recordings?tn('uiAgenda.sessieOpnames',r.recordings):'',r.photos?tn('uiAgenda.sessieFotos',r.photos):'',r.videos?tn('uiAgenda.sessieVideos',r.videos):'',
+    r.costs ? (r.costs_open?tn('uiAgenda.sessieUitgaven',r.costs):uiText('uiAgenda.kostenVerrekend')) : ''].filter(Boolean).join(' · ') || uiText('uiAgenda.nietsVastgelegd');
 }
 // A past session on the timeline (U56 #16): who said "kan" as faces, what
 // was played as chips, and a small waveform when it was recorded. Upcoming
@@ -78,8 +77,8 @@ function facts(r:Row) {
 function faces(r:Row, upcoming:boolean) {
   const f=r.faces??[];
   if(!f.length)return '';
-  const label=`${upcoming?'Kunnen':uiText('uiAgenda.zeidenKan')}: ${f.map(x=>x.name).join(', ')}`;
-  return `<span class="snFaces" role="img" aria-label="${esc(label)}" title="${esc(label)}">${avatarStack(f,22,5)}<small>${f.length} ${upcoming?(f.length===1?'kan':'kunnen'):uiText('uiAgenda.zeidenKan2')}</small></span>`;
+  const label=`${upcoming?uiText('uiAgenda.kunnen'):uiText('uiAgenda.zeidenKan')}: ${f.map(x=>x.name).join(', ')}`;
+  return `<span class="snFaces" role="img" aria-label="${esc(label)}" title="${esc(label)}">${avatarStack(f,22,5)}<small>${upcoming?tn('uiAgenda.aantalKunnen',f.length):`${f.length} ${uiText('uiAgenda.zeidenKan2')}`}</small></span>`;
 }
 function songChips(r:Row) {
   const s=r.songs??[];

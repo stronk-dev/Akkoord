@@ -22,8 +22,8 @@ export function announceButton(e: { id: number; kind: string; state?: string; da
 
 export function audienceLine(p: Gig) {
   const e = p.event, a = p.announcement;
-  const viewers = [a?.followers && 'volgers', e.visibility === 'hub' && 'Scene-agenda', e.visibility === 'aanhang' && 'aanhang',
-    (e.public && p.public_agenda || p.page_gig) && 'openbaar', a?.plein && uiText('uiAgenda.eenPlein'), a?.support && 'support gezocht'].filter(Boolean);
+  const viewers = [a?.followers && uiText('uiAgenda.publiekVolgers'), e.visibility === 'hub' && uiText('uiAgenda.publiekSceneAgenda'), e.visibility === 'aanhang' && uiText('uiAgenda.publiekAanhang'),
+    (e.public && p.public_agenda || p.page_gig) && uiText('uiAgenda.publiekOpenbaar'), a?.plein && uiText('uiAgenda.eenPlein'), a?.support && uiText('uiAgenda.publiekSupportGezocht')].filter(Boolean);
   return `<div class="small" id="gigAudience">${uiText('uiAgenda.bekendgemaaktAan')} ${viewers.join(', ') || uiText('uiAgenda.niemandBuitenDeBand')} · ${announceButton({ ...e, kind: 'optreden' })}</div>`;
 }
 

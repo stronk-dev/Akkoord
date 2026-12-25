@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute } from './i18n.ts';
 // E-mail (DESIGN §10.15), the person's side. Optional: nothing shows until
 // the server's operator set up a mail server, and nothing is sent until the
 // person adds and confirms an address.
@@ -82,12 +82,12 @@ function formHtml(i: MailInfo) {
 /** The value of the E-mailadres row in Account. */
 function accountValue(i: MailInfo): string {
   if (!i.available && !i.address) return i.off ? uiText('uiIk.uitgezetDoorDeBeheerder') : '';
-  return !i.address ? uiText('uiAgenda.geen') : `${esc(i.address)} · ${i.verified ? 'bevestigd' : uiText('uiIk.wachtOpBevestiging')}`;
+  return !i.address ? uiText('uiAgenda.geen') : `${esc(i.address)} · ${i.verified ? uiText('agenda.confirmed') : uiText('uiIk.wachtOpBevestiging')}`;
 }
 
 function accountHtml(i: MailInfo): string {
   if (!i.available && !i.address) return i.off ? `<p class="small">${icon('lock')} ${uiText('uiIk.eMailIsUitgezetDoor')}</p>` : '';
-  const uses = [i.notices || i.digest ? uiText('uiIk.meldingenPerMailJeKiest') : '', i.recovery ? uiText('uiIk.weerInloggenAlsJeJe') : ''].filter(Boolean).join(' en ');
+  const uses = new Intl.ListFormat(locale(), { type: 'conjunction' }).format([i.notices || i.digest ? uiText('uiIk.meldingenPerMailJeKiest') : '', i.recovery ? uiText('uiIk.weerInloggenAlsJeJe') : ''].filter(Boolean));
   const intro = `<p class="small">${uses ? `${uiText('copy.for')} ` + uses + '. ' : ''}${uiText('uiIk.jeBandledenZienDitAdres')}</p>`;
   let body: string;
   if (!i.address || editing) body = formHtml(i);
@@ -136,7 +136,7 @@ async function saveAddress(f: HTMLFormElement) {
   if (!r.ok) { msg(r.j?.invalid ? uiText('uiIk.datIsGeenGeldigE') : r.status === 429 ? uiText('uiIk.wachtEvenVoorJeEen') : r.j?.off ? uiText('uiIk.eMailStaatUitOp') : uiText('firstday.failedSave')); return }
   editing = false;
   info = r.j;
-  toast(`${uiText('uiIk.weSturenEenLinkNaar')} ` + (r.j.address ?? uiText('uiIk.jeAdres')) + '. Bevestig daar.', 6000, 'nod');
+  toast(uiText('uiIk.weSturenEenLinkNaarBevestig', { address: r.j.address ?? uiText('uiIk.jeAdres') }), 6000, 'nod');
   redraw();
 }
 
@@ -187,7 +187,7 @@ function settingsRow(i: MailInfo): string {
   const body = settingsHtml(i);
   if (!body) return '';
   const n = i.notices ? i.kinds.length : 0;
-  const value = !i.verified ? uiText('uiIk.geenBevestigdAdres') : [n ? `${n} soort${n === 1 ? '' : 'en'}` : ''].filter(Boolean).join(' · ') || t('common.off');
+  const value = !i.verified ? uiText('uiIk.geenBevestigdAdres') : [n ? tn('uiIk.aantalSoorten', n) : ''].filter(Boolean).join(' · ') || t('common.off');
   return row({ id: 'mail', label: t('set.mailRow'), labelId: 'mailSetH', value, words: 'mail email e-mail afmelden uitschrijven', editor: `<div id="ikMail">${body}</div>` });
 }
 

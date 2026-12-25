@@ -1,4 +1,4 @@
-import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // "Wat we nodig hebben" (store/needs.go, DESIGN §10.6b, UX.md Sessies):
 // the equipment a rehearsal needs from its room, derived on the server from
 // who comes and what they play. The band profile lives in Band → Spullen,
@@ -96,9 +96,9 @@ function draw(box: HTMLElement, v: NeedsView) {
       `<li data-key="${esc(l.key)}"><span>${esc(amount(l, l.n || 1))}</span>${edit ? `<button class="sm" data-nd="restore">${uiText('uiLiedjes.terugzetten')}</button>` : ''}</li>`).join('')}</ul></details>` : ''}
     <details class="ndWho"><summary>${msg('daypanel.counts')}</summary><ul>${v.attendees.map(a => `<li data-member="${a.id ?? 0}">
       <span><b>${esc(a.name)}</b> <span class="small">${a.guest ? uiText('agenda.substitute') : esc(ANSWER[a.answer] ?? a.answer)}</span></span>
-      ${edit && !a.guest ? `<span class="seg" role="group" aria-label="${uiAttribute('uiAgenda.telt')} ${esc(a.name)} mee?">${[['true', uiText('uiAgenda.teltMee')], ['false', uiText('uiAgenda.teltNiet')], ['', uiText('uiAgenda.volgensAgenda')]].map(([on, t]) =>
+      ${edit && !a.guest ? `<span class="seg" role="group" aria-label="${esc(uiText('uiAgenda.teltNaamMee', { name: a.name }))}">${[['true', uiText('uiAgenda.teltMee')], ['false', uiText('uiAgenda.teltNiet')], ['', uiText('uiAgenda.volgensAgenda')]].map(([on, t]) =>
         `<button type="button" class="sm ${String(a.override ?? '') === on ? 'on' : ''}" aria-pressed="${String(a.override ?? '') === on}" data-nd="attend" data-on="${on}">${t}</button>`).join('')}</span>` :
-        `<span class="small">${a.counts ? 'telt mee' : a.maybe ? 'misschien' : uiText('uiAgenda.teltNiet2')}</span>`}</li>`).join('')}</ul></details>
+        `<span class="small">${a.counts ? uiText('uiAgenda.teltMeeKort') : a.maybe ? uiText('agenda.fxMaybe') : uiText('uiAgenda.teltNiet2')}</span>`}</li>`).join('')}</ul></details>
     ${edit ? `<div class="row ndActions"><button type="button" class="sm" data-nd="extra">${icon('plus')} ${uiText('uiAgenda.extra')}</button>
       ${v.lines.length || atRehearsal ? `<button type="button" class="sm pri" data-nd="copy">${icon('copy')} ${atRehearsal?uiText('uiAgenda.oefenruimteVragen'):uiText('uiAgenda.lijstVoorDeRuimteKopieren')}</button>` : ''}</div>
       <div class="ndAsk" role="status" hidden>${uiText('uiAgenda.gekopieerdGevraagdAanDeRuimte')} <button type="button" class="sm" data-nd="asked">${uiText('uiAgenda.jaGevraagd')}</button></div>` :
@@ -245,7 +245,7 @@ async function extraSheet(box: HTMLElement) {
     <label>${uiText('uiAgenda.wat')}<select name="k">${ks.map(k => `<option value="${k.k}">${esc(k.one)}</option>`).join('')}<option value="overig" selected>${uiText('uiAgenda.ietsAnders')}</option></select></label>
     <label data-label>${uiText('uiAgenda.omschrijving')}<input name="l" maxlength="40" placeholder="${uiAttribute('uiAgenda.bijvCongas')}" autocomplete="off"></label>
     <label>${uiText('uiAgenda.aantal')}<input name="n" type="number" min="1" max="50" value="1"></label>
-    <label>${uiText('uiAgenda.wieRegeltHet')}<select name="who"><option value="0">${uiText('uiAgenda.vragenAanDeRuimte')}</option>${v.members.map(m => `<option value="${m.id}">${esc(m.name)} neemt mee</option>`).join('')}</select></label>
+    <label>${uiText('uiAgenda.wieRegeltHet')}<select name="who"><option value="0">${uiText('uiAgenda.vragenAanDeRuimte')}</option>${v.members.map(m => `<option value="${m.id}">${esc(uiText('uiAgenda.naamNeemtMee', { name: m.name }))}</option>`).join('')}</select></label>
     <p class="small">${v.gig ? uiText('gigGear.only') : uiText('uiAgenda.eenExtraBlijftBijVolgende')}</p>
     <div class="row"><button class="pri" value="save">${uiText('firstbook.add')}</button><button value="" formnovalidate>${uiText('firstsub.cancel')}</button></div></form>`);
   const kind = d.querySelector<HTMLSelectElement>('[name=k]')!, label = d.querySelector<HTMLElement>('[data-label]')!;
@@ -356,7 +356,7 @@ function drawProfile(box: HTMLElement, p: ProfileView) {
   const open = Object.keys(p.suggest);
   box.innerHTML = `${upcomingHtml(box)}<section class="ndProfile" id="needs"><h3>${uiText('uiAgenda.watWeMeestalNodigHebben')}</h3>
     <p class="small">${uiText('uiAgenda.geldtVoorElkeRepetitiePer')}</p>
-    ${edit && open.length ? `<div class="ndSuggest" role="group" aria-label="${uiAttribute('search.proposeHead')}"><span><b>${open.length === 1 ? '1 rol' : open.length + ' rollen'} ${uiText('uiAgenda.nogNietIngesteld')}</b><span class="small"> · ${esc(andList(open))}${uiText('uiAgenda.neemDeVoorstellenOverEn')}</span></span>
+    ${edit && open.length ? `<div class="ndSuggest" role="group" aria-label="${uiAttribute('search.proposeHead')}"><span><b>${tn('uiAgenda.rollenNogNietIngesteld', open.length)}</b><span class="small"> · ${esc(andList(open))}${uiText('uiAgenda.neemDeVoorstellenOverEn')}</span></span>
       <button type="button" class="sm pri" data-np="suggested">${icon('check')} ${uiText('uiAgenda.voorstellenOvernemen')}</button></div>` : ''}
     <h4>${uiText('uiAgenda.perRol')}</h4>${p.roles.length ? `<ul class="ndRoles">${p.roles.map(roleRow).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.nogGeenRollenInDe')}</p>`}
     <h4>${uiText('uiAgenda.altijdErbij')}</h4><ul class="ndRoles"><li class="ndRole" data-role="" data-set="true"><span class="ndRoleName">${uiText('uiAgenda.vast')}</span><span class="small">${esc(p.profile.extras.map(i => itemText(i, ks)).join(', ') || uiText('uiAgenda.nietsVastBijvMonitorsOf'))}</span>

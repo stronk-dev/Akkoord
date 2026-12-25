@@ -26,7 +26,7 @@ export function offerTrial(button: HTMLElement, who: string, conv?: number, date
     <h2 id="trialTitle">${icon('users')} ${date ? t('gigsub.title') : uiText('uiLanding.eenKeerMeespelen')}</h2>
     ${date?.prepare ? `<p>${esc(t('gigsub.choice',{name:who,day:longDay(date.day),role:date.role}))}</p>
     <p class="small">${esc(t('gigsub.until',{day:longDay(dayAfter(date.day)),after:t(date.after==='oud-lid'?'gigsub.former':'gigsub.fan')}))}</p>`
-    : date ? `<p>${uiText('uiLanding.vraag')} ${esc(who || 'iemand')} ${uiText('uiIk.als')} <b>invaller</b> ${uiText('uiBeheer.voor')} <b>${esc(date.role)}</b> ${uiText('uiBeheer.op')} ${esc(longDay(date.day))}.</p>
+    : date ? `<p>${uiText('uiLanding.vraagAlsInvaller', { who: esc(who || uiText('pubphotos.someone')), role: esc(date.role), day: esc(longDay(date.day)) })}</p>
     <ul class="small trialdate">
       <li>${icon('people')} ${uiText('uiLanding.staatMeteenOp')} ${esc(date.role)} ${uiText('uiLanding.inDeBezettingVan')} ${date.kind === 'repetitie' ? uiText('uiLanding.dieRepetitie') : uiText('uiLanding.datOptreden')}${uiText('uiLanding.andereDatumsBlijvenZoalsZe')}</li>
       <li>${icon('list')} ${uiText('uiLanding.krijgtEenLeerlijstMetDe')}</li>

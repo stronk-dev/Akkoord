@@ -84,7 +84,7 @@ export function ratingLine(t?: JudgeTake, bar = false) {
 }
 
 export function revealButton(hidden: number, show: boolean) {
-  return hidden ? `<button class="sm jshow" data-jshow aria-expanded="${show}" aria-description="${uiAttribute('uiShell.meerDanDeHelftVan')}">${show ? uiText('uiShell.verbergWatDeBandWegdeed') : `${uiText('uiShell.toon')} ` + hidden + ' verborgen'}</button>` : '';
+  return hidden ? `<button class="sm jshow" data-jshow aria-expanded="${show}" aria-description="${uiAttribute('uiShell.meerDanDeHelftVan')}">${show ? uiText('uiShell.verbergWatDeBandWegdeed') : tn('uiShell.toonVerborgen', hidden)}</button>` : '';
 }
 function detail(t: JudgeTake) {
   const same = takes.filter(x => x.song === t.song && x.day === t.day);

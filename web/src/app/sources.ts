@@ -25,7 +25,7 @@ export function songSources(tracks: Track[], takes: PracticeTake[], value = '') 
 
 export function timingLabel(m?: Alignment, inherited = false) {
   if (m?.stale) return uiText('uiLiedjes.gewijzigdNalopen');
-  if (m?.blocks?.length) return m.author ? `${uiText('uiLiedjes.uitgelijndDoor')} ` + m.author : 'Uitgelijnd';
+  if (m?.blocks?.length) return m.author ? `${uiText('uiLiedjes.uitgelijndDoor')} ` + m.author : uiText('uiLiedjes.uitgelijnd');
   return inherited ? uiText('uiLiedjes.overgenomenUitDeTekstNalopen') : m?.proposal?.blocks.length ? uiText('uiLiedjes.sectiesGeschatVoorstelNalopen') : uiText('uiLiedjes.sectiesGeschat');
 }
 

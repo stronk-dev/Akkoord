@@ -90,7 +90,7 @@ export async function showInvites(el: HTMLElement) {
       <div id="ivOpen">${m.open.map(o => `<div class="ivrow" data-ref="${esc(o.ref)}"><span><b>${esc(o.note || uiText('uiBand.uitnodiging'))}</b><br><span class="small">${uiText('set.phraseOn')} ${day(o.created)} · ${uiText('invitesView.validUntil', { date: day(o.expires) })}</span></span>
         <button class="sm" data-iv="revoke" data-ref="${esc(o.ref)}">${icon('x')} ${uiText('firstchannel.withdraw')}</button></div>`).join('')}</div></div>
     <div class="accountBox"><b>${uiText('uiBand.wieJijUitnodigde')}</b>
-      ${m.invitees.length ? m.invitees.map(v => `<div class="ivrow"><span><b>${esc(v.name || uiText('firstcard.musician'))}</b></span><span class="small">${v.gone ? 'account verwijderd' : v.probation ? `${uiText('uiBand.nogInProeftijdTot')} ${day(v.probation)})` : `${uiText('uiBand.binnenSinds')} ${day(v.since)}`}</span></div>`).join('')
+      ${m.invitees.length ? m.invitees.map(v => `<div class="ivrow"><span><b>${esc(v.name || uiText('firstcard.musician'))}</b></span><span class="small">${v.gone ? uiText('uiBand.accountVerwijderd') : v.probation ? `${uiText('uiBand.nogInProeftijdTot')} ${day(v.probation)})` : `${uiText('uiBand.binnenSinds')} ${day(v.since)}`}</span></div>`).join('')
         : `<span class="small">${uiText('uiScene.nogNiemand')}</span>`}
       <span class="small">${uiText('uiBand.alleenJijZietDit')}</span></div>
     ${m.invited_by ? `<p class="small" data-iv="by">${icon('user')} ${uiText('uiBand.jijBentBinnengekomenVia')} <b>${esc(m.invited_by)}</b>.</p>` : ''}`;

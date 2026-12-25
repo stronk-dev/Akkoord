@@ -76,7 +76,7 @@ test('Plek is only a seat in the band on the screens of Ik, Beheer, the Scene an
   const SEAT = new Set([
     'login.recoverLast', 'login.waitBody', 'login.waitBodyAs', 'account.signedOut', 'adminMsg.request', 'adminCalls.noCandidates',
     'uiIk.zelfVanafHetAccountWaar', 'uiIk.erGaatAlleenDePlek', 'uiIk.goedgekeurdNa72UurIs', 'uiIk.jeOudeAccountZatOok', 'uiIk.vraagJePlekTerug',
-    'uiIk.jePlekIn', 'uiIk.krijgenJeVraagKeurenZe', 'uiIk.goedgekeurdOver72UurGaat', 'uiIk.zettenJouwPlekInDe', 'uiIk.hetOverzettenVanJouwPlek',
+    'uiIk.jePlekIn', 'uiIk.reclaimNote', 'uiIk.goedgekeurdOver72UurGaat', 'uiIk.zettenJouwPlekInDe', 'uiIk.hetOverzettenVanJouwPlek',
     'uiIk.inEenAndereBandWordt', 'uiIk.voorEenLidDatAl', 'uiIk.terugVanafHetAccountWaar', 'uiIk.gaatDePlekOver', 'uiIk.krijgJeJePlekIn', 'uiIk.zatJeOudeAccountOok',
     'landing.rolH', // your place in a band decides what you see
     'landing.sidesEye', 'landing.erLead', 'prog.makeLead', // idioms: one place, a place without spam

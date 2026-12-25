@@ -913,7 +913,7 @@ function render() {
   layShown = { pages: f.pages, columns: f.columns, font: f.font, paper: true };
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${+f.font.toFixed(2)}pt`];
   if (who) w.push(`<b>${esc(tr('chart.printForCover', { name: who.name }))}</b>`);
-  if (f.over) w.push(`<b>${uiText('uiLiedjes.pastNietOp')} ${o.maxPages} pagina${o.maxPages! > 1 ? "'s" : ''}</b>`);
+  if (f.over) w.push(`<b>${tn('uiLiedjes.pastNietOpPaginas', o.maxPages!)}</b>`);
   else if (f.split) w.push('lange secties verdeeld');
   else if (f.font < o.readable) w.push(uiText('uiLiedjes.kleineLettersDoorLangeRegels'));
   for (const x of song.warnings) w.push(`<b>${esc(x)}</b>`);
@@ -1013,15 +1013,15 @@ export function paperRowsHtml(id: string, reserve = 0): string {
   const who = app.me && full() ? `<div class="lg lwrap" data-pwhorow hidden><span class="ll" id="${id}Who">${uiText('chart.printFor')}<small>${uiText('chart.printForSmall')}</small></span><select data-pwho aria-labelledby="${id}Who"><option value="">${uiText('chart.printForMe')}</option></select></div><p class="small pwhohint" data-pwhohint role="status" hidden></p>` : '';
   const seg = (k: string, label: string, hint: string, opts: [string, string][], wrap = false) =>
     `<div class="lg${wrap ? ' lwrap' : ''}"><span class="ll" id="${id}${k}">${label}${hint ? `<small${k === 'duplex' ? ` data-sideshint` : ''}>${hint}</small>` : ''}</span><span class="seg" role="group" aria-labelledby="${id}${k}">${opts.map(([v, l]) => `<button type="button" data-ps="${k}" data-v="${v}">${l}</button>`).join('')}</span></div>`;
-  return who + seg('paper', 'Formaat', '', [['a4', 'A4'], ['letter', 'Letter']])
+  return who + seg('paper', uiText('uiLiedjes.papierFormaat'), '', [['a4', 'A4'], ['letter', 'Letter']])
     + `<div class="lg"><span class="ll" id="${id}Size">${uiText('chart.text')}<small>${uiText('uiLiedjes.jouwGrootteOpPapier')}</small></span><span class="lstep" role="group" aria-labelledby="${id}Size"><button type="button" data-pstep="textSize" data-d="-1" aria-label="${uiAttribute('uiLiedjes.lettersKleiner')}">−</button><b data-pv="textSize"></b><button type="button" data-pstep="textSize" data-d="1" aria-label="${uiAttribute('uiLiedjes.lettersGroter')}">+</button></span></div>`
     + seg('maxPages', uiText('uiLiedjes.maxPaginaS'), uiText('uiLiedjes.tenzijHetLiedjeEenEigen'), [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']])
-    + seg('columns', 'Kolommen', uiText('uiLiedjes.tenzijHetLiedjeEenEigen2'), [['auto', 'Auto'], ['1', '1'], ['2', '2']])
+    + seg('columns', uiText('uiLiedjes.kolommen'), uiText('uiLiedjes.tenzijHetLiedjeEenEigen2'), [['auto', 'Auto'], ['1', '1'], ['2', '2']])
     + seg('margin', 'Marges', 'rondom', [['narrow', 'Smal'], ['normal', uiText('set.normal')], ['wide', 'Ruim']])
-    + seg('punch', 'Map', uiText('uiLiedjes.extraRuimteAanDeKant'), [['none', uiText('uiLiedjes.geenGaten')], ['2', '2 gaten'], ['4', '4 gaten'], ['23', '23 ringen']], true)
+    + seg('punch', uiText('uiLiedjes.map'), uiText('uiLiedjes.extraRuimteAanDeKant'), [['none', uiText('uiLiedjes.geenGaten')], ['2', tn('uiLiedjes.gatenAantal', 2)], ['4', tn('uiLiedjes.gatenAantal', 4)], ['23', tn('uiLiedjes.ringenAantal', 23)]], true)
     + seg('duplex', uiText('songs.print'), ' ', [['false', 'Enkelzijdig'], ['true', 'Dubbelzijdig']], true)
     + seg('printAllParts',uiText('uiLiedjes.allePartijenAfdrukken'),uiText('uiLiedjes.ookDePartijenDieOp'),[['false',uiText('firstday.no')],['true',uiText('firstday.yes')]])
-    + seg('printFoot', 'Onderaan', 'paginanummer, en de titel vanaf pagina 2', [['true', uiText('common.on')], ['false', uiText('firstday.off')]])
+    + seg('printFoot', uiText('uiLiedjes.onderaan'), uiText('uiLiedjes.paginanummerEnTitel'), [['true', uiText('common.on')], ['false', uiText('firstday.off')]])
     + seg('setIndex', uiText('agenda.setlist'), uiText('uiLiedjes.eerstEenPaginaMetDe'), [['true', uiText('common.on')], ['false', uiText('firstday.off')]])
     // Achter de hand (W84): only in the set's print dialog, and only when the evening has reserve songs.
     + (reserve ? seg('setReserve', tr('reserve.title'), tr('reserve.printHint'), [['off', uiText('firstday.off')], ['list', tr('reserve.printList')], ['sheets', tr('reserve.printSheets')]], true).replace('class="lg lwrap"', 'class="lg lwrap lfull"') : '')
@@ -1146,8 +1146,8 @@ function drawPaperRowsAs(root: HTMLElement, who: PrintPerson | null) {
   const g = bindingGutter(settings.margin, settings.punch), mm = Math.round(g * 25.4 / 72);
   const hint = settings.punch === 'none'
     ? (settings.duplex ? uiText('uiLiedjes.paginanummersBuitenElkLiedjeVan') : uiText('uiLiedjes.elkePaginaOpEenEigen'))
-    : settings.duplex ? `gaten links op de voorkant, rechts op de achterkant${mm ? ` (${mm} mm extra)` : ''}${uiText('uiLiedjes.elkLiedjeVanEenSetlijst')}`
-    : `gaten altijd links${mm ? ` (${mm} mm extra)` : ''}`;
+    : settings.duplex ? `${uiText('uiLiedjes.gatenLinksVoorRechtsAchter')}${mm ? ` (${mm} mm extra)` : ''}${uiText('uiLiedjes.elkLiedjeVanEenSetlijst')}`
+    : `${uiText('uiLiedjes.gatenAltijdLinks')}${mm ? ` (${mm} mm extra)` : ''}`;
   for (const h of root.querySelectorAll<HTMLElement>('[data-sideshint]')) h.textContent = hint;
 }
 function layPref(k: string, raw: string, who: PrintPerson | null = null) {
@@ -1408,7 +1408,7 @@ function drawFacts() {
   const secs = Math.round(parseClock(song.meta.duration || '') ?? 0);
   const duration=secs?`<span class="fchip" data-fact="duur" aria-label="${uiAttribute('setlist.duration')} ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>`:'';
   const html = [
-    bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="${uiAttribute('uiLiedjes.metronoom')} ${bpm} bpm" data-tip="${practiceTempo ? uiText('uiLiedjes.geenTempoIngevuldOefenklikOp') : `${uiText('uiLiedjes.tikOmDeKlikOp')} ` + bpm + ' bpm te starten of te stoppen'}">${signature ? beatNote : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">${uiText('uiLiedjes.klikAan')}</span></button>` : '',
+    bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="${uiAttribute('uiLiedjes.metronoom')} ${bpm} bpm" data-tip="${practiceTempo ? uiText('uiLiedjes.geenTempoIngevuldOefenklikOp') : uiText('uiLiedjes.tikKlikStartStop', { bpm })}">${signature ? beatNote : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">${uiText('uiLiedjes.klikAan')}</span></button>` : '',
     canEditData() ? `<button type="button" class="fchip" data-fact="gegevens" aria-label="${uiAttribute('uiLiedjes.gegevens')}" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.gegevensBewerken')}">${duration||icon('info','')}</button>` : duration,
   ].join('');
   if (box.innerHTML !== html) box.innerHTML = html;
@@ -1473,7 +1473,7 @@ const SRC_LABEL: Record<string, string> = uiTable(() => ({ section: uiText('uiLi
 /** A chord without a grip: its name, and the way to make one (the chord panel opens its fret editor). */
 const noGrip = (name: string) => `<div class="nog"><b>${esc(name)}</b><span class="small">${uiText('learn.noGrip')}</span><span class="small make">${icon('pencil')} ${uiText('uiLiedjes.zelfEenGreepMaken')}</span></div>`;
 /** ", vereenvoudigd: zonder kwint" for a library grip that leaves tones out. */
-const simpleTip = (g: Grip | null) => (g?.dropped?.length ? ` ${uiText('uiLiedjes.vereenvoudigdZonder')} ${g.dropped.join(' en ')}` : '') + (g?.nobass ? ` ${uiText('uiLiedjes.zonderBasnoot')} ${g.nobass}` : '');
+const simpleTip = (g: Grip | null) => (g?.dropped?.length ? ` ${uiText('uiLiedjes.vereenvoudigdZonder')} ${new Intl.ListFormat(locale(), { type: 'conjunction' }).format(g.dropped)}` : '') + (g?.nobass ? ` ${uiText('uiLiedjes.zonderBasnoot')} ${g.nobass}` : '');
 function drawStrip(v?: View) {
   // My view (Bekijken) shows its own chords and grips; else the band's.
   const items = v && (mineOn()||sheetGig()) && !trying ? chordStrip(v.song, v.chords) : strip();
@@ -1523,7 +1523,7 @@ function drawMine() {
   const paused = (on || !!gig) && !viewing;
   $('mineNote').hidden = !paused;
   if (gig) $('mineNote').innerHTML = `${icon('lock')} ${uiText('uiLiedjes.jeLeestDitLiedjeIn')} <button class="sm" data-m="band">${uiText('uiLiedjes.bandbladBewerken')}</button>`;
-  else if (paused) $('mineNote').innerHTML = `${icon('lock')} ${uiText('uiLiedjes.deTekstStaatInDe')} ${esc(fmtSemis(mine.semis))} bekijkt. <button class="sm" data-m="reset">${uiText('uiLiedjes.terugNaarDeBand')}</button>${mine.semis ? ` <button class="sm" data-m="apply">${uiText('songs.applyBand')}</button>` : ''}`;
+  else if (paused) $('mineNote').innerHTML = `${icon('lock')} ${esc(uiText('uiLiedjes.tekstOpSlotZolangJe', { shift: fmtSemis(mine.semis) }))} <button class="sm" data-m="reset">${uiText('uiLiedjes.terugNaarDeBand')}</button>${mine.semis ? ` <button class="sm" data-m="apply">${uiText('songs.applyBand')}</button>` : ''}`;
   // A read-only band (S38): its song reads, the gate (bandgate.ts) hides the band's edit controls.
   $('vSongs').dataset.src = cur?.kind ?? '';
   src().readOnly = !!viewing || !!trying || paused || bandLocked();
@@ -2191,7 +2191,7 @@ async function loadSelectedSong(seq: number, id: number, push: boolean, v?: numb
     const carried = d.from ? uiText('mvp.carried', { host: d.from, date: d.fromT ? new Date(d.fromT).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '' }) : '';
     if (d.base === r.j.rev) { status(carried || uiText('uiLiedjes.nietOpgeslagenWijzigingenHersteld')); queueSave() }
     else { showConflict(r.j); if (carried) status(carried) }
-  } else { removeStored(LS_DRAFT() + (v || id)); status(`${uiText('uiLiedjes.opgeslagen')} ${v ? `in ${shownVersion()?.name || uiText('uiLiedjes.dezeVersie')}` : uiText('uiLiedjes.voorDeBand2')} ${uiText('uiAgenda.door')} ${r.j.updated_by || 'onbekend'}.`) }
+  } else { removeStored(LS_DRAFT() + (v || id)); status(`${uiText('uiLiedjes.opgeslagen')} ${v ? uiText('uiLiedjes.inVersie', { name: shownVersion()?.name || uiText('uiLiedjes.dezeVersie') }) : uiText('uiLiedjes.voorDeBand2')} ${uiText('uiAgenda.door')} ${r.j.updated_by || uiText('uiLiedjes.onbekend')}.`) }
   // Grip picks that wait for the network (S35) stay on the sheet and go when they can.
   const gq = load<GripQueue | null>(LS_GRIPS() + (v || id), null);
   if (gq) {
@@ -2626,7 +2626,7 @@ function drawMatrix() {
         const from=esc(inherited.grip?.s);
         return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="${uiAttribute('uiLiedjes.zelfdeGreepAlsIn')} ${from}. ${verb('click')} ${uiAttribute('uiLiedjes.voorEenEigenGreep')}">= ${from}</button></td>`;
       }
-      return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="${uiAttribute('uiLiedjes.zelfdeGreepAlsInHet')} ${verb('click')} om in ${esc(x.name)} ${uiAttribute('uiLiedjes.eenAndereTeKiezen')}">=</button></td>`;
+      return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="${esc(uiText('uiLiedjes.zelfdeGreepAndereKiezen', { verb: verb('click'), section: x.name }))}">=</button></td>`;
     }).join('') + `</tr>`).join('') + `</tbody></table>`;
   if (gmSel && (gmSel.r1 >= syms.length || gmSel.c1 > secs.length)) gmSel = null;
   gmPaint();
@@ -2997,13 +2997,13 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
   const draw = () => {
     const r = resolve(sym, scope, sheet.chords, song);
     const picked = r.source === 'song' || r.source === 'section';
-    const scopeLabel = multi ? `${multi.length} kolommen` : scope ? `${uiText('uiLiedjes.alleen')} ${scope}` : uiText('uiLiedjes.ditLiedje');
+    const scopeLabel = multi ? tn('uiLiedjes.kolommenAantal', multi.length) : scope ? `${uiText('uiLiedjes.alleen')} ${scope}` : uiText('uiLiedjes.ditLiedje');
     const srcTxt = r.source === 'section' ? `${uiText('uiLiedjes.gekozenVoor')} ${esc(scope)}.` : r.source === 'song' ? uiText('uiLiedjes.gekozenVoorDitLiedje2')
       : r.source === 'text' ? uiText('uiLiedjes.uitDeGreeptabelInDe3') : r.source === 'library' ? uiText('uiLiedjes.voorstelNogNietGekozenTik')
       : fc ? uiText('uiLiedjes.geenGreepGevondenMaakHem') : uiText('uiLiedjes.ditAkkoordKenIkNiet');
-    const simple = (r.grip?.dropped?.length ? ` ${uiText('uiLiedjes.vereenvoudigdZonder2')} ${r.grip.dropped.map(esc).join(' en ')}.` : '') +
+    const simple = (r.grip?.dropped?.length ? ` ${uiText('uiLiedjes.vereenvoudigdZonder2')} ${esc(new Intl.ListFormat(locale(), { type: 'conjunction' }).format(r.grip.dropped))}.` : '') +
       (r.grip?.nobass ? ` ${uiText('uiLiedjes.zonderBasnoot2')} ${esc(r.grip.nobass)}${uiText('uiLiedjes.geenSpeelbareGreepMetDie')}` : '');
-    inspTitle(showChord(sym, notation()) + (multi ? ` · ${multi.length} kolommen` : scope ? ` · ${scope}` : ''));
+    inspTitle(showChord(sym, notation()) + (multi ? ` · ${tn('uiLiedjes.kolommenAantal', multi.length)}` : scope ? ` · ${scope}` : ''));
     body.innerHTML = (multi ? `<p class="small">${uiText('uiLiedjes.geldtVoor2')} ${multi.map(t => esc(t ?? uiText('uiLiedjes.heleLiedje2'))).join(', ')}.</p>` : section ? `<div class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.geldtVoor')}"><button class="${!scope ? 'on' : ''}" data-scope="">${uiText('uiLiedjes.heleLiedje')}</button><button class="${scope ? 'on' : ''}" data-scope="1">${uiText('uiOpnames.alleen')} ${esc(section)}</button></div>` : '') +
       `<p class="small">${srcTxt}${simple}</p><div class="detail"></div>` +
       `<div class="row acts">${editing ? `<button class="pri" data-a="savedraft">${uiText('uiLiedjes.gebruikVoor')} ${esc(scopeLabel)}</button><button data-a="canceledit">${uiText('firstsub.cancel')}</button>`
@@ -3027,7 +3027,7 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
             if (after === before) return;
             const on = after.length > before.length;
             textEdit(after); draw();
-            undoToast(on ? `${uiText('uiLiedjes.versieringBij')} ${sym} ${uiText('uiLiedjes.staatAanVoorDeBand')}` : `${uiText('uiLiedjes.versieringBij')} ${sym} weggehaald`, () => {
+            undoToast(on ? `${uiText('uiLiedjes.versieringBij')} ${sym} ${uiText('uiLiedjes.staatAanVoorDeBand')}` : uiText('uiLiedjes.versieringWeggehaald', { chord: sym }), () => {
               if (cur !== cur0 || src().value !== after) { toast(uiText('uiLiedjes.kanNietMeerDeTekst')); return }
               textEdit(before); chordRedraw?.();
             }, 6000);
@@ -3038,7 +3038,7 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
     else det.innerHTML = '';
   };
   const use = (g: Grip, label?: string) => {
-    saveSheet(chords => (multi ?? [scope]).reduce((c, t) => pick(c, sym, g, t), chords), `${label ?? `${sym}${uiText('uiLiedjes.greepGekozen')}`} in ${multi ? multi.length + ' kolommen' : scope ? scope : uiText('uiLiedjes.ditLiedje')}.`);
+    saveSheet(chords => (multi ?? [scope]).reduce((c, t) => pick(c, sym, g, t), chords), uiText('uiLiedjes.wijzigingIn', { what: label ?? `${sym}${uiText('uiLiedjes.greepGekozen')}`, where: multi ? tn('uiLiedjes.kolommenAantal', multi.length) : scope ? scope : uiText('uiLiedjes.ditLiedje') }));
     if (multi) { gmSel = null; gmPaint() }
     editing = null; draft = null; draw();
   };
@@ -3660,13 +3660,13 @@ async function historyPanel() {
   const b = inspector(uiText('uiLiedjes.geschiedenis'), () => { if (!viewing?.trying) leaveViewing() });
   const merges = (versionList()?.merges ?? []).filter(m => m.undoable);
   const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (' + uiText('copy.currentRev') + ')' : ''} · ${esc(revWhat(v))}</option>`;
-  b.innerHTML = (sv ? `<p class="small">${uiText('uiLiedjes.deGeschiedenisVanDeVersie')} ${esc(sv.name)}${sv.band ? ' (de bandversie)' : ''}${uiText('uiLiedjes.elkeVersieHeeftZijnEigen')}</p>` : '') +
+  b.innerHTML = (sv ? `<p class="small">${uiText('uiLiedjes.deGeschiedenisVanDeVersie')} ${esc(sv.name)}${sv.band ? ` (${uiText('uiLiedjes.deBandversie')})` : ''}${uiText('uiLiedjes.elkeVersieHeeftZijnEigen')}</p>` : '') +
     inkGoneHtml(gone) +
     (merges.length ? `<ul class="verlist">${merges.map(m => `<li><span class="vn">${icon('merge')}<span>${esc(m.name)} samengevoegd</span></span><span class="small">${esc(m.by || '?')} · ${esc(revWhen(m.at))}</span><span class="vm"><button class="sm" data-unmerge="${m.id}">${icon('undo')} ${uiText('uiLiedjes.weerApartZetten')}</button></span></li>`).join('')}</ul>` : '') +
     `<ul class="hist">${revs.map((v, i) => `<li><button data-r="${v.id}" data-l="${esc(revWhen(v.created_at) + ' · ' + (v.author || '?'))}" data-kind="${esc(v.kind)}">` +
     `<span>${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (' + uiText('copy.currentRev') + ')' : ''}</span><span class="small">${esc(v.author || '?')} · <span class="hk k-${esc(v.kind)}">${esc(revWhat(v))}</span></span></button></li>`).join('')}</ul>
     <div id="histCmp" hidden><h3>${uiText('uiLiedjes.vergelijken')}</h3>
-      <div class="row small"><span id="histFrom"></span> <label>met <select id="histTo">${revs.map(opt).join('')}</select></label></div>
+      <div class="row small"><span id="histFrom"></span> <label>${uiText('uiLiedjes.vergelijkMet')} <select id="histTo">${revs.map(opt).join('')}</select></label></div>
       <div id="histDiff"></div><div id="histGrips"></div></div>`;
   versionTabs(b, 'history');
   const historyList = b.querySelector('ul.hist')!;
@@ -3751,7 +3751,7 @@ async function applyRestore() {
   if (cur !== c) return;
   if (r.status === 409) {
     leaveViewing();
-    toast(`${uiText('uiLiedjes.nietTeruggezet')} ${r.j.current?.updated_by || 'iemand'} ${uiText('uiLiedjes.heeftHetLiedjeIntussenGewijzigd')}`, 7000, 'shake');
+    toast(`${uiText('uiLiedjes.nietTeruggezet')} ${r.j.current?.updated_by || uiText('uiLiedjes.iemand')} ${uiText('uiLiedjes.heeftHetLiedjeIntussenGewijzigd')}`, 7000, 'shake');
     void openBand(c.id, false, c.v);
     return;
   }
@@ -3776,7 +3776,7 @@ async function applyRestore() {
     const u = await commitBand({ body: prev.body, chords: prev.chords, kind: 'restore', label: uiText('copy.undoRestore'), base: restored });
     if (!u.ok && cur === c) { src().value = saved; rerender() }
     if (u.ok) { if (cur === c) setText(u.doc.body); toast(uiText('uiLiedjes.ongedaanGemaaktAlsNieuweVersie'), 5000, 'nod') }
-    else if (u.status === 409) toast(`${uiText('uiLiedjes.kanNietMeer')} ${u.current?.updated_by || 'iemand'} ${uiText('uiLiedjes.heeftIntussenGewijzigdBekijkDe')}`, 7000, 'shake');
+    else if (u.status === 409) toast(`${uiText('uiLiedjes.kanNietMeer')} ${u.current?.updated_by || uiText('uiLiedjes.iemand')} ${uiText('uiLiedjes.heeftIntussenGewijzigdBekijkDe')}`, 7000, 'shake');
     else toast(uiText('uiLiedjes.ongedaanMakenLukteNietOffline'), 5000, 'shake');
   });
 }
@@ -5765,7 +5765,7 @@ function bind() {
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
       const orn = songOrn(song, sym, r.grip).fit;
-      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look(), ghost: orn }), label: (r.source === 'section' ? `${uiText('uiLiedjes.gekozenVoor2')} ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) + (orn.length ? ` · blauw = versiering (h hammer-on, p pull-off)` : '') } : null;
+      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look(), ghost: orn }), label: (r.source === 'section' ? `${uiText('uiLiedjes.gekozenVoor2')} ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) + (orn.length ? ` · ${uiText('uiLiedjes.blauwIsVersiering')}` : '') } : null;
     },
     pick: (sym, sec, force) => chordPanel(sym, sec, force),
     chords: () => song.chords,
@@ -6549,7 +6549,7 @@ function drawCoEdit() {
   if (!$('stage').hidden) return;
   const el = $('coEdit');
   const names = cur?.kind === 'band' && $('vSongs').classList.contains('active') ? editingHere(`/liedjes/${cur.id}`) : [];
-  const html = names.length ? `${icon('pencil')}<span><b>${esc(names.join(', ').replace(/, ([^,]*)$/, ' en $1'))}</b> ${names.length > 1 ? 'bewerken' : 'bewerkt'} ${uiText('uiLiedjes.ditLiedjeOokWieAls')}</span>` : '';
+  const html = names.length ? `${icon('pencil')}<span>${tn('uiLiedjes.bewerkenDitLiedjeOok', names.length, { names: `<b>${esc(new Intl.ListFormat(locale(), { type: 'conjunction' }).format(names))}</b>` })}</span>` : '';
   if (el.dataset.html === html) return;
   el.dataset.html = html; el.innerHTML = html; el.hidden = !html;
 }

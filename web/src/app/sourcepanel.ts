@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { t as uiText, tn } from './i18n.ts';
 import { closeInspector, esc, full, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { embedsAllowed, openSource, playLink } from './follow.ts';
@@ -71,6 +71,6 @@ export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: Return
       return sources.tracks.filter(t => t.tracks[0].id === id)
         .map(t => controls(t.id, t.clock, t.kind, t.kind === 'parts' || t.kind === 'no-vocals' || t.kind === 'stems' ? t.label : uiText('uiOpnames.meespelen'))).join('');
     },
-    summary: takes.size ? `<p class="small">${uiText('uiLiedjes.meespelen')} ${takes.size} speelbare ${takes.size === 1 ? 'take' : 'takes'} inclusief losse hoofdstukken</p>` : '',
+    summary: takes.size ? `<p class="small">${tn('uiLiedjes.meespelenSpeelbareTakes', takes.size)}</p>` : '',
   };
 }

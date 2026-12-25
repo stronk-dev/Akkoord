@@ -948,7 +948,7 @@ const briefAnswer = (n: { what?: string; subject?: string; day?: string; event_k
 const setChanged = (n: { day?: string; by?: string }) => `<b>${esc(uiText('pbrief.noticeSet', {
   day: n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '' }))}</b>${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`;
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
-  reminder: n => n.conv ? uiText('uiOverleg.wilJeNogStemmenOp') : `${uiText('uiOverleg.wilJeJeBeschikbaarheidVoor')} ${esc(n.day)} (${esc(n.what)}) invullen?`,
+  reminder: n => n.conv ? uiText('uiOverleg.wilJeNogStemmenOp') : esc(uiText('uiOverleg.beschikbaarheidInvullenVraag', { day: n.day ?? '', what: n.what ?? '' })),
   crew: n => n.what?.startsWith('moved:') ? esc(n.crew_start
     ? tr('crew.moved', {day: n.day ?? '', time: n.crew_start})
     : tr('crew.movedPart', {day: n.day ?? '', part: partName(n.crew_part ?? '')})) : ({
@@ -960,12 +960,12 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     ended: uiText('uiOverleg.jeTaakBijEenOptreden'),
   } as Record<string, string>)[(n.what || '').split(':')[0]] || uiText('uiOverleg.jeTaakIsGewijzigd'),
   mention: n => `<b>${esc(n.by)}</b> ${uiText('uiOverleg.noemdeJeIn')} ${esc(n.conv_title || uiText('uiOverleg.eenGesprek'))}`,
-  mededeling: n => `<b>${uiText('uiOverleg.mededeling')}</b> ${uiText('uiBand.van')} ${esc(n.by || uiText('uiOverleg.eenBandlid'))} in ${esc(n.conv_title || uiText('uiOverleg.eenKanaal'))}`,
+  mededeling: n => `<b>${uiText('uiOverleg.mededeling')}</b> ${uiText('uiOverleg.vanAfzender')} ${esc(n.by || uiText('uiOverleg.eenBandlid'))} in ${esc(n.conv_title || uiText('uiOverleg.eenKanaal'))}`,
   reply: n => n.what === 'first-post' ? `<b>${esc(n.by || uiText('uiScene.eenMuzikant'))}</b> ${uiText('uiOverleg.plaatsteEenEersteBerichtIn')} ${esc(n.plein_title || uiText('uiOverleg.eenPlein'))}.`
     : n.what === 'unanswered' ? `${uiText('uiOverleg.hetEersteOnderwerpVan')} <b>${esc(n.by || uiText('uiOverleg.eenMuzikant'))}</b> ${uiText('uiOverleg.heeftNogGeenAntwoord')}`
     : `<b>${esc(n.by)}</b> ${uiText('uiOverleg.antwoorddeJeIn')} ${esc(n.conv_title || uiText('uiOverleg.eenGesprek'))}`,
   dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || uiText('socialMsg.someone'))}</b>${band ? ` · ${esc(band)}` : ''} ${uiText('uiOverleg.stuurdeJe')} ${(n.count ?? 1) > 1 ? uiText('socialMsg.messages', {n:n.count ?? 0}) : uiText('uiOverleg.eenBericht')}` },
-  event: n => n.what === 'playing' || n.what === 'notplaying' ? briefAnswer(n) : n.what === 'set' ? setChanged(n) : `<b>${n.event_kind === 'optreden' ? uiText('uiOverleg.hetOptreden') : n.event_kind === 'repetitie' ? uiText('uiOverleg.deRepetitie') : n.event_kind === 'studio' ? uiText('uiOverleg.deStudiodag') : uiText('uiOverleg.deAfspraak')} ${uiText('uiBand.van')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? uiText('uiOverleg.heeftEenOptredenAangekondigd') : n.what === 'cancelled' ? uiText('socialMsg.cancelled') : n.what === 'changed' ? uiText('uiOverleg.isGewijzigd') : BILL_NOTICE[n.what ?? ''] ? uiText(BILL_NOTICE[n.what ?? '']) : n.new_day ? esc(uiText('socialMsg.movedTo', { day: new Date(n.new_day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) })) : uiText('socialMsg.moved')}${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`,
+  event: n => n.what === 'playing' || n.what === 'notplaying' ? briefAnswer(n) : n.what === 'set' ? setChanged(n) : `<b>${n.event_kind === 'optreden' ? uiText('uiOverleg.hetOptreden') : n.event_kind === 'repetitie' ? uiText('uiOverleg.deRepetitie') : n.event_kind === 'studio' ? uiText('uiOverleg.deStudiodag') : uiText('uiOverleg.deAfspraak')} ${uiText('uiOverleg.vanDatum')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? uiText('uiOverleg.heeftEenOptredenAangekondigd') : n.what === 'cancelled' ? uiText('socialMsg.cancelled') : n.what === 'changed' ? uiText('uiOverleg.isGewijzigd') : BILL_NOTICE[n.what ?? ''] ? uiText(BILL_NOTICE[n.what ?? '']) : n.new_day ? esc(uiText('socialMsg.movedTo', { day: new Date(n.new_day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) })) : uiText('socialMsg.moved')}${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} ${uiText('uiOverleg.deeldeIetsIn')} ${esc(n.space_name || n.conv_title || uiText('uiOverleg.eenRuimte'))}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? uiText('uiOverleg.isNuMetJullieVerbonden') : n.state === 'declined' ? uiText('uiOverleg.wilNuGeenContact') : uiText('uiOverleg.wilContactMetJullieBand')}`,
   space: n => `<b>${esc(n.band)}</b> ${uiText('socialMsg.takesPart')} ${esc(n.space_name || uiText('uiOverleg.eenRuimte'))}`,
@@ -1051,7 +1051,7 @@ NOTICE_TEXT['scene-prikbord'] = n => ({
   interest: `<b>${uiText('uiScene.eenBand')}</b> ${uiText('uiOverleg.heeftInteresseInJeBericht')} ${esc(n.day)}`,
   mutual: `<b>${esc(n.band)}</b> ${uiText('uiOverleg.enJijHebbenAllebeiInteresse')}${esc(n.day)}${uiText('uiOverleg.erIsEenRuimteGeopend')}`,
   accepted: `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilKennismakenNaJeReactie')} ${esc(n.day)}`,
-  match: `${uiText('uiOverleg.nieuwOpHetPrikbord')} <b>${esc(n.day)}</b>${n.band ? ` ${uiText('uiBand.van')} ${esc(n.band)}` : ''}`,
+  match: `${uiText('uiOverleg.nieuwOpHetPrikbord')} <b>${esc(n.day)}</b>${n.band ? ` ${uiText('uiOverleg.vanAfzender')} ${esc(n.band)}` : ''}`,
 } as Record<string, string>)[n.what ?? ''] ?? uiText('socialMsg.board', {title:esc(n.day)});
 // Invaller zoeken (invaller.ts): n.band is the band (or, for kan, the person), n.instrument what, n.day when.
 const ivDay = (n: Notice) => n.day ? esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' })) : '';

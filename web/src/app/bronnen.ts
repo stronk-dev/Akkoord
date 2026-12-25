@@ -1,5 +1,5 @@
 import { MISMATCH, UNCHECKABLE } from '../song/plausible.ts';
-import { locale, t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute } from './i18n.ts';
 // The Bronnen card (docs/UX.md): one slot per music service for a song.
 // Each slot is Gekoppeld, Voorstel or Niet gekoppeld. A slot searches only
 // its own service, once, on a member's tap; YouTube only on an explicit tap
@@ -130,7 +130,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
     o.slot === 'spotify' && !st?.spotify ? uiText('uiLiedjes.zoekenViaSpotifyStaatNiet') :
     o.slot === 'deezer' && !st?.deezer ? uiText('uiLiedjes.zoekenViaDeezerStaatUit') : '';
   const searchable = (!!slot.service || o.slot === 'chords') && !o.off;
-  const go = o.slot === 'youtube' ? `${uiText('uiLiedjes.zoekenOpYouTubeNog')} ${left} vandaag` : o.slot === 'chords' ? uiText('uiLiedjes.zoekenInDeAkkoordencatalogus2') : `${uiText('uiLiedjes.zoekenOp')} ` + name;
+  const go = o.slot === 'youtube' ? uiText('uiLiedjes.zoekenOpYouTubeNogVandaag', {n: left}) : o.slot === 'chords' ? uiText('uiLiedjes.zoekenInDeAkkoordencatalogus2') : `${uiText('uiLiedjes.zoekenOp')} ` + name;
   const canPaste = o.slot !== 'chords';
   el.innerHTML = `<div class="bron-sheet" data-sheet="${o.slot}">
     <div class="row"><button type="button" class="sm" data-back>${uiText('uiLiedjes.bronnen')}</button><b>${esc(name)} ${o.replacing ? 'wijzigen' : 'koppelen'}</b></div>
@@ -144,7 +144,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
     ${o.slot === 'spotify' ? `<p class="bron-spattr" data-sp-attr hidden>${spotifyLogo()}</p>` : ''}
     <ul class="bron-hits" data-hits></ul>
     <div class="bron-none" data-none hidden></div>
-    ${canPaste ? `<form data-paste class="row"><label>${uiText('uiLiedjes.plakEen')} ${o.slot === 'musicbrainz' ? 'MusicBrainz-opname' : o.slot === 'cover' ? 'hoeslink' : name + '-link'}<input name="url" type="url" maxlength="2048" autocomplete="off"></label><button class="sm">${uiText('invite.link')}</button></form>` : ''}
+    ${canPaste ? `<form data-paste class="row"><label>${o.slot === 'musicbrainz' ? uiText('uiLiedjes.plakMusicbrainzOpname') : o.slot === 'cover' ? uiText('uiLiedjes.plakHoeslink') : uiText('uiLiedjes.plakLink', {name})}<input name="url" type="url" maxlength="2048" autocomplete="off"></label><button class="sm">${uiText('invite.link')}</button></form>` : ''}
     ${SEARCH_TAB[o.slot] ? `<div class="row"><a target="_blank" rel="noopener noreferrer" href="${esc(SEARCH_TAB[o.slot](q))}">${uiText('uiLiedjes.zelfZoekenOp')} ${esc(name)} ${uiText('uiLiedjes.inEenNieuwTabblad')}</a>${o.extra || ''}</div>` : ''}
     <p class="small" role="status" data-msg></p></div>`;
   const msg = el.querySelector<HTMLElement>('[data-msg]')!, list = el.querySelector<HTMLElement>('[data-hits]')!, noneBox = el.querySelector<HTMLElement>('[data-none]')!;
@@ -196,7 +196,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
         const results = r.ok && r.j ? r.j.results || [] : [];
         if (r.j?.youtube_remaining !== undefined) {
           o.budget?.(r.j.youtube_remaining);
-          go.textContent = `${uiText('uiLiedjes.zoekenOpYouTubeNog')} ${r.j.youtube_remaining} vandaag`;
+          go.textContent = uiText('uiLiedjes.zoekenOpYouTubeNogVandaag', {n: r.j.youtube_remaining});
           if (r.j.youtube_remaining <= 0) { go.dataset.out = '1' }
         }
         hits = results.map(h => ({ value: hitValue(o.slot, h), hit: h })).filter(h => h.value);
@@ -339,7 +339,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
         body += who(v);
       } else if (v.state === 'removed') {
         const { source } = creditParts(v.value);
-        body = `<div class="small" data-removed><b>${uiText('uiLiedjes.akkoordenVan')} ${esc(source || uiText('journeyAdmin.workerCatalogue'))} weggehaald.</b> ${uiText('uiLiedjes.deTekstHeeftGeenAkkoorden')}${esc(v.value)}).</div>
+        body = `<div class="small" data-removed><b>${uiText('uiLiedjes.akkoordenVanWeggehaald', {source: esc(source || uiText('journeyAdmin.workerCatalogue'))})}</b> ${uiText('uiLiedjes.deTekstHeeftGeenAkkoorden')}${esc(v.value)}).</div>
           <div class="row"><button class="sm pri" data-act="chart-again"${dis}>${uiText('uiLiedjes.opnieuwVoorstellen')}</button><button class="sm" data-act="chart-other"${dis}>${uiText('uiLiedjes.anderResultaatZoeken')}</button><button class="sm" data-act="chart-wrong"${dis}>${uiText('uiLiedjes.kloptNiet')}</button><button class="sm" data-act="chart-unlink"${dis}>${uiText('uiLiedjes.ontkoppelen')}</button></div>`;
       } else if (v.state === 'suggested' && v.suggestion!.chart && (fit = plausibility(v.suggestion!.chart, host.body())).verdict === MISMATCH) {
         // Found by the song's own track, but it fits under no shift: never a plain Voorstel.
@@ -424,7 +424,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
         <label>${uiText('uiLiedjes.refreinLeegDezelfde')}<input name="chorus" value="${esc(l.chorus)}" maxlength="160" autocomplete="off" placeholder="${uiAttribute('uiLiedjes.fGC')}"></label>
         <button class="sm">${uiText('uiLiedjes.voorbeeldBekijken')}</button></form>
       ${err ? `<p class="small bron-warn" data-loop-err>${esc(err)}</p>` : ''}
-      ${placed ? `<ul class="bron-plan">${placed.plan.map(r => `<li data-row="${esc(r.section)}"><b>${esc(r.section)}</b><span>${r.part ? `← <span class="bron-ch">${r.part.chords.map(esc).join(' ')}</span> · ` : ''}${r.action === 'over' ? `${uiText('uiLiedjes.over')} ${r.lines} ${r.lines === 1 ? 'regel' : 'regels'}` : r.action === 'inserted' ? uiText('uiLiedjes.alsAkkoordregels') : r.action === 'kept' ? uiText('uiLiedjes.heeftAlAkkoordenBlijftStaan') : uiText('uiLiedjes.blijftLeeg')}</span></li>`).join('')}</ul>
+      ${placed ? `<ul class="bron-plan">${placed.plan.map(r => `<li data-row="${esc(r.section)}"><b>${esc(r.section)}</b><span>${r.part ? `← <span class="bron-ch">${r.part.chords.map(esc).join(' ')}</span> · ` : ''}${r.action === 'over' ? tn('uiLiedjes.overRegels', r.lines) : r.action === 'inserted' ? uiText('uiLiedjes.alsAkkoordregels') : r.action === 'kept' ? uiText('uiLiedjes.heeftAlAkkoordenBlijftStaan') : uiText('uiLiedjes.blijftLeeg')}</span></li>`).join('')}</ul>
       <details><summary>${uiText('uiLiedjes.tekstNaToevoegen')}</summary><pre class="bron-text">${esc(placed.body)}</pre></details>` : ''}
       ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
       <div class="row"><button type="button" class="pri" data-lp="apply"${!placed || ro || working ? ' disabled' : ''}>${uiText('copy.toText')}</button></div>
@@ -472,7 +472,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       `<p class="small${pl.verdict === 'past' ? '' : ' bron-warn'}" data-fit>${verdictHtml(pl, pl.verdict === MISMATCH ? misfitText(found, pl) + '.' : pl.text)}</p>`;
     const toggles = [canMove ? `<button type="button" class="sm" data-pv="move" aria-pressed="${pv.moved ? 'true' : 'false'}">${pv.moved ? `${uiText('uiLiedjes.zoalsInHetSchema')}${esc(pl.chartKey)})` : `${uiText('uiLiedjes.omzettenNaar')} ${esc(pl.own)} (${pl.shift > 0 ? '+' : '−'}${Math.abs(pl.shift)})`}</button>` : '',
       pl.power ? `<button type="button" class="sm" data-pv="power" aria-pressed="${pv.power ? 'true' : 'false'}">${pv.power ? uiText('uiLiedjes.toonAlsGewoneAkkoorden') : uiText('uiLiedjes.toonAlsPowerchords')}</button>` : ''].filter(Boolean).join('');
-    const what = (r: (typeof placed.plan)[number]) => r.action === 'over' ? `${uiText('uiLiedjes.over')} ${r.lines} ${r.lines === 1 ? 'regel' : 'regels'}` :
+    const what = (r: (typeof placed.plan)[number]) => r.action === 'over' ? tn('uiLiedjes.overRegels', r.lines) :
       r.action === 'inserted' ? uiText('uiLiedjes.alsAkkoordregels') : r.action === 'kept' ? uiText('uiLiedjes.heeftAlAkkoordenBlijftStaan') : uiText('uiLiedjes.geenDeelInDitSchema');
     b.innerHTML = `<div class="bron-sheet" data-preview="${esc(chart.id)}">
       <div class="row"><button type="button" class="sm" data-pv="back">${uiText('uiLiedjes.bronnen')}</button><b>${uiText('uiLiedjes.akkoordenVoorbeeld')}</b></div>

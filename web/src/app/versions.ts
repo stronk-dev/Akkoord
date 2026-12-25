@@ -1,4 +1,4 @@
-import { locale, t as uiText } from './i18n.ts';
+import { locale, t as uiText, tn } from './i18n.ts';
 // Song versions (DESIGN §4b): one song, several named versions, each with
 // its own text, grips and history. One is the Bandversie: what the song's
 // id reads (setlists, Podium and Meespelen from a setlist, share links). The
@@ -345,13 +345,13 @@ function countLines(c: Counts): [string, string][] {
   const n = (ic: string, k: number, one: string, many: string): [string, string][] => (k ? [[ic, `${k} ${k === 1 ? one : many}`]] : []);
   return [
     ...n('listen', c.chapters + c.takes, uiText('uiLiedjes.opnameOfTake'), uiText('uiLiedjes.opnamesEnTakes')),
-    ...n('layers', c.tracks, 'spoor', 'sporen'),
+    ...(c.tracks ? [['layers', tn('uiLiedjes.partijenAantal', c.tracks)] as [string, string]] : []),
     ...n('chat', c.threads, uiText('uiLiedjes.gesprekInOverleg'), uiText('uiLiedjes.gesprekkenInOverleg')),
     ...n('list', c.setlist_items, uiText('uiLiedjes.plekOpEenSetlijst'), uiText('musicMsg.slots')),
     ...n('check', c.played, uiText('musicMsg.logged'), uiText('musicMsg.logged')),
-    ...n('star', c.favourites, 'favoriete take', 'favoriete takes'),
+    ...(c.favourites ? [['star', tn('uiLiedjes.favorieteTakesAantal', c.favourites)] as [string, string]] : []),
     ...(c.refs ? [['flag', uiText('uiLiedjes.deReferentieOpname')] as [string, string]] : []),
-    ...n('link', c.share_links, 'deellink', 'deellinks'),
+    ...(c.share_links ? [['link', tn('uiLiedjes.deellinksAantal', c.share_links)] as [string, string]] : []),
   ];
 }
 

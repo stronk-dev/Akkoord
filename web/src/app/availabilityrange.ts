@@ -1,4 +1,4 @@
-import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Finite answers for the planner, independent of the standing rehearsal rule.
 import { t as labelText } from './i18n.ts';
 import { formDialog, api, esc, owner, toast } from './core.ts';
@@ -175,7 +175,7 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
     void refresh();
     if (!count) { d.close(); toast(uiText('uiAgenda.wijzigingenOngedaan')); return }
     step(`<h2 id="rangeTitle">${icon('check')} ${uiText('uiAgenda.beschikbaarheidOpgeslagen')}</h2>
-      <p>${count} ${count === 1 ? 'dagdeel' : 'dagdelen'} ${uiText('uiAgenda.ingevuldJeKuntDitHier')}</p>
+      <p>${tn('uiAgenda.dagdelenIngevuld', count)}</p>
       <p role="alert"></p><div class="dlga"><button type="button" data-undo>${uiText('uiAgenda.ongedaanMaken')}</button><button type="button" class="pri" data-close>${labelText('runband.finish')}</button></div>`);
     d.querySelector<HTMLButtonElement>('[data-undo]')!.onclick = () => void submit({ undo: res.j.undo }, 0);
   }

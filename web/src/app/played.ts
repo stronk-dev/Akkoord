@@ -168,7 +168,7 @@ function drawForm() {
     ${d.setName ? `<p class="small">${uiText('firstday.setlist')} <b>${esc(d.setName)}</b></p>` : ''}`;
   const src = !d.event ? ''
     : d.id && d.auto ? `<p class="pfsrc" data-src="auto">${icon('rec')} <span><b>${uiText('uiLiedjes.uitDeOpname')}</b> <span class="small">${uiText('uiAgenda.volgtDeGetagdeLiedjesVan')}</span></span></p>`
-    : d.id && d.recorded ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>${uiText('uiAgenda.aangepast')}</b> <span class="small">${uiText('uiAgenda.deOpnameHeeft')} ${d.recorded} ${uiText('setlist.song')}${d.recorded === 1 ? '' : 's'}${uiText('uiAgenda.dezeLijstVolgtHemNiet')}</span></span><button type="button" class="sm" data-a="reset">${icon('undo')} ${uiText('uiAgenda.terugNaarOpname')}</button></p>`
+    : d.id && d.recorded ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>${uiText('uiAgenda.aangepast')}</b> <span class="small">${tn('uiAgenda.deOpnameHeeftLiedjes', d.recorded)}</span></span><button type="button" class="sm" data-a="reset">${icon('undo')} ${uiText('uiAgenda.terugNaarOpname')}</button></p>`
     : d.id ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>${uiText('uiAgenda.handmatig')}</b><span class="small">${uiText('uiAgenda.dezeLijstBlijftStaanAls')}</span></span></p>`
     : `<p class="pfsrc" data-src="none">${icon('mic')} <span class="small">${uiText('uiAgenda.nogGeenGedeeldeOpnameMet')} <a href="/opnames?dag=${esc(d.day)}">${uiText('uiAgenda.opnameToevoegen')}</a>${uiText('uiAgenda.ofZetHieronderZelfWat')}</span></p>`;
   b.innerHTML = `<form class="pform" id="pfForm">
@@ -219,7 +219,7 @@ function suggest() {
   sugs = hits.map(s => ({ song: s.id, title: s.title }));
   if (!hits.some(s => s.title.trim().toLowerCase() === ql)) sugs.push({ song: 0, title: q });
   sugAt = Math.min(sugAt, sugs.length - 1);
-  box.innerHTML = sugs.map((s, k) => `<button type="button" role="option" data-sug="${k}" class="${k === sugAt ? 'on' : ''}" aria-selected="${k === sugAt}">${s.song ? esc(s.title) : `${icon('plus')} ‘${esc(s.title)}${uiText('uiAgenda.toevoegen')} <span class="small">los nummer</span>`}</button>`).join('');
+  box.innerHTML = sugs.map((s, k) => `<button type="button" role="option" data-sug="${k}" class="${k === sugAt ? 'on' : ''}" aria-selected="${k === sugAt}">${s.song ? esc(s.title) : `${icon('plus')} ‘${esc(s.title)}${uiText('uiAgenda.toevoegen')} <span class="small">${uiText('uiAgenda.losNummer')}</span>`}</button>`).join('');
   box.hidden = false;
 }
 function addRow(r: Row) {
@@ -508,7 +508,7 @@ export async function playedInto(el: HTMLElement, id: number) {
   const h = songHistory(await playedLog(), id);
   const total = h.gigs + h.rehearsals;
   el.innerHTML = `<h3>${uiText('setlist.played')}</h3>` + (total ? `
-    <p class="pfcount"><b>${total}× gespeeld</b> <span class="small">${[h.gigs ? `${h.gigs}× live` : '', h.rehearsals ? `${h.rehearsals}${uiText('uiAgenda.opRepetitie')}` : ''].filter(Boolean).join(', ')}</span></p>
+    <p class="pfcount"><b>${uiText('uiAgenda.keerGespeeld', { n: total })}</b> <span class="small">${[h.gigs ? uiText('uiAgenda.keerLive', { n: h.gigs }) : '', h.rehearsals ? `${h.rehearsals}${uiText('uiAgenda.opRepetitie')}` : ''].filter(Boolean).join(', ')}</span></p>
     <p class="small">${uiText('uiAgenda.laatst')} ${esc([fmtDay(h.last!.day), h.last!.place].filter(Boolean).join(', '))}${h.lastGig && h.lastGig !== h.last ? ` ${uiText('uiAgenda.laatsteOptreden')} ${esc(fmtDay(h.lastGig.day))}` : ''}</p>
     <details class="pfocc"><summary>${uiText('uiAgenda.alleKeren')}</summary><ul>${h.occurrences.map(o => `<li>${o.event?`<a href="${afspraakPath(o.event, 'erna')}#afronden">${esc(fmtDay(o.day))}</a>`:`<span>${esc(fmtDay(o.day))}</span>`} <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span>${o.details.map(s => `<div class="pfObservation">${esc(s)}</div>`).join('')}</li>`).join('')}</ul></details>`
     : `<p class="small">${uiText('uiAgenda.nogNietGespeeldLegDe')}</p>`) +

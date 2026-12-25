@@ -35,7 +35,7 @@ export const longDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateStri
 /** What the plan means now, in one sentence. */
 export function shutdownState(sd: Shutdown) {
   if (sd.phase === 'closed') return `${uiText('uiBeheer.deServerIsGestoptLaatste')} ${longDay(sd.final)}).`;
-  if (sd.phase === 'readonly') return `${uiText('uiBeheer.alleBandsZijnAlleenLezen')} ${longDay(sd.final)} stopt de server.`;
+  if (sd.phase === 'readonly') return uiText('uiBeheer.alleBandsAlleenLezenStopt',{date:longDay(sd.final)});
   return `Aangekondigd: vanaf ${longDay(sd.readonly)} ${uiText('uiLanding.alleenLezen')} ${longDay(sd.final)} ${uiText('uiLanding.isDeLaatsteDag')}`;
 }
 
