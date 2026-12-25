@@ -74,14 +74,9 @@ type server struct {
 	// has S3 settings (a backup target only once an admin chooses it).
 	backupS3 *recstore.S3
 	vault    *vaultService
-	// s3seal: the codec and storage settings that seal originals placed on
-	// the S3 bucket (objectseal.go); nil without S3.
-	s3seal *s3Seal
-	// sealCount: the last count of sealed and plain objects (objectseal.go).
-	sealCount sealCounter
-	target    string
-	recMax    int64
-	recLocks  recLocks
+	target   string
+	recMax   int64
+	recLocks recLocks
 	// a musician's own recordings on the card (cardrec.go)
 	cardLocks recLocks
 	cardWork  chan int64
@@ -142,8 +137,6 @@ type server struct {
 	opsKickCh   chan struct{}                  // a sweep of the operator's notices is wanted (opsnotices.go)
 	opsMu       sync.Mutex                     // one sweep at a time
 	opsDisks    func(context.Context) []string // tests: the full disks (nil: fullDisks)
-	faultMu     sync.Mutex                     // module faults (opsfaults.go)
-	faultCache  map[string]opsFault            // nil until read from server_settings
 	backups     *backupService
 	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
 	// pushRetry are for tests (which endpoints, how long between tries)
@@ -200,12 +193,6 @@ func (h Handler) Close() {
 }
 
 // New returns the root handler.
-// appPagePatterns: every path the client routes (main.ts route(), talkview.ts,
-// sceneview.ts, prikbord.ts) that is not served by a handler of its own. Routing
-// is client-side; the server only has to answer a reload or a copied link with
-// the app. TestEveryClientRouteReloads keeps this list in step with the client.
-var appPagePatterns = []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/videos", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/uitnodigen", "/ik/wiebetaaldwat", "/ik/geld", "/ik/opnames", "/ik/invalwerk", "/ik/aantekeningen", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/planner/week/{day}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/geld", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/afspraak/{id}", "/afspraak/los/{id}", "/live/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/agenda/geweest", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/spelen/wil-spelen/nieuw", "/scene/spelen/support/nieuw", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/muzikanten/{id}/r/{rid}", "/scene/muzikanten/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/scene/spelen/bericht/{id}", "/scene/spelen/bericht/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}", "/hulp"}
-
 func New(db *sql.DB, opts ...Option) http.Handler {
 	page, err := fs.ReadFile(web.Files, web.App)
 	if err != nil {
@@ -291,7 +278,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range appPagePatterns {
+	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/videos", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/uitnodigen", "/ik/wiebetaaldwat", "/ik/geld", "/ik/opnames", "/ik/invalwerk", "/ik/aantekeningen", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/planner/week/{day}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/geld", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/afspraak/{id}", "/live/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/agenda/geweest", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/spelen/wil-spelen/nieuw", "/scene/spelen/support/nieuw", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/muzikanten/{id}/r/{rid}", "/scene/muzikanten/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
 		mux.HandleFunc("GET "+p, s.appPage)
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -389,7 +376,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))
-	mux.Handle("POST /api/members", s.auth(s.addSeat))                          // Iemand zonder account (A2 M39, seatclaim.go)
 	mux.Handle("POST /api/members/{id}/seat-claim", s.auth(s.createSeatClaim)) // seatclaim.go
 	mux.Handle("GET /api/approvals", s.auth(s.listApprovals))
 	mux.Handle("POST /api/approvals/{id}", s.auth(s.decideApproval))
@@ -828,10 +814,6 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 				return
 			}
 		}
-		// A draft band (draftgate.go, M36) reaches nobody outside until the admin approves.
-		if !home && s.draftRefused(w, r, m.Workspace.ID) {
-			return
-		}
 		// A read-only band (paused by the admin, or its plan expired;
 		// admin.go) refuses every change; reads, playback, export and the
 		// person's own things (sign-in, settings, leaving) still work.
@@ -861,7 +843,7 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			if (t == "recordings" || t == "margin") && !rec.audSet {
 				allow = func(id int64) bool { return id == m.ID } // default deny: a private round, an own note stays private
 			}
-			ev := liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r), Deleted: r.Method == http.MethodDelete, aanhang: rec.aanhang}
+			ev := liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)}
 			if t == "settings" { // the person's own settings: their pages in every band
 				s.hub.publishAccount(m.Account, ev)
 			} else {

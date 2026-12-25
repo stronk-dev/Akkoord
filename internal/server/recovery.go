@@ -99,16 +99,10 @@ func (s *server) adminRecoveryGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.adminViewChanged()
-	out := map[string]any{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"key_id": b.KeyID, "created": b.Created, "files": b.Names(),
 		"code": recovery.Code(k), "check": recovery.Check(k), "armor": b.Armor(),
-	}
-	// The sheet names the server's own address, where /herstel opens on
-	// the new computer (OPR-1); without -public-url the browser's own.
-	if s.rp != nil {
-		out["public_url"] = s.rp.Origin
-	}
-	writeJSON(w, http.StatusOK, out)
+	})
 }
 
 func (s *server) adminRecoveryConfirm(w http.ResponseWriter, r *http.Request) {

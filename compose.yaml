@@ -40,11 +40,6 @@ services:
       - akkoord-data:/data
       - akkoord-recordings:/recordings
       - akkoord-media:/media
-      # The backup folder (SELFHOST.md "Backups"): a second disk, USB disk or
-      # NAS share mounted on this machine, passed in so Beheer can pick /backup
-      # (Bewaken → Back-up → Map gebruiken). The host folder must exist and
-      # belong to uid 65532: sudo chown 65532:65532 /mnt/backup
-      # - /mnt/backup:/backup
     # The image already has a HEALTHCHECK (`akkoord healthcheck` asks /healthz,
     # no curl needed); `docker compose ps` shows it. Override it here to tune it:
     # healthcheck:
@@ -81,10 +76,8 @@ services:
   # Caddy: a reverse proxy that gets and renews a Let's Encrypt certificate by
   # itself. Needs a DNS name pointing at this machine and ports 80 and 443 open.
   # In a .env file next to this one set AKKOORD_DOMAIN=akkoord.example and
-  # AKKOORD_PUBLIC_URL=https://akkoord.example; uncomment AKKOORD_TRUSTED_PROXY,
-  # the networks: lines above and below, and the configs: block at the end
-  # (the Caddyfile is inline, so this file alone is enough; the same site is
-  # deploy/docker/Caddyfile in the repository).
+  # AKKOORD_PUBLIC_URL=https://akkoord.example; uncomment AKKOORD_TRUSTED_PROXY
+  # and the networks: lines above and below. The site is deploy/docker/Caddyfile.
   # caddy:
   #   image: caddy:2
   #   restart: unless-stopped
@@ -94,10 +87,8 @@ services:
   #     - "443:443/udp"     # HTTP/3
   #   environment:
   #     AKKOORD_DOMAIN: ${AKKOORD_DOMAIN}
-  #   configs:
-  #     - source: caddyfile
-  #       target: /etc/caddy/Caddyfile
   #   volumes:
+  #     - ./deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
   #     - caddy-data:/data        # certificates: keep this volume
   #     - caddy-config:/config
   #   depends_on:
@@ -144,27 +135,3 @@ volumes:
 #     ipam:
 #       config:
 #         - subnet: 172.30.80.0/24
-
-# With the Caddy service: its site, inline (Docker Compose 2.23 or newer).
-# AKKOORD_DOMAIN comes from .env. X-Real-IP is the visitor's address, which
-# Akkoord believes only from AKKOORD_TRUSTED_PROXY; behind Cloudflare's proxy
-# Caddy takes it from CF-Connecting-IP, and only from Cloudflare's own ranges
-# (www.cloudflare.com/ips; without Cloudflare these lines change nothing).
-# /api/live is an event stream, so every byte passes at once. No `encode`:
-# recordings use range requests and Akkoord's responses carry their own cache
-# headers. The same site is deploy/docker/Caddyfile.
-# configs:
-#   caddyfile:
-#     content: |
-#       {
-#         servers {
-#           trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
-#           client_ip_headers CF-Connecting-IP
-#         }
-#       }
-#       ${AKKOORD_DOMAIN} {
-#         reverse_proxy akkoord:8080 {
-#           header_up X-Real-IP {client_ip}
-#           flush_interval -1
-#         }
-#       }

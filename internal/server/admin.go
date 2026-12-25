@@ -74,7 +74,6 @@ var adminRoutes = []string{
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
 	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
 	"GET /api/admin/storage", "PUT /api/admin/storage", "PUT /api/admin/storage/remote-only",
-	"PUT /api/admin/storage/encryption", "POST /api/admin/storage/encryption/count", // objectseal.go
 	"GET /api/admin/storage/derived", "POST /api/admin/storage/derived", // recfiles.go
 	"GET /api/admin/parts-policy", "POST /api/admin/parts-policy", "PUT /api/admin/parts-policy",
 	"GET /api/admin/jobs", "GET /api/admin/jobs/counts", "POST /api/admin/jobs/{id}/retry", "POST /api/admin/jobs/{id}/cancel", "GET /api/admin/job-placement", "PUT /api/admin/job-placement/{kind}",
@@ -137,7 +136,6 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal, "POST /api/admin/catalogue/retry": s.adminCatalogueRetry, "POST /api/admin/network-check": s.adminNetworkCheck,
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
 		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "PUT /api/admin/storage/remote-only": s.adminRemoteOnly,
-		"PUT /api/admin/storage/encryption": s.adminSeal, "POST /api/admin/storage/encryption/count": s.adminSealCount,
 		"GET /api/admin/storage/derived": s.adminDerived, "POST /api/admin/storage/derived": s.adminDerived,
 		"GET /api/admin/jobs": s.adminJobs, "GET /api/admin/jobs/counts": s.adminJobCounts, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob, "POST /api/admin/jobs/{id}/cancel": s.adminCancelJob,
 		"GET /api/admin/job-placement": s.adminJobPlacement, "PUT /api/admin/job-placement/{kind}": s.adminJobPlacement,
@@ -395,11 +393,11 @@ func (s *server) adminBadge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := c.Requests + c.Reports + c.Held + c.Problems + c.Failed + s.st.OpenPlanRequests(ctx)
-	bt := s.backupTruth(ctx)
-	if b := bt.need(); b == "stale" || b == "none" {
+	b := s.backupTruth(ctx).need()
+	if b == "stale" || b == "none" {
 		n++
 	}
-	n += len(s.offlineMachines(ctx)) + len(s.fullDisks(ctx)) + len(backupChecks(bt)) + len(s.moduleConditions(ctx))
+	n += len(s.offlineMachines(ctx)) + len(s.fullDisks(ctx))
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 

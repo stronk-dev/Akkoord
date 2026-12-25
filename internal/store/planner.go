@@ -35,9 +35,6 @@ type PlanMember struct {
 	// Tier: lid or invaller (the planner lists only these). An invaller
 	// counts for a date only when asked for it (asked.go).
 	Tier string `json:"tier,omitempty"`
-	// Seat: nobody signs in as this member yet (A2 M39): counted once
-	// someone answers for them, else "nog niet binnen".
-	Seat bool `json:"seat,omitempty"`
 }
 
 type Availability struct {
@@ -239,14 +236,14 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
 	// A coach is never asked and never counts (askedRule, G26 Q4): not a
 	// member of the planner, and their answers are left out below.
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.tier, m.account_id IS NULL FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.tier FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.coach = 0 ORDER BY m.id`, ws)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		m := PlanMember{Roles: []string{}, AllRoles: []string{}}
-		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar, &m.Tier, &m.Seat); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar, &m.Tier); err != nil {
 			rows.Close()
 			return p, err
 		}
@@ -583,12 +580,11 @@ func (s *Store) ConfirmAvailability(ctx context.Context, m Member, today, month 
 // SetAvailability stores a member's answer; answer "" clears it. Giving the
 // same answer again only re-confirms it.
 func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer string) error {
-	return s.tx(ctx, func(tx *sql.Tx) error { return setOwnAnswer(ctx, tx, m, day, part, answer) })
-}
-
-// setOwnAnswer is SetAvailability inside a caller's transaction, so a write
-// that also gives the member's answer (Ik neem over) commits both or neither.
-func setOwnAnswer(ctx context.Context, tx *sql.Tx, m Member, day, part, answer string) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	// Acquire the writer before reading the previous answer. Otherwise a
 	// concurrent job commit invalidates the snapshot before we can save.
 	if _, err := tx.ExecContext(ctx, `UPDATE availability SET answer=answer WHERE 0`); err != nil {
@@ -596,7 +592,7 @@ func setOwnAnswer(ctx context.Context, tx *sql.Tx, m Member, day, part, answer s
 	}
 	var old string
 	var via int64
-	err := tx.QueryRowContext(ctx, `SELECT answer, coalesce(answered_by, 0) FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part).Scan(&old, &via)
+	err = tx.QueryRowContext(ctx, `SELECT answer, coalesce(answered_by, 0) FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part).Scan(&old, &via)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -606,20 +602,27 @@ func setOwnAnswer(ctx context.Context, tx *sql.Tx, m Member, day, part, answer s
 		// Giving the same answer again is still a hand answer: it overrides
 		// an automatic one that came after it.
 		// It also makes an answer a bandmate gave for them their own (Klopt).
-		if _, err := tx.ExecContext(ctx, `UPDATE availability SET confirmed_at = ?, set_ms = ?, answered_by = NULL WHERE member_id = ? AND day = ? AND part = ?`, t, nowMS(), m.ID, day, part); err != nil {
+		_, err = tx.ExecContext(ctx, `UPDATE availability SET confirmed_at = ?, set_ms = ?, answered_by = NULL WHERE member_id = ? AND day = ? AND part = ?`, t, nowMS(), m.ID, day, part)
+		if err != nil {
 			return err
 		}
 		if via != 0 {
 			// The trail no longer says "via": the member answered themselves.
-			return logChange(ctx, tx, m, day, part, answer, "")
+			if err := logChange(ctx, tx, m, day, part, answer, ""); err != nil {
+				return err
+			}
 		}
-		return nil
+		return tx.Commit()
 	case old == answer:
 		return nil // nothing to clear
 	}
-	return writeAvailability(ctx, tx, m, Availability{Day: day, Part: part, Answer: answer, Updated: t, Confirmed: t, setMS: nowMS()})
+	if err := writeAvailability(ctx, tx, m, Availability{Day: day, Part: part, Answer: answer, Updated: t, Confirmed: t, setMS: nowMS()}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
+// A cleared date falls back to the current rehearsal default.
 func writeAvailability(ctx context.Context, tx *sql.Tx, m Member, a Availability) error {
 	day, part, answer := a.Day, a.Part, a.Answer
 	var err error

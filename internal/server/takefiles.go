@@ -173,7 +173,6 @@ func (s *server) startFileMaintenance() {
 		defer tick.Stop()
 		for {
 			s.purgeAbandoned(ctx, time.Now())
-			s.resumeAccountPurges(ctx) // account deletions cut short (ROB-10, datarights.go)
 			s.sweepLessonInbox(ctx) // pupil takes past their date or their link (lessoninbox.go)
 			s.sweepDeletedRecordings(ctx)
 			s.sweepTakeFiles(ctx)

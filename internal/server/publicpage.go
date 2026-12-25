@@ -38,8 +38,8 @@ import (
 //	GET /p/{slug}/member/{id}/photo the picture of a member who shows their name and photo
 //	GET /p/{slug}/bericht/{pid}   a public post (publicpost.go)
 //
-// Every path is under a rate limiter (publicPerIP requests a minute per
-// client, publicGlobal misses a minute for the server: rateLimit). Images a page pulls
+// Every path is under a rate limiter (publicPerIP a minute per client,
+// publicGlobal for the server), counting every request. Images a page pulls
 // in (logo, photos, covers, night photos and their thumbnails) count against
 // a budget of their own (publicImagesPerIP, publicImagesGlobal), so a
 // photo-rich page never uses up a visitor's page views (W89); so does the
@@ -80,20 +80,14 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	s.pressKitPublicRoutes(mux, lim) // the press kit (presskit.go)
 }
 
-// rateLimit counts every request per client address, per minute, and the
-// misses (an answer of 400 or more) for the server. Once the server's
-// misses reach the ceiling, only the clients that missed this minute wait:
-// guessing slugs stays bounded, and the visitors of a band page that goes
-// round never fill the ceiling for everyone else. The number of clients a
-// minute keeps is bounded by maxClients.
+// rateLimit counts every request per client address and for the server, per minute.
 type rateLimit struct {
 	mu            sync.Mutex
 	proxy         netip.Addr
 	perIP, global int
 	minute        int64
-	total         int                // misses this minute
-	byIP          map[netip.Addr]int // requests this minute
-	missed        map[netip.Addr]bool
+	total         int
+	byIP          map[netip.Addr]int
 	images        *rateLimit // the images' own budget (image), made on first use
 	audio         *rateLimit // the audio's own budget (media), made on first use
 }
@@ -129,13 +123,12 @@ func (l *rateLimit) wrap(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip := a.client(r)
 		l.mu.Lock()
-		m := time.Now().Unix() / 60
-		if m != l.minute || l.byIP == nil {
-			l.minute, l.total, l.byIP, l.missed = m, 0, map[netip.Addr]int{}, map[netip.Addr]bool{}
+		if m := time.Now().Unix() / 60; m != l.minute {
+			l.minute, l.total, l.byIP = m, 0, map[netip.Addr]int{}
 		}
-		_, known := l.byIP[ip]
-		over := l.byIP[ip] >= l.perIP || l.total >= l.global && l.missed[ip] || !known && len(l.byIP) >= maxClients
+		over := l.total >= l.global || l.byIP[ip] >= l.perIP
 		if !over {
+			l.total++
 			l.byIP[ip]++
 		}
 		l.mu.Unlock()
@@ -143,16 +136,7 @@ func (l *rateLimit) wrap(next http.HandlerFunc) http.HandlerFunc {
 			busyPage(w, r, secondsLeft(time.Now()))
 			return
 		}
-		res := &linkResponse{ResponseWriter: w}
-		next(res, r)
-		if res.failed {
-			l.mu.Lock()
-			if l.minute == m {
-				l.total++
-				l.missed[ip] = true
-			}
-			l.mu.Unlock()
-		}
+		next(w, r)
 	}
 }
 

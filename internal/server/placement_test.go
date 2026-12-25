@@ -228,17 +228,7 @@ func TestStoragePlacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	await("done")
-	// The bucket holds it sealed (W90): compare what the codec reads.
-	repaired := func() bool {
-		f, err := s.remote.Get(ctx, old.Key)
-		if err != nil {
-			return false
-		}
-		defer f.Close()
-		b, err := io.ReadAll(f)
-		return err == nil && bytes.Equal(b, data)
-	}
-	if _, ok := objects.Load(old.Key); !ok || !repaired() || !p().Remote || !p().Local {
+	if b, ok := objects.Load(old.Key); !ok || !bytes.Equal(b.([]byte), data) || !p().Remote || !p().Local {
 		t.Fatal("remote copy not repaired and verified on retry")
 	}
 	want(t, a.do("GET", admin, nil, &report), 200)

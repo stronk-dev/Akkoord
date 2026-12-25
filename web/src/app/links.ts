@@ -5,14 +5,10 @@ import { revealRequest, may, actToast, nav } from './core.ts';
 // Band access, pairing and revocable collection links.
 // Band → Leden shows people asking to join and makes invites; Band →
 // Band → Leden lists the active links; Ik → Instellingen → Apparaten pairs your own devices.
-import { $, api, app, arm, copy, esc, formDialog, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, tierLabel, type Tier, type TierLabel } from './core.ts';
+import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, tierLabel, type Tier, type TierLabel } from './core.ts';
 import { pairCode, grouped } from './login.ts';
 import { refusedText } from './badges.ts';
 import { verb } from './touch.ts';
-import { shareButton, shareLink } from './delen.ts';
-import { inviteLine } from './delenpure.ts';
-import { qrSvg } from './qr.ts';
-import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number; asked?: number; tier?: Tier }
@@ -27,7 +23,7 @@ export const setSecondLid = (on: boolean) => { secondLid = on };
 export const openApprovals = () => approvalList;
 interface Link { ref: string; kind: 'device' | 'invite' | 'personal' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
 /** Someone a personal invite let in, while the lids may still refuse them (store/personal.go). */
-interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number; /** took over a seat (V12): refusing gives it back */ seat?: boolean; /** came in through the founding group link (M20) */ group?: boolean }
+interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number; /** took over a seat (V12): refusing gives it back */ seat?: boolean }
 const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), personal: uiText('personal.linkKind'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst') }));
 const time = (sec: number) => new Date(sec * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -136,9 +132,9 @@ function renderJoined(box: HTMLElement | null, qs: Joined[]) {
   if (!box) return;
   const armed = (id: number) => armedJoin.member === id && armedJoin.until > Date.now();
   box.hidden = !qs.length;
-  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText(qs.some(q => q.seat) ? 'seat.joinedHint' : qs.every(q => q.group) ? 'personal.joinedHintGroup' : 'personal.joinedHint')}</p>` + qs.map(q =>
+  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText(qs.some(q => q.seat) ? 'seat.joinedHint' : 'personal.joinedHint')}</p>` + qs.map(q =>
     `<div class="grant" data-joined="${q.member}"${q.seat ? ' data-seat="1"' : ''}><div><b>${esc(uiText(q.seat ? 'seat.joinedAs' : 'personal.joinedAs', { name: q.name, tier: TIER_NAME[q.tier].toLowerCase() }))}</b>
-      <span class="small">${esc(q.seat ? uiText(q.by ? 'seat.linkForBy' : 'seat.linkFor', { by: q.by ?? '' }) : q.group ? uiText('personal.viaGroup') : uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
+      <span class="small">${esc(q.seat ? uiText(q.by ? 'seat.linkForBy' : 'seat.linkFor', { by: q.by ?? '' }) : uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
       <span class="small">${esc(uiText('personal.refuseUntil', { time: time(q.until) }))}</span></div>
       <div class="row"><button data-refuse="${q.member}" data-name="${esc(q.name)}"${armed(q.member) ? ' data-armed="1"' : ''}>${uiText(armed(q.member) ? 'personal.refuseSure' : 'personal.refuse')}</button></div></div>`).join('') : '');
 }
@@ -206,43 +202,17 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
     <span class="small">${uiText('uiShell.typDezeCodeOpJe')} <b>${uiText('invite.signIn')}</b> ${uiText('uiShell.staatOpElkePaginaZolang')}</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
     <span class="small">${r.j.for ? `${esc(uiText('personal.madeFor', { name: r.j.for }))} ` : ''}${uiText('uiShell.uitnodigingAls')} <b>${esc(TIER_NAME[t].toLowerCase())}</b>${r.j.until ? ` tot en met <b>${esc(new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }))}</b>, daarna ${r.j.after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : ''}${r.j.for
       ? esc(uiText(t === 'aanhang' || !secondLid ? 'personal.madeHint' : 'personal.madeHintFourEyes', { name: r.j.for, until: time(r.j.expires) }))
-      : r.j.founding_until ? esc(uiText('founding.madeHint', { date: new Date(r.j.founding_until * 1000).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) }))
       : uiText('uiShell.n14DagenGeldigEenLid') + (t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')) + '.'}</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
-    <div class="row">${device ? '' : `${shareButton('data-share-invite', 'sm pri')}<button type="button" class="sm" data-invite-qr>${icon('camera')} ${esc(uiText('prik.qrShow'))}</button>`}<button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>
+    <div class="row"><button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>
     <span class="small">${uiText('uiShell.kenmerk')} ${esc(r.j.ref.slice(0, 4))}</span></div>`;
-  holder.querySelector<HTMLButtonElement>('[data-copy-link]')!.onclick = async () => {
+  holder.querySelector('button')!.onclick = async () => {
     toast(await copy(url) ? uiText('context.copied') : uiText('copy.linkAbove'));
   };
-  // A2 FT-3: the invite leaves as a date does, by the share sheet with a ready line, or as a QR in the room.
-  if (!device) {
-    const band = me.workspace?.name ?? '', forName = r.j.for ?? '';
-    holder.querySelector<HTMLButtonElement>('[data-share-invite]')!.onclick = () => void shareLink(inviteLine(band, forName), url, uiText('delen.inviteQrTitle', { band }));
-    holder.querySelector<HTMLButtonElement>('[data-invite-qr]')!.onclick = () => inviteQr(band, url);
-  }
   holder.dataset.ref = r.j.ref;
   if (forField && r.j.for) forField.value = ''; // one person per personal link
   holder.scrollIntoView({block:'nearest'});
   refreshAccess();
-}
-
-/** The invite as a QR for the rehearsal room (A2 FT-3), drawn here (qr.ts, rule 5: no service). */
-function inviteQr(band: string, url: string) {
-  let svg = '';
-  try { svg = qrSvg(url, 440) } catch { return }
-  const { dialog: d, show } = formDialog('ask');
-  d.className = 'dlg invqrdlg';
-  d.setAttribute('aria-labelledby', 'invQrTitle');
-  d.innerHTML = `<form method="dialog"><h2 id="invQrTitle">${esc(t('delen.inviteQrTitle', { band }))}</h2>
-    <div class="invqr" role="img" aria-label="${esc(t('delen.inviteQrLabel', { band }))}">${svg}</div><p class="small">${esc(t('delen.inviteQrScan'))}</p>
-    <div class="dlga"><button class="pri" value="ok" data-close>${esc(t('delen.done'))}</button></div></form>`;
-  document.body.append(d);
-  let done = false;
-  const end = () => { if (done) return; done = true; if (d.open) d.close(); d.remove() };
-  d.querySelector('form')!.onsubmit = e => { e.preventDefault(); end() };
-  d.onclose = end;
-  show({ onDismiss: end });
-  d.querySelector<HTMLElement>('[data-close]')?.focus();
 }
 
 function revoke(b: HTMLElement, ref: string) {
