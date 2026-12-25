@@ -52,7 +52,10 @@ async function loadDate(q:URLSearchParams):Promise<PracticeDate|undefined> {
   // A leerlijst link (Leren voor dit optreden, #prLearnG) opens the member's leerlijst when they have one;
   // without one it opens the date's parts like the date page's Oefenen.
   if(location.hash==='#prLearnG' && data.work.some(w=>w.learn))return;
-  const event=Number(q.get('event')), set=Number(/^setlist:(\d+)$/.exec(q.get('voor')!)?.[1]);
+  const event=Number(q.get('event'));
+  // voor=programma: a date without a set, read from its rehearsal programme (M23, "Programma telt mee").
+  if(q.get('voor')==='programma')return loadProgramme(event);
+  const set=Number(/^setlist:(\d+)$/.exec(q.get('voor')!)?.[1]);
   if(!Number.isSafeInteger(event)||event<=0||!Number.isSafeInteger(set)||set<=0||!full())return {error:'missing'};
   const [day,roles]=await Promise.all([
     api<{id:number;kind:string;day:string;state:string;setlist?:number}>('GET','/api/planner/events/'+event,undefined,true),
@@ -70,6 +73,26 @@ async function loadDate(q:URLSearchParams):Promise<PracticeDate|undefined> {
   return {event,set,rev:source.rev,day:day.j.day,kind:day.j.kind,rows,filter:keep?prior:'mine'};
 }
 
+/** The date's songs when it has no set: its rehearsal programme in order, each item with its section. */
+async function loadProgramme(event:number):Promise<PracticeDate> {
+  if(!Number.isSafeInteger(event)||event<=0||!full())return {error:'missing'};
+  const [day,songs,roles]=await Promise.all([
+    api<{id:number;kind:string;day:string;state:string;setlist?:number}>('GET','/api/planner/events/'+event,undefined,true),
+    api<{source:string;songs:{song:number;section?:string}[]}>('GET',`/api/planner/events/${event}/songs`,undefined,true),
+    api<DatedRoles[]>('GET',`/api/songroles?event=${event}`,undefined,true)
+  ]);
+  if(!day.ok || !songs.ok || !roles.ok)return {error:[day,songs,roles].some(r=>[403,404].includes(r.status))?'missing':'retry'};
+  // A set was added meanwhile: the date's songs are its set, so the link opens it.
+  if(day.j.setlist)return loadDate(new URLSearchParams({voor:'setlist:'+day.j.setlist,event:String(event)})) as Promise<PracticeDate>;
+  if(day.j.state==='geschrapt' || songs.j.source!=='programma')return {error:'missing'};
+  const rows=datedRows({id:0,name:'',items:songs.j.songs.map(x=>({song:x.song,section:x.section||undefined}))},event,roles.j,app.me?.id??0);
+  if(!rows)return {error:'retry'};
+  const saved=history.state?.practiceDate;
+  const prior=saved?.owner===owner()&&saved.event===event&&saved.set===0 ? saved.filter : 'mine';
+  const keep=prior===''||rows.some(row=>datedParts(row,prior).length);
+  return {event,set:0,rev:0,day:day.j.day,kind:day.j.kind,rows,filter:keep?prior:'mine'};
+}
+
 function rememberDate(position?:number) {
   if(!dated || 'error' in dated)return;
   const {set,event,rev,filter}=dated;
@@ -85,15 +108,15 @@ function dateHtml(d:PracticeDate) {
     const mine=datedParts(row,d.filter);
     if(d.filter&&!mine.length)return '';
     const target=practicePart(...mine.flatMap(p=>[p.instrument,p.label]));
-    const href=lessonHref(row.song,'',target,row.item)+'&set='+d.set+'&event='+d.event;
+    const href=lessonHref(row.song,row.item.section||'',target,row.item)+(d.set?'&set='+d.set:'')+'&event='+d.event;
     return `<li value="${row.position}"><a data-pr-position="${row.position}" href="${esc(href)}">
       <span class="small">${row.position}</span>
-      <span><b>${esc(row.title||msg('songs.untitled'))}</b>${row.version?` <span class="small">· ${esc(row.version)}</span>`:''}</span>
+      <span><b>${esc(row.title||msg('songs.untitled'))}</b>${row.version?` <span class="small">· ${esc(row.version)}</span>`:''}${row.item.section?` <span class="small">· ${esc(row.item.section)}</span>`:''}</span>
       <span class="prDatePart">${esc(mine.map(p=>p.label.slice(0,1).toLocaleUpperCase(locale())+p.label.slice(1)).join(' · '))}</span></a></li>`;
   }).join('');
   const day=new Date(d.day+'T12:00').toLocaleDateString(locale(),{weekday:'long',day:'numeric',month:'long'});
   return `<section id="prDate" data-event="${d.event}" aria-labelledby="prDateTitle">
-    <div class="jhead"><h3 id="prDateTitle">${esc(eventName(d.kind))} · ${esc(day)}</h3>${trainSet(d.set)}</div>
+    <div class="jhead"><h3 id="prDateTitle">${esc(eventName(d.kind))} · ${esc(day)}</h3>${d.set?trainSet(d.set):`<span class="small" id="prDateProg">${msg('practiceDate.programme')}</span>`}</div>
     ${options}
     ${rows?`<ol>${rows}</ol>`:d.rows.length?`<div class="prSession">${msg('practiceDate.none')} <button class="sm" id="prDateAll">${msg('practiceDate.show')}</button></div>`:`<p>${msg('practiceDate.empty')}</p>`}
   </section>`;
@@ -105,7 +128,8 @@ function nextHtml() {
   const n=data.next;
   if(!n || !full())return '';
   const day=new Date(n.day+'T12:00').toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short'});
-  return `<a id="prNext" class="prNext" href="/oefenen?voor=setlist:${n.setlist}&amp;event=${n.event}">${icon('calendar')}<span>${esc(msg('practiceDate.next',{kind:eventName(n.kind),day}))}</span>${icon('right')}</a>`;
+  const voor=n.setlist?'setlist:'+n.setlist:'programma';
+  return `<a id="prNext" class="prNext" href="/oefenen?voor=${voor}&amp;event=${n.event}">${icon('calendar')}<span>${esc(msg('practiceDate.next',{kind:eventName(n.kind),day}))}</span>${icon('right')}</a>`;
 }
 
 function filterDate(value:string) {

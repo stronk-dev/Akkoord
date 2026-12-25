@@ -59,6 +59,8 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
   { id: 'play', label: uiText('uiOpnames.spelen'), acts: [
     { id: 'stage', label: uiText('landing.fH'), hint: uiText('uiLiedjes.grootBladOmVanTe'), icon: 'play', where: ['row'] },
     { id: 'setlist', label: uiText('uiLiedjes.opSetlijst'), icon: 'plus', where: ['row', 'page'] },
+    // Achter de hand (M44, A2 BC-9): the band's reserve list as a mark on the song, a toggle.
+    { id: 'reserve', label: uiText('reserve.title'), icon: 'list', where: ['row', 'page'] },
     { id: 'print', label: uiText('songs.print'), icon: 'page', where: ['row', 'page'] },
     { id: 'played', label: uiText('setlist.played'), icon: 'calendar', where: ['page'] },
   ] },
@@ -124,7 +126,7 @@ export interface Shown { id: GroupId; label: string; acts: SongAct[]; more: Song
 /** Actions that change the band (S38): a read-only band's song offers none of
  *  them. Sources and versions stay: they open panels that also read. */
 export const BAND_WRITE_ACTS: ReadonlySet<string> = new Set(['st:suggestie', 'st:uitzoeken', 'st:oefenen', 'st:klaar', 'st:nietmeer',
-  'edit', 'fill', 'mynotes', 'lyrics', 'practice', 'learn', 'setlist', 'merge', 'otherband', 'scat', 'toband', 'tags', 'del']);
+  'edit', 'fill', 'mynotes', 'lyrics', 'practice', 'learn', 'setlist', 'reserve', 'merge', 'otherband', 'scat', 'toband', 'tags', 'del']);
 export function songGroups(where: Where, o: { lid: boolean; plays: Plays; status?: string; has?: (id: string) => boolean; readonly?: boolean }): Shown[] {
   const order: GroupId[] = where === 'page' ? ['play', 'prepare', 'practise', 'together', 'versions', 'share', 'manage'] : ['status', ...stepOrder(o.status), 'share', 'manage'];
   const out: Shown[] = [];

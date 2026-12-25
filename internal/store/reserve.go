@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 // Achter de hand (W74, I15; DESIGN §4 "Achter de hand"; migration
@@ -71,4 +72,73 @@ func (s *Store) SetReserve(ctx context.Context, m Member, song int64, on bool) e
 func moveReserve(ctx context.Context, tx *sql.Tx, into, from int64) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO band_reserve(song_id, member_id, created_at) SELECT ?, member_id, created_at FROM band_reserve WHERE song_id = ? ON CONFLICT DO NOTHING`, into, from)
 	return err
+}
+
+// SubWorklist is an invaller on a gig's line-up with the songs of their
+// werklijst (M44, A2 BC-9): Podium marks the reserve songs they did not
+// prepare (I15 risk 5).
+type SubWorklist struct {
+	Name  string  `json:"name"`
+	Songs []int64 `json:"songs"`
+}
+
+// SubWorklists reads the invallers of the gig set belongs to (one set per
+// gig, M18; a cancelled gig counts as none) from its line-up as it stands on
+// the night (StageLineup: a part someone took over counts that player), each
+// with every song on their werklijst, done or not. None when the set has no
+// gig or the gig no invaller. A substitute found outside the band has no
+// werklijst and is left out.
+func (s *Store) SubWorklists(ctx context.Context, ws, set int64) ([]SubWorklist, error) {
+	gigs, err := s.SetGigs(ctx, ws, set)
+	if err != nil || len(gigs[set]) == 0 {
+		return []SubWorklist{}, err
+	}
+	members, err := s.Members(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	states, err := s.StageLineup(ctx, ws, gigs[set][0].ID, members)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[int64]Member{}
+	for _, m := range members {
+		byID[m.ID] = m
+	}
+	out := []SubWorklist{}
+	seen := map[int64]bool{}
+	for _, st := range states {
+		id := st.Member
+		if st.By != 0 {
+			id = st.By
+		}
+		m, ok := byID[id]
+		if !ok || m.Tier != TierInvaller || seen[id] || st.State == SlotSub {
+			continue
+		}
+		seen[id] = true
+		name := m.DisplayName
+		if f := strings.Fields(name); len(f) > 0 {
+			name = f[0]
+		}
+		w := SubWorklist{Name: name, Songs: []int64{}}
+		rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT song_id FROM work_items WHERE member_id = ? AND workspace_id = ? AND song_id IS NOT NULL ORDER BY song_id`, id, ws)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var sid int64
+			if err := rows.Scan(&sid); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			w.Songs = append(w.Songs, sid)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, nil
 }

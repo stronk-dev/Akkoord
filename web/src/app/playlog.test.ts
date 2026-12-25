@@ -149,6 +149,17 @@ test('fill to N minutes favours songs not played for a while', () => {
   assert.deepEqual(fillTo(c, new Set(), 30), []);
 });
 
+test('Vul aan takes the longest not played and leaves Achter de hand alone (M44, leader R2-11)', () => {
+  const c = [
+    { id: 1, title: 'A', status: 'klaar', duration: 200, last: '2026-11-01' },
+    { id: 2, title: 'B', status: 'klaar', duration: 240, last: null },
+    { id: 3, title: 'C', status: 'klaar', duration: 180, last: '2025-01-01' },
+  ];
+  // The evening's reserve (2) is never pulled onto the set; the rest goes longest ago first.
+  assert.deepEqual(fillTo(c, new Set(), 400, new Set([2])).map(x => x.id), [3, 1]);
+  assert.deepEqual(fillTo(c, new Set(), 240, new Set([2, 3])).map(x => x.id), [1]);
+});
+
 test('play rhythm reads the last eight evenings in order, counting repeats and same-day entries once', () => {
   const evenings = Array.from({length: 9}, (_,i) => ({
     ...log[1], id: i+1, day: '2026-03-0'+(i+1), items: [it([0,2,5,6].includes(i) ? 1 : 2)],

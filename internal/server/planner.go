@@ -511,6 +511,27 @@ func (s *server) getPlannerEvent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, ev)
 }
 
+// eventSongs: GET /api/planner/events/{id}/songs, the songs of the date (M23):
+// its set, else its rehearsal programme in order with sections (store.DateSongs).
+// Lid and invaller (Oefenen's date view).
+func (s *server) eventSongs(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if !store.Full(m.Tier) {
+		writeErr(w, 403, "forbidden")
+		return
+	}
+	l, err := s.st.DateSongs(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
 // eventICS: GET /api/planner/events/{id}/ics, one date as a calendar entry
 // (W32: *In je agenda* on aanhang's Agenda). The band and personal feeds'
 // UID, so a feed subscribed to later updates the same entry. Aanhang get a

@@ -456,3 +456,39 @@ func TestPersonalBriefConfirm(t *testing.T) {
 		t.Fatal("an answer after the gig changed the date")
 	}
 }
+
+// A rehearsal without a set (M23, leader 25 Dec "Programma telt mee"): the
+// personal brief reads the songs of its programme, in order, a song once.
+func TestPersonalBriefProgramme(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Band")
+	a := joined(t, ts, st, ws, "Anneloes")
+	song, _ := mkSong(t, a, "Title: Nachtbus\nKey: G\n\n[Couplet]\nG D\nvlinderkoorts in de stille straat\n\n[Refrein]\nC G\nmaanzaadbrood\n")
+	other, _ := mkSong(t, a, "Title: Havenlicht\nKey: D\n\n[Intro]\nD\n")
+	never, _ := mkSong(t, a, "Title: Niet op het programma\nKey: A\n\n[Intro]\nA\n")
+	_ = never
+	day := time.Now().AddDate(0, 0, 4).Format("2006-01-02")
+	var ev store.Event
+	want(t, a.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "repetitie", "start": "20:00", "place": "Oefenruimte"}, &ev), 201)
+	items := []map[string]any{{"id": "a", "song": other, "section": "Intro"}, {"id": "b", "topic": "Merch bespreken"}, {"id": "c", "song": song, "section": "Refrein"}, {"id": "d", "song": other}}
+	want(t, a.do("PUT", "/api/agenda/"+itoa(ev.ID), map[string]any{"items": items, "rev": 0}, nil), 200)
+	var l struct{ Path string }
+	want(t, a.do("POST", "/api/planner/events/"+itoa(ev.ID)+"/briefs", map[string]any{"person": map[string]any{"name": "Ruben", "role": "gitaar"}}, &l), 201)
+	var list struct{ Songs int }
+	want(t, a.do("GET", "/api/planner/events/"+itoa(ev.ID)+"/briefs", nil, &list), 200)
+	if list.Songs != 2 {
+		t.Fatalf("the brief counts the programme's songs once each: %+v", list)
+	}
+	res, err := http.Get(ts.URL + l.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	page := string(b)
+	h, n := strings.Index(page, "Havenlicht"), strings.Index(page, "Nachtbus")
+	if res.StatusCode != 200 || h < 0 || n < 0 || h > n || strings.Contains(page, "Niet op het programma") || strings.Contains(page, "Merch") || strings.Contains(page, "vlinderkoorts") {
+		t.Fatalf("Ruben's brief from the programme = %d:\n%s", res.StatusCode, page)
+	}
+}
