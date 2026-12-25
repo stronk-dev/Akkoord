@@ -344,7 +344,7 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 .langs{display:inline-flex;flex-wrap:wrap;gap:0 12px;align-items:center}.langs a,.langs b{display:inline-flex;align-items:center;min-height:44px;padding-block:0}.langs b{font-weight:700}
 .social .volg{flex-basis:100%;margin:6px 0 0;max-width:none;text-align:left;background:rgba(255,249,237,.06);border-color:rgba(255,249,237,.16);color:#fff9ed}
 .social .volg .volgsub{color:#bad0c8}.social .volg label{text-align:left}.social .volg .volgrow{max-width:560px}.social .volg .volgmsg{color:#172523}
-.social .volg form{position:static;display:block;background:none;inset:auto}
+.social .volg form{position:static;display:block;place-items:normal;background:none;inset:auto}
 .social .volg button{border-radius:30px}.social .acct{flex-basis:100%;margin:0;color:#bad0c8}.social .acct a{color:#fff9ed;font-weight:700}
 .photos{margin-top:22px}.photos h2{font:700 20px/1.3 Archivo,system-ui,sans-serif;margin:0 0 10px}
 .photos .strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0}.photos .strip img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
