@@ -3,6 +3,7 @@ package scat
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -152,20 +153,26 @@ func isCueLine(l string) bool {
 	return ok
 }
 
-// singers numbers singer names by first appearance in one song.
-type singers map[string]int
+// singers numbers singer names by first appearance in one song. named keeps
+// them as typed instead: only for the band itself and a personal link (M31).
+type singers struct {
+	named bool
+	n     map[string]int
+}
 
 // vocal reads a note as a vocal part cue.
-func (s singers) vocal(note string) (cue, bool) {
+func (s *singers) vocal(note string) (cue, bool) {
 	c, ok := partCue(note)
 	return c, ok && c.part == "vocals"
 }
 
 // scatCue is the line the scat sheet keeps for a note, or "" to drop it. A
-// part cue is band text and goes along as written (W85, leader 24 Dec 2026):
-// a vocal cue in its fixed role words with a singer's name as typed, a keys
-// cue with its sound. Any other note stays band-only.
-func (s singers) scatCue(note string) string {
+// part cue is band text (W85): a vocal cue in its fixed role words, a keys
+// cue with its sound. A singer's name becomes "zanger N", the same name the
+// same number in one song, on every open view (M31, leader 25 Dec 2026:
+// "Nummeren op open links"); a personal link keeps it as typed. Any other
+// note stays band-only.
+func (s *singers) scatCue(note string) string {
 	c, ok := partCue(note)
 	if !ok {
 		return ""
@@ -181,8 +188,18 @@ func (s singers) scatCue(note string) string {
 			words = append(words, "lead")
 		case v == "all":
 			words = append(words, "samen")
-		case strings.HasPrefix(v, "name:"):
+		case strings.HasPrefix(v, "name:") && s.named:
 			words = append(words, c.names[i])
+		case strings.HasPrefix(v, "name:"):
+			if s.n == nil {
+				s.n = map[string]int{}
+			}
+			n, ok := s.n[v]
+			if !ok {
+				n = len(s.n) + 1
+				s.n[v] = n
+			}
+			words = append(words, "zanger "+strconv.Itoa(n))
 		default:
 			words = append(words, v+"e stem")
 		}
