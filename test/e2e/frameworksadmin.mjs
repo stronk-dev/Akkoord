@@ -24,6 +24,12 @@ try {
   check(await a.until(`return document.querySelector('#admSetup [data-journey=video]')?.dataset.state==='uit'`,8000),'connector off on a new server');
   await a.click('#admSetup [data-journey=video] [data-setup-action]');
   check(await state('Uit')&&!await privacy(),'setup opens the configuration and leaves the privacy page alone');
+  // The setup in plain words (A2 OPR-15): four steps, what Frameworks gets, no developer words in the labels.
+  const steps=await a.until(`const f=document.querySelector('#fwForm');return f&&{n:f.querySelectorAll('[data-fw-steps] li').length,text:f.innerText,label:document.querySelector('label[for=fwEndpoint]')?.textContent}`);
+  check(steps?.n===4&&steps.label==='API-adres'&&/Nooit titels, songteksten/.test(steps.text)&&/eindigt meestal op \/graphql/.test(steps.text)&&!/GraphQL-API|token/i.test(steps.text),'the connect form explains the four steps in plain Dutch',steps);
+  if(process.env.E2E_SHOTS)for(const w of [390,1440])for(const theme of ['light','dark']){await a.size(w,w===390?844:900);await a.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('#fwForm').scrollIntoView({block:'start',behavior:'instant'})`);await a.shot(`${process.env.E2E_SHOTS}/connector-setup-${w}-${theme}.png`)}
+  await a.ev(`delete document.documentElement.dataset.theme`);
+  await a.size(1440,1000);
   const connect=token=>click('connect',`
     document.querySelector('#fwForm').closest('details').open=true;
     document.querySelector('#fwToken').value=${JSON.stringify(token)};`);

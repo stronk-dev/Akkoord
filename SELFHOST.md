@@ -440,7 +440,7 @@ Everything below is optional. Akkoord works fully without it. In Beheer the modu
 | `-live-max` | 5000 | Most live streams (`/api/live`) open at once, about one per device with Akkoord open. Past it a page polls and tries again later. `-1`: no limit. See [The live stream](#the-live-stream). |
 | `-s3-endpoint`, `-s3-bucket`, `-s3-region` | `$AKKOORD_S3_ENDPOINT`, `$AKKOORD_S3_BUCKET`, `$AKKOORD_S3_REGION`, off | A private S3-compatible bucket for recording originals ([S3](#s3-compatible-storage)). |
 | `-smtp`, `-smtp-password-file`, `-smtp-ca` | `$AKKOORD_SMTP`, `$AKKOORD_SMTP_PASSWORD_FILE`, `$AKKOORD_SMTP_CA`, off | An e-mail relay set on the server instead of in Beheer ([E-mail](#e-mail-smtp)). |
-| `-frameworks-api`, `-frameworks-token-file` | off | The video connector's pinned endpoint and token file ([Frameworks](#optional-frameworks-connection)). |
+| `-frameworks-api`, `-frameworks-token-file` | `$AKKOORD_FRAMEWORKS_API`, `$AKKOORD_FRAMEWORKS_TOKEN_FILE`, off | The video connector's pinned endpoint and token file ([Frameworks](#optional-frameworks-connection)). |
 | `-public-pages` | true | `false` answers 404 on every public band page and the public agenda. |
 | `-presence-grace`, `-presence-away` | 10m, 1h | How long a member whose page dropped shows as *net nog hier*, and how long a hidden page counts as here. |
 
@@ -541,15 +541,14 @@ The [machine listener](deploy/machine/README.md) binds the container's own addre
 
 ## Optional Frameworks connection
 
-Beheer → Inrichten → Video en live (`/beheer?tab=inrichten&view=video`) accepts the full HTTPS GraphQL endpoint
-and an API token for a dedicated tenant. The connector starts off. Use an
-account with verification, billing tier, retention, key, stream and artifact
-access. Connecting sets the VOD and recording defaults to the longest period
-the tier permits. Review the limits and the privacy page before enabling it.
-Keep `provider.key` with the encrypted database backup. To supply the token
-outside the database, set `-frameworks-token-file` and pin its destination
-using `-frameworks-api`. The file is read by the server, never the browser.
-The connector still requires an administrator to select *Verbinden*.
+Beheer → Inrichten → Video en live (`/beheer?tab=inrichten&view=video`) walks you through it in four steps:
+
+1. Create a Frameworks account for this server only (or use your own Frameworks server).
+2. Create an API key there with access to the account (verification and plan), retention, keys, live streams and stored video.
+3. Paste the API address Frameworks gives with that key (it starts with `https://` and usually ends in `/graphql`) and the key.
+4. Tap *Verbinden*. Akkoord checks the account and switches nothing on: video and live start only when an admin taps *Aanzetten*.
+
+Connecting sets the retention for new videos and live recordings to the longest your plan allows. Review the limits and the privacy page before switching it on. Keep `provider.key` with the encrypted database backup: it seals the key in the database. To keep the key out of the database, put it in a file and set `AKKOORD_FRAMEWORKS_TOKEN_FILE` (`-frameworks-token-file`) together with `AKKOORD_FRAMEWORKS_API` (`-frameworks-api`), which pins the address; with Docker, a Compose secret mounted at `/run/secrets/…` works (commented lines in compose.yaml). The file is read by the server, never the browser. The connector still requires an administrator to select *Verbinden*.
 
 `akkoord admin set frameworks off` pauses the connection. Use `on` to resume
 a verified connection. *Controleren* checks the tenant and signing key and

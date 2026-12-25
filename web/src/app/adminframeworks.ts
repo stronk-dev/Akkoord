@@ -135,9 +135,13 @@ export async function drawFrameworks(box:HTMLElement,adm:Admin,plans:Plan[]) {
         ${s.disconnecting?`<p>${uiText('uiBeheer.akkoordRuimtDeExterneKopieen')}</p>`:`
         <details ${s.connected?'':'open'}><summary>${s.connected?uiText('uiBeheer.apiTokenVervangen'):uiText('uiBeheer.frameworksKoppelen')}</summary>
           <form id="fwForm" style="display:grid;gap:8px;min-width:0">
+            ${s.connected?'':`<ol class="small" data-fw-steps style="margin:0;padding-inline-start:20px;display:grid;gap:4px">
+              <li>${uiText('fw.step1')}</li><li>${uiText('fw.step2')}</li><li>${uiText('fw.step3')}</li><li>${uiText('fw.step4')}</li></ol>
+              <p class="small">${uiText('fw.sends')}</p>`}
             <label for="fwEndpoint">${uiText('uiBeheer.httpsAdresVanDeGraphQL')}</label>
-            <input id="fwEndpoint" style="width:100%;min-width:0" type="url" required value="${esc(s.endpoint)}" ${s.connected||s.fixed?'readonly':''} autocomplete="off">
-            ${s.file?`<p>${uiText('uiBeheer.hetAPITokenStaatIn')}</p>`:`<label for="fwToken">${uiText('fw.token')}</label><input id="fwToken" style="width:100%;min-width:0" type="password" autocomplete="new-password" required>`}
+            <input id="fwEndpoint" style="width:100%;min-width:0" type="url" required value="${esc(s.endpoint)}" ${s.connected||s.fixed?'readonly':''} autocomplete="off" placeholder="https://frameworks.example/graphql" aria-describedby="fwEndpointHelp">
+            <p class="small" id="fwEndpointHelp">${uiText(s.fixed?'fw.endpointFixed':'fw.endpointHelp',{env:'<code>AKKOORD_FRAMEWORKS_API</code>'})}</p>
+            ${s.file?`<p>${uiText('uiBeheer.hetAPITokenStaatIn',{env:'<code>AKKOORD_FRAMEWORKS_TOKEN_FILE</code>'})}</p>`:`<label for="fwToken">${uiText('fw.token')}</label><input id="fwToken" style="width:100%;min-width:0" type="password" autocomplete="new-password" required>`}
             <p class="small">${uiText('uiBeheer.gebruikEenEigenFrameWorksAccount')}</p>
             <button type="submit" class="pri" data-fw="connect">${uiText('uiBeheer.verbinden')}</button>
           </form>
