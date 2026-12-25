@@ -58,7 +58,9 @@ async function invite(A, approver, P, tier, name) {
   await approver.until(`return [...document.querySelectorAll('#requests .grant')].find(g=>g.querySelector('.plate')?.textContent===${JSON.stringify(pin)})`);
   await approver.ev(`[...document.querySelectorAll('#requests .grant')].find(g=>g.querySelector('.plate')?.textContent===${JSON.stringify(pin)}).querySelector('[data-allow]').click()`);
   await P.send('Page.bringToFront');
-  await P.until(`return document.getElementById('who')?.textContent.includes(${JSON.stringify(name)})`, 9000);
+  // The approval reloads the joiner's page into the band (main.ts welcome, location.assign): wait for
+  // that page, or a page opened next is replaced by it under load.
+  await P.until(`return location.pathname.startsWith('/b/')&&document.body.dataset.ready==='1'&&document.getElementById('who')?.textContent.includes(${JSON.stringify(name)})`, 12000);
 }
 
 // Upload the WAV for DAY (the form picks the day's event), link its chapters to the setlist, publish them all with a line.
