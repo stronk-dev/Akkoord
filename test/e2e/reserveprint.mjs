@@ -27,12 +27,13 @@ const printed = `const box=document.getElementById('print');
   const sheets=[];for(const pg of box.querySelectorAll('.ak-page:not(.ak-cover):not(.ak-blank)')){const t=pg.querySelector('.ak-t')?.textContent;if(t&&sheets.at(-1)!==t)sheets.push(t)}
   return {set:c?[...c.querySelectorAll(':scope>ol>li>b')].map(b=>b.textContent):null, head:r?.querySelector('h2')?.textContent??null,
     rows:r?[...r.querySelectorAll('li')].map(li=>li.textContent):[], note:r?.querySelector('.resnote')?.textContent??'', sheets}`;
-async function print(A, choice) {
+async function print(A, choice, shotName) {
   await A.ev(`window.__printed=0;window.print=()=>{window.__printed++}`);
   await A.click('#lMain [data-a=options]');
   await A.click('#lMain [data-a=print]');
   await A.until(`return !!document.querySelector('dialog.dlg[open] .pri')`);
   const row = await A.ev(`return [...document.querySelectorAll('dialog.dlg[open] [data-ps=setReserve]')].map(b=>b.textContent+(b.classList.contains('on')?'*':''))`);
+  if (shotName && row.length) { await A.ev(`document.querySelector('dialog.dlg[open] [data-ps=setReserve]').scrollIntoView({block:'center'})`); await shot(A, shotName) }
   if (choice) await A.click(`dialog.dlg[open] [data-ps=setReserve][data-v=${choice}]`);
   await A.click('dialog.dlg[open] .pri');
   const ok = await A.until(`return window.__printed===1`, 10000);
@@ -60,7 +61,7 @@ try {
   // ---------- Lijst (the default): the reserve under the running order ----------
   await A.go('/setlijsten/' + set.id);
   await A.until(`return !!document.getElementById('lReserve')`);
-  let p = await print(A);
+  let p = await print(A, undefined, 'dialog-1440');
   check(p.ok, '1440: the set prints');
   check(JSON.stringify(p.row) === JSON.stringify(['Uit', 'Lijst*', 'Met bladen']), 'the print dialog offers Achter de hand: Uit, Lijst (on), Met bladen', p.row);
   check(JSON.stringify(p.out.set) === JSON.stringify(['1. Havenlicht', '2. Lantaarn']), 'the running order keeps its own numbering', p.out.set);
@@ -85,7 +86,11 @@ try {
   // ---------- Uit: no reserve on paper ----------
   p = await print(A, 'off');
   check(p.ok && p.out.head === null && JSON.stringify(p.out.sheets) === JSON.stringify(['Havenlicht', 'Lantaarn']), 'Uit: the cover shows no reserve and no reserve sheets', p.out);
-  await print(A, 'list');
+  await A.size(390, 844); await sleep(200);
+  p = await print(A, 'list', 'dialog-390');
+  check(p.ok && p.out.rows.length === 3, '390: the print dialog offers the row too, back to Lijst', p.out.rows);
+  check(await A.ev(`return document.documentElement.scrollWidth<=390`), '390: nothing scrolls sideways');
+  await A.size(1440, 900); await sleep(200);
 
   // ---------- a set whose evening has no reserve: no row, no block ----------
   await A.go('/setlijsten/' + bare.id);
