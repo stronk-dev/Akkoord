@@ -192,6 +192,6 @@ func busyPage(w http.ResponseWriter, r *http.Request, retry int) {
 
 const busyCSS = `:root{color-scheme:light dark;--ink:#141210;--soft:#6b645c;--bg:#fbfaf8;--line:#d8d2ca}
 @media(prefers-color-scheme:dark){:root{--ink:#f2eee9;--soft:#b5ada4;--bg:#141210;--line:#3a3530}}
-html{background:var(--bg);color:var(--ink)}body{margin:0;font:16px/1.5 Inter,system-ui,sans-serif;min-height:100vh;display:grid;place-items:center}
-main{max-width:30em;padding:32px 24px;text-align:center}svg{color:var(--soft)}h1{font:700 24px/1.2 Archivo,Inter,system-ui,sans-serif;margin:12px 0 8px}p{margin:0 0 16px;color:var(--soft)}
+html{background:var(--bg);color:var(--ink)}body{margin:0;font:16px/1.5 Inter,system-ui,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center}
+main{box-sizing:border-box;width:100%;max-width:32em;padding:32px 24px;text-align:center;overflow-wrap:anywhere}svg{color:var(--soft)}h1{font:700 24px/1.2 Archivo,Inter,system-ui,sans-serif;margin:12px 0 8px}p{margin:0 0 16px;color:var(--soft)}
 .btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:650;text-decoration:none}`

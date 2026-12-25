@@ -294,6 +294,21 @@ func TestBusyPage(t *testing.T) {
 	if w := ask("POST", "/p/band/vraag", "", ""); strings.Contains(w.Body.String(), "refresh") {
 		t.Fatalf("a POST's page must not resend by itself:\n%s", w.Body)
 	}
+	// The link-guessing limiter too, on a link page; its /api answer stays JSON.
+	for _, c := range []struct{ path, want string }{{"/optreden/abc", "Even rustig aan"}, {"/api/invites/abc", `"try again later"`}} {
+		a := &attempts{}
+		h := a.limit(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(404) })
+		var w *httptest.ResponseRecorder
+		for i := 0; i <= perIP; i++ {
+			r := httptest.NewRequest("GET", c.path, nil)
+			r.RemoteAddr = "192.0.2.10:1"
+			w = httptest.NewRecorder()
+			h(w, r)
+		}
+		if w.Code != 429 || !strings.Contains(w.Body.String(), c.want) || w.Header().Get("Retry-After") == "" {
+			t.Fatalf("%s over the guessing limit = %d\n%s", c.path, w.Code, w.Body)
+		}
+	}
 	// The page limiter answers with it.
 	lim := &rateLimit{perIP: 1, global: 10}
 	h := lim.wrap(func(w http.ResponseWriter, r *http.Request) {})
