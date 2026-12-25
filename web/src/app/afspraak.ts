@@ -717,7 +717,7 @@ ${BILL_CSS}
 #vAfspraak .gs-time dd,#vAfspraak .gs-grid dd{margin:0}
 #vAfspraak .gs-grid{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
 #vAfspraak .gs-grid dt{color:var(--mut)}
-#vAfspraak .gs-songs{margin:0;padding-inline-start:22px}
+#vAfspraak .gs-songs{margin:0;padding-inline-start:22px}@media (max-width:520px){#vAfspraak .gs-songs{columns:1}} /* a phone keeps each song and its minutes on one line */
 #vAfspraak .gs-songs .t{display:inline-block;min-width:48px;color:var(--mut);font-variant-numeric:tabular-nums}
 @media(max-width:900px){#vAfspraak .afcols{grid-template-columns:minmax(0,1fr)}
   #vAfspraak .afcols,#vAfspraak .afwrap.one .afcols{display:flex;flex-direction:column;align-items:stretch;gap:12px}
