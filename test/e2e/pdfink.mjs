@@ -82,8 +82,9 @@ try {
   await A.ev(`window.__song=${song}`);
   await A.click('#sStage');
   check(await A.until(`return document.querySelectorAll('#stage .ak-pdf[data-page="1"] svg.ak-ink path').length===1&&document.querySelectorAll('#stage .ak-pdf[data-page="2"] svg.ak-ink path').length===1`, 10000), 'after a reload, at 390, each page shows its own stroke');
-  const scale = await A.ev(`const e=document.querySelector('#stage .ak-pdf[data-page="1"]');const p=e.querySelector('svg.ak-ink path');return +p.getAttribute('stroke-width')/e.offsetWidth`);
-  check(scale > 0.0021 && scale < 0.0024, 'the stroke scales with the page width (a row is 1/40 of it)', scale);
+  const scale = await A.ev(`const e=document.querySelector('#stage .ak-pdf[data-page="1"]');const p=e.querySelector('svg.ak-ink path');
+    const r=await (await fetch('/api/ink/${song}')).json();const st=r.find(l=>l.private).strokes.find(x=>x.id===p.dataset.id);return [+p.getAttribute('stroke-width')/e.offsetWidth, st.w/40]`);
+  check(Math.abs(scale[0] - scale[1]) < 0.0002, 'the stroke scales with the page width (a row is 1/40 of it)', scale);
   if (SHOTS) { await A.shot(`${SHOTS}/pdfink-stage-390.png`); await dark(A, true); await sleep(200); await A.shot(`${SHOTS}/pdfink-stage-390-dark.png`); await dark(A, false) }
 
   // ---------- offline: the stroke waits on the device ----------
