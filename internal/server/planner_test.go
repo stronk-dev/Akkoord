@@ -244,10 +244,8 @@ func TestDuplicateNameAndMerge(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
 	ws1, _ := st.CreateWorkspace(ctx, "One")
-	ws2, _ := st.CreateWorkspace(ctx, "Two")
 	a := joined(t, ts, st, ws1, "Anna")
 	b := joined(t, ts, st, ws1, "Bas")
-	x := joined(t, ts, st, ws2, "X")
 
 	// Joining with an existing name warns first, then allows it when forced.
 	tok, _ := st.CreateSetup(ctx, ws1, time.Hour)
@@ -292,29 +290,8 @@ func TestDuplicateNameAndMerge(t *testing.T) {
 	a2.do("POST", "/api/songs", map[string]string{"body": "Title: S3\n"}, &s3)
 	a2.do("POST", "/api/convs", map[string]any{"kind": "topic", "title": "Onderwerp", "text": "Bericht van de tweede Anna"}, nil)
 
-	// Cross-band and self merges are refused.
-	if code := x.do("POST", "/api/members/"+itoa(a2id)+"/merge", map[string]any{"into": aid}, nil); code != 404 {
-		t.Fatalf("cross-band merge = %d", code)
-	}
-	if code := a.do("POST", "/api/members/"+itoa(a2id)+"/merge", map[string]any{"into": meID(x)}, nil); code != 404 {
-		t.Fatalf("merge into other band = %d", code)
-	}
-	if code := a.do("POST", "/api/members/"+itoa(aid)+"/merge", map[string]any{"into": aid}, nil); code != 400 {
-		t.Fatalf("self merge = %d", code)
-	}
-
-	path := "/api/members/" + itoa(a2id) + "/merge"
-	want(t, b.do("POST", path, map[string]any{"into": aid}, nil), 404)
-	want(t, a.do("POST", path, map[string]any{"into": aid}, nil), 404)
-	var proof struct{ Proof string }
-	want(t, a2.do("POST", "/api/account/merge-proof", map[string]any{"into": aid}, &proof), 200)
-	payload := map[string]any{"into": aid, "proof": proof.Proof}
-	want(t, b.do("POST", path, payload, nil), 404)
-	want(t, b.do("POST", path, map[string]any{"into": bid, "proof": proof.Proof}, nil), 404)
-	want(t, a.do("POST", path, payload, nil), 204)
-	// Only the seat merged: a band never moves an account (band leader,
-	// 20 Dec 2026), so the second account stays its owner's and signed in.
-	want(t, a2.do("GET", "/api/me", nil, nil), 200)
+	// The two seats become one (mergeSeats: account fold, mergeMemberTx).
+	mergeSeats(t, st, a2, a)
 	var left int
 	st.DB.QueryRow(`SELECT count(*) FROM members WHERE id = ?`, a2id).Scan(&left)
 	if left != 0 {
@@ -331,7 +308,6 @@ func TestDuplicateNameAndMerge(t *testing.T) {
 	if moved != 2 {
 		t.Fatalf("after merge %d of 2 rows are the first Anna's", moved)
 	}
-	want(t, a.do("POST", path, payload, nil), 404)
 	var p plan
 	b.do("GET", dec, nil, &p)
 	got := answers(p)

@@ -90,9 +90,7 @@ func TestJudgeChapterRatings(t *testing.T) {
 	// Combining duplicate memberships keeps the surviving vote when
 	// both voted (even if the other has a newer revision), moves the
 	// remaining votes, and coalesces duplicate nightly invitations.
-	var proof struct{ Proof string }
-	want(t, a.do("POST", "/api/account/merge-proof", map[string]any{"into": meID(b)}, &proof), 200)
-	want(t, b.do("POST", "/api/members/"+itoa(meID(a))+"/merge", map[string]any{"into": meID(b), "proof": proof.Proof}, nil), 204)
+	mergeSeats(t, f.st, a, b)
 	q = readJudge(t, b, 3)
 	if x := q.Takes[0]; x.Good != 1 || x.Bad != 0 || len(x.Votes) != 1 || q.Takes[1].Good != 1 || len(notices(t, b, "judge")) != 1 {
 		t.Fatalf("merged votes %+v", q.Takes)

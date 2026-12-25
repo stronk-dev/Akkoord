@@ -1112,36 +1112,6 @@ func (s *Store) Feed(ctx context.Context, token string) (Workspace, error) {
 
 // ---------- merging duplicate members ----------
 
-// MergeMember folds member `from` into member `into` (same band, both active):
-// devices, availability (into's answer wins), roles (union), the avatar (if
-// `into` has none) and authorship move over, then `from` is deleted.
-func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, targetSession string) error {
-	if from == into {
-		return ErrConflict
-	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	// Take the write lock and verify both sessions before touching either identity.
-	err = affected(tx.ExecContext(ctx, `UPDATE sessions SET merge_hash=NULL WHERE account_id=(SELECT account_id FROM members WHERE id=?)
- AND merge_hash=? AND merge_into=? AND merge_until>unixepoch()
- AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND account_id=(SELECT account_id FROM members WHERE id=?))
- AND (SELECT count(*) FROM members WHERE id IN (?,?) AND workspace_id=? AND removed_at IS NULL)=2`,
-		from, HashToken(proof), into, HashToken(targetSession), into, from, into, ws))
-	if err != nil {
-		return err
-	}
-	if err := mergeMemberTx(ctx, tx, from, into); err != nil {
-		return err
-	}
-	// Only the band seat merges (band leader, 20 Dec 2026): lids never move
-	// an account. The other account stays its owner's, with its card,
-	// recordings, gesprekken and logins, also when it is left without a band.
-	return tx.Commit()
-}
-
 // mergeMemberTx moves everything of member from (same band) to member into
 // and deletes from. The accounts stay (linkTx folds a whole account only
 // with the person's own proof or the admin's CLI).

@@ -328,7 +328,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/devices/{ref}", s.auth(s.revokeDevice))
 	mux.Handle("POST /api/account/preview", s.auth(s.previewRecovery))
 	mux.Handle("POST /api/account/activate", s.auth(s.activateRecovery))
-	mux.Handle("POST /api/account/merge-proof", s.auth(s.mergeProof))
 	mux.Handle("GET /api/requests", s.auth(s.requests))
 	mux.Handle("POST /api/requests/{id}", s.auth(s.decide))
 	mux.Handle("GET /api/personal-joins", s.auth(s.personalJoins))
@@ -447,7 +446,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
 	s.potRoutes(mux)   // pot.go: the band pot, shared costs, shared rooms
 	s.needsRoutes(mux) // needs.go: what the band needs from a rehearsal room
-	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
 	mux.Handle("GET /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))
 	mux.Handle("POST /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))
 	mux.Handle("GET /api/played", s.auth(s.listPlayed))

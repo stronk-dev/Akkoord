@@ -236,11 +236,7 @@ func TestMergeMovesPractice(t *testing.T) {
 	a2.do("PATCH", "/api/practice/work/"+itoa(done.ID), map[string]any{"done": true}, nil)
 	a2.do("POST", "/api/practice/work", map[string]any{"song": s.ID, "section": "Brug"}, nil)
 	a2.do("POST", "/api/practice/drills", map[string]any{"song": s.ID, "change": "C>G", "count": 20, "seconds": 60}, nil)
-	var proof struct{ Proof string }
-	a2.do("POST", "/api/account/merge-proof", map[string]any{"into": meID(a)}, &proof)
-	if code := a.do("POST", "/api/members/"+itoa(meID(a2))+"/merge", map[string]any{"into": meID(a), "proof": proof.Proof}, nil); code != 204 && code != 200 {
-		t.Fatalf("merge = %d", code)
-	}
+	mergeSeats(t, st, a2, a)
 	var p practiceRes
 	p = practiceRes{}
 	a.do("GET", "/api/practice", nil, &p)

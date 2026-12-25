@@ -218,8 +218,8 @@ tot de ochtend wacht
   Podium and own paper; *+ Jouw klank* on the sheet adds or changes it. It is
   never in the song text, its revisions, the band export, a share or a print for
   someone else; the personal export lists it (`eigen-aantekeningen.json`,
-  `klanken`) and account deletion removes it. A member merge keeps the remaining
-  member's own. When the band renames its word the old patch no longer shows
+  `klanken`) and account deletion removes it. A seat merge (an account link joins two
+  seats of one band) keeps the remaining member's own. When the band renames its word the old patch no longer shows
   (it follows the word, never a guess) and the player adds it again.
 - **Lanes.** A part cue is never a lane label: `> Toetsen: piano` directly above
   an instrumental grid leaves the grid shared (TS `laneRanges`, Go `laneLabel`).
@@ -291,7 +291,7 @@ readers.
   stays a band gesture. Not in the band export, the Overdracht's choices,
   scat or share pages, or a print for someone else. The offline index stamps
   them (`p:`, `m:`) in the author's index only. The personal export has them
-  (`eigen-aantekeningen.json`). A member merge moves them.
+  (`eigen-aantekeningen.json`). A seat merge (account link) moves them.
 - **Paper (leader, 22 Dec 2026).** With Meeprinten (*Pen* in Papier and the
   set print dialog) on, my own paper carries my private strokes and my own
   kanttekeningen, written out beside their lines (in the band's margin when
@@ -329,7 +329,7 @@ readers.
   membership of theirs in that band reads charts again, put them back as
   their own private notes (`POST …/{id}/terug`; strokes are added to private
   strokes already there; what belongs to a song that is gone stays kept).
-  Nothing is sent or announced to the band. A member merge carries them; a
+  Nothing is sent or announced to the band. A seat merge (account link) carries them; a
   wiped band's entries keep the band's name and lose the way back.
 - **Revisions (rule 4).** A band save never touches a note. The author's page
   places it on the new text when that is certain (`song/ownmargin.ts`: the
@@ -358,7 +358,7 @@ after it (J11 decision 3).
   saver; a client's own `a` is dropped (`server/ink.go` `readStrokes`). A
   stroke from before has none and counts as someone else's. A member's own and
   private layers carry none. A leaver's part given to the band layer is stamped
-  with them; a member merge moves `a` and the history to the remaining seat;
+  with them; a seat merge (account link) moves `a` and the history to the remaining seat;
   the band bundle writes drawers as person keys and an import reads them back
   as its own seats (`MapInkAuthors`).
 - **Kept.** A save that removes strokes of others puts each into `ink_erased`
@@ -721,7 +721,7 @@ Videos are in the media export. See [the archive contents](#67-data-rights-and-o
 
 Decided 16 Dec 2026 (§6.5, *Decisions around the app*): policy pages reflect the real data flows. Members can report problems to the admin, who sees server health in Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`).
 
-**Mijn gegevens downloaden** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); `GET /api/account/export`, any tier, `personalRoutes`). A zip streamed from the server (`archive/zip` straight to the response, revision texts a page of 200 at a time, files copied from disk with `Store`): `README.txt`, `account.json` (account dates, username, whether a recovery phrase is set, passkeys by name and dates only, devices by coarse label and dates, settings), `bands.json` (memberships, tier, instrument, roles, joined/left), `liedjes.json` + `liedjes/<band>/<titel>-<id>/<rev>.txt` (every revision the person saved), `berichten.json` (own messages, not deleted ones), `beschikbaarheid.json`, `collecties.json` (personal collecties), `inkt.json` (own ink layers: band, title, artist, strokes; never song text), `opnames.json` + the originals of own recordings (private ones too; condensed children are left out), `fotos-en-videos.json` + own originals, `eigen-opnames.json` + `eigen-opnames/<id>-<naam>.<ext>` (own recordings on the Muzikantkaart: name, `created_at`, `day`, duration, which one is *Zo klinkt het*; the original streamed wherever its placement keeps it, local, S3 or a machine, else `missing`; `TestMyExportCardRecordings`), `muzikantkaart.json` (the own Muzikantkaart as filled in: shown, name, instruments with levels, region, genres, availability, about, ticked bands by name, show_photo, Zo klinkt het by kind and name, updated_at; never who follows or viewed it), `muzikantpagina.json` (page settings, releases, posts, cards followed, saved releases and credits), `profiel/foto-<band>.*`. Only rows the person authored, uploaded or answered: never another member's recording, message or revision; never hashes, keys or tokens (`TestMyExportOwnDataOnly`). Authored rows are found by account, not by member: messages, message reactions, conversations, recordings, media, revisions and the Wie betaalde wat rows carry the account next to the member they were made as (`author_account`, `owner_account`, …; migration 0108, kept in step by triggers on insert, member merge and reclaim), so a person's songs, messages, recordings and photos stay in their export after their member row in a band is gone (`TestMyExportByAccount`).
+**Mijn gegevens downloaden** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); `GET /api/account/export`, any tier, `personalRoutes`). A zip streamed from the server (`archive/zip` straight to the response, revision texts a page of 200 at a time, files copied from disk with `Store`): `README.txt`, `account.json` (account dates, username, whether a recovery phrase is set, passkeys by name and dates only, devices by coarse label and dates, settings), `bands.json` (memberships, tier, instrument, roles, joined/left), `liedjes.json` + `liedjes/<band>/<titel>-<id>/<rev>.txt` (every revision the person saved), `berichten.json` (own messages, not deleted ones), `beschikbaarheid.json`, `collecties.json` (personal collecties), `inkt.json` (own ink layers: band, title, artist, strokes; never song text), `opnames.json` + the originals of own recordings (private ones too; condensed children are left out), `fotos-en-videos.json` + own originals, `eigen-opnames.json` + `eigen-opnames/<id>-<naam>.<ext>` (own recordings on the Muzikantkaart: name, `created_at`, `day`, duration, which one is *Zo klinkt het*; the original streamed wherever its placement keeps it, local, S3 or a machine, else `missing`; `TestMyExportCardRecordings`), `muzikantkaart.json` (the own Muzikantkaart as filled in: shown, name, instruments with levels, region, genres, availability, about, ticked bands by name, show_photo, Zo klinkt het by kind and name, updated_at; never who follows or viewed it), `muzikantpagina.json` (page settings, releases, posts, cards followed, saved releases and credits), `profiel/foto-<band>.*`. Only rows the person authored, uploaded or answered: never another member's recording, message or revision; never hashes, keys or tokens (`TestMyExportOwnDataOnly`). Authored rows are found by account, not by member: messages, message reactions, conversations, recordings, media, revisions and the Wie betaalde wat rows carry the account next to the member they were made as (`author_account`, `owner_account`, …; migration 0108, kept in step by triggers on insert, seat merge and reclaim), so a person's songs, messages, recordings and photos stay in their export after their member row in a band is gone (`TestMyExportByAccount`).
 
 **Account verwijderen** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); `GET /api/account/delete` says which bands would lose their last lid and lists `bands` (each membership but a waiting one: name, slug, tier, the person's name there, and for a lid or invaller the songs with their ink), `POST /api/account/delete {confirm:"verwijderen", orphan_ok, bands:{<band id>:{name, ink:{<song>:choice}}}}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst* (the personal export holds `inkt.json`, the person's ink layers, which is what *Meenemen* keeps). What it does (`store.DeleteAccount`, one transaction):
 - **the farewell per band first** (U15, the same choices as the Vertrek, §10.2b): a lid or invaller gets a finished departure with their ink choice per song (`keep`, the default; `give`; `take`) and becomes `oud-lid`, so the Kroniek shows their joining and leaving and kept parts carry their name. Per band the person chooses whether their name in that band's history (songs, revisions, messages, recordings, kept parts, a space's "accepted by") stays or becomes `Oud-lid` (`name: keep | oud-lid`; `members.display_name`, `band_parts.label`, `space_bands.accepted_name`). An omitted band keeps the member's name and ink by default. A choice about another band, a song without the person's ink or an unknown value is 400 `ErrBadFarewell` and nothing happens;
@@ -906,7 +906,7 @@ optional `state`. The rules (docs/BANDS.md §13):
   date and day part (an unread one is replaced, taking back deletes it),
   shown while the answer is still via; it has no push or mail alert and opens
   the day sheet at the event (or the day's month without one). A via answer counts everywhere an answer counts (quorum,
-  *Compleet*, open asks, reminders). A member merge moves `answered_by` and
+  *Compleet*, open asks, reminders). A seat merge (account link) moves `answered_by` and
   `by_member` with the member.
 - **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,
   `store/agendafeed.go`). Ik → Mijn agenda (`/ik/agenda`) → *Abonneren*: one secret `.ics` link per account
@@ -3288,7 +3288,7 @@ day part in the planner, and a lid adjusts that.
   up: it is the person's own statement, shown as typed with their name, and
   only next to a debt that exists; a closed account is corrected by the
   owner (or the payer's bank warns on the name check).
-- **Member merge** moves the sides; a transfer between the two merged hats
+- **A seat merge** (account link) moves the sides; a transfer between the two merged hats
   nets out and is deleted.
 
 **Tests.**

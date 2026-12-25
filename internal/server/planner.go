@@ -1144,37 +1144,3 @@ func icsCalendar(name, host string, bands []store.FeedBand, link func(store.Feed
 	add("END:VCALENDAR")
 	return b.String()
 }
-
-// ---------- members: merge duplicates ----------
-
-func (s *server) mergeMember(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	var req struct {
-		Into  int64  `json:"into"`
-		Proof string `json:"proof"`
-	}
-	if !readJSON(w, r, &req) {
-		return
-	}
-	if req.Into != member(r).ID {
-		writeErr(w, 404, "member not found")
-		return
-	}
-	err := s.st.MergeMember(r.Context(), member(r).Workspace.ID, id, req.Into, req.Proof, sessionToken(r))
-	if err == nil {
-		s.hub.disconnect(id)
-	}
-	switch {
-	case errors.Is(err, store.ErrConflict):
-		writeErr(w, http.StatusBadRequest, "cannot merge a member into itself")
-	case errors.Is(err, store.ErrNotFound):
-		writeErr(w, http.StatusNotFound, "not found")
-	case err != nil:
-		serverErr(w, err)
-	default:
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
