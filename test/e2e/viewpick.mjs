@@ -33,47 +33,82 @@ async function key(k) {
   await sleep(250);
 }
 
+const shot = async name => { const dir = process.env.SHOTS || process.env.E2E_SHOTS; if (dir) { await sleep(300); await p.shot(`${dir}/viewpick-${name}.png`) } };
+// A playable WAV of a few seconds (Opnames shows its scope once the band has a take).
+const WAV = `const rate=8000,n=rate*4,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(6000*Math.sin(2*Math.PI*220*i/rate)),true);`;
+
 try {
   await p.join(invite, 'Mira');
-  await p.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${q(SONG)}})})).json()`);
-  for (const theme of ['light', 'dark']) {
-    await p.size(1440, 900);
+  const song = await p.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${q(SONG)}})})).json()`);
+  const take = await p.ev(`${WAV}
+    const h={'X-Akkoord':'1','Content-Type':'application/json'};
+    const r=await (await fetch('/api/recordings',{method:'POST',headers:h,body:JSON.stringify({name:'Lantaarnlied thuis',day:new Date(Date.now()-3*864e5).toISOString().slice(0,10),kind:'home',song:${song.id},origin:'thuis',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
+  check(!!song?.id && !!take?.id, 'fixture: a song with a take', { song: song?.id, take: take?.id });
+  for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const tag = `${w} ${theme}`, phone = w < 700;
+    await p.size(w, h);
     await p.go('/');
     await p.ev(`document.documentElement.dataset.theme=${q(theme)}`);
-    const tag = `1440 ${theme}`;
     // Sections of one page: underline tabs.
-    if (await view('scene', '#scTabs a.on')) await chosenInk(`${tag} Scene`, ['tab']);
+    if (await view('scene', '#scTabs a.on')) { await chosenInk(`${tag} Scene`, ['tab']); await shot(`scene-${w}-${theme}`) }
     else check(false, `${tag}: Scene shows its tabs`);
-    if (await view('ik', '#ikTabs a.on')) await chosenInk(`${tag} Ik`, ['tab']);
-    else check(false, `${tag}: Ik shows its tabs`);
+    if (!phone) {
+      if (await view('ik', '#ikTabs a.on')) { await chosenInk(`${tag} Ik`, ['tab']); await shot(`ik-${w}-${theme}`) }
+      else check(false, `${tag}: Ik shows its tabs`);
+    }
     // Narrowing one list: the segmented filter.
-    if (await view('planner', '.agseg [aria-selected=true]')) await chosenInk(`${tag} Agenda`, ['seg']);
+    if (await view(phone ? 'agenda' : 'planner', '.view.active .agseg [aria-selected=true]')) { await chosenInk(`${tag} Agenda`, ['seg']); await shot(`agenda-${w}-${theme}`) }
     else check(false, `${tag}: Agenda shows its strip`);
-    if (await view('liedjes', '#sFilter .sfstatus [aria-pressed=true]')) await chosenInk(`${tag} Liedjes`, ['seg']);
+    if (await view('liedjes', '#sFilter .sfstatus [aria-pressed=true]')) { await chosenInk(`${tag} Liedjes`, ['seg']); await shot(`liedjes-${w}-${theme}`) }
     else check(false, `${tag}: Liedjes shows the status filter as a segmented filter`);
-    if (await view('oefenen', '#vPrac .seg[role=tablist] [role=tab][aria-selected=true]')) await chosenInk(`${tag} Oefenen`, ['seg']);
+    if (await view('oefenen', '#vPrac .seg[role=tablist] [role=tab][aria-selected=true]')) { await chosenInk(`${tag} Oefenen`, ['seg']); await shot(`oefenen-${w}-${theme}`) }
     else check(false, `${tag}: Oefenen shows its tablist`);
-    // Opnames' scope and Mijn agenda's list or week: the same segment, no blue frame.
-    await view('opnames', '#vRec.active');
-    const scope = await p.ev(`const box=document.createElement('div');box.innerHTML='<div class="seg rs-scope"><button aria-pressed="true">a</button><button aria-pressed="false">b</button></div><div class="seg agViews" style="display:flex"><button class="sm" aria-pressed="true">c</button></div>';
-      document.getElementById('vRec').append(box);const probe=document.createElement('i');probe.style.color='var(--ink)';box.append(probe);const ink=getComputedStyle(probe).color;
-      const r=[...box.querySelectorAll('[aria-pressed=true]')].map(b=>({fill:getComputedStyle(b).backgroundColor,shadow:getComputedStyle(b).boxShadow}));box.remove();return {ink,r}`);
-    check(scope.r.every(x => x.fill === scope.ink && x.shadow === 'none'), `${tag}: Opnames' scope and Mijn agenda's view use the segmented fill`, scope);
+    if (await view('opnames', '#vRec.active .seg.rs-scope [aria-pressed=true]')) { await chosenInk(`${tag} Opnames`, ['seg']); await shot(`opnames-${w}-${theme}`) }
+    else check(false, `${tag}: Opnames shows its scope as a segmented filter`);
+    // The song editor's tabs (Tekst, Greeptabel).
+    await p.go(`/liedjes/${song.id}`);
+    await p.ev(`document.documentElement.dataset.theme=${q(theme)}`);
+    await p.until(`return !!document.querySelector('#pEdit')?.getClientRects().length`, 10000);
+    await p.ev(`const b=document.getElementById('pEdit');if(b.getAttribute('aria-pressed')!=='true')b.click()`);
+    if (await p.until(`return !!document.querySelector('.ptabs [role=tab][aria-selected=true]')?.getClientRects().length`, 8000)) { await chosenInk(`${tag} song editor`, ['tab']); await shot(`editor-${w}-${theme}`) }
+    else check(false, `${tag}: the song editor shows its tabs`);
+    await p.ev(`const b=document.getElementById('pEdit');if(b.getAttribute('aria-pressed')==='true')b.click()`);
+    // Instellingen: underline tabs, on a phone in two columns without boxed cells.
+    await p.go('/ik/instellingen');
+    await p.ev(`document.documentElement.dataset.theme=${q(theme)}`);
+    if (await p.until(`return !!document.querySelector('#ikSetTabs a')?.getClientRects().length`, 10000)) {
+      if (!await p.ev(`return !!document.querySelector('#ikSetTabs a.on')`)) await p.ev(`document.querySelector('#ikSetTabs a').click()`);
+      await p.until(`return !!document.querySelector('#ikSetTabs a.on')`);
+      const cell = await p.ev(`const s=getComputedStyle(document.querySelector('#ikSetTabs a.on'));return {top:s.borderTopWidth,left:s.borderLeftWidth}`);
+      check(cell.top === '0px' && cell.left === '0px', `${tag} Instellingen: the tabs are underlined, not boxed`, cell);
+      await chosenInk(`${tag} Instellingen`, ['tab']);
+      await shot(`instellingen-${w}-${theme}`);
+    } else check(false, `${tag}: Instellingen shows its tabs`);
   }
-  await p.ev(`delete document.documentElement.dataset.theme`);
+  await p.go('/');
+  // Mijn agenda's list or week is the same segment, no blue frame (its switch needs dates in two bands).
+  const probe = await p.ev(`const box=document.createElement('div');box.innerHTML='<div class="seg agViews" style="display:flex"><button class="sm" aria-pressed="true">c</button></div>';
+    document.querySelector('.view.active')?.append(box);const i=document.createElement('i');i.style.color='var(--ink)';box.append(i);const ink=getComputedStyle(i).color;
+    const b=box.querySelector('button'),r={ink,fill:getComputedStyle(b).backgroundColor,border:getComputedStyle(b).borderTopWidth};box.remove();return r`);
+  check(probe.fill === probe.ink && probe.border === '0px', "Mijn agenda's list or week uses the segmented fill", probe);
 
   // One keyboard behaviour: Right and Left choose the neighbour, Home and End the ends.
   await p.size(1440, 900);
-  await view('oefenen', '#vPrac .seg[role=tablist] [aria-selected=true]');
-  await p.ev(`document.querySelector('#vPrac .seg[role=tablist] [aria-selected=true]').focus()`);
-  const first = await p.ev(`return document.querySelector('#vPrac .seg[role=tablist] [aria-selected=true]').dataset.tab`);
+  await view('oefenen', '#vPrac .prhead .seg[role=tablist] [aria-selected=true]');
+  await p.ev(`document.querySelector('#vPrac .prhead .seg[role=tablist] [aria-selected=true]').focus()`);
+  const first = await p.ev(`return document.querySelector('#vPrac .prhead .seg[role=tablist] [aria-selected=true]').dataset.tab`);
   await key('ArrowRight');
-  const moved = await p.until(`const a=document.activeElement;return a?.matches('#vPrac [role=tab][aria-selected=true]')&&a.dataset.tab!==${q(first)}&&a.dataset.tab`);
+  const moved = await p.until(`const a=document.activeElement;return a?.matches('#vPrac .prhead [role=tab][aria-selected=true]')&&a.dataset.tab!==${q(first)}&&a.dataset.tab`);
   check(!!moved, 'Oefenen: Right chooses the next tab and keeps the focus on it', { first, moved });
   await key('ArrowLeft');
-  check(await p.until(`const a=document.activeElement;return a?.matches('#vPrac [role=tab][aria-selected=true]')&&a.dataset.tab===${q(first)}`), 'Oefenen: Left goes back');
+  check(await p.until(`const a=document.activeElement;return a?.matches('#vPrac .prhead [role=tab][aria-selected=true]')&&a.dataset.tab===${q(first)}`), 'Oefenen: Left goes back');
   await key('End');
-  check(await p.until(`const t=[...document.querySelectorAll('#vPrac .seg[role=tablist] [role=tab]')];return document.activeElement===t.at(-1)&&t.at(-1).getAttribute('aria-selected')==='true'`), 'Oefenen: End chooses the last tab');
+  check(await p.until(`const t=[...document.querySelectorAll('#vPrac .prhead .seg[role=tablist] [role=tab]')];return document.activeElement===t.at(-1)&&t.at(-1).getAttribute('aria-selected')==='true'`), 'Oefenen: End chooses the last tab');
 
   // A tab strip of links (Ik) moves the same way and opens the section.
   await view('ik', '#ikTabs a.on');
@@ -87,20 +122,10 @@ try {
   await p.go('/');
   await p.ev(`document.querySelector('nav.rail a[data-nav=agenda]')?.click()`);
   if (await p.until(`return !!document.querySelector('#vAgenda.active .agseg [aria-selected=true]')?.getClientRects().length`, 10000)) {
-    await chosenInk('390 Agenda', ['seg']);
     await p.ev(`document.querySelector('#vAgenda.active .agseg [aria-selected=true]').focus()`);
     await key('ArrowRight');
     check(await p.until(`return document.activeElement?.matches('.agseg [aria-selected=true]')&&document.activeElement.dataset.agseg!=='komend'`), '390 Agenda: Right opens the next view of the strip', await p.ev(`return location.pathname`));
   } else check(false, '390: Agenda shows its strip');
 
-  // Instellingen on a phone: two columns of underline tabs, no boxed cells.
-  await p.go('/ik/instellingen');
-  if (await p.until(`return !!document.querySelector('#ikSetTabs a')?.getClientRects().length`, 10000)) {
-    await p.ev(`document.querySelector('#ikSetTabs a')?.click()`);
-    await p.until(`return !!document.querySelector('#ikSetTabs a.on')`);
-    const cell = await p.ev(`const a=document.querySelector('#ikSetTabs a.on'),s=getComputedStyle(a);return {top:s.borderTopWidth,radius:s.borderTopLeftRadius}`);
-    check(cell.top === '0px', '390 Instellingen: the tabs are underlined, not boxed', cell);
-    await chosenInk('390 Instellingen', ['tab']);
-  } else check(false, '390: Instellingen shows its tabs');
   finish();
 } catch (error) { finish(error) }

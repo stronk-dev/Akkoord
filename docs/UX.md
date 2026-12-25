@@ -670,6 +670,31 @@ map replaces).
   phone shows openers a desk hides, such as Overleg's +); its short allowlist
   names a reason per entry. The public pages
   share the same rule (`tapCSS` in `internal/server/publiclang.go`).
+- **Pick a view: two components, one chosen colour** (COH-5). Choosing what a
+  page shows looks and works the same everywhere, so a member reads at a glance,
+  also in low light on stage, which one is on:
+  - **Tabs** (`.tabs`, and a `role=tablist` drawn as tabs such as the song
+    editor's `.ptabs` and the programme's `.prtabs`) for the sections of one
+    page: Scene, Ik, Band, Instellingen, the Muzikantkaart moments, the song
+    editor. The current one is underlined in ink with ink text. On a phone a
+    strip that does not fit in one line wraps into columns of the same
+    underlined tabs, never boxed buttons.
+  - **The segmented filter** (`.seg`) for narrowing or arranging one list: the
+    Agenda strip (Komend, Week, Maand, Geweest), Oefenen's Lijst and Trainer,
+    Liedjes' status choice (the Filters opener stands beside it), Opnames'
+    scope with its counts, Mijn agenda's list or week, Overleg's groups, and
+    the settings choices in the layout bar. The chosen one is filled in ink
+    with the page colour on it.
+  - Ink is the one chosen colour of both. A red fill stays for the active
+    mode (Podium, `.pri`); blue marks focus and links, never a choice.
+  - One keyboard behaviour (`viewpick.ts`): in every tab strip and tablist
+    Left and Right move to the neighbour and choose it (wrapping), Home and End
+    go to the ends, hidden or disabled entries are skipped; a link strip that
+    redraws keeps the focus on the new tab. Choosing the current one again
+    changes nothing. `viewpick.test.ts` fails on a chosen state in any other
+    colour, on a list picker with a look of its own and on a tablist entry
+    without `role="tab"`; the browser script `viewpick` measures the chosen
+    colour on the real pages at 1440 and 390, light and dark.
 
 ### Where each place serves
 
