@@ -58,7 +58,7 @@ try {
     if (!(await B.ev(`return stage.hidden`))) await key(B, 'Escape');
   }
   // S51 visual review: the stage head and bar at 390, 1280 and 1440 in Dutch and German, light and dark,
-  // with the desk Meer open at the wide widths. The head check holds in German too ("Sie: …").
+  // with the desk Meer open at the wide widths. The head check holds in German too ("Du: …").
   if (shotDir) {
     const dark = on => B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
     const both = async name => { await sleep(300); await B.shot(`${shotDir}/${name}.png`); await dark(true); await sleep(400); await B.shot(`${shotDir}/${name}-dark.png`); await dark(false); await sleep(200) };
@@ -72,7 +72,7 @@ try {
         await B.go('/setlijsten/' + set);
         await B.until(`return !!document.querySelector('[data-a=playall]')`, 8000);
         await B.ev(`document.querySelector('[data-a=playall]').click()`);
-        check(await B.until(HEAD_LINES + `return !stage.hidden&&l.length===2&&l.every(e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1)&&/${l === 'de' ? 'Sie: ' : 'Jij: Bas'}/.test(l[1].textContent)`, 8000),
+        check(await B.until(HEAD_LINES + `return !stage.hidden&&l.length===2&&l.every(e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1)&&/${l === 'de' ? 'Du: ' : 'Jij: Bas'}/.test(l[1].textContent)`, 8000),
           `${l} stage ${w}: title and part whole (S51)`, await B.ev(HEAD_SIZES));
         await both(`s51-${l}-stage-${w}`);
         if (w > 1279) {
