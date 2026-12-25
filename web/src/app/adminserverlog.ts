@@ -3,7 +3,7 @@
 // errors carry "request abcdefgh" and finds the server's own line for it
 // here, without a shell; the card also says where the full log lives
 // (Docker or systemd) and when the server last stopped uncleanly.
-import { locale, t } from './i18n.ts';
+import { locale, t, tn } from './i18n.ts';
 import { esc, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -55,7 +55,7 @@ export async function drawServerLog(box: HTMLElement, adm: Adm, find = ''): Prom
   const paint = () => {
     const q = input.value.trim().toLowerCase();
     const rows = q ? v.entries.filter(e => (e.msg + ' ' + (e.attrs || '')).toLowerCase().includes(q)) : v.entries;
-    count.textContent = !v.entries.length ? t('serverLog.empty') : q ? (rows.length ? t('serverLog.found', { n: String(rows.length), q }) : t('serverLog.none', { q })) : t('serverLog.shown', { n: String(rows.length) });
+    count.textContent = !v.entries.length ? t('serverLog.empty') : q ? (rows.length ? tn('serverLog.found', rows.length, { q }) : t('serverLog.none', { q })) : tn('serverLog.shown', rows.length);
     list.innerHTML = rows.slice(0, 100).map(e => `<li data-level="${esc(e.level)}"${e.request ? ` data-request="${esc(e.request)}"` : ''}${q && e.request === q ? ' class="admfocus"' : ''}>
       <span class="small">${esc(when(e.at))} · <b>${esc(e.level === 'ERROR' ? t('serverLog.error') : t('serverLog.warning'))}</b></span><code>${esc(e.msg)}${e.attrs ? ' · ' + esc(e.attrs) : ''}</code></li>`).join('');
   };
