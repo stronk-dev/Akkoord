@@ -7443,7 +7443,15 @@ and the relevant group.
   Oefenen occupies the third phone slot. Each row says whether someone
   started a Café topic or replied in a followed topic. Both links open the
   same discussion in the Scene. Reading it clears the item on both lists.
-- **The overview** shows *Jouw pleinen* (the joined ones, newest activity
+- **The overview** opens with *Deze week in je pleinen* (M67), folded, when
+  the musician joined a plein: the summary line names the pleinen where
+  others wrote this week (or *Het is stil in je pleinen.*); unfolded, per
+  plein the three topics that moved, newest first, each with who wrote last
+  and the first line, linking to the topic, then one line saying it is also
+  in the weekoverzicht (→ `/ik#week`), that the weekoverzicht by e-mail
+  mentions it on Monday, or where to switch that on (→ Instellingen,
+  *Rust en weekoverzicht*). A failed load says so with
+  *Opnieuw*; the list below stays usable. Then *Jouw pleinen* (the joined ones, newest activity
   first) and then the others by kind (Regio's, Genres, Instrumenten,
   Onderwerpen) as rows: how lively it is in words (*Vandaag actief*, *Deze week actief*,
   *Nog stil*; never a count), for a joined plein *Nieuw* and the last line
@@ -7452,8 +7460,8 @@ and the relevant group.
   card name). After probation, any musician can open *Plein voorstellen*
   and enter a name, kind and description. Only the proposer can edit it while
   it waits for an admin decision. A rejection shows the admin's note. On
-  approval the proposer becomes the first moderator. Links lead to the
-  week in Ik and to Instellingen → Meldingen instellen → Rust en weekoverzicht.
+  approval the proposer becomes the first moderator. A line at the foot leads
+  to Instellingen → Meldingen instellen → Rust en weekoverzicht.
 - **A plein** (`/scene/plein/{id}`, back to Pleinen) is a conversation: the header
   has the title, *Meedoen*; for moderators *Langzaam* (slow
   mode), *Logboek*, *Moderatoren*, *Overdragen* and *Bewerken* (pencil: name and *Waarover*, in the inspector; admins also get

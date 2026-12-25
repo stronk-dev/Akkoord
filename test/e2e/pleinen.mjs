@@ -175,8 +175,11 @@ try {
   check(await S.until(`return document.querySelector('[data-row=pleinrust] .srv')?.textContent.includes('weekoverzicht')&&(await (await fetch('/api/pleinen')).json()).prefs.digest===true`), 'Instellingen: switching on the weekly overview saves and shows in the row');
   if (SHOTS) { for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.ev(`document.querySelector('[data-row=pleinrust]').scrollIntoView({block:'center'})`); await S.shot(`${SHOTS}/u60-pleinrust-${w}.png`) } await S.size(1280, 900) }
   await S.go('/scene/pleinen');
-  check(await S.until(`return !!document.querySelector('#plDigest[href="/ik#week"]')`), 'Pleinen points to my single weekly overview');
-  await S.click('#plDigest');
+  // M67: Deze week in je pleinen, on top of the Pleinen tab. Only her own posts so far: a quiet week, and the line says it is in her week too.
+  const quiet = await S.until(`const d=document.getElementById('plWeek');return d&&{state:d.dataset.state,open:d.open,text:d.querySelector('summary').textContent,weekly:!!d.querySelector('[data-weekly="app"] a[href="/ik#week"]'),before:!!d.closest('#plAll')&&!!document.getElementById('plJoined')&&!!(d.compareDocumentPosition(document.getElementById('plJoined'))&4)}`);
+  check(quiet && quiet.state === 'quiet' && !quiet.open && /Deze week in je pleinen/.test(quiet.text) && /Het is stil in je pleinen/.test(quiet.text) && quiet.weekly && quiet.before, 'Pleinen: this week in my pleinen, folded above Jouw pleinen; quiet, and also in my week', quiet);
+  await S.ev(`document.getElementById('plWeek').open=true`);
+  await S.click('#plWeek [data-weekly] a');
   check(await S.until(`return document.querySelector('#ovWeek')?.open&&!!document.querySelector('#ovWeekBody a[href$="#plRustH"]')`), 'Pleinen opens this week inside Ik');
 
   // ---- W37 (A1 4C): deleting your own message can be undone for a moment ----
@@ -343,6 +346,26 @@ try {
   await S.send('Page.bringToFront');
   await S.go('/scene/prikbord');
   check(await S.until(`const a=document.querySelector('#scTabs a[data-tab=pleinen]');return !!a?.querySelector('.udot')&&!/\\d/.test(a.textContent)`), 'news in a joined plein: a dot on the Pleinen tab', await S.ev(`return document.querySelector('#scTabs a[data-tab=pleinen]')?.outerHTML`));
+  // M67: the summary names the topics that moved in Gear this week, who wrote last and one line, newest first; no numbers.
+  await S.go('/scene/pleinen');
+  await S.until(`return !!document.querySelector('#plWeek[data-state=news]')`);
+  if (SHOTS) { await S.size(390, 844); await sleep(300); await S.shot(`${SHOTS}/m67-plweek-folded-390.png`); await S.size(1280, 900) }
+  await S.ev(`document.getElementById('plWeek').open=true`);
+  const wk = await S.ev(`const d=document.getElementById('plWeek'),g=[...d.querySelectorAll('h4')].find(h=>h.textContent==='${gear.title}');
+    const lines=g?[...g.nextElementSibling.querySelectorAll('li')].map(li=>({href:li.querySelector('a').getAttribute('href'),title:li.querySelector('a').textContent,line:li.querySelector('.small').textContent})):[];
+    return {summary:d.querySelector('summary').textContent,lines,digits:/\\d/.test(d.querySelector('summary').textContent)}`);
+  check(wk && wk.summary.includes(gear.title) && wk.lines.length === 3
+    && wk.lines[0].href === `/scene/plein/${gear.id}` && wk.lines[0].title === 'In het plein' && wk.lines[0].line === 'Kees · Koperkapel: Koop mijn versterker, 50 euro'
+    && wk.lines[1].href === '/scene/onderwerp/' + followed && wk.lines[1].line === 'Kees · Koperkapel: Probeer flatwounds.'
+    && wk.lines[2].href === '/scene/onderwerp/' + other.j.id && wk.lines[2].title === 'Oefenruimte' && /^Anna/.test(wk.lines[2].line)
+    && !wk.digits, 'Pleinen: this week names each topic that moved, who wrote and one line, newest first; no count in the summary line', wk);
+  if (SHOTS) { for (const theme of ['light', 'dark']) { await S.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.ev(`document.getElementById('plWeek').scrollIntoView({block:'start'})`); await S.shot(`${SHOTS}/m67-plweek-${theme}-${w}.png`) } } await S.send('Emulation.setEmulatedMedia', { features: [] }); await S.size(1280, 900) }
+  await S.click(`#plWeek a[href="/scene/onderwerp/${followed}"]`);
+  check(await S.until(`return location.pathname.endsWith('/scene/onderwerp/${followed}')&&document.querySelector('#tConv')?.textContent.includes('Probeer flatwounds.')`), 'Pleinen: a line opens its topic');
+  await S.go('/ik#week');
+  check(await S.until(`return document.querySelector('#ovWeek')?.open&&!!document.querySelector('#ovWeekBody a[href="/scene/onderwerp/${followed}"]')`), 'the week in Ik: the same lines, linking to the topic', await S.ev(`return document.getElementById('ovWeekBody')?.innerHTML`));
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.ev(`document.getElementById('ovWeek').scrollIntoView({block:'start'})`); await S.shot(`${SHOTS}/m67-ikweek-${w}.png`) }
+  if (SHOTS) await S.size(1280, 900);
   await K.send('Page.bringToFront');
   await A.go(`/scene/plein/${gear.id}`);
   check(await A.until(`return !!document.querySelector('#plActs select[data-pa=slow]')`), 'moderator: slow mode and the log in the header');

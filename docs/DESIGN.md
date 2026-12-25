@@ -3045,9 +3045,14 @@ live sync, cards) is Overleg's, with the rules below on top.
   plein shows a dot when someone else wrote after you last read it, an
   unjoined one never does. Mentions and replies notify as in Overleg, but in
   the person's quiet hours (`plein_prefs`, default 23:00–09:00) they wait in
-  `plein_held` and are delivered after. The optional weekly digest *Uit je
-  pleinen* (off by default) shows up to three recent lines per joined plein
-  in the week in Ik, without numbers.
+  `plein_held` and are delivered after. *Deze week in je
+  pleinen* (`store.Digest`, `GET /api/pleinen/digest`): per joined, unmuted
+  plein the three topics with the newest post by someone else in the last
+  7 days, one line each (topic title, who wrote, the first line), linking
+  to the topic; topics a blocked person started stay out, as in the topic
+  list. Scene → Pleinen shows it folded above *Jouw pleinen*, read on
+  request; the optional weekly overview (off by default) carries the same
+  lines in the week in Ik and only a count-free line in mail. No numbers.
 - **Live:** a post, edit or hide pings every member who may read the pleinen
   (topic `talk`, path `/api/convs/{id}`); plein settings ping
   `/api/pleinen`.
