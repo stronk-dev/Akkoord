@@ -9,12 +9,12 @@
 // person, starts a player or microphone, or saves anything but its own
 // progress; examples (F11) live in the browser only.
 import { PHONE } from './widths.ts';
-import { $, app, esc, formDialog, here, on, owner, pagePath, removeStored, toast } from './core.ts';
+import { $, app, callsInFlight, esc, formDialog, here, on, owner, pagePath, removeStored, toast } from './core.ts';
 import { t, tn } from './i18n.ts';
 import { icon } from './icons.ts';
 import { moreTabs } from './tiers.ts';
 import { CATALOGUE, DOMAINS, anchors, chapter, chapters, hooks, type Chapter, type Role, type Step } from './tourbook.ts';
-import { counter, nextPresent, resumeAt, placeCard, overlaps, forward, forYou, nextChapter, union, shadePath, type Box } from './tourplan.ts';
+import { anchorGone, counter, nextPresent, resumeAt, placeCard, overlaps, forward, forYou, nextChapter, union, shadePath, type Box } from './tourplan.ts';
 import './tour/index.ts';
 
 type Route = (active?: () => boolean) => Promise<void>;
@@ -224,6 +224,24 @@ async function anchorOf(s: Step, ms: number) {
     if (Date.now() > end) return [];
     await wait(120);
   }
+}
+/** The plan's look (M71): like anchorOf, but a control that is late on a slow device is not
+ *  called absent while the page is still loading or drawing (tourplan.ts anchorGone). */
+async function anchorSettled(s: Step, ms: number) {
+  const start = Date.now();
+  let changed = start;
+  const seen = new MutationObserver(list => { if (list.some(m => !(m.target instanceof Element ? m.target : m.target.parentElement)?.closest('#appTour'))) changed = Date.now() });
+  seen.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+  try {
+    for (;;) {
+      if (!active()) return [];
+      const els = resolve(s.anchor);
+      if (els.length) return els;
+      const now = Date.now();
+      if (anchorGone({ elapsed: now - start, wait: ms, reads: callsInFlight(), quietFor: now - changed })) return [];
+      await wait(120);
+    }
+  } finally { seen.disconnect() }
 }
 
 function build(): { root: HTMLElement; card: HTMLElement } {
@@ -529,7 +547,7 @@ async function plan(r: Run) {
     if (!active()) return;
     if (s.skipIf?.()) { r.present[j] = false; continue }
     await go(routeOf(s));
-    r.present[j] = (await anchorOf(s, s.wait ?? 2500)).length > 0;
+    r.present[j] = (await anchorSettled(s, s.wait ?? 2500)).length > 0;
   }
 }
 

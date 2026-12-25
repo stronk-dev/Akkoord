@@ -15,6 +15,16 @@ export function nextPresent(present: readonly boolean[], i: number, d: 1 | -1) {
   return -1;
 }
 
+/** M71: when the plan may call a step's control absent. Not after a fixed time alone: a slow phone
+ *  draws a page well after 2.5 s. Absent once the step's own wait has passed and the page holds still
+ *  (no read of the app in flight, no change to the page for quietMs), or at the latest after capMs. */
+export const ANCHOR_QUIET_MS = 500, ANCHOR_CAP_MS = 12000;
+export function anchorGone(o: { elapsed: number; wait: number; reads: number; quietFor: number; quietMs?: number; capMs?: number }) {
+  if (o.elapsed < o.wait) return false;
+  if (o.elapsed >= Math.max(o.wait, o.capMs ?? ANCHOR_CAP_MS)) return true;
+  return o.reads === 0 && o.quietFor >= (o.quietMs ?? ANCHOR_QUIET_MS);
+}
+
 /** Where to resume: the stored step if it is there, else the next one, else the last one there. */
 export function resumeAt(present: readonly boolean[], step: number) {
   const s = Math.max(0, Math.min(step, present.length - 1));
