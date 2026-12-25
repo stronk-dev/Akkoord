@@ -654,7 +654,8 @@ try {
     check(made.status===201, 'earlier gig '+n);
   }
   const rings = (await call(V,'GET','/api/practice?today='+day(0))).j.gigs;
-  check(rings.length===3&&rings.every(r=>r.setlist===earlier.id),'the requested set is outside the readiness rings');
+  // One set per gig (M18): the later two earlier gigs link their own copy of Voorprogramma.
+  check(rings.length===3&&rings.every(r=>r.setlist!==sl.id)&&rings.some(r=>r.setlist===earlier.id),'the requested set is outside the readiness rings', rings);
   const gigUrl = `/planner/${gig.day.slice(0, 7)}?event=${gig.id}`;
   const sheet = `const c=document.querySelector('.plev[data-ev="${gig.id}"]');if(!c||!c.querySelector('.pltimes'))return false;
     const at=s=>{const e=c.querySelector(s);return e?[...c.querySelectorAll('*')].indexOf(e):-1};const t=c.textContent;

@@ -33,8 +33,10 @@ try{
   const song=(await call(a,'POST','/api/songs',{body:'Title: Zomerregen\n\n[Refrein]\nAm\n'})).j.id;
   const roles='/api/songroles/'+song;
   const set=(await call(a,'POST','/api/setlists',{name:'Vrijdagavond',items:[{song}]})).j.id;
-  const evening=async day=>(await call(a,'POST','/api/planner/events',{day,part:'avond',kind:'repetitie',setlist:set})).j.id;
-  const first=await evening('2030-07-12'),second=await evening('2030-07-13');
+  const evening=async day=>(await call(a,'POST','/api/planner/events',{day,part:'avond',kind:'repetitie',setlist:set})).j;
+  // One set per gig (M18): the second evening links its own copy of the set.
+  const firstEv=await evening('2030-07-12'),secondEv=await evening('2030-07-13');
+  const first=firstEv.id,second=secondEv.id,secondSet=secondEv.setlist;
   await call(a,'PUT','/api/planner/availability',{day:'2030-07-12',part:'avond',answer:'niet'});
   await call(b,'PUT','/api/planner/availability',{day:'2030-07-12',part:'avond',answer:'kan'});
   await a.go('/liedjes/'+song);
@@ -139,7 +141,7 @@ try{
   await b.click(path+'[data-part="0"] [data-role=offer]');
   check(await text(b,path+'[data-part="0"]','aangeboden'),'offer to fill a gap on one evening');
   check(await b.until(`return [...document.querySelectorAll('.srSong')].some(s=>s.textContent.includes('Anna kan niet')&&s.textContent.includes('Pim')&&s.textContent.includes('aangeboden')&&s.textContent.includes('Vervanging nodig'))`),'available volunteer is separate from the confirmed absent player');
-  const night=async id=>(await call(b,'GET',roles+'?set='+set+'&event='+id)).j;
+  const night=async id=>(await call(b,'GET',roles+'?set='+(id===second?secondSet:set)+'&event='+id)).j;
   check((await night(first)).parts[0].players.length===2&&(await night(second)).parts[0].players.length===1,'same set on another night is untouched');
   check((await call(a,'GET',roles)).j.parts[1].players.length===1,'song lineup unaffected by the set exception');
   await b.click(path+'[data-close]');

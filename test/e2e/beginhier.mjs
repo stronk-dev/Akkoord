@@ -49,7 +49,7 @@ try {
   let a = await A.until(`return document.querySelector('#vToday.active #jdBegin')&&document.querySelector('#jdBegin .bgcount')`, 10000) && await list(A);
   check(a?.kind === 'founder' && a.head === 'Begin hier · oprichter' && a.count === '0 van 6' && a.bar,
     'founder: Begin hier · oprichter, 0 van 6 with a bar', a);
-  check(a?.rows.join() === 'begin_songs,begin_invite,roles,begin_plan,begin_setlist,begin_record', 'founder: the six rows of §8.2 in order', a?.rows);
+  check(a?.rows.join() === 'begin_invite,begin_songs,roles,begin_plan,begin_setlist,begin_record', 'founder: the six rows of §8.2 in order (M47: Nodig je band uit first)', a?.rows);
   check(/Zet jullie liedjes erin/.test(a?.text) && /Nodig je band uit/.test(a?.text) && /Neem een repetitie op/.test(a?.text) && a.small === 0 && !a.wide,
     'founder: the rows say what to do, every row a 44 px target, nothing wider than the tile', a);
   if (SHOTS) await A.shot(`${SHOTS}/beginhier-founder-390.png`);
@@ -69,7 +69,7 @@ try {
   await A.size(1440, 900);
   await today(A);
   a = await A.until(`return document.querySelector('#vToday.active #jdBegin .bgcount')?.textContent==='3 van 6'`, 8000) && await list(A);
-  check(a?.count === '3 van 6' && a.rows.join() === 'begin_songs,begin_invite,begin_record,roles+,begin_plan+,begin_setlist+',
+  check(a?.count === '3 van 6' && a.rows.join() === 'begin_invite,begin_songs,begin_record,roles+,begin_plan+,begin_setlist+',
     '3 van 6: the three done rows ticked at the bottom', a);
   check(await A.ev(`const d=document.querySelector('#jdBegin a[data-kind=roles] b'),o=document.querySelector('#jdBegin a[data-kind=begin_songs] b');
     const s=getComputedStyle(d);return s.textDecorationLine.includes('line-through')&&s.color!==getComputedStyle(o).color&&!getComputedStyle(o).textDecorationLine.includes('line-through')`),
