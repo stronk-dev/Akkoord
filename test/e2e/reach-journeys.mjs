@@ -1805,7 +1805,7 @@ export const JOURNEYS = c => {
     J('lid-eerste-set', 'nieuw', 'once', 'phone', 'Learn the set from the tour', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → the line → Rondleiding → De set en het podium', prep: c.tourFresh,
       // On a phone the chapter opens with its wayfinder card, "Setlijsten vind je onder Meer" (M32: Setlijsten is a place under Meer).
-      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next], #appTour[data-step=wayfinder] [data-next]' }),
+      steps: [tap('#tourLineGo'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next], #appTour[data-step=wayfinder] .tourRing:not([hidden])' }),
     // I20 F12: the founder's song list into the band; chapter Liedjes erin ends on Nu echt with the same import.
     J('oprichter-lijst-importeren', 'leider', 'once', 'phone', 'Import the band’s song list in one go', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Liedjes → + Liedje → Hele map of zip (also the tour: Liedjes erin → Nu echt)', act: true,
