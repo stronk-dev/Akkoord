@@ -74,8 +74,9 @@ function receiveFail(j: any): string {
 function reqCard(q: Req): string {
   const host = hostOf(q.target);
   const who = q.lids_agreed > 1 ? T('mva.twoLids', { a: q.asked_name || '?', b: q.agreed_name || '?' }) : T('mva.oneLid', { a: q.asked_name || '?' });
-  const key = q.target_key ? `<p class="small" id="mvaKey${q.id}">${icon('check')} ${T('mva.keyChecked', { host, key: q.target_key })}</p>`
-    : `<button class="sm" data-key="${q.id}">${icon('key')} ${T('mva.checkKey', { host })}</button>`;
+  // After an update the admin checks again: the check also compares the versions.
+  const key = (q.target_key ? `<p class="small" id="mvaKey${q.id}">${icon('check')} ${T('mva.keyChecked', { host, key: q.target_key })}</p>` : '')
+    + (!q.target_key || q.update ? `<button class="sm" data-key="${q.id}">${icon('key')} ${T('mva.checkKey', { host })}</button>` : '');
   return `<div class="admcard mvaReq" data-req="${q.id}"><h3>${esc(q.band)} <span class="small">${T('mva.to', { host })}</span></h3>
     <p class="small">${T('mva.when', { when: when(q.at) })} · ${who} · ${q.public_redirect ? T('mvp.redirectOn') : T('mvp.redirectOff')} · ${q.wipe_now ? T('mvp.wipeOn') : T('mvp.wipeLater')}</p>
     ${q.update ? `<p class="small warn" id="mvaUpdate${q.id}">${icon('warn')} ${T(q.update === 'there' ? 'mva.updateThere' : 'mva.updateHere', { host, version: q.target_version || '?' })}</p>` : ''}

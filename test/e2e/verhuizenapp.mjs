@@ -166,6 +166,27 @@ try {
   const key = await A.until(`return document.querySelector('#admMoves [id^=mvaKey]')?.textContent`, 8000);
   const newKey = sql(NEWDB, `SELECT id FROM fed_keys WHERE retired_at IS NULL ORDER BY created DESC LIMIT 1`);
   check(key && key.includes(newKey), 'M3: one tap checks the new server\'s key', { key, newKey });
+  // M51: the new server runs an older version (as its key check would find): the card says to
+  // update it first, a move now is not fenced, both lids read why, and a second check clears it.
+  const rid = sql(DB, `SELECT id FROM band_move_requests WHERE workspace_id=${ws}`);
+  sql(DB, `UPDATE band_move_requests SET target_update='there', target_version='v2026.11.01' WHERE id=${rid}`);
+  await A.go('/beheer?tab=bands');
+  const upd = await A.until(`return document.getElementById('mvaUpdate${rid}')?.textContent`, 8000);
+  check(/oudere versie/.test(upd ?? '') && upd.includes(`localhost:${NEWPORT}`) && await A.ev(`return !!document.querySelector('#admMoves [data-key]')`), 'M51: the card says to update the new server first and offers the check again', upd);
+  await shots(A, 'beheer-bijwerken', '/beheer?tab=bands', `return !!document.getElementById('mvaUpdate${rid}')`);
+  await twice(A, '#admMoves [data-now]');
+  const blocked = await A.until(`return document.getElementById('mvaErr${rid}')?.textContent`, 10000);
+  check(/oudere versie/.test(blocked ?? '') && sql(DB, `SELECT status FROM workspaces WHERE id=${ws}`) === 'active', 'M51: the move waits for the update; the band is not read-only', blocked);
+  const told = sql(DB, `SELECT count(*) FROM messages WHERE body LIKE '%kon nog niet beginnen%'`);
+  check(told === '1', 'M51: the lids read once why the move waits', told);
+  await F.go(`/b/${slug}/band/instellingen#verhuizen`);
+  const lidWhy = await F.until(`return document.getElementById('mvErr')?.textContent`, 8000);
+  check(/oudere versie/.test(lidWhy ?? ''), 'M51: the move pane says the new server is updated first', lidWhy);
+  await shots(F, 'm3-wacht', `/b/${slug}/band/instellingen#verhuizen`, `return !!document.getElementById('mvErr')`);
+  await A.go('/beheer?tab=bands');
+  await A.until(`return !!document.querySelector('#admMoves [data-key]')`, 8000);
+  await A.click('#admMoves [data-key]');
+  check(await A.until(`return !document.getElementById('mvaUpdate${rid}')&&!!document.getElementById('mvaKey${rid}')`, 8000), 'M51: after the update the key check finds the same version');
   await twice(A, '#admMoves [data-now]');
   const moveId = await A.until(`return document.querySelector('#admMoves [data-move-card]')?.dataset.moveCard`, 15000);
   check(moveId, 'M3: fenced and packed; the move is in Beheer', moveId);
@@ -393,14 +414,9 @@ try {
   await A.click(`${vcard} [data-apply=ontvangstbewijs]`);
   check(await poll(() => sql(DB, `SELECT state FROM band_moves WHERE move='${vmove}'`) === 'released', 8000), 'V16: released with the ontvangstcode');
 
-  // The follower's last mail, then the address is gone.
-  const lastMail = await mailTo('fan@voorbeeld.nl', m => /is verhuisd/.test(m.subject || ''), 30000);
-  const want = `${NEW}/verhuisd/${vmove}/page/0`;
-  check(lastMail && lastMail.subject === 'De Vuurvliegjes is verhuisd' && lastMail.text.includes('De Vuurvliegjes is verhuisd · volg ze opnieuw op het nieuwe adres') && lastMail.text.includes(want) && /volg-weg/.test(lastMail.text),
-    'V16 (S91): the follower gets one last mail with the new server\'s address, also without public redirects, and the unsubscribe', lastMail?.subject);
-  check(sql(DB, `SELECT coalesce(target_origin,'') FROM band_tombstones WHERE move='${vmove}'`) === '', 'S91: without the tick the old public pages name no server');
-  check(sql(DB, `SELECT count(*) FROM mail_follows WHERE address='fan@voorbeeld.nl'`) === '0' && sql(DB, `SELECT count(*) FROM mail_follow_moved`) === '0', 'V16: the address is deleted on the old server');
-  check(sql(NEWDB, `SELECT count(*) FROM mail_follows`) === '0', 'V16: addresses never travel');
+  // M51: the follower's last mail waits until the band page is public on the new server.
+  await sleep(2500);
+  check(!mails().some(m => m.to.toLowerCase().includes('fan@voorbeeld.nl') && /is verhuisd/.test(m.subject || '')) && sql(DB, `SELECT count(*) FROM mail_follow_moved`) === '1', 'M51: no last mail while the new page is not public yet');
 
   // The old admin sends the vrijgave; the new admin applies it.
   await A.go('/beheer?tab=bands');
@@ -414,13 +430,29 @@ try {
   await sleep(800);
   check(sql(NEWDB, `SELECT state FROM band_moves WHERE move='${vmove}'`) === 'home', 'V16: Vrijgave toepassen: De Vuurvliegjes live on the new server');
   // The mail's link: "not public yet" until the band switches its page on there, then the page.
+  const want = `${NEW}/verhuisd/${vmove}/page/0`;
   const before = await fetch(want, { redirect: 'manual' });
   check(before.status === 200 && /openbaar/i.test(await before.text()), 'V16: the last mail\'s link says the page is not public yet', before.status);
+  // M51: the move pane tells the lids that followers wait for the page.
+  await VR.go(`/b/${vtslug}/band/instellingen#verhuizen`);
+  const wait = await VR.until(`return document.getElementById('mvPageWait')?.textContent`, 8000);
+  check(/volg/i.test(wait ?? ''), 'M51: the move pane says followers on the old server wait for the band page', wait);
+  await shots(VR, 'm10-volgers-wachten', `/b/${vtslug}/band/instellingen#verhuizen`, `return !!document.getElementById('mvPageWait')`);
   const on = await call(VR, 'PUT', `/api/b/${vtslug}/band/page`, { public: { on: true, bio: true } });
   sql(NEWDB, `UPDATE accounts SET probation_off=unixepoch() WHERE id=(SELECT account_id FROM members WHERE display_name='Vera' LIMIT 1)`);
   const on2 = on.status === 200 ? on : await call(VR, 'PUT', `/api/b/${vtslug}/band/page`, { public: { on: true, bio: true } });
   const after = await fetch(want, { redirect: 'manual' });
   check(on2.status === 200 && after.status === 302 && /\/p\//.test(after.headers.get('location') ?? ''), 'V16: once the band is public there, the link opens its public page', { on: on2.status, status: after.status, to: after.headers.get('location') });
+  // M51: the new server told the old one (one signed request); now the last mail goes.
+  check(await poll(() => sql(DB, `SELECT coalesce(peer_public_at,0) FROM band_moves WHERE move='${vmove}'`) !== '0', 10000), 'M51: the old server knows the new page is public');
+  // The follower's last mail, then the address is gone.
+  const lastMail = await mailTo('fan@voorbeeld.nl', m => /is verhuisd/.test(m.subject || ''), 30000);
+  check(lastMail && lastMail.subject === 'De Vuurvliegjes is verhuisd' && lastMail.text.includes('De Vuurvliegjes is verhuisd · volg ze opnieuw op het nieuwe adres') && lastMail.text.includes(want) && /volg-weg/.test(lastMail.text),
+    'V16 (S91): the follower gets one last mail with the new server\'s address, also without public redirects, and the unsubscribe', lastMail?.subject);
+  check(sql(DB, `SELECT coalesce(target_origin,'') FROM band_tombstones WHERE move='${vmove}'`) === '', 'S91: without the tick the old public pages name no server');
+  check(sql(DB, `SELECT count(*) FROM mail_follows WHERE address='fan@voorbeeld.nl'`) === '0' && sql(DB, `SELECT count(*) FROM mail_follow_moved`) === '0', 'V16: the address is deleted on the old server');
+  check(sql(NEWDB, `SELECT count(*) FROM mail_follows`) === '0', 'V16: addresses never travel');
+
 } catch (e) {
   check(false, 'script error', String(e?.stack || e));
 } finally {
