@@ -529,7 +529,7 @@ async function drawTab() {
       const queue=params.get('jobs');
       if(queue&&['running','queued','failed','today'].includes(queue))jobs.dataset.view=queue;
       jobs.dataset.machine=params.get('machine')||'';
-      await withQueue(panel,drawRuns(jobs,{adm,ago,title: uiText('uiBand.taken'),after:updateQueue},params.get('kind')||''));
+      await withQueue(panel,drawRuns(jobs,{adm,ago,title: uiText('beheer.jobsTitle'),after:updateQueue},params.get('kind')||''));
       break;
     }
     case 'inrichten': {

@@ -2071,7 +2071,7 @@ export const JOURNEYS = c => {
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '#admMove #admStorage [data-durable]' }),
     J('adm-failed-jobs', 'admin', 'rare', 'desk', 'See what failed on a machine and retry it (Taken, M13)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Bewaken → Taken',
       steps: [tap('#admBtn'), ...admTab('bewaken'), tap('.admsubs [data-view=taken]'), tap('#admJobs [data-view=failed]')], goal: '#admJobs[data-view=failed] [data-view=failed][aria-pressed=true]',
-      trigger: { kind: 'Overzicht: Mislukte taken', path: '/beheer?tab=bewaken&view=taken&focus=admRuns&jobs=failed' } }),
+      trigger: { kind: 'Overzicht: Mislukte verwerking', path: '/beheer?tab=bewaken&view=taken&focus=admRuns&jobs=failed' } }),
     J('adm-plan', 'admin', 'rare', 'desk', "Change a band's plan", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Bands → the band',
       steps: [tap('#admBtn'), ...admTab('bands'), tap({ t: 'De Demoband', in: '#admBands', sel: 'a' })], goal: '.admbandplan select[data-plan]' }),
     J('adm-mediator', 'admin', 'rare', 'desk', 'Make someone a bemiddelaar', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Mensen → Accounts',

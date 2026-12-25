@@ -1392,7 +1392,7 @@ and also browsable on its own.
 - List with search, grouped/filterable by status. Status order (Dec 2026, the
   band's own meaning): *Suggestie* (an idea: do we add it, try it at the next
   jam?) → *Uitzoeken* (we're doing it, but form, chords and who plays/sings what
-  still need work) → *Oefenen* (the form is fixed, not mastered yet) → *Klaar*.
+  still need work) → *Instuderen* (the form is fixed, not mastered yet) → *Klaar*.
   Anyone changes a status directly; only adding or dropping a song is voted on.
 - **+ Liedje** (one primary button at the top of the list, `#sAdd`, Dec 2026)
   opens the app menu with one line of explanation per way in:
@@ -5359,8 +5359,8 @@ opened once.
 - *Oefenen* names "Avondrood · refrein" and "Am → F".
 - To see whether the band is ready, he taps "Klaar voor vrijdag? 12 van 14 ›"
   on the *Straks* tile (U99b). That opens Band → Overzicht, where *Klaar voor vr 20 dec?* shows
-  the readiness bar (12 Klaar, 2 Oefenen, 0 Uitzoeken), "4 ja · 1 open"
-  and the two titles still on Oefenen.
+  the readiness bar (12 Klaar, 2 Instuderen, 0 Uitzoeken), "4 ja · 1 open"
+  and the two titles still on Instuderen.
 
 **J3. A band leader manages members and releases.** Sanne (lid) opens
 Vandaag.
@@ -5845,7 +5845,7 @@ group of Instellingen only the group's own back shows.
 │                                                                                                           │
 │ ┌ Klaar voor vr 20 dec? ────────────────────────────────────────────────────────────────────────────────┐ │
 │ │ 12 van 14 klaar · Optreden · 21:30 · Café De Ruif · "Winter"                                          │ │
-│ │ ███████████████████████████████████████████░░░░░  12 klaar · 2 oefenen · 0 uitzoeken                  │ │
+│ │ ███████████████████████████████████████████░░░░░  12 klaar · 2 instuderen · 0 uitzoeken               │ │
 │ │ Nog niet op Klaar: Avondrood, Zwerver · Beschikbaar: 4 kunnen · 1 open · Taken open: geluid           │ │
 │ └─────────────────────────────────────────────────────────────────────── Naar de dag in de Agenda › ┘ │
 │ ┌ Leden ────────────────┐ ┌ Dit jaar ──────────────┐                                                      │
@@ -5958,7 +5958,7 @@ each of those is one tap from the menu and one on the setting.
 │                                                                                                           │
 │  Weergave              │ Weergave                                                                         │
 │  Meldingen instellen   │ Thema, podiumlicht en taal.                                                      │
-│  Luisteren en diensten │  Thema                   Automatisch                                             │
+│  Spelers en diensten │  Thema                   Automatisch                                             │
 │  App en offline        │   [ Automatisch | Licht | Donker ]                                               │
 │                        │  Podiumlicht             Automatisch                                 Wijzigen    │
 │                        │  Oefenen of Scene in de telefoonbalk  …                                          │
@@ -5973,7 +5973,7 @@ each of those is one tap from the menu and one on the setting.
 - **Four tabs** (`/ik/instellingen#apparaat`, `#muzikant`, `#veilig`,
   `#ingrijpend`), each with its groups:
   - *Dit apparaat*: *Weergave* (Thema, open; Podiumlicht; the bar's third
-    slot; Taal; Pen), *Meldingen instellen*, *Luisteren en diensten*, *App
+    slot; Taal; Pen), *Meldingen instellen*, *Spelers en diensten*, *App
     en offline* (install, offline, the pedal test, panel widths);
   - *Ik als muzikant*: *Jij in {band}* (`/ik/profiel`, which `/ik#prRoles`
     redirects to; its last row *Rekeningnummer*, `/ik/profiel#prIban`, E53, is
@@ -6162,7 +6162,7 @@ today.
 | Installeren | top of Instellingen | browser | once | **I· App en offline** (tab *Dit apparaat*) |
 | Taal, Vertaling verbeteren | Instellingen | all | once | **I· Weergave** (tab *Dit apparaat*) |
 | 21 display rows | Instellingen | all | rare | **I· Weergave** (theme, stage light, bar, pen) and **I· Grepen en akkoorden** (tab *Ik als muzikant*: Grepen, Blad, Akkoorden) |
-| Spelers insluiten, YouTube-host, Spotify | Instellingen | all; Spotify when offered | once | **I· Luisteren en diensten**; V · D when Spotify expires within 14 days |
+| Spelers insluiten, YouTube-host, Spotify | Instellingen | all; Spotify when offered | once | **I· Spelers en diensten**; V · D when Spotify expires within 14 days |
 | Tips, reminders (this band only), Meldingen op dit apparaat, e-mail kinds | Instellingen | full; mail when on | once | **I· Meldingen instellen** (reminders: one row per band) |
 | Offline, Nu bijwerken, wissen; pedal test, tuner; panel widths | Instellingen · Dit apparaat | full / all | rare | **I· App en offline** (the pedal as the *Testen* row; the tuner moved to Oefenen's header in U52 and stays in the song and stage menus) |
 | Leave a band | band menu (aanhang, wacht); Leden row (lid, invaller) | all | once | **I· Ingrijpend** (one row per band); the old places stay as shortcuts |
@@ -6239,7 +6239,7 @@ Group names and their one-liners:
 - *Jij in De Wolven*: "Zo zien je bandleden je."
 - *Weergave*: "Thema, podiumlicht en taal." (the Pen rows follow once a pen touched the device)
 - *Grepen en akkoorden*: "Hoe grepen en akkoorden er voor jou uitzien."
-- *Luisteren en diensten*: "Spelers en je eigen Spotify."
+- *Spelers en diensten*: "Spelers en je eigen Spotify."
 - *Meldingen*: "Wat je hoort, waar en van wie." It opens with *Wat komt waar* (U67), unfolded: the kinds down, the channels across (*Dit apparaat*, *E-mail* while the server sends notice mail), a *Zoals standaard* row on top that resets a column, and *Aanzetten* in the device column while it is off. The bell always lists everything.
 - *Privacy*: "Wie jou kan bereiken en wat je band ziet."
 - *Account*: "Inloggen, herstellen en je e-mailadres."
@@ -7672,7 +7672,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 
 | Group | Row menu | Liedacties |
 |---|---|---|
-| Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
+| Status | Suggestie, Uitzoeken, Instuderen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
 | Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Tekst importeren (opens Bewerken with the words' card, §4al); Bronnen is in the study row and Tekenen in the song's row (S72, W30) |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Stemmen; Werklijst, Oefen grepen and the leerlijst chip are in the study row (W30; in ⋯ on a phone); Oefen grepen folds under Meer for a member without a chord instrument |
@@ -7701,7 +7701,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
   song in every status (band leader, 19 Dec 2026): the song bar keeps it as
   its big button and the menu puts Spelen right after the status. In the row menu the other
   two steps follow the loop from where the song is: Suggestie and Uitzoeken
-  show Voorbereiden before Oefenen, Oefenen and Klaar the other way round.
+  show Voorbereiden before Oefenen, Instuderen and Klaar the other way round.
   Delen and Beheren come last.
 - **One owner** (§4ad). What the song page already shows has no second entry
   in Liedacties: the status chip, Podium, Luisteren, Bewerken, Opmaak,
@@ -8434,7 +8434,7 @@ longer carries *Jouw stap op het Spoor*. The statuses the line counts work
 themselves out (DESIGN §4e). What follows describes the tile as it was built;
 where it says Vandaag, read Band → Overzicht.
 
-The song loop of domain 1 (Kiezen, Uitzoeken, Oefenen, Klaar, Spelen,
+The song loop of domain 1 (Kiezen, Uitzoeken, Instuderen, Klaar, Spelen,
 Terugluisteren) as one tile on Vandaag, so that a member sees where the
 band's songs are and what the loop asks of them, and goes there in one tap.
 Picked from three mock-ups (a ring, a line, a board): the line (*Spoor*).
@@ -8492,7 +8492,7 @@ loop replaces Gemist's *Zo staat de band ervoor*: one place per question.
   right under Begin hier: that is their week.
 - **Every station, count, song and the button is one tap to its home:**
   Kiezen → Overleg · Onderwerpen; Uitzoeken → Liedjes filtered on
-  Uitzoeken (`/liedjes?status=uitzoeken`); Oefenen → Oefenen (an invaller:
+  Uitzoeken (`/liedjes?status=uitzoeken`); Instuderen → Oefenen (an invaller:
   her leerlijst); Klaar → Liedjes filtered on Klaar; Spelen → the set;
   Terugluisteren → the latest session recording; a song → the song; a
   proposal → its thread; a take → the recording.

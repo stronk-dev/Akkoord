@@ -831,10 +831,10 @@ try {
   check(await A.ev(`return !!document.getElementById('admSetup') && !!document.querySelector('.admattention a')`),'setup journeys and warnings show together');
   check(!!adminWidth && await A.until(`return admWrap.offsetWidth===${adminWidth} && ${adminWidth}>=Math.min(vAdmin.clientWidth,1376)-1`),
     'dashboard and log share the desktop width', [adminWidth,await A.ev('return [admWrap.offsetWidth,vAdmin.clientWidth,innerWidth]')]);
-  // Mislukte taken opens Bewaken → Taken on Mislukt.
+  // Mislukte verwerking opens Bewaken → Verwerking on Mislukt.
   await A.click('.admattention [href*="jobs=failed"]');
   check(await A.until(`const l=document.getElementById('admJobs');return location.search.includes('tab=bewaken')&&document.activeElement?.id==='admRuns'&&l?.dataset.view==='failed'&&l.querySelector('[data-view=failed]')?.getAttribute('aria-pressed')==='true'`, 10000),
-    'Mislukte taken lands on Bewaken → Taken, view Mislukt', await A.ev(`return location.search+' '+document.activeElement?.id+' '+document.getElementById('admJobs')?.dataset.view`));
+    'Mislukte verwerking lands on Bewaken → Verwerking, view Mislukt', await A.ev(`return location.search+' '+document.activeElement?.id+' '+document.getElementById('admJobs')?.dataset.view`));
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('.admattention [href*="admBackup"]')`);
   await A.click('.admattention [href*="admBackup"]');

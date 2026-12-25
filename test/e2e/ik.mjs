@@ -86,7 +86,7 @@ try {
     return row && row.left>=nav.right && row.width>=800 && row.right<=innerWidth+1`),
     'settings leave room for both the jump list and the active label, value and edit action');
   const groups = await A.ev(`return [...document.querySelectorAll('#ikGroups .sgroup>.sgh>span')].map(a=>a.textContent).join(' | ')`);
-  check(groups === 'Weergave | Meldingen instellen | Grepen en akkoorden | Luisteren en diensten | Jij in De Wolven | Meldingen per band | Vertrekken | Meldingen op dit apparaat | App en offline | Anders op dit apparaat | Account | Apparaten | Contact en blokkeren | Je gegevens en hulp', 'the groups in the designed order', groups);
+  check(groups === 'Weergave | Meldingen instellen | Grepen en akkoorden | Spelers en diensten | Jij in De Wolven | Meldingen per band | Vertrekken | Meldingen op dit apparaat | App en offline | Anders op dit apparaat | Account | Apparaten | Contact en blokkeren | Je gegevens en hulp', 'the groups in the designed order', groups);
   check(await A.ev(`const r=document.querySelector('[data-row="f-stageLight"]');return r.querySelector('.srlab').textContent==='Podiumlicht'&&r.querySelector('.srv').textContent.length>0&&r.querySelector('[data-unfold]').textContent==='Wijzigen'&&r.querySelector('.sred').hidden`), 'a row: label, value in words, Wijzigen; the editor folded');
   await A.click('[data-unfold="f-stageLight"]');
   check(await A.until(`return !document.querySelector('[data-row="f-stageLight"] .sred').hidden&&!!document.querySelector('[data-set=stageLight][data-v=amber]').offsetWidth`), 'Wijzigen unfolds the control under the row');

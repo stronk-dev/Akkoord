@@ -89,7 +89,7 @@ const audTip = (): Record<string, string> => ({
   direct: tr('talk.audDirectTip'),
 });
 /** The inbox filters: the ids stay Dutch (they are in the URL), the buttons follow the language. */
-const groupName = (g: string) => (({ Alles: tr('talk.all'), Ongelezen: tr('talk.unread'), Privé: tr('talk.audPrivate'), Ruimtes: tr('talk.spaces'), Band: tr('rail.band'), Pleinen: tr('talk.pleinen'), Onderwerpen: tr('talk.topics'), Voorstellen: tr('talk.proposals') }) as Record<string, string>)[g] ?? g;
+const groupName = (g: string) => (({ Alles: tr('talk.all'), Ongelezen: tr('talk.unread'), Privé: tr('talk.audPrivate'), Ruimtes: tr('talk.spaces'), Band: tr('rail.band'), Pleinen: tr('talk.fromPleinen'), Onderwerpen: tr('talk.topics'), Voorstellen: tr('talk.proposals') }) as Record<string, string>)[g] ?? g;
 const go = (path: string) => { if (here() + location.search + location.hash !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
 function parse(p: string): Route {
