@@ -23,7 +23,7 @@ import { samenPadItem } from './kladblok.ts';
 
 /** A joined screen as the server keeps it for the leader (song/chunks.ts Screen). */
 export interface SessionScreen {member:number; w:number; h:number; k:number; m:number; cw:number; d:number; seq?:number; visible?:string}
-interface Session {session:number; leader:number; seq:number; followers?:number[]; screens?:SessionScreen[]; target?:Destination; return?:Destination; review?:number}
+interface Session {session:number; leader:number; seq:number; followers?:number[]; screens?:SessionScreen[]; target?:Destination; return?:Destination; review?:number; resumed?:number}
 interface Point {index:number; page:number; section:number;scroll?:number;chunk?:number;chunks?:string;skip?:string}
 interface Stage {id?:number; rev?:number; next:()=>string|undefined; song?:{id:number;version?:number}; position:()=>Point; jump:(p:Point)=>void}
 type Mode='watch'|'lead'|'follow'|'paused';
@@ -38,6 +38,11 @@ let ready:RequestSong|undefined;
 let nextSlot:string|undefined;
 let pending=0, writing=false, again=false, stopRequested=false, refreshing=0;
 let cache:{id:number;rev:number;entries:SetEntry[]}|undefined;
+// After a server restart (M33): the leader's next beat carries the session
+// over; a follower waits for it, then follows again. `told` is the carry-over
+// this device already announced (-1: announced while waiting for the leader).
+let told=0, leaderOf=0, waitUntil=0, waitT=0;
+const WAIT=120000;
 const name=(id:number)=>memberName(id)||presence().find(x=>x.member===id)?.name||uiText('uiBand.bandlid');
 const current=()=>sessions.find(x=>x.session===selected);
 const online=()=>navigator.onLine&&liveConnected();
@@ -55,6 +60,7 @@ function choose(s?:Session, role:Mode='watch'){
   if(mode==='follow' && role!=='follow'){clearRecordingPoint();showSetPoint();resetPanes(role==='paused')}
   const was=mode;
   mode=role;sessionPlayback(role); selected=s?.session||0; privateLook=false; unavailable=false;
+  told=s?.resumed??0; leaderOf=s?.leader??0; waitUntil=0; clearTimeout(waitT); waitT=0;
   applied=applying=0; cache=undefined; joining=returning=false; anchor=undefined;
   try {
     if(role==='follow'||role==='paused') sessionStorage.setItem(bookmark,JSON.stringify({owner:identity,session:selected}));
@@ -388,6 +394,34 @@ async function join(l:Session){
   leave();choose(l,'follow');presentation=previous;joining=true;paint();
   void refresh(true);
 }
+// The session came back after a restart: one line on every device that was in it.
+function carried(){
+  const s=current();
+  if(!s||mode==='watch')return;
+  if(waitUntil){waitUntil=0;clearTimeout(waitT);waitT=0}
+  // Said once the live stream is back too, so the line never sits beside "Offline".
+  if(s.resumed&&s.resumed!==told&&online()){
+    if(told!==-1)say(uiText('bandSession.restarted'),6000,'nod');
+    told=s.resumed;
+  }
+}
+// A follower's session is not back yet: say why once, keep following and look
+// again until the leader's device carries it over, or give up after two minutes.
+function waitForLeader(){
+  if(!waitUntil){
+    waitUntil=Date.now()+WAIT;
+    if(told!==-1)say(uiText('bandSession.restarted'),6000);
+    told=-1;
+  }else if(Date.now()>waitUntil){
+    const who=leaderOf;
+    choose();
+    say(t('bandSession.restartGone',{name:name(who)}),8000);
+    return;
+  }
+  clearTimeout(waitT);
+  waitT=window.setTimeout(()=>{waitT=0;if(waitUntil)void refresh()},3000);
+  paint();
+}
 function schedule(){
   if(mode!=='lead'||pending)return;
   pending=window.setTimeout(()=>{pending=0;if(mode==='lead')void send('beat')},100);
@@ -400,7 +434,9 @@ async function send(action:'start'|'beat'|'take'|'stop',previous=current()){
   if((action==='start'||action==='take')&&!target)return;
   const ticket=epoch;
   writing=true;
-  const body={action,session:previous?.session,base:previous?.seq,target};
+  // A beat also carries this leader's return point into the set: after a
+  // restart the server knows only what the leader's device still holds.
+  const body={action,session:previous?.session,base:previous?.seq,target,...(action==='beat'&&previous?.return?{return:previous.return}:{})};
   const r=await api<Session[]>('POST',url,body,true);
   if(ticket!==epoch)return;
   writing=false;
@@ -414,6 +450,7 @@ async function send(action:'start'|'beat'|'take'|'stop',previous=current()){
       choose(sessions.find(x=>x.leader===app.me?.id),'lead');
       if(JSON.stringify(target)!==JSON.stringify(local()))again=true;
     }else if(action==='stop')choose();
+    else carried();
     unavailable=false;
   }else if(r.status===404){
     // A personal sheet, private recording or stale set cannot replace the
@@ -529,11 +566,17 @@ async function apply(s:Session){
 async function refresh(renew=false){
   if(!active()||!online()||document.hidden){paint();return}
   const ticket=++refreshing, id=selected;
-  const watching=renew&&mode==='follow'&&!!id;
+  const watching=(renew||!!waitUntil)&&mode==='follow'&&!!id;
   const r=watching?await api<Session[]>('POST',url,{action:'follow',session:id,screen:screenReport()},true):
     await api<Session[]>('GET',url+(id?'?session='+id:''),undefined,true);
   if(ticket!==refreshing||id!==selected||!active()||!online())return;
   if(!r.ok){
+    if(r.status===409&&(r.j as unknown as {error?:string}|null)?.error==='restarted'&&id){
+      // The server restarted under this session. The leader's next beat
+      // carries it over; followers wait for that.
+      if(mode==='lead')schedule();else waitForLeader();
+      return;
+    }
     if(r.status===409){choose();void refresh()}
     else if(r.status===401||r.status===403){sessions=[];choose()}
     else if(joining)pause();
@@ -543,6 +586,8 @@ async function refresh(renew=false){
   if(candidate&&old&&candidate.seq<old.seq)return;
   sessions=r.j;
   if(selected&&!candidate)choose();
+  else if(candidate&&leaderOf&&candidate.leader!==leaderOf){choose();toast(uiText('uiBand.samenIsVeranderdKijk'))}
+  else carried();
   paint();
   if(mode==='lead')screensChanged();
   if(mode==='follow'&&candidate&&(candidate.seq!==applied||!candidate.target))await apply(candidate);

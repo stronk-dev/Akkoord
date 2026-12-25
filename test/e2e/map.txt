@@ -1190,7 +1190,7 @@ internal/server/stagelead.go    followset
 internal/server/live.go         followset
 internal/server/tiers.go        followset
 web/src/app/live.ts             followset
-web/src/app/bandsession.ts      followset spotify
+web/src/app/bandsession.ts      followset spotify samenherstart
 web/src/app/player.ts           spotify followset
 web/src/app/follow.ts           spotify
 web/src/app/playback.ts         followset
@@ -1203,7 +1203,7 @@ internal/store/songs.go         followset
 internal/server/songs.go        followset
 web/src/app/sessionroute.ts     followset
 web/src/app/sessionpanes.ts     followset
-internal/server/bandsession.go  followset
+internal/server/bandsession.go  followset samenherstart
 web/src/app/songs.ts            followset samenreading
 web/src/app/stagepack.ts        followset performance
 web/src/app/setlists.ts         followset
@@ -2133,6 +2133,7 @@ test/e2e/adminnoband.mjs         adminnoband
 test/e2e/instruments.mjs                  SELF
 web/src/song/reading.ts                  instruments vorm samenreading songs chords layout gig practice reach
 test/e2e/samenreading.mjs                 SELF
+test/e2e/samenherstart.mjs                SELF
 test/e2e/vorm.mjs                         SELF
 web/src/song/vorm.ts                      vorm instruments songs followset printfor layout
 web/src/song/vorm.test.ts                 NONE

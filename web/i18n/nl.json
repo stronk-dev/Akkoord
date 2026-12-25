@@ -17660,6 +17660,8 @@
   "bandPlan.autoAlign": "Automatisch uitlijnen",
   "bandPlan.goLive": "Live uitzenden",
   "bandSession.takeOverHint": "Neem het over van {name} bij {what}",
+  "bandSession.restarted": "De server startte opnieuw. Samen gaat verder.",
+  "bandSession.restartGone": "{name} is na de herstart niet teruggekomen. Samen is gestopt.",
   "mediation.feePerPerson": "{low}–{high} p.p. ✓",
   "mediation.ownPaUpTo": "eigen PA tot {size}",
   "mediation.recurring": "terugkerend",
