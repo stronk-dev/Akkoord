@@ -353,7 +353,7 @@ try {
     }
     check(await p.until(`return document.querySelectorAll('#fillPane .fch.k-lyrics.on').length===6`), 'the words arrive as changes under the chords at ' + w);
     check(await p.ev(`return !document.querySelector('#fillPane .fch.k-bars') && !document.querySelector('#fillPane .fch[data-id="field:time"]')`), 'no bar lines are proposed where words go');
-    check(await p.ev(`return document.querySelector('#fillPane .fdropg').textContent.includes('Maatstrepen boven tekst inschatten (4)') &&
+    check(await p.ev(`return document.querySelector('#fillPane .fdropg').textContent.includes('Maatstrepen boven tekst (4)') &&
       document.querySelector('#fillPane [data-dropall="0"]').getAttribute('aria-pressed')==='true'`), 'Houden is selected for the four written grids');
     const grids = text => text.split('\n').filter(line => line.includes('|')).map(line => line.replace(/\s+/g, ' ')).join('\n');
     t = await src();
