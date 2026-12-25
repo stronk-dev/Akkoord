@@ -126,6 +126,11 @@ const OVERLAP = `
 
 // One page: drag every scroller, from a row inside it.
 async function sweep(p, name) {
+  // iPadOS: a draggable element, a link or an image lifts for drag and drop instead of scrolling (WebKit, not Chromium's emulation).
+  const lift = await p.ev(`const v=document.querySelector('main .view.active');if(!v)return {};const shown=e=>e.getClientRects().length;
+    return {draggable:[...v.querySelectorAll('[draggable=true]')].filter(shown).map(e=>e.localName+'.'+[...e.classList].join('.')).slice(0,3),
+      links:[...v.querySelectorAll('a[href],img')].filter(shown).filter(e=>getComputedStyle(e).webkitUserDrag!=='none').map(e=>e.localName+'.'+[...e.classList].join('.')).slice(0,3)}`);
+  check(!lift.draggable?.length && !lift.links?.length, `${name}: nothing on the page lifts for drag and drop under a finger (no draggable rows, links and images not draggable)`, lift);
   const cover = await p.ev(OVERLAP);
   check(cover.length === 0, `${name}: no button covers the text beside it`, cover);
   await p.ev(WATCH);
@@ -254,6 +259,12 @@ async function run() {
   const hoverRule = await p.ev(`for(const sh of document.styleSheets){let rs;try{rs=[...sh.cssRules]}catch{continue}
     const walk=(list,media)=>{for(const r of list){if(r.cssRules&&r.conditionText!==undefined){const m=walk(r.cssRules,(media?media+' & ':'')+r.conditionText);if(m)return m}else if(r.selectorText&&r.selectorText.includes(':where(:hover)')&&/inset/.test(r.style.boxShadow))return {media:media||'',sel:r.selectorText.slice(0,60)}}return null};
     const m=walk(rs,'');if(m)return m}return null`);
+  // iOS withholds the first tap when a hover shows or hides something: on a touch screen no rule may reveal another element on
+  // :hover (a hover followed by a combinator into another element), only the control's own tint.
+  const reveals = await p.ev(`const out=[];const walk=(list,on)=>{for(const r of list){if(r.cssRules&&r.conditionText!==undefined){walk(r.cssRules,on&&matchMedia(r.conditionText).matches)}else if(on&&r.selectorText)
+      for(const sel of r.selectorText.split(/,(?![^(]*\\))/))if(/:hover[^,]*?[ >~+]\\s*[^ ]/.test(sel.replace(/\\([^)]*\\)/g,''))&&/display|visibility|opacity/.test(r.style.cssText))out.push(sel.trim().slice(0,70))}};
+    for(const sh of document.styleSheets){try{walk(sh.cssRules,true)}catch{}}return out.slice(0,10)`);
+  check(reveals.length === 0, 'on a touch screen no :hover rule shows or hides another element (iOS would eat the first tap)', reveals);
   const hoverOn = hoverRule?.media ? await p.ev(`return matchMedia(${JSON.stringify(hoverRule.media)}).matches`) : true;
   check(hoverRule && hoverRule.media && !hoverOn, 'the hover tint on every control stays off on a touch screen without hover (never stuck on the row a finger touched)', { hoverRule, hoverOn });
 
