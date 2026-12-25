@@ -50,6 +50,7 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
     <b data-filter>${uiText('uiAgenda.elkeDag')}</b>
     <div class="week" role="group" aria-label="${uiAttribute('uiAgenda.weekdagen')}">${week.map(i => `<button type="button" data-weekday="${i}" aria-label="${names[i]}" aria-pressed="false">${names[i].slice(0, 2)}</button>`).join('')}</div>
     ${choices('part', uiText('firstday.part'), parts)}${choices('answer', uiText('context.answer'), answers)}
+    <p class="small" data-away-hint hidden>${uiText('uiAgenda.awayHint')}</p>
     <p class="small" role="status"></p><p role="alert"></p>
     <div class="dlga"><button type="button" data-close>${uiText('firstsub.cancel')}</button><button class="pri" data-preview>${uiText('uiLiedjes.voorbeeld')}</button></div>
   </form>`;
@@ -76,6 +77,8 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
     }
     form.querySelector('[role=status]')!.textContent = days.size ? `${days.size} ${days.size === 1 ? 'dag' : 'dagen'} · ${parts[part]} · ${answers[answer]}` : uiText('uiAgenda.kiesEenPeriodeVanMaximaal');
     form.querySelector<HTMLButtonElement>('[data-preview]')!.disabled = !days.size;
+    // Kan niet over a period: point to the one afwezig that reaches every band (M27).
+    form.querySelector<HTMLElement>('[data-away-hint]')!.hidden = answer !== 'niet';
   }
   let drag: { id: number; anchor: string; from: string; to: string } | undefined;
   function select(a: string, b: string) {
@@ -149,7 +152,7 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
       replace.parentElement!.hidden = !replace.checked && !rows.some(x => x.skip === 'keep');
       d.querySelector('ul')!.innerHTML = rows.map(({ base, previous, skip }) => {
         const old = previous ? answers[previous] + (base.weekly ? ' (vast)' : '') : uiText('firstday.open');
-        const text = skip === 'busy' ? uiText('uiAgenda.bezetBijAndereBand') : skip ? old + ' · blijft' : `${old} → <b>${answers[answer]}</b>`;
+        const text = skip === 'away' ? uiText('agenda.awayHead') : skip === 'busy' ? uiText('uiAgenda.bezetBijAndereBand') : skip ? old + ' · blijft' : `${old} → <b>${answers[answer]}</b>`;
         return `<li class="${skip ? 'small' : ''}"><time datetime="${base.day}">${esc(label(base.day))}</time> · ${base.part} · ${text}</li>`;
       }).join('');
       d.querySelector('[role=status]')!.textContent = `${uiText('uiAgenda.teWijzigenDagdelen')} ${batch.length} ${uiText('uiAgenda.van')} ${rows.length}`;

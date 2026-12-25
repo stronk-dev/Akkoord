@@ -1757,6 +1757,9 @@ internal/server/agendafeed.go    mijnagenda
 internal/store/agendafeed.go     mijnagenda
 internal/server/planner.go       mijnagenda
 web/src/app/bands.ts             mijnagenda
+web/src/app/agendaaway.ts        mijnagenda
+internal/server/away.go          mijnagenda
+internal/store/away.go           mijnagenda
 web/src/app/planner.ts           mijnagenda
 web/src/app/destinations.ts      mijnagenda
 internal/server/bands.go         mijnagenda

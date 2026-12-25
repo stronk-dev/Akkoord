@@ -1683,6 +1683,12 @@ answer *Kom je?* in that band. After saving, *Volgende* names the next band
 and day part, including another band on the same evening. The last answer
 links back to *Mijn agenda*. Starting in a band's own agenda keeps *Volgende*
 in that band.
+*Afwezig* (M27) sits under the explanation: *Van*, *Tot en met* and *Toevoegen*, the
+periods as a list with a remove button each, and with two or more bands *Telt in* with one
+box per band (on by default). A period counts as *kan niet* in every ticked band and for
+invalwerk; a band sees only *afwezig*. In that band's day sheet the person's own line reads
+*Je bent afwezig (Mijn agenda)* with *Telt hier niet*; another member sees *afwezig* in the
+person's row. Meerdere dagen with *Kan niet* points here.
 Open the source to act. A band link retains the event and switches to that band
 with the viewer's own access level. The calendar marks clashes by day part,
 excludes cancellations from clashes and shows how bookings affect availability.

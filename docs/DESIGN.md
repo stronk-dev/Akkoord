@@ -875,6 +875,20 @@ optional `state`. The rules (docs/BANDS.md §13):
   bookings fold into one *bezet*. A shared person opens another band's card and a
   connection request only through a band shown by name. Never the event (title, kind, place, time, note, setlist, id). Only
   bands the person is an active member of compute it, so only they see it.
+- **One personal afwezig** (M27, band leader's decision, 25 Dec 2026: "Ja, voor al je
+  bands"; migration `away`, `store/away.go`). Ik → Mijn agenda (`/ik/agenda`) → *Afwezig* holds a
+  person's periods away once per account (`away_ranges`: day_from..day_to, merged when they
+  touch, at most 24 of 92 days within a year, swept after their last day). Every band where
+  it counts reads both day parts as an automatic `niet` with `busy: [{state: "afwezig"}]`
+  and nothing else (no band, period or reason), added in `busyDays`, so the planner, Readiness,
+  reminders and the range guard follow; a hand answer given after the period was saved wins
+  for that date (override), and `askOpen` does not ask for those dates. Per band the person
+  may switch it off (`members.away_off`, *Telt hier niet*: Ik → Mijn agenda (`/ik/agenda`) → *Telt in*, or
+  their own line in that band's day sheet). Invalwerk always counts it (`freeOn`): Invaller
+  zoeken skips the day and it drops out of *Vrij voor invalwerk*. `GET`/`POST
+  /api/me/afwezig`, `DELETE /api/me/afwezig/{id}`, `PUT /api/me/afwezig/band {member,
+  counts}`; each change pings the person's bands' planners. Hand answers given with
+  Meerdere dagen stay per band (that dialog points to Afwezig when *Kan niet* is chosen).
 - **Live.** Every event create, edit, state change and delete publishes `changed/planner` to
   the bands that share an active person with the event's band, without path or person.
 - **Band page.** `GET /api/directory/{id}` serves another band's card to a band that shares a
