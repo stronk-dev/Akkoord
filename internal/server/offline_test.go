@@ -40,7 +40,7 @@ func TestOfflineIndex(t *testing.T) {
 	if first == "" {
 		t.Fatalf("no remark stamp after a remark: %+v", idx.Songs[0])
 	}
-	want(t, a.do("POST", "/api/comments/"+itoa(r.ID)+"/done", map[string]any{}, nil), 200)
+	want(t, a.do("POST", "/api/comments/"+itoa(r.ID)+"/done", map[string]any{"done": true}, nil), 200)
 	want(t, v.do("GET", path, nil, &idx), 200)
 	if idx.Songs[0].Remarks == first {
 		t.Fatalf("settling a remark keeps the stamp %q", first)

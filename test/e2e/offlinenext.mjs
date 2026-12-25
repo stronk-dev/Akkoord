@@ -30,7 +30,7 @@ try {
   const rev1 = (await A.ev(req('GET', `/api/songs/${s1}`))).j.rev;
   const mark = (await A.ev(req('POST', `/api/songs/${s1}/comments`, { text: 'lang aanhouden', anchor: { kind: 'text', rev: rev1, row: 8, col: 6, row2: 8, col2: 11 } }))).j;
   const settled = (await A.ev(req('POST', `/api/songs/${s1}/comments`, { text: 'al geregeld', anchor: { kind: 'text', rev: rev1, row: 7, col: 0, row2: 7, col2: 1 } }))).j;
-  check(!!mark?.id && !!settled?.id && (await A.ev(req('POST', `/api/comments/${settled.id}/done`, {}))).status < 300, 'setup: an open remark on "lente" and one marked Klaar', [mark, settled]);
+  check(!!mark?.id && !!settled?.id && (await A.ev(req('POST', `/api/comments/${settled.id}/done`, { done: true }))).status < 300, 'setup: an open remark on "lente" and one marked Klaar', [mark, settled]);
   const timingPath='/api/songs/'+s1+'/alignments';
   const {source,signature,song_rev,rev}=(await A.ev(req('GET',timingPath))).j.items[0];
   check((await A.ev(req('PUT',timingPath,{source,signature,song_rev,rev,blocks:[{seq:0,start:4}]}))).status===200,'setup: confirm source timing');
