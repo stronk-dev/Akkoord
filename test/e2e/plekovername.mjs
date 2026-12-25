@@ -10,7 +10,8 @@
 //     makes one link for Jules (no Bericht or Lid terugkoppelen on a seat).
 //   - Jules opens it (1440) and takes over his own seat with his revision.
 //   - Ruben sees Jules under Net binnen; Toch weigeren (two taps) gives the
-//     seat back: Jules is a seat again, nobody was removed.
+//     seat back: Jules is a seat again, nobody was removed; Jules stays
+//     signed in, to no band, and is told once (leader, 25 Dec 2026, as M20).
 // usage: node test/e2e/plekovername.mjs <baseURL> <unused setup link> <akkoord binary> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -130,7 +131,14 @@ try {
   check(sql(`SELECT coalesce(account_id,'null')||' '||coalesce(removed_at,'kept')||' '||tier FROM members WHERE id = ${JULES}`) === 'null kept lid', 'the seat is back: no account, not removed, still lid');
   await R.until(`return document.querySelector('#bLeden [data-person="${JULES}"] [data-seat]')`, 8000);
   check((await row(R, JULES))?.seat, 'Leden marks Jules as a seat again');
-  check(!(await me(J)), 'Jules\'s device is signed out (it was his only band)');
+  // Leader, 25 Dec 2026 (as M20): a refused claim leaves Jules signed in, to no band, told once.
+  const jme = await J.ev(`const r=await fetch('/api/me');return r.ok?r.json():{status:r.status}`);
+  check(jme?.tier === 'geen' && jme.refused?.band === 'Avondrood' && (await J.ev(`return (await fetch('/api/songs')).status`)) === 403,
+    'Jules stays signed in, to no band, and is told Avondrood refused', jme);
+  await J.go('/');
+  const told = await J.until(`const t=document.getElementById('toast')?.textContent??'';return /Avondrood/.test(t)&&t`, 10000);
+  check(!!told, 'Jules is told in one line', told);
+  await J.closeTab();
 
   // ---- A2 M39: Iemand zonder account. Henk plays keys but won't install an app; Ruben adds him by name ----
   await R.go('/band/leden');

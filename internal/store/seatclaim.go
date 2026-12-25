@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -197,7 +198,7 @@ func (s *Store) ReleaseSeat(ctx context.Context, ws, id int64, tier string) erro
 		return err
 	}
 	defer tx.Rollback()
-	if err := releaseSeatTx(ctx, tx, s, ws, id, tier); err != nil {
+	if err := releaseSeatTx(ctx, tx, s, ws, id, tier, false); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -212,7 +213,7 @@ func (s *Store) ReleaseSeat(ctx context.Context, ws, id int64, tier string) erro
 // no longer names the account, device links and links it made go, and its
 // devices are signed out when this was its only band. The seat keeps its
 // name, roles, ink and revisions for the right person's claim.
-func releaseSeatTx(ctx context.Context, tx *sql.Tx, s *Store, ws, id int64, tier string) error {
+func releaseSeatTx(ctx context.Context, tx *sql.Tx, s *Store, ws, id int64, tier string, refused bool) error {
 	var acct, claimed sql.NullInt64
 	err := tx.QueryRowContext(ctx, `SELECT account_id, claimed_at FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, id, ws).Scan(&acct, &claimed)
 	if errors.Is(err, sql.ErrNoRows) || !acct.Valid || !claimed.Valid {
@@ -242,6 +243,12 @@ func releaseSeatTx(ctx context.Context, tx *sql.Tx, s *Store, ws, id int64, tier
 		{`DELETE FROM member_avatars WHERE member_id = ?`, []any{id}},
 		{`DELETE FROM sessions WHERE account_id = ? AND NOT EXISTS (SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, []any{acct.Int64, acct.Int64}},
 	} {
+		// Refused after all (Toch weigeren): the devices stay signed in, so the
+		// app can tell the person once (M20, leader 25 Dec 2026); the seat
+		// remembers whose claim it refused (refused_account, RecentRefusal).
+		if refused && strings.HasPrefix(q.sql, "DELETE FROM sessions") {
+			q.sql, q.args = `UPDATE members SET refused_account = ? WHERE id = ?`, []any{acct.Int64, id}
+		}
 		if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
 			return err
 		}

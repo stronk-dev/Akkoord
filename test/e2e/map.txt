@@ -3003,3 +3003,5 @@ internal/server/startwidgets.go  oprichting
 internal/server/seatnoaccount_test.go plekovername
 internal/store/readiness.go plekovername
 web/src/app/lineuppure.ts plekovername
+internal/db/migrations/0278_seat_refusal.sql plekovername tiers
+internal/store/personal.go tiers plekovername

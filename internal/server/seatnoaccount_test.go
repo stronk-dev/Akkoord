@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"testing"
 	"time"
@@ -87,5 +88,22 @@ func TestSeatWithoutAccount(t *testing.T) {
 	r = ready()
 	if r.Avail.Kan != 2 || r.Avail.NotIn != 0 {
 		t.Fatalf("Henk keeps the answer given for his seat: %+v", r.Avail)
+	}
+
+	// Bas refuses after all (Toch weigeren): the seat is a seat again, and
+	// Henk stays signed in, to no band, told once (leader, 25 Dec 2026, as M20).
+	want(t, bas.do("POST", fmt.Sprintf("/api/personal-joins/%d/refuse", seat.ID), nil, nil), 204)
+	var hme struct {
+		Tier    string
+		Refused *store.Refusal
+	}
+	if code := henk.do("GET", "/api/me", nil, &hme); code != 200 || hme.Tier != store.TierNone || hme.Refused == nil || hme.Refused.Band != "Vonk" {
+		t.Fatalf("a refused seat claim: %d %+v", code, hme)
+	}
+	want(t, henk.do("GET", "/api/songs", nil, nil), 403)
+	var acct sql.NullInt64
+	st.DB.QueryRow(`SELECT account_id FROM members WHERE id = ?`, seat.ID).Scan(&acct)
+	if acct.Valid {
+		t.Fatal("the seat is a seat again")
 	}
 }

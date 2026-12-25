@@ -128,16 +128,19 @@ func (s *Store) RefusePersonal(ctx context.Context, m Member, id int64) error {
 	}
 	// A claimed seat (seatclaim.go) goes back to being a seat; anyone else
 	// a personal invite let in leaves the band.
+	// The account, read before a seat's release clears it.
+	var acct sql.NullInt64
+	tx.QueryRowContext(ctx, `SELECT account_id FROM members WHERE id = ?`, id).Scan(&acct)
 	if claimedSeat(ctx, tx, id) {
-		err = releaseSeatTx(ctx, tx, s, m.Workspace.ID, id, "")
+		err = releaseSeatTx(ctx, tx, s, m.Workspace.ID, id, "", true)
 	} else {
 		err = s.removeMemberTx(ctx, tx, m.Workspace.ID, id, false)
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET let_in_at = NULL WHERE id = (SELECT account_id FROM members WHERE id = ?1)
- AND invited_by IS NULL AND NOT EXISTS (SELECT 1 FROM members o WHERE o.account_id = accounts.id AND o.id <> ?1 AND o.tier <> 'wacht' AND o.refused_at IS NULL)`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET let_in_at = NULL WHERE id = ?2
+ AND invited_by IS NULL AND NOT EXISTS (SELECT 1 FROM members o WHERE o.account_id = accounts.id AND o.id <> ?1 AND o.tier <> 'wacht' AND o.refused_at IS NULL)`, id, acct); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -188,7 +191,7 @@ type Refusal struct {
 func (s *Store) RecentRefusal(ctx context.Context, acct int64) *Refusal {
 	var r Refusal
 	if err := s.DB.QueryRowContext(ctx, `SELECT w.name, m.refused_at FROM members m JOIN workspaces w ON w.id = m.workspace_id
- WHERE m.account_id = ? AND m.refused_at > ? AND m.claimed_at IS NULL ORDER BY m.refused_at DESC LIMIT 1`, acct, s.clock()-int64(RefusalShown/time.Second)).Scan(&r.Band, &r.At); err != nil {
+ WHERE (m.account_id = ?1 OR m.account_id IS NULL AND m.refused_account = ?1) AND m.refused_at > ?2 AND m.claimed_at IS NULL ORDER BY m.refused_at DESC LIMIT 1`, acct, s.clock()-int64(RefusalShown/time.Second)).Scan(&r.Band, &r.At); err != nil {
 		return nil
 	}
 	return &r
