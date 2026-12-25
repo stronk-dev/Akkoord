@@ -897,6 +897,13 @@ export function anchorPopup(el: HTMLElement, r: DOMRect, opts: { align?: 'start'
     x = opts.align === 'end' ? r.right - w : r.left;
     y = r.bottom + gap;
     if (y + h > vh - 6 && r.top - gap - h >= 6) y = r.top - gap - h;
+    // Too tall for either side (a long Ik menu on a landscape tablet): stay against
+    // the trigger on the roomier side and scroll inside, never cover the trigger.
+    else if (y + h > vh - 6) {
+      const below = vh - 6 - y, above = r.top - gap - 6;
+      el.style.maxHeight = `${Math.max(below, above)}px`; el.style.overflowY = 'auto';
+      if (above > below) y = r.top - gap - el.offsetHeight;
+    }
   }
   placePopup(el, x, y);
 }

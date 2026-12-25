@@ -86,7 +86,7 @@ try {
   {
     const nl = cat('nl');
     check(await A.ev(`return ${own('[data-nav=liedjes]')}==='Liedjes'&&${own('[data-nav=ik]')}==='Ik'&&${own('#ikTabs [data-tab=instellingen]')}==='Instellingen'&&document.getElementById('railIk').dataset.tip===${JSON.stringify(nl['rail.ikTip'])}`), 'Dutch member: rail and Ik tabs unchanged');
-    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Spelers en diensten','Meldingen instellen','Contact en blokkeren','Account','Apparaten','App en offline','Je gegevens en hulp','Vertrekken','Meldingen per band','Meldingen op dit apparaat','Anders op dit apparaat'].every(x=>h.includes(x))&&!h.includes('Pen')&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Overal|Per band|Dit apparaat|Account'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
+    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Spelers en diensten','Meldingen instellen','Contact en blokkeren','Account','Apparaten','App en offline','Je gegevens en hulp','Vertrekken','Meldingen per band','Meldingen op dit apparaat'].every(x=>h.includes(x))&&!h.includes('Pen')&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Overal|Per band|Dit apparaat|Account'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
       await A.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
   }
   // Anna's Dutch recovery words, used later from an English page.
@@ -309,7 +309,7 @@ try {
     // Ik: tabs, Instellingen headings and fields.
     await P.go('/ik/instellingen');
     check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['agenda.mine'])}&&${own('#ikTabs [data-tab=overzicht]')}===${JSON.stringify(c['ik.tabOverzicht'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
-    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.gWeergave'], c['set.gMuziek'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.gApp'], c['set.gLeave'], c['set.gBandNotices'], c['set.gHere'], c['set.gOwnDevice']];
+    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.gWeergave'], c['set.gMuziek'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.gApp'], c['set.gLeave'], c['set.gBandNotices'], c['set.gHere']]; // Anders op dit apparaat is a row, no heading (M58)
     check(await P.until(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ${JSON.stringify(heads)}.every(x=>h.includes(x))`), `${lang}: Instellingen headings`,
       await P.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
     check(await P.ev(`return document.getElementById('ikFilter')?.placeholder===${JSON.stringify(c['set.filter'])}&&document.querySelector('[data-row=notify] .srlab')?.textContent===${JSON.stringify(c['set.notifyRow'])}`), `${lang}: the filter and the rows in ${lang}`);

@@ -1681,7 +1681,7 @@ export const JOURNEYS = c => {
       steps: [nav('oefenen')], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }),
       trigger: { kind: 'gig pack link (Leren voor dit optreden)', path: gig, steps: [T('Leren voor dit optreden', { in: '#insp' })] } }),
     J('inv-learn-push', 'invaller', 'weekly', 'phone', 'A notice that songs were put on my leerlijst (U48)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'bell / push → Oefenen → Voor {gig} · van …',
-      steps: [tap('#noticeBtn'), T('leerlijst', { not: 'nav.rail' })], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }) }),
+      steps: [tap('#noticeBtn'), T('op je werklijst', { not: 'nav.rail' })], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }) }),
     J('inv-learn-vandaag', 'invaller', 'daily', 'phone', 'The leerlijst from the start page', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Vandaag → Leren voor {gig} (counts only, links to the one list)',
       steps: [nav('vandaag')], goal: { t: 'Leren voor|Mijn werklijst', in: '#tLeren', sel: 'a' } }),
     // U96: an invaller's loop has three stations; Oefenen is her leerlijst, one tap. The line is on

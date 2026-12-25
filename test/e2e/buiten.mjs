@@ -256,7 +256,7 @@ try {
   const listShare = await A.until(`const b=document.querySelector('[data-learn-share="${lars}"]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
   const listLineTxt = listShare ? shareLine(listShare) : '';
   const listURL = (listLineTxt.match(/https?:\/\/\S+/) || [])[0];
-  check(/Leerlijst voor Lars/.test(listLineTxt) && /1 liedje/.test(listLineTxt) && listURL && new URL(listURL).pathname.endsWith('/oefenen'), 'the leerlijst shares whose list, how many songs and a link', listLineTxt);
+  check(/Werklijst voor Lars/.test(listLineTxt) && /1 liedje/.test(listLineTxt) && listURL && new URL(listURL).pathname.endsWith('/oefenen'), 'the leerlijst shares whose list, how many songs and a link', listLineTxt);
   if (listURL) {
     await previews('the shared leerlijst link', new URL(listURL).pathname + new URL(listURL).search);
     await plain(L, listURL);
