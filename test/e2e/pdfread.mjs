@@ -128,21 +128,23 @@ try {
 
   // ---------- Samen: the song follows the leader, the pages stay the reader's own ----------
   check((await call(B, 'PUT', `/api/songs/${s1}/reading`, { file: files[0].id })).status === 204, 'Bram picks the PDF too');
+  await A.size(1440, 900); await B.size(390, 844);
   for (const p of [A, B]) {
     await p.ev("localStorage.removeItem('akkoord.stage.auto')");
     await p.go('/setlijsten/' + set);
     await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
-    await p.click('#lMain [data-a=playall]');
-    await p.until("return !stage.hidden&&document.querySelectorAll('#stage .ak-pdf').length===2", 10000);
   }
-  await A.size(1440, 900); await B.size(390, 844);
+  await A.click('#lMain [data-a=playall]');
+  await A.until("return !stage.hidden&&document.querySelectorAll('#stage .ak-pdf').length===2", 10000);
   await samen(A, 'Samen starten');
   check(await status(B, 'Anna leidt'), 'Samen: Bram is invited');
   await samen(B, 'Stil volgen');
-  check(await B.until("return samen.dataset.mode==='follow'&&stageQ.textContent.startsWith('1/')&&document.querySelectorAll('#stage .ak-pdf').length===2", 8000), 'Samen: Bram follows on his PDF of the first song',
-    await B.ev("return [samen.dataset.mode,stageQ.textContent]"));
+  check(await B.until("return samen.dataset.mode==='follow'&&!stage.hidden&&stageQ.textContent.startsWith('1/')&&document.querySelectorAll('#stage .ak-pdf').length===2", 10000), 'Samen: Bram follows onto Podium, on his PDF of the first song',
+    await B.ev("return [samen.dataset.mode,stage.hidden,stageQ.textContent]"));
+  await sleep(800);
   await key(B, 'ArrowRight');
-  check(await B.until(`return (${shownPage.replace('return ', '')})===1&&samen.dataset.mode==='follow'`), 'Samen: Bram turns his own PDF page and still follows');
+  check(await B.until(`return (${shownPage.replace('return ', '')})===1&&samen.dataset.mode==='follow'`), 'Samen: Bram turns his own PDF page and still follows',
+    await B.ev(`return [samen.dataset.mode,(${shownPage.replace('return ', '')}),document.activeElement?.id||document.activeElement?.tagName]`));
   await key(A, 'ArrowRight');
   check(await A.until(`return (${shownPage.replace('return ', '')})===1`), 'Samen: Anna turns her own PDF page');
   await sleep(1500);
