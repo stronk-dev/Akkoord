@@ -620,6 +620,10 @@ func (s *server) fwRecheckAfter(ctx context.Context, c store.FWConfig) int64 {
 	if jobs, err := s.st.FWObjects(ctx, true); err != nil || len(jobs) > 0 {
 		return 60
 	}
+	var live bool
+	if err := s.st.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM live_streams WHERE state<>'ended')`).Scan(&live); err != nil || live {
+		return 60 // viewers are told it is tried every minute (watch.down)
+	}
 	wait := int64(60)
 	for i := 3; i < c.Failures && wait < 6*3600; i++ {
 		wait *= 2

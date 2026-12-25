@@ -133,6 +133,12 @@ func TestFWRecheckBackoff(t *testing.T) {
 	if got := s.fwRecheckAfter(ctx, c); got != 6*3600 {
 		t.Fatal("cap", got)
 	}
+	acct := nightExec(t, s.st, `INSERT INTO accounts DEFAULT VALUES`)
+	nightExec(t, s.st, `INSERT INTO live_streams(streamer,workspace_id,audience,record,chat,session,replay,rights,notice,trial,encoder,state,created_at) VALUES(?,?,'band',0,1,0,'none',0,0,0,0,'live',1)`, acct, ws)
+	if got := s.fwRecheckAfter(ctx, c); got != 60 {
+		t.Fatal("a live stream waits a minute", got)
+	}
+	nightExec(t, s.st, `UPDATE live_streams SET state='ended'`)
 	nightExec(t, s.st, `INSERT INTO fw_objects(workspace_id,kind,remote_id,remote_name,state,created_at,changed_at) VALUES(?,'vod','r1','ak-x-vod-1','deleting',1,1)`, ws)
 	if got := s.fwRecheckAfter(ctx, c); got != 60 {
 		t.Fatal("pending work waits a minute", got)
