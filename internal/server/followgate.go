@@ -43,7 +43,7 @@ body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#fff7ec;color:#2a1d1
 main{max-width:420px;margin:24px;padding:24px;background:#fff;border:1px solid #e6d8c6;border-radius:18px}
 h1{font-size:22px;margin:0 0 8px}p{margin:8px 0}.small{font-size:14px;color:#6b5a4c}
 button{font:inherit;font-weight:600;min-height:48px;padding:0 20px;border-radius:12px;border:1px solid #b4452b;background:#b4452b;color:#fff;cursor:pointer;margin:6px 6px 0 0}
-a{color:#b4452b}.work{display:flex;gap:10px;align-items:center}.dot{width:12px;height:12px;border-radius:50%;background:#b4452b;animation:p 1s infinite alternate}
+a{color:#b4452b}.work{display:flex;gap:10px;align-items:center}.work[hidden]{display:none}.dot{flex:none;width:12px;height:12px;border-radius:50%;background:#b4452b;animation:p 1s infinite alternate}
 @keyframes p{to{opacity:.25}}@media(prefers-reduced-motion:reduce){.dot{animation:none}}
 @media(prefers-color-scheme:dark){body{background:#15100c;color:#f3e7d9}main{background:#221a14;border-color:#3a2e25}.small{color:#bba996}a{color:#ff9a7a}}
 </style></head><body><main id="gatePage"><h1>{{.Title}}</h1>{{if .Wait}}<p id="gateWait">{{.WaitLine}}</p>{{end}}
