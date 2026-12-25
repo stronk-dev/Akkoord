@@ -25,7 +25,9 @@
     { "note": "Keys: warm pad", "cue": { "part": "keys", "sound": "warm pad" }, "scat": "> Keys: warm pad" },
     { "note": "Piano: rhodes", "cue": { "part": "keys", "sound": "rhodes" }, "scat": "> Piano: rhodes" },
     { "note": "Toetsen:", "cue": null, "scat": null },
-    { "note": "Bas: alleen grondtonen", "cue": { "part": "fretted", "sound": "alleen grondtonen" }, "scat": "> Bas: alleen grondtonen" },
+    { "note": "Bas: alleen grondtonen", "cue": null, "scat": null },
+    { "note": "Gitaar: clean met chorus", "cue": null, "scat": null },
+    { "note": "Orgel: A12", "cue": { "part": "keys", "sound": "A12" }, "scat": "> Orgel: A12" },
     { "note": "Gitaar: clean", "cue": { "part": "fretted", "sound": "clean" }, "scat": "> Gitaar: clean" },
     { "note": "Drums: brushes", "cue": { "part": "drums", "sound": "brushes" }, "scat": "> Drums: brushes" },
     { "note": "Mila: let op", "cue": null, "scat": null }

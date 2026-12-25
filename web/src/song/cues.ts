@@ -49,8 +49,10 @@ export function partCue(note: string): Cue | null {
   const part = lanePart(label);
   if (!part) return null;
   const family = /^zang \d+$/i.test(part) ? 'vocals' : familyOf(part);
-  // A sound for a part (W80 keys; M68 every instrument): "> Toetsen: orgel", "> Gitaar: clean".
-  if (family && family !== 'vocals') return text && text.length <= 40 ? { part: family, label: part, text, sound: text } : null;
+  // A sound for a part (W80 keys; M68 every instrument): "> Toetsen: orgel", "> Gitaar: clean". At most two
+  // words with the part's name (leader 25 Dec, "Hooguit twee woorden"): one word after it; a longer line
+  // ("> Bas: alleen grondtonen", three words) stays a note. The keys keep W80's rule ("> Keys: warm pad").
+  if (family && family !== 'vocals') return text && text.length <= 40 && (family === 'keys' || !/\s/.test(text)) ? { part: family, label: part, text, sound: text } : null;
   if (family !== 'vocals') return null;
   if (!text) return { part: 'vocals', label: part, text, voices: [labelVoice(part)] };
   const voices: Voice[] = [];

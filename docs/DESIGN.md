@@ -227,8 +227,10 @@ tot de ochtend wacht
   (it follows the word, never a guess) and the player adds it again.
 - **One sound per word, every instrument (M68; band leader 25 Dec 2026, R2-14
   "Per woord, elk instrument").** A short `>` cue for any instrument part is
-  its sound (`> Gitaar: clean`, `> Bas: zacht`, `> Drums: brushes`, at most 40
-  characters); it is the player of that part's (`meets`: a bassist owns
+  its sound (`> Gitaar: clean`, `> Bas: zacht`, `> Drums: brushes`): at most
+  two words with the part's name (band leader 25 Dec 2026, "Hooguit twee
+  woorden"), so one word after it; `> Bas: alleen grondtonen` stays a note.
+  The keys keep W80's rule (up to 40 characters, `> Keys: warm pad`). It is the player of that part's (`meets`: a bassist owns
   `> Bas:`, not `> Gitaar:`), from their Bezetting parts, else their
   instrument. The own sound is kept once per word for all the member's songs
   of the band (`own_sound_words`, migration 0276: member, word, patch), and a

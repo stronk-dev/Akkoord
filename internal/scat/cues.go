@@ -97,7 +97,10 @@ func partCue(note string) (cue, bool) {
 		return cue{}, false
 	default:
 		// A sound for a part (W80 keys; M68 every instrument): "> Toetsen: orgel", "> Gitaar: clean".
-		if text == "" || utf8.RuneCountInString(text) > 40 {
+		// At most two words with the part's name (leader 25 Dec, "Hooguit twee woorden"): one word
+		// after it; a longer line ("> Bas: alleen grondtonen", three words) stays a note. The keys
+		// keep W80's rule ("> Keys: warm pad").
+		if text == "" || utf8.RuneCountInString(text) > 40 || family != "keys" && len(strings.Fields(text)) > 1 {
 			return cue{}, false
 		}
 		return cue{part: family, sound: text}, true
