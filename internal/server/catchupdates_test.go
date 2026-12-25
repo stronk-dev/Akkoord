@@ -52,6 +52,8 @@ func TestCatchupDatesAndMissedNotes(t *testing.T) {
 	var next store.Event
 	want(t, noor.do("POST", "/api/planner/events", map[string]any{"day": day(3), "part": "avond", "kind": "repetitie", "start": "19:30"}, &next), 201)
 	want(t, noor.do("PUT", "/api/planner/events/"+itoa(next.ID)+"/state", map[string]any{"state": "geschrapt", "rev": next.Rev}, nil), 200)
+	// A date only planned is no change: it waits for an answer elsewhere on the card.
+	want(t, noor.do("POST", "/api/planner/events", map[string]any{"day": day(5), "part": "avond", "kind": "optreden", "start": "21:00"}, nil), 201)
 
 	b := get(bram)
 	notes := of(b, "notes")

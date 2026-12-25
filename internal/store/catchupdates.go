@@ -11,8 +11,8 @@ import (
 // pull only, read with Gezien like the rest, and without a sequence number
 // (newest first after the numbered news, like songs and remarks):
 //
-//   - date: one quiet line per date part whose appointment changed since my
-//     last Gezien (at most catchupDateDays back), its latest change, not my
+//   - date: one quiet line per date part whose appointment changed (not one
+//     that was only planned or proposed) since my last Gezien (at most catchupDateDays back), its latest change, not my
 //     own, for a date from today on that asks me (askedRule; a lid always).
 //   - notes: an evening of the last catchupDateDays I did not come to (my
 //     answer was not kan) with band lines in its kladblok since my last
@@ -49,6 +49,10 @@ func (c *Catchup) planning(ctx context.Context, tx *sql.Tx, m Member, now time.T
 			continue
 		}
 		seen[k] = true
+		// A new date is not a change: Wacht op je antwoord and the planner carry it.
+		if it.Title == "gepland" || it.Title == "voorgesteld" {
+			continue
+		}
 		dates = append(dates, it)
 		mine = append(mine, k)
 	}

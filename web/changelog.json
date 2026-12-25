@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-25-gemist-agenda",
+    "date": "2026-12-25",
+    "title": "Gemist laat ook de agenda zien",
+    "items": [
+      "Onder Sinds je laatste keer staat nu In de agenda: één rustige regel per gewijzigde datum, en voor een avond die je miste hoeveel bandnotities erbij kwamen. Geen meldingen, alleen als je kijkt."
+    ]
+  },
+  {
     "id": "2026-12-25-bevestigen-compleet",
     "date": "2026-12-25",
     "title": "Bevestigen zodra de bezetting rond is",
