@@ -310,9 +310,9 @@ try {
     await A.go('/overleg');
     const top = await A.until(`const rs=[...document.querySelectorAll('#talkIndex .jcard > a.tkix')],u=rs.map(x=>x.classList.contains('unread')),a=rs.findIndex(x=>x.getAttribute('href').endsWith('/overleg/${alg}'));return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/inbox'&&rs.length>1&&{first:u[0],prefix:u.indexOf(false)<0||u.lastIndexOf(true)<u.indexOf(false),alg:a>=0&&u[a]}`);
     check(await A.ev(`const root=document.querySelector('#talkIndex'), h=root.parentElement.querySelector(':scope>header h2');
-      return h?.checkVisibility() && h.textContent.trim()==='Inbox' && document.title.startsWith('Inbox') &&
-        root.querySelector('input[type=search]')?.getAttribute('aria-label')==='Zoeken in Inbox'`),
-      `${w}: Inbox title and search name match the destination`);
+      return h?.checkVisibility() && h.textContent.trim()==='Overleg' && document.title.startsWith('Overleg') &&
+        root.querySelector('input[type=search]')?.getAttribute('aria-label')==='Zoeken in Overleg'`),
+      `${w}: M54 the page title is the tab's name, Overleg, and so is the search name`);
     check(top && top.first && top.prefix && top.alg, `${w}: Overleg lands on the Inbox, unread rows (Algemeen) above the rest`, top);
   }
   await A.size(390, 844);
