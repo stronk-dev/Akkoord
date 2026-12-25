@@ -9,7 +9,7 @@ import { locale, localizeLabel, t as uiText, tn } from './i18n.ts';
 //                       reached from Overzicht, also in no band at all)
 //   /ik/invalwerk       Invalwerk (invalwerk.ts: your jobs as an invaller, fee and
 //                       paid, yours alone; reached from Overzicht and Wie betaalde wat)
-//   /ik/aantekeningen   Eigen aantekeningen (iknotes.ts, E93: own notes a former
+//   /ik/aantekeningen   Mijn notities (iknotes.ts, E93: own notes a former
 //                       membership handed over; from Overzicht and Afscheid)
 //   /ik/instellingen    Instellingen   (here; UX §4ad, P0-30, S97 §4): four tabs by
 //                       where a setting acts (Overal, Per band, Dit apparaat,
@@ -22,7 +22,7 @@ import { locale, localizeLabel, t as uiText, tn } from './i18n.ts';
 //                       (Jij in {band}, Privacy, Account); /ik#prRoles and
 //                       /ik#prBrings, the old profile anchors, go to /ik/profiel.
 // Your picture in the header is the menu of Ik: every Ik tab (Mijn opnames,
-// Invalwerk and Eigen aantekeningen once you have any), Beheer and Bemiddeling
+// Invalwerk and Mijn notities once you have any), Beheer and Bemiddeling
 // for who holds that role, the four settings tabs under Instellingen, and a few
 // quick things (whoItems).
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
@@ -83,7 +83,7 @@ let tab: Pane = 'overzicht';
 /** The Ik tabs as the avatar menu names them (the same words and icons as #ikTabs). */
 const TAB_LABEL: Partial<Record<Pane, () => string>> = { agenda: () => t('agenda.mine'), wiebetaaldwat: () => t('ik.tabWbw'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), opnames: () => t('ov.own'), invalwerk: () => t('dep.title'), aantekeningen: () => t('keptNotes.title') };
 const TAB_ICON: Partial<Record<Pane, string>> = { agenda: 'calendar', wiebetaaldwat: 'euro', muzikantkaart: 'note', uitnodigen: 'users', opnames: 'mic', invalwerk: 'card', aantekeningen: 'pencil' };
-/** The own jobs (W27, S97 §1 row 11): Mijn opnames, Invalwerk and Eigen aantekeningen get a desk tab and an
+/** The own jobs (W27, S97 §1 row 11): Mijn opnames, Invalwerk and Mijn notities get a desk tab and an
  *  avatar row once the person has any, as the overview says (overzicht.go: own, deps, notes_kept). */
 type Own = 'opnames' | 'invalwerk' | 'aantekeningen';
 const OWN: Own[] = ['opnames', 'invalwerk', 'aantekeningen'];
@@ -107,7 +107,7 @@ function noteDoors(o: Overzicht) {
   const have = new Set<Own>();
   if (o.own && o.own.recordings + o.own.media > 0) have.add('opnames'); // a door once there is something behind it, also in no band
   if (o.deps) have.add('invalwerk');
-  if (o.notes_kept) have.add('aantekeningen');
+  if (o.notes_kept || o.notes_here) have.add('aantekeningen'); // Mijn notities (M54): own words here, or kept from a band
   remembered();
   const same = doors?.who === me.id && [...have].join() === [...doors.have].join();
   doors = { who: me.id, have, at: Date.now() };
@@ -192,7 +192,7 @@ function allowed(p: Pane): boolean {
   return me.tier !== 'geen' || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || p === 'invalwerk' || p === 'aantekeningen' || ((p === 'muzikantkaart' || p === 'uitnodigen' || p === 'agenda' || p === 'wiebetaaldwat') && !!me.home);
 }
 
-/** The Mijn opnames, Invalwerk and Eigen aantekeningen panes: made once, next to the others (no tab of their own). */
+/** The Mijn opnames, Invalwerk and Mijn notities panes: made once, next to the others (no tab of their own). */
 function ownPane() {
   for (const id of ['ikDeps', 'ikOpnames', 'ikNotes']) {
     if (document.getElementById(id)) continue;
@@ -222,8 +222,8 @@ function ikList(o?: Overzicht): string {
   if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
   // Invalwerk (E92): for whoever is or was an invaller, keeps jobs, or is on the invallerlijst.
   if (o?.deps) rows.push({ tab: 'invalwerk', href: '/ik/invalwerk', icon: 'card', name: t('dep.title'), sum: s?.invalwerk ?? '' });
-  // Own notes a former membership handed over (E93): only when there are any.
-  if (o?.notes_kept) rows.push({ tab: 'aantekeningen', href: '/ik/aantekeningen', icon: 'pencil', name: t('keptNotes.title'), sum: tn('keptNotes.count', o.notes_kept) });
+  // Mijn notities (M54): own words in this band and notes a former membership handed over (E93); only when there are any.
+  if (o && (o.notes_kept || o.notes_here)) rows.push({ tab: 'aantekeningen', href: '/ik/aantekeningen', icon: 'pencil', name: t('keptNotes.title'), sum: tn('keptNotes.count', (o.notes_kept ?? 0) + (o.notes_here ?? 0)) });
   const tuning = o && accountTuning(o.account);
   rows.push({ tab: 'instellingen', href: tuning?.missing ? tuning.href : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
   return secListHtml('ikSecs', t('ik.secsLabel'), rows);

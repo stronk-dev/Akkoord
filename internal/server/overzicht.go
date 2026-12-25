@@ -84,6 +84,9 @@ type ovOut struct {
 	// NotesKept: own notes and pen layers former memberships handed over
 	// (Ik → Eigen aantekeningen, E93), when any.
 	NotesKept int `json:"notes_kept,omitempty"`
+	// NotesHere: own sheet notes and own kladblok lines in this band (M54,
+	// Ik → Mijn notities); the member's own count, never another's.
+	NotesHere int `json:"notes_here,omitempty"`
 }
 
 func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
@@ -215,6 +218,7 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out.NotesKept = s.st.OwnNotesKeptCount(ctx, me.Account)
+	out.NotesHere = s.st.OwnWordsCount(ctx, me)
 
 	// ---- the Muzikantkaart ----
 	var card struct {

@@ -9,7 +9,7 @@
 // nu aanhang" notice. A second invaller gets a date
 // later, on the member, with "oud-lid": after it they are oud-lid.
 // E93: Jesse's own kanttekening and private pen go with him at the end:
-// Ik → Eigen aantekeningen lists them by song title and section (1440 tile,
+// Ik → Mijn notities lists them by song title and section (1440 tile,
 // 390 section row), never a lyric; he deletes one, takes them back on the
 // chart once he plays there again, and the band never receives them.
 // usage: node test/e2e/invallerend.mjs <baseURL> <setup invite> <db>   (see runner.mjs)
@@ -253,7 +253,7 @@ try {
   await J.send('Page.bringToFront');
   await J.size(1440, 900);
   await J.go('/ik');
-  check(await J.until(`return !!document.querySelector('#ovNotes')`), '1440: Ik → Overzicht shows the Eigen aantekeningen tile');
+  check(await J.until(`return !!document.querySelector('#ovNotes')`), '1440: Ik → Overzicht shows the Mijn notities tile');
   await J.ev(`(document.querySelector('#ovNotes a[href="/ik/aantekeningen"]')||document.querySelector('#ovNotes')).click()`);
   check(await J.until(`return location.pathname.endsWith('/ik/aantekeningen')&&!!document.querySelector('#ikNotes .kn [data-kn-item=note]')`), '1440: the tile opens the page');
   const txt = await J.ev(`return document.getElementById('ikNotes').innerText`);
@@ -263,7 +263,7 @@ try {
   await shot(J, 'invallerend-notes-1440');
   await J.size(390, 844);
   await J.go('/ik');
-  check(await J.until(`return !!document.querySelector('#ikSecs [data-tab=aantekeningen]')`), '390: the section list has Eigen aantekeningen');
+  check(await J.until(`return !!document.querySelector('#ikSecs [data-tab=aantekeningen]')`), '390: the section list has Mijn notities');
   await J.ev(`document.querySelector('#ikSecs [data-tab=aantekeningen]').click()`);
   check(await J.until(`return location.pathname.endsWith('/ik/aantekeningen')&&!!document.querySelector('#ikNotes [data-kn-item=ink]')`), '390: the row opens the page');
   check(await J.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), '390: no horizontal scroll');

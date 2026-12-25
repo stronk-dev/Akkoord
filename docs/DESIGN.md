@@ -320,8 +320,10 @@ readers.
   *daarna aanhang*, a lid setting someone to aanhang (`SetTier`; the sweep
   covers any tier but lid and invaller) and a band wipe (`WipeBand`, every
   member first). The person reads them under
-  Ik → Eigen aantekeningen (`/ik/aantekeningen`, `GET /api/me/aantekeningen`, the account's own, in
-  every tier and in no band): by band and date, per song title the section,
+  Ik → Mijn notities (`/ik/aantekeningen`, `GET /api/me/aantekeningen`, the account's own, in
+  every tier and in no band; M54: the same page first lists this band's own
+  words, `GET /api/me/notities`, the own sheet notes by song and the own
+  kladblok lines by evening, only ever to their author), under *Uit eerdere bands*: by band and date, per song title the section,
   which time it comes (`nth`) and the note; private ink as a stroke count
   (the export keeps the strokes). Never a line of the song. They delete one
   item (`DELETE …/{id}?kind=note|ink&i=&at=`, 409 when it changed) or a whole

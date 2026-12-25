@@ -322,7 +322,7 @@ vertrekkend lid (R7), invaller looking for work (R5), band coach (2.26).
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou; while a question waits, the Muzikantkaart has one line pointing there, never a second answer place |
 | 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* or *Mijn releases*. Live, *Iets uitbrengen*, posts, videos and the public profile in Muzikantkaart → *Eigen werk* → *Mijn berichten* · `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. A coach (DESIGN §10.2 *Coach*) sees every coached band in one tile: what is new and when next. | Vandaag (day ribbon, across bands; *Coaching*); Ik → Mijn agenda; band chip |
-| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2); your own chart notes and private pen, also after an invaller's end date (E93). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames*, *Eigen aantekeningen* |
+| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2); your own chart notes and private pen, also after an invaller's end date (E93). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames*, *Mijn notities* |
 
 A band invitation offers *Heb je al een Akkoord-account? Log in* before
 asking for a new name. After sign-in, confirm the invitation with the
@@ -7804,7 +7804,7 @@ on **Alleen ik**.
   (*na_vertrek*); an undone In memoriam brings them back.
 - *After the end date (E93).* Jesse dep'd for De Wolven until Friday, then
   *daarna aanhang*. Weeks later another band asks him for the same song. Ik
-  → **Eigen aantekeningen** (a tile in Overzicht at 1440, 2 taps; a row of
+  → **Mijn notities** (a tile in Overzicht at 1440, 2 taps; a row of
   the section list at 390, 3 taps; on Afscheid a button, 2 taps) lists by
   band *Meegenomen op …*, per song title *Refrein · 2e keer* and *pas na de
   kick*, and *Privé-pen · 3 streken*; never a line of the song. *Wissen* per

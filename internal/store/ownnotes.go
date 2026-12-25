@@ -400,3 +400,89 @@ func (s *Store) SweepOwnNotes(ctx context.Context) (int, error) {
 	}
 	return len(ids), nil
 }
+
+// OwnWords is what Ik → Mijn notities lists for a member in this band (M54,
+// A2 COH-2): their own notes on the sheets and their own kladblok lines.
+// Only ever read for the member themself; band lines stay in the kladblok.
+type OwnWords struct {
+	Songs []OwnSongNote `json:"songs"`
+	Pad   []OwnPadLine  `json:"pad"`
+}
+
+// OwnSongNote is one own note on a sheet: the song's title, never its text.
+type OwnSongNote struct {
+	ID    int64  `json:"id"`
+	Song  int64  `json:"song"`
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	At    int64  `json:"at"`
+}
+
+// OwnPadLine is one own line of an evening's kladblok, at its night.
+type OwnPadLine struct {
+	ID    int64  `json:"id"`
+	Night string `json:"night"`
+	Day   string `json:"day"`
+	Part  string `json:"part"`
+	Kind  string `json:"kind,omitempty"`
+	Body  string `json:"body"`
+	At    int64  `json:"at"`
+}
+
+// ownWordsLimit keeps the list a list: the newest of each kind.
+const ownWordsLimit = 500
+
+// OwnWordsOf lists m's own sheet notes and own kladblok lines in m's band,
+// newest first. Empty for a tier without sheets.
+func (s *Store) OwnWordsOf(ctx context.Context, m Member) (OwnWords, error) {
+	out := OwnWords{Songs: []OwnSongNote{}, Pad: []OwnPadLine{}}
+	if !Full(m.Tier) {
+		return out, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, s.id, s.title, n.text, n.updated_at FROM margin_notes n JOIN songs s ON s.id = n.song_id
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND n.member_id = ? ORDER BY n.updated_at DESC, n.id DESC LIMIT ?`, m.Workspace.ID, m.ID, ownWordsLimit)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var n OwnSongNote
+		if err := rows.Scan(&n.ID, &n.Song, &n.Title, &n.Text, &n.At); err != nil {
+			rows.Close()
+			return out, err
+		}
+		out.Songs = append(out.Songs, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	prow, err := s.DB.QueryContext(ctx, `SELECT p.id, coalesce(g.day, e.day, p.day), coalesce(g.part, e.part, p.part),
+		CASE WHEN g.id IS NULL THEN coalesce(p.event_id, 0) ELSE coalesce(g.event_id, 0) END, coalesce(e.kind, ''), p.body, p.taken_at
+		FROM pad_lines p LEFT JOIN nights g ON g.id = p.night_id LEFT JOIN events e ON e.id = coalesce(g.event_id, p.event_id)
+		WHERE p.workspace_id = ? AND p.scope = 'me' AND p.author_id = ? ORDER BY p.taken_at DESC, p.id DESC LIMIT ?`, m.Workspace.ID, m.ID, ownWordsLimit)
+	if err != nil {
+		return out, err
+	}
+	defer prow.Close()
+	for prow.Next() {
+		var l OwnPadLine
+		var ev int64
+		if err := prow.Scan(&l.ID, &l.Day, &l.Part, &ev, &l.Kind, &l.Body, &l.At); err != nil {
+			return out, err
+		}
+		l.Night = NightKey(l.Day, l.Part, ev)
+		out.Pad = append(out.Pad, l)
+	}
+	return out, prow.Err()
+}
+
+// OwnWordsCount: how many own notes and own kladblok lines m has in m's band (Ik → Overzicht).
+func (s *Store) OwnWordsCount(ctx context.Context, m Member) int {
+	if !Full(m.Tier) {
+		return 0
+	}
+	var n int
+	s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM margin_notes n JOIN songs s ON s.id = n.song_id WHERE s.workspace_id = ?1 AND s.deleted_at IS NULL AND n.member_id = ?2)
+		+ (SELECT count(*) FROM pad_lines WHERE workspace_id = ?1 AND scope = 'me' AND author_id = ?2)`, m.Workspace.ID, m.ID).Scan(&n)
+	return n
+}

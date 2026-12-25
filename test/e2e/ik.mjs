@@ -241,7 +241,7 @@ try {
   check(await A.until(`return location.pathname==='/b/de-wolven/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&!!document.querySelector('#ovBands .ovband')`, 10000), '1440: one tap on Ik opens Overzicht');
   // W27 (S97 §1 row 11): an invaller's jobs get a desk tab and an avatar row of their own, not only Overzicht's tile.
   check(await A.until(`const a=document.querySelector('#ikTabs a[data-tab=invalwerk]');return !!a&&!a.hidden&&a.offsetWidth>0&&a.getAttribute('href')==='/ik/invalwerk'`), '1440: Invalwerk has a desk tab once Bram is an invaller');
-  check(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`) === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,invalwerk,instellingen', '1440: no Mijn opnames or Eigen aantekeningen tab without any', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`));
+  check(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`) === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,invalwerk,instellingen', '1440: no Mijn opnames or Mijn notities tab without any', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`));
   await A.click('#whoBtn');
   check(await A.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(x=>x.querySelector('.mi-l').firstChild.textContent.trim()==='Invalwerk')`), '1440: the avatar menu has an Invalwerk row');
   await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.querySelector('.mi-l').firstChild.textContent.trim()==='Invalwerk').click()`);
@@ -361,5 +361,24 @@ try {
   check(await A.until(`return location.pathname==='/b/de-wolven/ik/invalwerk'&&document.getElementById('dpEmpty')?.textContent.includes('komen ze hier vanzelf')&&!!document.querySelector('#ikDeps [data-dp=new]')&&!document.querySelector('#ikDeps [data-dp=csv]')`), '1440: empty Invalwerk says the jobs come by themselves; Klus toevoegen, no CSV yet');
   check(await A.ev(`return document.title.startsWith('Invalwerk')`), 'the page title names Invalwerk');
   await shot(A, 'invalwerk-empty-1440');
+
+  // M54 (A2 COH-2): Mijn notities, one word and one list for the own note. Bram's own note on a sheet
+  // and his own kladblok line show under Mijn notities, by song and by evening; the band line does not.
+  const song = (await call(A, 'POST', '/api/b/de-wolven/songs', { body: 'Title: Eigen Haven\n\n[Couplet]\nC        G\nla la la la\n' })).j;
+  check(song?.id > 0, 'M54 setup: a song in De Wolven');
+  check((await call(A, 'POST', `/api/b/de-wolven/margin/${song.id}`, { row: song.id, rev_id: song.rev, from: 2, to: 2, whole: true, text: 'bram-adem-hier' })).status === 200, 'M54 setup: an own note on the sheet');
+  check((await call(A, 'POST', '/api/b/de-wolven/pad/night/n2026-12-20_avond_0', { scope: 'me', body: 'bram-capo-vergeten', at: 1766250000000 })).status === 201, 'M54 setup: an own kladblok line');
+  check((await call(A, 'POST', '/api/b/de-wolven/pad/night/n2026-12-20_avond_0', { scope: 'band', body: 'band-monitor-zacht', at: 1766250001000 })).status === 201, 'M54 setup: a band kladblok line');
+  await A.go('/b/de-wolven/ik');
+  check(await A.until(`const d=document.getElementById('ovNotes');return d?.offsetWidth>0&&d.textContent.includes('Mijn notities')&&d.textContent.includes('2 notities')`), 'M54 1440: Overzicht names Mijn notities with the count',
+    await A.ev(`return document.getElementById('ovNotes')?.textContent`));
+  await A.go('/b/de-wolven/ik/aantekeningen');
+  check(await A.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('Mijn notities')&&t.includes('Alleen jij ziet')&&document.querySelector('#knSongsHere a[href$="/liedjes/${song.id}"]')?.textContent==='Eigen Haven'&&t.includes('bram-adem-hier')&&document.getElementById('knPadHere')?.innerText.includes('bram-capo-vergeten')`), 'M54 1440: Mijn notities lists the own sheet note by song and the own kladblok line by evening');
+  check(await A.ev(`return !(document.getElementById('ikNotes')?.innerText||'').includes('band-monitor-zacht')`), 'M54: a band kladblok line is not an own note');
+  check(await A.ev(`return document.title.startsWith('Mijn notities')`), 'M54: the page title is Mijn notities');
+  await shot(A, 'm54-mijnnotities-1440');
+  await A.size(390, 844); await A.go('/b/de-wolven/ik/aantekeningen');
+  check(await A.until(`return !!document.querySelector('#knPadHere li')&&document.documentElement.scrollWidth<=innerWidth+1`), 'M54 390: Mijn notities fits a phone');
+  await shot(A, 'm54-mijnnotities-390');
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
 finish();
