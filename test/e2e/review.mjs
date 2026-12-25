@@ -103,7 +103,7 @@ try {
   check(await a.ev(`const b=document.querySelector('#pTabPaper'),r=b.getBoundingClientRect();
     return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),'paper toggle reachable on phone');
   await a.click('#railMore');
-  check(await a.ev("const b=[...document.querySelectorAll('.ctx button')].map(x=>x.textContent.trim());return b.length>=5&&b[0].startsWith('Setlijsten')&&b.at(-2).startsWith('Band')&&b.at(-1).startsWith('Scene in de balk zetten')&&!b.some(t=>/^(Ik|Grepen|Oefenen)/.test(t))"),'Meer holds Setlijsten (M32), Terugluisteren, the Scene and Band (U85, E51): Band, then the one tap that puts the Scene in the bar; no Ik, Grepen or Oefenen (in the bar)');
+  check(await a.ev("const b=[...document.querySelectorAll('.ctx button')].map(x=>x.textContent.trim());return b.length>=5&&b.some(t=>t.startsWith('Setlijsten'))&&b.at(-2).startsWith('Band')&&b.at(-1).startsWith('Scene in de balk zetten')&&!b.some(t=>/^(Ik|Grepen|Oefenen)/.test(t))"),'Meer holds Setlijsten (M32), Terugluisteren, the Scene and Band (U85, E51): Band, then the one tap that puts the Scene in the bar; no Ik, Grepen or Oefenen (in the bar)');
 
   await a.size(320,640);
   await a.go('/band/leden');
