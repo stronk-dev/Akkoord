@@ -126,6 +126,39 @@ try{
   }
   await go(visitor,band);
   check(await visitor.ev(`return document.querySelector('${movie}')?.textContent.includes('Terugkijken')`),'public replay on the band page');
+  // M63: the band puts the public replay in the press kit as its clip. It plays as-is, as video,
+  // from the chosen second on the watch page; the programmer (De zaal) taps it from the kit.
+  check((await call(owner,'PUT','/api/band/presskit',{on:true,live:true,clip_kind:'replay',clip_id:stream.id,clip_start:2})).status===200,'M63: a lid picks the replay as the clip, from 0:02');
+  const editor=async()=>{await owner.send('Page.bringToFront');await owner.send('Page.navigate',{url:base+'/band/bandpagina'});await sleep(300);
+    return owner.until(`const s=document.querySelector('#bpClipForm select');const o=s&&[...s.querySelectorAll('optgroup[label=Terugkijken] option')].find(o=>o.value==='replay:${stream.id}');return !!o&&o.selected&&o.textContent.includes('video')&&document.querySelector('#bpClipForm [name=start]').value==='0:02'`,10000)};
+  check(await editor(),'M63: the clip editor lists the public replay under Terugkijken, marked video, picked from 0:02');
+  for(const scheme of ['light','dark'])for(const [w,h] of [[390,844],[1440,900]]){
+    await owner.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:scheme}]});
+    await owner.size(w,h);
+    await editor();
+    await owner.ev(`document.getElementById('bpClipForm').scrollIntoView({block:'center'})`);
+    await sleep(200);
+    check(await owner.ev(`return document.documentElement.scrollWidth<=innerWidth+1`),'M63: clip editor with a replay fits at '+w+' '+scheme);
+    await shot(owner,'m63-editor-'+scheme,w);
+  }
+  await owner.send('Emulation.setEmulatedMedia',{features:[]});
+  for(const scheme of ['light','dark'])for(const [w,h] of [[390,844],[1440,900]]){
+    await visitor.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:scheme}]});
+    await visitor.size(w,h);
+    for(const [where,sel] of [['/perskit','#kitClip'],['','#pubClip']]){
+      await go(visitor,band+where);
+      const clip=await visitor.ev(`const c=document.querySelector('${sel}');if(!c)return null;c.scrollIntoView({block:'center'});const a=c.querySelector('a.btn');return {href:a?.getAttribute('href')||'',audio:!!c.querySelector('audio'),t:c.textContent,h:a?.getBoundingClientRect().height||0}`);
+      check(!!clip&&new URL(clip.href,base).pathname===path&&new URL(clip.href,base).search==='?t=2'&&!clip.audio&&clip.t.includes('vanaf 0:02')&&clip.h>=44&&await fits(visitor),'M63: '+(where||'the band page')+' shows the replay clip as video from 0:02 at '+w+' '+scheme,clip);
+      await shot(visitor,'m63'+(where?'-kit':'-page')+'-'+scheme,w);
+    }
+  }
+  await visitor.send('Emulation.setEmulatedMedia',{features:[]});
+  await visitor.size(390,844);
+  await go(visitor,band+'/perskit');
+  await visitor.click('#kitClip a.btn');
+  check(await visitor.until(`return location.pathname===${JSON.stringify(path)}&&location.search==='?t=2'&&!!document.querySelector('#watch')?.offsetWidth`,6000),'M63: tapping the clip opens the replay on its watch page');
+  await visitor.click('#watch');
+  check(await visitor.until(`const v=document.querySelector('video');return v?.videoWidth===320&&v.currentTime>=1.9`,10000),'M63: the replay plays as video from the chosen second',await visitor.ev(`return document.querySelector('video')?.currentTime`));
   for(const [w,h] of [[390,844],[1440,900]]){
     await visitor.size(w,h);
     await go(visitor,band);

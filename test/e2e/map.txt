@@ -2664,6 +2664,12 @@ internal/db/migrations/0248_presskit.sql publicrelease signedout i18n buiten rea
 internal/server/presskit_test.go NONE
 internal/db/migrations/0273_presskit_clip.sql publicrelease signedout i18n buiten reach
 internal/server/presskitclip_test.go NONE
+# M63: the press-kit clip as-is (a public replay or a video release as video)
+internal/server/presskitclipasis_test.go NONE
+internal/db/migrations/0276_presskit_clip_asis.sql publicrelease livepublic signedout i18n buiten reach
+internal/server/presskit.go     livepublic
+internal/server/publicposter.go livepublic
+web/src/app/bandpage.ts livepublic
 web/src/app/profile.ts meenemen
 
 # ---- Datum prikken with one group link (G18) ----

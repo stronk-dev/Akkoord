@@ -340,8 +340,8 @@ try {
   await V.send('Emulation.setEmulatedMedia', { media: '', features: [] });
   await V.size(1280, 900);
 
-  // The clip (W75, leader 24 Dec): a lid picks one short clip from the public release in the
-  // Perskit block; the kit and the public band page play it from the chosen second, without song
+  // The clip (W75, leader 24 Dec; M63 as-is, 25 Dec): a lid picks the public release in the
+  // Perskit block; the kit and the public band page play it from the chosen second to the end, without song
   // text; when the release stops being public (beheer hides it, below) the clip is gone from both.
   check(!(await (await get(`/p/${slug}/perskit`)).text()).includes('id="kitClip"') && !(await (await get(`/p/${slug}`)).text()).includes('id="pubClip"'), 'clip: none until a lid picks one');
   await A.send('Page.bringToFront');
@@ -366,7 +366,7 @@ try {
   }
   await A.send('Emulation.setEmulatedMedia', { features: [] });
   await A.size(1280, 900);
-  const clipPlays = `const a=document.querySelector(SEL+' audio');if(!a)return 'no player';if(!/\\/audio\\?/.test(a.src)||!/#t=2,\\d+$/.test(a.src))return a.src;a.preload='metadata';a.load();
+  const clipPlays = `const a=document.querySelector(SEL+' audio');if(!a)return 'no player';if(!/\\/audio\\?/.test(a.src)||!/#t=2$/.test(a.src))return a.src;a.preload='metadata';a.load();
     for(let i=0;i<60&&a.readyState<1;i++)await new Promise(r=>setTimeout(r,100));return a.readyState>=1&&Math.abs(a.currentTime-2)<0.5?'ok':'state '+a.readyState+' at '+a.currentTime`;
   await plain(V, `/p/${slug}/perskit`);
   const kitClip = await V.ev(clipPlays.replace('SEL', `'#kitClip'`));
