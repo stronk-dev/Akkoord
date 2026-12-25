@@ -2985,3 +2985,6 @@ internal/server/fwgone.go       frameworksadmin
 internal/store/fwgone.go        frameworksadmin
 internal/server/fwgone_test.go  NONE
 internal/db/migrations/0276_video_gone_notices.sql frameworksadmin
+internal/server/keyrotate.go    shutdown backups
+internal/store/keyrotate.go     shutdown backups
+internal/server/keyrotate_test.go NONE

@@ -7,12 +7,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -722,6 +724,17 @@ func admin(args []string) error {
 			return err
 		}
 		fmt.Printf("account %d (%s) is admin; account %d (%s) no longer\n", *acct, st.AccountName(ctx, *acct), *from, st.AccountName(ctx, *from))
+		// Nieuwe sleutel, nieuw blad (M66): a new backup.key next to the
+		// database; the new admin keeps the new recovery sheet in Beheer.
+		rotated, err := dbbackup.RotateKey(filepath.Join(filepath.Dir(*dataPath), dbbackup.KeyFile), func(old dbbackup.Key) error {
+			return st.RotateBackupKey(ctx, a, old, time.Now().Unix())
+		})
+		if err != nil {
+			return fmt.Errorf("handed over, but backup.key was not replaced: %w", err)
+		}
+		if rotated {
+			fmt.Println("backup.key replaced: the new admin keeps the new recovery sheet (Beheer → Bewaken → Back-up); the old sheet opens only backups made before now")
+		}
 	case "shutdown":
 		switch {
 		case *cancel:

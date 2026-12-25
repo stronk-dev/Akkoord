@@ -390,3 +390,33 @@ func Restore(ctx context.Context, path string, k dbbackup.Key, key, dir string, 
 func RestoreWith(ctx context.Context, path string, k dbbackup.Key, key, dir string, latest int, progress func(done, total int)) (Restored, error) {
 	return RestoreFrom(ctx, Folder(path), k, key, dir, latest, progress)
 }
+
+// Remark marks a folder of the key with pool id prevPool for k (a new
+// backup.key at a hand-over, server/keyrotate.go). The marker is replaced
+// in one rename; a folder of any other key is left alone.
+func Remark(path, prevPool string, k dbbackup.Key, now int64) error {
+	raw, err := os.ReadFile(filepath.Join(path, Marker))
+	if err != nil {
+		return err
+	}
+	var m marker
+	if json.Unmarshal(raw, &m) != nil || m.Format != 1 {
+		return ErrNotMounted
+	}
+	if m.Pool == k.PoolID() {
+		return nil
+	}
+	if m.Pool != prevPool {
+		return ErrOtherKey
+	}
+	b, _ := json.Marshal(marker{Format: 1, Pool: k.PoolID(), Created: now})
+	tmp := filepath.Join(path, Marker+".new")
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(path, Marker)); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}

@@ -18170,5 +18170,10 @@
   "fw.goneReachable": "Frameworks répond à nouveau. Rapatrie les vidéos, puis déconnecte.",
   "videoweg.notice_one": "Une vidéo de ton groupe n’était que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
   "videoweg.notice_other": "{n} vidéos de ton groupe n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
-  "videoweg.notice_many": "{n} vidéos de ton groupe n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé."
+  "videoweg.notice_many": "{n} vidéos de ton groupe n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
+  "handover.sheetOk": "La fiche de récupération de la clé de sauvegarde actuelle est conservée et confirmée.",
+  "handover.sheetMissing": "La fiche de récupération de la clé de sauvegarde actuelle n’est pas encore confirmée.",
+  "handover.sheetFix": "Conserver la fiche de récupération",
+  "handover.backupFix": "Configurer la sauvegarde",
+  "handover.newKey": "Transmettre crée une nouvelle clé de sauvegarde. Ton successeur conserve ensuite une nouvelle fiche de récupération. Ta fiche n’ouvre alors que les sauvegardes d’avant la transmission, jusqu’à ce qu’elles disparaissent selon la durée de conservation. Elle n’ouvre pas les sauvegardes faites après."
 }

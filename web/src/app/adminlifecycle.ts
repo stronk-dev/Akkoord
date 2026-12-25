@@ -10,6 +10,7 @@ import { esc, arm, toast, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { link } from './adminlists.ts';
 import { cardCSS, drawCard } from './admincard.ts';
+import { MANUAL } from './serversetup.ts';
 
 type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
 type Saved = (r: ApiRes, ok?: string) => boolean;
@@ -53,7 +54,9 @@ const CHECKS: Record<string, [ok: string, missing: string, fix?: [string, string
   second_admin: [uiText('uiBeheer.erIsMeerDanEen'), uiText('uiBeheer.jijBentDeEnigeBeheerder'), [uiText('uiBeheer.tweedeBeheerderKiezen'), 'mensen', { view: 'accounts' }]],
   operator: [uiText('uiBeheer.naamEnContactVanWie'), uiText('uiBeheer.opOverAkkoordStaatNog'), [uiText('plf.fillIn'), 'publiek', { view: 'informatie' }]],
   privacy: [uiText('uiBeheer.dePrivacytekstIsGeschreven'), uiText('uiBeheer.dePrivacytekstIsNogHet'), [uiText('firstscene.write'), 'publiek', { view: 'beleid' }]],
-  backup: [uiText('beheer.backupRecent'), uiText('uiBeheer.geenRecenteBackUpGezien')],
+  backup: [uiText('beheer.backupRecent'), uiText('uiBeheer.geenRecenteBackUpGezien'), [uiText('handover.backupFix'), 'bewaken', { focus: 'admBackup' }]],
+  // A hand-over makes a new backup.key (M66): the successor's list waits for its sheet.
+  sheet: [uiText('handover.sheetOk'), uiText('handover.sheetMissing'), [uiText('handover.sheetFix'), 'bewaken', { focus: 'admBackup', row: 'recovery' }]],
   public_url: [uiText('uiBeheer.hetOpenbareAdresIsIngesteld'), uiText('uiBeheer.erIsGeenOpenbaarAdres')],
   card: [t('card.checkOk'), t('card.checkMissing')],
 }));
@@ -65,7 +68,8 @@ export async function drawLifecycle(body: HTMLElement, adm: Adm, saved: Saved, d
   const { shutdown: sd, checks, others, promise_days: promise, today } = r.j;
   const checkRow = (c: Check) => {
     const [ok, missing, fix] = CHECKS[c.key] ?? [c.key, c.key];
-    const jump = c.key === 'card' && !c.ok ? ` <a href="#admCard" data-card-jump>${esc(t('card.jump'))}</a>` : '';
+    const jump = c.key === 'card' && !c.ok ? ` <a href="#admCard" data-card-jump>${esc(t('card.jump'))}</a>`
+      : c.key === 'public_url' && !c.ok ? ` <a href="${MANUAL}#the-public-address" target="_blank" rel="noopener" data-fix="public_url">${esc(uiText('basis.howTo'))}</a>` : '';
     return `<li data-check="${esc(c.key)}" data-ok="${c.ok}">${icon(c.ok ? 'check' : 'warn')}<span>${esc(c.ok ? ok : missing)}${!c.ok && fix ? ' ' + link(fix[0], fix[1] as any, fix[2]) : ''}${jump}</span></li>`;
   };
   body.innerHTML = `<p class="small">${uiText('beheer.lifecycleIntro', { cmd: '<code>akkoord admin</code>' })}</p>
@@ -78,7 +82,8 @@ export async function drawLifecycle(body: HTMLElement, adm: Adm, saved: Saved, d
       ${others.length ? `<form class="admrow" id="admHandoverForm"><label class="field grow"><span>${t('terms.successor')}</span>
           <select name="to">${others.map(o => `<option value="${o.id}">${esc(o.name)} (account ${o.id})</option>`).join('')}</select></label>
           <button class="sm danger" id="admHandoverGo">${t('terms.handOff')}</button></form>
-        <p class="small">${uiText('uiBeheer.daarnaBenJijGeenBeheerder')}</p>`
+        <p class="small">${uiText('uiBeheer.daarnaBenJijGeenBeheerder')}</p>
+        <p class="small" id="admHandoverKey">${uiText('handover.newKey')}</p>`
       : `<p class="small" id="admHandoverFirst">${uiText('uiBeheer.omHetBeheerOverTe')}${link('Mensen → Accounts', 'mensen', { view: 'accounts' })}${uiText('uiBeheer.beheerderMakenDaarnaTrekJe')}</p>`}
     </section>
     <section class="admcard${sd ? ' on' : ''}" id="admShutdownCard"><h3>${icon('archive')} ${uiText('uiBeheer.serverStoppen')}</h3>

@@ -17939,5 +17939,10 @@
   "fw.goneDone": "Given up. Frameworks is disconnected.",
   "fw.goneReachable": "Frameworks answers again. Bring the videos home, then disconnect.",
   "videoweg.notice_one": "One of your band’s videos was kept only at Frameworks, and that account is gone for good. The admin gave it up.",
-  "videoweg.notice_other": "{n} of your band’s videos were kept only at Frameworks, and that account is gone for good. The admin gave them up."
+  "videoweg.notice_other": "{n} of your band’s videos were kept only at Frameworks, and that account is gone for good. The admin gave them up.",
+  "handover.sheetOk": "The recovery sheet of the current backup key was kept and confirmed.",
+  "handover.sheetMissing": "The recovery sheet of the current backup key is not confirmed yet.",
+  "handover.sheetFix": "Keep the recovery sheet",
+  "handover.backupFix": "Set up the backup",
+  "handover.newKey": "Handing over makes a new backup key. Your successor then keeps a new recovery sheet. Your sheet opens only the backups made before the hand-over, until they are removed under the retention period. It does not open backups made after it."
 }

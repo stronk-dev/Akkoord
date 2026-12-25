@@ -17939,5 +17939,10 @@
   "fw.goneDone": "Opgegeven. Frameworks is losgekoppeld.",
   "fw.goneReachable": "Frameworks antwoordt weer. Haal de video’s terug en koppel daarna los.",
   "videoweg.notice_one": "1 video van je band stond alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft hem opgegeven.",
-  "videoweg.notice_other": "{n} video’s van je band stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven."
+  "videoweg.notice_other": "{n} video’s van je band stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven.",
+  "handover.sheetOk": "Het herstelblad van de huidige back-upsleutel is bewaard en bevestigd.",
+  "handover.sheetMissing": "Het herstelblad van de huidige back-upsleutel is nog niet bevestigd.",
+  "handover.sheetFix": "Herstelblad bewaren",
+  "handover.backupFix": "Back-up regelen",
+  "handover.newKey": "Overdragen maakt een nieuwe back-upsleutel. Je opvolger bewaart daarna een nieuw herstelblad. Jouw herstelblad opent dan alleen de back-ups van vóór de overdracht, tot die volgens de bewaartermijn verdwijnen. Back-ups van daarna opent het niet."
 }

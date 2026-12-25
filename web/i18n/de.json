@@ -17939,5 +17939,10 @@
   "fw.goneDone": "Aufgegeben. Frameworks ist getrennt.",
   "fw.goneReachable": "Frameworks antwortet wieder. Hol die Videos zurück und trenne dann.",
   "videoweg.notice_one": "Ein Video deiner Band lag nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat es aufgegeben.",
-  "videoweg.notice_other": "{n} Videos deiner Band lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben."
+  "videoweg.notice_other": "{n} Videos deiner Band lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
+  "handover.sheetOk": "Das Wiederherstellungsblatt des aktuellen Backup-Schlüssels ist aufbewahrt und bestätigt.",
+  "handover.sheetMissing": "Das Wiederherstellungsblatt des aktuellen Backup-Schlüssels ist noch nicht bestätigt.",
+  "handover.sheetFix": "Wiederherstellungsblatt aufbewahren",
+  "handover.backupFix": "Backup einrichten",
+  "handover.newKey": "Übergeben erzeugt einen neuen Backup-Schlüssel. Deine Nachfolge bewahrt danach ein neues Wiederherstellungsblatt auf. Dein Blatt öffnet dann nur die Backups von vor der Übergabe, bis sie nach der Aufbewahrungsfrist verschwinden. Spätere Backups öffnet es nicht."
 }

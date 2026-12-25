@@ -13,7 +13,8 @@
 // Phone (390) and desktop (1440) layouts of the view, the bars and the closing page.
 // usage: node test/e2e/shutdown.mjs <baseURL> <invite> <direct1> <akkoord binary> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV, D1, BIN, DB] = process.argv.slice(2);
 const page = () => newPage(BASE);
@@ -115,7 +116,26 @@ try {
   cli('grant', '-account', String(bram.account));
   await view(1440);
   check(await A.ev(`return document.querySelector('[data-check=second_admin]')?.dataset.ok==='true'&&document.querySelector('#admHandoverForm select')?.textContent.includes('Bram')`), 'two admins: Bram can take over');
+  // M52: the open checks lead to where they are fixed. M66: handing over makes a new backup key, said before the tap.
+  check(await A.ev(`const b=document.querySelector('[data-check=backup]');return b?.dataset.ok==='true'||!!b?.querySelector('a[href*="tab=bewaken"][href*="focus=admBackup"]')`), 'a missing backup leads to Bewaken → Back-up');
+  check(await A.ev(`const u=document.querySelector('[data-check=public_url]');return u?.dataset.ok==='true'||!!u?.querySelector('a[data-fix=public_url][href*="#the-public-address"]')`), 'a missing public address leads to the manual');
+  check(await A.ev(`return document.getElementById('admHandoverKey')?.textContent.includes('nieuwe back-upsleutel')&&document.getElementById('admHandoverKey').textContent.includes('vóór de overdracht')`), 'the hand-over says the old sheet opens only backups from before');
+  const keyFile = join(dirname(DB), 'backup.key');
+  const keyBefore = existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : '';
   await twice(A, '#admHandoverGo', `Server overdragen aan Bram (account ${bram.account})?`);
+  check(!keyBefore || readFileSync(keyFile, 'utf8') !== keyBefore, 'the hand-over made a new backup.key');
+  // Bram's list waits for the new sheet, with the way to it.
+  await B.size(1440, 900);
+  await B.go('/beheer?tab=server&view=overdragen');
+  check(await B.until(`const s=document.querySelector('[data-check=sheet]');return s?.dataset.ok==='false'&&!!s.querySelector('a[href*="row=recovery"]')`, 15000), 'the successor\'s list waits for the new recovery sheet');
+  for (const dark of [false, true]) for (const w of [1440, 390]) {
+    await B.size(w, w === 390 ? 844 : 900);
+    await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await B.ev(`document.getElementById('admChecks')?.scrollIntoView({block:'start'})`);
+    check(await fits(B, w), `${w}${dark ? ' dark' : ''}: the successor's view fits`);
+    await shot(B, `successor-${w}${dark ? '-dark' : ''}`);
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   check(await A.until(`return !location.pathname.endsWith('/beheer')&&document.body.dataset.ready==='1'`, 10000), 'Anna leaves Beheer');
   check(await A.until(`return (await fetch('/api/admin')).status===404`, 5000), 'Anna is no longer admin');
   check(cli('list', '-admins').includes('Bram') && !cli('list', '-admins').includes('Anna'), 'Bram is the admin now');
