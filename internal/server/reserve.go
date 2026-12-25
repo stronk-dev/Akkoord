@@ -1,7 +1,14 @@
 package server
 
 import (
+	"cmp"
+	"context"
+	"errors"
 	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 // Achter de hand (W74, I15; DESIGN §4 "Achter de hand"): the band's one
@@ -60,4 +67,58 @@ func (s *server) reserveSubs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"subs": subs})
+}
+
+// eveningReserve is the evening's Achter de hand under a set, as the set page
+// draws it (reserve.ts evening): the band's list with the set's own adds,
+// minus its leave-outs and the songs on the set; songs in the trash, on Niet
+// meer or archived drop out. By title, so a called request is found (W84:
+// the printed set and the personal brief show it the same way).
+func (s *server) eveningReserve(ctx context.Context, ws int64, b setBody) ([]store.SongDoc, error) {
+	band, err := s.st.Reserve(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	onSet, skip, seen := map[int64]bool{}, map[int64]bool{}, map[int64]bool{}
+	for _, it := range b.Items {
+		onSet[it.Song] = true
+	}
+	var add []int64
+	if b.Reserve != nil {
+		for _, id := range b.Reserve.Skip {
+			skip[id] = true
+		}
+		add = b.Reserve.Add
+	}
+	var ids []int64
+	for _, r := range band {
+		if !skip[r.Song] && !onSet[r.Song] && !seen[r.Song] {
+			seen[r.Song] = true
+			ids = append(ids, r.Song)
+		}
+	}
+	for _, id := range add { // a song both added and left out is added (setReserve.clean)
+		if !onSet[id] && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	var out []store.SongDoc
+	for _, id := range ids {
+		d, err := s.st.Song(ctx, ws, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if d.VersionOf != 0 || d.Status == store.StatusNietMeer || d.Archived != 0 {
+			continue
+		}
+		out = append(out, d)
+	}
+	slices.SortStableFunc(out, func(a, b store.SongDoc) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
 }
