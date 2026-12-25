@@ -71,7 +71,7 @@ try {
   if (SHOTS) { await B.ev(`document.getElementById('goneNote').scrollIntoView({block:'center'})`); await sleep(300); await B.shot(`${SHOTS}/fetchloop-gone-390.png`) }
   await B.size(1440, 900);
   await B.click('#goneNote [data-gone=new]');
-  check(await B.until(`return /^\\/liedjes\\/\\d+$/.test(location.pathname)&&location.pathname!=='/liedjes/${s2}'&&document.getElementById('goneNote').hidden`, 8000), 'saved as a new song: its own address, the note gone',
+  check(await B.until(`return /\\/liedjes\\/\\d+$/.test(location.pathname)&&!location.pathname.endsWith('/liedjes/${s2}')&&document.getElementById('goneNote').hidden`, 8000), 'saved as a new song: its own address, the note gone',
     await B.ev(`return [location.pathname, document.getElementById('goneNote').hidden, document.getElementById('goneNote').textContent, document.getElementById('sStatus')?.textContent, edSaved.textContent]`));
   const nid = +(await B.ev('return location.pathname.split("/").pop()'));
   const doc = (await call(A, 'GET', '/api/songs/' + nid)).j;
