@@ -124,7 +124,7 @@ const walk = async (who, link, want) => { const p = await arrive(who, link, want
 try {
   // ======== P1 Noor founds Noorband: empty ========
   const N = await walk('Noor', NOOR, {
-    tag: 'p1-noor', sentence: 'tour.lineFounderEmpty', buttons: [nl['tour.start'], nl['tour.lineEssentials']],
+    tag: 'p1-noor', sentence: 'tour.lineFounderEmpty', buttons: [nl['tour.start']],
     forYou: ['akkoord', 'liedjes', 'band', 'plannen', 'set', 'opnemen', 'account'], first: 'akkoord', name: 'tour.chAkkoord',
   });
 

@@ -523,7 +523,9 @@ bands in the tile Coaching, the band's set, a remark on a take with
 *Opmerking hier*, tried on the screen, and the lesbrief, which a lid makes
 under the set's Meer), then *De set en het podium* and *Opnemen en
 terugluisteren* (never *Invallen*: a coach has no leerlijst); aanhang in *Aanhang*; the quiet member taps
-*Alleen het hoognodige* and is in *Het hoognodige* at once; without a band
+*Alleen het hoognodige* and is in *Het hoognodige* at once (its Kom je? on the band's real next date
+saves the answer, so he never answers twice; on an example date it stays in the browser; the line does not
+offer it to the founder of an empty band; A2 FT-4); without a band
 *Zonder band* or *Een avond organiseren* start straight from the line; an
 admin without a band reaches *Een server beheren*. *Jij en je account* ends
 *Voor jou* while there is no second way in. Paused on the phone, the line
@@ -568,7 +570,7 @@ removed is skipped, never pointed at the wrong control.
 **Measured by.**
 
 - **8.1 Eerste keer** · `new-first`, `nieuw-rondleiding-vind`, `nieuw-rondleiding`, `lid-eerste-set`, `oprichter-lijst-importeren`, `nieuw-kom-je`, `lid-begin-hier-voortgang`, `oprichter-begin-hier`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
-  `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
+  `new-start`, `new-invite-landing`, `nieuw-link-tot-kan`, `nieuw-groepslink-vragen`, `nieuw-oude-link`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
   `new-invite-set`, `nieuw-eerste-repetitie`, `laag-first`, `taal-first`
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
   `lid-account-veilig`, `lid-recovery`, `lid-passkey`, `lid-second-way`, `new-had-account`,
@@ -1885,7 +1887,9 @@ holds *Statistiek*, the gallery and the Kroniek.
   the same card; nothing is hidden per person, the controls only moved off
   the row. Long press or right click gives the same actions as a menu, *Uitnodigen als* (Lid /
   Invaller / Coach / Aanhang, each with one line of what it means) and
-  *Uitnodigingslink* under *Uitnodigen en zoeken*, with *Actieve links*
+  *Uitnodigingslink* under *Uitnodigen en zoeken* (the new link offers *Delen*, the share sheet with one
+  ready line naming the band, a personal link greeting its person; *QR-code tonen* for the rehearsal room;
+  and *Link kopiëren*, as a date's Delen does; A2 FT-3), with *Actieve links*
   (revoke), *Iemand zoeken* and one line "Wie laat iemand toe: … · Wijzigen"
   to Instellingen → Toegang; remove (in the card, two taps, lids only). After the members and
   *Links en zoeken* come *Wie speelt wat* (J96) and, for lids, *Vaste crew* (K80), whose line

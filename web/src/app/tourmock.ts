@@ -44,6 +44,8 @@ const served = new Set<string>(), real = new Set<string>(); // a need, or need:p
 let who = '', redraw: (() => Promise<void> | void) | null = null, blockedAt = 0, realAt = 0;
 /** Writes a chapter holds instead of refusing (holdWrites): answered here, kept for its Nu echt. */
 let holding: RegExp[] = [];
+/** Writes a chapter lets through for real (passWrites): a tap that does what it says. */
+let passing: ((path: string, method: string, body: any) => boolean)[] = [];
 const held: { method: string; path: string; body: unknown }[] = [];
 
 const mock = () => layer.get('set') as MockSet | undefined;
@@ -60,6 +62,10 @@ export function holdWrites(re: RegExp) { if (examplesOn()) holding.push(re) }
 export function takeHeld() { const out = held.splice(0); holding = []; return out }
 /** Drop the held writes (the chapter ended without Nu echt). */
 export function dropHeld() { held.length = 0; holding = [] }
+/** A step whose tap saves for real (A2 FT-4: Het hoognodige's Kan on the band's real next
+ *  date): a write the test accepts goes to the server as it would outside the chapter.
+ *  Only for this chapter; never a write about an example. */
+export function passWrites(ok: (path: string, method: string, body: any) => boolean) { if (examplesOn()) passing.push(ok) }
 
 // ---------- start and end ----------
 /** Start a chapter's examples. The chapter's `mock` list (tourbook.ts) names the gaps it may fill. */
@@ -70,7 +76,7 @@ export async function startExamples(list: readonly MockNeed[]) {
   gen++;
   // A chapter without gaps to fill still runs under the write guard: nothing is saved during a chapter.
   active = true;
-  holding = []; held.length = 0;
+  holding = []; held.length = 0; passing = [];
   who = owner();
   layer.set('set', buildMock(SONG_TEXTS, new Date(), k => t(k), { id: app.me.id, name: t('tourmock.you') },
     iso => new Date(iso + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })));
@@ -132,6 +138,7 @@ export async function endExamples(): Promise<boolean> {
 
 function endQuiet() {
   layer.clear(); needs = new Set(); active = false; served.clear(); real.clear(); shadow.clear(); who = '';
+  passing = [];
   observer?.disconnect(); observer = null;
   document.getElementById('vbStrip')?.remove();
   for (const el of document.querySelectorAll('[data-vb]')) { el.removeAttribute('data-vb'); el.classList.remove('vbrow') }
@@ -353,6 +360,11 @@ function install() {
     const path = apiPath(url.pathname);
     if (method !== 'GET' && method !== 'HEAD') {
       if (ALLOW.some(re => re.test(path)) && !EXAMPLE_ID.test(url.href)) return realFetch(input, init);
+      if (passing.length && !EXAMPLE_ID.test(url.href)) {
+        let b: any = {};
+        try { b = typeof init?.body === 'string' ? JSON.parse(init.body) : {} } catch { /* not JSON */ }
+        if (passing.some(ok => ok(path, method, b))) return realFetch(input, init);
+      }
       // A try on an example answers here, as the real screen would, and nothing leaves the page.
       // Your own view of a sheet and a set seen are answered in the page for a real song too (nothing is saved in a chapter).
       const vote = /^\/api\/threads\/(\d+)\/vote$/.exec(path);

@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -123,6 +124,16 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pending != nil {
+		// A band request: the lids hear it now (bell, and push or mail where a lid
+		// opted in), and their member lists show it, before the requester's answer.
+		if told, err := s.st.TellJoinRequest(r.Context(), pending.Ticket); err != nil {
+			slog.Error("join request notice", "err", err)
+		} else if len(told) > 0 {
+			s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
+			if in, err := s.st.Invite(r.Context(), req.Token); err == nil {
+				s.hub.publish(in.Workspace.ID, liveEvent{Type: "changed", Topic: "members"})
+			}
+		}
 		writeJSON(w, http.StatusAccepted, pending)
 		return
 	}

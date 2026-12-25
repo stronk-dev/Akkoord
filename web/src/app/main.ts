@@ -436,7 +436,15 @@ async function links(): Promise<boolean> {
       if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device, band: r.j.workspace?.name, joining });
       else welcome(j.j, joining);
     };
-    if (!r.ok) banner(problem(r.status), [close]);
+    // A2 FT-9: an old link from the chat (expired, used or withdrawn) says what happened and who
+    // to ask; signed out, Inloggen for whoever already joined; signed in, the way to their band.
+    // Nothing about the band: the link no longer opens it.
+    if (r.status === 404) {
+      if (app.me) banner(`<span id="inbGone">${esc(t('invite.gone'))}</span>`, [[t('invite.goneBands'), leave], close]);
+      else banner(`<span id="inbGone">${esc(t('invite.gone'))}</span> <span id="inbGoneAccount">${esc(t('invite.goneAccount'))}</span>`, [[t('invite.login'), openLogin], close]);
+      // Signed out the button is the invite's own Log in (login.ts onInvitation opens the card beside the strip).
+      $('inbA').querySelector('button')!.id = app.me ? 'inbGoneGo' : 'inbLogin';
+    } else if (!r.ok) banner(problem(r.status), [close]);
     else if (r.j.device && !r.j.approval) { // a pairing code: this device signs in as its owner (all bands)
       banner(t(app.me ? 'invite.deviceSignedIn' : 'invite.deviceAsk'), [[t('invite.signIn'), () => join()], notNow]);
     } else if (r.j.device && r.j.approval) {

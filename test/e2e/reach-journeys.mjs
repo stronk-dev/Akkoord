@@ -235,6 +235,9 @@ export const JOURNEYS = c => {
   };
   const leadSection = [startStage, {...stageMenu, pre:true}, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6, `return !!document.querySelector('#stage .ak-chunk.cur')`)];
   const openSet = { kind: 'the open setlist before the first song', path: `/setlijsten/${c.demo.set}` };
+  // The test browser holds the second-way sheet back (cdp.mjs); a newcomer's journey counts it (A2 FT-5):
+  // a Later from long ago lets it ask again, and the init script keeps a value that is already there.
+  const secondWayDue = p => p.ev(`localStorage.setItem('akkoord.secondWayLater','1')`);
   const J = (id, persona, freq, device, title, o) => {
     checkMoment(id, o);
     checkPath(id, o);
@@ -1846,11 +1849,32 @@ export const JOURNEYS = c => {
       // On a phone the Planner is Agenda → Maand (U85).
       steps: [...month], goal: '#plList .plrow.asks .plans [data-ans=kan]' }),
 
-    // ---------------- a newcomer from the invite link (Mila, U79) ----------------
-    // The fixture follows a fresh invite link and checks that it lands on
-    // Vandaag (Welkom in De Demoband, Begin hier); these start where it lands.
-    J('new-invite-landing', 'uitgenodigd', 'once', 'phone', 'The invite link: where am I, what first?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Welkom in {band}, Begin hier',
-      steps: [], goal: { t: 'Welkom in De Demoband', sel: 'h2' }, trigger: { kind: 'invite link (the landing)', path: '/', steps: [] } }),
+    // ---------------- a newcomer from the invite link (U79; A2 FT-5, A1 C9) ----------------
+    // These start where the newcomer starts: the link as pasted in a chat, signed out. Each arrival
+    // takes a fresh personal link from the fixture's pool (a personal link works once); afterwards the
+    // visitor is signed out again and the newcomer leaves the band (c.unjoin). Counted: the 16+ tick,
+    // Meedoen, Later on the second-way sheet, then Vandaag. The journeys below start where Mila landed.
+    J('new-invite-landing', 'bezoeker', 'once', 'phone', 'The invite link: where am I, what first?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, who: 'R2',
+      home: '/i/{code} (persoonlijk, name filled in) → 16+ → Meedoen → the second-way sheet: Later → Vandaag: Welkom in {band}, Begin hier',
+      now: 'measured from Vandaag only; the banner, the 16+ tick and the second-way sheet were outside the count (A1 C9)',
+      start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
+      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('dialog[open] [data-sw=later]')], goal: { t: 'Welkom in De Demoband', sel: 'h2' } }),
+    // A2 FT-5: from the link in a direct message to the first real answer, Kan on the next date (budget 5).
+    J('nieuw-link-tot-kan', 'bezoeker', 'once', 'phone', 'From the personal invite in a chat to my first answer: Kan on the next rehearsal', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 5, maxTaps: 5, who: 'R4', act: true,
+      home: '/i/{code} → 16+ → Meedoen → Later → Vandaag → Straks: Kom je? → Kan',
+      start: c.freshPersonal || '/', prep: secondWayDue, cleanup: c.unjoin,
+      steps: [tap('#inbAgeBox'), tap({ t: '^Meedoen$', in: '#inbA', sel: 'button' }), tap('dialog[open] [data-sw=later]'), tap('#tKom')], goal: '#inspB .plkom [data-ans=kan]' }),
+    // A2 FT-1, FT-5: the group link (what Begin hier proposes to a founder) needs a lid's yes. The bandmate
+    // types a name, ticks 16+ and asks; the wait screen says the lids now see it (they get the notice at once).
+    J('nieuw-groepslink-vragen', 'bezoeker', 'once', 'phone', 'Ask to join with the band\'s link from the group chat, and see what happens next', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, who: 'R3',
+      home: '/i/{code} (groep) → name → 16+ → Toegang vragen → the wait: the number and "De leden van de band zien je vraag nu"',
+      start: c.groupInvite || '/', cleanup: c.unjoin,
+      steps: [type('#inbName', 'Pim'), tap('#inbAgeBox'), tap({ t: '^Toegang vragen$', in: '#inbA', sel: 'button' })], goal: { t: 'zien je vraag nu', sel: '#inbT' } }),
+    // A2 FT-9: last week's link from the group chat, opened late: what happened, who to ask, Inloggen.
+    J('nieuw-oude-link', 'bezoeker', 'once', 'phone', 'An old invite link from the group chat: what now?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, who: 'R3',
+      home: '/i/{old code} → "werkt niet meer … Vraag wie je de link stuurde" with Log in',
+      now: 'only "De link is verlopen, ingetrokken of ongeldig." and Sluiten',
+      start: '/i/oude-link-uit-de-groepsapp-12', steps: [], goal: { t: 'Vraag wie je de link stuurde', sel: '#inbGone' } }),
     J('new-invite-planner', 'uitgenodigd', 'once', 'phone', 'Answer the planner for the next rehearsal', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Straks → Kom je? → the day sheet (I09: Begin hier no longer asks it twice)', act: true,
       steps: [tap('#tKom')], goal: '#inspB .plkom [data-ans=kan]',
       trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#tKom')] } }),

@@ -80,3 +80,58 @@ func TestAppCard(t *testing.T) {
 		t.Fatalf("card image: %d %v %dx%d %d bytes", res.StatusCode, err, cfg.Width, cfg.Height, len(b))
 	}
 }
+
+// TestInviteCard (A2 FT-3): an invite link pasted in a group chat previews as
+// an invitation to that band, the one thing whoever holds the link already
+// sees on the invite page. Never the inviter, the name a personal link was
+// made for, or the tier. A link that no longer works previews as Akkoord.
+func TestInviteCard(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	noor := joined(t, ts, st, ws, "Noor")
+	var group, personal struct{ Path string }
+	want(t, noor.do("POST", "/api/invites", map[string]any{"tier": "lid"}, &group), 200)
+	want(t, noor.do("POST", "/api/invites", map[string]any{"tier": "invaller", "for": "Lotte"}, &personal), 200)
+	head := func(p, lang string) string {
+		t.Helper()
+		req, _ := http.NewRequest("GET", ts.URL+p, nil)
+		req.Header.Set("User-Agent", "WhatsApp/2.23.20.0 A")
+		req.Header.Set("Accept-Language", lang)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		h, _, _ := strings.Cut(string(b), "</head>")
+		return h
+	}
+	og := func(h, prop string) string {
+		m := regexp.MustCompile(`<meta (?:property|name)="` + regexp.QuoteMeta(prop) + `" content="([^"]*)"`).FindStringSubmatch(h)
+		if m == nil {
+			return ""
+		}
+		return m[1]
+	}
+	for _, c := range []struct{ path, lang, title, desc string }{
+		{group.Path, "nl", "Uitnodiging voor De Wolven · Akkoord", "Open de link, vul je naam in en doe mee."},
+		{personal.Path, "nl", "Uitnodiging voor De Wolven · Akkoord", "Open de link, vul je naam in en doe mee."},
+		{group.Path, "en", "Invitation to De Wolven · Akkoord", "Open the link, fill in your name and join."},
+		{"/i/notavalidtokenatall", "nl", "Akkoord", ""},
+	} {
+		h := head(c.path, c.lang)
+		if got := og(h, "og:title"); got != c.title {
+			t.Errorf("%s %s: og:title %q, want %q", c.path, c.lang, got, c.title)
+		}
+		if c.desc != "" && og(h, "og:description") != c.desc {
+			t.Errorf("%s: og:description %q", c.path, og(h, "og:description"))
+		}
+		card := og(h, "og:title") + og(h, "og:description") + og(h, "description")
+		for _, leak := range []string{"Noor", "Lotte", "invaller", "Invaller"} {
+			if strings.Contains(card, leak) || strings.Contains(h, leak) && leak != "invaller" && leak != "Invaller" {
+				t.Errorf("%s: the card names %q", c.path, leak)
+			}
+		}
+	}
+}

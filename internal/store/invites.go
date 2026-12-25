@@ -540,24 +540,63 @@ func (s *Store) RemindJoinWaits(ctx context.Context) ([]int64, error) {
 		if n, _ := res.RowsAffected(); n == 0 {
 			continue // another sweep took it
 		}
-		got, err := s.DB.QueryContext(ctx, `INSERT OR IGNORE INTO notices(member_id,kind,what,created_at)
- SELECT id,'aanvraag',?,? FROM members WHERE workspace_id=? AND removed_at IS NULL AND tier='lid' RETURNING member_id`,
-			strconv.FormatInt(w.id, 10), nowMS(), w.ws)
+		got, err := s.tellLids(ctx, w.id, w.ws)
 		if err != nil {
 			return out, err
 		}
-		for got.Next() {
-			var id int64
-			if got.Scan(&id) == nil {
-				out = append(out, id)
-			}
-		}
-		got.Close()
+		out = append(out, got...)
 	}
 	for _, id := range out {
 		s.noticed(0, id, 0)
 	}
 	return out, nil
+}
+
+// tellLids puts join request id in the bell of every lid of band ws (notice
+// kind 'aanvraag'). A row it had already (the notice at the request itself)
+// is replaced, so the reminder comes back unread and the bell keeps one row.
+func (s *Store) tellLids(ctx context.Context, id, ws int64) ([]int64, error) {
+	what := strconv.FormatInt(id, 10)
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM notices WHERE kind='aanvraag' AND what=?
+ AND member_id IN (SELECT id FROM members WHERE workspace_id=?)`, what, ws); err != nil {
+		return nil, err
+	}
+	got, err := s.DB.QueryContext(ctx, `INSERT INTO notices(member_id,kind,what,created_at)
+ SELECT id,'aanvraag',?,? FROM members WHERE workspace_id=? AND removed_at IS NULL AND tier='lid' RETURNING member_id`,
+		what, nowMS(), ws)
+	if err != nil {
+		return nil, err
+	}
+	defer got.Close()
+	var out []int64
+	for got.Next() {
+		var m int64
+		if got.Scan(&m) == nil {
+			out = append(out, m)
+		}
+	}
+	return out, got.Err()
+}
+
+// TellJoinRequest: someone just asked to join with a band invite (A2 FT-1).
+// The lids hear it at once, in the bell and, where a lid opted in for
+// requests, by push or mail, instead of only at the day's reminder. A device
+// link (a second device of one person) tells nobody. Returns who was told.
+func (s *Store) TellJoinRequest(ctx context.Context, ticket string) ([]int64, error) {
+	var id, ws int64
+	err := s.DB.QueryRowContext(ctx, `SELECT r.id, i.workspace_id FROM join_requests r JOIN invites i ON i.token_hash=r.invite_hash
+ WHERE r.ticket_hash=? AND r.approved_by IS NULL AND r.expires_at=0 AND i.member_id IS NULL AND i.approval=1`, HashToken(ticket)).Scan(&id, &ws)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.tellLids(ctx, id, ws)
+	for _, m := range out {
+		s.noticed(0, m, 0)
+	}
+	return out, err
 }
 
 // currentJoinNotice: is the join request of an 'aanvraag' notice still
@@ -571,14 +610,16 @@ func (s *Store) currentJoinNotice(ctx context.Context, m Member, tier string, n 
 		return false
 	}
 	var asked int64
-	err = s.DB.QueryRowContext(ctx, `SELECT r.display_name, r.asked_at, CASE WHEN i.member_id IS NOT NULL THEN '' WHEN i.coach = 1 THEN 'coach' ELSE i.tier END
+	var reminded sql.NullInt64
+	err = s.DB.QueryRowContext(ctx, `SELECT r.display_name, r.asked_at, r.reminded_at, CASE WHEN i.member_id IS NOT NULL THEN '' WHEN i.coach = 1 THEN 'coach' ELSE i.tier END
  FROM join_requests r JOIN invites i ON i.token_hash=r.invite_hash
- WHERE r.id=? AND r.approved_by IS NULL AND `+requestAlive+` AND `+canApprove, id, m.Workspace.ID, m.ID).Scan(&n.Subject, &asked, &n.Tier)
+ WHERE r.id=? AND r.approved_by IS NULL AND `+requestAlive+` AND `+canApprove, id, m.Workspace.ID, m.ID).Scan(&n.Subject, &asked, &reminded, &n.Tier)
 	if err != nil {
 		return false
 	}
 	n.Request, n.Joining, n.What = id, true, ""
-	if asked > 0 {
+	// "Since" only on the day's reminder; the notice at the request itself is news.
+	if asked > 0 && reminded.Valid {
 		n.Day = time.Unix(asked, 0).Format(time.DateOnly)
 	}
 	return true

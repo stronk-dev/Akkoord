@@ -5,10 +5,14 @@ import { revealRequest, may, actToast, nav } from './core.ts';
 // Band access, pairing and revocable collection links.
 // Band → Leden shows people asking to join and makes invites; Band →
 // Band → Leden lists the active links; Ik → Instellingen → Apparaten pairs your own devices.
-import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, tierLabel, type Tier, type TierLabel } from './core.ts';
+import { $, api, app, arm, copy, esc, formDialog, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, tierLabel, type Tier, type TierLabel } from './core.ts';
 import { pairCode, grouped } from './login.ts';
 import { refusedText } from './badges.ts';
 import { verb } from './touch.ts';
+import { shareButton, shareLink } from './delen.ts';
+import { inviteLine } from './delenpure.ts';
+import { qrSvg } from './qr.ts';
+import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number; asked?: number; tier?: Tier }
@@ -204,15 +208,40 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
       ? esc(uiText(t === 'aanhang' || !secondLid ? 'personal.madeHint' : 'personal.madeHintFourEyes', { name: r.j.for, until: time(r.j.expires) }))
       : uiText('uiShell.n14DagenGeldigEenLid') + (t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')) + '.'}</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
-    <div class="row"><button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>
+    <div class="row">${device ? '' : `${shareButton('data-share-invite', 'sm pri')}<button type="button" class="sm" data-invite-qr>${icon('camera')} ${esc(uiText('prik.qrShow'))}</button>`}<button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>
     <span class="small">${uiText('uiShell.kenmerk')} ${esc(r.j.ref.slice(0, 4))}</span></div>`;
-  holder.querySelector('button')!.onclick = async () => {
+  holder.querySelector<HTMLButtonElement>('[data-copy-link]')!.onclick = async () => {
     toast(await copy(url) ? uiText('context.copied') : uiText('copy.linkAbove'));
   };
+  // A2 FT-3: the invite leaves as a date does, by the share sheet with a ready line, or as a QR in the room.
+  if (!device) {
+    const band = me.workspace?.name ?? '', forName = r.j.for ?? '';
+    holder.querySelector<HTMLButtonElement>('[data-share-invite]')!.onclick = () => void shareLink(inviteLine(band, forName), url, uiText('delen.inviteQrTitle', { band }));
+    holder.querySelector<HTMLButtonElement>('[data-invite-qr]')!.onclick = () => inviteQr(band, url);
+  }
   holder.dataset.ref = r.j.ref;
   if (forField && r.j.for) forField.value = ''; // one person per personal link
   holder.scrollIntoView({block:'nearest'});
   refreshAccess();
+}
+
+/** The invite as a QR for the rehearsal room (A2 FT-3), drawn here (qr.ts, rule 5: no service). */
+function inviteQr(band: string, url: string) {
+  let svg = '';
+  try { svg = qrSvg(url, 440) } catch { return }
+  const { dialog: d, show } = formDialog('ask');
+  d.className = 'dlg invqrdlg';
+  d.setAttribute('aria-labelledby', 'invQrTitle');
+  d.innerHTML = `<form method="dialog"><h2 id="invQrTitle">${esc(t('delen.inviteQrTitle', { band }))}</h2>
+    <div class="invqr" role="img" aria-label="${esc(t('delen.inviteQrLabel', { band }))}">${svg}</div><p class="small">${esc(t('delen.inviteQrScan'))}</p>
+    <div class="dlga"><button class="pri" value="ok" data-close>${esc(t('delen.done'))}</button></div></form>`;
+  document.body.append(d);
+  let done = false;
+  const end = () => { if (done) return; done = true; if (d.open) d.close(); d.remove() };
+  d.querySelector('form')!.onsubmit = e => { e.preventDefault(); end() };
+  d.onclose = end;
+  show({ onDismiss: end });
+  d.querySelector<HTMLElement>('[data-close]')?.focus();
 }
 
 function revoke(b: HTMLElement, ref: string) {
