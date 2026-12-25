@@ -173,7 +173,8 @@ try {
     await B.click('#vAfspraak [data-afcue=E]');
     check(await B.until(`return document.activeElement?.dataset.cue==='E'&&document.activeElement.textContent==='00:30'`), `Erna opens the curfew after midnight (${w})`);
     await B.click('#vAfspraak .afcues a');
-    check(await B.until(`return location.pathname.endsWith('/setlijsten/${set}')`), `the score opens the linked set in one tap (${w})`);
+    // One set per gig (M18): the rehearsal holds the set, so the gig links its own copy.
+    check(await B.until(`return location.pathname.endsWith('/setlijsten/${gig.setlist}')`), `the score opens the linked set in one tap (${w})`);
 
     // A past rehearsal opens on Erna, with Afronden.
     await A.go(`/afspraak/${past.id}`);
@@ -349,10 +350,12 @@ try {
   }
   // Setlijst kiezen: two taps, the set block fills in place.
   await A.click('#vAfspraak [data-b=set] [data-a=pickset]');
-  await A.until(`return !!document.querySelector('dialog.choose [data-choice="${set}"]')`);
+  await A.until(`return !!document.querySelector('dialog.choose [data-choice="${set}"]:not([data-lead])')`);
   await shots(A, 'w22-pickset-1440');
-  await A.click(`dialog.choose [data-choice="${set}"]`);
-  check(await A.until(`return document.querySelector('#vAfspraak [data-b=set] h3')?.textContent.includes('Zaterdag')&&(await (await fetch('/api/planner/events/${w22.id}')).json()).setlist===${set}`), 'W22: a set picked on the page is linked and shown there');
+  await A.click(`dialog.choose [data-choice="${set}"]:not([data-lead])`);
+  // The set is held by other dates (M18): the date links its own copy, under the same name.
+  check(await A.until(`return document.querySelector('#vAfspraak [data-b=set] h3')?.textContent.includes('Zaterdag')&&(await (await fetch('/api/planner/events/${w22.id}')).json()).setlist>0`), 'W22: a set picked on the page is linked and shown there');
+  const w22set = (await api(A, 'GET', `/api/planner/events/${w22.id}`)).j.setlist;
   check(await A.until(`return document.querySelector('#vAfspraak [data-b=set] [data-a=pickset]')?.textContent.includes('Andere setlijst')`), 'W22: with a set, Andere setlijst');
   // Tijden invullen: the planner form's own fields over the page; the block redraws with the times.
   await A.until(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] [data-g=edit]')`);
@@ -362,7 +365,7 @@ try {
   await shots(A, 'w22-tijden-1440');
   await A.click('#dbEdit [type=submit]');
   check(await A.until(`const d=document.querySelector('#vAfspraak [data-b=draaiboek]');return !document.getElementById('dbEdit')&&d?.textContent.includes('18:15')&&d.textContent.includes('Noordkade 9')&&d.querySelector('[data-g=edit]')?.textContent.includes('Draaiboek aanpassen')`), 'W22: the times are saved and shown on the page');
-  check(await A.until(`const e=await (await fetch('/api/planner/events/${w22.id}')).json();return e.details?.load_in==='18:15'&&e.setlist===${set}&&e.place==='Zaal Noord'`), 'W22: only the details changed (set and place kept)');
+  check(await A.until(`const e=await (await fetch('/api/planner/events/${w22.id}')).json();return e.details?.load_in==='18:15'&&e.setlist===${w22set}&&e.place==='Zaal Noord'`), 'W22: only the details changed (set and place kept)');
   await A.ev(`document.querySelector('#vAfspraak [data-b=draaiboek]').scrollIntoView({block:'start'})`);
   await shots(A, 'w22-filled-1440');
   // Via: Anna fills in what Pim said in the group chat.
@@ -414,9 +417,9 @@ try {
   await A.until(`return !!document.querySelector('${row23} [data-pickset]')`);
   await A.ev(`document.querySelector('${row23}').scrollIntoView({block:'center'})`);
   await A.click(`${row23} [data-pickset]`);
-  check(await A.until(`return !!document.querySelector('dialog.choose [data-choice="${set}"]')`), 'W23: Nog geen setlijst opens Setlijst kiezen');
-  await A.click(`dialog.choose [data-choice="${set}"]`);
-  check(await A.until(`return !!document.querySelector('${row23} a.agset')&&!document.querySelector('${row23} [data-pickset]')&&(await (await fetch('/api/planner/events/${w23.id}')).json()).setlist===${set}`), 'W23: the set is linked from Komend and the row shows it');
+  check(await A.until(`return !!document.querySelector('dialog.choose [data-choice="${set}"]:not([data-lead])')`), 'W23: Nog geen setlijst opens Setlijst kiezen');
+  await A.click(`dialog.choose [data-choice="${set}"]:not([data-lead])`);
+  check(await A.until(`return !!document.querySelector('${row23} a.agset')&&!document.querySelector('${row23} [data-pickset]')&&(await (await fetch('/api/planner/events/${w23.id}')).json()).setlist>0`), 'W23: the set is linked from Komend and the row shows it');
   check(await A.until(`const e=await (await fetch('/api/planner/events/${w23.id}')).json();return e.place==='Zaal Oost'&&e.start==='21:00'`), 'W23: linking keeps the date as it was');
   // Mist: bas, once the bass player cannot: the gig page with Kom je? on top and Invaller zoeken on bas.
   await api(B, 'PUT', '/api/planner/availability', { day: w23.day, part: 'avond', answer: 'niet' });

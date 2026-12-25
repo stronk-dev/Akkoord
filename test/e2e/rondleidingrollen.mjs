@@ -195,7 +195,9 @@ try {
   check((await tour(D)).chapters.some(c => c.chapter === 'coachen' && c.done_at), 'Coachen is ticked in his account');
 
   // ---------- 16 Het hoognodige: Henk, 390 and 1440 ----------
-  check((await call(A, 'POST', '/api/planner/events', { day: DAY(3), part: 'avond', kind: 'repetitie', state: 'voorstel', setlist: sl.id })).status === 201, 'setup: a rehearsal proposed in three days');
+  // One set per gig (M18): the gig holds the set, so the rehearsal links its own copy.
+  const rehearsal = await call(A, 'POST', '/api/planner/events', { day: DAY(3), part: 'avond', kind: 'repetitie', state: 'voorstel', setlist: sl.id });
+  check(rehearsal.status === 201 && rehearsal.j.setlist > 0, 'setup: a rehearsal proposed in three days');
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await H.size(w, h);
     await book(H);
@@ -221,7 +223,7 @@ try {
     if (shots) { await H.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await shot(H, `ess-${w}-1-dark`); await H.send('Emulation.setEmulatedMedia', { features: [] }) }
     await next(H);
     s = await step(H, 'hoognodige', 1);
-    check(s.path.endsWith('/setlijsten/' + sl.id) && s.text.includes(nl['songs.print']), `${w} 16.2: the set of that date, with Afdrukken named`, s);
+    check(s.path.endsWith('/setlijsten/' + rehearsal.j.setlist) && s.text.includes(nl['songs.print']), `${w} 16.2: the set of that date, with Afdrukken named`, s);
     await next(H);
     s = await step(H, 'hoognodige', 2);
     check(s.path.endsWith('/ik/agenda') && s.text.includes(nl['firstday.subscribe']), `${w} 16.3: In je eigen agenda`, s);

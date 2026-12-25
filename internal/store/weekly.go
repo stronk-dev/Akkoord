@@ -160,6 +160,10 @@ func (s *Store) CreateWeekly(ctx context.Context, m Member, e Event, days []stri
 	if err != nil {
 		return Event{}, err
 	}
+	// One set per gig: the set goes with the first date only.
+	if e.Setlist, err = ownSet(ctx, tx, m.Workspace.ID, 0, e.Setlist); err != nil {
+		return Event{}, err
+	}
 	var first int64
 	for _, day := range days {
 		e.Day = day
@@ -169,6 +173,7 @@ func (s *Store) CreateWeekly(ctx context.Context, m Member, e Event, days []stri
 		}
 		if first == 0 {
 			first = id
+			e.Setlist = 0
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE events SET series_id=? WHERE id=?`, series, id); err != nil {
 			return Event{}, err

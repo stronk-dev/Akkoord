@@ -202,7 +202,8 @@ func TestSetlistGigs(t *testing.T) {
 		t.Fatalf("the set's own date and place must stay: %+v", got)
 	}
 	var list []doc
-	if a.do("GET", "/api/setlists", nil, &list) != 200 || len(list) != 2 {
+	// One set per gig (M18): the cancelled rehearsal linked its own copy, which lists no live gig.
+	if a.do("GET", "/api/setlists", nil, &list) != 200 || len(list) != 3 {
 		t.Fatal("list")
 	}
 	for _, l := range list {

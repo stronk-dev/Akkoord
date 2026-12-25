@@ -1636,7 +1636,7 @@ and also browsable on its own.
   place with the arrow keys. *Vul aan tot* sits under the list.
 - **A medley is one slot** (E88, coverbands): *Medley met vorige* in a row's controls (and its context menu) makes the song run on from the song before it. The medley gets one numbered line above its songs (name, how many songs, the sum of their lengths; *Naam*, one place up or down, *Opheffen*); its songs keep their own key, capo, version, tempo and note and carry no number of their own. The handle or the medley's arrows move it whole; a song's arrows move it within the medley; *Los van vorige* splits it there. *Dubbel* and *Pauze hierna* go after the medley. Derived from the order (rule 7): a mark after a break or at the top is ignored, removing the first song passes the medley on. Podium counts slots (*2/12 · medley 1/3*); inside a medley the next song starts without count-in and, with *Bladeren*, without the wait. Print, brief and personal brief show one numbered slot; readers that do not know medleys see consecutive songs. `app/medley.ts`.
 - **Set lengths** (E89): when breaks split the list, each set has one line above its first song: *Set 2 · 52 min · van 45 min · 7 min te lang* (≈ and *n geschat* when songs lack a `Duur:`), and the header names the sets, the music and the evening with its breaks. The target (*van 45 min*) is a band edit with undo; on a phone the read view shows it as plain text and it changes in *Volgorde aanpassen* (S43: a stray tap while checking the set in the van starts no band edit). *Vul aan tot* fills the last set to its own target.
-- **Quick swaps on stage** (E90): while a set runs on Podium (alone or leading Samen), *Meer* (from 1221 px the strip's *Wissel*) opens *Volgende: {song}* with *Later*, *Overslaan*, up to four suggestions near its key and tempo, and *Ander liedje…*. A swap and *Later* are revisions of the set (rule 4). *Overslaan* skips the song (a whole medley when it starts one) **for tonight only** (S43): the set is not changed, so a coverband that reuses one set for many gigs still has the song next time; *Volgende*, the arrows and the pedal pass over it, Samen carries the skip to every follower, the slot counter (*2/4*) and the set clock leave it out (integ-80), and the toast undoes it. Works offline the same way. The band learns the night's skips (S55): Gespeeld afterwards does not propose a skipped song as played (*Zoals de setlijst* leaves it out and lists it as *overgeslagen*, + adds it back), and the gig does not make it Klaar; an undone skip counts as played again. Offline the skip reaches the band when the network returns.
+- **Quick swaps on stage** (E90): while a set runs on Podium (alone or leading Samen), *Meer* (from 1221 px the strip's *Wissel*) opens *Volgende: {song}* with *Later*, *Overslaan*, up to four suggestions near its key and tempo, and *Ander liedje…*. A swap and *Later* are revisions of the set (rule 4). *Overslaan* skips the song (a whole medley when it starts one) **for tonight only** (S43): the set is not changed, so a coverband that reuses one set for many gigs still has the song next time; *Volgende*, the arrows and the pedal pass over it, Samen carries the skip to every follower, the slot counter (*2/4*) and the set clock leave it out (integ-80), and the toast undoes it. Works offline the same way. **A request from the room (M43, A2 BC-13):** the search below (*Ander liedje zoeken…*) finds any song of the band that is not on the set, also one not on Achter de hand, and each hit offers **Erbij** (before the next song) and **In plaats van** (the next song), both revisions of the set with Ongedaan maken; at the last song the search stays and Erbij adds after it (*Erbij komt na het laatste nummer.*). The band learns the night's skips (S55): Gespeeld afterwards does not propose a skipped song as played (*Zoals de setlijst* leaves it out and lists it as *overgeslagen*, + adds it back), and the gig does not make it Klaar; an undone skip counts as played again. Offline the skip reaches the band when the network returns.
 - **Achter de hand** (W74, DESIGN §4e-bis): under every set the band's one reserve list (minus the set's songs), not counted in the length: per song its key, tempo, length and who put it there, *Op de set* and ⋯ (*Niet vanavond*, *Van de lijst van de band*); *Niet vanavond: … Terug* for a song left out tonight; Akkoord's suggestion (*Lang niet gespeeld. Achter de hand leggen?*); a field to put a song there, or under this set only (*Alleen deze avond*). A row's controls offer *Achter de hand* (off the set, onto the list). On a phone in read mode it reads; *Aanpassen* opens the controls. The date page has one line *Achter de hand: …* under the set; Podium's swap section lists it (*erbij vóór {next}*, also at the last song).
 - Each song has its own transpose, capo, note and tempo. Click its BPM to override the selected version for this slot. Clear the number to follow the chart. A dash means unknown.
 - A personal tempo survives rotation and pauses. The next slot starts fresh, even on a repeat. Open the saved song itself for *Als liedtempo bewaren*. Review the song, version and old and new values. A disconnected save offers review on return.
@@ -4475,7 +4475,12 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   schema", "1 min uitloop", "pauze: nog 14 min", "nog 5 min tot het einde")
   anchored at the moment the stage opens, or at the planned set start when
   the gig is today and it has passed. A *Volgende* card (next song, key,
-  first chord, capo, tuning) on the last page and in breaks. The stage follows
+  first chord, capo, tuning) on the last page and in breaks, with the
+  reader's own line under it (M43, A2 BC-20): *Jij: Toetsen* (their parts in
+  the next song's Bezetting) or *Je zit uit* (a Bezetting with parts, none
+  theirs), for a keys player the band's first keys sound with their own
+  patch (*Klank: orgel (A12)*), and the tempo (the set's own, else the
+  song's). No Bezetting says nothing about the part. The stage follows
   the app theme until the musician sets Normaal, Donker, Amber or Rood.
   At up to 1220 px the bottom bar puts Vorige, set position and Volgende,
   Bladeren, Meer and Sluiten within thumb reach. A song outside a set shows
@@ -8042,8 +8047,38 @@ Zomerset*), and the pick sets that appointment's setlist (the planner's own
 field, the same edit as in the Agenda). The set list, the next-set preview,
 the print header and *Naar de groepsapp* use the appointment's day and
 place. When nobody maintains it: nothing to keep up; a moved appointment
-moves the set's line with it, a cancelled one drops off, and a set reused
-for three gigs always names the next.
+moves the set's line with it and a cancelled one drops off.
+
+**One set per gig (M18, band leader's decision 25 Dec 2026, "Eén set per
+avond").** A set belongs to one date. R1 who links last summer's
+*Zomerset* to a new gig, in the set picker, the planner form or *Aan
+afspraak koppelen*, gets a copy for that gig and one line that says so
+(*«Zomerset» hoort bij Optreden za 12 jul. Deze datum heeft nu een eigen
+kopie, dus wat je hier wijzigt blijft hier.*); from the set itself the copy
+opens. The picker and the planner's set field name the date a set belongs
+to (*hoort bij Optreden za 12 jul · kiezen maakt een kopie*). Tonight's
+keys, *Alleen vanavond*, swaps, *Later* and insert on Podium change only
+tonight's set, and Gespeeld of last Friday reads Friday's set. Sets that
+several dates shared were split once: the earliest date keeps the set, the
+others a copy, and Sinds je laatste keer says it in one quiet line (*Elk
+optreden heeft nu een eigen set*), which opens Setlijsten.
+
+**Finding and starting sets (M19, A2 BC-10).** R1 at home before the next
+gig "begins with the previous set and swaps a few" (I15 moment 13): the set
+picker of a date starts with **Begin met de vorige set** (the set of the
+latest earlier date with songs, of the same kind when there is one, named
+with its date and place); the pick links its copy and opens it to swap
+songs (*Begonnen met een kopie van «Zomerset». Wissel wat je anders
+wilt.*). **Kopie als nieuwe set** (a set's ⋯ and its row's menu in
+Setlijsten) makes a set without a date with the same order, breaks,
+medleys, keys and targets, named *{naam} (kopie)*, and opens it; the
+evening's own reserve changes stay behind. **Setlijsten** groups the sets by
+the date they are for: *Komend* (nearest first), *Geweest* (latest first),
+*Zonder datum*; from six sets a search field over name and place sits above
+the groups (*Geen set met «…».* when nothing matches). When nobody
+maintains it: the groups follow the appointments; a moved date moves its
+set, a set with neither a date nor an appointment stays under *Zonder
+datum*.
 
 **What changed since your last look (S52).** R3 the night before
 rehearsal and R5 before her gig open the set from the chat and compare it

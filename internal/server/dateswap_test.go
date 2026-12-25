@@ -38,7 +38,12 @@ func TestDateSwapMovesTheRole(t *testing.T) {
 	want(t, noor.do("POST", "/api/planner/events", map[string]any{"day": "2030-03-07", "part": "avond", "kind": "repetitie", "state": "bevestigd", "setlist": set.ID}, &thu), 201)
 	want(t, noor.do("POST", "/api/planner/events", map[string]any{"day": "2030-03-14", "part": "avond", "kind": "repetitie", "state": "bevestigd", "setlist": set.ID}, &next), 201)
 	name := map[int64]string{nid: "Noor", sid: "Sam", iid: "Ivo", lid: "Lies"}
-	evening := func(ev int64) string { return "?set=" + itoa(set.ID) + "&event=" + itoa(ev) }
+	// One set per gig (M18): next week links its own copy of the set.
+	setOf := map[int64]int64{thu.ID: thu.Setlist, next.ID: next.Setlist}
+	if thu.Setlist != set.ID || next.Setlist == set.ID || next.Setlist == 0 {
+		t.Fatalf("sets: thu %d, next %d, made %d", thu.Setlist, next.Setlist, set.ID)
+	}
+	evening := func(ev int64) string { return "?set=" + itoa(setOf[ev]) + "&event=" + itoa(ev) }
 	// who: "bas" → "Sam+Ivo(aanbod)" on one song at one date; "-" without that part.
 	who := func(c *client, song, ev int64, label string) string {
 		t.Helper()

@@ -4,6 +4,8 @@ import { delen, shareButton } from './delen.ts';
 import { shareDate as shareGroupDate } from './groepslink.ts';
 import { t as uiText } from './i18n.ts';
 import { elapsed as ago, eventName, eventState, partName } from './firstday.ts';
+import { heldBy, type SetGig } from './setgig.ts';
+import { gigText, copiedLine } from './setpick.ts';
 import { openAvailabilityRange } from './availabilityrange.ts';
 import { roomSummary } from './potrooms.ts';
 import { announceButton, gigSheet } from './gigannounce.ts';
@@ -75,7 +77,7 @@ interface Plan {
   availability: Avail[];
   last_seen: number; first_visit?: boolean; changes: Change[]; stale_days: number; now: number; my_stale: number; my_confirmed: number;
 }
-interface SetInfo { id: number; name: string; date: string; items?: { song?: number }[] }
+interface SetInfo { id: number; name: string; date: string; items?: { song?: number }[]; events?: SetGig[] }
 /** My own leerlijst (GET /api/leerlijst): what the gig sheet counts for a gig. */
 interface Learn { event?: number; items: { song: number; done: boolean }[] }
 
@@ -1274,7 +1276,7 @@ function formHtml() {
       <label class="small">${tr('firstday.starts')} <input type="time" name="start" value="${esc(e.start ?? '')}" data-tip="${esc(tr('firstday.startsTip'))}"></label></div>
     ${!e.id ? repeatHtml(openDay!) : e.weekly_series ? `<p class="small">${tr('firstday.oneOnly')}</p>` : ''}
     <label class="small">${tr('firstday.room')}<input name="place" maxlength="120" value="${esc(e.place ?? '')}" aria-label="${esc(tr('firstday.place'))}"></label>
-    <label class="small">${tr('agenda.setlist')}<select name="setlist" aria-label="${esc(tr('agenda.setlist'))}"><option value="0">${tr('firstday.noSetlist')}</option>${setlists.map(s => `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || tr('firstday.untitled'))}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}</select></label>
+    <label class="small">${tr('agenda.setlist')}<select name="setlist" aria-label="${esc(tr('agenda.setlist'))}"><option value="0">${tr('firstday.noSetlist')}</option>${setlists.map(s => { const held = heldBy(s, e.id); return `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || tr('firstday.untitled'))}${held ? ' · ' + esc(tr('setlist.heldBy', { gig: gigText(held) })) : s.date ? ' · ' + esc(s.date) : ''}</option>` }).join('')}</select></label>
     <label class="small">${tr('firstday.note')}<textarea name="note" maxlength="1000" rows="2" placeholder="${esc(tr('firstday.noteEg'))}" aria-label="${esc(tr('firstday.note'))}">${esc(e.note ?? '')}</textarea></label>
     ${detailsForm(e.details ?? {}, e.kind !== 'optreden', e.start ?? '')}
     <div class="row"><button class="pri" type="submit">${tr('firstday.save')}</button><button type="button" data-a="cancel">${tr('common.cancel')}</button></div>
@@ -1533,11 +1535,13 @@ async function saveEvent(f: HTMLFormElement) {
     return;
   }
   if (!r.ok) { toast(tr('firstday.failedSave'), 5000, 'shake'); return }
+  const copied = r.j.set_copied ? setlists.find(s => s.id === r.j.set_copied) : undefined;
+  if (copied) void loadSetlists(); // the copy joins the band's sets
   const refresh = e.kind === 'repetitie' || plan.events.some(x=>x.id===e.id && x.kind==='repetitie');
   plan.events = plan.events.filter(x => x.id !== r.j.id).concat(r.j).sort((a, b) => a.day.localeCompare(b.day) || +(a.part === 'avond') - +(b.part === 'avond') || a.start.localeCompare(b.start));
   if (refresh) await load();
   editing = null; drawGrid(); drawDay();
-  toast(`${eventName(r.j.kind)} ${r.j.state === 'voorstel' ? tr('firstday.proposed') : r.j.state === 'optie' ? tr('firstday.reserveDone') : tr('firstday.scheduleDone')}.`, 4000, 'nod');
+  toast(`${eventName(r.j.kind)} ${r.j.state === 'voorstel' ? tr('firstday.proposed') : r.j.state === 'optie' ? tr('firstday.reserveDone') : tr('firstday.scheduleDone')}.${copied ? ' ' + copiedLine(copied.name, heldBy(copied, r.j.id)) : ''}`, copied ? 7000 : 4000, 'nod');
 }
 
 async function moveEvent(ev: Ev, to: EvState) {
