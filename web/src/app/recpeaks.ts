@@ -68,7 +68,8 @@ export function forgetPeaks(id: number) {
   for (const k of [...blocks.keys()]) if (k.startsWith(id + ':')) blocks.delete(k);
 }
 
-const blockFailed = failGate();
+// A block can be missing while its peaks are still being made: wait briefly, never per repaint.
+const blockFailed = failGate(2000);
 function block(id: number, spp: number, b: number): Int8Array | null {
   const key = `${id}:${spp}:${b}`, have = blocks.get(key);
   if (have instanceof Int8Array) return have;
