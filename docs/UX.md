@@ -2356,7 +2356,7 @@ Rules in DESIGN §10.2b. In the app:
 - **Verhuizen** (DESIGN §9f *Moving a band in the app*, V15), lids only, in
   *Je gegevens* under Exporteren (`#verhuizen`). One state at a time: the ask
   form (*Naar*, *Gaat mee* / *Blijft hier* from the preflight, what must finish
-  first, *Wanneer*, *Openbare pagina's 90 dagen laten doorverwijzen*, *Meteen
+  first, *Wanneer*, *Oude openbare links 90 dagen naar het nieuwe adres laten wijzen* (the page shows there only once switched on), *Meteen
   wissen*, "Een tweede lid moet ook akkoord geven", *Verhuizing aanvragen*
   armed); an asked request with *Ik ga akkoord* / *Niet nu* for the other lids
   (*Toch niet* for the asker); an agreed or approved one with *Verhuizing

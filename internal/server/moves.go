@@ -26,11 +26,14 @@ import (
 //     band went and, for a song, the bundle ids of the song and of the base
 //     revision they sent, so a pending edit can be taken along (§6.2);
 //     anyone else gets the ordinary 404;
-//   - the band's old secret links answer a calm page that grants nothing
-//     and names the new server only when the band chose public redirects
-//     and its page is public there (never on a lesbrief);
+//   - the band's old secret links (secret listens included) answer a calm
+//     page that grants nothing and names the band page's resolver on the
+//     new server only when the band chose public redirects (never on a
+//     lesbrief); the resolver says whether the page is public there;
 //   - public paths redirect to the new server's resolver while public_until
-//     holds and that redirect was chosen, otherwise say the band moved;
+//     holds and that redirect was chosen, keeping their kind where the new
+//     server has an equivalent (the page, its feed, its calendar, its press
+//     kit); otherwise they say the band moved, a feed with one valid item;
 //   - on the new server, /verhuisd/{move}/{kind}/{id} resolves an old
 //     server's pointer with this server's own rules: what the viewer may
 //     see here, else the same 404 as a missing object.
@@ -40,6 +43,9 @@ import (
 var (
 	moveKinds = map[string]string{"song": "/liedjes/", "revision": "/liedjes/", "setlist": "/setlijsten/", "recording": "/opnames/", "page": ""}
 	moveAPI   = map[string]string{"song": "/api/songs/", "revision": "/api/songs/", "setlist": "/api/setlists/", "recording": "/api/recordings/"}
+	// publicKinds are the band page's own paths, by resolver kind (id 0):
+	// what a public path of the old server maps to on the new one.
+	publicKinds = map[string]string{"page": "", "feed": "/feed.rss", "agenda": "/agenda.ics", "perskit": "/perskit"}
 )
 
 // movedAnswer is the 410 a former member's device gets.
@@ -108,9 +114,11 @@ func (s *server) movedGate(next http.Handler) http.Handler {
 			kind, token = store.LinkWatch, seg[1]
 		case len(seg) >= 3 && seg[0] == "kijken" && seg[1] == "ics":
 			kind, token = store.LinkWatch, seg[2]
+		case len(seg) >= 2 && seg[0] == "geheim":
+			kind, token = store.LinkSecret, seg[1]
 		case len(seg) >= 2 && seg[0] == "p" && seg[1] != "":
 			if mv, ok := s.st.MovedPublic(r.Context(), seg[1]); ok {
-				s.movedPublicPath(w, r, mv)
+				s.movedPublicPath(w, r, mv, seg[2:])
 				return
 			}
 		}
@@ -147,9 +155,7 @@ func (s *server) movedLink(w http.ResponseWriter, r *http.Request, kind string, 
 	}
 	if kind == store.LinkCalendar {
 		// Subscribed calendars get one valid item today, without band events or the target.
-		h.Set("Content-Type", "text/calendar; charset=utf-8")
-		day := time.Now().Format("20060102")
-		io.WriteString(w, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Akkoord//NL\r\nBEGIN:VEVENT\r\nUID:verhuisd-"+mv.Move+"@akkoord\r\nDTSTAMP:"+day+"T000000Z\r\nDTSTART;VALUE=DATE:"+day+"\r\nSUMMARY:"+icsText(t.T("pub.mv.calendar"))+"\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+		movedCalendar(w, mv.Move, t.T("pub.mv.calendar"), "")
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -177,22 +183,79 @@ func movedHTML(t pubText, head, line, link, linkLabel string) string {
 	return out + `</main></body></html>`
 }
 
+// movedCalendar writes a calendar with one all-day item today saying the
+// band moved: a subscribed calendar stays a valid calendar. link, when set,
+// is the band page on the new server (through its resolver).
+func movedCalendar(w http.ResponseWriter, move, summary, link string) {
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	day := time.Now().Format("20060102")
+	item := "BEGIN:VEVENT\r\nUID:verhuisd-" + move + "@akkoord\r\nDTSTAMP:" + day + "T000000Z\r\nDTSTART;VALUE=DATE:" + day + "\r\nSUMMARY:" + icsText(summary) + "\r\n"
+	if link != "" {
+		item += "URL:" + link + "\r\n"
+	}
+	io.WriteString(w, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Akkoord//NL\r\n"+item+"END:VEVENT\r\nEND:VCALENDAR\r\n")
+}
+
+// movedFeed writes an RSS feed with one item saying the band moved: a feed
+// reader gets a feed, never an HTML page. link, when set, is the band page
+// on the new server (through its resolver).
+func movedFeed(w http.ResponseWriter, move, title, line, link string) {
+	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")
+	e := html.EscapeString
+	item := "<item><title>" + e(title) + "</title><description>" + e(line) + "</description><guid isPermaLink=\"false\">verhuisd-" + e(move) + "</guid>"
+	if link != "" {
+		item += "<link>" + e(link) + "</link>"
+	}
+	io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?>`+"\n"+`<rss version="2.0"><channel><title>`+e(title)+`</title><description>`+e(line)+`</description>`+item+`</item></channel></rss>`)
+}
+
+// publicKindOf maps the rest of an old public path /p/{slug}/… to the
+// resolver kind of its equivalent on the new server. single: a calendar
+// of one gig, which has no equivalent there (gigs carry no move map).
+func publicKindOf(rest []string, r *http.Request) (kind string, single bool) {
+	if len(rest) == 1 {
+		switch rest[0] {
+		case "feed.rss":
+			return "feed", false
+		case "agenda.ics":
+			return "agenda", r.URL.Query().Get("id") != ""
+		case "perskit":
+			return "perskit", false
+		}
+	}
+	return "page", false // releases, takes, nights and posts stay behind: the band page
+}
+
 // movedPublicPath: a public path of a band that moved away. While the
-// public redirect runs it points to the resolver (fixed path, no query);
-// otherwise it says the band moved, until public_until.
-func (s *server) movedPublicPath(w http.ResponseWriter, r *http.Request, mv store.MovedTo) {
+// public redirect runs it points to the resolver (fixed path, no query),
+// keeping the kind of path; otherwise it says the band moved, until
+// public_until. Feeds stay feeds either way.
+func (s *server) movedPublicPath(w http.ResponseWriter, r *http.Request, mv store.MovedTo, rest []string) {
+	kind, single := publicKindOf(rest, r)
+	t := textFor(requestLang(r))
+	link := ""
 	if mv.Target != "" {
+		link = mv.Target + mv.Resolver + "/page/0"
+	}
+	w.Header().Set("X-Robots-Tag", "noindex")
+	if mv.Target != "" && !single {
 		w.Header().Set("Cache-Control", "max-age=3600")
-		http.Redirect(w, r, mv.Target+mv.Resolver+"/page/0", http.StatusFound)
+		http.Redirect(w, r, mv.Target+mv.Resolver+"/"+kind+"/0", http.StatusFound)
 		return
 	}
-	t := textFor(requestLang(r))
-	langHeaders(w, r, t.Lang)
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Robots-Tag", "noindex")
+	switch kind {
+	case "feed":
+		movedFeed(w, mv.Move, t.T("pub.mv.linkHead"), t.T("pub.mv.publicLine"), link)
+		return
+	case "agenda":
+		movedCalendar(w, mv.Move, t.T("pub.mv.publicCalendar"), link)
+		return
+	}
+	langHeaders(w, r, t.Lang)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusGone)
-	io.WriteString(w, movedHTML(t, t.T("pub.mv.bandHead"), t.T("pub.mv.bandLine"), "", ""))
+	io.WriteString(w, movedHTML(t, t.T("pub.mv.linkHead"), t.T("pub.mv.publicLine"), "", ""))
 }
 
 // ---------- the new server's resolver ----------
@@ -218,16 +281,19 @@ func (s *server) resolveMove(r *http.Request) (out resolved, signedOut, ok bool)
 	prefix, known := moveKinds[kind]
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	mv, err := s.st.BandMoveByID(ctx, r.PathValue("move"))
-	if !known || err != nil || mv.Role != "target" || mv.Workspace == 0 || (kind != "page" && id <= 0) ||
+	_, public := publicKinds[kind]
+	if (!known && !public) || err != nil || mv.Role != "target" || mv.Workspace == 0 || (!public && id <= 0) ||
 		(mv.State != store.MoveReceived && mv.State != store.MoveAccepted && mv.State != store.MoveHome) {
 		return out, false, false
 	}
 	out.Kind = kind
-	if kind == "page" {
-		// Public only when it is public here now: nothing becomes wider by moving.
+	if public {
+		// Public only when it is public here now: nothing becomes wider by
+		// moving. The page's own handlers apply the rest of this server's
+		// rules (a press kit that is off answers as it would here).
 		var slug string
-		if s.st.DB.QueryRowContext(ctx, `SELECT public_slug FROM band_pages WHERE workspace_id = ? AND public_on = 1 AND public_slug IS NOT NULL`, mv.Workspace).Scan(&slug) == nil {
-			out.Path = "/p/" + slug
+		if !s.publicOff && s.st.DB.QueryRowContext(ctx, `SELECT public_slug FROM band_pages WHERE workspace_id = ? AND public_on = 1 AND public_slug IS NOT NULL`, mv.Workspace).Scan(&slug) == nil {
+			out.Path = "/p/" + slug + publicKinds[kind]
 			return out, false, true
 		}
 		return out, false, true // Path "": not (yet) public
@@ -300,7 +366,16 @@ func (s *server) resolveMovedPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	case signedOut:
 		http.Redirect(w, r, "/", http.StatusFound)
-	case out.Kind == "page" && out.Path == "":
+	case out.Path == "" && (out.Kind == "feed" || out.Kind == "agenda"):
+		// Not (yet) public here: a feed or calendar stays valid, with one item.
+		t := textFor(requestLang(r))
+		w.Header().Set("X-Robots-Tag", "noindex")
+		if out.Kind == "feed" {
+			movedFeed(w, r.PathValue("move"), t.T("pub.mv.notPublicHead"), t.T("pub.mv.notPublicLine"), "")
+		} else {
+			movedCalendar(w, r.PathValue("move"), t.T("pub.mv.notPublicLine"), "")
+		}
+	case out.Path == "":
 		t := textFor(requestLang(r))
 		langHeaders(w, r, t.Lang)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -320,8 +395,9 @@ func (s *server) resolveMovedPage(w http.ResponseWriter, r *http.Request) {
 // here (stale when someone saved since).
 func (s *server) resolveMovedAPI(w http.ResponseWriter, r *http.Request) {
 	out, signedOut, ok := s.resolveMove(r)
+	_, public := publicKinds[out.Kind]
 	switch {
-	case !ok || (out.Kind == "page" && out.Path == ""):
+	case !ok || (public && out.Path == ""):
 		writeErr(w, http.StatusNotFound, "not found")
 	case signedOut:
 		writeErr(w, http.StatusUnauthorized, "not logged in")

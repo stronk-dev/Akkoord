@@ -223,7 +223,6 @@ func putMaps(ctx context.Context, tx *sql.Tx, move string, maps []MoveMap) error
 type MoveRelease struct {
 	Move, Receipt, Release, PeerKey string
 	PeerPub                         []byte
-	PublicPage                      bool // the receipt said the band page is public on the target
 	ReleasedAt                      int64
 }
 
@@ -259,8 +258,11 @@ func (s *Store) ReleaseMove(ctx context.Context, r MoveRelease) (BandMoveRec, er
 			settle_until = ? WHERE move = ?`, r.Receipt, r.Release, r.PeerKey, r.PeerPub, at, at+int64(MoveSettleFor/time.Second), r.Move); err != nil {
 			return err
 		}
+		// With the lids' tick the band's old paths point to the new server
+		// whatever its page's state there (an imported band page starts
+		// off): the new server's resolver decides what a visitor sees.
 		var target any
-		if m.PublicRedirect && r.PublicPage {
+		if m.PublicRedirect && m.PeerOrigin != "" {
 			target = m.PeerOrigin
 		}
 		members := at + int64(MoveMembersFor/time.Second)
@@ -534,8 +536,8 @@ func (s *Store) MovedFor(ctx context.Context, slug string, account int64) (Moved
 }
 
 // MovedBand is the release of band ws on this (source) server, with the
-// public target only (empty unless the band chose public redirects and the
-// target said its page is public). False while the band is not released or
+// public target only (empty unless the band chose public redirects; the
+// target's resolver decides what is public there). False while the band is not released or
 // after the members' period.
 func (s *Store) MovedBand(ctx context.Context, ws int64) (MovedTo, bool) {
 	var mv MovedTo
@@ -556,7 +558,7 @@ func (s *Store) MovedBand(ctx context.Context, ws int64) (MovedTo, bool) {
 
 // MovedPublic answers a public path /p/{slug} of a band that moved away,
 // until public_until: Target and Resolver are set while the public
-// redirect runs (the band chose it and the target's page was public);
+// redirect runs (the band chose it);
 // otherwise the old server only says that the band moved.
 func (s *Store) MovedPublic(ctx context.Context, slug string) (MovedTo, bool) {
 	var mv MovedTo
@@ -581,6 +583,7 @@ const (
 	LinkPlot     = "podiumplan"
 	LinkCalendar = "cal"
 	LinkWatch    = "kijken"
+	LinkSecret   = "geheim" // a release's secret listening link
 )
 
 // MovedLink is the release of the band an old secret link belongs to:
@@ -603,6 +606,8 @@ func (s *Store) MovedLink(ctx context.Context, kind, token string) (MovedTo, boo
 		q = `SELECT workspace_id FROM stage_plot_links WHERE token_hash = ?`
 	case LinkCalendar:
 		q = `SELECT workspace_id FROM calendar_feeds WHERE token_hash = ?`
+	case LinkSecret:
+		q = `SELECT r.workspace_id FROM release_links_secret l JOIN releases r ON r.id = l.release_id WHERE l.token_hash = ?`
 	case LinkWatch:
 		q, arg = `SELECT e.workspace_id FROM watch_links l JOIN events e ON e.id = l.event_id WHERE l.key = ?`, token
 	default:
