@@ -184,7 +184,7 @@ func TestInvallerForOneDate(t *testing.T) {
 	if x := partOf(root + "?set=" + itoa(sl.ID) + "&event=" + itoa(ev.ID)); len(x.Players) != 1 || x.Players[0].ID != vid || x.Cue != "Slap" {
 		t.Fatalf("that evening's bass = %+v", x)
 	}
-	if x := partOf(root + "?set=" + itoa(sl.ID) + "&event=" + itoa(other.ID)); len(x.Players) != 1 || x.Players[0].ID != bid {
+	if x := partOf(root + "?set=" + itoa(other.Setlist) + "&event=" + itoa(other.ID)); len(x.Players) != 1 || x.Players[0].ID != bid {
 		t.Fatalf("another evening's bass = %+v", x)
 	}
 	if x := partOf(root); x.Players[0].ID != bid {
