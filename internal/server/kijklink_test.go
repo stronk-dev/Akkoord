@@ -92,7 +92,7 @@ func TestKijklinkNight(t *testing.T) {
 		}
 	}
 	code, ics, _ := pubGet(t, f.ts.URL+"/kijken/ics/"+token, nil)
-	if code != 200 || !strings.Contains(ics, "SUMMARY:De Poolster live") || strings.Contains(ics, "LOCATION") {
+	if code != 200 || !strings.Contains(ics, "SUMMARY:De Poolster live") || strings.Contains(ics, "\nLOCATION:") || !strings.Contains(ics, "BEGIN:VTIMEZONE") {
 		t.Fatalf("agenda entry: %d %s", code, ics)
 	}
 	// Live for the band: the link plays it for a viewer without an account.

@@ -29,13 +29,24 @@ import (
 //	GET|POST /m/volg/{token}             confirm (GET shows a button; POST acts)
 //	GET|POST /m/volg-stop/{id36}.{mac}   unsubscribe: deletes the address (POST also from a mail client, RFC 8058)
 //	GET|POST /m/volg-weg/{id36}.{mac}    the same for the last mail of a band that moved
+//
+// A musician's public card is followed the same way (M64; the band leader's
+// decision of 25 Dec 2026, "Ja, zelfde regels"; cardfollow.go):
+//
+//	POST /muzikant/{slug}/volgen         the form on /muzikant/{slug}
+//	GET|POST /m/volgm/{token}            confirm
+//	GET|POST /m/volgm-stop/{id36}.{mac}  unsubscribe: deletes the address
 
 func (s *server) mailFollowRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("POST /p/{slug}/volgen", lim.wrap(s.postFollow))
-	mux.HandleFunc("GET /m/volg/{token}", lim.wrap(s.followConfirmPage))
-	mux.HandleFunc("POST /m/volg/{token}", lim.wrap(s.followConfirm))
-	mux.HandleFunc("GET /m/volg-stop/{token}", lim.wrap(s.followStopPage))
-	mux.HandleFunc("POST /m/volg-stop/{token}", lim.wrap(s.followStop))
+	mux.HandleFunc("POST /muzikant/{slug}/volgen", lim.wrap(s.postCardFollow)) // a musician's card (M64, cardfollow.go)
+	for _, card := range []bool{false, true} {
+		confirm, stop, _ := followPaths(card)
+		mux.HandleFunc("GET "+confirm+"{token}", lim.wrap(s.followConfirmPage(card)))
+		mux.HandleFunc("POST "+confirm+"{token}", lim.wrap(s.followConfirm(card)))
+		mux.HandleFunc("GET "+stop+"{token}", lim.wrap(s.followStopPage(card)))
+		mux.HandleFunc("POST "+stop+"{token}", lim.wrap(s.followStop(card)))
+	}
 	mux.HandleFunc("GET /m/volg-weg/{token}", lim.wrap(s.movedFollowStop))
 	mux.HandleFunc("POST /m/volg-weg/{token}", lim.wrap(s.movedFollowStop))
 }
@@ -78,14 +89,24 @@ func (s *server) bandFollows(ctx context.Context, p store.BandPage) bool {
 type followBlock struct {
 	Action, Lang  string
 	Sent, Invalid bool
+	NoForm        bool         // mail follow is off: only the other ways (the band page's one Volgen door)
+	More          []followLink // the other ways to follow, under the form
 	L             map[string]string
 }
 
-func (s *server) mailFollowBlock(r *http.Request, p store.BandPage, band, action string) *followBlock {
+type followLink struct{ ID, Href, Label string }
+
+// mailFollowBlock: the form in lang, the language of the page around it
+// (its language row, the cookie, the account, then the browser).
+func (s *server) mailFollowBlock(r *http.Request, p store.BandPage, band, action, lang string) *followBlock {
 	if !s.bandFollows(r.Context(), p) {
 		return nil
 	}
-	l := visitorLanguage(r)
+	return followForm(r, band, action, lang)
+}
+
+func followForm(r *http.Request, name, action, lang string) *followBlock {
+	l, band := languageOf(lang), name
 	b := &followBlock{Action: action, Lang: noticeCodes[l], L: map[string]string{
 		"title": l.line("follow.title", band), "lead": l.line("follow.lead"), "address": l.line("follow.address"),
 		"button": l.line("follow.button"), "sent": l.line("follow.sent"), "invalid": l.line("follow.invalid"), "jump": l.line("follow.jump")}}
@@ -107,14 +128,50 @@ const followTemplate = `{{define "follow"}}<section class="volg" id="volgen" ari
 .volg label{display:block;font-weight:680;margin-bottom:6px}.volgbtn{font:inherit;font-weight:680;min-height:44px;padding:10px 19px;border-radius:30px;border:0;background:#ff744e;color:#151c19;cursor:pointer}
 .volgmsg{padding:12px 16px;border-radius:12px;font-weight:650}.volgmsg.ok{background:#d9ebd9}.volgmsg.err{background:#fde2d8}
 .volghp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
-</style><h2 id="volgH">{{.L.title}}</h2><p class="volgsub">{{.L.lead}}</p>
+.volgmore{display:flex;flex-wrap:wrap;gap:4px 18px;margin:14px 0 0}.volgmore a{display:inline-flex;align-items:center;min-height:44px;font-weight:650;color:inherit}
+</style><h2 id="volgH">{{.L.title}}</h2>{{if not .NoForm}}<p class="volgsub">{{.L.lead}}</p>
 {{if .Sent}}<p class="volgmsg ok" id="volgSent" role="status">{{.L.sent}}</p>{{else}}
 {{if .Invalid}}<p class="volgmsg err" id="volgErr" role="alert">{{.L.invalid}}</p>{{end}}
-<form id="volgForm" method="post" action="{{.Action}}"><label for="volgAddr">{{.L.address}}</label>
+<form id="volgForm" method="post" action="{{.Action}}"><input type="hidden" name="lang" value="{{.Lang}}"><label for="volgAddr">{{.L.address}}</label>
 <div class="volgrow"><input id="volgAddr" name="address" type="email" required maxlength="254" autocomplete="email" inputmode="email"><button class="volgbtn" type="submit">{{.L.button}}</button></div>
-<div class="volghp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div></form>{{end}}</section>{{end}}`
+<div class="volghp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div></form>{{end}}{{end}}
+{{if .More}}<p class="volgmore">{{range .More}}<a id="{{.ID}}" href="{{.Href}}">{{.Label}}</a>{{end}}</p>{{end}}</section>{{end}}`
 
 // followTemplate is parsed into the band page's and a release page's templates (publicposter.go, publicrelease.go).
+
+// followOwner: whom a follower follows by mail: a band (its workspace), or
+// a musician's public card (Card, the musician's account; M64).
+type followOwner struct {
+	Card bool
+	ID   int64
+}
+
+// ownerFollows: does this band or musician take mail followers now?
+func (s *server) ownerFollows(ctx context.Context, o followOwner) bool {
+	if o.Card {
+		return s.cardFollows(ctx, o.ID)
+	}
+	return s.bandFollowsByID(ctx, o.ID)
+}
+
+// ownerName: the band's name or the musician's public name.
+func (s *server) ownerName(ctx context.Context, o followOwner) string {
+	if o.Card {
+		c, _ := s.st.Card(ctx, o.ID)
+		return c.Name
+	}
+	b, _ := s.st.Band(ctx, o.ID)
+	return b.Name
+}
+
+// followPaths: the routes of a follower's links (confirm, unsubscribe) and
+// the key of the unsubscribe link's MAC.
+func followPaths(card bool) (confirm, stop, mac string) {
+	if card {
+		return "/m/volgm/", "/m/volgm-stop/", "cardfollow"
+	}
+	return "/m/volg/", "/m/volg-stop/", "follow"
+}
 
 // postFollow: the form. Every valid address gets the same answer: a new
 // follower, one who already follows and one asked too often look alike.
@@ -136,6 +193,16 @@ func (s *server) postFollow(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	s.takeFollow(w, r, followOwner{ID: ws}, back)
+}
+
+// takeFollow: the form's post for a band or a musician, back to the page
+// it came from (back; a public stream's page when ?w= names one).
+func (s *server) takeFollow(w http.ResponseWriter, r *http.Request, o followOwner, back string) {
+	ctx := r.Context()
+	if wk := r.URL.Query().Get("w"); validWatchKey(wk) { // the form on a public stream's page goes back there
+		back = "/kijken/" + wk
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil || !sameOrigin(r) {
 		http.Redirect(w, r, back+"#volgen", http.StatusSeeOther)
@@ -151,27 +218,64 @@ func (s *server) postFollow(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back+"?volgen=ongeldig#volgen", http.StatusSeeOther)
 		return
 	}
-	kind := s.followProof(w, r, ws, address, back) // the gate (followgate.go)
+	kind := s.followProof(w, r, o, address, back) // the gate (followgate.go)
 	if kind == "" {
 		return
 	}
-	l := visitorLanguage(r)
-	tok, send, err := s.st.BeginMailFollow(ctx, ws, address, noticeCodes[l])
+	l := formLanguage(r)
+	begin := s.st.BeginMailFollow
+	if o.Card {
+		begin = s.st.BeginCardFollow
+	}
+	tok, send, err := begin(ctx, o.ID, address, noticeCodes[l])
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
 	if send {
-		s.mail.followConfirmMail(ws, address, tok, l, kind)
+		s.mail.followConfirmMail(o, address, tok, l, kind)
 	}
 	http.Redirect(w, r, done, http.StatusSeeOther)
+}
+
+// formLanguage: the language of the page the form was on, for the mails.
+func formLanguage(r *http.Request) noticeLanguage {
+	if lc := r.PostForm.Get("lang"); knownLang(lc) {
+		return languageOf(lc)
+	}
+	return visitorLanguage(r)
+}
+
+// watchFollowMail: Volgen per e-mail on a public stream's page, before,
+// during and after the stream (M49; band leader's decision of 25 Dec 2026:
+// the form first, "Heb je al een account? Log in" second): the band's form,
+// or for a stream of a person their public card's (M64). It posts to that
+// page's own route and comes back to this page (key).
+func (s *server) watchFollowMail(r *http.Request, band, host int64, key, lang string) *followBlock {
+	ctx := r.Context()
+	var f *followBlock
+	switch {
+	case band != 0:
+		_, p, ok := s.visiblePublicBandByID(ctx, band)
+		b, err := s.st.Band(ctx, band)
+		if !ok || err != nil {
+			return nil
+		}
+		f = s.mailFollowBlock(r, p, b.Name, "/p/"+p.Public.Slug+"/volgen", lang)
+	case host != 0:
+		f = s.cardFollowBlock(r, host, lang)
+	}
+	if f != nil && validWatchKey(key) {
+		f.Action += "?w=" + key
+	}
+	return f
 }
 
 // followConfirmMail: the confirm link, in the background. Nothing else is
 // ever sent to an address before its owner taps it.
 // kind is follow_confirm (the gate's work was done) or follow_slow (no
 // script), each with its own budget (deliver).
-func (m *mailer) followConfirmMail(ws int64, address, tok string, l noticeLanguage, kind string) {
+func (m *mailer) followConfirmMail(o followOwner, address, tok string, l noticeLanguage, kind string) {
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
@@ -180,64 +284,103 @@ func (m *mailer) followConfirmMail(ws int64, address, tok string, l noticeLangua
 		if !ok || !st.Fans {
 			return
 		}
-		b, err := m.s.st.Band(ctx, ws)
-		if err != nil {
+		name := m.s.ownerName(ctx, o)
+		if name == "" {
 			return
 		}
-		link := m.origin(st) + "/m/volg/" + tok
-		subject := l.line("follow.confirmSubject", b.Name)
-		paras := []string{l.line("follow.confirmLine", b.Name), l.line("follow.confirmOnly")}
+		confirm, _, _ := followPaths(o.Card)
+		link := m.origin(st) + confirm + tok
+		subject := l.line("follow.confirmSubject", name)
+		paras := []string{l.line("follow.confirmLine", name), l.line("follow.confirmOnly")}
 		note := l.line("follow.confirmNotYou")
 		p := m.page(st, subject, paras[0])
 		p.Lang, p.Paras, p.Notes = noticeCodes[l], paras, []string{note}
 		p.Action = &mail.Link{Label: l.line("follow.confirmButton"), URL: link}
 		p.Reason = l.line("follow.confirmReason")
+		if o.Card {
+			p.Reason = l.line("follow.confirmReasonCard")
+		}
 		body := strings.Join(paras, "\n\n") + "\n\n" + p.Action.Label + ": " + link + "\n\n" + note + "\n"
 		m.deliver(ctx, st, 0, kind, address, mail.Message{Subject: subject, Body: body, Page: p})
 	}()
 }
 
-func (s *server) followConfirmPage(w http.ResponseWriter, r *http.Request) {
-	l := visitorLanguage(r)
-	ws := s.st.MailFollowPending(r.Context(), r.PathValue("token"))
-	b, err := s.st.Band(r.Context(), ws)
-	if ws == 0 || err != nil || !s.bandFollowsByID(r.Context(), ws) {
-		renderMailPage(w, 404, followExpired(l))
-		return
+func (s *server) followPending(ctx context.Context, card bool, tok string) followOwner {
+	if card {
+		return followOwner{Card: true, ID: s.st.CardFollowPending(ctx, tok)}
 	}
-	renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.askTitle", b.Name), State: "ask",
-		Lines: []string{l.line("follow.confirmOnly")}, Buttons: []pageButton{{"ja", l.line("follow.askButton"), false}},
-		Small: l.line("follow.confirmNotYou"), Link: "/", LinkText: "Akkoord"})
+	return followOwner{ID: s.st.MailFollowPending(ctx, tok)}
+}
+
+// followConfirmPage: the confirm link opened (a mail scanner GETs too):
+// a button, nothing confirmed yet.
+func (s *server) followConfirmPage(card bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		l := visitorLanguage(r)
+		o := s.followPending(ctx, card, r.PathValue("token"))
+		name := ""
+		if o.ID != 0 {
+			name = s.ownerName(ctx, o)
+		}
+		if name == "" {
+			renderMailPage(w, 404, followExpired(l))
+			return
+		}
+		if !s.ownerFollows(ctx, o) {
+			renderMailPage(w, 404, followPaused(l, name))
+			return
+		}
+		renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.askTitle", name), State: "ask",
+			Lines: []string{l.line("follow.confirmOnly")}, Buttons: []pageButton{{"ja", l.line("follow.askButton"), false}},
+			Small: l.line("follow.confirmNotYou"), Link: "/", LinkText: "Akkoord"})
+	}
+}
+
+// followPaused: the confirm link of a band, musician or server that switched
+// follow by mail off meanwhile; the page has no form to send them back to.
+func followPaused(l noticeLanguage, name string) mailPageData {
+	return mailPageData{Lang: noticeCodes[l], Title: l.line("follow.pausedTitle", name), State: "expired", Lines: []string{l.line("follow.paused")}, Link: "/", LinkText: "Akkoord"}
 }
 
 func followExpired(l noticeLanguage) mailPageData {
 	return mailPageData{Lang: noticeCodes[l], Title: l.line("follow.expiredTitle"), State: "expired", Lines: []string{l.line("follow.expired")}, Link: "/", LinkText: "Akkoord"}
 }
 
-func (s *server) followConfirm(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	l := visitorLanguage(r)
-	if !sameOrigin(r) || !s.followOn(ctx) {
-		renderMailPage(w, 403, followExpired(l))
-		return
+func (s *server) followConfirm(card bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		l := visitorLanguage(r)
+		if !sameOrigin(r) || !s.followOn(ctx) {
+			renderMailPage(w, 403, followExpired(l))
+			return
+		}
+		tok := r.PathValue("token")
+		o := s.followPending(ctx, card, tok)
+		if o.ID == 0 {
+			renderMailPage(w, 404, followExpired(l))
+			return
+		}
+		name := s.ownerName(ctx, o)
+		if !s.ownerFollows(ctx, o) {
+			renderMailPage(w, 404, followPaused(l, name))
+			return
+		}
+		s.seeFollowItems(ctx, o) // what is public now is not news to this follower
+		confirm := s.st.ConfirmMailFollow
+		if card {
+			confirm = s.st.ConfirmCardFollow
+		}
+		if _, _, err := confirm(ctx, tok); err != nil {
+			renderMailPage(w, 404, followExpired(l))
+			return
+		}
+		d := mailPageData{Lang: noticeCodes[l], Title: l.line("follow.doneTitle", name), State: "volgt", Lines: []string{l.line("follow.done")}, Link: "/", LinkText: "Akkoord"}
+		if page := s.ownerPage(ctx, o); page != "" {
+			d.Link, d.LinkText = page, name
+		}
+		renderMailPage(w, 200, d)
 	}
-	tok := r.PathValue("token")
-	ws := s.st.MailFollowPending(ctx, tok)
-	if ws == 0 || !s.bandFollowsByID(ctx, ws) {
-		renderMailPage(w, 404, followExpired(l))
-		return
-	}
-	s.seeFollowItems(ctx, ws) // what is public now is not news to this follower
-	if _, _, err := s.st.ConfirmMailFollow(ctx, tok); err != nil {
-		renderMailPage(w, 404, followExpired(l))
-		return
-	}
-	b, _ := s.st.Band(ctx, ws)
-	d := mailPageData{Lang: noticeCodes[l], Title: l.line("follow.doneTitle", b.Name), State: "volgt", Lines: []string{l.line("follow.done")}, Link: "/", LinkText: "Akkoord"}
-	if _, p, ok := s.visiblePublicBandByID(ctx, ws); ok {
-		d.Link, d.LinkText = "/p/"+p.Public.Slug, b.Name
-	}
-	renderMailPage(w, 200, d)
 }
 
 func (s *server) bandFollowsByID(ctx context.Context, ws int64) bool {
@@ -245,57 +388,78 @@ func (s *server) bandFollowsByID(ctx context.Context, ws int64) bool {
 	return err == nil && s.bandFollows(ctx, p)
 }
 
-// followStopLink: /m/volg-stop/{id36}.{mac}, bound to the follower and
-// its address.
+// followStopLink: /m/volg-stop/{id36}.{mac} (a musician's: /m/volgm-stop/),
+// bound to the follower and its address.
 func (m *mailer) followStopLink(ctx context.Context, st mailSettings, f store.MailFollow) string {
-	mac := m.s.st.MailMAC(ctx, fmt.Sprintf("follow|%d|%x", f.ID, f.Lookup))
-	return m.origin(st) + "/m/volg-stop/" + strconv.FormatInt(f.ID, 36) + "." + b64(mac[:16])
+	_, stop, key := followPaths(f.Card)
+	mac := m.s.st.MailMAC(ctx, fmt.Sprintf("%s|%d|%x", key, f.ID, f.Lookup))
+	return m.origin(st) + stop + strconv.FormatInt(f.ID, 36) + "." + b64(mac[:16])
 }
 
-func (s *server) followStopToken(ctx context.Context, tok string) (store.MailFollow, bool) {
+func (s *server) followStopToken(ctx context.Context, card bool, tok string) (store.MailFollow, bool) {
 	id36, mac, ok := strings.Cut(tok, ".")
 	id, err := strconv.ParseInt(id36, 36, 64)
 	if !ok || err != nil || id <= 0 {
 		return store.MailFollow{}, false
 	}
-	f, found := s.st.MailFollowOf(ctx, id)
+	of := s.st.MailFollowOf
+	if card {
+		of = s.st.CardFollowOf
+	}
+	f, found := of(ctx, id)
 	if !found {
 		return f, false
 	}
-	want := s.st.MailMAC(ctx, fmt.Sprintf("follow|%d|%x", f.ID, f.Lookup))
+	_, _, key := followPaths(card)
+	want := s.st.MailMAC(ctx, fmt.Sprintf("%s|%d|%x", key, f.ID, f.Lookup))
 	return f, b64(want[:16]) == mac
 }
 
-func (s *server) followStopPage(w http.ResponseWriter, r *http.Request) {
-	l := visitorLanguage(r)
-	f, ok := s.followStopToken(r.Context(), r.PathValue("token"))
-	if !ok {
-		renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.goneTitle"), State: "off", Lines: []string{l.line("follow.gone")}, Link: "/", LinkText: "Akkoord"})
-		return
+func followGone(l noticeLanguage, card bool) mailPageData {
+	line := l.line("follow.gone")
+	if card {
+		line = l.line("follow.goneCard")
 	}
-	b, _ := s.st.Band(r.Context(), f.Band)
-	renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.stopTitle", b.Name), State: "ask",
-		Buttons: []pageButton{{"ja", l.line("follow.stopButton"), false}}, Small: l.line("follow.stopSmall"), Link: "/", LinkText: "Akkoord"})
+	return mailPageData{Lang: noticeCodes[l], Title: l.line("follow.goneTitle"), State: "off", Lines: []string{line}, Link: "/", LinkText: "Akkoord"}
+}
+
+func (s *server) followStopPage(card bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		l := visitorLanguage(r)
+		f, ok := s.followStopToken(r.Context(), card, r.PathValue("token"))
+		if !ok {
+			renderMailPage(w, 200, followGone(l, card))
+			return
+		}
+		small := l.line("follow.stopSmall")
+		if card {
+			small = l.line("follow.stopSmallCard")
+		}
+		renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.stopTitle", s.ownerName(r.Context(), followOwner{card, f.Band})), State: "ask",
+			Buttons: []pageButton{{"ja", l.line("follow.stopButton"), false}}, Small: small, Link: "/", LinkText: "Akkoord"})
+	}
 }
 
 // followStop: a form button or a mail program's one-click POST (RFC 8058).
 // The row goes, with the address: nothing is kept to "remember" a stop.
-func (s *server) followStop(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	l := visitorLanguage(r)
-	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	r.ParseForm()
-	f, ok := s.followStopToken(ctx, r.PathValue("token"))
-	if !ok { // already gone: the same answer, so a second tap or a retrying mail client is fine
-		renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.goneTitle"), State: "off", Lines: []string{l.line("follow.gone")}, Link: "/", LinkText: "Akkoord"})
-		return
+func (s *server) followStop(card bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		l := visitorLanguage(r)
+		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		r.ParseForm()
+		f, ok := s.followStopToken(ctx, card, r.PathValue("token"))
+		if !ok { // already gone: the same answer, so a second tap or a retrying mail client is fine
+			renderMailPage(w, 200, followGone(l, card))
+			return
+		}
+		if err := s.st.DeleteMailFollow(ctx, f); err != nil {
+			serverErr(w, err)
+			return
+		}
+		name := s.ownerName(ctx, followOwner{card, f.Band})
+		renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.offTitle"), State: "off", Lines: []string{l.line("follow.off", name)}, Link: "/", LinkText: "Akkoord"})
 	}
-	if err := s.st.DeleteMailFollow(ctx, f.ID); err != nil {
-		serverErr(w, err)
-		return
-	}
-	b, _ := s.st.Band(ctx, f.Band)
-	renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.offTitle"), State: "off", Lines: []string{l.line("follow.off", b.Name)}, Link: "/", LinkText: "Akkoord"})
 }
 
 // ---------- the news ----------
@@ -315,12 +479,33 @@ func (s *server) visiblePublicBandByID(ctx context.Context, ws int64) (int64, st
 	return s.visiblePublicBand(ctx, p.Public.Slug)
 }
 
+// ownerPage: the band's or musician's public page now ("" when it is off).
+func (s *server) ownerPage(ctx context.Context, o followOwner) string {
+	if o.Card {
+		if path := s.cardPublicPath(ctx, o.ID); path != "" {
+			if _, _, _, ok := s.publicMusician(ctx, strings.TrimPrefix(path, "/muzikant/")); ok {
+				return path
+			}
+		}
+		return ""
+	}
+	if _, p, ok := s.visiblePublicBandByID(ctx, o.ID); ok {
+		return "/p/" + p.Public.Slug
+	}
+	return ""
+}
+
 // followPublic: what the band shows on its public page now (only what a
-// visitor sees: releases for everyone and upcoming gigs marked public).
-func (s *server) followPublic(ctx context.Context, ws int64) (map[string]followNews, store.BandPage, bool) {
+// visitor sees: releases for everyone and upcoming gigs marked public), or
+// for a musician what their public card shows (cardfollow.go).
+func (s *server) followPublic(ctx context.Context, o followOwner) (map[string]followNews, string, bool) {
+	if o.Card {
+		return s.cardFollowPublic(ctx, o.ID)
+	}
+	ws := o.ID
 	_, p, ok := s.visiblePublicBandByID(ctx, ws)
 	if !ok {
-		return nil, p, false
+		return nil, "", false
 	}
 	out := map[string]followNews{}
 	base := "/p/" + p.Public.Slug
@@ -335,80 +520,101 @@ func (s *server) followPublic(ctx context.Context, ws int64) (map[string]followN
 			if t == "" {
 				t = g.Part
 			}
-			out["gig:"+strconv.FormatInt(g.Event, 10)] = followNews{Kind: "gig", Day: g.Day, Time: t, Place: g.Place, Path: base + "#gigs"}
+			out["gig:"+strconv.FormatInt(g.Event, 10)] = followNews{Kind: "gig", Day: g.Day, Time: t, Place: s.followGigPlace(ctx, g.Event), Path: base + "#gigs"}
 		}
 	}
-	return out, p, true
+	return out, base, true
 }
 
-// seeFollowItems records the band's public items now (they keep their
-// first place); returns them.
-func (s *server) seeFollowItems(ctx context.Context, ws int64) (map[string]followNews, store.BandPage, bool) {
-	news, p, ok := s.followPublic(ctx, ws)
+// followGigPlace: the place a follower's mail names (AGENTS.md rule 5,
+// "public place"; band leader's decision on A2 Q6b): the venue of a gig
+// announced through the scene, or the town of a person's night; never the
+// planner's free text, which may be a home address.
+func (s *server) followGigPlace(ctx context.Context, event int64) string {
+	e, err := s.st.SceneEvent(ctx, event)
+	if err != nil || !e.Public {
+		return ""
+	}
+	if e.Venue != "" {
+		return e.Venue
+	}
+	return e.City
+}
+
+// seeFollowItems records the band's or musician's public items now (they
+// keep their first place); returns them and the public page.
+func (s *server) seeFollowItems(ctx context.Context, o followOwner) (map[string]followNews, string, bool) {
+	news, page, ok := s.followPublic(ctx, o)
 	if !ok {
-		return nil, p, false
+		return nil, page, false
 	}
 	keys := make([]string, 0, len(news))
 	for k := range news {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	s.st.SeeFollowItems(ctx, ws, keys)
-	return news, p, true
+	s.st.SeeFollowItems(ctx, o.Card, o.ID, keys)
+	return news, page, true
 }
 
-// follows: one pass over the bands someone follows by mail. An item waits
-// as long as a notice does (the band may take a click back), then every
-// follower gets one mail with what is new and still public.
+// follows: one pass over the bands and musicians someone follows by mail.
+// An item waits as long as a notice does (the band may take a click back),
+// then every follower gets one mail with what is new and still public.
 func (m *mailer) follows(ctx context.Context, st mailSettings) {
-	bands, err := m.s.st.MailFollowBands(ctx)
-	if err != nil {
-		return
-	}
-	for _, ws := range bands {
-		if !m.s.bandFollowsByID(ctx, ws) {
-			continue // the band switched it off: nothing goes, nothing is lost
-		}
-		news, p, ok := m.s.seeFollowItems(ctx, ws)
-		if !ok {
-			continue // the page is off or hidden: nothing goes, nothing is lost
-		}
-		b, err := m.s.st.Band(ctx, ws)
+	for _, card := range []bool{false, true} {
+		owners, err := m.s.st.MailFollowBands(ctx, card)
 		if err != nil {
 			continue
 		}
-		followers, _ := m.s.st.MailFollowers(ctx, ws)
-		for _, f := range followers {
-			items, _ := m.s.st.FollowItemsAfter(ctx, ws, f.Mark)
-			mark := f.Mark
-			var out []followNews
-			for _, it := range items {
-				if time.Since(time.Unix(it.Seen, 0)) < m.wait {
-					break // still young
-				}
-				mark = it.ID
-				if n, ok := news[it.Item]; ok {
-					out = append(out, n)
-				}
-			}
-			if mark == f.Mark {
-				continue
-			}
-			if len(out) == 0 {
-				m.s.st.SetMailFollowMark(ctx, f.ID, mark)
-				continue
-			}
-			err := m.deliver(ctx, st, 0, "follow", f.Address, m.followMail(ctx, st, f, b.Name, "/p/"+p.Public.Slug, out))
-			switch {
-			case err == nil:
-				m.s.st.MailFollowDelivered(ctx, f.ID, false)
-			case mail.Class(err) == mail.Recipient:
-				m.s.st.MailFollowDelivered(ctx, f.ID, true)
-			case errors.Is(err, errMailLimit) || !mail.Permanent(err):
-				continue // the next round tries again
-			}
-			m.s.st.SetMailFollowMark(ctx, f.ID, mark)
+		for _, id := range owners {
+			m.ownerFollows(ctx, st, followOwner{card, id})
 		}
+	}
+}
+
+func (m *mailer) ownerFollows(ctx context.Context, st mailSettings, o followOwner) {
+	if !m.s.ownerFollows(ctx, o) {
+		return // switched off: nothing goes, nothing is lost
+	}
+	news, page, ok := m.s.seeFollowItems(ctx, o)
+	if !ok {
+		return // the page is off or hidden: nothing goes, nothing is lost
+	}
+	name := m.s.ownerName(ctx, o)
+	if name == "" {
+		return
+	}
+	followers, _ := m.s.st.MailFollowers(ctx, o.Card, o.ID)
+	for _, f := range followers {
+		items, _ := m.s.st.FollowItemsAfter(ctx, o.Card, o.ID, f.Mark)
+		mark := f.Mark
+		var out []followNews
+		for _, it := range items {
+			if time.Since(time.Unix(it.Seen, 0)) < m.wait {
+				break // still young
+			}
+			mark = it.ID
+			if n, ok := news[it.Item]; ok {
+				out = append(out, n)
+			}
+		}
+		if mark == f.Mark {
+			continue
+		}
+		if len(out) == 0 {
+			m.s.st.SetMailFollowMark(ctx, f, mark)
+			continue
+		}
+		err := m.deliver(ctx, st, 0, "follow", f.Address, m.followMail(ctx, st, f, name, page, out))
+		switch {
+		case err == nil:
+			m.s.st.MailFollowDelivered(ctx, f, false)
+		case mail.Class(err) == mail.Recipient:
+			m.s.st.MailFollowDelivered(ctx, f, true)
+		case errors.Is(err, errMailLimit) || !mail.Permanent(err):
+			continue // the next round tries again
+		}
+		m.s.st.SetMailFollowMark(ctx, f, mark)
 	}
 }
 
@@ -434,6 +640,9 @@ func (m *mailer) followMail(ctx context.Context, st mailSettings, f store.MailFo
 			it.Title, it.Line = l.line("follow.release"), n.Title
 		} else {
 			parts := []string{l.weekdayDay(n.Day), l.part(n.Time)}
+			if n.Title != "" {
+				parts = append(parts, n.Title)
+			}
 			if n.Place != "" {
 				parts = append(parts, n.Place)
 			}

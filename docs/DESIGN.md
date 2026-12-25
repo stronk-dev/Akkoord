@@ -1756,7 +1756,13 @@ fixed the first time. It shows the card's name, instruments, region and genres, 
 public releases (eigen werk only) and public posts, `feed.rss`, and a *Muzikant? Log in* link. It
 never shows the availability text, the photo unless *Foto op de openbare pagina* is ticked
 (separate from *Foto tonen*), or a band unless the band was ticked on the card and its own public
-page is on (then it links there). The musician's own public streams show there too (P0-35):
+page is on (then it links there). *Waar speelt {naam}* (`#waarspeelt`, M49) lists the next
+eight public gigs of those linked bands and the public nights the musician hosts, as the public
+agenda shows them (day, time, kind, band, region; never the planner's place), each linking to its
+night or the band's page. Like every other public page it has a link preview (OpenGraph and
+Twitter tags, `/muzikant/{slug}/og.jpg`: the photo the page shows, else the drawn sleeve; noindex
+unless the page is findable), and the follow form of §10.15 (*Following a musician by e-mail*).
+The musician's own public streams show there too (P0-35):
 *Nu live kijken* under the card's one watch link while an Openbaar home stream runs, *Komende
 stream* for a public night the musician hosts without a band (its own watch link), and *Eerder
 live* with *Terugkijken · {day}* per public replay. Each entry is derived on every request from
@@ -4819,6 +4825,40 @@ their owners unsubscribe or the band is deleted. The privacy page carries one
 line while it is on (`{{follow}}`). Nothing needs upkeep: the news is derived
 from what the band already makes public.
 
+*From viewer to follower* (M49, band leader's answer of 25 Dec 2026): the
+form comes first wherever a signed-out fan meets the band in public, and
+*Heb je al een account? Log in* is the second line: on a release, and on a
+public watch page (`/kijken/{key}`) before, during and after the stream,
+where the form posts to `/p/{slug}/volgen?w={key}` and comes back to the
+watch page (a musician's own stream uses the musician's form below). The
+form carries the page's language (`lang`, from the language row) and the
+confirm mail and later mails follow it. The band page has one *Volgen* door
+in its header to `#volgen`, which holds the form and the other ways: RSS,
+the agenda feed and *Aanhang worden* (only while the band and the server
+take requests). A gig's place in a follow mail is the venue of a
+scene-announced night or the night's town, never the planner's free text;
+a gig without either names no place. A confirm link used while the band's
+switch is off says the band takes no followers by e-mail now and that the
+address goes within a day.
+
+**Following a musician by e-mail** (M64, band leader's decision of 25 Dec
+2026, "the same rules"; `internal/server/cardfollow.go`, migration
+`0284_card_mail_follows.sql`, provisional number). Under the same admin use
+as bands (*Volgen per e-mail*), a public Muzikantkaart (`/muzikant/{slug}`)
+carries the same form (`POST /muzikant/{slug}/volgen`), unless the musician
+switched it off in Ik → Muzikantkaart → Openbare pagina (*Volgen per
+e-mail*, `musician_cards.show_follow`, on by default; a save without the
+field keeps it). Rows live in `card_mail_follows` and
+`card_mail_follow_items` (keyed by the musician's account), with their own
+confirm and stop routes (`/m/volgm/{token}`, `/m/volgm-stop/{id36}.{mac}`;
+the MACs are domain-separated from the band routes); limits, the day's
+sweep of unconfirmed rows, three refusals and the one-click delete are the
+band's. **What comes**: the musician's own public releases and the gigs of
+*Waar speelt {naam}* (below) that became public after the confirmation;
+never a note, address, set, lyrics or another member's name. The musician
+sees a count in the same block (`/api/me/releases` → `mail_follow`,
+`mail_followers`), never an address. The rows travel with nothing.
+
 **Recovery by e-mail** (band leader's answers, H16): signed out, Ik → Instellingen → Account (`/ik/instellingen#account`) → Account herstellen → *Via e-mail*. The request answers the same at
 once for every address (the mail goes in the background). A confirmed
 address gets a link valid 30 minutes, single use, at most one per 15 minutes
@@ -5348,7 +5388,19 @@ UX in docs/UX.md §4k.
   token; elsewhere the link is the camera alone. The page (no app bundle,
   only `camera.js`, in the browser's language) shows the day, start, place,
   address, the contact when ticked and four steps, *Camera proberen* (local
-  preview only) and, inside the event's live window, *Camera aan*. That
+  preview only) and, inside the camera window, *Camera aan*. The camera
+  window (band leader's decision, 25 Dec 2026) opens two hours before the
+  start (without a start time: the day part's usual start, middag 12:00,
+  avond 18:00, else 12:00; never before 00:00 of the day) and lasts until the
+  end of the evening (06:00 the next morning); before it the page says
+  *Op {dag} vanaf {tijd} staat hier Camera aan*. A link that no longer works
+  says why and whom to ask: *ingetrokken*, *Het optreden gaat niet door*
+  (cancelled), *Live staat uit voor deze avond* (no longer confirmed, Live
+  off, the service paused, or the maker may no longer go live there),
+  *verlopen*, or *andere telefoon*; each names whom to ask, the maker
+  (*Vraag het Lotte.*), and the contact when ticked; *ingetrokken* says *Vraag
+  het de band.*, since any lid may withdraw and the page never says who did. The page has the public pages' language row
+  (`?lang=`). That
   first tap (a POST) binds the link to the device with an HttpOnly,
   SameSite=Strict cookie scoped to `/optreden/{token}/camera`; only its hash
   and a coarse label (*iPhone, Safari*) are kept. The stream is the maker's
@@ -5356,7 +5408,7 @@ UX in docs/UX.md §4k.
   and chat; its key goes once to that device and every stop, revoke or
   *Andere telefoon toestaan* ends it (a new start gets a new key). Every use
   re-checks that the maker may still go live there, the event is confirmed
-  with Live on and it is inside the window; a running stream whose link
+  with Live on and it is inside the camera window; a running stream whose link
   stopped qualifying is stopped by the poller. Any lid sees the night's
   line (*Camera: Lotte · link gedeeld*, *camera aan*, *Lotte is live*,
   *gestopt*, *ingetrokken door …*), may stop, withdraw or allow another

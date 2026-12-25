@@ -147,7 +147,7 @@ try {
   check(await V.until(`return location.pathname==='/uitagenda/${ev.id}'&&!!document.getElementById('play')`, 10000), 'Ik wil meespelen opens the night\'s own page');
   await V.click('#haveAccount');
   check(await V.until(`return location.pathname==='/scene/${ev.id}'&&!!document.getElementById('loginScene')`, 10000), 'Al een account? opens the event page and asks to sign in');
-  check(await V.ev(`return document.getElementById('loginH').textContent.includes('Inloggen om je aan te melden')&&!!document.querySelector('#loginSceneNew a[href="/uitagenda"]')`), 'the dialog says why, and leads back to the agenda');
+  check(await V.ev(`return document.getElementById('loginH').textContent.includes('Inloggen om je aan te melden')&&!!document.querySelector('#loginSceneNew a[href="/uitagenda/${ev.id}"]')`), 'the dialog says why, and leads back to that night (M49)');
   if (process.env.SHOTS) { await V.shot(`${process.env.SHOTS}/agenda-signin.png`); await V.size(390, 844); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-signin-390.png`); await V.size(1440, 1000) }
   // Signed in (Sanne), the same address opens the event itself.
   await S.go(`/scene/${ev.id}`);

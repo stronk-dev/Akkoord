@@ -11,9 +11,11 @@ import (
 // band's public page by mail. The address is the follower's, never the
 // band's: the band sees a count. Unsubscribing deletes the row.
 
-// MailFollow is one confirmed or pending follower.
+// MailFollow is one confirmed or pending follower. Band is the band's
+// workspace, or for a musician's follower (Card) the musician's account.
 type MailFollow struct {
 	ID, Band int64
+	Card     bool
 	Address  string
 	Lookup   []byte
 	Lang     string
@@ -32,21 +34,49 @@ type FollowItem struct {
 const (
 	followConfirmTTL = 24 * time.Hour
 	followAskGap     = 15 * 60 // seconds between two confirm mails to one address for one band
-	followAsksPerDay = 5       // confirm mails to one address a day, all bands together
+	followAsksPerDay = 5       // confirm mails to one address a day, all bands and musicians together
 )
+
+// followScope: a band's followers, or a musician's (M64, the same rules).
+type followScope struct {
+	follows, items, owner string
+	card                  bool
+}
+
+var (
+	bandFollowScope = followScope{"mail_follows", "mail_follow_items", "workspace_id", false}
+	cardFollowScope = followScope{"card_mail_follows", "card_mail_follow_items", "account_id", true}
+)
+
+func scopeOf(card bool) followScope {
+	if card {
+		return cardFollowScope
+	}
+	return bandFollowScope
+}
 
 // BeginMailFollow records a pending follow of ws by address and returns a
 // confirm token when a confirm mail may go. send is false when the address
 // already follows (nothing to confirm), or when a confirm mail went to it
 // recently: the caller answers the same either way.
 func (s *Store) BeginMailFollow(ctx context.Context, ws int64, address, lang string) (token string, send bool, err error) {
+	return s.beginFollow(ctx, bandFollowScope, ws, address, lang)
+}
+
+// BeginCardFollow: the same for a musician's public card (acct).
+func (s *Store) BeginCardFollow(ctx context.Context, acct int64, address, lang string) (token string, send bool, err error) {
+	return s.beginFollow(ctx, cardFollowScope, acct, address, lang)
+}
+
+func (s *Store) beginFollow(ctx context.Context, sc followScope, owner int64, address, lang string) (token string, send bool, err error) {
 	lookup := s.MailLookup(ctx, address)
 	t := now()
 	var asks int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_follows WHERE lookup = ? AND asked_at > ? AND verified_at IS NULL`, lookup, t-86400).Scan(&asks)
+	s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM mail_follows WHERE lookup = ?1 AND asked_at > ?2 AND verified_at IS NULL)
+		+ (SELECT count(*) FROM card_mail_follows WHERE lookup = ?1 AND asked_at > ?2 AND verified_at IS NULL)`, lookup, t-86400).Scan(&asks)
 	var verified sql.NullInt64
 	var asked int64
-	err = s.DB.QueryRowContext(ctx, `SELECT verified_at, asked_at FROM mail_follows WHERE workspace_id = ? AND lookup = ?`, ws, lookup).Scan(&verified, &asked)
+	err = s.DB.QueryRowContext(ctx, `SELECT verified_at, asked_at FROM `+sc.follows+` WHERE `+sc.owner+` = ? AND lookup = ?`, owner, lookup).Scan(&verified, &asked)
 	switch {
 	case err == nil && verified.Valid:
 		return "", false, nil
@@ -59,10 +89,10 @@ func (s *Store) BeginMailFollow(ctx context.Context, ws int64, address, lang str
 		return "", false, nil
 	}
 	tok, hash := NewToken()
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO mail_follows(workspace_id, address, lookup, lang, added_at, asked_at, verify_hash, verify_until) VALUES (?,?,?,?,?,?,?,?)
-		ON CONFLICT(workspace_id, lookup) DO UPDATE SET address = excluded.address, lang = excluded.lang, asked_at = excluded.asked_at,
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO `+sc.follows+`(`+sc.owner+`, address, lookup, lang, added_at, asked_at, verify_hash, verify_until) VALUES (?,?,?,?,?,?,?,?)
+		ON CONFLICT(`+sc.owner+`, lookup) DO UPDATE SET address = excluded.address, lang = excluded.lang, asked_at = excluded.asked_at,
 		verify_hash = excluded.verify_hash, verify_until = excluded.verify_until WHERE verified_at IS NULL`,
-		ws, address, lookup, lang, t, t, hash, t+int64(followConfirmTTL/time.Second))
+		owner, address, lookup, lang, t, t, hash, t+int64(followConfirmTTL/time.Second))
 	if err != nil {
 		return "", false, err
 	}
@@ -71,54 +101,93 @@ func (s *Store) BeginMailFollow(ctx context.Context, ws int64, address, lang str
 
 // MailFollowPending: the band a confirm token is for (0: unknown, used or expired).
 func (s *Store) MailFollowPending(ctx context.Context, tok string) int64 {
-	var ws int64
-	s.DB.QueryRowContext(ctx, `SELECT workspace_id FROM mail_follows WHERE verify_hash = ? AND verify_until > ? AND verified_at IS NULL`, HashToken(tok), now()).Scan(&ws)
-	return ws
+	return s.followPending(ctx, bandFollowScope, tok)
+}
+
+// CardFollowPending: the musician's account a confirm token is for (0: none).
+func (s *Store) CardFollowPending(ctx context.Context, tok string) int64 {
+	return s.followPending(ctx, cardFollowScope, tok)
+}
+
+func (s *Store) followPending(ctx context.Context, sc followScope, tok string) int64 {
+	var owner int64
+	s.DB.QueryRowContext(ctx, `SELECT `+sc.owner+` FROM `+sc.follows+` WHERE verify_hash = ? AND verify_until > ? AND verified_at IS NULL`, HashToken(tok), now()).Scan(&owner)
+	return owner
 }
 
 // ConfirmMailFollow uses a confirm token up. The follower's mark starts at
 // the band's newest seen item: nothing that was public before is mailed.
 func (s *Store) ConfirmMailFollow(ctx context.Context, tok string) (id, ws int64, err error) {
+	return s.confirmFollow(ctx, bandFollowScope, tok)
+}
+
+// ConfirmCardFollow: the same for a musician's follower.
+func (s *Store) ConfirmCardFollow(ctx context.Context, tok string) (id, acct int64, err error) {
+	return s.confirmFollow(ctx, cardFollowScope, tok)
+}
+
+func (s *Store) confirmFollow(ctx context.Context, sc followScope, tok string) (id, owner int64, err error) {
 	t := now()
-	err = s.DB.QueryRowContext(ctx, `UPDATE mail_follows SET verified_at = ?, verify_hash = NULL,
-		mark = (SELECT coalesce(max(i.id), 0) FROM mail_follow_items i WHERE i.workspace_id = mail_follows.workspace_id)
-		WHERE verify_hash = ? AND verify_until > ? AND verified_at IS NULL RETURNING id, workspace_id`, t, HashToken(tok), t).Scan(&id, &ws)
+	err = s.DB.QueryRowContext(ctx, `UPDATE `+sc.follows+` SET verified_at = ?, verify_hash = NULL,
+		mark = (SELECT coalesce(max(i.id), 0) FROM `+sc.items+` i WHERE i.`+sc.owner+` = `+sc.follows+`.`+sc.owner+`)
+		WHERE verify_hash = ? AND verify_until > ? AND verified_at IS NULL RETURNING id, `+sc.owner, t, HashToken(tok), t).Scan(&id, &owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return
 }
 
-const followCols = `id, workspace_id, address, lookup, lang, coalesce(verified_at, 0), mark, failures`
+func followCols(sc followScope) string {
+	return `id, ` + sc.owner + `, address, lookup, lang, coalesce(verified_at, 0), mark, failures`
+}
 
-func scanFollow(sc interface{ Scan(...any) error }) (MailFollow, error) {
-	var f MailFollow
-	err := sc.Scan(&f.ID, &f.Band, &f.Address, &f.Lookup, &f.Lang, &f.Verified, &f.Mark, &f.Failures)
+func scanFollow(sc followScope, row interface{ Scan(...any) error }) (MailFollow, error) {
+	f := MailFollow{Card: sc.card}
+	err := row.Scan(&f.ID, &f.Band, &f.Address, &f.Lookup, &f.Lang, &f.Verified, &f.Mark, &f.Failures)
 	return f, err
 }
 
 // MailFollowOf: one follower (ok false: gone).
 func (s *Store) MailFollowOf(ctx context.Context, id int64) (MailFollow, bool) {
-	f, err := scanFollow(s.DB.QueryRowContext(ctx, `SELECT `+followCols+` FROM mail_follows WHERE id = ?`, id))
+	return s.followOf(ctx, bandFollowScope, id)
+}
+
+// CardFollowOf: one musician's follower (ok false: gone).
+func (s *Store) CardFollowOf(ctx context.Context, id int64) (MailFollow, bool) {
+	return s.followOf(ctx, cardFollowScope, id)
+}
+
+func (s *Store) followOf(ctx context.Context, sc followScope, id int64) (MailFollow, bool) {
+	f, err := scanFollow(sc, s.DB.QueryRowContext(ctx, `SELECT `+followCols(sc)+` FROM `+sc.follows+` WHERE id = ?`, id))
 	return f, err == nil
 }
 
 // DeleteMailFollow forgets a follower: the address is gone.
-func (s *Store) DeleteMailFollow(ctx context.Context, id int64) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM mail_follows WHERE id = ?`, id)
+func (s *Store) DeleteMailFollow(ctx context.Context, f MailFollow) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM `+scopeOf(f.Card).follows+` WHERE id = ?`, f.ID)
 	return err
 }
 
 // MailFollowCount: the band's confirmed followers by mail (all it ever sees).
 func (s *Store) MailFollowCount(ctx context.Context, ws int64) int {
+	return s.followCount(ctx, bandFollowScope, ws)
+}
+
+// CardFollowCount: the musician's confirmed followers by mail (all they ever see).
+func (s *Store) CardFollowCount(ctx context.Context, acct int64) int {
+	return s.followCount(ctx, cardFollowScope, acct)
+}
+
+func (s *Store) followCount(ctx context.Context, sc followScope, owner int64) int {
 	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_follows WHERE workspace_id = ? AND verified_at IS NOT NULL`, ws).Scan(&n)
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM `+sc.follows+` WHERE `+sc.owner+` = ? AND verified_at IS NOT NULL`, owner).Scan(&n)
 	return n
 }
 
-// MailFollowBands: the bands with at least one confirmed follower.
-func (s *Store) MailFollowBands(ctx context.Context) ([]int64, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT workspace_id FROM mail_follows WHERE verified_at IS NOT NULL ORDER BY workspace_id`)
+// MailFollowBands: the bands (or with card, the musicians) with at least one confirmed follower.
+func (s *Store) MailFollowBands(ctx context.Context, card bool) ([]int64, error) {
+	sc := scopeOf(card)
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT `+sc.owner+` FROM `+sc.follows+` WHERE verified_at IS NOT NULL ORDER BY `+sc.owner)
 	if err != nil {
 		return nil, err
 	}
@@ -134,16 +203,17 @@ func (s *Store) MailFollowBands(ctx context.Context) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// MailFollowers: the band's confirmed followers whose mail still arrives.
-func (s *Store) MailFollowers(ctx context.Context, ws int64) ([]MailFollow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+followCols+` FROM mail_follows WHERE workspace_id = ? AND verified_at IS NOT NULL AND failures < 3 ORDER BY id`, ws)
+// MailFollowers: the band's (or musician's) confirmed followers whose mail still arrives.
+func (s *Store) MailFollowers(ctx context.Context, card bool, owner int64) ([]MailFollow, error) {
+	sc := scopeOf(card)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+followCols(sc)+` FROM `+sc.follows+` WHERE `+sc.owner+` = ? AND verified_at IS NOT NULL AND failures < 3 ORDER BY id`, owner)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []MailFollow
 	for rows.Next() {
-		f, err := scanFollow(rows)
+		f, err := scanFollow(sc, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -152,12 +222,13 @@ func (s *Store) MailFollowers(ctx context.Context, ws int64) ([]MailFollow, erro
 	return out, rows.Err()
 }
 
-// SeeFollowItems records what the band has public now; known items keep their place.
-func (s *Store) SeeFollowItems(ctx context.Context, ws int64, items []string) error {
+// SeeFollowItems records what the band (or musician) has public now; known items keep their place.
+func (s *Store) SeeFollowItems(ctx context.Context, card bool, owner int64, items []string) error {
+	sc := scopeOf(card)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		t := now()
 		for _, it := range items {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO mail_follow_items(workspace_id, item, seen_at) VALUES (?,?,?) ON CONFLICT(workspace_id, item) DO NOTHING`, ws, it, t); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO `+sc.items+`(`+sc.owner+`, item, seen_at) VALUES (?,?,?) ON CONFLICT(`+sc.owner+`, item) DO NOTHING`, owner, it, t); err != nil {
 				return err
 			}
 		}
@@ -165,9 +236,10 @@ func (s *Store) SeeFollowItems(ctx context.Context, ws int64, items []string) er
 	})
 }
 
-// FollowItemsAfter: the band's items after mark, oldest first.
-func (s *Store) FollowItemsAfter(ctx context.Context, ws, mark int64) ([]FollowItem, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, item, seen_at FROM mail_follow_items WHERE workspace_id = ? AND id > ? ORDER BY id`, ws, mark)
+// FollowItemsAfter: the band's (or musician's) items after mark, oldest first.
+func (s *Store) FollowItemsAfter(ctx context.Context, card bool, owner, mark int64) ([]FollowItem, error) {
+	sc := scopeOf(card)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, item, seen_at FROM `+sc.items+` WHERE `+sc.owner+` = ? AND id > ? ORDER BY id`, owner, mark)
 	if err != nil {
 		return nil, err
 	}
@@ -184,17 +256,18 @@ func (s *Store) FollowItemsAfter(ctx context.Context, ws, mark int64) ([]FollowI
 }
 
 // SetMailFollowMark moves a follower's mark forward (never back).
-func (s *Store) SetMailFollowMark(ctx context.Context, id, mark int64) {
-	s.DB.ExecContext(ctx, `UPDATE mail_follows SET mark = max(mark, ?) WHERE id = ?`, mark, id)
+func (s *Store) SetMailFollowMark(ctx context.Context, f MailFollow, mark int64) {
+	s.DB.ExecContext(ctx, `UPDATE `+scopeOf(f.Card).follows+` SET mark = max(mark, ?) WHERE id = ?`, mark, f.ID)
 }
 
 // MailFollowDelivered: a refusal counts, three in a row stop the mails; a success clears it.
-func (s *Store) MailFollowDelivered(ctx context.Context, id int64, refused bool) {
+func (s *Store) MailFollowDelivered(ctx context.Context, f MailFollow, refused bool) {
+	t := scopeOf(f.Card).follows
 	if refused {
-		s.DB.ExecContext(ctx, `UPDATE mail_follows SET failures = failures + 1 WHERE id = ?`, id)
+		s.DB.ExecContext(ctx, `UPDATE `+t+` SET failures = failures + 1 WHERE id = ?`, f.ID)
 		return
 	}
-	s.DB.ExecContext(ctx, `UPDATE mail_follows SET failures = 0 WHERE id = ? AND failures != 0`, id)
+	s.DB.ExecContext(ctx, `UPDATE `+t+` SET failures = 0 WHERE id = ? AND failures != 0`, f.ID)
 }
 
 // MovedFollow is a follower of a band that moved, waiting for its last mail.

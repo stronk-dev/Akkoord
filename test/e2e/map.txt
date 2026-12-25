@@ -3193,3 +3193,8 @@ web/src/app/adminserverlog.ts    serverlog
 web/src/app/datarights.ts        serverlog
 web/src/app/beheer.ts            serverlog
 test/e2e/serverlog.mjs           SELF
+# M49/M64 (lane public2): follow by mail on watch, release and musician pages; camera window
+internal/server/cardfollow.go     muzikantpagina mail
+internal/server/cardfollow_test.go NONE
+internal/server/watchfollow_test.go NONE
+internal/db/migrations/0284_card_mail_follows.sql muzikantpagina mail

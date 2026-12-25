@@ -20,7 +20,7 @@ func TestReleaseSignInReturns(t *testing.T) {
 	f := newPublicFixture(t)
 	_, page, _ := pubGet(t, f.ts.URL+f.pub, nil)
 	back := `href="/?terug=` + url.QueryEscape(f.pub) + `"`
-	if !strings.Contains(page, `id="follow" class="btn pri" `+back) {
+	if !strings.Contains(page, `Heb je al een account? <a id="follow" `+back+`>Log in</a>`) {
 		t.Fatalf("the release's account door does not return to the release: %s", page)
 	}
 	if strings.Contains(page, "/scene/bands/") {
@@ -32,20 +32,34 @@ func TestReleaseSignInReturns(t *testing.T) {
 	}
 }
 
-// With mail follow on, a signed-out fan sees Volg per e-mail as the primary
-// action and the account door beside it; fans cannot make an account.
+// With mail follow on, a signed-out fan meets the mail form first and the
+// account only as a second line, "Heb je al een account? Log in" (band
+// leader's decision of 25 Dec 2026, A2 R2-1); fans cannot make an account.
+// One primary button: Downloaden steps back while the form leads.
 func TestReleaseMailFollowFirst(t *testing.T) {
-	v := pubReleaseView{Title: "Nachtbus", Band: "De Wolven", OwnerURL: "/p/de-wolven", Login: "/?terug=%2Fp%2Fde-wolven%2Fr%2F7",
-		Follow: &followBlock{Action: "/p/de-wolven/volgen?r=7", Lang: "nl", L: map[string]string{"jump": "Volg per e-mail", "title": "Volg De Wolven per e-mail"}}}
+	v := pubReleaseView{Title: "Nachtbus", Band: "De Wolven", OwnerURL: "/p/de-wolven", Login: "/?terug=%2Fp%2Fde-wolven%2Fr%2F7", Download: "/p/de-wolven/r/7/download",
+		Follow: &followBlock{Action: "/p/de-wolven/volgen?r=7", Lang: "nl", L: map[string]string{"jump": "Volg per e-mail", "title": "Volg De Wolven per e-mail", "button": "Volgen"}}}
 	var b bytes.Buffer
 	if err := pubReleaseTmpl.Execute(&b, textFor("nl"), v); err != nil {
 		t.Fatal(err)
 	}
 	page := b.String()
-	mail := strings.Index(page, `<a id="followMail" class="btn pri" href="#volgen">Volg per e-mail</a>`)
-	account := strings.Index(page, `<a id="follow" class="btn" href="/?terug=%2Fp%2Fde-wolven%2Fr%2F7">`)
-	if mail < 0 || account < 0 || account < mail || !strings.Contains(page, `id="volgen"`) {
+	mail := strings.Index(page, `id="volgForm"`)
+	account := strings.Index(page, `Heb je al een account? <a id="follow" href="/?terug=%2Fp%2Fde-wolven%2Fr%2F7">Log in</a>`)
+	if mail < 0 || account < 0 || account < mail {
 		t.Fatalf("mail follow is not first: %s", page)
+	}
+	if strings.Contains(page, `id="followMail"`) || strings.Contains(page, `class="btn pri" id="download"`) {
+		t.Fatalf("a second primary button beside the form: %s", page)
+	}
+	// Without mail follow the line stands alone and Downloaden leads again.
+	v.Follow = nil
+	b.Reset()
+	if err := pubReleaseTmpl.Execute(&b, textFor("nl"), v); err != nil {
+		t.Fatal(err)
+	}
+	if page = b.String(); !strings.Contains(page, `class="btn pri" id="download"`) || !strings.Contains(page, `id="followAcct"`) {
+		t.Fatalf("without mail: %s", page)
 	}
 }
 
