@@ -150,7 +150,7 @@ try {
   await sleep(1500);
   check(await B.ev(`return (${shownPage.replace('return ', '')})===1&&stageQ.textContent.startsWith('1/')`), 'Samen: the leader\'s PDF page is not sent to Bram');
   await key(A, 'ArrowRight');
-  check(await B.until("return stageQ.textContent.startsWith('2/')&&!!document.querySelector('#stage .ak-head')", 8000), 'Samen: the next song reaches Bram as the band\'s text',
+  check(await B.until("return stageQ.textContent.startsWith('2/')&&!document.querySelector('#stage .ak-pdf')&&!!document.querySelector('#stage [data-seq]')", 8000), 'Samen: the next song reaches Bram as the band\'s text',
     await B.ev("return [samen.dataset.mode,stageQ.textContent]"));
   await samen(A, 'Stoppen');
   for (const p of [A, B]) { await p.click('#stageX'); await p.until("return stage.hidden") }
