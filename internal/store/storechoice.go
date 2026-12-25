@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// Store choices (migration 0286; M65): with both a recordings machine and
+// Store choices (migration 0291; M65): with both a recordings machine and
 // the S3 backend, which of the two holds originals away from this server,
 // for the server (workspace 0) and per band. The mode (local, a copy, or
 // only away) stays in the placement policy; this only names the store.

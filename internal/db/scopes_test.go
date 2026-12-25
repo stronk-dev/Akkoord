@@ -21,7 +21,7 @@ import (
 // Band moves (DESIGN §9f) are global on purpose: a move row, its id map and
 // the tombstone outlive the band they describe (workspace_id SET NULL).
 const globalTables = `
-band_moves band_move_map band_tombstones band_move_requests band_move_links band_move_inbox mail_follow_moved
+band_moves band_move_map band_tombstones band_move_requests band_move_links band_move_inbox mail_follow_moved band_moved_links
 recording_id_clock admin_card admin_card_checks begin_hidden_account account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follow_off band_follows band_profiles band_requests cafe cafe_archives cafe_mutes card_follows card_recordings
 capability_revisions cells channel_log contact_requests conversation_members conversation_reads conversation_votes

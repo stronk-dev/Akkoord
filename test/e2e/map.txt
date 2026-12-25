@@ -3179,7 +3179,7 @@ internal/store/printfor.go      reserveprint printfor
 internal/server/fwgone.go       frameworksadmin
 internal/store/fwgone.go        frameworksadmin
 internal/server/fwgone_test.go  NONE
-internal/db/migrations/0276_video_gone_notices.sql frameworksadmin
+internal/db/migrations/0288_video_gone_notices.sql frameworksadmin
 internal/server/keyrotate.go    shutdown backups
 internal/store/keyrotate.go     shutdown backups
 internal/server/keyrotate_test.go NONE
@@ -3197,4 +3197,4 @@ test/e2e/serverlog.mjs           SELF
 internal/server/cardfollow.go     muzikantpagina mail
 internal/server/cardfollow_test.go NONE
 internal/server/watchfollow_test.go NONE
-internal/db/migrations/0284_card_mail_follows.sql muzikantpagina mail
+internal/db/migrations/0292_card_mail_follows.sql muzikantpagina mail
