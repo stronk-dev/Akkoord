@@ -1,0 +1,265 @@
+package server
+
+// Object encryption per store (DESIGN §9, "Encryption at rest"): the one
+// store that holds originals away from this server, the recordings
+// machine's store or the S3 bucket, seals new objects by default and an
+// admin may switch that off and on in Beheer → Machines → Opslag van
+// opnames. The switch changes only what is written next: every object
+// carries its own header and stays readable either way, and originals the
+// bucket held before it was sealed are read as they are. The keys stay in
+// the storage settings folder next to the database (config.json and
+// keys/), go into every sealed backup and never into a response, export or
+// log.
+//
+//	PUT  /api/admin/storage/encryption        {on, session} → {on}
+//	POST /api/admin/storage/encryption/count  → 202 (the count shows in GET /api/admin/storage)
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/recstore"
+	"github.com/stronk-dev/akkoord/internal/vaultcodec"
+	"github.com/stronk-dev/akkoord/internal/vaultlink"
+)
+
+// s3Seal seals originals on the S3 bucket with the same codec as a
+// machine's store, under its own storage settings folder.
+type s3Seal struct {
+	dir   string
+	mu    sync.Mutex
+	cfg   vaultlink.Config
+	codec *vaultcodec.Storage
+}
+
+// openS3Seal wraps the bucket in the codec: storage settings in dir (made
+// on first use, encryption on), legacy plain originals readable as they
+// are.
+func openS3Seal(t *recstore.S3, dir string) (*s3Seal, error) {
+	cfg, err := vaultlink.ReadConfig(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		if err = os.MkdirAll(dir, 0o700); err == nil {
+			cfg, err = vaultlink.InitConfig(dir)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	codec, err := vaultcodec.New(t, vaultcodec.Config{Target: t.ID, KeyDir: filepath.Join(dir, "keys"), ActiveKey: cfg.ActiveKey, AllowPlain: true})
+	if err != nil {
+		return nil, err
+	}
+	return &s3Seal{dir: dir, cfg: cfg, codec: codec}, nil
+}
+
+// sealTarget is the store whose encryption Beheer switches: its kind
+// ("machine" or "s3"), settings folder, the lock over its settings and
+// the codec that writes to it.
+type sealTarget struct {
+	kind  string
+	dir   string
+	mu    *sync.Mutex
+	cfg   *vaultlink.Config
+	codec *vaultcodec.Storage
+}
+
+func (s *server) sealTarget() *sealTarget {
+	if v := s.vault; v != nil && v.storage != nil {
+		return &sealTarget{kind: "machine", dir: v.dir, mu: &v.mu, cfg: &v.cfg, codec: v.storage}
+	}
+	if c := s.s3seal; c != nil && s.remote != nil {
+		return &sealTarget{kind: "s3", dir: c.dir, mu: &c.mu, cfg: &c.cfg, codec: c.codec}
+	}
+	return nil
+}
+
+// sealReport is what Beheer shows: whether new objects are sealed and the
+// last count of the objects in the store. Never a key or key id.
+type sealReport struct {
+	Store       string `json:"store"`
+	On          bool   `json:"on"`
+	Counted     bool   `json:"counted"`
+	Running     bool   `json:"running"`
+	Sealed      int    `json:"sealed"`
+	Plain       int    `json:"plain"`
+	Failed      int    `json:"failed"`
+	At          int64  `json:"at,omitempty"`
+	Unavailable bool   `json:"unavailable,omitempty"`
+}
+
+// sealCounter counts the objects of the store by their header: sealed or
+// plain. One count at a time; a request during a count runs one more.
+type sealCounter struct {
+	mu                    sync.Mutex
+	running, again        bool
+	at, tried             time.Time
+	sealed, plain, failed int
+	unavailable           bool
+}
+
+// sealReport is the store's state for Beheer; inUse lets a first look
+// count the objects by itself (an unused store gets no requests).
+func (s *server) sealReport(inUse bool) *sealReport {
+	t := s.sealTarget()
+	if t == nil {
+		return nil
+	}
+	t.mu.Lock()
+	on := t.cfg.ActiveKey != ""
+	t.mu.Unlock()
+	c := &s.sealCount
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r := &sealReport{Store: t.kind, On: on, Running: c.running, Counted: !c.at.IsZero(), Sealed: c.sealed, Plain: c.plain, Failed: c.failed, Unavailable: c.unavailable}
+	if !c.at.IsZero() {
+		r.At = c.at.Unix()
+	}
+	// The first look at a store in use counts by itself; after a failed
+	// count, a minute later.
+	if inUse && !c.running && c.at.IsZero() && time.Since(c.tried) > time.Minute {
+		s.startSealCount(t)
+	}
+	return r
+}
+
+// startSealCount runs a count in the background; c.mu is held.
+func (s *server) startSealCount(t *sealTarget) {
+	c := &s.sealCount
+	if c.running {
+		c.again = true
+		return
+	}
+	if s.jobs == nil {
+		return
+	}
+	c.running, c.tried = true, time.Now()
+	ctx := s.jobs.ctx
+	s.jobs.wg.Add(1)
+	go func() {
+		defer s.jobs.wg.Done()
+		for {
+			sealed, plain, failed, err := countSealed(ctx, t.codec)
+			c.mu.Lock()
+			if err == nil {
+				c.sealed, c.plain, c.failed, c.at, c.unavailable = sealed, plain, failed, time.Now(), false
+			} else {
+				c.unavailable = true
+			}
+			if !c.again || ctx.Err() != nil {
+				c.running = false
+				c.mu.Unlock()
+				return
+			}
+			c.again = false
+			c.mu.Unlock()
+		}
+	}()
+}
+
+// countSealed reads the header of every object in the store. An object
+// that cannot be read now counts as failed, never as plain.
+func countSealed(ctx context.Context, codec *vaultcodec.Storage) (sealed, plain, failed int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	defer cancel()
+	keys, err := codec.List(ctx)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	for _, k := range keys {
+		if ctx.Err() != nil {
+			return 0, 0, 0, ctx.Err()
+		}
+		info, err := codec.Inspect(ctx, k)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+		case err != nil:
+			failed++
+		case info.KeyID != "":
+			sealed++
+		default:
+			plain++
+		}
+	}
+	return sealed, plain, failed, nil
+}
+
+func (s *server) adminSealCount(w http.ResponseWriter, r *http.Request) {
+	t := s.sealTarget()
+	if t == nil {
+		writeErr(w, 400, "target unavailable")
+		return
+	}
+	s.sealCount.mu.Lock()
+	s.startSealCount(t)
+	s.sealCount.mu.Unlock()
+	w.WriteHeader(202)
+}
+
+// adminSeal switches encryption of new objects for the store on or off.
+// The machine's store needs the storage session of the page, as the other
+// storage switches do.
+func (s *server) adminSeal(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		On      bool   `json:"on"`
+		Session string `json:"session"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	t := s.sealTarget()
+	if t == nil {
+		writeErr(w, 400, "target unavailable")
+		return
+	}
+	if t.kind == "machine" && (q.Session == "" || q.Session != s.vault.session) {
+		writeErr(w, 409, "storage session changed")
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if q.On != (t.cfg.ActiveKey != "") {
+		if err := s.setSeal(r, t, q.On); err != nil {
+			slog.Error("storage encryption switch failed", "store", t.kind, "err", err)
+			serverErr(w, errors.New("storage encryption switch failed"))
+			return
+		}
+	}
+	writeJSON(w, 200, map[string]bool{"on": q.On})
+}
+
+// setSeal applies and keeps the switch; t.mu is held.
+func (s *server) setSeal(r *http.Request, t *sealTarget, on bool) error {
+	next := ""
+	if on {
+		id, err := vaultlink.EncryptionKey(t.dir)
+		if err != nil {
+			return err
+		}
+		next = id
+	}
+	prev := t.cfg.ActiveKey
+	if err := t.codec.SetActiveKey(next); err != nil {
+		return err
+	}
+	cfg := *t.cfg
+	cfg.ActiveKey = next
+	if err := vaultlink.WriteConfig(t.dir, cfg); err != nil {
+		t.codec.SetActiveKey(prev)
+		return err
+	}
+	*t.cfg = cfg
+	detail := t.kind + " off"
+	if on {
+		detail = t.kind + " on"
+	}
+	if err := s.st.LogEncryption(r.Context(), s.actor(r), detail); err != nil {
+		slog.Error("logging storage encryption switch", "err", err)
+	}
+	return nil
+}

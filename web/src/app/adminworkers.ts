@@ -1,3 +1,4 @@
+import type { SealReport } from './adminseal.ts';
 import { t as uiText } from './i18n.ts';
 // Beheer → Machines: what the old role cards knew, kept as two states
 // that the new page shows in place. partsState is the Sporen row of the
@@ -20,7 +21,8 @@ export interface PlacementReport {
   worker?:StorageWorker;
   space: { known:boolean; free:number; reserve:number; pending:number; paused:boolean };
   transfers: { queued:number; waiting:number; running:number; access:number; checksum:number; target:number; generation:number; other:number };
-  default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[] }
+  default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[];
+  encryption?:SealReport }
 
 export interface Placement { kind:string; mode:'app'|'auto'|'worker'; fallback_s:number; rev:number; queued:number; leased:number; failed:number }
 export interface JobPlacement { kinds:(Placement&{machines?:string[]})[]; worker:string[]; local?:string[]; supported:string[]; names?:Record<string,string> }

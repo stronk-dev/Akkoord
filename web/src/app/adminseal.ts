@@ -1,0 +1,88 @@
+// Beheer → Machines → Opslag van opnames: encryption of the store that
+// holds originals away from this server (the recordings machine's store or
+// the S3 bucket). On by default; the admin may switch it off and on. The
+// switch changes only new files; the count says what the store holds now.
+import { t as uiText, tn } from './i18n.ts';
+import { api, arm, esc, toast, type ApiRes } from './core.ts';
+import { reauth } from './security.ts';
+import { icon } from './icons.ts';
+
+export interface SealReport {
+  store:'machine'|'s3'; on:boolean; counted:boolean; running:boolean;
+  sealed:number; plain:number; failed:number; unavailable?:boolean;
+}
+
+async function adm<T=unknown>(method:string,path:string,body?:unknown):Promise<ApiRes<T>> {
+  let r=await api<T>(method,path,body,true);
+  if(r.status===403&&(r.j as {reauth?:boolean})?.reauth){
+    if(!await reauth())return r;
+    r=await api<T>(method,path,body,true);
+  }
+  return r;
+}
+
+function countLine(e:SealReport) {
+  if(e.running&&!e.counted)return uiText('seal.counting');
+  if(!e.counted)return e.unavailable?uiText('seal.unavailable'):'';
+  const parts=[tn('seal.sealed',e.sealed),tn('seal.plain',e.plain)];
+  if(e.failed)parts.push(tn('seal.failed',e.failed));
+  return `${uiText('seal.nowHolds')} ${parts.join(' · ')}${e.running?` · ${uiText('seal.counting')}`:''}`;
+}
+
+/** The block, or '' when no store holds originals away from this server. */
+export function sealBlock(e:SealReport|undefined, where:string) {
+  if(!e)return '';
+  const state=e.on
+    ?(e.store==='s3'?uiText('seal.onS3'):uiText('seal.onMachine',{where}))
+    :(e.store==='s3'?uiText('seal.offS3'):uiText('seal.offMachine',{where}));
+  const left=e.on&&e.counted&&e.plain?` ${tn('seal.plainStay',e.plain)}`:'';
+  return `<div class="admseal" data-seal data-on="${e.on?1:0}">
+    <div class="admrow"><b class="grow">${icon(e.on?'lock':'warn')} ${uiText('seal.title')}</b>
+      <span class="admpill${e.on?'':' warn'}" data-seal-state>${e.on?uiText('seal.pillOn'):uiText('seal.pillOff')}</span>
+      <button type="button" class="sm" data-seal-switch>${e.on?uiText('seal.switchOff'):uiText('seal.switchOn')}</button></div>
+    <p class="small" data-seal-line>${esc(state)}</p>
+    <p class="small">${uiText('seal.onlyNew')}${esc(left)}</p>
+    <p class="small" data-seal-count aria-live="polite">${esc(countLine(e))} <button type="button" class="sm" data-seal-recount${e.running?' hidden':''}>${uiText('seal.recount')}</button></p>
+  </div>`;
+}
+
+/** Binds the switch and the recount; redraw draws the storage box again. */
+export function bindSeal(box:HTMLElement, e:SealReport|undefined, session:string|undefined, redraw:()=>void) {
+  const root=box.querySelector<HTMLElement>('[data-seal]');
+  if(!root||!e)return;
+  const sw=root.querySelector<HTMLButtonElement>('[data-seal-switch]')!;
+  const send=async()=>{
+    sw.disabled=true;
+    const r=await adm('PUT','/api/admin/storage/encryption',{on:!e.on,session:session||''});
+    if(!root.isConnected)return;
+    sw.disabled=false;
+    if(r.ok){toast(e.on?uiText('seal.savedOff'):uiText('seal.savedOn'));redraw()}
+    else toast(r.status===409?uiText('seal.stale'):uiText('seal.failedSave'));
+  };
+  // Off is the step that lowers protection: tap twice.
+  sw.onclick=()=>e.on?arm(sw,uiText('seal.confirmOff'),()=>void send()):void send();
+  const again=root.querySelector<HTMLButtonElement>('[data-seal-recount]');
+  if(again)again.onclick=async()=>{
+    again.hidden=true;
+    await adm('POST','/api/admin/storage/encryption/count');
+    if(!root.isConnected)return;
+    root.querySelector('[data-seal-count]')!.firstChild!.textContent=uiText('seal.counting')+' ';
+    poll(root,redraw);
+  };
+  if(e.running)poll(root,redraw);
+}
+
+// While a count runs, look again every two seconds and redraw when done.
+function poll(root:HTMLElement, redraw:()=>void) {
+  const tick=async()=>{
+    if(!root.isConnected)return;
+    const r=await adm<{encryption?:SealReport}>('GET','/api/admin/storage');
+    if(!root.isConnected)return;
+    if(r.ok&&r.j.encryption&&!r.j.encryption.running){redraw();return}
+    setTimeout(tick,2000);
+  };
+  setTimeout(tick,2000);
+}
+
+export const sealCSS=`.admseal{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;display:grid;gap:4px}
+.admseal p{margin:0}.admseal .admrow{gap:8px;align-items:center;flex-wrap:wrap}`;
