@@ -383,7 +383,7 @@ export function makeAppointment(key='', night?:{id:number;rev:number}) {
     const response=night?.id
       ?await api<{key:string;event:number}>('POST','/api/nights/'+night.id+'/afspraak',{base:night.rev,part,kind,time,place,title})
       :key
-      ?await api<{key:string;event:number}>('POST','/api/sessions/link',{key,part,kind,time,place,title})
+      ?await api<{key:string;event:number}>('POST','/api/nights/link',{key,part,kind,time,place,title})
       :await api<{id:number}>('POST','/api/planner/events',{day,part,kind,start:time,place,note:title,state:'bevestigd'});
     if(who!==owner()||!full()||!d.open)return;
     d.oncancel=null;

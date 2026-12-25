@@ -122,16 +122,3 @@ func (s *server) recoverAccount(w http.ResponseWriter, r *http.Request) {
 	s.hub.disconnectAccount(id)
 	s.signedIn(w, r, token)
 }
-
-func (s *server) mergeProof(w http.ResponseWriter, r *http.Request) {
-	var req struct{ Into int64 }
-	if !readJSON(w, r, &req) {
-		return
-	}
-	code, err := s.st.MergeProof(r.Context(), member(r), sessionToken(r), req.Into)
-	if err != nil {
-		linkError(w, err)
-		return
-	}
-	writeJSON(w, 200, map[string]string{"proof": code})
-}

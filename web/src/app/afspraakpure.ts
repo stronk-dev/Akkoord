@@ -5,7 +5,6 @@ import { t } from './i18n.ts';
 
 export type Phase = 'voor' | 'dag' | 'erna';
 export const PHASES: Phase[] = ['voor', 'dag', 'erna'];
-export const PHASE_NL: Record<Phase, string> = { get voor() { return t('firstday.before') }, get dag() { return t('firstday.day') }, get erna() { return t('firstday.after') } };
 
 /** The page of one appointment, without a band (core.ts pagePath adds it). */
 export const afspraakPath = (id: number, phase?: Phase) => '/afspraak/' + id + (phase ? '?fase=' + phase : '');

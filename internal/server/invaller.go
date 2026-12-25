@@ -244,7 +244,7 @@ func (s *server) invalRequests(w http.ResponseWriter, r *http.Request) {
 	if region == "" {
 		region = s.st.InvalOptInOf(ctx, m.Account).Region
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"event_kind": ev.Kind, "requests": rs, "limits": s.st.InvalLimitsOf(ctx, m.Workspace.ID), "can": s.invalMay(ctx, m, "ask"),
+	writeJSON(w, http.StatusOK, map[string]any{"event_kind": ev.Kind, "event_state": ev.State, "requests": rs, "limits": s.st.InvalLimitsOf(ctx, m.Workspace.ID), "can": s.invalMay(ctx, m, "ask"),
 		"last_minute": store.LastMinute(ev.Day, ev.Part, ev.Start, s.now()), "instruments": store.PrikInstruments, "regions": regionList(), "region": region,
 		"ask_max": store.InvalAskMax, "lid": tierMay(m.Tier, ruleBeheer)})
 }

@@ -15,7 +15,7 @@ import (
 //
 //	GET  /api/nights                 the index (Geweest); ?archived=1 the archived evenings, ?night=<id> one evening
 //	GET  /api/nights/resolve?key=    an old text address → {key, event, night, home} (the privacy rule of ResolveNightKey)
-//	POST /api/nights/link            Afspraak van maken by text address (as /api/sessions/link)
+//	POST /api/nights/link            Afspraak van maken by text address
 //	GET  /api/nights/{id}            a night for its page: its home, its day's afspraken, what was added to it
 //	GET  /api/nights/afspraak/{event} an afspraak's night (id 0 without content) and its added losse opnames
 //	POST /api/nights/{id}/merge      {event, base}  Bij een afspraak zetten

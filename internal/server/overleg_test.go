@@ -270,7 +270,7 @@ func TestThreads(t *testing.T) {
 		t.Fatalf("song threads = %+v", s)
 	}
 	var tc talkRes
-	b.do("GET", "/api/threads/counts", nil, &tc)
+	b.do("GET", "/api/convs/counts", nil, &tc)
 	if c := tc.Songs[itoa(song)]; c.Threads != 1 || c.Unread != 1 || c.Comments != 0 || tc.Unread != 2 {
 		t.Fatalf("B counts = %+v", tc)
 	}
@@ -338,7 +338,7 @@ func TestThreads(t *testing.T) {
 		}
 	}
 	tc = talkRes{}
-	x.do("GET", "/api/threads/counts", nil, &tc)
+	x.do("GET", "/api/convs/counts", nil, &tc)
 	if len(tc.Songs) != 0 || tc.Unread != 0 {
 		t.Fatalf("other band counts = %+v", tc)
 	}
@@ -480,7 +480,7 @@ func TestProposals(t *testing.T) {
 	}
 	drop2 := mkThread(t, b, map[string]any{"kind": "drop", "title": "Toch Zon eruit", "song": zon})
 	var tc talkRes
-	a.do("GET", "/api/threads/counts", nil, &tc)
+	a.do("GET", "/api/convs/counts", nil, &tc)
 	if tc.Songs[itoa(zon)].Proposals != 1 || tc.Songs[itoa(zon)].Threads != 2 {
 		t.Fatalf("counts on the song = %+v", tc.Songs[itoa(zon)])
 	}

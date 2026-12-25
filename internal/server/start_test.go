@@ -232,7 +232,7 @@ func TestStartPage(t *testing.T) {
 	} else if _, ok := b.widget("practise"); ok {
 		t.Fatalf("a second Oefenen tile next to Leren voor: %s", b.ids())
 	}
-	want(t, bram.do("PUT", "/api/leerlijst/items/"+itoa(song), map[string]bool{"done": true}, nil), 200)
+	want(t, tickLearn(t, bram, song, true), 200)
 	if b, raw := startOf(t, bram, sEen); b.Learn != nil {
 		t.Fatalf("learn tile once all is ticked: %s", raw)
 	}

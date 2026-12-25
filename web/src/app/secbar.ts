@@ -85,7 +85,6 @@ let bar: HTMLDivElement | null = null;
 let shut: (() => void) | null = null;
 let lastClose = { key: '', t: 0 };
 
-export const secBarOpen = () => !!bar && !bar.hidden;
 export function closeSecBar() { shut?.() }
 /** Whether a tap on the header with this key just closed its panel (the tap toggles it). */
 export const secBarJustClosed = (key: string) => lastClose.key === key && Date.now() - lastClose.t < 600;

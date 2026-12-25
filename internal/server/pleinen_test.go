@@ -497,8 +497,10 @@ func TestPleinen(t *testing.T) {
 
 	// ---- no counts in any plein response ----
 	countKeys := []string{`"members"`, `"member_count"`, `"views"`, `"followers"`, `"count"`, `"messages":1`, `"messages":2`, `"messages":3`, `"unread":1`, `"unread":2`}
-	want(t, inv.do("PUT", "/api/pleinen/prefs", map[string]any{"quiet": true, "from": 23, "to": 9, "tz": 60, "digest": true}, nil), 200)
-	for _, p := range []string{"/api/pleinen", "/api/convs/" + itoa(gear.Conv), "/api/convs/" + itoa(utrecht.Conv), "/api/convs/" + itoa(gear.Conv) + "/people", "/api/pleinen/digest", "/api/pleinen/prefs"} {
+	if err := st.PutPleinPrefs(ctx, accountOf(t, inv), store.PleinPrefs{Quiet: true, From: 23, To: 9, TZ: 60, Digest: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/api/pleinen", "/api/convs/" + itoa(gear.Conv), "/api/convs/" + itoa(utrecht.Conv), "/api/convs/" + itoa(gear.Conv) + "/people", "/api/pleinen/digest"} {
 		code, b := raw(t, inv, p)
 		if code != 200 {
 			t.Fatalf("%s = %d", p, code)
@@ -634,7 +636,9 @@ func TestPleinQuietHours(t *testing.T) {
 	p := seedPlein(t, a, "Algemeen", "onderwerp", "", "muzikanten")
 	_, m1, _ := pleinPost(t, b, p.Conv, map[string]any{"text": "Vraagje"})
 	// Bas: quiet all day long (from 0 to 23 in his zone covers nearly every hour).
-	want(t, b.do("PUT", "/api/pleinen/prefs", map[string]any{"quiet": true, "from": 0, "to": 23, "tz": 0}, nil), 200)
+	if err := st.PutPleinPrefs(ctx, accountOf(t, b), store.PleinPrefs{Quiet: true, From: 0, To: 23, TZ: 0}); err != nil {
+		t.Fatal(err)
+	}
 	st.DB.Exec(`UPDATE plein_prefs SET quiet_from = (CAST(strftime('%H','now') AS INTEGER) + 23) % 24, quiet_to = (CAST(strftime('%H','now') AS INTEGER) + 1) % 24`)
 	pleinPost(t, a, p.Conv, map[string]any{"text": "Antwoord", "parent": m1.ID})
 	var ns []store.Notice

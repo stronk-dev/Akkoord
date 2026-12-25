@@ -58,7 +58,7 @@ func (r auditRow) key() string {
 // or change the server for everyone: never sent with an empty body.
 var auditSkip = regexp.MustCompile(`^(` + strings.Join([]string{
 	`POST /api/logout`,
-	`POST /api/account/(delete|link|merge-proof|activate|return.*|admin-claim|admin-offer)`,
+	`POST /api/account/(delete|link|activate|return.*|admin-claim|admin-offer)`,
 	`POST /api/band/leave`, `(POST|PUT|DELETE) /api/departures.*`, `(POST|DELETE) /api/rust/vote`, `POST /api/rust/wake`,
 	`(POST|DELETE) /api/band/opheffen`, `DELETE /api/devices/.*`, `POST /api/members/\{id\}/merge`,
 	`POST /api/admin/(update|handover|accounts/\{id\}/(delete.*|recover)|backups/.*|mail/.*|network-check|catalogue/.*|frameworks|machines/.*|spotify/unlink-all)`,

@@ -15,7 +15,7 @@ import { songRoles } from './songroles.ts';
 import { icon } from './icons.ts';
 import { elapsed as ago, eventName, eventState, shortDate as date, dayText, todoText, roleText, type RoleLine } from './firstday.ts';
 import { addMonths, isoLocal } from './quorum.ts';
-import { commitmentPath, commitmentLabel, type Commitment } from './destinations.ts';
+import { commitmentPath, commitmentLabel, bandDatePath, type Commitment } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { askHtml, bindAsks, type BandAsk } from './boekbaar.ts';
 import { switchTo, joinWithCode } from './bands.ts';
@@ -48,6 +48,8 @@ export interface Todo {
   rsvp?: { event: number };
 }
 interface Gig { slug: string; band: string; id: number; day: string; start?: string; place?: string; songs?: number }
+/** Optredens only ever holds gigs of bands the person follows as aanhang (startFan). */
+const gigPath = (g: Gig) => bandDatePath({ ...g, tier: 'aanhang' });
 export interface Start {
   /** Providers that missed the server's deadline (start.go): their tiles are missing this time. */
   late?: string[];
@@ -89,8 +91,6 @@ let render = 0;
 const empty = (text: string) => `<p class="small">${esc(text)}</p>`;
 const ROLE_ICON = { admin: 'lock', mediator: 'calendar' } as const;
 const RSVP = (): [string, string][] => ([['ja', tr('firstday.imIn')], ['nee', tr('firstday.no')]]);
-/** "Nee" to a Kom je? is kept on this device only: the scene RSVP has no "not coming". */
-const noKey = (id: number) => 'akkoord.rsvp.nee.' + id;
 
 /** Daarna: what comes after as real rows, a date block, the kind with its time, then the day, band and place. */
 function nextRows(items: { day: string; href: string; title: string; sub: string[] }[], ribbon = false, now = new Date()): string {
@@ -353,6 +353,8 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       if (pointers) t.extra = (t.extra ?? '') + pointers;
       return T({ ...t, accent: false, back: second ? { q: tr('firstday.later'), v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
     }
+    // Optredens: the gigs of a band followed as aanhang (start.go startFan). Each opens the gig's one
+    // page by the rule Straks uses (bandDatePath, A1 #11): for aanhang that gig on the band's Agenda.
     case 'gigs': {
       const [g, ...more] = (d.gigs ?? []) as Gig[];
       if (!g) return T({ id: 'tGigs', title: tr('firstday.gigs'), value: tr('firstday.emptyGig'), lines: [] });
@@ -360,8 +362,8 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         id: 'tGigs', title: tr('firstday.gigs'), band: true,
         value: dayText(g.day) + (g.start ? ' · ' + g.start : ''),
         lines: [[g.place, g.songs ? tn('firstday.song', g.songs) : '', s.bands.length > 1 ? g.band : ''].filter(Boolean).join(' · ')],
-        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: `/b/${x.slug}/agenda?event=${x.id}&dag=${x.day}`, title: tr('agenda.gig') + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] })), !!s.ribbon),
-        href: `/b/${g.slug}/agenda?event=${g.id}&dag=${g.day}`,
+        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: gigPath(x), title: tr('agenda.gig') + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] })), !!s.ribbon),
+        href: gigPath(g),
         more: { href: `/b/${g.slug}/agenda`, label: tr('firstday.allGigs') },
         back: more[0] ? { q: tr('firstday.later'), v: date().format(new Date(more[0].day + 'T12:00')) + (more[0].place ? ' · ' + more[0].place : '') } : undefined,
       });
@@ -406,7 +408,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : night || `/b/${t.slug}/opnames`, band: true,
         more: t.count > 1 ? { href: night || `/b/${t.slug}/opnames`, label: night ? tr('onehome.theNight') : tr('firstday.allTakes') } : undefined });
     }
-    // Coaching (DESIGN §10.2 "Coach"): every coached band in one tile, nearest date first; a row opens what is new.
+    // Coaching (DESIGN §10.2 "Coach"): every coached band in one tile, nearest date first. A row opens
+    // the next date's page, plan and set first (A2 BC-26); without a date, what is new. The newest new
+    // take keeps its own line under the row.
     case 'coach': {
       const rows = (d.rows ?? []) as Coach[];
       if (!rows.length) return '';
@@ -415,10 +419,10 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         id: 'tCoach', title: tr('coach.title'), value: rows.length > 1 ? tr('coach.bands', { n: rows.length }) : rows[0].band,
         lines: [news ? tr('coach.news', { n: news }) : tr('coach.quiet')],
         extra: `<div class="trows">${rows.map(c => row({
-          icon: c.new ? 'listen' : 'people', title: c.band,
+          icon: c.event ? 'calendar' : c.new ? 'listen' : 'people', title: c.band,
           hint: [c.new ? tr('coach.news', { n: c.new }) : tr('coach.quiet'), c.day ? dayText(c.day) + (c.start ? ' ' + c.start : '') : tr('coach.noDate')].join(' · '),
-          href: c.take ? `/b/${c.slug}/opnames/${c.take}` : c.new ? `/b/${c.slug}/vandaag#jdCatchup` : `/b/${c.slug}/vandaag`, data: { coach: c.slug },
-        })).join('')}</div>`,
+          href: c.event ? `/b/${c.slug}${afspraakPath(c.event)}` : c.take ? `/b/${c.slug}/opnames/${c.take}` : c.new ? `/b/${c.slug}/vandaag#jdCatchup` : `/b/${c.slug}/vandaag`, data: { coach: c.slug },
+        }) + (c.event && c.take ? `<a class="tsub" href="/b/${esc(c.slug)}/opnames/${c.take}" data-coach-take="${esc(c.slug)}">${icon('listen')} ${tr('coach.newTake')}</a>` : '')).join('')}</div>`,
       });
     }
     case 'missed': {
@@ -563,8 +567,6 @@ function startHeading(s: Start) {
 }
 
 function draw(root: HTMLElement, s: Start) {
-  s.todo = s.todo.filter(t => !t.rsvp || !load(noKey(t.rsvp.event), false));
-  for (const w of s.widgets ?? []) if (w.id === 'todo' && w.data?.rows) w.data.rows = (w.data.rows as Todo[]).filter(t => !t.rsvp || !load(noKey(t.rsvp.event), false));
   const ws = widgetsOf(s).filter(w => w.id !== 'todo' || (w.data?.rows ?? []).length);
   const tab = s.bands.find(b => b.slug === band());
   const bandFull = !!tab && (tab.tier === 'lid' || tab.tier === 'invaller');
@@ -800,11 +802,11 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     mascot('nod'); toast(tr('firstday.voteSaved'));
     void showToday();
   }));
-  // RSVP (aanhang): Ja / Misschien / Nee in place.
+  // Kom je kijken? (aanhang): Ja / Nee in place; both are kept on the server (A2 BC-27).
   root.querySelectorAll<HTMLElement>('.trow[data-rsvp]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-r]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     const id = +r.dataset.rsvp!, no = b.dataset.r === 'nee';
-    const ok = no ? store(noKey(id), true) || true : await rsvp(id, r.dataset.switch);
+    const ok = await rsvp(id, r.dataset.switch, no);
     if (!active()) return;
     if (!ok) { b.disabled = false; toast(tr('firstday.answerFail'), 6000, 'shake'); return }
     mascot('nod'); toast(no ? tr('firstday.declined') : tr('firstday.accepted'));
@@ -817,9 +819,11 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
   });
 }
 
-/** Kom je? Ja: the scene RSVP as publiek (social.go), as on the event page. */
-async function rsvp(event: number, slug?: string): Promise<boolean> {
-  const r = await api('PUT', (slug ? `/api/b/${slug}` : '/api') + `/scene/events/${event}/rsvp`, { category: 'publiek' }, true);
+/** Kom je kijken? Ja: the scene RSVP as publiek (social.go), as on the event page; Nee: not coming,
+ *  which the server keeps so the question stays away on every device. */
+async function rsvp(event: number, slug?: string, no = false): Promise<boolean> {
+  const path = (slug ? `/api/b/${slug}` : '/api') + `/scene/events/${event}/rsvp`;
+  const r = no ? await api('DELETE', path, undefined, true) : await api('PUT', path, { category: 'publiek' }, true);
   return r.ok;
 }
 

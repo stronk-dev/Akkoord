@@ -161,7 +161,6 @@ export const maxZoom = (duration: number, minWindow = 4) => Math.max(64, duratio
 
 // ---------- levels ----------
 
-export const MIN_GAIN = -24, MAX_GAIN = 12;
 export const dbToGain = (db: number) => Math.pow(10, db / 20);
 
 /** The gain (dB) of the chapter playing at t (0 outside chapters). */

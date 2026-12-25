@@ -60,7 +60,7 @@ import { editLineup, lineupPlayers } from './lineupedit.ts';
 import { addDays, mondayOf, parseWeek, weekDays } from './weekpure.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; programme?: string; bill?: { id: number; role: string; with: string; state: string; other?: string }; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
+interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; programme?: string; bill?: { id: number; role: string; with: string; state: string; other?: string }; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; sub_names?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
 // No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
 interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
@@ -1105,7 +1105,9 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
     const brief = !!ev && personalBriefs(ev);
     const word = x.state === 'speelt' ? tr('firstday.plays') : x.state === 'over' ? tr('firstday.override', { name:person(x.original)?.name ?? tr('firstday.theBand') })
       : x.state === 'invaller' ? `${tr('agenda.substitute')} (${x.sub})` : x.state === 'misschien' ? tr('agenda.fxMaybe') : x.state === 'wacht' ? tr('firstday.waitingReply') : x.state === 'optioneel' ? tr('firstday.optional') : answer === 'niet' ? tr('agenda.fxNo') : tr('firstday.open').toLowerCase();
-    const name = x.state === 'invaller' ? tr('firstday.sub') : who ? esc(who.name) + (who.id === me() ? ` (${tr('firstday.youName')})` : '') : tr('firstday.open');
+    // A picked scene sub stands by name (A2 BC-19), and their brief opens with that name.
+    const subName = x.state === 'invaller' && x.subAt !== undefined ? ev?.sub_names?.[x.subAt] ?? '' : '';
+    const name = x.state === 'invaller' ? (subName ? esc(subName) : tr('firstday.sub')) : who ? esc(who.name) + (who.id === me() ? ` (${tr('firstday.youName')})` : '') : tr('firstday.open');
     return `<li class="plslot ${SLOT_CLASS[x.state]}" data-member="${member}" data-role="${esc(x.role)}" data-state="${x.state}">
       <span class="plsw">${who && x.state !== 'invaller' ? avatar(who, 26) : `<span class="plsnone" aria-hidden="true">${icon('people')}</span>`}<span class="plsn">${name}</span></span>
       <span class="plsr">${slots.map(s=>`${s.role ? roleIcon(s.role) : ''}${esc(slotLabel(s))}${s.state==='optioneel'?` (${tr('firstday.optional')})`:''}`).join(' · ')}</span>
@@ -1114,7 +1116,7 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
         ${gaps.filter(g=>takeable(g,c.slots)).map(g=>`<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(g.role)}">${icon('check')} ${gaps.length>1 ? esc(tr('firstday.cover', { role:g.role })) : tr('firstday.takeOver')}</button>`).join('')}
         ${gaps.length && ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-roles="${esc(JSON.stringify(gaps.map(g=>g.role)))}">${icon('users')} ${tr('firstday.find')}</button>` : ''}
         ${gaps.length && may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} ${tr('firstday.invite')}</button>` : ''}
-        ${brief ? briefButton(ev.id, who ? member : 0, x.role, who?.name ?? '', ev.kind) : ''}</span>` : ''}
+        ${brief ? briefButton(ev.id, who && !subName ? member : 0, x.role, subName || who?.name || '', ev.kind) : ''}</span>` : ''}
     </li>`;
   }).join('');
   // The replacement owns the part. Keep the absent player alongside it

@@ -505,8 +505,6 @@ export async function fillNeedsChips(root: HTMLElement) {
 }
 
 export interface NeedsTask { event: number; day: string; part: string; open: number }
-export const taskTitle = (t: NeedsTask) => 'Spullen regelen · ' + fmtDay(t.day);
-export const taskHint = (t: NeedsTask) => `${t.open} ${uiText('uiAgenda.nogTeRegelenVoorDe')}`;
 
 export function initNeeds() {
   const style = document.createElement('style'); style.textContent = styles; document.head.append(style);

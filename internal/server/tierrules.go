@@ -118,7 +118,7 @@ var tierRules = []tierRule{
 			"POST /api/threads/part",
 			"GET /api/crew/seats", "POST /api/crew/seats",
 			"POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
-			"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
+			"POST /api/requests/{id}", "DELETE /api/members/{id}", "PUT /api/members/{id}/tier",
 			"POST /api/approvals/{id}",
 			// Personal invites (DESIGN §6.1): who came in, and Toch weigeren within 24 hours.
 			"GET /api/personal-joins", "POST /api/personal-joins/{id}/refuse",

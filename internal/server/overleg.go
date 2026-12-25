@@ -28,7 +28,6 @@ func (s *server) overlegRoutes(mux *http.ServeMux) {
 	// Threads and comments are conversations and messages now (talk.go);
 	// the old paths stay as aliases.
 	mux.Handle("GET /api/threads", s.auth(s.listThreads))
-	mux.Handle("GET /api/threads/counts", s.auth(s.talkCounts))
 	mux.Handle("POST /api/threads/part", s.auth(s.proposePart))
 	mux.Handle("POST /api/threads/change", s.auth(s.proposeChange))
 	mux.Handle("POST /api/threads/{id}/decision", s.auth(s.decisionAction))

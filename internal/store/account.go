@@ -176,13 +176,3 @@ func newSession(ctx context.Context, tx *sql.Tx, acct, ws int64, fresh bool) (st
 	}
 	return tok, nil
 }
-
-// Merge proof is issued by the departing account and can only be used
-// by the selected surviving member, while the issuing session is active.
-func (s *Store) MergeProof(ctx context.Context, m Member, token string, into int64) (string, error) {
-	code, h := NewToken()
-	err := affected(s.DB.ExecContext(ctx, `UPDATE sessions SET merge_hash=?,merge_into=?,merge_until=unixepoch()+300
- WHERE token_hash=? AND account_id=? AND ?<>? AND EXISTS(
- SELECT 1 FROM members WHERE id=? AND workspace_id=? AND removed_at IS NULL)`, h, into, HashToken(token), m.Account, m.ID, into, into, m.Workspace.ID))
-	return code, err
-}

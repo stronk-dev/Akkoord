@@ -134,7 +134,7 @@ func TestPad(t *testing.T) {
 		t.Fatal("private jam line found by a bandmate")
 	}
 	var linked nightLocation
-	want(t, b.do("POST", "/api/sessions/link", map[string]any{"key": "n2026-12-16__0", "part": "avond", "kind": "repetitie"}, &linked), 201)
+	want(t, b.do("POST", "/api/nights/link", map[string]any{"key": "n2026-12-16__0", "part": "avond", "kind": "repetitie"}, &linked), 201)
 	if linked.Event == 0 {
 		t.Fatalf("link = %+v", linked)
 	}

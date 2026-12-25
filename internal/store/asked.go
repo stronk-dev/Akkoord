@@ -17,10 +17,14 @@ import (
 // A substitute found through Invaller zoeken counts with their instrument,
 // and so does someone outside the band who confirmed a personal brief.
 
-// eventAsks is, per event, the invallers asked and the instruments found.
+// eventAsks is, per event, the invallers asked and the instruments found,
+// with the name of who fills each one (subNames, the same order as subs):
+// the substitute picked through Invaller zoeken, or the outsider who
+// confirmed a personal brief. A name is "" when it is no longer known.
 type plannedAsks struct {
-	asked map[int64][]int64
-	subs  map[int64][]string
+	asked    map[int64][]int64
+	subs     map[int64][]string
+	subNames map[int64][]string
 }
 
 func inArgs(ws int64, ids []int64) (string, []any) {
@@ -33,44 +37,61 @@ func inArgs(ws int64, ids []int64) (string, []any) {
 
 // eventAsks loads the asks for events ids of band ws.
 func (s *Store) eventAsks(ctx context.Context, ws int64, ids []int64) (plannedAsks, error) {
-	out := plannedAsks{asked: map[int64][]int64{}, subs: map[int64][]string{}}
+	out := plannedAsks{asked: map[int64][]int64{}, subs: map[int64][]string{}, subNames: map[int64][]string{}}
 	if len(ids) == 0 {
 		return out, nil
 	}
 	in, args := inArgs(ws, ids)
-	rows, err := s.DB.QueryContext(ctx, `SELECT event_id, instrument FROM invaller_requests
-		WHERE workspace_id = ? AND kind = 'invaller' AND state = 'found' AND event_id IN (`+in+`) ORDER BY id`, args...)
+	rows, err := s.DB.QueryContext(ctx, `SELECT q.event_id, q.instrument, coalesce((SELECT k.account_id FROM invaller_asks k WHERE k.request_id = q.id AND k.picked = 1), 0)
+		FROM invaller_requests q WHERE q.workspace_id = ? AND q.kind = 'invaller' AND q.state = 'found' AND q.event_id IN (`+in+`) ORDER BY q.id`, args...)
 	if err != nil {
 		return out, err
 	}
+	type found struct {
+		ev, acct int64
+		inst     string
+	}
+	var picked []found
 	for rows.Next() {
-		var ev int64
-		var inst string
-		if err := rows.Scan(&ev, &inst); err != nil {
+		var f found
+		if err := rows.Scan(&f.ev, &f.inst, &f.acct); err != nil {
 			rows.Close()
 			return out, err
 		}
-		out.subs[ev] = append(out.subs[ev], strings.ToLower(strings.TrimSpace(inst)))
+		picked = append(picked, f)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
+	// A picked scene sub stands on the date by name (A2 BC-19), as the
+	// band saw them when picking: their invaller hat.
+	for _, f := range picked {
+		name := ""
+		if f.acct != 0 {
+			if hat, ok := s.invalHat(ctx, f.acct, s.optinMember(ctx, f.acct)); ok {
+				name = hat.DisplayName
+			}
+		}
+		out.subs[f.ev] = append(out.subs[f.ev], strings.ToLower(strings.TrimSpace(f.inst)))
+		out.subNames[f.ev] = append(out.subNames[f.ev], name)
+	}
 	// Someone outside the band who confirmed on their personal brief
 	// ("Ik speel mee") fills the open part the link was made for.
-	rows, err = s.DB.QueryContext(ctx, `SELECT event_id, role FROM event_brief_links
+	rows, err = s.DB.QueryContext(ctx, `SELECT event_id, role, person FROM event_brief_links
 		WHERE workspace_id = ? AND member_id IS NULL AND answer = 'ja' AND role != '' AND event_id IN (`+in+`) ORDER BY created_at, ref`, args...)
 	if err != nil {
 		return out, err
 	}
 	for rows.Next() {
 		var ev int64
-		var role string
-		if err := rows.Scan(&ev, &role); err != nil {
+		var role, person string
+		if err := rows.Scan(&ev, &role, &person); err != nil {
 			rows.Close()
 			return out, err
 		}
 		out.subs[ev] = append(out.subs[ev], strings.ToLower(strings.TrimSpace(role)))
+		out.subNames[ev] = append(out.subNames[ev], person)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

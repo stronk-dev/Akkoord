@@ -1629,16 +1629,19 @@ func (s *server) startFan(r *http.Request, b store.MyBand, out *startOut, now ti
 				out.Gigs = append(out.Gigs, startGig{b.Slug, b.Name, e.ID, e.Day, e.Start, e.Place, len(e.Titles)})
 			}
 			n++
-			// Kom je? Only for a gig the band shared with aanhang (a scene event), and only once.
+			// Kom je kijken? Only for a gig the band shared with aanhang (a scene
+			// event), and only until they answered: Ja (an RSVP) or Nee (a decline,
+			// kept on the server: A2 BC-27). Worded as a question to the audience,
+			// not the members' availability question.
 			var vis string
 			s.st.DB.QueryRowContext(r.Context(), `SELECT visibility FROM social_events WHERE event_id = ?`, e.ID).Scan(&vis)
 			if vis == "aanhang" || vis == "hub" {
-				if _, ok := s.st.MyRSVP(r.Context(), e.ID, member(r).Account); !ok {
+				if _, ok := s.st.MyRSVP(r.Context(), e.ID, member(r).Account); !ok && !s.st.DeclinedRSVP(r.Context(), e.ID, member(r).Account) {
 					place := e.Place
 					if place == "" {
 						place = b.Name
 					}
-					out.Todo = append(out.Todo, startTodo{Kind: "rsvp", Details: &startDetails{Day: e.Day}, Group: b.Slug, Band: b.Name, Icon: "calendar", Title: "Kom je " + dayNL(e.Day, now) + "?", Hint: place,
+					out.Todo = append(out.Todo, startTodo{Kind: "rsvp", Details: &startDetails{Day: e.Day}, Group: b.Slug, Band: b.Name, Icon: "calendar", Title: "Kom je kijken " + dayNL(e.Day, now) + "?", Hint: place,
 						Href: fmt.Sprintf("/scene/%d", e.ID), RSVP: &startRSVP{e.ID}})
 				}
 			}

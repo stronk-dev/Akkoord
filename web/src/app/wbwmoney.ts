@@ -44,8 +44,3 @@ export function exactLeft(total: number, amounts: number[]): number {
   return total - amounts.reduce((a, b) => a + b, 0);
 }
 
-/** A balance with one person, from the viewer's side. */
-export function owesText(cents: number): string {
-  if (cents === 0) return 'quitte';
-  return cents > 0 ? 'is jou schuldig' : uiText('uiBand.jijBentSchuldig');
-}

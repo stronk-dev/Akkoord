@@ -89,6 +89,7 @@ export const personalBriefs = (e: Gig) => may('beheer') && (e.kind === 'optreden
 export const briefButton = (event: number, member: number, role: string, name: string, kind = 'optreden') =>
   `<button class="sm" data-a="brief" data-id="${event}" data-member="${member || 0}" data-role="${esc(role)}" data-name="${esc(name)}" data-tip="${esc(uiText(kind === 'repetitie' ? 'pbrief.tipReh' : 'pbrief.tip'))}">${icon('link')} <span>${uiText('pbrief.button')}</span></button>`;
 
+const feeText = (cents: number) => cents ? (cents / 100).toFixed(2).replace('.', ',') : '';
 const mine = (l: Partial<Person>, member: number, role: string) => !!l.person && (member ? l.member === member : !l.member && (l.role ?? '') === role);
 
 /** An outsider's link on their row: who, and whether they confirmed on the page
@@ -112,7 +113,9 @@ export async function markBriefs(host: HTMLElement, event: number) {
   }
 }
 
-/** The personal brief sheet for one line-up row. */
+/** The personal brief sheet for one line-up row. An open part's row may carry
+ *  who fills it (data-name: a picked scene sub, A2 BC-19) and the fee the
+ *  request offered (data-fee, cents): both are filled in, still editable. */
 export async function openPersonBrief(b: HTMLElement, ev: Gig) {
   if (!personalBriefs(ev) || document.getElementById('pbDlg')) return;
   const member = +(b.dataset.member ?? 0), role = b.dataset.role ?? '', known = b.dataset.name ?? '';
@@ -128,12 +131,12 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
   const parts = [uiText('pbrief.has1'), uiText('pbrief.has2'), uiText(old?.lyrics ? 'pbrief.has3Lyrics' : 'pbrief.has3')];
   if (info.refs) parts.push(uiText('pbrief.hasRefs', { n: info.refs, total: info.songs }));
   d.innerHTML = `<form method="dialog">
-    <h2 id="pbT">${icon('link')} ${member ? esc(uiText('pbrief.title', { name: known })) : esc(uiText('pbrief.titleOpen', { role }))}</h2>
+    <h2 id="pbT">${icon('link')} ${member || known ? esc(uiText('pbrief.title', { name: known })) : esc(uiText('pbrief.titleOpen', { role }))}</h2>
     <p class="small">${esc(uiText('pbrief.lead', { until: until(info.until) }))}</p>
     <ul class="small pbhas">${parts.map(p => `<li>${icon('check')} ${esc(p)}</li>`).join('')}</ul>
-    ${member ? '' : `<label class="field"><span>${uiText('pbrief.name')}</span><input id="pbName" maxlength="60" autocomplete="off" required placeholder="${esc(uiText('pbrief.namePh'))}" value="${esc(old?.person ?? '')}"></label>`}
+    ${member ? '' : `<label class="field"><span>${uiText('pbrief.name')}</span><input id="pbName" maxlength="60" autocomplete="off" required placeholder="${esc(uiText('pbrief.namePh'))}" value="${esc(old?.person ?? known)}"></label>`}
     ${reh ? '' : memberFee ? `<p class="small" id="pbFeeFixed">${icon('euro')} ${esc(uiText('pbrief.feeFixed', { fee: euro(memberFee) }))}</p>`
-      : `<label class="field"><span>${uiText('pbrief.fee')}</span><input id="pbFee" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${old?.fee ? (old.fee / 100).toFixed(2).replace('.', ',') : ''}"></label>`}
+      : `<label class="field"><span>${uiText('pbrief.fee')}</span><input id="pbFee" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${feeText(old?.fee || +(b.dataset.fee ?? 0))}"></label>`}
     ${info.songs ? `<label class="check" id="pbLyr"><input type="checkbox" id="pbLyrics"${old?.lyrics ? ' checked' : ''}><span>${uiText('pbrief.lyrics')}<span class="small">${esc(uiText('pbrief.lyricsLine'))}</span></span></label>` : ''}
     <p class="small" id="pbOld"${old ? '' : ' hidden'}>${old ? esc(uiText('pbrief.old', { name: old.person ?? '', day: new Date(old.created_at * 1000).toLocaleDateString(locale()) }) + (old.lyrics ? ` (${uiText('pbrief.withLyrics')})` : '')) : ''}
       ${old && !member ? `<b class="pbans">${esc(outsider(old))}</b>` : ''}

@@ -288,10 +288,6 @@ export async function ownList(c: OwnCtx): Promise<Placed[]> {
 }
 export const ownCount = (song: number) => notes.get(song)?.list.length ?? 0;
 export const ownNote = (song: number, id: number) => notes.get(song)?.list.find(n => n.id === id);
-/** Where a note is now on the surface (its rows on the text shown), if placed. */
-export function ownPlacedAt(c: OwnCtx, id: number): OwnAnchor | null {
-  return placed.get(ctxKey(c))?.find(p => p.note.id === id)?.at ?? null;
-}
 function settle(song: number, n?: OwnNote, gone?: number) {
   const s = notes.get(song) ?? { list: [] };
   notes.set(song, s);

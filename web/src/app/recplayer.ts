@@ -251,7 +251,6 @@ export const playAll = () => all;
 export const recordingSpeed = () => speed;
 export const playSpeed = () => follow ? follow.speed() : recordingSpeed();
 export const currentLoop = () => follow ? follow.loop() : loop;
-export const usesShort = () => shortOn;
 /** What the element plays: the condensed version, the server's proxy or the original. */
 export const source = () => src;
 export const auditioning = () => !!plan;
@@ -478,7 +477,6 @@ export function shuttleTo(rate: number | null) {
   mixing?.source.setRate!(au.playbackRate);
   emit('state');
 }
-export const shuttling = () => shuttleRate;
 /** Audition: play each span in turn (a few seconds before a cut, then after it), then stop. */
 export function playPlan(spans: Span[]) {
   if (!rec || !spans.length) return;
@@ -603,7 +601,6 @@ export function line(): Line {
   if (!rec) return makeLine({ duration: 0, chapters: [], skips: [], skipping: false });
   return makeLine({ duration: dur(), chapters: rec.chapters, skips: rec.skips, cuts: shortOn ? rec.short!.cuts : [], skipping: skipping(), bound });
 }
-export const currentBound = () => bound;
 /** The chapter the context is bound to, -1 for none. */
 export function boundChapter(): number {
   if (!rec || !bound) return -1;

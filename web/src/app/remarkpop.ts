@@ -501,5 +501,4 @@ export function bindRemarks(h: RemarkHost) {
     place();
   });
 }
-export const remarkOpen = () => !!shown;
 export const closeRemark = close;

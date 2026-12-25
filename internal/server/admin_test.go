@@ -580,6 +580,17 @@ func TestAdminClaim(t *testing.T) {
 	}
 }
 
+// mergeSeats makes two seats of one band one, the way that remains after
+// member merge went (25 Dec 2026): from's account folds into into's
+// (store.ReturnTo, as Ik had al een account does), and mergeMemberTx joins
+// the seats.
+func mergeSeats(t *testing.T, st *store.Store, from, into *client) {
+	t.Helper()
+	if _, err := st.ReturnTo(context.Background(), accountOf(t, from), accountOf(t, into), store.ViaPasskey, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func accountOf(t *testing.T, c *client) int64 {
 	t.Helper()
 	var me struct{ Account int64 }

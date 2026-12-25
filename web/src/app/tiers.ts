@@ -38,7 +38,7 @@ import { t as uiText } from './i18n.ts';
 //   - a badge counts only what needs you (open answers in the planner),
 //     never changes since your last visit;
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, bp, esc, here, may, on, store, tier, toast, bar3, settings, type Me, type Tier } from './core.ts';
+import { $, api, app, bp, esc, here, may, on, tier, toast, bar3, settings, type Me, type Tier } from './core.ts';
 import { PHONE } from './widths.ts';
 import { serverProblem } from './serverproblem.ts';
 import { showGeweest } from './sessies.ts';
@@ -380,18 +380,14 @@ export async function showAgenda() {
   box.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-gig-come],[data-gig-uncome]'); if (b) void answerGig(box, b) };
 }
 
-/** Vandaag's "Nee" to a Kom je? on this device (today.ts noKey: the same key). */
-const noKey = (id: number) => 'akkoord.rsvp.nee.' + id;
-
 /** Ik kom / Toch niet on aanhang's Agenda (W32): the scene RSVP (social.go),
- *  then the row again with focus on its new button. Toch niet also keeps
- *  Vandaag's Kom je? quiet on this device, as its Nee does. */
+ *  then the row again with focus on its new button. Toch niet is a Nee the
+ *  server keeps, so Vandaag's Kom je kijken? stays quiet too (A2 BC-27). */
 async function answerGig(box: HTMLElement, b: HTMLButtonElement) {
   const come = b.dataset.gigCome !== undefined, id = Number(b.dataset.gigCome ?? b.dataset.gigUncome);
   b.disabled = true;
   const r = await api<{ status?: string }>(come ? 'PUT' : 'DELETE', `/api/scene/events/${id}/rsvp`, come ? { category: 'publiek', show_name: false } : undefined, true);
   if (!r.ok) { b.disabled = false; toast(serverProblem(r.j) ?? t('firstday.answerFail'), 5000, 'shake'); return }
-  if (come) localStorage.removeItem(noKey(id)); else store(noKey(id), true);
   toast(!come ? t('firstday.declined') : r.j?.status === 'waitlist' ? t('uiScene.volJeStaatOpDe') : r.j?.status === 'going' ? t('firstday.accepted') : t('uiScene.gevraagdDeHostLaatHet'), 4500, 'nod');
   await showAgenda();
   box.querySelector<HTMLElement>(`[data-gig="${id}"] :is([data-gig-come],[data-gig-uncome])`)?.focus();

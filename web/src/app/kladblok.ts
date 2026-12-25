@@ -591,8 +591,6 @@ export async function padBeforeSignOut(): Promise<boolean> {
   return ok === true;
 }
 
-/** The evening's path, for a link from elsewhere (Afronden). */
-export const padHref = (key: string) => { const n = parseNight(key); return n?.event ? afspraakPath(n.event, 'erna') + '#kladblok' : '/opnames/sessie/' + key + '#kladblok' };
 
 const CSS = `
 #padBtn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 12px;border-radius:999px;border:1.5px solid currentColor;background:none;color:inherit;font-weight:600;flex:none;margin-right:6px}

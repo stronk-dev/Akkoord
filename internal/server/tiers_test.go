@@ -676,11 +676,6 @@ func TestTierConfirmedGigsOnly(t *testing.T) {
 			t.Fatalf("aanhang sees a change of an optie or voorstel: %+v", p.Changes)
 		}
 	}
-	var un struct{ Count int }
-	want(t, g.do("GET", "/api/planner/unseen", nil, &un), 200)
-	if un.Count != 1 {
-		t.Fatalf("aanhang unseen = %d, want 1 (the confirmed gig)", un.Count)
-	}
 	var ag []store.MyEvent
 	want(t, g.do("GET", "/api/me/agenda?from=2026-06-01&to=2026-06-30", nil, &ag), 200)
 	if len(ag) != 1 || ag[0].Place != "Paradiso Zaal" {
