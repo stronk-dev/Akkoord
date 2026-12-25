@@ -17828,5 +17828,6 @@
   "seal.savedOn": "Verschlüsselung ist für neue Dateien an.",
   "seal.savedOff": "Verschlüsselung ist für neue Dateien aus.",
   "seal.stale": "Der Speicher hat sich inzwischen geändert. Neu laden und noch einmal versuchen.",
-  "seal.failedSave": "Das hat nicht geklappt. Noch einmal versuchen."
+  "seal.failedSave": "Das hat nicht geklappt. Noch einmal versuchen.",
+  "seal.count": "Dateien zählen"
 }

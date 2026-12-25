@@ -17828,5 +17828,6 @@
   "seal.savedOn": "Versleuteling staat aan voor nieuwe bestanden.",
   "seal.savedOff": "Versleuteling staat uit voor nieuwe bestanden.",
   "seal.stale": "De opslag is intussen veranderd. Vernieuw en probeer het opnieuw.",
-  "seal.failedSave": "Dat lukte niet. Probeer het opnieuw."
+  "seal.failedSave": "Dat lukte niet. Probeer het opnieuw.",
+  "seal.count": "Bestanden tellen"
 }

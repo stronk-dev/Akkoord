@@ -116,14 +116,14 @@ func (s *server) sealReport(inUse bool) *sealReport {
 	c := &s.sealCount
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	r := &sealReport{Store: t.kind, On: on, Running: c.running, Counted: !c.at.IsZero(), Sealed: c.sealed, Plain: c.plain, Failed: c.failed, Unavailable: c.unavailable}
-	if !c.at.IsZero() {
-		r.At = c.at.Unix()
-	}
 	// The first look at a store in use counts by itself; after a failed
 	// count, a minute later.
 	if inUse && !c.running && c.at.IsZero() && time.Since(c.tried) > time.Minute {
 		s.startSealCount(t)
+	}
+	r := &sealReport{Store: t.kind, On: on, Running: c.running, Counted: !c.at.IsZero(), Sealed: c.sealed, Plain: c.plain, Failed: c.failed, Unavailable: c.unavailable}
+	if !c.at.IsZero() {
+		r.At = c.at.Unix()
 	}
 	return r
 }

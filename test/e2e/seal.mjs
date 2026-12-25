@@ -81,6 +81,8 @@ try {
 
   await p.go('/beheer?tab=machines');
   await p.until(`return !!document.querySelector('${box} [data-seal-switch]')`, 15000);
+  check(await p.until(`return document.querySelector('${box} [data-seal-count]')?.textContent.includes('1 versleuteld · 0 niet versleuteld')`, 20000),
+    'the first look at a store in use counts by itself', await p.ev(`return document.querySelector('${box}')?.textContent`));
   await shots(p, 'on');
   await p.click(`${box} [data-seal-switch]`);
   check(await p.ev(`return document.querySelector('${box} [data-seal-switch]').textContent==='Echt uitzetten?'`), 'off asks for a second tap');

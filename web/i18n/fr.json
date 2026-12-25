@@ -18057,5 +18057,6 @@
   "seal.plainStay_many": "{n} fichiers antérieurs sont stockés non chiffrés et le restent.",
   "seal.sealed_many": "{n} chiffrés",
   "seal.plain_many": "{n} non chiffrés",
-  "seal.failed_many": "{n} illisibles pour l’instant"
+  "seal.failed_many": "{n} illisibles pour l’instant",
+  "seal.count": "Compter les fichiers"
 }

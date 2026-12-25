@@ -17828,5 +17828,6 @@
   "seal.savedOn": "Encryption is on for new files.",
   "seal.savedOff": "Encryption is off for new files.",
   "seal.stale": "The storage changed meanwhile. Refresh and try again.",
-  "seal.failedSave": "That did not work. Try again."
+  "seal.failedSave": "That did not work. Try again.",
+  "seal.count": "Count files"
 }

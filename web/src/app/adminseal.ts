@@ -42,7 +42,7 @@ export function sealBlock(e:SealReport|undefined, where:string) {
       <button type="button" class="sm" data-seal-switch>${e.on?uiText('seal.switchOff'):uiText('seal.switchOn')}</button></div>
     <p class="small" data-seal-line>${esc(state)}</p>
     <p class="small">${uiText('seal.onlyNew')}${esc(left)}</p>
-    <p class="small" data-seal-count aria-live="polite">${esc(countLine(e))} <button type="button" class="sm" data-seal-recount${e.running?' hidden':''}>${uiText('seal.recount')}</button></p>
+    <div class="small admsealcount"><span data-seal-count aria-live="polite">${esc(countLine(e))}</span><button type="button" class="sm" data-seal-recount${e.running?' hidden':''}>${e.counted?uiText('seal.recount'):uiText('seal.count')}</button></div>
   </div>`;
 }
 
@@ -66,7 +66,7 @@ export function bindSeal(box:HTMLElement, e:SealReport|undefined, session:string
     again.hidden=true;
     await adm('POST','/api/admin/storage/encryption/count');
     if(!root.isConnected)return;
-    root.querySelector('[data-seal-count]')!.firstChild!.textContent=uiText('seal.counting')+' ';
+    root.querySelector('[data-seal-count]')!.textContent=uiText('seal.counting');
     poll(root,redraw);
   };
   if(e.running)poll(root,redraw);
@@ -85,4 +85,4 @@ function poll(root:HTMLElement, redraw:()=>void) {
 }
 
 export const sealCSS=`.admseal{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;display:grid;gap:4px}
-.admseal p{margin:0}.admseal .admrow{gap:8px;align-items:center;flex-wrap:wrap}`;
+.admseal p{margin:0}.admsealcount{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.admseal .admrow{gap:8px;align-items:center;flex-wrap:wrap}`;
