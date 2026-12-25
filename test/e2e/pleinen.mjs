@@ -349,6 +349,7 @@ try {
   // M67: the summary names the topics that moved in Gear this week, who wrote last and one line, newest first; no numbers.
   await S.go('/scene/pleinen');
   await S.until(`return !!document.querySelector('#plWeek[data-state=news]')`);
+  if (SHOTS) { await S.size(390, 844); await sleep(300); await S.shot(`${SHOTS}/m67-plweek-folded-390.png`); await S.size(1280, 900) }
   await S.ev(`document.getElementById('plWeek').open=true`);
   const wk = await S.ev(`const d=document.getElementById('plWeek'),g=[...d.querySelectorAll('h4')].find(h=>h.textContent==='${gear.title}');
     const lines=g?[...g.nextElementSibling.querySelectorAll('li')].map(li=>({href:li.querySelector('a').getAttribute('href'),title:li.querySelector('a').textContent,line:li.querySelector('.small').textContent})):[];
