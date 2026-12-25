@@ -112,6 +112,9 @@ try {
   check(!!keyId(await onS3(third.id)), 'the next original is sealed again');
   const bodies = await p.ev(`return (await Promise.all(['/api/admin/storage','/api/admin/machines/overview','/api/admin/log'].map(async u=>await (await fetch(u)).text()))).join('\\n')`);
   check(noKeys(bodies), 'no admin response carries a key or key id');
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`return document.querySelector('${box} [data-seal-count]')?.textContent.includes('2 versleuteld · 1 niet versleuteld')`, 20000),
+    'a new copy on the store makes the next look count again: 2 versleuteld · 1 niet versleuteld', await p.ev(`return document.querySelector('${box} [data-seal-count]')?.textContent`));
   await shots(p, 'again');
 } catch (e) {
   check(false, 'seal journey', e?.stack || String(e));

@@ -120,18 +120,17 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		Space  recordingSpace `json:"space"`
 		Worker *vaultReport   `json:"worker,omitempty"`
 		Seal   *sealReport    `json:"encryption,omitempty"`
-	}{report, space, s.vaultReport(), s.sealReport(storeInUse(report))})
+	}{report, space, s.vaultReport(), s.sealReport(storeCopies(report))})
 }
 
-// storeInUse: the store away from this server holds at least one copy, so
-// a first look at Beheer may count its objects.
-func storeInUse(r store.PlacementReport) bool {
+// storeCopies: how many verified copies the database knows on the store
+// away from this server (originals, Partijen sets, media).
+func storeCopies(r store.PlacementReport) int64 {
+	var n int64
 	for _, b := range r.Bands {
-		if b.Remote+b.RemoteSets+b.RemoteMedia > 0 {
-			return true
-		}
+		n += b.Remote + b.RemoteSets + b.RemoteMedia
 	}
-	return false
+	return n
 }
 
 func (j *jobRunner) place(id int64) {

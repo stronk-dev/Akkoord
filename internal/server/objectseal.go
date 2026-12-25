@@ -99,13 +99,19 @@ type sealCounter struct {
 	mu                    sync.Mutex
 	running, again        bool
 	at, tried             time.Time
+	// copies: the database's count of copies on the store when the last
+	// count started; a different number makes the next look count again.
+	copies, wantCopies int64
 	sealed, plain, failed int
 	unavailable           bool
 }
 
-// sealReport is the store's state for Beheer; inUse lets a first look
-// count the objects by itself (an unused store gets no requests).
-func (s *server) sealReport(inUse bool) *sealReport {
+// sealReport is the store's state for Beheer. copies is the database's
+// count of copies on the store: a store in use counts itself on the first
+// look and again when that number changed since, so the count shown is
+// never older than the copies Beheer reports; an unused store gets no
+// requests.
+func (s *server) sealReport(copies int64) *sealReport {
 	t := s.sealTarget()
 	if t == nil {
 		return nil
@@ -116,9 +122,9 @@ func (s *server) sealReport(inUse bool) *sealReport {
 	c := &s.sealCount
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	// The first look at a store in use counts by itself; after a failed
-	// count, a minute later.
-	if inUse && !c.running && c.at.IsZero() && time.Since(c.tried) > time.Minute {
+	// After a failed count, a minute later.
+	c.wantCopies = copies
+	if copies > 0 && !c.running && (c.at.IsZero() && time.Since(c.tried) > time.Minute || !c.at.IsZero() && copies != c.copies) {
 		s.startSealCount(t)
 	}
 	r := &sealReport{Store: t.kind, On: on, Running: c.running, Counted: !c.at.IsZero(), Sealed: c.sealed, Plain: c.plain, Failed: c.failed, Unavailable: c.unavailable}
@@ -138,7 +144,7 @@ func (s *server) startSealCount(t *sealTarget) {
 	if s.jobs == nil {
 		return
 	}
-	c.running, c.tried = true, time.Now()
+	c.running, c.tried, c.copies = true, time.Now(), c.wantCopies
 	ctx := s.jobs.ctx
 	s.jobs.wg.Add(1)
 	go func() {
@@ -156,7 +162,7 @@ func (s *server) startSealCount(t *sealTarget) {
 				c.mu.Unlock()
 				return
 			}
-			c.again = false
+			c.again, c.copies = false, c.wantCopies
 			c.mu.Unlock()
 		}
 	}()
