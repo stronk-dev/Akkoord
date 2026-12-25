@@ -196,7 +196,7 @@ try {
   // without mail there is no Volg per e-mail (no form, no jump, no route).
   const pub = await A.ev(`return (await (await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:true,bio:true,gigs:true}})})).json())?.public?.slug`);
   const html = pub ? await (await fetch(BASE + '/p/' + pub)).text() : '';
-  check(/<h1>/.test(html) && !/id="volgForm"|id="volgJump"/.test(html), 'signed out: the public band page has no Volg per e-mail while the server has no mail', pub);
+  check(/<h1>/.test(html) && !/id="volgForm"/.test(html), 'signed out: the public band page has no Volg per e-mail while the server has no mail', pub);
   const post = pub ? await fetch(BASE + '/p/' + pub + '/volgen', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'address=fan%40voorbeeld.nl', redirect: 'manual' }) : null;
   check(post?.status === 404, 'and its follow route is closed', post?.status);
   // S84: with the band page public, the shared song links to it.

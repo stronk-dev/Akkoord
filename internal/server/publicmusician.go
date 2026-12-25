@@ -28,7 +28,7 @@ func (s *server) publicCardRoutes(mux *http.ServeMux, lim *rateLimit) {
 	for _, suffix := range []string{"", "/feed.rss", "/bericht/{pid}", "/r/{rid}", "/r/{rid}/og.jpg", "/r/{rid}/embed"} {
 		mux.HandleFunc("GET /muzikant/{slug}"+suffix, lim.wrap(s.pubMusician))
 	}
-	for _, suffix := range []string{"/photo", "/r/{rid}/cover"} { // images a page embeds (W89)
+	for _, suffix := range []string{"/photo", "/r/{rid}/cover", "/og.jpg"} { // images a page embeds (W89); the link preview card (M49)
 		mux.HandleFunc("GET /muzikant/{slug}"+suffix, lim.image(s.pubMusician))
 	}
 	for _, suffix := range []string{"/r/{rid}/audio", "/r/{rid}/download"} { // audio and its ranges (W92)
@@ -47,6 +47,10 @@ type musicianPageView struct {
 	Bands                                   []musicianLink
 	Streams, Replays                        []publicLiveRow // Nu live and Komend; Eerder live
 	Door                                    publicDoor      // the place's name and the public overviews (publichouse.go)
+	Gigs                                    []musicianGig   // Waar speelt {naam} (M49)
+	Follow                                  *followBlock    // Volgen per e-mail (M64, cardfollow.go)
+	Desc, URL, Image                        string          // the link preview (OpenGraph, M49)
+	Indexable                               bool
 }
 type musicianPost struct{ Path, Body, Day, Release, Title string }
 type musicianLink struct{ Path, Name string }
@@ -91,6 +95,19 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 	suffix := strings.TrimPrefix(r.URL.Path, "/muzikant/"+slug)
 	if suffix == "/vraag" {
 		suffix = ""
+	}
+	if suffix == "/og.jpg" { // the link preview card: the photo the musician shows, else the drawn sleeve
+		var data []byte
+		if p.Photo && card.Photo {
+			if acct, _, b, _, err := s.st.CardPhoto(ctx, card.ID); err == nil && acct == owner {
+				data = photoCardJPEG(b)
+			}
+		}
+		if data == nil {
+			data = releaseCardJPEG(nil)
+		}
+		serveCard(w, data)
+		return
 	}
 	if suffix == "/photo" {
 		if !p.Photo || !card.Photo {
@@ -179,13 +196,8 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 	if p.Photo && card.Photo && s.st.CardPhotoVersion(ctx, owner) != 0 {
 		page.Photo = path + "/photo"
 	}
-	if c, err := s.st.CardOf(ctx, 0, card.ID); err == nil {
-		for _, b := range c.Bands {
-			if slug := s.publicSlug(ctx, b.ID); slug != "" {
-				page.Bands = append(page.Bands, musicianLink{"/p/" + slug, b.Name})
-			}
-		}
-	}
+	bandIDs, links := s.publicCardBands(ctx, card.ID)
+	page.Bands = links
 	feed := suffix == "/feed.rss"
 	pid := r.PathValue("pid")
 	if !feed && pid == "" {
@@ -281,6 +293,22 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 		page.Ask = ask
 		// The question form posts to this page's own /vraag.
 		h.Set("Content-Security-Policy", strings.Replace(publicCSP("'none'"), "form-action 'none'", "form-action 'self'", 1))
+	}
+	page.Gigs = s.musicianGigs(ctx, owner, bandIDs, lt, 8)
+	if pid == "" {
+		if page.Follow = s.cardFollowBlock(r, owner, lt.Lang); page.Follow != nil {
+			h.Set("Content-Security-Policy", strings.Replace(publicCSP("'none'"), "form-action 'none'", "form-action 'self'", 1))
+		}
+	}
+	// The link preview (M49): every other public page has one.
+	page.URL, page.Indexable = base+path, p.Indexable
+	page.Image = base + path + "/og.jpg?v=" + strconv.FormatInt(s.st.CardPhotoVersion(ctx, owner), 10)
+	page.Desc = strings.Join(strings.Fields(strings.Join(nonEmpty(page.Music, page.Region, page.About), " · ")), " ")
+	if rs := []rune(page.Desc); len(rs) > 200 {
+		page.Desc = string(rs[:199]) + "…"
+	}
+	if page.Desc == "" {
+		page.Desc = lt.T("pub.m.feedDesc", "name", card.Name)
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	page.Door = s.publicDoor(r, "", lt)
@@ -382,6 +410,12 @@ func (s *server) cardNoticeTarget(ctx context.Context, parts []string) (noticeTa
 var publicMusicianTmpl = newPubTemplate("musician", `<!doctype html>
 <html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Name}} · Akkoord</title><meta name="referrer" content="no-referrer">
+{{if not .Indexable}}<meta name="robots" content="noindex, nofollow">{{end}}
+<meta name="description" content="{{.Desc}}">
+<meta property="og:type" content="profile"><meta property="og:site_name" content="Akkoord"><meta property="og:locale" content="{{locale}}">
+<meta property="og:title" content="{{.Name}}"><meta property="og:description" content="{{.Desc}}"><meta property="og:url" content="{{.URL}}">
+<meta property="og:image" content="{{.Image}}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{.Name}}"><meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" type="application/rss+xml" href="{{.Path}}/feed.rss"><link rel="icon" href="/brand/favicon.svg">
 <style>`+pubReleaseStyle+`
 main{margin:auto;max-width:1120px;padding:clamp(20px,5vw,56px);display:grid;grid-template-columns:1fr 2fr;gap:clamp(24px,4vw,48px)}
@@ -398,6 +432,9 @@ footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);pad
 .askf input,.askf textarea{font:inherit;font-weight:400;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fffdf6;color:var(--ink);width:100%}
 .askf textarea{min-height:112px;resize:vertical}.askf button{justify-self:start;cursor:pointer;font:inherit}
 .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.gigs{list-style:none;padding:0;margin:0;display:grid;gap:2px}.gigs li{display:grid;grid-template-columns:minmax(0,1fr);gap:0;border-top:1px solid var(--line);padding:10px 0}
+.gigs b{font-size:17px}.gigs span{color:#4d5e59;font-size:15px}.gigs a{display:inline-flex;align-items:center;min-height:44px}
+.volg{margin-block:16px 0}
 .askmsg{padding:12px 16px;border-radius:12px;font-weight:650}.askmsg.err{background:#fde2d8}.askmsg.ok{background:#d9ebd9}
 @media(max-width:680px){main{grid-template-columns:1fr}.live .ds{display:inline}.live .dl{display:none}}
 @media(max-width:700px){footer{row-gap:4px}footer a{display:inline-flex;align-items:center;min-height:44px}}
@@ -406,8 +443,11 @@ footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);pad
 {{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .Region}}<p>{{.Region}}</p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}
 {{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}
 {{if .Streams}}<nav class="live" aria-label="Live">{{range .Streams}}<a class="btn pri" href="{{.Href}}">{{if .Upcoming}}<span>{{t "pub.m.streamUpcoming"}}{{if .Date}}<span class="ds"> · {{.Short}}{{if .Start}} · {{.Start}}{{end}}</span><span class="dl">{{.Date}}{{if .Start}} · {{.Start}}{{end}}</span>{{end}}</span>{{else}}{{t "pub.m.watchLive"}}{{end}}</a>{{end}}</nav>{{end}}
-{{if .Ask}}<p><a class="btn pri" id="askJump" href="#vraag">{{t "pub.m.ask"}}</a></p>{{end}}</header>
-<div>{{if .Replays}}<section id="eerderlive"><h2>{{t "pub.m.earlierLive"}}</h2><p class="live">{{range .Replays}}<a class="btn" href="{{.Href}}">{{t "pub.m.replay"}}{{if .Date}} · {{.Date}}{{end}}</a>{{end}}</p></section>{{end}}{{if .Releases}}<section><h2>{{t "pub.m.releases"}}</h2>{{range .Releases}}<article class="track">
+{{if or .Ask .Follow}}<p class="live">{{if .Ask}}<a class="btn pri" id="askJump" href="#vraag">{{t "pub.m.ask"}}</a>{{end}}{{with .Follow}}<a class="btn" id="volgJump" href="#volgen">{{.L.jump}}</a>{{end}}</p>{{end}}</header>
+<div>{{if .Gigs}}<section id="waarspeelt" aria-labelledby="waarH"><h2 id="waarH">{{t "pub.m.where" "name" .Name}}</h2><ul class="gigs">{{range .Gigs}}<li>
+<b>{{if .Href}}<a href="{{.Href}}">{{.When}}{{if .Time}} · {{.Time}}{{end}}</a>{{else}}{{.When}}{{if .Time}} · {{.Time}}{{end}}{{end}}</b>
+<span>{{.Kind}}{{if not .Own}} · {{.Name}}{{end}}{{if .Region}} · {{.Region}}{{end}}</span></li>{{end}}</ul></section>{{end}}
+{{if .Replays}}<section id="eerderlive"><h2>{{t "pub.m.earlierLive"}}</h2><p class="live">{{range .Replays}}<a class="btn" href="{{.Href}}">{{t "pub.m.replay"}}{{if .Date}} · {{.Date}}{{end}}</a>{{end}}</p></section>{{end}}{{if .Releases}}<section><h2>{{t "pub.m.releases"}}</h2>{{range .Releases}}<article class="track">
 {{if .Cover}}<img class="cov" alt="" src="{{.Cover}}">{{else}}<div class="cov"><span>{{.Initials}}</span></div>{{end}}
 <div><small>{{.Date}}</small><h3><a href="{{.URL}}">{{.Title}}</a></h3></div>{{if .Audio}}<audio controls preload="none" src="{{.Audio}}"></audio>{{end}}</article>{{end}}</section>{{end}}
 {{if .Posts}}<section><h2>{{t "pub.p.posts"}}</h2>{{range .Posts}}<article><p>{{.Body}}</p>{{if .Release}}<p><a class="btn pri" href="{{.Release}}">{{t "pub.listenTo" "name" .Title}}</a></p>{{end}}
@@ -424,6 +464,7 @@ footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);pad
 <label>{{t "pub.m.askBody"}}<textarea name="body" required maxlength="1000" rows="4">{{.Body}}</textarea></label>
 <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
 <button class="btn pri" type="submit">{{t "pub.m.askSend"}}</button>
-</form>{{end}}</section>{{end}}</div>
+</form>{{end}}</section>{{end}}
+{{with .Follow}}{{template "follow" .}}{{end}}</div>
 <footer>{{template "door" .Door}}<a href="{{.Path}}/feed.rss">{{t "pub.m.rss"}}</a><a href="/melden?u={{.Path}}" rel="nofollow">{{t "pub.report"}}</a><a href="/privacy">{{t "pub.privacy"}}</a><a href="/">{{t "pub.m.login"}}</a></footer>
-</main></body></html>`+doorTmpl)
+</main></body></html>`+doorTmpl+followTemplate)

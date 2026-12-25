@@ -20,6 +20,8 @@ type CardPage struct {
 	Indexable bool   `json:"indexable"`
 	// Ask: "Vraag deze muzikant", the question form on the public page (on by default; E59).
 	Ask bool `json:"ask"`
+	// Follow: "Fans kunnen me volgen per e-mail" (on by default; M64), while the server's use is on.
+	Follow bool `json:"follow"`
 }
 
 func (s *Store) MusicianPagesOn(ctx context.Context) bool {
@@ -36,7 +38,7 @@ func (s *Store) SetMusicianPages(ctx context.Context, a Actor, on bool) error {
 }
 
 func (s *Store) CardPage(ctx context.Context, acct int64) (p CardPage) {
-	s.DB.QueryRowContext(ctx, `SELECT public_on,coalesce(public_slug,''),public_photo,indexable,show_ask FROM musician_cards WHERE account_id=?`, acct).Scan(&p.On, &p.Slug, &p.Photo, &p.Indexable, &p.Ask)
+	s.DB.QueryRowContext(ctx, `SELECT public_on,coalesce(public_slug,''),public_photo,indexable,show_ask,show_follow FROM musician_cards WHERE account_id=?`, acct).Scan(&p.On, &p.Slug, &p.Photo, &p.Indexable, &p.Ask, &p.Follow)
 	return
 }
 
@@ -65,7 +67,7 @@ func (s *Store) SetCardPage(ctx context.Context, acct int64, p CardPage) error {
 		}
 		slug = fmt.Sprintf("%s-%x", invite.Slug(c.Name), suffix)
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE musician_cards SET public_on=?,public_slug=coalesce(public_slug,?),public_photo=?,indexable=?,show_ask=? WHERE account_id=? AND (shown OR NOT ?)`, p.On, slug, p.On && p.Photo, p.On && p.Indexable, p.Ask, acct, p.On)
+	res, err := s.DB.ExecContext(ctx, `UPDATE musician_cards SET public_on=?,public_slug=coalesce(public_slug,?),public_photo=?,indexable=?,show_ask=?,show_follow=? WHERE account_id=? AND (shown OR NOT ?)`, p.On, slug, p.On && p.Photo, p.On && p.Indexable, p.Ask, p.Follow, acct, p.On)
 	if err != nil {
 		return err
 	}

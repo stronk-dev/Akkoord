@@ -820,6 +820,12 @@ var noticePhrases = map[string][4]string{
 		"Du bekommst diese E-Mail, weil jemand diese Adresse auf einer öffentlichen Bandseite in Akkoord eingegeben hat.",
 		"Tu reçois cet e-mail parce que quelqu’un a saisi cette adresse sur une page publique de groupe dans Akkoord.",
 	},
+	"follow.confirmReasonCard": {
+		"Je krijgt deze mail omdat iemand dit adres invulde op een openbare muzikantenpagina in Akkoord.",
+		"You get this email because someone entered this address on a public musician page in Akkoord.",
+		"Du bekommst diese E-Mail, weil jemand diese Adresse auf einer öffentlichen Musikerseite in Akkoord eingegeben hat.",
+		"Tu reçois cet e-mail parce que quelqu’un a saisi cette adresse sur une page publique de musicien dans Akkoord.",
+	},
 	"follow.askTitle":  {"%s volgen per e-mail?", "Follow %s by email?", "%s per E-Mail folgen?", "Suivre %s par e-mail ?"},
 	"follow.askButton": {"Ja, volgen", "Yes, follow", "Ja, folgen", "Oui, suivre"},
 	"follow.doneTitle": {"Je volgt %s", "You follow %s", "Du folgst %s", "Tu suis %s"},
@@ -836,6 +842,13 @@ var noticePhrases = map[string][4]string{
 		"Der Link ist abgelaufen oder wurde schon benutzt. Gib deine Adresse noch einmal auf der Seite der Band ein.",
 		"Le lien a expiré ou a déjà été utilisé. Saisis à nouveau ton adresse sur la page du groupe.",
 	},
+	"follow.pausedTitle": {"%s neemt nu geen volgers per e-mail aan", "%s takes no email followers now", "%s nimmt gerade keine E-Mail-Follower an", "%s n’accepte plus d’abonnés par e-mail pour l’instant"},
+	"follow.paused": {
+		"Volgen per e-mail staat uit, dus er gaat niets naar je adres. We wissen het binnen een dag.",
+		"Following by email is switched off, so nothing goes to your address. We delete it within a day.",
+		"Folgen per E-Mail ist ausgeschaltet, es geht also nichts an deine Adresse. Wir löschen sie innerhalb eines Tages.",
+		"Le suivi par e-mail est désactivé, rien n’est donc envoyé à ton adresse. Nous l’effaçons d’ici un jour.",
+	},
 	"follow.stopTitle":  {"Geen mail meer van %s?", "No more email from %s?", "Keine E-Mails mehr von %s?", "Ne plus recevoir d’e-mails de %s ?"},
 	"follow.stopButton": {"Ja, afmelden", "Yes, unsubscribe", "Ja, abmelden", "Oui, me désabonner"},
 	"follow.stopSmall": {
@@ -843,6 +856,12 @@ var noticePhrases = map[string][4]string{
 		"Unsubscribing deletes your address. You can follow again later on the band’s page.",
 		"Das Abmelden löscht deine Adresse. Später kannst du auf der Seite der Band wieder folgen.",
 		"Te désabonner efface ton adresse. Tu peux suivre à nouveau plus tard sur la page du groupe.",
+	},
+	"follow.stopSmallCard": {
+		"Afmelden wist je adres. Later weer volgen kan op de pagina van de muzikant.",
+		"Unsubscribing deletes your address. You can follow again later on the musician’s page.",
+		"Das Abmelden löscht deine Adresse. Später kannst du auf der Seite der Musikerin oder des Musikers wieder folgen.",
+		"Te désabonner efface ton adresse. Tu peux suivre à nouveau plus tard sur la page du musicien.",
 	},
 	"follow.offTitle": {"Afgemeld", "Unsubscribed", "Abgemeldet", "Désabonné"},
 	"follow.off": {
@@ -857,6 +876,12 @@ var noticePhrases = map[string][4]string{
 		"This address gets no email from this band. There is nothing left to unsubscribe.",
 		"Diese Adresse bekommt keine E-Mails von dieser Band. Es gibt nichts mehr abzumelden.",
 		"Cette adresse ne reçoit pas d’e-mails de ce groupe. Il n’y a plus rien à désabonner.",
+	},
+	"follow.goneCard": {
+		"Dit adres krijgt geen mail van deze muzikant. Er is niets meer af te melden.",
+		"This address gets no email from this musician. There is nothing left to unsubscribe.",
+		"Diese Adresse bekommt keine E-Mails von dieser Person. Es gibt nichts mehr abzumelden.",
+		"Cette adresse ne reçoit pas d’e-mails de ce musicien. Il n’y a plus rien à désabonner.",
 	},
 	"follow.subjectRelease": {"%s: nieuwe release “%s”", "%s: new release “%s”", "%s: neue Veröffentlichung „%s“", "%s : nouvelle sortie « %s »"},
 	"follow.subjectGig":     {"%s speelt op %s", "%s plays on %s", "%s spielt am %s", "%s joue le %s"},

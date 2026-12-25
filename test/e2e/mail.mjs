@@ -322,7 +322,7 @@ try {
   check(await A.until(`const n=document.querySelector('#bpFollowBlk [data-follow-off]');return !!n&&n.offsetWidth>0`), 'the block says the form is off and who follows keeps following');
   if (SHOTS) { await switchReachable(); await A.shot(join(SHOTS, 'follow-switch-off-390.png')) }
   await F.send('Page.navigate', { url: BASE + '/p/' + slug });
-  check(await F.until(`return document.readyState==='complete'&&!!document.querySelector('h1')&&!document.getElementById('volgForm')&&!document.getElementById('volgJump')`, 8000), 'the fan no longer sees Volg per e-mail on the band page');
+  check(await F.until(`return document.readyState==='complete'&&!!document.querySelector('h1')&&!document.getElementById('volgForm')`, 8000), 'the fan no longer sees Volg per e-mail on the band page (the one Volgen door may stay for the feed or agenda, M49)');
   const refused = await fetch(BASE + '/p/' + slug + '/volgen', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'address=fan2%40voorbeeld.nl' });
   check(refused.status === 404, 'a posted form is refused while the band said no', refused.status);
   await A.size(1440, 1000);

@@ -160,7 +160,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 {{if .Takes}}<a class="btn" href="#takes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>{{t "pub.listen"}}</a>{{end}}
 {{if .Gigs}}<a class="btn" href="#gigs"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>{{t "pub.p.gigs"}}</a>{{end}}
 {{if .Boekbaar}}<a class="btn" id="avond" href="/avond?via={{.Name}}&amp;band={{.Name}}" title="{{t "pub.p.askEveningTip"}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>{{t "pub.p.askEvening"}}</a>{{end}}
-{{with .Follow}}<a class="btn" id="volgJump" href="#volgen"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>{{.L.jump}}</a>{{end}}
+{{with .Follow}}<a class="btn" id="volgJump" href="#volgen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/><path d="M19 8v6m-3-3h6"/></svg>{{.L.jump}}</a>{{end}}
 {{if .Ask}}<a class="btn" id="askJump" href="#vraag"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/></svg>{{t "pub.p.ask"}}</a>{{end}}
 </nav>{{end}}
 {{if .Names}}<a class="faces" href="#names" aria-label="{{t "pub.p.who"}}">{{range .Names}}{{if .Photo}}<img src="{{.Photo}}" alt="" width="40" height="40">{{else}}<span style="--h:{{.Hue}}">{{.Initials}}</span>{{end}}{{end}}</a>{{end}}</div>
@@ -217,9 +217,9 @@ audio{display:block;width:100%;min-width:0;height:44px}
 {{else}}<p class="muted" id="bookNone">{{t "pub.p.bookNone" "name" .Name}}</p>{{end}}
 <p class="gigacts"><a href="/avond?via={{.Name}}" id="bookDoor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/></svg>{{t "pub.p.bookDoor"}}</a></p></section>{{end}}
 {{with .Follow}}{{template "follow" .}}{{end}}
-<section class="fans" id="aanhang"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M20 33 5 18C-3 7 12-1 20 10 28-1 43 7 35 18Z"/><path d="M8 19h7l3-6 4 12 3-6h7"/></svg>
+{{if .FanOpen}}<section class="fans" id="aanhang"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M20 33 5 18C-3 7 12-1 20 10 28-1 43 7 35 18Z"/><path d="M8 19h7l3-6 4 12 3-6h7"/></svg>
 <div><h2>{{t "pub.p.fansH"}}</h2><p>{{t "pub.p.fansText"}}</p>
-<p class="fanact"><a class="btn fanbtn" id="fanJoin" href="/aanhang/{{.Slug}}">{{t "pub.p.fansJoin"}}</a></p></div></section>
+<p class="fanact"><a class="btn fanbtn" id="fanJoin" href="/aanhang/{{.Slug}}">{{t "pub.p.fansJoin"}}</a></p></div></section>{{end}}
 </main>
 <footer class="wrap foot"><span class="brand"><img src="/brand/akkoord-logo.svg" alt="">Akkoord</span>
 {{template "door" .Door}}<a href="/melden?u=/p/{{.Slug}}" id="melden" rel="nofollow">{{t "pub.report"}}</a><a href="/privacy">{{t "pub.privacy"}}</a><a href="/" id="login">{{t "pub.musicianLogin"}}</a></footer>

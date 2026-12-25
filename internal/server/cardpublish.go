@@ -66,16 +66,21 @@ func (s *server) publicCardPostOK(ctx context.Context, acct, release int64) bool
 func (s *server) putCardPage(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		store.CardPage
-		Ask *bool `json:"ask"` // left out: as it was (E59)
+		Ask    *bool `json:"ask"`    // left out: as it was (E59)
+		Follow *bool `json:"follow"` // left out: as it was (M64)
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	ctx, acct := r.Context(), member(r).Account
 	p := req.CardPage
-	p.Ask = s.st.CardPage(ctx, acct).Ask
+	was := s.st.CardPage(ctx, acct)
+	p.Ask, p.Follow = was.Ask, was.Follow
 	if req.Ask != nil {
 		p.Ask = *req.Ask
+	}
+	if req.Follow != nil {
+		p.Follow = *req.Follow
 	}
 	if p.On {
 		if s.publicOff || !s.st.MusicianPagesOn(ctx) {
@@ -109,6 +114,9 @@ func (s *server) cardBioQuotes(ctx context.Context, acct int64, c store.Musician
 func (s *server) myCardChannel(w http.ResponseWriter, r *http.Request) {
 	ctx, m := r.Context(), member(r)
 	out := map[string]any{"settings": s.st.CardPage(ctx, m.Account), "pages_on": !s.publicOff && s.st.MusicianPagesOn(ctx), "covers_on": s.st.ReleaseCoversOn(ctx)}
+	if s.followOn(ctx) { // Volgen per e-mail (M64): a count, never who
+		out["mail_follow"], out["mail_followers"] = true, s.st.CardFollowCount(ctx, m.Account)
+	}
 	s.cardChannel(ctx, m, m.Account, out)
 	if strings.HasSuffix(r.URL.Path, "/posts") {
 		out["posts"] = out["channel_posts"]

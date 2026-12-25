@@ -335,7 +335,7 @@ func (s *server) pubReleasePage(w http.ResponseWriter, r *http.Request) {
 	s.releasePlayer(w, r, c, &v, p.Public.Ask)
 	v.Door = s.publicDoor(r, "", t)
 	if c.x.Account == 0 {
-		if v.Follow = s.mailFollowBlock(r, p, v.Band, "/p/"+v.Slug+"/volgen?r="+strconv.FormatInt(c.x.ID, 10)); v.Follow != nil {
+		if v.Follow = s.mailFollowBlock(r, p, v.Band, "/p/"+v.Slug+"/volgen?r="+strconv.FormatInt(c.x.ID, 10), t.Lang); v.Follow != nil {
 			h.Set("Content-Security-Policy", strings.Replace(h.Get("Content-Security-Policy"), "form-action 'none'", "form-action 'self'", 1))
 		}
 	}
@@ -537,6 +537,8 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 #listen label:focus-within{outline:3px solid;outline-offset:3px}
 #listen input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
 #listen span{font-size:13px;font-variant-numeric:tabular-nums}
+.acct{margin:0;color:#4d5e59}.acct a{font-weight:700;color:var(--ink);display:inline-flex;align-items:center;min-height:44px}
+.volg{margin-block:8px 0}
 .foot{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;margin-top:34px;font-size:14px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}@media(max-width:700px){.foot a{justify-content:center;min-width:44px}}
 @media(max-width:640px){.rel{grid-template-columns:1fr}.cov{max-width:240px}}
@@ -558,10 +560,11 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 {{if .Links}}<h2>{{t "pub.r.alsoOn"}}</h2><p class="acts">{{range .Links}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Kind}}</a>{{end}}</p>{{end}}
 {{if .Note}}<p class="note" id="note">{{.Note}}</p>{{end}}
 <p class="acts">
-{{if .Login}}{{with .Follow}}<a id="followMail" class="btn pri" href="#volgen">{{.L.jump}}</a>{{end}}<a id="follow" class="btn{{if not .Follow}} pri{{end}}" href="{{.Login}}">{{t "pub.r.followLogin"}}</a>{{else if .FollowPath}}<button id="follow" class="btn pri" type="button" aria-pressed="{{.Following}}" data-label="{{t "pub.r.follow" "name" .Band}}" data-on="{{t "pub.r.following"}}" data-fail="{{t "pub.r.followFail"}}" data-follow-path="{{.FollowPath}}">{{if .Following}}{{t "pub.r.following"}}{{else}}{{t "pub.r.follow" "name" .Band}}{{end}}</button><span id="follow-status" role="status"></span>{{end}}
+{{if and (not .Login) .FollowPath}}<button id="follow" class="btn pri" type="button" aria-pressed="{{.Following}}" data-label="{{t "pub.r.follow" "name" .Band}}" data-on="{{t "pub.r.following"}}" data-fail="{{t "pub.r.followFail"}}" data-follow-path="{{.FollowPath}}">{{if .Following}}{{t "pub.r.following"}}{{else}}{{t "pub.r.follow" "name" .Band}}{{end}}</button><span id="follow-status" role="status"></span>{{end}}
 {{if .Ask}}<a id="ask" class="btn" href="{{.OwnerURL}}#vraag">{{t "pub.r.ask"}}</a>{{end}}
-{{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>{{t "pub.r.download"}}</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">{{t "pub.p.followPodcast"}}</a></p>
+{{if .Download}}<a class="btn{{if not (or .Follow (and (not .Login) .FollowPath))}} pri{{end}}" id="download" href="{{.Download}}" download>{{t "pub.r.download"}}</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">{{t "pub.p.followPodcast"}}</a></p>
 {{with .Follow}}{{template "follow" .}}{{end}}
+{{if .Login}}<p class="acct" id="followAcct">{{t "pub.r.haveAccount"}} <a id="follow" href="{{.Login}}">{{t "pub.r.logIn"}}</a></p>{{end}}
 </div></article>
 <footer class="foot"><a href="{{.OwnerURL}}">{{t "pub.r.more" "name" .Band}}</a>{{template "door" .Door}}<a href="{{.Melden}}" id="melden" rel="nofollow">{{t "pub.report"}}</a><a href="/privacy">{{t "pub.privacy"}}</a><a href="/" id="login">{{t "pub.musicianLogin"}}</a></footer>
 </main><script>{{.Script}}</script>{{if .ListenJS}}<script>{{.ListenJS}}</script>{{end}}</body></html>

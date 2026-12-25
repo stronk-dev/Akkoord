@@ -291,7 +291,8 @@ func (s *Store) SweepMail(ctx context.Context) {
 	s.DB.ExecContext(ctx, `DELETE FROM mail_tokens WHERE expires_at < ?`, t-86400)
 	s.DB.ExecContext(ctx, `DELETE FROM mail_sent WHERE at < ?`, t-30*86400)
 	s.sweepAnswerLinks(ctx)
-	s.DB.ExecContext(ctx, `DELETE FROM mail_follows WHERE verified_at IS NULL AND asked_at < ?`, t-86400) // Volgen per e-mail, never confirmed
+	s.DB.ExecContext(ctx, `DELETE FROM mail_follows WHERE verified_at IS NULL AND asked_at < ?`, t-86400)      // Volgen per e-mail, never confirmed
+	s.DB.ExecContext(ctx, `DELETE FROM card_mail_follows WHERE verified_at IS NULL AND asked_at < ?`, t-86400) // a musician's, the same
 }
 
 // WeekEvents: the band's optie and bevestigd events from day from to to (inclusive).

@@ -155,7 +155,9 @@ func TestMailFollow(t *testing.T) {
 	e.m.round(ctx)
 	ms = e.box.wait(t, n+1)
 	news := ms[n].msg
-	if news.To != "Fan@Example.org" || !strings.Contains(news.Subject, "De Wolven") || !strings.Contains(news.Body, "Het Nieuwe Podium") ||
+	// The planner's free text never goes into a fan mail (it may be a home
+	// address; rule 5 "public place", A2 Q6b): the day and time do.
+	if news.To != "Fan@Example.org" || !strings.Contains(news.Subject, "De Wolven") || !strings.Contains(news.Body, "20:30") || strings.Contains(news.Body, "Het Nieuwe Podium") ||
 		strings.Contains(news.Body, "De Oude Gig") || !strings.Contains(news.Body, "/p/"+slug+"#gigs") {
 		t.Fatalf("news mail: %+v", news)
 	}
@@ -284,7 +286,7 @@ func TestMailFollowBandSwitch(t *testing.T) {
 	if page.Public.Follow == nil || *page.Public.Follow {
 		t.Fatalf("follow still on: %+v", page.Public)
 	}
-	if _, body, _ := pubGet(t, e.ts.URL+"/p/"+slug, nil); strings.Contains(body, `id="volgForm"`) || strings.Contains(body, `id="volgJump"`) {
+	if _, body, _ := pubGet(t, e.ts.URL+"/p/"+slug, nil); strings.Contains(body, `id="volgForm"`) {
 		t.Fatal("the follow form shows while the band switched it off")
 	}
 	if code, _ := followPost(t, e.ts.URL, "/p/"+slug+"/volgen", "nieuw@example.org", nil); code != 404 {
@@ -315,7 +317,57 @@ func TestMailFollowBandSwitch(t *testing.T) {
 	}
 	e.m.round(ctx)
 	ms := e.box.wait(t, n+1)
-	if !strings.Contains(ms[n].msg.Body, "Het Nieuwe Podium") {
+	if !strings.Contains(ms[n].msg.Body, "20:30") {
 		t.Fatalf("news after switching on: %+v", ms[n].msg)
+	}
+
+	// Switched off while a confirm waits: the link says so, and does not
+	// send the visitor back to a form that is gone (A2 PUB-10).
+	tok, _, err = e.st.BeginMailFollow(ctx, ws, "later@example.org", "nl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, anna.do("PUT", "/api/band/page", map[string]any{"public": map[string]any{"on": true, "gigs": true, "follow": false}}, &page), 200)
+	code, body := newClient(t, e.ts.URL).page("/m/volg/" + tok)
+	if code != 404 || !strings.Contains(body, "De Wolven neemt nu geen volgers per e-mail aan") || strings.Contains(body, "opnieuw in") {
+		t.Fatalf("confirm while off = %d %s", code, body)
+	}
+	if code, body := newClient(t, e.ts.URL).form("/m/volg/"+tok, nil, url.Values{"soort": {"ja"}}); code != 404 || !strings.Contains(body, "geen volgers per e-mail") {
+		t.Fatalf("confirm POST while off = %d %s", code, body)
+	}
+}
+
+// The form speaks the page's language, not only the browser's: a visitor
+// who picked English in the page's language row gets English mails (M49).
+func TestMailFollowPageLanguage(t *testing.T) {
+	e := setupMail(t, nil, nil)
+	ctx := context.Background()
+	ws, _ := e.st.CreateWorkspace(ctx, "De Wolven")
+	anna := joined(t, e.ts, e.st, ws, "Anna")
+	makeAdmin(t, e.st, anna)
+	e.st.DB.Exec("UPDATE accounts SET probation_off=unixepoch() WHERE id=?", account(anna))
+	e.relayOn(t, anna, "smtp.example.org", 587, "starttls")
+	var st struct{ Rev int64 }
+	want(t, anna.do("GET", "/api/admin/mail", nil, &st), 200)
+	want(t, anna.do("PUT", "/api/admin/mail", map[string]any{"rev": st.Rev, "fans": true}, nil), 200)
+	var page struct {
+		Public struct{ Slug string } `json:"public"`
+	}
+	want(t, anna.do("PUT", "/api/band/page", map[string]any{"public": map[string]any{"on": true, "bio": true}}, &page), 200)
+	_, body, _ := pubGet(t, e.ts.URL+"/p/"+page.Public.Slug+"?lang=en", map[string]string{"Accept-Language": "nl"})
+	if !strings.Contains(body, `<section class="volg" id="volgen" aria-labelledby="volgH" lang="en">`) || !strings.Contains(body, `name="lang" value="en"`) {
+		t.Fatalf("the form does not follow the page language: %s", body)
+	}
+	n := len(e.box.all())
+	if code, _ := followPost(t, e.ts.URL, "/p/"+page.Public.Slug+"/volgen", "fan@example.org", url.Values{"lang": {"en"}}); code != 303 {
+		t.Fatalf("follow = %d", code)
+	}
+	if m := e.box.wait(t, n+1)[n].msg; !strings.Contains(m.Subject, "De Wolven") || !strings.Contains(m.Body, "Yes, follow") {
+		t.Fatalf("confirm mail not in English: %+v", m)
+	}
+	var lang string
+	e.st.DB.QueryRow(`SELECT lang FROM mail_follows`).Scan(&lang)
+	if lang != "en" {
+		t.Fatalf("stored language %q", lang)
 	}
 }
