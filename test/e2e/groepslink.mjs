@@ -54,7 +54,7 @@ try {
   const P = await page(); await visible(P); await P.join(DIR1, 'Pim de Vries');
   const N = await page(); await visible(N); await N.join(DIR2, 'Noor');
   const pimId = (await call(P, 'GET', '/api/me')).j.id, noorId = (await call(N, 'GET', '/api/me')).j.id;
-  const reh = (await call(J, 'POST', '/api/planner/events', { day: REH, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', note: 'Notitie GIRAF' })).j;
+  const reh = (await call(J, 'POST', '/api/planner/events', { day: REH, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok West', note: 'Notitie GIRAF' })).j;
   const gig = (await call(J, 'POST', '/api/planner/events', { day: GIG, part: 'avond', kind: 'optreden', state: 'optie', start: '20:30', place: 'De Kroeg' })).j;
   check(reh?.id && gig?.id, 'a confirmed rehearsal and a gig offer (optie)', { reh, gig });
 
@@ -64,7 +64,7 @@ try {
   await J.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d)}`);
   const shared = await J.until(`const b=[...document.querySelectorAll('#vAfspraak.active [data-share]')].find(b=>b.offsetWidth);if(!b)return null;b.click();await new Promise(r=>setTimeout(r,600));return window.__shared[0]?.text||null`, 10000);
   const link = ((shared || '').match(/\/prik\/a\d+-[A-Za-z0-9_-]+/) || [''])[0];
-  check(/^Repetitie \S+ \d+ \S+ · 19:30 · Oefenhok Noord · Kom je\? → https?:\/\/\S+\/prik\/a\d+-[A-Za-z0-9_-]{24}$/.test(shared || '') && !/GIRAF/.test(shared || ''), 'Delen on the date: the same line, now with the group link', shared);
+  check(/^Repetitie \S+ \d+ \S+ · 19:30 · Oefenhok West · Kom je\? → https?:\/\/\S+\/prik\/a\d+-[A-Za-z0-9_-]{24}$/.test(shared || '') && !/GIRAF/.test(shared || ''), 'Delen on the date: the same line, now with the group link', shared);
   await J.go(`/b/${W}/planner/${REH.slice(0, 7)}?event=${reh.id}`);
   await J.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d)}`);
   const plShared = await J.until(`const b=document.querySelector('.plev[data-ev="${reh.id}"] [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,600));return window.__shared[0]?.text||null`, 10000);
@@ -81,7 +81,7 @@ try {
   const V = await page(); await visible(V); await V.size(390, 844);
   check(await open(V, link), 'signed out, the date link opens (no sign-in)');
   const vt = await V.ev(`return document.body.innerText`);
-  check(/Repetitie · Kom je\?/.test(vt) && /19:30/.test(vt) && /Oefenhok Noord/.test(vt) && /0 van 3 ingevuld/.test(vt) && /Geen antwoord telt niet mee\./.test(vt), 'the date, time, place, Kom je? and the count', vt.slice(0, 300));
+  check(/Repetitie · Kom je\?/.test(vt) && /19:30/.test(vt) && /Oefenhok West/.test(vt) && /0 van 3 ingevuld/.test(vt) && /Geen antwoord telt niet mee\./.test(vt), 'the date, time, place, Kom je? and the count', vt.slice(0, 300));
   check(!/Wolven|GIRAF|Lakens|de Vries|Alles kan|Wie vult er in/.test(vt), 'no band name, note, surnames, Alles kan or name question', vt);
   check(await V.ev(`return document.querySelectorAll('#prikList li').length===3&&[...document.querySelectorAll('#prikList li')].every(l=>l.querySelectorAll('.seg button.ch').length===3)`), 'one row per lid, three answers each');
   check(await V.ev(`const l=${row('Noor')};return [...l.querySelectorAll('.seg .ch')].map(b=>b.textContent.trim()).join('|')==='Kan|Misschien|Kan niet'`), 'the planner\'s statuses: Kan, Misschien, Kan niet');
@@ -216,7 +216,7 @@ try {
   // with the singers numbered; never a lyric, a name or the set's note.
   const s1 = (await call(J, 'POST', '/api/songs', { body: 'Title: Kadelicht\nKey: G\nDuration: 3:30\n\n[Couplet]\n> Zang: Noor\nG        D\nvlinderkoorts in de stille straat\n> Zang: Pim + 2e stem\nEm   C\nmaanlicht over het plein\n\n[Refrein]\nC   G\nzilverspoor zingt mee\n' })).j;
   const s2 = (await call(J, 'POST', '/api/songs', { body: 'Title: Tweede Liedje\nKey: C\nDuration: 4:05\n\n[Couplet]\nC   F\nnachtvlinder danst\n' })).j;
-  const rset = (await call(J, 'POST', '/api/setlists', { name: 'Repetitieset', date: REH, place: 'Oefenhok Noord', items: [{ song: s1.id, note: 'Noor begint GIRAF' }, { break: true }, { song: s2.id }] })).j;
+  const rset = (await call(J, 'POST', '/api/setlists', { name: 'Repetitieset', date: REH, place: 'Oefenhok West', items: [{ song: s1.id, note: 'Noor begint GIRAF' }, { break: true }, { song: s2.id }] })).j;
   await J.size(390, 844);
   await J.go('/setlijsten/' + rset.id);
   await J.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d)}`);
@@ -230,7 +230,7 @@ try {
   await SV.until(`return document.readyState==='complete'`, 8000);
   const sv = await SV.ev(`return {t:document.body.innerText,order:[...document.querySelectorAll('.order li')].map(l=>l.textContent.replace(/\\s+/g,' ').trim()),cues:[...document.querySelectorAll('.cue')].map(c=>c.textContent),
     script:!!document.querySelector('script'),fits:document.documentElement.scrollWidth<=innerWidth,app:document.querySelector('.member a')?.getAttribute('href')||''}`);
-  check(JSON.stringify(sv.order) === JSON.stringify(['1. KadelichtG3:30', 'Pauze', '2. Tweede LiedjeC4:05']) && /2 nummers · 8 min/.test(sv.t) && /Oefenhok Noord/.test(sv.t), 'signed out: the order with keys, lengths and the break, the set\'s size', sv.order);
+  check(JSON.stringify(sv.order) === JSON.stringify(['1. KadelichtG3:30', 'Pauze', '2. Tweede LiedjeC4:05']) && /2 nummers · 8 min/.test(sv.t) && /Oefenhok West/.test(sv.t), 'signed out: the order with keys, lengths and the break, the set\'s size', sv.order);
   check(JSON.stringify(sv.cues) === JSON.stringify(['Zang: zanger 1', 'Zang: zanger 2 + 2e stem']) && !/vlinderkoorts|maanlicht|zilverspoor|nachtvlinder|Noor|Pim|Jo Lakens|GIRAF/.test(sv.t) && !sv.script && sv.fits, 'signed out: scat sheets with the singers numbered; no lyric, name or note; no script; fits a phone', sv);
   check(sv.app.endsWith('/setlijsten/' + rset.id), 'a member without their session here: one link to the set in the app', sv.app);
   await shots(SV, 'set', [[390, 844], [1440, 900]]);
