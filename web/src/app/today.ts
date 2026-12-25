@@ -829,8 +829,13 @@ async function rsvp(event: number, slug?: string): Promise<boolean> {
   return r.ok;
 }
 
+/** The planner's words for a date's change (planner.ts changeLabels), for Gemist's date lines (M40). */
+const DATE_WORDS = (): Record<string, string> => ({ gepland: tr('firstday.scheduleDone'), gewijzigd: tr('firstday.changed'), geschrapt: tr('agenda.cancelled'),
+  voorgesteld: tr('firstday.proposed'), optie: tr('firstday.held'), bevestigd: tr('agenda.confirmed'), vrijgegeven: tr('firstday.freed'), teruggehaald: tr('firstday.restored') });
 interface BandChange {
-  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic' | 'song' | 'remark';
+  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic' | 'song' | 'remark' | 'date' | 'notes';
+  /** notes (M40): how many band lines a missed evening's kladblok got. */
+  n?: number;
   at: number; title: string; label?: string; mine?: boolean;
   thread?: number; song_title?: string; recording?: number; take?: boolean; start?: number;
   song: number; version?: number; set?: number; event?: number; day?: string;
@@ -907,6 +912,14 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
       const href = it.recording ? `/opnames/${it.recording}${it.start != null ? '?t=' + it.start : ''}#m${it.message}` : `/overleg/${it.thread}#m${it.message}`;
       return `<a class="jdrow" data-since="remark" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc([it.song_title, it.label, it.by, ago(Date.now() - it.at)].filter(Boolean).join(' · '))}</small></span>${icon('right')}</a>`;
     }
+    // M40: a changed date (its latest change, who made it) and a missed evening's band notes (counted, never the text).
+    if (it.kind === 'date' || it.kind === 'notes') {
+      const day = it.day ? date().format(new Date(it.day + 'T12:00')) : '';
+      const what = [eventName(it.label ?? '') || tr('firstday.event'), day].filter(Boolean).join(' · ');
+      const hint = it.kind === 'date' ? [cap(DATE_WORDS()[it.title] ?? it.title), it.by, ago(Date.now() - it.at)] : [tn('since.notes', it.n ?? 0), ago(Date.now() - it.at)];
+      const href = it.kind === 'notes' && it.event ? `/afspraak/${it.event}#kladblok` : eventPath(it.day, it.event || undefined);
+      return `<a class="jdrow" data-news="${it.kind}" href="${esc(href)}"><span><b>${esc(what)}</b><small>${esc(hint.filter(Boolean).join(' · '))}</small></span>${icon('right')}</a>`;
+    }
     const hint = describe(it);
     if (it.kind === 'role') return `<button type="button" class="jdrow" data-change="${i}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</button>`;
     // Open the evening strip at the take or recording for that date.
@@ -916,12 +929,14 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
       : `/opnames/${it.recording}?t=${it.start || 0}`;
     return `<a class="jdrow" data-news="${it.kind}" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</a>`;
   };
-  // The news in three groups, each its first three until Nog n tonen. Do not mark unseen rows below a
+  // The news in four groups, each its first three until Nog n tonen. Do not mark unseen rows below a
   // collapsed disclosure as read.
   const groups: [string, (it: BandChange) => boolean][] = [
     [tr('since.songs'), it => it.kind === 'song'],
     [tr('since.remarks'), it => it.kind === 'remark'],
-    [tr('since.news'), it => it.kind !== 'song' && it.kind !== 'remark'],
+    // M40: the planning in its own group, so the band's news keeps its first three.
+    [tr('since.planning'), it => it.kind === 'date' || it.kind === 'notes'],
+    [tr('since.news'), it => it.kind !== 'song' && it.kind !== 'remark' && it.kind !== 'date' && it.kind !== 'notes'],
   ];
   const CAP = 3;
   const drawList = (all: boolean) => {

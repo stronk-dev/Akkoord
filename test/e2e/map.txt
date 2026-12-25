@@ -1271,6 +1271,7 @@ internal/server/moments.go               catchup moments
 internal/server/catchup_test.go          catchup moments
 internal/store/moments.go                catchup moments
 internal/store/catchup.go                catchup moments vandaag recordings nightpage reach
+internal/store/catchupdates.go           catchup
 internal/store/conversations.go          catchup
 internal/store/notices.go                catchup
 internal/store/accounts.go               catchup

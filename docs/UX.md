@@ -1054,7 +1054,12 @@ and also browsable on its own.
   in one tap), then the songs that changed since you last played them (*Anders
   dan toen je ze speelde*: who changed it, when you last practised it or came
   to a date with it, and *Wat is er anders* marks the changed lines in place),
-  the open remarks for your part (*Opmerkingen voor jouw partij*), and the
+  the open remarks for your part (*Opmerkingen voor jouw partij*), the
+  planning (*In de agenda*, M40: one quiet line per date from today on that
+  asks you and changed since your last *Gezien*, its latest change and who
+  made it, at most two weeks back; and for an evening of the last two weeks
+  you did not come to, "Repetitie · 3 bandnotities" opening its kladblok,
+  counted, never the text), and the
   band's news (*Nieuw in de band*): recent band decisions,
   changes in Bezetting, shared recordings and new topics about songs you play.
   Bram, back from a week away, reads the week in one place; nothing of it is

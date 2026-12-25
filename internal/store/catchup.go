@@ -50,7 +50,9 @@ type BandChange struct {
 	By      string `json:"by,omitempty"`
 	Via     string `json:"via,omitempty"`
 	Message int64  `json:"message,omitempty"`
-	seq     int64
+	// notes (M40): how many band lines the kladblok of a missed evening got.
+	N   int `json:"n,omitempty"`
+	seq int64
 }
 
 // A receipt binds only visible items to this membership. Validate in the
@@ -90,6 +92,10 @@ func (s *Store) Catchup(ctx context.Context, m Member, receipt string) (out Catc
 		// Songs and remarks have no sequence number: newest first, after the rest.
 		var since []BandChange
 		if err := out.songChanges(ctx, tx, m, s.nowTime().Format("2006-01-02")); err != nil {
+			return err
+		}
+		// Date changes and a missed evening's band notes (M40), pull only.
+		if err := out.planning(ctx, tx, m, s.nowTime()); err != nil {
 			return err
 		}
 		said := map[int64]bool{}
