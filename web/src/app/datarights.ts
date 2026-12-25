@@ -26,6 +26,12 @@ export const lastErrors = () => [...ring];
 
 /** The page path with the band and every id left out, as the report sends it. */
 export const redactedRoute = (p = location.pathname) => p.replace(/^\/b\/[a-z0-9-]+/, '/b/…').split('/').map(x => /\d/.test(x) || x.length > 24 ? '…' : x).join('/');
+/** A server error as the ring keeps it: what kind, the method, the API path
+ * without ids, and the request id the server's log line carries (A2
+ * OPR-14). No digits: redactedError would blank them; the id has none. */
+export const serverErrorLine = (status: number, method: string, path: string, request: string) =>
+  `${status === 503 ? 'Server unavailable' : 'Server error'}: ${method} ${redactedRoute(path.split('?')[0])}${/^[a-z]{8}$/.test(request) ? ` (request ${request})` : ''}`;
+addEventListener('akkoord-server-error', e => { const d = (e as CustomEvent).detail; keep(serverErrorLine(d.status, d.method, d.path, d.request)) });
 /** Quoted text (lyrics, messages) and numbers out of an error line. */
 export const redactedError = (e: string) => e.replace(/"[^"]{12,}"|'[^']{12,}'|“[^”]{12,}”/g, '"…"').replace(/\/b\/[a-z0-9-]+/g, '/b/…').replace(/\?[^\s)]*/g, '').replace(/\d{2,}/g, '#');
 const screenSize = () => `${screen.width}×${screen.height}@${Math.round(devicePixelRatio * 100) / 100}x`;

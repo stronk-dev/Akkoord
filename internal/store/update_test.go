@@ -359,7 +359,11 @@ func TestUpdateRequestHelperAndAdminNotes(t *testing.T) {
 	}
 }
 
-func TestUpdateClaimOnlyAdmin(t *testing.T) {
+// Wie beslist over updates (A2 OPR-12): while nobody decides, any admin
+// takes it from a fresh session, also with more admins and without the
+// helper; the one who decides hands it to another admin, who confirms; the
+// one asked hears it in the bell; every admin sees who decides.
+func TestUpdateWhoDecides(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := jobFixture(t)
 	now := time.Date(2031, 1, 1, 23, 10, 0, 0, time.UTC)
@@ -369,62 +373,99 @@ func TestUpdateClaimOnlyAdmin(t *testing.T) {
 		st, _ := v.(UpdateStatus)
 		return st, err
 	}
-	newAdmin := func() int64 {
+	newAdmin := func(name string) Actor {
 		var id int64
-		if err := s.DB.QueryRow(`INSERT INTO accounts(admin_at) VALUES (1) RETURNING id`).Scan(&id); err != nil {
+		if err := s.DB.QueryRow(`INSERT INTO accounts(admin_at, username) VALUES (1, ?) RETURNING id`, name).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		return id
+		return Actor{Account: id, Name: name}
 	}
-	one := newAdmin()
-	web := Actor{Account: one, Name: "Robin"}
-	claim := func(a Actor, rev int64) (UpdateStatus, error) {
-		return run(a, UpdateCommand{UpdateRequest: UpdateRequest{Action: "claim", Rev: rev}})
+	status := func(a Actor) UpdateStatus {
+		t.Helper()
+		st, err := run(a, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
 	}
-	// Without a helper nothing is offered and nothing can be claimed.
-	st, _ := run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}})
-	if st.Claim != "" {
-		t.Fatalf("no helper, no claim: %+v", st)
+	act := func(a Actor, action string, rev, admin int64) (UpdateStatus, error) {
+		return run(a, UpdateCommand{UpdateRequest: UpdateRequest{Action: action, Rev: rev, Admin: admin}})
 	}
-	if _, err := claim(web, st.Rev); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("no claim without a helper: %v", err)
+	robin, kim := newAdmin("robin"), newAdmin("kim")
+	// Nobody decides yet: both may take it, no helper needed; each sees the other to ask.
+	st := status(robin)
+	if st.Claim != "self" || st.Decider != nil || len(st.Admins) != 1 || st.Admins[0].Name != "kim" {
+		t.Fatalf("nobody decides: %+v", st)
 	}
-	run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "helper"}, Helper: &HelperReport{Step: "idle", Running: "v2031.01.01"}})
-	// Two admins: only the server command chooses.
-	two := newAdmin()
-	if st, _ = run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Claim != "cli" {
-		t.Fatalf("two admins: the command: %+v", st)
+	if _, err := act(robin, "propose", st.Rev, robin.Account); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("asking yourself is taking it: %v", err)
 	}
-	if _, err := claim(web, st.Rev); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("two admins cannot claim in Beheer: %v", err)
+	// Robin asks Kim. Kim hears it in the bell; Robin cannot accept for Kim.
+	st, err := act(robin, "propose", st.Rev, kim.Account)
+	if err != nil || st.Proposal == nil || !st.Proposal.ByMe || st.Proposal.To.Name != "kim" {
+		t.Fatalf("asked: %+v %v", st, err)
 	}
-	s.DB.Exec(`UPDATE accounts SET admin_at=NULL WHERE id=?`, two)
-	// The only admin may, on the current revision, once; audited.
-	if st, _ = run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Claim != "self" || st.Designated {
-		t.Fatalf("the only admin is offered it: %+v", st)
+	var bell int
+	s.DB.QueryRow(`SELECT count(*) FROM scene_notices WHERE account_id=? AND kind='server' AND what='update_ask' AND band_name='robin' AND read_at IS NULL`, kim.Account).Scan(&bell)
+	if bell != 1 {
+		t.Fatalf("Kim's bell: %d", bell)
 	}
-	if _, err := claim(web, st.Rev+1); !errors.Is(err, ErrStale) {
+	if _, err := act(robin, "accept", st.Rev, 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("only the one asked accepts: %v", err)
+	}
+	ks := status(kim)
+	if ks.Proposal == nil || !ks.Proposal.Mine || ks.Proposal.By.Name != "robin" {
+		t.Fatalf("Kim sees the question: %+v", ks)
+	}
+	ks, err = act(kim, "accept", ks.Rev, 0)
+	if err != nil || !ks.Designated || ks.Proposal != nil || ks.Claim != "" || ks.Decider == nil || ks.Decider.Name != "kim" {
+		t.Fatalf("Kim decides: %+v %v", ks, err)
+	}
+	s.DB.QueryRow(`SELECT count(*) FROM scene_notices WHERE kind='server' AND what='update_ask' AND read_at IS NULL`).Scan(&bell)
+	if bell != 0 {
+		t.Fatal("the question stays in the bell after the answer")
+	}
+	// Robin sees who decides, may not take it over or ask someone else.
+	st = status(robin)
+	if st.Designated || st.Claim != "" || st.Decider == nil || st.Decider.Name != "kim" || len(st.Admins) != 0 {
+		t.Fatalf("Robin sees Kim decides: %+v", st)
+	}
+	if _, err := act(robin, "claim", st.Rev, 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no taking over: %v", err)
+	}
+	if _, err := act(robin, "propose", st.Rev, robin.Account); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no asking while Kim decides: %v", err)
+	}
+	// Kim hands it back; Robin declines; Kim still decides.
+	ks, err = act(kim, "propose", st.Rev, robin.Account)
+	if err != nil || ks.Proposal == nil {
+		t.Fatalf("Kim asks Robin: %+v %v", ks, err)
+	}
+	if _, err := act(robin, "decline", ks.Rev, 0); err != nil {
+		t.Fatal(err)
+	}
+	if ks = status(kim); !ks.Designated || ks.Proposal != nil {
+		t.Fatalf("declined: Kim still decides: %+v", ks)
+	}
+	// Kim is no longer an admin: nobody decides, Robin may take it.
+	s.DB.Exec(`UPDATE accounts SET admin_at=NULL WHERE id=?`, kim.Account)
+	st = status(robin)
+	if st.Claim != "self" || st.Decider != nil {
+		t.Fatalf("the one who decided left: %+v", st)
+	}
+	if _, err := act(robin, "claim", st.Rev+1, 0); !errors.Is(err, ErrStale) {
 		t.Fatalf("a stale revision: %v", err)
 	}
-	st, err := claim(web, st.Rev)
+	st, err = act(robin, "claim", st.Rev, 0)
 	if err != nil || !st.Designated || st.Claim != "" || st.Auto {
-		t.Fatalf("designated: %+v %v", st, err)
+		t.Fatalf("Robin decides: %+v %v", st, err)
 	}
 	var n int
-	s.DB.QueryRow(`SELECT count(*) FROM admin_log WHERE action='update_claim' AND actor=?`, one).Scan(&n)
-	if n != 1 {
+	s.DB.QueryRow(`SELECT count(*) FROM admin_log WHERE action IN ('update_claim','update_propose','update_accept','update_decline')`).Scan(&n)
+	if n != 5 {
 		t.Fatalf("audit lines: %d", n)
 	}
-	if _, err := claim(web, st.Rev); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("claiming again changes nothing: %v", err)
-	}
-	if _, err := claim(CLI, st.Rev); err == nil {
+	if _, err := act(CLI, "claim", st.Rev, 0); err == nil {
 		t.Fatal("the CLI designates, it does not claim")
-	}
-	// A designated admin stays designated when a second admin arrives;
-	// the second one is not offered to claim.
-	other := newAdmin()
-	if st, _ = run(Actor{Account: other}, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Claim != "" || st.Designated {
-		t.Fatalf("someone is designated: nothing to claim: %+v", st)
 	}
 }

@@ -157,6 +157,9 @@ var Hosts = []Host{
 	{"zenodo.org", "catalogue", "ChoCo", "choco"},
 	{"musicbrainz.org", "lookup", "MusicBrainz", "always"},
 	{"coverartarchive.org", "lookup", "Cover Art Archive", "always"},
+	// Cover Art Archive redirects a thumbnail to archive.org, which sends
+	// it on to one of its file servers (*.archive.org, not probed).
+	{"archive.org", "lookup", "Cover Art Archive (omleiding)", "always"},
 	{"api.deezer.com", "lookup", "Deezer", "deezer"},
 	{"itunes.apple.com", "lookup", "iTunes", "always"},
 	{"accounts.spotify.com", "lookup", "Spotify (aanmelden)", "spotify"},
@@ -174,6 +177,7 @@ var Hosts = []Host{
 // documentation only and never passed to ProbeAll.
 func Destinations() []Host {
 	return append(append([]Host{}, Hosts...),
+		Host{"*.archive.org", "lookup", "Cover Art Archive (bestandsserver)", "always"},
 		Host{"push.services.mozilla.com", "push", "Firefox", "push"},
 		Host{"*.push.services.mozilla.com", "push", "Firefox", "push"},
 		Host{"*.push.apple.com", "push", "Safari en iOS", "push"},

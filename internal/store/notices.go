@@ -447,6 +447,15 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		if n.Kind == "take" && (!Full(tier) || !s.takeNotice(ctx, m, &n)) {
 			continue // new takes of a night, while m may hear the newest (W31)
 		}
+		if n.Kind == "videoweg" {
+			if tier != TierLid {
+				continue // lids only: video the admin gave up (fwgone.go)
+			}
+			v, st, _ := strings.Cut(n.What, ":")
+			a, _ := strconv.Atoi(v)
+			b, _ := strconv.Atoi(st)
+			n.Count = a + b
+		}
 		if n.Kind == "lesinbox" && !s.lessonNotice(ctx, m, &n) {
 			continue // a pupil's take, or a full lesbrief inbox, for the link's maker (lessoninbox.go)
 		}

@@ -345,11 +345,29 @@ var noticePhrases = map[string][4]string{
 	"held":        {"%d uitnodigingen wachten op je goedkeuring", "%d invites are waiting for your approval", "%d Einladungen warten auf deine Freigabe", "%d invitations attendent ton accord"},
 	"jobsOne":     {"1 verwerking is mislukt", "One processing step failed", "Eine Verarbeitung ist fehlgeschlagen", "Un traitement a échoué"},
 	"jobs":        {"%d verwerkingen zijn mislukt", "%d processing steps failed", "%d Verarbeitungen sind fehlgeschlagen", "%d traitements ont échoué"},
+	"videoGone": {
+		"%d video’s van je band stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven.",
+		"%d of your band’s videos were kept only at Frameworks, and that account is gone for good. The admin gave them up.",
+		"%d Videos deiner Band lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
+		"%d vidéos de ton groupe n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
+	},
+	"videoGoneOwn": {
+		"%d van je eigen video’s stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven.",
+		"%d of your own videos were kept only at Frameworks, and that account is gone for good. The admin gave them up.",
+		"%d deiner eigenen Videos lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
+		"%d de tes propres vidéos n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
+	},
 	"madeLid": {
 		"Je bent nu lid van %s",
 		"You are now a member of %s",
 		"Du bist jetzt Mitglied von %s",
 		"Tu es maintenant membre de %s",
+	},
+	"updateAsk": {
+		"%s vraagt of jij over updates van de server beslist",
+		"%s asks you to decide about the server’s updates",
+		"%s fragt, ob du über die Updates des Servers entscheidest",
+		"%s te demande de décider des mises à jour du serveur",
 	},
 	"problemReply": {
 		"Beheer heeft je probleemmelding beantwoord",
@@ -387,6 +405,12 @@ var noticePhrases = map[string][4]string{
 		"Not all originals kept elsewhere are in the backup",
 		"Nicht alle anderswo gespeicherten Originale sind im Backup",
 		"Les originaux gardés ailleurs ne sont pas tous dans la sauvegarde",
+	},
+	"backup_one_disk": {
+		"De back-up staat op dezelfde schijf als de database: kies een tweede schijf",
+		"The backup is on the same disk as the database. Pick a second disk.",
+		"Das Backup liegt auf derselben Festplatte wie die Datenbank. Wähle eine zweite Festplatte.",
+		"La sauvegarde est sur le même disque que la base de données. Choisis un second disque.",
 	},
 	"mailDown": {
 		"De mailserver weigert: mail van Akkoord komt niet aan",

@@ -1,8 +1,8 @@
 package machine
 
 // Reaching the listener from another network (deploy/machine/README.md "On
-// another network"). The listener stays on loopback, private or link-local
-// addresses (AGENTS rule 5); a machine elsewhere reaches one through a
+// another network"). The listener stays on loopback, private, link-local or
+// carrier-grade NAT addresses (AGENTS rule 5); a machine elsewhere reaches one through a
 // private network the operator sets up: a LAN, WireGuard, Tailscale or a
 // Docker network. Two checks tell whether that works before anything is
 // enrolled: the app dials its own listener addresses and says what each one
@@ -64,7 +64,7 @@ func Kind(a netip.Addr, iface string) string {
 	switch {
 	case a.IsLoopback():
 		return KindLoopback
-	case strings.HasPrefix(name, "tailscale") || tailnet6.Contains(a):
+	case strings.HasPrefix(name, "tailscale") || tailnet6.Contains(a) || cgnat.Contains(a):
 		return KindTailscale
 	case strings.HasPrefix(name, "wg") || strings.HasPrefix(name, "wireguard"):
 		return KindWireGuard
@@ -76,8 +76,10 @@ func Kind(a netip.Addr, iface string) string {
 	return KindLAN
 }
 
-// Shared is a Tailscale or carrier-grade NAT IPv4 address (100.64.0.0/10):
-// not private under rule 5. The tailnet's IPv6 address is (RFC 4193).
+// Shared is a Tailscale or carrier-grade NAT IPv4 address (100.64.0.0/10,
+// RFC 6598). Rule 5 counts it as private (band leader's decision, 25 Dec
+// 2026): an overlay such as Tailscale hands these out to its own hosts, and
+// the internet cannot route them.
 func Shared(a netip.Addr) bool { return cgnat.Contains(a.Unmap()) }
 
 // Interface finds the interface that holds a, "" when none does.

@@ -341,6 +341,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// Lid aanwijzen in Beheer (store/admincalls.go): a fixed line, the band
 		// as title; it opens Band.
 		a.Kind, a.Body = "requests", l.line("madeLid", n.Home)
+	case "videoweg":
+		// Frameworks gone for good (store/fwgone.go): how many videos and
+		// stream recordings were lost, never which.
+		a.Kind, a.Body = "requests", l.line("videoGone", n.Count)
 	case "opheffen":
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.
@@ -420,6 +424,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if n.What == "full" {
 			a.Body = l.line("lesinboxFull")
 		}
+	case "scene-videoweg":
+		// The same for a musician's own video and stream recordings, in
+		// their own bell: how many, never which.
+		a.Kind, a.Body = "requests", l.line("videoGoneOwn", n.Count)
 	case "scene-vraag":
 		// Vraag deze muzikant (musicianquestion.go): only that a question came
 		// in, never the visitor's name, contact or words.

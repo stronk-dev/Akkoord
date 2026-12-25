@@ -31,11 +31,17 @@ services:
       # Linked machines (deploy/machine/README.md): the listener binds the
       # container's fixed address below; a machine on another host reaches it
       # through a port published on a private host address (LAN, WireGuard or
-      # tailnet IPv6, never 0.0.0.0), which codes carry as the address for
+      # Tailscale, never 0.0.0.0 or a public one), which codes carry as the address for
       # machines (or set it in Beheer → Machines). Uncomment the ports line,
       # these two and the networks: lines.
       # AKKOORD_MACHINES_LISTEN: 172.30.80.3:42090
       # AKKOORD_MACHINES_ADVERTISE: 10.8.0.1:42090   # the host's private address
+      # Frameworks for video and live (SELFHOST.md "Optional Frameworks
+      # connection"): pin its address and keep the API token out of the
+      # database in a file (a Compose secret). An admin still taps Verbinden
+      # in Beheer → Inrichten → Video en live.
+      # AKKOORD_FRAMEWORKS_API: https://frameworks.example/graphql
+      # AKKOORD_FRAMEWORKS_TOKEN_FILE: /run/secrets/frameworks_token
     volumes:
       - akkoord-data:/data
       - akkoord-recordings:/recordings

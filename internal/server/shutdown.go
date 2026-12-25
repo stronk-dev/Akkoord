@@ -39,7 +39,11 @@ func (s *server) lifecycleRoutes(h map[string]http.HandlerFunc) {
 func (s *server) handoverChecks(ctx context.Context) []store.HandoverCheck {
 	c := s.st.HandoverChecks(ctx)
 	backup := s.backupTruth(ctx).need() == "" // the same truth as Beheer → Server (datarights.go)
-	return append(c, store.HandoverCheck{Key: "backup", OK: backup}, store.HandoverCheck{Key: "public_url", OK: s.rp != nil})
+	// sheet: the current backup.key's recovery sheet is confirmed. A
+	// hand-over makes a new key (keyrotate.go), so the successor's list
+	// waits here until they keep and confirm the new sheet.
+	return append(c, store.HandoverCheck{Key: "backup", OK: backup}, store.HandoverCheck{Key: "sheet", OK: s.recoveryConfirmed(ctx)},
+		store.HandoverCheck{Key: "public_url", OK: s.rp != nil})
 }
 
 func (s *server) adminLifecycle(w http.ResponseWriter, r *http.Request) {
@@ -159,9 +163,17 @@ func (s *server) adminHandover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil {
+		// Nieuwe sleutel, nieuw blad (M66): the previous admin's sheet
+		// opens nothing sealed from now on.
+		if _, kerr := s.rotateBackupKey(r.Context(), s.actor(r)); kerr != nil {
+			slog.Error("hand-over: backup.key not replaced", "err", kerr)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "handed over, but backup.key was not replaced", "reason": "key_rotation"})
+			return
+		}
 		for _, id := range []int64{req.To, me} {
 			s.hub.publishAccount(id, liveEvent{Type: "changed", Topic: "security"})
 		}
+		s.adminViewChanged()
 	}
 	s.done(w, err)
 }

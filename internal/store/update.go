@@ -51,6 +51,8 @@ type UpdateRequest struct {
 	// Version is the release tag the designated admin asks the Compose
 	// helper to fetch (action request; empty cancels the request).
 	Version string `json:"version"`
+	// Admin is the admin asked to decide about updates (action propose).
+	Admin int64 `json:"admin"`
 	UpdatePolicy
 }
 
@@ -115,11 +117,20 @@ type UpdateStatus struct {
 	AdminNotes []version.AdminNote `json:"admin_notes,omitempty"`
 	Request    string              `json:"request,omitempty"`
 	Helper     *HelperState        `json:"helper,omitempty"`
-	// Claim, for an admin who is not designated while the helper is
-	// connected and nobody is: "self" when they are the only admin (they
-	// may designate themselves, action claim), "cli" when there are more
-	// (only `admin update designate` on the server chooses).
+	// Claim is "self" for an admin while nobody decides about updates (no
+	// admin was chosen, or the chosen one is no longer an admin): they may
+	// take it themselves (action claim, from a fresh session).
 	Claim string `json:"claim,omitempty"`
+	// Decider is the admin who decides about updates, as every admin sees
+	// it ("Wie beslist over updates"); nil while nobody does.
+	Decider *UpdateAdmin `json:"decider,omitempty"`
+	// Admins are the other admins the decision can be offered to: to the
+	// one who decides, or to anyone while nobody does (action propose).
+	Admins []UpdateAdmin `json:"admins,omitempty"`
+	// Proposal: an admin was asked to decide and has not answered yet.
+	// Only the one asked accepts or declines; the one who asked may take
+	// the question back (action decline).
+	Proposal *UpdateProposal `json:"proposal,omitempty"`
 	// Backup is the server's backup state for the card's hint: ok, stale
 	// or none (set by the web handler; the store does not know it).
 	Backup string `json:"backup,omitempty"`
@@ -133,6 +144,20 @@ type UpdateStatus struct {
 	Targets  []UpdateResult `json:"targets"`
 }
 
+// UpdateAdmin is an admin as the update card names them.
+type UpdateAdmin struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// UpdateProposal is an open question to one admin to decide about updates.
+type UpdateProposal struct {
+	To   UpdateAdmin `json:"to"`
+	By   UpdateAdmin `json:"by"`
+	Mine bool        `json:"mine"`  // the viewer is asked
+	ByMe bool        `json:"by_me"` // the viewer asked
+}
+
 type UpdateGrant struct {
 	// Unix seconds, only on the final permission, never on a reservation.
 	SwitchBy    int64    `json:"switch_by,omitempty"`
@@ -143,15 +168,16 @@ type UpdateGrant struct {
 }
 
 type updateState struct {
-	Operator, Rev       int64
-	Policy              UpdatePolicy
-	Offer               UpdateOffer
-	Plan                string
-	Results             []UpdateResult
-	Approval            string // cli, admin, withdrawn, or empty
-	Request             string // a release tag for the Compose helper to fetch
-	Token, Target       string
-	Reserved, Confirmed int64
+	Operator, Rev        int64
+	Proposed, ProposedBy int64 // an admin asked to decide, and who asked
+	Policy               UpdatePolicy
+	Offer                UpdateOffer
+	Plan                 string
+	Results              []UpdateResult
+	Approval             string // cli, admin, withdrawn, or empty
+	Request              string // a release tag for the Compose helper to fetch
+	Token, Target        string
+	Reserved, Confirmed  int64
 }
 
 var (
@@ -170,7 +196,9 @@ var (
 	// running: the running app is not a release, so nothing is newer.
 	// installation: the decision belongs to a management host
 	// (deploy/UPDATES.md), so the helper cannot offer here.
-	helperProblems = []string{"", "pull", "older", "version", "backup", "space", "health", "rollback", "docker", "running", "installation"}
+	// unpublished: the registry has no image for that tag (yet): a release
+	// is tagged before its images are built and pushed.
+	helperProblems = []string{"", "pull", "older", "version", "backup", "space", "health", "rollback", "docker", "running", "installation", "unpublished"}
 )
 
 func (h HelperReport) valid() bool {
@@ -353,15 +381,9 @@ func (u *updateState) status(ctx context.Context, q queryer, a Actor, now int64)
 	} else if h.Seen != 0 {
 		v.Helper = &HelperState{HelperReport: h.HelperReport, Ago: max(0, now-h.Seen), Connected: h.Seen <= now+5 && now-h.Seen <= helperFresh}
 	}
-	if a.Account != 0 && !admin && v.Helper != nil && v.Helper.Connected {
-		n, err := adminCount(ctx, q)
-		if err != nil {
+	if a.Account != 0 {
+		if err := u.people(ctx, q, a.Account, admin, &v); err != nil {
 			return UpdateStatus{}, err
-		}
-		if n == 1 {
-			v.Claim = "self"
-		} else if n > 1 {
-			v.Claim = "cli"
 		}
 	}
 	if u.Plan == "" {
@@ -373,6 +395,56 @@ func (u *updateState) status(ctx context.Context, q queryer, a Actor, now int64)
 		v.Reason = "busy"
 	}
 	return v, nil
+}
+
+// adminName is how the update card names an admin: their first band name,
+// else their sign-in name.
+func adminName(ctx context.Context, q queryer, id int64) string {
+	var n string
+	q.QueryRowContext(ctx, `SELECT coalesce((SELECT display_name FROM members WHERE account_id=a.id AND removed_at IS NULL ORDER BY id LIMIT 1), a.username, '')
+ FROM accounts a WHERE a.id=?`, id).Scan(&n)
+	return n
+}
+
+// people fills who decides about updates, the open question and whom the
+// viewer may ask: the one who decides may hand it to another admin, and
+// while nobody decides any admin may take it or ask another.
+func (u *updateState) people(ctx context.Context, q queryer, viewer int64, valid bool, v *UpdateStatus) error {
+	if valid {
+		v.Decider = &UpdateAdmin{u.Operator, adminName(ctx, q, u.Operator)}
+	} else {
+		v.Claim = "self"
+	}
+	if ok, err := validAdmin(ctx, q, u.Proposed); err != nil {
+		return err
+	} else if ok && u.Proposed != u.Operator {
+		v.Proposal = &UpdateProposal{To: UpdateAdmin{u.Proposed, adminName(ctx, q, u.Proposed)}, By: UpdateAdmin{u.ProposedBy, adminName(ctx, q, u.ProposedBy)},
+			Mine: viewer == u.Proposed, ByMe: viewer == u.ProposedBy}
+	}
+	if valid && viewer != u.Operator {
+		return nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT id FROM accounts WHERE admin_at IS NOT NULL AND deleted_at IS NULL AND id<>? ORDER BY id`, viewer)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		v.Admins = append(v.Admins, UpdateAdmin{id, adminName(ctx, q, id)})
+	}
+	return nil
 }
 
 func (u *updateState) reason(ctx context.Context, q queryer, now int64, approved bool) string {
@@ -425,27 +497,46 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		if !admin {
 			return nil, ErrNotFound
 		}
-		if c.Action == "claim" {
-			// The only admin designates themselves while the helper is
-			// connected and nobody is designated (the handler asked for a
-			// fresh session). With more admins only the CLI chooses.
-			v, err := u.status(ctx, tx, a, now)
-			if err != nil {
+		decides, err := validAdmin(ctx, tx, u.Operator)
+		if err != nil {
+			return nil, err
+		}
+		switch c.Action {
+		case "status":
+		case "claim":
+			// Nobody decides (none chosen yet, or the chosen one is no
+			// longer an admin): any admin takes it from a fresh session
+			// (the handler asked for one). Every admin sees who did.
+			if decides {
+				return nil, ErrNotFound
+			}
+		case "propose":
+			// The one who decides hands it to another admin, or while
+			// nobody decides any admin asks another. The one asked
+			// accepts (confirmed by the one chosen).
+			if decides && a.Account != u.Operator || c.Admin == a.Account {
+				return nil, ErrNotFound
+			}
+			if ok, err := validAdmin(ctx, tx, c.Admin); err != nil {
 				return nil, err
-			}
-			if v.Claim != "self" {
+			} else if !ok {
 				return nil, ErrNotFound
 			}
-			if c.Rev != u.Rev {
-				return nil, ErrStale
-			}
-		} else if c.Action != "status" {
-			if a.Account != u.Operator || !slices.Contains([]string{"approve", "withdraw", "policy", "retry", "request"}, c.Action) {
+		case "accept":
+			if u.Proposed == 0 || a.Account != u.Proposed {
 				return nil, ErrNotFound
 			}
-			if c.Rev != u.Rev {
-				return nil, ErrStale
+		case "decline":
+			if u.Proposed == 0 || a.Account != u.Proposed && a.Account != u.ProposedBy {
+				return nil, ErrNotFound
 			}
+		default:
+			if a.Account != u.Operator || !decides || !slices.Contains([]string{"approve", "withdraw", "policy", "retry", "request"}, c.Action) {
+				return nil, ErrNotFound
+			}
+		}
+		if c.Action != "status" && c.Rev != u.Rev {
+			return nil, ErrStale
 		}
 	}
 	if c.Action == "status" {
@@ -526,6 +617,7 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 	if u.Confirmed != 0 && c.Action != "finish" {
 		return nil, ErrUpdateBusy
 	}
+	var asked int64
 	switch c.Action {
 	case "claim":
 		if !web {
@@ -534,6 +626,35 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		u.Operator = a.Account
 		u.Policy.Auto = false
 		u.Approval = ""
+		if err := s.closeProposal(ctx, tx, &u); err != nil {
+			return nil, err
+		}
+	case "propose":
+		if !web {
+			return nil, ErrUpdateRequest
+		}
+		if err := s.closeProposal(ctx, tx, &u); err != nil {
+			return nil, err
+		}
+		u.Proposed, u.ProposedBy = c.Admin, a.Account
+		// The one asked hears it in their bell (scene notice server,
+		// update_ask): only who asked, never anything about the release.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, what, band_name, count, created_at, detail) VALUES (?, 'server', 'update_ask', ?, 1, ?, 'update_ask')`,
+			c.Admin, adminName(ctx, tx, a.Account), nowMS()); err != nil {
+			return nil, err
+		}
+		asked = c.Admin
+	case "accept":
+		u.Operator = a.Account
+		u.Policy.Auto = false
+		u.Approval = ""
+		if err := s.closeProposal(ctx, tx, &u); err != nil {
+			return nil, err
+		}
+	case "decline":
+		if err := s.closeProposal(ctx, tx, &u); err != nil {
+			return nil, err
+		}
 	case "designate":
 		if c.Account != 0 {
 			ok, err := validAdmin(ctx, tx, c.Account)
@@ -550,6 +671,9 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		u.Operator = c.Account
 		u.Policy.Auto = false
 		u.Approval = ""
+		if err := s.closeProposal(ctx, tx, &u); err != nil {
+			return nil, err
+		}
 	case "publish":
 		if !c.UpdateOffer.valid(now) {
 			return nil, ErrUpdateRequest
@@ -631,7 +755,24 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	return v, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if asked != 0 {
+		s.noticed(asked, 0, 0)
+	}
+	return v, nil
+}
+
+// closeProposal ends an open question to decide about updates: its bell
+// notice is read.
+func (s *Store) closeProposal(ctx context.Context, tx *sql.Tx, u *updateState) error {
+	if u.Proposed == 0 {
+		return nil
+	}
+	u.Proposed, u.ProposedBy = 0, 0
+	_, err := tx.ExecContext(ctx, `UPDATE scene_notices SET read_at=? WHERE kind='server' AND what='update_ask' AND read_at IS NULL`, nowMS())
+	return err
 }
 
 // passDesignation moves the update decision from one admin to another at a
@@ -653,6 +794,9 @@ func (s *Store) passDesignation(ctx context.Context, a Actor, from, to int64) er
 		return nil
 	}
 	u.Operator = to
+	if err := s.closeProposal(ctx, tx, &u); err != nil {
+		return err
+	}
 	if u.Confirmed == 0 {
 		u.Policy.Auto = false
 		u.Approval = ""

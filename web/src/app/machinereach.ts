@@ -37,6 +37,7 @@ export const advertiseCSS = `
 #admMachines [data-advertise] summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
 #admMachines [data-advertise] > div{display:grid;gap:8px;padding:4px 0 8px;min-width:0}
 #admMachines [data-advertise] p{margin:0}
+#admMachines [data-advertise-error]{color:var(--warn);border-inline-start:3px solid var(--warn);padding-inline-start:8px}
 #admMachines [data-advertise] code{overflow-wrap:anywhere}
 #admMachines [data-advertise] .admrow{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
 #admMachines [data-advertise] label{flex:1 1 220px;min-width:0}
@@ -69,7 +70,7 @@ export function advertiseHTML(o: { listen: string[]; bound?: string[]; advertise
 
 const advertiseErr = (status: number, j: any): string =>
   status === 409 && j?.fixed ? uiText('uiBeheer.advertiseVastFout')
-  : status === 400 && /shared/.test(j?.error || '') ? uiText('uiBeheer.advertiseGedeeld')
+  : status === 400 && j?.code === 'public' ? uiText('uiBeheer.advertiseOpenbaar')
   : status === 400 ? uiText('uiBeheer.advertiseOngeldig')
   : uiText('uiBeheer.advertiseLuktNiet');
 

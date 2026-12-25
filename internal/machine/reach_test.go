@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"errors"
 	"net/netip"
 	"strings"
 	"testing"
@@ -29,30 +30,46 @@ func TestReachKind(t *testing.T) {
 	}
 }
 
-// Rule 5 as written: the listener takes loopback, private and link-local
-// addresses only. A Tailscale IPv4 address (100.64.0.0/10) is shared, not
-// private: the error points at the tailnet's IPv6 address instead, which is.
+// Rule 5 (band leader's decision, 25 Dec 2026): the listener takes
+// loopback, private, link-local and carrier-grade NAT addresses, so a
+// Tailscale IPv4 address (100.64.0.0/10) works as well as its IPv6 one. A
+// public address is refused as such, with words Beheer can show.
 func TestParseListenTailnet(t *testing.T) {
-	if _, err := ParseListen("100.101.102.103:42090"); err == nil || !strings.Contains(err.Error(), "fd7a:115c:a1e0") {
-		t.Fatalf("CGNAT accepted or unexplained: %v", err)
+	got, err := ParseListen("100.101.102.103:42090,[fd7a:115c:a1e0::1]:42090,10.8.0.1:42090")
+	if err != nil || len(got) != 3 {
+		t.Fatalf("tailnet IPv4, IPv6 and WireGuard: %v %v", got, err)
 	}
-	got, err := ParseListen("[fd7a:115c:a1e0::1]:42090,10.8.0.1:42090")
-	if err != nil || len(got) != 2 {
-		t.Fatalf("tailnet IPv6 and WireGuard: %v %v", got, err)
-	}
-	for _, bad := range []string{"0.0.0.0:42090", "203.0.113.5:42090", "[2001:db8::1]:42090", "[::]:42090"} {
-		if _, err := ParseListen(bad); err == nil {
+	for _, bad := range []string{"0.0.0.0:42090", "203.0.113.5:42090", "[2001:db8::1]:42090", "[::]:42090", "100.128.0.1:42090"} {
+		_, err := ParseListen(bad)
+		if err == nil {
 			t.Fatalf("accepted %s", bad)
 		}
+		if !errors.Is(err, ErrPublic) || !strings.Contains(err.Error(), "public address") {
+			t.Fatalf("%s refused without the public reason: %v", bad, err)
+		}
+	}
+	if _, err := ParseListen("[fe80::1%eth0]:42090"); err == nil || errors.Is(err, ErrPublic) {
+		t.Fatalf("a zone is refused, not as public: %v", err)
 	}
 	if !Shared(netip.MustParseAddr("100.64.0.1")) || Shared(netip.MustParseAddr("10.0.0.1")) || Shared(netip.MustParseAddr("100.128.0.1")) {
 		t.Fatal("Shared")
 	}
+	for _, a := range []string{"100.64.0.1:42090", "100.127.255.254:42090", "[::ffff:100.100.1.1]:42090"} {
+		if !Private(netip.MustParseAddrPort(a)) {
+			t.Fatalf("Private(%s) = false: a join code with a tailnet IPv4 address must work", a)
+		}
+	}
+	if Private(netip.MustParseAddrPort("100.128.0.1:42090")) || Private(netip.MustParseAddrPort("8.8.8.8:42090")) {
+		t.Fatal("Private accepts a public address")
+	}
+	if k := Kind(netip.MustParseAddr("100.101.102.103"), ""); k != KindTailscale {
+		t.Fatalf("Kind of a tailnet IPv4 address without its interface: %s", k)
+	}
 }
 
 // The advertised address (a Docker app behind a published port) follows the
-// listener's limits: private, loopback or link-local, never the shared
-// Tailscale IPv4 range; a bare address takes the listener's port.
+// listener's limits: private, loopback, link-local or carrier-grade NAT,
+// never public; a bare address takes the listener's port.
 func TestParseAdvertise(t *testing.T) {
 	got, err := ParseAdvertise("10.0.0.5, [fd7a:115c:a1e0::1]:42091", 42090)
 	if err != nil || len(got) != 2 || got[0].String() != "10.0.0.5:42090" || got[1].String() != "[fd7a:115c:a1e0::1]:42091" {
@@ -61,8 +78,8 @@ func TestParseAdvertise(t *testing.T) {
 	if got, err := ParseAdvertise("192.168.1.10", 0); err != nil || got[0].Port() != 0 {
 		t.Fatalf("a bare address before the listener is known keeps port 0: %v %v", got, err)
 	}
-	if _, err := ParseAdvertise("100.101.102.103:42090", 42090); err == nil || !strings.Contains(err.Error(), "fd7a:115c:a1e0") {
-		t.Fatalf("CGNAT accepted or unexplained: %v", err)
+	if got, err := ParseAdvertise("100.101.102.103", 42090); err != nil || got[0].String() != "100.101.102.103:42090" {
+		t.Fatalf("a tailnet IPv4 address is private under rule 5: %v %v", got, err)
 	}
 	for _, bad := range []string{"0.0.0.0:42090", "203.0.113.5", "[2001:db8::1]:42090", "[::]:42090", "akkoord.example:42090", "[fe80::1%eth0]:42090"} {
 		if _, err := ParseAdvertise(bad, 42090); err == nil {

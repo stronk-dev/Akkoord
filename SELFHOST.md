@@ -223,7 +223,7 @@ The folder must already exist: Akkoord never makes it, and it writes a marker fi
 
 **Restore onto a new server** (the old host is gone; it must stay off, or both would keep writing to the same folder). Mount the backup disk on the new host (in Docker, pass it in as a volume as well), then either:
 
-- **In the browser, on a fresh server.** Start the new server once (with no band yet). It writes a one-time code `XXXX-XXXX` to `herstel-code.txt` next to its database (`docker compose exec akkoord cat /data/herstel-code.txt`, or `cat` the file next to `-data`), readable only by the server's user; started in a terminal, it also shows the code there. The code never goes into the log, so whoever reads the logs cannot restore into your fresh server; the log only says where the file is. Open `https://<your address>/herstel`, type that code, then the backup folder's path as the server sees it (in Docker the path inside the container) and the recovery code from the sheet, or pick the recovery file. *Back-up controleren* restores and checks everything in a staging folder next to the database and shows what it found; *Terugzetten en opnieuw starten* moves it into place and starts the server again by itself. The page restores only: a new band still starts with `akkoord invite`. Each start of a fresh server writes a new code; the file goes once the code is used or the server has a band, and the page closes then.
+- **In the browser, on a fresh server.** Start the new server once (with no band yet). It writes a one-time code `XXXX-XXXX` to `herstel-code.txt` next to its database (`docker compose exec akkoord cat /data/herstel-code.txt`, or `cat` the file next to `-data`), readable only by the server's user; started in a terminal, it also shows the code there. The code never goes into the log, so whoever reads the logs cannot restore into your fresh server; the log only says where the file is. Open `https://<your address>/herstel`, type that code, then the backup folder's path as the server sees it (in Docker the path inside the container) and the recovery code from the sheet, or pick the recovery file. *Back-up controleren* restores and checks everything in a staging folder next to the database and shows what it found; *Terugzetten en opnieuw starten* moves it into place and starts the server again by itself. The page restores only: a new band still starts with `akkoord invite`. Each start of a fresh server writes a new code; the file goes once the code is used or the server has a band, and the page closes then. Backups only in the bucket or on a machine: pick **Van S3** (the address, region, bucket and a key that may read; nothing is written, the keys are not kept) or **Van een machine** (the server must run with `AKKOORD_MACHINES_LISTEN`; the page shows a restore code, and on the machine `akkoord machine send-backups -code AKR1-… -store /srv/akkoord-store`, the same `-store` or `-spaces` as the machine itself, or `-dir` with its backups folder; in Docker prefix `docker exec <container>`). The machine sends only what the restore asks for and never gets a key; afterwards re-point it with the AKP1 code from Beheer → Machines.
 - **On the command line, with the server stopped:**
 
 ```sh
@@ -311,6 +311,19 @@ This check covers local files only. Akkoord's own backups (a backup folder, a ma
 
 You don't need to watch Beheer (`/beheer`). Every admin gets a notice in the bell when a band request or a report waits, when no backup is set up (after the first day) or the backup is stale, when a backup's *Hersteltest* failed or never ran in its first week, when the last backup could not read every original kept on a machine, in S3 or at Frameworks (for a day), when a disk is more than 80% full, when a machine with a duty has been offline for six hours, and, with the [optional version check](#the-optional-version-check) on, when a newer release is out. Modules that work in the background call too: the mail relay refusing (told by push and the bell, never by mail), Frameworks failing three times or refusing its token, a catalogue download still failing after six hours, Spotify refusing the app's client id or secret, the S3 bucket unreachable for half an hour or full, a machine store with a duty more than 80% full, and a `provider.key` that no longer opens the stored secrets. Overzicht lists the same. One notice per condition until it is resolved, however often the module fails, also across a restart. To get these with Akkoord closed, tick **Serverpunten (beheer)** under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Wat komt waar*: on this device ([Web Push](#browser-notifications-web-push)) and, with e-mail configured (Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`)) and a confirmed address, by mail. The notices name the disk or the machine and link into Beheer (`/beheer`); they never carry addresses, a requester's details or secrets.
 
+## The server log
+
+Akkoord writes its log to standard error as `key=value` lines (`time=… level=WARN msg=… request=…`). Read it where your setup keeps it:
+
+```sh
+docker compose logs --since 24h akkoord      # with Docker
+journalctl -u akkoord --since today          # as a systemd service
+```
+
+Every answer carries a short request code (the `X-Akkoord-Request` header, eight letters). A failed one shows it to the member, and *Probleem melden* sends it along with the report; the log line of that failure has the same `request=` code and the route, so `docker compose logs akkoord | grep abcdefgh` finds it. You do not need a shell for the recent part: Beheer → Bewaken → Problemen (`/beheer?tab=bewaken&view=problemen`) shows **Logboek van de server**, the last 200 warnings and errors since the start (kept in memory only, gone at a restart), with a search field; a report with a request code has a button that looks it up there.
+
+When the server did not stop cleanly the last time (power loss, `kill -9`, the container runtime, out of memory, or a crash), Beheer says so in Bewaken → Status en back-ups and in Logboek van de server, with the time and, after a crash, the first line Go wrote. Akkoord knows because it keeps a marker next to the database while it runs (`akkoord.db.running`, removed at a clean stop) and lets Go write a crash to `akkoord.db.crash`. Both are small and safe to delete while Akkoord is stopped.
+
 ## Local recording space
 
 On Linux and macOS, Akkoord checks free space before accepting a new recording, even when the final copy goes to S3. It sets aside the remaining bytes of every unfinished recording upload across bands, including after a restart. New uploads that would use the reserve receive HTTP 507. Accepted uploads can still finish.
@@ -387,15 +400,14 @@ On one box with Docker Compose an optional helper service updates Akkoord when y
       - akkoord
 ```
 
-The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then choose who decides. When the server has one admin, that admin taps *Ik beslis over updates* in Beheer once the helper runs (after confirming it is them; the audit log records it). With more than one admin, choose on the server (find the number with `akkoord admin list -admins`, in Docker `docker compose exec akkoord akkoord admin list -admins -data /data/akkoord.db`):
+The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then start it (`docker compose up -d`) and choose who decides, in Beheer → Bewaken → Status en back-ups, card *Wie beslist over updates*: while nobody decides, any admin taps *Ik beslis over updates* (after confirming it is them; the audit log records it) or asks another admin, who says yes from the bell. The one who decides hands it on the same way, and every admin sees who it is. On the server, `admin update designate` still chooses directly (find the number with `akkoord admin list -admins`, in Docker `docker compose exec akkoord akkoord admin list -admins -data /data/akkoord.db`):
 
 ```sh
-docker compose up -d
 echo '{"account":1}' | docker compose exec -T akkoord akkoord admin update designate -data /data/akkoord.db
 ```
 
 1. Set up a backup first: the backup folder on this server (Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`)) or a backups machine. Without one the helper does not update.
-2. In Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), the designated admin types the version (as on the releases page, `vYYYY.MM.DD`) and taps *Ophalen*. The helper fetches that tag from the image repository your compose file uses, in the same flavour (full or slim), checks the image really is that version, and offers it with the admin notes of every version since the running one. Nothing is installed yet. An older version is refused: the database cannot go back.
+2. In Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), the designated admin types the version (as on the releases page, `vYYYY.MM.DD`) and taps *Ophalen*. The helper fetches that tag from the image repository your compose file uses, in the same flavour (full or slim), checks the image really is that version (a tag whose images are still being built reads *nog niet gepubliceerd*: try again later), and offers it with the admin notes of every version since the running one. Nothing is installed yet. An older version is refused: the database cannot go back.
 3. *Deze versie goedkeuren* (or automatic approval, opt-in in the same card) lets the helper switch in the maintenance window when nobody is rehearsing, recording or uploading and no gig is near: it makes a backup, stops the app, keeps a copy of the stopped database next to it (`update-rollback/` in the data volume), starts the new version with the same settings, volumes, ports and networks, and waits up to three minutes for its health check.
 4. If the new version does not come up healthy, the helper puts the previous container and the database copy back; Beheer says so and offers *Opnieuw proberen*. If the helper itself was stopped halfway, it puts the previous version back when it starts again.
 
@@ -422,13 +434,13 @@ Everything below is optional. Akkoord works fully without it. In Beheer the modu
 
 | Flag | Default | What it does |
 |---|---|---|
-| `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`; a machine on another network over a LAN, WireGuard or Tailscale: [On another network](deploy/machine/README.md#on-another-network)). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines (`/beheer?tab=machines`). |
+| `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private, link-local or carrier-grade NAT such as Tailscale's 100.64.0.0/10, never public; deploy defaults it to `127.0.0.1:42090`; a machine on another network over a LAN, WireGuard or Tailscale: [On another network](deploy/machine/README.md#on-another-network)). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines (`/beheer?tab=machines`). |
 | `-machines-advertise` | `$AKKOORD_MACHINES_ADVERTISE`, off | The address machines dial when it is not the listener's own: an app in Docker behind a port published on a private host address (comma-separated ip[:port]; a bare ip takes the listener's port; the same limits as `-machines-listen`). Join codes and the listener certificate carry it. Fixes Beheer → Machines (`/beheer?tab=machines`), *Adres voor machines*. [App in Docker, machine on another host](deploy/machine/README.md#app-in-docker-machine-on-another-host). |
 | `-media-url` | off | A separate media origin that bypasses a CDN, with signed short-lived URLs. |
 | `-live-max` | 5000 | Most live streams (`/api/live`) open at once, about one per device with Akkoord open. Past it a page polls and tries again later. `-1`: no limit. See [The live stream](#the-live-stream). |
 | `-s3-endpoint`, `-s3-bucket`, `-s3-region` | `$AKKOORD_S3_ENDPOINT`, `$AKKOORD_S3_BUCKET`, `$AKKOORD_S3_REGION`, off | A private S3-compatible bucket for recording originals ([S3](#s3-compatible-storage)). |
 | `-smtp`, `-smtp-password-file`, `-smtp-ca` | `$AKKOORD_SMTP`, `$AKKOORD_SMTP_PASSWORD_FILE`, `$AKKOORD_SMTP_CA`, off | An e-mail relay set on the server instead of in Beheer ([E-mail](#e-mail-smtp)). |
-| `-frameworks-api`, `-frameworks-token-file` | off | The video connector's pinned endpoint and token file ([Frameworks](#optional-frameworks-connection)). |
+| `-frameworks-api`, `-frameworks-token-file` | `$AKKOORD_FRAMEWORKS_API`, `$AKKOORD_FRAMEWORKS_TOKEN_FILE`, off | The video connector's pinned endpoint and token file ([Frameworks](#optional-frameworks-connection)). |
 | `-public-pages` | true | `false` answers 404 on every public band page and the public agenda. |
 | `-presence-grace`, `-presence-away` | 10m, 1h | How long a member whose page dropped shows as *net nog hier*, and how long a hidden page counts as here. |
 
@@ -529,15 +541,14 @@ The [machine listener](deploy/machine/README.md) binds the container's own addre
 
 ## Optional Frameworks connection
 
-Beheer → Inrichten → Video en live (`/beheer?tab=inrichten&view=video`) accepts the full HTTPS GraphQL endpoint
-and an API token for a dedicated tenant. The connector starts off. Use an
-account with verification, billing tier, retention, key, stream and artifact
-access. Connecting sets the VOD and recording defaults to the longest period
-the tier permits. Review the limits and the privacy page before enabling it.
-Keep `provider.key` with the encrypted database backup. To supply the token
-outside the database, set `-frameworks-token-file` and pin its destination
-using `-frameworks-api`. The file is read by the server, never the browser.
-The connector still requires an administrator to select *Verbinden*.
+Beheer → Inrichten → Video en live (`/beheer?tab=inrichten&view=video`) walks you through it in four steps:
+
+1. Create a Frameworks account for this server only (or use your own Frameworks server).
+2. Create an API key there with access to the account (verification and plan), retention, keys, live streams and stored video.
+3. Paste the API address Frameworks gives with that key (it starts with `https://` and usually ends in `/graphql`) and the key.
+4. Tap *Verbinden*. Akkoord checks the account and switches nothing on: video and live start only when an admin taps *Aanzetten*.
+
+Connecting sets the retention for new videos and live recordings to the longest your plan allows. Review the limits and the privacy page before switching it on. Keep `provider.key` with the encrypted database backup: it seals the key in the database. To keep the key out of the database, put it in a file and set `AKKOORD_FRAMEWORKS_TOKEN_FILE` (`-frameworks-token-file`) together with `AKKOORD_FRAMEWORKS_API` (`-frameworks-api`), which pins the address; with Docker, a Compose secret mounted at `/run/secrets/…` works (commented lines in compose.yaml). The file is read by the server, never the browser. The connector still requires an administrator to select *Verbinden*.
 
 `akkoord admin set frameworks off` pauses the connection. Use `on` to resume
 a verified connection. *Controleren* checks the tenant and signing key and
@@ -571,14 +582,14 @@ the dataset downloads. A blocked service affects only the workflows that use it.
 | Purpose | Possible HTTPS destinations (port 443) |
 | --- | --- |
 | catalogue | `ftp.musicbrainz.org` `huggingface.co` `cas-bridge.xethub.hf.co` `us.aws.cdn.hf.co` `zenodo.org` |
-| lookup | `musicbrainz.org` `coverartarchive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` |
+| lookup | `musicbrainz.org` `coverartarchive.org` `archive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` `*.archive.org` |
 | updates | `api.github.com` (only with the optional version check on) |
 | push | `fcm.googleapis.com` `updates.push.services.mozilla.com` `web.push.apple.com` `push.services.mozilla.com` `*.push.services.mozilla.com` `*.push.apple.com` `*.notify.windows.com` |
 
 A cover lookup at `coverartarchive.org` follows its redirect to `archive.org` and then to one
 Internet Archive file server (`ia…` or `dn…` under `archive.org`) for that release's thumbnail;
-no other redirect is followed. Allow `archive.org` and `*.archive.org` for covers; Verbinding
-testen does not probe them.
+no other redirect is followed. Verbinding testen probes `archive.org`; the file servers under
+`*.archive.org` change per release and are not probed.
 
 An operator can also configure a private storage service, machine listeners, a mail relay and
 the video API. Those addresses belong to the installation. Browser requests such as LRCLIB

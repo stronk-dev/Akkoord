@@ -107,7 +107,7 @@ internal/machine/**             machinelink workerjobs backups machinereplace
 internal/server/machinelanes.go machinelink machines workerjobs jobs catworker backups machinereplace
 internal/server/machinereplace.go machinereplace machinelink machines
 internal/store/machinemoves.go  machinereplace
-cmd/akkoord/machine.go          machinereplace machinelink machines
+cmd/akkoord/machine.go          machinereplace machinelink machines backups
 internal/server/backup.go       backups machinereplace
 internal/server/backup_test.go  NONE
 internal/store/backups.go       backups
@@ -122,6 +122,8 @@ cmd/akkoord/backup.go           backups
 internal/recovery/**            backups
 internal/restore/**             backups
 internal/server/firststart.go   backups
+internal/server/machinepull.go  backups
+internal/server/herstelvan_test.go NONE
 internal/server/recovery.go     backups basis admin
 internal/server/recovery_test.go NONE
 internal/store/backuprecovery.go backups
@@ -3167,3 +3169,20 @@ web/src/app/songs.ts            reserveprint printfor
 internal/server/reserve.go      reserveprint
 internal/server/briefperson.go  reserveprint
 internal/store/printfor.go      reserveprint printfor
+internal/server/fwgone.go       frameworksadmin
+internal/store/fwgone.go        frameworksadmin
+internal/server/fwgone_test.go  NONE
+internal/db/migrations/0276_video_gone_notices.sql frameworksadmin
+internal/server/keyrotate.go    shutdown backups
+internal/store/keyrotate.go     shutdown backups
+internal/server/keyrotate_test.go NONE
+
+# ---- request ids, Logboek van de server, last unclean stop (M52, A2 OPR-14) ----
+internal/server/serverlog.go     serverlog admincalls datarights
+internal/server/serverlog_test.go NONE
+internal/laststop/**             serverlog
+internal/store/laststop.go       serverlog
+web/src/app/adminserverlog.ts    serverlog
+web/src/app/datarights.ts        serverlog
+web/src/app/beheer.ts            serverlog
+test/e2e/serverlog.mjs           SELF

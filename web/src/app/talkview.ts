@@ -1070,6 +1070,9 @@ const OPS_DISK: Record<string, string> = uiTable(() => ({ db: uiText('socialMsg.
 // An admin answered your problem report (S86): the answer itself shows as the excerpt.
 // Lid aanwijzen in Beheer (S86): the person who is lid of the band now.
 NOTICE_TEXT['lid'] = n => `<b>${esc(tr('adminCalls.madeLid', { band: n.home || '' }))}</b>`;
+// Video the admin gave up when the Frameworks account was gone for good (store/fwgone.go): how many, never which.
+NOTICE_TEXT['videoweg'] = n => esc(tn('videoweg.notice', n.count ?? 0));
+NOTICE_TEXT['scene-videoweg'] = n => esc(tn('videoweg.own', n.count ?? 0));
 NOTICE_TEXT['scene-problem'] = () => `<b>${uiText('firstday.admin')}</b>: ${esc(tr('adminCalls.replied'))}`;
 NOTICE_TEXT['scene-vraag'] = () => `<b>${esc(tr('cardask.notice'))}</b> ${esc(tr('cardask.noticeOpen'))}`;
 NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
@@ -1096,6 +1099,8 @@ NOTICE_TEXT['scene-server'] = n => {
     case 'disk': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deSchijfVan')} ${esc(OPS_DISK[n.band ?? ''] ?? uiText('uiOverleg.eenOpslag'))} ${uiText('socialMsg.almostFull')}`;
     case 'machine': return `<b>${uiText('firstday.admin')}</b>: ${esc(n.band || uiText('uiOverleg.eenMachine'))} ${uiText('socialMsg.offline')}`;
     case 'version': return `<b>${uiText('firstday.admin')}</b>: ${esc(uiText('versionCheck.notice',{tag:n.band ?? ''}))}`;
+    // Another admin asks this one to decide about updates (store/update.go): only who asked.
+    case 'update_ask': return `<b>${uiText('firstday.admin')}</b>: ${esc(uiText('update.askNotice',{name:n.band ?? ''}))}`;
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
@@ -1115,7 +1120,7 @@ NOTICE_TEXT['fotos'] = n => ({
   nee: `<b>${esc(uiText('pubphotos.nNo', { name: n.subject ?? '', date: fotoDay(n) }))}</b>`,
   req: `<b>${esc(uiText('pubphotos.nReq', { date: fotoDay(n) }))}</b> ${uiText(n.state ? 'pubphotos.nReqDone' : 'pubphotos.nReqHint')}`,
 } as Record<string, string>)[n.what ?? ''] ?? uiText('uiOverleg.melding');
-const NOTICE_ICON: Record<string, string> = { bemiddeling: 'calendar', 'scene-bemiddeling': 'calendar', 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-problem': 'reply', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', lid: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user', lesinbox: 'mic', take: 'listen' };
+const NOTICE_ICON: Record<string, string> = { bemiddeling: 'calendar', 'scene-bemiddeling': 'calendar', 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-problem': 'reply', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', lid: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user', videoweg: 'video', 'scene-videoweg': 'video', lesinbox: 'mic', take: 'listen' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

@@ -655,7 +655,7 @@ func (s *server) unknownPage(mux *http.ServeMux) http.Handler {
 				return
 			}
 		}
-		mux.ServeHTTP(w, r)
+		traced(mux, w, r)
 	})
 }
 
@@ -929,6 +929,9 @@ func serverErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": store.ReasonMove})
 		return
 	}
-	slog.Error("request failed", "err", err)
-	writeErr(w, http.StatusInternalServerError, "internal error")
+	// The request id ties the member's error (Probleem melden keeps it) to
+	// this line (A2 OPR-14); the route is the mux pattern, never the path.
+	id := w.Header().Get(requestHeader)
+	slog.Error("request failed", "request", id, "route", requestRoute(id), "err", err)
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error", "request": id})
 }

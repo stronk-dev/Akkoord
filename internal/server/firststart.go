@@ -39,6 +39,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/invite"
 	"github.com/stronk-dev/akkoord/internal/recovery"
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/restore"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/web"
@@ -66,6 +67,9 @@ type firstStart struct {
 	err       string // a herstel.* label
 	detail    string
 	folder    string
+	from      string       // where the backup is: "" (a folder here) | "s3" | "machine"
+	s3        firstS3      // what was typed for S3, never the keys
+	pull      *machinePull // "machine": the code and what the machine sent
 	staged    restore.Staged
 	restored  *restore.Marker // the last restore into place, read at start
 }
@@ -213,10 +217,18 @@ type firstStartView struct {
 	Phase   string // code | source | staging | staged | installing | done | inuse | locked
 	Error   string
 	Folder  string
+	From    string // "" | s3 | machine
+	S3      firstS3
+	Machine *machinePullView
 	Refresh int
 	Lines   []string
 	Step    string
 }
+
+// firstS3 is what the S3 form keeps between steps: the address, the
+// region and the bucket. The keys are used for one restore and never kept,
+// shown again or logged.
+type firstS3 struct{ Endpoint, Region, Bucket string }
 
 func (s *server) firstStartPage(w http.ResponseWriter, r *http.Request) {
 	f := s.firstStart
@@ -294,6 +306,10 @@ func (s *server) firstStartPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch step {
+		case "from":
+			s.firstStartFrom(r.Context(), r.PostFormValue("from"))
+		case "machinecode":
+			s.firstStartFrom(r.Context(), "machine")
 		case "check":
 			s.firstStartCheck(r)
 		case "again":
@@ -302,6 +318,11 @@ func (s *server) firstStartPage(w http.ResponseWriter, r *http.Request) {
 				f.phase, f.err, f.detail = "", "", ""
 				if p, err := s.place(); err == nil {
 					os.RemoveAll(p.Staging())
+				}
+				if f.from == "machine" && f.pull != nil {
+					// A fresh code: the last one served the restore just checked.
+					f.pull.close()
+					f.pull = s.newMachinePull(r.Context())
 				}
 			}
 			f.mu.Unlock()
@@ -324,7 +345,7 @@ func (s *server) firstStartPage(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	v.Folder = f.folder
+	v.Folder, v.From, v.S3 = f.folder, f.from, f.s3
 	switch f.phase {
 	case "staging":
 		v.Phase, v.Refresh, v.Step = "staging", 2, fill(l["step"], "n", "2")
@@ -343,8 +364,18 @@ func (s *server) firstStartPage(w http.ResponseWriter, r *http.Request) {
 		if st.Machines > 0 {
 			v.Lines = append(v.Lines, firstCount(lang, st.Machines, l["machines_one"], l["machines_other"]))
 		}
+		if len(st.Skipped) > 0 {
+			// The newest was damaged: an older good one is staged.
+			v.Lines = append([]string{firstCount(lang, len(st.Skipped), l["skipped_one"], l["skipped_other"])}, v.Lines...)
+		}
 	default:
 		v.Phase, v.Step = "source", fill(l["step"], "n", "2")
+		if f.from == "machine" {
+			v.Machine = f.pull.view(lang, l, s.now(), func(t int64) string { return s.firstWhen(lang, t) })
+			if v.Machine != nil && !v.Machine.Here {
+				v.Refresh = 5 // until the machine has said hello
+			}
+		}
 		if f.phase == "failed" {
 			v.Error = l[f.err]
 			if f.err == "errOther" {
@@ -430,7 +461,61 @@ func (s *server) firstStartCode(w http.ResponseWriter, r *http.Request, v *first
 	v.Phase = ""
 }
 
-// firstStartCheck takes the folder and the key and starts restoring into
+// firstStartFrom picks where the backup is: a folder on this server, the
+// S3 bucket's backups prefix or a machine with the duty Backups. Picking a
+// machine makes a fresh AKR1 code (machinepull.go).
+func (s *server) firstStartFrom(ctx context.Context, from string) {
+	f := s.firstStart
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.phase == "staging" || f.phase == "installing" {
+		return
+	}
+	switch from {
+	case "s3", "machine":
+	default:
+		from = ""
+	}
+	f.from, f.phase, f.err, f.detail = from, "", "", ""
+	if f.pull != nil {
+		f.pull.close()
+		f.pull = nil
+	}
+	if from == "machine" {
+		f.pull = s.newMachinePull(ctx)
+	}
+}
+
+// firstStartKey reads the recovery code or the recovery file; errKey is a
+// herstel.* label when neither works.
+func firstStartKey(r *http.Request) (k dbbackup.Key, bundle *recovery.Bundle, errKey string) {
+	if file, _, ferr := r.FormFile("file"); ferr == nil {
+		raw, _ := io.ReadAll(io.LimitReader(file, 128<<10))
+		file.Close()
+		if len(raw) > 0 {
+			b, perr := recovery.Parse(raw)
+			if perr != nil {
+				return nil, nil, "errFile"
+			}
+			k, err := b.Key()
+			if err != nil {
+				return nil, nil, "errFile"
+			}
+			return k, &b, ""
+		}
+	}
+	code := strings.TrimSpace(r.PostFormValue("key"))
+	if code == "" {
+		return nil, nil, "errNoKey"
+	}
+	k, err := recovery.ParseCode(code)
+	if err != nil {
+		return nil, nil, "errCode"
+	}
+	return k, nil, ""
+}
+
+// firstStartCheck takes the source and the key and starts restoring into
 // the staging folder.
 func (s *server) firstStartCheck(r *http.Request) {
 	f := s.firstStart
@@ -440,49 +525,56 @@ func (s *server) firstStartCheck(r *http.Request) {
 		return
 	}
 	fail := func(key, detail string) { f.phase, f.err, f.detail = "failed", key, detail }
-	folder := strings.TrimSpace(r.PostFormValue("folder"))
-	f.folder = folder
-	if !filepath.IsAbs(folder) {
-		fail("errRelative", "")
-		return
-	}
-	if fi, err := os.Stat(folder); err != nil || !fi.IsDir() {
-		fail("errNotThere", "")
-		return
-	}
 	var (
-		k      dbbackup.Key
-		bundle *recovery.Bundle
-		err    error
+		src  restore.Source
+		from backupdir.Source
+		pull *machinePull
 	)
-	if file, _, ferr := r.FormFile("file"); ferr == nil {
-		raw, _ := io.ReadAll(io.LimitReader(file, 128<<10))
-		file.Close()
-		if len(raw) > 0 {
-			b, perr := recovery.Parse(raw)
-			if perr != nil {
-				fail("errFile", "")
-				return
-			}
-			bundle = &b
-			if k, err = b.Key(); err != nil {
-				fail("errFile", "")
-				return
-			}
+	switch f.from {
+	case "s3":
+		f.s3 = firstS3{Endpoint: strings.TrimSpace(r.PostFormValue("endpoint")), Region: strings.TrimSpace(r.PostFormValue("region")), Bucket: strings.TrimSpace(r.PostFormValue("bucket"))}
+		if f.s3.Region == "" {
+			f.s3.Region = "us-east-1"
 		}
-	}
-	if k == nil {
-		code := strings.TrimSpace(r.PostFormValue("key"))
-		if code == "" {
-			fail("errNoKey", "")
+		c, err := recstore.NewS3(recstore.Config{Endpoint: f.s3.Endpoint, Region: f.s3.Region, Bucket: f.s3.Bucket,
+			Access: strings.TrimSpace(r.PostFormValue("access")), Secret: strings.TrimSpace(r.PostFormValue("secret"))})
+		if err != nil {
+			fail("errS3Config", "")
 			return
 		}
-		if k, err = recovery.ParseCode(code); err != nil {
-			fail("errCode", "")
+		from = backupdir.FromStore(c.Backups())
+	case "machine":
+		pull = f.pull
+		if pull == nil || !pull.here() {
+			fail("errMachineNone", "")
 			return
 		}
+		from = pull.source()
+	default:
+		folder := strings.TrimSpace(r.PostFormValue("folder"))
+		f.folder = folder
+		if !filepath.IsAbs(folder) {
+			fail("errRelative", "")
+			return
+		}
+		if fi, err := os.Stat(folder); err != nil || !fi.IsDir() {
+			fail("errNotThere", "")
+			return
+		}
+		from = backupdir.Folder(folder)
+		src.Folder = folder
 	}
-	switch err := backupdir.Check(folder, k); {
+	k, bundle, errKey := firstStartKey(r)
+	if errKey != "" {
+		fail(errKey, "")
+		return
+	}
+	src.From, src.Key, src.Bundle = from, k, bundle
+	// The source answers within a short while, or says why not.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	switch err := from.Check(ctx, k); {
+	case err == nil:
 	case errors.Is(err, backupdir.ErrMissing):
 		fail("errNotThere", "")
 		return
@@ -492,12 +584,29 @@ func (s *server) firstStartCheck(r *http.Request) {
 	case errors.Is(err, backupdir.ErrOtherKey):
 		fail("errOtherKey", "")
 		return
-	case err != nil:
+	case errors.Is(err, recstore.ErrAccess):
+		fail("errS3Access", "")
+		return
+	case errors.Is(err, recstore.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
+		fail("errS3Down", "")
+		return
+	default:
 		fail("errOther", err.Error())
 		return
 	}
-	if snaps, err := backupdir.Snapshots(folder); err != nil || len(snaps) == 0 {
-		fail("errNoSnapshot", "")
+	if snaps, err := from.Snapshots(ctx); err != nil || len(snaps) == 0 {
+		switch {
+		case f.from == "s3" && errors.Is(err, recstore.ErrAccess):
+			fail("errS3Access", "")
+		case f.from == "s3" && errors.Is(err, fs.ErrNotExist):
+			fail("errS3Empty", "")
+		case f.from == "s3" && err != nil:
+			fail("errS3Down", "")
+		case f.from == "s3":
+			fail("errS3Empty", "")
+		default:
+			fail("errNoSnapshot", "")
+		}
 		return
 	}
 	p, err := s.place()
@@ -509,9 +618,10 @@ func (s *server) firstStartCheck(r *http.Request) {
 		fail("errInUse", "")
 		return
 	}
+	kind := firstNonEmpty(f.from, "folder")
 	f.phase, f.err, f.detail, f.done, f.all = "staging", "", "", 0, 0
 	go func() {
-		st, err := restore.Stage(context.Background(), p, restore.Source{Folder: folder, Key: k, Bundle: bundle}, db.Latest(), func(done, all int) {
+		st, err := restore.Stage(context.Background(), p, src, db.Latest(), func(done, all int) {
 			f.mu.Lock()
 			f.done, f.all = done, all
 			f.mu.Unlock()
@@ -521,18 +631,27 @@ func (s *server) firstStartCheck(r *http.Request) {
 		switch {
 		case err == nil:
 			f.phase, f.staged = "staged", st
-			slog.Info("first start: backup restored into the staging folder and checked", "snapshot", st.Snapshot, "files", st.Files)
+			slog.Info("first start: backup restored into the staging folder and checked", "from", kind, "snapshot", st.Snapshot, "files", st.Files)
 		case errors.Is(err, dbbackup.ErrKey), errors.Is(err, backupdir.ErrOtherKey):
 			fail("errOtherKey", "")
 		case errors.Is(err, dbbackup.ErrNewer):
 			fail("errNewer", "")
+		case errors.Is(err, errPullGone):
+			fail("errMachineGone", "")
+		case errors.Is(err, recstore.ErrAccess):
+			fail("errS3Access", "")
+		case errors.Is(err, recstore.ErrUnavailable):
+			fail("errS3Down", "")
 		case errors.Is(err, dbbackup.ErrCorrupt), errors.Is(err, fs.ErrNotExist):
 			fail("errDamaged", "")
 		default:
 			fail("errOther", err.Error())
 		}
+		if pull != nil {
+			pull.finish(err == nil)
+		}
 		if err != nil {
-			slog.Warn("first start: restore check failed", "err", err)
+			slog.Warn("first start: restore check failed", "from", kind, "err", err)
 		}
 	}()
 }
@@ -576,12 +695,15 @@ h1{font:740 clamp(24px,4vw,34px)/1.15 Archivo,system-ui,sans-serif;margin:0 0 6p
 .step{color:#5d675f;font-size:14px;font-weight:600;margin:0}
 .card{background:#fffdf8;border:1px solid #ded6c6;border-radius:16px;padding:clamp(16px,4vw,28px);margin-top:18px}
 label{display:block;font-weight:700;margin:16px 0 4px}label:first-child{margin-top:0}
-input[type=text],textarea{width:100%;font:inherit;padding:11px 13px;border:1px solid #b9b09f;border-radius:10px;background:#fff}
+input[type=text],input[type=password],textarea{width:100%;font:inherit;padding:11px 13px;border:1px solid #b9b09f;border-radius:10px;background:#fff}
 textarea{min-height:5.5em;font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em}
 input[type=file]{font:inherit;max-width:100%}
 .hint{color:#5d675f;font-size:14.5px;margin:4px 0 0}
 button,a.btn{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:700;min-height:48px;padding:10px 22px;border-radius:26px;border:none;cursor:pointer;background:#c4421a;color:#fff;text-decoration:none;margin-top:18px}
 button.sec{background:#ebe4d6;color:#1d2422}
+.from{margin-top:18px}.from .row{gap:8px}.from form{display:contents}
+button.tab{margin-top:6px;min-height:44px;padding:8px 18px;background:#ebe4d6;color:#1d2422;font-weight:600}
+button.tab[aria-current]{background:#1d2422;color:#fffdf8}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .err{background:#fde8e1;border:1px solid #e2a08c;color:#7b2410;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .ok{border-left:4px solid #2e8540;padding-left:12px}
@@ -601,14 +723,37 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:#ebe4d6
 <label for="code">{{.L.codeLabel}}</label><input type="text" id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus>
 <p class="hint">{{.L.codeHint}}</p><button type="submit">{{.L.next}}</button></form>
 <p class="hint">{{.L.newBand}}</p>
-{{else if eq .Phase "source"}}<form class="card" method="post" action="/herstel" enctype="multipart/form-data"><input type="hidden" name="step" value="check">
+{{else if eq .Phase "source"}}<nav class="from" aria-label="{{.L.fromLabel}}"><p class="step">{{.L.fromLabel}}</p><div class="row">
+<form method="post" action="/herstel"><input type="hidden" name="step" value="from"><input type="hidden" name="from" value="folder"><button type="submit" class="tab"{{if eq .From ""}} aria-current="true"{{end}} data-from="folder">{{.L.fromFolder}}</button></form>
+<form method="post" action="/herstel"><input type="hidden" name="step" value="from"><input type="hidden" name="from" value="s3"><button type="submit" class="tab"{{if eq .From "s3"}} aria-current="true"{{end}} data-from="s3">{{.L.fromS3}}</button></form>
+<form method="post" action="/herstel"><input type="hidden" name="step" value="from"><input type="hidden" name="from" value="machine"><button type="submit" class="tab"{{if eq .From "machine"}} aria-current="true"{{end}} data-from="machine">{{.L.fromMachine}}</button></form>
+</div></nav>
+{{if and (eq .From "machine") .Machine (not .Machine.Here)}}<div class="card" data-machine-pull>
 {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
-<label for="folder">{{.L.folderLabel}}</label><input type="text" id="folder" name="folder" value="{{.Folder}}" placeholder="/mnt/usb/akkoord-backup" spellcheck="false" required autofocus>
-<p class="hint">{{.L.folderHint}}</p>
-<label for="key">{{.L.keyLabel}}</label><textarea id="key" name="key" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
+<p>{{.L.machineLead}}</p>
+{{if .Machine.Off}}<p class="err" role="alert" data-machine-off>{{.L.machineOff}}</p>
+{{else if .Machine.Expired}}<p class="err" role="alert">{{.L.machineExpired}}</p><form method="post" action="/herstel"><input type="hidden" name="step" value="machinecode"><button type="submit">{{.L.machineNewCode}}</button></form>
+{{else}}<label>{{.L.machineStep}}</label><p><code data-restore-command>{{.Machine.Command}}</code></p>
+<p class="hint">{{.L.machineHint}}</p>
+<p role="status" data-machine-wait><strong>{{.L.machineWaiting}}</strong></p><div class="bar"><i></i></div>{{end}}
+</div>
+{{else}}<form class="card" method="post" action="/herstel" enctype="multipart/form-data" data-source="{{if .From}}{{.From}}{{else}}folder{{end}}"><input type="hidden" name="step" value="check">
+{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+{{if eq .From "s3"}}<p>{{.L.s3Lead}}</p>
+<label for="endpoint">{{.L.s3Endpoint}}</label><input type="text" id="endpoint" name="endpoint" value="{{.S3.Endpoint}}" placeholder="https://s3.example.com" spellcheck="false" autocomplete="off" required autofocus>
+<p class="hint">{{.L.s3EndpointHint}}</p>
+<label for="region">{{.L.s3Region}}</label><input type="text" id="region" name="region" value="{{if .S3.Region}}{{.S3.Region}}{{else}}us-east-1{{end}}" spellcheck="false" autocomplete="off">
+<label for="bucket">{{.L.s3Bucket}}</label><input type="text" id="bucket" name="bucket" value="{{.S3.Bucket}}" spellcheck="false" autocomplete="off" required>
+<label for="access">{{.L.s3Access}}</label><input type="text" id="access" name="access" spellcheck="false" autocomplete="off" required>
+<label for="secret">{{.L.s3Secret}}</label><input type="password" id="secret" name="secret" autocomplete="off" required>
+<p class="hint">{{.L.s3KeysHint}}</p>
+{{else if eq .From "machine"}}<p class="ok" data-machine-here><strong>{{.L.machineHere}}</strong></p><ul>{{range .Machine.Lines}}<li>{{.}}</li>{{end}}</ul>
+{{else}}<label for="folder">{{.L.folderLabel}}</label><input type="text" id="folder" name="folder" value="{{.Folder}}" placeholder="/mnt/usb/akkoord-backup" spellcheck="false" required autofocus>
+<p class="hint">{{.L.folderHint}}</p>{{end}}
+<label for="key">{{.L.keyLabel}}</label><textarea id="key" name="key" autocomplete="off" autocapitalize="characters" spellcheck="false"{{if eq .From "machine"}} autofocus{{end}}></textarea>
 <p class="hint">{{.L.keyHint}}</p>
 <label for="file">{{.L.fileLabel}}</label><input type="file" id="file" name="file" accept=".txt,text/plain">
-<button type="submit">{{.L.check}}</button></form>
+<button type="submit">{{.L.check}}</button></form>{{end}}
 {{else if eq .Phase "staging"}}<div class="card" role="status"><p><strong>{{.L.staging}}</strong></p>{{range .Lines}}<p>{{.}}</p>{{end}}<div class="bar"><i></i></div><p class="hint">{{.L.stagingNote}}</p></div>
 {{else if eq .Phase "staged"}}<div class="card"><p class="ok"><strong>{{.L.checked}}</strong></p><ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
 <p class="hint">{{.L.installNote}}</p>

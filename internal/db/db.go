@@ -512,6 +512,23 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_musician_video_gone_notices.sql") {
+		// The same, for a musician's own video (store/fwgone.go): in their bell.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'bemiddeling', 'problem')`, `'bemiddeling', 'problem', 'videoweg')`},
+		}); err != nil {
+			return err
+		}
+	} else if strings.HasSuffix(name, "_video_gone_notices.sql") {
+		// The admin gave up video that lived only at a Frameworks tenant
+		// that is gone: the band's lids are told (store/fwgone.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			// After W31's 'take' (migration 0270).
+			{"notices", `'lesinbox', 'take')`, `'lesinbox', 'take', 'videoweg')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_roles.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"notices", `'aanvraag', 'mededeling')`, `'aanvraag', 'mededeling', 'roles')`},

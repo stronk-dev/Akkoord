@@ -42,6 +42,7 @@ type fakeEngine struct {
 	backupOK   bool
 	backups    int
 	n          int
+	pullErr    error // a registry that refuses every pull (denied, offline)
 }
 
 func (f *fakeEngine) Find(_ context.Context, project, service string) (string, error) {
@@ -83,6 +84,9 @@ func (f *fakeEngine) Inspect(_ context.Context, id string) (Container, error) {
 }
 
 func (f *fakeEngine) Pull(_ context.Context, ref string) error {
+	if f.pullErr != nil {
+		return f.pullErr
+	}
 	img := f.registry[ref]
 	if img == nil {
 		return errors.New("manifest unknown")
@@ -404,8 +408,29 @@ func TestHelperRefusesOlderAndUnknownReleases(t *testing.T) {
 	f.cli("request", map[string]any{"version": "v2031.02.01"})
 	h.Pass(ctx)
 	st = f.cli("status", map[string]any{})
-	if st.Plan != "" || st.Request != "" || st.Helper.Problem != "pull" || st.Helper.Tag != "v2031.02.01" {
-		t.Fatalf("a release that cannot be fetched says so: %+v %+v", st, st.Helper)
+	if st.Plan != "" || st.Request != "" || st.Helper.Problem != "unpublished" || st.Helper.Tag != "v2031.02.01" {
+		t.Fatalf("a tag without images (yet) says it is not published: %+v %+v", st, st.Helper)
+	}
+	f.pullErr = errors.New("pull access denied for ghcr.io/example/akkoord, repository does not exist or may require 'docker login'")
+	f.cli("request", map[string]any{"version": "v2031.03.01"})
+	h.Pass(ctx)
+	st = f.cli("status", map[string]any{})
+	if st.Plan != "" || st.Request != "" || st.Helper.Problem != "pull" || st.Helper.Tag != "v2031.03.01" {
+		t.Fatalf("a registry that refuses says it could not fetch: %+v %+v", st, st.Helper)
+	}
+}
+
+// Docker's words for a tag without an image, and for other failures.
+func TestUnpublished(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"manifest unknown": true,
+		"manifest for ghcr.io/example/akkoord:v2031.02.01 not found: manifest unknown: manifest unknown": true,
+		"Get \"https://ghcr.io/v2/\": dial tcp: lookup ghcr.io: no such host":                            false,
+		"pull access denied for example/akkoord, repository does not exist":                              false,
+	} {
+		if Unpublished(errors.New(msg)) != want {
+			t.Errorf("%q: %v", msg, !want)
+		}
 	}
 }
 

@@ -191,12 +191,30 @@ func SecretHash(secret []byte) string {
 }
 
 // Private: the machine listener and the addresses in a code are loopback,
-// private or link-local, never a public address.
+// private, link-local or carrier-grade NAT (100.64.0.0/10, the IPv4
+// addresses of Tailscale and similar overlays; band leader's decision,
+// 25 Dec 2026), never a public address.
 func Private(a netip.AddrPort) bool {
-	ip := a.Addr()
-	return a.IsValid() && a.Port() != 0 && ip.Zone() == "" &&
-		(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
+	return a.IsValid() && a.Port() != 0 && privateAddr(a.Addr())
 }
+
+func privateAddr(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.Zone() == "" && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || Shared(ip))
+}
+
+// ErrPublic: an address the listener refuses because anyone on the
+// internet could reach it (a public address, or an unspecified one that
+// binds every interface). Beheer names it in plain words.
+var ErrPublic = errors.New("not a private address")
+
+// PublicError is the refusal of one public address.
+type PublicError struct{ What, Addr string }
+
+func (e *PublicError) Error() string {
+	return e.What + ": " + e.Addr + " is a public address: machines connect only over a loopback, private, link-local or carrier-grade NAT (100.64.0.0/10, Tailscale) address"
+}
+func (e *PublicError) Unwrap() error { return ErrPublic }
 
 // ParseListen reads -machines-listen: comma-separated ip:port, each private.
 // Port 0 picks a free port (tests).
@@ -215,7 +233,8 @@ func ParseListen(raw string) ([]netip.AddrPort, error) {
 // binds, such as an app in a Docker container behind a port published on a
 // private host address. Comma-separated ip:port or a bare ip, which takes
 // port (the listener's; 0 while it is unknown). The same limits as the
-// listener: loopback, private or link-local, never a public or shared one.
+// listener: loopback, private, link-local or carrier-grade NAT, never a
+// public one.
 func ParseAdvertise(raw string, port uint16) ([]netip.AddrPort, error) {
 	return parseAddrs("machines advertise", raw, func(f string) (netip.AddrPort, error) {
 		if a, err := netip.ParseAddrPort(f); err == nil {
@@ -242,11 +261,11 @@ func parseAddrs(what, raw string, parse func(string) (netip.AddrPort, error)) ([
 		}
 		a = netip.AddrPortFrom(a.Addr().Unmap(), a.Port())
 		ip := a.Addr()
-		if ip.Zone() == "" && Shared(ip) {
-			return nil, errors.New(what + ": " + f + " is a shared (Tailscale or carrier-grade NAT) address, not a private one: use the tailnet's IPv6 address (fd7a:115c:a1e0::…) or a WireGuard or LAN address")
+		if ip.Zone() != "" {
+			return nil, errors.New(what + ": " + f + " names an interface zone; give the address alone")
 		}
-		if ip.Zone() != "" || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
-			return nil, errors.New(what + ": " + f + " is not a loopback, private or link-local address")
+		if !privateAddr(ip) {
+			return nil, &PublicError{what, f}
 		}
 		if !slices.Contains(out, a) {
 			out = append(out, a)
