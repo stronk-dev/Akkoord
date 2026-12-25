@@ -219,10 +219,10 @@ try {
   const rset = (await call(J, 'POST', '/api/setlists', { name: 'Repetitieset', date: REH, place: 'Oefenhok Noord', items: [{ song: s1.id, note: 'Noor begint GIRAF' }, { break: true }, { song: s2.id }] })).j;
   await J.size(390, 844);
   await J.go('/setlijsten/' + rset.id);
-  await J.until(`return document.querySelector('#lMain [data-a=options]')?.offsetWidth`, 8000);
   await J.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d)}`);
-  await J.ev(`const o=document.querySelector('#lMain [data-a=options]');if(o.getAttribute('aria-expanded')!=='true')o.click()`);
-  const setShared = await J.until(`const b=[...document.querySelectorAll('#lMain [data-a=delen]')].find(b=>b.offsetWidth);if(!b)return null;b.click();await new Promise(r=>setTimeout(r,600));return window.__shared[0]?.text||null`, 10000);
+  await J.until(`return document.querySelector('.view.active .objhead .objmore')?.offsetWidth`, 8000);
+  await J.click('.view.active .objhead .objmore');
+  const setShared = await J.until(`const i=[...document.querySelectorAll('[role=menuitem]')].find(b=>b.offsetWidth&&b.textContent.trim()==='Naar de groepsapp');if(!i)return null;i.click();await new Promise(r=>setTimeout(r,600));const d=window.__shared[0];return d?[d.text,d.url].filter(Boolean).join(' '):null`, 10000);
   const setLink = ((setShared || '').match(/https?:\/\/\S+/) || [''])[0].replace(BASE, '');
   check(/Repetitieset/.test(setShared || '') && /^\/setlijst\/l[\w-]{24}$/.test(setLink), 'Delen on a set: its line with the set group link /setlijst/…', setShared);
   const SV = await page(); await SV.size(390, 844);
