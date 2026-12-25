@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-25-opslag-machine-en-s3",
+    "date": "2026-12-25",
+    "title": "Opnames op een machine én in S3",
+    "items": [
+      "Heeft je server een opnamemachine en S3-opslag, dan gebruik je ze nu samen. In Beheer kies je per band waar de originelen heen gaan: op de machine, in S3, of op de machine en in S3 zodra die vol is.",
+      "Kies je een andere plek, dan verhuizen de bestaande kopieën vanzelf via je server. Tot dan spelen ze af waar ze staan.",
+      "Beide plekken hebben hun eigen versleuteling, die je los aan of uit zet."
+    ]
+  },
+  {
     "id": "2026-12-25-woorden",
     "date": "2026-12-25",
     "title": "Eén woord voor één ding",

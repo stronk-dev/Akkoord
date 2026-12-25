@@ -482,8 +482,8 @@ func (s *server) cardOriginal(ctx context.Context, c store.CardRecording) (io.Re
 			return f, nil
 		}
 	}
-	if c.Remote && c.Key != "" && c.Target == s.target && s.remote != nil {
-		return s.remote.Get(ctx, c.Key)
+	if st := s.storeAt(c.Target); c.Remote && c.Key != "" && st != nil {
+		return st.Get(ctx, c.Key)
 	}
 	if c.Remote && isVaultTarget(c.Target) {
 		return nil, recstore.ErrUnavailable
@@ -746,7 +746,9 @@ func (s *server) placeCard(ctx context.Context, id int64) {
 		return
 	}
 	path := s.cardPath(c.ID, c.Ext)
-	if !(c.Remote && c.Target == s.target) {
+	// A card recording follows the server's store choice (stores.go).
+	choice := s.recordingStoreFor(ctx, 0)
+	if !(c.Remote && s.storeAt(c.Target) != nil && s.acceptsTarget(choice, c.Target)) {
 		f, err := os.Open(path)
 		if err != nil {
 			return
@@ -756,26 +758,33 @@ func (s *server) placeCard(ctx context.Context, id int64) {
 		if err != nil {
 			return
 		}
-		if c.Key == "" || c.Target != s.target {
+		target := s.pickTarget(choice, c.Size)
+		old, oldTarget := c.Key, c.Target
+		if c.Key == "" || c.Target != target {
 			c.Key = rand.Text()
 		}
-		c.Target, c.Digest = s.target, sum
+		c.Target, c.Digest, c.Remote = target, sum, false
 		if err := s.st.SetCardCopy(ctx, c); err != nil { // the key is known before any byte leaves
 			return
 		}
-		if err := s.mirror(ctx, c.Key, f, c.Size, sum, false); err != nil {
+		if err := s.mirror(ctx, c.Target, c.Key, f, c.Size, sum, false); err != nil {
 			if ctx.Err() == nil {
 				slog.Warn("card recording: copy to the recordings target failed", "id", c.ID)
 			}
 			return
 		}
 		if _, err := s.st.CardRecording(ctx, c.ID); errors.Is(err, store.ErrNotFound) {
-			s.remote.Delete(ctx, c.Key) // deleted with its card or account meanwhile
+			s.storeAt(c.Target).Delete(ctx, c.Key) // deleted with its card or account meanwhile
 			return
 		}
 		c.Remote = true
 		if err := s.st.SetCardCopy(ctx, c); err != nil {
 			return
+		}
+		// The copy in the store the choice no longer names; this server
+		// still holds the original.
+		if st := s.storeAt(oldTarget); old != "" && old != c.Key && st != nil {
+			st.Delete(ctx, old)
 		}
 	}
 	if policy != "s3" {

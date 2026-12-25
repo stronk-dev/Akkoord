@@ -46,7 +46,9 @@ type PartSet struct {
 	Gen, Bytes, MadeAt                 int64
 	Model, WeightsSHA, Version, Runner string
 	Key, Digest, Policy, Target        string
-	Files                              map[string]PartFile
+	// Store: the band's store choice (storechoice.go).
+	Store string
+	Files map[string]PartFile
 }
 
 // Parts reads source, job and active generation together. viewer=0 is for
@@ -58,13 +60,13 @@ func (s *Store) Parts(ctx context.Context, ws, id, viewer int64) (p PartSet, err
  CASE WHEN NOT src.eligible AND coalesce(j.state,'queued')='queued' THEN 'deferred' ELSE coalesce(j.state,'queued') END,
  coalesce(t.gen,0),coalesce(t.bytes,0),coalesce(t.made_at,0),
  coalesce(t.model_set,''),coalesce(t.weights_sha,''),coalesce(t.worker_version,''),coalesce(t.runner_id,''),
- coalesce(t.object_key,''),coalesce(t.digest,''),coalesce(t.policy,''),coalesce(t.target,''),coalesce(t.manifest,'{}')
+ coalesce(t.object_key,''),coalesce(t.digest,''),coalesce(t.policy,''),coalesce(t.target,''),coalesce(t.manifest,'{}'),`+storeSQL("r.workspace_id")+`
  FROM recordings r JOIN part_sources src ON src.id=r.id LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
  LEFT JOIN jobs j ON j.recording_id=r.id AND j.kind='parts'
  LEFT JOIN recording_parts t ON t.recording_id=r.id AND t.audio_rev=r.audio_rev
  WHERE r.workspace_id=?1 AND r.id=?2 AND (?3=0 OR `+visibleSQL("?3")+`)`, ws, id, viewer).Scan(
 		&p.Workspace, &p.Recording, &p.AudioRev, &p.WantedPolicy, &p.JobID, &p.Attempt, &p.State,
-		&p.Gen, &p.Bytes, &p.MadeAt, &p.Model, &p.WeightsSHA, &p.Version, &p.Runner, &p.Key, &p.Digest, &p.Policy, &p.Target, &manifest)
+		&p.Gen, &p.Bytes, &p.MadeAt, &p.Model, &p.WeightsSHA, &p.Version, &p.Runner, &p.Key, &p.Digest, &p.Policy, &p.Target, &manifest, &p.Store)
 	if err == nil {
 		err = json.Unmarshal([]byte(manifest), &p.Files)
 	}

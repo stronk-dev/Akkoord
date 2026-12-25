@@ -115,6 +115,11 @@ func (s *server) placementChanged() {
 	s.placement.duties = nil
 	s.placement.mu.Unlock()
 	s.backupDutiesChanged()
+	// The machine that holds recordings decides whether S3 beside it
+	// may keep originals only there (stores.go).
+	if s.s3store != nil {
+		s.refreshMirrorOnly()
+	}
 }
 
 // machineNames maps machine ids (and runner ids) to names for the console.
@@ -349,7 +354,7 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 	var inUse func(*sql.Tx) (bool, error)
 	switch in.Subject {
 	case "class:recordings":
-		inUse = store.RecordingsInUse(ctx)
+		inUse = store.RecordingsInUseOn(ctx, s.bothStores())
 	case "class:catalogue":
 		inUse = func(*sql.Tx) (bool, error) { return s.catalogueOnMachine(ctx), nil }
 	}
@@ -440,7 +445,7 @@ func (s *server) retireBlockers(ctx context.Context, id string) []string {
 	out := []string{}
 	ds := s.duties()[id]
 	if slices.Contains(ds, "class:recordings") {
-		if s.st.RecordingsRemote(ctx) || s.st.Returning(ctx) == id || s.target != "" && s.st.RemoteObjects(ctx, s.target)+s.st.RemoteCleanup(ctx, s.target) > 0 {
+		if s.st.RecordingsRemoteOn(ctx, s.bothStores()) || s.st.Returning(ctx) == id || s.target != "" && s.st.RemoteObjects(ctx, s.target)+s.st.RemoteCleanup(ctx, s.target) > 0 {
 			out = append(out, "recordings")
 		}
 	}

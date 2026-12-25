@@ -53,7 +53,7 @@ func (s *server) recordingsMode(ctx context.Context) (mode string, bands, left, 
 		left = s.st.RemoteObjects(ctx, s.target)
 		cleanup = s.st.RemoteCleanup(ctx, s.target)
 	}
-	if mode == "none" && left > 0 && !s.st.RecordingsRemote(ctx) {
+	if mode == "none" && left > 0 && !s.st.RecordingsRemoteOn(ctx, s.bothStores()) {
 		mode = "returning"
 	}
 	return
@@ -82,7 +82,7 @@ type recordingEstimate struct {
 // Only read database receipts and the latest capacity reports. Never open
 // a private file, create a store on the machine, or start a transfer here.
 func (s *server) recordingEstimate(ctx context.Context, m store.Machine, holder string, band int64, policy string) (out recordingEstimate, err error) {
-	out.PlacementPlan, err = s.st.PreviewPlacement(ctx, s.target, band, policy)
+	out.PlacementPlan, err = s.st.PreviewPlacement(ctx, s.target, band, policy, s.s3target)
 	if err != nil {
 		return
 	}
@@ -306,7 +306,7 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 		s.jobs.place(0)
 		s.jobs.placeMedia(0)
 	}
-	if s.st.ServerPolicy(ctx) == "local" && holder == m.ID && !s.st.RecordingsRemote(ctx) {
+	if s.st.ServerPolicy(ctx) == "local" && holder == m.ID && !s.st.RecordingsRemoteOn(ctx, s.bothStores()) {
 		s.st.SetReturning(ctx, m.ID)
 		rev = s.finishReturn(ctx, s.actor(r), m.ID, rev)
 	} else {
@@ -324,10 +324,10 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 // local and nothing of this app is left on it ("Niet hier" done). Until
 // then the duty stays, so originals can come back from the machine.
 func (s *server) finishReturn(ctx context.Context, a store.Actor, id string, rev int64) int64 {
-	if s.classHolder("recordings") != id || s.st.RecordingsRemote(ctx) || s.target != "" && s.st.RemoteObjects(ctx, s.target)+s.st.RemoteCleanup(ctx, s.target) > 0 {
+	if s.classHolder("recordings") != id || s.st.RecordingsRemoteOn(ctx, s.bothStores()) || s.target != "" && s.st.RemoteObjects(ctx, s.target)+s.st.RemoteCleanup(ctx, s.target) > 0 {
 		return rev
 	}
-	next, err := s.st.SetDuty(ctx, a, id, "class:recordings", false, -1, store.RecordingsInUse(ctx))
+	next, err := s.st.SetDuty(ctx, a, id, "class:recordings", false, -1, store.RecordingsInUseOn(ctx, s.bothStores()))
 	if err != nil {
 		return rev
 	}
@@ -359,7 +359,8 @@ func (s *server) setRemoteOnly(r *http.Request, on bool) error {
 		return err
 	}
 	v.cfg.AllowRemoteOnly = on
-	s.st.SetMirrorOnly(!on)
+	v.remoteOnly.Store(on)
+	s.mirrorOnlyWith(on)
 	if err := s.st.LogRemoteOnly(r.Context(), s.actor(r), on); err != nil {
 		slog.Error("logging remote-only switch", "err", err)
 	}

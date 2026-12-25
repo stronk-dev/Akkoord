@@ -18,13 +18,16 @@ type MediaPlacement struct {
 	Ext                 string
 	Size                int64
 	Local, Remote       bool
+	// Store: the store choice for this item: its band's (storechoice.go),
+	// or the one its video policy names ('worker' or 's3').
+	Store string
 }
 
 func (s *Store) MediaPlacement(ctx context.Context, id int64) (p MediaPlacement, err error) {
 	err = s.DB.QueryRowContext(ctx, `SELECT `+s.mediaPlacementSQL()+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),
- coalesce(c.ext,m.ext),coalesce(c.size,0),coalesce(c.local_ok,1),coalesce(c.s3_ok,0)
+ coalesce(c.ext,m.ext),coalesce(c.size,0),coalesce(c.local_ok,1),coalesce(c.s3_ok,0),`+mediaStoreSQL+`
  FROM media m LEFT JOIN recording_policies p ON p.workspace_id=m.workspace_id LEFT JOIN media_copies c ON c.media_id=m.id
- WHERE m.id=?`, id).Scan(&p.Policy, &p.Key, &p.Target, &p.Digest, &p.Ext, &p.Size, &p.Local, &p.Remote)
+ WHERE m.id=?`, id).Scan(&p.Policy, &p.Key, &p.Target, &p.Digest, &p.Ext, &p.Size, &p.Local, &p.Remote, &p.Store)
 	return
 }
 
