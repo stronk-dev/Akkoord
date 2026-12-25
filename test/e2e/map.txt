@@ -104,7 +104,7 @@ internal/machine/**             machinelink workerjobs backups machinereplace
 internal/server/machinelanes.go machinelink machines workerjobs jobs catworker backups machinereplace
 internal/server/machinereplace.go machinereplace machinelink machines
 internal/store/machinemoves.go  machinereplace
-cmd/akkoord/machine.go          machinereplace machinelink machines
+cmd/akkoord/machine.go          machinereplace machinelink machines backups
 internal/server/backup.go       backups machinereplace
 internal/server/backup_test.go  NONE
 internal/store/backups.go       backups
@@ -119,6 +119,8 @@ cmd/akkoord/backup.go           backups
 internal/recovery/**            backups
 internal/restore/**             backups
 internal/server/firststart.go   backups
+internal/server/machinepull.go  backups
+internal/server/herstelvan_test.go NONE
 internal/server/recovery.go     backups basis admin
 internal/server/recovery_test.go NONE
 internal/store/backuprecovery.go backups

@@ -215,6 +215,11 @@ func (s *server) startMachines() {
 	mux := http.NewServeMux()
 	mux.HandleFunc(machine.PathEnroll, l.limits.limit(l.enroll))
 	mux.HandleFunc(machine.PathReach, l.limits.limit(l.reach))
+	// /herstel "Van een machine": only while a fresh server's page waits
+	// for a machine, with the restore code's secret (machinepull.go).
+	mux.HandleFunc(machine.PathRestoreHello, l.limits.limit(l.restoreHello))
+	mux.HandleFunc(machine.PathRestoreNext, l.restoreNext)
+	mux.HandleFunc(machine.PathRestoreObject, l.restoreObject)
 	mux.HandleFunc(machine.PathControl, l.authed(l.control))
 	mux.HandleFunc(machine.PathRenew, l.authed(l.renew))
 	mux.HandleFunc(machine.PathJobs, l.authed(l.jobs))

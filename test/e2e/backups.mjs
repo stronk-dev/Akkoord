@@ -35,6 +35,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -587,7 +588,7 @@ try {
     'backup.key and media/.urlkey in place, the marker written, no staging folder left');
   // The new host starts on the restored data, with its machine listener elsewhere.
   const freePort = () => new Promise(res => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)) }) });
-  const [web2, mach2, web3] = [await freePort(), await freePort(), await freePort()];
+  const [web2, mach2, web3, mach3] = [await freePort(), await freePort(), await freePort(), await freePort()];
   const servers = [];
   const startServer = async (port, args) => {
     const sp = spawn(bin, ['-addr', `127.0.0.1:${port}`, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -672,7 +673,7 @@ try {
   // ---- E21: a fresh server's first start page restores only ----
   const host3 = temp(), db3 = join(host3, 'data', 'akkoord.db');
   mkdirSync(dirname(db3), { recursive: true });
-  const s3 = await startServer(web3, ['-data', db3]);
+  const s3 = await startServer(web3, ['-data', db3, '-machines-listen', `127.0.0.1:${mach3}`]);
   const codeFile3 = join(dirname(db3), 'herstel-code.txt');
   const code3 = existsSync(codeFile3) ? (readFileSync(codeFile3, 'utf8').match(/^([0-9A-Z]{4}-[0-9A-Z]{4})\n$/) || [])[1] : undefined;
   check(!!code3 && s3.log.includes('/herstel') && s3.log.includes('herstel-code.txt') && !s3.log.includes(code3), 'a fresh server writes a one-time code for its first start page next to its database, never into its log', s3.log.slice(-600));
@@ -703,6 +704,67 @@ try {
   await submit('form button[type=submit]');
   check(await phase() === 'source', 'the code from the log opens the next step', await r3.ev(`return document.body.textContent.slice(0,400)`));
   await shots('source');
+
+  // ---- M34: Van S3. The bucket's akkoord/backups/ prefix, read in place. ----
+  // A minimal S3 (ListObjectsV2, HEAD, ranged GET) over the job's bucket
+  // folder: the server reads; anything that writes is refused.
+  const bucketWrites = [];
+  const fakeS3 = createHttpServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (req.method !== 'GET' && req.method !== 'HEAD') { bucketWrites.push(req.method + ' ' + u.pathname); res.writeHead(403).end(); return }
+    if (u.pathname === '/e2e' && u.searchParams.get('list-type') === '2') {
+      const pfx = u.searchParams.get('prefix') || '';
+      const keys = existsSync(join(s3dir, pfx)) ? readdirSync(join(s3dir, pfx)).filter(f => !f.endsWith('.part')).map(f => pfx + f) : [];
+      res.writeHead(200, { 'Content-Type': 'application/xml' }).end(`<ListBucketResult>${keys.map(k => `<Contents><Key>${k}</Key></Contents>`).join('')}<IsTruncated>false</IsTruncated></ListBucketResult>`);
+      return;
+    }
+    const f = join(s3dir, decodeURIComponent(u.pathname.replace(/^\/e2e\//, '')));
+    if (!u.pathname.startsWith('/e2e/') || !existsSync(f)) { res.writeHead(404).end(); return }
+    const b = readFileSync(f), m = /^bytes=(\d+)-$/.exec(req.headers.range || '');
+    if (m) { const from = +m[1]; res.writeHead(206, { 'Content-Length': b.length - from, 'Content-Range': `bytes ${from}-${b.length - 1}/${b.length}` }).end(req.method === 'HEAD' ? undefined : b.subarray(from)); return }
+    res.writeHead(200, { 'Content-Length': b.length }).end(req.method === 'HEAD' ? undefined : b);
+  });
+  await new Promise(r => fakeS3.listen(0, '127.0.0.1', r));
+  const s3url = `http://127.0.0.1:${fakeS3.address().port}`;
+  try {
+    await submit('[data-from=s3]');
+    check(await r3.ev(`return !!document.querySelector('form[data-source=s3] [name=endpoint]')&&document.querySelector('[data-from=s3]').getAttribute('aria-current')==='true'&&document.querySelector('[name=secret]').type==='password'`),
+      'Van S3: the address, region, bucket and keys, the secret as a password field', await r3.ev(`return document.querySelector('main').textContent.slice(0,600)`));
+    await shots('s3');
+    const fillS3 = async (secret) => {
+      await r3.type('[name=endpoint]', s3url); await r3.type('[name=region]', 'garage'); await r3.type('[name=bucket]', 'e2e');
+      await r3.type('[name=access]', 'AKIDE2EFIXTURE'); await r3.type('[name=secret]', secret); await r3.type('[name=key]', recCode);
+    };
+    await fillS3('e2e-s3-secret-fixture');
+    await submit('form[data-source=s3] button[type=submit]');
+    check(await r3.until(`return document.querySelector('[data-herstel]')?.dataset.herstel==='staged'`, 60000), 'Van S3: the newest snapshot and every file came straight from the bucket and were checked', await r3.ev(`return document.body.textContent.slice(0,600)`) + ' | ' + s3.log.slice(-600));
+    check(bucketWrites.length === 0, 'Van S3 only reads: nothing was written to or deleted from the bucket', bucketWrites.join(', '));
+    check(!s3.log.includes('e2e-s3-secret-fixture') && !s3.log.includes('AKIDE2EFIXTURE') && !(await r3.ev(`return document.documentElement.outerHTML`)).includes('e2e-s3-secret-fixture'), 'the S3 keys are not in the log or on the page');
+    await submit('[data-herstel] form [name=step][value=again] ~ button');
+    check(await r3.ev(`const f=document.querySelector('form[data-source=s3]');return !!f&&f.querySelector('[name=endpoint]').value===${JSON.stringify(s3url)}&&f.querySelector('[name=access]').value===''&&f.querySelector('[name=secret]').value===''`),
+      'Andere back-up kiezen: back on the S3 form with the address, never the keys');
+  } finally { fakeS3.close() }
+
+  // ---- M35: Van een machine. kluis sends its backups over the listener. ----
+  await submit('[data-from=machine]');
+  const restoreCmd = await r3.ev(`return document.querySelector('[data-restore-command]')?.textContent||''`);
+  const akr = (restoreCmd.match(/-code (AKR1-[A-Z2-7-]+)/) || [])[1];
+  check(!!akr && await r3.ev(`return !!document.querySelector('[data-machine-wait]')&&!document.querySelector('[name=key]')&&!!document.querySelector('meta[http-equiv=refresh]')`), 'Van een machine: a restore code and the one command, waiting for the machine', restoreCmd);
+  await shots('machine-wait');
+  let sendLog = '';
+  const sender = spawn(bin, ['machine', 'send-backups', '-code', akr, '-store', pool], { stdio: ['ignore', 'pipe', 'pipe'] });
+  sender.stdout.on('data', d => { sendLog += d }); sender.stderr.on('data', d => { sendLog += d });
+  const senderDone = new Promise(r => sender.on('exit', code => r(code)));
+  for (let i = 0; i < 40 && !(await r3.ev(`return !!document.querySelector('[data-machine-here]')`).catch(() => false)); i++) { await sleep(1000); await nav('/herstel').catch(() => {}) }
+  check(await r3.ev(`return !!document.querySelector('[data-machine-here]')&&!!document.querySelector('[name=key]')&&!document.querySelector('meta[http-equiv=refresh]')`), 'the machine checked in: how many backups and the newest, then the recovery code', sendLog);
+  await shots('machine-here');
+  await r3.type('[name=key]', recCode);
+  await submit('form[data-source=machine] button[type=submit]');
+  check(await r3.until(`return document.querySelector('[data-herstel]')?.dataset.herstel==='staged'`, 90000), 'Van een machine: kluis sent the snapshot and each file it was asked for; all checked', await r3.ev(`return document.body.textContent.slice(0,600)`) + ' | ' + sendLog);
+  const sentCode = await Promise.race([senderDone, sleep(30000).then(() => 'timeout')]);
+  check(sentCode === 0 && sendLog.includes('done') && !sendLog.includes(akr) && !s3.log.includes(akr), 'send-backups hears done and exits; the code is in neither log', `${sentCode} ${sendLog}`);
+  await submit('[data-herstel] form [name=step][value=again] ~ button');
+  await submit('[data-from=folder]');
   await r3.type('[name=folder]', join(host3, 'not-mounted'));
   await r3.type('[name=key]', recCode);
   await submit('form button[type=submit]');

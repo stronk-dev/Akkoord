@@ -213,10 +213,13 @@ func contents(dir string, n int) (files, hidden []string, err error) {
 	return files, hidden, err
 }
 
-// Source is where a restore comes from: a backup folder and its key (from
-// backup.key, the recovery file's bundle or the code on the sheet).
+// Source is where a restore comes from: a backup folder (or From: the
+// bucket's backups prefix, or a machine sending its backups folder) and
+// its key (from backup.key, the recovery file's bundle or the code on the
+// sheet).
 type Source struct {
 	Folder   string
+	From     backupdir.Source // read instead of Folder when set
 	Key      dbbackup.Key
 	Bundle   *recovery.Bundle
 	Snapshot string // "" for the newest
@@ -243,16 +246,20 @@ type Staged struct {
 // program knows). progress, when set, hears each file.
 func Stage(ctx context.Context, p Place, src Source, latest int, progress func(done, total int)) (Staged, error) {
 	st := Staged{Place: p}
-	if err := backupdir.Check(src.Folder, src.Key); err != nil {
+	from := src.From
+	if from == nil {
+		from = backupdir.Folder(src.Folder)
+	}
+	if err := from.Check(ctx, src.Key); err != nil {
 		return st, err
 	}
 	if src.Snapshot == "" {
-		snaps, err := backupdir.Snapshots(src.Folder)
+		snaps, err := from.Snapshots(ctx)
 		if err != nil {
 			return st, err
 		}
 		if len(snaps) == 0 {
-			return st, fmt.Errorf("%w: no snapshot in %s", fs.ErrNotExist, src.Folder)
+			return st, fmt.Errorf("%w: no snapshot in the backup", fs.ErrNotExist)
 		}
 		src.Snapshot = snaps[0].Key
 	}
@@ -261,7 +268,7 @@ func Stage(ctx context.Context, p Place, src Source, latest int, progress func(d
 	if err := os.RemoveAll(dir); err != nil {
 		return st, err
 	}
-	r, err := backupdir.RestoreWith(ctx, src.Folder, src.Key, src.Snapshot, dir, latest, progress)
+	r, err := backupdir.RestoreFrom(ctx, from, src.Key, src.Snapshot, dir, latest, progress)
 	if err != nil {
 		os.RemoveAll(dir)
 		return st, err
