@@ -43,9 +43,9 @@ export function setLine(s: SetLike, loc = locale()) {
   return [`${t('agenda.setlist')} ${s.name}`.trim(), s.date ? shortDay(s.date, loc) : '', s.place, size].filter(Boolean).join(' · ');
 }
 
-/** "Leerlijst voor Lars · 8 nummers · voor za 16 jan, De Kroeg" */
+/** "Werklijst voor Lars · 8 liedjes · voor za 16 jan, De Kroeg" */
 export function listLine(l: ListLike, loc = locale()) {
-  const head = l.name ? t('delen.listFor', { name: l.name }) : t('bandset.learn');
+  const head = l.name ? t('delen.listFor', { name: l.name }) : t('learn.list');
   const gig = l.day ? t('delen.forGig', { when: [shortDay(l.day, loc), l.place].filter(Boolean).join(', ') }) : '';
   return [head, tn('setlist.songs', l.songs), gig].filter(Boolean).join(' · ');
 }

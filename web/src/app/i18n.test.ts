@@ -617,18 +617,15 @@ test('Aanhang is described as the inner circle, never as fans, and the invite ex
   assert.match(nl['landing.rFanP'], /goede vriend/);
 });
 
-// C18: the Leerlijst (what the band gives a member to learn, the first group
-// of the werklijst, UX §4ap) keeps one name per language.
-test('the Leerlijst has one glossary name in each language', () => {
+// C18 and M54 (A2 COH-3): one Werklijst. What someone gives you is a group in
+// it, so no Dutch line names a Leerlijst or an Oefenlijst (search words aside),
+// and the lines about a given list use the Werklijst's name in each language.
+test('one Werklijst: no Leerlijst or Oefenlijst, and a given list says Werklijst', () => {
+  const searchWords = new Set(['uiScene.leerlijstLerenNieuweNummers']);
+  for (const [k, v] of Object.entries(nl)) if (!searchWords.has(k)) assert.doesNotMatch(v, /leerlijst|oefenlijst/i, k);
   for (const l of shipped) {
     const g: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
-    assert.ok(g.Leerlijst, `${l}: glossary entry for Leerlijst`);
-    for (const k of ['bandset.learn', 'learn.gigHead', 'songs.learnOf', 'delen.listFor']) assert.ok(cat(l)[k].toLowerCase().includes(g.Leerlijst.toLowerCase()), `${l}: ${k}`);
-  }
-  for (const k of ['learn.gigHint', 'learn.gigMade', 'delen.listFor']) assert.match(nl[k], /leerlijst/i, k);
-  // A line about the leerlijst alone never uses the werklijst's word.
-  for (const l of shipped) {
-    const g: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8')), c = cat(l);
-    for (const [k, v] of Object.entries(nl)) if (/leerlijst/i.test(v) && !/werklijst/i.test(v) && c[k]) assert.ok(!c[k].toLowerCase().includes(g.Werklijst.toLowerCase()), `${l}: ${k} says “${g.Werklijst}” for a leerlijst: ${c[k]}`);
+    assert.ok(g.Werklijst && !g.Leerlijst, `${l}: the glossary has Werklijst and no Leerlijst`);
+    for (const k of ['learn.list', 'learn.gigHead', 'songs.learnOf', 'delen.listFor', 'context.assign', 'lesbrief.editList']) assert.ok(cat(l)[k].toLowerCase().includes(g.Werklijst.toLowerCase()), `${l}: ${k}`);
   }
 });

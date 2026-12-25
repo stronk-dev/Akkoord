@@ -30,7 +30,7 @@ try {
   const songs = [];
   for (const t of ['Havenlicht', 'Nachtbus', 'Zomerstorm']) songs.push((await call(A, 'POST', '/api/songs', { body: `Title: ${t}\nKey: C\n\n[Couplet]\nC        G\nla la la la\n` })).j.id);
   const sl = (await call(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: songs.map(song => ({ song })) })).j;
-  await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'optreden', place: 'Paradiso', setlist: sl.id });
+  const gig = (await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'optreden', place: 'Paradiso', setlist: sl.id })).j;
   for (const [i, song] of songs.slice(0, 2).entries()) await call(S, 'PUT', `/api/ink/${song}/${sid}`, { base: 0, strokes: [stroke('s' + i)] });
   // Her own notes (E85): a private stroke and an own kanttekening on Zomerstorm, seen by her alone.
   const zrev = (await call(S, 'GET', `/api/songs/${songs[2]}`)).j.rev;
@@ -163,12 +163,16 @@ try {
   await A.go(`/band/leden`);
   check(await A.until(`return document.querySelector('#bLeden [data-mid="${sid}"] .tierpill')?.textContent==='Oud-lid'`), 'leave: Leden shows her as oud-lid');
 
-  // ---- a newcomer's Leerlijst ----
-  await A.go(`/band/leden?voor=${nid}#leerlijst`);
-  await A.until(`return !!document.getElementById('learnMake')`);
-  await A.ev(`document.getElementById('learnWho').value='${nid}';document.getElementById('learnPred').value='${sid}'`);
-  await A.ev(`document.querySelector('#learnMake .pri').click()`);
-  check(await A.until(`return document.querySelector('#bLearn .lnlist')?.textContent.includes('Nina')`), 'leerlijst: made for Nina');
+  // ---- a newcomer's werklijst (M54: given from the gig, with the former member's parts; Leden only lists) ----
+  await A.go(`/band/leden#leerlijst`);
+  await A.until(`return !!document.getElementById('bLeden')`);
+  check(await A.ev(`return !document.getElementById('learnMake')`), 'M54: Band → Leden has no werklijst maker');
+  await A.go(`/afspraak/${gig.id}`);
+  check(await A.until(`return !!document.querySelector('#afLearn:not([hidden]) #afLearnPred')`, 9000), 'M54: the gig\'s set block offers the former member\'s parts');
+  await A.ev(`const w=document.getElementById('afLearnWho');w.value='${nid}';w.dispatchEvent(new Event('change'));document.getElementById('afLearnPred').value='${sid}'`);
+  await A.click('#afLearnGo');
+  await A.go(`/band/leden#leerlijst`);
+  check(await A.until(`return document.querySelector('#bLearn .lnlist')?.textContent.includes('Nina')`), 'werklijst: given to Nina, listed under Gegeven werklijsten');
   await N.size(1280, 860);
   await N.go('/band/leden#leerlijst');
   // Leden only counts and points to her one list (UX §4ap); the songs and their tick live on Oefenen.

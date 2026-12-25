@@ -79,7 +79,7 @@ func TestLoopNextStepPerMember(t *testing.T) {
 		Proposals: []loopProposal{{ID: 81, Kind: "add", Title: "Lichtjes langs de dijk"}}, OpenParts: map[int64]string{31: "toetsen"},
 		Unread: 2, Latest: []store.UnreadRecording{{ID: 913, Day: "2026-12-17"}}, TakeOfMine: &store.LoopTake{ID: 913, Song: 21, Day: "2026-12-17"}}
 	n = pickLoop(loopCandidates(vera), map[string]bool{"learn": true})
-	if n == nil || n.Step != stepTerug || n.Title != "Hoor hoe Zoutwater klonk" || n.Href != "/opnames/913" || !strings.Contains(n.Line, "leerlijst") {
+	if n == nil || n.Step != stepTerug || n.Title != "Hoor hoe Zoutwater klonk" || n.Href != "/opnames/913" || !strings.Contains(n.Line, "werklijst") {
 		t.Fatalf("Vera: %+v", n)
 	}
 	for _, c := range loopCandidates(vera) {
@@ -121,7 +121,7 @@ func TestLoopShapes(t *testing.T) {
 	inv.Tier = store.TierInvaller
 	inv.Learn = &startLearn{Items: []startLearnItem{{Song: 21, Title: "Zoutwater"}, {Song: 1, Title: "Brug van glas", Done: true}}}
 	l = buildLoop(inv)
-	if l.Mode != "invaller" || len(l.Steps) != 3 || l.Steps[0].ID != stepOefenen || l.Steps[0].Unit != "op je leerlijst" || l.Steps[0].Hint != "1 van 2 geleerd · nog Zoutwater" || l.Steps[0].Href != "/oefenen?lijst=1" {
+	if l.Mode != "invaller" || len(l.Steps) != 3 || l.Steps[0].ID != stepOefenen || l.Steps[0].Unit != "op je werklijst" || l.Steps[0].Hint != "1 van 2 geleerd · nog Zoutwater" || l.Steps[0].Href != "/oefenen?lijst=1" {
 		t.Fatalf("invaller: %+v", l.Steps)
 	}
 

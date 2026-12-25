@@ -317,7 +317,7 @@ func loopCandidates(f *loopFacts) []loopNext {
 		}
 	}
 	if t := f.TakeOfMine; t != nil {
-		why, kind := "staat op je leerlijst", "learnTake"
+		why, kind := "staat op je werklijst", "learnTake"
 		if f.myState(t.Song) != "leren" {
 			why, kind = "staat op de set · jij nog niet", "setTake"
 		}
@@ -333,7 +333,7 @@ func loopCandidates(f *loopFacts) []loopNext {
 		for _, it := range lo {
 			ts = append(ts, it.Title)
 		}
-		out = append(out, loopNext{Prompt: loopList("learn", ts), Step: stepOefenen, Title: "Leer " + lo[0].Title, Line: "Op je leerlijst: nog " + titles(ts, 2),
+		out = append(out, loopNext{Prompt: loopList("learn", ts), Step: stepOefenen, Title: "Leer " + lo[0].Title, Line: "Op je werklijst: nog " + titles(ts, 2),
 			Href: "/oefenen?lijst=1", Label: "Oefenen", cover: "learn"})
 	}
 	if g := f.Gig; g != nil && !f.SetSeen && !inv {
@@ -516,7 +516,7 @@ func buildLoop(f *loopFacts) *startLoop {
 			hint += " · nog " + titles(names, 2)
 		}
 		_ = open
-		oefenen = step(stepOefenen, len(ls), "op je leerlijst", hint, "/oefenen?lijst=1", "Oefenen · Mijn leerlijst", ls)
+		oefenen = step(stepOefenen, len(ls), "op je werklijst", hint, "/oefenen?lijst=1", "Oefenen · Mijn werklijst", ls)
 		oefenen.Prompt = loopList("learn", names)
 	} else {
 		oz := plain("oefenen", func(id int64) bool { return notReady[id] })

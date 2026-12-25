@@ -28,6 +28,9 @@ export async function learnFromGig(host: HTMLElement, e: GigEv) {
   if (!cands.length) { host.hidden = true; return }
   const pick = +(host.querySelector<HTMLSelectElement>('#afLearnWho')?.value ?? 0) || learnPick(cands, e.id);
   const here = gigLists(lists, e.id);
+  // A newcomer who takes over a former member's place learns from that member's parts
+  // (M54: the giving moved here from Band → Leden, with its predecessor choice).
+  const formers = mr.j.filter(m => m.tier === 'oud-lid');
   const count = (l: GigList) => l.done !== undefined ? t('learn.checked', { done: l.done, total: l.total }) : t('learn.gigPrivate', { total: l.total });
   const label = (id: number) => {
     const c = cands.find(x => x.id === id), a = learnAction(c, e.id);
@@ -40,11 +43,13 @@ export async function learnFromGig(host: HTMLElement, e: GigEv) {
     <p class="small">${esc(t('learn.gigHint'))}</p>
     <form class="row aflearnf" id="afLearnMake"><label class="small" for="afLearnWho">${esc(t('copy.for'))}</label>
       <select id="afLearnWho">${cands.map(c => `<option value="${c.id}"${c.id === pick ? ' selected' : ''}>${esc(c.name)}${c.invaller ? ` (${esc(t('learn.gigInvaller'))})` : ''}</option>`).join('')}</select>
+      ${formers.length ? `<label class="small" for="afLearnPred">${esc(t('learn.gigPred'))}</label><select id="afLearnPred"><option value="0">${esc(t('learn.gigPredLast'))}</option>${formers.map(m => `<option value="${m.id}">${esc(t('learn.gigFormer', { name: m.name }))}</option>`).join('')}</select>` : ''}
       <button class="sm pri" id="afLearnGo">${esc(label(pick))}</button></form>`;
   const who = host.querySelector<HTMLSelectElement>('#afLearnWho')!, go = host.querySelector<HTMLButtonElement>('#afLearnGo')!;
   who.onchange = () => { go.textContent = label(+who.value); delete go.dataset.armed };
   const make = async (member: number) => {
-    const r = await api<{ name: string; total: number }>('POST', '/api/leerlijsten', { member, event: e.id });
+    const predecessor = +(host.querySelector<HTMLSelectElement>('#afLearnPred')?.value ?? 0);
+    const r = await api<{ name: string; total: number }>('POST', '/api/leerlijsten', { member, event: e.id, predecessor });
     if (!r.ok) { toast(r.j?.no_set ? t('learn.gigNoSet') : t('learn.gigFail'), 6000, 'shake'); return }
     toast(t('learn.gigMade', { name: r.j.name, total: r.j.total }), 5000, 'nod');
     void learnFromGig(host, e);

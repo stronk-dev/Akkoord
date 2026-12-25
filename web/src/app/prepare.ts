@@ -1,5 +1,6 @@
 import { t as uiText } from './i18n.ts';
-import { api, actToast, nav, toast } from './core.ts';
+import { api, app, actToast, nav, toast } from './core.ts';
+import { songListRows } from './learngigpure.ts';
 import { snapshot, type PracticePart } from '../music/workplan.ts';
 import { changeWork } from './workqueue.ts';
 import { choose } from './choose.ts';
@@ -7,10 +8,11 @@ import { choose } from './choose.ts';
 export async function assignSong(song: number, title: string) {
   const members = await api<{ id: number; name: string; tier?: string; roles?: string[] }[]>('GET','/api/members');
   if (!members.ok) { toast(uiText('uiLiedjes.ledenLadenLukteNiet')); return }
-  const who = await choose(uiText('prepare.toLearnList', { title }), members.j
-    .filter(m => !m.tier || m.tier === 'lid' || m.tier === 'invaller')
-    .map(m => ({ id: m.id, name: m.name, detail: m.roles?.join(' · ') })));
+  // One Werklijst (M54): "mij" first puts it on one's own list, the others get it as their group.
+  const me = app.me?.id ?? 0;
+  const who = await choose(uiText('prepare.toLearnList', { title }), songListRows(members.j, me, uiText('learn.me')));
   if (!who) return;
+  if (who.id === me) { await practiceLater(song); return }
   const r = await api('POST','/api/leerlijsten',{member:who.id,song});
   if (!r.ok) { toast(uiText('uiLiedjes.toevoegenAanDeLeerlijstLukte')); return }
   actToast(`${title} ${uiText('uiLiedjes.staatOpDeLeerlijstVan')} ${who.name}.`, [{label: uiText('copy.lists'),run:()=>nav('/band/leerlijst')}]);

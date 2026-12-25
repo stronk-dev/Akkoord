@@ -1394,7 +1394,7 @@ export const JOURNEYS = c => {
     // W30 (A1 3C): R1 with a stand-in puts the song she has open on the stand-in's leerlijst; the chip says whose list it is on.
     // On a phone the chip's action is in ⋯ (leader, 24 Dec).
     J('leider-leerlijst-geven', 'leider', 'monthly', 'desk', "Put the open song on the stand-in's leerlijst", {
-      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, prep:c.sheetShown, home:'Song → Leerlijst chip (lids) → Vera (on a phone ⋯ → Op leerlijst van…)', act:true, fold:true,
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, prep:c.sheetShown, home:'Song → Op de werklijst van chip (lids) → Vera (on a phone ⋯ → Op de werklijst van…)', act:true, fold:true,
       steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sLearnOf',{vp:1440}),objMore,tap('.pop [data-a=learn]',{vp:390})], goal:{t:'Vera',sel:'[data-choice]'},
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sLearnOf',{vp:1440}),objMore,tap('.pop [data-a=learn]',{vp:390})]} }),
     J('lid-song-click', 'lid', 'weekly', 'phone', 'Start the chart tempo while picking up an instrument', {
@@ -1534,13 +1534,13 @@ export const JOURNEYS = c => {
       goal: '#scDates:not(:empty)' }),
     J('leider-until', 'leider', 'rare', 'desk', "Set or move an invaller's last day", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: "Band → Leden → the invaller's card", act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Vera', { sel: '[data-person]' })], goal: '[data-until-of]' }),
-    J('leider-leerlijst', 'leider', 'monthly', 'desk', 'Give the invaller songs to learn', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Leerlijst', act: true,
-      // Leerlijst maken on Leden starts on the invaller without a list (U70).
-      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#learnMake button.pri' }),
+    J('leider-leerlijst', 'leider', 'monthly', 'desk', 'Give the invaller songs to learn', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Agenda → the gig → its set block: Werklijst uit deze set', act: true,
+      // M54 (A2 COH-3): one Werklijst; it is given from the gig it is for, no longer from Band → Leden.
+      steps: [...upcoming, tap(`#agList [data-gig="${c.demo.jam}"] .agwhen`)], goal: '#afLearn:not([hidden]) #afLearnGo' }),
     // E91: learn these 40 by Friday. From the gig itself, its set (in set order, with the set's key, capo and
     // version) onto the invaller's werklijst: the gig page's set block, the invaller picked, one button.
     J('invaller-40', 'leider', 'monthly', 'desk', "Give the stand-in exactly this gig's songs to learn", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
-      home: 'Agenda → the gig → its set block: Leerlijst uit deze set (invaller picked) → Leerlijst maken', act: true,
+      home: 'Agenda → the gig → its set block: Werklijst uit deze set (invaller picked) → Op de werklijst zetten', act: true,
       steps: [...upcoming, tap(`#agList [data-gig="${c.demo.jam}"] .agwhen`)], goal: '#afLearn:not([hidden]) #afLearnGo' }),
     // I09: readiness has one home, on top of the gig's page; Vandaag → Straks and Band → Overzicht point there.
     J('leider-ready', 'leider', 'weekly', 'desk', 'Is the band ready for the gig? (U45)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'the gig page → Klaar voor …? (first block; Straks and Band → Overzicht point there)',
@@ -1677,7 +1677,7 @@ export const JOURNEYS = c => {
     J('inv-learn-push', 'invaller', 'weekly', 'phone', 'A notice that songs were put on my leerlijst (U48)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'bell / push → Oefenen → Voor {gig} · van …',
       steps: [tap('#noticeBtn'), T('leerlijst', { not: 'nav.rail' })], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }) }),
     J('inv-learn-vandaag', 'invaller', 'daily', 'phone', 'The leerlijst from the start page', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Vandaag → Leren voor {gig} (counts only, links to the one list)',
-      steps: [nav('vandaag')], goal: { t: 'Leren voor|Mijn leerlijst', in: '#tLeren', sel: 'a' } }),
+      steps: [nav('vandaag')], goal: { t: 'Leren voor|Mijn werklijst', in: '#tLeren', sel: 'a' } }),
     // U96: an invaller's loop has three stations; Oefenen is her leerlijst, one tap. The line is on
     // Band → Overzicht (P0-24); Vandaag keeps the leerlijst tile.
     J('inv-loop-next', 'invaller', 'weekly', 'phone', "A glance: my three steps as invaller, and my leerlijst from there (U96; on Band → Overzicht since P0-24)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → Muziek maken (Oefenen, Spelen, Terugluisteren); Oefenen opens her leerlijst',

@@ -143,11 +143,11 @@ try {
   check(await A.until(`return !!${learnBox}?.querySelector('#afLearnGo')`, 9000), 'E91 gig page: the set block offers a Leerlijst for this set');
   check(await A.ev(`return document.getElementById('afLearnWho').value`) === jid && /^Jesse/.test(await A.ev(`const s=document.getElementById('afLearnWho');return s.options[s.selectedIndex].textContent`)),
     'E91 gig page: the invaller is picked');
-  check(await A.ev(`return document.getElementById('afLearnGo').textContent.trim()`) === 'Leerlijst maken', 'E91 gig page: one button, Leerlijst maken');
+  check(await A.ev(`return document.getElementById('afLearnGo').textContent.trim()`) === 'Op de werklijst zetten', 'E91 gig page: one button, Op de werklijst zetten (M54)');
   check(/en nog 10 in de setlijst/.test(await A.ev(`return document.querySelector('[data-b=set]').textContent`)), 'E91 gig page: a long set says how many more');
   await shot(A, 'e91-gig-before');
   await A.click('#afLearnGo');
-  const made = await A.until(`const t=document.getElementById('toast');return t&&/Op de leerlijst van Jesse/.test(t.textContent)&&t.textContent`);
+  const made = await A.until(`const t=document.getElementById('toast');return t&&/Op de werklijst van Jesse/.test(t.textContent)&&t.textContent`);
   check(/40 liedjes/.test(made), 'E91: the toast names who and how many', made);
   const line0 = await A.until(`return ${learnLine}`, 8000);
   check(line0 === 'Jesse 40 liedjes · deelt de voortgang niet', 'E91 gig page: the list is there, its progress private', line0);

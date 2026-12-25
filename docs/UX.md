@@ -2330,6 +2330,10 @@ keeps the author in the conversation when someone answers.
   komt er*, the host's signup list and the Muzikantkaart list.
 ## 4q. Line-up: vertrek, leerlijst, afspraken, rusten (built Dec 2026)
 
+(M54: the leerlijst maker described below moved to the gig's set block, with
+its *Partijen van* choice; Leden keeps only the list of given werklijsten.
+See §4ap.)
+
 Rules in DESIGN §10.2b. In the app:
 
 - **Band tabs** (since U40d, §4ad): Overzicht, Leden, Bandpagina, Pot,
@@ -8519,6 +8523,15 @@ Not shown for aanhang, someone without a band or an oud-lid.
 tempo data the server does not keep; the hint is left out.
 
 ## 4ap. One list, one tick: the Leerlijst is a group of the werklijst (K29, 20 Dec 2026)
+
+**One word (M54, A2 COH-3, 25 Dec 2026).** The app now says *Werklijst* only:
+what someone gives you is the group "Voor optreden {dag} · van {naam}" in it,
+the song verb is *Op de werklijst van…* with *Mij (mijn eigen werklijst)*
+first, the teacher's list in a lesbrief is its *Werklijst*, and a list is
+given from the gig's set block (*Werklijst uit deze set*, with *Partijen van*
+a former member when there is one), no longer from Band → Leden, which only
+lists *Gegeven werklijsten*. "Leerlijst" below is the historical name of that
+group; code and API keep `leerlijst`.
 
 **Moment.** Vera (invaller) and Bram (lid) sit at home with the instrument
 on their lap, the phone or laptop beside them, the evening before a
