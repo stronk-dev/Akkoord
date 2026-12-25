@@ -1408,6 +1408,16 @@ textarea{border:1px solid var(--field);border-radius:9px;background:var(--bg);pa
 #stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto}#pages .pw{overflow:clip}
 #stageDots{position:relative;display:flex;align-items:center;border-radius:20px;background:#f6f3efd9;max-width:min(25vw,260px);overflow-x:auto;scrollbar-width:none}
 
+/* A PDF as the reading view (M29): the page as drawn, fitted to the stage; stage light tints it. */
+#stage .ak-pdf{position:relative;background:#fff;box-shadow:0 0 0 1px #0000001a;line-height:1.2}#stage .ak-pdf canvas{display:block}#stage .ak-pdfanchor{position:absolute;inset:0;pointer-events:none}#stage .ak-pdfanchor>div{height:0}#stage .ak-pdf>svg.ak-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#stage .ak-pdfaside{position:absolute;inset:0 0 auto;margin:0;padding:6px 10px;background:#eef4ffef;color:#141210;font:500 14px/1.3 Inter,system-ui,sans-serif;text-align:center}
+#stage .ak-pdfgap{position:absolute;inset:auto 0 0;margin:0;padding:6px 10px;background:#fffbe9f2;color:#141210;font:500 14px/1.3 Inter,system-ui,sans-serif;text-align:center}
+#stage .ak-pdfmsg{display:grid;place-content:center;gap:12px;width:min(92vw,560px);min-height:40vh;padding:24px;text-align:center;font:500 17px/1.4 Inter,system-ui,sans-serif;color:#141210;box-shadow:none;background:none}
+#stage[data-light=dark] .ak-pdf canvas{filter:invert(1) hue-rotate(180deg)}
+#stage[data-light=amber] .ak-pdf canvas{filter:invert(1) sepia(1) saturate(4) hue-rotate(-12deg) brightness(.9)}
+#stage[data-light=red] .ak-pdf canvas{filter:invert(1) sepia(1) saturate(8) hue-rotate(-48deg) brightness(.8)}
+#stage:is([data-light=dark],[data-light=amber],[data-light=red]) .ak-pdf{background:#000;box-shadow:none}
+#stage:is([data-light=dark],[data-light=amber],[data-light=red]) :is(.ak-pdfmsg,.ak-pdfgap,.ak-pdfaside){color:var(--st-label);background:#000}
 .ak-pause{display:grid;place-items:center;align-content:center;gap:12px;height:100%;width:100%;color:#141210;font:700 9vmin/1.1 Inter,system-ui,sans-serif}.ak-pause span{font-size:4vmin;font-weight:500;color:#6b645c}
 
 .ak-cover h1{font:800 28pt/1.2 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover p{color:#6b645c;margin:0 0 18pt;font:12pt Inter,system-ui,sans-serif}.ak-cover ol{list-style:none;padding:0;margin:0;font:15pt/1.9 Inter,system-ui,sans-serif;columns:1}.ak-cover li span{color:#c0392b;font-size:11pt}.ak-cover li i{color:#6b645c;font-size:11pt;margin-left:6pt}.ak-cover .brk{color:#6b645c;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;font-style:italic}
@@ -3085,6 +3095,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <section id="stageSongTools"><h3 data-i18n="chart.this">Dit liedje</h3>
         <div class="grp" data-tip="Alleen op dit scherm" data-i18n-tip="chart.here"><button id="stageDn" aria-label="Halve toon omlaag" data-i18n-label="setlist.lower">−½</button><span><b data-i18n="chart.pitch">Toon <span id="stageT">±0</span></b><small id="stageKeyName"></small></span><button id="stageUp" aria-label="Halve toon omhoog" data-i18n-label="setlist.raise">+½</button></div>
         <button id="stageParts" hidden aria-pressed="false" data-i18n="chart.show">Andere partijen tonen</button>
+        <button id="stageRead" hidden aria-pressed="false" data-tip="Alleen op dit scherm, tot je terugwisselt" data-i18n-tip="pdfRead.readTip"></button>
         <button id="stageShare" hidden aria-label="Deel dit nummer" data-i18n-label="uiBand.deelDitNummer" data-tip="Opent het bij de band; ieder leest zelf" data-i18n-tip="uiBand.deelDitNummerHint"><span data-ic="share"></span><span class="lbl-long" data-i18n="uiBand.deelDitNummer">Deel dit nummer</span><span class="lbl-short" data-i18n="setlist.share">Delen</span></button>
       </section>
       <section id="stageSheetTools"><h3 data-i18n="songs.sheetLabel">Blad</h3>

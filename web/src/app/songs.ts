@@ -106,7 +106,9 @@ import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stag
 import { suggestions as swapSuggest, findSongs, applyOp, type StageOp } from './stageswap.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
-import { initSongFiles, showSongFiles } from './bulkimport.ts';
+import { initSongFiles, showSongFiles, pickPdf } from './bulkimport.ts';
+import { pdfFor, readingOf, readingsLoaded, loadReadings, pdfDoc, pdfDocNow, pagesHTML, failHTML, paintPages, toggleAsText, readsAsText, type Reading } from './pdfread.ts';
+import type { PdfDoc } from '../pdf/pdf.ts';
 import { shareScat } from './scat.ts';
 import { practiceSong, practiceCtx, practiceTile } from './practice.ts';
 import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
@@ -3357,6 +3359,15 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   const info = band.find(x => x.id === c.id);
   card.insertAdjacentHTML('beforebegin', originLine(info?.origin, info?.origin_at));
   b.querySelector('#bronPL')!.after(chips);
+  // A chart as PDF (M29): for the band, read on Podium by whoever picks it.
+  if (full() && !bandReadonly()) {
+    const add = document.createElement('button');
+    add.className = 'sm'; add.id = 'pdfAdd';
+    add.innerHTML = `${icon('file')} ${esc(tr('pdfRead.add'))}`;
+    add.dataset.tip = tr('pdfRead.addHint');
+    add.onclick = () => pickPdf(c.id);
+    chips.after(add);
+  }
   mountVideos(b.querySelector<HTMLElement>('#songVideos')!, c.id);
   void listenInto(b.querySelector<HTMLElement>('#sRecs')!);
   sourcesCard(card);
@@ -4038,7 +4049,7 @@ function leadChunks(v: View, force = false) {
 // Paused (a dropped connection, or the reader stepped away) keeps the shared breaks of the
 // song on screen: the page does not reflow, and Weer volgen finds the same lines again.
 function chunkMode(): 'lead' | 'follow' | 'paused' | null {
-  if ($('stage').hidden || curEntry()?.kind === 'break') return null;
+  if ($('stage').hidden || curEntry()?.kind === 'break' || stagePdfEntry()) return null;
   const r = samenRole();
   if (chunkSet?.song !== chunkSong()) return null;
   return r === 'lead' || r === 'follow' || r === 'paused' ? r : null;
@@ -4233,6 +4244,7 @@ function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
   return true;
 }
 function stagePosition() {
+  if (pdfShown) return {index:qi, page:0, section:-1, ...skipOut()}; // a PDF reader's pages are their own (M29)
   if (chunkMode()==='lead' && chunkSet) {
     const env=chunkEnv(curView()), u=chunkSet.chunks[chunkCur]?.[0] ?? 0, seq=(env.us[u]?.seq ?? 0)+(env.seqOff ?? 0);
     const playing=auto && autoPlan && autoCue>=0 ? autoPlan.cues[autoCue].seq : seq; // Bladeren: a follower on the sheet gets the section that plays
@@ -4258,7 +4270,7 @@ function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chu
   try {
     autoStop();
     if (queue && qi!==p.index) stageSong(p.index-qi);
-    if (queue?.[qi].kind==='break') return;
+    if (queue?.[qi].kind==='break' || pdfShown) return;
     if (p.chunks && samenRole()==='follow' && chunkCue(p)) return;
     if (scrolling && !p.scroll && p.page===0 && p.section<=0) $('stage').scrollTop=0;
     else if (p.section>=0 && $('stage').querySelector(`[data-seq="${p.section}"]`)) stageFollow(p.section,p.scroll);
@@ -4663,6 +4675,7 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
 
 function stageRender() {
   clearSight();
+  pdfGen++;
   // The next song of the set: a change that waited for the one on show comes in now (J11 §5).
   if (held?.entry && held.entry.i >= 0 && held.entry.i !== qi) { const h = held.entry; dropNews(); if (queue?.[h.i] === h.from) queue[h.i] = h.next }
   const e = curEntry();
@@ -4688,6 +4701,9 @@ function stageRender() {
     st.innerHTML = `<div class="ak-pause"><b>${tr('context.pause')}</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
     $('stageP').textContent = ''; stagePages = 1; drawDots(); stageQueueInfo(); stageSource(); return 1;
   }
+  const pr = stagePdfEntry();
+  stagePdfTools(pr);
+  if (pr) return stagePdf(pr);
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
   stageParts(!!v.mine?.length && !settings.hideTabs && v.song.sections.some(s => visibleParts(s, v.mine!).hiddenParts?.length), stageRender);
   if (samenRole() === 'lead') leadChunks(v);
@@ -4724,6 +4740,67 @@ function stageRender() {
   stageQueueInfo(); stageSource();
   if (!remoteTurn) stageReflow();
   return f.pages;
+}
+// ---------- a PDF as the reading view (M29) ----------
+// A member who reads this song as one of its PDFs sees its pages as the
+// song's stage pages. Pedal, swipe, dots and the set's next song work as on
+// the band's sheet; in Samen the song follows, the pages are the reader's own.
+let pdfGen = 0, pdfShown: { doc: PdfDoc | null; file: number } | null = null;
+const stageSongId = (e = curEntry()): number | null => e ? (e.kind === 'song' ? e.id ?? null : null) : cur?.kind === 'band' ? cur.id : null;
+function stagePdfEntry(): Reading | undefined {
+  const e = curEntry();
+  if (e?.kind === 'break' || $('stage').hidden) return;
+  const id = stageSongId(e);
+  if (!readingsLoaded()) {
+    const gen = pdfGen;
+    void loadReadings().then(() => { if (gen === pdfGen && !$('stage').hidden && pdfFor(stageSongId())) stageRender() });
+    return;
+  }
+  return pdfFor(id);
+}
+/** Dit liedje on stage: Bandtekst lezen / PDF lezen, and no text tools on a PDF page. */
+function stagePdfTools(pr: Reading | undefined) {
+  if (!pr) { pdfShown = null; delete $('stage').dataset.pdf }
+  const id = stageSongId(), saved = readingOf(id);
+  const b = document.getElementById('stageRead');
+  if (b) {
+    b.hidden = !saved;
+    const text = !!id && readsAsText(id);
+    b.setAttribute('aria-pressed', String(text));
+    b.innerHTML = `${icon(text ? 'file' : 'page')}<span>${esc(tr(text ? 'pdfRead.pdfText' : 'pdfRead.bandText'))}</span>`;
+  }
+  for (const el of [$('stageDn').parentElement, $('stageSmaller').parentElement, $('stageLay')]) if (el) el.hidden = !!pr;
+}
+function stagePdf(r: Reading): number {
+  stageParts(false, stageRender);
+  const st = $('stage'), want = stagePage, gen = pdfGen;
+  scrolling = false; st.classList.remove('scroll');
+  stopGlide(); off = 0; st.classList.remove('moving');
+  delete st.dataset.chunks; delete st.dataset.cur;
+  st.dataset.pdf = '1';
+  $('stageT').textContent = ''; $('stageKeyName').textContent = '';
+  const show = (html: string, n: number, doc: PdfDoc | null) => {
+    pdfShown = { doc, file: r.file };
+    st.innerHTML = html;
+    stagePages = n; stagePage = Math.max(0, Math.min(want, n - 1));
+    showStagePage();
+    inkAttach(st, r.song); // the own pen on the pages (M30), sized by showStagePage
+    stageQueueInfo(); stageSource();
+  };
+  const now = pdfDocNow(r);
+  if (now && 'doc' in now) { show(pagesHTML(r, now.doc), now.doc.pages.length, now.doc); return stagePages }
+  show(failHTML(r, 'loading'), 1, null);
+  void pdfDoc(r).then(x => {
+    if (gen !== pdfGen || st.hidden) return;
+    if ('error' in x) show(failHTML(r, x.error), 1, null);
+    else show(pagesHTML(r, x.doc), x.doc.pages.length, x.doc);
+  });
+  return 1;
+}
+export function stageReadToggle() {
+  const id = stageSongId();
+  if (!id) return;
+  toggleAsText(id); stagePage = 0; stageRender();
 }
 /**
  * The stage head is one line of title and one of facts ("Jij: Bas · Toonsoort C").
@@ -4774,6 +4851,7 @@ function placePages() {
     el.hidden = !show;
     el.style.translate = show && x ? `${x.toFixed(1)}px 0` : '';
   });
+  if (pdfShown?.doc) paintPages(st, pdfShown.doc, stagePage);
 }
 /** Glide off back to 0; v (px/ms) is the release speed, so a flick keeps its momentum. */
 function settle(v = 0) {
@@ -4797,7 +4875,7 @@ function rebase(to: number) { off += (to - stagePage) * pageW(); stagePage = to 
 /** Turn to page `to`, sliding the strip there (instant with reduced motion). */
 function turnTo(to: number, v = 0) {
   to = Math.max(0, Math.min(stagePages - 1, to));
-  if (to !== stagePage) { if (!remoteTurn && chunkMode() !== 'follow') stageMoved(); rebase(to) }
+  if (to !== stagePage) { if (!remoteTurn && chunkMode() !== 'follow' && !pdfShown) stageMoved(); rebase(to) }
   showLabel();
   settle(v);
 }
@@ -5079,6 +5157,11 @@ function autoShow(t: number, dt: number) {
     const d = target - st.scrollTop;
     if (Math.abs(d) > st.clientHeight * 0.8 || reducedMotion.matches) st.scrollTop = target; // a correction: go there
     else if (Math.abs(d) >= 1) st.scrollTop += d * Math.min(1, dt * 2.5);
+  } else if (pdfShown) {
+    // A PDF has no sections to find: its pages share the song's planned time evenly (a guess, M29).
+    const at = Math.min(plan.total - 0.01, t + TURN_AHEAD * (autoClock?.rate ?? 1));
+    const pg = Math.min(stagePages - 1, Math.floor(at / (plan.total || 1) * stagePages));
+    if (pg !== stagePage) turnTo(pg);
   } else {
     const part = sectionPart(plan.cues[ahead.i].seq, ahead.p);
     const pg = part ? +(part.el.closest<HTMLElement>('.ak-page')?.dataset.page ?? 1) - 1 : stagePage;
@@ -5251,6 +5334,9 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   if(replacing){autoStop();inkStop();viewSemis=0}
   $('stage').scrollTop=0;
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
+  // Another device of mine may have changed a reading view (M29): read the list again, redraw if it moved.
+  { const id = stageSongId(), was = pdfFor(id)?.file + ':' + pdfFor(id)?.rev;
+    void loadReadings(true).then(() => { if (!$('stage').hidden && id === stageSongId() && pdfFor(id)?.file + ':' + pdfFor(id)?.rev !== was) stageRender() }) }
   const e=curEntry();
   const solo=queue ? undefined : e?.kind==='song' && e.id ? {id:e.id,version:e.version} : sheetSelection();
   stageView(stageReader(source,solo));
@@ -5309,7 +5395,7 @@ function stageClose() {
 function stageGo(d: number) {
   if (auto && autoPlan) { sectionStep(d); return } // Bladeren runs: a turn is a correction by one section
   if (chunkGo(d)) return;
-  stageMoved();
+  if (!pdfShown) stageMoved();
   const st = $('stage');
   if (queue) { // past the end of a song: next/previous song in the set
     const lead = chunkMode() === 'lead' && !!chunkSet; // chunkGo declined: the leader is past the first or last chunk
@@ -5319,6 +5405,7 @@ function stageGo(d: number) {
     while (to > 0 && to < queue.length - 1 && skipped.has(to)) to += d; // a song skipped tonight is passed over
     if (skipped.has(to)) to = qi;
     if (to !== qi && ((d > 0 && atEnd && to < queue.length) || (d < 0 && atStart && to >= 0))) {
+      if (pdfShown) stageMoved();
       qi = to; viewSemis = 0; autoStop(); autoP = 0; stagePage = d > 0 ? 0 : 999; st.scrollTop = d > 0 ? 0 : 1e6;
       stageRender(); drawAuto(); autoResume();
       if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() } // the next song slides in
@@ -6040,6 +6127,7 @@ function bind() {
   $('stageSmaller').onclick = () => scale(-1);
   addEventListener('popstate', () => { if (!$('stage').hidden) stageClose() });
   $('stageDn').onclick = () => { viewSemis = Math.max(-11, viewSemis - 1); stageRender() };
+  $('stageRead').onclick = () => { if (!stageLocked()) stageReadToggle() };
   $('stageUp').onclick = () => { viewSemis = Math.min(11, viewSemis + 1); stageRender() };
   $('stageLay').onclick = () => {
     layPref('stageLayout', stageMode() === 'scroll' ? 'pages' : 'scroll');

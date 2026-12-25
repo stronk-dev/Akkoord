@@ -3064,3 +3064,25 @@ web/src/app/nextown.ts                   podiumverzoek
 web/src/app/stagepack.ts                 podiumverzoek
 web/src/app/songs.ts                     podiumverzoek
 web/src/app/ownsounds.ts                 podiumverzoek
+# ---- M29: a PDF as the reading view (own PDF reader, Podium, offline) --------
+web/src/pdf/**                  pdfread pdfink
+web/src/app/pdfread.ts          pdfread pdfink
+web/src/app/ink.ts              pdfink
+test/e2e/pdfink.mjs             SELF
+web/src/app/bulkimport.ts       pdfread docimport
+web/src/app/songs.ts            pdfread pdfink
+web/src/app/stagepack.ts        pdfread
+web/src/app/offline.ts          pdfread
+web/src/app/offlineplan.ts      pdfread
+internal/server/gig.go          pdfread docimport
+internal/store/gig.go           pdfread pdfink docimport
+test/e2e/pdfread.mjs            SELF
+testdata/pdf/**                 pdfread docimport
+
+# ---- M48: Word, OpenDocument and text-layer PDFs in the importer --------
+web/src/song/doctext.ts         docimport
+web/src/song/pdftext.ts         docimport
+web/src/song/bulk.ts            docimport
+testdata/bulk/havenlicht.*      docimport
+internal/transfer/assets.go     docimport
+test/e2e/docimport.mjs          SELF

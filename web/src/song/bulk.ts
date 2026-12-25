@@ -2,21 +2,24 @@
 // text turned into an Akkoord song. Pure, no DOM. ChordPro and plain text go
 // through readImport (import.ts); OnSong's editor text (.onsong) is turned
 // into Akkoord text here first. PDFs become a song with the PDF attached
-// (the caller uploads it). The caller unpacks OnSong .backup files and handles tables
+// (the caller uploads it); its text layer, and the text of a Word or
+// OpenDocument file (doctext.ts, pdftext.ts), is read like a text file (M48). The caller unpacks OnSong .backup files and handles tables
 // before handing over the individual songs.
 
 import { readImport, checkSize } from './import.ts';
 import { parseSong, FIELDS } from './parse.ts';
 import { isChordLine } from './chord.ts';
 import { splitInline } from './chordpro.ts';
+import { withHead } from './doctext.ts';
 
-export type BulkKind = 'chordpro' | 'onsong' | 'text' | 'pdf' | 'skip';
+export type BulkKind = 'chordpro' | 'onsong' | 'text' | 'pdf' | 'doc' | 'skip';
 
 const EXT: [RegExp, BulkKind][] = [
   [/\.(?:cho|chopro|chordpro|crd|pro)$/i, 'chordpro'],
   [/\.onsong$/i, 'onsong'],
   [/\.(?:txt|text)$/i, 'text'],
   [/\.pdf$/i, 'pdf'],
+  [/\.(?:docx|odt)$/i, 'doc'],
 ];
 
 /** What a file is by its name; skip carries a Dutch reason. */
@@ -24,7 +27,7 @@ export function kindOf(name: string): { kind: BulkKind; why?: string } {
   for (const [re, k] of EXT) if (re.test(name)) return { kind: k };
   if (isDatabase(name)) return { kind: 'skip', why: 'Projectdatabase overgeslagen. Exporteer eerst als CSV, OnSong-tekst of ChordPro.' };
   if (/\.backup$/i.test(name)) return { kind: 'skip', why: 'OnSong-back-up in zip: kies de .backup apart.' };
-  if (/\.(?:docx?|pages|rtf)$/i.test(name)) return { kind: 'skip', why: 'Word-bestand: bewaar het als PDF of tekst' };
+  if (/\.(?:doc|pages|rtf)$/i.test(name)) return { kind: 'skip', why: 'Ouder tekstbestand: bewaar het als .docx, .odt, PDF of tekst' };
   return { kind: 'skip', why: 'onbekend bestandstype' };
 }
 
@@ -55,7 +58,7 @@ export function bulkSelection() {
       skipped.push({name,why:kind.why!});
       return false;
     }
-    const pdf = kind.kind === 'pdf';
+    const pdf = kind.kind === 'pdf' || kind.kind === 'doc'; // a document: the file itself is kept, its text is small
     const max = pdf ? 25 : tabular ? 8 : 1;
     if (bytes > max * MB) {
       skipped.push({name,why:`groter dan ${max} MB`});
@@ -164,6 +167,40 @@ export function readBulk(name: string, text: string): BulkSong {
   }
   const s = parseSong(body);
   return { title: s.title || name.replace(/\.[^.]+$/, ''), artist: s.artist || '', key: s.meta.key || '', sections: s.sections.map(x => x.name), body, format };
+}
+
+/**
+ * A document's text (a Word, OpenDocument or text-layer PDF, M48) → a song,
+ * through the chords-over-lyrics reader like a text file; its first lines
+ * become title and artist when they stand apart, else the file name is the title.
+ */
+export function readDocument(name: string, text: string, format: string): BulkSong {
+  const base = name.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+  const s = readBulk(base + '.txt', headFields(withHead(text, isChordLine)));
+  return { ...s, format };
+}
+
+const FIELD_NAMES = new Set(FIELDS.flatMap(f => f.names));
+/**
+ * Lines of known fields before the first section ("Toonsoort: G   Tempo: 96",
+ * one or several per line as a typed sheet has them) join the head, one per line.
+ */
+function headFields(text: string): string {
+  const lines = text.split('\n');
+  const head: string[] = [], rest: string[] = [];
+  let i = 0;
+  for (; i < lines.length && lines[i].trim(); i++) head.push(lines[i]);
+  for (; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\s*\[[^\]]+\]\s*$/.test(l)) { rest.push(...lines.slice(i)); break }
+    const parts = l.trim().split(/\s{2,}|\s*[|·]\s*/);
+    const pairs = parts.map(p => /^(\p{L}[\p{L} ]{0,20}?)\s*:\s*(\S.*)$/u.exec(p));
+    if (l.trim() && pairs.every(m => m && FIELD_NAMES.has(m[1].toLowerCase()))) head.push(...pairs.map(m => `${m![1]}: ${m![2]}`));
+    else rest.push(l);
+  }
+  if (!head.some(l => /:/.test(l))) return text;
+  while (rest.length && !rest[0].trim()) rest.shift();
+  return head.join('\n') + '\n\n' + rest.join('\n');
 }
 
 /** The song made for a PDF: its title from the file name, a section to type into. */

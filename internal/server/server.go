@@ -470,6 +470,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/songs/{id}/files", s.auth(s.addSongFile))
 	mux.Handle("GET /api/songs/{id}/files/{fid}", s.auth(s.getSongFile))
 	mux.Handle("DELETE /api/songs/{id}/files/{fid}", s.auth(s.deleteSongFile))
+	mux.Handle("PUT /api/songs/{id}/files/{fid}", s.auth(s.replaceSongFile))
+	mux.Handle("GET /api/readings", s.auth(s.listReadings))
+	mux.Handle("PUT /api/songs/{id}/reading", s.auth(s.putReading))
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
 	s.potRoutes(mux)   // pot.go: the band pot, shared costs, shared rooms

@@ -137,6 +137,11 @@ const JOBS = {
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   sources:        { est: 10,  setup: c => [c.newBand('Bronnenband'), c.direct(1)] },
   bulksources:    { est: 8,   setup: c => [c.newBand('Aanvulband')] },
+  // M29: a PDF as a member's own reading view on Podium and in the set, offline.
+  pdfread:        { est: 20,  setup: c => [c.newBand('Blazersband'), c.direct(1)] },
+  // M30: the own pen on a PDF reading view, per page, private, offline; Vervangen and the page count.
+  pdfink:         { est: 25,  setup: c => [c.newBand('Blazersband'), c.direct(1)] },
+  docimport:      { est: 20,  setup: c => [c.newBand('Blazersband'), c.direct(1)] },
   chords:         { est: 6,  setup: c => [c.newBand('Schemaband')] },
   history:        { est: 12, setup: c => [c.newBand('Geschiedenisband')] },
   anchor:         { est: 10,  setup: c => [c.newBand('Ankerband')] },

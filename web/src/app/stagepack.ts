@@ -189,7 +189,7 @@ function deskMenu() {
   $('stageStrip').after(box);
   const lights = $('stageLights');
   const movers: [HTMLElement, HTMLElement][] = [
-    [$('stageDn').parentElement!, song], [$('stageShare'), song], [$('stageLay'), sheet],
+    [$('stageDn').parentElement!, song], [$('stageRead'), song], [$('stageShare'), song], [$('stageLay'), sheet],
     [lights, box], [$('stageInk'), tools], [$('stagePedal'), tools],
   ];
   const marks = movers.map(([el]) => { const m = document.createComment(el.id || 'stage-tone'); el.before(m); return m });
@@ -224,10 +224,10 @@ function initStageMenu() {
   });
   // A button in the sheet acts first (Samen opens its menu at the button), then the sheet closes.
   tools.addEventListener('click', e => {
-    if ((e.target as Element).closest('#stageExtras button,#stageParts,#stageLockBtn')) setTimeout(closeStageMenu);
+    if ((e.target as Element).closest('#stageExtras button,#stageParts,#stageRead,#stageLockBtn')) setTimeout(closeStageMenu);
   }, true);
   desk.box.addEventListener('click', e => {
-    if ((e.target as Element).closest('#stageDeskTools button,#stageShare')) setTimeout(closeStageMenu);
+    if ((e.target as Element).closest('#stageDeskTools button,#stageShare,#stageRead')) setTimeout(closeStageMenu);
   }, true);
   $('stageLight').onclick = () => setSetting('stageLight', lights[(lights.indexOf(lightMode()) + 1) % lights.length]);
   for (const l of lights) {

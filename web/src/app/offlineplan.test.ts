@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextEvents, keptVersions, setFor, selection, keepPaths, evictions, plannerPath, needsOfSet, needsOfEvent, missing, relPath, reasonText, type PEvent, type PSet } from './offlineplan.ts';
+import { nextEvents, keptVersions, setFor, selection, keepPaths, evictions, plannerPath, needsOfSet, needsOfEvent, missing, relPath, reasonText, keptPdfs, type PEvent, type PSet } from './offlineplan.ts';
 
 const E = (id: number, day: string, kind: PEvent['kind'], more: Partial<PEvent> = {}): PEvent => ({ id, day, kind, ...more });
 const today = '2026-12-16';
@@ -103,4 +103,19 @@ test('reasons in Dutch', () => {
   assert.equal(reasonText({ total: 3, songs: 2 }, 'network'), '2 liedjes nog niet bewaard (geen verbinding)');
   assert.equal(reasonText({ total: 1, songs: 0 }, 'network'), 'Nog niet bewaard: geen verbinding');
   assert.equal(reasonText({ total: 1, songs: 0 }, 'storage'), 'Geen ruimte om te bewaren op dit apparaat');
+});
+
+test('reading-view PDFs (M29): kept with their songs, needed by the set, dropped with them', () => {
+  const k = { events: [], sets: [11], songs: [100, 101], months: [] };
+  const reads = [{ song: 100, file: 7, rev: 2 }, { song: 300, file: 9, rev: 1 }];
+  const pdfs = keptPdfs(k, reads);
+  assert.deepEqual(pdfs, [{ song: 100, file: 7, rev: 2 }]);
+  const keep = keepPaths(k, [], pdfs);
+  assert.ok(keep.has('/api/songs/100/files/7'));
+  assert.ok(keep.has('/api/readings'));
+  assert.ok(!keep.has('/api/songs/300/files/9'));
+  assert.deepEqual(evictions(['/api/songs/300/files/9', '/api/songs/100/files/7'], keep), ['/api/songs/300/files/9']);
+  const set: PSet = { id: 11, items: [{ song: 100 }, { song: 101 }] };
+  assert.ok(needsOfSet(11, set, pdfs).includes('/api/songs/100/files/7'));
+  assert.ok(!needsOfSet(11, set).some(p => p.includes('/files/')));
 });

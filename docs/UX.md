@@ -4263,10 +4263,18 @@ For bands that play out. The set, clock and page controls work locally. Live fol
 
 - **Verhuizen naar Akkoord** (Liedjes, *+ Liedje → Hele map of zip*; or drop several
   files, a folder or a zip on the list). Reads ChordPro (`.cho`, `.chopro`,
-  `.crd`, `.pro`), OnSong (`.onsong`), plain chords-over-lyrics text and
-  PDFs, from a folder or a zip (unzipped in the browser with
-  `DecompressionStream`; ZIP64 and encrypted entries are refused with a
-  message). The same review accepts BandHelper song exports in CSV or tabular
+  `.crd`, `.pro`), OnSong (`.onsong`), plain chords-over-lyrics text,
+  Word (`.docx`), OpenDocument (`.odt`) and PDFs, from a folder or a zip
+  (unzipped in the browser with `DecompressionStream`; ZIP64 and encrypted
+  entries are refused with a message). A Word or OpenDocument file, and a
+  PDF with a text layer, are read as text (M48: paragraphs as lines, tabs
+  and spaces kept so chords stay over their words; a PDF's glyph positions
+  become columns), then like a text file: the first line is the title and
+  the second the artist when they stand apart. The row says *tekst gelezen,
+  het bestand blijft als bijlage*; the original goes onto the song (a Word or
+  OpenDocument file as *Bronbestand*, download only). A PDF without text (a
+  scan) stays a song to retype or to read on Podium (M29). Older `.doc`,
+  `.pages` and `.rtf` are skipped with the formats to save as. The same review accepts BandHelper song exports in CSV or tabular
   text, directly or zipped. Use a header with *Title* or *Song Title*,
   optional *Artist*, *Key*, *Tempo*, *Lyrics*, *Chords*, *Notes*, *Capo*,
   *Duration* and *Time*. Quoted multiline fields are supported. Bracketed
@@ -4296,9 +4304,20 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   song, defaults to Overslaan, names the song) or *Overgeslagen*, each with
   Importeren/Overslaan and a Voorbeeld of the converted text; then one
   button imports them all, each as its first revision. A PDF becomes a new
-  song (status Uitzoeken) with the PDF attached; on the song a chip opens
-  **Overtypen**: the PDF in a frame beside an editor, Bewaren writes into
-  the song (a new revision). Attachments: PDF only, 25 MB, 8 per song.
+  song (status Uitzoeken) with the PDF attached. On the song (and in
+  Bronnen, which also has **PDF toevoegen**) a chip per PDF opens its menu:
+  **Lezen op het Podium** (M29: the member's own choice, the chip then says
+  *Podium*), *PDF apart openen*, **Overtypen** (the PDF in a frame beside an
+  editor, Bewaren writes into the song as a new revision), *Vervangen…* and
+  *Verwijderen*. On Podium and in the set a song read as PDF shows its pages,
+  fitted to the screen and tinted by the stage light; the pedal and swipe turn
+  them and go on to the next song after the last page; Samen follows the song,
+  never the page. *Dit liedje* offers **Bandtekst lezen** / **PDF lezen** for
+  this screen; transpose, Letters and the layout switch are hidden on a PDF.
+  The pen draws on the PDF's pages for the reader alone (M30, *Alleen ik*);
+  after *Vervangen* with another page count one line on the page says the
+  marks are set aside, and Tekenen clears them.
+  Attachments: PDF only, 25 MB, 8 per song.
 - **Draaiboek** (planner, an Optreden): load-in, soundcheck, doors, set
   start, curfew, contact + phone, address, parking, catering, notes. The
   event card shows the times; *Draaiboek* opens the day sheet with the

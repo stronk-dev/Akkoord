@@ -132,11 +132,12 @@ func (s *server) addSongFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusRequestEntityTooLarge, "file too large (max 25 MB)")
 		return
 	}
-	if !bytes.HasPrefix(data, []byte("%PDF-")) {
-		writeErr(w, http.StatusBadRequest, "only PDF files")
+	mime := store.SongFileMime(name, data)
+	if mime == "" {
+		writeErr(w, http.StatusBadRequest, "only PDF, Word (.docx) or OpenDocument (.odt) files")
 		return
 	}
-	f, err := s.st.AddSongFile(r.Context(), member(r), id, name, "application/pdf", data)
+	f, err := s.st.AddSongFile(r.Context(), member(r), id, name, mime, data)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
@@ -166,11 +167,76 @@ func (s *server) getSongFile(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", f.Mime)
 	h.Set("Cache-Control", "private, no-store")
-	// The "overtypen" view shows it in a frame of the app itself.
+	// The "overtypen" view shows a PDF in a frame of the app itself. A Word or
+	// OpenDocument original (M48) is only ever a download.
 	h.Set("X-Frame-Options", "SAMEORIGIN")
-	h.Set("Content-Security-Policy", "frame-ancestors 'self'")
-	h.Set("Content-Disposition", "inline; filename*=UTF-8''"+strings.ReplaceAll(url.PathEscape(f.Name), "'", "%27"))
-	http.ServeContent(w, r, "", time.Unix(f.CreatedAt, 0), bytes.NewReader(data))
+	disp := "inline"
+	if f.Mime == store.MimePDF {
+		h.Set("Content-Security-Policy", "frame-ancestors 'self'")
+	} else {
+		disp = "attachment"
+		h.Set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'")
+	}
+	h.Set("Content-Disposition", disp+"; filename*=UTF-8''"+strings.ReplaceAll(url.PathEscape(f.Name), "'", "%27"))
+	// No Last-Modified: Vervangen keeps the id and the date, so a date would lie.
+	h.Set("X-Akkoord-Rev", strconv.FormatInt(f.Rev, 10))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+}
+
+// replaceSongFile: Vervangen, a corrected PDF in the attachment's place (M30).
+func (s *server) replaceSongFile(w http.ResponseWriter, r *http.Request) {
+	id, fid, ok := fileID(w, r)
+	if !ok {
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSongFile))
+	if err != nil {
+		writeErr(w, http.StatusRequestEntityTooLarge, "file too large (max 25 MB)")
+		return
+	}
+	if !bytes.HasPrefix(data, []byte("%PDF-")) {
+		writeErr(w, http.StatusBadRequest, "only PDF files")
+		return
+	}
+	f, err := s.st.ReplaceSongFile(r.Context(), member(r).Workspace.ID, id, fid, cleanName(r.URL.Query().Get("name"), 120), data)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, f)
+}
+
+// listReadings: the songs this member reads as a PDF (M29), for Podium, the
+// set and the offline plan.
+func (s *server) listReadings(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	out, err := s.st.SongReadings(r.Context(), m.Workspace.ID, m.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// putReading: read this song as one of its PDFs ({"file": id}), or as the
+// band's sheet again ({"file": 0}). Only this member's view changes.
+func (s *server) putReading(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		File int64 `json:"file"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	if err := s.st.SetSongReading(r.Context(), m.Workspace.ID, m.ID, id, req.File); err != nil {
+		storeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) deleteSongFile(w http.ResponseWriter, r *http.Request) {

@@ -3,8 +3,10 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -185,4 +187,159 @@ func TestSongFiles(t *testing.T) {
 	want(t, x.do("GET", base+"/"+itoa(fs[0].ID), nil, nil), 404)
 	want(t, a.do("DELETE", base+"/"+itoa(fs[0].ID), nil, nil), 204)
 	want(t, a.do("GET", base+"/"+itoa(fs[0].ID), nil, nil), 404)
+}
+
+// A PDF as a member's own reading view (M29) and Vervangen (M30): personal,
+// only this band's songs and files, replacing keeps the id and counts rev,
+// removing the attachment removes the choice.
+func TestSongReadings(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Een")
+	ws2, _ := st.CreateWorkspace(ctx, "Twee")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bram")
+	x := joined(t, ts, st, ws2, "X")
+	song, _ := mkSong(t, a, "Title: Blazers\n\n[Intro]\nC\n")
+	other, _ := mkSong(t, a, "Title: Ander\n\n[Intro]\nG\n")
+	send := func(c *client, method, path string, data []byte) (int, []byte) {
+		req, _ := http.NewRequest(method, ts.URL+path, bytes.NewReader(data))
+		req.Header.Set("X-Akkoord", "1")
+		res, err := c.c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		return res.StatusCode, body
+	}
+	base := "/api/songs/" + itoa(song)
+	code, body := send(a, "POST", base+"/files?name=hoorn.pdf", []byte("%PDF-1.4\n%een\n"))
+	want(t, code, 201)
+	var f store.SongFile
+	if err := json.Unmarshal(body, &f); err != nil || f.Rev != 1 {
+		t.Fatalf("file = %s", body)
+	}
+	fid := itoa(f.ID)
+	want(t, a.do("PUT", base+"/reading", map[string]any{"file": f.ID}, nil), 204)
+	want(t, a.do("PUT", "/api/songs/"+itoa(other)+"/reading", map[string]any{"file": f.ID}, nil), 404) // another song's file
+	want(t, x.do("PUT", base+"/reading", map[string]any{"file": f.ID}, nil), 404)                      // another band
+	var rs []store.SongReading
+	want(t, a.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 1 || rs[0].Song != song || rs[0].File != f.ID || rs[0].Name != "hoorn.pdf" || rs[0].Rev != 1 {
+		t.Fatalf("readings = %+v", rs)
+	}
+	want(t, b.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 0 {
+		t.Fatalf("Bram sees Anna's reading view: %+v", rs)
+	}
+	// Vervangen: PDF only, same id, rev 2, the new bytes served.
+	code, _ = send(b, "PUT", base+"/files/"+fid, []byte("not a pdf"))
+	want(t, code, 400)
+	code, body = send(b, "PUT", base+"/files/"+fid+"?name=hoorn-v2.pdf", []byte("%PDF-1.4\n%twee\n"))
+	want(t, code, 200)
+	if err := json.Unmarshal(body, &f); err != nil || f.Rev != 2 || f.Name != "hoorn-v2.pdf" {
+		t.Fatalf("replaced = %s", body)
+	}
+	code, body = send(a, "GET", base+"/files/"+fid, nil)
+	if code != 200 || !bytes.Contains(body, []byte("twee")) {
+		t.Fatalf("served = %d %s", code, body)
+	}
+	code, _ = send(x, "PUT", base+"/files/"+fid, []byte("%PDF-1.4\n"))
+	want(t, code, 404)
+	want(t, a.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 1 || rs[0].Rev != 2 {
+		t.Fatalf("readings after replace = %+v", rs)
+	}
+	// Back to the sheet, then again; removing the attachment removes the choice.
+	want(t, a.do("PUT", base+"/reading", map[string]any{"file": 0}, nil), 204)
+	want(t, a.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 0 {
+		t.Fatalf("readings after clearing = %+v", rs)
+	}
+	want(t, a.do("PUT", base+"/reading", map[string]any{"file": f.ID}, nil), 204)
+	// The own pen on its pages (M30) is private ink anchored to "pdf:<id>"; it goes with the file.
+	stroke := func(id, sec, k string) map[string]any {
+		return map[string]any{"id": id, "tool": "pen", "w": 0.09, "s": sec, "o": 0, "k": k, "p": [][]float64{{1, 1}, {2, 2}}}
+	}
+	want(t, a.do("PUT", "/api/ink/"+itoa(song)+"/private", map[string]any{"base": 0, "strokes": []any{stroke("pdfa", "pdf:"+fid, "p2"), stroke("txta", "Intro", "")}}, nil), 200)
+	want(t, b.do("DELETE", base+"/files/"+fid, nil, nil), 204)
+	var layers []struct {
+		Private bool `json:"private"`
+		Strokes []struct {
+			ID string `json:"id"`
+		} `json:"strokes"`
+	}
+	want(t, a.do("GET", "/api/ink/"+itoa(song), nil, &layers), 200)
+	var left []string
+	for _, l := range layers {
+		if l.Private {
+			for _, st := range l.Strokes {
+				left = append(left, st.ID)
+			}
+		}
+	}
+	if len(left) != 1 || left[0] != "txta" {
+		t.Fatalf("private strokes after removing the PDF = %v", left)
+	}
+	want(t, a.do("GET", "/api/readings", nil, &rs), 200)
+	if len(rs) != 0 {
+		t.Fatalf("readings after removing the file = %+v", rs)
+	}
+}
+
+// An imported song keeps its Word or OpenDocument original (M48): accepted by
+// its zip bytes and name, served only as a sandboxed download, never a
+// reading view and never replaced.
+func TestSongFileOriginals(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Een")
+	a := joined(t, ts, st, ws, "Anna")
+	song, _ := mkSong(t, a, "Title: Havenlicht\n\n[Couplet]\nG\n")
+	send := func(method, path string, data []byte) (*http.Response, []byte) {
+		req, _ := http.NewRequest(method, ts.URL+path, bytes.NewReader(data))
+		req.Header.Set("X-Akkoord", "1")
+		res, err := a.c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		return res, body
+	}
+	base := "/api/songs/" + itoa(song)
+	docx, err := os.ReadFile("../../testdata/bulk/havenlicht.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	odt, err := os.ReadFile("../../testdata/bulk/havenlicht.odt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, body := send("POST", base+"/files?name=havenlicht.docx", docx)
+	want(t, res.StatusCode, 201)
+	var f store.SongFile
+	if err := json.Unmarshal(body, &f); err != nil || f.Mime != store.MimeDocx {
+		t.Fatalf("docx = %s", body)
+	}
+	res, body = send("POST", base+"/files?name=havenlicht.odt", odt)
+	want(t, res.StatusCode, 201)
+	var o store.SongFile
+	if err := json.Unmarshal(body, &o); err != nil || o.Mime != store.MimeOdt {
+		t.Fatalf("odt = %s", body)
+	}
+	// A zip that only calls itself .odt, or any other zip, is refused.
+	res, _ = send("POST", base+"/files?name=x.odt", docx)
+	want(t, res.StatusCode, 400)
+	res, _ = send("POST", base+"/files?name=x.zip", docx)
+	want(t, res.StatusCode, 400)
+	res, body = send("GET", base+"/files/"+itoa(f.ID), nil)
+	want(t, res.StatusCode, 200)
+	if !bytes.Equal(body, docx) || res.Header.Get("Content-Type") != store.MimeDocx ||
+		!strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment;") || !strings.Contains(res.Header.Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("download headers = %v", res.Header)
+	}
+	want(t, a.do("PUT", base+"/reading", map[string]any{"file": f.ID}, nil), 404)
+	res, _ = send("PUT", base+"/files/"+itoa(f.ID), []byte("%PDF-1.4\n"))
+	want(t, res.StatusCode, 404)
 }

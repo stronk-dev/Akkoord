@@ -30,7 +30,7 @@ const TIMEOUT = 4000;
 
 // Keep only the offline reader's inputs. Room links, discussions, notices,
 // recordings and new endpoints must never implicitly opt into storage.
-const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions|alignments|comments))?)?|songroles|sheets|setlists(?:\/\d+)?|members|myviews|mysounds|ink\/\d+|margin\/\d+|agenda\/\d+|planner|practice|me\/settings)$/;
+const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions|alignments|comments|files\/\d+))?)?|readings|songroles|sheets|setlists(?:\/\d+)?|members|myviews|mysounds|ink\/\d+|margin\/\d+|agenda\/\d+|planner|practice|me\/settings)$/;
 // The planner is read per month grid; seen=1 (the visit) shares the month's copy.
 const PLANNER = /^\?from=(\d{4}-\d{2}-\d{2})&to=(\d{4}-\d{2}-\d{2})(?:&seen=1)?$/;
 const IDENTITY = '/api/me';

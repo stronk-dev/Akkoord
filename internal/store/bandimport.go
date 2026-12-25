@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -55,6 +56,7 @@ type ImportOwn struct {
 type ImportFile struct {
 	Song, Owner, At int64
 	Name            string
+	Mime            string // "" is a PDF (bundles before M48)
 	Data            []byte
 }
 
@@ -392,8 +394,8 @@ func writeAssets(ctx context.Context, tx *sql.Tx, ws int64, g BandImport, seat, 
 		return s
 	}
 	for _, f := range g.Files {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO song_files(workspace_id, song_id, name, mime, size, data, created_by, created_at) VALUES (?,?,?,'application/pdf',?,?,?,?)`,
-			ws, song[f.Song], f.Name, len(f.Data), f.Data, ref(seat, f.Owner), f.At); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO song_files(workspace_id, song_id, name, mime, size, data, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+			ws, song[f.Song], f.Name, cmp.Or(f.Mime, MimePDF), len(f.Data), f.Data, ref(seat, f.Owner), f.At); err != nil {
 			return err
 		}
 	}

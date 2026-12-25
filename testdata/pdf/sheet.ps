@@ -1,0 +1,36 @@
+%!PS
+/staff { % y
+  /y exch def 0.6 setlinewidth
+  0 1 4 { 6 mul y add /yy exch def 60 yy moveto 535 yy lineto stroke } for
+} def
+/note { % x y
+  gsave translate -20 rotate 1 0.7 scale newpath 0 0 4 0 360 arc fill grestore } def
+/Helvetica-Bold findfont 20 scalefont setfont
+60 780 moveto (Zomerlicht op de kade) show
+/Helvetica findfont 11 scalefont setfont
+60 760 moveto (Toonsoort: G  Tempo: 96) show
+/Courier-Bold findfont 12 scalefont setfont
+60 720 moveto ([Couplet 1]) show
+60 700 moveto (G           C        D) show
+/Courier findfont 12 scalefont setfont
+60 686 moveto (Lampen gaan aan langs het water) show
+/Courier-Bold findfont 12 scalefont setfont
+60 666 moveto (Em          C      D   G) show
+/Courier findfont 12 scalefont setfont
+60 652 moveto (iemand fluit een oud refrein) show
+/Times-Roman findfont 14 scalefont setfont
+60 600 moveto (Blazers \(intro\)) show
+560 staff
+100 566 note 140 572 note 180 578 note 220 569 note
+1.2 setlinewidth 104 566 moveto 104 592 lineto stroke
+[3 2] 0 setdash 60 520 moveto 535 520 lineto stroke [] 0 setdash
+0.8 setgray 60 480 200 20 rectfill 0 setgray
+showpage
+/Helvetica-Bold findfont 20 scalefont setfont
+60 780 moveto (Pagina twee) show
+/Courier findfont 12 scalefont setfont
+60 740 moveto ([Refrein]) show
+60 720 moveto (C        G        D) show
+60 706 moveto (laat het licht maar branden) show
+1 0 0 setrgbcolor 60 600 moveto 300 650 400 550 535 600 curveto stroke
+showpage
