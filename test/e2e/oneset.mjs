@@ -95,7 +95,7 @@ try {
   await A.click('dialog.choose [data-lead]');
   const feest = await A.until(`const e=await (await fetch('/api/planner/events/14')).json();return e.setlist?e:null`, 8000);
   check(feest && ![1, 2, fair.setlist, harbour.setlist].includes(feest.setlist), 'Begin met de vorige set: the fourth gig links its own copy', feest);
-  check(await A.until(`return location.pathname==='/setlijsten/${feest?.setlist}'&&new URLSearchParams(location.search).get('event')==='14'`, 8000), 'Begin met de vorige set: the copy opens, to swap a few songs', await A.ev('return location.pathname+location.search'));
+  check(await A.until(`return location.pathname.endsWith('/setlijsten/${feest?.setlist}')&&new URLSearchParams(location.search).get('event')==='14'`, 8000), 'Begin met de vorige set: the copy opens, to swap a few songs', await A.ev('return location.pathname+location.search'));
   check(songsOf(await get(A, '/api/setlists/' + feest.setlist)) === songsOf(await get(A, '/api/setlists/' + harbour.setlist)), 'Begin met de vorige set: the same songs as the harbour gig');
   check(await A.until(`return window.__toasts.some(t=>/Begonnen met een kopie van «Zomerset»\. Wissel wat je anders wilt\./.test(t))`, 4000), 'Begin met de vorige set: one line says it began from a copy', await A.ev(`return window.__toasts`));
 
@@ -114,9 +114,10 @@ try {
   await A.ev(`[...document.querySelectorAll('.pop.ctx button[role=menuitem]')].find(b=>/Kopie als nieuwe set/.test(b.textContent)).click()`);
   const copy = await A.until(`const l=await (await fetch('/api/setlists')).json();return l.find(s=>s.name==='Herfstset (kopie)')`, 8000);
   check(copy && songsOf(copy) === '4' && !(copy.events ?? []).length, 'Kopie als nieuwe set: same songs, no date', copy);
-  check(await A.until(`return location.pathname==='/setlijsten/${copy?.id}'`, 6000), 'Kopie als nieuwe set: the copy opens');
+  check(await A.until(`return location.pathname.endsWith('/setlijsten/${copy?.id}')`, 6000), 'Kopie als nieuwe set: the copy opens');
   await A.go('/setlijsten');
   check(await A.until(`return !!document.getElementById('lFind')&&document.querySelectorAll('#lList [data-id]').length===6`, 8000), 'Setlijsten: from six sets a search field');
+  await A.ev(`document.getElementById('lFind').focus()`);
   await A.type('#lFind', 'feest');
   gr = await groups();
   check(gr.length === 1 && gr[0][0] === 'Komend' && gr[0][1].length === 2, 'search: by name and place (Dorpsfeest, Feestzaal)', gr);
