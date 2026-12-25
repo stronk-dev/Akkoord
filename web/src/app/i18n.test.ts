@@ -181,6 +181,8 @@ test('product names follow the glossary of each language; Akkoord and chord name
           assert.match(c[k], l==='en'?/chord/i:l==='de'?/Akkord/:/accord/i);
           continue;
         }
+        // "Overleg even" is the verb (talk it over with them), not the Overleg view.
+        if (term === 'Overleg' && k === 'uiBand.ingeplandMaarHetBotstMet') continue;
         // German distinguishes the whole instrument family from the keyboard part.
         if (l === 'de' && k === 'family.keys' && term === 'Toetsen') {
           assert.equal(c[k], 'Tasteninstrumente');
