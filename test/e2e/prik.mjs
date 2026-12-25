@@ -393,6 +393,7 @@ try {
   await J.click('#inspB .plpart[data-part=avond] [data-a=plan]');
   check(await J.until(`return [...document.querySelectorAll('#plForm .plstate [data-state]')].map(b=>b.textContent.trim()).join('|')==='Prikken|Optie|Bevestigd'`), "M26: a lid's new date offers Prikken in place of Voorstel");
   await J.click('#plForm [data-state=prik]');
+  check(await J.ev(`const f=document.getElementById('plForm');return [f.querySelector('[name=setlist]'),f.querySelector('[name=note]'),f.querySelector('[name=repeat]')].every(x=>!x||x.offsetParent===null)&&f.querySelector('[name=place]').offsetParent!==null`), 'M26: Prikken hides what a round does not keep (setlist, note, Elke week); place and start stay');
   await J.type('#plForm [name=start]', '20:00');
   await J.type('#plForm [name=place]', 'Zaal Noord');
   await shots(J, 'm26-form', [[390, 844], [1440, 900]], () => J.ev(`document.querySelector('#plForm .plstate')?.scrollIntoView({block:'center'})`));

@@ -190,6 +190,7 @@ const weekTitle = (mon: string) => new Intl.DateTimeFormat(locale(), { day: 'num
 // non-responders' faces and the event card's Meer (after app.html's planner rules).
 const CSS = `
 .plweekly summary,.plform label.plrepeat{min-height:44px;cursor:pointer;line-height:1.55;padding-block:10px}
+.plform.prik :is(.plnoprik,#plRepeat,.pldb){display:none}
 .plscope{border:0;padding:0;margin:0;min-width:0}.plscope legend{padding:0}.plscopes{display:flex;flex-wrap:wrap;column-gap:16px}.plscopes label.check{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer}
 .plweekly .seg button{min-height:44px;min-width:0;white-space:normal;padding-inline:6px}
 .plform label.plrepeat{display:flex;gap:8px;align-items:center;padding:0}
@@ -1300,7 +1301,7 @@ function scopeHtml(info: SeriesInfo | null | undefined) {
 function formHtml() {
   const e = editing!.ev;
   const previous = e.id && plan.events.find(x=>x.id===e.id);
-  return `<form class="plform" id="plForm">
+  return `<form class="plform${(e.state as string) === 'prik' ? ' prik' : ''}" id="plForm">
     ${previous && previous.kind==='optreden' && previous.state==='bevestigd' ? `<p class="small">${icon('warn')} ${tr('firstday.editGig')}</p>`:''}
     <div class="seg" role="group" aria-label="${esc(tr('firstday.type'))}">${(['repetitie', 'optreden', 'studio'] as const).map(k => `<button type="button" data-kind="${k}" class="${e.kind === k ? 'on' : ''}">${eventName(k)}</button>`).join('')}</div>
     ${e.id ? '' : `<div class="seg plstate" role="group" aria-label="${esc(tr('firstday.status'))}">${(askFirst() ? ['prik', 'optie', 'bevestigd'] as const : ['voorstel', 'optie', 'bevestigd'] as const).map(k => k === 'prik' ? `<button type="button" data-state="prik" class="${(e.state as string) === 'prik' ? 'on' : ''}" data-tip="${esc(tr('prik.askFirstTip'))}">${icon('calendar')} ${tr('prik.askFirst')}</button>` : `<button type="button" data-state="${k}" class="${(e.state ?? 'bevestigd') === k ? 'on' : ''}" data-tip="${esc(stateTips()[k])}">${icon(STATE_IC[k])} ${eventState(k)}</button>`).join('')}</div>`}
@@ -1308,8 +1309,8 @@ function formHtml() {
       <label class="small">${tr('firstday.starts')} <input type="time" name="start" value="${esc(e.start ?? '')}" data-tip="${esc(tr('firstday.startsTip'))}"></label></div>
     ${!e.id ? repeatHtml(openDay!) : e.weekly_series ? `<label class="small">${tr('rule.day')}<input type="date" name="day" value="${esc(e.day ?? '')}" required></label>${scopeHtml(editing!.series)}` : ''}
     <label class="small">${tr('firstday.room')}<input name="place" maxlength="120" value="${esc(e.place ?? '')}" aria-label="${esc(tr('firstday.place'))}"></label>
-    <label class="small">${tr('agenda.setlist')}<select name="setlist" aria-label="${esc(tr('agenda.setlist'))}"><option value="0">${tr('firstday.noSetlist')}</option>${setlists.map(s => `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || tr('firstday.untitled'))}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}</select></label>
-    <label class="small">${tr('firstday.note')}<textarea name="note" maxlength="1000" rows="2" placeholder="${esc(tr('firstday.noteEg'))}" aria-label="${esc(tr('firstday.note'))}">${esc(e.note ?? '')}</textarea></label>
+    <label class="small plnoprik">${tr('agenda.setlist')}<select name="setlist" aria-label="${esc(tr('agenda.setlist'))}"><option value="0">${tr('firstday.noSetlist')}</option>${setlists.map(s => `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || tr('firstday.untitled'))}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}</select></label>
+    <label class="small plnoprik">${tr('firstday.note')}<textarea name="note" maxlength="1000" rows="2" placeholder="${esc(tr('firstday.noteEg'))}" aria-label="${esc(tr('firstday.note'))}">${esc(e.note ?? '')}</textarea></label>
     ${detailsForm(e.details ?? {}, e.kind !== 'optreden', e.start ?? '')}
     <div class="row"><button class="pri" type="submit">${tr('firstday.save')}</button><button type="button" data-a="cancel">${tr('common.cancel')}</button></div>
   </form>`;
@@ -1890,7 +1891,7 @@ function dayClick(e: MouseEvent) {
   const kind = t.closest<HTMLElement>('[data-kind]');
   if (kind && editing) { editing.ev.kind = kind.dataset.kind as Ev['kind']; kind.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === kind)); const db = document.querySelector<HTMLElement>('#plForm .pldb'); if (db) db.hidden = editing.ev.kind !== 'optreden'; void previewWeekly(kind.closest('form')!); return }
   const st = t.closest<HTMLElement>('[data-state]');
-  if (st && editing) { editing.ev.state = st.dataset.state as EvState; st.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === st)); return }
+  if (st && editing) { editing.ev.state = st.dataset.state as EvState; st.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === st)); st.closest('#plForm')?.classList.toggle('prik', st.dataset.state === 'prik'); return }
   const b = t.closest<HTMLElement>('[data-a]');
   if (!b) return;
   const ev = plan.events.find(x => x.id === +(b.dataset.id ?? 0));
