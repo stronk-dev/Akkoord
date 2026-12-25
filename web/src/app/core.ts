@@ -159,10 +159,14 @@ let netHook: (fromNetwork: boolean) => void = () => {};
 export const setNetHook = (f: typeof netHook) => { netHook = f };
 
 const otherBand = (path: string) => { const m = /^\/api\/b\/([a-z0-9-]+)\//.exec(path); return !!m && m[1] !== (bandSlug || app.me?.workspace.slug) };
+/** Calls of the app still waiting for an answer (the tour's plan waits for a page that is still loading, M71). */
+let inFlight = 0;
+export const callsInFlight = () => inFlight;
 export async function api<T = any>(method: string, path: string, body?: unknown, quiet = false, capture?: string): Promise<ApiRes<T>> {
   const identity = owner();
   const mut = !quiet && method !== 'GET';
   if (mut) busy(1);
+  inFlight++;
   try {
     const r = await fetch(path, {
       method, credentials: 'same-origin',
@@ -191,7 +195,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     netHook(!r.headers.get('X-Akkoord-Offline'));
     return { ok: r.ok, status: r.status, j };
   } catch { netHook(false); return { ok: false, status: 0, j: null as T } }
-  finally { if (mut) busy(-1) }
+  finally { inFlight--; if (mut) busy(-1) }
 }
 
 export const load = <T>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null'); return v ?? d } catch { return d } };
