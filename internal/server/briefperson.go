@@ -267,7 +267,7 @@ func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, e
 	}
 	var first []string
 	for i, x := range set {
-		sv := s.lessonSong(x.Doc, x.Item, sc)
+		sv := s.lessonSong(x.Doc, x.Item, sc, true) // a personal link: singers by name (M31)
 		if b.Lyrics { // the band's own sheet, for this one person (W85)
 			sv.Sheet = scat.TransposeChart(strings.TrimRight(scat.Text(x.Doc.Body), "\n"), x.Item.Transpose, scat.FlatKey(sv.Key))
 		}

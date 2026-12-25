@@ -3,6 +3,7 @@ package server
 import (
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"regexp"
 	"strings"
 	"testing"
@@ -35,7 +36,20 @@ func TestPersonalBriefRoadMapAndOwnLines(t *testing.T) {
 		t.Helper()
 		var l struct{ Path string }
 		want(t, a.do("POST", base, map[string]any{"person": map[string]any{"name": name, "role": role, "lyrics": lyrics}}, &l), 201)
-		res, err := http.Get(ts.URL + l.Path) // signed out
+		// Signed out, in a browser; a ticked link shows its text once the
+		// person taps Songtekst tonen (W91).
+		jar, _ := cookiejar.New(nil)
+		c := &http.Client{Jar: jar}
+		if lyrics {
+			req, _ := http.NewRequest("POST", ts.URL+l.Path+"/tekst", nil)
+			req.Header.Set("User-Agent", browserUA)
+			if res, err := c.Do(req); err == nil {
+				res.Body.Close()
+			}
+		}
+		req, _ := http.NewRequest("GET", ts.URL+l.Path, nil)
+		req.Header.Set("User-Agent", browserUA)
+		res, err := c.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

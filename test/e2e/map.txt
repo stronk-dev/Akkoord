@@ -2956,6 +2956,9 @@ testdata/cues/**                          partcues songs signedout
 
 # ---- real lyrics on a personal link (W85), the brief per song (W86) --------
 internal/server/brieflyrics_test.go       NONE
+
+# ---- M31: open scat views number the singers; a personal link names them --
+internal/server/scatnames_test.go         NONE
 internal/db/migrations/0275_brief_lyrics.sql brief invaller
 
 # W83: the public copy of recordings (every outward audio route)

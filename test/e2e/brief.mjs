@@ -492,6 +492,8 @@ try {
         fits:document.documentElement.scrollWidth<=innerWidth,formIn:s.querySelector('.form').getBoundingClientRect().right<=innerWidth+1}`);
     check(JSON.stringify(nv.stops) === JSON.stringify(['Intro 2 maten ×2', 'Couplet', 'Refrein 4 maten HIT · STOP', 'Couplet', 'Refrein 4 maten HIT · STOP']), `${w}: the road map plays in Order:, the intro ×2, the refrein's bars and hits`, nv.stops);
     check(nv.cues.length === 3 && nv.cues[0].mine && !nv.cues[1].mine && nv.cues[2].mine && +nv.cues[0].w >= 700, `${w}: her cue and the shared one stand out, Merel's does not`, nv.cues);
+    // M31: a personal link keeps the singers' names, as the band wrote them.
+    check(JSON.stringify(nv.cues.map(c => c.t)) === JSON.stringify(['Zang: Noor', 'Zang: Merel', 'Zang: Noor + Merel']) && !/zanger \d/.test(nv.t), `${w}: the personal link names the singers`, nv.cues);
     check(nv.own.length === 2 && nv.own.every(o => +o.w >= 700 && o.bg !== 'rgba(0, 0, 0, 0)'), `${w}: her two sung lines are marked, the other is not`, nv);
     check(!/meeuwen|dijk|zilverzand|zoutkorrels|lippen/.test(nv.t) && nv.fits && nv.formIn, `${w}: scat only, and it fits`, nv.t);
     if (SHOTS) for (const theme of ['light', 'dark']) {
