@@ -60,6 +60,13 @@ export function stripSize(n: number, w: number, width: number, caps = false) {
   const cellH = w * RATIO + (caps ? w * 0.22 : 0);
   return { rows, height: rows * cellH + (rows - 1) * gap + gap, width: Math.min(width, Math.ceil(Math.min(n, per) * (w + gap)) + 1) };
 }
+/**
+ * The smallest grip diagram a screen draws, in CSS px at the default diagram size (M59).
+ * About 9 mm on a common phone: the dots are a millimetre across, which reads from a music
+ * stand at arm's length, and five fit a row on a 390 px phone. Scaled by the member's own
+ * diagram size (Ik → Instellingen); paper keeps its own sizes.
+ */
+export const SCREEN_DIA_MIN = 56;
 export interface HeadPlan { w: number; inline: boolean; rows: number; height: number; width: number }
 /**
  * Where the grip strip goes in a screen's head, so nobody shrinks chords by hand.
@@ -67,11 +74,11 @@ export interface HeadPlan { w: number; inline: boolean; rows: number; height: nu
  * and the strip beside it in the right two thirds: one row, smaller diagrams down
  * to 70%, then two rows. Otherwise, and on a narrow screen, the strip runs under
  * the title over the whole width, at most two rows before it shrinks.
- * Never below 30 units a diagram.
+ * Never below `min` a diagram (M59): a phone gets more rows instead.
  */
-export function planHead(n: number, contentW: number, w0: number, caps = false): HeadPlan {
+export function planHead(n: number, contentW: number, w0: number, caps = false, min = SCREEN_DIA_MIN): HeadPlan {
   if (!n) return { w: w0, inline: false, rows: 0, height: 0, width: 0 };
-  const sizes = [1, 0.85, 0.7].map(s => Math.max(30, w0 * s));
+  const sizes = [1, 0.85, 0.7].map(s => Math.max(min, w0 * s));
   if (contentW >= 640) {
     const avail = Math.floor(contentW * 2 / 3);
     for (const rows of [1, 2]) for (const w of sizes) {

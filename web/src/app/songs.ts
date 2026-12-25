@@ -41,7 +41,7 @@ import { queueGrips, rebaseGrips, keepTheirs, sameGrips, type GripQueue } from '
 import { barState, oneGripEverywhere, readTrial, trialChanges, type StoredTrial, type TrialKind } from '../song/trial.ts';
 import { netDown, onOfflineChange } from './offline.ts';
 import { canPropose, canProposeKey, proposeChange } from './changeproposal.ts';
-import { sheetStrip, ORN_LEGEND, planHead } from '../song/strip.ts';
+import { sheetStrip, ORN_LEGEND, planHead, SCREEN_DIA_MIN } from '../song/strip.ts';
 import { songOrn, toggleOrn, ornGrip, ornKey, ornTitle } from '../song/versiering.ts';
 import {coverQuery} from '../song/cover.ts';
 import { bindImport, importDialog } from './import.ts';
@@ -645,7 +645,9 @@ function sectionStrips(v: View, w: number, unit: 'pt' | 'px') {
   return (b: Block, colW: number) => {
     if (b.part !== 0 || b.occ !== 0) return { html: '', height: 0 };
     const k = (b.name ?? b.section.name) + '|' + colW.toFixed(1);
-    if (!cache.has(k)) cache.set(k, sheetStrip((per.get(b.name ?? b.section.name) ?? []).map(i => ({ ...i, sym: showChord(i.sym, n) })), settings, colW, w * 0.85, unit, { make: unit === 'px' }));
+    // A screen keeps the diagrams at least SCREEN_DIA_MIN (M59), as the strip on top does.
+    const dw = unit === 'px' ? Math.max(w * 0.85, SCREEN_DIA_MIN * settings.diaSize) : w * 0.85;
+    if (!cache.has(k)) cache.set(k, sheetStrip((per.get(b.name ?? b.section.name) ?? []).map(i => ({ ...i, sym: showChord(i.sym, n) })), settings, colW, dw, unit, { make: unit === 'px' }));
     return cache.get(k)!;
   };
 }
@@ -675,7 +677,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
     if (unit === 'px') {
       // Screens place the strip themselves (planHead): beside the title in the right two
       // thirds on a wide screen, smaller or in two rows when there are many chords, else under it.
-      const p = planHead(items.length, cw, w, items.some(i => i.section)), st = sheetStrip(items, settings, p.inline ? p.width : cw, p.w, unit, { make: true });
+      const p = planHead(items.length, cw, w, items.some(i => i.section), SCREEN_DIA_MIN * settings.diaSize), st = sheetStrip(items, settings, p.inline ? p.width : cw, p.w, unit, { make: true });
       // A strip narrower than the page leaves the columns beside it free (stageHeader).
       fr = { ...frame, headExtra: st.height, stripWidth: p.inline ? p.width : 0, stripSpan: p.inline ? p.width : st.width }; topHtml = st.html;
     } else {

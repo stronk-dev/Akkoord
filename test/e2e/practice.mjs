@@ -300,6 +300,9 @@ try {
   await sectionAction('Refrein','Wissels drillen');
   check(await A.until(`return document.querySelectorAll('#prReeksen li').length===1 && document.querySelector('#prReeksen li .small').textContent==='C G D G Bm C' && 1`), 'section menu → its reeks in play order',
     await A.ev(`return [location.search, document.getElementById('prList')?.textContent.slice(0,200)]`));
+  // M59: the button back to the whole song carries its name, not only a tip.
+  check(await A.ev(`const b=document.querySelector('#prWissel [data-a=whole]');return !!b&&b.getAttribute('aria-label')==='Het hele liedje'`), 'the section chip\'s close button is named for a screen reader',
+    await A.ev(`return document.querySelector('#prWissel [data-a=whole]')?.outerHTML.slice(0,200)`));
 
   // One place to practise a gig (UX §4ap): the setlist's Oefenen opens that gig's part of Oefenen
   // (no Leerlijst: its ring, opened, with its songs), and the trainer is one tap from there.
