@@ -9001,6 +9001,16 @@ date Sanne, who also plays bass, sees Bram's part open and simply takes it.
   - **Ik neem over** for a lid or invaller who plays that role and plays no
     other part that date: one tap puts them on the part (the date gets its own
     line-up) and makes their answer *Kan*.
+  - **Vraag {naam}** (M37, own regular sub first) comes before *Invaller
+    zoeken* for whoever may manage the date: the band's own invallers who
+    play that role, are not on the date and did not say kan niet (at most
+    two). One tap puts them on the part (`POST
+    /api/planner/events/{id}/lineup/ask`) and asks them once, the way a new
+    date asks (a reminder notice, push and mail under *datum*). Any line-up
+    save that makes a date ask an invaller it did not ask before does the
+    same; a later save asks nobody twice. A moved or cancelled date reaches
+    only who that date asks (every lid; an invaller only when the date asks
+    them), never every invaller of the band.
 - Joining with such a link (after the band's usual approval) places the person
   on the first unassigned part of that role, else instead of its player; makes
   the leerlijst from the date's set (made for that date, so the date's page says

@@ -433,6 +433,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/planner/events/{id}/lineup", s.auth(s.putEventLineup))
 	mux.Handle("PUT /api/planner/lineup", s.auth(s.putBandLineup))
 	mux.Handle("POST /api/planner/events/{id}/lineup/take", s.auth(s.takeOverPart))
+	mux.Handle("POST /api/planner/events/{id}/lineup/ask", s.auth(s.askOnPart))
 	mux.Handle("GET /api/planner/events/{id}/briefs", s.auth(s.briefLinks))
 	mux.Handle("POST /api/planner/events/{id}/briefs", s.auth(s.createBriefLink))
 	mux.Handle("DELETE /api/planner/events/{id}/briefs/{ref}", s.auth(s.revokeBriefLink))

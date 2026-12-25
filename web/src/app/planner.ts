@@ -1112,6 +1112,7 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
       <span class="plsa ${SLOT_CLASS[x.state].split(' ')[0]}">${icon(SLOT_IC[x.state])} ${esc(word)}</span>
       ${(gaps.length || brief) && ev && day >= today() ? `<span class="plsacts">
         ${gaps.filter(g=>takeable(g,c.slots)).map(g=>`<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(g.role)}">${icon('check')} ${gaps.length>1 ? esc(tr('firstday.cover', { role:g.role })) : tr('firstday.takeOver')}</button>`).join('')}
+        ${edit ? gaps.flatMap(g=>ownSubs(g,c.slots,day,part).map(o=>`<button class="sm pri" data-a="asksub" data-id="${ev.id}" data-role="${esc(g.role)}" data-member="${o.id}" data-name="${esc(o.name)}" data-tip="${esc(tr('firstday.askOwnTip', { name:o.name }))}">${icon('users')} ${esc(tr('firstday.askOwn', { name:o.name }))}</button>`)).join('') : ''}
         ${gaps.length && ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-roles="${esc(JSON.stringify(gaps.map(g=>g.role)))}">${icon('users')} ${tr('firstday.find')}</button>` : ''}
         ${gaps.length && may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} ${tr('firstday.invite')}</button>` : ''}
         ${brief ? briefButton(ev.id, who ? member : 0, x.role, who?.name ?? '', ev.kind) : ''}</span>` : ''}
@@ -1134,6 +1135,21 @@ function takeable(x: SlotState, slots: SlotState[]): boolean {
   if (!mine || !may('bezetting') || x.member === me()) return false; // a coach takes no part (DESIGN §10.2 "Coach")
   if (!vocal(x.role) && slots.some(s => !vocal(s.role) && s.role && (s.by ?? s.member) === me())) return false;
   return (mine.all_roles ?? mine.roles).some(r => meets(x.role, r));
+}
+/** The band's own invallers for an open part (M37, A2 BC-4), asked before the scene:
+ *  they play the role, are not on this date yet and did not say kan niet for it. */
+function ownSubs(x: SlotState, slots: SlotState[], day: string, part: Part): PMember[] {
+  const on = new Set(slots.map(s => s.by ?? s.member).filter(Boolean));
+  return plan.members.filter(m => m.tier === 'invaller' && !on.has(m.id) && answerOf(day, part)(m.id) !== 'niet'
+    && (m.all_roles ?? m.roles).some(r => meets(x.role, r))).slice(0, 2);
+}
+/** Vraag {eigen invaller}: this date's line-up puts them on the part; the server asks them once. */
+async function askOwnSub(e: Ev, role: string, member: number, name: string) {
+  const r = await api<{ lineup: Slot[]; lineup_own: boolean }>('POST', `/api/planner/events/${e.id}/lineup/ask`, { role, member });
+  if (!r.ok) { toast(r.status === 409 ? tr('firstday.taken') : tr('firstday.failed'), 4000, 'shake'); return }
+  e.lineup = r.j.lineup; e.lineup_own = r.j.lineup_own;
+  toast(tr('firstday.askOwnDone', { name, role }), 4000, 'nod');
+  drawAll(); if (openDay) drawDay(); drawKom();
 }
 /** Ik neem over (K47 step 3): this date's line-up puts me on the part, and my answer becomes Kan. */
 async function takeOver(e: Ev, role: string) {
@@ -1923,6 +1939,7 @@ function dayClick(e: MouseEvent) {
     case 'findsub': openInval(+b.dataset.id!, JSON.parse(b.dataset.roles!)); break;
     case 'lineup': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void openEventLineup(x) } break;
     case 'takeover': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void takeOver(x, b.dataset.role!) } break;
+    case 'asksub': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void askOwnSub(x, b.dataset.role!, +b.dataset.member!, b.dataset.name!) } break;
     case 'invitedate': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) inviteForDate(b, x, b.dataset.role!) } break;
     case 'brief': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) openPersonBrief(b, x) } break;
     case 'nextask': void goNextAsk({ day: b.dataset.day!, event: +(b.dataset.ev ?? 0) || undefined }); break;
@@ -2092,6 +2109,7 @@ function komClick(ev: MouseEvent) {
     case 'findsub': openInval(e.id, JSON.parse(b.dataset.roles!)); drawKom(); break;
     case 'lineup': void openEventLineup(e); break;
     case 'takeover': void takeOver(e, b.dataset.role!); break;
+    case 'asksub': void askOwnSub(e, b.dataset.role!, +b.dataset.member!, b.dataset.name!); break;
     case 'invitedate': inviteForDate(b, e, b.dataset.role!); break;
     case 'brief': openPersonBrief(b, e); break;
     // The day sheet's Volgende (another day that asks) opens that day's own page.

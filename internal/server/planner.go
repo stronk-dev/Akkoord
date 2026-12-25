@@ -692,7 +692,7 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 			s.pingNotices(r, s.st.NotifySetChange(r.Context(), member(r), 0, id)) // another set: the gig's invallers (S87)
 		}
 		if old.Day != cur.Day || old.Part != cur.Part || old.Start != cur.Start || old.Place != cur.Place {
-			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "moved")) // the band's bell (and push)
+			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "moved", nil)) // the band's bell (and push)
 			if old.Kind == "optreden" && old.State == "bevestigd" {
 				// A helper can belong to another band. The trigger stored the
 				// notice in the same transaction that changed the appointment.
@@ -786,7 +786,7 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 			s.pingCrewDates(r)
 		}
 		if req.State == "geschrapt" {
-			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
+			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled", nil))
 			if old.WeeklySeries != 0 {
 				s.st.MarkSeriesException(r.Context(), member(r).Workspace.ID, id) // a cancelled date of a rule stays cancelled (M25)
 			}
@@ -888,6 +888,7 @@ func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "a line-up needs a part")
 		return
 	}
+	unasked := s.st.Unasked(r.Context(), m.Workspace.ID, id)
 	if err := s.st.SaveLineup(r.Context(), m, id, req.Slots, req.Base); errors.Is(err, store.ErrStale) {
 		writeErr(w, http.StatusConflict, "stale")
 		return
@@ -898,6 +899,66 @@ func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	s.askNewlyAsked(r, id, unasked)
+	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
+	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_own": own})
+}
+
+// askNewlyAsked: putting someone on a date asks them once (M37, A2 BC-4):
+// the invallers the date did not ask before a line-up change (before) and
+// asks now get the date's Kun je?, like a new date asks its members.
+func (s *server) askNewlyAsked(r *http.Request, id int64, before map[int64]bool) {
+	m := member(r)
+	now := s.st.Unasked(r.Context(), m.Workspace.ID, id)
+	var ids []int64
+	for v := range before {
+		if !now[v] {
+			ids = append(ids, v)
+		}
+	}
+	if asked, err := s.st.AskOnce(r.Context(), m, id, ids); err == nil {
+		s.pingNotices(r, asked)
+	}
+}
+
+// askOnPart: "Vraag {eigen invaller}" (M37): who may manage the date puts
+// someone of the band who plays the open part on it, and they are asked once.
+func (s *server) askOnPart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	var req struct {
+		Role   string `json:"role"`
+		Member int64  `json:"member"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	unasked := s.st.Unasked(r.Context(), m.Workspace.ID, id)
+	switch err := s.st.AskOnPart(r.Context(), m, id, strings.TrimSpace(req.Role), req.Member); {
+	case errors.Is(err, store.ErrLineup):
+		writeErr(w, http.StatusBadRequest, "they do not play that part")
+		return
+	case errors.Is(err, store.ErrConflict):
+		writeErr(w, http.StatusConflict, "that part is not open")
+		return
+	case errors.Is(err, store.ErrForbidden):
+		writeErr(w, http.StatusForbidden, "not your event")
+		return
+	case err != nil:
+		eventErr(w, err)
+		return
+	}
+	// A lid is always asked; an invaller the date now asks gets its Kun je? once.
+	unasked[req.Member] = true
+	s.askNewlyAsked(r, id, unasked)
 	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)
 	if err != nil {
 		serverErr(w, err)
@@ -977,6 +1038,8 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "not your event")
 		return
 	}
+	// Who the date asks, read before it goes: only they hear it is cancelled (M37).
+	unasked := s.st.Unasked(r.Context(), member(r).Workspace.ID, id)
 	if rev := r.URL.Query().Get("rev"); rev != "" && rev != fmt.Sprint(old.Rev) {
 		writeErr(w, 409, "stale")
 		return
@@ -987,7 +1050,7 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		var n int
 		if n, err2 = s.st.EndRule(r.Context(), member(r), id, old.Rev); err2 == nil {
 			old.ID = 0
-			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
+			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled", unasked))
 			s.agendaAfter(r, before, true)
 			s.pingLinkedBands(r)
 			writeJSON(w, http.StatusOK, map[string]int{"deleted": n})
@@ -1008,7 +1071,7 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		s.pingCrewDates(r)
 	}
 	old.ID = 0 // gone: the notice keeps its day and kind
-	s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
+	s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled", unasked))
 	if social {
 		s.sceneNotify(r, before, "event", accts, "cancelled")
 	}

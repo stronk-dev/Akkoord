@@ -667,8 +667,19 @@ func (s *Store) TakeOverPart(ctx context.Context, m Member, ev int64, role strin
 	if e.State == "geschrapt" {
 		return ErrNotFound
 	}
-	if err := s.tx(ctx, func(tx *sql.Tx) error {
-		slots, _, err := dateLineup(ctx, tx, m.Workspace.ID, ev)
+	if err := s.putOnPart(ctx, m.Workspace.ID, e, role, m.ID); err != nil {
+		return err
+	}
+	return s.SetAvailability(ctx, m, e.Day, e.Part, "kan")
+}
+
+// putOnPart puts member who on the open part role of date e (nobody on it,
+// its player said kan niet, or who is on it already): the date keeps its
+// own line-up. ErrConflict when the part is not open or who already plays
+// another instrument that night.
+func (s *Store) putOnPart(ctx context.Context, ws int64, e Event, role string, who int64) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		slots, _, err := dateLineup(ctx, tx, ws, e.ID)
 		if err != nil {
 			return err
 		}
@@ -682,7 +693,7 @@ func (s *Store) TakeOverPart(ctx context.Context, m Member, ev int64, role strin
 			if sl.Member != 0 {
 				tx.QueryRowContext(ctx, `SELECT answer FROM availability WHERE member_id = ? AND day = ? AND part = ?`, sl.Member, e.Day, e.Part).Scan(&a)
 			}
-			if sl.Member == 0 || a == "niet" || sl.Member == m.ID {
+			if sl.Member == 0 || a == "niet" || sl.Member == who {
 				open = i
 				break
 			}
@@ -691,14 +702,48 @@ func (s *Store) TakeOverPart(ctx context.Context, m Member, ev int64, role strin
 			return ErrConflict
 		}
 		for i := range slots {
-			if i != open && slots[i].Member == m.ID && instruments.FamilyOf(role) != "vocals" && instruments.FamilyOf(slots[i].Role) != "vocals" && slots[i].Role != "" {
+			if i != open && slots[i].Member == who && instruments.FamilyOf(role) != "vocals" && instruments.FamilyOf(slots[i].Role) != "vocals" && slots[i].Role != "" {
 				return ErrConflict
 			}
 		}
-		slots[open].Member = m.ID
-		return writeDateLineup(ctx, tx, m.Workspace.ID, ev, slots)
-	}); err != nil {
+		slots[open].Member = who
+		return writeDateLineup(ctx, tx, ws, e.ID, slots)
+	})
+}
+
+// AskOnPart: "Vraag {eigen invaller}" (M37, A2 BC-4). Whoever may manage
+// date ev puts who, someone of the band (lid or invaller, never a coach)
+// who plays role, on that open part before the scene is asked; the caller
+// then asks them once (AskOnce). ErrLineup when who does not play it or is
+// not of the band, ErrConflict when the part is not open or who already
+// said kan niet for that evening.
+func (s *Store) AskOnPart(ctx context.Context, m Member, ev int64, role string, who int64) error {
+	e, err := s.Event(ctx, m.Workspace.ID, ev)
+	if err != nil {
 		return err
 	}
-	return s.SetAvailability(ctx, m, e.Day, e.Part, "kan")
+	if !MayManageEvent(m, e) {
+		return ErrForbidden
+	}
+	if e.State == "geschrapt" {
+		return ErrNotFound
+	}
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller') AND coach = 0)`, who, m.Workspace.ID).Scan(&ok)
+	if !ok {
+		return ErrLineup
+	}
+	roles, err := memberRoles(ctx, s.DB, who)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(roles.Roles, func(r string) bool { return strings.EqualFold(r, role) || RoleMeets(role, r) }) {
+		return ErrLineup
+	}
+	var a string
+	s.DB.QueryRowContext(ctx, `SELECT answer FROM availability WHERE member_id = ? AND day = ? AND part = ?`, who, e.Day, e.Part).Scan(&a)
+	if a == "niet" {
+		return ErrConflict
+	}
+	return s.putOnPart(ctx, m.Workspace.ID, e, role, who)
 }

@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-25-eigen-invaller",
+    "date": "2026-12-25",
+    "title": "Eerst je eigen invaller",
+    "items": [
+      "Valt een partij open, dan staat Vraag {naam} voor je eigen invaller die het speelt vóór Invaller zoeken. Eén tik zet die op de datum en stelt de vraag één keer.",
+      "Een verschoven of geschrapte datum hoort alleen wie die datum vraagt, niet elke invaller van de band."
+    ]
+  },
+  {
     "id": "2026-12-25-gemist-agenda",
     "date": "2026-12-25",
     "title": "Gemist laat ook de agenda zien",
