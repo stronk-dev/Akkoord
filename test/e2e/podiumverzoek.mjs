@@ -10,7 +10,7 @@
 //   - At the last song the search is still there and Erbij adds after it.
 // Screens at 390 and 1440, light and dark.
 // usage: node test/e2e/podiumverzoek.mjs <base> <invite Sanne> <invite Bram>
-import { page, check, finish, sleep, listeners } from './cdp.mjs';
+import { page, check, finish, sleep } from './cdp.mjs';
 const [BASE, ONE, TWO] = process.argv.slice(2), SHOTS = process.env.E2E_SHOTS;
 const api = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${body === undefined ? 'undefined' : JSON.stringify(JSON.stringify(body))}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j}`);
 const dark = (p, on) => p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
@@ -40,13 +40,11 @@ try {
   await A.ev("localStorage.removeItem('akkoord.stage.auto')");
   // Her own sounds arrive after the Bezetting here (M74: in a loaded full run they sometimes did, and the card kept
   // the line without her patch): hold /api/mysounds until the card shows, then the card must take the patch in.
-  const heldSounds = [];
-  let soundsHeld = true;
-  listeners.add(m => {
-    if (m.method !== 'Fetch.requestPaused' || m.sessionId !== A.sessionId) return;
-    if (soundsHeld) heldSounds.push(m.params.requestId); else A.send('Fetch.continueRequest', { requestId: m.params.requestId }).catch(() => {});
-  });
-  await A.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/mysounds*', requestStage: 'Request' }] });
+  // In the page itself, before the app loads: the app's band API goes through /api/b/{band}/ and its service worker.
+  const holdSounds = await A.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const real=window.fetch;window.__soundsWait=[];
+    window.fetch=async function(u,o){const p=new URL(String(u&&u.url||u),location.href).pathname;
+      if(/\\/mysounds$/.test(p)&&!window.__soundsGo)await new Promise(r=>window.__soundsWait.push(r));
+      return real.apply(this,arguments)}})()` });
   await A.go('/setlijsten/' + set.id);
   await A.until(`return !!document.querySelector('#lMain [data-a=playall]')`, 10000);
   await A.click('#lMain [data-a=playall]');
@@ -56,10 +54,10 @@ try {
 
   // ---------- Volgende: Sanne's own line ----------
   check(await A.until(`return /Lantaarn/.test(document.getElementById('stageNext')?.textContent||'')&&!!document.querySelector('#stageNext .sn-own')`, 8000), 'Volgende: Lantaarn with a line of her own', await card());
-  soundsHeld = false;
-  for (const requestId of heldSounds.splice(0)) await A.send('Fetch.continueRequest', { requestId }).catch(() => {});
+  check(await A.ev('return window.__soundsWait.length>0'), 'seed: her own sounds are held until the card shows');
+  await A.ev('window.__soundsGo=true;window.__soundsWait.splice(0).forEach(r=>r())');
+  await A.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: holdSounds.identifier });
   check(await A.until(`return document.querySelector('#stageNext .sn-own')?.textContent.replace(/\\s+/g,' ').trim()==='Jij: Toetsen · Klank: orgel (A12) · 100 bpm'`, 8000), 'Volgende: her part, the band\'s first sound with her patch, the set\'s tempo', await own());
-  await A.send('Fetch.disable');
   // One line (integ-97): a second line made the status row taller, which re-laid the stage out mid-song.
   check(await A.ev(`const c=document.getElementById('stageNext'),o=c.querySelector('.sn-own'),t=c.querySelector('.sn-t').getBoundingClientRect(),r=o.getBoundingClientRect();return r.left>=t.right-1&&Math.abs(r.top-t.top)<8`), 'Volgende: her line follows the title on the card\'s one line');
   for (const [w, h] of [[1440, 900], [390, 844]]) for (const d of [false, true]) {

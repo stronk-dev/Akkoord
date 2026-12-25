@@ -8,7 +8,7 @@
 //     came): the set opens without a conflict and without "Niet opgeslagen",
 //     and the device forgets the draft (before: a conflict with its own save).
 // usage: node test/e2e/setdraft.mjs <base> <invite>
-import { page, check, finish, sleep, listeners } from './cdp.mjs';
+import { page, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 const api = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
   body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {ok:r.ok,status:r.status,j}`);
@@ -26,18 +26,16 @@ try {
   check(set?.id, 'seed: a set of two songs', set);
   const target = async () => (await api(A, 'GET', '/api/setlists/' + set.id)).j?.targets ?? [];
 
-  // Hold this page's set saves: 'delay' lets one go after 1.5 s, 'swallow' lets the server answer and never passes it on.
-  let hold = 'delay';
-  const held = [];
-  listeners.add(m => {
-    if (m.method !== 'Fetch.requestPaused' || m.sessionId !== A.sessionId) return;
-    const { requestId, request, responseStatusCode } = m.params;
-    const put = request.method === 'PUT' && new URL(request.url).pathname === `/api/setlists/${set.id}`;
-    if (!put) { A.send(responseStatusCode ? 'Fetch.continueResponse' : 'Fetch.continueRequest', { requestId }).catch(() => {}); return }
-    if (hold === 'delay' && !responseStatusCode) { setTimeout(() => A.send('Fetch.continueRequest', { requestId }).catch(() => {}), 1500); return }
-    if (hold === 'swallow' && responseStatusCode) { held.push(requestId); return }
-    A.send(responseStatusCode ? 'Fetch.continueResponse' : 'Fetch.continueRequest', { requestId }).catch(() => {});
-  });
+  // Hold this page's set saves, in the page itself before the app loads (its band API goes through /api/b/{band}/ and a
+  // service worker): 'delay' lets a save go after 1.5 s, 'swallow' lets the server answer and never passes it on.
+  await A.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const real=window.fetch;window.__swallowed=0;
+    window.fetch=async function(u,o){const mode=localStorage.getItem('e2e.setsave'),p=new URL(String(u&&u.url||u),location.href).pathname;
+      if(mode&&(o&&o.method)==='PUT'&&p.endsWith('/setlists/${set.id}')){
+        if(mode==='delay')await new Promise(r=>setTimeout(r,1500));
+        else {await real.apply(this,arguments);window.__swallowed++;return new Promise(()=>{})}
+      }
+      return real.apply(this,arguments)}})()` });
+  const hold = mode => A.ev(mode ? `localStorage.setItem('e2e.setsave',${JSON.stringify(mode)})` : `localStorage.removeItem('e2e.setsave')`);
   const open = async () => {
     await A.go('/setlijsten/' + set.id);
     return A.until(`return !!document.querySelector('#lMain [data-a=playall]')&&!!document.getElementById('lFillMin')`, 10000);
@@ -50,7 +48,7 @@ try {
   // ---------- left before the save went out ----------
   check(await open(), 'the set opens');
   await leaveRightAfter(60);
-  await A.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/setlists/*', requestStage: 'Request' }] });
+  await hold('delay');
   check(await open(), 'the set opens again after leaving mid-edit');
   check((await drafts(A)).length === 1 && !(await target()).includes(60), 'the edit is still only on the device', { drafts: await drafts(A), targets: await target() });
   await A.click('#lMain [data-a=playall]');
@@ -63,17 +61,15 @@ try {
   await A.ev(`const s=(await (await fetch('/api/live/sessions')).json())[0];if(s)await fetch('/api/live/sessions',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({action:'stop',session:s.session,base:s.seq})})`);
 
   // ---------- left while the save was on its way ----------
-  await A.send('Fetch.disable');
-  hold = 'swallow';
+  await hold(null);
   check(await open(), 'the set opens for the second edit');
   check(await A.until(`return !document.querySelector('#lMain .banner [data-a=theirs]')`), 'no conflict before the second edit');
-  await A.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/setlists/*', requestStage: 'Response' }] });
+  await hold('swallow');
   await leaveRightAfter(75);
-  for (let i = 0; i < 40 && !held.length; i++) await sleep(150);
-  check(held.length > 0, 'the save reached the band; its answer is held back');
+  check(await A.until('return window.__swallowed>0'), 'the save reached the band; its answer is held back');
   check((await target()).includes(75), 'the band holds the edit', await target());
+  await hold(null);
   check(await open(), 'the set opens again after leaving mid-save'); // the held answer dies with the page
-  await A.send('Fetch.disable');
   await sleep(1200); // the draft check reads the set once more; a stale draft would show its conflict or schedule a save by now
   check(await A.ev(`return !document.querySelector('#lMain .banner [data-a=theirs]')`), 'no conflict with the device\'s own save',
     await A.ev(`return document.querySelector('#lMain .banner')?.textContent||''`));
