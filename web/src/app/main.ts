@@ -442,7 +442,8 @@ async function links(): Promise<boolean> {
     if (r.status === 404) {
       if (app.me) banner(`<span id="inbGone">${esc(t('invite.gone'))}</span>`, [[t('invite.goneBands'), leave], close]);
       else banner(`<span id="inbGone">${esc(t('invite.gone'))}</span> <span id="inbGoneAccount">${esc(t('invite.goneAccount'))}</span>`, [[t('invite.login'), openLogin], close]);
-      $('inbA').querySelector('button')!.id = 'inbGoneGo';
+      // Signed out the button is the invite's own Log in (login.ts onInvitation opens the card beside the strip).
+      $('inbA').querySelector('button')!.id = app.me ? 'inbGoneGo' : 'inbLogin';
     } else if (!r.ok) banner(problem(r.status), [close]);
     else if (r.j.device && !r.j.approval) { // a pairing code: this device signs in as its owner (all bands)
       banner(t(app.me ? 'invite.deviceSignedIn' : 'invite.deviceAsk'), [[t('invite.signIn'), () => join()], notNow]);

@@ -200,13 +200,13 @@ try {
   {
     const E = await page();
     await E.go('/i/oude-link-uit-de-groepsapp-12');
-    const gone = await E.until(`const t=document.getElementById('inbGone')?.textContent;return t&&[t,document.getElementById('inbGoneGo')?.textContent,document.getElementById('inbGoneAccount')?.textContent]`, 8000);
+    const gone = await E.until(`const t=document.getElementById('inbGone')?.textContent;return t&&[t,document.getElementById('inbLogin')?.textContent,document.getElementById('inbGoneAccount')?.textContent]`, 8000);
     check(!!gone && /werkt niet meer/.test(gone[0]) && /Vraag wie je de link stuurde/.test(gone[0]) && gone[1] === 'Log in' && /Log dan in/.test(gone[2] || ''), 'old invite link: what happened, who to ask, Inloggen', gone);
     if (process.env.E2E_SHOTS) for (const dark of [false, true]) for (const [w, h] of [[390, 844], [1440, 900]]) {
       await E.size(w, h); await E.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(400);
       await E.shot(`${process.env.E2E_SHOTS}/w95-invite-gone-${w}-${dark ? 'dark' : 'light'}.png`);
     }
-    await E.click('#inbGoneGo');
+    await E.click('#inbLogin');
     check(await E.until(`return !!document.querySelector('#loginCard[open]')`, 6000), 'old invite link: Inloggen opens the sign-in');
     await E.close?.();
     await G.go('/i/oude-link-uit-de-groepsapp-12');
