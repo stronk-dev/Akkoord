@@ -4989,7 +4989,10 @@ UX in docs/UX.md §4k.
   parking): never contact, phone, catering or notes.
 - `song_files`: PDF attachments per song (BLOB in SQLite, 25 MB, 8 per
   song, must start with `%PDF-`), served inline with `frame-ancestors
-  'self'`. Band-only (not in the aanhang allowlist). Not counted in the
+  'self'`. A song imported from Word or OpenDocument keeps that original
+  too (M48; a zip named `.docx`, or `.odt` naming its own type,
+  `store.SongFileMime`), served only as a download with a sandbox CSP; only
+  a PDF can be a reading view or be replaced. A band move carries both. Band-only (not in the aanhang allowlist). Not counted in the
   storage plan yet; Litestream backs them up with the database.
   `rev` counts replacements: `PUT /api/songs/{id}/files/{fid}` (*Vervangen*)
   keeps the id with new bytes, so a reading view and the own pen (M30) stay

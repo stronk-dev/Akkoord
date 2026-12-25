@@ -12,11 +12,14 @@ import { loadReadings, readingOf, setReading, forgetFile, sendPdf } from './pdfr
 import { icon } from './icons.ts';
 import { readTable, textSet, readSets, referenceResolver, type Ref, type List } from '../song/library.ts';
 import { unzip } from './zip.ts';
-import { kindOf, isDatabase, bulkSelection, SelectionLimit, verifyBackup, MAX_FILES, TOO_MANY, readBulk, pdfSong, verdicts, titleKey, type BulkKind, type BulkSong, type Verdict } from '../song/bulk.ts';
+import { docEntry, docxText, odtText, docFormat } from '../song/doctext.ts';
+import { pdfText, hasTextLayer } from '../song/pdftext.ts';
+import { openPdf, pageText } from '../pdf/pdf.ts';
+import { kindOf, isDatabase, bulkSelection, SelectionLimit, verifyBackup, MAX_FILES, TOO_MANY, readBulk, readDocument, pdfSong, verdicts, titleKey, type BulkKind, type BulkSong, type Verdict } from '../song/bulk.ts';
 
 interface Row {
   name: string; kind: BulkKind; why?: string;
-  song?: BulkSong; pdf?: Uint8Array;
+  song?: BulkSong; pdf?: Uint8Array; file?: Uint8Array; read?: boolean; // pdf: still to retype; file: the original kept as attachment; read: text taken from it (M48)
   verdict: Verdict; take: boolean; dup?: { id: number; title: string };
   table?: boolean; verify?: boolean; id?: number;
   open: boolean; done?: 'ok' | 'fail';
@@ -118,7 +121,7 @@ export function openBulkImport(drop?: DataTransfer | FileList) {
           <span class="small">${uiText('uiLiedjes.bandhelperOnSongChordProTekstEn')}</span>
           <span class="row"><button type="button" data-b="files">${icon('file')} ${uiText('uiLiedjes.bestandenOfZipKiezen')}</button><button type="button" data-b="dir">${uiText('uiLiedjes.mapKiezen')}</button></span>
         </label>
-        <input type="file" id="biFiles" multiple hidden accept=".zip,.cho,.chopro,.chordpro,.crd,.pro,.onsong,.txt,.pdf,.backup,.csv,.tsv,.setlist,.json,.plist">
+        <input type="file" id="biFiles" multiple hidden accept=".zip,.cho,.chopro,.chordpro,.crd,.pro,.onsong,.txt,.pdf,.docx,.odt,.backup,.csv,.tsv,.setlist,.json,.plist">
         <input type="file" id="biDir" hidden webkitdirectory multiple>
         <details class="small"><summary>${uiText('uiLiedjes.exporterenUitBandHelperOfOnSong')}</summary>
           <p><b>${uiText('uiLiedjes.bandhelper')}</b> ${uiText('uiLiedjes.kiesExportOpDePagina')}</p>
@@ -200,6 +203,29 @@ function plist(source: string): unknown {
   return value(el,0);
 }
 
+/** The text of a .docx or .odt (M48); throws a reason for the row. */
+async function docText(name: string, data: Uint8Array): Promise<string> {
+  const want = docEntry(name)!;
+  const z = await unzip(data, n => n === want).catch(() => null);
+  const e = z?.entries.find(x => x.name === want);
+  if (!e) throw new Error(uiText('bulkimport.docUnreadable'));
+  const xml = new TextDecoder().decode(e.data);
+  const t = /\.odt$/i.test(name) ? odtText(xml) : docxText(xml);
+  if (!t.trim()) throw new Error(uiText('bulkimport.docEmpty'));
+  return t;
+}
+
+/** A PDF's text layer as lines, or '' for a scan or a file the reader cannot open. */
+async function pdfLayer(data: Uint8Array): Promise<string> {
+  try {
+    const doc = openPdf(data);
+    const pages = [];
+    for (let i = 0; i < Math.min(doc.pages.length, 30); i++) pages.push(await pageText(doc, i));
+    const t = pdfText(pages);
+    return hasTextLayer(t) ? t : '';
+  } catch { return '' }
+}
+
 async function take(src: DataTransfer | FileList) {
   if (busy) return;
   busy = true;
@@ -210,13 +236,13 @@ async function take(src: DataTransfer | FileList) {
     const [{ found, skipped }, existing, sets] = await Promise.all([gather(src),
       api<(Ref & {id:number})[]>('GET', '/api/songs'), api<{name:string}[]>('GET','/api/setlists')]);
     if (!existing.ok || !sets.ok || reviewedBy !== owner()) throw new Error(uiText('uiLiedjes.deBandKonNietWorden'));
-    review(found, skipped, existing.j, sets.j);
+    await review(found, skipped, existing.j, sets.j);
     prog.textContent = rows.length || lists.length ? '' : uiText('uiLiedjes.geenBestandenGevonden');
   } catch(e) { prog.textContent = (e as Error).message }
   finally { busy = false; draw() }
 }
 
-function review(found: Found[], skipped: {name:string; why:string}[], songs: (Ref & {id:number})[], existing: {name:string}[]) {
+async function review(found: Found[], skipped: {name:string; why:string}[], songs: (Ref & {id:number})[], existing: {name:string}[]) {
   const next: Row[] = [], sets: List[] = [];
   for (const f of found) {
     if (sets.length > MAX_FILES || skipped.length > 2000 || sets.reduce((n,s)=>n+s.items.length,0)>5000) throw new Error(uiText('uiLiedjes.teVeelSetlijstenOfOvergeslagen'));
@@ -247,7 +273,17 @@ function review(found: Found[], skipped: {name:string; why:string}[], songs: (Re
     const r: Row = { name: f.name, kind, why, verdict: 'overslaan', take: false, open: false };
     if (kind === 'pdf') {
       if (String.fromCharCode(...f.data.subarray(0, 5)) !== '%PDF-') { r.kind = 'skip'; r.why = uiText('uiLiedjes.geenGeldigePDF') }
-      else { r.song = pdfSong(f.name); r.pdf = f.data }
+      else {
+        // A PDF with a text layer gives the band its text; a scan stays a PDF to retype (or to read on Podium, M29).
+        const t = await pdfLayer(f.data);
+        if (t) { r.song = readDocument(f.name, t, 'PDF'); r.file = f.data; r.read = true }
+        else { r.song = pdfSong(f.name); r.pdf = f.data }
+      }
+    } else if (kind === 'doc') {
+      try {
+        const t = await docText(f.name, f.data);
+        r.song = readDocument(f.name, t, docFormat(f.name)); r.file = f.data; r.read = true;
+      } catch (e) { r.kind = 'skip'; r.why = (e as Error).message }
     } else if (kind !== 'skip') {
       try { r.song = readBulk(f.name.split('/').pop()!, text(f.data)) } catch (e) { r.kind = 'skip'; r.why = (e as Error).message }
     }
@@ -298,7 +334,7 @@ function drawSets(resolve: ReturnType<typeof choices>) {
   return total;
 }
 
-const FORMAT: Record<BulkKind, string> = uiTable(() => ({ chordpro: 'ChordPro', onsong: 'OnSong', text: uiText('songs.textTab'), pdf: 'PDF', skip: uiText('bulkimport.skippedKind') }));
+const FORMAT: Record<BulkKind, string> = uiTable(() => ({ chordpro: 'ChordPro', onsong: 'OnSong', text: uiText('songs.textTab'), pdf: 'PDF', doc: uiText('bulkimport.docKind'), skip: uiText('bulkimport.skippedKind') }));
 
 function draw() {
   const d = document.getElementById('bulkImport');
@@ -309,15 +345,15 @@ function draw() {
   if (!review) return;
   const setCount = drawSets(choices());
   const count = (k: BulkKind) => rows.filter(r => r.kind === k).length;
-  const kinds = (['chordpro', 'onsong', 'text', 'pdf'] as BulkKind[]).filter(k => count(k)).map(k => `${count(k)} ${FORMAT[k]}`);
+  const kinds = (['chordpro', 'onsong', 'text', 'doc', 'pdf'] as BulkKind[]).filter(k => count(k)).map(k => `${count(k)} ${FORMAT[k]}`);
   const dups = rows.filter(r => r.verdict === 'dubbel').length, skip = count('skip');
   $('biSum').innerHTML = `<b>${rows.length} bestand${rows.length === 1 ? '' : 'en'} gevonden</b>: ${kinds.join(', ') || uiText('uiLiedjes.geenLiedjes')}${skip ? `, ${skip} overgeslagen` : ''}.` +
     (dups ? ` ${dups} ${uiText('uiLiedjes.mogelijkDubbelZelfdeTitelDie')}` : '');
   if (lists.length) $('biSum').textContent = `${rows.filter(r=>r.song).length} ${uiText('uiLiedjes.liedjes')} ${tn('bulkimport.setlists', lists.length)}${dups?' · '+tn('bulkimport.maybeDupes', dups):''}${skip?' · '+tn('bulkimport.skipped', skip):''}`;
   $('biList').innerHTML = rows.map((r, i) => {
     const badge = r.kind === 'skip' ? `<span class="bi-badge skip">${uiText('uiLiedjes.overgeslagen')}</span>` : r.verdict === 'dubbel' ? `<span class="bi-badge dup">${uiText('uiLiedjes.mogelijkDubbel')}</span>` : `<span class="bi-badge new">${uiText('uiLiedjes.nieuw2')}</span>`;
-    const sub = r.kind === 'skip' ? esc(r.why ?? '') : [r.table ? 'Tabel' : FORMAT[r.kind], r.verify && uiText('uiLiedjes.controleerDitBestandVoorJe'), r.song?.key && 'toonsoort ' + r.song.key, r.song?.sections.length ? `${r.song.sections.length} sectie${r.song.sections.length===1?'':'s'}` : '',
-      r.kind === 'pdf' ? uiText('uiLiedjes.pdfWordtBijlageTekstOvertypen') : ''].filter(Boolean).map(x => esc(x)).join(' · ');
+    const sub = r.kind === 'skip' ? esc(r.why ?? '') : [r.table ? 'Tabel' : r.kind === 'doc' ? r.song?.format : FORMAT[r.kind], r.verify && uiText('uiLiedjes.controleerDitBestandVoorJe'), r.song?.key && 'toonsoort ' + r.song.key, r.song?.sections.length ? `${r.song.sections.length} sectie${r.song.sections.length===1?'':'s'}` : '',
+      r.read ? uiText('bulkimport.textRead') : r.kind === 'pdf' ? uiText('uiLiedjes.pdfWordtBijlageTekstOvertypen') : ''].filter(Boolean).map(x => esc(x)).join(' · ');
     const dup = r.dup ? ` ${uiText('uiLiedjes.zelfdeTitelAls')} <a href="/liedjes/${r.dup.id}" target="_blank" rel="noopener">${esc(r.dup.title)}</a>` : '';
     const ctl = r.kind === 'skip' || r.done ? '' : `<span class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.importerenOfOverslaan')}"><button class="${r.take ? 'on' : ''}" data-r="take" aria-pressed="${r.take}">${uiText('songs.import')}</button><button class="${r.take ? '' : 'on'}" data-r="skip" aria-pressed="${!r.take}">${uiText('tour.skip')}</button></span>`;
     const done = r.done === 'ok' ? `<span class="bi-badge new">${icon('check')} Geïmporteerd</span>` : r.done === 'fail' ? `<span class="bi-badge skip">${uiText('uiLiedjes.mislukt')}</span>` : '';
@@ -337,7 +373,7 @@ function draw() {
 
 async function upload(song: number, name: string, data: Uint8Array) {
   const r = await fetch(`/api/songs/${song}/files?name=${encodeURIComponent(name)}`, { method: 'POST', credentials: 'same-origin',
-    headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'X-Akkoord-Owner': owner(), 'Content-Type': 'application/pdf' }, body: data as BodyInit }).catch(()=>null);
+    headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'X-Akkoord-Owner': owner(), 'Content-Type': 'application/octet-stream' }, body: data as BodyInit }).catch(()=>null);
   return !!r?.ok;
 }
 
@@ -353,7 +389,8 @@ async function run() {
     if (owner() !== reviewedBy) break;
     $('biProgress').textContent = `${uiText('songs.import')} ${k + 1} ${uiText('uiAgenda.van')} ${todo.length}: ${r.song!.title}`;
     const c = await api<{ id: number }>('POST', '/api/songs', { body: r.song!.body });
-    r.done = c.ok && (!r.pdf || await upload(c.j.id, r.name.split('/').pop()!, r.pdf)) ? 'ok' : 'fail';
+    const kept = r.pdf ?? r.file; // the original stays on the song as its attachment
+    r.done = c.ok && (!kept || await upload(c.j.id, r.name.split('/').pop()!, kept)) ? 'ok' : 'fail';
     if (r.done === 'ok') { ok++; r.id = c.j.id }
   }
   let sets = 0;
@@ -373,7 +410,9 @@ async function run() {
 
 // ---------- files on a song: the PDF chip and overtypen ----------
 
-interface FileInfo { id: number; name: string; size: number; rev?: number }
+interface FileInfo { id: number; name: string; size: number; rev?: number; mime?: string }
+/** A Word or OpenDocument original kept from an import (M48): only a download, never a reading view. */
+const isOriginal = (f: FileInfo) => !!f.mime && f.mime !== 'application/pdf';
 let host: { body: () => string; set: (b: string) => boolean; title: () => string } | null = null;
 let shown: number | null = null;
 
@@ -392,7 +431,7 @@ export async function showSongFiles(id: number | null) {
   const [r] = await Promise.all([api<FileInfo[]>('GET', `/api/songs/${id}/files`, undefined, true), loadReadings()]);
   if (shown !== id) return;
   const mine = readingOf(id)?.file;
-  el.innerHTML = r.ok ? r.j.map(f => `<button class="sm lnk" data-file="${f.id}" aria-haspopup="menu" data-tip="${uiAttribute(mine === f.id ? 'pdfRead.chipOn' : 'pdfRead.chipTip')}">${icon('file')} ${esc(f.name)}${mine === f.id ? ` <span class="pdf-mine">${esc(uiText('pdfRead.marker'))}</span>` : ''}</button>`).join(' ') : '';
+  el.innerHTML = r.ok ? r.j.map(f => `<button class="sm lnk" data-file="${f.id}" aria-haspopup="menu" data-tip="${uiAttribute(isOriginal(f) ? 'bulkimport.originalTip' : mine === f.id ? 'pdfRead.chipOn' : 'pdfRead.chipTip')}">${icon('file')} ${esc(f.name)}${mine === f.id ? ` <span class="pdf-mine">${esc(uiText('pdfRead.marker'))}</span>` : ''}${isOriginal(f) ? ` <span class="pdf-mine">${esc(uiText('bulkimport.original'))}</span>` : ''}</button>`).join(' ') : '';
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-file]');
     const f = b && r.j.find(x => x.id === +b.dataset.file!);
@@ -403,6 +442,15 @@ addEventListener('akkoord-readings', () => { if (shown) void showSongFiles(shown
 
 function fileMenu(song: number, f: FileInfo, at: HTMLElement) {
   const on = readingOf(song)?.file === f.id;
+  const remove = { label: uiText('uiLiedjes.bijlageVerwijderen'), icon: 'x', danger: true, sub: [
+    { label: uiText('setlist.really'), icon: 'x', danger: true, run: async () => {
+      const r = await api('DELETE', `/api/songs/${song}/files/${f.id}`);
+      if (r.ok) { forgetFile(song, f.id); toast(uiText('uiLiedjes.bijlageVerwijderd')); void showSongFiles(song) } else toast(uiText('uiLiedjes.verwijderenLukteNiet'), 4000, 'shake');
+    } }] };
+  if (isOriginal(f)) {
+    openMenu([{ label: uiText('account.download'), icon: 'download', run: () => { location.assign(bp(`/api/songs/${song}/files/${f.id}`)) } }, remove], { anchor: at }, f.name);
+    return;
+  }
   openMenu([
     { label: uiText('pdfRead.read'), lead: icon('eye'), on, hint: uiText('pdfRead.readHint'), run: async () => {
       const ok = await setReading(song, on ? 0 : f.id, f);
@@ -411,11 +459,7 @@ function fileMenu(song: number, f: FileInfo, at: HTMLElement) {
     { label: uiText('copy.separatePDF'), icon: 'newtab', run: () => { open(bp(`/api/songs/${song}/files/${f.id}`), '_blank', 'noopener') } },
     { label: uiText('pdfRead.retype'), icon: 'pencil', run: () => openOvertypen(song, f) },
     { label: uiText('pdfRead.replace'), icon: 'upload', hint: uiText('pdfRead.replaceHint'), run: () => pickPdf(song, f) },
-    { label: uiText('uiLiedjes.bijlageVerwijderen'), icon: 'x', danger: true, sub: [
-      { label: uiText('setlist.really'), icon: 'x', danger: true, run: async () => {
-        const r = await api('DELETE', `/api/songs/${song}/files/${f.id}`);
-        if (r.ok) { forgetFile(song, f.id); toast(uiText('uiLiedjes.bijlageVerwijderd')); void showSongFiles(song) } else toast(uiText('uiLiedjes.verwijderenLukteNiet'), 4000, 'shake');
-      } }] },
+    remove,
   ], { anchor: at }, f.name);
 }
 

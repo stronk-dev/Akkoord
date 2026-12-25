@@ -14,6 +14,10 @@ test('kinds by file name, the OnSong backup skipped with a reason', () => {
   assert.equal(kindOf('x.onsong').kind, 'onsong');
   assert.equal(kindOf('x.txt').kind, 'text');
   assert.equal(kindOf('x.pdf').kind, 'pdf');
+  assert.equal(kindOf('Map/Havenlicht.DOCX').kind, 'doc');
+  assert.equal(kindOf('x.odt').kind, 'doc');
+  assert.equal(kindOf('oud.doc').kind, 'skip');
+  assert.match(kindOf('oud.doc').why!, /\.docx/);
   const b = kindOf('Library.backup');
   assert.equal(b.kind, 'skip');
   assert.match(b.why!, /OnSong/);

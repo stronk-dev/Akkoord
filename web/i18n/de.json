@@ -17829,5 +17829,11 @@
   "pdfRead.pdfText": "PDF lesen",
   "pdfInk.aside_one": "1 Notiz zu einer anderen Version dieses PDFs liegt beiseite. Löschen kannst du sie unter Zeichnen.",
   "pdfInk.aside_other": "{n} Notizen zu einer anderen Version dieses PDFs liegen beiseite. Löschen kannst du sie unter Zeichnen.",
-  "pdfInk.privTip": "Auf einem PDF zeichnest du nur für dich"
+  "pdfInk.privTip": "Auf einem PDF zeichnest du nur für dich",
+  "bulkimport.docKind": "Word/ODT",
+  "bulkimport.textRead": "Text gelesen, die Datei bleibt als Anhang",
+  "bulkimport.docUnreadable": "keine lesbare Word- oder ODT-Datei",
+  "bulkimport.docEmpty": "kein Text in dieser Datei",
+  "bulkimport.original": "Original",
+  "bulkimport.originalTip": "Die Datei, aus der dieser Song importiert wurde: herunterladen"
 }

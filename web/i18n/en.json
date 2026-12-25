@@ -17829,5 +17829,11 @@
   "pdfRead.pdfText": "Read the PDF",
   "pdfInk.aside_one": "1 note on another version of this PDF is set aside. Clear it under Draw.",
   "pdfInk.aside_other": "{n} notes on another version of this PDF are set aside. Clear them under Draw.",
-  "pdfInk.privTip": "On a PDF you draw for yourself only"
+  "pdfInk.privTip": "On a PDF you draw for yourself only",
+  "bulkimport.docKind": "Word/ODT",
+  "bulkimport.textRead": "text read, the file stays as attachment",
+  "bulkimport.docUnreadable": "not a readable Word or ODT file",
+  "bulkimport.docEmpty": "no text in this file",
+  "bulkimport.original": "Original",
+  "bulkimport.originalTip": "The file this song was imported from: download"
 }

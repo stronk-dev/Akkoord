@@ -4199,10 +4199,18 @@ For bands that play out. The set, clock and page controls work locally. Live fol
 
 - **Verhuizen naar Akkoord** (Liedjes, *+ Liedje → Hele map of zip*; or drop several
   files, a folder or a zip on the list). Reads ChordPro (`.cho`, `.chopro`,
-  `.crd`, `.pro`), OnSong (`.onsong`), plain chords-over-lyrics text and
-  PDFs, from a folder or a zip (unzipped in the browser with
-  `DecompressionStream`; ZIP64 and encrypted entries are refused with a
-  message). The same review accepts BandHelper song exports in CSV or tabular
+  `.crd`, `.pro`), OnSong (`.onsong`), plain chords-over-lyrics text,
+  Word (`.docx`), OpenDocument (`.odt`) and PDFs, from a folder or a zip
+  (unzipped in the browser with `DecompressionStream`; ZIP64 and encrypted
+  entries are refused with a message). A Word or OpenDocument file, and a
+  PDF with a text layer, are read as text (M48: paragraphs as lines, tabs
+  and spaces kept so chords stay over their words; a PDF's glyph positions
+  become columns), then like a text file: the first line is the title and
+  the second the artist when they stand apart. The row says *tekst gelezen,
+  het bestand blijft als bijlage*; the original goes onto the song (a Word or
+  OpenDocument file as *Origineel*, download only). A PDF without text (a
+  scan) stays a song to retype or to read on Podium (M29). Older `.doc`,
+  `.pages` and `.rtf` are skipped with the formats to save as. The same review accepts BandHelper song exports in CSV or tabular
   text, directly or zipped. Use a header with *Title* or *Song Title*,
   optional *Artist*, *Key*, *Tempo*, *Lyrics*, *Chords*, *Notes*, *Capo*,
   *Duration* and *Time*. Quoted multiline fields are supported. Bracketed
