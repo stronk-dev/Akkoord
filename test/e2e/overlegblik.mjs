@@ -4,8 +4,8 @@
 // - Inbox rows: who wrote last and the first line, and the unread count, not
 //   the kind of channel ("De band", "Band en aanhang"); "Jij:" on my own line;
 //   an empty channel says so.
-// - 1440: the channels are listed once (the Inbox), the side list keeps what
-//   the Inbox does not show; + is the one door, also for a space with another band.
+// - 1440: the side list is the same beside the Inbox as on every other Overleg
+//   page (M72: it never grows after a tap); + is the one door, also for a space with another band.
 // - The composer: at 1440 bold, italic, list, link, emoji and @ (no code,
 //   code block, strike, quote or numbered list), no markdown help line; at 390
 //   one row with a + for photo, file and Delen….
@@ -52,10 +52,10 @@ try {
   const mine = await row(A, alg.id);
   check(mine && mine.line === 'Jij: Repetitie donderdag gaat niet door' && !mine.n, 'Inbox: my own last message reads "Jij:"', mine);
 
-  // ---- 1440: one list of channels, + is the one door ----
-  check(await A.until(`return !!document.querySelector('#talkIndex a.tkix')&&!document.querySelector('#vTalk .tkside a.tch[data-conv]')?.checkVisibility()`),
-    '1440 Inbox: the side list does not repeat the channels', await A.ev(`return [...document.querySelectorAll('#vTalk .tkside a.tch[data-conv]')].filter(a=>a.checkVisibility()).map(a=>a.textContent.trim())`));
-  check(await A.ev(`const s=document.querySelector('#vTalk .tkside');return !!s.querySelector('#tTopics')?.checkVisibility()&&![...s.querySelectorAll('h4')].some(h=>h.checkVisibility()&&/Kanalen/i.test(h.textContent))`), '1440 Inbox: the side list keeps Onderwerpen, no empty Kanalen heading');
+  // ---- 1440: the side list stays the same, + is the one door ----
+  check(await A.until(`return !!document.querySelector('#talkIndex a.tkix')&&!!document.querySelector('#vTalk .tkside a.tch[data-conv]')?.checkVisibility()`),
+    '1440 Inbox: the side list shows the channels as on every Overleg page', await A.ev(`return [...document.querySelectorAll('#vTalk .tkside a.tch[data-conv]')].filter(a=>a.checkVisibility()).map(a=>a.textContent.trim())`));
+  check(await A.ev(`const s=document.querySelector('#vTalk .tkside');return !!s.querySelector('#tTopics')?.checkVisibility()&&[...s.querySelectorAll('h4')].some(h=>h.checkVisibility()&&/Kanalen/i.test(h.textContent))`), '1440 Inbox: the side list keeps Kanalen and Onderwerpen');
   await B.size(1440, 900); await B.go('/overleg/inbox');
   check(await B.until(`const b=document.querySelector('#vTalk .tkmain>header #tAllRead');return !!b&&b.checkVisibility()&&!document.querySelector('#vTalk .tkside #tAllRead')`), '1440 Inbox: ✓ Alles gelezen sits in the Inbox header while something is unread');
   check(await A.ev(`return !document.querySelector('#tNewSpace')?.checkVisibility()&&!document.querySelector('#talkIndex .tkinlinks')?.checkVisibility()`), '1440 Inbox: no standing Nieuwe ruimte or text links; + holds them');
