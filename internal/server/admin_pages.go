@@ -101,9 +101,34 @@ func (s *server) adminBandDetail(w http.ResponseWriter, r *http.Request) {
 // disks and the backup (backupTruth: none set up, or stale). The operator's
 // notices (opsnotices.go) read the same conditions.
 func (s *server) attention(ctx context.Context, failed int) map[string]any {
-	b := s.backupTruth(ctx).need()
-	return map[string]any{"failed_jobs": failed, "offline_machines": s.offlineMachines(ctx), "disks": s.fullDisks(ctx),
+	bt := s.backupTruth(ctx)
+	b := bt.need()
+	out := map[string]any{"failed_jobs": failed, "offline_machines": s.offlineMachines(ctx), "disks": s.fullDisks(ctx),
 		"stale_backup": b == "stale", "no_backup": b == "none", "no_sheet": b == "sheet", "new_version": s.newVersion(ctx)}
+	// A failed or never-run Hersteltest and originals missing from the last
+	// run (OPR-2), and the modules that fail in the background (OPR-5): the
+	// same conditions as the operator's notices, listed at once.
+	for _, c := range backupChecks(bt) {
+		switch c.What {
+		case "backup_check":
+			out["backup_check"] = c.Label
+		case "backup_away":
+			out["backup_away"] = true
+		}
+	}
+	modules := []attentionModule{}
+	for _, c := range s.moduleConditions(ctx) {
+		modules = append(modules, attentionModule{What: c.What, Label: c.Label})
+	}
+	out["modules"] = modules
+	return out
+}
+
+// attentionModule is one module failing in the background (moduleConditions):
+// what fails and, for a machine store or a catalogue dataset, which one.
+type attentionModule struct {
+	What  string `json:"what"`
+	Label string `json:"label,omitempty"`
 }
 
 // offlineMachine is a linked machine with a duty that is out of contact.

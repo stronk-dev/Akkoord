@@ -135,6 +135,8 @@ type server struct {
 	opsKickCh   chan struct{}                  // a sweep of the operator's notices is wanted (opsnotices.go)
 	opsMu       sync.Mutex                     // one sweep at a time
 	opsDisks    func(context.Context) []string // tests: the full disks (nil: fullDisks)
+	faultMu     sync.Mutex                     // module faults (opsfaults.go)
+	faultCache  map[string]opsFault            // nil until read from server_settings
 	backups     *backupService
 	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
 	// pushRetry are for tests (which endpoints, how long between tries)

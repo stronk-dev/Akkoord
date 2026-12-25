@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -144,7 +145,10 @@ func (s *server) fwView(w http.ResponseWriter, r *http.Request) {
 		VideoBands bool            `json:"video_bands"`
 		VideoBytes int64           `json:"video_bytes"`
 		Usage      []store.FWUsage `json:"usage"`
-	}{c, s.fw.endpoint != "", s.fw.file != "", c.Ready(), len(c.Secret) > 0, rules, overrides, bytes, usage})
+		// KeyLost: the token and signing key are stored, but provider.key
+		// no longer opens them (providerkey.go): connect again.
+		KeyLost bool `json:"key_lost,omitempty"`
+	}{c, s.fw.endpoint != "", s.fw.file != "", c.Ready(), len(c.Secret) > 0, rules, overrides, bytes, usage, slices.Contains(s.providerKeyLoss(r.Context()), "frameworks")})
 }
 func (s *server) adminFrameworks(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {

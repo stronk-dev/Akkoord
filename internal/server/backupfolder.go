@@ -255,6 +255,7 @@ type targetStatus struct {
 	Attempt   int64           `json:"attempt"`
 	Last      *store.DBBackup `json:"last"`
 	Good      int64           `json:"good"`
+	First     int64           `json:"first,omitempty"` // the oldest snapshot kept (unix s)
 	Stale     bool            `json:"stale"`
 	Count     int             `json:"count"`
 	Files     int             `json:"files"`
@@ -326,6 +327,7 @@ func (s *server) targetState(ctx context.Context, sl backupSlot) targetStatus {
 		if len(snaps) > 0 {
 			out.Last = &snaps[0]
 			out.Good = snaps[0].At
+			out.First = snaps[len(snaps)-1].At
 		}
 	}
 	if rows, err := s.st.BackupFiles(ctx, sl.Key); err == nil {

@@ -96,6 +96,25 @@ func OpsPath(what, label string, count int) string {
 		return "/beheer?tab=machines&focus=admMachSummary"
 	case "version":
 		return "/beheer?tab=bewaken&focus=admVersionCheck"
+	case "backup_check", "backup_away":
+		return "/beheer?tab=bewaken&focus=admBackup"
+	case "mail":
+		return "/beheer?tab=inrichten&focus=admMailBox"
+	case "frameworks":
+		return "/beheer?tab=inrichten&focus=admFWBox"
+	case "catalogue":
+		return "/beheer?tab=inrichten&focus=admIndex"
+	case "spotify_app":
+		return "/beheer?tab=inrichten&view=spotify&focus=admSpotify"
+	case "s3_down":
+		return "/beheer?tab=machines&focus=admStorage"
+	case "storage_full":
+		if label == "S3" {
+			return "/beheer?tab=machines&focus=admStorage"
+		}
+		return "/beheer?tab=machines&focus=admMachSummary"
+	case "provider_key":
+		return "/beheer?tab=inrichten&view=spotify&focus=admSpotify"
 	}
 	return "/beheer"
 }

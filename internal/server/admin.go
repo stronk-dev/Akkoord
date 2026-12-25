@@ -393,11 +393,11 @@ func (s *server) adminBadge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := c.Requests + c.Reports + c.Held + c.Problems + c.Failed + s.st.OpenPlanRequests(ctx)
-	b := s.backupTruth(ctx).need()
-	if b == "stale" || b == "none" {
+	bt := s.backupTruth(ctx)
+	if b := bt.need(); b == "stale" || b == "none" {
 		n++
 	}
-	n += len(s.offlineMachines(ctx)) + len(s.fullDisks(ctx))
+	n += len(s.offlineMachines(ctx)) + len(s.fullDisks(ctx)) + len(backupChecks(bt)) + len(s.moduleConditions(ctx))
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 

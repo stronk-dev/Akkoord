@@ -47,28 +47,34 @@ const (
 	mailVerifyTTL = 24 * time.Hour
 	mailRecoverTT = 30 * time.Minute
 	keyMailRelay  = "mail_relay"
+	// mailPasswordAAD binds the sealed relay password to its use.
+	mailPasswordAAD = "mail_relay:password"
 )
 
 // mailSettings: the relay and the uses (server_settings "mail_relay").
 type mailSettings struct {
-	Rev        int64  `json:"rev"`
-	Host       string `json:"host"`
-	Port       int    `json:"port"`
-	Mode       string `json:"mode"`
-	User       string `json:"user"`
-	Password   string `json:"password"`
-	From       string `json:"from"`
-	FromName   string `json:"from_name"`
-	Notices    bool   `json:"notices"`
-	Organisers bool   `json:"organisers"`
-	Digest     bool   `json:"digest"`
-	Recovery   bool   `json:"recovery"`
-	Fans       bool   `json:"fans"` // Volgen per e-mail (mailfollow.go)
-	Hourly     int    `json:"hourly"`
-	Daily      int    `json:"daily"`
-	TestAt     int64  `json:"test_at"`
-	TestOK     bool   `json:"test_ok"`
-	TestClass  string `json:"test_class"`
+	Rev  int64  `json:"rev"`
+	Host string `json:"host"`
+	Port int    `json:"port"`
+	Mode string `json:"mode"`
+	User string `json:"user"`
+	// Password is never stored in plain text: it is sealed under
+	// provider.key (PasswordSealed), like the other provider secrets. A
+	// plain value from before is sealed in place at start (sealMailPassword).
+	Password       string `json:"password,omitempty"`
+	PasswordSealed []byte `json:"password_sealed,omitempty"`
+	From           string `json:"from"`
+	FromName       string `json:"from_name"`
+	Notices        bool   `json:"notices"`
+	Organisers     bool   `json:"organisers"`
+	Digest         bool   `json:"digest"`
+	Recovery       bool   `json:"recovery"`
+	Fans           bool   `json:"fans"` // Volgen per e-mail (mailfollow.go)
+	Hourly         int    `json:"hourly"`
+	Daily          int    `json:"daily"`
+	TestAt         int64  `json:"test_at"`
+	TestOK         bool   `json:"test_ok"`
+	TestClass      string `json:"test_class"`
 	// The address people use, remembered from the admin's page when the
 	// server has no -public-url: links in mail need it.
 	Origin string `json:"origin"`
@@ -208,6 +214,14 @@ func (m *mailer) settings(ctx context.Context) mailSettings {
 	var st mailSettings
 	if raw := m.s.st.Setting(ctx, keyMailRelay); raw != "" {
 		json.Unmarshal([]byte(raw), &st)
+	}
+	if len(st.PasswordSealed) > 0 && m.s.box != nil {
+		// Another or a lost provider.key leaves the password empty (the
+		// relay then refuses the login); the sealed value stays, so putting
+		// the old key back brings it back (providerkey.go).
+		if plain, err := m.s.box.Open(st.PasswordSealed, mailPasswordAAD); err == nil {
+			st.Password, st.PasswordSealed = string(plain), nil
+		}
 	}
 	if e := m.env; e != nil {
 		st.Host, st.Port, st.Mode, st.User, st.Password, st.From, st.FromName, st.Env = e.Host, e.Port, e.Mode, e.User, e.Password, e.From, e.FromName, true
@@ -382,6 +396,9 @@ func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr)
 		}
 		if n.Read || n.At < stale {
 			continue
+		}
+		if n.Kind == "scene-server" && n.What == "mail" {
+			continue // a failing relay is told by push and the bell, never by mail
 		}
 		if al := all[i]; al != nil && has(a.Kinds, al.Kind) {
 			alerts = append(alerts, al)
@@ -808,10 +825,52 @@ func (m *mailer) recoverMail(address string) {
 
 // ---------- the admin's relay settings ----------
 
+// sealMail puts the password under provider.key: the stored JSON never
+// holds it in plain text (a database copy or replica yields nothing).
+func (s *server) sealMail(st *mailSettings) error {
+	if st.Password == "" {
+		return nil
+	}
+	if s.box == nil {
+		return errors.New("no provider key")
+	}
+	ct, err := s.box.Seal([]byte(st.Password), mailPasswordAAD)
+	if err != nil {
+		return err
+	}
+	st.Password, st.PasswordSealed = "", ct
+	return nil
+}
+
+// sealMailPassword: a relay password saved in plain text before it was
+// sealed is sealed in place at start; a concurrent save wins.
+func (s *server) sealMailPassword(ctx context.Context) {
+	raw := s.st.Setting(ctx, keyMailRelay)
+	if raw == "" {
+		return
+	}
+	var st mailSettings
+	if json.Unmarshal([]byte(raw), &st) != nil || st.Password == "" {
+		return
+	}
+	if err := s.sealMail(&st); err != nil {
+		slog.Error("mail: sealing the relay password", "err", err)
+		return
+	}
+	b, _ := json.Marshal(st)
+	if _, err := s.st.DB.ExecContext(ctx, `UPDATE server_settings SET value = ? WHERE key = ? AND value = ?`, string(b), keyMailRelay, raw); err != nil {
+		slog.Error("mail: sealing the relay password", "err", err)
+	}
+}
+
 func (m *mailer) save(ctx context.Context, a store.Actor, raw string, st mailSettings, action, detail string) error {
 	env := st.Env
 	if env { // never store what came from the environment
 		st.Host, st.Port, st.Mode, st.User, st.Password, st.From, st.FromName = "", 0, "", "", "", "", ""
+		st.PasswordSealed = nil
+	}
+	if err := m.s.sealMail(&st); err != nil {
+		return err
 	}
 	b, _ := json.Marshal(st)
 	tx, err := m.s.st.DB.BeginTx(ctx, nil)

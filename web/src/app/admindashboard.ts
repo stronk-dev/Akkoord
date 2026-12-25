@@ -10,7 +10,8 @@ import { type VersionNotes } from './adminversion.ts';
 
 export interface Attention {
   open_requests:number; open_musicians?:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
-  attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; no_sheet?:boolean; disks?:string[]; new_version?:string };
+  attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; no_sheet?:boolean; disks?:string[]; new_version?:string;
+    backup_check?:'failed'|'never'; backup_away?:boolean; modules?:{what:string;label?:string}[] };
 }
 interface Check {
   ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; notes?:VersionNotes; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
@@ -23,6 +24,27 @@ type Fetch = <T>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 // conditions (one each, with a warning sign instead of a count). The same
 // conditions reach the admins as notices (server/opsnotices.go).
 interface Task { n:number; title:string; url:string; key:string; flag?:boolean }
+// Where each module condition is answered: the same landings as the
+// notices (store.OpsPath).
+const MODULE_TO:Record<string,(label?:string)=>string> = {
+  mail:()=>path('inrichten',{focus:'admMailBox'}), frameworks:()=>path('inrichten',{focus:'admFWBox'}), catalogue:()=>path('inrichten',{focus:'admIndex'}),
+  spotify_app:()=>path('inrichten',{view:'spotify',focus:'admSpotify'}), s3_down:()=>path('machines',{focus:'admStorage'}),
+  storage_full:l=>l==='S3'?path('machines',{focus:'admStorage'}):path('machines',{focus:'admMachSummary'}),
+  provider_key:()=>path('inrichten',{view:'spotify',focus:'admSpotify'}),
+};
+const CATALOGUE:Record<string,string> = {musicbrainz:'MusicBrainz', chordonomicon:'Chordonomicon', choco:'ChoCo'};
+function moduleTitle(m:{what:string;label?:string}):string {
+  switch (m.what) {
+    case 'mail': return uiText('opsAttn.mail');
+    case 'frameworks': return uiText('opsAttn.frameworks');
+    case 'catalogue': return uiText('opsAttn.catalogue',{name:CATALOGUE[m.label||'']||m.label||''});
+    case 'spotify_app': return uiText('opsAttn.spotifyApp');
+    case 's3_down': return uiText('opsAttn.s3Down');
+    case 'storage_full': return uiText('opsAttn.storageFull',{name:m.label||uiText('uiBeheer.eenMachine')});
+    case 'provider_key': return uiText('opsAttn.providerKey');
+  }
+  return m.what;
+}
 function tasks(o: Attention):Task[] {
   const a = o.attention;
   const disks:Record<string,string> = {db:'Database',recordings:uiText('rail.opnames'),media:uiText('adminMsg.media')};
@@ -40,6 +62,11 @@ function tasks(o: Attention):Task[] {
     {n:a?.no_sheet?1:0,flag:true,title:uiText('recsheet.attention'),url:path('bewaken',{focus:'admBackup',row:'recovery'}),key:'backup_sheet'},
     ...(a?.disks || []).map(k=>({n:1,flag:true,title: uiText('copy.diskLimit') + ' '+(disks[k]||k),url:path('bewaken',{focus:'admDisk-'+k}),key:'disk'})),
     {n:a?.new_version?1:0,flag:true,title:uiText('versionCheck.overview',{tag:a?.new_version||''}),url:path('bewaken',{view:'status',focus:'admVersionCheck'}),key:'version'},
+    // A backup that does not open or misses originals (OPR-2), and the
+    // modules failing in the background (OPR-5): the operator's notices.
+    {n:a?.backup_check?1:0,flag:true,title:a?.backup_check==='never'?uiText('opsAttn.checkNever'):uiText('opsAttn.checkFailed'),url:path('bewaken',{focus:'admBackup'}),key:'backup_check'},
+    {n:a?.backup_away?1:0,flag:true,title:uiText('opsAttn.away'),url:path('bewaken',{focus:'admBackup'}),key:'backup_away'},
+    ...(a?.modules || []).map(m=>({n:1,flag:true,title:moduleTitle(m),url:MODULE_TO[m.what]?.(m.label)||path('overzicht',{}),key:m.what})),
   ];
   return list.filter(x=>x.n>0);
 }

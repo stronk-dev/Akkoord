@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-25-server-belt-beheer",
+    "date": "2026-12-25",
+    "title": "De server zegt het als een back-up of dienst hapert",
+    "items": [
+      "Beheerders krijgen een melding als de hersteltest van de back-up mislukt of nog nooit gedaan is, als de mailserver weigert, als Frameworks, de catalogus, de sleutels van Spotify of de S3-opslag het niet doen, of als een opslag bijna vol is. Eén melding per keer, niet elke minuut opnieuw.",
+      "Het herstelblad en de Back-up-kaart leggen nu uit hoe je echt terugzet op een nieuwe server: via de pagina /herstel, op de opdrachtregel of in Docker."
+    ]
+  },
+  {
     "id": "2026-12-24-blad-per-partij",
     "date": "2026-12-24",
     "title": "Basgrepen uit, Zonder mij dempt alleen jezelf",

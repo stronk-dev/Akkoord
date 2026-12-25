@@ -135,6 +135,11 @@ func main() {
 		urlGiven := false
 		flag.Visit(func(f *flag.Flag) { urlGiven = urlGiven || f.Name == "public-url" })
 		warnOldPublicURL(oldURLName, urlGiven)
+		if !*check {
+			for _, w := range server.StartupWarnings(*publicURL, os.Getenv("AKKOORD_TRUSTED_PROXY")) {
+				slog.Warn(w)
+			}
+		}
 		if *recDir == "" {
 			*recDir = filepath.Join(filepath.Dir(*dataPath), "recordings")
 		}

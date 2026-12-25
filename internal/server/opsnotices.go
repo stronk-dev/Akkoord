@@ -13,7 +13,13 @@ package server
 //   - no backup is set up (after a day), or the backup is stale;
 //   - a disk is more than 80% full;
 //   - a machine with a duty has been out of contact for machineOfflineNotice;
-//   - the optional version check found a newer release (versioncheck.go).
+//   - the optional version check found a newer release (versioncheck.go);
+//   - the weekly Hersteltest failed or never ran, or the last backup could
+//     not read every original kept elsewhere;
+//   - a module fails in the background (moduleConditions): the mail relay,
+//     Frameworks, a catalogue download, Spotify's app keys, the S3 bucket,
+//     a full machine store or bucket, or provider.key that no longer opens
+//     the stored secrets.
 //
 // One notice per condition until it is resolved (store.SyncOps): a second
 // request while the first waits adds nothing; once the queue is empty the
@@ -22,10 +28,14 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -77,7 +87,8 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 	if n := s.st.FailedJobsUnseen(ctx); n > 0 {
 		out = append(out, store.OpsCondition{Key: "jobs", What: "jobs", Count: n})
 	}
-	switch s.backupTruth(ctx).need() {
+	bt := s.backupTruth(ctx)
+	switch bt.need() {
 	case "none":
 		out = append(out, store.OpsCondition{Key: "backup_none", What: "backup_none", After: backupNoneNotice})
 	case "stale":
@@ -88,6 +99,7 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 		// the card. Confirming the sheet resolves it.
 		out = append(out, store.OpsCondition{Key: "backup_sheet", What: "backup_sheet", After: backupNoneNotice})
 	}
+	out = append(out, backupChecks(bt)...)
 	disks := s.fullDisks
 	if s.opsDisks != nil { // tests
 		disks = s.opsDisks
@@ -108,7 +120,111 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 	if c, ok := s.versionCondition(ctx); ok {
 		out = append(out, c)
 	}
+	out = append(out, s.moduleConditions(ctx)...)
 	return out, nil
+}
+
+// backupChecks: a backup that is made but does not open, or misses
+// originals, is told apart from a stale one (OPR-2). A failed Hersteltest
+// is news at once; one that never ran already waited a week (checkGrace);
+// originals that stay away for a day mean several runs could not read them.
+func backupChecks(b backupTruth) []store.OpsCondition {
+	if !b.Configured || b.Missing {
+		return nil
+	}
+	var out []store.OpsCondition
+	if b.Check != "" {
+		out = append(out, store.OpsCondition{Key: "backup_check:" + b.Check, What: "backup_check", Label: b.Check})
+	}
+	if b.OriginalsAway {
+		out = append(out, store.OpsCondition{Key: "backup_away", What: "backup_away", After: backupNoneNotice})
+	}
+	return out
+}
+
+const (
+	// catalogueFailNotice: a catalogue download retries by itself (after 5
+	// minutes, then less often); one that still fails after this is news.
+	catalogueFailNotice = 6 * time.Hour
+	// mailFailWindow: relay failures older than this are not looked at.
+	mailFailWindow = 24 * time.Hour
+)
+
+// moduleConditions: the modules that fail in the background, each once per
+// incident (OPR-5). Overzicht lists the same (attention).
+func (s *server) moduleConditions(ctx context.Context) []store.OpsCondition {
+	var out []store.OpsCondition
+	// The mail relay: the newest send since the last good test refused
+	// by the relay itself. This notice never goes out by mail (mail.go).
+	if s.mail != nil {
+		if class := s.relayFailing(ctx, s.mail.settings(ctx)); class != "" {
+			out = append(out, store.OpsCondition{Key: "mail", What: "mail", Label: class})
+		}
+	}
+	// Frameworks: three failed calls in a row, a refused token (fwProblem
+	// sets three at once) or a signing key that does not match.
+	if c, err := s.st.Frameworks(ctx); err == nil && c.On && !c.Disconnecting && len(c.Secret) > 0 && (c.Failures >= 3 || c.Issue == "key") {
+		out = append(out, store.OpsCondition{Key: "frameworks", What: "frameworks", Label: c.Issue})
+	}
+	// The catalogue index on this server: an enabled dataset whose last
+	// build failed (a restart that interrupted it is no failure). On a
+	// machine, the machine's own condition speaks for it.
+	if s.catalogueDir != "" && !s.catalogueOnWorker(ctx) {
+		if cfg, err := s.st.Catalogue(ctx); err == nil {
+			for _, d := range s.catalogueManager().Status(ctx) {
+				if cfg.Enabled(d.ID) && !d.Running && d.Error != "" && d.Cause != "interrupted" {
+					out = append(out, store.OpsCondition{Key: "catalogue:" + d.ID, What: "catalogue", Label: d.ID, After: catalogueFailNotice})
+				}
+			}
+		}
+	}
+	// A machine store with a duty that is more than 80% full, as for the
+	// host's own disks (fullDisks).
+	for _, m := range s.fullMachines(ctx) {
+		out = append(out, store.OpsCondition{Key: "storage_full:" + m.ID, What: "storage_full", Label: m.Name})
+	}
+	if s.providerKeyLost(ctx) {
+		out = append(out, store.OpsCondition{Key: "provider_key", What: "provider_key"})
+	}
+	return append(out, s.faultConditions(ctx)...)
+}
+
+// fullMachines: linked machines with a duty whose store for that duty is
+// more than 80% full, by their own last capacity report.
+func (s *server) fullMachines(ctx context.Context) []offlineMachine {
+	out := []offlineMachine{}
+	ms, err := s.st.Machines(ctx)
+	if err != nil {
+		return out
+	}
+	duties := s.duties()
+	for _, m := range ms {
+		if m.Transport == "builtin" || m.State != "active" || len(duties[m.ID]) == 0 {
+			continue
+		}
+		var offer machine.Offers
+		if json.Unmarshal(m.Offers, &offer) != nil {
+			continue
+		}
+		for _, p := range offer.Pools {
+			if !p.OK || p.Total == 0 || p.Free >= p.Total/5 || !poolServes(p.Classes, duties[m.ID]) {
+				continue
+			}
+			out = append(out, offlineMachine{ID: m.ID, Name: m.Name})
+			break
+		}
+	}
+	return out
+}
+
+// poolServes: the pool holds a data class one of the duties stores.
+func poolServes(classes, duties []string) bool {
+	for _, d := range duties {
+		if c, ok := strings.CutPrefix(d, "class:"); ok && slices.Contains(classes, c) {
+			return true
+		}
+	}
+	return false
 }
 
 // opsSweep checks the conditions once and tells the admins what is new.
@@ -183,6 +299,35 @@ func (l noticeLanguage) opsAlert(what, label string, n int) string {
 		return l.line("offline", clip(name, 40))
 	case "version":
 		return l.line("version", clip(label, 20))
+	case "backup_check":
+		if label == "never" {
+			return l.line("backup_check_never")
+		}
+		return l.line("backup_check_failed")
+	case "backup_away":
+		return l.line("backup_away")
+	case "mail":
+		return l.line("mailDown")
+	case "frameworks":
+		return l.line("frameworksDown")
+	case "catalogue":
+		name := map[string]string{"musicbrainz": "MusicBrainz", "chordonomicon": "Chordonomicon", "choco": "ChoCo"}[label]
+		if name == "" {
+			name = clip(label, 20)
+		}
+		return l.line("catalogueDown", name)
+	case "spotify_app":
+		return l.line("spotifyApp")
+	case "s3_down":
+		return l.line("s3Down")
+	case "storage_full":
+		name := label
+		if name == "" {
+			name = l.line("machine")
+		}
+		return l.line("storageFull", clip(name, 40))
+	case "provider_key":
+		return l.line("providerKey")
 	}
 	return ""
 }
