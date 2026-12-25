@@ -124,7 +124,7 @@ try {
   await B.click('#railMore');
   await B.until(`return !!document.querySelector('[role=menu] [role=menuitem]')`);
   await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Setlijsten')).click()`);
-  check(await B.until(`return location.pathname.endsWith('/setlijsten')&&document.getElementById('vSets').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')&&!document.querySelector('nav.rail a[data-nav=agenda]').classList.contains('on')&&!document.querySelector('#vSets .agseg')`), 'lid 390: Meer → Setlijsten in two taps, Meer lit, Agenda not, no Agenda strip on the page');
+  check(await B.until(`return location.pathname.endsWith('/setlijsten')&&document.getElementById('vSets').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')&&!document.querySelector('nav.rail a[data-nav=agenda]').classList.contains('on')&&!document.querySelector('#vSets .agseg')&&document.querySelector('#vSets .slh')?.offsetWidth>0&&document.querySelector('#vSets .slh').textContent==='Setlijsten'`), 'lid 390: Meer → Setlijsten in two taps, Meer lit, Agenda not, no Agenda strip; the page names itself');
   await shot(B, 'setlijsten-390');
   // Agenda: Komend first, Maand one tap away, no Setlijsten tab (M32); Agenda lit on both.
   await B.click('nav.rail a[data-nav=agenda]');

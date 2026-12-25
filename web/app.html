@@ -535,6 +535,9 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
 .song{display:flex;flex-direction:column;min-height:0}
 .song-create,.set-create{display:flex}
 .set-create #lNew{flex:1}
+/* On a phone Setlijsten is reached from Meer (M32): the page names itself, as Opnames does; the rail names it on a wide screen. */
+.set-create .slh{display:none}
+@media(max-width:700px){.set-create{align-items:center;gap:8px}.set-create .slh{display:block;margin:0 auto 0 0;font-size:18px}.set-create #lNew{flex:none}}
 .song-create #sAdd{flex:1;justify-content:center;gap:6px;font-size:15px}
 .slist #sFind{flex:none}
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
@@ -2934,7 +2937,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 
   <div class="view" id="vSets">
     <aside class="slist" aria-label="Setlijsten" data-i18n-label="rail.setlijsten">
-      <div class="set-create"><button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button></div>
+      <div class="set-create"><h2 class="slh" data-i18n="rail.setlijsten">Setlijsten</h2><button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button></div>
       <div id="lList"></div>
     </aside>
     <section class="setl" aria-label="Setlijst" data-i18n-label="agenda.setlist"><button id="lBack" class="sm" aria-label="Terug naar de lijst" data-i18n-label="setlist.back"><span data-ic="back"></span></button><div id="lMain"></div><p id="lLive" class="vh" aria-live="polite"></p></section>
