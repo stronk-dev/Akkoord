@@ -18155,5 +18155,20 @@
   "seal.sealed_many": "{n} chiffrés",
   "seal.plain_many": "{n} non chiffrés",
   "seal.failed_many": "{n} illisibles pour l’instant",
-  "seal.count": "Compter les fichiers"
+  "seal.count": "Compter les fichiers",
+  "fw.goneTitle": "Frameworks disparu pour de bon ?",
+  "fw.goneLead": "Akkoord n’arrive plus à joindre Frameworks. Si le compte ne revient pas, par exemple parce qu’il a été supprimé, tu peux renoncer à ce qui n’était que là-bas. Ce qui est aussi ici reste. Frameworks est ensuite déconnecté.",
+  "fw.goneNone": "Aucune vidéo n’est seulement chez Frameworks. Renoncer ne fait que déconnecter.",
+  "fw.goneWho": "Groupe ou musicien",
+  "fw.goneVideos": "Vidéos",
+  "fw.goneStreams": "Enregistrements live",
+  "fw.goneSize": "Taille",
+  "fw.goneTell": "Les membres de chaque groupe reçoivent un avis indiquant combien de vidéos sont perdues. Lesquelles, tu ne le vois pas ici.",
+  "fw.goneConfirm": "Tape le nom du serveur {host} pour renoncer.",
+  "fw.goneButton": "Renoncer aux vidéos et déconnecter",
+  "fw.goneDone": "C’est fait. Frameworks est déconnecté.",
+  "fw.goneReachable": "Frameworks répond à nouveau. Rapatrie les vidéos, puis déconnecte.",
+  "videoweg.notice_one": "Une vidéo de ton groupe n’était que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
+  "videoweg.notice_other": "{n} vidéos de ton groupe n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
+  "videoweg.notice_many": "{n} vidéos de ton groupe n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé."
 }

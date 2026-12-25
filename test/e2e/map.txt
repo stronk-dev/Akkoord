@@ -2981,3 +2981,7 @@ web/src/app/remarkmarks.ts      fetchloop
 web/src/app/songs.ts            fetchloop
 web/src/app/setlists.ts         fetchloop
 web/src/app/recpeaks.ts         fetchloop
+internal/server/fwgone.go       frameworksadmin
+internal/store/fwgone.go        frameworksadmin
+internal/server/fwgone_test.go  NONE
+internal/db/migrations/0276_video_gone_notices.sql frameworksadmin

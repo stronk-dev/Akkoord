@@ -98,6 +98,31 @@ try {
       await a.ev(`document.querySelector('#admVideo').close()`);
     }
   }
+  // Frameworks gone for good (M52 R2-9): after three failed checks the
+  // admin sees per band what lived only there. A tenant that still answers
+  // is never given up: it brings its video home through Loskoppelen.
+  const sql=q=>execFileSync('sqlite3',[db,q],{encoding:'utf8'}).trim();
+  sql("UPDATE fw_connector SET failures=3,issue='network',checked_at=strftime('%s','now'),rev=rev+1");
+  for(const dark of [false,true])for(const [w,h] of [[390,844],[1440,1000]]){
+    await a.size(w,h);
+    await a.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:dark?'dark':'light'}]});
+    await a.go('/beheer?tab=inrichten&view=video');
+    check(await a.until(`const g=document.querySelector('#fwGone');return !!g&&g.querySelector('[data-fw-lost] tbody tr')?.innerText.includes('1')`,8000),w+(dark?' dark':'')+' the lost list shows the band with its one video');
+    await a.ev(`const g=document.querySelector('#fwGone');g.open=true;g.scrollIntoView({block:'start'})`);
+    check(await a.ev(`const g=document.querySelector('#fwGone');return g.scrollWidth<=g.clientWidth+1&&!g.innerText.includes('${'Private'}')&&document.querySelector('[data-fw=giveup]').disabled`),w+' fits, no titles, and waits for the server name');
+    if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/connector-gone-'+w+(dark?'-dark':'')+'.png');
+  }
+  await a.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
+  await a.type('#fwGoneConfirm','wrong');
+  check(await a.ev(`return document.querySelector('[data-fw=giveup]').disabled`),'another name cannot give up this server');
+  await a.type('#fwGoneConfirm',await a.ev('return location.hostname'));
+  await click('giveup');
+  check(await a.until(`return document.querySelector('#fwMessage')?.textContent.includes('antwoordt weer')`,8000),'a tenant that still answers is not given up');
+  check(!!(await a.ev(`return (await (await fetch('/api/media/${media}')).json()).fw_expires`)),'the video is still there');
+  sql("UPDATE fw_connector SET failures=0,issue='',rev=rev+1");
+  await a.size(1440,1000);
+  await a.go('/beheer?tab=inrichten&view=video');
+  await state('Aan');
   await a.click('#fwRemove summary');
   check(await a.ev(`return !document.querySelector('[data-fw=disconnect]')&&!!document.querySelector('[data-restore=default]')`),'must bring the original home first');
   await a.click('[data-restore=default]');

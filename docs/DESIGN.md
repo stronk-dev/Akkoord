@@ -2270,6 +2270,22 @@ fresh inventory is empty and its keys are revoked. Restoring a sole original
 belongs to the placement workflow. The in-memory `-fake-frameworks`
 transport supports lifecycle and admin tests without a live provider.
 
+*Gone for good* (band leader's decision, 25 Dec 2026, R2-9). Bringing video
+home needs a tenant that answers. After three failed checks (or a stuck
+disconnect) the admin page shows, per band and per musician, how many videos
+and unfetched stream recordings live only at Frameworks and their size, never
+a title. Typing the hostname and *Video opgeven en loskoppelen* first probes
+the tenant once: one that answers as itself is refused (`reachable`), so a
+blip never costs video. Otherwise the items are removed with their files and
+jobs, unfetched stream recordings are given up, Frameworks receipts of items
+kept here as well are dropped (the copy here plays), bands that placed video
+at Frameworks follow the server again and the server default follows the
+recordings, every remote object is marked gone and the connector is forgotten
+without a request to the tenant. Each band's lids get one bell notice
+(`videoweg`, pushed and mailed under *Verzoeken*) with how many videos were
+lost; the admin log says how many. Objects at a tenant that returns later are
+no longer Akkoord's to delete.
+
 ### Video placement and delivery
 
 Migration 0177 adds `frameworks` and `frameworks+local` to the existing

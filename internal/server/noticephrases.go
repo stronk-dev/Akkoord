@@ -339,6 +339,12 @@ var noticePhrases = map[string][4]string{
 	"held":        {"%d uitnodigingen wachten op je goedkeuring", "%d invites are waiting for your approval", "%d Einladungen warten auf deine Freigabe", "%d invitations attendent ton accord"},
 	"jobsOne":     {"1 taak is mislukt", "One job failed", "Eine Aufgabe ist fehlgeschlagen", "Une tâche a échoué"},
 	"jobs":        {"%d taken zijn mislukt", "%d jobs failed", "%d Aufgaben sind fehlgeschlagen", "%d tâches ont échoué"},
+	"videoGone": {
+		"%d video’s van je band stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven.",
+		"%d of your band’s videos were kept only at Frameworks, and that account is gone for good. The admin gave them up.",
+		"%d Videos deiner Band lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben.",
+		"%d vidéos de ton groupe n’étaient que chez Frameworks, et ce compte a disparu pour de bon. L’administration y a renoncé.",
+	},
 	"madeLid": {
 		"Je bent nu lid van %s",
 		"You are now a member of %s",

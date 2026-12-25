@@ -258,6 +258,8 @@ func NoticePath(n Notice) string {
 		return "/band/leden#bezetting"
 	case "lid":
 		return "/band"
+	case "videoweg": // video the admin gave up when Frameworks was gone (fwgone.go)
+		return "/opnames"
 	case "invaller":
 		return "/band/leden"
 	case "stil": // that member's card in Leden (drift.go)

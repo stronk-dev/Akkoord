@@ -17925,5 +17925,19 @@
   "seal.savedOff": "Versleuteling staat uit voor nieuwe bestanden.",
   "seal.stale": "De opslag is intussen veranderd. Vernieuw en probeer het opnieuw.",
   "seal.failedSave": "Dat lukte niet. Probeer het opnieuw.",
-  "seal.count": "Bestanden tellen"
+  "seal.count": "Bestanden tellen",
+  "fw.goneTitle": "Frameworks voorgoed weg?",
+  "fw.goneLead": "Akkoord bereikt Frameworks niet meer. Komt het account niet terug, bijvoorbeeld omdat het is verwijderd, dan kun je opgeven wat alleen daar stond. Wat ook hier staat, blijft. Daarna is Frameworks losgekoppeld.",
+  "fw.goneNone": "Er staat geen video alleen bij Frameworks. Opgeven koppelt alleen los.",
+  "fw.goneWho": "Band of muzikant",
+  "fw.goneVideos": "Video’s",
+  "fw.goneStreams": "Live-opnames",
+  "fw.goneSize": "Grootte",
+  "fw.goneTell": "De leden van elke band krijgen een melding met hoeveel video’s verloren zijn. Welke, zie je hier niet.",
+  "fw.goneConfirm": "Typ de servernaam {host} om op te geven.",
+  "fw.goneButton": "Video opgeven en loskoppelen",
+  "fw.goneDone": "Opgegeven. Frameworks is losgekoppeld.",
+  "fw.goneReachable": "Frameworks antwoordt weer. Haal de video’s terug en koppel daarna los.",
+  "videoweg.notice_one": "1 video van je band stond alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft hem opgegeven.",
+  "videoweg.notice_other": "{n} video’s van je band stonden alleen bij Frameworks, en dat account is voorgoed weg. Beheer heeft ze opgegeven."
 }

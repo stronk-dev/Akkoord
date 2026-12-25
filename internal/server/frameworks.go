@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -135,6 +136,18 @@ func (s *server) fwView(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	var lost []store.FWLost
+	if c.Endpoint != "" && (c.Failures >= 3 || c.Disconnecting && c.Issue != "") {
+		if lost, err = s.st.FWLostVideo(r.Context()); err != nil {
+			serverErr(w, err)
+			return
+		}
+		for i := range lost {
+			if lost[i].Band == 0 && lost[i].Name == "" {
+				lost[i].Name = "#" + strconv.FormatInt(lost[i].Owner, 10)
+			}
+		}
+	}
 	if c.Endpoint == "" {
 		c.Endpoint = s.fw.endpoint
 	}
@@ -151,7 +164,10 @@ func (s *server) fwView(w http.ResponseWriter, r *http.Request) {
 		// KeyLost: the token and signing key are stored, but provider.key
 		// no longer opens them (providerkey.go): connect again.
 		KeyLost bool `json:"key_lost,omitempty"`
-	}{c, s.fw.endpoint != "", s.fw.file != "", c.Ready(), len(c.Secret) > 0, rules, overrides, bytes, usage, slices.Contains(s.providerKeyLoss(r.Context()), "frameworks")})
+		// Lost: while Frameworks does not answer, what giving up would
+		// lose, per band and per musician (fwgone.go). Counts, no titles.
+		Lost []store.FWLost `json:"lost,omitempty"`
+	}{c, s.fw.endpoint != "", s.fw.file != "", c.Ready(), len(c.Secret) > 0, rules, overrides, bytes, usage, slices.Contains(s.providerKeyLoss(r.Context()), "frameworks"), lost})
 }
 func (s *server) adminFrameworks(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
@@ -181,7 +197,7 @@ func (s *server) adminFrameworks(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "stale")
 		return
 	}
-	if c.Disconnecting && p.Action != "check" {
+	if c.Disconnecting && p.Action != "check" && p.Action != "giveup" {
 		writeErr(w, 409, "disconnecting")
 		return
 	}
@@ -221,6 +237,16 @@ func (s *server) adminFrameworks(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.fwDisconnect(ctx, c, a)
+	case "giveup":
+		if !p.Confirm || c.Endpoint == "" {
+			writeErr(w, 400, "confirmation")
+			return
+		}
+		err = s.fwGiveUp(ctx, c, a)
+		if errors.Is(err, errFWReachable) {
+			writeErr(w, 409, "reachable")
+			return
+		}
 	default:
 		writeErr(w, 400, "invalid")
 		return

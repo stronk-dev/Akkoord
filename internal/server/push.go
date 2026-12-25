@@ -337,6 +337,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// Lid aanwijzen in Beheer (store/admincalls.go): a fixed line, the band
 		// as title; it opens Band.
 		a.Kind, a.Body = "requests", l.line("madeLid", n.Home)
+	case "videoweg":
+		// Frameworks gone for good (store/fwgone.go): how many videos and
+		// stream recordings were lost, never which.
+		a.Kind, a.Body = "requests", l.line("videoGone", n.Count)
 	case "opheffen":
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.

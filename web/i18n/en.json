@@ -17925,5 +17925,19 @@
   "seal.savedOff": "Encryption is off for new files.",
   "seal.stale": "The storage changed meanwhile. Refresh and try again.",
   "seal.failedSave": "That did not work. Try again.",
-  "seal.count": "Count files"
+  "seal.count": "Count files",
+  "fw.goneTitle": "Frameworks gone for good?",
+  "fw.goneLead": "Akkoord can no longer reach Frameworks. If the account will not come back, for example because it was deleted, you can give up what was kept only there. Whatever is also kept here stays. Frameworks is then disconnected.",
+  "fw.goneNone": "No video is kept only at Frameworks. Giving up only disconnects.",
+  "fw.goneWho": "Band or musician",
+  "fw.goneVideos": "Videos",
+  "fw.goneStreams": "Live recordings",
+  "fw.goneSize": "Size",
+  "fw.goneTell": "The members of each band get a notice saying how many videos were lost. Which ones is not shown here.",
+  "fw.goneConfirm": "Type the server name {host} to give up.",
+  "fw.goneButton": "Give up video and disconnect",
+  "fw.goneDone": "Given up. Frameworks is disconnected.",
+  "fw.goneReachable": "Frameworks answers again. Bring the videos home, then disconnect.",
+  "videoweg.notice_one": "One of your band’s videos was kept only at Frameworks, and that account is gone for good. The admin gave it up.",
+  "videoweg.notice_other": "{n} of your band’s videos were kept only at Frameworks, and that account is gone for good. The admin gave them up."
 }

@@ -17925,5 +17925,19 @@
   "seal.savedOff": "Verschlüsselung ist für neue Dateien aus.",
   "seal.stale": "Der Speicher hat sich inzwischen geändert. Neu laden und noch einmal versuchen.",
   "seal.failedSave": "Das hat nicht geklappt. Noch einmal versuchen.",
-  "seal.count": "Dateien zählen"
+  "seal.count": "Dateien zählen",
+  "fw.goneTitle": "Frameworks endgültig weg?",
+  "fw.goneLead": "Akkoord erreicht Frameworks nicht mehr. Kommt das Konto nicht zurück, etwa weil es gelöscht wurde, kannst du aufgeben, was nur dort lag. Was auch hier liegt, bleibt. Danach ist Frameworks getrennt.",
+  "fw.goneNone": "Kein Video liegt nur bei Frameworks. Aufgeben trennt nur die Verbindung.",
+  "fw.goneWho": "Band oder Musiker*in",
+  "fw.goneVideos": "Videos",
+  "fw.goneStreams": "Live-Aufnahmen",
+  "fw.goneSize": "Größe",
+  "fw.goneTell": "Die Mitglieder jeder Band bekommen eine Meldung, wie viele Videos verloren sind. Welche, siehst du hier nicht.",
+  "fw.goneConfirm": "Tippe den Servernamen {host}, um aufzugeben.",
+  "fw.goneButton": "Videos aufgeben und trennen",
+  "fw.goneDone": "Aufgegeben. Frameworks ist getrennt.",
+  "fw.goneReachable": "Frameworks antwortet wieder. Hol die Videos zurück und trenne dann.",
+  "videoweg.notice_one": "Ein Video deiner Band lag nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat es aufgegeben.",
+  "videoweg.notice_other": "{n} Videos deiner Band lagen nur bei Frameworks, und dieses Konto ist endgültig weg. Die Verwaltung hat sie aufgegeben."
 }
