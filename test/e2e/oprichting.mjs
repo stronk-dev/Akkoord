@@ -47,6 +47,11 @@ try {
   const hint = await beginHint(A);
   check(/meteen binnen/.test(hint || '') && /24 uur toch weigeren/.test(hint || ''), 'Begin hier (founding week): the invite row says everyone with the link is in at once, and the lids may refuse for 24 hours', hint);
   await looks(A, 'm20-beginhier-week');
+  // A2 M47 (FT-10): Nodig je band uit leads Begin hier, and the Kop counts what the tile counts.
+  const first = await A.ev(`return document.querySelector('#vToday.active #jdBegin [data-kind]')?.dataset.kind`);
+  const st = (await call(A, 'GET', `/api/b/${slug}/me/start`)).j ?? (await call(A, 'GET', '/api/me/start')).j;
+  const kopText = await A.ev(`return document.querySelector('#vToday.active .tkop')?.textContent.replace(/\\s+/g,' ')||''`);
+  check(first === 'begin_invite' && st?.kop?.steps === st?.begin?.open && /om mee te beginnen/.test(kopText), 'Begin hier (founder): Nodig je band uit first; the Kop counts the tile\'s open rows', { first, steps: st?.kop?.steps, open: st?.begin?.open, kopText });
 
   // Band → Leden: the new group link says until when it admits at once.
   await A.go(`/b/${slug}/band/leden`);
@@ -62,6 +67,9 @@ try {
   await P.go(link.replace(BASE, ''));
   await P.until(`return !!document.querySelector('#inbA .pri')`, 15000);
   check(await P.ev(`return document.querySelector('#inbA .pri').textContent`) === 'Meedoen', 'group link in the founding week: Meedoen, no request to wait for');
+  // A2 M47: the strip says "meteen binnen", as a personal invite does.
+  const atOnce = await P.ev(`return document.querySelector('#inbox[data-card] #inbFounding')?.textContent||''`);
+  check(/meteen binnen/.test(atOnce), 'group link in the founding week: the invitation says you are in at once', atOnce);
   await looks(P, 'm20-invite');
   await P.type('#inbName', 'Pim'); await P.age16();
   await P.click('#inbA .pri');
@@ -97,6 +105,33 @@ try {
   check(!!told && told.includes(meA.workspace.name), 'Pim reads in one line that the band did not let him in after all', told);
   await looks(P, 'm20-geweigerd');
   check((await call(P, 'GET', '/api/me')).j?.tier === 'geen', 'Pim stays signed in, in no band');
+
+  // A2 M47: Noor (a new account, no second way) joins by the link and starts a band of her own:
+  // no second-way sheet at Band beginnen; it comes after her first answer, as after Meedoen (M28).
+  {
+    const N = await page(BASE, { secondWay: true });
+    await N.size(390, 844);
+    await N.join(link, 'Noor');
+    await N.go('/aanvragen');
+    await N.until(`return !!document.querySelector('#vAanvraag.active [data-q=direct]')?.offsetWidth`, 12000);
+    await N.click('#vAanvraag.active [data-q=direct]');
+    await N.until(`return !!document.querySelector('dialog[open] input[name=v]')`, 8000);
+    await N.type('dialog[open] input[name=v]', 'Noorderlicht');
+    await N.ev(`document.querySelector('dialog[open] form').requestSubmit()`);
+    await N.until(`return /\\/band\\/leden/.test(location.pathname)&&document.body.dataset.ready==='1'`, 15000);
+    await sleep(2500);
+    check(await N.ev(`return !document.getElementById('secondWay')?.open`), 'Band beginnen: no second-way sheet before the first answer');
+    const nslug = (await call(N, 'GET', '/api/me')).j.workspace.slug;
+    const nd = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    await call(N, 'POST', `/api/b/${nslug}/planner/events`, { day: nd, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '20:00', place: 'Oefenruimte Noord' });
+    await N.go(`/b/${nslug}/vandaag`);
+    await N.until(`return !!document.querySelector('#tKom')`, 12000);
+    await N.click('#tKom');
+    await N.until(`return !!document.querySelector('#inspB .plkom [data-ans=kan]')`, 9000);
+    await N.click('#inspB .plkom [data-ans=kan]');
+    check(await N.until(`return document.getElementById('secondWay')?.open`, 9000), 'Band beginnen: the second-way sheet comes after the founder\'s first answer');
+    await N.closeTab();
+  }
 
   // The week is over: the hint says a lid lets people in, and the link asks again.
   sql(`UPDATE workspaces SET created_at = unixepoch() - 8 * 86400 WHERE id = ${ws}`);

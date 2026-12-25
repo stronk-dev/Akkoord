@@ -13,6 +13,7 @@ import { icon } from './icons.ts';
 import { solve } from './pow.ts';
 import { refusedText } from './badges.ts';
 import { askDialog, newBand } from './bands.ts';
+import { askAfterFirstAnswer } from './secondway.ts';
 
 import { instSelect, instStyle, instValue, wireInst, showInst } from './instpick.ts';
 import { nightLabel } from './nightlabel.ts';
@@ -325,6 +326,7 @@ async function drawStatus(root: HTMLElement, code: string) {
     if (!x.ok) { $('aqMsg').textContent = x.status === 429 ? uiText('uiLanding.teVeelPogingenWachtEen') : uiText('uiLanding.datLukteNietOpenJe'); mascot('shake'); drawStatus(root, code); return }
     // The code stays on this device: the request still waits, and its page says when it is decided.
     sessionStorage.setItem('akkoord.hello', t('draft.hello', {band: x.j.workspace.name, name: x.j.name}));
+    askAfterFirstAnswer(); // a new account too: the second way in after the first answer (A2 M47)
     location.assign('/b/' + x.j.workspace.slug + '/vandaag');
   });
   root.querySelector('[data-q=start]')?.addEventListener('click', async e => {
@@ -336,7 +338,8 @@ async function drawStatus(root: HTMLElement, code: string) {
     if (!x.ok) { $('aqMsg').textContent = x.status === 429 ? uiText('uiLanding.teVeelPogingenWachtEen') : uiText('uiLanding.deStartcodeWerktNietMeer'); mascot('shake'); return }
     keep('');
     sessionStorage.setItem('akkoord.hello', uiText('socialMsg.hello', {band: x.j.workspace.name, name: x.j.name}));
-    sessionStorage.setItem('akkoord.joined', '1');
+    // A2 M47: the second way in waits for the first answer, as after Meedoen (M28).
+    askAfterFirstAnswer();
     location.assign('/b/' + x.j.workspace.slug + '/band/leden');
   });
 }

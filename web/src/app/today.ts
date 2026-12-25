@@ -4,6 +4,7 @@
 // (GET /api/me/start, start.go, startwidgets.go); this page draws each by id
 // on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
 // and Sinds je laatste keer. Opening the page marks nothing read.
+import { installOffer } from './install.ts';
 import { bindDemo, demoButton } from './demo.ts';
 import { $, api, app, esc, full, toast, band, mascot, load, store, owner, menu, settings, setSetting, type Me } from './core.ts';
 import { pull as syncSettings } from './prefs.ts';
@@ -66,7 +67,7 @@ export interface Start {
   missed: { slug: string; name: string; count: number }[];
   /** Coaching (DESIGN §10.2 "Coach"): each band the person coaches, what is new there and its next date. */
   coach?: Coach[];
-  kop?: { welcome?: string; steps?: number; title?: string; text: string; context: string; kind: Kind; urgent: boolean };
+  kop?: { welcome?: string; steps?: number; learn?: boolean; title?: string; text: string; context: string; kind: Kind; urgent: boolean };
   /** Zo staat de band ervoor: for someone without roles in the tab's band, instead of an empty Gemist. */
   band_state?: { slug: string; band: string; lines: { details?: Details; icon: string; text: string; href: string }[] };
   ribbon?: Day[];
@@ -547,7 +548,10 @@ function startHeading(s: Start) {
   // A coach is an invaller with the coach label (tierLabel): the head says coach, never invaller.
   const context = !first ? tr('firstday.noBand') : bands.length === 1 && first.tier === 'invaller'
     ? tr(first.coach ? 'firstday.coachOf' : 'firstday.fillIn', { name }) : s.shape === 'aanhang' ? tr('firstday.supporters', { name }) : name;
-  if (k.welcome && k.steps) return { ...k, context, title:tr('firstday.welcome', { name:k.welcome }), text:tn('firstday.start', k.steps) };
+  // A2 M47: the count is the Begin hier tile's; the leerlijst is named beside it. A founder has no welcome.
+  const steps = !k.steps ? '' : k.learn ? tn('firstday.startLearn', k.steps) : tn('firstday.start', k.steps);
+  if (k.welcome && k.steps) return { ...k, context, title:tr('firstday.welcome', { name:k.welcome }), text:steps };
+  if (k.steps) return { ...k, context, text:steps };
   const n = s.todo.length, e = s.next[0], g = s.gigs[0];
   const next = e ? [dayText(e.day), e.start, commitmentLabel(e), e.band, e.place] :
     g ? [tr('firstday.nextGig', { day:dayText(g.day) }), g.band, g.place] : [];
@@ -568,6 +572,7 @@ function draw(root: HTMLElement, s: Start) {
   root.innerHTML = `<div class="jdwrap" data-colour="${LOOK.colour}" data-motion="${motion}">
     ${kop({ pic: dateBlock(new Date()), title: k.title || tr('agenda.today'), context: k.context, summary: k.text, kind: k.kind, urgent: k.urgent })}
     ${s.ribbon ? ribbon(s.ribbon, s.bands.filter(b => b.tier !== 'wacht')) : ''}
+    ${installOffer()}
     <p class="sr" id="jdLive" aria-live="polite"></p>
     ${tiled(ws, s)}
     ${bandFull ? `<section id="jdWrapUp" class="jcard" aria-live="polite" hidden></section>

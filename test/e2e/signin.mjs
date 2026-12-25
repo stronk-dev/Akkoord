@@ -515,12 +515,58 @@ try {
     await A.size(1440, 900);
   }
 
+  // ================= A2 M47: the invite card leads; the sign-in card goes by what a returning member has =================
+  {
+    const dk = async (p, name) => { await shot(p, name); await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await sleep(300); await shot(p, name + '-dark'); await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }) };
+    const inv = (await call(A, "POST", "/api/invites", { tier: "lid" })).j;
+    const V = await page();
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await V.size(w, h);
+      await V.go(inv.path);
+      await V.until(`return !!document.querySelector('#inbox[data-card] #inbA .pri')`, 15000);
+      const card = await V.ev(`const q=s=>document.querySelector(s),y=s=>q(s)?.getBoundingClientRect().top??-1,mid=document.elementFromPoint(innerWidth/2,innerHeight/2);
+        return {head:q('#inbHead')?.textContent||'',what:q('#inbTierWhat')?.textContent||'',order:y('#inbHead')<y('#inbName')&&y('#inbName')<y('#inbA .pri')&&y('#inbA .pri')<y('#inbLogin'),
+          lang:!!q('#inbFoot #inbLang'),cover:!!mid?.closest('#inbox'),over:document.documentElement.scrollWidth>innerWidth+1}`);
+      check(/^Anna nodigt je uit voor .+ als lid\.$/.test(card.head) && /Als lid zie je alles/.test(card.what) && card.order && card.lang && card.cover && !card.over,
+        `invite ${w}: a card over a plain backdrop: Anna by first name, the band, the tier and what it means, name, Meedoen; "Al een account? Log in" and the language below`, card);
+      await dk(V, `m47-invite-${w}`);
+    }
+    // The compact language picker switches the invitation itself (a reload), and back.
+    await V.ev(`const s=document.getElementById('inbLang');s.value='en';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await V.until(`return /^Anna invites you to .+ as a member\\.$/.test(document.getElementById('inbHead')?.textContent||'')`, 15000), 'invite: the language picker reads the invitation in English', await V.ev(`return document.getElementById('inbHead')?.textContent`));
+    await V.ev(`const s=document.getElementById('inbLang');s.value='nl';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await V.until(`return /nodigt je uit/.test(document.getElementById('inbHead')?.textContent||'')`, 15000);
+    // Log in from the card: the sign-in card, ordered by what a returning member has.
+    await V.click('#inbLogin');
+    await V.until(`return document.getElementById('loginCard')?.open&&!document.getElementById('loginPasskey')?.hidden`, 9000);
+    const order = await V.ev(`const ys=[...document.querySelectorAll('#loginCard .ways>button,#loginPw,#loginCodes,#loginHelp')].map(e=>e.id+':'+Math.round(e.getBoundingClientRect().top));
+      return {ys,codesShut:!document.getElementById('loginCodes').open&&document.getElementById('loginCode').offsetParent===null,invite:!!document.getElementById('loginInvite')}`);
+    const ids = order.ys.map(s => s.split(':')[0]), tops = order.ys.map(s => +s.split(':')[1]);
+    check(ids.join(',') === 'loginPasskey,loginPair,loginPw,loginCodes,loginHelp' && tops.every((t, i) => !i || t > tops[i - 1]) && order.codesShut && order.invite,
+      'sign-in 1440: passkey, Koppel dit apparaat, password, then "Ik heb een code" folded; the invitation waits', order);
+    await dk(V, 'm47-login-1440');
+    await V.click('#loginCodes summary');
+    check(await V.until(`return document.getElementById('loginCodes').open&&document.querySelectorAll('#loginCodes .codeWays li').length===3&&document.getElementById('loginCode').offsetParent!==null&&!!document.querySelector('#loginCodes [data-l=restore]')`),
+      'Ik heb een code: one sentence per way (invite, the other device, reclaim or return), the field and the twelve words');
+    await V.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await V.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    check(await V.until(`return !document.getElementById('loginCodes').open&&document.getElementById('loginCard').open`), 'Esc folds the codes again, the card stays');
+    await V.size(390, 844);
+    await dk(V, 'm47-login-390');
+    // The landing page's Code invullen opens the codes first.
+    await V.go('/');
+    await V.until(`return !!document.querySelector('#vLanding [data-login=code]')`, 9000);
+    await V.ev(`document.querySelector('#vLanding [data-login=code]').click()`);
+    check(await V.until(`return document.getElementById('loginCard')?.open&&document.getElementById('loginCodes')?.open`, 9000), 'landing: Code invullen opens the sign-in card with the codes open');
+    await V.closeTab();
+  }
+
   // ================= phone layout =================
   const M = await page();
   await M.size(390, 844);
   await M.go('/liedjes');
   await M.until(`return !document.getElementById('loginPasskey')?.hidden`);
-  check(await inView(M, '#loginPasskey') && await inView(M, '#loginCode'), 'phone: code field and passkey button on screen');
+  check(await inView(M, '#loginPasskey') && await inView(M, '#loginPair'), 'phone: passkey and Koppel dit apparaat on screen (A2 M47)');
   // A fresh device has no passkey to answer conditional sign-in before help opens.
   await M.click('#loginHelp summary');
   check(await M.ev(`return loginHelp.open&&loginForgot.offsetHeight>0&&/12 herstelwoorden/.test(loginForgot.textContent)&&/72 uur/.test(loginForgot.textContent)&&/alleen je plek/.test(loginForgot.textContent)&&!loginPw.open`), 'help is available without opening the password form and distinguishes a band seat');

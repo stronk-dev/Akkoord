@@ -324,9 +324,14 @@ vertrekkend lid (R7), invaller looking for work (R5), band coach (2.26).
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. A coach (DESIGN §10.2 *Coach*) sees every coached band in one tile: what is new and when next. | Vandaag (day ribbon, across bands; *Coaching*); Ik → Mijn agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2); your own chart notes and private pen, also after an invaller's end date (E93). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames*, *Eigen aantekeningen* |
 
-A band invitation offers *Heb je al een Akkoord-account? Log in* before
-asking for a new name. After sign-in, confirm the invitation with the
-existing account. If two accounts already exist, use *Ik → Account →
+A band invitation is a card over a plain backdrop (A2 M47, FT-7), not a
+strip over the device library: *{Voornaam} nodigt je uit voor {band} als
+{tier}* (the inviter's first name, a name the invitee knows from the chat),
+one line on what that tier sees, *je bent meteen binnen* on a personal
+link or a founding-week group link, *Hoe heet je?*, the 16+ tick,
+*Meedoen* (with *Zonder passkey*); below it *Heb je al een Akkoord-account?
+Log in* and the compact language picker. After sign-in, confirm the
+invitation with the existing account. If two accounts already exist, use *Ik → Account →
 Accounts koppelen* for both shared and separate bands.
 
 **Measured by.**
@@ -1314,19 +1319,25 @@ and also browsable on its own.
   (`web/src/app/skeleton.ts`). Nothing of the band is fetched. No shimmer with
   reduced motion. Over it, a **modal Inloggen dialog** (native `<dialog>`,
   `showModal`: focus-trapped, `aria-modal`, the shell behind `inert`; a bottom
-  sheet on a phone; the mascot in its header; light and dark): one *Code*
-  field (a code from your other device, an invitation, a 12-symbol
-  *terugkoppelcode* or a link), *Inloggen met passkey* (also offered in the
-  username field's autofill where the browser can), a folded *Met
-  gebruikersnaam en wachtwoord* form that says plainly a forgotten password
-  cannot be reset (DESIGN §6.3), *Koppel dit apparaat* (shows a code and QR to
-  approve on a signed-in device), *Herstelcode gebruiken* and the *Band
-  aanvragen* link. A band reclaim or an administrator's return code starts
+  sheet on a phone; the mascot in its header; light and dark), ordered by
+  what a returning member has (A2 M47, FT-6): *Inloggen met passkey* first
+  (also offered in the username field's autofill where the browser can),
+  then *Koppel dit apparaat* full width (*Op een ander apparaat al
+  ingelogd?*: shows a code and QR to approve on a signed-in device, the way
+  back for whoever joined from a link and has only that browser's
+  session), a folded *Met gebruikersnaam en wachtwoord* form that says
+  plainly a forgotten password cannot be reset (DESIGN §6.3), and *Ik heb
+  een code* folded: one sentence per way (an invitation code, a sign-in code
+  from your other device, a 12-symbol *terugkoppelcode* or return code), the
+  *Code* field (also a pasted link) and *Herstelcode gebruiken* for the
+  twelve words; the landing page's *Code invullen* opens the card with the
+  codes open. *Telefoon kwijt? Wachtwoord vergeten?* and the *Band
+  aanvragen* link follow. A band reclaim or an administrator's return code starts
   a 72-hour wait. The dialog shows what comes back, the remaining time and
   the local due date. A playhead crosses three bars, one per day. Each
   completed rest fades. The server signs the device in when the wait ends.
   Email recovery skips the wait. The dialog **cannot be dismissed**: Esc only closes a
-  sub-step (pairing, the password form, the form opened from the wait). After
+  sub-step (pairing, the password form, the codes, the form opened from the wait). After
   signing in, the requested route loads again with the band's data (a deep
   link such as `/opnames/sessie/…` keeps its path; a bare one opens in the
   band that has it).
@@ -4521,7 +4532,12 @@ For bands that play out. The set, clock and page controls work locally. Live fol
 3. Grepen view inside the shell; collecties; retire `akkoordkaart.html`.
 4. Setlijsten.
 5. On iOS and Android, **Akkoord installeren** appears above the song list
-   for members and substitutes when no moment card is showing. Dismissing
+   for members and substitutes when no moment card is showing, and once on
+   Vandaag (under the Kop) after the member's first own answer (A2 M47,
+   FT-11); dismissing either hides both. On an iPhone, for an account
+   without a second way in, the instructions ask for a passkey first
+   (*Passkey maken*), since a Home Screen app may start without Safari's
+   session (a one-device check, field partner E36 or K95). Dismissing
    it in this browser leaves the action in **Ik → Instellingen**. A tap
    opens the browser's install prompt if available, otherwise instructions
    for Safari or Chrome. Standalone launches hide both. Installation and
@@ -5219,7 +5235,10 @@ Sizes use the shared helper of §4ac (`412 MB`, `4,9 GB`).
 Wolven. Every invite, for every tier, lands on the start page (`/` →
 Vandaag) with the hello toast (U79). The Ik rail item carries a dot until
 opened once.
-- The Kop reads *Welkom in De Wolven* and "Vier dingen om mee te beginnen."
+- The Kop reads *Welkom in De Wolven* and "Drie dingen om mee te beginnen,
+  en je leerlijst.": it counts what the Begin hier tile counts and names the
+  leerlijst beside it (A2 M47, FT-10). A founder's Kop counts the tile's open
+  rows too, without the welcome.
 - *Dit spraken we af.* On first arrival after joining, a player sees the
   current accepted band agreement on Vandaag. A pending invitation waits
   for approval. A device sign-in does not start the welcome. Only a flag
@@ -5235,10 +5254,10 @@ opened once.
   was done; a ticked row stays, grey and struck through, at the bottom. A row
   that cannot be done (nothing to answer yet, a first date someone else
   already planned) is left out and does not count. The rows:
-  - founder: *Zet jullie liedjes erin* (five songs), *Nodig je band uit*
-    (someone joined; its hint says how the group link admits: in the
+  - founder: *Nodig je band uit* first (A2 M47: the people before the songs,
+    which can come in while they join; someone joined; its hint says how the group link admits: in the
     founding week *Tot {datum} is iedereen met de link meteen binnen*,
-    after it *een lid laat hem binnen*, A2 M20), *Zet je eigen instrumenten*, *Plan de eerste
+    after it *een lid laat hem binnen*, A2 M20), *Zet jullie liedjes erin* (five songs), *Zet je eigen instrumenten*, *Plan de eerste
     repetitie*, *Maak de eerste setlijst*, *Neem een repetitie op*;
   - lid: *Zeg of je komt: repetitie wo 23 dec* with *Kan* and *Kan niet*
     on the row itself, as the push carries them (leader's decision 23 Dec

@@ -54,18 +54,21 @@ const CSS = `
 #loginCard .loginHead{display:flex;align-items:center;position:sticky;top:0;z-index:1;background:var(--bg);padding-block:6px;margin-block:-6px}
 #loginHelp summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px}
 #loginHelp[open] summary .ic{transform:rotate(180deg)}
-#loginCard .alt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#loginCard .alt button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px}
+#loginCard .ways .way{display:flex;gap:12px;align-items:center;text-align:left;width:100%;white-space:normal;min-height:56px;padding:8px 14px}
+#loginCard .ways .way>span{display:grid;gap:1px;min-width:0}#loginCard .ways .way .small{font-weight:400;opacity:.85}
+#loginCard .ways .way .ic{flex:none;width:22px;height:22px}
+#loginCodes summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+#loginCodes summary::-webkit-details-marker{display:none}#loginCodes[open] summary .ic{transform:rotate(180deg)}
+#loginCodes .codeWays{margin:2px 0 8px;padding-left:18px;display:grid;gap:3px}
+#loginCodes #loginWords{margin-top:6px}#loginCodes .lnk{background:none;border:0;padding:0 2px;min-height:44px;color:var(--accent-text);text-decoration:underline}
+:is(#loginPw,#loginCodes,#loginHelp){border-top:1px solid var(--line)}
 #loginAanvraag{display:inline-block;line-height:28px}
 #loginScene{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:10px;padding:10px 12px;font-size:14.5px;line-height:1.4}
 #loginScene .ic{color:var(--accent-text);flex:none;margin-top:1px}
 #loginForm .pri{flex:auto}
-@media(max-width:410px){#loginCard .alt{grid-template-columns:1fr}}
 #loginClose{margin-left:auto;background:none;border-color:transparent;color:var(--mut)}
 #loginMsg,#loginPwMsg{color:var(--accent-text);font-size:14px}#loginMsg:empty,#loginPwMsg:empty{display:none}
-#loginCard .ways{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
-#loginCard .ways>button{justify-self:start}
-#loginPw{border-top:0;padding-top:0;margin-top:0}
+#loginCard .ways{display:grid;gap:8px}
 #loginPw summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;gap:8px;align-items:center;justify-content:space-between}
 #loginPw summary::-webkit-details-marker{display:none}
 #loginPw[open] summary .ic{transform:rotate(180deg)}
@@ -181,7 +184,10 @@ export function drawLogin() {
     else if (!el.querySelector('#loginForm')) drawForm();
   }
   // A keyboard on a phone would cover the sheet: focus the field only with a fine pointer.
-  if (opened) { const c = $<HTMLInputElement>('loginCode'); if (c && matchMedia('(pointer:fine)').matches) c.focus({ preventScroll: true }); else el.focus({ preventScroll: true }) }
+  if (opened) {
+    const first = codeFirst ? document.getElementById('loginCode') : el.querySelector<HTMLElement>('.ways>button:not([hidden])');
+    if (first && matchMedia('(pointer:fine)').matches) first.focus({ preventScroll: true }); else el.focus({ preventScroll: true });
+  }
 }
 // closedby=none: Esc fires no cancel event, so it is caught here (focus may be anywhere in or on the dialog).
 document.addEventListener('keydown', e => {
@@ -197,13 +203,23 @@ addEventListener('resize', () => {
 function back() {
   if (pairing) { stopPairing(); drawForm(); return }
   const pw = document.getElementById('loginPw') as HTMLDetailsElement | null;
-  if (pw?.open) { pw.open = false; $<HTMLInputElement>('loginCode')?.focus(); return }
+  if (pw?.open) { pw.open = false; pw.querySelector('summary')?.focus(); return }
+  const codes = document.getElementById('loginCodes') as HTMLDetailsElement | null;
+  if (codes?.open) { codes.open = false; codeFirst = false; codes.querySelector('summary')?.focus(); return }
   if (showForm && waiting()) { showForm = false; drawWait(); return }
   if (!gated() && asked) closeAsked(); // over the landing page: Esc closes it
 }
 let showForm = false;
 /** Show the dialog again (from the Ik menu when signed out). */
-export function openLogin() { asked = true; drawLogin(); if (!onInvitation()) $<HTMLInputElement>('loginCode')?.focus() }
+/** code: the person said they have a code (the landing page's Code invullen): the codes open first (A2 M47). */
+let codeFirst = false;
+export function openLogin(code = false) {
+  asked = true; codeFirst = code === true;
+  if (document.getElementById('loginForm')) drawForm(); // the dialog may be open already: redraw for the order asked
+  drawLogin();
+  if (codeFirst) $<HTMLInputElement>('loginCode')?.focus();
+  else if (!onInvitation()) document.querySelector<HTMLElement>('#loginCard .ways>button:not([hidden])')?.focus();
+}
 
 /** Signed out on an event page (from the public agenda /uitagenda): say why to sign in. */
 const sceneEvent = () => /^\/(?:overleg\/)?scene\/\d+\/?$/.test(here());
@@ -212,25 +228,36 @@ function drawForm() {
   const el = $('loginCard');
   stopAutofill();
   const ev = sceneEvent();
+  // A2 M47 (FT-6): ordered by what a returning member has. A passkey first (hidden until
+  // the server offers passkeys); then Koppel dit apparaat, the way back for whoever joined
+  // from a link and has only that browser's session; then the password; the codes (invite,
+  // pairing, reclaim, return, the twelve words) folded, one sentence per way.
+  const code = codeFirst;
   el.innerHTML = `<div class="lc">
     <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> ${t(ev ? 'login.titleEvent' : 'login.title')}</h2>${gated() ? '' : `<button type="button" data-l="close" id="loginClose">${t('login.back')}</button>`}</div>
     ${ev ? `<div id="loginScene">${icon('calendar')}<p>${t('login.eventNote')}</p></div>` : ''}
     ${loginReturn() ? `<p class="small" id="loginReturn">${t('login.returnHint')}</p>` : ''}
     ${crewInvite()?`<div id="loginScene">${icon('people')}<p>${t('login.crewNote')}</p></div>`:''}
-    <p class="small">${onInvitation() ? t('invite.return') + ' ' : crewInvite() ? '' : t('login.codeHint') + ' '}${t('login.otherDevice', { path: esc(pairPath('dev')) })}</p>
-    <form id="loginForm"><input id="loginCode" aria-label="${t('login.code')}" placeholder="${t('login.code')}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
-      <button class="pri">${t('login.submit')}</button></form>
+    ${onInvitation() ? `<p class="small" id="loginInvite">${t('invite.return')}</p>` : ''}
+    <div class="ways">
+      <button type="button" class="pri way" data-l="passkey" id="loginPasskey" hidden>${icon('key')}<span><b>${t('login.passkey')}</b><span class="small">${t('login.passkeyHint')}</span></span></button>
+      <button type="button" class="way" data-l="pair" id="loginPair">${icon('device')}<span><b>${t('login.pair')}</b><span class="small">${t('login.pairWhy')}</span></span></button>
+    </div>
     <div id="loginMsg" role="alert"></div>
-    <div class="ways"><button type="button" data-l="passkey" id="loginPasskey" hidden>${icon('key')} ${t('login.passkey')}</button>
-      <details id="loginPw"><summary>${t('login.withPassword')} ${icon('down')}</summary>
-        <form id="loginPwForm" autocomplete="on"><label for="loginUser" class="small">${t('login.username')}</label>
-          <input id="loginUser" name="username" autocomplete="username webauthn" autocapitalize="off" spellcheck="false" maxlength="32" required>
-          <label for="loginPass" class="small">${t('login.password')}</label><input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
-          <button class="pri">${t('login.submit')}</button><div id="loginPwMsg" role="alert"></div>
-        </form></details></div>
+    <details id="loginPw"><summary>${t('login.withPassword')} ${icon('down')}</summary>
+      <form id="loginPwForm" autocomplete="on"><label for="loginUser" class="small">${t('login.username')}</label>
+        <input id="loginUser" name="username" autocomplete="username webauthn" autocapitalize="off" spellcheck="false" maxlength="32" required>
+        <label for="loginPass" class="small">${t('login.password')}</label><input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+        <button class="pri">${t('login.submit')}</button><div id="loginPwMsg" role="alert"></div>
+      </form></details>
+    <details id="loginCodes"${code ? ' open' : ''}><summary>${t('login.haveCode')} ${icon('down')}</summary>
+      <ul class="codeWays small"><li>${t('login.codeInvite')}</li><li>${t('login.codeDevice', { path: esc(pairPath('dev')) })}</li><li>${t('login.codeReclaim')}</li></ul>
+      <form id="loginForm"><input id="loginCode" aria-label="${t('login.code')}" placeholder="${t('login.code')}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
+        <button class="pri">${t('login.submit')}</button></form>
+      <p class="small" id="loginWords">${t('login.codeWords')} <button type="button" class="lnk" data-l="restore">${t('login.restore')}</button></p>
+    </details>
     <details id="loginHelp"><summary>${t('login.lostPhone')} ${t('login.forgotQ')} ${icon('down')}</summary>
       <p class="small" id="loginForgot">${recoveryGuide()}</p></details>
-    <div class="alt"><button type="button" data-l="pair">${icon('device')} ${t('login.pair')}</button><button type="button" data-l="restore">${icon('key')} ${t('login.restore')}</button></div>
     ${ev ? `<p class="small" id="loginSceneNew">${t('login.eventNew')} <a href="/uitagenda">${t('login.eventBack')}</a></p>` : ''}
     ${requestLink()}
     <p id="loginLegal">${policyLinks()}</p>

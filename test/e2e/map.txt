@@ -2986,3 +2986,15 @@ web/src/app/aanvraag.ts          oprichting
 web/src/app/badges.ts            oprichting
 web/src/app/beheer.ts            oprichting
 internal/db/migrations/0277_draft_band.sql oprichting aanvraag bands admin
+
+# A2 M47: the sign-in card by what a returning member has, the invite card, Begin hier invites first, install on Vandaag
+web/src/app/login.ts             signin signedout
+web/src/app/landing.ts           signin
+web/src/app/main.ts              signin oprichting
+web/src/app/install.ts           install
+web/src/app/today.ts             install oprichting
+web/src/app/aanvraag.ts          oprichting
+web/src/app/bands.ts             oprichting
+internal/store/invites.go        signin
+internal/server/startbegin.go    oprichting beginhier
+internal/server/startwidgets.go  oprichting

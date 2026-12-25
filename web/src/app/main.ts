@@ -2,7 +2,7 @@ import { t as uiText } from './i18n.ts';
 import { rememberTab, sectionHome } from './sectionlinks.ts';
 import { pairPath } from './settingsui.ts';
 import { t, has, locale, fmtTime, localize } from './i18n.ts';
-import { startLanguage } from './language.ts';
+import { startLanguage, languageSelect, chooseLanguage } from './language.ts';
 import { initCrew, closeCrew, crewInvite } from './crew.ts';
 import { closeMicCheck } from './miccheck.ts';
 import { closePreview } from './recplayer.ts';
@@ -307,6 +307,7 @@ onNews(drawNewsDot);
 // age: the "Ik ben 16 jaar of ouder" tick, for a join that makes a new account (U12).
 function banner(textHtml: string, buttons: [string, () => void][], input = false, age = false) {
   delete $('inbox').dataset.wait;
+  delete $('inbox').dataset.card; document.getElementById('inbFoot')?.remove();
   $('inbT').innerHTML = textHtml;
   $('inbName').hidden = !input;
   $('inbAge').hidden = !age;
@@ -315,7 +316,21 @@ function banner(textHtml: string, buttons: [string, () => void][], input = false
   drawLogin();
   if (input && !document.getElementById('inbLogin')) $('inbName').focus();
 }
-const closeBanner = () => { $('inbox').hidden = true; delete $('inbox').dataset.wait; drawLogin() };
+const closeBanner = () => { $('inbox').hidden = true; delete $('inbox').dataset.wait; delete $('inbox').dataset.card; document.getElementById('inbFoot')?.remove(); drawLogin() };
+/** A2 M47 (FT-7): an invitation to join shows as a card over a plain backdrop instead of a strip over
+ *  the device library: who invites, the band, the tier and Meedoen first. Signed out, "Al een account?
+ *  Log in" and the compact language picker sit below it. */
+function inviteCard(signedOut: boolean) {
+  const box = $('inbox');
+  box.dataset.card = '1';
+  if (!signedOut) return;
+  const foot = document.createElement('div');
+  foot.id = 'inbFoot';
+  foot.innerHTML = `<span id="inbExisting">${esc(t('invite.existing'))} <button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${languageSelect('inbLang')}`;
+  box.append(foot);
+  $('inbLogin').onclick = openLogin;
+  $<HTMLSelectElement>('inbLang').onchange = e => chooseLanguage((e.target as HTMLSelectElement).value);
+}
 function leave() {
   closeBanner();
   if (app.me && !band() && app.me.workspace.slug) { location.replace('/b/' + app.me.workspace.slug + '/liedjes'); return }
@@ -415,10 +430,16 @@ async function links(): Promise<boolean> {
     const as = r.j?.tier === 'invaller' && r.j?.coach ? (until ? t('invite.asCoachUntil', { date: esc(until) }) : t('invite.asCoach'))
       : r.j?.tier === 'invaller' ? (until ? t('invite.asInvallerUntil', { date: esc(until) }) : t('invite.asInvaller')) : r.j?.tier === 'aanhang' ? t('invite.asAanhang') : r.j?.tier === 'lid' ? t('invite.asLid') : '';
     // C16: aanhang is the inner circle; the invite says who that is and what they see.
-    const about = r.j?.tier === 'aanhang' ? ` <span id="inbAanhang">${t('invite.aanhangWhat')}</span>` : '';
+    // A2 M47 (FT-7): every tier says in one line what it means.
+    const what = r.j?.tier === 'aanhang' ? 'invite.aanhangWhat' : r.j?.tier === 'lid' ? 'invite.whatLid' : r.j?.tier === 'invaller' ? (r.j?.coach ? 'invite.whatCoach' : 'invite.whatInvaller') : '';
+    const about = what ? ` <span id="${what === 'invite.aanhangWhat' ? 'inbAanhang' : 'inbTierWhat'}">${t(what)}</span>` : '';
+    // Who invites, by first name (store InviteInfo.Inviter), and the band.
+    const head = r.j?.workspace ? `<span id="inbHead">${r.j.inviter ? t('invite.byWho', { who: esc(r.j.inviter), band: esc(r.j.workspace.name), as }) : t('invite.forBand', { band: esc(r.j.workspace.name), as })}</span>` : '';
     const close: [string, () => void] = [t('common.close'), leave], notNow: [string, () => void] = [t('common.notNow'), leave];
     // A personal invite (DESIGN §6.1): made for one person, in at once.
-    const personal = r.j?.for ? `<span id="inbPersonal">${esc(t('personal.joinPage', { name: r.j.for }))}</span> ` : '';
+    // A founding group link (M20) admits at once too, and says so the same way (A2 M47).
+    const personal = r.j?.for ? `<span id="inbPersonal">${esc(t('personal.joinPage', { name: r.j.for }))}</span> `
+      : r.j?.founding ? `<span id="inbFounding">${esc(t('invite.foundingNow'))}</span> ` : '';
     // Keep the account the person saw, even if a different tab signs out or switches accounts.
     const expected = app.me?.account ?? 0;
     let sending = false;
@@ -485,9 +506,8 @@ async function links(): Promise<boolean> {
           if (!$<HTMLInputElement>('inbAgeBox').checked) { $('inbAgeBox').focus(); toast(t('invite.age16Need'), 6000, 'shake'); return }
           join(r.j.seat, false, key);
         };
-        banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span><span id="inbSeat">${seat}</span>`,
-          [[t('seat.joinGo'), () => go()], notNow], false, true);
-        $('inbLogin').onclick = openLogin;
+        banner(`<span id="inbSeat">${seat}</span>`, [[t('seat.joinGo'), () => go()], notNow], false, true);
+        inviteCard(true);
         if (withKey) noKey(() => go(false));
       }
     } else if (r.j.member) {
@@ -501,8 +521,9 @@ async function links(): Promise<boolean> {
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
       const mine = (app.me.bands ?? [app.me.workspace]).map(b => b.name).filter(Boolean);
-      banner(personal + t(mine.length ? 'invite.joinSignedIn' : 'invite.firstBand', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(new Intl.ListFormat(locale()).format(mine)) }) + about,
+      banner(head + about + personal + `<span id="inbAsk">${t(mine.length ? 'invite.asMeAlso' : 'invite.asMe', { name: esc(app.me.name), bands: esc(new Intl.ListFormat(locale()).format(mine)) })}</span>`,
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
+      inviteCard(false);
       $<HTMLInputElement>('inbName').value = app.me.name;
     } else { // a new account: name and the 16+ tick
       // A request (Toegang vragen) makes no account yet: nothing to put a passkey on.
@@ -514,9 +535,9 @@ async function links(): Promise<boolean> {
         join(n, false, key);
       };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${personal}${t('invite.join', { band: esc(r.j.workspace.name), as })}${about}`,
+      banner(`${head}${about}${personal}<span id="inbAsk">${esc(t('invite.nameQ'))}</span>`,
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), () => go()], notNow], true, true);
-      $('inbLogin').onclick = openLogin;
+      inviteCard(true);
       if (withKey) noKey(() => go(false));
       if (r.j.for) $<HTMLInputElement>('inbName').value = r.j.for; // the name the lid typed; theirs to change
     }

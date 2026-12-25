@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-25-inloggen-en-uitnodiging",
+    "date": "2026-12-25",
+    "title": "Inloggen en de uitnodiging",
+    "items": [
+      "Inloggen begint met wat je hebt: je passkey, dan Koppel dit apparaat als je op een ander apparaat al bent ingelogd, dan je wachtwoord. Codes staan onder Ik heb een code.",
+      "Een uitnodiging zegt eerst wie je uitnodigt, voor welke band en wat je daar ziet. Je kiest er ook je taal.",
+      "Begin je een band, dan staat Nodig je band uit bovenaan, en Akkoord vraagt pas na je eerste antwoord hoe je er weer in komt."
+    ]
+  },
+  {
     "id": "2026-12-25-meedoen-en-beginnen",
     "date": "2026-12-25",
     "title": "Meedoen en beginnen",

@@ -132,6 +132,10 @@ type InviteInfo struct {
 	// Founding: a group invite in the band's founding week (M20): it admits
 	// at once (Approval false), and the lids may refuse for 24 hours.
 	Founding bool `json:"founding,omitempty"`
+	// Inviter: the first name of the member who made the link (A2 M47, FT-7):
+	// the invite landing leads with who invites. Only the first word, a name
+	// the invitee knows from the chat the link came through.
+	Inviter string `json:"inviter,omitempty"`
 }
 
 // FoundingWeek: how long after a band was founded in the app its group
@@ -191,9 +195,12 @@ func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 	var seatCoach bool
 	err := s.DB.QueryRowContext(ctx, `SELECT w.id,w.name,coalesce(m.display_name,''),i.approval,i.member_id IS NOT NULL,i.tier,
  CASE WHEN i.tier='invaller' THEN coalesce(i.invaller_until,'') ELSE '' END,i.invaller_after,i.personal_for,i.coach,
- coalesce(st.display_name,''),coalesce(st.tier,''),coalesce(st.coach,0),`+foundingInvite+`
+ coalesce(st.display_name,''),coalesce(st.tier,''),coalesce(st.coach,0),`+foundingInvite+`,
+ CASE WHEN cb.removed_at IS NULL THEN coalesce(cb.display_name,'') ELSE '' END
  FROM invites i JOIN workspaces w ON w.id=i.workspace_id LEFT JOIN members m ON m.id=i.member_id LEFT JOIN members st ON st.id=i.seat_id
- WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier, &in.Until, &in.After, &in.For, &in.Coach, &in.Seat, &seatTier, &seatCoach, &in.Founding)
+ LEFT JOIN members cb ON cb.id=i.created_by AND cb.workspace_id=i.workspace_id
+ WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier, &in.Until, &in.After, &in.For, &in.Coach, &in.Seat, &seatTier, &seatCoach, &in.Founding, &in.Inviter)
+	in.Inviter = firstName(in.Inviter)
 	if in.Founding {
 		in.Approval = false
 	}
@@ -213,6 +220,7 @@ func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 		in.Tier = ""
 		in.For = ""
 		in.Coach = false
+		in.Inviter = ""
 	}
 	return in, err
 }
@@ -650,4 +658,12 @@ func (s *Store) currentJoinNotice(ctx context.Context, m Member, tier string, n 
 		n.Day = time.Unix(asked, 0).Format(time.DateOnly)
 	}
 	return true
+}
+
+// firstName: the first word of a display name ("Anna de Vries" -> "Anna").
+func firstName(name string) string {
+	if f := strings.Fields(name); len(f) > 0 {
+		return f[0]
+	}
+	return ""
 }
