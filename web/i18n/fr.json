@@ -11696,7 +11696,7 @@
   "uiBeheer.advertiseVast": "Fixée au démarrage avec {flag} ({env}). Modifiez-la là et redémarrez Akkoord.",
   "uiBeheer.advertiseVastFout": "Cette adresse est fixée avec -machines-advertise et ne peut pas changer ici.",
   "uiBeheer.advertiseOngeldig": "Saisis une adresse IP, éventuellement avec :port, par exemple 192.168.1.10:42090. Un nom n’est pas possible.",
-  "uiBeheer.advertiseOpenbaar": "C’est une adresse publique : n’importe qui sur Internet pourrait alors joindre le port de liaison. Utilise l’adresse de ce serveur dans un réseau privé que la machine joint aussi : ton LAN (192.168.…, 10.…), WireGuard ou Tailscale (100.64.… ou fd7a:…).",
+  "uiBeheer.advertiseOpenbaar": "C’est une adresse publique : n’importe qui sur Internet pourrait alors joindre le port de liaison. Utilise l’adresse de ce serveur dans un réseau privé que la machine joint aussi : ton LAN (192.168.x.x, 10.x.x.x), WireGuard ou Tailscale (100.64.x.x ou fd7a:…).",
   "uiBeheer.advertiseLuktNiet": "L’enregistrement a échoué. Réessayez.",
   "uiBeheer.advertiseOpgeslagen": "Adresse pour les machines enregistrée. Les machines liées reçoivent la nouvelle adresse d’elles-mêmes ; seule une machine qui était éteinte a besoin d’un nouveau code.",
   "uiBeheer.advertiseGewist": "Adresse pour les machines effacée. Les nouveaux codes de liaison transmettent à nouveau l’adresse du port de liaison.",

@@ -11601,7 +11601,7 @@
   "uiBeheer.advertiseVast": "Vastgezet bij het starten met {flag} ({env}). Wijzig het daar en start Akkoord opnieuw.",
   "uiBeheer.advertiseVastFout": "Dit adres is vastgezet met -machines-advertise en kan hier niet veranderen.",
   "uiBeheer.advertiseOngeldig": "Vul een IP-adres in, eventueel met :poort, bijvoorbeeld 192.168.1.10:42090. Een naam kan niet.",
-  "uiBeheer.advertiseOpenbaar": "Dat is een openbaar adres: iedereen op internet zou de koppelpoort dan kunnen bereiken. Gebruik het adres van deze server in een privé-netwerk dat ook de machine bereikt: je LAN (192.168.…, 10.…), WireGuard of Tailscale (100.64.… of fd7a:…).",
+  "uiBeheer.advertiseOpenbaar": "Dat is een openbaar adres: iedereen op internet zou de koppelpoort dan kunnen bereiken. Gebruik het adres van deze server in een privé-netwerk dat ook de machine bereikt: je LAN (192.168.x.x, 10.x.x.x), WireGuard of Tailscale (100.64.x.x of fd7a:…).",
   "uiBeheer.advertiseLuktNiet": "Opslaan lukte niet. Probeer het opnieuw.",
   "uiBeheer.advertiseOpgeslagen": "Adres voor machines opgeslagen. Gekoppelde machines krijgen het nieuwe adres vanzelf; alleen een machine die uit stond heeft een nieuwe code nodig.",
   "uiBeheer.advertiseGewist": "Adres voor machines gewist. Nieuwe koppelcodes geven weer het adres van de koppelpoort door.",
