@@ -26,7 +26,8 @@
 // machine listener, Beheer → Machines there names kluis and gives one
 // re-point command; a foreign code changes nothing, `akkoord machine
 // repoint` brings the running kluis over as itself and the step goes. A
-// fresh server logs a one-time code; its /herstel page restores only: the
+// fresh server writes a one-time code next to its database (never into its
+// log); its /herstel page restores only: the
 // code, the folder and the recovery code, a staged check, Terugzetten, the
 // same process starts again on the restored data, still signed in; anyone
 // else sees the server in use. 1440 and 390 px.
@@ -611,8 +612,9 @@ try {
   const host3 = temp(), db3 = join(host3, 'data', 'akkoord.db');
   mkdirSync(dirname(db3), { recursive: true });
   const s3 = await startServer(web3, ['-data', db3]);
-  const code3 = (s3.log.match(/code=([0-9A-Z]{4}-[0-9A-Z]{4})/) || [])[1];
-  check(!!code3 && s3.log.includes('/herstel'), 'a fresh server logs a one-time code for its first start page', s3.log.slice(-600));
+  const codeFile3 = join(dirname(db3), 'herstel-code.txt');
+  const code3 = existsSync(codeFile3) ? (readFileSync(codeFile3, 'utf8').match(/^([0-9A-Z]{4}-[0-9A-Z]{4})\n$/) || [])[1] : undefined;
+  check(!!code3 && s3.log.includes('/herstel') && s3.log.includes('herstel-code.txt') && !s3.log.includes(code3), 'a fresh server writes a one-time code for its first start page next to its database, never into its log', s3.log.slice(-600));
   const base3 = `http://127.0.0.1:${web3}`;
   const r3 = await page(base3, { with: p });
   const nav = async path => { await r3.send('Page.navigate', { url: base3 + path }); await sleep(300); await r3.until(`return document.readyState==='complete'&&!!document.querySelector('[data-herstel]')`, 15000) };
@@ -631,7 +633,7 @@ try {
   await nav('/herstel');
   let L = await lang3();
   check(await phase() === 'code' && await r3.ev(`return document.body.textContent.includes(${JSON.stringify(L['herstel.codeLabel'])})&&document.body.textContent.includes('akkoord invite')&&!document.querySelector('form [name=name]')`),
-    'first start: asks only for the code from the log; a new band stays on the command line (no band or admin form)', await r3.ev(`return document.body.textContent.slice(0,500)`));
+    'first start: asks only for the one-time code; a new band stays on the command line (no band or admin form)', await r3.ev(`return document.body.textContent.slice(0,500)`));
   await shots('code');
   await r3.type('[name=code]', 'AAAA-AAAA');
   await submit('form button[type=submit]');

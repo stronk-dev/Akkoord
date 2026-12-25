@@ -100,7 +100,10 @@ func (b *backoff) wait(key string) time.Duration {
 	return 0
 }
 
-func (b *backoff) fail(key string, free int) {
+func (b *backoff) fail(key string, free int) { b.failCap(key, free, backoffMax) }
+
+// failCap is fail with its own longest wait.
+func (b *backoff) failCap(key string, free int, most time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.m == nil {
@@ -123,7 +126,7 @@ func (b *backoff) fail(key string, free int) {
 	e.last = now
 	if over := e.fails - free + 1; over > 0 { // the free-th failure starts the wait
 		d := time.Second << min(over-1, 20)
-		e.until = now.Add(min(d, backoffMax))
+		e.until = now.Add(min(d, most))
 	}
 }
 
@@ -135,8 +138,42 @@ func (b *backoff) ok(key string) {
 
 const (
 	freePerIP   = 10 // failures before an IP waits
-	freePerUser = 5  // failures before a username waits (password spraying hits many names: the IP key catches it)
+	freePerUser = 5  // failures for one username from one IP before that pair waits (password spraying hits many names: the IP key catches it)
+	// The username across every address: a guesser spread over many
+	// addresses still slows down, but a stranger can hold the owner back
+	// for at most accountBackoffMax at a time.
+	freePerAccount    = 20
+	accountBackoffMax = time.Minute
 )
+
+// pwKeys are the backoff keys of a password attempt: the client, the
+// username from that client, and the username from anywhere.
+type pwKeys struct{ ip, pair, acct string }
+
+func (s *server) pwKeysFor(r *http.Request, username string) pwKeys {
+	ip := s.limits.client(r).String()
+	u := store.UsernameKey(username)
+	return pwKeys{ip: "ip:" + ip, pair: "user:" + u + "\x00" + ip, acct: "acct:" + u}
+}
+
+// pwWait: how long this attempt must wait (0: go ahead).
+func (s *server) pwWait(k pwKeys) time.Duration {
+	return max(s.pwFails.wait(k.ip), s.pwFails.wait(k.pair), s.pwFails.wait(k.acct))
+}
+
+func (s *server) pwFail(k pwKeys) {
+	s.pwFails.fail(k.ip, freePerIP)
+	if k.acct != "acct:" {
+		s.pwFails.fail(k.pair, freePerUser)
+		s.pwFails.failCap(k.acct, freePerAccount, accountBackoffMax)
+	}
+}
+
+func (s *server) pwOK(k pwKeys) {
+	s.pwFails.ok(k.ip)
+	s.pwFails.ok(k.pair)
+	s.pwFails.ok(k.acct)
+}
 
 func tooMany(w http.ResponseWriter, d time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
@@ -151,18 +188,14 @@ func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	ipKey := "ip:" + s.limits.client(r).String()
-	userKey := "user:" + store.UsernameKey(req.Username)
-	if d := max(s.pwFails.wait(ipKey), s.pwFails.wait(userKey)); d > 0 {
+	keys := s.pwKeysFor(r, req.Username)
+	if d := s.pwWait(keys); d > 0 {
 		tooMany(w, d)
 		return
 	}
 	acct, err := s.st.PasswordAccount(r.Context(), req.Username, req.Password)
 	if errors.Is(err, store.ErrNotFound) {
-		s.pwFails.fail(ipKey, freePerIP)
-		if userKey != "user:" {
-			s.pwFails.fail(userKey, freePerUser)
-		}
+		s.pwFail(keys)
 		writeErr(w, http.StatusUnauthorized, "wrong username or password")
 		return
 	}
@@ -170,8 +203,7 @@ func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	s.pwFails.ok(userKey)
-	s.pwFails.ok(ipKey)
+	s.pwOK(keys)
 	s.signInAccount(w, r, acct)
 }
 

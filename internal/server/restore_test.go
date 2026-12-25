@@ -71,7 +71,7 @@ func folderBackupFixture(t *testing.T) (usb string, k dbbackup.Key, recSums, med
 }
 
 // A fresh server (no band, no account, no machine) offers only a restore at
-// /herstel, behind the one-time code from its log: the backup folder and
+// /herstel, behind the one-time code it writes next to its database: the backup folder and
 // the code from the recovery sheet are checked in a staging folder, then
 // "Terugzetten" stops the server and moves the copy into its own place
 // (database, keys, recordings and media in their folders; what the first
@@ -109,9 +109,10 @@ func TestFirstStartRestore(t *testing.T) {
 	t.Cleanup(stop)
 	os.WriteFile(filepath.Join(root, "data", "provider.key"), []byte("made at the first start\n"), 0o600)
 
-	code := regexp.MustCompile(`code=([0-9A-Z]{4}-[0-9A-Z]{4})`).FindStringSubmatch(logs.String())
-	if code == nil || !strings.Contains(logs.String(), "/herstel") {
-		t.Fatalf("no first start code in the log:\n%s", logs.String())
+	codeText, _ := os.ReadFile(filepath.Join(root, "data", firstStartCodeFile))
+	code := regexp.MustCompile(`^([0-9A-Z]{4}-[0-9A-Z]{4})\n$`).FindStringSubmatch(string(codeText))
+	if code == nil || !strings.Contains(logs.String(), "/herstel") || strings.Contains(logs.String(), code[1]) {
+		t.Fatalf("first start code %q not in its file or in the log:\n%s", codeText, logs.String())
 	}
 	jar, _ := cookiejar.New(nil)
 	br := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
