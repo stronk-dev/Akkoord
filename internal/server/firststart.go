@@ -4,8 +4,8 @@ package server
 // server, with no band, no account and no machine yet, offers one thing
 // at /herstel: restore a backup folder with its recovery sheet into this
 // server's own place. It creates no band and no admin (a new band starts
-// on the command line, `akkoord invite`). A one-time code the server logs
-// at start guards it; the browser that typed it gets a cookie for the rest
+// on the command line, `akkoord invite`). A one-time code the server writes
+// next to its database at start (never into the log) guards it; the browser that typed it gets a cookie for the rest
 // of the steps. The backup is restored and checked in a staging folder
 // first (internal/restore); "Terugzetten" stops the server, moves the copy
 // into place and starts the program again with the same flags.
@@ -57,7 +57,8 @@ type firstStart struct {
 	restart func(apply func() error)
 
 	mu        sync.Mutex
-	code      string // the code in the log; "" once used
+	code      string // the one-time code (firstStartCodeFile); "" once used
+	codeFile  string // where the code was written, removed once used
 	tries     int
 	token     string // sha256 of the cookie of the browser that typed the code
 	phase     string // "" | staging | staged | failed | installing
@@ -132,7 +133,7 @@ func (s *server) pristine(ctx context.Context) bool {
 }
 
 // initFirstStart reads the marker of a restore into place and, on a fresh
-// server, logs the code for the first start page.
+// server, makes the one-time code for the first start page.
 func (s *server) initFirstStart() {
 	f := s.firstStart
 	if f == nil {
@@ -154,15 +155,47 @@ func (s *server) initFirstStart() {
 			slog.Warn("backups paused after the restore: once the old server is off, confirm in Beheer → Bewaken → Back-up (Dit is nu de server)")
 		}
 	}
+	codeFile := filepath.Join(p.Data(), firstStartCodeFile)
 	if !s.pristine(context.Background()) {
+		os.Remove(codeFile) // a code of an earlier fresh start opens nothing now
 		return
 	}
-	f.code = newFirstStartCode()
 	where := "/herstel"
 	if s.rp != nil {
 		where = s.rp.Origin + where
 	}
-	slog.Warn("first start: this server has no band yet. To restore a backup instead, open "+where+" and type the code", "code", f.code)
+	// The code stays out of the log (whoever reads the container's logs
+	// could otherwise restore into a fresh server): it goes to a file next
+	// to the database that only the server's user reads, and to the
+	// terminal when the server runs in one.
+	code := newFirstStartCode()
+	if err := writeFirstStartCode(codeFile, code); err != nil {
+		slog.Error("first start: could not write the one-time code for "+where+"; restore on the command line instead (akkoord admin backup restore -in-place)", "file", codeFile, "err", err)
+		return
+	}
+	f.code, f.codeFile = code, codeFile
+	slog.Warn("first start: this server has no band yet. To restore a backup instead, open "+where+" and type the one-time code from the file next to the database", "file", codeFile)
+	if onTerminal(os.Stderr) {
+		fmt.Fprintf(os.Stderr, "\n  First start: to restore a backup, open %s and type %s\n\n", where, code)
+	}
+}
+
+// firstStartCodeFile holds a fresh server's one-time code for /herstel,
+// next to the database (mode 0600); it is removed once the code is used or
+// the server has a band.
+const firstStartCodeFile = "herstel-code.txt"
+
+func writeFirstStartCode(path, code string) error {
+	if err := os.WriteFile(path, []byte(code+"\n"), 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600) // an older file may have had other bits
+}
+
+// onTerminal: f is an interactive terminal (not a pipe, file or journal).
+func onTerminal(f *os.File) bool {
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
 func (s *server) firstStartRoutes(mux *http.ServeMux) {
@@ -366,7 +399,7 @@ func firstSize(lang string, n int64) string {
 	return out + " " + unit
 }
 
-// firstStartCode checks the code from the log; it works once.
+// firstStartCode checks the one-time code (firstStartCodeFile); it works once.
 func (s *server) firstStartCode(w http.ResponseWriter, r *http.Request, v *firstStartView) {
 	f := s.firstStart
 	f.mu.Lock()
@@ -390,6 +423,9 @@ func (s *server) firstStartCode(w http.ResponseWriter, r *http.Request, v *first
 	cookie := hex.EncodeToString(raw)
 	sum := sha256.Sum256([]byte(cookie))
 	f.code, f.token = "", hex.EncodeToString(sum[:])
+	if f.codeFile != "" {
+		os.Remove(f.codeFile)
+	}
 	http.SetCookie(w, &http.Cookie{Name: firstStartCookie, Value: cookie, Path: "/herstel", MaxAge: 24 * 3600, HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode})
 	v.Phase = ""
 }

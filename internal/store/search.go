@@ -479,7 +479,9 @@ type searchChapter struct {
 }
 
 // searchRecordings: only recordings the band sees (never a private round,
-// whatever the viewer's role in it), in the viewer's band.
+// whatever the viewer's role in it), in the viewer's band, and of those only
+// what the viewer may open (visibleSQL: a release master is a lid's, aanhang
+// see the takes marked for them), as the recording endpoints decide.
 func (s *Store) searchRecordings(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
 	return s.matchRecordings(ctx, ws, m, q, SearchLimit, true)
 }
@@ -504,8 +506,8 @@ func (s *Store) matchRecordings(ctx context.Context, ws int64, m Member, q strin
 		return nil, err
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, `+takeNameSQL("r")+`, r.day, r.chapters_json, r.source_rev > 0, r.kept FROM recordings r
-		WHERE r.workspace_id = ? AND r.visibility = 'band' AND r.parent_id IS NULL AND r.state != 'uploading'
-		ORDER BY r.day DESC, r.id DESC`, ws)
+		WHERE r.workspace_id = ?1 AND r.visibility = 'band' AND r.parent_id IS NULL AND r.state != 'uploading' AND `+visibleSQL("?2")+`
+		ORDER BY r.day DESC, r.id DESC`, ws, m.ID)
 	if err != nil {
 		return nil, err
 	}

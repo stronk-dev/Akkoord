@@ -173,7 +173,7 @@ func (s *server) publishJob(q *job, force bool) {
 			audience = func(id int64) bool { return partsEditor(rec, id) }
 		}
 	}
-	s.hub.publishTo(q.ws, liveEvent{Type: "job", Topic: "recordings", Path: path, Data: data}, audience)
+	s.hub.publishTo(q.ws, liveEvent{Type: "job", Topic: "recordings", Path: path, Data: data, aanhang: forAanhang(rec) && q.Kind != "parts"}, audience)
 }
 
 // publishChanged: the recording offers something new (a duration, peaks, a proxy, a condensed version).
@@ -182,7 +182,7 @@ func (s *server) publishChanged(ws, id int64) {
 	if err != nil {
 		return
 	}
-	s.hub.publishTo(ws, liveEvent{Type: "changed", Topic: "recordings", Path: "/api/recordings/" + strconv.FormatInt(id, 10)}, s.audienceOf(context.Background(), ws, rec))
+	s.hub.publishTo(ws, liveEvent{Type: "changed", Topic: "recordings", Path: "/api/recordings/" + strconv.FormatInt(id, 10), aanhang: forAanhang(rec)}, s.audienceOf(context.Background(), ws, rec))
 }
 
 // ---------- what runs when ----------

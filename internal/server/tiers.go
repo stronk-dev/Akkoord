@@ -536,7 +536,9 @@ func liveFor(tier string, ev liveEvent) bool {
 		return true
 	case "band", "members", "settings":
 		return tier != store.TierWacht
-	case "crew", "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
+	case "recordings": // only about a take marked for aanhang (liveToAanhang, forAanhang)
+		return tier == store.TierAanhang && ev.aanhang
+	case "crew", "planner", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
 		return tier == store.TierAanhang
 	}
 	return false
@@ -710,7 +712,8 @@ func (s *server) setRecAanhang(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	liveAudience(w, nil) // a take of the band: everyone (aanhang streams filter themselves)
+	liveAudience(w, nil) // a take of the band: everyone, aanhang included, who gain or drop it now
+	liveToAanhang(w)
 	writeJSON(w, http.StatusOK, map[string]any{"aanhang": *req.On})
 }
 

@@ -251,19 +251,18 @@ func (s *server) returnAccount(w http.ResponseWriter, r *http.Request) {
 		s.hub.disconnectAccount(into) // the earlier account's devices were signed out
 		s.returned(w, r, into, merged, store.ViaPhrase)
 	case req.Username != "" && req.Password != "":
-		ipKey, userKey := "ip:"+s.limits.client(r).String(), "user:"+store.UsernameKey(req.Username)
-		if d := max(s.pwFails.wait(ipKey), s.pwFails.wait(userKey)); d > 0 {
+		keys := s.pwKeysFor(r, req.Username)
+		if d := s.pwWait(keys); d > 0 {
 			tooMany(w, d)
 			return
 		}
 		into, err := s.st.PasswordAccount(r.Context(), req.Username, req.Password)
 		if err != nil {
-			s.pwFails.fail(ipKey, freePerIP)
-			s.pwFails.fail(userKey, freePerUser)
+			s.pwFail(keys)
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "wrong username or password", "wrong": true})
 			return
 		}
-		s.pwFails.ok(userKey)
+		s.pwOK(keys)
 		merged, err := s.st.ReturnTo(r.Context(), acct, into, store.ViaPassword, ref)
 		if err != nil {
 			returnErr(w, err)
