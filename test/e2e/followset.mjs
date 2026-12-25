@@ -399,16 +399,16 @@ try {
   check(await status(b,'Offline'),'offline keeps local view');
   await b.ev("Object.defineProperty(navigator,'onLine',{configurable:true,value:true});dispatchEvent(new Event('online'))");
   check(await b.until(paused),'reconnection keeps the pause');
-  await b.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
-    if(String(u).endsWith('/setlists/${set.id}')){
-      window.fetch=old;
-      await new Promise(resolve=>window.releaseJoin=resolve);
-    }
+  // Hold every read of the set from here on, not only the first: a read the reconnection
+  // still makes can come first, and then the join's own read went through and Podium
+  // opened before the Escape below (M74: the flake of integ-91, 95, 96 and 98).
+  await b.ev(`const old=window.fetch;window.heldJoin=[];window.releaseJoin=()=>{window.fetch=old;window.heldJoin.splice(0).forEach(r=>r())};window.fetch=async (u,o)=>{
+    if(String(u).endsWith('/setlists/${set.id}'))await new Promise(resolve=>window.heldJoin.push(resolve));
     return old(u,o);
   }`);
   await action(b,'Weer volgen');
-  check(await b.until('return !!window.releaseJoin'),'loading saved set');
-  await b.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.releaseJoin?.()");
+  check(await b.until("return window.heldJoin.length>0&&samen.textContent==='Verbinden…'"),'loading saved set');
+  await b.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.releaseJoin()");
   check(await b.until(paused)&&await at(b,'/planner'),'interaction cancels pending return');
   await action(b,'Weer volgen');
   check(await b.until(`return !stage.hidden&&stageQ.textContent.startsWith('1/2')`)&&await status(b,'Volgt Lars'),'one tap to latest slot');
