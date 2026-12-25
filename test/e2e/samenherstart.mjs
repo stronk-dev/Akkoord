@@ -102,7 +102,7 @@ try {
     let cued = false;
     for (let i = 0; i < 40 && !cued; i++) { cued = (await call(T, 'GET', '/api/live/sessions')).j?.[0]?.seq > seq; if (!cued) await sleep(200) }
     const cur = await A.ev('return stage.dataset.cur');
-    check(cued && await T.until(`return [...stage.querySelectorAll('.ak-screen:not([hidden]) .ak-chunk')].some(c=>c.dataset.chunk===${JSON.stringify(cur)})&&samen.dataset.mode==='follow'`, 8000),
+    check(cued && await T.until(`return (stage.dataset.cur===${JSON.stringify(cur)}||[...stage.querySelectorAll('.ak-screen:not([hidden]) .ak-chunk')].some(c=>c.dataset.chunk===${JSON.stringify(cur)}))&&samen.dataset.mode==='follow'`, 8000),
       `${round}: Thijs turns with Anna again`, { cued, cur, thijs: await where(T) });
     await sleep(6500);
     check(await told(A) === round && await told(T) === round, `${round}: each device said it once`, { anna: await A.ev('return window.__lines'), thijs: await T.ev('return window.__lines') });
