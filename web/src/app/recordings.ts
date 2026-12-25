@@ -95,6 +95,8 @@ import { fermata, installStaffCss } from './staff.ts';
 import { parseQuery, layout as growthLayout, growthSvg, ratingLevel, songColour } from './growth.ts';
 import { strookLayout, strookHtml, STROOK_CSS, type Strook, type StrookSeg, type StrookLane } from './strook.ts';
 import { parseSong, arranged } from '../song/parse.ts';
+import { performanceSpans, type Alignment } from '../song/performance.ts';
+import { takeMoment, type Moment } from '../music/practice.ts';
 import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, AVOND, type Origin } from './tracks.ts';
 import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
@@ -1777,6 +1779,32 @@ function drawSongPane(m: HTMLElement) {
   m.querySelector<HTMLButtonElement>('.rsp-work')?.addEventListener('click', () => void practiceLater(song));
   void songRecordings(m.querySelector<HTMLElement>('#rSongRecs')!, songCur, 0, undefined, { sel: songSel });
 }
+/**
+ * The moment of this take to practise (M45, A2 BC-8): while it plays here,
+ * the loop or the playhead, with the section from the take's timing when the
+ * band set one; null when it was not played (the song goes on as before).
+ */
+async function momentOf(c: Rec): Promise<Moment | null> {
+  const loop = mine() ? P.currentLoop() : null, at = mine() ? P.pos() : 0, ch = c.chapters[0];
+  if (!loop && !(at > 0.5)) return null;
+  let spans: { start: number; end: number; name: string }[] = [];
+  const id = ch?.version || takeSong(c);
+  if (ch?.id && id) {
+    const [a, s] = await Promise.all([api<{ items?: Alignment[] }>('GET', `/api/songs/${id}/alignments`, undefined, true), api<{ body: string }>('GET', `/api/songs/${id}`, undefined, true)]);
+    const al = a.ok ? a.j.items?.find(x => x.source === `take:${c.id}:${ch.id}`) : undefined;
+    const blocks = al && !al.stale ? (al.blocks.length ? al.blocks : al.proposal?.blocks ?? []) : [];
+    if (blocks.length && s.ok) spans = performanceSpans(parseSong(s.j.body), blocks, P.duration(), true);
+  }
+  return takeMoment(c.id, at, P.duration() || c.duration, loop, spans);
+}
+/** "Speel dat moment" on the werklijst (M45): the take from its start to its end, again and again, in the mini player. */
+export async function playMoment(take: number, start: number, end: number): Promise<boolean> {
+  listAt = 0;
+  const r = (await listCached()).find(x => x.id === take && x.state !== 'uploading');
+  if (!r) return false;
+  P.playQueue([{ ...toP(r), qs: start, qe: end }]);
+  return true;
+}
 const STATUS_NL: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), oefenen: uiText('songs.stOefenen'), klaar: uiText('songs.stKlaar') }));
 /** The editor waits, hidden, outside the page while nobody edits (redrawing the page must not take it along). */
 function parkEditor() { const ed = document.getElementById('recEd'); if (ed && ed.parentElement !== $('vRec')) $('vRec').append(ed) }
@@ -2392,7 +2420,7 @@ async function action(b: HTMLElement, a: string, i: number) {
       }, 8000, c.reference ? 'nod' : undefined);
       drawList(); drawMain(); break;
     }
-    case 'practiceTake': if (takeSong(c)) void practiceLater(takeSong(c)); break;
+    case 'practiceTake': if (takeSong(c)) void momentOf(c).then(m => practiceLater(takeSong(c), '', undefined, m)); break;
     // Naar de groepsapp (E11): the take's song title and day, and a link to it for the band.
     case 'delen': { const n = nameOf(c); void delen(takeShareLine({ title: n.title, day: c.day }), '/opnames/' + c.id, `${n.title} · Akkoord`); break }
     case 'assignTake': if (may('beheer') && takeSong(c)) void assignSong(takeSong(c), songTitle(takeSong(c)) || uiText('uiLiedjes.liedje')); break;

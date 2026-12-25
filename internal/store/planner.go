@@ -1209,7 +1209,8 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`DELETE FROM work_items WHERE member_id = ?1 AND done_at IS NULL AND EXISTS (SELECT 1 FROM work_items o
 			WHERE o.member_id = ?2 AND o.done_at IS NULL AND o.song_id IS work_items.song_id AND o.sheet_id IS work_items.sheet_id
               AND (o.sheet_id IS NOT NULL OR o.song_id IS NOT NULL) AND o.section = work_items.section
-              AND o.part_key=work_items.part_key AND o.shapes=work_items.shapes AND (o.shapes!='' OR o.change=work_items.change))`,
+              AND o.part_key=work_items.part_key AND o.shapes=work_items.shapes AND (o.shapes!='' OR o.change=work_items.change)
+              AND o.take_id IS work_items.take_id AND coalesce(o.take_start,0)=coalesce(work_items.take_start,0))`,
 		`UPDATE work_items SET member_id = ?2 WHERE member_id = ?1`,
 		`INSERT OR IGNORE INTO member_roles(member_id, role, usual) SELECT ?2, role, usual FROM member_roles WHERE member_id = ?1`,
 		// A fresh version, so no cached URL of into's earlier avatar shows this one.

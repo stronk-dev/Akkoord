@@ -4720,7 +4720,7 @@ A free typed notepad per evening, not tied to a song: loose lines during a rehea
 - **Storage.** One table of its own, `pad_lines` (migration 0235), chosen over a `pad` conversation kind: band, the evening (day, part, event or none), author (member, account and a frozen name), `scope` (`me` or `band`), the text (1–2000 characters), a client id for idempotent resends, the time it was typed (`taken_at`, clamped to the server's now) and an edit time. Lines are deliberately not conversation messages, although the first design had them so: everything that reads messages (Overleg, unread counts, mentions, notices, push, e-mail, exports) would have to learn to hide private lines, and a missed reader would leak them.
 - **The evening.** Keyed like the night pages (`n<day>_<part>_<event>`). A loose evening, with no appointment, is `n<day>__0`; *Bij een afspraak zetten* links it like a Losse opname, and `LinkNight` moves its lines to the event. `GET /api/pad/today?day=` lists today's appointments (not cancelled) so the client picks the running one (an hour before its start until three hours after) or a loose evening.
 - **Who reads.** `me` lines only their author; `band` lines every lid and invaller of the band (`store.Full`). Aanhang, share links and the public never reach `/api/pad` (403, 401). A private line is not counted, searched or listed anywhere for anyone else: the Geweest index counts only lines the member may read.
-- **Routes.** `GET/POST /api/pad/night/{key}`, `PUT/DELETE /api/pad/lines/{id}` (author only: text and scope), `POST /api/pad/lines/{id}/agenda` (onto the agenda of the next rehearsal or studio day, 404 `{none:true}` when there is none). Forwarding to Overleg (`POST /api/convs`) and to the werklijst (a song picked first) uses the existing routes; the line stays.
+- **Routes.** `GET/POST /api/pad/night/{key}`, `PUT/DELETE /api/pad/lines/{id}` (author only: text and scope), `POST /api/pad/lines/{id}/agenda` (onto the agenda of the next rehearsal or studio day, 404 `{none:true}` when there is none). Forwarding to Overleg (`POST /api/convs`) and to the werklijst (a song picked first, then optionally one of its sections, M45) uses the existing routes; the line stays.
 - **Live.** A band line is pinged to the band (topic `pad`, the night path); a private one only to its author's other devices.
 - **Offline.** The client keeps every typed line in a per-band, per-account queue in local storage and sends it in order with its client id; a resend answers 200 with the same line. A line leaves the queue only when the server confirms it (2xx) or refuses it for good (no longer a member, the evening gone, a line it never takes: 400, 403, 404); then a notice says so and carries the line's text with *Tekst kopiëren*. No network, a server error, 401 (until the next sign-in), 409, 429 and a read-only band keep it queued; it is sent again on the online event, when the live stream reopens, after signing in, with the next line, or after a pause that doubles from 15 s to 5 minutes (`sendOutcome`, padnight.ts). Signing out first awaits a send already on its way (at most 3 s), then counts the lines still queued in all of the person's bands and asks first.
 - **Data rights.** The member's own export has all their lines; the band export only band lines. Deleting an account deletes its private lines; its band lines stay with the frozen name, like messages.
@@ -4777,6 +4777,21 @@ its sharing and the ticks of songs that stay; removing it drops the open
 songs and detaches the ticked ones (they stay under *Klaar*). `GET /api/leerlijst`
 answers 200 with `null` for a member without a list: no list is an answer
 (the phone badge, Liedjes and the planner ask it on every page), not a 404.
+
+**A take moment on the werklijst (M45; A2 BC-8, "de brug op 1:42 ging mis").**
+A werklijst item may carry the take it came from and a span on that take's own
+timeline (`work_items.take_id, take_start, take_end`, migration 0277; `take`,
+`start`, `end` on `POST /api/practice/work` and the offline queue's `add`).
+*Op mijn werklijst* on a take sends the moment only when the take played here:
+the loop when one is set, else the section the playhead is in by the take's
+Timing (at most two minutes), else 5 s before to 15 s after the playhead
+(`music/practice.ts takeMoment`); the section name goes along. Not played: the
+song alone, as before. The server takes a span of at most ten minutes, only on
+a take the member may hear (`RecordingVisible`, else 404), and a read shows the
+moment only while that still holds (a take made private again, or deleted,
+leaves the song item). Two moments of one take are two items. The row has
+*Speel dat moment* with its times: the take in the mini player from that start
+to that end, repeating (`recordings.ts playMoment`).
 
 **Leerlijst from one gig (E91).** `POST /api/leerlijsten {member, event}`
 makes the list from that one event's set only (any kind with a set, not

@@ -18,7 +18,8 @@ import { folded, playsFrom } from './songactions.ts';
 import { openSpotifyPlaylist } from './spotify.ts';
 import { openTuner } from './tuner.ts';
 import { dia } from '../music/diagram.ts';
-import { parseSong, type Song } from '../song/parse.ts';
+import { parseSong, fmtClock, type Song } from '../song/parse.ts';
+import { playMoment } from './recordings.ts';
 import { resolve, type Grip } from '../song/resolve.ts';
 import { useTuning, parseTuning, TUNINGS } from '../music/tuning.ts';
 import { instOf, instrument } from '../music/instrument.ts';
@@ -605,7 +606,7 @@ function itemHtml(w: WorkItem, i: number, n: number): string {
     <a ${linked(w)?`href="${esc(workHref(w))}"`:""} class="prq-a"${w.song && !w.change ? ` data-lesson data-tip="${esc(msg('lesson.open'))}"` : ''}><span class="t">${w.song && !w.change ? icon('play') : ''}<b>${esc(title)}</b>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${cue ? ` <span class="prcue">${icon('flag')} ${esc(cue)}</span>` : ''}
       ${targetText(w)?`<span class="prsec">${esc(targetText(w))}</span>`:''}${slot}
       <span class="small prnote">${esc(w.note)}</span></span></a>
-    <span class="prbtns">${li?.reference ? `<a class="btn sm" href="/opnames/${li.reference}" aria-label="${msg('learn.reference')}: ${esc(title)}" data-tip="${esc(msg('learn.referenceHint'))}">${icon('listen')} ${msg('learn.reference')}</a>` : ''}<button class="sm" data-note="${w.id}" aria-label="${esc(msg('setlist.note'))}" data-tip="${esc(msg('context.editNote'))}">${icon('pencil')}</button>
+    <span class="prbtns">${w.take && w.end ? `<button class="sm prmoment" data-moment="${w.id}" aria-label="${esc(msg('moment.playLabel', { title, from: fmtClock(w.start ?? 0), to: fmtClock(w.end) }))}" data-tip="${esc(msg('moment.tip'))}">${icon('play')} ${msg('moment.play')} <span class="prmt">${fmtClock(w.start ?? 0)}–${fmtClock(w.end)}</span></button>` : ''}${li?.reference ? `<a class="btn sm" href="/opnames/${li.reference}" aria-label="${msg('learn.reference')}: ${esc(title)}" data-tip="${esc(msg('learn.referenceHint'))}">${icon('listen')} ${msg('learn.reference')}</a>` : ''}<button class="sm" data-note="${w.id}" aria-label="${esc(msg('setlist.note'))}" data-tip="${esc(msg('context.editNote'))}">${icon('pencil')}</button>
       ${w.song&&!w.change?`<button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="${msg('songs.train')}: ${esc(title)}" data-tip="${esc(msg(w.section ? 'learn.partDrill' : 'learn.songDrill'))}">${icon('repeat')}</button>`:''}
       <button class="sm" data-more aria-controls="prExtra${w.id}" aria-expanded="false" aria-label="${esc(msg('learn.more',{title}))}">${icon('dots')}</button></span>
     <div class="prExtra" id="prExtra${w.id}" hidden>
@@ -782,6 +783,11 @@ async function listClick(t: HTMLElement) {
     return;
   }
   if (t.closest('[data-note]')) editNote(li!, id);
+  // Speel dat moment (M45): the take from where it went wrong, on repeat.
+  if (t.closest('[data-moment]')) {
+    const w = data.work.find(x => x.id === id);
+    if (w?.take && w.end && !await playMoment(w.take, w.start ?? 0, w.end)) toast(msg('moment.gone'), 5000, 'sad');
+  }
 }
 
 function editNote(li: HTMLElement, id: number) {

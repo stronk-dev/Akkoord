@@ -105,6 +105,7 @@ const JOBS = {
   plannerfilter:  { est: 40,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1)] },
   wideobjects:    { est: 155, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   keyboard:       { est: 25, setup: c => [c.newBand('Toetsband'), c.direct(1), c.bin, c.db] },
+  werkmoment:     { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   // A medley as one slot (E88): the row toggle, print, Podium with Bladeren, the briefs signed out.
   setlists:       { est: 20, setup: c => [c.newBand('Coverband')] },

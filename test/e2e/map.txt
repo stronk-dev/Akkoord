@@ -2977,3 +2977,15 @@ internal/db/migrations/0275_brief_lyrics.sql brief invaller
 # W83: the public copy of recordings (every outward audio route)
 internal/server/pubcopy.go       publicrelease signedout buiten profile recordings muzikantpagina release lesbrief
 internal/server/takefiles.go     recordings bestanden jobs backups ownrec
+
+# M45: a werklijst item carries a take moment
+internal/db/migrations/0277_work_take_moment.sql werkmoment practice
+web/src/music/practice.ts               werkmoment
+web/src/music/workedits.ts              werkmoment
+web/src/app/prepare.ts                  werkmoment
+web/src/app/practice.ts                 werkmoment
+web/src/app/recordings.ts               werkmoment objectpage
+web/src/app/kladblok.ts                 kladblok
+internal/store/practice.go              werkmoment
+internal/server/practice.go             werkmoment
+test/e2e/werkmoment.mjs                 werkmoment

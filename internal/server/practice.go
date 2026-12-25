@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -140,6 +141,9 @@ func (s *server) postWork(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad work target")
 		return
 	}
+	if !s.takeHeard(w, r, src.Take) {
+		return
+	}
 	it, created, err := s.st.AddWork(r.Context(), member(r), src, note)
 	if err != nil {
 		practiceErr(w, err)
@@ -246,6 +250,13 @@ func cleanWork(src store.WorkSource) (store.WorkSource, bool) {
 		src.Shapes != "" && (src.Change == "" || !shapesOK(src.Shapes) || strings.Count(src.Shapes, "|") != 1) {
 		return src, false
 	}
+	// A take moment (M45): a span of at most ten minutes on a take of a song.
+	if src.Take != 0 || src.Start != 0 || src.End != 0 {
+		if src.Take <= 0 || src.Song == 0 || src.Change != "" || !(src.Start >= 0) || !(src.End > src.Start) || src.End-src.Start > 600 || src.End > 86400 {
+			return src, false
+		}
+		src.Start, src.End = math.Round(src.Start*10)/10, math.Round(src.End*10)/10
+	}
 	return src, true
 }
 
@@ -272,6 +283,9 @@ func (s *server) syncWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e.Note = note
+	if e.Action == "add" && !s.takeHeard(w, r, e.Src.Take) {
+		return
+	}
 	it, err := s.st.SyncWork(r.Context(), member(r), e)
 	if errors.Is(err, store.ErrConflict) {
 		writeErr(w, 409, "work changed")
@@ -293,4 +307,22 @@ func (s *server) learnTicked(r *http.Request, list int64) {
 	if list != 0 && s.st.LearnShared(r.Context(), member(r).Workspace.ID, list) {
 		s.lineupChanged(r)
 	}
+}
+
+// takeHeard reports whether the member may hear the take a werklijst item
+// points at (M45): none, or one visible to them under the recordings rule;
+// else it answers 404, the same as a take that does not exist.
+func (s *server) takeHeard(w http.ResponseWriter, r *http.Request, take int64) bool {
+	if take == 0 {
+		return true
+	}
+	ok, err := s.st.RecordingVisible(r.Context(), take, member(r))
+	if err != nil {
+		writeErr(w, 500, "take check failed")
+		return false
+	}
+	if !ok {
+		writeErr(w, 404, "take not found")
+	}
+	return ok
 }
