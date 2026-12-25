@@ -108,3 +108,40 @@ func TestPlannerAsksAndReadiness(t *testing.T) {
 	}
 
 }
+
+// A2 BC-19: a picked scene sub fills the part by name on the date. The
+// planner carries the name next to the instrument (sub_names, same order);
+// aanhang never get either.
+func TestSceneSubByName(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	other, _ := st.CreateWorkspace(ctx, "Elders")
+	a := joined(t, ts, st, ws, "Anna")
+	fan := joined(t, ts, st, ws, "Fenna")
+	setTierDB(t, st, fan, store.TierAanhang)
+	sub := joined(t, ts, st, other, "Sanne")
+	day := time.Now().AddDate(0, 0, 4).Format(time.DateOnly)
+	ev := mkEvent(t, a, day, "avond", "optreden")
+	if _, err := st.DB.Exec(`UPDATE events SET state = 'bevestigd' WHERE id = ?`, ev.ID); err != nil {
+		t.Fatal(err)
+	}
+	res, err := st.DB.Exec(`INSERT INTO invaller_requests(workspace_id, event_id, kind, instrument, region, day, part, state, created_at)
+		VALUES (?,?,'invaller','Basgitaar','nl-ut',?,'avond','found',1)`, ws, ev.ID, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ := res.LastInsertId()
+	if _, err := st.DB.Exec(`INSERT INTO invaller_asks(request_id, account_id, answer, answered_at, picked, picked_by) VALUES (?,?,'kan',1,1,?)`,
+		req, accountOf(t, sub), memberID(t, a)); err != nil {
+		t.Fatal(err)
+	}
+	var p store.Planner
+	want(t, a.do("GET", "/api/planner?from="+day+"&to="+day, nil, &p), 200)
+	if len(p.Events) != 1 || !slices.Equal(p.Events[0].Subs, []string{"basgitaar"}) || !slices.Equal(p.Events[0].SubNames, []string{"Sanne"}) {
+		t.Fatalf("subs %v names %v, want basgitaar by Sanne", p.Events[0].Subs, p.Events[0].SubNames)
+	}
+	if _, body := raw(t, fan, "/api/planner?from="+day+"&to="+day); strings.Contains(body, "Sanne") || strings.Contains(body, "sub_names") {
+		t.Fatal("aanhang received the sub's name")
+	}
+}

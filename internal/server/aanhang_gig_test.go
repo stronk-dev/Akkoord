@@ -129,3 +129,61 @@ func TestAanhangSeeTheGigWhole(t *testing.T) {
 		t.Errorf("a stream for the band only gives aanhang a watch link: %q", rows[gig.ID].Watch)
 	}
 }
+
+// A2 BC-27: Nee to Kom je kijken? is kept on the server, so the question
+// does not come back on the fan's next device; Ja afterwards clears it. The
+// question is worded for the audience, not as the members' availability.
+func TestAanhangNeeStaysOnTheServer(t *testing.T) {
+	f := broadcastSetup(t)
+	joris := joined(t, f.ts, f.st, f.ws, "Joris")
+	setTierDB(t, f.st, joris, "aanhang")
+	day := time.Now().AddDate(0, 0, 4).Format(time.DateOnly)
+	var gig store.Event
+	want(t, f.host.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "start": "21:00", "kind": "optreden", "state": "bevestigd", "place": "De Werf"}, &gig), 201)
+	want(t, f.host.do("PUT", "/api/scene/events/"+itoa(gig.ID), map[string]any{"visibility": "aanhang", "kind": "gig"}, nil), 200)
+	asked := func() string {
+		t.Helper()
+		var out startOut
+		want(t, joris.do("GET", "/api/me/start", nil, &out), 200)
+		for _, x := range out.Todo {
+			if x.Kind == "rsvp" && x.RSVP != nil && x.RSVP.Event == gig.ID {
+				return x.Title
+			}
+		}
+		return ""
+	}
+	if q := asked(); !strings.HasPrefix(q, "Kom je kijken ") {
+		t.Fatalf("Kom je kijken? = %q", q)
+	}
+	want(t, joris.do("DELETE", "/api/scene/events/"+itoa(gig.ID)+"/rsvp", nil, nil), 204)
+	if q := asked(); q != "" {
+		t.Fatalf("Nee did not stay: %q", q)
+	}
+	// Begin hier's *Zeg of je komt* is answered by a Nee as much as by a Ja.
+	var begin struct {
+		Begin *startBegin `json:"begin"`
+	}
+	want(t, joris.do("GET", "/api/me/start", nil, &begin), 200)
+	if begin.Begin == nil {
+		t.Fatal("no Begin hier for the aanhang")
+	}
+	for _, r := range begin.Begin.Rows {
+		if r.Kind == "begin_rsvp" && !r.Done {
+			t.Fatal("Begin hier still asks Zeg of je komt after Nee")
+		}
+	}
+	count := func(q string) (n int) {
+		t.Helper()
+		if err := f.st.DB.QueryRow(q, gig.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(`SELECT count(*) FROM event_rsvps WHERE event_id = ?`); n != 0 {
+		t.Fatalf("Nee took a seat: %d rsvps", n)
+	}
+	want(t, joris.do("PUT", "/api/scene/events/"+itoa(gig.ID)+"/rsvp", map[string]any{"category": "publiek"}, nil), 200)
+	if n := count(`SELECT count(*) FROM event_rsvp_declines WHERE event_id = ?`); n != 0 {
+		t.Fatal("Ja after Nee kept the decline")
+	}
+}

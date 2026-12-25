@@ -88,7 +88,7 @@ func TestLeerlijstFromGig(t *testing.T) {
 	if len(lists) != 1 || lists[0].Event != gig.ID || lists[0].Done != nil || lists[0].Changed {
 		t.Fatalf("band view, private = %+v", lists)
 	}
-	want(t, v.do("PUT", "/api/leerlijst/items/"+itoa(s2), map[string]bool{"done": true}, nil), 200)
+	want(t, tickLearn(t, v, s2, true), 200)
 	want(t, v.do("PUT", "/api/leerlijst/share", map[string]bool{"on": true}, nil), 200)
 	want(t, a.do("GET", "/api/leerlijsten", nil, &lists), 200)
 	if lists[0].Done == nil || *lists[0].Done != 1 || lists[0].Total != 3 {

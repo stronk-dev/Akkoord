@@ -460,6 +460,16 @@ try {
       check(await C.ev(`return !document.body.innerText.includes('Nog jouw antwoord')&&!document.querySelector('#vToday [data-ask],#vToday .kom')`), 'S93 coach: Vandaag and Begin hier ask nothing',
         await C.ev(`return document.querySelector('#vToday')?.innerText.slice(0,400)`));
       await looks(C, 'coach-vandaag');
+      // A2 BC-26: the Coaching row opens the band's next date, plan and set first, and asks nothing a coach may not have.
+      const crow = await C.until(`const a=document.querySelector('#tCoach a.trow[data-coach]');return a&&{href:a.getAttribute('href'),take:!!document.querySelector('#tCoach [data-coach-take]')}`);
+      check(/^\/b\/[^/]+\/afspraak\/\d+$/.test(crow?.href ?? ''), 'BC-26 coach: the Coaching row opens the next date\'s page', crow);
+      await C.ev(`window.__net=[]`);
+      await C.ev(`document.querySelector('#tCoach a.trow[data-coach]').click()`);
+      check(await C.until(`return document.getElementById('vAfspraak')?.classList.contains('active')&&/\\/afspraak\\/\\d+/.test(location.pathname)&&document.getElementById('vAfspraak').innerText.length>40`, 9000), 'BC-26 coach: the date page opens', await C.ev(`return location.pathname`));
+      await sleep(800);
+      const dateAsks = await forbidden(C);
+      check(!dateAsks.length, 'BC-26 coach: the date page asks for nothing a coach may not have', dateAsks);
+      await looks(C, 'm41-coach-date');
       await C.go('/ik/agenda');
       check(await C.until(`return !!document.querySelector('#ikAgenda #agWeeks .agWeek')`) && await C.ev(`return !document.querySelector('#agOpen a')&&!document.querySelector('#ikAgenda .clash,#ikAgenda .agclash')`),
         'S93 coach: Ik → Mijn agenda lists the dates without Nog jouw antwoord or a clash', await C.ev(`return document.getElementById('ikAgenda')?.innerText.slice(0,400)`));

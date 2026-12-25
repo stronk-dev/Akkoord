@@ -26,7 +26,7 @@ func TestCrewJourney(t *testing.T) {
 	var sl store.Setlist
 	want(t, host.do("POST", "/api/setlists", map[string]any{"name": "Stage", "items": []map[string]any{{"song": song.ID, "note": "private cue"}}}, &sl), 201)
 	var ev store.Event
-	want(t, host.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(2), "part": "avond", "place": "Hall", "kind": "optreden", "setlist": sl.ID, "state": "bevestigd", "note": "private note", "details": map[string]string{"doors": "19:30", "phone": "private phone", "address": "private address"}}, &ev), 201)
+	want(t, host.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(2), "part": "avond", "place": "Hall", "kind": "optreden", "setlist": sl.ID, "state": "bevestigd", "note": "private note", "details": map[string]string{"doors": "19:30", "phone": "private phone", "contact": "private contact", "notes": "private notes", "address": "Grote Markt 1", "parking": "Achter de zaal"}}, &ev), 201)
 	const path = "/api/crew"
 	board := path + "?event=" + itoa(ev.ID)
 	want(t, newClient(t, ts.URL).do("GET", board, nil, nil), 401)
@@ -63,7 +63,7 @@ func TestCrewJourney(t *testing.T) {
 		want(t, c.do("POST", path+"/preview", map[string]string{"token": token}, &b), code)
 	}
 	preview(guest, 200)
-	if b.Host || len(b.Jobs) != 1 || b.Jobs[0].Contact != "" || b.Jobs[0].Brief != "" || b.Jobs[0].Invite || b.Jobs[0].Times != nil {
+	if b.Host || len(b.Jobs) != 1 || b.Jobs[0].Contact != "" || b.Jobs[0].Brief != "" || b.Jobs[0].Invite || b.Jobs[0].Times != nil || b.Jobs[0].Address != "" {
 		t.Fatalf("preview %+v", b)
 	}
 	job = b.Jobs[0]
@@ -77,7 +77,7 @@ func TestCrewJourney(t *testing.T) {
 		t.Fatal("host needs a notice")
 	}
 	job = read(guest, path)
-	if job.Mine != "pending" || job.Brief != "" || job.Times != nil || len(job.People) != 0 {
+	if job.Mine != "pending" || job.Brief != "" || job.Times != nil || job.Address != "" || len(job.People) != 0 {
 		t.Fatal(job)
 	}
 	req(fan, "apply", 0, 200)
@@ -112,7 +112,7 @@ func TestCrewJourney(t *testing.T) {
 	req(host, "accept", reserve, 409)
 	job = read(guest, path)
 	data, _ := json.Marshal(job)
-	if job.Mine != "confirmed" || job.Contact != "Eva" || job.Brief != "Stage left" || job.Times == nil || job.Times.Doors != "19:30" || strings.Join(job.Titles, ",") != "Licht" || strings.Contains(string(data), "private") || len(job.People) != 0 {
+	if job.Mine != "confirmed" || job.Contact != "Eva" || job.Brief != "Stage left" || job.Times == nil || job.Times.Doors != "19:30" || job.Address != "Grote Markt 1" || job.Parking != "Achter de zaal" || strings.Join(job.Titles, ",") != "Licht" || strings.Contains(string(data), "private") || len(job.People) != 0 {
 		t.Fatalf("guest %s", data)
 	}
 	if len(notices(t, guest, "crew")) != 1 || tierOf(t, fan) != "aanhang" {

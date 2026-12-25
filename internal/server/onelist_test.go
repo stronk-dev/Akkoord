@@ -67,13 +67,13 @@ func TestOneListOneTick(t *testing.T) {
 		t.Fatalf("tick on Oefenen not on the Leerlijst: %+v", l)
 	}
 	// Tick through the Leerlijst API: the same row on Oefenen.
-	want(t, v.do("PUT", "/api/leerlijst/items/"+itoa(s2), map[string]bool{"done": true}, nil), 200)
+	want(t, tickLearn(t, v, s2, true), 200)
 	for _, w := range practice().Work {
 		if w.ID == bySong[s2].ID && w.Done == 0 {
 			t.Fatalf("tick through the Leerlijst not on Oefenen: %+v", w)
 		}
 	}
-	want(t, v.do("PUT", "/api/leerlijst/items/"+itoa(s2), map[string]bool{"done": false}, nil), 200)
+	want(t, tickLearn(t, v, s2, false), 200)
 	want(t, v.do("PUT", "/api/leerlijst/share", map[string]bool{"on": true}, nil), 200)
 	var lists []store.LearnList
 	want(t, a.do("GET", "/api/leerlijsten", nil, &lists), 200)

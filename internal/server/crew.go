@@ -36,10 +36,14 @@ type crewJob struct {
 	Contact string            `json:"contact,omitempty"`
 	Media   []crewAsset       `json:"media,omitempty"`
 	Times   *store.GigDetails `json:"times,omitempty"`
-	Titles  []string          `json:"titles,omitempty"`
-	Plot    bool              `json:"plot,omitempty"`
-	Invite  bool              `json:"invite,omitempty"`
-	People  []crewPerson      `json:"people,omitempty"`
+	// Address and Parking: the gig link's place block (A2 BC-23), for a
+	// confirmed helper and the band; never the draaiboek's contact or notes.
+	Address string       `json:"address,omitempty"`
+	Parking string       `json:"parking,omitempty"`
+	Titles  []string     `json:"titles,omitempty"`
+	Plot    bool         `json:"plot,omitempty"`
+	Invite  bool         `json:"invite,omitempty"`
+	People  []crewPerson `json:"people,omitempty"`
 }
 type crewPerson struct {
 	Seat    int64  `json:"seat,omitempty"`
@@ -191,6 +195,7 @@ func (j *crewJob) project(ctx context.Context, db crewQuery, g crewGig, host boo
 		if !times.Empty() {
 			j.Times = &times
 		}
+		j.Address, j.Parking = d.Address, d.Parking
 	}
 	if g.setlist != 0 {
 		rows, err := db.QueryContext(ctx, `SELECT s.title FROM setlists l, json_each(l.body_json,'$.items') i JOIN songs s ON s.id=json_extract(i.value,'$.song')

@@ -50,7 +50,7 @@ try {
   await h.size(1440,900);
   const day = new Date(Date.now()+4*864e5).toISOString().slice(0,10);
   const event=await h.ev(`const r=await fetch('/api/planner/events',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
-    body:JSON.stringify({day:'${day}',part:'avond',state:'bevestigd',kind:'optreden',place:'De Kelder',start:'20:30',details:{doors:'20:00',soundcheck:'17:45',contact:'Andere persoon',phone:'05990000'}})});return r.json()`);
+    body:JSON.stringify({day:'${day}',part:'avond',state:'bevestigd',kind:'optreden',place:'De Kelder',start:'20:30',details:{doors:'20:00',soundcheck:'17:45',contact:'Andere persoon',phone:'05990000',address:'Kelderstraat 9',parking:'Achter de zaal'}})});return r.json()`);
   // I09: Taken lives on the gig's own page (the Crew block), no longer in the day sheet.
   const planner='/afspraak/'+event.id;
   await h.go(planner);
@@ -95,7 +95,7 @@ try {
   link=base+app;
   await g.go(link.slice(base.length));
   await wait(g,action('apply'));
-  check(await g.ev("return !location.hash && !document.body.innerText.includes('Daan bij de bar')"),'preview removes the fragment and withholds contact');
+  check(await g.ev("return !location.hash && !document.body.innerText.includes('Daan bij de bar') && !document.body.innerText.includes('Kelderstraat 9')"),'preview removes the fragment and withholds contact and the address');
   await press(g,'apply');
   await wait(g,action('withdraw'));
   const id=await g.ev("return document.querySelector('[data-crew-job]').dataset.crewJob");
@@ -114,6 +114,8 @@ try {
   await wait(g,'.crewBrief');
   const handover=await g.text('#crewDialog');
   check(handover.includes('Daan bij de bar') && handover.includes('17:45') && !handover.includes('Andere persoon') && !handover.includes('05990000'),'confirmed helper sees selected contact and times only',handover);
+  // A2 BC-23: the confirmed job has the gig link's place block (place, address, parking).
+  check(await g.ev(`const d=document.querySelector('#crewDialog [data-crew-where]');return !!d&&d.innerText.includes('De Kelder')&&d.innerText.includes('Kelderstraat 9')&&d.innerText.includes('Achter de zaal')`),'BC-23: the confirmed helper sees place, address and parking',await g.ev(`return document.querySelector('#crewDialog [data-crew-where]')?.innerText`));
   await capture(g,'helper');
   check(await g.ev(`return (await (await fetch('/api/bands')).json()).length===1 && !JSON.stringify(localStorage).includes('Daan bij de bar')`),'no new membership or browser storage');
   await g.ev("window.dispatchEvent(new Event('offline'))");

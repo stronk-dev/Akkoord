@@ -2,7 +2,7 @@
 // one table for the bell, push, mail and search.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agendaAnswerPath, nextAgendaAsk, commitmentPath, holdsYou } from './destinations.ts';
+import { agendaAnswerPath, nextAgendaAsk, commitmentPath, bandDatePath, holdsYou } from './destinations.ts';
 
 test('personal commitments do not take a guest to a private planner', () => {
   const e = {id:42,day:'2027-12-01',part:'avond',kind:'jam',band:'Jazz',slug:'jazz'};
@@ -10,6 +10,13 @@ test('personal commitments do not take a guest to a private planner', () => {
   assert.equal(commitmentPath({...e, tier:'aanhang'}), '/b/jazz/agenda?event=42&dag=2027-12-01');
   assert.equal(commitmentPath({...e, source:'scene'}), '/scene/42');
   assert.equal(commitmentPath({...e, source:'invaller',request:9}), '/scene?vraag=9');
+});
+
+test('every tile opens a band date by one rule (A1 #11): its page, or for aanhang that gig on the Agenda', () => {
+  const g = {id:7,day:'2027-12-04',slug:'de-wolven'};
+  assert.equal(bandDatePath(g), '/b/de-wolven/afspraak/7');
+  assert.equal(bandDatePath({...g, tier:'aanhang'}), commitmentPath({...g, part:'avond', kind:'optreden', band:'De Wolven', tier:'aanhang'}));
+  assert.equal(bandDatePath({...g, tier:'aanhang'}), '/b/de-wolven/agenda?event=7&dag=2027-12-04');
 });
 
 

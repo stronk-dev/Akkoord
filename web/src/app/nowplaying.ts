@@ -80,7 +80,6 @@ let abA: number | null = null; // A set (recording time), waiting for B
 let waveKey = '';
 const phone = matchMedia(PHONE);
 
-export const nowOpen = () => open;
 
 // ---------- the context, in words ----------
 const dayText = (d: string) => { const x = new Date(d + 'T12:00'); return isNaN(+x) ? d : x.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) };

@@ -169,11 +169,7 @@ func TestProfileRolesAndMergeAvatar(t *testing.T) {
 
 	// Merge: the avatar of the duplicate moves over when the survivor has none ...
 	a2.rawT("PUT", "/api/members/"+itoa(a2id)+"/avatar", "image/png", img, nil).Body.Close()
-	var proof struct{ Proof string }
-	a2.do("POST", "/api/account/merge-proof", map[string]any{"into": aid}, &proof)
-	if code := a.do("POST", "/api/members/"+itoa(a2id)+"/merge", map[string]any{"into": aid, "proof": proof.Proof}, nil); code != 204 {
-		t.Fatalf("merge = %d", code)
-	}
+	mergeSeats(t, st, a2, a)
 	a.do("GET", "/api/me", nil, &me)
 	if me.Avatar == 0 {
 		t.Fatal("avatar not carried over by merge")
@@ -187,11 +183,7 @@ func TestProfileRolesAndMergeAvatar(t *testing.T) {
 	other := append(append([]byte{}, img...), 0) // a different image
 	a3.rawT("PUT", "/api/members/"+itoa(a3id)+"/avatar", "image/png", other, nil).Body.Close()
 	before := me.Avatar
-	var proof3 struct{ Proof string }
-	a3.do("POST", "/api/account/merge-proof", map[string]any{"into": aid}, &proof3)
-	if code := a.do("POST", "/api/members/"+itoa(a3id)+"/merge", map[string]any{"into": aid, "proof": proof3.Proof}, nil); code != 204 {
-		t.Fatalf("second merge = %d", code)
-	}
+	mergeSeats(t, st, a3, a)
 	res := b.rawT("GET", "/api/members/"+itoa(aid)+"/avatar", "", nil, nil)
 	got, _ := io.ReadAll(res.Body)
 	res.Body.Close()
