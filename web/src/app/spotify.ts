@@ -252,7 +252,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
   d.className = 'dlg spdlg'; d.setAttribute('aria-labelledby', hid);
   const change = made ? diffText(playlistDiff(made.tracks, plan.tracks)) : '';
   d.innerHTML = `<form method="dialog"><h2 id="${hid}">${icon('listen')}<span>${made ? uiText('uiOpnames.bijwerkenInSpotify') : uiText('setlist.spotify')}</span></h2>
-    <p><b>${esc(p.name)}</b><br><span class="small">${p.songs.length} nummer${p.songs.length === 1 ? '' : 's'}</span></p>
+    <p><b>${esc(p.name)}</b><br><span class="small">${p.songs.length} nummer${p.songs.length === 1 ? '' : 's'}${p.songs.some(x => x.reserve) ? ' · ' + esc(uiText('reserve.spotifyCount', { n: p.songs.filter(x => x.reserve).length })) : ''}</span></p>
     <p class="small" data-sp-count>${icon('check')} ${plan.tracks.length} met Spotify-link${plan.missing.length ? ` · ${icon('warn')} ${plan.missing.length} ${uiText('uiOpnames.zonderLink')}` : ''}</p>
     ${plan.missing.length ? `<ul class="small spmissing">${plan.missing.map(m => `<li><a href="/liedjes/${m.song}" data-sp-song>${esc(m.title || uiText('firstday.untitled'))}</a></li>`).join('')}</ul>
       <p class="small">${uiText('uiOpnames.zetEenSpotifyLinkBij')} <i>${uiText('uiOpnames.link')}</i>${uiText('uiOpnames.omHetMeeTeNemen')}</p>` : ''}

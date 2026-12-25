@@ -13,7 +13,7 @@ test('the row menu starts with status, then Spelen, the loop steps, share and ma
   const g = songGroups('row', { lid: true, plays: playsFrom(['gitaar']), status: 'suggestie' });
   assert.deepEqual(ids(g), [
     'status: st:suggestie st:uitzoeken st:oefenen st:klaar st:nietmeer',
-    'play: stage setlist print',
+    'play: stage setlist reserve print',
     'prepare: edit sources fill roles',
     'practise: along practice learn train tune',
     'share: link otherband',
@@ -55,7 +55,7 @@ test('no roles or one we cannot place folds nothing; a guitarist sees all', () =
 test('Liedacties leaves out what the song page shows elsewhere; lid-only items follow the tier', () => {
   const g = songGroups('page', { lid: false, plays: playsFrom([]), status: 'klaar', has: id => id !== 'train' });
   assert.deepEqual(ids(g), [
-    'play: setlist print played',
+    'play: setlist reserve print played',
     'prepare: sources mynotes lyrics',
     'practise: practice tune',
     'together: talk',

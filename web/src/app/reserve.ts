@@ -76,3 +76,19 @@ export function suggest<S extends ReserveSong>(songs: S[], onList: Set<number>, 
     .sort((a, b) => (a.last ?? '').localeCompare(b.last ?? '') || a.title.localeCompare(b.title) || a.id - b.id)
     .slice(0, n);
 }
+
+/** An invaller on tonight's line-up with the songs of their werklijst (GET /api/setlists/{id}/reserve-subs). */
+export interface SubList { name: string; songs: number[] }
+/**
+ * On a sub night (M44, A2 BC-9; I15 risk 5): per reserve song, the invallers
+ * who do not have it on their werklijst. A song every invaller prepared, or a
+ * night without one, has no entry: nothing is marked by guess.
+ */
+export function unprepared(songs: number[], subs: SubList[]): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  for (const id of songs) {
+    const who = subs.filter(s => !s.songs.includes(id)).map(s => s.name);
+    if (who.length) out.set(id, who);
+  }
+  return out;
+}

@@ -92,6 +92,8 @@ import { reportSkips } from './stageskips.ts';
 import { initFollow, alongPlaying, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
+import { reserveMarks, isReserve, toggleReserve, onReserve } from './reservemark.ts';
+import { unprepared, type SubList } from './reserve.ts';
 import { filterButton, mountFilters, drawFilters, passes, anyFilter, emptyFiltered, clearFilters, toggleOpen, closeFilters, onClear, labelHit } from './songfilterui.ts';
 import { openSongTags, openTagManager } from './songtags.ts';
 import { shareCard } from './spaceshare.ts';
@@ -1966,7 +1968,15 @@ function rowMeta(id: number, st: string, played: ReturnType<typeof playedSummary
     rhythm ? `<span class="sl-played${p?.stale ? ' stale' : ''}">${rhythm}${p ? `<span title="${esc(tn('songs.playedOn', p.n, { day }))}">${esc(p.stale ? tr('songs.playedLong') : tr('songs.lastPlayed', { day }))}</span>` : ''}</span>` : ''}${
     takes ? `<span class="sl-takes" data-takes data-tip="${uiAttribute('uiLiedjes.luisterenDeTakesVanDe')}">${icon('wave', '')}${tn('songs.takes', takes)}</span>` : ''}${
     learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}${
+    isReserve(id) ? `<span class="sl-reserve" data-tip="${uiAttribute('reserve.markTip')}">${icon('list', '')}${tr('reserve.title')}</span>` : ''}${
     tags.length ? `<span class="sl-tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</span>` : ''}</span>`;
+}
+/** Achter de hand (M44, A2 BC-9): the band's reserve list as a Liedjes filter, shown once the band keeps one. */
+const RESERVE_FILTER = 'reserve';
+function reserveChip(filter: string) {
+  const n = reserveMarks()?.length ?? 0;
+  if (!n && filter !== RESERVE_FILTER) return '';
+  return `<button class="sm${filter === RESERVE_FILTER ? ' on' : ''}" data-f="${RESERVE_FILTER}" data-tip="${uiAttribute('reserve.filterTip')}">${icon('list', '')}${tr('reserve.title')} <span class="small">${n}</span></button>`;
 }
 function drawList() {
   const raw=$<HTMLInputElement>('sFind').value.trim(), q=raw.toLowerCase();
@@ -1980,13 +1990,14 @@ function drawList() {
     // Niet meer is a status filter like the others (K38: the old archive of Overleg), shown once a song has it.
     // Alle leaves those songs out unless you search for one ("speelden we dat vroeger niet?").
     const retired = band.filter(b => b.status === 'nietmeer').length;
-    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.filter(([k]) => k !== 'nietmeer' || retired || view.filter === k).map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${k ? `${icon(STATUS_IC[k], '')}` : ''}${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter) + filterButton();
+    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.filter(([k]) => k !== 'nietmeer' || retired || view.filter === k).map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${k ? `${icon(STATUS_IC[k], '')}` : ''}${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + reserveChip(view.filter) + staleChip(view.filter) + bareChip(view.filter) + filterButton();
     // E87: the panel's filters narrow every list below (status, Lang niet gespeeld, Zonder bronnen, search).
     const inPlayAll = band.filter(inPlay), playing = inPlayAll.filter(passes);
     const stale = staleList(view.filter, playing.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const bare = bareList(view.filter, playing.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const matches=(s:Info)=>match(s.title+' '+s.artist)||labelHit(s.tags,q)||!!cover&&s.artist?.toLowerCase()===cover.artist.toLowerCase()&&s.title.toLowerCase()===cover.title.toLowerCase();
-    const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => passes(s) && matches(s) && (view.filter ? s.status === view.filter : q || inPlay(s)))
+    const reserved = view.filter === RESERVE_FILTER ? playing.filter(s => isReserve(s.id) && matches(s)) : null;
+    const bs = stale?.map(x => x.song) ?? bare ?? reserved ?? band.filter(s => passes(s) && matches(s) && (view.filter ? s.status === view.filter : q || inPlay(s)))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', locale()));
     if (!q && !view.filter) h += dupeHint();
     if (bare && full()) h += bareBar(bs.length);
@@ -3431,13 +3442,13 @@ function pageActions(): CtxItem[] {
       case 'learn': return !!id && !onPage('sLearnOf');
       case 'toband': return !id && !!app.me;
       case 'otherband': return !!id && (!!copyTargets().length || full());
-      case 'tags': return !!id && full();
+      case 'tags': case 'reserve': return !!id && full();
       case 'setlist': case 'merge': case 'versions': case 'scat': case 'link': return !!id;
       default: return true;
     }
   };
   const run: Record<string, () => unknown> = {
-    print: doPrint, setlist: () => addToSetMenu(id), tags: () => tagsFor(id),
+    print: doPrint, setlist: () => addToSetMenu(id), tags: () => tagsFor(id), reserve: () => toggleReserve(id, song.title || tr('songs.untitled')),
     played: () => {
       const b = inspector(song.title || uiText('chart.this'));
       b.innerHTML = '<div data-played></div>';
@@ -3492,6 +3503,7 @@ function pageActions(): CtxItem[] {
   };
   const item = (a: SongAct): CtxItem => {
     const hint = a.id === 'learn' && learnOwners?.[id]?.length ? `${uiText('uiLiedjes.nu')} ` + learnOwners[id].join(', ') : a.hint;
+    if (a.id === 'reserve') return { action: a.id, label: a.label, icon: a.icon, hint: tr(isReserve(id) ? 'reserve.menuOffHint' : 'reserve.menuOnHint'), on: isReserve(id), run: () => { if (cur === c) void run.reserve() } };
     return { action: a.id, label: a.label, icon: a.icon, hint, badge: badge[a.id], danger: a.danger,
       ...(a.id === 'otherband' ? { sub: otherBandSub(id, full() ? () => { if (cur === c) void shareCard(phone ? document.querySelector<HTMLElement>('#vSongs .objmore')! : $('sInfo'), 'song', id, song.title) } : undefined) }
         : { run: () => { if (cur === c) void run[a.id]() } }) };
@@ -4316,6 +4328,13 @@ const SWAP_CSS = `
 #stageSwap .swlist button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:48px;padding:4px 10px;white-space:normal;text-align:left}
 #stageSwap .swlist button b{font:700 14px/1.2 Inter,system-ui,sans-serif}
 #stageSwap .swlist button small{font:500 12px/1.2 Inter,system-ui,sans-serif;opacity:.85}
+#stageSwap .swlist .swro{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:44px;padding:4px 10px;border:1px dashed var(--border);border-radius:10px}
+#stageSwap .swlist .swro b{font:700 14px/1.2 Inter,system-ui,sans-serif}
+#stageSwap .swlist .swro small{font:500 12px/1.2 Inter,system-ui,sans-serif;opacity:.85}
+#stageSwap .swlist button.swmiss small{display:flex;align-items:center;gap:3px}
+#stageSwap .swlist button.swmiss small .ic{width:13px;height:13px;flex:none}
+#stageSwap.ro .swres{padding-top:0;border-top:0}
+#stageSwap .swsearch[hidden]{display:none}
 #stageSwap .swsearch{display:flex;flex-direction:column;gap:6px}
 #stageSwap .swfound[hidden]{display:none}
 #stageSwap .swfound{display:flex;flex-direction:column;gap:6px}
@@ -4355,37 +4374,56 @@ function swapLine(c: { key?: string; tempo?: number }) {
 }
 // The evening's Achter de hand songs of the set on stage (W74), read once per revision.
 let reserveFor = '', reserveIds: number[] = [], bandAsked = false;
+// On a sub night (M44): the invallers on the gig's line-up and their werklijst, read once per set (a lid's route).
+let subsFor = 0, subLists: SubList[] = [];
 function drawSwap(list = false) {
   const sec = swapSection(), n = swapNext(), src = stageSrc;
-  const lead = !!(queue && src && samenRole() !== 'follow' && !$('stage').hidden);
-  if (lead && src && reserveFor !== `${src.id}:${src.rev}`) {
+  const onStage = !!(queue && src && !$('stage').hidden);
+  const lead = onStage && samenRole() !== 'follow';
+  // Followers read the evening's reserve (M44, A2 BC-9): what could come, without the controls (the leader decides).
+  const follow = onStage && !lead;
+  if (onStage && src && reserveFor !== `${src.id}:${src.rev}`) {
     const at = reserveFor = `${src.id}:${src.rev}`;
     void import('./setlists.ts').then(m => m.stageReserve(src.id, src.rev)).then(ids => { if (reserveFor === at) { reserveIds = ids; drawSwap(true) } }, () => {});
   }
-  if (!band.length && lead && !bandAsked) { bandAsked = true; void loadBandSongs().then(() => { bandAsked = false; if (band.length) drawSwap(true) }) }
+  if (lead && src && may('beheer') && subsFor !== src.id) {
+    const at = subsFor = src.id;
+    void api<{ subs: SubList[] }>('GET', `/api/setlists/${at}/reserve-subs`, undefined, true).then(r => { if (subsFor === at) { subLists = r.ok ? r.j.subs ?? [] : []; drawSwap(true) } });
+  }
+  if (!band.length && onStage && !bandAsked) { bandAsked = true; void loadBandSongs().then(() => { bandAsked = false; if (band.length) drawSwap(true) }) }
   const onSet = new Set((queue ?? []).flatMap(e => e.kind === 'song' && e.id ? [e.id] : []));
   const cands = band.filter(b => !b.version_of).map(b => ({ id: b.id, title: b.title || tr('songs.untitled'), artist: b.artist, key: b.key, tempo: b.tempo || undefined, status: b.status }));
   const keep = new Set(reserveIds.filter(id => !onSet.has(id)));
   const extra = cands.filter(c => keep.has(c.id));
   // The set runs short or someone calls a song: Achter de hand and the search stay at the last song too (I15 moments 1 and 4).
-  const can = lead && (!!n || extra.length > 0 || cands.length > 0);
+  const can = lead && (!!n || extra.length > 0 || cands.length > 0) || follow && extra.length > 0;
   sec.hidden = !can;
   if (!can || !queue) { sec.classList.remove('open'); return }
+  sec.classList.toggle('ro', follow);
+  sec.querySelector('.swbtn span')!.textContent = tr(follow ? 'reserve.title' : 'stageSwap.open');
+  sec.querySelector<HTMLElement>('.swsearch')!.hidden = follow;
+  const miss = unprepared(extra.map(c => c.id), lead ? subLists : []);
+  const missLine = (id: number) => miss.has(id) ? tr('reserve.notWorked', { names: miss.get(id)!.join(', ') }) : '';
   const ref = n ? n.e : curEntry();
   const refSong = ref?.kind === 'song' ? ref : undefined;
   const base = refSong ? parsed.get(refSong.body) ?? parseSong(refSong.body) : null;
   const key = base?.meta.key ? transposeKey(base.meta.key, refSong!.transpose) : '', tempo = refSong ? refSong.bpm ?? facts(refSong.body).tempo ?? undefined : undefined;
   const next = sec.querySelector<HTMLElement>('.swnext')!;
-  next.hidden = !n;
+  next.hidden = !n || follow;
   const res = sec.querySelector<HTMLElement>('.swres')!;
   res.hidden = !extra.length;
-  sec.querySelector('.swreswhen')!.textContent = tr(n ? 'reserve.stageBefore' : 'reserve.stageEnd', { title: n?.e.title || '' });
-  const rbox = sec.querySelector<HTMLElement>('.swreslist')!, rshown = swapSuggest(extra.map(c => ({ ...c, status: c.status === 'oefenen' ? 'oefenen' : 'klaar' })), { key, tempo }, onSet, 6);
-  const rsig = rshown.map(c => c.id).join();
+  sec.querySelector('.swreswhen')!.textContent = follow ? tr('reserve.stageFollow') : tr(n ? 'reserve.stageBefore' : 'reserve.stageEnd', { title: n?.e.title || '' });
+  const rbox = sec.querySelector<HTMLElement>('.swreslist')!, rshown = swapSuggest(extra.map(c => ({ ...c, status: c.status === 'oefenen' ? 'oefenen' : 'klaar' })), { key, tempo }, onSet, follow ? 12 : 6);
+  const rsig = (follow ? 'ro|' : '') + rshown.map(c => c.id + missLine(c.id)).join();
   if (list || rbox.dataset.sig !== rsig) {
     rbox.dataset.sig = rsig;
-    rbox.innerHTML = rshown.map(c => `<button type="button" data-sw-add="${c.id}"><b>${icon('plus')} ${esc(c.title)}</b><small>${esc(swapLine(c) || tr('stageSwap.unknown'))}</small></button>`).join('');
-    void import('./setlists.ts').then(m => m.prefetchSwap(rshown.map(c => c.id)));
+    // A follower's rows read (no button); a reserve song an invaller has not on their werklijst says so (sub night).
+    rbox.innerHTML = rshown.map(c => {
+      const sub = [swapLine(c) || tr('stageSwap.unknown'), missLine(c.id)].filter(Boolean).join(' · ');
+      return follow ? `<div class="swro"><b>${esc(c.title)}</b><small>${esc(sub)}</small></div>`
+        : `<button type="button" data-sw-add="${c.id}"${miss.has(c.id) ? ' class="swmiss"' : ''}><b>${icon('plus')} ${esc(c.title)}</b><small>${miss.has(c.id) ? icon('warn', '') : ''}${esc(sub)}</small></button>`;
+    }).join('');
+    if (!follow) void import('./setlists.ts').then(m => m.prefetchSwap(rshown.map(c => c.id)));
   }
   // A request from the room (M43, A2 BC-13): any song found goes in as Erbij (before the next song, or after the
   // last one) or In plaats van the next song, also when it is not on Achter de hand.
@@ -5340,9 +5378,11 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     merge: () => void pickMerge(id),
     versions: () => open().then(() => { if (here()) void versionsPanel() }),
     tags: () => tagsFor(id),
+    reserve: () => toggleReserve(id, info?.title || tr('songs.untitled')),
   };
   const items: CtxItem[] = [];
   const row = (a: SongAct): CtxItem => {
+    if (a.id === 'reserve') return { label: a.label, icon: a.icon, hint: tr(isReserve(id) ? 'reserve.menuOffHint' : 'reserve.menuOnHint'), on: isReserve(id), run: run.reserve };
     const st = a.id.startsWith('st:') ? a.id.slice(3) : '';
     if (st) return { label: statusName(st), icon: a.icon, hint: a.hint, on: info?.status === st, run: () => void setSongStatus(id, st) };
     const now = a.id === 'learn' && learnOwners?.[id]?.length ? `${uiText('uiLiedjes.nu')} ` + learnOwners[id].join(', ') : '';
@@ -5350,7 +5390,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     if (a.id === 'otherband') return { label: a.label, icon: a.icon, hint: uiText('uiBand.eenEigenKopieMetEigen'), sub: otherBandSub(id) };
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
-  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, readonly: bandReadonly(), has: a => !o.omit?.includes(a) && (a === 'otherband' ? !!copyTargets().length : a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags') || full()) })) {
+  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, readonly: bandReadonly(), has: a => !o.omit?.includes(a) && (a === 'otherband' ? !!copyTargets().length : a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags' && a !== 'reserve') || full()) })) {
     if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });
@@ -5483,8 +5523,8 @@ function bind() {
   });
   // E87: the filter panel and the line of active filters (songfilterui.ts). On a phone the panel also
   // holds Lang niet gespeeld and Zonder bronnen (the row hides them there), as toggles.
-  mountFilters({ redraw: drawList, played: () => staleChip(view.filter) + bareChip(view.filter), manage: () => openTagManager(tagCtx) });
-  onClear(() => { if (view.filter === STALE_FILTER || view.filter === BARE_FILTER) { view.filter = ''; saveView() } });
+  mountFilters({ redraw: drawList, played: () => reserveChip(view.filter) + staleChip(view.filter) + bareChip(view.filter), manage: () => openTagManager(tagCtx) });
+  onClear(() => { if (view.filter === STALE_FILTER || view.filter === BARE_FILTER || view.filter === RESERVE_FILTER) { view.filter = ''; saveView() } });
   $('sfPanel').addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
     if (b) { view.filter = view.filter === b.dataset.f ? '' : b.dataset.f!; saveView(); drawList() }
@@ -6193,6 +6233,7 @@ function bind() {
   let wasDown = false;
   onOfflineChange(() => { const down = netDown(); if (wasDown && !down) void jobsOnline(); else if (trying?.job) drawJob(); wasDown = down });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'songs' || e.topic === 'sheets')) poll() });
+  onReserve(() => { if (app.me && full()) drawList() }); // Achter de hand (M44): the row mark and the filter follow the band's list
   onLive(e => { if (e.type === 'changed' && e.topic === 'songs' && !$('stage').hidden && curEntry()) void entryNews(e.path) });
 }
 

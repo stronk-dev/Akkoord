@@ -13,7 +13,11 @@ import (
 //	GET    /api/setlists/reserve        -> {songs: [{song, by, at}]}
 //	PUT    /api/setlists/reserve/{id}   -> 204 (the song is on the list)
 //	DELETE /api/setlists/reserve/{id}   -> 204 (the song is off it)
+//	GET    /api/setlists/{id}/reserve-subs -> {subs: [{name, songs}]} a lid: the
+//	       invallers of the set's gig with their werklijst (M44), so Podium marks
+//	       the reserve songs they did not prepare
 func (s *server) reserveRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/setlists/{id}/reserve-subs", s.auth(s.reserveSubs))
 	mux.Handle("GET /api/setlists/reserve", s.auth(s.getReserve))
 	mux.Handle("PUT /api/setlists/reserve/{id}", s.auth(s.putReserve))
 	mux.Handle("DELETE /api/setlists/reserve/{id}", s.auth(s.putReserve))
@@ -38,4 +42,22 @@ func (s *server) putReserve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) reserveSubs(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ws := member(r).Workspace.ID
+	if _, err := s.st.Setlist(r.Context(), ws, id); err != nil {
+		storeErr(w, err)
+		return
+	}
+	subs, err := s.st.SubWorklists(r.Context(), ws, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"subs": subs})
 }
