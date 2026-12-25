@@ -128,8 +128,10 @@ async function run() {
   const d = await seedDemo(p, base, invite, bin, db);
   // Enough to scroll at every size: topics on the band's songs, proposals, more songs.
   const songIds = Object.values(d.ids);
-  for (let i = 0; i < 18; i++) await call(p, 'POST', '/api/convs', { kind: 'topic', title: `Onderwerp ${i + 1}: het intro`, song: songIds[i % songIds.length], text: 'Zullen we dit samen bekijken?' });
-  for (let i = 0; i < 10; i++) await call(p, 'POST', '/api/convs', { kind: 'add', title: `Voorstel ${i + 1}`, artist: 'De Demoband', text: 'Een idee voor de tweede set.' });
+  // Posting is rate limited per member (12 at once, then one per 3 s): wait for the next token on a 429.
+  const post = async body => { for (let i = 0; ; i++) { try { return await call(p, 'POST', '/api/convs', body) } catch (e) { if (!/ 429 /.test(e.message) || i > 6) throw e; await sleep(3200) } } };
+  for (let i = 0; i < 12; i++) await post({ kind: 'topic', title: `Onderwerp ${i + 1}: het intro`, song: songIds[i % songIds.length], text: 'Zullen we dit samen bekijken?' });
+  for (let i = 0; i < 7; i++) await post({ kind: 'add', title: `Voorstel ${i + 1}`, artist: 'De Demoband', text: 'Een idee voor de tweede set.' });
   for (let i = 0; i < 14; i++) await call(p, 'POST', '/api/songs', { body: `Title: Oefennummer ${i + 1}\nArtist: De Demoband\n\n[Couplet]\nC       G\nla la la la\n` });
   // Jams en losse stukken: two published pieces that belong to no song.
   const day = new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10);
