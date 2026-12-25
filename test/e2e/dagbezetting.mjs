@@ -151,15 +151,9 @@ try {
     log('sam-afspraak-' + w, t);
     check(t && /Havenlicht[^]*tweede stem/i.test(t) && !/Jij[^·]*bas/i.test(t), `rehearsal page at ${w}: Sam sees tweede stem on Havenlicht and no bass`, t);
     await S.go(`/setlijsten/${rset.id}?event=${thu.id}`);
-    // The summary loads after the set; a redraw while it loads can leave it out once, so open the page again then.
-    if (!await S.until(`return !!document.querySelector('.srSummary')`, 8000)) {
-      log('sam-set-thu-missing-' + w, await S.ev(`return {roles:document.getElementById('lRoles')?.outerHTML.slice(0,200)??null,path:location.pathname+location.search}`));
-      await S.go(`/setlijsten/${rset.id}?event=${thu.id}`);
-      await S.until(`return !!document.querySelector('.srSummary')`, 8000);
-    }
-    if (await S.ev(`return !!document.querySelector('.srSummary summary')`)) await S.click('.srSummary summary');
-    await sleep(300);
-    const st = await text(S, '.srSummary');
+    await S.until(`return !!document.querySelector('.srSummary')`, 8000);
+    // The page may draw the summary again once the set's live state arrives; read it when it holds the answer.
+    const st = await S.until(`const e=document.querySelector('.srSummary');if(!e)return null;const d=e.matches('details')?e:e.querySelector('details');if(d&&!d.open)d.open=true;const t=e.textContent.replace(/\\s+/g,' ').trim();return /tweede stem/i.test(t)&&/Ivo/.test(t)?t.slice(0,600):null`, 10000) || await text(S, '.srSummary');
     log('sam-set-thu-' + w, st);
     check(st && /tweede stem/i.test(st) && /Ivo/.test(st) && !/Jij[^·]*bas/i.test(st), `set opened for Thursday at ${w}: the Thursday answer`, st);
     await S.go(`/oefenen?voor=setlist:${rset.id}&event=${thu.id}`);
