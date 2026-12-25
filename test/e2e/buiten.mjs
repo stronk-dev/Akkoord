@@ -233,10 +233,22 @@ try {
   };
   const setShare = await viaSheet(`/setlijsten/${set.id}`, 'Naar de groepsapp');
   const setLineTxt = setShare ? shareLine(setShare) : '';
-  check(/Setlijst Winterset/.test(setLineTxt) && /1 liedje/.test(setLineTxt) && new URL((setLineTxt.match(/https?:\/\/\S+/) || [BASE + '/x'])[0]).pathname.endsWith(`/setlijsten/${set.id}`) && !leaks(setLineTxt, LYRIC).length,
-    'the set shares its name, size and a link (⋯, then Naar de groepsapp)', setLineTxt);
+  check(/Setlijst Winterset/.test(setLineTxt) && /1 liedje/.test(setLineTxt) && /^\/setlijst\/l[\w-]{24}$/.test(new URL((setLineTxt.match(/https?:\/\/\S+/) || [BASE + '/x'])[0]).pathname) && !leaks(setLineTxt, LYRIC).length,
+    'the set shares its name, size and its group link (⋯, then Naar de groepsapp; M21)', setLineTxt);
   const setURL = (setLineTxt.match(/https?:\/\/\S+/) || [])[0];
-  if (setURL) await previews('the shared set link', new URL(setURL).pathname);
+  if (setURL) {
+    await previews('the shared set link', new URL(setURL).pathname);
+    // M21: signed out, the set without a sign-in: order, key and its scat sheet, never a lyric or a name.
+    const S = await newPage(BASE);
+    await S.size(390, 844);
+    await plain(S, setURL);
+    const sv = await S.ev(`return {t:document.body.innerText,order:[...document.querySelectorAll('.order li')].map(l=>l.textContent),sheet:!!document.querySelector('.song .bars'),login:!!document.getElementById('loginCard')}`);
+    check(/Winterset/.test(sv.t) && sv.order.length === 1 && /1\. Kadelicht/.test(sv.order[0]) && sv.sheet && !sv.login && !leaks(sv.t, [...LYRIC, ...PRIVATE]).length, 'signed out, the set opens without a sign-in: the order, the key and its scat sheet, no lyric or name (M21)', sv);
+    await S.closeTab();
+    // A member signed in on this device lands on the set in the app.
+    await plain(L, setURL);
+    check(await L.until(`return document.body.dataset.ready==='1'&&location.pathname.endsWith(${JSON.stringify('/setlijsten/' + set.id)})`, 10000), 'signed in, Lars opens the set in the app from its group link (M21)', await L.ev(`return location.pathname`));
+  }
   const lars = +sql("SELECT id FROM members WHERE display_name='Lars'");
   check((await call(A, 'POST', '/api/leerlijsten', { member: lars, predecessor: 0 })).status < 300, 'Anna makes a leerlijst for Lars from the gig');
   await A.go('/band/leden#leerlijst');

@@ -2959,6 +2959,14 @@ internal/server/brieflyrics_test.go       NONE
 
 # ---- M31: open scat views number the singers; a personal link names them --
 internal/server/scatnames_test.go         NONE
+
+# ---- M21: a set's group link (/setlijst/{token}) ---------------------------
+internal/server/setlink.go                groepslink buiten
+internal/server/setlink_test.go           NONE
+internal/store/setlink.go                 groepslink buiten
+internal/store/links.go                   groepslink
+web/src/app/links.ts                      groepslink
+web/src/app/setlists.ts                   groepslink buiten
 internal/db/migrations/0275_brief_lyrics.sql brief invaller
 
 # W83: the public copy of recordings (every outward audio route)

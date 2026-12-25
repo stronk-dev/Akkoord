@@ -208,5 +208,42 @@ try {
   const offText = await off.text();
   check(off.status === 404 && offText.includes('Deze afspraak gaat niet door.'), 'a cancelled date\'s link says it is off', off.status);
   check(offText.includes('href="/privacy"'), 'S89: the page of a link that stopped working links to /privacy too');
+
+  // ---------- M21: a set's group link, like the date's ----------
+  // Jo puts the set of the rehearsal in the group chat; Noor, the passive
+  // member, opens it from the chat in a browser without her session: the
+  // order with keys and lengths, the break, and each song as a scat sheet
+  // with the singers numbered; never a lyric, a name or the set's note.
+  const s1 = (await call(J, 'POST', '/api/songs', { body: 'Title: Kadelicht\nKey: G\nDuration: 3:30\n\n[Couplet]\n> Zang: Noor\nG        D\nvlinderkoorts in de stille straat\n> Zang: Pim + 2e stem\nEm   C\nmaanlicht over het plein\n\n[Refrein]\nC   G\nzilverspoor zingt mee\n' })).j;
+  const s2 = (await call(J, 'POST', '/api/songs', { body: 'Title: Tweede Liedje\nKey: C\nDuration: 4:05\n\n[Couplet]\nC   F\nnachtvlinder danst\n' })).j;
+  const rset = (await call(J, 'POST', '/api/setlists', { name: 'Repetitieset', date: REH, place: 'Oefenhok Noord', items: [{ song: s1.id, note: 'Noor begint GIRAF' }, { break: true }, { song: s2.id }] })).j;
+  await J.size(390, 844);
+  await J.go('/setlijsten/' + rset.id);
+  await J.until(`return document.querySelector('#lMain [data-a=options]')?.offsetWidth`, 8000);
+  await J.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d)}`);
+  await J.ev(`const o=document.querySelector('#lMain [data-a=options]');if(o.getAttribute('aria-expanded')!=='true')o.click()`);
+  const setShared = await J.until(`const b=[...document.querySelectorAll('#lMain [data-a=delen]')].find(b=>b.offsetWidth);if(!b)return null;b.click();await new Promise(r=>setTimeout(r,600));return window.__shared[0]?.text||null`, 10000);
+  const setLink = ((setShared || '').match(/https?:\/\/\S+/) || [''])[0].replace(BASE, '');
+  check(/Repetitieset/.test(setShared || '') && /^\/setlijst\/l[\w-]{24}$/.test(setLink), 'Delen on a set: its line with the set group link /setlijst/…', setShared);
+  const SV = await page(); await SV.size(390, 844);
+  await SV.send('Page.navigate', { url: BASE + setLink }); await sleep(600);
+  await SV.until(`return document.readyState==='complete'`, 8000);
+  const sv = await SV.ev(`return {t:document.body.innerText,order:[...document.querySelectorAll('.order li')].map(l=>l.textContent.replace(/\\s+/g,' ').trim()),cues:[...document.querySelectorAll('.cue')].map(c=>c.textContent),
+    script:!!document.querySelector('script'),fits:document.documentElement.scrollWidth<=innerWidth,app:document.querySelector('.member a')?.getAttribute('href')||''}`);
+  check(JSON.stringify(sv.order) === JSON.stringify(['1. KadelichtG3:30', 'Pauze', '2. Tweede LiedjeC4:05']) && /2 nummers · 8 min/.test(sv.t) && /Oefenhok Noord/.test(sv.t), 'signed out: the order with keys, lengths and the break, the set\'s size', sv.order);
+  check(JSON.stringify(sv.cues) === JSON.stringify(['Zang: zanger 1', 'Zang: zanger 2 + 2e stem']) && !/vlinderkoorts|maanlicht|zilverspoor|nachtvlinder|Noor|Pim|Jo Lakens|GIRAF/.test(sv.t) && !sv.script && sv.fits, 'signed out: scat sheets with the singers numbered; no lyric, name or note; no script; fits a phone', sv);
+  check(sv.app.endsWith('/setlijsten/' + rset.id), 'a member without their session here: one link to the set in the app', sv.app);
+  await shots(SV, 'set', [[390, 844], [1440, 900]]);
+  // Pim, signed in on this device: the set in the app.
+  await P.send('Page.navigate', { url: BASE + setLink });
+  check(await P.until(`return location.pathname.endsWith(${JSON.stringify('/setlijsten/' + rset.id)})&&!!document.querySelector('#lMain')`, 10000), 'signed in, Pim lands on the set in the app', await P.ev(`return location.pathname`));
+  // Jo revokes it in Band → Leden → Links: the page ends with a reason.
+  await J.go('/band/leden#links');
+  const linkRow = await J.until(`const r=[...document.querySelectorAll('[data-revoke]')].map(b=>b.closest('div,li')).find(d=>d&&/Setlijst zonder tekst/.test(d.textContent)&&/Repetitieset/.test(d.textContent));return r?r.textContent.replace(/\\s+/g,' ').trim():null`, 10000);
+  check(!!linkRow, 'Band → Leden → Links lists the set group link by the set\'s name', linkRow);
+  const lk = (await call(J, 'GET', '/api/links')).j.find(x => x.kind === 'set');
+  check((await call(J, 'DELETE', `/api/links/${lk?.ref}`)).status === 204, 'a lid revokes the set group link');
+  const gone = await fetch(BASE + setLink);
+  check(gone.status === 404 && (await gone.text()).includes('Deze link naar de setlijst is ingetrokken'), 'the revoked set link says so', gone.status);
 } catch (e) { finish(e) }
 finish();
