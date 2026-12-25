@@ -10,6 +10,7 @@ package server
 //   - a band asks for another plan;
 //   - an invite of a band on invite review is held for an admin;
 //   - a job failed since an admin last looked at the failed jobs;
+//   - a band move could not start at its agreed moment;
 //   - no backup is set up (after a day), or the backup is stale;
 //   - a disk is more than 80% full;
 //   - a machine with a duty has been out of contact for machineOfflineNotice;
@@ -86,6 +87,11 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 	}
 	if n := s.st.FailedJobsUnseen(ctx); n > 0 {
 		out = append(out, store.OpsCondition{Key: "jobs", What: "jobs", Count: n})
+	}
+	// A band move that could not start at its moment (OPR-7): what blocks
+	// it is on the request in Beheer → Bands.
+	if qs, _ := s.st.BlockedMoveRequests(ctx); len(qs) > 0 {
+		out = append(out, store.OpsCondition{Key: "moves", What: "moves", Count: len(qs)})
 	}
 	bt := s.backupTruth(ctx)
 	switch bt.need() {
@@ -278,7 +284,7 @@ func (l noticeLanguage) opsAlert(what, label string, n int) string {
 	switch what {
 	case "spotify":
 		return l.line("spotify")
-	case "musicians", "requests", "reports", "problems", "plans", "held", "jobs":
+	case "musicians", "requests", "reports", "problems", "plans", "held", "jobs", "moves":
 		return l.pending(what, n)
 	case "backup_none", "backup_stale", "backup_sheet":
 		return l.line(what)

@@ -29,3 +29,10 @@ ALTER TABLE band_moves ADD COLUMN public_told_at INTEGER;
 -- A request that cannot start at its moment tells the two lids and the
 -- admins once per reason (the error it last told).
 ALTER TABLE band_move_requests ADD COLUMN error_told TEXT NOT NULL DEFAULT '';
+
+-- The key check compares the two servers' versions (OPR-7): a bundle is
+-- read only by a server on the same database schema. Which server must be
+-- updated first ('here' or 'there', '' when they match) and the other
+-- server's version, until the next key check.
+ALTER TABLE band_move_requests ADD COLUMN target_update TEXT NOT NULL DEFAULT '';
+ALTER TABLE band_move_requests ADD COLUMN target_version TEXT NOT NULL DEFAULT '';

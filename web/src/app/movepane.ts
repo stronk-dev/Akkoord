@@ -31,6 +31,15 @@ const STAY: Record<string, string> = { private_recordings: 'mvp.stay_private_rec
 const BLOCK: Record<string, string> = { missing: 'mvp.block_missing', unsupported: 'mvp.block_unsupported', departures: 'mvp.block_departures', reclaims: 'mvp.block_reclaims',
   closures: 'mvp.block_closures', tier_changes: 'mvp.block_tier_changes', uploads: 'mvp.block_uploads', jobs: 'mvp.block_jobs' };
 
+/** Why a request could not start at its moment, in words (the server keeps
+ * "blocked: missing 2, uploads 1", "update: there" or a packing error). */
+export function blockedText(err: string, host: string): string {
+  if (err === 'update: there') return uiText('mvp.updateThere', { host });
+  if (err === 'update: here') return uiText('mvp.updateHere');
+  if (err.startsWith('blocked: ')) return err.slice(9).split(', ').map(kv => { const [k, n] = kv.split(' '); return BLOCK[k] ? uiText(BLOCK[k], { n: n ?? '' }) : '' }).filter(Boolean).join(' · ');
+  return uiText('mvp.blockedOther');
+}
+
 function counts(keys: Record<string, string>, m: Record<string, number> | undefined): string {
   return Object.keys(keys).filter(k => (m?.[k] ?? 0) > 0).map(k => `<li data-count="${k}">${esc(uiText(keys[k], { n: String(m![k]) }))}</li>`).join('');
 }
@@ -85,7 +94,7 @@ export async function movePane(box: HTMLElement | null) {
       ${preview(s)}`;
   } else if (q) {
     body = `<p id="mvState">${esc(uiText(q.state === 'approved' ? 'mvp.approved' : 'mvp.agreed', { band: bandName(), host: hostOf(q.target), when: when(q.at) }))}</p>
-      ${terms(q)}${q.error ? `<p class="small warn" id="mvErr">${esc(uiText('mvp.blockedNow'))} ${esc(q.error)}</p>` : ''}
+      ${terms(q)}${q.error ? `<p class="small warn" id="mvErr">${esc(uiText('mvp.blockedNow'))} ${esc(blockedText(q.error, hostOf(q.target)))}</p>` : ''}
       <div class="row"><button id="mvOff">${icon('x')} ${esc(uiText('mvp.stop'))}</button></div>`;
   } else if (!s.available) {
     body = `<p class="small" id="mvState">${esc(uiText('mvp.unavailable'))}</p>`;

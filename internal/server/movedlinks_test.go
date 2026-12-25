@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/fed"
 )
 
 // The band leader's decision of 25 Dec 2026 ("Mail wacht, links uitleggen"):
@@ -120,5 +123,17 @@ func TestMovedLinksWithRedirectAfterWipe(t *testing.T) {
 	c, body, _ := noFollowGet(t, f.ts.URL+p.Path)
 	if c != 410 || !strings.Contains(body, "https://nieuw.example/verhuisd/"+move+"/page/0") {
 		t.Fatalf("a secret listen after the wipe: %d %s", c, body)
+	}
+}
+
+// OPR-7: the key check compares schemas; the older server is updated first.
+func TestMoveSkew(t *testing.T) {
+	for _, c := range []struct {
+		schema int
+		want   string
+	}{{db.Latest(), ""}, {db.Latest() - 1, "there"}, {0, "there"}, {db.Latest() + 1, "here"}} {
+		if got := moveSkew(fed.Document{Schema: c.schema}); got != c.want {
+			t.Fatalf("schema %d: %q, want %q", c.schema, got, c.want)
+		}
 	}
 }
