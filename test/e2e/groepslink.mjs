@@ -280,7 +280,8 @@ try {
   if (SHOTS) await J.shot(`${SHOTS}/groepslink-m38-herinner-390.png`);
   const m38Rev = (await call(J, 'GET', `/api/planner/events/${offer.id}`)).j?.rev;
   await J.click(`#tStraks [data-regel-confirm="${offer.id}"]`);
-  check(await J.until(`return !document.querySelector('#tStraks [data-regel="${offer.id}"]')`, 9000) && sql(`SELECT state FROM events WHERE id=${offer.id}`) === 'bevestigd', 'M38: Bevestigen in place while Noor is silent; the line goes', m38Rev);
+  // Confirmed, Noor still silent: the line stays as an ordinary "1 nog geen antwoord" line, without Bevestigen.
+  check(await J.until(`const r=document.querySelector('#tStraks [data-regel="${offer.id}"]');return !!r&&!r.querySelector('[data-regel-confirm]')&&/1 nog geen antwoord/.test(r.textContent)`, 9000) && sql(`SELECT state FROM events WHERE id=${offer.id}`) === 'bevestigd', 'M38: Bevestigen in place while Noor is silent; the line keeps only who to chase', m38Rev);
 
   // ---------- read-only band, and a cancelled date ----------
   const ws = (await call(J, 'GET', '/api/me')).j.workspace.id;
