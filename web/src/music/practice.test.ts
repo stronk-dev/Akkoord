@@ -52,7 +52,7 @@ test('readiness: only the member\'s own ticks count, all from the one list', asy
 });
 
 // M45: the take moment that goes on the werklijst.
-import { takeMoment } from './practice.ts';
+import { takeMoment, momentSpan } from './practice.ts';
 import { sameSource } from './workedits.ts';
 test('a take moment: the loop, else the section under the playhead, else a window around it', () => {
   const spans = [{ start: 0, end: 30, name: 'Couplet' }, { start: 30, end: 60, name: 'Brug' }, { start: 60, end: 400, name: 'Solo' }];
@@ -68,4 +68,8 @@ test('two moments of one take are two items; the same moment is found', () => {
   assert.ok(sameSource(w, { song: 3, section: 'Brug', take: 7, start: 30, end: 60 } as never));
   assert.ok(!sameSource(w, { song: 3, section: 'Brug', take: 7, start: 90, end: 99 } as never));
   assert.ok(!sameSource(w, { song: 3, section: 'Brug' } as never), 'the song without a moment is its own item');
+});
+test('a moment reads in whole seconds', () => {
+  assert.equal(momentSpan(4.5, 19), '0:04–0:19');
+  assert.equal(momentSpan(97.2, 117.1), '1:37–1:58');
 });

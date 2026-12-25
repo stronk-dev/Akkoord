@@ -14,6 +14,9 @@ export interface WorkItem {
 /** A take moment to practise: a span of the take and the section it falls in ('' when unknown). */
 export interface Moment { take:number; start:number; end:number; section:string }
 const tenth = (v:number) => Math.round(v*10)/10;
+const clockOf = (t:number) => { const s = Math.max(0, Math.round(t)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` };
+/** A moment as people say it: whole seconds, "1:37–1:57". */
+export const momentSpan = (start:number, end:number) => `${clockOf(Math.floor(start))}–${clockOf(Math.ceil(end))}`;
 /**
  * The moment of a take that goes on the werklijst (M45, A2 BC-8: "de brug op
  * 1:42 ging mis"): the loop when one is set; else the section the playhead is
