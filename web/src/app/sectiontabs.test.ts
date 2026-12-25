@@ -16,8 +16,8 @@ test('tab choices are isolated by account, membership, band and section, also wi
   assert.notEqual(tabKey(none, 'ik'), tabKey({...none, account:55}, 'ik'));
 });
 
-test('the mobile setlist tab never displaces the desktop Agenda or follows another role', () => {
-  assert.equal(tabPath(lid, 'agenda', 'sets', true), '/setlijsten');
+test('Setlijsten is no Agenda tab on any width (M32): a remembered one opens Komend', () => {
+  assert.equal(tabPath(lid, 'agenda', 'sets', true), undefined);
   assert.equal(tabPath(lid, 'agenda', 'sets', false), undefined);
   for (const phone of [false, true]) {
     assert.equal(tabPath(lid, 'agenda', 'maand', phone), '/planner');

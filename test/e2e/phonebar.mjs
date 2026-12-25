@@ -19,7 +19,8 @@
 //     stay; the icons right of Samen stand edge to edge at 44 px each, the band
 //     name takes the room, the logo is a link the keyboard reaches and the
 //     faces are one 44 px button that opens "Nu in Akkoord". Agenda opens Komend (what is next, its set, Kom je?) with Maand
-//     and Setlijsten one tap away, and is lit on /planner and /setlijsten;
+//     one tap away, and is lit on /planner; Setlijsten has its own place
+//     under Meer (M32), never a tab of Agenda;
 //   - the badge counts only what needs you: a day part waiting for your
 //     answer, never someone else's change; answering in Agenda clears it;
 //   - Ik is the avatar (the name row opens Ik), Grepen is on Oefenen;
@@ -114,18 +115,23 @@ try {
   await B.ev(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await B.until(`return !document.querySelector('[role=menu]')`);
   const lidMenu = await menuItems(B);
-  check(JSON.stringify(lidMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Scene', 'Band', 'Scene']) && lidMenu[3].startsWith('Scene in de balk zetten'), 'lid 390: Meer has Opnames, the Scene, Band and "Scene in de balk zetten" (Sessies lives in Agenda → Geweest; no Oefenen, Setlijsten, Grepen, Planner or Ik)', lidMenu);
+  check(JSON.stringify(lidMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Setlijsten', 'Opnames', 'Scene', 'Band', 'Scene']) && lidMenu[4].startsWith('Scene in de balk zetten'), 'lid 390: Meer has Setlijsten (M32), Opnames, the Scene, Band and "Scene in de balk zetten" (Sessies lives in Agenda → Geweest; no Oefenen, Grepen, Planner or Ik)', lidMenu);
   await B.click('#railMore');
   check(await B.until(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'lid 390: Meer heads Opnames with Terugluisteren');
   await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Opnames')).click()`);
   check(await B.until(`return location.pathname.endsWith('/opnames')&&document.getElementById('railMore').classList.contains('on')`), 'lid 390: Meer → Opnames in two taps, Meer lit');
-  // Agenda: Komend first, Maand and Setlijsten one tap away; Agenda lit on all three.
+  // Setlijsten has its own place (M32): Meer → Setlijsten, Meer lit, Agenda not, no Agenda strip on the page.
+  await B.click('#railMore');
+  await B.until(`return !!document.querySelector('[role=menu] [role=menuitem]')`);
+  await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Setlijsten')).click()`);
+  check(await B.until(`return location.pathname.endsWith('/setlijsten')&&document.getElementById('vSets').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')&&!document.querySelector('nav.rail a[data-nav=agenda]').classList.contains('on')&&!document.querySelector('#vSets .agseg')`), 'lid 390: Meer → Setlijsten in two taps, Meer lit, Agenda not, no Agenda strip on the page');
+  await shot(B, 'setlijsten-390');
+  // Agenda: Komend first, Maand one tap away, no Setlijsten tab (M32); Agenda lit on both.
   await B.click('nav.rail a[data-nav=agenda]');
   check(await B.until(`return location.pathname.endsWith('/agenda')&&document.getElementById('vAgenda').classList.contains('active')&&!!document.querySelector('#vAgenda .agseg [data-agseg=komend][aria-selected=true]')&&document.querySelector('nav.rail a[data-nav=agenda]').classList.contains('on')`), 'lid 390: Agenda opens Komend, lit', await B.ev(path));
   await shot(B, 'agenda-komend-390');
-  await B.click('#vAgenda [data-agseg=sets]');
-  check(await B.until(`return location.pathname.endsWith('/setlijsten')&&document.querySelector('nav.rail a[data-nav=agenda]').classList.contains('on')&&!document.getElementById('railMore').classList.contains('on')&&!!document.querySelector('#vSets .agseg [data-agseg=sets][aria-selected=true]')`), 'lid 390: Setlijsten from Agenda, Agenda lit, Meer not');
-  await B.click('#vSets [data-agseg=maand]');
+  check(!await B.ev(`return !!document.querySelector('#vAgenda .agseg [data-agseg=sets],#vAgenda .agseg a[href$="/setlijsten"]')`), 'lid 390: the Agenda strip has no Setlijsten tab (M32)');
+  await B.click('#vAgenda [data-agseg=maand]');
   check(await B.until(`return location.pathname.endsWith('/planner')&&document.querySelector('nav.rail a[data-nav=agenda]').classList.contains('on')&&!!document.querySelector('#plHead .agseg [data-agseg=maand][aria-selected=true]')`), 'lid 390: Maand (the Planner) from Agenda, Agenda lit');
   await shot(B, 'agenda-maand-390');
   // The badge: only what needs Bram. Anna plans a rehearsal (asks Bram), then answers it herself (not Bram's to-do).

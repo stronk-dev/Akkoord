@@ -680,7 +680,7 @@ map replaces).
 | Setlijsten | 1.5 (Lesbrief from a set) |
 | Oefenen | 1.3, 2.3 (the invaller's leerlijst) |
 | Oefenen → Grepen | 1.2, 1.3 (also from the song) |
-| Agenda (lid, invaller) → Komend, Maand and Setlijsten | 1.3, 1.5, 2.4, 2.5, 6.3 |
+| Agenda (lid, invaller) → Komend, Week and Maand | 1.3, 2.4, 2.5, 6.3 |
 | Agenda → Geweest | 1.6, 2.7 |
 | Opnames | 1.6; 4.2, 4.3 |
 | Overleg | 3.1–3.6; 1.1 |
@@ -1073,7 +1073,11 @@ and also browsable on its own.
   bar follows the band's loop (U85, band leader's decision, 19 Dec 2026;
   it replaced U50's bar by daily use). A lid, the leader and an invaller get
   Vandaag, Liedjes, a third slot, **Agenda** and Overleg, then Meer with
-  Terugluisteren (Opnames, Sessies), the other of Scene and Oefenen, and Band.
+  **Setlijsten**, Terugluisteren (Opnames, Sessies), the other of Scene and
+  Oefenen, and Band. Setlijsten is a place of its own on every width (M32,
+  band leader's decision, 25 Dec 2026): the rail on a wide screen, Meer on a
+  phone, never a tab of Agenda; links, help and the tour name it, never a
+  position (the tour shows the way through Meer).
   The third slot is **Oefenen or Scene, and it follows the person** (SC16,
   band leader's decisions, 20 and 22 Dec 2026, E51). By default it is
   *Automatisch*: **Oefenen** for a lid, the leader and an invaller, whose
@@ -1120,8 +1124,8 @@ and also browsable on its own.
   **Agenda** initially opens *Komend* (`/agenda`) on the rail and phone bar. The
   same strip switches between *Komend*, *Week* (`/planner/week`), *Maand*
   (`/planner`) and *Geweest* (`/agenda/geweest`) at all widths (G24 took
-  G23's *Week* out; S79 brought it back with more on it, §4ay). On phones
-  *Setlijsten* is a fifth tab. On larger screens it has its own rail link.
+  G23's *Week* out; S79 brought it back with more on it, §4ay). *Setlijsten*
+  is no tab of it (M32): its own rail link, or Meer on a phone.
   *De maat* links straight to appointments on both lists. A bar is one
   Monday-first week. Komend puts four before this one and Geweest twelve.
   The swipeable phone strip keeps two before this week or six in Geweest.

@@ -2091,7 +2091,7 @@ body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[dat
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 /* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
    lid and invaller: Vandaag, Liedjes, Oefenen or Scene (body[data-bar3], SC16; Automatisch or the account's choice, E51), Agenda
-   (Komend, Maand and Setlijsten), Overleg, then Meer (Opnames, the other of Scene and Oefenen, Band).
+   (Komend, Week, Maand, Geweest), Overleg, then Meer (Setlijsten, M32; Opnames, the other of Scene and Oefenen, Band).
    aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
    Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
 @media(max-width:700px){
@@ -2106,15 +2106,14 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{displa
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=oefenen]{display:none}
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=scene]{display:flex}
 }
-/* Agenda (U85): Komend, Maand, Geweest and Setlijsten as one place; the strip shows on a phone, and in Agenda and Maand. */
+/* Agenda (U85): Komend, Week, Maand and Geweest as one place; Setlijsten is a place of its own (M32). */
 .agseg{display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin:0 0 10px}
 .agseg a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;color:var(--mut);text-decoration:none;font-weight:600;font-size:14px}
 .agseg a[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{display:flex}
-/* Wide screen: Setlijsten has its own rail item; the strip switches Komend, Maand and Geweest (K27). */
-@media(min-width:701px){.agseg [data-agseg=sets]{display:none}.agseg{max-width:420px}}
+@media(min-width:701px){.agseg{max-width:420px}}
 @media(max-width:420px){.agseg a{flex:1 1 auto;padding-inline:3px;font-size:13px}}
-@media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}#vSets .slist .agseg{margin:0}}
+@media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}}
 #vAgenda h2{margin:4px 0 6px}
 /* Komend groups dates in calendar order. Each date links to the appointment,
    with its set and day-sheet actions available independently. */
