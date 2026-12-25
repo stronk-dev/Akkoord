@@ -14,6 +14,9 @@ type OfflineHead struct {
 	Old    bool   `json:"old,omitempty"`
 	Ink    string `json:"ink,omitempty"`
 	Timing int64  `json:"timing,omitempty"`
+	// Remarks changes when a remark on the song's own sheet is written,
+	// edited, settled or removed (its offline layer is read again, W99).
+	Remarks string `json:"remarks,omitempty"`
 }
 
 func (s *Store) OfflineHeads(ctx context.Context, ws, member int64) ([]OfflineHead, error) {
@@ -26,6 +29,8 @@ func (s *Store) OfflineHeads(ctx context.Context, ws, member int64) ([]OfflineHe
           WHERE a.workspace_id=s.workspace_id AND a.song_id=coalesce(s.version_of,s.id)
           AND a.private_member_id IS NULL AND (a.recording_id IS NULL OR r.visibility='band')
           AND coalesce(a.version_id,0)=CASE WHEN s.version_of IS NULL THEN coalesce(s.band_row,0) ELSE s.id END),0)
+        ,coalesce((SELECT count(*) || '.' || max(m.id) || '.' || max(m.updated_at) FROM messages m JOIN conversations v ON v.id=m.conversation_id
+          WHERE v.workspace_id=s.workspace_id AND v.song_id=s.id AND v.recording_id IS NULL AND v.event_id IS NULL HAVING count(*) > 0),'')
         FROM songs s WHERE s.workspace_id=?1 AND s.deleted_at IS NULL
           AND (s.version_of IS NULL OR EXISTS (SELECT 1 FROM songs p WHERE p.id=s.version_of AND p.workspace_id=s.workspace_id AND p.deleted_at IS NULL))
         ORDER BY s.id`, ws, member)
@@ -36,7 +41,7 @@ func (s *Store) OfflineHeads(ctx context.Context, ws, member int64) ([]OfflineHe
 	out := []OfflineHead{}
 	for rows.Next() {
 		var h OfflineHead
-		if err := rows.Scan(&h.ID, &h.Rev, &h.Parent, &h.Old, &h.Ink, &h.Timing); err != nil {
+		if err := rows.Scan(&h.ID, &h.Rev, &h.Parent, &h.Old, &h.Ink, &h.Timing, &h.Remarks); err != nil {
 			return nil, err
 		}
 		out = append(out, h)

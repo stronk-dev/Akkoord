@@ -472,5 +472,33 @@ try {
   const dv = await O.ev(`const s=document.querySelector('#s1');return {meta:s.querySelector('.meta')?.textContent||'',open:[...s.querySelectorAll('details.lane[open] summary')].map(x=>x.textContent),bars:[...s.querySelectorAll('.bar')].map(b=>b.textContent)}`);
   check(/Toonsoort C/.test(dv.meta) && !/klinkt in/.test(dv.meta) && dv.bars.includes('C') && dv.open.length === 1 && /Drums/.test(dv.open[0]), 'Dries reads concert pitch with only his drum lane open', dv);
   await shoot('drums');
+
+  // ---------- W99: the road map is Vorm's, and the singer's own lines stand out ----------
+  // R5 Noor stands in as a singer the night before: the road map plays in the
+  // band's Order:, the intro twice, the refrein's hits named; her cue and her
+  // lines are marked like the signed-in sheet marks them (W79), Merel's not.
+  const kust = (await A.ev(req('POST', '/api/songs', { body: 'Title: Kustlijn\nKey: G\nOrder: Intro, Couplet, Refrein, Couplet, Refrein\n\n[Intro] x2\n| G . . . | D . . . |\n\n[Couplet]\n> Zang: Noor\nG              D\nmeeuwengeschreeuw over de dijk\n> Zang: Merel\nC        G\nzilverzand onder de voet\n\n[Refrein]\n> Zang: Noor + Merel\n| C | D | HIT | STOP |\nzoutkorrels op de lippen\n' }))).j.id;
+  const kset = (await A.ev(req('POST', '/api/setlists', { name: 'Kustset', items: [{ song: kust }] }))).j;
+  const kgig = (await A.ev(req('POST', '/api/planner/events', { day: ymd(new Date(Date.now() + 11 * 864e5)), part: 'avond', kind: 'optreden', start: '21:00', place: 'Het Paviljoen', setlist: kset.id }))).j;
+  const noor = (await A.ev(req('POST', `/api/planner/events/${kgig.id}/briefs`, { person: { name: 'Noor', role: 'zang' } }))).j?.url;
+  check(!!noor, 'a personal link for a singer', noor);
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await O.size(w, h);
+    await O.send('Page.navigate', { url: noor }); await sleep(800);
+    const nv = await O.ev(`const s=document.querySelector('#s1');const px=e=>e&&getComputedStyle(e);
+      return {t:document.body.innerText,stops:[...s.querySelectorAll('.form li')].map(l=>l.textContent.replace(/\\s+/g,' ').trim()),
+        cues:[...s.querySelectorAll('.cue')].map(c=>({t:c.textContent,mine:c.classList.contains('mine'),w:px(c).fontWeight})),
+        own:[...s.querySelectorAll('.ln.mine')].map(l=>({w:px(l).fontWeight,bg:px(l).backgroundColor})),lines:s.querySelectorAll('.ln').length,
+        fits:document.documentElement.scrollWidth<=innerWidth,formIn:s.querySelector('.form').getBoundingClientRect().right<=innerWidth+1}`);
+    check(JSON.stringify(nv.stops) === JSON.stringify(['Intro 2 maten ×2', 'Couplet', 'Refrein 4 maten HIT · STOP', 'Couplet', 'Refrein 4 maten HIT · STOP']), `${w}: the road map plays in Order:, the intro ×2, the refrein's bars and hits`, nv.stops);
+    check(nv.cues.length === 3 && nv.cues[0].mine && !nv.cues[1].mine && nv.cues[2].mine && +nv.cues[0].w >= 700, `${w}: her cue and the shared one stand out, Merel's does not`, nv.cues);
+    check(nv.own.length === 2 && nv.own.every(o => +o.w >= 700 && o.bg !== 'rgba(0, 0, 0, 0)'), `${w}: her two sung lines are marked, the other is not`, nv);
+    check(!/meeuwen|dijk|zilverzand|zoutkorrels|lippen/.test(nv.t) && nv.fits && nv.formIn, `${w}: scat only, and it fits`, nv.t);
+    if (SHOTS) for (const theme of ['light', 'dark']) {
+      await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }); await sleep(200);
+      await O.ev(`document.getElementById('s1').scrollIntoView()`); await O.shot(`${SHOTS}/w99-roadmap-${w}-${theme}.png`);
+    }
+    await O.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  }
   finish();
 } catch (e) { finish(e) }
