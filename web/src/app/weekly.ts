@@ -1,4 +1,4 @@
-import { locale, t as uiText } from './i18n.ts';
+import { locale, t as uiText, tn } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // One account schedule for on-screen, push and mail notifications, and
 // one weekly overview. Address consent stays with the verified address.
@@ -133,7 +133,7 @@ export async function showWeek(box: HTMLElement) {
   const list = (items: string[]) => `<ul>${items.map(l => `<li>${l}</li>`).join('')}</ul>`;
   const scene = [
     w.upcoming ? `${uiText('uiAgenda.nieuweEvenementenVanBandsDie')} ${w.upcoming}` : '',
-    w.matches ? `Prikbord · ${w.matches} ${uiText('uiAgenda.nieuweResultaten')}` : '',
+    w.matches ? tn('uiAgenda.prikbordNieuweResultaten', w.matches) : '',
     ...(w.lines ?? []).map(l => `${esc(l.owner)} · ${esc(l.title)}`),
   ].filter(Boolean);
   const html = [

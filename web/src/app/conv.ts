@@ -135,11 +135,19 @@ export function nextAnnText(ms: number): string {
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 864e5);
   return days <= 0 ? uiText('copy.fromTime', {time: t}) : days === 1 ? uiText('copy.fromTomorrow', {time: t}) : uiText('copy.fromDate', {date: d.toLocaleDateString(locale(), {weekday:'long', day:'numeric', month:'long'}), time: t});
 }
+/** The button's own short form: "Vanaf 17:02", "Morgen 17:02", else the long form capitalised. */
+function annShort(ms: number): string {
+  const d = new Date(ms), now = new Date(), t = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 864e5);
+  if (days <= 0) return uiText('uiOverleg.knopVanaf', { time: t });
+  if (days === 1) return uiText('uiOverleg.knopMorgen', { time: t });
+  const s = nextAnnText(ms); return s.charAt(0).toUpperCase() + s.slice(1);
+}
 /** The composer's Mededeling button; within the brake it says when the next may go. */
 function annButton(next: number): string {
   const wait = next > Date.now();
   const tip = wait ? `${uiText('uiOverleg.jeVolgendeMededelingKan')} ${nextAnnText(next)}` : uiText('uiOverleg.mededelingIedereenInDitKanaal');
-  return `<button type="button" class="cvtb cvannb${wait ? ' wait' : ''}" data-a="announce" aria-pressed="false"${wait ? ' aria-disabled="true"' : ''} aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon('megaphone')}<span>${wait ? nextAnnText(next).replace(/^vanaf /, 'Vanaf ').replace(/^morgen vanaf /, `${uiText('uiOverleg.morgen')} `) : 'Mededeling'}</span></button>`;
+  return `<button type="button" class="cvtb cvannb${wait ? ' wait' : ''}" data-a="announce" aria-pressed="false"${wait ? ' aria-disabled="true"' : ''} aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon('megaphone')}<span>${wait ? annShort(next) : uiText('uiOverleg.mededeling')}</span></button>`;
 }
 
 class View implements ConvView {

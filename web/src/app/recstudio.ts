@@ -429,7 +429,7 @@ function segHtml(): string {
   const nudger = (edge: 'start' | 'end') => {
     const b = edge === 'start' ? i - 1 : i, fixed = b < 0 || b >= ss.length - 1;
     return `<span class="re-tin"><input id="re${edge}" value="${clock(s[edge])}" aria-label="${edge === 'start' ? uiText('live.from') : uiText('live.to')}" inputmode="decimal"${fixed ? ' disabled' : ''} data-b="${b}">
-      ${fixed ? '' : `<button class="sm" data-nb="${b}" data-d="-0.1" aria-label="0,1 s eerder" data-tip="${uiAttribute('uiOpnames.n01SecondeEerderAls')}">−</button><button class="sm" data-nb="${b}" data-d="0.1" aria-label="${uiAttribute('uiOpnames.n01SLater')}" data-tip="${uiAttribute('uiOpnames.n01SecondeLater')}">+</button><button class="sm" data-pb="${b}" aria-label="${uiAttribute('uiOpnames.opDeAfspeelpositie')}" data-tip="${uiAttribute('uiOpnames.dezeRandOpDeAfspeelpositie')}">${icon(edge === 'start' ? 'start' : 'end')}</button>`}</span>`;
+      ${fixed ? '' : `<button class="sm" data-nb="${b}" data-d="-0.1" aria-label="${uiAttribute('uiOpnames.n01SEerder')}" data-tip="${uiAttribute('uiOpnames.n01SecondeEerderAls')}">−</button><button class="sm" data-nb="${b}" data-d="0.1" aria-label="${uiAttribute('uiOpnames.n01SLater')}" data-tip="${uiAttribute('uiOpnames.n01SecondeLater')}">+</button><button class="sm" data-pb="${b}" aria-label="${uiAttribute('uiOpnames.opDeAfspeelpositie')}" data-tip="${uiAttribute('uiOpnames.dezeRandOpDeAfspeelpositie')}">${icon(edge === 'start' ? 'start' : 'end')}</button>`}</span>`;
   };
   const marks = c?.marks ?? [];
   return `<section class="re-card re-seg">
@@ -467,8 +467,8 @@ function titleField(c: Chapter & { song?: number }): string {
 
 const PUB: Record<string, [string, string]> = uiTable(() => ({
   none: [uiText('uiLiedjes.nietGepubliceerd'), uiText('uiOpnames.deBandHeeftDitNummer')],
-  published: ['gepubliceerd', uiText('uiOpnames.deBandHeeftDitNummer2')],
-  changed: ['gewijzigd', uiText('uiOpnames.veranderdSindsHetPublicerenBijwerken')],
+  published: [uiText('uiOpnames.gepubliceerd'), uiText('uiOpnames.deBandHeeftDitNummer2')],
+  changed: [uiText('uiOpnames.gewijzigd'), uiText('uiOpnames.veranderdSindsHetPublicerenBijwerken')],
   withdrawn: [uiText('uiOpnames.uitDeBand'), uiText('uiOpnames.uitDeBandGehaaldPubliceer')],
 }));
 /** A song segment's publication state as a chip (a source only): niet gepubliceerd / gepubliceerd → / gewijzigd. */
@@ -498,7 +498,7 @@ function levelHtml(): string {
       <button class="sm" data-e="norm" id="reNorm" aria-pressed="${l.norm}" data-tip="${proxy ? uiText('uiOpnames.normaliserenDeServerMaakteEen') : uiText('uiOpnames.normaliserenAkkoordZetHetLuide')}">${icon('auto')} ${uiText('uiOpnames.normaliseren')}</button>
       <span class="small">${l.norm ? `${proxy ? 'server, ' : ''}≈ ${L.fmtDb(l.normDb)}` : uiText('uiShell.uit')}</span>
     </div>
-    <label class="re-f" data-tip="${uiAttribute('uiOpnames.hetVolumeVanDeHele')}">Volume hele opname
+    <label class="re-f" data-tip="${uiAttribute('uiOpnames.hetVolumeVanDeHele')}">${uiText('uiOpnames.volumeHeleOpname')}
       <span class="re-gainrow"><input type="range" id="reGain" min="${L.MIN_REC_GAIN}" max="${L.MAX_REC_GAIN}" step="0.5" value="${l.gain}"><input type="number" id="reGainN" min="${L.MIN_REC_GAIN}" max="${L.MAX_REC_GAIN}" step="0.5" value="${l.gain}" aria-label="${uiAttribute('uiOpnames.volumeInDB')}"> dB</span></label>
     <div class="re-gainbtns"><button class="sm" data-gd="-3">−3 dB</button><button class="sm" data-gd="3">+3 dB</button><button class="sm" data-gd="6">+6 dB</button><button class="sm" data-e="gain0">0 dB</button></div>
     <p class="small" id="reLvlStat"></p>
@@ -789,7 +789,7 @@ function bindMain(cv: HTMLCanvasElement) {
       if (!drag.free && !e.altKey) t = magnet(t, drag.i, W);
       const n = T.moveBoundary(doc(), dur(), drag.i, t);
       if (n) { const r = rec()!; r.chapters = n.chapters as Chapter[]; r.skips = n.skips; bounds = n.bounds ?? [] }
-      hint(`${uiText('uiOpnames.randOp')} ${clock(segs()[drag.i]?.end ?? t)}${e.altKey || drag.free ? ' (precies)' : host.snapOn() ? ` ${uiText('uiOpnames.loslatenNaarDeStilteIn')}` : ''}`);
+      hint(`${uiText('uiOpnames.randOp')} ${clock(segs()[drag.i]?.end ?? t)}${e.altKey || drag.free ? ' ' + uiText('uiOpnames.precies') : host.snapOn() ? ` ${uiText('uiOpnames.loslatenNaarDeStilteIn')}` : ''}`);
       drawCanvas(); return;
     }
     if (drag?.k === 'scrub') {

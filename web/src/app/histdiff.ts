@@ -21,7 +21,7 @@ export function diffHtml(d: LineDiff[], context = 1): string {
   return `<div class="hdiff">${out}</div>`;
 }
 
-const where = (c: GripChange) => (c.section ? `in ${c.section}` : uiText('uiLiedjes.heleLiedje2')) + (c.instrument ? ` · ${c.instrument}` : '');
+const where = (c: GripChange) => (c.section ? uiText('uiLiedjes.inSectie', {section: c.section}) : uiText('uiLiedjes.heleLiedje2')) + (c.instrument ? ` · ${c.instrument}` : '');
 
 /** The grip changes as a list; null: the grips of one side are not known. */
 export function gripsHtml(changes: GripChange[] | null): string {

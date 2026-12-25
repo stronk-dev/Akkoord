@@ -75,7 +75,7 @@ function privacyChecks(p:Policy) {
     <ul>${p.differences.map(d=>`<li>${esc(d)}</li>`).join('')}</ul>
     <details><summary>${uiText('uiBeheer.vergelijkMetHetHuidigeSjabloon')}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(p.template)}</pre></details>
     <p class="small">${uiText('uiBeheer.jeEigenTekstBlijftStaan')}</p></section>`:''}
-    <details data-policy-hosts><summary>${uiText('uiBeheer.uitgaandeVerbindingen')} ${count} actief</summary>
+    <details data-policy-hosts><summary>${uiText('uiBeheer.uitgaandeVerbindingenActief',{n:count})}</summary>
       <p class="small">${uiText('uiBeheer.dezeInstellingenBepalenWelkeDiensten')}</p>
       <ul style="overflow-wrap:anywhere">${p.destinations.map(d=>`<li>${esc(d.label)} · <code>${esc(d.host)}</code> · ${d.enabled?'aan':'uit'}</li>`).join('')}</ul>
     </details>`;
@@ -398,7 +398,7 @@ function updateNavigation() {
   const paused = PAUSES.filter(([k])=>ov!.config.pauses[k]?.on);
   const warning = root.querySelector<HTMLElement>('#admIncident')!;
   warning.hidden = !paused.length;
-  warning.innerHTML = paused.length ? `${icon('warn')}<b>${uiText('uiBeheer.gepauzeerd2')} ${paused.map(([,label])=>label).join(' · ')}</b> ${link('Pauzes beheren','toelaten',{focus:'admPauses'})}` : '';
+  warning.innerHTML = paused.length ? `${icon('warn')}<b>${uiText('uiBeheer.gepauzeerd2')} ${paused.map(([,label])=>label).join(' · ')}</b> ${link(uiText('uiBeheer.pauzesBeheren'),'toelaten',{focus:'admPauses'})}` : '';
   for (const [k] of tabRoutes) {
     const label=adminTab(k);
     const n=count(ov,k);
@@ -796,7 +796,7 @@ function planRow(p:Plan) {
   return `<form class="admcard form" data-plan="${esc(p.key)}" data-rev="${p.rev}"${p.key==='basis'?' id="admBasis"':''}>
     <div class="admrow"><h3 class="grow">${esc(p.key || uiText('uiBeheer.nieuwPlan'))}${standard?` <span class="admpill">${uiText('uiOpnames.standaard')}</span>`:''}${p.key==='basis'?` <span class="admpill">${uiText('uiBeheer.terugval')}</span>`:''}</h3>
       ${p.key?link(p.bands+' band'+(p.bands===1?'':'s'),'bands',{plan:p.key}):''}</div>
-    <div class="admplanname">${p.key?'':`<label class="field"><span>${uiText('uiBeheer.plancode')}</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>`}
+    <div class="admplanname">${p.key?'':`<label class="field"><span>${uiText('uiBeheer.plancode')}</span><input name="key" maxlength="24" placeholder="${uiAttribute('uiBeheer.bijvPlus')}" required></label>`}
       <label class="field"><span>${uiText('set.name')}</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
       <label class="field"><span>${esc(planText('plans.rank'))}</span><input name="rank" type="number" step="1" min="${p.key==='basis'?0:1}" max="1000000000" value="${p.rank??''}" ${p.key==='basis'?'disabled':p.key?'required':''}></label>
       <label class="field"><span>${uiText('uiBeheer.sporen')} ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
@@ -880,9 +880,9 @@ const bandHeading=(b:ABand)=>`${badgePills(b.badges)}${stateLabel(b.status)?`<sp
 
 async function drawBands(body:HTMLElement,access=false) {
   const ui=list(access?{scope:'toegangslijst',form:'admAllowedFind',title:uiText('uiBeheer.toegangslijstPerBand'),placeholder:uiText('uiBeheer.naamOfCode'),
-    categories:{'':uiText('songs.all'),allowed:'Toegestaan',blocked:uiText('uiBeheer.nietOpLijst')},sorts:{name:uiText('set.name'),newest:uiText('uiOpnames.nieuwsteEerst')}}:{title:uiText('firstguide.bands'),placeholder:uiText('uiBeheer.naamOfCode'),plans:ov!.plans,
-    categories:{'':uiText('songs.all'),active:'Actief',grace:uiText('uiBeheer.planLooptAf'),readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:uiText('uiBeheer.nietOpLijst'),usage:uiText('uiBeheer.vanaf80'),parts:uiText('uiBeheer.sporen'),video:uiText('uiLiedjes.video')},
-    sorts:{name:uiText('set.name'),activity:uiText('uiBeheer.laatstActief'),size:'Meeste opslag',newest:uiText('uiOpnames.nieuwsteEerst')}});
+    categories:{'':uiText('songs.all'),allowed:uiText('uiBeheer.toegestaan'),blocked:uiText('uiBeheer.nietOpLijst')},sorts:{name:uiText('set.name'),newest:uiText('uiOpnames.nieuwsteEerst')}}:{title:uiText('firstguide.bands'),placeholder:uiText('uiBeheer.naamOfCode'),plans:ov!.plans,
+    categories:{'':uiText('songs.all'),active:uiText('uiBeheer.actief'),grace:uiText('uiBeheer.planLooptAf'),readonly:uiText('uiBeheer.alleenLezen'),allowed:uiText('uiBeheer.toegestaan'),blocked:uiText('uiBeheer.nietOpLijst'),usage:uiText('uiBeheer.vanaf80'),parts:uiText('uiBeheer.sporen'),video:uiText('uiLiedjes.video')},
+    sorts:{name:uiText('set.name'),activity:uiText('uiBeheer.laatstActief'),size:uiText('uiBeheer.meesteOpslag'),newest:uiText('uiOpnames.nieuwsteEerst')}});
   const r=await adm<Page<ABand>>('GET','/api/admin/bands?'+ui.query);
   if (!body.isConnected)return;
   if (!r.ok){body.textContent=uiText('uiBeheer.bandsLadenLukteNiet');return}
@@ -945,7 +945,7 @@ async function drawBand(body:HTMLElement,id:number) {
     return `<label class="field"><span>${features[k]}</span><select name="${k}">
       <option value=""${choice==null?' selected':''}>${uiText('uiBeheer.plan2')} ${inherited}</option>
       ${k==='parts'?partsOptions(choice as Parts):`<option value="on"${choice===true?' selected':''}>${uiText('common.on')}</option><option value="off"${choice===false?' selected':''}>${uiText('firstday.off')}</option>`}
-      </select><small class="small">${unavailable || `${uiText('uiLiedjes.nu4')} `+capText(value)}${choice==null?'':' · eigen keuze'}</small></label>`;
+      </select><small class="small">${unavailable || `${uiText('uiLiedjes.nu4')} `+capText(value)}${choice==null?'':' · '+uiText('uiBeheer.eigenKeuze')}</small></label>`;
   };
   body.innerHTML=`<div class="admrow">${back}<span class="small">${uiText('rail.band')} ${id} · ${uiText('beheer.since',{day:day(b.created)})} · ${b.last_active?uiText('beheer.lastActiveOn',{day:day(b.last_active)}):uiText('uiBeheer.nogGeenActiviteit')}</span></div>
     <section class="admcard" id="admBand" data-band="${id}">
@@ -1059,10 +1059,10 @@ function stateDialog(b: ABand, save: (s: BandState) => void) {
   d.className = 'dlg'; d.id = 'admStateDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const s = b.status, opt = (v: string, l: string, hint: string) => `<label class="admswitch"><input type="radio" name="state" value="${v}"${s.state === v ? ' checked' : ''}> <span>${l}<br><span class="small">${hint}</span></span></label>`;
   d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('lock')}<span>${uiText('uiBeheer.statusVan')} ${esc(b.name)}</span></h2>
-    ${s.reason === 'opheffen' ? `<p class="small" id="admStateClose">${uiText('uiBeheer.deLedenHeffenDezeBand')}${s.closes ? ` (gewist op ${new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })})` : ''}${uiText('uiBeheer.eenAndereStatusDraaitDat')}</p>` : ''}
-    ${opt('active', 'Actief', uiText('uiBeheer.allesWerkt'))}
+    ${s.reason === 'opheffen' ? `<p class="small" id="admStateClose">${uiText('uiBeheer.deLedenHeffenDezeBand')}${s.closes ? ` ${uiText('uiBeheer.gewistOp', {date: new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })})}` : ''}${uiText('uiBeheer.eenAndereStatusDraaitDat')}</p>` : ''}
+    ${opt('active', uiText('uiBeheer.actief'), uiText('uiBeheer.allesWerkt'))}
     ${opt('grace', uiText('uiBeheer.planLooptAf'), uiText('uiBeheer.allesWerktNogDeLeden'))}
-    ${opt('readonly', 'Alleen-lezen', uiText('uiBeheer.deHeleBandNietsWijzigen'))}
+    ${opt('readonly', uiText('uiBeheer.alleenLezen'), uiText('uiBeheer.deHeleBandNietsWijzigen'))}
     <div class="field"><label for="admStateWhy">${uiText('uiScene.reden')}</label><select id="admStateWhy" name="reason"><option value="admin"${s.reason !== 'plan' ? ' selected' : ''}>${uiText('uiBeheer.gepauzeerdDoorDeBeheerder')}</option><option value="plan"${s.reason === 'plan' ? ' selected' : ''}>${uiText('uiBeheer.planVerlopen')}</option></select></div>
     <div class="field"><label for="admStateNote">${uiText('uiBeheer.berichtVoorDeLedenNiet')}</label><input id="admStateNote" name="note" maxlength="300" value="${esc(s.note ?? '')}"></div>
     <div class="dlga"><button type="button" value="">${uiText('firstsub.cancel')}</button><button class="pri" value="ok">${uiText('firstday.save')}</button></div></form>`;
@@ -1125,7 +1125,7 @@ async function drawChain(body: HTMLElement) {
     <div id="admChain">${uiText('firstguide.loading')}</div>`;
   const query = body.querySelector<HTMLInputElement>('#admChainQ')!;
   const tree = body.querySelector<HTMLElement>('#admChain')!;
-  const name = (x: ChainEntry) => (x.deleted ? 'Verwijderd' : x.name || uiText('menu.account')) + ' #' + x.id;
+  const name = (x: ChainEntry) => (x.deleted ? uiText('uiBeheer.verwijderd') : x.name || uiText('menu.account')) + ' #' + x.id;
   const count = (n: number) => n + (n === 1 ? ' maatregel' : ' maatregelen');
   const render = (focus?: number) => {
     const byId = new Map(rows.map((x, i) => [x.id, i]));
@@ -1134,15 +1134,15 @@ async function drawChain(body: HTMLElement) {
     if (focus) shown = Math.max(shown, 1 + matches.findIndex(x => x.id === focus));
     tree.innerHTML = matches.slice(0, shown).map(x => {
       const parent = x.parent && rows[byId.get(x.parent)!];
-      const origin = x.via === 'request' ? uiText('uiBeheer.aanvraagGoedgekeurd') : parent ? 'Uitgenodigd' : x.via === 'band' ? (x.band_inviter ? `${uiText('uiBeheer.banduitnodigingVan')} ` + esc(x.band_inviter) : uiText('uiBeheer.viaBand')) : uiText('uiBeheer.viaBeheer');
+      const origin = x.via === 'request' ? uiText('uiBeheer.aanvraagGoedgekeurd') : parent ? uiText('uiBeheer.uitgenodigd') : x.via === 'band' ? (x.band_inviter ? `${uiText('uiBeheer.banduitnodigingVan')} ` + esc(x.band_inviter) : uiText('uiBeheer.viaBand')) : uiText('uiBeheer.viaBeheer');
       return `<details data-chain="${x.id}"${x.total >= 2 ? ' data-flag' : ''} style="margin-left:${needle ? 0 : Math.min(x.depth, 6)*12}px">
         <summary><b>${esc(name(x))}</b> ${x.total ? `<span class="admpill${x.total >= 2 ? ' warn' : ''}">${count(x.total)} in tak</span>` : ''}
           ${x.paused ? `<span class="admpill">${uiText('uiBeheer.uitnodigingenStil')}</span>` : ''}${x.frozen ? `<span class="admpill">${uiText('uiBeheer.bevroren')}</span>` : ''}
           <span class="small">${origin}${parent ? ' '+esc(uiText('beheer.byName',{name:name(parent)})) : ''}${x.band ? ' · '+esc(x.band) : ''} · ${day(x.created)}</span>
-          <span class="small">${x.deleted ? 'Verwijderd' : x.probation ? `${uiText('uiBeheer.proeftijdTot')} `+day(x.probation) : uiText('uiBeheer.geenProeftijd')} · ${count(x.actions)} ${uiText('uiBeheer.voorDitAccount')}</span></summary>
+          <span class="small">${x.deleted ? uiText('uiBeheer.verwijderd') : x.probation ? `${uiText('uiBeheer.proeftijdTot')} `+day(x.probation) : uiText('uiBeheer.geenProeftijd')} · ${count(x.actions)} ${uiText('uiBeheer.voorDitAccount')}</span></summary>
         ${x.deleted ? `<p class="small">${uiText('uiBeheer.ditAccountIsVerwijderd')}</p>` : `<div class="admrow">
           ${link(uiText('beheer.viewAccount'),'mensen',{account:x.id},'admjump')}
-          <button data-switch>${uiText('uiBeheer.uitnodigingen')} ${x.paused ? 'hervatten' : 'pauzeren'}</button>
+          <button data-switch>${uiText(x.paused ? 'uiBeheer.uitnodigingenHervatten' : 'uiBeheer.uitnodigingenPauzeren')}</button>
           <button class="danger" data-freeze>${uiText('uiBeheer.takBevriezen')}</button></div>
           <form class="admrow"><label>${uiText('uiBeheer.maximaalOpenUitnodigingen')} <input type="number" min="0" max="9007199254740991" required name="quota" value="${x.quota}"></label>
             <button type="submit">${uiText('uiBeheer.limietOpslaan')}</button></form>`}</details>`;
@@ -1177,7 +1177,7 @@ async function drawChain(body: HTMLElement) {
         }
         if (!targets.length) { toast(uiText('uiBeheer.geenAccountsMeerOmTe')); return }
         const note = `${uiText('uiBeheer.ditBlokkeertBerichtenInGedeelde')}<br><br><b>${tn('beheer.toFreeze', targets.length)}</b><br>${targets.map(y => esc(name(y))).join('<br>')}`;
-        if (await modal({title:`${uiText('uiBeheer.takVan')} `+name(x)+' bevriezen?', ok:uiText('uiBeheer.takBevriezen2'), note})) {
+        if (await modal({title:uiText('uiBeheer.takBevriezenVraag', {name: name(x)}), ok:uiText('uiBeheer.takBevriezen2'), note})) {
           await save({action:'freeze', accounts:targets.map(y => y.id)}, 'Tak bevroren.');
         }
       };
@@ -1674,13 +1674,13 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
   // (S3 without a bucket), never shown disabled.
   const can=(v:string)=>!v.includes('s3')||data.s3||key0===v;
   const key0=data.default;
-  const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?uiText('uiBeheer.opslagVoorDezeBand'):'Standaardopslag'}</span><select name="policy">
+  const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?uiText('uiBeheer.opslagVoorDezeBand'):uiText('adminMsg.base')}</span><select name="policy">
     ${inherit?`<option value="">${uiText('uiBeheer.standaard')} ${labels[data.default]}</option>`:''}
     ${Object.entries(labels).filter(([v])=>can(v)||key===v).map(([v,label])=>`<option value="${v}" ${key===v?'selected':''}>${label}</option>`).join('')}</select></label>`;
   // With a storage machine the choice lives on its card (Opnames); here
   // only progress, and in a band's page a line with a link to that row.
   const onCard=!!worker?.machine;
-  const words:Record<string,string>={local:uiText('uiBeheer.nietOpDeMachine'),'local+s3':'Kopie '+on,'s3+local':'Kopie '+on,s3:`${uiText('uiBeheer.alleen')} `+on};
+  const words:Record<string,string>={local:uiText('uiBeheer.nietOpDeMachine'),'local+s3':uiText('uiBeheer.kopieWaar',{where:on}),'s3+local':uiText('uiBeheer.kopieWaar',{where:on}),s3:`${uiText('uiBeheer.alleen')} `+on};
   const cardLink=(title:string)=>worker?.machine?link(title,'machines',{card:worker.machine,row:'class:recordings'}):link(title,'machines');
   const save=`<button class="sm" hidden>${uiText('firstday.save')}</button>`;
   const [stLabel,stHint,stWarn]=storageState(data);
@@ -1792,7 +1792,7 @@ async function drawHealth(body: HTMLElement) {
     return `<div class="admmeter${level}" id="admDisk-${key}" role="group" aria-label="${esc(label)}">
       <div class="admmeterhead"><b>${esc(label)}</b><span class="admmeternum">${size(d.bytes)}</span></div>
       ${known ? `<div class="admbar" role="meter" aria-label="${esc(label)}: schijf ${pct}% bezet" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i class="mine" style="width:${mine.toFixed(1)}%"></i><i class="rest" style="width:${rest.toFixed(1)}%"></i></div>
-      <p class="small">${pct}${uiText('uiBeheer.vanDieSchijfBezet')} <b>${size(d.free!)}</b> ${uiText('uiBeheer.vrijVan')} ${size(total)}${pct >= 90 ? ' · maak ruimte vrij' : ''}</p>` : `<p class="small">${uiText('uiBeheer.vrijeRuimteOnbekend')}</p>`}
+      <p class="small">${pct}${uiText('uiBeheer.vanDieSchijfBezet')} <b>${size(d.free!)}</b> ${uiText('uiBeheer.vrijVan')} ${size(total)}${pct >= 90 ? ' · ' + uiText('uiBeheer.maakRuimteVrij') : ''}</p>` : `<p class="small">${uiText('uiBeheer.vrijeRuimteOnbekend')}</p>`}
       <p class="small admmeterhint">${hint}${d.path ? ` <span class="admpath">${esc(d.path)}</span>` : ''}</p></div>`;
   };
   // The backup as a status strip: one word for the state, then the last run.
@@ -1968,7 +1968,7 @@ async function drawPleinen(body: HTMLElement) {
   const label = (m: ForumPerson) => m.band ? `${m.name} · ${m.band}` : m.name;
   const mods = (p: Plein) => p.moderators.map(label).join(', ') || uiText('uiAgenda.nogNiemand');
   const ui=list({title:uiText('talk.pleinen'),placeholder:uiText('uiBeheer.naamSoortOfModerator'),
-    categories:{'':uiText('songs.all'),voorgesteld:uiText('uiBeheer.voorstellen'),open:uiText('uiBeheer.open'),gesloten:'Gesloten'},
+    categories:{'':uiText('songs.all'),voorgesteld:uiText('uiBeheer.voorstellen'),open:uiText('uiBeheer.open'),gesloten:uiText('uiBeheer.gesloten')},
     sorts:{newest:uiText('uiOpnames.nieuwsteEerst'),oldest:'Oudste eerst',name:uiText('set.name')}});
   const rows=ui.local(r.j.pleinen.filter(p=>['voorgesteld','open','gesloten'].includes(p.state)),p=>({
     at:p.id,category:p.state,name:p.title,terms:[p.title,p.kind,p.about,mods(p)]}));
@@ -2002,7 +2002,7 @@ async function drawPleinen(body: HTMLElement) {
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">${uiText('uiBeheer.eersteModerator2')} ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} ${uiText('uiBeheer.goedkeuren')}</button><button class="sm" data-preject="${p.id}">${uiText('uiBeheer.afwijzen2')}</button></div></div>`).join('') || `<p class="small">${uiText('uiBeheer.geenOpenVoorstellen')}</p>`}</div></section>
     <section${live.length?'':' hidden'}><h3>${uiText('uiBeheer.pleinen')}${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? cafeCard(p) : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">${uiText('uiBeheer.archiverenInCafe')}</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ` <span class="admpill warn">${uiText('uiOverleg.geenModerator2')}</span>` : ''}</h3>
-      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">${uiText('uiBeheer.moderatie')} ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · ${esc(planText('terms.pleinOffer', {name:p.offer_to}))}` : ''}</p>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">${uiText('uiBeheer.moderatie')} ${esc(mods(p))}${p.slow ? ` · ${uiText('uiBeheer.langzaamSeconden', {n: p.slow})}` : ''}${p.offer_to ? ` · ${esc(planText('terms.pleinOffer', {name:p.offer_to}))}` : ''}</p>
       ${p.state === 'open' && owners.length ? `<form class="admrow" data-passign><label class="field"><span>${p.orphan ? uiText('uiBeheer.moderatorKiezen') : uiText('uiBeheer.moderatorenVervangenDoor')}</span><select name="moderator" required><option value="">${uiText('uiBeheer.kiesEenMuzikant')}</option>${options()}</select></label>
         <button class="sm${p.orphan ? ' pri' : ''}">${uiText('chart.assign')}</button></form>` : ''}
       <form class="admpedit" data-pedit hidden><label>${uiText('set.name')} <input name="title" maxlength="60" required value="${esc(p.title)}"></label>

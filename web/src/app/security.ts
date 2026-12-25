@@ -52,7 +52,7 @@ export async function reauth(acc?: Acc, why = uiText('uiIk.inloggegevensWijzigen
     const { dialog: d, show: showForm } = formDialog('ask'), id = 'dlg' + uid();
     d.className = 'dlg'; d.id = 'reauthDlg'; d.setAttribute('aria-labelledby', id);
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${icon('lock')}<span>${uiText('uiIk.bevestigDatJijHetBent')}</span></h2>
-      <p class="small">${esc(why)} ${uiText('uiIk.bevestigMet')} ${[pk && uiText('uiIk.eenPasskey'), acc!.password && uiText('uiIk.jeWachtwoord'), uiText('uiIk.jeHerstelcode')].filter(Boolean).join(' of ')}.</p>
+      <p class="small">${esc(why)} ${uiText('uiIk.bevestigMetWays', { ways: new Intl.ListFormat(locale(), { type: 'disjunction' }).format([pk && uiText('uiIk.eenPasskey'), acc!.password && uiText('uiIk.jeWachtwoord'), uiText('uiIk.jeHerstelcode')].filter((w): w is string => !!w)) })}</p>
       ${pk ? `<button type="button" class="pri" data-r="pk">${icon('key')} ${uiText('uiIk.metPasskeyBevestigen')}</button>` : ''}
       ${acc!.password ? `<label class="dlgf"><span>${uiText('uiIk.huidigWachtwoord')}</span><input name="pw" type="password" autocomplete="current-password" maxlength="256"></label>` : ''}
       <details${acc!.password ? '' : ' open'}><summary class="small">${uiText('uiIk.metHerstelcode')}</summary><label class="dlgf"><span>${uiText('uiIk.je12Woorden')}</span><input name="ph" type="password" autocomplete="off" maxlength="256"></label>
@@ -118,8 +118,8 @@ export async function drawSignin(a: Acc) {
   const pk = await serverPasskeys();
   const box = document.getElementById('aSignin'); // after the await: the page may have been redrawn
   if (!box) return;
-  const keys = a.passkeys.map(p => `<div class="grant" data-pk="${p.id}"><div><b>${icon('key')} ${esc(p.name || 'Passkey')}</b>
-      <span class="small">${uiText('uiIk.toegevoegd')} ${day(p.created)}${p.synced ? ` ${uiText('uiIk.gesynchroniseerdOokOpJeNieuwe')}` : ` ${uiText('uiIk.alleenOpDitApparaat')}`} · ${p.last_used ? 'laatst gebruikt ' + esc(when(p.last_used)) : uiText('uiIk.nogNietGebruikt')}</span></div>
+  const keys = a.passkeys.map(p => `<div class="grant" data-pk="${p.id}"><div><b>${icon('key')} ${esc(p.name || uiText('uiShell.passkey'))}</b>
+      <span class="small">${uiText('uiIk.toegevoegd')} ${day(p.created)}${p.synced ? ` ${uiText('uiIk.gesynchroniseerdOokOpJeNieuwe')}` : ` ${uiText('uiIk.alleenOpDitApparaat')}`} · ${p.last_used ? uiText('uiIk.laatstGebruikt', { when: esc(when(p.last_used)) }) : uiText('uiIk.nogNietGebruikt')}</span></div>
       <button class="sm" data-pkrm="${p.id}" aria-label="${uiAttribute('uiShell.passkey')} ${esc(p.name)} ${uiAttribute('uiIk.verwijderen')}">${uiText('firstday.delete')}</button></div>`).join('');
   const html = `<p class="small" id="accountRecoveryGuide">${esc(recoveryGuide(true))}</p>
     <div class="accountBox" id="pkBox"><b>${uiText('uiIk.passkeys')}</b>
@@ -127,7 +127,7 @@ export async function drawSignin(a: Acc) {
       <div id="pkList">${keys || `<span class="small">${uiText('uiIk.nogGeenPasskey')}</span>`}</div>
       ${pk ? `<div class="row"><button data-b="pkAdd"${a.passkeys.length ? '' : ' class="pri"'}>${icon('plus')} ${uiText('uiIk.passkeyToevoegen')}</button></div>` : ''}</div>
     <form class="accountBox" id="pwForm" autocomplete="on"><b>${uiText('uiShell.gebruikersnaamEnWachtwoord')}</b>
-      <span class="small">${a.password ? `${uiText('uiIk.ingesteldAls')} <b>${esc(a.username ?? '')}</b> sinds ${day(a.password)}.` : uiText('uiIk.nogNietIngesteldEenGebruikersnaam')}</span>
+      <span class="small">${a.password ? uiText('uiIk.ingesteldAlsSinds', { user: `<b>${esc(a.username ?? '')}</b>`, day: day(a.password) }) : uiText('uiIk.nogNietIngesteldEenGebruikersnaam')}</span>
       <div class="field-pair">
         <div class="field"><label for="pwUser">${uiText('login.username')}</label><input id="pwUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="32" value="${esc(a.username ?? '')}" required></div>
         <div class="field"><label for="pwNew">${a.password ? uiText('uiIk.nieuwWachtwoord') : uiText('login.password')}</label><input id="pwNew" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></div>

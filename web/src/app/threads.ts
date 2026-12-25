@@ -135,7 +135,7 @@ export function decisionLabel(t:Thread,now=Date.now()) {
   if(!d)return '';
   if(d.state==='blocked'&&d.method==='reject')return uiText('myCrew.declined');
   if(d.state==='blocked'&&d.method==='unanswered')return uiText('guestProposal.unanswered');
-  if(d.state!=='pending')return {applied:d.change?uiText('uiOverleg.voorstelToegepast'):uiText('uiOverleg.bezettingBijgewerkt'),blocked:uiText('uiOverleg.gestoptNaBezwaar'),withdrawn:'Ingetrokken',undone:'Teruggedraaid',stale:uiText('uiOverleg.nietToegepast')}[d.state];
+  if(d.state!=='pending')return {applied:d.change?uiText('uiOverleg.voorstelToegepast'):uiText('uiOverleg.bezettingBijgewerkt'),blocked:uiText('uiOverleg.gestoptNaBezwaar'),withdrawn:uiText('uiOverleg.ingetrokken'),undone:uiText('uiOverleg.teruggedraaid'),stale:uiText('uiOverleg.nietToegepast')}[d.state];
   if(now>=d.deadline)return uiText('uiOverleg.wachtOpDeUitslag');
   if(t.votes?.some(v=>v.choice==='nee'))return uiText('uiOverleg.bezwaarInOverleg');
   // A guest's proposal needs a lid's Akkoord: silence never lets it through (S66).

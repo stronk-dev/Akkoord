@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { t as uiText, tn } from './i18n.ts';
 // The device keeps each full membership's text library (DESIGN §9d).
 // Selection, pruning and badges are independent of storage and networking.
 import { addMonths, monthGrid } from './quorum.ts';
@@ -110,7 +110,7 @@ export function relPath(url: string): string {
 /** Dutch reason for a partial result. */
 export function reasonText(m: { total: number; songs: number }, why: '' | 'storage' | 'network'): string {
   if (why === 'storage') return uiText('uiIk.geenRuimteOmTeBewaren');
-  if (m.songs) return `${m.songs} ${uiText('setlist.song')}${m.songs === 1 ? '' : 's'} ${uiText('uiIk.nogNietBewaard')}${why === 'network' ? ` ${uiText('uiLiedjes.geenVerbinding')}` : ''}`;
+  if (m.songs) return `${tn('uiIk.liedjesNogNietBewaard', m.songs)}${why === 'network' ? ` ${uiText('uiLiedjes.geenVerbinding')}` : ''}`;
   if (m.total) return why === 'network' ? uiText('uiIk.nogNietBewaardGeenVerbinding') : uiText('uiIk.nogNietHelemaalBewaard');
   return '';
 }

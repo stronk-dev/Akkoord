@@ -38,7 +38,8 @@
    "en uiScene.wilSpelenPlaatsen": "Looking to play is the name of the Wil spelen post type on the Prikbord",
    "en uiLanding.huisBekijken": "What's on is the name of the Uitagenda page the link opens",
    "en uiBeheer.spotifyKoppelenPerLid": "Spotify is a product name, written with its capital; the rest is sentence case",
-   "en uiBeheer.spotifySleutelsVerwijderen": "Spotify is a product name, written with its capital; the rest is sentence case"
+   "en uiBeheer.spotifySleutelsVerwijderen": "Spotify is a product name, written with its capital; the rest is sentence case",
+   "en uiBeheer.spotifySleutelsBewaren": "Spotify is a name; the Dutch writes it inside the compound Spotify-sleutels"
   }
  }
 }

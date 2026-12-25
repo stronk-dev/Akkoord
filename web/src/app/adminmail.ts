@@ -14,7 +14,7 @@ export interface MailStatus {
 
 /** What a test's outcome class means, in the step that failed. */
 export const MAIL_CLASS: Record<string, string> = uiTable(() => ({
-  sent: 'Verzonden', connect: uiText('uiBeheer.kanDeMailserverNietBereiken'), tls: uiText('uiBeheer.beveiligdeVerbindingMisluktGeenTLS'),
+  sent: uiText('uiBeheer.verzonden'), connect: uiText('uiBeheer.kanDeMailserverNietBereiken'), tls: uiText('uiBeheer.beveiligdeVerbindingMisluktGeenTLS'),
   auth: uiText('uiBeheer.inloggenGeweigerdControleerGebruikerEn'), sender: uiText('uiBeheer.afzenderGeweigerdMagDitAccount'),
   recipient: uiText('uiBeheer.ontvangerGeweigerd'), temporary: uiText('uiBeheer.tijdelijkGeweigerdProbeerHetLater'), timeout: uiText('uiBeheer.geenAntwoordVanDeMailserver'),
   invalid: uiText('copy.invalidSetting'), limit: uiText('uiBeheer.limietBereikt'),
@@ -61,7 +61,7 @@ function state(s: MailStatus) {
 
 let styled = false, previewOpen = false, last: { at: number; html: string } | null = null, domainOut = '', domainSel = '';
 const DOMAIN_KIND: Record<string, string> = { spf: 'SPF', dmarc: 'DMARC', dkim: 'DKIM' };
-const DOMAIN_STATE: Record<string, [string, string]> = uiTable(() => ({ ok: ['check', uiText('ov.accOk')], warn: ['warn', uiText('uiBeheer.kanBeter')], missing: ['warn', 'Ontbreekt'], error: ['warn', uiText('uiBeheer.nietGelukt')] }));
+const DOMAIN_STATE: Record<string, [string, string]> = uiTable(() => ({ ok: ['check', uiText('ov.accOk')], warn: ['warn', uiText('uiBeheer.kanBeter')], missing: ['warn', uiText('uiBeheer.ontbreekt')], error: ['warn', uiText('uiBeheer.nietGelukt')] }));
 interface DomainCheck { kind: string; state: string; record?: string; note: string }
 export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: ApiRes, ok?: string) => boolean) {
   if (!styled) { styled = true; const st = document.createElement('style'); st.textContent = mailStyle; document.head.append(st) }
@@ -73,7 +73,7 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
   const draw = (result = last && last.at === s.test_at ? last.html : '') => {
     const day = s.test_at ? new Date(s.test_at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     const relay = s.env
-      ? `<p class="small">${icon('lock')} <b>${uiText('uiBeheer.ingesteldOpDeServer')}</b> (-smtp): ${esc(s.host)}:${s.port} · ${esc(MODES.find(m => m[0] === s.mode)?.[1] ?? s.mode)} · afzender ${esc(s.from)}${uiText('uiBeheer.wijzigenDoeJeDaar')}</p>`
+      ? `<p class="small">${icon('lock')} <b>${uiText('uiBeheer.ingesteldOpDeServer')}</b> (-smtp): ${esc(s.host)}:${s.port} · ${esc(MODES.find(m => m[0] === s.mode)?.[1] ?? s.mode)} · ${uiText('uiBeheer.afzenderVan',{from:esc(s.from)})}${uiText('uiBeheer.wijzigenDoeJeDaar')}</p>`
       : `<form id="admMailRelay"><div class="mailgrid">
         <label><span>${uiText('uiBeheer.mailserver')} <span data-tip="${uiAttribute('uiBeheer.deServerWaarAkkoordDe')}">${icon('info')}</span></span><input name="host" value="${esc(s.host)}" placeholder="smtp.voorbeeld.nl" autocomplete="off" spellcheck="false"></label>
         <label><span>${uiText('uiBeheer.beveiliging')}</span><select name="mode">${MODES.map(([v, l]) => `<option value="${v}"${(s.mode || 'starttls') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
@@ -103,10 +103,10 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
         <label class="admswitch"><input type="checkbox" name="fans"${s.fans ? ' checked' : ''}> <span>${uiText('uiBeheer.volgenPerEMail')}<br><span class="small">${uiText('uiBeheer.bezoekersZonderAccountVolgenEen')}</span></span></label>
         <label class="admswitch"><input type="checkbox" name="digest"${s.digest ? ' checked' : ''}> <span>${uiText('uiBeheer.weekoverzicht')}<br><span class="small">${uiText('uiBeheer.maandag800VoorWie')}</span></span></label>
         <label class="admswitch"><input type="checkbox" name="recovery"${s.recovery ? ' checked' : ''}> <span>${uiText('uiBeheer.herstellenPerEMail')}<br><span class="small">${uiText('uiBeheer.eenLinkDieIemandMet')}</span></span></label>
-        <div class="limits small">${uiText('uiBeheer.hoogstens')} <input name="hourly" type="number" min="1" max="10000" value="${s.hourly}" aria-label="mails per uur"> mails per uur · <input name="daily" type="number" min="1" max="1000" value="${s.daily}" aria-label="${uiAttribute('uiBeheer.mailsPerPersoonPerDag')}"> ${uiText('uiBeheer.perPersoonPerDag')} <button class="sm" data-limits>${uiText('firstday.save')}</button></div>
+        <div class="limits small">${uiText('uiBeheer.hoogstens')} <input name="hourly" type="number" min="1" max="10000" value="${s.hourly}" aria-label="${uiAttribute('uiBeheer.mailsPerUur')}"> ${uiText('uiBeheer.mailsPerUur')} · <input name="daily" type="number" min="1" max="1000" value="${s.daily}" aria-label="${uiAttribute('uiBeheer.mailsPerPersoonPerDag')}"> ${uiText('uiBeheer.perPersoonPerDag')} <button class="sm" data-limits>${uiText('firstday.save')}</button></div>
         <label class="admswitch"><input type="checkbox" name="on"${s.on ? ' checked' : ''}> <span>${uiText('uiBeheer.eMailAan')}<br><span class="small">${uiText('uiBeheer.uitErGaatNietsMeer')} <code>akkoord admin set mail off</code>.</span></span></label>
       </fieldset></form>
-      <p class="small" id="admMailCounts">${uiText('agenda.today')} ${s.sent_today} verstuurd · ${s.failed_today} ${uiText('uiBeheer.niet')} ${s.addresses} bevestigde adressen${s.failing ? ` · ${s.failing} ${uiText('uiBeheer.werkenNiet')}` : ''}</p></section>`;
+      <p class="small" id="admMailCounts">${uiText('uiBeheer.mailTellingVandaag',{sent:s.sent_today,failed:s.failed_today,addresses:s.addresses})}${s.failing ? ` · ${s.failing} ${uiText('uiBeheer.werkenNiet')}` : ''}</p></section>`;
     wire();
   };
   const put = async (body: Record<string, unknown>, ok: string) => {

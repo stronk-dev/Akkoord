@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { t as uiText, tn, uiAttribute } from './i18n.ts';
 // Meezingen: sing along with the karaoke or instrumental track. Full screen,
 // big text, the line being sung highlighted and the next one dimmed, scrolled
 // to the middle; made for the stage or a big screen. The clock is the
@@ -72,7 +72,7 @@ function showSync(error?: string) {
   box.classList.toggle('sg-picking', picking);
   box.querySelector('.sg-status')!.textContent = error ?? (picking
     ? rest === undefined ? uiText('uiLiedjes.tikOpDeRegelDie') : uiText('uiLiedjes.tussenspelTikOpDeEerste')
-    : points.length ? `${uiText('uiLiedjes.geschat')} ${points.length} ${points.length === 1 ? 'correctie' : 'correcties'} ${uiText('uiLiedjes.voorDezeTake')}` : host!.status()===uiText('uiLiedjes.sectiesGeschat')?uiText('uiLiedjes.timingGeschatVoorDezeTake'):host!.status());
+    : points.length ? tn('uiLiedjes.geschatCorrecties', points.length) : host!.status()===uiText('uiLiedjes.sectiesGeschat')?uiText('uiLiedjes.timingGeschatVoorDezeTake'):host!.status());
   const save=box.querySelector<HTMLElement>('[data-sg=save]')!;
   save.hidden=picking||!points.length||!host!.canSave();
   box.querySelector('[data-sg=align]')!.textContent = picking ? uiText('firstsub.cancel') : 'Gelijkzetten';

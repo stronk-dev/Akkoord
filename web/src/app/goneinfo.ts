@@ -10,16 +10,16 @@ import { t as uiText, uiTable } from './i18n.ts';
 
 export type GoneKind = 'page' | 'song' | 'setlist' | 'event' | 'rehearsal' | 'session' | 'recording' | 'conv' | 'space';
 
-interface Noun { the: string; it: string; list: string; back: string }
+interface Noun { the: string; list: string; back: string }
 const NOUNS: Record<Exclude<GoneKind, 'page'>, Noun> = uiTable(() => ({
-  song:      { the: uiText('chart.this'),     it: 'het', list: '/liedjes',    back: uiText('uiLanding.naarLiedjes') },
-  setlist:   { the: uiText('setlist.this'),  it: 'hem', list: '/setlijsten', back: uiText('uiLanding.naarSetlijsten') },
-  event:     { the: uiText('uiLanding.dezeAfspraak'),  it: 'hem', list: '/planner',    back: uiText('uiLanding.naarDeAgenda') },
-  rehearsal: { the: uiText('uiLanding.dezeRepetitie'), it: 'hem', list: '/planner',    back: uiText('uiLanding.naarDeAgenda') },
-  session:   { the: uiText('uiLanding.dezeAvond'),     it: 'hem', list: '/agenda/geweest', back: uiText('uiLanding.naarGeweest') },
-  recording: { the: uiText('uiLanding.dezeOpname'),    it: 'hem', list: '/opnames',    back: uiText('uiBeheer.naarOpnames') },
-  conv:      { the: uiText('uiLanding.ditGesprek'),    it: 'het', list: '/overleg',    back: uiText('uiLanding.naarOverleg') },
-  space:     { the: uiText('uiLanding.dezeRuimte'),    it: 'hem', list: '/overleg',    back: uiText('uiLanding.naarOverleg') },
+  song:      { the: uiText('chart.this'),     list: '/liedjes',    back: uiText('uiLanding.naarLiedjes') },
+  setlist:   { the: uiText('setlist.this'),  list: '/setlijsten', back: uiText('uiLanding.naarSetlijsten') },
+  event:     { the: uiText('uiLanding.dezeAfspraak'),  list: '/planner',    back: uiText('uiLanding.naarDeAgenda') },
+  rehearsal: { the: uiText('uiLanding.dezeRepetitie'), list: '/planner',    back: uiText('uiLanding.naarDeAgenda') },
+  session:   { the: uiText('uiLanding.dezeAvond'),     list: '/agenda/geweest', back: uiText('uiLanding.naarGeweest') },
+  recording: { the: uiText('uiLanding.dezeOpname'),    list: '/opnames',    back: uiText('uiBeheer.naarOpnames') },
+  conv:      { the: uiText('uiLanding.ditGesprek'),    list: '/overleg',    back: uiText('uiLanding.naarOverleg') },
+  space:     { the: uiText('uiLanding.dezeRuimte'),    list: '/overleg',    back: uiText('uiLanding.naarOverleg') },
 }));
 
 export interface GoneCopy { title: string; line: string; back: string; backLabel: string }
@@ -42,7 +42,7 @@ export function goneCopy(kind: GoneKind): GoneCopy {
 /** The same reason in one sentence, for a toast where the page would take away the work in hand. */
 export function goneLine(kind: Exclude<GoneKind, 'page'>): string {
   const n = NOUNS[kind];
-  return `${n.the} ${uiText('uiLanding.bestaatNietMeerOfJe')} ${n.it} ${uiText('uiLanding.nietZien')}`;
+  return uiText('uiLanding.goneLine', { the: n.the });
 }
 
 /** Does this answer mean "gone or not for you"? Offline (0) and server errors are not. */

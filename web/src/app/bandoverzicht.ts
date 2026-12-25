@@ -71,8 +71,8 @@ export function readyLink(r: Readiness | undefined, now = new Date()): string {
 function bar(s: NonNullable<Readiness['songs']>): string {
   const pct = (n: number) => (100 * n / s.total).toFixed(1) + '%';
   const seg = (cls: string, n: number) => n ? `<i class="${cls}" style="width:${pct(n)}"></i>` : '';
-  return `<div class="brbar" role="img" aria-label="${s.klaar} ${uiText('uiBand.klaar')} ${s.oefenen} ${uiText('uiBand.oefenen')} ${s.uitzoeken} uitzoeken">${seg('k', s.klaar)}${seg('o', s.oefenen)}${seg('u', s.uitzoeken)}</div>
-    <p class="brlegend"><span><i class="k"></i>${s.klaar} ${uiText('uiBand.klaar2')}</span><span><i class="o"></i>${s.oefenen} ${uiText('uiBand.oefenen2')}</span><span><i class="u"></i>${s.uitzoeken} uitzoeken</span></p>`;
+  return `<div class="brbar" role="img" aria-label="${esc(uiText('uiBand.voortgangBalk', { ready: s.klaar, learning: s.oefenen, arranging: s.uitzoeken }))}">${seg('k', s.klaar)}${seg('o', s.oefenen)}${seg('u', s.uitzoeken)}</div>
+    <p class="brlegend"><span><i class="k"></i>${s.klaar} ${uiText('uiBand.klaar2')}</span><span><i class="o"></i>${s.oefenen} ${uiText('uiBand.oefenen2')}</span><span><i class="u"></i>${s.uitzoeken} ${uiText('uiBand.uitzoeken')}</span></p>`;
 }
 
 /** The rows of *Klaar voor {dag}?*: the set as a bar, the songs not yet Klaar, the answers, the line-up and the open crew tasks. */

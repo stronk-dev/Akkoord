@@ -307,14 +307,13 @@ function summaryHtml() {
  *  one, a link to plan it (the day a week on, the same part of the day) and,
  *  when a proposed one comes first, a link to confirm that one. */
 function carryHtml(a: Agenda, open: number) {
-  const pts = `${open} open punt${open === 1 ? '' : 'en'}`;
   const back = a.items.some(i => revived.has(i.id) && isOpen(i)) ? `<p class="small">${icon('info')} ${uiText('uiAgenda.eenRepetitieWaarPuntenNaartoe')}</p>` : '';
   const pending = a.pending && (!a.next || a.pending.day < a.next.day)
     ? `<p class="small" id="rPending">${uiText('uiAgenda.deRepetitieVan')} ${esc(fmtDay(a.pending.day))} ${uiText('uiAgenda.isNog')} ${a.pending.state === 'optie' ? uiText('uiAgenda.eenOptie') : uiText('uiAgenda.eenVoorstel')}${uiText('uiAgenda.puntenGaanPasMeeAls')} <a href="${eventPath(a.pending.day, a.pending.id)}">${uiText('uiAgenda.bekijkInDeAgenda')}</a></p>` : '';
   if (a.next) return `${back}<button class="pri" data-a="carry">${icon('right')} ${uiText('uiAgenda.naarVolgendeRepetitie')}${esc(shortDay(a.next.day))})</button>
       <p class="small">${esc(msg('runband.planCarry',{n:open,day:fmtDay(a.next.day)}))}.</p>${pending}`;
   const day = nextWeekDay(a.event.day, isoLocal(new Date()));
-  return `${back}<p class="small">${uiText('uiAgenda.erIsNogGeenBevestigde')} ${pts} doorschuiven.</p>
+  return `${back}<p class="small">${tn('uiAgenda.openPuntenDoorschuiven', open)}</p>
       <a class="btn sm" id="rPlanNext" href="/planner/${day.slice(0, 7)}?dag=${day}&amp;plannen=${a.event.part}">${icon('calendar')} ${uiText('uiAgenda.planDeVolgendeRepetitie')}</a>${pending}`;
 }
 

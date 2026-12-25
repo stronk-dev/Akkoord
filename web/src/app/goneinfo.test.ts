@@ -8,7 +8,7 @@ test('every object kind names what was asked, gives one reason and its list', ()
   for (const k of OBJECTS) {
     const c = goneCopy(k);
     assert.match(c.title, /kun je niet openen$/, k);
-    assert.match(c.line, /bestaat niet \(meer\), of je kunt (het|hem) niet zien\./, k);
+    assert.match(c.line, /bestaat niet \(meer\), of je hebt er geen toegang toe\./, k);
     assert.match(c.back, /^(\/[a-z]+)+$/, k);
     assert.match(c.backLabel, /^Naar /, k);
   }
@@ -20,7 +20,7 @@ test('every object kind names what was asked, gives one reason and its list', ()
 test('gone, never existed and not for you read the same (no leak)', () => {
   // The copy depends only on the kind: there is no second variant to pick.
   assert.equal(goneCopy.length, 1);
-  assert.equal(goneLine('recording'), 'Deze opname bestaat niet (meer), of je kunt hem niet zien.');
+  assert.equal(goneLine('recording'), 'Deze opname bestaat niet (meer), of je hebt er geen toegang toe.');
   assert.ok(!/privé opname|is verwijderd door|bestaat wel/.test(OBJECTS.map(k => goneCopy(k).line).join(' ')));
 });
 

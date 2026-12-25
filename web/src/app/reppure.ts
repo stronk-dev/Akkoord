@@ -1,5 +1,6 @@
 // Pure helpers for repertoire answers (repertoire.ts, DESIGN §10.12):
 // reading a pasted list of songs, and the words of a fraction. No DOM.
+import { t as uiText } from './i18n.ts';
 
 export interface TuneIn { title: string; artist: string }
 
@@ -20,5 +21,5 @@ export function parseTunes(text: string): { songs: TuneIn[]; bad: string[] } {
 
 /** "kent 9 van de 14" (a setlist) or "kent 9 van jullie 14" (the band's songs). */
 export function knowsText(k: { known: number; of: number }, jullie = false) {
-  return `kent ${k.known} van ${jullie ? 'jullie' : 'de'} ${k.of}`;
+  return uiText(jullie ? 'uiAgenda.kentVanJullie' : 'uiAgenda.kentVanDe', { known: k.known, of: k.of });
 }

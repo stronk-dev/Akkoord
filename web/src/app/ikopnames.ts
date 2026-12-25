@@ -434,7 +434,7 @@ function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[], act
     row.querySelector<HTMLButtonElement>('[data-drop-rec]')!.onclick = async () => {
       const what = [day(x.day), clock(x.duration)].filter(Boolean).join(', ');
       if (!await modal({ title: `${x.name || uiText('firstcard.recording')} ${uiText('uiOpnames.verwijderen')}`, icon: 'warn', ok: uiText('uiIk.opnameVerwijderen'),
-        note: `${uiText('uiIk.deOpname')}${what ? ` (${esc(what)})` : ''} gaat voorgoed weg${x.selected ? uiText('uiIk.ookVanJeMuzikantkaart') : ''}. ${x.release ? t('publish.delete')+' ' : ''}${uiText('uiIk.ditKanNietOngedaan')}${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>${uiText('uiIk.eerstDownloaden')}</a>` : ''}` })) return;
+        note: `${uiText(x.selected ? 'uiIk.deOpnameGaatWegKaart' : 'uiIk.deOpnameGaatWeg', { what: what ? ` (${esc(what)})` : '' })} ${x.release ? t('publish.delete')+' ' : ''}${uiText('uiIk.ditKanNietOngedaan')}${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>${uiText('uiIk.eerstDownloaden')}</a>` : ''}` })) return;
       const d = await api('DELETE', endpoint(x));
       toast(d.ok ? uiText('uiOpnames.opnameVerwijderd') : uiText('uiIk.verwijderenLukteNiet'), 3000, d.ok ? 'nod' : 'shake');
       if (d.ok) void showOwnRecordings(root);

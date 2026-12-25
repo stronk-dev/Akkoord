@@ -113,7 +113,7 @@ function tile(it: MItem, tray: boolean, key: string) {
   const t = srcOf(it.src.t || it.src.p);
   const label = `${it.kind === 'video' ? uiText('uiLiedjes.video') : uiText('set.photo')} ${uiText('uiAgenda.van')} ${it.uploaded_by || 'iemand'}, ${when(it.taken_at)}`;
   const w = it.work, step = w ? stepOf(w.kind, it.kind) : null;
-  const busy = it.state === 'uploading' ? `Onderbroken (${Math.floor((it.received / Math.max(1, it.size)) * 100)}${uiText('uiOpnames.kiesHetBestandOpnieuw')}`
+  const busy = it.state === 'uploading' ? uiText('uiOpnames.onderbrokenProcent', {pct: Math.floor((it.received / Math.max(1, it.size)) * 100)})
     : w && step && w.state === 'failed' ? `${step.name} mislukt: ${reasonNL(w.reason)}`
     : w && step && (w.state === 'running' || w.state === 'queued') ? `${step.name} · ${w.state === 'running' ? `${Math.floor(w.progress * 100)} %` : 'wacht'}${etaNL(w.eta_s) ? ` · ${etaNL(w.eta_s)}` : ''}`
     : it.state === 'processing' ? uiText('firstmovie.working') : it.state === 'failed' ? uiText('uiLiedjes.mislukt') : it.warn === 'meta' ? uiText('uiOpnames.deLocatieKonNietWorden') : '';
@@ -229,7 +229,7 @@ const SHOT_ACCEPT = 'image/*,video/*';
 /** The quick button for a night ('' for aanhang, who never add). label: show the text (else the icon only). */
 export function shotButton(key: string, label = true, cls = '') {
   if (!full() || !parseNight(key)) return '';
-  const kind=videoAllowed(key)?'Foto/video':uiText('set.photo');
+  const kind=videoAllowed(key)?uiText('uiOpnames.fotoVideo'):uiText('set.photo');
   return `<button type="button" class="sm mshot${cls ? ' ' + cls : ''}" data-m="shot" data-night="${esc(key)}" aria-label="${kind} ${uiAttribute('uiOpnames.makenVoorHetAlbumVan')}" data-tip="${kind} ${uiAttribute('uiOpnames.makenVoorHetAlbumVan2')}">${icon('camera')}${label ? ' '+kind : ''}</button>`;
 }
 /** Open the camera for a night (a file picker where there is no camera app). */
@@ -628,7 +628,7 @@ export function clockCardHtml(rec: number): string {
   const c = m.clock, src = c.src === 'start' ? uiText('uiOpnames.deKlokVanHetOpnameapparaat') : c.src === 'file_end' ? uiText('uiOpnames.deTijdVanHetBestand') : uiText('uiOpnames.hetMomentVanUploadenSchatting');
   const off = c.offset / 1000;
   return `<details class="re-card mclock" id="mClock" data-rec="${rec}"${load('akkoord.re.clock', false) ? ' open' : ''}><summary><h3>${icon('camera')} ${uiText('uiOpnames.fotoSOpDeTijdlijn')}</h3> <b class="small">${m.marks.length}</b></summary>
-    <p class="small">${uiText('uiOpnames.deOpnameBegonOm')} <b>${esc(new Date(c.start).toLocaleTimeString('nl-NL'))}</b> (volgens ${src}${off ? `, ${off > 0 ? '+' : ''}${off} s verschoven` : ''}${uiText('uiOpnames.staanDeFotoSTe')}</p>
+    <p class="small">${uiText('uiOpnames.deOpnameBegonOm')} <b>${esc(new Date(c.start).toLocaleTimeString('nl-NL'))}</b> (${off ? uiText('uiOpnames.volgensVerschoven', {src, off: `${off > 0 ? '+' : ''}${off}`}) : uiText('uiOpnames.volgensBron', {src})}${uiText('uiOpnames.staanDeFotoSTe')}</p>
     <div class="row">${[-60, -10, -1, 1, 10, 60].map(d => `<button class="sm" data-m="nudge" data-d="${d}">${d > 0 ? '+' : '−'}${Math.abs(d)} s</button>`).join('')}${off ? `<button class="sm" data-m="nudge" data-d="0">${uiText('venue.back')}</button>` : ''}</div>
   </details>`;
 }
@@ -822,5 +822,5 @@ export function initMedia() {
   on('me', () => { albums.clear(); forgetPubs(); marks.clear(); nights = null; ups.length = 0; drawPanel() });
   // Uploads interrupted by a reload: say how to continue (the same file picks up where it stopped).
   const p = pend();
-  if (p.length) setTimeout(() => toast(`${p.length} ${p.length === 1 ? 'upload is' : uiText('uiOpnames.uploadsZijn')} ${uiText('uiOpnames.onderbrokenKiesDezelfdeBestandenOpnieuw')}`, 8000), 3000);
+  if (p.length) setTimeout(() => toast(tn('uiOpnames.uploadsOnderbroken', p.length), 8000), 3000);
 }

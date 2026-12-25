@@ -104,7 +104,7 @@ try {
   await X.go(`/b/wolven/setlijsten/${wset.id}`);
   const deleted = await gone(X);
   check(deleted && deleted.title === 'Deze setlijst kun je niet openen' && deleted.back === '/setlijsten' && !deleted.other, 'deleted setlist: the gone page with Naar Setlijsten', deleted);
-  check(deleted && /bestaat niet \(meer\), of je kunt hem niet zien/.test(deleted.why), 'deleted setlist: one reason for gone, never existed and not for you', deleted?.why);
+  check(deleted && /bestaat niet \(meer\), of je hebt er geen toegang toe/.test(deleted.why), 'deleted setlist: one reason for gone, never existed and not for you', deleted?.why);
   await shot(X, 'setlist-1440');
   await X.go('/b/wolven/setlijsten/987654');
   const missing = await gone(X);

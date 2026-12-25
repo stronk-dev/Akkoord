@@ -473,7 +473,7 @@ test('source hints and recording actions point to the same Play along control', 
   for (const language of LANGS) {
     const c = cat(language);
     for (const key of ['copy.sourcePlay', 'uiLiedjes.hierAfspelenMeespelen', 'uiLiedjes.tempoLokaalBewaardControleerHet',
-      'uiOpnames.geenReferentieMeerKiesIn', 'uiOpnames.nogGeenReferentieGekozenMeespelen', 'uiLiedjes.meespelen']) {
+      'uiOpnames.geenReferentieMeerKiesIn', 'uiOpnames.nogGeenReferentieGekozenMeespelen', 'uiLiedjes.meespelenSpeelbareTakes_one', 'uiLiedjes.meespelenSpeelbareTakes_other']) {
       assert.ok(c[key].includes(c['songs.playAlong']), language + ' ' + key);
     }
   }

@@ -138,7 +138,7 @@ export async function showTopic(main: HTMLElement, id: number, onSide: () => voi
 function followControl(el: HTMLElement, t: Topic) {
   const draw = () => {
     el.setAttribute('aria-pressed', String(!!t.following));
-    el.innerHTML = t.following ? `${icon('check')} Gevolgd` : uiText('uiBand.volgen2');
+    el.innerHTML = t.following ? `${icon('check')} ${uiText('uiOverleg.gevolgd')}` : uiText('uiBand.volgen2');
     el.title = t.following ? uiText('uiOverleg.geenMeldingenMeerVanNieuwe') : uiText('uiOverleg.eenMeldingBijNieuweReacties');
   };
   draw();

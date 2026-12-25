@@ -1,14 +1,7 @@
 {
-  "Band": {
-    "web/src/app/band.ts": 1
-  },
   "Liedjes": {
     "web/src/app/dupes.ts": 1,
-    "web/src/app/instpick.ts": 1,
-    "web/src/app/songs.ts": 10
-  },
-  "Opnames": {
-    "web/src/app/recordings.ts": 7
+    "web/src/app/instpick.ts": 1
   },
   "Agenda": {
     "web/src/app/repetitie.ts": 1

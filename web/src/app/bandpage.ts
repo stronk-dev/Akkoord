@@ -224,7 +224,7 @@ export function refreshProfileLinks() {
     const dest = page?.querySelector<HTMLButtonElement>(`[data-profile-jump="${form.id}"]`);
     if (dest) {
       dest.hidden = false;
-      dest.textContent = (guide ? 'Bandgids' : uiText('bandset.available')) + (form.dataset.on === 'true' ? ` ${uiText('uiBand.aan')}` : ` ${uiText('uiLiedjes.uit2')}`);
+      dest.textContent = (guide ? uiText('uiBand.bandgids') : uiText('bandset.available')) + (form.dataset.on === 'true' ? ` ${uiText('uiBand.aan')}` : ` ${uiText('uiLiedjes.uit2')}`);
     }
     const region = current?.page.region ?? '';
     field.textContent = !current ? uiText('uiBand.bandprofielLaden') : guide
@@ -340,7 +340,7 @@ function gigsBlock(d: Doc) {
     return `<li class="bpgig${g.public ? '' : ' bpitemoff'}" data-gig="${g.event}">${dateTile(g.day)}<span class="grow"><b>${esc(g.place || uiText('firstsub.gig'))}</b><br><span class="small">${esc(day(g.day))} · ${esc(g.start || g.part)}</span></span>
       <span class="small" data-audience>${level}</span>
       ${lid() ? `<button type="button" class="sm" data-bp="audience" aria-label="${uiAttribute('uiBand.latenWeten')} ${esc(day(g.day))}">${icon('megaphone')} ${uiText('firstday.notify')}</button>` : ''}</li>`;
-  }).join('')}</ul>${pubOn && hidden && lid() ? `<p class="bphidden" id="bpGigsHidden">${hidden} ${hidden === 1 ? 'optreden' : 'optredens'} ${uiText('uiBand.nietOpenbaar')}</p>` : ''}`
+  }).join('')}</ul>${pubOn && hidden && lid() ? `<p class="bphidden" id="bpGigsHidden">${tn('uiBand.optredensNietOpenbaar', hidden)}</p>` : ''}`
     : `<p class="bpnote">${uiText('uiBand.geenBevestigdeOptredensInDe')}</p>`;
   return `<section class="bpblk${offFor('gigs') ? ' bpoff' : ''}" id="bpGigsBlk" aria-labelledby="bpGigsH">
     <div class="bpbh"><h4 id="bpGigsH">${uiText('firstday.gigs')}</h4>${vis('gigs')}${lid() ? `<a class="bpedit" href="/planner">${icon('calendar')} ${uiText('firstday.planner')}</a>` : ''}</div>${items}
@@ -351,11 +351,11 @@ function whoBlock(d: Doc) {
   const me = app.me?.id ?? 0;
   const faces = d.names.map(n => `<li data-member="${n.member}"${n.member === me ? ' class="me"' : ''}>${face({ member: n.member, name: n.name, photo: n.photo ? `${bp(`/api/members/${n.member}/avatar`)}?v=${n.photo}` : '' })}
       <span><b>${esc(n.name)}${n.member === me ? ` ${uiText('firstcard.me')}` : ''}</b>${n.roles?.length ? `<br><span class="small">${esc(n.roles.join(', '))}</span>` : ''}</span></li>`).join('');
-  const rest = d.unshown.length ? `<li class="empty" id="bpUnshown">${esc(listNames(d.unshown))} ${d.unshown.length === 1 ? 'staat' : 'staan'} ${uiText('uiBand.erNogNietOpIedereen')}</li>` : '';
+  const rest = d.unshown.length ? `<li class="empty" id="bpUnshown">${tn('uiBand.staanErNogNietOp', d.unshown.length, { names: esc(listNames(d.unshown)) })}</li>` : '';
   return `<section class="bpblk wide" id="bpWho" aria-labelledby="bpWhoH">
     <div class="bpbh"><h4 id="bpWhoH">${icon('users')} ${uiText('uiBand.wieSpelenEr')}</h4></div>
     ${faces || rest ? `<ul class="bpwhoface" id="bpFaces">${faces}${rest}</ul>` : ''}
-    <div id="bpMine"><label class="check"><input type="checkbox" id="bpName"${d.my_name ? ' checked' : ''}><span>${uiText('uiBand.mijnNaam')}${app.me ? ` (${esc(app.me.name)})` : ''} erop<span class="small">${uiText('uiBand.metJeRollenVoorAndere')}</span></span></label>
+    <div id="bpMine"><label class="check"><input type="checkbox" id="bpName"${d.my_name ? ' checked' : ''}><span>${app.me ? uiText('uiBand.mijnNaamMetNaamErop', { name: esc(app.me.name) }) : uiText('uiBand.mijnNaamErop')}<span class="small">${uiText('uiBand.metJeRollenVoorAndere')}</span></span></label>
     <label class="check" id="bpPhotoRow"><input type="checkbox" id="bpPhoto"${d.my_name && d.my_photo ? ' checked' : ''}${d.my_name ? '' : ' disabled'}><span>${uiText('uiBand.mijnFotoErbij')}<span class="small">${!d.my_name ? uiText('uiBand.eerstJeNaamAanzetten') : d.has_avatar ? uiText('uiBand.jeFotoUitDezeBand') : `${uiText('uiBand.jeHebtInDezeBand')} <a href="/ik/profiel" id="bpPhotoSet">${uiText('firstcard.photoEdit')}</a>${uiText('uiBand.totDanJeBeginletters')}`}</span></span></label></div></section>`;
 }
 

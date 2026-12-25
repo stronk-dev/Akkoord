@@ -212,19 +212,19 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
     if(!r.ok){right.textContent=uiText('uiBeheer.zoekdienstenNietBereikbaar');return}
     const k=r.j;
     const secret=(name:string,label:string)=>`<label class="catField">${label}<input type="password" maxlength="256" name="${name}" autocomplete="new-password"></label>`;
-    right.innerHTML=`<h3>${spotify?'Spotify-sleutels':uiText('uiBeheer.zoekdienstenVoorLiedjes')}</h3>
+    right.innerHTML=`<h3>${spotify?uiText('uiBeheer.spotifySleutels'):uiText('uiBeheer.zoekdienstenVoorLiedjes')}</h3>
       <p class="small">${spotify?uiText('uiBeheer.deSleutelsZijnVoorZoeken'):uiText('uiBeheer.eenLidStartDeZoekopdracht')} ${uiText('uiBeheer.sleutelsBlijvenOpDeServer')}</p>
       <form autocomplete="off"><fieldset>
-      ${!spotify?`<div class="catData"><strong>${uiText('uiBeheer.youtube')} ${k.youtube?'ingesteld':uiText('uiBeheer.geenSleutel')}</strong>
+      ${!spotify?`<div class="catData"><strong>${uiText('uiBeheer.youtube')} ${k.youtube?uiText('uiBeheer.ingesteld'):uiText('uiBeheer.geenSleutel')}</strong>
       <p class="small">${uiText('uiBeheer.lokaleDaglimiet')} ${k.youtube_remaining} ${uiText('uiBeheer.van')} ${k.youtube_limit} ${uiText('uiBeheer.zoekopdrachtenOver')}</p></div>
       ${secret('youtube_key','YouTube Data API-sleutel')}
       ${k.youtube?`<label><input type="checkbox" name="dropY"> ${uiText('uiBeheer.sleutelVerwijderen')}</label>`:''}
       <label class="catData"><input type="checkbox" name="deezer"${checked(k.deezer)}> ${uiText('uiBeheer.deezerGebruiken')}</label>`:`
-      <strong>${uiText('uiBeheer.spotify')} ${k.spotify?'ingesteld':uiText('uiBeheer.geenSleutels')}</strong>
+      <strong>${uiText('uiBeheer.spotify')} ${k.spotify?uiText('uiBeheer.ingesteld'):uiText('uiBeheer.geenSleutels')}</strong>
       <p class="small" data-spotify-hint>${esc(spotifyHint(location.origin))}</p>
       ${secret('spotify_id','Spotify Client ID')}${secret('spotify_secret','Spotify Client Secret')}
       ${k.spotify?`<label><input type="checkbox" name="dropS"> ${uiText('uiBeheer.spotifySleutelsVerwijderen')}</label>`:''}`}
-      <button class="pri">${spotify?'Spotify-sleutels':'Zoekdiensten'} bewaren</button></fieldset></form>`;
+      <button class="pri">${spotify?uiText('uiBeheer.spotifySleutelsBewaren'):uiText('uiBeheer.zoekdienstenBewaren')}</button></fieldset></form>`;
     bind(right,async f=>{
       const val=(name:string)=>f.querySelector<HTMLInputElement>('[name='+name+']')!;
       const body:Record<string,string|boolean|number>={rev:k.rev,deezer:val('deezer')?.checked??k.deezer};
@@ -294,7 +294,7 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
   box.innerHTML=`<style>${whereCSS}</style><h3>${uiText('uiBeheer.catalogus')}</h3>
     <div class="admrow"><b>${state}</b>${l.unreachable?`<span class="admpill warn">${uiText('uiBeheer.opslagmachineNietBereikbaar')}</span>`:''}</div>
     <p class="small" data-where-facts>${facts.join(' · ')||uiText('uiBeheer.nogGeenIndex')}</p>
-    ${l.pending==='worker'?`<p data-where-wait>${esc(wait?`${uiText('uiBeheer.verhuizingWachtTotDeCatalogus')} ${machine} ${uiText('uiBeheer.klaarIs')}${wait}).`:w?uiText('uiBeheer.verhuizingWachtOpDeControlevragen'):`${uiText('uiBeheer.verhuizingWachtTot')} ${machine} bereikbaar is.`)}</p>`:''}
+    ${l.pending==='worker'?`<p data-where-wait>${esc(wait?`${uiText('uiBeheer.verhuizingWachtTotDeCatalogus')} ${machine} ${uiText('uiBeheer.klaarIs')}${wait}).`:w?uiText('uiBeheer.verhuizingWachtOpDeControlevragen'):uiText('uiBeheer.verhuizingWachtTotBereikbaar',{name:machine}))}</p>`:''}
     ${l.pending==='worker'?`<p class="small">${running?`${uiText('uiBeheer.deOpslagmachineDownloadtEnBouwt')} `:''}${l.where==='off'?uiText('uiBeheer.zoekenGebruiktDeOnlineDiensten'):uiText('uiBeheer.zoekenGebruiktDeLokaleIndex')}</p>`:''}
     ${l.pending==='local'?`<p class="small">${uiText('uiBeheer.zoekenGebruiktDeOpslagmachineTot')}</p>`:''}
     ${progress.map(([id,t])=>`<p class="small" data-where-ds="${id}">${esc(t)}</p>`).join('')}
@@ -306,7 +306,7 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
       ${l.pending&&l.where!=='off'?`<button data-where-cancel>${uiText('uiBeheer.verhuizingStoppen')}</button>`:''}
       ${l.where==='worker'&&!l.pending?`<button data-where-back>${uiText('uiBeheer.terugNaarLokaal')}</button>`:''}
       ${l.pending?'':`<button class="sm" data-where-check>${uiText('uiBeheer.controleren')}</button>`}
-      ${l.where==='worker'&&!l.pending&&l.local_bytes>0?`<button class="sm" data-where-remove>${uiText('uiBeheer.lokaleIndexVerwijderen')} ${bytes(l.local_bytes)} vrijmaken</button>`:''}
+      ${l.where==='worker'&&!l.pending&&l.local_bytes>0?`<button class="sm" data-where-remove>${uiText('uiBeheer.lokaleIndexVerwijderenVrijmaken',{bytes:bytes(l.local_bytes)})}</button>`:''}
     </div>
     <div data-where-preview hidden></div><p class="small" role="status" data-where-result></p>`;
   const $=(sel:string)=>box.querySelector<HTMLElement>(sel);

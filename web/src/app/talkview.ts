@@ -948,7 +948,7 @@ const briefAnswer = (n: { what?: string; subject?: string; day?: string; event_k
 const setChanged = (n: { day?: string; by?: string }) => `<b>${esc(uiText('pbrief.noticeSet', {
   day: n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '' }))}</b>${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`;
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
-  reminder: n => n.conv ? uiText('uiOverleg.wilJeNogStemmenOp') : `${uiText('uiOverleg.wilJeJeBeschikbaarheidVoor')} ${esc(n.day)} (${esc(n.what)}) invullen?`,
+  reminder: n => n.conv ? uiText('uiOverleg.wilJeNogStemmenOp') : esc(uiText('uiOverleg.beschikbaarheidInvullenVraag', { day: n.day ?? '', what: n.what ?? '' })),
   crew: n => n.what?.startsWith('moved:') ? esc(n.crew_start
     ? tr('crew.moved', {day: n.day ?? '', time: n.crew_start})
     : tr('crew.movedPart', {day: n.day ?? '', part: partName(n.crew_part ?? '')})) : ({
