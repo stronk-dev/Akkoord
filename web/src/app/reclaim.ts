@@ -115,7 +115,7 @@ export function initReclaims() {
     const s = seats.find(x => x.band === +b.dataset.askseat!);
     if (!s) return;
     const ok = await modal({ title: uiText('adminMsg.request', {name:s.name}), icon: 'users', ok: uiText('firstsub.ask'),
-      note: `${uiText('uiIk.deLedenVan')} <b>${esc(s.name)}</b> ${uiText('uiIk.krijgenJeVraagKeurenZe')} <b>${esc(s.member)}</b> in ${esc(s.name)} ${uiText('uiIk.weerVanJouJeOude')}` });
+      note: uiText('uiIk.reclaimNote', { band: `<b>${esc(s.name)}</b>`, member: `<b>${esc(s.member)}</b>` }) });
     if (ok !== true) return;
     b.disabled = true;
     const r = await api<Reclaim>('POST', `/api/reclaim/others/${s.band}/ask`);

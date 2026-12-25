@@ -35,7 +35,7 @@ export function netCheck(box:HTMLElement, adm:Admin, opts:{groups?:string[]; don
     if (!r.ok) { state.textContent = r.status === 409 ? uiText('uiBeheer.erLooptAlEenTest') : uiText('uiBeheer.testenLukteNiet'); return }
     const all = r.j.results.filter(x => !opts.groups || opts.groups.includes(x.group));
     const bad = all.filter(x => x.cause !== 'ok').length;
-    state.textContent = bad ? `${bad} ${uiText('uiBeheer.van')} ${all.length} ${uiText('uiBeheer.nietBereikbaar2')}` : `${uiText('songs.all')} ${all.length} bereikbaar`;
+    state.textContent = bad ? uiText('uiBeheer.vanNietBereikbaar',{bad,n:all.length}) : uiText('uiBeheer.alleBereikbaar',{n:all.length});
     list.innerHTML = Object.entries(GROUPS).filter(([g]) => all.some(x => x.group === g)).map(([g, title]) =>
       `<h5>${title}</h5><ul>${all.filter(x => x.group === g).map(x => `<li data-host="${esc(x.host)}" data-cause="${esc(x.cause)}">
         <b>${esc(x.label)} <span class="small">· ${esc(x.host)}</span></b><span class="admpill${x.cause === 'ok' ? '' : ' warn'}">${PILL[x.cause] ?? PILL.other}</span>

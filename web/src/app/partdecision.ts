@@ -9,7 +9,7 @@ import { songRolesPath, type SongPart, type SongRoles } from './songroles.ts';
 const date=(at:number)=>esc(new Date(at).toLocaleString(locale(),{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
 const person=(id:number,name:string,offer=false)=>`<span class="tkPerson">${avatar({id,name},24)}<span>${esc(name)}${offer?' · aanbod':''}</span></span>`;
 function partLine(p:SongPart,names:Record<number,string>) {
-  const players=p.players.map(a=>person(a.id,names[a.id]||'Oud-lid',a.offer)).join('');
+  const players=p.players.map(a=>person(a.id,names[a.id]||uiText('gigsub.former'),a.offer)).join('');
   return `<div class="tkPart">${roleIcon(p.instrument||p.label)}<div>
     <div><b>${esc(p.label)}</b>${p.instrument.toLowerCase()!==p.label.toLowerCase()?` <span class="small">· ${esc(p.instrument)}</span>`:''}</div>
     <div class="tkPlayers">${players||(p.state==='skip'?uiText('uiLiedjes.nietNodig'):uiText('uiLiedjes.nogNiemandToegewezen'))}</div>
@@ -26,7 +26,7 @@ export function decisionHtml(t:Thread,waiting='') {
   const volunteers=d.volunteers??[],offered=volunteers.includes(app.me!.id);
   const x=d.change;
   const assignment=!x&&d.after.state==='open';
-  const actor=d.decided_by?(d.names[d.decided_by]||'Oud-lid'):'';
+  const actor=d.decided_by?(d.names[d.decided_by]||uiText('gigsub.former')):'';
   const method=d.method==='unanimous'?uiText('uiLiedjes.iedereenAkkoord'):d.method==='unanswered'?uiText('guestProposal.noneAgreed'):actor?
     (d.method==='reject'?`${uiText('uiLiedjes.afgewezenDoor')} `:d.state==='stale'?`${uiText('uiLiedjes.pogingDoor')} `:`${uiText('uiLiedjes.toegepastDoor')} `)+actor:
     d.method==='deadline'?'Deadline bereikt':'';
@@ -40,14 +40,14 @@ export function decisionHtml(t:Thread,waiting='') {
     d.state==='undone'?`${uiText('uiLiedjes.teruggedraaidDoor')} `+(t.closer||uiText('uiLiedjes.eenLid')):'';
   const change=x?t.title:!d.before?uiText('uiLiedjes.nieuwePartij'):d.before.label===d.after.label&&d.before.instrument===d.after.instrument&&d.before.cue===d.after.cue?uiText('uiLiedjes.spelersWijzigen'):uiText('uiLiedjes.partijWijzigen');
   return `<section class="tkp tkDecision" data-state="${d.state}" data-review="${d.review}">
-    ${x?`<div class="tkDelta"><span class="small">${x.kind==='setlist'?uiText('uiLiedjes.alleenDezeSetlijst'):x.kind==='stop'||x.kind==='reference'?uiText('uiLiedjes.voorDeBand'):'Bandversie'}</span>
+    ${x?`<div class="tkDelta"><span class="small">${x.kind==='setlist'?uiText('uiLiedjes.alleenDezeSetlijst'):x.kind==='stop'||x.kind==='reference'?uiText('uiLiedjes.voorDeBand'):uiText('uiLiedjes.bandversie')}</span>
       <span>${esc(x.before||uiText('uiLiedjes.nogNietIngevuld'))} → <strong>${esc(x.after)}</strong></span>
       ${x.recording?`<a href="/opnames/${x.recording}?t=${x.start??0}">${icon('play')} ${uiText('uiLiedjes.luisterNaarDezeTake')}</a>`:''}</div>`:`
     <div class="tkDecisionStatus"><strong>${change}</strong><span class="small">${scope}</span></div>
     ${d.before?`<div class="tkWas"><span class="small">${uiText('uiLiedjes.vooraf')}</span>${partLine(d.before,d.names)}</div><span class="small">${uiText('firstday.proposal')}</span>`:''}
     ${partLine(d.after,d.names)}
     ${d.state==='pending'||d.state==='applied'||d.state==='stale'?`<details data-arrangement><summary>${d.state==='pending'?uiText('uiLiedjes.bekijkDitInDeBezetting'):uiText('uiLiedjes.huidigeBezetting')}</summary><div></div></details>`:''}
-    ${volunteers.length?`<div><span class="small">${uiText('uiLiedjes.aangebodenOmTeSpelen')}</span><div class="tkPlayers">${volunteers.map(id=>person(id,d.names[id]||'Oud-lid')).join('')}</div></div>`:''}
+    ${volunteers.length?`<div><span class="small">${uiText('uiLiedjes.aangebodenOmTeSpelen')}</span><div class="tkPlayers">${volunteers.map(id=>person(id,d.names[id]||uiText('gigsub.former'))).join('')}</div></div>`:''}
     ${canAct&&assignment?`<div class="tkOffer"><button class="sm" data-decision="${offered?'retract':'volunteer'}">${offered?uiText('uiLiedjes.aanbodIntrekken'):uiText('uiLiedjes.ikWilDitSpelen')}</button><span class="small">${uiText('uiLiedjes.eenAanbodIsGeenStem')}</span></div>`:''}
     ${d.state==='applied'&&assignment?'<div data-current></div>':''}`}
     <div class="tkDecisionStatus tkResult" role="status"><strong>${esc(decisionLabel(t))}</strong>${d.state==='pending'?`<time datetime="${new Date(d.deadline).toISOString()}">${uiText('venue.until')} ${date(d.deadline)}</time>`:''}</div>
@@ -104,7 +104,7 @@ export function confirmResolution(t:Thread,apply:boolean){
     <p>${esc(t.song_title||t.setlist_name)} · ${esc(d.change? t.title+' → '+d.change.after : d.after.label)}</p>
     <p>${no.length?`${uiText('uiLiedjes.bezwaarVan')} `+esc(no.map(v=>v.name).join(', ')):uiText('uiLiedjes.erZijnGeenBezwaren')}</p>
     <p>${d.change?(apply?uiText('uiLiedjes.hetVoorstelGaatMeteenIn'):uiText('uiLiedjes.hetVoorstelGaatNietDoor')):apply?uiText('uiLiedjes.deBezettingVerandertMeteen'):uiText('uiLiedjes.deBezettingBlijftZoalsDie')} ${uiText('uiLiedjes.deBandZietDat')} ${esc(app.me?.name)} ${uiText('uiLiedjes.ditHeeftBesloten')}</p>
-    <div class="dlga"><button value="cancel" autofocus>${uiText('firstsub.cancel')}</button><button class="pri" value="confirm">${apply?uiText('uiLiedjes.nuToepassen'):'Afwijzen'}</button></div></form>`;
+    <div class="dlga"><button value="cancel" autofocus>${uiText('firstsub.cancel')}</button><button class="pri" value="confirm">${apply?uiText('uiLiedjes.nuToepassen'):uiText('uiLiedjes.afwijzenKnop')}</button></div></form>`;
   document.body.append(dialog);
   return new Promise<boolean>(resolve=>{
     dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='confirm')};

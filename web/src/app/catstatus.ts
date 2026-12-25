@@ -63,7 +63,7 @@ export function line(d:DatasetStatus, now:number):Line {
     let pct:number|undefined;
     const done = p.done ?? 0, total = p.total ?? 0;
     if (total > 0) pct = Math.min(100, Math.floor(done*100/total));
-    const head = `${uiText('uiBeheer.bezig3')} ${phase}${pct != null ? ' ' + pct + ' %' : ''} ${uiText('uiBeheer.stap')} ${p.step} ${uiText('uiBeheer.van')} ${p.steps}${p.table ? ' (tabel ' + p.table + ')' : ''}`;
+    const head = `${uiText('uiBeheer.bezig3')} ${phase}${pct != null ? ' ' + pct + ' %' : ''} ${uiText('uiBeheer.stap')} ${p.step} ${uiText('uiBeheer.van')} ${p.steps}${p.table ? ' ' + uiText('uiBeheer.tabelNaam', {name: p.table}) : ''}`;
     if (p.phase === 'download' && total) detail.push(`${size(done)} ${uiText('uiBeheer.van')} ${size(total)}${p.rate ? ' · ' + size(p.rate) + '/s' : ''}`);
     else if (p.phase === 'import' && total) detail.push(`${pct} ${uiText('uiBeheer.vanHetArchiefGelezen')}`);
     else if (p.phase === 'verify' && total) detail.push(`${size(done)} ${uiText('uiBeheer.van')} ${size(total)} gecontroleerd`);
@@ -72,15 +72,15 @@ export function line(d:DatasetStatus, now:number):Line {
     if (['download', 'import', 'verify'].includes(p.phase) && p.rate && total > done && now - p.phase_started >= 120)
       detail.push(`${uiText('uiBeheer.nogCa')} ` + span((total - done)/p.rate));
     // Database steps: the size of the files they write is the progress.
-    if (p.phase === 'merge' || p.phase === 'index') detail.push(`${uiText('uiBeheer.laatsteStappenInDeDatabase')} ${size(done)} geschreven · sinds ${clock(p.phase_started)}`);
+    if (p.phase === 'merge' || p.phase === 'index') detail.push(uiText('uiBeheer.laatsteStappenGeschreven', {size: size(done), time: clock(p.phase_started)}));
     const quiet = now - p.moved;
     if (p.phase !== 'install' && quiet >= 120) detail.push(`${uiText('uiBeheer.geenNieuweBytesSinds')} ${span(quiet)}`);
-    detail.push(`gestart ${clock(p.started)} ${uiText('uiBeheer.bezigSinds')} ${span(now - p.started)}`);
+    detail.push(uiText('uiBeheer.gestartBezigSinds', {time: clock(p.started), span: span(now - p.started)}));
     return {state:'running', head, pct, detail};
   }
   if (d.running) return {state:'running', head:uiText('uiBeheer.bezig'), detail:[]};
   if (d.error) {
-    const phase = d.progress?.phase ? 'tijdens ' + (PHASES[d.progress.phase] ?? d.progress.phase) : '';
+    const phase = d.progress?.phase ? uiText('uiBeheer.tijdensFase', {phase: PHASES[d.progress.phase] ?? d.progress.phase}) : '';
     const at = d.failed ? day(d.failed) : '';
     if (d.cause === 'interrupted') {
       const at2 = d.next ? when(d.next, now) : '';
@@ -90,7 +90,7 @@ export function line(d:DatasetStatus, now:number):Line {
     const facts = [phase, at, d.next ? `${uiText('uiBeheer.volgendePoging')} ` + (when(d.next, now) || uiText('uiBeheer.binnenEenMinuut')) : ''].filter(Boolean);
     return {state:'failed', head:`${uiText('uiLiedjes.mislukt2')} ` + d.error, detail:facts.length ? [facts.join(' · ')] : [], network:NETWORK.has(d.cause ?? ''), retry:true};
   }
-  if (d.last) return {state:'done', head:`${uiText('uiBeheer.klaar2')} ${count(d.id, d.rows)}`, detail:['bijgewerkt ' + day(d.last)]};
+  if (d.last) return {state:'done', head:`${uiText('uiBeheer.klaar2')} ${count(d.id, d.rows)}`, detail:[uiText('uiBeheer.bijgewerktOp', {date: day(d.last)})]};
   return {state:'idle', head:uiText('uiBeheer.nogNietGebouwd'), detail:[]};
 }
 

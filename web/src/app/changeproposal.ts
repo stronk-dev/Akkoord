@@ -99,7 +99,7 @@ export async function proposeChange(target:{song?:number;setlist?:number;steps?:
     const doc=r.j, parsed=parseSong(doc.body), key=parsed.meta.key;
     if(target.song)dest.innerHTML=`<b>${esc(title(doc))}</b>`;
     kinds.innerHTML=`<label>${uiText('uiLiedjes.watStelJeVoor')}<select name="kind">
-      ${option('key',uiText('chart.key'))+(guest?'':option('tempo','Tempo')+option('ending',uiText('firstday.end'))+option('reference','Referentietake')+option('stop',uiText('uiLiedjes.nietMeerSpelen')))}
+      ${option('key',uiText('chart.key'))+(guest?'':option('tempo',uiText('songfilter.tempo'))+option('ending',uiText('firstday.end'))+option('reference',uiText('uiLiedjes.referentietake'))+option('stop',uiText('uiLiedjes.nietMeerSpelen')))}
     </select></label>`;
     if(!key&&!guest)field('kind').value='tempo';
     const details=async()=>{

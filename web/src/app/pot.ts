@@ -119,7 +119,7 @@ function draw() {
         <a class="btn sm" href="/band/geld#potRooms">${uiText('uiBand.oefenruimtes')}</a>
         <a class="btn sm" id="potCsv" href="${bp('/api/pot/export?year=' + year)}" download data-tip="${uiAttribute('uiBand.alleRegelsVan')} ${year} ${uiAttribute('uiBand.voorEenSpreadsheet')}">${icon('download')} CSV ${year}</a></span>` : ''}
     </div>
-    <p class="small">${uiText('uiBand.eenKasboekGeenBankAkkoord')} <a href="/ik/geld">${uiText('uiBand.ikWieBetaaldeWat')}</a>${uiText('uiBand.watJullieContantOfPer')} <b>verrekend</b>.${p.limited ? ` ${uiText('uiBand.jeZietAlleenDeRegels')}` : ''}</p>
+    <p class="small">${uiText('uiBand.eenKasboekGeenBankAkkoord')} <a href="/ik/geld">${uiText('uiBand.ikWieBetaaldeWat')}</a>${uiText('uiBand.watJullieContantOfPer')} <b>${uiText('uiBand.verrekend')}</b>.${p.limited ? ` ${uiText('uiBand.jeZietAlleenDeRegels')}` : ''}</p>
     ${form ? `<div id="potFormBox">${formHtml(form.kind, form.entry)}</div>` : ''}
     ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>${uiText('uiBand.voorstellenVanGedeeldeKosten')}</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
     ${lid() ? '<section class="potcard potwide" id="potGage" hidden></section>' : ''}
@@ -216,7 +216,7 @@ function balHtml(p: Pot) {
   const out = mix.channels.map(c => `<li data-m="${c.member}" class="pmch"><button type="button" class="pmbtn" data-p="who" data-who="${c.member}" aria-pressed="${who === c.member}" aria-label="${esc(c.words)}${uiText('uiBand.toonAlleenDeRegelsVan')} ${esc(c.name)}"><span class="pmtxt ${c.balance >= 0 ? 'potpos' : 'potneg'}">${amt(c.balance)}</span>${faderSvg(c)}<span class="pmname">${esc(c.name)}</span></button></li>`);
   if (mix.master) {
     const pb = p.balances.find(b => b.member === 0)?.balance ?? 0, m = mix.master;
-    out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">in kas <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">${uiText('uiBand.van')} <b>${euro(m.income)}</b> ${uiText('uiBand.binnen')}</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">${uiText('uiBand.dePot')}</span></li>`);
+    out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">${uiText('uiBand.inKas')} <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">${uiText('uiBand.van')} <b>${euro(m.income)}</b> ${uiText('uiBand.binnen')}</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">${uiText('uiBand.dePot')}</span></li>`);
   }
   if (!out.length) return `<p class="small">${uiText('uiBand.iedereenStaatQuitte')}</p>`;
   const mo = recall ? motion() : 'off';
@@ -293,13 +293,13 @@ function proposalHtml(c: SharedCost) {
   const mine = c.bands.find(b => b.mine);
   const members = pot?.members ?? [];
   // One evening, two bands (E80): the share comes from the shared card, with the other band named.
-  const from = c.bill ? uiText('bill.potWith', { day: fmtDay(c.day), band: c.with ?? '' }) : `${uiText('uiBand.van')} ${esc(c.origin_name)} · ${fmtDay(c.day)}`;
+  const from = c.bill ? uiText('bill.potWith', { day: fmtDay(c.day), band: c.with ?? '' }) : `${uiText('uiBand.vanAfzender')} ${esc(c.origin_name)} · ${fmtDay(c.day)}`;
   return `<div class="potprop" data-sc="${c.id}"${c.bill ? ` data-bill="${c.bill}"` : ''}><b>${esc(c.description)}</b>${c.revenue ? ` <span class="small">${uiText('bill.revenue')}</span>` : ''} <span class="small">${c.bill ? esc(from) : from} · totaal ${euro(c.amount)}</span>
     ${splitTable(c)}
     <p>${uiText(c.revenue ? 'bill.potIncome' : 'uiBand.jullieDeel')} <b>${euro(mine?.amount ?? 0)}</b></p>
     ${accepting === c.id ? `<form class="potacc" data-sc="${c.id}">
       <label>${uiText('uiBand.betaaldDoor2')} <select name="holder"><option value="0">${uiText('uiBand.dePot')}</option>${members.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
-      <fieldset><legend class="small">${uiText('uiOpnames.gedeeldDoor2')}</legend>${members.map(m => `<label><input type="checkbox" name="share" value="${m.id}" checked> ${esc(m.name)}</label>`).join('')}
+      <fieldset><legend class="small">${uiText('uiBand.gedeeldDoorLeden')}</legend>${members.map(m => `<label><input type="checkbox" name="share" value="${m.id}" checked> ${esc(m.name)}</label>`).join('')}
         <label><input type="checkbox" name="share" value="0"> ${uiText('uiBand.dePot')}</label></fieldset>
       <div class="row"><button class="pri">${uiText('request.accept')}</button><button type="button" data-p="noaccept">${uiText('firstsub.cancel')}</button></div></form>`
       : `<div class="row"><button class="sm pri" data-p="accept">${icon('check')} ${uiText('request.accept')}</button><button class="sm" data-p="decline">${uiText('uiScene.afwijzen')}</button></div>`}</div>`;
@@ -600,7 +600,7 @@ function bind(el: HTMLElement) {
       case 'del': arm(b, uiText('uiBand.echtWeghalen'), async () => { const r = await api('DELETE', `/api/pot/entries/${li!.dataset.e}`); if (r.ok) { toast(uiText('firstsub.freeRemoved'), 3000); await load() } else toast(uiText('uiBand.weghalenLukteNiet')) }); break;
       case 'accept': accepting = +sc!.dataset.sc!; draw(); break;
       case 'noaccept': accepting = 0; draw(); break;
-      case 'decline': arm(b, uiText('uiBand.echtAfwijzen'), async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast('Afgewezen.', 3000); await load() } }); break;
+      case 'decline': arm(b, uiText('uiBand.echtAfwijzen'), async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast(uiText('adminMsg.decline'), 3000); await load() } }); break;
       case 'scdel': arm(b, uiText('uiBand.echtIntrekken'), async () => { const r = await api('DELETE', `/api/shared-costs/${sc!.dataset.sc}`); if (r.ok) await load(); else toast(uiText('uiBand.intrekkenLukteNiet')) }); break;
       case 'print': window.print(); break;
       case 'stgo': settling = true; draw(); host?.querySelector('#potSettle')?.scrollIntoView({ block: 'nearest' }); break;

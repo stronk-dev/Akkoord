@@ -63,7 +63,7 @@ function instructions(keyFirst = false) {
     <ol class="install-steps">${apple ? `
       <li>${uiText('install.safariShare', { browser: `<b>${uiText('uiIk.safari')}</b>`, share: `<b>${uiText('uiIk.deel')}</b>`, more: `<b>${uiText('firstday.more')}</b>` })}</li>
       <li>${uiText('uiIk.kies')} <b>${uiText('uiIk.zetOpBeginscherm')}</b>${uiText('uiIk.scrolZoNodigOmlaag')}</li>
-      <li>${uiText('uiLiedjes.zet')} <b>${uiText('uiIk.openAlsWebapp')}</b> ${uiText('uiIk.aanAlsJeDieOptie')} <b>${uiText('uiIk.voegToe')}</b>.</li>` : `
+      <li>${uiText('uiIk.zetOptieAan')} <b>${uiText('uiIk.openAlsWebapp')}</b> ${uiText('uiIk.aanAlsJeDieOptie')} <b>${uiText('uiIk.voegToe')}</b>.</li>` : `
       <li>${uiText('install.chromeMenu', { browser: `<b>${uiText('uiIk.chrome')}</b>` })}</li>
       <li>${uiText('uiIk.kies')} <b>${uiText('uiIk.installerenEnSnelkoppelingMaken')}</b> of <b>${uiText('uiIk.toevoegenAanStartscherm')}</b>.</li>
       <li>${uiText('install.chromeInstall', { button: `<b>${uiText('uiIk.installeren')}</b>` })}</li>`}

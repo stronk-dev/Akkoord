@@ -401,7 +401,7 @@ export async function linkClick(a: string) {
   if (app.me) app.me.bands = r.j.bands;
   drawChip();
   msg.hidden = false;
-  msg.textContent = `${uiText('uiBand.gekoppeldJeBands')} ${r.j.bands.map(b => b.name).join(', ')}.${r.j.merged ? ` ${r.j.merged} dubbel lid samengevoegd.` : ''}`;
+  msg.textContent = `${uiText('uiBand.gekoppeldJeBands')} ${r.j.bands.map(b => b.name).join(', ')}.${r.j.merged ? ` ${tn('uiBand.dubbelLidSamengevoegd', r.j.merged)}` : ''}`;
   mascot('nod');
 }
 

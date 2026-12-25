@@ -85,7 +85,7 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
       const value = replacements.get(s) ?? (optionalVoice(s) ? -1 : 0);
       if (s.member) proposed.set(s,suggest(s));
       const {plays,others} = candidates(s);
-      const opts = (list:RolePlayer[]) => list.map(p=>`<option value="${p.id}" ${value===p.id?'selected':''}>${esc(p.name)}${p.tier==='invaller'?' · invaller':''}${o.answer?.(p.id)==='kan'?` ${uiText('uiAgenda.kan')}`:''}</option>`).join('');
+      const opts = (list:RolePlayer[]) => list.map(p=>`<option value="${p.id}" ${value===p.id?'selected':''}>${esc(p.name)}${p.tier==='invaller'?` · ${uiText('agenda.substitute')}`:''}${o.answer?.(p.id)==='kan'?` ${uiText('uiAgenda.kan')}`:''}</option>`).join('');
       return `<label class="lureplace"><span>${esc(slotLabel(s))}${optionalVoice(s)?` ${uiText('firstsub.optional')}`:''}</span>
         <select data-for="${rows.indexOf(s)}"><option value="0">${uiText('firstday.open')}</option><option value="-1" ${value===-1?'selected':''}>${uiText('uiAgenda.nietDezeAvond')}</option>
           ${plays.length?`<optgroup label="${uiAttribute('uiAgenda.speelt')} ${esc(s.role)}">${opts(plays)}</optgroup>`:''}
@@ -96,7 +96,7 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
     const handTo = (s:Slot) => {
       const value = replacements.get(s) ?? s.member!;
       const {plays,others} = candidates(s);
-      const opts = (list:RolePlayer[]) => list.map(p=>`<option value="${p.id}" ${value===p.id?'selected':''}>${esc(p.name)}${p.tier==='invaller'?' · invaller':''}${o.answer?.(p.id)==='kan'?` ${uiText('uiAgenda.kan')}`:''}</option>`).join('');
+      const opts = (list:RolePlayer[]) => list.map(p=>`<option value="${p.id}" ${value===p.id?'selected':''}>${esc(p.name)}${p.tier==='invaller'?` · ${uiText('agenda.substitute')}`:''}${o.answer?.(p.id)==='kan'?` ${uiText('uiAgenda.kan')}`:''}</option>`).join('');
       return `<label class="lureplace luhand"><span>${esc(uiText('lineup.handTo',{role:slotLabel(s)}))}</span>
         <select data-hand="${rows.indexOf(s)}"><option value="${s.member}" ${value===s.member?'selected':''}>${esc(label(s.member!))}</option><option value="0" ${value===0?'selected':''}>${uiText('firstday.open')}</option><option value="-1" ${value===-1?'selected':''}>${uiText('uiAgenda.nietDezeAvond')}</option>
           ${plays.length?`<optgroup label="${uiAttribute('uiAgenda.speelt')} ${esc(s.role)}">${opts(plays)}</optgroup>`:''}

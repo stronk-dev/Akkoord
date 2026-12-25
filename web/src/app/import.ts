@@ -379,7 +379,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         schemeOption((misfit?`${uiText('uiLiedjes.pastNiet2')} `:`${uiText('uiLiedjes.nieuwMetAkkoorden')} `)+progression.source,'catalogue');
         const m=matchText(fit.match?{...progression,match:fit.match}:progression),k=keyCheck(progression,opts.current?.body||'',selection!.progressions);
         placement=[m.label+', '+m.how+'.',progression.source==='Chordonomicon'?uiText('uiLiedjes.doorGebruikersGemaaktNietOfficieel2'):'',
-          fit.verdict===UNCHECKABLE?k.warn||(k.key?`${uiText('uiLiedjes.schemaIn')} `+k.key+' (geschat).':''):fit.text,fit.structure].filter(Boolean).join(' ');
+          fit.verdict===UNCHECKABLE?k.warn||(k.key?uiText('uiLiedjes.schemaInGeschat',{key:k.key}):''):fit.text,fit.structure].filter(Boolean).join(' ');
         if(opts.current && current && !current.chords.length){
           const into=place(opts.current.body);
           drafts.extend=into.body;

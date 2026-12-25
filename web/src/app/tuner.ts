@@ -22,10 +22,10 @@ export function openTuner(tuning = '', song = '') {
   d.id = 'tunerDlg';
   d.setAttribute('aria-labelledby', 'tuT');
   d.innerHTML = `<h2 id="tuT">${icon('note')} ${musicText('set.tune')}</h2><div class="ovBody">
-    <p class="small">${uiText('uiLiedjes.doel')} <b>${esc(t.id === 'std' ? 'standaard' : t.name)}</b>${song ? ` ${uiText('uiLiedjes.uit4')} ${esc(song)})` : ''}${uiText('uiLiedjes.tikOpEenSnaarVoor')}</p>
+    <p class="small">${uiText('uiLiedjes.doel')} <b>${esc(t.id === 'std' ? uiText('uiLiedjes.standaardStemming') : t.name)}</b>${song ? ` ${uiText('uiLiedjes.uit4')} ${esc(song)})` : ''}${uiText('uiLiedjes.tikOpEenSnaarVoor')}</p>
     <div class="tu-strings" role="group" aria-label="${uiAttribute('tabsheet.strings')}">${strings.map((m, i) => `<button class="sm" data-s="${i}">${esc(noteName(m))}</button>`).join('')}</div>
     <div id="tuAsk" class="tu-ask">
-      <p>${icon('mic')} ${musicText('set.tune')} ${uiText('uiLiedjes.luistertViaJe')} <b>microfoon</b>${uiText('uiLiedjes.hetGeluidBlijftOpDit')}</p>
+      <p>${icon('mic')} ${uiText('uiLiedjes.stemapparaatLuistert', {tool: musicText('set.tune')})}</p>
       <button class="pri" id="tuStart">${icon('mic')} ${uiText('uiLiedjes.microfoonAanzetten')}</button>
     </div>
     <div id="tuLive" hidden>

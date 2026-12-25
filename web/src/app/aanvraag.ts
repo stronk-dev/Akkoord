@@ -176,7 +176,7 @@ async function drawForm(root: HTMLElement) {
       <label for="aqContact">${uiText('uiLanding.contactNietVerplicht')}</label><input id="aqContact" name="contact" maxlength="120" placeholder="${uiAttribute('uiLanding.bijvoorbeeldInstagram')}">
       <div class="hp" aria-hidden="true"><label for="aqSite">${uiText('uiAgenda.website')}</label><input id="aqSite" name="website" tabindex="-1" autocomplete="off"></div>
       <label class="aqage"><input type="checkbox" id="aqAge" name="age16" required> ${t('invite.age16')} <a href="/afspraken" target="_blank" rel="noopener">${t('invite.age16Terms')}</a></label>
-      <p class="small">${uiText('uiLanding.naHetVersturenKrijgJe')} ${musician ? uiText('uiLanding.privelink') : 'code'} ${uiText('uiLanding.omDeBeslissingTeBekijken')}</p>
+      <p class="small">${uiText('uiLanding.naHetVersturenKrijgJe')} ${musician ? uiText('uiLanding.privelink') : uiText('uiLanding.code')} ${uiText('uiLanding.omDeBeslissingTeBekijken')}</p>
       <button class="pri" id="aqSend">${icon('send')} ${uiText('uiLanding.aanvraagVersturen')}</button>
       <div id="aqMsg" role="alert"></div>
     </form>
@@ -266,7 +266,7 @@ function drawSent(root: HTMLElement, code: string) {
 }
 
 const STATE: Record<Status['state'], string> = uiTable(() => ({
-  open: uiText('uiLanding.wachtOpDeBeheerder'), approved: 'Goedgekeurd', rejected: uiText('myCrew.declined'), used: uiText('uiLanding.jeBandIsBegonnen'), expired: 'Verlopen',
+  open: uiText('uiLanding.wachtOpDeBeheerder'), approved: uiText('uiLanding.goedgekeurd'), rejected: uiText('myCrew.declined'), used: uiText('uiLanding.jeBandIsBegonnen'), expired: uiText('adminMsg.expired'),
 }));
 
 async function drawStatus(root: HTMLElement, code: string) {
@@ -292,8 +292,8 @@ async function drawStatus(root: HTMLElement, code: string) {
       ${s.age16 ? '' : `<label class="aqage"><input type="checkbox" id="aqStartAge"> ${t('invite.age16')} <a href="/afspraken" target="_blank" rel="noopener">${t('invite.age16Terms')}</a></label>`}
       <div class="aqrow"><button class="pri" data-q="start">${icon('plus')} ${uiText('uiLanding.bandBeginnen')}</button></div>
       <p class="small">${uiText('uiLanding.opEenAnderApparaatBeginnen')}</p>`
-    : s.state === 'rejected' ? `<p>${uiText('uiLanding.deBeheerderHeeftJeAanvraag')} <b>${esc(s.band)}</b> afgewezen.</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}${s.draft ? `<div id="aqDraftKept"><p>${t('draft.kept')}</p>${toDraft}</div>` : ''}`
-    : s.state === 'used' ? `<p><b>${esc(s.band)}</b> bestaat. ${s.slug ? `<a href="/b/${esc(s.slug)}/liedjes" data-band-link>${uiText('invite.toBand')}</a>` : ''}</p>`
+    : s.state === 'rejected' ? `<p>${uiText('uiLanding.aanvraagAfgewezen', { band: `<b>${esc(s.band)}</b>` })}</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}${s.draft ? `<div id="aqDraftKept"><p>${t('draft.kept')}</p>${toDraft}</div>` : ''}`
+    : s.state === 'used' ? `<p>${uiText('uiLanding.bandBestaat', { band: `<b>${esc(s.band)}</b>` })} ${s.slug ? `<a href="/b/${esc(s.slug)}/liedjes" data-band-link>${uiText('invite.toBand')}</a>` : ''}</p>`
     : `<p>${uiText('uiLanding.jeAanvraagIsNa30')}</p>${s.draft ? `<div id="aqDraftKept"><p>${t('draft.kept')}</p>${toDraft}</div>` : ''}`;
   root.innerHTML = `<section><h2 id="aqH">${icon(s.state === 'approved' || s.state === 'used' ? 'check' : s.state === 'open' ? 'calendar' : 'warn')} ${title()}</h2>
     <p class="aqstate" id="aqState" data-state="${s.state}">${musician && s.state === 'used' ? uiText('aanvraag.accountMade') : esc(STATE[s.state])}</p>${body}${nightLine}

@@ -63,9 +63,9 @@ export async function drawPartPolicy(box: HTMLElement,
     for (const opt of rule.options) opt.defaultSelected = opt.value === initial;
     rule.value = initial;
     rule.disabled = false;
-    hint.textContent = (band ? 'Serverstandaard: ' + labels[report.default] + '. ' : `${uiText('uiLiedjes.voorBandsZonderEigenKeuze')} `) +
+    hint.textContent = (band ? uiText('uiLiedjes.serverstandaardLabel', {label: labels[report.default]}) + ' ' : `${uiText('uiLiedjes.voorBandsZonderEigenKeuze')} `) +
       uiText('uiLiedjes.onderLiedtracksVallenThuisopnamesEn');
-    counts.textContent = `${size(total('bytes'))} in gebruik · ${total('queued')} in de wachtrij · ${total('running')} ${uiText('uiLiedjes.bezig')} ${total('deferred')} op aanvraag`;
+    counts.textContent = uiText('uiLiedjes.partijenTelling', {size: size(total('bytes')), queued: total('queued'), running: total('running'), deferred: total('deferred')});
     status.replaceChildren();
   }
   function show(data: Report, selected: number) {

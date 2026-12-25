@@ -1,7 +1,7 @@
 import { DESK } from './widths.ts';
 import { billFromReaction } from './doublebill.ts';
 import { serverProblem } from './serverproblem.ts';
-import { localizeLabel, locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { localizeLabel, locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 import { t as tx } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
 import { offerTrial } from './trialinvite.ts';
@@ -64,8 +64,8 @@ const KIND_HINT: Record<string, string> = uiTable(() => ({
 export const COMMIT: Record<string, [string, string]> = uiTable(() => ({
   vast: [uiText('uiScene.vastBandlid'), uiText('uiScene.voorDeLangeTermijn')],
   invaller: [uiText('firstday.sub'), uiText('uiScene.eenOfMeerOptredens')],
-  project: ['Project', uiText('uiScene.eenOpnameOfEenShow')],
-  jammen: ['Jammen', uiText('uiScene.zonderVerplichting')],
+  project: [uiText('uiScene.project'), uiText('uiScene.eenOpnameOfEenShow')],
+  jammen: [uiText('uiScene.jammen'), uiText('uiScene.zonderVerplichting')],
   sessie: [uiText('uiScene.eenAvondSamen'), uiText('uiScene.eenKeerSamenSpelenOfOpnemen')],
 }));
 const COLOR: Record<string, string> = { gezocht: 'var(--acc)', beschikbaar: '#1f8a70', support: '#7a5af5', ruimte: '#b7791f', teleen: '#3b6fb6', les: '#b23a8e' };
@@ -215,11 +215,11 @@ function pills(p: Post): string {
 }
 function expect(p: Post): string {
   if (p.kind !== 'gezocht' || !p.rhythm) return '';
-  return `<dl class="pkexp"><dt>${uiText('uiOpnames.repetities')}</dt><dd>${esc(p.rhythm)}</dd>${p.gigs ? `<dt>${uiText('firstday.gigs')}</dt><dd>ongeveer ${p.gigs} per jaar</dd>` : ''}${p.trial ? `<dt>${uiText('uiScene.proefrepetitie')}</dt><dd>${esc(p.trial)}</dd>` : ''}</dl>`;
+  return `<dl class="pkexp"><dt>${uiText('uiOpnames.repetities')}</dt><dd>${esc(p.rhythm)}</dd>${p.gigs ? `<dt>${uiText('firstday.gigs')}</dt><dd>${uiText('uiScene.ongeveerPerJaar', { count: p.gigs })}</dd>` : ''}${p.trial ? `<dt>${uiText('uiScene.proefrepetitie')}</dt><dd>${esc(p.trial)}</dd>` : ''}</dl>`;
 }
 function status(p: Post): string {
   const bits: string[] = [];
-  if (p.mine && p.band && !p.closed_at) bits.push(p.full ? `<span class="st full">${uiText('uiScene.vol')}${p.open} reacties open)</span>` : p.open ? `<span class="st">${p.open} ${p.open === 1 ? 'reactie' : 'reacties'} open</span>` : '');
+  if (p.mine && p.band && !p.closed_at) bits.push(p.full ? `<span class="st full">${tn('uiScene.volReactiesOpen', p.open ?? 0)}</span>` : p.open ? `<span class="st">${tn('uiScene.reactiesOpen', p.open)}</span>` : '');
   if (!p.mine && p.band && p.full && !p.reacted) bits.push(`<span class="st full">${uiText('uiScene.vol2')}</span>`);
   if (p.reacted) bits.push(p.space ? `<span class="st ok">${uiText('uiScene.kennismakingGeopend')}</span>` : `<span class="st">${uiText('uiScene.jeReageerde')}</span>`);
   if (p.interested) bits.push(p.mutual ? `<span class="st ok">${uiText('uiScene.wederzijdseInteresse')}</span>` : `<span class="st">${uiText('uiScene.interesseGestuurd')}</span>`);
@@ -239,8 +239,8 @@ function card(p: Post, link = true): string {
     <div class="pktop"><span class="pkkind">${esc(KIND_SHORT[p.kind] ?? p.kind)}</span><span class="pkby">${byLine(p, !link)}</span></div>
     <div class="pktitle">${esc(postTitle(p).replace(/^[^:]+: /, ''))}</div>
     ${pills(p)}${expect(p)}${p.text ? `<p class="pktext">${esc(p.text)}</p>` : ''}
-    ${link && sectionOf(p) && !p.mine && !p.full && !p.reacted && !p.interested ? `<b class="small">${p.kind === 'support' && may('beheer') ? uiText('uiScene.wijWillenWel') : p.person && full() ? 'Interesse' : uiText('set.view')}</b>` : ''}
-    <div class="pkfoot">${status(p)}<span>${stateLine(p)}</span><span>geplaatst ${esc(posted(p))}</span></div></${tag}>`;
+    ${link && sectionOf(p) && !p.mine && !p.full && !p.reacted && !p.interested ? `<b class="small">${p.kind === 'support' && may('beheer') ? uiText('uiScene.wijWillenWel') : p.person && full() ? uiText('uiScene.interesse') : uiText('set.view')}</b>` : ''}
+    <div class="pkfoot">${status(p)}<span>${stateLine(p)}</span><span>${uiText('uiScene.geplaatst', { when: esc(posted(p)) })}</span></div></${tag}>`;
 }
 
 const errMsg = (r: { status: number; j: any }, fallback: string) => serverProblem(r.j, 'board') ?? (r.status === 429 ? uiText('uiScene.evenRustigAanDatLukt') : fallback);
@@ -553,8 +553,8 @@ function viewerHtml(c: Page): string {
 function ownerHtml(c: Page): string {
   const p = c.post, live = !p.closed_at && daysLeft(p) > 0, manage = !p.band || c.lid;
   const owner = manage ? `<div class="pkowner" id="pkOwner">${!p.closed_at ? `<a class="btn sm" href="/scene/prikbord/${p.id}/bewerken">${icon('pencil')} ${uiText('firstchannel.edit')}</a>
-      <button class="sm" data-a="renew" data-tip="${uiAttribute('uiOpnames.nog')} ${30} dagen vanaf vandaag">${icon('repeat')} ${uiText('uiScene.verlengen')}</button>
-      <button class="sm" data-a="close" aria-haspopup="menu">${icon('check')} ${uiText('firstcard.close')}</button>` : `<span class="small">${uiText('uiScene.gesloten')} ${p.outcome === 'gevonden' ? 'gevonden' : uiText('uiScene.nietMeerNodig')}.</span>`}
+      <button class="sm" data-a="renew" data-tip="${uiAttribute('uiScene.nog30DagenVanafVandaag')}">${icon('repeat')} ${uiText('uiScene.verlengen')}</button>
+      <button class="sm" data-a="close" aria-haspopup="menu">${icon('check')} ${uiText('firstcard.close')}</button>` : `<span class="small">${uiText(p.outcome === 'gevonden' ? 'uiScene.geslotenGevonden' : 'uiScene.geslotenNietMeerNodig')}</span>`}
       <span class="small">${live ? uiText('socialMsg.expires', {day: new Date(p.expires_at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}) : p.closed_at ? '' : uiText('uiScene.verlopenNiemandZietHetMeer')}</span></div>`
     : `<p class="small" id="pkOwner">${uiText('uiScene.eenLidBeheertDeBerichten')}</p>`;
   if (p.band) {
@@ -563,7 +563,7 @@ function ownerHtml(c: Page): string {
       <p class="small">${uiText('uiScene.alleenJullieBandZietDe')} ${p.kind === 'support' ? uiText('uiScene.bijEenMatchOpenenJullie') : c.lid ? `<b>${uiText('uiScene.kennismaken')}</b>${uiText('uiScene.jeKiestEenGesprekMet')} <b>${uiText('uiScene.latenLiggen')}</b> ${uiText('uiScene.haaltDeReactieWegZonder')}` : uiText('uiScene.eenLidBeslist')} ${uiText('uiBand.bij')} ${c.cap} ${uiText('uiScene.openReactiesStaatHetBericht')}</p>
       ${rs.length ? `<ul class="pkitems">${rs.map(x => `<li data-reaction="${x.id}" class="${x.state === 'accepted' ? 'done' : ''}"><div><b>${esc(x.who)}</b>${x.band ? ` · <a href="/scene/bands/${x.band}">${uiText('bandtab.bandpagina')}</a> <span class="small">${esc([x.region_name, ...(x.genres ?? [])].filter(Boolean).join(' · '))}</span>` : ''}${knowsHint(x.knows, true)} <span class="small">${esc(new Date(x.at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }))}</span><p>${esc(x.text)}</p></div>
         <span class="acts">${x.state === 'accepted' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} ${uiText('context.chat')}</a>` : x.direct ? `<span class="small">${uiText('uiScene.gesprekMetZNTweeen')}</span>` : `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} ${uiText('uiScene.ruimte')}</a>`)
-          : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} ${p.kind === 'support' ? 'Ruimte openen' : 'Kennismaken'}</button><button class="sm" data-ignore="${x.id}">${uiText('uiScene.latenLiggen')}</button>` : ''}
+          : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} ${p.kind === 'support' ? uiText('uiScene.ruimteOpenen') : uiText('uiScene.kennismaken')}</button><button class="sm" data-ignore="${x.id}">${uiText('uiScene.latenLiggen')}</button>` : ''}
           ${c.lid && live && p.kind === 'gezocht' && x.state === 'accepted' && (x.conv || x.space) ? trialButton : ''}
           ${c.lid && p.kind === 'support' && x.state === 'accepted' && x.band ? `<button class="sm" data-bill-from="${x.id}">${icon('users')} ${uiText('bill.fromReaction')}</button>` : ''}
           <button class="sm" data-rmore="${x.id}" aria-label="${uiAttribute('firstday.more')}" aria-haspopup="menu">${icon('dots')}</button></span></li>`).join('')}</ul>`

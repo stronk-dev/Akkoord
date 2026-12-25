@@ -14,11 +14,11 @@ export interface Work {
 export function stepOf(kind: string, media?: 'photo' | 'video' | ''): { name: string; tip: string } {
   switch (kind) {
     case 'probe': return { name: uiText('uiLiedjes.gegevensLezen'), tip: uiText('uiLiedjes.lengteFormaatEnKanalenVan') };
-    case 'peaks': return { name: 'Golfvorm', tip: uiText('uiLiedjes.hetPlaatjeVanHetGeluid') };
+    case 'peaks': return { name: uiText('copy.waveform'), tip: uiText('uiLiedjes.hetPlaatjeVanHetGeluid') };
     case 'rlow': return { name:uiText('uiLiedjes.zuinigeLuisterkopie'), tip:uiText('uiLiedjes.eenKleinereVersieVoorOnderweg') };
-    case 'proxy': return { name: 'Luisterkopie', tip: uiText('uiLiedjes.eenLichtereVersieOmSnel') };
+    case 'proxy': return { name: uiText('copy.listening'), tip: uiText('uiLiedjes.eenLichtereVersieOmSnel') };
     case 'short': return { name: uiText('uiLiedjes.ingekorteVersie'), tip: uiText('uiLiedjes.deOpnameZonderDeStukken') };
-    case 'chapter': return { name: 'Hoofdstuk-download', tip: uiText('uiLiedjes.eenNummerAlsLosBestand') };
+    case 'chapter': return { name: uiText('uiLiedjes.hoofdstukDownload'), tip: uiText('uiLiedjes.eenNummerAlsLosBestand') };
     case 'publish': return { name: uiText('uiLiedjes.takesMaken'), tip: uiText('uiLiedjes.vanElkGekozenNummerEen') };
     case 'parts': return { name: musicText('music.stems'), tip: uiText('uiLiedjes.deOpnameGesplitstInZang') };
     case 'align': return { name: uiText('guess.timing'), tip: uiText('uiLiedjes.schattenWanneerDeRegelsVan') };
@@ -27,7 +27,7 @@ export function stepOf(kind: string, media?: 'photo' | 'video' | ''): { name: st
     case 'mprep': return media === 'video'
       ? { name: uiText('uiLiedjes.videoKlaarmaken'), tip: uiText('uiLiedjes.lengteMetenEnEenStilstaand') }
       : { name: uiText('uiLiedjes.fotoKlaarmaken'), tip: uiText('uiLiedjes.deFotoOmzettenZodatElke') };
-    case 'mstream': return { name: 'Videokopie', tip: uiText('uiLiedjes.eenKopieDieOpElke') };
+    case 'mstream': return { name: uiText('uiLiedjes.videokopie'), tip: uiText('uiLiedjes.eenKopieDieOpElke') };
   }
   return { name: kind, tip: '' };
 }

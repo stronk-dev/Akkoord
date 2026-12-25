@@ -48,8 +48,8 @@ export function bandStateText(s: { state: string; reason?: string; closes?: numb
   if (s.reason === 'opheffen') {
     const when = s.closes ? `${uiText('uiBeheer.op')} ${new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })}` : uiText('uiIk.over30Dagen');
     const t = tier();
-    if (t === 'aanhang') return `${uiText('uiIk.dezeBandWordt')} ${when} ${uiText('uiIk.opgehevenTotDanKunJe')}`;
-    return `${uiText('uiIk.dezeBandWordt')} ${when} opgeheven: alles is alleen-lezen. Daarna wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Bewaar wat je wilt houden: je eigen gegevens onder Ik → Instellingen → Je gegevens en hulp${t === 'lid' ? uiText('uiIk.allesVanDeBandMet') : ''}. ${t === 'lid' ? uiText('uiIk.terugdraaienKanTotDieDag') : uiText('uiIk.eenLidKanHetTot')}`;
+    if (t === 'aanhang') return uiText('uiIk.bandOpgehevenAanhang', { when });
+    return `${uiText('uiIk.bandOpgehevenLezen', { when, export: t === 'lid' ? uiText('uiIk.allesVanDeBandMet') : '' })} ${t === 'lid' ? uiText('uiIk.terugdraaienKanTotDieDag') : uiText('uiIk.eenLidKanHetTot')}`;
   }
   if (s.state === 'grace') return planText('plans.grace',{plan:s.fallback??'Basis'});
   if (s.reason === 'rustend') return uiText('uiIk.dezeBandRustAllesIs');

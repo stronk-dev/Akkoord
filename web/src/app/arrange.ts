@@ -50,7 +50,7 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
   }
   function draw() {
     list.replaceChildren();
-    summary.textContent=plan ? `${uiText('uiLiedjes.indelingAanpassen')} `+plan.mapping.length+' zangsecties' : uiText('uiLiedjes.kiesDeZangsecties');
+    summary.textContent=plan ? tn('uiLiedjes.indelingAanpassenZangsecties', plan.mapping.length) : uiText('uiLiedjes.kiesDeZangsecties');
     if (!plan) { details.open=config.open=true; return }
     for (const [i,part] of plan.mapping.entries()) {
       const row=document.createElement('div'), cue=data.cues[part.start];

@@ -73,7 +73,7 @@ function tile(it:MItem,lib:Library) {
   const state = it.warn ? tx('firstmovie.warn')
     : it.state==='failed' ? tx('firstmovie.error') : !ready ? tx('firstmovie.working')
     : own ? it.shown ? lib.on ? tx('firstmovie.card') : tx('firstmovie.off') : tx('firstmovie.private')
-    : it.shared ? `${uiText('uiOpnames.gedeeldDoor2')} ${esc(it.uploaded_by || 'oud lid')}` : uiText('uiOpnames.mijnUploadsAlleenJij');
+    : it.shared ? `${uiText('uiOpnames.gedeeldDoor2')} ${esc(it.uploaded_by || uiText('uiOpnames.oudLidKlein'))}` : uiText('uiOpnames.mijnUploadsAlleenJij');
   const actions:string[] = [];
   if (it.source_stream && it.src.o) actions.push(`<a class="btn sm" download href="${esc(srcOf(it.src.o) + (it.src.o.includes('?') ? '&' : '?') + 'dl=1')}">${esc(tx('archiveClip.download'))}</a>`);
   if (ready && own && lib.card) actions.push(action('show',it.shown ? tx('firstmovie.unshow') : tx('firstmovie.show'),!it.shown));

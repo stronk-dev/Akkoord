@@ -178,10 +178,12 @@ test('product names follow the glossary of each language; Akkoord and chord name
         }
         // Akkoord also means a chord on the music sheet. Check that
         // these specific actions use the musical term in every language.
-        if (term === 'Akkoord' && (k === 'uiLiedjes.akkoord' || /^ui(?:Liedjes|Opnames)\.akkoord(?:NaarRechts|NaarLinks|Aanpassen|Wijzigen|Verwijderen|VerwijderenDelete)$/.test(k))) {
+        if (term === 'Akkoord' && (k === 'uiLiedjes.akkoord' || /^ui(?:Liedjes|Opnames)\.akkoord(?:NaarRechts|NaarLinks|EenLettergreepNaarLinks|EenLettergreepNaarRechts|Aanpassen|Wijzigen|Verwijderen|VerwijderenDelete)$/.test(k))) {
           assert.match(c[k], l==='en'?/chord/i:l==='de'?/Akkord/:/accord/i);
           continue;
         }
+        // "Overleg even" is the verb (talk it over with them), not the Overleg view.
+        if (term === 'Overleg' && k === 'uiBand.ingeplandMaarHetBotstMet') continue;
         // German distinguishes the whole instrument family from the keyboard part.
         if (l === 'de' && k === 'family.keys' && term === 'Toetsen') {
           assert.equal(c[k], 'Tasteninstrumente');
@@ -472,7 +474,7 @@ test('source hints and recording actions point to the same Play along control', 
   for (const language of LANGS) {
     const c = cat(language);
     for (const key of ['copy.sourcePlay', 'uiLiedjes.hierAfspelenMeespelen', 'uiLiedjes.tempoLokaalBewaardControleerHet',
-      'uiOpnames.geenReferentieMeerKiesIn', 'uiOpnames.nogGeenReferentieGekozenMeespelen', 'uiLiedjes.meespelen']) {
+      'uiOpnames.geenReferentieMeerKiesIn', 'uiOpnames.nogGeenReferentieGekozenMeespelen', 'uiLiedjes.meespelenSpeelbareTakes_one', 'uiLiedjes.meespelenSpeelbareTakes_other']) {
       assert.ok(c[key].includes(c['songs.playAlong']), language + ' ' + key);
     }
   }

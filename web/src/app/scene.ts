@@ -1,6 +1,6 @@
 import { serverProblem } from './serverproblem.ts';
 import { beginMark } from './beginhier.ts';
-import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 import { mountAgendaLive, mountEventLive } from './scenelive.ts';
 import { mountLive } from './broadcast.ts';
 import { t as liveText } from './i18n.ts';
@@ -518,7 +518,7 @@ async function showEvent(main: HTMLElement, id: number) {
         ${e.series ? `<div id="scSeries">${uiText('uiScene.vasteAvond')} ${esc(monthlyLabel(e.series))}. ${p.acting ? uiText('uiScene.wijzigingenGeldenAlleenVoorDeze') : uiText('uiScene.meldJePerDatumAan')} ${seriesButton(e, p.host)}</div>` : ''}
         <div id="scWhere">${e.address ? `${icon('flag')} <b>${uiText('uiScene.adres')}</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} ${uiText('uiScene.regio')} <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">${uiText('uiScene.hetAdresZieJeAls')}</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ` ${uiText('uiScene.sceneZodraHetBevestigdIs')}` : ''}${p.acting && e.band && may('beheer') ? ` · <button class="sm" data-to-host>${uiText('uiScene.zichtbaarheidWijzigen')}</button>` : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ` · <span id="scIsPublic">${uiText('uiScene.ookOpenbaarOpDe')} <a href="/uitagenda/${e.id}" target="_blank" rel="noopener">uitagenda</a></span> <button class="sm" data-share-night>${icon('share')} ${uiText('night.share')}</button>` : ''}</div>`}
+        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ` ${uiText('uiScene.sceneZodraHetBevestigdIs')}` : ''}${p.acting && e.band && may('beheer') ? ` · <button class="sm" data-to-host>${uiText('uiScene.zichtbaarheidWijzigen')}</button>` : ''}${p.page_gig ? ` · ${uiText('uiScene.openbaarViaDeBandpagina')}` : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ` · <span id="scIsPublic">${uiText('uiScene.ookOpenbaarOpDe')} <a href="/uitagenda/${e.id}" target="_blank" rel="noopener">uitagenda</a></span> <button class="sm" data-share-night>${icon('share')} ${uiText('night.share')}</button>` : ''}</div>`}
       </div>
       ${samenHtml(p.samen, e.band_name, e.id)}
       ${whoHtml(p)}
@@ -628,15 +628,15 @@ function poolHtml(p: Page) {
   const pool = p.pool ?? [], left = 3 - pool.filter(x => x.mine).length;
   const voter = p.mine?.status === 'going' && p.mine.category === 'meespelen';
   const item = (x: Pool) => `<li data-pool="${x.id}"><span class="grow"><b>${esc(x.title)}</b>${x.key ? ` <span class="small">${esc(x.key)}</span>` : ''}
-      <span class="small">${x.from_host ? (x.original ? uiText('uiScene.eigenNummerVanDeHost') : uiText('uiScene.repertoireVanDeHost')) : x.band ? `${uiText('uiBand.van')} ${esc(x.band)}` : 'titel'}${x.suggested_by && !x.from_host ? ` ${uiText('uiScene.voorgesteldDoor')} ${esc(x.suggested_by)}` : ''}${x.added ? '' : ` ${uiText('uiScene.wachtOpDeHost2')}`}</span></span>
-      <span class="small">${x.votes} ${x.votes === 1 ? 'stem' : 'stemmen'}</span>
+      <span class="small">${x.from_host ? (x.original ? uiText('uiScene.eigenNummerVanDeHost') : uiText('uiScene.repertoireVanDeHost')) : x.band ? `${uiText('uiScene.vanBand')} ${esc(x.band)}` : uiText('uiScene.titel')}${x.suggested_by && !x.from_host ? ` ${uiText('uiScene.voorgesteldDoor')} ${esc(x.suggested_by)}` : ''}${x.added ? '' : ` ${uiText('uiScene.wachtOpDeHost2')}`}</span></span>
+      <span class="small">${tn('uiScene.aantalStemmen', x.votes)}</span>
       ${x.has_song ? `<button class="sm" data-sc="open" data-id="${x.id}">${icon('page')} ${uiText('set.view')}</button>` : ''}
       ${voter && x.added ? `<button class="sm scvote" data-sc="vote" data-id="${x.id}" aria-pressed="${x.mine}"${!x.mine && (left <= 0 || p.event.votes_locked) ? ' disabled' : ''}>${icon('heart')} ${uiText('uiScene.stem')}</button>` : ''}
       ${p.acting ? `${x.added ? '' : `<button class="sm pri" data-sc="take" data-id="${x.id}">${uiText('copy.pool')}</button>`}
         <button class="sm" data-sc="drop" data-id="${x.id}" aria-label="${uiAttribute('uiScene.uitDePool')}">${icon('x')}</button>` : ''}</li>`;
-  return `<section class="scsec" id="scPool"><h3 class="scpoolhead">${icon('list')} Nummers
+  return `<section class="scsec" id="scPool"><h3 class="scpoolhead">${icon('list')} ${uiText('uiScene.nummers')}
     ${p.pool_knows ? `<span class="scmine" data-tip="${uiAttribute('uiScene.alleenJijZietDitGebaseerd')}">${icon('lock')} ${uiText('uiScene.je')} ${knowsText(p.pool_knows)}</span>` : ''}</h3>
-    <p class="small">${uiText('uiScene.akkoordenEnScatDeTekst')}${p.lyrics_now ? ` ${uiText('uiScene.lyricsOwnWorkTonight')}` : ''}${voter ? ` ${uiText('uiScene.jeHebt3StemmenNog')} ${Math.max(0, left)} over.` : ''}${p.event.votes_locked ? ` ${uiText('uiScene.stemmenIsGesloten')}` : ''}</p>
+    <p class="small">${uiText('uiScene.akkoordenEnScatDeTekst')}${p.lyrics_now ? ` ${uiText('uiScene.lyricsOwnWorkTonight')}` : ''}${voter ? ` ${tn('uiScene.stemmenOver', Math.max(0, left))}` : ''}${p.event.votes_locked ? ` ${uiText('uiScene.stemmenIsGesloten')}` : ''}</p>
     <ul class="scpool">${pool.map(item).join('') || `<li class="small">${uiText('uiScene.nogGeenNummers')}</li>`}</ul>
     ${voter || p.acting ? `<form id="scSuggest" class="row">
       ${p.acting ? `<select name="song" id="scHostSong"><option value="">${uiText('uiScene.nummerVanDeBand')}</option></select>`
@@ -670,7 +670,7 @@ const hostChoice = (v: Vaste, band: boolean) => v.band ? `<fieldset class="field
 function hostHtml(p: HostPage, vaste?: Vaste) {
   const e = p.event, rs = p.rsvps ?? [];
   const insts = p.instruments ?? [];
-  const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc([x.name,x.band].filter(Boolean).join(" · "))}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? uiText('uiScene.wachtOpJullie') : uiText('uiScene.afgemeldDoorJullie'))}${x.show_name ? '' : ` ${uiText('uiScene.naamVerborgenVoorAnderen')}`}</span></span>
+  const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc([x.name,x.band].filter(Boolean).join(" · "))}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ` · ${uiText('ov.tierAanhang')}` : ''} · ${esc(x.status === 'going' ? uiText('uiScene.gaat') : x.status === 'waitlist' ? uiText('uiScene.wachtlijstKlein') : x.status === 'pending' ? uiText('uiScene.wachtOpJullie') : uiText('uiScene.afgemeldDoorJullie'))}${x.show_name ? '' : ` ${uiText('uiScene.naamVerborgenVoorAnderen')}`}</span></span>
     <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">${uiText('uiScene.goedkeuren')}</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">${uiText('uiScene.afmelden')}</button>` : ''}</span></li>`;
   // Zichtbaarheid and the settings are a lid's (tiers.go lidOnly); an
   // invaller of the band still sees and handles the Aanmeldingen.
@@ -719,7 +719,7 @@ function hostHtml(p: HostPage, vaste?: Vaste) {
     ${!e.id ? '' : `<h3>${icon('people')} ${uiText('uiScene.aanmeldingen')}</h3>
     <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || `<li class="small">${uiText('uiScene.nogNiemand')}</li>`}</ul>`}
     ${p.candidate_takes?.length ? `<h3>${icon('wave')} ${uiText('uiScene.takesVanDezeAvondDelen')}</h3>
-      <div class="checks">${p.candidate_takes.map(t => `<label class="check"><input type="checkbox" data-sc="attach" data-id="${t.id}"${p.takes?.some(x => x.id === t.id) ? ' checked' : ''}> <span>${esc(t.song || t.name)} · ${Math.round(t.duration)} s <span class="small">${esc([t.song && t.name, t.publisher, t.linked ? 'gekoppeld' : uiText('uiScene.controleerDeAfspraak')].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>` : ''}
+      <div class="checks">${p.candidate_takes.map(t => `<label class="check"><input type="checkbox" data-sc="attach" data-id="${t.id}"${p.takes?.some(x => x.id === t.id) ? ' checked' : ''}> <span>${esc(t.song || t.name)} · ${Math.round(t.duration)} s <span class="small">${esc([t.song && t.name, t.publisher, t.linked ? uiText('uiScene.gekoppeld') : uiText('uiScene.controleerDeAfspraak')].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>` : ''}
   </section>`;
 }
 

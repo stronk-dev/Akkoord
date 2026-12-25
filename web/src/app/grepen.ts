@@ -116,7 +116,7 @@ async function gripPanel(g: Grip, from: { lib?: number; coll?: number }) {
         <p class="small">${uiText('uiLiedjes.inHetLiedjeGeldtHij')}${esc(sel!.n)}”.</p>` : '');
     b.innerHTML = where + `<div class="detail"></div>` +
       (keep ? '' : editing ? `<div class="row acts">${from.coll !== undefined ? `<button class="pri" data-a="savecoll">${uiText('uiLiedjes.opslaanInCollectie')}</button>` : ''}<button data-a="done">${labelText('runband.finish')}</button></div>`
-        : `<div class="row acts"><button data-a="edit">${uiText('firstchannel.edit')}</button>${from.coll !== undefined ? `<button data-a="rm">${uiText('uiLiedjes.uitCollectie2')}</button>` : ''}</div>`) +
+        : `<div class="row acts"><button data-a="edit">${uiText('firstchannel.edit')}</button>${from.coll !== undefined ? `<button data-a="rm">${uiText('uiLiedjes.uitCollectieHalen')}</button>` : ''}</div>`) +
       (adds ? `<h3>${uiText('uiLiedjes.toevoegenAan')}</h3>${adds}` : '') +
       `<details class="lookc"><summary>${uiText('agenda.view')}</summary>${lookControls()}</details>`;
     const det = b.querySelector<HTMLElement>('.detail')!;
@@ -250,7 +250,7 @@ function sheetSvg(s: Coll) {
 function sharePanel() {
   const s = cur();
   const b = inspector(`${uiText('uiLiedjes.delen')} ${s.name || uiText('firstday.untitled')}`);
-  b.innerHTML = `<h3>${uiText('uiLiedjes.alsAfbeelding')}</h3><p class="small">${uiText('uiLiedjes.heleCollectieAlsEenPNG')} ${settings.lefty ? 'linkshandig' : 'rechtshandig'}${uiText('uiLiedjes.handigVoorDeGroepsapp')}</p>
+  b.innerHTML = `<h3>${uiText('uiLiedjes.alsAfbeelding')}</h3><p class="small">${uiText(settings.lefty ? 'uiLiedjes.collectiePngLinkshandig' : 'uiLiedjes.collectiePngRechtshandig')}</p>
     <button class="pri" data-a="png">${uiText('uiLiedjes.pngMaken')}</button><div class="imgout"></div>
     <h3>${uiText('uiLiedjes.metEenLinkOfCode')}</h3><p class="small">${uiText('uiLiedjes.wieDeLinkOpentKrijgt')}</p>
     <div class="row"><button class="pri" data-a="link">${uiText('uiLiedjes.kopieerDeellink')}</button><button data-a="code">${uiText('uiLiedjes.alleenCode')}</button></div>
@@ -351,7 +351,7 @@ export function initGrepen() {
     st.sets = st.sets.filter(x => x.id !== s.id);
     if (!st.sets.length) st.sets.push({ id: uid(), name: uiText('uiLiedjes.nieuweCollectie'), chords: [] });
     st.cur = st.sets[0].id; persist(); drawColl();
-    toast(`“${s.name || uiText('firstday.untitled')}” is verwijderd. Per ongeluk? ${verb('click')} ${uiText('uiLiedjes.opOngedaanMaken')}`, 8000);
+    toast(uiText('uiLiedjes.isVerwijderdOngedaan', {name: s.name || uiText('firstday.untitled'), verb: verb('click')}), 8000);
   });
   $('gUndo').onclick = () => {
     if (bandReadonly() && st.sets.some(synced)) return; // the undo could reach a collectie the server keeps

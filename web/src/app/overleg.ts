@@ -273,7 +273,7 @@ function aboutHtml(pk: NonNullable<typeof picks>, back: string) {
 function newHtml(p: Extract<Pane, { kind: 'new' }>) {
   const song = p.song, pk = picks ?? { songs: [], setlists: [], events: [], takes: [] };
   const back = p.back ? `<button type="button" class="sm tkback" data-a="back">${icon('back')} ${esc(song?.title || uiText('venue.back'))}</button>` : '';
-  const actions = `<div class="row"><button class="pri">${p.type === 'topic' ? 'Starten' : uiText('uiLiedjes.voorstelDoen')}</button><button type="button" data-a="cancel">${uiText('firstsub.cancel')}</button></div>`;
+  const actions = `<div class="row"><button class="pri">${p.type === 'topic' ? uiText('copy.start') : uiText('uiLiedjes.voorstelDoen')}</button><button type="button" data-a="cancel">${uiText('firstsub.cancel')}</button></div>`;
   const opts = (xs: { v: string; l: string }[], label: string) => xs.length ? `<optgroup label="${label}">${xs.map(x => `<option value="${x.v}">${esc(x.l)}</option>`).join('')}</optgroup>` : '';
   if(p.type==='part')return `<form class="tkform tknew" data-type="part"><h3>${uiText('uiOverleg.bezettingVoorstellen')}</h3>
     <label>${uiText('uiOverleg.liedje')}<select name="song" required><option value="">${uiText('uiOverleg.kiesEenLiedje')}</option>${pk.songs.map(s=>`<option value="${s.id}">${esc([s.title||uiText('firstday.untitled'),s.artist].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>
