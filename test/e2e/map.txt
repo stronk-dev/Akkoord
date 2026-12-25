@@ -2979,3 +2979,6 @@ web/src/app/remarkmarks.ts      fetchloop
 web/src/app/songs.ts            fetchloop
 web/src/app/setlists.ts         fetchloop
 web/src/app/recpeaks.ts         fetchloop
+web/src/app/recsongs.ts          tabletscroll
+web/src/app/overleg.ts           tabletscroll
+web/src/app/talkview.ts          tabletscroll
